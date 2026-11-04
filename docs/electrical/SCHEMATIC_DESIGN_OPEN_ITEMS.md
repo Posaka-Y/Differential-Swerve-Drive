@@ -93,7 +93,7 @@ Rev.Aは受動部品0603以上、LQFP/SOIC/TSSOP/SOT系ICを優先する。BGA/W
 | CTR-01 | P0 | **解消(2026-08-04): `TEENSY41_CENTRAL_PIN_ASSIGNMENT.md`へCAN1/2/3、安全I/O、ADC、I2C、SPI、UART、LEDを固定** | PJRC公式pinout Rev.3/4と照合済み。CAN3=pin 30/31 |
 | CTR-02 | P0 | **解消(2026-08-04): PJRC推奨Sullins `PPPC241LFBN-RC`/`PPTC241LFBN-RC` x2、Teensy側header候補`68000-224HLF`、列中心間15.24mm** | Teensy直下を全面keepoutとし、micro USB、Program button、microSDのサービス空間をPCBで確認する |
 | CTR-03 | P0 | **解消(2026-07-26): KILIGEN E228を実績根拠付きで採用、24V/75〜80mA coil** | 再使用前に接点の摩耗・ピッティングを目視確認する |
-| CTR-04 | P0 | **回路方式解消(2026-08-04): `IRLML0100TRPBF`、Gate 100Ω、47kΩ pulldown、diode+TVS clamp** | 3.3V gate駆動、Q1 VDS、coil解放時間を実測してTVS定格を確定する。1N4007単独clampは初期案にしない |
+| CTR-04 | P0 | **2026-09-29採用方式（2026-10-22表記同期）: `IRLML0100TRPBF`＋コイル両端のD405 `SMBJ33CA`双方向TVS。旧diode+TVS案を更新** | D401は監視LEDの逆電圧保護でコイル還流用ではない。実ハーネスのQ401 VDS・NC接点サージ・解放時間・TVS吸収エネルギーの測定は残件。現行ゲート回路はsafety-1を参照 |
 | CTR-05 | P0 | **回路方式解消(2026-08-04): `LTV-847S` 4ch、各入力2.2kΩ x2で直列loop・補助接点x2を絶縁監視** | 約5mA入力で全温度のLow levelと抵抗損失を実測する |
 | CTR-06 | P0 | **回路側解消(2026-08-04): `INA238AIDGSR`＋外付け100A/75mV Kelvin shunt。主電流はPCBへ流さない** | 外付けshunt正式型番だけ機械取付寸法確認後に確定する |
 | CTR-07 | P0 | **解消(2026-08-04): MCU4枝=`1206L050/15YR`、Teensy=`1206L075/16WR`、拡張=`1206L050/15YR`初期値** | 高温・突入・短絡試験で最終確認する |
@@ -110,7 +110,7 @@ Rev.Aは受動部品0603以上、LQFP/SOIC/TSSOP/SOT系ICを優先する。BGA/W
 | CTR-18 | P0 | 24V control inputのreverse/surge保護部品、fuse値、TVS定格 | 24V source transientとharness条件を定義して60V級series保護を選定する |
 | CTR-19 | P0 | 外付けshunt sense 2線のsource-end fuse/fusible resistor | battery側取付位置、定格、service方法を分電盤設計と同時に確定する |
 | CTR-20 | P1 | 物理rearm switchをboard-localにするかoperator panelへ置くか | 操作性と誤投入riskを機体layoutで比較し、片方だけ実装する |
-| CTR-21 | P0 | **CAN物理コネクタ数を再検討中。** 候補はCAN1/2/3各1個、合計GH3 x3。旧案の各バスIN/OUT x2（合計6個）は過剰の可能性 | 中央基板を各バス端点とし、デイジーチェーンは下流node側で行えるか、CANable等のservice接続方法も含めて確定する |
+| CTR-21 | P0 | **解消（2026-10-22ユーザー指定）:** 中央CAN1/2/3各GH3×1、計3個。中央を各物理端とし固定120Ω、終端スイッチ廃止 | J313/J311/J315を保持。J314/J312/J316とSW312/SW311/SW313削除済み。下流デイジーチェーン、反対末端120Ω。`CENTRAL_FIXED_CAN_ENDPOINTS_2026-10-22.md` |
 | CTR-22 | P0 | **外部通信・GPIO構成を再検討中。** 候補はI2C x2、UART x1、USB-CDC x1、GPIO/ADC 8本。SPI外出し、UART x2維持、GPIO本数は未確定 | GPIOは先行基板の「電源/GND/IO x2」単位を参考に、GH4 x4（1=VCC、2=GND、3/4=IO、IOは3.3V専用）を候補とする。**2026-09-26確定: GPIOの電源ピンは列全体でジャンパ1個(JP505)により3.3V/5V切替、IOは3.3Vのまま**(`CENTRAL_BOARD_REV1_KICAD_ENTRY_REFERENCE.md` S05)。IO LEDはADC負荷になるため不採用またはDNP、各IOは100ohm、ESD、pull-up/down/ADC-CのDNP footprintを検討する |
 | CTR-23 | P0 | **バッテリーA/Bへ付ける市販I2C電圧・電流sensor x2の型番、address、給電、測定位置が未確定。** 現在のINA238＋外付けshunt案を置換するか併用するかも未確定 | 現物型番とdatasheetを確認し、同一address時はI2C0/I2C1分離またはmuxを比較する。確定までINA238回路を削除しない |
 | CTR-24 | P0 | **コンタクタ後モータbusの監視と回生chopperは方式検討中。** 必須候補はload側bus電圧監視、analog comparatorによる自律chopper、外付けaluminum resistor、power MOSFET。load側bus電流sensorとchopper電流sensorは必須か未確定 | Chopperはmain fuse/contactorのC620側へ接続し、Teensy/I2C停止中もbus電圧で動作させる。Teensyは`MOTOR_PWR_SENSE`、`BRAKE_ACTIVE`、`BRAKE_FAULT_N`等の監視に限定する案を、停止energy、resistor pulse rating、fuse位置から評価する |

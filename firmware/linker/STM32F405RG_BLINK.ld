@@ -12,7 +12,7 @@ SECTIONS
     .text : { *(.text*) *(.rodata*) . = ALIGN(4); } > FLASH
     .ARM.exidx : { *(.ARM.exidx*) } > FLASH
     .diagnostic (NOLOAD) : {
-        _sbss = .; KEEP(*(.diagnostic))
+        _sbss = .; KEEP(*(.diagnostic)) KEEP(*(.diagnostic.*))
     } > RAM
     .bss (NOLOAD) : {
         *(.bss*) *(COMMON) . = ALIGN(4); _ebss = .;

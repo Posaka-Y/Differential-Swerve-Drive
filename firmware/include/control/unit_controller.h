@@ -83,6 +83,8 @@ typedef struct {
     /* Coulomb-friction feedforward in steer mode. Applied in the direction
      * of a nonzero steer-mode target; zero disables. */
     float steer_friction_ff_current;
+    /* Optional compensation for the old physical seam: 0=repaired,1=legacy. */
+    float steer_position_friction_gain;
     /* If positive, taper steer friction FF to zero as observer axis speed
      * rises from zero to this rpm. Zero preserves the legacy constant FF. */
     float steer_friction_ff_fade_axis_rpm;

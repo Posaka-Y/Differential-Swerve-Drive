@@ -1,0 +1,38 @@
+{
+  "role": "central",
+  "hardware": "Teensy4.1/custom central",
+  "purpose": "output_disabled",
+  "motor_power_pin": 2,
+  "fixed_motor_power": false,
+  "status_r_pin": 8,
+  "CAN3": {
+    "nominal_bps": 1000000,
+    "data_bps": 2000000,
+    "BRS": true
+  },
+  "sensor_can": {
+    "bus": 2,
+    "bitrate": 1000000,
+    "classic": true
+  },
+  "transmit_whitelist": [
+    "CAN3 0x6A1..0x6A3 JG1 telemetry subscription",
+    "CAN2 0x6B4 OD2 telemetry subscription"
+  ],
+  "USB": {
+    "protocol": "host-usb/1-monitor",
+    "max_line_bytes": 768,
+    "line_timeout_ms": 100,
+    "input_probe_timeout_ms": 150,
+    "telemetry_hz": 50
+  },
+  "run_permission": false,
+  "start_handler": false,
+  "CAN_motion_handler": false,
+  "display_freshness_ms": {
+    "drive": 100,
+    "pose": 100,
+    "imu": 150,
+    "other": 500
+  }
+}

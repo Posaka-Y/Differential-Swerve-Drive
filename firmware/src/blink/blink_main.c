@@ -13,6 +13,7 @@
  */
 #include "platform/clock.h"
 #include "platform/gpio.h"
+#include "platform/stm32g4xx_min.h"
 
 enum {
     BLINK_ON_MS = 200U,
@@ -23,6 +24,18 @@ int main(void)
 {
     clock_init();
     board_io_init();
+
+    /* Custom carrier: COMM=PB10 (D9), ERR=PB11 (D10), active high.
+     * Drive both inactive; leaving their reset analog mode can illuminate
+     * an otherwise undriven indicator. Set the latch before output mode.
+     * Keep this LED-only policy out of the shared board/control adapter. */
+    RCC->AHB2ENR |= RCC_AHB2ENR_GPIOBEN;
+    (void)RCC->AHB2ENR;
+    GPIOB->BSRR = (1UL << (10U + 16U)) | (1UL << (11U + 16U));
+    GPIOB->OTYPER &= ~((1UL << 10U) | (1UL << 11U));
+    GPIOB->PUPDR &= ~((3UL << 20U) | (3UL << 22U));
+    GPIOB->MODER = (GPIOB->MODER & ~((3UL << 20U) | (3UL << 22U))) |
+                   (1UL << 20U) | (1UL << 22U);
 
     for (;;) {
         status_led_write(true);

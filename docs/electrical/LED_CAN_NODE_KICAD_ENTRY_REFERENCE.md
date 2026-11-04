@@ -1,3 +1,9 @@
+> **2026-10-23配置配線更新:** 回路図を配線で追える5枚のA4へ整理。PCBは60×30mm・片面64部品・4層、DRC/未配線/等価性0。[現行配置配線・検証・残件](LED_LAYOUT_READABILITY_2026-10-23.md)を参照。実機/機構確認と発注前レビューは未了。
+
+> **2026-10-23構成変更:** XT30入力からテープ24Vとロジック降圧へ分岐。入力はXT30＋CANのGH、テープ出力は3本のはんだ付け穴。ロジック枝に1A F101を追加。旧「テープ電流は基板外」の記述を撤回。[現行接続と保護範囲](LED_SHARED_24V_INPUT_2026-10-23.md)を優先する。
+
+> **2026-10-22回路更新:** F303K8＋GH3 CAN＋NPN経由の出力許可。購入部品の正式MPN/メーカーを選定し、入力100nFと出力22µFを追加。ADC/FAULT LEDはRev.A省略。外形未定・未配線。[現行回路・部品表・検査結果](LED_CAN_NODE_CIRCUIT_2026-10-22.md)を旧構成の記述より優先する。
+
 # 24V Addressable LED CAN Node Rev.A - KiCad entry reference
 
 > **Status: controlled mechanical-transcription source, 2026-09-14.**

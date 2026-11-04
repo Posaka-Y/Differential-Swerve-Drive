@@ -1,10 +1,11 @@
 cmake_minimum_required(VERSION 3.16)
-project(differential_swerve_central_core LANGUAGES CXX)
+project(differential_swerve_central_core LANGUAGES C CXX)
 
 add_library(differential_swerve_central_core
     src/control/swerve_coordinator.cpp
     src/control/steer_trajectory.cpp
     src/control/arm_controller.cpp
+    src/control/operation_controller.cpp
 )
 target_include_directories(differential_swerve_central_core PUBLIC include)
 target_compile_features(differential_swerve_central_core PUBLIC cxx_std_11)
@@ -24,3 +25,12 @@ target_compile_options(swerve_coordinator_test PRIVATE
 
 enable_testing()
 add_test(NAME swerve_coordinator_test COMMAND swerve_coordinator_test)
+
+add_library(drive_can_protocol ../firmware/src/protocol/drive_can.c)
+target_include_directories(drive_can_protocol PUBLIC ../firmware/include)
+target_compile_features(drive_can_protocol PUBLIC c_std_11)
+target_compile_options(drive_can_protocol PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_executable(drive_can_test ../firmware/tests/drive_can_test.c)
+target_link_libraries(drive_can_test PRIVATE drive_can_protocol)
+target_compile_options(drive_can_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME drive_can_test COMMAND drive_can_test)

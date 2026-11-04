@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "release_id": "odom-0.1.0-dev.3",
+  "firmware_version": "0.1.0-dev.3",
+  "role": "odometry",
+  "purpose": "bench",
+  "hardware_revision": "unknown",
+  "created_utc": "2026-11-04T05:30:49.215198+00:00",
+  "state": "candidate",
+  "build_id": "ac71d16c0e8a060dd98ec7cdb68afb612367e1083b60760c123eff11f2f8b869",
+  "embedded_build_tag": "ac71d16c",
+  "config_version": 1,
+  "config_sha256": "d5cf8277eedc3326bf330fab07627373936fda1705c0ef5f9e7ace702a1eac00",
+  "protocol": {
+    "sensor_major": 2,
+    "subscription": "bench OD2, no production HELLO"
+  },
+  "validation": {
+    "build": "PASS",
+    "MCU_selftest": "PASS, see validation.json",
+    "flash": "PASS, private deployment log",
+    "CANable": "PASS, evidence/can-summary.json",
+    "mechanical_accuracy": "not tested",
+    "host_native": "not run; Windows application control blocked prior test binaries"
+  },
+  "toolchain": {
+    "gcc": "14.2.Rel1",
+    "cmake": "4.4.4",
+    "ninja": "1.13.2",
+    "SDK": "freestanding + newlib libm",
+    "flags": "cortex-m4 thumb hard-float fpv4-sp-d16 -Og -g3 nostdlib"
+  },
+  "artifacts": {
+    "artifacts/odometry_f405_bench_0.1.0-dev.3_ac71d16c.hex": {
+      "sha256": "b75e6decb9c0db1c96c4df9ac2509c828b790e4d9b0ab887bb719eb5495e681d",
+      "bytes": 35087
+    },
+    "artifacts/odometry_f405_bench_0.1.0-dev.3_ac71d16c.bin": {
+      "sha256": "0f3ffc971d6a12be5d9256aad00454b7ec2879e6e9e1ad65e9253adca08dd2c5",
+      "bytes": 12448
+    }
+  },
+  "distribution": "portable Git package",
+  "source_commit_at_build": "641ed56e48d36097b54d930abe3752a6a555955e",
+  "built_from_dirty_worktree": true,
+  "source_snapshot_sha256": "a03e6cba8f9ba5416752bb7c2fa9143dff60f41d727ec7c7db0a3ac8b54f7668",
+  "omitted": "ELF/MAP, local paths, full source snapshot, device Flash/calibration and raw logs"
+}

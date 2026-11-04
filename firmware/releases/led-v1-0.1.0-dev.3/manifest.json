@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "release_id": "led-v1-0.1.0-dev.3",
+  "firmware_version": "0.1.0-dev.3",
+  "role": "led",
+  "purpose": "bench",
+  "hardware_revision": "unknown",
+  "created_utc": "2026-11-04T04:56:45.565015+00:00",
+  "state": "candidate",
+  "build_id": "c75fd0b2c6bba61ef801440b1b4b41c1b2921d51d797d093cb6ad572768c41d9",
+  "embedded_build_tag": "c75fd0b2",
+  "config_version": 2,
+  "config_sha256": "20b71edf5ebe194f569c2536d006843dc9d808b9a02f076f6a95460b7d8cdb71",
+  "protocol": {
+    "name": "led-bench",
+    "major": 1,
+    "production_v2_compatible": false
+  },
+  "validation": {
+    "host": "Earlier core PASS; latest native host tests not executed after Windows application control blocked executable. ARM build and target verification recorded separately.",
+    "arm_build": "PASS; evidence/build-summary.txt",
+    "flash": "PASS; local deployment record and validation.json",
+    "hardware": "PASS: write/verify, execution/build tag; user confirmed end coverage with 12 enabled groups. See validation.json.",
+    "visual_thermal_current": "not verified"
+  },
+  "toolchain": {
+    "gcc": "Arm GNU Toolchain 14.2.Rel1",
+    "cmake": "4.4.4",
+    "ninja": "1.13.2",
+    "sdk": "freestanding, no HAL",
+    "flags": "cortex-m4 thumb fpv4-sp-d16 hard-float -Og -g3 nostdlib"
+  },
+  "artifacts": {
+    "artifacts/led_f303k8_bench_0.1.0-dev.3_c75fd0b2.hex": {
+      "sha256": "278c9df4c2d8839e9c45be84f22cde1df94a02a942c2e068d174e0dd7527d258",
+      "bytes": 12897
+    },
+    "artifacts/led_f303k8_bench_0.1.0-dev.3_c75fd0b2.bin": {
+      "sha256": "ec54388ee32dc70db8c179cebbf143e094d94faff652c31bf2c94edd4789f67e",
+      "bytes": 4564
+    }
+  },
+  "distribution": "portable Git package",
+  "source_commit_at_build": "641ed56e48d36097b54d930abe3752a6a555955e",
+  "built_from_dirty_worktree": true,
+  "source_snapshot_sha256": "89820e35506e0430c62d5066ce43edefb9eb52313fc80f2d5123e70eb392f8da",
+  "omitted": "ELF/MAP, local paths, full source snapshot, device Flash/calibration and raw logs"
+}

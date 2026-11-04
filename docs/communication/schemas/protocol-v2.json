@@ -1,0 +1,830 @@
+{
+  "schema_version": 1,
+  "protocol_major": 2,
+  "status": "design-only; handshake and input wire not yet assigned",
+  "endianness": "little",
+  "types": {
+    "u8": 1,
+    "u16": 2,
+    "u32": 4,
+    "u64": 8,
+    "i16": 2,
+    "i32": 4,
+    "i64": 8,
+    "f32": 4
+  },
+  "layouts": {
+    "trajectory": {
+      "bytes": 48,
+      "fields": [
+        {
+          "name": "central_boot_id",
+          "offset": 0,
+          "type": "u64"
+        },
+        {
+          "name": "control_epoch",
+          "offset": 8,
+          "type": "u64"
+        },
+        {
+          "name": "trajectory_sequence",
+          "offset": 16,
+          "type": "u32"
+        },
+        {
+          "name": "duration_us",
+          "offset": 20,
+          "type": "u32"
+        },
+        {
+          "name": "steer_start_mdeg",
+          "offset": 24,
+          "type": "i32"
+        },
+        {
+          "name": "steer_start_rate_mdeg_s",
+          "offset": 28,
+          "type": "i32"
+        },
+        {
+          "name": "steer_accel_mdeg_s2",
+          "offset": 32,
+          "type": "i32"
+        },
+        {
+          "name": "wheel_start_rpm_milli",
+          "offset": 36,
+          "type": "i32"
+        },
+        {
+          "name": "wheel_accel_rpm_milli_s",
+          "offset": 40,
+          "type": "i32"
+        },
+        {
+          "name": "reserved",
+          "offset": 44,
+          "type": "u32"
+        }
+      ]
+    },
+    "commit": {
+      "bytes": 24,
+      "fields": [
+        {
+          "name": "central_boot_id",
+          "offset": 0,
+          "type": "u64"
+        },
+        {
+          "name": "control_epoch",
+          "offset": 8,
+          "type": "u64"
+        },
+        {
+          "name": "trajectory_sequence",
+          "offset": 16,
+          "type": "u32"
+        },
+        {
+          "name": "controller_time_us",
+          "offset": 20,
+          "type": "u32"
+        }
+      ]
+    },
+    "drive_state": {
+      "bytes": 64,
+      "fields": [
+        {
+          "name": "central_boot_id",
+          "offset": 0,
+          "type": "u64"
+        },
+        {
+          "name": "control_epoch",
+          "offset": 8,
+          "type": "u64"
+        },
+        {
+          "name": "node_boot_id",
+          "offset": 16,
+          "type": "u64"
+        },
+        {
+          "name": "sample_sequence",
+          "offset": 24,
+          "type": "u32"
+        },
+        {
+          "name": "applied_trajectory_sequence",
+          "offset": 28,
+          "type": "u32"
+        },
+        {
+          "name": "snapshot_time_us",
+          "offset": 32,
+          "type": "u32"
+        },
+        {
+          "name": "steer_mdeg",
+          "offset": 36,
+          "type": "i32"
+        },
+        {
+          "name": "steer_rate_mdeg_s",
+          "offset": 40,
+          "type": "i32"
+        },
+        {
+          "name": "wheel_rpm_milli",
+          "offset": 44,
+          "type": "i32"
+        },
+        {
+          "name": "motor1_rotor_rpm_milli",
+          "offset": 48,
+          "type": "i32"
+        },
+        {
+          "name": "motor2_rotor_rpm_milli",
+          "offset": 52,
+          "type": "i32"
+        },
+        {
+          "name": "status_flags",
+          "offset": 56,
+          "type": "u16"
+        },
+        {
+          "name": "validity",
+          "offset": 58,
+          "type": "u16"
+        },
+        {
+          "name": "error_flags",
+          "offset": 60,
+          "type": "u32"
+        }
+      ]
+    },
+    "drive_diag": {
+      "bytes": 64,
+      "fields": [
+        {
+          "name": "central_boot_id",
+          "offset": 0,
+          "type": "u64"
+        },
+        {
+          "name": "control_epoch",
+          "offset": 8,
+          "type": "u64"
+        },
+        {
+          "name": "node_boot_id",
+          "offset": 16,
+          "type": "u64"
+        },
+        {
+          "name": "sample_sequence",
+          "offset": 24,
+          "type": "u32"
+        },
+        {
+          "name": "snapshot_time_us",
+          "offset": 28,
+          "type": "u32"
+        },
+        {
+          "name": "steer_current_cmd_raw",
+          "offset": 32,
+          "type": "i16"
+        },
+        {
+          "name": "drive_current_cmd_raw",
+          "offset": 34,
+          "type": "i16"
+        },
+        {
+          "name": "motor1_current_feedback_raw",
+          "offset": 36,
+          "type": "i16"
+        },
+        {
+          "name": "motor2_current_feedback_raw",
+          "offset": 38,
+          "type": "i16"
+        },
+        {
+          "name": "steer_integral_raw",
+          "offset": 40,
+          "type": "i16"
+        },
+        {
+          "name": "drive_integral_raw",
+          "offset": 42,
+          "type": "i16"
+        },
+        {
+          "name": "bus_voltage_mv",
+          "offset": 44,
+          "type": "u16"
+        },
+        {
+          "name": "max_temperature_c",
+          "offset": 46,
+          "type": "u8"
+        },
+        {
+          "name": "planned_scale",
+          "offset": 47,
+          "type": "u8"
+        },
+        {
+          "name": "hard_scale",
+          "offset": 48,
+          "type": "u8"
+        },
+        {
+          "name": "reserved",
+          "offset": 49,
+          "type": "u8"
+        },
+        {
+          "name": "amt_age_us",
+          "offset": 50,
+          "type": "u16"
+        },
+        {
+          "name": "motor1_age_us",
+          "offset": 52,
+          "type": "u16"
+        },
+        {
+          "name": "motor2_age_us",
+          "offset": 54,
+          "type": "u16"
+        },
+        {
+          "name": "control_period_us",
+          "offset": 56,
+          "type": "u16"
+        },
+        {
+          "name": "constraint_flags",
+          "offset": 58,
+          "type": "u16"
+        },
+        {
+          "name": "validity",
+          "offset": 60,
+          "type": "u32"
+        }
+      ]
+    },
+    "sensor_header": {
+      "bytes": 32,
+      "fields": [
+        {
+          "name": "schema_major",
+          "offset": 0,
+          "type": "u8"
+        },
+        {
+          "name": "kind",
+          "offset": 1,
+          "type": "u8"
+        },
+        {
+          "name": "payload_length",
+          "offset": 2,
+          "type": "u16"
+        },
+        {
+          "name": "node_boot_id",
+          "offset": 4,
+          "type": "u64"
+        },
+        {
+          "name": "sample_sequence",
+          "offset": 12,
+          "type": "u32"
+        },
+        {
+          "name": "capture_time_us",
+          "offset": 16,
+          "type": "u64"
+        },
+        {
+          "name": "frame_epoch",
+          "offset": 24,
+          "type": "u32"
+        },
+        {
+          "name": "config_revision",
+          "offset": 28,
+          "type": "u32"
+        }
+      ]
+    },
+    "odom_payload": {
+      "bytes": 32,
+      "fields": [
+        {
+          "name": "x_tenth_mm",
+          "offset": 0,
+          "type": "i32"
+        },
+        {
+          "name": "y_tenth_mm",
+          "offset": 4,
+          "type": "i32"
+        },
+        {
+          "name": "yaw_mdeg",
+          "offset": 8,
+          "type": "i32"
+        },
+        {
+          "name": "vx_mm_s",
+          "offset": 12,
+          "type": "i32"
+        },
+        {
+          "name": "vy_mm_s",
+          "offset": 16,
+          "type": "i32"
+        },
+        {
+          "name": "yaw_rate_mdeg_s",
+          "offset": 20,
+          "type": "i32"
+        },
+        {
+          "name": "estimator_flags",
+          "offset": 24,
+          "type": "u32"
+        },
+        {
+          "name": "validity",
+          "offset": 28,
+          "type": "u32"
+        }
+      ]
+    },
+    "imu_payload": {
+      "bytes": 32,
+      "fields": [
+        {
+          "name": "gyro_x_urad_s",
+          "offset": 0,
+          "type": "i32"
+        },
+        {
+          "name": "gyro_y_urad_s",
+          "offset": 4,
+          "type": "i32"
+        },
+        {
+          "name": "gyro_z_urad_s",
+          "offset": 8,
+          "type": "i32"
+        },
+        {
+          "name": "accel_x_um_s2",
+          "offset": 12,
+          "type": "i32"
+        },
+        {
+          "name": "accel_y_um_s2",
+          "offset": 16,
+          "type": "i32"
+        },
+        {
+          "name": "accel_z_um_s2",
+          "offset": 20,
+          "type": "i32"
+        },
+        {
+          "name": "temperature_centi_c",
+          "offset": 24,
+          "type": "i16"
+        },
+        {
+          "name": "sensor_frame_id",
+          "offset": 26,
+          "type": "u16"
+        },
+        {
+          "name": "validity",
+          "offset": 28,
+          "type": "u32"
+        }
+      ]
+    },
+    "sensor_health_payload": {
+      "bytes": 16,
+      "fields": [
+        {
+          "name": "status_flags",
+          "offset": 0,
+          "type": "u32"
+        },
+        {
+          "name": "error_flags",
+          "offset": 4,
+          "type": "u32"
+        },
+        {
+          "name": "bus_voltage_mv",
+          "offset": 8,
+          "type": "u16"
+        },
+        {
+          "name": "temperature_centi_c",
+          "offset": 10,
+          "type": "i16"
+        },
+        {
+          "name": "dropped_samples",
+          "offset": 12,
+          "type": "u32"
+        }
+      ]
+    },
+    "pose_covariance_payload": {
+      "bytes": 24,
+      "fields": [
+        {
+          "name": "xx",
+          "offset": 0,
+          "type": "f32"
+        },
+        {
+          "name": "xy",
+          "offset": 4,
+          "type": "f32"
+        },
+        {
+          "name": "x_yaw",
+          "offset": 8,
+          "type": "f32"
+        },
+        {
+          "name": "yy",
+          "offset": 12,
+          "type": "f32"
+        },
+        {
+          "name": "y_yaw",
+          "offset": 16,
+          "type": "f32"
+        },
+        {
+          "name": "yaw_yaw",
+          "offset": 20,
+          "type": "f32"
+        }
+      ]
+    },
+    "encoder_counts_payload": {
+      "bytes": 24,
+      "fields": [
+        {
+          "name": "encoder1_count",
+          "offset": 0,
+          "type": "i64"
+        },
+        {
+          "name": "encoder2_count",
+          "offset": 8,
+          "type": "i64"
+        },
+        {
+          "name": "encoder3_count",
+          "offset": 16,
+          "type": "i64"
+        }
+      ]
+    },
+    "odom_quality_payload": {
+      "bytes": 24,
+      "fields": [
+        {
+          "name": "flags",
+          "offset": 0,
+          "type": "u32"
+        },
+        {
+          "name": "max_step_us",
+          "offset": 4,
+          "type": "u32"
+        },
+        {
+          "name": "rejected_steps",
+          "offset": 8,
+          "type": "u32"
+        },
+        {
+          "name": "yaw_residual_urad_s",
+          "offset": 12,
+          "type": "i32"
+        },
+        {
+          "name": "gyro_bias_urad_s",
+          "offset": 16,
+          "type": "i32"
+        },
+        {
+          "name": "stationary_samples",
+          "offset": 20,
+          "type": "u32"
+        }
+      ]
+    },
+    "drive_ident_bench": {
+      "bytes": 64,
+      "fields": [
+        {
+          "name": "node_boot_id",
+          "offset": 0,
+          "type": "u64"
+        },
+        {
+          "name": "sample_sequence",
+          "offset": 8,
+          "type": "u32"
+        },
+        {
+          "name": "snapshot_time_us",
+          "offset": 12,
+          "type": "u32"
+        },
+        {
+          "name": "steer_reference_mdeg",
+          "offset": 16,
+          "type": "i32"
+        },
+        {
+          "name": "steer_rate_ff_mdeg_s",
+          "offset": 20,
+          "type": "i32"
+        },
+        {
+          "name": "steer_accel_ff_mdeg_s2",
+          "offset": 24,
+          "type": "i32"
+        },
+        {
+          "name": "wheel_reference_rpm_milli",
+          "offset": 28,
+          "type": "i32"
+        },
+        {
+          "name": "steer_actual_mdeg",
+          "offset": 32,
+          "type": "i32"
+        },
+        {
+          "name": "motor1_rotor_rpm",
+          "offset": 36,
+          "type": "i16"
+        },
+        {
+          "name": "motor2_rotor_rpm",
+          "offset": 38,
+          "type": "i16"
+        },
+        {
+          "name": "motor1_current_command_raw",
+          "offset": 40,
+          "type": "i16"
+        },
+        {
+          "name": "motor2_current_command_raw",
+          "offset": 42,
+          "type": "i16"
+        },
+        {
+          "name": "motor1_current_feedback_raw",
+          "offset": 44,
+          "type": "i16"
+        },
+        {
+          "name": "motor2_current_feedback_raw",
+          "offset": 46,
+          "type": "i16"
+        },
+        {
+          "name": "motor1_rotor_counts",
+          "offset": 48,
+          "type": "u16"
+        },
+        {
+          "name": "motor2_rotor_counts",
+          "offset": 50,
+          "type": "u16"
+        },
+        {
+          "name": "AMT_counts",
+          "offset": 52,
+          "type": "u16"
+        },
+        {
+          "name": "motor1_temperature_c",
+          "offset": 54,
+          "type": "u8"
+        },
+        {
+          "name": "motor2_temperature_c",
+          "offset": 55,
+          "type": "u8"
+        },
+        {
+          "name": "control_period_ms",
+          "offset": 56,
+          "type": "u8"
+        },
+        {
+          "name": "validity_flags",
+          "offset": 57,
+          "type": "u8"
+        },
+        {
+          "name": "motor1_age_ms",
+          "offset": 58,
+          "type": "u8"
+        },
+        {
+          "name": "motor2_age_ms",
+          "offset": 59,
+          "type": "u8"
+        },
+        {
+          "name": "wheel_accel_reference_rpm_milli_s",
+          "offset": 60,
+          "type": "i32"
+        }
+      ]
+    }
+  },
+  "messages": [
+    {
+      "name": "COMMIT_V2",
+      "bus": "CAN3",
+      "id_base": 33,
+      "unit_ids": [
+        0
+      ],
+      "fd": true,
+      "brs": true,
+      "layout": "commit",
+      "hz": 200
+    },
+    {
+      "name": "TRAJECTORY_V2",
+      "bus": "CAN3",
+      "id_base": 560,
+      "unit_ids": [
+        1,
+        2,
+        3
+      ],
+      "fd": true,
+      "brs": true,
+      "layout": "trajectory",
+      "hz": 200
+    },
+    {
+      "name": "DRIVE_STATE_V2",
+      "bus": "CAN3",
+      "id_base": 688,
+      "unit_ids": [
+        1,
+        2,
+        3
+      ],
+      "fd": true,
+      "brs": true,
+      "layout": "drive_state",
+      "hz": 200
+    },
+    {
+      "name": "DRIVE_DIAG_V2",
+      "bus": "CAN3",
+      "id_base": 720,
+      "unit_ids": [
+        1,
+        2,
+        3
+      ],
+      "fd": true,
+      "brs": true,
+      "layout": "drive_diag",
+      "hz": 20
+    },
+    {
+      "name": "ODOM_STATE",
+      "bus": "CAN1",
+      "id_base": 768,
+      "unit_ids": [
+        4
+      ],
+      "fd": false,
+      "kind": 1,
+      "layout": "odom_payload",
+      "hz": 100
+    },
+    {
+      "name": "IMU_SAMPLE",
+      "bus": "CAN1",
+      "id_base": 784,
+      "unit_ids": [
+        4
+      ],
+      "fd": false,
+      "kind": 2,
+      "layout": "imu_payload",
+      "hz": 50
+    },
+    {
+      "name": "SENSOR_HEALTH",
+      "bus": "CAN1",
+      "id_base": 800,
+      "unit_ids": [
+        4
+      ],
+      "fd": false,
+      "kind": 3,
+      "layout": "sensor_health_payload",
+      "hz": 10
+    },
+    {
+      "name": "POSE_COVARIANCE",
+      "bus": "CAN1",
+      "id_base": 816,
+      "unit_ids": [
+        4
+      ],
+      "fd": false,
+      "kind": 4,
+      "layout": "pose_covariance_payload",
+      "hz": 0
+    },
+    {
+      "name": "ENCODER_COUNTS",
+      "bus": "CAN1",
+      "id_base": 832,
+      "unit_ids": [
+        4
+      ],
+      "fd": false,
+      "kind": 5,
+      "layout": "encoder_counts_payload",
+      "hz": 0
+    },
+    {
+      "name": "ODOM_QUALITY",
+      "bus": "CAN1",
+      "id_base": 848,
+      "unit_ids": [
+        4
+      ],
+      "fd": false,
+      "kind": 6,
+      "layout": "odom_quality_payload",
+      "hz": 10
+    },
+    {
+      "name": "DRIVE_IDENT_BENCH_V1",
+      "bus": "CAN3",
+      "id_base": 752,
+      "unit_ids": [
+        1,
+        2,
+        3
+      ],
+      "fd": true,
+      "brs": true,
+      "layout": "drive_ident_bench",
+      "hz": 200,
+      "scope": "bench only; not production HELLO capability"
+    }
+  ],
+  "sensor_transport": {
+    "header_layout": "sensor_header",
+    "crc_bytes": 4,
+    "crc": "CRC-32/ISO-HDLC",
+    "frame_bytes": 8,
+    "tag_bytes": 2,
+    "index_bytes": 1,
+    "data_bytes": 5,
+    "reassembly_timeout_ms": 20
+  },
+  "references": {
+    "behavior": "../OPERATION_AND_SIM_CONTRACT.md",
+    "semantics": "../DATA_MODEL_V2.md"
+  }
+}

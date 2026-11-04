@@ -14,6 +14,10 @@
  */
 __attribute__((section(".diagnostic"))) volatile uint32_t diagnostic[16];
 static const uint32_t timers[3] = {0x40000000U, 0x40000400U, 0x40000800U};
+#ifdef ODOM_COMBINED
+void imu_bringup_init(void);
+int imu_bringup_poll(uint32_t elapsed_ms);
+#endif
 
 static void pin_mode(uint32_t port, uint32_t pin, uint32_t mode, uint32_t af)
 {
@@ -62,6 +66,9 @@ int main(void)
     REG32(0xE000E018U) = 0U;
     REG32(0xE000E010U) = 5U; /* poll every ms, no IRQ */
     diagnostic[0] = 0xF405A102U;
+#ifdef ODOM_COMBINED
+    imu_bringup_init();
+#endif
     for (;;) {
         while ((REG32(0xE000E010U) & (1U << 16)) == 0U) { }
         diagnostic[1]++;
@@ -85,6 +92,14 @@ int main(void)
         diagnostic[12] = (REG32(GPIOB + 0x10U) >> 6) & 3U;
         diagnostic[1]++;
         REG32(GPIOA + 0x18U) = diagnostic[2] % 1000U < 500U ? 1U << 5 : 1U << 21;
+#ifdef ODOM_COMBINED
+        /* Identity only. Polling can delay the loop on a timeout; timer hardware
+         * still counts. This image is for slow hand turns, not rate validation. */
+        if (diagnostic[2] % 500U == 100U) {
+            int ok = imu_bringup_poll(diagnostic[2]);
+            REG32(GPIOB + 0x18U) = ok ? 1U << 27 : 1U << 11;
+        }
+#endif
         uint32_t remaining = movement_until - diagnostic[2];
         REG32(GPIOB + 0x18U) = remaining != 0U && remaining < 0x80000000U ?
                                1U << 10 : 1U << 26;

@@ -1,5 +1,9 @@
 # mini PC GUI と Teensy 制御
 
+> **2026-11-04ユーザー指定:** ラジコン操作はmini PCに接続したDualSenseからmini PC–Teensy USBシリアルで行う。以下のESP32/Wi-Fi/CAN2を必須経路とする記述は履歴。最新の役割と通信実装案は[USB操作通信](../communication/MINIPC_USB_CONTROL_V1.md)。Teensyが3輪制御と電源許可、mini PCが機体速度要求と操作状態を担う。
+
+> 2026-11-03運用更新: [運転・通信ライフサイクル仕様](../communication/OPERATION_AND_SIM_CONTRACT.md)を開始/停止/再接続の正本とする。当面はDualSenseが操作元、ディスプレー＋3キーは後段。旧GUI必須のARM条件を選択中の操作元リンク条件へ変更し、明示Optionsから内部ARM、準備後の新しい中立入力から内部RUNへ進む。既存ArmControllerは未移行で、以下のGUI中心の仕様・実装記録と区別する。
+
 ## 役割分担
 
 | 要素 | 役割 |

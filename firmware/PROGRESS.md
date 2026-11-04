@@ -1,5 +1,148 @@
 # Firmware progress
 
+## 2026-11-05 mini PC引継ぎ用ソース・portable releaseを整理（最新）
+- Git保存対象をfirmware/central_firmware/USB tools/関連仕様とLinux手順へ整理。`docs/software/MINIPC_FIRMWARE_HANDOFF.md`と`firmware/releases/CURRENT.json`を入口に追加。駆動0.3.0-dev.3/中央monitor0.1.0-dev.4/ODOM0.1.0-dev.3/LED0.1.0-dev.3の元HEX/BINをhash照合してportable配布へ抽出。ELF/MAP・個体Flash/原点・生ログは含めない。
+- .gitattributesでshのLFとrelease byte列保持を指定。元の検証済みimageと別OS/toolchainの再buildを同一と扱わず、新変更の配布ではdev番号とartifact hashを更新する。Windowsの未commitハード/CADは別作業として保持。実機にはこの引継ぎ作業による追加書込みなし。
+- 次はminiPCでpull→USB serialポート確認→出力禁止monitor。入力はdiagnostic probeで、本番DualSense/operation_controller/駆動v2 sessionの統合が残る。下の最新通信検証/各基板の原点保持を引継ぐ。
+
+## 2026-11-05 CAN3 DAR設定を修正・全3枚＋ODOM同時通信PASS（最新）
+- **原因確定/修正:** `fdcan_fd_bench.c`のDRIVE_JOG_BENCH分岐が共有FDCAN1にもDAR=1を設定していた。STM32 RM0440のDARでは仲裁負けも再送されず、queue受付成功でも線上へ出ない。unit1最低IDは欠落0、2/3は欠落。TeensyとCANable共通区間でunit2生成78frame中2件、unit3生成88frame中1件を双方で観測。終端61Ωはuser実測正常、抵抗値を原因とはしない。
+- `DRIVE_CLOSED_BENCH`を導入し中央FDCAN1だけDAR解除（実機CCCR0x340→0x300）、C620側は0x40維持。0.3.0-dev.2/buildbd3a33ecをID3だけに入れ20秒4003件/gap0、旧ID2は欠落が残るA/B確認。中央monitorや期限判定を変えて劣化を隠す修正ではない。
+- STATE/IDENT/DIAGと同時にINFO/bootを送ると3entry TX FIFO満杯でmetadataが常時捨てられる別問題も修正。metadata queue受付時だけ周期/交互bitを進め、失敗時は次tickで再試行。最終駆動**0.3.0-dev.3/build189f01a4/config2**。制御/設定12source hashは0.3.0-dev.1と一致、入力期限/電流制限/開始条件変更なし。
+- ID3→ID2→ID1の順でST-Linkをuser差替え、各DIP/debugID/旧tagをguard。全512KiB backup、書込み/停止全画像読戻し一致、同一halt区間のboot+calibration4KiB不変/原点CRC・sequence保持、selftest0/fault0/active0/current1=0/current2=0を確認。最終boot: ID1=65/ID2=9/ID3=11。ST-Link最終ID1。途中ID3 dev.2の比較でboot pageだけ差分が出た件は、backup後resumeで旧FW boot9が1record追記された正常差分で確認済み。以降のinstall helperは同一halt内で前後比較。
+- 最終Teensyは**central-usb-monitor0.1.0-dev.4/build28efc1a1/COM10**を維持。全3枚同版の約1分（55秒steady＋USB test区間）でSTATE **ID1=11750、ID2=11754、ID3=11744、合計35248、欠落/失効/拒否0**。live build全189f01a4、ODOM pose gaps/CRC assembly/reject0、IMU/health/raw/qualityもfresh、中央overrun/TX失敗/USBdrop0、USB protocol13群PASS（意図的な不正入力error返信は正常）。motor_en/status_r0/自己test0。
+- CANableはDFUからuser通常モードへ復帰しCOM11。標準SLCAN L非対応で初回比較受信0となったため証拠から除外、公式拡張M1＋O silentで再取得。CANable自身には追加取りこぼしがあり完全基準器とはしない。新CANable FW書込みはしていない。TeensyとCANable双方が共通の長い欠落を持つこととsource DAR設定、片側A/B、全3枚修正後を合わせて原因判定した。
+- 原因資料`docs/communication/CAN3_RETRANSMISSION_FIX_2026-11-05.md`、raw/Flash/host tests `.local/firmware/tests/drive-can-retry-2026-11-05/`、current `.local/firmware/deployments/drive-can-retry-2026-11-05/`、旧currentはsupersededへ更新。source/artifact/config/hashと検証要約は`output/firmware/releases/drive-closed-0.3.0-dev.3/evidence/`、公開要約`output/firmware/tests/can3-retry-2026-11-05/REPORT.md`。50Hz SI snapshot11796行/metadataを`.local/firmware/datasets/sim2real/2026-11-05/can3-integration/`へ保存（全200Hz payload記録ではなく、モーター非駆動の通信検証ログ）。
+- **次:** miniPC DualSense USB adapterと中央operation_controller、本番駆動v2 session/周期軌道を接続。現在はoutput-disabled USB/CAN observer、input_probeは非駆動診断。ODOMは今回user指定CAN2、正本通常割当CAN1とは別。専用制御周期とIRQ時刻の本番30ms監視、モーター回転/接地/3輪走行は未検証。最終foreground RX時刻間隔はID1max35ms、ID2/3max6ms、欠落0とリアルタイム制御周期の保証を混同しない。
+
+## 2026-11-05 CAN3終端61Ωをユーザー実測・抵抗値正常（追記）
+- ユーザーがCANH–CANL間61Ωと報告。約60Ωの狙いと一致し、終端不足/過多を原因とする前提を外す。CAN3フレーム欠落自体はまだ未解決。次はCANable listen-onlyとTeensyの同時受信比較で、線上/送信側か中央受信側かを切分。最後の確認時モーター電源OFF、回転指令なし。
+
+## 2026-11-05 Teensy出力禁止USB/CAN monitor導入・CAN3未解決（最新）
+- Teensy4.1/COM10へ`central-usb-monitor-0.1.0-dev.4` **build28efc1a1**を書込み済み。user指定でsensorはCAN2 Classic1Mbps、driveはCAN3 FD nominal1M/data2M/BRS。元設計のODOM CAN1割当は維持し、PlatformIO `central_usb_monitor_can2`を今回のbench設定とする。GPIO2/8 LOW固定、CAN TX whitelist=JG1 0x6A1..3/OD2 0x6B4のみ。START/UPDATE/電源許可なし。
+- `usb_monitor_main.cpp`/`monitor_codec.h`を追加。最大768byte JSONL/100ms行期限/未知型拒否/16桁hex ID、診断用probe_token・150ms失効・再送拒否、null/validity、SI単位、50Hz状態/10Hz中央状態。操作INPUT/運転sessionではなく`host-usb/1-monitor`。MCU自己testはCRC/再構成/invalid/時計wrap/失効保持等、live0を確認。途中保存operation_controllerは未接続。
+- dev1はCAN1でODOM未受信、ユーザーがCAN2と申告しdev2で合わせた。dev2でUSB実機13群成功/全4node受信、ただしODOM組立10error/30s。dev3で両CANを割込みring＋foreground復号へ変更、ODOM55sと40sでpose欠落/組立error0、IMU/health/raw/qualityも受信。駆動2/3は100ms超の間隔で失効ラッチになり、後着が毎秒約200件拒否。monitor_resetで明示再初期化を実装、失効解除で欠落を隠す案は採用していない。
+- dev4でraw受信数/連番/最大間隔/失効時差を追加。8s計測: drive1 gaps0/max6ms、drive2作成済み22frameが未受信/max79ms、drive3作成済み91frame未受信/max391ms、失効時差100ms。ソフト表示だけの問題ではない。CAN ECR瞬時0/中央overrun0/USBdrop0。drive3 SWD read: fault0/最大tick1ms/mainECR0/AMTbad62/IDENTdrop2。未使用debugword10/11の0はTX成功/失敗の計数ではなく証拠に使わない。
+- **終端が原因と未確定、CAN3通信欠落は未解決。** ユーザーが終端設定を確認中、電源OFFのCANH–CANL約60Ω（120Ω×2）を案内、測定値未報告。次は終端の実測結果・RX queue高水位・sender TX schedulingを切分。unit2 build tag未受信だけを物理故障の根拠にしない（INFOと周期送信のTX slot競合も候補）。全4node安定PASS/本番走行可能とはしない。
+- Claude独立review session18fd0353-49e8-4fa8-bb67-8cccc131dd24、runs bf8337ef-0aa8-4386-8e8c-4db471629afa/a8a82223-a60b-4b02-9124-02c64c5231fa、拒否なし。byte/単位照合、固定LOW確認。追加指摘のFIFO whitelist/非blocking TX/失効再初期化/検査順を反映。後続のqueue overflow仮説は未検証、単なるラッチ解除では実欠落未解決として保持。
+- 版別HEX/ELF/source/config/hashは`output/firmware/releases/central-usb-monitor-0.1.0-dev.{1..4}/`。Teensy loaderはprogram/boot成功とlive build一致で検証、SWD全Flash読戻しをしたとはしない。Win32 loader自身のsoft-rebootは非対応のため別`teensy_reboot -s`を利用、USB再列挙後にloader実行。CDC open直後の最初のOUT競合はホストで初期状態読取り後HELLOとして修正。
+- raw/protocol tests/Flashlog/review/checkpoint `.local/firmware/tests/central-usb-monitor-2026-11-04/`、current `.local/firmware/deployments/central-usb-monitor-2026-11-04/current.json`。host `tools/usb/teensy_monitor.py`。診断monitor_resetのsubscription_afterは既知のJG1 high-water markより後へ再開する手段、production sessionではない。CANableは現在接続を検出せず、PC↔Teensy COM10で検証。駆動ID1/2/3は引続き0.3.0-dev.1。motor回転試験なし、最後の確認時motor_en0。
+
+## 2026-11-04 Teensy認識・DualSense mini PC USB操作を採用（最新）
+- Teensy 4.1を専用`teensy_ports -L`とWindows PnPでUSB16C0:0478/HID bootloader認識。COMが無いのはbootloader状態。今回Teensy書込みなし。ユーザー構成ではTeensy USBから他基板へ給電している。
+- ユーザー指定はDualSense→mini PC→USBシリアル→Teensy。旧ESP32/Wi-Fi/CAN2必須経路を置換する決定をADR/関連入口へ反映。共通coreの責務は維持し、将来自律走行も機体速度要求vx/vy/omegaを操作元adapterで接続する案。
+- `docs/communication/MINIPC_USB_CONTROL_V1.md`へUSB JSON Lines/host-usb1、boot/token、入力50Hz/状態50Hz/詳細購読、Options/○/R1とage/中立、設定OFF時変更の実装案を保存。wire/周期は提案、codec未実装。既存運転仕様の150ms/再接続/操作負担を増やさない方針を引継ぐ。
+- 次はUSB codec仕様固定と途中保存operation_controllerの動作テスト、Teensyの出力OFF受信/返信。その後、駆動3枚の有限benchから本番v2 HELLO/PREPARE/許可/周期軌道/COMMITへ移行。Teensyへbenchを単純中継して本番実装済みとはしない。今回コード/Flashの変更なし、ID1/2/3最新制御版は下記のまま。
+
+## 2026-11-04 ID3も原点保存/ID1同一制御FW導入完了（最新）
+- 最新対象ID3。ジグ/AMT22準備済みのユーザー回答後、SWDでDIP4を読み書込み前に拒否（`identity-dip4-no-write.log`）。SW3の1/2ON・3OFFへユーザー変更、DIP3を再読取りし、G474 device0x469/rev0x2003/512KiBとLED dev.2画像を確認して全Flash退避。
+- 出力禁止commission 0.1.0-dev.1でunit3/selftest0/fault0/AMTerror0/boot1、原点raw242の安定とCAN FD応答確認。ARM/COMMITでzero242/sequence1を保存、重複拒否・ジグ角0mdeg。zero-save STATE800/gap0/復号error0。
+- 最終Flash=`drive_closed_g474` **0.3.0-dev.1/buildf9d6f57d/boot2/ID3**。ID1/ID2と同じ不変HEX hash照合、全画像halt読戻し完全一致、末尾boot+calibration4KiBの書込み前後不変、原点record magic/version/CRC/commit検証。再起動後CAN STATE787/DIAG198・gap/復号error0、live unit3/tagf9d6f57d/校正有効/ジグ0mdeg、MCU selftest0/fault0/AMTerror0、active0/current1=0/current2=0。
+- ジグ装着中。START/UPDATE/回転指令なし、motor feedbackは未取得invalid。ID2/3のモーター試験・3輪同時バス/運転試験は未実施。最新個体台帳上はID1/2/3とも同じ制御release。補助LED初期化修正はLED専用画像のみで、この既存制御releaseへ混ぜていない。
+- raw/Flash/結果`.local/firmware/tests/drive-id3-control-2026-11-04/`、個体current`.local/firmware/deployments/drive-id3-control-2026-11-04/`、全3枚の最新記録索引`.local/firmware/deployments/drive-control-current-2026-11-04.json`、公開要約`output/firmware/tests/drive-id3-control-2026-11-04/REPORT.md`。旧ID3 LED currentはsuperseded。最終ST-LinkはID3/CANable COM11。次は中央operation_controller途中保存節のテスト/本番I/O統合へ戻れる。
+
+## 2026-11-04 ID2原点保存・ID1同一制御FW書込み完了（最新）
+- ユーザー指定0.3.0-dev.1/ID1同一artifactを導入。対象呼称は当初ID3→DIP読戻し2を報告→ユーザー「ごめん2だったわ」と訂正。対象は**ID2**、ID3には今回制御版を書いていない。最終SWDはID2。CANable COM11を接続し共有バスからID2の応答確認。
+- LED dev.2全Flash退避後、出力禁止commission 0.1.0-dev.1を一時書込み。DIP2/selftest0/AMTerror0、CAN readonly598件/gap0、ジグ位置raw1950安定。boot1へARM/COMMITで原点1950/sequence1を保存、ジグ角0mdeg、重複COMMIT拒否でsequence不変。zero-save STATE799/gap0/復号error0。
+- 最終Flash=`drive_closed_g474` **0.3.0-dev.1/buildf9d6f57d/boot3/ID2**。ID1検証releaseのHEX hash一致、全画像停止読戻し完全一致、書込み前後のboot+calibration末尾4KiB不変、原点record magic/version/CRC/commit検証。再起動後CAN STATE798/DIAG200・gap/復号error0、live tag f9d6f57d/校正有効/ジグ0mdeg、MCU selftest0/fault0/AMTerror0、active0/current1=0/current2=0を確認。
+- ジグ装着中、START/UPDATE/回転指令なし。モーターfeedbackは未取得のinvalid、0rpm測定としない。LED専用版のPB10/11初期化変更はこの同一制御releaseへ混ぜていない。SWD単独zero保存を一度提案したが、CANable接続により未実装のまま検証済みCAN手順を採用。
+- SWD 1MHz examination失敗から低速100kHz指定（実50kHz）/under-resetで復帰。connect_assert_srst後haltのみではtimeoutしたためreset haltへ修正、失敗時はwrite前で原点保存済みpageへの変更なし。boot3は最終4秒monitor中安定。raw/Flash/結果`.local/firmware/tests/drive-id2-control-2026-11-04/`、個体台帳`.local/firmware/deployments/drive-id2-control-2026-11-04/`、公開要約`output/firmware/tests/drive-id2-control-2026-11-04/REPORT.md`。旧ID2 LED currentはsupersededへ更新、ID1とID3の記録は維持。
+
+## 2026-11-04 追加駆動ID3/ID2・初期動確完了（最新）
+- ID3→ID2の順で試験完了。いずれもdevice0x469/rev0x2003/512KiB、初期Flash全0xffを各512KiB退避。`drive-led-0.1.0-dev.2`/build46f0c7b3・848byteを書込み、halt中の全Flash読戻しでBIN完全一致・先頭2KiB外不変、CPU CFSR/HFSR0。ユーザーが両方のRUN約1秒周期点滅/ERR消灯を確認、「動確完了」と申告。
+- ID3のdev.1でERR点灯を発見、blink専用のCOMM PB10/ERR PB11を明示LOW出力初期化するdev.2で解消、ID2も同版。制御core/共通gpioへこの試験用点灯方針を波及させていない。CAN/SPI/C620送信なし。モーター等未接続。導通の実測結果は未報告、DIP値読戻しは未実施でID2/3はユーザー呼称。
+- 個体証拠`.local/firmware/tests/drive-id2-initial-2026-11-04/`と`drive-id3-initial-2026-11-04/`の`result.json`/Flash/log、各deployment currentへ保存。artifact/source/config/hash`output/firmware/releases/drive-led-0.1.0-dev.2/`、公開要約`output/firmware/tests/drive-led-initial-2026-11-04/REPORT.md`。最終SWD接続はID2、LED firmware実行中。追加2枚のCAN/センサー/原点/モーター試験は未実施。次は下の中央途中保存節のテスト/本番I/O接続を再開できる。
+
+## 2026-11-04 新規駆動ID3のLED初期書込み・ERR初期化修正（最新）
+- ユーザー訂正で接続対象ID3、次はID2。今回の範囲はモーター等未接続で導通/書込み/LED点灯のみ。MCU device0x469 rev0x2003/512KiBを認識、全Flash退避は全0xff。DIPはLED画像で読まないためID3はユーザー呼称として記録。導通のテスター実測結果は未確認。
+- 既存最小blinkを`drive-led-0.1.0-dev.1`として保存・書込み、RUN PA5/D8の正常点滅をユーザーが確認。ERR点灯を申告。PCBでERR=PB11/R22/D10、COMM=PB10/R21/D9、いずれもactive high/GND cathodeを確認。最小blinkはPB10/11を設定していなかったため、blink専用でclock/latch-low/push-pull/outputを明示する修正を追加。共通gpio/controlは変更せず、`drive-led-0.1.0-dev.2`/build46f0c7b3（848byte）へ版を分けて保存・書込み。
+- dev.2は全Flash停止読戻しでrelease BIN完全一致、先頭2KiB外は初期backupから不変、GPIOB MODER=0xff5ffebf/ODR0、CFSR/HFSR0、ms進行を確認。RUN点滅継続、修正後RUN正常点滅・ERR消灯はユーザー目視確認済み。PB11の出力LOW初期化でERR点灯は解消。基板全体/導通/CAN・sensor・motorのPASSとは区別。
+- 動作中Flash dumpが画像不一致となったため採用せず、halt中の再取得2回（dev.1/2）が画像一致。`after-flash.bin`は無効なlive dumpとして残し、証拠は`after-flash-halted.bin`/`dev2-flash-halted.bin`を使う。初期blank実行のlockupはreset/write後にFault0、実機RUN確認済み。
+- raw/log/result`.local/firmware/tests/drive-id3-initial-2026-11-04/`、個体current`.local/firmware/deployments/drive-id3-initial-2026-11-04/`、不変artifact/source/config/hash`output/firmware/releases/drive-led-0.1.0-dev.1/`と`dev.2/`。全STM32 build成功。ID2は未接続/未書込み。ID1の最終制御版0.3.0-dev.1を上書きしていない。
+
+## 2026-11-04 中央途中保存・追加駆動2枚の導通/書込み/LED確認へ（最新）
+- 最新ユーザー指定: 残り2枚（ID2→ID3）を確認。**モーター等は未接続、導通・書込み・基板ライト点灯に限定**。センサー/CAN/C620/校正/回転試験は行わない。ユーザーがID2へ差替え中。導通実測/LED目視/追加2枚のSWD書込みはまだ未実施。
+- 中央`include/control/operation_controller.h`/`src/control/operation_controller.cpp`を新規保存、CMake登録。OFF/PREPARE/STARTING/READY/RUNNING/STOPPING/FAULT、Options解放後押下、中立確認、R1再保持時中立、入力boot/token/連番/150ms失効ラッチ、開始/停止期限、停止取消なしを実装途中。M7向けC++11/-Wall/-Wextra/-Wpedantic/-Werrorコンパイル成功。**動作テスト・本番I/O接続・実機書込みは未実施**。次回は状態遷移/149・150・151ms/期限/旧token/再接続/clock wrap試験から再開する。
+- 旧`drive_can`監視はtimeoutをラッチし、時計一周後の再fresh化と新statusだけの復帰を防止。再初期化が必要。`drive_can_test.c`へ周回後失効維持と明示再初期化のケース追加、status monitorは毎loop poll。STM32全build・Teensy central_status_monitor build成功、hostテスト未実行。既存release成果物は上書きせず、書込みなし。
+- 調査レビューsession=`399811e7-0da0-4433-86cd-5a30ea515f82`、ツール拒否なし。現ESP32はBluetooth→UART単体試験版で設計書のminiPC UDP→ESP CAN→中央とは未整合。○停止/入力v2/中央TX実行target/v2非周期handshakeは残件。Optionsのlevel入力から新規押下を判定する責務は新中央coreに置く。
+- build/doctor/差替え前read-only probeログは`.local/firmware/tests/rc-*-2026-11-04.*`と`new-drive-probe-2026-11-04.json`。probeの3.263V/Cortex-M4応答だけでは追加基板の同定/導通/点灯合格にはしない。ID1最終実機版は下の0.3.0-dev.1、今回のcore/監視修正を実機検証済みとしない。
+
+## 2026-11-04 Isaac Sim用200Hzログ取得完了・停止中（最新）
+- 現Flash=`drive_closed_g474` **0.3.0-dev.1/buildf9d6f57d/boot57**。全Flash退避・write/verify・MCU codec自己test成功。同一software snapshotの参照角/速度/加速度・電流指令・rotor rpm/電流feedback raw・生encoder・温度・受信ageをIDENT CAN FD 64byte/200Hzへ追加。時間精度は1ms、電流feedbackをA/Nmと仮定しない。
+- 修理後の空走で速度sweep90秒18,614行、操舵/複合90秒18,615行、各active18,000行を記録。両方全目標受理・終了reason2、native間隔全5ms・sequence欠落/無効sample0。旧200Hz STATE/50Hz電流保持の比較18,408行を含め計55,637行/270秒。初回native試行のhost時計による終了誤判定をnode時計へ修正、初回ログはunverifiedで別保存し既定ZIPから除外。
+- 保存先`.local/firmware/datasets/sim2real/2026-11-04/`。配布用`drive-sim2real-2026-11-04-v1.zip`は4,803,946byte、SHA256=`16989d431d00b9ba0622db60271d4206d808886e1c40b558c391b107cbdd4523`。SI CSV/metadata/単位辞書/program/生CAN/共通core/export tools/hashを同梱、ZIP CRC・内部hash・行数検証済み。今後のnative成功ログも自動export。
+- Python dataset test（SI変換/invalid/時計wrap/gap/完了判定）成功、独立Claude reviewでbyte配置/単位確認。IDENTとSTATEの相対位相2ms固定という文書記述を訂正、release ERRATAへ記録（実測IDENT間隔は5ms）。空走のみ、Kt/慣性/接地・負荷パラメータは未同定、200Hz記録は1kHz全指令履歴ではない。正本`docs/communication/DRIVE_IDENT_DATASET_V1.md`。
+- 最終読戻し: 両motor0rpm/active0/current1=0/current2=0、fault0/selftest0、最大control period1ms、IDENT TX drop0、原点Flash全2KiB不変。raw/Flash/停止証跡`.local/firmware/tests/drive-ident-2026-11-04/`、個体台帳`.local/firmware/deployments/drive-sim2real-2026-11-04/`、公開用要約`output/firmware/tests/drive-sim2real-2026-11-04/REPORT.md`。他基板書込みなし。下の旧「現在Flash」「次」は本節で更新する。
+
+## 2026-11-04 再開・修理後90秒完走／Isaac Sim用ログ拡充中
+- ユーザーが再開指示、周期的な引っかかりを修正したと申告。停止指示は解除され、同じ浮かせた条件で実用速度の連続運転を再開。機構の旧80〜235deg局所補償を現在benchではgain0へ無効化、一般friction FF200は維持。旧Flash既定用のgain1は共通configで保持。
+- 現Flash=0.2.0-dev.2/builda28efa20/boot54、全Flash退避・write/verify・MCU自己test0。90秒連続runを途中resetなしで完走、全10UPDATE受理、STATE18408/DIAG4602、欠落/CANerror frame/STATEerror0、control period最大1ms、温度最大29℃。wheel±500rpm、steer offset±90deg、正負逆転まで実施。+500平均500.300rpm/−500平均−500.227rpm、同時走行の定常角偏差最大0.439deg。終了後rotor両0/出力OFF、原点Flash全2KiB不変。
+- 修理前はユーザー中断で完走扱いせず、比較は別条件として保存。修理後は機構修正と局所補償無効化の両方が変わっているので、差をソフトだけの効果と断定しない。ログ`.local/firmware/tests/drive-resume-2026-11-04/`、FW成果物`output/firmware/releases/drive-closed-0.2.0-dev.2/`。
+- ユーザー「Isaac Simでモデル化するためログをどんどん取得」と指定。最初の修理後90秒はSI CSV/メタデータ/単位辞書/hash付きで`.local/firmware/datasets/sim2real/2026-11-04/repaired-mixed-legacy/`へexport。STATE200Hz/電流50Hz保持、参照nativeなしという限界を明示。
+- 次の0.3.0-dev.1は同時snapshot200Hzの参照/指令電流/実測/生encoder/温度/ageを別ID0x2F0+idへ追加。codec自己test・台帳bounds/衝突検査・ARM build成功、**この時点では未書込み**。速度単体と操舵＋走行の90秒ログを追加する。正本`docs/communication/DRIVE_IDENT_DATASET_V1.md`。native Windows host test制限は回避していない。
+
+## 2026-11-04 ユーザー指示で連続運転を中断・再開しない（最新）
+- ユーザー「機構に問題ありそう」「一旦止めて」。連続運転hostプロセスを停止し、駆動unit1へSTOPを送信。購読だけで読戻し、両rotor0rpm/active false/flags124/errors0を確認。モーター電源の物理OFFは未確認で、触る前の電源OFFを案内。**追加START/UPDATE・再試験はユーザーの再開指示まで実施しない。**
+- 現Flash=`drive_closed_g474` **0.2.0-dev.1/build756e7c1b/boot53**。write/verify・MCU自己test0確認済み。90秒の途中更新対応版だが、今回の連続運転は機構問題の申告でユーザー中断、完走/PASS扱いしない。原因の診断はしていない。
+- 直前の制御洗練: 五次軌道/FF、角度一周の摩擦補償修正、減速窓の完結、連続gain schedule（profile11、停止P90/Ki100→30rpm以上P60/Ki50、floor0）。41本/STATE56025件の空走比較は欠落/CANerror0。選択版0.1.0-dev.5では±45deg整定0.505/0.580s、最大overshoot1.406deg、最終偏差最大0.176deg。±30rpm統合RMS約4.22→3.35rpm。同時動作の走行中角度偏差最大0.176deg。ただし速度を含む厳密整定は同時動作では停止後のみ成立、接地/3輪は未検証。証跡`output/firmware/releases/drive-closed-0.1.0-dev.5/evidence/`。
+- ユーザーの「ちまちまより実用速度の連続運転」指定で、0.2.0-dev.1へUPDATE/ACKと固定90秒deadlineを追加。wheel上限600rpm/rotor guard6000rpm、電流4000raw/steer60rpm、入力150ms/IWDG/停止ラッチを維持。計画は60→150→265→500→0→逆方向、操舵±90deg、途中resetなし。UPDATEで積分と元の期限を維持、参照がrestの区間境界だけ受理、重複は再適用しない。基板上selftestで途中/重複/期限/停止後拒否を確認。連続更新の追加独立レビューは実行中、完了扱いしない。
+- 現版成果物`output/firmware/releases/drive-closed-0.2.0-dev.1/`。中断点/生ログ/停止読戻し/旧Flashは`.local/firmware/tests/drive-continuous-2026-11-04/`の`interruption.json`/`user-stop-confirmation.json`等。current個体記録は`.local/firmware/deployments/drive-continuous-2026-11-04/`。機構の状態はユーザー確認待ち。これより下の「次」は本節の停止指示で保留。
+
+## 2026-11-03 夜間作業終了・次回はここから（最新）
+
+### 実機の到達点と現在のFlash
+- **中央Teensy 4.1:** `coil_bench_v1` (`central_coil_bench`) 書込済み。19V安定化電源、動力電源0でコイル励磁→非常停止押下によるGPIO2許可OFFを確認。ユーザーがコンタクタ動作音を確認。
+- **終了時にCOM10で停止指令を送信し、motor_en=0 / estop_n=1 / used=1 / reason=1を確認**（uptime100535ms）。電源の物理OFFはユーザー操作。最大10秒、heartbeat300ms途絶でOFF、1起動1試行。通常運転ファームではない。書き込み/再起動だけではONにならず、新しいUSB h/aが必要。
+- **駆動G474:** 最後の書込は `unit_fd_diag_g474.hex`。C620電流指令なし。C620はユーザー確認で未給電。新しい `unit_status_g474.hex` はビルドのみ、書込なし。
+- **ODOM F405:** `odom_diag_f405.hex`のまま。今回変更なし。
+
+### 今日確認したこと
+- 中央USB CDCの起動・ログ取得。CAN3 Classic1Mbpsで駆動へ10/10返信一致。
+- CAN3↔駆動FDCAN1のISO CAN FD nominal1Mbps/data2Mbps/BRSで、8/12/16/20/24/32/48/64byte各10回、計80/80全payload一致。両側ECR=0、駆動AMT22正常。ログは `output/bringup/central-fd-2026-11-03/`。
+- 非常停止監視: 19V ON・解除でestop_n=0。コイル試験ではms12164にmotor_en=1→ms17814にestop_n=1/motor_en=0/reason=1。50msログなので遮断応答時間は未測定。
+- USBが断続的に消失。初期化、途中書込失敗、9回らしき赤LED点滅あり。ユーザーが差し込み具合の問題を発見し復旧。最後の励磁/押下/終了時読取は成功。端子接触/配線固定の対策と長期安定性確認は必要。
+
+### 通信ファーム開発の現在地
+- ユーザーとCAN3駆動FD、CAN1センサーClassic、CAN2拡張、USB JSONの方針を再策定して合意。正式仕様は `docs/communication/COMMUNICATION_NAMING_AND_IDS.md` のFD実装契約。
+- `firmware/include/protocol/drive_can.h` と `firmware/src/protocol/drive_can.c`: 32byte trajectory、8byte COMMIT、48byte statusの共通codec、pending/sequence/timeout/ESTOP受信判定、中央status freshnessを実装。`drive_can_test` はhost PASS。
+- 中央 `central_status_monitor` はCAN3状態受信→USB JSON50Hz、無効/未取得値null、励磁OFF固定。**ビルドのみ・未書込**。駆動 `unit_status_g474` はDIP PC6〜8、状態200Hz、出力禁止、ビルドのみ。
+- 本番のsession handshake、再起動からの復帰、全3輪の送信完了→COMMIT、局所補間、安全ARM/RUN接続、ODOM/USB操作経路は未完了。通信コアのCOMMITTEDは運転許可ではない。
+- レビュー残件: `drive_status_tracker_fresh`は時刻差のみの期限判定のため、長時間無受信でuint32時刻が一周した場合の再fresh化防止をpollによる失効ラッチ等で補強し、長時間wrapのhost testを追加する。現時点で監視ファームを本番運転に使わない。
+- 独立Claudeレビューは最初の設計照合中に中断し、完了結果なし。新仕様での最終レビューは未実施。
+
+### 次回の順番
+1. USBケーブルの固定/挿し込みを確認。コイル試験を再開するなら、動力電源0・19V/J403極性を再確認。
+2. 非常停止ボタンを解除するだけで再励磁しないことを実機確認（**まだ未確認**）。今回ホスト単体テストでは確認済み。
+3. 主接点の無電圧導通試験、ハードNC遮断をソフトOFFから独立させた検証、解放時間/クランプは別途。動作音だけを主接点遮断の保証にしない。
+4. ユーザー指定により中央を優先。freshness長時間wrap修正・session設計・中央監視のhost検証を進め、出力OFFで正式状態フレームを受信する。
+5. 11月中旬のURDF＋WebUI状態表示へ接続する。モーター駆動試験は今回未実施。
+
+### 保存先
+- `output/bringup/central-2026-11-03/`、`output/bringup/central-fd-2026-11-03/`、`output/bringup/central-estop-2026-11-03/`。
+- ソース/ビルド設定/テストの終了時控え: `output/bringup/central-handoff-2026-11-03/`。
+- Git commit/push未実施。既存の多数の基板/CAD変更を保持。以前の「最新」「現在Flash」記述より本節を優先。
+
+
+## 2026-11-02 最終引継ぎ：ODOMと駆動の両方を確認
+
+- **今ST-Linkで見ているのは駆動G474**。SN001C00363033511735393935、約3.26V。`unit_diag_g474.hex`書込済み、AMT22正常・中央Classic CAN返信正常・C620 ID1/2の独立受信正常。モーター指令なし。
+- C620 ID修正後は0x201/0x202が約1kHzずつ増加。累積seen mask07には設定変更時のID3履歴が残るが、ID3カウントは停止、現在の活動はID1/2のみ。rpm0、温度27℃、ECR0。対応ログc620-id-corrected.log/c620-all-ids.log。
+- 駆動の診断RAMはunit_diagnostic=0x20000000、milliseconds=0x20000100。ソース先頭に各word定義。AMT22チェック正常11899回/エラー0を観測、手回し依頼前後4044→2998。全周精度/ゼロ校正/安全制御は未評価。
+- ODOMは別個体で`odom_diag_f405.hex`保持。三輪対応・符号とIMU識別正常、CAN単体10/10合格後に同時診断へ復帰済み。
+- 再開はdoctor→対象MCU ID確認→該当診断を使用。本番mainにはV2 DIP/固定UNIT_ID等の未対応があり、そのまま書き込まない。各基板の残確認と11月中旬のURDF/WebUI目標はルートPROGRESS.md先頭を参照。
+- **本節を下のODOM中心サマリーや途中経過より優先する。** ログ・画像・ソースの保存先はoutput/bringupの各2026-11-02フォルダ。
+
+## 2026-11-02 再開サマリー（最新）
+
+- **追記：CAN最小双方向試験も合格。** USB-CANとの1Mbpsで10/10返信一致、heartbeat10、PC error frame0。基板TXOK20/RX10。試験後は同時診断へ戻して実行確認済み。待機/対向停止時ACKエラー履歴と評価限界は末尾のCAN試験結果を参照。
+
+- ODOM実機、STLINK-V3 SN `001C00363033511735393935`。現在の書込画像は`odom_diag_f405.hex`。AMT102三系統とICM-42688-Pの識別を同時監視。CPU fault=0、IMU ID=0x47、通信不一致/timeout=0を確認。
+- 左端縦輪=J6/TIM4（前進+）、右端縦輪=J5/TIM3（前進-、差替えなし）、接線輪=J4/TIM2（右旋回相当+）。これはraw符号。姿勢推定・距離換算・符号補正を本番実装したわけではない。
+- SRAM: AMT診断16word=`0x20000000`、IMU診断12word=`0x20000040`。ビルド`./firmware/scripts/build.ps1`。通常のG474用flash.ps1で書き込まない。独立F405画像のみ使用。
+- ログ原本`firmware/build/bringup-2026-11-02/`。ビルド消去に備え、ログ/書込画像/対応ソースのコピーを`output/bringup/odometry-2026-11-02/`へ保存。
+- 合意した次作業は、全輪静止時の安定性・各輪1回転countを確認して一区切り→他基板の組立/単体試験→最小通信ファームとWebUI/URDF統合。目標2026年11月中旬、具体日は未確定。
+- 未評価: 小振幅揺れの原因、1回転count、IMU加速度/角速度と軸方向、CAN長時間/高負荷/本番統合と計測精度。HSEとCAN最小送受信は確認済み。電源低下は復旧したが修理内容未申告。以下の9月時点の「書込済み」情報より本サマリーを優先。
+
 ## 2026-09-26 中央GUI/物理ボタン共通ARM判定コア
 
 - central_firmwareにArmControllerを追加しCMakeへ登録。GUIイベントとSW211の新規押下を安全条件で共通判定。停止世代/boot session/sequenceで旧要求を排除、ARMとRUNを分離。中央仕様/ピン表/GUI接続仕様/ADRを更新。STM32 firmwareは変更なし。
@@ -2570,3 +2713,341 @@ Ki 100〜150 / angle_kp の詰め → 駆動モード実走テスト。
 - ジャンパの具体的な接続元/先は次回現物で確定する。以前のバッファ電源ジャンパ施工済み記録と混同せず、今回追加する信号/電源経路を確認して記録する。
 - エンコーダは前回J4のPA0/PA1入力が内部pullに追従していた点を踏まえ、導通/バッファ出力確認後に手回しで正逆カウントを評価する。
 - 終了状態: F405はcan_f405診断ファーム（1752byte、AMT/IMU未統合）、USB-CANは試験終了stop。実機の電源OFFはソフトから実施していない。
+
+## 2026-10-22 駆動V2回路レビューからのファーム引継ぎ
+
+- 回路のClaudeレビューに関連して読み取り確認。main.c:46はUNIT_ID=1U固定、board_io_init()はPC13入力のみで、V2のDIP PC6/PC7/PC8の内部PU/反転読取は見当たらない。同じファーム3台でのID衝突を避ける対応が必要。基板変更は不要。
+- DIP読取/不正ID処理を実装するか、個体別IDを明示してビルドする。V2の5V監視は33k/22k・比0.4。既存のV1/Matek用設定・個体を混同しない。
+- 今回はFWコード変更/ビルド/書込/通電試験なし。詳細はdocs/electrical/UNIT_ODOMETRY_V2_FINAL_REVIEW_2026-10-22.md。
+
+## 2026-11-02 ODOM基板単体・STDC14初回診断
+
+- ユーザー申告: 製作したODOM基板をST-Link経由で接続、外部センサ等なし。V2想定だが現物版の明示確認は未了。
+- STLINK-V3 SN 001C00363033511735393935、FW V3J17M11、USB/WinUSB正常、VCP COM9。OpenOCD 0.12.0-7、Arm GCC 14.2.Rel1、CMake 4.4.4、Ninja 1.13.2を導入。toolchain.ps1へwinget portable CMakeの探索パスを追加。
+- SWD接続時VTref 3.258V、CPUID 0x410fc241、DBGMCU_IDCODE 0x101f6413、Flash容量1024KiB。起動時lockupあり。全Flash 1048576 bytesを読み出し保存し、全byte=FFを確認。未書込ベクタによる起動失敗と整合。
+- build.ps1成功。既存のF405専用blink_f405.hex（RUN/COMM/ERR常時点灯）をwrite/verify/reset成功。G474イメージは書き込んでいない。bin SHA256: 465B2B5EF442EC371EEEB6E29F3D435B41A243DAE4E76663D87CE970DB3F802E。元ソースHEAD 641ed56、既存未コミット変更を保持。
+- CPU実行確認: SRAM magic F405B11A、seconds 23→25（2.2秒間隔）、mask=7、fault=0、CFSR/HFSR=0。GPIOA ODR=0x20、GPIOB ODR=0xC00。ユーザーも一度全LED点灯を確認。
+- その後ユーザーが消灯を報告。リセットなしの読取でVTref 1.452V、再確認1.382V、両方SWD接続失敗。ユーザーが「電源来てない」と確認。電源経路/電源装置/電流/実基板3V3測定は未確認、故障箇所の確定はしていない。
+- 現在: 最小全点灯診断を書込済み、給電復旧待ち。次: 5V供給経路と基板3V3を確認→SWDと秒カウンタ再確認→LED目視→基板単体の次段階。AMT102/IMU/CAN/HSEは今回未評価。
+- 記録: firmware/build/bringup-2026-11-02/ にflash-before.bin、backup.log、build.log、flash.log、execution.log、led-off.log、recheck.log。build配下のローカル生成物。
+
+### 2026-11-02 給電復旧後・AMT102診断へ移行
+
+- ユーザーが復旧を報告（修理箇所は未申告）。基板単体と再確認。VTref 3.259773V、全点灯ファームのseconds 14→16、fault/CFSR/HFSR=0で実行再確認。
+- 既存amt102_f405.hexを書込・verify・reset成功。BIN SHA256 0B6BF928B281A7B47C170327DFA9D289342A7BC7FED580CB6BD04893C57D1546。
+- 未接続時6回観測: uptime 17011→22062ms、fault/CFSR/HFSR=0。TIM2/3/4はいずれもCR1=1、SMCR=3、CCMR1=0x3131、CCER=0x11、ARR=0xFFFF。
+- J4/J5/J6 raw=0,0,1、AB=0,0,0、changes=0,0,1で観測期間中固定。J6の起動〜初回観測までの1countは原因未特定であり、センサ読取成功とは扱わない。
+- 現在のLED仕様: RUN約1Hz点滅、COMMはカウント変化時200ms点灯、ERRは例外時点灯。全点灯版から変更済み。
+- 次: ユーザーが外部機器接続へ。電源/ST-Linkを外してAMT102をJ4に1台から接続し、手回しと符号を確認後に他チャネル・IMU・CANへ進める案内。接続完了・手回し試験はまだ。
+- ログ: power-restored.log、amt102-flash.log、amt102-baseline.log（同bringupフォルダ）。
+
+### J4接続後の初回監視
+
+- ユーザーが接続完了を報告。約30秒・30sample監視、uptime 29722→59036ms、magic正常、fault=0。
+- J4はraw/accumulated/changesすべて0のまま、AB=2（A=0/B=1）。J5/J6はraw 0→1、changes 2→3、AB 3→2が同時に観測されたが原因未確定。センサの接続本数・端子と監視期間中に手回ししたかは未確認。
+- 次: 手回し実施と接続ポートをユーザーに確認し、実際の操作中に再監視。まだAMT102動作成功とは判定しない。
+- ログ: amt102-j4-handturn.log。
+
+### 全接続申告後の再監視
+
+- ユーザー「全部繋いでる」後に30sample監視。uptime 220883→250263ms、fault/CFSR/HFSR=0。
+- 全期間J4/J5/J6 raw=0,1,1、changes=0,3,3で不変。AB全チャネル=2（A=Low、B=High）。回転検出は確認できず。実際の手回し実施はユーザー確認待ち。
+- 次: 回したか確認し、回していたならセンサ側5V-GND電圧とハーネス配列を確認。入力固定だけでセンサ/バッファ/MCU故障は断定しない。
+- ログ: amt102-all-handturn.log。
+
+### ICM-42688-P識別成功
+
+- 新規独立ターゲットimu_f405を追加（src/platform/imu_f405_bringup.c + F405専用startup/linker）。HSI16MHz、SPI3 mode0/125kHz、PC10/11/12 AF6、PD2 CS。J7実PCBネットと照合: 1=3V3、2=GND、3=MISO、4=MOSI、5=SCK、6=CS、7/8=INT。
+- TDK DS-000347 rev1.6のSPI/WHO_AM_I/REG_BANK_SELとST公式F405 CMSISを照合。bank0選択後にWHO_AM_I(0x75)を500ms間隔で読む。センサ測定モードは未起動。LED: RUN約1Hz、COMM=ID一致、ERR=不一致/通信失敗。
+- build.ps1成功、追加ターゲット警告なし、1288byte。write/verify/reset成功。BIN SHA256 43F365433AD84539B952F6E81BC2EBF4E95C13C8C6FDDCABDA1B6088CBC7CCF3。
+- 実測VTref3.258172V。SRAM magic F4051C4D、elapsed 7786→11816ms、WHO_AM_I=0x47。attempts/matches 16→24、mismatch=0、timeouts=0、exception/CFSR/HFSR=0。SPI接続とデバイス識別成功。
+- 現在のFlashはIMU識別専用。AMT102診断から切替済み、加速度/角速度・軸方向・割り込み・精度・CANは未評価。次はIMU測定初期化と静止/傾斜/回転データを確認し、AMT102入力固定の調査も継続。
+- ログ: imu-build.log、imu-flash.log、imu-identity.log（firmware/build/bringup-2026-11-02）。
+- 仕様資料: https://product.tdk.com/system/files/dam/doc/product/sensor/mortion-inertial/imu/data_sheet/ds-000347-icm-42688-p-v1.6.pdf
+
+### AMT102＋IMU同時診断
+
+- odom_diag_f405ターゲットを追加。AMT102の既存処理＋IMU識別を500ms間隔で併用。imu_f405の初期化/ポーリングを共用関数へ分離。単独ターゲットもビルド成功。リンク診断領域はAMT=0x20000000/64byte、IMU=0x20000040/48byte、bss終端=0x20000070をnmで検証。
+- build.ps1・diff check成功。1836byteをwrite/verify/reset成功。BIN SHA256 07B3DCC8A1BDB189F41E20C9EAA5F9AB8A2C23CE2092A4AE5A1DF789CFD9E91A。現在のFlashはこの同時診断。
+- 約30秒監視: uptime9265→38611ms、fault/CFSR/HFSR=0。IMU matches19→78、WHO_AM_I=0x47、不一致/タイムアウト0。複数wordのライブ読取は同時スナップショットではない。
+- J4/J6は大きく正負変化、終盤J4=15254、J6=4861で一定。J5は積算0/1のみ、changes0→5、ABは1/3（観測時A=High固定）。入力の変化は検出したが、操作との対応・1回転count・ノイズ・方向・J5動作は未確定。ユーザーがJ5も回したか確認待ち。
+- RUN約1Hz、COMM=カウント変化から200ms点灯、ERR=IMU識別不一致/通信失敗またはCPU例外。同時診断は手回し用、SPIタイムアウトでポーリング周期が延び得るため最大速度/周期精度評価には使用しない。IMUは識別のみで加速度/角速度未読取。
+- ログ: combined-build.log、combined-flash.log、combined-handturn.log。
+
+### 左・進行方向に平行な測定輪の前進回転
+
+- ユーザーが「ユニット左、進行方向に平行、前進方向に回す」と指定。25sampleでJ6積算0x65BE→0x49A16が全サンプル単調増加。今回の操作との対応から左縦輪=J6/TIM4、前進=正を暫定対応として記録（1回転量・逆転照合未了）。
+- J4も0x3B7D〜0x3BB0の範囲で揺れ、changes13435→16038。J5は1→0の1count変化。非操作輪が実際に静止していたか未確認。振動/機械的連動/入力ノイズ等は切り分け前で、全入力正常とは判定しない。
+- IMU識別一致306→355、不一致/タイムアウト0、CPU fault=0。
+- 次: 全輪を止めた時の安定性、右縦輪/横輪の端子対応と符号、各1回転のcountを順に確認。ログleft-forward.log。
+
+### 右端の前進回転・初回
+
+- ユーザーが大きく変化したJ6を左端前進として了承。現物対応は左端縦輪=J6、前進=正として記録。小振幅揺れは別の未解決事項として保持。
+- 続けて右端前進を25sample監視。J4積算0x3CDC→0x3BF7（-229）、J5 1→0、J6 0x5D531→0x5D546（+21）。J4は減少傾向だが前回左のような大きな連続変化はなく、右端=J4/前進負は候補に留める。監視中の操作確認・再試験が必要。
+- CPU fault=0、IMU ID47、不一致/timeout0。ログright-forward.log。ファーム変更なし。
+
+### 右端再監視・J5で大きな負方向変化
+
+- J6への差替えを提案後、ユーザー「どう？」を受け20sample監視。ただし実際に差替えたかは未確認（起動カウンタは前回から継続）。
+- 今回大きく動いたのはJ5/TIM3: signed積算0xFFFFF15E→0xFFF67F66、全sampleで減少。J4/J6は小振幅変化のみ。右端を前進回転した場合、現接続は右端=J5・前進=負と対応する。
+- IMU ID47、mismatch/timeout0、CPU fault0。配線差替えの有無と操作方向を確認して最終対応を確定する。J5入力固定の前回結果から回復した原因は未確定。
+- ログright-swap-check.log（名前は提案した試験由来で、差替え実施の証明ではない）。
+
+### 三輪の物理対応・符号確認
+
+- ユーザーが右端試験でケーブルは差し替えていないと明示。右端縦輪=J5/TIM3、前進=raw負を確認。前回の右端=J4候補は撤回。
+- 続けて接線方向の輪を右旋回相当方向に操作。25sampleでJ4積算0x2BDBE→0xB541Eが全sample単調増加。接線方向輪=J4/TIM2、ユーザー指定の右回転=raw正と対応。
+- 現物マッピング: 左端縦輪J6/前進正、右端縦輪J5/前進負、接線方向輪J4/右旋回相当正。前進正へ揃える場合は左+raw、右-raw。接線輪の車体座標符号・幾何配置・旋回半径は別途確定し、raw符号だけでyaw算出しない。
+- IMU ID47、不一致/timeout0、CPU fault0。J5/J6にも小振幅変化あり、静止/振動/配線ノイズの切り分け、1回転count・距離換算は未了。回転方向対応の確認と精度合格は区別する。
+- ログtangent-right-turn.log。実装符号・オドメトリ計算コードの変更なし、同時診断ファーム継続。
+
+### CAN短時間試験の準備（USBドライバ待ち）
+
+- ユーザーがUSB-CAN/ODOM接続済みと回答。gs_usb VID1D50/PID606F SN003800394633500E20303035を認識したが、Interface0はCode28（ドライバなし）。Interface1にもCode28あり、対象はCAN Interface0のみ。
+- Zadig2.9.788、uv0.13.6導入。firmware/build/can-hostにPython3.12.16、python-can4.6.1/gs-usb0.3.1/libusb-package1.0.30.0等を準備。
+- Zadig画面操作が反映されず、ユーザーへcanable2 gs_usb Interface0（1D50/606F/00）にWinUSBをInstall Driverする手順を案内。導入完了未確認。
+- 現在のFlashを既存can_f405.hexへ変更、write/verify/reset成功。SRAM magic F405CA01、phase3、fault0、loopbackOK1、HSEready1。内部CANと8MHz水晶・通常モード移行成功。外部通信の合格ではない。
+- 次: WinUSB確認後、firmware/build/can-host/Scripts/python.exe firmware/scripts/test-can-f405.py --count 10。0x6E4→0x6E5全payload一致、0x6E6 heartbeat、MCU tx/rx/errorを確認。USB送信echoは成功に数えない。
+- 重要: 先頭サマリーの同時診断画像からCAN専用へ切替済み。CAN評価後に同時診断へ戻すか明記する。ログcan-flash.log/can-before.log。外部CAN試験はまだ実施していない。
+
+### 2026-11-02 CAN外部最小試験合格・同時診断へ復帰
+
+- ユーザーがWinUSB導入完了を報告、canable2 gs_usb Interface0はStatus OKに復帰。Classic CAN 1Mbpsでtest-can-f405.py --count 10成功。
+- PC結果: sent10、matchedReplies10（0x6E4→0x6E5全8byte一致）、heartbeat10（0x6E6）、errorFrames0。USB自身のtx echo10は合格判定から除外。
+- 基板の事後確認: phase3/fault0/loopback1/HSE1、TXOK20、RX10、FIFO overrun0、echo drop0。TXFAIL100、ESR0x00840033（TEC132/REC0/LEC3=ACK error、warning/passive）も記録。ドライバ待ちとUSB-CAN停止後も1Hz送信が続いた区間を含む事後値であり、対向停止時ACK不在と整合する。試験中MCUエラー増加0の証明はしていない。短時間双方向通信合格、長時間/高負荷/再起動再現性は未評価。
+- USB-CANはホスト試験finallyでstop。その後odom_diag_f405.hexへ戻しwrite/verify/reset成功。AMT magicF405A102、IMU magicF4051C4D/ID47、fault0、uptime1383→2393msで復帰実行を確認。現在はエンコーダ＋IMU識別診断でCAN送信しない。
+- ログcan-host-test.log/can-after.log/restore-combined.log/restore-execution.log。CAN画像/ソース/ホスト試験コードもoutput/bringup/odometry-2026-11-02へ保存。
+
+## 2026-11-02 駆動基板の初回SWD・RUN点滅試験
+
+- ODOMから駆動基板へ移行。ユーザーが接続済みと回答。C620/モーター/AMT22/USB-CANの個別接続状態は回答が包括的だったため未確定。
+- doctorでツール/ドライバ正常。STLINK SN001C00363033511735393935、probe stm32g4x成功、VTref3.264〜3.266V。DBGMCU IDCODE20036469（G47/G48系）、Flash512KiB/dual-bank/RDP0。
+- 全Flash524288byteを退避、全byteFFを確認。PCBのPA5=LED_RUNを照合。build.ps1成功、既存blink.hexをwrite/verify/reset成功。CAN/SPI/モーター出力なし、HSI16MHz、RUN 200ms ON/800ms OFF。
+- blink.bin SHA256 7F9CCFB5409B8710E1D7B93AD10496ACEA14DBBA01099B1BD56EC35DA51DE2E7。nmでmilliseconds=0x20000000を確認し、実機RAM370→1908ms進行を観測。ユーザーもRUN点滅を確認。
+- WFI中のSWD周辺読出しはGPIO ODRが直前のRAMカウンタ相当になる不自然な値を返したため、その値をGPIO状態の証拠にはしない。短時間halt時MODER=ABFFF7FF（PA5出力）、ODR0、CFSR/HFSR0、PC0800022E、resume済み。
+- 現在駆動基板にはblink診断を書込済み。ODOM基板の保存済み画像と区別。次: 実装済み周辺/接続を確認し、AMT22、DIP/電源監視、中央CAN/C620 CANを段階試験。本番mainはUNIT_ID固定等V2対応未了で、そのまま書き込まない。
+- ログfirmware/build/unit-bringup-2026-11-02/、退避output/bringup/unit-2026-11-02/。
+
+### 駆動基板：AMT22・中央CAN・C620受信診断
+
+- ユーザーが全接続、C620は給電中、初回AMT22監視時は軸を回していないと回答。C620各IDは未回答。
+- 独立unit_diag_g474を追加。既存AMT22/FDCAN/clock/GPIOを使用し、本番main/制御/c620電流指令コードはリンクしない。送信先は中央CANのみ、0x6E4→0x6E5 echoと要求後2秒間の0x6E6 heartbeat。C620バスは受信/ACKのみ。HSI16MHz、両バスClassic1Mbps（本番中央CAN FDではない）。
+- build.ps1成功（既存system_stm32g4xx.oのGNU-stackリンカ警告あり）。2752byte、write/verify/reset成功。BIN SHA256 FCA8521C153C67BBD7857F42694CB4D7A938BC610C79B86F2CC881200E51F5DC。unit_diagnostic=0x20000000、milliseconds=0x20000100をnm確認。
+- AMT22: 初回位置4044（raw FF30）、正常3233回以上、parity/転送失敗0。ユーザーへ手回し依頼後、位置2997〜2998へ変化、正常5228回時点でもエラー0。継続回転/全周/絶対角校正は未評価。
+- 中央CAN: 10/10全payload返信一致、heartbeat11、PC error frame0、USB TX echo10は除外。基板central RX/echo queued各10。監視中両CAN ECR0。
+- C620: 0x201のみ、ID mask01、数万フレーム継続受信。角度4184〜4203、rpm0、温度27〜29℃の観測。2台が別IDで見えることは未確認。約1〜2kframe/sの変動あり、ID重複か片側未通信かは断定しない。各C620のID設定/給電/配線を次に確認。
+- ホスト停止後のheartbeat再送を残さないため基板を一度reset run。要求を受けるまで中央CAN送信しない状態へ戻し、再度magic/init3/fault0/AMT正常を確認。その後センサ監視を継続。
+- 現在Flashはunit_diag_g474.hex（RUN点滅、AMT22と両CAN診断）。モーター駆動指令は送っていない。DIP/5V ADC/HSE/中央FD/駆動制御は未評価。
+- ログdiag-build.log/diag-flash.log/diag-baseline.log/central-can-test.log/diag-handturn.log/diag-reset-idle.log/amt22-motion.log。output/bringup/unit-2026-11-02に画像/ソース/ログを保存。
+
+### C620 ID修正後：ID1・ID2の独立受信確認
+
+- ユーザーID修正後、ID1(0x201)受信数169553→173636、ID2(0x202)22395→26488と両方約1kHzで継続増加を確認。両方rpm0、温度27℃、ローター角4184/4196。C620 ECR0、CPU fault0、AMT正常11899回/エラー0。
+- 累積seen maskは07でID3の履歴もあったため全8IDを追読。ID1 0x2C932→0x2CDF4、ID2 0x8A7D→0x8F43、ID3は0x5046で固定、ID4〜8は0。現在増加するのはID1・ID2のみ。ID3の過去履歴を現在の3台接続とは扱わない。
+- ID1しか見えなかった前段階の未確認事項は、今回の独立受信で解消。ID重複が完全にないことの個体別切断試験やモーター駆動は未実施。診断ファーム/配線変更なし。
+- ログc620-id-corrected.log、c620-all-ids.logを保存。
+
+## 2026-11-03 中央Teensy初期診断
+- ユーザー確認: Teensy取り付け済み、USB給電のみ、CAN3に駆動基板接続。PTC実装/ジャンパ、VUSB-VIN切断の実状態は未確認。外部給電は追加していない。
+- central_firmware/platformio.ini と bringup/main.cpp を追加。PlatformIO teensy 6.0.0、Arduino Teensy 1.162.0。production coreをリンクしない独立診断。
+- central_diag_v2を書込済み。USB COM10から500ms周期JSON/uptime進行を確認。GPIO2 MOTOR_PWR_EN=LOW固定、GPIO7 RUN 100ms/秒、GPIO8 ERR LOW。モーター制御指令なし。
+- CAN3 TX31/RX30 Classic1Mbpsで、0x6e4要求10件→駆動unit_diag_g474の0x6e5返信10/10全8byte一致、0x6e6 heartbeat 3件、送信キュー拒否0。CANハードウェアエラーカウンタは未測定。
+- 入力GPIO3/6/9/32はすべてHIGH。ESTOP_LOOP_OK_N未成立。入力pullupありのため、fault HIGHだけで回路実装/正常を認定しない。
+- USBコマンド t で1起動1回の有限テスト。現在テスト終了、CAN受信継続。CAN FDは未試験。次は両端の診断ファームをFD設定に合わせるか、安全入力/残CANポートの検証。
+- 成果物と実測ログ: output/bringup/central-2026-11-03/。USB初回書込はPROGRAMボタン操作、2回目は自動移行成功。
+
+## 2026-11-03 CAN FD実機成功（最新状態）
+- 中央CAN3↔駆動FDCAN1でISO CAN FD、仲裁1Mbps/data2Mbps/BRSを確認。8/12/16/20/24/32/48/64byteを各10回、80/80件の全byte/length/FD/BRS/sequence一致。中央bad=0、enqueue reject=0、ECR=0。駆動RX/echo/FD/BRS各80、最後のlength64、ECR=0、FIFO loss観測0。
+- 中央はcentral_fd_v1、駆動はunit_fd_diag_g474.hexに更新済み。GPIO2 LOW固定、電流/回転指令なし。C620 CANはClassicの受信/ACKのみ。ユーザー確認: C620は未給電、今回RX=0は想定通り。
+- 駆動AMT22 good=2025、parity/transfer errors=0、current valid=1のスナップショットを取得。
+- ST-Link一時未接続/基準電圧0→ユーザー再接続後3.26V/CPU応答復旧。両側Flash書込/実行確認済み。
+- FDは独立benchターゲット。firmware/src/platform/fdcan_fd_bench.cとinclude/platform/fdcan_fd_bench.h追加。既存Classicドライバ/production target不変。中央platformioのdefaultはClassicのまま、FDには-e central_fd_diagを明示する。
+- USB tで1起動1回80件、10ms間隔stop-and-wait。500ms返信なしで新規要求停止（HW再送を停止するものではない）。現在は試験終了・受信待機。再試験には再起動必要。
+- ビルド: firmware/scripts/build.ps1全ターゲット成功、PlatformIO FD成功。既存GNU-stack linker warningあり。
+- 保存: output/bringup/central-fd-2026-11-03/。未確認: CAN1/2、安全入力の物理操作、外部電源/分配、C620同時受信、長時間/高負荷、5Mbps。次は安全入力/残ポートまたは状態データのUSB配信へ。モーター実駆動はしていない。
+
+## 2026-11-03 正式CANファーム着手・最新設計の照合待ち
+- ユーザーから最近のChatGPTセッションでCAN設計を決定済みとの指摘あり。ユーザーが内容を探して貼付予定。既存7/31仕様を最新と決めつけない。
+- 今回作成したcodec/pending/commit/timeout/48byte status案はoutput/firmware-drafts/can-2026-11-03/へ未適用下書きとして退避。正本へのoffset追記とCMake登録を撤回。最新設計と照合するまで採用しない。
+- 下書きhost testはZig0.16.0でPASS。ツールはfirmware/build/host-tools内。これは最新仕様準拠や本番制御安全性の証明ではない。
+- 実機書込なし。中央central_fd_v1、駆動unit_fd_diag_g474の80/80 FD診断成功状態を維持。C620未給電。
+
+## 2026-11-03 USB再認識・非常停止入力診断へ切替
+- PROGRAM短押し後にUSB VID16C0/PID0478(HalfKay)を正常認識。central_estop_inputをbuild/upload成功。CAN未使用、GPIO2励磁許可LOW固定、GPIO3等の入力だけを100ms周期USB配信。
+- 起動後COM10は列挙されたが、初回読取でClearCommError/デバイスがコマンドを認識できません(Win error22)となりログ取得失敗。実行継続は未確認。USB通信線の完全断線とは断定できず、通常起動時の電源/USB接続安定性を切分け中。
+- コイル励磁なし、非常停止押下/解除の入力確認も未完了。中央の現在Flashはestop_input_v1（以前のFD診断から変更）。
+
+## 2026-11-03 Teensy初期化後もUSB未認識
+- ユーザーがPROGRAM長押し初期化を実施、赤点灯後オレンジ点滅を確認。初期化後のプログラム実行はユーザー観察で確認。
+- その後PROGRAM短押し実施との回答を受けたが、WindowsでVID16C0機器なし、LoaderもWaiting for Teensy deviceのまま。central_estop_input再書込は行われていない。待機プロセスを中断。
+- 現在Flashは初期化後の標準点滅プログラムと考えられる（ユーザー観察）。以前のestop_input_v1保持記述より本項を優先。元ファームだけが原因とは判断できず、USB物理経路/PC側/Teensy側を切分け継続。非常停止試験は未着手、コイル励磁なし。
+
+## 2026-11-03 USB復旧・入力専用ファーム実行確認
+- 赤LED点灯時にHalfKay VID16C0/PID0478を正常認識。central_estop_input書込成功後COM10で50行/約5秒のJSON連続受信に成功、uptime5091→9991ms。
+- 現在Flash=estop_input_v1。GPIO2 motor_en=0、estop_n=1、edges=0、rearm_n/usb_fault_n/pwr_fault_n=1。監視ループ成立は未確認。19V電源/ボタンの現在状態は未確認なので、入力HIGHの原因は断定しない。
+- USB差し込み状態に伴う認識変化と途中書込失敗あり。9回らしきLED点滅はユーザー申告、今回復旧したが接続の長期安定性は未確認。
+- ログcentral_firmware/build/estop-recovery-upload.logとestop-recovery-input.jsonl。コイル励磁/主接点遮断試験はまだ未実施。
+
+## 2026-11-03 コイル励磁・非常停止入力によるOFF成功
+- ユーザー確認: スイッチ/19V安定化電源/コンタクタ接続、動力電源0。解除後estop_n=0を確認。
+- central_coil_bench( coil_bench_v1 )を書込。最大10秒、USBheartbeat300ms途絶/USB切断/ループ開放/電源fault/host stopでOFF、1起動1試行・再自動励磁なし。通常ARM/RUNの代わりではない。
+- host単体テストPASS（停止条件/一回制限/拒否指令持越しなし）、PlatformIO build/upload成功。Zig初回C++runtime構築で多数のvendor nullability warningsあり、テスト実行自体はPASS。
+- 実機ログ: ms12164 motor_en=1 estop_n=0 → ms17814 motor_en=0 estop_n=1 reason=1(ループ開放)。約5.7秒のON観測。50ms周期ログのため遮断遅延/接点開放時間は未測定。
+- ユーザーが反応とコンタクタの動作音を確認。主接点の電気的開放や負荷遮断、CPU停止時のハード遮断の独立検証は未実施。音だけを主接点遮断保証としない。
+- USB通信は今回の励磁/押下中に途切れず。接触問題の長期安定性は未評価。
+- 現在Flash=coil_bench_v1、used=1、励磁許可OFF。次は解除だけで再励磁しないことを実機確認し、主接点の無電圧導通試験へ。
+
+## 2026-11-03 LED基板2枚目 SWD接続確認
+- 1枚目はU101交換後に発熱消失、C104出力0V、CB対GND約5V、L101両端0.7Ωとのユーザー報告。故障原因未確定。2枚目は5V/3.3Vありとの回答後、ST-Link接続。
+- doctor実行。probe.ps1はF3非対応のため同等のOpenOCD読み取りをstm32f3x.cfgで実施。ST-Link serial 001C00363033511735393935、SWD50kHz、報告電圧3.2816V、CPUID 0x410fc241、DBGMCU_IDCODE 0x10016438、Flash size register 0x0040（64KiB）。Cortex-M4応答確認。
+- Flash先頭16byteはFFFFFFFF x4。全領域の未書込確認ではない。Flash書込・消去・ファーム起動なし。OpenOCD終了済み。
+- 次: F303K8の専用診断ファームを用意し、既存Flash退避後にRUN表示とSRAM進行を確認。その後テープ型番/信号仕様を確認して低輝度点灯へ。既存G474用HEXを流用しない。
+
+## 2026-11-03 LED基板2枚目 初回診断ファーム成功
+- led_diag_f303独立ターゲットを追加。F303K8用64KB Flash/12KB SRAM、内部HSI8MHz、ポーリングSysTick。PA5 PWR常時点灯、PA2 RUN 200ms/秒、PA3 COMM消灯、PA6/PA7 LOWでテープ出力禁止。CAN未使用。
+- Flash全65536byteをoutput/bringup/led-2026-11-03/flash-before.binへ退避。全byte FFを確認。build.ps1成功、688byte書込/照合成功。RAM magic=4c454431、ms=1289→2799、fault=0、GPIOA ODR=0x20でPA7 LOW確認。OpenOCD終了、CPU実行継続。
+- ユーザーが「ついたー」と基板LED点灯を確認。点滅周期の目視確認は未取得。テープ点灯は未試験。
+- 保存ログ: output/bringup/led-2026-11-03/{backup.log,build.log,flash-verify.log}。次はRUN点滅の確認とテープ型番/色順/制御IC/電源接続の確認後、低輝度点灯試験。1枚目の電源故障原因は未確定。
+
+## 2026-11-03 600mm WS2811テープ 初回有限点灯試験
+- ユーザー申告: 630LED/m、24V WS2811系FCOB RGB、長さ600mm、基板へ接続済み。区画数/色順/現物の正確な型番は未確定。
+- tape_test_f303独立ターゲット追加。HSI PLL64MHz、PA6 AF2 TIM3_CH1、TIM3_UP DMA1 channel3（ST RM0316 Table79で確認）、800kbps、0/1 high=20/40 ticks、80ticks周期、256周期ゼロ末尾。64区画分送信し先頭の1色のみ8/255、他はゼロ。3色を各2秒、間に消灯500ms、最後に消灯フレームを送信してPA7 LOW/タイマーDMA停止。1起動1回、CAN未使用。
+- 元Flash全64KBをflash-before-tape.binへ退避。MCU ID 0x438 guard、build.ps1成功、1340byte write/verify成功。RAM magic54415031、uptime10586→11589、frames8、stage4、fault0、DMA ISR0x700/remaining0、RCC CFGR0x0038040a、done1。GPIOA ODR0x20（PA7 LOW）、TIM3 CR1=0を確認。
+- CPU/DMA完走は確認。実波形のオシロ測定、テープの発光/色順/全消灯の目視は回答待ち。出力禁止だけでテープのラッチ済み発光が消える保証はないため、消灯フレームを先に送っている。リセット/再給電すると有限テストが再度始まる。
+- ログoutput/bringup/led-2026-11-03/tape-{build,flash}.log。先のLED診断ファームled_diag_f303.hexも維持。ST本サイトPDF取得は応答待ちで中断、STマニュアル抜粋のミラーで表確認。ハード配線変更なし。
+
+## 2026-11-03 600mmテープ全体 低輝度点灯成功
+- 前段の先頭区画点灯と最終消灯をユーザーが確認。続行依頼でTAP2へ更新し、全送信区画へ同一単色16/255、3色各2秒・間500ms消灯・最後に消灯する有限テストを実施。先頭区画版HEXはoutput/bringup/led-2026-11-03/tape-first-pixel.hexへ保存。
+- build.ps1成功、1360byte write/verify成功。RAM magic54415032、frames8、stage4、fault0、DMA remaining0、done1、PA7 LOW/TIM3停止。ユーザーが「ついた！」と点灯を確認。全区画均一性・色順・今回の最終消灯・電流/温度は未確認。
+- 現在Flash=tape_test_f303 TAP2。1起動1回、約9秒で消灯フレーム送信/出力禁止。再起動で再実行。ログtape-full-build.log/tape-full-flash.log。CANは未使用、1枚目の電源故障は未解決。
+
+## 2026-11-03 色順確認のため明るさ増加
+- ユーザー依頼でTAP3へ更新。600mm全体、単色64/255（約25%）、各バイト色3秒、間1秒消灯、約13秒で消灯フレーム送信/出力禁止。起動ごとに1回。
+- build.ps1成功、1360byte write/verify成功。magic54415033、frames8、stage4、fault0、done1、PA7 LOW、TIM3停止を確認。ログtape-color-build.log/tape-color-flash.log。色順のユーザー回答待ち。
+
+## 2026-11-03 テープRGB色順を実機確認
+- ユーザー依頼でTAP3を再起動して有限試験を再実行（Flash再書込なし）。ユーザーが順に赤→緑→青を確認。送信byte順0/1/2はR/G/Bに対応し、この現物の色順はRGBと確定。
+- ログtape-color-repeat.log。以後この600mmテープの色指定はRGB順を使用する。
+
+## 2026-11-03 600mmテープ アニメーションと最大輝度の区画試験
+- ユーザーのアニメーション/最大輝度依頼によりTAP4を書込。虹流れ（RGB合計最大64）→全体明滅（最大128）→追光（先頭最大255、尾64/16）の各8秒、40fps、最後に消灯フレーム/出力禁止。全白最大負荷試験ではない。追光範囲は暫定9区画、正確な現物区画数は未測定。
+- tape_effects.hとhost testを追加。全モード/320phase/64pixelの輝度上限・消灯・尾の範囲・最大255を検査、Zig cc実行PASS。build.ps1成功、1672byte write/verify成功。
+- RAM magic54415034、frames962、stage4、fault0、done1、DMA remaining0、PA7 LOW/TIM3停止。自動試験完走確認。実際のアニメーションの見え方/発熱/電流はユーザー確認待ち。現Flashは1起動1回のTAP4、再起動でデモ再実行。
+- ログtape-animation-build.log/tape-animation-flash.log。RGB単色確認版をtape-rgb-confirmed.hexとして保存。
+
+## 2026-11-03 映えるアニメーション TAP5
+- ユーザーの再デモ依頼で、青紫/ターコイズのオーロラ、ピンク/シアンの流れ、金色のきらめきを各8秒の40fpsで実装。smoothstep波形で区画間の明るさを補間、各場面の先頭/末尾0.5秒をフェード。RGB合計は各区画160以下、終了時に消灯フレーム/出力禁止。
+- host testは全6モード/320phase/64pixelの上限とフェード端ゼロをPASS。build.ps1成功、2084byte write/verify成功。RAM magic54415035、frames962、stage4、fault0、done1、PA7 LOW/TIM3停止を確認。見た目はユーザー回答待ち。
+- 現Flash TAP5、1起動1回。前版はtape-animation-v1.hexとして退避。ログtape-showcase-build.log/tape-showcase-flash.log。CAN未使用、現物区画数/電流/温度の実測未了。
+- 2026-11-03 追記: ユーザー依頼でTAP5を再生（reset runのみ、再書込なし）。frames962/fault0/done1で消灯処理まで完走。ログtape-showcase-replay.log。
+
+## 2026-11-03 LED基板 ↔ CANable Classic CAN送受信成功
+- ユーザーがJ301 H/L/GND接続・両端終端ONを確認。CANable gs_usb SN003800394633500E20303035 Interface0正常、未使用Interface1はPnP Errorのまま。追加ドライバ操作なし。
+- 専用can_test_f303ターゲット追加。PA11/12 AF9、HSE8MHz、Classic1Mbps/SP75%、6E4要求を6E5へecho、6E6 heartbeat。ハートビートは要求受信後1500ms以内のみで対向なしの無制限送信を避ける。PA6/7 LOWでテープ出力禁止、CANの自動再送なし。既存F405用host scriptは同じ診断プロトコルとして流用。
+- build.ps1成功、1500byte write/verify成功。内部silent loopback成功、HSE起動成功、通常モードphase3/fault0。
+- CANable試験10要求→10返信全8byte一致、heartbeat11、errorFrames0、USB送信echo10（基板返信と区別）。事後MCU RX10/TXOK21/TXFAIL0/ESR0/FIFO overrun0/echoDrop0、PA7 LOW。最小双方向通信成功、CAN FD非対応のClassic試験。長時間/高負荷試験は未実施。
+- 現Flash=can_test_f303、PCのCANable試験はfinally stop済み、基板は要求待ち・テープ出力無効。アニメーションへは戻していない。TAP5 HEXはtape-showcase-confirmed.hexに退避済み。
+- ログoutput/bringup/led-2026-11-03/can-{build,flash,roundtrip,after}.log。次はCAN受信コマンドを色/明るさ/アニメーションへ接続する設計・実装。
+
+## 2026-11-04 LEDステータスv1 書込み・CANable確認
+
+- ユーザー提示「春ロボ2027 LEDステータス表示v0.3」を優先。既存コンタクタ上流のLED専用保護付き給電を維持。非常停止は赤2連点滅、通信断は最終追加指定により橙の奇数/偶数区画交互点灯（各500ms）。仕様/CAN byte配置/競合処理はdocs/communication/LED_STATUS_V1.md。
+- led_status_f303を追加。共通led_status core（host/MCU共用）＋platform adapter、HSE8→PLL64MHz/APB1 32MHz、Classic CAN1Mbps、TIM3/DMA 800kbps/40fps。19表示と6校正対象、イベント重複拒否/割込破棄、500ms state timeout、ESTOP保持、新接続後の明示STATEで復帰。暫定9区画/64区画送信、RGB合計64上限。
+- 最新FW=0.1.0-dev.2、purpose=bench、protocol=led-bench/1、build tag=5ca4715f。boot64/運転epochとの本番v2統合、実電池計測連携、watchdogは未実装。現物区画数は未確定。製造ハード版unknown。
+- doctor→F303 ID0x438/64KiB確認→全Flash退避→dev.1 write/verify→SRAM marker/描画進行→CANable全19表示・重複拒否・timeout/ESTOP保持・再接続PASS。ユーザーが両端→中央を確認後に奇数/偶数交互へ変更希望、dev.2を別成果物としてbuild/write/verifyし、再度19表示と再接続PASS。dev.2 Flash4504B/RAM3968B、IDENT=5f71a45c00010001で一致。
+- CANable errorFrames=0（両版試験中）。dev.1のCANable stop後はSRAM TXFAIL4/TEC40/LEC=ACK error、無対向でlease失効までの送信によるもの。全時間帯エラー0とは主張しない。FIFO overrun0、MCU fault0、試験送信終了後は通信断表示。
+- ユーザーがdev.2交互表示を目視採用。「0.04A」と報告。今回表示条件の実測報告で計器/測定点/供給電圧は未記録。全白最大・他表示・増設時の消費へ転用しない。
+- hostテスト: 優先度/イベント/重複/不正値/timeout境界/ESTOP保持/時刻wrap/全19描画の途中版PASS。最終boot待ちtimeoutラッチと奇数偶数描画の追加testはWindowsアプリケーション制御がnative exe起動を拒否し未実行。回避操作なし。全ARM build成功、Python構文検査成功。実機結果とhost未実施を分離。
+- 成果物: output/firmware/releases/led-v1-0.1.0-dev.1 と dev.2。ELF/HEX/BIN/MAP、source snapshot/hash、config/hash、manifest、CHANGELOG、validation.json、公開可能な試験ログ。ELF/MAPにローカルbuild pathが含まれ得るため公開配布前の除去は別作業。既存診断ターゲットと旧artifactは維持。
+- 個体・旧Flash・SWDログ・deployment JSONL: .local/firmware/deployments/led-v1-2026-11-04/（Git除外）。current=dev.2。中央/駆動/ODOMへの書込みなし。
+- 次: 全表示の見え方/物理上下・正確な区画数を確認、電池情報供給元と閾値/残量テーブルの実測設定、中央本番v2との接続。独立Claude読取レビューは依頼済み、結果は追記する。
+- 独立Claudeレビュー追記: 600秒でタイムアウト、wrapperがプロセスツリーを停止。完了レビュー結果なし・再送なし。ログはユーザー側Claude bridge runsに保存。Codexによるソース照合/ARM build/実機CANable検証は上記の通りで、独立レビュー済みとは扱わない。
+
+## 2026-11-04 LED v1 dev.3 末端の点灯範囲を拡張
+- ユーザーが末端未点灯を指摘し「もう2,3ブロック分」を希望。点灯対象を9→12区画へ増加。波形送信64区画、橙の奇数偶数交互/各500ms、RGB合計64上限を維持。正確な現物区画数は未確定。
+- FW0.1.0-dev.3/profile revision2/build tag c75fd0b2、Flash4564B/RAM3968B。packageの設定値はheaderから抽出しmanifest/configと揃える。dev.1/dev.2は保存。
+- doctor正常、SWD MCU0x438/64KiB確認、release HEX hash照合、write/verify成功。SRAM marker4c535631、ms2392→2593、frames95→103、fault0、active11、build tag一致。CANプロトコル変更なし、全19状態のCANable再試験は今回は実施せず前版結果を維持。native host testは前回Windows制限のため再実行なし。
+- 成果物output/firmware/releases/led-v1-0.1.0-dev.3/、個体ログ/追記deploymentは.local/firmware/deployments/led-v1-2026-11-04/。current Flash=dev.3、通信断の交互点灯中。末端まで点灯するかユーザー目視確認待ち。
+- 目視確認追記: ユーザーが「ついた」と末端まで点灯したことを確認。12区画をこの600mmテープの運用設定として採用。正確な物理区画総数を数えたという意味ではなく、末端到達を確認済み。dev.3 validation/manifestへ追記、バイナリ・config hashは維持。
+
+## 2026-11-04 ODOM推定ファームの準備・最大分解能採用
+- ユーザー希望: 設計値を供給し、3輪オムニの回転から位置/姿勢/速度の推定結果を出力するまで進める。手で輪を操作できないため、既存方向確認を引継ぎ、模擬入力と通信試験を主体に自律的に進める。今回の「自走」は作業進行の要望でありロボットの無人実走指示とは扱わない。
+- 既存の物理対応: 左縦J6は前進＋、右縦J5は前進−、接線J4は右旋回相当＋。回転方向の再確認をユーザーへ要求しない。
+- 分解能はユーザー指定で最大2048 PPRを採用。メーカーAMT102-V製品ページ https://www.sameskydevices.com/product/motion-and-control/rotary-encoders/incremental/modular/amt102-v で最大値確認。TIMのx4でエンコーダ軸8192count/rev。AMT102本体DIPの現在設定と1回転実測は未確認、ソフトから変更可能とは扱わない。輪への減速比が1:1以外なら別途換算。
+- 次: ユーザーからオムニ径/配置寸法/減速比を受領し、既存診断と分離した共通推定coreとCAN出力を実装。現在はdocsへ方針反映のみ、ODOMへの書込みなし。
+
+## 2026-11-04 ODOM設計寸法受領
+- ホイール径58mm。設計座標+Y前/+X左、左J6=(+80,+193)mm、右J5=(-80,+193)mm、両輪の軸はXと平行、前後Y方向を測定。左右間隔160mm。途中のX±100はユーザー訂正で撤回。
+- 中央J4はYと平行な軸、左右X方向を測定、Y=+200mm。X=0は中央という説明からの仮置きで未確認。
+- 正本の寸法記録: docs/control/ODOMETRY_GEOMETRY.md。制御座標+X前/+Y左との変換を明記。回転比/IMU方向は未受領。IMU位置は輪＋ジャイロ初版では必須にせず、加速度を中心の並進推定へ使う段階で必要。
+- ファーム変更/ODOM書込みなし。既存の方向確認を引継いで推定coreを準備する。
+- IMU方向の追加申告: 取付基準に対しX逆/Y同方向/Z逆（Y軸まわり180°）。同じ基準へ揃えるgyro/accel変換は(-x,+y,-z)として寸法記録に保存。設計座標から制御座標への変換とは分離し、設計Zの正方向が未明示のためyaw符号の最終確定/実データ照合は未実施。
+
+## 2026-11-04 ODOM推定・CAN出力 v1書込み成功（最新）
+- ユーザーの設計値と前回方向確認を引継ぎ、左J6=(設計X+80,Y+193)、右J5=(-80,+193)、横J4=(0,+200)mm、径58mm、直結1:1、2048PPR×4を採用。車軸は左右輪X平行/中央輪Y平行。制御座標+X前/+Y左へ変換、Δyaw=(R-L)/160、Δx=(L+R)/2、Δy=T-200Δyaw、SE(2)積分。輪軸前方193mmは前後輪の観測式には現れない。
+- 共通core=src/odometry.c、共通codec=src/protocol/sensor_codec.c、F405 adapter=src/platform/odom_f405.c、app=src/odom_main.c。既存odom_diag/can_f405は保存。最終target odom_state_f405、FW0.1.0-dev.3、build tag ac71d16c、Flash12448B/RAM928B。画像はsector0の16KiB内、sector11はboot journal専用。
+- doctorとSWD ID0x413/Flash1024KiB、旧Flash全1MiB退避を実施。dev.1/2/3を個別manifest/source/config/artifact hash付きで保存し各write/verify/marker/ID一致を確認。現在Flash=dev.3。MCU起動自己testは全版0=PASS（前進/後退/横移動/純旋回/円弧/異常count/異常周期、CRC referenceと分割/padding）。native host testは前回Windows制限のため実施せず、基板上の共通code自己testを使用。独立レビュー未実施。
+- dev.1はHSE8MHz。配信時の最大取得間隔3877usを観測したためdev.2/3はHSE8→PLL48MHz、APB1=24MHz、CAN BRP3/8TQ/75%、SPI750kHzへ変更。最終10秒観測max1376us、積算拒否0。
+- CANはv2 32byte header+payload+CRC/5byte断片。0x304 pose100Hz、0x314 raw IMU50Hz、0x324 health10Hz、0x344 raw counts10Hz、0x354 ODOM_QUALITY kind6/24byte10Hzを追加。schema11layout/16bus-IDのbounds/overlap/衝突検査PASS。HELLO/本番購読との統合は未実装、bench0x6B4 OD2要求で500ms lease、0x6C4 IDENT。これは本番運転許可の経路ではない。
+- dev.3 CANable10秒: pose999/IMU499/health100/raw100/quality100、CRC/形式/CANerror/連番gap=0、IDENT6cd171ac02014700一致、validity63。静止pose範囲x/y0.0mm・yaw0.0deg、raw3輪カウント0。dev.2ではyaw最大0.008degの微小変化あり。静止観測であり動的精度/有効径/実PPR/滑りの合格ではない。
+- ICM WHO_AM_I47、実gyro/accel/tempを読取。加速度Z約-9.7m/s²、取付のZ下向きと整合。IMU_SAMPLE frame1はセンサー固有軸、3軸機体変換/重力除去なし。ジャイロyaw補助診断は-gz。静止100samples/約2秒条件付きbias約0.0047rad/sを取得。poseへは融合せずGYRO_USED0、nominal/degradedを明示。設計説明の+X左/+Y前/+Z上は右手系でないため、XY入替を3D回転とみなさず取付図の照合は今後。
+- 品質: 500〜5000us外/AMT102最大7500rpm相当超過を積算拒否しpose invalid/faultラッチ。gyroとの旋回差0.8rad/s超200msは不整合疑い、浮き/滑り確定ではない。全輪停止だけで浮き判定しない。中央輪だけの浮き等は検出保証なし。実機閾値/機体速度上限との比較は未調整。
+- 永続boot IDはsector11へ16byte record追記、自動eraseなし。旧Flashでsector11全FFを確認して開始、boot1→2（reflash）→3（reset）→4（最終reflash）を確認。満杯/書込失敗は送信不開始、全Flasherase時の履歴管理は別。power-cut故障注入は未実施。
+- dev.2のCANable停止後にlease残期間中TXFAIL1076/TEC128を観測。dev.3で最初の送信失敗から購読/queue失効へ修正。停止後TXFAIL1、その後counter不変/lease inactiveを確認。試験中エラー0と対向終了時ACK失敗1を区別する。FIFO overrun0、MCU fault0。
+- 保存: output/firmware/releases/odom-0.1.0-dev.{1,2,3}/（manifest/source snapshot/config/hash/artifacts/validation/CANログ）。個体・旧Flash・SWD/deploy履歴=.local/firmware/deployments/odom-v1-2026-11-04/。中央/駆動/LEDへの書込みなし。CANableはfinally stop、F405は推定/IMU取得継続・購読待ち。
+- 次: 中央CAN1→USB/WebUI受信へ接続、取付軸の3D最終照合、実PPR/有効径/走行精度の実測、閾値設定とIMU融合。ホイール手操作を今回の完了条件にしない。
+Static trial interrupted on user request (not level); awaiting repositioning.
+
+## 2026-11-04 ODOM 60秒静止試験（傾斜姿勢）
+- ユーザー承認で水平でない姿勢のまま60秒取得。モーター指令なし。途中の水平確認で一度中断、再開初回は旧USBバッファ混入でcaptureに78秒gapがあり除外。test-odom-state.pyへ購読前650msのdrainを追加し取り直し。ファームはdev.3のまま。
+- 有効記録IMU59.981s、pose5997/IMU2999/health・raw・quality各600件。CRC/CAN/連番gap0、最大IMU間隔20.053ms。J4/J5/J6 count変化全0、pose x/y/yaw変化全0、invalid/health error0。
+- gyro sensor平均(deg/s): x -0.043877、y -0.424182、z -0.281377。body yaw=-gz平均0.281377deg/s、既存起動bias0.267342deg/sとの差を積分すると+0.841947deg/約60秒。これはgyro単独の診断で、wheel poseには融合しない。前半/後半yaw平均0.281878/0.280876deg/s。
+- 温度平均24.73℃、24.41〜25.03℃。加速度大きさ平均9.73350m/s²、見かけ傾き約3.12°。水平加速度校正には使用しない。
+- 公開可能な要約はoutput/firmware/tests/odom-static-*/REPORT.md / analysis.json / transport-summary.json。生ログと除外理由は.local/firmware/tests/。今回平均のgyro bias候補は.local/firmware/config/*-gyro-bias-candidate.jsonへ未適用で保存。同一記録の平均差引きを独立検証済みとは扱わない。
+- 次: ウォームアップ後のゼロ点再取得と別の記録で残留ドリフト評価。wheel/gyro融合は誤差特性を測ってから。FW書込み/既存補正値更新なし、CANable finally stop済み。
+
+## 2026-11-04 暖機後の再ゼロ点取得・独立60秒評価
+- ユーザー「すすめて」で実施。F405のID/build ac71d16c確認後reset run、boot4→5。温まった状態で既存約2秒/100sampleの自動gyro bias取得、wheel原点0へ。FW書換えなし、動力指令なし。
+- 新しいbody yaw bias=0.276509deg/s（RAMのgyro診断へ適用、wheel poseには融合なし）。取得sampleと分離した59.979868秒の評価で残留gyro yaw積分+0.426422deg。前回+0.841947degから今回観測では49.35%減。
+- 位置/向き/3輪count変化0。pose5996/IMU2999/health・raw・quality各600件、CRC/CAN/連番gap0、invalid/health error0。前半/後半のbody yaw平均0.283588/0.283603deg/s。
+- 温度平均24.306℃、24.06〜24.61℃。前回平均24.73℃と異なる条件であり、暖機効果だけに因果を限定しない。2秒取得の推定ばらつき等が考えられるが残留偏りの原因未確定。
+- 記録=.local/firmware/tests/odom-warm-zero-*/、公開要約=output/firmware/tests/odom-warm-zero-*/REPORT.md / comparison.json。次は長めのbias取得窓（例20秒）と別記録での検証を候補とする。今回は取得窓変更/gyro融合/永続bias保存は未実施。CANable停止、F405は既存dev.3で購読待ち。
+
+## 2026-11-04 温度/gyro記録を外乱混入疑いで中断
+- ユーザーからキーボード操作や机/機体への接触の動きも測っている可能性を指摘。180秒の自然温度/gyro記録を停止し、.local/firmware/tests/odom-temp-*/EXCLUDED.txtへ外乱混入疑いを記録。ゼロ点校正対象から除外し、補正値の算出/適用なし。F405ファームとRAM biasは変更なし、CANable停止。
+- 同じ机の振動/接触は実運動としてIMUへ入り得る。前回の0.84/0.43deg/分も完全な機械静止を独立確認した値ではないため、純粋な温度ドリフトと断定しない。取付支持と接触条件を揃えた記録で再評価が必要。
+
+## 2026-11-04 支持台を離して180秒のgyro/温度観測
+- ユーザーがキーボード操作の机から支持台を離したと申告。10秒hands-off待ち、180秒取得。完全な機械分離の独立測定ではない。FW dev.3/build ac71d16c、boot5、reset/書換え/モーター指令なし。
+- 有効IMU179.959439s、pose17987/IMU8993/health・raw・quality各1799。CRC/CAN/連番gap0、invalid/health error0、maxIMU間隔20.058ms。J4/J5/J6 count変化全0、pose変化全0（既存原点からの値はx0/y0.1mm/yaw-0.016degで一定）。
+- 最初20秒でbody yaw bias候補0.285820deg/sを求め固定。非重複の20〜80sで残留+0.044631deg/59.981783s（0.044645deg/分）、80〜140sで+0.040332deg/59.982099s（0.040344deg/分）、140〜180sで+0.017437deg/39.949256s（0.026188deg/分）。すべて輪count変動0。同一session内の別区間評価であり別起動/別温度の検証ではない。
+- 同じ20〜80sを既存2秒bias0.276509deg/sで計算した値は0.603278deg/分。今回20秒平均候補で残留が小さくなった。FWへ候補は未適用、wheel poseにもgyro融合なし。
+- 温度瞬時24.06〜24.74℃だが20秒平均の変化幅は0.047586℃のみ（平均24.389〜24.436℃）。瞬時温度ばらつきと区別。自然温度の範囲が小さく温度補正モデルは同定/適用しない。
+- 以前の0.84/0.43deg/分にはキーボード/机/接触の外乱が混ざった可能性があるため、純粋な温度ドリフトの基準にはしない。外乱疑いの途中180秒試行はEXCLUDEDとして保持。
+- 保存: output/firmware/tests/odom-isolated-*/REPORT.md, temperature-analysis.json, temperature-windows.csv, static-analysis.json, transport-summary.json。生ログ/条件=.local/firmware/tests/odom-isolated-*/、未適用bias候補=.local/firmware/config/*-20s-bias-candidate.json。解析tool analyze-odom-temperature.py追加、購読toolの最大記録時間600秒へ拡張。FW成果物不変。
+- 次: 20秒静止平均をFWのゼロ点取得へ採用する場合は版を上げて実装/別起動で検証。温度補正にはより広い安定温度範囲のデータが必要。今回CANable finally stop、F405 dev.3購読待ち。
+## 2026-11-04 駆動G474 初版監視・原点保存 / CANable FD化
+- 駆動基板unit1へ `drive_commission_g474` FW `0.1.0-dev.1`（build `7a2e51ac`）をSWD書込み・照合、MCU上selftest/fault=0。事前に全Flash退避。仕様入口は `docs/communication/DRIVE_COMMISSION_V1.md`。
+- 中央向けは本番と同じCAN FD nominal1Mbps/data2Mbps/BRS。DRIVE_STATE_V2 64byte約200Hz、診断約20Hz。監視3秒・原点保存3秒・再起動後3秒で連番欠落/復号エラー0。原点をジグ固定中に1回保存、再起動後の角度0・CRC/sequence保持を確認。二重COMMITで追記なし、古いbootのARM/COMMITと未ARM COMMITを拒否。
+- 今回は出力禁止の立上げ版。C620向け送信を禁止し、本番boot/epoch handshake、軌道追従、局所制御との統合は未実装。試験中はC620の新鮮なfeedbackがあり両motor rotor RPM=0（電装は給電されていた）。実運動/角度符号/精度は未検証。
+- CANableを公式canable2-fw b158aa7のFD対応CDC/slcanへ更新。旧128KiB退避、新25296byte全読戻し一致。出力禁止G474診断を相手に8/12/16/20/24/32/48/64byte各10回、80/80 FD/BRS/内容一致。最大負荷試験は未実施。旧gs_usb向けLED/ODOMホストtoolはslcan backend対応が別途必要。
+- 成果物: `output/firmware/releases/drive-commission-0.1.0-dev.1/` と `canable2-slcan-fd-b158aa7/`。manifest・source/config/artifact hash・validation保存。個体の原点値/識別情報/書込み履歴/生ログ/退避Flashは `.local/firmware/deployments/` に分離。
+- ユーザーがジグを外すと申告。モーター用電源を切って取り外すよう案内済み。取り外し完了は未確認。現FWは取り外し/通信復帰で自動始動しない。次は取り外し後の角度・速度符号確認と本番運転契約/制御core統合。運転試験は未実施。
+
+## 2026-11-04 駆動の有限パルス試験版を準備（動作試験前）
+- ユーザー「動作までいこか」。ジグ取外し済み・浮かせて安定支持・回転部周囲クリア・非常停止へ即アクセス可能を明示確認。旧監視版の3秒再取得で599状態/欠落0/復号error0、角度0、両rotor0rpmを確認。
+- 独立bench target `drive_jog_g474` FW0.1.0-dev.1/build bd434de6を追加。最大raw1000/300ms、1起動1回、boot＋直近heartbeat sequence照合、150ms lease、AMT10ms/C62020ms、60℃未満、rotor760rpm/角度114countガード、停止ラッチ、IWDG公称100ms。core自己testはMCUで0=PASS。仕様 `docs/communication/DRIVE_JOG_V1.md`。本番RUN/軌道/閉ループ制御とは未統合。
+- 全Flash524288byte退避→SWD MCU0x469/512KiB/DBANK確認→release hash確認→write/verify→marker444a4f31/tag一致/fault0/selftest0/boot3確認。原点Flash全2KiBは退避と完全一致。4秒出力ゼロ監視799状態/欠落0/CANerror0、両rotor最終0。購読停止後は対向ACK失敗検知でreason8/used1にラッチ、再試験は明示resetが必要。
+- 現Flashは上記jog版、C620ゼロ指令継続。非ゼロSTARTはまだ送信なし。Claude読取り独立レビュー待ち。成果物 `output/firmware/releases/drive-jog-0.1.0-dev.1/`、作業ログ/旧Flash `.local/firmware/tests/drive-motion-2026-11-04/`。次はレビュー確認後、小電流wheel/steer有限パルス。
+
+## 2026-11-04 駆動の閉ループ動作確認まで到達（最新）
+- ユーザーが前回の浮かせた試験の再利用を指示。初動をraw電流からやり直した手順は遠回りだったため終了し、**7月31日のunit_controller.cを変更せず**、main.cの既定initializerを`config/unit_control_defaults.c`へそのまま抽出して両appで共有。Git HEADの元initializerとの全文一致を検証（29field、値/式/コメント不変）。Flash既定のsteer60rpm/600rpm/s、current4000raw、PI120/50・30/20、I1200、LPF2ms/observer50ms等。GUI/RAMの300rpm/4500raw候補と区別。
+- 新target `drive_closed_g474`、FW0.1.0-dev.1/build **aacc66b0**、Flash12700B/RAM700B。G474自作基板・FD1M/2M/BRSへadapter接続、rotorRPM/19で同一coreへ渡す。START0x661はboot/heartbeat照合32byteの有限目標、最後1秒wheel0へ減速、steer目標保持。150ms lease/IWDG/STOPは維持。本番epoch/中央3輪運転は未統合。
+- 全Flash退避→release hash→SWDwrite/verify→marker44434c31/tag一致/fault0/selftest0、boot6→7確認。MCU自己testで相対目標初期化、電流上限、期限/時計wrap、重複/異常ラッチを検証。native host testは従来Windows制限のため未実施。全ARM build成功（旧UART設定の未使用関数とGNU-stack警告）。追加closed adapterの独立Claudeレビューは実行中で結果待ち、完了扱いしない。
+- **wheel30rpm指令4秒**: 状態1202/diag301、欠落/CANerror0。両motorの回転を確認、最後1秒の減速後rotor両0・出力OFF。中盤平均31.498rpm、範囲-0.229〜45.397rpm（摩擦/過渡の変動を含み、速度精度合格とはしない）。steer最終保持誤差-0.352deg、指令電流per-motor最大966raw、温度最大27℃。
+- **steer相対+45deg指令4秒**: -21.621→+23.466deg、目標+23.379degに対し最終+0.087deg。途中peak31.640deg、overshoot8.261deg。状態1199/diag300、欠落/CANerror0、最終rotor両0/出力OFF、最大指令1973raw、27℃。旧hostの軌道profile/FFはこの有限endpointへまだ繋いでいないので、前回の完成済み応答性能を再現済みとはしない。
+- 最終SWD: fault0/AMTerror0/selftest0/max tick1ms/issued current両0/active0。原点Flash全2KiBは作業前と完全一致。CANableはfinally shutdown、購読終了後のACK失敗でreason8へラッチ（試験中CANerror0と区別）。現Flashは**closed版aacc66b0/boot7**、追加STARTでも同じ起動内で再始動しない。物理電源OFFの申告は未受領。
+- raw pulse履歴: 300raw/200msは微小応答のみ。600rawではmotor2が先に回り速度guardで出力停止、coast込みsteer-21.269deg、最終両0。動作差を障害確定とはせず、既存速度PIへ戻して補正。raw pulseは以後使わない。Claude初回review完了・拒否なし。TX枠の指摘はST HALの固定3枠/CMSISのTXBCがTFQMのみ/実機TXBTO7で確認。最初のレジスタ読取りは誤baseのため除外、書込みなし、正しいFDCAN2=0x40006800で再取得。
+- 成果物 `output/firmware/releases/drive-closed-0.1.0-dev.1/`（manifest/source/config/artifact hashes/evidence）。raw旧releaseは保存。個体deployment追記/currentは`.local/firmware/deployments/drive-motion-2026-11-04/`、生ログ/全Flash/校正は`.local/firmware/tests/drive-motion-2026-11-04/`。他基板への書込み/接触器操作なし。
+- 次は既存host軌道profile/FFとWebUIのFD/slcan対応をつなぎ、前回と同じ操作と追従評価へ戻す。今回の「動作まで」はwheelとsteerの実回転・停止確認まで完了。接地/3輪/本番中央統合は未検証。

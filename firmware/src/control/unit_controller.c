@@ -209,6 +209,9 @@ void unit_controller_init(unit_controller_t *controller,
         config->steer_decel_ff_current_per_mode_rpm_per_s;
     controller->config.steer_friction_ff_current =
         config->steer_friction_ff_current;
+    controller->config.steer_position_friction_gain =
+        config->steer_position_friction_gain > 0.0f
+        ? clampf(config->steer_position_friction_gain,0.0f,1.0f) : 0.0f;
     controller->config.steer_friction_ff_fade_axis_rpm =
         config->steer_friction_ff_fade_axis_rpm;
     controller->config.drive_kinetic_ff_current = config->drive_kinetic_ff_current;
@@ -605,12 +608,13 @@ void unit_controller_update(unit_controller_t *controller,
     };
     const float angle_friction_ramp_deg = 5.0f;
     float angle_friction_boost = 0.0f;
-    if (measurement->steer_deg >= (float)ANGLE_FRICTION_BUMP_LOW_DEG &&
-        measurement->steer_deg <= (float)ANGLE_FRICTION_BUMP_HIGH_DEG) {
+    const float friction_angle_deg = unit_normalize_angle_deg(measurement->steer_deg);
+    if (friction_angle_deg >= (float)ANGLE_FRICTION_BUMP_LOW_DEG &&
+        friction_angle_deg <= (float)ANGLE_FRICTION_BUMP_HIGH_DEG) {
         const float distance_from_low =
-            measurement->steer_deg - (float)ANGLE_FRICTION_BUMP_LOW_DEG;
+            friction_angle_deg - (float)ANGLE_FRICTION_BUMP_LOW_DEG;
         const float distance_from_high =
-            (float)ANGLE_FRICTION_BUMP_HIGH_DEG - measurement->steer_deg;
+            (float)ANGLE_FRICTION_BUMP_HIGH_DEG - friction_angle_deg;
         const float distance_from_edge = distance_from_low < distance_from_high
             ? distance_from_low : distance_from_high;
         angle_friction_boost = clampf(
@@ -628,7 +632,8 @@ void unit_controller_update(unit_controller_t *controller,
                 0.0f, 1.0f);
         const float friction_ff =
             controller->config.steer_friction_ff_current * wheel_friction_taper *
-            observer_friction_taper * (1.0f + angle_friction_boost);
+            observer_friction_taper * (1.0f + angle_friction_boost *
+                controller->config.steer_position_friction_gain);
         output->steer_mode_current += steer_mode_target > 0.0f
             ? friction_ff : -friction_ff;
     }

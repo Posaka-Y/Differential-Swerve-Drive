@@ -1,5 +1,9 @@
 # ESP32-C3 DualSense Wi-Fi/CANゲートウェイ
 
+> 2026-11-04ユーザー指定により、今回のラジコン操作はDualSense→mini PC→USBシリアル→Teensyを採用。[USB操作通信](../communication/MINIPC_USB_CONTROL_V1.md)を参照。本書のESP32経由は旧経路の資料であり、今回の操作開始条件にESP32接続を要求しない。
+
+> 本書のUDP DSD1/CAN 0x080は既存v1の接続・実装資料。本番のOptions開始・○停止、入力途絶150msでの電源OFFまでの停止、R1と接続有効の分離は[運転仕様](../communication/OPERATION_AND_SIM_CONTRACT.md)を正とする。新しい開始要求/token/入力ageを運ぶwire v2は未実装。下記の旧「0指令へ落ちる」だけでは本番停止契約を満たさない。
+
 ## 構成と責務
 
 ```text

@@ -70,6 +70,7 @@ $script:WinGetPackages = Join-Path $env:LOCALAPPDATA "Microsoft/WinGet/Packages"
 if (-not (Resolve-FirmwareTool "cmake" @(
     (Find-NewestBundleBin "cmake"),
     $script:WinGetLinks,
+    "$script:WinGetPackages\Kitware.CMake*\*\bin",
     "$env:ProgramFiles\CMake\bin"
 ))) { $script:missingTools += "cmake" }
 

@@ -1,6 +1,22 @@
 # 通信・命名・ID設計
 
+> 2026-11-04ユーザー指定: DualSense手動操作はmini PC→USBシリアル→Teensyへ更新。[USB操作通信の実装案](MINIPC_USB_CONTROL_V1.md)。以下のESP32/Wi-Fi/CAN2経路の必須指定は履歴。USB wireは未実装。
+
+> 2026-11-03: 運転・停止・再接続の正本は[運転・通信ライフサイクル仕様](OPERATION_AND_SIM_CONTRACT.md)。当面のDualSense開始/停止とGUI不要の運用条件は同仕様を優先する。本書の既存wireはv1/ベンチ実装の契約として維持。本番の周期データは[データ仕様v2](DATA_MODEL_V2.md)へ新ID/byte配置を定義済みで未実装。handshake/入力/設定wireは未割当。旧フレームだけで本番開始を許可しない。
+
 ## 方針
+
+2026-11-04: [Isaac Sim向け同定ログ](DRIVE_IDENT_DATASET_V1.md)を駆動バスのFD64byte ID0x2F1〜2F3へbench専用で割当。STATE/DIAGとは別に入力参照・実指令電流・実測・生encoder・ageを200Hz保存。本番HELLO capabilityは未統合。
+
+2026-11-04: ユーザー指定で[前回の空走制御の再開](DRIVE_CLOSED_BENCH_V1.md)へ移行。既存unit_controllerと同一Flash既定を使い、駆動バス0x661〜663を32byte有限閉ループSTART（drive-closed/1）へ割当。STOP/結果は0x681〜683/0x691〜693を継承し、raw pulseとは別のbuild識別で区別する。raw pulseは以後の動作試験に使わない。
+
+2026-11-04: 支持台上の駆動単体試験は[有限パルス試験](DRIVE_JOG_V1.md)。駆動バスの標準FD ID 0x671〜673 START、0x681〜683 STOP、0x691〜693結果をdrive-jog/1へ割当。1起動1試行・最大300ms/電流raw1000。本番epoch/permissionとは別で、通常運転には用いない。LEDの別bus/node6の0x686/696とは衝突しない。
+
+2026-11-04: 原点ジグ中の[駆動commissioning](DRIVE_COMMISSION_V1.md)は本番v2の0x2B0+id STATE/0x2D0+id DIAGをFD/BRSで配信。非周期bench要求/応答0x6A0〜0x6F0+idは同文書で定義する。本番handshake/出力許可とは別で、旧SET_ENABLEから運転を開始しない。
+
+2026-11-04: ODOM推定初版は[ODOMETRY_STATE_V1.md](ODOMETRY_STATE_V1.md)。CAN1の0x304/314/324/344/354はデータv2の分割形式。0x6B4は有限telemetry購読用bench要求、0x6C4はbench識別応答。本番HELLO/購読handshakeとは未統合。
+
+2026-11-04: LED node=6の初版試験契約は[LED表示・CAN v1](LED_STATUS_V1.md)。CAN2/Classic1Mbps・標準IDで、0x606 STATE、0x616 EVENT、0x626 OPEN、0x636 BIND、0x686 STATUS、0x696 CHALLENGE、0x6A6 IDENTをled-bench/1へ割り当てる。既存0x6E4〜0x6E6診断とは別。本番通信v2のboot/epoch契約とは未統合で、本番適合と扱わない。
 
 中央制御と差動ステアユニット間は中央CANで通信する(2026-07-02確定。NUCLEO-G474REのFDCAN 2系統を使う2バスCAN構成)。
 
@@ -215,7 +231,63 @@ UNIT_ID2
 
 `UNIT_STATUS_FD`は48バイトとし、少なくともsequence echo、ユニット時刻、連続steer角、
 実steer/wheel rpm、motor 1/2 rpm、steer/drive mode電流と積分値、bus電圧、最高温度、
-planned/hard包絡scale、状態/エラーフラグを含める。詳細offsetは実装時に固定する。
+planned/hard包絡scale、状態/エラーフラグを含める。詳細offsetは以下の実装契約に固定する。
+
+### FD実装契約（2026-11-03）
+
+共通実装は `firmware/include/protocol/drive_can.h` と `firmware/src/protocol/drive_can.c`。
+多バイト整数はlittle-endian、符号付き整数は2の補数。C構造体を直接送信しない。
+駆動ノードは現行割当1〜3のみ受理し、0/4〜7は本駆動実装では無効とする。
+`TRAJECTORY_FD`/`TRAJECTORY_COMMIT`/`UNIT_STATUS_FD`は標準ID・FD・BRSを必須とし、
+長さ32/8/48byteを厳密に検査する。旧8byte診断pageをFD状態と混同しない。
+
+| offset | UNIT_STATUS_FDフィールド | wire型 | 単位・意味 |
+|---:|---|---|---|
+| 0 | sequence | uint32 | 最後に適用したCOMMITのsequence。未適用時0（TARGET_FRESHで区別） |
+| 4 | unitTimeUs | uint32 | ユニット時刻µs、周回あり |
+| 8 | steerMdeg | int32 | 校正済み連続unwrap mdeg |
+| 12 | steerRpmMilli | int32 | 実steer軸rpm×1000 |
+| 16 | wheelRpmMilli | int32 | 実wheel rpm×1000 |
+| 20 | motor1RpmMilli | int32 | motor1 rotor rpm×1000 |
+| 24 | motor2RpmMilli | int32 | motor2 rotor rpm×1000 |
+| 28 | steerCurrent | int16 | 適用steer mode current raw |
+| 30 | driveCurrent | int16 | 適用drive mode current raw |
+| 32 | steerIntegral | int16 | steer積分項のcurrent raw、丸めて±32767へ飽和 |
+| 34 | driveIntegral | int16 | drive積分項のcurrent raw、丸めて±32767へ飽和 |
+| 36 | busVoltageMv | uint16 | mV、未計測0xffff |
+| 38 | maxTemperatureC | uint8 | C620最高温度℃、未取得0xff |
+| 39 | plannedScale | uint8 | 0〜250で0〜1（250=1）、未算出0xff |
+| 40 | hardScale | uint8 | 同上。251〜254は予約・拒否 |
+| 41 | reserved | uint8 | 0必須 |
+| 42 | statusFlags | uint16 | **上記STATUS3の現行bit0〜12定義**を共用（下の旧「状態フラグ」表ではない） |
+| 44 | errorFlags | uint32 | 下記エラーフラグ＋bit9 TRAJECTORY_MISSING |
+
+状態のint32計測値は未取得/無効時INT32_MIN。int16 current/積分は未取得時INT16_MIN、
+有効値は±32767へ飽和する。周期200Hz。受信側は受信時刻とunitTimeUsの進行でfreshnessを
+別管理し、sequence echoが同じだけで通信途絶と判断しない。無効値を0実測と表示しない。
+ACTIVE/TARGET_FRESH/FEEDBACK_OK/AMT_OK/CALIBRATEDはそれぞれの根拠に従い、
+通信受信成功だけでACTIVEやCALIBRATEDを立てない。
+
+受信判定コアの実装境界:
+
+- durationは1〜200000µs、flagsReserved=0のみ受理する。通常送信は既定の4000〜5000µs。
+- sequence比較はuint32差が1〜0x7fffffffなら新しい。重複・逆行・ちょうど半周差を拒否。
+- pendingは最新1区間。受信後200000µsで失効。COMMITは同sequenceのfreshなpendingだけを適用する。
+- pendingなしCOMMITはTRAJECTORY_MISSINGを立て、前区間のfreshnessを延長しない。
+  そのsequenceの遅着trajectory/再COMMITは拒否する。さらに未来のpendingは保持できる。
+- 適用済み軌道も元のtrajectory受信から200000µsで失効。COMMITの遅着や重複で期限を延ばさない。
+  時刻差はuint32周回対応。コアpollは少なくとも1kHzで呼ぶ前提。
+- ESTOPは標準ID0x010・非remoteの合法長フレームならClassic/FDとも受理しpayloadを無視。
+  pending/activeを破棄してラッチする。通常trajectory/COMMITでは解除しない。
+- timeout/ESTOPで連番の上限記録を消さない。中央再起動によるsequence巻戻りの復帰は、
+  今後の明示再アーム/session手順で扱う。既存wireにないsessionフィールドは追加しない。
+- このコアのCOMMITTEDは通信上の適用判定だけで、モーター運転許可ではない。1kHz補間、
+  軌道終端での安全な継続/停止、ARM/RUN、安全監視、単位換算、物理制約は制御層の責務。
+- 中央送信adapterは全3軌道の**実送信完了**後にCOMMITを送ること。CAN ID優先度により、
+  単に4フレームを同時queueするとCOMMITが先行する恐れがある。adapter実装時の必須検証項目。
+
+本節は最初の共通codec/受信判定実装の契約。実機の正式運転ファーム完成を意味しない。
+
 
 ### UNIT_CTRL サブコマンド(payload byte0)
 

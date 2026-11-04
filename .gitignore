@@ -44,3 +44,6 @@ docs/UTM-30LX/**/*.exe
 # Scratch/session working directory (may contain automation browser profiles
 # with login data/history; never intended for the repo)
 tmp/
+
+# Device deployment history and per-device calibration/configuration
+.local/firmware/

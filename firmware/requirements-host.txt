@@ -1,0 +1,4 @@
+# Versions used by the Windows bring-up and portable USB/CAN tools.
+pyserial==3.5
+python-can==4.6.1
+platformio==6.2.0

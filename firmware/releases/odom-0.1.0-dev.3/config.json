@@ -1,0 +1,39 @@
+{
+  "revision": 1,
+  "diameter_mm": 58,
+  "counts_per_wheel_rev": 8192,
+  "raw_order": [
+    "J4",
+    "J5",
+    "J6"
+  ],
+  "left_body_xy_mm": [
+    193,
+    80
+  ],
+  "right_body_xy_mm": [
+    193,
+    -80
+  ],
+  "transverse_body_xy_mm": [
+    200,
+    0
+  ],
+  "raw_to_measurement_signs": [
+    -1,
+    -1,
+    1
+  ],
+  "encoder_dip_verified": false,
+  "wheel_radius_calibrated": false,
+  "imu_frame": "raw sensor, id1",
+  "yaw_diagnostic_gyro_z_sign": -1,
+  "pose_fusion": "wheel only",
+  "max_encoder_rpm": 7500,
+  "step_us": [
+    500,
+    5000
+  ],
+  "lease_ms": 500,
+  "journal_sector": 11
+}

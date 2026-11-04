@@ -17,6 +17,7 @@ set(MCU_FLAGS
 add_executable(${PROJECT_NAME}.elf
     src/main.c
     src/config/steer_calibration.c
+    src/config/unit_control_defaults.c
     src/control/unit_controller.c
     src/platform/amt22.c
     src/platform/bench_uart.c
@@ -144,6 +145,139 @@ add_custom_command(TARGET ${BLINK_TARGET}.elf POST_BUILD
     COMMENT "Generating blink HEX/BIN images and reporting image size"
 )
 
+# Custom G474 bench: sensor reads, central echo, C620 receive only.
+add_executable(unit_diag_g474.elf src/platform/unit_g474_bringup.c
+    src/platform/amt22.c src/platform/fdcan.c src/platform/clock.c
+    src/platform/gpio.c src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s)
+set_target_properties(unit_diag_g474.elf PROPERTIES OUTPUT_NAME unit_diag_g474 SUFFIX .elf)
+target_include_directories(unit_diag_g474.elf PRIVATE include)
+target_compile_definitions(unit_diag_g474.elf PRIVATE STM32G474xx NUCLEO_G474RE)
+target_compile_options(unit_diag_g474.elf PRIVATE ${MCU_FLAGS}
+    -Wall -Wextra -Wpedantic -Og -g3 -ffunction-sections -fdata-sections)
+target_link_options(unit_diag_g474.elf PRIVATE ${MCU_FLAGS}
+    -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32G474RETx_FLASH.ld
+    -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage
+    -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/unit_diag_g474.map)
+target_link_libraries(unit_diag_g474.elf PRIVATE gcc)
+add_custom_command(TARGET unit_diag_g474.elf POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:unit_diag_g474.elf> unit_diag_g474.hex
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:unit_diag_g474.elf> unit_diag_g474.bin
+    COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:unit_diag_g474.elf>)
+
+# Separate FD bench target.
+add_executable(unit_fd_diag_g474.elf src/platform/unit_g474_bringup.c
+    src/platform/amt22.c src/platform/fdcan_fd_bench.c src/platform/clock.c
+    src/platform/gpio.c src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s)
+set_target_properties(unit_fd_diag_g474.elf PROPERTIES OUTPUT_NAME unit_fd_diag_g474 SUFFIX .elf)
+target_include_directories(unit_fd_diag_g474.elf PRIVATE include)
+target_compile_definitions(unit_fd_diag_g474.elf PRIVATE STM32G474xx NUCLEO_G474RE FDCAN_BENCH_FD)
+target_compile_options(unit_fd_diag_g474.elf PRIVATE ${MCU_FLAGS}
+    -Wall -Wextra -Wpedantic -Og -g3 -ffunction-sections -fdata-sections)
+target_link_options(unit_fd_diag_g474.elf PRIVATE ${MCU_FLAGS}
+    -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32G474RETx_FLASH.ld
+    -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage
+    -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/unit_fd_diag_g474.map)
+target_link_libraries(unit_fd_diag_g474.elf PRIVATE gcc)
+add_custom_command(TARGET unit_fd_diag_g474.elf POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:unit_fd_diag_g474.elf> unit_fd_diag_g474.hex
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:unit_fd_diag_g474.elf> unit_fd_diag_g474.bin
+    COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:unit_fd_diag_g474.elf>)
+
+# Output-disabled formal status transport.
+add_executable(drive_commission_g474.elf src/drive_jig_main.c src/protocol/drive_v2.c src/protocol/sensor_codec.c src/config/jig_zero.c src/config/steer_calibration.c src/platform/calibration_flash.c src/platform/drive_jig_boot.c src/platform/amt22.c src/platform/fdcan_fd_bench.c src/platform/clock.c src/platform/gpio.c src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s)
+set_target_properties(drive_commission_g474.elf PROPERTIES OUTPUT_NAME drive_commission_g474 SUFFIX .elf)
+target_include_directories(drive_commission_g474.elf PRIVATE include)
+set(DRIVE_BUILD_INPUT "drive-commission/0.1.0-dev.1;drive-can/2;${MCU_FLAGS}")
+foreach(DRIVE_SOURCE src/drive_jig_main.c src/protocol/drive_v2.c src/protocol/sensor_codec.c src/config/jig_zero.c src/config/steer_calibration.c src/platform/calibration_flash.c src/platform/drive_jig_boot.c src/platform/amt22.c src/platform/fdcan_fd_bench.c src/platform/clock.c src/platform/gpio.c src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s include/protocol/drive_v2.h include/config/jig_zero.h include/platform/drive_jig_boot.h include/platform/stm32g4xx_min.h include/config/steer_calibration.h linker/STM32G474RE_JIG.ld)
+ file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${DRIVE_SOURCE}" DRIVE_SOURCE_HASH)
+ string(APPEND DRIVE_BUILD_INPUT ";${DRIVE_SOURCE_HASH}")
+endforeach()
+string(SHA256 DRIVE_BUILD_HASH "${DRIVE_BUILD_INPUT}")
+string(SUBSTRING "${DRIVE_BUILD_HASH}" 0 8 DRIVE_BUILD_TAG_HEX)
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/drive_commission_build_id.txt" "${DRIVE_BUILD_HASH}\n")
+target_compile_definitions(drive_commission_g474.elf PRIVATE STM32G474xx NUCLEO_G474RE DRIVE_JIG_MONITOR DRIVE_BUILD_TAG=0x${DRIVE_BUILD_TAG_HEX}U)
+target_compile_options(drive_commission_g474.elf PRIVATE ${MCU_FLAGS} -Wall -Wextra -Wpedantic -Og -g3 -ffunction-sections -fdata-sections)
+target_link_options(drive_commission_g474.elf PRIVATE ${MCU_FLAGS} -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32G474RE_JIG.ld -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/drive_commission_g474.map)
+target_link_libraries(drive_commission_g474.elf PRIVATE c gcc)
+add_custom_command(TARGET drive_commission_g474.elf POST_BUILD
+ COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:drive_commission_g474.elf> drive_commission_g474.hex
+ COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:drive_commission_g474.elf> drive_commission_g474.bin
+ COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:drive_commission_g474.elf>)
+
+# Finite one-shot current pulses; isolated from production enable/trajectory.
+set(JOG_SOURCES src/drive_jog_main.c src/control/drive_jog.c src/protocol/drive_v2.c src/protocol/sensor_codec.c src/config/steer_calibration.c src/platform/calibration_flash.c src/platform/drive_jig_boot.c src/platform/amt22.c src/platform/fdcan_fd_bench.c src/platform/clock.c src/platform/gpio.c src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s)
+add_executable(drive_jog_g474.elf ${JOG_SOURCES})
+set_target_properties(drive_jog_g474.elf PROPERTIES OUTPUT_NAME drive_jog_g474 SUFFIX .elf)
+target_include_directories(drive_jog_g474.elf PRIVATE include)
+set(JOG_INPUT "drive-jog/0.1.0-dev.1;drive-jog/1;${MCU_FLAGS}")
+file(GLOB_RECURSE JOG_HEADERS CONFIGURE_DEPENDS include/*.h)
+foreach(JOG_SOURCE ${JOG_SOURCES} ${JOG_HEADERS} linker/STM32G474RE_JIG.ld)
+ if(IS_ABSOLUTE "${JOG_SOURCE}")
+  file(SHA256 "${JOG_SOURCE}" JOG_HASH)
+ else()
+  file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${JOG_SOURCE}" JOG_HASH)
+ endif()
+ string(APPEND JOG_INPUT ";${JOG_HASH}")
+endforeach()
+string(SHA256 JOG_BUILD_HASH "${JOG_INPUT}")
+string(SUBSTRING "${JOG_BUILD_HASH}" 0 8 JOG_BUILD_TAG)
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/drive_jog_build_id.txt" "${JOG_BUILD_HASH}\n")
+target_compile_definitions(drive_jog_g474.elf PRIVATE STM32G474xx NUCLEO_G474RE DRIVE_JOG_BENCH DRIVE_BUILD_TAG=0x${JOG_BUILD_TAG}U)
+target_compile_options(drive_jog_g474.elf PRIVATE ${MCU_FLAGS} -Wall -Wextra -Wpedantic -Og -g3 -ffunction-sections -fdata-sections)
+target_link_options(drive_jog_g474.elf PRIVATE ${MCU_FLAGS} -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32G474RE_JIG.ld -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/drive_jog_g474.map)
+target_link_libraries(drive_jog_g474.elf PRIVATE c gcc)
+add_custom_command(TARGET drive_jog_g474.elf POST_BUILD
+ COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:drive_jog_g474.elf> drive_jog_g474.hex
+ COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:drive_jog_g474.elf> drive_jog_g474.bin
+ COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:drive_jog_g474.elf>)
+
+# Existing 2026-07-31 controller and unchanged shared defaults on FD carrier.
+set(CLOSED_SOURCES src/drive_closed_main.c src/protocol/drive_ident.c src/control/drive_closed.c src/control/motion_profile.c src/control/unit_controller.c src/config/unit_control_defaults.c src/protocol/drive_v2.c src/protocol/sensor_codec.c src/config/steer_calibration.c src/platform/calibration_flash.c src/platform/drive_jig_boot.c src/platform/amt22.c src/platform/fdcan_fd_bench.c src/platform/clock.c src/platform/gpio.c src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s)
+add_executable(drive_closed_g474.elf ${CLOSED_SOURCES})
+set_target_properties(drive_closed_g474.elf PROPERTIES OUTPUT_NAME drive_closed_g474 SUFFIX .elf)
+target_include_directories(drive_closed_g474.elf PRIVATE include)
+set(CLOSED_FIRMWARE_VERSION "0.3.0-dev.3")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/drive_closed_version.txt" "${CLOSED_FIRMWARE_VERSION}\n")
+set(CLOSED_INPUT "drive-closed/${CLOSED_FIRMWARE_VERSION};drive-closed/1;${MCU_FLAGS}")
+file(GLOB_RECURSE CLOSED_HEADERS CONFIGURE_DEPENDS include/*.h)
+foreach(CLOSED_SOURCE ${CLOSED_SOURCES} ${CLOSED_HEADERS} linker/STM32G474RE_JIG.ld)
+ if(IS_ABSOLUTE "${CLOSED_SOURCE}")
+  file(SHA256 "${CLOSED_SOURCE}" CLOSED_HASH)
+ else()
+  file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${CLOSED_SOURCE}" CLOSED_HASH)
+ endif()
+ string(APPEND CLOSED_INPUT ";${CLOSED_HASH}")
+endforeach()
+string(SHA256 CLOSED_BUILD_HASH "${CLOSED_INPUT}")
+string(SUBSTRING "${CLOSED_BUILD_HASH}" 0 8 CLOSED_BUILD_TAG)
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/drive_closed_build_id.txt" "${CLOSED_BUILD_HASH}\n")
+target_compile_definitions(drive_closed_g474.elf PRIVATE STM32G474xx NUCLEO_G474RE DRIVE_JOG_BENCH DRIVE_CLOSED_BENCH DRIVE_BUILD_TAG=0x${CLOSED_BUILD_TAG}U)
+target_compile_options(drive_closed_g474.elf PRIVATE ${MCU_FLAGS} -Wall -Wextra -Wpedantic -Og -g3 -ffunction-sections -fdata-sections)
+target_link_options(drive_closed_g474.elf PRIVATE ${MCU_FLAGS} -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32G474RE_JIG.ld -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/drive_closed_g474.map)
+target_link_libraries(drive_closed_g474.elf PRIVATE m c gcc)
+add_custom_command(TARGET drive_closed_g474.elf POST_BUILD
+ COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:drive_closed_g474.elf> drive_closed_g474.hex
+ COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:drive_closed_g474.elf> drive_closed_g474.bin
+ COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:drive_closed_g474.elf>)
+
+add_executable(unit_status_g474.elf src/platform/unit_status_g474.c src/protocol/drive_can.c
+    src/platform/amt22.c src/platform/fdcan_fd_bench.c src/platform/clock.c
+    src/platform/gpio.c src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s)
+set_target_properties(unit_status_g474.elf PROPERTIES OUTPUT_NAME unit_status_g474 SUFFIX .elf)
+target_include_directories(unit_status_g474.elf PRIVATE include)
+target_compile_definitions(unit_status_g474.elf PRIVATE STM32G474xx NUCLEO_G474RE)
+target_compile_options(unit_status_g474.elf PRIVATE ${MCU_FLAGS}
+    -Wall -Wextra -Wpedantic -Og -g3 -ffunction-sections -fdata-sections)
+target_link_options(unit_status_g474.elf PRIVATE ${MCU_FLAGS}
+    -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32G474RETx_FLASH.ld
+    -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage
+    -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/unit_status_g474.map)
+target_link_libraries(unit_status_g474.elf PRIVATE gcc)
+add_custom_command(TARGET unit_status_g474.elf POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:unit_status_g474.elf> unit_status_g474.hex
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:unit_status_g474.elf> unit_status_g474.bin
+    COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:unit_status_g474.elf>)
+
 # Independent STM32F405 image; never link G474 platform/startup into this target.
 add_executable(blink_f405.elf src/blink_f405/main.c src/blink_f405/startup.s)
 set_target_properties(blink_f405.elf PROPERTIES OUTPUT_NAME blink_f405 SUFFIX .elf)
@@ -174,6 +308,37 @@ add_custom_command(TARGET amt102_f405.elf POST_BUILD
     COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:amt102_f405.elf> amt102_f405.bin
     COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:amt102_f405.elf>)
 
+add_executable(imu_f405.elf
+    src/platform/imu_f405_bringup.c src/blink_f405/startup.s)
+set_target_properties(imu_f405.elf PROPERTIES OUTPUT_NAME imu_f405 SUFFIX .elf)
+target_compile_options(imu_f405.elf PRIVATE ${MCU_FLAGS}
+    -Wall -Wextra -Wpedantic -Og -g3 -ffunction-sections -fdata-sections)
+target_link_options(imu_f405.elf PRIVATE ${MCU_FLAGS}
+    -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32F405RG_BLINK.ld
+    -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage
+    -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/imu_f405.map)
+target_link_libraries(imu_f405.elf PRIVATE gcc)
+add_custom_command(TARGET imu_f405.elf POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:imu_f405.elf> imu_f405.hex
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:imu_f405.elf> imu_f405.bin
+    COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:imu_f405.elf>)
+
+add_executable(odom_diag_f405.elf src/platform/amt102_f405_bringup.c
+    src/platform/imu_f405_bringup.c src/blink_f405/startup.s)
+set_target_properties(odom_diag_f405.elf PROPERTIES OUTPUT_NAME odom_diag_f405 SUFFIX .elf)
+target_compile_definitions(odom_diag_f405.elf PRIVATE ODOM_COMBINED)
+target_compile_options(odom_diag_f405.elf PRIVATE ${MCU_FLAGS}
+    -Wall -Wextra -Wpedantic -Og -g3 -ffunction-sections -fdata-sections)
+target_link_options(odom_diag_f405.elf PRIVATE ${MCU_FLAGS}
+    -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32F405RG_BLINK.ld
+    -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage
+    -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/odom_diag_f405.map)
+target_link_libraries(odom_diag_f405.elf PRIVATE gcc)
+add_custom_command(TARGET odom_diag_f405.elf POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:odom_diag_f405.elf> odom_diag_f405.hex
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:odom_diag_f405.elf> odom_diag_f405.bin
+    COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:odom_diag_f405.elf>)
+
 # Standalone V1 ODOM CAN diagnostics (no application/motor code).
 add_executable(can_f405.elf src/platform/can_f405_bringup.c src/blink_f405/startup.s)
 set_target_properties(can_f405.elf PROPERTIES OUTPUT_NAME can_f405 SUFFIX .elf)
@@ -188,3 +353,87 @@ add_custom_command(TARGET can_f405.elf POST_BUILD
     COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:can_f405.elf> can_f405.hex
     COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:can_f405.elf> can_f405.bin
     COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:can_f405.elf>)
+
+add_executable(odom_state_f405.elf src/odom_main.c src/odometry.c src/protocol/sensor_codec.c src/platform/odom_f405.c src/blink_f405/startup.s)
+set_target_properties(odom_state_f405.elf PROPERTIES OUTPUT_NAME odom_state_f405 SUFFIX .elf)
+target_include_directories(odom_state_f405.elf PRIVATE include)
+set(ODOM_BUILD_INPUT "odometry/0.1.0-dev.3;config1;${MCU_FLAGS}")
+foreach(ODOM_SOURCE src/odom_main.c src/odometry.c src/protocol/sensor_codec.c src/platform/odom_f405.c src/blink_f405/startup.s include/odometry.h include/sensor_codec.h include/platform/odom_f405.h linker/STM32F405RG_BLINK.ld)
+    file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${ODOM_SOURCE}" ODOM_SOURCE_HASH)
+    string(APPEND ODOM_BUILD_INPUT ";${ODOM_SOURCE_HASH}")
+endforeach()
+string(SHA256 ODOM_BUILD_HASH "${ODOM_BUILD_INPUT}")
+string(SUBSTRING "${ODOM_BUILD_HASH}" 0 8 ODOM_BUILD_TAG_HEX)
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/odom_state_build_id.txt" "${ODOM_BUILD_HASH}\n")
+target_compile_definitions(odom_state_f405.elf PRIVATE ODOM_BUILD_TAG=0x${ODOM_BUILD_TAG_HEX}U)
+target_compile_options(odom_state_f405.elf PRIVATE ${MCU_FLAGS} -Wall -Wextra -Wpedantic -Og -g3 -ffunction-sections -fdata-sections)
+target_link_options(odom_state_f405.elf PRIVATE ${MCU_FLAGS} -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32F405RG_BLINK.ld -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/odom_state_f405.map)
+target_link_libraries(odom_state_f405.elf PRIVATE m c gcc)
+add_custom_command(TARGET odom_state_f405.elf POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:odom_state_f405.elf> odom_state_f405.hex
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:odom_state_f405.elf> odom_state_f405.bin
+    COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:odom_state_f405.elf>)
+
+# LED status v1 bench, separate from the preserved diagnostics.
+add_executable(led_status_f303.elf src/led_f303/status_main.c src/led_f303/led_status.c src/platform/led_f303.c src/led_f303/startup.s)
+target_include_directories(led_status_f303.elf PRIVATE include)
+set(LED_FIRMWARE_VERSION "0.1.0-dev.3")
+set(LED_BUILD_INPUT "led-bench/1;${LED_FIRMWARE_VERSION};profile2;${MCU_FLAGS}")
+foreach(LED_SOURCE src/led_f303/status_main.c src/led_f303/led_status.c src/platform/led_f303.c src/led_f303/startup.s include/led_status.h include/platform/led_f303.h linker/STM32F303K8_DIAG.ld)
+    file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${LED_SOURCE}" LED_SOURCE_HASH)
+    string(APPEND LED_BUILD_INPUT ";${LED_SOURCE_HASH}")
+endforeach()
+string(SHA256 LED_BUILD_HASH "${LED_BUILD_INPUT}")
+string(SUBSTRING "${LED_BUILD_HASH}" 0 8 LED_BUILD_TAG_HEX)
+target_compile_definitions(led_status_f303.elf PRIVATE LED_BUILD_TAG=0x${LED_BUILD_TAG_HEX}U)
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/led_status_build_id.txt" "${LED_BUILD_HASH}\n")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/led_status_version.txt" "${LED_FIRMWARE_VERSION}\n")
+set_target_properties(led_status_f303.elf PROPERTIES OUTPUT_NAME led_status_f303 SUFFIX .elf)
+target_compile_options(led_status_f303.elf PRIVATE ${MCU_FLAGS} -Wall -Wextra -Wpedantic -Og -g3 -ffunction-sections -fdata-sections)
+target_link_options(led_status_f303.elf PRIVATE ${MCU_FLAGS}
+    -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32F303K8_DIAG.ld
+    -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage
+    -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/led_status_f303.map)
+target_link_libraries(led_status_f303.elf PRIVATE gcc)
+add_custom_command(TARGET led_status_f303.elf POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:led_status_f303.elf> led_status_f303.hex
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:led_status_f303.elf> led_status_f303.bin
+    COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:led_status_f303.elf>)
+
+# Independent LED node diagnostic: F303K8, tape output disabled.
+add_executable(can_test_f303.elf src/led_f303/can_test.c src/led_f303/startup.s)
+set_target_properties(can_test_f303.elf PROPERTIES OUTPUT_NAME can_test_f303 SUFFIX .elf)
+target_compile_options(can_test_f303.elf PRIVATE ${MCU_FLAGS} -Wall -Wextra -Wpedantic -Og -g3 -ffunction-sections -fdata-sections)
+target_link_options(can_test_f303.elf PRIVATE ${MCU_FLAGS}
+    -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32F303K8_DIAG.ld
+    -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage
+    -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/can_test_f303.map)
+target_link_libraries(can_test_f303.elf PRIVATE gcc)
+add_custom_command(TARGET can_test_f303.elf POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE:can_test_f303.elf> can_test_f303.hex
+    COMMAND ${CMAKE_SIZE} $<TARGET_FILE:can_test_f303.elf>)
+
+add_executable(tape_test_f303.elf src/led_f303/tape_test.c src/led_f303/startup.s)
+set_target_properties(tape_test_f303.elf PROPERTIES OUTPUT_NAME tape_test_f303 SUFFIX .elf)
+target_compile_options(tape_test_f303.elf PRIVATE ${MCU_FLAGS} -Wall -Wextra -Wpedantic -Og -g3 -ffunction-sections -fdata-sections)
+target_link_options(tape_test_f303.elf PRIVATE ${MCU_FLAGS}
+    -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32F303K8_DIAG.ld
+    -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage
+    -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/tape_test_f303.map)
+target_link_libraries(tape_test_f303.elf PRIVATE gcc)
+add_custom_command(TARGET tape_test_f303.elf POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE:tape_test_f303.elf> tape_test_f303.hex
+    COMMAND ${CMAKE_SIZE} $<TARGET_FILE:tape_test_f303.elf>)
+
+add_executable(led_diag_f303.elf src/led_f303/main.c src/led_f303/startup.s)
+set_target_properties(led_diag_f303.elf PROPERTIES OUTPUT_NAME led_diag_f303 SUFFIX .elf)
+target_compile_options(led_diag_f303.elf PRIVATE ${MCU_FLAGS} -Wall -Wextra -Wpedantic -Og -g3 -ffunction-sections -fdata-sections)
+target_link_options(led_diag_f303.elf PRIVATE ${MCU_FLAGS}
+    -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32F303K8_DIAG.ld
+    -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage
+    -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/led_diag_f303.map)
+target_link_libraries(led_diag_f303.elf PRIVATE gcc)
+add_custom_command(TARGET led_diag_f303.elf POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE:led_diag_f303.elf> led_diag_f303.hex
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:led_diag_f303.elf> led_diag_f303.bin
+    COMMAND ${CMAKE_SIZE} $<TARGET_FILE:led_diag_f303.elf>)

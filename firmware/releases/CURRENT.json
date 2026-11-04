@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "roles": {
+    "drive": {
+      "release_id": "drive-closed-0.3.0-dev.3",
+      "manifest": "drive-closed-0.3.0-dev.3/manifest.json",
+      "build_id": "189f01a4fb0c75c1e4b91b9515ca17fbc9de36ce5efe43b829ee8c36c764ce54",
+      "state": "validated: output-disabled shared bus"
+    },
+    "central": {
+      "release_id": "central-usb-monitor-0.1.0-dev.4",
+      "manifest": "central-usb-monitor-0.1.0-dev.4/manifest.json",
+      "build_id": "28efc1a1b1e372981395a1b4a8b03e4ae3898fd6e282d1f3d6ea8eda654a8e06",
+      "state": "validated output-disabled integration"
+    },
+    "odometry": {
+      "release_id": "odom-0.1.0-dev.3",
+      "manifest": "odom-0.1.0-dev.3/manifest.json",
+      "build_id": "ac71d16c0e8a060dd98ec7cdb68afb612367e1083b60760c123eff11f2f8b869",
+      "state": "candidate"
+    },
+    "led": {
+      "release_id": "led-v1-0.1.0-dev.3",
+      "manifest": "led-v1-0.1.0-dev.3/manifest.json",
+      "build_id": "c75fd0b2c6bba61ef801440b1b4b41c1b2921d51d797d093cb6ad572768c41d9",
+      "state": "candidate"
+    }
+  },
+  "updated_utc": "2026-11-04T15:43:08.530387+00:00",
+  "scope": "Latest recorded images; inspect validation/purpose before use. No automatic flash."
+}

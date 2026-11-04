@@ -4,15 +4,21 @@
 
 ## セッション開始時に必ず読むもの
 
+端末を切り替える場合は`docs/software/MINIPC_FIRMWARE_HANDOFF.md`も参照。実機版は`firmware/releases/CURRENT.json`、個体原点/退避FlashはGit外。旧generic flash scriptを対象未確認で使わない。
+
 1. `PROGRESS.md` — プロジェクト全体の現在地と次の作業
 2. `docs/ARCHITECTURE_DECISIONS.md` — 確定事項(ここに書いてあることを再議論しない)
-3. 作業対象に応じて `docs/PROJECT_DOCUMENT_INDEX.md` から該当ドキュメント
-4. ファームを触るなら `firmware/AGENTS.md` と `firmware/PROGRESS.md`
+3. `docs/software/README.md` — ソフトウェア設計の入口と実装状況
+4. `docs/communication/OPERATION_AND_SIM_CONTRACT.md` — 運転・停止・再接続とSim-to-Realの共通設計。2026-11-03ユーザー指定の必読資料
+5. `docs/software/FIRMWARE_RELEASE_MANAGEMENT.md` — 基板/ファーム/通信/設定の版、成果物と書込み履歴、公開時の管理。必読
+   - 通信/制御/センサー/Sim-to-Real作業では `docs/communication/DATA_MODEL_V2.md` と `docs/communication/schemas/protocol-v2.json` も必読。周期データの意味・単位とbyte配置を合わせて確認する。
+6. 作業対象に応じて `docs/PROJECT_DOCUMENT_INDEX.md` から該当ドキュメント
+7. ファームを触るなら `firmware/AGENTS.md` と `firmware/PROGRESS.md`
 
 ## 主要な確定事項(詳細はARCHITECTURE_DECISIONS.md)
 
 - ユニット基板: STM32G474RET6(LQFP64)直載せ自作基板。NUCLEO-G474REは開発検証用
-- 通信: 2バスCAN(中央CAN=FDCAN1、C620専用CAN=FDCAN2、各1Mbps)。RS485案は廃止
+- 通信: 駆動基板は2バスCAN。中央向けFDCAN1はCAN FD nominal 1Mbps/data 2Mbps(BRS)、C620専用FDCAN2はClassic CAN 1Mbps。中央TeensyはCAN3=駆動、CAN1=センサー、CAN2=拡張。RS485案は廃止
 - 中央制御: Teensy 4.1(汎用CANマスタボードとして設計)。mini PCとはUSB-CDC
 - 給電: 中央24V→5V降圧を4線ハーネス(COMM_A/B+5V+GND)で分配。基板上で3.3V生成
 - エンコーダ: AMT222A-V(12bit、5mmボア)をステア軸1:1直結。ゼロ点はMCU Flash保存
@@ -21,6 +27,9 @@
 - 推奨ピン割当: ユニット基板は`docs/electrical/CARRIER_BOARD_REQUIREMENTS.md`、オドメトリ基板は`docs/electrical/STM32F405_ODOMETRY_PIN_ASSIGNMENT.md`の表が正本
 
 ## ルール
+
+- 操作は簡単に、内部では古い指令や通信復旧で勝手に再始動しない。通常の内部設計はこの方針で進め、細部ごとの確認を繰り返さない。操作負担・機能制限・部品/配線の変更に関わる判断はユーザーへ相談する。
+- Sim-to-Realでは制御core・状態機械・codecを共通化する。仕様策定/実装済み/ビルド済み/書込み済み/実機検証済みを区別し、公開資料には個体情報や認証情報を混在させない。
 
 - 設計判断が確定したら `docs/ARCHITECTURE_DECISIONS.md` の確定事項テーブルへ日付付きで追記する。
 - **セッション終了時(またはキリの良い区切り)に `PROGRESS.md` へ「やったこと・現在の状態・次の作業」を追記する。** ファーム作業は `firmware/PROGRESS.md` 側に書く。

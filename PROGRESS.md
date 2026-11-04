@@ -1,4 +1,317 @@
 # Project progress
+
+## 2026-11-05 mini PC開発向けGit引継ぎ保存（最新）
+- ユーザーがmini PC上でロボットへ接続してファーム開発を続けるため、ソース/USB・CANツール/通信仕様と検証済みportable HEX/BINをGit保存対象に整理。入口`docs/software/MINIPC_FIRMWARE_HANDOFF.md`、版一覧`firmware/releases/CURRENT.json`、役割別manifest/SHA256SUMS。sourceと元の検証済みbinaryを区別する。
+- `.local/firmware/`の個体原点・全Flash退避・生ログ、build/venv、ELF/MAPと元の大量outputはGitへ含めない。現在Windows上の未commit基板/CAD変更は別作業として保持。GitHubに先行していた機構CAD commit3f98090とPROGRESS追記を保存側で引継ぐ。
+- 次の端末ではmainをpullしAGENTS/両PROGRESS/引継ぎを読んで、出力禁止monitorで4基板を再確認。通信修正までの到達点は次節。miniPC DualSense入力adapter/本番session・運転許可統合は未実装で、初回から走行可能とはしない。
+
+## 2026-11-05 CAN3欠落の原因修正・3枚同時通信PASS（最新）
+- 原因は駆動G474の共有FDCAN1にもbench用DAR=1（自動再送禁止）が残っていたこと。正常な仲裁負けでSTATEが再送されず欠落。61Ωの終端抵抗値は正常で、CANableとの同時受信も共通欠落を確認。ID3だけ修正するA/Bで欠落0・旧ID2に欠落が残り、設定変更の効果を確認した。
+- 駆動ID1/2/3を**0.3.0-dev.3/build189f01a4**へ統一。中央向けFDのみ再送ON、C620 bench再送OFF維持、INFO/bootのTX枠満杯時再試行を追加。制御/設定12sourceは旧版とhash一致。3枚とも全Flash退避・画像読戻し一致・原点/boot page保持・selftest/fault0・出力OFF/電流指令0。
+- 同じTeensy **central-usb-monitor0.1.0-dev.4/build28efc1a1**で最終約1分: 駆動STATE合計**35,248件、3枚とも欠落/失効/拒否0**。ODOM pose欠落/組立error0、5kind fresh、USB実機13群PASS、中央overrun/TX失敗/USBdrop0。駆動CAN3 FD1M/2M、ODOMは今回user指定CAN2 Classic1M。回転/走行/本番運転許可は未実施。
+- 原因/比較/修正の詳細`docs/communication/CAN3_RETRANSMISSION_FIX_2026-11-05.md`。raw/backup `.local/firmware/tests/drive-can-retry-2026-11-05/`、個体current `.local/firmware/deployments/drive-can-retry-2026-11-05/`。同定用保存先へ50Hz SI snapshot CSV11,796行とmetadataも追加（通信検証ログ、モーター同定ではない）。
+- 次: mini PC DualSense→USB入力adapter、本番の中央operation_controller/駆動v2 session統合。今回のUSB入力は診断probeで、Teensy電源許可LOW固定。最大foreground受信時刻間隔35msがあり、IRQ時刻/専用制御周期を用いる本番30ms監視は別検証。以下の「CAN3未解決」「全3枚dev.1」は履歴で、本節を優先。
+
+## 2026-11-05 CAN3終端61Ωをユーザー実測・抵抗値正常（追記）
+- ユーザーがCANH–CANL間61Ωと報告。約60Ωの狙いと一致し、終端不足/過多を原因とする前提を外す。CAN3フレーム欠落自体はまだ未解決。次はCANable listen-onlyとTeensyの同時受信比較で、線上/送信側か中央受信側かを切分。最後の確認時モーター電源OFF、回転指令なし。
+
+## 2026-11-05 Teensy USB/CAN初版書込み・CAN3欠落を調査中（最新）
+- Teensy4.1に出力禁止USB/CAN monitorを実装・build・書込み。現版`central-usb-monitor-0.1.0-dev.4`/build28efc1a1、COM10。GPIO2/8 LOW固定、CAN送信は診断購読のみ、回転/電源ON要求なし。本番RC運転は未実装。
+- ユーザー指定でODOMは今回CAN2のまま試験、本番設計のCAN1とは区別。駆動3枚はCAN3 FD1M/2M。USB不正JSON/分割/型/再送/token/150ms期限/開始拒否など13群の実機試験がdev2/dev3で成功。ODOMの分割受信を割込みring化し、dev3の55秒＋40秒でpose欠落/組立error0。
+- **未解決はCAN3の駆動2/3フレーム欠落。終端異常が原因と確定したわけではない。** dev4計測は駆動1 gap0/最大6ms、駆動2に作成済み22frame欠落/最大79ms、駆動3に作成済み91frame欠落/最大391ms。失効後の後着は意図したラッチで拒否。受信の復活を安全条件の復活へ見せない。
+- 終端設定/抵抗の実測値はまだ未報告、ユーザーが確認中。CAN ECR0は取得時点の値で、期間全体の物理層error0の証明ではない。受信キューの最大占有・送信タイミングも未切分。全4基板安定通信PASS/走行可能とはしない。
+- 保存: `.local/firmware/tests/central-usb-monitor-2026-11-04/`、個体current `.local/firmware/deployments/central-usb-monitor-2026-11-04/`、候補版成果物`output/firmware/releases/central-usb-monitor-0.1.0-dev.{1,2,3,4}/`。仕様`docs/communication/TEENSY_USB_MONITOR_V1.md`、ホストツール`tools/usb/teensy_monitor.py`。次は終端結果の照合/キュー・送信の計測→CAN3安定確認→miniPC DualSense入力adapter。本番許可/駆動v2統合はさらに後。
+
+## 2026-11-04 Teensy USB認識・mini PC直結操作の仕様整理（最新）
+- Teensy 4.1はHID bootloader USB16C0:0478で認識。USBから他基板へ給電しているとユーザー申告。今回Teensyへはまだ書込みなし。
+- ユーザー指定: mini PCに接続したDualSenseから、mini PC–Teensyシリアルでラジコン操作。USB CDCを操作経路に採用し、旧ESP32/Wi-Fi/CAN2必須経路を履歴へ。役割はmini PC=入力/機体速度要求、Teensy=3輪IK/軌道/運転許可、駆動=局所制御を維持。
+- 将来の自律走行/Simにも同じ機体速度要求とcoreを使う実装案`docs/communication/MINIPC_USB_CONTROL_V1.md`を保存。JSON Lines・入力50Hz・状態50Hz・購読診断は提案段階でcodec未実装。既存Options/○/R1、中立保持/150ms途絶/再接続契約を引継ぐ。
+- 次: USB wireの上限/型/版/sessionを固定してcodec/operation_controller試験→出力OFFのTeensy USB受信/応答→中央↔駆動の本番v2接続。現在の駆動3枚0.3.0-dev.1はbench版、本番運転通信は未完成。
+
+## 2026-11-04 ID3も原点保存・制御版統一完了（最新）
+- ID3へ原点ジグ/AMT22接続、初回DIP読戻し4で書込みを中止。ユーザーがSW3を1/2ON・3OFFへ変更後、DIP3を再読取りして続行。LED版全Flash退避→出力禁止commissionで原点保存/重複拒否→ID1/ID2同一`drive-closed-0.3.0-dev.1`/buildf9d6f57dを書込み。画像読戻し完全一致・原点page/CRC保持・再起動後ジグ0degを確認。
+- ID3 selftest0/fault0/boot2、CAN STATE787/DIAG198、欠落/復号error0、出力OFF・電流指令0。ジグ装着中、START/回転試験なし。最新個体記録上は駆動3枚とも同じ制御版。ただしID2/3モーター試験と3輪同時試験は未実施。
+- ID3個体証拠`.local/firmware/tests/drive-id3-control-2026-11-04/`、台帳`.local/firmware/deployments/drive-id3-control-2026-11-04/`、3枚の記録索引`.local/firmware/deployments/drive-control-current-2026-11-04.json`、要約`output/firmware/tests/drive-id3-control-2026-11-04/REPORT.md`。最終ST-LinkはID3、CANable COM11。次は保存済み中央/ラジコン統合、追加基板のモーター試験は別工程。
+
+## 2026-11-04 駆動ID2へID1同一制御版・原点保存完了（最新）
+- ユーザーがID1と同じ制御版0.3.0-dev.1を指定。最初のID3という呼称は、DIP読戻し2を報告後にユーザーが「2だった」と訂正。**今回の原点保存・制御書込み対象はID2**、ID3へ制御版を書いた扱いにはしない。
+- 原点ジグ装着、出力禁止commissionで原点保存/重複拒否を確認後、ID1と同一release/buildf9d6f57dをID2へ書込み。全Flash退避・画像完全一致・原点page保持/CRC・再起動後ジグ0deg保持、DIP2/selftest0/fault0/boot3を確認。CAN STATE798/DIAG200、欠落/復号error0。出力OFF/電流指令0、START・回転試験なし。ジグ装着のまま。
+- 個体記録`.local/firmware/deployments/drive-id2-control-2026-11-04/`、raw/Flash`.local/firmware/tests/drive-id2-control-2026-11-04/`、要約`output/firmware/tests/drive-id2-control-2026-11-04/REPORT.md`。CANable COM11使用。SWD単独保存経路の追加は未実装、既存CAN経路を使用。ID2モーターfeedbackは未取得で停止rpm実測の主張はしない。
+
+## 2026-11-04 追加駆動2枚・書込み/起動/LED動作確認完了（最新）
+- ユーザー呼称ID3→ID2の順で、STM32G474/512KiB認識・全Flash退避・LED専用ファーム書込み・停止読戻し一致・CPU Fault0を確認。両方ともユーザーがRUN正常点滅/ERR消灯を目視確認し、今回の動確完了。現Flashは両方`drive-led-0.1.0-dev.2`/build46f0c7b3（RUN 200ms ON/800ms OFF、COMM/ERR LOW）。
+- ID3で発見したERR点灯は最小blinkのPB11未初期化を修正して解消。修正版をID2にも使用。導通テスター実測値は未報告、DIPのID・CAN・センサー・モーターは今回未検証。モーター等未接続というユーザー指定の範囲を維持。
+- 2枚の個体結果/Flash backupは`.local/firmware/tests/drive-id{2,3}-initial-2026-11-04/`、版付き成果物`output/firmware/releases/drive-led-0.1.0-dev.2/`、要約`output/firmware/tests/drive-led-initial-2026-11-04/REPORT.md`。次は保存済みの中央/ラジコン統合へ戻れる状態。駆動ID1の制御確認版は0.3.0-dev.1を維持。
+
+## 2026-11-04 追加駆動ID3・LED初期試験（最新）
+- 接続基板はユーザー訂正でID3（DIP読戻しは今回未実施）。モーター等未接続、導通・書込み・LED確認だけの範囲。G474/512KiB認識、初期Flash全512KiB消去状態を退避。`drive-led-0.1.0-dev.2`（build46f0c7b3）を書込み、停止状態で全Flash読戻しと画像一致・先頭2KiB外不変・CPU Fault0を確認。
+- dev.1のRUN正常点滅はユーザー目視済み。ERR点灯の申告を受け、回路図でPB11/R22/D10へ照合。未設定だったCOMM PB10/ERR PB11を出力LOW初期化するdev.2へ修正、GPIO読戻しLOW確認。修正後のRUN正常点滅・ERR消灯はユーザー目視確認済み。導通のテスター実測も未確認で合格扱いしない。ID2は未試験。
+- 個体ログ`.local/firmware/tests/drive-id3-initial-2026-11-04/`、成果物`output/firmware/releases/drive-led-0.1.0-dev.2/`。中央の途中変更と駆動ID1の検証版は下記の保存状態を維持。
+
+## 2026-11-04 ラジコン統合の途中保存・追加駆動2枚の初期確認へ（最新）
+- ユーザー指示で中央側作業を保存し、完成した駆動ID2/3の確認へ切替。今回の範囲は**モーター等未接続で導通・書込み・基板LED点灯のみ**。AMT22/C620/CAN・原点保存・回転試験は今回の範囲外。ID2への接続切替待ち、追加2枚への書込みはまだ実施していない。
+- 中央の新しい`operation_controller`をソース保存。Options開始/準備/中立待ち/減速停止/異常停止と入力token/連番/期限を実装途中。M7向け警告error付き単体コンパイル成功、動作テスト/本番adapter接続/書込みは未実施。旧status監視の時計周回後再fresh化を期限失効ラッチで修正、STM32全build/Teensy status monitor build成功、追加host testは未実行。
+- 独立Claudeレビューで現ESP32実装が旧Bluetooth→UART単体試験版で、設計書のUDP→CAN→中央経路と未整合と確認。中央実行target/本番handshake/入力v2/○停止の接続は残件。現駆動ID1の実機検証済み版は下の0.3.0-dev.1、今回変更を書き込んだ扱いにしない。
+
+## 2026-11-04 Isaac Sim用ログ取得完了・停止中（最新）
+- 現Flashは駆動0.3.0-dev.1/buildf9d6f57d/boot57。同一snapshotの参照・電流指令・実測速度・生encoder・温度・受信ageを200Hzで記録。速度単体と操舵/複合の各90秒を完走、計37,229行、sample欠落/無効0。比較用の修理後90秒を含め計55,637行。
+- SI CSV・生CAN・単位辞書・設定・共通制御core・hashを`.local/firmware/datasets/sim2real/2026-11-04/drive-sim2real-2026-11-04-v1.zip`へ保存、ZIPと内部hash検証済み。今後のnative試験は成功時にdataset自動export。空走条件でありKt/慣性/接地パラメータは未同定。
+- 終了時に両motor0rpm/出力OFF、fault/selftest/IDENT送信drop0、control period最大1ms、原点Flash不変を確認。詳細はfirmware/PROGRESS.md最新節と`output/firmware/tests/drive-sim2real-2026-11-04/REPORT.md`。
+
+## 2026-11-04 再開・修理後90秒連続運転成功／Sim用ログへ
+- ユーザーが周期的な機構引っかかりを修正し再開指示。旧局所摩擦補償を無効にした駆動0.2.0-dev.2/builda28efa20/boot54で90秒を途中resetなしで完走。正逆500rpm・操舵±90deg、全目標受理、欠落/状態error0、最大29℃。終了時両motor0rpm/出力OFFを確認。
+- ユーザーのIsaac Simモデル化用にログを継続取得する方針。最初の修理後90秒をSI CSV/metadata/hash付きでexport済み。現在は200Hz単一snapshotの参照・実電流指令・encoder・age記録を追加中。詳細/現Flash/成果物はfirmware/PROGRESS.md最新節。修理前の中断ログは別条件として維持。
+
+## 2026-11-04 駆動・機構問題の申告で停止中（最新）
+- ユーザー「機構に問題ありそう」「一旦止めて」で連続試験を中断。host停止＋STOP送信、両motor0rpm/出力OFFを読戻し確認。再始動・再試験は再開指示まで行わない。物理電源OFFは未確認。
+- 現Flashは駆動0.2.0-dev.1/build756e7c1b/boot53、停止ラッチ中。90秒連続運転は中断で完走/PASS扱いしない。機構原因は未診断。ログ/停止証跡は`.local/firmware/tests/drive-continuous-2026-11-04/`。詳細はfirmware/PROGRESS.md最新節。
+- 直前に41本の空走比較で軌道/FF/gain scheduleを改善、±45deg整定約0.5〜0.6s、行き過ぎ最大約1.4deg、±30rpm誤差RMS約2割減。証跡`output/firmware/releases/drive-closed-0.1.0-dev.5/evidence/`。実用速度の連続運転へ移ったところでユーザー中断。以降は機構確認を優先し、勝手に再開しない。
+
+## 2026-11-03 運転・Sim-to-Real・版管理の設計基準（最新）
+
+- ユーザー追加指定により、今回の設計一式を「重要ドキュメント・実装時の正本仕様」と明記。入口/各文書/ADRへ反映し、必読指定を維持。未確定・未実装の区別と次作業は下記のまま。
+
+- 追加要望「ステア/rpm/センサー返り値を拡張性込みで設計」へ対応。`docs/communication/DATA_MODEL_V2.md`と`schemas/protocol-v2.json`へ周期軌道48byte/COMMIT24byte/状態64byte/診断64byte、F405のODOM/IMU/health/optional共分散・raw count、時刻/座標/invalid/atomic分割受信、軌道の区間開始値と補間式を定義。新定義10layout・15bus/IDの型幅/重複/長さを検査。関連作業時の必読にも登録。
+- 独立Claudeレビューは運転/版管理/入口の3文書について完了、ツール拒否なし。RUN許可とRUNNINGの意味を明確化、中央側応答照合、独立ノード時計、HELLO capabilityを補足。R1固着検出のための追加操作は採用せず、通常入力と非常停止の責務を明記。後から追加したデータv2はCodexの静的検証のみで、独立レビュー/codec実装/実機試験は未実施。
+
+- ユーザーより「操作が面倒になる変更以外は通常の内部設計を任せる」「Sim-to-Realを円滑に」「ファーム版/ファイル管理」「公開時の見やすさ」「今後の必読資料化」の指定。
+- `docs/communication/OPERATION_AND_SIM_CONTRACT.md`へOFF/STARTING/READY/RUNNING/STOPPING/FAULT、停止優先、世代識別/handshake、周期/freshness、共通core/adapter、故障注入の受入条件を整理。停止中の取消/再開予約なし。GUIはDualSenseモードの必須リンクとしない。既存R1操作は接続無効と分離。
+- `docs/software/FIRMWARE_RELEASE_MANAGEMENT.md`へ役割/基板/FW/通信/設定/build版、release manifest、immutable成果物、書込み/読戻し履歴、公開情報の分離を定義。`docs/software/README.md`を入口にし、AGENTS.md/CLAUDE.mdと文書索引へ必読登録。ローカル個体記録用`.local/firmware/`をGit除外。
+- 現在は設計文書と機械可読台帳。周期wire/補間式は定義済み、非周期handshake・入力・設定wireは未割当。boot_id provider、codec、manifest/deploy自動化は未実装。150ms以外の新規監視値はhost/SIL初期値で実機評価済みではない。ファーム変更・ビルド・書込み・実機出力操作なし。
+- 次: 残るhandshake/入力/設定wireと機体設定schemaを固定し、共通codecと状態機械のhost/SILテストへ進む。以下の時系列の「次」は本節で更新する。
+
+## 2026-11-03 操作コンソールの基本方針
+
+- スティック中立動作を合意: ホイール速度を減速してゼロ、最後のステア目標角を保持。モーター電源/運転許可は維持し、再入力で走行再開可能。○による減速停止→電源OFFとは区別し、異常停止条件を優先する。次は減速停止中の再入力/開始要求の扱いを決める。
+
+- 減速停止時の姿勢を合意: 停止開始時の各輪ステア目標角を保持し、ホイール速度だけゼロへ落とす。正面復帰/X字整列なし。停止後の電源OFFで能動保持終了。次は通常のスティック中立と明示的停止/電源OFFの区別を決める。
+
+- 原因別停止を合意: DualSenseのみ途絶かつ駆動通信正常なら全輪減速→電源OFF、減速未完了でも期限でOFF。駆動通信途絶/再起動なら全輪運転許可取消＋電源OFF、届くノードには停止送信。非常停止は既存ハード遮断。減速量・完了判定・期限は未確定。次は減速中のステア角の扱いを決める。
+
+- DualSense途絶期限を合意: 有効な操作データが150ms途絶したら全輪停止処理へ移行し、中央へ接続無効を通知する。ゼロ速度送信だけで正常扱いを継続しない。復帰にはOptions新規押下が必要。150msは停止開始の判定期限。次は経路各段のfreshness/無効通知と通信異常時の停止方法を定義する。
+
+- DualSense操作を合意: Options新規押下でモーター電源ON要求、中立/各輪準備確認後に操作可能。○は減速後に電源OFFする通常停止。接続途絶は全輪停止、再接続だけの復帰や押しっぱなし再始動は禁止。非常停止は本体専用ボタン。次は入力途絶期限と異常停止処置、ボタン要求wireを具体化する。
+
+- 実装順序の追加指定: ディスプレー＋3キーは最後。それまではDualSenseで操作する（RealSenseとの発言は訂正済み）。次はDualSenseの明示的な電源ON/停止要求の割当と通信仕様を決める。スティック入力だけでARMする仕様には変更しない。
+
+- ユーザー指定: ディスプレーで状態を可視化し、2〜3個の簡単なキーを備えたコンソールから操作する構成を基本とする。ADRへ記録。
+- 追加合意: 「↑」「↓」「決定」の3キーを採用。ホームに通信/モーター電源/操作モードを表示し、モーター電源ON・操作モード・センサー/各輪状態・設定を選択する基本案で進める。電源ON後は同じ位置が「運転停止」、非常停止は既存専用ボタン、通常操作で多重確認なし。
+- 安全設計の基本を守りつつ過剰に複雑化しない方針。次は開始/停止の詳細遷移と戻る操作をラリーで決める。接続方式・部品選定・実装は未実施。
+
+## 2026-11-03 本番通信ルールの具体化を開始
+
+- ユーザー報告: 最近発注した基板はすべて動作確認済み。これを受け、本番ファームの前提となる通信ルールを詰める。個別試験の範囲/数値とシステム統合試験は従来記録を参照する。
+- 既存FD契約と中央ARM実装を照合し、`docs/communication/PRODUCTION_PROTOCOL_REVIEW_2026-11-03.md`へ未決事項・推奨案・受入試験を整理した。設計提案であり既存wire契約の変更/合意済み扱いはしていない。
+- 主な残件: sessionと旧指令排除、1輪異常時の全体処置、ARM/RUN接続、各データ期限と停止方法、COMMIT欠落、ODOM/拡張の共通ルール。
+- ユーザー合意: 駆動1輪でも通信途絶・再起動を検出したら全輪停止、初版は縮退運転なし。明示的な再ARM＋RUNで復帰する。ADRにも記録。
+- 独立Claudeレビュー1回完了、ツール拒否なし。未定義の境界を確認。既存ESTOP/COMMIT時刻のsession流用案は採用せず、明示的な版付き方式を検討する。
+- 次: 停止時の電流/電源処置を定義し、状態遷移→session handshake→期限→wire配置の順に確定する。ファーム変更・実機操作は本作業では未実施。
+
+## 2026-11-03 夜間作業終了・次回はここから（最新）
+
+### 実機の到達点と現在のFlash
+- **中央Teensy 4.1:** `coil_bench_v1` (`central_coil_bench`) 書込済み。19V安定化電源、動力電源0でコイル励磁→非常停止押下によるGPIO2許可OFFを確認。ユーザーがコンタクタ動作音を確認。
+- **終了時にCOM10で停止指令を送信し、motor_en=0 / estop_n=1 / used=1 / reason=1を確認**（uptime100535ms）。電源の物理OFFはユーザー操作。最大10秒、heartbeat300ms途絶でOFF、1起動1試行。通常運転ファームではない。書き込み/再起動だけではONにならず、新しいUSB h/aが必要。
+- **駆動G474:** 最後の書込は `unit_fd_diag_g474.hex`。C620電流指令なし。C620はユーザー確認で未給電。新しい `unit_status_g474.hex` はビルドのみ、書込なし。
+- **ODOM F405:** `odom_diag_f405.hex`のまま。今回変更なし。
+
+### 今日確認したこと
+- 中央USB CDCの起動・ログ取得。CAN3 Classic1Mbpsで駆動へ10/10返信一致。
+- CAN3↔駆動FDCAN1のISO CAN FD nominal1Mbps/data2Mbps/BRSで、8/12/16/20/24/32/48/64byte各10回、計80/80全payload一致。両側ECR=0、駆動AMT22正常。ログは `output/bringup/central-fd-2026-11-03/`。
+- 非常停止監視: 19V ON・解除でestop_n=0。コイル試験ではms12164にmotor_en=1→ms17814にestop_n=1/motor_en=0/reason=1。50msログなので遮断応答時間は未測定。
+- USBが断続的に消失。初期化、途中書込失敗、9回らしき赤LED点滅あり。ユーザーが差し込み具合の問題を発見し復旧。最後の励磁/押下/終了時読取は成功。端子接触/配線固定の対策と長期安定性確認は必要。
+
+### 通信ファーム開発の現在地
+- ユーザーとCAN3駆動FD、CAN1センサーClassic、CAN2拡張、USB JSONの方針を再策定して合意。正式仕様は `docs/communication/COMMUNICATION_NAMING_AND_IDS.md` のFD実装契約。
+- `firmware/include/protocol/drive_can.h` と `firmware/src/protocol/drive_can.c`: 32byte trajectory、8byte COMMIT、48byte statusの共通codec、pending/sequence/timeout/ESTOP受信判定、中央status freshnessを実装。`drive_can_test` はhost PASS。
+- 中央 `central_status_monitor` はCAN3状態受信→USB JSON50Hz、無効/未取得値null、励磁OFF固定。**ビルドのみ・未書込**。駆動 `unit_status_g474` はDIP PC6〜8、状態200Hz、出力禁止、ビルドのみ。
+- 本番のsession handshake、再起動からの復帰、全3輪の送信完了→COMMIT、局所補間、安全ARM/RUN接続、ODOM/USB操作経路は未完了。通信コアのCOMMITTEDは運転許可ではない。
+- レビュー残件: `drive_status_tracker_fresh`は時刻差のみの期限判定のため、長時間無受信でuint32時刻が一周した場合の再fresh化防止をpollによる失効ラッチ等で補強し、長時間wrapのhost testを追加する。現時点で監視ファームを本番運転に使わない。
+- 独立Claudeレビューは最初の設計照合中に中断し、完了結果なし。新仕様での最終レビューは未実施。
+
+### 次回の順番
+1. USBケーブルの固定/挿し込みを確認。コイル試験を再開するなら、動力電源0・19V/J403極性を再確認。
+2. 非常停止ボタンを解除するだけで再励磁しないことを実機確認（**まだ未確認**）。今回ホスト単体テストでは確認済み。
+3. 主接点の無電圧導通試験、ハードNC遮断をソフトOFFから独立させた検証、解放時間/クランプは別途。動作音だけを主接点遮断の保証にしない。
+4. ユーザー指定により中央を優先。freshness長時間wrap修正・session設計・中央監視のhost検証を進め、出力OFFで正式状態フレームを受信する。
+5. 11月中旬のURDF＋WebUI状態表示へ接続する。モーター駆動試験は今回未実施。
+
+### 保存先
+- `output/bringup/central-2026-11-03/`、`output/bringup/central-fd-2026-11-03/`、`output/bringup/central-estop-2026-11-03/`。
+- ソース/ビルド設定/テストの終了時控え: `output/bringup/central-handoff-2026-11-03/`。
+- Git commit/push未実施。既存の多数の基板/CAD変更を保持。以前の「最新」「現在Flash」記述より本節を優先。
+
+
+## 2026-11-02 最終到達点（ODOM＋駆動基板の初期診断成功）
+
+- **ユーザーの所感：「めっちゃ最高のきぶんやで！！」** 自作基板でセンサ/通信が実際に動いた節目として保存。
+- **ODOM：** MCU書込/実行、三輪AMT102のカウント変化と物理対応、ICM-42688-PのSPI識別、USB-CANとのClassic1Mbps双方向10/10返信一致を確認。
+- 三輪は **左縦=J6・前進＋、右縦=J5・前進−、接線方向=J4・右旋回相当＋**。1回転count/距離換算/静止揺れの原因は未確認。IMUはID識別まで、加速度・角速度未読取。
+- **駆動：** G474書込/実行とRUN点滅、AMT222A読取（位置変化あり、約1.2万回時点エラー0）、中央CAN Classic1Mbps 10/10返信一致、C620のID1/ID2それぞれ約1kHzのフィードバックを確認。ID修正前の「ID1のみ」は解消。両方rpm0/27℃、CAN ECR0を観測。
+- **現在のFlash：ODOM=`odom_diag_f405.hex`、駆動=`unit_diag_g474.hex`。** ODOMはエンコーダ＋IMU識別（CAN試験後に復帰）。駆動はAMT22＋中央CANベンチ返信＋C620受信/ACKのみ。モーター電流指令・実駆動は実施していない。
+- 次回：ODOM静止安定性/各輪1回転count、駆動DIP・5V監視・HSE等の残項目を確認しつつ、他基板の組立/単体試験を先行。11月中旬のURDF＋実機状態WebUI表示へ、最小通信経路→表示→精度調整の順に進める。中央CAN FD/本番制御/安全動作の統合試験は別途必要。
+- 詳細実測は`firmware/PROGRESS.md`。診断画像/ソース/ログは`output/bringup/odometry-2026-11-02/`と`output/bringup/unit-2026-11-02/`に保存。Git commit/pushは未実施。以下は作業中の時系列記録で、現在の状態は本節を優先。
+
+## 2026-11-02（次回再開用：ODOM実機確認・11月中旬目標）
+
+- **追加完了：USB-CANとのClassic CAN 1Mbps最小試験も10/10返信一致で成功。** heartbeat10、PC error frame0、HSE起動確認済み。試験後は同時診断へ戻して実行確認。詳細とACKエラー履歴は本書/firmware進捗末尾。以下の未完「CAN」は本番通信統合・長時間評価を指す。
+
+- **目標は2026年11月中旬、URDFモデルを作り、実機の状態をWebUIへ表示すること。** ユーザー申告。具体的な締切日と表示項目は未確定。既存Fusion/URDF・差動ビューアーの成果は下記10/21記録を参照。
+- ODOM基板の製作・通電・ST-Link接続を実施。MCUの書込/照合/実行、AMT102三輪のカウント変化、ICM-42688-PのSPI識別値0x47を確認。全機能/精度の評価完了ではない。現物版はV2想定で、版の明示確認は未了。
+- **現物対応：左端縦輪=J6/TIM4・前進で正、右端縦輪=J5/TIM3・前進で負、接線方向輪=J4/TIM2・右旋回相当方向で正。** 右端は差替えなしとユーザー確認済み。右端=J4という途中の仮判定は撤回。
+- 電源経路で一時LM66100出力約2V/PWR消灯の申告、ST-Link VTrefも約1.4Vへ低下。その後ユーザーが復旧、VTref約3.26V・CPU実行を再確認。修理箇所/原因は未申告で、IC故障とは断定しない。
+- 現在のFlashは`firmware/build/debug/odom_diag_f405.hex`（AMT102＋IMU識別の同時診断）。RUN点滅、COMMはカウント変化時、ERRはIMU失敗/例外。IMUの加速度/角速度はまだ読んでいない。詳細は`firmware/PROGRESS.md`末尾と先頭の再開情報。
+- **次の順序：静止カウント安定性＋各輪1回転countを確認 → 他基板の組立/電源/SWD単体試験 → 最小ファームで測定値→中央→USB→WebUIを通す → URDFへ反映 → 精度/融合を調整。** 完成版ファームの作り込みより、他基板の実装問題を先に洗い出す方針でユーザー了承。
+- 未完：非操作チャネルの小振幅揺れの原因、PPR/DIP設定とx4カウント照合、車輪径/取付座標、IMU生値・軸方向、CAN、他基板の今回の実機確認。URDF自体とライブ位置/姿勢/関節状態の通信は別に実装する。
+- 再開時は配線/給電を確認して`firmware/scripts/doctor.ps1`、`probe.ps1 -Target stm32f4x`から。通常`flash.ps1`はG474用なのでODOMには使わない。今回のソース・実測ログ・書込画像を保存済み、Git commit/pushは未実施。
+
+## 2026-10-23（セッション終了時点・次回再開用）
+
+- 基板4種は発注済み（ユーザー報告7,800円）。コネクタ/ヒューズ/TVS、Mouser残品も購入完了の申告あり。入荷/実装/通電は未実施。
+- Mouser最終分は65品種549個。注文直前の実カートを全行照合し、税込送料込20,340円。実決済明細/注文番号は未照合。TCAN10個、LED用垂直SCQN3個、横SAQNと3bit DIPは手持ち。MCU/Teensyも手持ち。
+- 最新購買データ: `output/fabrication/pcb-batch-2026-10-23/BOM/Mouser発注用/` の65品種Excel/CSV、`order-data.json`、`purchase-status.json`。旧67品種版は使わない。代替6型番の対応/仕様差は `docs/electrical/MOUSER_ALTERNATIVES_2026-10-23.md`。
+- **次の電子系作業は分電盤製作と通電試験。** まず現物部品・負荷を照合し、動力/制御の分岐、ヒューズ、非常停止の遮断範囲を配線図/端子表にまとめる。その後、分電盤単体→制御電源→基板単体→CAN→動力/非常停止の順で試験を準備する。
+- 未完了: 購入済み別調達品の明細と現物数（GH6/7・PTC・ソケット等）の受入照合、代替品の実機検証、分電盤の線径/保護協調/電流制限値の確定。過去資料の暫定値をそのまま製作確定値にしない。詳細作業履歴は本書末尾。
+
+## 2026-10-23 (上半身の制御電源維持要件を保存)
+
+- ユーザー指定で、動力ON/OFF・非常停止・動力/サーボ枝ヒューズ溶断でも上半身MCU/CAN/リミット監視を維持する要件を初期仕様とADRに追記。制御専用保護は残し、旧単一6S入力構想の保護境界は再設計対象とした。
+- 部品流用の見通し: 既存ODOMのF405最小回路、CAN・電源・共通部品を流用候補とする。BOMの予備枠は確認したが、購入予定と所有在庫を区別し、現物余剰数・上半身追加BOM未照合のため全数充足は未確定。
+- 状態: 文書更新のみ。次: 制御/動力の入力・保護協調・電源維持条件、MCU/PWMタイマー割当を設計し、追加BOMと余剰数を照合する。回路/PCB・購入BOM・製造データは変更していない。
+
+## 2026-10-21 (Fusion URDF書き出しと単体差動ビューアー)
+
+- Fusion実モデルから単体ユニットをURDFへ書き出し、5link・4ジョイント、root=`base_link`、検証エラー0・警告0で成功。ユーザーも3D表示と差動動作を確認。全ロボットへの適用・実機との符号照合は今後。
+- 導入: `Adriaeik/fusion2URDF`、commit `4411ffbdffc0364dc6f5922c40b3e14fd7b642f8`。取得先 `C:\Users\posak\fusion2URDF-assembly`、Fusion登録先 `%APPDATA%\Autodesk\Autodesk Fusion 360\API\Scripts\fusion2URDF` は同フォルダへのjunction。Fusion付属Python 3.14で付属テスト通過。旧 `syuntoku14/fusion2urdf` の `URDF_Exporter` も残るが、アセンブリ対応には新しい `fusion2URDF` を選ぶ。
+- CAD整理: 単独コンポーネントはそのまま1link。複数部品が一体で動く場合は剛性グループにし、グループ自体をlink名にする。子アセンブリは維持可能だが、入れ物だけでは1linkにならない。動く側まで親の剛性グループに含めること、グループの重複、不要な平面/スライダジョイントによる多重親が今回のエラー原因だった。親=コンポーネント2、子=コンポーネント1。
+- 成立した構成: `base_link` → `steering_joint` → `steering_link`。その子に `wheel_joint` → `wheel_link`、`bevel_1_joint` → `bevel_1_link`、`bevel_2_joint` → `bevel_2_link`。4ジョイントともcontinuous。
+- 出力正本（現PC上）: `C:\Users\posak\Desktop\urdf_test\URDF_test_description\`。入口は `urdf\URDF_test.urdf` / `URDF_test.urdf.xacro`、メッシュは `meshes\`。`debug\validation.md` と `export_log.md` は最新書き出しの記録。ほかにある `Drive_description` は今回のビューアー読込対象ではない。
+- 通常ビューアー: VS Code 1.143.0 + `morningfrog.urdf-visualizer` 5.2.2を導入。デスクトップ `URDF Viewer.lnk` → URDFタブ → Ctrl+Shift+P → `URDF Visualizer: Preview URDF/Xacro`。設定は `urdf_test\URDF-Viewer.code-workspace` に保存。
+- Fusionのモーションリンクは本ツールで自動変換されない。初めはURDF/Xacroに `wheel_joint = -4 * bevel_1_joint`、`bevel_2_joint = +1 * bevel_1_joint` のmimicを追加した。ベベル1/2のURDF軸がステア座標系で+Z/-Zと逆なので、同じ角度符号で物理的には逆転する。ただしmimicは一方向で、2入力の差動機構全体は再現できない。この2本は通常URDFに残っているが、専用ビューアーでは読込時に画面内だけで無効化する。Fusion再出力で手編集は上書きされる。
+
+### 仮想モーターで動かす専用ビューアー
+
+- ソース: `C:\Users\posak\Desktop\urdf_test\differential-viewer\`。Node.js + Three.js 0.186.1 + urdf-loader 0.13.1。デスクトップ **差動ドライブ Viewer.lnk** でサーバー起動とブラウザー表示。URL `http://127.0.0.1:8765/`、ループバックのみで動作。VS Code拡張とは別アプリ。
+- ベベル1・2を独立した車体基準の仮想モーター入力として各−60〜+60 rpmで指定。再生/一時停止/停止/角度リセット、ステア/ホイール/片側入力プリセット、出力rpm/積算角、軸表示/全体表示を実装。非表示タブは一時停止する。
+- ユーザー確認した回転関係: 入力1=+1回転、入力2=−1回転でステア本体+1回転。ステア静止・両入力同符号の駆動では入力1回転につきホイール−4回転。運動学の確認用で、歯面接触・バックラッシュ・トルク・実モーター加速度は計算しない。
+- ビューアーの式（車体基準のベベル入力、M3508側の減速比を含まない）: `steering = (input1 - input2) / 2`、`wheel = -2 * (input1 + input2)`。rpmでも積算角でも同じ関係。URDFはベベルの親がステア本体なので表示相対角を `bevel_1_joint = theta1 - steering`、`bevel_2_joint = theta2 + steering` に変換する。実機ファームのモーター符号/減速比は変更していない。
+- 検証: `npm test` 3件通過（逆方向入力/同方向入力/片側入力）。ブラウザーでモデル読込・ベベル2独立入力・rpmスライダー・再生/一時停止/リセットを確認。+10/−10 rpm → ステア+10・ホイール0、+10/+10 rpm → ステア0・ホイール−40 rpm。
+- 再開: ショートカットで開き、「ステア＋」または「ホイール−」→「再生」。Fusionで同じ出力先へ再エクスポートしたらブラウザーを再読込する。4つのジョイント名を維持する。詳細 `differential-viewer\README.txt`、式 `kinematics.mjs`、画面 `viewer-preview.png`。
+- 復元用スナップショット: `output/urdf-viewer-2026-10-21/differential-viewer-and-model.zip` にソース・package-lock・モデル一式を保存（node_modulesは除外）。展開後 `differential-viewer` で `npm ci`、`Open-Viewer.ps1` で起動可能。FusionアドインとVS Code本体は別途導入が必要。
+
+### 次の作業
+
+- ユーザーの機構作業方針: ロボット全体をまずCADで組む → 書き出し用コピーで必要なアセンブリ関係を整理 → 一体で動く部品を剛性グループ化し、link間のジョイントを整える。全階層を解体する必要はない。
+- 全体モデルへ拡張する際は3ユニットの取付位置/向き、車体座標、各ユニットの回転符号とゼロ位置を確認し、全体の移動/旋回指令から各輪目標へ変換する計算を追加する。
+- 歯の噛み合いの見た目は歯の初期位相と回転比の整合を今後確認。歯面接触による力伝達の物理シミュレーションは未実装。
+- 回路/PCBを製造リードタイムの観点で先行させる相談あり。助手案は「全体CAD仮組みで基板取付領域/穴/コネクタ/配線境界と電源・機器仕様を固め、回路/PCBを進め、製造待ちに機構・制御を進める」。作業順の正式変更や発注承認ではない。既存の10月31日・中央/駆動/ODOM/アーム4種類の発注目標を維持し、既存要件と未確定項目を読んで再開する。
+- 今回は機構表示環境と記録のみ。回路/PCB・ファームへの変更、製造発注、実機通電/駆動は行っていない。関連する既存の未コミット変更はそのまま維持。
+
+## 2026-10-18 (キャリア構想と詳細検討の保留を保存)
+
+- ユーザーの保存依頼により、旋回は水平面で巻き付くキャリア、Z/Rにもキャリアを使う構想を初期仕様に追記。詳細は機構が固まってから、基板外形/コネクタ位置の確定前に再検討する方針をADRにも記録。
+- 未保存だったキャリブレーション連動LEDアニメーションの希望も追記。色/表示区画/CAN状態通知は助手案として区別し、採用・実装済みとは扱わない。
+- 状態: 文書更新のみ。次: 電源分配方式、サーボ電源、MCUとピン/タイマー割当の検討。キャリア寸法・機構CAD・回路/PCBの変更は未実施。
+
+## 2026-10-18 (アーム旋回を暫定270°で進める合意)
+
+- 180°案を更新し、有限角270°（中央基準±135°）を暫定設計範囲として初期仕様・ADRに保存。ストライカー＋両端リミット、停止余裕と独立機械ストッパーを基本構成とする。
+- 追加エンコーダーなしをユーザー希望として記録。途中角度の位置決め/位置情報/原点復帰は未確定。リミット入力は旋回/Z/R両端の計6点を維持。
+- 状態: 仕様更新のみ、機構CAD・回路・PCB変更なし。次: 旋回全域の干渉と配線経路、基板取付領域、リミット/ストッパーの配置を検討し、最終角度と寸法を固める。
+
+## 2026-10-18 (アーム基板の配線集約目的を保存)
+
+- ユーザーの保存依頼により、本体と回転部の間の配線簡略化・ハーネス増加抑制を初期仕様とADRへ明記。回転部側で電源分配・信号集約する構成を基本案とし、単純な外付けハーネス化を採用決定と扱わない。
+- 大電流経路はPCB銅箔/太い電線併用/銅バー等を比較する段階。XT60容量・保護・遮断範囲は未確定。アームF405推奨/G431候補、LEDの既存F303K8候補維持という相談状況も保存し、採用確定とは区別した。ユーザーはV2改版も想定。
+- 回路/PCB変更なし。次: 回転部をまたぐ接続構成と負荷電流を整理し、分配実装方式・MCUとPWMタイマー割当を決める。
+
+## 2026-10-18 (購入ファンの6S対応をユーザー確認)
+
+- ユーザーが購入した30mm/14000KV/20A ESC付きファンの6S対応を確認済みと回答。初期仕様とADRを訂正。ESCへ6Sを分配する構成に戻し、ファン専用降圧/別2S電源案を撤回。
+- 類似品の2S仕様・19.3A/約143Wは購入品に転用しない。購入品の消費電流、連続運転条件、BEC詳細は未確定。次はDM3519等を含む実負荷の電源容量整理。回路/PCB変更なし。
+
+## 2026-10-18 (DM3519・購入済みファン仕様の追記)
+
+- ユーザー指定: モーターDM3519、購入済みファンは30mm/14000KV/20A ESC付き。従来40mm想定を訂正し初期仕様へ保存。
+- QX-MOTORの同仕様品は2S、7.4V試験で19.3A/142.82Wとのメーカー記載を確認。購入品との同一性は未確認。ファン6S直結は旧未検証案へ戻し、専用降圧/別電源を検討。20Aは6S対応の根拠にならない。
+- DM3519のドライバ型式・メーカー定格と、ファン/ESCの現物型番は照合待ち。回路・PCBの変更なし。次: ファン電源方式と動力分配容量を確定。
+
+## 2026-10-18 (アーム用モーター・ファンの商品リンク保存)
+
+- ユーザー指定のDamiao商品1005013310476949、ファン商品1005013423248112のAliExpress URLをLED_ARM_CAN_NODES_INITIAL_SPEC_2026-10-18.mdへ保存。
+- Webで商品本文を取得できず、ブラウザのアクセス許可も得られなかったため、型番/選択仕様/6S対応/電流/ESC・BEC仕様は未確認。部品選定や電源容量を確定していない。
+- 次: 商品名・選択バリエーション・仕様表を画像またはテキストで確認し、メーカー資料と照合する。
+
+## 2026-10-18 (10月末のPCB発注目標)
+
+- ユーザー希望: 2026年10月31日までに中央（Teensy）・駆動・オドメトリー・ロボットアームの4種類を発注。「Teensy基板」は中央と同一と確認。LEDノードの同時発注は未指定。
+- docs/electrical/PCB_BATCH_V2_CENTRAL_PLAN.mdを更新し、旧3種類計画にアームを追加。発注目標の記録のみで、数量確定・製造承認・注文は行っていない。
+- 次: アームの機器型番/電流/電源構成を早期確定。中央の配置配線/既存DRC対応と、駆動V2・ODOM V2の現行データ再確認を進め、最終レビューと製造出力に時間を確保する。
+
+## 2026-10-18 (LED・直交アームCANノード初期仕様保存)
+
+- ユーザーの「一旦保存」依頼でdocs/electrical/LED_ARM_CAN_NODES_INITIAL_SPEC_2026-10-18.mdを追加。LED1m×2/データ1系統、アームのリミット6入力・PWM4出力・CANモタドラ・6S電源分配/制御とサーボの降圧構想を保存。
+- LEDの既存正本に使用構成の追記、文書索引とADRに登録。確定要求・暫定台数・助手提案・未確定仕様を区別した。既存LEDのMCU/電源部品等を再選定せず、旧アクチュエータ基板とも区別。
+- 状態: 仕様メモのみ。新規回路図/PCB作成なし。中央KiCad変更なし。
+- 次: Damiao互換モーター/CANドライバ、M2006ドライバ、40mmファン/ESCの型番・電源側電流を確認し、XT60入力容量/動力分配/降圧/非常停止の構成を決める。サーボは未定のまま選択余地を残す。
+
+## 2026-10-18 (J401復元・配布ライブラリ優先へ変更)
+
+- ユーザー指定で「SamacSys/Library Loader取得品があれば優先、なければKiCad標準」の方針へ更新。J401をConnector_Generic:Conn_01x04に戻し、全ピンを同じ側へ配置。外部NCループ経路の注記と連続配線を保持。
+- 計19インスタンスを変更: J401、I/Oコネクタ10個、SRV05-4×6、X402はKiCad標準、J402は取得済みCentralParts:S2B-XH-A（SamacSys）。CentralIOReadableの使用/シンボルキャッシュとsym-lib-table登録を除去。旧ファイルは履歴用に残るが未参照。
+- CANのDifferentialSwerveライブラリはgenerator SamacSys_ECAD_Modelを確認し維持。TPS25947はダウンロード版の11〜14ピンが既存10pin修正フットプリントと不整合のため、正しい端子対応を持つ既存版を維持。TeensyソケットとGND_CTRL専用電源シンボルも直接代替を確認できず維持。
+- 全128ネット、152部品の値/footprint/UUIDが完全一致。実プロジェクトERC0、回路図等価性0、DRC75/未配線319。今回のPCBファイルはSHA256保全。最終I/O・緊急停止PNGを目視確認。
+- 証跡: output/kicad-check/central-standard-symbols-2026-10-18/。次: GUI再読み込み、PCB配置/配線。今後の表示改善は原則としてシンボル改造ではなく部品配置・配線で対応する。
+
+## 2026-10-18 (GPIO/I-O・緊急停止ページの読みやすさ整理)
+
+- ユーザー依頼でio-1/safety-1を再配置。I2C/UART/SPI/GPIOはTeensy→100Ω→外部コネクタを連続配線、TVSへの分岐も実線化。緊急停止は24V入力→ヒューズ→NCループ→コイル、監視、ゲート駆動、帰路結合を区画整理。
+- ラベル数: io-1は136→90、safety-1は43→23。電源・シート間信号のラベルとネット名表示は維持。見やすいピン配置のCentralIOReadable.kicad_symを追加（番号・電気種別・フットプリントは維持）。
+- 全128ネットのピン集合が前後完全一致、152部品の値/footprint/UUID一致。その他シート保全、PCB SHA256一致。実プロジェクトERC 0、回路図等価性0、既存DRC75/未配線319は維持。最終PNG2枚を目視確認。
+- 証跡・バックアップ: output/kicad-check/central-io-safety-redraw-2026-10-18/。詳細: docs/electrical/CENTRAL_IO_SAFETY_REDRAW_2026-10-18.md。
+- 次: KiCadで回路図を再読み込みしてレビュー。回路機能/部品定数は今回変更していない。PCB本配置・配線と既存DRC対応を継続。
+
+## 2026-10-18 (中央7部品の割当・MP警告修正)
+
+- C101/C104/SW211/F401/F402/J402/J102の回路図フットプリントを割当し、PCBにも追加。追加7個はx=315mm、y=20〜140mmの右側仮置き列。既存配置・配線・ネットは保存。
+- C101/C104をDevice:C_Polarizedへ変更。C104を180→0度とし、1=+5V_SYS、2=GND_CTRLを確認。全128ネットはC104の意図した1/2入替以外同一。SW211はダウンロードの脚1/2→pad1、脚3/4→pad2とした2端子用派生フットプリント（REARM_SW_N/GND_CTRL）。
+- GHコネクタ20個の未接続固定ランド40個は番号MP→空欄とし、同じ銅箔形状・位置を維持。CentralParts派生フットプリントを回路図/PCB両方に指定して更新時も維持する。
+- J102は暫定0.5mm²用・穴径0.9mm・ストレインリリーフ穴付きの標準由来ランド。実線材の導体/被覆寸法と取出し方法の照合は残件。存在しない任意ワイヤ3D参照はローカル派生版から除去。
+- 検証: ERC 0、回路図等価性0（従来missing footprint7を解消）、一般DRC75、未配線319（追加前304）。証跡と変更前バックアップ: output/kicad-check/central-assignment-2026-10-18/。
+- 次: 追加部品の本配置/配線、既存DRC75件対応。F401/F402は試作候補のまま、保護協調・突入・遮断容量検証を省略しない。GUIは外部変更を再読み込みしてから編集する。
+
+## 2026-10-18 (中央3D参照修正・追加モデル取込み完了)
+
+- 追加DownloadsのTPS259470LRPWR/XT30PW-Mを取り込み、SW311〜313/U101/U102/J101の6モデル参照を修正。PCB内モデル134参照すべて実在。CentralParts.3dshapesとプロジェクト専用ライブラリで管理し、旧ユーザー絶対パス依存を除去。
+- PCBのモデル以外の構文データは作業直前バックアップと一致（配線/ネット/パッド/配置維持）。TPSは既存10pin訂正版フットプリントを維持。XT30はダウンロードのピン番号へ置換せずモデル座標のみ調整。
+- 新規6部品のシンボル/フットプリントをCentralPartsへ登録。S2B-XH-Aはダウンロード外形と標準モデルの方向が異なるため、KiCad標準の一致したフットプリント/モデル対を使用。9品の独立プレビューを実描画し目視確認。
+- ERC 0、DRC一般75/未配線304/回路図等価性7で既存件数維持。証跡: output/kicad-check/central-3d-fix-2026-10-18/（manifest、resolved-models、model-gallery.png、DRC/ERC、修正前バックアップ）。CLI描画はHKCU書込拒否警告とexit 1が出るが画像生成成功ログと実画像を確認済み。
+- 次: 新規部品を回路図/PCBへ割当（現時点はライブラリ登録まで）。C104極性、SW211接点対を調整して接続照合。ヒューズ保護協調/J102線径は引き続き未検証。モデル未設定15個（銅箔/穴等およびTeensyソケット/Harwin TP）は今回追加対象外。
+
+## 2026-10-18 (SamacSysダウンロード・3D参照監査)
+
+- Downloadsの今回6部品ZIPを確認。B3F-1002-G/EEUFR1A101/EEUFR1A471/0451.250MRL/0451.125MRLは3D/*.stpあり、STEPヘッダ/終端あり。kicad_modのmodel参照はファイル名のみで、ZIP内KiCadフォルダと3Dフォルダは別。S2B-XH-Aは3Dファイル/モデル参照なし。インストール済みKiCad標準のJST_XH_S2B-XH-A_1x02_P2.50mm_Horizontal.stepは存在。
+- 保存済み中央PCBの3Dパスは128参照が存在し、6参照が欠落。SW311〜313はKIPRJMOD/../libが1階層不足（実体hardware/libに存在）。U101/U102は旧C:/Users/ttiro/.../TPS259470LRPWR.stp参照。J101の標準AMASS_XT30PW-Mモデルも現インストールに不在。モデル未設定15フットプリントには銅箔/穴等の意図的省略とTeensyソケット/Harwin TPが混在。
+- 証跡: output/kicad-check/central-3d-audit-2026-10-18/。今回は読取監査のみ、PCB/ライブラリ変更なし。STEP形状の実ロード・向き/高さ/原点照合は未実施。次: モデルをプロジェクト内で管理し、参照パスを統一。欠落品を補い、PCB内埋込み参照も同期して3D表示を確認する。
+
+## 2026-10-18 (中央未割当部品の型番選定)
+
+- メーカー資料からSW211=B3F-1002-G、C101=EEUFR1A101、C104=EEUFR1A471、J402=S2B-XH-A(LF)(SN)、J102=リード線/はんだ付け穴方式を選定。F401=0451.250MRL、F402=0451.125MRLは短絡電流/保護協調/突入確認を条件とする候補。
+- 詳細: docs/electrical/CENTRAL_REMAINING_PART_SELECTION_2026-10-18.md。現行C104は無極性symbolのpin2が5Vで、電解pad1=+への単純割当を禁止。回路/PCB変更なし。
+- 現在: SamacSys検索用型番を提示。次: 取得CADを図面照合し、極性/スイッチ接点対を確認して割当。ヒューズ保護協調とJ102線径/USB経路は未検証。
+
+## 2026-10-18 (中央PCBの未割当・DRC確認)
+
+- ユーザー保存PCBを読取確認。ERC0件。回路図/PCB等価性の警告7件はSW211/C101/C104/J102/F401/F402/J402のフットプリント未割当と一致。正式型番は未確定のためSamacSys検索用MPNとして推測提示しない。
+- DRCは基板端クリアランス8件（J201〜J204のMPパッド、要求0.50mmに対し0.45mm）、シルク重なり37件、シルク対銅箔30件、未配線304件。フットプリント不足だけで全件が解消する状態ではない。
+- 証跡: output/kicad-check/central-pcb-review-2026-10-18/。回路/PCB変更なし。次: 未確定品の型番/実装形式を選定してフットプリントを照合・割当し、PCB配置/配線を進める。
+
+## 2026-10-18 (中央電源シートの描き直し)
+
+- ユーザー指定で部品選定より電源回路図の読みやすさ改善を優先。現行power_input.kicad_schを外部5V/U101・USB/U102→共通5Vバス→6枝の配置へ描き直し、D101/D102→VINも連続配線化。GND名の重複表示を整理。CAN・トップ/Teensy・安全/I/O・PCBは保持。
+- 専用CentralPowerReadable.kicad_symへ入力左/出力右のeFuse図形を登録し、現行sym-lib-tableから参照。ピン番号/電気属性・部品値/footprintは変更なし。全128ネット名/接続集合、152実部品の値/footprint/識別子一致。最終ERC0件、SVG目視、KiCad PDF出力を実施。
+- 記録: docs/electrical/CENTRAL_POWER_REDRAW_2026-10-18.md。退避/検証/プレビュー/PDF: output/kicad-check/central-power-redraw-2026-10-18/。現在: 電源の表示整理済み、製造・実機検証は未完。次: この図でレビューし、F401/F402、C101/C104、J102等の残件を進める。開いているKiCadは外部変更を再読込する。
+
 ## 2026-10-20 (機構CAD更新のGit保存)
 
 - やったこと: ユーザー依頼でCADの既存更新10件・新規7件を保存対象にまとめた。治具、ver5機体・駆動ユニット、busbar、interface plate、pillar、cabele clipを含む。origin/mainの中央基板更新をfast-forwardで取り込み済み。
@@ -3351,3 +3664,590 @@
 - 1点に積み重なっていた142 footprintを外形の右側へRefDes百の位(シート)ごとに整列退避→silk系210件が解消。
 - DRC(schematic parity付き): 残りは未配線297件(配置・配線待ち)と`missing_footprint` 10件(SW211/C101/C104/J102/F401/F402/J401/J402/X401/X402、すべて型番未確定部品)。
 - 要確認: J403にJST XH footprintが割当済みだが要件書は未確定(提案Molex 43650-0200)。JS102011SAQN自作footprintは図面照合未。
+
+## 2026-10-04 中央基板: 電源の読み方整理コピー・静的レビュー
+
+- 現行 hardware/central-board/central-board を別コピーとして整理。元回路図7枚・project・PCB計9ファイルはSHA256一致、元設計への変更なし。調査開始時Gitクリーン。
+- 成果物: C:\Users\posak\Documents\Codex\2026-10-04\task\central-review\central-board-review.pdf（説明4頁＋実回路図7頁）、central-board-review-package.zip、readable/central-board.kicad_pro。
+- トップのI/O階層枠・ピン間隔を整理、電源経路/枝/安全回路説明追加、I/O注記の枠外表示を修正。電気的変更0。
+- KiCad 10.0.6 ERC前後0。152部品/128ネット/445ピンの接続差分0、部品値/footprint一致。DRC前後同一（日時のみ異なる）: 一般75、未配線304、missing footprint7。製造未完了。
+- 要確認: 外部5V存在時のU101停止でUSBへ切替しない条件、D102直通分を含むUSB総電流、U102 OVLO分圧の抵抗誤差込み1.5V推奨上限余裕。現行仕様のまま保留。TI/PJRC公式資料を確認。
+- 指定memory_summary.mdは.codexと対象repoで見つからず。.agentsなし、既存.claude/skills/kicad-checkに従った。
+- 次: 故障時のUSB継続方針、USB供給元とノードの消費/突入電流、外部5Vの最大条件を確認して電気的修正を検討。元PCBは配置配線・部品確定待ち。
+- Libraryは現在の公式helperからprepare_uploadsを利用できず保存不可。Library ID発行なし。ローカル成果物は完成。
+
+### 2026-10-04 追記: 成果物Library保存完了
+
+- 追加指示で正式な直接ファイル保存機能を確認し、PDF/ZIPのLibrary保存に成功。先のhelper経由prepare_uploads利用不能という記録はその経路のみ。
+- PDF: libfile_16b9836043f081919879218cbc9b707c / ZIP: libfile_df0ceb676d10819189bdf43978385794。
+- ローカルファイルへのxattrs付与はWindows Pythonのos.setxattr未対応で失敗。保存結果とIDは作業先library-save-results.jsonに記録。Library保存成功は確認済み。
+- 追加の電気的変更なし。3疑義の接続根拠とOVLO公差計算を再確認。
+
+### 2026-10-04 追記: USB診断専用化の設計提案（未実装）
+
+- ユーザーの「セオリー通り」方針に対し、USBはTeensy/診断、外部ノードは外部電源、故障側へUSB再給電しない保守的案を資料化。回路・部品値の変更はまだ行わない。
+- 追加PDF: C:\Users\posak\Documents\Codex\2026-10-04\task\central-review\proposal-2026-10-04\usb-diagnostic-power-proposal.pdf（4頁目視確認）。Library保存成功: libfile_2398af09e0548191a38bd6a2b9e251ed。
+- 提案はU102 OUTの負荷5Vからの分離、D102をUSB保護後へ、外部I/O用3.3Vと信号境界分離、U402 OE/電源正常監視/再許可保持。最小案はUSB CANなし、必要時に対象バスだけ別診断5Vを設計。
+- 実型番はU101 TPS259470LRPWR/U102 TPS259470ARPWR。pin3はAUXOFF、pin4 FLTでPGなし。FLTはUV/OVを全て通知せず、AUXOFFは負荷故障で解除しない。電源正常判定に代用不可（TI表確認）。
+- VIN–VUSBパッド切断は正本文書に記載済み、原本KiCadシートに明示注記なし。現物未確認。Teensy 3.3Vから外部端子へ給電する現接続にも対処が必要。
+- U402 OE現GND直結、外部NC接点復帰時にMOTOR_PWR_ENがHならコイル再励磁可能。arm_controllerは判定コアのみでGPIO/USB統合未実装。実機安全保証としない。
+- 既存整理コピー・PDF・ZIPの14ファイルをハッシュ比較して保全。追加質問はUSB単独でCAN診断が必要か、およびUSB供給元/ケーブル/外部電源の現物仕様。電流・電圧・OFF時漏れ・再始動は後の検証項目。
+
+### 2026-10-04 USB給電の検討条件を更新（設計変更なし）
+- ユーザー指定を中央基板＋現行駆動基板最大2枚＋小型センサーへ更新。モーター/ESCの電力は別系統。以前のTeensyのみUSB給電案は未採用の旧案であり、今回の条件に置き換える。
+- unit-board-v2の実ルートからネットリストを出力し、STM32G474、TCAN1051×2、LM66100、TLV761、およびJ1 5V/J4-J5 CAN H-L-GNDを確認。
+- 典型値ベース概算：中央約190mA、駆動1枚約80mA、2枚時合計約350mA。AMT22、Matek、汎用センサー、MCU周辺機能増分は別。保証最大ではない。USBポートの500/900mAは仮定せず、給電条件・ピーク・電圧降下は未確定。
+- D102のU102電流制限バイパス、U102のmin約0.85A、非常停止復帰時の再始動防止は引き続き設計検討事項。配線・部品値・元設計・整理版は変更せず、整理版等14ファイルのハッシュ一致を確認。
+- 新資料: C:\Users\posak\Documents\Codex\2026-10-04\task\central-review\usb-two-drive-budget\usb-two-drive-budget.pdf （3ページ、全ページ画像確認済み）
+- Library保存成功: libfile_868cf03e2f108191b25b74b263caffb7。ローカル属性同期はWindowsのos.setxattr非対応で不可（Library保存とは独立）。
+
+## 2026-10-21 (中央基板の製作再開・保存データ確認)
+
+- ユーザーの製作再開意向を受け、10/18の部品割当・配布シンボル優先方針と現行KiCadを確認。既存の未コミット編集を保持し、回路/PCBは変更していない。
+- KiCad 10.0.6で現保存データを再検査: ERC 0、DRC 75（基板端クリアランス8、シルク対銅箔30、シルク重なり37）、未配線319、Footprint errors 0。10/18記録と同じ件数。
+- 証跡: output/kicad-check/central-resume-2026-10-21/（ERC/DRCレポート・現行回路図PDF）。
+- 次: 基板外形/取付条件とコネクタの引出し方向を確認して本配置、電源・CAN・安全帰路から配線、シルク整理とDRC再確認。F401/F402保護協調、J102線材、USB経路/電源条件、再アームの既存残件は未解消。
+
+## 2026-10-21 (駆動・ODOM V2 発注前レビュー)
+
+- 現行hardware/unit-board-v2およびhardware/odometry-board-v2をKiCad 10.0.6で再検査。ERCは駆動0 error/2 warning、ODOM 0/4。zone refill・schematic parity付きDRCは駆動0 error/8 warning、ODOM 2/8、両方未配線0。parity指摘は10/7。
+- XML全pin→PCB pad照合は駆動228/ODOM244 pinで機能ネット不一致0。ODOM U3/U7/U9のpin5=3.3V/pin2=GNDはPCBまで修正済み。旧READMEのPCB未反映という記述は現状と異なる。
+- 発注保留: ODOM U3/U7の最寄り3.3V用100nF padがVCCから18.47/15.28mm（局所デカップリング不足、TI推奨照合）、J8固定padの基板端0.225mm対規則0.5mm×2、ODOM J8上挿しBM03Bと横挿し要件の不一致。両基板の必須TPなし、SWDケーブル機構照合未了、SamacSys参照不備、駆動J8/ODOM J8のDNP属性不一致も残る。
+- ODOMの無効シルク検査を別コピーのみで有効化し、J6/J7の基板端シルク切れ4件を検出。GND孤立島1件も残る。個別DRC除外は両基板空。
+- 既存製造packageと現回路図/PCB/proはhash一致。両ZIPのNOT_RELEASEDを継続し、新規発注用ZIPは生成せず。J6逆順、33k/22k、C620外部両端終端、ODOM A/5V/B/GNDは既決仕様として維持。
+- 証跡と詳細: output/kicad-check/preorder-v2-2026-10-21/REVIEW.md。対象設計18ファイルは監査前後SHA256一致。回路図/PCB変更なし。ODOM新規画像化は環境不足で未完了、現物機構/動作/熱と製造先条件は未確認。
+- 次: ODOM入力buffer各ICの直近100nF、CAN connector方向/離隔、共通TPとSWD機械適合、ライブラリ/実装属性・シルクを解消して再検査し、凍結版から製造データを再出力する。PCB配置配線は既存のユーザー担当方針を維持。
+- 追記: 作業出力フォルダ内にresvg-pyを導入して画像化を復旧。両基板の現行F.Cu/F.Silkscreen/Edge.Cuts合成PNGを目視済み（上記ODOM画像化未完了を更新）。裏面/内層/実寸嵌合の目視を含めた製造承認ではない。
+- Claude Code読み取り専用独立レビュー完了、tool denial 0。上挿し/DNP/旧資料のRefDes誤りを独立確認。全文は同監査フォルダclaude-review.txt。局所C配置はCodexが別途pad距離とTI推奨で検証し、U3/U7の残件を維持。
+
+
+## 2026-10-21 (中央5V分配の追加・上挿し化)
+
+- ユーザー指定で電源分配を1枝追加、既存J201〜J204と追加J207を上挿しBM02B-GHS-TBTへ変更。F207/R207/D207の独立保護・給電LED、専用+5V_AUX出力。CAN/I/O・他基板は保持。
+- 回路図/PCBへ反映。追加4部品はx=335mmへ仮配置。電源図をA2へ拡大し、追加枝を右側に配置。標準由来フットプリントの固定ランドは番号なし。JST一次資料照合、電源PDF目視済み。
+- 検証: 既存128ネットの既存ピン集合不変、UUID重複なし、ERC0、回路図等価性0、DRC75、未配線325（変更前319）。証跡/バックアップ: output/kicad-check/central-power-extension-2026-10-21/。
+- 次: GUIで外部変更を再読み込みし、新ランドで本配置/配線。追加負荷の用途と電流を確認し、主入力/USB給電予算へ反映。既存USB/ヒューズ保護協調の残件は継続。
+
+
+## 2026-10-21 (中央CAN終端スイッチ上操作化)
+
+- ユーザー指定でSW311/SW312/SW313を上操作のC&K JS102011SCQNへ変更。メーカーJS資料I-55を代理店保管版で確認し、1×2.5mm推奨ランドのCentralPartsフットプリントを追加。既存配布SPDT図形のピン配置/属性は維持。SW211上押しタクトは変更なし。
+- 回路図/PCBに反映。全130ネットのピン集合不変、対象外オブジェクト保全、UUID重複なし。ERC0、回路図等価性0、DRC32（交換前75）、未配線325。メーカー図と新ランドを目視照合。
+- 証跡/バックアップ: output/kicad-check/central-top-switch-2026-10-21/。詳細: docs/electrical/CENTRAL_TOP_SWITCH_2026-10-21.md。
+- 次: GUI再読み込み、本配置/配線時に操作空間とTERM ON/OFF表示を照合。縦型3Dモデルは未追加で、旧横型モデルは流用していない。
+
+
+## 2026-10-21 (SPI/XH上挿し・Teensy3D/全48pin・VUSB1穴)
+
+- ユーザー指定: SPI J506を上挿しGH7、安全系J401をB4B-XH-A、J402/J403をB2B-XH-Aへ変更。J102は固定穴なしの1穴（ドリル0.85mm/ランド1.85mm）。電気接続維持。
+- Teensyのかさ上げと全48pin引出しを実装。Sullins PPPC241LFBN-RC×2＋Teensy側68000-224HLF×2を組立BOMへ記録。J217/J218（同雄ヘッダー×2）を追加。旧NC8本もRAWとして引出し、用途は予約。追加ヘッダーはPCB右側仮配置。
+- XenGi/teensy.prettyのTeensy4.1 STEPとMITライセンスを取込み、48pin位置を照合。KiCad標準ソケット/雄ヘッダーモデルと組合せ、斜視/側面の実レンダリングを目視確認。公式製造モデルではなく現物リビジョン/裏面追加部品の適合確認は残る。
+- J210を派生フットプリントへ変更。穴1.02mm、ソケット2列のcourtyard、直下は暫定5mm以下＋現物最小1mm余裕条件へ更新。旧全面禁止注記を関連正本で更新。
+- この依頼開始時保存版はユーザー配置更新によりDRC236/未配線325。変更後ERC0/等価性0/DRC232/未配線373。既存130ネットの元ピン集合維持、全48pin照合、対象外PCBオブジェクト保全、148モデル参照実在、UUID重複なし。
+- 正本: docs/electrical/CENTRAL_SPI_TEENSY_MECHANICS_2026-10-21.md。証跡/バックアップ: output/kicad-check/central-spi-teensy-2026-10-21/。次: GUI再読み込み、ヘッダー本配置/配線、現物高さ/サービス空間照合、既存DRC対応。
+
+## 2026-10-21 (回生抵抗2Ω・100W候補の資料確認)
+
+- ユーザーの候補2Ω・100Wについて電源分配、CTR-24、走行記録、回生計測ゲートを確認。6S満充電25.2Vで抵抗ON中12.6A/317.52W（理想計算）。100W表記のみでは短時間過負荷・繰返し吸収の適否を確定できない。
+- 現在の状態: 回生chopper方式/閾値、停止時energy、抵抗型番とpulse/放熱条件は未確定。2Ω・100Wの採用決定、回路/PCB変更、購入はしていない。
+- 次: 候補抵抗のメーカー資料と取付放熱条件を確認し、C620側busの回生peak・停止energyを測定して抵抗/chopper要件を決める。
+
+## 2026-10-21 (中央発注目標の前倒し・LED基板の相談)
+
+- ユーザー意向: 中央基板を明後日（2026-10-23）には発注できる状態へ進めたい。従来10/31の全体発注目標に対する中央の前倒し目標で、製造データ承認・注文実行ではない。
+- テープライト基板の難易度を相談。既存正本ではF303/CAN、24V→5V→3.3V、5Vデータ出力の仕様・部品・接続表あり。現行使用構成は1m×2/データ1系統、テープ大電流は外部ハーネス。LED KiCad作成・今回の同時発注はまだ依頼されていない。
+- 次: 中央配置配線/DRCを優先。LEDを着手する場合は既存転記表から進め、実テープの全白電流・給電構成・データ区画数を照合する。
+
+## 2026-10-21 (駆動・ODOM V2 発注前修正／各1枚BOM)
+
+- ユーザーの「修正できるならして」「BOMを作成、DigiKey在庫品優先、各1枚分、R/Cは多め」依頼に基づきV2の回路図・PCBへ反映。変更前18設計ファイル等はoutput/kicad-check/v2-fix-2026-10-21/before/へ保全。中央基板・V1・ファーム・旧製造ZIPは変更なし。
+- ODOM U3/U7/U9直近の裏面へC29/C30/C31=100nF追加、短いpin5–pin2帰路。J8を既決の横挿しSM03B-GHS-TBへ交換し下辺方向へ配置、H/L最終枝を再配線、基板端違反解消。駆動SWD J8とODOM CAN J8のDNPを解除。
+- 裏面露出1.5mm・pasteなしTPを駆動20点/ODOM30点追加。回路図へ階層別測定点凡例を追加し全instance照合。TP台帳・全点番号付き裏面配置図を作成。GNDクリップにはUART J9-1ヘッダも使用できる。
+- SamacSysのシンボル/footprintをプロジェクトローカル化。既存銅箔を保持する派生ランドを登録。U7は標準形状へ（6pad位置最大1nmの丸め差、寸法/形状一致）。旧名重複の機械穴・ロゴをboard-onlyとして整理。孤立GND島を除去、シルク検査を有効化して全違反解消。大型裏面説明/一部ロゴをFabへ移して測定点の場所を確保。
+- 最終KiCad 10.0.6: 両基板ERC 0、DRC 0、未配線0、schematic parity 0。zone再充填保存後・全severityで確認、個別除外は空。独立XML照合は駆動248pin/ODOM278pinのpad-net不一致0、元信号接続集合不変（旧J8の機械pin4/5は除去対象）。全11回路図頁・基板F/B画像を目視。git diff --check 0。セマンティック監査とハッシュは同フォルダsemantic-audit.json。
+- BOM: 購入部品126個→38型番、Excel2シート＋在庫品33型番のDigiKey取込CSV。100nF/0Ω/1kΩは100個、他R/Cは25～50個中心。ICの予備は積み増さず必要数。GH3はユーザー現物確認15個、今回5個で購入0・残10個。GH2（必要2個）/XH4（必要3個）はDigiKey欠品、両MCUとともに手持ち確認枠として発注CSVから除外。前回BOMの提案数を現在庫と仮定しない。
+- 在庫優先の調達代替: 10k/33k/22k/100Ωは同定格0603 1% 0.1WのPanasonic ERJ候補、C12は10nF/50V/5%/NP0/0603のTDK C1608NP01H103J080AA。メーカー一次資料で照合。旧良品残品も使用可、抵抗値/ファームは不変。UART候補Harwin M20-9990345もメーカー仕様照合。
+- Excel: outputs/v2-one-each-bom-2026-10-21/V2_駆動1枚_ODOM1枚_BOM.xlsx。CSV等: output/procurement/v2-one-each-2026-10-21/。購入数38行の式を独立期待値と照合、プレビュー目視済み。残品入力で再計算できる。CSVは生成時点の固定値。
+- Claude Code読み取り専用の旧BOM照合・変更後独立レビュー完了、tool denial 0。追加C/CAN/TP/BOM対応に新たな電気的不具合の指摘なし。残存していた絶対3Dパス5参照を除去し記録（3Dモデルの新規作成ではない）。
+- 記録正本: docs/electrical/UNIT_ODOMETRY_V2_PREORDER_FIX_2026-10-21.md、監査要約output/kicad-check/v2-fix-2026-10-21/RESULT.md。README・V2要件・決定表・索引を更新。
+- 次: SWDケーブル/アダプタの現物嵌合、裏面Cの高さ/取付板/スペーサ干渉、GH2/XH4/MCU残品数を確認。凍結版から新Gerber/PTH/NPTH/両面pasteを再出力して再閲覧する（今回は製造ZIP未発行、発注未実施）。実機の電源/発振/熱/ノイズ/CAN検証は別工程。
+
+
+## 2026-10-22 (LED CANノードのKiCadベース作成)
+
+- ユーザーのたたき台依頼に基づきhardware/led-can-node/led-can-node.kicad_proを新規作成。F303K8T6、電源/MCU/CAN/LED出力の4機能＋トップ、61部品の接続済み回路図、4層PCBの機能別仮配置、BOM-starter.csv。既存中央KiCadは今回変更していない。
+- ST DS9866/TI LMR51606/AHCT/Nexperia MMBT3904を照合。PA7への5Vプルアップ直結をNPN経由へ訂正し、PA7 HIGH=許可・reset時無効。CANは最新GH3、SWDはVTref付きCortex10pin＋別UART。PA0/PA1 ADCとPB0 FAULT LEDは未実装/NC、UVLOオプションは省略。入力MLCCは100V要求、5V出力22uFは25V要求としMPN/DC-biasは未確定。
+- ローカルClaude Proへ文書の独立読取レビュー1回（session a3bcd286-a441-4a41-a089-2e2d6047a393、拒否なし）。指摘を検証し、AHCTが3.3V HIGHを受けられないという主張は不採用。修正根拠はST PA7がTTaで5V tolerantでない点。証跡independent-review.md。
+- 検証: ERC0、回路図/PCB等価性0、175ピン（NC13）と全PCB端子を接続表へ照合。54モデル参照実在、UUID重複なし。PDF5ページを全ページ目視して枠外注記/文字重なりを改善。
+- 現在: 外形なし/配線なし/ゾーンなし。DRCは外形未定1件、未配線127件。製造用ではなく配置配線へ進めるベース。発光パターン/Flash保存ファームも未実装。
+- 正本: docs/electrical/LED_CAN_NODE_STARTER_2026-10-22.md。検査資料/PDF: output/kicad-check/led-base-2026-10-21/（作業開始日基準のフォルダ名）。次: 外形/取付けとコネクタ位置を決め、本配置/配線、MLCC正式MPNと実テープ電流/給電/終端を確認。
+
+
+## 2026-10-22 (中央CAN固定終端・1ポート化)
+
+- ユーザー指定により中央をCAN1/2/3の物理端点に固定。SW311/SW312/SW313を廃止し、R311/R312/R313を各CAN_H–CAN_Lへ直結。J312/J314/J316を削除し、CAN1=J313、CAN2=J311、CAN3=J315を残す。旧縦型スイッチ決定を更新。下流ノード/LED基板は変更なし。
+- 回路図3枚とPCBへ反映。154→148部品。他のPCBオブジェクト/配置を構文照合で保全。削除分を除くネット集合一致、各120Ωの両端をTCAN pin6/7と照合、UUID重複なし。CAN3ページを目視確認。
+- ERC0、回路図/PCB等価性0。直前保存版DRC312/未配線358→DRC312/未配線355。以前の配置版ではなく今回開始時の保存データで比較。
+- 証跡/バックアップ: output/kicad-check/central-fixed-can-2026-10-22/。正本: docs/electrical/CENTRAL_FIXED_CAN_ENDPOINTS_2026-10-22.md。次: GUI再読み込み、空いた領域の配置整理、配線/既存DRC対応。
+
+## 2026-10-22 J501 / CAN2上挿し化
+
+- ユーザー指定: Matek 5V専用J501を残し、GH4 `BM04B-GHS-TBT` 上挿し型へ変更。CAN2のJ311もGH3 `BM03B-GHS-TBT` 上挿し型へ変更。CAN1/CAN3の向きは変更しない。
+- JST公式GHデータシート確認: https://www.jst-mfg.com/product/pdf/eng/eGH.pdf 。KiCad標準の垂直フットプリントを元に、固定パッドを無番号にしたCentralParts派生を使用。標準3Dモデル参照を維持。
+- 回路図とPCBを更新。全475ネットリストピンの接続は変更なし。J311のみ固定パッドとD311の干渉回避のためY方向へ-3mm移動。その他のPCBオブジェクトは保存時点のまま。
+- ERC 0、回路図/PCB等価性違反0。DRCは変更前381件/未配線355件、変更後も381件/355件。配置・配線途中であり製造可能状態ではない。
+- 証跡: `output/kicad-check/central-top-ports-2026-10-22/`。次: ユーザーの配置・配線作業を継続し、最終機構・DRC確認。
+
+## 2026-10-22 (中央基板4層ルーティング初稿)
+
+- ユーザー指定でコネクタ固定、既存配線変更可として配線を実施。保存・編集停止確認後に退避。現行PCB/プロジェクトへ反映済み。固定31部品の位置・向き・面と全148部品の同一性を検査。
+- L2 GND_CTRL面、L3 +5V_SYS面＋3.3V/専用24V帰路。電源銅箔/ビアを追加。CANバス6ネットは表面のみ・ビアなし・ネット合計12～17mm。非固定R415/R511/D311と外形外にあったTP4個のみ再配置。
+- PCBで削除済みのJ217/J218を回路図からも除去。取り出し専用8ピンをNCへ復帰、J210維持。全473物理パッドを比較し想定外ネット変更0、回路図433パッドも照合。
+- Claude Proへ読み取り専用レビュー＋分離worktreeで監査実装を依頼。Codexが実行しパーサーの誤検出を訂正。拒否なし。汎用監査の意図したNC変更16指摘は証跡に残し、独立照合で8ピン変更のみと確認。
+- 検証: 未接続161→0、ERC0、等価性2→0、短絡/クリアランス/穴/線幅/コートヤード違反なし。全DRCは380件、すべてシルク(端4/銅箔重なり186/相互重なり190)。発注用凍結版ではない。
+- TPS25947の放熱はGNDでなくIN/OUT端子。主U101に表裏銅箔と電力ビア7本を追加したが、TI熱解析条件の再現や5A連続動作は未検証。
+- 正本: docs/electrical/CENTRAL_ROUTING_TRIAL_2026-10-22.md。元ファイル/DRC/ERC/意味的照合はoutput/kicad-check/central-routing-2026-10-22/。次: シルク仕上げ、銅厚/正式スタックアップ・電流/熱/ノイズの確認、発注前チェック。開きっぱなしの旧PCB画面を保存せず再読込する。
+
+## 2026-10-22 (中央基板の用途ラベル・ピン表とシルク仕上げ)
+
+- ユーザー依頼で表に電源/通信/安全系/ジャンパ等の用途ラベル、裏に外部21口＋JP505の番号付きピン表、Matek 5V・汎用I2C 3V3の区別、MCU側TX/RX、CAN固定120Ω、Teensy VUSB-VIN切断注意を追加。全文字0.8mm以上、裏面ミラー済み。
+- 148部品の位置・向き・面、全パッドの形状/ネット等、配線・ビア・ベタ・外形を変更なしと厳密照合。C101/C104/TP101のみマスクと重なる外形図形をFabへ移し、ローカル図形派生フットプリントを回路図と同期。MPN/3Dモデルは維持。
+- 22の印刷ピン表を実パッドネットへ照合、表裏シルクと3Dレンダーを目視確認。DRC380→0、未配線0、ERC0、等価性0。ルール緩和/除外追加なし。
+- 正本: docs/electrical/CENTRAL_LABELS_2026-10-22.md。台帳/画像/保存版/チェック: output/kicad-check/central-labels-2026-10-22/。次: 現行を再読込してユーザー確認、銅厚/正式スタックアップ、実電流/熱/ノイズ等の発注前確認を継続。
+
+## 2026-10-22 (中央シルク簡略化・QR・発注前データ確認)
+
+- ユーザー指定で裏面の詳細ピン表を撤去し、GitHubルートQR（12.3mm、4モジュール余白）と最小限の入力電圧/Teensy給電/3.3V注意へ整理。番号表はdocs/electrical/CENTRAL_BOARD_CONNECTOR_PINOUT.mdへ保存。
+- 表はCAN/I2C/UART/SPIの通信名を優先して拡大・太字化。主に1.15mm、UART8は1.0mm、狭いCAN2は0.9mm太字。素子番号0.8mm/0.1mm細線、80番号は表、混雑する64番号はFabに保持。
+- 全148配置・473パッド・全銅箔/ベタ/ビア/外形/制約を変更なしと照合。DRC/ERC/未配線/等価性0。QRはSVGと3DレンダーからURL復号成功。表裏を目視確認し本体へ反映済み。
+- 確認用Gerber（銅4層等10層）・PTH/NPTH分離ドリルを出力。95×60mm、1.6mm設定、ビア165、PTH237穴、NPTH4穴。発注凍結データではない。
+- 発注前に修正検討する箇所としてU101-OUT/C103のパッド間8.984mm、U102-IN/C106の6.488mmを実測。TI TPS25947 Rev.C §8.4の近接デカップリング/電源ループ/放熱条件と比較し、局所配置・電流/熱の再確認を残す。部品位置/配線は今回変更していない。
+- J101は現行1=GND/2=+5VでFPの＋−と一致。旧入力参考表の逆番号を訂正。実物/メーカー図の極性独立照合、Teensy下高さ、工場の銅厚/正式積層/加工条件、非常停止実配線・サージ/保護協調を残件として明記。
+- 正本: docs/electrical/CENTRAL_PREORDER_REVIEW_2026-10-22.md。証跡: output/kicad-check/central-preorder-2026-10-22/。次: eFuse近接配置等の残件を解消し再出力、GitHubへ資料反映/アクセス確認、実寸QRの読取確認。旧GUI画面を保存せず再読込する。push/発注は未実施。
+- Claude Proの読み取り専用独立レビュー1回完了、拒否0。J101資料逆番号を確認。AUXOFF/ITIMERのNC許容はTI一次資料で確認し追加変更なし。コイル保護は既決D405双方向TVS方式へ古い要件/open-items表記を同期し、Q401 100VとTVS規定VC53.3Vをメーカー資料で再確認。実サージ/エネルギー確認は継続。
+
+## 2026-10-22 (中央素子番号をFabへ)
+
+- ユーザーはKiCadを参照して実装するため素子番号のシルクは不要と指定。R/C/U/D/Q/F/SW/X等の番号をFabへ移し、コネクタ/ジャンパ/測定点の番号24個と機能/電圧/極性/QRを維持。
+- 作業中にGUI側の保存を検出し初回候補を未反映のまま破棄せず退避。最新保存版から再実行し、全148配置・銅箔/外形等、Referenceの層以外は厳密不変と確認して反映。画像を目視確認。
+- 最新PCBは変更前後とも同一の既存クリアランス2件。In2.Cuの3V3対SW211-1が0.1743mm、3V3対GNDビア(131.45,86.05)が0.1mm（要求0.2mm）。未配線/等価性0。先のDRC0は以前の保存状態。配線は今回変更していない。
+- 証跡/退避/画像: output/kicad-check/central-functional-silk-2026-10-22-current/。次: 最新を再読込し、上記2件と発注前レビューの電源/機構/製造条件の残件を解消する。旧Gerberは今回シルクを含まないため発注時に再生成する。
+
+## 2026-10-22 (中央の軽微DRCに対する扱い)
+
+- ユーザー指定「重大でなければ無視」を受け、既存クリアランス2件（0.1/0.1743mm）は3.3V系の銅箔間隔であり、製造条件に適合する範囲では修正必須としない方針へ。配線/DRC除外/ルールは変更なし。
+- JLCPCB一次資料では通常多層1oz最小間隔0.09mm、2oz最小0.16mm。発注先/銅厚が未確定なので0.1mm箇所は工場DFMの受入確認を残す。2oz等で非適合なら見直す。耐圧の重大違反や未配線としては扱わず、その他の電源/機構の発注前残件は継続する。
+
+## 2026-10-22 (中央発注データ作成・Claude最終動作レビュー)
+
+- ユーザー依頼で最新保存版を別コピーに固定し、ベタ再充填後の裸基板アップロード用Gerber/Drill ZIPと資料一式ZIPをoutput/fabrication/central-board-2026-10-22/へ作成。元のPCB/回路図/プロジェクトはSHA256で不変確認。
+- ERC0、未配線0、等価性0、DRCは了承済み間隔2件のみ。配置/全パッド/配線/外形/ベタ定義の厳密比較済み。Gerber10＋穴2、4層1.6mm・95×60mm。通常銅厚と内層0.1mm対応条件をREADMEに明記。
+- 別パーサーで全Gerber/Drill再読込、PTH237/NPTH4確認、実Gerberの表裏合成PNGを目視・QR復号、両ZIPのCRC/ファイル内容/ハッシュを検証。pretty SVGは可視化制約があり不採用、個別層合成PNGを納品。
+- 指定どおりClaude Proの同一セッションを継続し最終動作レビュー1回、拒否0。「静的接続で新規の機能的ブロッカーなし」。CodexがMCUフリーズ時OFFという過大表現を訂正し、Hi-Z/リセットとHigh保持を区別。R415=100kが現行、旧47kは部品変更理由としない。
+- Teensy VUSB-VIN切断/J102接続、現物極性/高さ、低負荷初回通電、CAN/非常停止/サージ/熱試験を組立引継ぎ。実機動作を保証したわけではない。
+- 正本: docs/electrical/CENTRAL_FABRICATION_2026-10-22.md。次: ユーザーがZIPと通常銅厚条件で工場DFMを確認して注文、組立時ベンチ試験。注文/支払/pushは未実施。PCB編集後は再生成。
+
+## 2026-10-22 (駆動/ODOM V2 Claude最終レビュー)
+
+- ユーザー指定で現行V2の両基板を別々のClaude Proセッションへ読み取り専用で1回ずつレビュー依頼、両方完了・拒否0。「静的接続で新規の機能的ブロッカーなし」。
+- Codexが保存版を固定してERC/DRC（refill判定）/未配線/等価性すべて0を再確認。駆動248/ODOM278ユニークピン、SOT223同番号タブ込み249/279物理パッドのネットを照合し不一致0。元データSHA256不変。
+- メーカー資料でLM66100 CE=VOUT、TLV761 OUTタブ、ODOM5V許容バッファ、F405電源/VCAP、TCANのVCC/VIO UVLO保護等を照合。Claudeの「フリーズでHi-Z」「中央SW1常時ON」に当たる表現を訂正。
+- 動作側の具体的残件: 現行main.c UNIT_ID=1固定、PC6〜8の内部PU/DIP読取が見当たらない。同じファームを3台へ書けばID重複する。基板変更なし、FWコード変更/ビルドなし。ファーム側引継ぎへ記録。
+- HSE/熱/ノイズ、ADC0.4換算、SWD嵌合、ハーネスのV2配列、ODOM裏面部品高さと手回し試験は現物確認として引継ぎ。駆動VREF/VDDA Cの中心間10.5/13.9mm等も配置マージンとして記録し、起動不能とは断定しない。
+- 正本: docs/electrical/UNIT_ODOMETRY_V2_FINAL_REVIEW_2026-10-22.md。証跡: output/kicad-check/v2-final-review-2026-10-22/。新しい製造ZIPは今回未作成。次: 現物チェックとV2用FW設定確認、必要なら現行から製造データを再生成する。
+
+
+## 2026-10-22 LED CANノード — 回路と正式部品選定
+
+- ユーザー指定「寸法未定・まず回路を仕上げる」に従い`hardware/led-can-node`を更新。F303K8、CAN、NPN経由の5Vデータ許可、外部テープ給電の構成を維持。ADC/FAULT LEDはRev.A省略。
+- 入力HF用C105=100nF/100Vを追加。C101/C102=TDK2.2µF/100V/1210、C104と追加C106=TDK22µF/25V/1210。その他受動部品MPN、メーカー、Samtec SWD、UARTを選定。`BOM-circuit.csv`が現行、旧starter BOMは履歴。
+- ERC0、等価性0。63部品/179宣言ピン/180物理番号付きパッドを全件照合。元の61部品の位置を維持、追加2部品は仮配置。外形未定DRC1、未配線131。POWER/MCUを描画確認。検査と変更前コピーは`output/kicad-check/led-circuit-2026-10-22/`。
+- 現在: 回路・購入部品の選定を反映済み。DCバイアス/温度下の容量保証、負荷過渡/入力配線リンギング、SWD実ケーブル、テープ電流/外部ハーネスは未検証。外形/本配置/配線/発光ファームなし、製造用ではない。
+- 次: 外形/固定穴/端子方向→電源とMCU周辺の本配置→4層配線/GND→DRC解消→電源/SWD/CAN/低輝度テープの実機確認。詳細`docs/electrical/LED_CAN_NODE_CIRCUIT_2026-10-22.md`。既存他基板の編集/発注データは変更なし。
+
+- LED限定Claudeレビュー: Pro/読取のみ/拒否なし、新規の明確な機能ブロッカーなし。出力44µFについてTI資料をCodexが再確認、固定周波数ピーク電流制御（COTではない）。起動/負荷過渡の確認は未了。詳細`output/kicad-check/led-circuit-2026-10-22/independent-review.md`。
+
+
+## 2026-10-23 LED基板 — XT30でテープ/ロジック共通給電
+
+- ユーザー指定: 24VをXTで受けLEDとロジックの両方へ給電、入力はXT30＋GH CAN。追加確認でテープ側は24V/Data/GNDの3本のはんだ付けパッドを選択。旧「テープ電流は基板外」の構成を撤回。
+- J101をAMASS XT30UPB-M（1=GND/2=＋24V）へ、J401を3穴（1=＋24V/2=Data/3=GND）へ変更。生24VをJ101→J401へ直通し、ロジック側へLittelfuse0451001.MRL 1A F101→既存D101→降圧の枝を追加。外部5A以下の主ヒューズを継続。テープ側は生24Vで、ロジック用D101/D102の保護を受けない。
+- 元の保存版を退避し別コピーで編集。元63部品の位置/面/回転/UUID/ロック、35×20mm矩形外形を保持。端子2個の形状・接続とD101入力ネットを変更、F101だけ追加仮配置。ハッシュで途中の元データ変更がないことを確認して統合。
+- ERC0、等価性0、182宣言ピン/183物理番号付きパッドを全件照合。64部品。通常DRC0、未配線133、配線/ゾーンなし。多くの部品は枠外で、35×20mmへの収容を確認した結果ではない。POWER/LEDのSVGを描画確認。
+- Claude Proの同一セッションに今回の分岐だけ追加読取レビュー1回、拒否なし、接続上の矛盾なし。F101とD101の故障時保護協調は未検証。CodexがB160S1F資料を再読、30A/8.3msの単発定格で全故障保護を保証しない。相手の「2Aが電流上限」に当たる説明は訂正。
+- 正本`docs/electrical/LED_SHARED_24V_INPUT_2026-10-23.md`、現行BOM`hardware/led-can-node/BOM-circuit.csv`、証跡`output/kicad-check/led-shared-24v-2026-10-23/`。
+- 次: 35×20mm候補で両面配置の収容性/端子操作空間を検討→テープ実電流に合わせた電源銅箔・GND帰路・外部ヒューズ・故障時保護協調→4層配線と実機通電。発注データ/ファームは未作成。他基板は変更なし。
+
+
+## 2026-10-23 LED基板 — 可読性整理・片面60×30mm配置配線
+
+- ユーザー依頼で回路図5枚をA4へ整理。電源/出力/CANを配線で追える形へ、MCU周辺を機能別に整理。CANトランシーバー/ESDの表示シンボルを修正し、全182ピンのネット、部品値/MPN/FP/UUID/階層パスを維持。ERC0、SVGを描画確認。
+- 続く指定「片面でなるべく小さく、1：2くらいの長方形」に従い、60×30mmの4層PCBへ配置配線。表面64部品、裏面実装0。元35×20mm仮枠を更新。XT30とテープ出力を近接し、GH CANは上辺外向き。固定穴は追加なし。
+- テープ+24Vは幅2.5mm・長さ13mmのB.Cu連続経路、途中ビア0。GNDは両端PTHから内層2枚の連続GND面へ。内層信号トラック0。信号はF/B、最小0.2mm、間隔0.2mm、基板端0.5mmを維持。自動配線の細い部分を拡幅/局所引直し、SWは0.3/0.4mmへ。DRCルール緩和/除外追加なし。
+- ERC/DRC/未配線/等価性0。全183物理パッドの接続と64部品の値/FP/識別子を照合。別コピーで検査後、元PCBの途中変更がないことを確認して本体へ反映。現行BOM変更なし。
+- 正本`docs/electrical/LED_LAYOUT_READABILITY_2026-10-23.md`。回路図証跡`output/kicad-check/led-readable-2026-10-23/`、PCB証跡`output/kicad-check/led-layout-2026-10-23/`。配置/配線準備と仕上げスクリプトはtools/kicad配下。現行GUI手編集後に再実行しない。
+- 残件: 実コネクタ/固定方法、未表示モデルを含む全3D干渉、テープ実電流と銅厚/温度、F101-D101の故障時保護協調、起動/負荷過渡/HSE/CAN/LED波形。ファーム/発注ZIPは未作成。次は現物条件を確認し発注前レビュー。中央/駆動/ODOMは今回変更なし。
+
+- LED PCBの限定Claudeレビューを1回完了（Pro/読取のみ/拒否なし）。ビア周辺の指摘からCodexが全パッドを監査し、初稿13個のパッド内GNDビアを外へ出して再配線。最終ビアインパッド0・全81ビア両面テント、DRC/未配線/等価性0を再確認。内層は引き続き連続GNDのみ。HSE経路は枝込み10.87/8.23mm、ビア0。
+- テープ2.5mm幅/13mm/35µm/5Aの旧IPC-2221概算を追加、温度上昇約11.8℃、20℃抵抗2.56mΩ/損失0.064W。筐体/実銅厚/端子/GND帰路を含む保証ではなく、電流と温度の実測を残す。証跡`independent-review.md`、`tape-current-estimate.json`、最終`source-audit.json`。
+
+## 2026-10-23 LED基板 — セッション引継ぎ（3Dモデル補完・小型化が次の作業）
+
+- ユーザー指摘「3dモデルないやん」「俺ならもっと小さくできる」を受領。**60×30mm案は完成/最小寸法として承認されていない。** 片面実装・なるべく小さく・縦横比およそ1：2の要求を維持して配置を再検討する。新しい寸法はまだ決定していない。
+- 3Dモデルの補完と小型化は、この指摘以降は未着手。直後にユーザーが「一旦進捗保存して…新しく始める」と指定したため、設計ファイルを変更せず引継ぎを保存した。前回のSMD描画画像は全実装部品の3D確認を意味しない。XT30/SWD/終端スイッチ等のモデル有無・パス・表示設定を部品単位で監査し、実物と対応したモデルで確認する必要がある。
+- 再開対象は `hardware/led-can-node/led-can-node.kicad_pro` と同名PCB。最後の保存状態は60×30mm/4層/表面64部品/裏面0、前回検査ERC/DRC/未配線/等価性0。これは現行案の過去の検査結果で、小型化後は再検査が必要。回路の採用部品・ネットは変更しない方針。
+- 現行プロジェクト全体を `output/kicad-check/led-handoff-2026-10-23/project/` へ退避し、相対パス/サイズ/SHA256を `source-manifest.json` に記録、全ファイルのコピー一致を確認。現行ソースを正本とし、以後GUI保存があれば最新を優先する。既存生成スクリプトは過去のコピーと固定座標に依存するため、現行へ無条件に再適用しない。
+- 次の具体的手順: (1) 現行ファイル/GUI編集状況を確認、(2) 全64部品のモデル参照を監査し欠落モデルを補完、(3) 端子の挿抜・実装高さ・テープ24V/GND帰路を確保しつつ片面で再配置して寸法を詰める、(4) 配線・ERC/DRC/等価性/全パッド照合・実装状態の3D確認をやり直す。未表示の原因をモデル欠落と表示設定に分けて確認する。
+- 現行回路: XT30 24V入力をテープ生24Vとロジックへ分岐、CAN入力はGH、テープ出力は24V/Data/GNDの3線はんだ付け穴。F101はロジック枝だけ、外部主ヒューズ5A以下。詳細は `docs/electrical/LED_SHARED_24V_INPUT_2026-10-23.md`。実機電流/温度/故障時保護協調/ファーム/製造ZIPは未了。
+- 既存レビューと証跡: `docs/electrical/LED_LAYOUT_READABILITY_2026-10-23.md`、`output/kicad-check/led-layout-2026-10-23/`。Claude Pro既存LEDセッションID `9877c6a0-04fa-43a9-8c91-5ac1d59af2da`（必要な新規変更レビューのみ継続、同一内容の再調査をしない）。この引継ぎ時点で実行中のClaude/ルーターなし。中央・駆動・ODOMの既存変更は今回触っていない。commit/push/注文なし。
+
+## 2026-10-23 LED基板 — 再開確認・モデル修正候補を保存してユーザーへ引継ぎ
+
+- ユーザーが「横挿しXT30PW-Mで進める」を確定。現行PCB/回路図のFootprintはすでに横挿し標準品だが、Value/MPN/BOMには旧XT30UPB-Mが残る。型番整合の修正は候補コピーのみで、正本へは未反映。
+- 再開時の正本は前回60×30mm配線案からユーザー手編集済み。64部品、外形/配線/ゾーンなし。開始時DRC87（外形なし1、シルク対銅箔51、シルク重なり35）、未配線133、等価性0。前回のDRC0を現行結果として扱わない。
+- 退避 `output/kicad-check/led-compact-2026-10-23/before/` とSHA256 manifestを保存。`candidate/`へ横挿しXT30の型番整合、XT30配布STEP/451同シリーズヒューズSTEP、SWDと終端スイッチの簡略VRMLを設定。SWD/スイッチは精密なメーカーCADではなく、嵌合/高さ/干渉の確定には使わない。J401とTP6個は銅箔/穴のみで購入部品モデル不要。候補の57モデル参照実在、183番号付き物理パッドのネット一致、部品位置/ランド/銅箔の不変を確認。
+- 候補ERC0、等価性0。DRC87/未配線133は開始時と同じ。4部品の別体表示画像 `model-gallery-all.png` を目視。SMD非表示があったため分離した一時設定で表示し、ユーザーの表示設定は変更していない。モデルの細部/全基板干渉/小型化/配線は未完。
+- ユーザーの「いやそこは俺に任せてくれ」を受け、設計編集とレビュー依頼を停止。Claudeへの今回の依頼は未送信。正本hardware/led-can-nodeには今回一切変更を反映していない。ユーザーの以後のGUI編集を優先し、候補を無条件コピー/再実行しない。
+- 次: ユーザーの設計作業を優先。依頼があれば最新保存版を対象に検査または必要箇所だけモデル/型番整合を反映。製造出力/発注なし。
+
+## 2026-10-23 LED基板 — ユーザーの50×30mm配置を読取確認
+
+- ユーザー依頼「一旦確認」で11:33:47保存版を検査。正本の編集はしていない。外形x75〜125/y85〜115mm、50×30mm、4層、64部品全てF.Cu、配線/ゾーン0。TP6個は外形外へ退避中で主要58部品が枠内。
+- ERC0、回路図/PCB等価性0、未配線133。DRC176件内訳: copper_edge_clearance10、silk_edge_clearance4、silk_over_copper78、silk_overlap83、lib_footprint_mismatch1（D401）。部品間銅箔クリアランス/コートヤード重なり違反は検出なし。
+- 基板端の優先修正: 上辺F101の2padは0.275mm、C104/C106の各GND padは0.25mm。下辺D221/D222の各2padは0.275mm、D223の2padは0.325mm。既存制約0.5mmに不足。余裕を持って0.25〜0.3mm程度内側へ移す案。
+- 配線前の確認: U201.2→Y201.1は直線7.24mm、U201.3→Y201.3は5.34mm。U101.SW→L101.1は5.52mm。実配線長ではない。水晶/負荷Cと降圧のスイッチングループは配置と実配線で短くする余地を検討。J101/J401は基板左右に分かれるためテープ電源/帰路の広幅経路を確保する。
+- TP6個はいずれもまだF.Cu/外形外。裏面配置の希望は未反映。J502 UARTも残る（削除確定ではなく相談段階）。FB201は残す方針をユーザー確認済み。横挿しXT30のValue/MPN/BOM整合とモデル候補は前項同様未反映。
+- D401のライブラリ不一致1件は少なくとも両pad位置/寸法は標準と一致（±1.05mm、0.6×0.45mm）。その他図形との差分は今回確定していない。
+- 証跡 `output/kicad-check/led-placement-review-2026-10-23/`: 検査コピーproject/、erc.json/drc.json、placement-audit.json、placement.png。画像はパッド/コートヤードの2D確認図で、3D精密干渉/温度/実機動作の検証ではない。さらに縮小する前に基板端間隔・水晶/電源周辺を優先調整する案を報告。ユーザーが配置配線を担当、助手は依頼に応じ読取検査。
+- 追記: 検査中の11:38:01保存版もlatest/projectへ別コピーしてDRCを再実行。全footprintの構文/配置は11:33版と一致、DRC176/未配線133/等価性0と上記指摘は不変。証跡latest/drc.json。
+
+## 2026-10-23 LED基板 — TP6個を裏面用へ変更
+
+- ユーザー依頼でTP101/TP102/TP103/TP104/TP201/TP401をB.Cu+B.Maskへ反転。径2mm、中心座標、ネット、UUIDを維持。裏面ペーストなし。裏面シルク/Fab等はKiCadの通常Flipで対応。現時点では外形外の退避位置のまま、ユーザーが裏面配置する。
+- TP6個のfootprintブロックだけを正本PCBへ反映。他のPCBテキストは変更前と完全一致。回路図/BOM変更なし。現行58部品表面/6TP裏面。
+- DRC189/未配線133/等価性0。前回読取確認後にユーザー保存があり、今回の変更前PCBも別プロジェクトへ復元して再検査。変更前後とも同件数・同違反種別（前回176件を今回変更直前の値と扱わない）。他のPCBテキストが不変なことは照合済み。証跡と変更前PCB: output/kicad-check/led-back-testpoints-2026-10-23/。GUIは外部変更を再読込してから編集する。
+
+## 2026-10-23 LED基板 — ユーザー配置50×30mmをルーティング
+
+- ユーザーの「ルーティングして」で作業再開。最新保存の58部品/TPなし/未配線127を退避して候補で配線。外形50×30mm、コネクタ/MCU/水晶の位置・方向、部品値/FP/UUID/ネットを保持。基板端間隔と隣接関係のため16部品をY方向0.3〜1.0mm、C205をX+0.2mm調整。その他の座標差はDSN往復の微小丸め。
+- PCBで削除済みのTP6個は再追加せず、回路図の測定点注記をon_board/in_bom=noへ同期。BOM-circuitからTP6行を除外し58部品へ。UARTは最新保存状態のまま維持。FB201も維持。
+- 配線684セグメント/74ビア。信号はF/B、内層2枚は各1つの連続GND面。最小線幅0.2mm、間隔0.2mm、基板端0.5mmを維持。テープ24VはB.Cu幅2.5mm・途中ビア0。ビア径0.5/0.6mm・穴0.3mm、全両面テント。ビア中心/環状銅箔と全パッド外接矩形の重なり0。
+- HSE両ネットはF.Cuのみ・ビア0。枝込みHSE_IN14.268mm/HSE_OUT6.315mm。SW8.338mm/BOOT1.687mm、F.Cu・ビア0。FB5.245mm/2ビア。CAN両線F.Cu・ビア0。局所的に閉じていた帰還/負荷C周辺を引き直して未配線を解消。
+- 正本でERC0、未配線0、回路図PCB等価性0、電気的DRC0、177物理番号付きパッドのネット一致。全DRC0ではなく180件残る（シルク対銅箔90/重なり84/端4、D401/Q401ライブラリ差分2）。ルール緩和/除外追加なし。表裏配線PNGを目視。
+- 正本SHA256が作業前と一致することを確認してPCB・回路図3枚・BOMのみ統合。他基板変更なし。証跡/退避 `output/kicad-check/led-routing-userlayout-2026-10-23/`、正本記録 `docs/electrical/LED_ROUTING_USER_LAYOUT_2026-10-23.md`。GUIは外部変更を再読込してから続ける。Claude依頼なし。
+- 次はシルク/端子表示とライブラリ差分、横挿しXT30の旧Value/MPN整合、モデル/実装/固定/ケーブル確認。温度・保護協調・電源過渡・HSE/CAN/LED実測、ファーム、製造出力は未了。モデル候補は今回未統合。発注/commit/pushなし。
+
+## 2026-10-23 LED基板 — パーツラベルをシルクから除去
+
+- ユーザー指定で全58部品のReferenceをシルクからFabへ移動。J501の非表示ValueもFabへ移し計59フィールド。識別子/値は保持し、既存Fabの${REFERENCE}、XT30の＋/−、ピン1/極性図形は維持。
+- Reference/Valueフィールド以外のPCBテキストは変更前と完全一致。配線/ビア/ゾーン/部品配置/パッド/ネット/3D参照/回路図は変更なし。
+- 正本DRCは180→2件（既存D401/Q401のライブラリ不一致のみ）。シルク違反0、未配線0、回路図PCB等価性0。ルール緩和や除外追加なし。
+- 証跡/退避: output/kicad-check/led-part-labels-2026-10-23/（before.kicad_pcb、audit.json、drc.json）。GUIで外部変更を再読込してから編集する。次は必要な用途/端子表示、ライブラリ差分/型番整合、実装・実機確認。
+
+## 2026-10-23 LED基板 — 編集画面の部品ラベルも非表示へ再修正
+
+- ユーザーの「消えてない」で再確認。14:13:20保存版はReferenceがシルクに戻り、57個が表示状態。前回のFab移動だけではFab表示中に番号が見える問題もあった。
+- 最新保存版を新たに退避して修正。全58部品のReference/ValueをFabにして非表示、Fab側の重複${REFERENCE}図形57個は削除。部品ID/値のプロパティと、極性/ピン1図形は保持。計173ラベルフィールドを非表示/除去。再読込したファイルで表示ラベル0を確認。
+- ラベルを正規化した構文比較で、それ以外の基板データは最新版と同一。配線/部品配置/パッド/ネット/モデルを巻き戻していない。正本DRC2（既存ライブラリ差分）、未配線0、等価性0。
+- 証跡/最新変更前コピー: output/kicad-check/led-hide-part-labels-2026-10-23/。GUIはファイル変更前の状態を上書き保存せず、外部変更を再読込する。前回のラベル済みファイル自体を戻す操作はしない。
+
+
+## 2026-10-23（中央基板の裏面仕様・QRを反映した製造データ再生成）
+
+- 出力: `output/fabrication/central-board-2026-10-23-r2/central-board-gerber-drill.zip`。今回を10/22版より優先。4層/1.6mm/95×60mmを維持。
+- 出力用コピーで重複QRを整理・復号可能なQRへ再生成、GPIO表記を3.3V固定へ訂正。5V分配口は最新CADでJ201〜204の4口、旧資料のJ207は存在しない。
+- ERC/未配線/等価性0、DRCは前回と同一の了承済みクリアランス2件のみ。物理部品・パッド・配線・外形・ベタ定義は前回版に一致。Gerber全10層/穴PTH237・NPTH4を別パーサーで照合し、実出力のQR復号成功。
+- 元の作業中CADは未変更。修正は出力source/に同梱。次: 今後編集する原本へQR/仕様文修正を取り込み、工場DFMと組立時の実機確認。注文・支払なし。詳細 `docs/electrical/CENTRAL_FABRICATION_2026-10-23.md`。LED基板のレビュー/3D対応は別作業として未完了。
+
+
+## 2026-10-23（4種類の製造ZIPを集約、LEDレビュー/3Dを完了）
+
+- ユーザー指定により `output/fabrication/pcb-batch-2026-10-23/` へ中央・駆動V2・ODOM V2・LEDの裸基板製造ZIP4個を集約。旧V1/NOT_RELEASEDは使っていない。
+- 駆動/ODOMは保存版コピーから再生成しERC/DRC/未配線/等価性0。LEDはERC/未配線/等価性0、電気的DRC0、ユーザーの0.7mm文字7件のみ。中央は同じ了承済みクリアランス2件。
+- 4基板の実CAMを別パーサーで確認し、全表裏プレビュー目視、中央/LEDのQR復号成功。ODOMには裏ペーストを含めた。元の配置・パッド・配線・外形不変。
+- LEDの前回依頼の独立レビューを完了（原文/是正照合をdetails/led-can-node/checks/へ保存）。XT30PW-Mの部品表記/モデル、QR/ローカルライブラリを修正。57モデルの参照先が存在し、3D実レンダリングを目視。J501/SW301簡略、F101同系列筐体。SMD表示設定を有効化し、LED作業原本にもモデル/メタデータを統合した。
+- 次: フォルダREADMEの製造条件で工場DFM、中央の出力用修正版を今後の原本へ取込、組立/段階通電。注文・支払未実施。詳細 `docs/electrical/PCB_BATCH_FABRICATION_2026-10-23.md`。
+
+
+## 2026-10-23（4基板BOM：補充各1台、新規各3台、MCU/Teensy手持ち）
+
+- 駆動/ODOMは各1台試作の補充分、中央/LEDは各3台分で購入BOMを作成。10/21の購入案は未購入と確認。MCU3型番とTeensyはユーザー手持ち申告で購入除外し、必要数G474=1/F405=1/F303=3/Teensy=3を保持。現物個数を捏造していない。
+- 合計107型番、購入候補103型番。共通MPNで合算し、R/C/LED/圧着端子を多め、一般IC予備1個・TCAN/共通ESD予備2個などを加算。GH3は10/21現物確認15個を控除し追加7個。ハウジング/端子とTeensyソケット/雄ヘッダ/JP505シャントも別計上。
+- 各製造固定版netlistのRefを照合、中央J210は雌ソケット2本へ展開。PCB銅箔TP/QR/はんだジャンパと現行にないJ217/J218/J207は購入しない。
+- Excel全107行の必要数/購入式を独立照合、中央台数変更と手持ち入力の再計算を確認。2シートのプレビューを目視。購入候補CSV103行とExcelの値を照合済み。
+- 保存先 `output/fabrication/pcb-batch-2026-10-23/BOM/`。原本Excelは`outputs/four-board-bom-2026-10-23/4基板_補充と予備_BOM.xlsx`。詳細 `docs/electrical/PCB_BATCH_BOM_2026-10-23.md`。価格/販売在庫は全行再照会しておらず、発注/決済なし。次: 調達サイトの型番特定・梱包/MOQ・現時点の価格在庫を確認して注文。
+
+
+## 2026-10-23（BOM独立レビューと裸基板発注のユーザー報告）
+
+- Claudeの1回の読み取り専用BOMレビューを回収し照合。数量/MPN/ハーネス/銅箔除外に追加問題なし。手持ち個数未確認という指摘を反映し、MCU/Teensyを「手持ち・数未確認」と明示。現物数空欄、必要数保持、ユーザー指定で購入0を維持。レビュー依頼後の追加指定に対応した。サーバー再起動で親wrapperが消えたため同一sessionの完了会話ログから最終回答を回収、再実行していない。
+- ユーザーから裸基板の発注完了・7,800円支出の報告あり。注文画面/明細の独立確認はしていない。部品1〜2万円はユーザー概算で、今回のBOMの見積額ではない。部品購入・価格在庫の全行照会は未実施。
+- 最新Excel/CSV/レビューを製造ZIPと同じBOM/へ集約。次: 部品価格/在庫/MOQを確認し、費用に応じ予備数を調整。
+
+
+## 2026-10-23（見積19449005照合、基板実装のみにBOM改訂）
+
+- ユーザー指定でケーブル側を削除、基板側コネクタは残すと確認。MCU/Teensyは引き続き購入除外。基板用JP505シャントを残し、91型番へ改訂。旧ハーネス込み版はBOM/旧版_ハーネス込みへ保全。新しいpurchase-by-MPN.csvの数量は1列のみ。
+- 提供見積 C:/Users/posak/Downloads/19449005.xlsx を不変で解析。4つの数量条件のうち第4欄が旧購入候補数と全行一致。複数条件を合算していない。見積全体価格取得分$351.92、基板用のみ$343.30（84/91型番、未見積7と税送料は別）。途中の$341.10はJP505まで外した額で最終額ではない。大幅な数量取り込みミスは見つからず。
+- 未見積7: EEU-FR1A101/471、LTV-817S、PESD5V0V1BA-Q、SMBJ33A/CA、XT30PW-M。5型番のDigiKey品番を確認し再照会CSVへ。PESDはメーカー正式OPNの-QXを確認。未見積を不要扱い・ゼロ円扱いにしていない。
+- DigiKey見積で在庫0は12型番。Mouser日本向けUSD表示で同一TCAN/SRV05-4/125mA fuseの3品目が合計$19.23安いと確認。別にTLV76133DCYR在庫603、C3225X7R2A225K230AB在庫8488を確認。PMEG2010EAはMouserも2027年入荷待ち。全型番の最安店を決定したものではない。
+- 新Excelは基板実装のみ/未見積・欠品/Mouser比較の3シート。84行の価格と未見積7行、小計/欠品数/比較差額を照合しプレビュー確認。元見積SHA256不変。最新納品先 output/fabrication/pcb-batch-2026-10-23/BOM/。
+- 次: 未見積7型番の再照会、欠品の別調達またはランド/定格を照合した代替選定、税送料込みの購入先比較。部品の購入/カート変更なし。裸基板は先のユーザー報告どおり発注済み7,800円。
+
+## 2026-10-23（コネクタはAliExpressも比較対象）
+
+- ユーザー指定でAliExpressを候補に追加。基板側17型番の別調達CSVと条件を製造ZIP横のBOM/コネクタ別調達/へ保存。必要部品正本91型番は維持。候補CSVは17行・DigiKey価格あり16型番USD60.91・XT30PW-M未見積を確認。
+- Ali商品の選定/価格/送料/ランド互換性は未確認、購入なし。主部品はMouserを軸に検討中。
+- Mouser一括照会は91型番中77型番がExcelへ出力。14型番のコネクタは未出力。SMBJ33A/CAで自動選択メーカーがLittelfuseと異なり、SMBJ33A価格も空欄。未補正の集計を完成見積として使わない。元出力はDownloads/31 - Mouser.xlsx、解析はoutput/procurement/mouser-2026-10-23/。
+- 次: MouserのTVSメーカー指定修正、欠品確認、コネクタの商品寸法・税送料込み価格比較。全品の最終合計は未確定。
+
+## 2026-10-23（中央1台・CAN購入10個へ削減）
+
+- ユーザー指定: 中央3台→1台、TCAN1051VDRQ1購入17→10個。駆動/ODOM補充各1台、LED3台、MCU/Teensy手持ちは維持。CAN実装必要9個＋予備1個。その他は従来の部品別予備方針で再計算し、33型番の購入数を変更。
+- 製造集約BOM/のExcel/CSV/current-bom-data.json、再照会CSV、コネクタ候補CSVを更新。旧版はBOM/旧版_中央3枚_CAN17個へ保全。91型番を管理、GH3は手持ちで足り購入0のため購入CSVは90型番。Excelの91行全購入数を独立計算と照合し、プレビュー目視。
+- ヒューズ購入数: 0451.125MRL 2個、0451.250MRL 2個、0451001.MRL 4個、1206L050/15YR 6個、1206L075/16WR 2個。全て現行Littelfuse品のまま。前3つは使い切り、後2つはPTC。AliExpress商品への置換/注文なし。
+- 旧価格は数量段階が変わるため新しい完成見積として再利用しない。次: 新数量の価格/欠品再照会、Ali候補商品の型番・寸法・特性確認。現在の見積書原本・CAD/製造データは変更なし。
+
+## 2026-10-23（Ali候補価格をユーザーから受領）
+
+- FTSH10個2300円、TCAN10個2500円、0451 fuse10個1600円、0451001 10個1000円、SMBJ33A 50個566円、SMBJ33CA 50個493円、XT30PW-M 369円（セット/単価不明）の申告をBOM/コネクタ別調達/ユーザー提示価格.mdへ記録。商品リンク・税送料・選択型番は未確認。正本数量・採用MPNは変更していない。
+- XT30単価369円×6、0451が両定格で各1600円なら候補ロット合計12273円。既知の旧単価概算へ差し替えた部品小計は約42390円（送料/税扱い未確認、他品目価格段階再照会前）。見積確定額ではない。
+- 次: 0451の125/250mAの内訳とXT30販売単位を確認。安い単価と今回のロット支出を区別。購入なし。
+
+## 2026-10-23（Aliヒューズ・XT30の価格単位を確認）
+
+- ユーザー追認: 0451の125mA/250mAはどちらも10個約1600円、XT30PW-Mは1個369円。候補価格記録を更新。
+- 候補ロット合計約12273円＋その他既知部品の旧単価概算約30117円＝部品小計約42390円。基板7800円込み約50190円。送料・税扱い/商品適合/数量変更後価格段階は未確認。確定注文額ではない。必要数・採用MPNは変更せず、購入なし。
+
+## 2026-10-23（ユーザー了承で大量予備を撤廃）
+
+- 「それやんけー」を受け、直前の削減案（Aliセットは維持・その他は実装必要数のみ）を実施。駆動/ODOM各1台補充、中央1台、LED3台、MCU/Teensy手持ちは不変。
+- Ali候補8型番の購買数: FTSH10、TCAN10、0451.125/0451.250/0451001各10、SMBJ33A/CA各50、XT30PW-M6。他82購入型番は追加予備なし、GH3は手持ちで充足し購入0。Ali候補の適合は未確認なので採用MPN/回路/PCBは変更していない。
+- BOM/のExcel/CSV/JSONを更新、旧版は旧版_中央1枚_予備多め/に保全。Excel全91行の購入式と独立計算一致、必要数不足0、購入CSVの0行0。プレビュー目視。再照会用/mouser-remaining-parts.csvと別調達ali-candidate-lots.csvへ分離。
+- 概算はAliセット12273円＋その他旧単価約14503円＝部品約26776円、基板7800円込み約34576円。USD160円、少量単価/MOQ/税送料未反映であり確定額ではない。
+- 次: 削減数でMouser再見積、欠品対応、Ali商品の型番適合と税送料の確認。購入・決済なし。
+
+## 2026-10-23（購入済み申告を反映したMouser取込Excel）
+
+- ユーザー申告でコネクタ・ヒューズ・TVS購入済み、TCANはMouser購入へ。これに基づき発注用からコネクタ17/ヒューズ5/SMBJ2の計24型番を除外。必要部品正本は保持し、購入明細/数量照合は未実施として扱う。
+- output/fabrication/pcb-batch-2026-10-23/BOM/Mouser発注用/へMouser_発注取込_67品種.xlsxと同内容CSVを作成。取込シートは先頭行見出し、品番・数量の2列のみ。TCAN10個、残りは必要数。67行全数を正本と照合、プレビュー目視。Mouser品番は前回一括照会の実出力を使用し、自動選択の誤メーカーTVSは含まない。
+- 前回欠品6（1k抵抗/ESDS452/IRLML0100/PESD5V0V1BA-Q/PMEG2010EA/MMBT3904）を確認事項シートに明記。最新在庫を確認済みとはしていない。GHセットに含まない6/7極、Teensyソケット、PTC等の購入済み範囲も明細照合欄で注意書き。
+- 次: このExcelのMouser取込シートを価格照会に使用し、数量段階/MOQ/納期/税送料を確認。欠品の代替はまだ選定していない。カート投入・注文・決済なし。
+
+## 2026-10-23（欠品6品種の代替調査＋安価な素子を10個カットテープへ）
+
+- ユーザー依頼で元/候補公式データと固定版netlistを照合。代替候補: 1k→Panasonic ERJ-3EKF1001V、ESDS452→ESDS452DBZRQ1、IRLML0100→PMV280ENEAR、PESD-Q→PESD5V0V1BA,115、PMEG2010EA→Comchip CDBFN140-HF、MMBT3904,215→MMBT3904VL。全6候補のMouser日本向け画面で現在庫を確認し、最少在庫PESD11個に対し購入3個。検索のキャッシュより実画面を優先。
+- MOSFETの中央5V AHCTゲート駆動とG/S/Dをnetlistで確認。75～80mAコイル条件で選定。ComchipはSOD323/1A/Vf0.55V/40V、漏れ電流と接合温度125℃の差異を明記。PESD非-Q化でAEC指定が外れる。候補の特性が元品と全用途同じとはしない。CAD/製造データは変更せず、実機検証は未実施。詳細 docs/electrical/MOUSER_ALTERNATIVES_2026-10-23.md。
+- ユーザー追加指定で安価な素子は10個カットテープ。抵抗全種、旧単価USD0.20以下のC/LED/FB/小信号素子を暫定基準とし、26型番を増数。高価IC/Cは必要数維持、CAN10個。10個時の再価格照会は未実施、旧概算26776円はこの増数と代替の前の比較値。
+- BOM/Mouser発注用/のExcel/CSV/order-data.jsonを更新。旧版を旧版_欠品型番のまま/へ保全。67行全て品番/数量一致、型番重複0、必要数不足0、欠品元コードの残存0、両シートプレビュー目視。購入済みコネクタ/ヒューズ/SMBJと手持ちMCU/Teensyを重複購入へ戻していない。
+- 次: 67品種をMouserへ再取込し価格/MOQ/納期/税送料を確認。今回6候補以外の61品種の現在庫は再確認していない。コネクタ等の購入済み注文明細照合も残る。カート投入/購入/決済なし。
+
+## 2026-10-23（ユーザー指定BOM・実カートの最終数量照合）
+
+- Brave拡張接続後、ユーザー指定BOM cd0575b7-0012-4687-a066-8779b7f36793 を直接操作。旧サイトの数量とローカルExcelに多数の不一致。TCANはBOM10でも既存カートは1だったため、先のExcelのみの回答を訂正。
+- ユーザー追加指定でSAQN横型計2と3bit DIP計2を手持ち除外し、SCQN垂直3を購入へ。最新版65品種Excel/CSV/order-data.jsonを生成。4固定netlistの319Refから再集計、実XLSX XML/CSV全65行と照合し不一致0。Claude Pro独立読み取りレビューも完了、数量エラーなし。レビュー後の2型番除外はCodexで再検証。
+- サイトBOMで40行の数量を修正、横スイッチを削除、欠落SCQN3を追加。普通のキー入力→即納数量再計算待ち→リロードで保存を確認。全65行の品番/数量一致、全数即納、BOM商品18491円。入力値だけを根拠に保存済みと報告していない。
+- 既存カート67品種/6192円は旧6欠品型番と少量数量を保持していた。Mouserの新規カート機能で旧内容を自動保存後、空カートへ修正BOM全65品種を追加。カートを再読込して全65行/549個の品番数量一致、欠品0、TCAN10を確認。商品18491＋税1849＋送料0＝20340円。注文確定/決済なし。
+- 証跡 output/procurement/mouser-2026-10-23/live-order-audit.json、cart-confirmed-65.png、final-order-recheck.json、claude-order-review.txt。詳細 docs/electrical/MOUSER_FINAL_ORDER_RECHECK_2026-10-23.md。LM66100DCKR/Tの既存差異は温度上限も異なると資料確認し記録。
+- 次: ユーザーが配送先/決済/注文内容を最終確認して発注。購入済み/手持ちの現物明細照合と実機動作検証は未実施。新カートタブを保持。
+
+## 2026-10-23（Mouser部品の購入完了をユーザーが報告）
+
+- ユーザーから「かったぞーーー」とMouser購入完了の報告あり。直前照合済み65品種549個、カート表示は商品18491＋税1849＋送料0＝20340円。注文確認画面/注文番号/決済明細は未照合なので実支払額は未確定として記録。
+- BOM/Mouser発注用/purchase-status.jsonを追加。購入予定・購入済み・入荷済みを区別し、入荷済み在庫へは未計上。過去の発注前証跡/見積/注文用Excelは不変。
+- 基板は既報告で発注済み、コネクタ/ヒューズ/TVSも購入済み申告、Mouser残品も購入完了申告。次: 到着後に最新65品種リストと購入済み別調達品の型番/数量を受入照合し、代替6型番の対応を確認して組立・段階通電。GH6/7等の明細照合と実機検証は継続残件。
+
+## 2026-10-23（電子系の次工程：分電盤製作と通電試験）
+
+- ユーザー方針: 基板/部品発注の次は分電盤の製作と通電試験へ進む。POWER_DISTRIBUTION_AND_ESTOP.mdと最新ADRの制御電源/動力保護分離方針を確認。
+- 次の作業: 現物の電源/負荷/コンタクタ/降圧器と購入済み分電部品を照合し、動力・制御の分岐/ヒューズ/非常停止の遮断範囲を配線図と端子表へ落とす。旧資料の候補・型式・暫定電流値はそのまま製作確定値にしない。
+- 試験は分電盤単体、電流制限した制御電源、各基板単体、CAN接続、最後に動力枝/非常停止の順で手順化する案。電流制限値・合格電圧・試験負荷は現物仕様と実装状況の確認後に決める。
+- 今回は次工程の整理と記録。分電盤の配線製作、実機への電源投入、モーター動作はまだ実施していない。
+
+## 2026-10-28（全体URDF・差動連動ビューアー・Linuxへの受け渡し）
+
+- 全体モデル正本: `C:\Users\posak\Desktop\URDF\differential_swerve_description`。2026-10-28出力、22リンク・21 continuousジョイント、root=`base_link`。参照メッシュ欠落なし。ユーザーが全体モデルの表示を確認。
+- 元パッケージ約364 MiB（DAE22個で362.81 MiB）。車体DAEは248 MiB・3,172,758三角形。車体のISO材質で識別できた締結部品は544,740三角形（約17%）。締結部品以外にも機器の詳細形状が重い。
+- `tools/urdf-viewer/Prepare-Model.ps1` と `BuildMeshCache.cs` を追加。元データを変更せずISO/DIN材質の三角形を省略し、頂点・法線・色をバイナリキャッシュ化。全22メッシュで637,074三角形を省略、表示バイナリ合計122.19 MiB。出力先 `output/urdf-viewer-2026-10-28/mesh-cache/`。これは専用ビューアー用で、Isaac Simへ直接渡す標準メッシュ形式ではない。
+- 全体ビューアー: `tools/urdf-viewer/Open-Viewer.ps1`、URL `http://127.0.0.1:8766/`（旧単体版は8765）。3基別または同時の入力、再生/一時停止/全停止/全リセット、車体表示切替、軸表示を実装。オドメトリ輪は静止表示。
+- 入力はM3508減速後の軸回転数、両方とも車体+Z基準。平歯車40:55を反映し、steering=(n1+n2)*40/55/2、wheel=(n1-n2)*40/55*2。電気的モーター符号・raw C620ロータrpmとの対応は別途実機照合。差動・ギアの連動はJavaScript側に実装しており、元URDFのみに含まれる機能ではない。
+- 対応: ユニット1=steering1/wheel1/bevel_top1/bevel_bottom3/top_gear2/bottom_gear1。ユニット2=steering2/wheel2/bevel_top2/bevel_bottom2/top_gear1/bottom_gear2。ユニット3=steering3/wheel3/bevel_top3/bevel_bottom1/top_gear3/bottom_gear3。ステアのworld軸は-Z、bottom_gear1も-Zで符号補正。
+- 検証: npm test 4件通過（URDF親子・近傍対応・軸方向、運動学の比率、世界座標での外歯車/差動拘束、18ジョイントの独立対応）。CLI側の構文チェックとキャッシュ生成成功。Claude Code読み取り専用レビューで番号違い・軸方向を確認。ツールによる画面確認はブラウザーURL判定で停止したが、その後ユーザーが表示できたと報告。実際の歯の噛み合い・位相・全動作の目視照合は未完。
+- ユーザーは原点位置のズレが気になると指摘。次は車体中心/前方向/床面基準を確定して座標を修正し、Isaac用の軽量な標準メッシュ、collision、質量・重心・慣性を確認。Isaacへ取り込み→接地→前後/横移動/旋回→差動入力とセンサー連携の順を提案。Isaac未導入・GPU適合未確認。LiDAR/omniという発言の具体的意図は未確定。
+- デュアルブート受け渡し: WindowsはDisk0 KIOXIA 1TB上のC:。Disk1 BIWIN NV7400 1TBはLinux filesystem GUIDの約953.4 GiB区画とEFIを持ち、Windowsドライブ文字なし。Linux起動後にWindows側からZIPをコピーする方針。SSDのパーティション/マウント設定は変更していない。
+- 受け渡しZIP: `C:\Users\posak\Desktop\URDF\differential_swerve_description-20261028-220225.zip`。元descriptionパッケージ65ファイルを同梱。ユーザー依頼により本進捗・設計判断・文書索引・運動学を同梱する。専用ビューアーのソース/キャッシュやプロジェクト全体を移すZIPではない。
+
+## 2026-10-31（非常停止ハーネスの接続再確認）
+
+- ハーネス製作中の相談に対し、中央コネクタ配線表と10/23-r2製造版checks/netlist.xmlのJ401/J402/J403全8端子を照合、一致を確認。J401は1→ボタン1 NC→ボタン2 NC→2、3/4は独立LED給電、J402はコイル+/スイッチ帰路、J403は遮断前制御24V/帰路。
+- 現物記録はPMD22-03-24Rの11-12を使用、X1-X2へ24Vで押下時点灯。LED極性・他接点からの独立性と11-12の解除時導通/押下時開放は現物最終照合待ち。実配線・導通・動作確認は未実施。回路/PCB/ファーム変更なし。
+- 次: 現物端子/ハウジング番号を照合し、電源と基板を外したハーネス単体で両ボタン各々の開放を確認。制御電源維持、解除のみで再励磁しない動作、クランプ付き実ハーネス応答、保護協調は別途検証。
+
+### 2026-11-02 追記：ODOM CAN最小試験も合格
+
+- WinUSB導入後、USB-CANとのClassic CAN 1Mbpsで10/10返信一致、heartbeat10、PC error frame0。基板TXOK20/RX10、内部loopback/HSE8MHzも成功。待機/対向停止時を含む基板ACKエラー履歴はfirmware/PROGRESS.md参照、長時間信頼性は未評価。
+- 試験後はエンコーダ＋IMU識別の同時診断へ戻してCPU実行・IMU応答を確認済み。USB-CAN停止済み。先頭のCAN未評価の記述は、この最小送受信確認について更新（本番CAN統合は未完）。
+
+### 2026-11-02 駆動基板もMCU初回試験成功
+
+- ST-Linkを駆動G474へ移行、約3.26V/SWD/Flash512KiB正常。全Flash未書込を退避後、blink診断のwrite/verify/実行成功。RAM時間カウンタとユーザーのRUN点滅目視で確認。
+- 現在駆動基板はRUN点滅のみ（CAN/SPI/モーター制御なし）。センサ/両CAN/DIP/電圧監視は次段階。ログと画像をoutput/bringup/unit-2026-11-02へ保存。
+
+### 駆動基板の周辺診断追記
+
+- AMT22読取正常（チェック/通信失敗0、手回し依頼前後4044→2998）、中央CAN Classic1Mbpsは10/10返信一致、C620フィードバック0x201受信成功。
+- C620は給電中だがID1しか識別できていないため、各IDと片側通信を要確認。現在unit_diag_g474.hex、C620電流指令なし。実験ログ/画像保存済み。駆動試験・本番CAN FD等は未了。
+
+### 駆動C620 ID修正を確認
+
+- ID設定修正後、0x201/0x202が独立して約1kHzで継続受信、両方rpm0/27℃、CAN ECR0。前段の「ID1のみ」は解消。モーター駆動指令なし、現在unit_diag_g474診断。
+
+### 2026-11-02 PTC在庫訂正
+
+- ユーザーが1206L050/15YRについて「ねーわ」と未入手を確認。以前のヒューズ類一括購入済み申告を、この型番の所有確認として扱わない。中央F201/F202/F203/F204/F206に5個必要。予備込み6個の追加注文を検討中、注文完了とは扱わない。ジャンパは未実施。
+
+## 2026-11-03 中央Teensy初期診断
+- ユーザー確認: Teensy取り付け済み、USB給電のみ、CAN3に駆動基板接続。PTC実装/ジャンパ、VUSB-VIN切断の実状態は未確認。外部給電は追加していない。
+- central_firmware/platformio.ini と bringup/main.cpp を追加。PlatformIO teensy 6.0.0、Arduino Teensy 1.162.0。production coreをリンクしない独立診断。
+- central_diag_v2を書込済み。USB COM10から500ms周期JSON/uptime進行を確認。GPIO2 MOTOR_PWR_EN=LOW固定、GPIO7 RUN 100ms/秒、GPIO8 ERR LOW。モーター制御指令なし。
+- CAN3 TX31/RX30 Classic1Mbpsで、0x6e4要求10件→駆動unit_diag_g474の0x6e5返信10/10全8byte一致、0x6e6 heartbeat 3件、送信キュー拒否0。CANハードウェアエラーカウンタは未測定。
+- 入力GPIO3/6/9/32はすべてHIGH。ESTOP_LOOP_OK_N未成立。入力pullupありのため、fault HIGHだけで回路実装/正常を認定しない。
+- USBコマンド t で1起動1回の有限テスト。現在テスト終了、CAN受信継続。CAN FDは未試験。次は両端の診断ファームをFD設定に合わせるか、安全入力/残CANポートの検証。
+- 成果物と実測ログ: output/bringup/central-2026-11-03/。USB初回書込はPROGRAMボタン操作、2回目は自動移行成功。
+
+## 2026-11-03 CAN FD実機成功（最新状態）
+- 中央CAN3↔駆動FDCAN1でISO CAN FD、仲裁1Mbps/data2Mbps/BRSを確認。8/12/16/20/24/32/48/64byteを各10回、80/80件の全byte/length/FD/BRS/sequence一致。中央bad=0、enqueue reject=0、ECR=0。駆動RX/echo/FD/BRS各80、最後のlength64、ECR=0、FIFO loss観測0。
+- 中央はcentral_fd_v1、駆動はunit_fd_diag_g474.hexに更新済み。GPIO2 LOW固定、電流/回転指令なし。C620 CANはClassicの受信/ACKのみ。ユーザー確認: C620は未給電、今回RX=0は想定通り。
+- 駆動AMT22 good=2025、parity/transfer errors=0、current valid=1のスナップショットを取得。
+- ST-Link一時未接続/基準電圧0→ユーザー再接続後3.26V/CPU応答復旧。両側Flash書込/実行確認済み。
+- FDは独立benchターゲット。firmware/src/platform/fdcan_fd_bench.cとinclude/platform/fdcan_fd_bench.h追加。既存Classicドライバ/production target不変。中央platformioのdefaultはClassicのまま、FDには-e central_fd_diagを明示する。
+- USB tで1起動1回80件、10ms間隔stop-and-wait。500ms返信なしで新規要求停止（HW再送を停止するものではない）。現在は試験終了・受信待機。再試験には再起動必要。
+- ビルド: firmware/scripts/build.ps1全ターゲット成功、PlatformIO FD成功。既存GNU-stack linker warningあり。
+- 保存: output/bringup/central-fd-2026-11-03/。未確認: CAN1/2、安全入力の物理操作、外部電源/分配、C620同時受信、長時間/高負荷、5Mbps。次は安全入力/残ポートまたは状態データのUSB配信へ。モーター実駆動はしていない。
+
+## 2026-11-03 正式CANファーム着手・最新設計の照合待ち
+- ユーザーから最近のChatGPTセッションでCAN設計を決定済みとの指摘あり。ユーザーが内容を探して貼付予定。既存7/31仕様を最新と決めつけない。
+- 今回作成したcodec/pending/commit/timeout/48byte status案はoutput/firmware-drafts/can-2026-11-03/へ未適用下書きとして退避。正本へのoffset追記とCMake登録を撤回。最新設計と照合するまで採用しない。
+- 下書きhost testはZig0.16.0でPASS。ツールはfirmware/build/host-tools内。これは最新仕様準拠や本番制御安全性の証明ではない。
+- 実機書込なし。中央central_fd_v1、駆動unit_fd_diag_g474の80/80 FD診断成功状態を維持。C620未給電。
+
+## 2026-11-03 USB再認識・非常停止入力診断へ切替
+- PROGRAM短押し後にUSB VID16C0/PID0478(HalfKay)を正常認識。central_estop_inputをbuild/upload成功。CAN未使用、GPIO2励磁許可LOW固定、GPIO3等の入力だけを100ms周期USB配信。
+- 起動後COM10は列挙されたが、初回読取でClearCommError/デバイスがコマンドを認識できません(Win error22)となりログ取得失敗。実行継続は未確認。USB通信線の完全断線とは断定できず、通常起動時の電源/USB接続安定性を切分け中。
+- コイル励磁なし、非常停止押下/解除の入力確認も未完了。中央の現在Flashはestop_input_v1（以前のFD診断から変更）。
+
+## 2026-11-03 Teensy初期化後もUSB未認識
+- ユーザーがPROGRAM長押し初期化を実施、赤点灯後オレンジ点滅を確認。初期化後のプログラム実行はユーザー観察で確認。
+- その後PROGRAM短押し実施との回答を受けたが、WindowsでVID16C0機器なし、LoaderもWaiting for Teensy deviceのまま。central_estop_input再書込は行われていない。待機プロセスを中断。
+- 現在Flashは初期化後の標準点滅プログラムと考えられる（ユーザー観察）。以前のestop_input_v1保持記述より本項を優先。元ファームだけが原因とは判断できず、USB物理経路/PC側/Teensy側を切分け継続。非常停止試験は未着手、コイル励磁なし。
+
+## 2026-11-03 USB復旧・入力専用ファーム実行確認
+- 赤LED点灯時にHalfKay VID16C0/PID0478を正常認識。central_estop_input書込成功後COM10で50行/約5秒のJSON連続受信に成功、uptime5091→9991ms。
+- 現在Flash=estop_input_v1。GPIO2 motor_en=0、estop_n=1、edges=0、rearm_n/usb_fault_n/pwr_fault_n=1。監視ループ成立は未確認。19V電源/ボタンの現在状態は未確認なので、入力HIGHの原因は断定しない。
+- USB差し込み状態に伴う認識変化と途中書込失敗あり。9回らしきLED点滅はユーザー申告、今回復旧したが接続の長期安定性は未確認。
+- ログcentral_firmware/build/estop-recovery-upload.logとestop-recovery-input.jsonl。コイル励磁/主接点遮断試験はまだ未実施。
+
+## 2026-11-03 コイル励磁・非常停止入力によるOFF成功
+- ユーザー確認: スイッチ/19V安定化電源/コンタクタ接続、動力電源0。解除後estop_n=0を確認。
+- central_coil_bench( coil_bench_v1 )を書込。最大10秒、USBheartbeat300ms途絶/USB切断/ループ開放/電源fault/host stopでOFF、1起動1試行・再自動励磁なし。通常ARM/RUNの代わりではない。
+- host単体テストPASS（停止条件/一回制限/拒否指令持越しなし）、PlatformIO build/upload成功。Zig初回C++runtime構築で多数のvendor nullability warningsあり、テスト実行自体はPASS。
+- 実機ログ: ms12164 motor_en=1 estop_n=0 → ms17814 motor_en=0 estop_n=1 reason=1(ループ開放)。約5.7秒のON観測。50ms周期ログのため遮断遅延/接点開放時間は未測定。
+- ユーザーが反応とコンタクタの動作音を確認。主接点の電気的開放や負荷遮断、CPU停止時のハード遮断の独立検証は未実施。音だけを主接点遮断保証としない。
+- USB通信は今回の励磁/押下中に途切れず。接触問題の長期安定性は未評価。
+- 現在Flash=coil_bench_v1、used=1、励磁許可OFF。次は解除だけで再励磁しないことを実機確認し、主接点の無電圧導通試験へ。
+
+## 2026-11-03 LED基板U101発熱の初期調査
+- ユーザーがLMR51606XDBVRの強い発熱を申告。hardware/led-can-nodeの保存済み回路図からネットリストを再出力し、U101全6ピン、BOOT 100nF、分圧118k/22.1k（約5.07V）、L101 33uH、5V負荷がLDO/CAN/AHCTであることを確認。テープ電源はVIN_24V_IN直結でBuckを通らない。
+- 現行ERC0、DRCはシルク文字高さ7件、未配線0、回路図等価性0。レポートはWindows TEMPのled-heat-{netlist.xml,drc.json,erc.json}。回路/PCB変更なし。
+- PCBの入力2.2uF群がU101から離れ、IC周辺の表層GND銅箔/放熱配置は改善検討余地あり。ただし発熱原因とは未確定。実装部品/半田/実測温度/入力電流/出力電圧/製造版との同一性は未確認。
+- 次: 入力電圧、C104両端の約5.07V、C114両端の3.3Vを確認して過負荷・実装不良・スイッチング異常を切り分ける。急激な発熱時は連続通電を避ける。
+
+## 2026-11-03 LED基板2枚目 SWD接続確認
+- 1枚目はU101交換後に発熱消失、C104出力0V、CB対GND約5V、L101両端0.7Ωとのユーザー報告。故障原因未確定。2枚目は5V/3.3Vありとの回答後、ST-Link接続。
+- doctor実行。probe.ps1はF3非対応のため同等のOpenOCD読み取りをstm32f3x.cfgで実施。ST-Link serial 001C00363033511735393935、SWD50kHz、報告電圧3.2816V、CPUID 0x410fc241、DBGMCU_IDCODE 0x10016438、Flash size register 0x0040（64KiB）。Cortex-M4応答確認。
+- Flash先頭16byteはFFFFFFFF x4。全領域の未書込確認ではない。Flash書込・消去・ファーム起動なし。OpenOCD終了済み。
+- 次: F303K8の専用診断ファームを用意し、既存Flash退避後にRUN表示とSRAM進行を確認。その後テープ型番/信号仕様を確認して低輝度点灯へ。既存G474用HEXを流用しない。
+
+## 2026-11-03 LED基板2枚目 初回診断ファーム成功
+- led_diag_f303独立ターゲットを追加。F303K8用64KB Flash/12KB SRAM、内部HSI8MHz、ポーリングSysTick。PA5 PWR常時点灯、PA2 RUN 200ms/秒、PA3 COMM消灯、PA6/PA7 LOWでテープ出力禁止。CAN未使用。
+- Flash全65536byteをoutput/bringup/led-2026-11-03/flash-before.binへ退避。全byte FFを確認。build.ps1成功、688byte書込/照合成功。RAM magic=4c454431、ms=1289→2799、fault=0、GPIOA ODR=0x20でPA7 LOW確認。OpenOCD終了、CPU実行継続。
+- ユーザーが「ついたー」と基板LED点灯を確認。点滅周期の目視確認は未取得。テープ点灯は未試験。
+- 保存ログ: output/bringup/led-2026-11-03/{backup.log,build.log,flash-verify.log}。次はRUN点滅の確認とテープ型番/色順/制御IC/電源接続の確認後、低輝度点灯試験。1枚目の電源故障原因は未確定。
+
+## 2026-11-03 600mm WS2811テープ 初回有限点灯試験
+- ユーザー申告: 630LED/m、24V WS2811系FCOB RGB、長さ600mm、基板へ接続済み。区画数/色順/現物の正確な型番は未確定。
+- tape_test_f303独立ターゲット追加。HSI PLL64MHz、PA6 AF2 TIM3_CH1、TIM3_UP DMA1 channel3（ST RM0316 Table79で確認）、800kbps、0/1 high=20/40 ticks、80ticks周期、256周期ゼロ末尾。64区画分送信し先頭の1色のみ8/255、他はゼロ。3色を各2秒、間に消灯500ms、最後に消灯フレームを送信してPA7 LOW/タイマーDMA停止。1起動1回、CAN未使用。
+- 元Flash全64KBをflash-before-tape.binへ退避。MCU ID 0x438 guard、build.ps1成功、1340byte write/verify成功。RAM magic54415031、uptime10586→11589、frames8、stage4、fault0、DMA ISR0x700/remaining0、RCC CFGR0x0038040a、done1。GPIOA ODR0x20（PA7 LOW）、TIM3 CR1=0を確認。
+- CPU/DMA完走は確認。実波形のオシロ測定、テープの発光/色順/全消灯の目視は回答待ち。出力禁止だけでテープのラッチ済み発光が消える保証はないため、消灯フレームを先に送っている。リセット/再給電すると有限テストが再度始まる。
+- ログoutput/bringup/led-2026-11-03/tape-{build,flash}.log。先のLED診断ファームled_diag_f303.hexも維持。ST本サイトPDF取得は応答待ちで中断、STマニュアル抜粋のミラーで表確認。ハード配線変更なし。
+
+## 2026-11-03 600mmテープ全体 低輝度点灯成功
+- 前段の先頭区画点灯と最終消灯をユーザーが確認。続行依頼でTAP2へ更新し、全送信区画へ同一単色16/255、3色各2秒・間500ms消灯・最後に消灯する有限テストを実施。先頭区画版HEXはoutput/bringup/led-2026-11-03/tape-first-pixel.hexへ保存。
+- build.ps1成功、1360byte write/verify成功。RAM magic54415032、frames8、stage4、fault0、DMA remaining0、done1、PA7 LOW/TIM3停止。ユーザーが「ついた！」と点灯を確認。全区画均一性・色順・今回の最終消灯・電流/温度は未確認。
+- 現在Flash=tape_test_f303 TAP2。1起動1回、約9秒で消灯フレーム送信/出力禁止。再起動で再実行。ログtape-full-build.log/tape-full-flash.log。CANは未使用、1枚目の電源故障は未解決。
+
+## 2026-11-03 色順確認のため明るさ増加
+- ユーザー依頼でTAP3へ更新。600mm全体、単色64/255（約25%）、各バイト色3秒、間1秒消灯、約13秒で消灯フレーム送信/出力禁止。起動ごとに1回。
+- build.ps1成功、1360byte write/verify成功。magic54415033、frames8、stage4、fault0、done1、PA7 LOW、TIM3停止を確認。ログtape-color-build.log/tape-color-flash.log。色順のユーザー回答待ち。
+
+## 2026-11-03 テープRGB色順を実機確認
+- ユーザー依頼でTAP3を再起動して有限試験を再実行（Flash再書込なし）。ユーザーが順に赤→緑→青を確認。送信byte順0/1/2はR/G/Bに対応し、この現物の色順はRGBと確定。
+- ログtape-color-repeat.log。以後この600mmテープの色指定はRGB順を使用する。
+
+## 2026-11-03 600mmテープ アニメーションと最大輝度の区画試験
+- ユーザーのアニメーション/最大輝度依頼によりTAP4を書込。虹流れ（RGB合計最大64）→全体明滅（最大128）→追光（先頭最大255、尾64/16）の各8秒、40fps、最後に消灯フレーム/出力禁止。全白最大負荷試験ではない。追光範囲は暫定9区画、正確な現物区画数は未測定。
+- tape_effects.hとhost testを追加。全モード/320phase/64pixelの輝度上限・消灯・尾の範囲・最大255を検査、Zig cc実行PASS。build.ps1成功、1672byte write/verify成功。
+- RAM magic54415034、frames962、stage4、fault0、done1、DMA remaining0、PA7 LOW/TIM3停止。自動試験完走確認。実際のアニメーションの見え方/発熱/電流はユーザー確認待ち。現Flashは1起動1回のTAP4、再起動でデモ再実行。
+- ログtape-animation-build.log/tape-animation-flash.log。RGB単色確認版をtape-rgb-confirmed.hexとして保存。
+
+## 2026-11-03 映えるアニメーション TAP5
+- ユーザーの再デモ依頼で、青紫/ターコイズのオーロラ、ピンク/シアンの流れ、金色のきらめきを各8秒の40fpsで実装。smoothstep波形で区画間の明るさを補間、各場面の先頭/末尾0.5秒をフェード。RGB合計は各区画160以下、終了時に消灯フレーム/出力禁止。
+- host testは全6モード/320phase/64pixelの上限とフェード端ゼロをPASS。build.ps1成功、2084byte write/verify成功。RAM magic54415035、frames962、stage4、fault0、done1、PA7 LOW/TIM3停止を確認。見た目はユーザー回答待ち。
+- 現Flash TAP5、1起動1回。前版はtape-animation-v1.hexとして退避。ログtape-showcase-build.log/tape-showcase-flash.log。CAN未使用、現物区画数/電流/温度の実測未了。
+- 2026-11-03 追記: ユーザー依頼でTAP5を再生（reset runのみ、再書込なし）。frames962/fault0/done1で消灯処理まで完走。ログtape-showcase-replay.log。
+
+## 2026-11-03 LED基板 ↔ CANable Classic CAN送受信成功
+- ユーザーがJ301 H/L/GND接続・両端終端ONを確認。CANable gs_usb SN003800394633500E20303035 Interface0正常、未使用Interface1はPnP Errorのまま。追加ドライバ操作なし。
+- 専用can_test_f303ターゲット追加。PA11/12 AF9、HSE8MHz、Classic1Mbps/SP75%、6E4要求を6E5へecho、6E6 heartbeat。ハートビートは要求受信後1500ms以内のみで対向なしの無制限送信を避ける。PA6/7 LOWでテープ出力禁止、CANの自動再送なし。既存F405用host scriptは同じ診断プロトコルとして流用。
+- build.ps1成功、1500byte write/verify成功。内部silent loopback成功、HSE起動成功、通常モードphase3/fault0。
+- CANable試験10要求→10返信全8byte一致、heartbeat11、errorFrames0、USB送信echo10（基板返信と区別）。事後MCU RX10/TXOK21/TXFAIL0/ESR0/FIFO overrun0/echoDrop0、PA7 LOW。最小双方向通信成功、CAN FD非対応のClassic試験。長時間/高負荷試験は未実施。
+- 現Flash=can_test_f303、PCのCANable試験はfinally stop済み、基板は要求待ち・テープ出力無効。アニメーションへは戻していない。TAP5 HEXはtape-showcase-confirmed.hexに退避済み。
+- ログoutput/bringup/led-2026-11-03/can-{build,flash,roundtrip,after}.log。次はCAN受信コマンドを色/明るさ/アニメーションへ接続する設計・実装。
+
+## 2026-11-04 LED表示v1
+- ユーザーのLED仕様v0.3を優先し、通信/表示仕様をdocs/communication/LED_STATUS_V1.mdへ保存。コンタクタ上流給電を維持。実機調整で通信断は橙の奇数/偶数区画交互点灯に確定。
+- LED基板へv1（FW0.1.0-dev.2、led-bench/1）を書込み・照合し、CANable全19表示状態と通信復帰を確認。ユーザーが交互点灯を目視採用、表示時約0.04Aと報告。初版本番v2統合/電池計測連携は未了。
+- 詳細・検証限界・成果物はfirmware/PROGRESS.mdの同日記録。旧版を残してrelease manifest、source/config/artifact hash、ローカルdeployment履歴を保存。次は区画数/表示調整と中央連携。
+
+## 2026-11-04 LED末端の点灯範囲修正
+- 末端未点灯の申告によりLED v1 dev.3へ更新、暫定点灯対象9→12区画（+3）。交互点灯/輝度は維持。write/verify・実行確認済み。詳細はfirmware/PROGRESS.md。末端の目視確認待ち。
+- dev.3目視確認追記: ユーザーが末端まで点灯したことを確認。12区画設定で採用、現Flash=dev.3。
+
+## 2026-11-04 ODOM推定出力まで完了
+- 受領寸法・既確認の輪符号から機体中心のx/y/yawと速度を計算し、F405へ0.1.0-dev.3を書込み済み。CANableでpose約100Hz/IMU約50Hz/health・品質・raw各10Hzを復号、10秒でCRC/CAN/連番欠落0。車輪手操作・実走精度は未確認。
+- 異常count/取得周期は積算拒否とpose invalid、gyroとの旋回差は浮き/滑りの疑い情報。IMUはraw実測と診断まで、poseは輪のみ。FW/codec/寸法・品質設計の入口はdocs/communication/ODOMETRY_STATE_V1.md。成果物と詳細はfirmware/PROGRESS.mdの最新記録。
+- 現在ODOM Flash=dev.3（build ac71d16c）、CANable停止・購読待ち、推定とIMU取得は継続。次は中央/USB/WebUIへの接続と精度/融合評価。
+
+## 2026-11-04 ODOM静止試験
+- 傾斜姿勢で有効60秒を取得。3輪count/pose変化0、通信欠落/エラー0。既存bias差引き後のgyro単独積分は約0.84°/分。wheel poseには融合していない。温度24.41〜25.03℃、候補bias未適用。
+- 詳細はfirmware/PROGRESS.mdとoutput/firmware/tests/odom-static-*/REPORT.md。古いUSBバッファの混入を検出して初回試行を除外、drain後の記録で評価した。次は温まってからのbias再取得と別記録での評価。
+
+## 2026-11-04 暖機後gyro再ゼロ点取得
+- F405だけ再起動し既存2秒の自動biasを取得、別60秒で残留gyro drift約0.84→0.43deg（今回約49%減）。wheel pose/count変化0、通信エラー/欠落0。FWはdev.3のまま、boot5、原点リセット済み。
+- 残留偏りはあり、次の候補は取得窓を長くして別記録で評価。詳細firmware/PROGRESS.md、要約output/firmware/tests/odom-warm-zero-*/REPORT.md。
+
+## 2026-11-04 机を離した180秒の静止観測
+- 10秒hands-off待ち後3分取得、3輪count/pose変化0、通信エラー/欠落0。最初20秒でbias候補を求め、独立60秒で約0.045deg/分、次の60秒で約0.040deg/分を観測。候補未適用・FW dev.3不変。
+- 20秒平均温度幅は約0.05℃のみなので温度補正式は作らない。前の0.84/0.43deg/分は机/接触の外乱混入疑いがあり、純粋な温度ドリフトと扱わない。
+- 結果output/firmware/tests/odom-isolated-*/REPORT.md、詳細firmware/PROGRESS.md。次は20秒ゼロ点取得のFW採用と別起動検証を候補とする。
+## 2026-11-04 駆動初版とCAN FD実機確認
+- 駆動G474 unit1へ出力禁止の立上げFW `0.1.0-dev.1` を書込み・照合。本番CAN FD 1M/2M/BRSの状態約200Hzを確認し、ジグ固定中に原点保存、再起動後0度と保持を確認。二重保存/古いboot/未ARM保存を拒否。
+- CANableはFD対応CDC/slcanへ更新、全読戻し一致、FD8〜64byteの往復80/80一致。旧gs_usbホストtoolのbackend変更は残件。
+- 現版はモーター指令を送らない。本番運転handshake/軌道追従/局所制御統合と実運動検証は未了。ユーザーがジグ取り外しを申告、電源OFFでの取り外しを案内。完了は未確認。
+- 仕様 `docs/communication/DRIVE_COMMISSION_V1.md`、成果物 `output/firmware/releases/drive-commission-0.1.0-dev.1/`。詳細・次の作業はfirmware/PROGRESS.mdの同日記録。
+
+## 2026-11-04 駆動の実動作確認成功（最新）
+- ユーザーの「動作まで」と前回空走試験を再利用する指示により、7月31日の既存unit_controllerと不変のFlash既定（current4000raw/steer60rpm等）を自作G474＋CAN FDへ接続。raw pulseからのやり直しは終了。共通設定を一箇所へ抽出し元initializer全文一致を検証。
+- unit1を浮かせ、wheel30rpm指令→減速停止と、steer相対+45deg→保持→停止を実機確認。両試験とも最終rotor両0・出力OFF、通信欠落/CANerror0。steer最終誤差+0.087deg、過渡overshoot8.261deg。旧host profile/FF未接続のため、前回の追従性能再現/精度合格とは区別。
+- 現Flash=`drive_closed_g474` FW0.1.0-dev.1/build aacc66b0/boot7。原点Flash全2KiB不変、fault/AMTerror0、自己test0、観測max tick1ms。購読停止後は停止ラッチ、ゼロ指令継続。詳細/検証限界はfirmware/PROGRESS.md最新節、仕様docs/communication/DRIVE_CLOSED_BENCH_V1.md、成果物output/firmware/releases/drive-closed-0.1.0-dev.1/。
+- 次は旧host profile/FFとWebUIをFD/slcanへ接続して同じ操作で使えるようにする。本番epoch/中央3輪/接地は未統合。closed adapter追加独立レビューは結果待ち、初回raw pulseレビューのみ完了。他基板への書込みなし。

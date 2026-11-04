@@ -1,0 +1,14 @@
+{
+  "revision": 2,
+  "pixel_groups": 12,
+  "pixel_count_confirmed": false,
+  "transmit_groups": 64,
+  "rgb_sum_limit": 64,
+  "color_order": "RGB",
+  "logical_zero": "bottom",
+  "reverse": false,
+  "fps": 40,
+  "timeout_ms": 500,
+  "hardware_revision": "unknown",
+  "protocol": "led-bench/1"
+}

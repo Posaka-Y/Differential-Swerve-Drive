@@ -1,12 +1,70 @@
+> 2026-10-23購入完了報告あり: [Mouser65品種の発注前照合](electrical/MOUSER_FINAL_ORDER_RECHECK_2026-10-23.md)。発注前カート税込20340円、注文番号/決済明細は未照合。次は入荷後の数量・型番照合と組立。購入状況はBOM/Mouser発注用/purchase-status.json、購買内容は65品種Excel/CSV/order-data.json。[代替6品種の仕様差](electrical/MOUSER_ALTERNATIVES_2026-10-23.md)。
+
+> 2026-10-23部品BOM: [補充各1台＋中央/LED各3台、MCU/Teensy手持ち](electrical/PCB_BATCH_BOM_2026-10-23.md)。製造ZIPと同じフォルダのBOM/に集約。
+
+> 2026-10-23製造ZIP4種を集約: [中央・駆動V2・ODOM V2・LED](electrical/PCB_BATCH_FABRICATION_2026-10-23.md)。
+
+> 2026-10-23中央の再生成版: [仕様シルク・QR更新の製造データ](electrical/CENTRAL_FABRICATION_2026-10-23.md)。今回のZIPを10/22版より優先。
+
+> 2026-10-23 LED回路図/PCB: [可読性整理・片面60×30mm配線案](electrical/LED_LAYOUT_READABILITY_2026-10-23.md)。ERC/DRC/未配線/等価性0、実機/発注前レビュー未了。
+
+> 2026-10-23 LED現行: [XT30共通入力・3線はんだ出力](electrical/LED_SHARED_24V_INPUT_2026-10-23.md)。旧テープ外部直給電案を更新。
+
+> 2026-10-22 駆動/ODOM V2: [Claude最終レビュー・独立検査](electrical/UNIT_ODOMETRY_V2_FINAL_REVIEW_2026-10-22.md)。両方のERC/DRC/未配線/等価性0、新規の接続ブロッカー検出なし。駆動FWの固定UNIT_IDとDIP読取対応は別途必要。
+
+> 中央発注データ作成済み: [製造ZIP・最終Claudeレビュー](electrical/CENTRAL_FABRICATION_2026-10-22.md)。ERC/未配線/等価性0、了承済みクリアランス2件。元データ不変。実機試験は組立時に実施する。
+
+> 中央最新保存版: 素子番号はFabへ移行済み。[シルク記録](electrical/CENTRAL_LABELS_2026-10-22.md)と[発注前確認の履歴](electrical/CENTRAL_PREORDER_REVIEW_2026-10-22.md)を参照。
+
+> 2026-10-22中央発注前: [レビュー・未確定項目](electrical/CENTRAL_PREORDER_REVIEW_2026-10-22.md) / [コネクタ配線表](electrical/CENTRAL_BOARD_CONNECTOR_PINOUT.md)。裏面QR化・表通信表示を強調済み。DRC/ERC/未接続/等価性すべて0。電源近接配置・実物極性・製造条件の確認が残る。
+
+> 2026-10-22中央ラベル: [用途シルクの作業記録](electrical/CENTRAL_LABELS_2026-10-22.md)。
+
+> 2026-10-22中央配線: [4層ルーティング初稿・検証/残件](electrical/CENTRAL_ROUTING_TRIAL_2026-10-22.md)。同日のラベル作業でシルク仕上げ済み。
+
+> 2026-10-22中央CAN: [固定120Ω・各バス1ポート化](electrical/CENTRAL_FIXED_CAN_ENDPOINTS_2026-10-22.md)。
+
+> 2026-10-22 LED基板: [KiCadスターター](../hardware/led-can-node/README.md) / [実装差分・次作業](electrical/LED_CAN_NODE_STARTER_2026-10-22.md)。
+
+> 2026-10-21中央追加更新: [SPI/XH上挿し・Teensy3D/かさ上げ/全48pin・VUSB1穴](electrical/CENTRAL_SPI_TEENSY_MECHANICS_2026-10-21.md)。
+
+> 2026-10-21中央CAN終端: [スイッチ上操作化](electrical/CENTRAL_TOP_SWITCH_2026-10-21.md)。
+
+> 2026-10-21中央電源分配更新: [1枝追加・上挿しGH2化](electrical/CENTRAL_POWER_EXTENSION_2026-10-21.md)。現行KiCad反映、ERC/等価性0。
+
 > **作業先訂正 2026-09-29:** 現行は `hardware/central-board/central-board/central-board.kicad_pro`。22:45保存版へ移行済みで、クランプD405も `safety-1.kicad_sch` に反映済み。ERC0件。下記のcentral-board-placement対象/既存CAN4件という記載は以前の作業履歴。
 
 > 2026-09-29中央KiCad配線の現在地：[電源・CAN以外の配線記録](electrical/CENTRAL_NONPOWER_WIRING_2026-09-29.md)。既存PDFと現在のKiCadの差、TBD境界、ERC残件を記載。
 
 # Differential Swerve Drive ドキュメント構成
 
+## 必読のソフトウェア設計（2026-11-03追加）
+
+- [CAN3複数ノード欠落の原因と修正](communication/CAN3_RETRANSMISSION_FIX_2026-11-05.md): DAR/仲裁再送、独立受信比較、全3枚同時の通信検証と本番運転との差。
+
+- [mini PC–Teensy USB操作通信の実装案](communication/MINIPC_USB_CONTROL_V1.md): DualSenseをmini PCに接続しUSBで操作。役割分担/開始停止/将来の自律走行への共通境界。
+
+- [前回の空走制御を自作基板で再開](communication/DRIVE_CLOSED_BENCH_V1.md): 既存制御core/Flash既定を共有する最新の動作試験。raw pulseから移行済み。
+- [Isaac Sim向け駆動同定ログ](communication/DRIVE_IDENT_DATASET_V1.md): 200Hz同時snapshot、SI CSV、生encoder、時刻・欠測・単位とモデル化上の限界。
+
+- [駆動単体の有限パルス試験](communication/DRIVE_JOG_V1.md): 支持台上のwheel/steer初動、1起動1回の電流・時間制限。本番運転とは分離。
+
+- [ソフトウェア設計ガイド](software/README.md): 公開向けの入口、仕様と実装状況。
+- [運転・通信ライフサイクル](communication/OPERATION_AND_SIM_CONTRACT.md): 開始/停止、再接続、Sim-to-Realの共通契約。
+- [制御・センサーデータv2](communication/DATA_MODEL_V2.md) / [機械可読台帳](communication/schemas/protocol-v2.json): 周期データの単位・時刻・有効性・分割転送とbyte配置。関連作業時必読。
+- [ファームウェアと実機構成の管理](software/FIRMWARE_RELEASE_MANAGEMENT.md): 版、互換性、成果物、書込み履歴。
+
+ユーザー指定により上記はセッション開始時の必読資料。共通開発ガイドにも登録済み。
+
 このドキュメント群は、差動ステアユニットを「機構モジュール」「制御モジュール」「電源・安全」「基板」「ソフトウェア」のレイヤーに分けて管理する。
 
 ## 読む順番
+
+- [駆動 原点ジグ初版](communication/DRIVE_COMMISSION_V1.md): 本番CAN FD 1M/2M/BRS・64byte状態、出力禁止の原点保存、boot/重複要求拒否とCANable FD更新。
+
+- [ODOM推定初版](communication/ODOMETRY_STATE_V1.md) / [寸法・軸対応](control/ODOMETRY_GEOMETRY.md): 58mm輪、3輪の設計位置/実機符号、推定式、IMU、異常値・浮き/滑り疑い、v2データ出力。
+
+- [春ロボ2027 LEDステータス表示・CAN v1](communication/LED_STATUS_V1.md): 2026-11-04ユーザー提示v0.3を優先。19表示、優先度、通信途絶/非常停止、初版書込み内容と試験CAN契約。
 
 | 順番 | ファイル | 内容 |
 |---:|---|---|
@@ -31,6 +89,7 @@
 | 9.065 | `../output/pdf/ACTUATOR_CAN_NODE_REV_A_BLOCK_DIAGRAM_AND_BOM_2026-09-17.pdf` | **24VアクチュエータCANノードA3人間レビュー図+暫定BOM**。全体電力/制御、4ch low-side MOS、DRV8251A H bridge、breakaway contactor、STOP項目を9ページで可視化（発注用ではない） |
 | 9.066 | `../output/pdf/ACTUATOR_CAN_NODE_REV_A_SCHEMATIC_2026-09-17.pdf` | **24VアクチュエータCANノードA3人間レビュー回路図(部品・ピン番号付き、9ページ)**。S01全体/訂正一覧、S02電源、S03 F303K8全ピン(TIM AF付き)、S04 CAN、S05 OUT2-4、S06 DRV8251A、S07 分離式CONTACTOR_DRIVER、S08 KiCad割当/BOM、S09 ERC非検出・未確定(発注用ではない)。生成: `tmp/actuator-node/build_actuator_rev_a_schematic.py` |
 | 9.07 | `electrical/LED_CAN_NODE_REQUIREMENTS.md` | **24VアドレサブルLED CANノードRev.Aの正本**。F303K、CAN、12〜24V自己給電、WS2811互換テープのローカル波形生成、電力注入境界 |
+| 9.071 | `electrical/LED_ARM_CAN_NODES_INITIAL_SPEC_2026-10-18.md` | **LED/直交アームCANノードの初期仕様**。LED1m×2・データ1系統、アームのリミット6入力/PWM4出力、6S動力分配と制御/サーボ降圧の構想・未確定事項 |
 | 9.08 | `electrical/LED_CAN_NODE_PART_SELECTION.md` | LED CANノードのデータシート照合済み部品と、推測禁止の未確定部品・選定停止条件 |
 | 9.09 | `electrical/LED_CAN_NODE_KICAD_ENTRY_REFERENCE.md` | **LED CANノードKiCad機械転記用正本**。RefDes/ネット名/1ピン1ネット、DNP/STOP、ERC非検出の人手レビュー表 |
 | 9.10 | `../output/pdf/LED_CAN_NODE_REV_A_HUMAN_SCHEMATIC_2026-09-14.pdf` | LED CANノードA3ブロック図(旧版)。9.11の回路図PDFに置き換え |
@@ -111,3 +170,8 @@
 | `DIFFERENTIAL_STEER_CARRIER_BOARD_REQUIREMENTS.md` | `electrical/*`, `software/*`, `checklists/*` |
 
 今後は新しい階層構造側を正本として更新する。
+
+- 2026-10-21 駆動/ODOM V2発注前修正・BOM: [修正と検証記録](electrical/UNIT_ODOMETRY_V2_PREORDER_FIX_2026-10-21.md)。駆動20/ODOM30 TP、ODOM直近C・横挿しCAN、全静的検査0、各1枚分BOM。
+
+- LED CANノード現行回路・正式部品表・検査: [LED_CAN_NODE_CIRCUIT_2026-10-22.md](electrical/LED_CAN_NODE_CIRCUIT_2026-10-22.md)。寸法は後決め、配線前。
+- LED CANノード50×30mmユーザー配置の配線・検査: [LED_ROUTING_USER_LAYOUT_2026-10-23.md](electrical/LED_ROUTING_USER_LAYOUT_2026-10-23.md)。未配線/等価性/電気的DRC0、シルク等180件残。

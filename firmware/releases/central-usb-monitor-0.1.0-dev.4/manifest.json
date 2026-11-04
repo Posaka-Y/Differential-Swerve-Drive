@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "release_id": "central-usb-monitor-0.1.0-dev.4",
+  "firmware_version": "0.1.0-dev.4",
+  "role": "central",
+  "purpose": "output_disabled",
+  "hardware_profile": "teensy41-central",
+  "created_utc": "2026-11-04T14:55:03.955037+00:00",
+  "state": "validated output-disabled integration",
+  "build_id": "28efc1a1b1e372981395a1b4a8b03e4ae3898fd6e282d1f3d6ea8eda654a8e06",
+  "embedded_build_tag": "28efc1a1",
+  "config_sha256": "aa3a84d156f456bcc27fa7073a90a5ce5ca3b051d82ed4f172f1add12b99d9fc",
+  "validation": {
+    "build": "PASS; vendor FlexCAN unused-value warnings",
+    "target": "PASS live build/selftest0/GPIO2,8LOW",
+    "USB": "PASS13grouped protocol cases",
+    "CAN": "PASS all3 drives+ODOM with drive0.3.0-dev.3; approximately1minute/gaps0"
+  },
+  "limits": [
+    "Not production operation session or RC control",
+    "probe tokens are diagnostic only, not reboot-unique authorization",
+    "Freshness is latched per observed node boot; no RUN decision is made",
+    "Bench subscription counters must exceed each node's previous JG1 watermark; a node restart resets it",
+    "ELF may contain local paths; sanitize before public distribution"
+  ],
+  "dependencies": {
+    "teensy_platform": "6.0.0",
+    "ArduinoJson": "7.4.2"
+  },
+  "environment": "central_usb_monitor_can2",
+  "artifacts": {
+    "artifacts/central_usb_monitor_0.1.0-dev.4_28efc1a1.hex": {
+      "sha256": "c545f1ae8556b52bcba264a395af4bfae06ed39f2bb68e18713edd3ea5ca736e",
+      "bytes": 299627
+    }
+  },
+  "distribution": "portable Git package",
+  "source_commit_at_build": "641ed56e48d36097b54d930abe3752a6a555955e",
+  "built_from_dirty_worktree": true,
+  "source_snapshot_sha256": null,
+  "omitted": "ELF/MAP, local paths, full source snapshot, device Flash/calibration and raw logs"
+}

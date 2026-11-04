@@ -1,8 +1,18 @@
+> **2026-10-23配置配線更新:** 回路図を配線で追える5枚のA4へ整理。PCBは60×30mm・片面64部品・4層、DRC/未配線/等価性0。[現行配置配線・検証・残件](LED_LAYOUT_READABILITY_2026-10-23.md)を参照。実機/機構確認と発注前レビューは未了。
+
+> **2026-10-23構成変更:** XT30入力からテープ24Vとロジック降圧へ分岐。入力はXT30＋CANのGH、テープ出力は3本のはんだ付け穴。ロジック枝に1A F101を追加。旧「テープ電流は基板外」の記述を撤回。[現行接続と保護範囲](LED_SHARED_24V_INPUT_2026-10-23.md)を優先する。
+
+> **2026-10-22回路更新:** F303K8＋GH3 CAN＋NPN経由の出力許可。購入部品の正式MPN/メーカーを選定し、入力100nFと出力22µFを追加。ADC/FAULT LEDはRev.A省略。外形未定・未配線。[現行回路・部品表・検査結果](LED_CAN_NODE_CIRCUIT_2026-10-22.md)を旧構成の記述より優先する。
+
 # 24V Addressable LED CAN Node Rev.A requirements
+
+> **2026-11-04表示仕様更新:** ユーザー提示の春ロボ2027 LEDステータス表示v0.3と同日の実機調整指定を優先する。[LED表示・CAN v1](../communication/LED_STATUS_V1.md)参照。本文の「装飾専用」「ESTOP/通信断で消灯」は撤回し、非常停止=赤2連点滅、通信断=橙の奇数/偶数区画交互点灯へ変更。コンタクタ上流の専用保護付きLED給電は既存設計を維持する。安全停止機構の代替にはしない。ADCなしの現行Rev.Aでは電池情報をCANで受信する。
+
+> **2026-10-18使用構成の追記:** ユーザー申告は24V FCOB RGB WS2811、630灯/m、幅10mm、約71mmごとの区画制御。暫定1m×2、データ出力1系統。直列データ接続・各1mへの分岐給電を構成案とする。本文の2m連続/入力端のみ給電は以前の想定。正確な商品型番、電流、給電ハーネスは未確定で、既存部品定格やヒューズ容量を変更するものではない。今回の初期仕様は[LED・アームCANノード構想記録](LED_ARM_CAN_NODES_INITIAL_SPEC_2026-10-18.md)。
 
 > 2026-09-23変更: 中央とのCANをCOMM_A/COMM_B/GNDの3pinとする。本文のCAN2線のみ記述は撤回。電力帰路は電源ハーネスとしCAN参照GNDを負荷電流帰路にしない。今回PCB発注対象外。 詳細: [次回PCB一括発注計画](PCB_BATCH_V2_CENTRAL_PLAN.md)。
 
-> **Status: Rev.A architecture fixed; schematic and PCB have not yet been created (2026-09-14).**
+> **Status: connected KiCad starter created 2026-10-22; PCB is staged and unrouted, outline undefined, not a fabrication release.**
 > This is the source of truth for the self-powered addressable-LED CAN node. It deliberately sends the LED waveform locally; the central board sends effect commands only.
 
 ## 1. Role and boundary
@@ -28,13 +38,13 @@ Not included:
 
 | Domain | Rev.A specification |
 |---|---|
-| Local input | `VIN_LED` / `GND_PWR`, nominal 24V; normal 9-30V; 6S maximum 25.2V.  It is tapped from the tape's externally fused 24V branch, not central-board 5V. |
-| Input protection | Separate external 1A logic-branch fuse, `B160S1F-7` reverse-polarity diode, and `SMBJ33A` TVS at the board input. |
+| Local input | `VIN_24V_IN` / `GND_PWR`, nominal 24V; normal 9-30V; 6S maximum 25.2V.  J101 XT30 accepts the externally fused 24V branch for tape and logic, not central-board 5V. |
+| Input protection | Onboard F101 `0451001.MRL` 1A logic-branch fuse, `B160S1F-7` reverse-polarity diode, and `SMBJ33A` TVS at the board input. |
 | 5V rail | `LMR51606XDDCR` (4-65V synchronous buck), 5.0V / 0.6A.  It powers MCU, CAN transceiver, and the data-level buffer only. |
 | 3.3V rail | `TLV76133DCYR` from local 5V, with 100nF + 10uF X7R at input and output. |
-| Tape power | The tape's `+24V` and high-current `GND` run directly from the externally fused distribution branch to the tape input.  They do **not** pass through this PCB; the 0.6A buck only supplies node electronics. |
+| Tape power | J101 XT30 accepts common 24V. Raw +24V/GND pass through PCB power copper to J401 solder pads; a separate F101 1A branch feeds the logic reverse diode and buck. The 0.6A buck only supplies node electronics. |
 | Tape branch | Rev.A harness is limited by an external **5A automotive fuse** at the 24V distribution point.  This is a protective maximum, not an asserted tape consumption.  Measure the selected tape's all-white current before raising it. |
-| PCB | 4 layers; 1oz outer copper minimum; continuous L2 GND; keep the low-current buck/data connector side separated from CAN/MCU.  No 5A tape-current path exists on this PCB. |
+| PCB | 4 layers; 1oz outer copper minimum; continuous L2 GND; keep the low-current buck/data connector side separated from CAN/MCU.  Provide a short, wide tape +24V/GND path between J101 and J401; validate it against the external <=5A fuse and measured current. |
 
 The tape current must be measured from the selected tape's worst-case all-white mode before raising the 5A external fuse rating.  Voltage injection at multiple points is preferred to forcing a long-strip return current through a narrow data-controller PCB.
 
@@ -74,7 +84,7 @@ CAN2 is Classic CAN at 1Mbps.  Rev.A node ID is fixed to **6** (actuator node us
 | Item | Requirement |
 |---|---|
 | Tape protocol | WS2811-compatible, 800kbps nominal, one-wire NRZ `LED_DATA`.  It is **not SPI**.  F303 timer+DMA emits the waveform so CAN reception does not perturb frame timing. |
-| Board data connector | JST GH 2pin: pin 1=`LED_DATA_5V`, pin 2=`GND_PWR`.  It joins an external short adapter harness that merges this data/GND pair with the direct fused `+24V`/GND tape power wires into the tape's supplied 3pin SM-style connector. |
+| Board data connector | J401 solder-wire pads: pin1=`VIN_24V_IN`, pin2=`LED_DATA_5V`, pin3=`GND_PWR`. Power is raw/unswitched; logic reverse protection does not protect the tape. |
 | Data voltage | `SN74AHCT1G125` powered at 5V translates the F303 3.3V timer signal to a 5V TTL-compatible tape signal. |
 | Default-off | Buffer `/OE` has a 100k pull-up to 5V (disabled); F303 asserts it only after boot/self-test and a valid command.  MCU reset, brownout, or unpowered board leaves `LED_DATA` inactive. |
 | Signal integrity | 33-100Ω series resistor at the connector, 100k pulldown on the cable-side data net, and a low-capacitance 5V ESD footprint beside the connector.  Select the final resistor after observing the installed cable waveform. |
@@ -99,7 +109,7 @@ On boot, LED data is disabled and the default visual state is dark.  A 500ms val
 
 ## 6. Layout and release gates
 
-1. Place only the low-current board-input connector and buck on the PCB.  Keep the 5A tape fuse and tape current loop as an external harness/distribution assembly.
+1. Place XT30 input and the 3-wire tape output near the board edge. Keep the external <=5A fuse upstream; route the tape supply/return directly, separately from the low-current F101 logic tap.
 2. Keep buck switching loop compact and away from CANH/CANL, crystal, and `LED_DATA` connector trace.
 3. Locate the AHCT buffer, series resistor and ESD at the LED connector; no long 3.3V data trace reaches the harness.
 4. Verify 5V and 3.3V first with no tape, then SWD, CAN and reset/default data-low behaviour.

@@ -1,3 +1,5 @@
+> **2026-10-21更新:** SPI/安全系XHを上挿し化、J102は固定穴なし1穴、Teensyはかさ上げ＋48pin引出しJ217/J218を追加。直下の全面禁止は高さ5mm以下・実間隙照合へ更新。詳細 [実装・3D・ピン表](CENTRAL_SPI_TEENSY_MECHANICS_2026-10-21.md)。旧keepout/NC指定より本更新を優先。
+
 > **2026-09-29:** Teensy使用40pad/予約NC8padの用途global labelを維持し、周辺回路を接続。GPIOの4pin×4組は[最新配線記録](CENTRAL_NONPOWER_WIRING_2026-09-29.md)のJ507〜J510に反映済み。GPIO4/5は個別E-stop監視廃止により予約。
 
 # Teensy 4.1中央基板 ピン割当

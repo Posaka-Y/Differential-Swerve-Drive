@@ -1,0 +1,5 @@
+# Shell scripts must run after a Linux checkout.
+*.sh text eol=lf
+
+# Release checksums describe exact bytes, including Intel HEX line endings.
+firmware/releases/** -text whitespace=cr-at-eol

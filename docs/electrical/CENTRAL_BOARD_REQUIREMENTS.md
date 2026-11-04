@@ -1,3 +1,13 @@
+> **2026-10-22 ラベル仕上げ:** [用途・番号付きピン表](CENTRAL_LABELS_2026-10-22.md)を表裏へ追加。現行DRC/ERC/未配線/等価性すべて0。C101/C104/TP101は銅箔不変のシルク図形派生へ同期。
+
+> **2026-10-22 4層配線初稿:** [配線結果・シルク等の残件](CENTRAL_ROUTING_TRIAL_2026-10-22.md)。未接続/ERC/等価性0。J217/J218は削除、J210維持。TPS25947の放熱経路はIN/OUT端子で、以下の旧『GNDから放熱』記述より本記録を優先。
+
+> **2026-10-22中央CAN更新:** 中央を各バス物理端に固定し、120Ω直結＋GH3各1個へ変更。SW311〜313、J312/J314/J316は削除済み。[固定終端・1ポート化](CENTRAL_FIXED_CAN_ENDPOINTS_2026-10-22.md)を旧スイッチ/2ポート記述より優先する。
+
+> **2026-10-21更新:** SPI/安全系XHを上挿し化、J102は固定穴なし1穴、Teensyはかさ上げ＋48pin引出しJ217/J218を追加。直下の全面禁止は高さ5mm以下・実間隙照合へ更新。詳細 [実装・3D・ピン表](CENTRAL_SPI_TEENSY_MECHANICS_2026-10-21.md)。旧keepout/NC指定より本更新を優先。
+
+> **2026-10-21中央スイッチ更新:** SW311/SW312/SW313は上操作・縦型`JS102011SCQN`へ変更済み。詳細 [部品・ランド・検証](CENTRAL_TOP_SWITCH_2026-10-21.md)。旧SAQN指定より本更新を優先。
+
 > **2026-09-30 X402帰路決定:** `GND_CTRL`、`GND_CTRL_LED`、`GND_24V_RETURN`を3端子銅箔ネットタイ`NetTie:NetTie-3_SMD_Pad2.0mm`で中央PCB上の1箇所に結合する。X402は購入部品ではない。J403-2/Q401 source付近に配置し、コイル/LED電流を制御GNDの共通配線へ流さない。外部での重複結合とPCB帰路/DRCは未検証。
 
 > **2026-09-29採用更新:** ユーザー承認によりX401を **D405: Alpha & Omega Semiconductor SMBJ33CA（双方向TVS）**へ置換。J402-1（ESTOP_LOOP_RETURN/COIL_POS）とJ402-2（COIL_NEG）の間へ並列。symbol=`Device:D_TVS`、footprint=`Diode_SMD:D_SMB`。型番選定・KiCad反映済み、実ハーネスでのサージ/吸収エネルギー/解放10ms以内は実測残件。X402帰路結合は未確定。
@@ -7,6 +17,8 @@
 > **2026-09-29 現物型番の追加確認:** ユーザーは本体表記を `TN686` と回答。旧記録のKILIGEN E228との同一性、コイル1.8W/300Ω/75〜80mAの適用は未照合のため、クランプ・ヒューズの確定計算にそのまま使わない。TN686の完全な銘板（末尾型式・コイル電圧・内部回路表示）を確認する。ユーザー提示のMade-in-ChinaページはWM686/TN686/RL系混載で2.4W/4.8W、TVS組込み可能との記載があるが、現物の採用仕様・保護素子内蔵を証明しない。旧記録は履歴として保持。
 
 # 中央制御ボード(Teensy 4.1)要件
+
+> **2026-10-18部品選定・CAD反映:** SW211=B3F-1002-G、C101=EEUFR1A101、C104=EEUFR1A471、J402=S2B-XH-A(LF)(SN)、J102=リード線/専用はんだ付け穴を割当済み。C104は1=+5V_SYS、2=GND_CTRLへ極性対応済み。J102は暫定0.5mm²/導体穴0.9mm/ストレインリリーフ穴付き、実線材照合は未完。F401=0451.250MRL/F402=0451.125MRLはCAD仮置き済みだが保護協調確認前の候補。詳細は[型番選定記録](CENTRAL_REMAINING_PART_SELECTION_2026-10-18.md)。
 
 > **2026-09-23最終方針**: 専用CANは横挿しGH3（A/B/GND）。駆動/ODOMのCAN2pin案は撤回。コイルdriverは中央搭載。主接点専用監視は付けずC620 CAN応答を補助診断とする。最新の[一括発注計画](PCB_BATCH_V2_CENTRAL_PLAN.md)を優先し、本文の旧CONTACTOR_STATUS_N案は採用しない。
 
@@ -64,9 +76,9 @@ F405オドメトリ基板はbxCANのためCAN1側Classic 1Mbpsへ分離する。
 
 要件:
 
-- 各CANに`RC0603FR-07120RL` 120Ωと`JS102011SAQN`スライドスイッチによる終端を実装する。中央基板が物理端ならON、各バスの最遠ノードでもう1個をONにする。
+- **2026-10-22指定:** 中央を各CANバスの物理端点とし、`RC0603FR-07120RL` 120ΩをCAN_H–CAN_L間へ固定実装する。終端スイッチは設けない。反対側の物理末端にも120Ωを置く。
 - 各CANに`ESD2CAN24DBZRQ1`を実装する。
-- CANコネクタはJST GH 3pin(COMM_A / COMM_B / GND)。電源コネクタと分離し、CANをデイジーチェーン接続する。
+- CANコネクタは各バス1個のJST GH 3pin(COMM_A / COMM_B / GND)。CAN1=J313、CAN2=J311、CAN3=J315。電源コネクタと分離し、下流ノードでデイジーチェーン接続する。
 - CAN共通回路、正式型番、配置制約は`CAN_COMMON_BLOCK_PART_SELECTION.md`を正本とする。
 
 ## 安全I/O(本プロジェクト固有部分)
@@ -175,8 +187,8 @@ E-stopのNC接点はコンタクタコイル電源ループに**ハードワイ�
 | 5V主保護 | TI `TPS259470LRPWR` | 5.5A級eFuse、true RCB、latch-off |
 | CAN | `TCAN1051VDRQ1`、駆動用x1、センサー用x1、汎用x1(DNP可) | SOIC-8、5V VCC/3.3V VIO |
 | CAN保護 | `ESD2CAN24DBZRQ1` | SOT-23 |
-| CAN終端 | `RC0603FR-07120RL` + `JS102011SAQN` | 120Ω + スライドスイッチ |
-| コイルドライバ | `IRLML0100TRPBF` + diode/TVS clamp | 100V Nch SOT-23、Gate 100Ω/47kΩ pulldown。3.3V駆動とcoil解放時間を実測。1N4007単独clampは初期案にしない |
+| CAN終端 | `RC0603FR-07120RL` ×3 | 各CAN物理端点の固定120Ω。スイッチなし |
+| コイルドライバ | `IRLML0100TRPBF` + D405 `SMBJ33CA`双方向TVS | 2026-09-29採用方式へ表記同期（2026-10-22）。100V Nch SOT-23、コイル両端クランプ。現行gate回路はsafety-1を参照。サージ・解放時間・吸収エネルギーの実測は残件 |
 | E-stop入力 | `LTV-817S` | 1ch、直列NCループ全体だけを監視 |
 | E-stop操作パネル | `ESTOP_CTRL` 6pin x1 | NC直列ループ往復、独立LED電源/GND、補助接点x2。抜去時停止 |
 | E-stop connector | Molex `43650-0600` / `43645-0600` | Micro-Fit 3.0 single-row 6pin mating pair。`43025-0600`はdual-row housingで嵌合しない |
@@ -184,7 +196,7 @@ E-stopのNC接点はコンタクタコイル電源ループに**ハードワイ�
 | バッテリー監視 | 購入済みMatek `I2C-INA-BM` 外部モジュール | INA228/INA238系、内蔵200uΩシャント。主電流は中央PCBへ通さず、モジュールを主電源正側へ直列配置。I2CはGH4（G/SDA/SCL/5V）で接続 |
 | コネクタ | GH(CAN/分岐電源)、XT30等(5V主入力) | CANと電源を別コネクタにする |
 | G474枝保護 | `1206L050/15YR` x4 | 20℃ Ihold 0.50A。高温deratingと突入を実測確認 |
-| 5V分岐 | `SM02B-GHS-TB` + `GHR-02V-S` | 横挿しGH2、1=5V、2=GND、AWG26 |
+| 5V分岐 | `BM02B-GHS-TBT` + `GHR-02V-S` | 上挿しGH2、1=保護後5V、2=GND、AWG26。2026-10-21指定: J201〜J204と追加J207の計5口 |
 | 枝LED | `LTST-C190KGKT` + `RC0603FR-071K5L` | PPTC後の5V存在表示。ノード正常表示ではない |
 | 拡張ヘッダTVS | `SRV05-4`(SOT-23-6) x6 | I2C/UART/SPI/GPIO全ヘッダ共通。pin5=`+3V3_TEENSY`、pin2=`GND_CTRL` |
 | USB diode-OR | Nexperia `PMEG2010EA,115` x2 | `+5V_SYS`側・VUSB側からそれぞれVINへ(回路図リファレンスで型番指定済み) |
@@ -198,7 +210,15 @@ E-stopのNC接点はコンタクタコイル電源ループに**ハードワイ�
 - [ ] USB接続中に外部5Vを抜き差ししてもTeensyのUSB接続が切れないことを確認した
 - [ ] 拡張ヘッダ(I2C/UART/SPI/GPIO)全信号にTVSアレイが入っている
 - [ ] Teensyに5V以上が入る経路がない(E-stop、SENSE、表示灯)
-- [ ] 中央CAN終端がボード上にあり、`TERM ON/OFF`スライドスイッチで切れる
+- [ ] 中央各CANの固定120Ωがボード上にあり、中央と反対側物理末端の計2箇所に終端がある
 - [ ] バス監視用の分岐コネクタがある
 - [ ] 拡張ヘッダのシルクに信号名と3.3V注意がある
 - [ ] コネクタピン配置がユニット基板と統一されている
+
+## 2026-10-22 J501 / CAN2上挿し化
+
+- ユーザー指定: Matek 5V専用J501を残し、GH4 `BM04B-GHS-TBT` 上挿し型へ変更。CAN2のJ311もGH3 `BM03B-GHS-TBT` 上挿し型へ変更。CAN1/CAN3の向きは変更しない。
+- JST公式GHデータシート確認: https://www.jst-mfg.com/product/pdf/eng/eGH.pdf 。KiCad標準の垂直フットプリントを元に、固定パッドを無番号にしたCentralParts派生を使用。標準3Dモデル参照を維持。
+- 回路図とPCBを更新。全475ネットリストピンの接続は変更なし。J311のみ固定パッドとD311の干渉回避のためY方向へ-3mm移動。その他のPCBオブジェクトは保存時点のまま。
+- ERC 0、回路図/PCB等価性違反0。DRCは変更前381件/未配線355件、変更後も381件/355件。配置・配線途中であり製造可能状態ではない。
+- 証跡: `output/kicad-check/central-top-ports-2026-10-22/`。次: ユーザーの配置・配線作業を継続し、最終機構・DRC確認。
