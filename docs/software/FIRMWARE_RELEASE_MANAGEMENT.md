@@ -28,6 +28,8 @@ firmware_versionはMAJOR.MINOR.PATCH形式とし、非互換な操作/設定変�
 開発中は`-dev.N`、検証候補は`-rc.N`を付けます。通信の非互換変更はFW番号とは独立してprotocol majorも更新し、0.xの開発中でも暗黙互換とは扱いません。
 同じ版名でバイナリを作り直して配布せず、新しい版/候補番号とbuild_idを発行します。
 
+2026-11-06補足: 全体の保存先・公開手順は[ファイル管理ルール](../FILE_MANAGEMENT.md)。下記outputはローカル候補/完全版の保存先。Git引継ぎ用に選別したportable HEX/BIN・manifest・SHA256SUMSは`firmware/releases/<release_id>/`へ置き、`CURRENT.json`から参照する。ELF/MAP・個体校正・全Flash退避はportable版に含めない。
+
 ## 2. 保存先と名前
 
 ```text

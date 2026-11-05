@@ -4,6 +4,9 @@
 
 | 論点 | 決定 |
 |---|---|
+| コンタクタ停止時のLED表示 | **2026-11-06ユーザー指定:** 物理非常停止だけでなく中央Teensyのコンタクタ許可OFFも同じ赤2連点滅（ID12）へ統一し、明示開始まで保持。停止原因はログで区別。dev.12の10秒期限OFFで確認。 |
+| 物理非常停止とLEDの自動連携 | **2026-11-06ユーザー指定:** 中央pin3のNCループ監視（LOW正常/HIGH開放）からLED CAN2/node6へ赤2連点滅を自動配信。解除だけで表示/コイル許可を復帰させず明示開始で解除。現段階は出力禁止診断＋専用10秒コイルbenchで、本番駆動許可と区別。実機の先行USB監視faultは未解決。詳細`communication/TEENSY_USB_MONITOR_V1.md`。 |
+| ファイル管理と公開対象 | **2026-11-06ユーザー要望:** 保存先・命名・公開手順を`FILE_MANAGEMENT.md`へ統一。新規生成物はoutput、個体/端末情報は.local、portable FWはfirmware/releases。既存履歴は段階移行し、公開は対象一覧・権利・履歴・検証範囲を確認する。 |
 | 駆動FD共有バスの仲裁再送 | **2026-11-05実機切分/修正:** closed benchの中央向けFDCAN1はDAR=0で仲裁負けを自動再送、未給電C620用bench DAR=1は維持。3枚同時で生じた欠落はDAR=1をFDにも適用したことが原因で、終端61Ωの配線を変えず全3枚修正版で約1分35248件/gap0を確認。INFOはTX FIFO満杯時に次tickへ再試行。運転許可/期限/電流制限とは別の通信設定。詳細`communication/CAN3_RETRANSMISSION_FIX_2026-11-05.md`。 |
 | DualSense手動操作のUSB経路 | **2026-11-04ユーザー指定:** mini PCに接続したDualSenseから、mini PC–Teensy USBシリアルでラジコン操作する。今回ESP32/Wi-Fi/CAN2を要求しない。機体速度要求/操作状態をmini PC、3輪配分/軌道/運転許可をTeensy、局所制御を駆動MCUが担う既存責務を維持。USB wire/周期は`communication/MINIPC_USB_CONTROL_V1.md`の実装案で、実装/実機検証済みとはしない。 |
 | 駆動基板のLED初期確認 | **2026-11-04ユーザー指定/実機確認:** 追加2枚はモーター等未接続で書込み・RUN点滅/ERR消灯を確認。LED専用blinkではRUN PA5を200ms ON/800ms OFF、COMM PB10/ERR PB11を明示LOW出力とする。未設定PB11によるID3のERR点灯は初期化追加で解消しID2にも採用。導通実測/DIP/CAN/センサー/モーターの確認済み扱いへ拡張しない。 |

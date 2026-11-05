@@ -60,6 +60,8 @@ class ControlSnapshot:
     vx_mps: float
     vy_mps: float
     omega_rad_s: float
+    circle: bool = False
+    neutral: bool = False
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -193,6 +195,8 @@ class DualSenseMapper:
         right_x, right_y = radial_deadzone(
             self._axes["right_x"], self._axes["right_y"], self.config.stick_deadzone
         )
+        # Test control axes before R1 and speed scaling can hide deflection.
+        neutral = left_x == 0.0 and left_y == 0.0 and right_x == 0.0
         left_x = response_curve(left_x, self.config.stick_linear_mix)
         left_y = response_curve(left_y, self.config.stick_linear_mix)
         right_x = response_curve(right_x, self.config.stick_linear_mix)
@@ -243,6 +247,8 @@ class DualSenseMapper:
             vx_mps=vx_mps,
             vy_mps=vy_mps,
             omega_rad_s=omega_rad_s,
+            circle=self.connected and self._buttons.get(ecodes.BTN_EAST, False),
+            neutral=self.connected and neutral,
         )
 
 
@@ -340,7 +346,7 @@ class DualSenseReader:
                     continue
                 if info is not None:
                     self.mapper.update_axis(code, info.value, info.min, info.max)
-            for code in (ecodes.BTN_TR, ecodes.BTN_START, ecodes.BTN_MODE):
+            for code in (ecodes.BTN_TR, ecodes.BTN_START, ecodes.BTN_MODE, ecodes.BTN_EAST):
                 self.mapper.update_button(code, code in active_keys)
 
     def _run(self) -> None:

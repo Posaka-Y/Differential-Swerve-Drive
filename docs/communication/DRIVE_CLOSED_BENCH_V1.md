@@ -117,3 +117,7 @@ I上限1200、速度LPF2ms、observer50ms、friction FF200を引継ぐ。
 原点の再保存、中央/ODOM/LEDへの書込み、接触器操作は行わない。
 本番boot/epoch handshakeと中央の3輪同時運転は未統合。
 試験結果・到達角・速度・停止後状態はfirmware/PROGRESS.mdとrelease validation参照。
+
+## 2026-11-06 接続診断時のRUN表示
+
+現行drive_closed_mainは停止時RUNを1秒周期で100ms点灯し、動作時は連続点灯する。RUNの点滅回数からDIPのIDを判定しない（ID回数表示はunit_status診断版）。IDはINFOのidフィールド/STATE IDまたはSWDのdrive_closed_debug[2]で読戻す。起動時DIPはPC6〜8のON=LOWを反転、1〜3以外はfault停止する。

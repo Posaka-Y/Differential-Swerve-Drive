@@ -12,8 +12,39 @@ from pathlib import Path
 import serial
 
 
+def decode_power_read(sample):
+    """TI INA228/238 raw ADC conversion with Matek nominal 200 micro-ohm shunt.
+
+    Caller must isolate one sensor: equal-address devices cannot be separated.
+    Only continuous ADC modes with both bus and shunt enabled are valid here.
+    """
+    die = sample.get("device_id", 0) >> 4
+    mode = sample.get("adc_config_raw", 0) >> 12
+    if (sample.get("type") != "power_read" or not sample.get("read_ok") or
+            sample.get("manufacturer_id") != 0x5449 or die not in (0x228, 0x238) or
+            mode not in (0xB, 0xF)):
+        return dict(valid=False, voltage_v=None, current_a=None)
+    small_range = bool(sample["config_raw"] & 0x10)
+    if die == 0x228:
+        shunt = sample["shunt_raw"] >> 4
+        if shunt & (1 << 19):
+            shunt -= 1 << 20
+        shunt_v = shunt * (78.125e-9 if small_range else 312.5e-9)
+        voltage = (sample["bus_raw"] >> 4) * 195.3125e-6
+    else:
+        shunt = sample["shunt_raw"]
+        if shunt & (1 << 15):
+            shunt -= 1 << 16
+        shunt_v = shunt * (1.25e-6 if small_range else 5e-6)
+        voltage = sample["bus_raw"] * 3.125e-3
+    return dict(valid=True, device=f"INA{die:03x}", voltage_v=voltage,
+                current_a=shunt_v / 0.0002, shunt_voltage_v=shunt_v,
+                shunt_ohm_nominal=0.0002, calibrated=False)
+
+
 class MonitorClient:
-    def __init__(self, port: str, output: Path):
+    def __init__(self, port: str, output: Path, *, allow_coil_bench=False):
+        self.allow_coil_bench = allow_coil_bench
         output.parent.mkdir(parents=True, exist_ok=True)
         self.log = output.open("w", encoding="utf-8")
         self.serial = serial.Serial(port, 115200, timeout=0.02, write_timeout=0.5)
@@ -56,7 +87,7 @@ class MonitorClient:
                 except (ValueError, UnicodeError):
                     self.decode_errors += 1
                     continue
-                if "motor_en" in value and value["motor_en"] != 0:
+                if "motor_en" in value and value["motor_en"] != 0 and not self.allow_coil_bench:
                     raise AssertionError("Output-disabled image reported motor enable")
                 if value.get("output_permitted", False):
                     raise AssertionError("Unexpected output permission")
@@ -182,7 +213,11 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--seconds", type=float, default=12)
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--i2c-probe", action="store_true", help="address-only Matek probe on Teensy I2C0 (monitor dev.5+)")
     parser.add_argument("--require-nodes", action="store_true")
+    parser.add_argument("--led-estop-display", action="store_true", help="request LED red double-flash (latched), no motor permission")
+    parser.add_argument("--led-probe", action="store_true", help="LED OPEN/CHALLENGE only on configured Classic CAN bus; no BIND/STATE")
+    parser.add_argument("--power-read", action="store_true", help="read voltage/current at 0x45; connect only one Matek sensor")
     parser.add_argument("--subscription-after", type=int, help="resume bench subscription counter after a known previous high-water mark")
     args = parser.parse_args()
     if not 1 <= args.seconds <= 300:
@@ -194,13 +229,23 @@ def main():
         if not args.self_test:
             reset_fields = {} if client.subscription_after is None else dict(subscription_after=client.subscription_after)
             assert client.call("monitor_reset", **reset_fields)["code"] == "MONITOR_RESET"
+        i2c = client.call("i2c_probe") if args.i2c_probe else None
+        if i2c is not None:
+            assert i2c.get("type") == "i2c_probe", "I2C probe not supported by target"
+        led = client.call("led_probe") if args.led_probe else None
+        if args.led_estop_display:
+            led = client.call("led_estop_display")
+            assert led.get("confirmed"), "LED ESTOP display not confirmed"
+        power = client.call("power_read") if args.power_read else None
+        if power is not None:
+            power["measurement"] = decode_power_read(power)
         client.poll(args.seconds)
         nodes = [client.latest.get(("drive_state", i)) for i in (1, 2, 3)]
         odom = client.latest.get(("odom_state", 4))
         health = client.latest.get(("central_state", None))
         assert health and health["selftest"] == 0 and health["motor_en"] == 0
         assert client.decode_errors == 0
-        result = dict(hello=hello, cases=cases, drive_nodes=nodes, odometry=odom,
+        result = dict(hello=hello, cases=cases, i2c_probe=i2c, power_read=power, led_probe=led, drive_nodes=nodes, odometry=odom,
                       central=health, received=len(client.records), decode_errors=client.decode_errors)
         args.output.with_suffix(args.output.suffix + ".summary.json").write_text(
             json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -209,7 +254,7 @@ def main():
             assert odom and odom["fresh"], "Odometry stream is not fresh"
         print(json.dumps({"cases": len(cases), "received": len(client.records),
                           "drive_fresh": [bool(x and x["fresh"]) for x in nodes],
-                          "odom_fresh": bool(odom and odom["fresh"]), "health": health}, ensure_ascii=True))
+                          "odom_fresh": bool(odom and odom["fresh"]), "i2c_probe": i2c, "power_read": power, "led_probe": led, "health": health}, ensure_ascii=True))
     finally:
         client.close()
 

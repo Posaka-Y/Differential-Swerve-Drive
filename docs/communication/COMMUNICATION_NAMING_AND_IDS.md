@@ -575,6 +575,10 @@ C620 CANはユニット内部専用なので、各ユニットで同じC620 ID�
 
 各ユニット内CANが独立していれば、全ユニットでC620 ID 1/2を再利用できる。
 
+2026-11-06設定確認手順: 各C620の通常時の緑LED点滅回数が現在ID。個別変更はSETを短押し1回して設定モードへ入り、続けて設定IDの回数だけ短押し（ID1なら1回、ID2なら2回）。最後の操作から3秒待って保存し、電源を切って再投入する。対応するMotor1/Motor2をケースへ記す。給電と設定はコンタクタ経路を使い、ID確認だけを理由に安全回路を迂回しない。
+出典: [RoboMaster C620公式User Guide, Using the SET Button](https://cdn-hz.robomaster.com/robomasters/public/document/RoboMaster%20C620%20Brushless%20DC%20Motor%20Speed%20Controller%20V1.0.pdf)。長押しを使うQuick ID/校正とは別。
+
+
 1 CAN共有構成を採る場合のみ、C620 x6でIDが衝突しないように1-6を割り当てる。
 
 ## ファーム上の命名

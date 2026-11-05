@@ -10,14 +10,15 @@
 mini PC (GUI / log)
   | USB-CDC
 Teensy 4.1 (中央制御・安全I/O)
-  |-- CAN1: 差動ステアユニット x3
+  |-- CAN3: 差動ステアユニット x3
   |     `-- STM32G474RET6 + C620 x2 + M3508 x2 + AMT222A-V
   |
-  `-- CAN3: オドメトリ/IMUノード (unitId=4)
+  `-- CAN1: オドメトリ/IMUノード (unitId=4)
         `-- STM32F405RGT6 + AMT102 x3 + ICM-42688-P
 ```
 
-- 中央CANとユニット内C620 CANは、いずれもClassic CAN 1 Mbpsの別バス。
+- 中央–駆動はCAN FD nominal 1 Mbps / data 2 Mbps（BRS）。ユニット内C620とODOMはClassic CAN 1 Mbpsの別バス。
+- 実機の直近試験ではODOMをCAN2に接続。通常設計のCAN1と区別し、[mini PC引継ぎ](docs/software/MINIPC_FIRMWARE_HANDOFF.md)で現在の構成を確認する。
 - 制御系は中央の24V→5V降圧から`COMM_A / COMM_B / +5V / GND`で分配し、各基板で3.3Vを生成する。
 - 確定事項の唯一の正本は[docs/ARCHITECTURE_DECISIONS.md](docs/ARCHITECTURE_DECISIONS.md)。
 
@@ -60,3 +61,7 @@ firmware/   STM32G474向けファームウェアとベンチ検証記録
 hardware/   KiCadプロジェクト、共通ライブラリ、参照回路
 tools/      KiCad検証などの補助スクリプト
 ```
+
+## 開発時のファイル管理
+
+保存先・命名・mini PCの個体データ・公開手順は[ファイル管理ルール](docs/FILE_MANAGEMENT.md)。公開前は[チェックリスト](docs/checklists/PUBLIC_RELEASE_CHECKLIST.md)を使います。

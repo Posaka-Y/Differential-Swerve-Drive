@@ -47,3 +47,14 @@ tmp/
 
 # Device deployment history and per-device calibration/configuration
 .local/firmware/
+
+# Local-only data and generated work (existing tracked evidence is retained)
+.local/
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+central_firmware/.pio/
+output/
+outputs/

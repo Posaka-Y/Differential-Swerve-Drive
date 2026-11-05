@@ -1,5 +1,27 @@
 # Project progress
 
+## 2026-11-06 mini PC作業の保存・停止状態
+- 中央診断ファームと非常停止/LED/コイルbench、Matek読取り、DualSense入力、ファイル管理ルールを保存。実機の最終中央版はdev.15/builde1c0dded。個体ログ・SWD読取り・候補成果物はGit外の.local/output、Git portable CURRENTは元の検証済み版を維持する。
+- 事故前にC620全6台のID1/2フィードバックを確認。回転試験は未実施。LEDのCAN/clock異常・発熱は未解決。取り外し時のID3との接触/スパーク後、単体SWDは対象電圧約0Vで未接続、故障部位は未確定。追加の通電/書込みは行わない。
+- 保存前の入力10件/電源換算4件/コイル・LED core2件の計16テストPASS。新しい実機操作はしていない。
+- 次回は新基板の無通電確認/電流制限付き単体電源/SWDから再開。詳細と停止状態は[firmware/PROGRESS.md](firmware/PROGRESS.md)の最優先節、[mini PC引継ぎ](docs/software/MINIPC_FIRMWARE_HANDOFF.md)を参照。
+
+## 2026-11-06 再起動後のmini PC接続確認
+- dialout/input所属反映、Teensy CDC open/helloとDualSense USB入力snapshot（接続・中立）を確認。出力禁止monitorのmotor_en=0/selftest=0確認、駆動3枚/ODOMのfresh受信要求は不合格。ログ`.local/firmware/tests/2026-11-06_minipc-reboot/`。FW書込み/運転許可なし。
+- USB列挙にMatekは未検出。mini PCの/dev/i2c-*の存在だけではMatek接続を確認できない。次はユーザーの指すMatek機器/接続経路の確認とCAN未受信の切分。
+
+## 2026-11-06 mini PCでラジコン化を再開・入力処理を準備
+- cloneとTeensy USB列挙を確認。出力禁止monitorを起動したがdialout権限不足でopen失敗。USB送受信・駆動3枚/ODOMの再確認は未実施。DualSenseは入力デバイス一覧に未検出。権限設定/再ログインとUSB接続をユーザーへ依頼。
+- `.venv`へevdev/pyserial/Ninjaを導入。再現用`tools/linux/requirements.txt`追加。既存DualSense snapshotへ○とR1/速度倍率に依存しない中立判定を追加し、接続初期の○状態取得にも対応。入力単体10件PASS。
+- 中央host回帰はGCC13の既存`firmware/src/protocol/drive_can.c:115,117`の符号比較警告（Werror）でbuild失敗。operation_controller自体のコンパイルは通過、動作試験完了ではない。FW変更/書込み/電源許可/モーター操作なし。
+- 次: シリアル権限とDualSense接続確認→出力禁止monitor/実入力probe adapter。既存host build警告の修正とoperation_controller故障注入試験、本番中央↔駆動v2統合が残る。
+
+## 2026-11-06 ファイル管理・公開ルール整備
+- ロボット搭載mini PCとしての役割を確認。`docs/FILE_MANAGEMENT.md`へ保存先・命名・正本更新・端末切替・公開手順を定義し、AGENTS/README/索引へ登録。公開前チェックリストを追加。
+- 新規生成物はoutput、個体データは.local、portable FWはfirmware/releasesに整理。ignoreを拡張。既存の追跡済み成果物/CAD/履歴は維持。実機書込み・試験は実施していない。
+- 次: 公開時に権利/ライセンス・既存Git履歴・配布対象を確認し、既存のoutputs等は参照と生成処理を確認して段階移行。
+
+
 ## 2026-11-05 mini PC開発向けGit引継ぎ保存（最新）
 - ユーザーがmini PC上でロボットへ接続してファーム開発を続けるため、ソース/USB・CANツール/通信仕様と検証済みportable HEX/BINをGit保存対象に整理。入口`docs/software/MINIPC_FIRMWARE_HANDOFF.md`、版一覧`firmware/releases/CURRENT.json`、役割別manifest/SHA256SUMS。sourceと元の検証済みbinaryを区別する。
 - `.local/firmware/`の個体原点・全Flash退避・生ログ、build/venv、ELF/MAPと元の大量outputはGitへ含めない。現在Windows上の未commit基板/CAD変更は別作業として保持。GitHubに先行していた機構CAD commit3f98090とPROGRESS追記を保存側で引継ぐ。

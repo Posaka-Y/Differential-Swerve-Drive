@@ -1,5 +1,116 @@
 # Firmware progress
 
+## 2026-11-06 作業終了・ID3スパーク後の保存状態（最優先）
+- ユーザーがLEDテープ発熱を報告し消灯依頼。LEDをSWD halt＋タイマー/DMA停止＋PA7 buffer無効化。ラッチ点灯は信号停止だけで消えないためLED24V切断を案内、ユーザー消灯確認。その後取り外し時に駆動ID3との接触/スパークを報告。何がどの部位へ接触したかは未確定。
+- ユーザーが24V/外部5V/ロボットUSBすべて切断したと確認。ID3をST-Linkで見たいとの依頼で、ユーザーが単体・電流制限付き5Vを用意した後にread-only接続を試行。**対象電圧0.003202V、init失敗でMCUには未到達**。5V/3.3V実測数値は未記録、故障部品/MCU死亡は未確定。Flash消去・書込み・原点再保存なし。以降の追加通電試験は行わない。
+- ユーザーが新しい基板をもう1枚作成予定。作業はここで終了。再開時の新基板は無通電短絡/極性確認→電流制限付き単体給電→5V/3.3V測定→SWDでMCU/DIP確認→必要なFlash/原点引継ぎ→CAN→C620、の順で再開。元ID3 MCUは捨てず保持し、残るFlash/原点が読めるかは電源系切分後に判断する。新個体へ原点保存済みとは扱わない。
+- **事故前に完了した範囲:** C620全3ユニット×ID1/2、計6台が0rpmのfresh feedbackを返すことをSET保存/電源再投入後に確認（after-unit2-id2-feedback.json）。回転指令/走行試験は未実施。事故後のID3健全性へこの結果を転用しない。
+- **中央の最終Flash:** dev.15/builde1c0dded、central_safety_bench_can2、coil_only_bench（5分/heartbeat150ms/1boot1試行、回転送信なし）。ユーザーの最優先割込み指定でGPIO非常停止IRQをNVIC priority0に明示しlive読戻し0。物理非常停止/中央OFF→赤12 latch。pin9 USB監視だけ1ms qualification、pin3非常停止とpin32外部5V faultは無filter。dev15では励磁していない。事故後USBは切断済み。
+- **LED未解決:** 白点灯の報告時、LED dev.3/buildc75fd0b2/CPU fault0のsnapshot、CAN受信REC255/内部active11を読取り。SWD reset後はHSE startup fault1/HSERDY0、電源再投入で起動・赤12受理は戻ったが受信error/期限切れが再発。時計の進みの測定にも不整合があり、原因は未確定。LED本体Flash書込みなし、出力停止/無給電のまま再開時に確認する。優先表示だけでCAN通信断を解決したとは扱わない。
+- **次のFW改善候補:** 駆動制御版のPB10/PB11 COMM/ERR未初期化は未修正（ERR点灯だけでfault判定しない）。新基板向けに直す場合はdev版を更新し、原点/boot領域を保持する。LEDの時刻/外部clock/CAN異常時の保持・表示は別途検証。本番運転session/3輪軌道統合は未完了。
+- 証拠: `.local/firmware/tests/2026-11-06_c620-id/`、`.local/firmware/tests/2026-11-06_id3-after-spark/`。現行中央台帳`.local/firmware/deployments/2026-11-06_c620-id/current.json`。候補dev.15 `output/firmware/releases/`、Git portable CURRENTは元dev.4を維持。先の「給電中」「ID3通信正常」は過去段階として読む。
+
+## 2026-11-06 ユニット2 ID2設定の時間追加
+- ユーザーから時間追加の要望。5分固定deadlineをそのまま延ばす経路は無いので、SET保存待ちを案内して5秒待機→host stop(reason5)/OFF→Teensy boot-only再起動（Flash書込みなし）→新しい5分明示励磁を実施。
+- unit2-id2-hold-r02.jsonl/購読180000で設定継続中。直後のfeedbackはunit1/3両ID、unit2 ID1のみ。Motor2側SETの最初1回はmode移行、その後3秒を空けず追加2回、3秒保存待ちを案内。ユーザー終了連絡後にstop/再給電/確認が必要。
+
+## 2026-11-06 C620 SET設定後の再給電・unit3両ID確認、unit2 ID2再設定中
+- ユーザー完了連絡で5分給電holdをSIGINT→finally coil_stop（reason5）で停止、赤12を確認。約87秒励磁維持、持続faultなし。
+- Teensyをteensy_reboot -s→loader -b（boot-only、Flash再書込みなし）で再起動し、購読120000へ進め8秒再給電。unit1/3 C620 ID1/2両方0rpm、unit2はID1だけ0rpm/ID2未取得。unit3はID設定確認完了。原因をID重複と断定せず、unit2 Motor2側をID2へ設定するよう案内。
+- 同じ中央dev.14をboot-only再起動し、購読150000/最大300秒のunit2-id2-holdを実行中。ユーザーへMotor2側SET短押し1回＋追加2回/3秒待ちを依頼。完了連絡後に再度stop→再給電して全6台を確認する。回転指令なし。
+- raw`.local/firmware/tests/2026-11-06_c620-id/after-id-setting-feedback.json`、after-id-setting.jsonl、unit2-id2-hold.jsonl。現行Flash変更なし、ST-Linkはunit2接続のまま。
+
+## 2026-11-06 SWDでID2正常確認・3基板受信復帰・C620 ID設定を5分給電へ
+- ST-Link権限反映後、ID2をreset/halt/Flash書込みなしで読取り。MCU電圧3.274V、DIP実値2/drive_closed_debug[2]=2、build189f01a4、fault0/selftest0、boot14、原点記録保持、active0/issued current0。PB11はMODER=3(analog)で未初期化を確認。DIP読取り誤りという仮説はID2では否定。駆動FW変更なし。
+- 中央が購読している間のSWD確認でCAN1 TX完了を確認。同時15秒monitorで**ID1/2/3すべてfresh/build189f01a4**、boot68/14/15。受信復帰原因は未確定（配線不良/ソース修正で直ったと断定しない）。
+- 回転指令なしで10秒給電し、unit1 C620 ID1/2とも0rpm、unit2/3はID2のみ0rpm/ID1未取得。ID2重複か別ID/片側無給電かはこの結果だけで断定しない。ユーザーがSET設定作業へ進む。
+- ユーザー「10秒は短い、タイヤ浮かしている、長く励磁」指定で、専用コイルbenchを**最大5分**へ延長。現行中央dev.14/buildeb1d3d91、build/package/upload/live識別を確認。既存旧coil targetは既定10秒を保持、専用envだけCoilBench(150,300000)。core2host試験PASS（5分境界追加）。非常停止割込み即OFF/heartbeat150ms/継続fault/1boot1試行を維持、回転送信なし。
+- 現在`id-setting-hold.jsonl`を取りながら5分給電中、ユーザーへunit2/3のMotor1側をSET短押し1回＋追加1回/3秒待ちでID1に設定するよう案内。終了連絡後にhost停止→電源再投入→両ID確認が必要。診断購読counter100000以上。
+- raw`.local/firmware/tests/2026-11-06_c620-id/`（swd-unit2/summary.json、unit2-swd-live-can、all-three-feedback、id-setting-hold）。現行台帳`.local/firmware/deployments/2026-11-06_c620-id/current.json`。足回り回転/本番運転は未実施、ID設定・通電だけ。
+
+## 2026-11-06 ST-Link権限の再確認
+- ユーザー完了連絡後にSWD読取りを再試行したがLIBUSB_ERROR_ACCESS、対象MCUには未到達。/etc/udev/rules.d/60-openocd.rulesが存在せず、USB device nodeもroot所有0644のまま。
+- installによる明示配置/reload/対象USBへのchange trigger/配置確認を案内。実行結果の反映待ち。read-only cfgのadapter speedをtarget定義後へ移し100kHz指定が上書きされないよう修正。Flash/原点/駆動FW変更なし。
+
+## 2026-11-06 ID2 ERR点灯・SWD接続、初回Linux権限設定待ち
+- ユーザー報告: 制御電源再投入でもRUN周期は変わらず、ID2のERR点灯が気になる。再受信でもID1のみ。RUN周期だけでIDを判別しない。
+- source確認: 現drive_closed_mainが呼ぶboard_io_initはPA5 RUNだけを初期化し、PB10 COMM/PB11 ERRは未初期化。従ってERR点灯は現版のソフトfault表示とは解釈できない。LED専用版で修正済みの処理が制御版へ未反映。CAN未受信の原因と同一とは断定しない。
+- ST-Link V3(0483:3754)をユーザーがID2へ接続。mini PCにOpenOCD0.12とUbuntu依存パッケージをGit外.local/toolchains/openocdへ展開済み（sudoインストール不要）。最初のread-only initはLIBUSB_ERROR_ACCESS、対象read未実施。
+- ユーザーへ60-openocd.rules初回導入とST-Link USB再接続を依頼。準備したtmp/2026-11-06_swd/read-unit2.cfgはhalt/reset/Flash書込みなしでIDCODE/GPIOC(DIP)/GPIOB(ERR設定)/FDCAN/SRAM診断値を読む。原点/Flashには書かない。次は権限反映後に実値を確認。
+
+## 2026-11-06 駆動ID2/3未受信を切分・CAN3 census追加
+- ユーザー確認: ID2/3の5V/CAN1接続とDIP設定は正しい、両RUNは1秒に1回点滅、前回から配線変更なし。drive_closed_mainのRUNはID回数表示ではなく1秒周期（status_led_write(jog.active||now%1000<100)）。先の「点滅回数=ID」は別診断版の説明で訂正。
+- DIP読取りsourceは(~GPIOC->IDR>>6)&7、1〜3のみ許可。式の誤りは未検出だが、ID2/3のlive RAM/boot/fwhashはまだ読めていない。前回3枚同時PASSを踏まえ配線不良と断定しない。
+- 中央dev.13/build94fee18bを書込み、CAN3 MB0を標準ID広域受信とし、16ID上限/8IDごと1秒周期のcan3_censusを追加。受信形式/長さ/先頭8byte/countを記録、非対象FDはunknown_fdで表示。GPIO/コイル/LED挙動はdev.12と同じ、今回励磁なし。
+- subscription_after80000の約5秒: 0x2B1/0x2D1/0x691/0x6D1/0x2F1/0x6E1だけを受信、全FD/BRS。ID2/3とClassic等の別標準IDは未検出、USB decode/drop/overrun0。受信なしはDIP不良/断線/ファーム不良を単独で確定しない。
+- 次: ユーザーに基板2/3の制御電源再投入（またはRESET）だけ依頼し、購読連番残りと起動状態を切分。30秒monitor継続中。必要ならST-Link接続で読取りのみのDIP/debug/live build確認へ。原点再保存/駆動FW書換え/回転要求なし。
+- 証拠`.local/firmware/tests/2026-11-06_c620-id/can3-census.jsonl`、`node-restart-watch.jsonl`。候補dev.13 `output/firmware/releases/`。現行purpose=coil_only_bench/許可OFF（試行未消費）、LED12。
+
+## 2026-11-06 ユニット2のC620 ID確認前・基板接続待ち
+- ユーザー指示でユニット2から着手。出力OFFでmonitor_reset subscription_after60000を送って再確認し、駆動ID1だけfresh、ID2/3/ODOMは未検出。最新中央購読counter60086以上。中央dev.12/build216d79b3、許可OFF/試行消費済み/ESTOPループ正常/LED12。
+- ユニット2の制御5Vと中央CAN3が接続済みかユーザーへ確認中。C620動力はコンタクタ下流なので、この読取りでC620 ID不良とは判断しない。今回追加励磁/書込み/回転要求なし。
+- 次: ID2基板の5V/CAN3/DIPを確認→コイル試行を準備しC620給電→SET設定/ID1・2のfeedback確認。ユニット1は両ID確認済みなので不用意に変更しない。
+- 証拠`.local/firmware/tests/2026-11-06_c620-id/unit2-precheck.jsonl.summary.json`。
+
+## 2026-11-06 コンタクタ10秒維持・中央OFF→赤表示・ユニット1 C620 ID1/2確認
+- dev.10/build1d98d96eでUSB監視pin9のLOWパルスを記録（完了幅14µs）。dev.11/buildafa97d95でpin9のみ連続1ms qualificationを導入、短パルスは記録し持続異常は停止。pin3非常停止割込み即OFF・pin32無filter・heartbeat150ms・最大10秒/1boot1試行を維持。eFuse保護は変更なし。原因は未確定、1msは診断暫定値。
+- dev.11で10秒維持→理由3でOFF、pin9最大31µs/持続faultなし。user追加指定でTeensyからコンタクタをOFFにした時も赤2連点滅へ統一。**現行dev.12/build216d79b3**を書込み、10秒許可ON（100周期状態）→OFF/LED active12/latch trueを確認。GPIO2 HIGHは許可出力の証拠で主接点/負荷遮断時間の測定ではない。回転指令なし。
+- dev.12では過去JG1購読連番を考慮しmonitor_reset subscription_after50000。**駆動ID1/build189f01a4のC620 ID1/ID2ともfresh feedback/0rpmを取得**。ユニット1のID再設定は不要。ID2/3とODOMは今回未検出、全3ユニット接続済みとはしない。C620無給電時のnullを0rpmやID不良にしない。
+- dev.12 USB13群PASS/decode error0。core2host試験PASS（coil150ms/ESTOP/再励磁禁止/LED latch/中央停止/通信断/wrap、USB監視999/1000µsと短/長パルス）。dev.12ビルド/実行自己test0。現行purpose=coil_only_bench、試行消費済みで許可OFF/赤表示。励磁中の物理非常停止遮断再試験と本番運転session統合は未完了。
+- raw`.local/firmware/tests/2026-11-06_c620-id/`（pulse-width/feedback-dev11/feedback-dev12）、候補dev.10/11/12 `output/firmware/releases/`、現行台帳`.local/firmware/deployments/2026-11-06_c620-id/current.json`。portable CURRENTは元dev.4のまま。
+- 次: ユニット2/3の5V/CAN3接続確認→C620給電中のID1/2 feedback確認、必要個体のみSET設定→停止系の再試験→回転試験。現在の診断購読counterは50000以上なので、中央再起動時の再購読には既知high-water markの後を使う。
+
+## 2026-11-06 足回り/C620 ID確認の準備・給電が先
+- ユーザー指定で足回りへ進む。正本とC620公式guideを照合: 各ユニット内部の2台をID1/2、3ユニットで同じ1/2を再利用。ユニットIDと区別。設定手順を通信ID正本へ追記。
+- 出力OFF monitorで駆動ID1/build189f01a4 fresh、両motor rpmはnull、ID2/3/ODOM未受信。ユーザー再確認: C620動力はコンタクタ下流で、許可OFFならC620無給電。未受信をID不良の証拠にしない。今回追加励磁/回転指令/書込みなし。
+- 先にUSB監視pin9の瞬間LOWで即OFFになる問題を切分し、コンタクタ励磁維持→C620給電/LED点滅ID確認→必要個体だけID設定/電源再投入→feedback1/2確認、の順に進める。中央J101への外部5V供給での切分を提案中（ユーザー回答待ち）。J101は5V専用1GND/2+5V、24Vを入れない。物理配線変更/保護無効化は実施していない。
+- ログ`.local/firmware/tests/2026-11-06_c620-id/initial.jsonl.summary.json`。Matek2台目の詳細保留は維持。
+
+## 2026-11-06 物理非常停止→LED連動実装・コイル2回試験、USB監視faultが先行
+- ユーザー依頼で物理非常停止連携とコンタクタ励磁を実装。共通`LedSafetyLink`はpin3 HIGHでESTOP latch、OPEN/BIND/STATE20Hz、status監視/再接続、接点復帰だけでは解除なし。GPIO2/8はpin3割込みで即LOW。通常monitorは固定LOW、専用`central_safety_bench_can2`だけ既存CoilBenchを使い1boot1回/最大10秒/heartbeat150ms、回転指令なし。
+- dev.8/build81d3950b→原因記録追加dev.9/buildd8d26629をbuild/package/書込み、live HELLO/自己test0。dev.8/9 USB13群PASS、coil/LED core2host試験PASS、Matek換算4試験PASS。全host回帰は今回未実施（既知の既存drive_can警告問題は別）。本番運転状態/session統合ではない。
+- 2回ともarm ACKでmotor_en1だが次の100ms状態までにreason4（電源fault）でOFF。dev.9 `coil_fault_bits=1`（pin9 USB監視のみ）/fault_at11537ms、pin3開放は13804msの状態で観測。よって非常停止より先に監視faultが止めている。**励磁中の非常停止遮断試験は未完了**。USB fault瞬間LOWの原因（実電源過渡/監視ノイズ等）は未確定、電源断と断定しない。ユーザー確認でロジック給電はUSBだけ。
+- dev.8はpin3開放16304ms→LED active12/16404ms、解除29404ms後もmotor_en0/LED12維持。ユーザー「確認できた」、dev.9も「おした」と報告、開放→LED12を確認。表示反応と再励磁なしは確認できたが、主接点/負荷遮断・割込み遅延の実測はない。
+- 現在dev.9/coil_used=true/許可OFF、LED赤2連点滅維持。ID1 STATEのみfresh取得時あり、ID2/3/ODOMは未再確認。Matek2台目は68ジャンパ済み申告、個別検出は保留。
+- 証拠`.local/firmware/tests/2026-11-06_safety-led/`、候補dev.8/9 `output/firmware/releases/`、個体台帳`.local/firmware/deployments/2026-11-06_safety-led/current.json`。portable CURRENTは元dev.4のまま。次: USB/5Vとpin9過渡・コンタクタ給電の切分→励磁中の非常停止遮断再試験→足回り接続/出力OFF通信→本番許可統合/低出力動作試験。
+
+## 2026-11-06 LED非常停止表示を試験
+- ユーザー依頼で中央monitor dev.7/build0053c030をbuild/package/書込み、live版一致/selftest0/motor_en0。`led_estop_display`明示要求でCAN2 OPEN/BIND/ESTOP-only STATEを送り、node6 STATUSのactive12/session/sequence1/ESTOP latch一致でconfirmed=true。
+- USB13群PASS/decode error0。赤2連点滅は通信断後も保持。目視はユーザー確認待ち、物理非常停止回路との連携/解除は未実施。駆動許可/回転要求なし、LED自身の追加書込みなし。Matek2台目は詳細保留を維持。
+- 証拠`.local/firmware/tests/2026-11-06_led-estop/`、候補`output/firmware/releases/central-usb-monitor-0.1.0-dev.7/`。次は目視結果、必要時の明示表示解除、本番非常停止連携。portable CURRENTは旧検証済みdev.4のまま。
+
+## 2026-11-06 Matek再接続後の応答再確認
+- ユーザーの再確認依頼でscan: 0x45 ACK、0x44/0x41 NACK。2台個別応答は未確認。motor_en0/selftest0。ログ`.local/firmware/tests/2026-11-06_power-led/two-matek-reconnected.jsonl.summary.json`。
+- 次は2台目の給電表示/5V確認、電源OFF後に2台目のみ接続してaddressを切分。68ジャンパ済みというユーザー報告を維持し、NACKから故障とは断定しない。
+
+## 2026-11-06 Matek2台目address設定の訂正・接続待ち
+- ユーザーが2台目は既に68(0x44)へジャンパ済みと報告。以前の「未変更/2台とも0x45」は未確認の推定だったため撤回。ジャンパ再変更は要求しない。
+- 再scanでは0x45 ACK/0x44・0x41 NACKだが、2台目は切離し後で、ユーザーが接続したら連絡する予定。未接続時のNACKを故障や設定不良の根拠にしない。
+- 次: 接続完了連絡後に0x44/0x45の個別ACKを確認、必要なら電源再投入/給電/ジャンパ導通を切分。証拠`.local/firmware/tests/2026-11-06_power-led/address-recheck.jsonl.summary.json`。
+
+## 2026-11-06 Matek電圧電流とCAN2 LEDの応答確認
+- ユーザー訂正でLEDはCAN3ではなく**CAN2**。Matek同address2台のうち2台目I2Cをユーザーが外し、1台で測定。2台目address変更TODOは維持。
+- 中央monitor dev.6/build01498113をbuild/package/Teensy書込み、live HELLO版一致/selftest0/motor_en0。`power_read`でTI ID/CONFIG/ADC/VSHUNT/VBUSを設定変更なしで読み、INA228(5449/2281)、continuous ADCを識別。公称200µΩで換算。20回のbus電圧22.13848〜22.14453V（平均22.14175V）、電流-0.01875〜+0.01094A（平均-0.00359A）。ゼロ近傍の読取り、実負荷電流/精度/逆接続損傷なしの保証ではない。
+- `led_probe`を追加しClassic CAN2のnode6へOPEN、nonce一致CHALLENGEを2回受信。BIND/STATE/EVENTなし、表示変更なし、LED自体の書込みなし。駆動3枚/ODOMはfresh未取得のままで、全機通信PASSではない。
+- USB13群PASS/decode error0、INA228/238の換算・符号・range・invalidのhost4試験PASS。実機新ビルドのFlash全読戻しは未実施。portable CURRENTは元dev.4を維持し、実機dev.6と区別。
+- 候補`output/firmware/releases/central-usb-monitor-0.1.0-dev.6/`、raw`.local/firmware/tests/2026-11-06_power-led/`、個体台帳`.local/firmware/deployments/2026-11-06_power-led/current.json`。次: 測定値のテスター/既知負荷比較、LED本番状態連携、駆動/ODOM再受信。Matek2台目のaddress変更/個別読取りは保留。
+
+## 2026-11-06 Matek 2台の個別確認をTODOへ
+- ユーザー申告: 同じI2C-INA-BMを同一I2Cバスに2台接続。2台目のaddress jumperは未変更。ユーザー指定でこの作業をTODOとして保留。
+- TODO: 全給電を外して2台目のみaddressを68(0x44)へ変更、1台目69(0x45)と区別し、再通電後に両addressのACKを個別確認。その後に識別register/電圧電流読取りを確認する。
+- 現状の0x45 ACKは少なくとも1台の応答を示すだけで、2台とも正常・逆接続損傷なしとは判断しない。今回追加書込み/配線変更なし。
+
+## 2026-11-06 Matek配線修正後のI2C応答確認
+- ユーザーがMatek側4pin逆接続を報告後、配線修正済みと連絡。中央monitor dev.5/build6f97f0b2から再診断し、I2C0 **0x45 ACK/status0**を確認。0x44/0x41はNACK。motor_en0/selftest0、追加書込みなし。
+- 証拠`.local/firmware/tests/2026-11-06_matek-i2c/after-wiring-fix.jsonl.summary.json`。通信応答は復旧したが、型番register/電圧電流値/精度や逆接続による損傷の有無は未検証。次は識別と測定register読取り。
+
+## 2026-11-06 mini PCからMatek I2C応答診断
+- 中央monitorにaddress-only `i2c_probe`を追加。I2C0 SDA18/SCL19/100kHz、資料の0x45/0x44/0x41のみを確認。レジスター設定変更なし、GPIO2/8 LOW固定。ホストに`--i2c-probe`とsummary保存を追加。
+- Teensy platform6.0.0/framework1.162.0/GCC15.2.1をmini PCへ導入、PJRC公式00-teensy.rulesをユーザーが初回導入。dev.5/build6f97f0b2をbuild/package/書込み、実行後HELLO版一致/selftest0/motor_en0、USB13群PASS。SWD全Flash読戻しは未実施。
+- ユーザーがMatek給電なしと報告（数値未報告）。現行資料ではUSB給電にTeensy VUSB→J102引出しが必要。実装有無未確認。JP501/502はI2C pull-up、JP505はGPIO給電選択でJ501の電源スイッチではない。
+- **I2Cは2回とも3addressすべてNACK(status2)**。Matekの検出/電圧電流読取り成功ではない。駆動3枚とODOMもfresh未取得でCAN再検証未完。次はJ501給電とGND/SDA/SCL配線・実装を確認（原因未確定）。
+- 候補`output/firmware/releases/central-usb-monitor-0.1.0-dev.5/`、raw `.local/firmware/tests/2026-11-06_matek-i2c/`、個体台帳`.local/firmware/deployments/2026-11-06_matek-i2c/current.json`。Git portable CURRENTは旧検証済みdev.4のまま、実機現版と区別する。
+
 ## 2026-11-05 mini PC引継ぎ用ソース・portable releaseを整理（最新）
 - Git保存対象をfirmware/central_firmware/USB tools/関連仕様とLinux手順へ整理。`docs/software/MINIPC_FIRMWARE_HANDOFF.md`と`firmware/releases/CURRENT.json`を入口に追加。駆動0.3.0-dev.3/中央monitor0.1.0-dev.4/ODOM0.1.0-dev.3/LED0.1.0-dev.3の元HEX/BINをhash照合してportable配布へ抽出。ELF/MAP・個体Flash/原点・生ログは含めない。
 - .gitattributesでshのLFとrelease byte列保持を指定。元の検証済みimageと別OS/toolchainの再buildを同一と扱わず、新変更の配布ではdev番号とartifact hashを更新する。Windowsの未commitハード/CADは別作業として保持。実機にはこの引継ぎ作業による追加書込みなし。

@@ -175,3 +175,8 @@
 
 - LED CANノード現行回路・正式部品表・検査: [LED_CAN_NODE_CIRCUIT_2026-10-22.md](electrical/LED_CAN_NODE_CIRCUIT_2026-10-22.md)。寸法は後決め、配線前。
 - LED CANノード50×30mmユーザー配置の配線・検査: [LED_ROUTING_USER_LAYOUT_2026-10-23.md](electrical/LED_ROUTING_USER_LAYOUT_2026-10-23.md)。未配線/等価性/電気的DRC0、シルク等180件残。
+
+## ファイル管理と公開
+
+- [ファイル管理・公開ルール](FILE_MANAGEMENT.md): 保存先、命名、mini PCのローカル情報、端末切替。
+- [公開前チェックリスト](checklists/PUBLIC_RELEASE_CHECKLIST.md): 配布対象、権利、履歴、manifest、検証範囲。

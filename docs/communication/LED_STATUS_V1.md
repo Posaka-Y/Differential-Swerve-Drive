@@ -124,3 +124,13 @@ STATEのESTOPは次の描画更新で反映。周期受信で位相を毎回リ�
 - ユーザー報告: この交互点灯で約0.04A。計器/測定点/供給電圧は未記録。全白や他表示の最大消費電流とは区別。
 - 保存先: `output/firmware/releases/led-v1-0.1.0-dev.1/` と `led-v1-0.1.0-dev.2/`。前版を上書きしない。
 - hostテストは途中版PASS。最終の起動timeout周回ラッチ・交互区画の追加テストはWindowsアプリケーション制御によるnative exeブロックで未実行。ARMビルドと実機試験は別記録。
+
+## 2026-11-06 mini PCからの応答確認
+
+ユーザーが接続先をCAN2と訂正。中央monitor dev.6（出力禁止）のClassic CAN2からOPEN→nonce一致CHALLENGEを2回確認。BIND/STATE/EVENTは送らず表示を変えていない。LED自身の追加書込みなし、build識別と目視/長時間検証は今回未実施。証拠はfirmware/PROGRESS.md。
+
+2026-11-06追加: ユーザー依頼で中央monitor dev.7からESTOP表示を送信し、STATUSのactive12/session/sequence/ESTOP latch一致を確認。通信途絶後も赤2連点滅を保持する仕様。目視確認は未報告、物理非常停止入力との連携は未実装。モーター出力許可なし。
+
+2026-11-06物理入力連携: 中央dev.8/9でTeensy pin3のループ開放を自動検出し、CAN2へESTOP STATEを継続送信。解除のみではLED ESTOP latchを解除せず、明示コイル開始受理時に解除する。ユーザー押下とactive12応答・目視報告を確認。USB監視faultが先にコイル許可を落としたため、励磁中の非常停止遮断試験は未完了（firmware/PROGRESS.md参照）。
+
+2026-11-06追加ユーザー指定: 物理非常停止だけでなく、中央Teensyがコンタクタ許可をOFFにした場合も同じID12の赤2連点滅を表示・保持する。dev.12で10秒試験期限→GPIO2 OFF→active12を確認。停止原因の詳細は中央ログで区別する。
