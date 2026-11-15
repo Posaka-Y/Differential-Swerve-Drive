@@ -66,3 +66,22 @@ WindowsはCDCのCOMポート（番号は環境依存）を使う。A0再送な�
 
 本番boot/epoch handshake、軌道補間・C620局所制御との結合、中央側の運転許可、停止統合。
 ジグを外してから速度/角度の符号と追従を検証する。現在版の保存/監視完了を実走検証済みと扱わない。
+
+## 2026-11-06 継続校正：制御版＋Teensy経由（実装・ビルド済み、実機未検証）
+
+`drive-closed-0.3.0-dev.4`にも同じARM/COMMIT/RESULTを実装。中央は
+`central-usb-monitor-0.1.0-dev.18`からUSB専用要求をCAN3へ中継する。
+制御版を使うため、以後の原点設定にcommission専用ファームへの交換を要求しない。
+旧dev.3には保存endpointがない。今回ID1/2は更新していない。
+
+- INFO flagsのbit2を「closed版の原点保存対応」に追加。bit0は現時点の保存前提成立、bit1は校正済み。既存commission版はbit2なしのまま。
+- 停止中/発行電流0・AMT fresh10ms未満・5ms間隔40sample/195ms以上・幅2count以内、CRC正常/page空き、購読lease150ms未満、対象boot一致を要求。C620がfreshなら両rotor±19rpm以内。C620無給電を許すが、制御電源のみ・モーター用24V OFF・ジグ固定を作業前提とする。24V実測の代替にはしない。
+- ARM成立で駆動のSTART/UPDATE/制御設定を起動中ロックし、C620 TX保留を取消・以後のC620指令送信を停止。未給電C620のACK失敗で校正ARMを取消し続けることを避ける。このロックは失効/保存失敗でも自動解除しない。
+- ARM窓500ms。重複ARMで延長せず取消。COMMITでは候補±1countを再確認し、Flash操作前に保存試行を消費する。1boot1保存試行、失敗も再試行しない。lease切れ/中央CAN error/STOPでARM取消。回転開始は原点ジグ取外し後の明示的な再起動・別工程。
+- boot journal/原点pageの配置・CRC/24byteレコードは従来どおり。原点再保存は空きslotへ追記し、自動消去しない。page満杯/CRC異常は拒否する。
+
+USB要求・CLI・中央の電源ロックは[Teensyモニター仕様](TEENSY_USB_MONITOR_V1.md#2026-11-06-teensy経由の原点設定dev18)を参照。
+保存成功応答・Flash読戻し・再起動後原点保持は別々に検証して個体台帳へ残す。
+
+### 2026-11-07 現3バス搭載機での校正用中央
+`central_calibration_monitor`はCAN1 ODOM/CAN3駆動を使い、LED送信を無効化した出力禁止env。現LED接続先CAN2への通常表示監視は別工程。候補中央dev.21でID3へのboot-bound保存1回、Flash CRC読戻し、SWD再起動後の原点保持まで確認。個体値/Flashは.local/、結果入口はfirmware/PROGRESS.md。

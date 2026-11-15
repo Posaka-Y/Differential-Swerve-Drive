@@ -1,5 +1,8 @@
 # ソフトウェア設計ガイド
 
+2026-11-06: [バッテリー監視の実装・USB仕様](../communication/BATTERY_MONITOR_V1.md)。dev.4書込み確認、0x45実測あり・0x44未応答、未校正。
+
+
 端末を移して開発を続ける場合は[mini PC引継ぎ](MINIPC_FIRMWARE_HANDOFF.md)。検証済みHEX/BINは`firmware/releases/CURRENT.json`、個体Flash/生ログはGit外に保持する。
 
 Teensyの最初のUSB/CAN統合は[出力禁止モニター](../communication/TEENSY_USB_MONITOR_V1.md)。実機benchは駆動CAN3・ODOM CAN2、モーター電源LOW固定。USB入力診断と本番の走行許可を区別する。
@@ -53,3 +56,5 @@ Sim-to-Realでは同じ制御core・通信codec・状態機械を使い、時計
 - [アーキテクチャ決定事項](../ARCHITECTURE_DECISIONS.md): 決定理由と変更履歴。
 - [プロジェクト進捗](../../PROGRESS.md): 作業状況・次の作業。公開用概要とは別。
 - 検討票: 決定前の論点。正本と矛盾する場合は正本を優先。
+
+- [CANable暫定手動運転](../communication/CANABLE_RC_V2_BENCH.md): 独立RC bench、既存v2軌道/COMMITと共通core。中央電源/ODOMなし、実機到達点はfirmware/PROGRESS参照。

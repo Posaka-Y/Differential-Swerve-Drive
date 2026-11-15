@@ -43,6 +43,14 @@ int main(void){
     /* all defined bit priorities */
     bind(&s,4100);unsigned ids[]={12,10,8,11,9,7,13,4,15,3,2};
     for(unsigned i=0;i<11;++i){assert(state(&s,4110+i,i+1,0x7FFU&~((1U<<i)-1),50,0));assert(s.active==ids[i]);}
+    /* OFF is white breathing; ESTOP and higher priority faults dominate. */
+    assert(state(&s,4130,12,1U<<11,255,0));assert(s.active==15);
+    assert(event(&s,4131,1,14));assert(s.active==15);
+    assert(state(&s,4132,13,(1U<<11)|1,255,0));assert(s.active==12);
+    assert(state(&s,4133,14,(1U<<11)|(1U<<1),255,0));assert(s.active==10);
+    assert(state(&s,4134,15,(1U<<11)|(1U<<10),255,0));assert(s.active==15);
+    assert(state(&s,4135,16,0,255,0));assert(s.active==0);
+    led_tick(&s,4635);assert(s.active==11);
     /* wrap-safe timeout */
     led_init(&s,0xFFFFFF00U);bind(&s,0xFFFFFF10U);assert(state(&s,0xFFFFFF12U,1,0,50,0));
     led_tick(&s,0xFFFFFF12U+499U);assert(s.fresh);led_tick(&s,0xFFFFFF12U+500U);assert(!s.fresh);

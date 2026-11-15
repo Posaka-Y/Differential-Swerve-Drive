@@ -92,7 +92,7 @@ v1のN=12は仮のため全長と移動範囲の一致は実機確認が必要�
 | 0x686 STATUS | LED→host | 0=1、1=active表示ID、2..3 session、4..5 last_state_sequence、6=link flags、7=reject count（飽和） |
 | 0x6A6 IDENT | LED→host | 0..3 build_tag u32、4=major、5=minor、6=patch、7=profile revision |
 
-flags: bit0 ESTOP、1 MAJOR_ERROR、2 BATTERY_CRITICAL、3 COMM_LOST（中央が検出した他リンク断）、4 WARNING、5 BATTERY_LOW、6 UPDATING、7 CALIBRATING、8 UNHOMED、9 BOOTING、10 AUTO。bit11〜15予約0。
+flags: bit0 ESTOP、1 MAJOR_ERROR、2 BATTERY_CRITICAL、3 COMM_LOST（中央が検出した他リンク断）、4 WARNING、5 BATTERY_LOW、6 UPDATING、7 CALIBRATING、8 UNHOMED、9 BOOTING、10 AUTO。bit11 MOTOR_POWER_OFF（中央のコンタクタOFF指令、主接点の実測ではない。LED dev.4以降）、bit12〜15予約0。
 detailはCALIBRATING時0〜5、UPDATING時0〜100/255、不使用時0。両方立つ場合UPDATINGの解釈を優先。
 link flags: bit0 STATE_FRESH、1 ESTOP_LATCHED、2 LOCAL_TIMEOUT、3 SESSION_BOUND。sessionはhost_nonce下位16bit（0禁止）。
 OPENはsessionがboundの間は拒否。challengeは局所cycle/timeに基づき発行し200msで失効、BIND完全一致で一度だけ使用。session確立だけでは通常表示へ戻らず新STATEが必要。
@@ -134,3 +134,5 @@ STATEのESTOPは次の描画更新で反映。周期受信で位相を毎回リ�
 2026-11-06物理入力連携: 中央dev.8/9でTeensy pin3のループ開放を自動検出し、CAN2へESTOP STATEを継続送信。解除のみではLED ESTOP latchを解除せず、明示コイル開始受理時に解除する。ユーザー押下とactive12応答・目視報告を確認。USB監視faultが先にコイル許可を落としたため、励磁中の非常停止遮断試験は未完了（firmware/PROGRESS.md参照）。
 
 2026-11-06追加ユーザー指定: 物理非常停止だけでなく、中央Teensyがコンタクタ許可をOFFにした場合も同じID12の赤2連点滅を表示・保持する。dev.12で10秒試験期限→GPIO2 OFF→active12を確認。停止原因の詳細は中央ログで区別する。
+
+2026-11-07ユーザー指定で11/06のOFF指令時赤表示を変更: コンタクタON指令中は通常表示、OFF指令中はID15白い呼吸。非常停止はID12赤2連点滅を優先し、解除だけでラッチを解除せず明示的な再アームで戻す。MOTOR_POWER_OFFはP3以下・P4より上、重大エラー/通信断等は引き続き優先。旧LED dev.3はbit11を拒否するため中央とLEDを組で更新する。電池残量unknownは255を維持する。

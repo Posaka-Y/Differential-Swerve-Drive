@@ -219,6 +219,33 @@ uint32_t fdcan_protocol_status(fdcan_bus_t bus)
     return fdcan_hw[bus].regs->PSR;
 }
 
+bool fdcan_filter_rc_unit(uint8_t unit_id)
+{
+    if (unit_id < 1 || unit_id > 3) return false;
+    fdcan_registers_t *can = FDCAN1;
+    can->CCCR |= FDCAN_CCCR_INIT;
+    uint32_t guard = INIT_TIMEOUT_LOOPS;
+    while (!(can->CCCR & FDCAN_CCCR_INIT)) if (--guard == 0) return false;
+    can->CCCR |= FDCAN_CCCR_CCE;
+    volatile uint32_t *ram = msgram_base(&fdcan_hw[FDCAN_BUS_CENTRAL]);
+    /* Standard filter element: SFT[31:30]=1 dual ID, SFEC[29:27]=1 -> FIFO0,
+     * SFID1[26:16], SFID2[10:0] (RM0440 FDCAN standard message ID filter). */
+    const uint32_t pairs[4][2] = {
+        {0x010U, 0x021U},
+        {0x230U + unit_id, 0x410U + unit_id},
+        {0x430U + unit_id, 0x680U + unit_id},
+        {0x6A0U + unit_id, 0x6A0U + unit_id},
+    };
+    for (uint32_t i = 0; i < 4; ++i)
+        ram[i] = (1UL << 30) | (1UL << 27) | (pairs[i][0] << 16) | pairs[i][1];
+    /* LSS=4, non-matching std/ext rejected (ANFS=ANFE=2), remote rejected. */
+    can->RXGFC = (4UL << 16) | (2UL << 4) | (2UL << 2) | 3UL;
+    can->CCCR &= ~FDCAN_CCCR_INIT;
+    guard = INIT_TIMEOUT_LOOPS;
+    while (can->CCCR & FDCAN_CCCR_INIT) if (--guard == 0) return false;
+    return true;
+}
+
 bool fdcan_filter_central_unit(uint8_t unit_id)
 {
     if (unit_id < 1 || unit_id > 3) return false;

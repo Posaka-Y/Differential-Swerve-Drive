@@ -14,7 +14,11 @@ static uint8_t base(const LedStatus *s, uint32_t now) {
     if(!s->fresh) return (s->timed_out || now-s->boot_at>=2000U) ? 11 : 3;
     const unsigned bits[]={1,2,3,4,5,6,7,8,9,10};
     const uint8_t ids[]={10,8,11,9,7,13,4,15,3,2};
-    for(unsigned i=0;i<10;++i) if(s->flags&(1U<<bits[i])) return ids[i];
+    for(unsigned i=0;i<10;++i) {
+        if(i==8 && (s->flags&(1U<<11))) return 15;
+        if(s->flags&(1U<<bits[i])) return ids[i];
+    }
+    if(s->flags & (1U<<11)) return 15; /* power OFF: white breathing */
     return 0;
 }
 void led_init(LedStatus *s,uint32_t now) {
@@ -49,7 +53,7 @@ int led_receive(LedStatus *s,uint32_t now,uint32_t entropy,uint16_t id,const uin
     if(!s->bound || u16(d)!=s->session || !u16(d+2)) goto reject;
     if(id==0x606) {
         uint16_t seq=u16(d+2), flags=u16(d+4);
-        if(seq<=s->sequence || (flags&0xF800U) || (d[6]>100 && d[6]!=255)) goto reject;
+        if(seq<=s->sequence || (flags&0xF000U) || (d[6]>100 && d[6]!=255)) goto reject;
         if(flags&(1U<<6)) { if(d[7]>100 && d[7]!=255) goto reject; }
         else if(flags&(1U<<7)) { if(d[7]>5) goto reject; }
         else if(d[7]) goto reject;

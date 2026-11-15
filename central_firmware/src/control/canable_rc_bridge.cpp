@@ -1,0 +1,214 @@
+// C ABI for the mini PC adapter; same policy, IK and trajectory as MCU/SIL.
+#include "control/operation_controller.h"
+#include "control/swerve_coordinator.h"
+#include "control/steer_trajectory.h"
+#include <cmath>
+using namespace dsd::central;
+struct RcBridge {
+    OperationController operation;
+    CoordinatorConfig config=default_coordinator_config();
+    CoordinatorState coordinator={};
+    SteerTrajectoryState steer[3]={};
+    float destination[3]={}, wheel[3]={};
+    bool moving=false;
+    explicit RcBridge(uint64_t boot):operation(boot){operation.bind_source(boot,1);}
+    uint64_t boot=0, token=1;
+};
+namespace {
+constexpr float kSyncLeadRpm=80.0f;
+// High-response RC profile (2026-11-16 user: 3-4x). Unit FW guards are 2x these.
+constexpr float kSteerRateDps=270.0f, kSteerAccelDps2=1440.0f, kSteerJerkDps3=20000.0f;
+constexpr float kWheelAccelRpmPerS=1000.0f;
+SteerTrajectoryConfig rc_steer_config(){
+    auto cfg=default_steer_trajectory_config();cfg.max_rate_deg_per_s=kSteerRateDps;
+    cfg.max_accel_deg_per_s2=cfg.max_decel_deg_per_s2=kSteerAccelDps2;cfg.max_jerk_deg_per_s3=kSteerJerkDps3;
+    return cfg;
+}
+// Wheel scale from how far a unit lags its *current* trajectory reference
+// (not the final stick destination). Full speed within 5deg, smooth cosine
+// taper to 0 at 30deg. Applied to all wheels together so no unit is dragged.
+float alignment_scale(float reference_deg,float feedback_deg){
+    float e=std::fabs(std::remainder(reference_deg-feedback_deg,360.0f));
+    if(!std::isfinite(e)||e>=30)return 0;
+    if(e<=5)return 1;
+    return .5f+.5f*std::cos(3.14159265f*(e-5)/25);
+}
+}
+extern "C" {
+void *rc_create(uint64_t boot){auto p=new RcBridge(boot);p->boot=boot;p->config.planned_motor_rpm=469.0f;return p;}
+void rc_rebind(void *context){auto &p=*static_cast<RcBridge*>(context);p.operation.bind_source(p.boot,++p.token);}
+void rc_destroy(void *context){delete static_cast<RcBridge*>(context);}
+void rc_policy(void *context,uint32_t now,uint64_t sequence,uint32_t age,uint32_t buttons,
+               uint32_t health,uint64_t prepared,uint64_t out[4]){
+    auto &p=*static_cast<RcBridge*>(context);OperationInputs i;
+    i.input.source_boot=p.boot;i.input.connection_token=p.token;i.input.sequence=sequence;i.input.age_ms=age;
+    i.input.connected=buttons&1;i.input.options=buttons&2;i.input.circle=buttons&4;
+    i.input.r1=buttons&8;i.input.axes_neutral=buttons&16;
+    i.estop_ok=health&1;i.drives_ok=health&2;i.odometry_ok=health&4;
+    i.configuration_ok=health&8;i.motors_ready=health&16;i.stop_confirmed=health&32;i.prepared_epoch=prepared;
+    auto r=p.operation.step(now,i);
+    out[0]=(r.prepare_requested?1:0)|(r.output_permitted?2:0)|(r.track_operator?4:0)|
+        (r.start_accepted?8:0)|(r.start_rejected?16:0)|(r.motor_power_enable?32:0);
+    out[1]=r.epoch;out[2]=static_cast<uint64_t>(r.state);out[3]=static_cast<uint64_t>(r.reason);
+}
+void rc_seed(void *context,const float angles[3]){
+    auto &p=*static_cast<RcBridge*>(context);reset_coordinator_state(&p.coordinator);
+    p.moving=false;
+    for(int j=0;j<3;++j){reset_steer_trajectory(&p.steer[j],angles[j]);p.destination[j]=angles[j];p.wheel[j]=0;}
+}
+int rc_targets(void *context,float vx,float vy,float omega,const float feedback[6],float dt,float out[12]){
+    auto &p=*static_cast<RcBridge*>(context);ModuleFeedback f[3];
+    for(int j=0;j<3;++j)f[j]={feedback[j],feedback[j+3],true};
+    CoordinatorOutput targets;
+    if(!coordinate_twist(p.config,{vx,vy,omega},{0,0,0},f,&p.coordinator,&targets))return 0;
+    const auto cfg=rc_steer_config();
+    bool zero=std::fabs(vx)+std::fabs(vy)+std::fabs(omega)<.00001f;
+    float scale=1;
+    for(int j=0;j<3;++j){
+        if(!zero)p.destination[j]=targets.modules[j].steer_unwrapped_deg;
+        else if(p.moving){p.destination[j]=p.steer[j].position_unwrapped_deg;reset_steer_trajectory(&p.steer[j],p.destination[j]);}
+        if(!advance_steer_trajectory(cfg,p.destination[j],dt,&p.steer[j]))return 0;
+        const float s=alignment_scale(p.steer[j].position_unwrapped_deg,feedback[j]);
+        if(s<scale)scale=s;
+    }
+    for(int j=0;j<3;++j){
+        // Project the IK wheel speed onto where the steer reference points now,
+        // so a module still rotating toward its destination does not push sideways.
+        const float lag=std::remainder(p.destination[j]-p.steer[j].position_unwrapped_deg,360.0f);
+        const float along=std::fabs(lag)>=90?0:std::cos(lag*3.14159265f/180);
+        float goal=zero?0:targets.modules[j].wheel_rpm*scale*along;
+        const float max_wheel_rpm=469.0f*32.0f/11.0f;
+        if(goal>max_wheel_rpm)goal=max_wheel_rpm;
+        if(goal<-max_wheel_rpm)goal=-max_wheel_rpm;
+        float delta=goal-p.wheel[j],limit=kWheelAccelRpmPerS*dt;
+        p.wheel[j]+=delta>limit?limit:(delta<-limit?-limit:delta);
+        out[j*4]=p.steer[j].position_unwrapped_deg;out[j*4+1]=p.steer[j].rate_deg_per_s;
+        out[j*4+2]=p.steer[j].accel_deg_per_s2;out[j*4+3]=p.wheel[j];
+    }
+    p.moving=!zero;
+    return 1;
+}
+int rc_parallel_targets(void *context,float wheel,float angle,uint32_t track,uint32_t mask,
+                        const float feedback[6],float dt,float out[12]){
+    if(!std::isfinite(wheel)||!std::isfinite(angle)||std::fabs(angle)>90||!(dt>0)||dt>.03f||!mask||(mask&~7u))return 0;
+    auto &p=*static_cast<RcBridge*>(context);
+    const auto cfg=rc_steer_config();
+    float scale=1,available=469.0f*32.0f/11.0f;
+    for(int j=0;j<3;++j){
+        if(!std::isfinite(feedback[j])||!p.steer[j].initialized)return 0;
+        if(track){
+            p.destination[j]=angle+360.0f*std::floor((p.steer[j].position_unwrapped_deg-angle)/360.0f+.5f);
+            const int steps=static_cast<int>(std::ceil(dt/.005f));
+            for(int k=0;k<steps;++k)
+                if(!advance_steer_trajectory(cfg,p.destination[j],dt/steps,&p.steer[j]))return 0;
+        }else{
+            p.destination[j]=p.steer[j].position_unwrapped_deg;
+            reset_steer_trajectory(&p.steer[j],p.destination[j]);
+        }
+        if(mask&(1u<<j)){
+            const float s=alignment_scale(p.steer[j].position_unwrapped_deg,feedback[j]);
+            if(s<scale)scale=s;
+            float budget=(469.0f-std::fabs(p.steer[j].rate_deg_per_s/6.0f)/(8.0f/11.0f))*(32.0f/11.0f);
+            if(budget<available)available=budget;
+        }
+    }
+    // Parallel steer drives every wheel along one body heading, so the units'
+    // references must also agree with each other. Each unit only tracking its
+    // *own* reference is not enough: trajectories start from each unit's actual
+    // angle, and dev11 ground r01 drove ID2 65deg off the others for ~1.8s.
+    // The references sweep together during normal steering (spread 0), so this
+    // does not block steering while travelling.
+    if(track){
+        int first=-1;
+        for(int j=0;j<3;++j){
+            if(!(mask&(1u<<j)))continue;
+            if(first<0){first=j;continue;}
+            const float s=alignment_scale(p.steer[j].position_unwrapped_deg,
+                                          p.steer[first].position_unwrapped_deg);
+            if(s<scale)scale=s;
+        }
+    }
+    float goal=track?wheel*scale:0;
+    if(goal>available)goal=available;
+    if(goal<-available)goal=-available;
+    // Slowest-wheel sync (ADR: synchronize to the slowest module). All wheels
+    // share one body speed in parallel steer, so a weak/high-friction unit
+    // (ID2, dev11 ground r01) is dragged when the others run ahead. The target
+    // may lead the slowest wheel's measured speed by at most kSyncLeadRpm in
+    // the commanded direction; deceleration is never limited.
+    if(goal!=0){
+        const float dir=goal>0?1.0f:-1.0f;
+        float slowest=1e9f;
+        for(int j=0;j<3;++j){
+            if(!(mask&(1u<<j)))continue;
+            const float a=std::isfinite(feedback[j+3])?feedback[j+3]*dir:0.0f;
+            if(a<slowest)slowest=a;
+        }
+        const float cap=(slowest>0?slowest:0)+kSyncLeadRpm;
+        if(goal*dir>cap)goal=dir*cap;
+    }
+    for(int j=0;j<3;++j){
+        float delta=goal-p.wheel[j],limit=kWheelAccelRpmPerS*dt;
+        p.wheel[j]+=delta>limit?limit:(delta<-limit?-limit:delta);
+        out[4*j]=p.steer[j].position_unwrapped_deg;out[4*j+1]=p.steer[j].rate_deg_per_s;
+        out[4*j+2]=p.steer[j].accel_deg_per_s2;out[4*j+3]=p.wheel[j];
+    }
+    return 1;
+}
+
+// In-place rotation. heading[j] is each unit's CCW tangent heading in the body
+// frame (deg); wheel_rpm is the signed tangential wheel speed (+ = CCW body
+// rotation). Each unit takes heading or heading+180 (wheel sign flipped),
+// whichever is nearer its current reference. Wheels are gated on every unit's
+// *actual* angle reaching its own destination (a posture change, unlike the
+// parallel sweep) and synchronized to the slowest wheel.
+int rc_spin_targets(void *context,float wheel_rpm,const float heading[3],uint32_t track,uint32_t mask,
+                    const float feedback[6],float dt,float out[12]){
+    if(!std::isfinite(wheel_rpm)||!(dt>0)||dt>.03f||!mask||(mask&~7u))return 0;
+    auto &p=*static_cast<RcBridge*>(context);
+    const auto cfg=rc_steer_config();
+    float scale=1,flip[3]={1,1,1};
+    for(int j=0;j<3;++j){
+        if(!std::isfinite(feedback[j])||!std::isfinite(heading[j])||!p.steer[j].initialized)return 0;
+        if(track){
+            const float cur=p.steer[j].position_unwrapped_deg;
+            float d=cur+std::remainder(heading[j]-cur,360.0f);
+            if(std::fabs(d-cur)>90){d+=d>cur?-180.0f:180.0f;flip[j]=-1;}
+            p.destination[j]=d;
+            const int steps=static_cast<int>(std::ceil(dt/.005f));
+            for(int k=0;k<steps;++k)
+                if(!advance_steer_trajectory(cfg,p.destination[j],dt/steps,&p.steer[j]))return 0;
+        }else{
+            p.destination[j]=p.steer[j].position_unwrapped_deg;
+            reset_steer_trajectory(&p.steer[j],p.destination[j]);
+        }
+        if(mask&(1u<<j)){
+            const float s=alignment_scale(p.destination[j],feedback[j]);
+            if(s<scale)scale=s;
+        }
+    }
+    float goal=track?wheel_rpm*scale:0;
+    const float max_wheel_rpm=469.0f*32.0f/11.0f;
+    if(goal>max_wheel_rpm)goal=max_wheel_rpm;
+    if(goal<-max_wheel_rpm)goal=-max_wheel_rpm;
+    if(goal!=0){
+        const float dir=goal>0?1.0f:-1.0f;
+        float slowest=1e9f;
+        for(int j=0;j<3;++j){
+            if(!(mask&(1u<<j)))continue;
+            const float a=std::isfinite(feedback[j+3])?feedback[j+3]*flip[j]*dir:0.0f;
+            if(a<slowest)slowest=a;
+        }
+        const float cap=(slowest>0?slowest:0)+kSyncLeadRpm;
+        if(goal*dir>cap)goal=dir*cap;
+    }
+    for(int j=0;j<3;++j){
+        float delta=goal*flip[j]-p.wheel[j],limit=kWheelAccelRpmPerS*dt;
+        p.wheel[j]+=delta>limit?limit:(delta<-limit?-limit:delta);
+        out[4*j]=p.steer[j].position_unwrapped_deg;out[4*j+1]=p.steer[j].rate_deg_per_s;
+        out[4*j+2]=p.steer[j].accel_deg_per_s2;out[4*j+3]=p.wheel[j];
+    }
+    return 1;
+}
+
+}

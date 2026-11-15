@@ -42,6 +42,21 @@ class MapperSafetyTest(unittest.TestCase):
         self.mapper = DualSenseMapper(config)
         self.mapper.set_connected(True, device_path="test", device_name="DualSense")
 
+    def test_dpad_does_not_change_neutral_and_clears_on_disconnect(self):
+        self.mapper.update_axis(ecodes.ABS_HAT0Y, -1, -1, 1)
+        state = self.mapper.snapshot()
+        self.assertEqual(state.dpad_y, -1)
+        self.assertTrue(state.neutral)
+        self.mapper.update_axis(ecodes.ABS_HAT0Y, 1, -1, 1)
+        self.assertEqual(self.mapper.snapshot().dpad_y, 1)
+        self.mapper.update_axis(ecodes.ABS_HAT0X, 1, -1, 1)
+        state = self.mapper.snapshot()
+        self.assertEqual(state.dpad_x, 1)
+        self.assertTrue(state.neutral)
+        self.mapper.set_connected(False)
+        self.assertEqual(self.mapper.snapshot().dpad_y, 0)
+        self.assertEqual(self.mapper.snapshot().dpad_x, 0)
+
     def test_sticks_cannot_command_without_deadman(self):
         self.mapper.update_axis(ecodes.ABS_Y, 0)
         self.mapper.update_axis(ecodes.ABS_X, 255)

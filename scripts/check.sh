@@ -1,0 +1,44 @@
+#!/usr/bin/env sh
+# One-shot local verification (Linux / mini PC). Builds nothing that is flashed.
+#   scripts/check.sh            host tests + Python tests + ARM debug build
+#   scripts/check.sh --no-arm   skip the cross build (no arm-none-eabi-gcc needed)
+# Exit status is non-zero if any step fails; a summary is printed at the end.
+set -u
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+arm=1
+for arg in "$@"; do
+  case "$arg" in
+    --no-arm) arm=0 ;;
+    *) echo "Usage: $0 [--no-arm]" >&2; exit 2 ;;
+  esac
+done
+generator=""
+command -v ninja >/dev/null 2>&1 && generator="-G Ninja"
+python="$root/.venv/bin/python"
+[ -x "$python" ] || python=python3
+
+failed=""
+step() {
+  name=$1; shift
+  printf '\n=== %s ===\n' "$name"
+  if "$@"; then echo "--- $name: PASS"; else echo "--- $name: FAIL"; failed="$failed $name"; fi
+}
+central() {
+  # shellcheck disable=SC2086
+  cmake -S "$root/central_firmware" -B "$root/central_firmware/build/host-check" $generator >/dev/null &&
+  cmake --build "$root/central_firmware/build/host-check" &&
+  ctest --test-dir "$root/central_firmware/build/host-check" --output-on-failure
+}
+python_tests() {
+  (cd "$root/tools/linux" && "$python" -m unittest test_canable_rc test_dualsense_control test_rc_timing test_analyze_rc_units)
+}
+arm_build() { "$root/firmware/scripts/build.sh" debug; }
+
+step firmware-host "$root/firmware/scripts/test-host.sh"
+step central-host central
+step python python_tests
+[ "$arm" = 1 ] && step firmware-arm arm_build
+
+printf '\n'
+if [ -n "$failed" ]; then echo "CHECK FAILED:$failed"; exit 1; fi
+echo "CHECK PASS"

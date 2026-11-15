@@ -1,15 +1,23 @@
 // USB/CAN diagnosis. Optional bounded coil bench; never a motion TX API.
 #include <Arduino.h>
 #include <Wire.h>
+#include <EEPROM.h>
 #include <ArduinoJson.h>
 #include <FlexCAN_T4.h>
 #include <math.h>
 #include "protocol/monitor_codec.h"
 #include "control/coil_bench.h"
+#include "control/jig_calibration.h"
 #include "control/fault_input.h"
 #include "control/led_safety_link.h"
 #ifndef MONITOR_COIL_BENCH
 #define MONITOR_COIL_BENCH 0
+#endif
+#ifndef MONITOR_ODOM_ONLY
+#define MONITOR_ODOM_ONLY 0
+#endif
+#if MONITOR_ODOM_ONLY && MONITOR_COIL_BENCH
+#error ODOM-only monitor cannot enable coil bench
 #endif
 
 using namespace dsd::monitor;
@@ -34,6 +42,8 @@ struct Drive {
     uint32_t tag=0,tag_at=0;
     uint32_t rx_count=0,rx_at=0,rx_seq=0,rx_max_gap=0;
     bool tag_seen=false;
+    uint64_t calibration_boot=0;uint32_t boot_at=0;
+    uint16_t calibration_raw=65535;uint8_t calibration_flags=0;
 } units[3];
 constexpr uint32_t sensor_ids[]={0x304,0x314,0x324,0x344,0x354};
 constexpr uint8_t sensor_kinds[]={1,2,3,5,6};
@@ -51,6 +61,24 @@ uint32_t probe_at=0;bool probe_open=false,probe_seen=false;
 double probe_vx=0,probe_vy=0,probe_w=0;
 bool probe_neutral=false,probe_r1=false,probe_options=false,probe_circle=false;
 
+JigCalibration calibration;
+uint64_t calibration_epoch=0,calibration_request=0;
+uint16_t calibration_zero=65535,calibration_sequence=0;
+uint8_t calibration_result=255,calibration_result_flags=0;
+// EEPROM bytes 0..31 reserved for two boot-generation records. No per-command writes.
+static void initCalibrationEpoch() {
+    struct Record {uint64_t value,inverse;} slots[2],verify;
+    EEPROM.get(0,slots[0]);EEPROM.get(16,slots[1]);
+    uint64_t latest=0;int index=-1;bool erased=true;
+    for(int i=0;i<2;++i){
+        if(slots[i].value!=UINT64_MAX||slots[i].inverse!=UINT64_MAX)erased=false;
+        if(slots[i].value&&slots[i].value!=UINT64_MAX&&slots[i].inverse==~slots[i].value&&slots[i].value>latest){latest=slots[i].value;index=i;}
+    }
+    if((index<0&&!erased)||latest>=UINT64_MAX-1)return;
+    Record next{latest+1,~(latest+1)};int address=index==0?16:0;
+    EEPROM.put(address,next);EEPROM.get(address,verify);
+    if(verify.value==next.value&&verify.inverse==next.inverse)calibration_epoch=next.value;
+}
 CoilBench coil_gate(150,300000);
 LedSafetyLink led_safety;
 volatile bool estop_irq=false;
@@ -74,7 +102,7 @@ static void updateSafety(uint32_t now) {
     bool usb_fault=usb_fault_qualified(usb_fault_low,micros(),usb_fault_fall_us,usb_fault_max_width_us);
     uint8_t faults=(usb_fault?1:0)|(digitalRead(32)==LOW?2:0)|(selftest_bits?4:0);
     if(was_active&&faults&&!coil_fault_bits){coil_fault_bits=faults;coil_fault_at=now;}
-    bool enabled=coil_gate.update(now,loop_ok,bool(Serial),faults==0,MONITOR_COIL_BENCH&&coil_arm,coil_stop);
+    bool enabled=coil_gate.update(now,loop_ok,bool(Serial),faults==0,MONITOR_COIL_BENCH&&coil_arm&&!calibration.locked,coil_stop);
     coil_arm=false;coil_stop=false;
     led_safety.observe(loop_ok,!was_active&&enabled,was_active&&!enabled);
     noInterrupts();
@@ -83,6 +111,9 @@ static void updateSafety(uint32_t now) {
     interrupts();
 }
 static void updateLedSafety(uint32_t now) {
+#ifdef MONITOR_LED_DISABLED
+    return; // Calibration diagnostic: no LED ownership on the sensor bus.
+#endif
     LedSafetyLink::Frame frame;
     if(!led_safety.next(now,frame))return;
     if(FLEXCAN_get_code(FLEXCANb_MBn_CS(MONITOR_SENSOR_DEVICE,9))!=FLEXCAN_MB_CODE_TX_INACTIVE)return;
@@ -131,6 +162,36 @@ static bool readPowerRegister(uint8_t reg,uint8_t bytes,uint32_t &value) {
     if(Wire.requestFrom(uint8_t(0x45),bytes)!=bytes)return false;
     value=0;while(bytes--)value=(value<<8)|Wire.read();return true;
 }
+static bool calibrationSafe() {
+    return calibration_epoch&&bool(Serial)&&fd_ready&&!selftest_bits&&!coil_gate.active&&
+        !coil_arm&&digitalRead(2)==LOW&&digitalRead(8)==LOW;
+}
+static bool calibrationTarget(unsigned id,uint64_t boot,uint32_t now) {
+    if(id<1||id>3)return false;
+    const auto &u=units[id-1];
+    return u.calibration_boot==boot&&boot&&now-u.boot_at<300&&u.tag_seen&&
+        now-u.tag_at<300&&(u.calibration_flags&5)==5&&u.rx_count&&now-u.rx_at<50&&u.stream.fresh()&&now-u.stream.at<50&&
+        u.stream.sequence==u.rx_seq&&
+        u64(u.data+16)==boot&&!(u16(u.data+56)&1);
+}
+static bool sendCalibration(unsigned id,bool commit,uint64_t boot) {
+    if(MONITOR_ODOM_ONLY)return false;
+    // Do not enqueue Flash requests behind subscriptions; reject a busy mailbox.
+    CANFD_message_t tx{};tx.id=(commit?0x6c0:0x6b0)+id;tx.edl=true;tx.brs=true;tx.len=8;tx.seq=true;
+    sensor_put64(tx.buf,boot);return drives.write(MB13,tx);
+}
+static void emitCalibration(const char *request,unsigned id) {
+    JsonDocument out;out["v"]=1;out["type"]="calibration_status";out["request"]=request;
+    out["unit_id"]=id;put64(out.as<JsonObject>(),"central_boot",calibration_epoch);
+    const auto &u=units[id-1];put64(out.as<JsonObject>(),"node_boot",u.calibration_boot);
+    out["ready"]=calibrationSafe()&&calibrationTarget(id,u.calibration_boot,millis());
+    out["raw"]=u.calibration_raw;out["info_flags"]=u.calibration_flags;
+    out["phase"]=(unsigned)calibration.phase;out["active_unit"]=calibration.unit;
+    put64(out.as<JsonObject>(),"arm_request",calibration.token);
+    out["result"]=calibration_result;out["result_flags"]=calibration_result_flags;
+    out["saved_zero"]=calibration_zero;out["calibration_sequence"]=calibration_sequence;
+    out["power_locked"]=calibration.locked;out["motor_en"]=digitalRead(2);publish(out);
+}
 static void receiveLine(uint32_t now) {
     JsonDocument doc;Reader reader{line,used,0};
     auto err=deserializeJson(doc,reader,DeserializationOption::NestingLimit(3));
@@ -143,19 +204,45 @@ static void receiveLine(uint32_t now) {
     if(!doc["type"].is<const char*>()){fail(request,"BAD_TYPE");return;}
     JsonString kind=doc["type"].as<JsonString>();if(kind.size()!=strlen(kind.c_str())){fail(request,"BAD_TYPE");return;}
     const char *type=kind.c_str();
+    if(MONITOR_ODOM_ONLY&&strcmp(type,"hello")&&strcmp(type,"monitor_reset")&&strcmp(type,"stop")) {
+        fail(request,"ODOM_MONITOR_ONLY");return;
+    }
     const char *const basic[]={"v","type","request"};
     if(!strcmp(type,"hello")) {
         if(!fields(doc.as<JsonObjectConst>(),basic,3)){fail(request,"UNKNOWN_FIELD");return;}
         JsonDocument out;out["v"]=1;out["type"]="hello";out["request"]=request;
-        out["protocol"]="host-usb/1-monitor";out["fw"]="central-usb-monitor-0.1.0-dev.15";
+        out["protocol"]="host-usb/1-monitor";out["fw"]="central-usb-monitor-0.1.0-dev.21";
         out["build"]=build_tag;out["purpose"]=MONITOR_COIL_BENCH?"coil_only_bench":"output_disabled";out["coil_bench_capable"]=bool(MONITOR_COIL_BENCH);
+        out["calibration_capable"]=calibration_epoch!=0;
+        out["odom_only"]=bool(MONITOR_ODOM_ONLY);
         out["motion_capable"]=false;out["max_line_bytes"]=768;out["input_timeout_ms"]=150;
         out["source"]="diagnostic_probe";out["motor_en"]=digitalRead(2);out["selftest"]=selftest_bits;
         out["sensor_can"]=MONITOR_SENSOR_BUS;out["monitor_generation"]=monitor_generation;
         publish(out);return;
     }
+    if(!strcmp(type,"calibration_status")||!strcmp(type,"calibration_arm")||!strcmp(type,"calibration_commit")) {
+        const char *const allowed[]={"v","type","request","unit_id","central_boot","node_boot","arm_request","jig_fixed","motor_power_off"};
+        if(!fields(doc.as<JsonObjectConst>(),allowed,9)||!doc["unit_id"].is<unsigned>()) {fail(request,"BAD_CALIBRATION_FIELDS");return;}
+        unsigned id=doc["unit_id"];if(id<1||id>3){fail(request,"BAD_UNIT");return;}
+        if(!strcmp(type,"calibration_status")){emitCalibration(request,id);return;}
+        uint64_t epoch,boot;
+        if(!parseHex(doc["central_boot"],epoch)||epoch!=calibration_epoch||
+           !parseHex(doc["node_boot"],boot)||!doc["jig_fixed"].is<bool>()||!doc["jig_fixed"].as<bool>()||
+           !doc["motor_power_off"].is<bool>()||!doc["motor_power_off"].as<bool>()) {fail(request,"CALIBRATION_CONFIRMATION_REQUIRED");return;}
+        if(request_number<=calibration_request){fail(request,"OLD_CALIBRATION_REQUEST");return;}
+        calibration_request=request_number;
+        bool safe=calibrationSafe()&&calibrationTarget(id,boot,now);
+        bool commit=!strcmp(type,"calibration_commit");uint64_t armRequest=0;
+        if(commit&&!parseHex(doc["arm_request"],armRequest)){fail(request,"BAD_ARM_REQUEST");return;}
+        bool accepted=commit?calibration.commit(now,id,boot,armRequest,safe):calibration.arm(now,id,boot,request_number,safe);
+        if(!accepted){fail(request,"CALIBRATION_NOT_READY");return;}
+        if(!commit){calibration_result=255;calibration_result_flags=0;calibration_zero=65535;calibration_sequence=0;}
+        if(!sendCalibration(id,commit,boot)){calibration.cancel();fail(request,"CALIBRATION_TX_FAILED");return;}
+        reply("ack",request,commit?"CALIBRATION_COMMIT_SENT":"CALIBRATION_ARM_SENT");return;
+    }
     if(!strcmp(type,"coil_heartbeat")||!strcmp(type,"coil_arm")||!strcmp(type,"coil_stop")) {
         if(!MONITOR_COIL_BENCH){fail(request,"OUTPUT_DISABLED");return;}
+        if(calibration.locked){fail(request,"CALIBRATION_POWER_LOCKED");return;}
         if(!fields(doc.as<JsonObjectConst>(),basic,3)){fail(request,"UNKNOWN_FIELD");return;}
         if(request_number<=coil_request){fail(request,"OLD_COIL_REQUEST");return;}
         coil_request=request_number;
@@ -205,7 +292,7 @@ static void receiveLine(uint32_t now) {
             sub_sequence=doc["subscription_after"];
         }
         if(monitor_generation==UINT32_MAX){fail(request,"GENERATION_EXHAUSTED");return;}
-        ++monitor_generation;
+        calibration.cancel();++monitor_generation;
         for(auto &unit:units)unit=Drive();for(auto &sensor:sensors)sensor=Sensor();
         odom_ident_seen=false;probe_open=false;
         reply("ack",request,"MONITOR_RESET");return;
@@ -240,7 +327,7 @@ static void receiveLine(uint32_t now) {
         probe_circle=doc["circle"];probe_neutral=doc["neutral"];
         reply("ack",request,"PROBE_ACCEPTED");return;
     }
-    if(!strcmp(type,"stop")) {probe_open=false;coil_stop=true;updateSafety(millis());reply("ack",request,"ALREADY_OUTPUT_DISABLED");return;}
+    if(!strcmp(type,"stop")) {calibration.cancel();probe_open=false;coil_stop=true;updateSafety(millis());reply("ack",request,"ALREADY_OUTPUT_DISABLED");return;}
     if(!strcmp(type,"input")||!strcmp(type,"start")||!strcmp(type,"config")||!strcmp(type,"mode")) {fail(request,"OUTPUT_DISABLED");return;}
     fail(request,"UNKNOWN_TYPE");
 }
@@ -300,13 +387,26 @@ static void onDrive(const CANFD_message_t &fd) {
         if(fd.flags.extended||!fd.edl||!fd.brs){++bad_fd;return;}
         if(fd.id>=0x2b1&&fd.id<=0x2b3&&fd.len==64) {
             Drive &unit=units[fd.id-0x2b1];
+            if(calibration.unit==fd.id-0x2b0&&u64(fd.buf+16)!=calibration.boot)calibration.cancel();
             if(unit.rx_count&&now-unit.rx_at>unit.rx_max_gap)unit.rx_max_gap=now-unit.rx_at;
             ++unit.rx_count;unit.rx_at=now;unit.rx_seq=u32(fd.buf+24);
             if(unit.stream.accept(u64(fd.buf+16),u32(fd.buf+24),now))memcpy(unit.data,fd.buf,64);
         } else if(fd.id>=0x6d1&&fd.id<=0x6d3&&fd.len==8) {
             unsigned i=fd.id-0x6d1;if(fd.buf[6]!=i+1){++bad_fd;return;}
             units[i].tag=u32(fd.buf);units[i].tag_at=now;units[i].tag_seen=true;
-        } else if(!(fd.id>=0x6e1&&fd.id<=0x6e3&&fd.len==8))++unknown_fd;
+            units[i].calibration_raw=u16(fd.buf+4);units[i].calibration_flags=fd.buf[7];
+        } else if(fd.id>=0x6e1&&fd.id<=0x6e3&&fd.len==8) {
+            auto &u=units[fd.id-0x6e1];uint64_t boot=u64(fd.buf);
+            if(calibration.unit==fd.id-0x6e0&&calibration.boot!=boot)calibration.cancel();
+            u.calibration_boot=boot;u.boot_at=now;
+        } else if(fd.id>=0x6f1&&fd.id<=0x6f3&&fd.len==8) {
+            unsigned id=fd.id-0x6f0;
+            if(id==calibration.unit){
+                calibration_zero=u16(fd.buf);calibration_result_flags=fd.buf[4];
+                calibration_result=fd.buf[5];calibration_sequence=u16(fd.buf+6);
+                calibration.result(id,fd.buf[4],fd.buf[5]);
+            }
+        } else ++unknown_fd;
 }
 static void onSensor(const CAN_message_t &frame) {
         const uint32_t now=millis();
@@ -373,9 +473,11 @@ void setup() {
     usb_fault_fall_us=micros();usb_fault_low=digitalRead(9)==LOW;
     attachInterrupt(digitalPinToInterrupt(9),usbFaultInterrupt,CHANGE);
     NVIC_SET_PRIORITY(IRQ_GPIO6789,0); // physical ESTOP precedes CAN/USB service
-    Wire.begin();Wire.setClock(100000);
+    if(!MONITOR_ODOM_ONLY){Wire.begin();Wire.setClock(100000);}
     hex32(MONITOR_BUILD_TAG,build_tag);
+    if(!MONITOR_ODOM_ONLY)initCalibrationEpoch();
     selftest_bits=selftest()|(sensor_codec_selftest()<<16);Serial.begin(115200);
+#if !MONITOR_ODOM_ONLY
     drives.begin();CANFD_timings_t timing;timing.clock=CLK_24MHz;timing.baudrate=1000000;timing.baudrateFD=2000000;timing.sample=75;
     fd_ready=drives.setBaudRate(timing);drives.setRegions(64);drives.setMBFilter(REJECT_ALL);
     for(unsigned i=0;i<9;++i) {auto mb=static_cast<FLEXCAN_MAILBOX>(i);drives.setMB(mb,RX,STD);
@@ -384,6 +486,7 @@ void setup() {
     drives.setMB(MB13,TX,STD);
     drives.onReceive(onDrive);drives.events();
     for(unsigned i=0;i<9;++i)drives.enableMBInterrupt(static_cast<FLEXCAN_MAILBOX>(i));
+#endif
     odom.begin();odom.setBaudRate(1000000);odom.enableFIFO();odom.setMB(MB8,TX,STD);odom.setMB(MB9,TX,STD);
     odom.setFIFOFilter(REJECT_ALL);
     for(unsigned i=0;i<5;++i)odom.setFIFOFilter(i,sensor_ids[i],STD);
@@ -392,19 +495,22 @@ void setup() {
 }
 void loop() {
     uint32_t now=millis();updateSafety(now);digitalWrite(7,now%1000<100);
-    pollUsb(now);updateSafety(millis());pollCan(now);subscribe(millis());now=millis();updateSafety(now);updateLedSafety(now);
+    calibration.poll(now,calibrationSafe());
+    pollUsb(now);updateSafety(millis());pollCan(now);
+    if(calibration.unit&&units[calibration.unit-1].calibration_boot!=calibration.boot)calibration.cancel();subscribe(millis());now=millis();updateSafety(now);if(!MONITOR_ODOM_ONLY)updateLedSafety(now);
     static uint32_t census_at=0;
     if(now-census_at>=1000){census_at=now;emitCensus();}
     static uint32_t state_at=0,health_at=0;
     if(now-state_at>=20) {state_at=now;for(unsigned i=0;i<3;++i)emitDrive(i,now);emitOdom(now);}
     if(now-health_at>=100) {
         health_at=now;JsonDocument doc;JsonObject out=doc.to<JsonObject>();out["v"]=1;out["type"]="central_state";
-        out["fw"]="central-usb-monitor-0.1.0-dev.15";out["build"]=build_tag;out["ms"]=now;out["state"]=MONITOR_COIL_BENCH?(coil_gate.active?"COIL_BENCH_ACTIVE":"COIL_BENCH_OFF"):"OUTPUT_DISABLED";
+        out["fw"]="central-usb-monitor-0.1.0-dev.21";out["build"]=build_tag;out["ms"]=now;out["state"]=MONITOR_COIL_BENCH?(coil_gate.active?"COIL_BENCH_ACTIVE":"COIL_BENCH_OFF"):"OUTPUT_DISABLED";
         out["motor_en"]=digitalRead(2);out["status_r"]=digitalRead(8);out["output_permitted"]=false;out["selftest"]=selftest_bits;
         out["can3_ready"]=fd_ready;out["bad_fd"]=bad_fd;out["unknown_fd"]=unknown_fd;out["bad_classic"]=bad_classic;out["can_overruns"]=can_overrun;
         out["sensor_can"]=MONITOR_SENSOR_BUS;out["monitor_generation"]=monitor_generation;
         out["sensor_can_ecr"]=FLEXCANb_ECR(MONITOR_SENSOR_DEVICE);out["sensor_can_esr1"]=FLEXCANb_ESR1(MONITOR_SENSOR_DEVICE);
-        out["drive_can_ecr"]=FLEXCANb_ECR(CAN3);out["drive_can_esr1"]=FLEXCANb_ESR1(CAN3);
+        out["odom_only"]=bool(MONITOR_ODOM_ONLY);
+        out["drive_can_ecr"]=MONITOR_ODOM_ONLY?0:FLEXCANb_ECR(CAN3);out["drive_can_esr1"]=MONITOR_ODOM_ONLY?0:FLEXCANb_ESR1(CAN3);
         out["can_tx_failed"]=tx_failed;out["subscription_seq"]=sub_sequence;out["usb_dropped"]=usb_dropped;out["usb_errors"]=usb_errors;
         out["led_estop_latched"]=led_safety.estop_latched;out["led_fresh"]=led_safety.fresh(now);
         out["led_active_display"]=led_safety.active_display;out["led_rx"]=led_safety.received;

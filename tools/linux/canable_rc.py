@@ -1,0 +1,479 @@
+#!/usr/bin/env python3
+"""CANable manual bench adapter; default is output-disabled monitoring.
+
+--run requires --external-power-bench: central power/ESTOP/ODOM are absent from
+this temporary topology. Physical motor power is controlled externally.
+"""
+import argparse
+import sys
+import ctypes as ct
+import json
+import math
+import select
+import signal
+import struct
+import time
+from pathlib import Path
+from dataclasses import replace
+import can
+from can.interfaces.slcan import slcanBus
+from dualsense_control import ControlConfig, DualSenseMapper, DualSenseReader, response_curve
+from rc_timing import TimingTrace, TimedLog, AsyncWriter
+
+ROOT = Path(__file__).resolve().parents[2]
+STATE = struct.Struct('<QQQIIIiiiiiHHI')
+
+class SpeedLimiter:
+    """Command limit: D-pad right +10%, left -10% per new press (10-100%, start 20%).
+    Keys already held at connection do not change it."""
+    def __init__(self):
+        self.percent = 20
+        self.released = False
+    def update(self, connected, dpad_x):
+        if not connected:
+            self.released = False
+        elif dpad_x == 0:
+            self.released = True
+        elif self.released:
+            self.percent = max(10, min(100, self.percent + (10 if dpad_x > 0 else -10)))
+            self.released = False
+        return self.percent / 100.0
+
+WHEEL_MAX_RPM = 469.0 * 32.0 / 11.0
+LINEAR_MAX_MPS = WHEEL_MAX_RPM * 2.0 * math.pi * .0325 / 60.0
+
+class ParallelMapper(DualSenseMapper):
+    """Left X = common steer angle, right Y = travel speed, right X = in-place spin."""
+    def snapshot(self, *, now=None):
+        base=super().snapshot(now=now)
+        def axis(name):
+            raw=self._axes[name];value=max(0.0,(abs(raw)-self.config.stick_deadzone)/(1-self.config.stick_deadzone))
+            return response_curve(math.copysign(value,raw),self.config.stick_linear_mix)
+        x=axis('left_x');y=axis('right_y');rx=axis('right_x')
+        return replace(base,left_x=x,right_x=rx,right_y=y,neutral=base.connected and x==0 and y==0 and rx==0,
+                       vx_mps=0.0,vy_mps=0.0,omega_rad_s=0.0)
+
+class PolledReader(DualSenseReader):
+    """Fresh samples require a live evdev ioctl, including at neutral."""
+    def __init__(self):
+        super().__init__(ParallelMapper(ControlConfig(minimum_speed_scale=1.0, max_linear_speed_mps=LINEAR_MAX_MPS, max_angular_speed_rad_s=LINEAR_MAX_MPS/.25)))
+        self.generation = 0
+    def _initialize_from_device(self, device):
+        self.generation += 1
+        super()._initialize_from_device(device)
+    def _read_device(self, device):
+        while not self._stop.is_set():
+            ready, _, _ = select.select([device.fd], [], [], .02)
+            if ready:
+                # ioctl below supplies one atomic application sample; drain events.
+                for _ in device.read():
+                    pass
+            DualSenseReader._initialize_from_device(self, device)
+            self._stop.wait(.005)
+
+class Bridge:
+    def __init__(self, boot):
+        self.lib = ct.CDLL(str(ROOT/'central_firmware/build/canable-rc/libcanable_rc_bridge.so'))
+        self.lib.rc_create.argtypes=[ct.c_uint64]; self.lib.rc_create.restype=ct.c_void_p
+        self.lib.rc_destroy.argtypes=[ct.c_void_p]; self.lib.rc_rebind.argtypes=[ct.c_void_p]
+        self.lib.rc_seed.argtypes=[ct.c_void_p,ct.POINTER(ct.c_float)]
+        self.lib.rc_policy.argtypes=[ct.c_void_p,ct.c_uint32,ct.c_uint64,ct.c_uint32,ct.c_uint32,ct.c_uint32,ct.c_uint64,ct.POINTER(ct.c_uint64)]
+        self.lib.rc_targets.argtypes=[ct.c_void_p,ct.c_float,ct.c_float,ct.c_float,ct.POINTER(ct.c_float),ct.c_float,ct.POINTER(ct.c_float)]
+        self.lib.rc_parallel_targets.argtypes=[ct.c_void_p,ct.c_float,ct.c_float,ct.c_uint32,ct.c_uint32,ct.POINTER(ct.c_float),ct.c_float,ct.POINTER(ct.c_float)]
+        self.lib.rc_spin_targets.argtypes=[ct.c_void_p,ct.c_float,ct.POINTER(ct.c_float),ct.c_uint32,ct.c_uint32,ct.POINTER(ct.c_float),ct.c_float,ct.POINTER(ct.c_float)]
+        self.context=self.lib.rc_create(boot)
+    def seed(self, angles): self.lib.rc_seed(self.context,(ct.c_float*3)(*angles))
+    def policy(self, now, sequence, age, buttons, health, prepared):
+        out=(ct.c_uint64*4)(); self.lib.rc_policy(self.context,now,sequence,age,buttons,health,prepared,out); return list(out)
+    def targets(self, twist, feedback, dt):
+        out=(ct.c_float*12)()
+        if not self.lib.rc_targets(self.context,*twist,(ct.c_float*6)(*feedback),dt,out): raise RuntimeError('IK/trajectory rejected')
+        return [list(out)[i*4:i*4+4] for i in range(3)]
+    def parallel(self, wheel, angle, track, units, feedback, dt):
+        out=(ct.c_float*12)();mask=sum(1<<(u-1) for u in units)
+        if not self.lib.rc_parallel_targets(self.context,wheel,angle,int(track),mask,(ct.c_float*6)(*feedback),dt,out):raise RuntimeError('Parallel trajectory rejected')
+        return [list(out)[i*4:i*4+4] for i in range(3)]
+    def spin(self, wheel, headings, track, units, feedback, dt):
+        out=(ct.c_float*12)();mask=sum(1<<(u-1) for u in units)
+        if not self.lib.rc_spin_targets(self.context,wheel,(ct.c_float*3)(*headings),int(track),mask,(ct.c_float*6)(*feedback),dt,out):raise RuntimeError('Spin trajectory rejected')
+        return [list(out)[i*4:i*4+4] for i in range(3)]
+    def close(self): self.lib.rc_destroy(self.context)
+
+class DriveMode:
+    """Right stick Y travels (parallel steer), right stick X spins in place.
+
+    Both live on one physical stick, so the request comes from the dominant
+    axis with hysteresis: from parallel, spin is requested once |X| >= ENGAGE
+    and |X| >= |Y| (within 45deg of horizontal: a right thumb pushing left
+    arcs up-left; dev12 r02 "left does not spin"); from spin, parallel is
+    requested only when |Y| >= ENGAGE and |Y| >= LEAVE_DOMINANCE x |X|.
+    Small/ambiguous input keeps the mode, left stick X asks for parallel. A
+    changed request must persist DWELL_S and every wheel must be below
+    SLOW_RPM before the posture changes (dev12 r01: 13 spin sessions <0.4s).
+    """
+    SLOW_RPM=15.0;ENGAGE=0.3;LEAVE_DOMINANCE=2.0;DWELL_S=0.15
+    def __init__(self):self.mode='parallel';self._want=None;self._since=None
+    def request(self, left_x, right_x, right_y):
+        ax,ay=abs(right_x),abs(right_y)
+        if abs(left_x)>=self.ENGAGE:return 'parallel'
+        if self.mode=='spin':
+            if ay>=self.ENGAGE and ay>=self.LEAVE_DOMINANCE*ax:return 'parallel'
+            return 'spin'
+        if ax>=self.ENGAGE and ax>=ay:return 'spin'
+        return 'parallel'
+    def update(self, left_x, right_x, right_y, wheel_speeds, now):
+        want=self.request(left_x,right_x,right_y)
+        if want==self.mode:self._want=None;self._since=None;return self.mode
+        if want!=self._want:self._want=want;self._since=now
+        if now-self._since>=self.DWELL_S and all(abs(w)<self.SLOW_RPM for w in wheel_speeds):
+            self.mode=want;self._want=None;self._since=None
+        return self.mode
+    @property
+    def pending(self):
+        return self._want
+
+def decode_can_health(d):
+    """0x2E0+id payload (see firmware/include/control/can_health.h)."""
+    f=d[7]
+    return dict(central_tec=d[0],central_rec=d[1],c620_tec=d[2],c620_rec=d[3],
+                central_busoff=d[4],c620_busoff=d[5],central_tec_max=d[6],
+                central_bo=bool(f&1),central_ep=bool(f&2),central_ew=bool(f&4),
+                c620_bo=bool(f&8),c620_ep=bool(f&16),c620_ew=bool(f&32),c620_tec_max_ge128=bool(f&64))
+
+def frame(ident, data):
+    return can.Message(arbitration_id=ident,is_extended_id=False,is_fd=True,bitrate_switch=True,data=data,check=True)
+
+def next_boot():
+    # Persist before CAN use; a backward clock cannot reuse a host boot.
+    import fcntl
+    path=ROOT/'.local/firmware/config/canable-rc-host-boot';path.parent.mkdir(parents=True,exist_ok=True)
+    with path.open('a+') as f:
+        fcntl.flock(f,fcntl.LOCK_EX);f.seek(0);old=int(f.read() or 0)
+        value=max(old+1,time.time_ns());f.seek(0);f.truncate();f.write(str(value));f.flush()
+        import os
+        os.fsync(f.fileno())
+    return value
+
+def reserve_subscription_counter():
+    import fcntl, os
+    path=ROOT/'.local/firmware/config/canable-rc-subscription-counter';path.parent.mkdir(parents=True,exist_ok=True)
+    with path.open('a+') as f:
+        fcntl.flock(f,fcntl.LOCK_EX);f.seek(0);old=int(f.read() or 0)
+        start=max(old+1,int(time.time())+100000);limit=start+100000
+        if limit>=0xffffffff:raise RuntimeError('Diagnostic counter exhausted; explicit node reset required')
+        f.seek(0);f.truncate();f.write(str(limit));f.flush();os.fsync(f.fileno())
+    return start,limit
+
+class ApplyWatch:
+    """Windowed health instead of per-cycle acknowledgement (dev6 streaming).
+
+    A sequence counts as applied by a unit once its STATE.applied_sequence reaches
+    it. Single lost frames are tolerated (node holds the segment end); only when
+    some sequence sent >= LIMIT ago is still unapplied by a unit do we stop all.
+    The node's own 50ms COMMIT lease stops that unit earlier regardless.
+    """
+    LIMIT=.150
+    def __init__(self):self.sent=[];self.applied={}
+    def reset(self):self.sent.clear();self.applied.clear()
+    def record_sent(self, sequence, now):
+        self.sent.append((now,sequence))
+        if len(self.sent)>256:del self.sent[:-256]
+    def confirm(self, unit, sequence):
+        if sequence>self.applied.get(unit,0):self.applied[unit]=sequence
+    def check(self, units, now):
+        for at,sequence in self.sent:
+            if now-at<self.LIMIT:break
+            lagging=[u for u in units if self.applied.get(u,0)<sequence]
+            if lagging:raise RuntimeError(f'ID{lagging} applied sequence stalled >= {self.LIMIT*1000:.0f}ms')
+        # Everything older than the window has been confirmed; forget it.
+        while self.sent and now-self.sent[0][0]>=self.LIMIT and all(self.applied.get(u,0)>=self.sent[0][1] for u in units):
+            self.sent.pop(0)
+
+class BufferedSlcanBus(slcanBus):
+    """Read USB CDC chunks; retain the existing python-can SLCAN codec."""
+    def _read(self, timeout):
+        deadline=None if timeout is None else time.monotonic()+timeout
+        while True:
+            ends=[n for n in (self._buffer.find(b'\r'),self._buffer.find(b'\x07')) if n>=0]
+            if ends:
+                n=min(ends)+1;line=bytes(self._buffer[:n]);del self._buffer[:n]
+                return line.decode('ascii')
+            if len(self._buffer)>8192:raise RuntimeError('Invalid SLCAN line length')
+            data=self.serialPortOrig.read(max(1,min(8192,self.serialPortOrig.in_waiting)))
+            if data:self._buffer.extend(data)
+            elif deadline is not None and time.monotonic()>=deadline:return None
+
+class Link:
+    def __init__(self, port, units, tag, log):
+        timing=can.BitTimingFd.from_sample_point(f_clock=80000000,nom_bitrate=1000000,nom_sample_point=80,data_bitrate=2000000,data_sample_point=75)
+        self.bus=BufferedSlcanBus(channel=port,timing=timing,sleep_after_open=.1,timeout=.001)
+        self.bus.close();self.bus._write('A0');self.bus._write('M0');self.bus.open()
+        self.units=units;self.tag=int(tag,16);self.log=log;self.can_health={}
+        self.watch=ApplyWatch();self.session=None;self.states={};self.hello={};self.ready={};self.boots={};self.hb,self.hb_limit=reserve_subscription_counter();self.at=0
+    def send(self, ident, data):
+        self.bus.send(frame(ident,data),timeout=.02)
+        self.log.write(json.dumps(dict(t=time.monotonic(),tx_id=hex(ident),data=bytes(data).hex()))+'\n')
+    def stop(self):
+        for u in self.units:
+            try:self.send(0x680+u,b'')
+            except Exception:pass
+    def poll(self, wait=0, predicate=None):
+        until=time.monotonic()+wait
+        for _ in range(1000):
+            now=time.monotonic()
+            if now-self.at>=.05:
+                self.hb+=1
+                if self.hb>=self.hb_limit:raise RuntimeError('Subscription counter exhausted')
+                for u in self.units:self.send(0x6a0+u,b'JG1\x01'+struct.pack('<I',self.hb))
+                self.at=now
+            m=self.bus.recv(max(0,min(.002,until-now)))
+            if m is None:
+                if now>=until:return
+                continue
+            if m.is_error_frame:raise RuntimeError('CAN error frame')
+            if m.is_extended_id or m.is_remote_frame or not m.is_fd or not m.bitrate_switch:continue
+            d=bytes(m.data);ident=m.arbitration_id
+            if ident-0x2b0 in self.units and len(d)==64:
+                u=ident-0x2b0;v=STATE.unpack(d)
+                if u in self.boots and self.boots[u]!=v[2]:raise RuntimeError(f'ID{u} restarted; restart operator process')
+                old=self.states.get(u)
+                if old and v[3]<=old[1][3]:continue
+                self.boots[u]=v[2];self.states[u]=(now,v)
+                if self.session==(v[0],v[1]):self.watch.confirm(u,v[4])
+            elif ident-0x400 in self.units and len(d)==32:
+                u=ident-0x400;boot,tag,version,caps=struct.unpack_from('<QIII',d)
+                if d[20]!=u or any(d[21:24]) or any(d[28:]) or struct.unpack_from('<I',d,24)[0]:continue
+                self.hello[u]=(boot,tag,version,caps)
+            elif ident-0x420 in self.units and len(d)==48 and not any(d[40:]):
+                v=struct.unpack_from('<QQQIIII',d);u=ident-0x420
+                self.ready[u]=(now,v)
+                if v[2]==self.boots.get(u) and self.session==(v[0],v[1]):self.watch.confirm(u,v[6])
+            elif ident-0x2d0 in self.units and len(d)==64:
+                # Preserve raw DIAG (mode current commands, motor feedback and
+                # validity) for load analysis; it does not establish health or
+                # acknowledge a trajectory.
+                pass
+            elif ident-0x2e0 in self.units and len(d)==8:
+                # CAN health (dev13+): TEC/REC, bus-off counts, error flags per bus.
+                # Logged and kept for display only; never establishes health.
+                self.can_health[ident-0x2e0]=(now,decode_can_health(d))
+            else:continue
+            self.log.write(json.dumps(dict(t=now,id=hex(ident),data=d.hex()))+'\n')
+            if predicate is not None and predicate():return
+            if now>=until:return
+        raise RuntimeError('CAN receive backlog')
+    def healthy(self):
+        now=time.monotonic()
+        for u in self.units:
+            if u not in self.states or u not in self.hello:return False
+            at,v=self.states[u];h=self.hello[u]
+            if now-at>=.10 or h!=(v[2],self.tag,2,1) or v[13] or v[12]&31!=31 or not v[11]&32:return False
+        return True
+    def ack(self, u, boot, epoch):
+        r=self.ready.get(u)
+        if not r or time.monotonic()-r[0]>=.35:return None  # READY is 10Hz + on change
+        v=r[1]
+        return v if v[:3]==(boot,epoch,self.boots.get(u)) and v[3]==epoch else None
+    def prepare(self, boot, epoch, seconds=.15):
+        """PREPARE all units; resend IDENTICAL bytes every 40ms to units not yet
+        prepared, within one fixed deadline (node never extends on duplicates)."""
+        packets={u:struct.pack('<QQQII',boot,epoch,self.boots[u],epoch,0) for u in self.units}
+        done=lambda u:(r:=self.ack(u,boot,epoch)) and r[4]&1
+        end=time.monotonic()+seconds
+        while True:
+            for u in self.units:
+                if not done(u):self.send(0x410+u,packets[u])
+            resend=min(end,time.monotonic()+.04)
+            while time.monotonic()<resend:
+                self.poll(.002,lambda:all(done(u) for u in self.units))
+                if all(done(u) for u in self.units):return
+            if time.monotonic()>=end:raise RuntimeError('PREPARE not acknowledged')
+    def wait(self, predicate, seconds=.035):
+        end=time.monotonic()+seconds
+        while time.monotonic()<end:
+            self.poll(.001,predicate)
+            if predicate():return
+        raise RuntimeError('Node acknowledgement timeout')
+    def cycle(self, boot, epoch, sequence, targets):
+        """Fire-and-forget: 3 TRAJECTORY then COMMIT, back to back, no waiting.
+
+        The PC is not a real-time master (USB-SLCAN round trip p50 6ms / max
+        15.6ms measured), so per-cycle acknowledgement is not required. A unit
+        that misses its TRAJECTORY ignores the COMMIT and holds; the next cycle
+        supersedes it. Progress is judged over a window by ApplyWatch.
+        """
+        if self.session!=(boot,epoch):self.session=(boot,epoch);self.watch.reset()
+        packets=[]
+        for u in self.units:
+            a,rate,accel,wheel=targets[u-1]
+            if not all(math.isfinite(x) for x in (a,rate,accel,wheel)):raise RuntimeError('Nonfinite target')
+            values=[round(x*1000) for x in (a,rate,accel,wheel)]
+            packets.append((0x230+u,struct.pack('<QQIIiiiiiI',boot,epoch,sequence,20000,*values,0,0)))
+        for ident,data in packets:self.send(ident,data)
+        self.send(0x021,struct.pack('<QQII',boot,epoch,sequence,int(time.monotonic()*1e6)&0xffffffff))
+        now=time.monotonic();self.watch.record_sent(sequence,now);self.watch.check(self.units,now)
+
+def front_posture(data):
+    """Schema3: ID3 jig zero faces body forward; jig zero is radial at 120deg.
+
+    Returns (front_local_deg, wheel_sign) per unit 1..3. Body angle theta maps to
+    local = front_local + theta (CCW positive for body and every unit), and wire
+    wheel rpm = wheel_sign * body wheel rpm. ID1/ID2 reach the parallel forward
+    posture through the 180deg-equivalent angle, so their wheel sign is -1.
+    The posture is fixed per unit; there is no dynamic 180deg flip.
+    """
+    if data.get('schema_version')!=3 or data.get('model')!='radial_jig_zero_front_posture':
+        raise RuntimeError('Schema3 front posture required; ID2-forward schema2 and hand offsets are rejected')
+    if data.get('reference_unit')!=3:raise RuntimeError('Expected ID3 jig zero facing body forward')
+    front=[];sign=[]
+    for u in (1,2,3):
+        f=data['front_local_deg'][str(u)];w=data['front_wheel_sign'][str(u)]
+        if isinstance(f,bool) or not isinstance(f,(int,float)) or not math.isfinite(f) or abs(f)>180:raise RuntimeError('Invalid front_local_deg')
+        if w not in (-1,1):raise RuntimeError('front_wheel_sign must be +1/-1')
+        front.append(float(f));sign.append(int(w))
+    if abs(front[2])>1e-6 or sign[2]!=1:raise RuntimeError('ID3 must define body forward with +1 wheel sign')
+    # Heading driven by +rpm at jig zero must be radial, 120deg apart.
+    heading=sorted(((-front[i]+(0 if sign[i]>0 else 180))%360) for i in range(3))
+    if any(abs(a-b)>1e-6 for a,b in zip(heading,[0,120,240])):raise RuntimeError('Front posture is not consistent with 120deg radial jig zero')
+    # Measured per-unit drive polarity (hardware fact, e.g. motor placement or
+    # mirrored bevel). The posture check above assumes identical modules; a unit
+    # whose +wheel rpm physically turns the other way is corrected here, on both
+    # command and measurement, without weakening that check. 2026-11-16: ID2=-1
+    # (user observed only ID2 rolling backward on a forward command).
+    polarity=data.get('drive_polarity',{'1':1,'2':1,'3':1})
+    for u in (1,2,3):
+        v=polarity.get(str(u),1)
+        if isinstance(v,bool) or v not in (-1,1):raise RuntimeError('drive_polarity must be +1/-1')
+        sign[u-1]*=int(v)
+    return front,sign
+
+def spin_headings(data):
+    """Body-frame CCW tangent heading per unit for in-place rotation.
+
+    Module position angle = heading of +rpm at jig zero under the schema3
+    radial model (posture sign, before measured drive polarity); tangent =
+    position + 90deg. If the radial premise were inward rather than outward,
+    every heading shifts by 180deg: the robot just spins the other way, the
+    units never fight.
+    """
+    front_posture(data)
+    return [((-float(data['front_local_deg'][str(u)])+(0 if data['front_wheel_sign'][str(u)]>0 else 180))+90.0)%360 for u in (1,2,3)]
+
+def load_alignment(path, units):
+    if any(u not in (1,2,3) for u in units):raise RuntimeError('Invalid module ID')
+    return front_posture(json.loads(Path(path).read_text()))
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--port');p.add_argument('--units',nargs='+',type=int,choices=(1,2,3),default=[3]);p.add_argument('--tag',required=True)
+    p.add_argument('--run',action='store_true');p.add_argument('--external-power-bench',action='store_true')
+    p.add_argument('--seconds',type=float,default=0);p.add_argument('--output',required=True)
+    p.add_argument('--timing-output',help='Optional timing JSON saved after CAN shutdown; never overwritten')
+    p.add_argument('--alignment',default=str(ROOT/'.local/firmware/config/canable-rc-alignment.json'))
+    a=p.parse_args()
+    if a.timing_output and Path(a.timing_output).exists():p.error('Timing output already exists')
+    if a.timing_output and Path(a.timing_output).resolve()==Path(a.output).resolve():p.error('Timing and CAN outputs must differ')
+    if a.timing_output:Path(a.timing_output).parent.mkdir(parents=True,exist_ok=True)
+    if a.run and not a.external_power_bench:p.error('--run requires explicit --external-power-bench')
+    if len(a.units)!=len(set(a.units)):p.error('Duplicate unit')
+    port=a.port or str(next(Path('/dev/serial/by-id').glob('*CANable*')))
+    path=Path(a.output);path.parent.mkdir(parents=True,exist_ok=True)
+    offsets,wheel_sign=load_alignment(a.alignment,a.units) if a.run else ([0.0]*3,[1]*3)
+    headings=spin_headings(json.loads(Path(a.alignment).read_text())) if a.run else [90.0]*3
+    drive_mode=DriveMode()
+    reader=PolledReader();limiter=SpeedLimiter();boot=next_boot();bridge=Bridge(boot)
+    trace=TimingTrace() if a.timing_output else None
+    console=AsyncWriter(sys.stdout,flush_each=True)
+    def emit_line(text,flush=True):console.write(text+'\n')
+    emit=trace.wrap('status_print',emit_line) if trace else emit_line
+    sleep=trace.wrap('loop_sleep',time.sleep) if trace else time.sleep
+    if trace:
+        reader.snapshot=trace.wrap('input_snapshot',reader.snapshot)
+        bridge.policy=trace.wrap('input_policy',bridge.policy)
+        bridge.parallel=trace.wrap('trajectory_compute',bridge.parallel)
+    targets=[[0.0]*4 for _ in range(3)]
+    reader.start();started=time.monotonic();generation=0;sample=0;epoch=0;seq=0;prepared=0;armed=False;was_active=False;last_print=0;last_step=started;stopped_since=None;steering_started=False
+    try:
+        with path.open('x') as log_file:
+            log=writer=AsyncWriter(log_file)
+            if trace:log=TimedLog(log,trace)
+            link=Link(port,a.units,a.tag,log)
+            if trace:trace.instrument_link(link)
+            try:
+                while not a.seconds or time.monotonic()-started<a.seconds:
+                    tick=time.monotonic();link.poll(.002);snap=reader.snapshot();healthy=link.healthy()
+                    old_percent=limiter.percent;speed_scale=limiter.update(snap.connected,snap.dpad_x)
+                    if limiter.percent!=old_percent:
+                        event=dict(event="speed_limit",percent=limiter.percent,wheel_limit_rpm=round(WHEEL_MAX_RPM*speed_scale))
+                        emit(json.dumps(event),flush=True);log.write(json.dumps(event)+"\n")
+                    if reader.generation!=generation:
+                        generation=reader.generation;bridge.lib.rc_rebind(bridge.context)
+                    age=round(snap.sample_age_ms) if snap.sample_age_ms is not None else 0xffffffff
+                    sample=snap.sample_sequence
+                    buttons=(1 if snap.connected else 0)|(2 if snap.options and a.run else 0)|(4 if snap.circle else 0)|(8 if snap.deadman else 0)|(16 if snap.neutral else 0)
+                    stationary=healthy and all(abs(link.states[u][1][8])<1000 and abs(link.states[u][1][7])<3000 for u in a.units)
+                    if stationary:
+                        if stopped_since is None:stopped_since=tick
+                    else:stopped_since=None
+                    health=(1|4|8)|(2|16 if healthy else 0)|(32 if stopped_since is not None and tick-stopped_since>=.1 else 0)
+                    bits,new_epoch,state,reason=bridge.policy(int(tick*1000)&0xffffffff,sample,age,buttons,health,prepared)
+                    if bits&8:
+                        epoch=new_epoch;prepared=0;armed=False;seq=0;steering_started=False
+                        angles=[link.states[u][1][6]/1000-offsets[u-1] if u in link.states else 0 for u in (1,2,3)];bridge.seed(angles);targets=[[0.0]*4 for _ in range(3)]
+                        link.prepare(boot,epoch)
+                        prepared=epoch
+                    active=bool(bits&(1|32)) and prepared==epoch and epoch!=0
+                    if active:
+                        if not healthy:raise RuntimeError('Drive lost')
+                        feedback=[link.states[u][1][6]/1000-offsets[u-1] if u in link.states else 0 for u in (1,2,3)]+[link.states[u][1][8]/1000*wheel_sign[u-1] if u in link.states else 0 for u in (1,2,3)]
+                        all_permitted=all((r:=link.ack(u,boot,epoch)) and r[4]&3==3 for u in a.units)
+                        if armed and not all_permitted:raise RuntimeError('Node permission lost')
+                        if bits&2 and all_permitted:armed=True
+                        if bits&4 and all_permitted:steering_started=True
+                        if not snap.deadman or state not in (2,3):steering_started=False
+                        tracking=steering_started and snap.deadman and all_permitted
+                        old_mode=drive_mode.mode
+                        mode=drive_mode.update(snap.left_x,snap.right_x,snap.right_y,feedback[3:]+[row[3] for row in targets],tick)
+                        if mode!=old_mode:
+                            event=dict(event='drive_mode',mode=mode);emit(json.dumps(event));log.write(json.dumps(event)+"\n")
+                        go=bits&4 and tracking
+                        log.write(json.dumps(dict(t=tick,input=dict(lx=round(snap.left_x,3),rx=round(snap.right_x,3),ry=round(snap.right_y,3),deadman=bool(snap.deadman)),mode=mode,pending=drive_mode.pending))+"\n")
+                        dt=min(.03,max(.001,tick-last_step))
+                        if mode=='spin':
+                            # Stick right = clockwise seen from above = negative CCW tangent speed.
+                            spin_rpm=-snap.right_x*WHEEL_MAX_RPM*speed_scale if go else 0.0  # small Y ignored while spinning
+                            targets=bridge.spin(spin_rpm,headings,tracking,a.units,feedback,dt)
+                        else:
+                            # While a spin request is pending, do not travel on the Y component.
+                            wheel=-snap.right_y*WHEEL_MAX_RPM*speed_scale if go and drive_mode.pending!='spin' else 0.0
+                            angle=-snap.left_x*90.0
+                            targets=bridge.parallel(wheel,angle,tracking,a.units,feedback,dt)
+                        wire_targets=[[row[0]+offsets[i],row[1],row[2],row[3]*wheel_sign[i]] for i,row in enumerate(targets)]
+                        seq+=1;link.cycle(boot,epoch,seq,wire_targets)
+                        if bits&2 and not armed:
+                            pending=[u for u in a.units if not ((r:=link.ack(u,boot,epoch)) and r[4]&2)]
+                            if pending:
+                                u=pending[0];link.send(0x430+u,struct.pack('<QQQII',boot,epoch,link.boots[u],epoch,1))
+                            # Keep zero trajectories/COMMIT flowing during permission
+                            # negotiation. OperationController owns the fixed 2s deadline;
+                            # no blocking wait or timeout extension on retries.
+                            link.poll(.002)
+                    elif was_active:
+                        link.stop();prepared=0;armed=False
+                    was_active=active;last_step=tick
+                    if tick-last_print>=.5:
+                        emit(json.dumps(dict(mode='run' if a.run else 'monitor',control='parallel_steer+spin',drive_mode=drive_mode.mode,connected=snap.connected,transport=snap.transport,input_age_ms=age,neutral=snap.neutral,healthy=healthy,state=state,reason=reason,epoch=epoch,units=a.units,armed=armed,limiter_percent=limiter.percent,wheel_limit_rpm=round(WHEEL_MAX_RPM*speed_scale))),flush=True);last_print=tick
+                    sleep(max(0,.01-(time.monotonic()-tick)))
+            finally:
+                if a.run:link.stop()
+                link.bus.shutdown()
+                writer.close()
+    finally:
+        reader.stop();bridge.close();console.close()
+        if trace:trace.save(a.timing_output)
+
+if __name__=='__main__':
+    signal.signal(signal.SIGTERM,lambda *_:(_ for _ in ()).throw(KeyboardInterrupt()))
+    try:main()
+    except KeyboardInterrupt:pass

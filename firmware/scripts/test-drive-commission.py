@@ -11,7 +11,8 @@ def main():
     if a.unit not in (1,2,3) or not 1<=a.seconds<=30:ap.error('Invalid unit/duration')
     timing=can.BitTimingFd.from_sample_point(f_clock=80000000,nom_bitrate=1000000,nom_sample_point=80,data_bitrate=2000000,data_sample_point=75)
     bus=can.Bus(interface='slcan',channel=a.port,timing=timing,sleep_after_open=.1,timeout=.01)
-    states=[];diag=[];info=None;boot=None;save_result=None;decode_errors=0;sequence_gaps=0;last_seq=None;hostseq=0;armed=False;committed=False;commit_packet=None;duplicate_tested=False;saved_cal_sequence=None;raw_values=[]
+    states=[];diag=[];info=None;boot=None;save_result=None;decode_errors=0;sequence_gaps=0;last_seq=None;hostseq=int(time.monotonic()*1000);armed=False;committed=False;commit_packet=None;duplicate_tested=False;saved_cal_sequence=None;raw_values=[]
+    if not 0<hostseq<0xfffffc00:raise RuntimeError('Subscription counter exhausted; explicit node boot required')
     path=Path(a.output);path.parent.mkdir(parents=True,exist_ok=True)
     def send(ident,data):bus.send(can.Message(arbitration_id=ident,is_extended_id=False,is_fd=True,bitrate_switch=True,data=data))
     try:

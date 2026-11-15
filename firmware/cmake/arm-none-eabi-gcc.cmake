@@ -17,3 +17,8 @@ set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
+
+# Bare-metal Cortex-M has no executable-stack concept; silence the binutils>=2.39
+# "missing .note.GNU-stack" warnings (also triggered by newlib objects) so real
+# link warnings stay visible. Does not change the generated image.
+set(CMAKE_EXE_LINKER_FLAGS_INIT "-Wl,--no-warn-execstack")

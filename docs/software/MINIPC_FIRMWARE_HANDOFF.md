@@ -1,8 +1,62 @@
 # mini PCへのファーム開発引継ぎ
 
+## 2026-11-07 最終停止・Claude引継ぎ（最優先）
+全3基はRCdev5/buildb16da510。ID1をジグ固定/24V OFF申告で再校正し、出力禁止commissionから同RC版へ復元済み。画像/原点保持とFlash校正CRCを読戻し確認、復元後の動作試験は未実施。ジグ装着・操作runner停止。
+**取付の正しいユーザー指定はID3ジグ0が機体正面、前進平行はID1時計回り60deg（局所-60）/ID2反時計回り60deg（+60）/ID3=0deg。原点は放射状120deg。**
+**現host geometryファイルと共有exampleには、誤ったID2正面モデルが残る。未修正のままRUNしない。** wheelの180deg反転補償も整理が必要。ユーザーが実装継続を止めClaudeへ移管、最後はID1のRC版復元書込みだけ指定。以後の変更/試走なし。詳細はfirmware/PROGRESS.md末尾。
+
+
+## 2026-11-07 CANable暫定RC・全3駆動へ同版導入（最新）
+**最新は全3基同版:** ID1/2/3=drive-rc0.1.0-dev.5/buildb16da510。診断購読失効で誤停止する旧処理をdev5で修正し、全3基でJG1を止めた1秒超/100COMMITの出力OFF試験PASS。全Flash退避・画像読戻し/原点保持確認済み。
+ユーザー確認した固定120deg取付を適用。ID2ジグ0degが正面、正面の局所目標はID1+120/ID2=0/ID3-120deg。旧仮正面schema1は廃止しschema2 geometryへ置換済み。実機の平行精度/回転方向は再確認待ち。全3基の新Options待機へ戻す。実際のrunner有無は次の作業開始時に確認する。
+CANable直結、DualSense Bluetooth、右stick縦=wheel前後・左stick横=3基共通舵角。Options開始/R1/○停止、方向キー↑↓速度10〜100％（初期20％）。
+全3基出力OFFのstage/COMMIT20回PASS、同時RC実動作はこの記録時点で未確認。中央電源/ESTOP入力/ODOM監視なしの外部給電bench。
+実行tools/linux/canable_rc.py、仕様[CANable暫定RC](../communication/CANABLE_RC_V2_BENCH.md)、現状/生ログはfirmware/PROGRESS.md末尾を優先。
+
+
 更新: 2026-11-06。最初にルートAGENTS.md、PROGRESS.md、firmware/PROGRESS.mdを読む。
 
-## 2026-11-06 最終保存状態・再開用（最優先）
+## 2026-11-06 I2C2台同時ACK確認（最新）
+同じI2C専用FWで0x45/0x44（68）の両方ACKを3/3確認。2台同時address応答が成立。測定レジスタ/長時間安定性は未確認。ログ.local/firmware/tests/2026-11-06_i2c-debug/both-connected、詳細firmware/PROGRESS.md。現中央Flashはi2c-debug0.1.0-dev.1/CAN無効/motor_en0、中央CAN/ID1発熱未解決・ID3原点未保存。
+
+## 2026-11-06 I2C2台目0x44応答（履歴）
+同じi2c-debug0.1.0-dev.1で2台目0x44（68）ACK3/3へ復帰、0x45/0x41はNACK。1台目0x45も前にACK3/3確認済み。2台同時接続/測定値は未確認。具体的な復帰前変更は未申告。ログ.local/firmware/tests/2026-11-06_i2c-debug/second-check-r02、詳細firmware/PROGRESS.md。中央の現Flashは以下I2C専用のまま。
+
+## 2026-11-06 I2C専用診断（現在の中央Flash）
+中央はcentral-i2c-debug0.1.0-dev.1/central_i2c_debug。GPIO2/8 LOW、CAN/SPI/ODOM/LED/通常USB monitor/校正なし。Matek接続I2C0 SDA18/SCL19/100kHz、USB pのaddress-only probeで0x45 ACK3/3、0x44/0x41 NACK。0x44は既存ジャンパ済み申告を保持。ID registerや測定値は今回未読。前回バッテリー/今回24V直流電源の条件差も申告あり。中央CAN不通/ID1 AMT222発熱は未解決、ID3原点未保存。詳細firmware/PROGRESS.md。
+
+## 2026-11-06 PC–CANable–ODOM直結10秒正常（比較基準）
+r03でODOM boot22/buildac71d16cのPOSE1000/IMU500/HEALTH/RAW/QUALITY各100block受信、全5kind欠落0/CRC等復号error0、health errors0/dropped0・pose validity63。CANable停止済み。復帰前の変更箇所は未申告で原因未確定、Teensy経路の正常確認ではない。証跡.local/firmware/tests/2026-11-06_odom-direct-r03、最終OD2購読4200100。中央dev.20、ID3原点未保存、ID1エンコーダ発熱未解決。詳細firmware/PROGRESS.md最上段。
+
+## 2026-11-06 休憩後ODOM–CANable直結を再開（履歴）
+ユーザー接続済みで再開。CANableは一度DFU認識/通常CDC不在、BOOTを外して挿し直し後b158aa7通常モードへ復帰。ODOMへClassic1Mbps OD2購読10秒/96要求を送ったが受信0、CANable停止済み。ODOMのPOWER/RUNと脱落コネクタ箇所を確認待ち。中央Flashはdev.20のまま、駆動3枚無給電の前回確認を保持。詳細firmware/PROGRESS.md最上段。
+
+## 2026-11-06 コネクタ脱落・休憩で停止（履歴）
+ユーザーが接続準備中にコネクタ脱落を報告して休憩。箇所/破損程度未確認、CANable–ODOM直結試験は未実行。現在の中央は下記dev.20、USB取得終了/追加指令なし。ID1 AMT222発熱/再発があり、駆動3枚無給電のユーザー確認を保持するが、休憩時の全枝給電断は未確認。PC共用電源を切る案内はしない。再開は脱落部の無通電確認/修復とエンコーダ発熱切分から。詳細firmware/PROGRESS.md最優先節。
+
+## 2026-11-06 ID1発熱・ODOM単独監視（現在の中央Flash）
+中央はdev.20/build9e3c5c58/central_odom_monitor。CAN1 OD2購読のみ、駆動CAN3/LED/I2C/coil/校正EEPROM無効、GPIO2/8 LOW。中央とODOMだけの給電をユーザー確認し12秒未受信。PC–CANable–ODOM直結の準備待ち。最新購読3000122、直結試験は4000000以降を準備。
+ID1 AMT222本体の異常発熱/再発あり。SWD角度は取得できたが発熱原因未確定。ユーザーが現在駆動3枚を無給電にしたと確認、再通電は切分条件を揃える。PC共用電源まで切る案内はせずロボットの枝を分離する。ID3原点未保存。詳細firmware/PROGRESS.md最上段。
+
+## 2026-11-06 CAN2 GPIO信号診断（履歴）
+中央はcentral-can2-debug0.1.0-dev.5。停止/Freeze、GPIO1 TX HIGH/GPIO0 RX入力、GPIO2/8 LOW。通常monitor/校正/LED/CAN3なし。dev.2の2秒TX切替をトランシーバ1番でユーザー実測確認。dev.4のCANable Classic入力/最終dev.5の自己TX短パルスでRX GPIOエッジ未検出。S(pin8)電圧の回答待ち。電源/導通確認済み申告を保持。dev.3のGPIO開始LOW不備は修正・当該試行除外。詳細firmware/PROGRESS.md、操作はTEENSY_USB_MONITOR_V1.md末尾。ID3原点未保存。
+
+## 2026-11-06 CAN2単独診断（履歴）
+中央はcentral-can2-debug0.1.0-dev.1/central_can2_debug。CAN2のみClassic1Mbps、GPIO1TX/GPIO0RX、GPIO2/8 LOW固定、停止/Freeze済み。内部20/20正常、CANable直結の外部送受信は双方0。USB l/e/sは診断専用で、通常monitor/校正/LED/CAN3は起動しない。次は無給電のTeensy本体信号端子–トランシーバ導通（CAN2 GPIO1→TXD1/GPIO0→RXD4）を確認。電源はユーザー正常報告済み。ID3原点未保存。詳細firmware/PROGRESS.md。
+
+## 2026-11-06 CAN3単独診断（履歴）
+中央はcentral-can3-debug0.1.0-dev.4/central_can3_debug。GPIO2/8 LOW固定、CAN3以外のCAN/LED/I2Cと通常USB monitor/校正機能なし。現在停止/Freeze済み。内部FD+BRS61/61正常、外部Classic/FD-no-BRS/FD+BRSはCANable未受信。旧dev.15でも不通を再現。ユーザーのトランシーバ給電確認済み申告を保持し、次はテスターでTXD/RXD電圧→無給電端子導通。ID3はdrive dev.4/原点未保存。詳細firmware/PROGRESS.md、診断操作TEENSY_USB_MONITOR_V1.md末尾。最新購読2000244。
+
+## 2026-11-06 CAN1監視への切替（履歴）
+中央Teensyはdev.19/build777ddaca、central_usb_monitorの出力禁止版（sensor CAN1、coil無効）へ変更。CAN1のODOMは10秒未受信、CAN3も未受信で物理経路切分中。ID3は校正対応drive dev.4/builded4c6d2c導入済み・原点未保存。以下の中央dev.18未導入/旧dev.15最終は過去記録。詳細firmware/PROGRESS.md。
+
+## 2026-11-06 継続原点設定の実装（導入待ち・最新）
+USB→Teensy→CAN3の原点ARM/COMMITを実装。候補駆動dev.4/ed4c6d2c、中央dev.18/a36af817はbuild/host試験済み、output/firmware/releasesに保存。今回SWDは対象電圧0.001601Vで未接続、Teensy USB未検出のため、新候補書込み/原点保存はしていない。ジグ装着はユーザー申告済み。再開時はモーター24V OFF・制御電源ON/Teensy USB接続から確認し、DIP3/Flash退避→候補導入→tools/usb/teensy_calibrate.py→Flash/再起動保持を検証する。詳細firmware/PROGRESS.md最上段。以下のdev.3導入は今回の校正実装前の履歴。
+
+## 2026-11-06 修復ID3への導入（履歴）
+ユーザーの修復・接続済み申告と導入依頼により、ID3のG474/512KiB/DIP3をSWD確認。全Flashは空で、全退避後に検証済みdrive-closed0.3.0-dev.3/build189f01a4を書込み、画像完全一致・起動selftest0/fault0・AMT読取り・出力OFF/電流0を確認。原点は空のまま。CAN対向/C620/動作は未検証。次は原点設定と出力禁止通信確認。詳細はfirmware/PROGRESS.md、個体記録は.local/firmware/deployments/2026-11-06_id3-repaired/。
+
+## 2026-11-06 修復前の保存状態（履歴）
 
 ユーザーがLEDテープ発熱で消灯し、取り外し時のID3との接触/スパークを報告。全ロボット電源切断を確認。その後ID3単体・電流制限5Vでread-only SWDを試したが対象電圧0.0032Vで接続不可。故障部位/MCU故障は未確定、ID3への書込み/原点再保存なし。次回は新しい基板の製作・確認から再開する。
 
@@ -105,3 +159,41 @@ CAN3のDAR修正は[原因資料](../communication/CAN3_RETRANSMISSION_FIX_2026-
 
 原点は各G474 Flashに保持済み。接続端末の変更だけで再保存する必要はない。
 Windows上の原点/Flash backup・約1分のSI snapshot等の生ログは`.local/firmware/`に残し、Gitへは公開可能な要約を送る。
+
+### 2026-11-06 CAN2直結ソフト切分け中
+バッテリー監視復元候補は `output/firmware/releases/central-battery-monitor-0.1.0-dev.4/`（build7e7bbf79、HEX SHA256 5bbd944f70d0591c2b0444d7b82b746816305a6c7b7639f82a221768e8674ae4）。ユーザー申告の現配線は中央CAN2–CANable直結。ソフト診断で中央を書換えるため、現在FlashはUSB読戻し/作業ログを優先。CANable b158aa7はLコマンド未対応、Eは累積エラー。0x44のジャンパ68設定/2台LED点灯は確認済み、再設定を前提にしない。発熱したID1を含む駆動枝は最後の申告で無給電。
+
+CANソフト診断終了後の最新: Teensyはbattery-monitor dev.4/build7e7bbf79へ復元、USB 5秒で0x45 valid26、0x44 invalid26、decode0。CANable閉局。CAN2外部全条件0、内部各CAN正常、BIT0_ERRとGPIO pulse RX無反応で外部経路が疑わしい。診断詳細は `output/firmware/tests/2026-11-06_can-software-check/REPORT.md`。ユーザーは前には送受信できていたと再強調しているので、固定的な設計誤りの断定を避け、交換/接触/給電/損傷を比較する。
+
+最新21:50ごろ: ユーザーCAN2トランシーバ交換済み。中央はCAN2 r04診断版で停止中（この時点ではbattery版未復元）、CANableは従来1台だけで閉局。内部576/576/ECR0、外部双方0、RX0が以前HIGHからLOW固定へ変化。次は通電中U311 pin4 RXDとGPIO0の状態比較。詳細はfirmware/PROGRESS.mdの交換後項。
+
+最新CAN3 r07: ユーザー直結確認後can3-new-canable.hexへ切替。Classic1MbpsでCANable240受信/中央echo235一致、双方向成立。設定切替を含むECR99があり安定性/FDは未検証。現中央はCAN3専用診断・Freeze停止/GPIO2/8 LOW、CANable閉局。詳細firmware/PROGRESS.md末尾。
+
+最新CAN1 r08: CAN1直結の外部8条件は双方0、内部576/576/ECR0。中央はcentral_can_check1診断版/Freeze停止/GPIO2・8 LOW、CANable閉局。CAN3疎通成立と区別し、次はCAN1外部経路。詳細firmware/PROGRESS.md末尾。
+
+最新CAN3再試験r11: 中央は保存can3-new-canable.hexのCAN3専用診断版、Classic1Mbps。CANable受信240、中央返信一致235。試験後停止/CANable閉局、GPIO2/8 LOW。詳細firmware/PROGRESS.md末尾。
+
+最新CAN2再試験r12: 中央は保存can2-r04.hexのCAN2専用診断版、Classic1Mbps。CANable受信0、中央受信0。試験後停止/CANable閉局、GPIO2/8 LOW。詳細firmware/PROGRESS.md末尾。
+
+最新r16: 中央は保存CAN1 r08診断HEXへ変更、Classic1Mbps8条件でCANable受信240/中央受信353。終了Freeze/CANable閉局、GPIO2/8 LOW。詳細firmware/PROGRESS.md末尾。
+
+最新r17: 中央は保存can2-r04.hexのCAN2診断版へ変更、Classic1Mbps8条件でCANable受信0/中央受信0。終了Freeze/CANable閉局、GPIO2/8 LOW。詳細firmware/PROGRESS.md末尾。
+
+最新r18: CAN2もClassic1Mbpsで双方向成立（CANable240受信/中央返信234一致）。現中央はcan2-r04診断版/Freeze停止、CANable閉局、GPIO2/8 LOW。CAN1/CAN3と合わせ各バス個別疎通は成立したが、復帰原因・安定性・同時動作・FD/BRSは未確定/未検証。詳細firmware/PROGRESS.md末尾。
+
+現配線の訂正（ユーザー確認）: 全基板搭載/接続、CAN1=ODOM、CAN2=LED、CAN3=駆動3枚。これまでのCANable試験で他基板切離しは未確認、各実基板の疎通証明ではない。現中央CAN2専用診断停止中。既存monitorはLEDとODOMが同じ選択busを共用するため現3バス監視には修正が必要。詳細firmware/PROGRESS.md末尾。
+
+最新全基板同時診断: 中央all-bus-check0.1.0-dev.1（output/firmware/releases/central-all-bus-check-0.1.0-dev.1）、15秒後active0/GPIO2・8 LOW。CAN3駆動ID1〜3のSTATE FD+BRS各約3000件、CAN1 ODOM5kind受信、CAN1/3 ECR0。CAN2 LED応答0/ECR128、次はLED経路。raw.local/firmware/tests/2026-11-06_all-bus-check/。データCRC/欠落/回転は未検証。
+
+最新r03: LED接続後、同all-bus-check dev.1の15秒で全基板同時受信成立。CAN1 ODOM5kind、CAN2 LED STATUS151/検証済150・IDENT15、CAN3駆動STATE ID1/2/3=2984/2994/2993（FD+BRS）。終了全CAN ECR0/tx_failed0/motor_en0/active0、購読9001296。現中央は専用診断版のまま停止。CRC/連番完全性/回転は未検証。raw.local/firmware/tests/2026-11-06_all-bus-check/r03.jsonl。
+
+## 2026-11-07 ID3原点設定完了（最新）
+ユーザーのジグ固定/モーター24V OFF確認でID3 raw2297をzero2297/seq1として1回保存。全Flash事前退避、原点page CRC読戻し一致、ID3 SWD再起動boot7→8後info_flags7/steer_rad0/fresh/sample_errors0。電源完全OFF→ONと回転は未試験。中央はcentral_calibration_monitor/dev.21/build8d2ca860へ変更済み、GPIO2/8 LOW/coil無効/LED送信無効/電源ロック。CAN1 ODOM/CAN3 drive監視、LED CAN2監視はこの版に含まない。購読14000000以降。個体ログ.local/firmware/tests/2026-11-07_id3-zero/、詳細firmware/PROGRESS.md末尾。
+
+最新ID3動作準備: 中央central-id3-motion0.1.0-dev.1専用固定試験版（wheel0/steer+5deg/2秒）、h heartbeat/a power/g START/s stop。初期motor_en0。ユーザー24V ON/ESTOP解除申告だが実測estop_n1、ID3 boot9/used1。trial-r01はpreflight拒否しa/g未送信、停止sのみ。動作/励磁なし。現在GPIO2/8 LOW、ID3 STOP latched、次はESTOP入力成立と既存used履歴切分。原点は保存済み2297のまま。詳細firmware/PROGRESS.md。
+
+最新ESTOP専用診断: 中央はestop_input_v2へ変更（CAN無効/GPIO2・8 LOW）。GPIO3 HIGHを3秒再現、edges0/電源faultなし。補助入力GPIO4/5はRev1で省略のため診断根拠にしない。次はLOOP_RETURN対GND_CTRL_LEDとTP401対GND_CTRLを実測。詳細firmware/PROGRESS.md。
+
+最新2026-11-07 LED連動: ユーザー指定で通常コンタクタOFF=白い呼吸、ON=通常、ESTOP=赤2連点滅へ変更。LED dev.4/build4b199493へSWD更新/読戻し一致。現中央central-id3-motion0.1.0-dev.2、GPIO2・8 LOW/START未送信、LED active15確認。ID3 boot11/reason8/used1で動作前の再準備が必要。OFF白実機確認済み、ON通常/押下赤の新版実機遷移は未試験。詳細firmware/PROGRESS.md最新節。
+
+最新ID3試行: 中央central-id3-motion0.1.0-dev.6（購読23000000以降）。a時gate_active/permit/出力GPIO2 DRは1だがpin2入力読取り0、C620 feedback invalidでg未送信。sでOFF終了、gate_used1。ID3 boot11/reason7/used1、SWDはID3接続確認済み、reset/Flash変更なし。次はGPIO2実電圧/負荷切分。詳細firmware/PROGRESS.md最新節。

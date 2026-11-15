@@ -4,7 +4,17 @@
 
 | 論点 | 決定 |
 |---|---|
-| コンタクタ停止時のLED表示 | **2026-11-06ユーザー指定:** 物理非常停止だけでなく中央Teensyのコンタクタ許可OFFも同じ赤2連点滅（ID12）へ統一し、明示開始まで保持。停止原因はログで区別。dev.12の10秒期限OFFで確認。 |
+| RC診断送信の混雑 | **2026-11-16:** RC版のDIAG送信FIFO満杯は破棄/計数、STATEは最新値を非blocking再送し連続20ms受付不能でBUS停止。実CAN異常/C620/COMMIT50ms/host150ms停止は維持。DIAG満杯即停止を実機捕捉し訂正。詳細[CANABLE_RC_V2_BENCH](communication/CANABLE_RC_V2_BENCH.md)。 |
+| ジグ原点と機体取付角 | **2026-11-07最終訂正（Codex引継ぎのユーザー指定）:** ジグ0は3輪放射状120deg、ID3ジグ0=機体正面、前進平行姿勢は局所[-60,+60,0]deg・wheel符号[-1,-1,+1]（schema3、符号/平行は実測待ち）。以下のID2正面記述は**廃止**。旧記述: **2026-11-07ユーザー確認・訂正:** 同一ジグ原点と120deg取付を座標変換に使用。ID2ジグ0deg=機体正面、ID順+120deg取付より、正面の局所目標はID1+120/ID2=0/ID3-120deg。Flash原点を保持し、3基別々の仮正面取得は廃止。共有geometry例/schema2を正とする。RCの診断JG1失効は運転COMMIT監視と分離。詳細[暫定RC](communication/CANABLE_RC_V2_BENCH.md)。 |
+| 暫定RCの平行ステア操作 | **2026-11-07ユーザー指定:** 右stick縦=前後wheel速度、左stick横=3基共通の絶対舵角±90deg。未使用2軸を中立判定から除外、後退時も180deg反転しない。開始時実角保持、手動操作後はR1保持中の左中央で正面、R1解放/○は舵角保持・減速。詳細[暫定RC](communication/CANABLE_RC_V2_BENCH.md)。 |
+| 暫定RCの応答・その場旋回 | **2026-11-16ユーザー指定:** 応答を3〜4倍（host操舵270deg/s・1440deg/s²、wheel 1000rpm/s、unit guardはその2倍）。その場旋回は右スティック横で常時、前後/舵角入力を優先し、姿勢切替は全wheel低速時のみ。個体の駆動極性（ID2=−1）は個体設定で補正。詳細[暫定RC](communication/CANABLE_RC_V2_BENCH.md)。 |
+| 暫定RC速度リミッター | **2026-11-07ユーザー指定:** 浮上試験で定格範囲の最大まで選べるよう、方向キー→/←（2026-11-16ユーザー指定で↑/↓から変更）で10〜100％を10ポイント刻み（起動20％）。RC固有120rpm制限を外し、モーター469rpmに対応するwheel約1364rpmまで指令。電流4000raw・世代/通信/センサー停止を維持。詳細[暫定RC](communication/CANABLE_RC_V2_BENCH.md)。 |
+| CANable暫定RCの通信方式 | **2026-11-07ユーザー承認:** PCは非リアルタイムのため毎周期のstage応答待ち/再送をやめ、TRAJECTORY→COMMITを連続送信するストリーミングへ（dev6）。基板は欠落COMMITを無視して区間終端保持、停止はCOMMIT50ms失効/センサー/バス/STOP。PCはapplied_sequenceを150ms窓で監視。本番Teensyの200Hz全基同期commitは不変。geometryはID3正面schema3。詳細[暫定RC](communication/CANABLE_RC_V2_BENCH.md)。 |
+| CANable暫定手動運転 | **2026-11-07ユーザー指定・実装:** 既存v2軌道/COMMITと共通coreを利用する独立benchターゲット。中央電源/ESTOP/ODOMなしの外部給電構成を本番版と区別。[暫定RC](communication/CANABLE_RC_V2_BENCH.md)。 |
+| コンタクタ指令とLED表示 | **2026-11-07ユーザー指定:** ON指令中は通常表示、OFF指令中は白い呼吸(ID15)、非常停止は赤2連点滅(ID12)を優先。主接点の直接監視は追加せず指令状態として扱う。led-bench/1 bit11 MOTOR_POWER_OFFを追加、中央とLED dev.4以降を組で更新。詳細`communication/LED_STATUS_V1.md`。 |
+| バッテリー監視値と設置位置 | **2026-11-06ユーザー指定・実装:** Matek 2台を各バッテリーの理想ダイオード前に設置。0x45/0x44別で電圧・符号付き電流・電力と起動後積算を監視する。未応答/staleはnull、欠測期間は積算しない。化学系/セル数/容量未確定のため残量％・低電圧判定は未設定。公称200uΩによる未校正値。詳細[監視仕様](communication/BATTERY_MONITOR_V1.md)。 |
+| 継続的な原点設定の経路 | **2026-11-06ユーザー指定・実装:** mini PC→Teensy USB→CAN3→対象駆動の専用ARM/COMMITを採用。closed版へ保存処理を追加し、commission用FWへの交換を不要にする。中央EEPROM boot世代・対象boot・二段階要求・安定窓で旧要求を拒否。ジグ/モーター電源OFF前提、校正後は電源/回転開始を自動許可しない。実機検証は未実施。詳細`communication/DRIVE_COMMISSION_V1.md`/`communication/TEENSY_USB_MONITOR_V1.md`。 |
+| コンタクタ停止時のLED表示 | **2026-11-07変更:** 通常のコンタクタOFFは白い呼吸へ変更（上記「コンタクタ指令とLED表示」）。11/06のOFF時赤2連点滅指定は履歴。非常停止の赤表示保持と明示再アームは維持。 |
 | 物理非常停止とLEDの自動連携 | **2026-11-06ユーザー指定:** 中央pin3のNCループ監視（LOW正常/HIGH開放）からLED CAN2/node6へ赤2連点滅を自動配信。解除だけで表示/コイル許可を復帰させず明示開始で解除。現段階は出力禁止診断＋専用10秒コイルbenchで、本番駆動許可と区別。実機の先行USB監視faultは未解決。詳細`communication/TEENSY_USB_MONITOR_V1.md`。 |
 | ファイル管理と公開対象 | **2026-11-06ユーザー要望:** 保存先・命名・公開手順を`FILE_MANAGEMENT.md`へ統一。新規生成物はoutput、個体/端末情報は.local、portable FWはfirmware/releases。既存履歴は段階移行し、公開は対象一覧・権利・履歴・検証範囲を確認する。 |
 | 駆動FD共有バスの仲裁再送 | **2026-11-05実機切分/修正:** closed benchの中央向けFDCAN1はDAR=0で仲裁負けを自動再送、未給電C620用bench DAR=1は維持。3枚同時で生じた欠落はDAR=1をFDにも適用したことが原因で、終端61Ωの配線を変えず全3枚修正版で約1分35248件/gap0を確認。INFOはTX FIFO満杯時に次tickへ再試行。運転許可/期限/電流制限とは別の通信設定。詳細`communication/CAN3_RETRANSMISSION_FIX_2026-11-05.md`。 |

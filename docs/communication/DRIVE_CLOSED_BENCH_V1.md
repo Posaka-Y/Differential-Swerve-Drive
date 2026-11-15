@@ -121,3 +121,8 @@ I上限1200、速度LPF2ms、observer50ms、friction FF200を引継ぐ。
 ## 2026-11-06 接続診断時のRUN表示
 
 現行drive_closed_mainは停止時RUNを1秒周期で100ms点灯し、動作時は連続点灯する。RUNの点滅回数からDIPのIDを判定しない（ID回数表示はunit_status診断版）。IDはINFOのidフィールド/STATE IDまたはSWDのdrive_closed_debug[2]で読戻す。起動時DIPはPC6〜8のON=LOWを反転、1〜3以外はfault停止する。
+
+### 2026-11-07 中央経由ID3固定試験
+`central_id3_motion` / `bringup/id3_motion_main.cpp`: CAN3 FD1M/2M BRS、ID3のみ。USB `h` heartbeat、`a`給電許可、`g`固定START（wheel0/現在角+5deg/2000ms）、`s`停止。1起動1給電試行・1START試行、最大給電8秒、heartbeat150ms、ESTOP/電源fault/受信異常で停止。既存駆動電流上限4000rawを維持。自動START/再試行なし、校正保存なし。通常monitorとは別FW。初回実機はESTOP入力未成立で開始前拒否、動作未検証。結果はfirmware/PROGRESS.md。
+
+2026-11-07診断dev.6: USB rは給電中/START前の1回限り、意図したID3再起動の次boot（直前+1）を1000ms待ちする。SWD resetはホスト側で別実行し、待機中STARTは禁止。aによる再アームは解除入力が最終エッジから100ms以上安定しfaultなしの場合だけIRQラッチをクリア。解除だけで給電しない。購読開始23000000。実機a試行はpermit/出力DR1と端子読取り0の不一致で停止、r/gは未送信。GPIO2 mux/方向/DRとgate_active/estop_tripをUSB表示。正常励磁/回転検証済みとはしない。

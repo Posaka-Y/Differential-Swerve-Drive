@@ -58,7 +58,7 @@ def main():
         wheel_limit_rpm=600, steer_delta_limit_deg=90, lease_ms=150,
         rotor_speed_guard=6000, motor_feedback_ms=20, amt_fresh_ms=10,
         watchdog='LSI/4 reload799 nominal100ms',
-        boot_journal='0x0807F000 2KiB', calibration='0x0807F800 2KiB preserved, no save RPC')
+        boot_journal='0x0807F000 2KiB', calibration='0x0807F800 2KiB; boot-bound JG1 ARM/COMMIT, 200ms stable window; 1 save/boot; motion locked until reset')
     cp = dest/'config.json'
     cp.write_text(json.dumps(config, indent=2)+'\n', encoding='utf-8')
     manifest = dict(schema_version=1, release_id=dest.name, role='drive', purpose='bench',
@@ -68,7 +68,9 @@ def main():
         dirty=True, snapshot_sha256=hashlib.sha256(sb).hexdigest(), build_id=tag,
         embedded_build_tag=tag[:8], config_version=config['revision'], config_sha256=sha(cp),
         protocol=dict(state='drive-can/2 layout', bench='drive-closed/1; no production epoch', identification='drive-ident/1 FD64byte200Hz'),
-        artifacts=artifacts, toolchain=dict(gcc='14.2.Rel1', cmake='4.4.4', ninja='1.13.2',
+        artifacts=artifacts, toolchain=dict(gcc=subprocess.check_output(['arm-none-eabi-gcc', '--version'], text=True).splitlines()[0],
+        cmake=subprocess.check_output(['cmake', '--version'], text=True).splitlines()[0],
+        ninja=subprocess.check_output(['ninja', '--version'], text=True).strip(),
         flags='cortex-m4 thumb fpv4-sp-d16 hard-float -Og -g3 nostdlib'),
         validation=dict(build='PASS; GNU-stack linker warning', selftest='pending',
                         write_verify='pending', motion='pending', review='pending'),
@@ -76,7 +78,7 @@ def main():
                 'No physical stop-time or watchdog timing measurement',
                 'No power/contactor control', 'ELF/MAP may contain local paths; sanitize before public release'])
     (dest/'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n', encoding='utf-8')
-    (dest/'CHANGELOG.md').write_text('# Continuous drive bench\n\nQuintic profiles, continuous gain schedule, bounded live target updates within a fixed90s deadline, FD carrier adapter and IWDG. Existing monitor and saved zero preserved. Not production firmware.\n', encoding='utf-8')
+    (dest/'CHANGELOG.md').write_text('# Continuous drive bench\n\nQuintic profiles, continuous gain schedule, bounded live target updates within a fixed90s deadline, FD carrier adapter and IWDG. Existing monitor and saved zero preserved. Boot-bound jig zero ARM/COMMIT supported; calibration locks motion until MCU reset. Not production firmware.\n', encoding='utf-8')
     print(json.dumps(dict(release=dest.relative_to(root).as_posix(), tag=tag[:8], artifacts=artifacts)))
 
 

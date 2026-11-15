@@ -7,6 +7,7 @@ public:
     struct Frame { uint16_t id=0; uint8_t data[8]={}; };
     bool estop_latched=true, status_seen=false; // explicit arm clears boot/previous-stop indication
     uint8_t active_display=255;
+    bool power_off=false; // LED v1 dev.4+: OFF command, not contact feedback
     uint32_t received=0, reconnects=0;
     void observe(bool loop_ok, bool explicit_arm, bool central_stop=false) {
         if(!loop_ok||central_stop) estop_latched=true;
@@ -22,17 +23,17 @@ public:
             f.id=0x626;put32(f.data,n);f.data[4]=1;return true;
         }
         if(stage==2) {f.id=0x636;put32(f.data,nonce);put32(f.data+4,challenge);return true;}
-        if(stage==3 && (!sequence || estop_latched!=sent_estop || now-last_tx>=50)) {
+        if(stage==3 && (!sequence || stateFlags()!=sent_flags || now-last_tx>=50)) {
             if(sequence==65535){reset(now,600);return false;}
             f.id=0x606;put16(f.data,uint16_t(nonce));put16(f.data+2,sequence+1);
-            put16(f.data+4,estop_latched?1:0);f.data[6]=255;return true;
+            put16(f.data+4,stateFlags());f.data[6]=255;return true;
         }
         return false;
     }
     void sent(uint32_t now,const Frame &f) {
         if(f.id==0x626) {nonce=get32(f.data);open_at=now;stage=1;waiting=false;}
         else if(f.id==0x636) {stage=3;sequence=0;last_status=now;status_seen=false;}
-        else if(f.id==0x606) {sequence=get16(f.data+2);last_tx=now;sent_estop=(f.data[4]&1)!=0;}
+        else if(f.id==0x606) {sequence=get16(f.data+2);last_tx=now;sent_flags=get16(f.data+4);}
     }
     void receive(uint32_t now,uint16_t id,const uint8_t *p) {
         if(id==0x696 && stage==1 && now-open_at<200 && get32(p)==nonce) {
@@ -47,7 +48,9 @@ private:
     uint8_t stage=0;
     uint16_t sequence=0;
     uint32_t nonce=0,challenge=0,open_at=0,last_status=0,last_tx=0,wait_at=0,wait_ms=0;
-    bool sent_estop=false,waiting=false;
+    uint16_t sent_flags=0;
+    bool waiting=false;
+    uint16_t stateFlags() const {return (estop_latched?1U:0U)|(power_off?0x800U:0U);}
     void reset(uint32_t now,uint32_t delay) {stage=0;status_seen=false;waiting=true;wait_at=now;wait_ms=delay;++reconnects;}
     static uint16_t get16(const uint8_t *p){return uint16_t(p[0])|(uint16_t(p[1])<<8);}
     static uint32_t get32(const uint8_t *p){return get16(p)|(uint32_t(get16(p+2))<<16);}

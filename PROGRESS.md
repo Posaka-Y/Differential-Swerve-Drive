@@ -4273,3 +4273,27 @@
 - unit1を浮かせ、wheel30rpm指令→減速停止と、steer相対+45deg→保持→停止を実機確認。両試験とも最終rotor両0・出力OFF、通信欠落/CANerror0。steer最終誤差+0.087deg、過渡overshoot8.261deg。旧host profile/FF未接続のため、前回の追従性能再現/精度合格とは区別。
 - 現Flash=`drive_closed_g474` FW0.1.0-dev.1/build aacc66b0/boot7。原点Flash全2KiB不変、fault/AMTerror0、自己test0、観測max tick1ms。購読停止後は停止ラッチ、ゼロ指令継続。詳細/検証限界はfirmware/PROGRESS.md最新節、仕様docs/communication/DRIVE_CLOSED_BENCH_V1.md、成果物output/firmware/releases/drive-closed-0.1.0-dev.1/。
 - 次は旧host profile/FFとWebUIをFD/slcanへ接続して同じ操作で使えるようにする。本番epoch/中央3輪/接地は未統合。closed adapter追加独立レビューは結果待ち、初回raw pulseレビューのみ完了。他基板への書込みなし。
+
+## 2026-11-07 開発端末へClaude Code導入
+- 公式native installerでユーザー領域へ導入し、`claude --version`で2.1.319を確認。
+- 現在は未ログイン。次は端末で`claude`を起動してアカウント認証を行う。実機・ファーム変更なし。
+- 2026-11-07 04:02 追記: ID1へのdev7書込み（03:55、.local/firmware/deployments/2026-11-07_canable-rc-id1/035529/）はOpenOCD「open failed」でidentity段階に失敗、erase/writeは未実行でID1はdev6のまま。直後にセッションが落ちた。再開時lsusbでST-Link未検出・書込みプロセス残なし。現在ID1/2=dev6、ID3=dev7。次はST-Link再接続→ID1/ID2をflash-drive-unit.pyでdev7へ。
+- 2026-11-07 追記: ST-Linkが再接続後もlsusbに出ず、ユーザー申告で故障疑い。CANable2(slcan /dev/ttyACM0)は認識しておりハブは正常。ID1/2=dev6、ID3=dev7のまま。代替はNUCLEO-G474RE搭載ST-LINKを外部SWDとして使う案を優先（FDCANブートローダーはBOOT0短絡・バス分離・新ツールが必要なため保留）。
+- 2026-11-07 追記（中断）: ST-Link代替を調査。NUCLEO-G474RE搭載STLINKでの外部書込みはUM2505に公式手順なし・SB改造要で不採用（コネクタ形状でも不可とユーザー申告）。AN2606 Rev61 Table101よりG47xシステムブートローダーはUSART1/2/3・I2C2/3/4・SPI1/2・USB DFU(PA11/12)のみでFDCAN非対応→CAN書込み不可。残る代替はUSART2(PA2=TX/PA3=RX、GH6の5/6番)＋BOOT0 TP短絡＋3.3V USB-UART（またはTeensy中継）だが未着手。ユーザー一旦離席。状態: ID1/2=dev6、ID3=dev7、書込み/試験runnerなし。次は新ST-Link入手またはUART経路の選択。
+
+## 2026-11-16 Claude: 各基板の堅牢・冗長制御 設計案
+- ユーザー要望「より堅牢かつ冗長な制御を各基板に」「カスケードとか監視とか」。回答: 異常検出時は制御停止（舵角保持・wheel減速→出力OFFラッチ、明示再ARMのみ）、堅牢化と監視は同一リリース。
+- 新規 `docs/control/UNIT_ROBUST_REDUNDANT_CONTROL.md`: L1位置→L2速度(PI+FF+DOB)→L3 C620電流のカスケードと帯域分離、操舵優先配分、解析的冗長(AMT vs モーター積算角、C620 rpm vs ロータ角差分、電流指令 vs 実電流)と性能監視(駆動ストール等)、WARN/STOP/TRIPの重大度。しきい値は初期案。
+- **設計案のみ・実装待ち（ユーザー指示）。** Codexが同時にunit_controller/RC dev8–9/ADRを更新中のため既存ファイルは変更せず、ADR追記・PROJECT_DOCUMENT_INDEX登録・実装はCodex作業のcommit後。
+- 追記: ユーザー方針「高応答性を確保し、制御で個体差を吸収するのが理想」を設計書§0.1/§2.5へ反映。2自由度制御（共通規範モデル＋公称逆モデルFF＋Flash保存の個体同定補正＋範囲制限つきDOB/オンライン適応）、FB/DOBのパラメータは全基同一。補正量の張付きと規範モデル追従誤差を監視R6/R7に追加。引き続き設計のみ、実装待ち。
+
+## 2026-11-16 mini PC操作停止の遅延計測
+- RC runnerへ任意のhost処理時間記録を追加、回帰テスト成功。出力OFFで計15000周期を計測したが、停止時の57.5ms送信gapは未再現。詳細と現在の計測付き10%操作待機はfirmware/PROGRESS.md末尾。FWは全3基dev9、実機原点の追加変更なし。
+- 2026-11-16追記（Claude）: ステア＋移動同時操作の阻害原因（PC bridgeが最終目標角で全輪停止、FWの15deg硬切替/余裕なしguard）を修正、指令上限を方向キー→/←へ、`scripts/check.sh`で全テスト＋ARMビルド一括化。詳細firmware/PROGRESS.md同日節。FW未書込み・実機未検証。堅牢/監視coreは未着手。
+
+## 2026-11-16 Claude: 駆動制御の大幅改善（RC dev10→dev13、接地走行）
+- 原因修正: PC bridgeが最終目標角で全輪停止していた不具合（ステア＋移動不可）、FWの15deg硬切替→cos補正、低速固着（駆動FF＋stuck Ki boost＋onset clamp見直し）、PCログ同期書込みによる56ms送信空き→非同期化、**ID2の駆動極性逆（個体設定drive_polarity）**＝これまでのID2重い/急落の主因。
+- 追加: 最遅輪同期、平行性チェック、高応答profile（操舵270deg/s・1440deg/s²、wheel 1000rpm/s、unit guard2倍）、右スティック横のその場旋回（主軸＋ヒステリシス＋150ms＋低速時のみ姿勢切替）、指令上限→/←、バスオフ時の停止ラッチ＋通信復帰、CAN健全性フレーム0x2E0+id、stick値ログ。
+- 接地結果（dev11 r03）: 同時操作29s/35s、wheel誤差p50 8〜11rpm、固着ほぼ0、駆動電流約1/3。dev12で最大約1180rpm・操舵誤差p95 1.2〜3.6deg。
+- ビルド/テスト: `scripts/check.sh` 一括（firmware host CTest10本・central CTest・Python・ARM）、`drive_can.c`のLinux gccビルド不具合修正。
+- 残課題: ID3のCAN（dev12でバスオフ、dev13でTEC0のままJOG_BUS）、センサーFB（部品待ち）、設計書 `docs/control/UNIT_ROBUST_REDUNDANT_CONTROL.md` の監視core未実装、浮上時dev11 FF overshoot未確認。現Flash全3基dev13（tag 4b498a81）。詳細firmware/PROGRESS.md。

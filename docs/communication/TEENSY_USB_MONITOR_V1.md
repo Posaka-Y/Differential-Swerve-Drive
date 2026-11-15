@@ -129,3 +129,97 @@ FAULT意味の根拠: [TI TPS25947 datasheet Table7-3](https://www.ti.com/lit/ds
 
 ユーザー指定により、非常停止入力pin3を含むGPIO6789 IRQをNVIC priority0へ設定。実機のestop_irq_priority=0を読戻し確認。ISRはGPIO2/8をLOWにし、表示/CAN/USB処理を待たない。LEDへの停止表示配信は別のforeground処理であり、通信異常やLED側clock停止でも表示を保証するものではない。
 本版は書込み済みだが、LED CAN/clockの異常と発熱、後のID3への接触/スパークがあり、運転可能な完成版として扱わない。再開前の現物状態はfirmware/PROGRESS.mdの最優先節を確認する。
+
+## 2026-11-06 Teensy経由の原点設定（dev.18）
+
+状態: 実装・中央/駆動ビルド・host試験済み。今回の追加機能の実機書込み/原点保存は未実施。
+通常のUSBモニターと`central_safety_bench_can2`の両方へ追加。後者には従来の有限コイルbenchがあるが、
+原点操作時はGPIO2/8 LOW・coil inactiveを必須とし、その中央起動中はコイルARMも禁止する。
+既存の冒頭「LOW固定/購読のみ」は初版の範囲であり、dev.18では以下の限定校正RPCを追加する。
+
+USBは同じv/type/request・未知field/型拒否を維持。
+
+| type | 追加field/動作 |
+|---|---|
+| `calibration_status` | `unit_id`=1..3。central_boot/node_boot（16桁hex）、ready/raw/info_flags、phase、結果・保存値・sequenceを返す。保存要求なし |
+| `calibration_arm` | unit_id/central_boot/node_boot、jig_fixed=true、motor_power_off=true必須。中央/駆動のfresh情報と保存対応bitを検査し0x6B0+idを1回送信 |
+| `calibration_commit` | ARMのfieldにarm_request（ARM時のrequest）を追加。対応ARM結果受領後、ARM開始から400ms未満だけ0x6C0+idを1回送信 |
+
+phase: 0 idle / 1 ARM応答待ち / 2 armed / 3保存応答待ち / 4成功 / 5取消・失敗・結果不明。
+USB ACKはCAN送信受付でありFlash保存成功ではない。phase4とRESULTのcode0・校正済み・試行消費済み・CRC正常を確認する。
+結果の0x6F0+idは汎用raw CAN送信APIを設けず受信し、中央が待つ対象だけを処理する。
+
+- 中央EEPROMの0..31byteを校正用boot世代に予約（16byte counter/inverse×2slot）。各中央起動で最新有効counter+1を反対slotへ書込み、読戻し一致後だけ校正capabilityを有効化。両slot消去済みなら初期化、不整合だけなら校正を禁止し、自動消去しない。電源断中の不完全記録は有効counterへ巻き戻して公開せず、次回起動で更新を完了してから公開する。1起動1書込みで、要求ごとには書かない。
+- USB書込み要求は現在のcentral_boot一致と単調増加requestを要求し、別中央起動の古い要求を拒否。arm_requestとunit/node bootを照合する。中央は対象の同一node bootへのARM試行を1回に制限し、応答不明時も再送しない。
+- 対象のINFO/BOOTは300ms未満、STATEは50ms未満で対象boot一致/出力禁止、INFO bit2（保存対応）とbit0（前提成立）が必要。駆動側でも独立に前提を再検査する。
+- USB切断/stop/monitor_reset/期限切れ/対象boot変化で保留を取消。古い要求を自動再送せず、結果不明時はFlash確認。`monitor_reset`では電源ロック・試行済みbootを解除しない。
+- jitterやUSB応答欠落で結果不明となる場合がある。host試験は状態機械/再送拒否の確認であり、実機期限・Flash保持の合格ではない。
+
+操作前にモーター用24V OFF、制御電源ON、対象ID/ジグ固定を確認する。CLIは既定が確認のみ:
+
+```sh
+.venv/bin/python tools/usb/teensy_calibrate.py --port <TeensyのCDC> --unit 3 \
+  --output .local/firmware/tests/<作業ID>/inspect.jsonl
+.venv/bin/python tools/usb/teensy_calibrate.py --port <TeensyのCDC> --unit 3 \
+  --save-zero --jig-fixed --motor-power-off \
+  --output .local/firmware/tests/<作業ID>/save.jsonl
+```
+
+出力ファイルは上書きしない。生ログ/原点/個体履歴は.local/、候補成果物はoutput/へ置く。
+保存後はSWDでCRC/値を読み戻し、駆動だけ再起動してジグ0付近・CRC/sequence保持を確認する。
+再起動後はCLIの確認modeで再購読できる。中央の既存購読counterは維持し、中央だけ再起動した場合は
+既存の`monitor_reset.subscription_after`でノードの前回値より後へ進める必要がある。
+## CAN3単独診断（2026-11-06）
+
+状態: 診断専用 `central_can3_debug` を実装・ビルド・Teensyへ書込み済み。
+本節は通常monitor/コイルbenchと別アプリ。USBはJSON要求でなく単文字要求を使う。
+CAN3以外のCAN/LED/I2Cと、通常monitor/校正機能は起動しない。
+
+- 実装: `central_firmware/bringup/can3_debug_main.cpp`。
+- `l`: 内部FD+BRSループバック。0x6E4へDBGペイロード。内部試験時だけTDC無効。
+- `e`: 外部FD+BRSでID1診断購読0x6A1/JG1。`c`/`f`: 0x6E4/DBGをClassic/FD-no-BRS送信。
+- 各試験は明示USB要求から最大10秒、USB切断でも停止。`s`はソフト要求だけでなくHALT/Freezeでハード再送も停止。
+- GPIO2/8はLOW固定。回転/設定/原点保存/電源許可要求は送らない。TX=GPIO31/RX=GPIO30、nominal1Mbps/data2Mbps。
+- USBへ送受信数、MCR/CTRL1/CBT/FDCBT/FDCTRL/ECR/ESR1、共通clock、端子mux/daisyを出力。
+
+実機dev.4: 内部61/61一致/ECR0、外部Classic/FD-no-BRS/FD+BRSはCANable受信0。
+内部試験成功は外部端子/トランシーバの正常性を証明しない。初期dev.1はTDC有効のため内部試験不成立、dev.2以降で修正。
+TDC無効化の根拠は[NXP FlexCAN LPB注意](https://community.nxp.com/pwmxy87654/attachments/pwmxy87654/nxp-designs%40tkb/678/1/S32G_RTD_MCAL_V1-HF04-Draft.pdf)。
+レジスタ定義/端子設定はインストール済みTeensy frameworkのFlexCAN_T4ソースを照合。
+端子mux中の`digitalRead(30)`は実測RXD電圧の代用にせず、テスターで確認する。
+候補成果物 `output/firmware/releases/central-can3-debug-0.1.0-dev.4/`、個体ログは`.local/firmware/tests/2026-11-06_can3-debug/`。
+
+## CAN2単独診断（2026-11-06）
+
+`central_can2_debug`/can2-debug0.1.0-dev.1はCAN2のみClassic1Mbps、GPIO1=TX/GPIO0=RX。
+GPIO2/8 LOW固定。USB `l`で内部loopback、`e`で0x6E4/DBG送信（0x6E5同内容echoを照合）、`s`でHALT/Freeze。
+起動直後は停止、明示試験は最大5秒/USB切断でも停止し、ハード再送も止める。
+CAN1/3・通常monitor/校正/LEDは起動しない。
+実機内部20/20一致/ECR0、外部CANable直結は双方向未受信。端子muxとdaisyは読戻し済みだが外部端子/ソケット/トランシーバ正常を保証しない。
+成果物 `output/firmware/releases/central-can2-debug-0.1.0-dev.1/`、個体ログ `.local/firmware/tests/2026-11-06_can2-debug/`。
+
+CAN2診断dev.5では、CANコントローラをFreezeしたまま信号を調べる単文字要求を追加。
+`g`はGPIO1のHIGH/LOWを2秒周期/最大30秒で切替（テスター用）、`r`はTX HIGH固定でGPIO0のCHANGEエッジを最大5秒計数、`p`は100msごと100usのTX LOWパルスとRXエッジ計数（最大5秒）。
+これらはCAN2–CANable直結・他機器切離しで使用する生GPIO診断で、正規CANフレームではない。TCANのTXD dominant timeoutがあるため、gのLOWをCAN線のDC dominant保持とはみなさない。
+停止/USB切断/期限ではTXをHIGHへ戻す。通常CAN l/eへ戻すとbus.beginでGPIO muxも戻す。
+TXD切替はユーザー実測確認済み、RXエッジは外部/自己パルスとも未検出。GPIO計数はオシロ波形確認の代わりにはしない。
+候補 `output/firmware/releases/central-can2-debug-0.1.0-dev.5/`。dev.3のGPIO HIGH初期化順不備はdev.4で修正、dev.3受信試行は除外。
+
+## ODOM単独監視（2026-11-06、dev.20）
+
+`central_odom_monitor`は負荷を減らす切分用。中央CAN1 Classic1MbpsのOD2購読0x6B4だけを送る。
+CAN3を起動せず、LED/I2C/校正起動世代EEPROM/coilを無効化。USBはhello/monitor_reset/stopのみ受理し、他はODOM_MONITOR_ONLYで拒否する。
+HELLO/状態のodom_only=true・can3_ready=falseを確認する。既存5kindのfragment/CRC codecを共用。
+実機build9e3c5c58で拒否5種・自己診断0・motor_en0を確認、中央/ODOMのみの12秒試験は未受信。供給電圧を下げる試験ではなく、駆動側の給電負荷を外す試験。
+成果物output/firmware/releases/central-usb-monitor-0.1.0-dev.20、個体ログ.local/firmware/tests/2026-11-06_odom-only/。
+
+## I2C単独診断（2026-11-06）
+
+`central_i2c_debug`/i2c-debug0.1.0-dev.1はWire I2C0 SDA18/SCL19/100kHzだけを起動する独立アプリ。
+GPIO2/8 LOW固定、CAN/SPI/ODOM/LED/校正/通常USB monitorなし。
+USB単文字pで0x45/0x44/0x41へaddress-only transactionを1回ずつ送りJSONにACK/statusを出す。センサー設定レジスタや原点には書かない。
+実機で0x45 ACK3/3、0x44/0x41 NACK。ACKだけでセンサーID/電圧電流値/精度を検証済みとはしない。
+候補output/firmware/releases/central-i2c-debug-0.1.0-dev.1、個体ログ.local/firmware/tests/2026-11-06_i2c-debug/。
+
+### 全搭載3バスの限定診断（2026-11-06）
+`central_all_bus_check` / `bringup/all_bus_check_main.cpp` は通常monitorと別の出力禁止census。CAN1=ODOM Classic1M、CAN2=LED Classic1M、CAN3=駆動FD1M/2M+BRS。USB `g` で最大15秒、`s`/USB切断/期限で停止。購読はOD2/JG1、LEDは既存LedSafetyLinkの停止表示のみ。GPIO2/8 LOW、校正・運転・EEPROM操作なし。JSONのbus/id/countは生受信件数でデータ完全性判定ではない。初期JG1 counter9000000を使うため継続再試験は同bootのcounter進行を維持する。候補と結果はfirmware/PROGRESS.md。

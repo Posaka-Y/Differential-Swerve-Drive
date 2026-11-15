@@ -40,6 +40,10 @@ int main() {
     LedSafetyLink rollover;connect(rollover,UINT32_MAX-100);
     LedSafetyLink::Frame r;assert(rollover.next(UINT32_MAX-98,r));rollover.sent(UINT32_MAX-98,r);
     assert(!rollover.next(401,r)); // wrap-safe 500ms timeout, not stale revival
+    LedSafetyLink power; power.observe(true,true); power.power_off=true; connect(power,0);
+    LedSafetyLink::Frame pf;assert(power.next(2,pf)&&pf.data[4]==0&&pf.data[5]==8);power.sent(2,pf);
+    power.power_off=false;assert(power.next(3,pf)&&pf.data[4]==0&&pf.data[5]==0);power.sent(3,pf);
+    power.power_off=true;power.observe(false,false);assert(power.next(4,pf)&&pf.data[4]==1&&pf.data[5]==8);
     CoilBench gate(150);assert(!gate.update(0,true,true,true,false,false));
     gate.heartbeat(100);assert(gate.update(100,true,true,true,true,false));
     assert(gate.update(249,true,true,true,false,false));

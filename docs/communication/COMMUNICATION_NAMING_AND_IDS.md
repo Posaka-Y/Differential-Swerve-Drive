@@ -6,6 +6,8 @@
 
 ## 方針
 
+2026-11-16: CANable暫定RC（drive-rc dev13〜）のCAN健全性を駆動FDバスの0x2E1〜2E3（8byte、DIAGと同時10Hz）へbench専用で割当。内容はTEC/REC・バスオフ回数・エラーフラグ（[暫定RC](CANABLE_RC_V2_BENCH.md)、`schemas/protocol-v2.json`の`drive_can_health_rc_bench`）。本番v2の周期データではない。
+
 2026-11-04: [Isaac Sim向け同定ログ](DRIVE_IDENT_DATASET_V1.md)を駆動バスのFD64byte ID0x2F1〜2F3へbench専用で割当。STATE/DIAGとは別に入力参照・実指令電流・実測・生encoder・ageを200Hz保存。本番HELLO capabilityは未統合。
 
 2026-11-04: ユーザー指定で[前回の空走制御の再開](DRIVE_CLOSED_BENCH_V1.md)へ移行。既存unit_controllerと同一Flash既定を使い、駆動バス0x661〜663を32byte有限閉ループSTART（drive-closed/1）へ割当。STOP/結果は0x681〜683/0x691〜693を継承し、raw pulseとは別のbuild識別で区別する。raw pulseは以後の動作試験に使わない。

@@ -62,6 +62,8 @@ class ControlSnapshot:
     omega_rad_s: float
     circle: bool = False
     neutral: bool = False
+    dpad_y: int = 0
+    dpad_x: int = 0
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -112,6 +114,8 @@ class DualSenseMapper:
     """Pure evdev-code to safe command mapper."""
 
     _AXIS_CODES = {
+        ecodes.ABS_HAT0Y: "dpad_y",
+        ecodes.ABS_HAT0X: "dpad_x",
         ecodes.ABS_X: "left_x",
         ecodes.ABS_Y: "left_y",
         ecodes.ABS_RX: "right_x",
@@ -138,6 +142,8 @@ class DualSenseMapper:
             "right_trigger": 0.0,
         }
         self._buttons: Dict[int, bool] = {}
+        self._dpad_y = 0
+        self._dpad_x = 0
 
     def set_connected(
         self,
@@ -155,6 +161,8 @@ class DualSenseMapper:
         self.controller_id = controller_id if connected else ""
         if not connected:
             self._buttons.clear()
+            self._dpad_y = 0
+            self._dpad_x = 0
             for key in self._axes:
                 self._axes[key] = 0.0
             self.last_sample_monotonic = None
@@ -169,6 +177,14 @@ class DualSenseMapper:
         *,
         now: Optional[float] = None,
     ) -> None:
+        if code == ecodes.ABS_HAT0Y:
+            self._dpad_y = max(-1, min(1, int(raw)))
+            self._sample(now)
+            return
+        if code == ecodes.ABS_HAT0X:
+            self._dpad_x = max(-1, min(1, int(raw)))
+            self._sample(now)
+            return
         name = self._AXIS_CODES.get(code)
         if name is None:
             return
@@ -249,6 +265,8 @@ class DualSenseMapper:
             omega_rad_s=omega_rad_s,
             circle=self.connected and self._buttons.get(ecodes.BTN_EAST, False),
             neutral=self.connected and neutral,
+            dpad_y=self._dpad_y if self.connected else 0,
+            dpad_x=self._dpad_x if self.connected else 0,
         )
 
 

@@ -1,0 +1,24 @@
+{
+  "schema_version": 3,
+  "model": "radial_jig_zero_front_posture",
+  "reference_unit": 3,
+  "front_local_deg": {
+    "1": -60.0,
+    "2": 60.0,
+    "3": 0.0
+  },
+  "front_wheel_sign": {
+    "1": -1,
+    "2": -1,
+    "3": 1
+  },
+  "body_frame": "+X forward, +Y left, positive steer CCW (unit local angle also CCW positive)",
+  "basis": "Jig zero is radial at 120deg; ID3 jig zero faces body forward. Forward parallel posture: ID1 CW60, ID2 CCW60, ID3 0. ID1/ID2 use the 180deg-equivalent angle so their wheel sign is reversed.",
+  "verification": "geometry from user statement 2026-11-07; wheel sign and physical parallelism pending low-speed check",
+  "drive_polarity": {
+    "1": 1,
+    "2": 1,
+    "3": 1
+  },
+  "drive_polarity_note": "Measured per unit: multiply wire/feedback wheel sign. +1 unless the unit physically rolls opposite to the others."
+}
