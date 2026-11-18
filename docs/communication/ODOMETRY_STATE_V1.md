@@ -1,4 +1,23 @@
+> **2026-11-18 config5/dev.8 (4d284207):** config4の受理済みbias平均履歴を動作・不良窓をまたいで保持する。未完了静止窓だけ破棄し、次の短い停止で1窓のbiasへ戻さない。最大15窓相当の平均/EMAを維持、native長静止→動作→短停止テストPASS。wire/周期/静止ZARU/故障ラッチはconfig4と同じ。実機書込み・画像読戻し・selftest0確認。
+
+
+## 2026-11-18 config4/dev.7 レビュー反映
+
+配備版48f546bc。pose積算をKahan補償加算へ変更（10m原点から約1m低速移動の算術誤差<0.01mm、yaw30radから0.5rad積算誤差<1e-5radのnative試験）。これはセンサーの実精度ではない。HEALTH bit0..2はencoder状態、error bit0はwheel fault、bit1はIMU fresh/gyro faultに戻しwire契約と一致。IMU読み出しは全7値検証後に反映し途中失敗時の新旧混合を防ぐ。gyro raw端値±32760以上は飽和疑いでinvalid。静止biasは受理した窓の累積平均（最大15窓、以後1/15更新）を使い、動作を検出したら窓数をリセット。動作開始時のyaw保持は累積±2countを超えるまでで、非常に小さい移動や全輪浮き/滑りの識別限界は残る。初回bias確定とstationary_validは同時で、レビューC4の追加2秒待ちは初回には該当しない。
+
+センサーtargetに-Os/-fltoを使用し、hashへ記録。swing Flash16104B/16KiB、RAM110244B/128KiB。LTOによるlocal BSS symbolもbuild tag照合付きRAM fetchで扱う。50Hz gyroのZOH遅れ/aliasと加速度振動は未解決で、今回の動作試験で評価し、取得周波数/FIFO変更は別の段階にする。
+
+> **2026-11-18 config4 candidate:** config3の固定startup biasでは静止60秒でyaw−0.61deg/位置2.1mm drift（全輪count0）を実測。config4では輪から静止を判定し、100sampleの非重複静止窓でgyro biasを更新、静止成立中のyaw増分を0とするZARUを追加。同じyaw増分0を横輪補正へ使い、静止中に架空の横移動を作らない。輪の累積変化が候補原点から±2countを超えたらencoder1kHzで即解除、norm/gyro SD/周期の条件も維持。bias取得後はgyroと現biasの差が0.2deg/sを超える窓を静止拒否。QUALITY bit4=静止成立、stationary_samplesは窓内0..99（旧版の100飽和とは異なる）。gyro>50ms欠測等のfaultラッチ/invalid/boot世代、生値CANは維持。静止の判定は輪の接地・接続に依存し、全輪が滑る極低速回転は独立外部基準なしには区別不能。yawを過去の値へ戻す処理はしない。センサーtargetのみ-Os（16KiB内、build hashへ反映）。
+>
+> 動作中のwheel yawは独立quality比較に使用し、固定blendは適用しない。未校正wheel尺度を正解としてgyroへ押し戻さない。GUIは推定/補正gyro/独立wheel-only100msの3曲線を表示する。
+
+> **2026-11-18 config3 candidate:** F405内でgyro yaw＋wheel translationを1kHz計算しCANへ配信。静止bias確定後にローカル原点を開始し、それ以前はpose全値INT32_MIN/validity0。gyroは-gz-biasを因果的ZOHで積分、同じyaw増分をJ4の200mm補正とSE(2)へ使用。輪だけのposeは独立に保持しquality比較に使用。gyro age>50ms、異常wheel/周期、非有限gyroでpose invalidをラッチし、wheelへ自動fallbackしない。回復は再起動/new boot。pose100Hzは最新encoder stepのcapture時刻。nominal未校正のDEGRADEDは維持。元のwheel-only config2は配備済み旧版で、下記歴史記述と区別する。
+>
+> **生値CAN:** 0x344/kind5の3輪累積count50Hzは推定器fault後も読取差分を保存する（サンプリング遅延による16bit半周越えは復元保証せずhealth/quality faultを参照）。0x314/kind2は未補正センサー軸IMU50Hz。0x364/kind7はICM42688の整数値そのもの。payload24byte: temp/ax/ay/az/gx/gy/gz i16@0..12、gyro fullscale u16@14=2000deg/s、accel fullscale u16@16=16g、validity u16@18=127、imu_sequence u32@20。IMU capture時刻/boot/config/連番は共通ヘッダ。OD2 byte3=1で整数10Hz、3で診断50Hz、他の値は拒否。lease500msとmotors無関係のbench購読を維持。rawも融合も保存し、古い値をfreshに見せない。
+
 # ODOM推定ファーム初版
+
+> **2026-11-18 config2 bench更新:** 現スイング/CAN版は`odom-swing-0.1.0-dev.2`/4f4de930。配信wireは同じsensor-v2でconfig_revision=2、raw countsを10→50Hzへ。静止biasは累積2count以内・100 sample・gyro SD≤.15deg/sで取得し、取得間隔>50msやpose faultでは候補窓を破棄。輪/gyro残差は100ms平均速度差（初版の瞬時差ではない）、閾値`.04rad/s + .35×max(|wheel|,|gyro|)`を2窓連続で超えると不整合の疑い。経験的な診断設定で滑りの一意検出/精度保証ではない。取得直後/欠測時の残差はinvalid。nominal geometry・wheel-only poseは維持、尺度係数は候補のみで未適用。実CANとBODY表示を確認済み。初版config1の説明は以下へ履歴として保持する。
 
 更新2026-11-04。FW 0.1.0-dev.3、role odometry、purpose bench、node4。
 寸法と符号は[機体寸法](../control/ODOMETRY_GEOMETRY.md)。設計値による推定、精度校正は未実施。

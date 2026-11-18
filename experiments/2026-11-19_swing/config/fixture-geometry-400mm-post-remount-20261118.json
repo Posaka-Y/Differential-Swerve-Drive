@@ -1,0 +1,39 @@
+{
+  "geometry_id": "swing-400mm-post-remount-20261118",
+  "status": "New condition after user restart following identified mounting mistake; dimensions remain assumed 400mm and unchanged relative wheel geometry",
+  "source": "User restart instruction 2026-11-18: 300mm corrected to 400mm; pivot-to-J4 definition confirmed",
+  "arm_length_user_mm": 400.0,
+  "rotation_center_to_transverse_wheel_center_mm": 400.0,
+  "coordinate_frame": "Fixture rotation center origin; X left, Y forward, millimetres; same mounting orientation assumed",
+  "wheel_diameter_design_mm": 58.0,
+  "counts_per_wheel_revolution_design": 8192,
+  "left_right_wheel_spacing_mm": 160.0,
+  "transverse_to_longitudinal_row_offset_mm": 7.142,
+  "wheel_positions_mm": {
+    "J4": {
+      "x": 0.0,
+      "y": 400.0,
+      "rolling_direction": "X"
+    },
+    "J6": {
+      "x": 80.0,
+      "y": 392.858,
+      "rolling_direction": "Y"
+    },
+    "J5": {
+      "x": -80.0,
+      "y": 392.858,
+      "rolling_direction": "Y"
+    }
+  },
+  "position_source": "User instructed to proceed assuming pivot-to-J4 400mm and existing relative module geometry",
+  "projected_rotation_lever_arm_magnitude_mm": {
+    "J4": 400.0,
+    "J6": 80.0,
+    "J5": 80.0
+  },
+  "effective_transverse_lever_arm_mm_if_tangential": 400.0,
+  "limitations": "Mounting position and direction remain unmeasured systematic uncertainty. No precision calibration claim from this assumed geometry. Original 480mm data preserved. Firmware body-frame offset remains 200mm. Physical zero/clearance and current device state must be checked separately before motion.",
+  "mounting_change": "User identified mounting mistake, stopped, then requested restart; specific correction not independently inspected",
+  "metrology_verified": false
+}

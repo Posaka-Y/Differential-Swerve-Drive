@@ -104,6 +104,7 @@ int odom_hw_imu_init(void){
 int odom_hw_imu_read(int16_t values[7]){
     uint8_t status=0,b[14];if(!imu_transfer(0x2d,&status,1,1)||!(status&8))return 0;
     if(!imu_transfer(0x1d,b,14,1))return 0;
-    for(unsigned i=0;i<7;++i){values[i]=(int16_t)((uint16_t)b[i*2]<<8|b[i*2+1]);if(values[i]==INT16_MIN)return 0;}
+    for(unsigned i=0;i<7;++i)if((int16_t)((uint16_t)b[i*2]<<8|b[i*2+1])==INT16_MIN)return 0;
+    for(unsigned i=0;i<7;++i)values[i]=(int16_t)((uint16_t)b[i*2]<<8|b[i*2+1]);
     return 1;
 }

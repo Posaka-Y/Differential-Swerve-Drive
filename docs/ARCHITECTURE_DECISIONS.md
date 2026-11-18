@@ -4,6 +4,10 @@
 
 | 論点 | 決定 |
 |---|---|
+| 機体状態推定と生値CAN | **2026-11-18ユーザー確定:** 機体のローカル状態（pose/twist）はセンサーF405内で計算してCAN配信する。中央G474は制御へ利用、mini PCは表示/外部定位。融合poseとは別に3輪累積count、未補正SI IMU、ICM整数生値を取得時刻/boot/config/連番付きで配信可能に保つ。config3 benchはgyro yaw＋輪並進、輪尺度はnominal。詳細`communication/ODOMETRY_STATE_V1.md`。 |
+| オドメトリ左右輪の呼称 | **2026-11-18ユーザー明示確認:** 機体を真上から見て機体前方を向いたとき、左輪=J6、右輪=J5（中央横輪J4）。治具取付角や観察者の向きで左右を入れ替えない。90°試験での回転軸の内外と機体左右は区別する。詳細`control/ODOMETRY_GEOMETRY.md`。 |
+| 中央MCUの変更 | **2026-11-18ユーザー指定:** 中央基板をTeensyからSTM32G474へ変更する。既存Teensy実装/基板の移行、G474の具体的品番・USB/CAN資源割当・周期負荷は未検証。センサーF405の計測/ローカル推定を維持し、中央が位置制御と協調制御、mini PCが外部定位を担う構成を推奨。詳細`control/LOCALIZATION_FEEDBACK_ARCHITECTURE.md`。中央G474への移植/書込み済みとはしない。 |
+| スイング治具の短腕化 | **2026-11-18ユーザー指定:** 腕長を400mmへ変更。回転中心〜横輪J4中心の定義はユーザー確認済み（300mm→400mmへ訂正）。改造後の全輪座標/方向を実測する。旧480mmデータ・配置版は保存し、機体中心基準のODOM寸法と分離。計算済み条件を実機許容値とは扱わない。詳細`../experiments/2026-11-19_swing/SHORT_ARM_400_REVIEW.md`。 |
 | 駆動FD共有バスの仲裁再送 | **2026-11-05実機切分/修正:** closed benchの中央向けFDCAN1はDAR=0で仲裁負けを自動再送、未給電C620用bench DAR=1は維持。3枚同時で生じた欠落はDAR=1をFDにも適用したことが原因で、終端61Ωの配線を変えず全3枚修正版で約1分35248件/gap0を確認。INFOはTX FIFO満杯時に次tickへ再試行。運転許可/期限/電流制限とは別の通信設定。詳細`communication/CAN3_RETRANSMISSION_FIX_2026-11-05.md`。 |
 | DualSense手動操作のUSB経路 | **2026-11-04ユーザー指定:** mini PCに接続したDualSenseから、mini PC–Teensy USBシリアルでラジコン操作する。今回ESP32/Wi-Fi/CAN2を要求しない。機体速度要求/操作状態をmini PC、3輪配分/軌道/運転許可をTeensy、局所制御を駆動MCUが担う既存責務を維持。USB wire/周期は`communication/MINIPC_USB_CONTROL_V1.md`の実装案で、実装/実機検証済みとはしない。 |
 | 駆動基板のLED初期確認 | **2026-11-04ユーザー指定/実機確認:** 追加2枚はモーター等未接続で書込み・RUN点滅/ERR消灯を確認。LED専用blinkではRUN PA5を200ms ON/800ms OFF、COMM PB10/ERR PB11を明示LOW出力とする。未設定PB11によるID3のERR点灯は初期化追加で解消しID2にも採用。導通実測/DIP/CAN/センサー/モーターの確認済み扱いへ拡張しない。 |

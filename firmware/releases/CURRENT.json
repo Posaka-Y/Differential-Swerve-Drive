@@ -14,10 +14,10 @@
       "state": "validated output-disabled integration"
     },
     "odometry": {
-      "release_id": "odom-0.1.0-dev.3",
-      "manifest": "odom-0.1.0-dev.3/manifest.json",
-      "build_id": "ac71d16c0e8a060dd98ec7cdb68afb612367e1083b60760c123eff11f2f8b869",
-      "state": "candidate"
+      "release_id": "odom-swing-0.1.0-dev.8",
+      "manifest": "odom-swing-0.1.0-dev.8/manifest.json",
+      "build_id": "4d28420730d3e8b1514ca372f63c275027fac223c6ade42d0b8a6eaf555997bf",
+      "state": "validated sensor bench: config5 continuous90deg sweeps1.0/1.25rad/s; not production position-control validation"
     },
     "led": {
       "release_id": "led-v1-0.1.0-dev.3",

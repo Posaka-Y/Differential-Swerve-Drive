@@ -1,0 +1,324 @@
+{
+  "method": "Rolling-response and sampled vertical-acceleration diagnostics.\nNot a proof of wheel lift.50Hz IMU cannot resolve >25Hz contact vibration;\nrigid-body acceleration, tilt, aliasing and mounting geometry remain confounded.\nNominal wheel geometry is fixed; raw data are read only.\n",
+  "static_az_sd_mps2": 0.010859685848338184,
+  "threshold_note": "25% and75% rolling response are diagnostics, not calibrated pass/fail; speed from SG7 at50Hz",
+  "trials": [
+    {
+      "label": "r45h1-H10-01",
+      "requested_radps": 1.0,
+      "measured_speed_p95_radps": 1.0428537376115887,
+      "measured_peak_radps": 1.1565939679557165,
+      "peak_current_A": 1.2410811185836792,
+      "vertical_fast_rms_active_mps2": 1.2522810397218744,
+      "vertical_fast_peak_active_mps2": 4.078949466134425,
+      "wheels": {
+        "J4": {
+          "active_100ms_windows": 33,
+          "ratio_p10_p50_p90": [
+            0.8862732206699814,
+            1.024102917177246,
+            1.0963337636061508
+          ],
+          "below25pct": 0,
+          "below75pct": 0,
+          "below75pct_intervals_s": []
+        },
+        "J5": {
+          "active_100ms_windows": 33,
+          "ratio_p10_p50_p90": [
+            0.9897881862384431,
+            1.0099218209901628,
+            1.0258374456116046
+          ],
+          "below25pct": 0,
+          "below75pct": 0,
+          "below75pct_intervals_s": []
+        },
+        "J6": {
+          "active_100ms_windows": 33,
+          "ratio_p10_p50_p90": [
+            0.9950989648061941,
+            1.0273658910710959,
+            1.0534167442745088
+          ],
+          "below25pct": 0,
+          "below75pct": 0,
+          "below75pct_intervals_s": []
+        }
+      }
+    },
+    {
+      "label": "r45h1-H10-02",
+      "requested_radps": 1.0,
+      "measured_speed_p95_radps": 1.0524846931388685,
+      "measured_peak_radps": 1.132878597330457,
+      "peak_current_A": 1.4299486875534058,
+      "vertical_fast_rms_active_mps2": 1.2286012983176344,
+      "vertical_fast_peak_active_mps2": 3.395759278652635,
+      "wheels": {
+        "J4": {
+          "active_100ms_windows": 34,
+          "ratio_p10_p50_p90": [
+            0.9209598851845066,
+            0.9949814422414488,
+            1.0831523957173137
+          ],
+          "below25pct": 0,
+          "below75pct": 0,
+          "below75pct_intervals_s": []
+        },
+        "J5": {
+          "active_100ms_windows": 34,
+          "ratio_p10_p50_p90": [
+            0.985230721007945,
+            1.0045998644501213,
+            1.027547794155016
+          ],
+          "below25pct": 0,
+          "below75pct": 0,
+          "below75pct_intervals_s": []
+        },
+        "J6": {
+          "active_100ms_windows": 34,
+          "ratio_p10_p50_p90": [
+            0.9871644379923502,
+            1.0224418864633937,
+            1.04886170550252
+          ],
+          "below25pct": 0,
+          "below75pct": 0,
+          "below75pct_intervals_s": []
+        }
+      }
+    },
+    {
+      "label": "r45h1-H10-03",
+      "requested_radps": 1.0,
+      "measured_speed_p95_radps": 1.0374596240315073,
+      "measured_peak_radps": 1.1141625794645282,
+      "peak_current_A": 1.438754916191101,
+      "vertical_fast_rms_active_mps2": 1.1424206743716345,
+      "vertical_fast_peak_active_mps2": 2.507337455155495,
+      "wheels": {
+        "J4": {
+          "active_100ms_windows": 32,
+          "ratio_p10_p50_p90": [
+            0.9393066404073088,
+            0.9983563427430724,
+            1.1059463631851911
+          ],
+          "below25pct": 0,
+          "below75pct": 0,
+          "below75pct_intervals_s": []
+        },
+        "J5": {
+          "active_100ms_windows": 32,
+          "ratio_p10_p50_p90": [
+            0.9817485207035884,
+            1.006407644343785,
+            1.029032908681284
+          ],
+          "below25pct": 0,
+          "below75pct": 0,
+          "below75pct_intervals_s": []
+        },
+        "J6": {
+          "active_100ms_windows": 32,
+          "ratio_p10_p50_p90": [
+            1.0030747358382066,
+            1.0248710032472679,
+            1.0442791236019224
+          ],
+          "below25pct": 0,
+          "below75pct": 0,
+          "below75pct_intervals_s": []
+        }
+      }
+    },
+    {
+      "label": "r45h1-H125-01",
+      "requested_radps": 1.25,
+      "measured_speed_p95_radps": 1.290469392710082,
+      "measured_peak_radps": 1.3612015091492342,
+      "peak_current_A": 1.4700109958648682,
+      "vertical_fast_rms_active_mps2": 1.5167631778743456,
+      "vertical_fast_peak_active_mps2": 5.0121969953061,
+      "wheels": {
+        "J4": {
+          "active_100ms_windows": 30,
+          "ratio_p10_p50_p90": [
+            0.9087068842250696,
+            0.9892403807347443,
+            1.0883219067052348
+          ],
+          "below25pct": 0,
+          "below75pct": 0,
+          "below75pct_intervals_s": []
+        },
+        "J5": {
+          "active_100ms_windows": 30,
+          "ratio_p10_p50_p90": [
+            0.9834788149223767,
+            1.0030121611958176,
+            1.0248982258972592
+          ],
+          "below25pct": 0,
+          "below75pct": 0,
+          "below75pct_intervals_s": []
+        },
+        "J6": {
+          "active_100ms_windows": 30,
+          "ratio_p10_p50_p90": [
+            0.9944231890244428,
+            1.0260020543167059,
+            1.062327510799242
+          ],
+          "below25pct": 0,
+          "below75pct": 0,
+          "below75pct_intervals_s": []
+        }
+      }
+    },
+    {
+      "label": "r45h1-H125-02",
+      "requested_radps": 1.25,
+      "measured_speed_p95_radps": 1.2899649513671243,
+      "measured_peak_radps": 1.3574008429780342,
+      "peak_current_A": 1.293558955192566,
+      "vertical_fast_rms_active_mps2": 1.4273934397490524,
+      "vertical_fast_peak_active_mps2": 4.579365517555333,
+      "wheels": {
+        "J4": {
+          "active_100ms_windows": 29,
+          "ratio_p10_p50_p90": [
+            0.9334625098584034,
+            0.9823989859651808,
+            1.050441947347403
+          ],
+          "below25pct": 0,
+          "below75pct": 0,
+          "below75pct_intervals_s": []
+        },
+        "J5": {
+          "active_100ms_windows": 29,
+          "ratio_p10_p50_p90": [
+            0.9827247898395045,
+            1.0036401694713608,
+            1.0273486816162045
+          ],
+          "below25pct": 0,
+          "below75pct": 0,
+          "below75pct_intervals_s": []
+        },
+        "J6": {
+          "active_100ms_windows": 29,
+          "ratio_p10_p50_p90": [
+            0.9919833906178012,
+            1.023102300820035,
+            1.046769406013356
+          ],
+          "below25pct": 0,
+          "below75pct": 0,
+          "below75pct_intervals_s": []
+        }
+      }
+    },
+    {
+      "label": "r45h1-H125-03",
+      "requested_radps": 1.25,
+      "measured_speed_p95_radps": 1.286996468053536,
+      "measured_peak_radps": 1.3643709301415554,
+      "peak_current_A": 1.5297390222549438,
+      "vertical_fast_rms_active_mps2": 1.4602383881403538,
+      "vertical_fast_peak_active_mps2": 4.278499756485349,
+      "wheels": {
+        "J4": {
+          "active_100ms_windows": 30,
+          "ratio_p10_p50_p90": [
+            0.9030187094065212,
+            0.9985890890022704,
+            1.0691435960353246
+          ],
+          "below25pct": 0,
+          "below75pct": 0,
+          "below75pct_intervals_s": []
+        },
+        "J5": {
+          "active_100ms_windows": 30,
+          "ratio_p10_p50_p90": [
+            0.9836592965351852,
+            1.0046160377155933,
+            1.0257651757299953
+          ],
+          "below25pct": 0,
+          "below75pct": 0,
+          "below75pct_intervals_s": []
+        },
+        "J6": {
+          "active_100ms_windows": 30,
+          "ratio_p10_p50_p90": [
+            0.997304515410905,
+            1.0280187444477162,
+            1.0412809230131157
+          ],
+          "below25pct": 0,
+          "below75pct": 0,
+          "below75pct_intervals_s": []
+        }
+      }
+    },
+    {
+      "label": "r45h1-Q45-01",
+      "requested_radps": 0.2,
+      "measured_speed_p95_radps": 0.22388163177427647,
+      "measured_peak_radps": 0.2459931056396396,
+      "peak_current_A": 1.0985862016677856,
+      "vertical_fast_rms_active_mps2": 0.4761471674959996,
+      "vertical_fast_peak_active_mps2": 2.5895886068277143,
+      "wheels": {
+        "J4": {
+          "active_100ms_windows": 132,
+          "ratio_p10_p50_p90": [
+            0.8623549168568885,
+            0.9823619840513504,
+            1.1031038620032194
+          ],
+          "below25pct": 0,
+          "below75pct": 2,
+          "below75pct_intervals_s": [
+            [
+              10.499908000000005,
+              10.599908000000005
+            ],
+            [
+              10.599961000000008,
+              10.699961000000007
+            ]
+          ]
+        },
+        "J5": {
+          "active_100ms_windows": 132,
+          "ratio_p10_p50_p90": [
+            0.9479224736467996,
+            1.0048207600940096,
+            1.0590139558340164
+          ],
+          "below25pct": 0,
+          "below75pct": 0,
+          "below75pct_intervals_s": []
+        },
+        "J6": {
+          "active_100ms_windows": 132,
+          "ratio_p10_p50_p90": [
+            0.9451869632553854,
+            1.0245560624980883,
+            1.1002343462045387
+          ],
+          "below25pct": 0,
+          "below75pct": 0,
+          "below75pct_intervals_s": []
+        }
+      }
+    }
+  ]
+}

@@ -1,5 +1,127 @@
 # Project progress
 
+## 2026-11-18 実験済みファーム・選定証跡をGit公開
+
+- ユーザー依頼でF405 dev.8/config5/4d284207のソース・portable HEX/BIN・CAN仕様・受信表示・実験/解析ツールをコミット対象に選定。CURRENTのodometry参照を更新。画像は実験済み元バイトを保持しSHA256照合、ELF/MAP/Flash退避/個体原点は公開しない。
+- 選定12系列の672ファイルをpublished/selected-logs.zipへ（約14.2MB）、実CAN区間をcan-evidence.zipへ（約4.9MB）。records.bin/CSVは元バイト同一、JSONから個体ST-Link IDを除き私有パスを相対化、元/公開hashをmanifestに記録。全元ログはローカルrawに保持。取付/未接続失敗系列は除外、r90g3固定bias driftは原因比較の診断として残す。
+- 新規展開先でr45c1の実CAN比較を再実行し、全trial/static指標が公開集計と一致。ARM全build PASS、Python45test PASS。実機制御ツールはST-Link serialを--serial/環境変数入力へ変更し個体IDを固定しない。
+- 治具での取り付け探索はここで区切り、バネ/尺度補正は据え置く。今後は中央G474受信・URDFモニター・実車並進評価へ進む。ユーザーが手動1m定規試験を開始予定、raw/ruler-1m-01/start.jsonに受信基準を保存済み。物理開始との同時性未確認、終点合図未受領で、本公開の精度結果には算入しない。モーター操作なし。
+
+## 2026-11-18 0°通過の連続90°スイングr45c1完了（最新）
+
+- user指定で原点停止を廃止し、低速で−45°へ→−45↔＋45を4横断→低速原点復帰。端で滑らかに減速反転、0°と端のdwellなし。profile continuous-sweep追加、旧profile維持。1.25rad/s/4rad/s²の定速区間は1横断約0.766s（約38点@50Hz）。native32tests PASS。manifest`config/experiment-conditions-continuous45-config5.json`。
+- r45c1はS0(20s)、QC0.5rad/s1、C10 1rad/s3、C125 1.25rad/s3、S1(30s)すべて完了。RAM全missed0。F405はdev.8/4d284207/config5のまま、今回Flash変更なし。最終`raw/motor-home-r45c1final/stop-readback.json`原点誤差0deg、OFF/current0A/gain30/5/.02、回転ジョブ終了。
+- 実配信融合pose対motor角のyawRMS平均:1rad/s融合.538deg/輪1.190deg、1.25rad/s融合.643deg/輪1.059deg。仮定治具軌跡に対する位置RMS平均14.74mm→22.56mm（1.25の各試行17.08..25.91mm）。時間合わせ/名目geometry条件付きで自由走行25mm目標達成の証明ではない。繰返し距離と時間が旧profileより長いので、前結果との差を速度だけの効果にしない。結果`processed/live-r45c1-final/`、集計`processed/continuous45-result-summary.json`。
+- 高速域（gyro速度>指令80%）の100ms窓は1rad/s163窓/1.25rad/s121窓。全3輪とも予測の75%未満応答0。上下方向の11sampleSG差分RMS平均は約1.32→1.70m/s²（約28%増）。50Hzの帯域/alias/剛体加速度/tilt混在を明記し、浮きなしの証明にはしない。目視「目立つ跳ねなし」は直前r45h1でのuser回答、r45c1の直接観察報告とは混同しない。バネ交換を裏付ける証拠は現状不足。詳細`processed/contact-r45c1-fast-final/`。
+- S1約30s yaw変化+.009deg、位置変化0/全輪count0。残りは輪尺度/配置/横輪応答と50Hzgyro位相の切分け。いきなりバネや輪係数を変更せず、定速/加減速/反転別残差、往復による系統誤差を評価する。GUIログ`.local/firmware/can-view/gyro-config5-live-01/`は稼働継続。
+- ユーザーのURDF状態推定アニメ案を今後候補として記録: CANposeで機体、rawcountsで輪回転、wheel/gyro/RS02比較とvalidityを表示。サス上下は未計測なので実変位アニメとはしない。今回の実験評価を先行、URDF実装は未着手。
+
+## 2026-11-18 高速試験範囲を±45°へ縮小（最新指定）
+
+ユーザー「左右45°じゃたりん？ あんま配線に無理させたくない」により、次の高速試験は±45°を採用し、±60°高速案を撤回。1.25rad/s・4rad/s²は到達可能、定速約0.137s/約7点@50Hz。1.5rad/sは同じ加速度では到達不可（理想上限sqrt2 rad/s）。定常振動の十分な検証とはせず、反復してカウント不足/gyro・motor残差/目視を比較。計画processed/high-speed45-plan.json。今回モーター操作なし、前回clearance60終了時OFF0A。cascadeの新stage/guard実装と検証は未実施。
+
+## 2026-11-18 r90g4全16動作完了・config5配備・±60°低速確認完了（最優先）
+
+- **現F405: odom-swing-0.1.0-dev.8 / 4d284207 / config5。** 受理済みbias平均履歴を動作またぎで保持（未完了静止窓のみ破棄）。Kahan積算、HEALTH bit契約、atomic IMU反映、gyro飽和fault、静止yaw保持・窓bias更新・rawCANは維持。Flash16096B/16KiB、-Os/-flto。native自己test/遠方積算/100s静止温度ランプ後低速解除/長静止→動作→短停止のbias履歴/28ログreplay/ARM build PASS。実機boot56/selftest0/fusionfault0、画像一致・sector1..10不変。証拠`.local/firmware/tests/odom-gyro-config5-2026-11-18/`、個体現版`.local/firmware/deployments/odom-gyro-config5-2026-11-18/current.json`。CAN6stream受信、10秒smokeはqualitygap2/assembly2（MCUdrop0）ありstrict無欠落とはしない。portable CURRENT未変更。
+- **config4/dev.7 r90g4は16動作＋S0/S1完了。** Q1、B0.2/F1 0.3/H05 0.5/H075 0.75/H10 1.0rad/s各3。RAM全missed0。実CAN pose対motor角の平均RMS(deg)は融合/wheel: .2=.461/.519、.3=.333/.683、.5=.183/.605、.75=.344/.406、1.0=.290/.385。条件付き位置RMSは速度別1.62..4.29mmで自由走行精度の証明ではない。信号時刻合わせ、50Hz ZOH/alias、少数CANgapが残る。最終解析`processed/live-r90g4-final/`、`yaw-comparison.png`。S0 drift−.003deg/60s、position0。config3旧値−.61deg/60sから改善。元bias履歴resetの弱点はconfig5で修正したため版間の結果を混同しない。
+- Claude再確認でA1/A2/B3/B4/C3の修正を確認、C1追加指摘に基づきconfig5履歴保持。詳細`processed/claude-gyro-config3-review-20261118.md`とdisposition。実機/ARMbuildはClaudeに禁止、source/集計だけレビュー。A3=50Hz取得の遅れ/aliasは未解決。
+- ユーザーが1rad/s超でのオムニ跳ねとバネ変更を検討。まず速度/加速度を切分ける方針。±25degでは1.25rad/sに約6rad/s2必要なので、±60degなら同じ4rad/s2で1.25rad/s定速約.347秒を確保できる。`processed/clearance60-speed-plan.json`は計画のみ。輪接地不良をカウント不足・motor/gyro残差・IMU振動・目視で比較し、ログだけで浮き断定/即バネ変更しない。50Hzで高周波接触振動を完全評価できない。
+- **ユーザー明示「一旦低速でその範囲をみたい」→±60°低速確認を実行済み。** config5 r90g5はS0取得後STOPでQ1前に終了（残り未実施、全RAM回収）。`robstride_swing.py --clearance-scan`を追加し、savedzero/CSP/最大60deg/guard62deg/速度<=.1/加速度<=.1/current<=2A/最長180sに限定、通常30deg capは維持。今回は1.5A/.1rad/s、0→+60→0→−60→0、約86秒。CANとmotor記録、RAM単一captureの範囲外であることを明記。結果`raw/motor-clearance60-01/`と`processed/clearance60-result.json`。sequence完走、最終原点−.031187deg、OFF/current0A/gain30/5/.02確認。回転ジョブなし。
+- **次の入力待ち:** user目視の接触/配線/接地確認をasync質問済み。回答前に高速±60degへ進まない。問題なしならまず1.25rad/s/4rad/s2の新stage/controller guard/manifestを設計・テストし、低速広角→1.0比較→1.25少数から段階取得。既存cascadeは25deg/1.0rad/sまでなので上限だけ無条件変更しない。現在GUIログ`.local/firmware/can-view/gyro-config5-live-01/`（通常整数raw10Hz）、STOPはclearance preflightへ退避済み、物理モーターOFF。腕/機体左右は既存記録、治具数値座標の符号不整合はconditionalのまま。
+
+## 2026-11-18 config4/dev.7配備・段階試験r90g4実行中（最新）
+
+- 現F405は**odom-swing-0.1.0-dev.7 / 48f546bc / config4**。静止輪情報でyaw保持＋bias更新、複数静止窓平均（最大15）、Kahan pose積算、HEALTH bit契約修正、IMU全値検証後反映、gyro raw飽和faultを追加。センサーtarget-Os/-flto、Flash16104B/16KiB。Cテスト（遠方積算・100s静止温度ランプ後低速解除含む）・28動作replay・ARM build PASS。現在buildを変更するとRAM fetch guardが変わるので**試験中にARMビルドしない**。
+- 旧config3全Flash退避、新画像読戻し一致、sector1..10不変、boot55/selftest0/fusionready/fault0。証拠`.local/firmware/tests/odom-gyro-config4-2026-11-18/`、個体現版`.local/firmware/deployments/odom-gyro-config4-2026-11-18/current.json`。portable CURRENTは未変更。rawkind7を含む生値CAN保持。
+- 静止60sで配信x/y/yaw全range0。通常raw10Hzの10sで6stream gap/CRC0。診断raw50Hz60sは組立失効7/posegap3があり無欠落とはしない。MCUdrop/fault/rejected0。動作GUIは通常raw10Hzで`.local/firmware/can-view/gyro-config4-live-01/`へ保存。
+- ユーザー再開指示に基づきSTOPをpreflight-r90g4へ退避。manifest`config/experiment-conditions-angle90-gyro-config4-20261118.json`でS0/Q1/B3/F1(0.3)3/H05(0.5)3/H075(0.75)3/H10(1.0)3/S1を実行中。session50730。現時点S0/Q1/B3完了、F1に進行。S0全輪count0、yaw−0.003deg/60s、位置変化0。途中結果`processed/live-r90g4-baseline-01/`はF405実配信poseと実測motor比較（信号時刻合わせ、未校正geometry条件付き）。B融合yawRMS0.41..0.55deg、wheel0.48..0.55deg。CAN少数gapは記録し、RAM生ログ別保持。
+- Claude指摘対応`processed/claude-review-disposition-20261118.md`。限定再レビューをTandem `local:swing-review-20261118`へ送信、cursor2387006（その後pollのcursorを優先）。READ-ONLY、実機/ARMbuild禁止。50Hz gyroのZOH遅れ/aliasは未解決として速度試験で評価。次は全試験完了→OFF/帰零確認→`analysis/evaluate_live_fusion.py`で最終比較→HANDOFF更新。処理中の停止指示が来たらraw/STOP_REQUESTEDを作り回収/OFF確認。
+
+## 2026-11-18 F405融合config3実機化／静止ドリフト対策config4は書込み前（最優先）
+
+- ユーザー確定: 機体状態推定はF405内→CAN、中央G474制御、miniPC表示/外部定位。生値配信を保持。左J6/右J5は機体を真上から前方に向いた定義。治具の元数値座標は符号不整合があり位置比較はconditional。
+- **配備中は odom-swing-0.1.0-dev.5 / e734a566 / config3。** gyro yaw causal ZOH＋輪並進を1kHz、同じyawをJ4補正/SE2へ使用。bias確定前invalid、gyro age>50ms等でfaultラッチ。rawcount50Hz、未補正SI IMU50Hz、整数raw kind7/0x364は通常10Hz/OD2 flags3で診断50Hz。時刻/boot/config/連番/CRCを維持。通常帯域計画48.8%、診断56.48%。Flash16364B/16KiB。実機selftest0/fusion ready/fault0、画像一致・sector1..10保持、CAN6種類の通常/診断10秒各gap/CRC0。証拠`.local/firmware/tests/odom-gyro-config3-2026-11-18/`。dev.4のNOCP(main prologue vpush)はstartupでFPUをCより先に有効化してdev.5で修正、失敗ログも保持。
+- r90g3: 新FWでS0/Q1/B3完走、F1-01はソフトウェア診断STOPで中断、残りF1/H05/H075/H10/S1未実施。全raw回収。最終`raw/motor-r90g3-F1-01/stop-readback.json`: mode0/current0A、原点−5.057964deg、gain30/5/.02。帰零なし。STOP_REQUESTED維持、matrix終了。
+- **ユーザーが静止ドリフトを指摘。** S0は全輪count変化0なのに60秒でyaw−0.61deg/位置約2.1mm。固定bias .412014deg/s対し実測静止平均 .402100deg/s。`processed/drift-r90g3-S0.json`。wheel yawは診断比較のみでgyroへ戻していなかった。輪尺度未校正なので動作中の固定blendは採用せず、静止輪情報をbias/ZARUへ使用する修正を作成。
+- **未配備候補 odom-swing-0.1.0-dev.6 / 608bcf7f / config4。** 100sample非重複の静止窓で連続bias更新、取得後はgyro-bias差0.2deg/s超の窓を拒否。静止成立中はyaw増分0をJ4補正にも使用。候補原点から各輪±2count超で1kHz静止解除。quality bit4=静止、diag46も表示、stationary_samplesは窓内0..99。全輪滑りの極低速回転との識別は外部基準なしでは不可能。yawを過去値へ戻す処理なし。センサーtargetだけ-Osへ変更してbuild hashに記録、Flash16320B/16KiB・RAM110200B/128KiB。native自己test、analytic twist、100秒thermal bias rampで静止yaw/位置0＋続く.01rad/s解除、28ログreplay、ARM all build、host codec6/experiment30test PASS。候補`output/firmware/releases/odom-swing-0.1.0-dev.6/`。**まだ書込み/実機検証なし。**
+- GUI sourceは推定/補正gyro/独立wheel-only100msの3曲線へ更新したが、稼働中GUIは旧版。稼働記録`.local/firmware/can-view/gyro-config3-live-01/`、PID10540 parent（child未再確認）、CUA window16979104。最後のCUA呼出しは『physical Escapeでuser停止、同turnでCUA続行禁止』を返した。画面を閉じる処理は未実施。モーターは上記OFFのまま。再開時は実機状態/プロセス/STOPを確認し、旧liveを保存終了→配備版Flash退避→config4の対象/画像照合・書込み・自己test/CAN/静止ドリフト→新tagでS0/Q1/B3/F1/H05/H075/H10/S1を実行。manifest`config/experiment-conditions-angle90-gyro-config3-20261118.json`はe734a566指定なので**config4用に別版を作成しbuild guard更新が必要**。matrixはrequired_sensor_buildを動作前と各fetch後に照合する実装を追加済み。
+- Claude独立レビューはユーザー明示依頼によりTandem既存session `local:swing-review-20261118`へ送信済み。READ-ONLY/source変更/ARM build/実機操作禁止、報告だけ`processed/claude-gyro-config3-review-20261118.md`へ許可。config4変更も追加通知済み。最後のcursor2090994、最後の確認では処理中。ポーリングは空text＋cursor、依頼を再送しない。生ログをAIへ読ませずソース/集計だけ指定。実機操作とレビューは分離。
+
+> **Claude報告到着（19:55）:** `processed/claude-gyro-config3-review-20261118.md`を読取確認。原点付近の低速スイングを止める致命傷なし。一方、中央位置制御前に(1)float32の1kHz pose積算で遠方/累積yawの低速誤差、(2)HEALTHのstatus/error bitがDATA_MODELのencoder/IMU意味と不整合、を修正すべき。ほか50Hz ZOH/alias、IMU失敗時の部分バッファ、gyro飽和、bias窓更新のノイズを指摘。config4の静止ZARUと同じyawのJ4補正、viewer輪比較は妥当と評価。**config4書込み前にレビュー指摘の重要項目を照合・修正する。** C4の「初回bias確定後さらに2秒必要」は実装と一致するか要再確認（現コードはbias確定とstationary_validを同時セット）。
+
+## 2026-11-18 J5復帰・90°r90d完了／機体左右をユーザー確認（最優先）
+
+- **ユーザー明示定義:** 機体を真上から見て前方を向くと左=J6、右=J5。正本`docs/control/ODOMETRY_GEOMETRY.md`と確定事項へ追記。治具の内外とは別定義。r90d-Q1のcount幅J5=2887/J6=1720から観測上は右J5が外側、左J6が内側。前の90°治具記録の内外/向きが逆だった可能性があり、元の数値座標の実測確認は未了。
+- **再取得完了:** ユーザーの手離し・再開OK後、r90dでS0 60s/Q1±5°/B±25°3回/S1 60s。全motion完走、全capture missed0。S0/S1のcount幅は1/1/0と1/0/0。BのJ5幅14803〜14811、J6幅8727〜8737で全3輪応答あり。100ms診断のB活動279窓で各輪低応答0（低応答の定義は期待比25%未満、精度校正の合格ではない）。
+- **条件付き比較:** 新geometry`config/fixture-geometry-angle90-response-frame-20261118.json`はQ1から離散的な内外/向きを推定した別版、寸法100/380/220mmはfitせず維持。raw/batchの元geometryは改変しない。B3を固定モデルで評価し、yaw RMS平均はwheel-only0.4969deg、gyro角＋輪並進0.3457deg。条件付き位置RMSは2.033→1.292mm。各輪の換算角RMS平均J5約0.178deg/J6約0.297deg。自由走行25mm精度の証明ではなく、同期も信号合わせに依存。結果`processed/angle90-r90d-conditional-v1/results.json`、図`B-comparison.png`、再現`analysis/evaluate_angle90.py`。元配置のBで選択したモデル/尺度は凍結、新90°データでfitしない。
+- **終了状態:** 正常終了後に保存原点へ帰零、最終誤差−0.002838deg、DISABLE mode0/current0A、gain30/5/.02復元。根拠`raw/motor-home-r90dfinal/stop-readback.json`。回転ジョブ終了。F405は4f4de930/config2、wheel-onlyのまま、今回Flash変更なし。r90a/b/cは診断専用として除外フラグを維持。
+- **次:** 治具数値座標の向きを照合し、gyro角＋輪並進を第一候補に融合設計を具体化。固定blendが常に良いとは扱わず、静止bias/欠測/再起動/qualityと姿勢・横輪レバー補正を一貫して扱う。中央G474移植・位置閉ループは未実装。
+
+## 2026-11-18 90°再試験・J5接続をCANで確認（最新）
+
+- r90aはオムニ取付ミス、r90bはJ5未接続（ユーザー確認）で診断専用。各batchにevaluation-status.jsonを保存し、融合replayで正常評価への混入を拒否。r90bはQ1/B3を完走、J5全動作count変化0。固定モデルreplay結果は診断専用で、補正やファームへ反映なし。
+- 接続済みとの申告後のr90cはS0/Q1/B-01完了、Q1でJ4=805/J5=1/J6=1760countの幅。J5がなお無応答だったため追加動作を停止。B-02はSTOPを検出しmotor出力開始前に拒否、MCU71点/missed0を保存。motorディレクトリ未作成によりbatch最後のverifyが失敗したが、別stop-r90c-j5-no-responseでDISABLE mode0/0A、原点−1.032007deg、gain30/5/.02を確認。帰零なし、ジョブ終了、STOPラッチ。
+- その後ユーザー「きたっぽい」。既存CAN viewer decoded.jsonlで直近約2秒/100sample、J5count幅11411、最新age0.125秒を確認。J5通信復帰は確認できたが接地/正しい輪対応/幾何の合格ではない。J6実測投影は想定−380mmに対し約+224mmで、取付方向/輪対応は未確定。手回し後の手離し・再開確認待ち。
+- r90c初期静止はJ4/J5/J6count幅6/1/4で厳密静止条件を満たさず、融合biasには使用しない。r90bは1/0/0で、解析に明示--static-count-range-limit 2を追加（既定0、配備FWの2count上限に合わせる）。gyroに応じた区間選別はしない。既存replay4test PASS。FWは4f4de930/config2・wheel-onlyのまま、Flash変更なし。
+- CAN BODY viewerはPID38284/55672の稼働を今回ライブ確認。前の「viewerなし」は誤った状態記述として本節で訂正。次は完全な接続/手離し後、新tagで静止と低速を再取得して3輪応答・幾何を確認。融合ファーム化はその後。
+
+## 2026-11-18 90°試験・オムニ取付ミス申告で明示停止（最優先）
+
+- ユーザーの「一回とめて」によりr90a-B-02を中断。DISABLE読戻しmode0/current0 A、保存原点から−22.638924deg、gain30/5/.02復元。自動帰零なし。STOP_REQUESTED維持、試験プロセス終了確認。停止根拠`experiments/2026-11-19_swing/raw/motor-r90a-B-02/stop-readback.json`。
+- r90aはS0/Q1/B-01完了、B-02中断（センサー726点/missed0）、残条件未実施。全て取り付け修正前の診断記録として保持し、正常取付の評価・融合の合否判定には使用しない。申告`raw/batch-r90a/incident-omni-mounting-error-stop.json`。具体的な取付ミス内容は未確認。
+- F405は4f4de930/config2のまま、今回Flash変更なし。既存24動作のオフライン融合比較は`processed/fusion-replay-20261118-v1/`。Bだけで選択して独立21動作を評価した範囲ではgyro角度＋輪並進が第一候補（yaw RMS平均0.2505deg、wheel-only1.6794deg）。幾何仮定付き位置比較であり、自由走行25mm精度の証明ではない。融合ファームは未実装。
+- 次はユーザーの取付修正・再開指示後、新tagで静止と低速確認から取り直す。J5/J6個別応答と固定済み融合候補を比較する。指示までは回転・帰零・STOP解除なし。過去の「GUI起動中」は最新確認ではなく、直近のプロセス確認ではviewerなし。
+
+## 2026-11-18 高速寄りログ・F405更新・CAN機体状態表示（最新）
+
+- **完了:** 取付変更後24動作セットを保存、0.5/0.75/1.0rad/s各3まで取得。基準は指令角でなく実測RobStride角。位相比較は開始時刻bracket内の信号合わせでハード同期ではない。全生ログ・非理想な応答を保持し25mm精度を認定しない。
+- **実機:** F405 `odom-swing-0.1.0-dev.2`/4f4de930/config2へ更新、画像一致/selftest0/fault0/IMU47、50Hz静止250点missed0。旧Flash退避・他sector保持確認。RS02最終原点+.019845deg/OFF0A、回転ジョブなし。個体情報・backup `.local/firmware/tests/odom-swing-can-quality-2026-11-18/`。portable CURRENTは変更なし。
+- **表示:** COM15 CANableで実受信、strict10秒で5kind全てgap/CRC/組立0。Windows低分解能monotonicによる誤失効をperf_counterへ修正し受信/描画を別process化。長時間liveには少数失効があり継続監視。機体x/y/θ/vx/vy/|v|/ωの数値・θ曲線を追加しGUI確認済み。起動中ログ`.local/firmware/can-view/quality-config2-live-body-01/`。終了は画面を閉じる。LiDAR/stashへ変更なし。
+- **設計変更/次:** user中央MCUをG474へ変更。F405推定・中央G474位置/協調制御・mini PC外部定位の案を`docs/control/LOCALIZATION_FEEDBACK_ARCHITECTURE.md`へ記録。融合/中央移植/位置閉ループは未実装。左右輪軸と横輪中心の非一致は既存幾何式で扱える。最新入口`experiments/2026-11-19_swing/HANDOFF.md`。
+
+## 2026-11-18 400mm IMU/ODOMログ取得・取り付けミス申告で明示停止（最新）
+
+- **やったこと:** 400mm仮定配置でr400a静止60s/Q1±5deg、r400b Q2±15/Q3±25、r400c B5/E1を完走。輪の断続的な動作のユーザー観察で一度停止後、「止めずに機構特性として評価」の指示でr400dへ再開しE2セットを完走。その後ユーザーが取り付けミスを特定して明示停止、r400d-E-03を中断（r400c-E-02も先の停止による中断）。正常完走は動作11セット＋初期静止。全rawを保持し、修正前条件の診断資料とする。
+- **現在:** 最終mode0/0A、gain30/5/.02、保存原点−10.940965deg。自動帰零なし、STOP_REQUESTEDラッチ、実行プロセス終了。中断MCU888点/missed0回収。具体的な取付ミス内容/修正は未確認、400mm系列を校正や機構固有性能の合格へ使わない。終了S1未実施。Flash書込みなし。入口`experiments/2026-11-19_swing/HANDOFF.md`。
+- **解析/可視化準備:** r400a/b/c集計と`analysis/wheel_response.py`を追加。100ms窓でgyroが動いているのに輪countが小さい区間を診断（特にB04でJ6低応答43/94窓）。取付ミス判明により原因をローラー構造や一律尺度に確定しない。`tools/odom/`へ既存sensor-v2受信/CRC/世代/欠落監視と6panel CAN viewer候補を追加、codec4テストPASS。実CAN受信/GUIは未検証、環境`.local/firmware/can-viewer-venv/`。
+- **次:** ユーザーの取付修正と再開指示後、原点/接地/干渉確認から新tagで再取得。今日のゴールはログ取得→CAN配信→CANable可視化→グラフ。現ロガーにも既存CAN配信があるため、その利用を先に検証し不要な全面改修を避ける。ユーザー指定によりログを先行しCANable接続/ファーム工程は後。LiDAR/COM14/stashへ変更なし。
+
+## 2026-11-18 スイングHANDOFF再開・腕長400mm指定
+
+- **最新指定を優先:** 直接の床投影測定は困難との回答後、ユーザー「今回は400mmとして進めて」。J4半径400mm＋既存相対配置を仮定し、全輪実測を開始条件から外す。未測定の取り付け誤差は残す。400mm新manifest（S0/Q1/Q2/Q3）と明示選択`--manifest`を追加しdry-run成功、既存matrixテスト3件PASS。旧480mm設定は保持、回転/停止ラッチ解除なし。未入力の実測JSON/`analysis/mount_geometry.py`は任意補助であり必須ではない。今後の実機確認は現在状態/原点/干渉の確認から。
+
+- **追加方針（取り付け確認を先行）:** ユーザーが取り付け位置をもう少し確認してから試験開始すると指定。`SHORT_ARM_400_REVIEW.md`へ軸中心/各輪接地点X-Y/取付方向/接地とガタの実測手順を追記。全実測値は未受領。最終自己位置25mmは根拠未確定の希望値で、走行距離/外部補正間隔/判定条件は未定。まず配置の実測値と読み取り幅を記録し、予測輪変位への感度を評価してから新配置の低速試験へ進む。今回ハード操作なし。
+
+- **やったこと:** HANDOFFから再開。腕長400mmを記録し、回転中心〜J4中心の定義確認と300mm→400mmの訂正を反映して別geometry計画版を作成。旧480mm試験19セットの角度幅比をB/E/V別に再集計し、400mmでの速度/加速度/50Hz収録点数を計算。詳細`experiments/2026-11-19_swing/SHORT_ARM_400_REVIEW.md`、再現script`analysis/short_arm_review.py`、結果`processed/short-arm-400-review-20261118.json`。
+- **現在:** J4半径400mmはユーザー確認済み。改造後全輪座標は未実測。新geometryは実行用へ未接続、旧480mm raw/configは保持。B/Eとも横輪角度幅比約1.032・左右輪約.835・gyro約.989だが、時計同期/原因切分/校正は未了。モーター操作/Flash書込みなし、STOPラッチ維持。現在の実機状態は読戻ししていない。
+- **次:** 全輪座標/原点/干渉を確認→旧データの時計対応/残差→400mm新配置の低速確認manifest設計。J4の4.273m/sを±25degへ収めると10.681rad/s/410.733rad/s²、加速区間2.04周期@50Hzとなり、旧matrix上限変更で実施しない。スイングの回頭評価と車輪の高速評価を分ける方向。別LiDAR/COM14/stashは変更なし。
+
+## 2026-11-18 スイング試験の区切り・次回再開入口（最新）
+
+- **まず読む:** `experiments/2026-11-19_swing/HANDOFF.md`。実機終了状態、19セットの索引、除外理由、コード/Flash/原点、次の作業を集約。ファーム側の最新詳細は`firmware/PROGRESS.md`。
+- **やったこと:** RS02直接APIのカスケード＋F405 RAM記録を構築。±5/15/25deg、基準B5・独立E5、速度.1/.3rad/s各3で選定19セットを取得、全てMCU missed0。完走は理想駆動/校正合格ではなく、厳しい駆動品質目標の全項目PASSは0。生ログを保持。
+- **現在:** 原点+.053866deg、motor OFF/current0A、gain30/5/.02復元。`experiments/2026-11-19_swing/raw/STOP_REQUESTED`をラッチ。高速試験未実施、加速度比較未完了。接触停止はユーザーが障害物と確認し除去後再試験完走。旧matrixをそのまま再開しない。
+- **本番条件:** ユーザーの駆動輪68mm/1200rpm/機体半径270mmから周速度4.273m/s・純旋回の幾何上限15.824rad/s（151rpm）を算出。従来.1〜.3rad/sは初期低速確認に限定する。幾何上限への直ちの高速回転を要求していない。正本`HIGH_SPEED_REQUIREMENTS.md`。
+- **次:** まず既存19セットの解析と試験仕様を見直す。追加指定は**治具剛性優先で腕を短くする方向（新長未定）**。短腕化後は全輪座標を再測定して新geometry版へ。旧480mm配置を書換えない。必要輪速度とgyro速度を分け、試験方式・計測周期・加減速/制動を具体化する。
+- **保全:** commit/pushなし。元ローカル変更のstashを維持。別LiDAR作業/COM14/ログ状態へ本試験から変更しない。
+
+## 2026-11-18 LiDARカゴ試験の区切り・再開入口
+
+- **やったこと:** Windows/UTM-30LXで全1081点の表示/生ログ取得、前方180°表示、径240mm仮定の円フィットを実施。約1m配置→中心1027.8mm（時間内SD3.51mm、29/29支持）、約500mm配置→530.5mm（SD1.98mm、28/28支持）。参照距離へ寄せる調整なし。
+- **現在の状態:** 静止カゴの粗位置を把握できることをユーザーと確認。走査断面の実径/傾き/中心距離の独立精測が未了で、約+30mmを校正値にはしない。円/中心のライブoverlayはソース実装済み・再起動表示検証未了。旧viewerの記録継続は停止確認していない。ファーム/RobStride動作の変更なし。
+- **保存先:** 正本まとめ`docs/software/HOKUYO_LIDAR_SETUP.md`先頭。再現ソース`tools/lidar/`。生データ/解析/推定図はGit外`.local/lidar/`。1m/500mm条件の独立snapshotは同文書に索引。
+- **次の作業:** 本筋はRobStrideデバッグ→ODOM–IMU移動量評価。LiDAR粗位置→ODOM/IMU移動追跡→上面カメラ最終合わせは構成候補で、実走統合は未検証。LiDAR再開時は走査高さの径と中心距離を実測して比較する。壁直線fit/既知マップ照合は将来候補として記録、今回は広げない。
+
+## 2026-11-18 リモート更新の取り込み
+
+### やったこと
+- origin/mainをfetchし、mainをe7f6c37から6c3edbeへfast-forward更新した。
+### 現在の状態
+- 更新前のローカル変更はstash（codex-before-pull-2026-11-18）へ保存。復元時に4文書で競合したため、追跡済みファイルはリモート版とし、元の変更はstashに保持。未追跡4ファイルは作業フォルダへ復元済み。
+### 次の作業
+- ローカル変更が必要な場合、stashとの差分を確認して最新仕様へ個別に統合する。
+
+
 ## 2026-11-05 mini PC開発向けGit引継ぎ保存（最新）
 - ユーザーがmini PC上でロボットへ接続してファーム開発を続けるため、ソース/USB・CANツール/通信仕様と検証済みportable HEX/BINをGit保存対象に整理。入口`docs/software/MINIPC_FIRMWARE_HANDOFF.md`、版一覧`firmware/releases/CURRENT.json`、役割別manifest/SHA256SUMS。sourceと元の検証済みbinaryを区別する。
 - `.local/firmware/`の個体原点・全Flash退避・生ログ、build/venv、ELF/MAPと元の大量outputはGitへ含めない。現在Windows上の未commit基板/CAD変更は別作業として保持。GitHubに先行していた機構CAD commit3f98090とPROGRESS追記を保存側で引継ぐ。
@@ -4251,3 +4373,51 @@
 - unit1を浮かせ、wheel30rpm指令→減速停止と、steer相対+45deg→保持→停止を実機確認。両試験とも最終rotor両0・出力OFF、通信欠落/CANerror0。steer最終誤差+0.087deg、過渡overshoot8.261deg。旧host profile/FF未接続のため、前回の追従性能再現/精度合格とは区別。
 - 現Flash=`drive_closed_g474` FW0.1.0-dev.1/build aacc66b0/boot7。原点Flash全2KiB不変、fault/AMTerror0、自己test0、観測max tick1ms。購読停止後は停止ラッチ、ゼロ指令継続。詳細/検証限界はfirmware/PROGRESS.md最新節、仕様docs/communication/DRIVE_CLOSED_BENCH_V1.md、成果物output/firmware/releases/drive-closed-0.1.0-dev.1/。
 - 次は旧host profile/FFとWebUIをFD/slcanへ接続して同じ操作で使えるようにする。本番epoch/中央3輪/接地は未統合。closed adapter追加独立レビューは結果待ち、初回raw pulseレビューのみ完了。他基板への書込みなし。
+
+## 2026-11-18 Windows上のLiDARカゴ可視化・接続確認
+- 目的: RobStride/ODOM-IMU評価準備と並行し、実物カゴの2D走査を表示して見え方を確認。自動検出/制御接続は今回の範囲外。
+- WindowsのPnPでHokuyoの同梱INFと一致するVID_15D1/PID_0000をCOM14、Status OKとして確認。測距応答・型番・点列表示は未確認。COM13等の他機器ポートは開いていない。
+- UrgBenriPlusは通常のインストール先/登録/実行中一覧とDesktop/Downloads検索で本体を発見できず、リポジトリ内はマニュアルのみ。メーカー最新版配布はログイン画面へ遷移。開発元SourceForgeからの取得も実行ファイルにならず、ダウンロード候補を実行していない。
+- 作業用保存先はGit外 `.local/lidar/vendor/`。取得失敗ファイルはインストーラとして使用しない。
+- 次: メーカー配布のUrgBenriPlus本体を取得してCOM14で接続し、連続点列を確認。ユーザーがカゴを配置し、高さ/向き/距離を変えて生データと条件を記録する。
+
+## 2026-11-18 メーカーソフト不要のWindows LiDAR表示・実機確認
+- 前節のインストーラ待ちは解消。既存Python3.11/pyserial3.5/Tkと同梱公開SCIP2.0仕様で`tools/lidar/hokuyo_viewer.py`を実装。自動USB識別、機器情報/パラメータ取得、GD約10Hz、checksum/echo/点数検査、2D表示、終了QT、生ログ保存に限定。
+- COM14のVV/PP/IIでUTM-30LX・センサー正常・初期IDLEを確認。有限3秒試験で28scan×1081点、checksum error0、センサー時刻前進、最後の有効1077点。仕様のdecode既知値と破損checksum拒否も検査。GUIのLIVE40scan/1077validの点列を画面確認。
+- 現在GUIを起動したまま。raw保存先`.local/lidar/20261118-161643-197807/`。有限試験は`.local/lidar/20261118-161556-395858/`。`.local/lidar/`を今回.gitignoreへ明示追加。生wire/全距離/メタデータを保存。ファーム/RobStrideポート操作なし。
+- 次: ユーザーが実物カゴを配置し、走査高さを縁/側面へ合わせ、カゴ有無・距離・向きを比較。現点列のどれがカゴかは未確定、自動認識/距離精度/ODOM統合は未検証。起動と停止・データ形式は`docs/software/HOKUYO_LIDAR_SETUP.md`へ追記。
+
+## 2026-11-18 LiDAR点密度・回転調整・前方180度表示
+- ユーザー指示で前方180°を初期表示に変更。画面上を表示前方として±90°、全270°へ切替可。生ログの全1081点は保持。実機機体の前方と一致する校正は未実施。
+- GD約10HzからMD連続(cluster1/skip0)へ変更。有限試験3秒で89scan、各1081点、checksumエラーなし、センサー時刻前進、時刻差ベース32.54Hz、QT正常応答を確認。GUI実表示20.3Hz、前方最新702点/有効1071点、0.25秒5scan重ね描き3510点を確認。40Hz無欠落の検証ではない。
+- 半径5mへ拡張、表示点数/実効Hz、回転±90°/微調整、逆さ付け用左右反転を追加。過去点は暗色、最新は明色。重ね描きは空間分解能向上ではなく、動く物/センサーには残像が出る。Trail0で最新のみ表示。
+- 現在新GUI起動中、raw保存先 `.local/lidar/20261118-162440-719293/`。有限試験 `.local/lidar/20261118-162418-706218/`。前版は窓を閉じて終了済み。次は物体を動かしセンサー前/左右との対応を実測する。回転だけで一致するか/逆さかは未確定。
+
+## 2026-11-18 LiDAR正面に物がないという申告・切分中
+- ユーザーが「LiDAR正面に物がない」と申告。取付角度だけが原因とは扱わない。同梱SCIP仕様4頁の方向図を再確認し、AFRT540/ARES1440の式は図と整合。
+- 最新生ログでstep540=159mm、正面±5度は概ね159〜178mm。再起動GUIでもfront raw153mm。描画回転前の生距離が近距離を返す事実は確認したが、物理対象との対応・距離の正しさは未確認。遮蔽物/走査面の傾き/物理正面の認識差/取得側の問題をまだ確定しない。
+- 誤解を減らすためTrail既定を0（最新1scan）へ戻し、ステータスにfront raw mmを追加。GUI再起動、前方180°/回転0/反転OFF/Trail0/1scanの画面を確認。現在保存先`.local/lidar/20261118-162753-710207/`。
+- 次: ユーザーによる走査窓高さの周辺確認と既知対象の配置で、生距離と方向を対応付ける。カゴ検出・機体校正は保留。
+
+## 2026-11-18 カゴ中心距離約1mのユーザー申告・短時間記録
+- ユーザーがLiDAR中心〜カゴ中心を約1mと報告（概数、独立実測ではない）。中心距離と手前表面の測距を分離。
+- 最新約9.96秒285scanの全1081点を`.local/lidar/evaluations/20261118-165214-center-approx-1m/`へ抜粋保存。front step540は中央値905mm、標準偏差4.72mm、5〜95%898〜913mm、有効距離コード率100%。summary.jsonに条件と限界を保存。
+- これは固定正面rayの繰返しで、カゴ全体の検出率/中心位置精度ではない。カゴROIの独立ラベル/円fit/直径確認は未実施。次は同距離で縁と網面の走査高さを比較、または別距離で再現性を確認する。
+
+## 2026-11-18 直径240mm仮定のカゴ中心推定
+- ユーザー指定「底面径約240mmの円柱」を仮定し、tools/lidar/basket_center.pyへ固定半径円推定を実装。センサー正面±15度/100〜5000mm、既知半径2点候補、手前反射条件、15mm支持点、soft-L1最適化。期待距離1mは推定に使わない。10点/45度支持弧/残差RMS10mmの仮受入条件。一般的なカゴ認識ではない。
+- 保存済み約1m条件の10秒データを10scanおきに29例推定し、29/29支持成立。中心距離中央値1027.8mm・時間内SD3.51mm、横位置中央値右37.4mm、半径残差RMS中央値6.45mm。真値の独立精測ではなく精度保証ではない。径200〜280mmで最終scan推定距離1008.6〜1045.5mm、ROI/支持許容差の感度も保存。
+- 証拠は`.local/lidar/evaluations/20261118-165214-center-approx-1m/`のcircle_fit_initial.json、circle_fit_sensitivity.json、circle-fit-240mm.png。PNGを目視確認済み。合成既知中心3位置、背景混入、全無効の幾何テスト3件PASS、viewer構文検査PASS。
+- GUIへ黄色円/中心十字/距離/支持点/残差/fitログを実装済み。ただしWindows画面操作がDwmFlush desktop composition disabled/coordinate geometry unavailableで失敗し、稼働中旧ビューアを閉じられず、新GUIの再起動/画面検証は未実施。現稼働版に中心表示があるとは扱わない。実装ソースは保存済み。
+- ユーザーと、実際の走査高さ（オフセット）での径情報があれば仮定を改善できると確認。底面径と走査断面径は別。カゴのテーパー、LiDARの傾きによる楕円断面は未測定。次は走査面高さ/径/傾きと中心の独立実測を記録して誤差を評価する。
+
+## 2026-11-18 カゴ中心約500mm条件の比較
+- ユーザーの配置完了「おいたでー」後に新規10秒を取得。稼働中viewerログから抜粋する`tools/lidar/evaluate_basket.py`を追加。センサーポートの再操作なし。reference500mmは結果比較のみ、中心推定へは入力しない。
+- 約9.95秒276scanの全点を保存、前回同様10scanおき28例を径240mm/ROI±15°/支持許容15mmで推定。28/28で仮受入条件成立。中心距離中央値530.51mm、時間内SD1.98mm、範囲524.61〜534.98mm、横位置中央値左18.83mm。支持点中央値71、半径残差RMS中央値6.16mm。最終scan正面414mm。
+- 前回約1m条件1027.82mmと、両条件とも概数参照から約+30mm。真値/断面径を独立精測していないため、誤差校正値とは扱わず補正しない。最終scanの半径100/120/140mmで中心508.3/529.9/551.4mm。径仮定への依存は残る。
+- 保存先`.local/lidar/evaluations/20261118-165657-094800/`。scans/metadata/fits/summary/radius_sensitivityを保存。ライブoverlayは前節同様再起動未確認で、旧viewerの記録を継続。次は走査高さでの実径と中心距離を精測し、固定オフセット/径仮定の影響を分離する。
+
+## 2026-11-18 LiDAR再接続
+- 旧viewerはUSB ClearCommErrorで取得停止。Hokuyo VID15D1/PID0000がCOM14へ再認識されたことを確認し、既存SCIP viewerで有限3秒の再接続試験を実施。86scan、最終有効1081点、errorsなし、正常終了。
+- 取得停止済み旧viewer PID54432を終了し、現行viewerをPID39200で起動。新ログの1081点/scanと最新データage約0.03秒を確認。画面の目視確認は未実施。
+- 有限試験`.local/lidar/20261118-180352-391912/`、ライブ保存先`.local/lidar/20261118-180402-299440/`。径240mm仮定の中心overlayを含む現行ソースで起動。実径/中心精度の検証は従来どおり未了。次は表示と対象配置を確認する。

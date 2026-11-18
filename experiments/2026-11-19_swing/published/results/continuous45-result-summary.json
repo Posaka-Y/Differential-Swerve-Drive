@@ -1,0 +1,120 @@
+{
+  "C10": {
+    "sets": 3,
+    "fused_yaw_rms_deg_mean": 0.5378274981810037,
+    "wheel_yaw_rms_deg_mean": 1.1896970323750817,
+    "conditional_position_rms_mm_mean": 14.743790563782296,
+    "vertical_fast_rms_mean_mps2": 1.3195879930428298,
+    "wheel_response_median_ratios": {
+      "J4": [
+        0.9881,
+        0.995,
+        0.99
+      ],
+      "J5": [
+        1.0015,
+        1.0023,
+        1.0047
+      ],
+      "J6": [
+        1.0208,
+        1.0206,
+        1.0213
+      ]
+    },
+    "active_100ms_windows": 163,
+    "below75pct_each_wheel": {
+      "J4": 0,
+      "J5": 0,
+      "J6": 0
+    }
+  },
+  "C125": {
+    "sets": 3,
+    "fused_yaw_rms_deg_mean": 0.6427055370045323,
+    "wheel_yaw_rms_deg_mean": 1.058570165329299,
+    "conditional_position_rms_mm_mean": 22.561564831700995,
+    "vertical_fast_rms_mean_mps2": 1.6953389896979736,
+    "wheel_response_median_ratios": {
+      "J4": [
+        1.0017,
+        0.9936,
+        1.0024
+      ],
+      "J5": [
+        1.0046,
+        1.0031,
+        1.0065
+      ],
+      "J6": [
+        1.0197,
+        1.0228,
+        1.0214
+      ]
+    },
+    "active_100ms_windows": 121,
+    "below75pct_each_wheel": {
+      "J4": 0,
+      "J5": 0,
+      "J6": 0
+    }
+  },
+  "all_RAM_missed": 0,
+  "static": [
+    {
+      "label": "r45c1-S0-01",
+      "ram_samples": 500,
+      "ram_missed": 0,
+      "can_pose_samples": 1994,
+      "can_pose_max_gap_ms": 10.41700000007495,
+      "can_pose_seq_gaps": 0,
+      "duration_s": 19.943555999999944,
+      "yaw_drift_deg": 0.00399999999999991,
+      "position_drift_mm": [
+        0.0999999999999994,
+        0.0
+      ],
+      "count_ranges": {
+        "J4": 1,
+        "J5": 1,
+        "J6": 0
+      }
+    },
+    {
+      "label": "r45c1-S1-01",
+      "ram_samples": 750,
+      "ram_missed": 0,
+      "can_pose_samples": 2994,
+      "can_pose_max_gap_ms": 10.485000000016953,
+      "can_pose_seq_gaps": 0,
+      "duration_s": 29.950244999999995,
+      "yaw_drift_deg": 0.009000000000000395,
+      "position_drift_mm": [
+        0.0,
+        0.0
+      ],
+      "count_ranges": {
+        "J4": 0,
+        "J5": 0,
+        "J6": 0
+      }
+    }
+  ],
+  "final_motor": {
+    "disable": {
+      "reply_can_id": "0x20001ff",
+      "mode": 0,
+      "attempts": 1,
+      "confirmed": true,
+      "current_a": 0.0
+    },
+    "current_a": 0.0,
+    "position_rad": 0.3087260127067566,
+    "zero_error_deg": 0.0,
+    "gains": {
+      "position_kp": 30.0,
+      "velocity_kp": 5.0,
+      "velocity_ki": 0.019999999552965164
+    }
+  }
+}

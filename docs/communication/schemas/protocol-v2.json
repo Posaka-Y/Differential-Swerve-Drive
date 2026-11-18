@@ -668,6 +668,66 @@
           "type": "i32"
         }
       ]
+    },
+    "imu_raw_payload": {
+      "bytes": 24,
+      "fields": [
+        {
+          "name": "temperature_raw",
+          "offset": 0,
+          "type": "i16"
+        },
+        {
+          "name": "accel_x_raw",
+          "offset": 2,
+          "type": "i16"
+        },
+        {
+          "name": "accel_y_raw",
+          "offset": 4,
+          "type": "i16"
+        },
+        {
+          "name": "accel_z_raw",
+          "offset": 6,
+          "type": "i16"
+        },
+        {
+          "name": "gyro_x_raw",
+          "offset": 8,
+          "type": "i16"
+        },
+        {
+          "name": "gyro_y_raw",
+          "offset": 10,
+          "type": "i16"
+        },
+        {
+          "name": "gyro_z_raw",
+          "offset": 12,
+          "type": "i16"
+        },
+        {
+          "name": "gyro_full_scale_degps",
+          "offset": 14,
+          "type": "u16"
+        },
+        {
+          "name": "accel_full_scale_g",
+          "offset": 16,
+          "type": "u16"
+        },
+        {
+          "name": "validity",
+          "offset": 18,
+          "type": "u16"
+        },
+        {
+          "name": "imu_sequence",
+          "offset": 20,
+          "type": "u32"
+        }
+      ]
     }
   },
   "messages": [
@@ -811,6 +871,19 @@
       "layout": "drive_ident_bench",
       "hz": 200,
       "scope": "bench only; not production HELLO capability"
+    },
+    {
+      "name": "IMU_RAW_BENCH",
+      "bus": "CAN1",
+      "id_base": 864,
+      "unit_ids": [
+        4
+      ],
+      "fd": false,
+      "kind": 7,
+      "layout": "imu_raw_payload",
+      "hz": 10,
+      "scope": "config3 bench optional50Hz via OD2 flags3; bit-exact ICM42688 values, sensor frame"
     }
   ],
   "sensor_transport": {

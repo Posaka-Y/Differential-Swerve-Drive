@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "release_id": "odom-swing-0.1.0-dev.8",
+  "state": "validated sensor bench: config5 continuous90deg sweeps1.0/1.25rad/s; not production position-control validation",
+  "created_utc": "2026-11-18T11:08:45.929085+00:00",
+  "role": "odometry",
+  "purpose": "bench",
+  "board_profile": "f405rg-odom-v2-pinmap",
+  "hardware_revision": "unknown",
+  "firmware_version": "0.1.0-dev.8",
+  "protocol": {
+    "sensor_major": 2,
+    "subscription": "bench OD2, no production HELLO"
+  },
+  "build_id": "4d28420730d3e8b1514ca372f63c275027fac223c6ade42d0b8a6eaf555997bf",
+  "embedded_build_tag": "4d284207",
+  "config_version": 5,
+  "config_sha256": "909d972ac4a93324d089912c002b1ca7bc4191bd1af147b58cb635d4be2cf640",
+  "source_commit": "6c3edbe9d20ff4e5d38356125138223961c15625",
+  "dirty": true,
+  "snapshot_sha256": "224623006c7aa3a214c765df2c03bb98a5eaeb69ec8e1b119a05ddd0ecfad648",
+  "artifacts": {
+    "artifacts/odometry_f405_swing_0.1.0-dev.8_4d284207.hex": {
+      "sha256": "c0ca5b2584ec11066e2fa076c225311d58204fc3683cd7f1a00a846398daee5f",
+      "bytes": 45347
+    },
+    "artifacts/odometry_f405_swing_0.1.0-dev.8_4d284207.bin": {
+      "sha256": "75c1b425c30c86e825b94b982b7f1df51ec6658ca2ef08f1821a0af8c7c30e8f",
+      "bytes": 16096
+    }
+  },
+  "toolchain": {
+    "gcc": "14.2.Rel1",
+    "cmake": "cmake version 4.3.1",
+    "ninja": "1.13.2",
+    "SDK": "freestanding + newlib libm",
+    "flags": "cortex-m4 thumb hard-float fpv4-sp-d16 -Os -flto -g3 nostdlib"
+  },
+  "validation": {
+    "build": "PASS",
+    "MCU_selftest": "PASS0; bias/hold ready; fusion fault0",
+    "flash": "PASS image match and sectors1..10 preserved",
+    "CANable": "6streams received;10sec smoke posegap0 but qualitygap2/assembly2, MCUdrop0; not strict lossless",
+    "mechanical_accuracy": "Conditional fixture comparison; no free planar25mm accuracy certification",
+    "host_native": "selftests/distant-origin/drift/release/bias-history-after-motion/28replays PASS",
+    "dynamic": "r45h1 and r45c1 complete, seven motion sets each; raw RAM missed0, CAN gaps reported"
+  },
+  "known_limits": [
+    "No motor commands",
+    "Nominal wheel geometry and DIP unverified",
+    "Lift/slip suspicion only",
+    "3D IMU body transform not finalized",
+    "Boot journal never automatically erased",
+    "ELF/MAP may contain local build paths; sanitize before public distribution",
+    "Gyro bias/scale may drift; no external yaw reference",
+    "Pose invalid before startup bias or after IMU gap>50ms; reboot required after latched estimator fault",
+    "Live fusion timing and sensor accuracy require prospective tests",
+    "Nominal fixture geometry unresolved; J6 ~2% scale/placement discrepancy; no correction fitted",
+    "50Hz gyro sampling/ZOH delay/aliasing; no suspension displacement sensing",
+    "Some host CAN assembly/gaps; not certified lossless"
+  ],
+  "target": "odom_swing_f405",
+  "distribution": "portable Git package",
+  "omitted": "ELF/MAP, private device Flash/calibration, local source snapshot"
+}

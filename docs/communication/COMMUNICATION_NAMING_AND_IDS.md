@@ -1,3 +1,5 @@
+> 2026-11-18 config3 bench追加: CAN1標準0x364（0x360+unit4）はIMU_RAW/kind7/payload24byte、整数生値10Hz・診断optional50Hz。OD2 flags1/3で選択。詳細DATA_MODEL_V2.mdとschema。既存0x304/314/324/344/354の意味・IDは維持。
+
 # 通信・命名・ID設計
 
 > 2026-11-04ユーザー指定: DualSense手動操作はmini PC→USBシリアル→Teensyへ更新。[USB操作通信の実装案](MINIPC_USB_CONTROL_V1.md)。以下のESP32/Wi-Fi/CAN2経路の必須指定は履歴。USB wireは未実装。

@@ -1,0 +1,18 @@
+{
+  "source_result": "experiments/2026-11-19_swing/processed/fusion-replay-20261118-v1/results.json",
+  "source_sha256": "8927b94a11c28e4bf1e12f84d6ba2a79917bcc00e67fb551a66e003c13362722",
+  "prospective_primary": "gyro_heading_wheel_translation",
+  "comparison": "wheel_only; B-selected models frozen from source result. No model selection on angle90 data.",
+  "geometry": "config/fixture-geometry-angle90-20261118.json",
+  "new_test": "r90d completed S0/Q1/B3/S1 with all3 encoder responses",
+  "interpretation": "Position reference conditional on user-provided mount geometry, no independent translational accuracy proof",
+  "excluded_prior_test": "r90a: user reported omni mounting error; diagnostic only; no nominal validation",
+  "resume_note": "User reported mounting corrected before r90b; model choices and source result remain frozen",
+  "excluded_prior_tests": {
+    "r90a": "omni mounting error",
+    "r90b": "J5 unplugged",
+    "r90c": "J5 effectively no response despite connection report"
+  },
+  "conditional_geometry": "config/fixture-geometry-angle90-response-frame-20261118.json; Q1 inferred inner/outer and orientation; original numerical fixture frame unresolved",
+  "user_confirmed_body_sides": "Top-down, facing body forward: left J6, right J5"
+}

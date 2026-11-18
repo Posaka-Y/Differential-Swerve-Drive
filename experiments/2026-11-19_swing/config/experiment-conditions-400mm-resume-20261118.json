@@ -1,0 +1,95 @@
+{
+  "status": "User explicitly instructed continuing despite observed intermittent odometry wheel/roller motion; diagnostic data, no correction or mechanical repair assumed; E remaining4 plus final stationary",
+  "geometry_file": "experiments/2026-11-19_swing/config/fixture-geometry-400mm-plan-20261118.json",
+  "common": {
+    "profile": "smooth-trapezoid",
+    "current_limit": 3,
+    "kp": 8,
+    "velocity_kp": 7.5,
+    "control_amax": 1.2,
+    "speed_limit": 0.4,
+    "travel_deg": 28,
+    "capture_hz": 50,
+    "capture_seconds": 33,
+    "floor_and_load": "400mm assumed fixture geometry; new baseline required; retain floor/load and document physical changes",
+    "sequence": "0,+A,0,-A,0; holds 2,1,1,1,2 seconds"
+  },
+  "quality_gate": {
+    "max_abs_error_deg": 0.5,
+    "rms_error_deg": 0.2,
+    "max_relative_motor_ripple": 0.1,
+    "max_relative_gyro_ripple": 0.1,
+    "commissioning_max_abs_error_deg": 1.5,
+    "commissioning_rms_error_deg": 0.5,
+    "note": "Provisional acceptance targets, distinct from commissioning stop bounds. Poor commissioning or sensor invalidity stops remaining conditions. Bounded trials missing acceptance targets remain marked nonideal for comparison; not proof of sensor accuracy."
+  },
+  "conditions": [
+    {
+      "id": "S0",
+      "purpose": "initial stationary bias",
+      "static_seconds": 60,
+      "repeats": 1,
+      "prerequisite": null
+    },
+    {
+      "id": "Q1",
+      "purpose": "new profile commissioning",
+      "amplitude_deg": 5,
+      "vmax": 0.1,
+      "amax": 0.2,
+      "speed_limit": 0.3,
+      "control_amax": 1.2,
+      "travel_deg": 7,
+      "repeats": 1,
+      "prerequisite": "S0"
+    },
+    {
+      "id": "Q2",
+      "purpose": "amplitude expansion",
+      "amplitude_deg": 15,
+      "vmax": 0.1,
+      "amax": 0.2,
+      "speed_limit": 0.3,
+      "control_amax": 1.2,
+      "travel_deg": 18,
+      "repeats": 1,
+      "prerequisite": "Q1"
+    },
+    {
+      "id": "Q3",
+      "purpose": "full amplitude commissioning",
+      "amplitude_deg": 25,
+      "vmax": 0.1,
+      "amax": 0.2,
+      "speed_limit": 0.3,
+      "control_amax": 1.2,
+      "repeats": 1,
+      "prerequisite": "Q2"
+    },
+    {
+      "id": "B",
+      "purpose": "baseline calibration data",
+      "amplitude_deg": 25,
+      "vmax": 0.2,
+      "amax": 0.4,
+      "repeats": 5,
+      "prerequisite": "Q3"
+    },
+    {
+      "id": "E",
+      "purpose": "four remaining independent verification sets; combine only with completed r400c-E-01, exclude interrupted r400c-E-02",
+      "amplitude_deg": 25,
+      "vmax": 0.2,
+      "amax": 0.4,
+      "repeats": 4,
+      "prerequisite": "B"
+    },
+    {
+      "id": "S1",
+      "purpose": "final stationary bias/drift",
+      "static_seconds": 60,
+      "repeats": 1,
+      "prerequisite": "B"
+    }
+  ]
+}

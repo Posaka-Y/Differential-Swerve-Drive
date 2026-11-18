@@ -1,0 +1,111 @@
+{
+  "status": "Config4 stationary wheel-aided bias and yaw hold; same previously authorized physical90deg setup; staged16motions, measured motor reference",
+  "geometry_file": "experiments/2026-11-19_swing/config/fixture-geometry-angle90-response-frame-20261118.json",
+  "common": {
+    "profile": "smooth-trapezoid",
+    "current_limit": 3,
+    "kp": 8,
+    "velocity_kp": 7.5,
+    "control_amax": 1.2,
+    "speed_limit": 0.4,
+    "travel_deg": 28,
+    "capture_hz": 50,
+    "capture_seconds": 33,
+    "floor_and_load": "User-confirmed same90deg mounting and all3 encoders now responsive. Body leftJ6/rightJ5. OuterJ5/innerJ6. Geometry frame is response-inferred, nominal dimensions and original numeric fixture frame unresolved.",
+    "sequence": "0,+A,0,-A,0; holds 2,1,1,1,2 seconds"
+  },
+  "quality_gate": {
+    "max_abs_error_deg": 0.5,
+    "rms_error_deg": 0.2,
+    "max_relative_motor_ripple": 0.1,
+    "max_relative_gyro_ripple": 0.1,
+    "commissioning_max_abs_error_deg": 1.5,
+    "commissioning_rms_error_deg": 0.5,
+    "note": "Provisional acceptance targets, distinct from commissioning stop bounds. Poor commissioning or sensor invalidity stops remaining conditions. Bounded trials missing acceptance targets remain marked nonideal for comparison; not proof of sensor accuracy."
+  },
+  "conditions": [
+    {
+      "id": "S0",
+      "purpose": "initial stationary bias",
+      "static_seconds": 60,
+      "repeats": 1,
+      "prerequisite": null
+    },
+    {
+      "id": "Q1",
+      "purpose": "new profile commissioning",
+      "amplitude_deg": 5,
+      "vmax": 0.1,
+      "amax": 0.2,
+      "speed_limit": 0.3,
+      "control_amax": 1.2,
+      "travel_deg": 7,
+      "repeats": 1,
+      "prerequisite": "S0"
+    },
+    {
+      "id": "B",
+      "purpose": "three90deg held-out mounting-condition comparisons with original B; do not refit fusion/scale",
+      "amplitude_deg": 25,
+      "vmax": 0.2,
+      "amax": 0.4,
+      "repeats": 3,
+      "prerequisite": "Q1"
+    },
+    {
+      "id": "F1",
+      "purpose": "three .3rad/s tests after B baseline",
+      "amplitude_deg": 25,
+      "vmax": 0.3,
+      "amax": 0.8,
+      "repeats": 3,
+      "prerequisite": "B"
+    },
+    {
+      "id": "H05",
+      "purpose": "three .5rad/s tests after .3",
+      "amplitude_deg": 25,
+      "vmax": 0.5,
+      "amax": 1.2,
+      "speed_stage": 0.5,
+      "speed_limit": 0.65,
+      "control_amax": 2.4,
+      "repeats": 3,
+      "prerequisite": "F1"
+    },
+    {
+      "id": "H075",
+      "purpose": "three .75rad/s tests after .5",
+      "amplitude_deg": 25,
+      "vmax": 0.75,
+      "amax": 2.5,
+      "speed_stage": 1.0,
+      "speed_limit": 1.2,
+      "control_amax": 6.0,
+      "repeats": 3,
+      "prerequisite": "H05"
+    },
+    {
+      "id": "H10",
+      "purpose": "three 1rad/s tests after .75",
+      "amplitude_deg": 25,
+      "vmax": 1.0,
+      "amax": 4.0,
+      "speed_stage": 1.0,
+      "speed_limit": 1.2,
+      "control_amax": 6.0,
+      "repeats": 3,
+      "prerequisite": "H075"
+    },
+    {
+      "id": "S1",
+      "purpose": "final stationary bias/drift",
+      "static_seconds": 60,
+      "repeats": 1,
+      "prerequisite": "H10"
+    }
+  ],
+  "evaluation_reference": "measured_motor_angle",
+  "required_sensor_build": "48f546bc",
+  "required_config_revision": 4
+}

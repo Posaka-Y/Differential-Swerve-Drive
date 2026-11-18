@@ -1,0 +1,19 @@
+{
+  "status": "Tested candidate, not ideal-motion or sensor-calibration acceptance",
+  "controller": "host position P + velocity FF -> RS02 speed PI -> current/FOC",
+  "amplitude_deg": 5,
+  "travel_deg": 7,
+  "current_limit_a": 3,
+  "outer_kp_per_s": 8,
+  "velocity_kp_ram": 7.5,
+  "velocity_kp_restore": 5,
+  "trajectory_vmax_radps": 0.1,
+  "trajectory_amax_radps2": 0.2,
+  "correction_speed_limit_radps": 0.15,
+  "correction_and_motor_amax_radps2": 0.5,
+  "control_hz": 50,
+  "watchdog_ticks": 4000,
+  "watchdog_nominal_ms": 200,
+  "evidence": ["motor-cb03-i3-p8-v75-fast-01", "motor-cb03-i3-p8-v75-fast-02"],
+  "limitations": "Max tracking error about 0.49deg; gyro ripple did not improve versus cb02. Validated only at +/-5deg. All gains restored after each run, no Flash save."
+}

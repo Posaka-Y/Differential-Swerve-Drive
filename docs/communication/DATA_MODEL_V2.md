@@ -227,7 +227,7 @@ healthだけ届いてもpose/IMUのfreshnessを延長しません。
 
 - POSE_COVARIANCE: float32×6、順序xx,xy,x-yaw,yy,y-yaw,yaw-yaw。SIのm/radに対する対称共分散上三角。有限、対角非負、半正定値を検証。意味のある推定値を算出できない場合は配信せずcapabilityを未対応とする。unknownを全0の高精度推定にしない。
 - 共分散は対応するODOM_STATEとboot/frame_epoch/sample_sequence/capture_timeを一致させる。poseが有効でも共分散未取得は許す。
-- ENCODER_COUNTS: int64×3、設定descriptorで固定した測定輪順の累積quadrature count。診断要求時のみ最大10Hz。位置推定の必須データにしない。
+- ENCODER_COUNTS: int64×3、設定descriptorで固定した測定輪順の累積quadrature count。optional診断。config1 benchは10Hz、2026-11-18のconfig2 benchは50Hz。位置推定の必須データにしない。
 
 ### 帯域
 
@@ -235,6 +235,7 @@ ODOM_QUALITYの意味は[ODOM推定初版](ODOMETRY_STATE_V1.md)の24byte表を�
 pose連続性のfault、nominal設定、gyro bias取得状態、旋回不整合の疑い、取得周期・拒否数を報告する。
 浮き/滑りを一意に検出したという意味にはしない。フラグからモーター出力許可を直接生成しない。
 初版benchではraw countsとqualityを各10Hz配信するため、下記基本予算へ各12片×10Hz（約3.84%合計）を追加する。
+config2 benchはraw50Hz＋quality10Hzで約11.52%を追加し、基本35.4%と合わせ約46.9%（購読/IDENT等は別）。実CAN負荷の測定は別途、productionでraw常時配信を必須にしない。qualityのconfig2意味は上記正本を参照。
 
 配信は購読設定とcapabilityで管理し、optional streamの要求に対して帯域不足なら理由付きで拒否します。
 計画用にClassic1フレーム当たり160bitの余裕枠を置くと、pose14片×100Hz＋IMU14片×50Hz＋health11片×10Hzで約35.4%相当です。
@@ -255,3 +256,11 @@ USB/GUI出力は生のwire値だけでなく、SI変換値・frame_id・capture/
 - sensor分割の欠落/混在/重複/逆順/boot変更/CRC異常と、同一sampleのatomic公開をSILで検証する。
 - 時刻ずれ、ODOM_RESET、座標変換、rotor/wheel rpm変換を実機と同じadapterで確認する。
 - 非周期handshake/設定/入力wireが揃ってから、本番v2対応をrelease manifestへ記載する。
+
+### 2026-11-18 config3 bench extension: IMU_RAW
+
+CAN1標準ID0x364=0x360+unit4、kind7、payload24byte。正本layoutはschemaのimu_raw_payload。ICM42688のtemp/accelXYZ/gyroXYZを符号付き16bitのまま、fullscaleとvalidity・imu_sequence付きで配信する。sensor frame、取得時刻は当該IMU読取時刻で、補正/フィルタ前。既存SI IMU kind2と輪count kind5を維持。OD2のbyte3 flags1で整数10Hz、flags3で診断50Hz（500ms lease、未定義flags拒否）。本番handshakeとoptional能力交渉は未実装。
+
+160bit/frame計画枠ではconfig2の46.88%へ整数10Hzを1.92%追加し約48.8%。診断50Hzは9.6%追加し約56.48%となるため共有バスの通常設定にしない。実CAN負荷/他ノード/再送は別途測定。kind7を知らない旧受信機は無視し、config3の融合poseをwheel-onlyと誤表示しない。
+
+config4 ODOM_QUALITY bit4は輪に基づく静止成立（gyro yaw ZARUと連続bias更新）。stationary_samplesは現在の100sample窓の進捗0..99。上記既存のconfig2/3動作とは設定版で区別する。ODOM_STATEのbit0..3とraw wireは同じ。

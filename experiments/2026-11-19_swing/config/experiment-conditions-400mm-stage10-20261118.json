@@ -1,0 +1,119 @@
+{
+  "status": "H05 completed with maxerror .663deg, RMS .201deg, peak current1.158A; stage1.0 one set at current3A. Reference4rad/s2, correction6, configured watchdog50ms, online tracking3deg/80ms and loop timing40ms guards. Not full deployment speed or steady-speed calibration.",
+  "geometry_file": "experiments/2026-11-19_swing/config/fixture-geometry-400mm-post-remount-20261118.json",
+  "common": {
+    "profile": "smooth-trapezoid",
+    "current_limit": 3,
+    "kp": 8,
+    "velocity_kp": 7.5,
+    "control_amax": 1.2,
+    "speed_limit": 0.4,
+    "travel_deg": 28,
+    "capture_hz": 50,
+    "capture_seconds": 33,
+    "floor_and_load": "Post-remount condition following user restart; dimensions assumed 400mm; no pre-correction static or motion reuse",
+    "sequence": "0,+A,0,-A,0; holds 2,1,1,1,2 seconds"
+  },
+  "quality_gate": {
+    "max_abs_error_deg": 0.5,
+    "rms_error_deg": 0.2,
+    "max_relative_motor_ripple": 0.1,
+    "max_relative_gyro_ripple": 0.1,
+    "commissioning_max_abs_error_deg": 1.5,
+    "commissioning_rms_error_deg": 0.5,
+    "note": "Provisional acceptance targets, distinct from commissioning stop bounds. Poor commissioning or sensor invalidity stops remaining conditions. Bounded trials missing acceptance targets remain marked nonideal for comparison; not proof of sensor accuracy."
+  },
+  "conditions": [
+    {
+      "id": "S0",
+      "purpose": "initial stationary bias",
+      "static_seconds": 60,
+      "repeats": 1,
+      "prerequisite": null
+    },
+    {
+      "id": "Q1",
+      "purpose": "new profile commissioning",
+      "amplitude_deg": 5,
+      "vmax": 0.1,
+      "amax": 0.2,
+      "speed_limit": 0.3,
+      "control_amax": 1.2,
+      "travel_deg": 7,
+      "repeats": 1,
+      "prerequisite": "S0"
+    },
+    {
+      "id": "Q2",
+      "purpose": "amplitude expansion",
+      "amplitude_deg": 15,
+      "vmax": 0.1,
+      "amax": 0.2,
+      "speed_limit": 0.3,
+      "control_amax": 1.2,
+      "travel_deg": 18,
+      "repeats": 1,
+      "prerequisite": "Q1"
+    },
+    {
+      "id": "Q3",
+      "purpose": "full amplitude commissioning",
+      "amplitude_deg": 25,
+      "vmax": 0.1,
+      "amax": 0.2,
+      "speed_limit": 0.3,
+      "control_amax": 1.2,
+      "repeats": 1,
+      "prerequisite": "Q2"
+    },
+    {
+      "id": "B",
+      "purpose": "baseline calibration data",
+      "amplitude_deg": 25,
+      "vmax": 0.2,
+      "amax": 0.4,
+      "repeats": 3,
+      "prerequisite": "Q3"
+    },
+    {
+      "id": "E",
+      "purpose": "independent validation; exclude from fitting",
+      "amplitude_deg": 25,
+      "vmax": 0.2,
+      "amax": 0.4,
+      "repeats": 3,
+      "prerequisite": "B"
+    },
+    {
+      "id": "S1",
+      "purpose": "final stationary bias/drift",
+      "static_seconds": 60,
+      "repeats": 1,
+      "prerequisite": "B"
+    },
+    {
+      "id": "H05",
+      "purpose": "single staged faster swing .5rad/s at 1.2rad/s2; assess current/tracking before 1.0 stage",
+      "amplitude_deg": 25,
+      "vmax": 0.5,
+      "amax": 1.2,
+      "control_amax": 2.4,
+      "speed_limit": 0.65,
+      "speed_stage": "0.5",
+      "repeats": 1,
+      "prerequisite": "B"
+    },
+    {
+      "id": "H10",
+      "purpose": "single staged 1rad/s diagnostic qualification after H05 current/tracking check; brief cruise, dynamic response evaluation",
+      "amplitude_deg": 25,
+      "vmax": 1.0,
+      "amax": 4.0,
+      "control_amax": 6.0,
+      "speed_limit": 1.2,
+      "speed_stage": "1.0",
+      "repeats": 1,
+      "prerequisite": "B"
+    }
+  ]
+}

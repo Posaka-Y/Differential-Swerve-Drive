@@ -28,6 +28,13 @@ Reset_Handler:
     bcs 4f
     str r3, [r1], #4
     b 3b
-4:  bl main
+4:  /* C prologues may save VFP registers before odom_hw_init is called. */
+    ldr r0, =0xe000ed88
+    ldr r1, [r0]
+    orr r1, r1, #(0xf << 20)
+    str r1, [r0]
+    dsb
+    isb
+    bl main
     b Default_Handler
 .size Reset_Handler, .-Reset_Handler

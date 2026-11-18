@@ -1,0 +1,73 @@
+{
+  "status": "User authorized continuous90deg traversals inside +/-45deg. Fixed4rad/s2 comparison1.0/1.25, unchanged springs, measured motor reference, same config5.",
+  "geometry_file": "experiments/2026-11-19_swing/config/fixture-geometry-angle90-response-frame-20261118.json",
+  "common": {
+    "profile": "continuous-sweep",
+    "current_limit": 3,
+    "kp": 8,
+    "velocity_kp": 7.5,
+    "control_amax": 6.0,
+    "speed_limit": 1.4,
+    "travel_deg": 48,
+    "capture_hz": 50,
+    "capture_seconds": 33,
+    "floor_and_load": "User-confirmed same90deg mounting and all3 encoders now responsive. Body leftJ6/rightJ5. OuterJ5/innerJ6. Geometry frame is response-inferred, nominal dimensions and original numeric fixture frame unresolved.",
+    "sequence": "0 -> -45deg slow; -45<->+45 four full-span sweeps, zero passed without dwell; slow return0",
+    "amplitude_deg": 45,
+    "speed_stage": "wide45-1.25"
+  },
+  "quality_gate": {
+    "max_abs_error_deg": 0.5,
+    "rms_error_deg": 0.2,
+    "max_relative_motor_ripple": 0.1,
+    "max_relative_gyro_ripple": 0.1,
+    "commissioning_max_abs_error_deg": 1.5,
+    "commissioning_rms_error_deg": 0.5,
+    "note": "Provisional acceptance targets, distinct from commissioning stop bounds. Poor commissioning or sensor invalidity stops remaining conditions. Bounded trials missing acceptance targets remain marked nonideal for comparison; not proof of sensor accuracy."
+  },
+  "conditions": [
+    {
+      "id": "S0",
+      "purpose": "fresh stationary baseline",
+      "static_seconds": 20,
+      "repeats": 1,
+      "prerequisite": null
+    },
+    {
+      "id": "QC",
+      "purpose": "continuous sweep commissioning0.5rad/s",
+      "vmax": 0.5,
+      "amax": 0.8,
+      "speed_limit": 0.65,
+      "control_amax": 2.4,
+      "repeats": 1,
+      "prerequisite": "S0"
+    },
+    {
+      "id": "C10",
+      "purpose": "continuous90deg comparison1rad/s",
+      "vmax": 1.0,
+      "amax": 4.0,
+      "repeats": 3,
+      "prerequisite": "QC"
+    },
+    {
+      "id": "C125",
+      "purpose": "continuous90deg1.25rad/s extended cruise",
+      "vmax": 1.25,
+      "amax": 4.0,
+      "repeats": 3,
+      "prerequisite": "C10"
+    },
+    {
+      "id": "S1",
+      "purpose": "ending static drift",
+      "static_seconds": 30,
+      "repeats": 1,
+      "prerequisite": "C125"
+    }
+  ],
+  "evaluation_reference": "measured_motor_angle",
+  "required_sensor_build": "4d284207",
+  "required_config_revision": 5
+}

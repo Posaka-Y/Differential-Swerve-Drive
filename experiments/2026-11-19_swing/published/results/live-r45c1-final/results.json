@@ -1,0 +1,442 @@
+{
+  "method": "Compare actually transmitted F405 pose against measured motor angle.\nTime alignment is constrained by MCU start bracket, using raw gyro, not the\npublished fused estimate. No scale fitting. Position reference remains conditional\non nominal fixture geometry; CAN gaps are reported, not hidden as accuracy proof.\n",
+  "tag": "r45c1",
+  "can_log": ".local/firmware/can-view/gyro-config5-live-01/decoded.jsonl",
+  "statics": [
+    {
+      "label": "r45c1-S0-01",
+      "ram_samples": 500,
+      "ram_missed": 0,
+      "can_pose_samples": 1994,
+      "can_pose_max_gap_ms": 10.41700000007495,
+      "can_pose_seq_gaps": 0,
+      "duration_s": 19.943555999999944,
+      "yaw_drift_deg": 0.00399999999999991,
+      "position_drift_mm": [
+        0.0999999999999994,
+        0.0
+      ],
+      "count_ranges": {
+        "J4": 1,
+        "J5": 1,
+        "J6": 0
+      }
+    },
+    {
+      "label": "r45c1-S1-01",
+      "ram_samples": 750,
+      "ram_missed": 0,
+      "can_pose_samples": 2994,
+      "can_pose_max_gap_ms": 10.485000000016953,
+      "can_pose_seq_gaps": 0,
+      "duration_s": 29.950244999999995,
+      "yaw_drift_deg": 0.009000000000000395,
+      "position_drift_mm": [
+        0.0,
+        0.0
+      ],
+      "count_ranges": {
+        "J4": 0,
+        "J5": 0,
+        "J6": 0
+      }
+    }
+  ],
+  "trials": [
+    {
+      "label": "r45c1-C10-01",
+      "ram_samples": 1147,
+      "ram_missed": 0,
+      "can_pose_samples": 2290,
+      "can_pose_max_gap_ms": 10.435000000029504,
+      "can_pose_seq_gaps": 0,
+      "alignment_bracket_ms": 98.37439993862063,
+      "alignment_boundary_ms": 8.184022619388998,
+      "metrics": {
+        "fit": {
+          "fused_yaw_rms_deg": 0.4531184562456007,
+          "wheel_yaw_rms_deg": 1.3334999402855687,
+          "conditional_position_rms_mm": 14.069879209912568,
+          "yaw_end_error_deg": -0.04528255660491234
+        },
+        "minus10ms": {
+          "fused_yaw_rms_deg": 0.25703192268380637,
+          "wheel_yaw_rms_deg": 1.3893900078331083,
+          "conditional_position_rms_mm": 14.139818304783958,
+          "yaw_end_error_deg": -0.05752209672338557
+        },
+        "plus10ms": {
+          "fused_yaw_rms_deg": 0.6844604558283864,
+          "wheel_yaw_rms_deg": 1.3416190572981093,
+          "conditional_position_rms_mm": 14.175467763899137,
+          "yaw_end_error_deg": -0.034788997016510115
+        },
+        "low": {
+          "fused_yaw_rms_deg": 2.483225647743657,
+          "wheel_yaw_rms_deg": 3.1815554991205444,
+          "conditional_position_rms_mm": 20.978001354856964,
+          "yaw_end_error_deg": -0.018076739725430918
+        },
+        "high": {
+          "fused_yaw_rms_deg": 0.6844604558283864,
+          "wheel_yaw_rms_deg": 1.3416190572981093,
+          "conditional_position_rms_mm": 14.175467763899137,
+          "yaw_end_error_deg": -0.034788997016510115
+        }
+      }
+    },
+    {
+      "label": "r45c1-C10-02",
+      "ram_samples": 1145,
+      "ram_missed": 0,
+      "can_pose_samples": 2287,
+      "can_pose_max_gap_ms": 10.457999999971435,
+      "can_pose_seq_gaps": 0,
+      "alignment_bracket_ms": 86.71850000973791,
+      "alignment_boundary_ms": 7.212654687464237,
+      "metrics": {
+        "fit": {
+          "fused_yaw_rms_deg": 0.4796049480562359,
+          "wheel_yaw_rms_deg": 1.2313987574362109,
+          "conditional_position_rms_mm": 18.01968791559154,
+          "yaw_end_error_deg": -0.17419873846467676
+        },
+        "minus10ms": {
+          "fused_yaw_rms_deg": 0.29331361789525445,
+          "wheel_yaw_rms_deg": 1.2829551221253452,
+          "conditional_position_rms_mm": 18.069598449620493,
+          "yaw_end_error_deg": -0.16620732431059282
+        },
+        "plus10ms": {
+          "fused_yaw_rms_deg": 0.677037265352151,
+          "wheel_yaw_rms_deg": 1.242857258333386,
+          "conditional_position_rms_mm": 18.089627695387946,
+          "yaw_end_error_deg": -0.18035873777094685
+        },
+        "low": {
+          "fused_yaw_rms_deg": 2.1488306198129323,
+          "wheel_yaw_rms_deg": 2.8196903051760955,
+          "conditional_position_rms_mm": 22.559426576238938,
+          "yaw_end_error_deg": -0.16050795280551558
+        },
+        "high": {
+          "fused_yaw_rms_deg": 0.677037265352151,
+          "wheel_yaw_rms_deg": 1.242857258333386,
+          "conditional_position_rms_mm": 18.089627695387946,
+          "yaw_end_error_deg": -0.18035873777094685
+        }
+      }
+    },
+    {
+      "label": "r45c1-C10-03",
+      "ram_samples": 1149,
+      "ram_missed": 0,
+      "can_pose_samples": 2294,
+      "can_pose_max_gap_ms": 10.449999999991633,
+      "can_pose_seq_gaps": 0,
+      "alignment_bracket_ms": 87.36170001793653,
+      "alignment_boundary_ms": 8.176328497938812,
+      "metrics": {
+        "fit": {
+          "fused_yaw_rms_deg": 0.6807590902411744,
+          "wheel_yaw_rms_deg": 1.0041923994034654,
+          "conditional_position_rms_mm": 12.141804565842785,
+          "yaw_end_error_deg": -0.9077088739874233
+        },
+        "minus10ms": {
+          "fused_yaw_rms_deg": 0.6161471866315638,
+          "wheel_yaw_rms_deg": 1.0849738649996936,
+          "conditional_position_rms_mm": 12.257564893616253,
+          "yaw_end_error_deg": -0.9102134722713736
+        },
+        "plus10ms": {
+          "fused_yaw_rms_deg": 0.8219789487070639,
+          "wheel_yaw_rms_deg": 1.0044232777246351,
+          "conditional_position_rms_mm": 12.24386854468479,
+          "yaw_end_error_deg": -0.9042158465630669
+        },
+        "low": {
+          "fused_yaw_rms_deg": 2.290266734070306,
+          "wheel_yaw_rms_deg": 2.7676090788871575,
+          "conditional_position_rms_mm": 18.425685979561433,
+          "yaw_end_error_deg": -0.8896522375228287
+        },
+        "high": {
+          "fused_yaw_rms_deg": 0.8219789487070639,
+          "wheel_yaw_rms_deg": 1.0044232777246351,
+          "conditional_position_rms_mm": 12.24386854468479,
+          "yaw_end_error_deg": -0.9042158465630669
+        }
+      }
+    },
+    {
+      "label": "r45c1-C125-01",
+      "ram_samples": 1102,
+      "ram_missed": 0,
+      "can_pose_samples": 2199,
+      "can_pose_max_gap_ms": 20.162999999911335,
+      "can_pose_seq_gaps": 1,
+      "alignment_bracket_ms": 95.58089997153729,
+      "alignment_boundary_ms": 6.208843667991459,
+      "metrics": {
+        "fit": {
+          "fused_yaw_rms_deg": 0.6841011405044124,
+          "wheel_yaw_rms_deg": 1.0805511716608778,
+          "conditional_position_rms_mm": 24.688986862646118,
+          "yaw_end_error_deg": -0.5619795327581713
+        },
+        "minus10ms": {
+          "fused_yaw_rms_deg": 0.50865297135508,
+          "wheel_yaw_rms_deg": 1.1368883933265348,
+          "conditional_position_rms_mm": 24.739922817055707,
+          "yaw_end_error_deg": -0.5420738015602669
+        },
+        "plus10ms": {
+          "fused_yaw_rms_deg": 0.8510965149797624,
+          "wheel_yaw_rms_deg": 1.1018190394259681,
+          "conditional_position_rms_mm": 24.736039977311258,
+          "yaw_end_error_deg": -0.5759933981527426
+        },
+        "low": {
+          "fused_yaw_rms_deg": 2.749325716670719,
+          "wheel_yaw_rms_deg": 3.3353740448471165,
+          "conditional_position_rms_mm": 29.963240985627458,
+          "yaw_end_error_deg": -0.5543985761599518
+        },
+        "high": {
+          "fused_yaw_rms_deg": 0.8510965149797624,
+          "wheel_yaw_rms_deg": 1.1018190394259681,
+          "conditional_position_rms_mm": 24.736039977311258,
+          "yaw_end_error_deg": -0.5759933981527426
+        }
+      }
+    },
+    {
+      "label": "r45c1-C125-02",
+      "ram_samples": 1105,
+      "ram_missed": 0,
+      "can_pose_samples": 2207,
+      "can_pose_max_gap_ms": 10.463999999956286,
+      "can_pose_seq_gaps": 0,
+      "alignment_bracket_ms": 92.54779992625117,
+      "alignment_boundary_ms": 8.196021197363734,
+      "metrics": {
+        "fit": {
+          "fused_yaw_rms_deg": 0.6739264274484146,
+          "wheel_yaw_rms_deg": 0.7830686712737497,
+          "conditional_position_rms_mm": 17.083817617019776,
+          "yaw_end_error_deg": -0.6631921400716221
+        },
+        "minus10ms": {
+          "fused_yaw_rms_deg": 0.5314777490992205,
+          "wheel_yaw_rms_deg": 0.8885932197626144,
+          "conditional_position_rms_mm": 17.16619935786354,
+          "yaw_end_error_deg": -0.6626205295488498
+        },
+        "plus10ms": {
+          "fused_yaw_rms_deg": 0.8835182885906451,
+          "wheel_yaw_rms_deg": 0.8067241720294173,
+          "conditional_position_rms_mm": 17.185548104854245,
+          "yaw_end_error_deg": -0.6609170721835627
+        },
+        "low": {
+          "fused_yaw_rms_deg": 2.6139011690162492,
+          "wheel_yaw_rms_deg": 3.1249107081644376,
+          "conditional_position_rms_mm": 23.608699062688398,
+          "yaw_end_error_deg": -0.6485645489827413
+        },
+        "high": {
+          "fused_yaw_rms_deg": 0.8835182885906451,
+          "wheel_yaw_rms_deg": 0.8067241720294173,
+          "conditional_position_rms_mm": 17.185548104854245,
+          "yaw_end_error_deg": -0.6609170721835627
+        }
+      }
+    },
+    {
+      "label": "r45c1-C125-03",
+      "ram_samples": 1107,
+      "ram_missed": 0,
+      "can_pose_samples": 2210,
+      "can_pose_max_gap_ms": 20.133999999984553,
+      "can_pose_seq_gaps": 1,
+      "alignment_bracket_ms": 93.69260002858937,
+      "alignment_boundary_ms": 7.212404510937631,
+      "metrics": {
+        "fit": {
+          "fused_yaw_rms_deg": 0.57008904306077,
+          "wheel_yaw_rms_deg": 1.312090653053269,
+          "conditional_position_rms_mm": 25.9118900154371,
+          "yaw_end_error_deg": -0.27714688119296005
+        },
+        "minus10ms": {
+          "fused_yaw_rms_deg": 0.3681689377717224,
+          "wheel_yaw_rms_deg": 1.3517986855235882,
+          "conditional_position_rms_mm": 25.952257757535055,
+          "yaw_end_error_deg": -0.26671264020037466
+        },
+        "plus10ms": {
+          "fused_yaw_rms_deg": 0.7858175980404699,
+          "wheel_yaw_rms_deg": 1.3412874242984523,
+          "conditional_position_rms_mm": 25.974697576339686,
+          "yaw_end_error_deg": -0.2842820873597367
+        },
+        "low": {
+          "fused_yaw_rms_deg": 2.6497295927087006,
+          "wheel_yaw_rms_deg": 3.3084860379596903,
+          "conditional_position_rms_mm": 30.617383841781173,
+          "yaw_end_error_deg": -0.30926592397720504
+        },
+        "high": {
+          "fused_yaw_rms_deg": 0.7858175980404699,
+          "wheel_yaw_rms_deg": 1.3412874242984523,
+          "conditional_position_rms_mm": 25.974697576339686,
+          "yaw_end_error_deg": -0.2842820873597367
+        }
+      }
+    },
+    {
+      "label": "r45c1-QC-01",
+      "ram_samples": 1582,
+      "ram_missed": 0,
+      "can_pose_samples": 3160,
+      "can_pose_max_gap_ms": 10.398000000009233,
+      "can_pose_seq_gaps": 0,
+      "alignment_bracket_ms": 84.70270002726465,
+      "alignment_boundary_ms": 2.2282470017671585,
+      "metrics": {
+        "fit": {
+          "fused_yaw_rms_deg": 0.43029726030847704,
+          "wheel_yaw_rms_deg": 0.8769550699292287,
+          "conditional_position_rms_mm": 7.769758381728024,
+          "yaw_end_error_deg": 0.06023218756476477
+        },
+        "minus10ms": {
+          "fused_yaw_rms_deg": 0.258958393518446,
+          "wheel_yaw_rms_deg": 0.8468599618631154,
+          "conditional_position_rms_mm": 7.683664672770185,
+          "yaw_end_error_deg": 0.06427818147852819
+        },
+        "plus10ms": {
+          "fused_yaw_rms_deg": 0.4703894672167638,
+          "wheel_yaw_rms_deg": 0.8889616584052111,
+          "conditional_position_rms_mm": 7.808122095813461,
+          "yaw_end_error_deg": 0.05933064018485359
+        },
+        "low": {
+          "fused_yaw_rms_deg": 1.1633080227094392,
+          "wheel_yaw_rms_deg": 1.589863532356018,
+          "conditional_position_rms_mm": 10.778736890409663,
+          "yaw_end_error_deg": 0.06632719011191257
+        },
+        "high": {
+          "fused_yaw_rms_deg": 0.4703894672167638,
+          "wheel_yaw_rms_deg": 0.8889616584052111,
+          "conditional_position_rms_mm": 7.808122095813461,
+          "yaw_end_error_deg": 0.05933064018485359
+        }
+      }
+    }
+  ],
+  "geometry": {
+    "geometry_id": "swing-angle90-response-frame-20261118",
+    "status": "Discrete frame interpretation inferred from r90d-Q1 count ordering and signed responses; dimensions unchanged; not independently surveyed",
+    "coordinate_frame": "Fixture layout X/Y as prior records; numeric J4=(-100,300)mm and module forward=-fixture X are authoritative. Control convention is +x forward,+y left,positive yaw CCW.",
+    "source": "r90d-Q1: J5 outer2887counts, J6 inner1720counts, J4 751counts. Both longitudinal positive rolling distances increase with physical positive yaw. Original user reported numeric fixture coordinates may have reversed X/turn direction. Treat as conditional frame, not verified physical metrology.",
+    "wheel_diameter_design_mm": 58.0,
+    "counts_per_wheel_revolution_design": 8192,
+    "left_right_wheel_spacing_mm": 160.0,
+    "transverse_to_longitudinal_row_offset_mm": 7.142,
+    "module_mount_pivot_fixture_layout_mm": {
+      "x": 0.0,
+      "y": 300.0
+    },
+    "J4_relative_mount_pivot_module_control_mm": [
+      100.0,
+      0.0
+    ],
+    "module_mount_pivot_body_control_mm": [
+      100.0,
+      0.0
+    ],
+    "module_forward_fixture_layout_unit": [
+      1.0,
+      0.0
+    ],
+    "module_left_fixture_layout_unit": [
+      0.0,
+      -1.0
+    ],
+    "mount_angle_control_rad": 1.5707963267948966,
+    "mount_angle_control_deg": 90.0,
+    "rotation_center_to_transverse_wheel_center_mm": 316.22776601683796,
+    "body_origin_fixture_control_mm": [
+      300.0,
+      -100.0
+    ],
+    "body_origin_pivot_vector_module_mm": [
+      -100.0,
+      -300.0
+    ],
+    "wheel_positions_mm": {
+      "J4": {
+        "x": 100.0,
+        "y": 300.0,
+        "rolling_direction": "fixture -Y",
+        "rolling_unit_fixture_layout": [
+          0.0,
+          -1.0
+        ]
+      },
+      "J6": {
+        "x": 92.858,
+        "y": 220.0,
+        "rolling_direction": "fixture +X",
+        "rolling_unit_fixture_layout": [
+          1.0,
+          0.0
+        ]
+      },
+      "J5": {
+        "x": 92.858,
+        "y": 380.0,
+        "rolling_direction": "fixture +X",
+        "rolling_unit_fixture_layout": [
+          1.0,
+          0.0
+        ]
+      }
+    },
+    "wheel_positions_body_control_mm": {
+      "J4": [
+        200.0,
+        0.0
+      ],
+      "J6": [
+        192.858,
+        80.0
+      ],
+      "J5": [
+        192.858,
+        -80.0
+      ]
+    },
+    "projected_rotation_lever_arm_signed_mm": {
+      "J4": 100.0,
+      "J5": 380.0,
+      "J6": 220.0
+    },
+    "projected_rotation_lever_arm_magnitude_mm": {
+      "J4": 100.0,
+      "J5": 380.0,
+      "J6": 220.0
+    },
+    "raw_count_to_positive_rolling_sign": {
+      "J4": -1,
+      "J5": -1,
+      "J6": 1
+    },
+    "metrology_verified": false,
+    "limitations": "Discrete orientation hypothesis from Q1 only; use B unchanged as held-out check. Nominal100/380/220mm retained without scale fitting. Original user numerical fixture coordinates conflict with this frame and require eventual physical confirmation. No claim of independent position accuracy."
+  }
+}

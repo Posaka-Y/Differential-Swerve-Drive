@@ -1,0 +1,16 @@
+{
+  "duration_s": 59.95960000000002,
+  "yaw_drift_deg": -0.6099999999999999,
+  "yaw_slope_degps": -0.00978718355445983,
+  "position_drift_mm": [
+    0.09999999999999998,
+    2.0999999999999996
+  ],
+  "gyro_bias_firmware_degps": 0.412013950478575,
+  "measured_static_gyro_mean_degps": 0.402099609375,
+  "count_ranges": {
+    "J4": 0,
+    "J5": 0,
+    "J6": 0
+  }
+}

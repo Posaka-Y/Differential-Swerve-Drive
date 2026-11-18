@@ -47,3 +47,12 @@ tmp/
 
 # Device deployment history and per-device calibration/configuration
 .local/firmware/
+
+# Local experiment originals; selected sanitized evidence is under published/
+experiments/2026-11-19_swing/raw/
+experiments/2026-11-19_swing/processed/
+experiments/2026-11-19_swing/plots/
+experiments/2026-11-19_swing/config/start-*.json
+experiments/2026-11-19_swing/config/*zero*.json
+experiments/2026-11-19_swing/published/can/
+output/firmware/

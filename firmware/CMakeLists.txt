@@ -354,11 +354,11 @@ add_custom_command(TARGET can_f405.elf POST_BUILD
     COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:can_f405.elf> can_f405.bin
     COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:can_f405.elf>)
 
-add_executable(odom_state_f405.elf src/odom_main.c src/odometry.c src/protocol/sensor_codec.c src/platform/odom_f405.c src/blink_f405/startup.s)
+add_executable(odom_state_f405.elf src/odom_main.c src/odometry.c src/odom_gyro.c src/odom_quality.c src/protocol/sensor_codec.c src/platform/odom_f405.c src/blink_f405/startup.s)
 set_target_properties(odom_state_f405.elf PROPERTIES OUTPUT_NAME odom_state_f405 SUFFIX .elf)
 target_include_directories(odom_state_f405.elf PRIVATE include)
-set(ODOM_BUILD_INPUT "odometry/0.1.0-dev.3;config1;${MCU_FLAGS}")
-foreach(ODOM_SOURCE src/odom_main.c src/odometry.c src/protocol/sensor_codec.c src/platform/odom_f405.c src/blink_f405/startup.s include/odometry.h include/sensor_codec.h include/platform/odom_f405.h linker/STM32F405RG_BLINK.ld)
+set(ODOM_BUILD_INPUT "odometry/0.1.0-dev.9;config5;-Os;-flto;${MCU_FLAGS}")
+foreach(ODOM_SOURCE src/odom_main.c src/odometry.c src/odom_gyro.c include/odom_gyro.h src/odom_quality.c include/odom_quality.h src/protocol/sensor_codec.c src/platform/odom_f405.c src/blink_f405/startup.s include/odometry.h include/sensor_codec.h include/platform/odom_f405.h linker/STM32F405RG_BLINK.ld)
     file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${ODOM_SOURCE}" ODOM_SOURCE_HASH)
     string(APPEND ODOM_BUILD_INPUT ";${ODOM_SOURCE_HASH}")
 endforeach()
@@ -366,13 +366,34 @@ string(SHA256 ODOM_BUILD_HASH "${ODOM_BUILD_INPUT}")
 string(SUBSTRING "${ODOM_BUILD_HASH}" 0 8 ODOM_BUILD_TAG_HEX)
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/odom_state_build_id.txt" "${ODOM_BUILD_HASH}\n")
 target_compile_definitions(odom_state_f405.elf PRIVATE ODOM_BUILD_TAG=0x${ODOM_BUILD_TAG_HEX}U)
-target_compile_options(odom_state_f405.elf PRIVATE ${MCU_FLAGS} -Wall -Wextra -Wpedantic -Og -g3 -ffunction-sections -fdata-sections)
-target_link_options(odom_state_f405.elf PRIVATE ${MCU_FLAGS} -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32F405RG_BLINK.ld -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/odom_state_f405.map)
+target_compile_options(odom_state_f405.elf PRIVATE ${MCU_FLAGS} -flto -Wall -Wextra -Wpedantic -Os -g3 -ffunction-sections -fdata-sections)
+target_link_options(odom_state_f405.elf PRIVATE ${MCU_FLAGS} -flto -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32F405RG_BLINK.ld -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/odom_state_f405.map)
 target_link_libraries(odom_state_f405.elf PRIVATE m c gcc)
 add_custom_command(TARGET odom_state_f405.elf POST_BUILD
     COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:odom_state_f405.elf> odom_state_f405.hex
     COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:odom_state_f405.elf> odom_state_f405.bin
     COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:odom_state_f405.elf>)
+
+# RAM capture variant; never overwrites the portable odom release.
+add_executable(odom_swing_f405.elf src/odom_main.c src/swing_logger.c src/odometry.c src/odom_gyro.c src/odom_quality.c src/protocol/sensor_codec.c src/platform/odom_f405.c src/blink_f405/startup.s)
+set_target_properties(odom_swing_f405.elf PROPERTIES OUTPUT_NAME odom_swing_f405 SUFFIX .elf)
+target_include_directories(odom_swing_f405.elf PRIVATE include)
+set(SWING_BUILD_INPUT "odom-swing/0.1.0-dev.8;record-v1;config5;-Os;-flto;${MCU_FLAGS}")
+foreach(SWING_SOURCE src/odom_main.c src/swing_logger.c include/swing_logger.h src/odometry.c src/odom_gyro.c include/odom_gyro.h src/odom_quality.c include/odom_quality.h src/protocol/sensor_codec.c src/platform/odom_f405.c src/blink_f405/startup.s include/odometry.h include/sensor_codec.h include/platform/odom_f405.h linker/STM32F405RG_SWING.ld)
+    file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${SWING_SOURCE}" SWING_SOURCE_HASH)
+    string(APPEND SWING_BUILD_INPUT ";${SWING_SOURCE_HASH}")
+endforeach()
+string(SHA256 SWING_BUILD_HASH "${SWING_BUILD_INPUT}")
+string(SUBSTRING "${SWING_BUILD_HASH}" 0 8 SWING_TAG)
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/odom_swing_build_id.txt" "${SWING_BUILD_HASH}\n")
+target_compile_definitions(odom_swing_f405.elf PRIVATE ODOM_SWING_LOGGER=1 ODOM_BUILD_TAG=0x${SWING_TAG}U)
+target_compile_options(odom_swing_f405.elf PRIVATE ${MCU_FLAGS} -flto -Wall -Wextra -Wpedantic -Werror -Os -g3 -ffunction-sections -fdata-sections)
+target_link_options(odom_swing_f405.elf PRIVATE ${MCU_FLAGS} -flto -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32F405RG_SWING.ld -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/odom_swing_f405.map)
+target_link_libraries(odom_swing_f405.elf PRIVATE m c gcc)
+add_custom_command(TARGET odom_swing_f405.elf POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:odom_swing_f405.elf> odom_swing_f405.hex
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:odom_swing_f405.elf> odom_swing_f405.bin
+    COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:odom_swing_f405.elf>)
 
 # LED status v1 bench, separate from the preserved diagnostics.
 add_executable(led_status_f303.elf src/led_f303/status_main.c src/led_f303/led_status.c src/platform/led_f303.c src/led_f303/startup.s)
@@ -410,8 +431,8 @@ target_link_options(can_test_f303.elf PRIVATE ${MCU_FLAGS}
     -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/can_test_f303.map)
 target_link_libraries(can_test_f303.elf PRIVATE gcc)
 add_custom_command(TARGET can_test_f303.elf POST_BUILD
-    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE:can_test_f303.elf> can_test_f303.hex
-    COMMAND ${CMAKE_SIZE} $<TARGET_FILE:can_test_f303.elf>)
+    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:can_test_f303.elf> can_test_f303.hex
+    COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:can_test_f303.elf>)
 
 add_executable(tape_test_f303.elf src/led_f303/tape_test.c src/led_f303/startup.s)
 set_target_properties(tape_test_f303.elf PROPERTIES OUTPUT_NAME tape_test_f303 SUFFIX .elf)
@@ -422,8 +443,8 @@ target_link_options(tape_test_f303.elf PRIVATE ${MCU_FLAGS}
     -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/tape_test_f303.map)
 target_link_libraries(tape_test_f303.elf PRIVATE gcc)
 add_custom_command(TARGET tape_test_f303.elf POST_BUILD
-    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE:tape_test_f303.elf> tape_test_f303.hex
-    COMMAND ${CMAKE_SIZE} $<TARGET_FILE:tape_test_f303.elf>)
+    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:tape_test_f303.elf> tape_test_f303.hex
+    COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:tape_test_f303.elf>)
 
 add_executable(led_diag_f303.elf src/led_f303/main.c src/led_f303/startup.s)
 set_target_properties(led_diag_f303.elf PROPERTIES OUTPUT_NAME led_diag_f303 SUFFIX .elf)
@@ -434,6 +455,6 @@ target_link_options(led_diag_f303.elf PRIVATE ${MCU_FLAGS}
     -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/led_diag_f303.map)
 target_link_libraries(led_diag_f303.elf PRIVATE gcc)
 add_custom_command(TARGET led_diag_f303.elf POST_BUILD
-    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE:led_diag_f303.elf> led_diag_f303.hex
-    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:led_diag_f303.elf> led_diag_f303.bin
-    COMMAND ${CMAKE_SIZE} $<TARGET_FILE:led_diag_f303.elf>)
+    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:led_diag_f303.elf> led_diag_f303.hex
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:led_diag_f303.elf> led_diag_f303.bin
+    COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:led_diag_f303.elf>)

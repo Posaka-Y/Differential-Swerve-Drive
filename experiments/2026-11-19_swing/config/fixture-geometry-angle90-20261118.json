@@ -1,0 +1,101 @@
+{
+  "geometry_id": "swing-angle90-20261118",
+  "status": "User confirmed mounting/contact/cabling/+/-30deg clearance ready; coordinates are user-provided design values, not independently measured",
+  "coordinate_frame": "Fixture layout X/Y as prior records; numeric J4=(-100,300)mm and module forward=-fixture X are authoritative. Control convention is +x forward,+y left,positive yaw CCW.",
+  "source": "User: mounting pivot100mm behind J4; rotated J4X=-100,Y=300 and module forward=-X",
+  "wheel_diameter_design_mm": 58.0,
+  "counts_per_wheel_revolution_design": 8192,
+  "left_right_wheel_spacing_mm": 160.0,
+  "transverse_to_longitudinal_row_offset_mm": 7.142,
+  "module_mount_pivot_fixture_layout_mm": {
+    "x": 0.0,
+    "y": 300.0
+  },
+  "J4_relative_mount_pivot_module_control_mm": [
+    100.0,
+    0.0
+  ],
+  "module_mount_pivot_body_control_mm": [
+    100.0,
+    0.0
+  ],
+  "module_forward_fixture_layout_unit": [
+    -1.0,
+    0.0
+  ],
+  "module_left_fixture_layout_unit": [
+    0.0,
+    1.0
+  ],
+  "mount_angle_control_rad": -1.5707963267948966,
+  "mount_angle_control_deg": -90.0,
+  "rotation_center_to_transverse_wheel_center_mm": 316.22776601683796,
+  "body_origin_fixture_control_mm": [
+    300.0,
+    100.0
+  ],
+  "body_origin_pivot_vector_module_mm": [
+    -100.0,
+    300.0
+  ],
+  "wheel_positions_mm": {
+    "J4": {
+      "x": -100.0,
+      "y": 300.0,
+      "rolling_direction": "fixture +Y",
+      "rolling_unit_fixture_layout": [
+        0.0,
+        1.0
+      ]
+    },
+    "J6": {
+      "x": -92.858,
+      "y": 380.0,
+      "rolling_direction": "fixture -X",
+      "rolling_unit_fixture_layout": [
+        -1.0,
+        0.0
+      ]
+    },
+    "J5": {
+      "x": -92.858,
+      "y": 220.0,
+      "rolling_direction": "fixture -X",
+      "rolling_unit_fixture_layout": [
+        -1.0,
+        0.0
+      ]
+    }
+  },
+  "wheel_positions_body_control_mm": {
+    "J4": [
+      200.0,
+      0.0
+    ],
+    "J6": [
+      192.858,
+      80.0
+    ],
+    "J5": [
+      192.858,
+      -80.0
+    ]
+  },
+  "projected_rotation_lever_arm_signed_mm": {
+    "J4": 100.0,
+    "J6": -380.0,
+    "J5": -220.0
+  },
+  "projected_rotation_lever_arm_magnitude_mm": {
+    "J4": 100.0,
+    "J6": 380.0,
+    "J5": 220.0
+  },
+  "raw_count_to_positive_rolling_sign": {
+    "J4": -1,
+    "J5": -1,
+    "J6": 1
+  },
+  "metrology_verified": false,
+  "limitations": "315/316mm Euclidean distance must not be used as rolling lever. J4 rolling lever100mm, J6/J5380/220mm. Relative module dimensions assumed unchanged. Fixed-turn fixture is one degree of freedom; no free planar translation validation. F405 internal body geometry and encoder polarity remain unchanged; reference frame rotates with module. New static capture required; do not reuse zero-angle qualification."
+}

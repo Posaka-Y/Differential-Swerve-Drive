@@ -1,0 +1,101 @@
+{
+  "geometry_id": "swing-angle90-response-frame-20261118",
+  "status": "Discrete frame interpretation inferred from r90d-Q1 count ordering and signed responses; dimensions unchanged; not independently surveyed",
+  "coordinate_frame": "Fixture layout X/Y as prior records; numeric J4=(-100,300)mm and module forward=-fixture X are authoritative. Control convention is +x forward,+y left,positive yaw CCW.",
+  "source": "r90d-Q1: J5 outer2887counts, J6 inner1720counts, J4 751counts. Both longitudinal positive rolling distances increase with physical positive yaw. Original user reported numeric fixture coordinates may have reversed X/turn direction. Treat as conditional frame, not verified physical metrology.",
+  "wheel_diameter_design_mm": 58.0,
+  "counts_per_wheel_revolution_design": 8192,
+  "left_right_wheel_spacing_mm": 160.0,
+  "transverse_to_longitudinal_row_offset_mm": 7.142,
+  "module_mount_pivot_fixture_layout_mm": {
+    "x": 0.0,
+    "y": 300.0
+  },
+  "J4_relative_mount_pivot_module_control_mm": [
+    100.0,
+    0.0
+  ],
+  "module_mount_pivot_body_control_mm": [
+    100.0,
+    0.0
+  ],
+  "module_forward_fixture_layout_unit": [
+    1.0,
+    0.0
+  ],
+  "module_left_fixture_layout_unit": [
+    0.0,
+    -1.0
+  ],
+  "mount_angle_control_rad": 1.5707963267948966,
+  "mount_angle_control_deg": 90.0,
+  "rotation_center_to_transverse_wheel_center_mm": 316.22776601683796,
+  "body_origin_fixture_control_mm": [
+    300.0,
+    -100.0
+  ],
+  "body_origin_pivot_vector_module_mm": [
+    -100.0,
+    -300.0
+  ],
+  "wheel_positions_mm": {
+    "J4": {
+      "x": 100.0,
+      "y": 300.0,
+      "rolling_direction": "fixture -Y",
+      "rolling_unit_fixture_layout": [
+        0.0,
+        -1.0
+      ]
+    },
+    "J6": {
+      "x": 92.858,
+      "y": 220.0,
+      "rolling_direction": "fixture +X",
+      "rolling_unit_fixture_layout": [
+        1.0,
+        0.0
+      ]
+    },
+    "J5": {
+      "x": 92.858,
+      "y": 380.0,
+      "rolling_direction": "fixture +X",
+      "rolling_unit_fixture_layout": [
+        1.0,
+        0.0
+      ]
+    }
+  },
+  "wheel_positions_body_control_mm": {
+    "J4": [
+      200.0,
+      0.0
+    ],
+    "J6": [
+      192.858,
+      80.0
+    ],
+    "J5": [
+      192.858,
+      -80.0
+    ]
+  },
+  "projected_rotation_lever_arm_signed_mm": {
+    "J4": 100.0,
+    "J5": 380.0,
+    "J6": 220.0
+  },
+  "projected_rotation_lever_arm_magnitude_mm": {
+    "J4": 100.0,
+    "J5": 380.0,
+    "J6": 220.0
+  },
+  "raw_count_to_positive_rolling_sign": {
+    "J4": -1,
+    "J5": -1,
+    "J6": 1
+  },
+  "metrology_verified": false,
+  "limitations": "Discrete orientation hypothesis from Q1 only; use B unchanged as held-out check. Nominal100/380/220mm retained without scale fitting. Original user numerical fixture coordinates conflict with this frame and require eventual physical confirmation. No claim of independent position accuracy."
+}

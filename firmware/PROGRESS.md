@@ -1,5 +1,160 @@
 # Firmware progress
 
+## 2026-11-18 実験済みファーム・選定証跡をGit公開
+
+- ユーザー依頼でF405 dev.8/config5/4d284207のソース・portable HEX/BIN・CAN仕様・受信表示・実験/解析ツールをコミット対象に選定。CURRENTのodometry参照を更新。画像は実験済み元バイトを保持しSHA256照合、ELF/MAP/Flash退避/個体原点は公開しない。
+- 選定12系列の672ファイルをpublished/selected-logs.zipへ（約14.2MB）、実CAN区間をcan-evidence.zipへ（約4.9MB）。records.bin/CSVは元バイト同一、JSONから個体ST-Link IDを除き私有パスを相対化、元/公開hashをmanifestに記録。全元ログはローカルrawに保持。取付/未接続失敗系列は除外、r90g3固定bias driftは原因比較の診断として残す。
+- 新規展開先でr45c1の実CAN比較を再実行し、全trial/static指標が公開集計と一致。ARM全build PASS、Python45test PASS。実機制御ツールはST-Link serialを--serial/環境変数入力へ変更し個体IDを固定しない。
+- 治具での取り付け探索はここで区切り、バネ/尺度補正は据え置く。今後は中央G474受信・URDFモニター・実車並進評価へ進む。ユーザーが手動1m定規試験を開始予定、raw/ruler-1m-01/start.jsonに受信基準を保存済み。物理開始との同時性未確認、終点合図未受領で、本公開の精度結果には算入しない。モーター操作なし。
+
+## 2026-11-18 0°通過の連続90°スイングr45c1完了（最新）
+
+- user指定で原点停止を廃止し、低速で−45°へ→−45↔＋45を4横断→低速原点復帰。端で滑らかに減速反転、0°と端のdwellなし。profile continuous-sweep追加、旧profile維持。1.25rad/s/4rad/s²の定速区間は1横断約0.766s（約38点@50Hz）。native32tests PASS。manifest`config/experiment-conditions-continuous45-config5.json`。
+- r45c1はS0(20s)、QC0.5rad/s1、C10 1rad/s3、C125 1.25rad/s3、S1(30s)すべて完了。RAM全missed0。F405はdev.8/4d284207/config5のまま、今回Flash変更なし。最終`raw/motor-home-r45c1final/stop-readback.json`原点誤差0deg、OFF/current0A/gain30/5/.02、回転ジョブ終了。
+- 実配信融合pose対motor角のyawRMS平均:1rad/s融合.538deg/輪1.190deg、1.25rad/s融合.643deg/輪1.059deg。仮定治具軌跡に対する位置RMS平均14.74mm→22.56mm（1.25の各試行17.08..25.91mm）。時間合わせ/名目geometry条件付きで自由走行25mm目標達成の証明ではない。繰返し距離と時間が旧profileより長いので、前結果との差を速度だけの効果にしない。結果`processed/live-r45c1-final/`、集計`processed/continuous45-result-summary.json`。
+- 高速域（gyro速度>指令80%）の100ms窓は1rad/s163窓/1.25rad/s121窓。全3輪とも予測の75%未満応答0。上下方向の11sampleSG差分RMS平均は約1.32→1.70m/s²（約28%増）。50Hzの帯域/alias/剛体加速度/tilt混在を明記し、浮きなしの証明にはしない。目視「目立つ跳ねなし」は直前r45h1でのuser回答、r45c1の直接観察報告とは混同しない。バネ交換を裏付ける証拠は現状不足。詳細`processed/contact-r45c1-fast-final/`。
+- S1約30s yaw変化+.009deg、位置変化0/全輪count0。残りは輪尺度/配置/横輪応答と50Hzgyro位相の切分け。いきなりバネや輪係数を変更せず、定速/加減速/反転別残差、往復による系統誤差を評価する。GUIログ`.local/firmware/can-view/gyro-config5-live-01/`は稼働継続。
+- ユーザーのURDF状態推定アニメ案を今後候補として記録: CANposeで機体、rawcountsで輪回転、wheel/gyro/RS02比較とvalidityを表示。サス上下は未計測なので実変位アニメとはしない。今回の実験評価を先行、URDF実装は未着手。
+
+## 2026-11-18 高速試験範囲を±45°へ縮小（最新指定）
+
+ユーザー「左右45°じゃたりん？ あんま配線に無理させたくない」により、次の高速試験は±45°を採用し、±60°高速案を撤回。1.25rad/s・4rad/s²は到達可能、定速約0.137s/約7点@50Hz。1.5rad/sは同じ加速度では到達不可（理想上限sqrt2 rad/s）。定常振動の十分な検証とはせず、反復してカウント不足/gyro・motor残差/目視を比較。計画processed/high-speed45-plan.json。今回モーター操作なし、前回clearance60終了時OFF0A。cascadeの新stage/guard実装と検証は未実施。
+
+## 2026-11-18 r90g4全16動作完了・config5配備・±60°低速確認完了（最優先）
+
+- **現F405: odom-swing-0.1.0-dev.8 / 4d284207 / config5。** 受理済みbias平均履歴を動作またぎで保持（未完了静止窓のみ破棄）。Kahan積算、HEALTH bit契約、atomic IMU反映、gyro飽和fault、静止yaw保持・窓bias更新・rawCANは維持。Flash16096B/16KiB、-Os/-flto。native自己test/遠方積算/100s静止温度ランプ後低速解除/長静止→動作→短停止のbias履歴/28ログreplay/ARM build PASS。実機boot56/selftest0/fusionfault0、画像一致・sector1..10不変。証拠`.local/firmware/tests/odom-gyro-config5-2026-11-18/`、個体現版`.local/firmware/deployments/odom-gyro-config5-2026-11-18/current.json`。CAN6stream受信、10秒smokeはqualitygap2/assembly2（MCUdrop0）ありstrict無欠落とはしない。portable CURRENT未変更。
+- **config4/dev.7 r90g4は16動作＋S0/S1完了。** Q1、B0.2/F1 0.3/H05 0.5/H075 0.75/H10 1.0rad/s各3。RAM全missed0。実CAN pose対motor角の平均RMS(deg)は融合/wheel: .2=.461/.519、.3=.333/.683、.5=.183/.605、.75=.344/.406、1.0=.290/.385。条件付き位置RMSは速度別1.62..4.29mmで自由走行精度の証明ではない。信号時刻合わせ、50Hz ZOH/alias、少数CANgapが残る。最終解析`processed/live-r90g4-final/`、`yaw-comparison.png`。S0 drift−.003deg/60s、position0。config3旧値−.61deg/60sから改善。元bias履歴resetの弱点はconfig5で修正したため版間の結果を混同しない。
+- Claude再確認でA1/A2/B3/B4/C3の修正を確認、C1追加指摘に基づきconfig5履歴保持。詳細`processed/claude-gyro-config3-review-20261118.md`とdisposition。実機/ARMbuildはClaudeに禁止、source/集計だけレビュー。A3=50Hz取得の遅れ/aliasは未解決。
+- ユーザーが1rad/s超でのオムニ跳ねとバネ変更を検討。まず速度/加速度を切分ける方針。±25degでは1.25rad/sに約6rad/s2必要なので、±60degなら同じ4rad/s2で1.25rad/s定速約.347秒を確保できる。`processed/clearance60-speed-plan.json`は計画のみ。輪接地不良をカウント不足・motor/gyro残差・IMU振動・目視で比較し、ログだけで浮き断定/即バネ変更しない。50Hzで高周波接触振動を完全評価できない。
+- **ユーザー明示「一旦低速でその範囲をみたい」→±60°低速確認を実行済み。** config5 r90g5はS0取得後STOPでQ1前に終了（残り未実施、全RAM回収）。`robstride_swing.py --clearance-scan`を追加し、savedzero/CSP/最大60deg/guard62deg/速度<=.1/加速度<=.1/current<=2A/最長180sに限定、通常30deg capは維持。今回は1.5A/.1rad/s、0→+60→0→−60→0、約86秒。CANとmotor記録、RAM単一captureの範囲外であることを明記。結果`raw/motor-clearance60-01/`と`processed/clearance60-result.json`。sequence完走、最終原点−.031187deg、OFF/current0A/gain30/5/.02確認。回転ジョブなし。
+- **次の入力待ち:** user目視の接触/配線/接地確認をasync質問済み。回答前に高速±60degへ進まない。問題なしならまず1.25rad/s/4rad/s2の新stage/controller guard/manifestを設計・テストし、低速広角→1.0比較→1.25少数から段階取得。既存cascadeは25deg/1.0rad/sまでなので上限だけ無条件変更しない。現在GUIログ`.local/firmware/can-view/gyro-config5-live-01/`（通常整数raw10Hz）、STOPはclearance preflightへ退避済み、物理モーターOFF。腕/機体左右は既存記録、治具数値座標の符号不整合はconditionalのまま。
+
+## 2026-11-18 config4/dev.7配備・段階試験r90g4実行中（最新）
+
+- 現F405は**odom-swing-0.1.0-dev.7 / 48f546bc / config4**。静止輪情報でyaw保持＋bias更新、複数静止窓平均（最大15）、Kahan pose積算、HEALTH bit契約修正、IMU全値検証後反映、gyro raw飽和faultを追加。センサーtarget-Os/-flto、Flash16104B/16KiB。Cテスト（遠方積算・100s静止温度ランプ後低速解除含む）・28動作replay・ARM build PASS。現在buildを変更するとRAM fetch guardが変わるので**試験中にARMビルドしない**。
+- 旧config3全Flash退避、新画像読戻し一致、sector1..10不変、boot55/selftest0/fusionready/fault0。証拠`.local/firmware/tests/odom-gyro-config4-2026-11-18/`、個体現版`.local/firmware/deployments/odom-gyro-config4-2026-11-18/current.json`。portable CURRENTは未変更。rawkind7を含む生値CAN保持。
+- 静止60sで配信x/y/yaw全range0。通常raw10Hzの10sで6stream gap/CRC0。診断raw50Hz60sは組立失効7/posegap3があり無欠落とはしない。MCUdrop/fault/rejected0。動作GUIは通常raw10Hzで`.local/firmware/can-view/gyro-config4-live-01/`へ保存。
+- ユーザー再開指示に基づきSTOPをpreflight-r90g4へ退避。manifest`config/experiment-conditions-angle90-gyro-config4-20261118.json`でS0/Q1/B3/F1(0.3)3/H05(0.5)3/H075(0.75)3/H10(1.0)3/S1を実行中。session50730。現時点S0/Q1/B3完了、F1に進行。S0全輪count0、yaw−0.003deg/60s、位置変化0。途中結果`processed/live-r90g4-baseline-01/`はF405実配信poseと実測motor比較（信号時刻合わせ、未校正geometry条件付き）。B融合yawRMS0.41..0.55deg、wheel0.48..0.55deg。CAN少数gapは記録し、RAM生ログ別保持。
+- Claude指摘対応`processed/claude-review-disposition-20261118.md`。限定再レビューをTandem `local:swing-review-20261118`へ送信、cursor2387006（その後pollのcursorを優先）。READ-ONLY、実機/ARMbuild禁止。50Hz gyroのZOH遅れ/aliasは未解決として速度試験で評価。次は全試験完了→OFF/帰零確認→`analysis/evaluate_live_fusion.py`で最終比較→HANDOFF更新。処理中の停止指示が来たらraw/STOP_REQUESTEDを作り回収/OFF確認。
+
+## 2026-11-18 F405融合config3実機化／静止ドリフト対策config4は書込み前（最優先）
+
+- ユーザー確定: 機体状態推定はF405内→CAN、中央G474制御、miniPC表示/外部定位。生値配信を保持。左J6/右J5は機体を真上から前方に向いた定義。治具の元数値座標は符号不整合があり位置比較はconditional。
+- **配備中は odom-swing-0.1.0-dev.5 / e734a566 / config3。** gyro yaw causal ZOH＋輪並進を1kHz、同じyawをJ4補正/SE2へ使用。bias確定前invalid、gyro age>50ms等でfaultラッチ。rawcount50Hz、未補正SI IMU50Hz、整数raw kind7/0x364は通常10Hz/OD2 flags3で診断50Hz。時刻/boot/config/連番/CRCを維持。通常帯域計画48.8%、診断56.48%。Flash16364B/16KiB。実機selftest0/fusion ready/fault0、画像一致・sector1..10保持、CAN6種類の通常/診断10秒各gap/CRC0。証拠`.local/firmware/tests/odom-gyro-config3-2026-11-18/`。dev.4のNOCP(main prologue vpush)はstartupでFPUをCより先に有効化してdev.5で修正、失敗ログも保持。
+- r90g3: 新FWでS0/Q1/B3完走、F1-01はソフトウェア診断STOPで中断、残りF1/H05/H075/H10/S1未実施。全raw回収。最終`raw/motor-r90g3-F1-01/stop-readback.json`: mode0/current0A、原点−5.057964deg、gain30/5/.02。帰零なし。STOP_REQUESTED維持、matrix終了。
+- **ユーザーが静止ドリフトを指摘。** S0は全輪count変化0なのに60秒でyaw−0.61deg/位置約2.1mm。固定bias .412014deg/s対し実測静止平均 .402100deg/s。`processed/drift-r90g3-S0.json`。wheel yawは診断比較のみでgyroへ戻していなかった。輪尺度未校正なので動作中の固定blendは採用せず、静止輪情報をbias/ZARUへ使用する修正を作成。
+- **未配備候補 odom-swing-0.1.0-dev.6 / 608bcf7f / config4。** 100sample非重複の静止窓で連続bias更新、取得後はgyro-bias差0.2deg/s超の窓を拒否。静止成立中はyaw増分0をJ4補正にも使用。候補原点から各輪±2count超で1kHz静止解除。quality bit4=静止、diag46も表示、stationary_samplesは窓内0..99。全輪滑りの極低速回転との識別は外部基準なしでは不可能。yawを過去値へ戻す処理なし。センサーtargetだけ-Osへ変更してbuild hashに記録、Flash16320B/16KiB・RAM110200B/128KiB。native自己test、analytic twist、100秒thermal bias rampで静止yaw/位置0＋続く.01rad/s解除、28ログreplay、ARM all build、host codec6/experiment30test PASS。候補`output/firmware/releases/odom-swing-0.1.0-dev.6/`。**まだ書込み/実機検証なし。**
+- GUI sourceは推定/補正gyro/独立wheel-only100msの3曲線へ更新したが、稼働中GUIは旧版。稼働記録`.local/firmware/can-view/gyro-config3-live-01/`、PID10540 parent（child未再確認）、CUA window16979104。最後のCUA呼出しは『physical Escapeでuser停止、同turnでCUA続行禁止』を返した。画面を閉じる処理は未実施。モーターは上記OFFのまま。再開時は実機状態/プロセス/STOPを確認し、旧liveを保存終了→配備版Flash退避→config4の対象/画像照合・書込み・自己test/CAN/静止ドリフト→新tagでS0/Q1/B3/F1/H05/H075/H10/S1を実行。manifest`config/experiment-conditions-angle90-gyro-config3-20261118.json`はe734a566指定なので**config4用に別版を作成しbuild guard更新が必要**。matrixはrequired_sensor_buildを動作前と各fetch後に照合する実装を追加済み。
+- Claude独立レビューはユーザー明示依頼によりTandem既存session `local:swing-review-20261118`へ送信済み。READ-ONLY/source変更/ARM build/実機操作禁止、報告だけ`processed/claude-gyro-config3-review-20261118.md`へ許可。config4変更も追加通知済み。最後のcursor2090994、最後の確認では処理中。ポーリングは空text＋cursor、依頼を再送しない。生ログをAIへ読ませずソース/集計だけ指定。実機操作とレビューは分離。
+
+> **Claude報告到着（19:55）:** `processed/claude-gyro-config3-review-20261118.md`を読取確認。原点付近の低速スイングを止める致命傷なし。一方、中央位置制御前に(1)float32の1kHz pose積算で遠方/累積yawの低速誤差、(2)HEALTHのstatus/error bitがDATA_MODELのencoder/IMU意味と不整合、を修正すべき。ほか50Hz ZOH/alias、IMU失敗時の部分バッファ、gyro飽和、bias窓更新のノイズを指摘。config4の静止ZARUと同じyawのJ4補正、viewer輪比較は妥当と評価。**config4書込み前にレビュー指摘の重要項目を照合・修正する。** C4の「初回bias確定後さらに2秒必要」は実装と一致するか要再確認（現コードはbias確定とstationary_validを同時セット）。
+
+## 2026-11-18 J5復帰・90°r90d完了／機体左右をユーザー確認（最優先）
+
+- **ユーザー明示定義:** 機体を真上から見て前方を向くと左=J6、右=J5。正本`docs/control/ODOMETRY_GEOMETRY.md`と確定事項へ追記。治具の内外とは別定義。r90d-Q1のcount幅J5=2887/J6=1720から観測上は右J5が外側、左J6が内側。前の90°治具記録の内外/向きが逆だった可能性があり、元の数値座標の実測確認は未了。
+- **再取得完了:** ユーザーの手離し・再開OK後、r90dでS0 60s/Q1±5°/B±25°3回/S1 60s。全motion完走、全capture missed0。S0/S1のcount幅は1/1/0と1/0/0。BのJ5幅14803〜14811、J6幅8727〜8737で全3輪応答あり。100ms診断のB活動279窓で各輪低応答0（低応答の定義は期待比25%未満、精度校正の合格ではない）。
+- **条件付き比較:** 新geometry`config/fixture-geometry-angle90-response-frame-20261118.json`はQ1から離散的な内外/向きを推定した別版、寸法100/380/220mmはfitせず維持。raw/batchの元geometryは改変しない。B3を固定モデルで評価し、yaw RMS平均はwheel-only0.4969deg、gyro角＋輪並進0.3457deg。条件付き位置RMSは2.033→1.292mm。各輪の換算角RMS平均J5約0.178deg/J6約0.297deg。自由走行25mm精度の証明ではなく、同期も信号合わせに依存。結果`processed/angle90-r90d-conditional-v1/results.json`、図`B-comparison.png`、再現`analysis/evaluate_angle90.py`。元配置のBで選択したモデル/尺度は凍結、新90°データでfitしない。
+- **終了状態:** 正常終了後に保存原点へ帰零、最終誤差−0.002838deg、DISABLE mode0/current0A、gain30/5/.02復元。根拠`raw/motor-home-r90dfinal/stop-readback.json`。回転ジョブ終了。F405は4f4de930/config2、wheel-onlyのまま、今回Flash変更なし。r90a/b/cは診断専用として除外フラグを維持。
+- **次:** 治具数値座標の向きを照合し、gyro角＋輪並進を第一候補に融合設計を具体化。固定blendが常に良いとは扱わず、静止bias/欠測/再起動/qualityと姿勢・横輪レバー補正を一貫して扱う。中央G474移植・位置閉ループは未実装。
+
+## 2026-11-18 90°再試験・J5接続をCANで確認（最新）
+
+- r90aはオムニ取付ミス、r90bはJ5未接続（ユーザー確認）で診断専用。各batchにevaluation-status.jsonを保存し、融合replayで正常評価への混入を拒否。r90bはQ1/B3を完走、J5全動作count変化0。固定モデルreplay結果は診断専用で、補正やファームへ反映なし。
+- 接続済みとの申告後のr90cはS0/Q1/B-01完了、Q1でJ4=805/J5=1/J6=1760countの幅。J5がなお無応答だったため追加動作を停止。B-02はSTOPを検出しmotor出力開始前に拒否、MCU71点/missed0を保存。motorディレクトリ未作成によりbatch最後のverifyが失敗したが、別stop-r90c-j5-no-responseでDISABLE mode0/0A、原点−1.032007deg、gain30/5/.02を確認。帰零なし、ジョブ終了、STOPラッチ。
+- その後ユーザー「きたっぽい」。既存CAN viewer decoded.jsonlで直近約2秒/100sample、J5count幅11411、最新age0.125秒を確認。J5通信復帰は確認できたが接地/正しい輪対応/幾何の合格ではない。J6実測投影は想定−380mmに対し約+224mmで、取付方向/輪対応は未確定。手回し後の手離し・再開確認待ち。
+- r90c初期静止はJ4/J5/J6count幅6/1/4で厳密静止条件を満たさず、融合biasには使用しない。r90bは1/0/0で、解析に明示--static-count-range-limit 2を追加（既定0、配備FWの2count上限に合わせる）。gyroに応じた区間選別はしない。既存replay4test PASS。FWは4f4de930/config2・wheel-onlyのまま、Flash変更なし。
+- CAN BODY viewerはPID38284/55672の稼働を今回ライブ確認。前の「viewerなし」は誤った状態記述として本節で訂正。次は完全な接続/手離し後、新tagで静止と低速を再取得して3輪応答・幾何を確認。融合ファーム化はその後。
+
+## 2026-11-18 90°試験・オムニ取付ミス申告で明示停止（最優先）
+
+- ユーザーの「一回とめて」によりr90a-B-02を中断。DISABLE読戻しmode0/current0 A、保存原点から−22.638924deg、gain30/5/.02復元。自動帰零なし。STOP_REQUESTED維持、試験プロセス終了確認。停止根拠`experiments/2026-11-19_swing/raw/motor-r90a-B-02/stop-readback.json`。
+- r90aはS0/Q1/B-01完了、B-02中断（センサー726点/missed0）、残条件未実施。全て取り付け修正前の診断記録として保持し、正常取付の評価・融合の合否判定には使用しない。申告`raw/batch-r90a/incident-omni-mounting-error-stop.json`。具体的な取付ミス内容は未確認。
+- F405は4f4de930/config2のまま、今回Flash変更なし。既存24動作のオフライン融合比較は`processed/fusion-replay-20261118-v1/`。Bだけで選択して独立21動作を評価した範囲ではgyro角度＋輪並進が第一候補（yaw RMS平均0.2505deg、wheel-only1.6794deg）。幾何仮定付き位置比較であり、自由走行25mm精度の証明ではない。融合ファームは未実装。
+- 次はユーザーの取付修正・再開指示後、新tagで静止と低速確認から取り直す。J5/J6個別応答と固定済み融合候補を比較する。指示までは回転・帰零・STOP解除なし。過去の「GUI起動中」は最新確認ではなく、直近のプロセス確認ではviewerなし。
+
+## 2026-11-18 ログ反映config2を書込み・CAN可視化（最新）
+
+- F405 swing/CAN `0.1.0-dev.2`/build4f4de930/config2を書込み。source `odom_quality.c/.h`を共通化し、累積count静止判定・gyro分散・100ms残差/2窓判定・raw count50Hzを追加。wheel poseの尺度/融合は変更せずnominal表示を維持。native C自己test/実ログreplayとARM全build成功。新版bin14868B、sector0内。release`output/firmware/releases/odom-swing-0.1.0-dev.2/`。
+- 旧全Flash退避、画像読戻し一致、sector1〜10不変、journal boot52追記、runtime自己test/fault/posefault0/IMU47。確認中にboot53となり初回静止capture失敗（原因未確定、USB切替時期）。再試行は250点/missed0/全輪変化0、bias有効。詳細`.local/firmware/tests/odom-swing-can-quality-2026-11-18/`。別基板/モーターへFlash変更なし。
+- COM15 CANableで5kind実受信、QPCへ時計修正後strict10秒gap/組立/CRC0。host codec5test PASS。長時間GUIには少数失効があり生ログへ保持。現在BODY x/y/θ/vx/vy/|v|/ωを追加したlive GUI起動中、停止は画面を閉じる。記録`.local/firmware/can-view/quality-config2-live-body-01/`。
+- ログは取付変更後24動作、0.5/.75/1rad/s各3。user指定でIMU評価の基準は実測motor角、指令追従は診断値。新中央G474への移植/融合/自己位置制御は未実装、案は`docs/control/LOCALIZATION_FEEDBACK_ARCHITECTURE.md`。個体benchの現版は本節、portable CURRENTは未更新。
+
+## 2026-11-18 400mmログ取得・ユーザー取り付けミス申告で停止（最新）
+
+- F405 swingロガーc05fd9b1をSWD HOTPLUGで照合し、既存RAMを退避後に400mm仮定配置の静止/Q1/Q2/Q3/B5/E計3完走を取得。Flash変更/再書込みなし。r400c-E-02は観察時の一時停止、r400d-E-03はユーザーの取り付けミス申告と明示停止で中断。後者888点/missed0を回収。ログは正常取付の校正/機構固有性能へ一般化しない。
+- 最終RS02 mode0/current0A、gain30/5/.02復元、保存原点−10.940965deg。STOP_REQUESTEDラッチ、自動帰零なし、試験プロセス終了確認。取付修正/再開指示待ち。実機根拠`experiments/2026-11-19_swing/raw/motor-r400d-E-03/stop-readback.json`、最新入口同フォルダ`HANDOFF.md`。
+- ユーザーの今日の目標はログ→CANファーム→CANable→可視化。現odom_swingにもOD2購読の既存CAN配信が含まれることをソース確認。CAN工程はログ取得後というユーザー指定。ホスト受信/表示候補`tools/odom/`はcodec4テストPASS、実CAN/GUI未検証。不要な書込みを避け、修正後のログ取得後に現版の配信を試す。
+
+## 2026-11-18 セッション終了・低速実験19セット保存／本番速度へ再設計（最新）
+- 再開入口`experiments/2026-11-19_swing/HANDOFF.md`、集計`processed/session-close-20261118.json`。以下の「準備・実機未実施」節より本節を優先。
+- 新軌道/連続記録を実機実行。mvp04 Q1/Q2、mvp05 Q3/B5/E5、mvp06 V1/V3各3の計19動作セットを選定、全てsequence_complete/missed0/flags1。S0/S1各60sも取得。基準B maxerror.533〜.722deg/RMS.140〜.153deg、独立E max.600〜.986/RMS.151〜.176。厳しい全品質目標PASS0、理想駆動やセンサー校正合格としない。輪/gyroとmotor角の不一致・時計対応を次回評価。
+- mvp03 Q2は追従判定停止、補正cap.15→.3/accel.5→1.2で改善。mvp04 Q3は接触由来stall（ユーザー確認）、生ログを除外保存。除去/手離し/非常停止解除確認後、同じ3Aのmvp05 Q3完走。mvp01/02はCLI引数とPowerShell5の準備エラーで修正済み。
+- 本番は駆動輪径68mm/1200rpm/半径270mm→4.273m/s、純旋回幾何上限15.824rad/s=151rpm。userが低速条件の不足を指摘し、mvp06 A1-01を外部STOP、残りA1/A3比較とmvp06終了静止は未実施。低速19セットは初期評価に限定。高速度域へ設定上限だけを上げない。
+- 最終別コマンドで原点へ自動帰零。`raw/motor-home-scope-speed-change-01/stop-readback.json`: zero+.053866deg、mode0/current0A、gain30/5/.02。`raw/STOP_REQUESTED`は再ラッチ済み。matrix/帰零プロセス終了確認。今回後半はMCU書込みなし、ロガーc05fd9b1を維持。
+- 新規8＋既存21 offline tests PASS。実行scriptはpwsh7を使用、既存静止/資格条件の証拠検証・再利用とsource snapshotを追加。raw既存上書きなし。
+- 次回は解析/試験再設計から。**user追加指定: 腕を短くして治具剛性を上げる方向、新長未定**。短腕化後は全輪座標を再計測、旧480mmデータと区別。計測輪m/sとgyro rad/sを分け、50Hz制御/IMU/loggerの必要周期・治具/配線・加速/制動を決めてから高速の実機試験を検討する。
+
+## 2026-11-18 本試験条件と独立ピーク軌道・matrix実行を準備（実機未実施）
+- 条件正本`experiments/2026-11-19_swing/EXPERIMENT_CONDITIONS.md`、機械可読`config/experiment-conditions-20261118.json`。固定幾何480mm/左右Y472.858mm、振幅25deg。S0静止60s→Q1/2/3振幅5/15/25deg(.1rad/s/.2rad/s²)→B25deg/.2/.4を5回→速度.1/.2/.3@加速度.4、加速度.2/.4/.8@速度.2各3回→独立E5回→S1静止60s。取付角/半径/床材変更は別ブロック。
+- `tools/experiments/swing_profiles.py`に正弦加速度＋定速軌道を追加。旧quinticでamax変更が同一軌道になる問題を避け、各条件で速度と加速度の両ピーク到達を検証。動作13.64〜27.64s、MCU50Hz33s/1650点に3s以上余裕、静止25Hz60s/1500点。
+- `robstride_cascade.py`にsmooth-trapezoid、dry-run、明示extended envelope(振幅<=25deg/travel<=28deg/速度cap<=.4/軌道accel<=.8/補正accel<=1.5)を追加。既定小振幅制限は維持。参照と補正制限を分離。拡張設定は実機未確認。dry-runはserialを開かず出力dirも作らない。
+- `run_swing_matrix.py`は既定計算のみ。--executeで前提順序検証→帰零→MCU→駆動→回収/停止・gain読戻し→ripple/品質判定を反復。motor abort/外部stop後は再enableしない。欠落/無効/大きい追従誤差で後続停止、品質目標のみ未達のbounded試験は非理想と記録して比較継続。校正合格扱いはしない。
+- 新規profile/matrix8件＋既存21件PASS、全条件参照計算とV3 CLI dry-run PASS。新profile/拡張envelope/実行scriptの実機試験は未実施。MCUファーム再build/書込みなし、直前実機最終状態OFF0A/原点+.019845deg/工場gain復元。
+- 次: S0→Q1→Q2→Q3で実機確認してからB以上へ。実測ピーク/振動/時計対応/左右輪yaw不足を評価し、計算参照を実機能力と混同しない。
+
+## 2026-11-18 カスケード11試験・補正余裕改修・治具寸法480mm
+- userが治具回転中心基準の配置を追加確定: J4=(0,480)、J6=(+80,472.858)、J5=(-80,472.858)mm、前後差7.142mm。正本/fixture configへ保存。縦輪の純回転時の測定方向有効腕長は±80mmで、Y=472.858mmを輪移動量の換算へ流用しない。新配置のメタデータ付き集計はprocessed/cascade-batch-summary-fixture-positions.json（角度換算値は直前480mm版と同じ）。
+- GUI不要、純正USB/COM13への直接APIでhost位置P＋速度FF→RS02速度PI→電流FOCのカスケードを実装。50Hz、0x7028 watchdog4000ticks=200msをRAM設定。速度0で350ms無通信後にOFFとなる実機確認を各試験で実施（正確な停止時間計測ではない）。Flash/モーター原点は変更なし。
+- 初期P3/P8は完走、P20はソフト±7deg範囲を超え停止。OFF/0Aを確認し、保存原点へ自動復帰済み。P20は採用しない。
+- user指示で上限3Aまで許容し、2/3A×外側P4/8・内側P5/7.5の6条件(cb01)を自動実行。内側P7.5が良好、電流増のみの改善なし（実電流peak約0.94〜1.19A）。全条件で停止ACK/基準ゲイン復元を読戻し確認。帰零を2A/.02rad/sへ短縮。
+- 速度.05→.1の2条件(cb02)は最大誤差1.77/1.97degへ悪化。軌道amax.2と補正側の加速度上限を分離し、補正/モーター側.5、速度補正上限.15としてcb03を3試験。±5deg/.1/P8/内側7.5/3Aの反復でmaxerror .49248/.48785deg、RMS .14930/.14171deg。旧同速度条件比最大誤差約75%減。ただしIMU rippleは.01566/.01578rad/sで旧.01132より大きく、振動改善/理想駆動とはしない。軌道・電流・速度・角度・watchdog guard維持。制御21テストPASS。
+- 全11試験sequence_complete、MCU missed0。raw motor/sensor-cb01/02/03、集計processed/cascade-batch-summary.json。最終home-cb03-finalでzero+.019845deg、state0/current0A、locKP30/spdKP5/spdKI.02へ復元。候補は設定ファイルのみ、Flash恒久採用なし。
+- 今回はJ5も変化（初期3条件span430〜491count）。既存wheel対応/径58mm/8192count/左右160mmを引継ぐ。userが回転中心→J4中心を500→480mmへ訂正、fixture config/正本へ反映し、機体中心基準200mmは維持。480mm改修後高速試験ではJ4換算span10.211/10.262deg対motor10.190/10.212deg、左右輪yaw8.40〜8.60degで不一致が残る。旧500mm集計は保持、訂正版processed/cascade-batch-summary-geometry480.jsonを優先。接線配置/実効径/DIP/滑りは未校正、補正係数を強制適合しない。gyroは初期静止1秒median biasを除いた診断値で独立校正ではない。
+- 次: 保存済み候補で必要な振幅条件を実行し、480mm治具幾何と時刻対応を使ってIMU/輪の残差を評価。今回の動作改善をセンサ校正完了と扱わない。
+
+## 2026-11-18 Claude制御候補の実装・ABBA比較と方針変更
+- Tandem local:swing-review-20261118でClaudeが制御/解析候補を実装。制御17/解析2テストをrootでもPASS。50/100Hz、lean、type2ログ、RAMゲイン試験と復元、read/restore CLI。rootが外部stop latchと停止ACK retry、gain試験でのSTOP連送廃止を統合。
+- ±5deg/2A/CSP.05でvelocityKP5→7.5→7.5→5のABBAを実機実行。processed/controller-ab-summary.jsonへ集計。モーター速度揺れは両Bで減少、IMUは範囲が重なり位置最大誤差も一様改善しないため、理想駆動合格/候補恒久採用としない。工場ゲイン30/5/.02へ復元、最終state0/current0A/zero誤差-.02552degを確認。
+- B1自動復元の通信失敗は独立restore-gainsで全値の復元読戻し確認。連送STOPの後に応答が乱れた可能性があり、gain試験はACK付きSTOPから直接復元する形へ修正。B2自動復元正常。raw失敗記録は保存。
+- user指示で独自ゲイン探索を中断し既存実装を基準とする。公式Python_Sample/RobStrideSPC、Seeed RobStride_Control、masayuki-kono/robstride_driverを調査。後者はRS02/純正USB/100Hzで実測例あり（Linux、無負荷4rad/s条件）。現在Windowsでは既存MotorStudio/標準PPが最短。READMEにリンクと条件差を記録。新しい回転試験は停止。
+- user指摘を受け前回wheel対応/方向実証を再確認。右縦J5=PA6/PA7 TIM3、前進raw負で過去に大変化あり。現source/runtime設定は同じ。J5反応僅少を未接続/未マッピングと断定しない。
+
+## 2026-11-18 2Aで治具スイング成立、制御改善をClaudeへ実装依頼
+- user要請で手戻しを減らすため電流上限2A/軌道vmax.05/モーターlimit_spd.1で±5degを再試験。1006点で完走、実角-5.0296〜+5.0183deg、maxerror.43965deg、戻り.01134deg、peak1.16985A。1Aは余裕不足だった。追従誤差単独停止をやめ、平均|I|90%以上+0.5秒の移動.2deg未満+誤差.25deg超で実停滞を検出。角度/位置由来速度/瞬時電流/故障guardは維持。
+- userが原点へのモーター復帰を明示依頼。return-onlyを追加、保存原点へ低速指令.005rad/s/actuatorcap.05/I1Aでhome-03完走、原点誤差+.08222deg、state0/I0A。途中home-01は速度読戻しノイズで誤停止、速度guardを100ms位置差分へ修正。home-02は追従遅れ停止。原点の書換えなし。
+- 確認済±30deg範囲に停止余裕を取り、±25deg/vmax.1/amax.1/actuatorcap.15/I2Aを39.78秒実施。1990点、実角-25.01197〜+25.04316deg、maxerror.37434deg/RMSE.14418deg、戻り-.01701deg、peak1.08526A。state0/I0A。sensor25Hz1500点/missed0/全IMU有効。J5は0..1のままで接続/幾何は未解決。
+- 理想駆動を前提にしない検証として速度波形も分析。位置を50Hz補間/SavGol21点poly3微分した推定ではvmax.11991rad/s、速度RMSE.007685rad/s、加速度RMSE.056516rad/s²。微分推定/平滑化依存の値で真値ではない。約4Hzの揺れあり、理想駆動PASSとしない。
+- PP mode1/7024/7025で±5deg/vmax.05/amax.05/I2A比較。902点、maxerror.42263deg/RMSE.18548deg、戻り-.02268deg、peak1.10621A。state0/I0A。PPの優位は未確認。ゲインread-only: locKP30/spdKP5/spdKI.02/filter.1、未変更。
+- userがClaudeによる挙動改善の実装を明示依頼。Tandem local:swing-review-20261118へ実装委譲、cursor993125。Claude所有はtools/experiments/robstride_swing.py/test_robstride_swing.py（rootは編集停止）。ハード操作は禁止し、rootが候補をレビュー/実機A/Bする。既存sourceは.local/.../robstride_swing-before-claude.pyへ退避。実測ログ保全/CLI互換/guard維持/一度に測れる変更/主張は検証後を依頼。詳細は.local/.../claude-control-session.json。
+
+## 2026-11-18 治具1Aは+5deg到達、復路追従ガード停止
+- userの滑らかな手回し確認/1A再試験許可後、CSP同じ±5degでIlimit1A。+5.021104deg到達、peak0.941110A。334点で追従誤差>1deg/.5秒により停止。停止時cmd+1.348791deg/actual+2.710431deg/I-.411035A。復路遅れを1A飽和と断定しない。
+- DISABLE応答state0/I0Aを確認、停止後+2.758631deg。自動原点復帰なし。sensor856点/missed0/IMU有効で保存。次は電流を増やさずvmax.05rad/sへ下げ、0deg合わせ後±5degを再試験。user準備待ち、30deg未実施。
+- ClaudeレビューはTandemで再開、1A再試験GO/応答対応正常を独立確認。30degには余裕範囲が必要、時刻分解能の指摘を反映し制御/guardへperf_counter採用、host高分解能ログとMCUstart bracket記録を追加。blocked-fixture模擬テスト含む3テストPASS。
+
+## 2026-11-18 治具付き小振幅は追従不足、30deg試験を保留
+- userが取付け/0deg/±30deg可動範囲を確認、報告角0.3199092448radをfixture-zero.jsonへ保存。治具付き±5degを0.5A制限で試したが実角-0.555697〜+0.232484deg、最大誤差4.836294deg、最大電流0.556561A。約49%で|I|>0.45A。sequence完了でも追従PASSとしない。
+- ±30degへ拡大せず停止。DISABLE応答state0/電流0Aを実読戻し。センサ1330点/missed0/全IMU有効で保存。ログmotor-fixture-5deg-01/sensor-fixture-5deg-01、図plots/motor-fixture-5deg-01.png。
+- 引掛りと負荷に対する電流不足を切分けるため、動力OFF手回しの感触をuserへ確認中。追従誤差1deg超0.5秒停止guardを追加。次は機械確認→必要電流選定→小振幅追従→30deg。30deg軌道46.28秒、記録25Hzを準備（未実行）。
+
+## 2026-11-18 RS02無負荷±5deg初回スイング完了
+- user開始許可後、CSP50Hz/相電流上限0.5A/vmax0.1rad/s/amax0.1rad/s²で0→+5deg→0→-5deg→0を実行。802点/16.032秒、sequence_complete。相対角-5.021106〜+5.038117deg、最大追従誤差0.320833deg、戻り誤差-0.017011deg、最大電流0.397605A。
+- 終了後DISABLE応答0x020001FF（状態0）/電流0Aを実読戻し。F405は同時開始1398点/missed0/全IMU有効で回収。MCU/motor時計同期は未実装、治具付きセンサー校正/機械精度のPASSではない。
+- 保存はexperiments/2026-11-19_swing/raw/motor-free-swing-01とsensor-free-swing-01、READMEへ追記。次は3輪を独立手回しして反応/符号/CPR確認→治具装着寸法/角度範囲→低速小振幅で同期計測。モーターは出力OFFのまま。
+
+## 2026-11-18 RobStride RS02通信復旧・無負荷スイング直前
+- 挿し込み確認後、純正CH340 COM13/ID1の応答を確認。user型番RS02/電源設定24V。内蔵VBUS23.334Vは外部実測未照合。位置安定・電流0A、速度値はノイズのため静止判定を位置レンジへ修正。
+- DISABLE正常応答、CSP mode5/current_limit0.5A/velocity_limit0.1rad/sのreadback一致。現在位置を目標へ事前設定、出力OFF維持。ゼロ点/Flash保存なし。
+- ±5deg・約16.04秒の無負荷1セットを準備済み。初回ENABLE直前の周囲/非常停止準備確認をuserへ依頼中。実回転は未実施。ログと詳細はexperiments/2026-11-19_swing/README.md。
+
+## 2026-11-18 スイング用ST-Link RAM記録とRobStride準備
+- 計画`sensor_module_swing_experiment_plan_2026-11-19.md`を読み、USB不足のためMCU内蓄積を採用。F405 1MiB/STLink V3/IMU WHO_AM_I0x47を実機確認。元ac71d16cとportable BIN一致、全Flash退避を`.local/firmware/tests/odom-swing-2026-11-18/before-flash.bin`へ保存。
+- 別ターゲット`odom_swing_f405.elf`、RAM control/1700点×64byteの記録とST-Link開始/停止/回収スクリプトを追加。ロガー版0.1.0-dev.1/buildc05fd9b1をsector0へ書込み/verify。全ビルドPASS（既存F303 3ターゲットのPOST_BUILD絶対パスを相対名に修正）。自己診断0/fault0、50Hz3秒150点/25Hz60秒1500点を回収、missed0・全点IMU有効。車輪カウント変動0、手回しでの各輪動作/方向/CPRと機械精度は未検証。
+- Hokuyo実機VVでUTM-30LX/SN<local>/SCIP2.0をCOM14から確認。RobStride純正MotorStudio v1.0.3をDownloadsへ保存/展開。CH340 COM13は認識、921600bps ID1〜16/127のreadに応答なし。型番/モーター給電は確認待ち。user申告は非常停止スイッチあり・出力軸フリー。
+- `tools/experiments/robstride_swing.py`にread-only probe/制限付きquintic軌道/CSP1セット候補を追加。フレーム分割と軌道上限の2テストPASS、構文検査PASS。ライブ制御は未実施。±5°初期軌道16.04秒。モーター型番・ID・角度比・相電流制限等を実機で確認してから進める。通信断/PC停止時のmotor watchdogは未確認、非常停止を使用。
+- 詳細/生ログは`experiments/2026-11-19_swing/README.md`。成果物は`output/firmware/releases/odom-swing-0.1.0-dev.1/`、portable CURRENTは維持。MCUとモーターログの時計対応は未実装、現段階で同期比較を合格としない。
+- ClaudeへTandemレビュー依頼を送ったがLogin expired。session local:swing-review-20261118/cursor8957を保持。ログイン後レビュー再開。次はRobStride型番/本体電源/DIP/応答確認、各輪単独手回し、モーター無負荷±5°、その後治具付き同期試験。
+
 ## 2026-11-05 mini PC引継ぎ用ソース・portable releaseを整理（最新）
 - Git保存対象をfirmware/central_firmware/USB tools/関連仕様とLinux手順へ整理。`docs/software/MINIPC_FIRMWARE_HANDOFF.md`と`firmware/releases/CURRENT.json`を入口に追加。駆動0.3.0-dev.3/中央monitor0.1.0-dev.4/ODOM0.1.0-dev.3/LED0.1.0-dev.3の元HEX/BINをhash照合してportable配布へ抽出。ELF/MAP・個体Flash/原点・生ログは含めない。
 - .gitattributesでshのLFとrelease byte列保持を指定。元の検証済みimageと別OS/toolchainの再buildを同一と扱わず、新変更の配布ではdev番号とartifact hashを更新する。Windowsの未commitハード/CADは別作業として保持。実機にはこの引継ぎ作業による追加書込みなし。

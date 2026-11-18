@@ -1,0 +1,73 @@
+{
+  "status": "User authorized +/-45deg to reduce cable strain after low-speed60deg scan. Q45 then matched acceleration4rad/s2 H10/H125 three repeats each. Same springs/geometry/config5. No scale fit.",
+  "geometry_file": "experiments/2026-11-19_swing/config/fixture-geometry-angle90-response-frame-20261118.json",
+  "common": {
+    "profile": "smooth-trapezoid",
+    "current_limit": 3,
+    "kp": 8,
+    "velocity_kp": 7.5,
+    "control_amax": 6.0,
+    "speed_limit": 1.4,
+    "travel_deg": 48,
+    "capture_hz": 50,
+    "capture_seconds": 33,
+    "floor_and_load": "User-confirmed same90deg mounting and all3 encoders now responsive. Body leftJ6/rightJ5. OuterJ5/innerJ6. Geometry frame is response-inferred, nominal dimensions and original numeric fixture frame unresolved.",
+    "sequence": "0,+A,0,-A,0; holds 2,1,1,1,2 seconds",
+    "amplitude_deg": 45,
+    "speed_stage": "wide45-1.25"
+  },
+  "quality_gate": {
+    "max_abs_error_deg": 0.5,
+    "rms_error_deg": 0.2,
+    "max_relative_motor_ripple": 0.1,
+    "max_relative_gyro_ripple": 0.1,
+    "commissioning_max_abs_error_deg": 1.5,
+    "commissioning_rms_error_deg": 0.5,
+    "note": "Provisional acceptance targets, distinct from commissioning stop bounds. Poor commissioning or sensor invalidity stops remaining conditions. Bounded trials missing acceptance targets remain marked nonideal for comparison; not proof of sensor accuracy."
+  },
+  "conditions": [
+    {
+      "id": "S0",
+      "purpose": "fresh stationary bias baseline",
+      "static_seconds": 60,
+      "repeats": 1,
+      "prerequisite": null
+    },
+    {
+      "id": "Q45",
+      "purpose": "low speed45deg check",
+      "vmax": 0.2,
+      "amax": 0.4,
+      "speed_limit": 0.3,
+      "control_amax": 1.2,
+      "repeats": 1,
+      "prerequisite": "S0"
+    },
+    {
+      "id": "H10",
+      "purpose": "matched amplitude baseline at1rad/s",
+      "vmax": 1.0,
+      "amax": 4.0,
+      "repeats": 3,
+      "prerequisite": "Q45"
+    },
+    {
+      "id": "H125",
+      "purpose": "higher speed1.25rad/s same4rad/s2 acceleration",
+      "vmax": 1.25,
+      "amax": 4.0,
+      "repeats": 3,
+      "prerequisite": "H10"
+    },
+    {
+      "id": "S1",
+      "purpose": "ending stationary drift",
+      "static_seconds": 60,
+      "repeats": 1,
+      "prerequisite": "H125"
+    }
+  ],
+  "evaluation_reference": "measured_motor_angle",
+  "required_sensor_build": "4d284207",
+  "required_config_revision": 5
+}

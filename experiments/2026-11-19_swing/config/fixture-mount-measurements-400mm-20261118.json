@@ -1,0 +1,18 @@
+{
+  "status": "awaiting physical measurements; null means unknown, not zero",
+  "planned_geometry": "fixture-geometry-400mm-plan-20261118.json",
+  "frame": "Pivot projection on floor is origin; X left, Y forward at fixture zero; mm",
+  "direction_definition": "Rolling direction angle from +X toward +Y in the layout plane. J4 nominal 0deg, J5/J6 nominal 90deg. This algebraic angle convention does not define physical positive yaw or raw encoder polarity.",
+  "measurement_method": null,
+  "pivot_projection_method": null,
+  "bounds_definition": "Coordinate bounds must include uncertainty in pivot projection and reference-line placement, not only ruler resolution. Direction bounds are relative to the same frame. Bounds are deterministic intervals, not standard deviations.",
+  "wheels": {
+    "J4": {"x_mm": null, "y_mm": null, "x_bound_mm": null, "y_bound_mm": null, "rolling_angle_deg": null, "angle_bound_deg": null},
+    "J6": {"x_mm": null, "y_mm": null, "x_bound_mm": null, "y_bound_mm": null, "rolling_angle_deg": null, "angle_bound_deg": null},
+    "J5": {"x_mm": null, "y_mm": null, "x_bound_mm": null, "y_bound_mm": null, "rolling_angle_deg": null, "angle_bound_deg": null}
+  },
+  "all_wheels_in_contact": null,
+  "backlash_or_deflection_observations": null,
+  "zero_and_clearance_rechecked": null,
+  "execution_ready": false
+}

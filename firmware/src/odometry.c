@@ -2,13 +2,15 @@
 #include <math.h>
 #define PI 3.14159265358979323846f
 static const float mm_count=58.0f*PI/8192.0f;
+static void add(float *sum,float *error,float increment){
+    float y=increment-*error,t=*sum+y;*error=(t-*sum)-y;*sum=t;
+}
 void odom_init(Odometry *s) {
     volatile uint8_t *p=(volatile uint8_t *)s;
     for(unsigned i=0;i<sizeof(*s);++i)p[i]=0;
 }
 /* Integrate constant body twist with SE(2), including transverse wheel lever arm. */
-static void integrate(Odometry *s,float left,float right,float transverse,float dt) {
-    float a=(right-left)/160.0f;
+static void integrate_yaw(Odometry *s,float left,float right,float transverse,float dt,float a) {
     float dx=(left+right)*0.5f;
     float dy=transverse-200.0f*a;
     float sinc,cosc;
@@ -16,10 +18,15 @@ static void integrate(Odometry *s,float left,float right,float transverse,float 
     else{sinc=sinf(a)/a;cosc=(1-cosf(a))/a;}
     float lx=sinc*dx-cosc*dy,ly=cosc*dx+sinc*dy;
     float c=cosf(s->yaw_rad),sn=sinf(s->yaw_rad);
-    s->x_mm+=c*lx-sn*ly;s->y_mm+=sn*lx+c*ly;s->yaw_rad+=a;
+    add(&s->x_mm,&s->sum_error[0],c*lx-sn*ly);
+    add(&s->y_mm,&s->sum_error[1],sn*lx+c*ly);
+    add(&s->yaw_rad,&s->sum_error[2],a);
     s->vx_mm_s=dx/dt;s->vy_mm_s=dy/dt;s->yaw_rate=a/dt;
 }
-int odom_step(Odometry *s,const int32_t d[3],uint32_t dt_us) {
+static void integrate(Odometry *s,float left,float right,float transverse,float dt) {
+    integrate_yaw(s,left,right,transverse,dt,(right-left)/160.0f);
+}
+static int step(Odometry *s,const int32_t d[3],uint32_t dt_us,int supplied,float angle) {
     if(s->faults)return 0;
     /* 16-bit timers must be sampled before half wrap; enforce <=5ms. */
     if(dt_us<500 || dt_us>5000){s->faults|=ODOM_TIMING;return 0;}
@@ -29,11 +36,15 @@ int odom_step(Odometry *s,const int32_t d[3],uint32_t dt_us) {
     for(unsigned i=0;i<3;++i)if(d[i]>limit || d[i]<-limit){s->faults|=ODOM_JUMP;return 0;}
     for(unsigned i=0;i<3;++i)s->counts[i]+=d[i];
     /* J6 forward+, J5 forward-, J4 right turn+ => lateral left-. */
-    integrate(s,d[2]*mm_count,-d[1]*mm_count,-d[0]*mm_count,dt_us*0.000001f);
+    if(supplied && !isfinite(angle)){s->faults|=ODOM_RANGE;return 0;}
+    float left=d[2]*mm_count,right=-d[1]*mm_count,transverse=-d[0]*mm_count;
+    integrate_yaw(s,left,right,transverse,dt_us*0.000001f,supplied?angle:(right-left)/160.0f);
     if(!isfinite(s->x_mm)||!isfinite(s->y_mm)||!isfinite(s->yaw_rad)||
        fabsf(s->x_mm)>200000000 || fabsf(s->y_mm)>200000000 || fabsf(s->yaw_rad)>30000){s->faults|=ODOM_RANGE;return 0;}
     return 1;
 }
+int odom_step(Odometry *s,const int32_t d[3],uint32_t dt_us){return step(s,d,dt_us,0,0);}
+int odom_step_yaw(Odometry *s,const int32_t d[3],uint32_t dt_us,float angle){return step(s,d,dt_us,1,angle);}
 uint32_t odom_selftest(void) {
     Odometry s;uint32_t errors=0;int32_t d[3]={0,-10,10};
     odom_init(&s);if(!odom_step(&s,d,1000)||fabsf(s.x_mm-10*mm_count)>0.0001f||fabsf(s.y_mm)>0.0001f)errors|=1;

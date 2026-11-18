@@ -1,0 +1,20 @@
+{
+  "source": "User report 2026-11-18 during swing tests",
+  "transverse_wheel_connector": "J4",
+  "rotation_center_to_transverse_wheel_center_mm": 480.0,
+  "correction_history": "User corrected initial 500mm report to 480mm on 2026-11-18; applies to the same trials",
+  "wheel_diameter_design_mm": 58.0,
+  "counts_per_wheel_revolution_design": 8192,
+  "left_right_wheel_spacing_mm": 160.0,
+  "coordinate_frame": "Fixture rotation center origin; X left, Y forward, millimetres; wheel positions at fixture zero",
+  "transverse_to_longitudinal_row_offset_mm": 7.142,
+  "wheel_positions_mm": {
+    "J4": {"x": 0.0, "y": 480.0, "rolling_direction": "X"},
+    "J6": {"x": 80.0, "y": 472.858, "rolling_direction": "Y"},
+    "J5": {"x": -80.0, "y": 472.858, "rolling_direction": "Y"}
+  },
+  "position_source": "User specified Y=480-7.142, X=+80/-80 for longitudinal wheels",
+  "projected_rotation_lever_arm_magnitude_mm": {"J4": 480.0, "J6": 80.0, "J5": 80.0},
+  "effective_transverse_lever_arm_mm_if_tangential": 480.0,
+  "limitations": "Fixture coordinates are user-provided design values, not metrology. Wheel rolling directions follow existing mapping. Longitudinal wheel rotational rolling displacement uses lateral offset 80mm, not radial distance or forward offset 472.858mm. Loaded effective diameter and actual encoder DIP scale remain uncalibrated. Firmware body-frame transverse offset remains 200mm."
+}

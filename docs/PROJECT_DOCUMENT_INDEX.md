@@ -38,6 +38,8 @@
 
 # Differential Swerve Drive ドキュメント構成
 
+- **2026-11-18設計案:** [センサーモジュールから自己位置制御への接続](control/LOCALIZATION_FEEDBACK_ARCHITECTURE.md)。F405の融合odomと生値CANは実験済み。中央G474の位置制御、mini PC外部補正は次段階。
+
 ## 必読のソフトウェア設計（2026-11-03追加）
 
 - [CAN3複数ノード欠落の原因と修正](communication/CAN3_RETRANSMISSION_FIX_2026-11-05.md): DAR/仲裁再送、独立受信比較、全3枚同時の通信検証と本番運転との差。
@@ -120,6 +122,8 @@
 | 11 | `testing/NUCLEO_BENCH_TEST_PLAN.md` | CAN-G474主試験機、CAN-L431対向ノード、NUCLEO予備での通信・差動制御実証手順 |
 | 11.2 | `testing/SINGLE_MODULE_LOAD_EVALUATION_PLAN.md` | 単一モジュールの負荷ロバスト性評価: 4隅従動輪治具方針、動作包絡線(理論値・10%マージン)、計測項目、実施順序 |
 | 11.3 | `testing/ODOMETRY_IMU_EVALUATION_PLAN.md` | オドメトリ+IMUモジュール評価: 直線スライダー/回頭ピボット試験、センサフュージョン重み付け方針、更新周波数の考え方 |
+| 11.31 | `../experiments/2026-11-19_swing/EXPERIMENT_CONDITIONS.md` | RS02スイング治具の旧条件: J4半径480mm、振幅25deg、速度/加速度独立比較、カスケード制御・MCU記録・実機確認済み範囲と未確認範囲 |
+| 11.32 | `../experiments/2026-11-19_swing/HANDOFF.md` | **スイング次回再開入口**。低速19セット/最終OFF0A/停止ラッチ、未達項目、本番速度の再設計、剛性優先の短腕化方針 |
 | 11.4 | `testing/UNIT_AUTO_TUNER.md` | 単一ユニットの粗→細実機パラメータ探索、応答倍率、CSV/SVG出力、空走→接地の再探索手順 |
 | 11.5 | `../firmware/docs/MATEK_CAN_G474_PORT.md` | CAN-G474へのファーム移植、ST-LINK書込み、ArduPilot参照範囲 |
 | 11.6 | `testing/RC_DRIVE_TEST_2026-08-07.md` | ラジコン操作による走行成立の記録、未評価項目、次回の安全・負荷試験順序 |

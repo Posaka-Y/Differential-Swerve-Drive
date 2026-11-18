@@ -1,0 +1,32 @@
+{
+  "source": "User: three drive wheels, diameter 68mm, wheel speed 1200rpm, wheel-center distance from chassis center 270mm",
+  "drive_wheel_diameter_m": 0.068,
+  "drive_wheel_speed_rpm": 1200.0,
+  "drive_wheel_center_radius_m": 0.27,
+  "assumptions": "1200rpm is the drive WHEEL output speed; steer each wheel tangentially for pure rotation. Kinematic envelope, not measured loaded chassis capability.",
+  "wheel_peripheral_speed_mps": 4.272566008882119,
+  "pure_yaw_speed_radps": 15.824318551415256,
+  "pure_yaw_speed_rpm": 151.11111111111111,
+  "pure_yaw_speed_degps": 906.6666666666666,
+  "old_test_0_3_radps_fraction_of_kinematic_yaw_limit": 0.01895816233888753,
+  "current_fixture_at_kinematic_yaw_limit": {
+    "J4_projected_rolling_speed_mps": 7.59567290467932,
+    "J5_J6_projected_rolling_speed_mps": 1.26594548411322,
+    "minimum_reference_alpha_radps2_for_25deg_sine_acceleration_leg": 901.4726074199942,
+    "note": "Current fixture geometry differs from deployed body geometry. Do not demand these speeds by merely increasing the current script bounds. No high-speed motion authorized by calculation alone."
+  },
+  "unknown": [
+    "actual loaded drive-wheel rpm",
+    "loaded chassis yaw acceleration",
+    "swing fixture inertia and high-speed mechanical envelope",
+    "motor power supply braking capability"
+  ],
+  "status": "Target derived; high-speed controller and fixture qualification pending. Motor OFF, STOP_REQUESTED latched.",
+  "fixture_redesign_preference": {
+    "source": "User session-close instruction",
+    "direction": "Shorten arm for stiffness",
+    "new_arm_length_mm": null,
+    "tested_J4_lever_arm_mm": 480,
+    "requirement": "Remeasure wheel coordinates and create a new geometry version after modification; preserve tested geometry."
+  }
+}
