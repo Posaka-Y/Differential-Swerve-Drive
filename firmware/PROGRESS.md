@@ -3839,3 +3839,8 @@ Host15テストPASS（正面120/0/-120、左右共通body角、120deg配列・ID
 - **CAN健全性（新フレーム）: 全3基とも中央TEC最大0・C620 TEC最大0・バスオフ0回**（各約527件）。今回のBUSは物理層エラーではなく、FW内のBUS判定経路（FDCAN IR.RF0L=受信FIFOあふれ、STATE送信詰まり20ms、C620指令送信失敗）のいずれか。ID3のdebug[30..36]をSWDで読めば特定可能（ST-Linkは現在ID1、ID3は電源断でRAM消失）。
 - ログ `.local/firmware/tests/2026-11-16_dev13/all-dev13-ground-r01.jsonl`（stick値・CAN健全性含む）。
 - 次: JOG_BUSのサブ原因をREADYかCAN健全性フレームへ載せる（SWDなしで識別）、ID3固有のRF0L/送信詰まりを切分け、ID3配線点検。センサーFB（ヘディングホールド）は基板部品入荷後。
+
+### 2026-11-18 Git引継ぎ
+
+- 駆動RC dev.13を含むソース（`16be713`）を作業ブランチ `claude/drive-control-2026-11-16` で共有する。既存のdev.13成果物は `output/firmware/releases/drive-rc-0.1.0-dev.13/` にあり、`SHA256SUMS` の照合は全件一致。
+- この作業での実機変更はなし。次は引継ぎ先で同ブランチを取得し、必要な基板のソースと成果物を確認する。
