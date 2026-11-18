@@ -4297,3 +4297,8 @@
 - 接地結果（dev11 r03）: 同時操作29s/35s、wheel誤差p50 8〜11rpm、固着ほぼ0、駆動電流約1/3。dev12で最大約1180rpm・操舵誤差p95 1.2〜3.6deg。
 - ビルド/テスト: `scripts/check.sh` 一括（firmware host CTest10本・central CTest・Python・ARM）、`drive_can.c`のLinux gccビルド不具合修正。
 - 残課題: ID3のCAN（dev12でバスオフ、dev13でTEC0のままJOG_BUS）、センサーFB（部品待ち）、設計書 `docs/control/UNIT_ROBUST_REDUNDANT_CONTROL.md` の監視core未実装、浮上時dev11 FF overshoot未確認。現Flash全3基dev13（tag 4b498a81）。詳細firmware/PROGRESS.md。
+
+### 2026-11-18 作業の区切りでGit同期
+
+- ユーザーの希望に合わせ、キリの良い区切りで進捗と関連変更をコミットし、作業ブランチを `origin` にプッシュする手順を `AGENTS.md` に追記。
+- 次の作業から、区切りごとにこの手順で同期し、ブランチ名とコミットIDを共有する。

@@ -40,6 +40,7 @@
 
 - 設計判断が確定したら `docs/ARCHITECTURE_DECISIONS.md` の確定事項テーブルへ日付付きで追記する。
 - **セッション終了時(またはキリの良い区切り)に `PROGRESS.md` へ「やったこと・現在の状態・次の作業」を追記する。** ファーム作業は `firmware/PROGRESS.md` 側に書く。
+- 作業がキリの良いところまで進んだら、進捗記録と関連変更をまとめてコミットし、作業ブランチを `origin` にプッシュする。完了時にブランチ名とコミットIDを共有する。
 - docsの正本は `docs/electrical/`、`docs/communication/` 等の階層側。ルート直下の `DIFFERENTIAL_STEER_CARRIER_BOARD_REQUIREMENTS.md` 等は旧版メモ(冒頭に注記あり)。
 - ネット名・信号名の命名規則は `docs/communication/COMMUNICATION_NAMING_AND_IDS.md` に従う(COMM_A/B抽象名、`_N`はLow active等)。
 - 部品を変更する場合はデータシートを確認してから要件書を更新する(推測で書かない)。
