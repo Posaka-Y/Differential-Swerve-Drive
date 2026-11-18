@@ -22,3 +22,5 @@ Flash/原点情報は別個体へ流用しない。matrix実行にはローカ�
 `--serial <LOCAL_STLINK_SERIAL>`（またはODOM_STLINK_SERIAL環境変数）が必要。
 CLIの既定はdry-run。中断はraw/STOP_REQUESTEDをラッチし、実角/電流/時刻/stall監視を維持する。
 現在のオドメトリ出力は制御未接続であり、表示からモーター出力を生成しない。
+
+600mm定規の手動簡易確認では推定609.64mm、左右輪610.04/609.74mm。粗い単発測定と事後停止区間選定による暫定値で、校正・精度保証には使わない。[要約](published/results/ruler-600mm-informal.json)。次はURDFモニター/中央G474出力禁止受信、正式並進評価は実車で行う。

@@ -1,0 +1,39 @@
+{
+  "status": "informal single-run sanity check; post-selected dwell intervals; not calibration or accuracy certification",
+  "selection": "Pre-motion low-speed window3..6s and post-motion dwell15..21s, before return after24s; medians. Not the message-time endpoint.",
+  "forward_mm": 609.6430961292459,
+  "left_mm": 15.90299789181195,
+  "norm_mm": 609.8504816756317,
+  "yaw_change_deg": 0.968,
+  "left_J6_mm": 610.0399991447104,
+  "right_J5_mm": 609.7397224054818,
+  "transverse_J4_mm": 35.33256298256695,
+  "reference_mm": 600,
+  "start": {
+    "pose": {
+      "x_mm": -0.8,
+      "y_mm": -168.1,
+      "yaw_deg": -10.399
+    },
+    "counts": [
+      -7680.5,
+      -274.0,
+      -4174.5
+    ]
+  },
+  "end": {
+    "pose": {
+      "x_mm": 601.7,
+      "y_mm": -262.5,
+      "yaw_deg": -9.431
+    },
+    "counts": [
+      -9269.0,
+      -27687.0,
+      23252.0
+    ]
+  },
+  "user_measurement_note": "User described the ruler measurement as very rough. Cable length limited the planned1m test to600mm.",
+  "endpoint_caveat": "Message-time endpoint included later motion. Dwell intervals were selected afterwards; exact endpoint handling was not independently confirmed.",
+  "decision": "Retain nominal wheel geometry and springs; do not fit1.6% correction. End fixture refinement here and proceed to monitoring/central receive; formal translation accuracy later on vehicle."
+}

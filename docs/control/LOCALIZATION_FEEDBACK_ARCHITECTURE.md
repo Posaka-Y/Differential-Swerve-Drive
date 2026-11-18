@@ -75,3 +75,11 @@ Windowsホストの受信には`perf_counter`を使う。この環境の`monoton
 25mmはユーザーの暫定目標。評価距離・経路・補正間隔・測定基準が未定なので、現段階で達成可否や必要公差を断定しない。まず各段階で独立基準との誤差・繰り返し・外れ率・速度依存を報告する。
 
 参照: `../communication/ODOMETRY_STATE_V1.md`、`../communication/DATA_MODEL_V2.md`、`../communication/OPERATION_AND_SIM_CONTRACT.md`、`CENTRAL_COORDINATED_CONTROL.md`、`../testing/ODOMETRY_IMU_EVALUATION_PLAN.md`。
+
+## 2026-11-18 次工程への移行
+
+スイング治具の限界を記録して初期評価を区切る。粗い600mm定規確認は推定約610mmで、尺度の桁・方向がおおむね整合する簡易確認に限定する。取付寸法の追加探索/専用直線治具を必須にせず、バネ/名目尺度を維持したまま次へ進む。
+
+1. URDF付きモニター: F405のpose/twist、rawcountsによる輪回転、独立wheel yawとの比較、age/世代/validity/欠測、保存ログの再生を同期表示。サス上下は未計測であり、実際の跳ねの可視化は加速度・回転量不足の指標に限る。
+2. 中央G474の出力禁止受信: boot/frame/config/連番とageを確認し、再起動・欠測・invalidの注入に対して古いposeを制御へ渡さない。実装・実機検証はこれから。
+3. 実車走行が可能になったら、直進/斜行/旋回の反復と長距離ドリフトを測定する。25mm目標の達成判定と尺度校正は、その基準・測定不確かさを定めて行う。

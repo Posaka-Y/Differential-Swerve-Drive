@@ -33,7 +33,7 @@ python tools/odom/can_viewer.py --replay experiments/2026-11-19_swing/published/
 - 高速100ms窓計284で各輪の予測75%未満応答0。上下加速度変動は増加するが、50Hzで輪浮き/高周波振動を証明できない。
 - RAM欠測0。CAN受信は一部組立失効/gapあり、結果JSONに明記。正常サンプルだけで無欠落とは言わない。
 - 静止30s drift+.009deg。J6約+2%の尺度/取付差は未解明。治具限界として残し、バネ/輪補正は据え置く。
-- 実車並進/長距離/位置制御は次段階。1m定規の手動確認は本公開結果に未算入。
+- 実車並進/長距離/位置制御は次段階。追加の600mm定規手動確認は`results/ruler-600mm-informal.json`。事後選定した停止区間で約610mmだったが、粗い単発測定であり、スイングの正式集計や校正には算入しない。
 
 `results/`は選定集計。元の結果に含む私有パスは正規化済み。
 再開状態は親HANDOFF.md、ファームはfirmware/releases/CURRENT.json。
