@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from dataclasses import dataclass
 
+from odom_feedback import pose_from_record
 from auto_straight import AutoStraight, GuardStop, Limits, load_plan, WHEEL_RADIUS_M
 
 
@@ -14,13 +15,6 @@ class Snap:
     options: bool = False
     right_y: float = 0.0
     circle: bool = False
-
-
-@dataclass
-class Pose:
-    x_mm: float
-    y_mm: float
-    yaw_deg: float
 
 
 PLAN = dict(dwell_s=2.0, trials=[
@@ -49,13 +43,17 @@ class Sim:
 
     def pose(self):
         # body +X = odom +Y (yaw 90deg): check the frame transform in body_offset
-        return Pose(x_mm=100 - self.lateral * 1000, y_mm=200 + self.s * 1000, yaw_deg=90.0)
+        return pose_from_record(dict(id='0x304', boot=1, frame_epoch=1, config_revision=5,
+                                     value=dict(x_mm=100 - self.lateral * 1000, y_mm=200 + self.s * 1000,
+                                                yaw_deg=90.0, yaw_degps=0, vx_mps=0, vy_mps=0,
+                                                flags=2, validity=0x27)), self.t)
 
     def lidar(self):
         return dict(t=self.t, forward_clear_m=self.obstacle - self.s, wall0_d_m=1.24 - self.lateral, wall0_normal_deg=88.0)
 
     def run(self, seconds=120, dt=0.01, snap_fn=lambda t: Snap(), lidar_fn=None):
         moving = False
+        r1_ready = False
         for _ in range(int(seconds / dt)):
             self.t += dt
             out = self.auto.update(self.t, snap_fn(self.t), self.pose(), (lidar_fn or (lambda s: s.lidar()))(self),
@@ -63,6 +61,12 @@ class Sim:
             if out == 'done':
                 return 'done'
             snap, rpm = out
+            if not snap.deadman:
+                r1_ready = False
+            elif snap.neutral:
+                r1_ready = True
+            if rpm:
+                assert r1_ready, "operation controller requires neutral R1 before motion"
             v = rpm / 1.1 * 2 * math.pi * WHEEL_RADIUS_M / 60 if snap.deadman else 0.0
             moving = v > 0
             self.s += -snap.right_y * v * dt

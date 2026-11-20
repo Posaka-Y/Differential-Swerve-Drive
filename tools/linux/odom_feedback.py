@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'odom'))
 from sensor_v2 import Decoder  # noqa: E402  (verbatim copy of origin/main tools/odom)
 
 POSE_ID = 0x304
+XY_VALID = 0x03
 YAW_VALID = 1 << 2
 YAW_RATE_VALID = 1 << 5
 GYRO_USED = 1 << 1
@@ -73,6 +74,8 @@ class PoseSample:
     received_s: float
     flags: int
     validity: int
+    x_mm: float
+    y_mm: float
 
 
 def pose_from_record(record, received_s) -> Optional[PoseSample]:
@@ -85,7 +88,7 @@ def pose_from_record(record, received_s) -> Optional[PoseSample]:
         return None
     return PoseSample(v['yaw_deg'], v['yaw_degps'], v['vx_mps'], v['vy_mps'],
                       (record['boot'], record['frame_epoch'], record['config_revision']),
-                      received_s, v['flags'], v['validity'])
+                      received_s, v['flags'], v['validity'], v['x_mm'], v['y_mm'])
 
 
 class OdomFeed:

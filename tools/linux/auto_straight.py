@@ -22,6 +22,8 @@ import json
 import math
 from dataclasses import dataclass, replace
 
+from odom_feedback import XY_VALID
+
 WHEEL_RADIUS_M = 0.0325
 
 
@@ -138,6 +140,8 @@ class AutoStraight:
     def update(self, tick, snap, pose, lidar, armed, stationary):
         """-> (synthetic snapshot, wheel_rpm) or 'done'. Raises GuardStop."""
         self.check_operator(snap)
+        if pose.validity & XY_VALID != XY_VALID:
+            raise GuardStop('ODOM position invalid')
         neutral = replace(snap, deadman=False, right_y=0.0, neutral=True)
         if self.phase == 'wait_armed':
             if armed:
@@ -155,7 +159,7 @@ class AutoStraight:
                 return neutral, 0.0
             if self.phase == 'dwell_out':
                 self._start_leg('back', tick)
-                return self._drive(neutral, +1.0), self.rpm
+                return replace(neutral, deadman=True), 0.0
             if self.phase == 'dwell_back':
                 self.k += 1
                 if self.k >= len(self.plan['trials']):
@@ -175,7 +179,11 @@ class AutoStraight:
             self.event('auto_trial_start', trial=self.k, trial_name=self.trial['name'], wheel_rpm=self.trial['wheel_rpm'],
                        leg_m=round(self.leg_m, 4), planned_leg_m=self.trial['leg_m'], forward_clear_m=clear, hold=h)
             self._start_leg('out', tick)
-            return self._drive(neutral, -1.0), self.rpm
+            return replace(neutral, deadman=True), 0.0
+        # The operation controller requires a fresh neutral R1 sample before motion.
+        if moving_out or self.phase == 'back':
+            if tick - self.leg_started < 0.15:
+                return replace(neutral, deadman=True), 0.0
         if self.phase == 'out':
             self._leg_timeout(tick)
             if along >= self.leg_m - self.lim.stop_lead_m:
