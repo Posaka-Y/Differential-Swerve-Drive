@@ -106,7 +106,11 @@ static void coil_test_init(void)
     (void)RCC->APB1ENR1;
     (void)RCC->APB2ENR;
     TIM6->PSC = 15999U;
-    TIM6->ARR = 2999U;
+#ifdef CENTRAL_V2_COIL_BENCH
+    TIM6->ARR = CENTRAL_V2_COIL_BENCH_MS - 1U;
+#else
+    TIM6->ARR = 2999U; /* Maximum power-on window for the drive bench. */
+#endif
     TIM6->EGR = TIM_EGR_UG;
     TIM6->SR = 0;
     TIM6->DIER = TIM_DIER_UIE;

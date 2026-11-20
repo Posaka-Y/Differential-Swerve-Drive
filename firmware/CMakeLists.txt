@@ -541,7 +541,13 @@ if(CENTRAL_V2_USB_MONITOR)
             CENTRAL_V2_DRIVE_BENCH_UNIT=${CENTRAL_V2_DRIVE_BENCH_UNIT})
     endif()
     if(CENTRAL_V2_COIL_BENCH)
-        target_compile_definitions(central_v2_monitor.elf PRIVATE CENTRAL_V2_COIL_BENCH=1)
+        set(CENTRAL_V2_COIL_BENCH_MS "3000" CACHE STRING "Coil-only test duration (ms)")
+        if(NOT CENTRAL_V2_COIL_BENCH_MS MATCHES "^[1-9][0-9]*$" OR
+           CENTRAL_V2_COIL_BENCH_MS LESS 100 OR CENTRAL_V2_COIL_BENCH_MS GREATER 10000)
+            message(FATAL_ERROR "Coil-only test duration must be 100–10000 ms")
+        endif()
+        target_compile_definitions(central_v2_monitor.elf PRIVATE
+            CENTRAL_V2_COIL_BENCH=1 CENTRAL_V2_COIL_BENCH_MS=${CENTRAL_V2_COIL_BENCH_MS}U)
     endif()
     target_compile_options(central_v2_monitor.elf PRIVATE ${MCU_FLAGS}
         -Os -g -ffunction-sections -fdata-sections -Wall -Wextra)
