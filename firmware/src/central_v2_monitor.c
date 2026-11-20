@@ -465,6 +465,10 @@ static bool handle_drive_bench_command(monitor_t *monitor, const char *line, uin
 #endif
 
 #ifdef CENTRAL_V2_RC_BENCH
+/* Wheel command cap of the RC bench trajectory relay, milli-rpm per unit (wire
+ * sign). 2026-11-20: 25 -> 45 rpm for the 40 rpm straight round trip (host
+ * sends travel/1.1 plus at most 20% heading-hold yaw: 36.4 * 1.2 = 43.6 rpm). */
+#define RC_WHEEL_LIMIT_MRPM 45000
 static int unhex(char c)
 {
     if (c >= '0' && c <= '9') return c - '0';
@@ -485,7 +489,7 @@ static bool rc_frame_ok(const fdcan_frame_t *frame)
     const int32_t wheel = (int32_t)rc_u32(frame->data + 36);
     const bool traj = id >= 0x231 && id <= 0x233 && frame->dlc == 48 &&
                       rc_u32(frame->data + 40) == 0 &&
-                      wheel >= -25000 && wheel <= 25000 &&
+                      wheel >= -RC_WHEEL_LIMIT_MRPM && wheel <= RC_WHEEL_LIMIT_MRPM &&
                       (powered || (wheel == 0 && !rc_u32(frame->data + 28) &&
                                   !rc_u32(frame->data + 32)));
     return traj || (id == 0x021 && frame->dlc == 24) ||
