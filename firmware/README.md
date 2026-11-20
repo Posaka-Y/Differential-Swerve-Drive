@@ -65,10 +65,13 @@ cmake --build firmware/build/central-v2-monitor --target central_v2_monitor.elf
 | コマンド | 動作 |
 |---|---|
 | `drive 123456789` | J301を選択し、指定値から増やしたJG1連番で最大10秒の駆動状態購読。値は駆動ノードが最後に受理した連番以上を指定。 |
-| `odom` | J401を選択し、最大10秒のOD2購読。 |
+| `odom` | J401を選択し、最大10秒のOD2購読。フレームはJSONで出力。 |
+| `odom-bin` | 同じJ401購読を開始し、標準Classicフレームを固定16バイトで出力。状態行はJSON。 |
 | `stop` | 選択中のCANを停止。CDC切断でも停止。 |
 | `reboot-dfu` | 励磁許可Lowを読戻したうえで、選択中のCANを停止してSTM32内蔵DFUへ移行。 |
 
-起動時はCANがidleです。USBへCANフレームと500 ms周期のJSON状態を出力します。`port` は `idle`、`J301`、`J401` のいずれかです。`motor_en` はPC1、`estop_n` はPC0の読戻しです。主接点の電気的状態は計測しません。`dropped` はUSBに渡せなかったフレーム、`overrun_events` はCAN FIFOの喪失フラグ観測回数です。
+起動時はCANがidleです。USBへCANフレームと500 ms周期のJSON状態を出力します。`port` は `idle`、`J301`、`J401` のいずれかです。`motor_en` はPC1、`estop_n` はPC0の読戻しです。主接点の電気的状態は計測しません。`frames` は割込みで読み出したフレーム、`usb_frames` はCDC送信バッファに渡したフレーム、`dropped` はRAMキュー満杯で破棄したフレームです。`overrun_events` はCAN FIFOの喪失フラグ観測回数です。フレームの `rx_ms` は中央での受信時刻（起動基準）です。
 
 DFUでは対象と既存Flashを照合・退避し、書込み後は読戻しを確認します。その後 `dfu-util -a 0 -s 0x08000000:leave` で通常起動に戻します。実機の `dfu-util 0.11` では切断時に `Error during download get_status` が出るため、離脱の成否は通常CDCの再列挙と状態行で判定します。USB列挙が確認できない場合は、BOOTを放した状態で物理RESETします。
+
+ODOMの座標とIMUをCRC付きで復元するには、mini PCで `python3 tools/odom/central_v2_odom.py` を実行します。USBの分割転送に関係なく、中央で記録した受信時刻で再組立します。複数台接続時は `--port` で指定します。バイナリフレームは先頭NUL、受信ms u32LE、CAN ID u16LE、長さu8、ゼロ埋めデータ8バイトの順です。

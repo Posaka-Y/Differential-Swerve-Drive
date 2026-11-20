@@ -120,18 +120,55 @@ const uint16_t *tud_descriptor_string_cb(uint8_t index, uint16_t language)
 static bool write_line(const char *line, uint32_t length)
 {
     if (!tud_cdc_connected() || tud_cdc_write_available() < length) return false;
-    tud_cdc_write(line, length);
-    tud_cdc_write_flush();
-    return true;
+    return tud_cdc_write(line, length) == length;
 }
 
-static bool report_frame(const fdcan_frame_t *frame, const char *port)
+enum { RX_QUEUE_SIZE = 512, STATUS_BUFFER_SIZE = 228, FRAME_BUFFER_SIZE = 248 };
+
+typedef struct {
+    fdcan_frame_t frame;
+    uint32_t rx_ms;
+} received_frame_t;
+
+/* One producer in the selected CAN IRQ, one consumer in the main loop. */
+static received_frame_t rx_queue[RX_QUEUE_SIZE];
+static volatile uint32_t rx_write, rx_read, rx_frames, rx_overrun, rx_queue_lost;
+
+static void receive_irq(fdcan_bus_t bus, FDCAN_GlobalTypeDef *regs)
+{
+    const uint32_t flags = regs->IR & (FDCAN_IR_RF0N | FDCAN_IR_RF0L);
+    regs->IR = flags;
+    if (flags & FDCAN_IR_RF0L) ++rx_overrun;
+
+    for (;;) {
+        const uint32_t write = rx_write;
+        const bool room = write - rx_read < RX_QUEUE_SIZE;
+        received_frame_t *entry = &rx_queue[write % RX_QUEUE_SIZE];
+        fdcan_frame_t scratch;
+        if (!fdcan_receive(bus, room ? &entry->frame : &scratch)) break;
+        ++rx_frames;
+        if (room) {
+            entry->rx_ms = clock_millis();
+            __DMB();
+            rx_write = write + 1;
+        } else {
+            ++rx_queue_lost;
+        }
+    }
+}
+
+void FDCAN2_IT0_IRQHandler(void) { receive_irq(FDCAN_BUS_C620, FDCAN2); }
+void FDCAN3_IT0_IRQHandler(void) { receive_irq(FDCAN_BUS_CENTRAL_V2_UPPER, FDCAN3); }
+
+static bool report_frame(const received_frame_t *entry, const char *port)
 {
     static const char hex[] = "0123456789abcdef";
-    char line[232];
+    const fdcan_frame_t *frame = &entry->frame;
+    char line[FRAME_BUFFER_SIZE];
     const int prefix = snprintf(line, sizeof(line),
-        "{\"port\":\"%s\",\"id\":%lu,\"fd\":%u,\"brs\":%u,\"ext\":%u,\"rtr\":%u,\"data\":\"",
-        port, (unsigned long)frame->id, frame->fd, frame->brs, frame->extended, frame->remote);
+        "{\"port\":\"%s\",\"rx_ms\":%lu,\"id\":%lu,\"fd\":%u,\"brs\":%u,\"ext\":%u,\"rtr\":%u,\"data\":\"",
+        port, (unsigned long)entry->rx_ms, (unsigned long)frame->id,
+        frame->fd, frame->brs, frame->extended, frame->remote);
     if (prefix < 0 || (size_t)prefix + 2 * frame->dlc + 3 > sizeof(line)) return false;
     size_t end = (size_t)prefix;
     for (size_t i = 0; !frame->remote && i < frame->dlc; ++i) {
@@ -139,7 +176,22 @@ static bool report_frame(const fdcan_frame_t *frame, const char *port)
         line[end++] = hex[frame->data[i] & 15];
     }
     memcpy(&line[end], "\"}\n", 3);
-    return tud_cdc_write_available() >= end + 3 + 208U && write_line(line, end + 3);
+    return tud_cdc_write_available() >= end + 3 + STATUS_BUFFER_SIZE && write_line(line, end + 3);
+}
+
+/* NUL distinguishes a fixed-size ODOM record from the JSON status lines. */
+static bool report_odom_binary(const received_frame_t *entry)
+{
+    const fdcan_frame_t *frame = &entry->frame;
+    if (frame->fd || frame->extended || frame->remote) return false;
+    const uint32_t ms = entry->rx_ms;
+    char packet[16] = {
+        0, (char)ms, (char)(ms >> 8), (char)(ms >> 16), (char)(ms >> 24),
+        (char)frame->id, (char)(frame->id >> 8), (char)frame->dlc,
+    };
+    memcpy(packet + 8, frame->data, frame->dlc);
+    return tud_cdc_write_available() >= sizeof(packet) + STATUS_BUFFER_SIZE &&
+           write_line(packet, sizeof(packet));
 }
 
 typedef enum { MONITOR_IDLE, MONITOR_DRIVE, MONITOR_ODOM } monitor_mode_t;
@@ -149,24 +201,33 @@ typedef struct {
     fdcan_bus_t bus;
     FDCAN_GlobalTypeDef *regs;
     uint32_t drive_sequence;
-    uint32_t start, last, frames, dropped, overrun;
-    bool ready, subscribing;
+    uint32_t start, last, usb_frames;
+    bool ready, subscribing, binary;
 } monitor_t;
 
 static void stop_monitor(monitor_t *monitor)
 {
-    if (monitor->regs) monitor->regs->CCCR |= FDCAN_CCCR_INIT;
+    if (monitor->regs) {
+        const IRQn_Type irq = monitor->mode == MONITOR_DRIVE ? FDCAN2_IT0_IRQn : FDCAN3_IT0_IRQn;
+        NVIC_DisableIRQ(irq);
+        monitor->regs->ILE = 0;
+        monitor->regs->IE = 0;
+        monitor->regs->CCCR |= FDCAN_CCCR_INIT;
+        NVIC_ClearPendingIRQ(irq);
+    }
     monitor->mode = MONITOR_IDLE;
     monitor->regs = NULL;
     monitor->ready = false;
     monitor->subscribing = false;
+    monitor->binary = false;
 }
 
 static void select_monitor(monitor_t *monitor, monitor_mode_t mode, uint32_t now)
 {
     stop_monitor(monitor);
     monitor->mode = mode;
-    monitor->frames = monitor->dropped = monitor->overrun = 0;
+    rx_write = rx_read = rx_frames = rx_overrun = rx_queue_lost = 0;
+    monitor->usb_frames = 0;
     monitor->start = now;
     monitor->last = now - 100U;
     const bool drive = mode == MONITOR_DRIVE;
@@ -175,6 +236,14 @@ static void select_monitor(monitor_t *monitor, monitor_mode_t mode, uint32_t now
     monitor->ready = fdcan_init(monitor->bus, drive ? FDCAN_MODE_NORMAL_FD :
                                                    FDCAN_MODE_NORMAL_CLASSIC_ONE_SHOT);
     monitor->subscribing = monitor->ready;
+    if (monitor->ready) {
+        const IRQn_Type irq = drive ? FDCAN2_IT0_IRQn : FDCAN3_IT0_IRQn;
+        NVIC_SetPriority(irq, 1);
+        monitor->regs->ILS = 0;
+        monitor->regs->IE = FDCAN_IE_RF0NE | FDCAN_IE_RF0LE;
+        monitor->regs->ILE = FDCAN_ILE_EINT0;
+        NVIC_EnableIRQ(irq);
+    }
 }
 
 static void subscribe(monitor_t *monitor, uint32_t now)
@@ -223,8 +292,9 @@ static bool parse_sequence(const char *text, uint32_t *result)
 static void handle_command(monitor_t *monitor, const char *line, uint32_t now)
 {
     uint32_t sequence;
-    if (strcmp(line, "odom") == 0) {
+    if (strcmp(line, "odom") == 0 || strcmp(line, "odom-bin") == 0) {
         select_monitor(monitor, MONITOR_ODOM, now);
+        monitor->binary = strcmp(line, "odom-bin") == 0;
     } else if (strncmp(line, "drive ", 6) == 0 && parse_sequence(line + 6, &sequence) &&
                sequence >= monitor->drive_sequence) {
         monitor->drive_sequence = sequence;
@@ -276,6 +346,9 @@ int main(void)
 {
     safety_init();
     clock_init();
+    NVIC_SetPriority(USB_HP_IRQn, 2);
+    NVIC_SetPriority(USB_LP_IRQn, 2);
+    NVIC_SetPriority(USBWakeUp_IRQn, 2);
     if (!usb_init()) for (;;) __WFI();
 
     monitor_t monitor = {0};
@@ -288,26 +361,37 @@ int main(void)
                            monitor.mode == MONITOR_ODOM ? "J401" : "idle";
         if (monitor.ready) {
             subscribe(&monitor, now);
-            if (monitor.regs->IR & FDCAN_IR_RF0L) {
-                monitor.regs->IR = FDCAN_IR_RF0L;
-                ++monitor.overrun;
-            }
-            fdcan_frame_t frame;
-            if (fdcan_receive(monitor.bus, &frame)) {
-                ++monitor.frames;
-                if (!report_frame(&frame, port)) ++monitor.dropped;
+            for (unsigned count = 0; count < 8 && rx_read != rx_write; ++count) {
+                const uint32_t reserve = STATUS_BUFFER_SIZE +
+                    (monitor.binary ? 16U : FRAME_BUFFER_SIZE);
+                if (tud_cdc_write_available() < reserve) break;
+                const uint32_t read = rx_read;
+                __DMB();
+                const received_frame_t *entry = &rx_queue[read % RX_QUEUE_SIZE];
+                const bool binary = monitor.binary && !entry->frame.fd &&
+                                    !entry->frame.extended && !entry->frame.remote;
+                const bool sent = binary ? report_odom_binary(entry) : report_frame(entry, port);
+                if (!sent) break;
+                ++monitor.usb_frames;
+                __DMB();
+                rx_read = read + 1;
             }
         }
-        if (now - report_at < 500) continue;
-        report_at = now;
-        const uint32_t pins = GPIOC->IDR;
-        char line[208];
-        const int length = snprintf(line, sizeof(line),
-            "{\"monitor\":2,\"port\":\"%s\",\"can_ready\":%u,\"motor_en\":%lu,\"estop_n\":%lu,"
-            "\"usb_fault_n\":%lu,\"psr\":%lu,\"frames\":%lu,\"dropped\":%lu,\"overrun_events\":%lu}\n",
-            port, monitor.ready, (pins >> ENABLE_PIN) & 1UL, (pins >> ESTOP_PIN) & 1UL,
-            (pins >> USB_FAULT_PIN) & 1UL, (unsigned long)(monitor.ready ? fdcan_protocol_status(monitor.bus) : 0),
-            (unsigned long)monitor.frames, (unsigned long)monitor.dropped, (unsigned long)monitor.overrun);
-        if (length > 0 && (size_t)length < sizeof(line)) write_line(line, (uint32_t)length);
+        if (now - report_at >= 500) {
+            report_at = now;
+            const uint32_t pins = GPIOC->IDR;
+            char line[STATUS_BUFFER_SIZE];
+            const int length = snprintf(line, sizeof(line),
+                "{\"monitor\":2,\"port\":\"%s\",\"can_ready\":%u,\"motor_en\":%lu,\"estop_n\":%lu,"
+                "\"usb_fault_n\":%lu,\"psr\":%lu,\"frames\":%lu,\"usb_frames\":%lu,"
+                "\"dropped\":%lu,\"overrun_events\":%lu}\n",
+                port, monitor.ready, (pins >> ENABLE_PIN) & 1UL, (pins >> ESTOP_PIN) & 1UL,
+                (pins >> USB_FAULT_PIN) & 1UL,
+                (unsigned long)(monitor.ready ? fdcan_protocol_status(monitor.bus) : 0),
+                (unsigned long)rx_frames, (unsigned long)monitor.usb_frames,
+                (unsigned long)rx_queue_lost, (unsigned long)rx_overrun);
+            if (length > 0 && (size_t)length < sizeof(line)) write_line(line, (uint32_t)length);
+        }
+        tud_cdc_write_flush();
     }
 }

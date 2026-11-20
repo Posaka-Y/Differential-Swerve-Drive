@@ -38,7 +38,13 @@ g_pfnVectors:
     .word Default_Handler
     .endr
     .word USBWakeUp_IRQHandler
-    .rept 59
+    .rept 43
+    .word Default_Handler
+    .endr
+    .word FDCAN2_IT0_IRQHandler
+    .word Default_Handler
+    .word FDCAN3_IT0_IRQHandler
+    .rept 13
     .word Default_Handler
     .endr
 .size g_pfnVectors, .-g_pfnVectors
@@ -84,6 +90,10 @@ EarlyBoot_Handler:
 .thumb_set DebugMon_Handler,Default_Handler
 .weak PendSV_Handler
 .thumb_set PendSV_Handler,Default_Handler
+.weak FDCAN2_IT0_IRQHandler
+.thumb_set FDCAN2_IT0_IRQHandler,Default_Handler
+.weak FDCAN3_IT0_IRQHandler
+.thumb_set FDCAN3_IT0_IRQHandler,Default_Handler
 .weak USB_HP_IRQHandler
 .thumb_set USB_HP_IRQHandler,Default_Handler
 .weak USB_LP_IRQHandler
