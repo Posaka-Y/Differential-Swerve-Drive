@@ -282,7 +282,7 @@ void rc_yaw_use_low_speed_hold_profile(void *context){
     y.config.hold_min_travel_rpm=8.0f;
     y.config.hold_kp=1.0f;
     y.config.hold_ki=0.0f;
-    y.config.hold_max_ratio=0.10f;
+    y.config.hold_max_ratio=0.20f;   // 2026-11-20 r02: 10% saturated 49%/88% of the legs once the steer hunt was gone
     y.config.hold_diverge_deg=10.0f;
     // Ground traces showed a 3.5 Hz component in the commanded steering rate.
     y.config.hold_output_filter_tau_s=0.25f;

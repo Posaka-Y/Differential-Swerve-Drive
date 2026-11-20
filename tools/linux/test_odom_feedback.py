@@ -46,13 +46,14 @@ class LowSpeedHeadingHoldTest(unittest.TestCase):
                 feed_pose(feed, 2, 10.1, 8, 0)
                 first = feedback.hold(10.1, .01, travel, feed.latest(10.1))
                 self.assertGreater(first, 0)
-                self.assertLess(first, .1)
+                self.assertLess(first, .2)           # 0.25s LPF: first step ~3.6*0.0385
                 for i in range(3, 103):
                     now = 10.1 + (i-2)*.01
                     feed_pose(feed, i, now, 8, 0)
                     applied = feedback.hold(now, .01, travel, feed.latest(now))
-                self.assertGreater(applied, 1.7)
-                self.assertLessEqual(applied, 1.8)
+                # Saturated at the low-speed cap: 20% of |travel| (18 rpm -> 3.6 rpm).
+                self.assertGreater(applied, 3.5)
+                self.assertLessEqual(applied, 3.6 + 1e-4)
                 self.assertEqual(feedback.hold(now+.01, .01, travel, None), 0)
                 self.assertEqual(feedback.hold(now+.02, .01, 0, feed.latest(now+.02)), 0)
             finally:
