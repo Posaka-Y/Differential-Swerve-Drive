@@ -15,6 +15,7 @@ import struct
 import time
 from pathlib import Path
 from dataclasses import replace
+from collections import deque
 import can
 from can.interfaces.slcan import slcanBus
 from dualsense_control import ControlConfig, DualSenseMapper, DualSenseReader, response_curve
@@ -67,6 +68,33 @@ def limit_wheel_targets(targets, cap_rpm):
         return targets
     scale = cap_rpm / peak
     return [[angle, rate, accel, wheel * scale] for angle, rate, accel, wheel in targets]
+
+
+class TopSpeedRun:
+    """One operator-driven forward pull followed by a measured R1-release stop."""
+
+    def __init__(self):
+        self.started = False
+        self.release = None
+        self.peak_mps = 0.0
+        self.sustained_mps = 0.0
+        self.speed_window = deque()
+
+    def observe(self, tick, pose):
+        speed = math.hypot(pose.vx_mps, pose.vy_mps)
+        self.peak_mps = max(self.peak_mps, speed)
+        self.speed_window.append((tick, speed))
+        while len(self.speed_window) > 1 and tick - self.speed_window[1][0] >= .5:
+            self.speed_window.popleft()
+        if tick - self.speed_window[0][0] >= .5:
+            self.sustained_mps = max(self.sustained_mps, min(speed for _, speed in self.speed_window))
+
+    def summary(self, tick, pose):
+        released_at, start = self.release
+        return dict(peak_mps=round(self.peak_mps, 3), sustained_0_5s_mps=round(self.sustained_mps, 3),
+                    release_mps=round(math.hypot(start.vx_mps, start.vy_mps), 3),
+                    release_to_stop_m=round(math.hypot(pose.x_mm-start.x_mm, pose.y_mm-start.y_mm)/1000, 3),
+                    release_to_stop_s=round(tick-released_at, 3))
 
 
 class ParallelMapper(DualSenseMapper):
@@ -451,6 +479,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--central-v2',action='store_true',help='Use Central V2 USB float-test bridge; yaw correction is logged only')
     p.add_argument('--central-v2-manual',action='store_true',help='Supervised DualSense driving until Circle, E-stop or input loss')
+    p.add_argument('--manual-top-speed',action='store_true',help='Measure one forward pull and stop after R1 release')
     p.add_argument('--manual-heading-profile',choices=('pi','rate-ff'),default='pi',
                    help='Manual straight-travel heading controller (default: pi)')
     p.add_argument('--central-v2-spin-ab',nargs='?',const='A',choices=('A','B'),help='Compare left spins with and without correction, or resume trial B')
@@ -484,6 +513,8 @@ def main():
     roundtrip = straight == 'roundtrip'
     manual = a.central_v2_manual
     operator_session = bool(straight or manual)
+    if a.manual_top_speed and not manual:
+        p.error('--manual-top-speed requires --central-v2-manual')
     if a.manual_heading_profile != 'pi' and not manual:
         p.error('--manual-heading-profile requires --central-v2-manual')
     if manual and (not a.central_v2 or not a.run or a.odom_yaw_sign != -1 or
@@ -509,6 +540,7 @@ def main():
     if not 0 < a.central_v2_wheel_rpm <= wheel_cap_max:
         p.error(f'--central-v2-wheel-rpm must be in (0, {wheel_cap_max}]')
     high_speed_manual = manual and a.central_v2_wheel_rpm > 40
+    top_speed = TopSpeedRun() if a.manual_top_speed else None
     if (roundtrip or manual) and a.seconds != 0:
         p.error('Operator-controlled power sessions omit --seconds')
     if a.central_v2 and a.run and not (roundtrip or manual) and not 0 < a.seconds <= 20:
@@ -604,7 +636,8 @@ def main():
                         if relay_limit < a.central_v2_wheel_rpm:
                             raise RuntimeError(f'Central V2 relay reports {relay_limit or "unknown"} rpm; requested {a.central_v2_wheel_rpm:g} rpm')
                     if manual:
-                        test_event('manual_waiting_for_options', heading_profile=a.manual_heading_profile)
+                        test_event('manual_waiting_for_options', heading_profile=a.manual_heading_profile,
+                                   top_speed=bool(top_speed))
                     else:
                         test_event('straight_waiting_for_options', direction=straight)
                 if a.central_v2 and a.run:
@@ -712,6 +745,21 @@ def main():
                     if stationary:
                         if stopped_since is None:stopped_since=tick
                     else:stopped_since=None
+                    if top_speed and armed:
+                        if top_speed.started and top_speed.release is None:
+                            top_speed.observe(tick, pose)
+                            if not snap.deadman:
+                                top_speed.release = (tick, pose)
+                                test_event('top_speed_release', speed_mps=math.hypot(pose.vx_mps, pose.vy_mps))
+                        if top_speed.release is not None:
+                            if stopped_since is not None and tick - max(stopped_since, top_speed.release[0]) >= .35:
+                                test_event('top_speed_complete', **top_speed.summary(max(stopped_since, top_speed.release[0]), pose))
+                                break
+                            if tick - top_speed.release[0] >= 5:
+                                raise RuntimeError('Top-speed run did not reach standstill after R1 release')
+                        ry = min(0.0, snap.right_y) if top_speed.release is None else 0.0
+                        snap = replace(snap, left_x=0.0, right_x=0.0, right_y=ry, neutral=ry == 0,
+                                       deadman=snap.deadman and top_speed.release is None)
                     ready_to_arm=stopped_since is not None and tick-stopped_since>=.35
                     if (straight and not straight_ready_announced and
                             ready_to_arm):
@@ -793,7 +841,7 @@ def main():
                         if not snap.deadman or state not in (2,3):steering_started=False
                         tracking=steering_started and snap.deadman and all_permitted
                         old_mode=drive_mode.mode
-                        mode='parallel' if straight else drive_mode.update(snap.left_x,snap.right_x,snap.right_y,feedback[3:]+[row[3] for row in targets],tick)
+                        mode='parallel' if straight or top_speed else drive_mode.update(snap.left_x,snap.right_x,snap.right_y,feedback[3:]+[row[3] for row in targets],tick)
                         if mode!=old_mode:
                             event=dict(event='drive_mode',mode=mode);emit(json.dumps(event));log.write(json.dumps(event)+"\n")
                         go=bits&4 and tracking
@@ -802,7 +850,7 @@ def main():
                             tracking=False
                         log.write(json.dumps(dict(t=tick,input=dict(lx=round(snap.left_x,3),rx=round(snap.right_x,3),ry=round(snap.right_y,3),deadman=bool(snap.deadman)),mode=mode,pending=drive_mode.pending))+"\n")
                         dt=min(.03,max(.001,tick-last_step))
-                        if not auto_straight:
+                        if not operator_session:
                             pose=feed.latest(tick) if feed else None
                         slowest=min(abs(feedback[2+u]) for u in a.units)
                         if mode=='spin':
@@ -833,6 +881,10 @@ def main():
                         else:
                             # While a spin request is pending, do not travel on the Y component.
                             wheel=-snap.right_y*WHEEL_MAX_RPM*speed_scale if go and drive_mode.pending!='spin' else 0.0
+                            if top_speed and wheel > 0 and not top_speed.started:
+                                top_speed.started = True
+                                top_speed.observe(tick, pose)
+                                test_event('top_speed_begin', wheel_limit_rpm=round(WHEEL_MAX_RPM * speed_scale))
                             angle=-snap.left_x*90.0
                             if straight:
                                 direction=(1 if wheel>0 else -1) if roundtrip else (1 if straight=='forward' else -1)
@@ -859,7 +911,7 @@ def main():
                                 yaw_rpm=0.0 if a.auto_position_right else yawfb.hold(tick,dt,hold_travel,pose)
                                 if operator_session and yawfb.status()['hold_disabled']:
                                     raise RuntimeError('Straight heading diverged by 10 degrees')
-                                if straight:
+                                if operator_session:
                                     yawfb.hold_last.update(reference_rpm=wheel, applied_yaw_rpm=yaw_rpm,
                                                            lateral_steer_deg=angle if not a.auto_position_right else 0.0)
                                 if a.central_v2 and not operator_session:

@@ -164,3 +164,5 @@ Claudeの角速度ループと学習フィードフォワードで試す場合�
 中央V2のホイール中継上限を `-DCENTRAL_V2_RC_WHEEL_LIMIT_RPM=600` でビルドしたRC保持版へ切り替えると、`tools/linux/manual_rc_session.sh rate-ff 600` で手動試験できる。PCはOptions待ちに入る前に中央の `rc_wheel_limit_rpm` を確認する。引数を省略したときの手動上限は30 rpm。
 
 600 rpmを選んでも起動は15 rpm。十字キーで 15 → 30 → 40 → 60 → 90 → 120 → 180 → 300 → 450 → 600 rpm の上限を選ぶ。各段で加速とR1解放時の停止を確かめてから上げる。その場旋回は最大30 rpm。650 rpm等の値をこのプロファイルに指定することはできない。
+
+最高速の測定は `tools/linux/manual_rc_session.sh rate-ff 600 top-speed`。十字キーで上限を選び、R1と右スティック上で前進する。R1を離すとその走行の減速を記録し、静止確認後に励磁OFFで終了する。○と非常停止は途中でも有効。走行ログは `top_speed_complete` にODOMのピーク、0.5秒持続速度、R1解放時速度、静止までの変位と時間を残す。

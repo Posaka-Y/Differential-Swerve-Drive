@@ -13,7 +13,7 @@ sys.path.insert(0,str(Path(__file__).parent))
 from canable_rc import Bridge,Link,frame,STATE,SpeedLimiter,WHEEL_MAX_RPM,LINEAR_MAX_MPS,ParallelMapper,ApplyWatch,BufferedSlcanBus,load_alignment,front_posture,spin_headings,spin_reference_rpm,DriveMode,decode_can_health
 from evdev import ecodes
 from dataclasses import replace
-from canable_rc import AutomaticSpinInput, HighSpeedLimiter, check_auto_controller, limit_wheel_targets
+from canable_rc import AutomaticSpinInput, HighSpeedLimiter, TopSpeedRun, check_auto_controller, limit_wheel_targets
 
 
 class AutomaticSpinInputTest(unittest.TestCase):
@@ -80,6 +80,17 @@ class RcTest(unittest.TestCase):
   for row in out:
    self.assertGreater(row[3],1300)
    self.assertLessEqual(row[3],WHEEL_MAX_RPM+.01)
+ def test_top_speed_separates_a_spike_from_sustained_speed(self):
+  from types import SimpleNamespace
+  run = TopSpeedRun()
+  for tick, speed in enumerate([0, 2, 2, 2, 3, 2, 2, 2]):
+   run.observe(tick * .125, SimpleNamespace(vx_mps=speed, vy_mps=0))
+  released = SimpleNamespace(x_mm=1000, y_mm=20, vx_mps=2, vy_mps=0)
+  run.release = (1.0, released)
+  stopped = SimpleNamespace(x_mm=1500, y_mm=20, vx_mps=0, vy_mps=0)
+  self.assertEqual(run.summary(1.75, stopped), dict(peak_mps=3, sustained_0_5s_mps=2,
+                    release_mps=2, release_to_stop_m=.5, release_to_stop_s=.75))
+
  def test_high_speed_limit_requires_steps_and_preserves_wheel_ratios(self):
   limiter = HighSpeedLimiter()
   self.assertEqual(limiter.wheel_limit_rpm(600), 15)
