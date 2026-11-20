@@ -105,11 +105,18 @@ class RcTest(unittest.TestCase):
  def test_high_speed_limit_requires_steps_and_preserves_wheel_ratios(self):
   limiter = HighSpeedLimiter()
   self.assertEqual(limiter.wheel_limit_rpm(600), 15)
-  for expected in HighSpeedLimiter.levels_rpm[1:]:
+  for expected in limiter.levels[1:]:
    limiter.update(True, 0)
    limiter.update(True, 1)
    self.assertEqual(limiter.wheel_limit_rpm(600), expected)
    self.assertLessEqual(limiter.wheel_limit_rpm(120), 120)
+  self.assertEqual(limiter.wheel_limit_rpm(600), 600)
+  expanded = HighSpeedLimiter(1200)
+  for expected in expanded.levels[1:]:
+   expanded.update(True, 0)
+   expanded.update(True, 1)
+   self.assertEqual(expanded.wheel_limit_rpm(1200), expected)
+  self.assertEqual(expanded.wheel_limit_rpm(1200), 1200)
   targets = [[0, 0, 0, 720], [5, 0, 0, -360], [0, 0, 0, 0]]
   self.assertEqual(limit_wheel_targets(targets, 600), [[0, 0, 0, 600], [5, 0, 0, -300], [0, 0, 0, 0]])
 

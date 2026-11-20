@@ -6,11 +6,15 @@ cd "$(dirname "$0")/../.."
 profile=${1:-pi}
 wheel_limit=${2:-30}
 test_mode=${3:-manual}
-if [[ $# -gt 3 || ( $test_mode != manual && $test_mode != top-speed ) || ( $profile != pi && $profile != rate-ff ) || ! $wheel_limit =~ ^(30|40|60|90|120|180|300|450|600)$ ]]; then
-    echo "Usage: $0 [pi|rate-ff] [30|40|60|90|120|180|300|450|600] [manual|top-speed]" >&2
+if [[ $# -gt 3 || ( $test_mode != manual && $test_mode != top-speed ) || ( $profile != pi && $profile != rate-ff ) || ! $wheel_limit =~ ^(30|40|60|90|120|180|300|450|600|750|900|1050|1200)$ ]]; then
+    echo "Usage: $0 [pi|rate-ff] [30|40|60|90|120|180|300|450|600|750|900|1050|1200] [manual|top-speed]" >&2
     exit 2
 fi
 
+if (( wheel_limit > 600 )) && [[ $test_mode != top-speed ]]; then
+    echo "Limits above 600 rpm require top-speed mode." >&2
+    exit 2
+fi
 mode_args=()
 if [[ $test_mode == top-speed ]]; then mode_args=(--manual-top-speed); fi
 

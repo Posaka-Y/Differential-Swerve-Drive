@@ -40,9 +40,12 @@ class SpeedLimiter:
         elif dpad_x == 0:
             self.released = True
         elif self.released:
-            self.percent = max(10, min(100, self.percent + (10 if dpad_x > 0 else -10)))
+            self.change_step(1 if dpad_x > 0 else -1)
             self.released = False
         return self.percent / 100.0
+
+    def change_step(self, direction):
+        self.percent = max(10, min(100, self.percent + 10 * direction))
 
     def wheel_limit_rpm(self, full_scale_rpm):
         return full_scale_rpm * self.percent / 100.0
@@ -51,15 +54,21 @@ WHEEL_MAX_RPM = 469.0 * 32.0 / 11.0
 LINEAR_MAX_MPS = WHEEL_MAX_RPM * 2.0 * math.pi * .0325 / 60.0
 
 class HighSpeedLimiter(SpeedLimiter):
-    """Start at 15 rpm and raise the limit one confirmed D-pad press at a time."""
+    """Start at 15 rpm and step up through the selected relay range."""
 
-    levels_rpm = (15, 30, 40, 60, 90, 120, 180, 300, 450, 600)
+    levels_rpm = (15, 30, 40, 60, 90, 120, 180, 300, 450, 600, 750, 900, 1050, 1200)
 
-    def __init__(self):
-        super().__init__(initial_percent=10)
+    def __init__(self, full_scale_rpm=600):
+        self.levels = (*[rpm for rpm in self.levels_rpm if rpm < full_scale_rpm], full_scale_rpm)
+        self.level = 0
+        super().__init__(initial_percent=round(100 * self.levels[0] / self.levels[-1]))
+
+    def change_step(self, direction):
+        self.level = max(0, min(len(self.levels) - 1, self.level + direction))
+        self.percent = round(100 * self.levels[self.level] / self.levels[-1])
 
     def wheel_limit_rpm(self, full_scale_rpm):
-        return min(full_scale_rpm, self.levels_rpm[self.percent // 10 - 1])
+        return min(full_scale_rpm, self.levels[self.level])
 
 
 def limit_wheel_targets(targets, cap_rpm):
@@ -516,7 +525,7 @@ def main():
     p.add_argument('--front-stop-m',type=float,help='stop when the LiDAR corridor return ahead is nearer than this (laser to robot front + margin; required with --auto-plan)')
     p.add_argument('--central-v2-straight-leg',choices=('forward','reverse','roundtrip'),help='Straight drive with heading hold; Options enables power and Circle cuts power')
     p.add_argument('--central-v2-spin-feedback',action='store_true',help='Enable bounded low-speed spin rate feedback on Central V2')
-    p.add_argument('--central-v2-wheel-rpm',type=float,default=20.0,help='Wheel cap for the Central V2 bench (40 rpm, or up to 600 for manual RC with matching relay)')
+    p.add_argument('--central-v2-wheel-rpm',type=float,default=20.0,help='Wheel cap for the Central V2 bench (40 rpm, or up to 1200 for manual RC with matching relay)')
     p.add_argument('--port');p.add_argument('--units',nargs='+',type=int,choices=(1,2,3),default=[3]);p.add_argument('--tag',required=True)
     p.add_argument('--run',action='store_true');p.add_argument('--external-power-bench',action='store_true')
     p.add_argument('--seconds',type=float,default=0);p.add_argument('--output',required=True)
@@ -562,9 +571,11 @@ def main():
         p.error('--central-v2 uses one USB connection and its own power control')
     if a.central_v2_spin_feedback and not (a.central_v2 and a.run and a.odom_yaw_sign == -1):
         p.error('--central-v2-spin-feedback requires --central-v2 --run --odom-yaw-sign -1')
-    wheel_cap_max = 600 if manual else 40
+    wheel_cap_max = 1200 if manual else 40
     if not 0 < a.central_v2_wheel_rpm <= wheel_cap_max:
         p.error(f'--central-v2-wheel-rpm must be in (0, {wheel_cap_max}]')
+    if a.central_v2_wheel_rpm > 600 and not a.manual_top_speed:
+        p.error('Speeds above 600 rpm require the forward-only top-speed measurement mode')
     high_speed_manual = manual and a.central_v2_wheel_rpm > 40
     top_speed = TopSpeedRun() if a.manual_top_speed else None
     initial_steering = StartSteeringAlignment() if manual else None
@@ -605,7 +616,7 @@ def main():
             except BlockingIOError:break
         return guard_latest[0]
     reader=PolledReader()
-    limiter = HighSpeedLimiter() if high_speed_manual else SpeedLimiter(initial_percent=50 if manual else 20)
+    limiter = HighSpeedLimiter(a.central_v2_wheel_rpm) if high_speed_manual else SpeedLimiter(initial_percent=50 if manual else 20)
     boot=next_boot();bridge=Bridge(boot)
     trace=TimingTrace() if a.timing_output else None
     console=AsyncWriter(sys.stdout,flush_each=True)

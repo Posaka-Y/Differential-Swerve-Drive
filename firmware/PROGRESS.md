@@ -3928,3 +3928,7 @@ Host15テストPASS（正面120/0/-120、左右共通body角、120deg配列・ID
 - 全Flashを退避後、原点ページに24バイトのsequence 4を1件だけ追記。Flash比較で追加レコードのみ差分。再起動後にsequence 4と残差0 countを確認し、中央V2経由のID1 STATE 101件すべて0.000°、エラー0・励磁OFFを確認。駆動・操舵動作試験は未実施。個体値・Flash退避はGit外 `.local/firmware/id1-jig-save-2DK7Xd/`。
 - 同日ID1を再校正。ジグ位置の差は+43 count（+3.779°）、sequence 4→5を追記し、全Flash差分と再起動後の残差0 countを確認。
 - 反復用 `tools/linux/id1_jig_zero.py` を追加。通常は読取り、`--save` で全退避・追記・読戻し・CAN照合を一括実行。差が1 count以内なら不要な書込みを省略。新ツールの読取り約1.1秒、書込みスキップ＋CAN照合約2.3秒を実機で確認。書込みレコード生成は今回の全Flash退避と実保存結果に照合。新ツール自身でのFlash追記は未実施。
+
+### 2026-11-21 Codex: 中央V2の1200 rpm中継試験版
+- 中央用 `codex/central-v2-monitor` の `53a27d1` で1200 rpm中継版をビルド。中央のみを、600 rpm版の全Flash退避との一致確認後に更新。全512 KiB読戻し一致。イメージSHA-256 `d2987332a8f6967fb9a05660074faabdd5e280a5bc278c7396bbe79db674ac3c`。証跡はGit外 `.local/firmware/central-v2-rc1200-G2NL9D/`。
+- 中央idle／励磁OFF／rc_wheel_limit_rpm=1200と、3基での無励磁軌道各100件、ODOM復号エラー0を確認。駆動とODOM基板の書換えなし。
