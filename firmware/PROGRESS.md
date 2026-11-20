@@ -3850,3 +3850,9 @@ Host15テストPASS（正面120/0/-120、左右共通body角、120deg配列・ID
 - origin/main d04df24を別worktreeで確認。中央V2はCAN1/J301（FDCAN2）、CAN2/J401（FDCAN3）。同コミットの履歴ではClassic 1 MbpsのCANable単独エコーが各10/10、組込み後のCAN FD・実ノード受信は未確認。
 - 同ソースの central_v2_can_echo / central_v2_i2c_led をmini PCのArm GCC 13.2.1でDebugビルド成功。既存診断にはUSB CDCの状態配信なし。今回はDFU列挙を確認、CANable/SocketCAN未検出、Flashへのアクセス・書込みなし。
 - 回路図でTP702=PC1/MOTOR_PWR_EN、TP703=PC0/ESTOP_LOOP_OK_N、TP704=GND_CTRLを照合。主接点の直接入力はなし。次は動力OFFでCANable接続と安全信号テストポイントの実測。CAN取り込みは接続先のバス速度に合わせる。
+
+## 2026-11-20 ID1 エンコーダー交換後の原点再設定
+
+- ユーザー確認で原点ジグに固定、モーター24 V OFF、制御給電あり。ST-LINKでG474/DIP1/RC dev.13 build 4b498a81を照合。停止・発行電流0、AMTサンプル更新とジグ上の安定を確認。
+- 既存RC版はCAN校正コマンドを受け付けないため、SWDで512 KiB退避後、原点ページの空き24バイトに既存CRC形式でsequence 3を1件追記。消去なし。再起動前の全Flash比較で追加レコードのみ差分、再起動後にsequence 3と残差0 countを読戻し。原点値と生ログはGit外。
+- 中央V2 J301のCAN FD/BRSでID1 STATE 143件、全件操舵0.000度、AMT有効・校正有効・駆動停止、中央励磁許可OFF。試験後stop。ID1ファームと他軸の原点は変更なし。動作確認はジグ解除後の別工程。
