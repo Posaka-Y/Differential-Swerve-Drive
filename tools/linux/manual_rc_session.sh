@@ -4,8 +4,9 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 profile=${1:-pi}
-if [[ $# -gt 1 || ( $profile != pi && $profile != rate-ff ) ]]; then
-    echo "Usage: $0 [pi|rate-ff]" >&2
+wheel_limit=${2:-30}
+if [[ $# -gt 2 || ( $profile != pi && $profile != rate-ff ) || ! $wheel_limit =~ ^(30|40|60|90|120|180|300|450|600)$ ]]; then
+    echo "Usage: $0 [pi|rate-ff] [30|40|60|90|120|180|300|450|600]" >&2
     exit 2
 fi
 
@@ -18,5 +19,5 @@ sleep 2
 PYTHONPATH=tools/linux .venv/bin/python tools/linux/central_v2_dry_check.py "$run_dir/dry"
 
 exec .venv/bin/python tools/linux/canable_rc.py --central-v2 --central-v2-manual --manual-heading-profile "$profile" \
-    --run --units 1 2 3 --tag 4b498a81 --central-v2-wheel-rpm 30 \
+    --run --units 1 2 3 --tag 4b498a81 --central-v2-wheel-rpm "$wheel_limit" \
     --central-v2-spin-feedback --odom-yaw-sign -1 --output "$run_dir/manual.jsonl"

@@ -49,6 +49,26 @@ class SpeedLimiter:
 WHEEL_MAX_RPM = 469.0 * 32.0 / 11.0
 LINEAR_MAX_MPS = WHEEL_MAX_RPM * 2.0 * math.pi * .0325 / 60.0
 
+class HighSpeedLimiter(SpeedLimiter):
+    """Start at 15 rpm and raise the limit one confirmed D-pad press at a time."""
+
+    levels_rpm = (15, 30, 40, 60, 90, 120, 180, 300, 450, 600)
+
+    def __init__(self):
+        super().__init__(initial_percent=10)
+
+    def wheel_limit_rpm(self, full_scale_rpm):
+        return min(full_scale_rpm, self.levels_rpm[self.percent // 10 - 1])
+
+
+def limit_wheel_targets(targets, cap_rpm):
+    peak = max(abs(row[3]) for row in targets)
+    if peak <= cap_rpm:
+        return targets
+    scale = cap_rpm / peak
+    return [[angle, rate, accel, wheel * scale] for angle, rate, accel, wheel in targets]
+
+
 class ParallelMapper(DualSenseMapper):
     """Left X = common steer angle, right Y = travel speed, right X = in-place spin."""
     def snapshot(self, *, now=None):
@@ -441,7 +461,7 @@ def main():
     p.add_argument('--front-stop-m',type=float,help='stop when the LiDAR corridor return ahead is nearer than this (laser to robot front + margin; required with --auto-plan)')
     p.add_argument('--central-v2-straight-leg',choices=('forward','reverse','roundtrip'),help='Straight drive with heading hold; Options enables power and Circle cuts power')
     p.add_argument('--central-v2-spin-feedback',action='store_true',help='Enable bounded low-speed spin rate feedback on Central V2')
-    p.add_argument('--central-v2-wheel-rpm',type=float,default=20.0,help='Wheel command cap in rpm for the Central V2 bench (max 40; Central V2 RC image must relay 45 rpm)')
+    p.add_argument('--central-v2-wheel-rpm',type=float,default=20.0,help='Wheel cap for the Central V2 bench (40 rpm, or up to 600 for manual RC with matching relay)')
     p.add_argument('--port');p.add_argument('--units',nargs='+',type=int,choices=(1,2,3),default=[3]);p.add_argument('--tag',required=True)
     p.add_argument('--run',action='store_true');p.add_argument('--external-power-bench',action='store_true')
     p.add_argument('--seconds',type=float,default=0);p.add_argument('--output',required=True)
@@ -485,8 +505,10 @@ def main():
         p.error('--central-v2 uses one USB connection and its own power control')
     if a.central_v2_spin_feedback and not (a.central_v2 and a.run and a.odom_yaw_sign == -1):
         p.error('--central-v2-spin-feedback requires --central-v2 --run --odom-yaw-sign -1')
-    if not 0 < a.central_v2_wheel_rpm <= 40:
-        p.error('--central-v2-wheel-rpm must be in (0, 40]')
+    wheel_cap_max = 600 if manual else 40
+    if not 0 < a.central_v2_wheel_rpm <= wheel_cap_max:
+        p.error(f'--central-v2-wheel-rpm must be in (0, {wheel_cap_max}]')
+    high_speed_manual = manual and a.central_v2_wheel_rpm > 40
     if (roundtrip or manual) and a.seconds != 0:
         p.error('Operator-controlled power sessions omit --seconds')
     if a.central_v2 and a.run and not (roundtrip or manual) and not 0 < a.seconds <= 20:
@@ -523,7 +545,9 @@ def main():
             try:guard_latest[0]=json.loads(guard_sock.recv(4096))
             except BlockingIOError:break
         return guard_latest[0]
-    reader=PolledReader();limiter=SpeedLimiter(initial_percent=50 if manual else 20);boot=next_boot();bridge=Bridge(boot)
+    reader=PolledReader()
+    limiter = HighSpeedLimiter() if high_speed_manual else SpeedLimiter(initial_percent=50 if manual else 20)
+    boot=next_boot();bridge=Bridge(boot)
     trace=TimingTrace() if a.timing_output else None
     console=AsyncWriter(sys.stdout,flush_each=True)
     def emit_line(text,flush=True):console.write(text+'\n')
@@ -575,6 +599,10 @@ def main():
                             stationary_at = None
                     else:
                         raise RuntimeError('No 2.5 second stationary ODOM start window')
+                    if high_speed_manual:
+                        relay_limit = link.bus.status.get('rc_wheel_limit_rpm', 0) if link.bus.status else 0
+                        if relay_limit < a.central_v2_wheel_rpm:
+                            raise RuntimeError(f'Central V2 relay reports {relay_limit or "unknown"} rpm; requested {a.central_v2_wheel_rpm:g} rpm')
                     if manual:
                         test_event('manual_waiting_for_options', heading_profile=a.manual_heading_profile)
                     else:
@@ -778,8 +806,9 @@ def main():
                             pose=feed.latest(tick) if feed else None
                         slowest=min(abs(feedback[2+u]) for u in a.units)
                         if mode=='spin':
+                            spin_cap = min(30.0, WHEEL_MAX_RPM * speed_scale) if high_speed_manual else WHEEL_MAX_RPM * speed_scale
                             spin_rpm=spin_reference_rpm(
-                                snap.right_x,WHEEL_MAX_RPM*speed_scale,central_v2=a.central_v2
+                                snap.right_x,spin_cap,central_v2=a.central_v2
                             ) if go else 0.0  # small Y ignored while spinning
                             applied=spin_rpm
                             if (ab_phase in ('A','B') and ab_rotation_at is None and
@@ -793,7 +822,7 @@ def main():
                                     yawfb.sign_update(tick,spin_rpm,slowest,pose)
                                 correction=yawfb.spin(dt,spin_rpm,slowest,pose)
                                 if a.central_v2_spin_feedback:
-                                    cap=WHEEL_MAX_RPM*speed_scale if manual else a.central_v2_wheel_rpm
+                                    cap=spin_cap if manual else a.central_v2_wheel_rpm
                                     if ab_phase != 'A':
                                         applied=max(-cap,min(cap,correction))
                                     yawfb.spin_last.update(reference_rpm=spin_rpm, applied_rpm=applied)
@@ -845,6 +874,8 @@ def main():
                                     odom_events.add(name);event=dict(event=name,sign=st['sign']);emit(json.dumps(event));log.write(json.dumps(event)+"\n")
                             log.write(json.dumps(dict(t=tick,odom=None if pose is None else dict(yaw_deg=pose.yaw_deg,rate_degps=pose.yaw_rate_degps,age_ms=round((tick-pose.received_s)*1000,1),gen=pose.generation),
                                                       ab_phase=ab_phase,yaw=st,hold=yawfb.hold_last if mode!='spin' else None,spin=yawfb.spin_last if mode=='spin' else None))+"\n")
+                        if high_speed_manual:
+                            targets = limit_wheel_targets(targets, spin_cap if mode == "spin" else WHEEL_MAX_RPM * speed_scale)
                         wire_targets=[[row[0]+offsets[i],row[1],row[2],row[3]*wheel_sign[i]] for i,row in enumerate(targets)]
                         seq+=1;link.cycle(boot,epoch,seq,wire_targets)
                         if bits&2 and not armed:

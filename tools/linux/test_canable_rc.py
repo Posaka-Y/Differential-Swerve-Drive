@@ -13,7 +13,7 @@ sys.path.insert(0,str(Path(__file__).parent))
 from canable_rc import Bridge,Link,frame,STATE,SpeedLimiter,WHEEL_MAX_RPM,LINEAR_MAX_MPS,ParallelMapper,ApplyWatch,BufferedSlcanBus,load_alignment,front_posture,spin_headings,spin_reference_rpm,DriveMode,decode_can_health
 from evdev import ecodes
 from dataclasses import replace
-from canable_rc import AutomaticSpinInput, check_auto_controller
+from canable_rc import AutomaticSpinInput, HighSpeedLimiter, check_auto_controller, limit_wheel_targets
 
 
 class AutomaticSpinInputTest(unittest.TestCase):
@@ -80,6 +80,17 @@ class RcTest(unittest.TestCase):
   for row in out:
    self.assertGreater(row[3],1300)
    self.assertLessEqual(row[3],WHEEL_MAX_RPM+.01)
+ def test_high_speed_limit_requires_steps_and_preserves_wheel_ratios(self):
+  limiter = HighSpeedLimiter()
+  self.assertEqual(limiter.wheel_limit_rpm(600), 15)
+  for expected in HighSpeedLimiter.levels_rpm[1:]:
+   limiter.update(True, 0)
+   limiter.update(True, 1)
+   self.assertEqual(limiter.wheel_limit_rpm(600), expected)
+   self.assertLessEqual(limiter.wheel_limit_rpm(120), 120)
+  targets = [[0, 0, 0, 720], [5, 0, 0, -360], [0, 0, 0, 0]]
+  self.assertEqual(limit_wheel_targets(targets, 600), [[0, 0, 0, 600], [5, 0, 0, -300], [0, 0, 0, 0]])
+
  def test_manual_dpad_changes_real_travel_and_spin_limit(self):
   s = SpeedLimiter(initial_percent=50)
   self.assertEqual(s.wheel_limit_rpm(20), 10)
