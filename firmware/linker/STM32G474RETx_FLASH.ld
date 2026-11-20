@@ -42,6 +42,7 @@ SECTIONS
     *(.bss .bss* COMMON)
     . = ALIGN(4); _ebss = .;
   } > RAM
+  .noinit (NOLOAD) : { *(.noinit .noinit.*) } > RAM
   ._user_heap_stack (NOLOAD) :
   {
     . = ALIGN(8); PROVIDE(end = .); PROVIDE(_end = .);

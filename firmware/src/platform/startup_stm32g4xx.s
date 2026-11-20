@@ -47,6 +47,7 @@ g_pfnVectors:
 .type Reset_Handler, %function
 .thumb_func
 Reset_Handler:
+    bl EarlyBoot_Handler
     bl SystemInit
     bl main
 1:
@@ -59,6 +60,13 @@ Reset_Handler:
 Default_Handler:
     b Default_Handler
 .size Default_Handler, .-Default_Handler
+
+/* Most targets have no early boot action. */
+.section .text.EarlyBoot_Handler,"ax",%progbits
+.weak EarlyBoot_Handler
+.thumb_func
+EarlyBoot_Handler:
+    bx lr
 
 .weak NMI_Handler
 .thumb_set NMI_Handler,Default_Handler

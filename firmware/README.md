@@ -50,9 +50,9 @@ POSIX 環境では `firmware/scripts/build.sh` と `flash.sh` を使えます。
 
 現在の完了項目、実機状態、次の作業は [PROGRESS.md](PROGRESS.md) を参照してください。
 
-### 中央V2 USB CAN FD受信モニター
+### 中央V2 USB CANモニター
 
-中央V2のUSB-Cをmini PCへ接続すると、CDCにJ301（FDCAN2）のCAN FD 1 Mbps / 2 Mbps BRSをJSON Linesで出力する診断ターゲットです。CANはlisten-onlyでACKを返しません。ホストからのデータは破棄し、PC1の励磁許可はLowに固定します。
+中央V2のUSB CDCから駆動CAN FD（J301、1/2 Mbps BRS）とODOM Classic CAN（J401、1 Mbps）を切り替えられます。PC1の励磁許可はLow固定です。
 
 ```sh
 cmake -S firmware -B firmware/build/central-v2-monitor -G Ninja \
@@ -60,10 +60,15 @@ cmake -S firmware -B firmware/build/central-v2-monitor -G Ninja \
 cmake --build firmware/build/central-v2-monitor --target central_v2_monitor.elf
 ```
 
-初回ビルドでは、固定コミットのTinyUSBとCMSISを取得します。成果物は同じビルドディレクトリの `central_v2_monitor.bin` です。DFUでは対象と既存Flashを照合・退避してから書込み、読戻しを確認します。
+初回ビルドは固定コミットのTinyUSBとCMSISを取得します。成果物はビルドディレクトリ内の `central_v2_monitor.bin` です。通常起動後に `Central V2 CAN FD Monitor` のCDCポートを開き、ASCIIの1行コマンドをLFで終端して送信します。
 
-通常起動後、製品名 `Central V2 CAN FD Monitor` のCDCポートを開くと、フレームと500 ms周期の状態を受信します。フレームの `id` は10進、`data` は16進です。`motor_en` はPC1ピンの読戻し、`estop_n` はPC0のループ監視入力です。主接点の電気的状態は計測しません。`frames` は受信したフレーム数、`dropped` はUSBに渡せなかった数、`overrun_events` はCAN受信FIFOの喪失フラグを観測した回数です。
+| コマンド | 動作 |
+|---|---|
+| `drive 123456789` | J301を選択し、指定値から増やしたJG1連番で最大10秒の駆動状態購読。値は駆動ノードが最後に受理した連番以上を指定。 |
+| `odom` | J401を選択し、最大10秒のOD2購読。 |
+| `stop` | 選択中のCANを停止。CDC切断でも停止。 |
+| `reboot-dfu` | 励磁許可Lowを読戻したうえで、選択中のCANを停止してSTM32内蔵DFUへ移行。 |
 
-駆動RCファームが購読待ちの場合は、`CENTRAL_V2_SUBSCRIBE_AFTER` に前回のJG1連番以上の値を指定した別ビルドで検証できます。動力OFFでCDCを開くと、起動につき1回だけ、最大10秒間、ID 1〜3宛ての固定JG1購読を100 ms周期で送ります。CANコントローラはこのビルドで通常モードになりACKを返します。PC1のLow固定、ホスト入力の破棄は共通です。
+起動時はCANがidleです。USBへCANフレームと500 ms周期のJSON状態を出力します。`port` は `idle`、`J301`、`J401` のいずれかです。`motor_en` はPC1、`estop_n` はPC0の読戻しです。主接点の電気的状態は計測しません。`dropped` はUSBに渡せなかったフレーム、`overrun_events` はCAN FIFOの喪失フラグ観測回数です。
 
-ODOMの疎通確認には別ビルドで `-DCENTRAL_V2_ODOM_MONITOR=ON` を指定します。J401（FDCAN3、Classic 1 Mbps）を使用し、CDC接続から最大10秒だけOD2購読を送ります。駆動用JG1のオプションは同時に指定できません。状態行の `port` が `J401` になります。
+DFUでは対象と既存Flashを照合・退避し、書込み後は読戻しを確認します。その後 `dfu-util -a 0 -s 0x08000000:leave` で通常起動に戻します。実機の `dfu-util 0.11` では切断時に `Error during download get_status` が出るため、離脱の成否は通常CDCの再列挙と状態行で判定します。USB列挙が確認できない場合は、BOOTを放した状態で物理RESETします。
