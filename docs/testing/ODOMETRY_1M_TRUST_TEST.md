@@ -68,3 +68,21 @@ python3 tools/linux/odom_leg_analysis.py <log.jsonl> --measured-mm 1004 998 ... 
 停止した状態で、Optionsを押して離すとコンタクタが入る。約3秒中立を保ち、R1を押してから右スティックの縦で前進・後退する。1 mの印と原点でR1を離し、各地点で姿勢と基準点を測る。○でコンタクタをOFFにするとログが閉じる。固定の通算タイマーはなく、通信喪失と非常停止では遮断する。
 
 この経路のログは融合位置・方位の `0x304` を記録する。床の印からの前後・横ずれと、ODOMの出発前・折返し・帰着後の静止区間を比較する。上の生カウントを使う解析には `0x344` を含む別の記録が必要。
+
+## ROS 2 Jazzyで既存の接地ログを再生
+
+受信済みのCentral V2 JSONLから、F405の `ODOM_STATE (0x304)` を
+`nav_msgs/msg/Odometry` としてMCAPに変換する。変換と再生にロボットへの接続は不要。
+mini PCの[Jazzy環境](../software/HOKUYO_LIDAR_SETUP.md#現行mini-pcのros-2-jazzy環境)を使う場合はリポジトリのルートで実行する。
+
+```bash
+.local/ros2/run python3 tools/linux/odom_rosbag.py <入力JSONL> <新規bagディレクトリ>
+.local/ros2/run ros2 bag info <bagディレクトリ>
+.local/ros2/run ros2 bag play <bagディレクトリ>
+```
+
+再生トピックは `/odom/replay`。位置は `odom_replay` 座標のm、速度は
+`base_link_replay` 座標のm/sとrad/s。時刻はF405の取得時刻差を保存し、
+先頭を1秒に揃える。boot、frame epoch、config revisionが変わるログは分割してから変換する。
+6項目のvalidityがそろったサンプルを使う。共分散の対角値は再生表示用の仮値であり、推定精度の実測値ではない。
+このbagはオフライン確認用。ライブのLiDARと時刻を合わせるには中央/ODOMとROSクロックの対応が必要。

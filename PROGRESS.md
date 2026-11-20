@@ -4334,3 +4334,8 @@
 - Ubuntu 24.04のユーザー領域 `.local/ros2` にJazzy・RViz2を導入し、北陽電機公式 `urg_node2` をビルド。ドライバは公式ソースを維持し、C++17と `unistd.h` のビルドフラグで調整した。
 - UTM-30LXをUSBで接続してノードをactiveにし、 `/scan` で約39.9 Hz・1,081点/スキャン・frame `laser` を受信。ローカルブラウザ用ビューアはROS入力で稼働中。再起動手順はdocs/software/HOKUYO_LIDAR_SETUP.md。
 - 次は車体停止中に既知距離の物体を置き、距離・向きと車体の映り込みを確認する。
+
+## 2026-11-20 ODOM接地ログをROS 2 Jazzyで変換・再生
+- `tools/linux/odom_rosbag.py` を追加。Central V2の接地ログから有効な `0x304` を `/odom/replay` のMCAPへ変換し、取得間隔とROSの座標・SI単位を保存する。
+- 往復接地ログ57.765秒・5,772件を全件照合し、位置・姿勢・速度と時刻を確認。Jazzyのbag playとtopic echoで購読を確認。別途ライブ `/scan` を5.367秒・215件記録し、MCAPの内容を確認した。
+- bagは `.local/ros2/bags/`。ライブODOMは未接続。次は中央USBの既存所有プロセスからODOMをROS側へ渡し、クロック対応とLiDAR取付TFを確認する。
