@@ -5,6 +5,9 @@
 
 #include <stdio.h>
 #include <string.h>
+#ifdef CENTRAL_V2_ID1_BENCH
+#include "id1_bench.h"
+#endif
 
 enum { ESTOP_PIN = 0, ENABLE_PIN = 1, USB_FAULT_PIN = 2 };
 enum { DFU_MARKER = 0x6abe47d1U, ROM_BASE = 0x1fff0000U };
@@ -56,7 +59,8 @@ static void safety_init(void)
     GPIOC->MODER = (GPIOC->MODER & ~0x3fUL) | (1UL << (2 * ENABLE_PIN));
 }
 
-#ifdef CENTRAL_V2_COIL_BENCH
+#if defined(CENTRAL_V2_COIL_BENCH) || defined(CENTRAL_V2_ID1_BENCH)
+#define CENTRAL_V2_POWER_BENCH 1
 enum { COIL_IDLE, COIL_RUNNING, COIL_TIMEOUT, COIL_ESTOP, COIL_CANCELLED };
 static volatile unsigned coil_state;
 
@@ -276,10 +280,17 @@ typedef struct {
     uint32_t drive_sequence;
     uint32_t start, last, usb_frames;
     bool ready, subscribing, binary;
+#ifdef CENTRAL_V2_ID1_BENCH
+    id1_bench_t id1;
+#endif
 } monitor_t;
 
 static void stop_monitor(monitor_t *monitor)
 {
+#ifdef CENTRAL_V2_ID1_BENCH
+    id1_bench_stop(&monitor->id1, 5);
+    coil_end(COIL_CANCELLED);
+#endif
     if (monitor->regs) {
         const IRQn_Type irq = monitor->mode == MONITOR_DRIVE ? FDCAN2_IT0_IRQn : FDCAN3_IT0_IRQn;
         NVIC_DisableIRQ(irq);
@@ -368,8 +379,33 @@ static bool parse_sequence(const char *text, uint32_t *result)
 
 #endif
 
+#ifdef CENTRAL_V2_ID1_BENCH
+static bool handle_id1_command(monitor_t *monitor, const char *line, uint32_t now)
+{
+    const bool motion = strncmp(line, "spin-id1 ", 9) == 0;
+    if (!motion && strncmp(line, "check-id1 ", 10) != 0) return false;
+    const char *digits = line + (motion ? 9 : 10);
+    uint64_t host = 0;
+    for (; *digits; ++digits) {
+        if (*digits < '0' || *digits > '9') return false;
+        const unsigned digit = (unsigned)(*digits - '0');
+        if (host > (UINT64_MAX - digit) / 10) return false;
+        host = host * 10 + digit;
+    }
+    if (host == 0 || host <= monitor->id1.host || monitor->id1.active ||
+        monitor->mode != MONITOR_DRIVE || !monitor->subscribing || !coil_inputs_ok()) return false;
+    if (motion && (monitor->id1.result != 1 || monitor->id1.motion || !coil_start())) return false;
+    id1_bench_start(&monitor->id1, host, motion, now);
+    return true;
+}
+#endif
+
 static void handle_command(monitor_t *monitor, const char *line, uint32_t now)
 {
+#ifdef CENTRAL_V2_ID1_BENCH
+    if (handle_id1_command(monitor, line, now)) return;
+    if (monitor->id1.active && strcmp(line, "stop") != 0) return;
+#endif
 #ifdef CENTRAL_V2_COIL_BENCH
     (void)now;
     if (strcmp(line, "coil-test") == 0 && coil_start()) {
@@ -405,7 +441,7 @@ static void handle_command(monitor_t *monitor, const char *line, uint32_t now)
 
 static void read_commands(monitor_t *monitor, uint32_t now)
 {
-    static char line[24];
+    static char line[32];
     static size_t length;
     static bool invalid;
     if (!tud_cdc_connected()) {
@@ -436,7 +472,7 @@ int main(void)
 {
     safety_init();
     clock_init();
-#ifdef CENTRAL_V2_COIL_BENCH
+#ifdef CENTRAL_V2_POWER_BENCH
     coil_test_init();
 #endif
     NVIC_SetPriority(USB_HP_IRQn, 2);
@@ -452,11 +488,17 @@ int main(void)
     for (;;) {
         tud_task();
         const uint32_t now = clock_millis();
-#ifdef CENTRAL_V2_COIL_BENCH
+#ifdef CENTRAL_V2_POWER_BENCH
         if (coil_state == COIL_RUNNING && (!tud_cdc_connected() || !coil_inputs_ok()))
             coil_end(COIL_CANCELLED);
 #endif
         read_commands(&monitor, now);
+#ifdef CENTRAL_V2_ID1_BENCH
+        if (monitor.id1.active && (!coil_inputs_ok() ||
+            (monitor.id1.motion && coil_state != COIL_RUNNING))) {
+            id1_bench_stop(&monitor.id1, 5);
+        }
+#endif
         const char *port = monitor.mode == MONITOR_DRIVE ? "J301" :
                            monitor.mode == MONITOR_ODOM ? "J401" : "idle";
         if (monitor.ready) {
@@ -470,6 +512,9 @@ int main(void)
                 const uint32_t read = rx_read;
                 __DMB();
                 const received_frame_t *entry = &rx_queue[read % RX_QUEUE_SIZE];
+#ifdef CENTRAL_V2_ID1_BENCH
+                id1_bench_receive(&monitor.id1, &entry->frame, entry->rx_ms);
+#endif
                 const bool binary = monitor.binary && !entry->frame.fd &&
                                     !entry->frame.extended && !entry->frame.remote;
                 const bool sent = binary ? report_odom_binary(entry) : report_frame(entry, port);
@@ -479,6 +524,21 @@ int main(void)
                 rx_read = read + 1;
             }
         }
+#ifdef CENTRAL_V2_ID1_BENCH
+        id1_bench_poll(&monitor.id1, clock_millis());
+        if (!monitor.id1.active && coil_state == COIL_RUNNING) coil_end(COIL_CANCELLED);
+        static unsigned last_result;
+        if (monitor.id1.result == 0) last_result = 0;
+        if (monitor.id1.result != last_result) {
+            char line[96];
+            const int length = snprintf(line, sizeof(line),
+                "{\"id1_result\":%u,\"applied\":%lu,\"permitted\":%u,\"motion\":%u}\n",
+                monitor.id1.result, (unsigned long)monitor.id1.applied,
+                monitor.id1.permitted, monitor.id1.motion);
+            if (length > 0 && (size_t)length < sizeof(line) &&
+                write_line(line, (uint32_t)length)) last_result = monitor.id1.result;
+        }
+#endif
 #ifdef CENTRAL_V2_COIL_BENCH
         const unsigned state = coil_state;
         if (now - report_at >= 100 || state != last_coil_state) {
