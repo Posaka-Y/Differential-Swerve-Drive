@@ -161,6 +161,8 @@ LIB_PATH = Path(__file__).resolve().parents[2] / 'central_firmware/build/canable
 def load_lib(path=LIB_PATH):
     lib = ct.CDLL(str(path))
     lib.rc_yaw_create.argtypes = [ct.c_int]; lib.rc_yaw_create.restype = ct.c_void_p
+    lib.rc_yaw_use_low_speed_spin_profile.argtypes = [ct.c_void_p]
+    lib.rc_yaw_use_low_speed_spin_profile.restype = None
     lib.rc_yaw_destroy.argtypes = [ct.c_void_p]
     lib.rc_yaw_rpm_per_rad_s.argtypes = [ct.c_void_p]; lib.rc_yaw_rpm_per_rad_s.restype = ct.c_float
     lib.rc_yaw_status.argtypes = [ct.c_void_p, ct.POINTER(ct.c_int32)]
@@ -187,9 +189,11 @@ class YawFeedback:
     divergence latches them off for the session.
     """
 
-    def __init__(self, verified_sign=None, lib=None):
+    def __init__(self, verified_sign=None, lib=None, *, low_speed_spin=False):
         self.lib = lib or load_lib()
         self.ctx = self.lib.rc_yaw_create(int(verified_sign or 0))
+        if low_speed_spin:
+            self.lib.rc_yaw_use_low_speed_spin_profile(self.ctx)
         self.rpm_per_rad_s = self.lib.rc_yaw_rpm_per_rad_s(self.ctx)
         self.hold_last = {}
         self.spin_last = {}

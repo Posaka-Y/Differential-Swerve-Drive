@@ -263,6 +263,16 @@ int current_sign(const RcYawFeedback &y){return yaw_sign_confirmed(y.sign)?y.sig
 void *rc_yaw_create(int verified_sign){
     auto y=new RcYawFeedback();reset_yaw_sign(&y->sign,verified_sign);reset_heading_hold(&y->hold);reset_spin_rate(&y->spin);return y;
 }
+void rc_yaw_use_low_speed_spin_profile(void *context){
+    auto &y=*static_cast<RcYawFeedback*>(context);
+    y.config.spin_min_rpm=8.0f;
+    y.config.spin_kp=0.25f;
+    y.config.spin_ki=0.0f;
+    y.config.spin_max_correction=0.15f;
+    y.config.sign_min_rpm=8.0f;
+    y.config.sign_min_rate_deg_s=3.0f;
+    reset_spin_rate(&y.spin);
+}
 void rc_yaw_destroy(void *context){delete static_cast<RcYawFeedback*>(context);}
 float rc_yaw_rpm_per_rad_s(void *context){return static_cast<RcYawFeedback*>(context)->config.rpm_per_rad_s;}
 // status[0]=sign (0 unknown) [1]=sign failed [2]=hold disabled [3]=effective sign used by the loops

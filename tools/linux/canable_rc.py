@@ -393,6 +393,7 @@ def load_alignment(path, units):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--central-v2',action='store_true',help='Use Central V2 USB float-test bridge; yaw correction is logged only')
+    p.add_argument('--central-v2-spin-feedback',action='store_true',help='Enable bounded low-speed spin rate feedback on Central V2')
     p.add_argument('--central-v2-wheel-rpm',type=float,default=20.0,help='Wheel command cap in rpm for the Central V2 bench (max 20)')
     p.add_argument('--port');p.add_argument('--units',nargs='+',type=int,choices=(1,2,3),default=[3]);p.add_argument('--tag',required=True)
     p.add_argument('--run',action='store_true');p.add_argument('--external-power-bench',action='store_true')
@@ -409,6 +410,8 @@ def main():
     if a.run and not (a.external_power_bench or a.central_v2):p.error('--run requires --external-power-bench or --central-v2')
     if a.central_v2 and (a.external_power_bench or a.odom_port):
         p.error('--central-v2 uses one USB connection and its own power control')
+    if a.central_v2_spin_feedback and not (a.central_v2 and a.run and a.odom_yaw_sign == -1):
+        p.error('--central-v2-spin-feedback requires --central-v2 --run --odom-yaw-sign -1')
     if not 0 < a.central_v2_wheel_rpm <= 20:
         p.error('--central-v2-wheel-rpm must be in (0, 20]')
     if a.central_v2 and a.run and not 0 < a.seconds <= 20:
@@ -423,7 +426,9 @@ def main():
     feed=None;yawfb=None;odom_events=set()
     if a.odom_feedback and not a.central_v2:
         feed=OdomFeed(a.odom_port or str(next(Path('/dev/serial/by-id').glob('*Central_V2*'))));yawfb=YawFeedback(a.odom_yaw_sign)
-    if a.central_v2:yawfb=YawFeedback()
+    if a.central_v2:
+        yawfb=YawFeedback(a.odom_yaw_sign if a.central_v2_spin_feedback else None,
+                          low_speed_spin=a.central_v2_spin_feedback)
     reader=PolledReader();limiter=SpeedLimiter();boot=next_boot();bridge=Bridge(boot)
     trace=TimingTrace() if a.timing_output else None
     console=AsyncWriter(sys.stdout,flush_each=True)
@@ -523,8 +528,14 @@ def main():
                             applied=spin_rpm
                             if feed:
                                 yawfb.hold_release()
+                                if a.central_v2_spin_feedback:
+                                    yawfb.sign_update(tick,spin_rpm,slowest,pose)
                                 correction=yawfb.spin(dt,spin_rpm,slowest,pose)
-                                if not a.central_v2:
+                                if a.central_v2_spin_feedback:
+                                    cap=a.central_v2_wheel_rpm
+                                    applied=max(-cap,min(cap,correction))
+                                    yawfb.spin_last.update(reference_rpm=spin_rpm, applied_rpm=applied)
+                                elif not a.central_v2:
                                     applied=correction
                                     yawfb.sign_update(tick,applied,slowest,pose)
                             targets=bridge.spin(applied,headings,tracking,a.units,feedback,dt)
