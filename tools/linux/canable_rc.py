@@ -429,7 +429,7 @@ def main():
     p.add_argument('--central-v2-spin-auto',action='store_true',help='Run both left-spin trials automatically; DualSense Circle cuts the test')
     p.add_argument('--central-v2-straight-leg',choices=('forward','reverse','roundtrip'),help='Straight drive with heading hold; Options enables power and Circle cuts power')
     p.add_argument('--central-v2-spin-feedback',action='store_true',help='Enable bounded low-speed spin rate feedback on Central V2')
-    p.add_argument('--central-v2-wheel-rpm',type=float,default=20.0,help='Wheel command cap in rpm for the Central V2 bench (max 20)')
+    p.add_argument('--central-v2-wheel-rpm',type=float,default=20.0,help='Wheel command cap in rpm for the Central V2 bench (max 40; Central V2 RC image must relay 45 rpm)')
     p.add_argument('--port');p.add_argument('--units',nargs='+',type=int,choices=(1,2,3),default=[3]);p.add_argument('--tag',required=True)
     p.add_argument('--run',action='store_true');p.add_argument('--external-power-bench',action='store_true')
     p.add_argument('--seconds',type=float,default=0);p.add_argument('--output',required=True)
@@ -458,8 +458,8 @@ def main():
         p.error('--central-v2 uses one USB connection and its own power control')
     if a.central_v2_spin_feedback and not (a.central_v2 and a.run and a.odom_yaw_sign == -1):
         p.error('--central-v2-spin-feedback requires --central-v2 --run --odom-yaw-sign -1')
-    if not 0 < a.central_v2_wheel_rpm <= 20:
-        p.error('--central-v2-wheel-rpm must be in (0, 20]')
+    if not 0 < a.central_v2_wheel_rpm <= 40:
+        p.error('--central-v2-wheel-rpm must be in (0, 40]')
     if roundtrip and a.seconds != 0:
         p.error('Roundtrip uses operator-controlled power; omit --seconds')
     if a.central_v2 and a.run and not roundtrip and not 0 < a.seconds <= 20:

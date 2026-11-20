@@ -3904,3 +3904,4 @@ Host15テストPASS（正面120/0/-120、左右共通body角、120deg配列・ID
   - 誤差の推移: 走行開始後約1.3sで−1.03degのピーク→約5sで±0.08deg以内へ収束、補正は外乱相当の約1.5〜1.8rpmに落ち着く（事前の模擬と一致）。誤差p95 0.97/1.21deg は開始時の過渡が支配。上限張付き 6%/8%。
   - 操舵（実測レートstd 4.6〜5.7deg/s、誤差p95 0.11〜0.27deg）、車輪揺れ（std 3.2〜3.9rpm）はr02/r03と同等。
   - 残り: 走行開始時の約1deg過渡（毎回0.5s停止で積分をリセットするため、学習した外乱分を毎回やり直している）、車輪自体の揺れ（ユニット駆動ループ）。
+- 2026-11-20 Claude: ユーザー指定で直進往復を40rpmへ。中央V2 RC試験版（b837d0a、保持版）の車輪指令中継上限が±25rpmのため、`RC_WHEEL_LIMIT_MRPM`=45000へ変更（worktree `tmp/central-v2-main` codex/central-v2-monitor、3029dd5）。差分は定数の6byteのみ、他の安全動作（Options/○励磁、R1、TIM6 USB監視、E-stop）不変。ユーザー承認後、idle・motor_en=0確認→DFU→全512KiB退避（前回書込み後after.binと一致）→書込み→全Flash読戻し一致、image sha256 a4747fa2…94fb6b。起動後の空運転確認3基100周期・ODOM復号エラー0・励磁OFF。証跡 `.local/firmware/central-v2-rc45-224725/`。runnerの `--central-v2-wheel-rpm` 上限を20→40へ。
