@@ -491,3 +491,47 @@ add_custom_command(TARGET led_diag_f303.elf POST_BUILD
     COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:led_diag_f303.elf> led_diag_f303.hex
     COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:led_diag_f303.elf> led_diag_f303.bin
     COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:led_diag_f303.elf>)
+
+option(CENTRAL_V2_USB_MONITOR "Build the Central V2 USB CDC monitor" OFF)
+if(CENTRAL_V2_USB_MONITOR)
+    include(FetchContent)
+    FetchContent_Declare(tinyusb
+        GIT_REPOSITORY https://github.com/hathach/tinyusb.git
+        GIT_TAG 86ad6e56c1700e85f1c5678607a762cfe3aa2f47)
+    FetchContent_Declare(cmsis_g4
+        GIT_REPOSITORY https://github.com/STMicroelectronics/cmsis_device_g4.git
+        GIT_TAG f4ee399953e3b5c437788526e93b10efa5fad4fa)
+    FetchContent_Declare(cmsis_core
+        GIT_REPOSITORY https://github.com/ARM-software/CMSIS_5.git
+        GIT_TAG 2b7495b8535bdcb306dac29b9ded4cfb679d7e5c)
+    foreach(dependency tinyusb cmsis_g4 cmsis_core)
+        FetchContent_GetProperties(${dependency})
+        if(NOT ${dependency}_POPULATED)
+            FetchContent_Populate(${dependency})
+        endif()
+    endforeach()
+    set(usb "${tinyusb_SOURCE_DIR}/src")
+    add_executable(central_v2_monitor.elf
+        src/central_v2_monitor.c src/platform/fdcan_fd_bench.c
+        src/platform/clock.c src/platform/system_stm32g4xx.c
+        src/platform/startup_stm32g4xx.s
+        ${usb}/tusb.c ${usb}/common/tusb_fifo.c
+        ${usb}/device/usbd.c ${usb}/device/usbd_control.c
+        ${usb}/class/cdc/cdc_device.c
+        ${usb}/portable/st/stm32_fsdev/dcd_stm32_fsdev.c)
+    set_target_properties(central_v2_monitor.elf PROPERTIES
+        OUTPUT_NAME central_v2_monitor SUFFIX .elf C_EXTENSIONS ON)
+    target_include_directories(central_v2_monitor.elf PRIVATE
+        include include/central_v2_monitor ${usb}
+        ${cmsis_g4_SOURCE_DIR}/Include ${cmsis_core_SOURCE_DIR}/CMSIS/Core/Include)
+    target_compile_definitions(central_v2_monitor.elf PRIVATE STM32G474xx)
+    target_compile_options(central_v2_monitor.elf PRIVATE ${MCU_FLAGS}
+        -Os -g -ffunction-sections -fdata-sections -Wall -Wextra)
+    target_link_options(central_v2_monitor.elf PRIVATE ${MCU_FLAGS}
+        --specs=nano.specs --specs=nosys.specs -nostartfiles
+        -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32G474RETx_FLASH.ld
+        -Wl,--gc-sections -Wl,--print-memory-usage)
+    add_custom_command(TARGET central_v2_monitor.elf POST_BUILD
+        COMMAND ${CMAKE_OBJCOPY} -O binary
+            $<TARGET_FILE_NAME:central_v2_monitor.elf> central_v2_monitor.bin)
+endif()

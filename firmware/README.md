@@ -49,3 +49,17 @@ POSIX 環境では `firmware/scripts/build.sh` と `flash.sh` を使えます。
 実機書き込みで詰まりやすい点、接続モード、エンコーダの配線・段階テスト、自作基板のSWD要件は [docs/BOARD_BRINGUP.md](docs/BOARD_BRINGUP.md) にまとめています。
 
 現在の完了項目、実機状態、次の作業は [PROGRESS.md](PROGRESS.md) を参照してください。
+
+### 中央V2 USB CAN FD受信モニター
+
+中央V2のUSB-Cをmini PCへ接続すると、CDCにJ301（FDCAN2）のCAN FD 1 Mbps / 2 Mbps BRSをJSON Linesで出力する診断ターゲットです。CANはlisten-onlyでACKを返しません。ホストからのデータは破棄し、PC1の励磁許可はLowに固定します。
+
+```sh
+cmake -S firmware -B firmware/build/central-v2-monitor -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi-gcc.cmake -DCENTRAL_V2_USB_MONITOR=ON
+cmake --build firmware/build/central-v2-monitor --target central_v2_monitor.elf
+```
+
+初回ビルドでは、固定コミットのTinyUSBとCMSISを取得します。成果物は同じビルドディレクトリの `central_v2_monitor.bin` です。DFUでは対象と既存Flashを照合・退避してから書込み、読戻しを確認します。
+
+通常起動後、製品名 `Central V2 CAN FD Monitor` のCDCポートを開くと、フレームと500 ms周期の状態を受信します。フレームの `id` は10進、`data` は16進です。`motor_en` はPC1ピンの読戻し、`estop_n` はPC0のループ監視入力です。主接点の電気的状態は計測しません。`frames` は受信したフレーム数、`dropped` はUSBに渡せなかった数、`overrun_events` はCAN受信FIFOの喪失フラグを観測した回数です。

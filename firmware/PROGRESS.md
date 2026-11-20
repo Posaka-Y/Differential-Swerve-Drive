@@ -3253,3 +3253,9 @@ Static trial interrupted on user request (not level); awaiting repositioning.
 - J512 GPIO版はRUN 1回（0x45/0x44/0x41でNACK）。ArduPilot公式 AP_BattMonitor_INA2xx.cpp と照合し、0x40も追加、0x3E=0x5449と0x3F上位12 bit=0x228/0x238で照合。両GHを同じGPIO実装で確認できる版へ更新。RUN長1/長2でJ511/J512、後続短点滅で結果。DebugビルドPASS、DFU全Flash一致。証跡 .local/firmware/tests/central-v2-i2c-dual-2026-11-20-175314/。
 - 両ポート版のJ512（長2＋短1）をユーザー目視確認。0x40/41/44/45の4アドレスすべてNACK。J511の同じMATEKとの比較は接続待ち。
 - 2台目のMATEKをJ512へ接続した際、中央V2のLEDが消えたとユーザー報告。I²C結果は取れていない。USBを抜き、2台目を外してから中央V2単体でRUN復帰を確認する。電源保護動作かどうかは未確認。
+
+## 2026-11-20 中央V2 USB CAN FD受信モニター
+
+- 外付けCANableなしで中央V2のJ301/FDCAN2を観測する `central_v2_monitor` を追加。1 Mbps/2 Mbps BRSのlisten-only（ACK/送信なし）、PC1の励磁許可は起動直後からLow固定。USB CDCにCANフレーム、受信・取りこぼし数、PC0非常停止入力、PC1のピン読戻し、PC2 USB電源異常入力をJSON Linesで出力する。
+- Linux Arm GCC 13.2.1で監視版と既存CANエコー版のビルドPASS。USB割込ベクタと監視版にCAN送信関数がリンクされていないことを確認。mini PCでDFUは列挙されたが、作業ユーザーにデバイスの書込み権限がなく、退避・書込み・アプリ列挙・実受信は未実施。
+- 次はDFUアクセス権を確保し、対象識別と既存Flash退避後に監視版を書込み・読戻し。通常起動後のUSB CDC、動力OFFでの安全入力とCAN受信を確認する。単一駆動ノードと直結して他のACK先がない場合や、ノードが購読待ちの場合には受信が成立しないことがある。

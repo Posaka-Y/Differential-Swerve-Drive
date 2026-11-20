@@ -99,7 +99,7 @@ bool fdcan_init(fdcan_bus_t bus, fdcan_mode_t mode)
 
     /* RM0440: FDOE bit8, BRSE bit9. C620 remains classic. */
     can->CCCR &= ~((1UL << 8) | (1UL << 9));
-    if (bus == FDCAN_BUS_CENTRAL) {
+    if (bus == FDCAN_BUS_CENTRAL || mode == FDCAN_MODE_LISTEN_ONLY_FD) {
         can->CCCR |= (1UL << 8) | (1UL << 9);
         /* HSI16 / 8 tq = 2 Mbps: sync1 + seg1=5 + seg2=2, SJW2.
          * TDC offset 6 kernel clocks; measured transceiver delay added by HW. */
@@ -120,6 +120,10 @@ bool fdcan_init(fdcan_bus_t bus, fdcan_mode_t mode)
         can->TEST |= FDCAN_TEST_LBCK;
     } else {
         can->CCCR &= ~(FDCAN_CCCR_TEST | FDCAN_CCCR_MON);
+    }
+
+    if (mode == FDCAN_MODE_LISTEN_ONLY_FD) {
+        can->CCCR |= FDCAN_CCCR_MON;
     }
 
     can->CCCR &= ~FDCAN_CCCR_INIT;

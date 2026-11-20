@@ -17,6 +17,7 @@ typedef enum {
     /* Internal loopback: TX looped to RX inside the peripheral, pins idle.
      * No transceiver or wiring required. */
     FDCAN_MODE_INTERNAL_LOOPBACK,
+    FDCAN_MODE_LISTEN_ONLY_FD,
 } fdcan_mode_t;
 
 typedef struct {
