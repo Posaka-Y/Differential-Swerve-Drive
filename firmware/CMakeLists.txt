@@ -525,6 +525,10 @@ if(CENTRAL_V2_USB_MONITOR)
         include include/central_v2_monitor ${usb}
         ${cmsis_g4_SOURCE_DIR}/Include ${cmsis_core_SOURCE_DIR}/CMSIS/Core/Include)
     target_compile_definitions(central_v2_monitor.elf PRIVATE STM32G474xx)
+    option(CENTRAL_V2_COIL_BENCH "Build an isolated one-shot coil test" OFF)
+    if(CENTRAL_V2_COIL_BENCH)
+        target_compile_definitions(central_v2_monitor.elf PRIVATE CENTRAL_V2_COIL_BENCH=1)
+    endif()
     target_compile_options(central_v2_monitor.elf PRIVATE ${MCU_FLAGS}
         -Os -g -ffunction-sections -fdata-sections -Wall -Wextra)
     target_link_options(central_v2_monitor.elf PRIVATE ${MCU_FLAGS}

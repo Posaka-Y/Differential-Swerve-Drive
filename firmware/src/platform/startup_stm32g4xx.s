@@ -29,7 +29,11 @@ g_pfnVectors:
     .word PendSV_Handler
     .word SysTick_Handler
     /* STM32G431 external IRQ slots. Override handlers as they are added. */
-    .rept 19
+    .rept 6
+    .word Default_Handler
+    .endr
+    .word EXTI0_IRQHandler
+    .rept 12
     .word Default_Handler
     .endr
     .word USB_HP_IRQHandler
@@ -38,7 +42,11 @@ g_pfnVectors:
     .word Default_Handler
     .endr
     .word USBWakeUp_IRQHandler
-    .rept 43
+    .rept 11
+    .word Default_Handler
+    .endr
+    .word TIM6_DAC_IRQHandler
+    .rept 31
     .word Default_Handler
     .endr
     .word FDCAN2_IT0_IRQHandler
@@ -90,6 +98,10 @@ EarlyBoot_Handler:
 .thumb_set DebugMon_Handler,Default_Handler
 .weak PendSV_Handler
 .thumb_set PendSV_Handler,Default_Handler
+.weak EXTI0_IRQHandler
+.thumb_set EXTI0_IRQHandler,Default_Handler
+.weak TIM6_DAC_IRQHandler
+.thumb_set TIM6_DAC_IRQHandler,Default_Handler
 .weak FDCAN2_IT0_IRQHandler
 .thumb_set FDCAN2_IT0_IRQHandler,Default_Handler
 .weak FDCAN3_IT0_IRQHandler

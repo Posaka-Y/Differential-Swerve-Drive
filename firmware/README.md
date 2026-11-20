@@ -75,3 +75,5 @@ cmake --build firmware/build/central-v2-monitor --target central_v2_monitor.elf
 DFUでは対象と既存Flashを照合・退避し、書込み後は読戻しを確認します。その後 `dfu-util -a 0 -s 0x08000000:leave` で通常起動に戻します。実機の `dfu-util 0.11` では切断時に `Error during download get_status` が出るため、離脱の成否は通常CDCの再列挙と状態行で判定します。USB列挙が確認できない場合は、BOOTを放した状態で物理RESETします。
 
 ODOMの座標とIMUをCRC付きで復元するには、mini PCで `python3 tools/odom/central_v2_odom.py` を実行します。USBの分割転送に関係なく、中央で記録した受信時刻で再組立します。複数台接続時は `--port` で指定します。バイナリフレームは先頭NUL、受信ms u32LE、CAN ID u16LE、長さu8、ゼロ埋めデータ8バイトの順です。
+
+`-DCENTRAL_V2_COIL_BENCH=ON` はコンタクタ試験専用ビルドです。CANは起動せず、非常停止ループ成立・USB電源異常なしのときだけ `coil-test` を起動につき1回受け付けます。タイマーで3秒後に励磁許可を落とし、非常停止入力の開放割込み、`stop`、USB切断でも解除します。試験後は通常の監視版に戻します。

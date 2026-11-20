@@ -56,6 +56,79 @@ static void safety_init(void)
     GPIOC->MODER = (GPIOC->MODER & ~0x3fUL) | (1UL << (2 * ENABLE_PIN));
 }
 
+#ifdef CENTRAL_V2_COIL_BENCH
+enum { COIL_IDLE, COIL_RUNNING, COIL_TIMEOUT, COIL_ESTOP, COIL_CANCELLED };
+static volatile unsigned coil_state;
+
+static bool coil_inputs_ok(void)
+{
+    const uint32_t inputs = GPIOC->IDR;
+    return (inputs & (1UL << ESTOP_PIN)) == 0 &&
+           (inputs & (1UL << USB_FAULT_PIN)) != 0;
+}
+
+static void coil_end(unsigned result)
+{
+    GPIOC->BSRR = 1UL << (16 + ENABLE_PIN);
+    TIM6->CR1 = 0;
+    if (coil_state == COIL_RUNNING) coil_state = result;
+}
+
+void EXTI0_IRQHandler(void)
+{
+    coil_end(COIL_ESTOP);
+    EXTI->PR1 = EXTI_PR1_PIF0;
+}
+
+void TIM6_DAC_IRQHandler(void)
+{
+    coil_end(COIL_TIMEOUT);
+    TIM6->SR = 0;
+}
+
+void HardFault_Handler(void)
+{
+    GPIOC->BSRR = 1UL << (16 + ENABLE_PIN);
+    for (;;) __WFI();
+}
+
+static void coil_test_init(void)
+{
+    RCC->APB1ENR1 |= RCC_APB1ENR1_TIM6EN;
+    RCC->APB2ENR |= RCC_APB2ENR_SYSCFGEN;
+    (void)RCC->APB1ENR1;
+    (void)RCC->APB2ENR;
+    TIM6->PSC = 15999U;
+    TIM6->ARR = 2999U;
+    TIM6->EGR = TIM_EGR_UG;
+    TIM6->SR = 0;
+    TIM6->DIER = TIM_DIER_UIE;
+    SYSCFG->EXTICR[0] = (SYSCFG->EXTICR[0] & ~SYSCFG_EXTICR1_EXTI0) |
+                       SYSCFG_EXTICR1_EXTI0_PC;
+    EXTI->RTSR1 |= EXTI_RTSR1_RT0;
+    EXTI->PR1 = EXTI_PR1_PIF0;
+    EXTI->IMR1 |= EXTI_IMR1_IM0;
+    NVIC_EnableIRQ(EXTI0_IRQn);
+    NVIC_EnableIRQ(TIM6_DAC_IRQn);
+}
+
+static bool coil_start(void)
+{
+    bool started = false;
+    __disable_irq();
+    if (coil_state == COIL_IDLE && coil_inputs_ok() &&
+        (EXTI->PR1 & EXTI_PR1_PIF0) == 0) {
+        coil_state = COIL_RUNNING;
+        TIM6->CNT = 0;
+        TIM6->CR1 = TIM_CR1_OPM | TIM_CR1_CEN;
+        GPIOC->BSRR = 1UL << ENABLE_PIN;
+        started = true;
+    }
+    __enable_irq();
+    return started;
+}
+#endif
+
 static bool usb_init(void)
 {
     RCC->CRRCR |= RCC_CRRCR_HSI48ON;
@@ -222,6 +295,7 @@ static void stop_monitor(monitor_t *monitor)
     monitor->binary = false;
 }
 
+#ifndef CENTRAL_V2_COIL_BENCH
 static void select_monitor(monitor_t *monitor, monitor_mode_t mode, uint32_t now)
 {
     stop_monitor(monitor);
@@ -275,6 +349,9 @@ static void subscribe(monitor_t *monitor, uint32_t now)
     }
 }
 
+#endif
+
+#ifndef CENTRAL_V2_COIL_BENCH
 static bool parse_sequence(const char *text, uint32_t *result)
 {
     uint32_t value = 0;
@@ -289,8 +366,17 @@ static bool parse_sequence(const char *text, uint32_t *result)
     return true;
 }
 
+#endif
+
 static void handle_command(monitor_t *monitor, const char *line, uint32_t now)
 {
+#ifdef CENTRAL_V2_COIL_BENCH
+    (void)now;
+    if (strcmp(line, "coil-test") == 0 && coil_start()) {
+        return;
+    }
+    if (strcmp(line, "stop") == 0) coil_end(COIL_CANCELLED);
+#else
     uint32_t sequence;
     if (strcmp(line, "odom") == 0 || strcmp(line, "odom-bin") == 0) {
         select_monitor(monitor, MONITOR_ODOM, now);
@@ -299,7 +385,11 @@ static void handle_command(monitor_t *monitor, const char *line, uint32_t now)
                sequence >= monitor->drive_sequence) {
         monitor->drive_sequence = sequence;
         select_monitor(monitor, MONITOR_DRIVE, now);
-    } else if (strcmp(line, "stop") == 0) {
+        return;
+    }
+    if (strcmp(line, "odom") == 0 || strcmp(line, "odom-bin") == 0) return;
+#endif
+    if (strcmp(line, "stop") == 0) {
         stop_monitor(monitor);
     } else if (strcmp(line, "reboot-dfu") == 0 && (GPIOC->IDR & (1UL << ENABLE_PIN)) == 0) {
         stop_monitor(monitor);
@@ -346,6 +436,9 @@ int main(void)
 {
     safety_init();
     clock_init();
+#ifdef CENTRAL_V2_COIL_BENCH
+    coil_test_init();
+#endif
     NVIC_SetPriority(USB_HP_IRQn, 2);
     NVIC_SetPriority(USB_LP_IRQn, 2);
     NVIC_SetPriority(USBWakeUp_IRQn, 2);
@@ -353,14 +446,23 @@ int main(void)
 
     monitor_t monitor = {0};
     uint32_t report_at = 0;
+#ifdef CENTRAL_V2_COIL_BENCH
+    unsigned last_coil_state = COIL_IDLE;
+#endif
     for (;;) {
         tud_task();
         const uint32_t now = clock_millis();
+#ifdef CENTRAL_V2_COIL_BENCH
+        if (coil_state == COIL_RUNNING && (!tud_cdc_connected() || !coil_inputs_ok()))
+            coil_end(COIL_CANCELLED);
+#endif
         read_commands(&monitor, now);
         const char *port = monitor.mode == MONITOR_DRIVE ? "J301" :
                            monitor.mode == MONITOR_ODOM ? "J401" : "idle";
         if (monitor.ready) {
+#ifndef CENTRAL_V2_COIL_BENCH
             subscribe(&monitor, now);
+#endif
             for (unsigned count = 0; count < 8 && rx_read != rx_write; ++count) {
                 const uint32_t reserve = STATUS_BUFFER_SIZE +
                     (monitor.binary ? 16U : FRAME_BUFFER_SIZE);
@@ -377,6 +479,19 @@ int main(void)
                 rx_read = read + 1;
             }
         }
+#ifdef CENTRAL_V2_COIL_BENCH
+        const unsigned state = coil_state;
+        if (now - report_at >= 100 || state != last_coil_state) {
+            report_at = now;
+            last_coil_state = state;
+            const uint32_t pins = GPIOC->IDR;
+            char line[112];
+            const int length = snprintf(line, sizeof(line),
+                "{\"coil_bench\":1,\"state\":%u,\"motor_en\":%lu,\"estop_n\":%lu,\"ms\":%lu}\n",
+                state, (pins >> ENABLE_PIN) & 1UL, (pins >> ESTOP_PIN) & 1UL, (unsigned long)now);
+            if (length > 0 && (size_t)length < sizeof(line)) write_line(line, (uint32_t)length);
+        }
+#else
         if (now - report_at >= 500) {
             report_at = now;
             const uint32_t pins = GPIOC->IDR;
@@ -392,6 +507,7 @@ int main(void)
                 (unsigned long)rx_queue_lost, (unsigned long)rx_overrun);
             if (length > 0 && (size_t)length < sizeof(line)) write_line(line, (uint32_t)length);
         }
+#endif
         tud_cdc_write_flush();
     }
 }
