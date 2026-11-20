@@ -3922,3 +3922,7 @@ Host15テストPASS（正面120/0/-120、左右共通body角、120deg配列・ID
 ### 2026-11-21 Codex: 中央V2の600 rpm中継RC保持版
 - 中央用ブランチ `codex/central-v2-monitor` の `c103bdd` にビルド時上限（既定45、選択600）とUSB状態への上限通知を追加。600 rpm版をビルドし、現物の全Flash退避が45 rpm版記録と一致することを確認して中央のみ書込み。全512 KiBの読戻し一致。イメージSHA-256 `06673ed067a141704c48abc9b5b6d0cdb61d02582dea44be63dfcfebe681880e`。証跡はGit外 `.local/firmware/central-v2-rc600-foTGBH/`。
 - 起動後にUSBの中央idle／motor_en=0／rc_wheel_limit_rpm=600と3基の無励磁軌道各100件・ODOM復号エラー0を確認。駆動／ODOM基板は未書込み。高速走行は別途、現地監視の手動試験で確認する。
+
+### 2026-11-21 Codex: ID1のジグ原点再保存
+- ユーザーがST-LINK接続、ID1ジグ固定、駆動24V物理OFFを確認し保存を指示。SWDでG474/DIP1/RC dev.13を照合。ジグ位置で旧原点sequence 3に対し−333 count（−29.27°）。
+- 全Flashを退避後、原点ページに24バイトのsequence 4を1件だけ追記。Flash比較で追加レコードのみ差分。再起動後にsequence 4と残差0 countを確認し、中央V2経由のID1 STATE 101件すべて0.000°、エラー0・励磁OFFを確認。駆動・操舵動作試験は未実施。個体値・Flash退避はGit外 `.local/firmware/id1-jig-save-2DK7Xd/`。
