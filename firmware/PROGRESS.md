@@ -3910,3 +3910,10 @@ Host15テストPASS（正面120/0/-120、左右共通body角、120deg配列・ID
   - ヘディング誤差: 走行開始後約1.2sで−2.1/+2.4degのピーク→約4〜5sで±0.1degへ収束。補正は定常で約3.5〜4.0rpm＝走行の約10%（20rpm時の1.7rpm/18.2rpmと同じ比率、往復とも符号が同じ）＝速度に比例する系統的な回転癖（舵角ゼロ/実効径の個体差相当）。7s区間では過渡の比重が大きい。上限張付き 13/11%。
   - 車輪: 揺れstd 5.4〜6.9rpm（20rpm時3.2〜3.9）、追従誤差p95 10〜20rpm（復路ID2 19.6）、電流指令ピークp95 436〜871raw。
   - 次の案: 学習した回転癖（補正/走行の比 ≈0.10）を停止をまたいで保持し、走り出しからフィードフォワードとして入れる（開始時の過渡を除去）。比の原因の切り分け（どのユニットの舵角ゼロ/径か）は別途。
+
+### 2026-11-20 Claude: 壁＋LiDAR評価と監視付き自動直進ループ（実機の自動走行は未実施）
+- ユーザー「壁を作ったのでLiDARで距離・平行評価できる環境に」「衝突しないよう、人は常に監視、○と本体E-stopを押せる状態で、パラメータを自分で変えながら改善ループを自走」「残りはCodexで回せるよう引継ぎ」。
+- LiDAR: `tools/linux/lidar_walls.py`（直線抽出・追跡、帯域内の当てはめ直し、壁端の座標）、`lidar_wall_capture.py`（/scan購読、壁追跡＋生距離をJSONL、`--guard-udp` で前方通路の最近点と壁距離を40Hz配信、`--survey`）。静止時の揺れ 距離std 2.3mm・角度std 0.08deg、追跡率100%。ユーザー確認: LiDAR正面＝前進方向、壁は機体左1.24m。**LiDAR正面1.02mに幅0.55mの物体（前進1mで衝突する位置）**。
+- runlog: `--lidar` でlidar_walls信号と区間ごとの壁評価（距離変化・角度変化＝yaw・壁端の移動、`--lidar-mount-yaw-deg` でODOM予測と比較）。
+- 自動ループ: `auto_straight.py`（計画JSON、往路→静止→原点へ復路、試行ごとのゲイン適用、往路長を空き距離−front_stopに短縮、監視: 前方障害物・壁接近/喪失・横ずれ8cm・向き5deg・前後範囲・LiDAR/ODOM途絶・時間切れ・人の操作）、runner `--auto-plan/--guard-udp/--front-stop-m`、ブリッジ `rc_yaw_set_hold`（範囲検査つき）、`auto_loop_report.py`（採点と次計画案）、`auto_loop_session.sh`（再起動→空運転確認→LiDAR→Options待ち→自動→idle確認→変換→採点）、`central_v2_restart.sh`/`central_v2_dry_check.py`（tmpから版管理へ）。
+- 確認: 単体テスト（自動走行12件、採点3件）、`scripts/check.sh` 全PASS（Python 77件）。励磁なしで runner をOptions待ちまで起動→中断で正常終了、UDP監視40Hz・同一monotonic時計を確認。**自動での走行は未実施**。手順・安全条件・状態・未解決は `docs/testing/AUTO_STRAIGHT_LOOP.md`（Codex引継ぎ）。ADR追記。

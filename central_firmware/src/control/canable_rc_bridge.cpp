@@ -288,6 +288,17 @@ void rc_yaw_use_low_speed_hold_profile(void *context){
     y.config.hold_output_filter_tau_s=0.25f;
     reset_heading_hold(&y.hold);
 }
+// Live heading-hold tuning between automatic trials (vehicle stationary).
+// Rejects non-finite / out-of-envelope values; the bridge's 20% yaw clamp
+// (kMaxYawRatio) still bounds the output. Resets the hold state.
+int rc_yaw_set_hold(void *context,float kp,float ki,float max_ratio,float output_tau_s){
+    auto &y=*static_cast<RcYawFeedback*>(context);
+    if(!std::isfinite(kp)||!std::isfinite(ki)||!std::isfinite(max_ratio)||!std::isfinite(output_tau_s))return 0;
+    if(kp<0||kp>4||ki<0||ki>4||max_ratio<=0||max_ratio>kMaxYawRatio||output_tau_s<0||output_tau_s>1)return 0;
+    y.config.hold_kp=kp;y.config.hold_ki=ki;y.config.hold_max_ratio=max_ratio;y.config.hold_output_filter_tau_s=output_tau_s;
+    reset_heading_hold(&y.hold);
+    return 1;
+}
 void rc_yaw_destroy(void *context){delete static_cast<RcYawFeedback*>(context);}
 float rc_yaw_rpm_per_rad_s(void *context){return static_cast<RcYawFeedback*>(context)->config.rpm_per_rad_s;}
 // status[0]=sign (0 unknown) [1]=sign failed [2]=hold disabled [3]=effective sign used by the loops

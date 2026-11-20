@@ -20,6 +20,8 @@ from can.interfaces.slcan import slcanBus
 from dualsense_control import ControlConfig, DualSenseMapper, DualSenseReader, response_curve
 from rc_timing import TimingTrace, TimedLog, AsyncWriter
 from odom_feedback import OdomFeed, YawFeedback
+from auto_straight import AutoStraight, GuardStop, Limits, load_plan
+import socket
 from central_v2_rc import CentralV2Bus
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -427,6 +429,9 @@ def main():
     p.add_argument('--central-v2',action='store_true',help='Use Central V2 USB float-test bridge; yaw correction is logged only')
     p.add_argument('--central-v2-spin-ab',nargs='?',const='A',choices=('A','B'),help='Compare left spins with and without correction, or resume trial B')
     p.add_argument('--central-v2-spin-auto',action='store_true',help='Run both left-spin trials automatically; DualSense Circle cuts the test')
+    p.add_argument('--auto-plan',help='Automatic straight round trips from a plan JSON (tools/linux/auto_straight.py); the human presses Options to energize and supervises with Circle / E-stop')
+    p.add_argument('--guard-udp',type=int,help='UDP port of lidar_wall_capture.py --guard-udp (required with --auto-plan)')
+    p.add_argument('--front-stop-m',type=float,help='stop when the LiDAR corridor return ahead is nearer than this (laser to robot front + margin; required with --auto-plan)')
     p.add_argument('--central-v2-straight-leg',choices=('forward','reverse','roundtrip'),help='Straight drive with heading hold; Options enables power and Circle cuts power')
     p.add_argument('--central-v2-spin-feedback',action='store_true',help='Enable bounded low-speed spin rate feedback on Central V2')
     p.add_argument('--central-v2-wheel-rpm',type=float,default=20.0,help='Wheel command cap in rpm for the Central V2 bench (max 40; Central V2 RC image must relay 45 rpm)')
@@ -440,6 +445,11 @@ def main():
     p.add_argument('--odom-yaw-sign',type=int,choices=(1,-1),help='Spin-model to body yaw sign already verified on this robot; otherwise confirmed by the first spin')
     a=p.parse_args()
     auto = AutomaticSpinInput() if a.central_v2_spin_auto else None
+    if a.auto_plan:
+        if a.central_v2_straight_leg not in (None,'roundtrip'):p.error('--auto-plan uses the roundtrip straight mode')
+        a.central_v2_straight_leg='roundtrip'
+        if a.guard_udp is None or a.front_stop_m is None:p.error('--auto-plan requires --guard-udp and --front-stop-m')
+        if not .2<=a.front_stop_m<=2.0:p.error('--front-stop-m must be in [0.2, 2.0]')
     straight = a.central_v2_straight_leg
     roundtrip = straight == 'roundtrip'
     if straight and (not a.central_v2 or not a.run or a.odom_yaw_sign != -1 or
@@ -477,6 +487,16 @@ def main():
     if a.central_v2:
         yawfb=YawFeedback(a.odom_yaw_sign if a.central_v2_spin_feedback or straight else None,
                           low_speed_spin=a.central_v2_spin_feedback, low_speed_hold=bool(straight))
+    auto_straight=None;guard_sock=None;guard_latest=[None]
+    if a.auto_plan:
+        limits=Limits(front_stop_m=a.front_stop_m,max_rpm=a.central_v2_wheel_rpm)
+        auto_straight=AutoStraight(load_plan(a.auto_plan,limits),limits,yawfb.set_hold,lambda *_a,**_k:None)
+        guard_sock=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);guard_sock.bind(('127.0.0.1',a.guard_udp));guard_sock.setblocking(False)
+    def lidar_guard():
+        while guard_sock is not None:
+            try:guard_latest[0]=json.loads(guard_sock.recv(4096))
+            except BlockingIOError:break
+        return guard_latest[0]
     reader=PolledReader();limiter=SpeedLimiter();boot=next_boot();bridge=Bridge(boot)
     trace=TimingTrace() if a.timing_output else None
     console=AsyncWriter(sys.stdout,flush_each=True)
@@ -506,6 +526,9 @@ def main():
                 line = json.dumps(dict(event=name, t=time.monotonic(), **fields))
                 log.write(line + '\n')
                 emit(line)
+            if auto_straight:
+                auto_straight.event=test_event
+                test_event('auto_plan', path=a.auto_plan, plan=auto_straight.plan, front_stop_m=a.front_stop_m, guard_udp=a.guard_udp)
             try:
                 if straight:
                     deadline = time.monotonic() + 5
@@ -656,6 +679,15 @@ def main():
                             emit(json.dumps(event));log.write(json.dumps(event)+"\n")
                     if ab_done_at is not None and (auto or tick-ab_done_at>=1.8):
                         break
+                    if auto_straight:
+                        guard=lidar_guard()
+                        if guard is not None:
+                            log.write(json.dumps(dict(t=tick,lidar_guard=guard))+"\n")
+                        out=auto_straight.update(tick,snap,pose,guard,armed,stationary)
+                        if out=='done':
+                            test_event('straight_end', direction=straight, reason='automatic plan completed')
+                            break
+                        snap,auto_rpm=out
                     if auto:
                         snap = auto.update(
                             snap, tick, ready=ready_to_arm and new_policy_sample,
@@ -734,7 +766,7 @@ def main():
                                 direction=(1 if wheel>0 else -1) if roundtrip else (1 if straight=='forward' else -1)
                                 moving=go and not straight_released and direction*wheel>0
                                 tracking=bool(moving)
-                                wheel=direction*a.central_v2_wheel_rpm/1.1 if moving else 0.0
+                                wheel=direction*(auto_rpm if auto_straight else a.central_v2_wheel_rpm)/1.1 if moving else 0.0
                                 angle=0.0
                                 if roundtrip:
                                     motion=direction if moving else 0
@@ -816,6 +848,7 @@ def main():
         reader.stop();bridge.close();console.close()
         if feed and not a.central_v2:feed.stop()
         if yawfb:yawfb.close()
+        if guard_sock:guard_sock.close()
         if trace:trace.save(a.timing_output)
 
 if __name__=='__main__':

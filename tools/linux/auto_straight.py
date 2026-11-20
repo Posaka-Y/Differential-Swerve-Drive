@@ -1,0 +1,208 @@
+"""Automatic straight round trips with parameter changes and collision guards.
+
+Used by canable_rc.py --auto-plan (Central V2 straight roundtrip mode). The
+human starts excitation with Options and supervises; DualSense Circle (remote)
+and the hardware E-stop stop everything. This module only *synthesizes* the
+operator's R1 + right stick for each leg and raises GuardStop on any doubt; the
+runner turns every exception into STOP + power off and never restarts by itself.
+
+Plan JSON:
+{
+  "dwell_s": 3.0,                       # stationary time before each leg
+  "trials": [
+    {"name": "pi-base", "wheel_rpm": 30, "leg_m": 0.8,
+     "hold": {"kp": 1.0, "ki": 0.5, "max_ratio": 0.2, "tau_s": 0.25}},
+    ...
+  ]
+}
+Each trial: out leg (body +X) of leg_m, stop, back to the session origin, stop.
+Leg length is cut to the LiDAR free path minus front_stop_m at the start of the trial.
+"""
+import json
+import math
+from dataclasses import dataclass, replace
+
+WHEEL_RADIUS_M = 0.0325
+
+
+class GuardStop(RuntimeError):
+    pass
+
+
+@dataclass
+class Limits:
+    front_stop_m: float          # stop when the corridor return ahead of the laser is nearer than this
+    max_rpm: float               # runner's --central-v2-wheel-rpm
+    lateral_m: float = 0.08
+    yaw_deg: float = 5.0
+    overrun_m: float = 0.05      # beyond the leg end or behind the origin
+    wall_approach_m: float = 0.10
+    lidar_stale_s: float = 0.25
+    wall_lost_s: float = 0.5
+    min_leg_m: float = 0.30
+    leg_timeout_margin_s: float = 3.0
+    stop_lead_m: float = 0.005   # command zero this far before the target (decel < 2 mm at 40 rpm)
+
+
+def load_plan(path, limits):
+    with open(path) as f:
+        plan = json.load(f)
+    trials = plan.get('trials')
+    if not isinstance(trials, list) or not trials:
+        raise ValueError('plan needs a non-empty "trials" list')
+    for k, t in enumerate(trials):
+        rpm, leg = t.get('wheel_rpm'), t.get('leg_m')
+        if not isinstance(rpm, (int, float)) or not 5 <= rpm <= limits.max_rpm:
+            raise ValueError(f'trial {k}: wheel_rpm must be in [5, {limits.max_rpm}]')
+        if not isinstance(leg, (int, float)) or not limits.min_leg_m <= leg <= 1.5:
+            raise ValueError(f'trial {k}: leg_m must be in [{limits.min_leg_m}, 1.5]')
+        h = t.get('hold') or {}
+        for key in ('kp', 'ki', 'max_ratio', 'tau_s'):
+            if not isinstance(h.get(key), (int, float)):
+                raise ValueError(f'trial {k}: hold.{key} required')
+        t.setdefault('name', f'trial{k}')
+    dwell = plan.get('dwell_s', 3.0)
+    if not 2.0 <= dwell <= 10.0:
+        raise ValueError('dwell_s must be in [2, 10]')
+    plan['dwell_s'] = dwell
+    return plan
+
+
+def body_offset(origin, pose):
+    """(along, lateral, dyaw_deg) of pose relative to the origin pose, in the origin body frame."""
+    x0, y0, yaw0 = origin
+    dx, dy = pose.x_mm / 1000 - x0, pose.y_mm / 1000 - y0
+    c, s = math.cos(math.radians(yaw0)), math.sin(math.radians(yaw0))
+    return c * dx + s * dy, -s * dx + c * dy, (pose.yaw_deg - yaw0 + 180) % 360 - 180
+
+
+class AutoStraight:
+    def __init__(self, plan, limits, set_hold, event):
+        self.plan, self.lim, self.set_hold, self.event = plan, limits, set_hold, event
+        self.k = 0
+        self.phase = 'wait_armed'
+        self.since = None
+        self.origin = None
+        self.leg_m = None
+        self.leg_started = None
+        self.wall_d0 = None
+        self.wall_missing_since = None
+        self.rpm = 0.0
+        self.options_released = False
+
+    @property
+    def trial(self):
+        return self.plan['trials'][self.k]
+
+    def _enter(self, phase, tick, **info):
+        self.phase, self.since = phase, tick
+        self.event('auto_phase', phase=phase, trial=self.k, trial_name=self.trial['name'] if self.k < len(self.plan['trials']) else None, **info)
+
+    def check_operator(self, snap):
+        """The human only supervises: any stick/R1 use, or Options pressed again after the
+        energizing press was released, aborts the automatic run."""
+        if not snap.options:
+            self.options_released = True
+        if snap.deadman or not snap.neutral or (snap.options and self.options_released):
+            raise GuardStop('DualSense moved during automatic run')
+
+    def check_lidar(self, tick, lidar, moving_out):
+        if lidar is None or tick - lidar['t'] > self.lim.lidar_stale_s:
+            raise GuardStop('LiDAR guard data stale')
+        d = lidar.get('wall0_d_m')
+        if d is None:
+            if self.wall_missing_since is None:
+                self.wall_missing_since = tick
+            elif tick - self.wall_missing_since > self.lim.wall_lost_s:
+                raise GuardStop('wall lost')
+        else:
+            self.wall_missing_since = None
+            if self.wall_d0 is None:
+                self.wall_d0 = d
+            elif d < self.wall_d0 - self.lim.wall_approach_m:
+                raise GuardStop(f'approaching the wall: {d:.3f} m (start {self.wall_d0:.3f} m)')
+        clear = lidar.get('forward_clear_m')
+        if moving_out and clear is not None and clear < self.lim.front_stop_m:
+            raise GuardStop(f'obstacle ahead at {clear:.3f} m')
+
+    def check_pose(self, pose):
+        along, lateral, dyaw = body_offset(self.origin, pose)
+        if along > (self.leg_m or 0) + self.lim.overrun_m or along < -self.lim.overrun_m:
+            raise GuardStop(f'travel out of range: {along:.3f} m')
+        if abs(lateral) > self.lim.lateral_m:
+            raise GuardStop(f'lateral deviation {lateral:.3f} m')
+        if abs(dyaw) > self.lim.yaw_deg:
+            raise GuardStop(f'yaw deviation {dyaw:.2f} deg')
+        return along
+
+    def update(self, tick, snap, pose, lidar, armed, stationary):
+        """-> (synthetic snapshot, wheel_rpm) or 'done'. Raises GuardStop."""
+        self.check_operator(snap)
+        neutral = replace(snap, deadman=False, right_y=0.0, neutral=True)
+        if self.phase == 'wait_armed':
+            if armed:
+                self._enter('settle', tick)
+            return neutral, 0.0
+        moving_out = self.phase == 'out'
+        self.check_lidar(tick, lidar, moving_out)
+        if self.origin is not None:
+            along = self.check_pose(pose)
+        if self.phase in ('settle', 'dwell_out', 'dwell_back'):
+            if not stationary:
+                self.since = tick
+                return neutral, 0.0
+            if tick - self.since < self.plan['dwell_s']:
+                return neutral, 0.0
+            if self.phase == 'dwell_out':
+                self._start_leg('back', tick)
+                return self._drive(neutral, +1.0), self.rpm
+            if self.phase == 'dwell_back':
+                self.k += 1
+                if self.k >= len(self.plan['trials']):
+                    self.event('auto_done', trials=self.k)
+                    return 'done'
+            # settle / next trial: origin, gains, leg length from the free path
+            if self.origin is None:
+                self.origin = (pose.x_mm / 1000, pose.y_mm / 1000, pose.yaw_deg)
+                self.event('auto_origin', x_m=self.origin[0], y_m=self.origin[1], yaw_deg=self.origin[2])
+            h = self.trial['hold']
+            self.set_hold(h['kp'], h['ki'], h['max_ratio'], h['tau_s'])
+            clear = lidar.get('forward_clear_m')
+            free = (clear - self.lim.front_stop_m) if clear is not None else float('inf')
+            self.leg_m = min(self.trial['leg_m'], free)
+            if self.leg_m < self.lim.min_leg_m:
+                raise GuardStop(f'free path too short: {free:.3f} m (forward return {clear} m)')
+            self.event('auto_trial_start', trial=self.k, trial_name=self.trial['name'], wheel_rpm=self.trial['wheel_rpm'],
+                       leg_m=round(self.leg_m, 4), planned_leg_m=self.trial['leg_m'], forward_clear_m=clear, hold=h)
+            self._start_leg('out', tick)
+            return self._drive(neutral, -1.0), self.rpm
+        if self.phase == 'out':
+            self._leg_timeout(tick)
+            if along >= self.leg_m - self.lim.stop_lead_m:
+                self.event('auto_leg_end', leg='out', along_m=round(along, 4))
+                self._enter('dwell_out', tick)
+                return neutral, 0.0
+            return self._drive(neutral, -1.0), self.rpm
+        if self.phase == 'back':
+            self._leg_timeout(tick)
+            if along <= self.lim.stop_lead_m:
+                self.event('auto_leg_end', leg='back', along_m=round(along, 4))
+                self._enter('dwell_back', tick)
+                return neutral, 0.0
+            return self._drive(neutral, +1.0), self.rpm
+        raise GuardStop(f'unexpected phase {self.phase}')
+
+    def _start_leg(self, leg, tick):
+        self.rpm = float(self.trial['wheel_rpm'])
+        self.leg_started = tick
+        self._enter(leg, tick, wheel_rpm=self.rpm, leg_m=round(self.leg_m, 4))
+
+    def _leg_timeout(self, tick):
+        v = self.rpm / 1.1 * 2 * math.pi * WHEEL_RADIUS_M / 60
+        if tick - self.leg_started > self.leg_m / v + self.lim.leg_timeout_margin_s:
+            raise GuardStop(f'leg timeout ({self.phase})')
+
+    @staticmethod
+    def _drive(neutral, right_y):
+        # Right stick Y: -1 = forward (body +X), +1 = back. R1 held.
+        return replace(neutral, deadman=True, right_y=right_y, neutral=False)

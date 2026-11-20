@@ -1,0 +1,143 @@
+import json
+import math
+import tempfile
+import unittest
+from dataclasses import dataclass
+
+from auto_straight import AutoStraight, GuardStop, Limits, load_plan, WHEEL_RADIUS_M
+
+
+@dataclass(frozen=True)
+class Snap:
+    deadman: bool = False
+    neutral: bool = True
+    options: bool = False
+    right_y: float = 0.0
+    circle: bool = False
+
+
+@dataclass
+class Pose:
+    x_mm: float
+    y_mm: float
+    yaw_deg: float
+
+
+PLAN = dict(dwell_s=2.0, trials=[
+    dict(name='a', wheel_rpm=30, leg_m=0.8, hold=dict(kp=1.0, ki=0.5, max_ratio=0.2, tau_s=0.25)),
+    dict(name='b', wheel_rpm=40, leg_m=0.8, hold=dict(kp=1.5, ki=0.5, max_ratio=0.2, tau_s=0.25))])
+
+
+class Sim:
+    """Robot on a line along +X at yaw 90deg in the odom frame; wall 1.24 m to the left,
+    obstacle `obstacle_m` ahead of the start."""
+
+    def __init__(self, plan=PLAN, obstacle_m=1.6, lateral_drift=0.0, **lim):
+        f = tempfile.NamedTemporaryFile('w', suffix='.json', delete=False)
+        json.dump(plan, f)
+        f.close()
+        self.lim = Limits(front_stop_m=0.35, max_rpm=40, **lim)
+        self.plan = load_plan(f.name, self.lim)
+        self.events, self.gains = [], []
+        self.auto = AutoStraight(self.plan, self.lim, lambda *g: self.gains.append(g),
+                                 lambda name, **kw: self.events.append((name, kw)))
+        self.s = 0.0
+        self.lateral = 0.0
+        self.drift = lateral_drift
+        self.obstacle = obstacle_m
+        self.t = 0.0
+
+    def pose(self):
+        # body +X = odom +Y (yaw 90deg): check the frame transform in body_offset
+        return Pose(x_mm=100 - self.lateral * 1000, y_mm=200 + self.s * 1000, yaw_deg=90.0)
+
+    def lidar(self):
+        return dict(t=self.t, forward_clear_m=self.obstacle - self.s, wall0_d_m=1.24 - self.lateral, wall0_normal_deg=88.0)
+
+    def run(self, seconds=120, dt=0.01, snap_fn=lambda t: Snap(), lidar_fn=None):
+        moving = False
+        for _ in range(int(seconds / dt)):
+            self.t += dt
+            out = self.auto.update(self.t, snap_fn(self.t), self.pose(), (lidar_fn or (lambda s: s.lidar()))(self),
+                                   armed=self.t > 0.5, stationary=not moving)
+            if out == 'done':
+                return 'done'
+            snap, rpm = out
+            v = rpm / 1.1 * 2 * math.pi * WHEEL_RADIUS_M / 60 if snap.deadman else 0.0
+            moving = v > 0
+            self.s += -snap.right_y * v * dt
+            self.lateral += self.drift * v * dt
+        return 'timeout'
+
+
+class AutoStraightTest(unittest.TestCase):
+    def test_completes_round_trips_and_applies_gains_per_trial(self):
+        sim = Sim()
+        self.assertEqual(sim.run(), 'done')
+        self.assertEqual(sim.gains, [(1.0, 0.5, 0.2, 0.25), (1.5, 0.5, 0.2, 0.25)])
+        ends = [kw for name, kw in sim.events if name == 'auto_leg_end']
+        self.assertEqual([e['leg'] for e in ends], ['out', 'back', 'out', 'back'])
+        for e in ends:
+            target = 0.8 if e['leg'] == 'out' else 0.0
+            self.assertAlmostEqual(e['along_m'], target, delta=0.01)
+        self.assertAlmostEqual(sim.s, 0.0, delta=0.01)          # back at the origin
+
+    def test_leg_cut_to_free_path(self):
+        sim = Sim(obstacle_m=1.007)                              # today's object ahead of the laser
+        self.assertEqual(sim.run(), 'done')
+        start = [kw for name, kw in sim.events if name == 'auto_trial_start'][0]
+        self.assertAlmostEqual(start['leg_m'], 1.007 - 0.35, delta=1e-6)
+        self.assertLess(max(sim.s, 0), 1.007 - 0.35 + 0.01)
+
+    def test_refuses_when_free_path_too_short(self):
+        sim = Sim(obstacle_m=0.6)
+        with self.assertRaisesRegex(GuardStop, 'free path too short'):
+            sim.run()
+
+    def test_obstacle_appearing_ahead_stops(self):
+        sim = Sim()
+        def lidar(s):
+            d = s.lidar()
+            if s.s > 0.3:
+                d['forward_clear_m'] = 0.3
+            return d
+        with self.assertRaisesRegex(GuardStop, 'obstacle ahead'):
+            sim.run(lidar_fn=lidar)
+
+    def test_lateral_drift_toward_wall_stops(self):
+        sim = Sim(lateral_drift=0.15)                            # 15 cm per metre toward the wall
+        with self.assertRaisesRegex(GuardStop, 'lateral deviation|approaching the wall'):
+            sim.run()
+        self.assertLess(sim.lateral, 0.09)
+
+    def test_stale_lidar_and_lost_wall_stop(self):
+        sim = Sim()
+        with self.assertRaisesRegex(GuardStop, 'stale'):
+            sim.run(lidar_fn=lambda s: dict(s.lidar(), t=s.t - 1.0) if s.t > 3 else s.lidar())
+        sim = Sim()
+        with self.assertRaisesRegex(GuardStop, 'wall lost'):
+            sim.run(lidar_fn=lambda s: dict(s.lidar(), wall0_d_m=None) if s.t > 3 else s.lidar())
+
+    def test_operator_touching_the_controller_aborts(self):
+        sim = Sim()
+        with self.assertRaisesRegex(GuardStop, 'DualSense moved'):
+            sim.run(snap_fn=lambda t: Snap(deadman=True) if t > 4 else Snap())
+
+    def test_energizing_options_press_is_ignored_until_released(self):
+        sim = Sim()
+        self.assertEqual(sim.run(snap_fn=lambda t: Snap(options=t < 0.3)), 'done')
+        sim = Sim()
+        with self.assertRaisesRegex(GuardStop, 'DualSense moved'):
+            sim.run(snap_fn=lambda t: Snap(options=t < 0.3 or 5 < t < 5.1))
+
+    def test_plan_validation(self):
+        bad = dict(PLAN, trials=[dict(PLAN['trials'][0], wheel_rpm=60)])
+        f = tempfile.NamedTemporaryFile('w', suffix='.json', delete=False)
+        json.dump(bad, f)
+        f.close()
+        with self.assertRaises(ValueError):
+            load_plan(f.name, Limits(front_stop_m=0.35, max_rpm=40))
+
+
+if __name__ == '__main__':
+    unittest.main()

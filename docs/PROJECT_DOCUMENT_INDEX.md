@@ -126,6 +126,7 @@
 | 11.3 | `testing/ODOMETRY_IMU_EVALUATION_PLAN.md` | オドメトリ+IMUモジュール評価: 直線スライダー/回頭ピボット試験、センサフュージョン重み付け方針、更新周波数の考え方 |
 | 11.3a | `testing/ODOMETRY_1M_TRUST_TEST.md` | オドメトリ1m信用度テスト（ラジコン走行、判定規則固定、`odom_capture.py`/`odom_leg_analysis.py`） |
 | 11.3b | `software/RUN_LOG_FORMAT.md` | 走行ログ形式v1（ランディレクトリ: 生ログ・信号CSV・AI用要約、`tools/linux/runlog.py` convert/summary/query） |
+| 11.3c | `testing/AUTO_STRAIGHT_LOOP.md` | 監視付き自動直進ループ（壁＋LiDAR評価、安全条件、セッション手順、Codex引継ぎ） |
 | 11.4 | `testing/UNIT_AUTO_TUNER.md` | 単一ユニットの粗→細実機パラメータ探索、応答倍率、CSV/SVG出力、空走→接地の再探索手順 |
 | 11.5 | `../firmware/docs/MATEK_CAN_G474_PORT.md` | CAN-G474へのファーム移植、ST-LINK書込み、ArduPilot参照範囲 |
 | 11.6 | `testing/RC_DRIVE_TEST_2026-08-07.md` | ラジコン操作による走行成立の記録、未評価項目、次回の安全・負荷試験順序 |

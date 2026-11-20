@@ -181,6 +181,7 @@
 | ユニット内ステアrate rampの責務 | **G474の`steer_accel_rpm_per_s`は通常軌道生成ではなく、中央指令異常・legacy senderに対する最終hard guardとする(2026-07-31)。** boot既定600rpm/sは安全な単体起動用に維持し、runtime上限は4000rpm/s。通常運転では中央profileの最大加速度より十分高く設定して二重rampを避ける |
 | 負荷適応制御の発展順序 | **現行mode PIを土台に、FF強化→摩擦補償→mode-space DOB→状態推定→必要時MPCの順で進める(2026-07-09)。** G474は1kHz局所ロバスト制御(PI+FF+DOB)と安全ガードに集中し、3輪協調・制約最適化・MPC候補はTeensy/mini PC側へ置く。詳細は `docs/control/LOAD_ADAPTIVE_CONTROL_ROADMAP.md` |
 | 手動操作のyawフィードバックcore | **2026-11-20ユーザー承認:** ヘディング保持・旋回角速度PI・yaw符号自己確認は共通C++ core `central_firmware/src/control/yaw_feedback.{h,cpp}`（C++11、動的確保なし、時刻ms整数）に一本化し、mini PCはbridge経由で呼ぶだけ、中央G474ファームも同じcoreを使う。入力はF405 ODOM_STATEのgyro融合pose。stale/invalid時は補正0の開ループで、運転許可・停止条件に関与しない。符号確認前は補正しない。中央V2への組込み・実機走行は未実施。 |
+| 監視付き自動試験の運用 | **2026-11-20ユーザー指示:** パラメータを変えながら直進往復を自動で繰り返す改善ループを許可。衝突させないこと、人が常に監視しDualSenseの○（遠隔停止）と本体の非常停止を押せる状態であることが条件。励磁開始は人のOptions操作のみ、監視条件の逸脱・人の操作・通信途絶で即STOP・励磁OFFし自動再開しない。前方はLiDAR（取付yaw 0°）で通路監視、死角の後方はODOMで来た道に限定。詳細`testing/AUTO_STRAIGHT_LOOP.md`。 |
 
 ## 差動ステアユニットの抽象化
 

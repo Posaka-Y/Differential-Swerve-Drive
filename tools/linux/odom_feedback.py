@@ -166,6 +166,8 @@ def load_lib(path=LIB_PATH):
     lib.rc_yaw_use_low_speed_hold_profile.argtypes = [ct.c_void_p]
     lib.rc_yaw_use_low_speed_hold_profile.restype = None
     lib.rc_yaw_destroy.argtypes = [ct.c_void_p]
+    lib.rc_yaw_set_hold.argtypes = [ct.c_void_p, ct.c_float, ct.c_float, ct.c_float, ct.c_float]
+    lib.rc_yaw_set_hold.restype = ct.c_int
     lib.rc_yaw_rpm_per_rad_s.argtypes = [ct.c_void_p]; lib.rc_yaw_rpm_per_rad_s.restype = ct.c_float
     lib.rc_yaw_status.argtypes = [ct.c_void_p, ct.POINTER(ct.c_int32)]
     lib.rc_yaw_sign_update.argtypes = [ct.c_void_p, ct.c_uint32, ct.c_float, ct.c_float, ct.c_uint32, ct.c_float]
@@ -201,6 +203,11 @@ class YawFeedback:
         self.rpm_per_rad_s = self.lib.rc_yaw_rpm_per_rad_s(self.ctx)
         self.hold_last = {}
         self.spin_last = {}
+
+    def set_hold(self, kp, ki, max_ratio, output_tau_s):
+        """Retune heading hold (only while stationary). Raises on values outside the core envelope."""
+        if not self.lib.rc_yaw_set_hold(self.ctx, kp, ki, max_ratio, output_tau_s):
+            raise ValueError(f'heading hold gains rejected: kp={kp} ki={ki} max_ratio={max_ratio} tau={output_tau_s}')
 
     def close(self):
         if self.ctx:

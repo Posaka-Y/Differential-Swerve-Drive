@@ -169,7 +169,7 @@ def _alignment(path):
     return dict(source=str(path), front_local_deg=front, wheel_sign=sign)
 
 
-def convert(src, out, alignment=None, notes=None):
+def convert(src, out, alignment=None, notes=None, lidar=None, lidar_mount_yaw_deg=None):
     src, out = Path(src), Path(out)
     if out.exists():
         raise SystemExit(f'{out} exists; run directories are never overwritten')
@@ -277,8 +277,88 @@ def convert(src, out, alignment=None, notes=None):
                     clocks='t = host monotonic - t0 (receive/send time). t_node_s: drive unit clock. '
                            't_capture_s: ODOM node clock. No cross-clock offset is estimated.',
                     odom_time_from_log_order=odom_clock['log_order'])
+    if lidar:
+        manifest['lidar'] = _convert_lidar(Path(lidar), out, t0, channels)
+        manifest['lidar']['mount_yaw_deg'] = lidar_mount_yaw_deg
     (out / 'manifest.json').write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + '\n')
     summarize(out)
+    return out
+
+
+LIDAR_FIELDS = ('d_m', 'normal_deg', 'rms_m', 'n', 'length_m', 's_min_m', 's_max_m')
+
+
+def _convert_lidar(src, out, t0, channels):
+    """lidar_wall_capture.py JSONL -> lidar_raw.jsonl.gz + signals/lidar_walls.csv.gz."""
+    meta, rows, names = None, [], []
+    with src.open() as f:
+        for line in f:
+            r = json.loads(line)
+            if r.get('event') == 'lidar_start':
+                meta = r
+                names = [w['name'] for w in r.get('seeds', [])]
+            elif 'walls' in r:
+                rows.append(r)
+    with src.open('rb') as f, gzip.open(out / 'lidar_raw.jsonl.gz', 'wb') as g:
+        shutil.copyfileobj(f, g)
+    cols = ['t', 't_host', 'stamp'] + [f'{w}_{k}' for w in names for k in LIDAR_FIELDS]
+    with gzip.open(out / 'signals' / 'lidar_walls.csv.gz', 'wt', newline='') as g:
+        w = csv.writer(g)
+        w.writerow(cols)
+        for r in rows:
+            vals = [round(r['t'] - t0, 6), r['t'], r.get('stamp')]
+            for name in names:
+                fit = r['walls'].get(name) or {}
+                vals += ['' if fit.get(k) is None else fit[k] for k in LIDAR_FIELDS]
+            w.writerow(vals)
+    ts = [r['t'] for r in rows]
+    dts = [b - a for a, b in zip(ts, ts[1:]) if b > a]
+    med = statistics.median(dts) if dts else None
+    channels['lidar_walls'] = dict(rows=len(rows), columns=cols, median_interval_s=med,
+                                   rate_hz=round(1 / med, 2) if med else None, nyquist_hz=round(0.5 / med, 2) if med else None,
+                                   max_gap_s=round(max(dts), 4) if dts else None)
+    return dict(source=str(src), walls=names, seeds=(meta or {}).get('seeds'), frame=(meta or {}).get('frame'),
+                tracked_fraction={n: round(sum(1 for r in rows if r['walls'].get(n)) / len(rows), 3) if rows else None
+                                  for n in names})
+
+
+def _window_median(d, col, t0, t1):
+    v = [x for t, x in zip(d['t'], d[col]) if t0 <= t <= t1 and isinstance(x, float)]
+    return statistics.median(v) if len(v) >= 5 else None
+
+
+def _lidar_segment(lid, names, pose, a, b, mount_yaw_deg):
+    """Wall changes between the still windows around a travel segment, vs ODOM."""
+    pre, post = (a - 1.2, a - 0.2), (b + 0.8, b + 1.8)
+    out = dict(windows_s=[[_r(pre[0], 2), _r(pre[1], 2)], [_r(post[0], 2), _r(post[1], 2)]])
+    for n in names:
+        v = {k: (_window_median(lid, f'{n}_{k}', *pre), _window_median(lid, f'{n}_{k}', *post))
+             for k in ('d_m', 'normal_deg', 's_min_m', 's_max_m')}
+        if v['d_m'][0] is None or v['d_m'][1] is None:
+            out[n] = None
+            continue
+        _, dd = _window(lid, a, b, f'{n}_d_m')
+        dd = [x for x in dd if isinstance(x, float)]
+        w = dict(d_start_m=_r(v['d_m'][0], 4), delta_d_mm=_r((v['d_m'][1] - v['d_m'][0]) * 1000, 1),
+                 dyaw_deg=_r(-(v['normal_deg'][1] - v['normal_deg'][0]), 3),
+                 delta_s_min_mm=_r((v['s_min_m'][1] - v['s_min_m'][0]) * 1000, 1) if None not in v['s_min_m'] else None,
+                 delta_s_max_mm=_r((v['s_max_m'][1] - v['s_max_m'][0]) * 1000, 1) if None not in v['s_max_m'] else None,
+                 d_range_during_mm=_r((max(dd) - min(dd)) * 1000, 1) if dd else None,
+                 normal_deg=_r(v['normal_deg'][0], 2))
+        if pose and mount_yaw_deg is not None:
+            ps = [(_window_median(pose, c, *pre), _window_median(pose, c, *post)) for c in ('x_mm', 'y_mm', 'yaw_deg')]
+            if all(x is not None for pair in ps for x in pair):
+                # ODOM body displacement in the start body frame -> laser frame -> along the wall normal.
+                y0 = math.radians(ps[2][0])
+                dx, dy = ps[0][1] - ps[0][0], ps[1][1] - ps[1][0]
+                bx, by = math.cos(y0) * dx + math.sin(y0) * dy, -math.sin(y0) * dx + math.cos(y0) * dy
+                m = math.radians(mount_yaw_deg)
+                lx, ly = math.cos(m) * bx + math.sin(m) * by, -math.sin(m) * bx + math.cos(m) * by
+                nr = math.radians(v['normal_deg'][0])
+                w['odom_predicted_delta_d_mm'] = _r(-(lx * math.cos(nr) + ly * math.sin(nr)), 1)
+                w['odom_predicted_delta_s_mm'] = _r(-(-lx * math.sin(nr) + ly * math.cos(nr)), 1)
+                w['odom_dyaw_deg'] = _r((ps[2][1] - ps[2][0] + 180) % 360 - 180, 3)
+        out[n] = w
     return out
 
 
@@ -412,6 +492,8 @@ def summarize(rundir):
     pose = load(rundir, 'odom_pose')
     yawfb = load(rundir, 'yaw_fb')
     inp = load(rundir, 'input')
+    lid = load(rundir, 'lidar_walls')
+    lidar_meta = manifest.get('lidar') or {}
     warnings = []
     segments = []
     for a, b in _segments(cmds):
@@ -471,6 +553,8 @@ def summarize(rundir):
                                        error_abs_p95_deg=_r(_q([abs(e) for e, _ in on if e is not None], .95), 3),
                                        applied_abs_max_rpm=_r(amax, 3),
                                        at_max_fraction=_r(sum(abs(p or 0) >= .98 * amax for _, p in on) / len(on), 3) if amax > 0 else 0)
+        if lid:
+            seg['lidar'] = _lidar_segment(lid, lidar_meta.get('walls', []), pose, a, b, lidar_meta.get('mount_yaw_deg'))
         segments.append(seg)
     for ch, info in manifest['channels'].items():
         if info.get('max_gap_s') and info.get('median_interval_s') and info['max_gap_s'] > 10 * info['median_interval_s'] and info['max_gap_s'] > .2:
@@ -490,7 +574,11 @@ def summarize(rundir):
         how_to_read=dict(
             peak='[Hz, variance share, nyquist Hz]; share<0.3 = no clear oscillation; near nyquist = maybe aliased',
             wire='steer_deg/wheel_rpm are per-unit wire values (unit frame, unit wheel sign); cmd vs state comparable directly',
-            cmd_rate_vs_rate='oscillation in cmd_rate (host-generated) vs only in rate (unit servo / mechanics)'),
+            cmd_rate_vs_rate='oscillation in cmd_rate (host-generated) vs only in rate (unit servo / mechanics)',
+            lidar='per wall: still-window medians before/after the segment. delta_d = change of perpendicular '
+                  'distance (- = moved toward the wall), dyaw = -change of wall normal (independent of ODOM and mount), '
+                  'delta_s_min/max = moves of the two supported wall ends (a real wall end moves by -travel). '
+                  'odom_predicted_* need lidar.mount_yaw_deg in the manifest.'),
         how_to_query=[f'python3 tools/linux/runlog.py query {rundir} u1_state --cols t,steer_rate_dps,wheel_rpm --t0 {segments[0]["t0"] if segments else 0} --t1 {(segments[0]["t0"] + 2) if segments else 2} --max-rows 200',
                       f'python3 tools/linux/runlog.py query {rundir} yaw_fb --agg --max-rows 100'])
     (rundir / 'summary.json').write_text(json.dumps(summary, indent=1, ensure_ascii=False) + '\n')
@@ -538,6 +626,8 @@ def main(argv=None):
     c.add_argument('--out', required=True)
     c.add_argument('--alignment')
     c.add_argument('--note', action='append')
+    c.add_argument('--lidar', help='lidar_wall_capture.py JSONL recorded during the run')
+    c.add_argument('--lidar-mount-yaw-deg', type=float, help='laser x axis relative to body +X (CCW); enables ODOM comparison')
     s = sub.add_parser('summary')
     s.add_argument('rundir')
     q = sub.add_parser('query')
@@ -550,7 +640,7 @@ def main(argv=None):
     q.add_argument('--agg', action='store_true')
     a = p.parse_args(argv)
     if a.cmd == 'convert':
-        out = convert(a.log, a.out, a.alignment, a.note)
+        out = convert(a.log, a.out, a.alignment, a.note, a.lidar, a.lidar_mount_yaw_deg)
         summary = json.loads((out / 'summary.json').read_text())
         print(f'{out}: {len(summary["segments"])} segments, {len(summary["warnings"])} warnings, '
               f'summary {(out / "summary.json").stat().st_size} B, raw {(out / "raw.jsonl.gz").stat().st_size} B')
