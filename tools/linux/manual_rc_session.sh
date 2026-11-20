@@ -18,5 +18,5 @@ sleep 2
 PYTHONPATH=tools/linux .venv/bin/python tools/linux/central_v2_dry_check.py "$run_dir/dry"
 
 exec .venv/bin/python tools/linux/canable_rc.py --central-v2 --central-v2-manual --manual-heading-profile "$profile" \
-    --run --units 1 2 3 --tag 4b498a81 --central-v2-wheel-rpm 20 \
+    --run --units 1 2 3 --tag 4b498a81 --central-v2-wheel-rpm 30 \
     --central-v2-spin-feedback --odom-yaw-sign -1 --output "$run_dir/manual.jsonl"
