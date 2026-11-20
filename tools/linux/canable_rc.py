@@ -410,6 +410,9 @@ def main():
     try:
         with path.open('x') as log_file:
             log=writer=AsyncWriter(log_file)
+            # Every decoded ODOM record (pose/counts/quality...) for offline localization analysis
+            # (tools/linux/odom_leg_analysis.py). AsyncWriter is a thread-safe queue.
+            if feed:feed.on_record=lambda r:writer.write(json.dumps(dict(odom_rec=r))+"\n")
             if trace:log=TimedLog(log,trace)
             link=Link(port,a.units,a.tag,log)
             if trace:trace.instrument_link(link)

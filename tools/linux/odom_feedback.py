@@ -101,6 +101,7 @@ class OdomFeed:
         self._thread = None
         self.error = None
         self.status = None
+        self.on_record = None   # optional callback(decoded record dict), runs on the reader thread
 
     def start(self):
         import serial  # only needed with real hardware
@@ -126,7 +127,10 @@ class OdomFeed:
 
     def feed(self, ident, payload, now):
         """Decode one CAN frame (also used by tests / log replay)."""
-        sample = pose_from_record(self.decoder.feed(ident, payload, now), now)
+        record = self.decoder.feed(ident, payload, now)
+        if record is not None and self.on_record is not None:
+            self.on_record(record)
+        sample = pose_from_record(record, now)
         if sample is not None:
             with self._lock:
                 self._latest = sample

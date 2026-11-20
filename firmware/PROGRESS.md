@@ -3866,3 +3866,8 @@ Host15テストPASS（正面120/0/-120、左右共通body角、120deg配列・ID
 - J301購読とID2稼働中SWDを同時に観測。3秒で中央はID1 STATE129件、ID2応答0。ID2 FDCAN1はFD+BRS設定・INIT=0・bus-offなし、ECRは前中後0x100（REC1/TEC0）、PSR 0x70f、送信失敗/受信FIFO喪失カウンタ無変化。購読がID2まで届いた証拠を得られず、J301からID2の枝線/端子/トランシーバを既知良好なID1側と比較する。励磁許可・電流指令は0、リセット/書込みなし。
 - J301 CAN再試験で全3基復帰。3秒のSTATEはID1/2/3で149/148/146件、最終STATEエラー0、中央総受信772/USB772・FIFO喪失/リング破棄0。ID2角+25.664度。励磁許可OFF・終了後stop、動作指令なし。疎通復帰の物理変更内容は未確認。
 - 2026-11-20追記（共通core化、ユーザー「すすめて」）: ユーザーからCANable→中央V2へ移行中・そのファームも作成中と共有。制御則を共通C++ core `central_firmware/src/control/yaw_feedback.{h,cpp}` へ移し（ヘディング保持/旋回PI/符号確認、ms整数時刻でwrap安全）、bridgeへ `rc_yaw_*` C ABI、Python側はwrapperのみ。`central_firmware/tests/yaw_feedback_test.cpp`（±符号・100ms遅延でのドリフト除去、発散ラッチ、stale/boot/idle、ms wrap、旋回slip補償上限、符号確認）追加。Cortex-M4F単体コンパイル警告なし1208B。`scripts/check.sh` がPython用 `build/canable-rc` の.soも再ビルドするよう修正（古い.soで試験が通る穴）。check全PASS、ADR追記。中央V2ファームへの組込みはCodexのファーム構成確定後。実機未試験。
+
+### 2026-11-20 Claude: オドメトリ1m信用度テストのツール（実施前）
+- ユーザー「自己位置推定の1m信用度テストをしたい」→ラジコン走行で実施、ツールを先に作る（中央V2 USBはCodex作業中）。
+- `tools/linux/odom_capture.py`（中央V2 USBの全ODOMレコードをJSONLへ、受信専用）、`OdomFeed.on_record` とrunnerログへの `odom_rec` 記録、`tools/linux/odom_leg_analysis.py`（停止区間規則を事前固定: 全輪±2count・2s以上、両端0.2s除外の中央値、300mm未満は統合。区間始点の機体座標での変位、距離誤差、yaw変化、直線からの最大ずれ、往復後の原点誤差、生countからの輪だけの推定との比較）。手順書 `docs/testing/ODOMETRY_1M_TRUST_TEST.md`。
+- 試験 `test_odom_leg_analysis.py`（合成ログ: +1%尺度の検出、30deg姿勢でも機体座標で評価、微調整の統合、1s停止は端点にしない、経路の膨らみ、世代変化の拒否、輪のみ純旋回の幾何）、`scripts/check.sh` 全PASS。実機記録なし。

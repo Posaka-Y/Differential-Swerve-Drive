@@ -4315,3 +4315,7 @@
 - `scripts/check.sh` 全PASS。実機走行・書込みなし。詳細はfirmware/PROGRESS.md同日節と `docs/communication/CANABLE_RC_V2_BENCH.md`。
 - 次: CANableと中央V2を同時接続し、低速で旋回→直進して効果を比較。
 - 2026-11-20追記: ユーザー了承で、yawフィードバック制御則を中央G474とmini PCで共有するC++ core（`central_firmware/src/control/yaw_feedback`）へ移行。Pythonはwrapperのみ、check全PASS、ADR追記。中央V2ファームへの組込みは、CANable→中央V2移行（作業中）の構成確定後。
+
+## 2026-11-20 Claude: オドメトリ1m信用度テストの準備
+- ラジコン走行で1m×5往復、区間ごとにメジャーで実距離を測って比べる手順とツールを用意（`docs/testing/ODOMETRY_1M_TRUST_TEST.md`）。端点の規則は事前固定（600mm確認の事後選定を避ける）。校正ではなく信頼度の確認。
+- 実施は、中央V2のUSB（Codex作業中）と駆動経路が使えるようになってから。
