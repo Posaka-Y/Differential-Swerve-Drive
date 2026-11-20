@@ -431,6 +431,8 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--central-v2',action='store_true',help='Use Central V2 USB float-test bridge; yaw correction is logged only')
     p.add_argument('--central-v2-manual',action='store_true',help='Supervised DualSense driving until Circle, E-stop or input loss')
+    p.add_argument('--manual-heading-profile',choices=('pi','rate-ff'),default='pi',
+                   help='Manual straight-travel heading controller (default: pi)')
     p.add_argument('--central-v2-spin-ab',nargs='?',const='A',choices=('A','B'),help='Compare left spins with and without correction, or resume trial B')
     p.add_argument('--central-v2-spin-auto',action='store_true',help='Run both left-spin trials automatically; DualSense Circle cuts the test')
     p.add_argument('--auto-plan',help='Automatic straight round trips from a plan JSON (tools/linux/auto_straight.py); the human presses Options to energize and supervises with Circle / E-stop')
@@ -462,6 +464,8 @@ def main():
     roundtrip = straight == 'roundtrip'
     manual = a.central_v2_manual
     operator_session = bool(straight or manual)
+    if a.manual_heading_profile != 'pi' and not manual:
+        p.error('--manual-heading-profile requires --central-v2-manual')
     if manual and (not a.central_v2 or not a.run or a.odom_yaw_sign != -1 or
                    straight or a.central_v2_spin_ab or auto):
         p.error('--central-v2-manual requires --central-v2 --run --odom-yaw-sign -1 without automatic modes')
@@ -500,6 +504,8 @@ def main():
     if a.central_v2:
         yawfb=YawFeedback(a.odom_yaw_sign if a.central_v2_spin_feedback or operator_session else None,
                           low_speed_spin=a.central_v2_spin_feedback, low_speed_hold=operator_session)
+        if manual and a.manual_heading_profile == 'rate-ff':
+            yawfb.set_hold_ext(rate_kr=1.5, ff_learn_per_s=0.5, ff_init=0.0)
     auto_straight=None;guard_sock=None;guard_latest=[None]
     if a.auto_plan:
         limits=Limits(front_stop_m=a.front_stop_m,max_rpm=a.central_v2_wheel_rpm)
@@ -570,7 +576,7 @@ def main():
                     else:
                         raise RuntimeError('No 2.5 second stationary ODOM start window')
                     if manual:
-                        test_event('manual_waiting_for_options')
+                        test_event('manual_waiting_for_options', heading_profile=a.manual_heading_profile)
                     else:
                         test_event('straight_waiting_for_options', direction=straight)
                 if a.central_v2 and a.run:
