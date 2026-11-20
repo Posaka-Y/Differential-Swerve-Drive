@@ -3,8 +3,7 @@ import struct
 import unittest
 import zlib
 
-from odom_feedback import (CENTRAL_RECORD, GYRO_USED, RPM_PER_RAD_S, STALE_S, HeadingHold, OdomFeed,
-                           SpinRate, YawSignCheck, central_records)
+from odom_feedback import CENTRAL_RECORD, GYRO_USED, STALE_S, OdomFeed, YawFeedback, central_records
 
 
 def pose_frames(seq, yaw_deg, rate_degps, *, boot=7, epoch=1, config=5, validity=0x3F, flags=GYRO_USED | 1 | 4):
@@ -65,156 +64,68 @@ class OdomFeedTest(unittest.TestCase):
 
 
 class Robot:
-    """Body yaw plant: actual CCW rate = true_sign * model rate + drift (deg/s)."""
+    """Body yaw plant: actual CCW rate = true_sign * model rate + drift (deg/s), via the real decoder."""
 
-    def __init__(self, true_sign=1, drift_degps=0.0):
+    def __init__(self, rpm_per_rad_s, true_sign=1, drift_degps=0.0):
         self.yaw = 0.0
+        self.k = rpm_per_rad_s
         self.true_sign = true_sign
         self.drift = drift_degps
         self.feed = OdomFeed('unused')
         self.seq = 0
 
     def step(self, now, dt, model_rpm):
-        rate = self.true_sign * math.degrees(model_rpm / RPM_PER_RAD_S) + self.drift
+        rate = self.true_sign * math.degrees(model_rpm / self.k) + self.drift
         self.yaw += rate * dt
         self.seq += 1
         feed_pose(self.feed, self.seq, now, self.yaw, rate)
         return self.feed.latest(now)
 
 
-def run_hold(robot, sign, seconds, travel=400.0, dt=.01):
-    hold = HeadingHold()
-    pose = None
-    yaw_rpm = 0.0
-    for i in range(int(seconds / dt)):
-        now = i * dt
-        pose = robot.step(now, dt, max(-.2 * travel, min(.2 * travel, yaw_rpm)))  # bridge clamp
-        yaw_rpm = hold.update(now, dt, travel, pose, sign)
-    return hold, yaw_rpm
+class YawFeedbackWrapperTest(unittest.TestCase):
+    """End-to-end through ctypes; the control law itself is tested in central_firmware/tests/yaw_feedback_test.cpp."""
 
+    def setUp(self):
+        self.y = YawFeedback()
 
-class HeadingHoldTest(unittest.TestCase):
-    def test_rejects_constant_yaw_drift(self):
-        robot = Robot(drift_degps=4.0)        # open loop: 4deg/s wander
-        hold, yaw_rpm = run_hold(robot, 1, 6.0)
-        self.assertFalse(hold.disabled)
-        self.assertLess(abs(robot.yaw), .3)   # PI removes the steady error
-        self.assertAlmostEqual(yaw_rpm, -math.radians(4.0) * RPM_PER_RAD_S, delta=2.0)
+    def tearDown(self):
+        self.y.close()
 
-    def test_negative_model_sign(self):
-        robot = Robot(true_sign=-1, drift_degps=-3.0)
-        hold, _ = run_hold(robot, -1, 6.0)
-        self.assertLess(abs(robot.yaw), .3)
+    def spin_until_confirmed(self, robot, rpm=-200):
+        for i in range(50):
+            pose = robot.step(i * .01, .01, rpm)
+            applied = self.y.spin(.01, rpm, abs(rpm), pose)
+            self.y.sign_update(i * .01, applied, abs(rpm), pose)
+        return self.y.status()
 
-    def test_wrong_sign_disables_instead_of_running_away(self):
-        robot = Robot(true_sign=-1, drift_degps=3.0)
-        hold = HeadingHold()
-        yaw_rpm, dt = 0.0, .01
-        for i in range(2000):
-            pose = robot.step(i * dt, dt, max(-80, min(80, yaw_rpm)))
-            yaw_rpm = hold.update(i * dt, dt, 400, pose, 1)
-            if hold.disabled:
-                break
-        self.assertTrue(hold.disabled)
-        self.assertEqual(yaw_rpm, 0.0)
-        self.assertLess(abs(robot.yaw), HeadingHold.DIVERGE_DEG + 1)   # gave up at the threshold
-        self.assertLess(i * dt, 3.0)
+    def test_loops_off_until_spin_confirms_sign_then_hold_removes_drift(self):
+        robot = Robot(self.y.rpm_per_rad_s, true_sign=-1, drift_degps=4.0)
+        self.assertEqual(self.y.hold(0, .01, 400, robot.step(0, .01, 0)), 0.0)    # sign unknown
+        self.assertEqual(self.spin_until_confirmed(robot)['effective_sign'], -1)
+        robot.yaw = 0.0
+        out = 0.0
+        for i in range(800):
+            now = 1 + i * .01
+            out = self.y.hold(now, .01, 400, robot.step(now, .01, max(-80, min(80, out))))
+        self.assertTrue(self.y.hold_last['active'])
+        self.assertLess(abs(robot.yaw - self.y.hold_last['target_deg']), .3)
+        self.assertFalse(self.y.status()['hold_disabled'])
 
-    def test_unknown_sign_or_no_travel_gives_no_correction(self):
-        robot = Robot(drift_degps=4.0)
-        hold, yaw_rpm = run_hold(robot, None, 2.0)
-        self.assertEqual(yaw_rpm, 0.0)
-        hold = HeadingHold()
-        pose = robot.step(0, .01, 0)
-        self.assertEqual(hold.update(0, .01, 10.0, pose, 1), 0.0)
+    def test_verified_sign_contradicted_latches_off(self):
+        self.y.close()
+        self.y = YawFeedback(verified_sign=1)
+        robot = Robot(self.y.rpm_per_rad_s, true_sign=-1)
+        st = self.spin_until_confirmed(robot)
+        self.assertTrue(st['sign_failed'])
+        self.assertIsNone(st['effective_sign'])
+        self.assertEqual(self.y.spin(.01, 300, 300, robot.step(1, .01, 300)), 300)
 
-    def test_stale_pose_holds_target_without_correction(self):
-        hold = HeadingHold()
-        robot = Robot()
-        pose = robot.step(0, .01, 0)
-        hold.update(0, .01, 400, pose, 1)
-        target = hold.target
-        self.assertEqual(hold.update(.02, .01, 400, None, 1), 0.0)
-        self.assertEqual(hold.target, target)
-
-    def test_target_released_after_stop_and_reacquired(self):
-        hold = HeadingHold()
-        robot = Robot()
-        robot.yaw = 30
-        hold.update(0, .01, 400, robot.step(0, .01, 0), 1)
-        self.assertAlmostEqual(hold.target[0], 30, delta=.01)
-        hold.update(.1, .01, 0, None, 1)
-        hold.update(.3, .01, 0, None, 1)       # brief stop keeps the target
-        self.assertIsNotNone(hold.target)
-        hold.update(.7, .01, 0, None, 1)       # 0.6s idle releases it
-        self.assertIsNone(hold.target)
-        robot.yaw = 90
-        hold.update(.8, .01, 400, robot.step(.8, .01, 0), 1)
-        self.assertAlmostEqual(hold.target[0], 90, delta=.01)
-
-    def test_new_odom_boot_recaptures(self):
-        hold = HeadingHold()
-        f = OdomFeed('unused')
-        feed_pose(f, 1, 0, 50, 0)
-        hold.update(0, .01, 400, f.latest(0), 1)
-        feed_pose(f, 1, .01, 0, 0, boot=8)     # F405 rebooted: pose restarts at 0
-        self.assertEqual(hold.update(.01, .01, 400, f.latest(.01), 1), 0.0)
-        self.assertEqual(hold.target[1][0], 8)
-
-
-class SpinRateTest(unittest.TestCase):
-    def test_compensates_slip_within_limit(self):
-        spin = SpinRate()
-        f = OdomFeed('unused')
-        ref = 300.0
-        out = ref
-        for i in range(300):
-            actual = .85 * out                  # 15% rotational slip
-            feed_pose(f, i + 1, i * .01, 0, math.degrees(actual / RPM_PER_RAD_S))
-            out = spin.update(.01, ref, out, f.latest(i * .01), 1)
-        self.assertAlmostEqual(.85 * out, ref, delta=3)
-        self.assertLessEqual(out, ref * 1.3 + 1e-6)
-
-    def test_correction_is_bounded_and_off_until_moving(self):
-        spin = SpinRate()
-        f = OdomFeed('unused')
-        feed_pose(f, 1, 0, 0, 0)               # robot not rotating at all (stuck)
-        self.assertEqual(spin.update(.01, 300, 0, f.latest(0), 1), 300)   # posture not reached
-        for i in range(500):
-            feed_pose(f, i + 2, i * .01, 0, 0)
-            out = spin.update(.01, 300, 300, f.latest(i * .01), 1)
-        self.assertAlmostEqual(out, 390, delta=1e-6)
-        self.assertEqual(spin.update(.01, 300, 300, None, 1), 300)        # stale -> open loop
-        self.assertEqual(spin.update(.01, 300, 300, f.latest(4.99), None), 300)
-
-
-class YawSignCheckTest(unittest.TestCase):
-    def pose(self, rate):
-        f = OdomFeed('unused')
-        feed_pose(f, 1, 0, 0, rate)
-        return f.latest(0)
-
-    def test_confirms_observed_sign(self):
-        for true_sign in (1, -1):
-            c = YawSignCheck()
-            for i in range(40):
-                c.update(i * .01, -200, 200, self.pose(true_sign * -60))
-            self.assertEqual(c.sign, true_sign)
-            self.assertTrue(c.confirmed)
-
-    def test_needs_real_rotation(self):
-        c = YawSignCheck()
-        for i in range(100):
-            c.update(i * .01, 200, 50, self.pose(60))   # wheels not running yet
-            c.update(i * .01, 200, 200, self.pose(2))   # no measurable rotation
-        self.assertIsNone(c.sign)
-
-    def test_verified_sign_mismatch_disables(self):
-        c = YawSignCheck(verified_sign=1)
-        for i in range(40):
-            c.update(i * .01, 200, 200, self.pose(-60))
-        self.assertTrue(c.failed)
-        self.assertFalse(c.confirmed)
+    def test_stale_pose_is_open_loop(self):
+        self.y.close()
+        self.y = YawFeedback(verified_sign=1)
+        self.assertEqual(self.y.spin(.01, 300, 300, None), 300)
+        self.assertEqual(self.y.hold(0, .01, 400, None), 0.0)
+        self.assertFalse(self.y.spin_last['active'])
 
 
 if __name__ == '__main__':

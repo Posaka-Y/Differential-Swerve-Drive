@@ -2,6 +2,7 @@
 #include "control/operation_controller.h"
 #include "control/swerve_coordinator.h"
 #include "control/steer_trajectory.h"
+#include "control/yaw_feedback.h"
 #include <cmath>
 using namespace dsd::central;
 struct RcBridge {
@@ -246,6 +247,50 @@ int rc_spin_targets(void *context,float wheel_rpm,const float heading[3],uint32_
         out[4*j+2]=p.steer[j].accel_deg_per_s2;out[4*j+3]=p.wheel[j];
     }
     return 1;
+}
+
+// ODOM yaw feedback (shared core control/yaw_feedback). One context per run.
+struct RcYawFeedback {
+    YawFeedbackConfig config=default_yaw_feedback_config();
+    YawSignState sign;HeadingHoldState hold;SpinRateState spin;
+};
+namespace {
+YawPose make_pose(uint32_t valid,float yaw,float rate,uint64_t boot,uint32_t epoch,uint32_t config){
+    YawPose p;p.valid=valid!=0;p.yaw_deg=yaw;p.yaw_rate_deg_s=rate;p.boot=boot;p.epoch=epoch;p.config=config;return p;
+}
+int current_sign(const RcYawFeedback &y){return yaw_sign_confirmed(y.sign)?y.sign.sign:0;}
+}
+void *rc_yaw_create(int verified_sign){
+    auto y=new RcYawFeedback();reset_yaw_sign(&y->sign,verified_sign);reset_heading_hold(&y->hold);reset_spin_rate(&y->spin);return y;
+}
+void rc_yaw_destroy(void *context){delete static_cast<RcYawFeedback*>(context);}
+float rc_yaw_rpm_per_rad_s(void *context){return static_cast<RcYawFeedback*>(context)->config.rpm_per_rad_s;}
+// status[0]=sign (0 unknown) [1]=sign failed [2]=hold disabled [3]=effective sign used by the loops
+void rc_yaw_status(void *context,int32_t status[4]){
+    auto &y=*static_cast<RcYawFeedback*>(context);
+    status[0]=y.sign.sign;status[1]=y.sign.failed;status[2]=y.hold.disabled;status[3]=current_sign(y);
+}
+void rc_yaw_sign_update(void *context,uint32_t now_ms,float applied_rpm,float slowest_rpm,
+                        uint32_t valid,float rate_deg_s){
+    auto &y=*static_cast<RcYawFeedback*>(context);
+    update_yaw_sign(y.config,&y.sign,now_ms,applied_rpm,slowest_rpm,make_pose(valid,0,rate_deg_s,0,0,0));
+}
+void rc_yaw_hold_release(void *context){release_heading_hold(&static_cast<RcYawFeedback*>(context)->hold);}
+// diag[0]=active [1]=target_deg [2]=error_deg [3]=rate_rad_s
+float rc_yaw_hold(void *context,uint32_t now_ms,float dt,float travel_rpm,uint32_t valid,float yaw_deg,
+                  float rate_deg_s,uint64_t boot,uint32_t epoch,uint32_t config,float diag[4]){
+    auto &y=*static_cast<RcYawFeedback*>(context);
+    const float out=step_heading_hold(y.config,&y.hold,now_ms,dt,travel_rpm,
+                                      make_pose(valid,yaw_deg,rate_deg_s,boot,epoch,config),current_sign(y));
+    diag[0]=y.hold.active;diag[1]=y.hold.has_target?y.hold.target_deg:NAN;diag[2]=y.hold.error_deg;diag[3]=y.hold.rate_rad_s;
+    return out;
+}
+// diag[0]=active [1]=measured_rpm [2]=correction_rpm
+float rc_yaw_spin(void *context,float dt,float reference_rpm,float slowest_rpm,uint32_t valid,float rate_deg_s,float diag[3]){
+    auto &y=*static_cast<RcYawFeedback*>(context);
+    const float out=step_spin_rate(y.config,&y.spin,dt,reference_rpm,slowest_rpm,make_pose(valid,0,rate_deg_s,0,0,0),current_sign(y));
+    diag[0]=y.spin.active;diag[1]=y.spin.measured_rpm;diag[2]=y.spin.correction_rpm;
+    return out;
 }
 
 }

@@ -179,6 +179,7 @@
 | 高速ステア調整の実用合格基準 | **unit 1浮上状態の応答優先commissioningは、全試行で安全停止なし、目標±2deg初回到達0.50s以下、overshoot 20deg以下、終端誤差1deg以下を使う(2026-07-31、旧8degからユーザー方針で緩和)。** 厳格なovershoot 4deg/settle 0.9sは診断列として残す。20deg基準は接地3輪へ流用せず車体横振れを含め再設定する。`MOTION_SETTLED`自体と中央の全輪到着確認は廃止しない |
 | ユニット内ステアrate rampの責務 | **G474の`steer_accel_rpm_per_s`は通常軌道生成ではなく、中央指令異常・legacy senderに対する最終hard guardとする(2026-07-31)。** boot既定600rpm/sは安全な単体起動用に維持し、runtime上限は4000rpm/s。通常運転では中央profileの最大加速度より十分高く設定して二重rampを避ける |
 | 負荷適応制御の発展順序 | **現行mode PIを土台に、FF強化→摩擦補償→mode-space DOB→状態推定→必要時MPCの順で進める(2026-07-09)。** G474は1kHz局所ロバスト制御(PI+FF+DOB)と安全ガードに集中し、3輪協調・制約最適化・MPC候補はTeensy/mini PC側へ置く。詳細は `docs/control/LOAD_ADAPTIVE_CONTROL_ROADMAP.md` |
+| 手動操作のyawフィードバックcore | **2026-11-20ユーザー承認:** ヘディング保持・旋回角速度PI・yaw符号自己確認は共通C++ core `central_firmware/src/control/yaw_feedback.{h,cpp}`（C++11、動的確保なし、時刻ms整数）に一本化し、mini PCはbridge経由で呼ぶだけ、中央G474ファームも同じcoreを使う。入力はF405 ODOM_STATEのgyro融合pose。stale/invalid時は補正0の開ループで、運転許可・停止条件に関与しない。符号確認前は補正しない。中央V2への組込み・実機走行は未実施。 |
 
 ## 差動ステアユニットの抽象化
 

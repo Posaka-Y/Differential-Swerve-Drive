@@ -7,20 +7,12 @@ actuator commands and never grants permission: on stale/invalid/changed-boot
 data it returns no correction and the runner falls back to the open-loop
 behaviour it had before.
 
-Two loops, both in the body yaw domain (CCW positive, same as ODOM_STATE):
-- HeadingHold: while travelling in parallel steer without a spin request,
-  holds the yaw captured when travel started (straightness).
-- SpinRate: in-place spin follows the stick yaw-rate request using the
-  measured yaw rate (PI on top of the open-loop wheel speed).
-
-Sign safety: the spin heading model may be 180deg off (robot spins the other
-way, see canable_rc.spin_headings), which would turn either loop into
-positive feedback. YawSignCheck confirms the sign from the first spin that
-actually rotates; the loops stay off until confirmed (or the operator passes
-a verified sign), and any confirmed disagreement disables feedback for the
-session. HeadingHold additionally gives up if the error keeps growing while
-its correction is saturated.
+The control law (heading hold, spin-rate PI, yaw sign self-check) is the
+shared C++ core central_firmware/src/control/yaw_feedback.cpp, the same code
+the central MCU will run; YawFeedback here is only its ctypes wrapper. This
+file owns transport/decoding only.
 """
+import ctypes as ct
 import json
 import math
 import struct
@@ -33,11 +25,6 @@ from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'odom'))
 from sensor_v2 import Decoder  # noqa: E402  (verbatim copy of origin/main tools/odom)
-
-# Tangential wheel rpm produced by 1 rad/s of body rotation.
-MODULE_RADIUS_M = 0.250
-WHEEL_RADIUS_M = 0.0325
-RPM_PER_RAD_S = MODULE_RADIUS_M / WHEEL_RADIUS_M * 60.0 / (2.0 * math.pi)
 
 POSE_ID = 0x304
 YAW_VALID = 1 << 2
@@ -164,140 +151,75 @@ class OdomFeed:
                 link.close()
 
 
-def wrap_deg(a):
-    return (a + 180.0) % 360.0 - 180.0
+LIB_PATH = Path(__file__).resolve().parents[2] / 'central_firmware/build/canable-rc/libcanable_rc_bridge.so'
 
 
-class YawSignCheck:
-    """Confirms that +tangential rpm (CCW in the spin model) rotates the body CCW.
+def load_lib(path=LIB_PATH):
+    lib = ct.CDLL(str(path))
+    lib.rc_yaw_create.argtypes = [ct.c_int]; lib.rc_yaw_create.restype = ct.c_void_p
+    lib.rc_yaw_destroy.argtypes = [ct.c_void_p]
+    lib.rc_yaw_rpm_per_rad_s.argtypes = [ct.c_void_p]; lib.rc_yaw_rpm_per_rad_s.restype = ct.c_float
+    lib.rc_yaw_status.argtypes = [ct.c_void_p, ct.POINTER(ct.c_int32)]
+    lib.rc_yaw_sign_update.argtypes = [ct.c_void_p, ct.c_uint32, ct.c_float, ct.c_float, ct.c_uint32, ct.c_float]
+    lib.rc_yaw_hold_release.argtypes = [ct.c_void_p]
+    lib.rc_yaw_hold.argtypes = [ct.c_void_p, ct.c_uint32, ct.c_float, ct.c_float, ct.c_uint32, ct.c_float, ct.c_float,
+                                ct.c_uint64, ct.c_uint32, ct.c_uint32, ct.POINTER(ct.c_float)]
+    lib.rc_yaw_hold.restype = ct.c_float
+    lib.rc_yaw_spin.argtypes = [ct.c_void_p, ct.c_float, ct.c_float, ct.c_float, ct.c_uint32, ct.c_float, ct.POINTER(ct.c_float)]
+    lib.rc_yaw_spin.restype = ct.c_float
+    return lib
 
-    Needs a commanded spin of >= MIN_RPM with the wheels actually running for
-    HOLD_S and a measured rate of >= MIN_RATE in either direction.
+
+def _ms(now_s):
+    return int(round(now_s * 1000)) & 0xFFFFFFFF
+
+
+class YawFeedback:
+    """ctypes wrapper of the shared core (one context per run).
+
+    Model rpm = tangential wheel speed of the spin model (+CCW under the radial
+    posture model). The loops stay off until the yaw sign is confirmed by the
+    first real spin (or verified_sign is given); a contradiction or a heading
+    divergence latches them off for the session.
     """
-    MIN_RPM = 60.0
-    MIN_RATE_DEGPS = 15.0
-    HOLD_S = 0.3
 
-    def __init__(self, verified_sign=None):
-        self.sign = verified_sign      # +1/-1 once known, None while unknown
-        self.failed = False
-        self._agree_since = None
-        self._disagree_since = None
+    def __init__(self, verified_sign=None, lib=None):
+        self.lib = lib or load_lib()
+        self.ctx = self.lib.rc_yaw_create(int(verified_sign or 0))
+        self.rpm_per_rad_s = self.lib.rc_yaw_rpm_per_rad_s(self.ctx)
+        self.hold_last = {}
+        self.spin_last = {}
 
-    @property
-    def confirmed(self):
-        return self.sign is not None and not self.failed
+    def close(self):
+        if self.ctx:
+            self.lib.rc_yaw_destroy(self.ctx)
+            self.ctx = None
 
-    def update(self, now, applied_rpm, wheel_rpm_abs_min, pose: Optional[PoseSample]):
-        """applied_rpm: tangential command (+CCW). wheel_rpm_abs_min: slowest |wheel| feedback."""
-        if self.failed or pose is None or abs(applied_rpm) < self.MIN_RPM or wheel_rpm_abs_min < 0.5 * abs(applied_rpm):
-            self._agree_since = self._disagree_since = None
-            return
-        if abs(pose.yaw_rate_degps) < self.MIN_RATE_DEGPS:
-            return
-        observed = 1 if applied_rpm * pose.yaw_rate_degps > 0 else -1
-        expected = self.sign if self.sign is not None else observed
-        if observed == expected:
-            self._disagree_since = None
-            self._agree_since = self._agree_since if self._agree_since is not None else now
-            if self.sign is None and now - self._agree_since >= self.HOLD_S:
-                self.sign = observed
-        else:
-            self._agree_since = None
-            self._disagree_since = self._disagree_since if self._disagree_since is not None else now
-            if now - self._disagree_since >= self.HOLD_S:
-                self.failed = True
+    def status(self):
+        s = (ct.c_int32 * 4)()
+        self.lib.rc_yaw_status(self.ctx, s)
+        return dict(sign=s[0] or None, sign_failed=bool(s[1]), hold_disabled=bool(s[2]), effective_sign=s[3] or None)
 
+    def sign_update(self, now_s, applied_rpm, slowest_rpm, pose: Optional[PoseSample]):
+        self.lib.rc_yaw_sign_update(self.ctx, _ms(now_s), applied_rpm, slowest_rpm, pose is not None,
+                                    pose.yaw_rate_degps if pose else 0.0)
 
-class HeadingHold:
-    """PI on body yaw while travelling in parallel steer.
+    def hold_release(self):
+        self.lib.rc_yaw_hold_release(self.ctx)
 
-    Output is the tangential yaw rpm (+CCW) for rc_parallel_yaw_targets, which
-    itself limits it to 20% of travel. Engages above MIN_TRAVEL_RPM, keeps the
-    held yaw through brief stops (RELEASE_S), recaptures after spin.
-    """
-    KP = 3.0              # 1/s : 5deg error -> 0.26 rad/s
-    KI = 1.0              # 1/s^2
-    MAX_RATE = 0.8        # rad/s
-    MIN_TRAVEL_RPM = 40.0
-    RELEASE_S = 0.5
-    DIVERGE_DEG = 25.0
+    def hold(self, now_s, dt, travel_rpm, pose: Optional[PoseSample]):
+        d = (ct.c_float * 4)()
+        g = pose.generation if pose else (0, 0, 0)
+        out = self.lib.rc_yaw_hold(self.ctx, _ms(now_s), dt, travel_rpm, pose is not None,
+                                   pose.yaw_deg if pose else 0.0, pose.yaw_rate_degps if pose else 0.0,
+                                   g[0], g[1], g[2], d)
+        self.hold_last = dict(active=bool(d[0]), target_deg=None if math.isnan(d[1]) else round(d[1], 3),
+                              error_deg=round(d[2], 3), rate_rad_s=round(d[3], 4))
+        return out
 
-    def __init__(self):
-        self.target = None
-        self.integral = 0.0
-        self._idle_since = None
-        self.disabled = False
-        self.last = {}
-
-    def reset(self):
-        self.target = None
-        self.integral = 0.0
-        self._idle_since = None
-
-    def update(self, now, dt, travel_rpm, pose: Optional[PoseSample], sign: Optional[int]):
-        self.last = dict(active=False)
-        if self.disabled or sign is None:
-            self.reset()
-            return 0.0
-        if abs(travel_rpm) < self.MIN_TRAVEL_RPM:
-            if self._idle_since is None:
-                self._idle_since = now
-            if now - self._idle_since >= self.RELEASE_S:
-                self.reset()
-            return 0.0
-        self._idle_since = None
-        if pose is None:
-            # Keep the target (short dropout), stop correcting; no integration on stale data.
-            return 0.0
-        if self.target is None or self.target[1] != pose.generation:
-            self.target = (pose.yaw_deg, pose.generation)
-            self.integral = 0.0
-        error = math.radians(wrap_deg(self.target[0] - pose.yaw_deg))
-        if abs(math.degrees(error)) >= self.DIVERGE_DEG:
-            self.disabled = True
-            self.reset()
-            self.last = dict(active=False, disabled='diverged')
-            return 0.0
-        rate = self.KP * error + self.KI * self.integral
-        limit = min(self.MAX_RATE, 0.2 * abs(travel_rpm) / RPM_PER_RAD_S)
-        if abs(rate) < limit:
-            self.integral += error * dt     # conditional integration = anti-windup
-        rate = max(-limit, min(limit, rate))
-        self.last = dict(active=True, target_deg=round(self.target[0], 3), error_deg=round(math.degrees(error), 3),
-                         rate_rad_s=round(rate, 4))
-        return sign * rate * RPM_PER_RAD_S
-
-
-class SpinRate:
-    """PI on yaw rate for in-place spin; returns the corrected tangential rpm (+CCW)."""
-    KP = 0.6              # rpm per rpm-equivalent of rate error
-    KI = 3.0              # 1/s
-    MAX_CORRECTION = 0.3  # fraction of |reference|
-    MIN_RPM = 30.0
-
-    def __init__(self):
-        self.integral = 0.0
-        self._dir = 0
-        self.last = {}
-
-    def update(self, dt, reference_rpm, wheel_rpm_abs_min, pose: Optional[PoseSample], sign: Optional[int]):
-        self.last = dict(active=False)
-        direction = (reference_rpm > 0) - (reference_rpm < 0)
-        if direction != self._dir or abs(reference_rpm) < self.MIN_RPM:
-            self.integral = 0.0
-        self._dir = direction
-        if sign is None or pose is None or abs(reference_rpm) < self.MIN_RPM:
-            return reference_rpm
-        # Posture not reached yet (bridge still holding wheels): no integration.
-        if wheel_rpm_abs_min < 0.5 * abs(reference_rpm):
-            return reference_rpm
-        measured_rpm = sign * math.radians(pose.yaw_rate_degps) * RPM_PER_RAD_S
-        error = reference_rpm - measured_rpm
-        limit = self.MAX_CORRECTION * abs(reference_rpm)
-        correction = self.KP * error + self.KI * self.integral
-        if abs(correction) < limit:
-            self.integral += error * dt
-        correction = max(-limit, min(limit, correction))
-        self.last = dict(active=True, measured_rpm=round(measured_rpm, 1), correction_rpm=round(correction, 1))
-        return reference_rpm + correction
+    def spin(self, dt, reference_rpm, slowest_rpm, pose: Optional[PoseSample]):
+        d = (ct.c_float * 3)()
+        out = self.lib.rc_yaw_spin(self.ctx, dt, reference_rpm, slowest_rpm, pose is not None,
+                                   pose.yaw_rate_degps if pose else 0.0, d)
+        self.spin_last = dict(active=bool(d[0]), measured_rpm=round(d[1], 1), correction_rpm=round(d[2], 1))
+        return out

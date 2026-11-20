@@ -4314,3 +4314,4 @@
 - 中央V2デバッグ（Codex）と干渉しないよう、PC側だけで実装。F405 config5のpose 0x304を中央V2 USB経由で受け、直進時のヘディング保持と旋回角速度の閉ループを追加（`--odom-feedback`、既定OFF）。旋回モデルの符号は最初の旋回で自動確認するまで補正しない、発散/逆符号ならセッション中OFF、ODOM途絶時は従来の開ループ。
 - `scripts/check.sh` 全PASS。実機走行・書込みなし。詳細はfirmware/PROGRESS.md同日節と `docs/communication/CANABLE_RC_V2_BENCH.md`。
 - 次: CANableと中央V2を同時接続し、低速で旋回→直進して効果を比較。
+- 2026-11-20追記: ユーザー了承で、yawフィードバック制御則を中央G474とmini PCで共有するC++ core（`central_firmware/src/control/yaw_feedback`）へ移行。Pythonはwrapperのみ、check全PASS、ADR追記。中央V2ファームへの組込みは、CANable→中央V2移行（作業中）の構成確定後。

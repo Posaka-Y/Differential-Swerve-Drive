@@ -27,7 +27,10 @@ central() {
   # shellcheck disable=SC2086
   cmake -S "$root/central_firmware" -B "$root/central_firmware/build/host-check" $generator >/dev/null &&
   cmake --build "$root/central_firmware/build/host-check" &&
-  ctest --test-dir "$root/central_firmware/build/host-check" --output-on-failure
+  ctest --test-dir "$root/central_firmware/build/host-check" --output-on-failure &&
+  # The Python runner/tests load this exact library; rebuild it so they never test a stale .so.
+  cmake -S "$root/central_firmware" -B "$root/central_firmware/build/canable-rc" $generator >/dev/null &&
+  cmake --build "$root/central_firmware/build/canable-rc" --target canable_rc_bridge
 }
 python_tests() {
   (cd "$root/tools/linux" && "$python" -m unittest test_canable_rc test_dualsense_control test_rc_timing test_analyze_rc_units test_odom_feedback)
