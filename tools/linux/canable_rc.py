@@ -135,7 +135,7 @@ class HighSpeedForwardRamp:
             self.alignment.update(tick, steer_deg, deadman=True, neutral=True)
             if not self.alignment.done:
                 return 0.0
-        self.wheel_rpm = min(demand, self.wheel_rpm + 300.0 * dt)
+        self.wheel_rpm = min(demand, self.wheel_rpm + 400.0 * dt)
         return self.wheel_rpm
 
 
