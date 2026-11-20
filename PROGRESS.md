@@ -4308,3 +4308,4 @@
 - ユーザーから中央基板組込みの報告を受け、mini PCでUSB機器とCANインターフェースの列挙を確認。USB CDCで見えたのはHokuyo LiDARのみ。Teensy、USB-CANアダプタ、SocketCANインターフェースは検出されず、実機の受信・状態読戻しは未実施。
 - 設計上はコイル許可信号と非常停止ループを監視できる。中央基板に主接点専用入力はなく、駆動側C620応答は補助診断。詳細は [中央基板要件](docs/electrical/CENTRAL_BOARD_REQUIREMENTS.md) と [USBモニター仕様](docs/communication/TEENSY_USB_MONITOR_V1.md)。
 - 次はTeensyの制御電源とmini PCまでのデータUSB接続を確認。認識後にFlash識別を読み、現行版で取得可能なCAN1（ODOM）・CAN2（LED）・CAN3（駆動3基）とコイル許可・非常停止入力を観測する。今回は駆動・励磁指令の送信や書込みは行っていない。
+- 同日訂正: 現物の中央はユーザー確認でSTM32G474REのCANハブに変更済み。mini PCでSTMのUSB DFU（0483:df11）を認識。上記Teensy向け監視仕様・ピン割当は旧構成。現checkoutの中央回路図と `01_Central_CAN_Hub.zip` の製造記録も旧Teensy版。新ハブの回路図・ファームの所在確認待ち。DFUではCAN・コンタクタの状態読戻しは未実施、Flash書込みなし。
