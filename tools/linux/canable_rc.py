@@ -30,8 +30,8 @@ STATE = struct.Struct('<QQQIIIiiiiiHHI')
 class SpeedLimiter:
     """Command limit: D-pad right +10%, left -10% per new press (10-100%, start 20%).
     Keys already held at connection do not change it."""
-    def __init__(self):
-        self.percent = 20
+    def __init__(self, initial_percent=20):
+        self.percent = initial_percent
         self.released = False
     def update(self, connected, dpad_x):
         if not connected:
@@ -42,6 +42,9 @@ class SpeedLimiter:
             self.percent = max(10, min(100, self.percent + (10 if dpad_x > 0 else -10)))
             self.released = False
         return self.percent / 100.0
+
+    def wheel_limit_rpm(self, full_scale_rpm):
+        return full_scale_rpm * self.percent / 100.0
 
 WHEEL_MAX_RPM = 469.0 * 32.0 / 11.0
 LINEAR_MAX_MPS = WHEEL_MAX_RPM * 2.0 * math.pi * .0325 / 60.0
@@ -514,7 +517,7 @@ def main():
             try:guard_latest[0]=json.loads(guard_sock.recv(4096))
             except BlockingIOError:break
         return guard_latest[0]
-    reader=PolledReader();limiter=SpeedLimiter();boot=next_boot();bridge=Bridge(boot)
+    reader=PolledReader();limiter=SpeedLimiter(initial_percent=50 if manual else 20);boot=next_boot();bridge=Bridge(boot)
     trace=TimingTrace() if a.timing_output else None
     console=AsyncWriter(sys.stdout,flush_each=True)
     def emit_line(text,flush=True):console.write(text+'\n')
@@ -648,7 +651,10 @@ def main():
                         if a.run and (not snap.connected or not estop_ok or (power_seen and not motor_en)):
                             raise RuntimeError("Central V2 power, E-stop or controller lost")
                     old_percent=limiter.percent;speed_scale=limiter.update(snap.connected,snap.dpad_x)
-                    if a.central_v2:speed_scale=min(speed_scale,a.central_v2_wheel_rpm/WHEEL_MAX_RPM)
+                    if manual:
+                        speed_scale = limiter.wheel_limit_rpm(a.central_v2_wheel_rpm) / WHEEL_MAX_RPM
+                    elif a.central_v2:
+                        speed_scale = min(speed_scale, a.central_v2_wheel_rpm / WHEEL_MAX_RPM)
                     if limiter.percent!=old_percent:
                         event=dict(event="speed_limit",percent=limiter.percent,wheel_limit_rpm=round(WHEEL_MAX_RPM*speed_scale))
                         emit(json.dumps(event),flush=True);log.write(json.dumps(event)+"\n")
@@ -781,7 +787,7 @@ def main():
                                     yawfb.sign_update(tick,spin_rpm,slowest,pose)
                                 correction=yawfb.spin(dt,spin_rpm,slowest,pose)
                                 if a.central_v2_spin_feedback:
-                                    cap=a.central_v2_wheel_rpm
+                                    cap=WHEEL_MAX_RPM*speed_scale if manual else a.central_v2_wheel_rpm
                                     if ab_phase != 'A':
                                         applied=max(-cap,min(cap,correction))
                                     yawfb.spin_last.update(reference_rpm=spin_rpm, applied_rpm=applied)

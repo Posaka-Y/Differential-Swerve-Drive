@@ -80,6 +80,17 @@ class RcTest(unittest.TestCase):
   for row in out:
    self.assertGreater(row[3],1300)
    self.assertLessEqual(row[3],WHEEL_MAX_RPM+.01)
+ def test_manual_dpad_changes_real_travel_and_spin_limit(self):
+  s = SpeedLimiter(initial_percent=50)
+  self.assertEqual(s.wheel_limit_rpm(20), 10)
+  s.update(True, 0)
+  s.update(True, 1)
+  self.assertEqual(s.wheel_limit_rpm(20), 12)
+  self.assertEqual(spin_reference_rpm(-1, s.wheel_limit_rpm(20), central_v2=True), -12)
+  s.update(True, 0)
+  s.update(True, -1)
+  self.assertEqual(s.wheel_limit_rpm(20), 10)
+
  def test_dpad_steps_require_release_and_bound_both_ends(self):
   # D-pad right (+1) raises, left (-1) lowers.
   s=SpeedLimiter();self.assertEqual(s.update(True,1),.2)
