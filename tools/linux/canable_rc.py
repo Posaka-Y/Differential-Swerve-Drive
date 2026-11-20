@@ -79,6 +79,17 @@ def limit_wheel_targets(targets, cap_rpm):
     return [[angle, rate, accel, wheel * scale] for angle, rate, accel, wheel in targets]
 
 
+def high_speed_parallel_input(wheel, angle, measured_wheels, previous_targets):
+    """Reduce speed before applying an angled command above the proven range."""
+    if wheel < 0:
+        wheel = max(-600.0, wheel)
+    if angle:
+        wheel = min(600.0, wheel)
+        if max(map(abs, (*measured_wheels, *(row[3] for row in previous_targets)))) > 600:
+            angle = 0.0
+    return wheel, angle
+
+
 class StartSteeringAlignment:
     """Hold drive at zero while the first neutral R1 press aligns all three wheels."""
 
@@ -574,8 +585,6 @@ def main():
     wheel_cap_max = 1200 if manual else 40
     if not 0 < a.central_v2_wheel_rpm <= wheel_cap_max:
         p.error(f'--central-v2-wheel-rpm must be in (0, {wheel_cap_max}]')
-    if a.central_v2_wheel_rpm > 600 and not a.manual_top_speed:
-        p.error('Speeds above 600 rpm require the forward-only top-speed measurement mode')
     high_speed_manual = manual and a.central_v2_wheel_rpm > 40
     top_speed = TopSpeedRun() if a.manual_top_speed else None
     initial_steering = StartSteeringAlignment() if manual else None
@@ -900,10 +909,10 @@ def main():
                             pose=feed.latest(tick) if feed else None
                         slowest=min(abs(feedback[2+u]) for u in a.units)
                         if mode=='spin':
-                            spin_cap = min(30.0, WHEEL_MAX_RPM * speed_scale) if high_speed_manual else WHEEL_MAX_RPM * speed_scale
+                            spin_cap = min(45.0, WHEEL_MAX_RPM * speed_scale) if manual else WHEEL_MAX_RPM * speed_scale
                             spin_rpm=spin_reference_rpm(
                                 snap.right_x,spin_cap,central_v2=a.central_v2
-                            ) if go else 0.0  # small Y ignored while spinning
+                            ) if go and drive_mode.pending != 'parallel' else 0.0  # small Y ignored while spinning
                             applied=spin_rpm
                             if (ab_phase in ('A','B') and ab_rotation_at is None and
                                 spin_rpm<=-8 and slowest>=4 and pose is not None and pose.yaw_rate_degps>=3):
@@ -932,6 +941,8 @@ def main():
                                 top_speed.observe(tick, pose)
                                 test_event('top_speed_begin', wheel_limit_rpm=round(WHEEL_MAX_RPM * speed_scale))
                             angle=-snap.left_x*90.0
+                            if manual and a.central_v2_wheel_rpm > 600 and not top_speed:
+                                wheel, angle = high_speed_parallel_input(wheel, angle, feedback[3:], targets)
                             if prepare_steer:
                                 angle = 0.0
                                 tracking = align_tracking
@@ -957,6 +968,8 @@ def main():
                                     test_event('straight_motion_requested', direction=straight)
                             if feed:
                                 hold_travel = 0.0 if manual and angle != 0.0 else wheel
+                                if manual and angle != 0.0:
+                                    yawfb.hold_release()
                                 yaw_rpm=0.0 if a.auto_position_right else yawfb.hold(tick,dt,hold_travel,pose)
                                 if operator_session and yawfb.status()['hold_disabled']:
                                     raise RuntimeError('Straight heading diverged by 10 degrees')

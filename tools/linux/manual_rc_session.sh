@@ -11,10 +11,6 @@ if [[ $# -gt 3 || ( $test_mode != manual && $test_mode != top-speed ) || ( $prof
     exit 2
 fi
 
-if (( wheel_limit > 600 )) && [[ $test_mode != top-speed ]]; then
-    echo "Limits above 600 rpm require top-speed mode." >&2
-    exit 2
-fi
 mode_args=()
 if [[ $test_mode == top-speed ]]; then mode_args=(--manual-top-speed); fi
 

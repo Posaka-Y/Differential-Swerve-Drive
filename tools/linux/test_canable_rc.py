@@ -13,7 +13,7 @@ sys.path.insert(0,str(Path(__file__).parent))
 from canable_rc import Bridge,Link,frame,STATE,SpeedLimiter,WHEEL_MAX_RPM,LINEAR_MAX_MPS,ParallelMapper,ApplyWatch,BufferedSlcanBus,load_alignment,front_posture,spin_headings,spin_reference_rpm,DriveMode,decode_can_health
 from evdev import ecodes
 from dataclasses import replace
-from canable_rc import AutomaticSpinInput, HighSpeedLimiter, StartSteeringAlignment, TopSpeedRun, check_auto_controller, limit_wheel_targets
+from canable_rc import AutomaticSpinInput, HighSpeedLimiter, StartSteeringAlignment, TopSpeedRun, check_auto_controller, high_speed_parallel_input, limit_wheel_targets
 
 
 class AutomaticSpinInputTest(unittest.TestCase):
@@ -101,6 +101,15 @@ class RcTest(unittest.TestCase):
   stopped = SimpleNamespace(x_mm=1500, y_mm=20, vx_mps=0, vy_mps=0)
   self.assertEqual(run.summary(1.75, stopped), dict(peak_mps=3, sustained_0_5s_mps=2,
                     release_mps=2, release_to_stop_m=.5, release_to_stop_s=.75))
+
+ def test_high_speed_steering_waits_for_drive_and_measurement_to_slow(self):
+  fast = [[0, 0, 0, 700]] * 3
+  slow = [[0, 0, 0, 590]] * 3
+  self.assertEqual(high_speed_parallel_input(950, 0, [800]*3, fast), (950, 0))
+  self.assertEqual(high_speed_parallel_input(950, -20, [599]*3, fast), (600, 0))
+  self.assertEqual(high_speed_parallel_input(950, -20, [605]*3, slow), (600, 0))
+  self.assertEqual(high_speed_parallel_input(950, -20, [590]*3, slow), (600, -20))
+  self.assertEqual(high_speed_parallel_input(-950, 0, [590]*3, slow), (-600, 0))
 
  def test_high_speed_limit_requires_steps_and_preserves_wheel_ratios(self):
   limiter = HighSpeedLimiter()
