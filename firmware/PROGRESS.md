@@ -3844,3 +3844,9 @@ Host15テストPASS（正面120/0/-120、左右共通body角、120deg配列・ID
 
 - 駆動RC dev.13を含むソース（`16be713`）を作業ブランチ `claude/drive-control-2026-11-16` で共有する。既存のdev.13成果物は `output/firmware/releases/drive-rc-0.1.0-dev.13/` にあり、`SHA256SUMS` の照合は全件一致。
 - この作業での実機変更はなし。次は引継ぎ先で同ブランチを取得し、必要な基板のソースと成果物を確認する。
+
+## 2026-11-20 mini PCで中央V2の組込み後監視を準備
+
+- origin/main d04df24を別worktreeで確認。中央V2はCAN1/J301（FDCAN2）、CAN2/J401（FDCAN3）。同コミットの履歴ではClassic 1 MbpsのCANable単独エコーが各10/10、組込み後のCAN FD・実ノード受信は未確認。
+- 同ソースの central_v2_can_echo / central_v2_i2c_led をmini PCのArm GCC 13.2.1でDebugビルド成功。既存診断にはUSB CDCの状態配信なし。今回はDFU列挙を確認、CANable/SocketCAN未検出、Flashへのアクセス・書込みなし。
+- 回路図でTP702=PC1/MOTOR_PWR_EN、TP703=PC0/ESTOP_LOOP_OK_N、TP704=GND_CTRLを照合。主接点の直接入力はなし。次は動力OFFでCANable接続と安全信号テストポイントの実測。CAN取り込みは接続先のバス速度に合わせる。
