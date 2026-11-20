@@ -10,7 +10,7 @@ import sys
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent))
-from canable_rc import Bridge,Link,frame,STATE,SpeedLimiter,WHEEL_MAX_RPM,LINEAR_MAX_MPS,ParallelMapper,ApplyWatch,BufferedSlcanBus,load_alignment,front_posture,spin_headings,DriveMode,decode_can_health
+from canable_rc import Bridge,Link,frame,STATE,SpeedLimiter,WHEEL_MAX_RPM,LINEAR_MAX_MPS,ParallelMapper,ApplyWatch,BufferedSlcanBus,load_alignment,front_posture,spin_headings,spin_reference_rpm,DriveMode,decode_can_health
 from evdev import ecodes
 
 class RcTest(unittest.TestCase):
@@ -178,6 +178,11 @@ class RcTest(unittest.TestCase):
   for v in (0,2,True,'-1'):
    bad=json.loads(json.dumps(pol));bad['drive_polarity']['3']=v
    with self.assertRaises(RuntimeError):front_posture(bad)
+ def test_central_v2_spin_reference_uses_measured_model_direction(self):
+    self.assertEqual(spin_reference_rpm(1,15,central_v2=True),15)
+    self.assertEqual(spin_reference_rpm(-1,15,central_v2=True),-15)
+    self.assertEqual(spin_reference_rpm(1,15),-15)
+
  def test_spin_headings_are_tangent_to_radial_positions(self):
   cfg=json.loads((Path(__file__).parent/'canable_rc_geometry.example.json').read_text())
   self.assertEqual(spin_headings(cfg),[330.0,210.0,90.0])   # positions ID1 240, ID2 120, ID3 0 (+90 CCW)

@@ -368,6 +368,11 @@ def front_posture(data):
         sign[u-1]*=int(v)
     return front,sign
 
+def spin_reference_rpm(right_x, wheel_limit_rpm, *, central_v2=False):
+    # Ground tests showed positive model RPM turns this Central V2 robot clockwise.
+    return (right_x if central_v2 else -right_x) * wheel_limit_rpm
+
+
 def spin_headings(data):
     """Body-frame CCW tangent heading per unit for in-place rotation.
 
@@ -512,8 +517,9 @@ def main():
                         pose=feed.latest(tick) if feed else None
                         slowest=min(abs(feedback[2+u]) for u in a.units)
                         if mode=='spin':
-                            # Stick right = clockwise seen from above = negative CCW tangent speed.
-                            spin_rpm=-snap.right_x*WHEEL_MAX_RPM*speed_scale if go else 0.0  # small Y ignored while spinning
+                            spin_rpm=spin_reference_rpm(
+                                snap.right_x,WHEEL_MAX_RPM*speed_scale,central_v2=a.central_v2
+                            ) if go else 0.0  # small Y ignored while spinning
                             applied=spin_rpm
                             if feed:
                                 yawfb.hold_release()
