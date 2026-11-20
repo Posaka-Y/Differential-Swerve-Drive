@@ -427,6 +427,7 @@ class AutomaticSpinInput:
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--central-v2',action='store_true',help='Use Central V2 USB float-test bridge; yaw correction is logged only')
+    p.add_argument('--central-v2-manual',action='store_true',help='Supervised DualSense driving until Circle, E-stop or input loss')
     p.add_argument('--central-v2-spin-ab',nargs='?',const='A',choices=('A','B'),help='Compare left spins with and without correction, or resume trial B')
     p.add_argument('--central-v2-spin-auto',action='store_true',help='Run both left-spin trials automatically; DualSense Circle cuts the test')
     p.add_argument('--auto-plan',help='Automatic straight round trips from a plan JSON (tools/linux/auto_straight.py); the human presses Options to energize and supervises with Circle / E-stop')
@@ -456,6 +457,11 @@ def main():
         if not .2<=a.front_stop_m<=2.0:p.error('--front-stop-m must be in [0.2, 2.0]')
     straight = a.central_v2_straight_leg
     roundtrip = straight == 'roundtrip'
+    manual = a.central_v2_manual
+    operator_session = bool(straight or manual)
+    if manual and (not a.central_v2 or not a.run or a.odom_yaw_sign != -1 or
+                   straight or a.central_v2_spin_ab or auto):
+        p.error('--central-v2-manual requires --central-v2 --run --odom-yaw-sign -1 without automatic modes')
     if straight and (not a.central_v2 or not a.run or a.odom_yaw_sign != -1 or
                      a.central_v2_spin_ab or a.central_v2_spin_feedback or auto):
         p.error('--central-v2-straight-leg requires --central-v2 --run --odom-yaw-sign -1 without spin modes')
@@ -474,9 +480,9 @@ def main():
         p.error('--central-v2-spin-feedback requires --central-v2 --run --odom-yaw-sign -1')
     if not 0 < a.central_v2_wheel_rpm <= 40:
         p.error('--central-v2-wheel-rpm must be in (0, 40]')
-    if roundtrip and a.seconds != 0:
-        p.error('Roundtrip uses operator-controlled power; omit --seconds')
-    if a.central_v2 and a.run and not roundtrip and not 0 < a.seconds <= 20:
+    if (roundtrip or manual) and a.seconds != 0:
+        p.error('Operator-controlled power sessions omit --seconds')
+    if a.central_v2 and a.run and not (roundtrip or manual) and not 0 < a.seconds <= 20:
         p.error('Central V2 powered float test requires --seconds in (0, 20]')
     if len(a.units)!=len(set(a.units)):p.error('Duplicate unit')
     if a.central_v2 and a.run and a.units != [1,2,3]:p.error('Central V2 float test requires --units 1 2 3')
@@ -489,8 +495,8 @@ def main():
     if a.odom_feedback and not a.central_v2:
         feed=OdomFeed(a.odom_port or str(next(Path('/dev/serial/by-id').glob('*Central_V2*'))));yawfb=YawFeedback(a.odom_yaw_sign)
     if a.central_v2:
-        yawfb=YawFeedback(a.odom_yaw_sign if a.central_v2_spin_feedback or straight else None,
-                          low_speed_spin=a.central_v2_spin_feedback, low_speed_hold=bool(straight))
+        yawfb=YawFeedback(a.odom_yaw_sign if a.central_v2_spin_feedback or operator_session else None,
+                          low_speed_spin=a.central_v2_spin_feedback, low_speed_hold=operator_session)
     auto_straight=None;guard_sock=None;guard_latest=[None]
     if a.auto_plan:
         limits=Limits(front_stop_m=a.front_stop_m,max_rpm=a.central_v2_wheel_rpm)
@@ -541,7 +547,7 @@ def main():
                 auto_straight.event=test_event
                 test_event('auto_plan', path=a.auto_plan, plan=auto_straight.plan, front_stop_m=a.front_stop_m, guard_udp=a.guard_udp)
             try:
-                if straight:
+                if operator_session:
                     deadline = time.monotonic() + 5
                     stationary_at = None
                     while time.monotonic() < deadline:
@@ -560,23 +566,26 @@ def main():
                             stationary_at = None
                     else:
                         raise RuntimeError('No 2.5 second stationary ODOM start window')
-                    test_event('straight_waiting_for_options', direction=straight)
+                    if manual:
+                        test_event('manual_waiting_for_options')
+                    else:
+                        test_event('straight_waiting_for_options', direction=straight)
                 if a.central_v2 and a.run:
-                    deadline=None if roundtrip else time.monotonic()+(60 if straight else 3)
+                    deadline=None if roundtrip or manual else time.monotonic()+(60 if straight else 3)
                     options_released=False
                     while deadline is None or time.monotonic()<deadline:
                         link.poll(.002)
                         snapshot=reader.snapshot()
-                        if straight and snapshot.circle:
+                        if operator_session and snapshot.circle:
                             raise RuntimeError('DualSense Circle pressed')
                         if not snapshot.options:
                             options_released=True
-                        start_requested=(options_released and snapshot.options) if straight else not snapshot.options
+                        start_requested=(options_released and snapshot.options) if operator_session else not snapshot.options
                         if (snapshot.connected and snapshot.neutral and not snapshot.deadman and
                             start_requested and not snapshot.circle and
                             link.bus.safe(time.monotonic()) and link.bus.status["motor_en"]==0):
                             auto_generation = reader.generation
-                            if straight:
+                            if operator_session:
                                 pose=feed.latest(time.monotonic())
                                 if (pose is None or pose.generation!=pose_generation or
                                         math.hypot(pose.vx_mps,pose.vy_mps)>=.005 or
@@ -587,7 +596,9 @@ def main():
                                 if link.bus.latest(time.monotonic()) is None:
                                     continue
                                 test_event('spin_auto_power_requested', wheel_limit_rpm=15)
-                            link.bus.command("power-hold" if roundtrip else "power")
+                            link.bus.command("power-hold" if roundtrip or manual else "power")
+                            if manual:
+                                test_event('manual_power_requested')
                             if straight:
                                 test_event('straight_power_requested', direction=straight)
                             break
@@ -610,7 +621,10 @@ def main():
                     tick=time.monotonic();link.poll(.002);snap=reader.snapshot();healthy=link.healthy()
                     if auto:
                         check_auto_controller(snap, reader.generation, auto_generation)
-                    if straight:
+                    if operator_session:
+                        if manual and snap.circle:
+                            test_event('manual_end', reason='DualSense Circle pressed')
+                            break
                         if snap.circle:
                             if roundtrip:
                                 test_event('straight_end', direction=straight, reason='DualSense Circle pressed')
@@ -622,6 +636,8 @@ def main():
                         pose=feed.latest(time.monotonic())
                         if pose is None or pose.generation!=pose_generation:
                             raise RuntimeError('ODOM lost or changed generation')
+                    if manual and not armed and tick - started > 5:
+                        raise RuntimeError('Manual session did not arm within five seconds')
                     estop_ok=True
                     if a.central_v2:
                         tick=time.monotonic()
@@ -642,9 +658,9 @@ def main():
                     sample=snap.sample_sequence
                     new_policy_sample=sample!=policy_sample
                     stationary=healthy and all(abs(link.states[u][1][8])<1000 and abs(link.states[u][1][7])<3000 for u in a.units)
-                    if straight:
+                    if operator_session:
                         if armed and not healthy:
-                            raise RuntimeError('Drive feedback lost during straight leg')
+                            raise RuntimeError('Drive feedback lost during operator session')
                         stationary = stationary and abs(pose.yaw_rate_degps)<2 and math.hypot(pose.vx_mps,pose.vy_mps)<.005
                     if auto:
                         pose = feed.latest(tick)
@@ -705,7 +721,7 @@ def main():
                             armed=armed, phase=ab_phase, cut=ab_cut,
                             rotating=ab_rotation_at is not None)
                     options = snap.options and a.run
-                    if straight:
+                    if operator_session:
                         options=(ready_to_arm and new_policy_sample and not straight_arm_sent and
                                  not snap.options and snap.neutral and not snap.deadman)
                     buttons=(1 if snap.connected else 0)|(2 if options else 0)|(4 if snap.circle else 0)|(8 if snap.deadman else 0)|(16 if snap.neutral else 0)
@@ -713,8 +729,9 @@ def main():
                     bits,new_epoch,state,reason=bridge.policy(int(tick*1000)&0xffffffff,sample,age,buttons,health,prepared)
                     policy_sample=sample
                     if bits&8:
-                        if straight:
+                        if operator_session:
                             straight_arm_sent = True
+                        if straight:
                             test_event('straight_arm_accepted', direction=straight)
                         epoch=new_epoch;prepared=0;armed=False;seq=0;steering_started=False
                         angles=[link.states[u][1][6]/1000-offsets[u-1] if u in link.states else 0 for u in (1,2,3)];bridge.seed(angles);targets=[[0.0]*4 for _ in range(3)]
@@ -730,6 +747,8 @@ def main():
                             armed=True
                             if straight:
                                 test_event('straight_armed', direction=straight)
+                            if manual:
+                                test_event('manual_armed')
                         if bits&4 and all_permitted:steering_started=True
                         if not snap.deadman or state not in (2,3):steering_started=False
                         tracking=steering_started and snap.deadman and all_permitted
@@ -795,13 +814,14 @@ def main():
                                     straight_started=True
                                     test_event('straight_motion_requested', direction=straight)
                             if feed:
-                                yaw_rpm=0.0 if a.auto_position_right else yawfb.hold(tick,dt,wheel,pose)
-                                if straight and yawfb.status()['hold_disabled']:
+                                hold_travel = 0.0 if manual and angle != 0.0 else wheel
+                                yaw_rpm=0.0 if a.auto_position_right else yawfb.hold(tick,dt,hold_travel,pose)
+                                if operator_session and yawfb.status()['hold_disabled']:
                                     raise RuntimeError('Straight heading diverged by 10 degrees')
                                 if straight:
                                     yawfb.hold_last.update(reference_rpm=wheel, applied_yaw_rpm=yaw_rpm,
                                                            lateral_steer_deg=angle if not a.auto_position_right else 0.0)
-                                if a.central_v2 and not straight:
+                                if a.central_v2 and not operator_session:
                                     targets=bridge.parallel(wheel,angle,tracking,a.units,feedback,dt)
                                 else:
                                     targets=bridge.parallel_yaw(wheel,angle,yaw_rpm,headings,tracking,a.units,feedback,dt)
@@ -825,7 +845,7 @@ def main():
                             link.poll(.002)
                     elif was_active:
                         link.stop();prepared=0;armed=False
-                        if auto or straight:
+                        if auto or operator_session:
                             raise RuntimeError(f'Operation controller stopped: state={state}, reason={reason}')
                     was_active=active;last_step=tick
                     if tick-last_print>=.5:
@@ -840,6 +860,8 @@ def main():
                         raise RuntimeError('Powered window ended before the operator stopped the leg')
                     test_event('straight_end', direction=straight, reason='power_window_or_settled')
             except BaseException as error:
+                if manual:
+                    test_event('manual_end', reason=str(error) or type(error).__name__)
                 if auto:
                     test_event('spin_auto_stop', reason=str(error) or type(error).__name__)
                 if straight:
