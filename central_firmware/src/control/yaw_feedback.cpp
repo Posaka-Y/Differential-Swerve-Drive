@@ -69,6 +69,7 @@ void release_heading_hold(HeadingHoldState *s)
 {
     s->has_target = false;
     s->integral = 0.0f;
+    s->filtered_rate_rad_s = 0.0f;
     s->idle_active = false;
 }
 
@@ -83,13 +84,17 @@ float step_heading_hold(const YawFeedbackConfig &c, HeadingHoldState *s, uint32_
         return 0.0f;
     }
     if (fabsf(travel_rpm) < c.hold_min_travel_rpm) {
+        s->filtered_rate_rad_s = 0.0f;
         if (!s->idle_active) { s->idle_active = true; s->idle_since_ms = now_ms; }
         if (now_ms - s->idle_since_ms >= c.hold_release_ms) release_heading_hold(s);
         return 0.0f;
     }
     s->idle_active = false;
     // Short dropout keeps the target; no correction or integration on stale data.
-    if (!pose.valid || !finite3(pose.yaw_deg, pose.yaw_rate_deg_s, 0.0f)) return 0.0f;
+    if (!pose.valid || !finite3(pose.yaw_deg, pose.yaw_rate_deg_s, 0.0f)) {
+        s->filtered_rate_rad_s = 0.0f;
+        return 0.0f;
+    }
     if (!s->has_target || s->boot != pose.boot || s->epoch != pose.epoch || s->config != pose.config) {
         s->has_target = true;
         s->target_deg = pose.yaw_deg;
@@ -97,6 +102,7 @@ float step_heading_hold(const YawFeedbackConfig &c, HeadingHoldState *s, uint32_
         s->epoch = pose.epoch;
         s->config = pose.config;
         s->integral = 0.0f;
+        s->filtered_rate_rad_s = 0.0f;
     }
     const float error_deg = wrap_deg(s->target_deg - pose.yaw_deg);
     if (fabsf(error_deg) >= c.hold_diverge_deg) {
@@ -110,6 +116,12 @@ float step_heading_hold(const YawFeedbackConfig &c, HeadingHoldState *s, uint32_
     if (limit > c.hold_max_rate_rad_s) limit = c.hold_max_rate_rad_s;
     if (fabsf(rate) < limit) s->integral += error * dt_s;  // conditional integration (anti-windup)
     rate = clampf(rate, -limit, limit);
+    if (c.hold_output_filter_tau_s > 0.0f) {
+        const float alpha = dt_s / (c.hold_output_filter_tau_s + dt_s);
+        rate = clampf(s->filtered_rate_rad_s + alpha * (rate - s->filtered_rate_rad_s),
+                      -limit, limit);
+        s->filtered_rate_rad_s = rate;
+    }
     s->active = true;
     s->error_deg = error_deg;
     s->rate_rad_s = rate;

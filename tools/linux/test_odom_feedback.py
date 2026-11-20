@@ -44,8 +44,17 @@ class LowSpeedHeadingHoldTest(unittest.TestCase):
                 feed_pose(feed, 1, 10.0, 0, 0)
                 self.assertEqual(feedback.hold(10.0, .01, travel, feed.latest(10.0)), 0)
                 feed_pose(feed, 2, 10.1, 8, 0)
-                self.assertAlmostEqual(feedback.hold(10.1, .01, travel, feed.latest(10.1)), 1.8, places=5)
-                self.assertEqual(feedback.hold(10.2, .01, 0, feed.latest(10.2)), 0)
+                first = feedback.hold(10.1, .01, travel, feed.latest(10.1))
+                self.assertGreater(first, 0)
+                self.assertLess(first, .1)
+                for i in range(3, 103):
+                    now = 10.1 + (i-2)*.01
+                    feed_pose(feed, i, now, 8, 0)
+                    applied = feedback.hold(now, .01, travel, feed.latest(now))
+                self.assertGreater(applied, 1.7)
+                self.assertLessEqual(applied, 1.8)
+                self.assertEqual(feedback.hold(now+.01, .01, travel, None), 0)
+                self.assertEqual(feedback.hold(now+.02, .01, 0, feed.latest(now+.02)), 0)
             finally:
                 feedback.close()
 

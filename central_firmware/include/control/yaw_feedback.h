@@ -37,6 +37,7 @@ struct YawFeedbackConfig {
     float hold_min_travel_rpm;
     uint32_t hold_release_ms;
     float hold_diverge_deg;
+    float hold_output_filter_tau_s;
     // SpinRate
     float spin_kp;
     float spin_ki;              // 1/s
@@ -63,6 +64,7 @@ struct HeadingHoldState {
     uint64_t boot;
     uint32_t epoch, config;
     float integral;
+    float filtered_rate_rad_s;
     bool idle_active;
     uint32_t idle_since_ms;
     bool disabled;          // latched for the session after divergence

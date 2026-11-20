@@ -280,6 +280,8 @@ void rc_yaw_use_low_speed_hold_profile(void *context){
     y.config.hold_ki=0.0f;
     y.config.hold_max_ratio=0.10f;
     y.config.hold_diverge_deg=10.0f;
+    // Ground traces showed a 3.5 Hz component in the commanded steering rate.
+    y.config.hold_output_filter_tau_s=0.25f;
     reset_heading_hold(&y.hold);
 }
 void rc_yaw_destroy(void *context){delete static_cast<RcYawFeedback*>(context);}
