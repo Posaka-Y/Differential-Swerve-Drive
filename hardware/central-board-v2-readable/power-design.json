@@ -1,0 +1,22 @@
+{
+  "date": "2026-11-07",
+  "status": "adopted-in-schematic",
+  "mpn": "TPS2553DBVR-1",
+  "version": "D0.4",
+  "hardware_verified": false,
+  "removed_refs": [
+    "R101",
+    "R102",
+    "R103",
+    "R104",
+    "C102"
+  ],
+  "limit_resistor_ohm": 52300,
+  "limit_resistor_tolerance": 0.01,
+  "limitations": [
+    "No input overvoltage cut-off",
+    "Reverse-voltage detection has delay",
+    "USB load, enumeration and suspend budget not verified",
+    "No PCB or hardware test"
+  ]
+}

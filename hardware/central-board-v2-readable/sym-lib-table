@@ -1,0 +1,20 @@
+(sym_lib_table 
+(version 7) 
+(lib 
+(name "CentralV2") 
+(type "KiCad") 
+(uri "${KIPRJMOD}/CentralV2.kicad_sym") 
+(options "") 
+(descr "Existing circuit symbols")) 
+(lib 
+(name "DifferentialSwerve") 
+(type "KiCad") 
+(uri "${KIPRJMOD}/../lib/DifferentialSwerve.kicad_sym") 
+(options "") 
+(descr "Shared existing symbols")) 
+(lib 
+(name "CentralPower") 
+(type "KiCad") 
+(uri "${KIPRJMOD}/CentralPower.kicad_sym") 
+(options "") 
+(descr "Approved hand-solder USB power switch")))

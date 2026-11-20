@@ -1,0 +1,525 @@
+{
+  "U201": {
+    "1": "PWR_3V3",
+    "2": null,
+    "3": null,
+    "4": null,
+    "5": "HSE_IN",
+    "6": "HSE_OUT",
+    "7": "NRST",
+    "8": null,
+    "9": null,
+    "10": null,
+    "11": null,
+    "12": "USB_5V_MON",
+    "13": null,
+    "14": "DBG_TX",
+    "15": "GND_CTRL",
+    "16": "PWR_3V3",
+    "17": "DBG_RX",
+    "18": null,
+    "19": "LED_RUN",
+    "20": null,
+    "21": null,
+    "22": null,
+    "23": null,
+    "24": null,
+    "25": null,
+    "26": null,
+    "27": "GND_CTRL",
+    "28": "VREF_PLUS",
+    "29": "VDDA_A",
+    "30": "LED_COMM",
+    "31": "GND_CTRL",
+    "32": "PWR_3V3",
+    "33": "LED_ERR",
+    "34": "FDCAN2_RX",
+    "35": "FDCAN2_TX",
+    "36": null,
+    "37": null,
+    "38": "MOTOR_PWR_EN",
+    "39": "ESTOP_LOOP_OK_N",
+    "40": null,
+    "41": null,
+    "42": "I2C2_SDA",
+    "43": "I2C2_SCL",
+    "44": null,
+    "45": "USB_DM",
+    "46": "USB_DP",
+    "47": "GND_CTRL",
+    "48": "PWR_3V3",
+    "49": "SWDIO",
+    "50": "SWCLK",
+    "51": null,
+    "52": null,
+    "53": null,
+    "54": null,
+    "55": null,
+    "56": "SWO",
+    "57": null,
+    "58": null,
+    "59": "I2C1_SCL",
+    "60": "I2C1_SDA",
+    "61": "FDCAN1_RX_BOOT0",
+    "62": "FDCAN1_TX",
+    "63": "GND_CTRL",
+    "64": "PWR_3V3"
+  },
+  "Y201": {
+    "1": "HSE_IN",
+    "2": "GND_CTRL",
+    "3": "HSE_OUT",
+    "4": "GND_CTRL"
+  },
+  "C201": {
+    "1": "HSE_IN",
+    "2": "GND_CTRL"
+  },
+  "C202": {
+    "1": "HSE_OUT",
+    "2": "GND_CTRL"
+  },
+  "C203": {
+    "1": "NRST",
+    "2": "GND_CTRL"
+  },
+  "R201": {
+    "1": "FDCAN1_RX_BOOT0",
+    "2": "GND_CTRL"
+  },
+  "J201": {
+    "1": null,
+    "2": null,
+    "3": "PWR_3V3",
+    "4": "SWDIO",
+    "5": "GND_CTRL",
+    "6": "SWCLK",
+    "7": "GND_CTRL",
+    "8": "SWO",
+    "9": null,
+    "10": null,
+    "11": "GND_CTRL",
+    "12": "NRST",
+    "13": null,
+    "14": null
+  },
+  "J202": {
+    "1": "GND_CTRL",
+    "2": "DBG_TX",
+    "3": "DBG_RX"
+  },
+  "U101": {
+    "1": "USB_UVLO",
+    "2": "USB_OVLO",
+    "3": null,
+    "4": "USB_PWR_FAULT_N",
+    "5": "5V_USB_RAW",
+    "6": "5V_USB",
+    "7": "USB_DVDT",
+    "8": "GND_CTRL",
+    "9": "USB_ILM",
+    "10": null
+  },
+  "R101": {
+    "1": "5V_USB_RAW",
+    "2": "USB_UVLO"
+  },
+  "R102": {
+    "1": "USB_UVLO",
+    "2": "GND_CTRL"
+  },
+  "R103": {
+    "1": "5V_USB_RAW",
+    "2": "USB_OVLO"
+  },
+  "R104": {
+    "1": "USB_OVLO",
+    "2": "GND_CTRL"
+  },
+  "R105": {
+    "1": "USB_ILM",
+    "2": "GND_CTRL"
+  },
+  "R106": {
+    "1": "PWR_3V3",
+    "2": "USB_PWR_FAULT_N"
+  },
+  "C101": {
+    "1": "5V_USB_RAW",
+    "2": "GND_CTRL"
+  },
+  "C102": {
+    "1": "USB_DVDT",
+    "2": "GND_CTRL"
+  },
+  "U102": {
+    "1": "GND_CTRL",
+    "2": "PWR_3V3",
+    "3": "5V_USB"
+  },
+  "C103": {
+    "1": "5V_USB",
+    "2": "GND_CTRL"
+  },
+  "C104": {
+    "1": "PWR_3V3",
+    "2": "GND_CTRL"
+  },
+  "TP101": {
+    "1": "5V_USB"
+  },
+  "TP102": {
+    "1": "PWR_3V3"
+  },
+  "C211": {
+    "1": "PWR_3V3",
+    "2": "GND_CTRL"
+  },
+  "C212": {
+    "1": "PWR_3V3",
+    "2": "GND_CTRL"
+  },
+  "C213": {
+    "1": "PWR_3V3",
+    "2": "GND_CTRL"
+  },
+  "C214": {
+    "1": "PWR_3V3",
+    "2": "GND_CTRL"
+  },
+  "C215": {
+    "1": "PWR_3V3",
+    "2": "GND_CTRL"
+  },
+  "FB201": {
+    "1": "PWR_3V3",
+    "2": "VDDA_A"
+  },
+  "C216": {
+    "1": "VDDA_A",
+    "2": "GND_CTRL"
+  },
+  "C217": {
+    "1": "VDDA_A",
+    "2": "GND_CTRL"
+  },
+  "R211": {
+    "1": "VDDA_A",
+    "2": "VREF_PLUS"
+  },
+  "C218": {
+    "1": "VREF_PLUS",
+    "2": "GND_CTRL"
+  },
+  "C219": {
+    "1": "VREF_PLUS",
+    "2": "GND_CTRL"
+  },
+  "R212": {
+    "1": "5V_USB",
+    "2": "USB_5V_MON"
+  },
+  "R213": {
+    "1": "USB_5V_MON",
+    "2": "GND_CTRL"
+  },
+  "C220": {
+    "1": "USB_5V_MON",
+    "2": "GND_CTRL"
+  },
+  "J101": {
+    "A1": "GND_CTRL",
+    "A12": "GND_CTRL",
+    "B1": "GND_CTRL",
+    "B12": "GND_CTRL",
+    "SH": "GND_CTRL",
+    "A4": "5V_USB_RAW",
+    "A9": "5V_USB_RAW",
+    "B4": "5V_USB_RAW",
+    "B9": "5V_USB_RAW",
+    "A5": "USB_CC1",
+    "B5": "USB_CC2",
+    "A6": "USB_DP_CONN",
+    "B6": "USB_DP_CONN",
+    "A7": "USB_DM_CONN",
+    "B7": "USB_DM_CONN",
+    "A8": null,
+    "B8": null
+  },
+  "R111": {
+    "1": "USB_CC1",
+    "2": "GND_CTRL"
+  },
+  "R112": {
+    "1": "USB_CC2",
+    "2": "GND_CTRL"
+  },
+  "U111": {
+    "1": "USB_DP_CONN",
+    "2": "GND_CTRL",
+    "3": "USB_DM_CONN",
+    "4": "USB_DM",
+    "5": "5V_USB_RAW",
+    "6": "USB_DP"
+  },
+  "C111": {
+    "1": "5V_USB_RAW",
+    "2": "GND_CTRL"
+  },
+  "U301": {
+    "1": "FDCAN1_TX",
+    "2": "GND_CTRL",
+    "3": "5V_USB",
+    "4": "FDCAN1_RX_BOOT0",
+    "5": "PWR_3V3",
+    "6": "COMM_B_1",
+    "7": "COMM_A_1",
+    "8": "GND_CTRL"
+  },
+  "D301": {
+    "1": "COMM_A_1",
+    "2": "COMM_B_1",
+    "3": "GND_CTRL"
+  },
+  "J301": {
+    "1": "COMM_A_1",
+    "2": "COMM_B_1",
+    "3": "GND_CTRL"
+  },
+  "C301": {
+    "1": "5V_USB",
+    "2": "GND_CTRL"
+  },
+  "C302": {
+    "1": "PWR_3V3",
+    "2": "GND_CTRL"
+  },
+  "R301": {
+    "1": "COMM_A_1",
+    "2": "TERM_3"
+  },
+  "JP301": {
+    "1": "TERM_3",
+    "2": "COMM_B_1"
+  },
+  "R302": {
+    "1": "PWR_3V3",
+    "2": "FDCAN1_TX"
+  },
+  "U401": {
+    "1": "FDCAN2_TX",
+    "2": "GND_CTRL",
+    "3": "5V_USB",
+    "4": "FDCAN2_RX",
+    "5": "PWR_3V3",
+    "6": "COMM_B_2",
+    "7": "COMM_A_2",
+    "8": "GND_CTRL"
+  },
+  "D401": {
+    "1": "COMM_A_2",
+    "2": "COMM_B_2",
+    "3": "GND_CTRL"
+  },
+  "J401": {
+    "1": "COMM_A_2",
+    "2": "COMM_B_2",
+    "3": "GND_CTRL"
+  },
+  "C401": {
+    "1": "5V_USB",
+    "2": "GND_CTRL"
+  },
+  "C402": {
+    "1": "PWR_3V3",
+    "2": "GND_CTRL"
+  },
+  "R401": {
+    "1": "COMM_A_2",
+    "2": "TERM_4"
+  },
+  "JP401": {
+    "1": "TERM_4",
+    "2": "COMM_B_2"
+  },
+  "R402": {
+    "1": "PWR_3V3",
+    "2": "FDCAN2_TX"
+  },
+  "J501": {
+    "1": "5V_DIST",
+    "2": "GND_CTRL"
+  },
+  "F501": {
+    "1": "5V_DIST",
+    "2": "5V_BRANCH_1"
+  },
+  "J502": {
+    "1": "5V_BRANCH_1",
+    "2": "GND_CTRL"
+  },
+  "F502": {
+    "1": "5V_DIST",
+    "2": "5V_BRANCH_2"
+  },
+  "J503": {
+    "1": "5V_BRANCH_2",
+    "2": "GND_CTRL"
+  },
+  "F503": {
+    "1": "5V_DIST",
+    "2": "5V_BRANCH_3"
+  },
+  "J504": {
+    "1": "5V_BRANCH_3",
+    "2": "GND_CTRL"
+  },
+  "F504": {
+    "1": "5V_DIST",
+    "2": "5V_BRANCH_4"
+  },
+  "J505": {
+    "1": "5V_BRANCH_4",
+    "2": "GND_CTRL"
+  },
+  "F505": {
+    "1": "5V_DIST",
+    "2": "5V_BRANCH_5"
+  },
+  "J506": {
+    "1": "5V_BRANCH_5",
+    "2": "GND_CTRL"
+  },
+  "J511": {
+    "1": "5V_USB",
+    "2": "GND_CTRL",
+    "3": "I2C1_SCL",
+    "4": "I2C1_SDA"
+  },
+  "R512": {
+    "1": "PWR_3V3",
+    "2": "I2C1_SCL"
+  },
+  "R513": {
+    "1": "PWR_3V3",
+    "2": "I2C1_SDA"
+  },
+  "J512": {
+    "1": "5V_USB",
+    "2": "GND_CTRL",
+    "3": "I2C2_SCL",
+    "4": "I2C2_SDA"
+  },
+  "R514": {
+    "1": "PWR_3V3",
+    "2": "I2C2_SCL"
+  },
+  "R515": {
+    "1": "PWR_3V3",
+    "2": "I2C2_SDA"
+  },
+  "J601": {
+    "1": "24V_AUX_FUSED",
+    "2": "GND_CTRL"
+  },
+  "J602": {
+    "1": "24V_AUX_FUSED",
+    "2": "ESTOP_LOOP_RETURN",
+    "3": "24V_AUX_FUSED",
+    "4": "GND_CTRL"
+  },
+  "J603": {
+    "1": "ESTOP_LOOP_RETURN",
+    "2": "COIL_NEG"
+  },
+  "R601": {
+    "1": "ESTOP_LOOP_RETURN",
+    "2": "OPTO_R"
+  },
+  "R602": {
+    "1": "OPTO_R",
+    "2": "OPTO_A"
+  },
+  "U601": {
+    "1": "OPTO_A",
+    "2": "GND_CTRL",
+    "3": "GND_CTRL",
+    "4": "ESTOP_LOOP_OK_N"
+  },
+  "D601": {
+    "1": "OPTO_A",
+    "2": "GND_CTRL"
+  },
+  "R603": {
+    "1": "PWR_3V3",
+    "2": "ESTOP_LOOP_OK_N"
+  },
+  "R604": {
+    "1": "MOTOR_PWR_EN",
+    "2": "GND_CTRL"
+  },
+  "U602": {
+    "1": "ESTOP_LOOP_OK_N",
+    "2": "MOTOR_PWR_EN",
+    "3": "GND_CTRL",
+    "4": "COIL_BUF",
+    "5": "5V_USB"
+  },
+  "C601": {
+    "1": "5V_USB",
+    "2": "GND_CTRL"
+  },
+  "R605": {
+    "1": "COIL_BUF",
+    "2": "COIL_GATE"
+  },
+  "R606": {
+    "1": "COIL_GATE",
+    "2": "GND_CTRL"
+  },
+  "Q601": {
+    "1": "COIL_GATE",
+    "2": "GND_CTRL",
+    "3": "COIL_NEG"
+  },
+  "D602": {
+    "1": "ESTOP_LOOP_RETURN",
+    "2": "COIL_NEG"
+  },
+  "R701": {
+    "1": "LED_RUN",
+    "2": "LED_A_0"
+  },
+  "D701": {
+    "1": "GND_CTRL",
+    "2": "LED_A_0"
+  },
+  "R702": {
+    "1": "LED_COMM",
+    "2": "LED_A_1"
+  },
+  "D702": {
+    "1": "GND_CTRL",
+    "2": "LED_A_1"
+  },
+  "R703": {
+    "1": "LED_ERR",
+    "2": "LED_A_2"
+  },
+  "D703": {
+    "1": "GND_CTRL",
+    "2": "LED_A_2"
+  },
+  "TP701": {
+    "1": "NRST"
+  },
+  "TP702": {
+    "1": "MOTOR_PWR_EN"
+  },
+  "TP703": {
+    "1": "ESTOP_LOOP_OK_N"
+  },
+  "TP704": {
+    "1": "GND_CTRL"
+  }
+}

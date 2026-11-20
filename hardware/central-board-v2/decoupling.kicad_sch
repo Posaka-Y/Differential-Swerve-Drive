@@ -1,0 +1,1725 @@
+(kicad_sch
+(version 20250114)
+(generator "eeschema")
+(uuid "12817746-ddc2-51e8-952f-9c9549a1b878")
+(paper "A3")
+(title_block
+(title "DECOUPLING")
+(date "2026-11-07")
+(rev "D0.1 REVIEW"))
+(lib_symbols
+(symbol "Device:C"
+(pin_numbers
+(hide yes))
+(pin_names
+(offset 0.254))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "C"
+(at 0.635 2.54 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "C"
+(at 0.635 -2.54 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" ""
+(at 0.9652 -3.81 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "Unpolarized capacitor"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "cap capacitor"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_fp_filters" "C_*"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "C_0_1"
+(polyline
+(pts
+(xy -2.032 0.762)
+(xy 2.032 0.762))
+(stroke
+(width 0.508)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy -2.032 -0.762)
+(xy 2.032 -0.762))
+(stroke
+(width 0.508)
+(type default))
+(fill
+(type none))))
+(symbol "C_1_1"
+(pin passive line
+(at 0 3.81 270)
+(length 2.794)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 0 -3.81 90)
+(length 2.794)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "2"
+(effects
+(font
+(size 1.27 1.27))))))
+(embedded_fonts no))
+(symbol "Device:FerriteBead"
+(pin_numbers
+(hide yes))
+(pin_names
+(offset 0))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "FB"
+(at -3.81 0.635 90)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "FerriteBead"
+(at 3.81 0 90)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at -1.778 0 90)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "Ferrite bead"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "L ferrite bead inductor filter"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_fp_filters" "Inductor_* L_* *Ferrite*"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "FerriteBead_0_1"
+(polyline
+(pts
+(xy -2.7686 0.4064)
+(xy -1.7018 2.2606)
+(xy 2.7686 -0.3048)
+(xy 1.6764 -2.159)
+(xy -2.7686 0.4064))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy 0 1.27)
+(xy 0 1.2954))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy 0 -1.27)
+(xy 0 -1.2192))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none))))
+(symbol "FerriteBead_1_1"
+(pin passive line
+(at 0 3.81 270)
+(length 2.54)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 0 -3.81 90)
+(length 2.54)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "2"
+(effects
+(font
+(size 1.27 1.27))))))
+(embedded_fonts no))
+(symbol "Device:R"
+(pin_numbers
+(hide yes))
+(pin_names
+(offset 0))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "R"
+(at 2.032 0 90)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "R"
+(at 0 0 90)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at -1.778 0 90)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "Resistor"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "R res resistor"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_fp_filters" "R_*"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "R_0_1"
+(rectangle
+(start -1.016 -2.54)
+(end 1.016 2.54)
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type none))))
+(symbol "R_1_1"
+(pin passive line
+(at 0 3.81 270)
+(length 1.27)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 0 -3.81 90)
+(length 1.27)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "2"
+(effects
+(font
+(size 1.27 1.27))))))
+(embedded_fonts no))
+(symbol "power:PWR_FLAG"
+(power global)
+(pin_numbers
+(hide yes))
+(pin_names
+(offset 0)
+(hide yes))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "#FLG"
+(at 0 1.905 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "PWR_FLAG"
+(at 0 3.81 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "Special symbol for telling ERC where power comes from"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "flag power"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "PWR_FLAG_0_0"
+(pin power_out line
+(at 0 0 90)
+(length 0)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27))))))
+(symbol "PWR_FLAG_0_1"
+(polyline
+(pts
+(xy 0 0)
+(xy 0 1.27)
+(xy -1.016 1.905)
+(xy 0 2.54)
+(xy 1.016 1.905)
+(xy 0 1.27))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none))))
+(embedded_fonts no)))
+(text "CENTRAL V2 / REVIEW DRAFT / EasyEDA import not verified"
+(at 15.24 15.24 0)
+(effects
+(font
+(size 1.5 1.5))
+(justify left))
+(uuid "cf0a32d6-d7b9-57b8-9f92-a983d42b439b"))
+(text "MCU decoupling and analog reference"
+(at 15.24 24.13 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left))
+(uuid "ef208fa8-cb4d-57ec-a1e1-c53f8cd1c590"))
+(symbol
+(lib_id "Device:C")
+(at 45.72 53.34 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "b8b54c5a-9a76-55af-9b68-a04357a743b8")
+(property "Reference" "C211"
+(at 50.8 52.07 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "100nF 16V X7R"
+(at 50.8 54.61000000000001 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/12817746-ddc2-51e8-952f-9c9549a1b878"
+(reference "C211")
+(unit 1)))))
+(wire
+(pts
+(xy 45.72 49.53)
+(xy 45.72 44.45))
+(stroke
+(width 0)
+(type default))
+(uuid "fecba13e-2c6d-516a-bc0d-f91187a290ae"))
+(global_label "PWR_3V3"
+(shape bidirectional)
+(at 45.72 44.45 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "68e69063-128a-5769-814f-3d85ce70503f")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 45.72 44.45 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 45.72 57.15)
+(xy 45.72 62.23))
+(stroke
+(width 0)
+(type default))
+(uuid "6f37f2e5-aae4-5339-baee-878fa416fe6f"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 45.72 62.23 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "94b49c42-43c8-5c55-ab8b-4591f66a97c9")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 45.72 62.23 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:C")
+(at 129.54 53.34 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "1c991f5f-c544-5245-aa70-73ae21acfe3e")
+(property "Reference" "C212"
+(at 134.62 52.07 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "100nF 16V X7R"
+(at 134.62 54.61000000000001 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/12817746-ddc2-51e8-952f-9c9549a1b878"
+(reference "C212")
+(unit 1)))))
+(wire
+(pts
+(xy 129.54 49.53)
+(xy 129.54 44.45))
+(stroke
+(width 0)
+(type default))
+(uuid "d0ccc626-32f1-5816-9715-b97244f3f756"))
+(global_label "PWR_3V3"
+(shape bidirectional)
+(at 129.54 44.45 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "bbfc35c4-436e-5275-a37e-9819b1d25ef5")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 129.54 44.45 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 129.54 57.15)
+(xy 129.54 62.23))
+(stroke
+(width 0)
+(type default))
+(uuid "5c3e1d3d-d9f2-544a-8dc5-383c75537b56"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 129.54 62.23 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "bd5bbab7-8dc7-5e63-80c5-67b4cc86f33e")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 129.54 62.23 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:C")
+(at 213.35999999999999 53.34 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "93f62005-7965-5b88-93bc-d7a4250197e5")
+(property "Reference" "C213"
+(at 218.44 52.07 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "100nF 16V X7R"
+(at 218.44 54.61000000000001 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/12817746-ddc2-51e8-952f-9c9549a1b878"
+(reference "C213")
+(unit 1)))))
+(wire
+(pts
+(xy 213.36 49.53)
+(xy 213.36 44.45))
+(stroke
+(width 0)
+(type default))
+(uuid "e0199093-4e4e-5b7c-9c75-25a4ff986238"))
+(global_label "PWR_3V3"
+(shape bidirectional)
+(at 213.36 44.45 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "156aae70-2a6f-5fac-8f00-cca720e5d771")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 213.36 44.45 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 213.36 57.15)
+(xy 213.36 62.23))
+(stroke
+(width 0)
+(type default))
+(uuid "db94a3f5-cc7c-5bef-8876-7a8f44661d5e"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 213.36 62.23 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "a82b0b29-b4c1-5705-b5cb-52481cf5adfe")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 213.36 62.23 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:C")
+(at 297.17999999999995 53.34 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "100f7012-4c0b-5b46-924e-56750ad4790e")
+(property "Reference" "C214"
+(at 302.25999999999993 52.07 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "100nF 16V X7R"
+(at 302.25999999999993 54.61000000000001 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/12817746-ddc2-51e8-952f-9c9549a1b878"
+(reference "C214")
+(unit 1)))))
+(wire
+(pts
+(xy 297.18 49.53)
+(xy 297.18 44.45))
+(stroke
+(width 0)
+(type default))
+(uuid "b1518a76-8bf1-58bd-87de-f5a36229f6df"))
+(global_label "PWR_3V3"
+(shape bidirectional)
+(at 297.18 44.45 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "a571cf40-bc16-54b6-aa89-84773b42e5c5")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 297.18 44.45 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 297.18 57.15)
+(xy 297.18 62.23))
+(stroke
+(width 0)
+(type default))
+(uuid "5ed0cf1f-ea0f-554a-9f4e-efd100b0b492"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 297.18 62.23 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "67766950-1356-598b-96b6-e1f647286d72")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 297.18 62.23 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:C")
+(at 45.72 119.38 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "f35f27d1-d388-5dc5-9026-3bf17723dde8")
+(property "Reference" "C215"
+(at 50.8 118.11 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "4.7uF 10V X7R"
+(at 50.8 120.64999999999999 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/12817746-ddc2-51e8-952f-9c9549a1b878"
+(reference "C215")
+(unit 1)))))
+(wire
+(pts
+(xy 45.72 115.57)
+(xy 45.72 110.49))
+(stroke
+(width 0)
+(type default))
+(uuid "be84a2de-9a5a-517f-b0d7-42b48a8cbf92"))
+(global_label "PWR_3V3"
+(shape bidirectional)
+(at 45.72 110.49 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "f7f3cff0-e5da-5dcc-b443-437a3db41ae7")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 45.72 110.49 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 45.72 123.19)
+(xy 45.72 128.27))
+(stroke
+(width 0)
+(type default))
+(uuid "b774cf5c-f4f3-5b22-a66c-ebab6b66e67f"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 45.72 128.27 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "662d2d05-0061-5529-bdcb-25569116497e")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 45.72 128.27 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:FerriteBead")
+(at 129.54 119.38 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "91743ace-6c13-55a6-b08e-5a538e7c4bad")
+(property "Reference" "FB201"
+(at 134.62 118.11 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "BLM18AG601SN1D"
+(at 134.62 120.64999999999999 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Inductor_SMD:L_0603_1608Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" "BLM18AG601SN1D"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/12817746-ddc2-51e8-952f-9c9549a1b878"
+(reference "FB201")
+(unit 1)))))
+(wire
+(pts
+(xy 129.54 115.57)
+(xy 129.54 110.49))
+(stroke
+(width 0)
+(type default))
+(uuid "c468a8b0-6b2b-5b65-9631-177b3770a62a"))
+(global_label "PWR_3V3"
+(shape bidirectional)
+(at 129.54 110.49 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "07cc2371-6151-5357-b4fb-b35d876b616e")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 129.54 110.49 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 129.54 123.19)
+(xy 129.54 128.27))
+(stroke
+(width 0)
+(type default))
+(uuid "d9ffcd25-d6a3-5cf3-8982-f9575ee117ca"))
+(global_label "VDDA_A"
+(shape bidirectional)
+(at 129.54 128.27 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "80411688-eee3-5148-b2ea-ad7aed5b105a")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 129.54 128.27 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:C")
+(at 213.36 119.38 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "ad499204-377c-5154-985c-2004025f9e06")
+(property "Reference" "C216"
+(at 218.44000000000003 118.11 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "100nF"
+(at 218.44000000000003 120.64999999999999 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/12817746-ddc2-51e8-952f-9c9549a1b878"
+(reference "C216")
+(unit 1)))))
+(wire
+(pts
+(xy 213.36 115.57)
+(xy 213.36 110.49))
+(stroke
+(width 0)
+(type default))
+(uuid "bee7703f-bf3c-5466-b4b3-8472f1e67286"))
+(global_label "VDDA_A"
+(shape bidirectional)
+(at 213.36 110.49 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "91fe9d3d-91a8-5dd8-a548-509c217c4591")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 213.36 110.49 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 213.36 123.19)
+(xy 213.36 128.27))
+(stroke
+(width 0)
+(type default))
+(uuid "fb454dc5-b150-5073-91b8-7ba888b5a95d"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 213.36 128.27 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "149193a3-ead7-5cd6-9570-1a6a42f1f31e")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 213.36 128.27 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:C")
+(at 297.18 119.38 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "cd7ca56c-76fe-5109-86c5-41a170947db4")
+(property "Reference" "C217"
+(at 302.26 118.11 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "1uF X7R"
+(at 302.26 120.64999999999999 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/12817746-ddc2-51e8-952f-9c9549a1b878"
+(reference "C217")
+(unit 1)))))
+(wire
+(pts
+(xy 297.18 115.57)
+(xy 297.18 110.49))
+(stroke
+(width 0)
+(type default))
+(uuid "9466874e-0760-520b-8133-353caa97d516"))
+(global_label "VDDA_A"
+(shape bidirectional)
+(at 297.18 110.49 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "e0f0e315-5c96-57e1-9d97-0e070fc6c9ac")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 297.18 110.49 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 297.18 123.19)
+(xy 297.18 128.27))
+(stroke
+(width 0)
+(type default))
+(uuid "0f605355-c4f1-5669-8b22-a872f387a7e9"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 297.18 128.27 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "86cde13c-f89e-5d0c-bc60-c230ba885813")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 297.18 128.27 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:R")
+(at 45.72 187.96 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "b9f47e8e-8a54-5c81-bfb9-aa0fbcc8f095")
+(property "Reference" "R211"
+(at 50.8 186.69 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "0R"
+(at 50.8 189.23000000000002 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/12817746-ddc2-51e8-952f-9c9549a1b878"
+(reference "R211")
+(unit 1)))))
+(wire
+(pts
+(xy 45.72 184.15)
+(xy 45.72 179.07))
+(stroke
+(width 0)
+(type default))
+(uuid "ec10de54-686e-500a-8324-395c39b746ac"))
+(global_label "VDDA_A"
+(shape bidirectional)
+(at 45.72 179.07 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "338496b3-79a0-50bb-93cf-3c836e2ba6de")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 45.72 179.07 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 45.72 191.77)
+(xy 45.72 196.85))
+(stroke
+(width 0)
+(type default))
+(uuid "8f3b26fc-0e00-5b02-9f26-b261e579b5e4"))
+(global_label "VREF_PLUS"
+(shape bidirectional)
+(at 45.72 196.85 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "56469eee-29fc-504e-99e0-0ec3e1312a4c")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 45.72 196.85 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:C")
+(at 129.54 187.96 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "a431a461-3728-5e7f-9434-e3c728d8eead")
+(property "Reference" "C218"
+(at 134.62 186.69 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "1uF X7R"
+(at 134.62 189.23000000000002 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/12817746-ddc2-51e8-952f-9c9549a1b878"
+(reference "C218")
+(unit 1)))))
+(wire
+(pts
+(xy 129.54 184.15)
+(xy 129.54 179.07))
+(stroke
+(width 0)
+(type default))
+(uuid "7703157e-a31d-57ad-828b-5665638d69a9"))
+(global_label "VREF_PLUS"
+(shape bidirectional)
+(at 129.54 179.07 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "02e2721f-dc71-5079-8f15-d9354d0f5de8")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 129.54 179.07 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 129.54 191.77)
+(xy 129.54 196.85))
+(stroke
+(width 0)
+(type default))
+(uuid "3dd5d25d-efef-5e0a-866e-a12a0f3bbf43"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 129.54 196.85 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "79c09481-fbed-5342-8eb3-88ab8e9173f2")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 129.54 196.85 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:C")
+(at 213.36 187.96 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "5cc76e1b-0ac2-5ebc-b543-b9272ae50d8c")
+(property "Reference" "C219"
+(at 218.44000000000003 186.69 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "10nF C0G"
+(at 218.44000000000003 189.23000000000002 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/12817746-ddc2-51e8-952f-9c9549a1b878"
+(reference "C219")
+(unit 1)))))
+(wire
+(pts
+(xy 213.36 184.15)
+(xy 213.36 179.07))
+(stroke
+(width 0)
+(type default))
+(uuid "aea24e18-9884-59db-89df-485bf1fc9319"))
+(global_label "VREF_PLUS"
+(shape bidirectional)
+(at 213.36 179.07 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "37f673ca-2770-5e69-9cb1-a313efa74488")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 213.36 179.07 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 213.36 191.77)
+(xy 213.36 196.85))
+(stroke
+(width 0)
+(type default))
+(uuid "19a3fb65-f8a1-552e-be26-18a3d5a1ab82"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 213.36 196.85 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "55416afa-139b-527f-b856-5b1192346680")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 213.36 196.85 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:R")
+(at 297.18 187.96 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "3c7af205-3cb7-5aa9-b793-b51478d7b384")
+(property "Reference" "R212"
+(at 302.26 186.69 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "100k 1%"
+(at 302.26 189.23000000000002 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/12817746-ddc2-51e8-952f-9c9549a1b878"
+(reference "R212")
+(unit 1)))))
+(wire
+(pts
+(xy 297.18 184.15)
+(xy 297.18 179.07))
+(stroke
+(width 0)
+(type default))
+(uuid "8b93048e-f214-5f2e-a730-b237cdc473c9"))
+(global_label "5V_USB"
+(shape bidirectional)
+(at 297.18 179.07 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "2ae07004-795a-5139-9b0f-e16d604e2948")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 297.18 179.07 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 297.18 191.77)
+(xy 297.18 196.85))
+(stroke
+(width 0)
+(type default))
+(uuid "f6d83484-ca52-5bf7-8c70-e37fda52c2d7"))
+(global_label "USB_5V_MON"
+(shape bidirectional)
+(at 297.18 196.85 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "1ad3fffe-3086-5133-8017-c21f8f7b3d38")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 297.18 196.85 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:R")
+(at 45.72 246.38 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "fb3ad799-40ed-5546-a29d-b7739d1fb4fa")
+(property "Reference" "R213"
+(at 50.8 245.10999999999999 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "100k 1%"
+(at 50.8 247.65 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/12817746-ddc2-51e8-952f-9c9549a1b878"
+(reference "R213")
+(unit 1)))))
+(wire
+(pts
+(xy 45.72 242.57)
+(xy 45.72 237.49))
+(stroke
+(width 0)
+(type default))
+(uuid "4eb4ac09-ddc3-5a5c-9ad6-1f11b3d62c9d"))
+(global_label "USB_5V_MON"
+(shape bidirectional)
+(at 45.72 237.49 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "4bdd3ac5-972c-5da5-8494-c9fdbffb20a1")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 45.72 237.49 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 45.72 250.19)
+(xy 45.72 255.27))
+(stroke
+(width 0)
+(type default))
+(uuid "97d65a9e-b656-58c0-9479-5355a800fb91"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 45.72 255.27 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "28da1a28-3e8b-5b21-b95f-aabf5916c00b")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 45.72 255.27 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:C")
+(at 129.54 246.38 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "6911ef5c-57d6-555b-bce5-5a3e28c3d321")
+(property "Reference" "C220"
+(at 134.62 245.10999999999999 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "100nF"
+(at 134.62 247.65 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/12817746-ddc2-51e8-952f-9c9549a1b878"
+(reference "C220")
+(unit 1)))))
+(wire
+(pts
+(xy 129.54 242.57)
+(xy 129.54 237.49))
+(stroke
+(width 0)
+(type default))
+(uuid "9862e26a-7df4-5da2-9b2f-24a00a4ebcfa"))
+(global_label "USB_5V_MON"
+(shape bidirectional)
+(at 129.54 237.49 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "8e52561f-9c80-52b5-99e7-8bde7f8f9179")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 129.54 237.49 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 129.54 250.19)
+(xy 129.54 255.27))
+(stroke
+(width 0)
+(type default))
+(uuid "a04bbf6a-4134-5eff-9ab4-2a9cb89c6ce1"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 129.54 255.27 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "aa01eec1-411b-5708-9ce4-1960f351c4a4")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 129.54 255.27 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "power:PWR_FLAG")
+(at 297.18 246.38 0)
+(unit 1)
+(in_bom no)
+(on_board no)
+(dnp no)
+(uuid "087efceb-beb3-5d41-a92d-ece4e39f6534")
+(property "Reference" "#FLG201"
+(at 297.18 238.76 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Value" "PWR_FLAG"
+(at 297.18 241.3 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Footprint" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/12817746-ddc2-51e8-952f-9c9549a1b878"
+(reference "#FLG201")
+(unit 1)))))
+(wire
+(pts
+(xy 297.18 246.38)
+(xy 297.18 251.46))
+(stroke
+(width 0)
+(type default))
+(uuid "fc13c3f6-6a1c-59e1-8c82-a5004da6aa60"))
+(global_label "VDDA_A"
+(shape bidirectional)
+(at 297.18 251.46 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "978de03e-a3b5-5940-a24e-6c6cef990d06")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 297.18 251.46 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(text "Place one 100nF per VDD/VSS pair. VBAT tied to 3V3. No backup cell."
+(at 15.24 274.32 0)
+(effects
+(font
+(size 1.016 1.016))
+(justify left))
+(uuid "06e688a4-6f3f-5d57-8c7a-81cce50c46f9")))

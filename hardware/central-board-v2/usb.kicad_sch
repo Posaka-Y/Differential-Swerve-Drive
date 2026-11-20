@@ -1,0 +1,1784 @@
+(kicad_sch
+(version 20250114)
+(generator "eeschema")
+(uuid "b87ab010-36dc-579f-a6f5-5d546f27d340")
+(paper "A3")
+(title_block
+(title "USB")
+(date "2026-11-07")
+(rev "D0.1 REVIEW"))
+(lib_symbols
+(symbol "Connector:USB_C_Receptacle_USB2.0_16P"
+(pin_names
+(offset 1.016))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "J"
+(at 0 22.225 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "USB_C_Receptacle_USB2.0_16P"
+(at 0 19.685 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at 3.81 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" "https://www.usb.org/sites/default/files/documents/usb_type-c.zip"
+(at 3.81 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "USB 2.0-only 16P Type-C Receptacle connector"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "usb universal serial bus type-C USB2.0"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_fp_filters" "USB*C*Receptacle*"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "USB_C_Receptacle_USB2.0_16P_0_0"
+(rectangle
+(start -0.254 -17.78)
+(end 0.254 -16.764)
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(rectangle
+(start 10.16 15.494)
+(end 9.144 14.986)
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(rectangle
+(start 10.16 10.414)
+(end 9.144 9.906)
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(rectangle
+(start 10.16 7.874)
+(end 9.144 7.366)
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(rectangle
+(start 10.16 2.794)
+(end 9.144 2.286)
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(rectangle
+(start 10.16 0.254)
+(end 9.144 -0.254)
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(rectangle
+(start 10.16 -2.286)
+(end 9.144 -2.794)
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(rectangle
+(start 10.16 -4.826)
+(end 9.144 -5.334)
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(rectangle
+(start 10.16 -12.446)
+(end 9.144 -12.954)
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(rectangle
+(start 10.16 -14.986)
+(end 9.144 -15.494)
+(stroke
+(width 0)
+(type default))
+(fill
+(type none))))
+(symbol "USB_C_Receptacle_USB2.0_16P_0_1"
+(rectangle
+(start -10.16 17.78)
+(end 10.16 -17.78)
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type background)))
+(polyline
+(pts
+(xy -8.89 -3.81)
+(xy -8.89 3.81))
+(stroke
+(width 0.508)
+(type default))
+(fill
+(type none)))
+(rectangle
+(start -7.62 -3.81)
+(end -6.35 3.81)
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type outline)))
+(arc
+(start -7.62 3.81)
+(mid -6.985 4.4423)
+(end -6.35 3.81)
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type none)))
+(arc
+(start -7.62 3.81)
+(mid -6.985 4.4423)
+(end -6.35 3.81)
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type outline)))
+(arc
+(start -8.89 3.81)
+(mid -6.985 5.7067)
+(end -5.08 3.81)
+(stroke
+(width 0.508)
+(type default))
+(fill
+(type none)))
+(arc
+(start -5.08 -3.81)
+(mid -6.985 -5.7067)
+(end -8.89 -3.81)
+(stroke
+(width 0.508)
+(type default))
+(fill
+(type none)))
+(arc
+(start -6.35 -3.81)
+(mid -6.985 -4.4423)
+(end -7.62 -3.81)
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type none)))
+(arc
+(start -6.35 -3.81)
+(mid -6.985 -4.4423)
+(end -7.62 -3.81)
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type outline)))
+(polyline
+(pts
+(xy -5.08 3.81)
+(xy -5.08 -3.81))
+(stroke
+(width 0.508)
+(type default))
+(fill
+(type none)))
+(circle
+(center -2.54 1.143)
+(radius 0.635)
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type outline)))
+(polyline
+(pts
+(xy -1.27 4.318)
+(xy 0 6.858)
+(xy 1.27 4.318)
+(xy -1.27 4.318))
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type outline)))
+(polyline
+(pts
+(xy 0 -2.032)
+(xy 2.54 0.508)
+(xy 2.54 1.778))
+(stroke
+(width 0.508)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy 0 -3.302)
+(xy -2.54 -0.762)
+(xy -2.54 0.508))
+(stroke
+(width 0.508)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy 0 -5.842)
+(xy 0 4.318))
+(stroke
+(width 0.508)
+(type default))
+(fill
+(type none)))
+(circle
+(center 0 -5.842)
+(radius 1.27)
+(stroke
+(width 0)
+(type default))
+(fill
+(type outline)))
+(rectangle
+(start 1.905 1.778)
+(end 3.175 3.048)
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type outline))))
+(symbol "USB_C_Receptacle_USB2.0_16P_1_1"
+(pin passive line
+(at 0 -22.86 90)
+(length 5.08)
+(name "GND"
+(effects
+(font
+(size 1.27 1.27))))
+(number "A1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 15.24 15.24 180)
+(length 5.08)
+(name "VBUS"
+(effects
+(font
+(size 1.27 1.27))))
+(number "A4"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin bidirectional line
+(at 15.24 10.16 180)
+(length 5.08)
+(name "CC1"
+(effects
+(font
+(size 1.27 1.27))))
+(number "A5"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin bidirectional line
+(at 15.24 -2.54 180)
+(length 5.08)
+(name "D+"
+(effects
+(font
+(size 1.27 1.27))))
+(number "A6"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin bidirectional line
+(at 15.24 2.54 180)
+(length 5.08)
+(name "D-"
+(effects
+(font
+(size 1.27 1.27))))
+(number "A7"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin bidirectional line
+(at 15.24 -12.7 180)
+(length 5.08)
+(name "SBU1"
+(effects
+(font
+(size 1.27 1.27))))
+(number "A8"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 15.24 15.24 180)
+(length 5.08)
+(hide yes)
+(name "VBUS"
+(effects
+(font
+(size 1.27 1.27))))
+(number "A9"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 0 -22.86 90)
+(length 5.08)
+(hide yes)
+(name "GND"
+(effects
+(font
+(size 1.27 1.27))))
+(number "A12"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 0 -22.86 90)
+(length 5.08)
+(hide yes)
+(name "GND"
+(effects
+(font
+(size 1.27 1.27))))
+(number "B1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 15.24 15.24 180)
+(length 5.08)
+(hide yes)
+(name "VBUS"
+(effects
+(font
+(size 1.27 1.27))))
+(number "B4"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin bidirectional line
+(at 15.24 7.62 180)
+(length 5.08)
+(name "CC2"
+(effects
+(font
+(size 1.27 1.27))))
+(number "B5"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin bidirectional line
+(at 15.24 -5.08 180)
+(length 5.08)
+(name "D+"
+(effects
+(font
+(size 1.27 1.27))))
+(number "B6"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin bidirectional line
+(at 15.24 0 180)
+(length 5.08)
+(name "D-"
+(effects
+(font
+(size 1.27 1.27))))
+(number "B7"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin bidirectional line
+(at 15.24 -15.24 180)
+(length 5.08)
+(name "SBU2"
+(effects
+(font
+(size 1.27 1.27))))
+(number "B8"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 15.24 15.24 180)
+(length 5.08)
+(hide yes)
+(name "VBUS"
+(effects
+(font
+(size 1.27 1.27))))
+(number "B9"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 0 -22.86 90)
+(length 5.08)
+(hide yes)
+(name "GND"
+(effects
+(font
+(size 1.27 1.27))))
+(number "B12"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at -7.62 -22.86 90)
+(length 5.08)
+(name "SHIELD"
+(effects
+(font
+(size 1.27 1.27))))
+(number "SH"
+(effects
+(font
+(size 1.27 1.27))))))
+(embedded_fonts no))
+(symbol "Device:R"
+(pin_numbers
+(hide yes))
+(pin_names
+(offset 0))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "R"
+(at 2.032 0 90)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "R"
+(at 0 0 90)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at -1.778 0 90)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "Resistor"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "R res resistor"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_fp_filters" "R_*"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "R_0_1"
+(rectangle
+(start -1.016 -2.54)
+(end 1.016 2.54)
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type none))))
+(symbol "R_1_1"
+(pin passive line
+(at 0 3.81 270)
+(length 1.27)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 0 -3.81 90)
+(length 1.27)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "2"
+(effects
+(font
+(size 1.27 1.27))))))
+(embedded_fonts no))
+(symbol "Power_Protection:USBLC6-2SC6"
+(property "Reference" "U"
+(at 0.635 5.715 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "USBLC6-2SC6"
+(at 0.635 3.81 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Package_TO_SOT_SMD:SOT-23-6"
+(at 1.27 -6.35 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27)
+(italic yes))
+(justify left)))
+(property "Datasheet" "https://www.st.com/resource/en/datasheet/usblc6-2.pdf"
+(at 1.27 -8.255 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Description" "Very low capacitance ESD protection diode, 2 data-line, SOT-23-6"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "usb ethernet video"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_fp_filters" "SOT?23*"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(embedded_fonts no)
+(pin_names
+(hide yes))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(symbol "USBLC6-2SC6_0_0"
+(circle
+(center -1.524 0)
+(radius 0.0001)
+(stroke
+(width 0.508)
+(type default))
+(fill
+(type none)))
+(circle
+(center -0.508 2.032)
+(radius 0.0001)
+(stroke
+(width 0.508)
+(type default))
+(fill
+(type none)))
+(circle
+(center -0.508 -4.572)
+(radius 0.0001)
+(stroke
+(width 0.508)
+(type default))
+(fill
+(type none)))
+(circle
+(center 0.508 2.032)
+(radius 0.0001)
+(stroke
+(width 0.508)
+(type default))
+(fill
+(type none)))
+(circle
+(center 0.508 -4.572)
+(radius 0.0001)
+(stroke
+(width 0.508)
+(type default))
+(fill
+(type none)))
+(circle
+(center 1.524 -2.54)
+(radius 0.0001)
+(stroke
+(width 0.508)
+(type default))
+(fill
+(type none))))
+(symbol "USBLC6-2SC6_0_1"
+(polyline
+(pts
+(xy -2.54 0)
+(xy 2.54 0))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy -2.54 -2.54)
+(xy 2.54 -2.54))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy -2.032 0.508)
+(xy -1.016 0.508)
+(xy -1.524 1.524)
+(xy -2.032 0.508))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy -2.032 -3.048)
+(xy -1.016 -3.048))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy -1.016 1.524)
+(xy -2.032 1.524))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy -1.016 -4.064)
+(xy -2.032 -4.064)
+(xy -1.524 -3.048)
+(xy -1.016 -4.064))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy -0.508 -1.143)
+(xy -0.508 -0.762)
+(xy 0.508 -0.762))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy 0 2.54)
+(xy -0.508 2.032)
+(xy 0.508 2.032)
+(xy 0 1.524)
+(xy 0 -4.064)
+(xy -0.508 -4.572)
+(xy 0.508 -4.572)
+(xy 0 -5.08))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy 0.508 -1.778)
+(xy -0.508 -1.778)
+(xy 0 -0.762)
+(xy 0.508 -1.778))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy 1.016 1.524)
+(xy 2.032 1.524))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy 1.016 -3.048)
+(xy 2.032 -3.048))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy 2.032 0.508)
+(xy 1.016 0.508)
+(xy 1.524 1.524)
+(xy 2.032 0.508))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy 2.032 -4.064)
+(xy 1.016 -4.064)
+(xy 1.524 -3.048)
+(xy 2.032 -4.064))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none))))
+(symbol "USBLC6-2SC6_1_1"
+(rectangle
+(start -2.54 2.794)
+(end 2.54 -5.334)
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type background)))
+(polyline
+(pts
+(xy -0.508 2.032)
+(xy -1.524 2.032)
+(xy -1.524 -4.572)
+(xy -0.508 -4.572))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy 0.508 -4.572)
+(xy 1.524 -4.572)
+(xy 1.524 2.032)
+(xy 0.508 2.032))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(pin passive line
+(at -5.08 0 0)
+(length 2.54)
+(name "I/O1"
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 0 -7.62 90)
+(length 2.54)
+(name "GND"
+(effects
+(font
+(size 1.27 1.27))))
+(number "2"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at -5.08 -2.54 0)
+(length 2.54)
+(name "I/O2"
+(effects
+(font
+(size 1.27 1.27))))
+(number "3"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 5.08 -2.54 180)
+(length 2.54)
+(name "I/O2"
+(effects
+(font
+(size 1.27 1.27))))
+(number "4"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 0 5.08 270)
+(length 2.54)
+(name "VBUS"
+(effects
+(font
+(size 1.27 1.27))))
+(number "5"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 5.08 0 180)
+(length 2.54)
+(name "I/O1"
+(effects
+(font
+(size 1.27 1.27))))
+(number "6"
+(effects
+(font
+(size 1.27 1.27)))))))
+(symbol "Device:C"
+(pin_numbers
+(hide yes))
+(pin_names
+(offset 0.254))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "C"
+(at 0.635 2.54 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "C"
+(at 0.635 -2.54 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" ""
+(at 0.9652 -3.81 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "Unpolarized capacitor"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "cap capacitor"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_fp_filters" "C_*"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "C_0_1"
+(polyline
+(pts
+(xy -2.032 0.762)
+(xy 2.032 0.762))
+(stroke
+(width 0.508)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy -2.032 -0.762)
+(xy 2.032 -0.762))
+(stroke
+(width 0.508)
+(type default))
+(fill
+(type none))))
+(symbol "C_1_1"
+(pin passive line
+(at 0 3.81 270)
+(length 2.794)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 0 -3.81 90)
+(length 2.794)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "2"
+(effects
+(font
+(size 1.27 1.27))))))
+(embedded_fonts no)))
+(text "CENTRAL V2 / REVIEW DRAFT / EasyEDA import not verified"
+(at 15.24 15.24 0)
+(effects
+(font
+(size 1.5 1.5))
+(justify left))
+(uuid "cf0a32d6-d7b9-57b8-9f92-a983d42b439b"))
+(text "USB-C USB2.0 Full Speed - PC link"
+(at 15.24 24.13 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left))
+(uuid "c0b7cf9c-652f-5c1b-9b21-9c7967663110"))
+(symbol
+(lib_id "Connector:USB_C_Receptacle_USB2.0_16P")
+(at 66.04 88.9 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "c4b41643-ecfb-5e57-bd36-9892b4bbdbb0")
+(property "Reference" "J101"
+(at 66.04 66.04 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "USB4085-GF-A"
+(at 66.04 68.58 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" "Connector_USB:USB_C_Receptacle_GCT_USB4085"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" "USB4085-GF-A"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/b87ab010-36dc-579f-a6f5-5d546f27d340"
+(reference "J101")
+(unit 1)))))
+(wire
+(pts
+(xy 66.04 111.76)
+(xy 66.04 116.84))
+(stroke
+(width 0)
+(type default))
+(uuid "2b2a7b79-f9ab-5b69-ae4b-b1132c55c439"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 66.04 116.84 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "350c2073-eaa6-55b0-bab9-b5b215451ed3")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 66.04 116.84 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 81.28 73.66)
+(xy 86.36 73.66))
+(stroke
+(width 0)
+(type default))
+(uuid "ef2939f1-b735-5c22-8c92-b1f053cd53dd"))
+(global_label "5V_USB_RAW"
+(shape bidirectional)
+(at 86.36 73.66 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "d2eb8b5b-e5c5-5e09-bd46-8b73da2d0cba")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 86.36 73.66 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 81.28 78.74)
+(xy 86.36 78.74))
+(stroke
+(width 0)
+(type default))
+(uuid "55653219-c5b6-5271-8650-c583708ab0ce"))
+(global_label "USB_CC1"
+(shape bidirectional)
+(at 86.36 78.74 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "0438d284-bce7-59b1-ad62-ab514fe28f07")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 86.36 78.74 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 81.28 91.44)
+(xy 86.36 91.44))
+(stroke
+(width 0)
+(type default))
+(uuid "aacbde42-9ccb-586b-97c6-3be8ae4cfe0c"))
+(global_label "USB_DP_CONN"
+(shape bidirectional)
+(at 86.36 91.44 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "1780f56f-d8e3-5d0c-bbdd-37f562b03ea6")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 86.36 91.44 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 81.28 86.36)
+(xy 86.36 86.36))
+(stroke
+(width 0)
+(type default))
+(uuid "a76072f0-41c5-56de-b4a0-7d175f0dc040"))
+(global_label "USB_DM_CONN"
+(shape bidirectional)
+(at 86.36 86.36 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "c849ec11-df93-5c48-8811-87364725904e")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 86.36 86.36 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(no_connect
+(at 81.28 101.6)
+(uuid "dbe52f08-8662-5bcf-acb5-52135cd1f4b0"))
+(wire
+(pts
+(xy 81.28 81.28)
+(xy 86.36 81.28))
+(stroke
+(width 0)
+(type default))
+(uuid "8d90b159-6974-58f8-b8e8-93b62a74bad5"))
+(global_label "USB_CC2"
+(shape bidirectional)
+(at 86.36 81.28 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "fb7e2851-dae1-5df6-8b00-419eb204774a")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 86.36 81.28 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 81.28 93.98)
+(xy 86.36 93.98))
+(stroke
+(width 0)
+(type default))
+(uuid "14936582-9351-57e8-abab-e5459dedce8c"))
+(global_label "USB_DP_CONN"
+(shape bidirectional)
+(at 86.36 93.98 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "f8ceba00-c60e-53ef-81b2-2dc77710ccee")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 86.36 93.98 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 81.28 88.9)
+(xy 86.36 88.9))
+(stroke
+(width 0)
+(type default))
+(uuid "5c08ca49-66eb-552f-8b3c-f3805903da6e"))
+(global_label "USB_DM_CONN"
+(shape bidirectional)
+(at 86.36 88.9 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "4bee9fa4-553b-5ec1-a47a-c4f306808b65")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 86.36 88.9 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(no_connect
+(at 81.28 104.14)
+(uuid "19e864ef-ba87-5a1f-ae7c-151f23c1def9"))
+(wire
+(pts
+(xy 58.42 111.76)
+(xy 58.42 116.84))
+(stroke
+(width 0)
+(type default))
+(uuid "e3b0ccf0-e242-53cc-9738-fb6a60411bbf"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 58.42 116.84 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "340caf4e-6ed7-5bed-985a-3d5ca3507bab")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 58.42 116.84 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:R")
+(at 165.1 53.34 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "55555a77-7915-591a-827e-28a16a54699c")
+(property "Reference" "R111"
+(at 170.18 52.07 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "5.1k 1%"
+(at 170.18 54.61000000000001 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/b87ab010-36dc-579f-a6f5-5d546f27d340"
+(reference "R111")
+(unit 1)))))
+(wire
+(pts
+(xy 165.1 49.53)
+(xy 165.1 44.45))
+(stroke
+(width 0)
+(type default))
+(uuid "17ef2dc6-b15d-5b17-8d9f-9ef9c496bccc"))
+(global_label "USB_CC1"
+(shape bidirectional)
+(at 165.1 44.45 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "0d9fcd40-2060-5d8d-b1be-c54a9cdc4a54")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 165.1 44.45 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 165.1 57.15)
+(xy 165.1 62.23))
+(stroke
+(width 0)
+(type default))
+(uuid "07d2add3-0806-52be-9d81-6b0af01ce5ae"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 165.1 62.23 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "01c8a145-e142-5957-a2ca-720555311ac6")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 165.1 62.23 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:R")
+(at 248.92 53.34 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "e412a8f7-9f74-5205-a216-c532e419ef76")
+(property "Reference" "R112"
+(at 254.0 52.07 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "5.1k 1%"
+(at 254.0 54.61000000000001 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/b87ab010-36dc-579f-a6f5-5d546f27d340"
+(reference "R112")
+(unit 1)))))
+(wire
+(pts
+(xy 248.92 49.53)
+(xy 248.92 44.45))
+(stroke
+(width 0)
+(type default))
+(uuid "2c3241ce-ae70-502c-9929-1f4606bcfb2d"))
+(global_label "USB_CC2"
+(shape bidirectional)
+(at 248.92 44.45 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "1781be60-188b-5d31-9aee-ddd1b8c2c063")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 248.92 44.45 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 248.92 57.15)
+(xy 248.92 62.23))
+(stroke
+(width 0)
+(type default))
+(uuid "ca9d5e15-00ee-5552-a838-1907ee99040f"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 248.92 62.23 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "fb977881-bc84-5131-aad9-b188f03427fd")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 248.92 62.23 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Power_Protection:USBLC6-2SC6")
+(at 218.44 139.7 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "73b97dbb-43ac-5ec5-bb54-6d7242b6c756")
+(property "Reference" "U111"
+(at 218.44 129.53999999999996 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "USBLC6-2SC6"
+(at 218.44 132.07999999999998 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" "Package_TO_SOT_SMD:SOT-23-6"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" "USBLC6-2SC6"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/b87ab010-36dc-579f-a6f5-5d546f27d340"
+(reference "U111")
+(unit 1)))))
+(wire
+(pts
+(xy 213.36 139.7)
+(xy 208.28 139.7))
+(stroke
+(width 0)
+(type default))
+(uuid "f6a711b0-2d73-555d-8901-895a2a27a250"))
+(global_label "USB_DP_CONN"
+(shape bidirectional)
+(at 208.28 139.7 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "1ae7638c-e35e-5653-a7b7-86b81abcb1f0")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 208.28 139.7 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 218.44 147.32)
+(xy 218.44 152.4))
+(stroke
+(width 0)
+(type default))
+(uuid "9341f1f0-902c-50a7-a192-fdf855ba9bb2"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 218.44 152.4 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "f243b88f-3700-5696-a39d-19d4f29560de")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 218.44 152.4 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 213.36 142.24)
+(xy 208.28 142.24))
+(stroke
+(width 0)
+(type default))
+(uuid "7f47c54a-4acb-53ec-9547-4404794122fa"))
+(global_label "USB_DM_CONN"
+(shape bidirectional)
+(at 208.28 142.24 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "dabcc925-bb7b-58cf-9616-4996877a2b8b")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 208.28 142.24 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 223.52 142.24)
+(xy 228.6 142.24))
+(stroke
+(width 0)
+(type default))
+(uuid "fe457476-9a14-55c4-a948-35fb7064516e"))
+(global_label "USB_DM"
+(shape bidirectional)
+(at 228.6 142.24 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "1cb557a4-28d2-55e8-b8a9-97b09574bad5")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 228.6 142.24 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 218.44 134.62)
+(xy 218.44 129.54))
+(stroke
+(width 0)
+(type default))
+(uuid "c26e4819-c0d0-5324-b628-703395a11513"))
+(global_label "5V_USB_RAW"
+(shape bidirectional)
+(at 218.44 129.54 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "a3a8c77f-373f-5f56-919b-821eb1a13199")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 218.44 129.54 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 223.52 139.7)
+(xy 228.6 139.7))
+(stroke
+(width 0)
+(type default))
+(uuid "d34cca0f-e6d5-5fa7-9830-f40eb1d662f5"))
+(global_label "USB_DP"
+(shape bidirectional)
+(at 228.6 139.7 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "1bc87a0c-41d9-55ab-b6af-df8b174a4330")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 228.6 139.7 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:C")
+(at 330.2 139.7 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "f05dfd74-0c22-5395-b3f6-d6e3b597e80b")
+(property "Reference" "C111"
+(at 335.28 138.42999999999998 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "100nF"
+(at 335.28 140.97 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/b87ab010-36dc-579f-a6f5-5d546f27d340"
+(reference "C111")
+(unit 1)))))
+(wire
+(pts
+(xy 330.2 135.89)
+(xy 330.2 130.81))
+(stroke
+(width 0)
+(type default))
+(uuid "c55cee68-bada-551a-9cd2-ec1c3d99f144"))
+(global_label "5V_USB_RAW"
+(shape bidirectional)
+(at 330.2 130.81 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "ff6ee973-8e6e-5f3c-8bc9-2b75308bfc3f")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 330.2 130.81 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 330.2 143.51)
+(xy 330.2 148.59))
+(stroke
+(width 0)
+(type default))
+(uuid "0b2fedb1-2887-52ae-824e-70793a678e0e"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 330.2 148.59 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "d1a4817d-53d8-5959-8b99-29e34002ccb2")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 330.2 148.59 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(text "Both D+ contacts joined, both D- contacts joined. Separate 5.1k Rd on CC1 and CC2."
+(at 15.24 210.82 0)
+(effects
+(font
+(size 1.016 1.016))
+(justify left))
+(uuid "902c391e-70cb-5229-a287-59681cdd087b"))
+(text "USBLC6 at connector, short GND vias; D+/D- route as 90-ohm pair over continuous reference."
+(at 15.24 218.44 0)
+(effects
+(font
+(size 1.016 1.016))
+(justify left))
+(uuid "c79cc040-d818-54a7-88c9-339eabd61777"))
+(text "USB mechanical legs and nearby PCB support required; frame clamp takes cable force."
+(at 15.24 226.06 0)
+(effects
+(font
+(size 1.016 1.016))
+(justify left))
+(uuid "8834836a-80c8-58ec-a834-57d3c84a0e50"))
+(text "USB PHY embedded pull-up; clock from HSE/PLL or HSI48+CRS. Do not add external 1.5k pull-up."
+(at 15.24 233.68 0)
+(effects
+(font
+(size 1.016 1.016))
+(justify left))
+(uuid "e1ecd220-657c-5093-8e9f-949a0c73f6f3"))
+(text "REVIEW: VBUS ESD, CC protection, connector drawing and eFuse footprint before release."
+(at 15.24 241.3 0)
+(effects
+(font
+(size 1.016 1.016))
+(justify left))
+(uuid "e2512e2b-b1d2-5d55-8c7c-774b14d4cd2c")))

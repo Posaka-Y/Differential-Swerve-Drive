@@ -145,6 +145,39 @@ add_custom_command(TARGET ${BLINK_TARGET}.elf POST_BUILD
     COMMENT "Generating blink HEX/BIN images and reporting image size"
 )
 
+# Central V2 output-disabled bench: request/reply on J301 and J401.
+add_executable(central_v2_can_echo.elf src/central_v2_can_echo.c
+    src/platform/central_v2_matek_probe.c
+    src/platform/fdcan.c src/platform/clock.c src/platform/gpio.c
+    src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s)
+set_target_properties(central_v2_can_echo.elf PROPERTIES OUTPUT_NAME central_v2_can_echo SUFFIX .elf)
+target_include_directories(central_v2_can_echo.elf PRIVATE include)
+target_compile_options(central_v2_can_echo.elf PRIVATE ${MCU_FLAGS}
+    -Wall -Wextra -Wpedantic -Werror -Og -g3 -ffunction-sections -fdata-sections)
+target_link_options(central_v2_can_echo.elf PRIVATE ${MCU_FLAGS}
+    -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32G474RETx_FLASH.ld
+    -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage
+    -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/central_v2_can_echo.map)
+target_link_libraries(central_v2_can_echo.elf PRIVATE gcc)
+add_custom_command(TARGET central_v2_can_echo.elf POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:central_v2_can_echo.elf> central_v2_can_echo.hex
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:central_v2_can_echo.elf> central_v2_can_echo.bin)
+
+# Standalone Central V2 MATEK probe, with the RUN LED as the output.
+add_executable(central_v2_i2c_led.elf src/central_v2_i2c_led.c
+    src/platform/central_v2_matek_probe.c src/platform/clock.c src/platform/gpio.c
+    src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s)
+set_target_properties(central_v2_i2c_led.elf PROPERTIES OUTPUT_NAME central_v2_i2c_led SUFFIX .elf)
+target_include_directories(central_v2_i2c_led.elf PRIVATE include)
+target_compile_options(central_v2_i2c_led.elf PRIVATE ${MCU_FLAGS}
+    -Wall -Wextra -Wpedantic -Werror -Og -g3 -ffunction-sections -fdata-sections)
+target_link_options(central_v2_i2c_led.elf PRIVATE ${MCU_FLAGS}
+    -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32G474RETx_FLASH.ld
+    -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage)
+target_link_libraries(central_v2_i2c_led.elf PRIVATE gcc)
+add_custom_command(TARGET central_v2_i2c_led.elf POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:central_v2_i2c_led.elf> central_v2_i2c_led.bin)
+
 # Custom G474 bench: sensor reads, central echo, C620 receive only.
 add_executable(unit_diag_g474.elf src/platform/unit_g474_bringup.c
     src/platform/amt22.c src/platform/fdcan.c src/platform/clock.c

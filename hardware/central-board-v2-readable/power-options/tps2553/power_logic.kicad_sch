@@ -1,0 +1,1652 @@
+(kicad_sch 
+(version 20250114) 
+(generator "eeschema") 
+(uuid "904ab4d7-39ae-5051-9398-20d53887b667") 
+(paper "A4") 
+(title_block 
+(title "HAND-SOLDER POWER OPTION - NOT ADOPTED") 
+(date "2026-11-07") 
+(rev "OPTION A")) 
+(lib_symbols 
+(symbol "CentralV2:TPS259470LRPWR" 
+(exclude_from_sim no) 
+(in_bom yes) 
+(on_board yes) 
+(in_pos_files yes) 
+(duplicate_pin_numbers_are_jumpers no) 
+(property "Reference" "IC" 
+(at 44.45 7.62 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(effects 
+(font 
+(size 1.27 1.27)) 
+(justify left top))) 
+(property "Value" "TPS259470LRPWR" 
+(at 44.45 5.08 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(effects 
+(font 
+(size 1.27 1.27)) 
+(justify left top))) 
+(property "Footprint" "TPS259470LRPWR" 
+(at 44.45 -94.92 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)) 
+(justify left top))) 
+(property "Datasheet" "https://www.ti.com/lit/gpn/tps25947?HQS=ti-null-null-sf-df-pf-sep-wwe&DCM=yes" 
+(at 44.45 -194.92 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)) 
+(justify left top))) 
+(property "Description" "2.7 - 23 V, 5.5 A, 28 m True Reverse Current Blocking eFuse with Input Reverse Polarity Protection" 
+(at 0 0 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "Height" "1" 
+(at 44.45 -394.92 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)) 
+(justify left top))) 
+(property "Manufacturer_Name" "Texas Instruments" 
+(at 44.45 -494.92 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)) 
+(justify left top))) 
+(property "Manufacturer_Part_Number" "TPS259470LRPWR" 
+(at 44.45 -594.92 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)) 
+(justify left top))) 
+(property "Mouser Part Number" "595-TPS259470LRPWR" 
+(at 44.45 -694.92 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)) 
+(justify left top))) 
+(property "Mouser Price/Stock" "https://www.mouser.co.uk/ProductDetail/Texas-Instruments/TPS259470LRPWR?qs=iLbezkQI%252BsibLmP55loGPQ%3D%3D" 
+(at 44.45 -794.92 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)) 
+(justify left top))) 
+(property "Arrow Part Number" "TPS259470LRPWR" 
+(at 44.45 -894.92 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)) 
+(justify left top))) 
+(property "Arrow Price/Stock" "https://www.arrow.com/en/products/tps259470lrpwr/texas-instruments.html?utm_currency=USD&region=nac" 
+(at 44.45 -994.92 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)) 
+(justify left top))) 
+(symbol "TPS259470LRPWR_0_1" 
+(rectangle 
+(start -17.78 15.24) 
+(end 17.78 -22.86) 
+(stroke 
+(width 0.254) 
+(type default)) 
+(fill 
+(type background)))) 
+(symbol "TPS259470LRPWR_1_1" 
+(pin input line 
+(at -22.86 0 0) 
+(length 5.08) 
+(name "EN/UVLO" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "1" 
+(effects 
+(font 
+(size 1.27 1.27))))) 
+(pin input line 
+(at -22.86 -10.16 0) 
+(length 5.08) 
+(name "OVLO" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "2" 
+(effects 
+(font 
+(size 1.27 1.27))))) 
+(pin open_collector line 
+(at -22.86 -20.32 0) 
+(length 5.08) 
+(name "AUXOFF" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "3" 
+(effects 
+(font 
+(size 1.27 1.27))))) 
+(pin open_collector line 
+(at 22.86 0 180) 
+(length 5.08) 
+(name "FLT" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "4" 
+(effects 
+(font 
+(size 1.27 1.27))))) 
+(pin power_in line 
+(at -22.86 10.16 0) 
+(length 5.08) 
+(name "IN" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "5" 
+(effects 
+(font 
+(size 1.27 1.27))))) 
+(pin passive line 
+(at 22.86 10.16 180) 
+(length 5.08) 
+(name "OUT" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "6" 
+(effects 
+(font 
+(size 1.27 1.27))))) 
+(pin passive line 
+(at 22.86 -10.16 180) 
+(length 5.08) 
+(name "dVdt" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "7" 
+(effects 
+(font 
+(size 1.27 1.27))))) 
+(pin power_in line 
+(at 0 -27.94 90) 
+(length 5.08) 
+(name "GND" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "8" 
+(effects 
+(font 
+(size 1.27 1.27))))) 
+(pin passive line 
+(at 22.86 -20.32 180) 
+(length 5.08) 
+(name "ILM" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "9" 
+(effects 
+(font 
+(size 1.27 1.27))))) 
+(pin passive line 
+(at 10.16 -27.94 90) 
+(length 5.08) 
+(name "ITIMER" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "10" 
+(effects 
+(font 
+(size 1.27 1.27)))))) 
+(embedded_fonts no)) 
+(symbol "Device:R" 
+(pin_numbers 
+(hide yes)) 
+(pin_names 
+(offset 0)) 
+(exclude_from_sim no) 
+(in_bom yes) 
+(on_board yes) 
+(in_pos_files yes) 
+(duplicate_pin_numbers_are_jumpers no) 
+(property "Reference" "R" 
+(at 2.032 0 90) 
+(show_name no) 
+(do_not_autoplace no) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "Value" "R" 
+(at 0 0 90) 
+(show_name no) 
+(do_not_autoplace no) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "Footprint" "" 
+(at -1.778 0 90) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "Datasheet" "" 
+(at 0 0 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "Description" "Resistor" 
+(at 0 0 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "ki_keywords" "R res resistor" 
+(at 0 0 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "ki_fp_filters" "R_*" 
+(at 0 0 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(symbol "R_0_1" 
+(rectangle 
+(start -1.016 -2.54) 
+(end 1.016 2.54) 
+(stroke 
+(width 0.254) 
+(type default)) 
+(fill 
+(type none)))) 
+(symbol "R_1_1" 
+(pin passive line 
+(at 0 3.81 270) 
+(length 1.27) 
+(name "" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "1" 
+(effects 
+(font 
+(size 1.27 1.27))))) 
+(pin passive line 
+(at 0 -3.81 90) 
+(length 1.27) 
+(name "" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "2" 
+(effects 
+(font 
+(size 1.27 1.27)))))) 
+(embedded_fonts no)) 
+(symbol "Device:C" 
+(pin_numbers 
+(hide yes)) 
+(pin_names 
+(offset 0.254)) 
+(exclude_from_sim no) 
+(in_bom yes) 
+(on_board yes) 
+(in_pos_files yes) 
+(duplicate_pin_numbers_are_jumpers no) 
+(property "Reference" "C" 
+(at 0.635 2.54 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(effects 
+(font 
+(size 1.27 1.27)) 
+(justify left))) 
+(property "Value" "C" 
+(at 0.635 -2.54 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(effects 
+(font 
+(size 1.27 1.27)) 
+(justify left))) 
+(property "Footprint" "" 
+(at 0.9652 -3.81 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "Datasheet" "" 
+(at 0 0 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "Description" "Unpolarized capacitor" 
+(at 0 0 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "ki_keywords" "cap capacitor" 
+(at 0 0 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "ki_fp_filters" "C_*" 
+(at 0 0 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(symbol "C_0_1" 
+(polyline 
+(pts 
+(xy -2.032 0.762) 
+(xy 2.032 0.762)) 
+(stroke 
+(width 0.508) 
+(type default)) 
+(fill 
+(type none))) 
+(polyline 
+(pts 
+(xy -2.032 -0.762) 
+(xy 2.032 -0.762)) 
+(stroke 
+(width 0.508) 
+(type default)) 
+(fill 
+(type none)))) 
+(symbol "C_1_1" 
+(pin passive line 
+(at 0 3.81 270) 
+(length 2.794) 
+(name "" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "1" 
+(effects 
+(font 
+(size 1.27 1.27))))) 
+(pin passive line 
+(at 0 -3.81 90) 
+(length 2.794) 
+(name "" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "2" 
+(effects 
+(font 
+(size 1.27 1.27)))))) 
+(embedded_fonts no)) 
+(symbol "Regulator_Linear:TLV76133DCY" 
+(property "Reference" "U" 
+(at -7.62 6.35 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(effects 
+(font 
+(size 1.27 1.27)) 
+(justify left))) 
+(property "Value" "TLV76133DCY" 
+(at -1.27 6.35 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(effects 
+(font 
+(size 1.27 1.27)) 
+(justify left))) 
+(property "Footprint" "Package_TO_SOT_SMD:SOT-223-3_TabPin2" 
+(at 0 -11.43 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "Datasheet" "https://www.ti.com/lit/ds/symlink/tlv761.pdf" 
+(at 0 -13.97 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "Description" "3.3V, 1A, Low Noise, High-PSRR LDO Regulator, 2.5V...16V input, SOT-223" 
+(at 0 0 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "ki_keywords" "voltage fixed low-dropout" 
+(at 0 0 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "ki_fp_filters" "SOT*223*" 
+(at 0 0 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(embedded_fonts no) 
+(exclude_from_sim no) 
+(in_bom yes) 
+(on_board yes) 
+(in_pos_files yes) 
+(duplicate_pin_numbers_are_jumpers no) 
+(symbol "TLV76133DCY_0_1" 
+(rectangle 
+(start -5.08 -5.08) 
+(end 5.08 1.905) 
+(stroke 
+(width 0.254) 
+(type default)) 
+(fill 
+(type background)))) 
+(symbol "TLV76133DCY_1_1" 
+(pin power_in line 
+(at 0 -7.62 90) 
+(length 2.54) 
+(name "GND" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "1" 
+(effects 
+(font 
+(size 1.27 1.27))))) 
+(pin power_out line 
+(at 7.62 0 180) 
+(length 2.54) 
+(name "VO" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "2" 
+(effects 
+(font 
+(size 1.27 1.27))))) 
+(pin power_in line 
+(at -7.62 0 0) 
+(length 2.54) 
+(name "VI" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "3" 
+(effects 
+(font 
+(size 1.27 1.27))))))) 
+(symbol "Connector:TestPoint" 
+(pin_numbers 
+(hide yes)) 
+(pin_names 
+(offset 0.762) 
+(hide yes)) 
+(exclude_from_sim no) 
+(in_bom yes) 
+(on_board yes) 
+(in_pos_files yes) 
+(duplicate_pin_numbers_are_jumpers no) 
+(property "Reference" "TP" 
+(at 0 6.858 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "Value" "TestPoint" 
+(at 0 5.08 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "Footprint" "" 
+(at 5.08 0 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "Datasheet" "" 
+(at 5.08 0 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "Description" "test point" 
+(at 0 0 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "ki_keywords" "test point tp" 
+(at 0 0 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "ki_fp_filters" "Pin* Test*" 
+(at 0 0 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(symbol "TestPoint_0_1" 
+(circle 
+(center 0 3.302) 
+(radius 0.762) 
+(stroke 
+(width 0) 
+(type default)) 
+(fill 
+(type none)))) 
+(symbol "TestPoint_1_1" 
+(pin passive line 
+(at 0 0 90) 
+(length 2.54) 
+(name "1" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "1" 
+(effects 
+(font 
+(size 1.27 1.27)))))) 
+(embedded_fonts no)) 
+(symbol "power:PWR_FLAG" 
+(power global) 
+(pin_numbers 
+(hide yes)) 
+(pin_names 
+(offset 0) 
+(hide yes)) 
+(exclude_from_sim no) 
+(in_bom yes) 
+(on_board yes) 
+(in_pos_files yes) 
+(duplicate_pin_numbers_are_jumpers no) 
+(property "Reference" "#FLG" 
+(at 0 1.905 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "Value" "PWR_FLAG" 
+(at 0 3.81 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "Footprint" "" 
+(at 0 0 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "Datasheet" "" 
+(at 0 0 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "Description" "Special symbol for telling ERC where power comes from" 
+(at 0 0 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "ki_keywords" "flag power" 
+(at 0 0 0) 
+(show_name no) 
+(do_not_autoplace no) 
+(hide yes) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(symbol "PWR_FLAG_0_0" 
+(pin power_out line 
+(at 0 0 90) 
+(length 0) 
+(name "" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "1" 
+(effects 
+(font 
+(size 1.27 1.27)))))) 
+(symbol "PWR_FLAG_0_1" 
+(polyline 
+(pts 
+(xy 0 0) 
+(xy 0 1.27) 
+(xy -1.016 1.905) 
+(xy 0 2.54) 
+(xy 1.016 1.905) 
+(xy 0 1.27)) 
+(stroke 
+(width 0) 
+(type default)) 
+(fill 
+(type none)))) 
+(embedded_fonts no)) 
+(symbol "PowerOptions:TPS2553DBVR_1" 
+(pin_names 
+(offset 1.016)) 
+(in_bom yes) 
+(on_board yes) 
+(property "Reference" "U" 
+(at 0 0 0) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "Value" "TPS2553DBVR-1" 
+(at 0 0 0) 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(property "Footprint" "Package_TO_SOT_SMD:SOT-23-6" 
+(at 0 0 0) 
+(effects 
+(font 
+(size 1.27 1.27)) 
+(hide yes))) 
+(property "Datasheet" "https://www.ti.com/lit/ds/symlink/tps2553.pdf" 
+(at 0 0 0) 
+(effects 
+(font 
+(size 1.27 1.27)) 
+(hide yes))) 
+(symbol "TPS2553DBVR_1_0_1" 
+(rectangle 
+(start -10.16 10.16) 
+(end 10.16 -10.16) 
+(stroke 
+(width .254) 
+(type default)) 
+(fill 
+(type background)))) 
+(symbol "TPS2553DBVR_1_1_1" 
+(pin power_in line 
+(at -15.24 5.08 0) 
+(length 5.08) 
+(name "IN" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "1" 
+(effects 
+(font 
+(size 1.27 1.27))))) 
+(pin input line 
+(at -15.24 0 0) 
+(length 5.08) 
+(name "EN" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "3" 
+(effects 
+(font 
+(size 1.27 1.27))))) 
+(pin power_in line 
+(at -15.24 -5.08 0) 
+(length 5.08) 
+(name "GND" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "2" 
+(effects 
+(font 
+(size 1.27 1.27))))) 
+(pin power_out line 
+(at 15.24 5.08 180) 
+(length 5.08) 
+(name "OUT" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "6" 
+(effects 
+(font 
+(size 1.27 1.27))))) 
+(pin open_collector line 
+(at 15.24 0 180) 
+(length 5.08) 
+(name "~{FAULT}" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "4" 
+(effects 
+(font 
+(size 1.27 1.27))))) 
+(pin passive line 
+(at 15.24 -5.08 180) 
+(length 5.08) 
+(name "ILIM" 
+(effects 
+(font 
+(size 1.27 1.27)))) 
+(number "5" 
+(effects 
+(font 
+(size 1.27 1.27)))))))) 
+(symbol 
+(lib_id "PowerOptions:TPS2553DBVR_1") 
+(at 80.01 80.01 0) 
+(unit 1) 
+(in_bom yes) 
+(on_board yes) 
+(dnp no) 
+(uuid "4c24d426-a1f2-5a0a-bf8d-a45a790145e0") 
+(property "Reference" "U101" 
+(at 80.01 64.77 0) 
+(effects 
+(font 
+(size 1.1 1.1)) 
+(justify left))) 
+(property "Value" "TPS2553DBVR-1" 
+(at 80.01 67.31 0) 
+(effects 
+(font 
+(size 1.1 1.1)) 
+(justify left))) 
+(property "Footprint" "Package_TO_SOT_SMD:SOT-23-6" 
+(at 80.01 80.01 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(property "MPN" "TPS2553DBVR-1" 
+(at 80.01 80.01 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(property "Owned" "no" 
+(at 80.01 80.01 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(instances 
+(project "power_logic" 
+(path "/904ab4d7-39ae-5051-9398-20d53887b667" 
+(reference "U101") 
+(unit 1))))) 
+(symbol 
+(lib_id "Device:R") 
+(at 115.57 110.49 0) 
+(unit 1) 
+(in_bom yes) 
+(on_board yes) 
+(dnp no) 
+(uuid "0f6c0045-b82c-59b0-8d53-ee39465be16b") 
+(property "Reference" "R105" 
+(at 120.65 109.22 0) 
+(effects 
+(font 
+(size 1.1 1.1)) 
+(justify left))) 
+(property "Value" "52.3k 1% / ~0.50A nominal" 
+(at 120.65 111.76 0) 
+(effects 
+(font 
+(size 1.1 1.1)) 
+(justify left))) 
+(property "Footprint" "Resistor_SMD:R_0805_2012Metric" 
+(at 115.57 110.49 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(property "MPN" "" 
+(at 115.57 110.49 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(property "Owned" "no" 
+(at 115.57 110.49 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(instances 
+(project "power_logic" 
+(path "/904ab4d7-39ae-5051-9398-20d53887b667" 
+(reference "R105") 
+(unit 1))))) 
+(symbol 
+(lib_id "Device:R") 
+(at 134.62 59.69 0) 
+(unit 1) 
+(in_bom yes) 
+(on_board yes) 
+(dnp no) 
+(uuid "52602e45-6099-5be4-afd5-390c3ee79695") 
+(property "Reference" "R106" 
+(at 139.7 58.42 0) 
+(effects 
+(font 
+(size 1.1 1.1)) 
+(justify left))) 
+(property "Value" "10k" 
+(at 139.7 60.96 0) 
+(effects 
+(font 
+(size 1.1 1.1)) 
+(justify left))) 
+(property "Footprint" "Resistor_SMD:R_0805_2012Metric" 
+(at 134.62 59.69 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(property "MPN" "" 
+(at 134.62 59.69 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(property "Owned" "no" 
+(at 134.62 59.69 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(instances 
+(project "power_logic" 
+(path "/904ab4d7-39ae-5051-9398-20d53887b667" 
+(reference "R106") 
+(unit 1))))) 
+(symbol 
+(lib_id "Device:C") 
+(at 30.48 64.77 0) 
+(unit 1) 
+(in_bom yes) 
+(on_board yes) 
+(dnp no) 
+(uuid "a4b1b1df-265e-5849-9f2f-db90aacc3407") 
+(property "Reference" "C101" 
+(at 35.56 63.5 0) 
+(effects 
+(font 
+(size 1.1 1.1)) 
+(justify left))) 
+(property "Value" "1uF 25V" 
+(at 35.56 66.04 0) 
+(effects 
+(font 
+(size 1.1 1.1)) 
+(justify left))) 
+(property "Footprint" "Capacitor_SMD:C_0805_2012Metric" 
+(at 30.48 64.77 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(property "MPN" "" 
+(at 30.48 64.77 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(property "Owned" "no" 
+(at 30.48 64.77 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(instances 
+(project "power_logic" 
+(path "/904ab4d7-39ae-5051-9398-20d53887b667" 
+(reference "C101") 
+(unit 1))))) 
+(symbol 
+(lib_id "Regulator_Linear:TLV76133DCY") 
+(at 195.58 74.93 0) 
+(unit 1) 
+(in_bom yes) 
+(on_board yes) 
+(dnp no) 
+(uuid "ed07d5e8-01e4-5337-8f8e-1ec3ca7da803") 
+(property "Reference" "U102" 
+(at 195.58 68.58 0) 
+(effects 
+(font 
+(size 1.1 1.1)) 
+(justify left))) 
+(property "Value" "TLV76133DCYR" 
+(at 195.58 71.12 0) 
+(effects 
+(font 
+(size 1.1 1.1)) 
+(justify left))) 
+(property "Footprint" "Package_TO_SOT_SMD:SOT-223-3_TabPin2" 
+(at 195.58 74.93 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(property "MPN" "TLV76133DCYR" 
+(at 195.58 74.93 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(property "Owned" "no" 
+(at 195.58 74.93 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(instances 
+(project "power_logic" 
+(path "/904ab4d7-39ae-5051-9398-20d53887b667" 
+(reference "U102") 
+(unit 1))))) 
+(symbol 
+(lib_id "Device:C") 
+(at 165.1 90.17 0) 
+(unit 1) 
+(in_bom yes) 
+(on_board yes) 
+(dnp no) 
+(uuid "0652d203-1ce5-5c00-93d1-3b019fb3242f") 
+(property "Reference" "C103" 
+(at 170.18 88.9 0) 
+(effects 
+(font 
+(size 1.1 1.1)) 
+(justify left))) 
+(property "Value" "10uF 10V X7R" 
+(at 170.18 91.44 0) 
+(effects 
+(font 
+(size 1.1 1.1)) 
+(justify left))) 
+(property "Footprint" "Capacitor_SMD:C_0805_2012Metric" 
+(at 165.1 90.17 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(property "MPN" "" 
+(at 165.1 90.17 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(property "Owned" "no" 
+(at 165.1 90.17 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(instances 
+(project "power_logic" 
+(path "/904ab4d7-39ae-5051-9398-20d53887b667" 
+(reference "C103") 
+(unit 1))))) 
+(symbol 
+(lib_id "Device:C") 
+(at 229.87 90.17 0) 
+(unit 1) 
+(in_bom yes) 
+(on_board yes) 
+(dnp no) 
+(uuid "a8ceffed-f6ac-588d-bbd8-0a296467152d") 
+(property "Reference" "C104" 
+(at 234.95 88.9 0) 
+(effects 
+(font 
+(size 1.1 1.1)) 
+(justify left))) 
+(property "Value" "10uF 10V X7R" 
+(at 234.95 91.44 0) 
+(effects 
+(font 
+(size 1.1 1.1)) 
+(justify left))) 
+(property "Footprint" "Capacitor_SMD:C_0805_2012Metric" 
+(at 229.87 90.17 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(property "MPN" "" 
+(at 229.87 90.17 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(property "Owned" "no" 
+(at 229.87 90.17 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(instances 
+(project "power_logic" 
+(path "/904ab4d7-39ae-5051-9398-20d53887b667" 
+(reference "C104") 
+(unit 1))))) 
+(symbol 
+(lib_id "power:PWR_FLAG") 
+(at 30.48 49.53 0) 
+(unit 1) 
+(in_bom no) 
+(on_board no) 
+(dnp no) 
+(uuid "31bb9aa1-0cf4-52fe-ae5c-cbd0206da1b4") 
+(property "Reference" "#FLG101" 
+(at 30.48 41.91 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(property "Value" "PWR_FLAG" 
+(at 30.48 44.45 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(property "Footprint" "" 
+(at 30.48 49.53 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(property "MPN" "" 
+(at 30.48 49.53 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(property "Owned" "no" 
+(at 30.48 49.53 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(instances 
+(project "power_logic" 
+(path "/904ab4d7-39ae-5051-9398-20d53887b667" 
+(reference "#FLG101") 
+(unit 1))))) 
+(symbol 
+(lib_id "power:PWR_FLAG") 
+(at 30.48 144.78 0) 
+(unit 1) 
+(in_bom no) 
+(on_board no) 
+(dnp no) 
+(uuid "661b13f5-c342-5980-b673-18580c74c3fe") 
+(property "Reference" "#FLG102" 
+(at 30.48 137.16 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(property "Value" "PWR_FLAG" 
+(at 30.48 139.7 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(property "Footprint" "" 
+(at 30.48 144.78 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(property "MPN" "" 
+(at 30.48 144.78 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(property "Owned" "no" 
+(at 30.48 144.78 0) 
+(effects 
+(font 
+(size 1 1)) 
+(hide yes))) 
+(instances 
+(project "power_logic" 
+(path "/904ab4d7-39ae-5051-9398-20d53887b667" 
+(reference "#FLG102") 
+(unit 1))))) 
+(text "CENTRAL V2 / POWER OPTION A / NOT ADOPTED" 
+(at 12.7 15.24 0) 
+(effects 
+(font 
+(size 1.35 1.35)) 
+(justify left)) 
+(uuid "328e3691-879f-51da-8c06-25d00f630756")) 
+(text "SOT-23-6 USB SWITCH + EXISTING SOT-223 LDO" 
+(at 12.7 25.4 0) 
+(effects 
+(font 
+(size 1.45 1.45)) 
+(justify left)) 
+(uuid "814f93e6-a817-5c05-85b7-db324351223d")) 
+(text "TPS2553DBVR-1: current limit / short protection / reverse-voltage shutdown / fault output.\n52.3k 1%: ~0.50A nominal, approximately 0.45-0.56A including resistor tolerance.\nNo adjustable overvoltage cut-off. 6.5V maximum operating input; not a 24V-tolerant substitute." 
+(at 12.7 170.18 0) 
+(effects 
+(font 
+(size 1.05 1.05)) 
+(justify left)) 
+(uuid "19e60516-c399-5e65-bd67-6e3a09c6a030")) 
+(text "COMPARISON ONLY - not integrated.\nValidate USB load, enumeration, thermal behavior and fault recovery." 
+(at 12.7 160 0) 
+(effects 
+(font 
+(size 1.0 1.0)) 
+(justify left)) 
+(uuid "8e169f8b-4cd7-5180-b8cc-06851da13fb7")) 
+(sheet_instances 
+(path "/" 
+(page "1"))) 
+(global_label "5V_USB_RAW" 
+(shape bidirectional) 
+(at 30.48 39.37 0) 
+(effects 
+(font 
+(size 1.0 1.0)) 
+(justify left bottom)) 
+(uuid "ae479ea3-6742-588e-b642-6c0cdb36d795")) 
+(global_label "GND_CTRL" 
+(shape bidirectional) 
+(at 30.48 154.94 0) 
+(effects 
+(font 
+(size 1.0 1.0)) 
+(justify left bottom)) 
+(uuid "46663979-1cf5-5b97-bc48-8e5014ab1a09")) 
+(global_label "5V_USB" 
+(shape bidirectional) 
+(at 185.42 49.53 0) 
+(effects 
+(font 
+(size 1.0 1.0)) 
+(justify left bottom)) 
+(uuid "1a49366c-8057-5ef7-b662-7d314bb0dba5")) 
+(global_label "PWR_3V3" 
+(shape bidirectional) 
+(at 245.11 44.45 0) 
+(effects 
+(font 
+(size 1.0 1.0)) 
+(justify left bottom)) 
+(uuid "20f11e3c-128d-5c97-bcd3-c3d9855b1b26")) 
+(global_label "USB_PWR_FAULT_N" 
+(shape bidirectional) 
+(at 144.78 80.01 0) 
+(effects 
+(font 
+(size 1.0 1.0)) 
+(justify left bottom)) 
+(uuid "77c39fae-9323-5dda-b78b-e18ca2e339fb")) 
+(wire 
+(pts 
+(xy 30.48 39.37) 
+(xy 30.48 49.53)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "f6131701-e763-5c1e-9286-6c22ff1a4a52")) 
+(wire 
+(pts 
+(xy 30.48 49.53) 
+(xy 30.48 60.96)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "1677b780-fe10-512d-920f-e1f0f0abe579")) 
+(wire 
+(pts 
+(xy 30.48 49.53) 
+(xy 54.61 49.53)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "66b8836c-635a-54cf-a390-4df19a6cd907")) 
+(wire 
+(pts 
+(xy 30.48 68.58) 
+(xy 30.48 144.78)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "7de93bf3-f048-5c17-9445-e3dccce42044")) 
+(wire 
+(pts 
+(xy 30.48 144.78) 
+(xy 30.48 154.94)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "f1840a6e-a05a-5b7f-9510-fbcaab5eaa30")) 
+(wire 
+(pts 
+(xy 30.48 144.78) 
+(xy 64.77 144.78)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "219f310a-7f69-5c11-ab0b-a300cebfd87b")) 
+(wire 
+(pts 
+(xy 54.61 49.53) 
+(xy 54.61 74.93)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "a1bc3f3b-461a-590a-8119-ed6e4ac78221")) 
+(wire 
+(pts 
+(xy 54.61 74.93) 
+(xy 54.61 80.01)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "43e26a3b-306d-5229-b8ab-c09aa70935df")) 
+(wire 
+(pts 
+(xy 54.61 74.93) 
+(xy 64.77 74.93)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "e9227e35-6f3f-545d-a1cb-a42845985e06")) 
+(wire 
+(pts 
+(xy 54.61 80.01) 
+(xy 64.77 80.01)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "3b5250d4-fde4-58d0-8313-08ecd841d8e2")) 
+(wire 
+(pts 
+(xy 64.77 85.09) 
+(xy 64.77 144.78)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "213e6a1a-65d7-571d-8d67-1a51c96a029b")) 
+(wire 
+(pts 
+(xy 64.77 144.78) 
+(xy 115.57 144.78)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "18d226b9-c5a5-5127-8b1d-a2680941c51f")) 
+(wire 
+(pts 
+(xy 95.25 74.93) 
+(xy 149.86 74.93)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "602334b4-d461-5a51-9fde-a2cb45e7c51e")) 
+(wire 
+(pts 
+(xy 95.25 80.01) 
+(xy 134.62 80.01)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "1719c8fe-0e86-534c-805c-5e121edd71c0")) 
+(wire 
+(pts 
+(xy 95.25 85.09) 
+(xy 115.57 85.09)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "e27bc8c8-2b5b-51b0-9778-83635faada96")) 
+(wire 
+(pts 
+(xy 115.57 85.09) 
+(xy 115.57 106.68)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "580dd4aa-f604-5acd-9457-01c58088ab78")) 
+(wire 
+(pts 
+(xy 115.57 114.3) 
+(xy 115.57 144.78)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "7bb4eae2-15fc-5aea-8ca9-4bd6463b4c24")) 
+(wire 
+(pts 
+(xy 115.57 144.78) 
+(xy 165.1 144.78)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "186491b4-7e19-5134-b392-c6af097ee95d")) 
+(wire 
+(pts 
+(xy 134.62 44.45) 
+(xy 134.62 55.88)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "3def0751-d42e-5da5-b828-53b36602ff6f")) 
+(wire 
+(pts 
+(xy 134.62 44.45) 
+(xy 229.87 44.45)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "ea1c7540-cc9b-51a6-b88c-3822c2570434")) 
+(wire 
+(pts 
+(xy 134.62 63.5) 
+(xy 134.62 80.01)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "c8790a4f-c5da-5247-b15e-90ded4014adc")) 
+(wire 
+(pts 
+(xy 134.62 80.01) 
+(xy 144.78 80.01)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "ebd9a207-7ba4-5b81-99cb-b268b6bd80cb")) 
+(wire 
+(pts 
+(xy 149.86 49.53) 
+(xy 149.86 74.93)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "0227b54f-dcb8-5226-8dcf-8c957289d42e")) 
+(wire 
+(pts 
+(xy 149.86 49.53) 
+(xy 165.1 49.53)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "ab6e5654-8bde-5099-b1f0-75222cac1277")) 
+(wire 
+(pts 
+(xy 165.1 49.53) 
+(xy 165.1 86.36)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "f6f35826-2aee-5054-b3a2-1cb8c66024cd")) 
+(wire 
+(pts 
+(xy 165.1 49.53) 
+(xy 175.26 49.53)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "78d420ce-4716-5521-a280-16c0d39ae620")) 
+(wire 
+(pts 
+(xy 165.1 93.98) 
+(xy 165.1 144.78)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "48847c6f-226a-5377-8f80-cc53116dbe64")) 
+(wire 
+(pts 
+(xy 165.1 144.78) 
+(xy 195.58 144.78)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "aaf156fa-7382-5815-8f2d-2afc86a512a1")) 
+(wire 
+(pts 
+(xy 175.26 49.53) 
+(xy 175.26 74.93)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "5fbafd60-25bc-562f-9449-4785a990cbe0")) 
+(wire 
+(pts 
+(xy 175.26 49.53) 
+(xy 185.42 49.53)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "59d683a1-c659-5ae1-ac83-58dfffba1dc4")) 
+(wire 
+(pts 
+(xy 175.26 74.93) 
+(xy 187.96 74.93)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "c185ff36-ed51-5c20-8944-cceb67d76d65")) 
+(wire 
+(pts 
+(xy 195.58 82.55) 
+(xy 195.58 144.78)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "7a2abad9-7bab-5911-bfa9-d430dbef2ab0")) 
+(wire 
+(pts 
+(xy 195.58 144.78) 
+(xy 229.87 144.78)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "46210c8f-3094-5722-bf12-4f9306951fc6")) 
+(wire 
+(pts 
+(xy 203.2 74.93) 
+(xy 229.87 74.93)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "f1cddfd3-8bad-5efe-b75b-4cfeeb8c1d39")) 
+(wire 
+(pts 
+(xy 229.87 44.45) 
+(xy 229.87 74.93)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "384bef30-2eed-5c5d-a5fd-d1b33bc8a7f3")) 
+(wire 
+(pts 
+(xy 229.87 44.45) 
+(xy 245.11 44.45)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "47f6e8a7-e6fb-5395-95e8-76220d7b7232")) 
+(wire 
+(pts 
+(xy 229.87 74.93) 
+(xy 229.87 86.36)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "90400c84-6f80-5764-afe0-ec6b6b3d7307")) 
+(wire 
+(pts 
+(xy 229.87 93.98) 
+(xy 229.87 144.78)) 
+(stroke 
+(width 0) 
+(type default)) 
+(uuid "ce4f27b0-701a-56c9-bd73-4f557103e998")) 
+(junction 
+(at 30.48 49.53) 
+(diameter 0) 
+(color 0 0 0 0) 
+(uuid "0b6f8818-7915-5133-ae68-2c4e76dfc5d5")) 
+(junction 
+(at 30.48 144.78) 
+(diameter 0) 
+(color 0 0 0 0) 
+(uuid "12d56689-dff0-56bb-a835-4a138b6ed457")) 
+(junction 
+(at 64.77 144.78) 
+(diameter 0) 
+(color 0 0 0 0) 
+(uuid "21623836-5604-5484-9008-274efc741adf")) 
+(junction 
+(at 54.61 74.93) 
+(diameter 0) 
+(color 0 0 0 0) 
+(uuid "f2ec81c9-ddb3-5b91-807c-005bf3be8a7a")) 
+(junction 
+(at 115.57 144.78) 
+(diameter 0) 
+(color 0 0 0 0) 
+(uuid "86f14c89-98b5-59a9-9fa2-7a86d0bb3eb3")) 
+(junction 
+(at 134.62 80.01) 
+(diameter 0) 
+(color 0 0 0 0) 
+(uuid "5f607dba-870d-5cd5-a885-00cabceca457")) 
+(junction 
+(at 165.1 144.78) 
+(diameter 0) 
+(color 0 0 0 0) 
+(uuid "e91787c7-be72-53f3-95e1-480d1490e18c")) 
+(junction 
+(at 229.87 44.45) 
+(diameter 0) 
+(color 0 0 0 0) 
+(uuid "fd6193d0-38a5-586e-95c4-2ffe8b0bba28")) 
+(junction 
+(at 165.1 49.53) 
+(diameter 0) 
+(color 0 0 0 0) 
+(uuid "43d2fc35-7003-53d9-b81d-fdab913d0c38")) 
+(junction 
+(at 175.26 49.53) 
+(diameter 0) 
+(color 0 0 0 0) 
+(uuid "9d6dbaba-2f41-59ff-9d08-baa478cca82a")) 
+(junction 
+(at 195.58 144.78) 
+(diameter 0) 
+(color 0 0 0 0) 
+(uuid "1fdd75dd-49b2-5a64-aeac-2cee140823cf")) 
+(junction 
+(at 229.87 74.93) 
+(diameter 0) 
+(color 0 0 0 0) 
+(uuid "987165d8-571f-5803-83e6-f5e3d8d03d51")))

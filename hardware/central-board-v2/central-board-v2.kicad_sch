@@ -1,0 +1,230 @@
+(kicad_sch
+(version 20250114)
+(generator "eeschema")
+(uuid "a6177ec6-ea4a-5d0f-94b4-942ef0f586ea")
+(paper "A3")
+(lib_symbols)
+(sheet
+(at 20.32 53.34)
+(size 111.76 43.18)
+(stroke
+(width 0.1524)
+(type solid))
+(fill
+(color 0 0 0 0))
+(uuid "588d2ab5-3064-5679-8afe-2417339140d2")
+(property "Sheetname" "mcu"
+(at 20.32 50.800000000000004 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Sheetfile" "mcu.kicad_sch"
+(at 20.32 99.06 0)
+(effects
+(font
+(size 1.27 1.27))))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea"
+(page "2")))))
+(sheet
+(at 149.85999999999999 53.34)
+(size 111.76 43.18)
+(stroke
+(width 0.1524)
+(type solid))
+(fill
+(color 0 0 0 0))
+(uuid "904ab4d7-39ae-5051-9398-20d53887b667")
+(property "Sheetname" "power_logic"
+(at 149.85999999999999 50.800000000000004 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Sheetfile" "power_logic.kicad_sch"
+(at 149.85999999999999 99.06 0)
+(effects
+(font
+(size 1.27 1.27))))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea"
+(page "3")))))
+(sheet
+(at 279.4 53.34)
+(size 111.76 43.18)
+(stroke
+(width 0.1524)
+(type solid))
+(fill
+(color 0 0 0 0))
+(uuid "12817746-ddc2-51e8-952f-9c9549a1b878")
+(property "Sheetname" "decoupling"
+(at 279.4 50.800000000000004 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Sheetfile" "decoupling.kicad_sch"
+(at 279.4 99.06 0)
+(effects
+(font
+(size 1.27 1.27))))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea"
+(page "4")))))
+(sheet
+(at 20.32 121.92)
+(size 111.76 43.18)
+(stroke
+(width 0.1524)
+(type solid))
+(fill
+(color 0 0 0 0))
+(uuid "b87ab010-36dc-579f-a6f5-5d546f27d340")
+(property "Sheetname" "usb"
+(at 20.32 119.38 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Sheetfile" "usb.kicad_sch"
+(at 20.32 167.64 0)
+(effects
+(font
+(size 1.27 1.27))))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea"
+(page "5")))))
+(sheet
+(at 149.85999999999999 121.92)
+(size 111.76 43.18)
+(stroke
+(width 0.1524)
+(type solid))
+(fill
+(color 0 0 0 0))
+(uuid "8f778584-0ca1-5499-8251-3d9f64f1979d")
+(property "Sheetname" "can1"
+(at 149.85999999999999 119.38 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Sheetfile" "can1.kicad_sch"
+(at 149.85999999999999 167.64 0)
+(effects
+(font
+(size 1.27 1.27))))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea"
+(page "6")))))
+(sheet
+(at 279.4 121.92)
+(size 111.76 43.18)
+(stroke
+(width 0.1524)
+(type solid))
+(fill
+(color 0 0 0 0))
+(uuid "a82d89b6-ea54-5643-aea3-f79d00fe6df0")
+(property "Sheetname" "can2"
+(at 279.4 119.38 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Sheetfile" "can2.kicad_sch"
+(at 279.4 167.64 0)
+(effects
+(font
+(size 1.27 1.27))))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea"
+(page "7")))))
+(sheet
+(at 20.32 190.5)
+(size 111.76 43.18)
+(stroke
+(width 0.1524)
+(type solid))
+(fill
+(color 0 0 0 0))
+(uuid "c3c6b021-dfbb-52a7-893b-fec495785f4c")
+(property "Sheetname" "distribution_i2c"
+(at 20.32 187.96 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Sheetfile" "distribution_i2c.kicad_sch"
+(at 20.32 236.22 0)
+(effects
+(font
+(size 1.27 1.27))))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea"
+(page "8")))))
+(sheet
+(at 149.85999999999999 190.5)
+(size 111.76 43.18)
+(stroke
+(width 0.1524)
+(type solid))
+(fill
+(color 0 0 0 0))
+(uuid "400073b3-0828-5877-8f75-9c405e7179ee")
+(property "Sheetname" "safety"
+(at 149.85999999999999 187.96 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Sheetfile" "safety.kicad_sch"
+(at 149.85999999999999 236.22 0)
+(effects
+(font
+(size 1.27 1.27))))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea"
+(page "9")))))
+(sheet
+(at 279.4 190.5)
+(size 111.76 43.18)
+(stroke
+(width 0.1524)
+(type solid))
+(fill
+(color 0 0 0 0))
+(uuid "d7ab3118-8724-5a68-b3cf-e9e5dc1f7630")
+(property "Sheetname" "indicators"
+(at 279.4 187.96 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Sheetfile" "indicators.kicad_sch"
+(at 279.4 236.22 0)
+(effects
+(font
+(size 1.27 1.27))))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea"
+(page "10")))))
+(text "CENTRAL V2 - STM32G474RET6 / USB-C / two CAN buses"
+(at 20.32 20.32 0)
+(effects
+(font
+(size 2 2))
+(justify left))
+(uuid "017be963-191c-5e59-8adb-daf11f509b42"))
+(text "CONNECTED REVIEW DRAFT: no PCB or manufacturing release."
+(at 20.32 30.48 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left))
+(uuid "f6f6011f-36ed-5f9c-a59b-ce8db13abe77"))
+(sheet_instances
+(path "/"
+(page "1"))))

@@ -1,0 +1,393 @@
+(kicad_sch
+	(version 20260306)
+	(generator "eeschema")
+	(generator_version "10.0")
+	(uuid "76a102da-51b6-5480-a1a1-a2d919fff0ec")
+	(paper "A3")
+	(title_block
+		(title "Upper body controller")
+		(date "2026-11-07")
+		(rev "DRAFT 0.1")
+	)
+	(lib_symbols)
+	(text "No PCB / no fabrication release. DNP output links isolate unverified external interfaces."
+		(exclude_from_sim no)
+		(at 25.4 257.08 0)
+		(effects
+			(font
+				(size 1.2 1.2)
+			)
+		)
+		(uuid "70cc29c1-e42f-5389-9218-72bd5211f1be")
+	)
+	(text "PROVISIONAL: stock MCU, connector pinouts, load ratings, filters, protection, stop behavior."
+		(exclude_from_sim no)
+		(at 25.4 252.635 0)
+		(effects
+			(font
+				(size 1.2 1.2)
+			)
+		)
+		(uuid "732a037f-196c-5ca2-a5c2-57027cae214c")
+	)
+	(text "STM32F405 / Classic CAN x2 / theta-Z-R / 6 limits / servo / fan / LED"
+		(exclude_from_sim no)
+		(at 25.4 25.4 0)
+		(effects
+			(font
+				(size 1.6 1.6)
+			)
+		)
+		(uuid "e2c5debb-6c12-5434-8cb5-c572462c4326")
+	)
+	(sheet
+		(at 25 194)
+		(size 165 32)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "00571919-a4bb-5112-8e29-3aece9c97b18")
+		(property "Sheetname" "PWM"
+			(at 25 191.46 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sheetfile" "pwm.kicad_sch"
+			(at 25 228 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "upper-body-board"
+				(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec"
+					(page "8")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 25 146)
+		(size 165 32)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "5c266cb4-b286-544a-ae23-5accec14ceac")
+		(property "Sheetname" "CAN_MOTOR"
+			(at 25 143.46 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sheetfile" "can_motor.kicad_sch"
+			(at 25 180 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "upper-body-board"
+				(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec"
+					(page "6")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 220 98)
+		(size 165 32)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "5cdd0516-1c01-505c-ba55-6c94659ec4b4")
+		(property "Sheetname" "CAN_UPPER"
+			(at 220 95.46 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sheetfile" "can_upper.kicad_sch"
+			(at 220 132 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "upper-body-board"
+				(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec"
+					(page "5")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 220 194)
+		(size 165 32)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "c9f7237c-7f9e-5517-b0f3-fe7e3a360eac")
+		(property "Sheetname" "LED"
+			(at 220 191.46 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sheetfile" "led.kicad_sch"
+			(at 220 228 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "upper-body-board"
+				(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec"
+					(page "9")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 25 50)
+		(size 165 32)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "d6be1320-d618-55a7-9680-5f1e0bb7bd6f")
+		(property "Sheetname" "POWER"
+			(at 25 47.46 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sheetfile" "power.kicad_sch"
+			(at 25 84 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "upper-body-board"
+				(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec"
+					(page "2")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 25 98)
+		(size 165 32)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "dbb65f8e-b20f-5395-962a-b3e856ad72f8")
+		(property "Sheetname" "DECOUPLING_DEBUG"
+			(at 25 95.46 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sheetfile" "decoupling_debug.kicad_sch"
+			(at 25 132 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "upper-body-board"
+				(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec"
+					(page "4")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 220 50)
+		(size 165 32)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "e19381cb-507b-5b37-a041-8b463422d84f")
+		(property "Sheetname" "MCU"
+			(at 220 47.46 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sheetfile" "mcu.kicad_sch"
+			(at 220 84 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "upper-body-board"
+				(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec"
+					(page "3")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 220 146)
+		(size 165 32)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "eeecf72d-20f6-53ba-8e13-fd5c82262f01")
+		(property "Sheetname" "LIMITS"
+			(at 220 143.46 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sheetfile" "limits.kicad_sch"
+			(at 220 180 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "upper-body-board"
+				(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec"
+					(page "7")
+				)
+			)
+		)
+	)
+	(sheet_instances
+		(path "/"
+			(page "1")
+		)
+	)
+	(embedded_fonts no)
+)

@@ -3214,3 +3214,42 @@ Static trial interrupted on user request (not level); awaiting repositioning.
 - raw pulse履歴: 300raw/200msは微小応答のみ。600rawではmotor2が先に回り速度guardで出力停止、coast込みsteer-21.269deg、最終両0。動作差を障害確定とはせず、既存速度PIへ戻して補正。raw pulseは以後使わない。Claude初回review完了・拒否なし。TX枠の指摘はST HALの固定3枠/CMSISのTXBCがTFQMのみ/実機TXBTO7で確認。最初のレジスタ読取りは誤baseのため除外、書込みなし、正しいFDCAN2=0x40006800で再取得。
 - 成果物 `output/firmware/releases/drive-closed-0.1.0-dev.1/`（manifest/source/config/artifact hashes/evidence）。raw旧releaseは保存。個体deployment追記/currentは`.local/firmware/deployments/drive-motion-2026-11-04/`、生ログ/全Flash/校正は`.local/firmware/tests/drive-motion-2026-11-04/`。他基板への書込み/接触器操作なし。
 - 次は既存host軌道profile/FFとWebUIのFD/slcan対応をつなぎ、前回と同じ操作と追従評価へ戻す。今回の「動作まで」はwheelとsteerの実回転・停止確認まで完了。接地/3輪/本番中央統合は未検証。
+
+
+## 2026-11-20 中央V2の初回USB DFU書込み・読戻し試験
+
+- Windows WinUSB/dfu-util 0.11でST ROM DFUを認識。対象の512 KiBを退避して全域空白を確認し、0x08000100に8バイト書込み。全512 KiBの読戻しが元画像＋8バイトに一致。使用した先頭2 KiBページのみ消去し、全読戻しが事前画像とSHA-256で一致。全体消去・オプションバイト変更・アプリ実行なし。
+- 個体ログと試験結果はGit外 .local/firmware/tests/central-v2-dfu-2026-11-20-171536/。次は中央V2向けの出力禁止ファームでクロック設定と起動・USB通信を検証する。
+
+
+## 2026-11-20 中央V2 RUN LED点滅ファーム書込み
+
+- ユーザー申告でY201水晶は実装済み。初回起動判定には既存STM32G474 blinkターゲットを使い、回路図で中央V2のD701/R701=PA5・High点灯を照合。HSI 16 MHz、点灯200 ms/消灯800 ms。CANやコンタクタ励磁出力の初期化は含まない。
+- USB DFUで空の512 KiBを確認後、Flash先頭に848バイトを書き込み、全512 KiBの読戻しが期待画像と一致。個体の証跡はGit外 .local/firmware/tests/central-v2-blink-2026-11-20-171821/。次はBOOTを放した状態でRESETし、D701の目視点滅を確認する。
+- ユーザーがRESET後のRUN LED点滅を目視確認。USB DFUによる書込み、全Flash読戻し、アプリ起動の一連をPASS。今回のファームはHSI使用のためHSE発振とアプリのUSB通信は未検証。
+
+
+## 2026-11-20 中央V2 CANable疎通試験の準備
+
+- 初回はシルクCAN1（J301、FDCAN2 PB12/PB13）をCANableへ1対1で接続し、Classic CAN 1 Mbpsを確認する。電源制御は触らない診断用central_v2_can_echoを追加。ID 0x7A0の8バイト（CV2?と4バイト照合値）だけにID 0x7A1（CV2!と同値）で返信。全体DebugビルドPASS、bin 1636 B。
+- DFU書込みとSLCAN確認の手順・ログは .local/firmware/tests/central-v2-can-echo-2026-11-20-172026/。中央V2の既知DFU個体とCANableがWindowsで未検出の間は書込み・CAN送信を保留。接続後に既存LED画像を照合して書込み、相互疎通を確認する。
+- USBハブ経由でDFU未検出のあと、中央V2がDFU再認識。前のLEDイメージを全Flashで照合後に書込み。1636バイト版の末尾直後にROM DFUの余分な4バイトが出たため、FFパディングで1640バイト（8バイト境界）へ揃えて再書込みし全512 KiB一致。Classic CAN送受信はCANableのUSB認識待ち。
+- 中央V2をUSB直挿しで再認識・CANableは別ポートのCOM13（SLCAN 16e7497-dirty）。RESET後のRUN点灯をユーザー目視確認。シルクCAN1/J301でClassic CAN 1 Mbps、0x7A0要求10件に0x7A1応答10件、4バイトの照合値一致。CAN FDとCAN2は未実施。USBハブの原因切り分けも未実施。
+- CAN2/J401（FDCAN3 PA8/PA15 AF11）を診断ファームへ追加、各ポートで受けた要求に同じポートから返信。全体DebugビルドPASS、bin 1672 B。USB DFUの初回接続断後に再試行して全512 KiB読戻し一致。RESET後RUN点灯、ユーザーがJ401接続を確認。CANable COM13とClassic CAN 1 Mbpsで要求10件／照合値一致応答10件。個体証跡 .local/firmware/tests/central-v2-can2-2026-11-20-172902/。CAN1は前版でPASS、両ポート同時/FDは未試験。
+
+
+## 2026-11-20 中央V2 MATEK I²C疎通試験の準備
+
+- MATEK I2C-INA-BMを対象。J511/I2C3はPC8/PC9、J512/I2C4はPC6/PC7、各AF8・オープンドレイン。中央側GHは1=5V・2=GND・3=SCL・4=SDA。MATEK現物の信号印字とハーネスを照合し、BAT+/ESC+未接続で試験する。
+- CAN診断0x7A2/0x7A3で、既定0x45（変更時0x44/0x41）からTIのメーカーID・デバイスID（0x3E/0x3F）を読めるようにした。全体DebugビルドPASS、bin 2204 B、DFU用2208 Bに揃えた。準備記録は .local/firmware/tests/central-v2-i2c-2026-11-20-173257/。配線とDFU確認後に書込み、各ポートでIDを照合する。
+- DFU再認識後に中央V2へI²C診断イメージ2208 Bを書込み、全512 KiB読戻し一致。使用前に両CAN診断イメージとの一致を全域で確認した。MATEK再接続とJ511/J512の選択待ち。
+- MATEKの接続先はユーザー訂正でJ512。DFU離脱後、J512のI²C ID要求はCAN応答なし。既知CANエコーも0/10で、I²C NACKや配線不良を判定できる段階ではない。MATEKを一時的に外した状態でCANベースラインを再確認する。
+- ユーザーからCAN物理配線を外していたと訂正あり。0/10はCAN伝送路未接続時の結果であり、MATEKを外す切り分けは不要。MATEKはJ512に置いたままCANableをJ401に戻してからIDを読む。
+- ユーザー指示でCANなしの単独J512/I2C4→RUN LED表示版を追加。1回=該当アドレスNACK、2回=TI INA228のID一致、3回=TI INA238のID一致、4回=バス・ID異常。DebugビルドPASS、実体1344 B。旧試験イメージを全Flash照合後、DFU 2208 Bを書込み、全512 KiB読戻し一致。証跡 .local/firmware/tests/central-v2-i2c-led-2026-11-20-174615/。
+- RESET後、J512試験のRUNはユーザー目視で4回点滅。単独ファームの起動は確認、MATEK IDは未確認。次はMATEK電源LEDとJ512の5V/SCL/SDAを測定する。
+- MATEK電源LEDは点灯（ユーザー申告）。RUN診断を細分化して再書込み・全Flash一致。1=NACK、2=INA228、3=INA238、4=SCL Low、5=SDA Low、6=両方Low、7=転送異常、8=ID不一致。証跡 .local/firmware/tests/central-v2-i2c-lines-2026-11-20-174755/。
+- J512の新診断ではRUN 7回（線は開始時に両方High、転送側の異常）。SCL/SDA配線一致をユーザー確認。I²Cクロック約20 kHzに落とし、タイムアウト表示を9回へ分離。全Flash読戻し一致。低速版の目視反応待ち。証跡 .local/firmware/tests/central-v2-i2c-slow-2026-11-20-174929/。
+- 約20 kHzのI2C4版はRUN 9回（転送タイムアウト）。同じPC6/PC7をオープンドレインGPIOで約16 kHz駆動する診断版へ変更、外部プルアップを使用し内部プルアップなし。DFU全Flash一致。証跡 .local/firmware/tests/central-v2-i2c-gpio-2026-11-20-175118/。
+- J512 GPIO版はRUN 1回（0x45/0x44/0x41でNACK）。ArduPilot公式 AP_BattMonitor_INA2xx.cpp と照合し、0x40も追加、0x3E=0x5449と0x3F上位12 bit=0x228/0x238で照合。両GHを同じGPIO実装で確認できる版へ更新。RUN長1/長2でJ511/J512、後続短点滅で結果。DebugビルドPASS、DFU全Flash一致。証跡 .local/firmware/tests/central-v2-i2c-dual-2026-11-20-175314/。
+- 両ポート版のJ512（長2＋短1）をユーザー目視確認。0x40/41/44/45の4アドレスすべてNACK。J511の同じMATEKとの比較は接続待ち。
+- 2台目のMATEKをJ512へ接続した際、中央V2のLEDが消えたとユーザー報告。I²C結果は取れていない。USBを抜き、2台目を外してから中央V2単体でRUN復帰を確認する。電源保護動作かどうかは未確認。

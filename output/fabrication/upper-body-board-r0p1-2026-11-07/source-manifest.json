@@ -1,0 +1,23 @@
+{
+  "can_motor.kicad_sch": "ad0aa736e7e0da79e703ef7d0c75477ca99a6c00ba94962a0fc4d2097abafb4e",
+  "can_upper.kicad_sch": "311b196df3738d13857474d97d04c94f6afe230d7a13b1f2f944dde2dec8abb9",
+  "decoupling_debug.kicad_sch": "9c00c5698ae45438a4840b869673806cb03a3d5af858155ed2bdca67a95fc8ca",
+  "draft-bom.csv": "079fcf10a64d7517e28962c05f91ae0d669ee5af23972f88ab7ab3e712895af8",
+  "fp-lib-table": "cdb5db5911ceb20b5695620e875b039982d53e183b652b5e2ec1904132cd0cb2",
+  "led.kicad_sch": "819a9749dc4870d7adea87bb3065d788563599a0a5d123a9fa542263d3d0e4e7",
+  "limits.kicad_sch": "0188223b9231f2fd8c71f25e8d4ae84469d0bf2f4526f5ca3cca651e008feaa1",
+  "mcu.kicad_sch": "5e87bb43d5f17acc83203623be488793062d2d498497913110f51e235c4a2005",
+  "power.kicad_sch": "34badcc05fd6594724796aa43c49c9edd4d81acedf7d7acf5d1c20aa8437d8af",
+  "pwm.kicad_sch": "5db8736fe420c971a20f1e29e7de4e95b66465c03ca56a59b38f7218299e3422",
+  "README.md": "a3e615e39daed631d23a1365f187cdd5a4c47e201dc14a53c39ca396aa27b9e4",
+  "sym-lib-table": "fc91cea843520bc25361a5691cfbe512c78f26c67312840450b43d2fbd226af9",
+  "upper-body-board.kicad_pcb": "25d07fd642fabe5a3fec019e5dbc7235c48932e3bb77b209daf7163ef19e9a20",
+  "upper-body-board.kicad_pro": "05619fc6046c52d8c6a8d844aa67f594a8c06947ff238d9586358ee7f2fa045b",
+  "upper-body-board.kicad_sch": "b38a5419c63cb52455843148293ab8c6f1765caea2dd87247f63fcf2b20d9ae1",
+  "UpperBody.kicad_sym": "a16a16ced4c0b3e015640b4e3623bf7884a60f64897cf6d98965d94b1f69adc1",
+  "UpperBody.pretty/FTSH10501LDVKP.kicad_mod": "3816be33e52d66a195d48741edac2322028c931882fc0fd499e6c1d64a090ccb",
+  "UpperBody.pretty/JST_GH_BM02B-GHS-TBT_1x02-1MP_P1.25mm_Vertical.kicad_mod": "2a058b9c39835da842d0157b5e224267c7e3c2ee42d4467b8f3e7736635bd1af",
+  "UpperBody.pretty/JST_GH_BM03B-GHS-TBT_1x03-1MP_P1.25mm_Vertical.kicad_mod": "c2daa689d7d045553f064a8a6b855ea94c2117ab03b71a7f6a58320074b5c4ac",
+  "UpperBody.pretty/JST_GH_SM02B-GHS-TB_1x02-1MP_P1.25mm_Horizontal.kicad_mod": "067ce33c25e267be76788954001cd37d4d023f0096918a9f90bad0ac8c4b618a",
+  "UpperBody.pretty/JST_GH_SM03B-GHS-TB_1x03-1MP_P1.25mm_Horizontal.kicad_mod": "96bbfd493f6a8330f84b4680fff27a41c3af9b1efa31545ae2c38eed4f1530dc"
+}

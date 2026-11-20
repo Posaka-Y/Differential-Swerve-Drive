@@ -1,0 +1,41 @@
+{
+  "C103": {
+    "1": "5V_USB",
+    "2": "GND_CTRL"
+  },
+  "R106": {
+    "1": "PWR_3V3",
+    "2": "USB_PWR_FAULT_N"
+  },
+  "U102": {
+    "1": "GND_CTRL",
+    "2": "PWR_3V3",
+    "3": "5V_USB"
+  },
+  "R105": {
+    "1": "USB_ILM",
+    "2": "GND_CTRL"
+  },
+  "C101": {
+    "1": "5V_USB_RAW",
+    "2": "GND_CTRL"
+  },
+  "C104": {
+    "1": "PWR_3V3",
+    "2": "GND_CTRL"
+  },
+  "U101": {
+    "1": "5V_USB_RAW",
+    "2": "GND_CTRL",
+    "3": "5V_USB_RAW",
+    "4": "USB_PWR_FAULT_N",
+    "5": "USB_ILM",
+    "6": "5V_USB"
+  },
+  "#FLG101": {
+    "1": "5V_USB_RAW"
+  },
+  "#FLG102": {
+    "1": "GND_CTRL"
+  }
+}

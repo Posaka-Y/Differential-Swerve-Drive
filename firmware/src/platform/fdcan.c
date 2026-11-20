@@ -19,15 +19,15 @@ typedef struct {
     gpio_registers_t *port;
     uint8_t rx_pin;
     uint8_t tx_pin;
-    uint8_t instance_index; /* 0 = FDCAN1, 1 = FDCAN2 */
+    uint8_t instance_index; /* Zero-based index into shared message RAM. */
+    uint8_t gpio_af;
 } fdcan_hw_t;
 
 static const fdcan_hw_t fdcan_hw[] = {
-    [FDCAN_BUS_CENTRAL] = { FDCAN1, GPIOA, 11U, 12U, 0U },
-    [FDCAN_BUS_C620] = { FDCAN2, GPIOB, 12U, 13U, 1U },
+    [FDCAN_BUS_CENTRAL] = { FDCAN1, GPIOA, 11U, 12U, 0U, 9U },
+    [FDCAN_BUS_C620] = { FDCAN2, GPIOB, 12U, 13U, 1U, 9U },
+    [FDCAN_BUS_CENTRAL_V2_UPPER] = { FDCAN3, GPIOA, 8U, 15U, 2U, 11U },
 };
-
-enum { FDCAN_GPIO_AF = 9U };
 
 static volatile uint32_t *msgram_base(const fdcan_hw_t *hw)
 {
@@ -49,7 +49,7 @@ static void configure_pins(const fdcan_hw_t *hw)
         hw->port->PUPDR &= ~(3UL << (pin * 2U));
         hw->port->AFR[pin / 8U] =
             (hw->port->AFR[pin / 8U] & ~(0xFUL << ((pin % 8U) * 4U))) |
-            ((uint32_t)FDCAN_GPIO_AF << ((pin % 8U) * 4U));
+            ((uint32_t)hw->gpio_af << ((pin % 8U) * 4U));
     }
 }
 

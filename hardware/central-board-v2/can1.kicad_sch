@@ -1,0 +1,1624 @@
+(kicad_sch
+(version 20250114)
+(generator "eeschema")
+(uuid "8f778584-0ca1-5499-8251-3d9f64f1979d")
+(paper "A3")
+(title_block
+(title "CAN1")
+(date "2026-11-07")
+(rev "D0.1 REVIEW"))
+(lib_symbols
+(symbol "DifferentialSwerve:TCAN1051VDRQ1"
+(in_bom yes)
+(on_board yes)
+(property "Reference" "U"
+(at 24.13 7.62 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Value" "TCAN1051VDRQ1"
+(at 24.13 5.08 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Footprint" "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+(at 24.13 -94.92 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top) hide))
+(property "Datasheet" "http://www.ti.com/lit/gpn/TCAN1051V-Q1"
+(at 24.13 -194.92 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top) hide))
+(property "ki_description" "Automotive Fault Protected CAN Transceiver With Flexible Data-Rate"
+(at 24.13 -294.92 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top) hide))
+(property "Height" "1.75"
+(at 24.13 -394.92 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top) hide))
+(property "Manufacturer_Name" "Texas Instruments"
+(at 24.13 -494.92 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top) hide))
+(property "Manufacturer_Part_Number" "TCAN1051VDRQ1"
+(at 24.13 -594.92 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top) hide))
+(property "Mouser Part Number" "595-TCAN1051VDRQ1"
+(at 24.13 -694.92 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top) hide))
+(property "Mouser Price/Stock" "https://www.mouser.co.uk/ProductDetail/Texas-Instruments/TCAN1051VDRQ1?qs=dSktwyqbRaUHuzLGCY%2FY8w%3D%3D"
+(at 24.13 -794.92 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top) hide))
+(rectangle
+(start 5.08 2.54)
+(end 22.86 -10.16)
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type background)))
+(pin input line
+(at 0 0 0)
+(length 5.08)
+(name "TXD"
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin power_in line
+(at 0 -2.54 0)
+(length 5.08)
+(name "GND"
+(effects
+(font
+(size 1.27 1.27))))
+(number "2"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin power_in line
+(at 0 -5.08 0)
+(length 5.08)
+(name "VCC"
+(effects
+(font
+(size 1.27 1.27))))
+(number "3"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin output line
+(at 0 -7.62 0)
+(length 5.08)
+(name "RXD"
+(effects
+(font
+(size 1.27 1.27))))
+(number "4"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin input line
+(at 27.94 0 180)
+(length 5.08)
+(name "S"
+(effects
+(font
+(size 1.27 1.27))))
+(number "8"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin bidirectional line
+(at 27.94 -2.54 180)
+(length 5.08)
+(name "CANH"
+(effects
+(font
+(size 1.27 1.27))))
+(number "7"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin bidirectional line
+(at 27.94 -5.08 180)
+(length 5.08)
+(name "CANL"
+(effects
+(font
+(size 1.27 1.27))))
+(number "6"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin power_in line
+(at 27.94 -7.62 180)
+(length 5.08)
+(name "VIO"
+(effects
+(font
+(size 1.27 1.27))))
+(number "5"
+(effects
+(font
+(size 1.27 1.27))))))
+(symbol "DifferentialSwerve:ESD2CAN24DBZRQ1"
+(in_bom yes)
+(on_board yes)
+(property "Reference" "D"
+(at 24.13 7.62 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Value" "ESD2CAN24DBZRQ1"
+(at 24.13 5.08 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+(at 24.13 -94.92 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top) hide))
+(property "Datasheet" "https://www.ti.com/lit/ds/symlink/esd2can24-q1.pdf"
+(at 24.13 -194.92 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top) hide))
+(property "ki_description" "ESD Suppressors / TVS Diodes Automotive, dual, 3-pF, +/-24-V, +/-30-kV ESD protection diode for CAN and in-vehicle networks 3-SOT-23 -55 to 150"
+(at 24.13 -294.92 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top) hide))
+(property "Height" "1.12"
+(at 24.13 -394.92 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top) hide))
+(property "Manufacturer_Name" "Texas Instruments"
+(at 24.13 -494.92 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top) hide))
+(property "Manufacturer_Part_Number" "ESD2CAN24DBZRQ1"
+(at 24.13 -594.92 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top) hide))
+(property "Mouser Part Number" "595-ESD2CAN24DBZRQ1"
+(at 24.13 -694.92 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top) hide))
+(property "Mouser Price/Stock" "https://www.mouser.co.uk/ProductDetail/Texas-Instruments/ESD2CAN24DBZRQ1?qs=Y0Uzf4wQF3knJz9mU6BNuw%3D%3D"
+(at 24.13 -794.92 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top) hide))
+(rectangle
+(start 5.08 2.54)
+(end 22.86 -5.08)
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type background)))
+(pin passive line
+(at 0 0 0)
+(length 5.08)
+(name "IO_1"
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 0 -2.54 0)
+(length 5.08)
+(name "IO_2"
+(effects
+(font
+(size 1.27 1.27))))
+(number "2"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 27.94 0 180)
+(length 5.08)
+(name "GND"
+(effects
+(font
+(size 1.27 1.27))))
+(number "3"
+(effects
+(font
+(size 1.27 1.27))))))
+(symbol "Connector_Generic:Conn_01x03"
+(pin_names
+(offset 1.016)
+(hide yes))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "J"
+(at 0 5.08 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "Conn_01x03"
+(at 0 -5.08 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "Generic connector, single row, 01x03, script generated (kicad-library-utils/schlib/autogen/connector/)"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "connector"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_fp_filters" "Connector*:*_1x??_*"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "Conn_01x03_1_1"
+(rectangle
+(start -1.27 3.81)
+(end 1.27 -3.81)
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type background)))
+(rectangle
+(start -1.27 2.667)
+(end 0 2.413)
+(stroke
+(width 0.1524)
+(type default))
+(fill
+(type none)))
+(rectangle
+(start -1.27 0.127)
+(end 0 -0.127)
+(stroke
+(width 0.1524)
+(type default))
+(fill
+(type none)))
+(rectangle
+(start -1.27 -2.413)
+(end 0 -2.667)
+(stroke
+(width 0.1524)
+(type default))
+(fill
+(type none)))
+(pin passive line
+(at -5.08 2.54 0)
+(length 3.81)
+(name "Pin_1"
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at -5.08 0 0)
+(length 3.81)
+(name "Pin_2"
+(effects
+(font
+(size 1.27 1.27))))
+(number "2"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at -5.08 -2.54 0)
+(length 3.81)
+(name "Pin_3"
+(effects
+(font
+(size 1.27 1.27))))
+(number "3"
+(effects
+(font
+(size 1.27 1.27))))))
+(embedded_fonts no))
+(symbol "Device:C"
+(pin_numbers
+(hide yes))
+(pin_names
+(offset 0.254))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "C"
+(at 0.635 2.54 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "C"
+(at 0.635 -2.54 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" ""
+(at 0.9652 -3.81 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "Unpolarized capacitor"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "cap capacitor"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_fp_filters" "C_*"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "C_0_1"
+(polyline
+(pts
+(xy -2.032 0.762)
+(xy 2.032 0.762))
+(stroke
+(width 0.508)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy -2.032 -0.762)
+(xy 2.032 -0.762))
+(stroke
+(width 0.508)
+(type default))
+(fill
+(type none))))
+(symbol "C_1_1"
+(pin passive line
+(at 0 3.81 270)
+(length 2.794)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 0 -3.81 90)
+(length 2.794)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "2"
+(effects
+(font
+(size 1.27 1.27))))))
+(embedded_fonts no))
+(symbol "Device:R"
+(pin_numbers
+(hide yes))
+(pin_names
+(offset 0))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "R"
+(at 2.032 0 90)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "R"
+(at 0 0 90)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at -1.778 0 90)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "Resistor"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "R res resistor"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_fp_filters" "R_*"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "R_0_1"
+(rectangle
+(start -1.016 -2.54)
+(end 1.016 2.54)
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type none))))
+(symbol "R_1_1"
+(pin passive line
+(at 0 3.81 270)
+(length 1.27)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 0 -3.81 90)
+(length 1.27)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "2"
+(effects
+(font
+(size 1.27 1.27))))))
+(embedded_fonts no))
+(symbol "Jumper:Jumper_2_Open"
+(pin_numbers
+(hide yes))
+(pin_names
+(offset 0)
+(hide yes))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "JP"
+(at 0 2.794 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "Jumper_2_Open"
+(at 0 -2.286 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "Jumper, 2-pole, open"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "Jumper SPST"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_fp_filters" "Jumper* TestPoint*2Pads* TestPoint*Bridge*"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "Jumper_2_Open_0_0"
+(circle
+(center -2.032 0)
+(radius 0.508)
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(circle
+(center 2.032 0)
+(radius 0.508)
+(stroke
+(width 0)
+(type default))
+(fill
+(type none))))
+(symbol "Jumper_2_Open_0_1"
+(arc
+(start -1.524 1.27)
+(mid 0 1.778)
+(end 1.524 1.27)
+(stroke
+(width 0)
+(type default))
+(fill
+(type none))))
+(symbol "Jumper_2_Open_1_1"
+(pin passive line
+(at -5.08 0 0)
+(length 2.54)
+(name "A"
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 5.08 0 180)
+(length 2.54)
+(name "B"
+(effects
+(font
+(size 1.27 1.27))))
+(number "2"
+(effects
+(font
+(size 1.27 1.27))))))
+(embedded_fonts no)))
+(text "CENTRAL V2 / REVIEW DRAFT / EasyEDA import not verified"
+(at 15.24 15.24 0)
+(effects
+(font
+(size 1.5 1.5))
+(justify left))
+(uuid "cf0a32d6-d7b9-57b8-9f92-a983d42b439b"))
+(text "CAN FD drive / nominal 1M, data 2M, BRS"
+(at 15.24 24.13 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left))
+(uuid "e910fcde-9aa5-5708-8dde-e1e92ab4f1ba"))
+(symbol
+(lib_id "DifferentialSwerve:TCAN1051VDRQ1")
+(at 88.9 68.58 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "df62ac52-ccf2-57c8-a5db-9c6fbf20b368")
+(property "Reference" "U301"
+(at 88.9 58.5 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "TCAN1051VDRQ1"
+(at 88.9 61.04 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" "TCAN1051VDRQ1"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/8f778584-0ca1-5499-8251-3d9f64f1979d"
+(reference "U301")
+(unit 1)))))
+(wire
+(pts
+(xy 88.9 68.58)
+(xy 83.82 68.58))
+(stroke
+(width 0)
+(type default))
+(uuid "7905374e-4c1c-5a9c-87e3-25ba62e7c734"))
+(global_label "FDCAN1_TX"
+(shape bidirectional)
+(at 83.82 68.58 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "da78df43-168d-51d8-ba23-e9a52e3ee0d9")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 83.82 68.58 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 88.9 71.12)
+(xy 83.82 71.12))
+(stroke
+(width 0)
+(type default))
+(uuid "a393ba3d-acce-51b3-a65e-5f28a28d3d92"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 83.82 71.12 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "ff313909-6351-5b12-a432-0b8040952d26")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 83.82 71.12 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 88.9 73.66)
+(xy 83.82 73.66))
+(stroke
+(width 0)
+(type default))
+(uuid "8f3c9faa-1601-5c5f-a6f7-6320be6f12dd"))
+(global_label "5V_USB"
+(shape bidirectional)
+(at 83.82 73.66 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "90fc48c1-c87b-5c39-ac68-a33598f2ca1e")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 83.82 73.66 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 88.9 76.2)
+(xy 83.82 76.2))
+(stroke
+(width 0)
+(type default))
+(uuid "633292d5-ab3e-57fd-bcc9-bbf4c593404b"))
+(global_label "FDCAN1_RX_BOOT0"
+(shape bidirectional)
+(at 83.82 76.2 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "302221f1-a8df-5dc1-b1b2-ac662619868c")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 83.82 76.2 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 116.84 68.58)
+(xy 121.92 68.58))
+(stroke
+(width 0)
+(type default))
+(uuid "ecbb36af-af05-5c58-a96e-53ec53a295e7"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 121.92 68.58 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "1e4f7bdb-7e61-5fb9-a0be-703b45ad93cf")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 121.92 68.58 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 116.84 71.12)
+(xy 121.92 71.12))
+(stroke
+(width 0)
+(type default))
+(uuid "2aa9f88f-bd35-5f53-9a5c-d443a9791198"))
+(global_label "COMM_A_1"
+(shape bidirectional)
+(at 121.92 71.12 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "cb564c8b-f2dd-5499-98f7-c77a9dd917af")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 121.92 71.12 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 116.84 73.66)
+(xy 121.92 73.66))
+(stroke
+(width 0)
+(type default))
+(uuid "c30da39b-87d7-58f6-9aa7-04cb14e5abdf"))
+(global_label "COMM_B_1"
+(shape bidirectional)
+(at 121.92 73.66 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "d5c775a1-c6d7-5ba0-b236-275cdbb3a586")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 121.92 73.66 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 116.84 76.2)
+(xy 121.92 76.2))
+(stroke
+(width 0)
+(type default))
+(uuid "bd6ae9f1-8023-5fe7-ad51-21b9874f83ce"))
+(global_label "PWR_3V3"
+(shape bidirectional)
+(at 121.92 76.2 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "02372c19-4b4f-5843-bbcd-a1e9183a97d4")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 121.92 76.2 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "DifferentialSwerve:ESD2CAN24DBZRQ1")
+(at 233.68 68.58 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "a8d70bc4-7518-551a-ba4f-77fff29e0658")
+(property "Reference" "D301"
+(at 233.68 58.5 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "ESD2CAN24DBZRQ1"
+(at 233.68 61.04 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" "ESD2CAN24DBZRQ1"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/8f778584-0ca1-5499-8251-3d9f64f1979d"
+(reference "D301")
+(unit 1)))))
+(wire
+(pts
+(xy 233.68 68.58)
+(xy 228.6 68.58))
+(stroke
+(width 0)
+(type default))
+(uuid "cb5e5d49-5ff4-5367-8251-71663227cd68"))
+(global_label "COMM_A_1"
+(shape bidirectional)
+(at 228.6 68.58 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "7dbd41ad-ff3a-5cd5-9b25-85797c9902b8")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 228.6 68.58 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 233.68 71.12)
+(xy 228.6 71.12))
+(stroke
+(width 0)
+(type default))
+(uuid "1cd74754-b587-5552-b172-f324eeebc90c"))
+(global_label "COMM_B_1"
+(shape bidirectional)
+(at 228.6 71.12 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "fe9cec59-e2f3-5109-945f-163f84369620")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 228.6 71.12 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 261.62 68.58)
+(xy 266.7 68.58))
+(stroke
+(width 0)
+(type default))
+(uuid "bca9ae92-bf71-5957-8cb6-d34879da88c7"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 266.7 68.58 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "e450e5d6-27f1-50d3-abed-c2ee5ffeca5e")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 266.7 68.58 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Connector_Generic:Conn_01x03")
+(at 345.44 76.2 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "ccf9b4e3-30e3-568d-8068-2bba442c41c7")
+(property "Reference" "J301"
+(at 345.44 67.31 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "GH STOCK - VERIFY ORIENTATION"
+(at 345.44 69.85 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" "Connector_JST:JST_GH_BM03B-GHS-TBT_1x03-1MP_P1.25mm_Vertical"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "yes"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/8f778584-0ca1-5499-8251-3d9f64f1979d"
+(reference "J301")
+(unit 1)))))
+(wire
+(pts
+(xy 340.36 73.66)
+(xy 335.28 73.66))
+(stroke
+(width 0)
+(type default))
+(uuid "c5f85666-9596-581f-b889-b2924e36ab45"))
+(global_label "COMM_A_1"
+(shape bidirectional)
+(at 335.28 73.66 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "f9251997-ff2e-5e57-8022-bb5c710e7acd")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 335.28 73.66 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 340.36 76.2)
+(xy 335.28 76.2))
+(stroke
+(width 0)
+(type default))
+(uuid "8a1222f1-4937-5fee-b626-1ccae5d25800"))
+(global_label "COMM_B_1"
+(shape bidirectional)
+(at 335.28 76.2 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "ebbb517e-b646-5e09-bb70-1037df052cb7")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 335.28 76.2 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 340.36 78.74)
+(xy 335.28 78.74))
+(stroke
+(width 0)
+(type default))
+(uuid "d598200f-40c1-5c42-ad1d-7f44540fb0a8"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 335.28 78.74 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "70762adf-177c-5c13-bcab-a0a1098cc052")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 335.28 78.74 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:C")
+(at 66.04 160.02 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "aa843ffc-41a9-5076-a54e-a18680b0585a")
+(property "Reference" "C301"
+(at 71.12 158.75 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "100nF"
+(at 71.12 161.29000000000002 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/8f778584-0ca1-5499-8251-3d9f64f1979d"
+(reference "C301")
+(unit 1)))))
+(wire
+(pts
+(xy 66.04 156.21)
+(xy 66.04 151.13))
+(stroke
+(width 0)
+(type default))
+(uuid "3c7756be-a1cc-59a1-b669-cfcef9ae3e33"))
+(global_label "5V_USB"
+(shape bidirectional)
+(at 66.04 151.13 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "e12949be-4dc5-5b27-8a3b-0b82dfd5d322")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 66.04 151.13 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 66.04 163.83)
+(xy 66.04 168.91))
+(stroke
+(width 0)
+(type default))
+(uuid "c78d93c2-4cd1-5d78-923e-5a419e4843b5"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 66.04 168.91 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "6a32c45e-170d-50f3-8a7e-cf84a7203601")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 66.04 168.91 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:C")
+(at 144.78 160.02 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "5aacd217-aae2-56d6-bdff-36a46b5a4a3e")
+(property "Reference" "C302"
+(at 149.86 158.75 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "100nF"
+(at 149.86 161.29000000000002 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/8f778584-0ca1-5499-8251-3d9f64f1979d"
+(reference "C302")
+(unit 1)))))
+(wire
+(pts
+(xy 144.78 156.21)
+(xy 144.78 151.13))
+(stroke
+(width 0)
+(type default))
+(uuid "3eeb06dd-8c0f-5b0d-9dc8-36009d6b2276"))
+(global_label "PWR_3V3"
+(shape bidirectional)
+(at 144.78 151.13 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "008554d9-4473-5e92-99a9-fa2be96087e5")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 144.78 151.13 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 144.78 163.83)
+(xy 144.78 168.91))
+(stroke
+(width 0)
+(type default))
+(uuid "7e34961a-39df-5199-9b50-23fefc1086d8"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 144.78 168.91 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "6a8005df-9116-5074-84a1-390a3d9f2f20")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 144.78 168.91 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:R")
+(at 226.06 160.02 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "b28516e0-fdc3-5e74-bbd9-25463bc6bfe2")
+(property "Reference" "R301"
+(at 231.14000000000001 158.75 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "120R 1% 0.25W"
+(at 231.14000000000001 161.29000000000002 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/8f778584-0ca1-5499-8251-3d9f64f1979d"
+(reference "R301")
+(unit 1)))))
+(wire
+(pts
+(xy 226.06 156.21)
+(xy 226.06 151.13))
+(stroke
+(width 0)
+(type default))
+(uuid "f6db8b0c-51f5-5d43-89b7-6327c0f029e5"))
+(global_label "COMM_A_1"
+(shape bidirectional)
+(at 226.06 151.13 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "2ffe0e04-ae4a-551d-a329-73040d6d7ae5")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 226.06 151.13 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 226.06 163.83)
+(xy 226.06 168.91))
+(stroke
+(width 0)
+(type default))
+(uuid "c5cb3331-49b1-50e0-9f5f-c969ed141cd8"))
+(global_label "TERM_3"
+(shape bidirectional)
+(at 226.06 168.91 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "793e7529-376c-54da-b936-4d296faa4097")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 226.06 168.91 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Jumper:Jumper_2_Open")
+(at 330.2 160.02 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "2866df0d-b019-5f9b-8439-c0c306c5ec3f")
+(property "Reference" "JP301"
+(at 330.2 153.67 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "TERM ON/OFF - STOCK REVIEW"
+(at 330.2 156.21 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/8f778584-0ca1-5499-8251-3d9f64f1979d"
+(reference "JP301")
+(unit 1)))))
+(wire
+(pts
+(xy 325.12 160.02)
+(xy 320.04 160.02))
+(stroke
+(width 0)
+(type default))
+(uuid "a69c743d-636f-5e44-a400-6d5b7b6e8206"))
+(global_label "TERM_3"
+(shape bidirectional)
+(at 320.04 160.02 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "4ccfc3b3-4875-5ed7-bf23-182fc05ccd47")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 320.04 160.02 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 335.28 160.02)
+(xy 340.36 160.02))
+(stroke
+(width 0)
+(type default))
+(uuid "73ecdd31-55d7-5cf5-860d-3e2e0680d37c"))
+(global_label "COMM_B_1"
+(shape bidirectional)
+(at 340.36 160.02 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "f76d608b-66eb-5dfc-947f-caed100134ad")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 340.36 160.02 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:R")
+(at 66.04 220.98 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "fdcc882f-1af7-5641-b11f-4947605fb7e1")
+(property "Reference" "R302"
+(at 71.12 219.70999999999998 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "10k TX recessive"
+(at 71.12 222.25 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/8f778584-0ca1-5499-8251-3d9f64f1979d"
+(reference "R302")
+(unit 1)))))
+(wire
+(pts
+(xy 66.04 217.17)
+(xy 66.04 212.09))
+(stroke
+(width 0)
+(type default))
+(uuid "757baa9f-3499-5431-9151-232f16615788"))
+(global_label "PWR_3V3"
+(shape bidirectional)
+(at 66.04 212.09 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "5a3b9d0d-1b92-5dc9-be77-378b3dc6f495")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 66.04 212.09 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 66.04 224.79)
+(xy 66.04 229.87))
+(stroke
+(width 0)
+(type default))
+(uuid "c1962a80-0999-5c49-9bc1-fa37d046cf86"))
+(global_label "FDCAN1_TX"
+(shape bidirectional)
+(at 66.04 229.87 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "7aa1e5d5-f7a7-5e63-b0da-acc3d3aa8ab9")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 66.04 229.87 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(text "Jx01: 1 COMM_A=CANH, 2 COMM_B=CANL, 3 GND. No supply carried in CAN harness."
+(at 15.24 254 0)
+(effects
+(font
+(size 1.016 1.016))
+(justify left))
+(uuid "acb598d4-333d-5d89-a783-3e7e3a3846fe"))
+(text "Enable 120R only at physical bus end; TVS and decoupling close to their respective pins."
+(at 15.24 261.62 0)
+(effects
+(font
+(size 1.016 1.016))
+(justify left))
+(uuid "24d41866-f54c-5cc2-a0e7-beffcb7139da"))
+(text "TERM jumper is draft implementation of selectable termination; confirm user switch preference."
+(at 15.24 269.24 0)
+(effects
+(font
+(size 1.016 1.016))
+(justify left))
+(uuid "70784ed6-17f0-5e52-96fe-08e1a41539d7")))

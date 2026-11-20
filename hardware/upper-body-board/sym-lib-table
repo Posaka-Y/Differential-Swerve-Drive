@@ -1,0 +1,8 @@
+(sym_lib_table
+(version 7)
+(lib
+(name "DifferentialSwerve")
+(type "KiCad")
+(uri "${KIPRJMOD}/UpperBody.kicad_sym")
+(options "")
+(descr "Copied ODOM vendor symbols")))

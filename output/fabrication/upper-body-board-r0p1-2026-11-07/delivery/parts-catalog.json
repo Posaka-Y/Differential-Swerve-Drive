@@ -1,0 +1,281 @@
+{
+  "RC0805FR-071KL": {
+    "mpn": "RC0805FR-071KL",
+    "manufacturer": "YAGEO",
+    "spec": "1k 1% 0.125W 0805",
+    "datasheet": "https://www.yageogroup.com/component-documentation/download/specsheet/RC0805FR-071KL",
+    "suggested_purchase": 50,
+    "category": "Resistor",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=RC0805FR-071KL"
+  },
+  "RC0805FR-0710KL": {
+    "mpn": "RC0805FR-0710KL",
+    "manufacturer": "YAGEO",
+    "spec": "10k 1% 0.125W 0805",
+    "datasheet": "https://www.yageogroup.com/component-documentation/download/specsheet/RC0805FR-0710KL",
+    "suggested_purchase": 50,
+    "category": "Resistor",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=RC0805FR-0710KL"
+  },
+  "RC0805FR-07100KL": {
+    "mpn": "RC0805FR-07100KL",
+    "manufacturer": "YAGEO",
+    "spec": "100k 1% 0.125W 0805",
+    "datasheet": "https://www.yageogroup.com/component-documentation/download/specsheet/RC0805FR-07100KL",
+    "suggested_purchase": 50,
+    "category": "Resistor",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=RC0805FR-07100KL"
+  },
+  "RC0805FR-071K5L": {
+    "mpn": "RC0805FR-071K5L",
+    "manufacturer": "YAGEO",
+    "spec": "1.5k 1% 0.125W 0805",
+    "datasheet": "https://www.yageogroup.com/component-documentation/download/specsheet/RC0805FR-071K5L",
+    "suggested_purchase": 20,
+    "category": "Resistor",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=RC0805FR-071K5L"
+  },
+  "RC0805FR-07120RL": {
+    "mpn": "RC0805FR-07120RL",
+    "manufacturer": "YAGEO",
+    "spec": "120R 1% 0.125W 0805",
+    "datasheet": "https://www.yageogroup.com/component-documentation/download/specsheet/RC0805FR-07120RL",
+    "suggested_purchase": 20,
+    "category": "Resistor",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=RC0805FR-07120RL"
+  },
+  "RC0805FR-07100RL": {
+    "mpn": "RC0805FR-07100RL",
+    "manufacturer": "YAGEO",
+    "spec": "100R 1% 0.125W 0805",
+    "datasheet": "https://www.yageogroup.com/component-documentation/download/specsheet/RC0805FR-07100RL",
+    "suggested_purchase": 20,
+    "category": "Resistor",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=RC0805FR-07100RL"
+  },
+  "RC0805FR-0733RL": {
+    "mpn": "RC0805FR-0733RL",
+    "manufacturer": "YAGEO",
+    "spec": "33R 1% 0.125W 0805",
+    "datasheet": "https://www.yageogroup.com/component-documentation/download/specsheet/RC0805FR-0733RL",
+    "suggested_purchase": 20,
+    "category": "Resistor",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=RC0805FR-0733RL"
+  },
+  "C0805C104K5RACTU": {
+    "mpn": "C0805C104K5RACTU",
+    "manufacturer": "KEMET",
+    "spec": "100nF 50V X7R 10% 0805",
+    "datasheet": "https://search.kemet.com/component-documentation/download/specsheet/C0805C104K5RACTU",
+    "suggested_purchase": 100,
+    "category": "Capacitor",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=C0805C104K5RACTU"
+  },
+  "C0805C105K3RACTU": {
+    "mpn": "C0805C105K3RACTU",
+    "manufacturer": "KEMET",
+    "spec": "1uF 25V X7R 10% 0805",
+    "datasheet": "https://search.kemet.com/component-documentation/download/specsheet/C0805C105K3RACTU",
+    "suggested_purchase": 10,
+    "category": "Capacitor",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=C0805C105K3RACTU"
+  },
+  "C2012X7R1E225K125AB": {
+    "mpn": "C2012X7R1E225K125AB",
+    "manufacturer": "TDK",
+    "spec": "2.2uF 25V X7R 10% 0805",
+    "datasheet": "https://product.tdk.com/system/files/dam/doc/product/capacitor/ceramic/mlcc/charasheet/c2012x7r1e225k125ab.pdf",
+    "suggested_purchase": 10,
+    "category": "Capacitor",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=C2012X7R1E225K125AB"
+  },
+  "C2012X7R1A475K125AC": {
+    "mpn": "C2012X7R1A475K125AC",
+    "manufacturer": "TDK",
+    "spec": "4.7uF 10V X7R 10% 0805",
+    "datasheet": "https://product.tdk.com/info/en/documents/chara_sheet/C2012X7R1A475K125AC.pdf",
+    "suggested_purchase": 10,
+    "category": "Capacitor",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=C2012X7R1A475K125AC"
+  },
+  "C2012X7R1A106K125AC": {
+    "mpn": "C2012X7R1A106K125AC",
+    "manufacturer": "TDK",
+    "spec": "10uF 10V X7R 10% 0805",
+    "datasheet": "https://product.tdk.com/info/en/documents/chara_sheet/C2012X7R1A106K125AC.pdf",
+    "suggested_purchase": 10,
+    "category": "Capacitor",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=C2012X7R1A106K125AC"
+  },
+  "C0805C100J5GACTU": {
+    "mpn": "C0805C100J5GACTU",
+    "manufacturer": "KEMET",
+    "spec": "10pF 50V C0G 5% 0805",
+    "datasheet": "https://search.kemet.com/component-documentation/download/specsheet/C0805C100J5GACTU",
+    "suggested_purchase": 20,
+    "category": "Capacitor",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=C0805C100J5GACTU"
+  },
+  "LM66100DCKR": {
+    "mpn": "LM66100DCKR",
+    "manufacturer": "Texas Instruments",
+    "spec": "Ideal diode, SC70-6 DCK, logic branch only",
+    "datasheet": "https://www.ti.com/lit/ds/symlink/lm66100.pdf",
+    "suggested_purchase": 2,
+    "category": "IC",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=LM66100DCKR"
+  },
+  "TLV76133DCYR": {
+    "mpn": "TLV76133DCYR",
+    "manufacturer": "Texas Instruments",
+    "spec": "3.3V LDO, SOT223, tab=OUT",
+    "datasheet": "https://www.ti.com/lit/ds/symlink/tlv761.pdf",
+    "suggested_purchase": 2,
+    "category": "IC",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=TLV76133DCYR"
+  },
+  "STM32F405RGT6": {
+    "mpn": "STM32F405RGT6",
+    "manufacturer": "STMicroelectronics",
+    "spec": "LQFP64, user stock confirmed",
+    "datasheet": "https://www.st.com/resource/en/datasheet/stm32f405rg.pdf",
+    "suggested_purchase": 0,
+    "category": "MCU",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=STM32F405RGT6"
+  },
+  "TCAN1051VDRQ1": {
+    "mpn": "TCAN1051VDRQ1",
+    "manufacturer": "Texas Instruments",
+    "spec": "SOIC8, VIO variant, 3.3V logic",
+    "datasheet": "https://www.ti.com/lit/ds/symlink/tcan1051-q1.pdf",
+    "suggested_purchase": 3,
+    "category": "IC",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=TCAN1051VDRQ1"
+  },
+  "ESD2CAN24DBZRQ1": {
+    "mpn": "ESD2CAN24DBZRQ1",
+    "manufacturer": "Texas Instruments",
+    "spec": "SOT23-3 dual CAN TVS, pin3=GND",
+    "datasheet": "https://www.ti.com/lit/ds/symlink/esd2can24-q1.pdf",
+    "suggested_purchase": 3,
+    "category": "Protection",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=ESD2CAN24DBZRQ1"
+  },
+  "SN74AHCT1G125DCKR": {
+    "mpn": "SN74AHCT1G125DCKR",
+    "manufacturer": "Texas Instruments",
+    "spec": "SC70-5, 5V supply, TTL input, active-low OE",
+    "datasheet": "https://www.ti.com/lit/ds/symlink/sn74ahct1g125.pdf",
+    "suggested_purchase": 2,
+    "category": "IC",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=SN74AHCT1G125DCKR"
+  },
+  "MMBT3904,215": {
+    "mpn": "MMBT3904,215",
+    "manufacturer": "Nexperia",
+    "spec": "SOT23 NPN, 1=B/2=E/3=C",
+    "datasheet": "https://assets.nexperia.com/documents/data-sheet/MMBT3904.pdf",
+    "suggested_purchase": 10,
+    "category": "Transistor",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=MMBT3904%2C215"
+  },
+  "FC3BAEBDI8.0-T1": {
+    "mpn": "FC3BAEBDI8.0-T1",
+    "manufacturer": "Abracon/Fox",
+    "spec": "8MHz crystal, CL8pF, 3225 four-pad",
+    "datasheet": "https://abracon.com/parametric/crystals/FC3BAEBDI8.0-T1",
+    "suggested_purchase": 3,
+    "category": "Crystal",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=FC3BAEBDI8.0-T1"
+  },
+  "BLM18AG601SN1D": {
+    "mpn": "BLM18AG601SN1D",
+    "manufacturer": "Murata",
+    "spec": "600ohm@100MHz bead, 0603",
+    "datasheet": "https://www.murata.com/en-us/products/productdetail?partno=BLM18AG601SN1D",
+    "suggested_purchase": 10,
+    "category": "Ferrite",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=BLM18AG601SN1D"
+  },
+  "M20-9990246": {
+    "mpn": "M20-9990246",
+    "manufacturer": "Harwin",
+    "spec": "2.54mm 1x2 straight THT header, 0.64mm square",
+    "datasheet": "https://www.harwin.com/products/M20-9990246",
+    "suggested_purchase": 4,
+    "category": "Connector",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=M20-9990246"
+  },
+  "FTSH-105-01-L-DV-K-P": {
+    "mpn": "FTSH-105-01-L-DV-K-P",
+    "manufacturer": "Samtec",
+    "spec": "Cortex10 SMT 1.27mm, same as previous board",
+    "datasheet": "https://suddendocs.samtec.com/prints/ftsh-1xx-xx-xxx-dv-xxx-xxx-x-xx-mkt.pdf",
+    "suggested_purchase": 0,
+    "category": "Connector",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=FTSH-105-01-L-DV-K-P"
+  },
+  "S2B-XH-A": {
+    "mpn": "S2B-XH-A",
+    "manufacturer": "JST",
+    "spec": "XH2 side entry, common5V input, 1=5V/2=GND",
+    "datasheet": "https://www.jst-mfg.com/product/pdf/eng/eXH.pdf",
+    "suggested_purchase": 2,
+    "category": "Connector",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=S2B-XH-A"
+  },
+  "S3B-XH-A": {
+    "mpn": "S3B-XH-A",
+    "manufacturer": "JST",
+    "spec": "XH3 side entry, 1=GND/2=5V/3=PWM",
+    "datasheet": "https://www.jst-mfg.com/product/pdf/eng/eXH.pdf",
+    "suggested_purchase": 2,
+    "category": "Connector",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=S3B-XH-A"
+  },
+  "SM02B-GHS-TB": {
+    "mpn": "SM02B-GHS-TB",
+    "manufacturer": "JST",
+    "spec": "GH2 side entry, user stock confirmed",
+    "datasheet": "https://www.jst-mfg.com/product/pdf/eng/eGH.pdf",
+    "suggested_purchase": 0,
+    "category": "Connector",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=SM02B-GHS-TB"
+  },
+  "SM03B-GHS-TB": {
+    "mpn": "SM03B-GHS-TB",
+    "manufacturer": "JST",
+    "spec": "GH3 side entry, user stock confirmed",
+    "datasheet": "https://www.jst-mfg.com/product/pdf/eng/eGH.pdf",
+    "suggested_purchase": 0,
+    "category": "Connector",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=SM03B-GHS-TB"
+  },
+  "APT2012SGC": {
+    "mpn": "APT2012SGC",
+    "manufacturer": "Kingbright",
+    "spec": "RUN GREEN LED, 0805/2012, cathode pad1",
+    "datasheet": "https://www.kingbrightusa.com/images/catalog/SPEC/APT2012SGC.pdf",
+    "suggested_purchase": 10,
+    "category": "LED",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=APT2012SGC"
+  },
+  "APT2012SYCK": {
+    "mpn": "APT2012SYCK",
+    "manufacturer": "Kingbright",
+    "spec": "COMM YELLOW LED, 0805/2012, cathode pad1",
+    "datasheet": "https://www.kingbrightusa.com/images/catalog/SPEC/APT2012SYCK.pdf",
+    "suggested_purchase": 10,
+    "category": "LED",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=APT2012SYCK"
+  },
+  "APT2012SURCK": {
+    "mpn": "APT2012SURCK",
+    "manufacturer": "Kingbright",
+    "spec": "ERR RED LED, 0805/2012, cathode pad1",
+    "datasheet": "https://www.kingbrightusa.com/images/catalog/SPEC/APT2012SURCK.pdf",
+    "suggested_purchase": 10,
+    "category": "LED",
+    "supplier_url": "https://www.digikey.jp/ja/products/result?keywords=APT2012SURCK"
+  }
+}

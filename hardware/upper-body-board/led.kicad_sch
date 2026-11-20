@@ -1,0 +1,2347 @@
+(kicad_sch
+(version 20260306)
+(generator "eeschema")
+(generator_version "10.0")
+(uuid "c9f7237c-7f9e-5517-b0f3-fe7e3a360eac")
+(paper "A3")
+(title_block
+(title "Upper body - LED output")
+(date "2026-11-07")
+(rev "DRAFT 0.1"))
+(lib_symbols
+(symbol "74xGxx:74AHCT1G125"
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "U"
+(at -2.54 3.81 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "74AHCT1G125"
+(at 0 -3.81 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" "http://www.ti.com/lit/sg/scyt129e/scyt129e.pdf"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "Single Buffer Gate Tri-State, Low-Voltage CMOS"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "Single Gate Buff Tri-State LVC CMOS"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_fp_filters" "SOT* SG-*"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "74AHCT1G125_0_1"
+(polyline
+(pts
+(xy -7.62 6.35)
+(xy -7.62 -6.35)
+(xy 5.08 0)
+(xy -7.62 6.35))
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type background))))
+(symbol "74AHCT1G125_1_1"
+(pin input inverted
+(at 0 10.16 270)
+(length 7.62)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin input line
+(at -15.24 0 0)
+(length 7.62)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "2"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin power_in line
+(at -5.08 -10.16 90)
+(length 5.08)
+(name "GND"
+(effects
+(font
+(size 1.27 1.27))))
+(number "3"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin tri_state line
+(at 12.7 0 180)
+(length 7.62)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "4"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin power_in line
+(at -5.08 10.16 270)
+(length 5.08)
+(name "VCC"
+(effects
+(font
+(size 1.27 1.27))))
+(number "5"
+(effects
+(font
+(size 1.27 1.27))))))
+(embedded_fonts no))
+(symbol "Connector_Generic:Conn_01x02"
+(pin_names
+(offset 1.016)
+(hide yes))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "J"
+(at 0 2.54 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "Conn_01x02"
+(at 0 -5.08 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "Generic connector, single row, 01x02, script generated (kicad-library-utils/schlib/autogen/connector/)"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "connector"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_fp_filters" "Connector*:*_1x??_*"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "Conn_01x02_1_1"
+(rectangle
+(start -1.27 1.27)
+(end 1.27 -3.81)
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type background)))
+(rectangle
+(start -1.27 0.127)
+(end 0 -0.127)
+(stroke
+(width 0.1524)
+(type default))
+(fill
+(type none)))
+(rectangle
+(start -1.27 -2.413)
+(end 0 -2.667)
+(stroke
+(width 0.1524)
+(type default))
+(fill
+(type none)))
+(pin passive line
+(at -5.08 0 0)
+(length 3.81)
+(name "Pin_1"
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at -5.08 -2.54 0)
+(length 3.81)
+(name "Pin_2"
+(effects
+(font
+(size 1.27 1.27))))
+(number "2"
+(effects
+(font
+(size 1.27 1.27))))))
+(embedded_fonts no))
+(symbol "Device:C"
+(pin_numbers
+(hide yes))
+(pin_names
+(offset 0.254))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "C"
+(at 0.635 2.54 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "C"
+(at 0.635 -2.54 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" ""
+(at 0.9652 -3.81 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "Unpolarized capacitor"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "cap capacitor"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_fp_filters" "C_*"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "C_0_1"
+(polyline
+(pts
+(xy -2.032 0.762)
+(xy 2.032 0.762))
+(stroke
+(width 0.508)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy -2.032 -0.762)
+(xy 2.032 -0.762))
+(stroke
+(width 0.508)
+(type default))
+(fill
+(type none))))
+(symbol "C_1_1"
+(pin passive line
+(at 0 3.81 270)
+(length 2.794)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 0 -3.81 90)
+(length 2.794)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "2"
+(effects
+(font
+(size 1.27 1.27))))))
+(embedded_fonts no))
+(symbol "Device:R"
+(pin_numbers
+(hide yes))
+(pin_names
+(offset 0))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "R"
+(at 2.032 0 90)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "R"
+(at 0 0 90)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at -1.778 0 90)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "Resistor"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "R res resistor"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_fp_filters" "R_*"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "R_0_1"
+(rectangle
+(start -1.016 -2.54)
+(end 1.016 2.54)
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type none))))
+(symbol "R_1_1"
+(pin passive line
+(at 0 3.81 270)
+(length 1.27)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 0 -3.81 90)
+(length 1.27)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "2"
+(effects
+(font
+(size 1.27 1.27))))))
+(embedded_fonts no))
+(symbol "Transistor_BJT:MMBT3904"
+(pin_names
+(offset 0)
+(hide yes))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "Q"
+(at 5.08 1.905 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "MMBT3904"
+(at 5.08 0 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+(at 5.08 -1.905 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27)
+(italic yes))
+(justify left)))
+(property "Datasheet" "https://www.onsemi.com/pdf/datasheet/pzt3904-d.pdf"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Description" "0.2A Ic, 40V Vce, Small Signal NPN Transistor, SOT-23"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Sim.Device" "NPN"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Sim.Pins" "1=B 2=E 3=C"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "NPN Transistor"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_fp_filters" "SOT?23*"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "MMBT3904_0_1"
+(polyline
+(pts
+(xy -2.54 0)
+(xy 0.635 0))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy 0.635 1.905)
+(xy 0.635 -1.905))
+(stroke
+(width 0.508)
+(type default))
+(fill
+(type none)))
+(circle
+(center 1.27 0)
+(radius 2.8194)
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type none))))
+(symbol "MMBT3904_1_1"
+(polyline
+(pts
+(xy 0.635 0.635)
+(xy 2.54 2.54))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy 0.635 -0.635)
+(xy 2.54 -2.54))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy 1.27 -1.778)
+(xy 1.778 -1.27)
+(xy 2.286 -2.286)
+(xy 1.27 -1.778))
+(stroke
+(width 0)
+(type default))
+(fill
+(type outline)))
+(pin input line
+(at -5.08 0 0)
+(length 2.54)
+(name "B"
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 2.54 -5.08 90)
+(length 2.54)
+(name "E"
+(effects
+(font
+(size 1.27 1.27))))
+(number "2"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 2.54 5.08 270)
+(length 2.54)
+(name "C"
+(effects
+(font
+(size 1.27 1.27))))
+(number "3"
+(effects
+(font
+(size 1.27 1.27))))))
+(embedded_fonts no))
+(symbol "power:GND"
+(power global)
+(pin_numbers
+(hide yes))
+(pin_names
+(offset 0)
+(hide yes))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "#PWR"
+(at 0 -6.35 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "GND"
+(at 0 -3.81 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "global power"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "GND_0_1"
+(polyline
+(pts
+(xy 0 0)
+(xy 0 -1.27)
+(xy 1.27 -1.27)
+(xy 0 -2.54)
+(xy -1.27 -1.27)
+(xy 0 -1.27))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none))))
+(symbol "GND_1_1"
+(pin power_in line
+(at 0 0 270)
+(length 0)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27))))))
+(embedded_fonts no)))
+(text "Same enable polarity as LED node: PA7 HIGH -> Q801 ON -> /OE LOW. Reset defaults disabled."
+(exclude_from_sim no)
+(at 15.24 259.62 0)
+(effects
+(font
+(size 1.1 1.1))
+(justify left))
+(uuid "0ceaac0f-dd2a-5775-81fa-a282451fcb8a"))
+(text "Tape model/voltage and external-line ESD protection pending. R803 DNP until interface verification."
+(exclude_from_sim no)
+(at 15.24 264.065 0)
+(effects
+(font
+(size 1.1 1.1))
+(justify left))
+(uuid "2477c326-13af-56b6-b688-0d773a238640"))
+(text "Tape load supply external; no tape current through signal GND. Disabled data does not clear latched LEDs."
+(exclude_from_sim no)
+(at 15.24 267.875 0)
+(effects
+(font
+(size 1.1 1.1))
+(justify left))
+(uuid "2509aee1-05f7-5ce4-a6d8-d728e686fd15"))
+(text "UPPER BODY / REVIEW DRAFT / MCU PACKAGE & HARNESS PINOUTS UNCONFIRMED"
+(exclude_from_sim no)
+(at 15.24 15.24 0)
+(effects
+(font
+(size 1.4 1.4))
+(justify left))
+(uuid "9b870be1-a4aa-523a-9e8f-355adb7d8fb6"))
+(wire
+(pts
+(xy 359.41 102.87)
+(xy 354.33 102.87))
+(stroke
+(width 0)
+(type default))
+(uuid "0ad73094-45db-56cf-be59-21b34a16d7be"))
+(wire
+(pts
+(xy 74.93 48.26)
+(xy 74.93 53.34))
+(stroke
+(width 0)
+(type default))
+(uuid "0b3bca3e-3d36-5a21-8451-f711ddc4350e"))
+(wire
+(pts
+(xy 74.93 40.64)
+(xy 74.93 35.56))
+(stroke
+(width 0)
+(type default))
+(uuid "0fc48136-6bd7-5b5a-80cd-0c593d21efe7"))
+(wire
+(pts
+(xy 299.72 200.66)
+(xy 299.72 195.58))
+(stroke
+(width 0)
+(type default))
+(uuid "19116ad7-7775-59f5-93e0-64aebfffef32"))
+(wire
+(pts
+(xy 180.34 236.22)
+(xy 180.34 231.14))
+(stroke
+(width 0)
+(type default))
+(uuid "19513bec-186b-5b2f-8a9c-31099ae038d7"))
+(wire
+(pts
+(xy 59.69 104.14)
+(xy 59.69 109.22))
+(stroke
+(width 0)
+(type default))
+(uuid "20d1e7de-6660-5f42-9c91-9186dc2250ea"))
+(wire
+(pts
+(xy 182.88 180.34)
+(xy 182.88 175.26))
+(stroke
+(width 0)
+(type default))
+(uuid "32882f44-a7f2-59ac-bf50-65df856033fc"))
+(wire
+(pts
+(xy 64.77 189.23)
+(xy 64.77 194.31))
+(stroke
+(width 0)
+(type default))
+(uuid "3412511f-c9e8-5721-b938-a0ab991f63ec"))
+(wire
+(pts
+(xy 175.26 185.42)
+(xy 170.18 185.42))
+(stroke
+(width 0)
+(type default))
+(uuid "385f8aad-03a9-5763-895d-063e99476ed9"))
+(wire
+(pts
+(xy 64.77 181.61)
+(xy 64.77 176.53))
+(stroke
+(width 0)
+(type default))
+(uuid "48211ed3-9d75-5501-80a1-6b44cd51d5b3"))
+(wire
+(pts
+(xy 245.11 40.64)
+(xy 245.11 35.56))
+(stroke
+(width 0)
+(type default))
+(uuid "5fc1d176-e07a-5a93-aa17-5673f7bd37ef"))
+(wire
+(pts
+(xy 182.88 190.5)
+(xy 182.88 195.58))
+(stroke
+(width 0)
+(type default))
+(uuid "71626786-b9e8-5335-a4e3-bf63c09b9118"))
+(wire
+(pts
+(xy 177.8 95.25)
+(xy 182.88 95.25))
+(stroke
+(width 0)
+(type default))
+(uuid "71756eaf-98aa-5cdc-b9dd-a693132e1583"))
+(wire
+(pts
+(xy 160.02 105.41)
+(xy 160.02 110.49))
+(stroke
+(width 0)
+(type default))
+(uuid "83de50ad-b5e1-581b-bb84-d560edb2f4f5"))
+(wire
+(pts
+(xy 149.86 95.25)
+(xy 144.78 95.25))
+(stroke
+(width 0)
+(type default))
+(uuid "8e2a1d12-93ba-52ac-8f9e-fe5e08c5ca0c"))
+(wire
+(pts
+(xy 165.1 85.09)
+(xy 165.1 80.01))
+(stroke
+(width 0)
+(type default))
+(uuid "9fff159d-c73e-5aa5-8723-500db1123eb2"))
+(wire
+(pts
+(xy 160.02 85.09)
+(xy 160.02 80.01))
+(stroke
+(width 0)
+(type default))
+(uuid "a6df92ad-b769-5355-85df-5d6f523617a6"))
+(wire
+(pts
+(xy 180.34 243.84)
+(xy 180.34 248.92))
+(stroke
+(width 0)
+(type default))
+(uuid "abe25740-a516-5652-98be-a8a1dee2efad"))
+(wire
+(pts
+(xy 299.72 208.28)
+(xy 299.72 213.36))
+(stroke
+(width 0)
+(type default))
+(uuid "ae7036f1-d8cc-530a-acf2-5c010f400e74"))
+(wire
+(pts
+(xy 245.11 48.26)
+(xy 245.11 53.34))
+(stroke
+(width 0)
+(type default))
+(uuid "bab804d3-7492-5ac2-b85d-ec5d7a861986"))
+(wire
+(pts
+(xy 270.51 104.14)
+(xy 270.51 109.22))
+(stroke
+(width 0)
+(type default))
+(uuid "d8c2a97e-5e6c-5339-b110-865378b0a32d"))
+(wire
+(pts
+(xy 59.69 96.52)
+(xy 59.69 91.44))
+(stroke
+(width 0)
+(type default))
+(uuid "dd0de218-a1c0-5f04-b980-f49b61b1da1d"))
+(wire
+(pts
+(xy 270.51 96.52)
+(xy 270.51 91.44))
+(stroke
+(width 0)
+(type default))
+(uuid "e1432763-f5ed-559d-a529-942ad7c6c38a"))
+(wire
+(pts
+(xy 359.41 100.33)
+(xy 354.33 100.33))
+(stroke
+(width 0)
+(type default))
+(uuid "f3666e84-2428-52db-96fa-d79dfe67bcca"))
+(global_label "LED_OE_BASE"
+(shape bidirectional)
+(at 180.34 231.14 90)
+(effects
+(font
+(size 1.016 1.016))
+(justify left bottom))
+(uuid "0bb17ef6-6397-53d6-b4a9-da052a8b0e5c")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 180.34 231.14 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27)))))
+(global_label "LED_DATA_BUF"
+(shape bidirectional)
+(at 182.88 95.25 0)
+(effects
+(font
+(size 1.016 1.016))
+(justify left bottom))
+(uuid "0e4e5a83-0462-5568-993a-6d7aeef4bfdb")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 182.88 95.25 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27)))))
+(global_label "LED_OE_BASE"
+(shape bidirectional)
+(at 64.77 194.31 270)
+(effects
+(font
+(size 1.016 1.016))
+(justify right bottom))
+(uuid "0fba127a-8898-59a5-963d-967fbf981190")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 64.77 194.31 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27)))))
+(global_label "LED_DATA_TIM"
+(shape bidirectional)
+(at 59.69 91.44 90)
+(effects
+(font
+(size 1.016 1.016))
+(justify left bottom))
+(uuid "2796437d-9178-5672-80c8-7b7c511f3dd2")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 59.69 91.44 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27)))))
+(global_label "LED_OE_BASE"
+(shape bidirectional)
+(at 170.18 185.42 180)
+(effects
+(font
+(size 1.016 1.016))
+(justify right bottom))
+(uuid "4108efaf-ff3c-5f28-91c2-4e4178badeae")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 170.18 185.42 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27)))))
+(global_label "LED_OE_N"
+(shape bidirectional)
+(at 74.93 53.34 270)
+(effects
+(font
+(size 1.016 1.016))
+(justify right bottom))
+(uuid "506337ad-25f6-5991-89cc-2b3e7992581f")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 74.93 53.34 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27)))))
+(global_label "LED_DATA_OUT"
+(shape bidirectional)
+(at 270.51 109.22 270)
+(effects
+(font
+(size 1.016 1.016))
+(justify right bottom))
+(uuid "76954f47-49ac-51c5-bf48-66fb7f8c9bee")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 270.51 109.22 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27)))))
+(global_label "LED_DATA_EN"
+(shape bidirectional)
+(at 64.77 176.53 90)
+(effects
+(font
+(size 1.016 1.016))
+(justify left bottom))
+(uuid "8af3c73a-909c-5f43-9fed-142a521a8cd5")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 64.77 176.53 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27)))))
+(global_label "LED_DATA_TIM"
+(shape bidirectional)
+(at 144.78 95.25 180)
+(effects
+(font
+(size 1.016 1.016))
+(justify right bottom))
+(uuid "90cdea86-4b73-567d-9b3f-7f5ddc6d377e")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 144.78 95.25 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27)))))
+(global_label "LED_DATA_BUF"
+(shape bidirectional)
+(at 270.51 91.44 90)
+(effects
+(font
+(size 1.016 1.016))
+(justify left bottom))
+(uuid "9c12ecc2-d184-5fb4-8ca1-e71a590e191e")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 270.51 91.44 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27)))))
+(global_label "PWR_5V"
+(shape bidirectional)
+(at 245.11 35.56 90)
+(effects
+(font
+(size 1.016 1.016))
+(justify left bottom))
+(uuid "b68f4004-2ee5-577c-927d-c42a2e60a373")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 245.11 35.56 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27)))))
+(global_label "LED_OE_N"
+(shape bidirectional)
+(at 182.88 175.26 90)
+(effects
+(font
+(size 1.016 1.016))
+(justify left bottom))
+(uuid "c6add321-a815-5984-be34-4da0fda717f5")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 182.88 175.26 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27)))))
+(global_label "PWR_5V"
+(shape bidirectional)
+(at 160.02 80.01 90)
+(effects
+(font
+(size 1.016 1.016))
+(justify left bottom))
+(uuid "d3236e45-2a09-58ae-91fe-10579e20ef28")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 160.02 80.01 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27)))))
+(global_label "LED_OE_N"
+(shape bidirectional)
+(at 165.1 80.01 90)
+(effects
+(font
+(size 1.016 1.016))
+(justify left bottom))
+(uuid "d54b2e22-cbbe-5659-bd17-0e2f590ab7c1")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 165.1 80.01 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27)))))
+(global_label "PWR_5V"
+(shape bidirectional)
+(at 74.93 35.56 90)
+(effects
+(font
+(size 1.016 1.016))
+(justify left bottom))
+(uuid "e165b834-f576-5c34-993f-b5a9c0c0f040")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 74.93 35.56 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27)))))
+(global_label "LED_DATA_OUT"
+(shape bidirectional)
+(at 354.33 100.33 180)
+(effects
+(font
+(size 1.016 1.016))
+(justify right bottom))
+(uuid "e6a148b9-5552-5072-b37e-748afbc45082")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 354.33 100.33 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27)))))
+(global_label "LED_DATA_OUT"
+(shape bidirectional)
+(at 299.72 195.58 90)
+(effects
+(font
+(size 1.016 1.016))
+(justify left bottom))
+(uuid "f3c3ef90-d091-5176-90aa-1e918e1ecef2")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 299.72 195.58 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27)))))
+(symbol
+(lib_id "power:GND")
+(at 160.02 110.49 0)
+(unit 1)
+(body_style 1)
+(exclude_from_sim no)
+(in_bom no)
+(on_board no)
+(in_pos_files yes)
+(dnp no)
+(uuid "274f2f9f-bb77-5fbc-bfe3-ebc5d7b96e82")
+(property "Reference" "#PWR66"
+(at 165.1 105.41 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "GND"
+(at 165.1 107.95 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" ""
+(at 160.02 110.49 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "MPN" ""
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(pin "1"
+(uuid "a74eb397-414e-4902-9af7-22a45bf304d0"))
+(instances
+(project "upper-body-board"
+(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec/c9f7237c-7f9e-5517-b0f3-fe7e3a360eac"
+(reference "#PWR66")
+(unit 1)))))
+(symbol
+(lib_id "power:GND")
+(at 59.69 109.22 0)
+(unit 1)
+(body_style 1)
+(exclude_from_sim no)
+(in_bom no)
+(on_board no)
+(in_pos_files yes)
+(dnp no)
+(uuid "3670df3c-99eb-55dc-8e34-59365ad779f1")
+(property "Reference" "#PWR68"
+(at 64.77 104.14 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "GND"
+(at 64.77 106.68 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" ""
+(at 59.69 109.22 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "MPN" ""
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(pin "1"
+(uuid "aa6e9b8c-bd57-4f44-8dbe-5f084de589e4"))
+(instances
+(project "upper-body-board"
+(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec/c9f7237c-7f9e-5517-b0f3-fe7e3a360eac"
+(reference "#PWR68")
+(unit 1)))))
+(symbol
+(lib_id "power:GND")
+(at 299.72 213.36 0)
+(unit 1)
+(body_style 1)
+(exclude_from_sim no)
+(in_bom no)
+(on_board no)
+(in_pos_files yes)
+(dnp no)
+(uuid "3d33123c-e117-554d-a125-5af086d9af0d")
+(property "Reference" "#PWR70"
+(at 304.8 208.28 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "GND"
+(at 304.8 210.82 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" ""
+(at 299.72 213.36 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "MPN" ""
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(pin "1"
+(uuid "d9c236ef-7501-490f-bcf4-dadd4cb471a6"))
+(instances
+(project "upper-body-board"
+(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec/c9f7237c-7f9e-5517-b0f3-fe7e3a360eac"
+(reference "#PWR70")
+(unit 1)))))
+(symbol
+(lib_id "power:GND")
+(at 182.88 195.58 0)
+(unit 1)
+(body_style 1)
+(exclude_from_sim no)
+(in_bom no)
+(on_board no)
+(in_pos_files yes)
+(dnp no)
+(uuid "667ca4b7-306c-5620-8dc6-6a963ba4416f")
+(property "Reference" "#PWR71"
+(at 187.96 190.5 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "GND"
+(at 187.96 193.04 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" ""
+(at 182.88 195.58 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "MPN" ""
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(pin "1"
+(uuid "3f96592c-97f5-4885-8c9f-663213a30299"))
+(instances
+(project "upper-body-board"
+(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec/c9f7237c-7f9e-5517-b0f3-fe7e3a360eac"
+(reference "#PWR71")
+(unit 1)))))
+(symbol
+(lib_id "Device:R")
+(at 64.77 185.42 0)
+(unit 1)
+(body_style 1)
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(dnp no)
+(uuid "6fa31625-b96f-55e3-b8db-3d539a0de347")
+(property "Reference" "R805"
+(at 68.77 184.15 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "10k"
+(at 68.77 186.69 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" "https://www.yageogroup.com/component-documentation/download/specsheet/RC0805FR-0710KL"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" ""
+(at 64.77 185.42 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "MPN" "RC0805FR-0710KL"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(pin "1"
+(uuid "2e9ef276-de14-4a18-bcd1-314be66ea2b2"))
+(pin "2"
+(uuid "00d19436-729a-4260-ac14-945418fce9ef"))
+(instances
+(project "upper-body-board"
+(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec/c9f7237c-7f9e-5517-b0f3-fe7e3a360eac"
+(reference "R805")
+(unit 1)))))
+(symbol
+(lib_id "Device:R")
+(at 59.69 100.33 0)
+(unit 1)
+(body_style 1)
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(dnp no)
+(uuid "954477dd-5814-5af5-94a4-991504e410cf")
+(property "Reference" "R802"
+(at 63.69 99.06 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "100k"
+(at 63.69 101.6 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" "https://www.yageogroup.com/component-documentation/download/specsheet/RC0805FR-07100KL"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" ""
+(at 59.69 100.33 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "MPN" "RC0805FR-07100KL"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(pin "2"
+(uuid "c2117166-e16e-48b5-b584-780423b7f9da"))
+(pin "1"
+(uuid "966475af-9991-4aa9-b0cd-b60cbd158119"))
+(instances
+(project "upper-body-board"
+(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec/c9f7237c-7f9e-5517-b0f3-fe7e3a360eac"
+(reference "R802")
+(unit 1)))))
+(symbol
+(lib_id "power:GND")
+(at 245.11 53.34 0)
+(unit 1)
+(body_style 1)
+(exclude_from_sim no)
+(in_bom no)
+(on_board no)
+(in_pos_files yes)
+(dnp no)
+(uuid "9cacf549-c84f-512e-a0ac-e180d9c85e91")
+(property "Reference" "#PWR67"
+(at 250.19 48.26 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "GND"
+(at 250.19 50.8 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" ""
+(at 245.11 53.34 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "MPN" ""
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(pin "1"
+(uuid "879a34bf-115f-4269-9bb7-905b62f2a629"))
+(instances
+(project "upper-body-board"
+(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec/c9f7237c-7f9e-5517-b0f3-fe7e3a360eac"
+(reference "#PWR67")
+(unit 1)))))
+(symbol
+(lib_id "Device:R")
+(at 270.51 100.33 0)
+(unit 1)
+(body_style 1)
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(dnp yes)
+(uuid "a6af066a-47a5-58bf-a8b1-af588ec0abf3")
+(property "Reference" "R803"
+(at 274.51 99.06 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "33R / DNP TAPE TBD"
+(at 274.51 101.6 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" "https://www.yageogroup.com/component-documentation/download/specsheet/RC0805FR-0733RL"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" ""
+(at 270.51 100.33 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "MPN" "RC0805FR-0733RL"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(pin "2"
+(uuid "4b5d0530-3281-4248-a73e-a11a16d8f49f"))
+(pin "1"
+(uuid "6346afc4-dc17-4a32-b01e-2e16953a2404"))
+(instances
+(project "upper-body-board"
+(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec/c9f7237c-7f9e-5517-b0f3-fe7e3a360eac"
+(reference "R803")
+(unit 1)))))
+(symbol
+(lib_id "Connector_Generic:Conn_01x02")
+(at 364.49 100.33 0)
+(unit 1)
+(body_style 1)
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(dnp no)
+(uuid "b09b0a9f-7fa4-5c87-9b78-efbe2945baa3")
+(property "Reference" "J801"
+(at 359.41 92.71 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "SM02B-GHS-TB / LED DATA"
+(at 359.41 95.25 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "UpperBody:JST_GH_SM02B-GHS-TB_1x02-1MP_P1.25mm_Horizontal"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" "https://www.jst-mfg.com/product/pdf/eng/eGH.pdf"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" ""
+(at 364.49 100.33 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "MPN" "SM02B-GHS-TB"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(pin "1"
+(uuid "a790aced-29c9-4bb1-b87c-771271e789a1"))
+(pin "2"
+(uuid "dd585ab3-66f2-42d4-9e7e-9ab35bdb6f25"))
+(instances
+(project "upper-body-board"
+(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec/c9f7237c-7f9e-5517-b0f3-fe7e3a360eac"
+(reference "J801")
+(unit 1)))))
+(symbol
+(lib_id "power:GND")
+(at 180.34 248.92 0)
+(unit 1)
+(body_style 1)
+(exclude_from_sim no)
+(in_bom no)
+(on_board no)
+(in_pos_files yes)
+(dnp no)
+(uuid "b2945ed2-d2f5-5689-a9e0-4321a810876a")
+(property "Reference" "#PWR72"
+(at 185.42 243.84 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "GND"
+(at 185.42 246.38 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" ""
+(at 180.34 248.92 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "MPN" ""
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(pin "1"
+(uuid "d66c35f2-2ddb-4795-a83c-76d7cb812ec7"))
+(instances
+(project "upper-body-board"
+(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec/c9f7237c-7f9e-5517-b0f3-fe7e3a360eac"
+(reference "#PWR72")
+(unit 1)))))
+(symbol
+(lib_id "Device:R")
+(at 180.34 240.03 0)
+(unit 1)
+(body_style 1)
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(dnp no)
+(uuid "bbd07cff-8b05-5363-ab8c-b862d52de1b9")
+(property "Reference" "R806"
+(at 184.34 238.76 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "100k"
+(at 184.34 241.3 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" "https://www.yageogroup.com/component-documentation/download/specsheet/RC0805FR-07100KL"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" ""
+(at 180.34 240.03 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "MPN" "RC0805FR-07100KL"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(pin "1"
+(uuid "f21ccf50-58ca-4f8e-90bb-db541ef32a7b"))
+(pin "2"
+(uuid "6d94cb41-79a4-4da6-beaa-8cb6c11c1e08"))
+(instances
+(project "upper-body-board"
+(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec/c9f7237c-7f9e-5517-b0f3-fe7e3a360eac"
+(reference "R806")
+(unit 1)))))
+(symbol
+(lib_id "Device:C")
+(at 245.11 44.45 0)
+(unit 1)
+(body_style 1)
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(dnp no)
+(uuid "c582aa2b-20d6-5ad3-9040-83ac977b7bbe")
+(property "Reference" "C801"
+(at 249.11 43.18 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "100nF"
+(at 249.11 45.72 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" "https://search.kemet.com/component-documentation/download/specsheet/C0805C104K5RACTU"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" ""
+(at 245.11 44.45 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "MPN" "C0805C104K5RACTU"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(pin "2"
+(uuid "edaebb4b-2cf6-4aea-a539-d3b4d128d593"))
+(pin "1"
+(uuid "940a1785-90c5-488a-bf00-00dd1b8d2147"))
+(instances
+(project "upper-body-board"
+(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec/c9f7237c-7f9e-5517-b0f3-fe7e3a360eac"
+(reference "C801")
+(unit 1)))))
+(symbol
+(lib_id "power:GND")
+(at 354.33 102.87 0)
+(unit 1)
+(body_style 1)
+(exclude_from_sim no)
+(in_bom no)
+(on_board no)
+(in_pos_files yes)
+(dnp no)
+(uuid "de22bca2-ef95-5aae-adcb-5276c9054f3b")
+(property "Reference" "#PWR69"
+(at 359.41 97.79 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "GND"
+(at 359.41 100.33 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" ""
+(at 354.33 102.87 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "MPN" ""
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(pin "1"
+(uuid "6eb14ebf-adb1-4b91-88c9-cc2844ef1187"))
+(instances
+(project "upper-body-board"
+(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec/c9f7237c-7f9e-5517-b0f3-fe7e3a360eac"
+(reference "#PWR69")
+(unit 1)))))
+(symbol
+(lib_id "Device:R")
+(at 74.93 44.45 0)
+(unit 1)
+(body_style 1)
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(dnp no)
+(uuid "e9420972-0656-5c21-94c0-5153e1a2b4fd")
+(property "Reference" "R801"
+(at 78.93 43.18 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "100k"
+(at 78.93 45.72 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" "https://www.yageogroup.com/component-documentation/download/specsheet/RC0805FR-07100KL"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" ""
+(at 74.93 44.45 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "MPN" "RC0805FR-07100KL"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(pin "2"
+(uuid "b689bc1b-7544-430e-aa67-3f801bc8ce83"))
+(pin "1"
+(uuid "5dc42fe5-51c6-4c25-bb09-6487f713499d"))
+(instances
+(project "upper-body-board"
+(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec/c9f7237c-7f9e-5517-b0f3-fe7e3a360eac"
+(reference "R801")
+(unit 1)))))
+(symbol
+(lib_id "Transistor_BJT:MMBT3904")
+(at 180.34 185.42 0)
+(unit 1)
+(body_style 1)
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(dnp no)
+(uuid "f39ad8bf-c14b-54a9-995f-973536b13a47")
+(property "Reference" "Q801"
+(at 175.26 173.99 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "MMBT3904"
+(at 175.26 176.53 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" "https://assets.nexperia.com/documents/data-sheet/MMBT3904.pdf"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" ""
+(at 180.34 185.42 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "MPN" "MMBT3904,215"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(pin "3"
+(uuid "4fd1bc36-a232-42b6-b3cf-9dd6e2902f77"))
+(pin "2"
+(uuid "e473b221-6c70-4c8c-b003-4cdae7496d16"))
+(pin "1"
+(uuid "ef907000-aa8e-4bc0-b0bc-dd2617291b2f"))
+(instances
+(project "upper-body-board"
+(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec/c9f7237c-7f9e-5517-b0f3-fe7e3a360eac"
+(reference "Q801")
+(unit 1)))))
+(symbol
+(lib_id "Device:R")
+(at 299.72 204.47 0)
+(unit 1)
+(body_style 1)
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(dnp no)
+(uuid "fb7f0614-9198-566f-953e-36b2a620a3fe")
+(property "Reference" "R804"
+(at 303.72 203.2 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "100k"
+(at 303.72 205.74 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" "https://www.yageogroup.com/component-documentation/download/specsheet/RC0805FR-07100KL"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" ""
+(at 299.72 204.47 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "MPN" "RC0805FR-07100KL"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(pin "2"
+(uuid "7bdcafe0-e6ec-4479-8d7f-ec5216b310d7"))
+(pin "1"
+(uuid "f2fef14c-750b-4176-845e-2cf4faef3d85"))
+(instances
+(project "upper-body-board"
+(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec/c9f7237c-7f9e-5517-b0f3-fe7e3a360eac"
+(reference "R804")
+(unit 1)))))
+(symbol
+(lib_id "74xGxx:74AHCT1G125")
+(at 165.1 95.25 0)
+(unit 1)
+(body_style 1)
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(dnp no)
+(uuid "fe6cac42-8125-5106-b517-50c3c7ef8b93")
+(property "Reference" "U801"
+(at 149.86 78.74 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "SN74AHCT1G125DCKR"
+(at 149.86 81.28 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Package_TO_SOT_SMD:SOT-353_SC-70-5"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" "https://www.ti.com/lit/ds/symlink/sn74ahct1g125.pdf"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" ""
+(at 165.1 95.25 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "MPN" "SN74AHCT1G125DCKR"
+(at 0 0 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(pin "4"
+(uuid "b3b3b43b-bdc6-4157-9076-c5b67c18cebd"))
+(pin "1"
+(uuid "c64f825e-1f6a-4476-aacb-94d622207c0b"))
+(pin "3"
+(uuid "55a6f37a-a5c6-428c-b5f0-957ec235d45f"))
+(pin "2"
+(uuid "e3768023-2dc3-4c2e-88cd-22acb0224472"))
+(pin "5"
+(uuid "82aece59-efc9-41fe-8a4a-dc629ea1a333"))
+(instances
+(project "upper-body-board"
+(path "/76a102da-51b6-5480-a1a1-a2d919fff0ec/c9f7237c-7f9e-5517-b0f3-fe7e3a360eac"
+(reference "U801")
+(unit 1))))))

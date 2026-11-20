@@ -1,0 +1,1140 @@
+(kicad_sch
+(version 20250114)
+(generator "eeschema")
+(uuid "d7ab3118-8724-5a68-b3cf-e9e5dc1f7630")
+(paper "A3")
+(title_block
+(title "INDICATORS")
+(date "2026-11-07")
+(rev "D0.1 REVIEW"))
+(lib_symbols
+(symbol "Device:R"
+(pin_numbers
+(hide yes))
+(pin_names
+(offset 0))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "R"
+(at 2.032 0 90)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "R"
+(at 0 0 90)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at -1.778 0 90)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "Resistor"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "R res resistor"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_fp_filters" "R_*"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "R_0_1"
+(rectangle
+(start -1.016 -2.54)
+(end 1.016 2.54)
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type none))))
+(symbol "R_1_1"
+(pin passive line
+(at 0 3.81 270)
+(length 1.27)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 0 -3.81 90)
+(length 1.27)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "2"
+(effects
+(font
+(size 1.27 1.27))))))
+(embedded_fonts no))
+(symbol "Device:LED"
+(pin_numbers
+(hide yes))
+(pin_names
+(offset 1.016)
+(hide yes))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "D"
+(at 0 2.54 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "LED"
+(at 0 -2.54 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "Light emitting diode"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Sim.Pins" "1=K 2=A"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "LED diode"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_fp_filters" "LED* LED_SMD:* LED_THT:*"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "LED_0_1"
+(polyline
+(pts
+(xy -3.048 -0.762)
+(xy -4.572 -2.286)
+(xy -3.81 -2.286)
+(xy -4.572 -2.286)
+(xy -4.572 -1.524))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy -1.778 -0.762)
+(xy -3.302 -2.286)
+(xy -2.54 -2.286)
+(xy -3.302 -2.286)
+(xy -3.302 -1.524))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy -1.27 0)
+(xy 1.27 0))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy -1.27 -1.27)
+(xy -1.27 1.27))
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy 1.27 -1.27)
+(xy 1.27 1.27)
+(xy -1.27 0)
+(xy 1.27 -1.27))
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type none))))
+(symbol "LED_1_1"
+(pin passive line
+(at -3.81 0 0)
+(length 2.54)
+(name "K"
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 3.81 0 180)
+(length 2.54)
+(name "A"
+(effects
+(font
+(size 1.27 1.27))))
+(number "2"
+(effects
+(font
+(size 1.27 1.27))))))
+(embedded_fonts no))
+(symbol "Connector:TestPoint"
+(pin_numbers
+(hide yes))
+(pin_names
+(offset 0.762)
+(hide yes))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "TP"
+(at 0 6.858 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "TestPoint"
+(at 0 5.08 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at 5.08 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 5.08 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "test point"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "test point tp"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_fp_filters" "Pin* Test*"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "TestPoint_0_1"
+(circle
+(center 0 3.302)
+(radius 0.762)
+(stroke
+(width 0)
+(type default))
+(fill
+(type none))))
+(symbol "TestPoint_1_1"
+(pin passive line
+(at 0 0 90)
+(length 2.54)
+(name "1"
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27))))))
+(embedded_fonts no)))
+(text "CENTRAL V2 / REVIEW DRAFT / EasyEDA import not verified"
+(at 15.24 15.24 0)
+(effects
+(font
+(size 1.5 1.5))
+(justify left))
+(uuid "cf0a32d6-d7b9-57b8-9f92-a983d42b439b"))
+(text "Status indicators and service test points"
+(at 15.24 24.13 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left))
+(uuid "b1bdf2a1-770d-5831-bc83-cb86fbac918c"))
+(symbol
+(lib_id "Device:R")
+(at 60.96 63.5 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "3d9ec430-50b0-522d-bf42-7b142282d2e8")
+(property "Reference" "R701"
+(at 66.04 62.23 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "1k"
+(at 66.04 64.77 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/d7ab3118-8724-5a68-b3cf-e9e5dc1f7630"
+(reference "R701")
+(unit 1)))))
+(wire
+(pts
+(xy 60.96 59.69)
+(xy 60.96 54.61))
+(stroke
+(width 0)
+(type default))
+(uuid "af90cc09-1cec-5eb6-bebc-3ce1b28a49e7"))
+(global_label "LED_RUN"
+(shape bidirectional)
+(at 60.96 54.61 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "01d19cb3-205f-5164-a8f3-8c0f20f5682f")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 60.96 54.61 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 60.96 67.31)
+(xy 60.96 72.39))
+(stroke
+(width 0)
+(type default))
+(uuid "ee026e17-c759-5dbd-9709-8ea8f6f35453"))
+(global_label "LED_A_0"
+(shape bidirectional)
+(at 60.96 72.39 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "f13151dc-e151-5ca0-bbc9-444534170c25")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 60.96 72.39 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:LED")
+(at 60.96 134.62 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "2aa6b527-7785-5bf0-9cf1-dd572b42979b")
+(property "Reference" "D701"
+(at 66.04 133.35 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "GREEN / MPN REVIEW"
+(at 66.04 135.89000000000001 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "LED_SMD:LED_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/d7ab3118-8724-5a68-b3cf-e9e5dc1f7630"
+(reference "D701")
+(unit 1)))))
+(wire
+(pts
+(xy 57.15 134.62)
+(xy 52.07 134.62))
+(stroke
+(width 0)
+(type default))
+(uuid "52bd1083-28db-53ca-972c-15707e40dca9"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 52.07 134.62 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "5cf7cf1b-5519-55bf-b29d-3d9a9867aa12")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 52.07 134.62 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 64.77 134.62)
+(xy 69.85 134.62))
+(stroke
+(width 0)
+(type default))
+(uuid "b5a1c1ae-b507-5097-841f-d199bfb9253a"))
+(global_label "LED_A_0"
+(shape bidirectional)
+(at 69.85 134.62 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "d9ba5547-fb9a-5876-a468-b56812e67f9b")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 69.85 134.62 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:R")
+(at 177.8 63.5 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "d218f0e8-6144-5e4d-b1c4-b35afd778a39")
+(property "Reference" "R702"
+(at 182.88000000000002 62.23 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "1k"
+(at 182.88000000000002 64.77 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/d7ab3118-8724-5a68-b3cf-e9e5dc1f7630"
+(reference "R702")
+(unit 1)))))
+(wire
+(pts
+(xy 177.8 59.69)
+(xy 177.8 54.61))
+(stroke
+(width 0)
+(type default))
+(uuid "c4bc7fd2-9dc1-5f68-9bda-4be92bf37de7"))
+(global_label "LED_COMM"
+(shape bidirectional)
+(at 177.8 54.61 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "9c2f1dce-0ac2-5b73-91f7-eba33b4bdef3")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 177.8 54.61 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 177.8 67.31)
+(xy 177.8 72.39))
+(stroke
+(width 0)
+(type default))
+(uuid "42c81110-b6b1-5766-bf35-eea2cf08ffa2"))
+(global_label "LED_A_1"
+(shape bidirectional)
+(at 177.8 72.39 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "5182c5a9-e4bd-5f5c-afce-6d1536ddebcc")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 177.8 72.39 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:LED")
+(at 177.8 134.62 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "fc8c47a6-bcdc-551d-80af-fe65c463a53a")
+(property "Reference" "D702"
+(at 182.88000000000002 133.35 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "BLUE / MPN REVIEW"
+(at 182.88000000000002 135.89000000000001 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "LED_SMD:LED_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/d7ab3118-8724-5a68-b3cf-e9e5dc1f7630"
+(reference "D702")
+(unit 1)))))
+(wire
+(pts
+(xy 173.99 134.62)
+(xy 168.91 134.62))
+(stroke
+(width 0)
+(type default))
+(uuid "31ff11d6-de0e-59bc-b6fb-9159485fd9a7"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 168.91 134.62 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "17c20103-80a0-5e03-bb3c-0505d395477b")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 168.91 134.62 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 181.61 134.62)
+(xy 186.69 134.62))
+(stroke
+(width 0)
+(type default))
+(uuid "79e6d8de-4d22-599a-862e-db28da33156b"))
+(global_label "LED_A_1"
+(shape bidirectional)
+(at 186.69 134.62 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "c89d247a-b640-5dfc-a678-4cda68c99f6d")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 186.69 134.62 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:R")
+(at 294.64 63.5 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "57bfec0c-fc0e-5f28-893d-cd46f3332c1b")
+(property "Reference" "R703"
+(at 299.71999999999997 62.23 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "1k"
+(at 299.71999999999997 64.77 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/d7ab3118-8724-5a68-b3cf-e9e5dc1f7630"
+(reference "R703")
+(unit 1)))))
+(wire
+(pts
+(xy 294.64 59.69)
+(xy 294.64 54.61))
+(stroke
+(width 0)
+(type default))
+(uuid "d1371fe4-882a-537f-9af2-47d76f20deb3"))
+(global_label "LED_ERR"
+(shape bidirectional)
+(at 294.64 54.61 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "5ab8290d-eecb-531f-a57e-08d7f2714aaf")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 294.64 54.61 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 294.64 67.31)
+(xy 294.64 72.39))
+(stroke
+(width 0)
+(type default))
+(uuid "ccff7e3d-8c19-5584-b8af-252be9d9094a"))
+(global_label "LED_A_2"
+(shape bidirectional)
+(at 294.64 72.39 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "68de27d0-cc6f-5b08-849d-f33c2c922fd0")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 294.64 72.39 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:LED")
+(at 294.64 134.62 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "863bc864-48b8-541b-9ee6-f97961eed945")
+(property "Reference" "D703"
+(at 299.71999999999997 133.35 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "RED / MPN REVIEW"
+(at 299.71999999999997 135.89000000000001 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "LED_SMD:LED_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/d7ab3118-8724-5a68-b3cf-e9e5dc1f7630"
+(reference "D703")
+(unit 1)))))
+(wire
+(pts
+(xy 290.83 134.62)
+(xy 285.75 134.62))
+(stroke
+(width 0)
+(type default))
+(uuid "c652c174-f931-5b1f-bcac-932715fd3b89"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 285.75 134.62 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "4988fa00-17f8-5d33-a0db-46b62ab4587d")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 285.75 134.62 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 298.45 134.62)
+(xy 303.53 134.62))
+(stroke
+(width 0)
+(type default))
+(uuid "51bd7b5c-bb70-53c1-9b20-39d111874275"))
+(global_label "LED_A_2"
+(shape bidirectional)
+(at 303.53 134.62 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "6807ec81-9967-501b-b86e-39e6a51a549b")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 303.53 134.62 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Connector:TestPoint")
+(at 45.72 218.44 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "e460b421-7bea-5fb5-9a20-3c36bc0c3436")
+(property "Reference" "TP701"
+(at 45.72 210.058 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "NRST"
+(at 45.72 212.598 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" "TestPoint:TestPoint_Pad_D2.0mm"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/d7ab3118-8724-5a68-b3cf-e9e5dc1f7630"
+(reference "TP701")
+(unit 1)))))
+(wire
+(pts
+(xy 45.72 218.44)
+(xy 45.72 223.52))
+(stroke
+(width 0)
+(type default))
+(uuid "cfc9657c-924a-57c1-866f-2f929f29300c"))
+(global_label "NRST"
+(shape bidirectional)
+(at 45.72 223.52 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "0d8da6c2-0f9b-5431-9397-37aa8fc445d6")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 45.72 223.52 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Connector:TestPoint")
+(at 134.62 218.44 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "8777977d-c596-57a6-9ce2-7d5d0468591c")
+(property "Reference" "TP702"
+(at 134.62 210.058 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "MOTOR_PWR_EN"
+(at 134.62 212.598 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" "TestPoint:TestPoint_Pad_D2.0mm"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/d7ab3118-8724-5a68-b3cf-e9e5dc1f7630"
+(reference "TP702")
+(unit 1)))))
+(wire
+(pts
+(xy 134.62 218.44)
+(xy 134.62 223.52))
+(stroke
+(width 0)
+(type default))
+(uuid "8dbe4d5d-c32e-5849-b125-82a0bb1eba19"))
+(global_label "MOTOR_PWR_EN"
+(shape bidirectional)
+(at 134.62 223.52 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "33979f3f-9dcf-518d-ae46-ea009e818efc")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 134.62 223.52 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Connector:TestPoint")
+(at 223.52 218.44 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "f4538982-adba-5efd-b299-43e75f3483cb")
+(property "Reference" "TP703"
+(at 223.52 210.058 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "ESTOP_LOOP_OK_N"
+(at 223.52 212.598 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" "TestPoint:TestPoint_Pad_D2.0mm"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/d7ab3118-8724-5a68-b3cf-e9e5dc1f7630"
+(reference "TP703")
+(unit 1)))))
+(wire
+(pts
+(xy 223.52 218.44)
+(xy 223.52 223.52))
+(stroke
+(width 0)
+(type default))
+(uuid "2af0e284-7aba-5f46-8357-adea9c55557d"))
+(global_label "ESTOP_LOOP_OK_N"
+(shape bidirectional)
+(at 223.52 223.52 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "1f311da7-828f-5e47-97a1-b1d5ea4b1cb0")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 223.52 223.52 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Connector:TestPoint")
+(at 312.4200000000001 218.44 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "f6077703-e1b0-57ce-92c6-17b5adbf295b")
+(property "Reference" "TP704"
+(at 312.4200000000001 210.058 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "GND_CTRL"
+(at 312.4200000000001 212.598 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" "TestPoint:TestPoint_Pad_D2.0mm"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/d7ab3118-8724-5a68-b3cf-e9e5dc1f7630"
+(reference "TP704")
+(unit 1)))))
+(wire
+(pts
+(xy 312.42 218.44)
+(xy 312.42 223.52))
+(stroke
+(width 0)
+(type default))
+(uuid "43864b27-6635-5504-a3b9-b6e4ab213c0e"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 312.42 223.52 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "fe760512-e48d-5e98-b935-b0fc38a30ee4")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 312.42 223.52 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(text "LED_RUN=PA5, LED_COMM=PB10, LED_ERR=PB11. Service points do not authorize coil energization."
+(at 15.24 261.62 0)
+(effects
+(font
+(size 1.016 1.016))
+(justify left))
+(uuid "6713859c-ee92-5815-9803-cf9efb74cefd")))

@@ -1,0 +1,502 @@
+(kicad_symbol_lib
+(version 20241209)
+(generator "kicad_symbol_editor")
+(symbol "LM66100DCKR"
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "U"
+(at 24.13 7.62 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Value" "LM66100DCKR"
+(at 24.13 5.08 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Footprint" "Package_TO_SOT_SMD:SOT-363_SC-70-6"
+(at 24.13 -94.92 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Datasheet" "http://www.ti.com/lit/gpn/LM66100"
+(at 24.13 -194.92 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Description" "+/-6-V, Low IQ ideal diode with input polarity protection"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Height" "1.1"
+(at 24.13 -394.92 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Manufacturer_Name" "Texas Instruments"
+(at 24.13 -494.92 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Manufacturer_Part_Number" "LM66100DCKR"
+(at 24.13 -594.92 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Mouser Part Number" "595-LM66100DCKR"
+(at 24.13 -694.92 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Mouser Price/Stock" "https://www.mouser.co.uk/ProductDetail/Texas-Instruments/LM66100DCKR?qs=vLWxofP3U2y2yPPrXoBBoA%3D%3D"
+(at 24.13 -794.92 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(embedded_fonts no)
+(symbol "LM66100DCKR_0_1"
+(rectangle
+(start -10.16 10.16)
+(end 10.16 -12.7)
+(stroke
+(width .254)
+(type default))
+(fill
+(type background))))
+(symbol "LM66100DCKR_1_1"
+(pin power_in line
+(at -12.7 0 0)
+(length 2.54)
+(name "VIN"
+(effects
+(font
+(size 0.95 0.95))))
+(number "1"
+(effects
+(font
+(size 0.95 0.95)))))
+(pin power_in line
+(at 0 -15.24 90)
+(length 2.54)
+(name "GND"
+(effects
+(font
+(size 0.95 0.95))))
+(number "2"
+(effects
+(font
+(size 0.95 0.95)))))
+(pin input line
+(at -7.62 -15.24 90)
+(length 2.54)
+(name "~{CE}"
+(effects
+(font
+(size 0.95 0.95))))
+(number "3"
+(effects
+(font
+(size 0.95 0.95)))))
+(pin no_connect line
+(at 12.7 -7.62 180)
+(length 2.54)
+(name "N/C"
+(effects
+(font
+(size 0.95 0.95))))
+(number "4"
+(effects
+(font
+(size 0.95 0.95)))))
+(pin open_collector line
+(at 12.7 -12.7 180)
+(length 2.54)
+(name "ST"
+(effects
+(font
+(size 0.95 0.95))))
+(number "5"
+(effects
+(font
+(size 0.95 0.95)))))
+(pin power_out line
+(at 12.7 0 180)
+(length 2.54)
+(name "VOUT"
+(effects
+(font
+(size 0.95 0.95))))
+(number "6"
+(effects
+(font
+(size 0.95 0.95)))))))
+(symbol "TCAN1051VDRQ1"
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "U"
+(at 24.13 7.62 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Value" "TCAN1051VDRQ1"
+(at 24.13 5.08 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Footprint" "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+(at 24.13 -94.92 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Datasheet" "http://www.ti.com/lit/gpn/TCAN1051V-Q1"
+(at 24.13 -194.92 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Description" "Automotive Fault Protected CAN Transceiver With Flexible Data-Rate"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Height" "1.75"
+(at 24.13 -394.92 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Manufacturer_Name" "Texas Instruments"
+(at 24.13 -494.92 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Manufacturer_Part_Number" "TCAN1051VDRQ1"
+(at 24.13 -594.92 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Mouser Part Number" "595-TCAN1051VDRQ1"
+(at 24.13 -694.92 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Mouser Price/Stock" "https://www.mouser.co.uk/ProductDetail/Texas-Instruments/TCAN1051VDRQ1?qs=dSktwyqbRaUHuzLGCY%2FY8w%3D%3D"
+(at 24.13 -794.92 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(embedded_fonts no)
+(symbol "TCAN1051VDRQ1_0_1"
+(rectangle
+(start -10.16 10.16)
+(end 10.16 -12.7)
+(stroke
+(width .254)
+(type default))
+(fill
+(type background))))
+(symbol "TCAN1051VDRQ1_1_1"
+(pin input line
+(at -12.7 0 0)
+(length 2.54)
+(name "TXD"
+(effects
+(font
+(size 0.95 0.95))))
+(number "1"
+(effects
+(font
+(size 0.95 0.95)))))
+(pin power_in line
+(at 0 -15.24 90)
+(length 2.54)
+(name "GND"
+(effects
+(font
+(size 0.95 0.95))))
+(number "2"
+(effects
+(font
+(size 0.95 0.95)))))
+(pin power_in line
+(at -5.08 15.24 270)
+(length 2.54)
+(name "VCC"
+(effects
+(font
+(size 0.95 0.95))))
+(number "3"
+(effects
+(font
+(size 0.95 0.95)))))
+(pin output line
+(at -12.7 -7.62 0)
+(length 2.54)
+(name "RXD"
+(effects
+(font
+(size 0.95 0.95))))
+(number "4"
+(effects
+(font
+(size 0.95 0.95)))))
+(pin power_in line
+(at 5.08 15.24 270)
+(length 2.54)
+(name "VIO"
+(effects
+(font
+(size 0.95 0.95))))
+(number "5"
+(effects
+(font
+(size 0.95 0.95)))))
+(pin bidirectional line
+(at 12.7 -7.62 180)
+(length 2.54)
+(name "CANL"
+(effects
+(font
+(size 0.95 0.95))))
+(number "6"
+(effects
+(font
+(size 0.95 0.95)))))
+(pin bidirectional line
+(at 12.7 0 180)
+(length 2.54)
+(name "CANH"
+(effects
+(font
+(size 0.95 0.95))))
+(number "7"
+(effects
+(font
+(size 0.95 0.95)))))
+(pin input line
+(at -7.62 -15.24 90)
+(length 2.54)
+(name "S"
+(effects
+(font
+(size 0.95 0.95))))
+(number "8"
+(effects
+(font
+(size 0.95 0.95)))))))
+(symbol "ESD2CAN24DBZRQ1"
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "D"
+(at 24.13 7.62 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Value" "ESD2CAN24DBZRQ1"
+(at 24.13 5.08 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
+(at 24.13 -94.92 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Datasheet" "https://www.ti.com/lit/ds/symlink/esd2can24-q1.pdf"
+(at 24.13 -194.92 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Description" "ESD Suppressors / TVS Diodes Automotive, dual, 3-pF, +/-24-V, +/-30-kV ESD protection diode for CAN and in-vehicle networks 3-SOT-23 -55 to 150"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Height" "1.12"
+(at 24.13 -394.92 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Manufacturer_Name" "Texas Instruments"
+(at 24.13 -494.92 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Manufacturer_Part_Number" "ESD2CAN24DBZRQ1"
+(at 24.13 -594.92 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Mouser Part Number" "595-ESD2CAN24DBZRQ1"
+(at 24.13 -694.92 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(property "Mouser Price/Stock" "https://www.mouser.co.uk/ProductDetail/Texas-Instruments/ESD2CAN24DBZRQ1?qs=Y0Uzf4wQF3knJz9mU6BNuw%3D%3D"
+(at 24.13 -794.92 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))
+(justify left top)))
+(embedded_fonts no)
+(symbol "ESD2CAN24DBZRQ1_0_1"
+(rectangle
+(start -5.08 5.08)
+(end 5.08 -5.08)
+(stroke
+(width .254)
+(type default))
+(fill
+(type background))))
+(symbol "ESD2CAN24DBZRQ1_1_1"
+(pin passive line
+(at -2.54 7.62 270)
+(length 2.54)
+(name "IO_1"
+(effects
+(font
+(size 0.95 0.95))))
+(number "1"
+(effects
+(font
+(size 0.95 0.95)))))
+(pin passive line
+(at 2.54 7.62 270)
+(length 2.54)
+(name "IO_2"
+(effects
+(font
+(size 0.95 0.95))))
+(number "2"
+(effects
+(font
+(size 0.95 0.95)))))
+(pin passive line
+(at 0 -7.62 90)
+(length 2.54)
+(name "GND"
+(effects
+(font
+(size 0.95 0.95))))
+(number "3"
+(effects
+(font
+(size 0.95 0.95))))))))

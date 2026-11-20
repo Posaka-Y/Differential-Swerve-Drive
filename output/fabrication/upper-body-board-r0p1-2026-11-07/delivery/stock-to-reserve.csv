@@ -1,0 +1,5 @@
+﻿Manufacturer,MPN,RequiredFromStock,Refs,TypeConfirmed,CountConfirmed
+Samtec,FTSH-105-01-L-DV-K-P,1,J201,Yes,No
+JST,SM02B-GHS-TB,8,"J501,J502,J503,J504,J505,J506,J701,J801",Yes,No
+JST,SM03B-GHS-TB,2,"J301,J401",Yes,No
+STMicroelectronics,STM32F405RGT6,1,U201,Yes,No

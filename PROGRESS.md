@@ -4429,3 +4429,9 @@
 - 旧viewerはUSB ClearCommErrorで取得停止。Hokuyo VID15D1/PID0000がCOM14へ再認識されたことを確認し、既存SCIP viewerで有限3秒の再接続試験を実施。86scan、最終有効1081点、errorsなし、正常終了。
 - 取得停止済み旧viewer PID54432を終了し、現行viewerをPID39200で起動。新ログの1081点/scanと最新データage約0.03秒を確認。画面の目視確認は未実施。
 - 有限試験`.local/lidar/20261118-180352-391912/`、ライブ保存先`.local/lidar/20261118-180402-299440/`。径240mm仮定の中心overlayを含む現行ソースで起動。実径/中心精度の検証は従来どおり未了。次は表示と対象配置を確認する。
+
+
+## 2026-11-20 中央V2・上半身基板の設計データ共有
+
+- 中央V2の現行KiCad回路図・PCB・BOM、上半身のKiCadプロジェクト、各設計仕様とr0.1裸基板製造データを整理。中央V2 Q501はVishay Si4491EDY-T1-GE3。r0.1の製造ZIPは2026-11-07の試作版。
+- 中央V2のUSB DFU書込みとRUN LED点滅を実機で確認。Classic CAN 1 MbpsはCAN1/CAN2を個別に各10/10で確認。MATEK I²CはID応答未確認、接続時の給電挙動とハーネスを切り分け中。詳細は firmware/PROGRESS.md の2026-11-20記録。

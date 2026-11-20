@@ -1,0 +1,22 @@
+{
+  "boards_to_assemble": 1,
+  "pcb_components": 93,
+  "fitted_components": 90,
+  "dnp_refs": [
+    "R602",
+    "R702",
+    "R803"
+  ],
+  "owned_components_to_reserve": 12,
+  "fitted_purchased_components_per_board": 78,
+  "unique_board_mpns": 31,
+  "purchase_lines_including_shunts": 28,
+  "supplier_items_to_buy_including_spares": 313,
+  "resistor_policy": "20pcs for every value, including DNP stock",
+  "capacitor_policy": "50pcs 100nF, 20pcs 10pF, 10pcs for other values",
+  "ic_policy": "1 spare for power/buffer/CAN/TVS; MCU/GH/FTSH from user stock",
+  "prices": "not a firm quote; stock/price must be rechecked at checkout",
+  "assembly_scope": "DNP outputs remain isolated until electrical interface and power-off behavior qualification",
+  "led_policy": "5pcs per colour",
+  "stock_deduction_status": "Additional R/C/LED stock exists per user; exact types/counts unknown, not yet deducted. Use inventory-check.csv before checkout."
+}

@@ -1,0 +1,7 @@
+﻿MPN,Manufacturer,Required,SuggestedIfNotOwned,Use,Datasheet
+GHR-02V-S,JST,8,10,GH2 mating housings; optional if existing harnesses complete,https://www.jst-mfg.com/product/pdf/eng/eGH.pdf
+GHR-03V-S,JST,2,4,GH3 mating housings; optional if existing harnesses complete,https://www.jst-mfg.com/product/pdf/eng/eGH.pdf
+SSHL-002T-P0.2,JST,22,50,"GH crimp contacts, AWG26-30; verify actual wire/approved crimp tool",https://www.jst-mfg.com/product/pdf/eng/eGH.pdf
+XHP-2,JST,1,2,"J101 mating housing, upper-board end only; central end separate",https://www.jst-mfg.com/product/pdf/eng/eXH.pdf
+XHP-3,JST,1,2,J601 mating housing; omit if servo harness already fits,https://www.jst-mfg.com/product/pdf/eng/eXH.pdf
+SXH-001T-P0.6,JST,5,20,XH contacts AWG22-28; select wire for actual servo current,https://www.jst-mfg.com/product/pdf/eng/eXH.pdf

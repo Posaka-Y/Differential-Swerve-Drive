@@ -1,0 +1,2215 @@
+(kicad_sch
+(version 20250114)
+(generator "eeschema")
+(uuid "c3c6b021-dfbb-52a7-893b-fec495785f4c")
+(paper "A3")
+(title_block
+(title "DISTRIBUTION I2C")
+(date "2026-11-07")
+(rev "D0.1 REVIEW"))
+(lib_symbols
+(symbol "Connector_Generic:Conn_01x02"
+(pin_names
+(offset 1.016)
+(hide yes))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "J"
+(at 0 2.54 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "Conn_01x02"
+(at 0 -5.08 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "Generic connector, single row, 01x02, script generated (kicad-library-utils/schlib/autogen/connector/)"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "connector"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_fp_filters" "Connector*:*_1x??_*"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "Conn_01x02_1_1"
+(rectangle
+(start -1.27 1.27)
+(end 1.27 -3.81)
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type background)))
+(rectangle
+(start -1.27 0.127)
+(end 0 -0.127)
+(stroke
+(width 0.1524)
+(type default))
+(fill
+(type none)))
+(rectangle
+(start -1.27 -2.413)
+(end 0 -2.667)
+(stroke
+(width 0.1524)
+(type default))
+(fill
+(type none)))
+(pin passive line
+(at -5.08 0 0)
+(length 3.81)
+(name "Pin_1"
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at -5.08 -2.54 0)
+(length 3.81)
+(name "Pin_2"
+(effects
+(font
+(size 1.27 1.27))))
+(number "2"
+(effects
+(font
+(size 1.27 1.27))))))
+(embedded_fonts no))
+(symbol "Device:Polyfuse"
+(pin_numbers
+(hide yes))
+(pin_names
+(offset 0))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "F"
+(at -2.54 0 90)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "Polyfuse"
+(at 2.54 0 90)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at 1.27 -5.08 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Datasheet" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "Resettable fuse, polymeric positive temperature coefficient"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "resettable fuse PTC PPTC polyfuse polyswitch"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_fp_filters" "*polyfuse* *PTC*"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "Polyfuse_0_1"
+(polyline
+(pts
+(xy -1.524 2.54)
+(xy -1.524 1.524)
+(xy 1.524 -1.524)
+(xy 1.524 -2.54))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none)))
+(rectangle
+(start -0.762 2.54)
+(end 0.762 -2.54)
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type none)))
+(polyline
+(pts
+(xy 0 2.54)
+(xy 0 -2.54))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none))))
+(symbol "Polyfuse_1_1"
+(pin passive line
+(at 0 3.81 270)
+(length 1.27)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 0 -3.81 90)
+(length 1.27)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "2"
+(effects
+(font
+(size 1.27 1.27))))))
+(embedded_fonts no))
+(symbol "Connector_Generic:Conn_01x04"
+(pin_names
+(offset 1.016)
+(hide yes))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "J"
+(at 0 5.08 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "Conn_01x04"
+(at 0 -7.62 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "Generic connector, single row, 01x04, script generated (kicad-library-utils/schlib/autogen/connector/)"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "connector"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_fp_filters" "Connector*:*_1x??_*"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "Conn_01x04_1_1"
+(rectangle
+(start -1.27 3.81)
+(end 1.27 -6.35)
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type background)))
+(rectangle
+(start -1.27 2.667)
+(end 0 2.413)
+(stroke
+(width 0.1524)
+(type default))
+(fill
+(type none)))
+(rectangle
+(start -1.27 0.127)
+(end 0 -0.127)
+(stroke
+(width 0.1524)
+(type default))
+(fill
+(type none)))
+(rectangle
+(start -1.27 -2.413)
+(end 0 -2.667)
+(stroke
+(width 0.1524)
+(type default))
+(fill
+(type none)))
+(rectangle
+(start -1.27 -4.953)
+(end 0 -5.207)
+(stroke
+(width 0.1524)
+(type default))
+(fill
+(type none)))
+(pin passive line
+(at -5.08 2.54 0)
+(length 3.81)
+(name "Pin_1"
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at -5.08 0 0)
+(length 3.81)
+(name "Pin_2"
+(effects
+(font
+(size 1.27 1.27))))
+(number "2"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at -5.08 -2.54 0)
+(length 3.81)
+(name "Pin_3"
+(effects
+(font
+(size 1.27 1.27))))
+(number "3"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at -5.08 -5.08 0)
+(length 3.81)
+(name "Pin_4"
+(effects
+(font
+(size 1.27 1.27))))
+(number "4"
+(effects
+(font
+(size 1.27 1.27))))))
+(embedded_fonts no))
+(symbol "Device:R"
+(pin_numbers
+(hide yes))
+(pin_names
+(offset 0))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "R"
+(at 2.032 0 90)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "R"
+(at 0 0 90)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at -1.778 0 90)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "Resistor"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "R res resistor"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_fp_filters" "R_*"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "R_0_1"
+(rectangle
+(start -1.016 -2.54)
+(end 1.016 2.54)
+(stroke
+(width 0.254)
+(type default))
+(fill
+(type none))))
+(symbol "R_1_1"
+(pin passive line
+(at 0 3.81 270)
+(length 1.27)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27)))))
+(pin passive line
+(at 0 -3.81 90)
+(length 1.27)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "2"
+(effects
+(font
+(size 1.27 1.27))))))
+(embedded_fonts no))
+(symbol "power:PWR_FLAG"
+(power global)
+(pin_numbers
+(hide yes))
+(pin_names
+(offset 0)
+(hide yes))
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(duplicate_pin_numbers_are_jumpers no)
+(property "Reference" "#FLG"
+(at 0 1.905 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "PWR_FLAG"
+(at 0 3.81 0)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Datasheet" ""
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "Special symbol for telling ERC where power comes from"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(property "ki_keywords" "flag power"
+(at 0 0 0)
+(show_name no)
+(do_not_autoplace no)
+(hide yes)
+(effects
+(font
+(size 1.27 1.27))))
+(symbol "PWR_FLAG_0_0"
+(pin power_out line
+(at 0 0 90)
+(length 0)
+(name ""
+(effects
+(font
+(size 1.27 1.27))))
+(number "1"
+(effects
+(font
+(size 1.27 1.27))))))
+(symbol "PWR_FLAG_0_1"
+(polyline
+(pts
+(xy 0 0)
+(xy 0 1.27)
+(xy -1.016 1.905)
+(xy 0 2.54)
+(xy 1.016 1.905)
+(xy 0 1.27))
+(stroke
+(width 0)
+(type default))
+(fill
+(type none))))
+(embedded_fonts no)))
+(text "CENTRAL V2 / REVIEW DRAFT / EasyEDA import not verified"
+(at 15.24 15.24 0)
+(effects
+(font
+(size 1.5 1.5))
+(justify left))
+(uuid "cf0a32d6-d7b9-57b8-9f92-a983d42b439b"))
+(text "External 5V distribution and two independent MATEK buses"
+(at 15.24 24.13 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left))
+(uuid "1d881b1d-5fa2-561f-a245-a3762e7a393b"))
+(symbol
+(lib_id "Connector_Generic:Conn_01x02")
+(at 40.64 50.8 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "5333ec24-a77e-5c91-8180-deb5f6a598b7")
+(property "Reference" "J501"
+(at 40.64 44.449999999999996 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "5V_DIST INPUT / VERIFY STOCK"
+(at 40.64 46.989999999999995 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/c3c6b021-dfbb-52a7-893b-fec495785f4c"
+(reference "J501")
+(unit 1)))))
+(wire
+(pts
+(xy 35.56 50.8)
+(xy 30.48 50.8))
+(stroke
+(width 0)
+(type default))
+(uuid "486e6e7b-cfde-50c8-8c38-3a43280944ab"))
+(global_label "5V_DIST"
+(shape bidirectional)
+(at 30.48 50.8 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "e45d60c7-b2b7-5062-93b3-f25e779012f4")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 30.48 50.8 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 35.56 53.34)
+(xy 30.48 53.34))
+(stroke
+(width 0)
+(type default))
+(uuid "2c0cd93e-3ee6-553c-942d-0688ea56c73c"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 30.48 53.34 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "52a9f183-b5d6-5023-9459-093234035309")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 30.48 53.34 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:Polyfuse")
+(at 40.64 111.76 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "5aa70942-08b1-54b9-a2b7-a97fbf59d5b5")
+(property "Reference" "F501"
+(at 45.72 110.49000000000001 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "1206L050/15YR / LOAD REVIEW"
+(at 45.72 113.03 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Fuse:Fuse_1206_3216Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" "1206L050/15YR"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/c3c6b021-dfbb-52a7-893b-fec495785f4c"
+(reference "F501")
+(unit 1)))))
+(wire
+(pts
+(xy 40.64 107.95)
+(xy 40.64 102.87))
+(stroke
+(width 0)
+(type default))
+(uuid "9cba2da4-40b6-50ae-988a-2512fadd1a4e"))
+(global_label "5V_DIST"
+(shape bidirectional)
+(at 40.64 102.87 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "38e4c921-4c6a-55d3-beae-0a1f19311725")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 40.64 102.87 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 40.64 115.57)
+(xy 40.64 120.65))
+(stroke
+(width 0)
+(type default))
+(uuid "1dd775dc-b971-535e-9cd1-6bce079061dc"))
+(global_label "5V_BRANCH_1"
+(shape bidirectional)
+(at 40.64 120.65 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "7bfefa90-a025-5cbe-a1f7-f554ad57ff9f")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 40.64 120.65 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Connector_Generic:Conn_01x02")
+(at 40.64 165.1 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "a71ef1fd-dad5-5c9f-84d8-a8a0cd25d5ec")
+(property "Reference" "J502"
+(at 40.64 158.74999999999997 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "GH STOCK - VERIFY ORIENTATION"
+(at 40.64 161.29 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" "Connector_JST:JST_GH_BM02B-GHS-TBT_1x02-1MP_P1.25mm_Vertical"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "yes"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/c3c6b021-dfbb-52a7-893b-fec495785f4c"
+(reference "J502")
+(unit 1)))))
+(wire
+(pts
+(xy 35.56 165.1)
+(xy 30.48 165.1))
+(stroke
+(width 0)
+(type default))
+(uuid "2a07c0d7-dc81-503e-8d2d-e03a4e363d28"))
+(global_label "5V_BRANCH_1"
+(shape bidirectional)
+(at 30.48 165.1 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "a6a49d14-311c-5c01-96f0-674e9ea99760")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 30.48 165.1 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 35.56 167.64)
+(xy 30.48 167.64))
+(stroke
+(width 0)
+(type default))
+(uuid "f844a83a-768a-5b51-b0c3-a7cc7714af55"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 30.48 167.64 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "dd4fc685-a8ca-504c-bf38-b357083a98f9")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 30.48 167.64 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:Polyfuse")
+(at 111.76 111.76 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "cea1ee0f-4ddd-5ec2-9bed-9adfcd89e658")
+(property "Reference" "F502"
+(at 116.84 110.49000000000001 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "1206L050/15YR / LOAD REVIEW"
+(at 116.84 113.03 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Fuse:Fuse_1206_3216Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" "1206L050/15YR"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/c3c6b021-dfbb-52a7-893b-fec495785f4c"
+(reference "F502")
+(unit 1)))))
+(wire
+(pts
+(xy 111.76 107.95)
+(xy 111.76 102.87))
+(stroke
+(width 0)
+(type default))
+(uuid "bcdf9b43-7427-5d2e-8cbc-534d26a1cfbc"))
+(global_label "5V_DIST"
+(shape bidirectional)
+(at 111.76 102.87 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "28c7c49a-5018-5bd6-8ad3-0940f57b5ec6")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 111.76 102.87 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 111.76 115.57)
+(xy 111.76 120.65))
+(stroke
+(width 0)
+(type default))
+(uuid "ddd53387-f881-5187-b86d-b39af5930c42"))
+(global_label "5V_BRANCH_2"
+(shape bidirectional)
+(at 111.76 120.65 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "0b3f3df5-59ee-5de6-b7cf-e7287b9c5256")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 111.76 120.65 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Connector_Generic:Conn_01x02")
+(at 111.76 165.1 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "64a0f860-9304-564e-bf08-c5d9e9d1e564")
+(property "Reference" "J503"
+(at 111.76 158.74999999999997 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "GH STOCK - VERIFY ORIENTATION"
+(at 111.76 161.29 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" "Connector_JST:JST_GH_BM02B-GHS-TBT_1x02-1MP_P1.25mm_Vertical"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "yes"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/c3c6b021-dfbb-52a7-893b-fec495785f4c"
+(reference "J503")
+(unit 1)))))
+(wire
+(pts
+(xy 106.68 165.1)
+(xy 101.6 165.1))
+(stroke
+(width 0)
+(type default))
+(uuid "4058470a-1ffe-52ad-b09b-f7ee570f74c0"))
+(global_label "5V_BRANCH_2"
+(shape bidirectional)
+(at 101.6 165.1 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "fde68f81-6afb-5a52-a0b5-4dafeffaff80")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 101.6 165.1 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 106.68 167.64)
+(xy 101.6 167.64))
+(stroke
+(width 0)
+(type default))
+(uuid "1ee2a383-af66-538a-9718-fb9315c0dc6a"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 101.6 167.64 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "2bd4ba3c-2da2-5922-b17c-99f539cc5d9c")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 101.6 167.64 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:Polyfuse")
+(at 182.88 111.76 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "4158d7a5-8563-588a-8998-3d308f4abe19")
+(property "Reference" "F503"
+(at 187.96 110.49000000000001 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "1206L050/15YR / LOAD REVIEW"
+(at 187.96 113.03 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Fuse:Fuse_1206_3216Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" "1206L050/15YR"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/c3c6b021-dfbb-52a7-893b-fec495785f4c"
+(reference "F503")
+(unit 1)))))
+(wire
+(pts
+(xy 182.88 107.95)
+(xy 182.88 102.87))
+(stroke
+(width 0)
+(type default))
+(uuid "4457bd3f-c384-50b1-8f64-57587b27e5a0"))
+(global_label "5V_DIST"
+(shape bidirectional)
+(at 182.88 102.87 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "3fb8620b-65b0-50e8-aa44-365c49b7c8a0")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 182.88 102.87 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 182.88 115.57)
+(xy 182.88 120.65))
+(stroke
+(width 0)
+(type default))
+(uuid "c522b1c1-38c2-5588-bfcd-c5728770528e"))
+(global_label "5V_BRANCH_3"
+(shape bidirectional)
+(at 182.88 120.65 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "153f26b6-0f8a-54c5-9e3c-f395d884da02")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 182.88 120.65 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Connector_Generic:Conn_01x02")
+(at 182.88 165.1 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "1491cf2a-a1d8-52d4-87ed-4e7a61930814")
+(property "Reference" "J504"
+(at 182.88 158.74999999999997 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "GH STOCK - VERIFY ORIENTATION"
+(at 182.88 161.29 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" "Connector_JST:JST_GH_BM02B-GHS-TBT_1x02-1MP_P1.25mm_Vertical"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "yes"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/c3c6b021-dfbb-52a7-893b-fec495785f4c"
+(reference "J504")
+(unit 1)))))
+(wire
+(pts
+(xy 177.8 165.1)
+(xy 172.72 165.1))
+(stroke
+(width 0)
+(type default))
+(uuid "7ed905ca-8275-5cb1-bd1b-8b957eaa6278"))
+(global_label "5V_BRANCH_3"
+(shape bidirectional)
+(at 172.72 165.1 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "29c867bc-e219-5aa4-b06e-446a742007e1")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 172.72 165.1 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 177.8 167.64)
+(xy 172.72 167.64))
+(stroke
+(width 0)
+(type default))
+(uuid "4848433c-4365-5c7d-b98f-8afc546ca21d"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 172.72 167.64 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "f7293f1c-1406-59a6-b453-cf2e994dec25")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 172.72 167.64 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:Polyfuse")
+(at 254.0 111.76 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "6c3280aa-97bc-54bb-bbaf-dfd0d4e0f399")
+(property "Reference" "F504"
+(at 259.08 110.49000000000001 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "1206L050/15YR / LOAD REVIEW"
+(at 259.08 113.03 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Fuse:Fuse_1206_3216Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" "1206L050/15YR"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/c3c6b021-dfbb-52a7-893b-fec495785f4c"
+(reference "F504")
+(unit 1)))))
+(wire
+(pts
+(xy 254.0 107.95)
+(xy 254.0 102.87))
+(stroke
+(width 0)
+(type default))
+(uuid "56e93d01-aa5b-5813-af1a-218527e6a44f"))
+(global_label "5V_DIST"
+(shape bidirectional)
+(at 254.0 102.87 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "8bfe28b1-41e3-50f1-9a6a-2dfca939cd7e")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 254.0 102.87 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 254.0 115.57)
+(xy 254.0 120.65))
+(stroke
+(width 0)
+(type default))
+(uuid "c310613f-14b2-5d1f-914c-78e263c93c9e"))
+(global_label "5V_BRANCH_4"
+(shape bidirectional)
+(at 254.0 120.65 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "c32e4057-7c22-52c4-bc03-1f94849d0288")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 254.0 120.65 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Connector_Generic:Conn_01x02")
+(at 254.0 165.1 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "e3ccb0ff-5363-574e-a731-49dac1e2cd00")
+(property "Reference" "J505"
+(at 254.0 158.74999999999997 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "GH STOCK - VERIFY ORIENTATION"
+(at 254.0 161.29 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" "Connector_JST:JST_GH_BM02B-GHS-TBT_1x02-1MP_P1.25mm_Vertical"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "yes"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/c3c6b021-dfbb-52a7-893b-fec495785f4c"
+(reference "J505")
+(unit 1)))))
+(wire
+(pts
+(xy 248.92 165.1)
+(xy 243.84 165.1))
+(stroke
+(width 0)
+(type default))
+(uuid "67429299-b9b8-5b5c-8960-017cd07ada1f"))
+(global_label "5V_BRANCH_4"
+(shape bidirectional)
+(at 243.84 165.1 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "42c389eb-d456-5840-b32a-e40d97ca1dd9")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 243.84 165.1 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 248.92 167.64)
+(xy 243.84 167.64))
+(stroke
+(width 0)
+(type default))
+(uuid "2431e6e5-2c4e-5728-83c2-3b43643cab34"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 243.84 167.64 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "1b09bbf5-6a1d-540c-9032-97d8ac21c170")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 243.84 167.64 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:Polyfuse")
+(at 325.12 111.76 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "f2b0028d-b734-5d0a-a2a8-f4b5b902b609")
+(property "Reference" "F505"
+(at 330.2 110.49000000000001 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "1206L050/15YR / LOAD REVIEW"
+(at 330.2 113.03 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Fuse:Fuse_1206_3216Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" "1206L050/15YR"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/c3c6b021-dfbb-52a7-893b-fec495785f4c"
+(reference "F505")
+(unit 1)))))
+(wire
+(pts
+(xy 325.12 107.95)
+(xy 325.12 102.87))
+(stroke
+(width 0)
+(type default))
+(uuid "3a87a38a-6274-548e-b2a7-24d9d51d2eea"))
+(global_label "5V_DIST"
+(shape bidirectional)
+(at 325.12 102.87 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "bf49353d-9c3f-5be8-aa10-58a5f77c8cdd")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 325.12 102.87 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 325.12 115.57)
+(xy 325.12 120.65))
+(stroke
+(width 0)
+(type default))
+(uuid "86897a9a-997d-5b90-ba1b-17c254a2cc5d"))
+(global_label "5V_BRANCH_5"
+(shape bidirectional)
+(at 325.12 120.65 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "c6ee9c6f-8a81-55dc-be32-ec1b7bd2c900")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 325.12 120.65 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Connector_Generic:Conn_01x02")
+(at 325.12 165.1 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "962d6924-64f8-5b5d-b1d8-d0c0e122cf80")
+(property "Reference" "J506"
+(at 325.12 158.74999999999997 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "GH STOCK - VERIFY ORIENTATION"
+(at 325.12 161.29 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" "Connector_JST:JST_GH_BM02B-GHS-TBT_1x02-1MP_P1.25mm_Vertical"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "yes"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/c3c6b021-dfbb-52a7-893b-fec495785f4c"
+(reference "J506")
+(unit 1)))))
+(wire
+(pts
+(xy 320.04 165.1)
+(xy 314.96 165.1))
+(stroke
+(width 0)
+(type default))
+(uuid "65cebec9-5c9a-50cd-b278-e3fb9274571e"))
+(global_label "5V_BRANCH_5"
+(shape bidirectional)
+(at 314.96 165.1 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "22baf001-f638-5684-bb24-2a2967ef09ae")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 314.96 165.1 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 320.04 167.64)
+(xy 314.96 167.64))
+(stroke
+(width 0)
+(type default))
+(uuid "f6946c0a-7357-58f6-b413-2143b121e7bb"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 314.96 167.64 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "a8fa4652-ef39-5a35-9b92-ef9783094a55")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 314.96 167.64 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Connector_Generic:Conn_01x04")
+(at 83.82 218.44 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "f06f9fe3-7258-5b8e-ae42-3da09c58ba4a")
+(property "Reference" "J511"
+(at 83.82 209.54999999999998 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "GH STOCK - VERIFY ORIENTATION"
+(at 83.82 212.09 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" "Connector_JST:JST_GH_BM04B-GHS-TBT_1x04-1MP_P1.25mm_Vertical"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "yes"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/c3c6b021-dfbb-52a7-893b-fec495785f4c"
+(reference "J511")
+(unit 1)))))
+(wire
+(pts
+(xy 78.74 215.9)
+(xy 73.66 215.9))
+(stroke
+(width 0)
+(type default))
+(uuid "a2336f79-c5e6-5273-a28a-364ebc132779"))
+(global_label "5V_USB"
+(shape bidirectional)
+(at 73.66 215.9 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "5ca161be-7276-56c5-9c8d-f4837808a6ba")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 73.66 215.9 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 78.74 218.44)
+(xy 73.66 218.44))
+(stroke
+(width 0)
+(type default))
+(uuid "eee87e01-d204-59bb-8564-72f409f6c400"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 73.66 218.44 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "d3d3951a-b95b-59cd-bf16-c6c929e966ce")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 73.66 218.44 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 78.74 220.98)
+(xy 73.66 220.98))
+(stroke
+(width 0)
+(type default))
+(uuid "4f8ec15c-4009-58a6-b222-5010dca35c76"))
+(global_label "I2C1_SCL"
+(shape bidirectional)
+(at 73.66 220.98 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "d36b5fff-5ffc-55c6-a877-eddebd53c9e8")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 73.66 220.98 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 78.74 223.52)
+(xy 73.66 223.52))
+(stroke
+(width 0)
+(type default))
+(uuid "6648645c-a50f-598b-b492-b30cfbbfd1b6"))
+(global_label "I2C1_SDA"
+(shape bidirectional)
+(at 73.66 223.52 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "29af9244-86fd-5e8a-a85c-c90dfb4f81d2")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 73.66 223.52 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:R")
+(at 53.33999999999999 256.54 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp yes)
+(uuid "0f105c42-3366-5a7b-82f5-942a26d4576c")
+(property "Reference" "R512"
+(at 58.41999999999999 255.27 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "4.7k OPTIONAL"
+(at 58.41999999999999 257.81 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/c3c6b021-dfbb-52a7-893b-fec495785f4c"
+(reference "R512")
+(unit 1)))))
+(wire
+(pts
+(xy 53.34 252.73)
+(xy 53.34 247.65))
+(stroke
+(width 0)
+(type default))
+(uuid "4282ec5d-f892-5029-8d96-76fc5dbe0c64"))
+(global_label "PWR_3V3"
+(shape bidirectional)
+(at 53.34 247.65 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "0b82c8a9-d123-5469-ac53-ed209aa1d2a5")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 53.34 247.65 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 53.34 260.35)
+(xy 53.34 265.43))
+(stroke
+(width 0)
+(type default))
+(uuid "194cd87a-17c4-5ead-9e1e-dc7e07516a10"))
+(global_label "I2C1_SCL"
+(shape bidirectional)
+(at 53.34 265.43 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "7b1d50af-4fa6-5638-a01d-23c72bf075b3")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 53.34 265.43 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:R")
+(at 119.38 256.54 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp yes)
+(uuid "59404caa-b61a-5edc-b6e2-411d00036914")
+(property "Reference" "R513"
+(at 124.46 255.27 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "4.7k OPTIONAL"
+(at 124.46 257.81 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/c3c6b021-dfbb-52a7-893b-fec495785f4c"
+(reference "R513")
+(unit 1)))))
+(wire
+(pts
+(xy 119.38 252.73)
+(xy 119.38 247.65))
+(stroke
+(width 0)
+(type default))
+(uuid "be50ec2d-60a0-5312-8d6e-d80515d9eada"))
+(global_label "PWR_3V3"
+(shape bidirectional)
+(at 119.38 247.65 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "eb75b956-a994-59a2-b7c2-b3b94d51e05d")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 119.38 247.65 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 119.38 260.35)
+(xy 119.38 265.43))
+(stroke
+(width 0)
+(type default))
+(uuid "c7c5bcf3-4d75-5a5e-a6e3-a7f288f68bae"))
+(global_label "I2C1_SDA"
+(shape bidirectional)
+(at 119.38 265.43 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "19cb7549-b34e-5971-adc8-c08dcab34192")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 119.38 265.43 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Connector_Generic:Conn_01x04")
+(at 266.7 218.44 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp no)
+(uuid "6d70ee80-8cac-5692-9c03-020335b13321")
+(property "Reference" "J512"
+(at 266.7 209.54999999999998 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Value" "GH STOCK - VERIFY ORIENTATION"
+(at 266.7 212.09 0)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Footprint" "Connector_JST:JST_GH_BM04B-GHS-TBT_1x04-1MP_P1.25mm_Vertical"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "yes"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/c3c6b021-dfbb-52a7-893b-fec495785f4c"
+(reference "J512")
+(unit 1)))))
+(wire
+(pts
+(xy 261.62 215.9)
+(xy 256.54 215.9))
+(stroke
+(width 0)
+(type default))
+(uuid "96594a8c-617f-5b82-84b6-16ad98fbafb0"))
+(global_label "5V_USB"
+(shape bidirectional)
+(at 256.54 215.9 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "f15ed6c3-39d3-59c9-bd03-3ce4dd2d2cde")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 256.54 215.9 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 261.62 218.44)
+(xy 256.54 218.44))
+(stroke
+(width 0)
+(type default))
+(uuid "92c99f66-2b24-5ca5-986e-6a17c1acc4c2"))
+(global_label "GND_CTRL"
+(shape bidirectional)
+(at 256.54 218.44 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "406ecfe0-157b-5ecd-a635-e4c9e1bff79c")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 256.54 218.44 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 261.62 220.98)
+(xy 256.54 220.98))
+(stroke
+(width 0)
+(type default))
+(uuid "1e69b290-c26d-5277-aa71-52f59190daac"))
+(global_label "I2C2_SCL"
+(shape bidirectional)
+(at 256.54 220.98 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "978c0b1c-efef-57b1-a9af-d1b354856ef6")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 256.54 220.98 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 261.62 223.52)
+(xy 256.54 223.52))
+(stroke
+(width 0)
+(type default))
+(uuid "0ea147c1-7c94-5b90-a144-47360eb1c667"))
+(global_label "I2C2_SDA"
+(shape bidirectional)
+(at 256.54 223.52 0)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "80978dee-941b-59ed-8dd9-cd24899a6fb4")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 256.54 223.52 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:R")
+(at 236.22 256.54 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp yes)
+(uuid "1bf49897-157b-5904-a46e-5f949c405638")
+(property "Reference" "R514"
+(at 241.3 255.27 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "4.7k OPTIONAL"
+(at 241.3 257.81 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/c3c6b021-dfbb-52a7-893b-fec495785f4c"
+(reference "R514")
+(unit 1)))))
+(wire
+(pts
+(xy 236.22 252.73)
+(xy 236.22 247.65))
+(stroke
+(width 0)
+(type default))
+(uuid "5ef1cab0-010e-5a33-b9de-172b154a467a"))
+(global_label "PWR_3V3"
+(shape bidirectional)
+(at 236.22 247.65 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "feee1531-52ea-5294-87bb-5b567fb33ee2")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 236.22 247.65 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 236.22 260.35)
+(xy 236.22 265.43))
+(stroke
+(width 0)
+(type default))
+(uuid "4184c04b-82af-5613-b36f-da1aa389e5da"))
+(global_label "I2C2_SCL"
+(shape bidirectional)
+(at 236.22 265.43 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "73f3b3ff-3d75-5401-a6f3-c46af936ff7e")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 236.22 265.43 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "Device:R")
+(at 302.26 256.54 0)
+(unit 1)
+(in_bom yes)
+(on_board yes)
+(dnp yes)
+(uuid "c6c5f764-91dd-5183-aa19-ec34a1bc95ba")
+(property "Reference" "R515"
+(at 307.34 255.27 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "4.7k OPTIONAL"
+(at 307.34 257.81 0)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/c3c6b021-dfbb-52a7-893b-fec495785f4c"
+(reference "R515")
+(unit 1)))))
+(wire
+(pts
+(xy 302.26 252.73)
+(xy 302.26 247.65))
+(stroke
+(width 0)
+(type default))
+(uuid "32829ba3-e9dd-58fb-9fd3-1e55e8693915"))
+(global_label "PWR_3V3"
+(shape bidirectional)
+(at 302.26 247.65 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify left bottom))
+(uuid "e78d5d11-b78c-55f4-a3a8-27749b934498")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 302.26 247.65 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(wire
+(pts
+(xy 302.26 260.35)
+(xy 302.26 265.43))
+(stroke
+(width 0)
+(type default))
+(uuid "1eedc9e7-1c8a-59dc-a373-0d7285bf844d"))
+(global_label "I2C2_SDA"
+(shape bidirectional)
+(at 302.26 265.43 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "f810cbea-87f3-5157-b15e-4e34e0b92318")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 302.26 265.43 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(symbol
+(lib_id "power:PWR_FLAG")
+(at 162.56 50.8 0)
+(unit 1)
+(in_bom no)
+(on_board no)
+(dnp no)
+(uuid "1c4272a7-d669-5322-b393-6484631172e4")
+(property "Reference" "#FLG501"
+(at 162.56 43.18 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Value" "PWR_FLAG"
+(at 162.56 45.72 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Footprint" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "MPN" ""
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(property "Owned" "no"
+(at 0 0 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes)))
+(instances
+(project "central-board-v2"
+(path "/a6177ec6-ea4a-5d0f-94b4-942ef0f586ea/c3c6b021-dfbb-52a7-893b-fec495785f4c"
+(reference "#FLG501")
+(unit 1)))))
+(wire
+(pts
+(xy 162.56 50.8)
+(xy 162.56 55.88))
+(stroke
+(width 0)
+(type default))
+(uuid "9105d0af-af92-5c8f-b985-b756c7a38d8c"))
+(global_label "5V_DIST"
+(shape bidirectional)
+(at 162.56 55.88 90)
+(effects
+(font
+(size 0.85 0.85))
+(justify right bottom))
+(uuid "f9b5a6ae-ba0d-51b6-b9fc-d3efede0cf57")
+(property "Intersheetrefs" "${INTERSHEET_REFS}"
+(at 162.56 55.88 0)
+(effects
+(font
+(size 1.27 1.27))
+(hide yes))))
+(text "5V_DIST NEVER joins 5V_USB. GND common plane; segregate load/coil return paths in layout."
+(at 15.24 187.96 0)
+(effects
+(font
+(size 1.016 1.016))
+(justify left))
+(uuid "1d079094-2ff9-5cb2-977a-3b87e316b307"))
+(text "GH 4pin order is provisional: match actual MATEK cable. Pull-ups DNP until voltage measured."
+(at 15.24 281.94 0)
+(effects
+(font
+(size 1.016 1.016))
+(justify left))
+(uuid "025bd548-de0b-5db0-8297-4630ed10a8f8")))

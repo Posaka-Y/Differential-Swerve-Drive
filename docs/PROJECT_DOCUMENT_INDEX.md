@@ -40,6 +40,11 @@
 
 - **2026-11-18設計案:** [センサーモジュールから自己位置制御への接続](control/LOCALIZATION_FEEDBACK_ARCHITECTURE.md)。F405の融合odomと生値CANは実験済み。中央G474の位置制御、mini PC外部補正は次段階。
 
+## 春ロボ2027 追加基板設計（2026-11-07）
+
+- [上半身基板 設計仕様](electrical/UPPER_BODY_BOARD_SPEC.md) / [KiCad回路図初稿](../hardware/upper-body-board/README.md)：F405仮置き、独立2バスCAN、θ/Z/R、リミット6入力、サーボ・ファン・LED。安価で入手しやすい部品を優先。9シート、製造前の未確定条件あり。
+- [中央基板V2設計仕様](electrical/CENTRAL_BOARD_V2_SPEC.md)：STM32G474RE中央V2と上半身基板の暫定仕様、DigiKey優先の部品候補。旧Teensy中央基板の製造仕様とは別。
+
 ## 必読のソフトウェア設計（2026-11-03追加）
 
 - [CAN3複数ノード欠落の原因と修正](communication/CAN3_RETRANSMISSION_FIX_2026-11-05.md): DAR/仲裁再送、独立受信比較、全3枚同時の通信検証と本番運転との差。

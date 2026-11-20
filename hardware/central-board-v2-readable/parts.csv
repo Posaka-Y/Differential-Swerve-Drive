@@ -1,0 +1,101 @@
+﻿ref,value,lib_id,footprint,mpn,sheet,dnp,owned
+U201,STM32G474RET6,MCU_ST_STM32G4:STM32G474RETx,Package_QFP:LQFP-64_10x10mm_P0.5mm,STM32G474RET6,mcu,False,True
+Y201,FC3BAEBDI8.0-T1,Device:Crystal_GND24,Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm,FC3BAEBDI8.0-T1,mcu,False,False
+C201,10pF C0G,Device:C,Capacitor_SMD:C_0805_2012Metric,,mcu,False,False
+C202,10pF C0G,Device:C,Capacitor_SMD:C_0805_2012Metric,,mcu,False,False
+C203,100nF,Device:C,Capacitor_SMD:C_0805_2012Metric,,mcu,False,False
+R201,10k BOOT0 default,Device:R,Resistor_SMD:R_0805_2012Metric,,mcu,False,False
+J201,FTSH-105-01-L-DV-K-P / CORTEX10,Connector_Generic:Conn_02x05_Odd_Even,CentralBoard:FTSH10501LDVKP,FTSH-105-01-L-DV-K-P,mcu,False,True
+J202,UART 3V3,Connector_Generic:Conn_01x03,Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical,,mcu,False,False
+U101,TPS2553DBVR-1,CentralPower:TPS2553DBVR_1,Package_TO_SOT_SMD:SOT-23-6,TPS2553DBVR-1,power_logic,False,False
+R105,52.3k 1% / ~0.50A nominal,Device:R,Resistor_SMD:R_0805_2012Metric,,power_logic,False,False
+R106,10k,Device:R,Resistor_SMD:R_0805_2012Metric,,power_logic,False,False
+C101,1uF 25V,Device:C,Capacitor_SMD:C_0805_2012Metric,,power_logic,False,False
+U102,TLV76133DCYR,Regulator_Linear:TLV76133DCY,Package_TO_SOT_SMD:SOT-223-3_TabPin2,TLV76133DCYR,power_logic,False,False
+C103,10uF 10V X7R,Device:C,Capacitor_SMD:C_0805_2012Metric,,power_logic,False,False
+C104,10uF 10V X7R,Device:C,Capacitor_SMD:C_0805_2012Metric,,power_logic,False,False
+TP101,5V_USB,Connector:TestPoint,TestPoint:TestPoint_Pad_D2.0mm,,power_logic,False,False
+TP102,PWR_3V3,Connector:TestPoint,TestPoint:TestPoint_Pad_D2.0mm,,power_logic,False,False
+C211,100nF 16V X7R,Device:C,Capacitor_SMD:C_0805_2012Metric,,decoupling,False,False
+C212,100nF 16V X7R,Device:C,Capacitor_SMD:C_0805_2012Metric,,decoupling,False,False
+C213,100nF 16V X7R,Device:C,Capacitor_SMD:C_0805_2012Metric,,decoupling,False,False
+C214,100nF 16V X7R,Device:C,Capacitor_SMD:C_0805_2012Metric,,decoupling,False,False
+C215,4.7uF 10V X7R,Device:C,Capacitor_SMD:C_0805_2012Metric,,decoupling,False,False
+FB201,BLM18AG601SN1D,Device:FerriteBead,Inductor_SMD:L_0603_1608Metric,BLM18AG601SN1D,decoupling,False,False
+C216,100nF,Device:C,Capacitor_SMD:C_0805_2012Metric,,decoupling,False,False
+C217,1uF X7R,Device:C,Capacitor_SMD:C_0805_2012Metric,,decoupling,False,False
+R211,0R,Device:R,Resistor_SMD:R_0805_2012Metric,,decoupling,False,False
+C218,1uF X7R,Device:C,Capacitor_SMD:C_0805_2012Metric,,decoupling,False,False
+C219,10nF C0G,Device:C,Capacitor_SMD:C_0805_2012Metric,,decoupling,False,False
+R212,100k 1%,Device:R,Resistor_SMD:R_0805_2012Metric,,decoupling,False,False
+R213,100k 1%,Device:R,Resistor_SMD:R_0805_2012Metric,,decoupling,False,False
+C220,100nF,Device:C,Capacitor_SMD:C_0805_2012Metric,,decoupling,False,False
+J101,USB4085-GF-A,Connector:USB_C_Receptacle_USB2.0_16P,Connector_USB:USB_C_Receptacle_GCT_USB4085,USB4085-GF-A,usb,False,False
+R111,5.1k 1%,Device:R,Resistor_SMD:R_0805_2012Metric,,usb,False,False
+R112,5.1k 1%,Device:R,Resistor_SMD:R_0805_2012Metric,,usb,False,False
+U111,USBLC6-2SC6,Power_Protection:USBLC6-2SC6,Package_TO_SOT_SMD:SOT-23-6,USBLC6-2SC6,usb,False,False
+C111,100nF,Device:C,Capacitor_SMD:C_0805_2012Metric,,usb,False,False
+U301,TCAN1051VDRQ1,DifferentialSwerve:TCAN1051VDRQ1,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,TCAN1051VDRQ1,can1,False,False
+D301,ESD2CAN24DBZRQ1,DifferentialSwerve:ESD2CAN24DBZRQ1,Package_TO_SOT_SMD:SOT-23,ESD2CAN24DBZRQ1,can1,False,False
+J301,GH3 / STOCK,Connector_Generic:Conn_01x03,Connector_JST:JST_GH_BM03B-GHS-TBT_1x03-1MP_P1.25mm_Vertical,,can1,False,True
+C301,100nF,Device:C,Capacitor_SMD:C_0805_2012Metric,,can1,False,False
+C302,100nF,Device:C,Capacitor_SMD:C_0805_2012Metric,,can1,False,False
+R301,120R 1% 0.25W,Device:R,Resistor_SMD:R_0805_2012Metric,,can1,False,False
+JP301,TERM ON/OFF - STOCK REVIEW,Jumper:Jumper_2_Open,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,,can1,False,False
+R302,10k TX recessive,Device:R,Resistor_SMD:R_0805_2012Metric,,can1,False,False
+U401,TCAN1051VDRQ1,DifferentialSwerve:TCAN1051VDRQ1,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,TCAN1051VDRQ1,can2,False,False
+D401,ESD2CAN24DBZRQ1,DifferentialSwerve:ESD2CAN24DBZRQ1,Package_TO_SOT_SMD:SOT-23,ESD2CAN24DBZRQ1,can2,False,False
+J401,GH3 / STOCK,Connector_Generic:Conn_01x03,Connector_JST:JST_GH_BM03B-GHS-TBT_1x03-1MP_P1.25mm_Vertical,,can2,False,True
+C401,100nF,Device:C,Capacitor_SMD:C_0805_2012Metric,,can2,False,False
+C402,100nF,Device:C,Capacitor_SMD:C_0805_2012Metric,,can2,False,False
+R401,120R 1% 0.25W,Device:R,Resistor_SMD:R_0805_2012Metric,,can2,False,False
+JP401,TERM ON/OFF - STOCK REVIEW,Jumper:Jumper_2_Open,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,,can2,False,False
+R402,10k TX recessive,Device:R,Resistor_SMD:R_0805_2012Metric,,can2,False,False
+J501,XT30PW-M,CentralV2:XT30PW_M_PreviousPinout,CentralBoard:AMASS_XT30PW-M_1x02_P2.50mm_Horizontal,XT30PW-M,distribution_i2c,False,False
+F501,GH GROUP / TBD,Device:Fuse,CentralBoard:Fuseholder_FUC-03A_2Clips_5.2x20mm_P6.70_D1.70_REVIEW,FUC-03A,distribution_i2c,False,False
+J502,GH2 / STOCK,Connector_Generic:Conn_01x02,Connector_JST:JST_GH_BM02B-GHS-TBT_1x02-1MP_P1.25mm_Vertical,,distribution_i2c,False,True
+J503,GH2 / STOCK,Connector_Generic:Conn_01x02,Connector_JST:JST_GH_BM02B-GHS-TBT_1x02-1MP_P1.25mm_Vertical,,distribution_i2c,False,True
+J504,GH2 / STOCK,Connector_Generic:Conn_01x02,Connector_JST:JST_GH_BM02B-GHS-TBT_1x02-1MP_P1.25mm_Vertical,,distribution_i2c,False,True
+J505,GH2 / STOCK,Connector_Generic:Conn_01x02,Connector_JST:JST_GH_BM02B-GHS-TBT_1x02-1MP_P1.25mm_Vertical,,distribution_i2c,False,True
+J511,GH4 / STOCK,Connector_Generic:Conn_01x04,Connector_JST:JST_GH_BM04B-GHS-TBT_1x04-1MP_P1.25mm_Vertical,,distribution_i2c,False,True
+R512,4.7k OPTIONAL,Device:R,Resistor_SMD:R_0805_2012Metric,,distribution_i2c,True,False
+R513,4.7k OPTIONAL,Device:R,Resistor_SMD:R_0805_2012Metric,,distribution_i2c,True,False
+J512,GH4 / STOCK,Connector_Generic:Conn_01x04,Connector_JST:JST_GH_BM04B-GHS-TBT_1x04-1MP_P1.25mm_Vertical,,distribution_i2c,False,True
+R514,4.7k OPTIONAL,Device:R,Resistor_SMD:R_0805_2012Metric,,distribution_i2c,True,False
+R515,4.7k OPTIONAL,Device:R,Resistor_SMD:R_0805_2012Metric,,distribution_i2c,True,False
+J601,B2B-XH-A,Connector_Generic:Conn_01x02,Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical,B2B-XH-A,safety,False,False
+J602,E-STOP NC + 24V LAMP,Connector_Generic:Conn_01x04,Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical,,safety,False,False
+J603,CONTACTOR COIL,Connector_Generic:Conn_01x02,Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical,,safety,False,False
+R601,2.2k 0.25W,Device:R,Resistor_SMD:R_0805_2012Metric,,safety,False,False
+R602,2.2k 0.25W,Device:R,Resistor_SMD:R_0805_2012Metric,,safety,False,False
+U601,LTV-817S,Isolator:LTV-817S,Package_DIP:SMDIP-4_W9.53mm,LTV-817S,safety,False,False
+D601,1N4148W,Device:D,Diode_SMD:D_SOD-123,1N4148W,safety,False,False
+R603,10k,Device:R,Resistor_SMD:R_0805_2012Metric,,safety,False,False
+R604,100k,Device:R,Resistor_SMD:R_0805_2012Metric,,safety,False,False
+U602,SN74AHCT1G125DBVR,74xGxx:74AHCT1G125,Package_TO_SOT_SMD:SOT-23-5,SN74AHCT1G125DBVR,safety,False,False
+C601,100nF,Device:C,Capacitor_SMD:C_0805_2012Metric,,safety,False,False
+R605,100R,Device:R,Resistor_SMD:R_0805_2012Metric,,safety,False,False
+R606,100k,Device:R,Resistor_SMD:R_0805_2012Metric,,safety,False,False
+Q601,IRLML0100TRPBF,CentralV2:IRLML0100_GSD,Package_TO_SOT_SMD:SOT-23,IRLML0100TRPBF,safety,False,False
+D602,SMBJ33CA / COIL REVIEW,Device:D_TVS,Diode_SMD:D_SMB,SMBJ33CA,safety,False,False
+R701,1k,Device:R,Resistor_SMD:R_0805_2012Metric,,indicators,False,False
+D701,GREEN / MPN REVIEW,Device:LED,LED_SMD:LED_0805_2012Metric,,indicators,False,False
+R702,1k,Device:R,Resistor_SMD:R_0805_2012Metric,,indicators,False,False
+D702,BLUE / MPN REVIEW,Device:LED,LED_SMD:LED_0805_2012Metric,,indicators,False,False
+R703,1k,Device:R,Resistor_SMD:R_0805_2012Metric,,indicators,False,False
+D703,RED / MPN REVIEW,Device:LED,LED_SMD:LED_0805_2012Metric,,indicators,False,False
+TP701,NRST,Connector:TestPoint,TestPoint:TestPoint_Pad_D2.0mm,,indicators,False,False
+TP702,MOTOR_PWR_EN,Connector:TestPoint,TestPoint:TestPoint_Pad_D2.0mm,,indicators,False,False
+TP703,ESTOP_LOOP_OK_N,Connector:TestPoint,TestPoint:TestPoint_Pad_D2.0mm,,indicators,False,False
+TP704,GND_CTRL,Connector:TestPoint,TestPoint:TestPoint_Pad_D2.0mm,,indicators,False,False
+J507,B2B-XH-A / UPPER 5V,Connector_Generic:Conn_01x02,Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical,B2B-XH-A,distribution_i2c,False,False
+SW201,B3F-1000 / BOOT,Switch:SW_Push,Button_Switch_THT:SW_TH_Tactile_Omron_B3F-100x,B3F-1000,mcu,False,False
+R202,1k,Device:R,Resistor_SMD:R_0805_2012Metric,,mcu,False,False
+SW202,B3F-1000 / RESET,Switch:SW_Push,Button_Switch_THT:SW_TH_Tactile_Omron_B3F-100x,B3F-1000,mcu,False,False
+F506,UPPER / TBD,Device:Fuse,CentralBoard:Fuseholder_FUC-03A_2Clips_5.2x20mm_P6.70_D1.70_REVIEW,FUC-03A,distribution_i2c,False,False
+Q501,Si4491EDY-T1-GE3,CentralPower:Si4491EDY,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,Si4491EDY-T1-GE3,distribution_i2c,False,False
+SW501,DIST ON/OFF,Switch:SW_SPDT,CentralBoard:SW_Slide_SS-12D00G3_1P2T_P2.50mm,SS-12D00G3,distribution_i2c,False,False
+R501,47k,Device:R,Resistor_SMD:R_0805_2012Metric,,distribution_i2c,False,False
+R502,1k,Device:R,Resistor_SMD:R_0805_2012Metric,,distribution_i2c,False,False
+R503,1.5k,Device:R,Resistor_SMD:R_0805_2012Metric,,distribution_i2c,False,False
+D501,DIST PWR / GREEN,Device:LED,LED_SMD:LED_0805_2012Metric,LTST-C170KGKT,distribution_i2c,False,False

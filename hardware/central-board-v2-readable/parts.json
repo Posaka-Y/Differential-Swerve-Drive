@@ -1,0 +1,1002 @@
+[
+  {
+    "ref": "U201",
+    "value": "STM32G474RET6",
+    "lib_id": "MCU_ST_STM32G4:STM32G474RETx",
+    "footprint": "Package_QFP:LQFP-64_10x10mm_P0.5mm",
+    "mpn": "STM32G474RET6",
+    "sheet": "mcu",
+    "dnp": false,
+    "owned": true
+  },
+  {
+    "ref": "Y201",
+    "value": "FC3BAEBDI8.0-T1",
+    "lib_id": "Device:Crystal_GND24",
+    "footprint": "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm",
+    "mpn": "FC3BAEBDI8.0-T1",
+    "sheet": "mcu",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "C201",
+    "value": "10pF C0G",
+    "lib_id": "Device:C",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "mpn": "",
+    "sheet": "mcu",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "C202",
+    "value": "10pF C0G",
+    "lib_id": "Device:C",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "mpn": "",
+    "sheet": "mcu",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "C203",
+    "value": "100nF",
+    "lib_id": "Device:C",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "mpn": "",
+    "sheet": "mcu",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R201",
+    "value": "10k BOOT0 default",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "mcu",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "J201",
+    "value": "FTSH-105-01-L-DV-K-P / CORTEX10",
+    "lib_id": "Connector_Generic:Conn_02x05_Odd_Even",
+    "footprint": "CentralBoard:FTSH10501LDVKP",
+    "mpn": "FTSH-105-01-L-DV-K-P",
+    "sheet": "mcu",
+    "dnp": false,
+    "owned": true
+  },
+  {
+    "ref": "J202",
+    "value": "UART 3V3",
+    "lib_id": "Connector_Generic:Conn_01x03",
+    "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical",
+    "mpn": "",
+    "sheet": "mcu",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "U101",
+    "value": "TPS2553DBVR-1",
+    "lib_id": "CentralPower:TPS2553DBVR_1",
+    "footprint": "Package_TO_SOT_SMD:SOT-23-6",
+    "mpn": "TPS2553DBVR-1",
+    "sheet": "power_logic",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R105",
+    "value": "52.3k 1% / ~0.50A nominal",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "power_logic",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R106",
+    "value": "10k",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "power_logic",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "C101",
+    "value": "1uF 25V",
+    "lib_id": "Device:C",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "mpn": "",
+    "sheet": "power_logic",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "U102",
+    "value": "TLV76133DCYR",
+    "lib_id": "Regulator_Linear:TLV76133DCY",
+    "footprint": "Package_TO_SOT_SMD:SOT-223-3_TabPin2",
+    "mpn": "TLV76133DCYR",
+    "sheet": "power_logic",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "C103",
+    "value": "10uF 10V X7R",
+    "lib_id": "Device:C",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "mpn": "",
+    "sheet": "power_logic",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "C104",
+    "value": "10uF 10V X7R",
+    "lib_id": "Device:C",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "mpn": "",
+    "sheet": "power_logic",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "TP101",
+    "value": "5V_USB",
+    "lib_id": "Connector:TestPoint",
+    "footprint": "TestPoint:TestPoint_Pad_D2.0mm",
+    "mpn": "",
+    "sheet": "power_logic",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "TP102",
+    "value": "PWR_3V3",
+    "lib_id": "Connector:TestPoint",
+    "footprint": "TestPoint:TestPoint_Pad_D2.0mm",
+    "mpn": "",
+    "sheet": "power_logic",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "C211",
+    "value": "100nF 16V X7R",
+    "lib_id": "Device:C",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "mpn": "",
+    "sheet": "decoupling",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "C212",
+    "value": "100nF 16V X7R",
+    "lib_id": "Device:C",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "mpn": "",
+    "sheet": "decoupling",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "C213",
+    "value": "100nF 16V X7R",
+    "lib_id": "Device:C",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "mpn": "",
+    "sheet": "decoupling",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "C214",
+    "value": "100nF 16V X7R",
+    "lib_id": "Device:C",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "mpn": "",
+    "sheet": "decoupling",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "C215",
+    "value": "4.7uF 10V X7R",
+    "lib_id": "Device:C",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "mpn": "",
+    "sheet": "decoupling",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "FB201",
+    "value": "BLM18AG601SN1D",
+    "lib_id": "Device:FerriteBead",
+    "footprint": "Inductor_SMD:L_0603_1608Metric",
+    "mpn": "BLM18AG601SN1D",
+    "sheet": "decoupling",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "C216",
+    "value": "100nF",
+    "lib_id": "Device:C",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "mpn": "",
+    "sheet": "decoupling",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "C217",
+    "value": "1uF X7R",
+    "lib_id": "Device:C",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "mpn": "",
+    "sheet": "decoupling",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R211",
+    "value": "0R",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "decoupling",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "C218",
+    "value": "1uF X7R",
+    "lib_id": "Device:C",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "mpn": "",
+    "sheet": "decoupling",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "C219",
+    "value": "10nF C0G",
+    "lib_id": "Device:C",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "mpn": "",
+    "sheet": "decoupling",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R212",
+    "value": "100k 1%",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "decoupling",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R213",
+    "value": "100k 1%",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "decoupling",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "C220",
+    "value": "100nF",
+    "lib_id": "Device:C",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "mpn": "",
+    "sheet": "decoupling",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "J101",
+    "value": "USB4085-GF-A",
+    "lib_id": "Connector:USB_C_Receptacle_USB2.0_16P",
+    "footprint": "Connector_USB:USB_C_Receptacle_GCT_USB4085",
+    "mpn": "USB4085-GF-A",
+    "sheet": "usb",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R111",
+    "value": "5.1k 1%",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "usb",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R112",
+    "value": "5.1k 1%",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "usb",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "U111",
+    "value": "USBLC6-2SC6",
+    "lib_id": "Power_Protection:USBLC6-2SC6",
+    "footprint": "Package_TO_SOT_SMD:SOT-23-6",
+    "mpn": "USBLC6-2SC6",
+    "sheet": "usb",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "C111",
+    "value": "100nF",
+    "lib_id": "Device:C",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "mpn": "",
+    "sheet": "usb",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "U301",
+    "value": "TCAN1051VDRQ1",
+    "lib_id": "DifferentialSwerve:TCAN1051VDRQ1",
+    "footprint": "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
+    "mpn": "TCAN1051VDRQ1",
+    "sheet": "can1",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "D301",
+    "value": "ESD2CAN24DBZRQ1",
+    "lib_id": "DifferentialSwerve:ESD2CAN24DBZRQ1",
+    "footprint": "Package_TO_SOT_SMD:SOT-23",
+    "mpn": "ESD2CAN24DBZRQ1",
+    "sheet": "can1",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "J301",
+    "value": "GH3 / STOCK",
+    "lib_id": "Connector_Generic:Conn_01x03",
+    "footprint": "Connector_JST:JST_GH_BM03B-GHS-TBT_1x03-1MP_P1.25mm_Vertical",
+    "mpn": "",
+    "sheet": "can1",
+    "dnp": false,
+    "owned": true
+  },
+  {
+    "ref": "C301",
+    "value": "100nF",
+    "lib_id": "Device:C",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "mpn": "",
+    "sheet": "can1",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "C302",
+    "value": "100nF",
+    "lib_id": "Device:C",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "mpn": "",
+    "sheet": "can1",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R301",
+    "value": "120R 1% 0.25W",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "can1",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "JP301",
+    "value": "TERM ON/OFF - STOCK REVIEW",
+    "lib_id": "Jumper:Jumper_2_Open",
+    "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+    "mpn": "",
+    "sheet": "can1",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R302",
+    "value": "10k TX recessive",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "can1",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "U401",
+    "value": "TCAN1051VDRQ1",
+    "lib_id": "DifferentialSwerve:TCAN1051VDRQ1",
+    "footprint": "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
+    "mpn": "TCAN1051VDRQ1",
+    "sheet": "can2",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "D401",
+    "value": "ESD2CAN24DBZRQ1",
+    "lib_id": "DifferentialSwerve:ESD2CAN24DBZRQ1",
+    "footprint": "Package_TO_SOT_SMD:SOT-23",
+    "mpn": "ESD2CAN24DBZRQ1",
+    "sheet": "can2",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "J401",
+    "value": "GH3 / STOCK",
+    "lib_id": "Connector_Generic:Conn_01x03",
+    "footprint": "Connector_JST:JST_GH_BM03B-GHS-TBT_1x03-1MP_P1.25mm_Vertical",
+    "mpn": "",
+    "sheet": "can2",
+    "dnp": false,
+    "owned": true
+  },
+  {
+    "ref": "C401",
+    "value": "100nF",
+    "lib_id": "Device:C",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "mpn": "",
+    "sheet": "can2",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "C402",
+    "value": "100nF",
+    "lib_id": "Device:C",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "mpn": "",
+    "sheet": "can2",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R401",
+    "value": "120R 1% 0.25W",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "can2",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "JP401",
+    "value": "TERM ON/OFF - STOCK REVIEW",
+    "lib_id": "Jumper:Jumper_2_Open",
+    "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+    "mpn": "",
+    "sheet": "can2",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R402",
+    "value": "10k TX recessive",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "can2",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "J501",
+    "value": "XT30PW-M",
+    "lib_id": "CentralV2:XT30PW_M_PreviousPinout",
+    "footprint": "CentralBoard:AMASS_XT30PW-M_1x02_P2.50mm_Horizontal",
+    "mpn": "XT30PW-M",
+    "sheet": "distribution_i2c",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "F501",
+    "value": "GH GROUP / TBD",
+    "lib_id": "Device:Fuse",
+    "footprint": "CentralBoard:Fuseholder_FUC-03A_2Clips_5.2x20mm_P6.70_D1.70_REVIEW",
+    "mpn": "FUC-03A",
+    "sheet": "distribution_i2c",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "J502",
+    "value": "GH2 / STOCK",
+    "lib_id": "Connector_Generic:Conn_01x02",
+    "footprint": "Connector_JST:JST_GH_BM02B-GHS-TBT_1x02-1MP_P1.25mm_Vertical",
+    "mpn": "",
+    "sheet": "distribution_i2c",
+    "dnp": false,
+    "owned": true
+  },
+  {
+    "ref": "J503",
+    "value": "GH2 / STOCK",
+    "lib_id": "Connector_Generic:Conn_01x02",
+    "footprint": "Connector_JST:JST_GH_BM02B-GHS-TBT_1x02-1MP_P1.25mm_Vertical",
+    "mpn": "",
+    "sheet": "distribution_i2c",
+    "dnp": false,
+    "owned": true
+  },
+  {
+    "ref": "J504",
+    "value": "GH2 / STOCK",
+    "lib_id": "Connector_Generic:Conn_01x02",
+    "footprint": "Connector_JST:JST_GH_BM02B-GHS-TBT_1x02-1MP_P1.25mm_Vertical",
+    "mpn": "",
+    "sheet": "distribution_i2c",
+    "dnp": false,
+    "owned": true
+  },
+  {
+    "ref": "J505",
+    "value": "GH2 / STOCK",
+    "lib_id": "Connector_Generic:Conn_01x02",
+    "footprint": "Connector_JST:JST_GH_BM02B-GHS-TBT_1x02-1MP_P1.25mm_Vertical",
+    "mpn": "",
+    "sheet": "distribution_i2c",
+    "dnp": false,
+    "owned": true
+  },
+  {
+    "ref": "J511",
+    "value": "GH4 / STOCK",
+    "lib_id": "Connector_Generic:Conn_01x04",
+    "footprint": "Connector_JST:JST_GH_BM04B-GHS-TBT_1x04-1MP_P1.25mm_Vertical",
+    "mpn": "",
+    "sheet": "distribution_i2c",
+    "dnp": false,
+    "owned": true
+  },
+  {
+    "ref": "R512",
+    "value": "4.7k OPTIONAL",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "distribution_i2c",
+    "dnp": true,
+    "owned": false
+  },
+  {
+    "ref": "R513",
+    "value": "4.7k OPTIONAL",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "distribution_i2c",
+    "dnp": true,
+    "owned": false
+  },
+  {
+    "ref": "J512",
+    "value": "GH4 / STOCK",
+    "lib_id": "Connector_Generic:Conn_01x04",
+    "footprint": "Connector_JST:JST_GH_BM04B-GHS-TBT_1x04-1MP_P1.25mm_Vertical",
+    "mpn": "",
+    "sheet": "distribution_i2c",
+    "dnp": false,
+    "owned": true
+  },
+  {
+    "ref": "R514",
+    "value": "4.7k OPTIONAL",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "distribution_i2c",
+    "dnp": true,
+    "owned": false
+  },
+  {
+    "ref": "R515",
+    "value": "4.7k OPTIONAL",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "distribution_i2c",
+    "dnp": true,
+    "owned": false
+  },
+  {
+    "ref": "J601",
+    "value": "B2B-XH-A",
+    "lib_id": "Connector_Generic:Conn_01x02",
+    "footprint": "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical",
+    "mpn": "B2B-XH-A",
+    "sheet": "safety",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "J602",
+    "value": "E-STOP NC + 24V LAMP",
+    "lib_id": "Connector_Generic:Conn_01x04",
+    "footprint": "Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical",
+    "mpn": "",
+    "sheet": "safety",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "J603",
+    "value": "CONTACTOR COIL",
+    "lib_id": "Connector_Generic:Conn_01x02",
+    "footprint": "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical",
+    "mpn": "",
+    "sheet": "safety",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R601",
+    "value": "2.2k 0.25W",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "safety",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R602",
+    "value": "2.2k 0.25W",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "safety",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "U601",
+    "value": "LTV-817S",
+    "lib_id": "Isolator:LTV-817S",
+    "footprint": "Package_DIP:SMDIP-4_W9.53mm",
+    "mpn": "LTV-817S",
+    "sheet": "safety",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "D601",
+    "value": "1N4148W",
+    "lib_id": "Device:D",
+    "footprint": "Diode_SMD:D_SOD-123",
+    "mpn": "1N4148W",
+    "sheet": "safety",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R603",
+    "value": "10k",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "safety",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R604",
+    "value": "100k",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "safety",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "U602",
+    "value": "SN74AHCT1G125DBVR",
+    "lib_id": "74xGxx:74AHCT1G125",
+    "footprint": "Package_TO_SOT_SMD:SOT-23-5",
+    "mpn": "SN74AHCT1G125DBVR",
+    "sheet": "safety",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "C601",
+    "value": "100nF",
+    "lib_id": "Device:C",
+    "footprint": "Capacitor_SMD:C_0805_2012Metric",
+    "mpn": "",
+    "sheet": "safety",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R605",
+    "value": "100R",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "safety",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R606",
+    "value": "100k",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "safety",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "Q601",
+    "value": "IRLML0100TRPBF",
+    "lib_id": "CentralV2:IRLML0100_GSD",
+    "footprint": "Package_TO_SOT_SMD:SOT-23",
+    "mpn": "IRLML0100TRPBF",
+    "sheet": "safety",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "D602",
+    "value": "SMBJ33CA / COIL REVIEW",
+    "lib_id": "Device:D_TVS",
+    "footprint": "Diode_SMD:D_SMB",
+    "mpn": "SMBJ33CA",
+    "sheet": "safety",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R701",
+    "value": "1k",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "indicators",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "D701",
+    "value": "GREEN / MPN REVIEW",
+    "lib_id": "Device:LED",
+    "footprint": "LED_SMD:LED_0805_2012Metric",
+    "mpn": "",
+    "sheet": "indicators",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R702",
+    "value": "1k",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "indicators",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "D702",
+    "value": "BLUE / MPN REVIEW",
+    "lib_id": "Device:LED",
+    "footprint": "LED_SMD:LED_0805_2012Metric",
+    "mpn": "",
+    "sheet": "indicators",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R703",
+    "value": "1k",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "indicators",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "D703",
+    "value": "RED / MPN REVIEW",
+    "lib_id": "Device:LED",
+    "footprint": "LED_SMD:LED_0805_2012Metric",
+    "mpn": "",
+    "sheet": "indicators",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "TP701",
+    "value": "NRST",
+    "lib_id": "Connector:TestPoint",
+    "footprint": "TestPoint:TestPoint_Pad_D2.0mm",
+    "mpn": "",
+    "sheet": "indicators",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "TP702",
+    "value": "MOTOR_PWR_EN",
+    "lib_id": "Connector:TestPoint",
+    "footprint": "TestPoint:TestPoint_Pad_D2.0mm",
+    "mpn": "",
+    "sheet": "indicators",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "TP703",
+    "value": "ESTOP_LOOP_OK_N",
+    "lib_id": "Connector:TestPoint",
+    "footprint": "TestPoint:TestPoint_Pad_D2.0mm",
+    "mpn": "",
+    "sheet": "indicators",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "TP704",
+    "value": "GND_CTRL",
+    "lib_id": "Connector:TestPoint",
+    "footprint": "TestPoint:TestPoint_Pad_D2.0mm",
+    "mpn": "",
+    "sheet": "indicators",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "J507",
+    "value": "B2B-XH-A / UPPER 5V",
+    "lib_id": "Connector_Generic:Conn_01x02",
+    "footprint": "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical",
+    "mpn": "B2B-XH-A",
+    "sheet": "distribution_i2c",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "SW201",
+    "value": "B3F-1000 / BOOT",
+    "lib_id": "Switch:SW_Push",
+    "footprint": "Button_Switch_THT:SW_TH_Tactile_Omron_B3F-100x",
+    "mpn": "B3F-1000",
+    "sheet": "mcu",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R202",
+    "value": "1k",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "mcu",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "SW202",
+    "value": "B3F-1000 / RESET",
+    "lib_id": "Switch:SW_Push",
+    "footprint": "Button_Switch_THT:SW_TH_Tactile_Omron_B3F-100x",
+    "mpn": "B3F-1000",
+    "sheet": "mcu",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "F506",
+    "value": "UPPER / TBD",
+    "lib_id": "Device:Fuse",
+    "footprint": "CentralBoard:Fuseholder_FUC-03A_2Clips_5.2x20mm_P6.70_D1.70_REVIEW",
+    "mpn": "FUC-03A",
+    "sheet": "distribution_i2c",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "Q501",
+    "value": "Si4491EDY-T1-GE3",
+    "lib_id": "CentralPower:Si4491EDY",
+    "footprint": "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
+    "mpn": "Si4491EDY-T1-GE3",
+    "sheet": "distribution_i2c",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "SW501",
+    "value": "DIST ON/OFF",
+    "lib_id": "Switch:SW_SPDT",
+    "footprint": "CentralBoard:SW_Slide_SS-12D00G3_1P2T_P2.50mm",
+    "mpn": "SS-12D00G3",
+    "sheet": "distribution_i2c",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R501",
+    "value": "47k",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "distribution_i2c",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R502",
+    "value": "1k",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "distribution_i2c",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "R503",
+    "value": "1.5k",
+    "lib_id": "Device:R",
+    "footprint": "Resistor_SMD:R_0805_2012Metric",
+    "mpn": "",
+    "sheet": "distribution_i2c",
+    "dnp": false,
+    "owned": false
+  },
+  {
+    "ref": "D501",
+    "value": "DIST PWR / GREEN",
+    "lib_id": "Device:LED",
+    "footprint": "LED_SMD:LED_0805_2012Metric",
+    "mpn": "LTST-C170KGKT",
+    "sheet": "distribution_i2c",
+    "dnp": false,
+    "owned": false
+  }
+]
