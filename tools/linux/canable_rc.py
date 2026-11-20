@@ -393,6 +393,7 @@ def load_alignment(path, units):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--central-v2',action='store_true',help='Use Central V2 USB float-test bridge; yaw correction is logged only')
+    p.add_argument('--central-v2-spin-ab',nargs='?',const='A',choices=('A','B'),help='Compare left spins with and without correction, or resume trial B')
     p.add_argument('--central-v2-spin-feedback',action='store_true',help='Enable bounded low-speed spin rate feedback on Central V2')
     p.add_argument('--central-v2-wheel-rpm',type=float,default=20.0,help='Wheel command cap in rpm for the Central V2 bench (max 20)')
     p.add_argument('--port');p.add_argument('--units',nargs='+',type=int,choices=(1,2,3),default=[3]);p.add_argument('--tag',required=True)
@@ -404,6 +405,7 @@ def main():
     p.add_argument('--odom-port',help='Central V2 monitor serial port (default: /dev/serial/by-id/*Central_V2*)')
     p.add_argument('--odom-yaw-sign',type=int,choices=(1,-1),help='Spin-model to body yaw sign already verified on this robot; otherwise confirmed by the first spin')
     a=p.parse_args()
+    if a.central_v2_spin_ab: a.central_v2_spin_feedback=True
     if a.timing_output and Path(a.timing_output).exists():p.error('Timing output already exists')
     if a.timing_output and Path(a.timing_output).resolve()==Path(a.output).resolve():p.error('Timing and CAN outputs must differ')
     if a.timing_output:Path(a.timing_output).parent.mkdir(parents=True,exist_ok=True)
@@ -470,6 +472,10 @@ def main():
                         raise RuntimeError("Central V2 or controller is not ready at neutral")
                     started=time.monotonic()
                 power_seen=False
+                ab_phase=a.central_v2_spin_ab
+                ab_rotation_at=None
+                ab_done_at=None
+                ab_cut=False
                 while not a.seconds or time.monotonic()-started<a.seconds:
                     tick=time.monotonic();link.poll(.002);snap=reader.snapshot();healthy=link.healthy()
                     estop_ok=True
@@ -495,6 +501,25 @@ def main():
                     if stationary:
                         if stopped_since is None:stopped_since=tick
                     else:stopped_since=None
+                    if ab_phase in ('A','B') and ab_rotation_at is not None:
+                        if not ab_cut and tick-ab_rotation_at>=1.5:
+                            ab_cut=True
+                            event=dict(event='spin_ab_release',phase=ab_phase,t=tick)
+                            emit(json.dumps(event));log.write(json.dumps(event)+"\n")
+                        if not snap.deadman:
+                            ab_cut=True
+                        if ab_cut and snap.neutral and not snap.deadman and stopped_since is not None and tick-stopped_since>=.1:
+                            if ab_phase=='A':
+                                ab_phase='B'
+                                ab_rotation_at=None
+                                ab_cut=False
+                            else:
+                                ab_phase='done'
+                                ab_done_at=tick
+                            event=dict(event='spin_ab_phase',phase=ab_phase,t=tick)
+                            emit(json.dumps(event));log.write(json.dumps(event)+"\n")
+                    if ab_done_at is not None and tick-ab_done_at>=1.8:
+                        break
                     health=((1 if estop_ok else 0)|4|8)|(2|16 if healthy else 0)|(32 if stopped_since is not None and tick-stopped_since>=.1 else 0)
                     bits,new_epoch,state,reason=bridge.policy(int(tick*1000)&0xffffffff,sample,age,buttons,health,prepared)
                     if bits&8:
@@ -517,6 +542,9 @@ def main():
                         if mode!=old_mode:
                             event=dict(event='drive_mode',mode=mode);emit(json.dumps(event));log.write(json.dumps(event)+"\n")
                         go=bits&4 and tracking
+                        if ab_phase is not None and (ab_phase=='done' or ab_cut or mode!='spin' or snap.right_x>=0):
+                            go=False
+                            tracking=False
                         log.write(json.dumps(dict(t=tick,input=dict(lx=round(snap.left_x,3),rx=round(snap.right_x,3),ry=round(snap.right_y,3),deadman=bool(snap.deadman)),mode=mode,pending=drive_mode.pending))+"\n")
                         dt=min(.03,max(.001,tick-last_step))
                         pose=feed.latest(tick) if feed else None
@@ -526,6 +554,11 @@ def main():
                                 snap.right_x,WHEEL_MAX_RPM*speed_scale,central_v2=a.central_v2
                             ) if go else 0.0  # small Y ignored while spinning
                             applied=spin_rpm
+                            if (ab_phase in ('A','B') and ab_rotation_at is None and
+                                spin_rpm<=-8 and slowest>=4 and pose is not None and pose.yaw_rate_degps>=3):
+                                ab_rotation_at=tick
+                                event=dict(event='spin_ab_rotation',phase=ab_phase,t=tick)
+                                log.write(json.dumps(event)+"\n")
                             if feed:
                                 yawfb.hold_release()
                                 if a.central_v2_spin_feedback:
@@ -533,7 +566,8 @@ def main():
                                 correction=yawfb.spin(dt,spin_rpm,slowest,pose)
                                 if a.central_v2_spin_feedback:
                                     cap=a.central_v2_wheel_rpm
-                                    applied=max(-cap,min(cap,correction))
+                                    if ab_phase != 'A':
+                                        applied=max(-cap,min(cap,correction))
                                     yawfb.spin_last.update(reference_rpm=spin_rpm, applied_rpm=applied)
                                 elif not a.central_v2:
                                     applied=correction
@@ -556,7 +590,7 @@ def main():
                                 if hit and name not in odom_events:
                                     odom_events.add(name);event=dict(event=name,sign=st['sign']);emit(json.dumps(event));log.write(json.dumps(event)+"\n")
                             log.write(json.dumps(dict(t=tick,odom=None if pose is None else dict(yaw_deg=pose.yaw_deg,rate_degps=pose.yaw_rate_degps,age_ms=round((tick-pose.received_s)*1000,1),gen=pose.generation),
-                                                      yaw=st,hold=yawfb.hold_last if mode!='spin' else None,spin=yawfb.spin_last if mode=='spin' else None))+"\n")
+                                                      ab_phase=ab_phase,yaw=st,hold=yawfb.hold_last if mode!='spin' else None,spin=yawfb.spin_last if mode=='spin' else None))+"\n")
                         wire_targets=[[row[0]+offsets[i],row[1],row[2],row[3]*wheel_sign[i]] for i,row in enumerate(targets)]
                         seq+=1;link.cycle(boot,epoch,seq,wire_targets)
                         if bits&2 and not armed:
