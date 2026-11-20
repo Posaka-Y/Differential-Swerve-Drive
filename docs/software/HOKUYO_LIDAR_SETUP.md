@@ -51,6 +51,8 @@ systemd-run --user --unit=hokuyo-lidar-viewer --working-directory="$PWD" \
 
 終了は `systemctl --user stop hokuyo-lidar-viewer hokuyo-ros-driver`。実機では `/scan` が約39.9 Hz、1,081点/スキャン、frame `laser` でビューアに届くことを確認した。
 
+地図照合やXY軌跡表示との接続は[ROS 2自己位置推定とXY軌跡表示](ROS2_LOCALIZATION_AND_TRAJECTORY.md)を参照。
+
 ## 旧ROSワークスペースのRViz表示
 
 以下は2026-07-12に使用した `urg_node2_nl` 構成の記録。現在のmini PCではこのワークスペースは確認できていない。
