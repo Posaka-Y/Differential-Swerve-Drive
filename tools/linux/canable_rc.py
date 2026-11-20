@@ -743,7 +743,8 @@ def main():
                             tracking=False
                         log.write(json.dumps(dict(t=tick,input=dict(lx=round(snap.left_x,3),rx=round(snap.right_x,3),ry=round(snap.right_y,3),deadman=bool(snap.deadman)),mode=mode,pending=drive_mode.pending))+"\n")
                         dt=min(.03,max(.001,tick-last_step))
-                        pose=feed.latest(tick) if feed else None
+                        if not auto_straight:
+                            pose=feed.latest(tick) if feed else None
                         slowest=min(abs(feedback[2+u]) for u in a.units)
                         if mode=='spin':
                             spin_rpm=spin_reference_rpm(
@@ -783,6 +784,8 @@ def main():
                                     angle = -90.0
                                     if any(abs(math.remainder(feedback[u - 1] - angle, 360)) > 5 for u in a.units):
                                         wheel = 0.0
+                                elif auto_straight and moving:
+                                    angle = auto_straight.lateral_steer_deg(pose, direction)
                                 if roundtrip:
                                     motion=direction if moving else 0
                                     if motion!=roundtrip_motion:
@@ -796,7 +799,8 @@ def main():
                                 if straight and yawfb.status()['hold_disabled']:
                                     raise RuntimeError('Straight heading diverged by 10 degrees')
                                 if straight:
-                                    yawfb.hold_last.update(reference_rpm=wheel, applied_yaw_rpm=yaw_rpm)
+                                    yawfb.hold_last.update(reference_rpm=wheel, applied_yaw_rpm=yaw_rpm,
+                                                           lateral_steer_deg=angle if not a.auto_position_right else 0.0)
                                 if a.central_v2 and not straight:
                                     targets=bridge.parallel(wheel,angle,tracking,a.units,feedback,dt)
                                 else:

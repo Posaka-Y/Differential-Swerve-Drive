@@ -58,6 +58,9 @@ def load_plan(path, limits):
             raise ValueError(f'trial {k}: wheel_rpm must be in [5, {limits.max_rpm}]')
         if not isinstance(leg, (int, float)) or not limits.min_leg_m <= leg <= 1.5:
             raise ValueError(f'trial {k}: leg_m must be in [{limits.min_leg_m}, 1.5]')
+        lateral_kp = t.get("lateral_kp_deg_per_m", 0.0)
+        if not isinstance(lateral_kp, (int, float)) or not 0 <= lateral_kp <= 250:
+            raise ValueError(f"trial {k}: lateral_kp_deg_per_m must be in [0, 250]")
         h = t.get('hold') or {}
         for key in ('kp', 'ki', 'max_ratio', 'tau_s'):
             if not isinstance(h.get(key), (int, float)):
@@ -132,6 +135,14 @@ class AutoStraight:
             raise GuardStop(f'obstacle in travel direction at {clear:.3f} m' if self.position_right
                             else f'obstacle ahead at {clear:.3f} m')
 
+    def lateral_steer_deg(self, pose, direction):
+        """Wheel heading offset toward the fixed start line in either travel direction."""
+        kp = self.trial.get('lateral_kp_deg_per_m', 0.0)
+        if kp == 0.0:
+            return 0.0
+        _, lateral, _ = body_offset(self.origin, pose)
+        return max(-6.0, min(6.0, -direction * kp * lateral))
+
     def check_pose(self, pose):
         along, lateral, dyaw = body_offset(self.origin, pose)
         if self.position_right:
@@ -189,7 +200,8 @@ class AutoStraight:
             if self.leg_m < self.lim.min_leg_m:
                 raise GuardStop(f'free path too short: {free:.3f} m (forward return {clear} m)')
             self.event('auto_trial_start', trial=self.k, trial_name=self.trial['name'], wheel_rpm=self.trial['wheel_rpm'],
-                       leg_m=round(self.leg_m, 4), planned_leg_m=self.trial['leg_m'], forward_clear_m=clear, hold=h)
+                       leg_m=round(self.leg_m, 4), planned_leg_m=self.trial['leg_m'], forward_clear_m=clear, hold=h,
+                       lateral_kp_deg_per_m=self.trial.get('lateral_kp_deg_per_m', 0.0))
             self._start_leg('out', tick)
             return replace(neutral, deadman=True), 0.0
         # The operation controller requires a fresh neutral R1 sample before motion.

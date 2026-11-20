@@ -30,7 +30,7 @@ def trial_rows(rundir):
         t1 = starts[i + 1]['t_rel'] if i + 1 < len(starts) else float('inf')
         legs = [g for g in segs if t0 is not None and t0 - 0.5 <= g['t0'] < t1]
         row = dict(trial=st['trial'], name=st.get('trial_name'), wheel_rpm=st['wheel_rpm'], leg_m=st['leg_m'],
-                   hold=st['hold'], legs=[], flags=[])
+                   hold=st['hold'], lateral_kp_deg_per_m=st.get('lateral_kp_deg_per_m', 0.0), legs=[], flags=[])
         for g in legs[:2]:
             lid = (g.get('lidar') or {}).get('wall0')
             body = g.get('body') or {}
@@ -90,6 +90,9 @@ def propose(rows):
         reasons.append('residual yaw > 0.3 deg -> ki x1.3')
     nxt = [dict(name=f'{best["name"]}-repeat', wheel_rpm=best['wheel_rpm'], leg_m=best['leg_m'], hold=best['hold']),
            dict(name=f'{best["name"]}-next', wheel_rpm=best['wheel_rpm'], leg_m=best['leg_m'], hold=h)]
+    if best.get('lateral_kp_deg_per_m'):
+        for trial in nxt:
+            trial['lateral_kp_deg_per_m'] = best['lateral_kp_deg_per_m']
     return dict(dwell_s=3.0, trials=nxt, based_on=best['name']), '; '.join(reasons)
 
 

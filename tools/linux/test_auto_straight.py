@@ -75,6 +75,17 @@ class Sim:
 
 
 class AutoStraightTest(unittest.TestCase):
+    def test_lateral_steering_corrects_left_error_in_both_directions(self):
+        sim = Sim()
+        sim.auto.origin = (0.1, 0.2, 90.0)
+        sim.lateral = 0.02
+        self.assertEqual(sim.auto.lateral_steer_deg(sim.pose(), 1), 0.0)
+        sim.auto.trial['lateral_kp_deg_per_m'] = 150
+        self.assertAlmostEqual(sim.auto.lateral_steer_deg(sim.pose(), 1), -3.0)
+        self.assertAlmostEqual(sim.auto.lateral_steer_deg(sim.pose(), -1), 3.0)
+        sim.lateral = 0.075
+        self.assertEqual(sim.auto.lateral_steer_deg(sim.pose(), 1), -6.0)
+
     def test_position_right_stops_after_one_leg(self):
         sim = Sim(plan=dict(dwell_s=2, trials=[PLAN['trials'][0]]))
         sim.auto = AutoStraight(sim.plan, sim.lim, lambda *g: sim.gains.append(g),
