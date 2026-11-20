@@ -193,6 +193,25 @@ int main() {
         assert(!rc_parallel_yaw_targets(b, wheel, 0, NAN, tangent, 1, 7, f, .01f, ob));
         rc_destroy(b);
     }
+    // Heading hold slowly varying yaw must not make the steer reference hunt (ground 3.5 Hz).
+    {
+        const float tangent[3] = {330, 210, 90};
+        void *b = rc_create(1); rc_seed(b, zero3);
+        float f[6] = {0, 0, 0, 0, 0, 0}, o[12];
+        double sum = 0, sum2 = 0; int n = 0;
+        for (int i = 0; i < 1500; ++i) {
+            const float yaw = 1.8f * std::sin(2 * 3.14159265f * .07f * i * .01f) + .02f * ((i * 7919) % 11 - 5) / 5.0f;
+            // Like the ground run: held (track=0, wheel 0) first, then travel starts with a
+            // ~1 rpm yaw offset already present (a 3-5deg step into a slowly moving destination).
+            const bool go = i >= 100;
+            assert(rc_parallel_yaw_targets(b, go ? 18.2f : 0.0f, 0, 1.1f + yaw, tangent, go, 7, f, .0133f, o));
+            for (int j = 0; j < 3; ++j) { f[j] = o[4 * j]; f[j + 3] = o[4 * j + 3]; }
+            if (i > 300) { sum += o[1]; sum2 += o[1] * o[1]; ++n; }
+        }
+        const double m = sum / n;
+        assert(std::sqrt(sum2 / n - m * m) < 3.0);    // was ~23deg/s on the ground (bang-bang only)
+        rc_destroy(b);
+    }
     std::puts("canable_rc_bridge_test PASS: steer+travel together, synchronized taper, 30deg stop, wrap, twist projection, mutual parallelism, slowest-wheel sync, in-place spin, heading-hold yaw correction");
     return 0;
 }

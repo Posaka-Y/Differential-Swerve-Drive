@@ -20,9 +20,13 @@ constexpr float kSyncLeadRpm=80.0f;
 // High-response RC profile (2026-11-16 user: 3-4x). Unit FW guards are 2x these.
 constexpr float kSteerRateDps=270.0f, kSteerAccelDps2=1440.0f, kSteerJerkDps3=20000.0f;
 constexpr float kWheelAccelRpmPerS=1000.0f;
+constexpr float kSteerTrackingOmega=15.0f;
 SteerTrajectoryConfig rc_steer_config(){
     auto cfg=default_steer_trajectory_config();cfg.max_rate_deg_per_s=kSteerRateDps;
     cfg.max_accel_deg_per_s2=cfg.max_decel_deg_per_s2=kSteerAccelDps2;cfg.max_jerk_deg_per_s3=kSteerJerkDps3;
+    // Linear tracking near the destination: heading hold moves the parallel
+    // destinations slowly; bang-bang alone hunted at 3.5 Hz (ground 2026-11-20).
+    cfg.tracking_omega_rad_s=kSteerTrackingOmega;
     return cfg;
 }
 // Wheel scale from how far a unit lags its *current* trajectory reference

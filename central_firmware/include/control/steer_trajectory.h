@@ -9,6 +9,11 @@ struct SteerTrajectoryConfig {
     float max_decel_deg_per_s2;
     float max_jerk_deg_per_s3;
     float terminal_snap_max_error_deg;
+    /* Small-error linear tracking (critically damped, destination-rate FF).
+     * 0 = disabled: the time-optimal bang-bang law only (original behavior).
+     * The bang-bang law alone limit-cycles at ~accel/jerk around a slowly
+     * moving destination (2026-11-20 ground heading hold: 3.5 Hz, +-1.3deg). */
+    float tracking_omega_rad_s;
 };
 
 struct SteerTrajectoryState {
@@ -16,6 +21,10 @@ struct SteerTrajectoryState {
     float rate_deg_per_s;
     float accel_deg_per_s2;
     bool initialized;
+    /* Destination-rate estimate for linear tracking (low-passed, reset on reset). */
+    float previous_destination_deg;
+    float destination_rate_deg_per_s;
+    bool has_previous_destination;
 };
 
 SteerTrajectoryConfig default_steer_trajectory_config();

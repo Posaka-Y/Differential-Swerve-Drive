@@ -300,6 +300,85 @@ void test_jerk_limited_steer_trajectory()
                 "invalid profile must hold its current position");
 }
 
+
+// 2026-11-20 ground: heading hold moved the parallel destination slowly and the
+// bang-bang law hunted at ~accel/jerk (3.5 Hz). Linear tracking must remove the
+// hunt and leave every step / sweep response of the RC profile unchanged.
+void test_steer_tracking_slow_destination()
+{
+    SteerTrajectoryConfig base = default_steer_trajectory_config();
+    base.max_rate_deg_per_s = 270.0f;
+    base.max_accel_deg_per_s2 = base.max_decel_deg_per_s2 = 1440.0f;
+    base.max_jerk_deg_per_s3 = 20000.0f;
+    SteerTrajectoryConfig tracking = base;
+    tracking.tracking_omega_rad_s = 15.0f;   // RC profile (canable_rc_bridge kSteerTrackingOmega)
+    float stds[2];
+    const SteerTrajectoryConfig configs[2] = {base, tracking};
+    for (int c = 0; c < 2; ++c) {
+        SteerTrajectoryState s;
+        reset_steer_trajectory(&s, 0.0f);
+        double sum = 0, sum2 = 0;
+        int n = 0;
+        for (int i = 0; i < 1500; ++i) {
+            const float t = i * 0.01f;
+            const float dest = 3.0f * sinf(2.0f * 3.14159265f * 0.07f * t) +
+                0.004f * static_cast<float>((i * 7919) % 11 - 5);
+            for (int k = 0; k < 2; ++k) {
+                expect_true(advance_steer_trajectory(configs[c], dest, 0.005f, &s), "tracking step");
+            }
+            if (i > 200) { sum += s.rate_deg_per_s; sum2 += s.rate_deg_per_s * s.rate_deg_per_s; ++n; }
+        }
+        const double mean = sum / n;
+        stds[c] = static_cast<float>(sqrt(sum2 / n - mean * mean));
+    }
+    expect_true(stds[0] > 15.0f, "bang-bang alone hunts around a slow destination (regression baseline)");
+    expect_true(stds[1] < 2.0f, "linear tracking follows a slow destination without hunting");
+    // Steps and a stick sweep: identical to the bang-bang profile, limits obeyed.
+    const float targets[] = {0.5f, 2.0f, 5.0f, 10.0f, 30.0f, 90.0f, -45.0f};
+    for (unsigned int k = 0; k < sizeof(targets) / sizeof(targets[0]); ++k) {
+        SteerTrajectoryState a, b;
+        reset_steer_trajectory(&a, 0.0f);
+        reset_steer_trajectory(&b, 0.0f);
+        float largest_jerk = 0, t95[2] = {-1, -1}, over[2] = {0, 0};
+        const float target = targets[k], sign = target > 0 ? 1.0f : -1.0f;
+        bool done = false;
+        for (int i = 0; i < 400; ++i) {
+            const float previous = b.accel_deg_per_s2;
+            advance_steer_trajectory(base, target, 0.005f, &a);
+            advance_steer_trajectory(tracking, target, 0.005f, &b);
+            const SteerTrajectoryState *st[2] = {&a, &b};
+            for (int c = 0; c < 2; ++c) {
+                const float e = fabsf(target - st[c]->position_unwrapped_deg);
+                if (t95[c] < 0 && e <= 0.05f * fabsf(target)) t95[c] = (i + 1) * 0.005f;
+                const float o = sign * (st[c]->position_unwrapped_deg - target);
+                if (o > over[c]) over[c] = o;
+            }
+            const float j = fabsf(b.accel_deg_per_s2 - previous) / 0.005f;
+            if (j > largest_jerk) largest_jerk = j;
+            expect_true(fabsf(b.rate_deg_per_s) <= tracking.max_rate_deg_per_s + 1e-3f, "rate limit");
+            if (steer_trajectory_complete(b, target)) done = true;
+        }
+        if (fabsf(target) >= 5.0f) {
+            expect_true(t95[1] > 0 && fabsf(t95[1] - t95[0]) <= 0.02f, "tracking keeps the bang-bang step time");
+        } else {
+            // Small steps are handled linearly: slower (<0.35s) but without overshoot.
+            expect_true(t95[1] > 0 && t95[1] <= 0.35f && over[1] <= 0.01f, "small step: linear, no overshoot");
+        }
+        expect_true(over[1] <= over[0] + 0.05f, "tracking adds no overshoot");
+        expect_true(largest_jerk <= tracking.max_jerk_deg_per_s3 + 1.0f, "tracking obeys jerk limit");
+        expect_true(done, "tracking settles exactly within two seconds");
+    }
+    SteerTrajectoryState s;
+    reset_steer_trajectory(&s, 0.0f);
+    for (int i = 0; i < 300; ++i) {
+        const float dest = fminf(60.0f, 120.0f * i * 0.01f);
+        for (int k = 0; k < 2; ++k) advance_steer_trajectory(tracking, dest, 0.005f, &s);
+    }
+    expect_true(steer_trajectory_complete(s, 60.0f), "stick sweep settles at the end (no regime hunting)");
+    SteerTrajectoryConfig bad = tracking;
+    bad.tracking_omega_rad_s = -1.0f;
+    expect_true(!advance_steer_trajectory(bad, 1.0f, 0.005f, &s), "negative tracking omega is rejected");
+}
 }  // namespace
 
 int main()
@@ -311,6 +390,7 @@ int main()
     test_common_desaturation();
     test_settlement_tracker();
     test_jerk_limited_steer_trajectory();
+    test_steer_tracking_slow_destination();
     if (failures != 0) {
         fprintf(stderr, "swerve_coordinator_test: %d failure(s)\n", failures);
         return EXIT_FAILURE;
