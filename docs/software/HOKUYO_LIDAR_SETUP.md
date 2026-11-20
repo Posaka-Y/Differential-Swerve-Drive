@@ -1,8 +1,34 @@
 # Hokuyo USB LiDAR 設定・表示手順
 
-最終確認日: 2026-07-12
+最終確認日: 2026-11-20（USBビューア実機確認。下段のRViz構成は2026-07-12の記録）
 
-mini PCにUSB接続したHokuyo URGシリーズをROS 2 Humbleで使い、RVizで2D走査を表示するための引き継ぎ情報。
+## mini PCの2Dスキャンビューア
+
+リポジトリのルートで実行する。USBモードはPython 3と既存の `pyserial`（`tools/linux/requirements.txt`）を使用する。
+
+```bash
+python3 tools/linux/lidar_viewer.py
+```
+
+同じ端末のブラウザで [http://127.0.0.1:8766/](http://127.0.0.1:8766/) を開く。
+LiDARを原点に、上が前方、左が左方向。表示半径、一時停止、入力周波数、表示点数、正面距離を確認できる。一時停止は画面の固定で、測距は継続する。終了は端末で Ctrl+C。USBモードは測距停止の応答を確認してポートを閉じる。入力が1秒途切れるとライブ画面から古い点を消す。USB切断後は再接続してビューアを再起動する。
+
+### ROS 2へ移行する
+
+北陽電機の[公式ドライバの日本語README](https://github.com/Hokuyo-aut/urg_node2/blob/main/README_ja.md)にはUTM-30LXとHumbleが動作確認済みとして載っている。公式 `urg_node2` のUSB設定では、`config/params_serial.yaml` に下記の永続パスを指定し、launchでそのファイルを選ぶ。 `serial_baud: 115200`、`frame_id: laser`、`publish_multiecho: false` で `/scan` を配信する。ビューアのUSBモードを終了してからドライバを起動する。
+
+ROS 2 Humbleとドライバのワークスペースをsourceした端末で、`/scan` の受信とビューアを確認する。
+
+```bash
+ros2 topic echo /scan --qos-reliability best_effort --once
+python3 tools/linux/lidar_viewer.py --source ros --topic /scan
+```
+
+ROSモードは `rclpy` と `sensor_msgs` を利用する。ビューアは `LaserScan` をSensor Data QoSで購読し、受信したフレーム内で角度をrad、距離をmとして描画する。無効な距離は描画から除外する。ROS側で接続済みなら同時にRVizでも `LaserScan` として確認できる。ビューアのROS購読は現mini PCで未実機検証。
+
+## 旧ROSワークスペースのRViz表示
+
+以下は2026-07-12に使用した `urg_node2_nl` 構成の記録。現在のmini PCではこのワークスペースは確認できていない。
 
 ## 確認済み構成
 
