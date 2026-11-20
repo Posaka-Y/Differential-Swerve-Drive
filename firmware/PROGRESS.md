@@ -3871,3 +3871,4 @@ Host15テストPASS（正面120/0/-120、左右共通body角、120deg配列・ID
 - ユーザー「自己位置推定の1m信用度テストをしたい」→ラジコン走行で実施、ツールを先に作る（中央V2 USBはCodex作業中）。
 - `tools/linux/odom_capture.py`（中央V2 USBの全ODOMレコードをJSONLへ、受信専用）、`OdomFeed.on_record` とrunnerログへの `odom_rec` 記録、`tools/linux/odom_leg_analysis.py`（停止区間規則を事前固定: 全輪±2count・2s以上、両端0.2s除外の中央値、300mm未満は統合。区間始点の機体座標での変位、距離誤差、yaw変化、直線からの最大ずれ、往復後の原点誤差、生countからの輪だけの推定との比較）。手順書 `docs/testing/ODOMETRY_1M_TRUST_TEST.md`。
 - 試験 `test_odom_leg_analysis.py`（合成ログ: +1%尺度の検出、30deg姿勢でも機体座標で評価、微調整の統合、1s停止は端点にしない、経路の膨らみ、世代変化の拒否、輪のみ純旋回の幾何）、`scripts/check.sh` 全PASS。実機記録なし。
+- 2026-11-20 中央V2 USBの浮上3輪RCランナーを追加。Claudeのyaw coreを実機ODOM poseでシャドー評価し、補正を車輪指令に適用しない。励磁OFFで3輪100周期・ODOM復号エラー0、浮上実回転とR1解除試験を完了。解除後の最遅実測1 rpm未満は304 ms、全輪最後0 rpm、20 rpm指令に対して実測最大約36 rpm。中央V2は通常監視版へ復元・励磁OFF。駆動FWや原点は変更なし。詳細は中央V2作業ブランチのfirmware/PROGRESS.md、個体ログはGit外。

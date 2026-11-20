@@ -135,3 +135,14 @@ wallとCPUの差だけでUSB/OS待ち等の根本原因を断定しない。JSON
 - **符号の安全確認:** 旋回モデルの内外が逆なら回転方向が逆＝両ループが正帰還になるため、最初の旋回（≥60rpm、実回転≥15deg/s、0.3s）で符号を確認するまで両ループOFF。確認済みの符号は `--odom-yaw-sign ±1` で渡せ、その場合も逆向きを0.3s観測したらセッション中OFF。イベントはconsole/JSONLへ出力、毎周期のodom値・age・ループ状態もJSONLに記録。
 - 検証範囲: C++/Pythonのhost試験とyaw模擬プラント（4deg/sドリフト除去、逆符号で25deg以内に停止、遅延150msでも行き過ぎ<1deg）。実機走行は未実施。駆動CAN（CANable）と中央V2 USBを同時に使う構成が前提。
 - 2026-11-20追記（共通core化）: 上記の制御則はPython実装から共通C++ core `central_firmware/src/control/yaw_feedback.{h,cpp}` へ移し、`odom_feedback.YawFeedback` はbridge（`rc_yaw_*` C ABI）のctypes wrapperのみ。ゲイン・閾値はcoreの `default_yaw_feedback_config()` が正本。中央V2（G474）ファームから同じcoreを呼ぶ前提で、Cortex-M4F（-Os、no exceptions/RTTI、-Wdouble-promotion）で警告なし約1.2KB。駆動が中央V2経由へ移行したらrunnerの `Link`/`OdomFeed` の2本立ては1本へ統合する。
+
+### 中央V2 USBでの3輪浮上試験
+
+中央V2に `CENTRAL_V2_RC_BENCH` を書き込んだときは、mini PCから次のように既存RCランナーを使えます。
+
+```sh
+.venv/bin/python tools/linux/canable_rc.py --central-v2 --run --units 1 2 3 \
+  --tag 4b498a81 --seconds 19 --output .local/firmware/float-rc.jsonl
+```
+
+J301の駆動指令とJ401のODOM pose監視を同じUSBで扱います。3輪分の軌道とCOMMITを一括転送し、既存のDualSense中立・Options・R1・CAN期限判定を使用します。車輪指令は20 rpm上限、1回最大20秒です。yaw補正はログに出力されます。浮上時は車体yawの符号確認と、補正を適用する試験を行いません。

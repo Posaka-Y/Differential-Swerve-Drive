@@ -20,6 +20,7 @@ from can.interfaces.slcan import slcanBus
 from dualsense_control import ControlConfig, DualSenseMapper, DualSenseReader, response_curve
 from rc_timing import TimingTrace, TimedLog, AsyncWriter
 from odom_feedback import OdomFeed, YawFeedback
+from central_v2_rc import CentralV2Bus
 
 ROOT = Path(__file__).resolve().parents[2]
 STATE = struct.Struct('<QQQIIIiiiiiHHI')
@@ -210,12 +211,20 @@ class BufferedSlcanBus(slcanBus):
             elif deadline is not None and time.monotonic()>=deadline:return None
 
 class Link:
-    def __init__(self, port, units, tag, log):
-        timing=can.BitTimingFd.from_sample_point(f_clock=80000000,nom_bitrate=1000000,nom_sample_point=80,data_bitrate=2000000,data_sample_point=75)
-        self.bus=BufferedSlcanBus(channel=port,timing=timing,sleep_after_open=.1,timeout=.001)
-        self.bus.close();self.bus._write('A0');self.bus._write('M0');self.bus.open()
+    central_v2 = False
+
+    def __init__(self, port, units, tag, log, *, central_v2=False):
+        self.central_v2 = central_v2
+        self.hb,self.hb_limit=reserve_subscription_counter()
+        self.at=0
+        if central_v2:
+            self.bus=CentralV2Bus(port,self.hb)
+        else:
+            timing=can.BitTimingFd.from_sample_point(f_clock=80000000,nom_bitrate=1000000,nom_sample_point=80,data_bitrate=2000000,data_sample_point=75)
+            self.bus=BufferedSlcanBus(channel=port,timing=timing,sleep_after_open=.1,timeout=.001)
+            self.bus.close();self.bus._write('A0');self.bus._write('M0');self.bus.open()
         self.units=units;self.tag=int(tag,16);self.log=log;self.can_health={}
-        self.watch=ApplyWatch();self.session=None;self.states={};self.hello={};self.ready={};self.boots={};self.hb,self.hb_limit=reserve_subscription_counter();self.at=0
+        self.watch=ApplyWatch();self.session=None;self.states={};self.hello={};self.ready={};self.boots={}
     def send(self, ident, data):
         self.bus.send(frame(ident,data),timeout=.02)
         self.log.write(json.dumps(dict(t=time.monotonic(),tx_id=hex(ident),data=bytes(data).hex()))+'\n')
@@ -227,7 +236,7 @@ class Link:
         until=time.monotonic()+wait
         for _ in range(1000):
             now=time.monotonic()
-            if now-self.at>=.05:
+            if not self.central_v2 and now-self.at>=.05:
                 self.hb+=1
                 if self.hb>=self.hb_limit:raise RuntimeError('Subscription counter exhausted')
                 for u in self.units:self.send(0x6a0+u,b'JG1\x01'+struct.pack('<I',self.hb))
@@ -315,8 +324,14 @@ class Link:
             if not all(math.isfinite(x) for x in (a,rate,accel,wheel)):raise RuntimeError('Nonfinite target')
             values=[round(x*1000) for x in (a,rate,accel,wheel)]
             packets.append((0x230+u,struct.pack('<QQIIiiiiiI',boot,epoch,sequence,20000,*values,0,0)))
-        for ident,data in packets:self.send(ident,data)
-        self.send(0x021,struct.pack('<QQII',boot,epoch,sequence,int(time.monotonic()*1e6)&0xffffffff))
+        packets.append((0x021,struct.pack('<QQII',boot,epoch,sequence,int(time.monotonic()*1e6)&0xffffffff)))
+        if self.central_v2:
+            self.bus.cycle(packets)
+            sent=time.monotonic()
+            for ident,data in packets:
+                self.log.write(json.dumps(dict(t=sent,tx_id=hex(ident),data=data.hex()))+"\n")
+        else:
+            for ident,data in packets:self.send(ident,data)
         now=time.monotonic();self.watch.record_sent(sequence,now);self.watch.check(self.units,now)
 
 def front_posture(data):
@@ -372,6 +387,7 @@ def load_alignment(path, units):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--central-v2',action='store_true',help='Use Central V2 USB float-test bridge; yaw correction is logged only')
     p.add_argument('--port');p.add_argument('--units',nargs='+',type=int,choices=(1,2,3),default=[3]);p.add_argument('--tag',required=True)
     p.add_argument('--run',action='store_true');p.add_argument('--external-power-bench',action='store_true')
     p.add_argument('--seconds',type=float,default=0);p.add_argument('--output',required=True)
@@ -384,16 +400,22 @@ def main():
     if a.timing_output and Path(a.timing_output).exists():p.error('Timing output already exists')
     if a.timing_output and Path(a.timing_output).resolve()==Path(a.output).resolve():p.error('Timing and CAN outputs must differ')
     if a.timing_output:Path(a.timing_output).parent.mkdir(parents=True,exist_ok=True)
-    if a.run and not a.external_power_bench:p.error('--run requires explicit --external-power-bench')
+    if a.run and not (a.external_power_bench or a.central_v2):p.error('--run requires --external-power-bench or --central-v2')
+    if a.central_v2 and (a.external_power_bench or a.odom_port):
+        p.error('--central-v2 uses one USB connection and its own power control')
+    if a.central_v2 and a.run and not 0 < a.seconds <= 20:
+        p.error('Central V2 powered float test requires --seconds in (0, 20]')
     if len(a.units)!=len(set(a.units)):p.error('Duplicate unit')
-    port=a.port or str(next(Path('/dev/serial/by-id').glob('*CANable*')))
+    if a.central_v2 and a.run and a.units != [1,2,3]:p.error('Central V2 float test requires --units 1 2 3')
+    port=a.port or str(next(Path('/dev/serial/by-id').glob('*Central_V2*' if a.central_v2 else '*CANable*')))
     path=Path(a.output);path.parent.mkdir(parents=True,exist_ok=True)
     offsets,wheel_sign=load_alignment(a.alignment,a.units) if a.run else ([0.0]*3,[1]*3)
     headings=spin_headings(json.loads(Path(a.alignment).read_text())) if a.run else [90.0]*3
     drive_mode=DriveMode()
     feed=None;yawfb=None;odom_events=set()
-    if a.odom_feedback:
+    if a.odom_feedback and not a.central_v2:
         feed=OdomFeed(a.odom_port or str(next(Path('/dev/serial/by-id').glob('*Central_V2*'))));yawfb=YawFeedback(a.odom_yaw_sign)
+    if a.central_v2:yawfb=YawFeedback()
     reader=PolledReader();limiter=SpeedLimiter();boot=next_boot();bridge=Bridge(boot)
     trace=TimingTrace() if a.timing_output else None
     console=AsyncWriter(sys.stdout,flush_each=True)
@@ -414,12 +436,40 @@ def main():
             # (tools/linux/odom_leg_analysis.py). AsyncWriter is a thread-safe queue.
             if feed:feed.on_record=lambda r:writer.write(json.dumps(dict(odom_rec=r))+"\n")
             if trace:log=TimedLog(log,trace)
-            link=Link(port,a.units,a.tag,log)
+            link=Link(port,a.units,a.tag,log,central_v2=a.central_v2)
+            if a.central_v2:
+                feed=link.bus
+                feed.on_record=lambda r:writer.write(json.dumps(dict(odom_rec=r))+"\n")
             if trace:trace.instrument_link(link)
             try:
+                if a.central_v2 and a.run:
+                    deadline=time.monotonic()+3
+                    while time.monotonic()<deadline:
+                        link.poll(.002)
+                        snapshot=reader.snapshot()
+                        if (snapshot.connected and snapshot.neutral and not snapshot.deadman and
+                            not snapshot.options and not snapshot.circle and
+                            link.bus.safe(time.monotonic()) and link.bus.status["motor_en"]==0):
+                            link.bus.command("power")
+                            break
+                        time.sleep(.005)
+                    else:
+                        raise RuntimeError("Central V2 or controller is not ready at neutral")
+                    started=time.monotonic()
+                power_seen=False
                 while not a.seconds or time.monotonic()-started<a.seconds:
                     tick=time.monotonic();link.poll(.002);snap=reader.snapshot();healthy=link.healthy()
+                    estop_ok=True
+                    if a.central_v2:
+                        tick=time.monotonic()
+                        estop_ok=link.bus.safe(tick)
+                        motor_en=bool(link.bus.status and link.bus.status["motor_en"])
+                        power_seen=power_seen or motor_en
+                        healthy=healthy and motor_en
+                        if a.run and (not snap.connected or not estop_ok or (power_seen and not motor_en)):
+                            raise RuntimeError("Central V2 power, E-stop or controller lost")
                     old_percent=limiter.percent;speed_scale=limiter.update(snap.connected,snap.dpad_x)
+                    if a.central_v2:speed_scale=min(speed_scale,20.0/WHEEL_MAX_RPM)
                     if limiter.percent!=old_percent:
                         event=dict(event="speed_limit",percent=limiter.percent,wheel_limit_rpm=round(WHEEL_MAX_RPM*speed_scale))
                         emit(json.dumps(event),flush=True);log.write(json.dumps(event)+"\n")
@@ -432,7 +482,7 @@ def main():
                     if stationary:
                         if stopped_since is None:stopped_since=tick
                     else:stopped_since=None
-                    health=(1|4|8)|(2|16 if healthy else 0)|(32 if stopped_since is not None and tick-stopped_since>=.1 else 0)
+                    health=((1 if estop_ok else 0)|4|8)|(2|16 if healthy else 0)|(32 if stopped_since is not None and tick-stopped_since>=.1 else 0)
                     bits,new_epoch,state,reason=bridge.policy(int(tick*1000)&0xffffffff,sample,age,buttons,health,prepared)
                     if bits&8:
                         epoch=new_epoch;prepared=0;armed=False;seq=0;steering_started=False
@@ -463,7 +513,11 @@ def main():
                             spin_rpm=-snap.right_x*WHEEL_MAX_RPM*speed_scale if go else 0.0  # small Y ignored while spinning
                             applied=spin_rpm
                             if feed:
-                                yawfb.hold_release();applied=yawfb.spin(dt,spin_rpm,slowest,pose);yawfb.sign_update(tick,applied,slowest,pose)
+                                yawfb.hold_release()
+                                correction=yawfb.spin(dt,spin_rpm,slowest,pose)
+                                if not a.central_v2:
+                                    applied=correction
+                                    yawfb.sign_update(tick,applied,slowest,pose)
                             targets=bridge.spin(applied,headings,tracking,a.units,feedback,dt)
                         else:
                             # While a spin request is pending, do not travel on the Y component.
@@ -471,7 +525,10 @@ def main():
                             angle=-snap.left_x*90.0
                             if feed:
                                 yaw_rpm=yawfb.hold(tick,dt,wheel,pose)
-                                targets=bridge.parallel_yaw(wheel,angle,yaw_rpm,headings,tracking,a.units,feedback,dt)
+                                if a.central_v2:
+                                    targets=bridge.parallel(wheel,angle,tracking,a.units,feedback,dt)
+                                else:
+                                    targets=bridge.parallel_yaw(wheel,angle,yaw_rpm,headings,tracking,a.units,feedback,dt)
                             else:targets=bridge.parallel(wheel,angle,tracking,a.units,feedback,dt)
                         if feed:
                             st=yawfb.status()
@@ -502,7 +559,7 @@ def main():
                 writer.close()
     finally:
         reader.stop();bridge.close();console.close()
-        if feed:feed.stop()
+        if feed and not a.central_v2:feed.stop()
         if yawfb:yawfb.close()
         if trace:trace.save(a.timing_output)
 
