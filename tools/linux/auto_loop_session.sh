@@ -16,6 +16,8 @@ name=$2
 front_stop=${3:-0.60}
 rpm_cap=${4:-40}
 port=47811
+positioning=()
+if [[ ${AUTO_POSITION_RIGHT:-0} == 1 ]]; then positioning=(--auto-position-right); fi
 stamp=$(date +%Y%m%d-%H%M%S)
 dir=.local/auto-loop/${stamp}_${name}
 mkdir -p "$dir/dry"
@@ -38,7 +40,7 @@ echo "== robot ready: press Options to energize (Circle = stop, E-stop always in
 set +e
 (cd tools/linux && ../../.venv/bin/python canable_rc.py --central-v2 --run --units 1 2 3 --tag 4b498a81 \
     --central-v2-wheel-rpm "$rpm_cap" --odom-yaw-sign -1 --auto-plan "../../$dir/plan.json" \
-    --guard-udp $port --front-stop-m "$front_stop" --output "../../$dir/roundtrip.jsonl")
+    "${positioning[@]}" --guard-udp $port --front-stop-m "$front_stop" --output "../../$dir/roundtrip.jsonl")
 runner_exit=$?
 set -e
 cleanup

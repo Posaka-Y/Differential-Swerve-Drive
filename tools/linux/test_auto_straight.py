@@ -75,6 +75,27 @@ class Sim:
 
 
 class AutoStraightTest(unittest.TestCase):
+    def test_position_right_stops_after_one_leg(self):
+        sim = Sim(plan=dict(dwell_s=2, trials=[PLAN['trials'][0]]))
+        sim.auto = AutoStraight(sim.plan, sim.lim, lambda *g: sim.gains.append(g),
+                                lambda name, **kw: sim.events.append((name, kw)), position_right=True)
+        sim.auto.trial['leg_m'] = 0.15
+        sim.lim.min_leg_m = 0.15
+        sim.lim.max_rpm = 10
+        sim.auto.trial['wheel_rpm'] = 10
+        for _ in range(1400):
+            sim.t += 0.01
+            guard = dict(sim.lidar(), right_clear_m=0.6)
+            out = sim.auto.update(sim.t, Snap(), sim.pose(), guard, armed=True, stationary=True)
+            if out == 'done':
+                break
+            snap, rpm = out
+            sim.lateral += snap.right_y * rpm / 1.1 * 2 * math.pi * WHEEL_RADIUS_M / 60 * 0.01
+        else:
+            self.fail('positioning did not finish')
+        self.assertAlmostEqual(sim.lateral, -0.145, places=3)
+        self.assertEqual([e['leg'] for name, e in sim.events if name == 'auto_leg_end'], ['out'])
+
     def test_completes_round_trips_and_applies_gains_per_trial(self):
         sim = Sim()
         self.assertEqual(sim.run(), 'done')

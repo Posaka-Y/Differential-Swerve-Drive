@@ -137,8 +137,10 @@ def main(argv=None):
                 fits = tracker.refit(pts)
                 fwd = path_clearance(m.angle_min, m.angle_increment, m.ranges, a.corridor_half_width, a.mount_yaw_deg, 1)
                 if udp:
+                    right_clear, _ = path_clearance(
+                        m.angle_min, m.angle_increment, m.ranges, a.corridor_half_width, a.mount_yaw_deg + 90, 1)
                     w0 = fits.get('wall0')
-                    udp.sendto(json.dumps(dict(t=t, forward_clear_m=fwd[0], forward_returns=fwd[1],
+                    udp.sendto(json.dumps(dict(t=t, forward_clear_m=fwd[0], forward_returns=fwd[1], right_clear_m=right_clear,
                                                wall0_d_m=None if w0 is None else w0['d_m'],
                                                wall0_normal_deg=None if w0 is None else w0['normal_deg'])).encode(),
                                ('127.0.0.1', a.guard_udp))

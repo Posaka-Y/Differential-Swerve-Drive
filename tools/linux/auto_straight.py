@@ -79,8 +79,10 @@ def body_offset(origin, pose):
 
 
 class AutoStraight:
-    def __init__(self, plan, limits, set_hold, event):
+    def __init__(self, plan, limits, set_hold, event, *, position_right=False):
         self.plan, self.lim, self.set_hold, self.event = plan, limits, set_hold, event
+        self.position_right = position_right
+        self.clearance_key = "right_clear_m" if position_right else "forward_clear_m"
         self.k = 0
         self.phase = 'wait_armed'
         self.since = None
@@ -123,12 +125,19 @@ class AutoStraight:
                 self.wall_d0 = d
             elif d < self.wall_d0 - self.lim.wall_approach_m:
                 raise GuardStop(f'approaching the wall: {d:.3f} m (start {self.wall_d0:.3f} m)')
-        clear = lidar.get('forward_clear_m')
+        if self.position_right and self.clearance_key not in lidar:
+            raise GuardStop('right LiDAR clearance missing')
+        clear = lidar.get(self.clearance_key)
         if moving_out and clear is not None and clear < self.lim.front_stop_m:
-            raise GuardStop(f'obstacle ahead at {clear:.3f} m')
+            raise GuardStop(f'obstacle in travel direction at {clear:.3f} m' if self.position_right
+                            else f'obstacle ahead at {clear:.3f} m')
 
     def check_pose(self, pose):
         along, lateral, dyaw = body_offset(self.origin, pose)
+        if self.position_right:
+            along, lateral = -lateral, along
+            if along < -0.02 or abs(lateral) > 0.025:
+                raise GuardStop("unexpected direction during right positioning")
         if along > (self.leg_m or 0) + self.lim.overrun_m or along < -self.lim.overrun_m:
             raise GuardStop(f'travel out of range: {along:.3f} m')
         if abs(lateral) > self.lim.lateral_m:
@@ -158,6 +167,9 @@ class AutoStraight:
             if tick - self.since < self.plan['dwell_s']:
                 return neutral, 0.0
             if self.phase == 'dwell_out':
+                if self.position_right:
+                    self.event('auto_done', trials=1)
+                    return 'done'
                 self._start_leg('back', tick)
                 return replace(neutral, deadman=True), 0.0
             if self.phase == 'dwell_back':
@@ -171,7 +183,7 @@ class AutoStraight:
                 self.event('auto_origin', x_m=self.origin[0], y_m=self.origin[1], yaw_deg=self.origin[2])
             h = self.trial['hold']
             self.set_hold(h['kp'], h['ki'], h['max_ratio'], h['tau_s'])
-            clear = lidar.get('forward_clear_m')
+            clear = lidar.get(self.clearance_key)
             free = (clear - self.lim.front_stop_m) if clear is not None else float('inf')
             self.leg_m = min(self.trial['leg_m'], free)
             if self.leg_m < self.lim.min_leg_m:

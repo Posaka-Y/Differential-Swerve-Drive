@@ -430,6 +430,7 @@ def main():
     p.add_argument('--central-v2-spin-ab',nargs='?',const='A',choices=('A','B'),help='Compare left spins with and without correction, or resume trial B')
     p.add_argument('--central-v2-spin-auto',action='store_true',help='Run both left-spin trials automatically; DualSense Circle cuts the test')
     p.add_argument('--auto-plan',help='Automatic straight round trips from a plan JSON (tools/linux/auto_straight.py); the human presses Options to energize and supervises with Circle / E-stop')
+    p.add_argument('--auto-position-right',action='store_true',help='Run a single supervised rightward positioning move')
     p.add_argument('--guard-udp',type=int,help='UDP port of lidar_wall_capture.py --guard-udp (required with --auto-plan)')
     p.add_argument('--front-stop-m',type=float,help='stop when the LiDAR corridor return ahead is nearer than this (laser to robot front + margin; required with --auto-plan)')
     p.add_argument('--central-v2-straight-leg',choices=('forward','reverse','roundtrip'),help='Straight drive with heading hold; Options enables power and Circle cuts power')
@@ -445,6 +446,9 @@ def main():
     p.add_argument('--odom-yaw-sign',type=int,choices=(1,-1),help='Spin-model to body yaw sign already verified on this robot; otherwise confirmed by the first spin')
     a=p.parse_args()
     auto = AutomaticSpinInput() if a.central_v2_spin_auto else None
+    if a.auto_position_right and (not a.auto_plan or a.central_v2_wheel_rpm > 10
+                                  or a.front_stop_m is None or a.front_stop_m < .35):
+        p.error('--auto-position-right requires --auto-plan, a wheel cap of 10 rpm or less, and a stop distance of at least 0.35 m')
     if a.auto_plan:
         if a.central_v2_straight_leg not in (None,'roundtrip'):p.error('--auto-plan uses the roundtrip straight mode')
         a.central_v2_straight_leg='roundtrip'
@@ -490,7 +494,14 @@ def main():
     auto_straight=None;guard_sock=None;guard_latest=[None]
     if a.auto_plan:
         limits=Limits(front_stop_m=a.front_stop_m,max_rpm=a.central_v2_wheel_rpm)
-        auto_straight=AutoStraight(load_plan(a.auto_plan,limits),limits,yawfb.set_hold,lambda *_a,**_k:None)
+        if a.auto_position_right:
+            limits.min_leg_m = .15
+            limits.overrun_m = .025
+        plan = load_plan(a.auto_plan, limits)
+        if a.auto_position_right and (len(plan['trials']) != 1 or plan['trials'][0]['leg_m'] != .15):
+            p.error('--auto-position-right requires exactly one 0.15 m move')
+        auto_straight=AutoStraight(plan,limits,yawfb.set_hold,lambda *_a,**_k:None,
+                                  position_right=a.auto_position_right)
         guard_sock=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);guard_sock.bind(('127.0.0.1',a.guard_udp));guard_sock.setblocking(False)
     def lidar_guard():
         while guard_sock is not None:
@@ -768,6 +779,10 @@ def main():
                                 tracking=bool(moving)
                                 wheel=direction*(auto_rpm if auto_straight else a.central_v2_wheel_rpm)/1.1 if moving else 0.0
                                 angle=0.0
+                                if a.auto_position_right:
+                                    angle = -90.0
+                                    if any(abs(math.remainder(feedback[u - 1] - angle, 360)) > 5 for u in a.units):
+                                        wheel = 0.0
                                 if roundtrip:
                                     motion=direction if moving else 0
                                     if motion!=roundtrip_motion:
@@ -777,7 +792,7 @@ def main():
                                     straight_started=True
                                     test_event('straight_motion_requested', direction=straight)
                             if feed:
-                                yaw_rpm=yawfb.hold(tick,dt,wheel,pose)
+                                yaw_rpm=0.0 if a.auto_position_right else yawfb.hold(tick,dt,wheel,pose)
                                 if straight and yawfb.status()['hold_disabled']:
                                     raise RuntimeError('Straight heading diverged by 10 degrees')
                                 if straight:
