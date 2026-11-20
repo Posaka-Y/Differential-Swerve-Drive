@@ -6,10 +6,12 @@
 /* Bus assignment per docs/electrical/CARRIER_BOARD_REQUIREMENTS.md:
  * FDCAN_BUS_CENTRAL = FDCAN1 on PA11(RX)/PA12(TX)
  * FDCAN_BUS_C620    = FDCAN2 on PB12(RX)/PB13(TX)
- * Bench only: CENTRAL FD 1/2 Mbps; C620 classic 1 Mbps. */
+ * Central V2 J401 = FDCAN3 on PA8(RX)/PA15(TX), Classic CAN 1 Mbps.
+ * Bench default: CENTRAL FD 1/2 Mbps; C620 Classic 1 Mbps. */
 typedef enum {
     FDCAN_BUS_CENTRAL = 0,
     FDCAN_BUS_C620 = 1,
+    FDCAN_BUS_CENTRAL_V2_UPPER = 2,
 } fdcan_bus_t;
 
 typedef enum {
@@ -19,6 +21,7 @@ typedef enum {
     FDCAN_MODE_INTERNAL_LOOPBACK,
     FDCAN_MODE_LISTEN_ONLY_FD,
     FDCAN_MODE_NORMAL_FD,
+    FDCAN_MODE_NORMAL_CLASSIC_ONE_SHOT,
 } fdcan_mode_t;
 
 typedef struct {

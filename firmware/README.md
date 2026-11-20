@@ -65,3 +65,5 @@ cmake --build firmware/build/central-v2-monitor --target central_v2_monitor.elf
 通常起動後、製品名 `Central V2 CAN FD Monitor` のCDCポートを開くと、フレームと500 ms周期の状態を受信します。フレームの `id` は10進、`data` は16進です。`motor_en` はPC1ピンの読戻し、`estop_n` はPC0のループ監視入力です。主接点の電気的状態は計測しません。`frames` は受信したフレーム数、`dropped` はUSBに渡せなかった数、`overrun_events` はCAN受信FIFOの喪失フラグを観測した回数です。
 
 駆動RCファームが購読待ちの場合は、`CENTRAL_V2_SUBSCRIBE_AFTER` に前回のJG1連番以上の値を指定した別ビルドで検証できます。動力OFFでCDCを開くと、起動につき1回だけ、最大10秒間、ID 1〜3宛ての固定JG1購読を100 ms周期で送ります。CANコントローラはこのビルドで通常モードになりACKを返します。PC1のLow固定、ホスト入力の破棄は共通です。
+
+ODOMの疎通確認には別ビルドで `-DCENTRAL_V2_ODOM_MONITOR=ON` を指定します。J401（FDCAN3、Classic 1 Mbps）を使用し、CDC接続から最大10秒だけOD2購読を送ります。駆動用JG1のオプションは同時に指定できません。状態行の `port` が `J401` になります。

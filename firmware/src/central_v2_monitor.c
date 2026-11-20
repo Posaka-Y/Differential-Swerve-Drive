@@ -7,7 +7,15 @@
 #include <string.h>
 
 enum { ESTOP_PIN = 0, ENABLE_PIN = 1, USB_FAULT_PIN = 2 };
-static const fdcan_bus_t drive_bus = FDCAN_BUS_C620; /* J301 uses FDCAN2. */
+#ifdef CENTRAL_V2_ODOM_MONITOR
+static const fdcan_bus_t monitor_bus = FDCAN_BUS_CENTRAL_V2_UPPER;
+#define MONITOR_REGS FDCAN3
+#define MONITOR_PORT "J401"
+#else
+static const fdcan_bus_t monitor_bus = FDCAN_BUS_C620;
+#define MONITOR_REGS FDCAN2
+#define MONITOR_PORT "J301"
+#endif
 
 static void safety_init(void)
 {
@@ -105,11 +113,15 @@ static bool report_frame(const fdcan_frame_t *frame)
     return write_line(line, end + 3);
 }
 
-#ifdef CENTRAL_V2_SUBSCRIBE_AFTER
+#if defined(CENTRAL_V2_SUBSCRIBE_AFTER) || defined(CENTRAL_V2_ODOM_MONITOR)
 /* One diagnostic window per boot, starting when a host opens CDC. */
 static void subscribe(uint32_t now)
 {
+#ifdef CENTRAL_V2_SUBSCRIBE_AFTER
     static uint32_t sequence = CENTRAL_V2_SUBSCRIBE_AFTER;
+#else
+    static uint32_t sequence;
+#endif
     static uint32_t start, last;
     static bool started, finished;
     if (finished) return;
@@ -129,6 +141,15 @@ static void subscribe(uint32_t now)
     if (now - last < 100U) return;
     last = now;
     ++sequence;
+#ifdef CENTRAL_V2_ODOM_MONITOR
+    const fdcan_frame_t request = {
+        .id = 0x6b4U, .dlc = 8,
+        .data = {'O', 'D', '2', 1, (uint8_t)sequence,
+                 (uint8_t)(sequence >> 8), (uint8_t)(sequence >> 16),
+                 (uint8_t)(sequence >> 24)},
+    };
+    (void)fdcan_send(monitor_bus, &request);
+#else
     for (uint32_t unit = 1; unit <= 3; ++unit) {
         const fdcan_frame_t request = {
             .id = 0x6a0U + unit, .dlc = 8, .fd = true, .brs = true,
@@ -136,8 +157,9 @@ static void subscribe(uint32_t now)
                      (uint8_t)(sequence >> 8), (uint8_t)(sequence >> 16),
                      (uint8_t)(sequence >> 24)},
         };
-        (void)fdcan_send(drive_bus, &request);
+        (void)fdcan_send(monitor_bus, &request);
     }
+#endif
 }
 #endif
 
@@ -145,10 +167,12 @@ int main(void)
 {
     safety_init();
     clock_init();
-#ifdef CENTRAL_V2_SUBSCRIBE_AFTER
-    const bool can_ready = fdcan_init(drive_bus, FDCAN_MODE_NORMAL_FD);
+#if defined(CENTRAL_V2_ODOM_MONITOR)
+    const bool can_ready = fdcan_init(monitor_bus, FDCAN_MODE_NORMAL_CLASSIC_ONE_SHOT);
+#elif defined(CENTRAL_V2_SUBSCRIBE_AFTER)
+    const bool can_ready = fdcan_init(monitor_bus, FDCAN_MODE_NORMAL_FD);
 #else
-    const bool can_ready = fdcan_init(drive_bus, FDCAN_MODE_LISTEN_ONLY_FD);
+    const bool can_ready = fdcan_init(monitor_bus, FDCAN_MODE_LISTEN_ONLY_FD);
 #endif
     if (!usb_init()) for (;;) __WFI();
 
@@ -158,29 +182,29 @@ int main(void)
         tud_cdc_read_flush(); /* Host writes have no command semantics. */
         if (can_ready) {
             fdcan_frame_t frame;
-            if (FDCAN2->IR & FDCAN_IR_RF0L) {
-                FDCAN2->IR = FDCAN_IR_RF0L;
+            if (MONITOR_REGS->IR & FDCAN_IR_RF0L) {
+                MONITOR_REGS->IR = FDCAN_IR_RF0L;
                 ++overrun;
             }
-            if (fdcan_receive(drive_bus, &frame)) {
+            if (fdcan_receive(monitor_bus, &frame)) {
                 ++frames;
                 /* Leave room for periodic safety state even on a busy bus. */
-                if (tud_cdc_write_available() < 212U + 186U || !report_frame(&frame)) ++dropped;
+                if (tud_cdc_write_available() < 212U + 200U || !report_frame(&frame)) ++dropped;
             }
         }
         const uint32_t now = clock_millis();
-#ifdef CENTRAL_V2_SUBSCRIBE_AFTER
+#if defined(CENTRAL_V2_SUBSCRIBE_AFTER) || defined(CENTRAL_V2_ODOM_MONITOR)
         if (can_ready) subscribe(now);
 #endif
         if (now - report_at < 500) continue;
         report_at = now;
         const uint32_t pins = GPIOC->IDR;
-        char line[186];
+        char line[200];
         const int length = snprintf(line, sizeof(line),
-            "{\"monitor\":1,\"can_ready\":%u,\"motor_en\":%lu,\"estop_n\":%lu,"
+            "{\"monitor\":1,\"port\":\"" MONITOR_PORT "\",\"can_ready\":%u,\"motor_en\":%lu,\"estop_n\":%lu,"
             "\"usb_fault_n\":%lu,\"psr\":%lu,\"frames\":%lu,\"dropped\":%lu,\"overrun_events\":%lu}\n",
             can_ready, (pins >> ENABLE_PIN) & 1UL, (pins >> ESTOP_PIN) & 1UL,
-            (pins >> USB_FAULT_PIN) & 1UL, (unsigned long)(can_ready ? fdcan_protocol_status(drive_bus) : 0),
+            (pins >> USB_FAULT_PIN) & 1UL, (unsigned long)(can_ready ? fdcan_protocol_status(monitor_bus) : 0),
             (unsigned long)frames, (unsigned long)dropped, (unsigned long)overrun);
         if (length > 0 && (size_t)length < sizeof(line)) write_line(line, (uint32_t)length);
     }
