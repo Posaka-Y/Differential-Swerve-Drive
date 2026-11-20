@@ -3268,3 +3268,4 @@ Static trial interrupted on user request (not level); awaiting repositioning.
 - 同一USB接続でidle→J301→J401→idle→J301→idle。J301は駆動ID1 STATEを各90件・94件受信、取りこぼしあり。J401はClassic CAN応答0、PSR最終0x76b。全状態の励磁許可Low。次はODOMの制御5V/RUN・J401の極性・終端を切り分ける。個体ログと退避はGit外。
 - ユーザーの接続確認後、統合版のUSB odomコマンドで再試験。J401 Classic CAN疎通成立、ODOM IDENT build 4d284207/config5/WHO_AM_I 0x47/selftest0。11秒でCAN読出し9154、USBに渡せなかった183、CAN FIFO喪失フラグ5824。pose/IMU等の断片は届くが、完全なCRC照合済みサンプルは0。最終PSR 0x70f、全22状態で励磁許可Low。stop送信・CDC切断。次は受信処理の負荷を下げ、論理サンプルを欠落なく再組立できるか検証する。
 - 終端確認の再試験。J401で11秒、CAN読出し8903、USB未転送180、FIFO喪失フラグ5824、bus-off観測0/22、最終PSR 0x708。IDENT同一、完全サンプル0。通信ログから終端抵抗値は判定できない。中央J401のJP401とODOM側の終端を確認し、USBを含む全電源OFFでH–L間の合成抵抗を測る。励磁許可Low、試験後stop。
+- ユーザーがJ401バスのH–L合成抵抗を約120 Ω、終端確認後に約60 Ωと実測。60 Ωで前回と同条件の11秒再観測。CAN読出し9582、USB未転送239、FIFO喪失フラグ6200、bus-off観測0/22、最終PSR 0x708、完全サンプル0。終端確認後もFIFO欠落が残る。励磁許可Low、試験後stop。次は中央V2の受信処理とUSB出力の負荷を切り分ける。
