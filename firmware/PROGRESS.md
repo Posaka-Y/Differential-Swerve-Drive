@@ -3292,3 +3292,8 @@ Static trial interrupted on user request (not level); awaiting repositioning.
 - 中央V2の浮上3輪RC診断ビルドを追加。USB同時監視と3輪TRAJECTORY/COMMIT一括転送、入力許可ID/長さ・速度範囲、起動1回最大20秒の励磁、E-stop/USB停止を使用。USB分割送信で20ms段内期限超過が出たため、長さ固定のバイナリ一括転送、USB IN/OUTの別エンドポイント、受信チャンク化、RC時のODOM pose優先へ変更。
 - USB DFUで実機書込み・全Flash一致（RC BIN SHA-256 d4894b265031afbb1b7997a93344c377fb5fbfe3c1f10b497c5b82f7ca084517）。励磁OFFで3輪全てゼロ軌道100周期、ODOM復号エラー0。DualSense中立から浮上3輪を2回試験。1回目はR1を保持したまま18秒満了、全STOP送信と終了後active=0を確認。2回目はR1解除→次周期の3輪指令0、実測1 rpm未満にID1 156 ms・ID2 304 ms・ID3 91 ms、最後は全て0 rpm。20 rpm指令上限で実測最大約36 rpm、低速追従の改善が必要。yawはシャドーのみ、2回目の操作926周期でpose fresh、状態エラー0、実走未検証。
 - 通常同時監視版908dd76へ全512 KiB一致で復元、USB idle/励磁OFF確認。駆動FW・原点は変更なし。PCランナーの変更は作業元ブランチ、個体ログはGit外。
+
+## 2026-11-20 中央V2の操作者保持モード
+
+- 直進往復試験向けに `CENTRAL_V2_RC_POWER_HOLD` を追加。専用版の `power-hold` による明示始動のみ受け付け、一起動一回。20秒の通算制限を、正常なUSB keepで更新する1.2秒のTIM6監視に置換。非常停止、USB喪失、stop、障害後の自動再励磁禁止を維持。通常監視版と既存の20秒RC試験版は従来どおり。
+- 専用版ビルド・書込み後に全Flashを照合。励磁OFFで駆動3基のゼロ軌道各100周期、ODOM 164件、復号エラー0。接地でOptionsによる励磁指令からDualSenseの○による停止まで約27.5秒。停止後のUSB状態で励磁OFFを確認。状態ログは主接点の実測ではなく中央V2の励磁出力。物理測定・直進制御はPC側の試験記録に追記する。

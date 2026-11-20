@@ -108,6 +108,8 @@ static void coil_test_init(void)
     TIM6->PSC = 15999U;
 #ifdef CENTRAL_V2_COIL_BENCH
     TIM6->ARR = CENTRAL_V2_COIL_BENCH_MS - 1U;
+#elif defined(CENTRAL_V2_RC_POWER_HOLD)
+    TIM6->ARR = 1199U;
 #elif defined(CENTRAL_V2_RC_BENCH)
     TIM6->ARR = 19999U;
 #else
@@ -140,6 +142,17 @@ static bool coil_start(void)
     __enable_irq();
     return started;
 }
+#ifdef CENTRAL_V2_RC_POWER_HOLD
+static void coil_keep(void)
+{
+    __disable_irq();
+    if (coil_state == COIL_RUNNING && coil_inputs_ok() &&
+        (EXTI->PR1 & EXTI_PR1_PIF0) == 0 && (TIM6->SR & TIM_SR_UIF) == 0) {
+        TIM6->CNT = 0;
+    }
+    __enable_irq();
+}
+#endif
 #endif
 
 static bool usb_init(void)
@@ -534,7 +547,11 @@ static void handle_command(monitor_t *monitor, const char *line, uint32_t now)
 #ifdef CENTRAL_V2_RC_BENCH
     if (monitor->mode == MONITOR_BOTH && monitor->ready &&
         now - monitor->start < 1200U) {
+#ifdef CENTRAL_V2_RC_POWER_HOLD
+        if (strcmp(line, "power-hold") == 0 && coil_start()) return;
+#else
         if (strcmp(line, "power") == 0 && coil_start()) return;
+#endif
         if (strncmp(line, "tx ", 3) == 0) {
             if (rc_send(line + 3)) return;
             stop_monitor(monitor);
@@ -568,6 +585,9 @@ static void handle_command(monitor_t *monitor, const char *line, uint32_t now)
     if (strcmp(line, "keep") == 0 && monitor->mode == MONITOR_BOTH &&
         now - monitor->start < 1200U) {
         monitor->start = now;
+#ifdef CENTRAL_V2_RC_POWER_HOLD
+        coil_keep();
+#endif
         return;
     }
 #endif
