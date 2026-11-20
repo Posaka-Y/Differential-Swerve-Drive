@@ -212,9 +212,10 @@ enum { RX_QUEUE_SIZE = 512, STATUS_BUFFER_SIZE = 228, FRAME_BUFFER_SIZE = 248 };
 typedef struct {
     fdcan_frame_t frame;
     uint32_t rx_ms;
+    bool odom_bus;
 } received_frame_t;
 
-/* One producer in the selected CAN IRQ, one consumer in the main loop. */
+/* CAN IRQs share a priority and serialize writes. Main consumes the queue. */
 static received_frame_t rx_queue[RX_QUEUE_SIZE];
 static volatile uint32_t rx_write, rx_read, rx_frames, rx_overrun, rx_queue_lost;
 
@@ -233,6 +234,7 @@ static void receive_irq(fdcan_bus_t bus, FDCAN_GlobalTypeDef *regs)
         ++rx_frames;
         if (room) {
             entry->rx_ms = clock_millis();
+            entry->odom_bus = bus == FDCAN_BUS_CENTRAL_V2_UPPER;
             __DMB();
             rx_write = write + 1;
         } else {
@@ -278,12 +280,26 @@ static bool report_odom_binary(const received_frame_t *entry)
            write_line(packet, sizeof(packet));
 }
 
-typedef enum { MONITOR_IDLE, MONITOR_DRIVE, MONITOR_ODOM } monitor_mode_t;
+/* Marker 1, receive time, standard ID, BRS flag and payload length. */
+static bool report_drive_binary(const received_frame_t *entry)
+{
+    const fdcan_frame_t *frame = &entry->frame;
+    const uint32_t ms = entry->rx_ms;
+    char packet[72] = {
+        1, (char)ms, (char)(ms >> 8), (char)(ms >> 16), (char)(ms >> 24),
+        (char)frame->id, (char)((frame->id >> 8) | (frame->brs ? 0x80U : 0)),
+        (char)frame->dlc,
+    };
+    memcpy(packet + 8, frame->data, frame->dlc);
+    const uint32_t size = 8U + frame->dlc;
+    return tud_cdc_write_available() >= size + STATUS_BUFFER_SIZE && write_line(packet, size);
+}
+
+typedef enum { MONITOR_IDLE, MONITOR_DRIVE, MONITOR_ODOM, MONITOR_BOTH } monitor_mode_t;
 
 typedef struct {
     monitor_mode_t mode;
     fdcan_bus_t bus;
-    FDCAN_GlobalTypeDef *regs;
     uint32_t drive_sequence;
     uint32_t start, last, usb_frames;
     bool ready, subscribing, binary;
@@ -292,28 +308,47 @@ typedef struct {
 #endif
 } monitor_t;
 
+static void stop_bus(FDCAN_GlobalTypeDef *regs, IRQn_Type irq)
+{
+    NVIC_DisableIRQ(irq);
+    regs->ILE = 0;
+    regs->IE = 0;
+    regs->CCCR |= FDCAN_CCCR_INIT;
+    NVIC_ClearPendingIRQ(irq);
+}
+
 static void stop_monitor(monitor_t *monitor)
 {
 #ifdef CENTRAL_V2_DRIVE_BENCH_UNIT
     drive_bench_stop(&monitor->bench, 5);
     coil_end(COIL_CANCELLED);
 #endif
-    if (monitor->regs) {
-        const IRQn_Type irq = monitor->mode == MONITOR_DRIVE ? FDCAN2_IT0_IRQn : FDCAN3_IT0_IRQn;
-        NVIC_DisableIRQ(irq);
-        monitor->regs->ILE = 0;
-        monitor->regs->IE = 0;
-        monitor->regs->CCCR |= FDCAN_CCCR_INIT;
-        NVIC_ClearPendingIRQ(irq);
-    }
+    if (monitor->mode == MONITOR_DRIVE || monitor->mode == MONITOR_BOTH)
+        stop_bus(FDCAN2, FDCAN2_IT0_IRQn);
+    if (monitor->mode == MONITOR_ODOM || monitor->mode == MONITOR_BOTH)
+        stop_bus(FDCAN3, FDCAN3_IT0_IRQn);
     monitor->mode = MONITOR_IDLE;
-    monitor->regs = NULL;
     monitor->ready = false;
     monitor->subscribing = false;
     monitor->binary = false;
 }
 
 #ifndef CENTRAL_V2_COIL_BENCH
+static bool start_bus(bool odom)
+{
+    const fdcan_bus_t bus = odom ? FDCAN_BUS_CENTRAL_V2_UPPER : FDCAN_BUS_C620;
+    if (!fdcan_init(bus, odom ? FDCAN_MODE_NORMAL_CLASSIC_ONE_SHOT : FDCAN_MODE_NORMAL_FD))
+        return false;
+    FDCAN_GlobalTypeDef *regs = odom ? FDCAN3 : FDCAN2;
+    const IRQn_Type irq = odom ? FDCAN3_IT0_IRQn : FDCAN2_IT0_IRQn;
+    NVIC_SetPriority(irq, 1);
+    regs->ILS = 0;
+    regs->IE = FDCAN_IE_RF0NE | FDCAN_IE_RF0LE;
+    regs->ILE = FDCAN_ILE_EINT0;
+    NVIC_EnableIRQ(irq);
+    return true;
+}
+
 static void select_monitor(monitor_t *monitor, monitor_mode_t mode, uint32_t now)
 {
     stop_monitor(monitor);
@@ -322,25 +357,25 @@ static void select_monitor(monitor_t *monitor, monitor_mode_t mode, uint32_t now
     monitor->usb_frames = 0;
     monitor->start = now;
     monitor->last = now - 100U;
-    const bool drive = mode == MONITOR_DRIVE;
-    monitor->bus = drive ? FDCAN_BUS_C620 : FDCAN_BUS_CENTRAL_V2_UPPER;
-    monitor->regs = drive ? FDCAN2 : FDCAN3;
-    monitor->ready = fdcan_init(monitor->bus, drive ? FDCAN_MODE_NORMAL_FD :
-                                                   FDCAN_MODE_NORMAL_CLASSIC_ONE_SHOT);
-    monitor->subscribing = monitor->ready;
-    if (monitor->ready) {
-        const IRQn_Type irq = drive ? FDCAN2_IT0_IRQn : FDCAN3_IT0_IRQn;
-        NVIC_SetPriority(irq, 1);
-        monitor->regs->ILS = 0;
-        monitor->regs->IE = FDCAN_IE_RF0NE | FDCAN_IE_RF0LE;
-        monitor->regs->ILE = FDCAN_ILE_EINT0;
-        NVIC_EnableIRQ(irq);
+    monitor->bus = mode == MONITOR_ODOM ? FDCAN_BUS_CENTRAL_V2_UPPER : FDCAN_BUS_C620;
+    const bool drive_ready = mode == MONITOR_ODOM || start_bus(false);
+    const bool odom_ready = mode == MONITOR_DRIVE || start_bus(true);
+    monitor->ready = drive_ready && odom_ready;
+    if (mode == MONITOR_BOTH && !monitor->ready) {
+        stop_monitor(monitor);
+        return;
     }
+    monitor->subscribing = monitor->ready;
 }
 
 static void subscribe(monitor_t *monitor, uint32_t now)
 {
     if (!monitor->subscribing) return;
+    if (monitor->mode == MONITOR_BOTH &&
+        (now - monitor->start >= 1200U || monitor->drive_sequence == UINT32_MAX)) {
+        stop_monitor(monitor);
+        return;
+    }
     if (!tud_cdc_connected() || now - monitor->start >= 10000U) {
         monitor->subscribing = false;
         return;
@@ -348,10 +383,10 @@ static void subscribe(monitor_t *monitor, uint32_t now)
     if (now - monitor->last < 100U) return;
     monitor->last = now;
 
-    if (monitor->mode == MONITOR_ODOM) {
+    if (monitor->mode != MONITOR_DRIVE) {
         const fdcan_frame_t odom = { .id = 0x6b4U, .dlc = 8, .data = {'O', 'D', '2', 1} };
-        (void)fdcan_send(monitor->bus, &odom);
-        return;
+        (void)fdcan_send(FDCAN_BUS_CENTRAL_V2_UPPER, &odom);
+        if (monitor->mode == MONITOR_ODOM) return;
     }
 
     const uint32_t sequence = ++monitor->drive_sequence;
@@ -421,6 +456,20 @@ static void handle_command(monitor_t *monitor, const char *line, uint32_t now)
     if (strcmp(line, "stop") == 0) coil_end(COIL_CANCELLED);
 #else
     uint32_t sequence;
+#ifndef CENTRAL_V2_DRIVE_BENCH_UNIT
+    if (strncmp(line, "both ", 5) == 0 && parse_sequence(line + 5, &sequence) &&
+        sequence >= monitor->drive_sequence) {
+        monitor->drive_sequence = sequence;
+        select_monitor(monitor, MONITOR_BOTH, now);
+        monitor->binary = true;
+        return;
+    }
+    if (strcmp(line, "keep") == 0 && monitor->mode == MONITOR_BOTH &&
+        now - monitor->start < 1200U) {
+        monitor->start = now;
+        return;
+    }
+#endif
     if (strcmp(line, "odom") == 0 || strcmp(line, "odom-bin") == 0) {
         select_monitor(monitor, MONITOR_ODOM, now);
         monitor->binary = strcmp(line, "odom-bin") == 0;
@@ -506,15 +555,14 @@ int main(void)
             drive_bench_stop(&monitor.bench, 5);
         }
 #endif
-        const char *port = monitor.mode == MONITOR_DRIVE ? "J301" :
-                           monitor.mode == MONITOR_ODOM ? "J401" : "idle";
+
         if (monitor.ready) {
 #ifndef CENTRAL_V2_COIL_BENCH
             subscribe(&monitor, now);
 #endif
-            for (unsigned count = 0; count < 8 && rx_read != rx_write; ++count) {
+            for (unsigned count = 0; count < 8 && monitor.ready && rx_read != rx_write; ++count) {
                 const uint32_t reserve = STATUS_BUFFER_SIZE +
-                    (monitor.binary ? 16U : FRAME_BUFFER_SIZE);
+                    (monitor.mode == MONITOR_BOTH ? 72U : monitor.binary ? 16U : FRAME_BUFFER_SIZE);
                 if (tud_cdc_write_available() < reserve) break;
                 const uint32_t read = rx_read;
                 __DMB();
@@ -522,9 +570,13 @@ int main(void)
 #ifdef CENTRAL_V2_DRIVE_BENCH_UNIT
                 drive_bench_receive(&monitor.bench, &entry->frame, entry->rx_ms);
 #endif
-                const bool binary = monitor.binary && !entry->frame.fd &&
+                const bool binary = monitor.binary && entry->odom_bus && !entry->frame.fd &&
                                     !entry->frame.extended && !entry->frame.remote;
-                const bool sent = binary ? report_odom_binary(entry) : report_frame(entry, port);
+                const bool drive_binary = monitor.mode == MONITOR_BOTH && !entry->odom_bus &&
+                                          entry->frame.fd && !entry->frame.extended && !entry->frame.remote;
+                const bool sent = binary ? report_odom_binary(entry) :
+                    drive_binary ? report_drive_binary(entry) :
+                    report_frame(entry, entry->odom_bus ? "J401" : "J301");
                 if (!sent) break;
                 ++monitor.usb_frames;
                 __DMB();
@@ -562,6 +614,9 @@ int main(void)
         if (now - report_at >= 500) {
             report_at = now;
             const uint32_t pins = GPIOC->IDR;
+            const char *port = monitor.mode == MONITOR_DRIVE ? "J301" :
+                               monitor.mode == MONITOR_ODOM ? "J401" :
+                               monitor.mode == MONITOR_BOTH ? "both" : "idle";
             char line[STATUS_BUFFER_SIZE];
             const int length = snprintf(line, sizeof(line),
                 "{\"monitor\":2,\"port\":\"%s\",\"can_ready\":%u,\"motor_en\":%lu,\"estop_n\":%lu,"
