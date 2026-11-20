@@ -4329,3 +4329,8 @@
 - `tools/linux/lidar_viewer.py` を追加。USB直接入力とROS 2 LaserScan購読で距離と角度の描画処理を共有。mini PCのローカルブラウザで距離リング、表示半径、一時停止、入力周波数、点数、正面距離を表示する。
 - UTM-30LX実機とChromiumで約40 Hz、1081点/スキャン、点の描画、半径変更、表示停止と再開を確認。公式urg_node2への移行手順はdocs/software/HOKUYO_LIDAR_SETUP.md。
 - 次はROS 2環境で公式ドライバを起動し、/scan購読とRVizとの方向・距離の一致を確認する。
+
+## 2026-11-20 mini PCにROS 2 Jazzyと公式Hokuyoドライバを導入
+- Ubuntu 24.04のユーザー領域 `.local/ros2` にJazzy・RViz2を導入し、北陽電機公式 `urg_node2` をビルド。ドライバは公式ソースを維持し、C++17と `unistd.h` のビルドフラグで調整した。
+- UTM-30LXをUSBで接続してノードをactiveにし、 `/scan` で約39.9 Hz・1,081点/スキャン・frame `laser` を受信。ローカルブラウザ用ビューアはROS入力で稼働中。再起動手順はdocs/software/HOKUYO_LIDAR_SETUP.md。
+- 次は車体停止中に既知距離の物体を置き、距離・向きと車体の映り込みを確認する。
