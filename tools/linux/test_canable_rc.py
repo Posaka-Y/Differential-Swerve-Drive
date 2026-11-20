@@ -13,7 +13,7 @@ sys.path.insert(0,str(Path(__file__).parent))
 from canable_rc import Bridge,Link,frame,STATE,SpeedLimiter,WHEEL_MAX_RPM,LINEAR_MAX_MPS,ParallelMapper,ApplyWatch,BufferedSlcanBus,load_alignment,front_posture,spin_headings,spin_reference_rpm,DriveMode,decode_can_health
 from evdev import ecodes
 from dataclasses import replace
-from canable_rc import AutomaticSpinInput, HighSpeedLimiter, TopSpeedRun, check_auto_controller, limit_wheel_targets
+from canable_rc import AutomaticSpinInput, HighSpeedLimiter, StartSteeringAlignment, TopSpeedRun, check_auto_controller, limit_wheel_targets
 
 
 class AutomaticSpinInputTest(unittest.TestCase):
@@ -80,6 +80,17 @@ class RcTest(unittest.TestCase):
   for row in out:
    self.assertGreater(row[3],1300)
    self.assertLessEqual(row[3],WHEEL_MAX_RPM+.01)
+ def test_manual_alignment_requires_neutral_r1_and_settled_steering(self):
+  align = StartSteeringAlignment()
+  self.assertFalse(align.update(0, [0, 0, 10], deadman=True, neutral=False))
+  self.assertTrue(align.update(.1, [0, 0, 10], deadman=True, neutral=True))
+  self.assertTrue(align.update(.2, [0, 1, 357], deadman=True, neutral=False))
+  self.assertFalse(align.done)
+  self.assertFalse(align.update(.3, [0, 1, 3], deadman=False, neutral=True))
+  self.assertTrue(align.update(.4, [0, 1, 3], deadman=True, neutral=True))
+  self.assertTrue(align.update(.56, [0, 1, 3], deadman=True, neutral=True))
+  self.assertTrue(align.done)
+
  def test_top_speed_separates_a_spike_from_sustained_speed(self):
   from types import SimpleNamespace
   run = TopSpeedRun()

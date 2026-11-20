@@ -70,6 +70,33 @@ def limit_wheel_targets(targets, cap_rpm):
     return [[angle, rate, accel, wheel * scale] for angle, rate, accel, wheel in targets]
 
 
+class StartSteeringAlignment:
+    """Hold drive at zero while the first neutral R1 press aligns all three wheels."""
+
+    def __init__(self):
+        self.requested_at = None
+        self.aligned_since = None
+        self.done = False
+
+    def update(self, tick, steer_deg, *, deadman, neutral):
+        if not deadman:
+            self.requested_at = self.aligned_since = None
+            return False
+        if self.requested_at is None:
+            if not neutral:
+                return False
+            self.requested_at = tick
+        if any(abs(math.remainder(angle, 360)) > 5 for angle in steer_deg):
+            self.aligned_since = None
+        elif self.aligned_since is None:
+            self.aligned_since = tick
+        if neutral and self.aligned_since is not None and tick - self.aligned_since >= .15:
+            self.done = True
+        elif tick - self.requested_at >= 5:
+            raise RuntimeError('Manual steering did not reach the forward posture')
+        return True
+
+
 class TopSpeedRun:
     """One operator-driven forward pull followed by a measured R1-release stop."""
 
@@ -79,7 +106,6 @@ class TopSpeedRun:
         self.peak_mps = 0.0
         self.sustained_mps = 0.0
         self.speed_window = deque()
-
     def observe(self, tick, pose):
         speed = math.hypot(pose.vx_mps, pose.vy_mps)
         self.peak_mps = max(self.peak_mps, speed)
@@ -541,6 +567,7 @@ def main():
         p.error(f'--central-v2-wheel-rpm must be in (0, {wheel_cap_max}]')
     high_speed_manual = manual and a.central_v2_wheel_rpm > 40
     top_speed = TopSpeedRun() if a.manual_top_speed else None
+    initial_steering = StartSteeringAlignment() if manual else None
     if (roundtrip or manual) and a.seconds != 0:
         p.error('Operator-controlled power sessions omit --seconds')
     if a.central_v2 and a.run and not (roundtrip or manual) and not 0 < a.seconds <= 20:
@@ -758,7 +785,8 @@ def main():
                             if tick - top_speed.release[0] >= 5:
                                 raise RuntimeError('Top-speed run did not reach standstill after R1 release')
                         ry = min(0.0, snap.right_y) if top_speed.release is None else 0.0
-                        snap = replace(snap, left_x=0.0, right_x=0.0, right_y=ry, neutral=ry == 0,
+                        snap = replace(snap, left_x=0.0, right_x=0.0, right_y=ry,
+                                       neutral=(ry == 0) if initial_steering.done else snap.neutral,
                                        deadman=snap.deadman and top_speed.release is None)
                     ready_to_arm=stopped_since is not None and tick-stopped_since>=.35
                     if (straight and not straight_ready_announced and
@@ -840,11 +868,18 @@ def main():
                         if bits&4 and all_permitted:steering_started=True
                         if not snap.deadman or state not in (2,3):steering_started=False
                         tracking=steering_started and snap.deadman and all_permitted
+                        prepare_steer = initial_steering is not None and not initial_steering.done
+                        align_tracking = False
+                        if prepare_steer and armed:
+                            align_tracking = initial_steering.update(tick, feedback[:3], deadman=snap.deadman,
+                                                                     neutral=snap.neutral)
+                            if initial_steering.done:
+                                test_event('manual_steering_ready')
                         old_mode=drive_mode.mode
-                        mode='parallel' if straight or top_speed else drive_mode.update(snap.left_x,snap.right_x,snap.right_y,feedback[3:]+[row[3] for row in targets],tick)
+                        mode='parallel' if straight or top_speed or prepare_steer else drive_mode.update(snap.left_x,snap.right_x,snap.right_y,feedback[3:]+[row[3] for row in targets],tick)
                         if mode!=old_mode:
                             event=dict(event='drive_mode',mode=mode);emit(json.dumps(event));log.write(json.dumps(event)+"\n")
-                        go=bits&4 and tracking
+                        go=bits&4 and tracking and not prepare_steer
                         if ab_phase is not None and (ab_phase=='done' or ab_cut or mode!='spin' or snap.right_x>=0):
                             go=False
                             tracking=False
@@ -886,6 +921,9 @@ def main():
                                 top_speed.observe(tick, pose)
                                 test_event('top_speed_begin', wheel_limit_rpm=round(WHEEL_MAX_RPM * speed_scale))
                             angle=-snap.left_x*90.0
+                            if prepare_steer:
+                                angle = 0.0
+                                tracking = align_tracking
                             if straight:
                                 direction=(1 if wheel>0 else -1) if roundtrip else (1 if straight=='forward' else -1)
                                 moving=go and not straight_released and direction*wheel>0
