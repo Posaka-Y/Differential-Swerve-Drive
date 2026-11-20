@@ -3932,3 +3932,4 @@ Host15テストPASS（正面120/0/-120、左右共通body角、120deg配列・ID
 ### 2026-11-21 Codex: 中央V2の1200 rpm中継試験版
 - 中央用 `codex/central-v2-monitor` の `53a27d1` で1200 rpm中継版をビルド。中央のみを、600 rpm版の全Flash退避との一致確認後に更新。全512 KiB読戻し一致。イメージSHA-256 `d2987332a8f6967fb9a05660074faabdd5e280a5bc278c7396bbe79db674ac3c`。証跡はGit外 `.local/firmware/central-v2-rc1200-G2NL9D/`。
 - 中央idle／励磁OFF／rc_wheel_limit_rpm=1200と、3基での無励磁軌道各100件、ODOM復号エラー0を確認。駆動とODOM基板の書換えなし。
+- 2026-11-21 Codex: 750 rpm手動試験後のID1。ユーザー確認のジグ装着・駆動24V OFFで、新一括ツールの実保存経路を使用。保存直前の旧原点差−485 count（−42.627°）、sequence 5→6。全Flash比較と再起動後の残差0 count、CANでジグ0°を51サンプル確認。個体ログは `.local/firmware/20261121-003930_id1-jig-q6jvtx33/`。繰り返し大きな原点差が出ており、安定性と機械固定部の点検は次回走行前の確認事項。
