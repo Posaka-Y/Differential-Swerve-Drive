@@ -9,8 +9,8 @@
 Score per trial (lower is better), from the two legs (out/back):
   LiDAR |yaw change| [deg] + LiDAR |lateral change| / 20 mm + heading-hold error p95 / 2 [deg]
   + 0.1 x max steer rate std above 8 deg/s (steer hunting penalty).
-LiDAR terms are independent of ODOM; if the wall was not tracked the ODOM values are used
-and the trial is flagged. The proposal is a transparent rule set, not an optimizer.
+Wall yaw is independent of ODOM. Lateral change uses ODOM forward displacement to remove
+wall slant. The trial is flagged when a corrected LiDAR lateral value is unavailable. The proposal is a transparent rule set, not an optimizer.
 """
 import argparse
 import json
@@ -38,7 +38,7 @@ def trial_rows(rundir):
             steer_std = max((u['steer']['rate_std_dps'] or 0) for u in g['units'].values())
             wheel_std = max((u['wheel']['ripple_std_rpm'] or 0) for u in g['units'].values())
             leg = dict(t0=g['t0'], dx_mm=body.get('dx_mm'), odom_dyaw_deg=body.get('dyaw_deg'), odom_dy_mm=body.get('dy_mm'),
-                       lidar_dyaw_deg=lid and lid.get('dyaw_deg'), lidar_delta_d_mm=lid and lid.get('delta_d_mm'),
+                       lidar_dyaw_deg=lid and lid.get('dyaw_deg'), lidar_lateral_mm=lid and lid.get('lateral_mm'),
                        lidar_d_range_mm=lid and lid.get('d_range_during_mm'),
                        hold_err95_deg=hold.get('error_abs_p95_deg'), hold_at_max=hold.get('at_max_fraction'),
                        steer_rate_std_max=steer_std, wheel_ripple_std_max=wheel_std,
@@ -49,9 +49,11 @@ def trial_rows(rundir):
         score = 0.0
         for leg in row['legs']:
             dyaw = leg['lidar_dyaw_deg'] if leg['lidar_dyaw_deg'] is not None else leg['odom_dyaw_deg']
-            dd = leg['lidar_delta_d_mm'] if leg['lidar_delta_d_mm'] is not None else leg['odom_dy_mm']
+            dd = leg['lidar_lateral_mm'] if leg['lidar_lateral_mm'] is not None else leg['odom_dy_mm']
             if leg['lidar_dyaw_deg'] is None:
                 row['flags'].append('no_lidar_wall')
+            elif leg['lidar_lateral_mm'] is None:
+                row['flags'].append('odom_lateral')
             score += abs(dyaw or 0) + abs(dd or 0) / 20 + (leg['hold_err95_deg'] or 0) / 2 + 0.1 * max(0, leg['steer_rate_std_max'] - 8)
         row['score'] = round(score, 3) if row['legs'] else None
         rows.append(row)
@@ -97,12 +99,12 @@ def main(argv=None):
     p.add_argument('--next-plan', help='write the proposed plan JSON here (never overwritten)')
     a = p.parse_args(argv)
     rows, stops = trial_rows(a.rundir)
-    print(f'{"trial":>5} {"name":<22} {"rpm":>4} {"score":>7}  {"lidar dyaw out/back":>20} {"lidar dd mm":>13} {"hold err95":>11} {"steer std":>9}  flags')
+    print(f'{"trial":>5} {"name":<22} {"rpm":>4} {"score":>7}  {"lidar dyaw out/back":>20} {"lateral mm":>13} {"hold err95":>11} {"steer std":>9}  flags')
     for r in rows:
         L = r['legs'] + [{}] * (2 - len(r['legs']))
         f = lambda k, n=2: '/'.join('-' if l.get(k) is None else f'{l[k]:.{n}f}' for l in L)
         print(f'{r["trial"]:>5} {r["name"]:<22} {r["wheel_rpm"]:>4} {r["score"] if r["score"] is not None else "-":>7}  '
-              f'{f("lidar_dyaw_deg"):>20} {f("lidar_delta_d_mm", 1):>13} {f("hold_err95_deg"):>11} {f("steer_rate_std_max", 1):>9}  {",".join(r["flags"])}')
+              f'{f("lidar_dyaw_deg"):>20} {f("lidar_lateral_mm", 1):>13} {f("hold_err95_deg"):>11} {f("steer_rate_std_max", 1):>9}  {",".join(r["flags"])}')
     print('session end:', [s.get('reason') for s in stops])
     plan, why = propose(rows)
     print('proposal:', why)

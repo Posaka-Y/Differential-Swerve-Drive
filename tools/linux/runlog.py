@@ -357,6 +357,12 @@ def _lidar_segment(lid, names, pose, a, b, mount_yaw_deg):
                 nr = math.radians(v['normal_deg'][0])
                 w['odom_predicted_delta_d_mm'] = _r(-(lx * math.cos(nr) + ly * math.sin(nr)), 1)
                 w['odom_predicted_delta_s_mm'] = _r(-(-lx * math.sin(nr) + ly * math.cos(nr)), 1)
+                # A side wall measures along its normal. Remove the forward component
+                # using ODOM while retaining LiDAR as the lateral measurement.
+                body_normal = nr + m
+                if abs(math.sin(body_normal)) >= math.cos(math.radians(30)):
+                    change_mm = (v['d_m'][1] - v['d_m'][0]) * 1000
+                    w['lateral_mm'] = _r((-change_mm - bx * math.cos(body_normal)) / math.sin(body_normal), 1)
                 w['odom_dyaw_deg'] = _r((ps[2][1] - ps[2][0] + 180) % 360 - 180, 3)
         out[n] = w
     return out

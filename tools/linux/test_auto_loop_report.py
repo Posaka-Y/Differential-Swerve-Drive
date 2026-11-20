@@ -11,7 +11,7 @@ def seg(t0, dyaw, dd, err, steer=5.0, peak=(0.1, 0.1, 30)):
     return dict(t0=t0, t1=t0 + 5, units={'1': unit, '2': unit, '3': unit},
                 body=dict(dx_mm=600, dyaw_deg=dyaw, dy_mm=dd, yaw_rate_peak=list(peak)),
                 yaw_hold=dict(error_abs_p95_deg=err, at_max_fraction=0.05),
-                lidar=dict(wall0=dict(dyaw_deg=dyaw, delta_d_mm=dd, d_range_during_mm=3)))
+                lidar=dict(wall0=dict(dyaw_deg=dyaw, lateral_mm=dd, d_range_during_mm=3)))
 
 
 class ReportTest(unittest.TestCase):
