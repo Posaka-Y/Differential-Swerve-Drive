@@ -465,10 +465,8 @@ static bool handle_drive_bench_command(monitor_t *monitor, const char *line, uin
 #endif
 
 #ifdef CENTRAL_V2_RC_BENCH
-/* Wheel command cap of the RC bench trajectory relay, milli-rpm per unit (wire
- * sign). 2026-11-20: 25 -> 45 rpm for the 40 rpm straight round trip (host
- * sends travel/1.1 plus at most 20% heading-hold yaw: 36.4 * 1.2 = 43.6 rpm). */
-#define RC_WHEEL_LIMIT_MRPM 45000
+/* Keep the wire limit in milli-rpm (signed wheel speed per unit). */
+#define RC_WHEEL_LIMIT_MRPM (CENTRAL_V2_RC_WHEEL_LIMIT_RPM * 1000)
 static int unhex(char c)
 {
     if (c >= '0' && c <= '9') return c - '0';
@@ -777,12 +775,20 @@ int main(void)
             const int length = snprintf(line, sizeof(line),
                 "{\"monitor\":2,\"port\":\"%s\",\"can_ready\":%u,\"motor_en\":%lu,\"estop_n\":%lu,"
                 "\"usb_fault_n\":%lu,\"psr\":%lu,\"frames\":%lu,\"usb_frames\":%lu,"
-                "\"dropped\":%lu,\"overrun_events\":%lu}\n",
+                "\"dropped\":%lu,\"overrun_events\":%lu"
+#ifdef CENTRAL_V2_RC_BENCH
+                ",\"rc_wheel_limit_rpm\":%u"
+#endif
+                "}\n",
                 port, monitor.ready, (pins >> ENABLE_PIN) & 1UL, (pins >> ESTOP_PIN) & 1UL,
                 (pins >> USB_FAULT_PIN) & 1UL,
                 (unsigned long)(monitor.ready ? fdcan_protocol_status(monitor.bus) : 0),
                 (unsigned long)rx_frames, (unsigned long)monitor.usb_frames,
-                (unsigned long)rx_queue_lost, (unsigned long)rx_overrun);
+                (unsigned long)rx_queue_lost, (unsigned long)rx_overrun
+#ifdef CENTRAL_V2_RC_BENCH
+                , (unsigned)CENTRAL_V2_RC_WHEEL_LIMIT_RPM
+#endif
+                );
             if (length > 0 && (size_t)length < sizeof(line)) write_line(line, (uint32_t)length);
         }
 #endif
