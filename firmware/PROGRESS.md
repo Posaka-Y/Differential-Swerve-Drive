@@ -3260,3 +3260,4 @@ Static trial interrupted on user request (not level); awaiting repositioning.
 - Linux Arm GCC 13.2.1で監視版と既存CANエコー版のビルドPASS。USB割込ベクタと監視版にCAN送信関数がリンクされていないことを確認。mini PCでDFUは列挙されたが、作業ユーザーにデバイスの書込み権限がなく、退避・書込み・アプリ列挙・実受信は未実施。
 - 次はDFUアクセス権を確保し、対象識別と既存Flash退避後に監視版を書込み・読戻し。通常起動後のUSB CDC、動力OFFでの安全入力とCAN受信を確認する。単一駆動ノードと直結して他のACK先がない場合や、ノードが購読待ちの場合には受信が成立しないことがある。
 - 同日mini PC実機追記: DFUで512 KiBを退避。監視版b38436f（BIN SHA-256 5f2310062cf6256a84ad88a4703a2b19f0b34e90efd8b13a61059ba126b43914）を書込み、既存末尾を保持した期待イメージと全512 KiB読戻しが一致。DFU直接起動ではUSB descriptor取得失敗、BOOTを放した状態でユーザーが物理RESETするとUSB CDC列挙成功。8秒で状態17件、全件 can_ready=1 / motor_en=0 / estop_n=0 / usb_fault_n=1。CAN受信0件、USB取りこぼし・FIFO喪失0。次は動力OFFのまま駆動MCUの制御5V/RUN状態と、購読要求なしで送るフレームの有無を確認。個体Flash・生ログはGit外。
+- mini PCで再観測してもCAN受信0。駆動RCソースではJG1で状態購読が成立する。監視版の既定はlisten-onlyのまま、オプションビルドにCDC接続後1回・最大10秒の固定JG1購読を追加。励磁許可Low固定、CAN送信は購読だけ、自動再送なし。両モードのビルドPASS。購読版のDFU書込みと実機試験は次の段階。

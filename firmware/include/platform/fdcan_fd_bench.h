@@ -18,6 +18,7 @@ typedef enum {
      * No transceiver or wiring required. */
     FDCAN_MODE_INTERNAL_LOOPBACK,
     FDCAN_MODE_LISTEN_ONLY_FD,
+    FDCAN_MODE_NORMAL_FD,
 } fdcan_mode_t;
 
 typedef struct {

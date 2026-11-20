@@ -84,6 +84,9 @@ bool fdcan_init(fdcan_bus_t bus, fdcan_mode_t mode)
 #endif
 #endif
 
+    if (mode == FDCAN_MODE_NORMAL_FD) {
+        can->CCCR |= 1UL << 6; /* DAR: never retry a diagnostic subscription. */
+    }
     can->CKDIV = 0U;
 
     /* 1 Mbps from the 16 MHz HSI kernel clock (PCLK1, no PLL):
@@ -99,7 +102,8 @@ bool fdcan_init(fdcan_bus_t bus, fdcan_mode_t mode)
 
     /* RM0440: FDOE bit8, BRSE bit9. C620 remains classic. */
     can->CCCR &= ~((1UL << 8) | (1UL << 9));
-    if (bus == FDCAN_BUS_CENTRAL || mode == FDCAN_MODE_LISTEN_ONLY_FD) {
+    if (bus == FDCAN_BUS_CENTRAL || mode == FDCAN_MODE_LISTEN_ONLY_FD ||
+        mode == FDCAN_MODE_NORMAL_FD) {
         can->CCCR |= (1UL << 8) | (1UL << 9);
         /* HSI16 / 8 tq = 2 Mbps: sync1 + seg1=5 + seg2=2, SJW2.
          * TDC offset 6 kernel clocks; measured transceiver delay added by HW. */
@@ -148,7 +152,7 @@ bool fdcan_send(fdcan_bus_t bus, const fdcan_frame_t *frame)
     uint32_t encoded = 0;
     while (encoded < 16 && lengths[encoded] != frame->dlc) ++encoded;
     if (encoded == 16 || (!frame->fd && frame->dlc > 8) ||
-        (frame->fd && (bus != FDCAN_BUS_CENTRAL || frame->remote)) ||
+        (frame->fd && ((can->CCCR & (1UL << 8)) == 0U || frame->remote)) ||
         (frame->brs && !frame->fd)) {
         return false;
     }

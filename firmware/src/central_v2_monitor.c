@@ -105,11 +105,51 @@ static bool report_frame(const fdcan_frame_t *frame)
     return write_line(line, end + 3);
 }
 
+#ifdef CENTRAL_V2_SUBSCRIBE_AFTER
+/* One diagnostic window per boot, starting when a host opens CDC. */
+static void subscribe(uint32_t now)
+{
+    static uint32_t sequence = CENTRAL_V2_SUBSCRIBE_AFTER;
+    static uint32_t start, last;
+    static bool started, finished;
+    if (finished) return;
+    if (!tud_cdc_connected()) {
+        if (started) finished = true;
+        return;
+    }
+    if (!started) {
+        started = true;
+        start = now;
+        last = now - 100U;
+    }
+    if (now - start >= 10000U) {
+        finished = true;
+        return;
+    }
+    if (now - last < 100U) return;
+    last = now;
+    ++sequence;
+    for (uint32_t unit = 1; unit <= 3; ++unit) {
+        const fdcan_frame_t request = {
+            .id = 0x6a0U + unit, .dlc = 8, .fd = true, .brs = true,
+            .data = {'J', 'G', '1', 1, (uint8_t)sequence,
+                     (uint8_t)(sequence >> 8), (uint8_t)(sequence >> 16),
+                     (uint8_t)(sequence >> 24)},
+        };
+        (void)fdcan_send(drive_bus, &request);
+    }
+}
+#endif
+
 int main(void)
 {
     safety_init();
     clock_init();
+#ifdef CENTRAL_V2_SUBSCRIBE_AFTER
+    const bool can_ready = fdcan_init(drive_bus, FDCAN_MODE_NORMAL_FD);
+#else
     const bool can_ready = fdcan_init(drive_bus, FDCAN_MODE_LISTEN_ONLY_FD);
+#endif
     if (!usb_init()) for (;;) __WFI();
 
     uint32_t report_at = 0, frames = 0, dropped = 0, overrun = 0;
@@ -129,6 +169,9 @@ int main(void)
             }
         }
         const uint32_t now = clock_millis();
+#ifdef CENTRAL_V2_SUBSCRIBE_AFTER
+        if (can_ready) subscribe(now);
+#endif
         if (now - report_at < 500) continue;
         report_at = now;
         const uint32_t pins = GPIOC->IDR;
