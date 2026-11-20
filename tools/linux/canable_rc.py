@@ -117,6 +117,28 @@ class StartSteeringAlignment:
         return True
 
 
+class HighSpeedForwardRamp:
+    """Settle the steering before a high-speed launch and limit demand rise."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.alignment = StartSteeringAlignment()
+        self.wheel_rpm = 0.0
+
+    def update(self, tick, dt, demand, steer_deg):
+        if demand <= 0:
+            self.reset()
+            return demand
+        if not self.alignment.done:
+            self.alignment.update(tick, steer_deg, deadman=True, neutral=True)
+            if not self.alignment.done:
+                return 0.0
+        self.wheel_rpm = min(demand, self.wheel_rpm + 300.0 * dt)
+        return self.wheel_rpm
+
+
 class TopSpeedRun:
     """One operator-driven forward pull followed by a measured R1-release stop."""
 
@@ -586,6 +608,7 @@ def main():
     if not 0 < a.central_v2_wheel_rpm <= wheel_cap_max:
         p.error(f'--central-v2-wheel-rpm must be in (0, {wheel_cap_max}]')
     high_speed_manual = manual and a.central_v2_wheel_rpm > 40
+    fast_forward = HighSpeedForwardRamp() if manual and a.central_v2_wheel_rpm > 600 else None
     top_speed = TopSpeedRun() if a.manual_top_speed else None
     initial_steering = StartSteeringAlignment() if manual else None
     if (roundtrip or manual) and a.seconds != 0:
@@ -909,6 +932,8 @@ def main():
                             pose=feed.latest(tick) if feed else None
                         slowest=min(abs(feedback[2+u]) for u in a.units)
                         if mode=='spin':
+                            if fast_forward:
+                                fast_forward.reset()
                             spin_cap = min(45.0, WHEEL_MAX_RPM * speed_scale) if manual else WHEEL_MAX_RPM * speed_scale
                             spin_rpm=spin_reference_rpm(
                                 snap.right_x,spin_cap,central_v2=a.central_v2
@@ -936,13 +961,21 @@ def main():
                         else:
                             # While a spin request is pending, do not travel on the Y component.
                             wheel=-snap.right_y*WHEEL_MAX_RPM*speed_scale if go and drive_mode.pending!='spin' else 0.0
+                            angle=-snap.left_x*90.0
+                            if fast_forward:
+                                angled_request = bool(angle)
+                                if not top_speed:
+                                    wheel, angle = high_speed_parallel_input(wheel, angle, feedback[3:], targets)
+                                if angled_request:
+                                    fast_forward.reset()
+                                else:
+                                    wheel = fast_forward.update(tick, dt, wheel, feedback[:3])
+                                    if not fast_forward.alignment.done:
+                                        yawfb.hold_release()
                             if top_speed and wheel > 0 and not top_speed.started:
                                 top_speed.started = True
                                 top_speed.observe(tick, pose)
                                 test_event('top_speed_begin', wheel_limit_rpm=round(WHEEL_MAX_RPM * speed_scale))
-                            angle=-snap.left_x*90.0
-                            if manual and a.central_v2_wheel_rpm > 600 and not top_speed:
-                                wheel, angle = high_speed_parallel_input(wheel, angle, feedback[3:], targets)
                             if prepare_steer:
                                 angle = 0.0
                                 tracking = align_tracking
