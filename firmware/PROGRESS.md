@@ -3864,3 +3864,4 @@ Host15テストPASS（正面120/0/-120、左右共通body角、120deg配列・ID
 - 次: 駆動CAN経路（CANable）＋中央V2 USB同時接続で、低速の旋回→符号確認→直進でyaw保持の効果をJSONLで比較（`--odom-feedback`有無）。中央V2のUSBプロトコル（`odom-bin`）はCodex作業中のため変更があれば追従が必要。
 - 同日ID2へST-LINK差替え後、読取りのみでG474/DIP2/RC dev.13 build 4b498a81、原点sequence 1保持、現姿勢約+25.66度、AMT 308更新/新規エラー0、selftest/fault/active/両電流指令0を確認。中央V2 J301購読2秒ではID1 STATE96件、ID2/3は0、励磁許可Low。ID2のCAN接続条件を確認するまで動作試験は未実施。Flash・原点変更なし。
 - J301購読とID2稼働中SWDを同時に観測。3秒で中央はID1 STATE129件、ID2応答0。ID2 FDCAN1はFD+BRS設定・INIT=0・bus-offなし、ECRは前中後0x100（REC1/TEC0）、PSR 0x70f、送信失敗/受信FIFO喪失カウンタ無変化。購読がID2まで届いた証拠を得られず、J301からID2の枝線/端子/トランシーバを既知良好なID1側と比較する。励磁許可・電流指令は0、リセット/書込みなし。
+- J301 CAN再試験で全3基復帰。3秒のSTATEはID1/2/3で149/148/146件、最終STATEエラー0、中央総受信772/USB772・FIFO喪失/リング破棄0。ID2角+25.664度。励磁許可OFF・終了後stop、動作指令なし。疎通復帰の物理変更内容は未確認。
