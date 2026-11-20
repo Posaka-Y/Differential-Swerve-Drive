@@ -509,7 +509,7 @@ def main():
         plan = load_plan(a.auto_plan, limits)
         if a.auto_position_right and (len(plan['trials']) != 1 or plan['trials'][0]['leg_m'] != .15):
             p.error('--auto-position-right requires exactly one 0.15 m move')
-        auto_straight=AutoStraight(plan,limits,yawfb.set_hold,lambda *_a,**_k:None,
+        auto_straight=AutoStraight(plan,limits,yawfb.set_hold,lambda *_a,**_k:None,set_hold_ext=yawfb.set_hold_ext,
                                   position_right=a.auto_position_right)
         guard_sock=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);guard_sock.bind(('127.0.0.1',a.guard_udp));guard_sock.setblocking(False)
     def lidar_guard():

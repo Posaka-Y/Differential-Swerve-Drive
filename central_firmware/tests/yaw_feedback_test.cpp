@@ -164,6 +164,55 @@ int main()
         for (int i = 0; i < 40; ++i) update_yaw_sign(cfg, &g, i * 10, 200, 200, pose(0, -60));
         assert(g.failed && !yaw_sign_confirmed(g));
     }
+    // Rate loop + learned feedforward (2026-11-20): a speed-proportional yaw-rate
+    // habit is rejected without waiting for an angle error, and the learned ratio
+    // survives stops so the next leg starts compensated.
+    {
+        YawFeedbackConfig rc = cfg;
+        rc.hold_kp = 1.0f; rc.hold_ki = 0.5f; rc.hold_max_ratio = 0.2f; rc.hold_output_filter_tau_s = 0.25f;
+        rc.hold_min_travel_rpm = 8.0f; rc.hold_diverge_deg = 10.0f;
+        const float travel = 18.18f, wd = 0.10f * travel / rc.rpm_per_rad_s;   // body rad/s habit
+        float peaks[2][3] = {};
+        for (int variant = 0; variant < 2; ++variant) {
+            YawFeedbackConfig c2 = rc;
+            if (variant) { c2.hold_rate_kr = 1.5f; c2.hold_ff_learn_per_s = 0.5f; }
+            HeadingHoldState h;
+            reset_heading_hold(&h);
+            uint32_t ms = 0;
+            for (int leg = 0; leg < 3; ++leg) {
+                float yaw = 0, wc = 0, peak = 0;
+                const float dir = leg % 2 ? -1.0f : 1.0f;
+                for (int i = 0; i < 400; ++i, ms += 13) {     // 5.3 s leg
+                    const float wb = wc - dir * wd;
+                    yaw += wb * 180 / 3.14159265f * .0133f;
+                    YawPose p = pose(yaw, wb * 180 / 3.14159265f);
+                    const float u = step_heading_hold(c2, &h, ms, .0133f, dir * travel, p, -1);
+                    wc += (-u / c2.rpm_per_rad_s - wc) * .0133f / .08f;  // sign -1 plant, steer lag
+                    if (std::fabs(yaw) > peak) peak = std::fabs(yaw);
+                }
+                peaks[variant][leg] = peak;
+                for (int i = 0; i < 60; ++i, ms += 13)             // 0.8 s stop releases the target
+                    step_heading_hold(c2, &h, ms, .0133f, 0, pose(0, 0), -1);
+                assert(!h.has_target);
+            }
+            if (variant) {
+                assert(std::fabs(std::fabs(h.ff_ratio) - 0.10f) < 0.015f);   // learned the habit, kept across stops
+                assert(std::fabs(h.ff_ratio) <= c2.hold_ff_max_ratio);
+            } else {
+                assert(h.ff_ratio == 0.0f);
+            }
+        }
+        assert(peaks[1][0] < 0.5f * peaks[0][0]);        // rate loop alone: much smaller first transient
+        assert(peaks[1][2] < 0.25f * peaks[0][2]);       // + learned feedforward on later legs
+        // Reset clears the learned ratio; release does not (checked above).
+        HeadingHoldState h;
+        reset_heading_hold(&h);
+        h.ff_ratio = 0.1f;
+        release_heading_hold(&h);
+        assert(h.ff_ratio == 0.1f);
+        reset_heading_hold(&h);
+        assert(h.ff_ratio == 0.0f);
+    }
     std::puts("yaw_feedback_test PASS: drift rejection (+-sign, 100ms delay), divergence latch, stale/boot/idle handling, ms wrap, spin slip PI bound, sign self-check");
     return 0;
 }

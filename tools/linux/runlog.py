@@ -49,7 +49,7 @@ CHANNEL_COLUMNS = {
     'odom_health': ['t', 't_host', 't_capture_s', 'seq', 'status', 'errors', 'temp_c', 'dropped'],
     'input': ['t', 't_host', 'lx', 'rx', 'ry', 'deadman', 'mode', 'pending'],
     'yaw_fb': ['t', 't_host', 'hold_active', 'hold_target_deg', 'hold_error_deg', 'hold_rate_rad_s', 'travel_ref_rpm',
-               'applied_yaw_rpm', 'spin_active', 'spin_reference_rpm', 'spin_applied_rpm', 'spin_measured_rpm', 'sign',
+               'applied_yaw_rpm', 'hold_ff_ratio', 'spin_active', 'spin_reference_rpm', 'spin_applied_rpm', 'spin_measured_rpm', 'sign',
                'sign_failed', 'hold_disabled'],
 }
 
@@ -143,6 +143,7 @@ def decode_line(row):
         return 'yaw_fb', dict(hold_active=int(bool(h.get('active'))) if h else None, hold_target_deg=h.get('target_deg'),
                               hold_error_deg=h.get('error_deg'), hold_rate_rad_s=h.get('rate_rad_s'),
                               travel_ref_rpm=h.get('reference_rpm'), applied_yaw_rpm=h.get('applied_yaw_rpm'),
+                              hold_ff_ratio=h.get('ff_ratio'),
                               spin_active=int(bool(s.get('active'))) if s else None,
                               spin_reference_rpm=s.get('reference_rpm'), spin_applied_rpm=s.get('applied_rpm'),
                               spin_measured_rpm=s.get('measured_rpm'), sign=y.get('effective_sign', y.get('sign')),

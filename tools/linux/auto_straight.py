@@ -65,6 +65,15 @@ def load_plan(path, limits):
         for key in ('kp', 'ki', 'max_ratio', 'tau_s'):
             if not isinstance(h.get(key), (int, float)):
                 raise ValueError(f'trial {k}: hold.{key} required')
+        # Optional (2026-11-20): inner yaw-rate loop and learned feedforward. Absent = off;
+        # ff_init absent keeps the ratio learned so far in this session (0 at start).
+        for key, hi in (('rate_kr', 2.0), ('ff_learn_per_s', 2.0)):
+            v = h.get(key, 0.0)
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= hi:
+                raise ValueError(f'trial {k}: hold.{key} must be in [0, {hi}]')
+        ff = h.get('ff_init')
+        if ff is not None and (isinstance(ff, bool) or not isinstance(ff, (int, float)) or abs(ff) > 0.15):
+            raise ValueError(f'trial {k}: hold.ff_init must be within +-0.15')
         t.setdefault('name', f'trial{k}')
     dwell = plan.get('dwell_s', 3.0)
     if not 2.0 <= dwell <= 10.0:
@@ -82,8 +91,9 @@ def body_offset(origin, pose):
 
 
 class AutoStraight:
-    def __init__(self, plan, limits, set_hold, event, *, position_right=False):
+    def __init__(self, plan, limits, set_hold, event, *, position_right=False, set_hold_ext=None):
         self.plan, self.lim, self.set_hold, self.event = plan, limits, set_hold, event
+        self.set_hold_ext = set_hold_ext
         self.position_right = position_right
         self.clearance_key = "right_clear_m" if position_right else "forward_clear_m"
         self.k = 0
@@ -194,6 +204,10 @@ class AutoStraight:
                 self.event('auto_origin', x_m=self.origin[0], y_m=self.origin[1], yaw_deg=self.origin[2])
             h = self.trial['hold']
             self.set_hold(h['kp'], h['ki'], h['max_ratio'], h['tau_s'])
+            if self.set_hold_ext is not None:
+                self.set_hold_ext(h.get('rate_kr', 0.0), h.get('ff_learn_per_s', 0.0), h.get('ff_init'))
+            elif any(k in h for k in ('rate_kr', 'ff_learn_per_s', 'ff_init')):
+                raise GuardStop('plan uses rate_kr/ff_* but the runner has no extended heading hold')
             clear = lidar.get(self.clearance_key)
             free = (clear - self.lim.front_stop_m) if clear is not None else float('inf')
             self.leg_m = min(self.trial['leg_m'], free)

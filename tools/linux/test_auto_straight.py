@@ -166,6 +166,21 @@ class AutoStraightTest(unittest.TestCase):
         with self.assertRaisesRegex(GuardStop, 'DualSense moved'):
             sim.run(snap_fn=lambda t: Snap(options=t < 0.3 or 5 < t < 5.1))
 
+    def test_extended_hold_keys_reach_the_runner_and_are_validated(self):
+        plan = dict(PLAN, trials=[dict(PLAN['trials'][0], hold=dict(PLAN['trials'][0]['hold'], rate_kr=1.5, ff_learn_per_s=0.5)),
+                                  dict(PLAN['trials'][1], hold=dict(PLAN['trials'][1]['hold'], ff_init=0.1))])
+        sim = Sim(plan=plan)
+        ext = []
+        sim.auto.set_hold_ext = lambda *a: ext.append(a)
+        self.assertEqual(sim.run(), 'done')
+        self.assertEqual(ext, [(1.5, 0.5, None), (0.0, 0.0, 0.1)])
+        for bad in (dict(rate_kr=3.0), dict(ff_learn_per_s=-1), dict(ff_init=0.3)):
+            f = tempfile.NamedTemporaryFile('w', suffix='.json', delete=False)
+            json.dump(dict(PLAN, trials=[dict(PLAN['trials'][0], hold=dict(PLAN['trials'][0]['hold'], **bad))]), f)
+            f.close()
+            with self.assertRaises(ValueError):
+                load_plan(f.name, Limits(front_stop_m=0.35, max_rpm=40))
+
     def test_plan_validation(self):
         bad = dict(PLAN, trials=[dict(PLAN['trials'][0], wheel_rpm=60)])
         f = tempfile.NamedTemporaryFile('w', suffix='.json', delete=False)

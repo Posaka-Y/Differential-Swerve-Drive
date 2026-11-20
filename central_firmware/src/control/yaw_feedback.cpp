@@ -23,6 +23,9 @@ YawFeedbackConfig default_yaw_feedback_config()
     c.hold_min_travel_rpm = 40.0f;
     c.hold_release_ms = 500;
     c.hold_diverge_deg = 25.0f;
+    c.hold_rate_kr = 0.0f;
+    c.hold_ff_learn_per_s = 0.0f;
+    c.hold_ff_max_ratio = 0.15f;
     c.spin_kp = 0.6f;
     c.spin_ki = 3.0f;
     c.spin_max_correction = 0.3f;
@@ -111,10 +114,29 @@ float step_heading_hold(const YawFeedbackConfig &c, HeadingHoldState *s, uint32_
         return 0.0f;
     }
     const float error = error_deg * kPi / 180.0f;
-    float rate = c.hold_kp * error + c.hold_ki * s->integral;
+    const float sg = static_cast<float>(sign);
+    // Outer angle PI -> body yaw-rate reference.
+    const float w_ref = c.hold_kp * error + c.hold_ki * s->integral;
+    // Inner rate loop on the measured (gyro-fused) yaw rate, plus learned feedforward.
+    const float w_meas = pose.yaw_rate_deg_s * kPi / 180.0f;
+    const float ff = sg * s->ff_ratio * travel_rpm / c.rpm_per_rad_s;
+    float rate = w_ref + c.hold_rate_kr * (w_ref - w_meas) + ff;
     float limit = c.hold_max_ratio * fabsf(travel_rpm) / c.rpm_per_rad_s;
     if (limit > c.hold_max_rate_rad_s) limit = c.hold_max_rate_rad_s;
-    if (fabsf(rate) < limit) s->integral += error * dt_s;  // conditional integration (anti-windup)
+    const bool saturated = fabsf(rate) >= limit;
+    if (!saturated) s->integral += error * dt_s;  // conditional integration (anti-windup)
+    // Learning: move part of the integral's output into the persistent ratio
+    // (total output unchanged), only near the target and unsaturated.
+    if (c.hold_ff_learn_per_s > 0.0f && !saturated && fabsf(error_deg) < 0.5f && c.hold_ki > 0.0f) {
+        float x = c.hold_ff_learn_per_s * dt_s;
+        if (x > 1.0f) x = 1.0f;
+        const float moved = x * c.hold_ki * s->integral * (1.0f + c.hold_rate_kr);   // body rad/s
+        const float next = s->ff_ratio + sg * moved * c.rpm_per_rad_s / travel_rpm;
+        if (fabsf(next) <= c.hold_ff_max_ratio) {
+            s->ff_ratio = next;
+            s->integral -= x * s->integral;
+        }
+    }
     rate = clampf(rate, -limit, limit);
     if (c.hold_output_filter_tau_s > 0.0f) {
         const float alpha = dt_s / (c.hold_output_filter_tau_s + dt_s);

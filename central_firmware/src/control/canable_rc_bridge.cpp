@@ -291,12 +291,27 @@ void rc_yaw_use_low_speed_hold_profile(void *context){
 // Live heading-hold tuning between automatic trials (vehicle stationary).
 // Rejects non-finite / out-of-envelope values; the bridge's 20% yaw clamp
 // (kMaxYawRatio) still bounds the output. Resets the hold state.
+// Rate loop / learned feedforward (2026-11-20). Keeps the current gains; resets
+// the hold state but sets the feedforward ratio to ff_init.
+int rc_yaw_set_hold_ext(void *context,float rate_kr,float ff_learn_per_s,float ff_init){
+    auto &y=*static_cast<RcYawFeedback*>(context);
+    // ff_init NaN = keep the current (learned) ratio.
+    const bool keep=std::isnan(ff_init);
+    if(!std::isfinite(rate_kr)||!std::isfinite(ff_learn_per_s)||(!keep&&!std::isfinite(ff_init)))return 0;
+    if(rate_kr<0||rate_kr>4||ff_learn_per_s<0||ff_learn_per_s>2||(!keep&&std::fabs(ff_init)>y.config.hold_ff_max_ratio))return 0;
+    y.config.hold_rate_kr=rate_kr;y.config.hold_ff_learn_per_s=ff_learn_per_s;
+    const float ff=keep?y.hold.ff_ratio:ff_init;
+    reset_heading_hold(&y.hold);y.hold.ff_ratio=ff;
+    return 1;
+}
+float rc_yaw_hold_ff_ratio(void *context){return static_cast<RcYawFeedback*>(context)->hold.ff_ratio;}
 int rc_yaw_set_hold(void *context,float kp,float ki,float max_ratio,float output_tau_s){
     auto &y=*static_cast<RcYawFeedback*>(context);
     if(!std::isfinite(kp)||!std::isfinite(ki)||!std::isfinite(max_ratio)||!std::isfinite(output_tau_s))return 0;
     if(kp<0||kp>4||ki<0||ki>4||max_ratio<=0||max_ratio>kMaxYawRatio||output_tau_s<0||output_tau_s>1)return 0;
     y.config.hold_kp=kp;y.config.hold_ki=ki;y.config.hold_max_ratio=max_ratio;y.config.hold_output_filter_tau_s=output_tau_s;
-    reset_heading_hold(&y.hold);
+    const float ff=y.hold.ff_ratio;   // a learned feedforward is a robot property: keep it across retunes
+    reset_heading_hold(&y.hold);y.hold.ff_ratio=ff;
     return 1;
 }
 void rc_yaw_destroy(void *context){delete static_cast<RcYawFeedback*>(context);}

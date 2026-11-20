@@ -38,6 +38,15 @@ struct YawFeedbackConfig {
     uint32_t hold_release_ms;
     float hold_diverge_deg;
     float hold_output_filter_tau_s;
+    /* Inner yaw-rate loop: u = w_ref + kr*(w_ref - w_measured). The habit is a
+     * yaw-RATE disturbance proportional to speed; this rejects it by 1/(1+kr)
+     * without waiting for an angle error. 0 = off (original law). */
+    float hold_rate_kr;
+    /* Learned feedforward ratio (model yaw rpm per travel rpm): the integral's
+     * share is moved into ff_ratio at this rate (1/s, bumpless), and ff_ratio
+     * survives stops so the next leg starts already compensated. 0 = off. */
+    float hold_ff_learn_per_s;
+    float hold_ff_max_ratio;
     // SpinRate
     float spin_kp;
     float spin_ki;              // 1/s
@@ -65,6 +74,7 @@ struct HeadingHoldState {
     uint32_t epoch, config;
     float integral;
     float filtered_rate_rad_s;
+    float ff_ratio;         // learned yaw rpm / travel rpm; kept across release, cleared by reset
     bool idle_active;
     uint32_t idle_since_ms;
     bool disabled;          // latched for the session after divergence
