@@ -3926,3 +3926,5 @@ Host15テストPASS（正面120/0/-120、左右共通body角、120deg配列・ID
 ### 2026-11-21 Codex: ID1のジグ原点再保存
 - ユーザーがST-LINK接続、ID1ジグ固定、駆動24V物理OFFを確認し保存を指示。SWDでG474/DIP1/RC dev.13を照合。ジグ位置で旧原点sequence 3に対し−333 count（−29.27°）。
 - 全Flashを退避後、原点ページに24バイトのsequence 4を1件だけ追記。Flash比較で追加レコードのみ差分。再起動後にsequence 4と残差0 countを確認し、中央V2経由のID1 STATE 101件すべて0.000°、エラー0・励磁OFFを確認。駆動・操舵動作試験は未実施。個体値・Flash退避はGit外 `.local/firmware/id1-jig-save-2DK7Xd/`。
+- 同日ID1を再校正。ジグ位置の差は+43 count（+3.779°）、sequence 4→5を追記し、全Flash差分と再起動後の残差0 countを確認。
+- 反復用 `tools/linux/id1_jig_zero.py` を追加。通常は読取り、`--save` で全退避・追記・読戻し・CAN照合を一括実行。差が1 count以内なら不要な書込みを省略。新ツールの読取り約1.1秒、書込みスキップ＋CAN照合約2.3秒を実機で確認。書込みレコード生成は今回の全Flash退避と実保存結果に照合。新ツール自身でのFlash追記は未実施。
