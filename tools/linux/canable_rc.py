@@ -19,6 +19,7 @@ import can
 from can.interfaces.slcan import slcanBus
 from dualsense_control import ControlConfig, DualSenseMapper, DualSenseReader, response_curve
 from rc_timing import TimingTrace, TimedLog, AsyncWriter
+from odom_feedback import OdomFeed, YawSignCheck, HeadingHold, SpinRate
 
 ROOT = Path(__file__).resolve().parents[2]
 STATE = struct.Struct('<QQQIIIiiiiiHHI')
@@ -80,6 +81,7 @@ class Bridge:
         self.lib.rc_policy.argtypes=[ct.c_void_p,ct.c_uint32,ct.c_uint64,ct.c_uint32,ct.c_uint32,ct.c_uint32,ct.c_uint64,ct.POINTER(ct.c_uint64)]
         self.lib.rc_targets.argtypes=[ct.c_void_p,ct.c_float,ct.c_float,ct.c_float,ct.POINTER(ct.c_float),ct.c_float,ct.POINTER(ct.c_float)]
         self.lib.rc_parallel_targets.argtypes=[ct.c_void_p,ct.c_float,ct.c_float,ct.c_uint32,ct.c_uint32,ct.POINTER(ct.c_float),ct.c_float,ct.POINTER(ct.c_float)]
+        self.lib.rc_parallel_yaw_targets.argtypes=[ct.c_void_p,ct.c_float,ct.c_float,ct.c_float,ct.POINTER(ct.c_float),ct.c_uint32,ct.c_uint32,ct.POINTER(ct.c_float),ct.c_float,ct.POINTER(ct.c_float)]
         self.lib.rc_spin_targets.argtypes=[ct.c_void_p,ct.c_float,ct.POINTER(ct.c_float),ct.c_uint32,ct.c_uint32,ct.POINTER(ct.c_float),ct.c_float,ct.POINTER(ct.c_float)]
         self.context=self.lib.rc_create(boot)
     def seed(self, angles): self.lib.rc_seed(self.context,(ct.c_float*3)(*angles))
@@ -92,6 +94,10 @@ class Bridge:
     def parallel(self, wheel, angle, track, units, feedback, dt):
         out=(ct.c_float*12)();mask=sum(1<<(u-1) for u in units)
         if not self.lib.rc_parallel_targets(self.context,wheel,angle,int(track),mask,(ct.c_float*6)(*feedback),dt,out):raise RuntimeError('Parallel trajectory rejected')
+        return [list(out)[i*4:i*4+4] for i in range(3)]
+    def parallel_yaw(self, wheel, angle, yaw_rpm, tangents, track, units, feedback, dt):
+        out=(ct.c_float*12)();mask=sum(1<<(u-1) for u in units)
+        if not self.lib.rc_parallel_yaw_targets(self.context,wheel,angle,yaw_rpm,(ct.c_float*3)(*tangents),int(track),mask,(ct.c_float*6)(*feedback),dt,out):raise RuntimeError('Parallel yaw trajectory rejected')
         return [list(out)[i*4:i*4+4] for i in range(3)]
     def spin(self, wheel, headings, track, units, feedback, dt):
         out=(ct.c_float*12)();mask=sum(1<<(u-1) for u in units)
@@ -371,6 +377,9 @@ def main():
     p.add_argument('--seconds',type=float,default=0);p.add_argument('--output',required=True)
     p.add_argument('--timing-output',help='Optional timing JSON saved after CAN shutdown; never overwritten')
     p.add_argument('--alignment',default=str(ROOT/'.local/firmware/config/canable-rc-alignment.json'))
+    p.add_argument('--odom-feedback',action='store_true',help='Use F405 gyro-fused pose via Central V2 USB for heading hold / spin rate (falls back to open loop when stale)')
+    p.add_argument('--odom-port',help='Central V2 monitor serial port (default: /dev/serial/by-id/*Central_V2*)')
+    p.add_argument('--odom-yaw-sign',type=int,choices=(1,-1),help='Spin-model to body yaw sign already verified on this robot; otherwise confirmed by the first spin')
     a=p.parse_args()
     if a.timing_output and Path(a.timing_output).exists():p.error('Timing output already exists')
     if a.timing_output and Path(a.timing_output).resolve()==Path(a.output).resolve():p.error('Timing and CAN outputs must differ')
@@ -382,6 +391,9 @@ def main():
     offsets,wheel_sign=load_alignment(a.alignment,a.units) if a.run else ([0.0]*3,[1]*3)
     headings=spin_headings(json.loads(Path(a.alignment).read_text())) if a.run else [90.0]*3
     drive_mode=DriveMode()
+    feed=None;sign_check=YawSignCheck(a.odom_yaw_sign);heading_hold=HeadingHold();spin_rate=SpinRate();odom_events=set()
+    if a.odom_feedback:
+        feed=OdomFeed(a.odom_port or str(next(Path('/dev/serial/by-id').glob('*Central_V2*'))))
     reader=PolledReader();limiter=SpeedLimiter();boot=next_boot();bridge=Bridge(boot)
     trace=TimingTrace() if a.timing_output else None
     console=AsyncWriter(sys.stdout,flush_each=True)
@@ -393,6 +405,7 @@ def main():
         bridge.policy=trace.wrap('input_policy',bridge.policy)
         bridge.parallel=trace.wrap('trajectory_compute',bridge.parallel)
     targets=[[0.0]*4 for _ in range(3)]
+    if feed:feed.start()
     reader.start();started=time.monotonic();generation=0;sample=0;epoch=0;seq=0;prepared=0;armed=False;was_active=False;last_print=0;last_step=started;stopped_since=None;steering_started=False
     try:
         with path.open('x') as log_file:
@@ -440,15 +453,30 @@ def main():
                         go=bits&4 and tracking
                         log.write(json.dumps(dict(t=tick,input=dict(lx=round(snap.left_x,3),rx=round(snap.right_x,3),ry=round(snap.right_y,3),deadman=bool(snap.deadman)),mode=mode,pending=drive_mode.pending))+"\n")
                         dt=min(.03,max(.001,tick-last_step))
+                        pose=feed.latest(tick) if feed else None
+                        slowest=min(abs(feedback[2+u]) for u in a.units)
+                        sign=sign_check.sign if sign_check.confirmed else None
                         if mode=='spin':
                             # Stick right = clockwise seen from above = negative CCW tangent speed.
                             spin_rpm=-snap.right_x*WHEEL_MAX_RPM*speed_scale if go else 0.0  # small Y ignored while spinning
-                            targets=bridge.spin(spin_rpm,headings,tracking,a.units,feedback,dt)
+                            heading_hold.reset()
+                            applied=spin_rate.update(dt,spin_rpm,slowest,pose,sign) if feed else spin_rpm
+                            if feed:sign_check.update(tick,applied,slowest,pose)
+                            targets=bridge.spin(applied,headings,tracking,a.units,feedback,dt)
                         else:
                             # While a spin request is pending, do not travel on the Y component.
                             wheel=-snap.right_y*WHEEL_MAX_RPM*speed_scale if go and drive_mode.pending!='spin' else 0.0
                             angle=-snap.left_x*90.0
-                            targets=bridge.parallel(wheel,angle,tracking,a.units,feedback,dt)
+                            if feed:
+                                yaw_rpm=heading_hold.update(tick,dt,wheel,pose,sign)
+                                targets=bridge.parallel_yaw(wheel,angle,yaw_rpm,headings,tracking,a.units,feedback,dt)
+                            else:targets=bridge.parallel(wheel,angle,tracking,a.units,feedback,dt)
+                        if feed:
+                            for name,hit in (('yaw_sign_confirmed',sign_check.confirmed),('yaw_sign_mismatch_feedback_off',sign_check.failed),('heading_hold_diverged_off',heading_hold.disabled)):
+                                if hit and name not in odom_events:
+                                    odom_events.add(name);event=dict(event=name,sign=sign_check.sign);emit(json.dumps(event));log.write(json.dumps(event)+"\n")
+                            log.write(json.dumps(dict(t=tick,odom=None if pose is None else dict(yaw_deg=pose.yaw_deg,rate_degps=pose.yaw_rate_degps,age_ms=round((tick-pose.received_s)*1000,1),gen=pose.generation),
+                                                      sign=sign_check.sign,sign_failed=sign_check.failed,hold=heading_hold.last if mode!='spin' else None,spin=spin_rate.last if mode=='spin' else None))+"\n")
                         wire_targets=[[row[0]+offsets[i],row[1],row[2],row[3]*wheel_sign[i]] for i,row in enumerate(targets)]
                         seq+=1;link.cycle(boot,epoch,seq,wire_targets)
                         if bits&2 and not armed:
@@ -463,7 +491,7 @@ def main():
                         link.stop();prepared=0;armed=False
                     was_active=active;last_step=tick
                     if tick-last_print>=.5:
-                        emit(json.dumps(dict(mode='run' if a.run else 'monitor',control='parallel_steer+spin',drive_mode=drive_mode.mode,connected=snap.connected,transport=snap.transport,input_age_ms=age,neutral=snap.neutral,healthy=healthy,state=state,reason=reason,epoch=epoch,units=a.units,armed=armed,limiter_percent=limiter.percent,wheel_limit_rpm=round(WHEEL_MAX_RPM*speed_scale))),flush=True);last_print=tick
+                        emit(json.dumps(dict(mode='run' if a.run else 'monitor',control='parallel_steer+spin'+('+odom' if feed else ''),odom_fresh=None if not feed else feed.latest(tick) is not None,yaw_sign=sign_check.sign,drive_mode=drive_mode.mode,connected=snap.connected,transport=snap.transport,input_age_ms=age,neutral=snap.neutral,healthy=healthy,state=state,reason=reason,epoch=epoch,units=a.units,armed=armed,limiter_percent=limiter.percent,wheel_limit_rpm=round(WHEEL_MAX_RPM*speed_scale))),flush=True);last_print=tick
                     sleep(max(0,.01-(time.monotonic()-tick)))
             finally:
                 if a.run:link.stop()
@@ -471,6 +499,7 @@ def main():
                 writer.close()
     finally:
         reader.stop();bridge.close();console.close()
+        if feed:feed.stop()
         if trace:trace.save(a.timing_output)
 
 if __name__=='__main__':

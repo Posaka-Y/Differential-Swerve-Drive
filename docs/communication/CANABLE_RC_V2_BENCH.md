@@ -126,3 +126,11 @@ wallとCPUの差だけでUSB/OS待ち等の根本原因を断定しない。JSON
 - 方針: どちらのFDCANでもバスオフ時は運転停止をラッチ（JOG_BUS、再開は明示PREPARE/許可）し、100ms後にコントローラだけをバスへ復帰させて報告を継続。復帰で運転は再開しない。
 - 新フレーム 0x2E0+id（8byte、DIAGと同時10Hz、streaming中のみ）: [0]中央TEC [1]中央REC [2]C620 TEC [3]C620 REC [4]中央バスオフ回数 [5]C620バスオフ回数 [6]中央TEC最大 [7]flags(b0-2中央BO/EP/EW、b3-5 C620 BO/EP/EW、b6 C620 TEC最大≥128)。hostは記録のみで健全性判定には使わない。
 
+
+## 2026-11-20 ODOMフィードバック（ヘディング保持・旋回角速度、PC側のみ・任意）
+- 入力: F405 ODOM_STATE 0x304（sensor-v2、config≥3のgyro融合yaw。実機はconfig5/dev.8 build 4d284207）を中央V2 USBモニターの `odom-bin` 経由で受信（`tools/linux/odom_feedback.py`、復号は `tools/odom/sensor_v2.py`＝origin/mainと同一）。yaw/yaw_rate validity（bit2/bit5）とGYRO_USEDが揃い、受信後60ms以内のサンプルだけを使用。boot/epoch/config変化で保持yawを取り直す。
+- 有効化は `--odom-feedback`（既定OFF＝従来と同一動作）。ODOMの途絶/無効時は補正0の開ループへ戻るだけで、運転許可・停止条件には影響しない。
+- **ヘディング保持:** 平行モードで走行指令|wheel|≥40rpmの間、走行開始時のyawをPI（Kp3/s、Ki1/s²、最大0.8rad/s）で保持。出力は接線yaw rpmとして新ブリッジ `rc_parallel_yaw_targets` に渡し、各ユニットを wheel·u(angle)+yaw·u(接線) へ向ける（補正は|wheel|の20%以内＝各輪約11deg以内、走行なしでは無視、yaw=0は `rc_parallel_targets` とbit一致）。平行性チェックと最遅輪同期は補正分を差し引いて判定。停止0.5s以上で目標解放、旋回後は取り直し。誤差25deg到達でセッション中は無効化。
+- **旋回角速度:** 旋回モードで、スティック要求の接線rpmに対しgyro実測角速度でPI補正（Kp0.6、Ki3/s、補正は要求の±30%以内）。全輪が要求の50%以上で回り始めるまで積分しない。
+- **符号の安全確認:** 旋回モデルの内外が逆なら回転方向が逆＝両ループが正帰還になるため、最初の旋回（≥60rpm、実回転≥15deg/s、0.3s）で符号を確認するまで両ループOFF。確認済みの符号は `--odom-yaw-sign ±1` で渡せ、その場合も逆向きを0.3s観測したらセッション中OFF。イベントはconsole/JSONLへ出力、毎周期のodom値・age・ループ状態もJSONLに記録。
+- 検証範囲: C++/Pythonのhost試験とyaw模擬プラント（4deg/sドリフト除去、逆符号で25deg以内に停止、遅延150msでも行き過ぎ<1deg）。実機走行は未実施。駆動CAN（CANable）と中央V2 USBを同時に使う構成が前提。

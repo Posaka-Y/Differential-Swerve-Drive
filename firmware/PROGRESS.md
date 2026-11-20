@@ -3856,3 +3856,9 @@ Host15テストPASS（正面120/0/-120、左右共通body角、120deg配列・ID
 - ユーザー確認で原点ジグに固定、モーター24 V OFF、制御給電あり。ST-LINKでG474/DIP1/RC dev.13 build 4b498a81を照合。停止・発行電流0、AMTサンプル更新とジグ上の安定を確認。
 - 既存RC版はCAN校正コマンドを受け付けないため、SWDで512 KiB退避後、原点ページの空き24バイトに既存CRC形式でsequence 3を1件追記。消去なし。再起動前の全Flash比較で追加レコードのみ差分、再起動後にsequence 3と残差0 countを読戻し。原点値と生ログはGit外。
 - 中央V2 J301のCAN FD/BRSでID1 STATE 143件、全件操舵0.000度、AMT有効・校正有効・駆動停止、中央励磁許可OFF。試験後stop。ID1ファームと他軸の原点は変更なし。動作確認はジグ解除後の別工程。
+
+### 2026-11-20 Claude: RC操作へODOMフィードバック（PC側のみ、未実機）
+- ユーザー「中央基板デバッグと干渉しないよう、オドメトリIMUテストのファームの戻り値でラジコン制御を向上」。中央V2ファーム、`tmp/central-v2-*`、ST-LINK、中央V2 USBには触れていない（Codex作業中）。書込み・実機動作なし。
+- 実装: `tools/linux/odom_feedback.py`（中央V2 `odom-bin` 受信、0x304 gyro融合pose、HeadingHold／SpinRate／YawSignCheck）、`tools/odom/sensor_v2.py`（origin/mainと同一）、ブリッジ `rc_parallel_yaw_targets`（parallel_core共通化、yaw0で従来とbit一致）、runner `--odom-feedback`／`--odom-port`／`--odom-yaw-sign`。仕様はCANABLE_RC_V2_BENCH 2026-11-20節。
+- 試験: `scripts/check.sh` 全PASS（Python 59件、central host 7本、firmware host、ARM）。`libcanable_rc_bridge.so`（build/canable-rc）を再ビルド済み。Codexの実取得（`.local/firmware/central-v2-binary-dfu-8lGfDT/summary.json`、build 4d284207/config5）でpose100Hz・flags15・validity63を確認し、受理条件と一致。
+- 次: 駆動CAN経路（CANable）＋中央V2 USB同時接続で、低速の旋回→符号確認→直進でyaw保持の効果をJSONLで比較（`--odom-feedback`有無）。中央V2のUSBプロトコル（`odom-bin`）はCodex作業中のため変更があれば追従が必要。

@@ -10,6 +10,8 @@ void rc_destroy(void *context);
 void rc_seed(void *context, const float angles[3]);
 int rc_parallel_targets(void *context, float wheel, float angle, uint32_t track, uint32_t mask,
                         const float feedback[6], float dt, float out[12]);
+int rc_parallel_yaw_targets(void *context, float wheel, float angle, float yaw_rpm, const float tangent[3],
+                            uint32_t track, uint32_t mask, const float feedback[6], float dt, float out[12]);
 int rc_targets(void *context, float vx, float vy, float omega, const float feedback[6], float dt, float out[12]);
 int rc_spin_targets(void *context, float wheel_rpm, const float heading[3], uint32_t track, uint32_t mask,
                     const float feedback[6], float dt, float out[12]);
@@ -136,6 +138,61 @@ int main() {
         assert(std::fabs(out[3]) < 1e-3f && std::fabs(out[7]) < 1e-3f);
         rc_destroy(b);
     }
-    std::puts("canable_rc_bridge_test PASS: steer+travel together, synchronized taper, 30deg stop, wrap, twist projection, mutual parallelism, slowest-wheel sync, in-place spin");
+    // Heading-hold yaw correction on parallel steer.
+    {
+        const float tangent[3] = {330, 210, 90};
+        // yaw_rpm=0 is bit-identical to rc_parallel_targets (incl. lag/taper path).
+        void *a = rc_create(1), *b = rc_create(1);
+        rc_seed(a, zero3); rc_seed(b, zero3);
+        float fa[6] = {0, 0, 0, 0, 0, 0}, fb[6] = {0, 0, 0, 0, 0, 0}, oa[12], ob[12];
+        for (int i = 0; i < 150; ++i) {
+            assert(rc_parallel_targets(a, 300, 40, 1, 7, fa, .01f, oa));
+            assert(rc_parallel_yaw_targets(b, 300, 40, 0, tangent, 1, 7, fb, .01f, ob));
+            for (int k = 0; k < 12; ++k) assert(oa[k] == ob[k]);
+            for (int j = 0; j < 3; ++j) { fa[j] = oa[4 * j] - 3; fa[j + 3] = oa[4 * j + 3]; fb[j] = ob[4 * j] - 3; fb[j + 3] = ob[4 * j + 3]; }
+        }
+        rc_destroy(a); rc_destroy(b);
+        // Forward travel + CCW correction: each unit follows wheel*u(0)+yaw*u(tangent).
+        b = rc_create(1); rc_seed(b, zero3);
+        float f[6] = {0, 0, 0, 0, 0, 0};
+        const float wheel = 400, yaw = 40;
+        for (int i = 0; i < 300; ++i) {
+            assert(rc_parallel_yaw_targets(b, wheel, 0, yaw, tangent, 1, 7, f, .01f, ob));
+            for (int j = 0; j < 3; ++j) { f[j] = ob[4 * j]; f[j + 3] = ob[4 * j + 3]; }
+        }
+        for (int j = 0; j < 3; ++j) {
+            const float t = tangent[j] * 3.14159265f / 180;
+            const float x = wheel + yaw * std::cos(t), y = yaw * std::sin(t);
+            const float expect_deg = std::atan2(y, x) * 180 / 3.14159265f, expect_rpm = std::sqrt(x * x + y * y);
+            assert(std::fabs(ob[4 * j] - expect_deg) < .05f);
+            // Common speed is capped by the slowest-normalized wheel +80 lead; at steady state all reach the goal.
+            assert(std::fabs(ob[4 * j + 3] - expect_rpm) < .5f);
+        }
+        assert(ob[8] > 5 && ob[0] < 0 && ob[4] < 0);   // front ID3 (tangent 90) turns left for CCW
+        // Clamp: yaw larger than 20% of travel is limited to 20%.
+        for (int i = 0; i < 300; ++i) {
+            assert(rc_parallel_yaw_targets(b, wheel, 0, 4000, tangent, 1, 7, f, .01f, ob));
+            for (int j = 0; j < 3; ++j) { f[j] = ob[4 * j]; f[j + 3] = ob[4 * j + 3]; }
+        }
+        assert(std::fabs(ob[8] - std::atan2(.2f, 1.0f) * 180 / 3.14159265f) < .05f);
+        // Reverse travel keeps the units near the common angle (factor stays positive).
+        for (int i = 0; i < 300; ++i) {
+            assert(rc_parallel_yaw_targets(b, -wheel, 0, yaw, tangent, 1, 7, f, .01f, ob));
+            for (int j = 0; j < 3; ++j) { f[j] = ob[4 * j]; f[j + 3] = ob[4 * j + 3]; }
+        }
+        for (int j = 0; j < 3; ++j) assert(std::fabs(ob[4 * j]) < 12 && ob[4 * j + 3] < -300);
+        assert(ob[8] < -5);                              // reversing, the front unit turns the other way for CCW
+        // No travel: the correction is ignored (parallel mode cannot rotate in place).
+        for (int i = 0; i < 300; ++i) {
+            assert(rc_parallel_yaw_targets(b, 0, 0, yaw, tangent, 1, 7, f, .01f, ob));
+            for (int j = 0; j < 3; ++j) { f[j] = ob[4 * j]; f[j + 3] = ob[4 * j + 3]; }
+        }
+        for (int j = 0; j < 3; ++j) assert(std::fabs(ob[4 * j + 3]) < 1e-3f);
+        const float bad[3] = {0, NAN, 0};
+        assert(!rc_parallel_yaw_targets(b, wheel, 0, yaw, bad, 1, 7, f, .01f, ob));
+        assert(!rc_parallel_yaw_targets(b, wheel, 0, NAN, tangent, 1, 7, f, .01f, ob));
+        rc_destroy(b);
+    }
+    std::puts("canable_rc_bridge_test PASS: steer+travel together, synchronized taper, 30deg stop, wrap, twist projection, mutual parallelism, slowest-wheel sync, in-place spin, heading-hold yaw correction");
     return 0;
 }

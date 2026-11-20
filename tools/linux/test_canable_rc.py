@@ -220,6 +220,15 @@ class RcTest(unittest.TestCase):
    if first is None and abs(rows[0][3])>0:first=i
   self.assertGreater(first,15);self.assertAlmostEqual(rows[2][3],100,places=3)
   b.close()
+ def test_bridge_parallel_yaw_zero_matches_parallel_and_turns_front_left(self):
+  a=Bridge(7);b=Bridge(7);a.seed([0,0,0]);b.seed([0,0,0]);fa=[0]*6;fb=[0]*6;tang=[330,210,90]
+  for _ in range(100):
+   ra=a.parallel(300,20,True,[1,2,3],fa,.01);rb=b.parallel_yaw(300,20,0.0,tang,True,[1,2,3],fb,.01)
+   self.assertEqual(ra,rb);fa=[r[0] for r in ra]+[r[3] for r in ra];fb=list(fa)
+  for _ in range(200):
+   rb=b.parallel_yaw(300,0,40.0,tang,True,[1,2,3],fb,.01);fb=[r[0] for r in rb]+[r[3] for r in rb]
+  self.assertGreater(rb[2][0],5);self.assertLess(rb[0][0],0);self.assertLess(rb[1][0],0)
+  a.close();b.close()
  def test_decode_can_health_matches_firmware_layout(self):
   h=decode_can_health(bytes([0xf8,0x2a,5,3,2,0,255,1|2|4|16|64]))
   self.assertEqual((h['central_tec'],h['central_rec'],h['c620_tec'],h['c620_rec']),(248,42,5,3))

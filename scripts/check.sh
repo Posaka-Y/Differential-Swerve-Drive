@@ -30,7 +30,7 @@ central() {
   ctest --test-dir "$root/central_firmware/build/host-check" --output-on-failure
 }
 python_tests() {
-  (cd "$root/tools/linux" && "$python" -m unittest test_canable_rc test_dualsense_control test_rc_timing test_analyze_rc_units)
+  (cd "$root/tools/linux" && "$python" -m unittest test_canable_rc test_dualsense_control test_rc_timing test_analyze_rc_units test_odom_feedback)
 }
 arm_build() { "$root/firmware/scripts/build.sh" debug; }
 
