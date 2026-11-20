@@ -53,3 +53,18 @@ python3 tools/linux/odom_leg_analysis.py <log.jsonl> --measured-mm 1004 998 ... 
 
 生ログと個体結果は `.local/` に置く。公開する場合は要約JSONだけにし、条件（床、速度、基準の測り方）と限界を添える。
 床の滑り、メジャーの読み取り、止め位置の測り方による誤差は、ここでは分けられない。
+
+## 中央V2の直進制御つき往復
+
+中央V2の `CENTRAL_V2_RC_BENCH=ON` と `CENTRAL_V2_RC_POWER_HOLD=ON` を使う。mini PCのランナーを次のように起動する。
+
+```bash
+.venv/bin/python tools/linux/canable_rc.py --central-v2 --run \
+    --units 1 2 3 --tag 4b498a81 --central-v2-wheel-rpm 20 \
+    --odom-yaw-sign -1 --central-v2-straight-leg roundtrip \
+    --output .local/odom-tests/straight-roundtrip.jsonl
+```
+
+停止した状態で、Optionsを押して離すとコンタクタが入る。約3秒中立を保ち、R1を押してから右スティックの縦で前進・後退する。1 mの印と原点でR1を離し、各地点で姿勢と基準点を測る。○でコンタクタをOFFにするとログが閉じる。固定の通算タイマーはなく、通信喪失と非常停止では遮断する。
+
+この経路のログは融合位置・方位の `0x304` を記録する。床の印からの前後・横ずれと、ODOMの出発前・折返し・帰着後の静止区間を比較する。上の生カウントを使う解析には `0x344` を含む別の記録が必要。

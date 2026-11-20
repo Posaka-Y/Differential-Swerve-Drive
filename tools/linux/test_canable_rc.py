@@ -12,6 +12,36 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent))
 from canable_rc import Bridge,Link,frame,STATE,SpeedLimiter,WHEEL_MAX_RPM,LINEAR_MAX_MPS,ParallelMapper,ApplyWatch,BufferedSlcanBus,load_alignment,front_posture,spin_headings,spin_reference_rpm,DriveMode,decode_can_health
 from evdev import ecodes
+from dataclasses import replace
+from canable_rc import AutomaticSpinInput, check_auto_controller
+
+
+class AutomaticSpinInputTest(unittest.TestCase):
+ def test_uses_controller_policy_and_releases_between_trials(self):
+  neutral = replace(ParallelMapper().snapshot(), connected=True, neutral=True, sample_age_ms=0)
+  auto = AutomaticSpinInput()
+  def sample(tick, *, ready=True, armed=False, phase='A', cut=False, rotating=False):
+   return auto.update(neutral, tick, ready=ready, armed=armed, phase=phase, cut=cut, rotating=rotating)
+  self.assertEqual(sample(0, ready=False), neutral)
+  self.assertTrue(sample(1).options)
+  self.assertEqual(sample(1.1), neutral)
+  self.assertTrue(sample(2, armed=True).deadman)
+  self.assertTrue(sample(2.1, armed=True).neutral)
+  self.assertEqual(sample(2.2, armed=True).right_x, -1)
+  self.assertEqual(sample(3.8, armed=True, cut=True, rotating=True), neutral)
+  self.assertTrue(sample(6, armed=True, phase='B').neutral)
+  self.assertEqual(sample(6.2, armed=True, phase='B').right_x, -1)
+  with self.assertRaisesRegex(RuntimeError, 'Trial B'):
+   sample(10, armed=True, phase='B')
+ def test_circle_and_controller_loss_are_terminal(self):
+  neutral = replace(ParallelMapper().snapshot(), connected=True, neutral=True, sample_age_ms=0)
+  check_auto_controller(neutral, 1, 1)
+  with self.assertRaisesRegex(RuntimeError, 'Circle'):
+   check_auto_controller(replace(neutral, circle=True), 1, 1)
+  with self.assertRaisesRegex(RuntimeError, 'fresh input lost'):
+   check_auto_controller(neutral, 2, 1)
+  with self.assertRaisesRegex(RuntimeError, 'fresh input lost'):
+   check_auto_controller(replace(neutral, sample_age_ms=100), 1, 1)
 
 class RcTest(unittest.TestCase):
  def setUp(self):self.b=Bridge(77)
@@ -32,6 +62,10 @@ class RcTest(unittest.TestCase):
   self.sample(0);self.sample(20,19);self.sample(40,17,1);self.sample(60,17,1);self.sample(80,17,1)
   self.assertEqual(self.b.policy(230,81,0,17,31,1)[2],4) # same sample seq ages out at150
   self.assertEqual(self.sample(240,17,1,health=13)[2],5) # drive fault overrides stop
+ def test_options_requires_a_fresh_sample(self):
+  self.b.policy(10,1,0,17,63,0)
+  self.assertFalse(self.b.policy(11,1,0,19,63,0)[0]&8)
+  self.assertTrue(self.b.policy(20,2,0,19,63,0)[0]&8)
  def test_geometry_finite_and_neutral_holds_last_reference(self):
   self.b.seed([2,-176,5]);feedback=[2,-176,5,0,0,0]
   out=self.b.targets((.1,0,0),feedback,.02)

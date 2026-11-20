@@ -390,10 +390,44 @@ def load_alignment(path, units):
     return front_posture(json.loads(Path(path).read_text()))
 
 
+def check_auto_controller(snapshot, generation, initial_generation):
+    if snapshot.circle:
+        raise RuntimeError('DualSense Circle pressed')
+    if (not snapshot.connected or generation != initial_generation or
+            snapshot.sample_age_ms is None or snapshot.sample_age_ms >= 100):
+        raise RuntimeError('DualSense connection or fresh input lost')
+    if not snapshot.neutral or snapshot.deadman or snapshot.options:
+        raise RuntimeError('DualSense moved during automatic trial')
+
+
+class AutomaticSpinInput:
+    def __init__(self):
+        self.options_sent = False
+        self.trial_at = None
+
+    def update(self, snapshot, tick, *, ready, armed, phase, cut, rotating):
+        if not self.options_sent and ready:
+            self.options_sent = True
+            return replace(snapshot, options=True)
+        if cut or phase == 'done' or not armed:
+            self.trial_at = None
+            return snapshot
+        if self.trial_at is None:
+            self.trial_at = tick
+        elapsed = tick - self.trial_at
+        if not rotating and elapsed >= 4:
+            raise RuntimeError(f'Trial {phase}: no expected rotation within 4 seconds')
+        if elapsed < .15:
+            return replace(snapshot, deadman=True)
+        return replace(snapshot, deadman=True, right_x=-1.0, neutral=False)
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--central-v2',action='store_true',help='Use Central V2 USB float-test bridge; yaw correction is logged only')
     p.add_argument('--central-v2-spin-ab',nargs='?',const='A',choices=('A','B'),help='Compare left spins with and without correction, or resume trial B')
+    p.add_argument('--central-v2-spin-auto',action='store_true',help='Run both left-spin trials automatically; DualSense Circle cuts the test')
+    p.add_argument('--central-v2-straight-leg',choices=('forward','reverse','roundtrip'),help='Straight drive with heading hold; Options enables power and Circle cuts power')
     p.add_argument('--central-v2-spin-feedback',action='store_true',help='Enable bounded low-speed spin rate feedback on Central V2')
     p.add_argument('--central-v2-wheel-rpm',type=float,default=20.0,help='Wheel command cap in rpm for the Central V2 bench (max 20)')
     p.add_argument('--port');p.add_argument('--units',nargs='+',type=int,choices=(1,2,3),default=[3]);p.add_argument('--tag',required=True)
@@ -405,6 +439,16 @@ def main():
     p.add_argument('--odom-port',help='Central V2 monitor serial port (default: /dev/serial/by-id/*Central_V2*)')
     p.add_argument('--odom-yaw-sign',type=int,choices=(1,-1),help='Spin-model to body yaw sign already verified on this robot; otherwise confirmed by the first spin')
     a=p.parse_args()
+    auto = AutomaticSpinInput() if a.central_v2_spin_auto else None
+    straight = a.central_v2_straight_leg
+    roundtrip = straight == 'roundtrip'
+    if straight and (not a.central_v2 or not a.run or a.odom_yaw_sign != -1 or
+                     a.central_v2_spin_ab or a.central_v2_spin_feedback or auto):
+        p.error('--central-v2-straight-leg requires --central-v2 --run --odom-yaw-sign -1 without spin modes')
+    if auto:
+        if a.central_v2_spin_ab is not None or a.timing_output or a.central_v2_wheel_rpm != 15:
+            p.error('--central-v2-spin-auto runs both trials at --central-v2-wheel-rpm 15 without timing instrumentation')
+        a.central_v2_spin_ab = 'A'
     if a.central_v2_spin_ab: a.central_v2_spin_feedback=True
     if a.timing_output and Path(a.timing_output).exists():p.error('Timing output already exists')
     if a.timing_output and Path(a.timing_output).resolve()==Path(a.output).resolve():p.error('Timing and CAN outputs must differ')
@@ -416,7 +460,9 @@ def main():
         p.error('--central-v2-spin-feedback requires --central-v2 --run --odom-yaw-sign -1')
     if not 0 < a.central_v2_wheel_rpm <= 20:
         p.error('--central-v2-wheel-rpm must be in (0, 20]')
-    if a.central_v2 and a.run and not 0 < a.seconds <= 20:
+    if roundtrip and a.seconds != 0:
+        p.error('Roundtrip uses operator-controlled power; omit --seconds')
+    if a.central_v2 and a.run and not roundtrip and not 0 < a.seconds <= 20:
         p.error('Central V2 powered float test requires --seconds in (0, 20]')
     if len(a.units)!=len(set(a.units)):p.error('Duplicate unit')
     if a.central_v2 and a.run and a.units != [1,2,3]:p.error('Central V2 float test requires --units 1 2 3')
@@ -429,8 +475,8 @@ def main():
     if a.odom_feedback and not a.central_v2:
         feed=OdomFeed(a.odom_port or str(next(Path('/dev/serial/by-id').glob('*Central_V2*'))));yawfb=YawFeedback(a.odom_yaw_sign)
     if a.central_v2:
-        yawfb=YawFeedback(a.odom_yaw_sign if a.central_v2_spin_feedback else None,
-                          low_speed_spin=a.central_v2_spin_feedback)
+        yawfb=YawFeedback(a.odom_yaw_sign if a.central_v2_spin_feedback or straight else None,
+                          low_speed_spin=a.central_v2_spin_feedback, low_speed_hold=bool(straight))
     reader=PolledReader();limiter=SpeedLimiter();boot=next_boot();bridge=Bridge(boot)
     trace=TimingTrace() if a.timing_output else None
     console=AsyncWriter(sys.stdout,flush_each=True)
@@ -456,16 +502,60 @@ def main():
                 feed=link.bus
                 feed.on_record=lambda r:writer.write(json.dumps(dict(odom_rec=r))+"\n")
             if trace:trace.instrument_link(link)
+            def test_event(name, **fields):
+                line = json.dumps(dict(event=name, t=time.monotonic(), **fields))
+                log.write(line + '\n')
+                emit(line)
             try:
+                if straight:
+                    deadline = time.monotonic() + 5
+                    stationary_at = None
+                    while time.monotonic() < deadline:
+                        link.poll(.005)
+                        tick = time.monotonic()
+                        if reader.snapshot().circle:
+                            raise RuntimeError('DualSense Circle pressed')
+                        pose = feed.latest(tick)
+                        if pose and abs(pose.yaw_rate_degps)<2 and math.hypot(pose.vx_mps,pose.vy_mps)<.005:
+                            if stationary_at is None:
+                                stationary_at = tick
+                            elif tick-stationary_at>=2.5:
+                                pose_generation = pose.generation
+                                break
+                        else:
+                            stationary_at = None
+                    else:
+                        raise RuntimeError('No 2.5 second stationary ODOM start window')
+                    test_event('straight_waiting_for_options', direction=straight)
                 if a.central_v2 and a.run:
-                    deadline=time.monotonic()+3
-                    while time.monotonic()<deadline:
+                    deadline=None if roundtrip else time.monotonic()+(60 if straight else 3)
+                    options_released=False
+                    while deadline is None or time.monotonic()<deadline:
                         link.poll(.002)
                         snapshot=reader.snapshot()
+                        if straight and snapshot.circle:
+                            raise RuntimeError('DualSense Circle pressed')
+                        if not snapshot.options:
+                            options_released=True
+                        start_requested=(options_released and snapshot.options) if straight else not snapshot.options
                         if (snapshot.connected and snapshot.neutral and not snapshot.deadman and
-                            not snapshot.options and not snapshot.circle and
+                            start_requested and not snapshot.circle and
                             link.bus.safe(time.monotonic()) and link.bus.status["motor_en"]==0):
-                            link.bus.command("power")
+                            auto_generation = reader.generation
+                            if straight:
+                                pose=feed.latest(time.monotonic())
+                                if (pose is None or pose.generation!=pose_generation or
+                                        math.hypot(pose.vx_mps,pose.vy_mps)>=.005 or
+                                        abs(pose.yaw_rate_degps)>=2):
+                                    raise RuntimeError('ODOM did not confirm a stationary start')
+                            if auto:
+                                check_auto_controller(snapshot, reader.generation, auto_generation)
+                                if link.bus.latest(time.monotonic()) is None:
+                                    continue
+                                test_event('spin_auto_power_requested', wheel_limit_rpm=15)
+                            link.bus.command("power-hold" if roundtrip else "power")
+                            if straight:
+                                test_event('straight_power_requested', direction=straight)
                             break
                         time.sleep(.005)
                     else:
@@ -476,8 +566,28 @@ def main():
                 ab_rotation_at=None
                 ab_done_at=None
                 ab_cut=False
+                straight_started=False
+                straight_released=False
+                straight_ready_announced=False
+                straight_arm_sent=False
+                roundtrip_motion=0
+                policy_sample=None
                 while not a.seconds or time.monotonic()-started<a.seconds:
                     tick=time.monotonic();link.poll(.002);snap=reader.snapshot();healthy=link.healthy()
+                    if auto:
+                        check_auto_controller(snap, reader.generation, auto_generation)
+                    if straight:
+                        if snap.circle:
+                            if roundtrip:
+                                test_event('straight_end', direction=straight, reason='DualSense Circle pressed')
+                                break
+                            raise RuntimeError('DualSense Circle pressed')
+                        if (reader.generation!=auto_generation or snap.sample_age_ms is None or
+                                snap.sample_age_ms >= 100):
+                            raise RuntimeError('DualSense connection or fresh input lost')
+                        pose=feed.latest(time.monotonic())
+                        if pose is None or pose.generation!=pose_generation:
+                            raise RuntimeError('ODOM lost or changed generation')
                     estop_ok=True
                     if a.central_v2:
                         tick=time.monotonic()
@@ -496,19 +606,45 @@ def main():
                         generation=reader.generation;bridge.lib.rc_rebind(bridge.context)
                     age=round(snap.sample_age_ms) if snap.sample_age_ms is not None else 0xffffffff
                     sample=snap.sample_sequence
-                    buttons=(1 if snap.connected else 0)|(2 if snap.options and a.run else 0)|(4 if snap.circle else 0)|(8 if snap.deadman else 0)|(16 if snap.neutral else 0)
+                    new_policy_sample=sample!=policy_sample
                     stationary=healthy and all(abs(link.states[u][1][8])<1000 and abs(link.states[u][1][7])<3000 for u in a.units)
+                    if straight:
+                        if armed and not healthy:
+                            raise RuntimeError('Drive feedback lost during straight leg')
+                        stationary = stationary and abs(pose.yaw_rate_degps)<2 and math.hypot(pose.vx_mps,pose.vy_mps)<.005
+                    if auto:
+                        pose = feed.latest(tick)
+                        if pose is None or yawfb.status()['sign_failed']:
+                            raise RuntimeError('ODOM lost or rotation direction mismatch')
+                        if auto.options_sent and not healthy:
+                            raise RuntimeError('Drive feedback lost during automatic trial')
+                        stationary = stationary and abs(pose.yaw_rate_degps) < 2
                     if stationary:
                         if stopped_since is None:stopped_since=tick
                     else:stopped_since=None
+                    ready_to_arm=stopped_since is not None and tick-stopped_since>=.35
+                    if (straight and not straight_ready_announced and
+                            ready_to_arm):
+                        test_event('straight_ready', direction=straight)
+                        straight_ready_announced=True
+                    if straight and not roundtrip and straight_started and not straight_released and not snap.deadman:
+                        straight_released=True
+                        stopped_since=None
+                        test_event('straight_release', direction=straight)
+                    if straight_released and stopped_since is not None and tick-stopped_since>=2.5:
+                        test_event('straight_stopped', direction=straight)
+                        break
                     if ab_phase in ('A','B') and ab_rotation_at is not None:
                         if not ab_cut and tick-ab_rotation_at>=1.5:
                             ab_cut=True
+                            if auto:
+                                stopped_since = None
                             event=dict(event='spin_ab_release',phase=ab_phase,t=tick)
                             emit(json.dumps(event));log.write(json.dumps(event)+"\n")
-                        if not snap.deadman:
+                        if not auto and not snap.deadman:
                             ab_cut=True
-                        if ab_cut and snap.neutral and not snap.deadman and stopped_since is not None and tick-stopped_since>=.1:
+                        stop_dwell = 1.8 if auto else .1
+                        if ab_cut and snap.neutral and not snap.deadman and stopped_since is not None and tick-stopped_since>=stop_dwell:
                             if ab_phase=='A':
                                 ab_phase='B'
                                 ab_rotation_at=None
@@ -518,11 +654,25 @@ def main():
                                 ab_done_at=tick
                             event=dict(event='spin_ab_phase',phase=ab_phase,t=tick)
                             emit(json.dumps(event));log.write(json.dumps(event)+"\n")
-                    if ab_done_at is not None and tick-ab_done_at>=1.8:
+                    if ab_done_at is not None and (auto or tick-ab_done_at>=1.8):
                         break
+                    if auto:
+                        snap = auto.update(
+                            snap, tick, ready=ready_to_arm and new_policy_sample,
+                            armed=armed, phase=ab_phase, cut=ab_cut,
+                            rotating=ab_rotation_at is not None)
+                    options = snap.options and a.run
+                    if straight:
+                        options=(ready_to_arm and new_policy_sample and not straight_arm_sent and
+                                 not snap.options and snap.neutral and not snap.deadman)
+                    buttons=(1 if snap.connected else 0)|(2 if options else 0)|(4 if snap.circle else 0)|(8 if snap.deadman else 0)|(16 if snap.neutral else 0)
                     health=((1 if estop_ok else 0)|4|8)|(2|16 if healthy else 0)|(32 if stopped_since is not None and tick-stopped_since>=.1 else 0)
                     bits,new_epoch,state,reason=bridge.policy(int(tick*1000)&0xffffffff,sample,age,buttons,health,prepared)
+                    policy_sample=sample
                     if bits&8:
+                        if straight:
+                            straight_arm_sent = True
+                            test_event('straight_arm_accepted', direction=straight)
                         epoch=new_epoch;prepared=0;armed=False;seq=0;steering_started=False
                         angles=[link.states[u][1][6]/1000-offsets[u-1] if u in link.states else 0 for u in (1,2,3)];bridge.seed(angles);targets=[[0.0]*4 for _ in range(3)]
                         link.prepare(boot,epoch)
@@ -533,12 +683,15 @@ def main():
                         feedback=[link.states[u][1][6]/1000-offsets[u-1] if u in link.states else 0 for u in (1,2,3)]+[link.states[u][1][8]/1000*wheel_sign[u-1] if u in link.states else 0 for u in (1,2,3)]
                         all_permitted=all((r:=link.ack(u,boot,epoch)) and r[4]&3==3 for u in a.units)
                         if armed and not all_permitted:raise RuntimeError('Node permission lost')
-                        if bits&2 and all_permitted:armed=True
+                        if bits&2 and all_permitted and not armed:
+                            armed=True
+                            if straight:
+                                test_event('straight_armed', direction=straight)
                         if bits&4 and all_permitted:steering_started=True
                         if not snap.deadman or state not in (2,3):steering_started=False
                         tracking=steering_started and snap.deadman and all_permitted
                         old_mode=drive_mode.mode
-                        mode=drive_mode.update(snap.left_x,snap.right_x,snap.right_y,feedback[3:]+[row[3] for row in targets],tick)
+                        mode='parallel' if straight else drive_mode.update(snap.left_x,snap.right_x,snap.right_y,feedback[3:]+[row[3] for row in targets],tick)
                         if mode!=old_mode:
                             event=dict(event='drive_mode',mode=mode);emit(json.dumps(event));log.write(json.dumps(event)+"\n")
                         go=bits&4 and tracking
@@ -577,9 +730,27 @@ def main():
                             # While a spin request is pending, do not travel on the Y component.
                             wheel=-snap.right_y*WHEEL_MAX_RPM*speed_scale if go and drive_mode.pending!='spin' else 0.0
                             angle=-snap.left_x*90.0
+                            if straight:
+                                direction=(1 if wheel>0 else -1) if roundtrip else (1 if straight=='forward' else -1)
+                                moving=go and not straight_released and direction*wheel>0
+                                tracking=bool(moving)
+                                wheel=direction*a.central_v2_wheel_rpm/1.1 if moving else 0.0
+                                angle=0.0
+                                if roundtrip:
+                                    motion=direction if moving else 0
+                                    if motion!=roundtrip_motion:
+                                        test_event('straight_leg_input', direction=motion)
+                                        roundtrip_motion=motion
+                                if moving and not straight_started:
+                                    straight_started=True
+                                    test_event('straight_motion_requested', direction=straight)
                             if feed:
                                 yaw_rpm=yawfb.hold(tick,dt,wheel,pose)
-                                if a.central_v2:
+                                if straight and yawfb.status()['hold_disabled']:
+                                    raise RuntimeError('Straight heading diverged by 10 degrees')
+                                if straight:
+                                    yawfb.hold_last.update(reference_rpm=wheel, applied_yaw_rpm=yaw_rpm)
+                                if a.central_v2 and not straight:
                                     targets=bridge.parallel(wheel,angle,tracking,a.units,feedback,dt)
                                 else:
                                     targets=bridge.parallel_yaw(wheel,angle,yaw_rpm,headings,tracking,a.units,feedback,dt)
@@ -603,14 +774,44 @@ def main():
                             link.poll(.002)
                     elif was_active:
                         link.stop();prepared=0;armed=False
+                        if auto or straight:
+                            raise RuntimeError(f'Operation controller stopped: state={state}, reason={reason}')
                     was_active=active;last_step=tick
                     if tick-last_print>=.5:
                         emit(json.dumps(dict(mode='run' if a.run else 'monitor',control='parallel_steer+spin'+('+odom' if feed else ''),odom_fresh=None if not feed else feed.latest(tick) is not None,yaw_sign=yawfb.status()['effective_sign'] if yawfb else None,drive_mode=drive_mode.mode,connected=snap.connected,transport=snap.transport,input_age_ms=age,neutral=snap.neutral,healthy=healthy,state=state,reason=reason,epoch=epoch,units=a.units,armed=armed,limiter_percent=limiter.percent,wheel_limit_rpm=round(WHEEL_MAX_RPM*speed_scale))),flush=True);last_print=tick
                     sleep(max(0,.01-(time.monotonic()-tick)))
+                if auto:
+                    if ab_phase != 'done':
+                        raise RuntimeError(f'Automatic test time limit reached in trial {ab_phase}')
+                    test_event('spin_auto_stop', reason='both_trials_completed')
+                if straight and not roundtrip:
+                    if not straight_released:
+                        raise RuntimeError('Powered window ended before the operator stopped the leg')
+                    test_event('straight_end', direction=straight, reason='power_window_or_settled')
+            except BaseException as error:
+                if auto:
+                    test_event('spin_auto_stop', reason=str(error) or type(error).__name__)
+                if straight:
+                    test_event('straight_end', direction=straight, reason=str(error) or type(error).__name__)
+                raise
             finally:
-                if a.run:link.stop()
-                link.bus.shutdown()
-                writer.close()
+                try:
+                    if a.run:link.stop()
+                finally:
+                    try:
+                        link.bus.shutdown()
+                        if straight and sys.exc_info()[0] is None:
+                            post = OdomFeed(port)
+                            post.on_record = lambda r: writer.write(json.dumps(dict(odom_rec=r)) + "\n")
+                            post.start()
+                            try:
+                                time.sleep(3)
+                                if post.error or post.latest(time.monotonic()) is None:
+                                    raise RuntimeError('No post-stop ODOM capture')
+                            finally:
+                                post.stop()
+                    finally:
+                        writer.close()
     finally:
         reader.stop();bridge.close();console.close()
         if feed and not a.central_v2:feed.stop()

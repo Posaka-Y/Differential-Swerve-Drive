@@ -273,6 +273,15 @@ void rc_yaw_use_low_speed_spin_profile(void *context){
     y.config.sign_min_rate_deg_s=3.0f;
     reset_spin_rate(&y.spin);
 }
+void rc_yaw_use_low_speed_hold_profile(void *context){
+    auto &y=*static_cast<RcYawFeedback*>(context);
+    y.config.hold_min_travel_rpm=8.0f;
+    y.config.hold_kp=1.0f;
+    y.config.hold_ki=0.0f;
+    y.config.hold_max_ratio=0.10f;
+    y.config.hold_diverge_deg=10.0f;
+    reset_heading_hold(&y.hold);
+}
 void rc_yaw_destroy(void *context){delete static_cast<RcYawFeedback*>(context);}
 float rc_yaw_rpm_per_rad_s(void *context){return static_cast<RcYawFeedback*>(context)->config.rpm_per_rad_s;}
 // status[0]=sign (0 unknown) [1]=sign failed [2]=hold disabled [3]=effective sign used by the loops

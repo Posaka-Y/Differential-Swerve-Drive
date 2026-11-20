@@ -35,6 +35,21 @@ class CentralRecordsTest(unittest.TestCase):
             list(central_records(bytearray(CENTRAL_RECORD.pack(0, 0, 0x900, 8, bytes(8)))))
 
 
+class LowSpeedHeadingHoldTest(unittest.TestCase):
+    def test_corrects_both_travel_directions_with_bounded_yaw(self):
+        for travel in (18.0, -18.0):
+            feedback = YawFeedback(-1, low_speed_hold=True)
+            feed = OdomFeed('unused')
+            try:
+                feed_pose(feed, 1, 10.0, 0, 0)
+                self.assertEqual(feedback.hold(10.0, .01, travel, feed.latest(10.0)), 0)
+                feed_pose(feed, 2, 10.1, 8, 0)
+                self.assertAlmostEqual(feedback.hold(10.1, .01, travel, feed.latest(10.1)), 1.8, places=5)
+                self.assertEqual(feedback.hold(10.2, .01, 0, feed.latest(10.2)), 0)
+            finally:
+                feedback.close()
+
+
 class OdomFeedTest(unittest.TestCase):
     def test_decodes_gyro_pose_and_goes_stale(self):
         f = OdomFeed('unused')
