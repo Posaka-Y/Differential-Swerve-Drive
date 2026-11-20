@@ -388,6 +388,7 @@ def load_alignment(path, units):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--central-v2',action='store_true',help='Use Central V2 USB float-test bridge; yaw correction is logged only')
+    p.add_argument('--central-v2-wheel-rpm',type=float,default=20.0,help='Wheel command cap in rpm for the Central V2 bench (max 20)')
     p.add_argument('--port');p.add_argument('--units',nargs='+',type=int,choices=(1,2,3),default=[3]);p.add_argument('--tag',required=True)
     p.add_argument('--run',action='store_true');p.add_argument('--external-power-bench',action='store_true')
     p.add_argument('--seconds',type=float,default=0);p.add_argument('--output',required=True)
@@ -403,6 +404,8 @@ def main():
     if a.run and not (a.external_power_bench or a.central_v2):p.error('--run requires --external-power-bench or --central-v2')
     if a.central_v2 and (a.external_power_bench or a.odom_port):
         p.error('--central-v2 uses one USB connection and its own power control')
+    if not 0 < a.central_v2_wheel_rpm <= 20:
+        p.error('--central-v2-wheel-rpm must be in (0, 20]')
     if a.central_v2 and a.run and not 0 < a.seconds <= 20:
         p.error('Central V2 powered float test requires --seconds in (0, 20]')
     if len(a.units)!=len(set(a.units)):p.error('Duplicate unit')
@@ -469,7 +472,7 @@ def main():
                         if a.run and (not snap.connected or not estop_ok or (power_seen and not motor_en)):
                             raise RuntimeError("Central V2 power, E-stop or controller lost")
                     old_percent=limiter.percent;speed_scale=limiter.update(snap.connected,snap.dpad_x)
-                    if a.central_v2:speed_scale=min(speed_scale,20.0/WHEEL_MAX_RPM)
+                    if a.central_v2:speed_scale=min(speed_scale,a.central_v2_wheel_rpm/WHEEL_MAX_RPM)
                     if limiter.percent!=old_percent:
                         event=dict(event="speed_limit",percent=limiter.percent,wheel_limit_rpm=round(WHEEL_MAX_RPM*speed_scale))
                         emit(json.dumps(event),flush=True);log.write(json.dumps(event)+"\n")
