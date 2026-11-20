@@ -3277,3 +3277,5 @@ Static trial interrupted on user request (not level); awaiting repositioning.
 - ID1浮上単発試験版を追加。RC dev.13識別、出力OFFのゼロ軌道適用を前提に、ID1のみ10 rpm目標を500 ms、ゼロ目標300 ms、STOP・励磁OFF。最初の再試験は割込み受信時刻がメインループ先頭時刻を先行するケースで出力OFF中に失効。時刻比較を修正してDFU全512 KiB照合（試験BIN SHA-256 44fc5899036b4c010bebdc1ba3513cca2210543b3da59a6d0bc8f1482351e0c0）。
 - ユーザー確認（ジグ取り外し・浮上・周囲安全）後、ゼロ21周期を出力許可なしで確認し実回転1回。ID1 STATE 168件。実測wheelピーク+20.057 rpm、逆側最小-8.803 rpm、最大絶対操舵0.703度。最後の有効wheelは0 rpm、終了後SWDでactive=0・電流指令2系統0、中央励磁許可Low。10 rpmの追従精度は未達、出力許可中の非常停止は未試験。センサーフィードバックおよび駆動ファームは変更なし。個体証跡はGit外。
 - 単発試験後に中央V2を通常監視版2f88ce3の実機イメージへ復元し、書込み前の通常版と全512 KiB一致、USB idle・励磁許可Lowを読戻し。通常版・コンタクタ試験版のビルドもPASS。
+- 浮上単発試験をビルド時の固定ユニット選択へ共通化。ID2版をUSB DFUで書込み、全512 KiB照合（BIN SHA-256 3963a8bf7872a26e8f1b53322fe6ce607dca6b595097fd1dc8fdc334269d7b91）。出力OFFでゼロ20周期、ユーザー確認後に10 rpm目標500 ms/ゼロ300 ms。実測ID2 wheel +22.277/-1.148 rpm、舵角25.312〜25.839度、最後の有効wheel 0、STATEエラー0。ID1/ID3の観測STATEでactive=0。ID2は終了後SWDでもactive・両電流指令0。通常監視版に全Flash一致で戻し、idle・励磁OFF確認。
+- 次にST-LINK差替え後、稼働中のID3を読取りのみで照合。RC dev.13 build 4b498a81、原点sequence 1、操舵約-117.42度、AMT 307更新/エラー0、自己診断・fault・active・両電流指令0。ID3は今回回転試験未実施。個体証跡はGit外。
