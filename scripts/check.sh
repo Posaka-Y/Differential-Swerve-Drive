@@ -33,7 +33,7 @@ central() {
   cmake --build "$root/central_firmware/build/canable-rc" --target canable_rc_bridge
 }
 python_tests() {
-  (cd "$root/tools/linux" && "$python" -m unittest test_canable_rc test_dualsense_control test_rc_timing test_analyze_rc_units test_odom_feedback test_odom_leg_analysis)
+  (cd "$root/tools/linux" && "$python" -m unittest test_canable_rc test_dualsense_control test_rc_timing test_analyze_rc_units test_odom_feedback test_odom_leg_analysis test_runlog)
 }
 arm_build() { "$root/firmware/scripts/build.sh" debug; }
 
