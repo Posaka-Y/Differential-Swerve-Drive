@@ -62,7 +62,7 @@ static void safety_init(void)
     GPIOC->MODER = (GPIOC->MODER & ~0x3fUL) | (1UL << (2 * ENABLE_PIN));
 }
 
-#if defined(CENTRAL_V2_COIL_BENCH) || defined(CENTRAL_V2_DRIVE_BENCH_UNIT)
+#if defined(CENTRAL_V2_COIL_BENCH) || defined(CENTRAL_V2_DRIVE_BENCH_UNIT) || defined(CENTRAL_V2_RC_BENCH)
 #define CENTRAL_V2_POWER_BENCH 1
 enum { COIL_IDLE, COIL_RUNNING, COIL_TIMEOUT, COIL_ESTOP, COIL_CANCELLED };
 static volatile unsigned coil_state;
@@ -108,6 +108,8 @@ static void coil_test_init(void)
     TIM6->PSC = 15999U;
 #ifdef CENTRAL_V2_COIL_BENCH
     TIM6->ARR = CENTRAL_V2_COIL_BENCH_MS - 1U;
+#elif defined(CENTRAL_V2_RC_BENCH)
+    TIM6->ARR = 19999U;
 #else
     TIM6->ARR = 2999U; /* Maximum power-on window for the drive bench. */
 #endif
@@ -177,7 +179,7 @@ static const tusb_desc_device_t device = {
 };
 static const uint8_t configuration[] = {
     TUD_CONFIG_DESCRIPTOR(1, 2, 0, TUD_CONFIG_DESC_LEN + TUD_CDC_DESC_LEN, 0, 500),
-    TUD_CDC_DESCRIPTOR(0, 0, 0x81, 8, 0x02, 0x82, 64),
+    TUD_CDC_DESCRIPTOR(0, 0, 0x81, 8, 0x03, 0x82, 64),
 };
 const uint8_t *tud_descriptor_device_cb(void) { return (const uint8_t *)&device; }
 const uint8_t *tud_descriptor_configuration_cb(uint8_t index)
@@ -231,6 +233,10 @@ static void receive_irq(fdcan_bus_t bus, FDCAN_GlobalTypeDef *regs)
         received_frame_t *entry = &rx_queue[write % RX_QUEUE_SIZE];
         fdcan_frame_t scratch;
         if (!fdcan_receive(bus, room ? &entry->frame : &scratch)) break;
+#ifdef CENTRAL_V2_RC_BENCH
+        const fdcan_frame_t *frame = room ? &entry->frame : &scratch;
+        if (bus == FDCAN_BUS_CENTRAL_V2_UPPER && frame->id != 0x304U) continue;
+#endif
         ++rx_frames;
         if (room) {
             entry->rx_ms = clock_millis();
@@ -319,6 +325,9 @@ static void stop_bus(FDCAN_GlobalTypeDef *regs, IRQn_Type irq)
 
 static void stop_monitor(monitor_t *monitor)
 {
+#ifdef CENTRAL_V2_RC_BENCH
+    coil_end(COIL_CANCELLED);
+#endif
 #ifdef CENTRAL_V2_DRIVE_BENCH_UNIT
     drive_bench_stop(&monitor->bench, 5);
     coil_end(COIL_CANCELLED);
@@ -442,8 +451,100 @@ static bool handle_drive_bench_command(monitor_t *monitor, const char *line, uin
 }
 #endif
 
+#ifdef CENTRAL_V2_RC_BENCH
+static int unhex(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    return -1;
+}
+
+static uint32_t rc_u32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static bool rc_frame_ok(const fdcan_frame_t *frame)
+{
+    const bool powered = coil_state == COIL_RUNNING && coil_inputs_ok();
+    const uint32_t id = frame->id;
+    const int32_t wheel = (int32_t)rc_u32(frame->data + 36);
+    const bool traj = id >= 0x231 && id <= 0x233 && frame->dlc == 48 &&
+                      rc_u32(frame->data + 40) == 0 &&
+                      wheel >= -25000 && wheel <= 25000 &&
+                      (powered || (wheel == 0 && !rc_u32(frame->data + 28) &&
+                                  !rc_u32(frame->data + 32)));
+    return traj || (id == 0x021 && frame->dlc == 24) ||
+           (id >= 0x411 && id <= 0x413 && frame->dlc == 32) ||
+           (powered && id >= 0x431 && id <= 0x433 && frame->dlc == 32) ||
+           (id >= 0x681 && id <= 0x683 && frame->dlc == 0);
+}
+
+static bool rc_tx(fdcan_frame_t *frame)
+{
+    const uint32_t start = clock_millis();
+    while (!fdcan_send(FDCAN_BUS_C620, frame)) {
+        if (clock_millis() - start >= 2U || !coil_inputs_ok()) return false;
+    }
+    return true;
+}
+
+static bool rc_send(const char *command)
+{
+    const size_t length = strlen(command);
+    if (length < 4 || command[3] != ' ' || (length - 4) % 2 != 0 || length > 100) return false;
+    fdcan_frame_t frame = {.fd = true, .brs = true, .dlc = (uint8_t)((length - 4) / 2)};
+    for (size_t i = 0; i < 3; ++i) {
+        const int v = unhex(command[i]);
+        if (v < 0) return false;
+        frame.id = (frame.id << 4) | (uint32_t)v;
+    }
+    for (size_t i = 0; i < frame.dlc; ++i) {
+        const int high = unhex(command[4 + 2*i]), low = unhex(command[5 + 2*i]);
+        if (high < 0 || low < 0) return false;
+        frame.data[i] = (uint8_t)(high * 16 + low);
+    }
+    return rc_frame_ok(&frame) && rc_tx(&frame);
+}
+
+enum { RC_BATCH_BYTES = 3 * 48 + 24 };
+static bool rc_cycle(const uint8_t payload[RC_BATCH_BYTES])
+{
+    fdcan_frame_t frames[4] = {
+        {.id = 0x231, .fd = true, .brs = true, .dlc = 48},
+        {.id = 0x232, .fd = true, .brs = true, .dlc = 48},
+        {.id = 0x233, .fd = true, .brs = true, .dlc = 48},
+        {.id = 0x021, .fd = true, .brs = true, .dlc = 24},
+    };
+    for (size_t i = 0; i < 4; ++i) {
+        memcpy(frames[i].data, payload + 48*i, frames[i].dlc);
+        if (!rc_frame_ok(&frames[i]) || memcmp(frames[i].data, payload, 20) != 0)
+            return false;
+    }
+    for (size_t i = 0; i < 4; ++i) {
+        if (!rc_tx(&frames[i])) return false;
+    }
+    return true;
+}
+#endif
+
 static void handle_command(monitor_t *monitor, const char *line, uint32_t now)
 {
+#ifdef CENTRAL_V2_RC_BENCH
+    if (monitor->mode == MONITOR_BOTH && monitor->ready &&
+        now - monitor->start < 1200U) {
+        if (strcmp(line, "power") == 0 && coil_start()) return;
+        if (strncmp(line, "tx ", 3) == 0) {
+            if (rc_send(line + 3)) return;
+            stop_monitor(monitor);
+        }
+        if (strcmp(line, "power-off") == 0) {
+            coil_end(COIL_CANCELLED);
+            return;
+        }
+    }
+#endif
 #ifdef CENTRAL_V2_DRIVE_BENCH_UNIT
     if (handle_drive_bench_command(monitor, line, now)) return;
     if (monitor->bench.active && strcmp(line, "stop") != 0) return;
@@ -497,18 +598,49 @@ static void handle_command(monitor_t *monitor, const char *line, uint32_t now)
 
 static void read_commands(monitor_t *monitor, uint32_t now)
 {
+#ifdef CENTRAL_V2_RC_BENCH
+    static char line[104];
+    static uint8_t batch[RC_BATCH_BYTES];
+    static size_t batch_length;
+    static bool reading_batch;
+#else
     static char line[32];
+#endif
     static size_t length;
     static bool invalid;
     if (!tud_cdc_connected()) {
         length = 0;
         invalid = false;
+#ifdef CENTRAL_V2_RC_BENCH
+        reading_batch = false;
+#endif
         if (monitor->mode != MONITOR_IDLE) stop_monitor(monitor);
         return;
     }
-    while (tud_cdc_available()) {
-        const int32_t byte = tud_cdc_read_char();
-        if (byte < 0) break;
+    uint8_t input[64];
+    const uint32_t received = tud_cdc_read(input, sizeof(input));
+    for (uint32_t index = 0; index < received; ++index) {
+        const uint8_t byte = input[index];
+#ifdef CENTRAL_V2_RC_BENCH
+        if (reading_batch) {
+            batch[batch_length++] = (uint8_t)byte;
+            if (batch_length == sizeof(batch)) {
+                reading_batch = false;
+                if (monitor->mode != MONITOR_BOTH || !monitor->ready ||
+                    clock_millis() - monitor->start >= 1200U || !rc_cycle(batch)) {
+                    stop_monitor(monitor);
+                    static const char error[] = "{\"error\":\"invalid_cycle\"}\n";
+                    write_line(error, sizeof(error) - 1U);
+                }
+            }
+            continue;
+        }
+        if (byte == 1 && length == 0 && !invalid) {
+            batch_length = 0;
+            reading_batch = true;
+            continue;
+        }
+#endif
         if (byte == '\n') {
             if (!invalid) {
                 line[length] = '\0';

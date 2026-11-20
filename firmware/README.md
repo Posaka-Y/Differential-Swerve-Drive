@@ -83,3 +83,7 @@ ODOMの座標とIMUをCRC付きで復元するには、mini PCで `python3 tools
 `-DCENTRAL_V2_DRIVE_BENCH_UNIT=1`（ID1）または `=2`（ID2）は浮上・ジグ取外し済みの指定ユニット単体試験専用です。既存RC dev.13の識別を照合し、`drive <購読連番>` の後、`check-idN <中央boot ID>`（Nはビルドで選んだID） で励磁も出力許可も与えず、ゼロ軌道が適用されることを確認します。同じUSB接続で成功後、`spin-idN <新しい中央boot ID>` で単発試験を開始できます。中央boot IDは既存RCツールと同じくローカルで単調増加を管理してください。実回転の目標は10 rpmで最大500 ms、続けてゼロを300 ms指令し、対象IDへのSTOPと励磁OFFで終了します。試験後は通常の監視版に戻します。
 
 `python3 tools/odom/central_v2_odom.py --both-after <購読連番> --seconds 20` で両バスを同時に計測できます。J301標準FDレコードは先頭0x01、受信ms u32LE、CAN ID u16LE（bit15=BRS）、長さu8、データの順です。J401の固定16バイト形式は共通です。
+
+`-DCENTRAL_V2_RC_BENCH=ON` は中央V2経由の3輪浮上ラジコン試験版です。通常監視版とは別ビルドで、`both` と `keep` を使い、ODOMはposeだけを転送します。`power` は非常停止ループ成立時に1起動1回、最大20秒だけ励磁を許可します。USB切断・更新期限・非常停止・`stop` で解除します。
+
+USB入力の0x01＋168バイトはID1/2/3の48バイトTRAJECTORYと24バイトCOMMITの一組です。中央は共通セッションと連番、各車輪指令±25 rpmの範囲、励磁OFF時のゼロ指令を照合します。PCランナーの浮上上限は20 rpmです。Yaw補正はPCでログのみ、駆動へ適用しません。試験後は通常監視版に戻します。
