@@ -1,0 +1,101 @@
+import unittest
+from types import SimpleNamespace
+
+from dualsense_control import ControlSnapshot
+from float_profile import FloatProfile, FloatStop, default_steps, validate
+
+CAP = 40.0
+
+
+def snap(**kw):
+    base = dict(connected=True, device_path='', device_name='', transport='bt', controller_id='', sample_sequence=1,
+                sample_age_ms=2.0, left_x=0.0, left_y=0.0, right_x=0.0, right_y=0.0, left_trigger=0.0,
+                right_trigger=0.0, deadman=False, options=False, ps=False, speed_scale=1.0, command_active=False,
+                vx_mps=0.0, vy_mps=0.0, omega_rad_s=0.0, circle=False, neutral=True)
+    base.update(kw)
+    return ControlSnapshot(**base)
+
+
+def pose(x=0.0, y=0.0, yaw=0.0, v=0.0):
+    return SimpleNamespace(x_mm=x, y_mm=y, yaw_deg=yaw, vx_mps=v, vy_mps=0.0)
+
+
+class FloatProfileTest(unittest.TestCase):
+    def run_until(self, profile, t_end, dt=0.01, aligned_at=0.5):
+        outs, t = [], 0.0
+        while t < t_end:
+            out = profile.apply(t, snap(), True, t >= aligned_at, pose())
+            outs.append((t, out))
+            if out == 'done':
+                break
+            t += dt
+        return outs
+
+    def test_default_profile_respects_cap_and_inserts_rests(self):
+        steps = validate(default_steps(CAP), CAP)
+        drives = [s for s in steps if s['kind'] == 'drive']
+        self.assertEqual(max(abs(s['rpm']) for s in drives), 40)
+        for a, b in zip(steps, steps[1:]):
+            if a['kind'] != b['kind'] or a['kind'] == 'drive':
+                self.assertIn('rest', (a['kind'], b['kind']))
+        self.assertTrue(all(abs(s['rpm']) <= 30 for s in validate(default_steps(30), 30) if s['kind'] == 'drive'))
+
+    def test_rejects_over_cap_and_bad_steps(self):
+        for bad in ([dict(kind='drive', rpm=41, seconds=2)], [dict(kind='spin', rpm=50, seconds=2)],
+                    [dict(kind='fly', seconds=2)], [dict(kind='rest', seconds=0.1)],
+                    [dict(kind='steer', deg=120, seconds=2)], []):
+            with self.assertRaises(ValueError):
+                validate(bad, CAP)
+
+    def test_passes_operator_input_until_armed(self):
+        profile = FloatProfile(validate([dict(kind='drive', rpm=20, seconds=1)], CAP), CAP)
+        real = snap(options=True)
+        self.assertIs(profile.apply(0.0, real, False, False, pose()), real)
+
+    def test_aligns_with_neutral_r1_then_maps_steps(self):
+        steps = validate([dict(kind='drive', rpm=20, seconds=1), dict(kind='steer', deg=45, seconds=1),
+                          dict(kind='spin', rpm=-20, seconds=1)], CAP)
+        events = []
+        profile = FloatProfile(steps, CAP, lambda name, **f: events.append((name, f)))
+        first = profile.apply(0.0, snap(), True, False, pose())
+        self.assertTrue(first.deadman and first.neutral and first.right_y == 0)
+        outs = self.run_until(profile, 20)
+        self.assertEqual(outs[-1][1], 'done')
+        by_kind = {}
+        for _, out in outs[:-1]:
+            if out.right_y:
+                by_kind['drive'] = out
+            elif out.right_x:
+                by_kind['spin'] = out
+            elif out.left_x:
+                by_kind['steer'] = out
+        self.assertAlmostEqual(-by_kind['drive'].right_y * CAP, 20)      # runner: wheel = -right_y * cap
+        self.assertAlmostEqual(-by_kind['steer'].left_x * 90, 45)        # runner: angle = -left_x * 90
+        self.assertAlmostEqual(by_kind['spin'].right_x * CAP, -20)       # runner: spin = right_x * min(cap, 45)
+        self.assertTrue(all(o.deadman for _, o in outs[:-1]))
+        names = [e[0] for e in events]
+        self.assertEqual(names[0], 'float_profile_start')
+        self.assertEqual(names[-1], 'float_profile_done')
+        self.assertEqual(names.count('float_step'), len(steps))
+
+    def test_operator_input_aborts(self):
+        profile = FloatProfile(validate([dict(kind='drive', rpm=20, seconds=5)], CAP), CAP)
+        profile.apply(0.0, snap(), True, True, pose())
+        with self.assertRaises(FloatStop):
+            profile.apply(0.1, snap(deadman=True), True, True, pose())
+        with self.assertRaises(FloatStop):
+            profile.apply(0.2, snap(right_y=-0.5), True, True, pose())
+
+    def test_body_motion_means_not_floated(self):
+        for moved in (pose(x=40.0), pose(yaw=4.0), pose(v=0.1)):
+            profile = FloatProfile(validate([dict(kind='drive', rpm=20, seconds=5)], CAP), CAP)
+            profile.apply(0.0, snap(), True, True, pose())
+            with self.assertRaises(FloatStop):
+                profile.apply(0.1, snap(), True, True, moved)
+        profile = FloatProfile(validate([dict(kind='drive', rpm=20, seconds=5)], CAP), CAP)
+        with self.assertRaises(FloatStop):
+            profile.apply(0.0, snap(), True, True, None)
+
+
+if __name__ == '__main__':
+    unittest.main()

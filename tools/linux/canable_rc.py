@@ -22,6 +22,7 @@ from dualsense_control import ControlConfig, DualSenseMapper, DualSenseReader, r
 from rc_timing import TimingTrace, TimedLog, AsyncWriter
 from odom_feedback import OdomFeed, YawFeedback
 from auto_straight import AutoReturn, AutoStraight, GuardStop, Limits, controller_fingerprint, load_plan
+from float_profile import FloatProfile, load_profile
 from local_pose import load_reference
 import socket
 from central_v2_rc import CentralV2Bus
@@ -549,6 +550,7 @@ def main():
     p.add_argument('--central-v2',action='store_true',help='Use Central V2 USB float-test bridge; yaw correction is logged only')
     p.add_argument('--central-v2-manual',action='store_true',help='Supervised DualSense driving until Circle, E-stop or input loss')
     p.add_argument('--manual-top-speed',action='store_true',help='Measure one forward pull and stop after R1 release')
+    p.add_argument('--float-profile',help='Wheels-off-the-ground bench: after the operator arms with Options, synthesize R1/sticks from "default" or a plan JSON (tools/linux/float_profile.py); manual mode, cap <= 40 rpm')
     p.add_argument('--manual-heading-profile',choices=('pi','rate-ff'),default='pi',
                    help='Manual straight-travel heading controller (default: pi)')
     p.add_argument('--central-v2-spin-ab',nargs='?',const='A',choices=('A','B'),help='Compare left spins with and without correction, or resume trial B')
@@ -641,6 +643,14 @@ def main():
     fast_forward = HighSpeedForwardRamp() if manual and a.central_v2_wheel_rpm > 600 else None
     top_speed = TopSpeedRun() if a.manual_top_speed else None
     initial_steering = StartSteeringAlignment() if manual else None
+    float_profile = None
+    if a.float_profile:
+        if not manual or top_speed or a.central_v2_wheel_rpm > 40:
+            p.error('--float-profile requires --central-v2-manual without --manual-top-speed and a wheel cap <= 40 rpm')
+        try:
+            float_profile = FloatProfile(load_profile(a.float_profile, a.central_v2_wheel_rpm), a.central_v2_wheel_rpm)
+        except (OSError, ValueError) as exc:
+            p.error(f'--float-profile: {exc}')
     if (roundtrip or manual) and a.seconds != 0:
         p.error('Operator-controlled power sessions omit --seconds')
     if a.central_v2 and a.run and not (roundtrip or manual) and not 0 < a.seconds <= 20:
@@ -721,6 +731,10 @@ def main():
                 line = json.dumps(dict(event=name, t=time.monotonic(), **fields))
                 log.write(line + '\n')
                 emit(line)
+            if float_profile:
+                float_profile.event = test_event
+                test_event('float_profile', spec=a.float_profile, steps=float_profile.steps,
+                           wheel_cap_rpm=a.central_v2_wheel_rpm)
             if auto_straight:
                 auto_straight.event=test_event
                 test_event('auto_plan', path=a.auto_plan, plan=auto_straight.plan, front_stop_m=a.front_stop_m,
@@ -835,6 +849,13 @@ def main():
                             raise RuntimeError('ODOM lost or changed generation')
                     if manual and not armed and tick - started > 5:
                         raise RuntimeError('Manual session did not arm within five seconds')
+                    if float_profile:
+                        # Operator snapshot -> scripted R1/sticks after arming; FloatStop on any doubt.
+                        snap = float_profile.apply(tick, snap, armed, initial_steering.done, pose)
+                        if snap == 'done':
+                            test_event('manual_end', reason='float profile completed')
+                            break
+                        limiter.percent = 100    # steps are validated against the session cap
                     estop_ok=True
                     if a.central_v2:
                         tick=time.monotonic()
