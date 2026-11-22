@@ -579,7 +579,7 @@ def main():
     p.add_argument('--front-stop-m',type=float,help='stop when the LiDAR corridor return ahead is nearer than this (laser to robot front + margin; required with --auto-plan)')
     p.add_argument('--central-v2-straight-leg',choices=('forward','reverse','roundtrip'),help='Straight drive with heading hold; Options enables power and Circle cuts power')
     p.add_argument('--central-v2-spin-feedback',action='store_true',help='Enable bounded low-speed spin rate feedback on Central V2')
-    p.add_argument('--central-v2-wheel-rpm',type=float,default=20.0,help='Wheel cap for the Central V2 bench (40 rpm, or up to 1200 for manual RC with matching relay)')
+    p.add_argument('--central-v2-wheel-rpm',type=float,default=20.0,help='Wheel cap for the Central V2 bench (40 rpm for bench modes, up to 100 for automatic straight trials or 1200 for manual RC with matching relay)')
     p.add_argument('--port');p.add_argument('--units',nargs='+',type=int,choices=(1,2,3),default=[3]);p.add_argument('--tag',required=True)
     p.add_argument('--run',action='store_true');p.add_argument('--external-power-bench',action='store_true')
     p.add_argument('--seconds',type=float,default=0);p.add_argument('--output',required=True)
@@ -643,10 +643,13 @@ def main():
         p.error('--central-v2 uses one USB connection and its own power control')
     if a.central_v2_spin_feedback and not (a.central_v2 and a.run and a.odom_yaw_sign == -1):
         p.error('--central-v2-spin-feedback requires --central-v2 --run --odom-yaw-sign -1')
-    wheel_cap_max = 1200 if manual else 40
+    straight_plan = (a.auto_plan and not a.auto_position_right and not a.auto_return_log
+                     and a.auto_right_wall is None)
+    wheel_cap_max = 1200 if manual else (100 if straight_plan else 40)
     if not 0 < a.central_v2_wheel_rpm <= wheel_cap_max:
         p.error(f'--central-v2-wheel-rpm must be in (0, {wheel_cap_max}]')
     high_speed_manual = manual and a.central_v2_wheel_rpm > 40
+    extended_straight = bool(straight_plan) and a.central_v2_wheel_rpm > 40
     fast_forward = HighSpeedForwardRamp() if manual and a.central_v2_wheel_rpm > 600 else None
     top_speed = TopSpeedRun() if a.manual_top_speed else None
     initial_steering = StartSteeringAlignment() if manual else None
@@ -783,7 +786,7 @@ def main():
                         auto_straight.check_lidar(time.monotonic(), guard, False)
                         estimate = auto_straight.estimate_at_wall(pose, guard)
                         test_event('return_reference_ready', x_m=estimate.x_m, y_m=estimate.y_m, yaw_deg=estimate.yaw_deg)
-                    if high_speed_manual:
+                    if high_speed_manual or extended_straight:
                         relay_limit = link.bus.status.get('rc_wheel_limit_rpm', 0) if link.bus.status else 0
                         if relay_limit < a.central_v2_wheel_rpm:
                             raise RuntimeError(f'Central V2 relay reports {relay_limit or "unknown"} rpm; requested {a.central_v2_wheel_rpm:g} rpm')
@@ -1141,6 +1144,8 @@ def main():
                                                       ab_phase=ab_phase,yaw=st,hold=yawfb.hold_last if mode!='spin' else None,spin=yawfb.spin_last if mode=='spin' else None))+"\n")
                         if high_speed_manual:
                             targets = limit_wheel_targets(targets, spin_cap if mode == "spin" else WHEEL_MAX_RPM * speed_scale)
+                        if extended_straight:
+                            targets = limit_wheel_targets(targets, a.central_v2_wheel_rpm)
                         wire_targets=[[row[0]+offsets[i],row[1],row[2],
                                        0.0 if wall_motion == 'forward_setup' else row[3]*wheel_sign[i]]
                                       for i,row in enumerate(targets)]
