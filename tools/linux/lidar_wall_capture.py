@@ -39,6 +39,7 @@ def decode_ranges(text):
 
 
 VIEW_HALF_ANGLE_DEG = 100.0
+CORRIDOR_EDGE_BAND_M = 0.025
 
 
 def visible_ranges(angle_min, angle_increment, ranges, mount_yaw_deg, range_min, range_max):
@@ -167,8 +168,11 @@ def main(argv=None):
                 if udp:
                     right_clear, _ = path_clearance(
                         m.angle_min, m.angle_increment, ranges, a.corridor_half_width, a.mount_yaw_deg + 90, 1)
+                    inner_clear, _ = path_clearance(
+                        m.angle_min, m.angle_increment, ranges, max(0.0, a.corridor_half_width - CORRIDOR_EDGE_BAND_M),
+                        a.mount_yaw_deg, 1)
                     w0 = fits.get('wall0')
-                    guard = dict(t=t, forward_clear_m=fwd[0], forward_returns=fwd[1], right_clear_m=right_clear,
+                    guard = dict(t=t, forward_clear_m=fwd[0], forward_returns=fwd[1], forward_inner_clear_m=inner_clear, right_clear_m=right_clear,
                                  wall0_d_m=None if w0 is None else w0['d_m'],
                                  wall0_normal_deg=None if w0 is None else w0['normal_deg'])
                     if a.right_wall_distance is not None:

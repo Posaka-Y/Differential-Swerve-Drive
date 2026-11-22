@@ -151,6 +151,35 @@ class AutoStraightTest(unittest.TestCase):
         with self.assertRaisesRegex(GuardStop, 'obstacle ahead'):
             sim.run(lidar_fn=lidar)
 
+    def test_forward_edge_confirmation(self):
+        for outcome, next_stamp, next_clear, next_inner, error in (
+            ('single scan', 1.05, 1.2, 1.2, None),
+            ('persistent', 1.05, 0.18, 1.2, 'obstacle confirmed'),
+            ('missing new scan', 1.025, 0.18, 1.2, 'overdue'),
+            ('no valid clearance', 1.05, None, None, 'no valid clearance'),
+        ):
+            with self.subTest(outcome=outcome):
+                sim = Sim()
+                check = sim.auto.check_forward_obstacle
+                check(1.0, dict(t=1.0, forward_clear_m=1.2, forward_inner_clear_m=1.2))
+                edge = dict(t=1.025, forward_clear_m=0.18, forward_inner_clear_m=1.2)
+                check(1.025, edge)
+                check(1.04, edge)
+                next_scan = dict(t=next_stamp, forward_clear_m=next_clear, forward_inner_clear_m=next_inner)
+                if error:
+                    with self.assertRaisesRegex(GuardStop, error):
+                        check(1.08 if next_stamp == 1.025 else 1.05, next_scan)
+                else:
+                    check(1.05, next_scan)
+                    self.assertIsNone(sim.auto.pending_forward_edge_scan)
+
+    def test_forward_inner_return_stops_on_first_scan(self):
+        sim = Sim()
+        check = sim.auto.check_forward_obstacle
+        check(1.0, dict(t=1.0, forward_clear_m=1.2, forward_inner_clear_m=1.2))
+        with self.assertRaisesRegex(GuardStop, 'obstacle ahead'):
+            check(1.025, dict(t=1.025, forward_clear_m=0.18, forward_inner_clear_m=0.22))
+
     def test_lateral_drift_toward_wall_stops(self):
         sim = Sim(lateral_drift=0.15)                            # 15 cm per metre toward the wall
         with self.assertRaisesRegex(GuardStop, 'lateral deviation|approaching the wall'):

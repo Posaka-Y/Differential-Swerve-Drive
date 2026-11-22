@@ -139,6 +139,8 @@ class AutoStraight:
         self.leg_m = None
         self.leg_started = None
         self.wall_d0 = None
+        self.last_clear_forward_scan = None
+        self.pending_forward_edge_scan = None
         self.wall_missing_since = None
         self.wall_gap_since = None
         self.rpm = 0.0
@@ -166,6 +168,42 @@ class AutoStraight:
         if snap.deadman or not snap.neutral or (snap.options and self.options_released):
             raise GuardStop('DualSense moved during automatic run')
 
+    def check_forward_obstacle(self, tick, lidar):
+        """Give a newly occupied strip at the corridor edge one fresh scan to clear."""
+        stamp = lidar['t']
+        clear = lidar.get('forward_clear_m')
+        threshold = self.lim.front_stop_m
+        pending = self.pending_forward_edge_scan
+        first_clear = self.last_clear_forward_scan
+        confirmation_s = 0.050
+        occupied = clear is not None and clear < threshold
+
+        if pending is not None:
+            if tick - pending >= confirmation_s:
+                raise GuardStop('forward edge confirmation scan overdue')
+            if stamp <= pending:
+                return
+            if clear is None or not math.isfinite(clear):
+                raise GuardStop('forward edge confirmation has no valid clearance')
+            if occupied:
+                raise GuardStop(f'forward edge obstacle confirmed at {clear:.3f} m')
+            self.event('forward_edge_return_cleared', scan_t=pending, next_scan_t=stamp)
+            self.pending_forward_edge_scan = None
+
+        if not occupied:
+            # A clear scan must contain a valid in-corridor return.
+            self.last_clear_forward_scan = stamp if clear is not None and math.isfinite(clear) else None
+            return
+
+        inner = lidar.get('forward_inner_clear_m')
+        if ('forward_inner_clear_m' in lidar and (inner is None or inner >= threshold)
+                and first_clear is not None and 0 < stamp - first_clear <= confirmation_s
+                and tick - stamp < confirmation_s):
+            self.pending_forward_edge_scan = stamp
+            self.last_clear_forward_scan = None
+            return
+        raise GuardStop(f'obstacle ahead at {clear:.3f} m')
+
     def check_lidar(self, tick, lidar, moving_out):
         if lidar is None or tick - lidar['t'] > self.lim.lidar_stale_s:
             raise GuardStop('LiDAR guard data stale')
@@ -184,9 +222,13 @@ class AutoStraight:
         if self.position_right and self.clearance_key not in lidar:
             raise GuardStop('right LiDAR clearance missing')
         clear = lidar.get(self.clearance_key)
-        if moving_out and clear is not None and clear < self.lim.front_stop_m:
-            raise GuardStop(f'obstacle in travel direction at {clear:.3f} m' if self.position_right
-                            else f'obstacle ahead at {clear:.3f} m')
+        if moving_out and not self.position_right:
+            self.check_forward_obstacle(tick, lidar)
+        elif moving_out and clear is not None and clear < self.lim.front_stop_m:
+            raise GuardStop(f'obstacle in travel direction at {clear:.3f} m')
+        else:
+            self.last_clear_forward_scan = None
+            self.pending_forward_edge_scan = None
 
     def lateral_steer_deg(self, pose, direction):
         """Wheel heading offset toward the fixed start line in either travel direction."""
