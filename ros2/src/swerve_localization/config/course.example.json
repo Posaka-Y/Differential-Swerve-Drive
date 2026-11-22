@@ -1,0 +1,9 @@
+{
+  "schema": "course-v1",
+  "name": "synthetic-straight",
+  "anchor": "surveyed",
+  "walls": [
+    {"id": "right", "p0": [-1, -1.65], "p1": [7, -1.65], "observes": ["y", "yaw"]},
+    {"id": "front", "p0": [7, -2], "p1": [7, 2], "observes": ["x", "yaw"]}
+  ]
+}

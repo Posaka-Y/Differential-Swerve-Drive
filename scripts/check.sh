@@ -35,11 +35,25 @@ central() {
 python_tests() {
   (cd "$root/tools/linux" && "$python" -m unittest test_canable_rc test_dualsense_control test_rc_timing test_analyze_rc_units test_odom_feedback test_odom_leg_analysis test_runlog test_auto_straight test_auto_loop_report)
 }
+localization_tests() {
+  if "$python" -c 'import numpy' >/dev/null 2>&1; then
+    runner="$python"
+  elif [ -x "$root/.local/ros2/run" ]; then
+    runner="$root/.local/ros2/run"
+    set -- python
+  else
+    printf '%s\n' 'SKIP: NumPy and the ROS 2 environment are unavailable'
+    return 0
+  fi
+  PYTHONPATH="$root/ros2/src/swerve_localization" "$runner" "$@" -m unittest discover \
+    -s "$root/ros2/src/swerve_localization/test"
+}
 arm_build() { "$root/firmware/scripts/build.sh" debug; }
 
 step firmware-host "$root/firmware/scripts/test-host.sh"
 step central-host central
 step python python_tests
+step localization-core localization_tests
 [ "$arm" = 1 ] && step firmware-arm arm_build
 
 printf '\n'

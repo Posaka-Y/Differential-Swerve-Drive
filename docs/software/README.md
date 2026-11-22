@@ -57,5 +57,5 @@ Sim-to-Realでは同じ制御core・通信codec・状態機械を使い、時計
 - [プロジェクト進捗](../../PROGRESS.md): 作業状況・次の作業。公開用概要とは別。
 - 検討票: 決定前の論点。正本と矛盾する場合は正本を優先。
 
-- [試験コース用 自己位置推定フレームワーク](LOCALIZATION_FRAMEWORK.md): ROS 2ノード（純Python core）、ODOM＋LiDARの既知壁によるEKF、実機・bag・Isaac Simで共通。mini PC制御のROS 2移行方針も§15に記載。2026-11-22のCodex引継ぎ用の仕様のみで、未実装。
+- [試験コース用 自己位置推定フレームワーク](LOCALIZATION_FRAMEWORK.md): ROS 2ノード（純Python core）、ODOM＋LiDARの既知壁によるEKF、実機・bag・Isaac Simで共通。mini PC制御のROS 2移行方針も§15に記載。シャドー用の初版を実装し、合成・ROS 2ノードを検証済み。
 - [CANable暫定手動運転](../communication/CANABLE_RC_V2_BENCH.md): 独立RC bench、既存v2軌道/COMMITと共通core。中央電源/ODOMなし、実機到達点はfirmware/PROGRESS参照。

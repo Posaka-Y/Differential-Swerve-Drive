@@ -1,6 +1,6 @@
 # 試験コース用 自己位置推定フレームワーク（ROS 2ノード、Codex引継ぎ用設計）
 
-2026-11-22 Claude作成、同日ROS 2ノード化を前倒しして改訂。状態: **仕様策定のみ**。実装・ビルド・実機検証はすべて未実施。
+2026-11-22 Claude作成、同日ROS 2ノード化を前倒しして改訂。状態: **ROS 2シャドー用の初版を実装・ビルド済み。合成試験まで検証、駆動への接続と実コースの精度検証は保留。**
 6 m直動試験コースの完成を受け、試験ごとに個別に書いていた位置の扱い（始動線基準のODOM、壁距離差、
 `local_pose.py` の原点復帰）を一つの推定器へ集約する。最初からROS 2ノードとして動かし、
 実機・rosbag再生・Isaac Simを同じトピック契約で接続する。
@@ -275,3 +275,47 @@ M1の合成テスト（ROSなしのpytest、`scripts/check.sh` へ追加）:
 - 前方約6 mにある物が前方の壁の条件（§7）を満たすか、現地での確認。満たさない場合に板を置くか。
 - M5で原点復帰・横補償を新しい推定へ切り替える時期。
 - Isaac Simを動かすPCとネットワーク構成。
+
+## 17. 初版の実装と比較方針
+
+2026-11-22にCodex、Claude Code、Astra 6でレビューした。測量した線分の距離と法線を
+直接観測する2D EKFを、直動試験の第一候補とする。並行壁は沿壁方向の制約を増やさず、
+斜め壁1枚もXYを独立には拘束しない。初版は対応した壁法線のランクから観測軸を求め、
+前後位置が拘束されなければ `DEAD_RECKONING` を返す。
+
+- [robot_localization](https://github.com/cra-ros-pkg/robot_localization/blob/rolling-devel/doc/configuring_robot_localization.rst) は標準ROS姿勢・速度・IMUの融合に使う候補。LaserScanと壁の対応付けは別に必要。F405がすでに融合した情報を別センサーとして重ねると、確信度を過大評価する。
+- [Nav2 Jazzy AMCL](https://docs.nav2.org/jazzy/configuration_and_development/configuration_guide/others/configuring_amcl/) は占有地図がある環境での比較候補。広い環境での再初期化も含め、同じセンサー入力と独立の真値で比較する。比較指標は方向別RMSE・p95、欠測時の誤った正常判定率、復帰時間、推定遅延。現mini PCのJazzy環境にはAMCLとrobot_localizationは未導入。
+- ROSの入力と出力を固定し、推定器を交換できる構成にした。上下流のTFの所有者を共有する場合は片方の配信を無効化し、比較用の別ドメインで評価する。
+
+### 実装済みの入口
+
+```bash
+.local/ros2/run colcon --log-base .local/ros2/course/log build \
+  --base-paths ros2/src --build-base .local/ros2/course/build \
+  --install-base .local/ros2/course/install
+
+ROS_DOMAIN_ID=79 .local/ros2/run bash -c '
+  source .local/ros2/course/install/local_setup.bash
+  python ros2/src/swerve_localization/test/ros_smoke.py --metadata
+'
+```
+
+`course_shadow.launch.py` は `course_file` と `laser_extrinsics:=[x_m,y_m,yaw_rad]` を受け取る。
+実測値を明示する。初期化では静止と直近3スキャンを確認し、利用者がサービスで置いた位置を
+宣言する。`SetOrigin` の引数 `x,y,yaw` は m・rad。合成試験用の定義は
+`ros2/src/swerve_localization/config/course.example.json` にある。
+
+初版は `CourseFilter` の予測・観測・状態を分けたAPIを使う。ROSノード側で
+120 msの並べ替え待ちを置き、ODOMをスキャン時刻まで補間してから更新する。
+スキャン内の動きが15 mmまたは0.8°を超える場合は、その観測を棄却する。
+測距時刻の校正とビーム単位の歪み補正は高速試験の前に必要。
+設定例は測量値の代用にせず、外部の実測基準と照合して共分散を校正する。
+
+`tools/linux/course_rosbag.py` は既存ログを世代付きODOMのMCAPへ変換する。
+LiDAR生スキャンを併合する場合は、両ログの時計を照合した結果を
+`--odom-host-offset-s` として明示する。2026-11-22の原点復帰ログ7,013件のODOM変換を確認した。
+当該試験の壁距離・法線ログには生スキャンが含まれないため、新推定器での実走比較は別に記録する。
+
+合成では側壁のみで6 m往路の前後誤差が残ること、前壁を加えると往復の誤差が5 mm未満になること、
+異物と遠方の別線分を棄却すること、ROS上でODOM世代変更後に `LOST` を保持して
+姿勢の配信を止めることを確認した。実機側の推定利用、RVizマーカー、Isaac接続は未実施。

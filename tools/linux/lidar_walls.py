@@ -36,7 +36,7 @@ def fit_line(p):
     return math.atan2(n[1], n[0]), d, rms
 
 
-def extract(p, angles, *, gap_m=0.08, min_points=40, min_length_m=0.4, max_rms_m=0.012, split_m=0.02):
+def extract(p, angles, *, gap_m=0.08, min_points=40, min_length_m=0.4, max_rms_m=0.012, split_m=0.02, include_endpoints=False):
     """Split-and-merge on the angular order of the points -> list of walls."""
     walls = []
     if len(p) < min_points:
@@ -63,8 +63,11 @@ def extract(p, angles, *, gap_m=0.08, min_points=40, min_length_m=0.4, max_rms_m
         theta, d, rms = fit_line(q)
         if rms > max_rms_m:
             continue
-        walls.append(dict(normal_deg=math.degrees(theta), d_m=d, rms_m=rms, n=len(idx), length_m=float(L),
-                          bearing_deg=float(np.degrees(np.median(angles[idx])))))
+        fit = dict(normal_deg=math.degrees(theta), d_m=d, rms_m=rms, n=len(idx), length_m=float(L),
+                   bearing_deg=float(np.degrees(np.median(angles[idx]))))
+        if include_endpoints:
+            fit['ends'] = q[[0, -1]]
+        walls.append(fit)
     walls.sort(key=lambda w: -w['length_m'])
     return walls
 

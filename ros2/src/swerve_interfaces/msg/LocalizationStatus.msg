@@ -1,0 +1,14 @@
+std_msgs/Header header
+string status
+uint32 segment_id
+bool odom_meta
+uint32 boot
+uint32 frame_epoch
+uint32 config_revision
+bool longitudinal_observed
+bool lateral_observed
+bool heading_observed
+string[] walls
+uint32 rejected
+uint32 late_messages
+string course_sha256

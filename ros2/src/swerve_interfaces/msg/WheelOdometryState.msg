@@ -1,0 +1,9 @@
+nav_msgs/Odometry odometry
+uint32 boot
+uint32 frame_epoch
+uint32 config_revision
+uint32 sequence
+uint64 capture_us
+builtin_interfaces/Time received
+uint32 validity
+uint32 estimator_flags
