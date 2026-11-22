@@ -45,6 +45,7 @@ class Limits:
     leg_timeout_margin_s: float = 3.0
     right_wall_rotation_clear_m: float | None = None
     right_wall_restore_m: float = 0.05
+    right_wall_align_deg: float = 0.6
     stop_lead_m: float = 0.005   # command zero this far before the target (decel < 2 mm at 40 rpm)
 
 
@@ -201,7 +202,7 @@ class AutoStraight:
         if self.phase == 'wall_align':
             if math.hypot(along, lateral) > 0.025 or abs(dyaw) > 14:
                 raise GuardStop('unexpected displacement during wall alignment')
-            if abs(error) <= 0.6:
+            if abs(error) <= self.lim.right_wall_align_deg:
                 return self._wall_settle(tick, neutral, stationary, 'settle', d, error)
             clear = lidar.get('rotation_clear_m')
             if clear is None or not math.isfinite(clear) or clear < self.lim.right_wall_rotation_clear_m:
@@ -347,3 +348,79 @@ class AutoStraight:
     def _drive(neutral, right_y):
         # Right stick Y: -1 = forward (body +X), +1 = back. R1 held.
         return replace(neutral, deadman=True, right_y=right_y, neutral=False)
+
+
+class AutoReturn(AutoStraight):
+    """One supervised, bounded reverse move to a saved stationary origin."""
+
+    def __init__(self, plan, limits, reference, event):
+        super().__init__(plan, limits, lambda *_: None, event)
+        self.reference = reference
+        self.estimate = None
+        self.rpm = float(self.trial['wheel_rpm'])
+        self.start_x = None
+
+    def lateral_steer_deg(self, pose, direction):
+        estimate = self.estimate
+        correction = math.degrees(math.atan2(estimate.y_m, max(0.15, estimate.x_m)))
+        return max(-15, min(15, correction - estimate.yaw_deg))
+
+    def estimate_at_wall(self, pose, lidar):
+        if pose.validity & XY_VALID != XY_VALID:
+            raise GuardStop('ODOM position invalid')
+        normal = lidar.get('right_wall_normal_deg')
+        if normal is None or not math.isfinite(normal):
+            raise GuardStop('right reference wall unavailable during return')
+        try:
+            estimate = self.reference.estimate(pose, normal)
+        except ValueError as exc:
+            raise GuardStop(str(exc)) from exc
+        if not -0.025 <= estimate.x_m <= 0.40 or abs(estimate.y_m) > 0.06 or abs(estimate.yaw_deg) > 7:
+            raise GuardStop('outside the short straight return envelope')
+        return estimate
+
+    def update(self, tick, snap, pose, lidar, armed, stationary):
+        self.check_operator(snap)
+        neutral = replace(snap, deadman=False, right_x=0.0, left_x=0.0, right_y=0.0, neutral=True)
+        if self.phase == 'wait_armed' and not armed:
+            # Validate the saved generation before permitting any return command.
+            self.reference.estimate(pose)
+            return neutral, 0.0
+
+        self.check_lidar(tick, lidar, False)
+        self.estimate = self.estimate_at_wall(pose, lidar)
+        x, y, yaw = self.estimate.x_m, self.estimate.y_m, self.estimate.yaw_deg
+
+        if self.phase == 'wait_armed':
+            self.start_x = x
+            self._enter('return_settle', tick)
+        if x > self.start_x + 0.025:
+            raise GuardStop('moved away from the saved origin during return')
+        if self.phase == 'return_settle':
+            if not stationary:
+                raise GuardStop('return must begin stationary')
+            if tick - self.since < self.plan['dwell_s']:
+                return neutral, 0.0
+            self.event('return_start', x_m=x, y_m=y, yaw_deg=yaw)
+            self.leg_m = max(0.0, x)
+            self._start_leg('back', tick)
+        if self.phase == 'back':
+            if tick - self.since > 30:
+                raise GuardStop('return to saved origin timed out')
+            if x <= self.lim.stop_lead_m:
+                self._enter('return_dwell', tick)
+                return neutral, 0.0
+            if tick - self.since < 0.15:
+                return replace(neutral, deadman=True), 0.0
+            return self._drive(neutral, +1.0), self.rpm
+        if tick - self.leg_started > 35:
+            raise GuardStop('return did not settle before the deadline')
+        if not stationary:
+            self.since = tick
+        elif tick - self.since >= 1.0:
+            if math.hypot(x, y) > 0.025:
+                raise GuardStop('stopped outside 25 mm of the saved origin')
+            self.event('return_done', x_m=x, y_m=y, yaw_deg=yaw,
+                       yaw_odom_deg=self.estimate.yaw_odom_deg, yaw_wall_deg=self.estimate.yaw_wall_deg)
+            return 'done'
+        return neutral, 0.0

@@ -2,10 +2,11 @@ import json
 import math
 import tempfile
 import unittest
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from odom_feedback import pose_from_record
-from auto_straight import AutoStraight, GuardStop, Limits, load_plan, WHEEL_RADIUS_M
+from local_pose import LocalReference, load_reference
+from auto_straight import AutoReturn, AutoStraight, GuardStop, Limits, load_plan, WHEEL_RADIUS_M
 
 
 @dataclass(frozen=True)
@@ -257,6 +258,54 @@ class RightWallTest(unittest.TestCase):
         self.tick(3)
         with self.assertRaisesRegex(GuardStop, 'drift reached 9 cm'):
             self.tick(3.2, distance=1.75)
+
+
+class LocalReturnTest(unittest.TestCase):
+    def test_saved_pose_and_wall_heading(self):
+        rows = [
+            dict(event='right_wall_settled', maneuver='wall_align', error_deg=0),
+            dict(event='auto_origin', x_m=0.1, y_m=0.2, yaw_deg=90),
+            dict(odom_rec=dict(id='0x304', boot=1, frame_epoch=1, config_revision=5)),
+        ]
+        with tempfile.NamedTemporaryFile('w') as log:
+            for row in rows:
+                log.write(json.dumps(row) + '\n')
+            log.flush()
+            reference = load_reference(log.name)
+        sim = Sim()
+        sim.s, sim.lateral = .267, .006
+        pose = replace(sim.pose(), yaw_deg=93)
+        estimate = reference.estimate(pose, -94)
+        self.assertAlmostEqual(estimate.x_m, .267)
+        self.assertAlmostEqual(estimate.y_m, .006)
+        self.assertAlmostEqual(estimate.yaw_deg, 3.25)
+        with self.assertRaisesRegex(ValueError, 'generation'):
+            reference.estimate(replace(pose, generation=(2, 1, 5)), -94)
+        with self.assertRaisesRegex(ValueError, 'disagree'):
+            reference.estimate(pose, -105)
+
+    def test_short_reverse_settles_at_saved_origin(self):
+        sim = Sim()
+        sim.s, sim.lateral = .267, .006
+        sim.plan['trials'][0]['wheel_rpm'] = 8
+        ref = LocalReference(.1, .2, 90, sim.pose().generation, -90)
+        events = []
+        auto = AutoReturn(sim.plan, sim.lim, ref, lambda name, **kw: events.append(name))
+
+        def tick(t, armed=True):
+            return auto.update(t, Snap(), sim.pose(), dict(t=t, wall0_d_m=1.65,
+                               right_wall_normal_deg=-90), armed, True)
+
+        self.assertEqual(tick(0, False)[1], 0)
+        self.assertEqual(tick(1)[1], 0)
+        self.assertEqual(tick(3)[1], 0)
+        snap, rpm = tick(3.2)
+        self.assertEqual((snap.right_y, rpm), (1.0, 8))
+        self.assertGreater(auto.lateral_steer_deg(sim.pose(), -1), 0)
+        sim.s, sim.lateral = .003, .004
+        self.assertEqual(tick(20)[1], 0)
+        self.assertEqual(tick(21.1), 'done')
+        self.assertIn('return_done', events)
 
 
 if __name__ == '__main__':

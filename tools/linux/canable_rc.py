@@ -21,7 +21,8 @@ from can.interfaces.slcan import slcanBus
 from dualsense_control import ControlConfig, DualSenseMapper, DualSenseReader, response_curve
 from rc_timing import TimingTrace, TimedLog, AsyncWriter
 from odom_feedback import OdomFeed, YawFeedback
-from auto_straight import AutoStraight, GuardStop, Limits, load_plan
+from auto_straight import AutoReturn, AutoStraight, GuardStop, Limits, load_plan
+from local_pose import load_reference
 import socket
 from central_v2_rc import CentralV2Bus
 
@@ -554,8 +555,11 @@ def main():
     p.add_argument('--central-v2-spin-auto',action='store_true',help='Run both left-spin trials automatically; DualSense Circle cuts the test')
     p.add_argument('--auto-plan',help='Automatic straight round trips from a plan JSON (tools/linux/auto_straight.py); the human presses Options to energize and supervises with Circle / E-stop')
     p.add_argument('--auto-position-right',action='store_true',help='Run a single supervised rightward positioning move')
+    p.add_argument('--auto-return-log', help='Return to the original ODOM pose recorded in this automatic trial log')
     p.add_argument('--auto-right-wall', type=float, metavar='ROTATION_CLEAR_M',
                    help='Align to the right wall before each trial; measured swept radius plus margin from the LiDAR, in m')
+    p.add_argument('--right-wall-align-deg', type=float, default=0.6,
+                   help='Accepted right-wall alignment error in degrees (0.3–1.0)')
     p.add_argument('--right-wall-restore-m', type=float, default=0.05,
                    help='Approach from the initial right-wall distance that triggers a left retreat (m)')
     p.add_argument('--guard-udp',type=int,help='UDP port of lidar_wall_capture.py --guard-udp (required with --auto-plan)')
@@ -576,11 +580,15 @@ def main():
     if a.auto_position_right and (not a.auto_plan or a.central_v2_wheel_rpm > 10
                                   or a.front_stop_m is None or a.front_stop_m < .35):
         p.error('--auto-position-right requires --auto-plan, a wheel cap of 10 rpm or less, and a stop distance of at least 0.35 m')
+    if a.auto_return_log and (not a.auto_plan or a.auto_position_right or a.auto_right_wall is not None
+                              or not 5 <= a.central_v2_wheel_rpm <= 10):
+        p.error('--auto-return-log requires --auto-plan, 5–10 rpm, and no other automatic maneuver')
     if a.auto_right_wall is not None and (
             not a.auto_plan or a.auto_position_right or not 5 <= a.central_v2_wheel_rpm <= 10
-            or not 0.30 <= a.auto_right_wall <= 2 or not 0.02 <= a.right_wall_restore_m <= 0.08):
+            or not 0.30 <= a.auto_right_wall <= 2 or not 0.02 <= a.right_wall_restore_m <= 0.08
+            or not 0.3 <= a.right_wall_align_deg <= 1.0):
         p.error('--auto-right-wall requires --auto-plan, rotation clearance 0.30–2 m, '
-                'wheel cap 5–10 rpm and restore threshold 0.02–0.08 m')
+                'wheel cap 5–10 rpm, restore threshold 0.02–0.08 m and alignment tolerance 0.3–1.0°')
     if a.auto_plan:
         if a.central_v2_straight_leg not in (None,'roundtrip'):p.error('--auto-plan uses the roundtrip straight mode')
         a.central_v2_straight_leg='roundtrip'
@@ -643,15 +651,22 @@ def main():
     if a.auto_plan:
         limits=Limits(front_stop_m=a.front_stop_m,max_rpm=a.central_v2_wheel_rpm,
                       right_wall_rotation_clear_m=a.auto_right_wall,
-                      right_wall_restore_m=a.right_wall_restore_m)
+                      right_wall_restore_m=a.right_wall_restore_m,
+                      right_wall_align_deg=a.right_wall_align_deg)
         if a.auto_position_right:
             limits.min_leg_m = .15
             limits.overrun_m = .025
         plan = load_plan(a.auto_plan, limits)
         if a.auto_position_right and (len(plan['trials']) != 1 or plan['trials'][0]['leg_m'] != .15):
             p.error('--auto-position-right requires exactly one 0.15 m move')
-        auto_straight=AutoStraight(plan,limits,yawfb.set_hold,lambda *_a,**_k:None,set_hold_ext=yawfb.set_hold_ext,
-                                  position_right=a.auto_position_right)
+        if a.auto_return_log:
+            reference = load_reference(a.auto_return_log)
+            if len(plan['trials']) != 1 or reference.wall_normal_deg is None:
+                p.error('--auto-return-log requires a single trial and a saved right wall heading')
+            auto_straight = AutoReturn(plan, limits, reference, lambda *_a, **_k: None)
+        else:
+            auto_straight=AutoStraight(plan,limits,yawfb.set_hold,lambda *_a,**_k:None,set_hold_ext=yawfb.set_hold_ext,
+                                      position_right=a.auto_position_right)
         guard_sock=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);guard_sock.bind(('127.0.0.1',a.guard_udp));guard_sock.setblocking(False)
     def lidar_guard():
         while guard_sock is not None:
@@ -712,6 +727,11 @@ def main():
                             stationary_at = None
                     else:
                         raise RuntimeError('No 2.5 second stationary ODOM start window')
+                    if a.auto_return_log:
+                        guard = lidar_guard()
+                        auto_straight.check_lidar(time.monotonic(), guard, False)
+                        estimate = auto_straight.estimate_at_wall(pose, guard)
+                        test_event('return_reference_ready', x_m=estimate.x_m, y_m=estimate.y_m, yaw_deg=estimate.yaw_deg)
                     if high_speed_manual:
                         relay_limit = link.bus.status.get('rc_wheel_limit_rpm', 0) if link.bus.status else 0
                         if relay_limit < a.central_v2_wheel_rpm:
@@ -747,7 +767,10 @@ def main():
                                 if link.bus.latest(time.monotonic()) is None:
                                     continue
                                 test_event('spin_auto_power_requested', wheel_limit_rpm=15)
-                            link.bus.command("power-hold" if roundtrip or manual else "power")
+                            if auto_straight and link.bus.status.get("led_auto_capable"):
+                                link.bus.command("power-hold-auto")
+                            else:
+                                link.bus.command("power-hold" if roundtrip or manual else "power")
                             if manual:
                                 test_event('manual_power_requested')
                             if straight:
@@ -768,6 +791,8 @@ def main():
                 straight_arm_sent=False
                 roundtrip_motion=0
                 policy_sample=None
+                last_led_status=None
+                last_command_mode=drive_mode.mode
                 while not a.seconds or time.monotonic()-started<a.seconds:
                     tick=time.monotonic();link.poll(.002);snap=reader.snapshot();healthy=link.healthy()
                     if auto:
@@ -794,6 +819,11 @@ def main():
                         tick=time.monotonic()
                         estop_ok=link.bus.safe(tick)
                         motor_en=bool(link.bus.status and link.bus.status["motor_en"])
+                        if auto_straight and link.bus.status and "led_fresh" in link.bus.status:
+                            led_status = (link.bus.status["led_fresh"], link.bus.status["led_display"])
+                            if led_status != last_led_status:
+                                test_event('auto_led_status', fresh=led_status[0], display=led_status[1])
+                                last_led_status = led_status
                         power_seen=power_seen or motor_en
                         healthy=healthy and motor_en
                         if a.run and (not snap.connected or not estop_ok or (power_seen and not motor_en)):
@@ -882,7 +912,8 @@ def main():
                             log.write(json.dumps(dict(t=tick,lidar_guard=guard))+"\n")
                         out=auto_straight.update(tick,snap,pose,guard,armed,stationary)
                         if out=='done':
-                            test_event('straight_end', direction=straight, reason='automatic plan completed')
+                            test_event('straight_end', direction=straight,
+                                       reason='saved-origin return completed' if a.auto_return_log else 'automatic plan completed')
                             break
                         snap,auto_rpm=out
                     if auto:
@@ -929,10 +960,10 @@ def main():
                                                                      neutral=snap.neutral)
                             if initial_steering.done:
                                 test_event('manual_steering_ready')
-                        old_mode=drive_mode.mode
                         wall_motion = auto_straight.wall_motion if auto_straight else None
                         mode='spin' if wall_motion == 'spin' else 'parallel' if straight or top_speed or prepare_steer else drive_mode.update(snap.left_x,snap.right_x,snap.right_y,feedback[3:]+[row[3] for row in targets],tick)
-                        if mode!=old_mode:
+                        if mode!=last_command_mode:
+                            last_command_mode=mode
                             event=dict(event='drive_mode',mode=mode);emit(json.dumps(event));log.write(json.dumps(event)+"\n")
                         go=bits&4 and tracking and not prepare_steer
                         if ab_phase is not None and (ab_phase=='done' or ab_cut or mode!='spin' or snap.right_x>=0):
@@ -1018,9 +1049,9 @@ def main():
                                 hold_travel = 0.0 if manual and angle != 0.0 else wheel
                                 if manual and angle != 0.0:
                                     yawfb.hold_release()
-                                if wall_motion == 'left':
+                                if wall_motion == 'left' or a.auto_return_log:
                                     yawfb.hold_release()
-                                yaw_rpm=0.0 if a.auto_position_right or wall_motion == 'left' else yawfb.hold(tick,dt,hold_travel,pose)
+                                yaw_rpm=0.0 if a.auto_position_right or wall_motion == 'left' or a.auto_return_log else yawfb.hold(tick,dt,hold_travel,pose)
                                 if operator_session and yawfb.status()['hold_disabled']:
                                     raise RuntimeError('Straight heading diverged by 10 degrees')
                                 if operator_session:
