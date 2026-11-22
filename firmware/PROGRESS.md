@@ -3297,3 +3297,9 @@ Static trial interrupted on user request (not level); awaiting repositioning.
 
 - 直進往復試験向けに `CENTRAL_V2_RC_POWER_HOLD` を追加。専用版の `power-hold` による明示始動のみ受け付け、一起動一回。20秒の通算制限を、正常なUSB keepで更新する1.2秒のTIM6監視に置換。非常停止、USB喪失、stop、障害後の自動再励磁禁止を維持。通常監視版と既存の20秒RC試験版は従来どおり。
 - 専用版ビルド・書込み後に全Flashを照合。励磁OFFで駆動3基のゼロ軌道各100周期、ODOM 164件、復号エラー0。接地でOptionsによる励磁指令からDualSenseの○による停止まで約27.5秒。停止後のUSB状態で励磁OFFを確認。状態ログは主接点の実測ではなく中央V2の励磁出力。物理測定・直進制御はPC側の試験記録に追記する。
+
+### 2026-11-22 Codex: 中央V2 J401のLED制御・6 m直動用記録版
+- 以前のTeensy用LEDリンクを再利用。J401でLED用OPEN/BIND/STATEとF405購読を共存させ、USB状態にLED応答有効性・表示IDを追加。出力無効版はUSB接続中のODOM購読を継続する。dev.4以降用のOFF指令bitは設定で選択する。
+- Arm GCCで出力無効・dev.3互換版とRC保持1200 rpm・dev.4以降向け版をビルド。LEDリンクのホスト試験を確認。
+- ユーザー確認の駆動24 V物理OFFで中央のみ出力無効版へ更新。現行の全512 KiBが前回1200 rpm版の記録と一致し、更新後の全領域が期待像と一致。イメージSHA-256は `7145069863059d530ebbca0d1008e89425941855084ce3e414929f7e30d60b0d`。Flash退避と書込み証跡はGit外。
+- 実機静止14秒でLED fresh=1、表示ID 0、motor_en=0を確認。ODOM pose 1399件、raw 700件、復号エラー・中央ドロップ0。LED/ODOMノードは書込みなし。次は直動の距離比較とLED目視・非常停止・通信断の確認。RC保持版はビルドのみ。

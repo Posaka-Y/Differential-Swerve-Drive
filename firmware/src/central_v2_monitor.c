@@ -5,6 +5,9 @@
 
 #include <stdio.h>
 #include <string.h>
+#ifdef CENTRAL_V2_LED_INDICATOR
+#include "led_indicator.h"
+#endif
 #ifdef CENTRAL_V2_DRIVE_BENCH_UNIT
 #include "drive_bench.h"
 #define STRINGIFY_VALUE(x) #x
@@ -222,7 +225,12 @@ static bool write_line(const char *line, uint32_t length)
     return tud_cdc_write(line, length) == length;
 }
 
-enum { RX_QUEUE_SIZE = 512, STATUS_BUFFER_SIZE = 228, FRAME_BUFFER_SIZE = 248 };
+enum { RX_QUEUE_SIZE = 512, FRAME_BUFFER_SIZE = 248 };
+#ifdef CENTRAL_V2_LED_INDICATOR
+enum { STATUS_BUFFER_SIZE = 288 };
+#else
+enum { STATUS_BUFFER_SIZE = 228 };
+#endif
 
 typedef struct {
     fdcan_frame_t frame;
@@ -233,6 +241,11 @@ typedef struct {
 /* CAN IRQs share a priority and serialize writes. Main consumes the queue. */
 static received_frame_t rx_queue[RX_QUEUE_SIZE];
 static volatile uint32_t rx_write, rx_read, rx_frames, rx_overrun, rx_queue_lost;
+
+#ifdef CENTRAL_V2_LED_INDICATOR
+static bool sensor_bus_ready;
+static volatile bool forward_sensor_frames;
+#endif
 
 static void receive_irq(fdcan_bus_t bus, FDCAN_GlobalTypeDef *regs)
 {
@@ -246,8 +259,20 @@ static void receive_irq(fdcan_bus_t bus, FDCAN_GlobalTypeDef *regs)
         received_frame_t *entry = &rx_queue[write % RX_QUEUE_SIZE];
         fdcan_frame_t scratch;
         if (!fdcan_receive(bus, room ? &entry->frame : &scratch)) break;
-#ifdef CENTRAL_V2_RC_BENCH
+#if defined(CENTRAL_V2_RC_BENCH) || defined(CENTRAL_V2_LED_INDICATOR)
         const fdcan_frame_t *frame = room ? &entry->frame : &scratch;
+#endif
+#ifdef CENTRAL_V2_LED_INDICATOR
+        if (bus == FDCAN_BUS_CENTRAL_V2_UPPER) {
+            if (!frame->fd && !frame->extended && !frame->remote && frame->dlc == 8 &&
+                (frame->id == 0x686U || frame->id == 0x696U || frame->id == 0x6a6U)) {
+                led_indicator_receive(clock_millis(), (uint16_t)frame->id, frame->data);
+                continue;
+            }
+            if (!forward_sensor_frames) continue;
+        }
+#endif
+#ifdef CENTRAL_V2_RC_BENCH
         if (bus == FDCAN_BUS_CENTRAL_V2_UPPER && frame->id != 0x304U) continue;
 #endif
         ++rx_frames;
@@ -347,8 +372,12 @@ static void stop_monitor(monitor_t *monitor)
 #endif
     if (monitor->mode == MONITOR_DRIVE || monitor->mode == MONITOR_BOTH)
         stop_bus(FDCAN2, FDCAN2_IT0_IRQn);
+#ifdef CENTRAL_V2_LED_INDICATOR
+    forward_sensor_frames = false;
+#else
     if (monitor->mode == MONITOR_ODOM || monitor->mode == MONITOR_BOTH)
         stop_bus(FDCAN3, FDCAN3_IT0_IRQn);
+#endif
     monitor->mode = MONITOR_IDLE;
     monitor->ready = false;
     monitor->subscribing = false;
@@ -381,7 +410,12 @@ static void select_monitor(monitor_t *monitor, monitor_mode_t mode, uint32_t now
     monitor->last = now - 100U;
     monitor->bus = mode == MONITOR_ODOM ? FDCAN_BUS_CENTRAL_V2_UPPER : FDCAN_BUS_C620;
     const bool drive_ready = mode == MONITOR_ODOM || start_bus(false);
+#ifdef CENTRAL_V2_LED_INDICATOR
+    const bool odom_ready = mode == MONITOR_DRIVE || sensor_bus_ready;
+    forward_sensor_frames = mode != MONITOR_DRIVE && odom_ready;
+#else
     const bool odom_ready = mode == MONITOR_DRIVE || start_bus(true);
+#endif
     monitor->ready = drive_ready && odom_ready;
     if (mode == MONITOR_BOTH && !monitor->ready) {
         stop_monitor(monitor);
@@ -398,7 +432,12 @@ static void subscribe(monitor_t *monitor, uint32_t now)
         stop_monitor(monitor);
         return;
     }
-    if (!tud_cdc_connected() || now - monitor->start >= 10000U) {
+    if (!tud_cdc_connected() ||
+        (now - monitor->start >= 10000U
+#if defined(CENTRAL_V2_LED_INDICATOR) && !defined(CENTRAL_V2_RC_BENCH)
+         && monitor->mode != MONITOR_ODOM
+#endif
+        )) {
         monitor->subscribing = false;
         return;
     }
@@ -690,6 +729,11 @@ int main(void)
     NVIC_SetPriority(USBWakeUp_IRQn, 2);
     if (!usb_init()) for (;;) __WFI();
 
+#ifdef CENTRAL_V2_LED_INDICATOR
+    sensor_bus_ready = start_bus(true);
+    bool led_fresh = false;
+    uint8_t led_display = 255U;
+#endif
     monitor_t monitor = {0};
     uint32_t report_at = 0;
 #ifdef CENTRAL_V2_COIL_BENCH
@@ -703,6 +747,19 @@ int main(void)
             coil_end(COIL_CANCELLED);
 #endif
         read_commands(&monitor, now);
+#ifdef CENTRAL_V2_LED_INDICATOR
+        if (sensor_bus_ready) {
+            NVIC_DisableIRQ(FDCAN3_IT0_IRQn);
+            const uint32_t pins = GPIOC->IDR;
+            bool loop_ok = (pins & (1UL << ESTOP_PIN)) == 0;
+#ifdef CENTRAL_V2_RC_BENCH
+            loop_ok = loop_ok && coil_state != COIL_ESTOP;
+#endif
+            led_indicator_poll(clock_millis(), loop_ok, (pins & (1UL << ENABLE_PIN)) != 0,
+                               &led_fresh, &led_display);
+            NVIC_EnableIRQ(FDCAN3_IT0_IRQn);
+        }
+#endif
 #ifdef CENTRAL_V2_DRIVE_BENCH_UNIT
         if (monitor.bench.active && (!coil_inputs_ok() ||
             (monitor.bench.motion && coil_state != COIL_RUNNING))) {
@@ -779,6 +836,9 @@ int main(void)
 #ifdef CENTRAL_V2_RC_BENCH
                 ",\"rc_wheel_limit_rpm\":%u"
 #endif
+#ifdef CENTRAL_V2_LED_INDICATOR
+                ",\"led_fresh\":%u,\"led_display\":%u"
+#endif
                 "}\n",
                 port, monitor.ready, (pins >> ENABLE_PIN) & 1UL, (pins >> ESTOP_PIN) & 1UL,
                 (pins >> USB_FAULT_PIN) & 1UL,
@@ -787,6 +847,9 @@ int main(void)
                 (unsigned long)rx_queue_lost, (unsigned long)rx_overrun
 #ifdef CENTRAL_V2_RC_BENCH
                 , (unsigned)CENTRAL_V2_RC_WHEEL_LIMIT_RPM
+#endif
+#ifdef CENTRAL_V2_LED_INDICATOR
+                , (unsigned)led_fresh, (unsigned)led_display
 #endif
                 );
             if (length > 0 && (size_t)length < sizeof(line)) write_line(line, (uint32_t)length);
