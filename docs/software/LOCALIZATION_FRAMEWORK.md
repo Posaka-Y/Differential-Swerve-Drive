@@ -1,75 +1,118 @@
-# 試験コース用 自己位置推定フレームワーク（Codex引継ぎ用設計）
+# 試験コース用 自己位置推定フレームワーク（ROS 2ノード、Codex引継ぎ用設計）
 
-2026-11-22 Claude作成。状態: **仕様策定のみ**。実装・ビルド・実機検証はすべて未実施。
+2026-11-22 Claude作成、同日ROS 2ノード化を前倒しして改訂。状態: **仕様策定のみ**。実装・ビルド・実機検証はすべて未実施。
 6 m直動試験コースの完成を受け、試験ごとに個別に書いていた位置の扱い（始動線基準のODOM、壁距離差、
-`local_pose.py` の原点復帰）を一つの推定器へ集約し、以後の試験・評価・シミュレーションで共通に使う。
+`local_pose.py` の原点復帰）を一つの推定器へ集約する。最初からROS 2ノードとして動かし、
+実機・rosbag再生・Isaac Simを同じトピック契約で接続する。
 
 関連: [ROS 2 自己位置推定とXY表示](ROS2_LOCALIZATION_AND_TRAJECTORY.md)（TF・時刻・表示の上位設計）、
 [運転・Sim-to-Real契約](../communication/OPERATION_AND_SIM_CONTRACT.md#6-sim-to-realで共通にする境界)、
 [データ仕様v2 ODOM_STATE](../communication/DATA_MODEL_V2.md)、[ODOM推定初版](../communication/ODOMETRY_STATE_V1.md)、
-[自動直進試験](../testing/AUTO_STRAIGHT_LOOP.md)、[6 m直動評価](../testing/ODOMETRY_IMU_EVALUATION_PLAN.md#6-m直動治具での並進評価)。
+[Hokuyo設定](HOKUYO_LIDAR_SETUP.md)、[自動直進試験](../testing/AUTO_STRAIGHT_LOOP.md)、
+[6 m直動評価](../testing/ODOMETRY_IMU_EVALUATION_PLAN.md#6-m直動治具での並進評価)。
 
-## 1. 目的と範囲
+## 1. 目的・範囲・採用方針
 
 | やること | やらないこと |
 |---|---|
-| 試験コース座標での車体姿勢 (x, y, yaw) と共分散・状態を、ODOM＋LiDAR壁から100 Hzで出す | 運転許可・停止判定（推定器はガードではない） |
-| 再起動・ODOM世代が変わっても、コースの物理位置に戻れる（測量済みコース） | 汎用SLAM・任意環境の地図作成 |
-| ライブ／記録再生／合成シミュレーションで**同じcore**を動かす | F405ファーム・中央ファームの変更 |
-| 試験ツール（自動直進、原点復帰、区間解析、XY表示）へ共通の推定値を供給 | 既存試験ツールの挙動を検証前に置き換えること |
+| 試験コース座標での車体姿勢 (x, y, yaw)、共分散、状態をROS 2で配信する | 運転許可・停止判定（推定器はガードではない） |
+| ODOM世代が変わってもコースの物理位置に戻れるようにする（測量済みコース） | 汎用SLAM・任意環境の地図作成 |
+| 実機・rosbag再生・Isaac Simを同じノード、同じトピックで動かす | F405ファーム・中央ファームの変更 |
+| 試験ツール（自動直進、原点復帰、区間解析、XY表示）へ共通の推定値を供給する | 検証前に既存試験ツールの挙動を置き換えること |
 
-前提: mini PCで動く。中央TeensyはLiDARを持たないため、本推定器はmini PC側core（Python、numpyのみ、ROS非依存）とする。
-中央が将来コース座標を必要とした場合は、推定値を新kindの外部定位として送る（DATA_MODEL_V2の「LOCALIZATION等の新kind」方針。pose yawを転用しない）。
-**この言語・配置の選択は提案であり、ARCHITECTURE_DECISIONSへは未登録**。ユーザー了承後に登録する。
+**採用方針（2026-11-22、ユーザーから「将来性を考慮して選んで」と委任されて決定）:**
+- 推定計算はROS非依存の純Python core（numpy のみ）にし、その外側をrclpyノードで包む。Isaac SimとはROS 2 Bridgeのトピック経由でつなぐので、ノードの言語は接続性に影響しない。
+- 純Python coreにした理由は四つある。ROSなしで単体テスト・合成試験・ログ再生ができる。Isaac Simの標準スクリプト（Python）から直接importできる。既存の `lidar_walls.py`・ODOM decoderを再利用できる。負荷は100 Hz ODOMと40 Hzスキャンで軽い。
+- 将来、中央MCUへの移植や処理時間の問題が出た場合に備え、テストベクトルは言語に依存しないJSONで持つ。C++へ移植しても同じベクトルで合否を判定できる。
+- ROS 2はmini PCの既存環境（pixi＋robostack Jazzy、`.local/ros2`）を使う。
 
 ## 2. 座標系
 
-REP 105 に合わせ `course → odom → base_link → laser`。既存文書の `map` をこの試験では `course` と呼ぶ（実体は同じ役割）。
+REP 105に合わせ `course → odom → base_link → laser`。既存文書の `map` に当たるものを、この試験では `course` と呼ぶ。
 
-| frame | 定義 | 持ち主 |
+| frame | 定義 | TFの配信者（1つだけ） |
 |---|---|---|
-| course | コース定義ファイルで固定。+X＝コース進行方向（始点印→終点印）、+Y左、yaw CCW正、原点＝始点印 | コース定義（測量値） |
-| odom | F405 ODOM_STATE の座標。boot/frame_epoch/config_revision の世代ごとに別物 | F405 |
-| base_link | 機体中心、+X前、+Y左 | 機体設定 |
-| laser | Hokuyo `laser` frame | 機体設定の取付 (x, y, yaw)。現状 yaw 0° のみユーザー確認、x/y は未実測 |
+| course | コース定義ファイルで固定。+X＝コース進行方向（始点印→終点側）、+Y左、yaw CCW正、原点＝始点印 | 推定ノードが `course→odom` を配信 |
+| odom | 実機はF405 ODOM_STATEの座標（boot/frame_epoch/config_revisionの世代ごとに別物）。Isaac Simでは同等の擬似ODOM | 実機はODOMブリッジ、シミュレーションではIsaac Simが `odom→base_link` を配信 |
+| base_link | 機体中心、+X前、+Y左 | — |
+| laser | Hokuyo `laser` frame | 機体設定から `static_transform_publisher` で配信（取付x/yは未実測、yaw 0°のみユーザー確認済み） |
 
-推定器の状態は **course frame での base_link 姿勢**。odom は予測入力としてのみ使い、`course→odom` 変換は出力時に算出する（ROS TFを出す段階でそのまま配信できる）。
+推定の状態はcourse frameでのbase_link姿勢とする。odomは予測入力としてだけ使う。
 
-## 3. 構成
+## 3. ノード構成
 
 ```
-             adapters（差し替え）                       core（共通・純関数的）                 consumers
-┌──────────────────────────────┐   OdomSample   ┌─────────────────────────────┐  Estimate  ┌────────────────────┐
-│ live: Central V2 USB(OdomFeed)│──────────────▶│ CourseLocalizer.step(now,…) │──────────▶│ AutoStraight/Return │
-│ replay: run log odom_rec      │               │  - predict: ODOM増分        │           │ runlog/区間解析     │
-│ sim: 合成ODOM                 │   WallObs     │  - update: 既知壁の線観測   │           │ XYビューア/ROS TF   │
-│ live: /scan→壁抽出(別プロセス)│──────────────▶│  - gate, 状態, 世代管理      │           │ ログ(JSONL)         │
-│ replay: lidar JSONL           │               └─────────────────────────────┘           └────────────────────┘
-│ sim: 壁へのレイキャスト        │                      ▲ CourseMap / RobotConfig / LocalizerConfig（版・hash付き）
-└──────────────────────────────┘
+  [実機]                                                           [Isaac Sim / 別PC]
+  canable_rc.py ──UDP(上限付き・非blocking)──▶ swerve_odom_bridge      Isaac ROS 2 Bridge
+   (中央USB専有、ROS非依存)                     │ /odom/wheel_state     │ /odom/wheel (nav_msgs/Odometry)
+                                                │ /odom/wheel           │ /scan, /tf, /clock
+  urg_node2 ── /scan ─────────────┐             │ TF odom→base_link     │ /ground_truth/pose（評価専用）
+                                  ▼             ▼                       ▼
+                       swerve_course_localizer（rclpy、内部は純Python core）
+                          入力: /scan, /odom/wheel_state または /odom/wheel, /tf_static
+                          出力: TF course→odom, /localization/pose, /localization/status,
+                                /localization/markers, サービス ~/set_origin, ~/mark
+                                  │
+                                  ├─▶ UDP（上限付き）──▶ canable_rc.py の自動試験（ROS非依存のまま推定値を受ける）
+                                  └─▶ RViz / XYビューア / rosbag
 ```
 
-- coreは `step(now, odom_samples, wall_obs, events) -> Estimate` のみを公開。sleep・OS時計・ファイル/ソケットI/Oを持たない（契約§6）。
-- LiDARの線抽出は既存 `lidar_walls.py` を再利用。抽出は特徴量（法線角・距離・rms・点数・沿壁範囲）までで、どの壁かの対応付けはcoreが予測姿勢で行う（既知壁の対応付けは推定と同じ場所に置く）。
-- 実行形態: 既存の `canable_rc.py` が中央USBを専有しているため、**ランナー内でライブラリとして呼ぶ**（ODOMは既存 `OdomFeed.on_record`、LiDAR特徴は既存のguard UDPに壁特徴を追加）。単独の再生CLIでも同じcoreを呼ぶ。別プロセス化はROS TF配信を始める段階で検討。
+- 以下のランナー＋UDPの経路は、ROS 2ベースの制御（§15）へ移行するまでのつなぎ。
+- **つなぎの期間はランナーをROSに依存させない。** 駆動ループを持つ `canable_rc.py` は、デコード済みODOMレコードをローカルUDPへ送るだけにする（上限付き・非blocking、送信失敗は破棄して計数）。ROS側の処理待ちを駆動ループへ返さない（ROS2文書の方針）。
+- 推定値はランナーへ、`/localization/pose`・`status` と同じ内容をローカルUDPで返す。ランナーは受信時刻からの経過時間を見て、0.2 sを超えたら使えない値として扱う。
+- **安全ガードは推定ノードから独立させる。** `lidar_wall_capture.py --guard-udp` による前方空きの監視は別プロセスのまま残し、推定ノードが落ちても監視は止まらない。推定ノードの壁抽出はこのガードとは別に、ノード内で行う。
+- coreは `step(now, odom_samples, scans, events) -> Estimate` だけを公開する。sleep・OS時計・I/Oを持たない（契約§6）。ノードはROS時刻（Isaacと再生では `use_sim_time`）を `now` として渡す。
 
-## 4. 入力契約
+## 4. パッケージとファイル配置
 
-### OdomSample（F405 0x304から）
-`t_host_s`（受信monotonic）、`capture_us`、`generation=(boot, frame_epoch, config_revision)`、`sequence`、`x_m, y_m, yaw_rad`（odom）、`vx, vy, yaw_rate`、`validity`、`flags`。
-- 予測には**連続する2サンプルの増分**だけを使い、絶対値はcourse座標へ持ち込まない。
-- 世代変化・XY/yaw invalid・sequence欠落・間隔>50 ms のときは増分を捨て、`segment_id` を進め状態を `LOST` にする（§7）。
+| パス | 内容 |
+|---|---|
+| `ros2/src/swerve_interfaces/`（ament_cmake） | `msg/WheelOdometryState.msg`、`msg/LocalizationStatus.msg`、`srv/SetOrigin.srv`、`srv/Mark.srv` |
+| `ros2/src/swerve_localization/`（ament_python） | `swerve_localization/core/`（ROS非依存のcore: `course.py`・`config.py`・`ekf.py`・`walls.py`・`sim.py`）、`nodes/course_localizer.py`、`nodes/odom_bridge.py`、`launch/`、`config/*.example.yaml`、`test/` |
+| `ros2/src/swerve_localization/test/vectors/*.json` | 言語に依存しないテストベクトル |
+| `.local/courses/<name>.json` | 測量したコース（現場の情報なのでGit外） |
+| `.local/ros2/ws` | 既存のビルド場所。`colcon build --base-paths src ../../../ros2/src` で、リポジトリのパッケージも併せてビルドする |
 
-### WallObs（1スキャン分、laser frame）
-`t_scan_s`、`walls=[{normal_rad, d_m, rms_m, n, s_min_m, s_max_m}]`、`scan_valid`。
-- 時刻: 当面は受信monotonic＋設定の固定遅延 `scan_latency_s`。時刻対応の誤差は未評価として `age` をログに残す（ROS2文書の方針）。
+`lidar_walls.py` はcoreの `walls.py` へ移すか、両方から同じ実装を参照する（コピーで二重管理しない）。
+`tools/linux/` の既存スクリプトは移行が終わるまで現状のまま残す。
+coreのテストはROSなしの `python -m pytest` で動くようにし、`scripts/check.sh` に追加する。ROSを使うテストはpixi環境で別に実行する。
 
-### events
-`set_origin`（静止中の初期化要求）、`mark{id}`（作業者が印通過・停止位置を入力した評価用の真値。既定では推定に使わない）。
+## 5. メッセージ・トピック・サービス
 
-## 5. コース定義（course-v1）
+### `swerve_interfaces/msg/WheelOdometryState`
+```
+nav_msgs/Odometry odometry      # header.stamp = 取得時刻をホスト時刻へ対応づけた値、frame odom / child base_link、SI単位
+uint32 boot
+uint32 frame_epoch
+uint32 config_revision
+uint32 sequence
+uint64 capture_us               # F405の取得時刻（元値）
+builtin_interfaces/Time received   # ホストの受信時刻
+uint32 validity
+uint32 estimator_flags
+```
+ODOMブリッジは同じ内容を、互換用の素の `nav_msgs/Odometry` として `/odom/wheel` にも出す。
 
-測量値は個体・現場情報なので `.local/courses/<name>.json`。リポジトリには例 `tools/linux/localization/course.example.json` だけ置く。
+| 名前 | 型 | QoS／備考 |
+|---|---|---|
+| `/scan` | sensor_msgs/LaserScan | Sensor Data QoS |
+| `/odom/wheel_state` | WheelOdometryState | reliable、depth 50。実機の既定入力 |
+| `/odom/wheel` | nav_msgs/Odometry | パラメータ `odom_input:=odometry` で入力に選ぶ（Isaac Simと外部互換用）。この場合は世代を固定として扱い、ログに `odom_meta=absent` を残す |
+| `/localization/pose` | geometry_msgs/PoseWithCovarianceStamped | frame course |
+| `/localization/status` | LocalizationStatus | status、segment_id、世代、最後の壁更新からの経過時間、使った壁と棄却数、innovation、course/設定のhash |
+| `/localization/markers` | visualization_msgs/MarkerArray | コースの壁、観測した壁、予測した壁（RViz用） |
+| `~/set_origin` | SetOrigin（mode: session/surveyed、x_declared） | 静止していない、または壁を追跡していない場合は拒否理由を返す |
+| `~/mark` | Mark（id） | 評価用の真値イベントの記録だけ。推定には使わない |
+
+実機で `/odom/wheel_state` の代わりに `/odom/wheel` を使うことはパラメータで禁止する（`require_odom_meta: true`）。世代の不一致を見逃さないため。
+
+## 6. 入力の扱い
+
+- ODOMは連続する2サンプルの**増分**だけを予測に使う。世代の変化、XY/yawのinvalid、sequenceの欠落、50 msを超える間隔があれば、その増分を捨て、`segment_id` を進めて状態を `LOST` にする。
+- 時刻: `header.stamp` は当面、受信時刻から設定値の固定遅延を引いた値とする。`capture_us` とホスト時刻の対応づけは評価が済むまで診断用にとどめる（ROS2文書の方針）。
+- スキャンは `LaserScan` の stamp を基準にし、`base_link→laser` はTFから引く。
+
+## 7. コース定義（course-v1）
 
 ```json
 {
@@ -78,129 +121,157 @@ REP 105 に合わせ `course → odom → base_link → laser`。既存文書の
   "anchor": "surveyed",
   "walls": [
     {"id": "right", "p0": [-0.3, -1.65], "p1": [6.3, -1.65], "observes": ["yaw", "y"]},
-    {"id": "end",   "p0": [6.40, -1.0], "p1": [6.40, 1.0],  "observes": ["x"]}
+    {"id": "front", "p0": [6.40, -1.0], "p1": [6.40, 1.0], "observes": ["x", "yaw"]}
   ],
   "marks": [{"id": "start", "x": 0.0, "y": 0.0}, {"id": "m6", "x": 5.998, "y": 0.0}],
   "measured": {"date": "YYYY-MM-DD", "method": "巻尺・印間実測", "uncertainty_m": 0.003}
 }
 ```
 
-- 壁は線分（端点付き）。対応付けで「予測位置から見えるはずか」を判定する。
-- `anchor: "session"`: 測量なしの簡易モード。`set_origin` 時の右壁を+X方向、その時点の位置を原点とする（現行 `local_pose.py` 相当）。セッションをまたいだ再現性はない。
-- `anchor: "surveyed"`: 測量済み壁・印を使う。ODOM世代が変わっても `set_origin` で壁から y/yaw、端壁または始点印への設置で x を再取得できる。
+- 壁は端点つきの線分で表す。対応付けのとき、予測位置から見えるはずの壁かを判定する。
+- `anchor: "session"`: 測量なしの簡易モード。`set_origin` を実行した時点の右壁を+X方向、その時点の位置を原点とする（現行の `local_pose.py` 相当）。
+- `anchor: "surveyed"`: 測量した壁を使う。ODOMの世代が変わっても、`set_origin` で壁から位置と向きを取り直せる。
 
-**可観測性の注意**: 側壁だけでは進行方向 x は観測できない（平らな壁は沿壁方向に特徴がない）。x はODOM積算のみになり、6 mで距離スケール誤差がそのまま残る。
-x を観測するには終端の平板（端壁）が前方の視野に入る必要がある。LiDAR後方±45°は死角なので、復路では端壁は使えず始点側の目標も見えない。
-終端・始点への反射板や板の追加は試験場の変更なので、**設置の要否はユーザー判断**とする（推定器は端壁が無くても動作し、x を `DEAD_RECKONING` 扱いで報告する）。
-`lidar_walls.MAX_RANGE_M=6.0` は端壁の観測には短いので、端壁用に上限を設定可能にする（UTM-30LXの仕様範囲内で）。
+### 前方の壁で進行方向を観測する
+- 側壁だけでは進行方向のxを観測できない（平らな壁には沿う方向の特徴がない）。xは**前方の壁**で観測する。
+- 自動直進の復路は向きを変えずに後退するため、前方の壁は往路・復路ともLiDARの前方視野に入る。往復の両方でxを補正できる。LiDARの後方±45°の死角は、その場で旋回したときだけ問題になる。
+- 前方の壁に必要な条件:
+  - LiDARの高さで平面になっていること。
+  - 抽出の最小長0.4 m以上、点が40点以上あること。
+  - 進路に対しておおむね垂直であること。
+  - 人や物に遮られないこと。
+- 既存の監視では、前方約5.97 mまで空きがあった。この先にある物が上の条件を満たすかを現地で確認する。満たさない場合は、板を置くかをユーザーが判断する。
+- `lidar_walls.MAX_RANGE_M=6.0` では前方の壁を観測するには短い。壁ごとに観測距離の上限を設定できるようにする（UTM-30LXの仕様範囲内で）。距離が遠いほど点の間隔が広がるので、点数の下限も距離に応じて変える。
+- 前方の壁が見えない区間では、xを `DEAD_RECKONING` として報告する。
 
-## 6. 推定則（EKF、状態 [x, y, yaw]、course frame）
+## 8. 推定則（EKF、状態 [x, y, yaw]、course frame）
 
-### 予測（ODOM増分）
-odom増分 `(dx_o, dy_o, dyaw)` を前サンプルのodom yawで機体座標へ回して `(ds_x, ds_y)` とし、course状態に合成する。
-プロセス雑音は移動量比例: `σx = k_long·|ds|`, `σy = k_lat·|ds|`, `σyaw = k_yaw_s·|ds| + k_yaw_r·|dyaw|`。
-初期値は暫定（`k_long=0.005`, `k_lat=0.005`, `k_yaw_s=0.2°/m`, `k_yaw_r=1%`）、6 m直動・回頭試験の結果で置き換える。
-F405のyawはジャイロ融合済み。ジャイロを独立観測として二重に使わない。
+### 予測
+- ODOMの増分を、前のサンプルのodom yawで機体座標へ回して合成する。
+- プロセス雑音は移動量に比例させる: `σx=k_long·|ds|`, `σy=k_lat·|ds|`, `σyaw=k_yaw_s·|ds|+k_yaw_r·|dyaw|`。
+- 初期値は暫定（`k_long=k_lat=0.005`, `k_yaw_s=0.2°/m`, `k_yaw_r=1%`）。6 m直動と回頭の試験結果で置き換える。
+- F405のyawはジャイロ融合済み。ジャイロを独立した観測として二重に使わない。
 
-### 更新（既知壁の線観測）
-course壁 `n_c·p = d_c`（`n_c`は角 φ_c）、取付 `(l_x, l_y, l_ψ)`、laser原点 `o = (x, y) + R(yaw)(l_x, l_y)` に対し、
-- 予測法線角: `φ_l = φ_c − yaw − l_ψ`
-- 予測距離: `d_l = d_c − n_c·o`（laserが壁の原点側にある前提。符号は対応付けで確認）
+### 更新（既知の壁を線として観測）
+- 記号: course壁 `n_c·p=d_c`（法線角φ_c）、取付 `(l_x,l_y,l_ψ)`、laser原点 `o=(x,y)+R(yaw)(l_x,l_y)`。
+- 予測する観測値:
+  - 法線角: `φ_l=φ_c−yaw−l_ψ`
+  - 距離: `d_l=d_c−n_c·o`
+- ヤコビアンは解析的に求める。壁の `observes` に含まれない成分は使わない。
+- 観測雑音:
+  - 距離: `σd=max(σd_floor, rms/√n)`
+  - 角度: `σφ=max(σφ_floor, c·rms/(length·√n))`
+  - floorは暫定2 mm／0.05°。静止時の実測値0.57 mm／0.057°に余裕を持たせた値。
 
-ヤコビアン（φ_l, d_l をそれぞれ x, y, yaw で微分）は解析的に書ける。観測雑音は
-`σd = max(σd_floor, rms/√n)`, `σφ = max(σφ_floor, c·rms/(length·√n))`、floorは暫定2 mm／0.05°（停止時実測 0.57 mm／0.057°から余裕を持たせた値）。
-壁の `observes` に含まれない成分は使わない（端壁は x だけ、等）。
+### 遅延補償・対応付け
+- 遅延: 現在の推定に、スキャン時刻から現在までのodom増分の逆を合成して、スキャン時刻の姿勢を求める。その姿勢で予測観測を作る。odomの履歴は1 s分のリングバッファに持ち、それより古いスキャンは捨てる。2 m/sでは25 msの遅れが約50 mmになるので、高速試験の前に必須。
+- 対応付け: 予測位置から見える壁だけを候補にし、χ²（2自由度、99%）でゲートする。棄却はstatusに載せる。棄却が `max_rejects`（例40スキャン、約1 s）続いたら `DEGRADED` にする。
+- 初期化 `set_origin`: 静止していること、ODOMが有効なこと、対象の壁を `min_scans` 回連続で追跡していることを条件にする。
+  - surveyed: 側壁からy・yaw、前方の壁からxを求める。前方の壁が無ければ「始点印に置いた」という宣言でxを決める。
+  - session: 右壁の法線でyaw=0、位置を0とする。
+  - 初期化前は `UNINIT` とし、推定値は出さない。
 
-### 遅延スキャンの扱い
-スキャン時刻の姿勢を「現在推定 ∘ (スキャン時刻→現在のodom増分)の逆」で求め、その姿勢で予測観測を作る。odom履歴は1 s分のリングバッファ。1 sより古い観測は捨てる。
-2 m/sではスキャン遅延25 msが約50 mmに相当するため、高速試験の前に必須。
+## 9. 状態
 
-### 対応付け・ゲート
-予測姿勢から見える壁だけを候補にし、マハラノビス距離 χ²(2自由度, 99%) でゲート。棄却はログに残し、連続棄却が `max_rejects`（例40スキャン≈1 s）を超えたら `DEGRADED`。
-ゲート外れを無理に当てはめない（反射物・人・機体の映り込みを既に経験している）。
-
-### 初期化 `set_origin`
-条件: 静止（既存の stationary 判定）、ODOM有効、対象壁が `min_scans` 連続で追跡できている。
-- `surveyed`: 壁から y, yaw。x は端壁があれば端壁、無ければ「始点印に置いた」という作業者の宣言で 0（印位置の不確かさを初期共分散へ）。
-- `session`: 右壁法線で yaw=0、位置0。
-初期化前は `UNINIT` を返し、推定値を出さない。
-
-## 7. 出力（Estimate）と状態
-
-`t, x_m, y_m, yaw_rad, cov(3×3), status, segment_id, generation, course_name, course_hash, last_update_age_s, used_walls, rejected, odom_to_course(x, y, yaw)`。
-
-| status | 条件 | consumerの扱い（提案） |
+| status | 条件 | 利用側の扱い（提案） |
 |---|---|---|
-| UNINIT | `set_origin` 前 | 推定値を使わない |
-| OK | 直近 `ok_age_s`（例0.5 s）以内に壁更新があり、σy・σyaw が閾値内 | 原点復帰・横補償に使ってよい |
-| DEAD_RECKONING | ODOMは正常だが壁更新が途切れた／x が観測されていない | 表示・評価は可。位置決めに使うなら利用側で停止 |
-| DEGRADED | 連続棄却、または共分散が閾値超 | 自動動作は停止要求 |
-| LOST | 世代変化・ODOM invalid・欠落 | 停止。再開は静止中の `set_origin` のみ（自動で再初期化しない） |
+| UNINIT | `set_origin` の前 | 推定値を使わない |
+| OK | 直近0.5 s以内に壁で更新され、σy・σyawが閾値内 | 原点復帰・横補償に使ってよい |
+| DEAD_RECKONING | ODOMは正常だが、壁による更新が途切れている、またはxを観測していない | 表示・評価には使える。位置決めに使う動作は止める |
+| DEGRADED | 棄却が続いている、または共分散が閾値を超えた | 自動動作を止める |
+| LOST | 世代の変化、ODOMのinvalid・欠落 | 止める。再開は静止中の `set_origin` だけで、自動では再初期化しない |
 
-推定器は運転許可・停止を**直接**行わない。既存ガード（LiDAR前方空き、ODOM横逸脱、操作者入力、通信途絶）は推定器と独立に残す。
-推定値の欠落や状態悪化を「補正0で走り続ける」理由に使わず、推定値に依存する動作は利用側でSTOPにする（「古い指令や復旧で勝手に再始動しない」方針）。
+- 推定器は運転許可・停止を直接行わない。
+- 推定値に依存する動作は、推定値が届かない・状態が悪化したときに利用側でSTOPする。補正0のまま走り続けない（「古い指令や復旧で勝手に再始動しない」方針）。
 
-## 8. ログ・再生
+## 10. Isaac Sim接続
 
-- ランナーのJSONLへ `{"localization": {...Estimate, innovations:[{wall, dφ, dd, d²M, accepted}]}}` を推定周期で追記。
-- セッション先頭に `localization_start`: course/robot/localizer設定のhash、git commit、anchor。
-- `localization_replay.py RUN_DIR [--course ...]`: 既存のランナーログ（`odom_rec` 行）とLiDAR JSONL（`walls`／`ranges_mm`）から推定を再計算し、`estimate.jsonl` と要約（印での誤差、壁との横・方位誤差、状態遷移）を出す。ライブと同じ結果になることを確認する（浮動小数点は許容差、状態遷移は完全一致）。
-- XYビューアは `source=localization` 系列として既存の共通描画（ROS2文書のsegment_id仕様）に接続。
+- **接続方法:** Isaac SimのROS 2 Bridge（Jazzy対応版）から、`/scan`（2D LiDARをUTM-30LX相当の0.25°分解能・視野270°・40 Hzに設定）、`/odom/wheel`、`/tf`（odom→base_link）、`/clock` を出す。推定ノードは `use_sim_time:=true`、`odom_input:=odometry` で起動する。シミュレーターを一時停止すると時計も止まる（契約§7）。
+- **真値の分離:** Isaacのodometryは真値に近い。そのため `swerve_localization/nodes/odom_noise.py`（スケール誤差、yawドリフト、量子化、欠落、世代変化を注入）を経由して推定ノードへ渡す。真値は `/ground_truth/pose` へ分け、評価ノードだけが購読する（契約§6「表示用の真値と制御へ渡すセンサー値を分離」）。
+- **コース:** 同じcourse-v1ファイルから、Isaac用の壁形状（USD）を生成するスクリプトを用意する。実機とシミュレーションで同じコース定義を使う。
+- **ネットワークの分離:** Isaac SimはGPUを持つ別PCで動かす想定。シミュレーションでは**実機と別の `ROS_DOMAIN_ID`** を使う。mini PCは今 `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` なので、実機の試験中にシミュレーションのトピックが混ざることはない。シミュレーション用の起動スクリプトだけで範囲を広げる。ランナーはROSを購読しないため、シミュレーションの値が駆動指令に入る経路はない。
+- **評価:** `/localization/pose` と `/ground_truth/pose` の差を、実機の評価と同じ指標で出す。
 
-## 9. 合成シミュレーション（sim adapter）
+## 11. ログ・再生
 
-`localization/sim.py`: コース定義から真値軌跡（直進往復・停止・その場旋回）を作り、
-- ODOM: 100 Hz、距離スケール誤差（例+0.8%）、yawドリフト、量子化、欠落・世代変化の注入。
-- スキャン: 40 Hz、既知壁へのレイキャスト（UTM-30LXの0.25°分解能、距離雑音、後方±45°死角、遅延、混入物）。
-を同じcoreへ流す。真値は評価専用で、coreへ渡さない（契約§6「表示用ground truthと制御へ渡すセンサー値を分離」）。
+- `ros2 bag record /scan /odom/wheel_state /odom/wheel /tf /tf_static /localization/*` を記録の標準とする。
+- 再生は `ros2 bag play --clock` と `use_sim_time:=true` で、ライブと同じノードを動かす。浮動小数点の結果は許容差で比べ、状態遷移は完全に一致することを求める。
+- 既存のJSONLログ（ランナーの `odom_rec` 行とLiDAR JSONLの `ranges_mm`）は、`tools/linux/odom_rosbag.py` を拡張してbagへ変換する。`/scan` を復元し、`WheelOdometryState` を世代つきで出す。
+- 推定ノードは起動時に、course・機体設定・推定設定のhash、git commit、anchorを `/localization/status` とログへ出す。
 
-## 10. 既存コードとの関係・移行
+## 12. 既存コードとの関係
 
 | 既存 | 扱い |
 |---|---|
-| `tools/linux/local_pose.py`（Codex 2026-11-22） | `anchor: "session"` の特殊ケースとして新coreで再現し、同じログで結果を比較。一致を確認後に `AutoReturn` を新coreへ切替。切替までは変更しない |
-| `tools/linux/lidar_walls.py` | 線抽出・追跡として再利用。coreからは純関数として呼ぶ |
-| `tools/linux/lidar_wall_capture.py` guard UDP | 既存フィールドを維持し、`walls`特徴を追加フィールドとして載せる（後方互換） |
-| `tools/linux/odom_feedback.py` | `OdomFeed.on_record` からOdomSampleを生成するadapterを追加。既存のyaw制御経路は変更しない |
-| `runlog.py` の壁ベース横変位 | 移行期間は併記し、推定器の横位置と比較する |
+| `tools/linux/local_pose.py` と `AutoReturn` | `anchor: "session"` の特殊ケースとして再現する。2026-11-22の実機ログ（原点復帰を含む）をbagに変換して比べてから切り替える。切り替えるまでは変更しない |
+| `tools/linux/lidar_walls.py` | 線抽出をcoreで再利用する（二重管理しない） |
+| `tools/linux/lidar_wall_capture.py` の guard UDP | 安全監視としてそのまま残す。推定ノードとは独立させる |
+| `tools/linux/odom_feedback.py`／`canable_rc.py` | `on_record` からUDPへ送る処理を1つ追加するだけにする。yaw制御の経路は変えない |
+| `ROS2_LOCALIZATION_AND_TRAJECTORY.md` | TFの担当表の `map→odom` を、この試験では推定ノードの `course→odom` に読み替える。ODOMブリッジは同文書の `/odom/wheel`（予定）を実装する |
 
-## 11. Codex向け実装タスク（順番どおり、各段で止められる）
+## 13. Codex向け実装タスク（順番どおり、各段で止められる）
 
-**すべて実機・Flash書込み不要。試験中の実行プロセスやUSBに触れないこと。**ランナー変更（M3以降）は実機試験のない時間帯にユーザー了承を取ってから入れる。
+**M0〜M3は実機を動かさない。試験中の実行プロセス・USB・LiDARドライバには触れないこと。** `canable_rc.py` を変更する段（M4）は、試験をしていない時間にユーザーの了承を得てから入れる。
 
 | 段 | 内容 | 受入条件 |
 |---|---|---|
-| M0 | `tools/linux/localization/` パッケージ雛形、`course.py`（course-v1の読込・検証・hash）、`config.py`（取付・雑音・閾値、nominal/uncalibrated表示）、例ファイル | 不正なコース（端点同一、未知のobserves、非有限値）を拒否する単体テスト |
-| M1 | `core.py` の `CourseLocalizer`（予測・壁更新・ゲート・状態・世代管理・遅延補償） | 下記の合成テストがすべて通る |
-| M2 | `sim.py` と `localization_replay.py`。既存の右壁直進ログ（2026-11-22のGit外ログ）を再生 | 再生で `local_pose.py` の停止位置（前方267 mm・左6.5 mm・方位+3.1°）との差を報告できる。差の大小は合否にしない（比較材料） |
-| M3 | シャドーモード: `canable_rc.py` で推定を計算・ログのみ（挙動は一切変えない） | 既存Pythonテスト全PASS、ライブログと再生結果が許容差内で一致 |
-| M4 | 利用側の切替: `AutoReturn` を `status==OK` 必須で新推定へ。その後、横補償・往復の始点管理へ | 6 m直動で原点復帰を現地監視付きで確認（ユーザー立会い） |
-| M5 | ROS: `/odom/wheel`・`course→odom` TF・XYビューア接続（ROS2文書の実装順2〜3） | rosbag再生とビューア表示 |
+| M0 | `swerve_interfaces` と `swerve_localization` の雛形を作り、pixi環境でcolconビルドする。core の `course.py`・`config.py` と例ファイルを用意する | ビルドが通る。不正なコース（端点が同じ、未知のobserves、非有限値）を拒否する単体テスト |
+| M1 | core の `ekf.py`・`walls.py`・`sim.py`（ROSなし）と、テストベクトルのJSON | 下の合成テストがすべて通る |
+| M2 | `course_localizer` ノード（`odom_input:=odometry` で動くこと）、RVizのマーカー、launch。合成simの値をbagとして出すツール | 合成bagを再生して、M1と同じ結果が出る |
+| M3 | 既存JSONLログ→bag変換、ODOMブリッジノード（bagから `WheelOdometryState`）。2026-11-22の右壁直進と原点復帰のログを再生する | `local_pose.py` の推定（前方267 mm・左6.5 mm・方位+3.1°など）との差を報告する。差の大小は合否にせず比較材料とする |
+| M4 | ライブのシャドーモード。ランナーからUDPでODOMをブリッジへ送り、推定値はログに残すだけにする（挙動は変えない） | 既存のPythonテストがすべてPASS。ライブと、同じ記録のbag再生とが許容差内で一致する |
+| M5 | 利用側を切り替える。`AutoReturn` は `status==OK` を必須にして新しい推定を使う。その後、横補償や往復の始点管理も移す | 6 m直動で、現地監視のもと原点復帰を確認する（ユーザー立会い） |
+| M6 | Isaac Simとの接続（ノイズ注入、真値の分離、コースのUSD生成、ドメインの分離） | 同じcourseファイルでの実機とsimの評価指標を並べて出せる |
 
-M1の合成テスト（`test_localization.py`、`scripts/check.sh` のPython一覧へ追加）:
-1. 誤差なしODOM＋壁で真値に一致（x, y < 1 mm、yaw < 0.01°）。
-2. ODOMスケール+0.8%・yawドリフト0.5°/minで6 m往復: 側壁のみで |y| < 5 mm、|yaw| < 0.1°、x誤差は残り status が `DEAD_RECKONING`（x非可観測を正しく報告する）。
-3. 端壁ありの往路で x 誤差 < 5 mm。
-4. 壁の手前に点群の塊を混入しても棄却し推定が乱れない。
-5. ODOM世代変化で `LOST`、`segment_id` 増加、自動再初期化しない。
-6. スキャン遅延50 ms・2 m/sで、遅延補償ありの横誤差が補償なしより小さい。
-7. 静止していない／壁未追跡の `set_origin` を拒否。
-8. 同じ入力列で2回実行して出力が完全一致（決定性）。
+M1の合成テスト（ROSなしのpytest、`scripts/check.sh` へ追加）:
+1. 誤差のないODOMと壁で真値に一致する（x・y < 1 mm、yaw < 0.01°）。
+2. ODOMスケール+0.8%、yawドリフト0.5°/minで、側壁だけで6 m往復する: |y| < 5 mm、|yaw| < 0.1°。xは誤差が残り、statusが `DEAD_RECKONING` になる（xを観測できないことを正しく報告する）。
+3. 前方の壁ありで、後退で戻る往復をする: 往路・復路ともx誤差 < 5 mm。
+4. 前方の壁を人が一時的に遮る: 棄却され、`DEAD_RECKONING` を経て復帰する。
+5. 壁の手前に点の塊が混ざっても棄却し、推定が乱れない。
+6. ODOMの世代が変わると `LOST` になり、`segment_id` が増え、自動では再初期化しない。
+7. スキャン遅延50 ms・2 m/sで、遅延補償ありの横誤差が補償なしより小さい。
+8. 静止していない、または壁を追跡していない状態の `set_origin` を拒否する。
+9. 同じ入力列で2回実行すると、出力が完全に一致する（決定性）。
 
-数値閾値はすべて暫定。6 m直動の実測（ODOMスケール、壁のrms、LiDAR取付）で更新する。
+数値の閾値はすべて暫定。6 m直動の実測（ODOMスケール、壁のrms、LiDAR取付）で更新する。
 
-## 12. 校正・計測が必要な値（未確認）
+## 14. 校正・計測が必要な値（未確認）
 
 | 値 | 現状 | 取り方 |
 |---|---|---|
-| LiDAR取付 x, y | 未実測（yaw 0°のみユーザー確認） | 機体中心からの実測。旋回中の壁距離変化から検証 |
-| ODOM距離スケール | 設計値 | 6 m直動の印間実測（`odom_leg_analysis.py`） |
+| LiDAR取付 x, y | 未実測（yaw 0°だけユーザー確認済み） | 機体中心から実測し、旋回中の壁距離の変化で検証する |
+| ODOM距離スケール | 設計値 | 6 m直動で印の間隔を実測する（`odom_leg_analysis.py`） |
 | ODOM yaw誤差 | 未評価 | 回頭ピボット試験、または右壁に対する往復 |
-| 壁の真直度・位置 | 未測量 | 巻尺で端点2点以上。測量不確かさを `measured` に記録 |
-| スキャン遅延 | 未評価 | 停止→発進時の壁距離変化とODOMの時刻差 |
+| 壁の真直度・位置、前方の壁の平面性 | 未測量 | 巻尺で端点を2点以上測る。測量の不確かさを `measured` に記録する |
+| スキャン遅延 | 未評価 | 停止から発進したときの壁距離の変化とODOMの時刻差 |
 
-## 13. 未決事項（ユーザー判断）
+## 15. ROS 2ベースの制御へ移行する（2026-11-22ユーザー指定）
 
-- 端壁・始点側目標の設置（x 観測の有無を決める）。
-- 本推定器を mini PC 側Python coreとして確定するか（§1）。
-- M4で原点復帰・横補償を新推定へ切り替える時期。
+以降、mini PC側の制御はROS 2ベースで実装する。自己位置推定はその最初の部品とする。
+
+**役割の境界（変えないもの）**
+- 中央MCUが運転許可・電源許可・停止・freshness・再接続の判断を持つ（運転契約）。駆動ユニットの制御則もMCU側のまま。
+- ROS 2が担うのは上位の部分: 操作入力、自動試験の手順、軌道・速度の計画、自己位置推定、記録、表示、シミュレーションとの接続。
+- ROS 2のグラフが止まった・遅れた場合は、中央が入力の失効（`INPUT_LOST`）として止める。本体の非常停止はROSと関係なく働く。ROSの復旧や古い指令で再始動しない。
+
+**構成の到達点**
+- `swerve_central_bridge` ノードを作る。中央V2のUSBを専有する唯一のプロセスで、現行 `canable_rc.py` の役割を引き継ぐ。
+  - 既存のC++ core（`central_firmware/src/control/` の `canable_rc_bridge`・`yaw_feedback` 等）をそのまま呼ぶ。ROS用に制御則を書き直さない。
+  - ODOM（`/odom/wheel_state`）と駆動の状態を配信する。
+  - 指令の購読では、stamp・sequence・セッションIDと経過時間を検査する。期限切れや古いセッションの指令は捨てて中立にする。
+- USB送信の周期は、ROSのコールバック処理待ちに左右されない専用スレッドで保つ。購読した最新値だけを使い、キューに溜めない。
+- DualSense入力・自動試験の手順・原点復帰は、それぞれノードにする。Optionsで励磁を始める、○で止める、といった操作の意味は変えない。
+- Isaac Simでは `swerve_central_bridge` だけをシミュレーション用のブリッジに差し替え、他のノードは同じものを使う。
+
+**移行の進め方**
+- 既存の `canable_rc.py` は、置き換えるモードの検証が終わるまで残す（試験中の手順を壊さない）。
+- 推定はM4まで、ランナーとのUDP経路で動かす。`swerve_central_bridge` ができたら `/localization/*` を直接購読し、UDPは廃止する。
+- モードは1つずつ移す。それぞれ無励磁の確認、低速の接地試験、現地監視を経てから切り替える。
+- ブリッジの詳細設計（トピック・周期・遅延の予算）は別の文書にする。
+
+## 16. 未決事項（ユーザー判断）
+
+- 前方約6 mにある物が前方の壁の条件（§7）を満たすか、現地での確認。満たさない場合に板を置くか。
+- M5で原点復帰・横補償を新しい推定へ切り替える時期。
+- Isaac Simを動かすPCとネットワーク構成。

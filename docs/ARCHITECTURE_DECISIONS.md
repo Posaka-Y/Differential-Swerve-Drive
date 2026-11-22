@@ -4,6 +4,8 @@
 
 | 論点 | 決定 |
 |---|---|
+| mini PC制御のROS 2移行 | **2026-11-22ユーザー指定:** 以降、mini PC側の制御（操作入力、自動試験、軌道計画、自己位置推定、記録、表示、Isaac Sim接続）はROS 2（既存のpixi Jazzy環境）ベースで実装する。運転許可・電源許可・停止・freshnessの判断は中央MCU、駆動の制御則はユニットMCUに残す。ROSの停止・遅延は中央が入力失効として止め、ROSの復旧や古い指令で再始動しない。USBを専有する `swerve_central_bridge` ノードが既存のC++ coreを呼ぶ。既存の `canable_rc.py` はモードごとに検証して置き換えるまで残す。詳細は[自己位置推定フレームワーク§15](software/LOCALIZATION_FRAMEWORK.md#15-ros-2ベースの制御へ移行する2026-11-22ユーザー指定)。未実装。 |
+| 試験コースの自己位置推定 | **2026-11-22（言語・配置の選択をユーザーが委任）:** ROS非依存の純Python core（numpy）をrclpyノード `swerve_course_localizer` で包む。course→odom→base_link→laser、ODOM増分による予測と既知の壁（側壁＝y・yaw、前方の壁＝x）による更新の3状態EKF。実機、bag再生、Isaac Sim（ROS 2 Bridge、真値の分離）で同じノードを使う。将来C++へ移植するときのため、テストベクトルは言語に依存しないJSONにする。推定器は停止判断を持たず、安全ガードは独立に残す。[設計](software/LOCALIZATION_FRAMEWORK.md)。未実装。 |
 | 自動試験状態のLED | **2026-11-22ユーザー指定:** 正常な自動試験中は紫の往復光点、異常終了は黄色の点滅を保持する。非常停止は赤、LED通信断は橙。詳細[LED CAN仕様](communication/LED_STATUS_V1.md#自動直進試験中の表示)。 |
 | 直進試験の右壁基準 | **2026-11-22ユーザー指定:** 各往復前に右壁と平行に合わせ、直進時の左右の振れは10 cm以内を評価目標にする。右壁への接近がしきい値を超えた区間は中断し、静止後、安全条件が揃えば初期の壁間隔へ戻す。[試験手順](testing/AUTO_STRAIGHT_LOOP.md#右壁を基準にした直進試験)。 |
 | 直動治具のLED接続 | **2026-11-22:** ユーザーがLEDをセンサーモジュールのCANへ追加。中央STM32G474 V2のJ401でF405とLED node 6を共用し、LED表示に既存のled-bench/1を使用する。詳細[LED CAN仕様](communication/LED_STATUS_V1.md#2026-11-22-中央v2のセンサーcan統合)。 |
