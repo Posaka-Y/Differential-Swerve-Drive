@@ -466,6 +466,7 @@ class AutoReturn(AutoStraight):
         self.estimate = None
         self.rpm = float(self.trial['wheel_rpm'])
         self.start_x = None
+        self.return_timeout_s = 30.0
 
     def lateral_steer_deg(self, pose, direction):
         estimate = self.estimate
@@ -475,15 +476,20 @@ class AutoReturn(AutoStraight):
     def estimate_at_wall(self, pose, lidar):
         if pose.validity & XY_VALID != XY_VALID:
             raise GuardStop('ODOM position invalid')
-        normal = lidar.get('right_wall_normal_deg')
-        if normal is None or not math.isfinite(normal):
-            raise GuardStop('right reference wall unavailable during return')
+        normal = None
+        if self.reference.wall_normal_deg is not None:
+            normal = lidar.get('right_wall_normal_deg')
+            if normal is None or not math.isfinite(normal):
+                raise GuardStop('right reference wall unavailable during return')
         try:
             estimate = self.reference.estimate(pose, normal)
         except ValueError as exc:
             raise GuardStop(str(exc)) from exc
-        if not -0.025 <= estimate.x_m <= 0.40 or abs(estimate.y_m) > 0.06 or abs(estimate.yaw_deg) > 7:
-            raise GuardStop('outside the short straight return envelope')
+        # Without a saved wall heading the return is ODOM-only (same F405 generation, e.g. after an
+        # aborted long leg on the 6 m course): longer reach, wider lateral band, same heading limit.
+        max_x, max_y = (0.40, 0.06) if self.reference.wall_normal_deg is not None else (MAX_LEG_M, 0.30)
+        if not -0.025 <= estimate.x_m <= max_x or abs(estimate.y_m) > max_y or abs(estimate.yaw_deg) > 7:
+            raise GuardStop('outside the straight return envelope')
         return estimate
 
     def update(self, tick, snap, pose, lidar, armed, stationary):
@@ -510,9 +516,11 @@ class AutoReturn(AutoStraight):
                 return neutral, 0.0
             self.event('return_start', x_m=x, y_m=y, yaw_deg=yaw)
             self.leg_m = max(0.0, x)
+            speed = self.rpm / 1.1 * 2 * math.pi * WHEEL_RADIUS_M / 60
+            self.return_timeout_s = max(30.0, 1.6 * self.leg_m / speed + 10.0)
             self._start_leg('back', tick)
         if self.phase == 'back':
-            if tick - self.since > 30:
+            if tick - self.since > self.return_timeout_s:
                 raise GuardStop('return to saved origin timed out')
             if x <= self.lim.stop_lead_m:
                 self._enter('return_dwell', tick)
@@ -520,7 +528,7 @@ class AutoReturn(AutoStraight):
             if tick - self.since < 0.15:
                 return replace(neutral, deadman=True), 0.0
             return self._drive(neutral, +1.0), self.rpm
-        if tick - self.leg_started > 35:
+        if tick - self.leg_started > self.return_timeout_s + 5:
             raise GuardStop('return did not settle before the deadline')
         if not stationary:
             self.since = tick

@@ -691,8 +691,8 @@ def main():
             p.error('--auto-position-right requires exactly one 0.15 m move')
         if a.auto_return_log:
             reference = load_reference(a.auto_return_log)
-            if len(plan['trials']) != 1 or reference.wall_normal_deg is None:
-                p.error('--auto-return-log requires a single trial and a saved right wall heading')
+            if len(plan['trials']) != 1:
+                p.error('--auto-return-log requires a single trial')
             auto_straight = AutoReturn(plan, limits, reference, lambda *_a, **_k: None)
         else:
             auto_straight=AutoStraight(plan,limits,yawfb.set_hold,lambda *_a,**_k:None,set_hold_ext=yawfb.set_hold_ext,
