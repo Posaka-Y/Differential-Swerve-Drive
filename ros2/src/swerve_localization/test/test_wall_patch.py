@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from analyze_wall_patch import compare_reference, independent_headings, patch_points, rotation, wrap
+from analyze_wall_patch import compare_reference, fit_balanced, independent_headings, patch_points, rotation, wrap
 from lidar_walls import fit_line
 
 
@@ -49,6 +49,15 @@ class WallPatchTest(unittest.TestCase):
             independent_headings(dict(separation_mm=500, reading_error_mm=1,
                                       stops={'start': dict(front_mm=0, rear_mm=0),
                                              'turn': dict(front_mm=501, rear_mm=0)}))
+
+
+    def test_balanced_fit_is_invariant_to_duplicated_bin_returns(self):
+        cloud = np.array([[i, -1 + .03 * (i == 0)] for i in range(8)])
+        bins = np.arange(8)
+        before = fit_balanced(cloud, bins)
+        duplicated = np.repeat(cloud[:1], 100, axis=0)
+        after = fit_balanced(np.vstack([cloud, duplicated]), np.r_[bins, np.zeros(100)])
+        np.testing.assert_allclose(before, after, atol=1e-12)
 
 
 if __name__ == '__main__':

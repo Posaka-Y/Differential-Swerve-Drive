@@ -65,7 +65,9 @@ def compare_reference(report, reference):
             if name not in patch['windows']:
                 raise ValueError(f'{name}: no corresponding stop in the drive log')
             row = patch['windows'][name]
-            for sensor in ('lidar', 'odom'):
+            for sensor in ('lidar', 'balanced_lidar', 'odom'):
+                if f'{sensor}_yaw_delta_deg' not in row:
+                    continue
                 error = wrap(row[f'{sensor}_yaw_delta_deg'] - observed['yaw_delta_deg'])
                 row[f'{sensor}_minus_reference_deg'] = error
     report['independent_reference'] = truth
@@ -86,6 +88,13 @@ def patch_points(laser_points, start_pose, pose, mount, normal, distance, lo, hi
     along = anchored @ tangent
     use = (along >= lo) & (along < hi) & (np.abs(anchored @ normal - distance) <= band)
     return laser_points[use], along[use]
+
+
+def fit_balanced(points_in_patch, bin_ids):
+    """Give each occupied spatial bin one representative in the line fit."""
+    representatives = np.array([np.median(points_in_patch[bin_ids == index], axis=0)
+                                for index in np.unique(bin_ids)])
+    return fit_line(representatives)
 
 
 def windows(drive):
@@ -167,20 +176,26 @@ def analyze(drive, lidar, mount, wall_normal, distance, patches):
                 q, along = patch_points(raw, start, current, mount, n, distance, lo, hi, .08)
                 if len(q) < 18 or np.ptp(along) < .75 * (hi - lo):
                     continue
-                bins = np.unique(np.floor(8 * (along - lo) / (hi - lo)))
-                if len(bins) < 6:
+                bins = np.floor(8 * (along - lo) / (hi - lo))
+                if len(np.unique(bins)) < 6:
                     continue
                 angle, _, rms = fit_line(q)
                 if rms <= .015:
-                    good.append((math.degrees(angle), rms * 1000))
+                    balanced_angle, _, balanced_rms = fit_balanced(q, bins)
+                    good.append((math.degrees(angle), rms * 1000,
+                                 math.degrees(balanced_angle), balanced_rms * 1000))
             row = dict(matched=len(good), total=len(scans))
             if good:
-                angles, rmss = np.asarray(good).T
+                angles, rmss, balanced_angles, balanced_rmss = np.asarray(good).T
                 ref = angles[0]
+                balanced_ref = balanced_angles[0]
                 relative = np.asarray([wrap(a - ref) for a in angles])
                 row.update(normal_deg=wrap(ref + float(np.median(relative))),
                            yaw_scatter_deg=float(np.std(relative)),
-                           fit_rms_mm=float(np.median(rmss)))
+                           fit_rms_mm=float(np.median(rmss)),
+                           balanced_normal_deg=wrap(balanced_ref + float(np.median(
+                               [wrap(a - balanced_ref) for a in balanced_angles]))),
+                           balanced_fit_rms_mm=float(np.median(balanced_rmss)))
             fits[name] = row
         item = dict(span_m=[lo, hi], windows=fits)
         if all(r['matched'] >= 10 and r['matched'] >= .8 * r['total'] for r in fits.values()):
@@ -188,8 +203,11 @@ def analyze(drive, lidar, mount, wall_normal, distance, patches):
             for name in fits.keys() - {'start'}:
                 lidar_yaw = wrap(initial - fits[name]['normal_deg'])
                 odom_yaw = wrap(math.degrees(still[name][2][2] - start[2]))
+                balanced_yaw = wrap(fits['start']['balanced_normal_deg'] - fits[name]['balanced_normal_deg'])
                 fits[name].update(lidar_yaw_delta_deg=lidar_yaw, odom_yaw_delta_deg=odom_yaw,
-                                  lidar_minus_odom_deg=wrap(lidar_yaw - odom_yaw))
+                                  lidar_minus_odom_deg=wrap(lidar_yaw - odom_yaw),
+                                  balanced_lidar_yaw_delta_deg=balanced_yaw,
+                                  balanced_lidar_minus_odom_deg=wrap(balanced_yaw - odom_yaw))
             item['complete'] = True
         else:
             item['complete'] = False
