@@ -13,6 +13,7 @@ See lidar_walls.py for the geometry (normal angle / perpendicular distance).
 import argparse
 import base64
 import json
+import math
 import signal
 import sys
 import time
@@ -157,7 +158,11 @@ def main(argv=None):
                         left_clear, _ = path_clearance(m.angle_min, m.angle_increment, m.ranges,
                                                        a.corridor_half_width, a.mount_yaw_deg - 90, 1)
                         ranges = np.asarray(m.ranges)
-                        visible = ranges[np.isfinite(ranges) & (ranges >= m.range_min) & (ranges <= m.range_max)]
+                        # Rotation clearance from the forward half only: the rear sector sees the robot
+                        # itself at a few centimetres (same rule as the viewer-based guard).
+                        beam = m.angle_min + m.angle_increment * np.arange(len(ranges)) + math.radians(a.mount_yaw_deg)
+                        forward = np.abs(np.arctan2(np.sin(beam), np.cos(beam))) <= math.pi / 2 + 1e-7
+                        visible = ranges[forward & np.isfinite(ranges) & (ranges >= m.range_min) & (ranges <= m.range_max)]
                         guard.update(left_clear_m=left_clear,
                                      rotation_clear_m=float(visible.min()) if len(visible) else None,
                                      right_wall_normal_deg=None if w0 is None else w0['normal_deg'] + a.mount_yaw_deg)
