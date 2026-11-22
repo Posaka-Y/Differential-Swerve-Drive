@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from analyze_wall_patch import patch_points, rotation, wrap
+from analyze_wall_patch import compare_reference, independent_headings, patch_points, rotation, wrap
 from lidar_walls import fit_line
 
 
@@ -26,6 +26,29 @@ class WallPatchTest(unittest.TestCase):
         final_angle, _, rms = fit_line(chosen)
         self.assertAlmostEqual(wrap(-90 - math.degrees(final_angle)), math.degrees(final[2] - start[2]))
         self.assertLess(rms, 1e-10)
+
+
+    def test_independent_tape_measurement_and_uncertainty(self):
+        ref = dict(separation_mm=500, reading_error_mm=1, stops={
+            'start': dict(front_mm=100, rear_mm=100),
+            'turn': dict(front_mm=100 + 500*math.sin(math.radians(2)), rear_mm=100)})
+        got = independent_headings(ref)
+        self.assertAlmostEqual(got['turn'][0], 2)
+        report = dict(patches=[dict(complete=True, windows={'turn': dict(
+            lidar_yaw_delta_deg=2.1, odom_yaw_delta_deg=.2)})])
+        compare_reference(report, ref)
+        self.assertAlmostEqual(report['patches'][0]['windows']['turn']['lidar_minus_reference_deg'], .1)
+        self.assertAlmostEqual(report['patches'][0]['windows']['turn']['odom_minus_reference_deg'], -1.8)
+        self.assertGreater(report['independent_reference']['turn']['reading_bound_deg'], .4)
+
+    def test_gauge_crosses_wrap_and_bad_geometry_is_rejected(self):
+        ref = dict(angular_error_deg=.1, stops={'start': {'yaw_deg': 179}, 'turn': {'yaw_deg': -179}})
+        report = compare_reference(dict(patches=[]), ref)
+        self.assertAlmostEqual(report['independent_reference']['turn']['yaw_delta_deg'], 2)
+        with self.assertRaisesRegex(ValueError, 'spacing'):
+            independent_headings(dict(separation_mm=500, reading_error_mm=1,
+                                      stops={'start': dict(front_mm=0, rear_mm=0),
+                                             'turn': dict(front_mm=501, rear_mm=0)}))
 
 
 if __name__ == '__main__':

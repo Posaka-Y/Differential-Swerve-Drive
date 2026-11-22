@@ -110,10 +110,11 @@ def body_offset(origin, pose):
 
 
 class AutoStraight:
-    def __init__(self, plan, limits, set_hold, event, *, position_right=False, set_hold_ext=None):
+    def __init__(self, plan, limits, set_hold, event, *, position_right=False, set_hold_ext=None, outbound_only=False):
         self.plan, self.lim, self.set_hold, self.event = plan, limits, set_hold, event
         self.set_hold_ext = set_hold_ext
         self.position_right = position_right
+        self.outbound_only = outbound_only
         self.clearance_key = "right_clear_m" if position_right else "forward_clear_m"
         self.k = 0
         self.phase = 'wait_armed'
@@ -296,7 +297,7 @@ class AutoStraight:
             if tick - self.since < self.plan['dwell_s']:
                 return neutral, 0.0
             if self.phase == 'dwell_out':
-                if self.position_right:
+                if self.position_right or self.outbound_only:
                     self.event('auto_done', trials=1)
                     return 'done'
                 self._start_leg('back', tick)

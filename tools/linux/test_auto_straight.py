@@ -194,6 +194,15 @@ class AutoStraightTest(unittest.TestCase):
 
 
 
+
+class OutboundOnlyTest(unittest.TestCase):
+    def test_outbound_only_completes_at_turn_without_back_command(self):
+        sim = Sim()
+        sim.auto.outbound_only = True
+        self.assertEqual(sim.run(), 'done')
+        self.assertNotIn(('auto_leg_end', 'back'), [(name, row.get('leg')) for name, row in sim.events])
+        self.assertGreater(sim.s, .7)
+
 class RightWallTest(unittest.TestCase):
     def setUp(self):
         self.sim = Sim(right_wall_rotation_clear_m=0.4)

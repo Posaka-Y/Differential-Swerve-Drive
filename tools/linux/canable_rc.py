@@ -554,6 +554,8 @@ def main():
     p.add_argument('--central-v2-spin-ab',nargs='?',const='A',choices=('A','B'),help='Compare left spins with and without correction, or resume trial B')
     p.add_argument('--central-v2-spin-auto',action='store_true',help='Run both left-spin trials automatically; DualSense Circle cuts the test')
     p.add_argument('--auto-plan',help='Automatic straight round trips from a plan JSON (tools/linux/auto_straight.py); the human presses Options to energize and supervises with Circle / E-stop')
+    p.add_argument('--auto-stop-after-out', action='store_true',
+                   help='Stop and disable drive at the end of one outbound leg for stationary measurement')
     p.add_argument('--auto-position-right',action='store_true',help='Run a single supervised rightward positioning move')
     p.add_argument('--auto-return-log', help='Return to the original ODOM pose recorded in this automatic trial log')
     p.add_argument('--auto-right-wall', type=float, metavar='ROTATION_CLEAR_M',
@@ -582,6 +584,9 @@ def main():
     if a.auto_position_right and (not a.auto_plan or a.central_v2_wheel_rpm > 10
                                   or a.front_stop_m is None or a.front_stop_m < .35):
         p.error('--auto-position-right requires --auto-plan, a wheel cap of 10 rpm or less, and a stop distance of at least 0.35 m')
+    if a.auto_stop_after_out and (not a.auto_plan or a.auto_position_right
+                                  or a.auto_return_log or a.auto_right_wall is not None):
+        p.error('--auto-stop-after-out requires a straight plan without another maneuver')
     if a.auto_return_log and (not a.auto_plan or a.auto_position_right or a.auto_right_wall is not None
                               or not 5 <= a.central_v2_wheel_rpm <= 10):
         p.error('--auto-return-log requires --auto-plan, 5–10 rpm, and no other automatic maneuver')
@@ -662,6 +667,8 @@ def main():
             limits.min_leg_m = .15
             limits.overrun_m = .025
         plan = load_plan(a.auto_plan, limits)
+        if a.auto_stop_after_out and len(plan['trials']) != 1:
+            p.error('--auto-stop-after-out requires a single trial')
         if a.auto_position_right and (len(plan['trials']) != 1 or plan['trials'][0]['leg_m'] != .15):
             p.error('--auto-position-right requires exactly one 0.15 m move')
         if a.auto_return_log:
@@ -671,7 +678,7 @@ def main():
             auto_straight = AutoReturn(plan, limits, reference, lambda *_a, **_k: None)
         else:
             auto_straight=AutoStraight(plan,limits,yawfb.set_hold,lambda *_a,**_k:None,set_hold_ext=yawfb.set_hold_ext,
-                                      position_right=a.auto_position_right)
+                                      position_right=a.auto_position_right, outbound_only=a.auto_stop_after_out)
         guard_sock=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);guard_sock.bind(('127.0.0.1',a.guard_udp));guard_sock.setblocking(False)
     def lidar_guard():
         while guard_sock is not None:
@@ -713,7 +720,8 @@ def main():
                 auto_straight.event=test_event
                 test_event('auto_plan', path=a.auto_plan, plan=auto_straight.plan, front_stop_m=a.front_stop_m,
                            guard_udp=a.guard_udp, control_sha256=controller_fingerprint(), drive_tag=a.tag,
-                           wheel_cap_rpm=a.central_v2_wheel_rpm, leg_timeout_margin_s=a.auto_leg_timeout_margin_s)
+                           wheel_cap_rpm=a.central_v2_wheel_rpm, leg_timeout_margin_s=a.auto_leg_timeout_margin_s,
+                           outbound_only=a.auto_stop_after_out)
             auto_test_fault = False
             try:
                 if operator_session:
@@ -920,8 +928,12 @@ def main():
                             log.write(json.dumps(dict(t=tick,lidar_guard=guard))+"\n")
                         out=auto_straight.update(tick,snap,pose,guard,armed,stationary)
                         if out=='done':
-                            test_event('straight_end', direction=straight,
-                                       reason='saved-origin return completed' if a.auto_return_log else 'automatic plan completed')
+                            reason = 'automatic plan completed'
+                            if a.auto_return_log:
+                                reason = 'saved-origin return completed'
+                            elif a.auto_stop_after_out:
+                                reason = 'automatic outbound completed'
+                            test_event('straight_end', direction=straight, reason=reason)
                             break
                         snap,auto_rpm=out
                     if auto:
