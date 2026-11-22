@@ -82,6 +82,9 @@ def main(argv=None):
                    help='Seed wall0 on the right at this measured LiDAR distance in metres')
     p.add_argument('--right-wall-normal-deg', type=float, default=-90.0,
                    help='Seed normal of the right wall in the body frame (default -90 = parallel); measure it when the body is turned')
+    p.add_argument('--wall-band-m', type=float, default=0.03, help='refit band around the tracked line (m)')
+    p.add_argument('--wall-max-rms-m', type=float, default=0.012, help='reject a wall fit above this rms (m); raise for an uneven wall')
+    p.add_argument('--wall-min-points', type=int, default=40)
     p.add_argument('--walls', type=int, default=2, help='number of tracked walls (distinct directions)')
     p.add_argument('--max-range', type=float, default=lw.MAX_RANGE_M)
     p.add_argument('--seconds', type=float, default=0)
@@ -147,7 +150,7 @@ def main(argv=None):
                     seeds = [{k: (round(v, 3) if isinstance(v, float) else v) for k, v in s.items()}
                              for s in tracker.tracks]
                     print(json.dumps(dict(event='lidar_start', seeds=seeds)), flush=True)
-                fits = tracker.refit(pts)
+                fits = tracker.refit(pts, band_m=a.wall_band_m, min_points=a.wall_min_points, max_rms_m=a.wall_max_rms_m)
                 fwd = path_clearance(m.angle_min, m.angle_increment, m.ranges, a.corridor_half_width, a.mount_yaw_deg, 1)
                 if udp:
                     right_clear, _ = path_clearance(
