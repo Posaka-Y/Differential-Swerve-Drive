@@ -685,13 +685,13 @@ def main():
                       right_wall_restore_m=a.right_wall_restore_m,
                       right_wall_align_deg=a.right_wall_align_deg)
         if a.auto_position_right:
-            limits.min_leg_m = .15
+            limits.min_leg_m = .03       # LiDAR-measured sideways correction, 3-20 cm (ODOM is exact for slow moves)
             limits.overrun_m = .025
         plan = load_plan(a.auto_plan, limits)
         if (a.auto_stop_after_out or a.auto_align_only) and len(plan['trials']) != 1:
             p.error('single-maneuver setup requires a single trial')
-        if a.auto_position_right and (len(plan['trials']) != 1 or plan['trials'][0]['leg_m'] != .15):
-            p.error('--auto-position-right requires exactly one 0.15 m move')
+        if a.auto_position_right and (len(plan['trials']) != 1 or not .03 <= plan['trials'][0]['leg_m'] <= .20):
+            p.error('--auto-position-right requires exactly one move of 0.03-0.20 m')
         if a.auto_return_log:
             reference = load_reference(a.auto_return_log)
             if not abs(a.auto_return_offset_m) <= .30:
