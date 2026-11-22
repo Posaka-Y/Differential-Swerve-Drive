@@ -80,6 +80,8 @@ def main(argv=None):
     p.add_argument('--wall-bearing', type=float, help='seed wall0 as the candidate nearest this bearing (deg, laser frame)')
     p.add_argument('--right-wall-distance', type=float,
                    help='Seed wall0 on the right at this measured LiDAR distance in metres')
+    p.add_argument('--right-wall-normal-deg', type=float, default=-90.0,
+                   help='Seed normal of the right wall in the body frame (default -90 = parallel); measure it when the body is turned')
     p.add_argument('--walls', type=int, default=2, help='number of tracked walls (distinct directions)')
     p.add_argument('--max-range', type=float, default=lw.MAX_RANGE_M)
     p.add_argument('--seconds', type=float, default=0)
@@ -135,7 +137,7 @@ def main(argv=None):
                         tracker = choose_seed(walls, a.wall_bearing, a.walls)
                     else:
                         tracker = lw.WallTracker()
-                        tracker.tracks.append(dict(name='wall0', normal_deg=-90 - a.mount_yaw_deg,
+                        tracker.tracks.append(dict(name='wall0', normal_deg=a.right_wall_normal_deg - a.mount_yaw_deg,
                                                    d_m=a.right_wall_distance))
                     meta = dict(event='lidar_start', t=t, topic=a.topic, frame=m.header.frame_id,
                                 angle_min=m.angle_min, angle_increment=m.angle_increment, n_ranges=len(m.ranges),
