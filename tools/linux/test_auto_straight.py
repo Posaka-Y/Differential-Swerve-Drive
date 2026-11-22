@@ -229,6 +229,13 @@ class RightWallTest(unittest.TestCase):
         self.sim = Sim(right_wall_rotation_clear_m=0.4)
         self.auto = self.sim.auto
 
+
+    def test_single_scan_wall_dropout_pauses_instead_of_stopping(self):
+        auto = self.auto
+        auto._wall_gap(10.0)
+        auto._wall_gap(10.4)                       # within wall_lost_s: keep going
+        with self.assertRaises(GuardStop):
+            auto._wall_gap(10.6)
     def tick(self, t, normal=-90, distance=1.65, left=1.0, radial=1.0, stationary=True):
         guard = dict(t=t, forward_clear_m=1.4, wall0_d_m=distance,
                      right_wall_normal_deg=normal, rotation_clear_m=radial, left_clear_m=left)

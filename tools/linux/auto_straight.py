@@ -140,6 +140,7 @@ class AutoStraight:
         self.leg_started = None
         self.wall_d0 = None
         self.wall_missing_since = None
+        self.wall_gap_since = None
         self.rpm = 0.0
         self.options_released = False
         self.wall_maneuver_origin = None
@@ -245,10 +246,19 @@ class AutoStraight:
         return replace(neutral, deadman=True), 0.0
 
 
+    def _wall_gap(self, tick):
+        """A single missing wall fit (one scan) must not abort: pause for up to wall_lost_s."""
+        if self.wall_gap_since is None:
+            self.wall_gap_since = tick
+        if tick - self.wall_gap_since > self.lim.wall_lost_s:
+            raise GuardStop('right reference wall unavailable')
+
     def _wall_maneuver(self, tick, neutral, pose, lidar, stationary):
         d, normal = lidar.get('wall0_d_m'), lidar.get('right_wall_normal_deg')
         if d is None or normal is None or not (math.isfinite(d) and math.isfinite(normal)):
-            raise GuardStop('right reference wall unavailable')
+            self._wall_gap(tick)
+            return replace(neutral, deadman=True), 0.0     # wheels at zero until the wall is back
+        self.wall_gap_since = None
         error = (normal + 270) % 360 - 180  # right wall normal target: -90 degrees
         if abs(error) > 12:
             raise GuardStop('right wall angle is outside alignment range')
@@ -350,7 +360,9 @@ class AutoStraight:
                 return self._wall_maneuver(tick, neutral, pose, lidar, stationary)
             d = lidar.get('wall0_d_m')
             if d is None or not math.isfinite(d):
-                raise GuardStop('right reference wall unavailable')
+                self._wall_gap(tick)
+                return neutral, 0.0
+            self.wall_gap_since = None
             if abs(d - self.wall_d0) >= 0.09:
                 raise GuardStop('right wall distance drift reached 9 cm')
             if d < self.wall_d0 - self.lim.right_wall_restore_m:
