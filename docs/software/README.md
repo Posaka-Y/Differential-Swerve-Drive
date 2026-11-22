@@ -57,4 +57,5 @@ Sim-to-Realでは同じ制御core・通信codec・状態機械を使い、時計
 - [プロジェクト進捗](../../PROGRESS.md): 作業状況・次の作業。公開用概要とは別。
 - 検討票: 決定前の論点。正本と矛盾する場合は正本を優先。
 
+- [試験コース用 自己位置推定フレームワーク](LOCALIZATION_FRAMEWORK.md): ODOM＋LiDAR既知壁のEKF、course→odom→base_link→laser、ライブ/再生/合成で共通core。2026-11-22 Codex引継ぎ用の仕様のみ、未実装。
 - [CANable暫定手動運転](../communication/CANABLE_RC_V2_BENCH.md): 独立RC bench、既存v2軌道/COMMITと共通core。中央電源/ODOMなし、実機到達点はfirmware/PROGRESS参照。
