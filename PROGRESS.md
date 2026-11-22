@@ -4466,3 +4466,8 @@
 ## 2026-11-21 作業終了・mini PC引継ぎ
 - ユーザー指示で手動試験を止め、○の終了ログ、走行プロセスなし、中央V2 idle・励磁OFF・中継上限1200 rpmを確認。物理24 V遮断は未確認。
 - `docs/software/MINIPC_FIRMWARE_HANDOFF.md` の先頭に実機版、手動制御・試験結果、ID1確認と速度試験の再開順を記録。生ログ・Flash退避・個体原点はGit外。
+
+## 2026-11-22 Codex: 6 m直動治具とセンサーCANのLED
+- 6 m直動治具完成と、センサーCANへのLED追加をユーザー確認。中央V2 `codex/central-v2-monitor` の `69a9d92` を駆動出力無効・LED dev.3互換設定で書込み、全Flash読戻し一致。前回RC版はGit外に退避。
+- J401でLED応答有効・表示ID 0とODOM同時受信を確認。90秒記録でpose 9000件・生カウント4501件、復号エラー・連番欠落0。ユーザー指定の現在位置を始点として静止ログを確保。検出された移動区間は0で、距離評価は未実施。
+- [6 m直動試験手順](docs/testing/ODOMETRY_IMU_EVALUATION_PLAN.md)と[LED仕様](docs/communication/LED_STATUS_V1.md)を更新。Hokuyo USB 2Dビューアをmini PCのブラウザで起動し、約39 Hz・1081点を確認。次は実測した印間距離で往復を記録する。

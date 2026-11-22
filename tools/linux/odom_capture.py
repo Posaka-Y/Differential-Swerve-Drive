@@ -47,8 +47,10 @@ def main(argv=None):
                 last = feed.decoder.latest
                 pose = last.get(0x304)
                 raw = last.get(0x344)
+                status = feed.status or {}
+                led = {key: status[key] for key in ('led_fresh', 'led_display') if key in status}
                 print(json.dumps(dict(t=round(time.monotonic() - started, 1), frames=counts,
-                                      errors=dict(feed.decoder.errors), error=feed.error,
+                                      errors=dict(feed.decoder.errors), error=feed.error, **led,
                                       pose=None if pose is None else {k: pose[k] for k in ('x_mm', 'y_mm', 'yaw_deg', 'validity')},
                                       counts=None if raw is None else raw['counts'])), flush=True)
                 if feed.error:

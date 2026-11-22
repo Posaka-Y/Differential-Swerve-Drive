@@ -4,6 +4,7 @@
 
 | 論点 | 決定 |
 |---|---|
+| 直動治具のLED接続 | **2026-11-22:** ユーザーがLEDをセンサーモジュールのCANへ追加。中央STM32G474 V2のJ401でF405とLED node 6を共用し、LED表示に既存のled-bench/1を使用する。詳細[LED CAN仕様](communication/LED_STATUS_V1.md#2026-11-22-中央v2のセンサーcan統合)。 |
 | ROS 2の自己位置推定とXY表示 | **2026-11-20:** 始動位置を表示上の原点に固定し、ODOM・地図の座標を保持する。ROS側はREP 105のTF、取得時刻と世代を管理し、ビューアは共通の姿勢データを描画する。詳細[接続設計](software/ROS2_LOCALIZATION_AND_TRAJECTORY.md)。ライブ連携は実装待ち。 |
 | RC診断送信の混雑 | **2026-11-16:** RC版のDIAG送信FIFO満杯は破棄/計数、STATEは最新値を非blocking再送し連続20ms受付不能でBUS停止。実CAN異常/C620/COMMIT50ms/host150ms停止は維持。DIAG満杯即停止を実機捕捉し訂正。詳細[CANABLE_RC_V2_BENCH](communication/CANABLE_RC_V2_BENCH.md)。 |
 | ジグ原点と機体取付角 | **2026-11-07最終訂正（Codex引継ぎのユーザー指定）:** ジグ0は3輪放射状120deg、ID3ジグ0=機体正面、前進平行姿勢は局所[-60,+60,0]deg・wheel符号[-1,-1,+1]（schema3、符号/平行は実測待ち）。以下のID2正面記述は**廃止**。旧記述: **2026-11-07ユーザー確認・訂正:** 同一ジグ原点と120deg取付を座標変換に使用。ID2ジグ0deg=機体正面、ID順+120deg取付より、正面の局所目標はID1+120/ID2=0/ID3-120deg。Flash原点を保持し、3基別々の仮正面取得は廃止。共有geometry例/schema2を正とする。RCの診断JG1失効は運転COMMIT監視と分離。詳細[暫定RC](communication/CANABLE_RC_V2_BENCH.md)。 |

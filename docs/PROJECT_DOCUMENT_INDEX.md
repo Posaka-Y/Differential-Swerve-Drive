@@ -123,7 +123,7 @@
 | 10 | `electrical/CARRIER_BOARD_BUILD_PLAN.md` | 基板製作の進め方、検証順序 |
 | 11 | `testing/NUCLEO_BENCH_TEST_PLAN.md` | CAN-G474主試験機、CAN-L431対向ノード、NUCLEO予備での通信・差動制御実証手順 |
 | 11.2 | `testing/SINGLE_MODULE_LOAD_EVALUATION_PLAN.md` | 単一モジュールの負荷ロバスト性評価: 4隅従動輪治具方針、動作包絡線、3基の個体差/搭載荷重の切分、CANableログ比較ツールと反復手順 |
-| 11.3 | `testing/ODOMETRY_IMU_EVALUATION_PLAN.md` | オドメトリ+IMUモジュール評価: 直線スライダー/回頭ピボット試験、センサフュージョン重み付け方針、更新周波数の考え方 |
+| 11.3 | `testing/ODOMETRY_IMU_EVALUATION_PLAN.md` | オドメトリ+IMUモジュール評価: 6 m直動治具の記録・解析、回頭ピボット試験、センサフュージョン重み付け方針 |
 | 11.3a | `testing/ODOMETRY_1M_TRUST_TEST.md` | オドメトリ1m信用度テスト（ラジコン走行、判定規則固定、`odom_capture.py`/`odom_leg_analysis.py`） |
 | 11.3b | `software/RUN_LOG_FORMAT.md` | 走行ログ形式v1（ランディレクトリ: 生ログ・信号CSV・AI用要約、`tools/linux/runlog.py` convert/summary/query） |
 | 11.3c | `testing/AUTO_STRAIGHT_LOOP.md` | 監視付き自動直進ループ（壁＋LiDAR評価、安全条件、セッション手順、Codex引継ぎ） |
