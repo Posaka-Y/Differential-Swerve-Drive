@@ -707,6 +707,7 @@ def main():
             if auto_straight:
                 auto_straight.event=test_event
                 test_event('auto_plan', path=a.auto_plan, plan=auto_straight.plan, front_stop_m=a.front_stop_m, guard_udp=a.guard_udp)
+            auto_test_fault = False
             try:
                 if operator_session:
                     deadline = time.monotonic() + 5
@@ -1098,6 +1099,7 @@ def main():
                         raise RuntimeError('Powered window ended before the operator stopped the leg')
                     test_event('straight_end', direction=straight, reason='power_window_or_settled')
             except BaseException as error:
+                auto_test_fault = not isinstance(error, KeyboardInterrupt)
                 if manual:
                     test_event('manual_end', reason=str(error) or type(error).__name__)
                 if auto:
@@ -1107,7 +1109,16 @@ def main():
                 raise
             finally:
                 try:
-                    if a.run:link.stop()
+                    if a.run:
+                        try:
+                            status = link.bus.status if auto_straight else None
+                            if status and status.get("led_test_result_capable"):
+                                try:
+                                    link.bus.command("test-fault" if auto_test_fault else "test-end")
+                                except (OSError, RuntimeError) as exc:
+                                    test_event('auto_led_result_tx_failed', reason=str(exc))
+                        finally:
+                            link.stop()
                 finally:
                     try:
                         link.bus.shutdown()
