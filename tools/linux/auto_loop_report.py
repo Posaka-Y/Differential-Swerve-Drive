@@ -31,17 +31,23 @@ def trial_rows(rundir):
         legs = [g for g in segs if t0 is not None and t0 - 0.5 <= g['t0'] < t1]
         row = dict(trial=st['trial'], name=st.get('trial_name'), wheel_rpm=st['wheel_rpm'], leg_m=st['leg_m'],
                    hold=st['hold'], lateral_kp_deg_per_m=st.get('lateral_kp_deg_per_m', 0.0), legs=[], flags=[])
+        if len(legs) > 2:
+            row['flags'].append('extra_segments')
         for g in legs[:2]:
             lid = (g.get('lidar') or {}).get('wall0')
             body = g.get('body') or {}
             hold = g.get('yaw_hold') or {}
-            steer_std = max((u['steer']['rate_std_dps'] or 0) for u in g['units'].values())
-            wheel_std = max((u['wheel']['ripple_std_rpm'] or 0) for u in g['units'].values())
+            steer = [u['steer']['rate_std_dps'] for u in g['units'].values()]
+            wheels = [u['wheel']['ripple_std_rpm'] for u in g['units'].values()]
+            steer_std = max((v or 0 for v in steer), default=0)
+            wheel_std = max((v or 0 for v in wheels), default=0)
+            metrics_complete = len(steer) == len(wheels) == 3 and all(v is not None for v in steer + wheels)
             leg = dict(t0=g['t0'], dx_mm=body.get('dx_mm'), odom_dyaw_deg=body.get('dyaw_deg'), odom_dy_mm=body.get('dy_mm'),
                        lidar_dyaw_deg=lid and lid.get('dyaw_deg'), lidar_lateral_mm=lid and lid.get('lateral_mm'),
                        lidar_d_range_mm=lid and lid.get('d_range_during_mm'),
+                       odom_cross_track_peak_mm=body.get('max_abs_cross_track_mm'),
                        hold_err95_deg=hold.get('error_abs_p95_deg'), hold_at_max=hold.get('at_max_fraction'),
-                       steer_rate_std_max=steer_std, wheel_ripple_std_max=wheel_std,
+                       steer_rate_std_max=steer_std, wheel_ripple_std_max=wheel_std, drive_metrics_complete=metrics_complete,
                        yaw_rate_peak=body.get('yaw_rate_peak'))
             row['legs'].append(leg)
         if len(row['legs']) < 2:
@@ -100,6 +106,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('rundir')
     p.add_argument('--next-plan', help='write the proposed plan JSON here (never overwritten)')
+    p.add_argument('--score-only', action='store_true', help='report measurements without heuristic proposals')
     a = p.parse_args(argv)
     rows, stops = trial_rows(a.rundir)
     print(f'{"trial":>5} {"name":<22} {"rpm":>4} {"score":>7}  {"lidar dyaw out/back":>20} {"lateral mm":>13} {"hold err95":>11} {"steer std":>9}  flags')
@@ -109,6 +116,8 @@ def main(argv=None):
         print(f'{r["trial"]:>5} {r["name"]:<22} {r["wheel_rpm"]:>4} {r["score"] if r["score"] is not None else "-":>7}  '
               f'{f("lidar_dyaw_deg"):>20} {f("lidar_lateral_mm", 1):>13} {f("hold_err95_deg"):>11} {f("steer_rate_std_max", 1):>9}  {",".join(r["flags"])}')
     print('session end:', [s.get('reason') for s in stops])
+    if a.score_only:
+        return 0
     plan, why = propose(rows)
     print('proposal:', why)
     if plan:

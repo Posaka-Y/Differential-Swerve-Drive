@@ -551,6 +551,13 @@ def summarize(rundir):
                                    dyaw_deg=_r((s1[3] - s0[3] + 180) % 360 - 180, 2),
                                    yaw_rate_std_dps=_r(_std([g[4] for g in good]), 3),
                                    yaw_rate_peak=dominant_frequency([g[0] for g in good], [g[4] for g in good]))
+                origin = next((e for e in reversed(events) if e.get('event') == 'auto_origin'
+                               and e.get('t_rel', math.inf) <= a), None)
+                if origin:
+                    angle = math.radians(origin['yaw_deg'])
+                    cross = [-(g[1] - 1000 * origin['x_m']) * math.sin(angle)
+                             + (g[2] - 1000 * origin['y_m']) * math.cos(angle) for g in good]
+                    seg['body']['max_abs_cross_track_mm'] = _r(max(map(abs, cross)), 1)
         if yawfb:
             _, act, err, app = _window(yawfb, a, b, 'hold_active', 'hold_error_deg', 'applied_yaw_rpm')
             on = [(e, p) for f, e, p in zip(act, err, app) if f]

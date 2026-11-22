@@ -48,12 +48,20 @@ localization_tests() {
   PYTHONPATH="$root/ros2/src/swerve_localization" "$runner" "$@" -m unittest discover \
     -s "$root/ros2/src/swerve_localization/test"
 }
+optimization_tests() {
+  if [ -x "$root/.local/optuna/bin/python" ]; then
+    (cd "$root/tools/linux" && "$root/.local/optuna/bin/python" -m unittest test_straight_optuna)
+  else
+    printf '%s\n' 'SKIP: dedicated Optuna environment unavailable'
+  fi
+}
 arm_build() { "$root/firmware/scripts/build.sh" debug; }
 
 step firmware-host "$root/firmware/scripts/test-host.sh"
 step central-host central
 step python python_tests
 step localization-core localization_tests
+step straight-optuna optimization_tests
 [ "$arm" = 1 ] && step firmware-arm arm_build
 
 printf '\n'

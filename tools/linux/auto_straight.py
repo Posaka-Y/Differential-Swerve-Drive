@@ -18,13 +18,29 @@ Plan JSON:
 Each trial: out leg (body +X) of leg_m, stop, back to the session origin, stop.
 Leg length is cut to the LiDAR free path minus front_stop_m at the start of the trial.
 """
+import hashlib
 import json
 import math
 from dataclasses import dataclass, replace
+from pathlib import Path
 
 from odom_feedback import XY_VALID
 
 WHEEL_RADIUS_M = 0.0325
+
+
+def controller_fingerprint():
+    root = Path(__file__).resolve().parents[2]
+    files = [
+        'tools/linux/auto_straight.py', 'tools/linux/canable_rc.py',
+        'tools/linux/odom_feedback.py', 'tools/linux/central_v2_rc.py',
+        'central_firmware/build/canable-rc/libcanable_rc_bridge.so',
+    ]
+    digest = hashlib.sha256()
+    for relative in files:
+        digest.update(relative.encode())
+        digest.update(hashlib.sha256((root / relative).read_bytes()).digest())
+    return digest.hexdigest()
 
 
 class GuardStop(RuntimeError):

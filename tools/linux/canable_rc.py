@@ -21,7 +21,7 @@ from can.interfaces.slcan import slcanBus
 from dualsense_control import ControlConfig, DualSenseMapper, DualSenseReader, response_curve
 from rc_timing import TimingTrace, TimedLog, AsyncWriter
 from odom_feedback import OdomFeed, YawFeedback
-from auto_straight import AutoReturn, AutoStraight, GuardStop, Limits, load_plan
+from auto_straight import AutoReturn, AutoStraight, GuardStop, Limits, controller_fingerprint, load_plan
 from local_pose import load_reference
 import socket
 from central_v2_rc import CentralV2Bus
@@ -706,7 +706,9 @@ def main():
                 emit(line)
             if auto_straight:
                 auto_straight.event=test_event
-                test_event('auto_plan', path=a.auto_plan, plan=auto_straight.plan, front_stop_m=a.front_stop_m, guard_udp=a.guard_udp)
+                test_event('auto_plan', path=a.auto_plan, plan=auto_straight.plan, front_stop_m=a.front_stop_m,
+                           guard_udp=a.guard_udp, control_sha256=controller_fingerprint(), drive_tag=a.tag,
+                           wheel_cap_rpm=a.central_v2_wheel_rpm)
             auto_test_fault = False
             try:
                 if operator_session:

@@ -1,0 +1,25 @@
+{
+  "condition_id": "straight-35cm-surface-and-start-v1",
+  "controller_revision": "replace-with-controller-commit-and-firmware-configuration",
+  "control_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "drive_tag": "4b498a81",
+  "front_stop_m": 0.6,
+  "seed": 42,
+  "review_every": 6,
+  "baseline_repeats": 5,
+  "baseline_interval": 4,
+  "holdout_pairs": 4,
+  "min_validation_improvement": 0.2,
+  "non_regression": {
+    "lidar_lateral_mm": 3.0,
+    "hold_err95_deg": 0.15,
+    "steer_rate_std_max": 1.0,
+    "wheel_ripple_std_max": 1.0
+  },
+  "baseline": {
+    "wheel_rpm": 8,
+    "leg_m": 0.35,
+    "hold": {"kp": 1.0, "ki": 0.5, "max_ratio": 0.2, "tau_s": 0.25}
+  },
+  "bounds": {"kp": [0.75, 1.25], "ki": [0.25, 0.75]}
+}

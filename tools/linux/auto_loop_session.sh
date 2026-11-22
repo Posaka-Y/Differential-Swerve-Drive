@@ -6,7 +6,7 @@
 # Sequence: Central V2 soft restart (no write) -> excitation-off dry check ->
 # LiDAR wall capture with UDP guard -> runner waits for the HUMAN Options press
 # -> automatic round trips -> STOP + power off -> verify idle -> run directory
-# -> trial report + proposed next plan.
+# -> trial report.
 # The human watches the robot the whole time with DualSense Circle (remote stop)
 # and the hardware E-stop within reach. Nothing restarts automatically after a stop.
 set -euo pipefail
@@ -64,5 +64,5 @@ echo "runner exit $runner_exit"
 .venv/bin/python tools/linux/runlog.py convert "$dir/roundtrip.jsonl" --out "$dir/run" \
     --alignment .local/firmware/config/canable-rc-alignment.json --lidar "$dir/lidar.jsonl" --lidar-mount-yaw-deg 0 \
     --note "auto session $name, plan $(basename "$plan")"
-.venv/bin/python tools/linux/auto_loop_report.py "$dir/run" --next-plan "$dir/next-plan.json" | tee "$dir/report.txt"
-echo "== done: $dir (next plan: $dir/next-plan.json)"
+.venv/bin/python tools/linux/auto_loop_report.py "$dir/run" --score-only | tee "$dir/report.txt"
+echo "== done: $dir"

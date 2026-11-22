@@ -190,3 +190,5 @@
 - [公開前チェックリスト](checklists/PUBLIC_RELEASE_CHECKLIST.md): 配布対象、権利、履歴、manifest、検証範囲。
 
 - [CANable暫定手動運転](communication/CANABLE_RC_V2_BENCH.md): 既存v2軌道/COMMIT、直結bench handshake、外部電源・50Hzの範囲。
+
+- [直進試験の最適化と制御レビュー](testing/STRAIGHT_CONTROL_OPTIMIZATION.md) — Optuna、独立評価、エージェントレビュー
