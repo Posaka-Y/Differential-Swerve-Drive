@@ -506,12 +506,17 @@ class AutoReturn(AutoStraight):
 
         if self.phase == 'wait_armed':
             self.start_x = x
+            self.settle_started = tick
             self._enter('return_settle', tick)
         if x > self.start_x + 0.025:
             raise GuardStop('moved away from the saved origin during return')
         if self.phase == 'return_settle':
             if not stationary:
-                raise GuardStop('return must begin stationary')
+                # Arming re-seeds the steering; wait for it to settle instead of aborting at once.
+                if tick - self.settle_started > 10:
+                    raise GuardStop('return did not become stationary within 10 s')
+                self.since = tick
+                return neutral, 0.0
             if tick - self.since < self.plan['dwell_s']:
                 return neutral, 0.0
             self.event('return_start', x_m=x, y_m=y, yaw_deg=yaw)

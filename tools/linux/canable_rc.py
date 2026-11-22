@@ -7,6 +7,7 @@ this temporary topology. Physical motor power is controlled externally.
 import argparse
 import sys
 import ctypes as ct
+import dataclasses
 import json
 import math
 import select
@@ -560,6 +561,8 @@ def main():
                    help='Stop and disable drive at the end of one outbound leg for stationary measurement')
     p.add_argument('--auto-position-right',action='store_true',help='Run a single supervised rightward positioning move')
     p.add_argument('--auto-return-log', help='Return to the original ODOM pose recorded in this automatic trial log')
+    p.add_argument('--auto-return-offset-m', type=float, default=0.0,
+                   help='Shift the saved return origin sideways in its own frame (+ = left, - = right), |offset| <= 0.30 m')
     p.add_argument('--auto-align-only', action='store_true',
                    help='Stop and disable drive after the right-wall and forward-steering setup')
     p.add_argument('--auto-right-wall', type=float, metavar='ROTATION_CLEAR_M',
@@ -691,6 +694,15 @@ def main():
             p.error('--auto-position-right requires exactly one 0.15 m move')
         if a.auto_return_log:
             reference = load_reference(a.auto_return_log)
+            if not abs(a.auto_return_offset_m) <= .30:
+                p.error('--auto-return-offset-m must be within ±0.30 m')
+            if a.auto_return_offset_m:
+                if reference.wall_normal_deg is not None:
+                    p.error('--auto-return-offset-m is only for ODOM-only returns')
+                heading = math.radians(reference.yaw_deg)
+                reference = dataclasses.replace(reference,
+                                                x_m=reference.x_m - math.sin(heading) * a.auto_return_offset_m,
+                                                y_m=reference.y_m + math.cos(heading) * a.auto_return_offset_m)
             if len(plan['trials']) != 1:
                 p.error('--auto-return-log requires a single trial')
             auto_straight = AutoReturn(plan, limits, reference, lambda *_a, **_k: None)

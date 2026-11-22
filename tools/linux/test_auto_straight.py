@@ -408,6 +408,12 @@ class LocalReturnTest(unittest.TestCase):
         sim.s, sim.lateral = .003, -.004
         self.assertEqual(tick(40)[1], 0)
         self.assertEqual(tick(41.1), 'done')
+        moving = AutoReturn(sim.plan, sim.lim, ref, lambda *_a, **_k: None)
+        sim.s = .5
+        moving.update(0, Snap(), sim.pose(), dict(t=0, wall0_d_m=1.5), True, False)   # steering still settling
+        self.assertEqual(moving.update(5, Snap(), sim.pose(), dict(t=5, wall0_d_m=1.5), True, False)[1], 0)
+        with self.assertRaises(GuardStop):
+            moving.update(10.5, Snap(), sim.pose(), dict(t=10.5, wall0_d_m=1.5), True, False)
         far = AutoReturn(sim.plan, sim.lim, ref, lambda *_a, **_k: None)
         sim.s = 5.6
         with self.assertRaises(GuardStop):
