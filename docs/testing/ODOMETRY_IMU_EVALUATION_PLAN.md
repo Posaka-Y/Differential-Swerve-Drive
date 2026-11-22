@@ -74,3 +74,14 @@ run=.local/odom-tests/linear-r01
 - `electrical/ODOMETRY_BOARD_REQUIREMENTS.md` — ハードウェア構成、配信仕様(pose 100Hz/健全性10Hz)、SPI IMU配線
 - `control/CENTRAL_COORDINATED_CONTROL.md` — pose推定値を消費する中央Teensyの車体逆運動学(100Hz)
 - `testing/SINGLE_MODULE_LOAD_EVALUATION_PLAN.md` — 同時期に策定した差動ステアユニット単体の評価計画(姉妹文書)
+
+### 距離を伸ばした方位評価と時刻差の評価
+
+直進の横ずれから進路の角度を出すときは、同じ角度でも長い区間ほど横ずれが大きくなる。
+一方、車体の向き自体は同じ側壁の法線角の変化で測れる。進路の傾きと車体の回転を分けて報告する。
+
+センサー時刻差は、前壁の固定面を追跡し、速度が変わる発進・停止を含めて評価する。
+`tools/linux/analyze_wall_timing.py` に共通ホスト受信時刻つきの駆動JSONLとLiDAR生ログ、
+試験前に選んだ面の法線・距離を与える。区間別の最小残差と、その前後のシフトで残差が
+どれだけ変わるかを出す。定速だけの区間、面の切替、探索端、往復で一致しないシフトは
+補正値を採用する証拠にならない。レーザー取付座標と物理的な取得時刻も別途校正する。

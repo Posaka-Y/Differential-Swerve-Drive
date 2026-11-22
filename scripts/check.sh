@@ -45,7 +45,7 @@ localization_tests() {
     printf '%s\n' 'SKIP: NumPy and the ROS 2 environment are unavailable'
     return 0
   fi
-  PYTHONPATH="$root/ros2/src/swerve_localization" "$runner" "$@" -m unittest discover \
+  PYTHONPATH="$root/ros2/src/swerve_localization:$root/tools/linux" "$runner" "$@" -m unittest discover \
     -s "$root/ros2/src/swerve_localization/test"
 }
 optimization_tests() {
