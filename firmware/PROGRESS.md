@@ -3308,3 +3308,8 @@ Static trial interrupted on user request (not level); awaiting repositioning.
 - RC保持・LED dev.3互換の45 rpm中継版に、`power-hold-auto` とUSB能力通知を追加。励磁中かつRC軌道の中継が150 ms以内に更新された場合に、既存のAUTO bitで紫の往復光点を表示。
 - ユーザー確認の駆動24 V物理OFFで前版を全Flash退避し、中央だけ更新。全512 KiB読戻しと期待像が一致。ビルドSHA-256 `899980e074a11698955da83d861d40e06cb5d39136d3e1723081003af6f9d1e9`。
 - Armビルド、AUTO bitのホスト試験、無励磁の3基各100軌道とODOM復号エラー0を確認。実機の自動直進セッションでLED応答がID0からID2へ切替。書込みと計測の生ログはGit外。
+
+### 2026-11-22 Codex: 正常・異常の自動試験LED
+- 中央RC保持・45 rpm中継版に試験結果コマンドを追加。正常中はID02、異常終了はWARNING bitのID09を保持。正常終了と操作者停止は待機。中央のUSB切断・励磁期限でも、開始済み試験を異常扱いにする。
+- ユーザー確認の駆動24 V OFFで中央のみ更新。全512 KiB読戻し一致。イメージSHA-256 `30aec7ada4327c81d799edc54a5792c712b68f54ff6fd96a0a5f54f39103013d`。Armビルド済み。
+- 無励磁で全3基各100軌道を確認。ODOM組立置換1件。励磁なしで模擬 `test-fault` を送り、ID00→ID09とidle移行後の保持を実機で読戻し。実走時の異常停止と表示の連動は次回確認。

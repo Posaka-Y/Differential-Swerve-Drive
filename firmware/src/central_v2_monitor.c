@@ -227,7 +227,7 @@ static bool write_line(const char *line, uint32_t length)
 
 enum { RX_QUEUE_SIZE = 512, FRAME_BUFFER_SIZE = 248 };
 #ifdef CENTRAL_V2_LED_INDICATOR
-enum { STATUS_BUFFER_SIZE = 288 };
+enum { STATUS_BUFFER_SIZE = 320 };
 #else
 enum { STATUS_BUFFER_SIZE = 228 };
 #endif
@@ -246,7 +246,7 @@ static volatile uint32_t rx_write, rx_read, rx_frames, rx_overrun, rx_queue_lost
 static bool sensor_bus_ready;
 static volatile bool forward_sensor_frames;
 #ifdef CENTRAL_V2_RC_POWER_HOLD
-static bool led_auto_session, led_auto_cycle_seen;
+static bool led_auto_session, led_auto_cycle_seen, led_test_fault;
 static uint32_t led_auto_cycle_ms;
 #endif
 #endif
@@ -379,6 +379,7 @@ static void stop_monitor(monitor_t *monitor)
 #ifdef CENTRAL_V2_LED_INDICATOR
     forward_sensor_frames = false;
 #ifdef CENTRAL_V2_RC_POWER_HOLD
+    if (led_auto_session) led_test_fault = true;
     led_auto_session = false;
 #endif
 #else
@@ -593,6 +594,24 @@ static bool rc_cycle(const uint8_t payload[RC_BATCH_BYTES])
 static void handle_command(monitor_t *monitor, const char *line, uint32_t now)
 {
 #ifdef CENTRAL_V2_RC_BENCH
+#if defined(CENTRAL_V2_LED_INDICATOR) && defined(CENTRAL_V2_RC_POWER_HOLD)
+    if (monitor->mode == MONITOR_BOTH && monitor->ready) {
+        if (strcmp(line, "test-fault") == 0) {
+            led_test_fault = true;
+            led_auto_session = false;
+            coil_end(COIL_CANCELLED);
+            return;
+        }
+        if (strcmp(line, "test-end") == 0) {
+            if (led_auto_session) {
+                if (coil_state != COIL_RUNNING) led_test_fault = true;
+                led_auto_session = false;
+                coil_end(COIL_CANCELLED);
+            }
+            return;
+        }
+    }
+#endif
     if (monitor->mode == MONITOR_BOTH && monitor->ready &&
         now - monitor->start < 1200U) {
 #ifdef CENTRAL_V2_RC_POWER_HOLD
@@ -601,6 +620,7 @@ static void handle_command(monitor_t *monitor, const char *line, uint32_t now)
         if (strcmp(line, "power-hold-auto") == 0 && coil_start()) {
             led_auto_session = true;
             led_auto_cycle_seen = false;
+            led_test_fault = false;
             return;
         }
 #endif
@@ -777,11 +797,14 @@ int main(void)
 #endif
             const uint32_t led_now = clock_millis();
             bool automatic = false;
+            bool warning = false;
 #ifdef CENTRAL_V2_RC_POWER_HOLD
+            if (led_auto_session && coil_state != COIL_RUNNING) led_test_fault = true;
             automatic = led_auto_session && led_auto_cycle_seen && led_now - led_auto_cycle_ms < 150U;
+            warning = led_test_fault;
 #endif
             led_indicator_poll(led_now, loop_ok, (pins & (1UL << ENABLE_PIN)) != 0,
-                               automatic, &led_fresh, &led_display);
+                               automatic, warning, &led_fresh, &led_display);
             NVIC_EnableIRQ(FDCAN3_IT0_IRQn);
         }
 #endif
@@ -864,7 +887,7 @@ int main(void)
 #ifdef CENTRAL_V2_LED_INDICATOR
                 ",\"led_fresh\":%u,\"led_display\":%u"
 #ifdef CENTRAL_V2_RC_POWER_HOLD
-                ",\"led_auto_capable\":1"
+                ",\"led_auto_capable\":1,\"led_test_result_capable\":1"
 #endif
 #endif
                 "}\n",
