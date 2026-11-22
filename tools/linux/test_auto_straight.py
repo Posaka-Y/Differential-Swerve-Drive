@@ -258,6 +258,15 @@ class RightWallTest(unittest.TestCase):
         with self.assertRaisesRegex(GuardStop, 'left retreat clearance'):
             self.tick(3.4, distance=1.59, left=.2)
 
+    def test_rotation_breakaway_stays_within_cap_and_times_out_if_stalled(self):
+        self.auto.lim.max_rpm = 6
+        self.tick(0)
+        self.tick(.01, -92)
+        _, rpm = self.tick(.2, -92)
+        self.assertEqual(rpm, 6)
+        with self.assertRaisesRegex(GuardStop, 'did not start'):
+            self.tick(8.02, -92)
+
     def test_no_spin_without_clearance_and_hard_stop_before_10cm(self):
         self.tick(0)
         with self.assertRaisesRegex(GuardStop, 'rotation clearance'):
@@ -268,6 +277,47 @@ class RightWallTest(unittest.TestCase):
         with self.assertRaisesRegex(GuardStop, 'drift reached 9 cm'):
             self.tick(3.2, distance=1.75)
 
+
+
+class ForwardWallSequenceTest(unittest.TestCase):
+    def test_steer_spin_steer_recheck_precedes_origin(self):
+        sim = Sim(right_wall_rotation_clear_m=.6)
+        run = sim.auto
+        run.prepare_forward = True
+        run.alignment_only = True
+
+        def tick(t, normal=-90, steer=(0., 0., 0.), stationary=True):
+            guard = dict(t=t, wall0_d_m=1.65, right_wall_normal_deg=normal,
+                         forward_clear_m=2., rotation_clear_m=1.5)
+            return run.update(t, Snap(), sim.pose(), guard, True, stationary, steer_deg=steer)
+
+        tick(0)
+        self.assertEqual(run.phase, 'forward_setup')
+        snap, rpm = tick(.1, steer=(60., 0., 0.))
+        self.assertTrue(snap.deadman)
+        self.assertEqual(rpm, 0.)
+        tick(.2)
+        tick(.4)
+        self.assertEqual(run.phase, 'wall_align')
+        tick(.45, -95)
+        self.assertGreater(tick(.65, -95)[1], 0)
+        tick(.7)
+        tick(1.15)
+        self.assertEqual(run.phase, 'forward_setup_post_wall')
+        self.assertEqual(tick(1.2, steer=(60., 0., 0.))[1], 0.)
+        tick(1.4)
+        tick(1.57)
+        self.assertEqual(run.phase, 'settle')
+        self.assertIsNone(run.origin)
+        tick(3.7, -93)
+        self.assertEqual(run.phase, 'wall_align')
+        tick(3.8)
+        tick(4.25)
+        tick(4.3)
+        tick(4.5)
+        self.assertEqual(tick(6.6), 'done')
+        self.assertIsNone(run.origin)
+        self.assertIn('auto_alignment_done', [name for name, _ in sim.events])
 
 class LocalReturnTest(unittest.TestCase):
     def test_saved_pose_and_wall_heading(self):

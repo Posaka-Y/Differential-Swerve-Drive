@@ -110,11 +110,16 @@ def body_offset(origin, pose):
 
 
 class AutoStraight:
-    def __init__(self, plan, limits, set_hold, event, *, position_right=False, set_hold_ext=None, outbound_only=False):
+    def __init__(self, plan, limits, set_hold, event, *, position_right=False, set_hold_ext=None, outbound_only=False, prepare_forward=False, alignment_only=False):
         self.plan, self.lim, self.set_hold, self.event = plan, limits, set_hold, event
         self.set_hold_ext = set_hold_ext
         self.position_right = position_right
         self.outbound_only = outbound_only
+        self.prepare_forward = prepare_forward
+        self.alignment_only = alignment_only
+        self.setup_origin = None
+        self.setup_aligned_since = None
+        self.wall_align_retries = 0
         self.clearance_key = "right_clear_m" if position_right else "forward_clear_m"
         self.k = 0
         self.phase = 'wait_armed'
@@ -131,6 +136,7 @@ class AutoStraight:
         self.wall_lock_since = None
         self.wall_deadman_since = None
         self.spin_sign = None
+        self.spin_motion_at = None
 
     @property
     def trial(self):
@@ -194,7 +200,39 @@ class AutoStraight:
 
     @property
     def wall_motion(self):
-        return {'wall_align': 'spin', 'wall_restore': 'left'}.get(self.phase)
+        return {'wall_align': 'spin', 'wall_restore': 'left',
+                'forward_setup': 'forward_setup', 'forward_setup_post_wall': 'forward_setup'}.get(self.phase)
+
+    def _begin_forward_setup(self, phase, tick):
+        self.setup_origin = None
+        self.setup_aligned_since = None
+        self._enter(phase, tick)
+
+    def _forward_setup(self, tick, neutral, pose, stationary, steer_deg):
+        if tick - self.since > 8:
+            raise GuardStop('forward steering did not settle')
+        if self.setup_origin is None:
+            self.setup_origin = (pose.x_mm / 1000, pose.y_mm / 1000, pose.yaw_deg)
+        along, lateral, dyaw = body_offset(self.setup_origin, pose)
+        if math.hypot(along, lateral) > .04 or abs(dyaw) > 8:
+            raise GuardStop('vehicle displaced during zero-wheel steering setup')
+        if steer_deg is None or len(steer_deg) != 3 or not all(map(math.isfinite, steer_deg)):
+            raise GuardStop('steering feedback unavailable during forward setup')
+        if any(abs(math.remainder(angle, 360)) > 5 for angle in steer_deg) or not stationary:
+            self.setup_aligned_since = None
+        elif self.setup_aligned_since is None:
+            self.setup_aligned_since = tick
+        elif tick - self.setup_aligned_since >= .15:
+            self.event('auto_forward_steering_ready', steer_deg=steer_deg, setup_yaw_change_deg=dyaw)
+            if self.lim.right_wall_rotation_clear_m is None:
+                self._enter('settle', tick)
+            elif self.phase == 'forward_setup':
+                self._enter('wall_align', tick)
+            else:
+                self._enter('settle', tick)
+            return neutral, 0.0
+        return replace(neutral, deadman=True), 0.0
+
 
     def _wall_maneuver(self, tick, neutral, pose, lidar, stationary):
         d, normal = lidar.get('wall0_d_m'), lidar.get('right_wall_normal_deg')
@@ -211,7 +249,8 @@ class AutoStraight:
             self.wall_maneuver_origin = (pose.x_mm / 1000, pose.y_mm / 1000, pose.yaw_deg)
             self.wall_maneuver_started = tick
             self.spin_sign = None
-        if tick - self.wall_maneuver_started > 10:
+            self.spin_motion_at = None
+        if self.phase != 'wall_align' and tick - self.wall_maneuver_started > 10:
             raise GuardStop('right-wall maneuver timed out')
         along, lateral, dyaw = body_offset(self.wall_maneuver_origin, pose)
         if abs(d - self.wall_d0) >= 0.09:
@@ -219,8 +258,16 @@ class AutoStraight:
         if self.phase == 'wall_align':
             if math.hypot(along, lateral) > 0.025 or abs(dyaw) > 14:
                 raise GuardStop('unexpected displacement during wall alignment')
+            if self.spin_motion_at is None and abs(dyaw) >= .25:
+                self.spin_motion_at = tick
+            if self.spin_motion_at is not None and tick - self.spin_motion_at > 6:
+                raise GuardStop('right-wall rotation did not settle after movement')
+            if tick - self.wall_maneuver_started > 14:
+                raise GuardStop('right-wall rotation timed out')
             if abs(error) <= self.lim.right_wall_align_deg:
                 return self._wall_settle(tick, neutral, stationary, 'settle', d, error)
+            if self.spin_motion_at is None and tick - self.wall_maneuver_started > 8:
+                raise GuardStop('right-wall rotation did not start')
             clear = lidar.get('rotation_clear_m')
             if clear is None or not math.isfinite(clear) or clear < self.lim.right_wall_rotation_clear_m:
                 raise GuardStop('rotation clearance unavailable or occupied')
@@ -229,7 +276,10 @@ class AutoStraight:
                 self.spin_sign = sign
             if self.spin_sign * dyaw < -0.8:
                 raise GuardStop('wall alignment is rotating in the wrong direction')
-            rpm = min(self.lim.max_rpm, 8.0, max(3.0, 1.5 * abs(error)))
+            # Use the configured cap to break static friction, then reduce
+            # demand once the body actually starts turning.
+            demand = 8.0 if abs(pose.yaw_rate_degps) < .5 else max(5.0, 1.5 * abs(error))
+            rpm = min(self.lim.max_rpm, 8.0, demand)
             command = replace(neutral, right_x=-sign, deadman=True, neutral=False)
         else:
             if abs(along) > 0.025 or not -0.02 <= lateral <= 0.09 or abs(dyaw) > 3:
@@ -257,11 +307,15 @@ class AutoStraight:
         elif tick - self.wall_lock_since >= 0.4:
             self.wall_maneuver_origin = None
             self.wall_lock_since = None
-            self.event('right_wall_settled', maneuver=self.phase, distance_m=distance, error_deg=error)
-            self._enter(next_phase, tick)
+            if self.phase == 'wall_align' and self.prepare_forward:
+                self.event('right_wall_spin_settled', distance_m=distance, error_deg=error)
+                self._begin_forward_setup('forward_setup_post_wall', tick)
+            else:
+                self.event('right_wall_settled', maneuver=self.phase, distance_m=distance, error_deg=error)
+                self._enter(next_phase, tick)
         return neutral, 0.0
 
-    def update(self, tick, snap, pose, lidar, armed, stationary):
+    def update(self, tick, snap, pose, lidar, armed, stationary, steer_deg=None):
         """-> (synthetic snapshot, wheel_rpm) or 'done'. Raises GuardStop."""
         self.check_operator(snap)
         if pose.validity & XY_VALID != XY_VALID:
@@ -271,10 +325,15 @@ class AutoStraight:
             neutral = replace(neutral, right_x=0.0, left_x=0.0)
         if self.phase == 'wait_armed':
             if armed:
-                self._enter('wall_align' if self.lim.right_wall_rotation_clear_m is not None else 'settle', tick)
+                if self.prepare_forward:
+                    self._begin_forward_setup('forward_setup', tick)
+                else:
+                    self._enter('wall_align' if self.lim.right_wall_rotation_clear_m is not None else 'settle', tick)
             return neutral, 0.0
         moving_out = self.phase == 'out'
         self.check_lidar(tick, lidar, moving_out)
+        if self.wall_motion == 'forward_setup':
+            return self._forward_setup(tick, neutral, pose, stationary, steer_deg)
         if self.lim.right_wall_rotation_clear_m is not None:
             if self.wall_motion:
                 return self._wall_maneuver(tick, neutral, pose, lidar, stationary)
@@ -284,6 +343,8 @@ class AutoStraight:
             if abs(d - self.wall_d0) >= 0.09:
                 raise GuardStop('right wall distance drift reached 9 cm')
             if d < self.wall_d0 - self.lim.right_wall_restore_m:
+                if self.alignment_only:
+                    raise GuardStop('right wall approached during alignment-only setup')
                 self.origin = None
                 self.event('auto_leg_interrupted', reason='right wall approach', distance_m=d)
                 self._enter('wall_restore', tick)
@@ -311,6 +372,24 @@ class AutoStraight:
                     self.origin = None
                     self._enter('wall_align', tick)
                     return neutral, 0.0
+            # Confirm the wall heading again after forward steering and the
+            # stationary dwell, before defining the measured straight origin.
+            if self.phase == 'settle' and self.prepare_forward and self.lim.right_wall_rotation_clear_m is not None:
+                normal = lidar.get('right_wall_normal_deg')
+                if normal is None or not math.isfinite(normal):
+                    raise GuardStop('right reference wall unavailable after forward steering setup')
+                error = (normal + 270) % 360 - 180
+                if abs(error) > self.lim.right_wall_align_deg:
+                    if self.wall_align_retries >= 1:
+                        raise GuardStop('right wall alignment shifted after forward steering setup')
+                    self.wall_align_retries += 1
+                    self._enter('wall_align', tick)
+                    return neutral, 0.0
+                self.wall_align_retries = 0
+                self.event('right_wall_settled', maneuver='wall_align', distance_m=d, error_deg=error)
+                if self.alignment_only:
+                    self.event('auto_alignment_done', distance_m=d, error_deg=error)
+                    return 'done'
             # settle / next trial: origin, gains, leg length from the free path
             if self.origin is None:
                 self.origin = (pose.x_mm / 1000, pose.y_mm / 1000, pose.yaw_deg)

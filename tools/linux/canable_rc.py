@@ -558,6 +558,8 @@ def main():
                    help='Stop and disable drive at the end of one outbound leg for stationary measurement')
     p.add_argument('--auto-position-right',action='store_true',help='Run a single supervised rightward positioning move')
     p.add_argument('--auto-return-log', help='Return to the original ODOM pose recorded in this automatic trial log')
+    p.add_argument('--auto-align-only', action='store_true',
+                   help='Stop and disable drive after the right-wall and forward-steering setup')
     p.add_argument('--auto-right-wall', type=float, metavar='ROTATION_CLEAR_M',
                    help='Align to the right wall before each trial; measured swept radius plus margin from the LiDAR, in m')
     p.add_argument('--right-wall-align-deg', type=float, default=0.6,
@@ -584,6 +586,8 @@ def main():
     if a.auto_position_right and (not a.auto_plan or a.central_v2_wheel_rpm > 10
                                   or a.front_stop_m is None or a.front_stop_m < .35):
         p.error('--auto-position-right requires --auto-plan, a wheel cap of 10 rpm or less, and a stop distance of at least 0.35 m')
+    if a.auto_align_only and (a.auto_right_wall is None or a.auto_stop_after_out):
+        p.error('--auto-align-only requires --auto-right-wall without an outbound maneuver')
     if a.auto_stop_after_out and (not a.auto_plan or a.auto_position_right
                                   or a.auto_return_log or a.auto_right_wall is not None):
         p.error('--auto-stop-after-out requires a straight plan without another maneuver')
@@ -667,8 +671,8 @@ def main():
             limits.min_leg_m = .15
             limits.overrun_m = .025
         plan = load_plan(a.auto_plan, limits)
-        if a.auto_stop_after_out and len(plan['trials']) != 1:
-            p.error('--auto-stop-after-out requires a single trial')
+        if (a.auto_stop_after_out or a.auto_align_only) and len(plan['trials']) != 1:
+            p.error('single-maneuver setup requires a single trial')
         if a.auto_position_right and (len(plan['trials']) != 1 or plan['trials'][0]['leg_m'] != .15):
             p.error('--auto-position-right requires exactly one 0.15 m move')
         if a.auto_return_log:
@@ -678,7 +682,8 @@ def main():
             auto_straight = AutoReturn(plan, limits, reference, lambda *_a, **_k: None)
         else:
             auto_straight=AutoStraight(plan,limits,yawfb.set_hold,lambda *_a,**_k:None,set_hold_ext=yawfb.set_hold_ext,
-                                      position_right=a.auto_position_right, outbound_only=a.auto_stop_after_out)
+                                      position_right=a.auto_position_right, outbound_only=a.auto_stop_after_out,
+                                          prepare_forward=not a.auto_position_right, alignment_only=a.auto_align_only)
         guard_sock=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);guard_sock.bind(('127.0.0.1',a.guard_udp));guard_sock.setblocking(False)
     def lidar_guard():
         while guard_sock is not None:
@@ -721,7 +726,7 @@ def main():
                 test_event('auto_plan', path=a.auto_plan, plan=auto_straight.plan, front_stop_m=a.front_stop_m,
                            guard_udp=a.guard_udp, control_sha256=controller_fingerprint(), drive_tag=a.tag,
                            wheel_cap_rpm=a.central_v2_wheel_rpm, leg_timeout_margin_s=a.auto_leg_timeout_margin_s,
-                           outbound_only=a.auto_stop_after_out)
+                           outbound_only=a.auto_stop_after_out, alignment_only=a.auto_align_only)
             auto_test_fault = False
             try:
                 if operator_session:
@@ -926,13 +931,20 @@ def main():
                         guard=lidar_guard()
                         if guard is not None:
                             log.write(json.dumps(dict(t=tick,lidar_guard=guard))+"\n")
-                        out=auto_straight.update(tick,snap,pose,guard,armed,stationary)
+                        steer = ([link.states[u][1][6] / 1000 - offsets[u - 1] for u in a.units]
+                                 if armed and auto_straight.prepare_forward else None)
+                        if auto_straight.prepare_forward:
+                            out = auto_straight.update(tick, snap, pose, guard, armed, stationary, steer_deg=steer)
+                        else:
+                            out = auto_straight.update(tick, snap, pose, guard, armed, stationary)
                         if out=='done':
                             reason = 'automatic plan completed'
                             if a.auto_return_log:
                                 reason = 'saved-origin return completed'
                             elif a.auto_stop_after_out:
                                 reason = 'automatic outbound completed'
+                            elif a.auto_align_only:
+                                reason = 'automatic wall alignment completed'
                             test_event('straight_end', direction=straight, reason=reason)
                             break
                         snap,auto_rpm=out
@@ -1047,7 +1059,8 @@ def main():
                             if straight:
                                 direction=(1 if wheel>0 else -1) if roundtrip else (1 if straight=='forward' else -1)
                                 moving=go and not straight_released and direction*wheel>0
-                                tracking=bool(moving)
+                                tracking = bool(moving) or (wall_motion == 'forward_setup'
+                                                            and armed and all_permitted and snap.deadman)
                                 wheel=direction*(auto_rpm if auto_straight else a.central_v2_wheel_rpm)/1.1 if moving else 0.0
                                 angle=0.0
                                 if a.auto_position_right or wall_motion == 'left':
@@ -1091,7 +1104,9 @@ def main():
                                                       ab_phase=ab_phase,yaw=st,hold=yawfb.hold_last if mode!='spin' else None,spin=yawfb.spin_last if mode=='spin' else None))+"\n")
                         if high_speed_manual:
                             targets = limit_wheel_targets(targets, spin_cap if mode == "spin" else WHEEL_MAX_RPM * speed_scale)
-                        wire_targets=[[row[0]+offsets[i],row[1],row[2],row[3]*wheel_sign[i]] for i,row in enumerate(targets)]
+                        wire_targets=[[row[0]+offsets[i],row[1],row[2],
+                                       0.0 if wall_motion == 'forward_setup' else row[3]*wheel_sign[i]]
+                                      for i,row in enumerate(targets)]
                         seq+=1;link.cycle(boot,epoch,seq,wire_targets)
                         if bits&2 and not armed:
                             pending=[u for u in a.units if not ((r:=link.ack(u,boot,epoch)) and r[4]&2)]
