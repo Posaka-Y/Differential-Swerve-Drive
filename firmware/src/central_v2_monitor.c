@@ -245,6 +245,10 @@ static volatile uint32_t rx_write, rx_read, rx_frames, rx_overrun, rx_queue_lost
 #ifdef CENTRAL_V2_LED_INDICATOR
 static bool sensor_bus_ready;
 static volatile bool forward_sensor_frames;
+#ifdef CENTRAL_V2_RC_POWER_HOLD
+static bool led_auto_session, led_auto_cycle_seen;
+static uint32_t led_auto_cycle_ms;
+#endif
 #endif
 
 static void receive_irq(fdcan_bus_t bus, FDCAN_GlobalTypeDef *regs)
@@ -374,6 +378,9 @@ static void stop_monitor(monitor_t *monitor)
         stop_bus(FDCAN2, FDCAN2_IT0_IRQn);
 #ifdef CENTRAL_V2_LED_INDICATOR
     forward_sensor_frames = false;
+#ifdef CENTRAL_V2_RC_POWER_HOLD
+    led_auto_session = false;
+#endif
 #else
     if (monitor->mode == MONITOR_ODOM || monitor->mode == MONITOR_BOTH)
         stop_bus(FDCAN3, FDCAN3_IT0_IRQn);
@@ -590,6 +597,13 @@ static void handle_command(monitor_t *monitor, const char *line, uint32_t now)
         now - monitor->start < 1200U) {
 #ifdef CENTRAL_V2_RC_POWER_HOLD
         if (strcmp(line, "power-hold") == 0 && coil_start()) return;
+#ifdef CENTRAL_V2_LED_INDICATOR
+        if (strcmp(line, "power-hold-auto") == 0 && coil_start()) {
+            led_auto_session = true;
+            led_auto_cycle_seen = false;
+            return;
+        }
+#endif
 #else
         if (strcmp(line, "power") == 0 && coil_start()) return;
 #endif
@@ -693,6 +707,12 @@ static void read_commands(monitor_t *monitor, uint32_t now)
                     static const char error[] = "{\"error\":\"invalid_cycle\"}\n";
                     write_line(error, sizeof(error) - 1U);
                 }
+#if defined(CENTRAL_V2_LED_INDICATOR) && defined(CENTRAL_V2_RC_POWER_HOLD)
+                else if (led_auto_session) {
+                    led_auto_cycle_ms = clock_millis();
+                    led_auto_cycle_seen = true;
+                }
+#endif
             }
             continue;
         }
@@ -755,8 +775,13 @@ int main(void)
 #ifdef CENTRAL_V2_RC_BENCH
             loop_ok = loop_ok && coil_state != COIL_ESTOP;
 #endif
-            led_indicator_poll(clock_millis(), loop_ok, (pins & (1UL << ENABLE_PIN)) != 0,
-                               &led_fresh, &led_display);
+            const uint32_t led_now = clock_millis();
+            bool automatic = false;
+#ifdef CENTRAL_V2_RC_POWER_HOLD
+            automatic = led_auto_session && led_auto_cycle_seen && led_now - led_auto_cycle_ms < 150U;
+#endif
+            led_indicator_poll(led_now, loop_ok, (pins & (1UL << ENABLE_PIN)) != 0,
+                               automatic, &led_fresh, &led_display);
             NVIC_EnableIRQ(FDCAN3_IT0_IRQn);
         }
 #endif
@@ -838,6 +863,9 @@ int main(void)
 #endif
 #ifdef CENTRAL_V2_LED_INDICATOR
                 ",\"led_fresh\":%u,\"led_display\":%u"
+#ifdef CENTRAL_V2_RC_POWER_HOLD
+                ",\"led_auto_capable\":1"
+#endif
 #endif
                 "}\n",
                 port, monitor.ready, (pins >> ENABLE_PIN) & 1UL, (pins >> ESTOP_PIN) & 1UL,

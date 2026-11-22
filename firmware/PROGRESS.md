@@ -3303,3 +3303,8 @@ Static trial interrupted on user request (not level); awaiting repositioning.
 - Arm GCCで出力無効・dev.3互換版とRC保持1200 rpm・dev.4以降向け版をビルド。LEDリンクのホスト試験を確認。
 - ユーザー確認の駆動24 V物理OFFで中央のみ出力無効版へ更新。現行の全512 KiBが前回1200 rpm版の記録と一致し、更新後の全領域が期待像と一致。イメージSHA-256は `7145069863059d530ebbca0d1008e89425941855084ce3e414929f7e30d60b0d`。Flash退避と書込み証跡はGit外。
 - 実機静止14秒でLED fresh=1、表示ID 0、motor_en=0を確認。ODOM pose 1399件、raw 700件、復号エラー・中央ドロップ0。LED/ODOMノードは書込みなし。次は直動の距離比較とLED目視・非常停止・通信断の確認。RC保持版はビルドのみ。
+
+### 2026-11-22 Codex: 中央V2 RC保持版の自動試験LED
+- RC保持・LED dev.3互換の45 rpm中継版に、`power-hold-auto` とUSB能力通知を追加。励磁中かつRC軌道の中継が150 ms以内に更新された場合に、既存のAUTO bitで紫の往復光点を表示。
+- ユーザー確認の駆動24 V物理OFFで前版を全Flash退避し、中央だけ更新。全512 KiB読戻しと期待像が一致。ビルドSHA-256 `899980e074a11698955da83d861d40e06cb5d39136d3e1723081003af6f9d1e9`。
+- Armビルド、AUTO bitのホスト試験、無励磁の3基各100軌道とODOM復号エラー0を確認。実機の自動直進セッションでLED応答がID0からID2へ切替。書込みと計測の生ログはGit外。
