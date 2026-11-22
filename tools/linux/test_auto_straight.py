@@ -393,7 +393,9 @@ class LocalReturnTest(unittest.TestCase):
         sim.plan['trials'][0]['wheel_rpm'] = 10
         ref = LocalReference(.1, .2, 90, sim.pose().generation, None)    # no saved wall heading
         events = []
-        auto = AutoReturn(sim.plan, sim.lim, ref, lambda name, **kw: events.append(name))
+        holds = []
+        auto = AutoReturn(sim.plan, sim.lim, ref, lambda name, **kw: events.append(name),
+                          set_hold=lambda *g: holds.append(g))
 
         def tick(t, armed=True):
             return auto.update(t, Snap(), sim.pose(), dict(t=t, wall0_d_m=1.5), armed, True)
@@ -404,6 +406,7 @@ class LocalReturnTest(unittest.TestCase):
         snap, rpm = tick(4.2)
         self.assertEqual((snap.right_y, rpm), (1.0, 10))
         self.assertGreater(auto.return_timeout_s, 30)                    # 0.79 m at 10 rpm
+        self.assertEqual(len(holds), 1)                                  # heading hold tuned before reversing
         self.assertLess(auto.lateral_steer_deg(sim.pose(), -1), 0)       # steer back toward y = 0
         sim.s, sim.lateral = .003, -.004
         self.assertEqual(tick(40)[1], 0)

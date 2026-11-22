@@ -705,7 +705,7 @@ def main():
                                                 y_m=reference.y_m + math.cos(heading) * a.auto_return_offset_m)
             if len(plan['trials']) != 1:
                 p.error('--auto-return-log requires a single trial')
-            auto_straight = AutoReturn(plan, limits, reference, lambda *_a, **_k: None)
+            auto_straight = AutoReturn(plan, limits, reference, lambda *_a, **_k: None, set_hold=yawfb.set_hold)
         else:
             auto_straight=AutoStraight(plan,limits,yawfb.set_hold,lambda *_a,**_k:None,set_hold_ext=yawfb.set_hold_ext,
                                       position_right=a.auto_position_right, outbound_only=a.auto_stop_after_out,
@@ -1119,9 +1119,9 @@ def main():
                                 hold_travel = 0.0 if manual and angle != 0.0 else wheel
                                 if manual and angle != 0.0:
                                     yawfb.hold_release()
-                                if wall_motion == 'left' or a.auto_return_log:
+                                if wall_motion == 'left':
                                     yawfb.hold_release()
-                                yaw_rpm=0.0 if a.auto_position_right or wall_motion == 'left' or a.auto_return_log else yawfb.hold(tick,dt,hold_travel,pose)
+                                yaw_rpm=0.0 if a.auto_position_right or wall_motion == 'left' else yawfb.hold(tick,dt,hold_travel,pose)
                                 if operator_session and yawfb.status()['hold_disabled']:
                                     raise RuntimeError('Straight heading diverged by 10 degrees')
                                 if operator_session:

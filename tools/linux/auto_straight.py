@@ -460,8 +460,8 @@ class AutoStraight:
 class AutoReturn(AutoStraight):
     """One supervised, bounded reverse move to a saved stationary origin."""
 
-    def __init__(self, plan, limits, reference, event):
-        super().__init__(plan, limits, lambda *_: None, event)
+    def __init__(self, plan, limits, reference, event, set_hold=lambda *_: None):
+        super().__init__(plan, limits, set_hold, event)
         self.reference = reference
         self.estimate = None
         self.rpm = float(self.trial['wheel_rpm'])
@@ -487,8 +487,8 @@ class AutoReturn(AutoStraight):
             raise GuardStop(str(exc)) from exc
         # Without a saved wall heading the return is ODOM-only (same F405 generation, e.g. after an
         # aborted long leg on the 6 m course): longer reach, wider lateral band, same heading limit.
-        max_x, max_y = (0.40, 0.06) if self.reference.wall_normal_deg is not None else (MAX_LEG_M, 0.30)
-        if not -0.025 <= estimate.x_m <= max_x or abs(estimate.y_m) > max_y or abs(estimate.yaw_deg) > 7:
+        max_x, max_y, max_yaw = (0.40, 0.06, 7) if self.reference.wall_normal_deg is not None else (MAX_LEG_M, 0.30, 10)
+        if not -0.025 <= estimate.x_m <= max_x or abs(estimate.y_m) > max_y or abs(estimate.yaw_deg) > max_yaw:
             raise GuardStop('outside the straight return envelope')
         return estimate
 
@@ -519,6 +519,8 @@ class AutoReturn(AutoStraight):
                 return neutral, 0.0
             if tick - self.since < self.plan['dwell_s']:
                 return neutral, 0.0
+            h = self.trial['hold']        # hold the start heading while reversing (stationary here)
+            self.set_hold(h['kp'], h['ki'], h['max_ratio'], h['tau_s'])
             self.event('return_start', x_m=x, y_m=y, yaw_deg=yaw)
             self.leg_m = max(0.0, x)
             speed = self.rpm / 1.1 * 2 * math.pi * WHEEL_RADIUS_M / 60
