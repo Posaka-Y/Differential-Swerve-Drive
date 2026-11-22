@@ -43,6 +43,8 @@ class Limits:
     wall_lost_s: float = 0.5
     min_leg_m: float = 0.30
     leg_timeout_margin_s: float = 3.0
+    right_wall_rotation_clear_m: float | None = None
+    right_wall_restore_m: float = 0.05
     stop_lead_m: float = 0.005   # command zero this far before the target (decel < 2 mm at 40 rpm)
 
 
@@ -106,6 +108,11 @@ class AutoStraight:
         self.wall_missing_since = None
         self.rpm = 0.0
         self.options_released = False
+        self.wall_maneuver_origin = None
+        self.wall_maneuver_started = None
+        self.wall_lock_since = None
+        self.wall_deadman_since = None
+        self.spin_sign = None
 
     @property
     def trial(self):
@@ -136,7 +143,7 @@ class AutoStraight:
             self.wall_missing_since = None
             if self.wall_d0 is None:
                 self.wall_d0 = d
-            elif d < self.wall_d0 - self.lim.wall_approach_m:
+            elif self.lim.right_wall_rotation_clear_m is None and d < self.wall_d0 - self.lim.wall_approach_m:
                 raise GuardStop(f'approaching the wall: {d:.3f} m (start {self.wall_d0:.3f} m)')
         if self.position_right and self.clearance_key not in lidar:
             raise GuardStop('right LiDAR clearance missing')
@@ -167,18 +174,102 @@ class AutoStraight:
             raise GuardStop(f'yaw deviation {dyaw:.2f} deg')
         return along
 
+    @property
+    def wall_motion(self):
+        return {'wall_align': 'spin', 'wall_restore': 'left'}.get(self.phase)
+
+    def _wall_maneuver(self, tick, neutral, pose, lidar, stationary):
+        d, normal = lidar.get('wall0_d_m'), lidar.get('right_wall_normal_deg')
+        if d is None or normal is None or not (math.isfinite(d) and math.isfinite(normal)):
+            raise GuardStop('right reference wall unavailable')
+        error = (normal + 270) % 360 - 180  # right wall normal target: -90 degrees
+        if abs(error) > 12:
+            raise GuardStop('right wall angle is outside alignment range')
+        if self.wall_maneuver_origin is None:
+            if not stationary:
+                if tick - self.since > 3:
+                    raise GuardStop('did not stop before right-wall maneuver')
+                return neutral, 0.0
+            self.wall_maneuver_origin = (pose.x_mm / 1000, pose.y_mm / 1000, pose.yaw_deg)
+            self.wall_maneuver_started = tick
+            self.spin_sign = None
+        if tick - self.wall_maneuver_started > 10:
+            raise GuardStop('right-wall maneuver timed out')
+        along, lateral, dyaw = body_offset(self.wall_maneuver_origin, pose)
+        if abs(d - self.wall_d0) >= 0.09:
+            raise GuardStop('right wall distance drift reached 9 cm')
+        if self.phase == 'wall_align':
+            if math.hypot(along, lateral) > 0.025 or abs(dyaw) > 14:
+                raise GuardStop('unexpected displacement during wall alignment')
+            if abs(error) <= 0.6:
+                return self._wall_settle(tick, neutral, stationary, 'settle', d, error)
+            clear = lidar.get('rotation_clear_m')
+            if clear is None or not math.isfinite(clear) or clear < self.lim.right_wall_rotation_clear_m:
+                raise GuardStop('rotation clearance unavailable or occupied')
+            sign = math.copysign(1.0, error)
+            if self.spin_sign is None:
+                self.spin_sign = sign
+            if self.spin_sign * dyaw < -0.8:
+                raise GuardStop('wall alignment is rotating in the wrong direction')
+            rpm = min(self.lim.max_rpm, 8.0, max(3.0, 1.5 * abs(error)))
+            command = replace(neutral, right_x=-sign, deadman=True, neutral=False)
+        else:
+            if abs(along) > 0.025 or not -0.02 <= lateral <= 0.09 or abs(dyaw) > 3:
+                raise GuardStop('unexpected displacement during wall distance restore')
+            if d >= self.wall_d0 - 0.01:
+                return self._wall_settle(tick, neutral, stationary, 'dwell_back', d, error)
+            clear = lidar.get('left_clear_m')
+            if clear is None or not math.isfinite(clear) or clear < self.lim.front_stop_m:
+                raise GuardStop('left retreat clearance unavailable or occupied')
+            rpm = min(self.lim.max_rpm, 5.0)
+            command = replace(neutral, right_y=-1.0, deadman=True, neutral=False)
+        self.wall_lock_since = None
+        if self.wall_deadman_since is None:
+            self.wall_deadman_since = tick
+        if tick - self.wall_deadman_since < 0.15:
+            return replace(neutral, deadman=True), 0.0
+        return command, rpm
+
+    def _wall_settle(self, tick, neutral, stationary, next_phase, distance, error):
+        self.wall_deadman_since = None
+        if not stationary:
+            self.wall_lock_since = None
+        elif self.wall_lock_since is None:
+            self.wall_lock_since = tick
+        elif tick - self.wall_lock_since >= 0.4:
+            self.wall_maneuver_origin = None
+            self.wall_lock_since = None
+            self.event('right_wall_settled', maneuver=self.phase, distance_m=distance, error_deg=error)
+            self._enter(next_phase, tick)
+        return neutral, 0.0
+
     def update(self, tick, snap, pose, lidar, armed, stationary):
         """-> (synthetic snapshot, wheel_rpm) or 'done'. Raises GuardStop."""
         self.check_operator(snap)
         if pose.validity & XY_VALID != XY_VALID:
             raise GuardStop('ODOM position invalid')
         neutral = replace(snap, deadman=False, right_y=0.0, neutral=True)
+        if self.lim.right_wall_rotation_clear_m is not None:
+            neutral = replace(neutral, right_x=0.0, left_x=0.0)
         if self.phase == 'wait_armed':
             if armed:
-                self._enter('settle', tick)
+                self._enter('wall_align' if self.lim.right_wall_rotation_clear_m is not None else 'settle', tick)
             return neutral, 0.0
         moving_out = self.phase == 'out'
         self.check_lidar(tick, lidar, moving_out)
+        if self.lim.right_wall_rotation_clear_m is not None:
+            if self.wall_motion:
+                return self._wall_maneuver(tick, neutral, pose, lidar, stationary)
+            d = lidar.get('wall0_d_m')
+            if d is None or not math.isfinite(d):
+                raise GuardStop('right reference wall unavailable')
+            if abs(d - self.wall_d0) >= 0.09:
+                raise GuardStop('right wall distance drift reached 9 cm')
+            if d < self.wall_d0 - self.lim.right_wall_restore_m:
+                self.origin = None
+                self.event('auto_leg_interrupted', reason='right wall approach', distance_m=d)
+                self._enter('wall_restore', tick)
+                return neutral, 0.0
         if self.origin is not None:
             along = self.check_pose(pose)
         if self.phase in ('settle', 'dwell_out', 'dwell_back'):
@@ -198,6 +289,10 @@ class AutoStraight:
                 if self.k >= len(self.plan['trials']):
                     self.event('auto_done', trials=self.k)
                     return 'done'
+                if self.lim.right_wall_rotation_clear_m is not None:
+                    self.origin = None
+                    self._enter('wall_align', tick)
+                    return neutral, 0.0
             # settle / next trial: origin, gains, leg length from the free path
             if self.origin is None:
                 self.origin = (pose.x_mm / 1000, pose.y_mm / 1000, pose.yaw_deg)

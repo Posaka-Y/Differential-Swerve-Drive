@@ -554,6 +554,10 @@ def main():
     p.add_argument('--central-v2-spin-auto',action='store_true',help='Run both left-spin trials automatically; DualSense Circle cuts the test')
     p.add_argument('--auto-plan',help='Automatic straight round trips from a plan JSON (tools/linux/auto_straight.py); the human presses Options to energize and supervises with Circle / E-stop')
     p.add_argument('--auto-position-right',action='store_true',help='Run a single supervised rightward positioning move')
+    p.add_argument('--auto-right-wall', type=float, metavar='ROTATION_CLEAR_M',
+                   help='Align to the right wall before each trial; measured swept radius plus margin from the LiDAR, in m')
+    p.add_argument('--right-wall-restore-m', type=float, default=0.05,
+                   help='Approach from the initial right-wall distance that triggers a left retreat (m)')
     p.add_argument('--guard-udp',type=int,help='UDP port of lidar_wall_capture.py --guard-udp (required with --auto-plan)')
     p.add_argument('--front-stop-m',type=float,help='stop when the LiDAR corridor return ahead is nearer than this (laser to robot front + margin; required with --auto-plan)')
     p.add_argument('--central-v2-straight-leg',choices=('forward','reverse','roundtrip'),help='Straight drive with heading hold; Options enables power and Circle cuts power')
@@ -572,6 +576,11 @@ def main():
     if a.auto_position_right and (not a.auto_plan or a.central_v2_wheel_rpm > 10
                                   or a.front_stop_m is None or a.front_stop_m < .35):
         p.error('--auto-position-right requires --auto-plan, a wheel cap of 10 rpm or less, and a stop distance of at least 0.35 m')
+    if a.auto_right_wall is not None and (
+            not a.auto_plan or a.auto_position_right or not 5 <= a.central_v2_wheel_rpm <= 10
+            or not 0.30 <= a.auto_right_wall <= 2 or not 0.02 <= a.right_wall_restore_m <= 0.08):
+        p.error('--auto-right-wall requires --auto-plan, rotation clearance 0.30–2 m, '
+                'wheel cap 5–10 rpm and restore threshold 0.02–0.08 m')
     if a.auto_plan:
         if a.central_v2_straight_leg not in (None,'roundtrip'):p.error('--auto-plan uses the roundtrip straight mode')
         a.central_v2_straight_leg='roundtrip'
@@ -632,7 +641,9 @@ def main():
             yawfb.set_hold_ext(rate_kr=1.5, ff_learn_per_s=0.5, ff_init=0.0)
     auto_straight=None;guard_sock=None;guard_latest=[None]
     if a.auto_plan:
-        limits=Limits(front_stop_m=a.front_stop_m,max_rpm=a.central_v2_wheel_rpm)
+        limits=Limits(front_stop_m=a.front_stop_m,max_rpm=a.central_v2_wheel_rpm,
+                      right_wall_rotation_clear_m=a.auto_right_wall,
+                      right_wall_restore_m=a.right_wall_restore_m)
         if a.auto_position_right:
             limits.min_leg_m = .15
             limits.overrun_m = .025
@@ -919,7 +930,8 @@ def main():
                             if initial_steering.done:
                                 test_event('manual_steering_ready')
                         old_mode=drive_mode.mode
-                        mode='parallel' if straight or top_speed or prepare_steer else drive_mode.update(snap.left_x,snap.right_x,snap.right_y,feedback[3:]+[row[3] for row in targets],tick)
+                        wall_motion = auto_straight.wall_motion if auto_straight else None
+                        mode='spin' if wall_motion == 'spin' else 'parallel' if straight or top_speed or prepare_steer else drive_mode.update(snap.left_x,snap.right_x,snap.right_y,feedback[3:]+[row[3] for row in targets],tick)
                         if mode!=old_mode:
                             event=dict(event='drive_mode',mode=mode);emit(json.dumps(event));log.write(json.dumps(event)+"\n")
                         go=bits&4 and tracking and not prepare_steer
@@ -938,6 +950,8 @@ def main():
                             spin_rpm=spin_reference_rpm(
                                 snap.right_x,spin_cap,central_v2=a.central_v2
                             ) if go and drive_mode.pending != 'parallel' else 0.0  # small Y ignored while spinning
+                            if wall_motion == 'spin':
+                                spin_rpm = math.copysign(auto_rpm, snap.right_x) if go and auto_rpm else 0.0
                             applied=spin_rpm
                             if (ab_phase in ('A','B') and ab_rotation_at is None and
                                 spin_rpm<=-8 and slowest>=4 and pose is not None and pose.yaw_rate_degps>=3):
@@ -985,9 +999,10 @@ def main():
                                 tracking=bool(moving)
                                 wheel=direction*(auto_rpm if auto_straight else a.central_v2_wheel_rpm)/1.1 if moving else 0.0
                                 angle=0.0
-                                if a.auto_position_right:
-                                    angle = -90.0
-                                    if any(abs(math.remainder(feedback[u - 1] - angle, 360)) > 5 for u in a.units):
+                                if a.auto_position_right or wall_motion == 'left':
+                                    angle = -90.0 if a.auto_position_right else 90.0
+                                    period = 360 if a.auto_position_right else 180
+                                    if any(abs(math.remainder(feedback[u - 1] - angle, period)) > 5 for u in a.units):
                                         wheel = 0.0
                                 elif auto_straight and moving:
                                     angle = auto_straight.lateral_steer_deg(pose, direction)
@@ -1003,7 +1018,9 @@ def main():
                                 hold_travel = 0.0 if manual and angle != 0.0 else wheel
                                 if manual and angle != 0.0:
                                     yawfb.hold_release()
-                                yaw_rpm=0.0 if a.auto_position_right else yawfb.hold(tick,dt,hold_travel,pose)
+                                if wall_motion == 'left':
+                                    yawfb.hold_release()
+                                yaw_rpm=0.0 if a.auto_position_right or wall_motion == 'left' else yawfb.hold(tick,dt,hold_travel,pose)
                                 if operator_session and yawfb.status()['hold_disabled']:
                                     raise RuntimeError('Straight heading diverged by 10 degrees')
                                 if operator_session:

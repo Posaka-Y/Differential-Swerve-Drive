@@ -4,6 +4,7 @@
 
 | 論点 | 決定 |
 |---|---|
+| 直進試験の右壁基準 | **2026-11-22ユーザー指定:** 各往復前に右壁と平行に合わせ、直進時の左右の振れは10 cm以内を評価目標にする。右壁への接近がしきい値を超えた区間は中断し、静止後、安全条件が揃えば初期の壁間隔へ戻す。[試験手順](testing/AUTO_STRAIGHT_LOOP.md#右壁を基準にした直進試験)。 |
 | 直動治具のLED接続 | **2026-11-22:** ユーザーがLEDをセンサーモジュールのCANへ追加。中央STM32G474 V2のJ401でF405とLED node 6を共用し、LED表示に既存のled-bench/1を使用する。詳細[LED CAN仕様](communication/LED_STATUS_V1.md#2026-11-22-中央v2のセンサーcan統合)。 |
 | ROS 2の自己位置推定とXY表示 | **2026-11-20:** 始動位置を表示上の原点に固定し、ODOM・地図の座標を保持する。ROS側はREP 105のTF、取得時刻と世代を管理し、ビューアは共通の姿勢データを描画する。詳細[接続設計](software/ROS2_LOCALIZATION_AND_TRAJECTORY.md)。ライブ連携は実装待ち。 |
 | RC診断送信の混雑 | **2026-11-16:** RC版のDIAG送信FIFO満杯は破棄/計数、STATEは最新値を非blocking再送し連続20ms受付不能でBUS停止。実CAN異常/C620/COMMIT50ms/host150ms停止は維持。DIAG満杯即停止を実機捕捉し訂正。詳細[CANABLE_RC_V2_BENCH](communication/CANABLE_RC_V2_BENCH.md)。 |

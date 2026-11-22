@@ -77,6 +77,8 @@ def main(argv=None):
     p.add_argument('--output', help='JSONL, never overwritten')
     p.add_argument('--survey', action='store_true', help='print wall candidates from a few scans and exit')
     p.add_argument('--wall-bearing', type=float, help='seed wall0 as the candidate nearest this bearing (deg, laser frame)')
+    p.add_argument('--right-wall-distance', type=float,
+                   help='Seed wall0 on the right at this measured LiDAR distance in metres')
     p.add_argument('--walls', type=int, default=2, help='number of tracked walls (distinct directions)')
     p.add_argument('--max-range', type=float, default=lw.MAX_RANGE_M)
     p.add_argument('--seconds', type=float, default=0)
@@ -86,6 +88,9 @@ def main(argv=None):
     a = p.parse_args(argv)
     if not a.survey and not a.output:
         p.error('--output or --survey required')
+
+    if a.right_wall_distance is not None and not 0.3 <= a.right_wall_distance <= a.max_range:
+        p.error('--right-wall-distance must be within [0.3, --max-range]')
 
     import rclpy
     from rclpy.qos import qos_profile_sensor_data
@@ -123,9 +128,14 @@ def main(argv=None):
                         return 0
                     continue
                 if tracker is None:
-                    if not walls:
-                        continue
-                    tracker = choose_seed(walls, a.wall_bearing, a.walls)
+                    if a.right_wall_distance is None:
+                        if not walls:
+                            continue
+                        tracker = choose_seed(walls, a.wall_bearing, a.walls)
+                    else:
+                        tracker = lw.WallTracker()
+                        tracker.tracks.append(dict(name='wall0', normal_deg=-90 - a.mount_yaw_deg,
+                                                   d_m=a.right_wall_distance))
                     meta = dict(event='lidar_start', t=t, topic=a.topic, frame=m.header.frame_id,
                                 angle_min=m.angle_min, angle_increment=m.angle_increment, n_ranges=len(m.ranges),
                                 range_min=m.range_min, range_max=m.range_max, max_range_used=a.max_range,
@@ -140,10 +150,18 @@ def main(argv=None):
                     right_clear, _ = path_clearance(
                         m.angle_min, m.angle_increment, m.ranges, a.corridor_half_width, a.mount_yaw_deg + 90, 1)
                     w0 = fits.get('wall0')
-                    udp.sendto(json.dumps(dict(t=t, forward_clear_m=fwd[0], forward_returns=fwd[1], right_clear_m=right_clear,
-                                               wall0_d_m=None if w0 is None else w0['d_m'],
-                                               wall0_normal_deg=None if w0 is None else w0['normal_deg'])).encode(),
-                               ('127.0.0.1', a.guard_udp))
+                    guard = dict(t=t, forward_clear_m=fwd[0], forward_returns=fwd[1], right_clear_m=right_clear,
+                                 wall0_d_m=None if w0 is None else w0['d_m'],
+                                 wall0_normal_deg=None if w0 is None else w0['normal_deg'])
+                    if a.right_wall_distance is not None:
+                        left_clear, _ = path_clearance(m.angle_min, m.angle_increment, m.ranges,
+                                                       a.corridor_half_width, a.mount_yaw_deg - 90, 1)
+                        ranges = np.asarray(m.ranges)
+                        visible = ranges[np.isfinite(ranges) & (ranges >= m.range_min) & (ranges <= m.range_max)]
+                        guard.update(left_clear_m=left_clear,
+                                     rotation_clear_m=float(visible.min()) if len(visible) else None,
+                                     right_wall_normal_deg=None if w0 is None else w0['normal_deg'] + a.mount_yaw_deg)
+                    udp.sendto(json.dumps(guard).encode(), ('127.0.0.1', a.guard_udp))
                 stamp = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
                 out.write(json.dumps(dict(t=t, stamp=stamp, walls={k: (None if v is None else {
                     'normal_deg': round(v['normal_deg'], 4), 'd_m': round(v['d_m'], 5), 'rms_m': round(v['rms_m'], 5),

@@ -14,6 +14,8 @@ class Snap:
     neutral: bool = True
     options: bool = False
     right_y: float = 0.0
+    right_x: float = 0.0
+    left_x: float = 0.0
     circle: bool = False
 
 
@@ -188,6 +190,73 @@ class AutoStraightTest(unittest.TestCase):
         f.close()
         with self.assertRaises(ValueError):
             load_plan(f.name, Limits(front_stop_m=0.35, max_rpm=40))
+
+
+
+class RightWallTest(unittest.TestCase):
+    def setUp(self):
+        self.sim = Sim(right_wall_rotation_clear_m=0.4)
+        self.auto = self.sim.auto
+
+    def tick(self, t, normal=-90, distance=1.65, left=1.0, radial=1.0, stationary=True):
+        guard = dict(t=t, forward_clear_m=1.4, wall0_d_m=distance,
+                     right_wall_normal_deg=normal, rotation_clear_m=radial, left_clear_m=left)
+        return self.auto.update(t, Snap(), self.sim.pose(), guard, True, stationary)
+
+    def test_clockwise_align_then_straight(self):
+        self.tick(0)
+        self.assertEqual(self.tick(.01, -92)[1], 0)
+        spin, rpm = self.tick(.2, -92)
+        self.assertEqual(spin.right_x, 1)
+        self.assertEqual(spin.right_y, 0)
+        self.assertGreater(rpm, 0)
+        self.tick(.3)
+        self.tick(.8)
+        self.assertEqual(self.auto.phase, 'settle')
+        self.tick(3)
+        self.assertEqual(self.auto.phase, 'out')
+        straight, rpm = self.tick(3.2)
+        self.assertEqual(straight.right_x, 0)
+        self.assertEqual(straight.right_y, -1)
+        self.assertGreater(rpm, 0)
+
+    def test_restore_stops_first_and_discards_interrupted_leg(self):
+        self.tick(0)
+        self.tick(.01)
+        self.tick(.5)
+        self.tick(3)
+        neutral, rpm = self.tick(3.3, distance=1.59, stationary=False)
+        self.assertFalse(neutral.deadman)
+        self.assertEqual((self.auto.phase, rpm), ('wall_restore', 0))
+        self.assertEqual(self.tick(3.4, distance=1.59, stationary=False)[1], 0)
+        self.tick(3.6, distance=1.59)
+        left, rpm = self.tick(3.8, distance=1.60)
+        self.assertEqual((left.right_y, rpm), (-1, 5))
+        self.tick(4, distance=1.645)
+        self.tick(4.5, distance=1.645)
+        self.assertEqual(self.auto.phase, 'dwell_back')
+        self.tick(7)
+        self.assertEqual(self.auto.phase, 'wall_align')
+        self.assertEqual(self.auto.k, 1)
+
+    def test_restore_refuses_blocked_left_path(self):
+        self.tick(0)
+        self.tick(.01)
+        self.tick(.5)
+        self.tick(3)
+        self.tick(3.3, distance=1.59)
+        with self.assertRaisesRegex(GuardStop, 'left retreat clearance'):
+            self.tick(3.4, distance=1.59, left=.2)
+
+    def test_no_spin_without_clearance_and_hard_stop_before_10cm(self):
+        self.tick(0)
+        with self.assertRaisesRegex(GuardStop, 'rotation clearance'):
+            self.tick(.01, -92, radial=.2)
+        self.tick(.02)
+        self.tick(.5)
+        self.tick(3)
+        with self.assertRaisesRegex(GuardStop, 'drift reached 9 cm'):
+            self.tick(3.2, distance=1.75)
 
 
 if __name__ == '__main__':
