@@ -1,0 +1,6 @@
+{"steps": [
+  {"kind": "drive", "rpm": 10, "seconds": 8},
+  {"kind": "drive", "rpm": 20, "seconds": 8},
+  {"kind": "drive", "rpm": 30, "seconds": 8},
+  {"kind": "drive", "rpm": -20, "seconds": 8}
+]}
