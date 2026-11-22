@@ -27,6 +27,7 @@ from pathlib import Path
 from odom_feedback import XY_VALID
 
 WHEEL_RADIUS_M = 0.0325
+MAX_LEG_M = 5.5               # plain straight legs on the 6 m course (cut to LiDAR clearance at start)
 
 
 def controller_fingerprint():
@@ -75,8 +76,10 @@ def load_plan(path, limits):
         rpm, leg = t.get('wheel_rpm'), t.get('leg_m')
         if not isinstance(rpm, (int, float)) or not 5 <= rpm <= limits.max_rpm:
             raise ValueError(f'trial {k}: wheel_rpm must be in [5, {limits.max_rpm}]')
-        if not isinstance(leg, (int, float)) or not limits.min_leg_m <= leg <= 1.5:
-            raise ValueError(f'trial {k}: leg_m must be in [{limits.min_leg_m}, 1.5]')
+        # 2026-11-22: the 6 m linear course allows long plain legs; right-wall maneuvers keep 1.5 m.
+        max_leg = 1.5 if limits.right_wall_rotation_clear_m is not None else MAX_LEG_M
+        if not isinstance(leg, (int, float)) or not limits.min_leg_m <= leg <= max_leg:
+            raise ValueError(f'trial {k}: leg_m must be in [{limits.min_leg_m}, {max_leg}]')
         lateral_kp = t.get("lateral_kp_deg_per_m", 0.0)
         if not isinstance(lateral_kp, (int, float)) or not 0 <= lateral_kp <= 250:
             raise ValueError(f"trial {k}: lateral_kp_deg_per_m must be in [0, 250]")

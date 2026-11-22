@@ -200,6 +200,19 @@ class AutoStraightTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             load_plan(f.name, Limits(front_stop_m=0.35, max_rpm=40))
 
+    def test_long_plain_legs_but_short_wall_maneuvers(self):
+        def plan_with(leg):
+            f = tempfile.NamedTemporaryFile('w', suffix='.json', delete=False)
+            json.dump(dict(PLAN, trials=[dict(PLAN['trials'][0], leg_m=leg)]), f)
+            f.close()
+            return f.name
+        plain = Limits(front_stop_m=0.6, max_rpm=40)
+        self.assertEqual(load_plan(plan_with(5.5), plain)['trials'][0]['leg_m'], 5.5)
+        with self.assertRaises(ValueError):
+            load_plan(plan_with(5.6), plain)
+        with self.assertRaises(ValueError):
+            load_plan(plan_with(3.0), Limits(front_stop_m=0.6, max_rpm=10, right_wall_rotation_clear_m=0.5))
+
 
 
 
