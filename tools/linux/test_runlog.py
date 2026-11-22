@@ -86,6 +86,17 @@ class RunlogTest(unittest.TestCase):
         self.assertAlmostEqual(seg['body']['dx_mm'], 0, delta=1)
         self.assertLess(len(json.dumps(s)), 50000)
 
+    def test_drive_load_matches_applied_command_and_counts_stall(self):
+        cmd = dict(seq=[1, 2, 3], wheel_rpm=[-20, -10, 0])
+        state = dict(t=[.10, .20, .30], applied_seq=[1, 2, 3], wheel_rpm=[-20, 0, 0])
+        diag = dict(t=[.11, .21, .31, .40], drive_mode_cmd_raw=[-1000, -2000, 0, 4000])
+        load = runlog.drive_load(cmd, state, diag, 0, 1)
+        self.assertEqual(load['samples'], 2)
+        self.assertEqual(load['rolling_samples'], 1)
+        self.assertEqual(load['tracking_median'], .5)
+        self.assertEqual(load['drive_cmd_abs_median_raw'], 1500)
+        self.assertEqual(load['drive_cmd_per_measured_rpm_median_raw'], 50)
+
     def test_query_decimates_and_aggregates(self):
         out = io.StringIO()
         runlog.query(self.run, 'u1_state', ['steer_rate_dps'], 1.0, 3.0, max_rows=20, out=out)

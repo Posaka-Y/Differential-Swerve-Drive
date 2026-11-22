@@ -121,6 +121,14 @@ class AutoStraightTest(unittest.TestCase):
             self.assertAlmostEqual(e['along_m'], target, delta=0.01)
         self.assertAlmostEqual(sim.s, 0.0, delta=0.01)          # back at the origin
 
+    def test_repeat_completes_three_round_trips_in_one_arm(self):
+        sim = Sim(plan=dict(dwell_s=2, repeat=3, trials=[PLAN['trials'][0]]))
+        self.assertEqual(sim.run(), 'done')
+        starts = [fields['trial_name'] for event, fields in sim.events if event == 'auto_trial_start']
+        ends = [fields['leg'] for event, fields in sim.events if event == 'auto_leg_end']
+        self.assertEqual(starts, ['a-r01', 'a-r02', 'a-r03'])
+        self.assertEqual(ends, ['out', 'back'] * 3)
+
     def test_leg_cut_to_free_path(self):
         sim = Sim(obstacle_m=1.007)                              # today's object ahead of the laser
         self.assertEqual(sim.run(), 'done')

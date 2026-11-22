@@ -488,6 +488,32 @@ def _r(x, n=3):
     return None if x is None else round(x, n)
 
 
+def drive_load(cmd, state, diag, start, end):
+    """Pair current commands with nearby same-unit speed and applied trajectory."""
+    if not diag or not state['t']:
+        return None
+    by_seq = dict(zip(cmd['seq'], cmd['wheel_rpm']))
+    times, raw = _window(diag, start, end, 'drive_mode_cmd_raw')
+    pairs = []
+    for t, current in zip(times, raw):
+        i = _nearest(state['t'], t)
+        rpm = state['wheel_rpm'][i]
+        target = by_seq.get(state['applied_seq'][i])
+        if (current is None or rpm is None or target is None or abs(target) < 5
+                or abs(state['t'][i] - t) > .05 or not start <= state['t'][i] <= end):
+            continue
+        pairs.append((target, rpm, current))
+    if not pairs:
+        return None
+    rolling = [(abs(current) / abs(rpm)) for _, rpm, current in pairs if abs(rpm) >= 5]
+    return dict(samples=len(pairs), rolling_samples=len(rolling),
+                target_median_rpm=_r(statistics.median(target for target, _, _ in pairs), 2),
+                measured_median_rpm=_r(statistics.median(rpm for _, rpm, _ in pairs), 2),
+                tracking_median=_r(statistics.median(rpm / target for target, rpm, _ in pairs)),
+                drive_cmd_abs_median_raw=_r(statistics.median(abs(current) for _, _, current in pairs), 1),
+                drive_cmd_per_measured_rpm_median_raw=_r(statistics.median(rolling), 2) if rolling else None)
+
+
 def summarize(rundir):
     rundir = Path(rundir)
     manifest = json.loads((rundir / 'manifest.json').read_text())
@@ -503,8 +529,14 @@ def summarize(rundir):
     lidar_meta = manifest.get('lidar') or {}
     warnings = []
     segments = []
+    phases = [e for e in events if e.get('event') == 'auto_phase' and e.get('t_rel') is not None]
+    phase_times = [e['t_rel'] for e in phases]
     for a, b in _segments(cmds):
         seg = dict(t0=_r(a, 2), t1=_r(b, 2), duration_s=_r(b - a, 2), units={})
+        phase_index = bisect.bisect_right(phase_times, a) - 1
+        if phase_index >= 0 and phases[phase_index]['phase'] in ('out', 'back'):
+            phase = phases[phase_index]
+            seg.update(trial=phase['trial'], trial_name=phase.get('trial_name'), leg=phase['phase'])
         if inp:
             modes = [m for t, m in zip(inp['t'], inp['mode']) if a <= t <= b and m]
             seg['mode'] = max(set(modes), key=modes.count) if modes else None
@@ -529,6 +561,9 @@ def summarize(rundir):
                            rate_std_dps=_r(_std(sr), 2), rate_peak=dominant_frequency(st, sr),
                            cmd_rate_std_dps=_r(_std(cr), 2), cmd_rate_peak=dominant_frequency(ct, cr)))
             if dg:
+                load_metrics = drive_load(c, s, dg, a, b)
+                if load_metrics is not None:
+                    info['drive_load'] = load_metrics
                 _, sc, dc, di = _window(dg, a, b, 'steer_mode_cmd_raw', 'drive_mode_cmd_raw', 'drive_integral_raw')
                 peaks = [max(abs(x + y), abs(x - y)) for x, y in zip(sc, dc) if x is not None and y is not None]
                 info['current'] = dict(cmd_peak_p95_raw=_q(peaks, .95),
@@ -588,6 +623,8 @@ def summarize(rundir):
         how_to_read=dict(
             peak='[Hz, variance share, nyquist Hz]; share<0.3 = no clear oscillation; near nyquist = maybe aliased',
             wire='steer_deg/wheel_rpm are per-unit wire values (unit frame, unit wheel sign); cmd vs state comparable directly',
+            drive_load='DIAG drive mode current command in raw units paired with measured wheel speed and applied trajectory. '
+                       'The per-rpm median uses samples with at least 5 rpm of measured speed.',
             cmd_rate_vs_rate='oscillation in cmd_rate (host-generated) vs only in rate (unit servo / mechanics)',
             lidar='per wall: still-window medians before/after the segment. delta_d = change of perpendicular '
                   'distance (- = moved toward the wall), dyaw = -change of wall normal (independent of ODOM and mount), '

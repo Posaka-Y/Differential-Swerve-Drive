@@ -94,6 +94,14 @@ def load_plan(path, limits):
         if ff is not None and (isinstance(ff, bool) or not isinstance(ff, (int, float)) or abs(ff) > 0.15):
             raise ValueError(f'trial {k}: hold.ff_init must be within +-0.15')
         t.setdefault('name', f'trial{k}')
+    repeat = plan.pop('repeat', 1)
+    if type(repeat) is not int or not 1 <= repeat <= 10:
+        raise ValueError('plan repeat must be an integer in [1, 10]')
+    if repeat > 1:
+        plan['trials'] = [
+            dict(trial, name=f"{trial['name']}-r{index:02d}")
+            for index in range(1, repeat + 1) for trial in trials
+        ]
     dwell = plan.get('dwell_s', 3.0)
     if not 2.0 <= dwell <= 10.0:
         raise ValueError('dwell_s must be in [2, 10]')
