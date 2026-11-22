@@ -153,14 +153,19 @@ def main(argv=None):
                 fits = tracker.refit(pts, band_m=a.wall_band_m, min_points=a.wall_min_points, max_rms_m=a.wall_max_rms_m)
                 fwd = path_clearance(m.angle_min, m.angle_increment, m.ranges, a.corridor_half_width, a.mount_yaw_deg, 1)
                 if udp:
+                    # The robot's own rear corners appear at <0.30 m behind +-100 deg; drop them from the
+                    # sideways corridors so right/left positioning does not stop on its own body.
+                    side_ranges = np.asarray(m.ranges, dtype=float).copy()
+                    side_beam = np.degrees(m.angle_min + m.angle_increment * np.arange(len(side_ranges)))
+                    side_ranges[(side_ranges < 0.30) & (np.abs(side_beam) > 100)] = np.inf
                     right_clear, _ = path_clearance(
-                        m.angle_min, m.angle_increment, m.ranges, a.corridor_half_width, a.mount_yaw_deg + 90, 1)
+                        m.angle_min, m.angle_increment, side_ranges, a.corridor_half_width, a.mount_yaw_deg + 90, 1)
                     w0 = fits.get('wall0')
                     guard = dict(t=t, forward_clear_m=fwd[0], forward_returns=fwd[1], right_clear_m=right_clear,
                                  wall0_d_m=None if w0 is None else w0['d_m'],
                                  wall0_normal_deg=None if w0 is None else w0['normal_deg'])
                     if a.right_wall_distance is not None:
-                        left_clear, _ = path_clearance(m.angle_min, m.angle_increment, m.ranges,
+                        left_clear, _ = path_clearance(m.angle_min, m.angle_increment, side_ranges,
                                                        a.corridor_half_width, a.mount_yaw_deg - 90, 1)
                         ranges = np.asarray(m.ranges)
                         # Rotation clearance from the forward half only: the rear sector sees the robot
