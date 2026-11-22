@@ -1,5 +1,9 @@
 # mini PCへのファーム開発引継ぎ
 
+## 2026-11-22 中央V2 100 rpm中継試験版
+
+中央V2は `codex/central-v2-monitor` の `d60e2d4`。直前のLED正常・異常対応45 rpm版と事前のFlash全体を照合して更新した。全512 KiBの読戻し一致、起動後の中継上限100 rpm、無励磁で全3輪のゼロ指令各100周期とODOM復号エラー0を確認。詳細は [ファーム進捗](../../firmware/PROGRESS.md) に記録。
+
 ## 2026-11-22 正常・異常LED対応版
 
 現在の中央V2は `codex/central-v2-monitor` の `e7171fd`。
