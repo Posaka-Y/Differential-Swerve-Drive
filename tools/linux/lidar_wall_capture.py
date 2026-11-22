@@ -38,7 +38,16 @@ def decode_ranges(text):
     return np.where(mm < 0, np.nan, mm / 1000.0)
 
 
-SELF_RANGE_M = 0.30   # returns closer than this are the robot itself (chassis at +-120..135deg)
+VIEW_HALF_ANGLE_DEG = 100.0
+
+
+def visible_ranges(angle_min, angle_increment, ranges, mount_yaw_deg, range_min, range_max):
+    """Keep valid returns within the forward 200° in body coordinates."""
+    r = np.asarray(ranges, dtype=float)
+    beam = angle_min + angle_increment * np.arange(len(r)) + math.radians(mount_yaw_deg)
+    bearing = np.arctan2(np.sin(beam), np.cos(beam))
+    in_view = np.abs(bearing) <= math.radians(VIEW_HALF_ANGLE_DEG) + 1e-7
+    return np.where(in_view & (r >= range_min) & (r <= range_max), r, np.inf)
 
 
 def path_clearance(angle_min, angle_increment, ranges, half_width_m, mount_yaw_deg=0.0, direction=1):
@@ -47,7 +56,7 @@ def path_clearance(angle_min, angle_increment, ranges, half_width_m, mount_yaw_d
     Returns (distance_m or None if the corridor is empty, number of corridor returns)."""
     r = np.asarray(ranges, dtype=float)
     a = angle_min + angle_increment * np.arange(len(r)) + np.radians(mount_yaw_deg)
-    ok = np.isfinite(r) & (r >= SELF_RANGE_M)
+    ok = np.isfinite(r)
     x, y = r[ok] * np.cos(a[ok]) * direction, r[ok] * np.sin(a[ok])
     m = (x > 0) & (np.abs(y) <= half_width_m)
     return (float(x[m].min()) if m.any() else None), int(m.sum())
@@ -123,12 +132,14 @@ def main(argv=None):
             rclpy.spin_once(node, timeout_sec=0.1)
             while queue:
                 t, m = queue.pop(0)
-                pts, ang = lw.points(m.angle_min, m.angle_increment, m.ranges, a.max_range)
+                ranges = visible_ranges(m.angle_min, m.angle_increment, m.ranges, a.mount_yaw_deg,
+                                        m.range_min, m.range_max)
+                pts, ang = lw.points(m.angle_min, m.angle_increment, ranges, a.max_range)
                 walls = lw.extract(pts, ang)
                 if a.survey:
                     n += 1
                     if n >= 10:
-                        fwd = path_clearance(m.angle_min, m.angle_increment, m.ranges, a.corridor_half_width, a.mount_yaw_deg, 1)
+                        fwd = path_clearance(m.angle_min, m.angle_increment, ranges, a.corridor_half_width, a.mount_yaw_deg, 1)
                         print(json.dumps(dict(frame=m.header.frame_id, scans=n, forward_clear_m=fwd[0], forward_returns=fwd[1], candidates=[
                             {k: round(v, 3) if isinstance(v, float) else v for k, v in w.items()} for w in walls]), indent=1))
                         return 0
@@ -145,34 +156,25 @@ def main(argv=None):
                     meta = dict(event='lidar_start', t=t, topic=a.topic, frame=m.header.frame_id,
                                 angle_min=m.angle_min, angle_increment=m.angle_increment, n_ranges=len(m.ranges),
                                 range_min=m.range_min, range_max=m.range_max, max_range_used=a.max_range,
+                                view_half_angle_deg=VIEW_HALF_ANGLE_DEG, mount_yaw_deg=a.mount_yaw_deg,
                                 seeds=tracker.tracks, candidates=walls[:6])
                     out.write(json.dumps(meta) + '\n')
                     seeds = [{k: (round(v, 3) if isinstance(v, float) else v) for k, v in s.items()}
                              for s in tracker.tracks]
                     print(json.dumps(dict(event='lidar_start', seeds=seeds)), flush=True)
                 fits = tracker.refit(pts, band_m=a.wall_band_m, min_points=a.wall_min_points, max_rms_m=a.wall_max_rms_m)
-                fwd = path_clearance(m.angle_min, m.angle_increment, m.ranges, a.corridor_half_width, a.mount_yaw_deg, 1)
+                fwd = path_clearance(m.angle_min, m.angle_increment, ranges, a.corridor_half_width, a.mount_yaw_deg, 1)
                 if udp:
-                    # The robot's own rear corners appear at <0.30 m behind +-100 deg; drop them from the
-                    # sideways corridors so right/left positioning does not stop on its own body.
-                    side_ranges = np.asarray(m.ranges, dtype=float).copy()
-                    side_beam = np.degrees(m.angle_min + m.angle_increment * np.arange(len(side_ranges)))
-                    side_ranges[(side_ranges < 0.30) & (np.abs(side_beam) > 100)] = np.inf
                     right_clear, _ = path_clearance(
-                        m.angle_min, m.angle_increment, side_ranges, a.corridor_half_width, a.mount_yaw_deg + 90, 1)
+                        m.angle_min, m.angle_increment, ranges, a.corridor_half_width, a.mount_yaw_deg + 90, 1)
                     w0 = fits.get('wall0')
                     guard = dict(t=t, forward_clear_m=fwd[0], forward_returns=fwd[1], right_clear_m=right_clear,
                                  wall0_d_m=None if w0 is None else w0['d_m'],
                                  wall0_normal_deg=None if w0 is None else w0['normal_deg'])
                     if a.right_wall_distance is not None:
-                        left_clear, _ = path_clearance(m.angle_min, m.angle_increment, side_ranges,
+                        left_clear, _ = path_clearance(m.angle_min, m.angle_increment, ranges,
                                                        a.corridor_half_width, a.mount_yaw_deg - 90, 1)
-                        ranges = np.asarray(m.ranges)
-                        # Rotation clearance from the forward half only: the rear sector sees the robot
-                        # itself at a few centimetres (same rule as the viewer-based guard).
-                        beam = m.angle_min + m.angle_increment * np.arange(len(ranges)) + math.radians(a.mount_yaw_deg)
-                        forward = np.abs(np.arctan2(np.sin(beam), np.cos(beam))) <= math.pi / 2 + 1e-7
-                        visible = ranges[forward & np.isfinite(ranges) & (ranges >= m.range_min) & (ranges <= m.range_max)]
+                        visible = ranges[np.isfinite(ranges)]
                         guard.update(left_clear_m=left_clear,
                                      rotation_clear_m=float(visible.min()) if len(visible) else None,
                                      right_wall_normal_deg=None if w0 is None else w0['normal_deg'] + a.mount_yaw_deg)
