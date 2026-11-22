@@ -112,7 +112,7 @@ class CentralV2Bus:
                         tick, ident, payload = record
                         decoded = self.decoder.feed(ident, payload, tick / 1000)
                         if decoded and self.on_record is not None:
-                            self.on_record(decoded)
+                            self.on_record(dict(decoded, received_monotonic_s=now))
                         sample = pose_from_record(decoded, now)
                         if sample is not None:
                             self.pose = sample

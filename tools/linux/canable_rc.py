@@ -563,6 +563,8 @@ def main():
     p.add_argument('--right-wall-restore-m', type=float, default=0.05,
                    help='Approach from the initial right-wall distance that triggers a left retreat (m)')
     p.add_argument('--guard-udp',type=int,help='UDP port of lidar_wall_capture.py --guard-udp (required with --auto-plan)')
+    p.add_argument('--auto-leg-timeout-margin-s', type=float, default=3.0,
+                   help='Additional time above nominal leg duration (3–6 seconds)')
     p.add_argument('--front-stop-m',type=float,help='stop when the LiDAR corridor return ahead is nearer than this (laser to robot front + margin; required with --auto-plan)')
     p.add_argument('--central-v2-straight-leg',choices=('forward','reverse','roundtrip'),help='Straight drive with heading hold; Options enables power and Circle cuts power')
     p.add_argument('--central-v2-spin-feedback',action='store_true',help='Enable bounded low-speed spin rate feedback on Central V2')
@@ -589,6 +591,8 @@ def main():
             or not 0.3 <= a.right_wall_align_deg <= 1.0):
         p.error('--auto-right-wall requires --auto-plan, rotation clearance 0.30–2 m, '
                 'wheel cap 5–10 rpm, restore threshold 0.02–0.08 m and alignment tolerance 0.3–1.0°')
+    if not 3 <= a.auto_leg_timeout_margin_s <= 6:
+        p.error('--auto-leg-timeout-margin-s must be in [3, 6]')
     if a.auto_plan:
         if a.central_v2_straight_leg not in (None,'roundtrip'):p.error('--auto-plan uses the roundtrip straight mode')
         a.central_v2_straight_leg='roundtrip'
@@ -650,6 +654,7 @@ def main():
     auto_straight=None;guard_sock=None;guard_latest=[None]
     if a.auto_plan:
         limits=Limits(front_stop_m=a.front_stop_m,max_rpm=a.central_v2_wheel_rpm,
+                      leg_timeout_margin_s=a.auto_leg_timeout_margin_s,
                       right_wall_rotation_clear_m=a.auto_right_wall,
                       right_wall_restore_m=a.right_wall_restore_m,
                       right_wall_align_deg=a.right_wall_align_deg)
@@ -708,7 +713,7 @@ def main():
                 auto_straight.event=test_event
                 test_event('auto_plan', path=a.auto_plan, plan=auto_straight.plan, front_stop_m=a.front_stop_m,
                            guard_udp=a.guard_udp, control_sha256=controller_fingerprint(), drive_tag=a.tag,
-                           wheel_cap_rpm=a.central_v2_wheel_rpm)
+                           wheel_cap_rpm=a.central_v2_wheel_rpm, leg_timeout_margin_s=a.auto_leg_timeout_margin_s)
             auto_test_fault = False
             try:
                 if operator_session:

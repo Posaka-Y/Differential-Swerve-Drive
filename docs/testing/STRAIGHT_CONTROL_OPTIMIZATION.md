@@ -4,7 +4,7 @@
 実機のOptunaキャンペーンは未開始。[自動直進試験](AUTO_STRAIGHT_LOOP.md)が実行・停止を担当する。
 
 OptunaのTPEとSQLiteを使い、1回の手順で1候補だけ発行する。探索対象は既存PIのKp・Ki。
-速度、片道距離、補正上限、前方余裕、横ずれ停止、非常停止、操作者のOptionsと停止操作を
+速度、片道距離、補正上限、前方余裕、片道期限の余裕、横ずれ停止、非常停止、操作者のOptionsと停止操作を
 キャンペーン中は固定する。探索ツールはログと試験計画を読み書きする。
 [Optuna TPE](https://optuna.readthedocs.io/en/stable/reference/samplers/generated/optuna.samplers.TPESampler.html)
 
@@ -23,6 +23,8 @@ python3 -m venv .local/optuna
 ```
 
 下の `cfg` と `db` は固定したキャンペーンのJSONとSQLiteを指す。
+シェルランナーで片道期限の余裕を指定する場合は `LEG_TIMEOUT_MARGIN_S` を設定し、
+キャンペーンの `leg_timeout_margin_s` と揃える。
 既存ランナーで生成計画を実行して、今の `runlog.py` でLiDAR付きの計測ディレクトリに変換する。
 
 | 段階 | `straight_optuna.py "$cfg" "$db"` に続ける引数 | 証拠と判定 |

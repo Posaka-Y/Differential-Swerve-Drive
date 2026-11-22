@@ -29,14 +29,17 @@ def odom_rows(path, host_offset):
             if record.get('id') != '0x304':
                 continue
             current = tuple(record[k] for k in ('boot', 'frame_epoch', 'config_revision'))
+            explicit = record.get('received_monotonic_s')
+            received = explicit if explicit is not None else record['host_s'] + host_offset
+            if not math.isfinite(received):
+                raise ValueError('nonfinite host receipt time')
             if generation is None:
                 generation = current
-                base_capture, base_host = record['capture_us'], record['host_s'] + host_offset
+                base_capture, base_host = record['capture_us'], received
             if generation != current or (previous is not None and record['capture_us'] <= previous):
                 raise ValueError('split the replay into individual ODOM generations with monotonic capture time')
             previous = record['capture_us']
             capture = base_host + (previous - base_capture) / 1e6
-            received = record['host_s'] + host_offset
             yield capture, '/odom/wheel_state', (record, received)
     if generation is None:
         raise ValueError('no ODOM_STATE samples')
@@ -80,7 +83,7 @@ def main():
     parser.add_argument('bag', type=Path)
     parser.add_argument('--lidar', type=Path)
     parser.add_argument('--odom-host-offset-s', type=float,
-                        help='Measured offset from ODOM host_s to the LiDAR host monotonic clock')
+                        help='Offset for legacy ODOM host_s. Use 0 with recorded host receipt timestamps.')
     args = parser.parse_args()
     if args.lidar and (args.odom_host_offset_s is None or not math.isfinite(args.odom_host_offset_s)):
         parser.error('paired replay requires an explicit finite --odom-host-offset-s; use 0 only for shared clocks')

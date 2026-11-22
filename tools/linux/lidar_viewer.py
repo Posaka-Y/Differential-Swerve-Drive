@@ -59,6 +59,7 @@ class ScanState:
                 "scan": self.scan if fresh else None,
                 "sequence": self.sequence,
                 "age_ms": round(age * 1000) if age is not None else None,
+                "received_monotonic_s": self.arrivals[-1] if age is not None else None,
                 "hz": hz,
                 "error": self.error,
             }

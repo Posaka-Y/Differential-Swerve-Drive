@@ -4,6 +4,7 @@
   "control_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
   "drive_tag": "4b498a81",
   "front_stop_m": 0.6,
+  "leg_timeout_margin_s": 3.0,
   "seed": 42,
   "review_every": 6,
   "baseline_repeats": 5,

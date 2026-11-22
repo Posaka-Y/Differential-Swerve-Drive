@@ -132,7 +132,7 @@ class OdomFeed:
         """Decode one CAN frame (also used by tests / log replay)."""
         record = self.decoder.feed(ident, payload, now)
         if record is not None and self.on_record is not None:
-            self.on_record(record)
+            self.on_record(dict(record, received_monotonic_s=now))
         sample = pose_from_record(record, now)
         if sample is not None:
             with self._lock:

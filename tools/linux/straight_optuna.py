@@ -36,6 +36,8 @@ def config(path):
     data = read(path)
     if data['control_sha256'] == '0' * 64 or not re.fullmatch('[0-9a-f]{64}', data['control_sha256']) or not re.fullmatch('[0-9a-f]{8}', data['drive_tag']):
         raise ValueError('record the actual control SHA-256 and drive build tag')
+    if not 3 <= data.get('leg_timeout_margin_s', 3.) <= 6:
+        raise ValueError('fix the leg timeout margin for this study')
     if not .2 <= data['front_stop_m'] <= 2:
         raise ValueError('fix the front clearance guard for this study')
     if not data['condition_id'] or not data['controller_revision']:
@@ -118,6 +120,7 @@ def rows_for(rundir, cfg, expected_plan):
             or start[0].get('control_sha256') != cfg['control_sha256']
             or start[0].get('drive_tag') != cfg['drive_tag']
             or start[0].get('front_stop_m') != cfg['front_stop_m']
+            or start[0].get('leg_timeout_margin_s', 3.) != cfg.get('leg_timeout_margin_s', 3.)
             or start[0].get('wheel_cap_rpm') != cfg['baseline']['wheel_rpm']):
         raise ValueError('run provenance differs from the fixed plan, controller, build tag, or guard')
     legs = [e.get('leg') for e in events if e.get('event') == 'auto_leg_end']

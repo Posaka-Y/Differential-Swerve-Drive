@@ -198,7 +198,7 @@ def convert(src, out, alignment=None, notes=None, lidar=None, lidar_mount_yaw_de
                 # OdomFeed's host_s may be on another clock (Central V2 path: relative).
                 # Use it only if it agrees with the runner clock, else the time of the
                 # last runner line written before it (log order; within one cycle).
-                h = row['odom_rec'].get('host_s')
+                h = row['odom_rec'].get('received_monotonic_s', row['odom_rec'].get('host_s'))
                 if isinstance(h, (int, float)) and last_runner_t is not None and abs(h - last_runner_t) < 1.0:
                     t_host = h
                 else:

@@ -40,7 +40,7 @@ echo "== robot ready: press Options to energize (Circle = stop, E-stop always in
 set +e
 (cd tools/linux && ../../.venv/bin/python canable_rc.py --central-v2 --run --units 1 2 3 --tag 4b498a81 \
     --central-v2-wheel-rpm "$rpm_cap" --odom-yaw-sign -1 --auto-plan "../../$dir/plan.json" \
-    "${positioning[@]}" --guard-udp $port --front-stop-m "$front_stop" --output "../../$dir/roundtrip.jsonl")
+    "${positioning[@]}" --guard-udp $port --front-stop-m "$front_stop" --auto-leg-timeout-margin-s "${LEG_TIMEOUT_MARGIN_S:-3}" --output "../../$dir/roundtrip.jsonl")
 runner_exit=$?
 set -e
 cleanup
