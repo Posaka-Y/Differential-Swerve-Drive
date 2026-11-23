@@ -11,6 +11,8 @@
 - 将来 map 表示を選んだ場合、地図、スキャン、軌跡に同じ表示オフセットを適用する。地図上の絶対XYも表示できる。
 - ODOMと地図補正後の軌跡を比較する際は、比較用の固定座標系に両方を揃え、共通の始動原点を使う。ODOMの軌跡は比較開始時の map–odom 変換を固定して表示し、時変の地図補正を適用した推定軌跡との差が見えるようにする。
 
+AMCL再生の比較には [座標ビューアー](../../tools/linux/trajectory_viewer.html) をブラウザで開き、同じ走行を再生したJSONLをまとめて選ぶ。各行は共通時刻 `host_s` と、コース座標の `odom`・`amcl` の `[x_m,y_m,yaw_rad]` を含む。等縮尺のXY、各系列の始点を基準にした横変位、同時刻の座標と方位を表示する。データはブラウザ内で読む。
+
 ## ROS側の責務
 
 TFは [REP 105](https://raw.githubusercontent.com/ros-infrastructure/rep/master/rep-0105.rst) に沿って map → odom → base_link → laser とする。車体は機体中心、+X前、+Y左、+Z上。各TFは表の担当が一つだけ配信する。
