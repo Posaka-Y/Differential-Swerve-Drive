@@ -11,23 +11,28 @@ import time
 
 HISTORY_S = 180.
 DISPLAY_PERIOD_S = .05
+STOP_WINDOW_S = .5
+MAX_AMCL_AGE_S = 30.
 
 
 class Trajectories:
-    def __init__(self, reference):
+    def __init__(self, reference, map_id=None):
         origin = reference['course_from_odom']
         self.x, self.y, self.yaw = (float(origin[k]) for k in ('x_m', 'y_m', 'yaw_rad'))
         if not all(math.isfinite(v) for v in (self.x, self.y, self.yaw)):
             raise ValueError('course_from_odom must be finite')
         self.generation = tuple(reference['odom_generation'][k]
                                 for k in ('boot', 'frame_epoch', 'config_revision'))
+        self.map_id = map_id
         self.lock = Lock()
+        self.stationary_since = None
+        self.latest_amcl = None
         self.error = None
         self.tracks = {name: deque(maxlen=4000) for name in ('F405', 'AMCL')}
         self.last_seen = {name: None for name in self.tracks}
         self.last_stamp = {name: -math.inf for name in self.tracks}
 
-    def append(self, name, message, odom=False):
+    def append(self, name, message, odom=False, velocity_valid=False):
         stamp = message.header.stamp.sec + message.header.stamp.nanosec / 1e9
         position = message.pose.pose.position
         q = message.pose.pose.orientation
@@ -48,6 +53,17 @@ class Trajectories:
             if name == 'AMCL' and (self.last_seen['F405'] is None or now - self.last_seen['F405'] > .5
                                    or abs(stamp - self.last_stamp['F405']) > .5):
                 return
+            if odom:
+                twist = message.twist.twist
+                if (velocity_valid and math.hypot(twist.linear.x, twist.linear.y) < .005
+                        and abs(twist.angular.z) < math.radians(.5)):
+                    if (self.stationary_since is None or now - self.last_seen[name] > .5
+                            or stamp - self.last_stamp[name] > .5):
+                        self.stationary_since = stamp
+                else:
+                    self.stationary_since = None
+            else:
+                self.latest_amcl = (x, y, yaw)
             self.last_stamp[name], self.last_seen[name] = stamp, now
             track = self.tracks[name]
             if not track or stamp - track[-1][0] >= DISPLAY_PERIOD_S:
@@ -64,7 +80,10 @@ class Trajectories:
             return
         message = record.odometry
         if record.validity & 7 == 7 and message.header.frame_id == 'odom' and message.child_frame_id == 'base_link':
-            self.append('F405', message, odom=True)
+            self.append('F405', message, odom=True, velocity_valid=(record.validity & 0x38) == 0x38)
+        else:
+            with self.lock:
+                self.stationary_since = None
 
     def amcl(self, message):
         if message.header.frame_id == 'course':
@@ -73,8 +92,18 @@ class Trajectories:
     def snapshot(self):
         now = time.monotonic()
         with self.lock:
+            stopped = (not self.error and self.stationary_since is not None
+                       and now - self.last_seen['F405'] <= .5
+                       and self.last_stamp['F405'] - self.stationary_since >= STOP_WINDOW_S)
+            pose = None
+            if (stopped and self.latest_amcl is not None
+                    and self.stationary_since <= self.last_stamp['AMCL'] <= self.last_stamp['F405']
+                    and now - self.last_seen['AMCL'] <= MAX_AMCL_AGE_S):
+                pose = self.latest_amcl
             return {
                 'error': self.error,
+                'map_id': self.map_id,
+                'origin_pose': pose,
                 'tracks': [
                     {'label': name, 'points': list(track),
                      'age_s': None if self.last_seen[name] is None else round(now - self.last_seen[name], 3)}
@@ -116,9 +145,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--reference', required=True, type=Path,
                         help='JSON containing course_from_odom and odom_generation')
+    parser.add_argument('--map-id', help='Unique name for the active map and its coordinate frame')
     parser.add_argument('--port', type=int, default=8767)
     args = parser.parse_args()
-    state = Trajectories(json.loads(args.reference.read_text()))
+    state = Trajectories(json.loads(args.reference.read_text()), args.map_id)
 
     import rclpy
     from geometry_msgs.msg import PoseWithCovarianceStamped
