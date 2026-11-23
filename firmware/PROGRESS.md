@@ -3955,3 +3955,4 @@ Host15テストPASS（正面120/0/-120、左右共通body角、120deg配列・ID
 ### 2026-11-23 Codex: ODOM F405のSWD・中央J401同時診断
 - F405/1 MiB、build 4d284207、起動番号68。SWDで約5秒間、メインループとIMU更新の進行、起動異常0を確認。bxCANは設定済みでbus-offなし。ESRは20サンプルすべて0xff000023（REC=255、TEC=0、error passive、最終Form Error）。購読受理・送信カウンタは0のまま。
 - 中央V2のJ401診断購読6秒でODOM 0件、LED fresh、終了idle・励磁OFF。F405の起動と給電は確認できたため、次はF405端子のCANH/CANL/GND、終端、トランシーバRXDと受信波形を照合する。リセット・書込み・駆動なし。生ログはGit外。
+- F405を起動したまま中央idle→J401購読6秒→idleを再測定。全48サンプルで購読受理・送信成功/失敗は0、ESR 0xff000023のまま。中央は購読中もLED fresh、ODOM 0件、終了時idle・励磁OFF。中央の購読はClassic 1 Mbps（サンプル点87.5%）、F405のBTR読戻しは1 Mbps（75%）。過去に片側同一buildのF405で正常受信し、J401上でLEDとODOMの同時取得実績もある。次はF405端のCANH/LとRXDを同時観測し、購読ID 0x6B4が物理的に届くか切り分ける。SWD読取りのみ。
