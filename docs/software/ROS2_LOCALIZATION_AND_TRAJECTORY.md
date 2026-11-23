@@ -42,3 +42,16 @@ TFは [REP 105](https://raw.githubusercontent.com/ros-infrastructure/rep/master/
 1. /odom/replay を共通描画につなぎ、現行往復ログの開始点と終点を照合する。欠測・世代切替で表示が区切れることを再生で確認する。
 2. ライブODOMを分岐し、/scan、/odom/wheel、/tf、/tf_static を同じbagに記録する。停止・直進・旋回で、時刻差、軸の向き、取付TFを実測する。
 3. 地図照合を導入し、同じ走行のODOMと補正後の軌跡を比較する。地図補正の不連続が局所ODOMには伝わらないことを確認する。
+
+## ライブ軌跡
+
+mini PC でコース用 ROS 環境を読み込み、走行時と同じ DDS ドメインでビューアーを起動する。
+
+```bash
+ROS_DOMAIN_ID=96 .local/ros2/run bash -c '
+  source .local/ros2/course/install/local_setup.bash
+  exec python tools/linux/trajectory_live.py --reference "$1"
+' _ /path/to/map-center-start.json
+```
+
+ブラウザで [ライブ軌跡](http://127.0.0.1:8767/?live=1) を開く。走行ログの `--odom-monitor-udp 47812`、ROS ブリッジ、AMCL を使い、同じドメインの `/odom/wheel_state` と `/localization/amcl_pose` を購読する。参照 JSON の `course_from_odom` で F405 をコース座標へ変換し、AMCL の地図座標と重ねる。表示は毎秒4回更新し、各系列の最終受信からの経過時間を示す。AMCL は停止中に更新間隔が長くなる。ビューアーは購読と表示だけを行う。

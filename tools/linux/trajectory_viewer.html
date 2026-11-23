@@ -12,6 +12,7 @@ p{margin:0}header{display:flex;justify-content:space-between;align-items:end;gap
 small,#message{color:var(--muted)}input[type=file]{max-width:100%;padding:5px}section{background:var(--panel);padding:14px;margin:12px 0;border-radius:10px}
 canvas{display:block;width:100%;height:clamp(235px,34vw,380px)}#cross{height:190px}.controls{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
 .timeline{display:flex;align-items:center;gap:12px;margin-top:12px}.timeline input{flex:1;min-width:30px}output,table{font-variant-numeric:tabular-nums}
+button{font:inherit;padding:4px 10px;background:var(--bg);color:var(--text);border:1px solid var(--grid);border-radius:5px}
 table{width:100%;border-collapse:collapse}th,td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--grid)}th:first-child,td:first-child{text-align:left}
 @media(max-width:480px){main{padding:18px 10px}section{padding:10px}th,td{padding:5px 3px}}
 </style>
@@ -19,9 +20,9 @@ table{width:100%;border-collapse:collapse}th,td{text-align:right;padding:6px 8px
 <body>
 <main>
 <header><div><h1>走行の座標比較</h1><p id="message" role="status">AMCL再生のJSONLを選択してください。</p></div>
-<label>比較ログ <input id="files" type="file" accept=".jsonl" multiple></label></header>
+<label id="file-picker">比較ログ <input id="files" type="file" accept=".jsonl" multiple></label></header>
 <section><div id="legend" class="controls" aria-label="表示する軌跡"></div>
-<div class="timeline"><label for="cursor">再生位置</label><input id="cursor" type="range" min="0" step=".05" value="0" disabled><output id="clock">—</output></div></section>
+<div class="timeline"><label for="cursor">再生位置</label><input id="cursor" type="range" min="0" step=".05" value="0" disabled><output id="clock">—</output><button id="latest" type="button" hidden>最新</button></div></section>
 <section><h2>コース座標　X 前・Y 左</h2><canvas id="xy" aria-label="同じ縮尺で重ねた走行軌跡"></canvas></section>
 <section><h2>横位置の変化　始点を0 mm</h2><canvas id="cross" aria-label="時刻ごとの横位置"></canvas></section>
 <section><table><thead><tr><th>推定元</th><th>X (m)</th><th>Y (m)</th><th>方位 (°)</th></tr></thead><tbody id="values"></tbody></table></section>
@@ -30,8 +31,9 @@ table{width:100%;border-collapse:collapse}th,td{text-align:right;padding:6px 8px
 <script>
 'use strict';
 const get = id => document.getElementById(id);
+const live = new URLSearchParams(location.search).get('live') === '1';
 const colors = ['#60d7e1', '#ffc477', '#bdabff', '#9fdb83', '#ff9eb4'];
-let series = [], start = 0, duration = 0;
+let series = [], start = 0, duration = 0, following = live;
 function parseLog(text) {
   const rows = text.trim().split('\n').filter(line => line.trim()).map(line => JSON.parse(line));
   const vector = value => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
@@ -47,22 +49,32 @@ function load(logs) {
   const first = Math.max(...tracks.map(s => s.points[0][0]));
   const last = Math.min(...tracks.map(s => s.points.at(-1)[0]));
   if (!(last > first)) throw new Error('ログの時刻範囲が重なる必要があります。');
-  series = tracks;
-  start = first;
-  duration = last - first;
-  get('legend').replaceChildren(...series.map((s,i) => {
-    s.color=colors[i%colors.length];s.show=true;
-    s.startY=(sample(s.points,start) || s.points.find(p=>p[0]>=start))[2];
-    const label=document.createElement('label'), input=document.createElement('input');
-    input.type='checkbox';input.checked=true;label.style.color=s.color;
-    input.addEventListener('change',()=>{s.show=input.checked;draw();});
-    label.append(input, ' ', s.label);return label;
-  }));
+  setTracks(tracks,first,last);
   get('message').textContent=`${logs.length}件の再生ログ · コース座標`;
-  const cursor=get('cursor');cursor.max=duration;cursor.value=0;cursor.disabled=false;
+  get('cursor').value=0;
   draw();
 }
+function setTracks(tracks,first,last) {
+  const old=series, cursor=get('cursor'), selected=start+Number(cursor.value);
+  start=first;
+  duration=Math.max(.05,last-first);
+  series=tracks.map((s,i)=>({...s,color:colors[i%colors.length],
+    show:old.find(p=>p.label===s.label)?.show ?? true,
+    startY:(sample(s.points,start) || s.points.find(p=>p[0]>=start))?.[2] ?? 0}));
+  if (old.length!==series.length || old.some((s,i)=>s.label!==series[i]?.label)) {
+    get('legend').replaceChildren(...series.map(s => {
+    const label=document.createElement('label'), input=document.createElement('input');
+    input.type='checkbox';input.checked=s.show;label.style.color=s.color;
+    input.addEventListener('change',()=>{series.find(p=>p.label===s.label).show=input.checked;draw();});
+    label.append(input, ' ', s.label);return label;
+    }));
+  }
+  cursor.max=duration;
+  cursor.value=following?duration:Math.max(0,Math.min(duration,selected-start));
+  cursor.disabled=!series.some(s=>s.points.length>1);
+}
 function sample(points,t) {
+  if (!points.length || t<points[0][0]-1e-6 || t>points.at(-1)[0]+1e-6) return null;
   let l=0,r=points.length-1;
   while(l<r){const m=(l+r)>>1;if(points[m][0]<t)l=m+1;else r=m;}
   const b=points[l], a=points[Math.max(0,l-1)];
@@ -70,6 +82,9 @@ function sample(points,t) {
   if (b[0]-a[0]>2) return null;
   const f=(t-a[0])/(b[0]-a[0]), d=b[3]-a[3];
   return [t,a[1]+f*(b[1]-a[1]),a[2]+f*(b[2]-a[2]),a[3]+f*Math.atan2(Math.sin(d),Math.cos(d))];
+}
+function selectedPose(series,t) {
+  return following ? series.points.at(-1) : sample(series.points,t);
 }
 function canvas(id) {
   const el=get(id), ratio=window.devicePixelRatio||1, w=el.clientWidth,h=el.clientHeight;
@@ -111,7 +126,7 @@ function plot(id,t,xy) {
       last=p[0];
     }
     ctx.stroke();
-    const p=sample(s.points,t);if(!p)continue;
+    const p=selectedPose(s,t);if(!p)continue;
     const [x,y]=project(s,p),px=canvasX(x),py=canvasY(y);
     ctx.beginPath();ctx.arc(px,py,4,0,Math.PI*2);ctx.fill();
     if(xy){ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px+19*Math.cos(p[3]),py-19*Math.sin(p[3]));ctx.stroke();}
@@ -123,13 +138,15 @@ function draw(){
   get('clock').value=`${elapsed.toFixed(1)} s`;
   plot('xy',t,true);plot('cross',t,false);
   get('values').replaceChildren(...series.filter(s=>s.show).map(s=>{
-    const row=document.createElement('tr'),p=sample(s.points,t);
+    const row=document.createElement('tr'),p=selectedPose(s,t);
     const values=p?[p[1].toFixed(3),p[2].toFixed(3),(p[3]*180/Math.PI).toFixed(2)]:['—','—','—'];
-    for(const v of [s.label,...values]){const td=document.createElement('td');td.textContent=v;row.append(td);}
+    const name=live && Number.isFinite(s.age_s)?`${s.label}（${s.age_s.toFixed(1)}秒前）`:s.label;
+    for(const v of [name,...values]){const td=document.createElement('td');td.textContent=v;row.append(td);}
     return row;
   }));
 }
-get('cursor').addEventListener('input',draw);window.addEventListener('resize',draw);
+get('cursor').addEventListener('input',()=>{following=false;draw();});window.addEventListener('resize',draw);
+get('latest').addEventListener('click',()=>{following=true;get('cursor').value=duration;draw();});
 get('files').addEventListener('change',async event=>{
   try{
     const files=Array.from(event.target.files);
@@ -138,6 +155,26 @@ get('files').addEventListener('change',async event=>{
 });
 const example=JSON.parse(get('example-data').textContent);
 if(example)load(example);
+if(live){
+  get('file-picker').hidden=true;
+  get('latest').hidden=false;
+  async function refresh(){
+    try{
+      const response=await fetch('/state',{signal:AbortSignal.timeout(1500)});
+      if(!response.ok)throw new Error('受信エラー');
+      const data=await response.json();
+      const populated=data.tracks.filter(s=>s.points.length);
+      const first=populated.length?Math.min(...populated.map(s=>s.points[0][0])):0;
+      const last=populated.length?Math.max(...populated.map(s=>s.points.at(-1)[0])):0;
+      setTracks(data.tracks,first,last);
+      const status=s=>s.age_s===null?'待機':s.age_s>.5?'更新待ち':'受信中';
+      get('message').textContent=data.error || data.tracks.map(s=>`${s.label} ${status(s)}`).join(' · ');
+      draw();
+    }catch(error){get('message').textContent='ライブ接続待ち';}
+    setTimeout(refresh,250);
+  }
+  refresh();
+}
 </script>
 </body>
 </html>
