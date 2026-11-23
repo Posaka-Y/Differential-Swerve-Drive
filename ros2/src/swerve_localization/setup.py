@@ -6,7 +6,9 @@ setup(
     data_files=[
         ('share/ament_index/resource_index/packages', ['resource/swerve_localization']),
         ('share/swerve_localization', ['package.xml', 'config/course.example.json']),
-        ('share/swerve_localization/launch', ['launch/course_shadow.launch.py', 'launch/robot_static.launch.py']),
+        ('share/swerve_localization/launch', [
+            'launch/amcl_shadow.launch.py', 'launch/course_shadow.launch.py', 'launch/robot_static.launch.py',
+        ]),
     ],
     install_requires=['setuptools', 'numpy'],
     entry_points={'console_scripts': [

@@ -317,6 +317,26 @@ ROS_DOMAIN_ID=79 .local/ros2/run bash -c '
 測距時刻の校正とビーム単位の歪み補正は高速試験の前に必要。
 設定例は測量値の代用にせず、外部の実測基準と照合して共分散を校正する。
 
+### Nav2 AMCLの比較起動
+
+既存のPGM/YAML地図に対する点群照合候補として、Nav2のMap ServerとAMCLを
+`amcl_shadow.launch.py` で起動できる。全方向移動モデルを選び、地図フレームを
+`course` に合わせる。出力は `/localization/amcl_pose`。 `course → odom` の配信は
+無効にしている。[Nav2 AMCLの仕様](https://docs.nav2.org/jazzy/configuration_and_development/configuration_guide/others/configuring_amcl/)
+
+実機用ROS環境から独立したJazzy環境に `nav2_amcl`、`nav2_map_server`、
+`nav2_lifecycle_manager` を入れ、比較用DDSドメインで実行する。起動時は
+`map_file:=<地図YAMLのパス>` を指定する。同じドメインで `/scan`、
+`odom → base_link`、`base_link → laser` を供給し、`/initialpose` へ
+`course` 上の機体中心姿勢と初期共分散を送る。F405の世代が変わったら、
+新しいODOMと整合する初期姿勢で比較をやり直す。
+
+2026-11-23は、1視点から作った既存地図と別の静止スキャンを使用。
+CAD取付候補による保存始点に対し、初期値を位置約144 mm・yaw 3°ずらして
+静止再生した。20 pose更新を受け取り、最後の姿勢と保存始点との差は
+約37 mm・0.57°。既知の単一始点での受入確認で、実走行時の精度と
+広域再局在は未検証。
+
 `tools/linux/course_rosbag.py` は既存ログを世代付きODOMのMCAPへ変換する。
 LiDAR生スキャンを併合する場合は、両ログの時計を照合した結果を
 `--odom-host-offset-s` として明示する。新ログはF405の取得時刻、中央側の時刻、
