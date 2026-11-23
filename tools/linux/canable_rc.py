@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 from dataclasses import replace
 from collections import deque
+from contextlib import nullcontext
 import can
 from can.interfaces.slcan import slcanBus
 from dualsense_control import ControlConfig, DualSenseMapper, DualSenseReader, response_curve
@@ -588,7 +589,11 @@ def main():
     p.add_argument('--odom-feedback',action='store_true',help='Use F405 gyro-fused pose via Central V2 USB for heading hold / spin rate (falls back to open loop when stale)')
     p.add_argument('--odom-port',help='Central V2 monitor serial port (default: /dev/serial/by-id/*Central_V2*)')
     p.add_argument('--odom-yaw-sign',type=int,choices=(1,-1),help='Spin-model to body yaw sign already verified on this robot; otherwise confirmed by the first spin')
+    p.add_argument('--odom-monitor-udp', type=int, metavar='PORT',
+                   help='Mirror Central V2 ODOM_STATE to a loopback ROS monitor without waiting')
     a=p.parse_args()
+    if a.odom_monitor_udp is not None and (not a.central_v2 or not 1 <= a.odom_monitor_udp <= 65535):
+        p.error('--odom-monitor-udp requires --central-v2 and a valid UDP port')
     auto = AutomaticSpinInput() if a.central_v2_spin_auto else None
     if a.auto_position_right and (not a.auto_plan or a.central_v2_wheel_rpm > 10
                                   or a.front_stop_m is None or a.front_stop_m < .35):
@@ -738,7 +743,8 @@ def main():
     if feed:feed.start()
     reader.start();started=time.monotonic();generation=0;sample=0;epoch=0;seq=0;prepared=0;armed=False;was_active=False;last_print=0;last_step=started;stopped_since=None;steering_started=False
     try:
-        with path.open('x') as log_file:
+        monitor_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM) if a.odom_monitor_udp else nullcontext()
+        with path.open('x') as log_file, monitor_socket as odom_monitor:
             log=writer=AsyncWriter(log_file)
             # Every decoded ODOM record (pose/counts/quality...) for offline localization analysis
             # (tools/linux/odom_leg_analysis.py). AsyncWriter is a thread-safe queue.
@@ -747,7 +753,20 @@ def main():
             link=Link(port,a.units,a.tag,log,central_v2=a.central_v2)
             if a.central_v2:
                 feed=link.bus
-                feed.on_record=lambda r:writer.write(json.dumps(dict(odom_rec=r))+"\n")
+                if odom_monitor is not None:
+                    odom_monitor.setblocking(False)
+                dropped_mirror = 0
+                def record_odom(record):
+                    nonlocal dropped_mirror
+                    envelope = dict(odom_rec=record)
+                    if odom_monitor is not None and record['id'] == '0x304':
+                        packet = json.dumps(dict(**envelope, received_ns=time.time_ns())).encode()
+                        try:
+                            odom_monitor.sendto(packet, ('127.0.0.1', a.odom_monitor_udp))
+                        except OSError:
+                            dropped_mirror += 1
+                    writer.write(json.dumps(envelope) + "\n")
+                feed.on_record = record_odom
             if trace:trace.instrument_link(link)
             def test_event(name, **fields):
                 line = json.dumps(dict(event=name, t=time.monotonic(), **fields))
@@ -1212,6 +1231,8 @@ def main():
                             finally:
                                 post.stop()
                     finally:
+                        if odom_monitor is not None:
+                            writer.write(json.dumps(dict(event='odom_monitor_end', dropped=dropped_mirror)) + "\n")
                         writer.close()
     finally:
         reader.stop();bridge.close();console.close()
