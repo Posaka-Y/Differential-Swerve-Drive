@@ -33,15 +33,25 @@ table{width:100%;border-collapse:collapse}th,td{text-align:right;padding:6px 8px
 </div>
 <output id="origin-status" role="status"></output>
 </section>
-<section><h2>コース座標　X 前・Y 左</h2><canvas id="xy" aria-label="同じ縮尺で重ねた走行軌跡"></canvas></section>
+<section><h2 id="xy-heading">コース座標　X 前・Y 左</h2><label id="map-view" hidden><input id="map-fit" type="checkbox"> 地図全体を表示</label><canvas id="xy" aria-label="同じ縮尺で重ねた走行軌跡"></canvas></section>
 <section><h2>横位置の変化　始点を0 mm</h2><canvas id="cross" aria-label="時刻ごとの横位置"></canvas></section>
 <section><table><thead><tr><th>推定元</th><th>X (m)</th><th>Y (m)</th><th>方位 (°)</th></tr></thead><tbody id="values"></tbody></table></section>
 </main>
 <script type="application/json" id="example-data">null</script>
+<script type="application/json" id="example-map">null</script>
 <script>
 'use strict';
 const get = id => document.getElementById(id);
 const live = new URLSearchParams(location.search).get('live') === '1';
+const background = JSON.parse(get('example-map').textContent);
+const mapImage = background ? new Image() : null;
+if (mapImage) {
+  get('xy-heading').textContent = `コース座標　X 前・Y 左 · ${background.label}`;
+  get('map-view').hidden = false;
+  get('map-fit').addEventListener('change', draw);
+  mapImage.addEventListener('load', draw);
+  mapImage.src = background.image;
+}
 const colors = ['#60d7e1', '#ffc477', '#bdabff', '#9fdb83', '#ff9eb4'];
 let series = [], start = 0, duration = 0, following = live;
 let mapId = null, originPose = null, origins = [], originNotice = '';
@@ -162,10 +172,19 @@ function plot(id,t,xy) {
   const target = xy ? targetOrigin() : null;
   if (target) all.push(target.pose.slice(0,2));
   if (!all.length) return;
+  const showMap=xy && mapImage?.complete && mapImage.naturalWidth>0;
   const xs=all.map(p=>p[0]),ys=all.map(p=>p[1]);
   let x0=xy?Math.min(...xs)-.12:0,x1=xy?Math.max(...xs)+.12:duration;
   let y0=Math.min(...ys),y1=Math.max(...ys);
   const pad=xy?.12:Math.max(5,(y1-y0)*.12);y0-=pad;y1+=pad;
+  if(showMap && get('map-fit').checked){
+    x0=Math.min(x0,background.x);
+    x1=Math.max(x1,background.x+background.width);
+    y0=Math.min(y0,background.y);
+    y1=Math.max(y1,background.y+background.height);
+  } else if(showMap) {
+    x0-=.45;x1+=.45;y0-=1.65;y1+=.55;
+  }
   const left=50,right=w-16,top=12,bottom=h-27;
   if(xy){
     const scale=Math.min((right-left)/(x1-x0),(bottom-top)/(y1-y0));
@@ -174,6 +193,14 @@ function plot(id,t,xy) {
   }
   const canvasX=x=>left+(x-x0)/(x1-x0)*(right-left);
   const canvasY=y=>bottom-(y-y0)/(y1-y0)*(bottom-top);
+  if(showMap){
+    const mapLeft=canvasX(background.x),mapTop=canvasY(background.y+background.height);
+    ctx.save();
+    ctx.beginPath();ctx.rect(left,top,right-left,bottom-top);ctx.clip();
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(mapImage,mapLeft,mapTop,canvasX(background.x+background.width)-mapLeft,canvasY(background.y)-mapTop);
+    ctx.restore();
+  }
   ctx.fillStyle='#a1b3bc';ctx.strokeStyle='#2a3946';ctx.lineWidth=1;
   for(let i=0;i<=5;i++){
     const x=x0+(x1-x0)*i/5,y=y0+(y1-y0)*i/5;
