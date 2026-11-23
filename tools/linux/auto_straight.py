@@ -21,6 +21,7 @@ Leg length is cut to the LiDAR free path minus front_stop_m at the start of the 
 import hashlib
 import json
 import math
+from bisect import bisect_right
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -28,6 +29,9 @@ from odom_feedback import XY_VALID
 
 WHEEL_RADIUS_M = 0.0325
 MAX_LEG_M = 5.5               # plain straight legs on the 6 m course (cut to LiDAR clearance at start)
+WALL_PROFILE_MAX_RPM = 20.0
+WALL_PROFILE_MAX_STEER_DEG = 3.0
+WALL_PROFILE_START_TOLERANCE_M = 0.03
 
 
 def controller_fingerprint():
@@ -66,6 +70,42 @@ class Limits:
     stop_lead_m: float = 0.005   # command zero this far before the target (decel < 2 mm at 40 rpm)
 
 
+def validate_wall_profile(profile, leg_m):
+    """Validate [forward position m, right-wall distance m] from a surveyed line."""
+    if not isinstance(profile, list) or len(profile) < 2:
+        raise ValueError('right_wall_profile_m requires at least two points')
+    previous = -1.0
+    for point in profile:
+        if not isinstance(point, list) or len(point) != 2 or not all(
+                type(v) in (int, float) and math.isfinite(v) for v in point):
+            raise ValueError('right_wall_profile_m points must be finite [along_m, distance_m] pairs')
+        along, distance = point
+        if not previous < along <= MAX_LEG_M or not 0.3 <= distance <= 6.0:
+            raise ValueError('right_wall_profile_m positions must increase and distances must be within [0.3, 6] m')
+        previous = along
+    if profile[0][0] != 0 or previous < leg_m:
+        raise ValueError('right_wall_profile_m must cover the leg starting at 0 m')
+
+
+def wall_profile_distance(profile, along):
+    index = bisect_right(profile, along, key=lambda point: point[0])
+    if index == 0 or index == len(profile):
+        return profile[0 if index == 0 else -1][1]
+    start, end = profile[index - 1], profile[index]
+    fraction = (along - start[0]) / (end[0] - start[0])
+    return start[1] + fraction * (end[1] - start[1])
+
+
+def right_wall_distance(lidar):
+    distance = lidar.get('wall0_d_m')
+    normal = lidar.get('right_wall_normal_deg')
+    if (distance is None or not math.isfinite(distance) or distance <= 0 or
+            normal is None or not math.isfinite(normal) or
+            abs(math.remainder(normal + 90.0, 360.0)) > 15.0):
+        raise GuardStop('right wall unavailable for lateral correction')
+    return distance
+
+
 def load_plan(path, limits):
     with open(path) as f:
         plan = json.load(f)
@@ -83,6 +123,10 @@ def load_plan(path, limits):
         lateral_kp = t.get("lateral_kp_deg_per_m", 0.0)
         if not isinstance(lateral_kp, (int, float)) or not 0 <= lateral_kp <= 250:
             raise ValueError(f"trial {k}: lateral_kp_deg_per_m must be in [0, 250]")
+        if 'right_wall_profile_m' in t:
+            validate_wall_profile(t['right_wall_profile_m'], leg)
+            if not 0 < lateral_kp or rpm > WALL_PROFILE_MAX_RPM or limits.right_wall_rotation_clear_m is not None:
+                raise ValueError('right-wall profile requires positive lateral gain, at most 20 rpm, and a straight-only plan')
         h = t.get('hold') or {}
         for key in ('kp', 'ki', 'max_ratio', 'tau_s'):
             if not isinstance(h.get(key), (int, float)):
@@ -230,13 +274,18 @@ class AutoStraight:
             self.last_clear_forward_scan = None
             self.pending_forward_edge_scan = None
 
-    def lateral_steer_deg(self, pose, direction):
+    def lateral_steer_deg(self, pose, direction, lidar=None):
         """Wheel heading offset toward the fixed start line in either travel direction."""
         kp = self.trial.get('lateral_kp_deg_per_m', 0.0)
         if kp == 0.0:
             return 0.0
-        _, lateral, _ = body_offset(self.origin, pose)
-        return max(-6.0, min(6.0, -direction * kp * lateral))
+        along, lateral, _ = body_offset(self.origin, pose)
+        cap = 6.0
+        profile = self.trial.get('right_wall_profile_m')
+        if profile is not None:
+            lateral = right_wall_distance(lidar or {}) - wall_profile_distance(profile, along)
+            cap = WALL_PROFILE_MAX_STEER_DEG
+        return max(-cap, min(cap, -direction * kp * lateral))
 
     def check_pose(self, pose):
         along, lateral, dyaw = body_offset(self.origin, pose)
@@ -459,6 +508,11 @@ class AutoStraight:
             if self.origin is None:
                 self.origin = (pose.x_mm / 1000, pose.y_mm / 1000, pose.yaw_deg)
                 self.event('auto_origin', x_m=self.origin[0], y_m=self.origin[1], yaw_deg=self.origin[2])
+            profile = self.trial.get('right_wall_profile_m')
+            if profile is not None:
+                distance = right_wall_distance(lidar)
+                if abs(distance - profile[0][1]) > WALL_PROFILE_START_TOLERANCE_M:
+                    raise GuardStop('right-wall distance at start differs from surveyed profile by more than 30 mm')
             h = self.trial['hold']
             self.set_hold(h['kp'], h['ki'], h['max_ratio'], h['tau_s'])
             if self.set_hold_ext is not None:
@@ -522,7 +576,7 @@ class AutoReturn(AutoStraight):
         self.start_x = None
         self.return_timeout_s = 30.0
 
-    def lateral_steer_deg(self, pose, direction):
+    def lateral_steer_deg(self, pose, direction, lidar=None):
         estimate = self.estimate
         correction = math.degrees(math.atan2(estimate.y_m, max(0.15, estimate.x_m)))
         return max(-15, min(15, correction - estimate.yaw_deg))

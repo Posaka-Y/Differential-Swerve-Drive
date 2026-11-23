@@ -78,6 +78,41 @@ class Sim:
 
 
 class AutoStraightTest(unittest.TestCase):
+    def test_wall_profile_uses_position_and_reverses_steering(self):
+        trial = dict(PLAN['trials'][0], wheel_rpm=10, lateral_kp_deg_per_m=100,
+                     right_wall_profile_m=[[0, 1.45], [0.8, 1.37]])
+        sim = Sim(dict(dwell_s=2, trials=[trial]))
+        sim.auto.origin = (0.1, 0.2, 90.0)
+        sim.s = 0.4
+        sim.lateral = 0.04  # The independent ODOM offset differs from the wall estimate.
+        wall = dict(right_wall_normal_deg=-89.0, wall0_d_m=1.41)
+        self.assertAlmostEqual(sim.auto.lateral_steer_deg(sim.pose(), 1, wall), 0)
+        wall['wall0_d_m'] = 1.39
+        self.assertAlmostEqual(sim.auto.lateral_steer_deg(sim.pose(), 1, wall), 2)
+        self.assertAlmostEqual(sim.auto.lateral_steer_deg(sim.pose(), -1, wall), -2)
+        wall['wall0_d_m'] = 1.35
+        self.assertEqual(sim.auto.lateral_steer_deg(sim.pose(), 1, wall), 3)
+        with self.assertRaisesRegex(GuardStop, 'right wall unavailable'):
+            sim.auto.lateral_steer_deg(sim.pose(), 1, {})
+        with self.assertRaisesRegex(GuardStop, 'right wall unavailable'):
+            sim.auto.lateral_steer_deg(sim.pose(), 1, dict(wall, right_wall_normal_deg=89.0))
+
+    def test_wall_profile_rejects_wrong_start(self):
+        trial = dict(PLAN['trials'][0], wheel_rpm=10, lateral_kp_deg_per_m=100,
+                     right_wall_profile_m=[[0, 1.45], [0.8, 1.37]])
+        sim = Sim(dict(dwell_s=2, trials=[trial]))
+        with self.assertRaisesRegex(GuardStop, 'differs from surveyed profile'):
+            sim.run(lidar_fn=lambda s: dict(s.lidar(), wall0_d_m=1.40, right_wall_normal_deg=-90))
+
+    def test_wall_profile_requires_low_speed_and_full_coverage(self):
+        trial = dict(PLAN['trials'][0], lateral_kp_deg_per_m=100,
+                     right_wall_profile_m=[[0, 1.45], [0.8, 1.37]])
+        with self.assertRaisesRegex(ValueError, 'at most 20 rpm'):
+            Sim(dict(dwell_s=2, trials=[trial]))
+        trial.update(wheel_rpm=10, right_wall_profile_m=[[0, 1.45], [0.5, 1.40]])
+        with self.assertRaisesRegex(ValueError, 'must cover the leg'):
+            Sim(dict(dwell_s=2, trials=[trial]))
+
     def test_lateral_steering_corrects_left_error_in_both_directions(self):
         sim = Sim()
         sim.auto.origin = (0.1, 0.2, 90.0)

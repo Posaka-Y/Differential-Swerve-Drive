@@ -691,6 +691,9 @@ def main():
             limits.min_leg_m = .03       # LiDAR-measured sideways correction, 3-20 cm (ODOM is exact for slow moves)
             limits.overrun_m = .025
         plan = load_plan(a.auto_plan, limits)
+        if any('right_wall_profile_m' in trial for trial in plan['trials']) and (
+                a.auto_return_log or a.auto_position_right):
+            p.error('right-wall profile is for straight trials only')
         if (a.auto_stop_after_out or a.auto_align_only) and len(plan['trials']) != 1:
             p.error('single-maneuver setup requires a single trial')
         if a.auto_position_right and (len(plan['trials']) != 1 or not .03 <= plan['trials'][0]['leg_m'] <= .20):
@@ -1109,7 +1112,7 @@ def main():
                                     if any(abs(math.remainder(feedback[u - 1] - angle, period)) > 5 for u in a.units):
                                         wheel = 0.0
                                 elif auto_straight and moving:
-                                    angle = auto_straight.lateral_steer_deg(pose, direction)
+                                    angle = auto_straight.lateral_steer_deg(pose, direction, guard)
                                 if roundtrip:
                                     motion=direction if moving else 0
                                     if motion!=roundtrip_motion:
