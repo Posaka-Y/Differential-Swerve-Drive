@@ -59,3 +59,5 @@ Sim-to-Realでは同じ制御core・通信codec・状態機械を使い、時計
 
 - [試験コース用 自己位置推定フレームワーク](LOCALIZATION_FRAMEWORK.md): ROS 2ノード（純Python core）、ODOM＋LiDARの既知壁によるEKF、実機・bag・Isaac Simで共通。mini PC制御のROS 2移行方針も§15に記載。シャドー用の初版を実装し、合成・ROS 2ノードを検証済み。
 - [CANable暫定手動運転](../communication/CANABLE_RC_V2_BENCH.md): 独立RC bench、既存v2軌道/COMMITと共通core。中央電源/ODOMなし、実機到達点はfirmware/PROGRESS参照。
+
+- [機体とセンサーのTF引継ぎ](ROBOT_TF_REFERENCE.md)で、既存URDF、機体中心、地図・ODOM、LiDAR・IMUの取付TFを照合する。
