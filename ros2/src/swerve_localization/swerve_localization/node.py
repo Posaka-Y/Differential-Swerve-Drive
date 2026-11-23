@@ -10,10 +10,11 @@ from geometry_msgs.msg import PoseWithCovarianceStamped, TransformStamped
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
+from rclpy.time import Time
 from sensor_msgs.msg import LaserScan
 from swerve_interfaces.msg import LocalizationStatus, WheelOdometryState
 from swerve_interfaces.srv import Mark, SetOrigin
-from tf2_ros import TransformBroadcaster
+from tf2_ros import Buffer, TransformBroadcaster, TransformException, TransformListener
 
 from . import wall_extract
 from .core import CourseFilter, OdomSample, load_course, rotation, wrap
@@ -30,7 +31,11 @@ def quaternion_yaw(angle):
 def odom_pose(message):
     p = message.pose.pose.position
     q = message.pose.pose.orientation
-    return p.x, p.y, math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y*q.y + q.z*q.z))
+    return p.x, p.y, yaw_from_quaternion(q)
+
+
+def yaw_from_quaternion(q):
+    return math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y*q.y + q.z*q.z))
 
 
 class Localizer(Node):
@@ -40,13 +45,17 @@ class Localizer(Node):
         self.mode = self.declare_parameter('odom_input', 'metadata').value
         require_meta = self.declare_parameter('require_odom_meta', True).value
         laser = self.declare_parameter('laser_extrinsics', [float('nan')] * 3).value
+        from_tf = self.declare_parameter('laser_extrinsics_from_tf', False).value
         self.laser_frame = self.declare_parameter('laser_frame', 'laser').value
         self.lag = self.declare_parameter('reorder_s', .12).value
         if self.mode not in ('metadata', 'odometry') or (require_meta and self.mode != 'metadata'):
             raise ValueError('pose-only ODOM requires require_odom_meta:=false')
         if not .06 <= self.lag <= .5:
             raise ValueError('reorder_s must be within 0.06–0.5 s')
-        self.core = CourseFilter(load_course(course), laser)
+        self.walls = load_course(course)
+        self.core = None if from_tf else CourseFilter(self.walls, laser)
+        self.tf_buffer = Buffer(node=self) if from_tf else None
+        self.tf_listener = TransformListener(self.tf_buffer, self) if from_tf else None
         self.course_hash = hashlib.sha256(course.read_bytes()).hexdigest()
         self.queue = []
         self.order = self.late = 0
@@ -63,6 +72,7 @@ class Localizer(Node):
             self.create_subscription(Odometry, '/odom/wheel', lambda message: self.odometry(message), qos_profile_sensor_data)
         self.create_subscription(LaserScan, '/scan', self.scan, qos_profile_sensor_data)
         self.create_service(SetOrigin, '~/set_origin', self.set_origin)
+        self.create_service(SetOrigin, '~/set_laser_origin', self.set_laser_origin)
         self.create_service(Mark, '~/mark', self.mark)
         self.create_timer(.02, self.tick)
 
@@ -84,6 +94,8 @@ class Localizer(Node):
                       message.sequence, (message.validity & 7) == 7, (message.validity & 0x38) == 0x38)
 
     def odometry(self, message, generation=(), seq=None, valid=True, velocity_valid=True):
+        if self.core is None:
+            return
         twist = message.twist.twist
         q = message.pose.pose.orientation
         norm = math.hypot(q.x, q.y, q.z, q.w)
@@ -96,8 +108,22 @@ class Localizer(Node):
                                message.header.stamp, stationary))
 
     def scan(self, message):
-        if message.header.frame_id == self.laser_frame:
-            self.enqueue(seconds(message.header.stamp), 1, message)
+        if message.header.frame_id != self.laser_frame:
+            return
+        if self.core is None:
+            try:
+                transform = self.tf_buffer.lookup_transform(
+                    'base_link', self.laser_frame, Time.from_msg(message.header.stamp)).transform
+            except TransformException:
+                return
+            t, q = transform.translation, transform.rotation
+            if not abs(math.hypot(q.x, q.y, q.z, q.w) - 1) < .01:
+                return
+            try:
+                self.core = CourseFilter(self.walls, (t.x, t.y, yaw_from_quaternion(q)))
+            except ValueError:
+                return
+        self.enqueue(seconds(message.header.stamp), 1, message)
 
     def extract(self, scan):
         points, angles = wall_extract.points(scan.angle_min, scan.angle_increment, scan.ranges,
@@ -149,6 +175,9 @@ class Localizer(Node):
 
     def tick(self):
         now = self.now()
+        if self.core is None:
+            self.publish(now)
+            return
         if now < self.last_tick:
             self.queue.clear()
             self.scans.clear()
@@ -190,13 +219,30 @@ class Localizer(Node):
         self.publish(now)
 
     def set_origin(self, request, response):
+        return self.initialize_origin((request.x, request.y, request.yaw), response)
+
+    def set_laser_origin(self, request, response):
+        if self.core is None:
+            response.reason = 'laser mount TF required'
+            return response
+        laser = self.core.laser
+        yaw = wrap(request.yaw - laser[2])
+        if not np.isfinite((request.x, request.y, yaw)).all():
+            response.reason = 'initial pose and ODOM must be valid'
+            return response
+        x, y = np.array((request.x, request.y)) - rotation(yaw) @ laser[:2]
+        return self.initialize_origin((x, y, yaw), response)
+
+    def initialize_origin(self, requested, response):
+        if self.core is None:
+            response.reason = 'laser mount TF required'
+            return response
         if (self.latest is None or not self.latest.valid or self.stationary_since is None
                 or self.latest.stamp - self.stationary_since < .5
                 or self.now() - self.latest.stamp > self.lag + .1):
             response.reason = 'fresh stationary ODOM required'
             return response
         trial = CourseFilter(self.core.walls, self.core.laser)
-        requested = request.x, request.y, request.yaw
         try:
             trial.initialize(self.latest, requested)
         except ValueError as error:
@@ -224,17 +270,21 @@ class Localizer(Node):
         return response
 
     def publish(self, now):
-        state, axes, walls = self.core.status(now - self.lag)
         msg = LocalizationStatus()
         msg.header.frame_id = 'course'
         msg.header.stamp = self.last_stamp if self.last_stamp is not None else self.get_clock().now().to_msg()
-        msg.status, msg.segment_id = state, self.core.segment
+        msg.course_sha256 = self.course_hash
         msg.odom_meta = self.mode == 'metadata'
+        if self.core is None:
+            msg.status = 'UNINIT'
+            self.status_pub.publish(msg)
+            return
+        state, axes, walls = self.core.status(now - self.lag)
+        msg.status, msg.segment_id = state, self.core.segment
         if self.latest and msg.odom_meta:
             msg.boot, msg.frame_epoch, msg.config_revision = self.latest.generation
         msg.longitudinal_observed, msg.lateral_observed, msg.heading_observed = (k in axes for k in ('x', 'y', 'yaw'))
         msg.walls, msg.rejected, msg.late_messages = sorted(walls), self.core.rejected, self.late
-        msg.course_sha256 = self.course_hash
         self.status_pub.publish(msg)
         if state in ('UNINIT', 'LOST'):
             return

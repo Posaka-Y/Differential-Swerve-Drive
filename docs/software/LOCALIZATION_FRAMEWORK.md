@@ -301,8 +301,14 @@ ROS_DOMAIN_ID=79 .local/ros2/run bash -c '
 ```
 
 `course_shadow.launch.py` は `course_file` と `laser_extrinsics:=[x_m,y_m,yaw_rad]` を受け取る。
-実測値を明示する。初期化では静止と直近3スキャンを確認し、利用者がサービスで置いた位置を
-宣言する。`SetOrigin` の引数 `x,y,yaw` は m・rad。合成試験用の定義は
+`laser_extrinsics_from_tf:=true` を選ぶ場合は、最初の有効なスキャン時刻で取得した
+`base_link → laser` の固定TFから平面のx、y、yawを使う。TFが届くまでは
+`UNINIT` を配信する。取付設定を変更したときはノードを再起動する。
+
+初期化では静止と直近3スキャンを確認する。機体中心の初期姿勢が既知なら
+`~/set_origin` を、地図上のLiDAR姿勢が既知なら `~/set_laser_origin` を使う。
+後者は取付TFの逆変換で機体中心の初期姿勢を求め、同じ初期化検査を行う。
+両サービスの引数 `x,y,yaw` はコース座標でm・rad。合成試験用の定義は
 `ros2/src/swerve_localization/config/course.example.json` にある。
 
 初版は `CourseFilter` の予測・観測・状態を分けたAPIを使う。ROSノード側で
