@@ -50,7 +50,8 @@ CHANNEL_COLUMNS = {
     'input': ['t', 't_host', 'lx', 'rx', 'ry', 'deadman', 'mode', 'pending'],
     'yaw_fb': ['t', 't_host', 'hold_active', 'hold_target_deg', 'hold_error_deg', 'hold_rate_rad_s', 'travel_ref_rpm',
                'applied_yaw_rpm', 'hold_ff_ratio', 'spin_active', 'spin_reference_rpm', 'spin_applied_rpm', 'spin_measured_rpm', 'sign',
-               'sign_failed', 'hold_disabled'],
+               'sign_failed', 'hold_disabled', 'lateral_steer_deg', 'course_yaw_deg', 'course_yaw_bias_deg',
+               'course_lateral_m', 'course_lateral_bias_m', 'course_wall_scan_t', 'course_wall_rejection'],
 }
 
 
@@ -148,7 +149,11 @@ def decode_line(row):
                               spin_reference_rpm=s.get('reference_rpm'), spin_applied_rpm=s.get('applied_rpm'),
                               spin_measured_rpm=s.get('measured_rpm'), sign=y.get('effective_sign', y.get('sign')),
                               sign_failed=int(bool(y.get('sign_failed'))) if y else None,
-                              hold_disabled=int(bool(y.get('hold_disabled'))) if y else None)
+                              hold_disabled=int(bool(y.get('hold_disabled'))) if y else None,
+                              **{key: h.get(key) for key in (
+                                  'lateral_steer_deg', 'course_yaw_deg', 'course_yaw_bias_deg',
+                                  'course_lateral_m', 'course_lateral_bias_m', 'course_wall_scan_t',
+                                  'course_wall_rejection')})
     return None
 
 

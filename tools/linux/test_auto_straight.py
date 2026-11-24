@@ -150,17 +150,37 @@ class AutoStraightTest(unittest.TestCase):
                     wall0_d_m=1.45 - 0.1 * along + 0.040)
         for i in range(1, 61):
             wall['t'] = 1.0 + i * 0.025
-            course.update(sim.pose(), wall, sim.lim)
+            course.update(sim.pose(), wall, sim.lim, wall['t'])
         self.assertAlmostEqual(course.offset(sim.pose())[1], 0.040, delta=0.001)
-        self.assertAlmostEqual(course.offset(sim.pose())[2], 1.0, delta=0.02)
+        self.assertAlmostEqual(course.offset(sim.pose())[2], 1 - 0.6 * math.exp(-1.5 / 3), delta=0.001)
         self.assertEqual(sim.auto.lateral_steer_deg(sim.pose(), 1, wall), -3)
         sim.auto.k = 1
         self.assertAlmostEqual(sim.auto.lateral_steer_deg(sim.pose(), -1, wall), 3, delta=0.1)
         self.assertEqual(course.origin[2], reference_yaw)
-        with self.assertRaisesRegex(GuardStop, 'disagrees with course estimate'):
-            course.update(sim.pose(), dict(wall, t=2.525, right_wall_normal_deg=-100), sim.lim)
         with self.assertRaisesRegex(GuardStop, 'start differs from surveyed course'):
             course.start_error(dict(start_wall, right_wall_normal_deg=-94), 0.6)
+
+    def test_course_rejects_one_scan_and_stops_on_timeout(self):
+        trial = dict(PLAN['trials'][0], wheel_rpm=10, lateral_kp_deg_per_m=100,
+                     right_wall_profile_m=[[0, 1.45], [0.8, 1.45]],
+                     right_wall_normal_profile_deg=[[0, -90], [0.8, -90]])
+        sim = Sim(dict(dwell_s=2, trials=[trial]))
+        course = sim.auto.course
+        wall = dict(t=1.0, right_wall_normal_deg=-90.0, wall0_d_m=1.45)
+        course.start(sim.pose(), wall, 0.6)
+        for bad in (dict(wall, t=1.02, right_wall_normal_deg=-100),
+                    dict(wall, t=1.06, wall0_d_m=1.55),
+                    dict(wall, t=1.10, wall0_d_m=None)):
+            course.update(sim.pose(), bad, sim.lim, bad['t'])
+            self.assertIsNotNone(course.rejection)
+            self.assertEqual(course.offset(sim.pose()), (0., 0., 0.))
+            course.update(sim.pose(), dict(wall, t=bad['t'] + .02), sim.lim, bad['t'] + .02)
+            self.assertIsNone(course.rejection)
+        bad = dict(wall, t=1.20, right_wall_normal_deg=-100)
+        course.update(sim.pose(), bad, sim.lim, 1.20)
+        course.update(sim.pose(), dict(bad, t=1.24), sim.lim, 1.24)
+        with self.assertRaisesRegex(GuardStop, 'course observations rejected'):
+            course.update(sim.pose(), dict(bad, t=1.24), sim.lim, 1.31)
 
     def test_wall_profile_uses_position_and_reverses_steering(self):
         trial = dict(PLAN['trials'][0], wheel_rpm=10, lateral_kp_deg_per_m=100,

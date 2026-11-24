@@ -1174,7 +1174,10 @@ def main():
                                     if hold_target is not None:
                                         yawfb.hold_last.update(course_yaw_deg=hold_target,
                                                                course_yaw_bias_deg=course.yaw_bias_deg,
-                                                               course_lateral_m=course.offset(pose)[1])
+                                                               course_lateral_m=course.offset(pose)[1],
+                                                               course_lateral_bias_m=course.lateral_bias_m,
+                                                               course_wall_scan_t=course.scan_at,
+                                                               course_wall_rejection=course.rejection)
                                 if a.central_v2 and not operator_session:
                                     targets=bridge.parallel(wheel,angle,tracking,a.units,feedback,dt)
                                 else:

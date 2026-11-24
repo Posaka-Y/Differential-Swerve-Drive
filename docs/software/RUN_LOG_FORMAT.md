@@ -47,7 +47,7 @@
 | `odom_pose` | 0x304 | t_capture_s, boot, epoch, config, seq, x_mm, y_mm, yaw_deg, vx_mps, vy_mps, yaw_rate_dps, flags, validity |
 | `odom_imu` / `odom_counts` / `odom_quality` / `odom_health` | 0x314 / 0x344 / 0x354 / 0x324 | 存在する場合のみ |
 | `input` | 操作行 | lx, rx, ry, deadman, mode, pending |
-| `yaw_fb` | yaw状態行 | hold_active, hold_target_deg, hold_error_deg, hold_rate_rad_s, travel_ref_rpm, applied_yaw_rpm, spin_*, sign, sign_failed, hold_disabled |
+| `yaw_fb` | yaw状態行 | hold_active, hold_target_deg, hold_error_deg, hold_rate_rad_s, travel_ref_rpm, applied_yaw_rpm, spin_*, sign, sign_failed, hold_disabled, lateral_steer_deg, course_yaw_deg, course_yaw_bias_deg, course_lateral_m, course_lateral_bias_m, course_wall_scan_t, course_wall_rejection |
 
 未知のフレームは `raw.jsonl.gz` にだけ残し、manifestの `unknown_frames` に件数を記録する。
 

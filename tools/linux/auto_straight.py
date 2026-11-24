@@ -34,7 +34,9 @@ WALL_COURSE_MAX_RPM = 60.0
 WALL_PROFILE_MAX_STEER_DEG = 3.0
 WALL_PROFILE_START_TOLERANCE_M = 0.03
 COURSE_YAW_INNOVATION_DEG = 3.0
-COURSE_OBSERVATION_TAU_S = 0.35
+COURSE_LATERAL_TAU_S = 0.35
+COURSE_YAW_TAU_S = 3.0
+COURSE_REJECTION_TIMEOUT_S = 0.10
 RETURN_REALIGN_RPM = 5.0
 RETURN_REALIGN_ALONG_M = 0.025
 RETURN_REALIGN_TARGET_M = 0.008
@@ -122,6 +124,8 @@ class WallCourse:
         self.normal_profile = normal_profile
         self.origin = None
         self.scan_at = None
+        self.rejected_at = None
+        self.rejection = None
         self.lateral_bias_m = 0.0
         self.yaw_bias_deg = 0.0
 
@@ -148,21 +152,38 @@ class WallCourse:
         along, lateral, yaw = body_offset(self.origin, pose)
         return along, lateral + self.lateral_bias_m, math.remainder(yaw + self.yaw_bias_deg, 360.0)
 
-    def update(self, pose, lidar, limits):
-        if lidar['t'] <= self.scan_at:
+    def update(self, pose, lidar, limits, tick):
+        stamp = lidar['t']
+        timeout = min(COURSE_REJECTION_TIMEOUT_S, limits.wall_lost_s)
+        if self.rejected_at is not None and tick - self.rejected_at >= timeout:
+            raise GuardStop(f'right wall course observations rejected for {timeout:.2f} s: {self.rejection}')
+        if stamp <= self.scan_at:
             return
+        dt = min(stamp - self.scan_at, limits.lidar_stale_s)
+        self.scan_at = stamp
         along, lateral, yaw = self.offset(pose)
-        measured_lateral, measured_yaw = self.observe(along, lidar)
+        try:
+            measured_lateral, measured_yaw = self.observe(along, lidar)
+        except GuardStop as error:
+            self.reject(tick, stamp, timeout, str(error))
+            return
         yaw_delta = math.remainder(measured_yaw - yaw, 360.0)
         if abs(yaw_delta) > COURSE_YAW_INNOVATION_DEG:
-            raise GuardStop(f'right wall heading disagrees with course estimate by {yaw_delta:.2f} deg')
+            self.reject(tick, stamp, timeout, f'right wall heading disagrees with course estimate by {yaw_delta:.2f} deg')
+            return
         if abs(measured_lateral) > limits.lateral_m:
-            raise GuardStop(f'LiDAR lateral deviation {measured_lateral:.3f} m')
-        dt = min(lidar['t'] - self.scan_at, limits.lidar_stale_s)
-        weight = -math.expm1(-dt / COURSE_OBSERVATION_TAU_S)
-        self.lateral_bias_m += weight * (measured_lateral - lateral)
-        self.yaw_bias_deg += weight * yaw_delta
-        self.scan_at = lidar['t']
+            self.reject(tick, stamp, timeout, f'LiDAR lateral deviation {measured_lateral:.3f} m')
+            return
+        self.rejected_at = self.rejection = None
+        self.lateral_bias_m += -math.expm1(-dt / COURSE_LATERAL_TAU_S) * (measured_lateral - lateral)
+        self.yaw_bias_deg += -math.expm1(-dt / COURSE_YAW_TAU_S) * yaw_delta
+
+    def reject(self, tick, stamp, timeout, reason):
+        if self.rejected_at is None:
+            self.rejected_at = stamp
+        self.rejection = reason
+        if tick - self.rejected_at >= timeout:
+            raise GuardStop(f'right wall course observations rejected for {timeout:.2f} s: {reason}')
 
 
 def load_plan(path, limits):
@@ -617,7 +638,7 @@ class AutoStraight:
                 return neutral, 0.0
         if self.origin is not None:
             if self.course is not None:
-                self.course.update(pose, lidar, self.lim)
+                self.course.update(pose, lidar, self.lim, tick)
             along = self.check_pose(pose)
         if self.phase in ('origin_realign', 'origin_realign_settle'):
             return self._update_origin_realign(tick, neutral, pose, lidar, stationary)

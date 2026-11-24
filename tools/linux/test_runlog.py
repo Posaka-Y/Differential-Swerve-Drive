@@ -71,6 +71,18 @@ class RunlogTest(unittest.TestCase):
         m = json.loads((self.run / 'manifest.json').read_text())
         self.assertGreater(m['odom_time_from_log_order'], 0)
 
+    def test_course_feedback_columns_are_optional(self):
+        old = runlog.load(self.run, 'yaw_fb')
+        self.assertIsNone(old['course_lateral_bias_m'][0])
+        log = self.dir / 'course.jsonl'
+        log.write_text(json.dumps(dict(t=1000, hold=dict(
+            course_lateral_bias_m=.012, course_wall_scan_t=999.98,
+            course_wall_rejection='right wall unavailable'))) + '\n')
+        feedback = runlog.load(runlog.convert(log, self.dir / 'course'), 'yaw_fb')
+        self.assertEqual(feedback['course_lateral_bias_m'], [.012])
+        self.assertEqual(feedback['course_wall_scan_t'], [999.98])
+        self.assertEqual(feedback['course_wall_rejection'], ['right wall unavailable'])
+
     def test_summary_finds_segment_oscillation_and_body_motion(self):
         s = json.loads((self.run / 'summary.json').read_text())
         self.assertEqual(len(s['segments']), 1)
