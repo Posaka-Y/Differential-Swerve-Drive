@@ -467,3 +467,109 @@ add_custom_command(TARGET drive_rc_g474.elf POST_BUILD
  COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:drive_rc_g474.elf> drive_rc_g474.hex
  COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:drive_rc_g474.elf> drive_rc_g474.bin
  COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:drive_rc_g474.elf>)
+
+option(CENTRAL_V2_USB_MONITOR "Build the Central V2 USB CDC monitor" OFF)
+if(CENTRAL_V2_USB_MONITOR)
+    include(FetchContent)
+    FetchContent_Declare(tinyusb
+        GIT_REPOSITORY https://github.com/hathach/tinyusb.git
+        GIT_TAG 86ad6e56c1700e85f1c5678607a762cfe3aa2f47)
+    FetchContent_Declare(cmsis_g4
+        GIT_REPOSITORY https://github.com/STMicroelectronics/cmsis_device_g4.git
+        GIT_TAG f4ee399953e3b5c437788526e93b10efa5fad4fa)
+    FetchContent_Declare(cmsis_core
+        GIT_REPOSITORY https://github.com/ARM-software/CMSIS_5.git
+        GIT_TAG 2b7495b8535bdcb306dac29b9ded4cfb679d7e5c)
+    foreach(dependency tinyusb cmsis_g4 cmsis_core)
+        FetchContent_GetProperties(${dependency})
+        if(NOT ${dependency}_POPULATED)
+            FetchContent_Populate(${dependency})
+        endif()
+    endforeach()
+    set(usb "${tinyusb_SOURCE_DIR}/src")
+    add_executable(central_v2_monitor.elf
+        src/central_v2_monitor.c central_v2_monitor/platform/fdcan_fd_bench.c
+        src/platform/clock.c src/platform/system_stm32g4xx.c
+        central_v2_monitor/platform/startup_stm32g4xx.s
+        ${usb}/tusb.c ${usb}/common/tusb_fifo.c
+        ${usb}/device/usbd.c ${usb}/device/usbd_control.c
+        ${usb}/class/cdc/cdc_device.c
+        ${usb}/portable/st/stm32_fsdev/dcd_stm32_fsdev.c)
+    set_target_properties(central_v2_monitor.elf PROPERTIES
+        OUTPUT_NAME central_v2_monitor SUFFIX .elf C_EXTENSIONS ON)
+    target_include_directories(central_v2_monitor.elf PRIVATE
+        central_v2_monitor/include include ${usb}
+        ${cmsis_g4_SOURCE_DIR}/Include ${cmsis_core_SOURCE_DIR}/CMSIS/Core/Include)
+    target_compile_definitions(central_v2_monitor.elf PRIVATE STM32G474xx)
+    option(CENTRAL_V2_COIL_BENCH "Build an isolated one-shot coil test" OFF)
+    option(CENTRAL_V2_RC_BENCH "Build a capped floating RC test" OFF)
+    option(CENTRAL_V2_RC_POWER_HOLD "Allow operator-held RC power with a renewable hardware watchdog" OFF)
+    if(CENTRAL_V2_RC_POWER_HOLD AND NOT CENTRAL_V2_RC_BENCH)
+        message(FATAL_ERROR "CENTRAL_V2_RC_POWER_HOLD requires CENTRAL_V2_RC_BENCH")
+    endif()
+    set(CENTRAL_V2_RC_WHEEL_LIMIT_RPM "45" CACHE STRING "RC relay wheel speed limit (45, 100, 600 or 1200 rpm)")
+    if(CENTRAL_V2_RC_BENCH)
+        if(CENTRAL_V2_COIL_BENCH OR CENTRAL_V2_ID1_BENCH OR CENTRAL_V2_DRIVE_BENCH_UNIT)
+            message(FATAL_ERROR "Choose one Central V2 power test")
+        endif()
+        if(NOT CENTRAL_V2_RC_WHEEL_LIMIT_RPM MATCHES "^(45|100|600|1200)$")
+            message(FATAL_ERROR "RC wheel relay limit must be 45, 100, 600 or 1200 rpm")
+        endif()
+        target_compile_definitions(central_v2_monitor.elf PRIVATE CENTRAL_V2_RC_BENCH=1
+            CENTRAL_V2_RC_WHEEL_LIMIT_RPM=${CENTRAL_V2_RC_WHEEL_LIMIT_RPM})
+        if(CENTRAL_V2_RC_POWER_HOLD)
+            target_compile_definitions(central_v2_monitor.elf PRIVATE CENTRAL_V2_RC_POWER_HOLD=1)
+        endif()
+    endif()
+    set(CENTRAL_V2_DRIVE_BENCH_UNIT "" CACHE STRING "Build a finite low-speed test for one drive ID")
+    option(CENTRAL_V2_ID1_BENCH "Build the ID1 low-speed test" OFF)
+    if(CENTRAL_V2_ID1_BENCH AND CENTRAL_V2_DRIVE_BENCH_UNIT STREQUAL "")
+        set(CENTRAL_V2_DRIVE_BENCH_UNIT 1)
+    endif()
+    if(NOT CENTRAL_V2_DRIVE_BENCH_UNIT STREQUAL "")
+        if(CENTRAL_V2_RC_BENCH OR CENTRAL_V2_COIL_BENCH OR NOT CENTRAL_V2_DRIVE_BENCH_UNIT MATCHES "^[123]$")
+            message(FATAL_ERROR "Choose one valid Central V2 power test")
+        endif()
+        target_sources(central_v2_monitor.elf PRIVATE
+            src/central_v2_drive_bench.c src/protocol/sensor_codec.c)
+        target_compile_definitions(central_v2_monitor.elf PRIVATE
+            CENTRAL_V2_DRIVE_BENCH_UNIT=${CENTRAL_V2_DRIVE_BENCH_UNIT})
+    endif()
+    if(CENTRAL_V2_COIL_BENCH)
+        set(CENTRAL_V2_COIL_BENCH_MS "3000" CACHE STRING "Coil-only test duration (ms)")
+        if(NOT CENTRAL_V2_COIL_BENCH_MS MATCHES "^[1-9][0-9]*$" OR
+           CENTRAL_V2_COIL_BENCH_MS LESS 100 OR CENTRAL_V2_COIL_BENCH_MS GREATER 10000)
+            message(FATAL_ERROR "Coil-only test duration must be 100–10000 ms")
+        endif()
+        target_compile_definitions(central_v2_monitor.elf PRIVATE
+            CENTRAL_V2_COIL_BENCH=1 CENTRAL_V2_COIL_BENCH_MS=${CENTRAL_V2_COIL_BENCH_MS}U)
+    endif()
+    option(CENTRAL_V2_LED_INDICATOR "Run led-bench/1 on the J401 sensor bus" OFF)
+    option(CENTRAL_V2_LED_POWER_OFF "Send bit 11 for LED dev.4 or later" OFF)
+    if(CENTRAL_V2_LED_POWER_OFF AND NOT CENTRAL_V2_LED_INDICATOR)
+        message(FATAL_ERROR "CENTRAL_V2_LED_POWER_OFF requires CENTRAL_V2_LED_INDICATOR")
+    endif()
+    if(CENTRAL_V2_LED_INDICATOR)
+        if(CENTRAL_V2_COIL_BENCH OR CENTRAL_V2_DRIVE_BENCH_UNIT)
+            message(FATAL_ERROR "LED indicator requires the USB monitor or RC bench")
+        endif()
+        enable_language(CXX)
+        target_sources(central_v2_monitor.elf PRIVATE src/central_v2_led_indicator.cpp)
+        target_compile_features(central_v2_monitor.elf PRIVATE cxx_std_11)
+        target_include_directories(central_v2_monitor.elf PRIVATE ../central_firmware/include)
+        target_compile_definitions(central_v2_monitor.elf PRIVATE CENTRAL_V2_LED_INDICATOR=1)
+        if(CENTRAL_V2_LED_POWER_OFF)
+            target_compile_definitions(central_v2_monitor.elf PRIVATE CENTRAL_V2_LED_POWER_OFF=1)
+        endif()
+        set_target_properties(central_v2_monitor.elf PROPERTIES LINKER_LANGUAGE C)
+    endif()
+    target_compile_options(central_v2_monitor.elf PRIVATE ${MCU_FLAGS}
+        -Os -g -ffunction-sections -fdata-sections -Wall -Wextra)
+    target_link_options(central_v2_monitor.elf PRIVATE ${MCU_FLAGS}
+        --specs=nano.specs --specs=nosys.specs -nostartfiles
+        -T${CMAKE_CURRENT_SOURCE_DIR}/central_v2_monitor/STM32G474RETx_FLASH.ld
+        -Wl,--gc-sections -Wl,--print-memory-usage)
+    add_custom_command(TARGET central_v2_monitor.elf POST_BUILD
+        COMMAND ${CMAKE_OBJCOPY} -O binary
+            $<TARGET_FILE_NAME:central_v2_monitor.elf> central_v2_monitor.bin)
+endif()

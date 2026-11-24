@@ -60,6 +60,7 @@ arm_build() { "$root/firmware/scripts/build.sh" debug; }
 step firmware-host "$root/firmware/scripts/test-host.sh"
 step central-host central
 step python python_tests
+step sensor-v2 "$python" -m unittest discover -s "$root/tools/odom" -p test_sensor_v2.py
 step localization-core localization_tests
 step straight-optuna optimization_tests
 [ "$arm" = 1 ] && step firmware-arm arm_build

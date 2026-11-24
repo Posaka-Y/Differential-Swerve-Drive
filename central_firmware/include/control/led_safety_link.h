@@ -7,6 +7,8 @@ public:
     struct Frame { uint16_t id=0; uint8_t data[8]={}; };
     bool estop_latched=true, status_seen=false; // explicit arm clears boot/previous-stop indication
     uint8_t active_display=255;
+    bool automatic=false; // Automatic test indication.
+    bool warning=false;   // Automatic test stopped abnormally.
     bool power_off=false; // LED v1 dev.4+: OFF command, not contact feedback
     uint32_t received=0, reconnects=0;
     void observe(bool loop_ok, bool explicit_arm, bool central_stop=false) {
@@ -14,7 +16,7 @@ public:
         else if(explicit_arm) estop_latched=false;
     }
     bool next(uint32_t now, Frame &f) {
-        if(stage==1 && now-open_at>=200) reset(now,300);
+        if((stage==1 || stage==2) && now-open_at>=200) reset(now,300);
         if(stage==3 && now-last_status>=500) reset(now,600);
         if(stage==0) {
             if(waiting && now-wait_at<wait_ms)return false;
@@ -50,7 +52,7 @@ private:
     uint32_t nonce=0,challenge=0,open_at=0,last_status=0,last_tx=0,wait_at=0,wait_ms=0;
     uint16_t sent_flags=0;
     bool waiting=false;
-    uint16_t stateFlags() const {return (estop_latched?1U:0U)|(power_off?0x800U:0U);}
+    uint16_t stateFlags() const {return (estop_latched?1U:0U)|(warning?0x10U:0U)|(automatic?0x400U:0U)|(power_off?0x800U:0U);}
     void reset(uint32_t now,uint32_t delay) {stage=0;status_seen=false;waiting=true;wait_at=now;wait_ms=delay;++reconnects;}
     static uint16_t get16(const uint8_t *p){return uint16_t(p[0])|(uint16_t(p[1])<<8);}
     static uint32_t get32(const uint8_t *p){return get16(p)|(uint32_t(get16(p+2))<<16);}
