@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 
 from odom_feedback import pose_from_record
 from local_pose import LocalReference, load_reference
-from auto_straight import AutoReturn, AutoStraight, GuardStop, Limits, load_plan, WHEEL_RADIUS_M
+from auto_straight import AutoReturn, AutoStraight, GuardStop, Limits, WallCourse, load_plan, WHEEL_RADIUS_M
 
 
 @dataclass(frozen=True)
@@ -78,6 +78,38 @@ class Sim:
 
 
 class AutoStraightTest(unittest.TestCase):
+    def test_course_fusion_pairs_scan_with_same_generation_pose(self):
+        course = WallCourse([[0, 1.45], [0.8, 1.45]], [[0, -90], [0.8, -90]],
+                            align_observation_time=True)
+        sim = Sim()
+        before = replace(sim.pose(), received_s=1.0, yaw_deg=179.0)
+        after = replace(before, received_s=1.04, yaw_deg=-179.0, x_mm=before.x_mm + 40)
+        course.remember(before)
+        self.assertEqual(course.pose_at_scan(before, 1.02), before)
+        course.remember(after)
+        matched = course.pose_at_scan(after, 1.02)
+        self.assertEqual(matched.received_s, 1.02)
+        self.assertAlmostEqual(matched.x_mm, before.x_mm + 20)
+        self.assertAlmostEqual(matched.yaw_deg, 180)
+        with self.assertRaisesRegex(GuardStop, 'no fresh F405'):
+            course.pose_at_scan(after, 1.11)
+        restarted = replace(after, received_s=1.05, generation=(2, 1, 5))
+        course.remember(restarted)
+        with self.assertRaisesRegex(GuardStop, 'no fresh F405'):
+            course.pose_at_scan(restarted, 1.04)
+
+    def test_course_fusion_is_opt_in_through_plan(self):
+        with self.assertRaisesRegex(ValueError, 'requires surveyed'):
+            Sim(dict(PLAN, course_fusion_time_aligned=True))
+        trial = dict(PLAN['trials'][0], wheel_rpm=10, lateral_kp_deg_per_m=100,
+                     right_wall_profile_m=[[0, 1.45], [0.8, 1.45]],
+                     right_wall_normal_profile_deg=[[0, -90], [0.8, -90]])
+        plan = dict(dwell_s=2, trials=[trial])
+        self.assertIsNone(Sim(plan).auto.course.poses)
+        sim = Sim(dict(plan, course_fusion_time_aligned=True))
+        self.assertEqual(sim.run(lidar_fn=lambda s: dict(s.lidar(), t=s.t - 0.005,
+                                                        right_wall_normal_deg=-90, wall0_d_m=1.45)), 'done')
+
     def test_60_rpm_roundtrip_realigns_in_both_directions_before_next_trial(self):
         trial = dict(PLAN['trials'][0], wheel_rpm=60, lateral_kp_deg_per_m=100,
                      right_wall_profile_m=[[0, 1.45], [0.8, 1.45]],

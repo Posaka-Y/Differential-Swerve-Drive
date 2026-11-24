@@ -22,10 +22,11 @@ import hashlib
 import json
 import math
 from bisect import bisect_right
+from collections import deque
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from odom_feedback import XY_VALID
+from odom_feedback import STALE_S, XY_VALID
 
 WHEEL_RADIUS_M = 0.0325
 MAX_LEG_M = 5.5               # plain straight legs on the 6 m course (cut to LiDAR clearance at start)
@@ -121,13 +122,45 @@ def right_wall_distance(lidar):
 class WallCourse:
     """Fixed course frame and slow LiDAR corrections to the continuous F405 pose."""
 
-    def __init__(self, distance_profile, normal_profile):
+    def __init__(self, distance_profile, normal_profile, *, align_observation_time=False):
         self.distance_profile = distance_profile
         self.normal_profile = normal_profile
         self.origin = None
         self.scan_at = None
         self.lateral_bias_m = 0.0
         self.yaw_bias_deg = 0.0
+        # Only the opt-in estimator keeps a short history of runner snapshots.
+        self.poses = deque() if align_observation_time else None
+
+    def remember(self, pose):
+        if self.poses is None:
+            return
+        if self.poses and self.poses[-1].generation != pose.generation:
+            self.poses.clear()
+        if not self.poses or pose.received_s > self.poses[-1].received_s:
+            self.poses.append(pose)
+            while pose.received_s - self.poses[0].received_s > 2 * STALE_S:
+                self.poses.popleft()
+
+    def pose_at_scan(self, pose, stamp):
+        if self.poses is None:
+            return pose
+        after = None
+        for sample in reversed(self.poses):
+            if sample.received_s > stamp:
+                after = sample
+                continue
+            age = stamp - sample.received_s
+            if age > STALE_S:
+                break
+            if age == 0 or after is None or after.received_s - sample.received_s > STALE_S:
+                return sample
+            fraction = age / (after.received_s - sample.received_s)
+            return replace(sample, received_s=stamp,
+                           x_mm=sample.x_mm + fraction * (after.x_mm - sample.x_mm),
+                           y_mm=sample.y_mm + fraction * (after.y_mm - sample.y_mm),
+                           yaw_deg=sample.yaw_deg + fraction * math.remainder(after.yaw_deg - sample.yaw_deg, 360.0))
+        raise GuardStop('no fresh F405 pose at right wall receive time')
 
     def observe(self, along, lidar):
         distance = right_wall_distance(lidar or {})
@@ -155,7 +188,8 @@ class WallCourse:
     def update(self, pose, lidar, limits):
         if lidar['t'] <= self.scan_at:
             return
-        along, lateral, yaw = self.offset(pose)
+        matched_pose = self.pose_at_scan(pose, lidar['t'])
+        along, lateral, yaw = self.offset(matched_pose)
         measured_lateral, measured_yaw = self.observe(along, lidar)
         yaw_delta = math.remainder(measured_yaw - yaw, 360.0)
         if abs(yaw_delta) > COURSE_YAW_INNOVATION_DEG:
@@ -167,6 +201,7 @@ class WallCourse:
         self.lateral_bias_m += weight * (measured_lateral - lateral)
         self.yaw_bias_deg += weight * yaw_delta
         self.scan_at = lidar['t']
+        return measured_lateral - lateral, yaw_delta, matched_pose.received_s - lidar['t']
 
 
 def load_plan(path, limits):
@@ -176,8 +211,11 @@ def load_plan(path, limits):
     if not isinstance(trials, list) or not trials:
         raise ValueError('plan needs a non-empty "trials" list')
     realign = plan.get('return_realign', False)
+    timed_fusion = plan.get('course_fusion_time_aligned', False)
     if type(realign) is not bool:
         raise ValueError('return_realign must be true or false')
+    if type(timed_fusion) is not bool:
+        raise ValueError('course_fusion_time_aligned must be true or false')
     for k, t in enumerate(trials):
         rpm, leg = t.get('wheel_rpm'), t.get('leg_m')
         if not isinstance(rpm, (int, float)) or not 5 <= rpm <= limits.max_rpm:
@@ -216,6 +254,8 @@ def load_plan(path, limits):
     course = next((t for t in trials if 'right_wall_normal_profile_deg' in t), None)
     if realign and course is None:
         raise ValueError('return_realign requires surveyed right-wall distance and normal profiles')
+    if timed_fusion and course is None:
+        raise ValueError('course_fusion_time_aligned requires surveyed right-wall distance and normal profiles')
     if course is not None and any(
             t.get(key) != course[key] for t in trials
             for key in ('right_wall_profile_m', 'right_wall_normal_profile_deg')):
@@ -260,7 +300,8 @@ class AutoStraight:
         self.since = None
         self.origin = None
         first = plan['trials'][0]
-        self.course = (WallCourse(first['right_wall_profile_m'], first['right_wall_normal_profile_deg'])
+        self.course = (WallCourse(first['right_wall_profile_m'], first['right_wall_normal_profile_deg'],
+                                  align_observation_time=plan.get('course_fusion_time_aligned', False))
                        if 'right_wall_normal_profile_deg' in first else None)
         self.leg_m = None
         self.leg_started = None
@@ -588,6 +629,8 @@ class AutoStraight:
         self.check_operator(snap)
         if pose.validity & XY_VALID != XY_VALID:
             raise GuardStop('ODOM position invalid')
+        if self.course is not None:
+            self.course.remember(pose)
         neutral = replace(snap, deadman=False, right_y=0.0, neutral=True)
         if self.lim.right_wall_rotation_clear_m is not None:
             neutral = replace(neutral, right_x=0.0, left_x=0.0)
