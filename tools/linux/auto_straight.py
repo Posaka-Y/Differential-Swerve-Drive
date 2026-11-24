@@ -83,6 +83,7 @@ class Limits:
     right_wall_align_deg: float = 0.6
     stop_lead_m: float = 0.005   # command zero this far before the target (decel < 2 mm at 40 rpm)
     right_wall_target_normal_deg: float = -90.0
+    right_wall_target_distance_m: float | None = None
 
 
 def validate_wall_profile(profile, leg_m, *, key='right_wall_profile_m', bounds=(0.3, 6.0)):
@@ -335,13 +336,16 @@ class ReturnSpeed:
 
 
 class AutoStraight:
-    def __init__(self, plan, limits, set_hold, event, *, position_right=False, set_hold_ext=None, outbound_only=False, prepare_forward=False, alignment_only=False):
+    def __init__(self, plan, limits, set_hold, event, *, position_right=False, set_hold_ext=None,
+                 outbound_only=False, prepare_forward=False, alignment_only=False, start_reference=None):
         self.plan, self.lim, self.set_hold, self.event = plan, limits, set_hold, event
         self.set_hold_ext = set_hold_ext
         self.position_right = position_right
         self.outbound_only = outbound_only
         self.prepare_forward = prepare_forward
         self.alignment_only = alignment_only
+        self.start_reference = start_reference
+        self.start_lateral_aligned = False
         self.setup_origin = None
         self.setup_aligned_since = None
         self.wall_align_retries = 0
@@ -613,7 +617,22 @@ class AutoStraight:
                 self._enter(next_phase, tick)
         return neutral, 0.0
 
+    def check_start_reference(self, pose):
+        try:
+            along = self.start_reference.estimate(pose).x_m
+        except ValueError as exc:
+            raise GuardStop(str(exc)) from exc
+        if pose.validity & XY_VALID != XY_VALID or abs(along) > RETURN_REALIGN_ALONG_M:
+            raise GuardStop('outside the saved start along-position tolerance')
+        return along
+
     def _origin_observation(self, pose, lidar):
+        if self.start_reference is not None:
+            along = self.check_start_reference(pose)
+            normal = self.lim.right_wall_target_normal_deg
+            lateral = (right_wall_distance(lidar) - self.lim.right_wall_target_distance_m) / -math.sin(math.radians(normal))
+            yaw = math.remainder(normal - lidar['right_wall_normal_deg'], 360.0)
+            return dict(along_f405_m=along, lateral_lidar_m=lateral, yaw_lidar_deg=yaw)
         along = self.course.offset(pose)[0]
         lateral, yaw = self.course.observe(along, lidar)
         return dict(along_f405_m=along, lateral_lidar_m=lateral, yaw_lidar_deg=yaw)
@@ -642,6 +661,8 @@ class AutoStraight:
         lateral = observation['lateral_lidar_m']
         if abs(lateral) <= RETURN_REALIGN_TARGET_M:
             self.event('origin_realign_after', trial=self.k, moved=False, **observation)
+            if self.start_reference is not None:
+                return self._finish_start_alignment(lidar, observation)
             return self._finish_roundtrip(tick, neutral)
         self.realign_direction = 'right' if lateral > 0 else 'left'
         self.realign_start_lateral_m = lateral
@@ -660,6 +681,10 @@ class AutoStraight:
             elif tick - self.realign_stationary_at >= 0.5:
                 self.event('origin_realign_after', trial=self.k, moved=True, **observation)
                 self._check_origin_observation(observation, RETURN_REALIGN_TOLERANCE_M)
+                if self.start_reference is not None:
+                    self.start_lateral_aligned = True
+                    self._begin_forward_setup('forward_setup_post_wall', tick)
+                    return neutral, 0.0
                 return self._finish_roundtrip(tick, neutral)
             return neutral, 0.0
         self._check_origin_observation(observation, self.lim.lateral_m)
@@ -676,6 +701,11 @@ class AutoStraight:
         if tick - self.since < 0.15:
             return replace(neutral, deadman=True), 0.0
         return self._drive(neutral, -1.0), min(self.lim.max_rpm, RETURN_REALIGN_RPM)
+
+    def _finish_start_alignment(self, lidar, observation):
+        self.event('auto_alignment_done', distance_m=lidar['wall0_d_m'],
+                   error_deg=-observation['yaw_lidar_deg'], **observation)
+        return 'done'
 
     def update(self, tick, snap, pose, lidar, armed, stationary, steer_deg=None):
         """-> (synthetic snapshot, wheel_rpm) or 'done'. Raises GuardStop."""
@@ -699,7 +729,7 @@ class AutoStraight:
         if self.wall_motion == 'forward_setup':
             return self._forward_setup(tick, neutral, pose, stationary, steer_deg)
         if self.lim.right_wall_rotation_clear_m is not None:
-            if self.wall_motion:
+            if self.phase in ('wall_align', 'wall_restore'):
                 return self._wall_maneuver(tick, neutral, pose, lidar, stationary)
             d = lidar.get('wall0_d_m')
             if d is None or not math.isfinite(d):
@@ -770,6 +800,12 @@ class AutoStraight:
                 self.wall_align_retries = 0
                 self.event('right_wall_settled', maneuver='wall_align', distance_m=d, error_deg=error)
                 if self.alignment_only:
+                    if self.start_reference is not None:
+                        if not self.start_lateral_aligned:
+                            return self._start_origin_realign(tick, neutral, pose, lidar)
+                        observation = self._origin_observation(pose, lidar)
+                        self._check_origin_observation(observation, RETURN_REALIGN_TOLERANCE_M)
+                        return self._finish_start_alignment(lidar, observation)
                     self.event('auto_alignment_done', distance_m=d, error_deg=error)
                     return 'done'
             # settle / next trial: origin, gains, leg length from the free path

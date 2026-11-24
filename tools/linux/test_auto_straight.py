@@ -593,6 +593,39 @@ class RightWallTest(unittest.TestCase):
 
 
 class ForwardWallSequenceTest(unittest.TestCase):
+    def test_saved_start_realigns_left_then_checks_forward_steering(self):
+        trial = dict(PLAN['trials'][0], wheel_rpm=5)
+        sim = Sim(dict(dwell_s=2, trials=[trial]), right_wall_rotation_clear_m=.5, max_rpm=10,
+                  right_wall_target_normal_deg=-92.6,
+                  right_wall_target_distance_m=1.46)
+        sim.lim.front_stop_m = .6
+        run = sim.auto
+        run.prepare_forward = run.alignment_only = True
+        pose = sim.pose()
+        run.start_reference = LocalReference(pose.x_mm / 1000, pose.y_mm / 1000, pose.yaw_deg,
+                                             pose.generation, None)
+        run.phase, run.since = 'settle', 0.0
+
+        def tick(t, distance, clear=.7, steer=(0., 0., 0.)):
+            wall = dict(t=t, wall0_d_m=distance, right_wall_normal_deg=-92.6,
+                        forward_clear_m=2., rotation_clear_m=.65, left_clear_m=clear)
+            return run.update(t, Snap(), sim.pose(), wall, True, True, steer_deg=steer)
+
+        self.assertEqual(tick(2., 1.424)[1], 0)
+        self.assertEqual(run.wall_motion, 'left')
+        with self.assertRaisesRegex(GuardStop, 'left origin alignment clearance'):
+            tick(2.1, 1.424, clear=.59)
+        self.assertEqual(tick(2.2, 1.424)[1], 5)
+        tick(2.4, 1.455)
+        tick(2.5, 1.455)
+        tick(3.1, 1.455)
+        self.assertEqual(run.phase, 'forward_setup_post_wall')
+        self.assertEqual(tick(3.2, 1.455, steer=(90., 90., 90.))[1], 0)
+        tick(3.3, 1.455)
+        tick(3.5, 1.455)
+        self.assertEqual(tick(5.6, 1.455), 'done')
+        self.assertIn('auto_alignment_done', [name for name, _ in sim.events])
+
     def test_surveyed_normal_aligns_left_and_rechecks_after_forward_setup(self):
         sim = Sim(right_wall_rotation_clear_m=.65, right_wall_align_deg=.3,
                   right_wall_target_normal_deg=-92.6)

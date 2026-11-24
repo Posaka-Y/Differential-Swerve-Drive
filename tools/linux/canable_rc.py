@@ -573,6 +573,9 @@ def main():
                    help='Accepted right-wall alignment error in degrees (0.3–1.0)')
     p.add_argument('--right-wall-target-normal-deg', type=float,
                    help='Surveyed right-wall normal for --auto-align-only (default -90 degrees)')
+    p.add_argument('--align-start-log', help='Saved course origin for lateral alignment before --auto-align-only ends')
+    p.add_argument('--right-wall-target-distance-m', type=float,
+                   help='Surveyed right-wall distance at the saved origin, used with --align-start-log')
     p.add_argument('--right-wall-restore-m', type=float, default=0.05,
                    help='Approach from the initial right-wall distance that triggers a left retreat (m)')
     p.add_argument('--guard-udp',type=int,help='UDP port of lidar_wall_capture.py --guard-udp (required with --auto-plan)')
@@ -610,6 +613,10 @@ def main():
     if a.right_wall_target_normal_deg is not None and (
             not a.auto_align_only or not -105 <= a.right_wall_target_normal_deg <= -75):
         p.error('--right-wall-target-normal-deg requires --auto-align-only and a value in [-105, -75]')
+    if a.align_start_log or a.right_wall_target_distance_m is not None:
+        if (not a.align_start_log or not a.auto_align_only or a.right_wall_target_distance_m is None
+                or not .3 <= a.right_wall_target_distance_m <= 6):
+            p.error('--align-start-log requires --auto-align-only and --right-wall-target-distance-m in [0.3, 6]')
     if a.auto_stop_after_out and (not a.auto_plan or a.auto_position_right
                                   or a.auto_return_log or a.auto_right_wall is not None):
         p.error('--auto-stop-after-out requires a straight plan without another maneuver')
@@ -704,7 +711,8 @@ def main():
                       right_wall_restore_m=a.right_wall_restore_m,
                       right_wall_align_deg=a.right_wall_align_deg,
                       right_wall_target_normal_deg=(-90.0 if a.right_wall_target_normal_deg is None
-                                                    else a.right_wall_target_normal_deg))
+                                                    else a.right_wall_target_normal_deg),
+                      right_wall_target_distance_m=a.right_wall_target_distance_m)
         if a.auto_position_right:
             limits.min_leg_m = .03       # LiDAR-measured sideways correction, 3-20 cm (ODOM is exact for slow moves)
             limits.overrun_m = .025
@@ -735,7 +743,8 @@ def main():
         else:
             auto_straight=AutoStraight(plan,limits,yawfb.set_hold,lambda *_a,**_k:None,set_hold_ext=yawfb.set_hold_ext,
                                       position_right=a.auto_position_right, outbound_only=a.auto_stop_after_out,
-                                          prepare_forward=not a.auto_position_right, alignment_only=a.auto_align_only)
+                                      prepare_forward=not a.auto_position_right, alignment_only=a.auto_align_only,
+                                      start_reference=load_reference(a.align_start_log) if a.align_start_log else None)
         guard_sock=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);guard_sock.bind(('127.0.0.1',a.guard_udp));guard_sock.setblocking(False)
     def lidar_guard():
         while guard_sock is not None:
@@ -797,7 +806,8 @@ def main():
                            guard_udp=a.guard_udp, control_sha256=controller_fingerprint(), drive_tag=a.tag,
                            wheel_cap_rpm=a.central_v2_wheel_rpm, leg_timeout_margin_s=a.auto_leg_timeout_margin_s, wall_approach_m=a.wall_approach_m,
                            outbound_only=a.auto_stop_after_out, alignment_only=a.auto_align_only,
-                           right_wall_target_normal_deg=a.right_wall_target_normal_deg)
+                           right_wall_target_normal_deg=a.right_wall_target_normal_deg,
+                           align_start_log=a.align_start_log, right_wall_target_distance_m=a.right_wall_target_distance_m)
             auto_test_fault = False
             try:
                 if operator_session:
@@ -829,6 +839,9 @@ def main():
                         auto_straight.check_lidar(time.monotonic(), guard, False)
                         lateral, yaw = auto_straight.course.start_error(guard, limits.right_wall_align_deg)
                         test_event('course_reference_ready', lateral_m=lateral, yaw_error_deg=yaw)
+                    if a.align_start_log:
+                        along = auto_straight.check_start_reference(pose)
+                        test_event('start_realign_reference_ready', along_m=along)
                     if high_speed_manual or extended_straight:
                         relay_limit = link.bus.status.get('rc_wheel_limit_rpm', 0) if link.bus.status else 0
                         if relay_limit < a.central_v2_wheel_rpm:
