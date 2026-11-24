@@ -497,7 +497,7 @@ def endpoint_fields(stamp, sample, target):
                 position_error_mm=math.hypot(x - target, y) if x is not None and y is not None else None)
 
 
-def metrics(series, leg, target, sparse, right_wall=False):
+def metrics(series, leg, target, sparse, strict_settled=False):
     a, b = leg['start_host_s'], leg['end_host_s']
     rows = [v for _, v in series.between(a, b) if v is not None]
     lateral = stats([v[1] for v in rows if v[1] is not None])
@@ -505,7 +505,7 @@ def metrics(series, leg, target, sparse, right_wall=False):
     stamp, pose = endpoint(series, b)
     final = endpoint_fields(stamp, pose, target)
     stop = leg['stopped_through_host_s']
-    stop_stamp, stop_pose = (wall_settled(series, b, stop) if right_wall else settled(series, b, stop, sparse))
+    stop_stamp, stop_pose = (wall_settled(series, b, stop) if strict_settled else settled(series, b, stop, sparse))
     lateral_series = Series([(t, v if v and v[1] is not None else None)
                              for t, v in series.samples], series.gap, series.unavailable_reason)
     lateral_series.untimed = series.untimed
@@ -518,6 +518,12 @@ def metrics(series, leg, target, sparse, right_wall=False):
                 lateral_coverage=lateral_series.coverage(a, b),
                 coverage=series.coverage(a, b),
                 settled_coverage=series.coverage(max(b, stop - 0.5), stop) if stop is not None and stop > b else None)
+
+
+def feature_counts(series, start, stop):
+    scans = series.between(start, stop)
+    return dict(scans=len(scans),
+                accepted=dict(Counter(name for _, names in scans for name in sorted(names))))
 
 
 def motion_metrics(series, start, end, translation_mps, rotation_degps):
@@ -696,7 +702,14 @@ def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
              amcl_origin=None, f405_gap=0.10, amcl_gap=1.0, lidar_gap=0.15,
              lidar_front_profile=None, lidar_front_rx_delay=0.0,
              return_reference=None, return_reference_lidar=None, lidar_right_wall_verified_spans=(),
-             motion_thresholds=(0.005, 0.5)):
+             motion_thresholds=(0.005, 0.5), fuse_lidar=False):
+    if fuse_lidar:
+        try:
+            from straight_fusion import replay
+        except ModuleNotFoundError as error:
+            if error.name not in ('swerve_localization', 'numpy'):
+                raise
+            raise ValueError('fusion requires NumPy and swerve_localization on PYTHONPATH') from error
     if not all(number(g) is not None and g > 0 for g in (f405_gap, amcl_gap, lidar_gap)):
         raise ValueError('interpolation gaps must be positive and finite')
     if any(vector(a, b) is None or a > b for a, b in lidar_right_wall_verified_spans):
@@ -791,11 +804,13 @@ def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
                                   lidar_origin=wall_start,
                                   lidar_origin_sample_host_s=wall_reference.stamp_s if wall_reference else None,
                                   lidar_right_wall_anchor=asdict(wall_reference) if wall_reference else None)
+        fusion_profile = None
         if front:
             frame = (origin, generation)
             if initial_front_pose is None:
                 initial_front_pose, initial_front_frame = f405, frame
             if generation is not None and frame == initial_front_frame:
+                fusion_profile = front
                 beginning = min(leg['start_host_s'] for leg in trial['legs'].values()) if standalone else origin_t
                 end = max([beginning] + [t for leg in trial['legs'].values()
                                        for t in (leg['end_host_s'], leg['stopped_through_host_s'])
@@ -804,6 +819,23 @@ def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
                                                          beginning - lidar_gap, end + lidar_gap)
             else:
                 sources['lidar_front'] = Series([], lidar_gap, 'reference_unavailable')
+        if fuse_lidar:
+            observations = {t - lidar_front_rx_delay: (value, None) for t, value in wall_course.samples}
+            if fusion_profile:
+                for stamp, geometry, encoded in scans:
+                    if stamp is not None:
+                        wall, _ = observations.get(stamp, (None, None))
+                        observations[stamp] = (wall, (geometry, encoded))
+            start = min(leg['start_host_s'] for leg in trial['legs'].values()) if standalone else origin_t
+            end = max([start] + [t for leg in trial['legs'].values()
+                                 for t in (leg['end_host_s'], leg['stopped_through_host_s'])
+                                 if t is not None])
+            normal = math.radians(wall_reference.normal_deg) if wall_reference else None
+            rows = list(replay(f405.samples, observations, start=start, end=end + f405_gap,
+                               gap=f405_gap, generation=generation, wall_normal=normal,
+                               profile=fusion_profile, mount=mount))
+            sources['fused'] = Series([(t, pose) for t, pose, _ in rows], f405_gap)
+            scan_updates = Series([(t, features) for t, _, features in rows if features is not None], lidar_gap)
         del trial['origin']
         for name, leg in trial['legs'].items():
             final_leg = leg
@@ -814,7 +846,8 @@ def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
             target = StraightReference.endpoint(name, trial['leg_m'])
             leg['target_along_mm'] = target
             leg['f405_motion'] = motion_metrics(motion, a, b, *motion_thresholds)
-            leg['sources'] = {key: metrics(source, leg, target, key == 'amcl', right_wall=key == 'lidar')
+            leg['sources'] = {key: metrics(source, leg, target, key == 'amcl',
+                                           strict_settled=key in ('lidar', 'fused'))
                               for key, source in sources.items()}
             if front:
                 source = sources['lidar_front']
@@ -824,6 +857,11 @@ def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
                     source.coverage(max(b, leg['stopped_through_host_s'] - 0.5), leg['stopped_through_host_s'])
                     if leg['stopped_through_host_s'] is not None and leg['stopped_through_host_s'] > b
                     else None)
+            if fuse_lidar:
+                stop = leg['stopped_through_host_s']
+                leg['sources']['fused']['lidar_updates'] = feature_counts(scan_updates, a, b)
+                leg['sources']['fused']['settled_lidar_updates'] = (
+                    feature_counts(scan_updates, max(b, stop - 0.5), stop) if stop is not None and stop > b else None)
             leg['differences'] = pair_metrics({key: value for key, value in sources.items()
                                                if key != 'lidar_projected_reference'}, a, b)
         required = ('back',) if standalone else ('out',) if trial['outbound_only'] else ('out', 'back')
@@ -882,6 +920,14 @@ def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
                     scope='sensor estimates and inter-source disagreement; independently measured floor values are separate',
                 ))
 
+    if fuse_lidar:
+        report['method']['fused'] = dict(
+            estimator='course SE(2) EKF, F405 pose increments and separately gated LiDAR features',
+            right_wall='distance along the anchored normal near the origin; normal-angle change is a fit gate',
+            front='matching registered transverse bands with fused lateral and F405 yaw',
+            lidar_rx_delay_s=lidar_front_rx_delay,
+            scope='offline estimate; without accepted features the pose advances by F405 prediction',
+        )
     if front:
         report['stationary_displacement']['lidar_front'] = stationary_front(
             power_at, final_leg, initial_front_pose, scans, front, mount, lidar_gap)
@@ -912,8 +958,9 @@ def main(argv=None):
     parser.add_argument('--motion-thresholds', type=float, nargs=2, metavar=('MPS', 'DEGPS'), default=(0.005, 0.5),
                         help='F405 translation and rotation thresholds for diagnostics (default: 0.005 m/s and 0.5 deg/s)')
     parser.add_argument('--lidar-front-profile', help='registered transverse front-feature JSON profile; opt in to offline along matching')
+    parser.add_argument('--fuse-lidar', action='store_true', help='report the offline fused F405 and LiDAR pose')
     parser.add_argument('--lidar-front-rx-delay-s', type=float, default=0.0,
-                        help='subtract a measured receive delay from raw scan host times for front matching')
+                        help='subtract a measured receive delay for front matching and fused LiDAR inputs')
     parser.add_argument('--output', help='write JSON here, creating parent directories')
     args = parser.parse_args(argv)
     try:
@@ -927,7 +974,7 @@ def main(argv=None):
                           lidar_front_rx_delay=args.lidar_front_rx_delay_s,
                           return_reference=args.return_reference, return_reference_lidar=args.return_reference_lidar,
                           lidar_right_wall_verified_spans=args.lidar_right_wall_verified_span,
-                          motion_thresholds=args.motion_thresholds)
+                          motion_thresholds=args.motion_thresholds, fuse_lidar=args.fuse_lidar)
         result = json.dumps(report, indent=2, allow_nan=False) + '\n'
         if args.output:
             path = Path(args.output)

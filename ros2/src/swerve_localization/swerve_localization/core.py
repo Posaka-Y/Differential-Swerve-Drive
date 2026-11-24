@@ -101,12 +101,12 @@ class CourseFilter:
             self.segment += 1
         self.lost = self.pose is not None
 
-    def predict(self, sample):
+    def predict(self, sample, *, max_gap=.050000001):
         if self.pose is None or self.lost:
             return
         prev = self.raw_odom
         dt = sample.stamp - prev.stamp
-        if (not sample.valid or sample.generation != prev.generation or not 0 < dt <= .050000001
+        if (not sample.valid or sample.generation != prev.generation or not 0 < dt <= max_gap
                 or not np.isfinite(sample.pose).all()
                 or (prev.sequence is not None and sample.sequence != ((prev.sequence + 1) & 0xffffffff))):
             self.invalidate()
@@ -173,6 +173,17 @@ class CourseFilter:
             residual.append(wrap(angle - phi))
             variances.append(max(math.radians(.15), 3 * rms / (length * math.sqrt(n)))**2)
         h, residual, r = np.array(h), np.array(residual), np.diag(variances)
+        cost = self.measure(h, residual, r, score_only=score_only)
+        if cost is False or score_only:
+            return cost
+        self.last_walls[wall.name] = stamp
+        return True
+
+    def measure(self, h, residual, r, *, score_only=False, adjust=None):
+        """Apply a linearized feature at the current prediction time."""
+        if self.pose is None or self.lost:
+            return False
+        h, residual, r = np.asarray(h), np.asarray(residual), np.asarray(r)
         s = h @ self.cov @ h.T + r
         cost = float(residual @ np.linalg.solve(s, residual))
         if cost > (9.21 if len(h) == 2 else 6.63):
@@ -180,11 +191,14 @@ class CourseFilter:
         if score_only:
             return cost
         k = np.linalg.solve(s, h @ self.cov).T
+        if adjust is not None:
+            # Keep uncertain nuisance states in the innovation covariance
+            # while leaving their estimates untouched by this observation.
+            k *= np.asarray(adjust, dtype=bool)[:, None]
         self.pose += k @ residual
         self.pose[2] = wrap(self.pose[2])
         a = np.eye(3) - k @ h
         self.cov = a @ self.cov @ a.T + k @ r @ k.T
-        self.last_walls[wall.name] = stamp
         return True
 
     def status(self, now):
