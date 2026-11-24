@@ -4766,3 +4766,8 @@
 ## 2026-11-24 Codex: 地図の始点と右壁の表示を照合
 - 10 mm重ね合わせのF405・AMCL両候補の各1,340機体中心点を占有グリッドで照合し、全点が空きセル。地図作成時のLiDAR原点と機体中心は暫定取付で約268 mm離れており、ビューに両方の目印を追加した。
 - 始点寄りの右壁直線はコース座標のY ≈ −1.44 m。X=1〜2 mではその奥の占有点が元の静止地図にも見える。地図のセルは編集せず、同一壁区間の実測と生スキャン照合で壁の形状と配置誤差を切り分ける。
+
+## 2026-11-24 Codex — C・E 中央の文書と未追跡ファイル
+- 現行の中央V2 G474、mini PC USB、自動直動、比較専用AMCLを両READMEに記載。Teensy/ESP32の説明を旧構成として保持。
+- npmの11月6日付ログに `npm install claude code`。ルートのpackage.jsonの依存2件とlock、node_modulesが対応する。node_modules/はignore推奨。package*.jsonは将来の正規manifestも隠すため共有ignoreは非推奨。
+- .claude/worktrees/にはGit登録済みのoscillation-isolation作業ツリーがある。端末の.git/info/excludeでの除外を推奨。4件とも削除・除外設定変更なし。

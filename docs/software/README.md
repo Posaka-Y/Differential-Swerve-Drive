@@ -5,9 +5,9 @@
 
 端末を移して開発を続ける場合は[mini PC引継ぎ](MINIPC_FIRMWARE_HANDOFF.md)。検証済みHEX/BINは`firmware/releases/CURRENT.json`、個体Flash/生ログはGit外に保持する。
 
-Teensyの最初のUSB/CAN統合は[出力禁止モニター](../communication/TEENSY_USB_MONITOR_V1.md)。実機benchは駆動CAN3・ODOM CAN2、モーター電源LOW固定。USB入力診断と本番の走行許可を区別する。
+旧Teensyの最初のUSB/CAN統合は[出力禁止モニター](../communication/TEENSY_USB_MONITOR_V1.md)。実機benchは駆動CAN3・ODOM CAN2、モーター電源LOW固定。USB入力診断と本番の走行許可を区別する。
 
-2026-11-04: DualSenseはmini PC→USBシリアル→Teensyを今回の操作経路に採用。[USB通信実装案](../communication/MINIPC_USB_CONTROL_V1.md)。ESP32経由の旧記録と区別する。
+旧構成（2026-11-04）: DualSenseはmini PC→USBシリアル→Teensyを今回の操作経路に採用。[USB通信実装案](../communication/MINIPC_USB_CONTROL_V1.md)。ESP32経由の旧記録と区別する。
 
 差動ステア3輪ロボットの、操作・通信・シミュレーション・ファームウェア管理の入口です。
 
@@ -25,11 +25,15 @@ Teensyの最初のUSB/CAN統合は[出力禁止モニター](../communication/TE
 | CANのID、データ型、既存フレーム | [通信・命名・ID設計](../communication/COMMUNICATION_NAMING_AND_IDS.md) |
 | 本番v2の制御量・センサー値・周期データ配置 | [データ仕様v2](../communication/DATA_MODEL_V2.md) / [機械可読台帳](../communication/schemas/protocol-v2.json) |
 | どの基板へどの版を入れるか | [ファームウェアと実機構成の管理](FIRMWARE_RELEASE_MANAGEMENT.md) |
-| DualSenseから中央までの現在の接続 | [ESP32ゲートウェイ](ESP32_DUALSENSE_CAN_GATEWAY.md) |
-| 中央とmini PCの役割 | [mini PC GUIとTeensy](MINIPC_GUI_AND_TEENSY.md) |
+| 旧DualSenseゲートウェイ | [ESP32ゲートウェイ](ESP32_DUALSENSE_CAN_GATEWAY.md) |
+| 旧Teensyとmini PCの役割 | [mini PC GUIとTeensy](MINIPC_GUI_AND_TEENSY.md) |
 | 機構の比率と回転方向 | [運動学](../control/KINEMATICS_AND_RPM.md) |
 
 ## 現在の到達点
+
+2026-11-24 現在、mini PC は USB CDC で STM32G474 の中央V2に接続する。自動直動試験には [auto_straight.py](../../tools/linux/auto_straight.py) を使う。AMCL は F405 オドメトリとの比較用に記録し、走行指令には使わない。[自己位置推定の評価](LOCALIZATION_FRAMEWORK.md)
+
+### 旧構成・過去の実装記録
 
 Isaac Sim向けの実機同定ログは[駆動ログ仕様](../communication/DRIVE_IDENT_DATASET_V1.md)。参照・電流指令・実測・encoderを200Hzで同時snapshotし、SI CSV/単位辞書/有効性/時刻とFW・設定hashを一組で保存する。raw/個体データは`.local/firmware/datasets/`、公開用仕様・codecとは分離する。
 

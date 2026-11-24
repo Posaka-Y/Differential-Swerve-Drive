@@ -1,4 +1,8 @@
-# Teensy central-control firmware
+# 中央制御ファームウェア
+
+現行実機の中央は STM32G474 の中央V2。mini PC とは USB CDC で接続する。中央V2のソースは `codex/central-v2-monitor` で管理する。自動直動ランナーと比較専用の AMCL は mini PC 側で実行する。[ソフトウェア設計ガイド](../docs/software/README.md)
+
+## 旧Teensy 4.1 の実装記録
 
 `central_firmware`はTeensy 4.1中央制御のハードウェア非依存コアから実装を始める。
 現段階ではCAN/USB/安全I/Oドライバを含まず、`control/swerve_coordinator`と
