@@ -458,6 +458,11 @@ def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
 
 
 def main(argv=None):
+    import sys
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ['reference']:
+        from trajectory_reference_evaluate import main as reference_main
+        return reference_main(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('drive', help='drive JSONL or converted runlog directory')
     parser.add_argument('--lidar', help='lidar_wall_capture JSONL (default: converted runlog lidar_raw when present)')
