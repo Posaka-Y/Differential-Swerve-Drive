@@ -1193,7 +1193,9 @@ def main():
                             targets = limit_wheel_targets(targets, spin_cap if mode == "spin" else WHEEL_MAX_RPM * speed_scale)
                         if extended_straight:
                             targets = limit_wheel_targets(targets, a.central_v2_wheel_rpm)
-                        if fast_return and auto_rpm > 0:
+                        tapered_back = (auto_straight and auto_straight.phase == 'back'
+                                        and auto_straight.return_speed and (fast_return or not a.auto_return_log))
+                        if tapered_back and auto_rpm > 0:
                             targets = limit_wheel_targets(targets, auto_rpm)
                         wire_targets=[[row[0]+offsets[i],row[1],row[2],
                                        0.0 if wall_motion == 'forward_setup' else row[3]*wheel_sign[i]]

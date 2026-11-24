@@ -182,6 +182,11 @@ def load_plan(path, limits):
         rpm, leg = t.get('wheel_rpm'), t.get('leg_m')
         if not isinstance(rpm, (int, float)) or not 5 <= rpm <= limits.max_rpm:
             raise ValueError(f'trial {k}: wheel_rpm must be in [5, {limits.max_rpm}]')
+        if 'return_wheel_rpm' in t:
+            return_rpm = t['return_wheel_rpm']
+            return_cap = min(rpm, RETURN_MAX_RPM)
+            if type(return_rpm) not in (int, float) or not 5 <= return_rpm <= return_cap:
+                raise ValueError(f'trial {k}: return_wheel_rpm must be in [5, {return_cap:g}]')
         # 2026-11-22: the 6 m linear course allows long plain legs; right-wall maneuvers keep 1.5 m.
         max_leg = 1.5 if limits.right_wall_rotation_clear_m is not None else MAX_LEG_M
         if not isinstance(leg, (int, float)) or not limits.min_leg_m <= leg <= max_leg:
@@ -243,6 +248,28 @@ def body_offset(origin, pose):
     return c * dx + s * dy, -s * dx + c * dy, (pose.yaw_deg - yaw0 + 180) % 360 - 180
 
 
+@dataclass
+class ReturnSpeed:
+    cruise_rpm: float
+    remaining_m: float
+
+    @property
+    def approach_rpm(self):
+        return min(self.cruise_rpm, RETURN_APPROACH_RPM)
+
+    def travel_s(self):
+        slow_m = min(self.remaining_m, RETURN_BRAKE_M)
+        mps_per_rpm = 2 * math.pi * WHEEL_RADIUS_M / (60 * 1.1)
+        return ((self.remaining_m - slow_m) / self.cruise_rpm +
+                slow_m / self.approach_rpm) / mps_per_rpm
+
+    def demand(self, remaining_m):
+        self.remaining_m = min(self.remaining_m, remaining_m)
+        fraction = max(0.0, min(1.0, (self.remaining_m - RETURN_APPROACH_M)
+                                / (RETURN_BRAKE_M - RETURN_APPROACH_M)))
+        return self.approach_rpm + fraction * (self.cruise_rpm - self.approach_rpm)
+
+
 class AutoStraight:
     def __init__(self, plan, limits, set_hold, event, *, position_right=False, set_hold_ext=None, outbound_only=False, prepare_forward=False, alignment_only=False):
         self.plan, self.lim, self.set_hold, self.event = plan, limits, set_hold, event
@@ -264,6 +291,8 @@ class AutoStraight:
                        if 'right_wall_normal_profile_deg' in first else None)
         self.leg_m = None
         self.leg_started = None
+        self.return_speed = None
+        self.leg_duration_s = None
         self.realign_direction = None
         self.realign_start_lateral_m = None
         self.realign_stationary_at = None
@@ -717,17 +746,22 @@ class AutoStraight:
                 self.event('auto_leg_end', leg='back', along_m=round(along, 4))
                 self._enter('dwell_back', tick)
                 return neutral, 0.0
-            return self._drive(neutral, +1.0), self.rpm
+            rpm = self.return_speed.demand(along) if self.return_speed else self.rpm
+            return self._drive(neutral, +1.0), rpm
         raise GuardStop(f'unexpected phase {self.phase}')
 
-    def _start_leg(self, leg, tick):
-        self.rpm = float(self.trial['wheel_rpm'])
+    def _start_leg(self, leg, tick, return_rpm=None):
+        if leg == 'back' and return_rpm is None:
+            return_rpm = self.trial.get('return_wheel_rpm')
+        self.return_speed = ReturnSpeed(return_rpm, self.leg_m) if return_rpm is not None else None
+        self.rpm = float(return_rpm if self.return_speed else self.trial['wheel_rpm'])
+        v = self.rpm / 1.1 * 2 * math.pi * WHEEL_RADIUS_M / 60
+        self.leg_duration_s = 1.6 * self.return_speed.travel_s() if self.return_speed else self.leg_m / v
         self.leg_started = tick
         self._enter(leg, tick, wheel_rpm=self.rpm, leg_m=round(self.leg_m, 4))
 
     def _leg_timeout(self, tick):
-        v = self.rpm / 1.1 * 2 * math.pi * WHEEL_RADIUS_M / 60
-        if tick - self.leg_started > self.leg_m / v + self.lim.leg_timeout_margin_s:
+        if tick - self.leg_started > self.leg_duration_s + self.lim.leg_timeout_margin_s:
             raise GuardStop(f'leg timeout ({self.phase})')
 
     @staticmethod
@@ -744,10 +778,8 @@ class AutoReturn(AutoStraight):
         self.reference = reference
         self.estimate = None
         self.cruise_rpm = float(self.trial['wheel_rpm'])
-        self.approach_rpm = min(self.cruise_rpm, RETURN_APPROACH_RPM)
         if reference.wall_normal_deg is not None:
-            self.cruise_rpm = self.approach_rpm
-        self.remaining_m = None
+            self.cruise_rpm = min(self.cruise_rpm, RETURN_APPROACH_RPM)
         self.start_x = None
         self.return_timeout_s = 30.0
 
@@ -805,15 +837,10 @@ class AutoReturn(AutoStraight):
             h = self.trial['hold']        # hold the start heading while reversing (stationary here)
             self.set_hold(h['kp'], h['ki'], h['max_ratio'], h['tau_s'])
             self.leg_m = max(0.0, x)
-            self.remaining_m = self.leg_m
             self.event('return_start', x_m=x, y_m=y, yaw_deg=yaw,
-                       cruise_rpm=self.cruise_rpm, approach_rpm=self.approach_rpm)
-            brake_m = min(self.leg_m, RETURN_BRAKE_M)
-            mps_per_rpm = 2 * math.pi * WHEEL_RADIUS_M / (60 * 1.1)
-            travel_s = ((self.leg_m - brake_m) / self.cruise_rpm +
-                        brake_m / self.approach_rpm) / mps_per_rpm
-            self.return_timeout_s = max(30.0, 1.6 * travel_s + 10.0)
-            self._start_leg('back', tick)
+                       cruise_rpm=self.cruise_rpm, approach_rpm=min(self.cruise_rpm, RETURN_APPROACH_RPM))
+            self._start_leg('back', tick, return_rpm=self.cruise_rpm)
+            self.return_timeout_s = max(30.0, self.leg_duration_s + 10.0)
         if self.phase == 'back':
             if tick - self.since > self.return_timeout_s:
                 raise GuardStop('return to saved origin timed out')
@@ -822,11 +849,7 @@ class AutoReturn(AutoStraight):
                 return neutral, 0.0
             if tick - self.since < 0.15:
                 return replace(neutral, deadman=True), 0.0
-            self.remaining_m = min(self.remaining_m, x)
-            fraction = max(0.0, min(1.0, (self.remaining_m - RETURN_APPROACH_M)
-                                    / (RETURN_BRAKE_M - RETURN_APPROACH_M)))
-            rpm = self.approach_rpm + fraction * (self.cruise_rpm - self.approach_rpm)
-            return self._drive(neutral, +1.0), rpm
+            return self._drive(neutral, +1.0), self.return_speed.demand(x)
         if tick - self.leg_started > self.return_timeout_s + 5:
             raise GuardStop('return did not settle before the deadline')
         if not stationary:

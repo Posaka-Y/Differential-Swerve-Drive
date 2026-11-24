@@ -78,6 +78,30 @@ class Sim:
 
 
 class AutoStraightTest(unittest.TestCase):
+    def test_roundtrip_uses_separate_return_speed_after_stationary_turn(self):
+        trial = dict(PLAN['trials'][0], wheel_rpm=100, leg_m=1.8, return_wheel_rpm=40)
+        sim = Sim(dict(dwell_s=2, trials=[trial]), obstacle_m=3, max_rpm=100)
+        demands = {}
+        update = sim.auto.update
+
+        def observe(*args, **kwargs):
+            result = update(*args, **kwargs)
+            if result != 'done' and result[1]:
+                demands.setdefault(sim.auto.phase, []).append(result[1])
+            return result
+
+        sim.auto.update = observe
+        self.assertEqual(sim.run(), 'done')
+        self.assertEqual(set(demands['out']), {100})
+        self.assertEqual((max(demands['back']), min(demands['back'])), (40, 10))
+        self.assertIn(('auto_phase', 'dwell_out'), [(name, data.get('phase')) for name, data in sim.events])
+        self.assertLess(abs(sim.s), .008)
+
+    def test_roundtrip_rejects_a_return_speed_above_forty_rpm(self):
+        trial = dict(PLAN['trials'][0], wheel_rpm=100, return_wheel_rpm=41)
+        with self.assertRaisesRegex(ValueError, 'return_wheel_rpm'):
+            Sim(dict(dwell_s=2, trials=[trial]), max_rpm=100)
+
     def test_60_rpm_roundtrip_realigns_in_both_directions_before_next_trial(self):
         trial = dict(PLAN['trials'][0], wheel_rpm=60, lateral_kp_deg_per_m=100,
                      right_wall_profile_m=[[0, 1.45], [0.8, 1.45]],
