@@ -68,6 +68,7 @@ def replay(path):
         raise ValueError('missing valid F405 generation at course origin')
     generation = poses[origin_index][1].generation
     stopped, rows = {}, []
+    held_wall_scans = []
     for tick, guard in guards:
         if tick > end['t']:
             break
@@ -89,7 +90,12 @@ def replay(path):
                 if tick - guard['t'] > limits.lidar_stale_s:
                     raise GuardStop('LiDAR guard data stale')
                 course.remember(pose)
-                innovation = course.update(pose, guard, limits)
+                previous_missing = course.missing_scan_at
+                innovation = course.update(pose, guard, limits, tick=tick)
+                if previous_missing is None and course.missing_scan_at is not None:
+                    held_wall_scans.append(dict(mode=name, missing_host_s=course.missing_scan_at, recovered_host_s=None))
+                elif previous_missing is not None and course.missing_scan_at is None:
+                    held_wall_scans[-1]['recovered_host_s'] = course.scan_at
             except GuardStop as error:
                 stopped[name] = dict(host_s=tick, reason=str(error))
                 continue
@@ -123,7 +129,8 @@ def replay(path):
                 yaw_deg=stats([math.remainder(b[2] - a[2], 360.0) for a, b in shared]),
             )
             legs.append(result)
-    return dict(recorded_stop_reason=end.get('reason'), fusion_replay_stops=stopped, legs=legs)
+    return dict(recorded_stop_reason=end.get('reason'), fusion_replay_stops=stopped,
+                held_wall_scans=held_wall_scans, legs=legs)
 
 
 def main():

@@ -78,6 +78,57 @@ class Sim:
 
 
 class AutoStraightTest(unittest.TestCase):
+    def test_fusion_holds_one_missing_scan_then_requires_a_fresh_wall(self):
+        sim = Sim()
+        course = WallCourse([[0, 1.45], [0.8, 1.45]], [[0, -90], [0.8, -90]],
+                            align_observation_time=True)
+        starting = replace(sim.pose(), received_s=1.0)
+        wall = dict(t=1.0, wall0_d_m=1.45, right_wall_normal_deg=-90)
+        missing = dict(t=1.025, wall0_d_m=None, right_wall_normal_deg=None)
+        course.start(starting, wall, .6)
+        course.remember(starting)
+        sim.s = .01
+        next_pose = replace(sim.pose(), received_s=1.024)
+        course.remember(next_pose)
+        self.assertIsNone(course.update(next_pose, missing, sim.lim, tick=1.026))
+        self.assertAlmostEqual(course.offset(next_pose)[0], .01)
+        self.assertEqual(course.scan_at, 1.0)
+        self.assertIsNone(course.update(next_pose, missing, sim.lim, tick=1.04))
+        self.assertIsNotNone(course.update(next_pose, dict(wall, t=1.05), sim.lim, tick=1.05))
+        self.assertIsNone(course.missing_scan_at)
+
+        course.update(next_pose, dict(missing, t=1.075), sim.lim, tick=1.075)
+        with self.assertRaisesRegex(GuardStop, 'two consecutive'):
+            course.update(next_pose, dict(missing, t=1.09), sim.lim, tick=1.09)
+        with self.assertRaisesRegex(GuardStop, 'did not recover'):
+            course.update(next_pose, dict(missing, t=1.075), sim.lim, tick=1.16)
+
+    def test_fusion_waits_at_turn_for_wall_and_preserves_obstacle_guard(self):
+        trial = dict(PLAN['trials'][0], wheel_rpm=10, lateral_kp_deg_per_m=100,
+                     right_wall_profile_m=[[0, 1.45], [0.8, 1.45]],
+                     right_wall_normal_profile_deg=[[0, -90], [0.8, -90]])
+        sim = Sim(dict(dwell_s=2, trials=[trial], course_fusion_time_aligned=True))
+        auto = sim.auto
+        wall = dict(t=1.0, wall0_d_m=1.45, right_wall_normal_deg=-90, forward_clear_m=1.5)
+        sim.t = 1.0
+        auto.course.start(sim.pose(), wall, .6)
+        auto.origin = auto.course.origin
+        auto.leg_m = .8
+        auto.phase, auto.since = 'dwell_out', -2.0
+        sim.t = 1.025
+        missing = dict(wall, t=sim.t, wall0_d_m=None, right_wall_normal_deg=None)
+        snap, rpm = auto.update(sim.t, Snap(), sim.pose(), missing, True, True)
+        self.assertEqual((auto.phase, snap.deadman, rpm), ('dwell_out', False, 0.0))
+        self.assertEqual(sim.events[-1][0], 'auto_course_wall_hold')
+        sim.t = 1.05
+        auto.update(sim.t, Snap(), sim.pose(), dict(wall, t=sim.t), True, True)
+        self.assertEqual(auto.phase, 'back')
+        self.assertIn('auto_course_wall_recovered', [name for name, _ in sim.events])
+        auto.phase = 'out'
+        sim.t = 1.075
+        with self.assertRaisesRegex(GuardStop, 'obstacle ahead'):
+            auto.update(sim.t, Snap(), sim.pose(), dict(missing, t=sim.t, forward_clear_m=.15), True, False)
+
     def test_course_fusion_pairs_scan_with_same_generation_pose(self):
         course = WallCourse([[0, 1.45], [0.8, 1.45]], [[0, -90], [0.8, -90]],
                             align_observation_time=True)

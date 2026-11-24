@@ -36,6 +36,7 @@ WALL_PROFILE_MAX_STEER_DEG = 3.0
 WALL_PROFILE_START_TOLERANCE_M = 0.03
 COURSE_YAW_INNOVATION_DEG = 3.0
 COURSE_OBSERVATION_TAU_S = 0.35
+COURSE_WALL_HOLD_S = 0.10
 RETURN_REALIGN_RPM = 5.0
 RETURN_REALIGN_ALONG_M = 0.025
 RETURN_REALIGN_TARGET_M = 0.008
@@ -127,6 +128,7 @@ class WallCourse:
         self.normal_profile = normal_profile
         self.origin = None
         self.scan_at = None
+        self.missing_scan_at = None
         self.lateral_bias_m = 0.0
         self.yaw_bias_deg = 0.0
         self.wall_receive_skew_s = None
@@ -180,6 +182,7 @@ class WallCourse:
         self.origin = (pose.x_mm / 1000, pose.y_mm / 1000, pose.yaw_deg - yaw)
         self.lateral_bias_m = lateral
         self.scan_at = lidar['t']
+        self.missing_scan_at = None
         return lateral, yaw
 
     def offset(self, pose):
@@ -190,10 +193,23 @@ class WallCourse:
         """Use fused yaw with the fixed course heading and the F405 gyro rate."""
         return replace(pose, yaw_deg=pose.yaw_deg + self.yaw_bias_deg), self.origin[2]
 
-    def update(self, pose, lidar, limits):
-        if lidar['t'] <= self.scan_at:
+    def update(self, pose, lidar, limits, *, tick=None):
+        stamp = lidar['t']
+        now = stamp if tick is None else tick
+        hold_s = min(COURSE_WALL_HOLD_S, limits.lidar_stale_s, limits.wall_lost_s)
+        if self.missing_scan_at is not None and now - self.scan_at >= hold_s:
+            raise GuardStop('right wall did not recover within the course hold time')
+        if stamp <= self.scan_at or (self.missing_scan_at is not None and stamp <= self.missing_scan_at):
             return
-        matched_pose = self.pose_at_scan(pose, lidar['t'])
+        if (self.poses is not None and lidar.get('wall0_d_m', False) is None
+                and lidar.get('right_wall_normal_deg', False) is None):
+            if self.missing_scan_at is not None:
+                raise GuardStop('right wall unavailable in two consecutive course scans')
+            if now - self.scan_at >= hold_s:
+                raise GuardStop('right wall observation too old to hold')
+            self.missing_scan_at = stamp
+            return
+        matched_pose = self.pose_at_scan(pose, stamp)
         along, lateral, yaw = self.offset(matched_pose)
         measured_lateral, measured_yaw = self.observe(along, lidar)
         yaw_delta = math.remainder(measured_yaw - yaw, 360.0)
@@ -201,11 +217,12 @@ class WallCourse:
             raise GuardStop(f'right wall heading disagrees with course estimate by {yaw_delta:.2f} deg')
         if abs(measured_lateral) > limits.lateral_m:
             raise GuardStop(f'LiDAR lateral deviation {measured_lateral:.3f} m')
-        dt = min(lidar['t'] - self.scan_at, limits.lidar_stale_s)
+        dt = min(stamp - self.scan_at, limits.lidar_stale_s)
         weight = -math.expm1(-dt / COURSE_OBSERVATION_TAU_S)
         self.lateral_bias_m += weight * (measured_lateral - lateral)
         self.yaw_bias_deg += weight * yaw_delta
-        self.scan_at = lidar['t']
+        self.scan_at = stamp
+        self.missing_scan_at = None
         self.wall_receive_skew_s = matched_pose.received_s - self.scan_at
         return measured_lateral - lateral, yaw_delta, self.wall_receive_skew_s
 
@@ -699,8 +716,18 @@ class AutoStraight:
                 return neutral, 0.0
         if self.origin is not None:
             if self.course is not None:
-                self.course.update(pose, lidar, self.lim)
+                was_missing = self.course.missing_scan_at
+                self.course.update(pose, lidar, self.lim, tick=tick)
+                if was_missing is None and self.course.missing_scan_at is not None:
+                    self.event('auto_course_wall_hold', scan_host_s=self.course.missing_scan_at,
+                               last_valid_host_s=self.course.scan_at)
+                elif was_missing is not None and self.course.missing_scan_at is None:
+                    self.event('auto_course_wall_recovered', scan_host_s=self.course.scan_at,
+                               gap_s=self.course.scan_at - was_missing)
             along = self.check_pose(pose)
+        # A stationary transition or lateral realignment requires a current wall fit.
+        if self.course is not None and self.course.missing_scan_at is not None and self.phase not in ('out', 'back'):
+            return neutral, 0.0
         if self.phase in ('origin_realign', 'origin_realign_settle'):
             return self._update_origin_realign(tick, neutral, pose, lidar, stationary)
         if self.phase in ('settle', 'dwell_out', 'dwell_back'):
