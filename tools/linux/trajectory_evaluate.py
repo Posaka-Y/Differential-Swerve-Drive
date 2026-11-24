@@ -11,6 +11,7 @@ import math
 from pathlib import Path
 from statistics import median
 
+from lidar_front_profile import FrontProfile, FrontScanGeometry
 from local_pose import wrap_deg
 
 
@@ -106,11 +107,15 @@ def amcl_data(path):
     return samples
 
 
-def lidar_data(drive, path, wall, mount, mount_yaw_override):
+def lidar_path(drive, path):
     if path is None and drive.is_dir():
         candidate = drive / 'lidar_raw.jsonl.gz'
         if candidate.is_file():
             path = candidate
+    return path
+
+
+def lidar_data(path, wall, mount, mount_yaw_override):
     if path is None:
         return []
     mount_yaw = 0.0
@@ -133,6 +138,36 @@ def lidar_data(drive, path, wall, mount, mount_yaw_override):
                 reading = (d, normal) if d > 0 else None
         samples.append((number(row.get('t')), reading))
     return samples
+
+
+def front_scans(path, profile, mount_yaw, rx_delay):
+    geometry = None
+    if path is None:
+        return
+    for row in jsonl(path):
+        if row.get('event') == 'lidar_start':
+            geometry = FrontScanGeometry(row, mount_yaw, profile)
+            continue
+        if 'ranges_mm' not in row and 'walls' not in row:
+            continue
+        stamp = number(row.get('t'))
+        if stamp is not None:
+            stamp -= rx_delay
+        yield stamp, geometry, row.get('ranges_mm')
+
+
+def front_projected(scans, profile, f405, mount, gap, start, end):
+    rows = []
+    for stamp, geometry, encoded in scans:
+        if stamp is None:
+            rows.append((None, None))
+        elif start <= stamp <= end:
+            correction = f405.at(stamp)
+            ranges = geometry.decode(encoded) if geometry and correction is not None else None
+            match = (profile.match(ranges, geometry.bearings, correction, mount, geometry.range)
+                     if ranges is not None else None)
+            rows.append((stamp, match))
+    return Series(rows, gap)
 
 
 class Series:
@@ -314,10 +349,10 @@ def settled(series, end, stopped_through, sparse=False):
     sample = [(t, v) for t, v in series.between(max(end, stopped_through - 0.5), stopped_through) if v is not None]
     if not sample or stopped_through - sample[-1][0] > series.gap:
         return None, None
-    angles = [v[2] for _, v in sample]
+    angles = [v[2] for _, v in sample if v[2] is not None]
     x = [v[0] for _, v in sample if v[0] is not None]
     y = [v[1] for _, v in sample if v[1] is not None]
-    heading = wrap_deg(angles[0] + median(wrap_deg(a - angles[0]) for a in angles))
+    heading = wrap_deg(angles[0] + median(wrap_deg(a - angles[0]) for a in angles)) if angles else None
     return (median(t for t, _ in sample), (median(x) if x else None, median(y) if y else None, heading))
 
 
@@ -332,7 +367,7 @@ def metrics(series, leg, target, sparse):
     a, b = leg['start_host_s'], leg['end_host_s']
     rows = [v for _, v in series.between(a, b) if v is not None]
     lateral = stats([v[1] for v in rows if v[1] is not None])
-    yaw = stats([v[2] for v in rows])
+    yaw = stats([v[2] for v in rows if v[2] is not None])
     stamp, pose = endpoint(series, b)
     final = endpoint_fields(stamp, pose, target)
     stop_stamp, stop_pose = settled(series, b, leg['stopped_through_host_s'], sparse)
@@ -391,8 +426,31 @@ def stationary_displacement(power_at, final_leg, raw_f405, amcl, walls):
     return result
 
 
+def stationary_front(power_at, final_leg, initial_front_pose, scans, profile, mount, gap):
+    row = dict(start_sample_host_s=None, end_sample_host_s=None, along_mm=None,
+               lateral_mm=None, heading_deg=None, start_coverage=None, end_coverage=None)
+    if power_at is None or not final_leg or not final_leg['completed']:
+        return row
+    stop = final_leg['stopped_through_host_s']
+    if stop is None or stop <= final_leg['end_host_s']:
+        return row
+
+    windows = ((power_at - 0.5, power_at), (max(final_leg['end_host_s'], stop - 0.5), stop))
+    estimates = []
+    for key, (start, end) in zip(('start', 'end'), windows):
+        series = front_projected(scans, profile, initial_front_pose, mount, gap, start - gap, end + gap)
+        row[f'{key}_coverage'] = series.coverage(start, end)
+        stamp, sample = settled(series, start, end)
+        row[f'{key}_sample_host_s'] = stamp
+        estimates.append(sample[0] if sample else None)
+    if all(value is not None for value in estimates):
+        row['along_mm'] = estimates[1] - estimates[0]
+    return row
+
+
 def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
-             amcl_origin=None, f405_gap=0.10, amcl_gap=1.0, lidar_gap=0.15):
+             amcl_origin=None, f405_gap=0.10, amcl_gap=1.0, lidar_gap=0.15,
+             lidar_front_profile=None, lidar_front_rx_delay=0.0):
     if not all(number(g) is not None and g > 0 for g in (f405_gap, amcl_gap, lidar_gap)):
         raise ValueError('interpolation gaps must be positive and finite')
     drive = Path(drive)
@@ -400,10 +458,15 @@ def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
     trials, power_at = phases(events)
     if not trials:
         raise ValueError('no automatic straight trial in the drive log')
-    walls = Series(lidar_data(drive, lidar, 'wall0', mount, mount_yaw), lidar_gap)
+    lidar = lidar_path(drive, lidar)
+    walls = Series(lidar_data(lidar, 'wall0', mount, mount_yaw), lidar_gap)
+    front = FrontProfile.load(lidar_front_profile) if lidar_front_profile is not None else None
+    if number(lidar_front_rx_delay) is None or lidar_front_rx_delay < 0:
+        raise ValueError('front LiDAR receive delay must be finite and nonnegative')
+    scans = list(front_scans(lidar, front, mount_yaw, lidar_front_rx_delay)) if front else []
     amcl = Series(amcl_data(amcl), amcl_gap)
     all_odom = Series([(t, (pose, generation)) for t, pose, generation in poses], f405_gap)
-    initial_odom = final_leg = None
+    initial_odom = initial_front_pose = initial_front_frame = final_leg = None
     for trial in trials:
         origin_t, origin = trial['origin']
         generation_t, data = all_odom.before(origin_t)
@@ -430,6 +493,18 @@ def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
                                   amcl_origin=amcl_start, amcl_origin_sample_host_s=amcl_t,
                                   amcl_origin_age_s=amcl_age, amcl_origin_stale=amcl_stale,
                                   lidar_origin=wall_start, lidar_origin_sample_host_s=wall_t)
+        if front:
+            frame = (origin, generation)
+            if initial_front_pose is None:
+                initial_front_pose, initial_front_frame = f405, frame
+            if generation is not None and frame == initial_front_frame:
+                end = max([origin_t] + [t for leg in trial['legs'].values()
+                                       for t in (leg['end_host_s'], leg['stopped_through_host_s'])
+                                       if t is not None])
+                sources['lidar_front'] = front_projected(scans, front, f405, mount, lidar_gap,
+                                                         origin_t - lidar_gap, end + lidar_gap)
+            else:
+                sources['lidar_front'] = Series([], lidar_gap, 'reference_unavailable')
         del trial['origin']
         for name, leg in trial['legs'].items():
             final_leg = leg
@@ -440,10 +515,18 @@ def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
             target = StraightReference.endpoint(name, trial['leg_m'])
             leg['target_along_mm'] = target
             leg['sources'] = {key: metrics(source, leg, target, key == 'amcl') for key, source in sources.items()}
+            if front:
+                source = sources['lidar_front']
+                front_metrics = leg['sources']['lidar_front']
+                front_metrics['along_coverage'] = front_metrics['coverage']
+                front_metrics['settled_coverage'] = (
+                    source.coverage(max(b, leg['stopped_through_host_s'] - 0.5), leg['stopped_through_host_s'])
+                    if leg['stopped_through_host_s'] is not None and leg['stopped_through_host_s'] > b
+                    else None)
             leg['differences'] = pair_metrics(sources, a, b)
         trial['completed'] = all(trial['legs'].get(name, {}).get('completed', False)
                                  for name in (('out',) if trial['outbound_only'] else ('out', 'back')))
-    return dict(schema_version=1, trials=trials,
+    report = dict(schema_version=1, trials=trials,
                 stationary_displacement=stationary_displacement(power_at, final_leg, initial_odom, amcl, walls),
                 method=dict(
                     clock='host monotonic seconds; F405 and LiDAR receive times; live AMCL receive minus reported age; replay AMCL matched host_s',
@@ -456,6 +539,18 @@ def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
                     scope='sensor estimates and inter-source disagreement; independently measured floor values are separate',
                 ))
 
+    if front:
+        report['stationary_displacement']['lidar_front'] = stationary_front(
+            power_at, final_leg, initial_front_pose, scans, front, mount, lidar_gap)
+        report['method']['lidar_front'] = dict(
+            **front.metadata(), rx_delay_s=lidar_front_rx_delay,
+            coordinates='registered transverse profile in first trial start-body axes; requires the same frame on later trials',
+            correction='F405 lateral and yaw with LiDAR mount XY/yaw; no F405 along input',
+            coverage='at least two disjoint bands with agreeing median shift; gaps use LiDAR series limits',
+            stationary='medians in the 0.5 s pre-power and final dwell windows, both in first trial start-body axes',
+        )
+    return report
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
@@ -466,6 +561,9 @@ def main(argv=None):
     parser.add_argument('--lidar-mount-xy', type=float, nargs=2, default=(0., 0.), metavar=('X_M', 'Y_M'))
     parser.add_argument('--lidar-mount-yaw-deg', type=float, help='override capture metadata')
     parser.add_argument('--amcl-gap-s', type=float, default=1.0, help='maximum AMCL interpolation and origin age in seconds (default: 1.0)')
+    parser.add_argument('--lidar-front-profile', help='registered transverse front-feature JSON profile; opt in to offline along matching')
+    parser.add_argument('--lidar-front-rx-delay-s', type=float, default=0.0,
+                        help='subtract a measured receive delay from raw scan host times for front matching')
     parser.add_argument('--output', help='write JSON here, creating parent directories')
     args = parser.parse_args(argv)
     try:
@@ -474,7 +572,9 @@ def main(argv=None):
         if args.lidar_mount_yaw_deg is not None and number(args.lidar_mount_yaw_deg) is None:
             raise ValueError('mount yaw must be finite')
         report = evaluate(args.drive, args.lidar, args.amcl, args.lidar_mount_xy, args.lidar_mount_yaw_deg,
-                          args.amcl_origin, amcl_gap=args.amcl_gap_s)
+                          args.amcl_origin, amcl_gap=args.amcl_gap_s,
+                          lidar_front_profile=args.lidar_front_profile,
+                          lidar_front_rx_delay=args.lidar_front_rx_delay_s)
         result = json.dumps(report, indent=2, allow_nan=False) + '\n'
         if args.output:
             path = Path(args.output)

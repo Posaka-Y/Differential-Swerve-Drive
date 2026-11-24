@@ -97,3 +97,73 @@ class TrajectoryEvaluateTest(unittest.TestCase):
             amcl_result = trial['legs']['out']['sources']['amcl']
             self.assertAlmostEqual(amcl_result['endpoint']['along_error_mm'], 10)
             self.assertAlmostEqual(amcl_result['p95_abs_lateral_mm'], 20)
+
+    def test_registered_front_only_reports_supported_along_displacement(self):
+        import base64
+        import struct
+
+        from lidar_front_profile import FrontProfile, register_profile
+        from trajectory_evaluate import front_scans
+
+        def scan(t, along=0, mode='front'):
+            ranges = []
+            for i in range(121):
+                angle = -.6 + .01 * i
+                if mode == 'front' or (mode == 'one_band' and angle > 0):
+                    depth = (4 - along) / math.cos(angle)
+                elif mode == 'side' and angle < 0:
+                    depth = -1 / math.sin(angle)
+                elif mode == 'conflict':
+                    depth = (4 - along - (.2 if angle < 0 else 0)) / math.cos(angle)
+                else:
+                    depth = -0.001
+                ranges.append(min(32767, round(1000 * depth)))
+            return dict(t=t, ranges_mm=base64.b64encode(struct.pack('<121h', *ranges)).decode())
+
+        def odom(t, epoch=1):
+            return dict(odom_rec=dict(id='0x304', received_monotonic_s=t, boot=1,
+                                      frame_epoch=epoch, config_revision=1,
+                                      value=dict(x_mm=2500, y_mm=0, yaw_deg=0, validity=7)))
+
+        with tempfile.TemporaryDirectory() as directory:
+            drive, lidar, profile = (Path(directory) / name for name in ('drive', 'lidar', 'profile'))
+            events = [
+                dict(event='auto_plan', t=0, outbound_only=True),
+                dict(event='straight_power_requested', t=0.7),
+                dict(event='auto_origin', t=1., x_m=0, y_m=0, yaw_deg=0),
+                dict(event='auto_trial_start', t=1., trial=0, leg_m=.5),
+                dict(event='auto_phase', t=1.1, phase='out'),
+                dict(event='auto_leg_end', t=1.7, leg='out'),
+                dict(event='straight_end', t=2.2, reason='done'),
+            ]
+            times = [.3, .4, .5, .6, .7, 1., 1.1, 1.2, 1.3, 1.4, 1.5, 1.7, 1.8, 1.9, 2., 2.1, 2.2]
+            drive.write_text('\n'.join(map(json.dumps, [*events, *(odom(t) for t in times)])))
+            scans = [dict(event='lidar_start', n_ranges=121, angle_min=-.6, angle_increment=.01,
+                          range_min=.03, range_max=20),
+                     *(scan(t) for t in times if t < 1),
+                     scan(1.1, .1), scan(1.2, .2, 'one_band'), scan(1.3, .2, 'side'),
+                     scan(1.4, .3, 'conflict'), scan(1.5, .4),
+                     *(scan(t, .49) for t in times if t >= 1.7)]
+            lidar.write_text('\n'.join(map(json.dumps, scans)))
+
+            registration = dict(version=1, source='synthetic stationary reference',
+                                range_m=[2., 5.], along_bounds_m=[-.1, .6])
+            bounds = FrontProfile('test', (2., 5.), (-.1, .6), (), .025, .07, 4)
+            registered = register_profile(front_scans(lidar, bounds, None, 0.), (.3, .6), (3.95, 4.05),
+                                          ((-.9, -.3), (.3, .9)), (0., 0.), registration)
+            profile.write_text(json.dumps(registered))
+            report = evaluate(drive, lidar=lidar, lidar_front_profile=profile)
+            leg = report['trials'][0]['legs']['out']
+            result = leg['sources']['lidar_front']
+            self.assertAlmostEqual(result['settled_endpoint']['along_mm'], 490, delta=1)
+            self.assertAlmostEqual(report['stationary_displacement']['lidar_front']['along_mm'], 490, delta=1)
+            self.assertIsNone(result['endpoint']['lateral_mm'])
+            self.assertIsNone(result['endpoint']['heading_deg'])
+            self.assertEqual(result['coverage']['invalid_sample_count'], 3)
+            self.assertEqual([r['reason'] for r in result['coverage']['intervals']], ['invalid', 'missing'])
+            self.assertGreater(leg['differences']['f405_minus_lidar_front']['along_mm']['mean_signed'], 2000)
+            self.assertNotIn('lidar_front', evaluate(drive, lidar=lidar)['trials'][0]['legs']['out']['sources'])
+
+            registered['bands'][0] = [[3, -0.9], [4, -0.8], [5, -0.7], [6, -0.6]]
+            with self.assertRaisesRegex(ValueError, 'transverse'):
+                FrontProfile.from_json(registered)
