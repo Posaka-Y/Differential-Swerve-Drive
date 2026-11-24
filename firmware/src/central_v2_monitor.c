@@ -241,6 +241,9 @@ typedef struct {
 /* CAN IRQs share a priority and serialize writes. Main consumes the queue. */
 static received_frame_t rx_queue[RX_QUEUE_SIZE];
 static volatile uint32_t rx_write, rx_read, rx_frames, rx_overrun, rx_queue_lost;
+#ifdef CENTRAL_V2_RC_BENCH
+static volatile bool forward_odom_counts;
+#endif
 
 #ifdef CENTRAL_V2_LED_INDICATOR
 static bool sensor_bus_ready;
@@ -277,7 +280,8 @@ static void receive_irq(fdcan_bus_t bus, FDCAN_GlobalTypeDef *regs)
         }
 #endif
 #ifdef CENTRAL_V2_RC_BENCH
-        if (bus == FDCAN_BUS_CENTRAL_V2_UPPER && frame->id != 0x304U) continue;
+        if (bus == FDCAN_BUS_CENTRAL_V2_UPPER && frame->id != 0x304U &&
+            !(forward_odom_counts && frame->id == 0x344U)) continue;
 #endif
         ++rx_frames;
         if (room) {
@@ -368,6 +372,7 @@ static void stop_bus(FDCAN_GlobalTypeDef *regs, IRQn_Type irq)
 static void stop_monitor(monitor_t *monitor)
 {
 #ifdef CENTRAL_V2_RC_BENCH
+    forward_odom_counts = false;
     coil_end(COIL_CANCELLED);
 #endif
 #ifdef CENTRAL_V2_DRIVE_BENCH_UNIT
@@ -408,9 +413,14 @@ static bool start_bus(bool odom)
     return true;
 }
 
-static void select_monitor(monitor_t *monitor, monitor_mode_t mode, uint32_t now)
+static void select_monitor(monitor_t *monitor, monitor_mode_t mode, uint32_t now, bool odom_counts)
 {
     stop_monitor(monitor);
+#ifdef CENTRAL_V2_RC_BENCH
+    forward_odom_counts = odom_counts;
+#else
+    (void)odom_counts;
+#endif
     monitor->mode = mode;
     rx_write = rx_read = rx_frames = rx_overrun = rx_queue_lost = 0;
     monitor->usb_frames = 0;
@@ -650,10 +660,17 @@ static void handle_command(monitor_t *monitor, const char *line, uint32_t now)
 #else
     uint32_t sequence;
 #ifndef CENTRAL_V2_DRIVE_BENCH_UNIT
-    if (strncmp(line, "both ", 5) == 0 && parse_sequence(line + 5, &sequence) &&
+    const bool odom_counts =
+#ifdef CENTRAL_V2_RC_BENCH
+        strncmp(line, "both-raw ", 9) == 0;
+#else
+        false;
+#endif
+    if ((odom_counts || strncmp(line, "both ", 5) == 0) &&
+        parse_sequence(line + (odom_counts ? 9 : 5), &sequence) &&
         sequence >= monitor->drive_sequence) {
         monitor->drive_sequence = sequence;
-        select_monitor(monitor, MONITOR_BOTH, now);
+        select_monitor(monitor, MONITOR_BOTH, now, odom_counts);
         monitor->binary = true;
         return;
     }
@@ -667,12 +684,12 @@ static void handle_command(monitor_t *monitor, const char *line, uint32_t now)
     }
 #endif
     if (strcmp(line, "odom") == 0 || strcmp(line, "odom-bin") == 0) {
-        select_monitor(monitor, MONITOR_ODOM, now);
+        select_monitor(monitor, MONITOR_ODOM, now, false);
         monitor->binary = strcmp(line, "odom-bin") == 0;
     } else if (strncmp(line, "drive ", 6) == 0 && parse_sequence(line + 6, &sequence) &&
                sequence >= monitor->drive_sequence) {
         monitor->drive_sequence = sequence;
-        select_monitor(monitor, MONITOR_DRIVE, now);
+        select_monitor(monitor, MONITOR_DRIVE, now, false);
         return;
     }
     if (strcmp(line, "odom") == 0 || strcmp(line, "odom-bin") == 0) return;
