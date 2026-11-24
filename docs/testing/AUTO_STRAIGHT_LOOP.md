@@ -220,6 +220,9 @@ python3 tools/linux/straight_fusion_replay.py "$drive_log" --output "$result"
 `--auto-align-only` は右壁モードと組み合わせる。平行と前進用の舵姿勢を再確認したら
 励磁を切る。直進距離は計測しない。現地で車体周囲の旋回範囲を確認し、監視しながら
 Optionsで開始する。
+コースで記録した始点の右壁法線へ合わせる場合は、`--auto-align-only` に
+`--right-wall-target-normal-deg` でその角度を指定する。省略時の目標は−90°。
+ゼロ速度で舵を戻した後も同じ目標で再照合する。
 
 ### 100 rpmまでの直動試験
 

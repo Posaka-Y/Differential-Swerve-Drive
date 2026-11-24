@@ -571,6 +571,8 @@ def main():
                    help='Align to the right wall before each trial; measured swept radius plus margin from the LiDAR, in m')
     p.add_argument('--right-wall-align-deg', type=float, default=0.6,
                    help='Accepted right-wall alignment error in degrees (0.3–1.0)')
+    p.add_argument('--right-wall-target-normal-deg', type=float,
+                   help='Surveyed right-wall normal for --auto-align-only (default -90 degrees)')
     p.add_argument('--right-wall-restore-m', type=float, default=0.05,
                    help='Approach from the initial right-wall distance that triggers a left retreat (m)')
     p.add_argument('--guard-udp',type=int,help='UDP port of lidar_wall_capture.py --guard-udp (required with --auto-plan)')
@@ -605,6 +607,9 @@ def main():
         p.error('--auto-position-right requires --auto-plan, a wheel cap of 10 rpm or less, and a stop distance of at least 0.35 m')
     if a.auto_align_only and (a.auto_right_wall is None or a.auto_stop_after_out):
         p.error('--auto-align-only requires --auto-right-wall without an outbound maneuver')
+    if a.right_wall_target_normal_deg is not None and (
+            not a.auto_align_only or not -105 <= a.right_wall_target_normal_deg <= -75):
+        p.error('--right-wall-target-normal-deg requires --auto-align-only and a value in [-105, -75]')
     if a.auto_stop_after_out and (not a.auto_plan or a.auto_position_right
                                   or a.auto_return_log or a.auto_right_wall is not None):
         p.error('--auto-stop-after-out requires a straight plan without another maneuver')
@@ -697,7 +702,9 @@ def main():
                       leg_timeout_margin_s=a.auto_leg_timeout_margin_s,
                       right_wall_rotation_clear_m=a.auto_right_wall,
                       right_wall_restore_m=a.right_wall_restore_m,
-                      right_wall_align_deg=a.right_wall_align_deg)
+                      right_wall_align_deg=a.right_wall_align_deg,
+                      right_wall_target_normal_deg=(-90.0 if a.right_wall_target_normal_deg is None
+                                                    else a.right_wall_target_normal_deg))
         if a.auto_position_right:
             limits.min_leg_m = .03       # LiDAR-measured sideways correction, 3-20 cm (ODOM is exact for slow moves)
             limits.overrun_m = .025
@@ -789,7 +796,8 @@ def main():
                 test_event('auto_plan', path=a.auto_plan, plan=auto_straight.plan, front_stop_m=a.front_stop_m,
                            guard_udp=a.guard_udp, control_sha256=controller_fingerprint(), drive_tag=a.tag,
                            wheel_cap_rpm=a.central_v2_wheel_rpm, leg_timeout_margin_s=a.auto_leg_timeout_margin_s, wall_approach_m=a.wall_approach_m,
-                           outbound_only=a.auto_stop_after_out, alignment_only=a.auto_align_only)
+                           outbound_only=a.auto_stop_after_out, alignment_only=a.auto_align_only,
+                           right_wall_target_normal_deg=a.right_wall_target_normal_deg)
             auto_test_fault = False
             try:
                 if operator_session:

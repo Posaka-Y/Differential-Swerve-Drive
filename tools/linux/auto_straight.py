@@ -82,6 +82,7 @@ class Limits:
     right_wall_restore_m: float = 0.05
     right_wall_align_deg: float = 0.6
     stop_lead_m: float = 0.005   # command zero this far before the target (decel < 2 mm at 40 rpm)
+    right_wall_target_normal_deg: float = -90.0
 
 
 def validate_wall_profile(profile, leg_m, *, key='right_wall_profile_m', bounds=(0.3, 6.0)):
@@ -535,7 +536,7 @@ class AutoStraight:
             self._wall_gap(tick)
             return replace(neutral, deadman=True), 0.0     # wheels at zero until the wall is back
         self.wall_gap_since = None
-        error = (normal + 270) % 360 - 180  # right wall normal target: -90 degrees
+        error = math.remainder(normal - self.lim.right_wall_target_normal_deg, 360.0)
         if abs(error) > 12:
             raise GuardStop('right wall angle is outside alignment range')
         if self.wall_maneuver_origin is None:
@@ -759,7 +760,7 @@ class AutoStraight:
                 normal = lidar.get('right_wall_normal_deg')
                 if normal is None or not math.isfinite(normal):
                     raise GuardStop('right reference wall unavailable after forward steering setup')
-                error = (normal + 270) % 360 - 180
+                error = math.remainder(normal - self.lim.right_wall_target_normal_deg, 360.0)
                 if abs(error) > self.lim.right_wall_align_deg:
                     if self.wall_align_retries >= 1:
                         raise GuardStop('right wall alignment shifted after forward steering setup')

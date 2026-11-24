@@ -593,6 +593,26 @@ class RightWallTest(unittest.TestCase):
 
 
 class ForwardWallSequenceTest(unittest.TestCase):
+    def test_surveyed_normal_aligns_left_and_rechecks_after_forward_setup(self):
+        sim = Sim(right_wall_rotation_clear_m=.65, right_wall_align_deg=.3,
+                  right_wall_target_normal_deg=-92.6)
+        run = sim.auto
+        run.prepare_forward = run.alignment_only = True
+
+        def tick(t, normal):
+            guard = dict(t=t, wall0_d_m=1.65, right_wall_normal_deg=normal,
+                         forward_clear_m=2., rotation_clear_m=1.5)
+            return run.update(t, Snap(), sim.pose(), guard, True, True, steer_deg=(0., 0., 0.))
+
+        for t in (0., .1, .3, .35):
+            tick(t, -92.0)
+        snap, rpm = tick(.55, -92.0)
+        self.assertEqual(snap.right_x, -1.0)
+        self.assertGreater(rpm, 0)
+        for t in (.6, 1.1, 1.2, 1.4):
+            tick(t, -92.55)
+        self.assertEqual(tick(3.5, -92.55), 'done')
+
     def test_steer_spin_steer_recheck_precedes_origin(self):
         sim = Sim(right_wall_rotation_clear_m=.6)
         run = sim.auto
