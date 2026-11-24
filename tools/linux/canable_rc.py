@@ -133,6 +133,19 @@ class StraightTravelRamp:
         self.wheel_rpm = 0.0
         self.direction = 0
 
+    def follow(self, demand):
+        """Track angled travel so returning the stick to straight keeps the current speed.
+
+        Steering must still settle before the speed rises again, but the drive is not
+        cut to zero mid-motion just because the angled request ended.
+        """
+        if demand == 0:
+            self.reset()
+            return
+        self.alignment = StartSteeringAlignment()
+        self.direction = 1 if demand > 0 else -1
+        self.wheel_rpm = abs(demand)
+
     def update(self, tick, dt, demand, steer_deg):
         if demand == 0:
             self.reset()
@@ -144,7 +157,9 @@ class StraightTravelRamp:
         if not self.alignment.done:
             self.alignment.update(tick, steer_deg, deadman=True, neutral=True)
             if not self.alignment.done:
-                return 0.0
+                # From standstill wait at zero; when already moving, hold (never raise) the speed.
+                self.wheel_rpm = min(self.wheel_rpm, abs(demand))
+                return direction * self.wheel_rpm if self.wheel_rpm else 0.0
         self.wheel_rpm = min(abs(demand), self.wheel_rpm + 400.0 * dt)
         return direction * self.wheel_rpm
 
@@ -1132,7 +1147,7 @@ def main():
                                 if a.central_v2_wheel_rpm > 600 and not top_speed:
                                     wheel, angle = high_speed_parallel_input(wheel, angle, feedback[3:], targets)
                                 if angled_request:
-                                    travel_ramp.reset()
+                                    travel_ramp.follow(wheel)
                                 else:
                                     wheel = travel_ramp.update(tick, dt, wheel, feedback[:3])
                                     if not travel_ramp.alignment.done:

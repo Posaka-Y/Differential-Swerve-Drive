@@ -117,6 +117,20 @@ class RcTest(unittest.TestCase):
   self.assertEqual(ramp.update(.84, .02, 0, [0, 0, 0]), 0)
   self.assertFalse(ramp.alignment.done)
 
+ def test_straightening_from_angled_travel_keeps_speed_until_aligned(self):
+  ramp = StraightTravelRamp()
+  ramp.follow(500)
+  # Steering still turning back to straight: hold 500 rpm instead of cutting to zero.
+  self.assertEqual(ramp.update(0, .02, 600, [20, 20, 20]), 500)
+  self.assertEqual(ramp.update(.02, .02, 300, [10, 10, 10]), 300)
+  self.assertEqual(ramp.update(.04, .02, 600, [0, 0, 0]), 300)
+  self.assertEqual(ramp.update(.20, .02, 600, [0, 0, 0]), 308)
+  # Reversing while angled still restarts from zero after alignment.
+  ramp.follow(400)
+  self.assertEqual(ramp.update(.22, .02, -400, [0, 0, 0]), 0)
+  ramp.follow(0)
+  self.assertEqual(ramp.wheel_rpm, 0)
+
  def test_high_speed_steering_waits_for_drive_and_measurement_to_slow(self):
   fast = [[0, 0, 0, 700]] * 3
   slow = [[0, 0, 0, 590]] * 3
