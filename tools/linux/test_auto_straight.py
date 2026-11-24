@@ -577,6 +577,38 @@ class LocalReturnTest(unittest.TestCase):
         with self.assertRaises(GuardStop):
             far.update(0, Snap(), sim.pose(), dict(t=0, wall0_d_m=1.5), True, True)
 
+    def test_fast_return_slows_to_ten_rpm_without_reaccelerating_near_origin(self):
+        sim = Sim()
+        sim.plan['trials'][0]['wheel_rpm'] = 40
+        sim.s = 2.4
+        ref = LocalReference(.1, .2, 90, sim.pose().generation, None)
+        auto = AutoReturn(sim.plan, sim.lim, ref, lambda *_a, **_k: None)
+
+        def update(t, remaining):
+            sim.s = remaining
+            return auto.update(t, Snap(), sim.pose(), dict(t=t, wall0_d_m=1.5), True, True)
+
+        self.assertEqual(update(1, 2.4)[1], 0)
+        self.assertEqual(update(3, 2.4)[1], 0)
+        self.assertEqual(update(3.2, 2.4)[1], 40)
+        self.assertLess(auto.return_timeout_s, 1.6 * 2.4 / (10 / 1.1 * 2 * math.pi * WHEEL_RADIUS_M / 60) + 10)
+        self.assertAlmostEqual(update(15, .45)[1], 25)
+        self.assertAlmostEqual(update(15.1, .46)[1], 25)
+        self.assertEqual(update(19, .28)[1], 10)
+        self.assertEqual(update(25, .003)[1], 0)
+        self.assertEqual(update(26.1, .003), 'done')
+
+    def test_wall_referenced_return_keeps_the_short_range_speed(self):
+        sim = Sim()
+        sim.plan['trials'][0]['wheel_rpm'] = 40
+        sim.s = .39
+        ref = LocalReference(.1, .2, 90, sim.pose().generation, -90)
+        auto = AutoReturn(sim.plan, sim.lim, ref, lambda *_a, **_k: None)
+        for t in (1, 3, 3.2):
+            result = auto.update(t, Snap(), sim.pose(), dict(t=t, wall0_d_m=1.5,
+                                 right_wall_normal_deg=-90), True, True)
+        self.assertEqual(result[1], 10)
+
 
 if __name__ == '__main__':
     unittest.main()

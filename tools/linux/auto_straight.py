@@ -40,6 +40,10 @@ RETURN_REALIGN_ALONG_M = 0.025
 RETURN_REALIGN_TARGET_M = 0.008
 RETURN_REALIGN_TOLERANCE_M = 0.012
 RETURN_REALIGN_TIMEOUT_S = 12.0
+RETURN_MAX_RPM = 40.0
+RETURN_APPROACH_RPM = 10.0
+RETURN_BRAKE_M = 0.60
+RETURN_APPROACH_M = 0.30
 
 
 def controller_fingerprint():
@@ -739,7 +743,11 @@ class AutoReturn(AutoStraight):
         super().__init__(plan, limits, set_hold, event)
         self.reference = reference
         self.estimate = None
-        self.rpm = float(self.trial['wheel_rpm'])
+        self.cruise_rpm = float(self.trial['wheel_rpm'])
+        self.approach_rpm = min(self.cruise_rpm, RETURN_APPROACH_RPM)
+        if reference.wall_normal_deg is not None:
+            self.cruise_rpm = self.approach_rpm
+        self.remaining_m = None
         self.start_x = None
         self.return_timeout_s = 30.0
 
@@ -796,10 +804,15 @@ class AutoReturn(AutoStraight):
                 return neutral, 0.0
             h = self.trial['hold']        # hold the start heading while reversing (stationary here)
             self.set_hold(h['kp'], h['ki'], h['max_ratio'], h['tau_s'])
-            self.event('return_start', x_m=x, y_m=y, yaw_deg=yaw)
             self.leg_m = max(0.0, x)
-            speed = self.rpm / 1.1 * 2 * math.pi * WHEEL_RADIUS_M / 60
-            self.return_timeout_s = max(30.0, 1.6 * self.leg_m / speed + 10.0)
+            self.remaining_m = self.leg_m
+            self.event('return_start', x_m=x, y_m=y, yaw_deg=yaw,
+                       cruise_rpm=self.cruise_rpm, approach_rpm=self.approach_rpm)
+            brake_m = min(self.leg_m, RETURN_BRAKE_M)
+            mps_per_rpm = 2 * math.pi * WHEEL_RADIUS_M / (60 * 1.1)
+            travel_s = ((self.leg_m - brake_m) / self.cruise_rpm +
+                        brake_m / self.approach_rpm) / mps_per_rpm
+            self.return_timeout_s = max(30.0, 1.6 * travel_s + 10.0)
             self._start_leg('back', tick)
         if self.phase == 'back':
             if tick - self.since > self.return_timeout_s:
@@ -809,7 +822,11 @@ class AutoReturn(AutoStraight):
                 return neutral, 0.0
             if tick - self.since < 0.15:
                 return replace(neutral, deadman=True), 0.0
-            return self._drive(neutral, +1.0), self.rpm
+            self.remaining_m = min(self.remaining_m, x)
+            fraction = max(0.0, min(1.0, (self.remaining_m - RETURN_APPROACH_M)
+                                    / (RETURN_BRAKE_M - RETURN_APPROACH_M)))
+            rpm = self.approach_rpm + fraction * (self.cruise_rpm - self.approach_rpm)
+            return self._drive(neutral, +1.0), rpm
         if tick - self.leg_started > self.return_timeout_s + 5:
             raise GuardStop('return did not settle before the deadline')
         if not stationary:

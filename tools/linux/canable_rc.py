@@ -23,7 +23,8 @@ from can.interfaces.slcan import slcanBus
 from dualsense_control import ControlConfig, DualSenseMapper, DualSenseReader, response_curve
 from rc_timing import TimingTrace, TimedLog, AsyncWriter
 from odom_feedback import OdomFeed, YawFeedback
-from auto_straight import AutoReturn, AutoStraight, GuardStop, Limits, controller_fingerprint, load_plan
+from auto_straight import (AutoReturn, AutoStraight, GuardStop, Limits, RETURN_APPROACH_RPM,
+                           RETURN_MAX_RPM, controller_fingerprint, load_plan)
 from float_profile import FloatProfile, load_profile
 from local_pose import load_reference
 import socket
@@ -608,8 +609,8 @@ def main():
                                   or a.auto_return_log or a.auto_right_wall is not None):
         p.error('--auto-stop-after-out requires a straight plan without another maneuver')
     if a.auto_return_log and (not a.auto_plan or a.auto_position_right or a.auto_right_wall is not None
-                              or not 5 <= a.central_v2_wheel_rpm <= 10):
-        p.error('--auto-return-log requires --auto-plan, 5–10 rpm, and no other automatic maneuver')
+                              or not 5 <= a.central_v2_wheel_rpm <= RETURN_MAX_RPM):
+        p.error(f'--auto-return-log requires --auto-plan, 5–{RETURN_MAX_RPM:g} rpm, and no other automatic maneuver')
     if a.auto_right_wall is not None and (
             not a.auto_plan or a.auto_position_right or not 5 <= a.central_v2_wheel_rpm <= 10
             or not 0.30 <= a.auto_right_wall <= 2 or not 0.02 <= a.right_wall_restore_m <= 0.08
@@ -659,6 +660,7 @@ def main():
         p.error(f'--central-v2-wheel-rpm must be in (0, {wheel_cap_max}]')
     high_speed_manual = manual and a.central_v2_wheel_rpm > 40
     extended_straight = bool(straight_plan) and a.central_v2_wheel_rpm > 40
+    fast_return = a.auto_return_log is not None and a.central_v2_wheel_rpm > RETURN_APPROACH_RPM
     fast_forward = HighSpeedForwardRamp() if manual and a.central_v2_wheel_rpm > 600 else None
     top_speed = TopSpeedRun() if a.manual_top_speed else None
     initial_steering = StartSteeringAlignment() if manual else None
@@ -1191,6 +1193,8 @@ def main():
                             targets = limit_wheel_targets(targets, spin_cap if mode == "spin" else WHEEL_MAX_RPM * speed_scale)
                         if extended_straight:
                             targets = limit_wheel_targets(targets, a.central_v2_wheel_rpm)
+                        if fast_return and auto_rpm > 0:
+                            targets = limit_wheel_targets(targets, auto_rpm)
                         wire_targets=[[row[0]+offsets[i],row[1],row[2],
                                        0.0 if wall_motion == 'forward_setup' else row[3]*wheel_sign[i]]
                                       for i,row in enumerate(targets)]
