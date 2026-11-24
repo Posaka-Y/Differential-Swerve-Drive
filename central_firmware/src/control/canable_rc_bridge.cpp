@@ -328,13 +328,22 @@ void rc_yaw_sign_update(void *context,uint32_t now_ms,float applied_rpm,float sl
 }
 void rc_yaw_hold_release(void *context){release_heading_hold(&static_cast<RcYawFeedback*>(context)->hold);}
 // diag[0]=active [1]=target_deg [2]=error_deg [3]=rate_rad_s
-float rc_yaw_hold(void *context,uint32_t now_ms,float dt,float travel_rpm,uint32_t valid,float yaw_deg,
-                  float rate_deg_s,uint64_t boot,uint32_t epoch,uint32_t config,float diag[4]){
+static float yaw_hold(void *context,uint32_t now_ms,float dt,float travel_rpm,uint32_t valid,float yaw_deg,
+                      float rate_deg_s,uint64_t boot,uint32_t epoch,uint32_t config,float diag[4],
+                      const float *target_deg){
     auto &y=*static_cast<RcYawFeedback*>(context);
     const float out=step_heading_hold(y.config,&y.hold,now_ms,dt,travel_rpm,
-                                      make_pose(valid,yaw_deg,rate_deg_s,boot,epoch,config),current_sign(y));
+                                      make_pose(valid,yaw_deg,rate_deg_s,boot,epoch,config),current_sign(y),target_deg);
     diag[0]=y.hold.active;diag[1]=y.hold.has_target?y.hold.target_deg:NAN;diag[2]=y.hold.error_deg;diag[3]=y.hold.rate_rad_s;
     return out;
+}
+float rc_yaw_hold(void *context,uint32_t now_ms,float dt,float travel_rpm,uint32_t valid,float yaw_deg,
+                  float rate_deg_s,uint64_t boot,uint32_t epoch,uint32_t config,float diag[4]){
+    return yaw_hold(context,now_ms,dt,travel_rpm,valid,yaw_deg,rate_deg_s,boot,epoch,config,diag,nullptr);
+}
+float rc_yaw_hold_target(void *context,uint32_t now_ms,float dt,float travel_rpm,uint32_t valid,float yaw_deg,
+                         float rate_deg_s,uint64_t boot,uint32_t epoch,uint32_t config,float diag[4],float target_deg){
+    return yaw_hold(context,now_ms,dt,travel_rpm,valid,yaw_deg,rate_deg_s,boot,epoch,config,diag,&target_deg);
 }
 // diag[0]=active [1]=measured_rpm [2]=correction_rpm
 float rc_yaw_spin(void *context,float dt,float reference_rpm,float slowest_rpm,uint32_t valid,float rate_deg_s,float diag[3]){

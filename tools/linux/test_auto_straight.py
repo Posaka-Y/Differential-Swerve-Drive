@@ -78,6 +78,35 @@ class Sim:
 
 
 class AutoStraightTest(unittest.TestCase):
+    def test_surveyed_course_keeps_one_heading_and_corrects_both_axes(self):
+        trial = dict(PLAN['trials'][0], wheel_rpm=10, lateral_kp_deg_per_m=100,
+                     right_wall_profile_m=[[0, 1.45], [0.8, 1.37]],
+                     right_wall_normal_profile_deg=[[0, -92], [0.8, -90]])
+        sim = Sim(dict(dwell_s=2, trials=[trial], repeat=2))
+        course = sim.auto.course
+        start_wall = dict(t=1.0, right_wall_normal_deg=-92.4, wall0_d_m=1.45)
+        course.start(sim.pose(), start_wall, 0.6)
+        sim.auto.origin = course.origin
+        reference_yaw = course.origin[2]
+        self.assertAlmostEqual(reference_yaw, 89.6)
+        sim.s = 0.4
+        along = course.offset(sim.pose())[0]
+        wall = dict(t=1.025, right_wall_normal_deg=-92 + 2 * along / 0.8 - 1.0,
+                    wall0_d_m=1.45 - 0.1 * along + 0.040)
+        for i in range(1, 61):
+            wall['t'] = 1.0 + i * 0.025
+            course.update(sim.pose(), wall, sim.lim)
+        self.assertAlmostEqual(course.offset(sim.pose())[1], 0.040, delta=0.001)
+        self.assertAlmostEqual(course.offset(sim.pose())[2], 1.0, delta=0.02)
+        self.assertEqual(sim.auto.lateral_steer_deg(sim.pose(), 1, wall), -3)
+        sim.auto.k = 1
+        self.assertAlmostEqual(sim.auto.lateral_steer_deg(sim.pose(), -1, wall), 3, delta=0.1)
+        self.assertEqual(course.origin[2], reference_yaw)
+        with self.assertRaisesRegex(GuardStop, 'disagrees with course estimate'):
+            course.update(sim.pose(), dict(wall, t=2.525, right_wall_normal_deg=-100), sim.lim)
+        with self.assertRaisesRegex(GuardStop, 'start differs from surveyed course'):
+            course.start_error(dict(start_wall, right_wall_normal_deg=-94), 0.6)
+
     def test_wall_profile_uses_position_and_reverses_steering(self):
         trial = dict(PLAN['trials'][0], wheel_rpm=10, lateral_kp_deg_per_m=100,
                      right_wall_profile_m=[[0, 1.45], [0.8, 1.37]])

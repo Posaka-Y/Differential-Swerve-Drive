@@ -36,6 +36,22 @@ class CentralRecordsTest(unittest.TestCase):
 
 
 class LowSpeedHeadingHoldTest(unittest.TestCase):
+    def test_fixed_target_survives_stop_and_reverse(self):
+        feedback = YawFeedback(-1, low_speed_hold=True)
+        feed = OdomFeed('unused')
+        try:
+            feed_pose(feed, 1, 10.0, 3.0, 0)
+            feedback.hold(10.0, .01, 15, feed.latest(10.0), target_deg=1.5)
+            self.assertEqual(feedback.hold_last['error_deg'], -1.5)
+            feedback.hold(10.1, .01, 0, None, target_deg=1.5)
+            feedback.hold(11.1, .01, 0, None, target_deg=1.5)
+            feed_pose(feed, 2, 11.2, 2.0, 0)
+            feedback.hold(11.2, .01, -15, feed.latest(11.2), target_deg=1.5)
+            self.assertEqual(feedback.hold_last['target_deg'], 1.5)
+            self.assertEqual(feedback.hold_last['error_deg'], -0.5)
+        finally:
+            feedback.close()
+
     def test_corrects_both_travel_directions_with_bounded_yaw(self):
         for travel in (18.0, -18.0):
             feedback = YawFeedback(-1, low_speed_hold=True)

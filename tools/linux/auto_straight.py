@@ -32,6 +32,8 @@ MAX_LEG_M = 5.5               # plain straight legs on the 6 m course (cut to Li
 WALL_PROFILE_MAX_RPM = 20.0
 WALL_PROFILE_MAX_STEER_DEG = 3.0
 WALL_PROFILE_START_TOLERANCE_M = 0.03
+COURSE_YAW_INNOVATION_DEG = 3.0
+COURSE_OBSERVATION_TAU_S = 0.35
 
 
 def controller_fingerprint():
@@ -70,24 +72,24 @@ class Limits:
     stop_lead_m: float = 0.005   # command zero this far before the target (decel < 2 mm at 40 rpm)
 
 
-def validate_wall_profile(profile, leg_m):
-    """Validate [forward position m, right-wall distance m] from a surveyed line."""
+def validate_wall_profile(profile, leg_m, *, key='right_wall_profile_m', bounds=(0.3, 6.0)):
+    """Validate a sampled right-wall observation along the surveyed straight line."""
     if not isinstance(profile, list) or len(profile) < 2:
-        raise ValueError('right_wall_profile_m requires at least two points')
+        raise ValueError(f'{key} requires at least two points')
     previous = -1.0
     for point in profile:
         if not isinstance(point, list) or len(point) != 2 or not all(
                 type(v) in (int, float) and math.isfinite(v) for v in point):
-            raise ValueError('right_wall_profile_m points must be finite [along_m, distance_m] pairs')
-        along, distance = point
-        if not previous < along <= MAX_LEG_M or not 0.3 <= distance <= 6.0:
-            raise ValueError('right_wall_profile_m positions must increase and distances must be within [0.3, 6] m')
+            raise ValueError(f'{key} points must be finite [along_m, value] pairs')
+        along, value = point
+        if not previous < along <= MAX_LEG_M or not bounds[0] <= value <= bounds[1]:
+            raise ValueError(f'{key} positions must increase and values must be within {bounds}')
         previous = along
     if profile[0][0] != 0 or previous < leg_m:
-        raise ValueError('right_wall_profile_m must cover the leg starting at 0 m')
+        raise ValueError(f'{key} must cover the leg starting at 0 m')
 
 
-def wall_profile_distance(profile, along):
+def wall_profile_value(profile, along):
     index = bisect_right(profile, along, key=lambda point: point[0])
     if index == 0 or index == len(profile):
         return profile[0 if index == 0 else -1][1]
@@ -104,6 +106,57 @@ def right_wall_distance(lidar):
             abs(math.remainder(normal + 90.0, 360.0)) > 15.0):
         raise GuardStop('right wall unavailable for lateral correction')
     return distance
+
+
+class WallCourse:
+    """Fixed course frame and slow LiDAR corrections to the continuous F405 pose."""
+
+    def __init__(self, distance_profile, normal_profile):
+        self.distance_profile = distance_profile
+        self.normal_profile = normal_profile
+        self.origin = None
+        self.scan_at = None
+        self.lateral_bias_m = 0.0
+        self.yaw_bias_deg = 0.0
+
+    def observe(self, along, lidar):
+        distance = right_wall_distance(lidar or {})
+        normal = wall_profile_value(self.normal_profile, along)
+        lateral = (distance - wall_profile_value(self.distance_profile, along)) / -math.sin(math.radians(normal))
+        return lateral, math.remainder(normal - lidar['right_wall_normal_deg'], 360.0)
+
+    def start_error(self, lidar, yaw_tolerance_deg):
+        lateral, yaw = self.observe(0.0, lidar)
+        if abs(lateral) > WALL_PROFILE_START_TOLERANCE_M or abs(yaw) > yaw_tolerance_deg:
+            raise GuardStop(f'start differs from surveyed course: lateral {lateral:.3f} m, yaw {yaw:.2f} deg')
+        return lateral, yaw
+
+    def start(self, pose, lidar, yaw_tolerance_deg):
+        lateral, yaw = self.start_error(lidar, yaw_tolerance_deg)
+        self.origin = (pose.x_mm / 1000, pose.y_mm / 1000, pose.yaw_deg - yaw)
+        self.lateral_bias_m = lateral
+        self.scan_at = lidar['t']
+        return lateral, yaw
+
+    def offset(self, pose):
+        along, lateral, yaw = body_offset(self.origin, pose)
+        return along, lateral + self.lateral_bias_m, math.remainder(yaw + self.yaw_bias_deg, 360.0)
+
+    def update(self, pose, lidar, limits):
+        if lidar['t'] <= self.scan_at:
+            return
+        along, lateral, yaw = self.offset(pose)
+        measured_lateral, measured_yaw = self.observe(along, lidar)
+        yaw_delta = math.remainder(measured_yaw - yaw, 360.0)
+        if abs(yaw_delta) > COURSE_YAW_INNOVATION_DEG:
+            raise GuardStop(f'right wall heading disagrees with course estimate by {yaw_delta:.2f} deg')
+        if abs(measured_lateral) > limits.lateral_m:
+            raise GuardStop(f'LiDAR lateral deviation {measured_lateral:.3f} m')
+        dt = min(lidar['t'] - self.scan_at, limits.lidar_stale_s)
+        weight = -math.expm1(-dt / COURSE_OBSERVATION_TAU_S)
+        self.lateral_bias_m += weight * (measured_lateral - lateral)
+        self.yaw_bias_deg += weight * yaw_delta
+        self.scan_at = lidar['t']
 
 
 def load_plan(path, limits):
@@ -127,6 +180,11 @@ def load_plan(path, limits):
             validate_wall_profile(t['right_wall_profile_m'], leg)
             if not 0 < lateral_kp or rpm > WALL_PROFILE_MAX_RPM or limits.right_wall_rotation_clear_m is not None:
                 raise ValueError('right-wall profile requires positive lateral gain, at most 20 rpm, and a straight-only plan')
+        if 'right_wall_normal_profile_deg' in t:
+            if 'right_wall_profile_m' not in t:
+                raise ValueError('right-wall normal profile requires a surveyed distance profile')
+            validate_wall_profile(t['right_wall_normal_profile_deg'], leg,
+                                  key='right_wall_normal_profile_deg', bounds=(-105.0, -75.0))
         h = t.get('hold') or {}
         for key in ('kp', 'ki', 'max_ratio', 'tau_s'):
             if not isinstance(h.get(key), (int, float)):
@@ -141,6 +199,11 @@ def load_plan(path, limits):
         if ff is not None and (isinstance(ff, bool) or not isinstance(ff, (int, float)) or abs(ff) > 0.15):
             raise ValueError(f'trial {k}: hold.ff_init must be within +-0.15')
         t.setdefault('name', f'trial{k}')
+    course = next((t for t in trials if 'right_wall_normal_profile_deg' in t), None)
+    if course is not None and any(
+            t.get(key) != course[key] for t in trials
+            for key in ('right_wall_profile_m', 'right_wall_normal_profile_deg')):
+        raise ValueError('all trials in a surveyed-course session must share the same right-wall profiles')
     repeat = plan.pop('repeat', 1)
     if type(repeat) is not int or not 1 <= repeat <= 10:
         raise ValueError('plan repeat must be an integer in [1, 10]')
@@ -180,6 +243,9 @@ class AutoStraight:
         self.phase = 'wait_armed'
         self.since = None
         self.origin = None
+        first = plan['trials'][0]
+        self.course = (WallCourse(first['right_wall_profile_m'], first['right_wall_normal_profile_deg'])
+                       if 'right_wall_normal_profile_deg' in first else None)
         self.leg_m = None
         self.leg_started = None
         self.wall_d0 = None
@@ -279,16 +345,21 @@ class AutoStraight:
         kp = self.trial.get('lateral_kp_deg_per_m', 0.0)
         if kp == 0.0:
             return 0.0
+        if self.course is not None:
+            _, lateral, yaw = self.course.offset(pose)
+            steer = -yaw - direction * kp * lateral
+            return max(-WALL_PROFILE_MAX_STEER_DEG, min(WALL_PROFILE_MAX_STEER_DEG, steer))
         along, lateral, _ = body_offset(self.origin, pose)
         cap = 6.0
         profile = self.trial.get('right_wall_profile_m')
         if profile is not None:
-            lateral = right_wall_distance(lidar or {}) - wall_profile_distance(profile, along)
+            lateral = right_wall_distance(lidar or {}) - wall_profile_value(profile, along)
             cap = WALL_PROFILE_MAX_STEER_DEG
         return max(-cap, min(cap, -direction * kp * lateral))
 
     def check_pose(self, pose):
-        along, lateral, dyaw = body_offset(self.origin, pose)
+        along, lateral, dyaw = (self.course.offset(pose) if self.course is not None else
+                                body_offset(self.origin, pose))
         if self.position_right:
             along, lateral = -lateral, along
             if along < -0.02 or abs(lateral) > 0.025:
@@ -464,6 +535,8 @@ class AutoStraight:
                 self._enter('wall_restore', tick)
                 return neutral, 0.0
         if self.origin is not None:
+            if self.course is not None:
+                self.course.update(pose, lidar, self.lim)
             along = self.check_pose(pose)
         if self.phase in ('settle', 'dwell_out', 'dwell_back'):
             if not stationary:
@@ -506,10 +579,17 @@ class AutoStraight:
                     return 'done'
             # settle / next trial: origin, gains, leg length from the free path
             if self.origin is None:
-                self.origin = (pose.x_mm / 1000, pose.y_mm / 1000, pose.yaw_deg)
+                if self.course is None:
+                    self.origin = (pose.x_mm / 1000, pose.y_mm / 1000, pose.yaw_deg)
+                else:
+                    lateral, yaw = self.course.start(pose, lidar, self.lim.right_wall_align_deg)
+                    self.origin = self.course.origin
+                    self.event('auto_course_origin', lateral_m=lateral, yaw_error_deg=yaw,
+                               reference_yaw_deg=self.origin[2], wall_distance_m=lidar['wall0_d_m'],
+                               wall_normal_deg=lidar['right_wall_normal_deg'])
                 self.event('auto_origin', x_m=self.origin[0], y_m=self.origin[1], yaw_deg=self.origin[2])
             profile = self.trial.get('right_wall_profile_m')
-            if profile is not None:
+            if profile is not None and self.course is None:
                 distance = right_wall_distance(lidar)
                 if abs(distance - profile[0][1]) > WALL_PROFILE_START_TOLERANCE_M:
                     raise GuardStop('right-wall distance at start differs from surveyed profile by more than 30 mm')

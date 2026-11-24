@@ -812,6 +812,11 @@ def main():
                         auto_straight.check_lidar(time.monotonic(), guard, False)
                         estimate = auto_straight.estimate_at_wall(pose, guard)
                         test_event('return_reference_ready', x_m=estimate.x_m, y_m=estimate.y_m, yaw_deg=estimate.yaw_deg)
+                    if auto_straight and auto_straight.course is not None:
+                        guard = lidar_guard()
+                        auto_straight.check_lidar(time.monotonic(), guard, False)
+                        lateral, yaw = auto_straight.course.start_error(guard, limits.right_wall_align_deg)
+                        test_event('course_reference_ready', lateral_m=lateral, yaw_error_deg=yaw)
                     if high_speed_manual or extended_straight:
                         relay_limit = link.bus.status.get('rc_wheel_limit_rpm', 0) if link.bus.status else 0
                         if relay_limit < a.central_v2_wheel_rpm:
@@ -1150,12 +1155,22 @@ def main():
                                     yawfb.hold_release()
                                 if wall_motion == 'left':
                                     yawfb.hold_release()
-                                yaw_rpm=0.0 if a.auto_position_right or wall_motion == 'left' else yawfb.hold(tick,dt,hold_travel,pose)
+                                course = auto_straight.course if auto_straight else None
+                                hold_pose, hold_target = pose, None
+                                if pose is not None and course is not None and course.origin is not None:
+                                    hold_pose = dataclasses.replace(pose, yaw_deg=pose.yaw_deg + course.yaw_bias_deg)
+                                    hold_target = course.origin[2]
+                                yaw_rpm=0.0 if a.auto_position_right or wall_motion == 'left' else yawfb.hold(
+                                    tick,dt,hold_travel,hold_pose,target_deg=hold_target)
                                 if operator_session and yawfb.status()['hold_disabled']:
                                     raise RuntimeError('Straight heading diverged by 10 degrees')
                                 if operator_session:
                                     yawfb.hold_last.update(reference_rpm=wheel, applied_yaw_rpm=yaw_rpm,
                                                            lateral_steer_deg=angle if not a.auto_position_right else 0.0)
+                                    if hold_target is not None:
+                                        yawfb.hold_last.update(course_yaw_deg=hold_target,
+                                                               course_yaw_bias_deg=course.yaw_bias_deg,
+                                                               course_lateral_m=course.offset(pose)[1])
                                 if a.central_v2 and not operator_session:
                                     targets=bridge.parallel(wheel,angle,tracking,a.units,feedback,dt)
                                 else:

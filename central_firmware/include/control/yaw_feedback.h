@@ -103,7 +103,8 @@ void reset_heading_hold(HeadingHoldState *state);
 void release_heading_hold(HeadingHoldState *state);
 /* Returns the model tangential yaw rpm to add to parallel steer. sign 0 = unknown (no correction). */
 float step_heading_hold(const YawFeedbackConfig &config, HeadingHoldState *state, uint32_t now_ms,
-                        float dt_s, float travel_rpm, const YawPose &pose, int sign);
+                        float dt_s, float travel_rpm, const YawPose &pose, int sign,
+                        const float *target_deg = nullptr);
 
 void reset_spin_rate(SpinRateState *state);
 /* Returns the corrected model tangential rpm for the in-place spin. */

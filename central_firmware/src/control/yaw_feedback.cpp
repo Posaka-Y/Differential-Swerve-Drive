@@ -77,7 +77,7 @@ void release_heading_hold(HeadingHoldState *s)
 }
 
 float step_heading_hold(const YawFeedbackConfig &c, HeadingHoldState *s, uint32_t now_ms,
-                        float dt_s, float travel_rpm, const YawPose &pose, int sign)
+                        float dt_s, float travel_rpm, const YawPose &pose, int sign, const float *target_deg)
 {
     s->active = false;
     s->error_deg = 0.0f;
@@ -94,7 +94,7 @@ float step_heading_hold(const YawFeedbackConfig &c, HeadingHoldState *s, uint32_
     }
     s->idle_active = false;
     // Short dropout keeps the target; no correction or integration on stale data.
-    if (!pose.valid || !finite3(pose.yaw_deg, pose.yaw_rate_deg_s, 0.0f)) {
+    if (!pose.valid || !finite3(pose.yaw_deg, pose.yaw_rate_deg_s, target_deg ? *target_deg : 0.0f)) {
         s->filtered_rate_rad_s = 0.0f;
         return 0.0f;
     }
@@ -107,6 +107,7 @@ float step_heading_hold(const YawFeedbackConfig &c, HeadingHoldState *s, uint32_
         s->integral = 0.0f;
         s->filtered_rate_rad_s = 0.0f;
     }
+    if (target_deg) s->target_deg = *target_deg;
     const float error_deg = wrap_deg(s->target_deg - pose.yaw_deg);
     if (fabsf(error_deg) >= c.hold_diverge_deg) {
         s->disabled = true;

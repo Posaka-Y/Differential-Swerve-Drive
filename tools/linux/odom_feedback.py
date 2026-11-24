@@ -182,6 +182,8 @@ def load_lib(path=LIB_PATH):
     lib.rc_yaw_hold.argtypes = [ct.c_void_p, ct.c_uint32, ct.c_float, ct.c_float, ct.c_uint32, ct.c_float, ct.c_float,
                                 ct.c_uint64, ct.c_uint32, ct.c_uint32, ct.POINTER(ct.c_float)]
     lib.rc_yaw_hold.restype = ct.c_float
+    lib.rc_yaw_hold_target.argtypes = [*lib.rc_yaw_hold.argtypes, ct.c_float]
+    lib.rc_yaw_hold_target.restype = ct.c_float
     lib.rc_yaw_spin.argtypes = [ct.c_void_p, ct.c_float, ct.c_float, ct.c_float, ct.c_uint32, ct.c_float, ct.POINTER(ct.c_float)]
     lib.rc_yaw_spin.restype = ct.c_float
     return lib
@@ -242,12 +244,14 @@ class YawFeedback:
     def hold_release(self):
         self.lib.rc_yaw_hold_release(self.ctx)
 
-    def hold(self, now_s, dt, travel_rpm, pose: Optional[PoseSample]):
+    def hold(self, now_s, dt, travel_rpm, pose: Optional[PoseSample], *, target_deg=None):
         d = (ct.c_float * 4)()
         g = pose.generation if pose else (0, 0, 0)
-        out = self.lib.rc_yaw_hold(self.ctx, _ms(now_s), dt, travel_rpm, pose is not None,
-                                   pose.yaw_deg if pose else 0.0, pose.yaw_rate_degps if pose else 0.0,
-                                   g[0], g[1], g[2], d)
+        args = (self.ctx, _ms(now_s), dt, travel_rpm, pose is not None,
+                pose.yaw_deg if pose else 0.0, pose.yaw_rate_degps if pose else 0.0,
+                g[0], g[1], g[2], d)
+        out = (self.lib.rc_yaw_hold(*args) if target_deg is None else
+               self.lib.rc_yaw_hold_target(*args, target_deg))
         self.hold_last = dict(active=bool(d[0]), target_deg=None if math.isnan(d[1]) else round(d[1], 3),
                               error_deg=round(d[2], 3), rate_rad_s=round(d[3], 4),
                               ff_ratio=round(self.lib.rc_yaw_hold_ff_ratio(self.ctx), 4))
