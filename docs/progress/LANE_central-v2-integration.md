@@ -33,8 +33,36 @@ Arm GCC 13.2.1、Debug、中央はターゲット指定の `-Os`。中央BIN 25,
 
 全ARMデフォルトターゲット、firmware-host、central-host、Python 113件、sensor-v2 6件、localization-core 15件、straight-optuna 3件がPASS（スキップなし）。検証はホストと成果物の比較まで。実機接続・書込みなし。
 
-## 未完了・要相談・決定候補
+## LED基板の追加比較（2026-11-24）
 
-中央V2のsemverはユーザー判断待ち。案は製品系列を `central-v2` として駆動と独立に採番し、次の開発版から `0.1.0-dev.1` を使う。同じリリースに向けた変更ごとにdev番号を進め、安定版を `0.1.0` とする。安定後の互換修正はpatch、互換機能追加はminor、1.0以降の非互換変更はmajorとする。manifestにはsemverと別にcommit、構成、BIN SHA-256を保持する。今回再現した過去の成果物は既存IDのまま追跡する。
+統合前 `7363d40` の展開先と統合後 `38e2e45` のそれぞれで、`firmware` から次を実行した。
 
-作業ブランチ・mainへの統合はレビュー後の別作業。
+```sh
+cmake --preset debug -B build/led-review
+cmake --build build/led-review --target led_status_f303.elf
+```
+
+Arm GCC 13.2.1。両方の `build/led-review/led_status_f303.bin` を `cmp` で比較し、4,592 byteすべて一致。SHA-256は `29eaed67f74b66cfdff9dcacc75673b8c144a09afcf4ddd24e46cfaf949e453a`、LED版は `0.1.0-dev.4`、build tagは `4b199493`。変更した `led_safety_link.h` は中央が表示指令を生成・再送する側で使う。F303受信側のコンパイル入力とbuild ID算出対象には含まれない。
+
+## 決定候補
+
+**2026-11-24 ユーザー承認・確定。** 正本への転記は本線統合時に行う。以下は `docs/software/FIRMWARE_RELEASE_MANAGEMENT.md` §1 への追記案。
+
+> 中央V2は製品系列 `central-v2` として駆動と独立に採番する。次の開発版は `0.1.0-dev.1`、最初の安定版は `0.1.0` とする。同じ安定版に向けた開発版はdev番号を進め、以降はSemVerに従う。manifestには版とともにソースcommit、ビルド構成、成果物のSHA-256を記録する。現行の `central-v2-rc100-d60e2d4` はsemver導入前の版として既存のrelease IDで保持する。
+
+## FDCAN・startupの共通化案（未実装）
+
+- FDCANは送受信要素・メッセージRAM操作を共通側に置き、バスとピンの対応、モード設定、受信フィルタはターゲット別に保持する。駆動のRCフィルタと中央のFDCAN3・one-shotをそれぞれ現行値と照合する。
+- startupは共通例外ハンドラをアセンブラのincludeに切り出し、ベクタ表とReset経路はターゲット別に残す。中央のUSB・EXTI・タイマ・FDCAN割込み位置とSystemInit前のEarlyBoot呼出し、駆動の既定ベクタと起動順は各ELFの逆アセンブルで照合する。
+- 共通化は別変更としてレビューする。駆動はソース内容からbuild IDを算出するため、再配置だけでもタグが変わり得る。比較時は識別情報の差と命令・データの差を分けて記録する。
+
+## 本線担当向けマージ手順（未実施）
+
+1. 直動試験の区切りでClaudeが統合時期を決める。本線の統合直前HEADを控え、そこから検証用ブランチを切る。ローカルで確認した本線 `89736d5` とレーンには共通祖先以降の変更パスの重複はない。直前に両側の `git diff --name-only <共通祖先>..<先端>` で再確認する。
+2. 検証用ブランチで `git merge --no-ff origin/codex/lane-central-v2-integration`。後続変更との衝突候補は `firmware/CMakeLists.txt`、Armツールチェーン設定、LED送信ヘッダー、`scripts/check.sh`。CMakeでは両側のターゲットとinclude探索順、試験では両側の試験登録を照合する。
+3. マージ後は上記RC100構成で中央を再ビルドし、登録済みBINと `cmp`。統合直前の本線とマージ結果を同じArm GCC・Debug構成でビルドし、駆動RC、ODOM、LEDのBINをそれぞれ `cmp` する。本線側に新しい版があれば比較基準はその先端。差異はbuild tag・入力・設定まで追跡する。`scripts/check.sh` で全ARMターゲットと全ホスト試験のPASS・スキップ件数を確認する。
+4. 確認後、本線担当が版管理文書・設計判断へ確定事項を転記し、本線への反映を判断する。
+
+## 状態・未完了・要相談
+
+レーン内の統合、追加検証、版番号決定を完了。残件は本線担当によるマージ時期の判断と正本への転記。ドライバ共通化は案のみ。実機接続・書込みは行っていない。
