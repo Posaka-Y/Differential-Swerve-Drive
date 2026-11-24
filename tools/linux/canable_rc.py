@@ -881,7 +881,9 @@ def main():
                                 if link.bus.latest(time.monotonic()) is None:
                                     continue
                                 test_event('spin_auto_power_requested', wheel_limit_rpm=15)
-                            if auto_straight and link.bus.status.get("led_auto_capable"):
+                            # Manual RC also shows the purple driving display (ID02) and latches the
+                            # yellow fault display (ID09) on a guard stop, same as the automatic runner.
+                            if (auto_straight or manual) and link.bus.status.get("led_auto_capable"):
                                 link.bus.command("power-hold-auto")
                             else:
                                 link.bus.command("power-hold" if roundtrip or manual else "power")
@@ -1266,7 +1268,7 @@ def main():
                 try:
                     if a.run:
                         try:
-                            status = link.bus.status if auto_straight else None
+                            status = link.bus.status if (auto_straight or manual) else None
                             if status and status.get("led_test_result_capable"):
                                 try:
                                     link.bus.command("test-fault" if auto_test_fault else "test-end")
