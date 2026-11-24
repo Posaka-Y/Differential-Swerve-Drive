@@ -3977,3 +3977,7 @@ Host15テストPASS（正面120/0/-120、左右共通body角、120deg配列・ID
 - 11月22日の書込み・全Flash読戻し記録（`24f8b62`）と、`codex/central-v2-monitor` の `d60e2d4` に対応する100 rpm中継版のBIN／SHA256SUMSを照合した。同一BINをポータブル成果物として保存し、[現行台帳](releases/CURRENT.json)の中央から[manifest](releases/central-v2-rc100-d60e2d4/manifest.json)へ参照を更新した。
 - 中央V2の成果物識別子は `central-v2-rc100-d60e2d4`。11月23日記録のdev.14 / dffe3202は駆動3基の版。今回の照合は保存済みの記録と成果物で実施した。
 - 中央ソースのmainへの取込みは統合提案の段階。統合時にはmanifestのソース・ビルド構成と対象差分を再照合する。
+
+### 2026-11-24 Codex — 中央V2のF405生カウント中継候補
+- `codex/central-v2-monitor` の `4c2e8b9` に `both-raw <sequence>` を追加。既存の併用購読へJ4/J5/J6の `0x344` 中継を加える。既存の `both` では `0x304` のみ。中央100 rpm RC保持・LED構成と非RCモニターをARM GCC 13.2.1でビルド。
+- 候補ID `central-v2-rc100-odom-counts-4c2e8b9`。BINは26,060 bytes、SHA-256 `8c1ea5ebea97b5f6b4cca76242f6c214ae584f4bc062d9399651bb4a8d09a9db`。候補はoutput/firmware/releases/に保存。mini PCの混在USB再生で姿勢・生カウント・駆動FDを確認。書込み・実機検証待ち。次は中央のみを既存Flashの全読戻し照合後に更新し、無励磁で3基各100周期と同世代の姿勢／生カウント、シーケンス欠落、中央RXドロップを確認する。

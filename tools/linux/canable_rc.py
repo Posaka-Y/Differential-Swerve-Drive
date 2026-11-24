@@ -338,12 +338,12 @@ class BufferedSlcanBus(slcanBus):
 class Link:
     central_v2 = False
 
-    def __init__(self, port, units, tag, log, *, central_v2=False):
+    def __init__(self, port, units, tag, log, *, central_v2=False, odom_counts=False):
         self.central_v2 = central_v2
         self.hb,self.hb_limit=reserve_subscription_counter()
         self.at=0
         if central_v2:
-            self.bus=CentralV2Bus(port,self.hb)
+            self.bus=CentralV2Bus(port,self.hb,odom_counts=odom_counts)
         else:
             timing=can.BitTimingFd.from_sample_point(f_clock=80000000,nom_bitrate=1000000,nom_sample_point=80,data_bitrate=2000000,data_sample_point=75)
             self.bus=BufferedSlcanBus(channel=port,timing=timing,sleep_after_open=.1,timeout=.001)
@@ -588,10 +588,14 @@ def main():
     p.add_argument('--alignment',default=str(ROOT/'.local/firmware/config/canable-rc-alignment.json'))
     p.add_argument('--odom-feedback',action='store_true',help='Use F405 gyro-fused pose via Central V2 USB for heading hold / spin rate (falls back to open loop when stale)')
     p.add_argument('--odom-port',help='Central V2 monitor serial port (default: /dev/serial/by-id/*Central_V2*)')
+    p.add_argument('--odom-counts', action='store_true',
+                   help='Log F405 J4/J5/J6 counts alongside pose (requires Central V2 both-raw support)')
     p.add_argument('--odom-yaw-sign',type=int,choices=(1,-1),help='Spin-model to body yaw sign already verified on this robot; otherwise confirmed by the first spin')
     p.add_argument('--odom-monitor-udp', type=int, metavar='PORT',
                    help='Mirror Central V2 ODOM_STATE to a loopback ROS monitor without waiting')
     a=p.parse_args()
+    if a.odom_counts and not a.central_v2:
+        p.error('--odom-counts requires --central-v2')
     if a.odom_monitor_udp is not None and (not a.central_v2 or not 1 <= a.odom_monitor_udp <= 65535):
         p.error('--odom-monitor-udp requires --central-v2 and a valid UDP port')
     auto = AutomaticSpinInput() if a.central_v2_spin_auto else None
@@ -750,7 +754,7 @@ def main():
             # (tools/linux/odom_leg_analysis.py). AsyncWriter is a thread-safe queue.
             if feed:feed.on_record=lambda r:writer.write(json.dumps(dict(odom_rec=r))+"\n")
             if trace:log=TimedLog(log,trace)
-            link=Link(port,a.units,a.tag,log,central_v2=a.central_v2)
+            link=Link(port,a.units,a.tag,log,central_v2=a.central_v2,odom_counts=a.odom_counts)
             if a.central_v2:
                 feed=link.bus
                 if odom_monitor is not None:

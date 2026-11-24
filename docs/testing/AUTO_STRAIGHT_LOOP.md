@@ -50,6 +50,8 @@ tools/linux/auto_loop_session.sh <plan.json> <name> [front_stop_m=0.60] [rpm_cap
 
 出力は `.local/auto-loop/<日時>_<name>/`（plan、dry、lidar.jsonl、roundtrip.jsonl、run/、report.txt、next-plan.json）。
 
+生カウント対応の中央V2では `ODOM_COUNTS=1` を付けると、無励磁確認と走行でJ4/J5/J6の累積カウントを購読する。ランナーを直接起動する場合は `--odom-counts` を指定する。走行ログの `odom_rec` に姿勢 `0x304` と生カウント `0x344` が入り、F405の `capture_us` と起動・座標・設定世代で照合できる。`tools/linux/odom_leg_analysis.py` は同じログを読める。
+
 ### 計画ファイル
 
 ```json

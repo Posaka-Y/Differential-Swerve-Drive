@@ -46,7 +46,7 @@ def records(buffer):
 
 
 class CentralV2Bus:
-    def __init__(self, port, sequence):
+    def __init__(self, port, sequence, *, odom_counts=False):
         self.link = serial.Serial(port, 115200, timeout=0.001, write_timeout=0.02, exclusive=True)
         self.rx = bytearray()
         self.frames = deque()
@@ -68,7 +68,8 @@ class CentralV2Bus:
                     break
             else:
                 raise RuntimeError("Central V2 idle state not confirmed")
-            self.command(f"both {sequence}")
+            mode = "both-raw" if odom_counts else "both"
+            self.command(f"{mode} {sequence}")
         except BaseException:
             self.link.close()
             raise

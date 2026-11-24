@@ -18,6 +18,8 @@ rpm_cap=${4:-40}
 port=47811
 positioning=()
 if [[ ${AUTO_POSITION_RIGHT:-0} == 1 ]]; then positioning=(--auto-position-right); fi
+odom_counts=()
+if [[ ${ODOM_COUNTS:-0} == 1 ]]; then odom_counts=(--odom-counts); fi
 stamp=$(date +%Y%m%d-%H%M%S)
 dir=.local/auto-loop/${stamp}_${name}
 mkdir -p "$dir/dry"
@@ -26,7 +28,7 @@ echo "== session $dir"
 
 tools/linux/central_v2_restart.sh "$dir"
 sleep 2
-PYTHONPATH=tools/linux .venv/bin/python tools/linux/central_v2_dry_check.py "$dir/dry"
+PYTHONPATH=tools/linux .venv/bin/python tools/linux/central_v2_dry_check.py "$dir/dry" "${odom_counts[@]}"
 
 .local/ros2/run python tools/linux/lidar_wall_capture.py --output "$PWD/$dir/lidar.jsonl" \
     --wall-bearing "${WALL_BEARING_DEG:-39}" --guard-udp $port > "$dir/lidar.out" 2>&1 &
@@ -40,7 +42,7 @@ echo "== robot ready: press Options to energize (Circle = stop, E-stop always in
 set +e
 (cd tools/linux && ../../.venv/bin/python canable_rc.py --central-v2 --run --units 1 2 3 --tag 4b498a81 \
     --central-v2-wheel-rpm "$rpm_cap" --odom-yaw-sign -1 --auto-plan "../../$dir/plan.json" \
-    "${positioning[@]}" --guard-udp $port --front-stop-m "$front_stop" --auto-leg-timeout-margin-s "${LEG_TIMEOUT_MARGIN_S:-3}" --output "../../$dir/roundtrip.jsonl")
+    "${positioning[@]}" "${odom_counts[@]}" --guard-udp $port --front-stop-m "$front_stop" --auto-leg-timeout-margin-s "${LEG_TIMEOUT_MARGIN_S:-3}" --output "../../$dir/roundtrip.jsonl")
 runner_exit=$?
 set -e
 cleanup
