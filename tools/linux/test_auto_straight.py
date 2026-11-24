@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from dataclasses import dataclass, replace
 
-from odom_feedback import pose_from_record
+from odom_feedback import YawFeedback, pose_from_record
 from local_pose import LocalReference, load_reference
 from auto_straight import AutoReturn, AutoStraight, GuardStop, Limits, WallCourse, load_plan, WHEEL_RADIUS_M
 
@@ -109,6 +109,36 @@ class AutoStraightTest(unittest.TestCase):
         sim = Sim(dict(plan, course_fusion_time_aligned=True))
         self.assertEqual(sim.run(lidar_fn=lambda s: dict(s.lidar(), t=s.t - 0.005,
                                                         right_wall_normal_deg=-90, wall0_d_m=1.45)), 'done')
+
+    def test_time_aligned_wall_update_reaches_steering_and_heading_hold(self):
+        trial = dict(PLAN['trials'][0], wheel_rpm=10, lateral_kp_deg_per_m=100,
+                     right_wall_profile_m=[[0, 1.45], [0.8, 1.45]],
+                     right_wall_normal_profile_deg=[[0, -90], [0.8, -90]])
+        sim = Sim(dict(dwell_s=2, trials=[trial], course_fusion_time_aligned=True))
+        course = sim.auto.course
+        pose = replace(sim.pose(), received_s=1.0, yaw_rate_degps=0.3)
+        wall = dict(t=1.0, right_wall_normal_deg=-90, wall0_d_m=1.45)
+        course.start(pose, wall, 0.6)
+        before = replace(pose, received_s=1.02)
+        current = replace(pose, received_s=1.04)
+        course.remember(before)
+        course.remember(current)
+        course.update(current, dict(wall, t=1.03, wall0_d_m=1.49, right_wall_normal_deg=-91), sim.lim)
+
+        hold_pose, target = course.heading_feedback(current)
+        self.assertEqual(target, pose.yaw_deg)
+        self.assertGreater(hold_pose.yaw_deg, pose.yaw_deg)
+        self.assertEqual(hold_pose.yaw_rate_degps, pose.yaw_rate_degps)
+        self.assertLess(sim.auto.lateral_steer_deg(current, 1), 0)
+        self.assertGreater(sim.auto.lateral_steer_deg(current, -1), 0)
+        self.assertAlmostEqual(course.wall_receive_skew_s, 0)
+        feedback = YawFeedback(-1, low_speed_hold=True)
+        self.addCleanup(feedback.close)
+        for travel in (15, -15):
+            feedback.hold_release()
+            feedback.hold(1.04, .01, travel, hold_pose, target_deg=target)
+            self.assertEqual(feedback.hold_last['target_deg'], target)
+            self.assertAlmostEqual(feedback.hold_last['error_deg'], target - hold_pose.yaw_deg, places=3)
 
     def test_60_rpm_roundtrip_realigns_in_both_directions_before_next_trial(self):
         trial = dict(PLAN['trials'][0], wheel_rpm=60, lateral_kp_deg_per_m=100,

@@ -1164,8 +1164,7 @@ def main():
                                 course = auto_straight.course if auto_straight else None
                                 hold_pose, hold_target = pose, None
                                 if pose is not None and course is not None and course.origin is not None:
-                                    hold_pose = dataclasses.replace(pose, yaw_deg=pose.yaw_deg + course.yaw_bias_deg)
-                                    hold_target = course.origin[2]
+                                    hold_pose, hold_target = course.heading_feedback(pose)
                                 yaw_rpm=0.0 if a.auto_position_right or wall_motion in ('left', 'right') else yawfb.hold(
                                     tick,dt,hold_travel,hold_pose,target_deg=hold_target)
                                 if operator_session and yawfb.status()['hold_disabled']:
@@ -1175,8 +1174,11 @@ def main():
                                                            lateral_steer_deg=angle if not a.auto_position_right else 0.0)
                                     if hold_target is not None:
                                         yawfb.hold_last.update(course_yaw_deg=hold_target,
+                                                               course_pose_yaw_deg=hold_pose.yaw_deg,
                                                                course_yaw_bias_deg=course.yaw_bias_deg,
-                                                               course_lateral_m=course.offset(pose)[1])
+                                                               course_lateral_m=course.offset(pose)[1],
+                                                               course_wall_scan_t=course.scan_at,
+                                                               course_wall_receive_skew_s=course.wall_receive_skew_s)
                                 if a.central_v2 and not operator_session:
                                     targets=bridge.parallel(wheel,angle,tracking,a.units,feedback,dt)
                                 else:

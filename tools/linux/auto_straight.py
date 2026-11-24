@@ -129,6 +129,7 @@ class WallCourse:
         self.scan_at = None
         self.lateral_bias_m = 0.0
         self.yaw_bias_deg = 0.0
+        self.wall_receive_skew_s = None
         # Only the opt-in estimator keeps a short history of runner snapshots.
         self.poses = deque() if align_observation_time else None
 
@@ -185,6 +186,10 @@ class WallCourse:
         along, lateral, yaw = body_offset(self.origin, pose)
         return along, lateral + self.lateral_bias_m, math.remainder(yaw + self.yaw_bias_deg, 360.0)
 
+    def heading_feedback(self, pose):
+        """Use fused yaw with the fixed course heading and the F405 gyro rate."""
+        return replace(pose, yaw_deg=pose.yaw_deg + self.yaw_bias_deg), self.origin[2]
+
     def update(self, pose, lidar, limits):
         if lidar['t'] <= self.scan_at:
             return
@@ -201,7 +206,8 @@ class WallCourse:
         self.lateral_bias_m += weight * (measured_lateral - lateral)
         self.yaw_bias_deg += weight * yaw_delta
         self.scan_at = lidar['t']
-        return measured_lateral - lateral, yaw_delta, matched_pose.received_s - lidar['t']
+        self.wall_receive_skew_s = matched_pose.received_s - self.scan_at
+        return measured_lateral - lateral, yaw_delta, self.wall_receive_skew_s
 
 
 def load_plan(path, limits):
@@ -718,7 +724,8 @@ class AutoStraight:
                     self.origin = self.course.origin
                     self.event('auto_course_origin', lateral_m=lateral, yaw_error_deg=yaw,
                                reference_yaw_deg=self.origin[2], wall_distance_m=lidar['wall0_d_m'],
-                               wall_normal_deg=lidar['right_wall_normal_deg'])
+                               wall_normal_deg=lidar['right_wall_normal_deg'],
+                               fusion_time_aligned=self.course.poses is not None)
                 self.event('auto_origin', x_m=self.origin[0], y_m=self.origin[1], yaw_deg=self.origin[2])
             profile = self.trial.get('right_wall_profile_m')
             if self.k > 0 and self.plan.get('return_realign'):
