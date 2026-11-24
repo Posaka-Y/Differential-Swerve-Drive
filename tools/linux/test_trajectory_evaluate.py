@@ -4,7 +4,10 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from trajectory_evaluate import Series, StraightReference, evaluate, phases, wall_projected
+from trajectory_evaluate import (
+    Series, StraightReference, evaluate, phases, stationary_displacement, wall_anchor, wall_distance,
+    wall_projected,
+)
 
 
 class TrajectoryEvaluateTest(unittest.TestCase):
@@ -39,6 +42,47 @@ class TrajectoryEvaluateTest(unittest.TestCase):
         self.assertEqual(series.coverage(0, 7)['intervals'],
                          [dict(start_host_s=1, end_host_s=3, reason='invalid'),
                           dict(start_host_s=3, end_host_s=7, reason='missing')])
+
+    def test_direct_right_wall_uses_robust_anchor_and_preserves_unverified_gaps(self):
+        walls = Series([
+            (0.00, (1.002, -80)), (0.05, (1.4, -80)), (0.10, (1.000, -81)),
+            (0.15, (0.998, -80)), (0.20, (1.001, -70)),
+            (0.25, (1.020, -82)), (0.30, None), (0.35, (1.021, -81)),
+            (0.40, (1.025, -81)), (0.45, (1.400, -81)), (0.5, (1.0, -81)),
+            (0.55, (1.020, -110)), (0.65, (1.021, -81)), (0.9, (1.022, -81)),
+        ], 0.15)
+        anchor = wall_anchor(walls, 0.20)
+        self.assertEqual((anchor.sample_count, anchor.inlier_count, anchor.normal_deg), (5, 3, -80))
+        self.assertAlmostEqual(anchor.distance_m, 1.0)
+        result = wall_distance(walls, anchor, begin=.20, verified_spans=((.4, .4), (.65, .65)))
+        self.assertEqual(result.at(.25), (None, 20.000000000000018, 2))
+        self.assertIsNone(result.at(.35))
+        self.assertIsNone(result.at(.38))
+        self.assertAlmostEqual(result.at(.4)[1], 25)
+        self.assertIsNone(result.at(.45))
+        self.assertIsNone(result.at(.5))
+        self.assertIsNone(result.at(.55))
+        self.assertIsNone(result.at(.9))
+        self.assertEqual(result.coverage(.25, .9)['excluded_samples_by_reason'], {
+            'right_wall_fit_missing': 1, 'right_wall_match_unverified': 2,
+            'right_wall_distance_discontinuity': 1, 'right_wall_normal_changed': 1,
+            'right_wall_gap_unverified': 1,
+        })
+        self.assertIsNone(wall_anchor(walls, .05))
+
+    def test_stationary_wall_displacement_is_available_without_f405(self):
+        rows = [(i / 20, (1.0 + max(0.0, min(.04, (i / 20 - .5) * .1)), -89))
+                for i in range(21)]
+        walls = Series(rows, .15)
+        leg = dict(end_host_s=.9, stopped_through_host_s=1.0, completed=True)
+        empty = Series([], .15)
+        result = stationary_displacement(.45, leg, empty, empty, walls, ())
+        self.assertAlmostEqual(result['lidar']['lateral_mm'], 40)
+        self.assertIsNone(result['lidar']['along_mm'])
+        self.assertEqual(result['lidar']['end_coverage']['coverage_fraction'], 1)
+        rows[-1] = (1., None)
+        result = stationary_displacement(.45, leg, empty, empty, Series(rows, .15), ())
+        self.assertIsNone(result['lidar']['lateral_mm'])
 
     def test_next_trial_closes_dwell_and_guard_stop_does_not_complete_leg(self):
         events = [
@@ -120,7 +164,8 @@ class TrajectoryEvaluateTest(unittest.TestCase):
 
             write(original, [dict(event='auto_origin', t=1, x_m=1, y_m=0, yaw_deg=0),
                              odom(1, 1000, 0, 0)])
-            write(original_lidar, [dict(t=1, walls={'wall0': dict(d_m=1, normal_deg=-90)})])
+            write(original_lidar, [dict(t=t, walls={'wall0': dict(d_m=1, normal_deg=-85)})
+                                   for t in (.8, .9, 1.)])
             write(drive, [
                 dict(event='return_reference_ready', t=3),
                 dict(event='return_start', t=4, x_m=1, y_m=0),
@@ -131,17 +176,22 @@ class TrajectoryEvaluateTest(unittest.TestCase):
                 dict(event='straight_end', t=6.01, reason='saved-origin return completed'),
                 odom(4, 2000, 0, 0), odom(4.02, 2000, 0, 0), odom(5, 1012, 40, 3), odom(6, 1002, 38, 4),
             ])
-            write(lidar, [dict(t=t, walls={'wall0': dict(d_m=distance, normal_deg=normal)})
-                          for t, distance, normal in ((4.02, 1, -90), (5, 1.03, -92), (6, 1.02, -91))])
+            write(lidar, [dict(t=t, walls={'wall0': dict(d_m=distance, normal_deg=-86)})
+                          for t, distance in [(4.02, 1)] + [(i / 10, 1.03) for i in range(41, 51)] +
+                          [(i / 10, 1.02) for i in range(51, 61)]])
             with self.assertRaisesRegex(ValueError, 'requires --return-reference'):
                 evaluate(drive)
             report = evaluate(drive, lidar=lidar, return_reference=original, return_reference_lidar=original_lidar)
+            self.assertIsNone(report['straight_evaluation'][0]['stages'][0]['lateral']['value'])
+            report = evaluate(drive, lidar=lidar, return_reference=original, return_reference_lidar=original_lidar,
+                              lidar_right_wall_verified_spans=((4.02, 4.02),))
             returned, settled = report['straight_evaluation'][0]['stages']
             self.assertEqual((returned['stage'], settled['stage']), ('return', 'return_settled'))
             self.assertTrue(report['trials'][0]['completed'])
             self.assertEqual(returned['status'], 'complete')
             self.assertAlmostEqual(returned['lateral']['max_abs_mm'], 30)
-            self.assertAlmostEqual(returned['lateral']['rms_mm'], 30 / math.sqrt(2))
+            self.assertAlmostEqual(returned['lateral']['rms_mm'], 30 * math.sqrt(10 / 11))
+            self.assertEqual(returned['f405_lateral_reference']['value'], 40)
             self.assertAlmostEqual(settled['forward']['error_mm'], 2)
             self.assertAlmostEqual(settled['lateral']['value'], 20)
             self.assertAlmostEqual(settled['wall_yaw']['value'], 1)

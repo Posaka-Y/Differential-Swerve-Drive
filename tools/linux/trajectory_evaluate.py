@@ -2,8 +2,9 @@
 """Evaluate logged straight trials against the commanded line on the host monotonic clock."""
 import argparse
 from bisect import bisect_left, bisect_right
+from collections import Counter
 import csv
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 import gzip
 from itertools import combinations
 import json
@@ -123,9 +124,9 @@ def lidar_data(path, wall, mount, mount_yaw_override):
     for row in jsonl(path):
         if row.get('event') == 'lidar_start':
             mount_yaw = number(row.get('mount_yaw_deg', 0))
-        if 'walls' not in row:
+        if 'walls' not in row and 'ranges_mm' not in row:
             continue
-        fit = row['walls'].get(wall) or {}
+        fit = (row.get('walls') or {}).get(wall) or {}
         values = vector(fit.get('d_m'), fit.get('normal_deg'))
         yaw = mount_yaw if mount_yaw_override is None else mount_yaw_override
         reading = None
@@ -178,6 +179,7 @@ class Series:
         self.gap = gap
         self.untimed = len(samples) - len(self.samples)
         self.unavailable_reason = unavailable_reason
+        self.exclusions = {}
 
     def between(self, a, b):
         return self.samples[bisect_left(self.times, a):bisect_right(self.times, b)]
@@ -222,7 +224,8 @@ class Series:
                 left, right = max(ta, a), min(tb, b)
                 if left >= right:
                     continue
-                reason = 'invalid' if av is None or bv is None else 'missing' if tb - ta > self.gap else None
+                reason = (self.exclusions.get(tb) or self.exclusions.get(ta) or 'invalid'
+                          if av is None or bv is None else 'missing' if tb - ta > self.gap else None)
                 if reason:
                     if issues and issues[-1][2] == reason and issues[-1][1] == left:
                         issues[-1] = (issues[-1][0], right, reason)
@@ -235,6 +238,8 @@ class Series:
             'sample_count': len(rows),
             'invalid_sample_count': sum(v is None for _, v in rows),
             'untimed_sample_count': self.untimed,
+            'excluded_samples_by_reason': dict(Counter(self.exclusions[t] for t, v in rows
+                                                       if v is None and t in self.exclusions)),
             'coverage_fraction': max(0.0, 1.0 - unavailable / (b - a)) if b > a else None,
             'intervals': [dict(start_host_s=s, end_host_s=e, reason=self.unavailable_reason or r)
                           for s, e, r in issues],
@@ -308,14 +313,97 @@ def projected(series, reference, unavailable_reason=None):
     return result
 
 
-def wall_projected(walls, f405, anchor):
+WALL_ANCHOR_WINDOW_S = 0.5
+WALL_ANCHOR_MIN_SCANS = 3
+WALL_ANCHOR_DISTANCE_M = 0.025
+WALL_ANCHOR_NORMAL_DEG = 3.0
+WALL_TRACK_NORMAL_DEG = 15.0
+WALL_TRACK_DISTANCE_PAD_M = 0.03
+WALL_TRACK_DISTANCE_RATE_M_S = 1.0
+
+
+@dataclass(frozen=True)
+class RightWallAnchor:
+    stamp_s: float
+    distance_m: float
+    normal_deg: float
+    sample_count: int
+    inlier_count: int
+    last_inlier_s: float
+
+
+def wall_anchor(walls, cutoff, start=None):
+    """Estimate the wall from a contiguous stationary window before motion."""
+    if cutoff is None:
+        return None
+    window = cutoff - WALL_ANCHOR_WINDOW_S
+    if start is not None:
+        window = max(window, start)
+    rows = walls.between(window, cutoff)
+    fits = [(t, reading) for t, reading in rows if reading is not None]
+    if len(fits) < WALL_ANCHOR_MIN_SCANS:
+        return None
+    distance = median(reading[0] for _, reading in fits)
+    normal = median(reading[1] for _, reading in fits)
+    inliers = [(t, reading) for t, reading in fits if abs(reading[0] - distance) <= WALL_ANCHOR_DISTANCE_M
+               and abs(reading[1] - normal) <= WALL_ANCHOR_NORMAL_DEG]
+    if len(inliers) < WALL_ANCHOR_MIN_SCANS or 2 * len(inliers) <= len(rows):
+        return None
+    stamps = [t for t, _ in inliers]
+    if cutoff - stamps[-1] > walls.gap or any(b - a > walls.gap for a, b in zip(stamps, stamps[1:])):
+        return None
+    return RightWallAnchor(median(stamps), median(reading[0] for _, reading in inliers),
+                           median(reading[1] for _, reading in inliers), len(rows), len(inliers), stamps[-1])
+
+
+def wall_distance(walls, anchor, *, begin, verified_spans=(), separate_capture=False):
+    """Track the original right-wall fit, keeping losses invalid until explicitly verified."""
+    rows, exclusions = [], {}
+    last = ((anchor.last_inlier_s, anchor.distance_m)
+            if anchor is not None and not separate_capture else None)
+    for stamp, reading in walls.samples:
+        if begin is not None and stamp <= begin:
+            continue
+        verified = any(a <= stamp <= b for a, b in verified_spans)
+        reason = None
+        if anchor is None:
+            reason = 'right_wall_reference_unavailable'
+        elif reading is None:
+            reason = 'right_wall_fit_missing'
+        else:
+            distance, normal = reading
+            if abs(wrap_deg(normal - anchor.normal_deg)) > WALL_TRACK_NORMAL_DEG:
+                reason = 'right_wall_normal_changed'
+            elif last is None and not verified:
+                reason = 'right_wall_match_unverified'
+            elif last is not None and not verified:
+                elapsed = stamp - last[0]
+                if elapsed > walls.gap:
+                    reason = 'right_wall_gap_unverified'
+                elif abs(distance - last[1]) > WALL_TRACK_DISTANCE_PAD_M + WALL_TRACK_DISTANCE_RATE_M_S * elapsed:
+                    reason = 'right_wall_distance_discontinuity'
+        if reason is None:
+            rows.append((stamp, (None, 1000 * (distance - anchor.distance_m),
+                                 wrap_deg(anchor.normal_deg - normal))))
+            last = (stamp, distance)
+        else:
+            rows.append((stamp, None))
+            exclusions[stamp] = reason
+            last = None
+    result = Series(rows, walls.gap, 'right_wall_reference_unavailable' if anchor is None else None)
+    result.untimed = walls.untimed
+    result.exclusions = exclusions
+    return result
+
+
+def wall_projected(walls, f405, anchor, *, observed=None):
     rows = []
     if anchor:
         d0, normal0 = anchor
         nx, ny = math.cos(math.radians(normal0)), math.sin(math.radians(normal0))
     for t, reading in walls.samples:
         along = f405.at(t)
-        if reading is None or anchor is None:
+        if reading is None or anchor is None or (observed is not None and observed.at(t) is None):
             rows.append((t, None))
             continue
         d, normal = reading
@@ -364,6 +452,25 @@ def settled(series, end, stopped_through, sparse=False):
     return (median(t for t, _ in sample), (median(x) if x else None, median(y) if y else None, heading))
 
 
+def wall_settled(series, end, stop):
+    if stop is None or stop <= end:
+        return None, None
+    # Only the observed suffix can estimate the final stopped state.
+    last, value = series.before(stop)
+    if value is None or stop - last > series.gap:
+        return None, None
+    start = max(end, stop - WALL_ANCHOR_WINDOW_S)
+    if last < start:
+        return None, None
+    for stamp, sample in reversed(series.between(start, stop)):
+        if sample is None:
+            break
+        if last - stamp > series.gap:
+            break
+        last = stamp
+    return settled(series, last, stop) if last < stop else (last, value)
+
+
 def endpoint_fields(stamp, sample, target):
     x, y, heading = sample or (None, None, None)
     return dict(sample_host_s=stamp, along_mm=x, lateral_mm=y, heading_deg=heading,
@@ -371,24 +478,27 @@ def endpoint_fields(stamp, sample, target):
                 position_error_mm=math.hypot(x - target, y) if x is not None and y is not None else None)
 
 
-def metrics(series, leg, target, sparse):
+def metrics(series, leg, target, sparse, right_wall=False):
     a, b = leg['start_host_s'], leg['end_host_s']
     rows = [v for _, v in series.between(a, b) if v is not None]
     lateral = stats([v[1] for v in rows if v[1] is not None])
     yaw = stats([v[2] for v in rows if v[2] is not None])
     stamp, pose = endpoint(series, b)
     final = endpoint_fields(stamp, pose, target)
-    stop_stamp, stop_pose = settled(series, b, leg['stopped_through_host_s'], sparse)
+    stop = leg['stopped_through_host_s']
+    stop_stamp, stop_pose = (wall_settled(series, b, stop) if right_wall else settled(series, b, stop, sparse))
     lateral_series = Series([(t, v if v and v[1] is not None else None)
                              for t, v in series.samples], series.gap, series.unavailable_reason)
     lateral_series.untimed = series.untimed
+    lateral_series.exclusions = series.exclusions
     return dict(max_abs_lateral_mm=lateral['max_abs'], rms_lateral_mm=lateral['rms'],
                 p95_abs_lateral_mm=lateral['p95_abs'], max_abs_heading_deg=yaw['max_abs'],
                 rms_heading_deg=yaw['rms'],
                 final_heading_deg=final['heading_deg'], endpoint=final,
                 settled_endpoint=endpoint_fields(stop_stamp, stop_pose, target),
                 lateral_coverage=lateral_series.coverage(a, b),
-                coverage=series.coverage(a, b))
+                coverage=series.coverage(a, b),
+                settled_coverage=series.coverage(max(b, stop - 0.5), stop) if stop is not None and stop > b else None)
 
 
 def straight_evaluation(trial, front_registered, amcl_requested):
@@ -427,6 +537,7 @@ def straight_evaluation(trial, front_registered, amcl_requested):
             ('forward', 'f405', 'along_mm'),
             ('relative_yaw', 'f405', 'heading_deg'),
             ('lateral', 'lidar', 'lateral_mm'),
+            ('f405_lateral_reference', 'f405', 'lateral_mm'),
             ('wall_yaw', 'lidar', 'heading_deg'),
             ('front_forward', 'lidar_front', 'along_mm'),
         ):
@@ -450,7 +561,7 @@ def straight_evaluation(trial, front_registered, amcl_requested):
             if axis == 'along_mm':
                 observation['error_mm'] = point.get('along_error_mm')
             if not is_settled:
-                coverage_key = 'lateral_coverage' if field == 'lateral' else 'coverage'
+                coverage_key = 'lateral_coverage' if axis == 'lateral_mm' else 'coverage'
                 observation['coverage'] = result.get(coverage_key)
                 if axis == 'lateral_mm':
                     observation['max_abs_mm'] = result.get('max_abs_lateral_mm')
@@ -458,7 +569,7 @@ def straight_evaluation(trial, front_registered, amcl_requested):
                 if axis == 'heading_deg':
                     observation['max_abs_deg'] = result.get('max_abs_heading_deg')
                     observation['rms_deg'] = result.get('rms_heading_deg')
-            elif source == 'lidar_front':
+            elif source in ('lidar_front', 'lidar'):
                 observation['coverage'] = result.get('settled_coverage')
             row[field] = observation
         if amcl_requested:
@@ -488,27 +599,31 @@ def pair_metrics(sources, a, b):
     return result
 
 
-def stationary_displacement(power_at, final_leg, raw_f405, amcl, walls):
+def stationary_displacement(power_at, final_leg, raw_f405, amcl, walls, verified_spans):
     if power_at is None or not final_leg or not final_leg['completed']:
         return {}
     end, stop = final_leg['end_host_s'], final_leg['stopped_through_host_s']
     result = {}
-    projected_f405 = None
-    for name, source in (('f405', raw_f405), ('amcl', amcl), ('lidar', walls)):
+    for name, source in (('f405', raw_f405), ('amcl', amcl)):
         start_stamp, start = source.before(power_at)
         row = dict(start_sample_host_s=start_stamp, end_sample_host_s=None, along_mm=None, lateral_mm=None, heading_deg=None)
         usable_start = start is not None and (name == 'amcl' or power_at - start_stamp <= source.gap)
         if usable_start:
-            if name == 'lidar':
-                course = wall_projected(source, projected_f405 or Series([], 0), start)
-            else:
-                course = projected(source, StraightReference(*start))
-                if name == 'f405':
-                    projected_f405 = course
+            course = projected(source, StraightReference(*start))
             stamp, pose = settled(course, end, stop, name == 'amcl')
             if pose:
                 row.update(end_sample_host_s=stamp, along_mm=pose[0], lateral_mm=pose[1], heading_deg=pose[2])
         result[name] = row
+    anchor = wall_anchor(walls, power_at)
+    course = wall_distance(walls, anchor, begin=power_at, verified_spans=verified_spans)
+    stamp, pose = wall_settled(course, end, stop)
+    result['lidar'] = dict(
+        start_sample_host_s=anchor.stamp_s if anchor else None, end_sample_host_s=stamp,
+        anchor=asdict(anchor) if anchor else None, along_mm=None,
+        lateral_mm=pose[1] if pose is not None else None, heading_deg=pose[2] if pose is not None else None,
+        end_coverage=(course.coverage(max(end, stop - WALL_ANCHOR_WINDOW_S), stop)
+                      if stop is not None and stop > end else None),
+    )
     return result
 
 
@@ -537,9 +652,11 @@ def stationary_front(power_at, final_leg, initial_front_pose, scans, profile, mo
 def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
              amcl_origin=None, f405_gap=0.10, amcl_gap=1.0, lidar_gap=0.15,
              lidar_front_profile=None, lidar_front_rx_delay=0.0,
-             return_reference=None, return_reference_lidar=None):
+             return_reference=None, return_reference_lidar=None, lidar_right_wall_verified_spans=()):
     if not all(number(g) is not None and g > 0 for g in (f405_gap, amcl_gap, lidar_gap)):
         raise ValueError('interpolation gaps must be positive and finite')
+    if any(vector(a, b) is None or a > b for a, b in lidar_right_wall_verified_spans):
+        raise ValueError('verified right-wall spans require finite ordered host timestamps')
     drive = Path(drive)
     events, poses = drive_data(drive)
     standalone = any(event.get('event') in ('return_reference_ready', 'return_start') for event in events)
@@ -549,12 +666,15 @@ def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
     if return_reference_lidar is not None and not standalone:
         raise ValueError('--return-reference-lidar requires a saved-origin return log')
     saved_origin = saved_generation = None
+    original_power_at = None
     if standalone:
         saved = load_reference(return_reference)
         saved_time = next(number(row.get('t')) for row in jsonl(return_reference)
                           if row.get('event') == 'auto_origin')
         saved_origin = (saved_time, (saved.x_m, saved.y_m, saved.yaw_deg))
         saved_generation = saved.generation
+        original_power_at = next((number(row.get('t')) for row in jsonl(return_reference)
+                                  if row.get('event') == 'straight_power_requested'), None)
     trials, power_at = phases(events, saved_origin)
     if not trials:
         raise ValueError('no automatic straight trial in the drive log')
@@ -569,6 +689,7 @@ def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
     amcl_requested = amcl is not None
     amcl = Series(amcl_data(amcl), amcl_gap)
     all_odom = Series([(t, (pose, generation)) for t, pose, generation in poses], f405_gap)
+    first_origin_t = trials[0]['origin'][0]
     initial_odom = initial_front_pose = initial_front_frame = final_leg = None
     for trial in trials:
         origin_t, origin = trial['origin']
@@ -602,17 +723,25 @@ def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
             amcl_t, amcl_start = None, amcl_origin
         amcl_age = origin_t - amcl_t if amcl_t is not None else None
         amcl_stale = amcl_age is not None and amcl_age > amcl_gap
-        wall_t, wall_start = reference_walls.before(origin_t) if origin_t is not None else (None, None)
-        if wall_t is not None and origin_t - wall_t > lidar_gap:
-            wall_start = None
+        # The initial anchor precedes power-on when that event is available.
+        wall_cutoff = original_power_at if standalone else power_at if origin_t == first_origin_t else None
+        if wall_cutoff is None or wall_cutoff > origin_t:
+            wall_cutoff = origin_t
+        wall_reference = wall_anchor(reference_walls, wall_cutoff)
+        wall_start = (wall_reference.distance_m, wall_reference.normal_deg) if wall_reference else None
+        wall_course = wall_distance(walls, wall_reference, begin=None if standalone else wall_cutoff,
+                                    verified_spans=lidar_right_wall_verified_spans, separate_capture=standalone)
         amcl_reference = StraightReference(*amcl_start) if amcl_start and not amcl_stale else None
         amcl_reason = 'reference_unavailable' if amcl.samples and amcl_reference is None else None
         sources = dict(f405=f405, amcl=projected(amcl, amcl_reference, amcl_reason),
-                       lidar=wall_projected(walls, f405, wall_start))
+                       lidar=wall_course,
+                       lidar_projected_reference=wall_projected(walls, f405, wall_start, observed=wall_course))
         trial['reference'] = dict(kind='straight', origin_host_s=origin_t, f405_origin=origin, f405_generation=generation,
                                   amcl_origin=amcl_start, amcl_origin_sample_host_s=amcl_t,
                                   amcl_origin_age_s=amcl_age, amcl_origin_stale=amcl_stale,
-                                  lidar_origin=wall_start, lidar_origin_sample_host_s=wall_t)
+                                  lidar_origin=wall_start,
+                                  lidar_origin_sample_host_s=wall_reference.stamp_s if wall_reference else None,
+                                  lidar_right_wall_anchor=asdict(wall_reference) if wall_reference else None)
         if front:
             frame = (origin, generation)
             if initial_front_pose is None:
@@ -635,7 +764,8 @@ def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
                 continue
             target = StraightReference.endpoint(name, trial['leg_m'])
             leg['target_along_mm'] = target
-            leg['sources'] = {key: metrics(source, leg, target, key == 'amcl') for key, source in sources.items()}
+            leg['sources'] = {key: metrics(source, leg, target, key == 'amcl', right_wall=key == 'lidar')
+                              for key, source in sources.items()}
             if front:
                 source = sources['lidar_front']
                 front_metrics = leg['sources']['lidar_front']
@@ -644,13 +774,15 @@ def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
                     source.coverage(max(b, leg['stopped_through_host_s'] - 0.5), leg['stopped_through_host_s'])
                     if leg['stopped_through_host_s'] is not None and leg['stopped_through_host_s'] > b
                     else None)
-            leg['differences'] = pair_metrics(sources, a, b)
+            leg['differences'] = pair_metrics({key: value for key, value in sources.items()
+                                               if key != 'lidar_projected_reference'}, a, b)
         required = ('back',) if standalone else ('out',) if trial['outbound_only'] else ('out', 'back')
         trial['completed'] = all(trial['legs'].get(name, {}).get('completed', False) for name in required)
-    report = dict(schema_version=1, trials=trials,
+    report = dict(schema_version=2, trials=trials,
                 straight_evaluation=[straight_evaluation(trial, front is not None, amcl_requested)
                                      for trial in trials],
-                stationary_displacement=stationary_displacement(power_at, final_leg, initial_odom, amcl, walls),
+                stationary_displacement=stationary_displacement(power_at, final_leg, initial_odom, amcl, walls,
+                                                                lidar_right_wall_verified_spans),
                 method=dict(
                     clock='host monotonic seconds; F405 and LiDAR receive times; live AMCL receive minus reported age; replay AMCL matched host_s',
                     coordinates='start body: positive along forward, lateral left, heading counterclockwise; reverse retains start heading',
@@ -660,14 +792,35 @@ def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
                         'AMCL needs an explicit original origin for separate returns. Otherwise it uses the latest '
                         'estimate at/before auto_origin within its gap limit, or an explicit origin.'
                     ),
-                    lidar='right wall wall0; distance/normal relative to start; F405 along position removes wall slant; no LiDAR along estimate',
+                    lidar=dict(
+                        lateral='right wall wall0 fitted perpendicular distance minus stationary anchor distance, '
+                                'in mm; positive when moving away from the right wall (left for right-parallel travel)',
+                        anchor_window_s=WALL_ANCHOR_WINDOW_S,
+                        anchor_min_scans=WALL_ANCHOR_MIN_SCANS,
+                        anchor_inlier_distance_m=WALL_ANCHOR_DISTANCE_M,
+                        anchor_inlier_normal_deg=WALL_ANCHOR_NORMAL_DEG,
+                        anchor='Initial stationary pre-power window, or pre-origin when no power event is logged. '
+                               'A later newly logged origin uses its own pre-origin window. '
+                               'Median fit distance and normal from a contiguous majority of inliers.',
+                        max_normal_change_deg=WALL_TRACK_NORMAL_DEG,
+                        continuity_distance_pad_m=WALL_TRACK_DISTANCE_PAD_M,
+                        continuity_distance_rate_m_s=WALL_TRACK_DISTANCE_RATE_M_S,
+                        continuity='Consecutive fits must pass distance, normal and time-gap checks. '
+                                   'Missing or changed fits invalidate the match until a verified span. '
+                                   'Fit continuity cannot establish a physical wall ID. Verified spans attest '
+                                   'to the same or a verified parallel reference at its original offset.',
+                        verified_spans_host_s=lidar_right_wall_verified_spans,
+                        projected_reference='Legacy wall-plane projection uses F405 along to remove wall slant '
+                                            'and is reported only as lidar_projected_reference.',
+                    ),
                     lidar_mount_xy_m=mount, lidar_mount_yaw_override_deg=mount_yaw,
                     max_interpolation_gap_s=dict(f405=f405_gap, amcl=amcl_gap, lidar=lidar_gap),
                     differences_grid_hz=20,
                     straight_evaluation=(
                         'Outbound and return use leg end samples. Turnaround and return_settled use stopped windows '
                         'of completed legs. Errors are signed relative to the commanded leg endpoint. F405 provides '
-                        'forward and relative yaw. Wall0 provides lateral with F405 forward slant correction, '
+                        'forward and relative yaw, with its lateral estimate shown for reference. '
+                        'Wall0 provides lateral as the direct change in right-wall distance, '
                         'and yaw relative to the original wall normal. The registered '
                         'front feature independently cross-checks forward displacement using F405 lateral/yaw for geometry. '
                         'No source substitution is made. AMCL is a comparison when supplied.'
@@ -696,6 +849,9 @@ def main(argv=None):
     parser.add_argument('--amcl-origin', type=float, nargs=3, metavar=('X_M', 'Y_M', 'YAW_DEG'))
     parser.add_argument('--return-reference', help='original raw drive/reference JSONL for a separate saved-origin return')
     parser.add_argument('--return-reference-lidar', help='original LiDAR JSONL for anchoring a separate return to the same right wall')
+    parser.add_argument('--lidar-right-wall-verified-span', nargs=2, type=float, action='append', default=[],
+                        metavar=('START_S', 'END_S'),
+                        help='attest that wall0 within this host-time span is the original right-wall reference; repeatable')
     parser.add_argument('--lidar-mount-xy', type=float, nargs=2, default=(0., 0.), metavar=('X_M', 'Y_M'))
     parser.add_argument('--lidar-mount-yaw-deg', type=float, help='override capture metadata')
     parser.add_argument('--amcl-gap-s', type=float, default=1.0, help='maximum AMCL interpolation and origin age in seconds (default: 1.0)')
@@ -713,7 +869,8 @@ def main(argv=None):
                           args.amcl_origin, amcl_gap=args.amcl_gap_s,
                           lidar_front_profile=args.lidar_front_profile,
                           lidar_front_rx_delay=args.lidar_front_rx_delay_s,
-                          return_reference=args.return_reference, return_reference_lidar=args.return_reference_lidar)
+                          return_reference=args.return_reference, return_reference_lidar=args.return_reference_lidar,
+                          lidar_right_wall_verified_spans=args.lidar_right_wall_verified_span)
         result = json.dumps(report, indent=2, allow_nan=False) + '\n'
         if args.output:
             path = Path(args.output)
