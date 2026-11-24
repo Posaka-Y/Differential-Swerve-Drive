@@ -306,6 +306,11 @@ def phases(events, saved_origin=None):
                 active['start_host_s'] = t
         elif kind == 'auto_leg_end' and active and e.get('leg') == active['leg']:
             active.update(end_host_s=t, completed=True)
+        elif kind in ('origin_realign_before', 'origin_realign_after') and trial and active and active['leg'] == 'back':
+            key = 'before' if kind == 'origin_realign_before' else 'after'
+            trial.setdefault('origin_realign', {})[key] = {k: v for k, v in e.items() if k not in ('event', 'trial')}
+            if key == 'before':
+                active['stopped_through_host_s'] = t
         elif kind == 'return_done' and active and trial.get('return_only') and active['end_host_s'] is not None:
             active.update(stopped_through_host_s=t, completed=True)
         elif kind == 'straight_end':

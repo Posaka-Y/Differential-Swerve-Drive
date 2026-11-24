@@ -703,6 +703,8 @@ def main():
         if any('right_wall_profile_m' in trial for trial in plan['trials']) and (
                 a.auto_return_log or a.auto_position_right):
             p.error('right-wall profile is for straight trials only')
+        if plan.get('return_realign') and a.auto_stop_after_out:
+            p.error('return_realign requires a round trip')
         if (a.auto_stop_after_out or a.auto_align_only) and len(plan['trials']) != 1:
             p.error('single-maneuver setup requires a single trial')
         if a.auto_position_right and (len(plan['trials']) != 1 or not .03 <= plan['trials'][0]['leg_m'] <= .20):
@@ -1134,9 +1136,11 @@ def main():
                                                             and armed and all_permitted and snap.deadman)
                                 wheel=direction*(auto_rpm if auto_straight else a.central_v2_wheel_rpm)/1.1 if moving else 0.0
                                 angle=0.0
-                                if a.auto_position_right or wall_motion == 'left':
-                                    angle = -90.0 if a.auto_position_right else 90.0
-                                    period = 360 if a.auto_position_right else 180
+                                sideways = a.auto_position_right or wall_motion in ('left', 'right')
+                                if sideways:
+                                    right = a.auto_position_right or wall_motion == 'right'
+                                    angle = -90.0 if right else 90.0
+                                    period = 360 if right else 180
                                     if any(abs(math.remainder(feedback[u - 1] - angle, period)) > 5 for u in a.units):
                                         wheel = 0.0
                                 elif auto_straight and moving:
@@ -1153,14 +1157,14 @@ def main():
                                 hold_travel = 0.0 if manual and angle != 0.0 else wheel
                                 if manual and angle != 0.0:
                                     yawfb.hold_release()
-                                if wall_motion == 'left':
+                                if wall_motion in ('left', 'right'):
                                     yawfb.hold_release()
                                 course = auto_straight.course if auto_straight else None
                                 hold_pose, hold_target = pose, None
                                 if pose is not None and course is not None and course.origin is not None:
                                     hold_pose = dataclasses.replace(pose, yaw_deg=pose.yaw_deg + course.yaw_bias_deg)
                                     hold_target = course.origin[2]
-                                yaw_rpm=0.0 if a.auto_position_right or wall_motion == 'left' else yawfb.hold(
+                                yaw_rpm=0.0 if a.auto_position_right or wall_motion in ('left', 'right') else yawfb.hold(
                                     tick,dt,hold_travel,hold_pose,target_deg=hold_target)
                                 if operator_session and yawfb.status()['hold_disabled']:
                                     raise RuntimeError('Straight heading diverged by 10 degrees')

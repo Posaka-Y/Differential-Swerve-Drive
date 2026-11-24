@@ -30,10 +30,16 @@ from odom_feedback import XY_VALID
 WHEEL_RADIUS_M = 0.0325
 MAX_LEG_M = 5.5               # plain straight legs on the 6 m course (cut to LiDAR clearance at start)
 WALL_PROFILE_MAX_RPM = 20.0
+WALL_COURSE_MAX_RPM = 60.0
 WALL_PROFILE_MAX_STEER_DEG = 3.0
 WALL_PROFILE_START_TOLERANCE_M = 0.03
 COURSE_YAW_INNOVATION_DEG = 3.0
 COURSE_OBSERVATION_TAU_S = 0.35
+RETURN_REALIGN_RPM = 5.0
+RETURN_REALIGN_ALONG_M = 0.025
+RETURN_REALIGN_TARGET_M = 0.008
+RETURN_REALIGN_TOLERANCE_M = 0.012
+RETURN_REALIGN_TIMEOUT_S = 12.0
 
 
 def controller_fingerprint():
@@ -165,6 +171,9 @@ def load_plan(path, limits):
     trials = plan.get('trials')
     if not isinstance(trials, list) or not trials:
         raise ValueError('plan needs a non-empty "trials" list')
+    realign = plan.get('return_realign', False)
+    if type(realign) is not bool:
+        raise ValueError('return_realign must be true or false')
     for k, t in enumerate(trials):
         rpm, leg = t.get('wheel_rpm'), t.get('leg_m')
         if not isinstance(rpm, (int, float)) or not 5 <= rpm <= limits.max_rpm:
@@ -178,8 +187,9 @@ def load_plan(path, limits):
             raise ValueError(f"trial {k}: lateral_kp_deg_per_m must be in [0, 250]")
         if 'right_wall_profile_m' in t:
             validate_wall_profile(t['right_wall_profile_m'], leg)
-            if not 0 < lateral_kp or rpm > WALL_PROFILE_MAX_RPM or limits.right_wall_rotation_clear_m is not None:
-                raise ValueError('right-wall profile requires positive lateral gain, at most 20 rpm, and a straight-only plan')
+            profile_cap = WALL_COURSE_MAX_RPM if realign and 'right_wall_normal_profile_deg' in t else WALL_PROFILE_MAX_RPM
+            if not 0 < lateral_kp or rpm > profile_cap or limits.right_wall_rotation_clear_m is not None:
+                raise ValueError(f'right-wall profile requires positive lateral gain, at most {profile_cap:g} rpm, and a straight-only plan')
         if 'right_wall_normal_profile_deg' in t:
             if 'right_wall_profile_m' not in t:
                 raise ValueError('right-wall normal profile requires a surveyed distance profile')
@@ -200,6 +210,8 @@ def load_plan(path, limits):
             raise ValueError(f'trial {k}: hold.ff_init must be within +-0.15')
         t.setdefault('name', f'trial{k}')
     course = next((t for t in trials if 'right_wall_normal_profile_deg' in t), None)
+    if realign and course is None:
+        raise ValueError('return_realign requires surveyed right-wall distance and normal profiles')
     if course is not None and any(
             t.get(key) != course[key] for t in trials
             for key in ('right_wall_profile_m', 'right_wall_normal_profile_deg')):
@@ -248,6 +260,9 @@ class AutoStraight:
                        if 'right_wall_normal_profile_deg' in first else None)
         self.leg_m = None
         self.leg_started = None
+        self.realign_direction = None
+        self.realign_start_lateral_m = None
+        self.realign_stationary_at = None
         self.wall_d0 = None
         self.last_clear_forward_scan = None
         self.pending_forward_edge_scan = None
@@ -374,6 +389,8 @@ class AutoStraight:
 
     @property
     def wall_motion(self):
+        if self.phase == 'origin_realign':
+            return self.realign_direction
         return {'wall_align': 'spin', 'wall_restore': 'left',
                 'forward_setup': 'forward_setup', 'forward_setup_post_wall': 'forward_setup'}.get(self.phase)
 
@@ -498,6 +515,70 @@ class AutoStraight:
                 self._enter(next_phase, tick)
         return neutral, 0.0
 
+    def _origin_observation(self, pose, lidar):
+        along = self.course.offset(pose)[0]
+        lateral, yaw = self.course.observe(along, lidar)
+        return dict(along_f405_m=along, lateral_lidar_m=lateral, yaw_lidar_deg=yaw)
+
+    def _check_origin_observation(self, result, lateral_limit):
+        if (abs(result['along_f405_m']) > RETURN_REALIGN_ALONG_M or
+                abs(result['yaw_lidar_deg']) > self.lim.right_wall_align_deg or
+                abs(result['lateral_lidar_m']) > lateral_limit):
+            raise GuardStop(f'outside origin alignment tolerance: {result}')
+
+    def _finish_roundtrip(self, tick, neutral):
+        self.k += 1
+        if self.k >= len(self.plan['trials']):
+            self.event('auto_done', trials=self.k)
+            return 'done'
+        if self.plan.get('return_realign') and self.prepare_forward:
+            self._begin_forward_setup('forward_setup', tick)
+        else:
+            self._enter('settle', tick)
+        return neutral, 0.0
+
+    def _start_origin_realign(self, tick, neutral, pose, lidar):
+        observation = self._origin_observation(pose, lidar)
+        self.event('origin_realign_before', trial=self.k, **observation)
+        self._check_origin_observation(observation, self.lim.lateral_m)
+        lateral = observation['lateral_lidar_m']
+        if abs(lateral) <= RETURN_REALIGN_TARGET_M:
+            self.event('origin_realign_after', trial=self.k, moved=False, **observation)
+            return self._finish_roundtrip(tick, neutral)
+        self.realign_direction = 'right' if lateral > 0 else 'left'
+        self.realign_start_lateral_m = lateral
+        self._enter('origin_realign', tick)
+        return neutral, 0.0
+
+    def _update_origin_realign(self, tick, neutral, pose, lidar, stationary):
+        if tick - self.since > RETURN_REALIGN_TIMEOUT_S:
+            raise GuardStop('return origin alignment timed out')
+        observation = self._origin_observation(pose, lidar)
+        if self.phase == 'origin_realign_settle':
+            if not stationary:
+                self.realign_stationary_at = None
+            elif self.realign_stationary_at is None:
+                self.realign_stationary_at = tick
+            elif tick - self.realign_stationary_at >= 0.5:
+                self.event('origin_realign_after', trial=self.k, moved=True, **observation)
+                self._check_origin_observation(observation, RETURN_REALIGN_TOLERANCE_M)
+                return self._finish_roundtrip(tick, neutral)
+            return neutral, 0.0
+        self._check_origin_observation(observation, self.lim.lateral_m)
+        sign = 1 if self.realign_direction == 'right' else -1
+        if sign * (observation['lateral_lidar_m'] - self.realign_start_lateral_m) > RETURN_REALIGN_TOLERANCE_M:
+            raise GuardStop('return origin alignment moved in the wrong direction')
+        if sign * observation['lateral_lidar_m'] <= RETURN_REALIGN_TARGET_M:
+            self.realign_stationary_at = None
+            self._enter('origin_realign_settle', tick)
+            return neutral, 0.0
+        clear = lidar.get(f'{self.realign_direction}_clear_m')
+        if clear is None or not math.isfinite(clear) or clear < self.lim.front_stop_m:
+            raise GuardStop(f'{self.realign_direction} origin alignment clearance unavailable or occupied')
+        if tick - self.since < 0.15:
+            return replace(neutral, deadman=True), 0.0
+        return self._drive(neutral, -1.0), min(self.lim.max_rpm, RETURN_REALIGN_RPM)
+
     def update(self, tick, snap, pose, lidar, armed, stationary, steer_deg=None):
         """-> (synthetic snapshot, wheel_rpm) or 'done'. Raises GuardStop."""
         self.check_operator(snap)
@@ -538,6 +619,8 @@ class AutoStraight:
             if self.course is not None:
                 self.course.update(pose, lidar, self.lim)
             along = self.check_pose(pose)
+        if self.phase in ('origin_realign', 'origin_realign_settle'):
+            return self._update_origin_realign(tick, neutral, pose, lidar, stationary)
         if self.phase in ('settle', 'dwell_out', 'dwell_back'):
             if not stationary:
                 self.since = tick
@@ -551,6 +634,8 @@ class AutoStraight:
                 self._start_leg('back', tick)
                 return replace(neutral, deadman=True), 0.0
             if self.phase == 'dwell_back':
+                if self.plan.get('return_realign'):
+                    return self._start_origin_realign(tick, neutral, pose, lidar)
                 self.k += 1
                 if self.k >= len(self.plan['trials']):
                     self.event('auto_done', trials=self.k)
@@ -589,6 +674,8 @@ class AutoStraight:
                                wall_normal_deg=lidar['right_wall_normal_deg'])
                 self.event('auto_origin', x_m=self.origin[0], y_m=self.origin[1], yaw_deg=self.origin[2])
             profile = self.trial.get('right_wall_profile_m')
+            if self.k > 0 and self.plan.get('return_realign'):
+                self._check_origin_observation(self._origin_observation(pose, lidar), RETURN_REALIGN_TOLERANCE_M)
             if profile is not None and self.course is None:
                 distance = right_wall_distance(lidar)
                 if abs(distance - profile[0][1]) > WALL_PROFILE_START_TOLERANCE_M:

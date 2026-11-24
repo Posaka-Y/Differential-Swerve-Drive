@@ -11,6 +11,23 @@ from trajectory_evaluate import (
 
 
 class TrajectoryEvaluateTest(unittest.TestCase):
+    def test_realign_does_not_replace_stop_measurement(self):
+        events = [
+            dict(event='auto_origin', t=0, x_m=0, y_m=0, yaw_deg=0),
+            dict(event='auto_trial_start', t=1, trial=0, leg_m=1),
+            dict(event='auto_phase', t=2, phase='back'),
+            dict(event='auto_leg_end', t=3, leg='back'),
+            dict(event='auto_phase', t=3, phase='dwell_back'),
+            dict(event='origin_realign_before', t=4, trial=0, lateral_lidar_m=0.036),
+            dict(event='auto_phase', t=4, phase='origin_realign'),
+            dict(event='origin_realign_after', t=9, trial=0, lateral_lidar_m=0.007, moved=True),
+            dict(event='straight_end', t=10, reason='done'),
+        ]
+        trials, _ = phases(events)
+        self.assertEqual(trials[0]['legs']['back']['stopped_through_host_s'], 4)
+        self.assertEqual(trials[0]['origin_realign']['before']['lateral_lidar_m'], 0.036)
+        self.assertEqual(trials[0]['origin_realign']['after']['lateral_lidar_m'], 0.007)
+
     def test_f405_motion_distinguishes_translation_rotation_and_missing_data(self):
         series = Series([(0, (0, 0, 0)), (0.1, (0, -0.02, 0.2)), (0.2, (0, 0, -1)),
                          (0.3, (-0.03, 0.01, 0.8)), (0.4, None)], 0.11)

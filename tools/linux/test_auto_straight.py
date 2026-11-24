@@ -33,7 +33,7 @@ class Sim:
         f = tempfile.NamedTemporaryFile('w', suffix='.json', delete=False)
         json.dump(plan, f)
         f.close()
-        self.lim = Limits(front_stop_m=0.35, max_rpm=40, **lim)
+        self.lim = Limits(front_stop_m=0.35, max_rpm=lim.pop('max_rpm', 40), **lim)
         self.plan = load_plan(f.name, self.lim)
         self.events, self.gains = [], []
         self.auto = AutoStraight(self.plan, self.lim, lambda *g: self.gains.append(g),
@@ -78,6 +78,61 @@ class Sim:
 
 
 class AutoStraightTest(unittest.TestCase):
+    def test_60_rpm_roundtrip_realigns_in_both_directions_before_next_trial(self):
+        trial = dict(PLAN['trials'][0], wheel_rpm=60, lateral_kp_deg_per_m=100,
+                     right_wall_profile_m=[[0, 1.45], [0.8, 1.45]],
+                     right_wall_normal_profile_deg=[[0, -90], [0.8, -90]])
+        plan = dict(dwell_s=2, trials=[trial], repeat=2, return_realign=True)
+        for lateral, direction in ((0.032, 'right'), (-0.032, 'left')):
+            with self.subTest(direction=direction):
+                sim = Sim(plan, max_rpm=60)
+                auto = sim.auto
+                auto.prepare_forward = True
+                pose = sim.pose()
+                wall = dict(t=0.0, wall0_d_m=1.45, right_wall_normal_deg=-90,
+                            left_clear_m=1.0, right_clear_m=1.0)
+                auto.course.start(pose, wall, .6)
+                auto.origin = auto.course.origin
+                auto.leg_m = .8
+                auto.phase, auto.since = 'dwell_back', 0.0
+
+                def update(t, error, stationary=True):
+                    wall.update(t=t, wall0_d_m=1.45 + error)
+                    return auto.update(t, Snap(), pose, wall, True, stationary, steer_deg=[0, 0, 0])
+
+                self.assertEqual(update(2.0, lateral)[1], 0)
+                self.assertEqual(auto.wall_motion, direction)
+                self.assertEqual(update(2.1, lateral)[1], 0)
+                self.assertEqual(update(2.2, lateral)[1], 5)
+                self.assertEqual(update(2.3, lateral / 6, False)[1], 0)
+                self.assertEqual(update(2.4, lateral / 6)[1], 0)
+                self.assertEqual(update(3.0, lateral / 6)[1], 0)
+                self.assertEqual((auto.k, auto.phase), (1, 'forward_setup'))
+                before, after = [fields for name, fields in sim.events if name.startswith('origin_realign_')]
+                self.assertAlmostEqual(before['lateral_lidar_m'], lateral)
+                self.assertTrue(after['moved'])
+                self.assertAlmostEqual(after['lateral_lidar_m'], lateral / 6)
+
+    def test_return_realign_requires_survey_and_checks_clearance(self):
+        trial = dict(PLAN['trials'][0])
+        with self.assertRaisesRegex(ValueError, 'requires surveyed'):
+            Sim(dict(dwell_s=2, trials=[trial], return_realign=True))
+        trial.update(wheel_rpm=10, lateral_kp_deg_per_m=100,
+                     right_wall_profile_m=[[0, 1.45], [0.8, 1.45]],
+                     right_wall_normal_profile_deg=[[0, -90], [0.8, -90]])
+        sim = Sim(dict(dwell_s=2, trials=[trial], return_realign=True))
+        pose = sim.pose()
+        wall = dict(t=0.0, wall0_d_m=1.45, right_wall_normal_deg=-90, right_clear_m=0.2)
+        auto = sim.auto
+        auto.course.start(pose, wall, .6)
+        auto.origin, auto.leg_m = auto.course.origin, .8
+        auto.phase, auto.since = 'dwell_back', 0.0
+        wall.update(t=2.0, wall0_d_m=1.48)
+        auto.update(2.0, Snap(), pose, wall, True, True)
+        wall['t'] = 2.1
+        with self.assertRaisesRegex(GuardStop, 'right origin alignment clearance'):
+            auto.update(2.1, Snap(), pose, wall, True, True)
+
     def test_surveyed_course_keeps_one_heading_and_corrects_both_axes(self):
         trial = dict(PLAN['trials'][0], wheel_rpm=10, lateral_kp_deg_per_m=100,
                      right_wall_profile_m=[[0, 1.45], [0.8, 1.37]],
