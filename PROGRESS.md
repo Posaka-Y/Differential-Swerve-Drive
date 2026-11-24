@@ -4783,3 +4783,8 @@
 ## 2026-11-24 Codex — A 地図生成ツール
 - tools/linux/ に6コマンドを収録。保存ログから再生成したF405 10/25 mm、右壁補正10 mm、静止点追加・走行点追加25 mmは、既存PGM・YAML・要約とバイト単位で一致。合成も旧版と一致し、重ね合わせの画像・座標・軌跡を照合。
 - 単体テスト3件追加。scripts/check.sh 全体PASS。実行例は docs/software/ROS2_LOCALIZATION_AND_TRAJECTORY.md。再生結果・個体入力はGit外。
+
+### Claude差分レビュー引継ぎ
+- ブランチ `claude/drive-control-2026-11-16`、前回 `447e81f`。C/E `deb8f3f`、B `07e106f`、D `b3aa191`、A `2a3831e`。11月24日19:24:55 JST、中央USBの周期通知を読取り専用で受信し `port=idle`、`motor_en=0`（励磁OFF）。送信・走行・再起動・書込みなし。
+- A〜E完了。中央V2ソース統合は提案まで。中央V2のsemverは未確認。次の現地作業は床マーク帰着3回以上と独立実測。要相談は実機試験の実施時期。部品・配線・操作負担・安全上限の変更なし。
+- 終了時には .claude/worktrees/ が端末の .git/info/exclude で既に除外されていることを確認。npmの3項目は未追跡のまま。
