@@ -13,11 +13,14 @@ from canable_rc import Link,next_boot
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('root', type=Path)
 parser.add_argument('--odom-counts', action='store_true', help='Verify J4/J5/J6 counts are also relayed')
+parser.add_argument('--tag', default='4b498a81', help='Expected drive firmware tag (8 hexadecimal digits)')
 args = parser.parse_args()
+if len(args.tag) != 8 or any(c not in '0123456789abcdefABCDEF' for c in args.tag):
+    parser.error('--tag must be 8 hexadecimal digits')
 port,=Path('/dev/serial/by-id').glob('*Central_V2*')
 root=args.root
 with (root/'dry.jsonl').open('w',buffering=1) as log:
-    link=Link(str(port),[1,2,3],"4b498a81",log,central_v2=True,odom_counts=args.odom_counts)
+    link=Link(str(port),[1,2,3],args.tag,log,central_v2=True,odom_counts=args.odom_counts)
     if args.odom_counts:
         link.bus.on_record = lambda record: log.write(json.dumps(dict(odom_rec=record)) + '\n')
     try:
@@ -40,11 +43,11 @@ with (root/'dry.jsonl').open('w',buffering=1) as log:
             assert link.bus.status["motor_en"]==0
             assert not any(v[11]&1 for _,v in link.states.values())
         link.wait(lambda:all(v[4]==100 for _,v in link.states.values()),seconds=.12)
+        decoder = link.bus.decoder
+        summary = decoder.summary()
+        print("ODOM diagnostics", {key: summary[key] for key in ('samples', 'sequence_gaps', 'errors')},
+              "relay", {key: link.bus.status[key] for key in ('dropped', 'overrun_events')})
         if args.odom_counts:
-            decoder = link.bus.decoder
-            summary = decoder.summary()
-            print("ODOM diagnostics", {key: summary[key] for key in ('samples', 'sequence_gaps', 'errors')},
-                  "relay", {key: link.bus.status[key] for key in ('dropped', 'overrun_events')})
             if (decoder.samples[0x304] < 2 or decoder.samples[0x344] < 2 or
                     decoder.last[0x304][0] != decoder.last[0x344][0]):
                 raise RuntimeError('Expected continuous pose and encoder counts from the same F405 generation')
