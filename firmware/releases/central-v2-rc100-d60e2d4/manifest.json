@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v2-rc100-d60e2d4",
+  "role": "central",
+  "purpose": "bench",
+  "hardware_profile": "central-v2-stm32g474",
+  "source_branch": "codex/central-v2-monitor",
+  "source_commit": "d60e2d41bb72bd6ab26a792ced56d23a5aaab3a3",
+  "build_id": "ea0d648271111307d06afbd47eca35edf9f49ed68a5935b96f4842e06a71acbb",
+  "build_id_basis": "SHA-256 of UTF-8 hardware_profile:source_commit:artifact_sha256; assigned for this catalog",
+  "state": "validated: flash readback and de-energized integration",
+  "configuration": {
+    "CENTRAL_V2_USB_MONITOR": true,
+    "CENTRAL_V2_RC_BENCH": true,
+    "CENTRAL_V2_RC_POWER_HOLD": true,
+    "CENTRAL_V2_RC_WHEEL_LIMIT_RPM": 100,
+    "CENTRAL_V2_LED_INDICATOR": true,
+    "CENTRAL_V2_LED_POWER_OFF": false
+  },
+  "artifacts": {
+    "artifacts/central_v2_monitor.bin": {
+      "sha256": "d2fac3ec8040e470460d67d22d591f73a56edeccd1bdf7ed9c25e50436b1ae84",
+      "bytes": 25932
+    }
+  },
+  "validation": {
+    "recorded_on": "2026-11-22",
+    "record_commit": "24f8b6250ac2bf2c73f7ce6e0fa0aa23f2c2f787",
+    "record": "../../PROGRESS.md",
+    "write_verify": "Central Flash full 512 KiB readback matched the expected contents",
+    "integration": "Central idle, contactor off, runtime 100 rpm relay limit, 100 zero-command cycles applied on each of three drive units, zero ODOM decode errors"
+  },
+  "limits": [
+    "The archived build has no recorded Central firmware version.",
+    "100 rpm denotes the configured relay cap. The deployment verification was de-energized."
+  ]
+}

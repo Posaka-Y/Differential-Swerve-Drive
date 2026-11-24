@@ -4771,3 +4771,7 @@
 - 現行の中央V2 G474、mini PC USB、自動直動、比較専用AMCLを両READMEに記載。Teensy/ESP32の説明を旧構成として保持。
 - npmの11月6日付ログに `npm install claude code`。ルートのpackage.jsonの依存2件とlock、node_modulesが対応する。node_modules/はignore推奨。package*.jsonは将来の正規manifestも隠すため共有ignoreは非推奨。
 - .claude/worktrees/にはGit登録済みのoscillation-isolation作業ツリーがある。端末の.git/info/excludeでの除外を推奨。4件とも削除・除外設定変更なし。
+
+## 2026-11-24 Codex — B 中央V2版管理とソース統合案
+- 11月22日の全Flash読戻し記録と一致する中央V2のBINを登録。CURRENTのcentralは `central-v2-rc100-d60e2d4`。中央のsemverは未記録。駆動3基のdev.14と区別した。
+- 統合案：まず現作業ブランチから統合用ブランチを切り、共通祖先から `codex/central-v2-monitor` の中央モニター、依存ドライバ、ビルド設定、ホスト試験を特定して取り込む。駆動側の同名設定・共通codecの差分を照合し、駆動と中央の両方をビルドする。中央はmanifestの構成でBINを比較し、差異を記録する。確認後に作業ブランチ向けPR、その検証済み差分をmain向けPRとする。統合・書込みは未実施。
