@@ -90,3 +90,17 @@ Arm GCC 13.2.1。両方の `build/led-review/led_status_f303.bin` を `cmp` で�
 ### 本線マージ時の追加確認
 
 本線で `firmware/releases/CURRENT.json` を変更していた場合は役割ごとに照合し、今回のodometry参照と本線の他の役割を保持する。F405は、従来ターゲットの統合前後比較に加え、新しいswingターゲットを配布済みdev.8のBINと比較する。ハードウェア作業は不要。
+
+### 配布BINの再現結果・引継ぎ
+
+`9a2595b` をレーンのoriginへpush後、配布時と同じArm GNU Toolchain 14.2.Rel1（Linux x86_64、配布元のSHA-256照合済み）でビルド。次の手順で **16,096 byteすべて一致**。SHA-256は `75c1b425c30c86e825b94b982b7f1df51ec6658ca2ef08f1821a0af8c7c30e8f`。同じソース・設定でもmini PC標準の13.2.1では15,752 byteとなるため、配布BINの再現には14.2.Rel1を使用する。
+
+```sh
+# Arm GNU Toolchain 14.2.Rel1 の bin を PATH の先頭に設定して実行
+cd firmware
+cmake --preset debug -B build/odom-swing-14
+cmake --build build/odom-swing-14 --target odom_swing_f405.elf
+cmp build/odom-swing-14/odom_swing_f405.bin releases/odom-swing-0.1.0-dev.8/artifacts/*.bin
+```
+
+F405の版特定・ソース統合・再現確認・台帳更新は完了。実機接続や書込みはなく、この版の特定に追加の読戻しは不要。本線へのマージ時期は引き続き本線担当が判断する。
