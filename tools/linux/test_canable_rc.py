@@ -13,7 +13,7 @@ sys.path.insert(0,str(Path(__file__).parent))
 from canable_rc import Bridge,Link,frame,STATE,SpeedLimiter,WHEEL_MAX_RPM,LINEAR_MAX_MPS,ParallelMapper,ApplyWatch,BufferedSlcanBus,load_alignment,front_posture,spin_headings,spin_reference_rpm,DriveMode,decode_can_health
 from evdev import ecodes
 from dataclasses import replace
-from canable_rc import AutomaticSpinInput, HighSpeedForwardRamp, HighSpeedLimiter, StartSteeringAlignment, TopSpeedRun, check_auto_controller, high_speed_parallel_input, limit_wheel_targets
+from canable_rc import AutomaticSpinInput, HighSpeedLimiter, StartSteeringAlignment, StraightTravelRamp, TopSpeedRun, check_auto_controller, high_speed_parallel_input, limit_wheel_targets, manual_spin_limit_rpm
 
 
 class AutomaticSpinInputTest(unittest.TestCase):
@@ -102,15 +102,20 @@ class RcTest(unittest.TestCase):
   self.assertEqual(run.summary(1.75, stopped), dict(peak_mps=3, sustained_0_5s_mps=2,
                     release_mps=2, release_to_stop_m=.5, release_to_stop_s=.75))
 
- def test_high_speed_forward_waits_then_ramps_and_resets(self):
-  ramp = HighSpeedForwardRamp()
-  self.assertEqual(ramp.update(0, .02, 750, [-30, 30, 90]), 0)
-  self.assertEqual(ramp.update(.4, .02, 750, [0, 0, 0]), 0)
-  self.assertEqual(ramp.update(.56, .02, 750, [0, 0, 0]), 8)
-  self.assertEqual(ramp.update(.58, .02, 750, [0, 0, 0]), 16)
+ def test_straight_travel_waits_for_steering_then_ramps_in_both_directions(self):
+  ramp = StraightTravelRamp()
+  self.assertEqual(ramp.update(0, .02, 600, [-30, 30, 90]), 0)
+  self.assertEqual(ramp.update(.4, .02, 600, [0, 0, 0]), 0)
+  self.assertEqual(ramp.update(.56, .02, 600, [0, 0, 0]), 8)
+  self.assertEqual(ramp.update(.58, .02, 600, [0, 0, 0]), 16)
   self.assertEqual(ramp.update(.60, .02, 8, [0, 0, 0]), 8)
-  self.assertEqual(ramp.update(.62, .02, 0, [0, 0, 0]), 0)
-  self.assertEqual(ramp.update(.64, .02, 750, [0, 0, 90]), 0)
+  self.assertEqual(ramp.update(.62, .02, -600, [0, 0, 90]), 0)
+  self.assertEqual(ramp.update(.64, .02, -600, [0, 0, 0]), 0)
+  self.assertEqual(ramp.update(.80, .02, -600, [0, 0, 0]), -8)
+  self.assertEqual(ramp.update(.82, .02, -600, [0, 0, 0]), -16)
+  self.assertTrue(ramp.alignment.done)
+  self.assertEqual(ramp.update(.84, .02, 0, [0, 0, 0]), 0)
+  self.assertFalse(ramp.alignment.done)
 
  def test_high_speed_steering_waits_for_drive_and_measurement_to_slow(self):
   fast = [[0, 0, 0, 700]] * 3
@@ -124,11 +129,13 @@ class RcTest(unittest.TestCase):
  def test_high_speed_limit_requires_steps_and_preserves_wheel_ratios(self):
   limiter = HighSpeedLimiter()
   self.assertEqual(limiter.wheel_limit_rpm(600), 15)
+  self.assertEqual(manual_spin_limit_rpm(limiter.wheel_limit_rpm(600)), 15)
   for expected in limiter.levels[1:]:
    limiter.update(True, 0)
    limiter.update(True, 1)
    self.assertEqual(limiter.wheel_limit_rpm(600), expected)
    self.assertLessEqual(limiter.wheel_limit_rpm(120), 120)
+   self.assertEqual(manual_spin_limit_rpm(limiter.wheel_limit_rpm(600)), min(expected, 90))
   self.assertEqual(limiter.wheel_limit_rpm(600), 600)
   expanded = HighSpeedLimiter(1200)
   for expected in expanded.levels[1:]:

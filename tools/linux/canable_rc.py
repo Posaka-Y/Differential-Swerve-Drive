@@ -122,8 +122,8 @@ class StartSteeringAlignment:
         return True
 
 
-class HighSpeedForwardRamp:
-    """Settle the steering before a high-speed launch and limit demand rise."""
+class StraightTravelRamp:
+    """Settle the steering before straight travel and limit acceleration in either direction."""
 
     def __init__(self):
         self.reset()
@@ -131,17 +131,22 @@ class HighSpeedForwardRamp:
     def reset(self):
         self.alignment = StartSteeringAlignment()
         self.wheel_rpm = 0.0
+        self.direction = 0
 
     def update(self, tick, dt, demand, steer_deg):
-        if demand <= 0:
+        if demand == 0:
             self.reset()
-            return demand
+            return 0.0
+        direction = 1 if demand > 0 else -1
+        if self.direction != direction:
+            self.reset()
+            self.direction = direction
         if not self.alignment.done:
             self.alignment.update(tick, steer_deg, deadman=True, neutral=True)
             if not self.alignment.done:
                 return 0.0
-        self.wheel_rpm = min(demand, self.wheel_rpm + 400.0 * dt)
-        return self.wheel_rpm
+        self.wheel_rpm = min(abs(demand), self.wheel_rpm + 400.0 * dt)
+        return direction * self.wheel_rpm
 
 
 class TopSpeedRun:
@@ -499,6 +504,10 @@ def spin_reference_rpm(right_x, wheel_limit_rpm, *, central_v2=False):
     return (right_x if central_v2 else -right_x) * wheel_limit_rpm
 
 
+def manual_spin_limit_rpm(wheel_limit_rpm):
+    return min(90.0, wheel_limit_rpm)
+
+
 def spin_headings(data):
     """Body-frame CCW tangent heading per unit for in-place rotation.
 
@@ -661,7 +670,7 @@ def main():
     high_speed_manual = manual and a.central_v2_wheel_rpm > 40
     extended_straight = bool(straight_plan) and a.central_v2_wheel_rpm > 40
     fast_return = a.auto_return_log is not None and a.central_v2_wheel_rpm > RETURN_APPROACH_RPM
-    fast_forward = HighSpeedForwardRamp() if manual and a.central_v2_wheel_rpm > 600 else None
+    travel_ramp = StraightTravelRamp() if manual and a.central_v2_wheel_rpm >= 600 else None
     top_speed = TopSpeedRun() if a.manual_top_speed else None
     initial_steering = StartSteeringAlignment() if manual else None
     float_profile = None
@@ -827,7 +836,8 @@ def main():
                             raise RuntimeError(f'Central V2 relay reports {relay_limit or "unknown"} rpm; requested {a.central_v2_wheel_rpm:g} rpm')
                     if manual:
                         test_event('manual_waiting_for_options', heading_profile=a.manual_heading_profile,
-                                   top_speed=bool(top_speed))
+                                   top_speed=bool(top_speed), wheel_cap_rpm=a.central_v2_wheel_rpm,
+                                   drive_tag=a.tag)
                     else:
                         test_event('straight_waiting_for_options', direction=straight)
                 if a.central_v2 and a.run:
@@ -929,8 +939,12 @@ def main():
                         speed_scale = limiter.wheel_limit_rpm(a.central_v2_wheel_rpm) / WHEEL_MAX_RPM
                     elif a.central_v2:
                         speed_scale = min(speed_scale, a.central_v2_wheel_rpm / WHEEL_MAX_RPM)
+                    wheel_limit_rpm = WHEEL_MAX_RPM * speed_scale
+                    spin_cap = manual_spin_limit_rpm(wheel_limit_rpm) if manual else wheel_limit_rpm
                     if limiter.percent!=old_percent:
                         event=dict(event="speed_limit",percent=limiter.percent,wheel_limit_rpm=round(WHEEL_MAX_RPM*speed_scale))
+                        if manual:
+                            event["spin_limit_rpm"] = spin_cap
                         emit(json.dumps(event),flush=True);log.write(json.dumps(event)+"\n")
                     if reader.generation!=generation:
                         generation=reader.generation;bridge.lib.rc_rebind(bridge.context)
@@ -1082,9 +1096,8 @@ def main():
                             pose=feed.latest(tick) if feed else None
                         slowest=min(abs(feedback[2+u]) for u in a.units)
                         if mode=='spin':
-                            if fast_forward:
-                                fast_forward.reset()
-                            spin_cap = min(45.0, WHEEL_MAX_RPM * speed_scale) if manual else WHEEL_MAX_RPM * speed_scale
+                            if travel_ramp:
+                                travel_ramp.reset()
                             spin_rpm=spin_reference_rpm(
                                 snap.right_x,spin_cap,central_v2=a.central_v2
                             ) if go and drive_mode.pending != 'parallel' else 0.0  # small Y ignored while spinning
@@ -1114,15 +1127,15 @@ def main():
                             # While a spin request is pending, do not travel on the Y component.
                             wheel=-snap.right_y*WHEEL_MAX_RPM*speed_scale if go and drive_mode.pending!='spin' else 0.0
                             angle=-snap.left_x*90.0
-                            if fast_forward:
+                            if travel_ramp:
                                 angled_request = bool(angle)
-                                if not top_speed:
+                                if a.central_v2_wheel_rpm > 600 and not top_speed:
                                     wheel, angle = high_speed_parallel_input(wheel, angle, feedback[3:], targets)
                                 if angled_request:
-                                    fast_forward.reset()
+                                    travel_ramp.reset()
                                 else:
-                                    wheel = fast_forward.update(tick, dt, wheel, feedback[:3])
-                                    if not fast_forward.alignment.done:
+                                    wheel = travel_ramp.update(tick, dt, wheel, feedback[:3])
+                                    if not travel_ramp.alignment.done:
                                         yawfb.hold_release()
                             if top_speed and wheel > 0 and not top_speed.started:
                                 top_speed.started = True

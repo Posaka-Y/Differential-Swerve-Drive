@@ -3989,3 +3989,8 @@ Host15テストPASS（正面120/0/-120、左右共通body角、120deg配列・ID
 ### 2026-11-24 Codex — 30 rpm折返し停止後に駆動ID3をSWDで読取り
 - 現地のST-LINK差替え後、停止中のSTM32G474・DIP ID3・dev.14/dffe3202・boot53を照合し、稼働中のSRAMを4回読取り。リセット・書込みなし。制御ループ進行、RAM fault=0、出力0。RAMの理由7は中央の後続STOPで更新された値。停止直前に受信したREADYは理由8。
 - 中央側bus-offは起動後5421.763秒に1回で、SWD時点の約43分前。今回の停止ではカウント増分なし。C620側bus-off 0、中央側RX FIFO0損失0。STATE送信受付失敗120、20 ms継続判定60、DIAG受付失敗3、health受付失敗1は起動からの累積。今回の停止との時刻対応は取れない。次は発生前後のカウンタ差、両CANのTEC/IRと最初の停止分岐を同期して記録する。
+
+### 2026-11-25 Codex — 手動RC用の中央V2 600 rpm候補
+
+- 読戻し済み100 rpm版と同じ中央ソース `codex/central-v2-monitor/4c2e8b9` を使い、`CENTRAL_V2_RC_WHEEL_LIMIT_RPM=600` でARM GCC 13.2.1のビルドが成功。RC保持・F405生カウント中継・LED対応を含む。BINは26,060 bytes、SHA-256は `5fb0f5032b1f5f75e6995344d7a0c141dbfcc31acde170d40aaacd3d205a0b42`。
+- 候補一式は `output/firmware/releases/central-v2-rc600-odom-counts-4c2e8b9/`。書込み・接地検証は未実施で、現行台帳は100 rpm版。次はユーザー了承と駆動24 Vの物理OFF確認後に中央を更新し、Flash照合・無励磁CAN／F405の確認を行う。

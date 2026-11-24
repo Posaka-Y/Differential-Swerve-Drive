@@ -33,6 +33,8 @@
 
 2026-11-24 現在、mini PC は USB CDC で STM32G474 の中央V2に接続する。自動直動試験には [auto_straight.py](../../tools/linux/auto_straight.py) を使う。AMCL は F405 オドメトリとの比較用に記録し、走行指令には使わない。[自己位置推定の評価](LOCALIZATION_FRAMEWORK.md)
 
+DualSenseの手動RCは同じ中央V2のUSB経由で走行し、F405のヨー角・ヨー角速度を方位保持と旋回補正に使う。手動の車輪指令は当面600 rpmを上限とし、600 rpm中継版はビルド済み・書込み待ち。[中央V2の手動運転](../communication/CANABLE_RC_V2_BENCH.md#中央v2のdualsense手動運転)
+
 ### 旧構成・過去の実装記録
 
 Isaac Sim向けの実機同定ログは[駆動ログ仕様](../communication/DRIVE_IDENT_DATASET_V1.md)。参照・電流指令・実測・encoderを200Hzで同時snapshotし、SI CSV/単位辞書/有効性/時刻とFW・設定hashを一組で保存する。raw/個体データは`.local/firmware/datasets/`、公開用仕様・codecとは分離する。
