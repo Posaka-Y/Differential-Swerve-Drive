@@ -32,6 +32,7 @@ with (root/'dry.jsonl').open('w',buffering=1) as log:
         else: raise RuntimeError("initial states incomplete")
         assert all(v[11]&0x24==0x24 and not v[11]&1 and not v[13] for _,v in link.states.values())
         assert link.bus.status["motor_en"]==0
+        relay_before = {key: link.bus.status[key] for key in ('dropped', 'overrun_events')}
         host=next_boot()
         link.prepare(host,1)
         goals=[[link.states[i][1][6]/1000,0,0,0] for i in (1,2,3)]
@@ -45,8 +46,9 @@ with (root/'dry.jsonl').open('w',buffering=1) as log:
         link.wait(lambda:all(v[4]==100 for _,v in link.states.values()),seconds=.12)
         decoder = link.bus.decoder
         summary = decoder.summary()
+        relay_after = {key: link.bus.status[key] for key in relay_before}
         print("ODOM diagnostics", {key: summary[key] for key in ('samples', 'sequence_gaps', 'errors')},
-              "relay", {key: link.bus.status[key] for key in ('dropped', 'overrun_events')})
+              "relay before", relay_before, "after", relay_after)
         if args.odom_counts:
             if (decoder.samples[0x304] < 2 or decoder.samples[0x344] < 2 or
                     decoder.last[0x304][0] != decoder.last[0x344][0]):
