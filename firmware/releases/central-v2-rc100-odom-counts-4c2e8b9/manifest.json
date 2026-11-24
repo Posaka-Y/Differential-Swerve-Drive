@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v2-rc100-odom-counts-4c2e8b9",
+  "role": "central",
+  "purpose": "bench",
+  "hardware_profile": "central-v2-stm32g474",
+  "source_branch": "codex/central-v2-monitor",
+  "source_commit": "4c2e8b927f11d0cca5607afb18704d260d24c066",
+  "base_release": "central-v2-rc100-d60e2d4",
+  "build_id": "f1de813f91845c1d844a98f41b6b416e6985f7bca1f061543413dffea1aff4b3",
+  "build_id_basis": "SHA-256 of UTF-8 hardware_profile:source_commit:artifact_sha256; assigned for this catalog",
+  "state": "validated: flash readback and de-energized integration",
+  "configuration": {
+    "CENTRAL_V2_USB_MONITOR": true,
+    "CENTRAL_V2_RC_BENCH": true,
+    "CENTRAL_V2_RC_POWER_HOLD": true,
+    "CENTRAL_V2_RC_WHEEL_LIMIT_RPM": 100,
+    "CENTRAL_V2_LED_INDICATOR": true,
+    "CENTRAL_V2_LED_POWER_OFF": false
+  },
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "artifacts": {
+    "artifacts/central_v2_monitor.bin": {
+      "sha256": "8c1ea5ebea97b5f6b4cca76242f6c214ae584f4bc062d9399651bb4a8d09a9db",
+      "bytes": 26060
+    }
+  },
+  "validation": {
+    "cross_build": "PASS",
+    "usb_replay_pose_counts_drive": "PASS",
+    "recorded_on": "2026-11-24",
+    "record": "../../PROGRESS.md",
+    "write_verify": "Full 512 KiB Central Flash matches expected merged image",
+    "integration": "Three drive units applied 100 zero-command cycles each; 168 poses and 84 raw count samples, zero sequence gaps, decode errors, relay drops and overruns; returned to idle and motor_en=0"
+  },
+  "limits": [
+    "100 rpm is the configured relay cap.",
+    "Raw count relay verified with motor power disabled."
+  ]
+}

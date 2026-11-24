@@ -8,9 +8,9 @@
       "state": "validated: output-disabled shared bus"
     },
     "central": {
-      "release_id": "central-v2-rc100-d60e2d4",
-      "manifest": "central-v2-rc100-d60e2d4/manifest.json",
-      "build_id": "ea0d648271111307d06afbd47eca35edf9f49ed68a5935b96f4842e06a71acbb",
+      "release_id": "central-v2-rc100-odom-counts-4c2e8b9",
+      "manifest": "central-v2-rc100-odom-counts-4c2e8b9/manifest.json",
+      "build_id": "f1de813f91845c1d844a98f41b6b416e6985f7bca1f061543413dffea1aff4b3",
       "state": "validated: flash readback and de-energized integration"
     },
     "odometry": {
@@ -26,6 +26,6 @@
       "state": "candidate"
     }
   },
-  "updated_utc": "2026-11-24T10:22:16.648284+00:00",
+  "updated_utc": "2026-11-24T13:16:05+00:00",
   "scope": "Latest recorded images; inspect validation/purpose before use. No automatic flash."
 }

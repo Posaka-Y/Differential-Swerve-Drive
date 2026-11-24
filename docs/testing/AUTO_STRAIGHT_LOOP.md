@@ -52,6 +52,8 @@ tools/linux/auto_loop_session.sh <plan.json> <name> [front_stop_m=0.60] [rpm_cap
 
 生カウント対応の中央V2では `ODOM_COUNTS=1` を付けると、無励磁確認と走行でJ4/J5/J6の累積カウントを購読する。ランナーを直接起動する場合は `--odom-counts` を指定する。走行ログの `odom_rec` に姿勢 `0x304` と生カウント `0x344` が入り、F405の `capture_us` と起動・座標・設定世代で照合できる。`tools/linux/odom_leg_analysis.py` は同じログを読める。
 
+`tools/linux/trajectory_evaluate.py` は各脚の `f405_motion` に停止・並進・旋回・並進と旋回の同時発生のサンプル数、観測の有効率、並進中の横速度とヨー角速度の最大絶対値を出す。暫定しきい値は並進速度5 mm/s、ヨー角速度0.5°/s。`--motion-thresholds MPS DEGPS` で採点し直せる。
+
 ### 計画ファイル
 
 ```json

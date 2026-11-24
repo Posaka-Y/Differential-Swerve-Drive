@@ -3981,3 +3981,7 @@ Host15テストPASS（正面120/0/-120、左右共通body角、120deg配列・ID
 ### 2026-11-24 Codex — 中央V2のF405生カウント中継候補
 - `codex/central-v2-monitor` の `4c2e8b9` に `both-raw <sequence>` を追加。既存の併用購読へJ4/J5/J6の `0x344` 中継を加える。既存の `both` では `0x304` のみ。中央100 rpm RC保持・LED構成と非RCモニターをARM GCC 13.2.1でビルド。
 - 候補ID `central-v2-rc100-odom-counts-4c2e8b9`。BINは26,060 bytes、SHA-256 `8c1ea5ebea97b5f6b4cca76242f6c214ae584f4bc062d9399651bb4a8d09a9db`。候補はoutput/firmware/releases/に保存。mini PCの混在USB再生で姿勢・生カウント・駆動FDを確認。書込み・実機検証待ち。次は中央のみを既存Flashの全読戻し照合後に更新し、無励磁で3基各100周期と同世代の姿勢／生カウント、シーケンス欠落、中央RXドロップを確認する。
+
+### 2026-11-24 Codex — 中央V2の測輪カウント中継を書込み、無励磁で確認
+- ユーザー了承後、中央USBからidle・motor_en=0・100 rpm上限を確認し、対象のDFUで全512 KiBを退避。直前の確定読戻しと一致後、中央だけに4c2e8b9を更新。書込み後の全領域が期待値と一致。個体証跡はGit外、現行台帳は `central-v2-rc100-odom-counts-4c2e8b9` に更新。
+- 無励磁でゼロ軌道3基各100周期、F405同世代の姿勢168件とJ4/J5/J6生カウント84件。両系列の連番欠落／復号エラー0、中央RXドロップ／オーバーラン0。22:16:05 JSTにidle・motor_en=0・100 rpmを再読出し。走行中の収録は次の現地試験で確認する。

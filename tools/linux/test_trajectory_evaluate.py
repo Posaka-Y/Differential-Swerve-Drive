@@ -5,12 +5,21 @@ import tempfile
 import unittest
 
 from trajectory_evaluate import (
-    Series, StraightReference, evaluate, phases, stationary_displacement, wall_anchor, wall_distance,
+    Series, StraightReference, evaluate, motion_metrics, phases, stationary_displacement, wall_anchor, wall_distance,
     wall_projected,
 )
 
 
 class TrajectoryEvaluateTest(unittest.TestCase):
+    def test_f405_motion_distinguishes_translation_rotation_and_missing_data(self):
+        series = Series([(0, (0, 0, 0)), (0.1, (0, -0.02, 0.2)), (0.2, (0, 0, -1)),
+                         (0.3, (-0.03, 0.01, 0.8)), (0.4, None)], 0.11)
+        result = motion_metrics(series, 0, 0.4, 0.005, 0.5)
+        self.assertEqual(result['sample_counts'], dict(stationary=1, translation=1, rotation=1, combined=1))
+        self.assertEqual(result['translating_max_abs_vy_mps'], 0.02)
+        self.assertEqual(result['translating_max_abs_yaw_rate_degps'], 0.8)
+        self.assertAlmostEqual(result['coverage']['coverage_fraction'], 0.75)
+
     def test_straight_reference_uses_commanded_axis_and_wraps_heading(self):
         path = StraightReference(1, 1, 90)
         along, lateral, heading = path.project((0.95, 2, -178))
@@ -118,7 +127,7 @@ class TrajectoryEvaluateTest(unittest.TestCase):
             for t, x, y, generation in ((0.99, 0, 0, 1), (1.1, 200, 30, 1),
                                         (1.2, 300, -40, 1), (1.3, 700, 300, 2),
                                         (1.4, 1100, 300, 2)):
-                value = dict(x_mm=x, y_mm=y, yaw_deg=2, validity=7)
+                value = dict(x_mm=x, y_mm=y, yaw_deg=2, validity=63, vx_mps=0.02, vy_mps=0, yaw_degps=0)
                 events.append(dict(odom_rec=dict(id='0x304', received_monotonic_s=t, frame_epoch=generation,
                                                  boot=1, config_revision=1, value=value)))
             drive.write_text('\n'.join(map(json.dumps, events)))
@@ -131,6 +140,9 @@ class TrajectoryEvaluateTest(unittest.TestCase):
             self.assertTrue(trial['completed'])
             self.assertTrue(trial['reference']['amcl_origin_stale'])
             sources = trial['legs']['out']['sources']
+            motion = trial['legs']['out']['f405_motion']
+            self.assertEqual(motion['sample_counts']['translation'], 2)
+            self.assertEqual(motion['coverage']['invalid_sample_count'], 2)
             f405 = sources['f405']
             self.assertEqual(f405['max_abs_lateral_mm'], 40)
             self.assertAlmostEqual(f405['rms_lateral_mm'], math.sqrt(1250))

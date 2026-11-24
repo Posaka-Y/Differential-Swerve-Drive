@@ -68,12 +68,23 @@ def pose_values(row):
     return None
 
 
-def drive_data(path):
+def motion_values(row, yaw_rate_key):
+    validity = number(row.get('validity'))
+    if validity is None or int(validity) & 0x38 != 0x38:
+        return None
+    return vector(row.get('vx_mps'), row.get('vy_mps'), row.get(yaw_rate_key))
+
+
+def drive_data(path, *, motion_samples=None):
     events, poses = [], []
     if path.is_dir():
         events = list(jsonl(path / 'events.jsonl'))
         for row in csv_gz(path / 'signals' / 'odom_pose.csv.gz'):
-            poses.append((number(row.get('t_host')), pose_values(row), (row['boot'], row['epoch'], row['config'])))
+            stamp = number(row.get('t_host'))
+            generation = (row['boot'], row['epoch'], row['config'])
+            poses.append((stamp, pose_values(row), generation))
+            if motion_samples is not None:
+                motion_samples.append((stamp, motion_values(row, 'yaw_rate_dps'), generation))
     else:
         for row in jsonl(path):
             if 'event' in row:
@@ -82,7 +93,10 @@ def drive_data(path):
             if rec.get('id') == '0x304':
                 stamp = number(rec.get('received_monotonic_s', row.get('t')))
                 generation = tuple(rec.get(k) for k in ('boot', 'frame_epoch', 'config_revision'))
-                poses.append((stamp, pose_values(rec.get('value', {})), generation))
+                values = rec.get('value', {})
+                poses.append((stamp, pose_values(values), generation))
+                if motion_samples is not None:
+                    motion_samples.append((stamp, motion_values(values, 'yaw_degps'), generation))
         if poses and not any(t is not None for t, _, _ in poses):
             raise ValueError('F405 records lack host timestamps; use a converted runlog directory')
     return sorted((e for e in events if number(e.get('t')) is not None), key=lambda e: e['t']), poses
@@ -501,6 +515,30 @@ def metrics(series, leg, target, sparse, right_wall=False):
                 settled_coverage=series.coverage(max(b, stop - 0.5), stop) if stop is not None and stop > b else None)
 
 
+def motion_metrics(series, start, end, translation_mps, rotation_degps):
+    states = {
+        (False, False): 'stationary',
+        (True, False): 'translation',
+        (False, True): 'rotation',
+        (True, True): 'combined',
+    }
+    counts = dict.fromkeys(states.values(), 0)
+    lateral, yaw_rate = [], []
+    for _, speed in series.between(start, end):
+        if speed is None:
+            continue
+        vx, vy, yaw = speed
+        translating = math.hypot(vx, vy) >= translation_mps
+        turning = abs(yaw) >= rotation_degps
+        counts[states[translating, turning]] += 1
+        if translating:
+            lateral.append(abs(vy))
+            yaw_rate.append(abs(yaw))
+    return dict(sample_counts=counts, coverage=series.coverage(start, end),
+                translating_max_abs_vy_mps=max(lateral, default=None),
+                translating_max_abs_yaw_rate_degps=max(yaw_rate, default=None))
+
+
 def straight_evaluation(trial, front_registered, amcl_requested):
     """Select the observation for each axis while keeping endpoint times visible."""
     stages = []
@@ -652,13 +690,17 @@ def stationary_front(power_at, final_leg, initial_front_pose, scans, profile, mo
 def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
              amcl_origin=None, f405_gap=0.10, amcl_gap=1.0, lidar_gap=0.15,
              lidar_front_profile=None, lidar_front_rx_delay=0.0,
-             return_reference=None, return_reference_lidar=None, lidar_right_wall_verified_spans=()):
+             return_reference=None, return_reference_lidar=None, lidar_right_wall_verified_spans=(),
+             motion_thresholds=(0.005, 0.5)):
     if not all(number(g) is not None and g > 0 for g in (f405_gap, amcl_gap, lidar_gap)):
         raise ValueError('interpolation gaps must be positive and finite')
     if any(vector(a, b) is None or a > b for a, b in lidar_right_wall_verified_spans):
         raise ValueError('verified right-wall spans require finite ordered host timestamps')
+    if vector(*motion_thresholds) is None or min(motion_thresholds) <= 0:
+        raise ValueError('motion thresholds must be positive and finite')
     drive = Path(drive)
-    events, poses = drive_data(drive)
+    motion_samples = []
+    events, poses = drive_data(drive, motion_samples=motion_samples)
     standalone = any(event.get('event') in ('return_reference_ready', 'return_start') for event in events)
     if standalone != (return_reference is not None):
         raise ValueError('saved-origin return requires --return-reference' if standalone else
@@ -704,6 +746,8 @@ def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
             generation = data[1] if (data and data[0] is not None and all(g is not None for g in data[1])
                                      and origin_t - generation_t <= f405_gap) else None
         odom = Series([(t, p if generation is not None and g == generation else None) for t, p, g in poses], f405_gap)
+        motion = Series([(t, speed if generation is not None and g == generation else None)
+                         for t, speed, g in motion_samples], f405_gap)
         if initial_odom is None:
             initial_odom = odom
         f405 = projected(odom, StraightReference(*origin),
@@ -764,6 +808,7 @@ def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
                 continue
             target = StraightReference.endpoint(name, trial['leg_m'])
             leg['target_along_mm'] = target
+            leg['f405_motion'] = motion_metrics(motion, a, b, *motion_thresholds)
             leg['sources'] = {key: metrics(source, leg, target, key == 'amcl', right_wall=key == 'lidar')
                               for key, source in sources.items()}
             if front:
@@ -816,6 +861,10 @@ def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
                     lidar_mount_xy_m=mount, lidar_mount_yaw_override_deg=mount_yaw,
                     max_interpolation_gap_s=dict(f405=f405_gap, amcl=amcl_gap, lidar=lidar_gap),
                     differences_grid_hz=20,
+                    f405_motion=dict(translation_threshold_mps=motion_thresholds[0],
+                                     rotation_threshold_degps=motion_thresholds[1],
+                                     axes='instantaneous body-frame F405 velocity and yaw rate',
+                                     scope='diagnostic per-sample labels; peaks include all translating samples'),
                     straight_evaluation=(
                         'Outbound and return use leg end samples. Turnaround and return_settled use stopped windows '
                         'of completed legs. Errors are signed relative to the commanded leg endpoint. F405 provides '
@@ -855,6 +904,8 @@ def main(argv=None):
     parser.add_argument('--lidar-mount-xy', type=float, nargs=2, default=(0., 0.), metavar=('X_M', 'Y_M'))
     parser.add_argument('--lidar-mount-yaw-deg', type=float, help='override capture metadata')
     parser.add_argument('--amcl-gap-s', type=float, default=1.0, help='maximum AMCL interpolation and origin age in seconds (default: 1.0)')
+    parser.add_argument('--motion-thresholds', type=float, nargs=2, metavar=('MPS', 'DEGPS'), default=(0.005, 0.5),
+                        help='F405 translation and rotation thresholds for diagnostics (default: 0.005 m/s and 0.5 deg/s)')
     parser.add_argument('--lidar-front-profile', help='registered transverse front-feature JSON profile; opt in to offline along matching')
     parser.add_argument('--lidar-front-rx-delay-s', type=float, default=0.0,
                         help='subtract a measured receive delay from raw scan host times for front matching')
@@ -870,7 +921,8 @@ def main(argv=None):
                           lidar_front_profile=args.lidar_front_profile,
                           lidar_front_rx_delay=args.lidar_front_rx_delay_s,
                           return_reference=args.return_reference, return_reference_lidar=args.return_reference_lidar,
-                          lidar_right_wall_verified_spans=args.lidar_right_wall_verified_span)
+                          lidar_right_wall_verified_spans=args.lidar_right_wall_verified_span,
+                          motion_thresholds=args.motion_thresholds)
         result = json.dumps(report, indent=2, allow_nan=False) + '\n'
         if args.output:
             path = Path(args.output)
