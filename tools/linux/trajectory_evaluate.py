@@ -12,7 +12,7 @@ from pathlib import Path
 from statistics import median
 
 from lidar_front_profile import FrontProfile, FrontScanGeometry
-from local_pose import wrap_deg
+from local_pose import load_reference, wrap_deg
 
 
 @dataclass(frozen=True)
@@ -241,7 +241,7 @@ class Series:
         }
 
 
-def phases(events):
+def phases(events, saved_origin=None):
     """Use phase boundaries and retain guard-aborted legs with their actual stop time."""
     origin, trial, active, outbound_only, power_at = None, None, None, False, None
     trials = []
@@ -266,11 +266,17 @@ def phases(events):
                 raise ValueError('trial lacks a valid auto_origin or leg_m')
             trials.append(trial)
             active = None
-        elif kind == 'auto_phase' and trial is not None:
+        elif kind == 'auto_phase' and (trial is not None or saved_origin is not None):
             phase = e.get('phase')
+            if phase == 'back' and trial is None:
+                trial = dict(trial=e.get('trial'), name=e.get('trial_name'), wheel_rpm=e.get('wheel_rpm'),
+                             leg_m=number(e.get('leg_m')), planned_leg_m=None, origin=saved_origin,
+                             outbound_only=False, return_only=True, legs={})
+                trials.append(trial)
             if active and active.get('end_host_s') is None:
                 active['end_host_s'] = t
-            if active and active.get('stopped_through_host_s') is None and phase != 'dwell_' + active['leg']:
+            if (active and active.get('stopped_through_host_s') is None and
+                    phase not in ('dwell_' + active['leg'], 'return_dwell')):
                 active['stopped_through_host_s'] = t
             if phase in ('out', 'back'):
                 active = dict(leg=phase, start_host_s=t, end_host_s=None,
@@ -281,6 +287,8 @@ def phases(events):
                 active['start_host_s'] = t
         elif kind == 'auto_leg_end' and active and e.get('leg') == active['leg']:
             active.update(end_host_s=t, completed=True)
+        elif kind == 'return_done' and active and trial.get('return_only') and active['end_host_s'] is not None:
+            active.update(stopped_through_host_s=t, completed=True)
         elif kind == 'straight_end':
             if trial:
                 trial['stop_reason'] = e.get('reason')
@@ -376,10 +384,88 @@ def metrics(series, leg, target, sparse):
     lateral_series.untimed = series.untimed
     return dict(max_abs_lateral_mm=lateral['max_abs'], rms_lateral_mm=lateral['rms'],
                 p95_abs_lateral_mm=lateral['p95_abs'], max_abs_heading_deg=yaw['max_abs'],
+                rms_heading_deg=yaw['rms'],
                 final_heading_deg=final['heading_deg'], endpoint=final,
                 settled_endpoint=endpoint_fields(stop_stamp, stop_pose, target),
                 lateral_coverage=lateral_series.coverage(a, b),
                 coverage=series.coverage(a, b))
+
+
+def straight_evaluation(trial, front_registered, amcl_requested):
+    """Select the observation for each axis while keeping endpoint times visible."""
+    stages = []
+    for stage, leg_name, is_settled in (
+        ('outbound', 'out', False),
+        ('turnaround', 'out', True),
+        ('return', 'back', False),
+        ('return_settled', 'back', True),
+    ):
+        if ((leg_name == 'back' and trial['outbound_only']) or
+                (leg_name == 'out' and trial.get('return_only'))):
+            continue
+        leg = trial['legs'].get(leg_name, {})
+        sources = leg.get('sources', {})
+        target = StraightReference.endpoint(leg_name, trial['leg_m'])
+        start, end = leg.get('start_host_s'), leg.get('end_host_s')
+        endpoint_key = 'endpoint'
+        if is_settled:
+            dwell_end = leg.get('stopped_through_host_s')
+            start = max(end, dwell_end - 0.5) if end is not None and dwell_end is not None else None
+            end = dwell_end
+            endpoint_key = 'settled_endpoint'
+        completed = leg.get('completed', False)
+        if not leg:
+            status = 'not_started'
+        elif end is None or start is None or end < start or (is_settled and end == start):
+            status = 'stage_unavailable'
+        elif not completed:
+            status = 'leg_incomplete'
+        else:
+            status = 'complete'
+        row = dict(stage=stage, status=status, start_host_s=start, end_host_s=end, target_along_mm=target)
+        for field, source, axis in (
+            ('forward', 'f405', 'along_mm'),
+            ('relative_yaw', 'f405', 'heading_deg'),
+            ('lateral', 'lidar', 'lateral_mm'),
+            ('wall_yaw', 'lidar', 'heading_deg'),
+            ('front_forward', 'lidar_front', 'along_mm'),
+        ):
+            result = sources.get(source, {})
+            point = result.get(endpoint_key, {}) if not is_settled or status == 'complete' else {}
+            value = point.get(axis)
+            if value is not None:
+                observation_status = 'observed'
+            elif source == 'lidar_front' and not front_registered:
+                observation_status = 'front_profile_not_configured'
+            elif not point:
+                observation_status = 'stage_unavailable'
+            elif source == 'lidar' and trial['reference']['lidar_origin'] is None:
+                observation_status = 'right_wall_reference_unavailable'
+            else:
+                observation_status = 'observation_unavailable'
+            observation = dict(source=source, value=value,
+                               unit='deg' if axis == 'heading_deg' else 'mm',
+                               sample_host_s=point.get('sample_host_s') if value is not None else None,
+                               status=observation_status)
+            if axis == 'along_mm':
+                observation['error_mm'] = point.get('along_error_mm')
+            if not is_settled:
+                coverage_key = 'lateral_coverage' if field == 'lateral' else 'coverage'
+                observation['coverage'] = result.get(coverage_key)
+                if axis == 'lateral_mm':
+                    observation['max_abs_mm'] = result.get('max_abs_lateral_mm')
+                    observation['rms_mm'] = result.get('rms_lateral_mm')
+                if axis == 'heading_deg':
+                    observation['max_abs_deg'] = result.get('max_abs_heading_deg')
+                    observation['rms_deg'] = result.get('rms_heading_deg')
+            elif source == 'lidar_front':
+                observation['coverage'] = result.get('settled_coverage')
+            row[field] = observation
+        if amcl_requested:
+            comparison = sources.get('amcl', {}).get(endpoint_key) if not is_settled or status == 'complete' else None
+            row['amcl_comparison'] = comparison
+        stages.append(row)
+    return dict(trial=trial['trial'], name=trial['name'], stages=stages)
 
 
 def pair_metrics(sources, a, b):
@@ -450,39 +536,73 @@ def stationary_front(power_at, final_leg, initial_front_pose, scans, profile, mo
 
 def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
              amcl_origin=None, f405_gap=0.10, amcl_gap=1.0, lidar_gap=0.15,
-             lidar_front_profile=None, lidar_front_rx_delay=0.0):
+             lidar_front_profile=None, lidar_front_rx_delay=0.0,
+             return_reference=None, return_reference_lidar=None):
     if not all(number(g) is not None and g > 0 for g in (f405_gap, amcl_gap, lidar_gap)):
         raise ValueError('interpolation gaps must be positive and finite')
     drive = Path(drive)
     events, poses = drive_data(drive)
-    trials, power_at = phases(events)
+    standalone = any(event.get('event') in ('return_reference_ready', 'return_start') for event in events)
+    if standalone != (return_reference is not None):
+        raise ValueError('saved-origin return requires --return-reference' if standalone else
+                         '--return-reference requires a saved-origin return log')
+    if return_reference_lidar is not None and not standalone:
+        raise ValueError('--return-reference-lidar requires a saved-origin return log')
+    saved_origin = saved_generation = None
+    if standalone:
+        saved = load_reference(return_reference)
+        saved_time = next(number(row.get('t')) for row in jsonl(return_reference)
+                          if row.get('event') == 'auto_origin')
+        saved_origin = (saved_time, (saved.x_m, saved.y_m, saved.yaw_deg))
+        saved_generation = saved.generation
+    trials, power_at = phases(events, saved_origin)
     if not trials:
         raise ValueError('no automatic straight trial in the drive log')
     lidar = lidar_path(drive, lidar)
     walls = Series(lidar_data(lidar, 'wall0', mount, mount_yaw), lidar_gap)
+    reference_walls = (Series(lidar_data(return_reference_lidar, 'wall0', mount, mount_yaw), lidar_gap)
+                       if standalone else walls)
     front = FrontProfile.load(lidar_front_profile) if lidar_front_profile is not None else None
     if number(lidar_front_rx_delay) is None or lidar_front_rx_delay < 0:
         raise ValueError('front LiDAR receive delay must be finite and nonnegative')
     scans = list(front_scans(lidar, front, mount_yaw, lidar_front_rx_delay)) if front else []
+    amcl_requested = amcl is not None
     amcl = Series(amcl_data(amcl), amcl_gap)
     all_odom = Series([(t, (pose, generation)) for t, pose, generation in poses], f405_gap)
     initial_odom = initial_front_pose = initial_front_frame = final_leg = None
     for trial in trials:
         origin_t, origin = trial['origin']
-        generation_t, data = all_odom.before(origin_t)
-        generation = data[1] if (data and data[0] is not None and all(g is not None for g in data[1])
-                                 and origin_t - generation_t <= f405_gap) else None
+        if standalone:
+            # Converted runlogs carry generation components as CSV strings.
+            generation = next((g for _, p, g in poses if p is not None and
+                               tuple(map(str, g)) == tuple(map(str, saved_generation))), None)
+            if generation is None:
+                raise ValueError('return F405 data does not match the saved ODOM generation')
+        else:
+            generation_t, data = all_odom.before(origin_t)
+            generation = data[1] if (data and data[0] is not None and all(g is not None for g in data[1])
+                                     and origin_t - generation_t <= f405_gap) else None
         odom = Series([(t, p if generation is not None and g == generation else None) for t, p, g in poses], f405_gap)
         if initial_odom is None:
             initial_odom = odom
         f405 = projected(odom, StraightReference(*origin),
                          'reference_unavailable' if generation is None and poses else None)
-        amcl_t, amcl_start = amcl.before(origin_t)
+        if standalone:
+            start = next((e for e in events if e.get('event') == 'return_start'), None)
+            expected = vector(start.get('x_m'), start.get('y_m')) if start else None
+            actual = endpoint(f405, start['t'])[1] if start else None
+            if expected is None or actual is None:
+                raise ValueError('cannot verify the supplied origin against return_start and timed F405 data')
+            # The runner waits for a stop before return_start. Check XY only
+            # because its emitted yaw can include a wall correction.
+            if math.hypot(actual[0] - 1000 * expected[0], actual[1] - 1000 * expected[1]) > 10:
+                raise ValueError('supplied origin does not match the F405 position recorded at return_start')
+        amcl_t, amcl_start = amcl.before(origin_t) if not standalone else (None, None)
         if amcl_origin is not None:
             amcl_t, amcl_start = None, amcl_origin
         amcl_age = origin_t - amcl_t if amcl_t is not None else None
         amcl_stale = amcl_age is not None and amcl_age > amcl_gap
-        wall_t, wall_start = walls.before(origin_t)
+        wall_t, wall_start = reference_walls.before(origin_t) if origin_t is not None else (None, None)
         if wall_t is not None and origin_t - wall_t > lidar_gap:
             wall_start = None
         amcl_reference = StraightReference(*amcl_start) if amcl_start and not amcl_stale else None
@@ -498,11 +618,12 @@ def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
             if initial_front_pose is None:
                 initial_front_pose, initial_front_frame = f405, frame
             if generation is not None and frame == initial_front_frame:
-                end = max([origin_t] + [t for leg in trial['legs'].values()
+                beginning = min(leg['start_host_s'] for leg in trial['legs'].values()) if standalone else origin_t
+                end = max([beginning] + [t for leg in trial['legs'].values()
                                        for t in (leg['end_host_s'], leg['stopped_through_host_s'])
                                        if t is not None])
                 sources['lidar_front'] = front_projected(scans, front, f405, mount, lidar_gap,
-                                                         origin_t - lidar_gap, end + lidar_gap)
+                                                         beginning - lidar_gap, end + lidar_gap)
             else:
                 sources['lidar_front'] = Series([], lidar_gap, 'reference_unavailable')
         del trial['origin']
@@ -524,18 +645,33 @@ def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
                     if leg['stopped_through_host_s'] is not None and leg['stopped_through_host_s'] > b
                     else None)
             leg['differences'] = pair_metrics(sources, a, b)
-        trial['completed'] = all(trial['legs'].get(name, {}).get('completed', False)
-                                 for name in (('out',) if trial['outbound_only'] else ('out', 'back')))
+        required = ('back',) if standalone else ('out',) if trial['outbound_only'] else ('out', 'back')
+        trial['completed'] = all(trial['legs'].get(name, {}).get('completed', False) for name in required)
     report = dict(schema_version=1, trials=trials,
+                straight_evaluation=[straight_evaluation(trial, front is not None, amcl_requested)
+                                     for trial in trials],
                 stationary_displacement=stationary_displacement(power_at, final_leg, initial_odom, amcl, walls),
                 method=dict(
                     clock='host monotonic seconds; F405 and LiDAR receive times; live AMCL receive minus reported age; replay AMCL matched host_s',
                     coordinates='start body: positive along forward, lateral left, heading counterclockwise; reverse retains start heading',
-                    reference='logged auto_origin and accepted leg_m; AMCL uses latest estimate at/before auto_origin within its gap limit, or an explicit origin',
+                    reference=(
+                        'Logged auto_origin and accepted leg_m. A separate saved-origin return uses the supplied '
+                        'original auto_origin, its F405 generation, and any supplied original wall capture. '
+                        'AMCL needs an explicit original origin for separate returns. Otherwise it uses the latest '
+                        'estimate at/before auto_origin within its gap limit, or an explicit origin.'
+                    ),
                     lidar='right wall wall0; distance/normal relative to start; F405 along position removes wall slant; no LiDAR along estimate',
                     lidar_mount_xy_m=mount, lidar_mount_yaw_override_deg=mount_yaw,
                     max_interpolation_gap_s=dict(f405=f405_gap, amcl=amcl_gap, lidar=lidar_gap),
                     differences_grid_hz=20,
+                    straight_evaluation=(
+                        'Outbound and return use leg end samples. Turnaround and return_settled use stopped windows '
+                        'of completed legs. Errors are signed relative to the commanded leg endpoint. F405 provides '
+                        'forward and relative yaw. Wall0 provides lateral with F405 forward slant correction, '
+                        'and yaw relative to the original wall normal. The registered '
+                        'front feature independently cross-checks forward displacement using F405 lateral/yaw for geometry. '
+                        'No source substitution is made. AMCL is a comparison when supplied.'
+                    ),
                     scope='sensor estimates and inter-source disagreement; independently measured floor values are separate',
                 ))
 
@@ -558,6 +694,8 @@ def main(argv=None):
     parser.add_argument('--lidar', help='lidar_wall_capture JSONL (default: converted runlog lidar_raw when present)')
     parser.add_argument('--amcl', help='live or replay AMCL JSONL on the drive host clock')
     parser.add_argument('--amcl-origin', type=float, nargs=3, metavar=('X_M', 'Y_M', 'YAW_DEG'))
+    parser.add_argument('--return-reference', help='original raw drive/reference JSONL for a separate saved-origin return')
+    parser.add_argument('--return-reference-lidar', help='original LiDAR JSONL for anchoring a separate return to the same right wall')
     parser.add_argument('--lidar-mount-xy', type=float, nargs=2, default=(0., 0.), metavar=('X_M', 'Y_M'))
     parser.add_argument('--lidar-mount-yaw-deg', type=float, help='override capture metadata')
     parser.add_argument('--amcl-gap-s', type=float, default=1.0, help='maximum AMCL interpolation and origin age in seconds (default: 1.0)')
@@ -574,7 +712,8 @@ def main(argv=None):
         report = evaluate(args.drive, args.lidar, args.amcl, args.lidar_mount_xy, args.lidar_mount_yaw_deg,
                           args.amcl_origin, amcl_gap=args.amcl_gap_s,
                           lidar_front_profile=args.lidar_front_profile,
-                          lidar_front_rx_delay=args.lidar_front_rx_delay_s)
+                          lidar_front_rx_delay=args.lidar_front_rx_delay_s,
+                          return_reference=args.return_reference, return_reference_lidar=args.return_reference_lidar)
         result = json.dumps(report, indent=2, allow_nan=False) + '\n'
         if args.output:
             path = Path(args.output)

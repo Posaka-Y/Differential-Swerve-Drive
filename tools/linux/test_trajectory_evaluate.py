@@ -97,6 +97,61 @@ class TrajectoryEvaluateTest(unittest.TestCase):
             amcl_result = trial['legs']['out']['sources']['amcl']
             self.assertAlmostEqual(amcl_result['endpoint']['along_error_mm'], 10)
             self.assertAlmostEqual(amcl_result['p95_abs_lateral_mm'], 20)
+            outbound, turnaround = evaluate(drive, amcl=amcl)['straight_evaluation'][0]['stages']
+            self.assertEqual((outbound['stage'], turnaround['stage']), ('outbound', 'turnaround'))
+            self.assertEqual(outbound['relative_yaw']['max_abs_deg'], 2)
+            self.assertIsNone(outbound['forward']['value'])
+            self.assertIsNone(outbound['lateral']['max_abs_mm'])
+            self.assertEqual(outbound['front_forward']['status'], 'front_profile_not_configured')
+            self.assertIsNone(outbound['amcl_comparison']['along_mm'])
+
+    def test_saved_origin_return_uses_original_frame_and_wall(self):
+        with tempfile.TemporaryDirectory() as directory:
+            drive, original, lidar, original_lidar = (
+                Path(directory) / name for name in ('drive', 'original', 'lidar', 'original_lidar'))
+
+            def write(path, rows):
+                path.write_text('\n'.join(map(json.dumps, rows)))
+
+            def odom(t, x, y, yaw):
+                return dict(odom_rec=dict(id='0x304', received_monotonic_s=t, boot=1,
+                                          frame_epoch=1, config_revision=1,
+                                          value=dict(x_mm=x, y_mm=y, yaw_deg=yaw, validity=7)))
+
+            write(original, [dict(event='auto_origin', t=1, x_m=1, y_m=0, yaw_deg=0),
+                             odom(1, 1000, 0, 0)])
+            write(original_lidar, [dict(t=1, walls={'wall0': dict(d_m=1, normal_deg=-90)})])
+            write(drive, [
+                dict(event='return_reference_ready', t=3),
+                dict(event='return_start', t=4, x_m=1, y_m=0),
+                dict(event='auto_phase', t=4.01, phase='back', trial=0, leg_m=1),
+                dict(event='straight_leg_input', t=4.02, direction=-1),
+                dict(event='auto_phase', t=5, phase='return_dwell'),
+                dict(event='return_done', t=6),
+                dict(event='straight_end', t=6.01, reason='saved-origin return completed'),
+                odom(4, 2000, 0, 0), odom(4.02, 2000, 0, 0), odom(5, 1012, 40, 3), odom(6, 1002, 38, 4),
+            ])
+            write(lidar, [dict(t=t, walls={'wall0': dict(d_m=distance, normal_deg=normal)})
+                          for t, distance, normal in ((4.02, 1, -90), (5, 1.03, -92), (6, 1.02, -91))])
+            with self.assertRaisesRegex(ValueError, 'requires --return-reference'):
+                evaluate(drive)
+            report = evaluate(drive, lidar=lidar, return_reference=original, return_reference_lidar=original_lidar)
+            returned, settled = report['straight_evaluation'][0]['stages']
+            self.assertEqual((returned['stage'], settled['stage']), ('return', 'return_settled'))
+            self.assertTrue(report['trials'][0]['completed'])
+            self.assertEqual(returned['status'], 'complete')
+            self.assertAlmostEqual(returned['lateral']['max_abs_mm'], 30)
+            self.assertAlmostEqual(returned['lateral']['rms_mm'], 30 / math.sqrt(2))
+            self.assertAlmostEqual(settled['forward']['error_mm'], 2)
+            self.assertAlmostEqual(settled['lateral']['value'], 20)
+            self.assertAlmostEqual(settled['wall_yaw']['value'], 1)
+            self.assertAlmostEqual(settled['relative_yaw']['value'], 4)
+            self.assertNotIn('amcl_comparison', settled)
+
+            write(original, [dict(event='auto_origin', t=1, x_m=1.1, y_m=0, yaw_deg=0),
+                             odom(1, 1100, 0, 0)])
+            with self.assertRaisesRegex(ValueError, 'does not match the F405 position'):
+                evaluate(drive, return_reference=original)
 
     def test_registered_front_only_reports_supported_along_displacement(self):
         import base64
@@ -163,6 +218,11 @@ class TrajectoryEvaluateTest(unittest.TestCase):
             self.assertEqual([r['reason'] for r in result['coverage']['intervals']], ['invalid', 'missing'])
             self.assertGreater(leg['differences']['f405_minus_lidar_front']['along_mm']['mean_signed'], 2000)
             self.assertNotIn('lidar_front', evaluate(drive, lidar=lidar)['trials'][0]['legs']['out']['sources'])
+            outbound, turnaround = report['straight_evaluation'][0]['stages']
+            self.assertAlmostEqual(turnaround['front_forward']['error_mm'], -10, delta=1)
+            self.assertAlmostEqual(turnaround['forward']['error_mm'], 2000)
+            self.assertEqual(outbound['front_forward']['coverage']['invalid_sample_count'], 3)
+            self.assertEqual(outbound['lateral']['status'], 'right_wall_reference_unavailable')
 
             registered['bands'][0] = [[3, -0.9], [4, -0.8], [5, -0.7], [6, -0.6]]
             with self.assertRaisesRegex(ValueError, 'transverse'):
