@@ -374,6 +374,34 @@ add_custom_command(TARGET odom_state_f405.elf POST_BUILD
     COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:odom_state_f405.elf> odom_state_f405.bin
     COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:odom_state_f405.elf>)
 
+# Deployed config5 image with RAM capture
+add_executable(odom_swing_f405.elf odom_swing/src/odom_main.c src/swing_logger.c odom_swing/src/odometry.c src/odom_gyro.c src/odom_quality.c src/protocol/sensor_codec.c odom_swing/src/platform/odom_f405.c odom_swing/src/blink_f405/startup.s)
+set_target_properties(odom_swing_f405.elf PROPERTIES OUTPUT_NAME odom_swing_f405 SUFFIX .elf)
+target_include_directories(odom_swing_f405.elf PRIVATE odom_swing/include include)
+set(SWING_BUILD_INPUT "odom-swing/0.1.0-dev.8;record-v1;config5;-Os;-flto;${MCU_FLAGS}")
+foreach(SWING_SOURCE odom_swing/src/odom_main.c src/swing_logger.c odom_swing/include/swing_logger.h odom_swing/src/odometry.c src/odom_gyro.c odom_swing/include/odom_gyro.h src/odom_quality.c odom_swing/include/odom_quality.h src/protocol/sensor_codec.c odom_swing/src/platform/odom_f405.c odom_swing/src/blink_f405/startup.s odom_swing/include/odometry.h include/sensor_codec.h include/platform/odom_f405.h linker/STM32F405RG_SWING.ld)
+    # The deployed config5 build hashed three CRLF sources and LF for the rest.
+    # Reconstruct that representation independently of the checkout line endings.
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${SWING_SOURCE}")
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/${SWING_SOURCE}" swing_text)
+    if(SWING_SOURCE MATCHES "/(odom_main|odom_gyro|odom_quality)[.]c$")
+        string(REPLACE "\n" "\r\n" swing_text "${swing_text}")
+    endif()
+    string(SHA256 SWING_SOURCE_HASH "${swing_text}")
+    string(APPEND SWING_BUILD_INPUT ";${SWING_SOURCE_HASH}")
+endforeach()
+string(SHA256 SWING_BUILD_HASH "${SWING_BUILD_INPUT}")
+string(SUBSTRING "${SWING_BUILD_HASH}" 0 8 SWING_TAG)
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/odom_swing_build_id.txt" "${SWING_BUILD_HASH}\n")
+target_compile_definitions(odom_swing_f405.elf PRIVATE ODOM_SWING_LOGGER=1 ODOM_BUILD_TAG=0x${SWING_TAG}U)
+target_compile_options(odom_swing_f405.elf PRIVATE ${MCU_FLAGS} -flto -Wall -Wextra -Wpedantic -Werror -Os -g3 -ffunction-sections -fdata-sections)
+target_link_options(odom_swing_f405.elf PRIVATE ${MCU_FLAGS} -flto -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32F405RG_SWING.ld -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/odom_swing_f405.map)
+target_link_libraries(odom_swing_f405.elf PRIVATE m c gcc)
+add_custom_command(TARGET odom_swing_f405.elf POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:odom_swing_f405.elf> odom_swing_f405.hex
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:odom_swing_f405.elf> odom_swing_f405.bin
+    COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:odom_swing_f405.elf>)
+
 # LED status v1 bench, separate from the preserved diagnostics.
 add_executable(led_status_f303.elf src/led_f303/status_main.c src/led_f303/led_status.c src/platform/led_f303.c src/led_f303/startup.s)
 target_include_directories(led_status_f303.elf PRIVATE include)

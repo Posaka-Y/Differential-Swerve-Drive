@@ -68,3 +68,25 @@ Arm GCC 13.2.1。両方の `build/led-review/led_status_f303.bin` を `cmp` で�
 レーン内の統合、追加検証、版番号決定を完了。残件は本線担当によるマージ時期の判断と正本への転記。ドライバ共通化は案のみ。実機接続・書込みは行っていない。
 
 レビュー引継ぎ：統合コミットは `38e2e45`。LED比較・確定事項・マージ手順は `adb6b2b` としてレーンのoriginへpush済み。
+
+## F405ジャイロ融合版の照合（2026-11-24、レビュー #2）
+
+現行F405を `odom-swing-0.1.0-dev.8`、build tag `4d284207`、config 5と特定した。台帳のodometryをこのポータブルreleaseへ更新。根拠は次の通り。
+
+| 時点 | 既存の証跡 | 確認できたこと |
+|---|---|---|
+| 11月18日 | `7fe3700:firmware/PROGRESS.md` の「現F405」節、同commitの配布manifest | dev.8を書込み、画像一致、sector 1–10保持、boot後selftest 0。元の個体配備記録の所在も記載。mini PCのdeploymentsにはこの日付の個体記録・読戻し原本は見当たらず、11月6日のodom-onlyは中央の記録。 |
+| 11月23日 | 保存済み `2026-11-23_210436-f405-swd-can/swd.log` | F405の診断配列20回すべてで要素4（build tag）が0x4d284207、要素40（config）が5。前日の記録やファイル名からの推定に頼らず、稼働中の識別値を照合できた。 |
+| 11月24日 | 床印帰着01・02・03の保存済み `drive.jsonl` | ODOM_STATE (0x304) は順に6,975・6,089・6,663件。全件config 5、flags 0x0f（GYRO_USEDのbit 1がセット）。この観測はPCの融合前提との整合を示す。版の識別には上のbuild tagを使用。 |
+
+### ソースと検証範囲
+
+`7fe3700` から実機用 `odom_swing_f405.elf`、融合・品質・RAM収録コード、native試験、元のmanifest・config・BIN・HEXを選択的に取り込んだ。配布manifestの `source_commit=6c3edbe, dirty=true` は配布時点の記録。新しいF405専用ヘッダー、従来版と内容が異なる起動・推定・基板実装は `firmware/odom_swing/` に置いた。旧ターゲット `odom_state_f405.elf` も再ビルド可能。実機版の再現には `odom_swing_f405.elf` を指定する。
+
+配布版のbuild IDはソースの改行も含めたハッシュから生成されていた。元ソース15入力を照合し、odom_main.c、odom_gyro.c、odom_quality.cの3件をCRLF、残りをLFとして計算すると64桁すべて一致することを確認した。この規則をswingターゲットだけに適用。配布BIN、HEX、configは元のSHA256SUMSで全件OK。
+
+直前の `f3c167e` を作業ツリー内の一時ディレクトリに展開し、同じGCC 13.2.1、Debug、中央RC100設定で駆動RC・中央・LEDを再ビルド。3件とも変更後と `cmp` 一致（SHA-256は上表・LED節と同じ）。`scripts/check.sh` は融合・品質のnative自己試験を加えて全PASS、スキップなし。
+
+### 本線マージ時の追加確認
+
+本線で `firmware/releases/CURRENT.json` を変更していた場合は役割ごとに照合し、今回のodometry参照と本線の他の役割を保持する。F405は、従来ターゲットの統合前後比較に加え、新しいswingターゲットを配布済みdev.8のBINと比較する。ハードウェア作業は不要。

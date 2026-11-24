@@ -1,0 +1,70 @@
+{
+  "revision": 5,
+  "diameter_mm": 58,
+  "counts_per_wheel_rev": 8192,
+  "raw_order": [
+    "J4",
+    "J5",
+    "J6"
+  ],
+  "left_body_xy_mm": [
+    193,
+    80
+  ],
+  "right_body_xy_mm": [
+    193,
+    -80
+  ],
+  "transverse_body_xy_mm": [
+    200,
+    0
+  ],
+  "raw_to_measurement_signs": [
+    -1,
+    -1,
+    1
+  ],
+  "encoder_dip_verified": false,
+  "wheel_radius_calibrated": false,
+  "imu_frame": "raw sensor, id1",
+  "yaw_diagnostic_gyro_z_sign": -1,
+  "pose_fusion": "gyro yaw causal ZOH with wheel translation and same-yaw J4 correction",
+  "max_encoder_rpm": 7500,
+  "step_us": [
+    500,
+    5000
+  ],
+  "lease_ms": 500,
+  "journal_sector": 11,
+  "raw_count_hz": 50,
+  "imu_hz": 50,
+  "quality_window_us": 100000,
+  "quality_bad_windows": 2,
+  "quality_abs_floor_radps": 0.04,
+  "quality_relative_threshold": 0.35,
+  "bias_cumulative_count_bound": 2,
+  "bias_min_samples": 100,
+  "bias_max_sd_degps": 0.15,
+  "wheel_scale_factors": [
+    1.0,
+    1.0,
+    1.0
+  ],
+  "calibration_state": "Nominal wheel geometry; no wheel scale fit; runtime continuously refreshed stationary gyro bias",
+  "gyro_max_age_us": 50000,
+  "stationary_bias_tracking": true,
+  "bias_window_average_cap": 15,
+  "bias_history_preserved_across_motion": true,
+  "compensated_pose_sums": true,
+  "stationary_yaw_hold": true,
+  "stationary_bias_max_change_degps": 0.2,
+  "stationary_quality_flag": 16,
+  "imu_raw_hz": 10,
+  "imu_raw_diagnostic_hz": 50,
+  "imu_raw_kind": 7,
+  "imu_raw_can_id": "0x364",
+  "subscription_flags_default": 1,
+  "subscription_flags_raw50": 3,
+  "startup": "pose invalid until stationary bias acquired; no wheel fallback",
+  "fault_recovery": "reboot/new boot generation; no automatic source change"
+}

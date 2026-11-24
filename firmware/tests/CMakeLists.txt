@@ -42,3 +42,8 @@ fw_test(jig_save_test ${FW}/src/config/jig_save.c ${FW}/src/config/jig_zero.c)
 fw_test(drive_can_test ${FW}/src/protocol/drive_can.c)
 fw_test(led_status_test ${FW}/src/led_f303/led_status.c)
 fw_test(tape_effects_test)
+
+fw_test(test_odom_quality ${FW}/src/odom_quality.c)
+target_include_directories(test_odom_quality PRIVATE ${FW}/odom_swing/include)
+fw_test(test_odom_gyro ${FW}/src/odom_gyro.c ${FW}/src/odom_quality.c ${FW}/odom_swing/src/odometry.c)
+target_include_directories(test_odom_gyro PRIVATE ${FW}/odom_swing/include)
