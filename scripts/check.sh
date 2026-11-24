@@ -33,7 +33,7 @@ central() {
   cmake --build "$root/central_firmware/build/canable-rc" --target canable_rc_bridge
 }
 python_tests() {
-  (cd "$root/tools/linux" && "$python" -m unittest test_canable_rc test_dualsense_control test_rc_timing test_analyze_rc_units test_odom_feedback test_odom_leg_analysis test_runlog test_auto_straight test_auto_loop_report)
+  (cd "$root/tools/linux" && "$python" -m unittest test_canable_rc test_dualsense_control test_rc_timing test_analyze_rc_units test_odom_feedback test_odom_leg_analysis test_runlog test_auto_straight test_auto_loop_report test_course_maps)
 }
 localization_tests() {
   if "$python" -c 'import numpy' >/dev/null 2>&1; then

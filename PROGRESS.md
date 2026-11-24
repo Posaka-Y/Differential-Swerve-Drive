@@ -4779,3 +4779,7 @@
 ## 2026-11-24 Codex — D AMCL静止ログ再生
 - 隔離したROSドメインで34試行。10 mmと25 mmの両地図で、並進・回転を同時にずらした8条件はいずれも10秒以内の収束0/8。初期ずれなしの静止ばらつきと判定基準、全条件の結果を docs/software/LOCALIZATION_FRAMEWORK.md に記録。
 - 同じ32スキャンを繰り返した評価で床実測は含まない。AMCLは比較専用を継続。次は現地で床マークとの独立比較。
+
+## 2026-11-24 Codex — A 地図生成ツール
+- tools/linux/ に6コマンドを収録。保存ログから再生成したF405 10/25 mm、右壁補正10 mm、静止点追加・走行点追加25 mmは、既存PGM・YAML・要約とバイト単位で一致。合成も旧版と一致し、重ね合わせの画像・座標・軌跡を照合。
+- 単体テスト3件追加。scripts/check.sh 全体PASS。実行例は docs/software/ROS2_LOCALIZATION_AND_TRAJECTORY.md。再生結果・個体入力はGit外。

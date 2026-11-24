@@ -63,3 +63,35 @@ ROS_DOMAIN_ID=96 .local/ros2/run bash -c '
 原点を選ぶとXYに原点と方位が出る。前後・左右・方位差は現在の車体軸で表示し、正は前・左・左回り。F405の有効な速度が0.5秒以上、並進5 mm/s未満かつ回頭0.5°/s未満のとき、静止判定の開始以降に受信した30秒以内のAMCL姿勢を使う。停止後にAMCL更新が来ないときは、AMCLの比較用DDSドメインで `ros2 service call /request_nomotion_update std_srvs/srv/Empty '{}'` を実行すると、次のスキャンで更新を求められる。
 
 まず手動で床マークへ戻し、表示残差を実測と照合する。足回りの直動・高速化試験の結果が揃ってから走行中のAMCLフィードバックを検討する。
+
+## 保存ログからの地図生成
+
+2026-11-24。［オフライン実装済み］25 mm・10 mmの既存候補を再現。入力の実測ログと取付値は `.local/` に、生成物は `output/localization/<作業ID>/` に置く。Python 3.10以上を使用する。走行スキャンを使う3コマンドにはNumPyが必要。既存のNumPy入り環境で実行できる。
+
+| コマンド（`tools/linux/`） | 地図の作成方法 |
+| --- | --- |
+| `augment_course_map.py` | 発進・折返し前の静止スキャンで空き・占有を追加。比較再生から除外する採用スキャン時刻は `augmentation.json` に保存 |
+| `drive_map.py` | 既存地図へ往路と復路の両方で支持されたセルを追加。解像度は入力地図を継承 |
+| `resolution_map.py` | 静止測量の反射点を指定解像度で再投影し、往復ログから地図を拡張 |
+| `wall_aligned_map.py` | 再投影に加え、右壁CSVから走行スキャンの横位置・yawを補正 |
+| `merge_3m_map.py` | 同一グリッドの別地図から未観測セルを補完し、食い違う観測は基準地図の値を保持 |
+| `export_map_overlay.py` | 地図と保存済み軌跡を自己完結型HTMLへ出力 |
+
+先頭4コマンドは入力の `--seed`（地図YAML）、`--drive` と `--lidar`（JSONL）、`--calibration`（変換JSON）、`--output`（新規出力先）を明示する。地図は原点のyawがゼロで、占有0・未観測205・空き254のP5 PGM。変換JSONには `course_from_odom`（`x_m`、`y_m`、`yaw_rad`）、`body_center_to_laser`（`xyz_m`、`rpy_rad`）、`odom_generation`（記録済みODOMの世代欄と値）を含める。再投影と右壁補正には静止時の `laser_pose`（`x_m`、`y_m`、`yaw_rad`）と、`median_endpoints_m` を含む `--survey` のJSONが必要。取付roll・pitchはゼロの平面モデルを使用する。
+
+```bash
+python tools/linux/resolution_map.py \
+  --seed .local/maps/reference/course-map.yaml \
+  --drive .local/maps/training/drive.jsonl \
+  --lidar .local/maps/training/lidar.jsonl \
+  --calibration .local/maps/reference/calibration.json \
+  --survey .local/maps/reference/survey.json \
+  --resolution 0.010 \
+  --output output/localization/YYYY-MM-DD_course-map/10mm
+```
+
+25 mmで作成するときは `--resolution 0.025` と別の出力先を指定する。右壁補正は同じ引数に `--wall-csv` を加える。CSV列は `run,direction,host_s,wall_y_error_mm,wall_angle_error_deg`、方向は `out` と `back`。走行IDは既定でdriveログの親ディレクトリ名、`--run-name` で指定できる。
+
+合成は `merge_3m_map.py --baseline <基準YAML> --extension <拡張YAML> --output <新規出力先>`。重ね合わせは `export_map_overlay.py --map <地図YAML> --source-view <軌跡を埋め込んだHTML> --output <出力HTML>`。重ね合わせに `--calibration` を指定すると、JSONの `laser_pose` と `center_pose` を参照点として表示する。
+
+走行点の配置ではF405取得時刻をホスト時刻へ近似変換し、LiDARログの受信時刻で姿勢を補間する。実測した取付と床基準による絶対精度の評価は別途行う。
