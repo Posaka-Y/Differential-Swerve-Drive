@@ -1,0 +1,99 @@
+import json
+import math
+from pathlib import Path
+import tempfile
+import unittest
+
+from trajectory_evaluate import Series, StraightReference, evaluate, phases, wall_projected
+
+
+class TrajectoryEvaluateTest(unittest.TestCase):
+    def test_straight_reference_uses_commanded_axis_and_wraps_heading(self):
+        path = StraightReference(1, 1, 90)
+        along, lateral, heading = path.project((0.95, 2, -178))
+        self.assertAlmostEqual(along, 1000)
+        self.assertAlmostEqual(lateral, 50)
+        self.assertEqual(heading, 92)
+        self.assertEqual(path.endpoint('out', 1.1), 1100)
+        self.assertEqual(path.endpoint('back', 1.1), 0)
+
+    def test_slanted_wall_removes_forward_component_and_cannot_measure_along(self):
+        normal = -80
+        nx, ny = math.cos(math.radians(normal)), math.sin(math.radians(normal))
+        walls = Series([(0, (1, normal)), (1, (1 - nx - ny * 0.03, -82))], 2)
+        f405 = Series([(0, (0, 0, 0)), (1, (1000, -40, 0))], 2)
+        wall = wall_projected(walls, f405, (1, normal))
+        along, lateral, heading = wall.at(1)
+        self.assertIsNone(along)
+        self.assertAlmostEqual(lateral, 30)
+        self.assertEqual(heading, 2)
+        no_f405 = wall_projected(walls, Series([], 2), (1, normal))
+        self.assertEqual(no_f405.at(1), (None, None, 2))
+
+    def test_no_pairing_across_bad_observations_or_missing_intervals(self):
+        series = Series([(0, (0, 0, 179)), (1, (0, 0, -179)), (2, None),
+                         (3, (0, 0, 0)), (7, (0, 0, 0))], 1)
+        self.assertEqual(series.at(0.5)[2], -180)
+        self.assertIsNone(series.at(1.5))
+        self.assertIsNone(series.at(4))
+        self.assertEqual(series.coverage(0, 7)['intervals'],
+                         [dict(start_host_s=1, end_host_s=3, reason='invalid'),
+                          dict(start_host_s=3, end_host_s=7, reason='missing')])
+
+    def test_next_trial_closes_dwell_and_guard_stop_does_not_complete_leg(self):
+        events = [
+            dict(event='auto_origin', t=0, x_m=0, y_m=0, yaw_deg=0),
+            dict(event='auto_trial_start', t=1, trial=0, leg_m=2),
+            dict(event='auto_phase', t=1.1, phase='back'),
+            dict(event='auto_leg_end', t=2, leg='back'),
+            dict(event='auto_phase', t=2.1, phase='dwell_back'),
+            dict(event='auto_trial_start', t=4, trial=1, leg_m=2),
+            dict(event='auto_phase', t=4.1, phase='out'),
+            dict(event='straight_leg_input', t=4.2, direction=1),
+            dict(event='straight_end', t=5, reason='guard'),
+        ]
+        (first, second), _ = phases(events)
+        self.assertEqual(first['legs']['back']['stopped_through_host_s'], 4)
+        self.assertEqual(second['legs']['out']['start_host_s'], 4.2)
+        self.assertEqual(second['legs']['out']['end_host_s'], 5)
+        self.assertFalse(second['legs']['out']['completed'])
+
+    def test_jsonl_entry_point_marks_generation_reset_and_stale_amcl(self):
+        with tempfile.TemporaryDirectory() as directory:
+            drive = Path(directory) / 'drive.jsonl'
+            amcl = Path(directory) / 'amcl.jsonl'
+            events = [
+                dict(event='auto_plan', t=0, outbound_only=True),
+                dict(event='auto_origin', t=1, x_m=0, y_m=0, yaw_deg=0),
+                dict(event='auto_trial_start', t=1.01, trial=0, leg_m=1, planned_leg_m=1.2),
+                dict(event='auto_phase', t=1.02, phase='out'),
+                dict(event='straight_leg_input', t=1.1, direction=1),
+                dict(event='auto_leg_end', t=1.4, leg='out'),
+                dict(event='straight_end', t=2, reason='done'),
+            ]
+            for t, x, y, generation in ((0.99, 0, 0, 1), (1.1, 200, 30, 1),
+                                        (1.2, 300, -40, 1), (1.3, 700, 300, 2),
+                                        (1.4, 1100, 300, 2)):
+                value = dict(x_mm=x, y_mm=y, yaw_deg=2, validity=7)
+                events.append(dict(odom_rec=dict(id='0x304', received_monotonic_s=t, frame_epoch=generation,
+                                                 boot=1, config_revision=1, value=value)))
+            drive.write_text('\n'.join(map(json.dumps, events)))
+            amcl.write_text('\n'.join(map(json.dumps, [
+                dict(host_s=-1, amcl=[2, 1, 0]),
+                dict(host_s=1.2, amcl=[2.4, 1.01, 0]),
+                dict(host_s=1.4, amcl=[3.01, 1.02, 0]),
+            ])))
+            trial = evaluate(drive, amcl=amcl)['trials'][0]
+            self.assertTrue(trial['completed'])
+            self.assertTrue(trial['reference']['amcl_origin_stale'])
+            sources = trial['legs']['out']['sources']
+            f405 = sources['f405']
+            self.assertEqual(f405['max_abs_lateral_mm'], 40)
+            self.assertAlmostEqual(f405['rms_lateral_mm'], math.sqrt(1250))
+            self.assertEqual(f405['coverage']['invalid_sample_count'], 2)
+            self.assertIsNone(f405['endpoint']['along_error_mm'])
+            self.assertIsNone(sources['amcl']['max_abs_lateral_mm'])
+            trial = evaluate(drive, amcl=amcl, amcl_origin=(2, 1, 0))['trials'][0]
+            amcl_result = trial['legs']['out']['sources']['amcl']
+            self.assertAlmostEqual(amcl_result['endpoint']['along_error_mm'], 10)
+            self.assertAlmostEqual(amcl_result['p95_abs_lateral_mm'], 20)

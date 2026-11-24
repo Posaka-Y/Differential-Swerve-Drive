@@ -1,0 +1,492 @@
+#!/usr/bin/env python3
+"""Evaluate logged straight trials against the commanded line on the host monotonic clock."""
+import argparse
+from bisect import bisect_left, bisect_right
+import csv
+from dataclasses import dataclass
+import gzip
+from itertools import combinations
+import json
+import math
+from pathlib import Path
+from statistics import median
+
+from local_pose import wrap_deg
+
+
+@dataclass(frozen=True)
+class StraightReference:
+    x_m: float
+    y_m: float
+    yaw_deg: float
+
+    def project(self, pose):
+        x, y, yaw = pose
+        c, s = math.cos(math.radians(self.yaw_deg)), math.sin(math.radians(self.yaw_deg))
+        dx, dy = x - self.x_m, y - self.y_m
+        return (1000 * (c * dx + s * dy), 1000 * (-s * dx + c * dy), wrap_deg(yaw - self.yaw_deg))
+
+    @staticmethod
+    def endpoint(leg, leg_m):
+        return 1000 * leg_m if leg == 'out' else 0.0
+
+
+def number(value):
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) else None
+
+
+def vector(*values):
+    values = tuple(map(number, values))
+    return values if all(v is not None for v in values) else None
+
+
+def jsonl(path):
+    opener = gzip.open if Path(path).suffix == '.gz' else open
+    with opener(path, 'rt') as stream:
+        for line in stream:
+            if line.strip():
+                yield json.loads(line)
+
+
+def csv_gz(path):
+    if path.is_file():
+        with gzip.open(path, 'rt', newline='') as stream:
+            yield from csv.DictReader(stream)
+
+
+def pose_values(row):
+    values = vector(row.get('x_mm'), row.get('y_mm'), row.get('yaw_deg'))
+    validity = number(row.get('validity'))
+    if values and validity is not None and int(validity) & 7 == 7:
+        return (values[0] / 1000, values[1] / 1000, values[2])
+    return None
+
+
+def drive_data(path):
+    events, poses = [], []
+    if path.is_dir():
+        events = list(jsonl(path / 'events.jsonl'))
+        for row in csv_gz(path / 'signals' / 'odom_pose.csv.gz'):
+            poses.append((number(row.get('t_host')), pose_values(row), (row['boot'], row['epoch'], row['config'])))
+    else:
+        for row in jsonl(path):
+            if 'event' in row:
+                events.append(row)
+            rec = row.get('odom_rec', {})
+            if rec.get('id') == '0x304':
+                stamp = number(rec.get('received_monotonic_s', row.get('t')))
+                generation = tuple(rec.get(k) for k in ('boot', 'frame_epoch', 'config_revision'))
+                poses.append((stamp, pose_values(rec.get('value', {})), generation))
+        if poses and not any(t is not None for t, _, _ in poses):
+            raise ValueError('F405 records lack host timestamps; use a converted runlog directory')
+    return sorted((e for e in events if number(e.get('t')) is not None), key=lambda e: e['t']), poses
+
+
+def amcl_data(path):
+    if path is None:
+        return []
+    samples = []
+    for row in jsonl(path):
+        if row.get('kind') == 'amcl':
+            pose = row.get('pose')
+        elif 'amcl' in row:
+            pose = row['amcl']
+        else:
+            continue
+        stamp = number(row.get('host_s'))
+        age = number(row.get('age_s'))
+        if row.get('kind') == 'amcl' and stamp is not None and age is not None:
+            stamp -= age
+        pose = vector(*pose) if isinstance(pose, list) and len(pose) == 3 else None
+        samples.append((stamp, (pose[0], pose[1], math.degrees(pose[2])) if pose else None))
+    return samples
+
+
+def lidar_data(drive, path, wall, mount, mount_yaw_override):
+    if path is None and drive.is_dir():
+        candidate = drive / 'lidar_raw.jsonl.gz'
+        if candidate.is_file():
+            path = candidate
+    if path is None:
+        return []
+    mount_yaw = 0.0
+    samples = []
+    for row in jsonl(path):
+        if row.get('event') == 'lidar_start':
+            mount_yaw = number(row.get('mount_yaw_deg', 0))
+        if 'walls' not in row:
+            continue
+        fit = row['walls'].get(wall) or {}
+        values = vector(fit.get('d_m'), fit.get('normal_deg'))
+        yaw = mount_yaw if mount_yaw_override is None else mount_yaw_override
+        reading = None
+        if values and values[0] > 0 and yaw is not None:
+            d, normal = values
+            normal = wrap_deg(normal + yaw)
+            if -135 <= normal <= -45:
+                angle = math.radians(normal)
+                d += mount[0] * math.cos(angle) + mount[1] * math.sin(angle)
+                reading = (d, normal) if d > 0 else None
+        samples.append((number(row.get('t')), reading))
+    return samples
+
+
+class Series:
+    def __init__(self, samples, gap, unavailable_reason=None):
+        # Invalid observations are retained so interpolation cannot bridge them.
+        self.samples = sorted(((t, v) for t, v in samples if t is not None), key=lambda s: s[0])
+        self.times = [t for t, _ in self.samples]
+        self.gap = gap
+        self.untimed = len(samples) - len(self.samples)
+        self.unavailable_reason = unavailable_reason
+
+    def between(self, a, b):
+        return self.samples[bisect_left(self.times, a):bisect_right(self.times, b)]
+
+    def before(self, t):
+        index = bisect_right(self.times, t) - 1
+        if index >= 0:
+            return self.samples[index]
+        return (None, None)
+
+    def at(self, t):
+        index = bisect_right(self.times, t)
+        if not index:
+            return None
+        ta, a = self.samples[index - 1]
+        if t == ta:
+            return a
+        if index == len(self.samples):
+            return None
+        tb, b = self.samples[index]
+        if a is None or b is None or tb - ta > self.gap:
+            return None
+        fraction = (t - ta) / (tb - ta)
+        return tuple(
+            None if x is None or y is None else
+            wrap_deg(x + fraction * wrap_deg(y - x)) if i == 2 else x + fraction * (y - x)
+            for i, (x, y) in enumerate(zip(a, b))
+        )
+
+    def coverage(self, a, b):
+        rows = self.between(a, b)
+        issues = []
+        start = max(0, bisect_right(self.times, a) - 1)
+        stop = bisect_right(self.times, b)
+        nearby = self.samples[start:stop + 1]
+        if not nearby:
+            issues.append((a, b, 'missing'))
+        else:
+            if nearby[0][0] > a:
+                issues.append((a, min(b, nearby[0][0]), 'missing'))
+            for (ta, av), (tb, bv) in zip(nearby, nearby[1:]):
+                left, right = max(ta, a), min(tb, b)
+                if left >= right:
+                    continue
+                reason = 'invalid' if av is None or bv is None else 'missing' if tb - ta > self.gap else None
+                if reason:
+                    if issues and issues[-1][2] == reason and issues[-1][1] == left:
+                        issues[-1] = (issues[-1][0], right, reason)
+                    else:
+                        issues.append((left, right, reason))
+            if nearby[-1][0] < b:
+                issues.append((max(a, nearby[-1][0]), b, 'missing'))
+        unavailable = sum(end - start for start, end, _ in issues)
+        return {
+            'sample_count': len(rows),
+            'invalid_sample_count': sum(v is None for _, v in rows),
+            'untimed_sample_count': self.untimed,
+            'coverage_fraction': max(0.0, 1.0 - unavailable / (b - a)) if b > a else None,
+            'intervals': [dict(start_host_s=s, end_host_s=e, reason=self.unavailable_reason or r)
+                          for s, e, r in issues],
+        }
+
+
+def phases(events):
+    """Use phase boundaries and retain guard-aborted legs with their actual stop time."""
+    origin, trial, active, outbound_only, power_at = None, None, None, False, None
+    trials = []
+    for e in events:
+        kind, t = e.get('event'), e['t']
+        if kind == 'auto_plan':
+            outbound_only = bool(e.get('outbound_only'))
+        elif kind == 'straight_power_requested' and power_at is None:
+            power_at = t
+        elif kind == 'auto_origin':
+            origin = (t, vector(e.get('x_m'), e.get('y_m'), e.get('yaw_deg')))
+        elif kind == 'auto_trial_start':
+            if active:
+                if active['end_host_s'] is None:
+                    active['end_host_s'] = t
+                if active['stopped_through_host_s'] is None:
+                    active['stopped_through_host_s'] = t
+            trial = dict(trial=e.get('trial'), name=e.get('trial_name'), wheel_rpm=e.get('wheel_rpm'),
+                         leg_m=number(e.get('leg_m')), planned_leg_m=number(e.get('planned_leg_m')),
+                         origin=origin, outbound_only=outbound_only, legs={})
+            if origin is None or origin[1] is None or trial['leg_m'] is None or trial['leg_m'] <= 0:
+                raise ValueError('trial lacks a valid auto_origin or leg_m')
+            trials.append(trial)
+            active = None
+        elif kind == 'auto_phase' and trial is not None:
+            phase = e.get('phase')
+            if active and active.get('end_host_s') is None:
+                active['end_host_s'] = t
+            if active and active.get('stopped_through_host_s') is None and phase != 'dwell_' + active['leg']:
+                active['stopped_through_host_s'] = t
+            if phase in ('out', 'back'):
+                active = dict(leg=phase, start_host_s=t, end_host_s=None,
+                              stopped_through_host_s=None, completed=False)
+                trial['legs'][phase] = active
+        elif kind == 'straight_leg_input' and active and active['end_host_s'] is None:
+            if e.get('direction') == (1 if active['leg'] == 'out' else -1):
+                active['start_host_s'] = t
+        elif kind == 'auto_leg_end' and active and e.get('leg') == active['leg']:
+            active.update(end_host_s=t, completed=True)
+        elif kind == 'straight_end':
+            if trial:
+                trial['stop_reason'] = e.get('reason')
+            if active:
+                if active['end_host_s'] is None:
+                    active['end_host_s'] = t
+                if active['stopped_through_host_s'] is None:
+                    active['stopped_through_host_s'] = t
+                active = None
+    return trials, power_at
+
+
+def projected(series, reference, unavailable_reason=None):
+    result = Series([(t, reference.project(p) if p and reference else None) for t, p in series.samples],
+                    series.gap, unavailable_reason)
+    result.untimed = series.untimed
+    return result
+
+
+def wall_projected(walls, f405, anchor):
+    rows = []
+    if anchor:
+        d0, normal0 = anchor
+        nx, ny = math.cos(math.radians(normal0)), math.sin(math.radians(normal0))
+    for t, reading in walls.samples:
+        along = f405.at(t)
+        if reading is None or anchor is None:
+            rows.append((t, None))
+            continue
+        d, normal = reading
+        # d0 - d = n dot displacement. Along-wall translation is unobservable,
+        # so use F405 x only to remove the projection of motion on a slanted wall.
+        lateral = (1000 * (d0 - d) - nx * along[0]) / ny if along else None
+        rows.append((t, (None, lateral, wrap_deg(normal0 - normal))))
+    reason = 'reference_unavailable' if walls.samples and anchor is None else None
+    result = Series(rows, walls.gap, reason)
+    result.untimed = walls.untimed
+    return result
+
+
+def stats(values):
+    if not values:
+        return dict(max_abs=None, rms=None, p95_abs=None)
+    absolute = sorted(map(abs, values))
+    return dict(max_abs=absolute[-1], rms=math.sqrt(sum(x * x for x in absolute) / len(absolute)),
+                p95_abs=absolute[math.ceil(0.95 * len(absolute)) - 1])
+
+
+def endpoint(series, time):
+    value = series.at(time)
+    if value is not None:
+        return time, value
+    stamp, value = series.before(time)
+    if stamp is not None and time - stamp <= series.gap:
+        return stamp, value
+    return None, None
+
+
+def settled(series, end, stopped_through, sparse=False):
+    if not stopped_through or stopped_through <= end:
+        return None, None
+    # AMCL emits on motion. Preserve the timestamp of its last update in the dwell.
+    if sparse:
+        stamp, row = series.before(stopped_through)
+        return (stamp, row) if stamp is not None and stamp >= end else (None, None)
+    sample = [(t, v) for t, v in series.between(max(end, stopped_through - 0.5), stopped_through) if v is not None]
+    if not sample or stopped_through - sample[-1][0] > series.gap:
+        return None, None
+    angles = [v[2] for _, v in sample]
+    x = [v[0] for _, v in sample if v[0] is not None]
+    y = [v[1] for _, v in sample if v[1] is not None]
+    heading = wrap_deg(angles[0] + median(wrap_deg(a - angles[0]) for a in angles))
+    return (median(t for t, _ in sample), (median(x) if x else None, median(y) if y else None, heading))
+
+
+def endpoint_fields(stamp, sample, target):
+    x, y, heading = sample or (None, None, None)
+    return dict(sample_host_s=stamp, along_mm=x, lateral_mm=y, heading_deg=heading,
+                along_error_mm=x - target if x is not None else None,
+                position_error_mm=math.hypot(x - target, y) if x is not None and y is not None else None)
+
+
+def metrics(series, leg, target, sparse):
+    a, b = leg['start_host_s'], leg['end_host_s']
+    rows = [v for _, v in series.between(a, b) if v is not None]
+    lateral = stats([v[1] for v in rows if v[1] is not None])
+    yaw = stats([v[2] for v in rows])
+    stamp, pose = endpoint(series, b)
+    final = endpoint_fields(stamp, pose, target)
+    stop_stamp, stop_pose = settled(series, b, leg['stopped_through_host_s'], sparse)
+    lateral_series = Series([(t, v if v and v[1] is not None else None)
+                             for t, v in series.samples], series.gap, series.unavailable_reason)
+    lateral_series.untimed = series.untimed
+    return dict(max_abs_lateral_mm=lateral['max_abs'], rms_lateral_mm=lateral['rms'],
+                p95_abs_lateral_mm=lateral['p95_abs'], max_abs_heading_deg=yaw['max_abs'],
+                final_heading_deg=final['heading_deg'], endpoint=final,
+                settled_endpoint=endpoint_fields(stop_stamp, stop_pose, target),
+                lateral_coverage=lateral_series.coverage(a, b),
+                coverage=series.coverage(a, b))
+
+
+def pair_metrics(sources, a, b):
+    result = {}
+    times = [a + i / 20 for i in range(math.floor((b - a) * 20) + 1)]
+    for (name_a, sa), (name_b, sb) in combinations(sources.items(), 2):
+        differences = [[], [], []]
+        for t in times:
+            va, vb = sa.at(t), sb.at(t)
+            if va is None or vb is None:
+                continue
+            for j, (x, y) in enumerate(zip(va, vb)):
+                if x is not None and y is not None:
+                    differences[j].append(wrap_deg(x - y) if j == 2 else x - y)
+        row = {}
+        for field, values in zip(('along_mm', 'lateral_mm', 'heading_deg'), differences):
+            row[field] = dict(**stats(values), paired_count=len(values),
+                              grid_count=len(times), mean_signed=sum(values) / len(values) if values else None)
+        result[f'{name_a}_minus_{name_b}'] = row
+    return result
+
+
+def stationary_displacement(power_at, final_leg, raw_f405, amcl, walls):
+    if power_at is None or not final_leg or not final_leg['completed']:
+        return {}
+    end, stop = final_leg['end_host_s'], final_leg['stopped_through_host_s']
+    result = {}
+    projected_f405 = None
+    for name, source in (('f405', raw_f405), ('amcl', amcl), ('lidar', walls)):
+        start_stamp, start = source.before(power_at)
+        row = dict(start_sample_host_s=start_stamp, end_sample_host_s=None, along_mm=None, lateral_mm=None, heading_deg=None)
+        usable_start = start is not None and (name == 'amcl' or power_at - start_stamp <= source.gap)
+        if usable_start:
+            if name == 'lidar':
+                course = wall_projected(source, projected_f405 or Series([], 0), start)
+            else:
+                course = projected(source, StraightReference(*start))
+                if name == 'f405':
+                    projected_f405 = course
+            stamp, pose = settled(course, end, stop, name == 'amcl')
+            if pose:
+                row.update(end_sample_host_s=stamp, along_mm=pose[0], lateral_mm=pose[1], heading_deg=pose[2])
+        result[name] = row
+    return result
+
+
+def evaluate(drive, lidar=None, amcl=None, mount=(0., 0.), mount_yaw=None,
+             amcl_origin=None, f405_gap=0.10, amcl_gap=1.0, lidar_gap=0.15):
+    if not all(number(g) is not None and g > 0 for g in (f405_gap, amcl_gap, lidar_gap)):
+        raise ValueError('interpolation gaps must be positive and finite')
+    drive = Path(drive)
+    events, poses = drive_data(drive)
+    trials, power_at = phases(events)
+    if not trials:
+        raise ValueError('no automatic straight trial in the drive log')
+    walls = Series(lidar_data(drive, lidar, 'wall0', mount, mount_yaw), lidar_gap)
+    amcl = Series(amcl_data(amcl), amcl_gap)
+    all_odom = Series([(t, (pose, generation)) for t, pose, generation in poses], f405_gap)
+    initial_odom = final_leg = None
+    for trial in trials:
+        origin_t, origin = trial['origin']
+        generation_t, data = all_odom.before(origin_t)
+        generation = data[1] if (data and data[0] is not None and all(g is not None for g in data[1])
+                                 and origin_t - generation_t <= f405_gap) else None
+        odom = Series([(t, p if generation is not None and g == generation else None) for t, p, g in poses], f405_gap)
+        if initial_odom is None:
+            initial_odom = odom
+        f405 = projected(odom, StraightReference(*origin),
+                         'reference_unavailable' if generation is None and poses else None)
+        amcl_t, amcl_start = amcl.before(origin_t)
+        if amcl_origin is not None:
+            amcl_t, amcl_start = None, amcl_origin
+        amcl_age = origin_t - amcl_t if amcl_t is not None else None
+        amcl_stale = amcl_age is not None and amcl_age > amcl_gap
+        wall_t, wall_start = walls.before(origin_t)
+        if wall_t is not None and origin_t - wall_t > lidar_gap:
+            wall_start = None
+        amcl_reference = StraightReference(*amcl_start) if amcl_start and not amcl_stale else None
+        amcl_reason = 'reference_unavailable' if amcl.samples and amcl_reference is None else None
+        sources = dict(f405=f405, amcl=projected(amcl, amcl_reference, amcl_reason),
+                       lidar=wall_projected(walls, f405, wall_start))
+        trial['reference'] = dict(kind='straight', origin_host_s=origin_t, f405_origin=origin, f405_generation=generation,
+                                  amcl_origin=amcl_start, amcl_origin_sample_host_s=amcl_t,
+                                  amcl_origin_age_s=amcl_age, amcl_origin_stale=amcl_stale,
+                                  lidar_origin=wall_start, lidar_origin_sample_host_s=wall_t)
+        del trial['origin']
+        for name, leg in trial['legs'].items():
+            final_leg = leg
+            a, b = leg['start_host_s'], leg['end_host_s']
+            if b is None or b < a:
+                leg.update(sources={}, differences={})
+                continue
+            target = StraightReference.endpoint(name, trial['leg_m'])
+            leg['target_along_mm'] = target
+            leg['sources'] = {key: metrics(source, leg, target, key == 'amcl') for key, source in sources.items()}
+            leg['differences'] = pair_metrics(sources, a, b)
+        trial['completed'] = all(trial['legs'].get(name, {}).get('completed', False)
+                                 for name in (('out',) if trial['outbound_only'] else ('out', 'back')))
+    return dict(schema_version=1, trials=trials,
+                stationary_displacement=stationary_displacement(power_at, final_leg, initial_odom, amcl, walls),
+                method=dict(
+                    clock='host monotonic seconds; F405 and LiDAR receive times; live AMCL receive minus reported age; replay AMCL matched host_s',
+                    coordinates='start body: positive along forward, lateral left, heading counterclockwise; reverse retains start heading',
+                    reference='logged auto_origin and accepted leg_m; AMCL uses latest estimate at/before auto_origin within its gap limit, or an explicit origin',
+                    lidar='right wall wall0; distance/normal relative to start; F405 along position removes wall slant; no LiDAR along estimate',
+                    lidar_mount_xy_m=mount, lidar_mount_yaw_override_deg=mount_yaw,
+                    max_interpolation_gap_s=dict(f405=f405_gap, amcl=amcl_gap, lidar=lidar_gap),
+                    differences_grid_hz=20,
+                    scope='sensor estimates and inter-source disagreement; independently measured floor values are separate',
+                ))
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('drive', help='drive JSONL or converted runlog directory')
+    parser.add_argument('--lidar', help='lidar_wall_capture JSONL (default: converted runlog lidar_raw when present)')
+    parser.add_argument('--amcl', help='live or replay AMCL JSONL on the drive host clock')
+    parser.add_argument('--amcl-origin', type=float, nargs=3, metavar=('X_M', 'Y_M', 'YAW_DEG'))
+    parser.add_argument('--lidar-mount-xy', type=float, nargs=2, default=(0., 0.), metavar=('X_M', 'Y_M'))
+    parser.add_argument('--lidar-mount-yaw-deg', type=float, help='override capture metadata')
+    parser.add_argument('--amcl-gap-s', type=float, default=1.0, help='maximum AMCL interpolation and origin age in seconds (default: 1.0)')
+    parser.add_argument('--output', help='write JSON here, creating parent directories')
+    args = parser.parse_args(argv)
+    try:
+        if vector(*args.lidar_mount_xy) is None or (args.amcl_origin is not None and vector(*args.amcl_origin) is None):
+            raise ValueError('mount and explicit origin must be finite')
+        if args.lidar_mount_yaw_deg is not None and number(args.lidar_mount_yaw_deg) is None:
+            raise ValueError('mount yaw must be finite')
+        report = evaluate(args.drive, args.lidar, args.amcl, args.lidar_mount_xy, args.lidar_mount_yaw_deg,
+                          args.amcl_origin, amcl_gap=args.amcl_gap_s)
+        result = json.dumps(report, indent=2, allow_nan=False) + '\n'
+        if args.output:
+            path = Path(args.output)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open('x') as stream:
+                stream.write(result)
+        else:
+            print(result, end='')
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
