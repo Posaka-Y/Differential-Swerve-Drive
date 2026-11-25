@@ -1,0 +1,4 @@
+"run","samples","elapsed_ms","complete","profile","step","target_rpm","rs_ohm","ls_h","ke","ke_nonzero_samples"
+"profiler-run2-cli.csv","525","58969","0","4","15","5000","0.12279691","1.5349618E-05","0","0"
+"profiler-run3-1500rpm-cli.csv","527","59010","0","4","15","1500","0.12139924","1.5174909E-05","0","0"
+"profiler-run4-observer-cli.csv","140","17951","0","4","15","1500","0.12519586","1.564948E-05","0","0"
