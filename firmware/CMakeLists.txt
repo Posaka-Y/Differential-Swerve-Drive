@@ -326,6 +326,19 @@ add_custom_command(TARGET blink_f405.elf POST_BUILD
     COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:blink_f405.elf> blink_f405.bin
     COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:blink_f405.elf>)
 
+add_executable(upper_limit_f405.elf src/platform/upper_limit_f405.c src/blink_f405/startup.s)
+set_target_properties(upper_limit_f405.elf PROPERTIES OUTPUT_NAME upper_limit_f405 SUFFIX .elf)
+target_compile_options(upper_limit_f405.elf PRIVATE ${MCU_FLAGS}
+    -Wall -Wextra -Wpedantic -Werror -Og -g3 -ffunction-sections -fdata-sections)
+target_link_options(upper_limit_f405.elf PRIVATE ${MCU_FLAGS}
+    -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32F405RG_BLINK.ld
+    -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage
+    -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/upper_limit_f405.map)
+target_link_libraries(upper_limit_f405.elf PRIVATE gcc)
+add_custom_command(TARGET upper_limit_f405.elf POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:upper_limit_f405.elf> upper_limit_f405.hex
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:upper_limit_f405.elf> upper_limit_f405.bin)
+
 add_executable(amt102_f405.elf
     src/platform/amt102_f405_bringup.c src/blink_f405/startup.s)
 set_target_properties(amt102_f405.elf PROPERTIES OUTPUT_NAME amt102_f405 SUFFIX .elf)

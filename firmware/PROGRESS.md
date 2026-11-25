@@ -3253,3 +3253,31 @@ Static trial interrupted on user request (not level); awaiting repositioning.
 - J512 GPIO版はRUN 1回（0x45/0x44/0x41でNACK）。ArduPilot公式 AP_BattMonitor_INA2xx.cpp と照合し、0x40も追加、0x3E=0x5449と0x3F上位12 bit=0x228/0x238で照合。両GHを同じGPIO実装で確認できる版へ更新。RUN長1/長2でJ511/J512、後続短点滅で結果。DebugビルドPASS、DFU全Flash一致。証跡 .local/firmware/tests/central-v2-i2c-dual-2026-11-20-175314/。
 - 両ポート版のJ512（長2＋短1）をユーザー目視確認。0x40/41/44/45の4アドレスすべてNACK。J511の同じMATEKとの比較は接続待ち。
 - 2台目のMATEKをJ512へ接続した際、中央V2のLEDが消えたとユーザー報告。I²C結果は取れていない。USBを抜き、2台目を外してから中央V2単体でRUN復帰を確認する。電源保護動作かどうかは未確認。
+
+## 2026-11-25 上半身基板の初期SWD疎通
+
+- 上半身基板の実装後、J201側のST-LINKからSWD 1 MHzで応答確認。VTref約3.27 V、CPUID 0x410FC241、デバイスID下位12 bit 0x413、Flash 1024 KiB。書込み前に全1 MiBを読み出し、全バイトFFを確認。
+- 上半身基板のRUN/COMM/ERRがPA5/PB10/PB11であることを回路資料と照合し、既存のF405用全点灯診断 blink_f405（704 B、HSI、CAN/PWM初期化なし）を使用。Debugビルド、書込み時ベリファイ、書込み後の全1 MiB読戻し照合が成功。
+- リセット後にSWDでSRAM magic 0xF405B11A、秒カウンタ0→2、mask=7、fault/CFSR/HFSR=0を取得。GPIO出力ラッチは3灯分High。実LEDの目視と上位CAN J301の送受信は未確認。
+- 証跡はGit外の .local/firmware/tests/upper-swd-2026-11-25-100023/ に保存。
+
+## 2026-11-25 上半身 J502 リミット入力診断
+
+- J502（θ MAX/CCW）は①信号・②GND。外付け10 kΩプルアップのPC1を監視し、接点閉（Low）が10 ms続くと黄COMM点灯、接点開（High）で消灯。緑RUNは常時点灯。安定した開閉の回数をSRAMに記録。CAN/PWMは初期化しない。
+- upper_limit_f405（732 B）のDebugビルド成功。前回イメージを全1 MiB照合後、SWD書込み・リセット・全Flash読戻し照合に成功。起動後のPC1はHigh、接点開、COMM出力Low、fault=0。接点の手動操作とLED目視の結果待ち。
+- 証跡はGit外の .local/firmware/tests/upper-j502-2026-11-25-100211/ に保存。
+
+## 2026-11-25 上半身 J501〜J506 リミット入力診断
+
+- PC0〜PC5で6口のNO（常開）接点を個別に監視。各入力を10 msデバウンスし、1口以上が閉じると黄COMM点灯、全口開で消灯。緑RUNは常時点灯。
+- SWD診断の識別子は `LIM6`（0x20000000）。閉接点のマスクは0x20000008のbit 0〜5、閉回数は0x20000010、開回数は0x20000028からJ501〜J506順に32 bitずつ。
+- Debugビルド成功（828 B）。J201側SWDで直前のJ502版を退避し、書き込み・リセット・全1 MiB読戻し照合に成功。起動後に6入力High、緑RUN出力High、黄COMM出力Low、fault=0を確認。証跡はGit外の .local/firmware/tests/upper-limits-2026-11-25-100548/ に保存。
+- 約29秒間のSWD監視（110サンプル）では全入力が開で、全開閉カウンタは0。次は各コネクタを手動で押して離し、黄COMMと個別の開閉カウンタを確認する。
+- 配線修正後にユーザーが反応を目視確認。SWD監視ではJ503（PC2）の開閉と黄COMM出力の切り替えを取得。J504（PC3）は監視開始前に閉9回・開9回を記録済み。J501/J502/J505/J506の開閉は未確認。証跡は同ディレクトリの `rewired-101740.log`。
+
+## 2026-11-25 上半身 J301 CAN疎通
+
+- J301（UPLINK）のCAN1 PA11/PA12と8 MHz HSEを照合し、既存の `can_f405` 診断ファームを使用。Debugビルド、J201側SWDでのリミット版退避、CAN版の書き込み、全1 MiB読戻し照合に成功。
+- CANable COM13でClassic CAN 1 Mbps。アダプタを開いた状態でリセットし、ハートビート0x6E6、要求0x6E4への応答0x6E5を10/10件で確認。8バイト全一致、SWDでRX=10、TXエラー=0、ESR=0、fault=0。
+- 実機はJ301 CAN診断版。リミット診断版と試験ログはGit外の `.local/firmware/tests/upper-j301-can-2026-11-25-101944/` に保存。J401は未試験。
+- 実機試験はFPU有効化追加前のF405共通起動コードでビルドしたイメージで実施。最新mainでのDebug再ビルドは成功し、リミット版・CAN版は実機試験時よりそれぞれ24 B増加。再ビルド版の実機試験は未実施。
