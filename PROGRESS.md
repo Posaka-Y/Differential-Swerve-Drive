@@ -1,5 +1,10 @@
 # Project progress
 
+## 2026-11-26 30 mm EDFのボール吸着確認
+
+- 24 Vの6ステップで30,000 rpm指令時のボール吸着を確認した。35,000 rpm指令でも終盤の推定平均34,978 rpmに到達した。[吸着・高速6ステップ試験記録](docs/testing/QF1611_SUCTION_BENCH_2026-11-26.md)
+- 30,000 rpmの再運転では基板過熱保護が作動した。残りはFOCでの吸着再現、CANファームの実機確認、繰り返し時の熱評価。
+
 ## 2026-11-23 機体中心とLiDARのTF資料
 
 - 2026-10-28の全体URDFから操舵軸3点のXY平均を求め、機体中心と `base_link` の関係を[TF資料](docs/control/ROBOT_TRANSFORMS.md)に記録した。
