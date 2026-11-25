@@ -10,11 +10,19 @@ param(
   [Parameter(ParameterSetName = 'RunBatch')]
   [Parameter(ParameterSetName = 'Plan')][switch]$ObserverSweep,
   [Parameter(ParameterSetName = 'RunBatch')]
+  [Parameter(ParameterSetName = 'Plan')][switch]$KeSweep,
+  [Parameter(ParameterSetName = 'RunBatch')]
+  [Parameter(ParameterSetName = 'Plan')]
+  [ValidateRange(0.100,0.300)][double[]]$KeCandidates = @(0.140,0.177,0.220),
+  [Parameter(ParameterSetName = 'RunBatch')]
   [Parameter(ParameterSetName = 'Plan')]
   [ValidateRange(1300,1700)][int[]]$RampDurationsMs = @(1450,1500,1550,1600,1650,1700),
   [Parameter(ParameterSetName = 'RunBatch')]
   [Parameter(ParameterSetName = 'Plan')]
-  [ValidateRange(1,10)][int]$Repeats = 2
+  [ValidateRange(1,10)][int]$Repeats = 2,
+  [Parameter(ParameterSetName = 'RunBatch')]
+  [Parameter(ParameterSetName = 'Plan')]
+  [ValidateRange(3,60)][int]$CooldownSeconds = 3
 )
 $ErrorActionPreference = 'Stop'
 
@@ -67,19 +75,28 @@ function Read-FocRevUp($port) {
   return ,$reply
 }
 
-function Invoke-FocDebug([switch]$Reset, [ValidateRange(0,16)][int]$ObserverChecks, [int]$ExpectedObserverChecks = 2, [switch]$UsbOnly) {
+function Invoke-FocDebug([switch]$Reset, [ValidateRange(0,16)][int]$ObserverChecks, [int]$ExpectedObserverChecks = 2, [switch]$UsbOnly, [ValidateRange(-1,32767)][int]$ObserverC3 = -1) {
   $steps = 'gdb port disabled; tcl port disabled; telnet port disabled; init; set moe [expr {([mrw 0x40012c44] >> 15)&1}]; set a [mrw 0x20000384]; set c [mrw 0x20000380]; set v [expr {(($a >> 16)&65535)*(($c >> 16)&65535)*1000/65536}]; echo [format {FOC bus_mv=%d moe=%d} $v $moe]; if {$moe != 0} {error {PWM outputs still enabled}}'
   if ($Reset) {
     $steps += '; if {$v < 11000 || $v > 12700} {error {Expected 12 V before reset}}; reset run; sleep 350'
   }
-  if ($ObserverChecks) {
+  if ($ObserverChecks -or $ObserverC3 -ge 0) {
     if ($UsbOnly) { $steps += '; if {$v > 6000} {error {Expected USB-only power}}' }
     else { $steps += '; if {$v < 11000 || $v > 12700} {error {Expected 12 V while configuring observer}}' }
+  }
+  if ($ObserverChecks) {
     # BG431_QF1611_foc.elf: STO_PLL_M1 + 0x116, next to the speed band and minimum speed.
     $observerSteps = @'
 ; set lo [mrw 0x20000184]; set hi [mrw 0x20000188]; if {$lo != 0x0f110020 || $hi != (0x40000085 | (@EXPECTED@ << 16))} {error {Unexpected observer layout or baseline}}; mwb 0x2000018a @VALUE@; if {[mrw 0x20000188] != (0x40000085 | (@VALUE@ << 16)) || [mrw 0x20000184] != $lo} {error {Observer setting readback mismatch}}; echo {Observer checks=@VALUE@}
 '@
     $steps += $observerSteps.Replace('@EXPECTED@',"$ExpectedObserverChecks").Replace('@VALUE@',"$ObserverChecks")
+  }
+  if ($ObserverC3 -ge 0) {
+    # BG431_QF1611_foc.elf: signed hC3 at STO_PLL_M1 + 0x24. Check C1, C2 and C4.
+    $c3Steps = @'
+; if {[mrw 0x20000094] != 0xb80a1f40 || [mrw 0x20000098] != 0x4ee50000} {error {Unexpected C3 layout or baseline}}; mwh 0x20000098 @VALUE@; if {[mrw 0x20000098] != (0x4ee50000 | @VALUE@)} {error {C3 readback mismatch}}; echo {Observer C3=@VALUE@}
+'@
+    $steps += $c3Steps.Replace('@VALUE@',"$ObserverC3")
   }
   $debugOutput = & (Get-Command openocd).Source -f interface/stlink.cfg -f target/stm32g4x.cfg -c ($steps + '; shutdown') 2>&1
   $debugExit = $LASTEXITCODE
@@ -93,6 +110,11 @@ function Invoke-FocDebug([switch]$Reset, [ValidateRange(0,16)][int]$ObserverChec
     if ($observerReport.Count -ne 1) { throw 'Observer setting not confirmed' }
     Write-Host $observerReport[0]
   }
+  if ($ObserverC3 -ge 0) {
+    $c3Report = @($debugOutput | Where-Object { $_.ToString() -eq "Observer C3=$ObserverC3" })
+    if ($c3Report.Count -ne 1) { throw 'C3 setting not confirmed' }
+    Write-Host $c3Report[0]
+  }
 }
 
 function Confirm-FocReply($reply, [string]$operation) {
@@ -105,7 +127,7 @@ function Get-FocFaultCode([uint32]$packedFaults) {
   ($packedFaults -bor ($packedFaults -shr 16)) -band 0xffff
 }
 
-function Measure-FocRun($samples, [string]$path, [int]$rampMs, [int]$trialNumber, [int]$observerChecks) {
+function Measure-FocRun($samples, [string]$path, [int]$rampMs, [int]$trialNumber, [int]$observerChecks, [double]$ke = 0.177, [int]$observerC3 = 0) {
   if (!$samples.Count) { throw 'No telemetry samples to score' }
   $running = @($samples | Where-Object { [int]$_.state -eq 6 -and [int]$_.faults -eq 0 })
   $lateStart = @($samples | Where-Object { [int]$_.state -eq 4 -and [Math]::Abs([int]$_.speed_rpm) -ge 800 })
@@ -144,6 +166,8 @@ function Measure-FocRun($samples, [string]$path, [int]$rampMs, [int]$trialNumber
     trial = $trialNumber
     ramp_ms = $rampMs
     observer_checks = $observerChecks
+    ke_line_rms_v_per_krpm = $ke
+    observer_c3 = $observerC3
     score = [Math]::Round($score, 2)
     closed_loop_reached = $closedLoopReached
     closed_loop_at_end = $closedLoopAtEnd
@@ -162,7 +186,7 @@ function Measure-FocRun($samples, [string]$path, [int]$rampMs, [int]$trialNumber
 }
 
 function Get-FocRampRanking($scores) {
-  $scores | Group-Object ramp_ms,observer_checks | ForEach-Object {
+  $scores | Group-Object ramp_ms,observer_checks,observer_c3 | ForEach-Object {
     $trials = $_.Group
     $reached = @($trials | Where-Object closed_loop_reached).Count
     $held = @($trials | Where-Object closed_loop_at_end).Count
@@ -172,6 +196,8 @@ function Get-FocRampRanking($scores) {
     [pscustomobject]@{
       ramp_ms = $trials[0].ramp_ms
       observer_checks = $trials[0].observer_checks
+      ke_line_rms_v_per_krpm = $trials[0].ke_line_rms_v_per_krpm
+      observer_c3 = $trials[0].observer_c3
       trials = $trials.Count
       closed_loop_reached_trials = $reached
       closed_loop_at_end_trials = $held
@@ -180,7 +206,7 @@ function Get-FocRampRanking($scores) {
       median_score = [Math]::Round(($ordered[$lowerMiddle] + $ordered[$upperMiddle]) / 2, 2)
       best_sampled_fault_free_run_ms = ($trials | Measure-Object sampled_fault_free_run_ms -Maximum).Maximum
     }
-  } | Sort-Object -Property @{Expression='closed_loop_at_end_pct';Descending=$true}, @{Expression='closed_loop_reached_pct';Descending=$true}, @{Expression='median_score';Descending=$true}, ramp_ms,observer_checks
+  } | Sort-Object -Property @{Expression='closed_loop_at_end_pct';Descending=$true}, @{Expression='closed_loop_reached_pct';Descending=$true}, @{Expression='median_score';Descending=$true}, ramp_ms,observer_checks,observer_c3
 }
 
 if ($ScoreCsv) {
@@ -189,24 +215,45 @@ if ($ScoreCsv) {
 }
 
 if ($RunBatch -or $Plan) {
+  if ($ObserverSweep -and $KeSweep) { throw 'Select one sweep mode' }
+  if (!$KeSweep -and $PSBoundParameters.ContainsKey('KeCandidates')) { throw 'Ke candidates require Ke sweep mode' }
   if ($ObserverSweep -and $PSBoundParameters.ContainsKey('RampDurationsMs')) {
     throw 'Observer sweep fixes the ramp at 1600 ms'
   }
   if ($ObserverSweep -and !$PSBoundParameters.ContainsKey('Repeats')) { $Repeats = 3 }
-  $sweepValues = $RampDurationsMs
-  if ($ObserverSweep) { $sweepValues = @(2,4,8,16) }
+  if ($KeSweep -and !$PSBoundParameters.ContainsKey('RampDurationsMs')) { $RampDurationsMs = @(1500,1575,1600) }
+  $baseTrials = @(
+    if ($ObserverSweep) {
+      foreach ($count in @(2,4,8,16)) {
+        [pscustomobject]@{ ramp_ms=1600; observer_checks=$count; ke_line_rms_v_per_krpm=0.177; observer_c3=0 }
+      }
+    } else {
+      foreach ($rampMs in ($RampDurationsMs | Sort-Object -Unique)) {
+        [pscustomobject]@{ ramp_ms=$rampMs; observer_checks=2; ke_line_rms_v_per_krpm=0.177; observer_c3=0 }
+        if ($KeSweep) {
+          # MCSDK's C3 formula, retaining fractional MAX_BEMF_VOLTAGE until C3 is stored.
+          $maxCurrent = 3.3 / (2 * 0.003 * 9.14)
+          $usedCoefficients = [Collections.Generic.HashSet[int]]::new()
+          foreach ($keCandidate in ($KeCandidates | Sort-Object -Unique)) {
+            $maxBemf = 5000 * 1.2 * $keCandidate * 1.4142 / (1000 * 1.732)
+            $coefficient = [int][Math]::Truncate(16384 * $maxBemf / (0.000016 * $maxCurrent * 16000))
+            if (!$usedCoefficients.Add($coefficient)) { throw 'Ke candidates resolve to the same C3 coefficient' }
+            [pscustomobject]@{ ramp_ms=$rampMs; observer_checks=2; ke_line_rms_v_per_krpm=$keCandidate; observer_c3=$coefficient }
+          }
+        }
+      }
+    }
+  )
   $trialPlan = @(
     for ($pass = 1; $pass -le $Repeats; $pass++) {
       # Alternate the order to reduce bias from temperature and elapsed bench time.
-      foreach ($sweepValue in ($sweepValues | Sort-Object -Unique -Descending:($pass % 2 -eq 0))) {
-        if ($ObserverSweep) { [pscustomobject]@{ ramp_ms = 1600; observer_checks = $sweepValue } }
-        else { [pscustomobject]@{ ramp_ms = $sweepValue; observer_checks = 2 } }
-      }
+      if ($pass % 2 -eq 0) { $baseTrials | Sort-Object ramp_ms,observer_checks,observer_c3 -Descending }
+      else { $baseTrials }
     }
   )
   if (!$trialPlan.Count) { throw 'Select at least one ramp duration' }
   if ($Plan) {
-    [pscustomobject]@{ trial_count = $trialPlan.Count; trials = $trialPlan; cooldown_s = 8; max_run_s = 5 } | ConvertTo-Json -Compress
+    [pscustomobject]@{ trial_count = $trialPlan.Count; trials = $trialPlan; cooldown_s = $CooldownSeconds; max_run_s = 5 } | ConvertTo-Json -Compress
     return
   }
 }
@@ -239,13 +286,17 @@ if ($ResumeScores) {
     $savedTrial = $scores.Count + 1
     if ($savedTrial -gt $trialPlan.Count -or [int]$prior.trial -ne $savedTrial -or
         [int]$prior.ramp_ms -ne $trialPlan[$savedTrial - 1].ramp_ms -or
-        [int]$prior.observer_checks -ne $trialPlan[$savedTrial - 1].observer_checks) {
+        [int]$prior.observer_checks -ne $trialPlan[$savedTrial - 1].observer_checks -or
+        [int]$prior.observer_c3 -ne $trialPlan[$savedTrial - 1].observer_c3) {
       throw "Saved trial $savedTrial does not match the current plan"
     }
     $priorLog = Join-Path $OutputDirectory (Split-Path -Leaf $prior.log)
     $priorSamples = @(Import-Csv -LiteralPath $priorLog)
-    $priorScore = Measure-FocRun $priorSamples $priorLog ([int]$prior.ramp_ms) $savedTrial ([int]$prior.observer_checks)
-    if ($priorScore.fault_code -notin @(0,0x10,0x20)) { throw "Saved trial $savedTrial has an unexpected fault" }
+    $priorScore = Measure-FocRun $priorSamples $priorLog ([int]$prior.ramp_ms) $savedTrial ([int]$prior.observer_checks) $trialPlan[$savedTrial - 1].ke_line_rms_v_per_krpm ([int]$prior.observer_c3)
+    if ($priorScore.fault_code -notin @(0,0x10,0x20) -or
+        $priorSamples[-1].bus -notin @(11,12) -or $priorSamples[-1].board_temp_c -gt 40) {
+      throw "Saved trial $savedTrial is incomplete or has an unexpected fault"
+    }
     $scores.Add($priorScore)
   }
 }
@@ -256,15 +307,17 @@ $OutputDirectory = (Get-Item -LiteralPath $OutputDirectory).FullName
 $summaryPath = Join-Path $OutputDirectory "foc-batch-$logStamp-scores.csv"
 $rankingPath = Join-Path $OutputDirectory "foc-batch-$logStamp-ranking.csv"
 for ($trial = $scores.Count + 1; $trial -le $trialPlan.Count; $trial++) {
-  if ($trial -gt 1) { Start-Sleep -Seconds 8 }
+  if ($trial -gt 1) { Start-Sleep -Seconds $CooldownSeconds }
   $initialRampMs = $trialPlan[$trial - 1].ramp_ms
   $observerChecks = $trialPlan[$trial - 1].observer_checks
+  $ke = $trialPlan[$trial - 1].ke_line_rms_v_per_krpm
+  $observerC3 = $trialPlan[$trial - 1].observer_c3
   Invoke-FocDebug -Reset
   $port = & $openPort
   $issued = $false
   $samples = [Collections.Generic.List[object]]::new()
   $timer = [Diagnostics.Stopwatch]::new()
-  $logPath = Join-Path $OutputDirectory ('foc-batch-{0}-trial-{1:D2}-ramp-{2}ms-obs-{3}.csv' -f $logStamp,$trial,$initialRampMs,$observerChecks)
+  $logPath = Join-Path $OutputDirectory ('foc-batch-{0}-trial-{1:D2}-ramp-{2}ms-obs-{3}-c3-{4}.csv' -f $logStamp,$trial,$initialRampMs,$observerChecks,$observerC3)
   try {
     Open-EscLink $port
     $before = Read-FocStatus $port
@@ -291,8 +344,9 @@ for ($trial = $scores.Count + 1; $trial -le $trialPlan.Count; $trial++) {
     $readback = Read-FocRevUp $port
     if ([BitConverter]::ToString($readback) -ne [BitConverter]::ToString($ramp)) { throw 'Ramp readback mismatch' }
     if ($ObserverSweep) { Invoke-FocDebug -ObserverChecks $observerChecks }
+    if ($KeSweep) { Invoke-FocDebug -ObserverC3 $observerC3 }
 
-    Write-Host "START $trial/$($trialPlan.Count) initial ramp ${initialRampMs} ms, observer checks $observerChecks"
+    Write-Host "START $trial/$($trialPlan.Count) initial ramp ${initialRampMs} ms, observer checks $observerChecks, C3 $observerC3"
     $issued = $true
     $timer.Start()
     Confirm-FocReply (Invoke-EscFrame $port 9 ([byte[]](0x19,0))) 'Start'
@@ -317,14 +371,14 @@ for ($trial = $scores.Count + 1; $trial -le $trialPlan.Count; $trial++) {
     } finally { $port.Dispose() }
   }
   $last = $samples[$samples.Count - 1]
-  $result = Measure-FocRun $samples $logPath $initialRampMs $trial $observerChecks
+  $result = Measure-FocRun $samples $logPath $initialRampMs $trial $observerChecks $ke $observerC3
+  if ($result.fault_code -notin @(0,0x10,0x20) -or $last.bus -notin @(11,12) -or $last.board_temp_c -gt 40) {
+    throw ('Trial {0} excluded: bus={1} V, board={2} C, fault=0x{3:X4}. Raw log: {4}' -f $trial,$last.bus,$last.board_temp_c,$result.fault_code,$logPath)
+  }
   $scores.Add($result)
   $scores | Export-Csv -LiteralPath $summaryPath
   Get-FocRampRanking $scores | Export-Csv -LiteralPath $rankingPath
   Write-Host ('RESULT ' + ($result | ConvertTo-Json -Compress))
-  if ($result.fault_code -notin @(0,0x10,0x20) -or $last.bus -notin @(11,12) -or $last.board_temp_c -gt 40) {
-    throw 'Unexpected drive fault, bus voltage or board temperature. Batch stopped.'
-  }
 }
 Write-Host "Scores $summaryPath"
 Write-Host "Ranking $rankingPath"
