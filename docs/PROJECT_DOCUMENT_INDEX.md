@@ -38,6 +38,8 @@
 
 # Differential Swerve Drive ドキュメント構成
 
+- [QF1611ファン用ESC単体試験（2026-11-25）](testing/QF1611_ESC_BENCH_2026-11-25.md)。24 Vの6ステップ実績と、センサレスFOCの始動切り分け。
+
 - **2026-11-18設計案:** [センサーモジュールから自己位置制御への接続](control/LOCALIZATION_FEEDBACK_ARCHITECTURE.md)。F405の融合odomと生値CANは実験済み。中央G474の位置制御、mini PC外部補正は次段階。
 
 ## 春ロボ2027 追加基板設計（2026-11-07）
