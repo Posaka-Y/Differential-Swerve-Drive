@@ -1,0 +1,75 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="bottom_gear_link_macro">
+
+  <xacro:macro name="bottom_gear_link" params="prefix">
+
+    <!-- Links -->
+    <link name="${prefix}bottom_gear_link_7">
+      <inertial>
+        <origin xyz="0.000000 -0.029766 0.000000" rpy="0 0 0"/>
+        <mass value="0.083945"/>
+        <inertia ixx="2.175385e-05" ixy="0.000000e+00" ixz="0.000000e+00"
+                 iyy="2.800121e-05" iyz="0.000000e+00" izz="2.174324e-05"/>
+      </inertial>
+      <visual>
+        <origin xyz="0.000000 -0.038000 0.000000" rpy="0.000000 0.000000 0.000000"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/bottom_gear_link/bottom_gear_link_7.dae" scale="1 1 1"/>
+        </geometry>
+        <material name="Printed_PLA_Plastic"/>
+      </visual>
+      <collision>
+        <origin xyz="0.000000 -0.038000 0.000000" rpy="0.000000 0.000000 0.000000"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/bottom_gear_link/bottom_gear_link_7_collision.stl" scale="0.01 0.01 0.01"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <link name="${prefix}bottom_gear_link_7_2">
+      <inertial>
+        <origin xyz="0.000000 0.000000 -0.029766" rpy="0 0 0"/>
+        <mass value="0.083945"/>
+        <inertia ixx="2.175271e-05" ixy="3.280882e-09" ixz="0.000000e+00"
+                 iyy="2.174438e-05" iyz="0.000000e+00" izz="2.800121e-05"/>
+      </inertial>
+      <visual>
+        <origin xyz="0.000000 0.000000 -0.038000" rpy="1.570796 0.000000 0.333478"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/bottom_gear_link/bottom_gear_link_7_2.dae" scale="1 1 1"/>
+        </geometry>
+        <material name="Printed_PLA_Plastic"/>
+      </visual>
+      <collision>
+        <origin xyz="0.000000 0.000000 -0.038000" rpy="1.570796 0.000000 0.333478"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/bottom_gear_link/bottom_gear_link_7_2_collision.stl" scale="0.01 0.01 0.01"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <link name="${prefix}bottom_gear_link_7_3">
+      <inertial>
+        <origin xyz="0.000000 0.000000 -0.029766" rpy="0 0 0"/>
+        <mass value="0.083945"/>
+        <inertia ixx="2.174930e-05" ixy="-5.249536e-09" ixz="0.000000e+00"
+                 iyy="2.174779e-05" iyz="0.000000e+00" izz="2.800121e-05"/>
+      </inertial>
+      <visual>
+        <origin xyz="0.000000 0.000000 -0.038000" rpy="1.570796 0.000000 2.427873"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/bottom_gear_link/bottom_gear_link_7_3.dae" scale="1 1 1"/>
+        </geometry>
+        <material name="Printed_PLA_Plastic"/>
+      </visual>
+      <collision>
+        <origin xyz="0.000000 0.000000 -0.038000" rpy="1.570796 0.000000 2.427873"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/bottom_gear_link/bottom_gear_link_7_3_collision.stl" scale="0.01 0.01 0.01"/>
+        </geometry>
+      </collision>
+    </link>
+
+  </xacro:macro>
+
+</robot>

@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="SXEBSZ13_95_assembly_LAYOUT_macro">
+
+  <xacro:macro name="SXEBSZ13_95_assembly_LAYOUT" params="prefix">
+
+    <!-- Links -->
+    <link name="${prefix}SXEBSZ13_95_assembly_LAYOUT_1">
+      <inertial>
+        <origin xyz="0.000191 0.019349 0.013366" rpy="0 0 0"/>
+        <mass value="0.132108"/>
+        <inertia ixx="4.355520e-05" ixy="7.218154e-07" ixz="1.997735e-07"
+                 iyy="4.761069e-05" iyz="-1.410693e-05" izz="4.474986e-05"/>
+      </inertial>
+      <visual>
+        <origin xyz="0.000000 -0.034700 -0.007700" rpy="0.000000 0.000000 0.000000"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/SXEBSZ13_95_assembly_LAYOUT/SXEBSZ13_95_assembly_LAYOUT_1.dae" scale="1 1 1"/>
+        </geometry>
+        <material name="material"/>
+      </visual>
+      <collision>
+        <origin xyz="0.000000 -0.034700 -0.007700" rpy="0.000000 0.000000 0.000000"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/SXEBSZ13_95_assembly_LAYOUT/SXEBSZ13_95_assembly_LAYOUT_1_collision.stl" scale="0.01 0.01 0.01"/>
+        </geometry>
+      </collision>
+    </link>
+
+  </xacro:macro>
+
+</robot>

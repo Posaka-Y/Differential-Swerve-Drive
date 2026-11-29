@@ -1,0 +1,13 @@
+{
+  "status": "provisional",
+  "version": "2026-11-29-lidar",
+  "urdf": "exports/urdf/URDF_description/urdf/URDF.urdf",
+  "usd": "output/isaac-sim-2026-11-29-lidar/differential_swerve_grounded_physx.usda",
+  "control_collision_model": "firmware/upper_body/arm_model.inc",
+  "sha256": {
+    "exports/urdf/URDF_description/urdf/URDF.urdf": "15820cf0c27925429d720f5a318be4ab651dc467e0bc45ebda9b3687203e0656",
+    "output/isaac-sim-2026-11-29-lidar/differential_swerve_grounded_physx.usda": "1836e035939718f8362f6fe1d27f7604ed9d019f9880b638affee76c0af81d90",
+    "firmware/upper_body/arm_model.inc": "b71e7bf816033ddbb051136b6d9c20053da4904ded3d0a98f13b4a5a70d48b41"
+  },
+  "checkout": "Run git lfs pull to fetch the full chassis visual mesh."
+}

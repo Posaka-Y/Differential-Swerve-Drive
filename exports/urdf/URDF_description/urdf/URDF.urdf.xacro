@@ -1,0 +1,550 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="URDF">
+
+  <!-- Materials (shared across all assemblies) -->
+  <material name="material">
+    <color rgba="0.961 0.961 0.965 1.0"/>
+  </material>
+  <material name="lipo_battery_900g">
+    <color rgba="0.627 0.627 0.627 1.0"/>
+  </material>
+  <material name="Printed_PLA_Plastic">
+    <color rgba="0.098 0.098 0.098 1.0"/>
+  </material>
+  <material name="bevel_26g">
+    <color rgba="0.208 1.000 0.969 1.0"/>
+  </material>
+  <material name="odom_bracket">
+    <color rgba="0.071 0.071 0.071 1.0"/>
+  </material>
+  <material name="omni_58mm_65g">
+    <color rgba="0.627 0.627 0.627 1.0"/>
+  </material>
+
+  <!-- Assembly includes -->
+  <xacro:include filename="$(find URDF_description)/urdf/assemblies/steering_link.urdf.xacro"/>
+  <xacro:include filename="$(find URDF_description)/urdf/assemblies/battery_assy.urdf.xacro"/>
+  <xacro:include filename="$(find URDF_description)/urdf/assemblies/1.urdf.xacro"/>
+  <xacro:include filename="$(find URDF_description)/urdf/assemblies/top_gear_link.urdf.xacro"/>
+  <xacro:include filename="$(find URDF_description)/urdf/assemblies/bottom_gear_link.urdf.xacro"/>
+  <xacro:include filename="$(find URDF_description)/urdf/assemblies/omni_suspension_link.urdf.xacro"/>
+  <xacro:include filename="$(find URDF_description)/urdf/assemblies/omni_wheel_link.urdf.xacro"/>
+  <xacro:include filename="$(find URDF_description)/urdf/assemblies/z_frame.urdf.xacro"/>
+  <xacro:include filename="$(find URDF_description)/urdf/assemblies/aluminium_plate_2.urdf.xacro"/>
+  <xacro:include filename="$(find URDF_description)/urdf/assemblies/SXEBSZ13_95_assembly_LAYOUT.urdf.xacro"/>
+  <xacro:include filename="$(find URDF_description)/urdf/assemblies/r_link.urdf.xacro"/>
+  <xacro:include filename="$(find URDF_description)/urdf/assemblies/URDF.urdf.xacro"/>
+
+  <!-- Instantiate assemblies -->
+  <xacro:steering_link prefix=""/>
+  <xacro:battery_assy prefix=""/>
+  <xacro:assembly_1 prefix=""/>
+  <xacro:top_gear_link prefix=""/>
+  <xacro:bottom_gear_link prefix=""/>
+  <xacro:omni_suspension_link prefix=""/>
+  <xacro:omni_wheel_link prefix=""/>
+  <xacro:z_frame prefix=""/>
+  <xacro:aluminium_plate_2 prefix=""/>
+  <xacro:SXEBSZ13_95_assembly_LAYOUT prefix=""/>
+  <xacro:r_link prefix=""/>
+  <xacro:URDF prefix=""/>
+
+  <!-- Mount joints (cross-assembly connections) -->
+  <!-- These define how assemblies connect to each other. -->
+  <!-- When swapping a dummy assembly with a real part, -->
+  <!-- update the include + macro call above, and adjust -->
+  <!-- parent/child link names in the mount joint below. -->
+
+  <joint name="_29" type="fixed">
+    <parent link="base_link"/>
+    <child link="139"/>
+    <origin xyz="0.162025 0.093545 0.055000" rpy="1.570796 0.000000 2.094395"/>
+  </joint>
+
+  <joint name="steering_link_1" type="continuous">
+    <parent link="139"/>
+    <child link="steering_link_steering_link"/>
+    <origin xyz="-0.000000 -0.054772 -0.457062" rpy="-1.570796 -1.047198 -3.141593"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="steering_link_2" type="continuous">
+    <parent link="139"/>
+    <child link="steering_link_steering_link_2"/>
+    <origin xyz="-0.233802 -0.054772 -0.052104" rpy="-1.570796 -1.047198 -3.141593"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="steering_link_3" type="continuous">
+    <parent link="139"/>
+    <child link="steering_link_steering_link_3"/>
+    <origin xyz="0.233802 -0.054772 -0.052104" rpy="-1.570796 -1.047198 -3.141593"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="top_gear_link_2" type="continuous">
+    <parent link="139"/>
+    <child link="top_gear_link_1"/>
+    <origin xyz="-0.178257 -0.046610 -0.113041" rpy="1.570796 -1.047198 -3.141593"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="top_gear_link_1" type="continuous">
+    <parent link="139"/>
+    <child link="top_gear_link_1_2"/>
+    <origin xyz="0.025000 -0.046610 -0.378489" rpy="1.570796 -1.047198 -3.141593"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="top_gear_link_3" type="continuous">
+    <parent link="139"/>
+    <child link="top_gear_link_1_3"/>
+    <origin xyz="0.153257 -0.046610 -0.069740" rpy="1.570796 -1.047198 -3.141593"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="bottom_gear_link_1" type="continuous">
+    <parent link="139"/>
+    <child link="bottom_gear_link_7"/>
+    <origin xyz="-0.025000 -0.034110 -0.378489" rpy="0.000000 -0.713720 0.000000"/>
+    <axis xyz="0.000000 -1.000000 0.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="bottom_gear_link_2" type="continuous">
+    <parent link="139"/>
+    <child link="bottom_gear_link_7_2"/>
+    <origin xyz="-0.153257 -0.034610 -0.069740" rpy="1.570796 -1.047198 -3.141593"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="bottom_gear_link_3" type="continuous">
+    <parent link="139"/>
+    <child link="bottom_gear_link_7_3"/>
+    <origin xyz="0.178257 -0.034610 -0.113041" rpy="1.570796 -1.047198 -3.141593"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="oddom_slide_link_1" type="prismatic">
+    <parent link="139"/>
+    <child link="omni_suspension_link_2_3"/>
+    <origin xyz="-0.214414 -0.064209 -0.245180" rpy="0.000000 -0.523599 0.000000"/>
+    <axis xyz="0.000000 -1.000000 0.000000"/>
+    <limit lower="0.030000" upper="0.057500" effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="oddom_slide_link_2" type="prismatic">
+    <parent link="139"/>
+    <child link="omni_suspension_link_2"/>
+    <origin xyz="-0.142256 -0.068120 -0.294496" rpy="3.141593 -1.047198 3.141593"/>
+    <axis xyz="0.000000 1.000000 0.000000"/>
+    <limit lower="-0.057500" upper="-0.030000" effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="oddom_slide_link_3" type="prismatic">
+    <parent link="139"/>
+    <child link="omni_suspension_link_2_2"/>
+    <origin xyz="-0.157514 -0.062106 -0.343734" rpy="3.141593 0.523599 3.141593"/>
+    <axis xyz="0.000000 1.000000 0.000000"/>
+    <limit lower="-0.057500" upper="-0.030000" effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="link" type="revolute">
+    <parent link="139"/>
+    <child link="z_frame_3"/>
+    <origin xyz="-0.000000 0.013700 -0.187089" rpy="1.570796 -1.047198 3.141593"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit lower="-4.712389" upper="0.000000" effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="wheel_link_1" type="continuous">
+    <parent link="steering_link_steering_link"/>
+    <child link="1_wheel_link"/>
+    <origin xyz="-0.026290 0.006256 0.000035" rpy="-1.570796 0.000000 1.336264"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="bevel_top_link_1" type="continuous">
+    <parent link="steering_link_steering_link"/>
+    <child link="URDF_bevel_1_link"/>
+    <origin xyz="-0.000030 -0.000018 -0.017394" rpy="3.141593 0.000000 0.000000"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="bevel_bottom_link_1" type="continuous">
+    <parent link="steering_link_steering_link"/>
+    <child link="URDF_bevel_2_link_3"/>
+    <origin xyz="-0.000030 -0.000018 0.017464" rpy="0.000000 0.000000 0.000000"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="wheel_link_2" type="continuous">
+    <parent link="steering_link_steering_link_2"/>
+    <child link="1_wheel_link_2"/>
+    <origin xyz="0.016810 -0.021160 0.000035" rpy="1.570796 0.000000 0.670401"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="bevel_top_link_2" type="continuous">
+    <parent link="steering_link_steering_link_2"/>
+    <child link="URDF_bevel_1_link_2"/>
+    <origin xyz="0.000035 -0.000004 -0.017394" rpy="3.141593 0.000000 0.000000"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="bevel_bottom_link_2" type="continuous">
+    <parent link="steering_link_steering_link_2"/>
+    <child link="URDF_bevel_2_link_2"/>
+    <origin xyz="0.000035 -0.000004 0.017464" rpy="0.000000 0.000000 0.000000"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="wheel_link_3" type="continuous">
+    <parent link="steering_link_steering_link_3"/>
+    <child link="1_wheel_link_3"/>
+    <origin xyz="-0.019092 -0.019127 0.000035" rpy="1.570796 0.000000 -0.785398"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="bevel_top_link_3" type="continuous">
+    <parent link="steering_link_steering_link_3"/>
+    <child link="URDF_bevel_1_link_3"/>
+    <origin xyz="0.000000 -0.000035 -0.017394" rpy="3.141593 0.000000 0.000000"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="bevel_bottom_link_3" type="continuous">
+    <parent link="steering_link_steering_link_3"/>
+    <child link="URDF_bevel_2_link"/>
+    <origin xyz="0.000000 -0.000035 0.017464" rpy="0.000000 0.000000 0.000000"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="oddom_wheel_limk_1" type="continuous">
+    <parent link="omni_suspension_link_2_3"/>
+    <child link="omni_wheel_link_omni_wheel_link"/>
+    <origin xyz="0.021887 0.000000 0.038700" rpy="0.000000 0.000000 0.000000"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="oddom_wheel_link_2" type="continuous">
+    <parent link="omni_suspension_link_2"/>
+    <child link="omni_wheel_link_omni_wheel_link_2"/>
+    <origin xyz="0.021887 0.000000 0.038700" rpy="-3.141593 0.000000 0.000000"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="oddom_wheel_link_3" type="continuous">
+    <parent link="omni_suspension_link_2_2"/>
+    <child link="omni_wheel_link_omni_wheel_link_3"/>
+    <origin xyz="-0.021887 0.000000 0.038700" rpy="-3.141593 0.000000 3.141593"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="z_link" type="prismatic">
+    <parent link="z_frame_3"/>
+    <child link="aluminium_plate_2_1"/>
+    <origin xyz="0.000000 -0.018000 0.284642" rpy="-1.570796 0.000000 -3.141593"/>
+    <axis xyz="0.000000 -1.000000 0.000000"/>
+    <limit lower="-0.167500" upper="0.195000" effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="r_link" type="prismatic">
+    <parent link="aluminium_plate_2_1"/>
+    <child link="r_link_3"/>
+    <origin xyz="0.180723 0.029750 -0.016500" rpy="1.570796 0.000000 1.570796"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit lower="0.125000" upper="0.505000" effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="gripper_link" type="prismatic">
+    <parent link="r_link_3"/>
+    <child link="SXEBSZ13_95_assembly_LAYOUT_1"/>
+    <origin xyz="0.017500 0.000000 -0.645000" rpy="-1.570796 0.000000 -1.570796"/>
+    <axis xyz="0.000000 -1.000000 0.000000"/>
+    <limit lower="-0.060000" upper="0.000000" effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <!-- ROS 2 control: generated generic system -->
+  <ros2_control name="URDF_system" type="system">
+    <hardware>
+      <plugin>mock_components/GenericSystem</plugin>
+      <param name="cmd_topic">sim/URDF_system/cmd</param>
+      <param name="state_topic">sim/URDF_system/state</param>
+    </hardware>
+
+    <joint name="bevel_bottom_link_1">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="bevel_bottom_link_2">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="bevel_bottom_link_3">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="bevel_top_link_1">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="bevel_top_link_2">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="bevel_top_link_3">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="bottom_gear_link_1">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="bottom_gear_link_2">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="bottom_gear_link_3">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="gripper_link">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="link">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="oddom_slide_link_1">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="oddom_slide_link_2">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="oddom_slide_link_3">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="oddom_wheel_limk_1">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="oddom_wheel_link_2">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="oddom_wheel_link_3">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="r_link">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="steering_link_1">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="steering_link_2">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="steering_link_3">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="top_gear_link_1">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="top_gear_link_2">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="top_gear_link_3">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="wheel_link_1">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="wheel_link_2">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="wheel_link_3">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="z_link">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+  </ros2_control>
+
+</robot>

@@ -1,0 +1,49 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="r_link_macro">
+
+  <xacro:macro name="r_link" params="prefix">
+
+    <!-- Links -->
+    <link name="${prefix}r_link_3">
+      <inertial>
+        <origin xyz="0.010201 0.001427 -0.372171" rpy="0 0 0"/>
+        <mass value="1.865962"/>
+        <inertia ixx="1.119005e-01" ixy="5.052276e-05" ixz="-9.335043e-03"
+                 iyy="1.145890e-01" iyz="5.031995e-05" izz="3.028208e-03"/>
+      </inertial>
+      <visual>
+        <origin xyz="0.000000 0.000000 -0.350000" rpy="0.000000 0.000000 0.000000"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/r_link/r_link_3.dae" scale="1 1 1"/>
+        </geometry>
+        <material name="material"/>
+      </visual>
+      <collision>
+        <origin xyz="0.000000 0.000000 -0.350000" rpy="0.000000 0.000000 0.000000"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/r_link/r_link_3_collision.stl" scale="0.01 0.01 0.01"/>
+        </geometry>
+      </collision>
+      <collision name="catcher_fan_bracket">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/r_link/catcher_fan_bracket_collision.stl" scale="1 1 1"/>
+        </geometry>
+      </collision>
+      <collision name="catcher_pipe">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/r_link/catcher_pipe_collision.stl" scale="1 1 1"/>
+        </geometry>
+      </collision>
+      <collision name="catcher_fan">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/r_link/catcher_fan_collision.stl" scale="1 1 1"/>
+        </geometry>
+      </collision>
+    </link>
+
+  </xacro:macro>
+
+</robot>

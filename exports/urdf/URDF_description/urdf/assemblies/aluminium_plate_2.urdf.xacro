@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="aluminium_plate_2_macro">
+
+  <xacro:macro name="aluminium_plate_2" params="prefix">
+
+    <!-- Links -->
+    <link name="${prefix}aluminium_plate_2_1">
+      <inertial>
+        <origin xyz="-0.014566 0.000085 -0.012179" rpy="0 0 0"/>
+        <mass value="1.753776"/>
+        <inertia ixx="2.793973e-03" ixy="-1.647014e-04" ixz="1.264586e-04"
+                 iyy="3.125079e-03" iyz="-1.747570e-04" izz="3.526384e-03"/>
+      </inertial>
+      <visual>
+        <origin xyz="0.000000 0.000000 0.000000" rpy="0.000000 0.000000 0.000000"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/aluminium_plate_2/aluminium_plate_2_1.dae" scale="1 1 1"/>
+        </geometry>
+        <material name="material"/>
+      </visual>
+      <collision>
+        <origin xyz="0.000000 0.000000 0.000000" rpy="0.000000 0.000000 0.000000"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/aluminium_plate_2/aluminium_plate_2_1_collision.stl" scale="0.01 0.01 0.01"/>
+        </geometry>
+      </collision>
+    </link>
+
+  </xacro:macro>
+
+</robot>

@@ -3,3 +3,8 @@
 
 # Release checksums describe exact bytes, including Intel HEX line endings.
 firmware/releases/** -text whitespace=cr-at-eol
+
+# Keep model hashes stable across Windows and Linux checkouts.
+exports/urdf/URDF_description/** -text
+output/isaac-sim-2026-11-29-lidar/** -text
+exports/urdf/URDF_description/meshes/battery_assy/139.dae filter=lfs diff=lfs merge=lfs -text

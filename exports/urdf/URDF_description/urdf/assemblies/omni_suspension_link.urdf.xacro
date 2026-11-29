@@ -1,0 +1,75 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="omni_suspension_link_macro">
+
+  <xacro:macro name="omni_suspension_link" params="prefix">
+
+    <!-- Links -->
+    <link name="${prefix}omni_suspension_link_2">
+      <inertial>
+        <origin xyz="0.021890 0.015955 0.005232" rpy="0 0 0"/>
+        <mass value="0.079842"/>
+        <inertia ixx="5.049313e-05" ixy="-5.468328e-09" ixz="-3.416597e-09"
+                 iyy="3.348218e-05" iyz="-2.260835e-07" izz="5.657925e-05"/>
+      </inertial>
+      <visual>
+        <origin xyz="0.021887 0.000000 0.002500" rpy="0.000000 0.000000 0.000000"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/omni_suspension_link/omni_suspension_link_2.dae" scale="1 1 1"/>
+        </geometry>
+        <material name="odom_bracket"/>
+      </visual>
+      <collision>
+        <origin xyz="0.021887 0.000000 0.002500" rpy="0.000000 0.000000 0.000000"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/omni_suspension_link/omni_suspension_link_2_collision.stl" scale="0.01 0.01 0.01"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <link name="${prefix}omni_suspension_link_2_2">
+      <inertial>
+        <origin xyz="-0.021885 0.015955 0.005232" rpy="0 0 0"/>
+        <mass value="0.079842"/>
+        <inertia ixx="5.049313e-05" ixy="-5.468328e-09" ixz="-3.416597e-09"
+                 iyy="3.348218e-05" iyz="-2.260835e-07" izz="5.657925e-05"/>
+      </inertial>
+      <visual>
+        <origin xyz="-0.021887 0.000000 0.002500" rpy="0.000000 0.000000 0.000000"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/omni_suspension_link/omni_suspension_link_2_2.dae" scale="1 1 1"/>
+        </geometry>
+        <material name="odom_bracket"/>
+      </visual>
+      <collision>
+        <origin xyz="-0.021887 0.000000 0.002500" rpy="0.000000 0.000000 0.000000"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/omni_suspension_link/omni_suspension_link_2_2_collision.stl" scale="0.01 0.01 0.01"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <link name="${prefix}omni_suspension_link_2_3">
+      <inertial>
+        <origin xyz="0.021890 0.015955 0.005232" rpy="0 0 0"/>
+        <mass value="0.079842"/>
+        <inertia ixx="5.049313e-05" ixy="-5.468328e-09" ixz="-3.416597e-09"
+                 iyy="3.348218e-05" iyz="-2.260835e-07" izz="5.657925e-05"/>
+      </inertial>
+      <visual>
+        <origin xyz="0.021887 0.000000 0.002500" rpy="0.000000 0.000000 0.000000"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/omni_suspension_link/omni_suspension_link_2_3.dae" scale="1 1 1"/>
+        </geometry>
+        <material name="odom_bracket"/>
+      </visual>
+      <collision>
+        <origin xyz="0.021887 0.000000 0.002500" rpy="0.000000 0.000000 0.000000"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/omni_suspension_link/omni_suspension_link_2_3_collision.stl" scale="0.01 0.01 0.01"/>
+        </geometry>
+      </collision>
+    </link>
+
+  </xacro:macro>
+
+</robot>

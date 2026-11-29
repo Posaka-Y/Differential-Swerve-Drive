@@ -1,0 +1,75 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="omni_wheel_link_macro">
+
+  <xacro:macro name="omni_wheel_link" params="prefix">
+
+    <!-- Links -->
+    <link name="${prefix}omni_wheel_link_omni_wheel_link">
+      <inertial>
+        <origin xyz="-0.000001 -0.000000 -0.016116" rpy="0 0 0"/>
+        <mass value="0.070466"/>
+        <inertia ixx="1.848688e-05" ixy="5.968845e-10" ixz="3.559698e-10"
+                 iyy="1.848278e-05" iyz="-1.131030e-09" izz="2.697327e-05"/>
+      </inertial>
+      <visual>
+        <origin xyz="0.000000 0.000000 -0.015600" rpy="0.000000 0.000000 -2.990019"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/omni_wheel_link/omni_wheel_link_omni_wheel_link.dae" scale="1 1 1"/>
+        </geometry>
+        <material name="omni_58mm_65g"/>
+      </visual>
+      <collision>
+        <origin xyz="0.000000 0.000000 -0.015600" rpy="0.000000 0.000000 -2.990019"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/omni_wheel_link/omni_wheel_link_omni_wheel_link_collision.stl" scale="0.01 0.01 0.01"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <link name="${prefix}omni_wheel_link_omni_wheel_link_2">
+      <inertial>
+        <origin xyz="0.000001 -0.000000 0.016116" rpy="0 0 0"/>
+        <mass value="0.070466"/>
+        <inertia ixx="1.848688e-05" ixy="-5.968845e-10" ixz="3.559698e-10"
+                 iyy="1.848278e-05" iyz="1.131030e-09" izz="2.697327e-05"/>
+      </inertial>
+      <visual>
+        <origin xyz="0.000000 0.000000 0.015600" rpy="-3.141593 0.000000 -0.151574"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/omni_wheel_link/omni_wheel_link_omni_wheel_link_2.dae" scale="1 1 1"/>
+        </geometry>
+        <material name="omni_58mm_65g"/>
+      </visual>
+      <collision>
+        <origin xyz="0.000000 0.000000 0.015600" rpy="-3.141593 0.000000 -0.151574"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/omni_wheel_link/omni_wheel_link_omni_wheel_link_2_collision.stl" scale="0.01 0.01 0.01"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <link name="${prefix}omni_wheel_link_omni_wheel_link_3">
+      <inertial>
+        <origin xyz="-0.000001 0.000000 0.016116" rpy="0 0 0"/>
+        <mass value="0.070466"/>
+        <inertia ixx="1.848688e-05" ixy="-5.968845e-10" ixz="-3.559698e-10"
+                 iyy="1.848278e-05" iyz="-1.131030e-09" izz="2.697327e-05"/>
+      </inertial>
+      <visual>
+        <origin xyz="0.000000 0.000000 0.015600" rpy="-3.141593 0.000000 2.990019"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/omni_wheel_link/omni_wheel_link_omni_wheel_link_3.dae" scale="1 1 1"/>
+        </geometry>
+        <material name="omni_58mm_65g"/>
+      </visual>
+      <collision>
+        <origin xyz="0.000000 0.000000 0.015600" rpy="-3.141593 0.000000 2.990019"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/omni_wheel_link/omni_wheel_link_omni_wheel_link_3_collision.stl" scale="0.01 0.01 0.01"/>
+        </geometry>
+      </collision>
+    </link>
+
+  </xacro:macro>
+
+</robot>

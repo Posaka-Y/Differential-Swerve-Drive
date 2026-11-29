@@ -1,0 +1,29 @@
+# Generated ros2_control controllers
+# Publishes joint states on: /joint_states
+# Command topics use: /<controller_name>/commands
+/**:
+  controller_manager:
+    ros__parameters:
+      update_rate: 100
+
+      joint_state_broadcaster:
+        type: joint_state_broadcaster/JointStateBroadcaster
+      position_controller:
+        type: forward_command_controller/ForwardCommandController
+      velocity_controller:
+        type: forward_command_controller/ForwardCommandController
+
+  joint_state_broadcaster:
+    ros__parameters: {}
+
+  # Command topic: /position_controller/commands
+  position_controller:
+    ros__parameters:
+      joints: [bevel_bottom_link_1, bevel_bottom_link_2, bevel_bottom_link_3, bevel_top_link_1, bevel_top_link_2, bevel_top_link_3, bottom_gear_link_1, bottom_gear_link_2, bottom_gear_link_3, gripper_link, link, oddom_slide_link_1, oddom_slide_link_2, oddom_slide_link_3, oddom_wheel_limk_1, oddom_wheel_link_2, oddom_wheel_link_3, r_link, steering_link_1, steering_link_2, steering_link_3, top_gear_link_1, top_gear_link_2, top_gear_link_3, wheel_link_1, wheel_link_2, wheel_link_3, z_link]
+      interface_name: position
+
+  # Command topic: /velocity_controller/commands
+  velocity_controller:
+    ros__parameters:
+      joints: [bevel_bottom_link_1, bevel_bottom_link_2, bevel_bottom_link_3, bevel_top_link_1, bevel_top_link_2, bevel_top_link_3, bottom_gear_link_1, bottom_gear_link_2, bottom_gear_link_3, gripper_link, link, oddom_slide_link_1, oddom_slide_link_2, oddom_slide_link_3, oddom_wheel_limk_1, oddom_wheel_link_2, oddom_wheel_link_3, r_link, steering_link_1, steering_link_2, steering_link_3, top_gear_link_1, top_gear_link_2, top_gear_link_3, wheel_link_1, wheel_link_2, wheel_link_3, z_link]
+      interface_name: velocity

@@ -1,0 +1,75 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="steering_link_macro">
+
+  <xacro:macro name="steering_link" params="prefix">
+
+    <!-- Links -->
+    <link name="${prefix}steering_link_steering_link">
+      <inertial>
+        <origin xyz="0.000406 -0.000114 -0.001843" rpy="0 0 0"/>
+        <mass value="0.256518"/>
+        <inertia ixx="2.668576e-04" ixy="1.459409e-06" ixz="-2.062879e-07"
+                 iyy="2.726050e-04" iyz="4.510743e-08" izz="4.448739e-04"/>
+      </inertial>
+      <visual>
+        <origin xyz="0.000000 0.000000 0.000000" rpy="-1.570796 0.000000 -1.019930"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/steering_link/steering_link_steering_link.dae" scale="1 1 1"/>
+        </geometry>
+        <material name="material"/>
+      </visual>
+      <collision>
+        <origin xyz="0.000000 0.000000 0.000000" rpy="-1.570796 0.000000 -1.019930"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/steering_link/steering_link_steering_link_collision.stl" scale="0.01 0.01 0.01"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <link name="${prefix}steering_link_steering_link_2">
+      <inertial>
+        <origin xyz="-0.000249 0.000340 -0.001843" rpy="0 0 0"/>
+        <mass value="0.256518"/>
+        <inertia ixx="2.704687e-04" ixy="3.137549e-06" ixz="1.343568e-07"
+                 iyy="2.689939e-04" iyz="-1.629037e-07" izz="4.448739e-04"/>
+      </inertial>
+      <visual>
+        <origin xyz="0.000000 0.000000 0.000000" rpy="-1.570796 0.000000 1.455799"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/steering_link/steering_link_steering_link_2.dae" scale="1 1 1"/>
+        </geometry>
+        <material name="material"/>
+      </visual>
+      <collision>
+        <origin xyz="0.000000 0.000000 0.000000" rpy="-1.570796 0.000000 1.455799"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/steering_link/steering_link_steering_link_2_collision.stl" scale="0.01 0.01 0.01"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <link name="${prefix}steering_link_steering_link_3">
+      <inertial>
+        <origin xyz="0.000309 0.000287 -0.001843" rpy="0 0 0"/>
+        <mass value="0.256518"/>
+        <inertia ixx="2.697286e-04" ixy="-3.223041e-06" ixz="-1.464111e-07"
+                 iyy="2.697340e-04" iyz="-1.521616e-07" izz="4.448739e-04"/>
+      </inertial>
+      <visual>
+        <origin xyz="0.000000 0.000000 0.000000" rpy="-1.570796 0.000000 0.000000"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/steering_link/steering_link_steering_link_3.dae" scale="1 1 1"/>
+        </geometry>
+        <material name="material"/>
+      </visual>
+      <collision>
+        <origin xyz="0.000000 0.000000 0.000000" rpy="-1.570796 0.000000 0.000000"/>
+        <geometry>
+          <mesh filename="package://URDF_description/meshes/steering_link/steering_link_steering_link_3_collision.stl" scale="0.01 0.01 0.01"/>
+        </geometry>
+      </collision>
+    </link>
+
+  </xacro:macro>
+
+</robot>

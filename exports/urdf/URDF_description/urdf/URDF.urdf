@@ -1,0 +1,1205 @@
+<?xml version="1.0"?>
+<robot name="URDF">
+
+  <!-- Materials -->
+  <material name="material">
+    <color rgba="0.961 0.961 0.965 1.0"/>
+  </material>
+  <material name="lipo_battery_900g">
+    <color rgba="0.627 0.627 0.627 1.0"/>
+  </material>
+  <material name="Printed_PLA_Plastic">
+    <color rgba="0.098 0.098 0.098 1.0"/>
+  </material>
+  <material name="bevel_26g">
+    <color rgba="0.208 1.000 0.969 1.0"/>
+  </material>
+  <material name="odom_bracket">
+    <color rgba="0.071 0.071 0.071 1.0"/>
+  </material>
+  <material name="omni_58mm_65g">
+    <color rgba="0.627 0.627 0.627 1.0"/>
+  </material>
+
+  <link name="base_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="0.001"/>
+      <inertia ixx="1.000000e-06" ixy="0" ixz="0"
+               iyy="1.000000e-06" iyz="0" izz="1.000000e-06"/>
+    </inertial>
+  </link>
+
+  <link name="139">
+    <inertial>
+      <origin xyz="0.001233 -0.017586 -0.186664" rpy="0 0 0"/>
+      <mass value="10.235391"/>
+      <inertia ixx="1.924365e-01" ixy="-1.156645e-03" ixz="-1.672233e-03"
+               iyy="3.650896e-01" iyz="-3.509057e-04" izz="1.938241e-01"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 0.000000 0.000000" rpy="0.000000 0.000000 0.000000"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/battery_assy/139.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="lipo_battery_900g"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 0.000000 0.000000" rpy="0.000000 0.000000 0.000000"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/battery_assy/139_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+    <collision name="lidar_housing">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/battery_assy/lidar_housing_collision.stl" scale="1 1 1"/>
+      </geometry>
+    </collision>
+    <collision name="lidar_mount">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/battery_assy/lidar_mount_collision.stl" scale="1 1 1"/>
+      </geometry>
+    </collision>
+    <collision name="lidar_pillar_left">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/battery_assy/lidar_pillar_left_collision.stl" scale="1 1 1"/>
+      </geometry>
+    </collision>
+    <collision name="lidar_pillar_right">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/battery_assy/lidar_pillar_right_collision.stl" scale="1 1 1"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="steering_link_steering_link">
+    <inertial>
+      <origin xyz="0.000406 -0.000114 -0.001843" rpy="0 0 0"/>
+      <mass value="0.256518"/>
+      <inertia ixx="2.668576e-04" ixy="1.459409e-06" ixz="-2.062879e-07"
+               iyy="2.726050e-04" iyz="4.510743e-08" izz="4.448739e-04"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 0.000000 0.000000" rpy="-1.570796 0.000000 -1.019930"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/steering_link/steering_link_steering_link.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="material"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 0.000000 0.000000" rpy="-1.570796 0.000000 -1.019930"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/steering_link/steering_link_steering_link_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="steering_link_steering_link_2">
+    <inertial>
+      <origin xyz="-0.000249 0.000340 -0.001843" rpy="0 0 0"/>
+      <mass value="0.256518"/>
+      <inertia ixx="2.704687e-04" ixy="3.137549e-06" ixz="1.343568e-07"
+               iyy="2.689939e-04" iyz="-1.629037e-07" izz="4.448739e-04"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 0.000000 0.000000" rpy="-1.570796 0.000000 1.455799"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/steering_link/steering_link_steering_link_2.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="material"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 0.000000 0.000000" rpy="-1.570796 0.000000 1.455799"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/steering_link/steering_link_steering_link_2_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="steering_link_steering_link_3">
+    <inertial>
+      <origin xyz="0.000309 0.000287 -0.001843" rpy="0 0 0"/>
+      <mass value="0.256518"/>
+      <inertia ixx="2.697286e-04" ixy="-3.223041e-06" ixz="-1.464111e-07"
+               iyy="2.697340e-04" iyz="-1.521616e-07" izz="4.448739e-04"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 0.000000 0.000000" rpy="-1.570796 0.000000 0.000000"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/steering_link/steering_link_steering_link_3.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="material"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 0.000000 0.000000" rpy="-1.570796 0.000000 0.000000"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/steering_link/steering_link_steering_link_3_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="top_gear_link_1">
+    <inertial>
+      <origin xyz="-0.000006 0.000004 0.005435" rpy="0 0 0"/>
+      <mass value="0.052676"/>
+      <inertia ixx="1.491917e-05" ixy="7.271346e-10" ixz="2.902321e-10"
+               iyy="1.491966e-05" iyz="-1.827188e-10" izz="2.847284e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 0.000000 0.001000" rpy="1.570796 0.000000 1.001685"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/top_gear_link/top_gear_link_1.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="Printed_PLA_Plastic"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 0.000000 0.001000" rpy="1.570796 0.000000 1.001685"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/top_gear_link/top_gear_link_1_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="top_gear_link_1_2">
+    <inertial>
+      <origin xyz="0.000007 -0.000002 0.005435" rpy="0 0 0"/>
+      <mass value="0.052676"/>
+      <inertia ixx="1.491880e-05" ixy="4.545462e-10" ixz="-3.319068e-10"
+               iyy="1.492003e-05" iyz="8.636375e-11" izz="2.847284e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 0.000000 0.001000" rpy="1.570796 0.000000 -1.832596"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/top_gear_link/top_gear_link_1_2.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="Printed_PLA_Plastic"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 0.000000 0.001000" rpy="1.570796 0.000000 -1.832596"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/top_gear_link/top_gear_link_1_2_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="top_gear_link_1_3">
+    <inertial>
+      <origin xyz="-0.000005 -0.000005 0.005435" rpy="0 0 0"/>
+      <mass value="0.052676"/>
+      <inertia ixx="1.491933e-05" ixy="-7.615817e-10" ixz="2.407466e-10"
+               iyy="1.491950e-05" iyz="2.442579e-10" izz="2.847284e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 0.000000 0.001000" rpy="1.570796 0.000000 2.356194"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/top_gear_link/top_gear_link_1_3.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="Printed_PLA_Plastic"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 0.000000 0.001000" rpy="1.570796 0.000000 2.356194"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/top_gear_link/top_gear_link_1_3_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="bottom_gear_link_7">
+    <inertial>
+      <origin xyz="0.000000 -0.029766 0.000000" rpy="0 0 0"/>
+      <mass value="0.083945"/>
+      <inertia ixx="2.175385e-05" ixy="0.000000e+00" ixz="0.000000e+00"
+               iyy="2.800121e-05" iyz="0.000000e+00" izz="2.174324e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 -0.038000 0.000000" rpy="0.000000 0.000000 0.000000"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/bottom_gear_link/bottom_gear_link_7.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="Printed_PLA_Plastic"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 -0.038000 0.000000" rpy="0.000000 0.000000 0.000000"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/bottom_gear_link/bottom_gear_link_7_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="bottom_gear_link_7_2">
+    <inertial>
+      <origin xyz="0.000000 0.000000 -0.029766" rpy="0 0 0"/>
+      <mass value="0.083945"/>
+      <inertia ixx="2.175271e-05" ixy="3.280882e-09" ixz="0.000000e+00"
+               iyy="2.174438e-05" iyz="0.000000e+00" izz="2.800121e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 0.000000 -0.038000" rpy="1.570796 0.000000 0.333478"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/bottom_gear_link/bottom_gear_link_7_2.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="Printed_PLA_Plastic"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 0.000000 -0.038000" rpy="1.570796 0.000000 0.333478"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/bottom_gear_link/bottom_gear_link_7_2_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="bottom_gear_link_7_3">
+    <inertial>
+      <origin xyz="0.000000 0.000000 -0.029766" rpy="0 0 0"/>
+      <mass value="0.083945"/>
+      <inertia ixx="2.174930e-05" ixy="-5.249536e-09" ixz="0.000000e+00"
+               iyy="2.174779e-05" iyz="0.000000e+00" izz="2.800121e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 0.000000 -0.038000" rpy="1.570796 0.000000 2.427873"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/bottom_gear_link/bottom_gear_link_7_3.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="Printed_PLA_Plastic"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 0.000000 -0.038000" rpy="1.570796 0.000000 2.427873"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/bottom_gear_link/bottom_gear_link_7_3_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="omni_suspension_link_2_3">
+    <inertial>
+      <origin xyz="0.021890 0.015955 0.005232" rpy="0 0 0"/>
+      <mass value="0.079842"/>
+      <inertia ixx="5.049313e-05" ixy="-5.468328e-09" ixz="-3.416597e-09"
+               iyy="3.348218e-05" iyz="-2.260835e-07" izz="5.657925e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.021887 0.000000 0.002500" rpy="0.000000 0.000000 0.000000"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/omni_suspension_link/omni_suspension_link_2_3.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="odom_bracket"/>
+    </visual>
+    <collision>
+      <origin xyz="0.021887 0.000000 0.002500" rpy="0.000000 0.000000 0.000000"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/omni_suspension_link/omni_suspension_link_2_3_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="omni_suspension_link_2">
+    <inertial>
+      <origin xyz="0.021890 0.015955 0.005232" rpy="0 0 0"/>
+      <mass value="0.079842"/>
+      <inertia ixx="5.049313e-05" ixy="-5.468328e-09" ixz="-3.416597e-09"
+               iyy="3.348218e-05" iyz="-2.260835e-07" izz="5.657925e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.021887 0.000000 0.002500" rpy="0.000000 0.000000 0.000000"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/omni_suspension_link/omni_suspension_link_2.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="odom_bracket"/>
+    </visual>
+    <collision>
+      <origin xyz="0.021887 0.000000 0.002500" rpy="0.000000 0.000000 0.000000"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/omni_suspension_link/omni_suspension_link_2_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="omni_suspension_link_2_2">
+    <inertial>
+      <origin xyz="-0.021885 0.015955 0.005232" rpy="0 0 0"/>
+      <mass value="0.079842"/>
+      <inertia ixx="5.049313e-05" ixy="-5.468328e-09" ixz="-3.416597e-09"
+               iyy="3.348218e-05" iyz="-2.260835e-07" izz="5.657925e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="-0.021887 0.000000 0.002500" rpy="0.000000 0.000000 0.000000"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/omni_suspension_link/omni_suspension_link_2_2.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="odom_bracket"/>
+    </visual>
+    <collision>
+      <origin xyz="-0.021887 0.000000 0.002500" rpy="0.000000 0.000000 0.000000"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/omni_suspension_link/omni_suspension_link_2_2_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="z_frame_3">
+    <inertial>
+      <origin xyz="-0.001706 0.002479 0.172498" rpy="0 0 0"/>
+      <mass value="2.650527"/>
+      <inertia ixx="8.495256e-02" ixy="9.468976e-05" ixz="-5.590563e-04"
+               iyy="8.017405e-02" iyz="1.163875e-02" izz="6.047400e-03"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 -0.033000 0.018000" rpy="0.000000 0.000000 -1.570796"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/z_frame/z_frame_3.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="material"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 -0.033000 0.018000" rpy="0.000000 0.000000 -1.570796"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/z_frame/z_frame_3_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="1_wheel_link">
+    <inertial>
+      <origin xyz="0.000000 0.000000 -0.025035" rpy="0 0 0"/>
+      <mass value="0.114209"/>
+      <inertia ixx="4.500944e-05" ixy="8.770665e-12" ixz="-1.485118e-11"
+               iyy="4.500890e-05" iyz="-3.786086e-12" izz="4.046458e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 0.000000 -0.029000" rpy="0.197528 -1.570796 0.000000"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/1/1_wheel_link.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="Printed_PLA_Plastic"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 0.000000 -0.029000" rpy="0.197528 -1.570796 0.000000"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/1/1_wheel_link_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="URDF_bevel_1_link">
+    <inertial>
+      <origin xyz="-0.000000 0.000000 -0.003849" rpy="0 0 0"/>
+      <mass value="0.026000"/>
+      <inertia ixx="2.302286e-05" ixy="-1.224562e-10" ixz="0.000000e+00"
+               iyy="2.302310e-05" iyz="0.000000e+00" izz="4.576747e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 0.000000 0.000000" rpy="-1.570796 0.000000 0.404346"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/URDF/URDF_bevel_1_link.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="bevel_26g"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 0.000000 0.000000" rpy="-1.570796 0.000000 0.404346"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/URDF/URDF_bevel_1_link_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="URDF_bevel_2_link_3">
+    <inertial>
+      <origin xyz="0.000000 0.000000 -0.003849" rpy="0 0 0"/>
+      <mass value="0.026000"/>
+      <inertia ixx="2.302283e-05" ixy="7.914790e-11" ixz="0.000000e+00"
+               iyy="2.302313e-05" iyz="0.000000e+00" izz="4.576747e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 0.000000 0.000000" rpy="-1.570796 0.000000 -0.243258"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/URDF/URDF_bevel_2_link_3.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="bevel_26g"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 0.000000 0.000000" rpy="-1.570796 0.000000 -0.243258"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/URDF/URDF_bevel_2_link_3_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="1_wheel_link_2">
+    <inertial>
+      <origin xyz="-0.000000 -0.000000 -0.025035" rpy="0 0 0"/>
+      <mass value="0.114209"/>
+      <inertia ixx="4.500944e-05" ixy="8.770665e-12" ixz="1.485118e-11"
+               iyy="4.500890e-05" iyz="3.786086e-12" izz="4.046458e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 0.000000 -0.029000" rpy="-2.944065 -1.570796 0.000000"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/1/1_wheel_link_2.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="Printed_PLA_Plastic"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 0.000000 -0.029000" rpy="-2.944065 -1.570796 0.000000"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/1/1_wheel_link_2_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="URDF_bevel_1_link_2">
+    <inertial>
+      <origin xyz="-0.000000 -0.000000 -0.003849" rpy="0 0 0"/>
+      <mass value="0.026000"/>
+      <inertia ixx="2.302294e-05" ixy="1.648246e-10" ixz="0.000000e+00"
+               iyy="2.302302e-05" iyz="0.000000e+00" izz="4.576747e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 0.000000 0.000000" rpy="-1.570796 0.000000 2.471192"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/URDF/URDF_bevel_1_link_2.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="bevel_26g"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 0.000000 0.000000" rpy="-1.570796 0.000000 2.471192"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/URDF/URDF_bevel_1_link_2_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="URDF_bevel_2_link_2">
+    <inertial>
+      <origin xyz="-0.000000 -0.000000 -0.003849" rpy="0 0 0"/>
+      <mass value="0.026000"/>
+      <inertia ixx="2.302302e-05" ixy="1.641260e-10" ixz="0.000000e+00"
+               iyy="2.302294e-05" iyz="0.000000e+00" izz="4.576747e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 0.000000 0.000000" rpy="-1.570796 0.000000 2.232470"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/URDF/URDF_bevel_2_link_2.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="bevel_26g"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 0.000000 0.000000" rpy="-1.570796 0.000000 2.232470"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/URDF/URDF_bevel_2_link_2_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="1_wheel_link_3">
+    <inertial>
+      <origin xyz="-0.000000 -0.000000 -0.025035" rpy="0 0 0"/>
+      <mass value="0.114209"/>
+      <inertia ixx="4.500944e-05" ixy="8.770665e-12" ixz="1.485118e-11"
+               iyy="4.500890e-05" iyz="3.786086e-12" izz="4.046458e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 0.000000 -0.029000" rpy="-2.944065 -1.570796 0.000000"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/1/1_wheel_link_3.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="Printed_PLA_Plastic"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 0.000000 -0.029000" rpy="-2.944065 -1.570796 0.000000"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/1/1_wheel_link_3_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="URDF_bevel_1_link_3">
+    <inertial>
+      <origin xyz="0.000000 -0.000000 -0.003849" rpy="0 0 0"/>
+      <mass value="0.026000"/>
+      <inertia ixx="2.302298e-05" ixy="-1.692823e-10" ixz="0.000000e+00"
+               iyy="2.302298e-05" iyz="0.000000e+00" izz="4.576747e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 0.000000 0.000000" rpy="-1.570796 0.000000 -2.356194"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/URDF/URDF_bevel_1_link_3.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="bevel_26g"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 0.000000 0.000000" rpy="-1.570796 0.000000 -2.356194"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/URDF/URDF_bevel_1_link_3_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="URDF_bevel_2_link">
+    <inertial>
+      <origin xyz="-0.000000 0.000000 -0.003849" rpy="0 0 0"/>
+      <mass value="0.026000"/>
+      <inertia ixx="2.302298e-05" ixy="-1.692565e-10" ixz="0.000000e+00"
+               iyy="2.302298e-05" iyz="0.000000e+00" izz="4.576747e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 0.000000 0.000000" rpy="-1.570796 0.000000 0.776672"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/URDF/URDF_bevel_2_link.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="bevel_26g"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 0.000000 0.000000" rpy="-1.570796 0.000000 0.776672"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/URDF/URDF_bevel_2_link_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="omni_wheel_link_omni_wheel_link">
+    <inertial>
+      <origin xyz="-0.000001 -0.000000 -0.016116" rpy="0 0 0"/>
+      <mass value="0.070466"/>
+      <inertia ixx="1.848688e-05" ixy="5.968845e-10" ixz="3.559698e-10"
+               iyy="1.848278e-05" iyz="-1.131030e-09" izz="2.697327e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 0.000000 -0.015600" rpy="0.000000 0.000000 -2.990019"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/omni_wheel_link/omni_wheel_link_omni_wheel_link.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="omni_58mm_65g"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 0.000000 -0.015600" rpy="0.000000 0.000000 -2.990019"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/omni_wheel_link/omni_wheel_link_omni_wheel_link_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="omni_wheel_link_omni_wheel_link_2">
+    <inertial>
+      <origin xyz="0.000001 -0.000000 0.016116" rpy="0 0 0"/>
+      <mass value="0.070466"/>
+      <inertia ixx="1.848688e-05" ixy="-5.968845e-10" ixz="3.559698e-10"
+               iyy="1.848278e-05" iyz="1.131030e-09" izz="2.697327e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 0.000000 0.015600" rpy="-3.141593 0.000000 -0.151574"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/omni_wheel_link/omni_wheel_link_omni_wheel_link_2.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="omni_58mm_65g"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 0.000000 0.015600" rpy="-3.141593 0.000000 -0.151574"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/omni_wheel_link/omni_wheel_link_omni_wheel_link_2_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="omni_wheel_link_omni_wheel_link_3">
+    <inertial>
+      <origin xyz="-0.000001 0.000000 0.016116" rpy="0 0 0"/>
+      <mass value="0.070466"/>
+      <inertia ixx="1.848688e-05" ixy="-5.968845e-10" ixz="-3.559698e-10"
+               iyy="1.848278e-05" iyz="-1.131030e-09" izz="2.697327e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 0.000000 0.015600" rpy="-3.141593 0.000000 2.990019"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/omni_wheel_link/omni_wheel_link_omni_wheel_link_3.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="omni_58mm_65g"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 0.000000 0.015600" rpy="-3.141593 0.000000 2.990019"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/omni_wheel_link/omni_wheel_link_omni_wheel_link_3_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="aluminium_plate_2_1">
+    <inertial>
+      <origin xyz="-0.014566 0.000085 -0.012179" rpy="0 0 0"/>
+      <mass value="1.753776"/>
+      <inertia ixx="2.793973e-03" ixy="-1.647014e-04" ixz="1.264586e-04"
+               iyy="3.125079e-03" iyz="-1.747570e-04" izz="3.526384e-03"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 0.000000 0.000000" rpy="0.000000 0.000000 0.000000"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/aluminium_plate_2/aluminium_plate_2_1.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="material"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 0.000000 0.000000" rpy="0.000000 0.000000 0.000000"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/aluminium_plate_2/aluminium_plate_2_1_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="r_link_3">
+    <inertial>
+      <origin xyz="0.010201 0.001427 -0.372171" rpy="0 0 0"/>
+      <mass value="1.865962"/>
+      <inertia ixx="1.119005e-01" ixy="5.052276e-05" ixz="-9.335043e-03"
+               iyy="1.145890e-01" iyz="5.031995e-05" izz="3.028208e-03"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 0.000000 -0.350000" rpy="0.000000 0.000000 0.000000"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/r_link/r_link_3.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="material"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 0.000000 -0.350000" rpy="0.000000 0.000000 0.000000"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/r_link/r_link_3_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+    <collision name="catcher_fan_bracket">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/r_link/catcher_fan_bracket_collision.stl" scale="1 1 1"/>
+      </geometry>
+    </collision>
+    <collision name="catcher_pipe">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/r_link/catcher_pipe_collision.stl" scale="1 1 1"/>
+      </geometry>
+    </collision>
+    <collision name="catcher_fan">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/r_link/catcher_fan_collision.stl" scale="1 1 1"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <link name="SXEBSZ13_95_assembly_LAYOUT_1">
+    <inertial>
+      <origin xyz="0.000191 0.019349 0.013366" rpy="0 0 0"/>
+      <mass value="0.132108"/>
+      <inertia ixx="4.355520e-05" ixy="7.218154e-07" ixz="1.997735e-07"
+               iyy="4.761069e-05" iyz="-1.410693e-05" izz="4.474986e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.000000 -0.034700 -0.007700" rpy="0.000000 0.000000 0.000000"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/SXEBSZ13_95_assembly_LAYOUT/SXEBSZ13_95_assembly_LAYOUT_1.dae" scale="1 1 1"/>
+      </geometry>
+      <material name="material"/>
+    </visual>
+    <collision>
+      <origin xyz="0.000000 -0.034700 -0.007700" rpy="0.000000 0.000000 0.000000"/>
+      <geometry>
+        <mesh filename="package://URDF_description/meshes/SXEBSZ13_95_assembly_LAYOUT/SXEBSZ13_95_assembly_LAYOUT_1_collision.stl" scale="0.01 0.01 0.01"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="_29" type="fixed">
+    <parent link="base_link"/>
+    <child link="139"/>
+    <origin xyz="0.162025 0.093545 0.055000" rpy="1.570796 0.000000 2.094395"/>
+  </joint>
+
+  <joint name="steering_link_1" type="continuous">
+    <parent link="139"/>
+    <child link="steering_link_steering_link"/>
+    <origin xyz="-0.000000 -0.054772 -0.457062" rpy="-1.570796 -1.047198 -3.141593"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="steering_link_2" type="continuous">
+    <parent link="139"/>
+    <child link="steering_link_steering_link_2"/>
+    <origin xyz="-0.233802 -0.054772 -0.052104" rpy="-1.570796 -1.047198 -3.141593"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="steering_link_3" type="continuous">
+    <parent link="139"/>
+    <child link="steering_link_steering_link_3"/>
+    <origin xyz="0.233802 -0.054772 -0.052104" rpy="-1.570796 -1.047198 -3.141593"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="top_gear_link_2" type="continuous">
+    <parent link="139"/>
+    <child link="top_gear_link_1"/>
+    <origin xyz="-0.178257 -0.046610 -0.113041" rpy="1.570796 -1.047198 -3.141593"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="top_gear_link_1" type="continuous">
+    <parent link="139"/>
+    <child link="top_gear_link_1_2"/>
+    <origin xyz="0.025000 -0.046610 -0.378489" rpy="1.570796 -1.047198 -3.141593"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="top_gear_link_3" type="continuous">
+    <parent link="139"/>
+    <child link="top_gear_link_1_3"/>
+    <origin xyz="0.153257 -0.046610 -0.069740" rpy="1.570796 -1.047198 -3.141593"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="bottom_gear_link_1" type="continuous">
+    <parent link="139"/>
+    <child link="bottom_gear_link_7"/>
+    <origin xyz="-0.025000 -0.034110 -0.378489" rpy="0.000000 -0.713720 0.000000"/>
+    <axis xyz="0.000000 -1.000000 0.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="bottom_gear_link_2" type="continuous">
+    <parent link="139"/>
+    <child link="bottom_gear_link_7_2"/>
+    <origin xyz="-0.153257 -0.034610 -0.069740" rpy="1.570796 -1.047198 -3.141593"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="bottom_gear_link_3" type="continuous">
+    <parent link="139"/>
+    <child link="bottom_gear_link_7_3"/>
+    <origin xyz="0.178257 -0.034610 -0.113041" rpy="1.570796 -1.047198 -3.141593"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="oddom_slide_link_1" type="prismatic">
+    <parent link="139"/>
+    <child link="omni_suspension_link_2_3"/>
+    <origin xyz="-0.214414 -0.064209 -0.245180" rpy="0.000000 -0.523599 0.000000"/>
+    <axis xyz="0.000000 -1.000000 0.000000"/>
+    <limit lower="0.030000" upper="0.057500" effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="oddom_slide_link_2" type="prismatic">
+    <parent link="139"/>
+    <child link="omni_suspension_link_2"/>
+    <origin xyz="-0.142256 -0.068120 -0.294496" rpy="3.141593 -1.047198 3.141593"/>
+    <axis xyz="0.000000 1.000000 0.000000"/>
+    <limit lower="-0.057500" upper="-0.030000" effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="oddom_slide_link_3" type="prismatic">
+    <parent link="139"/>
+    <child link="omni_suspension_link_2_2"/>
+    <origin xyz="-0.157514 -0.062106 -0.343734" rpy="3.141593 0.523599 3.141593"/>
+    <axis xyz="0.000000 1.000000 0.000000"/>
+    <limit lower="-0.057500" upper="-0.030000" effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="link" type="revolute">
+    <parent link="139"/>
+    <child link="z_frame_3"/>
+    <origin xyz="-0.000000 0.013700 -0.187089" rpy="1.570796 -1.047198 3.141593"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit lower="-4.712389" upper="0.000000" effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="wheel_link_1" type="continuous">
+    <parent link="steering_link_steering_link"/>
+    <child link="1_wheel_link"/>
+    <origin xyz="-0.026290 0.006256 0.000035" rpy="-1.570796 0.000000 1.336264"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="bevel_top_link_1" type="continuous">
+    <parent link="steering_link_steering_link"/>
+    <child link="URDF_bevel_1_link"/>
+    <origin xyz="-0.000030 -0.000018 -0.017394" rpy="3.141593 0.000000 0.000000"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="bevel_bottom_link_1" type="continuous">
+    <parent link="steering_link_steering_link"/>
+    <child link="URDF_bevel_2_link_3"/>
+    <origin xyz="-0.000030 -0.000018 0.017464" rpy="0.000000 0.000000 0.000000"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="wheel_link_2" type="continuous">
+    <parent link="steering_link_steering_link_2"/>
+    <child link="1_wheel_link_2"/>
+    <origin xyz="0.016810 -0.021160 0.000035" rpy="1.570796 0.000000 0.670401"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="bevel_top_link_2" type="continuous">
+    <parent link="steering_link_steering_link_2"/>
+    <child link="URDF_bevel_1_link_2"/>
+    <origin xyz="0.000035 -0.000004 -0.017394" rpy="3.141593 0.000000 0.000000"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="bevel_bottom_link_2" type="continuous">
+    <parent link="steering_link_steering_link_2"/>
+    <child link="URDF_bevel_2_link_2"/>
+    <origin xyz="0.000035 -0.000004 0.017464" rpy="0.000000 0.000000 0.000000"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="wheel_link_3" type="continuous">
+    <parent link="steering_link_steering_link_3"/>
+    <child link="1_wheel_link_3"/>
+    <origin xyz="-0.019092 -0.019127 0.000035" rpy="1.570796 0.000000 -0.785398"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="bevel_top_link_3" type="continuous">
+    <parent link="steering_link_steering_link_3"/>
+    <child link="URDF_bevel_1_link_3"/>
+    <origin xyz="0.000000 -0.000035 -0.017394" rpy="3.141593 0.000000 0.000000"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="bevel_bottom_link_3" type="continuous">
+    <parent link="steering_link_steering_link_3"/>
+    <child link="URDF_bevel_2_link"/>
+    <origin xyz="0.000000 -0.000035 0.017464" rpy="0.000000 0.000000 0.000000"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="oddom_wheel_limk_1" type="continuous">
+    <parent link="omni_suspension_link_2_3"/>
+    <child link="omni_wheel_link_omni_wheel_link"/>
+    <origin xyz="0.021887 0.000000 0.038700" rpy="0.000000 0.000000 0.000000"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="oddom_wheel_link_2" type="continuous">
+    <parent link="omni_suspension_link_2"/>
+    <child link="omni_wheel_link_omni_wheel_link_2"/>
+    <origin xyz="0.021887 0.000000 0.038700" rpy="-3.141593 0.000000 0.000000"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="oddom_wheel_link_3" type="continuous">
+    <parent link="omni_suspension_link_2_2"/>
+    <child link="omni_wheel_link_omni_wheel_link_3"/>
+    <origin xyz="-0.021887 0.000000 0.038700" rpy="-3.141593 0.000000 3.141593"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="z_link" type="prismatic">
+    <parent link="z_frame_3"/>
+    <child link="aluminium_plate_2_1"/>
+    <origin xyz="0.000000 -0.018000 0.284642" rpy="-1.570796 0.000000 -3.141593"/>
+    <axis xyz="0.000000 -1.000000 0.000000"/>
+    <limit lower="-0.167500" upper="0.195000" effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="r_link" type="prismatic">
+    <parent link="aluminium_plate_2_1"/>
+    <child link="r_link_3"/>
+    <origin xyz="0.180723 0.029750 -0.016500" rpy="1.570796 0.000000 1.570796"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit lower="0.125000" upper="0.505000" effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <joint name="gripper_link" type="prismatic">
+    <parent link="r_link_3"/>
+    <child link="SXEBSZ13_95_assembly_LAYOUT_1"/>
+    <origin xyz="0.017500 0.000000 -0.645000" rpy="-1.570796 0.000000 -1.570796"/>
+    <axis xyz="0.000000 -1.000000 0.000000"/>
+    <limit lower="-0.060000" upper="0.000000" effort="100.0" velocity="1.00"/>
+  </joint>
+
+  <!-- ROS 2 control: generated generic system -->
+  <ros2_control name="URDF_system" type="system">
+    <hardware>
+      <plugin>mock_components/GenericSystem</plugin>
+      <param name="cmd_topic">sim/URDF_system/cmd</param>
+      <param name="state_topic">sim/URDF_system/state</param>
+    </hardware>
+
+    <joint name="bevel_bottom_link_1">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="bevel_bottom_link_2">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="bevel_bottom_link_3">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="bevel_top_link_1">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="bevel_top_link_2">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="bevel_top_link_3">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="bottom_gear_link_1">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="bottom_gear_link_2">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="bottom_gear_link_3">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="gripper_link">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="link">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="oddom_slide_link_1">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="oddom_slide_link_2">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="oddom_slide_link_3">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="oddom_wheel_limk_1">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="oddom_wheel_link_2">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="oddom_wheel_link_3">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="r_link">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="steering_link_1">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="steering_link_2">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="steering_link_3">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="top_gear_link_1">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="top_gear_link_2">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="top_gear_link_3">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="wheel_link_1">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="wheel_link_2">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="wheel_link_3">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+    <joint name="z_link">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+  </ros2_control>
+
+</robot>
