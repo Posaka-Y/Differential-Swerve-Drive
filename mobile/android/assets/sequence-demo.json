@@ -1,0 +1,20 @@
+{
+  "next_sequences_revision": "bundled-demo-1",
+  "next_sequences": [
+    {
+      "id": "demo.move_to_pickup",
+      "label": "回収地点へ移動",
+      "description": "ボール回収を始める地点まで機体を移動する想定です。"
+    },
+    {
+      "id": "demo.pick_up_ball",
+      "label": "ボールを回収",
+      "description": "アームのキャッチャー側でボールを吸着する想定です。"
+    },
+    {
+      "id": "demo.return_to_standby",
+      "label": "待機位置へ戻る",
+      "description": "機体を待機位置へ戻して次の作業を待つ想定です。"
+    }
+  ]
+}

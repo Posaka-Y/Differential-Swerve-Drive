@@ -53,3 +53,5 @@ Sim-to-Realでは同じ制御core・通信codec・状態機械を使い、時計
 - [アーキテクチャ決定事項](../ARCHITECTURE_DECISIONS.md): 決定理由と変更履歴。
 - [プロジェクト進捗](../../PROGRESS.md): 作業状況・次の作業。公開用概要とは別。
 - 検討票: 決定前の論点。正本と矛盾する場合は正本を優先。
+
+スマホでの監視・作業指示と受入試験は[スマホ運用の機能要件書](MOBILE_ROBOT_OPERATIONS_REQUIREMENTS.md)を参照してください。
