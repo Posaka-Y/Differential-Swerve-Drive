@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"kind": "rest", "seconds": 0.5},
+    {"kind": "drive", "rpm": 20, "seconds": 4},
+    {"kind": "rest", "seconds": 2},
+    {"kind": "drive", "rpm": -20, "seconds": 4},
+    {"kind": "rest", "seconds": 2},
+    {"kind": "steer", "deg": 45, "seconds": 2.5},
+    {"kind": "steer", "deg": 0, "seconds": 2.5},
+    {"kind": "steer", "deg": -45, "seconds": 2.5},
+    {"kind": "steer", "deg": 0, "seconds": 2.5}
+  ]
+}
