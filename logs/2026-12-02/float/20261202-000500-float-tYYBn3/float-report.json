@@ -1,0 +1,122 @@
+{
+ "log": ".local/manual-rc/20261202-000500-float-tYYBn3/manual.jsonl",
+ "direction_labels": "body",
+ "units": {
+  "1": {
+   "bands": {
+    "B15-25": {
+     "n": 187,
+     "tracking": 1.115,
+     "drive_cmd": 169,
+     "m1": 214,
+     "m2": 179
+    },
+    "F15-25": {
+     "n": 185,
+     "tracking": 1.163,
+     "drive_cmd": 162,
+     "m1": 168,
+     "m2": 181
+    }
+   },
+   "steer_error_deg": {
+    "p50": 0.041,
+    "p95": 0.147,
+    "max": 0.263,
+    "moving_p95": null
+   },
+   "coupling_rpm": {
+    "n": 0,
+    "p95": null,
+    "max": null
+   },
+   "temp_c_max": 28,
+   "period_us_max": 1000,
+   "state_rows_with_errors": 0,
+   "busoff_max": 0
+  },
+  "2": {
+   "bands": {
+    "B15-25": {
+     "n": 186,
+     "tracking": 1.09,
+     "drive_cmd": 164.5,
+     "m1": 184.5,
+     "m2": 172.0
+    },
+    "F15-25": {
+     "n": 186,
+     "tracking": 1.187,
+     "drive_cmd": 170.0,
+     "m1": 168.0,
+     "m2": 130.0
+    }
+   },
+   "steer_error_deg": {
+    "p50": 0.052,
+    "p95": 0.134,
+    "max": 0.498,
+    "moving_p95": null
+   },
+   "coupling_rpm": {
+    "n": 0,
+    "p95": null,
+    "max": null
+   },
+   "temp_c_max": 25,
+   "period_us_max": 1000,
+   "state_rows_with_errors": 0,
+   "busoff_max": 0
+  },
+  "3": {
+   "bands": {
+    "B15-25": {
+     "n": 185,
+     "tracking": 1.164,
+     "drive_cmd": 255,
+     "m1": 222,
+     "m2": 276
+    },
+    "F15-25": {
+     "n": 187,
+     "tracking": 1.068,
+     "drive_cmd": 249,
+     "m1": 260,
+     "m2": 235
+    }
+   },
+   "steer_error_deg": {
+    "p50": 0.032,
+    "p95": 0.087,
+    "max": 0.145,
+    "moving_p95": null
+   },
+   "coupling_rpm": {
+    "n": 0,
+    "p95": null,
+    "max": null
+   },
+   "temp_c_max": 25,
+   "period_us_max": 1000,
+   "state_rows_with_errors": 0,
+   "busoff_max": 0
+  }
+ },
+ "relative_drive_cmd": {
+  "B15-25": {
+   "1": 1.0,
+   "2": 0.97,
+   "3": 1.51
+  },
+  "F15-25": {
+   "1": 0.95,
+   "2": 1.0,
+   "3": 1.46
+  }
+ },
+ "floated_check": {
+  "body_path_m": 0.0042,
+  "ok": true
+ },
+ "end_reason": "float profile completed"
+}

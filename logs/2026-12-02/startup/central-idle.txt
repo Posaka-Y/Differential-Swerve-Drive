@@ -1,0 +1,1 @@
+{'monitor': 2, 'port': 'idle', 'can_ready': 0, 'motor_en': 0, 'estop_n': 0, 'usb_fault_n': 1, 'psr': 0, 'frames': 11062, 'usb_frames': 11062, 'dropped': 0, 'overrun_events': 3, 'rc_wheel_limit_rpm': 600, 'led_fresh': 1, 'led_display': 0, 'led_auto_capable': 1, 'led_test_result_capable': 1}

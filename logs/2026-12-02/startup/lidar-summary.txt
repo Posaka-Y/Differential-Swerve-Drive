@@ -1,0 +1,4 @@
+HTML 200
+{'source': 'ROS 2 · /scan', 'hz': 40.0597411320094, 'age_ms': 16, 'sequence': 454} laser 1081 1076
+{'source': 'ROS 2 · /scan', 'hz': 40.0544602872554, 'age_ms': 19, 'sequence': 474} laser 1081 1075
+{'source': 'ROS 2 · /scan', 'hz': 40.04416647314525, 'age_ms': 23, 'sequence': 494} laser 1081 1075
