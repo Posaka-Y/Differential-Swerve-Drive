@@ -5054,3 +5054,9 @@
 - 比較用計画 [float_profile_straight_steer.json](tools/linux/float_profile_straight_steer.json) を追加。現行dev.14で `tools/linux/float_bench_session.sh 20 tools/linux/float_profile_straight_steer.json` を実行し、Options 1回で正逆各4秒と舵角45→0→−45→0°を完了。計画22.5秒、Optionsから最初の回転指令2.89秒。無励磁3基各100周期、F405姿勢164件・復号エラー0。
 - 20 rpm指令に対する逆転ピークはID1/2/3で44.09／45.93／40.50 rpm。舵角ステップの目標±1°内に収まるまでの時間は、各輪の4ステップ全体で0.38〜0.83秒（最後の0.2秒以上保持を確認）。舵だけを動かす際の車輪つられ回り最大はID順14.70／12.94／11.18 rpm。ID3のC620温度の記録最大は59°C。
 - 状態エラー・bus-off観測なし。終了時に中央idle・motor_en=0を読戻し、書込みなし。次は同じ計画でステア候補版と整定時間・つられ回りを比較する。生ログ・採点はGit外。
+
+### 2026-12-02 Claude — ステア候補の空転比較を準備（Codexから引継ぎ）
+
+- `tools/linux/float_bench_session.sh` に第3引数の駆動タグを追加（省略時は従来のdev.14 `dffe3202`）。構文チェックのみ、実行は未実施。
+- 候補 `e24689a1` の成果物SHA256SUMS一致とBIN内のタグを照合。`flash-drive-unit.py` 用に、候補と復帰用dev.14のBIN＋manifestを `output/firmware/releases/`（Git外）の `drive-rc-simsync-steer-1-flash`／`drive-rc-0.1.0-dev.14-flash` に用意。書込み・実機動作なし。00:14に中央idle・motor_en=0を読戻し。
+- 次: ユーザー了承と駆動24 V物理OFFで3基を候補へ更新し、`float_bench_session.sh 20 tools/linux/float_profile_straight_steer.json e24689a1` を1回実施して標準版の基準と比較する。

@@ -8,9 +8,9 @@ cd "$(dirname "$0")/../.."
 
 wheel_limit=${1:-30}
 profile=${2:-default}
-drive_tag=dffe3202
-if [[ $# -gt 2 || ! $wheel_limit =~ ^(20|30|40)$ ]]; then
-    echo "Usage: $0 [20|30|40] [default|PLAN.json]" >&2
+drive_tag=${3:-dffe3202}
+if [[ $# -gt 3 || ! $drive_tag =~ ^[0-9a-f]{8}$ || ! $wheel_limit =~ ^(20|30|40)$ ]]; then
+    echo "Usage: $0 [20|30|40] [default|PLAN.json] [drive-tag]" >&2
     exit 2
 fi
 
