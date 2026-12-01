@@ -120,7 +120,7 @@ tools/linux/auto_loop_session.sh <plan.json> <name> [front_stop_m=0.60] [rpm_cap
 
 2026-11-22実装。中央V2のRC保持版で、従来どおり現地でOptionsを押してアームし、○と本体非常停止で監視する。
 LiDARはROS 2のスキャン記録を `--right-wall-distance` 付きで起動し、右側面の実測距離を与える。
-ROS LiDARの通路・旋回監視と壁追跡は、機体正面から左右100°の測距点を使う。
+ROS LiDARの通路・旋回監視と壁追跡は、機体正面から左右95°の測距点を使う。
 横移動では左右とも真横より10°後ろまでが視野に入る。視野外にある後方の空きは現地で確認する。
 記録する生スキャンは全測距点を保持する。
 ランナーは既存の `--auto-plan`、`--guard-udp`、`--front-stop-m` に加えて

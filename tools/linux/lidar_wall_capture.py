@@ -39,12 +39,12 @@ def decode_ranges(text):
     return np.where(mm < 0, np.nan, mm / 1000.0)
 
 
-VIEW_HALF_ANGLE_DEG = 100.0
+VIEW_HALF_ANGLE_DEG = 95.0
 CORRIDOR_EDGE_BAND_M = 0.025
 
 
 def visible_ranges(angle_min, angle_increment, ranges, mount_yaw_deg, range_min, range_max):
-    """Keep valid returns within the forward 200° in body coordinates."""
+    """Keep valid returns within the forward 190° in body coordinates."""
     r = np.asarray(ranges, dtype=float)
     beam = angle_min + angle_increment * np.arange(len(r)) + math.radians(mount_yaw_deg)
     bearing = np.arctan2(np.sin(beam), np.cos(beam))
