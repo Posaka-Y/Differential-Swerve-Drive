@@ -289,6 +289,7 @@ def run_case(case, bench, yaw_lib, output, *, course=None, plan=None, scan_geome
                 if time_ms % SCAN_PERIOD_MS == 0:
                     scan = laser.update(time_ms, (x, y, course_yaw), auto.phase, case)
                     scan_log.write(json.dumps(scan, allow_nan=False) + "\n")
+                sample = None
                 if time_ms % RUNNER_PERIOD_MS == 0:
                     joints = plant.read_joints()
                     steer = [float(angle) - forward_deg for angle in joints[::3]]
@@ -349,9 +350,11 @@ def run_case(case, bench, yaw_lib, output, *, course=None, plan=None, scan_geome
                         module_targets=list(bridge.targets),
                         right_wall_normal_deg=scan["right_wall_normal_deg"],
                     )
+                peak_current = max(peak_current, plant.step_module_targets(bridge.targets))
+                if sample is not None:
+                    sample["drive_mode_current_raw"] = plant.firmware.drive_mode_currents()
                     samples.append(sample)
                     trace.write(json.dumps(sample, allow_nan=False) + "\n")
-                peak_current = max(peak_current, plant.step_module_targets(bridge.targets))
                 bench.advance()
                 if terminal_ms is not None and time_ms >= terminal_ms + round(OBSERVATION_SECONDS * 1000):
                     break

@@ -86,6 +86,13 @@ class FirmwareControl:
             raise RuntimeError("The firmware rejected the module target or joint feedback")
         return self.current
 
+    def drive_mode_currents(self):
+        # RC DIAG reports the integer differential of the issued motor commands.
+        return [
+            int((motor1 - motor2) / 2)
+            for motor1, motor2 in zip(self.current[::2], self.current[1::2])
+        ]
+
 
 def prepare_robot(stage, robot, *, round_treads=False, solver_iterations=(32, 4)):
     """Read the model's joint axes and configure the simulated motors before starting PhysX."""
