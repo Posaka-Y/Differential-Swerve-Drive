@@ -4006,3 +4006,8 @@ Host15テストPASS（正面120/0/-120、左右共通body角、120deg配列・ID
 - 無励磁ドライチェックで3基のHELLOタグ `e24689a1` 照合、ゼロ軌道各100周期適用、F405姿勢166件・復号エラー0、状態エラー0。終了後に中央idle・motor_en=0。駆動動作は未検証。
 - 復帰はGit外の `output/firmware/releases/drive-rc-0.1.0-dev.14-flash` を同手順で書込む。個体退避は `.local/firmware/deployments/2026-12-02_canable-rc-id{1,2,3}/`。`manual_rc_session.sh` はdev.14タグ固定のため、候補の間は無励磁確認でタグ不一致として停止する。
 - 次: `float_bench_session.sh 20 tools/linux/float_profile_straight_steer.json e24689a1` を1回実施し、標準版の基準ログと比較して採否を決める。
+
+### 2026-12-02 Claude: 駆動3基を simsync-steer-2 へ更新（摩擦補償450の空転用）
+- ユーザー了承と駆動24 V物理OFF（ユーザー申告）のもと、ID1/2/3を `0.1.0-dev.14-simsync.2` / `73b11c18`（`claude/drive-variants` の `acd6d7b`）へ更新。DIP照合・全512 KiB退避、3基とも画像読戻し一致、画像ページ外・起動・原点ページ不変。ID2は初回2回SWD接続失敗（読取り段階、書込みなし）、コネクタ挿し直しで成功。
+- 無励磁ドライチェックで3基のHELLOタグ `73b11c18` 照合、各100周期適用、F405姿勢164件・復号エラー0。終了後に中央idle・motor_en=0。駆動動作は未検証。
+- 次: `float_bench_session.sh 20 tools/linux/float_profile_straight_steer.json 73b11c18` を1回実施し、PROGRESS.mdの実機前予測と照合する。
