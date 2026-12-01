@@ -17,6 +17,14 @@ static void setup(uint32_t now){
 }
 int main(void){
  int16_t a,b;setup(100);
+#ifdef SIMSYNC_ANGLE_KP
+ assert(c.controller.config.angle_kp_rpm_per_deg == SIMSYNC_ANGLE_KP);
+ assert(c.controller.config.moving_angle_kp_rpm_per_deg == (float)SIMSYNC_MOVING_ANGLE_KP);
+ assert(c.controller.steer_gain_knots[0].mode_kp == SIMSYNC_RATE_KP);
+ for (unsigned i = 1; i < UNIT_STEER_GAIN_KNOT_COUNT; ++i)
+     assert(fabsf(c.controller.steer_gain_knots[i].mode_kp -
+                  (float)(SIMSYNC_RATE_KP * SIMSYNC_FAST_RATE_KP_MULTIPLIER)) < .001f);
+#endif
  assert(c.controller.config.drive_mode_integral_limit==2400);
  assert(c.controller.config.mode_integral_limit==1200);
  assert(c.controller.config.current_limit==4000);

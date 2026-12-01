@@ -1,0 +1,647 @@
+[
+  {
+    "source": "air-current-0.json",
+    "steer_cap": "full",
+    "motor_rpm": 469.0,
+    "command_budget_rpm": 469.0,
+    "grid": 5,
+    "use_imported_body_limit": false,
+    "delay_ms": 0,
+    "steer_load_nm": 0,
+    "wheel_load_nm": 0.0,
+    "ramp_s": 2.4,
+    "cruise_s": 2.0,
+    "hold_s": 1.0,
+    "gains": {
+      "angle_kp": 5.5,
+      "moving_angle_kp": 4.9,
+      "rate_kp": 48,
+      "rate_ki": 38,
+      "brake_ff": 0.8,
+      "brake_kp_multiplier": 1.05,
+      "fast_rate_kp_multiplier": 1.1,
+      "accel_ff": 0.75,
+      "friction_ff": 40
+    },
+    "wheel_tuning": [
+      0.75,
+      1.5,
+      0.15,
+      8.0
+    ],
+    "cases": [
+      {
+        "steer_rpm": 0.0,
+        "wheel_rpm": 500.0,
+        "point": 1,
+        "cruise_mean_rpm": [
+          -0.0002421824478598702,
+          500.1225819091797
+        ],
+        "cruise_rms_error_rpm": [
+          0.004434105084007983,
+          0.1923947141422365
+        ],
+        "peak_motor_rpm": 172.12342723259184,
+        "last_200ms_max_speed_rpm": [
+          0.09369482748694243,
+          0.3800714313983917
+        ],
+        "last_200ms_max_angle_error_deg": 0.03446163237074984,
+        "peak_current_raw": 185,
+        "cruise_current_limit_fraction": 0.0,
+        "cruise_mean_drive_current_raw": 0.37483333333333335,
+        "current_limit_time_s": 0.0,
+        "speed_tracking_ok": true,
+        "settled_ok": true,
+        "motor_limit_ok": true
+      },
+      {
+        "steer_rpm": 0.0,
+        "wheel_rpm": 750.0,
+        "point": 2,
+        "cruise_mean_rpm": [
+          -0.0003530076659459825,
+          750.1718565572103
+        ],
+        "cruise_rms_error_rpm": [
+          0.0041296964744155645,
+          0.2476329994719658
+        ],
+        "peak_motor_rpm": 258.14678207161626,
+        "last_200ms_max_speed_rpm": [
+          0.0947623380294478,
+          0.3830307424068451
+        ],
+        "last_200ms_max_angle_error_deg": 0.0344406515360447,
+        "peak_current_raw": 273,
+        "cruise_current_limit_fraction": 0.0,
+        "cruise_mean_drive_current_raw": 0.72925,
+        "current_limit_time_s": 0.0,
+        "speed_tracking_ok": true,
+        "settled_ok": true,
+        "motor_limit_ok": true
+      },
+      {
+        "steer_rpm": 0.0,
+        "wheel_rpm": 1000.0,
+        "point": 3,
+        "cruise_mean_rpm": [
+          -0.0002639427132439961,
+          1000.2216961364746
+        ],
+        "cruise_rms_error_rpm": [
+          0.0040864513033047785,
+          0.3066166041739441
+        ],
+        "peak_motor_rpm": 344.1634860389649,
+        "last_200ms_max_speed_rpm": [
+          0.10022598243735555,
+          0.39856675267219543
+        ],
+        "last_200ms_max_angle_error_deg": 0.03441745787830541,
+        "peak_current_raw": 363,
+        "cruise_current_limit_fraction": 0.0,
+        "cruise_mean_drive_current_raw": 0.9155833333333333,
+        "current_limit_time_s": 0.0,
+        "speed_tracking_ok": true,
+        "settled_ok": true,
+        "motor_limit_ok": true
+      },
+      {
+        "steer_rpm": 0.0,
+        "wheel_rpm": 1200.0,
+        "point": 4,
+        "cruise_mean_rpm": [
+          -0.0001384344594761307,
+          1200.2622006225586
+        ],
+        "cruise_rms_error_rpm": [
+          0.00468352916365403,
+          0.3569463411969392
+        ],
+        "peak_motor_rpm": 412.98230914813183,
+        "last_200ms_max_speed_rpm": [
+          0.093568557922052,
+          0.4114300012588501
+        ],
+        "last_200ms_max_angle_error_deg": 0.034466881304979324,
+        "peak_current_raw": 434,
+        "cruise_current_limit_fraction": 0.0,
+        "cruise_mean_drive_current_raw": 1.04375,
+        "current_limit_time_s": 0.0,
+        "speed_tracking_ok": true,
+        "settled_ok": true,
+        "motor_limit_ok": true
+      },
+      {
+        "steer_rpm": 0.0,
+        "wheel_rpm": 1363.371,
+        "point": 5,
+        "cruise_mean_rpm": [
+          -0.00021333842294610206,
+          1363.6196681925455
+        ],
+        "cruise_rms_error_rpm": [
+          0.0032393755285109686,
+          0.3664223266239613
+        ],
+        "peak_motor_rpm": 469.20064779619094,
+        "last_200ms_max_speed_rpm": [
+          0.08581178422201827,
+          0.43688854575157166
+        ],
+        "last_200ms_max_angle_error_deg": 0.03371712937970983,
+        "peak_current_raw": 491,
+        "cruise_current_limit_fraction": 0.0,
+        "cruise_mean_drive_current_raw": 1.3029166666666667,
+        "current_limit_time_s": 0.0,
+        "speed_tracking_ok": true,
+        "settled_ok": true,
+        "motor_limit_ok": true
+      },
+      {
+        "steer_rpm": 0.0,
+        "wheel_rpm": -500.0,
+        "point": 6,
+        "cruise_mean_rpm": [
+          5.020522368169558e-05,
+          -500.1229432779948
+        ],
+        "cruise_rms_error_rpm": [
+          0.004328809191165611,
+          0.19235756396279552
+        ],
+        "peak_motor_rpm": 172.12343121450652,
+        "last_200ms_max_speed_rpm": [
+          0.09589726111610515,
+          0.38028639554977417
+        ],
+        "last_200ms_max_angle_error_deg": 0.03444456681614838,
+        "peak_current_raw": 185,
+        "cruise_current_limit_fraction": 0.0,
+        "cruise_mean_drive_current_raw": 0.37166666666666665,
+        "current_limit_time_s": 0.0,
+        "speed_tracking_ok": true,
+        "settled_ok": true,
+        "motor_limit_ok": true
+      },
+      {
+        "steer_rpm": 0.0,
+        "wheel_rpm": -1362.754,
+        "point": 7,
+        "cruise_mean_rpm": [
+          -0.00018259434872524931,
+          -1363.0015880330404
+        ],
+        "cruise_rms_error_rpm": [
+          0.003104182726101449,
+          0.3652932558410126
+        ],
+        "peak_motor_rpm": 468.98504624904086,
+        "last_200ms_max_speed_rpm": [
+          0.0990281735855665,
+          0.43620437383651733
+        ],
+        "last_200ms_max_angle_error_deg": 0.03441613912605135,
+        "peak_current_raw": 490,
+        "cruise_current_limit_fraction": 0.0,
+        "cruise_mean_drive_current_raw": 1.3045833333333334,
+        "current_limit_time_s": 0.0,
+        "speed_tracking_ok": true,
+        "settled_ok": true,
+        "motor_limit_ok": true
+      }
+    ]
+  },
+  {
+    "source": "air-current-.03.json",
+    "steer_cap": "full",
+    "motor_rpm": 469.0,
+    "command_budget_rpm": 469.0,
+    "grid": 5,
+    "use_imported_body_limit": false,
+    "delay_ms": 0,
+    "steer_load_nm": 0,
+    "wheel_load_nm": 0.03,
+    "ramp_s": 2.4,
+    "cruise_s": 2.0,
+    "hold_s": 1.0,
+    "gains": {
+      "angle_kp": 5.5,
+      "moving_angle_kp": 4.9,
+      "rate_kp": 48,
+      "rate_ki": 38,
+      "brake_ff": 0.8,
+      "brake_kp_multiplier": 1.05,
+      "fast_rate_kp_multiplier": 1.1,
+      "accel_ff": 0.75,
+      "friction_ff": 40
+    },
+    "wheel_tuning": [
+      0.75,
+      1.5,
+      0.15,
+      8.0
+    ],
+    "cases": [
+      {
+        "steer_rpm": 0.0,
+        "wheel_rpm": 500.0,
+        "point": 1,
+        "cruise_mean_rpm": [
+          -0.00026036981528035634,
+          500.07576570129396
+        ],
+        "cruise_rms_error_rpm": [
+          0.0031268850996542053,
+          0.13560395173969134
+        ],
+        "peak_motor_rpm": 172.07393245927895,
+        "last_200ms_max_speed_rpm": [
+          0.0054946926424990945,
+          0.5417351126670837
+        ],
+        "last_200ms_max_angle_error_deg": 0.03400069102625025,
+        "peak_current_raw": 327,
+        "cruise_current_limit_fraction": 0.0,
+        "cruise_mean_drive_current_raw": 149.2855,
+        "current_limit_time_s": 0.0,
+        "speed_tracking_ok": true,
+        "settled_ok": true,
+        "motor_limit_ok": true
+      },
+      {
+        "steer_rpm": 0.0,
+        "wheel_rpm": 750.0,
+        "point": 2,
+        "cruise_mean_rpm": [
+          -0.00038311489017373636,
+          750.1276165568033
+        ],
+        "cruise_rms_error_rpm": [
+          0.0038154125616200064,
+          0.1880236846036409
+        ],
+        "peak_motor_rpm": 258.08955344848255,
+        "last_200ms_max_speed_rpm": [
+          0.00883743602525004,
+          0.5403597950935364
+        ],
+        "last_200ms_max_angle_error_deg": 0.03404694795614205,
+        "peak_current_raw": 416,
+        "cruise_current_limit_fraction": 0.0,
+        "cruise_mean_drive_current_raw": 149.64916666666667,
+        "current_limit_time_s": 0.0,
+        "speed_tracking_ok": true,
+        "settled_ok": true,
+        "motor_limit_ok": true
+      },
+      {
+        "steer_rpm": 0.0,
+        "wheel_rpm": 1000.0,
+        "point": 3,
+        "cruise_mean_rpm": [
+          -0.0002169782544805843,
+          1000.1794672953288
+        ],
+        "cruise_rms_error_rpm": [
+          0.0039258493603027975,
+          0.25052816129669864
+        ],
+        "peak_motor_rpm": 344.11553067759615,
+        "last_200ms_max_speed_rpm": [
+          0.09250867798150998,
+          0.5373906493186951
+        ],
+        "last_200ms_max_angle_error_deg": 0.03441322594852636,
+        "peak_current_raw": 505,
+        "cruise_current_limit_fraction": 0.0,
+        "cruise_mean_drive_current_raw": 149.79225,
+        "current_limit_time_s": 0.0,
+        "speed_tracking_ok": true,
+        "settled_ok": true,
+        "motor_limit_ok": true
+      },
+      {
+        "steer_rpm": 0.0,
+        "wheel_rpm": 1200.0,
+        "point": 4,
+        "cruise_mean_rpm": [
+          -0.0003077004365126756,
+          1200.2190432332357
+        ],
+        "cruise_rms_error_rpm": [
+          0.005462969366210102,
+          0.30055001904970335
+        ],
+        "peak_motor_rpm": 412.9294290721273,
+        "last_200ms_max_speed_rpm": [
+          0.09687405820869631,
+          0.5357540249824524
+        ],
+        "last_200ms_max_angle_error_deg": 0.03442280739545822,
+        "peak_current_raw": 576,
+        "cruise_current_limit_fraction": 0.0,
+        "cruise_mean_drive_current_raw": 149.89733333333334,
+        "current_limit_time_s": 0.0,
+        "speed_tracking_ok": true,
+        "settled_ok": true,
+        "motor_limit_ok": true
+      },
+      {
+        "steer_rpm": 0.0,
+        "wheel_rpm": 1363.371,
+        "point": 5,
+        "cruise_mean_rpm": [
+          -0.00025987247588497056,
+          1363.5763092244465
+        ],
+        "cruise_rms_error_rpm": [
+          0.0032705944690002947,
+          0.31108958835187706
+        ],
+        "peak_motor_rpm": 469.15027524795335,
+        "last_200ms_max_speed_rpm": [
+          0.0924153053824267,
+          0.5356664061546326
+        ],
+        "last_200ms_max_angle_error_deg": 0.03446839377303945,
+        "peak_current_raw": 634,
+        "cruise_current_limit_fraction": 0.0,
+        "cruise_mean_drive_current_raw": 150.10125,
+        "current_limit_time_s": 0.0,
+        "speed_tracking_ok": true,
+        "settled_ok": true,
+        "motor_limit_ok": true
+      },
+      {
+        "steer_rpm": 0.0,
+        "wheel_rpm": -500.0,
+        "point": 6,
+        "cruise_mean_rpm": [
+          -0.000216857652009669,
+          -500.0757804667155
+        ],
+        "cruise_rms_error_rpm": [
+          0.0034914557762199807,
+          0.13560500402046766
+        ],
+        "peak_motor_rpm": 172.0739368852421,
+        "last_200ms_max_speed_rpm": [
+          0.038585926416370556,
+          0.5504596829414368
+        ],
+        "last_200ms_max_angle_error_deg": 0.03208221495157204,
+        "peak_current_raw": 327,
+        "cruise_current_limit_fraction": 0.0,
+        "cruise_mean_drive_current_raw": 149.2855,
+        "current_limit_time_s": 0.0,
+        "speed_tracking_ok": true,
+        "settled_ok": true,
+        "motor_limit_ok": true
+      },
+      {
+        "steer_rpm": 0.0,
+        "wheel_rpm": -1362.754,
+        "point": 7,
+        "cruise_mean_rpm": [
+          -0.00018751095932617942,
+          -1362.9585426839192
+        ],
+        "cruise_rms_error_rpm": [
+          0.0032479714647182852,
+          0.3102131281720832
+        ],
+        "peak_motor_rpm": 468.93331142602227,
+        "last_200ms_max_speed_rpm": [
+          0.09131823292741985,
+          0.5358023047447205
+        ],
+        "last_200ms_max_angle_error_deg": 0.03441397845767824,
+        "peak_current_raw": 634,
+        "cruise_current_limit_fraction": 0.0,
+        "cruise_mean_drive_current_raw": 150.09866666666667,
+        "current_limit_time_s": 0.0,
+        "speed_tracking_ok": true,
+        "settled_ok": true,
+        "motor_limit_ok": true
+      }
+    ]
+  },
+  {
+    "source": "air-current-.04.json",
+    "steer_cap": "full",
+    "motor_rpm": 469.0,
+    "command_budget_rpm": 469.0,
+    "grid": 5,
+    "use_imported_body_limit": false,
+    "delay_ms": 0,
+    "steer_load_nm": 0,
+    "wheel_load_nm": 0.04,
+    "ramp_s": 2.4,
+    "cruise_s": 2.0,
+    "hold_s": 1.0,
+    "gains": {
+      "angle_kp": 5.5,
+      "moving_angle_kp": 4.9,
+      "rate_kp": 48,
+      "rate_ki": 38,
+      "brake_ff": 0.8,
+      "brake_kp_multiplier": 1.05,
+      "fast_rate_kp_multiplier": 1.1,
+      "accel_ff": 0.75,
+      "friction_ff": 40
+    },
+    "wheel_tuning": [
+      0.75,
+      1.5,
+      0.15,
+      8.0
+    ],
+    "cases": [
+      {
+        "steer_rpm": 0.0,
+        "wheel_rpm": 500.0,
+        "point": 1,
+        "cruise_mean_rpm": [
+          -0.0003311901696095117,
+          500.1008527272542
+        ],
+        "cruise_rms_error_rpm": [
+          0.004266230678711906,
+          0.14700098180928303
+        ],
+        "peak_motor_rpm": 172.061572941937,
+        "last_200ms_max_speed_rpm": [
+          0.0914908730734723,
+          0.7702837586402893
+        ],
+        "last_200ms_max_angle_error_deg": 0.03447972238043917,
+        "peak_current_raw": 377,
+        "cruise_current_limit_fraction": 0.0,
+        "cruise_mean_drive_current_raw": 198.88083333333333,
+        "current_limit_time_s": 0.0,
+        "speed_tracking_ok": true,
+        "settled_ok": true,
+        "motor_limit_ok": true
+      },
+      {
+        "steer_rpm": 0.0,
+        "wheel_rpm": 750.0,
+        "point": 2,
+        "cruise_mean_rpm": [
+          -0.00023035974351126356,
+          750.1069204406738
+        ],
+        "cruise_rms_error_rpm": [
+          0.0033495867255613557,
+          0.17204848561859484
+        ],
+        "peak_motor_rpm": 258.0792311822135,
+        "last_200ms_max_speed_rpm": [
+          0.09917164313203869,
+          0.7595226168632507
+        ],
+        "last_200ms_max_angle_error_deg": 0.03449261561041794,
+        "peak_current_raw": 466,
+        "cruise_current_limit_fraction": 0.0,
+        "cruise_mean_drive_current_raw": 199.21866666666668,
+        "current_limit_time_s": 0.0,
+        "speed_tracking_ok": true,
+        "settled_ok": true,
+        "motor_limit_ok": true
+      },
+      {
+        "steer_rpm": 0.0,
+        "wheel_rpm": 1000.0,
+        "point": 3,
+        "cruise_mean_rpm": [
+          -0.00016642026261492587,
+          1000.1578667602539
+        ],
+        "cruise_rms_error_rpm": [
+          0.0031051898671059746,
+          0.22691525449044075
+        ],
+        "peak_motor_rpm": 344.10192985392064,
+        "last_200ms_max_speed_rpm": [
+          0.09471161853877517,
+          0.7513084411621094
+        ],
+        "last_200ms_max_angle_error_deg": 0.03441795706720541,
+        "peak_current_raw": 555,
+        "cruise_current_limit_fraction": 0.0,
+        "cruise_mean_drive_current_raw": 199.39,
+        "current_limit_time_s": 0.0,
+        "speed_tracking_ok": true,
+        "settled_ok": true,
+        "motor_limit_ok": true
+      },
+      {
+        "steer_rpm": 0.0,
+        "wheel_rpm": 1200.0,
+        "point": 4,
+        "cruise_mean_rpm": [
+          -0.00012252568032802727,
+          1200.201981689453
+        ],
+        "cruise_rms_error_rpm": [
+          0.003848604172112787,
+          0.28259330168771496
+        ],
+        "peak_motor_rpm": 412.9219617018869,
+        "last_200ms_max_speed_rpm": [
+          0.09907449080587565,
+          0.748271107673645
+        ],
+        "last_200ms_max_angle_error_deg": 0.034470830112695694,
+        "peak_current_raw": 626,
+        "cruise_current_limit_fraction": 0.0,
+        "cruise_mean_drive_current_raw": 199.55308333333332,
+        "current_limit_time_s": 0.0,
+        "speed_tracking_ok": true,
+        "settled_ok": true,
+        "motor_limit_ok": true
+      },
+      {
+        "steer_rpm": 0.0,
+        "wheel_rpm": 1363.371,
+        "point": 5,
+        "cruise_mean_rpm": [
+          -0.00021730948401858273,
+          1363.5904005940756
+        ],
+        "cruise_rms_error_rpm": [
+          0.003985592179364081,
+          0.3151261208272293
+        ],
+        "peak_motor_rpm": 469.13909840960326,
+        "last_200ms_max_speed_rpm": [
+          0.0935175271597375,
+          0.7395172715187073
+        ],
+        "last_200ms_max_angle_error_deg": 0.034438379109104744,
+        "peak_current_raw": 684,
+        "cruise_current_limit_fraction": 0.0,
+        "cruise_mean_drive_current_raw": 199.53258333333332,
+        "current_limit_time_s": 0.0,
+        "speed_tracking_ok": true,
+        "settled_ok": true,
+        "motor_limit_ok": true
+      },
+      {
+        "steer_rpm": 0.0,
+        "wheel_rpm": -500.0,
+        "point": 6,
+        "cruise_mean_rpm": [
+          -0.0002761018702155458,
+          -500.10080221557615
+        ],
+        "cruise_rms_error_rpm": [
+          0.004111066570080459,
+          0.14717743450325602
+        ],
+        "peak_motor_rpm": 172.0615779648052,
+        "last_200ms_max_speed_rpm": [
+          0.09038921158511685,
+          0.7702844142913818
+        ],
+        "last_200ms_max_angle_error_deg": 0.03447191789751969,
+        "peak_current_raw": 377,
+        "cruise_current_limit_fraction": 0.0,
+        "cruise_mean_drive_current_raw": 198.87766666666667,
+        "current_limit_time_s": 0.0,
+        "speed_tracking_ok": true,
+        "settled_ok": true,
+        "motor_limit_ok": true
+      },
+      {
+        "steer_rpm": 0.0,
+        "wheel_rpm": -1362.754,
+        "point": 7,
+        "cruise_mean_rpm": [
+          -0.00034145445646533676,
+          -1362.9728368530273
+        ],
+        "cruise_rms_error_rpm": [
+          0.00390925470368661,
+          0.3157878213112545
+        ],
+        "peak_motor_rpm": 468.92521746372387,
+        "last_200ms_max_speed_rpm": [
+          0.09242983732136394,
+          0.7470847368240356
+        ],
+        "last_200ms_max_angle_error_deg": 0.03441764414333193,
+        "peak_current_raw": 684,
+        "cruise_current_limit_fraction": 0.0,
+        "cruise_mean_drive_current_raw": 199.53166666666667,
+        "current_limit_time_s": 0.0,
+        "speed_tracking_ok": true,
+        "settled_ok": true,
+        "motor_limit_ok": true
+      }
+    ]
+  }
+]

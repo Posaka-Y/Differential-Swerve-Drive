@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>右壁基準の直動試験 | SimSync</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.6 system-ui,sans-serif;color:#193238;background:#f3f7f7;margin:0}main{max-width:1040px;margin:auto;padding:32px 18px}h1{margin:0}header{background:#fff;padding:14px 5%;border-bottom:1px solid #ccd9d9}section{background:white;border:1px solid #cfdbdd;border-radius:8px;padding:16px;margin:16px 0;overflow:auto}label{display:block;margin:8px 0}select,input{max-width:100%;font:inherit}th,td{text-align:right;padding:6px 14px;border-bottom:1px solid #ddd;white-space:nowrap}th:first-child,td:first-child{text-align:left}table{border-collapse:collapse;width:100%}caption{text-align:left;font-weight:bold;color:#007b74}p{margin:6px 0}
+</style>
+<header>SimSync　/　直動比較　<a id="home" hidden href="/">空転試験へ</a></header><main><h1>右壁基準の直動試験</h1>
+<p>mini PC の直動評価 JSON を選び、同じ距離・回転数のシムと各区間の終端を比較します。</p>
+<section><label>実機の評価 JSON <input id="realFile" type="file" accept=".json"></label><select id="realTrial" aria-label="実機試行"></select>
+<label>シムの試行 <select id="simTrial"></select></label>
+<label>別のシム評価 JSON を追加 <input id="simFile" type="file" accept=".json"></label></section>
+<p id="message" role="status"></p><section id="results" aria-live="polite"></section></main>
+<script src="reference.js"></script><script src="compare.js"></script></html>

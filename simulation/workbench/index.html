@@ -1,0 +1,58 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SimSync</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#192c34;background:#f4f7f7;font:15px/1.6 "Inter","Noto Sans CJK JP",sans-serif}header{background:white;border-bottom:1px solid #cbd7d6;padding:14px max(5vw,20px);font-weight:700}header b{color:#008982;margin-right:12px}main{max-width:1380px;margin:auto;padding:28px 4vw}h1{font-size:32px;letter-spacing:-.05em;margin:0}h2{font-size:18px;margin:0 0 14px}p{margin:6px 0 16px;color:#48606a}.layout{display:grid;grid-template-columns:2.3fr 1fr;gap:16px}.metrics{display:flex;gap:12px;margin-bottom:14px}.metric,section,aside{background:white;border:1px solid #cfdbdd;border-radius:9px;padding:18px}.metric{flex:1}.metric strong{font-size:29px;color:#007f78;margin:0 8px}small{color:#516670}.chart{width:100%;height:235px}aside{display:flex;flex-direction:column;gap:8px}select,button{font:inherit;padding:8px 12px;border:1px solid #b3c7c7;border-radius:6px;background:white}button{background:#007d76;color:white;font-weight:bold;cursor:pointer;border:0;padding:13px}button:disabled{background:#68817f;cursor:wait}.hint{border-left:3px solid #00a89b;padding:10px 12px;background:#eff8f7}section.table{margin-top:16px;overflow:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}td,th{padding:7px 10px;border-bottom:1px solid #e0e9e9}th{font-size:13px;background:#eff4f4}td:first-child,th:first-child{text-align:left}summary{cursor:pointer;color:#286665}.legend{float:right;font-size:13px;font-weight:normal}.legend b{color:#00817c}.legend i{color:#bd6730}.status{white-space:pre-wrap;overflow-wrap:anywhere}details{margin-top:12px}label{font-size:13px;font-weight:bold}@media(max-width:760px){.layout{grid-template-columns:1fr}main{padding:18px 12px}.metrics{gap:6px}.metric{padding:10px}.legend{float:none;display:block}.metric strong{display:block}.chart{height:200px}}
+</style>
+<header><b>◩</b> SimSync　<a href="/straight/">右壁基準の直動比較</a></header><main>
+<h1>車輪の空転試験</h1><p>実機の定速ログと Isaac Sim を比較し、車輪の回転抵抗を推定します。</p>
+<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px"><label for="dataset">実測ログ</label><select id="dataset"></select><label style="cursor:pointer;color:#007f78" for="files">＋ 空転ログを取り込む</label><input hidden id="files" type="file" multiple accept=".log,.txt"><small id="notice" role="status"></small></div>
+<div class="layout"><div><div class="metrics"><div class="metric">正転の電流指令差 <strong id="fit">—</strong><small>RMS raw</small></div><div class="metric">逆転の電流指令差 <strong id="check">—</strong><small>RMS raw</small></div></div>
+<section><h2>回転数と電流指令 <span class="legend"><b>● 実機</b>　<i>◆ シム</i></span></h2><canvas class="chart" id="chart" aria-label="指令回転数別の実機とシムの差動電流指令。数値は下表"></canvas></section></div>
+<aside><h2>次の実験</h2><label for="model">表示する車輪抵抗モデル</label><select id="model"></select>
+<div class="hint">正転5条件で抵抗の候補を選び、選定に使わなかった逆転2条件でも誤差を確認します。</div>
+<button id="run" disabled>計画してシムを実行</button><small id="verdict"></small><div class="status" id="status" role="status"></div><details><summary>計画・実行の履歴</summary><div id="history"></div></details></aside></div>
+<section class="table"><h2>条件別の比較</h2><table><thead><tr><th>用途</th><th>指令 rpm</th><th>実機 rpm</th><th>シム rpm</th><th>実機電流指令 raw</th><th>シム電流指令 raw</th><th>差 raw</th></tr></thead><tbody id="rows"></tbody></table>
+<details><summary>実験条件とログの出典</summary><p>空転階段試験の正転・逆転ログを使用。完了した各段の末尾50サンプルから、車輪速度と差動電流指令の絶対値を平均。シムは2.4秒の加速後、2秒の定速区間を3ユニットで平均します。合わせる条件は回転方向と定速指令です。過渡波形、当時の制御版、接地負荷の一致は未確認です。</p><div id="sources"></div></details></section></main>
+<script>
+const el=id=>document.getElementById(id), fmt=n=>n==null?"—":n.toFixed(1);
+let data, selected=-1, count=-1, pending=false, dataset=localStorage.dsdDataset||'original';
+const endpoint=path=>path+'?dataset='+encodeURIComponent(dataset);
+el('dataset').onchange=e=>{dataset=e.target.value;localStorage.dsdDataset=dataset;location.reload()};
+el('files').onchange=async e=>{try{
+ const files=[...e.target.files];if(files.length!==2)throw Error('正転と逆転の同じ空転階段試験ログを2件選んでください');
+ if(files.reduce((a,f)=>a+f.size,0)>7_500_000)throw Error('2件の合計を7.5 MB以内にしてください');
+ const payload=await Promise.all(files.map(async f=>({name:f.name,text:await f.text()})));
+ const res=await fetch('/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+ if(!res.ok)throw Error(await res.text());localStorage.dsdDataset=(await res.json()).dataset;location.reload()
+ }catch(err){el('notice').textContent=err.message}finally{e.target.value=''}};
+
+function plot(rows){
+ const c=el('chart'),ctx=c.getContext('2d'),w=c.clientWidth,h=c.clientHeight,dpr=devicePixelRatio;
+ c.width=w*dpr;c.height=h*dpr;ctx.scale(dpr,dpr);ctx.font='12px sans-serif';
+ const max=Math.max(100,Math.ceil(Math.max(...rows.flatMap(r=>[r.current,r.sim_current??0]))/50)*50);
+ const x=v=>42+(v+1500)/3000*(w-57),y=v=>h-40-v/max*(h-62);
+ ctx.fillStyle='#4a6569';ctx.fillText('電流指令 (raw)',3,12);
+ for(let v=0;v<=max;v+=50){ctx.strokeStyle='#deebea';ctx.beginPath();ctx.moveTo(40,y(v));ctx.lineTo(w-8,y(v));ctx.stroke();ctx.fillText(v,7,y(v)+4)}
+ ctx.textAlign='center';for(let v=-1000;v<=1000;v+=500)ctx.fillText(v,x(v),h-22);ctx.fillText('指令回転数 (rpm)',w/2,h-2);
+ for(const r of rows){if(r.sim_current==null){ctx.fillStyle='#007f78';ctx.beginPath();ctx.arc(x(r.rpm),y(r.current),4,0,2*Math.PI);ctx.fill();continue}ctx.strokeStyle='#aabfbd';ctx.beginPath();ctx.moveTo(x(r.rpm),y(r.current));ctx.lineTo(x(r.rpm),y(r.sim_current));ctx.stroke();
+ ctx.fillStyle='#007f78';ctx.beginPath();ctx.arc(x(r.rpm),y(r.current),4,0,2*Math.PI);ctx.fill();
+ ctx.save();ctx.translate(x(r.rpm),y(r.sim_current));ctx.rotate(Math.PI/4);ctx.fillStyle='#c36a2e';ctx.fillRect(-3,-3,6,6);ctx.restore()}
+}
+function render(){
+ const m=data.models[selected]||{rows:data.real};el('fit').textContent=m.fit==null?'—':fmt(m.fit);el('check').textContent=m.check==null?'—':fmt(m.check);plot(m.rows);
+ const base=data.models.slice(0,Math.max(selected,1)).reduce((best,v)=>!best||v.fit<best.fit?v:best,null);el('verdict').textContent=m.check==null?'基準シムを実行すると実測との差が表示されます。':selected===0?'比較の基準モデル':('従来の正転最良モデル（'+base.load.toFixed(3)+' N·m）比で、逆転の誤差が'+(m.check>base.check?'増加 ':'減少 ')+fmt(Math.abs(base.check-m.check))+' raw');
+ el('rows').replaceChildren(...m.rows.map(r=>{const tr=document.createElement('tr');
+ for(const v of [r.rpm>0?'正転・調整':'逆転・検証',r.rpm,fmt(r.speed),fmt(r.sim_speed),fmt(r.current),fmt(r.sim_current),fmt(r.gap)])tr.insertCell().textContent=v;return tr}));
+ el('sources').textContent=[...new Set(m.rows.map(r=>r.source))].join(' ／ ');
+}
+async function refresh(){try{
+ const res=await fetch(endpoint('/state'));if(!res.ok)throw Error(await res.text());data=await res.json();
+ if(el('dataset').options.length!==data.datasets.length+1){el('dataset').replaceChildren(new Option('7月7日・空転階段試験','original'),...data.datasets.map(k=>new Option('取込 '+k.slice(0,8),k)));el('dataset').value=dataset}
+ if(data.models.length!==count){selected=count>0?data.models.length-1:data.models.reduce((best,m,i,a)=>m.fit<a[best].fit?i:best,0);
+ el('model').replaceChildren(...data.models.map((m,i)=>new Option(m.load.toFixed(3)+' N·m　'+(dataset==='original'&&i<3?'保存済み試験':'追加試験'),i)));el('model').value=selected;count=data.models.length}
+ const last=data.jobs.at(-1);el('status').textContent=last?[last.message,last.proposal&&last.proposal.author+'　'+last.proposal.load+' N·m',last.proposal?.reason,last.log].filter(Boolean).join('\n'):(dataset==='original'?'保存済みの3モデルを比較できます。':'実測ログを取り込みました。基準シムを実行できます。');
+ el('history').replaceChildren(...data.jobs.slice().reverse().map(j=>{let p=document.createElement('p');p.textContent=[j.message,j.proposal?.load!=null?j.proposal.load+' N·m':'',j.proposal?.reason].filter(Boolean).join(' ／ ');return p}));
+ el('run').disabled=data.busy||pending;render();
+ }catch(e){el('status').textContent='読み込みに失敗しました。'+e.message;el('run').disabled=true}}
+el('model').onchange=e=>{selected=Number(e.target.value);render()};el('run').onclick=async()=>{pending=true;el('run').disabled=true;try{const r=await fetch(endpoint('/experiment'),{method:'POST'});if(!r.ok)throw Error(r.status)}catch(e){el('status').textContent='開始できませんでした。'+e.message}finally{pending=false;await refresh()}};
+window.onresize=()=>data&&render();async function poll(){await refresh();setTimeout(poll,2500)}poll()
+</script></html>
