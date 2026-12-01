@@ -4000,3 +4000,9 @@ Host15テストPASS（正面120/0/-120、左右共通body角、120deg配列・ID
 - `central-v2-rc600-odom-counts-4c2e8b9`（BIN 26,060 byte、SHA-256 `5fb0f503…`、先頭26,624 byteをDFU書込み）。全512 KiB読戻しが「退避＋画像」の期待値と一致。DFU離脱後、idle・motor_en=0・`rc_wheel_limit_rpm=600`を読戻し。
 - 無励磁ドライチェック（drive tag dffe3202照合）：3基各100周期適用、ODOM 0x304 166件、復号エラー0、power 0。終了後idle・motor_en=0・600 rpm、USB dropped 0。overrun_events は書込み前（100 rpm版の起動後累積）1、600 rpm版の再起動・ドライチェック後3。走行への影響は未評価。
 - 個体証跡 `.local/firmware/2026-11-25_central-v2-rc600-yg3oRe/`（Git外）。台帳CURRENTのcentralを本版へ更新。接地での600 rpm手動RCは未実施。
+
+### 2026-12-02 Claude: 駆動3基をステア候補 simsync-steer-1 へ更新（空転比較用）
+- ユーザー了承と駆動24 V物理OFF（ユーザー確認）のもと、`flash-drive-unit.py` でID1/2/3の順にDIP照合・全512 KiB退避・書込み。候補 `0.1.0-dev.14-simsync.1` / `e24689a1`（BIN SHA-256 `20ac0722…`、ソースは `handoff/simsync-straight` の `c193f8d`）。3基とも画像読戻し一致、画像ページ外・起動ページ・原点ページ不変。
+- 無励磁ドライチェックで3基のHELLOタグ `e24689a1` 照合、ゼロ軌道各100周期適用、F405姿勢166件・復号エラー0、状態エラー0。終了後に中央idle・motor_en=0。駆動動作は未検証。
+- 復帰はGit外の `output/firmware/releases/drive-rc-0.1.0-dev.14-flash` を同手順で書込む。個体退避は `.local/firmware/deployments/2026-12-02_canable-rc-id{1,2,3}/`。`manual_rc_session.sh` はdev.14タグ固定のため、候補の間は無励磁確認でタグ不一致として停止する。
+- 次: `float_bench_session.sh 20 tools/linux/float_profile_straight_steer.json e24689a1` を1回実施し、標準版の基準ログと比較して採否を決める。
