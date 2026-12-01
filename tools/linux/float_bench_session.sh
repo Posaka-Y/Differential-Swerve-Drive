@@ -8,8 +8,9 @@ cd "$(dirname "$0")/../.."
 
 wheel_limit=${1:-30}
 profile=${2:-default}
-if [[ $# -gt 2 || ! $wheel_limit =~ ^(30|40)$ ]]; then
-    echo "Usage: $0 [30|40] [default|PLAN.json]" >&2
+drive_tag=dffe3202
+if [[ $# -gt 2 || ! $wheel_limit =~ ^(20|30|40)$ ]]; then
+    echo "Usage: $0 [20|30|40] [default|PLAN.json]" >&2
     exit 2
 fi
 
@@ -19,11 +20,11 @@ mkdir "$run_dir/dry"
 echo "== float bench logs: $run_dir"
 tools/linux/central_v2_restart.sh "$run_dir"
 sleep 2
-PYTHONPATH=tools/linux .venv/bin/python tools/linux/central_v2_dry_check.py "$run_dir/dry"
+PYTHONPATH=tools/linux .venv/bin/python tools/linux/central_v2_dry_check.py "$run_dir/dry" --drive-tag "$drive_tag"
 
 status=0
 .venv/bin/python tools/linux/canable_rc.py --central-v2 --central-v2-manual --manual-heading-profile pi \
-    --float-profile "$profile" --run --units 1 2 3 --tag 4b498a81 --central-v2-wheel-rpm "$wheel_limit" \
+    --float-profile "$profile" --run --units 1 2 3 --tag "$drive_tag" --central-v2-wheel-rpm "$wheel_limit" \
     --central-v2-spin-feedback --odom-yaw-sign -1 --output "$run_dir/manual.jsonl" || status=$?
 .venv/bin/python tools/linux/float_bench_report.py "$run_dir/manual.jsonl" --json "$run_dir/float-report.json" || true
 exit $status
