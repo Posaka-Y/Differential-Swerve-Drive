@@ -22,7 +22,8 @@ from swerve_localization.node import Localizer
 def main():
     course = Path(__file__).resolve().parents[1] / 'config/course.example.json'
     metadata = '--metadata' in sys.argv
-    tf_mount = '--tf-mount' in sys.argv
+    inverted = '--inverted' in sys.argv
+    tf_mount = inverted or '--tf-mount' in sys.argv
     mount_x, mount_y, mount_yaw = (.12, -.26, .10) if tf_mount else (0., 0., 0.)
     body_yaw = .12 if tf_mount else 0.
     laser_x0 = math.cos(body_yaw) * mount_x - math.sin(body_yaw) * mount_y
@@ -49,7 +50,8 @@ def main():
     service = 'set_laser_origin' if tf_mount else 'set_origin'
     client = source.create_client(SetOrigin, f'/course_localizer/{service}')
     angles = np.linspace(-math.radians(135), math.radians(135), 1081)
-    dx, dy = np.cos(angles + laser_yaw), np.sin(angles + laser_yaw)
+    bearings = laser_yaw - angles if inverted else laser_yaw + angles
+    dx, dy = np.cos(bearings), np.sin(bearings)
 
     def send(x, v):
         nonlocal sequence
@@ -93,7 +95,12 @@ def main():
             tf = TransformStamped()
             tf.header.frame_id, tf.child_frame_id = 'base_link', 'laser'
             tf.transform.translation.x, tf.transform.translation.y = mount_x, mount_y
-            tf.transform.rotation.z, tf.transform.rotation.w = math.sin(mount_yaw/2), math.cos(mount_yaw/2)
+            q = tf.transform.rotation
+            if inverted:
+                q.w = 0.
+                q.x, q.y = math.cos(mount_yaw/2), math.sin(mount_yaw/2)
+            else:
+                q.z, q.w = math.sin(mount_yaw/2), math.cos(mount_yaw/2)
             static_tf.sendTransform(tf)
         for _ in range(80):
             send(0., 0.)

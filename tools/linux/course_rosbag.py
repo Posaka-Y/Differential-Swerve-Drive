@@ -70,6 +70,9 @@ def scan_message(metadata, data, source_stamp):
     msg = LaserScan()
     msg.header.stamp, msg.header.frame_id = source_stamp, metadata['frame']
     msg.angle_min, msg.angle_increment = metadata['angle_min'], metadata['angle_increment']
+    if metadata.get('ranges_frame') == 'level_laser' and metadata.get('mount_inverted'):
+        msg.angle_min = metadata['raw_angle_min']
+        data = data[::-1]
     msg.angle_max = msg.angle_min + (len(data) - 1) * msg.angle_increment
     msg.range_min, msg.range_max = metadata['range_min'], metadata['range_max']
     msg.scan_time = .025  # Historical Hokuyo captures did not log per-beam timing.

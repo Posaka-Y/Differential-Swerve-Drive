@@ -54,6 +54,7 @@ class Localizer(Node):
             raise ValueError('reorder_s must be within 0.06–0.5 s')
         self.walls = load_course(course)
         self.core = None if from_tf else CourseFilter(self.walls, laser)
+        self.scan_inverted = False
         self.tf_buffer = Buffer(node=self) if from_tf else None
         self.tf_listener = TransformListener(self.tf_buffer, self) if from_tf else None
         self.course_hash = hashlib.sha256(course.read_bytes()).hexdigest()
@@ -123,10 +124,12 @@ class Localizer(Node):
                 self.core = CourseFilter(self.walls, (t.x, t.y, yaw_from_quaternion(q)))
             except ValueError:
                 return
+            self.scan_inverted = 1 - 2 * (q.x*q.x + q.y*q.y) < 0
         self.enqueue(seconds(message.header.stamp), 1, message)
 
     def extract(self, scan):
-        points, angles = wall_extract.points(scan.angle_min, scan.angle_increment, scan.ranges,
+        sign = -1 if self.scan_inverted else 1
+        points, angles = wall_extract.points(sign * scan.angle_min, sign * scan.angle_increment, scan.ranges,
                                             max_range=min(12., scan.range_max))
         return wall_extract.extract(points, angles, gap_m=.16, min_points=18,
                                     include_endpoints=True)

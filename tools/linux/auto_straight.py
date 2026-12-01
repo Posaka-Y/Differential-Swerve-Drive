@@ -121,7 +121,8 @@ def right_wall_distance(lidar):
 class WallCourse:
     """Fixed course frame and slow LiDAR corrections to the continuous F405 pose."""
 
-    def __init__(self, distance_profile, normal_profile):
+    def __init__(self, distance_profile, normal_profile, mount_xy=(0., 0.)):
+        self.mount_xy = mount_xy
         self.distance_profile = distance_profile
         self.normal_profile = normal_profile
         self.origin = None
@@ -132,7 +133,12 @@ class WallCourse:
     def observe(self, along, lidar):
         distance = right_wall_distance(lidar or {})
         normal = wall_profile_value(self.normal_profile, along)
-        lateral = (distance - wall_profile_value(self.distance_profile, along)) / -math.sin(math.radians(normal))
+        observed = math.radians(lidar['right_wall_normal_deg'])
+        nx, ny = math.cos(math.radians(normal)), math.sin(math.radians(normal))
+        # Remove the distance change from rotation of the laser about the chassis center.
+        x, y = self.mount_xy
+        lever = x * (math.cos(observed) - nx) + y * (math.sin(observed) - ny)
+        lateral = (distance - wall_profile_value(self.distance_profile, along) + lever) / -ny
         return lateral, math.remainder(normal - lidar['right_wall_normal_deg'], 360.0)
 
     def start_error(self, lidar, yaw_tolerance_deg):
@@ -173,6 +179,10 @@ def load_plan(path, limits):
     with open(path) as f:
         plan = json.load(f)
     trials = plan.get('trials')
+    mount = plan.get('lidar_mount_xy_m', [0., 0.])
+    if not isinstance(mount, list) or len(mount) != 2 or not all(
+            type(v) in (int, float) and math.isfinite(v) for v in mount):
+        raise ValueError('lidar_mount_xy_m requires finite [forward_m, left_m]')
     if not isinstance(trials, list) or not trials:
         raise ValueError('plan needs a non-empty "trials" list')
     realign = plan.get('return_realign', False)
@@ -287,7 +297,8 @@ class AutoStraight:
         self.since = None
         self.origin = None
         first = plan['trials'][0]
-        self.course = (WallCourse(first['right_wall_profile_m'], first['right_wall_normal_profile_deg'])
+        self.course = (WallCourse(first['right_wall_profile_m'], first['right_wall_normal_profile_deg'],
+                                 plan.get('lidar_mount_xy_m', (0., 0.)))
                        if 'right_wall_normal_profile_deg' in first else None)
         self.leg_m = None
         self.leg_started = None

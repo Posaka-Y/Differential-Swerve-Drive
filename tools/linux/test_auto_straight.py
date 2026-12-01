@@ -78,6 +78,17 @@ class Sim:
 
 
 class AutoStraightTest(unittest.TestCase):
+    def test_offset_laser_turn_about_vehicle_center(self):
+        trial = dict(PLAN['trials'][0], wheel_rpm=20, lateral_kp_deg_per_m=50, right_wall_profile_m=[[0, 1.4], [.8, 1.4]],
+                     right_wall_normal_profile_deg=[[0, -90], [.8, -90]])
+        sim = Sim(dict(PLAN, trials=[trial], lidar_mount_xy_m=[.275, 0.]))
+        for yaw in (-4., 4.):
+            distance = 1.4 + .275 * math.sin(math.radians(yaw))
+            lateral, measured_yaw = sim.auto.course.observe(
+                0., dict(right_wall_normal_deg=-90. - yaw, wall0_d_m=distance))
+            self.assertAlmostEqual(lateral, 0.)
+            self.assertAlmostEqual(measured_yaw, yaw)
+
     def test_roundtrip_uses_separate_return_speed_after_stationary_turn(self):
         trial = dict(PLAN['trials'][0], wheel_rpm=100, leg_m=1.8, return_wheel_rpm=40)
         sim = Sim(dict(dwell_s=2, trials=[trial]), obstacle_m=3, max_rpm=100)
