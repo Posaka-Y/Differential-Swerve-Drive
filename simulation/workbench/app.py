@@ -2,6 +2,7 @@
 """Local browser application for the fixed-fixture Isaac comparison."""
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -64,6 +65,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(json.dumps(data, allow_nan=False).encode(), "application/json")
             except (KeyError, OSError, ValueError) as error:
                 self.reply(str(error).encode(), "text/plain;charset=utf-8", 422)
+        elif re.fullmatch(r"/straight/result/[0-9a-f]{64}", self.path):
+            report = STORE / "straight" / self.path.split("/")[-1] / "evaluation.json"
+            if not report.is_file():
+                return self.send_error(404)
+            self.reply(report.read_bytes(), "application/json")
         elif self.path in ("/straight/", "/straight/reference.js", "/straight/compare.js"):
             name = self.path.split("/")[-1] or "index.html"
             mime = "text/javascript" if name.endswith(".js") else "text/html"
@@ -77,11 +83,30 @@ class Handler(BaseHTTPRequestHandler):
         return parse_qs(urlsplit(self.path).query).get("dataset", ["original"])[0]
 
     def do_POST(self):
-        if urlsplit(self.path).path not in ("/experiment", "/import") or self.headers.get("Origin") != URL or self.headers.get("Host") != URL[7:]:
+        if urlsplit(self.path).path not in ("/experiment", "/import", "/straight/pull") or self.headers.get("Origin") != URL or self.headers.get("Host") != URL[7:]:
             return self.send_error(403)
         if not job_lock.acquire(blocking=False):
             return self.reply(b"Experiment in progress", "text/plain", 409)
         try:
+            if self.path == "/straight/pull":
+                from pull_straight import ROOT, collect
+                size = int(self.headers.get("Content-Length", 0))
+                if not 0 < size <= 4096:
+                    raise ValueError("終了済み試験のフォルダを入力してください")
+                remote_dir = json.loads(self.rfile.read(size))
+                if not isinstance(remote_dir, str):
+                    raise ValueError("試験フォルダを指定してください")
+                config_path = STORE / "straight-ssh.json"
+                config = json.loads(config_path.read_text()) if config_path.exists() else {}
+                try:
+                    report = collect(config.get("host", "simsync-minipc"), remote_dir,
+                                     Path(config.get("evaluator_dir", ROOT / "tools/linux")), STORE / "straight")
+                    content = report.read_bytes()
+                except (ImportError, OSError, subprocess.SubprocessError) as error:
+                    raise ValueError(f"SSH回収または直動評価に失敗しました。{error}") from error
+                self.reply(content, "application/json")
+                job_lock.release()
+                return
             if self.path == "/import":
                 size = int(self.headers.get("Content-Length", "0"))
                 if not 0 < size <= 8_000_000:

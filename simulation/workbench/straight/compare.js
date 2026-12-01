@@ -1,6 +1,9 @@
 "use strict";
 const get = id => document.getElementById(id);
-if (location.protocol !== "file:") get("home").hidden=false;
+if (location.protocol !== "file:") {
+  get("home").hidden=false;
+  get("sshPanel").hidden=false;
+}
 const phases = {outbound:"往路終端", turnaround:"折返し静止", return:"復路終端", return_settled:"帰着静止"};
 const fields = [["forward","前後位置（F405）","mm"], ["lateral","横ずれ（右壁）","mm"],
                 ["relative_yaw","相対方位（F405）","deg"], ["wall_yaw","相対方位（右壁）","deg"]];
@@ -81,3 +84,41 @@ for (const side of ["real","sim"]) {
   };
 }
 render();
+
+
+get("pull").onsubmit=async event=>{
+  event.preventDefault();
+  const button=event.target.querySelector("button");
+  button.disabled=true;
+  get("message").textContent="mini PC から終了済みログを取得しています…";
+  try {
+    const response=await fetch("/straight/pull", {method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(get("remoteDir").value.trim())});
+    if (!response.ok) throw Error(await response.text());
+    runs.real=readReport(await response.json(),"real");
+    options("real");
+    render();
+  } catch(error) {
+    runs.real=[];
+    options("real");
+    render();
+    get("message").textContent=error.message;
+  } finally {
+    button.disabled=false;
+  }
+};
+
+async function openSavedRun() {
+  const id=location.hash.slice(1);
+  if (location.protocol==="file:" || !/^[0-9a-f]{64}$/.test(id)) return;
+  try {
+    const response=await fetch("/straight/result/"+id);
+    if (!response.ok) throw Error("保存済みの評価が見つかりません");
+    runs.real=readReport(await response.json(),"real");
+    options("real");
+    render();
+  } catch(error) {
+    get("message").textContent=error.message;
+  }
+}
+openSavedRun();

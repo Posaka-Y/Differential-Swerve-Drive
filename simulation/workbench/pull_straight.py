@@ -24,12 +24,23 @@ def collect(host, remote_dir, evaluator, store):
     store.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=store) as scratch:
         folder = Path(scratch)
-        files = ("roundtrip.jsonl", "lidar.jsonl")
-        batch = "".join(f'get "{remote_dir.rstrip("/")}/{name}" {name}\n' for name in files)
         identity = Path.home() / ".ssh/id_ed25519_simsync"
         key_args = ["-i", str(identity)] if identity.is_file() else []
-        subprocess.run(["sftp", *key_args, "-oBatchMode=yes", "-oConnectTimeout=8", "-b", "-", host],
-                       cwd=folder, input=batch, text=True, check=True)
+        def transfer(batch):
+            result = subprocess.run(["sftp", *key_args, "-oBatchMode=yes", "-oConnectTimeout=8",
+                                     "-oServerAliveInterval=15", "-oServerAliveCountMax=3", "-b", "-", host],
+                                    cwd=folder, input=batch, text=True, capture_output=True)
+            if result.returncode:
+                raise ValueError(result.stderr.strip() or "SFTP transfer failed")
+            return result.stdout.splitlines()
+
+        enter = f'cd "{remote_dir}"\n'
+        names = set(transfer(enter + "ls -1\n"))
+        pairs = [("straight-drive.jsonl", "straight-lidar.jsonl"), ("roundtrip.jsonl", "lidar.jsonl")]
+        files = next((pair for pair in pairs if names.issuperset(pair)), None)
+        if files is None:
+            raise ValueError("指定フォルダに直動・LiDARログの組がありません")
+        transfer(enter + "".join(f"get {name}\n" for name in files))
         drive, lidar = (folder / name for name in files)
         if not any(r.get("event") == "straight_end" for r in jsonl(drive)):
             raise ValueError("straight_end がありません。試験終了後に再取得してください")
@@ -41,9 +52,11 @@ def collect(host, remote_dir, evaluator, store):
                 for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                     digest.update(chunk)
                 hashes[name] = digest.hexdigest()
-        report["simsync"] = dict(source="mini PC", sha256=hashes)
+        evaluator_hashes = {name: hashlib.sha256((evaluator / name).read_bytes()).hexdigest()
+                            for name in ("trajectory_evaluate.py", "local_pose.py", "lidar_front_profile.py")}
+        report["simsync"] = dict(source="mini PC", sha256=hashes, evaluator_sha256=evaluator_hashes)
         (folder / "evaluation.json").write_text(json.dumps(report, allow_nan=False))
-        key = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
+        key = hashlib.sha256(json.dumps(report["simsync"], sort_keys=True).encode()).hexdigest()
         destination = store / key
         try:
             folder.rename(destination)

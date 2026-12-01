@@ -51,3 +51,17 @@ cmake --build firmware/build/simsync --target drive_rc_g474.elf
 ```
 
 候補設定はシムとビルドが同じ `steer_tune_response_2026-11-29.json` を読む。RCの準備時に舵の角度P、速度PI、制動FF・制動P、速度別のPを適用する。実機への引継ぎは `firmware/releases/drive-rc-simsync-steer-1/` の候補成果物とmanifestを使う。現地で対象基板、現在版、個体原点の退避を照合してから既存の基板別手順で検証する。書込み後の読戻し・駆動・採用は現地の試験記録で管理する。
+
+デスクトップ版では「mini PC の終了済み試験フォルダ」にパスを入力し、「SSHで取得して比較」を押すと回収・評価・表示が続けて実行される。OpenSSH の接続名は既定で `simsync-minipc`。別の接続名や評価器の場所を使う端末は `.local/sim-real-lab/straight-ssh.json` に `{"host":"接続別名","evaluator_dir":"/評価器のチェックアウト/tools/linux"}` を保存する。ブラウザから直接 HTML を開いた場合は、保存済み評価 JSON を選ぶ。
+
+Ubuntu シム機で基準記録を再生成する例（既設の Isaac 環境と接地 USD を使用）。
+
+```sh
+git fetch origin claude/drive-control-2026-11-16
+cmake -S simulation/isaac_sim -B tmp/isaac-sim-control-build
+cmake --build tmp/isaac-sim-control-build --target dsd_sim_control
+"$HOME/isaacsim-env/bin/python" simulation/isaac_sim/right_wall_straight.py --case roundtrip_35cm --usd "$GROUNDED_USD" --output tmp/straight-baseline
+python3 simulation/workbench/evaluate_straight_sim.py tmp/straight-baseline/roundtrip_35cm --output tmp/straight-baseline/35cm.json
+```
+
+実機で確認したフォルダ形式は `straight-drive.jsonl` と `straight-lidar.jsonl` の組。`roundtrip.jsonl` と `lidar.jsonl` の組も自動判別する。35 cm・20 rpmの実ログの帰着静止は前後 −1.52 mm、右壁からの横ずれ +0.20 mm。基準シムと現地では壁形状・静止待ち・横補正ゲインが異なる。
