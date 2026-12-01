@@ -49,12 +49,13 @@ int main(void){
     for(;;){
         uint64_t now=odom_hw_time();odom_diag[1]=(uint32_t)(now/1000);
         if(odom_diag[8]!=last_tx_fail){
-            last_tx_fail=odom_diag[8];lease_active=0;
+            /* Drop partial blocks only: the lease still ends without a subscription. */
+            last_tx_fail=odom_diag[8];
             for(unsigned i=0;i<7;++i)streams[i].length=0;
         }
         uint16_t id;uint8_t d[8];
         if(odom_hw_rx(&id,d)&&id==0x6b4 && d[0]=='O'&&d[1]=='D'&&d[2]=='2'&&(d[3]==1||d[3]==3)){lease=now;lease_active=1;raw_fast=d[3]&2;}
-        if(lease_active && now-lease>=500000){lease_active=0;for(unsigned i=0;i<7;++i)streams[i].length=0;}
+        if(lease_active && now-lease>=500000){lease_active=0;odom_hw_tx_abort();for(unsigned i=0;i<7;++i)streams[i].length=0;}
         if(now-previous_time>=1000){
             uint16_t raw[3];int32_t delta[3];odom_hw_counts(raw);
 #ifdef ODOM_SWING_LOGGER

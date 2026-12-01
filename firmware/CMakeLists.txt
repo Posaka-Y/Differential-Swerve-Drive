@@ -378,7 +378,7 @@ add_custom_command(TARGET odom_state_f405.elf POST_BUILD
 add_executable(odom_swing_f405.elf odom_swing/src/odom_main.c src/swing_logger.c odom_swing/src/odometry.c src/odom_gyro.c src/odom_quality.c src/protocol/sensor_codec.c odom_swing/src/platform/odom_f405.c odom_swing/src/blink_f405/startup.s)
 set_target_properties(odom_swing_f405.elf PROPERTIES OUTPUT_NAME odom_swing_f405 SUFFIX .elf)
 target_include_directories(odom_swing_f405.elf PRIVATE odom_swing/include include)
-set(SWING_BUILD_INPUT "odom-swing/0.1.0-dev.8;record-v1;config5;-Os;-flto;${MCU_FLAGS}")
+set(SWING_BUILD_INPUT "odom-swing/0.1.0-dev.9;record-v1;config5;-Os;-flto;${MCU_FLAGS}")
 foreach(SWING_SOURCE odom_swing/src/odom_main.c src/swing_logger.c odom_swing/include/swing_logger.h odom_swing/src/odometry.c src/odom_gyro.c odom_swing/include/odom_gyro.h src/odom_quality.c odom_swing/include/odom_quality.h src/protocol/sensor_codec.c odom_swing/src/platform/odom_f405.c odom_swing/src/blink_f405/startup.s odom_swing/include/odometry.h include/sensor_codec.h include/platform/odom_f405.h linker/STM32F405RG_SWING.ld)
     # The deployed config5 build hashed three CRLF sources and LF for the rest.
     # Reconstruct that representation independently of the checkout line endings.

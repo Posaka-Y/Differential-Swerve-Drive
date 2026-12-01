@@ -23,6 +23,7 @@ static void pin(uint32_t port,unsigned n,unsigned mode,unsigned af){
 }
 uint64_t odom_hw_time(void){uint32_t c=R(0xe0001004U);ticks+=(uint32_t)(c-last_cycle);last_cycle=c;return ticks/48;}
 void odom_hw_init(void){
+    odom_diag[47]=R(RCC+0x74);R(RCC+0x74)|=1U<<24; /* reset cause (RM0090 RCC_CSR), then RMVF */
     R(0xe000ed88U)|=0xfU<<20;__asm volatile("dsb\nisb");
     R(0xe000ed08U)=0x08000000U;R(RCC+0x30)|=15;R(RCC+0x40)|=7U|(1U<<15)|(1U<<25);
     pin(GA,5,1,0);pin(GB,10,1,0);pin(GB,11,1,0);R(GB+24)=3U<<26;
@@ -38,7 +39,8 @@ void odom_hw_init(void){
     R(RCC+0x20)|=7;R(RCC+0x20)&=~7U;
     for(unsigned i=0;i<3;++i){uint32_t t=timers[i];R(t+0x28)=0;R(t+0x2c)=65535;R(t+0x18)=0x3131;R(t+0x20)=0x11;R(t+8)=3;R(t+0x14)=1;R(t+0x24)=0;R(t)=1;}
     pin(GA,11,2,9);pin(GA,12,2,9);R(GA+12)=(R(GA+12)&~(3U<<22))|(1U<<22);
-    R(CAN)=(1U<<6)|(1U<<4)|1;if(!wait(CAN+4,1,1))fault(3);
+    /* ABOM, automatic retransmission (NART=0: a lost arbitration is not a failure). */
+    R(CAN)=(1U<<6)|1;if(!wait(CAN+4,1,1))fault(3);
     R(CAN+0x1c)=0x00140002U;R(CAN+0x200)=(14U<<8)|1;
     R(CAN+0x21c)=0;R(CAN+0x204)=0;R(CAN+0x20c)=1;R(CAN+0x214)=0;
     R(CAN+0x240)=0x6b4U<<21;R(CAN+0x244)=0xffe00006U;
@@ -57,8 +59,11 @@ int odom_hw_rx(uint16_t *id,uint8_t d[8]){
     *id=(uint16_t)(a>>21);
     for(unsigned i=0;i<4;++i){d[i]=(uint8_t)(lo>>(8*i));d[i+4]=(uint8_t)(hi>>(8*i));}++odom_diag[6];return 1;
 }
+static uint64_t tx_started;
+void odom_hw_tx_abort(void){if(!(R(CAN+8)&(1U<<26)))R(CAN+8)=1U<<7;} /* ABRQ0, ends as RQCP0 without TXOK0 */
 int odom_hw_tx(uint16_t id,const uint8_t d[8]){
     uint32_t tsr=R(CAN+8);
+    if(!(tsr&1)&&!(tsr&(1U<<26))&&odom_hw_time()-tx_started>=20000)odom_hw_tx_abort();
     if(tsr&1){
         if(tsr&2)++odom_diag[7];
         else{++odom_diag[8];R(CAN+8)=1;return 0;}
@@ -67,7 +72,7 @@ int odom_hw_tx(uint16_t id,const uint8_t d[8]){
     odom_diag[10]=R(CAN+0x18);if(odom_diag[10]&4)return 0;
     if(!(R(CAN+8)&(1U<<26)))return 0;
     uint32_t lo=0,hi=0;for(unsigned i=0;i<4;++i){lo|=(uint32_t)d[i]<<(8*i);hi|=(uint32_t)d[i+4]<<(8*i);}
-    R(CAN+0x184)=8;R(CAN+0x188)=lo;R(CAN+0x18c)=hi;R(CAN+0x180)=((uint32_t)id<<21)|1;return 1;
+    R(CAN+0x184)=8;R(CAN+0x188)=lo;R(CAN+0x18c)=hi;R(CAN+0x180)=((uint32_t)id<<21)|1;tx_started=odom_hw_time();return 1;
 }
 uint64_t odom_hw_boot(void){
     /* Append-only sector11 journal. Never erases; stop when full.
