@@ -34,7 +34,11 @@ void drive_rc_configure(drive_closed_t *c){
      * kinetic ~200raw). FF supplies ~40-50% of the ground need from the target
      * and the stuck Ki boost builds breakaway fast; PI covers the rest. Sized
      * by tests/drive_ff_sim_test.c to bound free-wheel (floating) overshoot. */
+#ifdef RC_DRIVE_COULOMB_FF
+    c->controller.config.drive_coulomb_ff_current=RC_DRIVE_COULOMB_FF;
+#else
     c->controller.config.drive_coulomb_ff_current=600;
+#endif
     c->controller.config.drive_coulomb_ff_softsign_mode_rpm=3;
     c->controller.config.drive_viscous_ff_current_per_mode_rpm=6;
     c->controller.config.drive_accel_ff_current_per_mode_rpm_per_s=2;

@@ -7,6 +7,9 @@
 static drive_rc_t r;static drive_closed_t c;
 static uint8_t prep[32],target[48],commit[24],enable[32];
 static drive_jog_inputs_t in={true,true,true,0,0,0};
+#ifndef RC_DRIVE_COULOMB_FF
+#define RC_DRIVE_COULOMB_FF 600
+#endif
 static void setup(uint32_t now){
  drive_rc_init(&r,7);drive_closed_init(&c);memset(prep,0,32);sensor_put64(prep,10);sensor_put64(prep+8,1);sensor_put64(prep+16,7);sensor_put32(prep+24,1);
  assert(drive_rc_prepare(&r,&c,prep,now));
@@ -28,7 +31,7 @@ int main(void){
  assert(c.controller.config.drive_mode_integral_limit==2400);
  assert(c.controller.config.mode_integral_limit==1200);
  assert(c.controller.config.current_limit==4000);
- assert(c.controller.config.drive_onset_integral_clamp_current==1200&&c.controller.config.drive_coulomb_ff_current==600&&c.controller.config.drive_stuck_ki_multiplier==8);
+ assert(c.controller.config.drive_onset_integral_clamp_current==1200&&c.controller.config.drive_coulomb_ff_current==RC_DRIVE_COULOMB_FF&&c.controller.config.drive_stuck_ki_multiplier==8);
  drive_rc_step(&r,&c,101,1,&in,&a,&b);assert(c.active&&a==0&&b==0);
  drive_rc_step(&r,&c,150,1,&in,&a,&b);assert(!c.active&&!r.prepared&&a==0&&b==0);
  assert(!drive_rc_prepare(&r,&c,prep,151));assert(!drive_rc_commit(&r,&c,commit,151));assert(!drive_rc_permission(&r,enable,151,&in));
