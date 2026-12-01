@@ -24,6 +24,7 @@ import socket
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
+from lidar_mount import level_scan
 import lidar_walls as lw  # noqa: E402
 
 
@@ -84,6 +85,7 @@ def choose_seed(walls, bearing=None, count=2):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--upright', action='store_true', help='use a physically upright laser or pre-leveled input')
     p.add_argument('--topic', default='/scan')
     p.add_argument('--output', help='JSONL, never overwritten')
     p.add_argument('--survey', action='store_true', help='print wall candidates from a few scans and exit')
@@ -133,14 +135,15 @@ def main(argv=None):
             rclpy.spin_once(node, timeout_sec=0.1)
             while queue:
                 t, m = queue.pop(0)
-                ranges = visible_ranges(m.angle_min, m.angle_increment, m.ranges, a.mount_yaw_deg,
+                angle_min, level_ranges = level_scan(m.angle_min, m.angle_increment, m.ranges, not a.upright)
+                ranges = visible_ranges(angle_min, m.angle_increment, level_ranges, a.mount_yaw_deg,
                                         m.range_min, m.range_max)
-                pts, ang = lw.points(m.angle_min, m.angle_increment, ranges, a.max_range)
+                pts, ang = lw.points(angle_min, m.angle_increment, ranges, a.max_range)
                 walls = lw.extract(pts, ang)
                 if a.survey:
                     n += 1
                     if n >= 10:
-                        fwd = path_clearance(m.angle_min, m.angle_increment, ranges, a.corridor_half_width, a.mount_yaw_deg, 1)
+                        fwd = path_clearance(angle_min, m.angle_increment, ranges, a.corridor_half_width, a.mount_yaw_deg, 1)
                         print(json.dumps(dict(frame=m.header.frame_id, scans=n, forward_clear_m=fwd[0], forward_returns=fwd[1], candidates=[
                             {k: round(v, 3) if isinstance(v, float) else v for k, v in w.items()} for w in walls]), indent=1))
                         return 0
@@ -155,7 +158,8 @@ def main(argv=None):
                         tracker.tracks.append(dict(name='wall0', normal_deg=a.right_wall_normal_deg - a.mount_yaw_deg,
                                                    d_m=a.right_wall_distance))
                     meta = dict(event='lidar_start', t=t, topic=a.topic, frame=m.header.frame_id,
-                                angle_min=m.angle_min, angle_increment=m.angle_increment, n_ranges=len(m.ranges),
+                                mount_inverted=not a.upright, ranges_frame='level_laser', raw_angle_min=m.angle_min,
+                                angle_min=angle_min, angle_increment=m.angle_increment, n_ranges=len(m.ranges),
                                 range_min=m.range_min, range_max=m.range_max, max_range_used=a.max_range,
                                 view_half_angle_deg=VIEW_HALF_ANGLE_DEG, mount_yaw_deg=a.mount_yaw_deg,
                                 seeds=tracker.tracks, candidates=walls[:6])
@@ -164,19 +168,19 @@ def main(argv=None):
                              for s in tracker.tracks]
                     print(json.dumps(dict(event='lidar_start', seeds=seeds)), flush=True)
                 fits = tracker.refit(pts, band_m=a.wall_band_m, min_points=a.wall_min_points, max_rms_m=a.wall_max_rms_m)
-                fwd = path_clearance(m.angle_min, m.angle_increment, ranges, a.corridor_half_width, a.mount_yaw_deg, 1)
+                fwd = path_clearance(angle_min, m.angle_increment, ranges, a.corridor_half_width, a.mount_yaw_deg, 1)
                 if udp:
                     right_clear, _ = path_clearance(
-                        m.angle_min, m.angle_increment, ranges, a.corridor_half_width, a.mount_yaw_deg + 90, 1)
+                        angle_min, m.angle_increment, ranges, a.corridor_half_width, a.mount_yaw_deg + 90, 1)
                     inner_clear, _ = path_clearance(
-                        m.angle_min, m.angle_increment, ranges, max(0.0, a.corridor_half_width - CORRIDOR_EDGE_BAND_M),
+                        angle_min, m.angle_increment, ranges, max(0.0, a.corridor_half_width - CORRIDOR_EDGE_BAND_M),
                         a.mount_yaw_deg, 1)
                     w0 = fits.get('wall0')
                     guard = dict(t=t, forward_clear_m=fwd[0], forward_returns=fwd[1], forward_inner_clear_m=inner_clear, right_clear_m=right_clear,
                                  wall0_d_m=None if w0 is None else w0['d_m'],
                                  wall0_normal_deg=None if w0 is None else w0['normal_deg'])
                     if a.right_wall_distance is not None:
-                        left_clear, _ = path_clearance(m.angle_min, m.angle_increment, ranges,
+                        left_clear, _ = path_clearance(angle_min, m.angle_increment, ranges,
                                                        a.corridor_half_width, a.mount_yaw_deg - 90, 1)
                         visible = ranges[np.isfinite(ranges)]
                         guard.update(left_clear_m=left_clear,
@@ -189,7 +193,7 @@ def main(argv=None):
                     'n': v['n'], 'length_m': round(v['length_m'], 3), 's_min_m': round(v['s_min_m'], 4),
                     's_max_m': round(v['s_max_m'], 4)}) for k, v in fits.items()},
                     forward_clear_m=None if fwd[0] is None else round(fwd[0], 4),
-                    ranges_mm=encode_ranges(m.ranges))) + '\n')
+                    ranges_mm=encode_ranges(level_ranges))) + '\n')
                 n += 1
                 if n % 40 == 0:
                     print(json.dumps(dict(scans=n, walls={k: (None if v is None else (round(v['d_m'], 4), round(v['normal_deg'], 2)))

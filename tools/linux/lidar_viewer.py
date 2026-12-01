@@ -17,8 +17,12 @@ ASSETS = Path(__file__).with_suffix("")
 STALE_SECONDS = 1.0
 
 
+from lidar_mount import level_scan
+
+
 class ScanState:
-    def __init__(self, source):
+    def __init__(self, source, inverted=True):
+        self.inverted = inverted
         self.source = source
         self.lock = threading.Lock()
         self.arrivals = deque(maxlen=41)
@@ -31,7 +35,10 @@ class ScanState:
             raise ValueError("Invalid LaserScan metadata")
         if angle_increment == 0 or not 0 <= range_min < range_max:
             raise ValueError("Invalid LaserScan limits")
+        angle_min, ranges = level_scan(angle_min, angle_increment, list(ranges), self.inverted)
         scan = {
+            "ranges_frame": "level_laser",
+            "mount_inverted": self.inverted,
             "frame_id": frame_id,
             "angle_min": angle_min,
             "angle_increment": angle_increment,
@@ -194,13 +201,14 @@ def serve(state, port):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--upright", action="store_true", help="upright laser or pre-leveled input")
     parser.add_argument("--source", choices=("usb", "ros"), default="usb")
     parser.add_argument("--device", default=USB_PORT, help="Hokuyo serial path")
     parser.add_argument("--topic", default="/scan", help="ROS 2 LaserScan topic")
     parser.add_argument("--port", type=int, default=8766, help="Local HTTP port")
     args = parser.parse_args()
     usb = args.source == "usb"
-    state = ScanState("Hokuyo USB" if usb else f"ROS 2 · {args.topic}")
+    state = ScanState("Hokuyo USB" if usb else f"ROS 2 · {args.topic}", inverted=not args.upright)
     stop = threading.Event()
 
     def read():
