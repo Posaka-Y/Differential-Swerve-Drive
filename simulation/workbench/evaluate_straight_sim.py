@@ -35,9 +35,13 @@ def convert(case, evaluator_dir):
                 wall = dict(d_m=scan["wall0_d_m"], normal_deg=scan["right_wall_normal_deg"])
                 print(json.dumps(dict(t=scan["t"], walls={"wall0": wall})), file=out)
         # The runner already rotates fitted normals into the body frame.
-        mount = summary.get("map", {}).get("laser_pose", [0, 0, 0])
+        mount = summary.get("sensor_mount_body_m", summary.get("map", {}).get("laser_pose", [0, 0, 0]))
         report = evaluate(drive, lidar, mount=mount[:2])
     report["simsync"] = dict(source="PhysX", case=case.name, runner=summary["source"])
+    if "inverted" in summary:
+        report["simsync"]["inverted"] = summary["inverted"]
+        report["simsync"]["sensor_mount_body_m"] = summary["sensor_mount_body_m"]
+        report["simsync"]["scan_height_m"] = summary["scan_height_m"]
     return report
 
 

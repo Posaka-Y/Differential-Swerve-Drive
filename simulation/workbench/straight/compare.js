@@ -18,7 +18,7 @@ function readReport(report, source) {
     if (!evaluation || evaluation.trial !== trial.trial || !Array.isArray(evaluation.stages) ||
         !Number.isFinite(trial.leg_m) || !Number.isFinite(trial.wheel_rpm))
       throw Error("試行条件または区間の評価値が不足しています");
-    return {...trial, stages:evaluation.stages};
+    return {...trial, stages:evaluation.stages, invertedLidar:report.simsync?.inverted===true};
   });
 }
 function options(side) {
@@ -42,6 +42,7 @@ function render() {
   const match = real && sim && Math.abs(real.leg_m-sim.leg_m)<1e-6 && real.wheel_rpm===sim.wheel_rpm;
   get("message").textContent = !real ? "実機ログを選ぶと差が表示されます。" :
     match ? "差は実機値からシム値を引いた値です。" : "距離または回転数が異なるため、差は表示していません。";
+  if (sim?.invertedLidar) get("message").textContent += " 低位置反転CADのシムです。実機ログの取付版も照合してください。";
   for (const [phase,title] of Object.entries(phases)) {
     const stages = [real,sim].map(run => run?.stages.find(s=>s.stage===phase));
     const table = document.createElement("table");

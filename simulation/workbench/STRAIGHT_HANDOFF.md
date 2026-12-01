@@ -65,3 +65,32 @@ python3 simulation/workbench/evaluate_straight_sim.py tmp/straight-baseline/roun
 ```
 
 実機で確認したフォルダ形式は `straight-drive.jsonl` と `straight-lidar.jsonl` の組。`roundtrip.jsonl` と `lidar.jsonl` の組も自動判別する。35 cm・20 rpmの実ログの帰着静止は前後 −1.52 mm、右壁からの横ずれ +0.20 mm。基準シムと現地では壁形状・静止待ち・横補正ゲインが異なる。
+
+### 実測した右壁に合わせた往復
+
+11月24日の35 cm往復に合わせるには、同じ試験の `plan.json` 、`straight-lidar.jsonl`、`straight-drive.jsonl` を用意する。Ubuntu シム機で、接地モデルと `dsd_sim_control` を使い、2回とも同じ引数で実行する。前方距離と停止条件は実ログを読む。現地の整列完了時に各輪が前方1度以内だったことを確認し、シムの舵を前向きで初期化する。
+
+```bash
+runner=simulation/isaac_sim/surveyed_straight.py
+common=(--plan "$RUN/plan.json" --lidar-log "$RUN/straight-lidar.jsonl" --drive-log "$RUN/straight-drive.jsonl" --usd "$GROUNDED_USD")
+"$HOME/isaacsim-env/bin/python" "$runner" "${common[@]}" --output tmp/straight-survey-stock
+"$HOME/isaacsim-env/bin/python" "$runner" "${common[@]}" --profile simulation/isaac_sim/steer_tune_response_2026-11-29.json --output tmp/straight-survey-candidate
+python3 simulation/workbench/evaluate_straight_sim.py tmp/straight-survey-stock/surveyed_stock --output tmp/straight-survey-stock/evaluation.json
+python3 simulation/workbench/evaluate_straight_sim.py tmp/straight-survey-candidate/surveyed_candidate --output tmp/straight-survey-candidate/evaluation.json
+```
+
+位置ごとの右壁距離・法線角を補間し、その局所平面への光線交差を模擬スキャンにする。開始時の角度・ビーム数は実測メタデータから読む。基準・候補ともに同一の測量値と開始座標を使い、姿勢を量子化した模擬F405と壁フィットで共通評価器に通す。現地のセンサー雑音、取付の並進オフセット、床の滑りによるオドメトリ誤差は未同定。[4地点と走行中の比較](../../output/sim-review/surveyed-straight-35cm.html)
+
+11月29日の低位置・反転CADは両方の試行に `--lowered-lidar` を追加し、新設計の接地USDを指定する。既設のUbuntu機では `--usd` を省くと各設計の既定USDを選ぶ。前方オフセット275 mm、反転したビーム順、前方180°、CAD−Y向きの走行に切り替わる。ケース名の末尾に `_lowered` が付く。壁と前方境界は水平面内のモデル。設計変更後に実測した走行は別の実機試行として比較する。
+
+### 基板での適用範囲
+
+| 対象 | この候補での作業 |
+| --- | --- |
+| 駆動 G474RE ID1・2・3 | 11/24往復ログの各 HELLO（0x401〜0x403）で3枚とも `dffe3202`。mini PC の `output/firmware/releases/drive-rc-0.1.0-dev.14` の build ID、BIN/HEX等の SHA256SUMS を照合済み。比較候補は `e24689a1`。mini PC に取得した候補のmanifestとBIN/HEXも照合済み。 |
+| 中央基板・オドメトリ F405・LED | このステア変更の対象は駆動の局所制御。現在動いているビルド・設定を試験条件として記録する。 |
+| mini PC・LiDAR | 取付TFと走査角の向きはセンサーを読む側で管理。低位置反転版の実測値は現地で確定する。 |
+
+次の実機試験ではまず無励磁の HELLO で3枚の現在タグを確認。旧版の読戻しと個体別の原点・識別Flashを各基板に対応付け、実際に候補を採用する試験では3枚とも対象を個別確認して同じ候補版にそろえる。中央ホストの期待駆動タグも試験版に合わせる。書込み後の読戻し・無励磁の3枚同時通信・低速往復を順に記録する。11/24時点の実行タグと今回の成果物照合は、現在接続中の基板の読戻しとは別の記録である。
+
+12月1日の判定では標準・候補の静止前後位置は旧条件でともに+3 mm、低位置反転版でともに+44 mm。低位置版は復路終端の+4 mmから静止まで約40 mm移動した。今回の低速条件から実機の候補版への更新は保留。次は制動中の輪速・電流と接地の照合を優先する。

@@ -61,7 +61,7 @@ class Operator:
 class ParallelBridge:
     """Host-only entry to the real runner's steering trajectory and yaw mixing."""
 
-    def __init__(self, lib, bench):
+    def __init__(self, lib, bench, forward_deg=0.):
         float_ptr = ctypes.POINTER(ctypes.c_float)
         lib.rc_create.argtypes = [ctypes.c_uint64]
         lib.rc_create.restype = ctypes.c_void_p
@@ -78,11 +78,12 @@ class ParallelBridge:
         self.context = lib.rc_create(1)
         if not self.context:
             raise RuntimeError("Could not create the mini PC steering bridge")
+        self.forward_deg = forward_deg
         self.tangents = (ctypes.c_float * 3)(
-            *(math.degrees(math.atan2(x, -y)) for x, y, _ in bench.geometry)
+            *(math.degrees(math.atan2(x, -y)) - forward_deg for x, y, _ in bench.geometry)
         )
         self.targets = (ctypes.c_float * 12)()
-        lib.rc_seed(self.context, (ctypes.c_float * 3)(*bench.plant.read_joints()[::3]))
+        lib.rc_seed(self.context, (ctypes.c_float * 3)(*(a-forward_deg for a in bench.plant.read_joints()[::3])))
 
     def update(self, command, tracking, steer, wheel):
         measured = (ctypes.c_float * 6)(*steer, *wheel)
@@ -90,6 +91,8 @@ class ParallelBridge:
             self.context, *command, self.tangents, int(tracking), 7, measured, RUNNER_DT, self.targets
         ):
             raise RuntimeError("The mini PC bridge rejected the parallel steering request")
+        for i in range(0, 12, 4):
+            self.targets[i] += self.forward_deg
 
     def close(self):
         self.lib.rc_destroy(self.context)
@@ -221,7 +224,8 @@ def check_map(course, trial, laser, output):
     return checks
 
 
-def run_case(case, bench, yaw_lib, output, *, course=None, plan=None, scan_geometry=None):
+def run_case(case, bench, yaw_lib, output, *, course=None, plan=None, scan_geometry=None,
+             start_at_settled_pose=False, limits=None, forward_deg=0.):
     from auto_straight import AutoStraight, GuardStop, Limits, load_plan
     from drive import chassis_heading
     from odom_feedback import PoseSample, YawFeedback
@@ -248,7 +252,8 @@ def run_case(case, bench, yaw_lib, output, *, course=None, plan=None, scan_geome
         laser = map_laser(course, trial, scan_geometry)
     plan_path = output / "plan.json"
     plan_path.write_text(json.dumps(plan, indent=2) + "\n")
-    limits = Limits(front_stop_m=FRONT_STOP_M, max_rpm=max_rpm)
+    if limits is None:
+        limits = Limits(front_stop_m=FRONT_STOP_M, max_rpm=max_rpm)
     events, samples = [], []
     yaw_control = YawFeedback(verified_sign=1, lib=yaw_lib)
 
@@ -259,15 +264,16 @@ def run_case(case, bench, yaw_lib, output, *, course=None, plan=None, scan_geome
                         prepare_forward=True, set_hold_ext=yaw_control.set_hold_ext)
     plant = bench.plant
     art = bench.articulation
-    bridge = ParallelBridge(yaw_lib, bench)
+    bridge = ParallelBridge(yaw_lib, bench, forward_deg)
     stop = None
     terminal_ms = None
     command = (0., 0., 0.)
     peak_current = 0
-    x0, y0 = art.get_root_transforms()[0, :2] if course is None else (0., 0.)
+    local_origin = course is None or start_at_settled_pose
+    x0, y0 = art.get_root_transforms()[0, :2] if local_origin else (0., 0.)
     yaw, _ = chassis_heading(art, 0.)
-    yaw0 = yaw if course is None else 0.
-    c, s = math.cos(math.radians(yaw0)), math.sin(math.radians(yaw0))
+    yaw0 = yaw if local_origin else 0.
+    c, s = math.cos(math.radians(yaw0 + forward_deg)), math.sin(math.radians(yaw0 + forward_deg))
     recent = deque(maxlen=6)
     try:
         with (output / "lidar.jsonl").open("w") as scan_log, \
@@ -285,7 +291,8 @@ def run_case(case, bench, yaw_lib, output, *, course=None, plan=None, scan_geome
                     scan_log.write(json.dumps(scan, allow_nan=False) + "\n")
                 if time_ms % RUNNER_PERIOD_MS == 0:
                     joints = plant.read_joints()
-                    steer, wheel = list(map(float, joints[::3])), list(map(float, joints[2::3]))
+                    steer = [float(angle) - forward_deg for angle in joints[::3]]
+                    wheel = list(map(float, joints[2::3]))
                     recent.append((tick, x, y, course_yaw, wheel))
                     old_t, old_x, old_y, old_yaw, _ = recent[0]
                     dt = tick - old_t or RUNNER_DT
