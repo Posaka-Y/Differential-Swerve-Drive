@@ -1,0 +1,12 @@
+{
+  "configuration": "上半身なし",
+  "contact": "grounded",
+  "drive_tag": "73b11c18",
+  "plan": "tools/linux/float_profile_accel_sweep_100.json",
+  "wheel_cap_rpm": 100,
+  "drive_polarity": {
+    "1": -1,
+    "2": 1,
+    "3": 1
+  }
+}
