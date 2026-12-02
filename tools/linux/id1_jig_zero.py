@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read or append the jig zero on a verified ID1 RC dev.13 via ST-LINK."""
+"""Read or append the jig zero on a verified ID1 RC image (build tag via --tag) via ST-LINK."""
 import argparse
 import json
 import os
@@ -196,10 +196,14 @@ def verify_can(directory, port):
 
 
 def main():
+    global TAG
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--tag', default='4b498a81', help='Expected drive build tag (default dev.13 4b498a81)')
     parser.add_argument('--save', action='store_true',
                         help='Confirm ID1 is jig-fixed and drive 24 V is physically off, then save if changed')
     args = parser.parse_args()
+    require(re.fullmatch(r'[0-9a-f]{8}', args.tag), '--tag must be 8 hex digits')
+    TAG = int(args.tag, 16)
     root = ROOT / '.local/firmware'
     root.mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix=datetime.now().strftime('%Y%m%d-%H%M%S_id1-jig-'), dir=root))
