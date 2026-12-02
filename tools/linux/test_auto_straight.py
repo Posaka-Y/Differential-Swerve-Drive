@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 
 from odom_feedback import pose_from_record
 from local_pose import LocalReference, load_reference
-from auto_straight import AutoReturn, AutoStraight, GuardStop, Limits, load_plan, WHEEL_RADIUS_M
+from auto_straight import AutoReturn, AutoStraight, GroundSteer, GuardStop, Limits, load_plan, WHEEL_RADIUS_M
 
 
 @dataclass(frozen=True)
@@ -263,6 +263,29 @@ class AutoStraightTest(unittest.TestCase):
             self.fail('positioning did not finish')
         self.assertAlmostEqual(sim.lateral, -0.145, places=3)
         self.assertEqual([e['leg'] for name, e in sim.events if name == 'auto_leg_end'], ['out'])
+
+    def test_ground_steering_visits_only_stationary_steps(self):
+        sim = Sim(dict(PLAN, trials=[dict(PLAN["trials"][0], wheel_rpm=10)]), max_rpm=10)
+        plan = dict(mode='ground_steer', configuration='上半身なし', name='ground', amplitude_deg=15)
+        with tempfile.NamedTemporaryFile('w') as f:
+            json.dump(plan, f)
+            f.flush()
+            controller = GroundSteer(load_plan(f.name, sim.lim), sim.lim)
+        angles = []
+        for _ in range(100):
+            sim.t += .05
+            angle = controller.target_angle
+            if not angles or angles[-1] != angle:
+                angles.append(angle)
+            result = controller.update(sim.t, Snap(), sim.pose(), sim.lidar(), True, True, [angle]*3)
+            if result == 'done':
+                break
+            self.assertEqual(result[1], 0.)
+        self.assertEqual(result, 'done')
+        self.assertEqual(angles, [0, 15, 0, -15, 0])
+        sim.s = .04
+        with self.assertRaisesRegex(GuardStop, 'body moved'):
+            controller.update(sim.t, Snap(), sim.pose(), sim.lidar(), True, True, [0]*3)
 
     def test_short_low_speed_round_trip(self):
         trial = dict(PLAN['trials'][0], wheel_rpm=10, leg_m=.20)

@@ -23,7 +23,7 @@ from can.interfaces.slcan import slcanBus
 from dualsense_control import ControlConfig, DualSenseMapper, DualSenseReader, response_curve
 from rc_timing import TimingTrace, TimedLog, AsyncWriter
 from odom_feedback import OdomFeed, YawFeedback
-from auto_straight import (AutoReturn, AutoStraight, GuardStop, Limits, RETURN_APPROACH_RPM,
+from auto_straight import (AutoReturn, AutoStraight, GroundSteer, GuardStop, Limits, RETURN_APPROACH_RPM,
                            RETURN_MAX_RPM, controller_fingerprint, load_plan)
 from float_profile import FloatProfile, load_profile
 from local_pose import load_reference
@@ -369,7 +369,7 @@ class Link:
             timing=can.BitTimingFd.from_sample_point(f_clock=80000000,nom_bitrate=1000000,nom_sample_point=80,data_bitrate=2000000,data_sample_point=75)
             self.bus=BufferedSlcanBus(channel=port,timing=timing,sleep_after_open=.1,timeout=.001)
             self.bus.close();self.bus._write('A0');self.bus._write('M0');self.bus.open()
-        self.units=units;self.tag=int(tag,16);self.log=log;self.can_health={}
+        self.units=units;self.tag=int(tag,16);self.log=log;self.can_health={};self.motor_currents={}
         self.watch=ApplyWatch();self.session=None;self.states={};self.hello={};self.ready={};self.boots={}
     def send(self, ident, data):
         self.bus.send(frame(ident,data),timeout=.02)
@@ -413,7 +413,7 @@ class Link:
                 # Preserve raw DIAG (mode current commands, motor feedback and
                 # validity) for load analysis; it does not establish health or
                 # acknowledge a trajectory.
-                pass
+                self.motor_currents[ident-0x2d0] = (now, struct.unpack_from('<hh', d, 36))
             elif ident-0x2e0 in self.units and len(d)==8:
                 # CAN health (dev13+): TEC/REC, bus-off counts, error flags per bus.
                 # Logged and kept for display only; never establishes health.
@@ -726,6 +726,9 @@ def main():
             limits.min_leg_m = .03       # LiDAR-measured sideways correction, 3-20 cm (ODOM is exact for slow moves)
             limits.overrun_m = .025
         plan = load_plan(a.auto_plan, limits)
+        ground_steer = plan.get('mode') == 'ground_steer'
+        if ground_steer and (a.auto_position_right or a.auto_return_log or a.auto_right_wall or a.auto_stop_after_out):
+            p.error('ground steering cannot be combined with a travel maneuver')
         if any('right_wall_profile_m' in trial for trial in plan['trials']) and (
                 a.auto_return_log or a.auto_position_right):
             p.error('right-wall profile is for straight trials only')
@@ -749,6 +752,8 @@ def main():
             if len(plan['trials']) != 1:
                 p.error('--auto-return-log requires a single trial')
             auto_straight = AutoReturn(plan, limits, reference, lambda *_a, **_k: None, set_hold=yawfb.set_hold)
+        elif ground_steer:
+            auto_straight = GroundSteer(plan, limits)
         else:
             auto_straight=AutoStraight(plan,limits,yawfb.set_hold,lambda *_a,**_k:None,set_hold_ext=yawfb.set_hold_ext,
                                       position_right=a.auto_position_right, outbound_only=a.auto_stop_after_out,
@@ -1039,6 +1044,11 @@ def main():
                             log.write(json.dumps(dict(t=tick,lidar_guard=guard))+"\n")
                         steer = ([link.states[u][1][6] / 1000 - offsets[u - 1] for u in a.units]
                                  if armed and auto_straight.prepare_forward else None)
+                        if isinstance(auto_straight, GroundSteer) and armed:
+                            for unit in a.units:
+                                at, currents = link.motor_currents.get(unit, (0., ()))
+                                if tick - at > .35 or len(currents) != 2 or max(map(abs, currents)) >= 4000:
+                                    raise GuardStop(f'ID{unit} ground steering current unavailable or at limit')
                         if auto_straight.prepare_forward:
                             out = auto_straight.update(tick, snap, pose, guard, armed, stationary, steer_deg=steer)
                         else:
@@ -1167,7 +1177,7 @@ def main():
                                 tracking = bool(moving) or (wall_motion == 'forward_setup'
                                                             and armed and all_permitted and snap.deadman)
                                 wheel=direction*(auto_rpm if auto_straight else a.central_v2_wheel_rpm)/1.1 if moving else 0.0
-                                angle=0.0
+                                angle=auto_straight.target_angle if isinstance(auto_straight, GroundSteer) else 0.0
                                 sideways = a.auto_position_right or wall_motion in ('left', 'right')
                                 if sideways:
                                     right = a.auto_position_right or wall_motion == 'right'

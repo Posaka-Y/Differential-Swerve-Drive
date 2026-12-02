@@ -377,7 +377,7 @@ class RcTest(unittest.TestCase):
   class Bus:
    def recv(self,timeout=0):return messages.popleft() if messages else None
   l=object.__new__(Link);l.bus=Bus();l.units=[3];l.log=io.StringIO()
-  l.at=1e20;l.states={};l.hello={};l.ready={};l.boots={}
+  l.at=1e20;l.states={};l.hello={};l.ready={};l.boots={};l.motor_currents={}
   l.watch=ApplyWatch();l.session=None
   while messages:l.poll(0)
   records=[json.loads(line) for line in l.log.getvalue().splitlines()]

@@ -185,6 +185,11 @@ def load_plan(path, limits):
     with open(path) as f:
         plan = json.load(f)
     trials = plan.get('trials')
+    if plan.get('mode') == 'ground_steer':
+        if (set(plan) != {'mode', 'configuration', 'name', 'amplitude_deg'} or
+                plan['amplitude_deg'] not in (15, 45) or limits.max_rpm > 10):
+            raise ValueError('ground_steer requires a named 15 or 45 degree test and cap <= 10 rpm')
+        return dict(plan, trials=[dict(name=plan['name'])])
     mount = plan.get('lidar_mount_xy_m', [0., 0.])
     if not isinstance(mount, list) or len(mount) != 2 or not all(
             type(v) in (int, float) and math.isfinite(v) for v in mount):
@@ -879,3 +884,53 @@ class AutoReturn(AutoStraight):
                        yaw_odom_deg=self.estimate.yaw_odom_deg, yaw_wall_deg=self.estimate.yaw_wall_deg)
             return 'done'
         return neutral, 0.0
+
+
+class GroundSteer(AutoStraight):
+    """One stationary, symmetric steering sequence with feedback at every endpoint."""
+
+    def __init__(self, plan, limits):
+        super().__init__(plan, limits, None, lambda *_a, **_k: None, prepare_forward=True)
+        a = plan['amplitude_deg']
+        self.steps = (0, a, 0, -a, 0)
+        self.index = 0
+
+    @property
+    def target_angle(self):
+        return self.steps[self.index]
+
+    @property
+    def wall_motion(self):
+        return 'forward_setup'  # use the zero-wheel steering path throughout
+
+    def update(self, tick, snap, pose, lidar, armed, stationary, steer_deg=None):
+        self.check_operator(snap)
+        neutral = replace(snap, deadman=False, right_y=0., neutral=True)
+        if not armed:
+            return neutral, 0.
+        self.check_lidar(tick, lidar, False)
+        if pose.validity & XY_VALID != XY_VALID:
+            raise GuardStop('invalid ground steering odometry')
+        if self.origin is None:
+            self.origin = (pose.x_mm / 1000, pose.y_mm / 1000, pose.yaw_deg)
+            self._enter('steer_step', tick, target_deg=self.target_angle)
+        x, y, yaw = body_offset(self.origin, pose)
+        if math.hypot(x, y) > .03 or abs(yaw) > 3:
+            raise GuardStop('body moved during ground steering')
+        if tick - self.since > 6:
+            raise GuardStop('ground steering did not settle')
+        if not steer_deg or len(steer_deg) != 3 or not all(map(math.isfinite, steer_deg)):
+            raise GuardStop('ground steering feedback unavailable')
+        settled = stationary and all(abs(math.remainder(v - self.target_angle, 360)) <= 1 for v in steer_deg)
+        if not settled:
+            self.setup_aligned_since = None
+        elif self.setup_aligned_since is None:
+            self.setup_aligned_since = tick
+        elif tick - self.setup_aligned_since >= .4:
+            self.event('ground_steer_settled', index=self.index, target_deg=self.target_angle, steer_deg=steer_deg)
+            if self.index == len(self.steps) - 1:
+                return 'done'
+            self.index += 1
+            self.setup_aligned_since = None
+            self._enter('steer_step', tick, target_deg=self.target_angle)
+        return replace(neutral, deadman=True), 0.
