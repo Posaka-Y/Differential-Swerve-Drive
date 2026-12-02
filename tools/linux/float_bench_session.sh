@@ -12,8 +12,13 @@ wheel_limit=${1:-30}
 profile=${2:-default}
 drive_tag=${3:-dffe3202}
 mode=${4:-float}
-if [[ $# -gt 4 || ! $drive_tag =~ ^[0-9a-f]{8}$ || ! $wheel_limit =~ ^(20|30|40)$ || ! $mode =~ ^(float|grounded)$ ]]; then
-    echo "Usage: $0 [20|30|40] [default|PLAN.json] [drive-tag] [float|grounded]" >&2
+body=${5:-}
+if [[ $mode == grounded && -z $body ]]; then
+    echo "grounded runs must state the body configuration as the 5th arg (e.g. 上半身なし)" >&2
+    exit 2
+fi
+if [[ $# -gt 5 || ! $drive_tag =~ ^[0-9a-f]{8}$ || ! $wheel_limit =~ ^(20|30|40)$ || ! $mode =~ ^(float|grounded)$ ]]; then
+    echo "Usage: $0 [20|30|40] [default|PLAN.json] [drive-tag] [float|grounded] [body-configuration]" >&2
     exit 2
 fi
 
@@ -23,6 +28,14 @@ ground_args=()
 [[ $mode == grounded ]] && ground_args=(--grounded-profile)
 mkdir "$run_dir/dry"
 echo "== float bench logs: $run_dir"
+polarity=$(.venv/bin/python -c 'import json,sys;print(json.dumps(json.load(open(sys.argv[1])).get("drive_polarity")))' .local/firmware/config/canable-rc-alignment.json)
+.venv/bin/python - "$run_dir/run_config.json" "$mode" "$body" "$drive_tag" "$profile" "$wheel_limit" "$polarity" <<'PY'
+import json, sys
+path, mode, body, tag, plan, cap, pol = sys.argv[1:]
+json.dump(dict(configuration=body or None, contact='grounded' if mode == 'grounded' else 'floated',
+               drive_tag=tag, plan=plan, wheel_cap_rpm=int(cap), drive_polarity=json.loads(pol)),
+          open(path, 'w'), ensure_ascii=False, indent=2)
+PY
 tools/linux/central_v2_restart.sh "$run_dir"
 sleep 2
 PYTHONPATH=tools/linux .venv/bin/python tools/linux/central_v2_dry_check.py "$run_dir/dry" --drive-tag "$drive_tag"

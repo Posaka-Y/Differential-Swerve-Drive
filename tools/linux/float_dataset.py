@@ -51,6 +51,12 @@ def steer_step(run, unit, step):
 
 
 def rows(run):
+    # run_config.json (optional, beside manual.jsonl): body configuration such as
+    # "上半身なし", contact, polarity. A run marked invalid is refused.
+    config = json.loads((run / 'run_config.json').read_text()) if (run / 'run_config.json').exists() else {}
+    if config.get('valid_for_identification') is False:
+        raise ValueError(f'{run.name}: run_config marks it invalid ({config.get("reason")})')
+    tags = {k: config[k] for k in ('configuration', 'contact', 'drive_polarity') if k in config}
     events = [json.loads(line) for line in (run / 'converted/events.jsonl').open()]
     waiting = next(e for e in events if e.get('event') == 'manual_waiting_for_options')
     steps = [e for e in events if e.get('event') == 'float_step' and e['kind'] in ('drive', 'steer')]
@@ -58,7 +64,7 @@ def rows(run):
         for unit in (1, 2, 3):
             metric = (drive_step if step['kind'] == 'drive' else steer_step)(run, unit, step)
             yield dict(run=run.name, drive_tag=waiting.get('drive_tag'), step=n, unit=unit, kind=step['kind'],
-                       target=step['rpm'] if step['kind'] == 'drive' else step['deg'], **metric)
+                       target=step['rpm'] if step['kind'] == 'drive' else step['deg'], **metric, **tags)
 
 
 def main():
@@ -74,7 +80,7 @@ def main():
                 print(f'{run.name}: already recorded')
                 continue
             data = list(rows(run))
-            f.writelines(json.dumps(r) + '\n' for r in data)
+            f.writelines(json.dumps(r, ensure_ascii=False) + '\n' for r in data)
             print(f'{run.name}: {len(data)} rows')
 
 
