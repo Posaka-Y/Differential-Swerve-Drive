@@ -42,6 +42,7 @@ function render() {
   const match = real && sim && Math.abs(real.leg_m-sim.leg_m)<1e-6 && real.wheel_rpm===sim.wheel_rpm;
   get("message").textContent = !real ? "実機ログを選ぶと差が表示されます。" :
     match ? "差は実機値からシム値を引いた値です。" : "距離または回転数が異なるため、差は表示していません。";
+  if (real?.stop_reason) get("message").textContent += " 終了理由: " + real.stop_reason;
   if (sim?.invertedLidar) get("message").textContent += " 低位置反転CADのシムです。実機ログの取付版も照合してください。";
   for (const [phase,title] of Object.entries(phases)) {
     const stages = [real,sim].map(run => run?.stages.find(s=>s.stage===phase));
@@ -87,16 +88,18 @@ for (const side of ["real","sim"]) {
 render();
 
 
-get("pull").onsubmit=async event=>{
+async function importRun(event) {
   event.preventDefault();
-  const button=event.target.querySelector("button");
-  button.disabled=true;
-  get("message").textContent="mini PC から終了済みログを取得しています…";
+  const git=event.target.id==="gitPull";
+  for (const b of get("sshPanel").querySelectorAll("button")) b.disabled=true;
+  get("message").textContent="終了済みログを取得しています…";
   try {
-    const response=await fetch("/straight/pull", {method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify(get("remoteDir").value.trim())});
+    const response=await fetch(git ? "/straight/git" : "/straight/pull", {method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(git ? Object.fromEntries(new FormData(event.target)) : get("remoteDir").value.trim())});
     if (!response.ok) throw Error(await response.text());
     runs.real=readReport(await response.json(),"real");
+    const id=response.headers.get("Content-Location")?.split("/").pop();
+    if (/^[0-9a-f]{64}$/.test(id)) history.replaceState(null,"","#"+id);
     options("real");
     render();
   } catch(error) {
@@ -105,9 +108,11 @@ get("pull").onsubmit=async event=>{
     render();
     get("message").textContent=error.message;
   } finally {
-    button.disabled=false;
+    for (const b of get("sshPanel").querySelectorAll("button")) b.disabled=false;
   }
-};
+}
+get("pull").onsubmit=importRun;
+get("gitPull").onsubmit=importRun;
 
 async function openSavedRun() {
   const id=location.hash.slice(1);

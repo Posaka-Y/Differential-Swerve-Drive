@@ -119,3 +119,40 @@ python3 simulation/workbench/evaluate_straight_sim.py tmp/straight-survey-candid
 Simの `timeline.jsonl` に `drive_mode_current_raw` を追加した。実機RC DIAGと同じく、各ユニットのモーター指令差を2で割って整数化した値。配列の順序は `wheel_rpm` および `module_targets` のユニット順。Simでは往路で最初に `command[0] > 0` になった時刻を基準にし、同じ0.5〜1.5秒窓で比較する。接地・制動を照合するときはゼロ速度指令に切り替わった時刻から静止までの位置、輪速、同電流指令も確認する。保存済みSimには輪別の電流指令がなく、新しい再実行が必要。
 
 次の接地比較は標準版で3輪の追従と方位を確認し、同じ床・荷重・始点・計画で候補版を評価する。先にID2の輪速低下と全輪電流増加を切り分ける。候補版 `e24689a1` は成果物のチェックサム確認済み。実機書込み・検証は未実施。
+
+## 12月2日以降の現地開始とログの受け渡し
+
+mini PC の運転checkoutはそのまま使い、SimSync は別worktreeに取得する。初回は運転checkoutから次を実行する。
+
+```bash
+git fetch origin codex/simsync-straight-session
+git worktree add --detach ../simsync-session FETCH_HEAD
+```
+
+開始前に現地の Codex が駆動3枚・F405の現在タグ、中央の無励磁と受信オーバーラン、LiDARの実受信と右壁位置を確認する。12月2日未明の駆動は 73b11c18、F405 は 6cdf7b4e。旧 .local/simsync/run.sh の期待タグ dffe3202 はこの駆動版と異なる。現地で計画・タグ照合を現在の構成に合わせ、20 rpm・35 cm条件と停止ガードを確認してから使う。
+
+運転checkoutの端末で、PLAN は今回の計画、WALL_M と NORMAL_DEG は現地で測り直した値、LOG_ROOT はログ専用worktree内の試行保存先に設定する。ブラウザを閉じても実機は運転端末と手元の停止操作で管理する。
+
+```bash
+SESSION=../simsync-session/simulation/workbench/straight_session.py
+python3 "$SESSION" start straight35 "$PLAN" "$WALL_M" "$NORMAL_DEG" --log-root "$LOG_ROOT"
+```
+
+開始は既設の現地ランナーによる無励磁チェック・LiDAR監視を経て、監視者が Options を操作する。○は遠隔停止、非常停止は本体で操作。終了後は現地で中央 idle・motor_en=0 を読戻す。ログの straight_end はランナーの終了理由を示す。無励磁の読戻しとは別に扱う。実機でのゲインや取付条件を変えた場合は試行メモに残す。
+
+start は現地ランナーを1回呼び、保存された試行から生ログ・計画・起動条件を取り出し、圧縮保存と評価を行う。圧縮保存先にはログがそろえばガード停止の試行も残る。終了イベントが欠ける場合は評価を中断する。収集だけやり直すには運転checkoutから次を実行する。
+
+```bash
+python3 "$SESSION" finish "$RUN" --log-root "$LOG_ROOT" --evaluator-dir tools/linux
+```
+
+**Git**　ログ用worktreeで表示された新規試行ディレクトリだけを確認して add・commit・push。シム機で `git fetch origin` 後、SimSync の「右壁基準の直動比較」で参照（例 `origin/logs/2026-12-02-straight`）とコミット内の試行ディレクトリを指定する。走行ログ用ブランチを運転checkoutへマージする必要はない。
+
+**SSH**　同じ画面の「SSHで取得して比較」に mini PC の終了済み試行ディレクトリを指定する。元の JSONL と圧縮アーカイブ両方に対応する。ブラウザの再読込みでも取得済みの評価を開ける。コマンドの場合は以下を使用する。
+
+```bash
+python3 simulation/workbench/pull_straight.py "$MINIPC" "$REMOTE_RUN"
+python3 simulation/workbench/pull_straight.py --git "$LOG_REF" "$RUN_IN_COMMIT"
+```
+
+両経路は同一の評価器・既定引数を使う。取付TFや保存原点などの専用引数で現地評価した場合は、その評価 JSON を実機欄から開く。完走時は往路・折返し・復路・静止、ガード停止時は終了理由と取得できた区間を確認する。

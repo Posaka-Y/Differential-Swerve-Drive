@@ -44,12 +44,14 @@ def execute(directory, dataset):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def reply(self, body, mime, status=200):
+    def reply(self, body, mime, status=200, location=None):
         self.send_response(status)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Frame-Options", "DENY")
+        if location:
+            self.send_header("Content-Location", location)
         self.end_headers()
         self.wfile.write(body)
 
@@ -83,28 +85,31 @@ class Handler(BaseHTTPRequestHandler):
         return parse_qs(urlsplit(self.path).query).get("dataset", ["original"])[0]
 
     def do_POST(self):
-        if urlsplit(self.path).path not in ("/experiment", "/import", "/straight/pull") or self.headers.get("Origin") != URL or self.headers.get("Host") != URL[7:]:
+        if urlsplit(self.path).path not in ("/experiment", "/import", "/straight/pull", "/straight/git") or self.headers.get("Origin") != URL or self.headers.get("Host") != URL[7:]:
             return self.send_error(403)
         if not job_lock.acquire(blocking=False):
             return self.reply(b"Experiment in progress", "text/plain", 409)
         try:
-            if self.path == "/straight/pull":
-                from pull_straight import ROOT, collect
+            if self.path in ("/straight/pull", "/straight/git"):
+                from pull_straight import ROOT, collect, collect_git
                 size = int(self.headers.get("Content-Length", 0))
                 if not 0 < size <= 4096:
                     raise ValueError("終了済み試験のフォルダを入力してください")
                 remote_dir = json.loads(self.rfile.read(size))
-                if not isinstance(remote_dir, str):
+                if self.path == "/straight/pull" and not isinstance(remote_dir, str):
                     raise ValueError("試験フォルダを指定してください")
                 config_path = STORE / "straight-ssh.json"
                 config = json.loads(config_path.read_text()) if config_path.exists() else {}
                 try:
-                    report = collect(config.get("host", "simsync-minipc"), remote_dir,
-                                     Path(config.get("evaluator_dir", ROOT / "tools/linux")), STORE / "straight")
+                    evaluator = Path(config.get("evaluator_dir", ROOT / "tools/linux"))
+                    if self.path == "/straight/git":
+                        report = collect_git(remote_dir["ref"], remote_dir["directory"], evaluator, STORE / "straight")
+                    else:
+                        report = collect(config.get("host", "simsync-minipc"), remote_dir, evaluator, STORE / "straight")
                     content = report.read_bytes()
                 except (ImportError, OSError, subprocess.SubprocessError) as error:
-                    raise ValueError(f"SSH回収または直動評価に失敗しました。{error}") from error
-                self.reply(content, "application/json")
+                    raise ValueError(f"取得・評価に失敗しました。Git は fetch 済みの参照とフォルダを確認してください。{error}") from error
+                self.reply(content, "application/json", location="/straight/result/" + report.parent.name)
                 job_lock.release()
                 return
             if self.path == "/import":
