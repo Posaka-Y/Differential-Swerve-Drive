@@ -1,0 +1,122 @@
+{
+ "log": ".local/manual-rc/20261202-225412-grounded-Rw4vmu/manual.jsonl",
+ "direction_labels": "body",
+ "units": {
+  "1": {
+   "bands": {
+    "B15-25": {
+     "n": 146,
+     "tracking": 1.17,
+     "drive_cmd": 1147.5,
+     "m1": 1182.0,
+     "m2": 1134.0
+    },
+    "F15-25": {
+     "n": 115,
+     "tracking": 1.116,
+     "drive_cmd": 1160,
+     "m1": 1204,
+     "m2": 1107
+    }
+   },
+   "steer_error_deg": {
+    "p50": 0.055,
+    "p95": 0.63,
+    "max": 3.386,
+    "moving_p95": 2.784
+   },
+   "coupling_rpm": {
+    "n": 23,
+    "p95": 13.626,
+    "max": 13.779
+   },
+   "temp_c_max": 25,
+   "period_us_max": 1000,
+   "state_rows_with_errors": 0,
+   "busoff_max": 0
+  },
+  "2": {
+   "bands": {
+    "B15-25": {
+     "n": 149,
+     "tracking": 0.361,
+     "drive_cmd": 1978,
+     "m1": 1853,
+     "m2": 2175
+    },
+    "F15-25": {
+     "n": 118,
+     "tracking": 0.213,
+     "drive_cmd": 2254.0,
+     "m1": 2128.0,
+     "m2": 2198.0
+    }
+   },
+   "steer_error_deg": {
+    "p50": 0.096,
+    "p95": 0.683,
+    "max": 2.817,
+    "moving_p95": 2.377
+   },
+   "coupling_rpm": {
+    "n": 20,
+    "p95": 8.344,
+    "max": 8.956
+   },
+   "temp_c_max": 27,
+   "period_us_max": 1000,
+   "state_rows_with_errors": 0,
+   "busoff_max": 0
+  },
+  "3": {
+   "bands": {
+    "B15-25": {
+     "n": 154,
+     "tracking": 0.854,
+     "drive_cmd": 1498.0,
+     "m1": 1601.0,
+     "m2": 1358.0
+    },
+    "F15-25": {
+     "n": 185,
+     "tracking": 0.942,
+     "drive_cmd": 1534,
+     "m1": 1530,
+     "m2": 1521
+    }
+   },
+   "steer_error_deg": {
+    "p50": 0.158,
+    "p95": 0.857,
+    "max": 4.183,
+    "moving_p95": 3.54
+   },
+   "coupling_rpm": {
+    "n": 35,
+    "p95": 16.535,
+    "max": 16.918
+   },
+   "temp_c_max": 35,
+   "period_us_max": 1000,
+   "state_rows_with_errors": 0,
+   "busoff_max": 0
+  }
+ },
+ "relative_drive_cmd": {
+  "B15-25": {
+   "1": 0.77,
+   "2": 1.32,
+   "3": 1.0
+  },
+  "F15-25": {
+   "1": 0.76,
+   "2": 1.47,
+   "3": 1.0
+  }
+ },
+ "floated_check": {
+  "body_path_m": 0.385,
+  "ok": false
+ },
+ "end_reason": "grounded body left bounds: 60 mm / 2.7 deg / 0.10 m/s"
+}

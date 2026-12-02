@@ -1,0 +1,18 @@
+{"event": "float_profile", "t": 4452.084594185, "spec": "tools/linux/float_profile_straight_steer.json", "steps": [{"kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 0.5}, {"kind": "drive", "rpm": 20.0, "deg": 0.0, "seconds": 4.0}, {"kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 2.0}, {"kind": "drive", "rpm": -20.0, "deg": 0.0, "seconds": 4.0}, {"kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 2.0}, {"kind": "steer", "rpm": 0.0, "deg": 45.0, "seconds": 2.5}, {"kind": "steer", "rpm": 0.0, "deg": 0.0, "seconds": 2.5}, {"kind": "steer", "rpm": 0.0, "deg": -45.0, "seconds": 2.5}, {"kind": "steer", "rpm": 0.0, "deg": 0.0, "seconds": 2.5}], "wheel_cap_rpm": 20.0, "t_rel": -0.00883}
+{"event": "manual_waiting_for_options", "t": 4454.607150364, "heading_profile": "pi", "top_speed": false, "wheel_cap_rpm": 20.0, "drive_tag": "73b11c18", "t_rel": 2.513726}
+{"event": "manual_power_requested", "t": 4460.714993362, "t_rel": 8.621569}
+{"event": "yaw_sign_confirmed", "sign": -1}
+{"event": "manual_armed", "t": 4462.968439888, "t_rel": 10.875016}
+{"event": "manual_steering_ready", "t": 4463.525400623, "t_rel": 11.431977}
+{"event": "float_profile_start", "t": 4463.538632377, "steps": 9, "cap_rpm": 20.0, "t_rel": 11.445208}
+{"event": "float_step", "t": 4463.538649808, "index": 0, "kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 0.5, "t_rel": 11.445226}
+{"event": "float_step", "t": 4464.045057645, "index": 1, "kind": "drive", "rpm": 20.0, "deg": 0.0, "seconds": 4.0, "t_rel": 11.951634}
+{"event": "float_step", "t": 4468.04940048, "index": 2, "kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 2.0, "t_rel": 15.955976}
+{"event": "float_step", "t": 4470.056797448, "index": 3, "kind": "drive", "rpm": -20.0, "deg": 0.0, "seconds": 4.0, "t_rel": 17.963373}
+{"event": "float_step", "t": 4474.059406009, "index": 4, "kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 2.0, "t_rel": 21.965982}
+{"event": "float_step", "t": 4476.073396969, "index": 5, "kind": "steer", "rpm": 0.0, "deg": 45.0, "seconds": 2.5, "t_rel": 23.979973}
+{"event": "float_step", "t": 4478.575935531, "index": 6, "kind": "steer", "rpm": 0.0, "deg": 0.0, "seconds": 2.5, "t_rel": 26.482511}
+{"event": "float_step", "t": 4481.076139905, "index": 7, "kind": "steer", "rpm": 0.0, "deg": -45.0, "seconds": 2.5, "t_rel": 28.982716}
+{"event": "float_step", "t": 4483.581842032, "index": 8, "kind": "steer", "rpm": 0.0, "deg": 0.0, "seconds": 2.5, "t_rel": 31.488418}
+{"event": "float_profile_done", "t": 4486.091347478, "t_rel": 33.997923}
+{"event": "manual_end", "t": 4486.091363206, "reason": "float profile completed", "t_rel": 33.997939}

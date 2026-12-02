@@ -1,0 +1,10 @@
+{"event": "float_profile", "t": 4291.347486617, "spec": ".local/simsync/plans/ground-hold-straight.json", "steps": [{"kind": "steer", "rpm": 0.0, "deg": 0.0, "seconds": 20.0}], "wheel_cap_rpm": 20.0, "t_rel": -0.005641}
+{"event": "manual_waiting_for_options", "t": 4293.867212698, "heading_profile": "pi", "top_speed": false, "wheel_cap_rpm": 20.0, "drive_tag": "73b11c18", "t_rel": 2.514085}
+{"event": "manual_power_requested", "t": 4300.272910868, "t_rel": 8.919783}
+{"event": "yaw_sign_confirmed", "sign": -1}
+{"event": "manual_armed", "t": 4302.453974511, "t_rel": 11.100847}
+{"event": "manual_steering_ready", "t": 4303.353972906, "t_rel": 12.000846}
+{"event": "float_profile_start", "t": 4303.366545704, "steps": 1, "cap_rpm": 20.0, "t_rel": 12.013418}
+{"event": "float_step", "t": 4303.366563385, "index": 0, "kind": "steer", "rpm": 0.0, "deg": 0.0, "seconds": 20.0, "t_rel": 12.013436}
+{"event": "float_profile_done", "t": 4323.370477035, "t_rel": 32.01735}
+{"event": "manual_end", "t": 4323.370515484, "reason": "float profile completed", "t_rel": 32.017388}

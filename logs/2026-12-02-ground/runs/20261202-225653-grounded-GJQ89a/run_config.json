@@ -1,0 +1,14 @@
+{
+  "configuration": "上半身なし",
+  "contact": "grounded",
+  "drive_tag": "73b11c18",
+  "plan": "tools/linux/float_profile_straight_steer.json",
+  "wheel_cap_rpm": 20,
+  "drive_polarity": {
+    "1": -1,
+    "2": -1,
+    "3": 1
+  },
+  "valid_for_identification": false,
+  "reason": "ID2 wheel physically rolled backward (polarity wrong); fixed before the next run"
+}

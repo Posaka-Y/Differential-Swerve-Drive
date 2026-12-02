@@ -1,0 +1,122 @@
+{
+ "log": ".local/manual-rc/20261202-230532-grounded-90sVFg/manual.jsonl",
+ "direction_labels": "body",
+ "units": {
+  "1": {
+   "bands": {
+    "B15-25": {
+     "n": 185,
+     "tracking": 1.152,
+     "drive_cmd": 512,
+     "m1": 526,
+     "m2": 505
+    },
+    "F15-25": {
+     "n": 186,
+     "tracking": 1.139,
+     "drive_cmd": 233.0,
+     "m1": 226.0,
+     "m2": 225.0
+    }
+   },
+   "steer_error_deg": {
+    "p50": 0.249,
+    "p95": 2.398,
+    "max": 11.391,
+    "moving_p95": 11.237
+   },
+   "coupling_rpm": {
+    "n": 103,
+    "p95": 8.803,
+    "max": 11.33
+   },
+   "temp_c_max": 36,
+   "period_us_max": 1000,
+   "state_rows_with_errors": 0,
+   "busoff_max": 0
+  },
+  "2": {
+   "bands": {
+    "B15-25": {
+     "n": 186,
+     "tracking": 1.056,
+     "drive_cmd": 315.0,
+     "m1": 301.0,
+     "m2": 321.0
+    },
+    "F15-25": {
+     "n": 184,
+     "tracking": 1.095,
+     "drive_cmd": 585.0,
+     "m1": 583.0,
+     "m2": 594.0
+    }
+   },
+   "steer_error_deg": {
+    "p50": 0.147,
+    "p95": 2.105,
+    "max": 11.298,
+    "moving_p95": 10.287
+   },
+   "coupling_rpm": {
+    "n": 103,
+    "p95": 6.736,
+    "max": 11.1
+   },
+   "temp_c_max": 25,
+   "period_us_max": 1000,
+   "state_rows_with_errors": 0,
+   "busoff_max": 0
+  },
+  "3": {
+   "bands": {
+    "B15-25": {
+     "n": 187,
+     "tracking": 1.083,
+     "drive_cmd": 650,
+     "m1": 683,
+     "m2": 599
+    },
+    "F15-25": {
+     "n": 185,
+     "tracking": 1.091,
+     "drive_cmd": 380,
+     "m1": 375,
+     "m2": 368
+    }
+   },
+   "steer_error_deg": {
+    "p50": 0.176,
+    "p95": 2.193,
+    "max": 10.664,
+    "moving_p95": 9.765
+   },
+   "coupling_rpm": {
+    "n": 106,
+    "p95": 7.043,
+    "max": 11.483
+   },
+   "temp_c_max": 28,
+   "period_us_max": 1000,
+   "state_rows_with_errors": 0,
+   "busoff_max": 0
+  }
+ },
+ "relative_drive_cmd": {
+  "B15-25": {
+   "1": 1.0,
+   "2": 0.62,
+   "3": 1.27
+  },
+  "F15-25": {
+   "1": 0.61,
+   "2": 1.54,
+   "3": 1.0
+  }
+ },
+ "floated_check": {
+  "body_path_m": 0.6272,
+  "ok": false
+ },
+ "end_reason": "float profile completed"
+}

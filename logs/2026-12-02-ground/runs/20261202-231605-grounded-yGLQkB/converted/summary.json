@@ -1,0 +1,635 @@
+{
+ "format": "dsd-runlog/1",
+ "manifest": "manifest.json",
+ "run": {
+  "duration_s": 33.29,
+  "units": [
+   1,
+   2,
+   3
+  ],
+  "notes": [],
+  "channels": {
+   "commit": {
+    "rows": 1733,
+    "rate_hz": 75.1,
+    "nyquist_hz": 37.55,
+    "max_gap_s": 0.0192
+   },
+   "input": {
+    "rows": 1733,
+    "rate_hz": 74.09,
+    "nyquist_hz": 37.05,
+    "max_gap_s": 0.0167
+   },
+   "odom_pose": {
+    "rows": 3318,
+    "rate_hz": 79.12,
+    "nyquist_hz": 39.56,
+    "max_gap_s": 0.0406
+   },
+   "u1_cmd": {
+    "rows": 1733,
+    "rate_hz": 75.1,
+    "nyquist_hz": 37.55,
+    "max_gap_s": 0.0192
+   },
+   "u1_diag": {
+    "rows": 334,
+    "rate_hz": 10.12,
+    "nyquist_hz": 5.06,
+    "max_gap_s": 0.1125
+   },
+   "u1_health": {
+    "rows": 334,
+    "rate_hz": 10.1,
+    "nyquist_hz": 5.05,
+    "max_gap_s": 0.1125
+   },
+   "u1_state": {
+    "rows": 1641,
+    "rate_hz": 51.79,
+    "nyquist_hz": 25.9,
+    "max_gap_s": 0.0751
+   },
+   "u2_cmd": {
+    "rows": 1733,
+    "rate_hz": 75.1,
+    "nyquist_hz": 37.55,
+    "max_gap_s": 0.0192
+   },
+   "u2_diag": {
+    "rows": 331,
+    "rate_hz": 10.05,
+    "nyquist_hz": 5.03,
+    "max_gap_s": 0.205
+   },
+   "u2_health": {
+    "rows": 331,
+    "rate_hz": 10.05,
+    "nyquist_hz": 5.03,
+    "max_gap_s": 0.205
+   },
+   "u2_state": {
+    "rows": 1629,
+    "rate_hz": 51.43,
+    "nyquist_hz": 25.71,
+    "max_gap_s": 0.1725
+   },
+   "u3_cmd": {
+    "rows": 1733,
+    "rate_hz": 75.1,
+    "nyquist_hz": 37.55,
+    "max_gap_s": 0.0192
+   },
+   "u3_diag": {
+    "rows": 332,
+    "rate_hz": 10.09,
+    "nyquist_hz": 5.04,
+    "max_gap_s": 0.205
+   },
+   "u3_health": {
+    "rows": 332,
+    "rate_hz": 10.09,
+    "nyquist_hz": 5.05,
+    "max_gap_s": 0.205
+   },
+   "u3_state": {
+    "rows": 1629,
+    "rate_hz": 54.15,
+    "nyquist_hz": 27.07,
+    "max_gap_s": 0.1728
+   },
+   "yaw_fb": {
+    "rows": 1733,
+    "rate_hz": 74.09,
+    "nyquist_hz": 37.05,
+    "max_gap_s": 0.0167
+   }
+  },
+  "events": [
+   {
+    "t": -0.006558,
+    "event": "float_profile",
+    "spec": "tools/linux/float_profile_straight_steer.json",
+    "steps": [
+     {
+      "kind": "rest",
+      "rpm": 0.0,
+      "deg": 0.0,
+      "seconds": 0.5
+     },
+     {
+      "kind": "drive",
+      "rpm": 20.0,
+      "deg": 0.0,
+      "seconds": 4.0
+     },
+     {
+      "kind": "rest",
+      "rpm": 0.0,
+      "deg": 0.0,
+      "seconds": 2.0
+     },
+     {
+      "kind": "drive",
+      "rpm": -20.0,
+      "deg": 0.0,
+      "seconds": 4.0
+     },
+     {
+      "kind": "rest",
+      "rpm": 0.0,
+      "deg": 0.0,
+      "seconds": 2.0
+     },
+     {
+      "kind": "steer",
+      "rpm": 0.0,
+      "deg": 45.0,
+      "seconds": 2.5
+     },
+     {
+      "kind": "steer",
+      "rpm": 0.0,
+      "deg": 0.0,
+      "seconds": 2.5
+     },
+     {
+      "kind": "steer",
+      "rpm": 0.0,
+      "deg": -45.0,
+      "seconds": 2.5
+     },
+     {
+      "kind": "steer",
+      "rpm": 0.0,
+      "deg": 0.0,
+      "seconds": 2.5
+     }
+    ],
+    "wheel_cap_rpm": 20.0
+   },
+   {
+    "t": 2.520007,
+    "event": "manual_waiting_for_options",
+    "heading_profile": "pi",
+    "top_speed": false,
+    "wheel_cap_rpm": 20.0,
+    "drive_tag": "73b11c18"
+   },
+   {
+    "t": 7.967465,
+    "event": "manual_power_requested"
+   },
+   {
+    "t": null,
+    "event": "yaw_sign_confirmed",
+    "sign": -1
+   },
+   {
+    "t": 10.152348,
+    "event": "manual_armed"
+   },
+   {
+    "t": 10.715583,
+    "event": "manual_steering_ready"
+   },
+   {
+    "t": 10.728967,
+    "event": "float_profile_start",
+    "steps": 9,
+    "cap_rpm": 20.0
+   },
+   {
+    "t": 10.728985,
+    "event": "float_step",
+    "index": 0,
+    "kind": "rest",
+    "rpm": 0.0,
+    "deg": 0.0,
+    "seconds": 0.5
+   },
+   {
+    "t": 11.232268,
+    "event": "float_step",
+    "index": 1,
+    "kind": "drive",
+    "rpm": 20.0,
+    "deg": 0.0,
+    "seconds": 4.0
+   },
+   {
+    "t": 15.233717,
+    "event": "float_step",
+    "index": 2,
+    "kind": "rest",
+    "rpm": 0.0,
+    "deg": 0.0,
+    "seconds": 2.0
+   },
+   {
+    "t": 17.247171,
+    "event": "float_step",
+    "index": 3,
+    "kind": "drive",
+    "rpm": -20.0,
+    "deg": 0.0,
+    "seconds": 4.0
+   },
+   {
+    "t": 21.248421,
+    "event": "float_step",
+    "index": 4,
+    "kind": "rest",
+    "rpm": 0.0,
+    "deg": 0.0,
+    "seconds": 2.0
+   },
+   {
+    "t": 23.260856,
+    "event": "float_step",
+    "index": 5,
+    "kind": "steer",
+    "rpm": 0.0,
+    "deg": 45.0,
+    "seconds": 2.5
+   },
+   {
+    "t": 25.772894,
+    "event": "float_step",
+    "index": 6,
+    "kind": "steer",
+    "rpm": 0.0,
+    "deg": 0.0,
+    "seconds": 2.5
+   },
+   {
+    "t": 28.282831,
+    "event": "float_step",
+    "index": 7,
+    "kind": "steer",
+    "rpm": 0.0,
+    "deg": -45.0,
+    "seconds": 2.5
+   },
+   {
+    "t": 30.784736,
+    "event": "float_step",
+    "index": 8,
+    "kind": "steer",
+    "rpm": 0.0,
+    "deg": 0.0,
+    "seconds": 2.5
+   },
+   {
+    "t": 33.292923,
+    "event": "float_profile_done"
+   },
+   {
+    "t": 33.292964,
+    "event": "manual_end",
+    "reason": "float profile completed"
+   }
+  ],
+  "unknown_frames": {
+   "rx 0x403": 329,
+   "rx 0x421": 338,
+   "rx 0x401": 330,
+   "rx 0x422": 335,
+   "rx 0x402": 329,
+   "rx 0x423": 336,
+   "tx 0x411": 1,
+   "tx 0x412": 1,
+   "tx 0x413": 1,
+   "tx 0x431": 1,
+   "tx 0x432": 1,
+   "tx 0x433": 1,
+   "tx 0x681": 1,
+   "tx 0x682": 1,
+   "tx 0x683": 1
+  }
+ },
+ "segments": [
+  {
+   "t0": 11.23,
+   "t1": 15.25,
+   "duration_s": 4.01,
+   "units": {
+    "1": {
+     "wheel": {
+      "cmd_mean_rpm": 19.51,
+      "error_median_rpm": 3.43,
+      "error_abs_p95_rpm": 10.35,
+      "ripple_std_rpm": 4.78,
+      "ripple_peak": [
+       0.75,
+       0.46,
+       30.44
+      ]
+     },
+     "steer": {
+      "error_abs_p95_deg": 0.23,
+      "rate_std_dps": 6.53,
+      "rate_peak": [
+       0.25,
+       0.36,
+       30.44
+      ],
+      "cmd_rate_std_dps": 1.04,
+      "cmd_rate_peak": [
+       0.25,
+       1.0,
+       37.12
+      ]
+     },
+     "drive_load": {
+      "samples": 40,
+      "rolling_samples": 40,
+      "target_median_rpm": 19.59,
+      "measured_median_rpm": 21.7,
+      "tracking_median": 1.107,
+      "drive_cmd_abs_median_raw": 372.0,
+      "drive_cmd_per_measured_rpm_median_raw": 16.92
+     },
+     "current": {
+      "cmd_peak_p95_raw": 715.0,
+      "limit_fraction": 0.0,
+      "drive_integral_abs_p95_raw": 240.0,
+      "samples": 40
+     }
+    },
+    "2": {
+     "wheel": {
+      "cmd_mean_rpm": -20.22,
+      "error_median_rpm": -2.43,
+      "error_abs_p95_rpm": 8.78,
+      "ripple_std_rpm": 4.73,
+      "ripple_peak": [
+       0.75,
+       0.76,
+       20.99
+      ]
+     },
+     "steer": {
+      "error_abs_p95_deg": 0.24,
+      "rate_std_dps": 4.37,
+      "rate_peak": [
+       11.75,
+       0.27,
+       20.99
+      ],
+      "cmd_rate_std_dps": 0.57,
+      "cmd_rate_peak": [
+       0.25,
+       1.0,
+       37.12
+      ]
+     },
+     "drive_load": {
+      "samples": 40,
+      "rolling_samples": 39,
+      "target_median_rpm": -20.41,
+      "measured_median_rpm": -23.16,
+      "tracking_median": 1.141,
+      "drive_cmd_abs_median_raw": 436.0,
+      "drive_cmd_per_measured_rpm_median_raw": 18.64
+     },
+     "current": {
+      "cmd_peak_p95_raw": 912.0,
+      "limit_fraction": 0.0,
+      "drive_integral_abs_p95_raw": 286.0,
+      "samples": 40
+     }
+    },
+    "3": {
+     "wheel": {
+      "cmd_mean_rpm": 19.87,
+      "error_median_rpm": 2.73,
+      "error_abs_p95_rpm": 10.16,
+      "ripple_std_rpm": 4.27,
+      "ripple_peak": [
+       0.75,
+       0.51,
+       21.69
+      ]
+     },
+     "steer": {
+      "error_abs_p95_deg": 0.22,
+      "rate_std_dps": 5.9,
+      "rate_peak": [
+       15.29,
+       0.19,
+       21.69
+      ],
+      "cmd_rate_std_dps": 1.07,
+      "cmd_rate_peak": [
+       0.25,
+       1.0,
+       37.12
+      ]
+     },
+     "drive_load": {
+      "samples": 40,
+      "rolling_samples": 40,
+      "target_median_rpm": 20.01,
+      "measured_median_rpm": 23.54,
+      "tracking_median": 1.177,
+      "drive_cmd_abs_median_raw": 289.5,
+      "drive_cmd_per_measured_rpm_median_raw": 12.41
+     },
+     "current": {
+      "cmd_peak_p95_raw": 628.0,
+      "limit_fraction": 0.0,
+      "drive_integral_abs_p95_raw": 142.0,
+      "samples": 40
+     }
+    }
+   },
+   "mode": "parallel",
+   "body": {
+    "dx_mm": 313.5,
+    "dy_mm": -0.6,
+    "dyaw_deg": 0.09,
+    "yaw_rate_std_dps": 0.365,
+    "yaw_rate_peak": [
+     0.75,
+     0.72,
+     38.72
+    ]
+   },
+   "yaw_hold": {
+    "active_fraction": 0.993,
+    "error_abs_p95_deg": 0.404,
+    "applied_abs_max_rpm": 0.61,
+    "at_max_fraction": 0.094
+   }
+  },
+  {
+   "t0": 17.25,
+   "t1": 21.26,
+   "duration_s": 4.01,
+   "units": {
+    "1": {
+     "wheel": {
+      "cmd_mean_rpm": -19.6,
+      "error_median_rpm": -2.67,
+      "error_abs_p95_rpm": 10.5,
+      "ripple_std_rpm": 4.31,
+      "ripple_peak": [
+       0.25,
+       0.35,
+       30.45
+      ]
+     },
+     "steer": {
+      "error_abs_p95_deg": 0.47,
+      "rate_std_dps": 8.56,
+      "rate_peak": [
+       0.5,
+       1.0,
+       30.45
+      ],
+      "cmd_rate_std_dps": 0.75,
+      "cmd_rate_peak": [
+       0.25,
+       1.0,
+       37.87
+      ]
+     },
+     "drive_load": {
+      "samples": 40,
+      "rolling_samples": 40,
+      "target_median_rpm": -19.73,
+      "measured_median_rpm": -21.63,
+      "tracking_median": 1.095,
+      "drive_cmd_abs_median_raw": 224.0,
+      "drive_cmd_per_measured_rpm_median_raw": 9.47
+     },
+     "current": {
+      "cmd_peak_p95_raw": 528.0,
+      "limit_fraction": 0.0,
+      "drive_integral_abs_p95_raw": 142.0,
+      "samples": 40
+     }
+    },
+    "2": {
+     "wheel": {
+      "cmd_mean_rpm": 20.13,
+      "error_median_rpm": 2.02,
+      "error_abs_p95_rpm": 8.11,
+      "ripple_std_rpm": 3.74,
+      "ripple_peak": [
+       0.5,
+       0.27,
+       29.99
+      ]
+     },
+     "steer": {
+      "error_abs_p95_deg": 0.18,
+      "rate_std_dps": 4.78,
+      "rate_peak": [
+       1.5,
+       0.15,
+       29.99
+      ],
+      "cmd_rate_std_dps": 0.71,
+      "cmd_rate_peak": [
+       0.25,
+       1.0,
+       37.87
+      ]
+     },
+     "drive_load": {
+      "samples": 40,
+      "rolling_samples": 40,
+      "target_median_rpm": 20.27,
+      "measured_median_rpm": 22.2,
+      "tracking_median": 1.089,
+      "drive_cmd_abs_median_raw": 207.5,
+      "drive_cmd_per_measured_rpm_median_raw": 9.66
+     },
+     "current": {
+      "cmd_peak_p95_raw": 441.0,
+      "limit_fraction": 0.0,
+      "drive_integral_abs_p95_raw": 147.0,
+      "samples": 40
+     }
+    },
+    "3": {
+     "wheel": {
+      "cmd_mean_rpm": -19.87,
+      "error_median_rpm": -1.82,
+      "error_abs_p95_rpm": 10.0,
+      "ripple_std_rpm": 4.38,
+      "ripple_peak": [
+       0.25,
+       0.19,
+       30.84
+      ]
+     },
+     "steer": {
+      "error_abs_p95_deg": 0.13,
+      "rate_std_dps": 5.06,
+      "rate_peak": [
+       0.25,
+       0.28,
+       30.84
+      ],
+      "cmd_rate_std_dps": 1.44,
+      "cmd_rate_peak": [
+       0.25,
+       1.0,
+       37.87
+      ]
+     },
+     "drive_load": {
+      "samples": 40,
+      "rolling_samples": 40,
+      "target_median_rpm": -20.0,
+      "measured_median_rpm": -21.63,
+      "tracking_median": 1.081,
+      "drive_cmd_abs_median_raw": 397.5,
+      "drive_cmd_per_measured_rpm_median_raw": 17.48
+     },
+     "current": {
+      "cmd_peak_p95_raw": 663.0,
+      "limit_fraction": 0.0,
+      "drive_integral_abs_p95_raw": 227.0,
+      "samples": 40
+     }
+    }
+   },
+   "mode": "parallel",
+   "body": {
+    "dx_mm": -306.1,
+    "dy_mm": -0.7,
+    "dyaw_deg": -0.19,
+    "yaw_rate_std_dps": 0.42,
+    "yaw_rate_peak": [
+     0.25,
+     1.0,
+     37.86
+    ]
+   },
+   "yaw_hold": {
+    "active_fraction": 0.993,
+    "error_abs_p95_deg": 0.411,
+    "applied_abs_max_rpm": 0.77,
+    "at_max_fraction": 0.07
+   }
+  }
+ ],
+ "warnings": [],
+ "how_to_read": {
+  "peak": "[Hz, variance share, nyquist Hz]; share<0.3 = no clear oscillation; near nyquist = maybe aliased",
+  "wire": "steer_deg/wheel_rpm are per-unit wire values (unit frame, unit wheel sign); cmd vs state comparable directly",
+  "drive_load": "DIAG drive mode current command in raw units paired with measured wheel speed and applied trajectory. The per-rpm median uses samples with at least 5 rpm of measured speed.",
+  "cmd_rate_vs_rate": "oscillation in cmd_rate (host-generated) vs only in rate (unit servo / mechanics)",
+  "lidar": "per wall: still-window medians before/after the segment. delta_d = change of perpendicular distance (- = moved toward the wall), dyaw = -change of wall normal (independent of ODOM and mount), delta_s_min/max = moves of the two supported wall ends (a real wall end moves by -travel). odom_predicted_* need lidar.mount_yaw_deg in the manifest."
+ },
+ "how_to_query": [
+  "python3 tools/linux/runlog.py query .local/manual-rc/20261202-231605-grounded-yGLQkB/converted u1_state --cols t,steer_rate_dps,wheel_rpm --t0 11.23 --t1 13.23 --max-rows 200",
+  "python3 tools/linux/runlog.py query .local/manual-rc/20261202-231605-grounded-yGLQkB/converted yaw_fb --agg --max-rows 100"
+ ]
+}

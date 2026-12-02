@@ -1,0 +1,90 @@
+{
+ "log": ".local/manual-rc/20261202-225653-grounded-GJQ89a/manual.jsonl",
+ "direction_labels": "body",
+ "units": {
+  "1": {
+   "bands": {
+    "B15-25": {
+     "n": 130,
+     "tracking": 1.202,
+     "drive_cmd": 1199.0,
+     "m1": 1259.0,
+     "m2": 1186.0
+    }
+   },
+   "steer_error_deg": {
+    "p50": 0.128,
+    "p95": 0.526,
+    "max": 3.287,
+    "moving_p95": 3.287
+   },
+   "coupling_rpm": {
+    "n": 13,
+    "p95": 5.588,
+    "max": 5.588
+   },
+   "temp_c_max": 25,
+   "period_us_max": 1000,
+   "state_rows_with_errors": 0,
+   "busoff_max": 0
+  },
+  "2": {
+   "bands": {
+    "B15-25": {
+     "n": 136,
+     "tracking": 0.134,
+     "drive_cmd": 2249.0,
+     "m1": 2098.0,
+     "m2": 2495.0
+    }
+   },
+   "steer_error_deg": {
+    "p50": 0.175,
+    "p95": 0.622,
+    "max": 2.723,
+    "moving_p95": 2.723
+   },
+   "coupling_rpm": {
+    "n": 11,
+    "p95": 7.502,
+    "max": 7.502
+   },
+   "temp_c_max": 43,
+   "period_us_max": 1000,
+   "state_rows_with_errors": 0,
+   "busoff_max": 0
+  },
+  "3": {
+   "bands": {
+    "F15-25": {
+     "n": 174,
+     "tracking": 0.988,
+     "drive_cmd": 1503.0,
+     "m1": 1619.0,
+     "m2": 1485.0
+    }
+   },
+   "steer_error_deg": {
+    "p50": 0.142,
+    "p95": 0.728,
+    "max": 4.682,
+    "moving_p95": 4.426
+   },
+   "coupling_rpm": {
+    "n": 13,
+    "p95": 5.894,
+    "max": 5.894
+   },
+   "temp_c_max": 23,
+   "period_us_max": 1000,
+   "state_rows_with_errors": 0,
+   "busoff_max": 0
+  }
+ },
+ "relative_drive_cmd": {},
+ "floated_check": {
+  "body_path_m": 0.1973,
+  "ok": false
+ },
+ "end_reason": "grounded body left bounds: 195 mm / 10.0 deg / 0.06 m/s"
+}

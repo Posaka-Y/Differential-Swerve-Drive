@@ -1,0 +1,209 @@
+{
+ "format": "dsd-runlog/1",
+ "manifest": "manifest.json",
+ "run": {
+  "duration_s": 32.01,
+  "units": [
+   1,
+   2,
+   3
+  ],
+  "notes": [],
+  "channels": {
+   "commit": {
+    "rows": 1570,
+    "rate_hz": 74.45,
+    "nyquist_hz": 37.22,
+    "max_gap_s": 0.0203
+   },
+   "input": {
+    "rows": 1570,
+    "rate_hz": 74.39,
+    "nyquist_hz": 37.19,
+    "max_gap_s": 0.0192
+   },
+   "odom_pose": {
+    "rows": 3198,
+    "rate_hz": 77.2,
+    "nyquist_hz": 38.6,
+    "max_gap_s": 0.0285
+   },
+   "u1_cmd": {
+    "rows": 1570,
+    "rate_hz": 74.45,
+    "nyquist_hz": 37.22,
+    "max_gap_s": 0.0203
+   },
+   "u1_diag": {
+    "rows": 320,
+    "rate_hz": 10.03,
+    "nyquist_hz": 5.01,
+    "max_gap_s": 0.1988
+   },
+   "u1_health": {
+    "rows": 320,
+    "rate_hz": 10.03,
+    "nyquist_hz": 5.02,
+    "max_gap_s": 0.1987
+   },
+   "u1_state": {
+    "rows": 1571,
+    "rate_hz": 51.03,
+    "nyquist_hz": 25.51,
+    "max_gap_s": 0.1671
+   },
+   "u2_cmd": {
+    "rows": 1570,
+    "rate_hz": 74.45,
+    "nyquist_hz": 37.22,
+    "max_gap_s": 0.0203
+   },
+   "u2_diag": {
+    "rows": 318,
+    "rate_hz": 9.99,
+    "nyquist_hz": 4.99,
+    "max_gap_s": 0.2955
+   },
+   "u2_health": {
+    "rows": 319,
+    "rate_hz": 9.99,
+    "nyquist_hz": 5.0,
+    "max_gap_s": 0.2955
+   },
+   "u2_state": {
+    "rows": 1564,
+    "rate_hz": 51.5,
+    "nyquist_hz": 25.75,
+    "max_gap_s": 0.2536
+   },
+   "u3_cmd": {
+    "rows": 1570,
+    "rate_hz": 74.45,
+    "nyquist_hz": 37.22,
+    "max_gap_s": 0.0203
+   },
+   "u3_diag": {
+    "rows": 318,
+    "rate_hz": 10.03,
+    "nyquist_hz": 5.02,
+    "max_gap_s": 0.3236
+   },
+   "u3_health": {
+    "rows": 318,
+    "rate_hz": 10.03,
+    "nyquist_hz": 5.02,
+    "max_gap_s": 0.3231
+   },
+   "u3_state": {
+    "rows": 1564,
+    "rate_hz": 51.44,
+    "nyquist_hz": 25.72,
+    "max_gap_s": 0.2539
+   },
+   "yaw_fb": {
+    "rows": 1570,
+    "rate_hz": 74.39,
+    "nyquist_hz": 37.19,
+    "max_gap_s": 0.0192
+   }
+  },
+  "events": [
+   {
+    "t": -0.005641,
+    "event": "float_profile",
+    "spec": ".local/simsync/plans/ground-hold-straight.json",
+    "steps": [
+     {
+      "kind": "steer",
+      "rpm": 0.0,
+      "deg": 0.0,
+      "seconds": 20.0
+     }
+    ],
+    "wheel_cap_rpm": 20.0
+   },
+   {
+    "t": 2.514085,
+    "event": "manual_waiting_for_options",
+    "heading_profile": "pi",
+    "top_speed": false,
+    "wheel_cap_rpm": 20.0,
+    "drive_tag": "73b11c18"
+   },
+   {
+    "t": 8.919783,
+    "event": "manual_power_requested"
+   },
+   {
+    "t": null,
+    "event": "yaw_sign_confirmed",
+    "sign": -1
+   },
+   {
+    "t": 11.100847,
+    "event": "manual_armed"
+   },
+   {
+    "t": 12.000846,
+    "event": "manual_steering_ready"
+   },
+   {
+    "t": 12.013418,
+    "event": "float_profile_start",
+    "steps": 1,
+    "cap_rpm": 20.0
+   },
+   {
+    "t": 12.013436,
+    "event": "float_step",
+    "index": 0,
+    "kind": "steer",
+    "rpm": 0.0,
+    "deg": 0.0,
+    "seconds": 20.0
+   },
+   {
+    "t": 32.01735,
+    "event": "float_profile_done"
+   },
+   {
+    "t": 32.017388,
+    "event": "manual_end",
+    "reason": "float profile completed"
+   }
+  ],
+  "unknown_frames": {
+   "rx 0x402": 310,
+   "rx 0x403": 308,
+   "rx 0x421": 324,
+   "rx 0x401": 312,
+   "rx 0x422": 322,
+   "rx 0x423": 322,
+   "tx 0x411": 1,
+   "tx 0x412": 1,
+   "tx 0x413": 1,
+   "tx 0x431": 1,
+   "tx 0x432": 1,
+   "tx 0x433": 1,
+   "tx 0x681": 1,
+   "tx 0x682": 1,
+   "tx 0x683": 1
+  }
+ },
+ "segments": [],
+ "warnings": [
+  "u2_state: max gap 0.2536s (median 0.0194s)",
+  "u3_state: max gap 0.2539s (median 0.0194s)"
+ ],
+ "how_to_read": {
+  "peak": "[Hz, variance share, nyquist Hz]; share<0.3 = no clear oscillation; near nyquist = maybe aliased",
+  "wire": "steer_deg/wheel_rpm are per-unit wire values (unit frame, unit wheel sign); cmd vs state comparable directly",
+  "drive_load": "DIAG drive mode current command in raw units paired with measured wheel speed and applied trajectory. The per-rpm median uses samples with at least 5 rpm of measured speed.",
+  "cmd_rate_vs_rate": "oscillation in cmd_rate (host-generated) vs only in rate (unit servo / mechanics)",
+  "lidar": "per wall: still-window medians before/after the segment. delta_d = change of perpendicular distance (- = moved toward the wall), dyaw = -change of wall normal (independent of ODOM and mount), delta_s_min/max = moves of the two supported wall ends (a real wall end moves by -travel). odom_predicted_* need lidar.mount_yaw_deg in the manifest."
+ },
+ "how_to_query": [
+  "python3 tools/linux/runlog.py query .local/manual-rc/20261202-232022-grounded-ITgJUj/converted u1_state --cols t,steer_rate_dps,wheel_rpm --t0 0 --t1 2 --max-rows 200",
+  "python3 tools/linux/runlog.py query .local/manual-rc/20261202-232022-grounded-ITgJUj/converted yaw_fb --agg --max-rows 100"
+ ]
+}
