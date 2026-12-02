@@ -1,6 +1,6 @@
 """Automatic straight round trips with parameter changes and collision guards.
 
-Used by canable_rc.py --auto-plan (Central V2 straight roundtrip mode). The
+Used by drive_rc.py --auto-plan (Central V2 straight roundtrip mode). The
 human starts excitation with Options and supervises; DualSense Circle (remote)
 and the hardware E-stop stop everything. This module only *synthesizes* the
 operator's R1 + right stick for each leg and raises GuardStop on any doubt; the

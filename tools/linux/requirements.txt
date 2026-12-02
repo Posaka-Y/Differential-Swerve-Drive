@@ -1,3 +1,4 @@
 # mini PC DualSense input and USB monitor tools.
 evdev==1.9.2
 pyserial==3.5
+python-can==4.6.1

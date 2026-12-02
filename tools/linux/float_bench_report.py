@@ -250,7 +250,7 @@ def main(argv=None):
     p.add_argument('log', help='runner JSONL (manual.jsonl / drive.jsonl)')
     p.add_argument('--json', help='write the full result here (never overwritten)')
     p.add_argument('--alignment', default=str(DEFAULT_ALIGNMENT),
-                   help='runner alignment JSON with front_wheel_sign (same default as canable_rc.py)')
+                   help='runner alignment JSON with front_wheel_sign (same default as drive_rc.py)')
     a = p.parse_args(argv)
     result = analyze(a.log, wheel_signs(a.alignment))
     print_report(result)

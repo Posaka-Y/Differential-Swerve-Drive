@@ -74,7 +74,7 @@ def odometry(stamp_ns, x, y, yaw, vx, vy, rate):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("input", type=Path, help="JSONL from odom_capture.py or canable_rc.py")
+    parser.add_argument("input", type=Path, help="JSONL from odom_capture.py or drive_rc.py")
     parser.add_argument("output", type=Path, help="New bag directory")
     args = parser.parse_args()
     try:

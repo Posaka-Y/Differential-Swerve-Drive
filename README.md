@@ -2,23 +2,23 @@
 
 差動ステアユニット3基で構成する移動機構の、機構・制御・基板・ファームウェアをまとめた開発リポジトリです。
 
-各ユニットはM3508+C620を2組とAMT222A-Vを持ち、ユニット内で差動の操舵・駆動制御を完結します。中央Teensy 4.1が3ユニットを協調制御し、mini PCはUSB-CDC経由でGUI・ログ・キャリブレーション操作を担います。
+各ユニットはM3508+C620を2組とAMT222A-Vを持ち、ユニット内で差動の操舵・駆動制御を完結します。現行のRCではmini PCがDualSense入力から各輪の軌道を計算します。中央V2（STM32G474）がUSB-CDCで軌道を受け、駆動CANへ中継し、モーター電源の許可を管理します。
 
 ## 現在の構成
 
 ```text
-mini PC (GUI / log)
+DualSense → mini PC (操作・軌道生成・ログ)
   | USB-CDC
-Teensy 4.1 (中央制御・安全I/O)
-  |-- CAN3: 差動ステアユニット x3
+中央V2 STM32G474 (USB/CAN中継・安全I/O)
+  |-- J301 駆動CAN: 差動ステアユニット x3
   |     `-- STM32G474RET6 + C620 x2 + M3508 x2 + AMT222A-V
   |
-  `-- CAN1: オドメトリ/IMUノード (unitId=4)
+  `-- J401 センサーCAN: オドメトリ/IMUノード (unitId=4)
         `-- STM32F405RGT6 + AMT102 x3 + ICM-42688-P
 ```
 
 - 中央–駆動はCAN FD nominal 1 Mbps / data 2 Mbps（BRS）。ユニット内C620とODOMはClassic CAN 1 Mbpsの別バス。
-- 実機の直近試験ではODOMをCAN2に接続。通常設計のCAN1と区別し、[mini PC引継ぎ](docs/software/MINIPC_FIRMWARE_HANDOFF.md)で現在の構成を確認する。
+- 手動・浮上・接地・自動直進の各セッションは中央V2と同じUSB接続で駆動状態とF405の姿勢を受信する。[現行の運転手順](docs/communication/CANABLE_RC_V2_BENCH.md)
 - 制御系は中央の24V→5V降圧から`COMM_A / COMM_B / +5V / GND`で分配し、各基板で3.3Vを生成する。
 - 確定事項の唯一の正本は[docs/ARCHITECTURE_DECISIONS.md](docs/ARCHITECTURE_DECISIONS.md)。
 

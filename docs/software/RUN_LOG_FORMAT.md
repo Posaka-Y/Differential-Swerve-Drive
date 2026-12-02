@@ -6,7 +6,7 @@
 - AIに解析させるとき、生ログを読ませずに要約と必要な部分だけで判断できること
 - 生のwire記録は失わず、再解析の正本として残すこと
 
-ツール: `tools/linux/runlog.py`（`convert` / `summary` / `query`）。既存のrunnerログ（`canable_rc.py` のJSONL）を後から変換できる。
+ツール: `tools/linux/runlog.py`（`convert` / `summary` / `query`）。現行の `drive_rc.py` と従来の `canable_rc.py` が出力するJSONLを後から変換できる。
 
 ## 1. 構成
 

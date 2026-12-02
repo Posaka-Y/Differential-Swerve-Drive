@@ -1,6 +1,6 @@
-"""Scripted input for a wheels-off-the-ground (floated) manual RC session.
+"""Scripted input for floated and grounded Central V2 manual RC sessions.
 
-Used by canable_rc.py --central-v2-manual --float-profile default|PLAN.json.
+Used by drive_rc.py --central-v2-manual --float-profile default|PLAN.json.
 The human still presses Options to energize (nothing here can arm the robot)
 and supervises with DualSense Circle and the hardware E-stop. After arming this
 module *synthesizes* the operator's R1 and sticks, step by step, so every unit
@@ -8,7 +8,7 @@ sees the same repeatable commands; tools/linux/float_bench_report.py evaluates
 the log. Every doubt raises FloatStop, which the runner turns into STOP and
 power off without restarting:
   * the operator touches R1 or a stick after arming (manual override / abort),
-  * the body moves (ODOM): the robot is not floated,
+  * F405 odometry exceeds the displacement, yaw or speed limit for the selected mode,
   * a step exceeds the session wheel cap.
 
 Step kinds (plan JSON: {"steps": [...]}):
@@ -17,7 +17,8 @@ Step kinds (plan JSON: {"steps": [...]}):
   {"kind": "steer", "deg": 45, "seconds": 2.5}          steering only, wheel command 0
   {"kind": "spin",  "rpm": 20, "seconds": 3}            in-place rotation posture at rpm
   {"kind": "rest",  "seconds": 1.5}                     R1 held, all inputs neutral
-A rest is inserted automatically whenever the step kind changes.
+Consecutive drive steps and changes between motion kinds receive a rest,
+except when a steer step already aims the wheels for the next drive.
 """
 import json
 import math
@@ -29,7 +30,7 @@ FLOAT_MOVE_M = 0.03       # body displacement that means "not floated"
 FLOAT_YAW_DEG = 3.0
 FLOAT_SPEED_MPS = 0.05
 AUTO_REST_S = 1.5
-SPIN_CAP_RPM = 45.0       # canable_rc.py manual spin cap
+SPIN_CAP_RPM = 45.0       # drive_rc.py manual spin cap
 # Grounded variant (2026-12-02): same scripted inputs on the floor, so a float
 # run and a ground run of one plan differ only by the ground load (Sim fit).
 WHEEL_RADIUS_M = 0.0325

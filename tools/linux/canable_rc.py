@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""CANable manual bench adapter; default is output-disabled monitoring.
+"""Legacy CANable direct-bench entry point (output-disabled monitoring by default).
 
---run requires --external-power-bench: central power/ESTOP/ODOM are absent from
-this temporary topology. Physical motor power is controlled externally.
+Direct powered tests require --run and --external-power-bench. Current robot
+sessions use drive_rc.py over Central V2 USB. --central-v2 also selects that
+connection here for compatibility with existing commands.
 """
 import argparse
 import sys
@@ -580,13 +581,17 @@ class AutomaticSpinInput:
         return replace(snapshot, deadman=True, right_x=-1.0, neutral=False)
 
 
-def main():
-    p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--central-v2',action='store_true',help='Use Central V2 USB float-test bridge; yaw correction is logged only')
+def main(*, central_v2_default=False):
+    description = ("Drive and F405 monitoring over Central V2 USB. Output is disabled by default. "
+                   "Powered sessions require --run and a compatible relay."
+                   if central_v2_default else __doc__)
+    p=argparse.ArgumentParser(description=description)
+    p.add_argument('--central-v2', action='store_true', default=central_v2_default,
+                   help='Use Central V2 USB for drive CAN FD, F405 odometry and motor power control')
     p.add_argument('--central-v2-manual',action='store_true',help='Supervised DualSense driving until Circle, E-stop or input loss')
     p.add_argument('--manual-top-speed',action='store_true',help='Measure one forward pull and stop after R1 release')
-    p.add_argument('--grounded-profile',action='store_true',help='Run --float-profile on the floor: straight drive only, planned travel <= plan max_travel_m (default 0.40, max 2.0) m, stop beyond it +0.10 m / 10 deg / 3x cap speed')
-    p.add_argument('--float-profile',help='Wheels-off-the-ground bench: after the operator arms with Options, synthesize R1/sticks from "default" or a plan JSON (tools/linux/float_profile.py); manual mode, cap <= 40 rpm')
+    p.add_argument('--grounded-profile',action='store_true',help='Run a profile on the floor with plan limits max_travel_m (default 0.40, maximum 2.0) and max_yaw_deg (default 10, maximum 180); supports angled travel, steer, spin and rest')
+    p.add_argument('--float-profile',help=f'After Options arms manual mode, apply scripted R1/sticks from default or PLAN.json; up to 40 rpm floated or {GROUNDED_PROFILE_MAX_RPM} rpm with --grounded-profile')
     p.add_argument('--manual-heading-profile',choices=('pi','rate-ff'),default='pi',
                    help='Manual straight-travel heading controller (default: pi)')
     p.add_argument('--central-v2-spin-ab',nargs='?',const='A',choices=('A','B'),help='Compare left spins with and without correction, or resume trial B')
@@ -615,13 +620,19 @@ def main():
     p.add_argument('--central-v2-straight-leg',choices=('forward','reverse','roundtrip'),help='Straight drive with heading hold; Options enables power and Circle cuts power')
     p.add_argument('--central-v2-spin-feedback',action='store_true',help='Enable bounded low-speed spin rate feedback on Central V2')
     p.add_argument('--central-v2-wheel-rpm',type=float,default=20.0,help='Wheel cap for the Central V2 bench (40 rpm for bench modes, up to 100 for automatic straight trials or 1200 for manual RC with matching relay)')
-    p.add_argument('--port');p.add_argument('--units',nargs='+',type=int,choices=(1,2,3),default=[3]);p.add_argument('--tag',required=True)
-    p.add_argument('--run',action='store_true');p.add_argument('--external-power-bench',action='store_true')
+    p.add_argument('--port', help='Serial port of the selected drive connection (default: detect by USB ID)')
+    p.add_argument('--units', nargs='+', type=int, choices=(1,2,3), default=[1,2,3] if central_v2_default else [3])
+    p.add_argument('--tag', required=True, help='Expected drive firmware build tag in hexadecimal')
+    p.add_argument('--run',action='store_true',help='Enable the selected powered session')
+    p.add_argument('--external-power-bench',action='store_true',help='Direct CANable bench with externally controlled motor power' if not central_v2_default else argparse.SUPPRESS)
     p.add_argument('--seconds',type=float,default=0);p.add_argument('--output',required=True)
     p.add_argument('--timing-output',help='Optional timing JSON saved after CAN shutdown; never overwritten')
     p.add_argument('--alignment',default=str(ROOT/'.local/firmware/config/canable-rc-alignment.json'))
-    p.add_argument('--odom-feedback',action='store_true',help='Use F405 gyro-fused pose via Central V2 USB for heading hold / spin rate (falls back to open loop when stale)')
-    p.add_argument('--odom-port',help='Central V2 monitor serial port (default: /dev/serial/by-id/*Central_V2*)')
+    p.add_argument('--odom-feedback', action='store_true',
+                   help='Read F405 feedback from a separate Central V2 monitor during a direct CANable session'
+                   if not central_v2_default else argparse.SUPPRESS)
+    p.add_argument('--odom-port', help='Separate Central V2 serial port for --odom-feedback on a direct CANable bench'
+                   if not central_v2_default else argparse.SUPPRESS)
     p.add_argument('--odom-counts', action='store_true',
                    help='Log F405 J4/J5/J6 counts alongside pose (requires Central V2 both-raw support)')
     p.add_argument('--odom-yaw-sign',type=int,choices=(1,-1),help='Spin-model to body yaw sign already verified on this robot; otherwise confirmed by the first spin')
@@ -715,8 +726,14 @@ def main():
     if a.central_v2 and a.run and not (roundtrip or manual) and not 0 < a.seconds <= 20:
         p.error('Central V2 powered float test requires --seconds in (0, 20]')
     if len(a.units)!=len(set(a.units)):p.error('Duplicate unit')
-    if a.central_v2 and a.run and a.units != [1,2,3]:p.error('Central V2 float test requires --units 1 2 3')
-    port=a.port or str(next(Path('/dev/serial/by-id').glob('*Central_V2*' if a.central_v2 else '*CANable*')))
+    if a.central_v2 and a.run and a.units != [1,2,3]:p.error('Central V2 powered sessions require --units 1 2 3')
+    port = a.port
+    if not port:
+        device_id = 'Central_V2' if a.central_v2 else 'CANable'
+        matches = sorted(Path('/dev/serial/by-id').glob(f'*{device_id}*'))
+        if len(matches) != 1:
+            p.error(f'Expected one {device_id} USB port, found {len(matches)}; select it with --port')
+        port = str(matches[0])
     path=Path(a.output);path.parent.mkdir(parents=True,exist_ok=True)
     offsets,wheel_sign=load_alignment(a.alignment,a.units) if a.run else ([0.0]*3,[1]*3)
     headings=spin_headings(json.loads(Path(a.alignment).read_text())) if a.run else [90.0]*3
@@ -1269,7 +1286,7 @@ def main():
                             raise RuntimeError(f'Operation controller stopped: state={state}, reason={reason}')
                     was_active=active;last_step=tick
                     if tick-last_print>=.5:
-                        emit(json.dumps(dict(mode='run' if a.run else 'monitor',control='parallel_steer+spin'+('+odom' if feed else ''),odom_fresh=None if not feed else feed.latest(tick) is not None,yaw_sign=yawfb.status()['effective_sign'] if yawfb else None,drive_mode=drive_mode.mode,connected=snap.connected,transport=snap.transport,input_age_ms=age,neutral=snap.neutral,healthy=healthy,state=state,reason=reason,epoch=epoch,units=a.units,armed=armed,limiter_percent=limiter.percent,wheel_limit_rpm=round(WHEEL_MAX_RPM*speed_scale))),flush=True);last_print=tick
+                        emit(json.dumps(dict(mode='run' if a.run else 'monitor',control='parallel_steer+spin'+('+odom' if feed else ''),odom_fresh=None if not feed else feed.latest(tick) is not None,yaw_sign=yawfb.status()['effective_sign'] if yawfb else None,drive_mode=drive_mode.mode,connected=snap.connected,transport=snap.transport,drive_transport='central-v2-usb' if a.central_v2 else 'canable-slcan',input_age_ms=age,neutral=snap.neutral,healthy=healthy,state=state,reason=reason,epoch=epoch,units=a.units,armed=armed,limiter_percent=limiter.percent,wheel_limit_rpm=round(WHEEL_MAX_RPM*speed_scale))),flush=True);last_print=tick
                     sleep(max(0,.01-(time.monotonic()-tick)))
                 if auto:
                     if ab_phase != 'done':
@@ -1324,7 +1341,11 @@ def main():
         if guard_sock:guard_sock.close()
         if trace:trace.save(a.timing_output)
 
-if __name__=='__main__':
+def run_cli(*, central_v2_default=False):
     signal.signal(signal.SIGTERM,lambda *_:(_ for _ in ()).throw(KeyboardInterrupt()))
-    try:main()
+    try:main(central_v2_default=central_v2_default)
     except KeyboardInterrupt:pass
+
+
+if __name__=='__main__':
+    run_cli()

@@ -1,4 +1,18 @@
-# CANable暫定手動運転
+# 中央V2 USBでのRC運転とCANable直結ベンチ
+
+通常のランナーは `tools/linux/drive_rc.py`。mini PCのDualSense入力を共通制御coreで各輪の軌道に変換し、中央V2（STM32G474）のUSB経由でJ301の駆動3基に送る。J401に接続したF405の姿勢も同じUSBから受信する。ランナーは既定で出力禁止監視を行う。
+
+| 運転・試験 | リポジトリルートから使うランチャー |
+|---|---|
+| [DualSense手動運転](#中央v2のdualsense手動運転) | `tools/linux/manual_rc_session.sh` |
+| 浮上・接地の計画試験 | `tools/linux/float_bench_session.sh`（第4引数は `float` または `grounded`） |
+| [LiDAR監視付き自動直進](../testing/AUTO_STRAIGHT_LOOP.md) | `tools/linux/auto_loop_session.sh` |
+
+各ランチャーは中央をソフト再起動し、無励磁で接続を確認してから操作者のOptions入力を待つ。3種類とも駆動の期待タグは `73b11c18`。別の駆動版を使うときは、書込み記録と照合した8桁を環境変数 `DRIVE_TAG` に指定する。浮上・接地ランチャーでは第3引数が優先される。無励磁確認と運転で同じタグを照合する。
+
+次節は `tools/linux/canable_rc.py` でCANableを駆動バスに直接接続した場合の仕様と開発履歴。
+
+## CANable直結ベンチの初版（2026-11-07）
 
 2026-11-07 / 状態: dev6ストリーミング方式を実装・ホスト試験済み、実機未書込み。正本は本書と既存v2 schema。
 
@@ -7,7 +21,7 @@ mini PC–CANable–駆動CAN FD 1Mbps/2Mbps BRSで手動操作する暫定bench
 `drive_rc_g474.elf`は従来の有限drive_closedとは別ターゲット。
 原点/bootページ位置を保持し、旧bench START/UPDATE/校正保存から運転を迂回できない。
 
-## 操作と範囲
+## 直結ベンチ初版の操作と範囲
 
 DualSense USB/Bluetooth共通。現在のユーザー指定は**右stick上下=車輪速度、左stick左右=3基平行ステア**。
 右上=前進、右下=後退。左stick左=+90deg方向、右=-90deg方向、中央=正面0deg。
@@ -89,7 +103,7 @@ node_bootは既存Flash journal。STOP/失効後は同epochのPREPARE/permission
 初期許可はfresh校正/両motor静止/ゼロwheel/実角から0.5deg以内の初期軌道COMMIT後のみ。
 本書のHELLOはrole=drive/board=G474自作基板固定のbench capabilityであり、汎用本番HELLO完成とはしない。
 
-## ビルド・実行
+## CANable直結ベンチのビルド・実行（dev.6の例）
 
 ```sh
 cmake --preset debug -S firmware
@@ -138,11 +152,11 @@ wallとCPUの差だけでUSB/OS待ち等の根本原因を断定しない。JSON
 
 ### 中央V2 USBでの3輪浮上試験
 
-中央V2に `CENTRAL_V2_RC_BENCH` を書き込んだときは、mini PCから次のように既存RCランナーを使えます。
+中央V2の `CENTRAL_V2_RC_BENCH` で初期の20 rpm浮上試験を再現する場合の例。`DRIVE_TAG` には参加する全駆動基板のHELLOと一致するタグを指定する。
 
 ```sh
-.venv/bin/python tools/linux/canable_rc.py --central-v2 --run --units 1 2 3 \
-  --tag 4b498a81 --seconds 19 --output .local/firmware/float-rc.jsonl
+.venv/bin/python tools/linux/drive_rc.py --run --units 1 2 3 \
+  --tag "$DRIVE_TAG" --seconds 19 --output .local/firmware/float-rc.jsonl
 ```
 
 J301の駆動指令とJ401のODOM pose監視を同じUSBで扱います。3輪分の軌道とCOMMITを一括転送し、既存のDualSense中立・Options・R1・CAN期限判定を使用します。車輪指令は20 rpm上限、1回最大20秒です。yaw補正はログに出力されます。浮上時は車体yawの符号確認と、補正を適用する試験を行いません。
@@ -163,7 +177,7 @@ Claudeの角速度ループと学習フィードフォワードで試す場合�
 
 #### 600 rpm中継版での手動試験
 
-2026-11-25の手動ランチャーは車輪指令上限を600 rpmとする。無励磁確認と起動には駆動3基のdev.14タグ `dffe3202` を使う。中央V2に600 rpm中継版を適用してから `tools/linux/manual_rc_session.sh pi 600` で手動試験できる。PCはOptions待ちに入る前に中央の `rc_wheel_limit_rpm` を確認する。上限引数を省略した場合は30 rpm。
+2026-11-25の手動試験は車輪指令上限600 rpm、当時の駆動3基はdev.14タグ `dffe3202`。中央V2に600 rpm中継版を適用してから `tools/linux/manual_rc_session.sh pi 600` で手動試験できる。PCはOptions待ちに入る前に中央の `rc_wheel_limit_rpm` を確認する。上限引数を省略した場合は30 rpm。
 
 600 rpmを選んでも起動は15 rpm。十字キーで 15 → 30 → 40 → 60 → 90 → 120 → 180 → 300 → 450 → 600 rpm の上限を選ぶ。各段で加速とR1解放時の停止を確かめてから上げる。その場旋回は選択中の速度段と90 rpmの小さいほうが上限。90 rpmでの公称角速度は約70°/s。旋回への切替では全輪が15 rpm未満になるまで待つ。
 

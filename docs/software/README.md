@@ -33,7 +33,7 @@
 
 2026-11-24 現在、mini PC は USB CDC で STM32G474 の中央V2に接続する。自動直動試験には [auto_straight.py](../../tools/linux/auto_straight.py) を使う。AMCL は F405 オドメトリとの比較用に記録し、走行指令には使わない。[自己位置推定の評価](LOCALIZATION_FRAMEWORK.md)
 
-DualSenseの手動RCは同じ中央V2のUSB経由で走行し、F405のヨー角・ヨー角速度を方位保持と旋回補正に使う。手動の車輪指令は当面600 rpmを上限とし、600 rpm中継版はビルド済み・書込み待ち。[中央V2の手動運転](../communication/CANABLE_RC_V2_BENCH.md#中央v2のdualsense手動運転)
+DualSenseの手動RCは同じ中央V2のUSB経由で走行し、F405のヨー角・ヨー角速度を方位保持と旋回補正に使う。手動ランチャーの既定上限は30 rpm、選択可能な上限は600 rpm。中央の600 rpm中継版は2026-11-25に書込み・全Flash照合・無励磁確認済み。[中央V2の手動運転](../communication/CANABLE_RC_V2_BENCH.md#中央v2のdualsense手動運転)
 
 ### 旧構成・過去の実装記録
 
@@ -64,6 +64,6 @@ Sim-to-Realでは同じ制御core・通信codec・状態機械を使い、時計
 - 検討票: 決定前の論点。正本と矛盾する場合は正本を優先。
 
 - [試験コース用 自己位置推定フレームワーク](LOCALIZATION_FRAMEWORK.md): ROS 2ノード（純Python core）、ODOM＋LiDARの既知壁によるEKF、実機・bag・Isaac Simで共通。mini PC制御のROS 2移行方針も§15に記載。シャドー用の初版を実装し、合成・ROS 2ノードを検証済み。
-- [CANable暫定手動運転](../communication/CANABLE_RC_V2_BENCH.md): 独立RC bench、既存v2軌道/COMMITと共通core。中央電源/ODOMなし、実機到達点はfirmware/PROGRESS参照。
+- [RC運転・試験手順](../communication/CANABLE_RC_V2_BENCH.md) に中央V2 USBの手動・浮上・接地・自動直進の入口と、旧CANable直結ベンチの仕様を掲載。
 
 - [機体とセンサーのTF引継ぎ](ROBOT_TF_REFERENCE.md)で、既存URDF、機体中心、地図・ODOM、LiDAR・IMUの取付TFを照合する。

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Straight-leg odometry trust test (e.g. 1 m legs) from logged ODOM records.
 
-Input: JSONL with `odom_rec` lines (odom_capture.py, or canable_rc.py with
---odom-feedback). Uses ODOM_STATE 0x304 (F405 fused pose) and the raw wheel
+Input: JSONL with `odom_rec` lines (odom_capture.py, or drive_rc.py with
+--odom-counts). Uses ODOM_STATE 0x304 (F405 fused pose) and the raw wheel
 counts 0x344 (J4/J5/J6) on the node's capture clock.
 
 Endpoint rule, fixed before looking at any data (the 2026-11-18 600 mm check

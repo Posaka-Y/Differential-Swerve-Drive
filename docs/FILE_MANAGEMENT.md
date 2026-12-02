@@ -4,7 +4,7 @@
 
 ## 作業開始とこの端末
 
-この端末はロボット搭載mini PC。DualSense入力・GUI・実機ログを扱い、USB CDCでTeensyに接続する。
+ロボット搭載mini PCはDualSense入力・GUI・実機ログを扱い、USB CDCで中央V2（STM32G474）に接続する。
 開発PCから引き継いだソースと、この端末の実機状態を区別する。端末の変更だけでFlash書込み・原点再保存を行わない。
 作業はリポジトリルートで開始し、AGENTS.mdの必読資料とgit statusを確認する。
 実機への接続・現在の検証範囲は[mini PC引継ぎ](software/MINIPC_FIRMWARE_HANDOFF.md)を参照する。

@@ -193,6 +193,6 @@
 - [ファイル管理・公開ルール](FILE_MANAGEMENT.md): 保存先、命名、mini PCのローカル情報、端末切替。
 - [公開前チェックリスト](checklists/PUBLIC_RELEASE_CHECKLIST.md): 配布対象、権利、履歴、manifest、検証範囲。
 
-- [CANable暫定手動運転](communication/CANABLE_RC_V2_BENCH.md): 既存v2軌道/COMMIT、直結bench handshake、外部電源・50Hzの範囲。
+- [中央V2 USBでのRC運転とCANable直結ベンチ](communication/CANABLE_RC_V2_BENCH.md) に手動・浮上・接地・自動直進の起動手順と、旧直結構成のhandshakeを掲載。
 
 - [直進試験の最適化と制御レビュー](testing/STRAIGHT_CONTROL_OPTIMIZATION.md) — Optuna、独立評価、エージェントレビュー

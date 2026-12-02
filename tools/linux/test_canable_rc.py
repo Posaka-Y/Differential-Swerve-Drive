@@ -1,5 +1,7 @@
 import ctypes as ct
 import json
+import runpy
+from contextlib import redirect_stderr
 import collections
 import io
 import time
@@ -14,6 +16,26 @@ from canable_rc import Bridge,Link,frame,STATE,SpeedLimiter,WHEEL_MAX_RPM,LINEAR
 from evdev import ecodes
 from dataclasses import replace
 from canable_rc import AutomaticSpinInput, HighSpeedLimiter, StartSteeringAlignment, StraightTravelRamp, TopSpeedRun, check_auto_controller, high_speed_parallel_input, limit_wheel_targets, manual_spin_limit_rpm
+
+
+class RunnerEntryTest(unittest.TestCase):
+    def test_entry_points_select_the_expected_usb_device(self):
+        for script, extra, device in (
+            ('drive_rc.py', [], 'Central_V2'),
+            ('canable_rc.py', [], 'CANable'),
+            ('canable_rc.py', ['--central-v2'], 'Central_V2'),
+        ):
+            with self.subTest(script=script, extra=extra):
+                path = Path(__file__).with_name(script)
+                args = [str(path), '--tag', 'dffe3202', '--output', 'unused.jsonl', *extra]
+                errors = io.StringIO()
+                with patch.object(sys, 'argv', args), patch('signal.signal'), \
+                     patch.object(Path, 'glob', return_value=[]) as ports, redirect_stderr(errors), \
+                     self.assertRaises(SystemExit) as stopped:
+                    runpy.run_path(str(path), run_name='__main__')
+                self.assertEqual(stopped.exception.code, 2)
+                ports.assert_called_once_with(f'*{device}*')
+                self.assertIn(f'Expected one {device} USB port', errors.getvalue())
 
 
 class AutomaticSpinInputTest(unittest.TestCase):

@@ -5,7 +5,7 @@ Run inside the ROS 2 env (urg_node2 publishes /scan):
     .local/ros2/run python tools/linux/lidar_wall_capture.py --output <run>/lidar.jsonl [--wall-bearing 40]
     .local/ros2/run python tools/linux/lidar_wall_capture.py --survey      # list wall candidates and exit
 
-Receive-only. Each line: {"t": host monotonic (same clock as canable_rc.py),
+Receive-only. Each line: {"t": host monotonic (same clock as drive_rc.py),
 "stamp": ROS header time, "walls": tracked fits, "ranges_mm": int16 base64}.
 Raw ranges are kept so walls can be re-extracted offline with other settings.
 See lidar_walls.py for the geometry (normal angle / perpendicular distance).
@@ -100,7 +100,7 @@ def main(argv=None):
     p.add_argument('--walls', type=int, default=2, help='number of tracked walls (distinct directions)')
     p.add_argument('--max-range', type=float, default=lw.MAX_RANGE_M)
     p.add_argument('--seconds', type=float, default=0)
-    p.add_argument('--guard-udp', type=int, help='send per-scan guard data to 127.0.0.1:<port> (canable_rc.py --auto-plan)')
+    p.add_argument('--guard-udp', type=int, help='send per-scan guard data to 127.0.0.1:<port> (drive_rc.py --auto-plan)')
     p.add_argument('--mount-yaw-deg', type=float, default=0.0, help='laser +x relative to body +X (CCW), for the corridor')
     p.add_argument('--corridor-half-width', type=float, default=0.35, help='half width of the travel corridor (m)')
     a = p.parse_args(argv)

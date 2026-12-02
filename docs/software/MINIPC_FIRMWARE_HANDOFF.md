@@ -1,5 +1,9 @@
 # mini PCへのファーム開発引継ぎ
 
+## 現行RCの入口（2026-12-03）
+
+mini PCの `tools/linux/drive_rc.py` は中央V2（STM32G474）のUSB経由で駆動3基とF405の姿勢を扱う。手動は `manual_rc_session.sh`、浮上・接地は `float_bench_session.sh`、自動直進は `auto_loop_session.sh` を使う。各ランチャーは `tools/linux/` にあり、12月2日に3基のHELLOで確認した駆動タグ `73b11c18` を既定として無励磁確認と運転時に照合する。[起動手順と版の指定方法](../communication/CANABLE_RC_V2_BENCH.md)
+
 ## 2026-11-24 中央V2の測輪カウント中継
 
 中央V2は `codex/central-v2-monitor` の `4c2e8b9`。中央だけを更新し、全512 KiBのFlash読戻しが一致。無励磁で駆動3基各100周期、姿勢168件・生カウント84件を取得し、復号エラーと連番欠落は0。終了時は中央idle・`motor_en=0`。直動での収録と動きの採点は[自動直動試験手順](../testing/AUTO_STRAIGHT_LOOP.md#4-1セッションの手順)を使用する。
