@@ -69,3 +69,33 @@ article code { white-space: pre-wrap; }
 .review details { margin: 8px 0; }
 .review ul { padding-inline-start: 22px; }
 @media (max-width: 920px) { .review-columns { grid-template-columns: 1fr; } }
+
+.guided { max-width: 790px; }
+.guided section { margin-block: 16px; }
+.guided-steps { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 12px 0 14px; padding: 0; list-style: none; color: #3e565f; }
+.guided-steps [aria-current="step"] { color: #006d68; font-weight: 700; border-bottom: 2px solid #007d76; }
+.guided form { align-items: start; }
+.guided form .fields { width: 100%; }
+.guided-nav { margin-top: 14px; }
+.guided-nav ul { padding-inline-start: 20px; }
+.guided #series-condition { font-weight: 600; }
+.guided #series-simulation { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.guided #series-simulation p, .guided #hardware-status { margin: 0; }
+.guided #hardware-status { margin-top: 8px; }
+.guided #series-jobs { overflow-wrap: anywhere; padding: 8px 0; }
+.guided #series-jobs li { margin-bottom: 6px; }
+.guided #series-analysis { overflow: auto; }
+.guided #guided-status:empty, .guided #hardware-status:empty { display: none; }
+.guided #series-analysis dl { margin: 8px 0 16px; }
+.guided #series-analysis dt { font-weight: 700; }
+.guided #series-analysis dd { margin: 0 0 12px; overflow-wrap: anywhere; }
+.guided #first-setup { display: inline-block; margin-top: 6px; font-weight: 600; }
+.guided-trajectory { max-width: 340px; margin: 0; }
+.guided-trajectory canvas { display: block; width: 100%; height: auto; background: #f0f7f6; border-radius: 6px; }
+.guided-trajectory figcaption { font-size: 14px; margin: 4px 0; color: #3e565f; }
+.guided-trajectory button { font-size: 14px; padding: 3px 8px; }
+.guided .primary-link { padding: 8px 12px; border-radius: 6px; background: #007d76; color: white; text-decoration: none; }
+.guided .primary-link:hover { text-decoration: underline; }
+.guided #guided-condition-summary { margin: 0; }
+.guided #condition-settings { align-self: stretch; }
+.guided #condition-settings .fields { margin-top: 8px; }

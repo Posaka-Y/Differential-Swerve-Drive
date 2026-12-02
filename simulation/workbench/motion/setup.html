@@ -1,44 +1,172 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>接続・機体の設定 | SimSync</title><link rel="stylesheet" href="../motion.css"></head>
-<body><header><strong>SimSync</strong><nav><a href="/motion/">足回り試験</a><a href="/motion/review/">予測・ばらつき比較</a></nav></header>
-<main><h1>接続・機体の設定</h1><p>この端末の足回り試験で使う設定です。保存後、試験画面で条件を選べます。</p>
-<section><form id="setup"><div class="fields">
-<label>SSH接続名<input name="host" placeholder="mini PC 上では空欄"></label>
-<label>mini PC の運転チェックアウト<input name="repo" required pattern="/.*" placeholder="/…/Differential-Swerve-Drive"></label>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>接続・機体の設定 | SimSync</title>
+<link rel="stylesheet" href="../motion.css">
+</head>
+<body>
+<header><strong>SimSync</strong><nav><a href="/motion/">シム・実機比較</a><a href="/motion/review/">予測・ばらつき比較</a></nav></header>
+<main>
+<h1>接続・機体の設定</h1>
+<p>運転用のmini PCを探し、試験に使う機体を確認します。</p>
+<section aria-labelledby="setup-heading">
+<h2 id="setup-heading">試験先</h2>
+<button id="discover" class="primary" type="button" disabled>設定を探す</button>
+<p id="discovery-status" role="status"></p>
+<form id="setup">
+<dl id="preview" hidden></dl>
+<details id="manual">
+<summary>接続先と機体を手動で入力</summary>
+<div class="fields">
+<label>接続名<input name="host" placeholder="mini PC 上では空欄"></label>
+<label>運転フォルダ<input name="repo" required pattern="/.*" placeholder="/…/Differential-Swerve-Drive"></label>
 <label>機体構成<input name="body" required maxlength="120" placeholder="例　上半身なし"></label>
-<label>照合する駆動タグ<input name="drive_tag" required pattern="[0-9a-f]{8}" maxlength="8" placeholder="実機版の8桁"></label>
-</div><details><summary>同条件の試行を識別する情報</summary><div class="fields">
-<label>試験場所・床面<input name="site_id"></label><label>荷重・試験環境の識別名<input name="test_stage"></label>
-<label>駆動ユニットの原点記録番号<input name="drive_origin"></label><label>駆動極性の設定番号<input name="drive_polarity"></label>
-</div></details><details id="distance"><summary>右壁を使う距離往復の設定</summary><p>現地で測定した壁と、照合済みの .local/simsync/run.sh を指定します。時間指定試験では省略できます。</p>
-<div class="fields"><label>右壁までの距離（m）<input type="number" name="wall_m" min="0.3" max="6" step="any"></label>
+<label>駆動ファームウェアの識別番号<input name="drive_tag" required pattern="[0-9a-f]{8}" maxlength="8" placeholder="実機版の8桁"></label>
+</div>
+</details>
+<details>
+<summary>同じ条件の試行を識別する情報</summary>
+<div class="fields">
+<label>試験場所・床面<input name="site_id"></label>
+<label>荷重・試験環境の識別名<input name="test_stage"></label>
+<label>駆動ユニットの原点記録番号<input name="drive_origin"></label>
+<label>駆動極性の設定番号<input name="drive_polarity"></label>
+</div>
+</details>
+<details id="distance">
+<summary>右壁を使う距離往復の設定</summary>
+<p>距離往復を使うときだけ、現地担当者が測定した壁と、照合済みのランナーを設定します。</p>
+<div class="fields">
+<label>右壁までの距離（m）<input type="number" name="wall_m" min="0.3" max="6" step="any"></label>
 <label>壁の法線角（deg）<input type="number" name="normal_deg" min="-180" max="180" step="any"></label>
 <label>現地ランナーが照合する駆動タグ<input name="launcher_drive_tag" pattern="[0-9a-f]{8}"></label>
-<label>現地ランナーの SHA-256<input name="launcher_sha256" pattern="[0-9a-fA-F]{64}"></label></div></details>
-<button id="save" disabled>設定を保存</button> <a href="/motion/">試験画面へ</a>
-<p role="status" id="notice"></p></form></section></main>
+<label>現地ランナーの SHA-256<input name="launcher_sha256" pattern="[0-9a-fA-F]{64}"></label>
+</div>
+</details>
+<div><button id="save" type="submit" disabled>確認して保存</button> <a href="/motion/">試験画面へ</a></div>
+<p role="status" id="notice"></p>
+</form>
+</section>
+</main>
 <script>
-const form=document.querySelector('form'), notice=document.querySelector('#notice'), save=document.querySelector('#save');
-async function load(){
- const res=await fetch('/motion/config'); if(!res.ok) throw Error(await res.text());
- const data=await res.json();
- for(const [name,value] of Object.entries(data)){const field=form.elements.namedItem(name); if(field) field.value=value;}
- document.querySelector('#distance').open=Boolean(data.launcher_sha256);
- save.disabled=false;
+const query = new URLSearchParams(location.search);
+const series = query.get('id') || query.get('series');
+if (series && /^[a-f0-9]{32}$/.test(series)) {
+  for (const link of document.querySelectorAll('a[href="/motion/"]'))
+    link.href = '/motion/?id=' + series;
 }
-load().catch(error=>{notice.textContent=error.message;save.disabled=false});
-form.addEventListener('submit',async event=>{
- event.preventDefault();save.disabled=true;notice.textContent='';
- const data={};
- for(const [key,raw] of new FormData(form)){
-   const value=raw.trim();if(!value && key!=='host')continue;
-   data[key]=['wall_m','normal_deg'].includes(key)?Number(value):value;
- }
- try{
-   const res=await fetch('/motion/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
-   if(!res.ok)throw Error(await res.text());
-   notice.textContent='保存しました。足回り試験で使用できます。';
- }catch(error){notice.textContent=error.message}finally{save.disabled=false}
+const form = document.querySelector('#setup');
+const notice = document.querySelector('#notice');
+const discover = document.querySelector('#discover');
+const discoveryStatus = document.querySelector('#discovery-status');
+const save = document.querySelector('#save');
+const manual = document.querySelector('#manual');
+const distance = document.querySelector('#distance');
+const preview = document.querySelector('#preview');
+const distanceFields = ['wall_m', 'normal_deg', 'launcher_drive_tag', 'launcher_sha256'];
+const numeric = ['wall_m', 'normal_deg'];
+let initial = {};
+let busy = false;
+
+function previewRow(title, value) {
+  const label = document.createElement('dt');
+  const text = document.createElement('dd');
+  label.textContent = title;
+  text.textContent = value;
+  preview.append(label, text);
+}
+
+function fill(data) {
+  initial = data;
+  for (const field of form.querySelectorAll('input[name]')) {
+    const value = data[field.name];
+    field.value = value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : value;
+  }
+  renderPreview();
+}
+
+function renderPreview() {
+  const field = name => form.elements.namedItem(name).value.trim();
+  const hasRepo = Boolean(field('repo'));
+  preview.hidden = !hasRepo;
+  preview.replaceChildren();
+  if (hasRepo) {
+    previewRow('接続先', field('host') || 'この mini PC');
+
+    previewRow('機体構成', field('body') || '未入力');
+
+    previewRow('距離往復', distanceFields.every(key => field(key)) ? '設定あり' : '未設定');
+  }
+  save.disabled = busy || [...form.querySelectorAll("input")].some(input => !input.validity.valid);
+}
+
+async function json(url, options) {
+  const response = await fetch(url, options);
+  if (!response.ok) throw Error(await response.text());
+  return response.json();
+}
+
+discover.addEventListener('click', async () => {
+  busy = true;
+  discover.disabled = true;
+  renderPreview();
+  discoveryStatus.textContent = '運転フォルダと試験ログを探しています。';
+  notice.textContent = '';
+  try {
+    const data = await json('/motion/discover', {method: 'POST'});
+    if (data.config || Object.keys(data.draft ?? {}).length) fill(data.config ?? data.draft);
+    manual.open = Boolean(data.config) && !form.checkValidity();
+    discoveryStatus.textContent = [data.message, data.recorded].filter(Boolean).join(' ');
+  } catch (error) {
+    discoveryStatus.textContent = '機体を見つけられませんでした。mini PCの電源とネットワークを確認して「設定を探す」を押してください。';
+  } finally {
+    busy = false;
+    discover.disabled = false;
+    renderPreview();
+  }
 });
-</script></body></html>
+
+form.addEventListener('input', renderPreview);
+form.addEventListener('invalid', event => {
+  const section = event.target.closest('details');
+  if (section) section.open = true;
+}, true);
+
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  busy = true;
+  renderPreview();
+  notice.textContent = '';
+  const data = {};
+  for (const [key, raw] of new FormData(form)) {
+    const value = raw.trim();
+    if (!value && key !== 'host') continue;
+    if (numeric.includes(key)) data[key] = Number(value);
+    else if (initial[key] && typeof initial[key] === 'object' && JSON.stringify(initial[key]) === value) data[key] = initial[key];
+    else data[key] = value;
+  }
+  try {
+    await json('/motion/config', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
+    fill(data);
+    notice.textContent = '保存しました。試験画面で条件を選べます。';
+  } catch (error) {
+    notice.textContent = error.message;
+    if (distanceFields.some(key => key in data) && !distanceFields.every(key => key in data)) distance.open = true;
+  } finally {
+    busy = false;
+    renderPreview();
+  }
+});
+
+json('/motion/config').then(data => {
+  fill(data);
+  if (data.repo) discoveryStatus.textContent = '保存済みの設定を表示しています。';
+}).catch(() => {
+  discoveryStatus.textContent = '保存済みの設定を読み込めませんでした。';
+  manual.open = true;
+}).finally(() => { discover.disabled = false; });
+</script>
+</body>
+</html>

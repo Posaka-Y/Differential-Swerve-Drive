@@ -107,9 +107,9 @@ def validate_request(data):
             raise ValueError("予測値の数値を確認してください")
 
 
-def start(data, lock):
+def start(data, lock, *, config=None, job_id=None, context=None, on_finished=None):
     validate_request(data)
-    config = settings()
+    config = settings() if config is None else config
     if not config:
         raise ValueError("運転チェックアウトの接続設定が必要です")
     args = {**config, **data}
@@ -120,12 +120,12 @@ def start(data, lock):
         from distance_session import validate_distance, validate_distance_installation, run_distance as runner
         validate_distance_installation(args)
         validate_distance(args)
-    job_id = uuid4().hex
+    job_id = job_id or uuid4().hex
     directory = STORE / "motion" / job_id
     directory.mkdir(parents=True)
     args["run_dir"] = str(directory)
     job = dict(id=job_id, created=datetime.now(timezone.utc).isoformat(), phase="running",
-               request=data, message="現地ランナーを起動中")
+               request=data, message="現地ランナーを起動中", **(context or {}))
     write_state(directory, job)
 
     def execute():
@@ -145,10 +145,14 @@ def start(data, lock):
         except Exception as error:
             job.update(phase="error", message=str(error))
         finally:
+            transferred = False
             try:
                 write_state(directory, job)
+                if on_finished is not None:
+                    transferred = on_finished(job)
             finally:
-                lock.release()
+                if not transferred:
+                    lock.release()
 
     threading.Thread(target=execute, daemon=False).start()
     return job_id

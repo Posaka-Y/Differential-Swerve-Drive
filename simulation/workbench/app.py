@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import motion_jobs
+import motion_series
 
 PORT = 8746
 URL = f"http://127.0.0.1:{PORT}"
@@ -70,10 +71,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(json.dumps(data, allow_nan=False).encode(), "application/json")
             except (KeyError, OSError, ValueError) as error:
                 self.reply(str(error).encode(), "text/plain;charset=utf-8", 422)
-        elif route.path in ("/motion/config", "/motion/review-data", "/motion/noise"):
+        elif route.path in ("/motion/series", "/motion/config", "/motion/review-data", "/motion/noise"):
             from motion_review import review, sample_endpoint_noise
             try:
-                if route.path == "/motion/config":
+                if route.path == "/motion/series":
+                    data = motion_series.state(parse_qs(route.query).get("id", [None])[0], job_lock)
+                elif route.path == "/motion/config":
                     data = motion_jobs.settings()
                 elif route.path == "/motion/review-data":
                     data = review(motion_jobs.load_jobs())
@@ -87,12 +90,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(str(error).encode(), "text/plain;charset=utf-8", 422)
         elif self.path == "/motion/state":
             self.reply(json.dumps(motion_jobs.status(job_lock), ensure_ascii=False).encode(), "application/json")
-        elif route.path in ("/motion/", "/motion/index.html", "/motion/motion.js", "/motion/motion.css",
+        elif route.path in ("/", "/motion/", "/motion/manual/", "/motion/guided.js", "/motion/index.html", "/motion/motion.js", "/motion/motion.css",
                             "/motion/review/", "/motion/review.js", "/motion/setup/"):
             name = route.path.removeprefix("/motion/")
             if name in ("review/", "setup/"):
                 name = name[:-1] + ".html"
-            name = name or "index.html"
+            name = {"": "guided.html", "/": "guided.html", "manual/": "index.html"}.get(name, name)
             mime = {".js": "text/javascript", ".css": "text/css", ".html": "text/html"}[Path(name).suffix]
             self.reply((HERE / "motion" / name).read_bytes(), mime + ";charset=utf-8")
         elif re.fullmatch(r"/straight/result/[0-9a-f]{64}", self.path):
@@ -104,7 +107,7 @@ class Handler(BaseHTTPRequestHandler):
             name = self.path.split("/")[-1] or "index.html"
             mime = "text/javascript" if name.endswith(".js") else "text/html"
             self.reply((HERE / "straight" / name).read_bytes(), mime + ";charset=utf-8")
-        elif self.path == "/":
+        elif route.path == "/fixture/":
             self.reply((HERE / "index.html").read_bytes(), "text/html;charset=utf-8")
         else:
             self.send_error(404)
@@ -113,13 +116,16 @@ class Handler(BaseHTTPRequestHandler):
         return parse_qs(urlsplit(self.path).query).get("dataset", ["original"])[0]
 
     def do_POST(self):
-        if self.path not in ("/experiment", "/import", "/straight/pull", "/straight/git", "/motion/start", "/motion/config") or self.headers.get("Origin") != URL or self.headers.get("Host") != URL[7:]:
+        if self.path not in ("/experiment", "/import", "/straight/pull", "/straight/git", "/motion/start", "/motion/config", "/motion/simulate", "/motion/next", "/motion/discover") or self.headers.get("Origin") != URL or self.headers.get("Host") != URL[7:]:
             return self.send_error(403)
         if not job_lock.acquire(blocking=False):
             return self.reply(b"Experiment in progress", "text/plain", 409)
         handed_to_worker = False
         try:
-            if self.path in ("/motion/start", "/motion/config"):
+            if self.path == "/motion/discover":
+                from motion_setup import discover
+                return self.reply(json.dumps(discover(), ensure_ascii=False).encode(), "application/json")
+            if self.path in ("/motion/start", "/motion/config", "/motion/simulate", "/motion/next"):
                 size = int(self.headers.get("Content-Length", 0))
                 if not 0 < size <= 4096:
                     raise ValueError("試験条件を確認してください")
@@ -127,7 +133,14 @@ class Handler(BaseHTTPRequestHandler):
                 if self.path == "/motion/config":
                     motion_jobs.configure(payload)
                     return self.reply(b"{}", "application/json")
-                job_id = motion_jobs.start(payload, job_lock)
+                if self.path == "/motion/simulate":
+                    series_id = motion_series.simulate(payload, job_lock)
+                    handed_to_worker = True
+                    return self.reply(json.dumps({"id": series_id}).encode(), "application/json", 201)
+                if self.path == "/motion/next":
+                    job_id = motion_series.next_run(payload, job_lock)
+                else:
+                    job_id = motion_jobs.start(payload, job_lock)
                 handed_to_worker = True
                 return self.reply(json.dumps({"id": job_id}).encode(), "application/json", 202)
             if self.path in ("/straight/pull", "/straight/git"):
@@ -177,6 +190,7 @@ class Handler(BaseHTTPRequestHandler):
 def start_server():
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     motion_jobs.recover()
+    motion_series.recover()
     for path in STORE.rglob("runs/*/state.json"):
         state = json.loads(path.read_text())
         if state["phase"] in ("planning", "running"):

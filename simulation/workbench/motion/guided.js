@@ -1,0 +1,530 @@
+const byId = id => document.getElementById(id);
+const simulateForm = byId('simulate-form');
+const fields = simulateForm.elements;
+const simulate = byId('simulate');
+const nextRun = byId('next-run');
+const newSeries = byId('new-series');
+const resume = byId('resume-series');
+const status = byId('guided-status');
+const hwStatus = byId('hardware-status');
+const seriesPanel = byId('series-panel');
+const headers = ['step-simulation', 'step-hardware', 'step-analysis'];
+
+const directions = {
+  forward: '前', backward: '後', left: '左', right: '右', forward_left: '左前',
+  forward_right: '右前', backward_left: '左後', backward_right: '右後',
+};
+const spins = { left: '左旋回', right: '右旋回' };
+const bearings = {
+  forward: [1, 0], backward: [-1, 0], left: [0, 1], right: [0, -1],
+  forward_left: [Math.SQRT1_2, Math.SQRT1_2], forward_right: [Math.SQRT1_2, -Math.SQRT1_2],
+  backward_left: [-Math.SQRT1_2, Math.SQRT1_2], backward_right: [-Math.SQRT1_2, -Math.SQRT1_2],
+};
+const outcomes = { completed: '完了', stopped: '停止', failed: '失敗', unknown: '結果未確認' };
+const phases = { running: '試験中', done: '終了', interrupted: '中断', error: '失敗' };
+const fmt = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 2 });
+
+let url = new URL(location.href);
+let id = url.searchParams.get('id');
+let editing = url.searchParams.get('new') === '1';
+let snapshot;
+let reachable = false;
+let pending;
+let actionMessage = '';
+let connectionMessage = '試験状況を確認しています。';
+let refreshSerial = 0;
+let lastSeries;
+let lastSimulation;
+let animationFrame;
+
+function setURL() {
+  url = new URL(location.href);
+  if (id) url.searchParams.set('id', id);
+  else url.searchParams.delete('id');
+  if (editing) url.searchParams.set('new', '1');
+  else url.searchParams.delete('new');
+  history.replaceState(null, '', url);
+}
+
+function node(tag, text) {
+  const element = document.createElement(tag);
+  if (text != null) element.textContent = text;
+  return element;
+}
+
+function number(value) {
+  return Number.isFinite(value) ? fmt.format(value) : '—';
+}
+
+function conditionText(condition) {
+  const spin = condition.motion === 'spin';
+  const distance = condition.mode === 'distance';
+  return [
+    spin ? 'その場で回る' : 'まっすぐ移動',
+    (spin ? spins : directions)[condition.direction],
+    `車輪 毎分 ${condition.rpm} 回転`,
+    distance ? `片道 ${condition.distance_m} m` : `${condition.seconds} 秒`,
+  ].filter(Boolean).join(' ／ ');
+}
+
+function pickedMotion() {
+  const choice = fields.choice.value;
+  if (choice === 'roundtrip') return { motion: 'translate', mode: 'distance', direction: 'forward' };
+  const spin = choice.startsWith('spin_');
+  return { motion: spin ? 'spin' : 'translate', mode: 'timed', direction: spin ? choice.slice(5) : choice };
+}
+
+function setFields(condition) {
+  if (!condition) return;
+  fields.choice.value = condition.mode === 'distance' ? 'roundtrip'
+    : condition.motion === 'spin' ? `spin_${condition.direction}` : condition.direction;
+  for (const key of ['rpm', 'seconds', 'distance_m']) {
+    if (condition[key] != null) fields[key].value = condition[key];
+  }
+  syncFields();
+}
+
+function syncFields() {
+  const condition = pickedMotion();
+  const distance = condition.mode === 'distance';
+  const spin = condition.motion === 'spin';
+  fields.rpm.min = distance ? 5 : spin ? 6 : 0;
+  fields.rpm.max = distance ? 20 : spin ? 40 : 100;
+  byId('guided-seconds').hidden = fields.seconds.disabled = distance;
+  byId('guided-distance').hidden = fields.distance_m.disabled = !distance;
+  byId('guided-spin-hint').hidden = !spin;
+  byId('condition-settings').querySelector('summary').textContent = distance ? '速さや距離を変更する' : '速さや時間を変更する';
+  const interval = distance ? `片道 ${fields.distance_m.value} m` : `${fields.seconds.value} 秒間`;
+  byId('guided-condition-summary').textContent = `${fields.choice.selectedOptions[0].text} ／ ${interval} ／ 車輪は毎分 ${fields.rpm.value} 回転`;
+}
+
+function updateSimAvailability() {
+  simulate.disabled = !reachable || Boolean(pending || snapshot?.busy);
+  return snapshot?.busy ? '別の試験が進行中です。終了後に予測できます。' : '';
+}
+
+function showProgress(step) {
+  for (const [index, key] of headers.entries()) {
+    const element = byId(key);
+    if (index === step) element.setAttribute('aria-current', 'step');
+    else element.removeAttribute('aria-current');
+  }
+}
+
+function resultMeasures(condition) {
+  const spin = condition.motion === 'spin';
+  const distance = condition.mode === 'distance';
+  const [forward, left] = bearings[condition.direction] || bearings.forward;
+  return [
+    { label: spin ? '前後の移動' : distance ? '帰ってきた前後の位置' : '進んだ距離',
+      axes: { final_x_mm: spin ? 1 : forward, final_y_mm: spin ? 0 : left }, unit: 'mm',
+      kind: spin || distance ? 'position' : 'travel', positive: '前', negative: '後ろ' },
+    { label: distance ? '帰ってきた左右の位置' : '横ずれ',
+      axes: { final_x_mm: spin ? 0 : -left, final_y_mm: spin ? 1 : forward }, unit: 'mm',
+      kind: 'position', positive: '左', negative: '右' },
+    { label: spin ? '回った角度' : '止まったときの向き',
+      axes: { final_yaw_deg: spin && condition.direction === 'right' ? -1 : 1 }, unit: '°',
+      kind: spin ? 'turn' : 'position', positive: '左', negative: '右' },
+  ];
+}
+
+function project(measure, lookup) {
+  let total = 0;
+  for (const [key, scale] of Object.entries(measure.axes)) {
+    if (!scale) continue;
+    const value = lookup(key);
+    if (!Number.isFinite(value)) return null;
+    total += scale * value;
+  }
+  return total;
+}
+
+function amount(value, unit) {
+  return `${number(Math.abs(value))}${unit === '°' ? unit : ` ${unit}`}`;
+}
+
+function positionText(measure, value) {
+  if (!Number.isFinite(value)) return '予測値なし';
+  if (measure.kind === 'travel' || measure.kind === 'turn') {
+    return value < 0 ? `反対向きに ${amount(value, measure.unit)}` : amount(value, measure.unit);
+  }
+  return number(Math.abs(value)) === '0' ? amount(0, measure.unit)
+    : `${value > 0 ? measure.positive : measure.negative}に ${amount(value, measure.unit)}`;
+}
+
+function previewPath(trajectory) {
+  const points = (trajectory ?? []).filter(point => Array.isArray(point) && point.length === 4 && point.every(Number.isFinite));
+  if (points.length < 2) return null;
+  const figure = node('figure');
+  figure.className = 'guided-trajectory';
+  const canvas = node('canvas');
+  canvas.width = 600;
+  canvas.height = 360;
+  canvas.setAttribute('aria-label', '上から見た動きの予測。丸が出発位置、矢印が進行中の位置とロボットの向き。');
+  const caption = node('figcaption', '上から見た動き　○ 出発位置　矢印 ロボットの位置と向き');
+  const replay = node('button', 'もう一度見る');
+  replay.type = 'button';
+  figure.append(canvas, caption, replay);
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+  const start = points[0], finish = points.at(-1);
+  const maxHorizontal = Math.max(25, ...points.map(point => Math.abs(point[2] - start[2])));
+  const maxVertical = Math.max(25, ...points.map(point => Math.abs(point[1] - start[1])));
+  const scale = Math.min(250 / maxHorizontal, 135 / maxVertical);
+  const screen = point => [300 - (point[2] - start[2]) * scale, 180 - (point[1] - start[1]) * scale];
+
+  function arrow(point, color) {
+    const [x, y] = screen(point);
+    const radians = point[3] * Math.PI / 180;
+    context.save();
+    context.translate(x, y);
+    context.rotate(-radians);
+    context.fillStyle = color;
+    context.beginPath();
+    context.moveTo(0, -26);
+    context.lineTo(-12, 10);
+    context.lineTo(0, 5);
+    context.lineTo(12, 10);
+    context.closePath();
+    context.fill();
+    context.restore();
+  }
+
+  function draw(point) {
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.beginPath();
+    context.moveTo(...screen(start));
+    for (const sample of points.slice(1)) context.lineTo(...screen(sample));
+    context.strokeStyle = '#75a19e';
+    context.lineWidth = 5;
+    context.lineCap = 'round';
+    context.stroke();
+    arrow(start, '#a0b5b4');
+    context.beginPath();
+    context.arc(...screen(start), 12, 0, Math.PI * 2);
+    context.strokeStyle = '#516d6c';
+    context.lineWidth = 3;
+    context.stroke();
+    arrow(point, '#00756e');
+  }
+
+  function play() {
+    cancelAnimationFrame(animationFrame);
+    const duration = finish[0] - start[0];
+    if (duration <= 0) {
+      draw(finish);
+      return;
+    }
+    const started = performance.now();
+    const playbackMs = Math.max(1300, Math.min(4200, duration * 1000));
+    function frame(now) {
+      const progress = Math.min(1, (now - started) / playbackMs);
+      const time = start[0] + progress * duration;
+      const index = points.findIndex(sample => sample[0] >= time);
+      if (index <= 0) draw(index === 0 ? start : finish);
+      else {
+        const previous = points[index - 1], next = points[index];
+        const blend = (time - previous[0]) / (next[0] - previous[0] || 1);
+        draw(previous.map((value, axis) => value + (next[axis] - value) * blend));
+      }
+      if (progress < 1) animationFrame = requestAnimationFrame(frame);
+    }
+    animationFrame = requestAnimationFrame(frame);
+  }
+  replay.addEventListener('click', play);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) draw(finish);
+  else play();
+  return figure;
+}
+
+function showSimulation(series) {
+  cancelAnimationFrame(animationFrame);
+  const { simulation, condition } = series;
+  const box = byId('series-simulation');
+  if (series.sim_phase === 'running') {
+    box.replaceChildren(node('p', '予測が終わるまでお待ちください。この間は実機は動きません。'));
+    return;
+  }
+  if (series.sim_phase === 'error' || !simulation) {
+    box.replaceChildren(node('p', '「別の条件を試す」から条件を見直して、もう一度予測できます。'));
+    if (series.sim_message) {
+      const details = node('details');
+      details.append(node('summary', 'エラーの詳細'), node('p', series.sim_message));
+      box.append(details);
+    }
+    return;
+  }
+  const values = resultMeasures(condition).map(measure => {
+    const value = project(measure, key => simulation?.metrics?.[key]);
+    return `${measure.label} ${positionText(measure, value)}`;
+  });
+  const title = node('p');
+  title.append(node('strong', '画面上の予測　'), document.createTextNode(values.join(' ／ ')));
+  box.replaceChildren(title);
+  if (simulation.physics === null) {
+    box.append(node('p', '簡易予測です。車輪は滑らないと仮定して計算しています。'));
+  }
+  const pathPreview = previewPath(simulation.trajectory);
+  if (pathPreview) box.append(pathPreview);
+  if (simulation?.outcome === 'stopped') {
+    box.append(node('p', '予測では指定した動きを最後まで続ける前に停止しました。この条件で実機の準備はできません。「別の条件を試す」から時間や速さを変えてください。'));
+    if (simulation.stop_reason) box.append(node('p', simulation.stop_reason));
+  }
+  if (simulation?.method) {
+    const details = node('details');
+    details.append(node('summary', '予測の詳しい条件'));
+    if (simulation.source) details.append(node('p', simulation.source));
+    details.append(node('p', simulation.method));
+    if (simulation.frame) details.append(node('p', simulation.frame));
+    box.append(details);
+  }
+}
+
+function showJobs(jobs) {
+  const area = byId('series-jobs');
+  area.replaceChildren();
+  if (!jobs.length) return;
+  const list = node('ol');
+  for (const job of jobs) {
+    const result = job.result ?? {};
+    const outcome = outcomes[result.outcome] || phases[job.phase] || job.phase;
+    const reason = result.stop_reason || '';
+    let message = '';
+    if (result.outcome === 'stopped') {
+      if (/Circle|operator/i.test(reason)) message = '手元の操作で中止しました。';
+      else if (/yaw|deviation|bounds|clearance/i.test(reason)) message = '予定していた範囲から外れたため停止しました。';
+      else message = '途中で止まりました。詳しい理由はこの回の詳細で確認できます。';
+    } else if (result.outcome === 'unknown' || result.outcome === 'failed' || job.phase === 'error') {
+      message = 'ロボットと接続先の状態を確認してください。';
+    }
+    const row = node('li', [outcome, message].filter(Boolean).join('　'));
+    if (job.phase !== 'running') {
+      const evidence = node('a', 'この回の詳細');
+      evidence.href = `/motion/review/?${new URLSearchParams({ trial: job.id })}`;
+      row.append(document.createTextNode('　'), evidence);
+    }
+    list.append(row);
+  }
+  area.append(list);
+}
+
+function compared(measure, metrics, complete) {
+  const keys = Object.keys(measure.axes).filter(key => measure.axes[key]);
+  const n = Math.min(...keys.map(key => metrics[key]?.n ?? 0));
+  // A diagonal combines both coordinates. Only combine when both were measured for every run.
+  if (keys.length > 1 && n !== complete) return { n: 0, error: null };
+  return { n, error: project(measure, key => metrics[key]?.error), actual: project(measure, key => metrics[key]?.mean) };
+}
+
+function differenceText(measure, error) {
+  if (number(Math.abs(error)) === '0') return '実機の平均は予測とほぼ同じでした。';
+  const delta = amount(error, measure.unit);
+  if (measure.kind === 'travel') return `実機は予測より平均 ${delta} ${error > 0 ? '長く' : '短く'}進みました。`;
+  if (measure.kind === 'turn') return `実機は予測より平均 ${delta} ${error > 0 ? '多く' : '少なく'}回りました。`;
+  const side = error > 0 ? measure.positive : measure.negative;
+  if (measure.unit === '°') return `実機は予測より平均 ${side}に ${delta}向いて止まりました。`;
+  return `実機は予測より平均 ${side}に ${delta}ずれました。`;
+}
+
+function showAnalysis(series) {
+  const area = byId('series-analysis');
+  area.replaceChildren();
+  area.hidden = !series.complete;
+  if (!series.complete) return;
+  const complete = series.analysis?.completed ?? 3;
+  const metrics = series.analysis?.metrics ?? {};
+  area.append(node('h3', series.condition.mode === 'distance' ? '出発点に戻ったときの結果' : '実機と予測を比べた結果'));
+  const results = node('dl');
+  for (const measure of resultMeasures(series.condition)) {
+    const { n, error, actual } = compared(measure, metrics, complete);
+    let text = '実機の測定値と予測値をそろえられなかったため、比較できません。';
+    if (n > 0 && Number.isFinite(error)) {
+      text = differenceText(measure, error);
+      if (series.condition.mode === 'distance' && measure.unit === 'mm' && Number.isFinite(actual)) {
+        text = number(Math.abs(actual)) === '0' ? '平均では出発した位置に戻りました。'
+          : `出発した位置より平均 ${positionText(measure, actual)}のところに戻りました。`;
+        if (number(Math.abs(error)) !== '0') text += differenceText(measure, error);
+      }
+      if (n < complete) text += `（測れた ${n} 回で比較）`;
+    }
+    results.append(node('dt', measure.label), node('dd', text));
+  }
+  area.append(results);
+}
+
+function render() {
+  const series = snapshot?.series;
+  const active = !editing && series;
+  byId('simulation-panel').hidden = Boolean(active) || (!snapshot && !editing);
+  seriesPanel.hidden = !active;
+  resume.hidden = !editing || !series;
+  resume.disabled = Boolean(pending);
+  const formMessage = active ? '' : updateSimAvailability();
+  const message = connectionMessage || actionMessage || formMessage;
+  if (status.textContent !== message) status.textContent = message;
+  if (!active) {
+    showProgress(0);
+    return;
+  }
+
+  const jobs = series.jobs ?? [];
+  const completed = series.analysis?.completed ?? jobs.filter(job => job.result?.outcome === 'completed').length;
+  const running = Boolean(series.batch_active || jobs.some(job => job.phase === 'running'));
+  const noDistanceSetup = series.condition.mode === 'distance' && snapshot.distance_configured === false;
+  const needsSetup = !snapshot.configured || noDistanceSetup;
+  const simulationRunning = series.sim_phase === 'running';
+  const simulationReady = series.sim_phase !== 'error' && !simulationRunning && Boolean(series.simulation);
+  const simulationStopped = series.simulation?.outcome === 'stopped';
+  const unavailable = !reachable || needsSetup || !simulationReady || simulationStopped;
+  showProgress(series.complete ? 2 : simulationReady && !simulationStopped ? 1 : 0);
+  byId('series-title').textContent = series.complete ? '比較結果'
+    : simulationRunning ? '画面上で動きを予測しています'
+    : !simulationReady ? '動きを予測できませんでした'
+    : simulationStopped ? '予測では途中で停止しました' : `実機試験　完了 ${completed} / 3 回`;
+  byId('series-condition').textContent = conditionText(series.condition);
+  byId('hardware-actions').hidden = Boolean(series.complete || !simulationReady || simulationStopped);
+  byId('controller-instructions').hidden = needsSetup;
+  const setup = byId('first-setup');
+  setup.hidden = !reachable || !needsSetup || simulationStopped;
+  if (!setup.hidden) {
+    setup.href = `/motion/setup/?${new URLSearchParams({ series: series.id, mode: series.condition.mode })}`;
+  }
+  nextRun.hidden = needsSetup;
+  const remaining = Math.max(0, 3 - completed);
+  nextRun.textContent = jobs.length ? `残り${remaining}回を試す` : '実機で3回試す';
+  nextRun.disabled = unavailable || Boolean(pending || running || snapshot.busy || series.blocked_reason || series.complete);
+  newSeries.hidden = simulationRunning;
+  newSeries.disabled = Boolean(running || pending || snapshot.busy || simulationRunning);
+  const hardwareMessage = pending === 'next' ? '実機試験の準備をしています。'
+    : !reachable ? '試験サーバーに接続できません。'
+    : running ? `実機 ${completed + 1} 回目。各回の走行は手元の OPTIONS で始まります。`
+    : needsSetup ? '予測ができました。実機を使う前に、次の画面で「設定を探す」を押してください。'
+    : series.blocked_reason || (snapshot.busy ? '別の試験が進行中です。' : series.batch_message || '');
+  if (hwStatus.textContent !== hardwareMessage) hwStatus.textContent = hardwareMessage;
+  const simulationSignature = JSON.stringify([series.id, series.sim_phase, series.simulation, series.sim_message]);
+  if (simulationSignature !== lastSimulation) {
+    lastSimulation = simulationSignature;
+    showSimulation(series);
+  }
+  const signature = JSON.stringify([series.id, series.complete, series.analysis, jobs]);
+  if (signature !== lastSeries) {
+    lastSeries = signature;
+    showJobs(jobs);
+    showAnalysis(series);
+  }
+}
+
+async function fetchJson(path, options = {}) {
+  const response = await fetch(path, { cache: 'no-store', ...options, signal: AbortSignal.timeout(20000) });
+  if (!response.ok) {
+    const text = await response.text();
+    let problem = text;
+    try {
+      const details = JSON.parse(text);
+      problem = details.error || details.message || text;
+    } catch {
+      // Display the plain-text error from the workbench.
+    }
+    throw Error(problem || `HTTP ${response.status}`);
+  }
+  return response.json();
+}
+
+async function refresh() {
+  const serial = ++refreshSerial;
+  const selector = id ? `?${new URLSearchParams({ id })}` : '';
+  try {
+    const result = await fetchJson(`/motion/series${selector}`);
+    if (serial !== refreshSerial) return;
+    snapshot = result;
+    reachable = true;
+    if (snapshot.series?.id && snapshot.series.id !== id) {
+      id = snapshot.series.id;
+      setURL();
+    }
+    connectionMessage = id && !snapshot.series ? '指定の比較が見つかりません。試験条件を設定できます。' : '';
+  } catch (error) {
+    if (serial !== refreshSerial) return;
+    reachable = false;
+    connectionMessage = `試験状況を読み込めませんでした。${error.message}`;
+  } finally {
+    if (serial === refreshSerial) render();
+  }
+}
+
+async function submit(kind, path, payload) {
+  pending = kind;
+  ++refreshSerial;
+  actionMessage = kind === 'simulate' ? '動きを予測しています。' : '';
+  render();
+  try {
+    const response = await fetchJson(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (kind === 'simulate') {
+      id = response.id;
+      editing = false;
+      setURL();
+    }
+    actionMessage = '';
+    await refresh();
+  } catch (error) {
+    await refresh();
+    actionMessage = `${kind === 'simulate' ? 'シムの予測' : '実機の準備'}ができませんでした。${error.message}`;
+  } finally {
+    pending = undefined;
+    render();
+  }
+}
+
+simulateForm.addEventListener('submit', event => event.preventDefault());
+simulateForm.addEventListener('input', () => {
+  actionMessage = '';
+  syncFields();
+  render();
+});
+simulate.addEventListener('click', () => {
+  if (simulate.disabled) return;
+  if (!simulateForm.checkValidity()) byId('condition-settings').open = true;
+  if (!simulateForm.reportValidity()) return;
+  if (fields.rpm.valueAsNumber <= 0) {
+    actionMessage = '指令回転数は 0 rpm より大きい値を指定してください。';
+    render();
+    fields.rpm.focus();
+    return;
+  }
+  const condition = pickedMotion();
+  const limit = condition.mode === 'distance' ? 'distance_m' : 'seconds';
+  submit('simulate', '/motion/simulate', {
+    ...condition,
+    rpm: fields.rpm.valueAsNumber, [limit]: fields[limit].valueAsNumber,
+  });
+});
+nextRun.addEventListener('click', () => {
+  if (nextRun.disabled || !snapshot?.series) return;
+  submit('next', '/motion/next', { id: snapshot.series.id, attempt: (snapshot.series.jobs?.length ?? 0) + 1 });
+});
+newSeries.addEventListener('click', () => {
+  editing = true;
+  actionMessage = '';
+  setFields(snapshot?.series?.condition);
+  setURL();
+  render();
+  fields.choice.focus();
+});
+resume.addEventListener('click', () => {
+  editing = false;
+  actionMessage = '';
+  setURL();
+  render();
+  if (!nextRun.disabled) nextRun.focus();
+});
+
+async function poll() {
+  if (!pending) await refresh();
+  setTimeout(poll, 2000);
+}
+syncFields();
+poll();

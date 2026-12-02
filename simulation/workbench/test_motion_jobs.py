@@ -97,3 +97,66 @@ class MotionServiceTests(unittest.TestCase):
             motion_jobs.recover()
             self.assertEqual(motion_jobs.load_jobs()[0]["phase"], "interrupted")
             runner.assert_called_once()
+
+    def test_sim_then_one_batch_three_explicitly_armed_runs(self):
+        import ground_session
+        condition = {k: self.plan[k] for k in ("motion", "direction", "mode", "rpm", "seconds")}
+        model = dict(source="固定試験モデル", method="test", metrics={"final_x_mm": 0, "final_y_mm": 50, "final_yaw_deg": 0},
+                     outcome="completed", plan=ground_session.build_ground_plan(condition)[0])
+
+        def wait_for_worker():
+            self.assertTrue(app.job_lock.acquire(timeout=5))
+            app.job_lock.release()
+
+        with patch("motion_series.predict", return_value=model):
+            code, data = self.http("/motion/simulate", condition)
+            self.assertEqual(code, 201)
+            key = json.loads(data)["id"]
+            wait_for_worker()
+        path = "/motion/series?id=" + key
+        def snapshot():
+            return json.loads(self.http(path)[1])["series"]
+        self.assertEqual(snapshot()["jobs"], [])
+        self.config["body"] = "上半身なし"
+        self.assertEqual(self.http("/motion/config", self.config)[0], 200)
+        sequence = ["completed", "stopped", "completed", "completed"]
+        requests = []
+        def run(args, log):
+            requests.append(args)
+            return dict(outcome=sequence[len(requests)-1], idle_verified=True, stop_reason="terminal")
+        def inspect(*args):
+            return {"metrics": {"final_x_mm": 0, "final_y_mm": 42, "final_yaw_deg": 0}}
+        with patch("ground_session.run_ground", side_effect=run), patch("motion_review.inspect_run", side_effect=inspect):
+            self.assertEqual(self.http("/motion/next", {"id":key,"attempt":1})[0], 202)
+            wait_for_worker()
+            self.assertEqual(len(requests), 2)
+            self.assertEqual(snapshot()["analysis"]["completed"], 1)
+            self.assertTrue(snapshot()["batch_message"])
+            self.assertEqual(self.http("/motion/next", {"id":key,"attempt":1})[0], 422)
+            app.motion_series.recover()
+            self.assertEqual(len(requests), 2)
+            new_config = {**self.config, "body":"構成変更"}
+            self.assertEqual(self.http("/motion/config", new_config)[0], 200)
+            self.assertEqual(self.http("/motion/next", {"id":key,"attempt":3})[0], 422)
+            self.assertEqual(self.http("/motion/config", self.config)[0], 200)
+            self.assertEqual(self.http("/motion/next", {"id":key,"attempt":3})[0], 202)
+            wait_for_worker()
+            series = snapshot()
+            self.assertTrue(series["complete"])
+            self.assertEqual(series["analysis"]["metrics"]["final_y_mm"]["error"], -8)
+            self.assertEqual(series["analysis"]["valid"], 3)
+            self.assertEqual(self.http("/motion/next", {"id":key,"attempt":5})[0], 422)
+            for item in requests:
+                self.assertEqual({k:item[k] for k in condition}, condition)
+                self.assertEqual(item["prediction"]["metrics"], model["metrics"])
+
+    def test_setup_discovery_accepts_empty_post(self):
+        with patch("motion_setup.discover", return_value={"config":None,"message":"offline"}):
+            conn = http.client.HTTPConnection("127.0.0.1", self.port)
+            try:
+                conn.request("POST", "/motion/discover", headers={"Origin": self.url})
+                response = conn.getresponse()
+                self.assertEqual(response.status, 200)
+                self.assertIsNone(json.load(response)["config"])
+            finally:
+                conn.close()
