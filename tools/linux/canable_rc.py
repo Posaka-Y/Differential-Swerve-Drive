@@ -53,6 +53,9 @@ class SpeedLimiter:
     def change_step(self, direction):
         self.percent = max(10, min(100, self.percent + 10 * direction))
 
+    def set_full(self):
+        self.percent = 100
+
     def wheel_limit_rpm(self, full_scale_rpm):
         return full_scale_rpm * self.percent / 100.0
 
@@ -72,6 +75,10 @@ class HighSpeedLimiter(SpeedLimiter):
     def change_step(self, direction):
         self.level = max(0, min(len(self.levels) - 1, self.level + direction))
         self.percent = round(100 * self.levels[self.level] / self.levels[-1])
+
+    def set_full(self):
+        self.level = len(self.levels) - 1
+        self.percent = 100
 
     def wheel_limit_rpm(self, full_scale_rpm):
         return min(full_scale_rpm, self.levels[self.level])
@@ -948,7 +955,7 @@ def main():
                         if snap == 'done':
                             test_event('manual_end', reason='float profile completed')
                             break
-                        limiter.percent = 100    # steps are validated against the session cap
+                        limiter.set_full()       # steps are validated against the session cap (incl. high-speed levels)
                     estop_ok=True
                     if a.central_v2:
                         tick=time.monotonic()

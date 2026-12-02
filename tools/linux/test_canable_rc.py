@@ -160,6 +160,15 @@ class RcTest(unittest.TestCase):
   targets = [[0, 0, 0, 720], [5, 0, 0, -360], [0, 0, 0, 0]]
   self.assertEqual(limit_wheel_targets(targets, 600), [[0, 0, 0, 600], [5, 0, 0, -300], [0, 0, 0, 0]])
 
+ def test_profile_set_full_reaches_session_cap(self):
+  limiter = HighSpeedLimiter(60)
+  self.assertEqual(limiter.wheel_limit_rpm(60), 15)
+  limiter.set_full()
+  self.assertEqual((limiter.wheel_limit_rpm(60), limiter.update(True, 0)), (60, 1.0))
+  slow = SpeedLimiter(initial_percent=50)
+  slow.set_full()
+  self.assertEqual(slow.wheel_limit_rpm(40), 40)
+
  def test_manual_dpad_changes_real_travel_and_spin_limit(self):
   s = SpeedLimiter(initial_percent=50)
   self.assertEqual(s.wheel_limit_rpm(20), 10)
