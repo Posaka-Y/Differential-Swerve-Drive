@@ -203,6 +203,10 @@ def load_plan(path, limits):
         rpm, leg = t.get('wheel_rpm'), t.get('leg_m')
         if not isinstance(rpm, (int, float)) or not 5 <= rpm <= limits.max_rpm:
             raise ValueError(f'trial {k}: wheel_rpm must be in [5, {limits.max_rpm}]')
+        if 'launch_rpm_s' in t:
+            rate = t['launch_rpm_s']
+            if type(rate) not in (int, float) or not math.isfinite(rate) or rate <= 0:
+                raise ValueError(f'trial {k}: launch_rpm_s must be finite and positive')
         if 'return_wheel_rpm' in t:
             return_rpm = t['return_wheel_rpm']
             return_cap = min(rpm, RETURN_MAX_RPM)
@@ -756,20 +760,23 @@ class AutoStraight:
         if moving_out or self.phase == 'back':
             if tick - self.leg_started < 0.15:
                 return replace(neutral, deadman=True), 0.0
+        demand = self.rpm
+        if 'launch_rpm_s' in self.trial:
+            demand = min(demand, self.trial['launch_rpm_s'] * max(0., tick - self.leg_started - .15))
         if self.phase == 'out':
             self._leg_timeout(tick)
             if along >= self.leg_m - self.lim.stop_lead_m:
                 self.event('auto_leg_end', leg='out', along_m=round(along, 4))
                 self._enter('dwell_out', tick)
                 return neutral, 0.0
-            return self._drive(neutral, -1.0), self.rpm
+            return self._drive(neutral, -1.0), demand
         if self.phase == 'back':
             self._leg_timeout(tick)
             if along <= self.lim.stop_lead_m:
                 self.event('auto_leg_end', leg='back', along_m=round(along, 4))
                 self._enter('dwell_back', tick)
                 return neutral, 0.0
-            rpm = self.return_speed.demand(along) if self.return_speed else self.rpm
+            rpm = min(demand, self.return_speed.demand(along)) if self.return_speed else demand
             return self._drive(neutral, +1.0), rpm
         raise GuardStop(f'unexpected phase {self.phase}')
 

@@ -287,6 +287,24 @@ class AutoStraightTest(unittest.TestCase):
         with self.assertRaisesRegex(GuardStop, 'body moved'):
             controller.update(sim.t, Snap(), sim.pose(), sim.lidar(), True, True, [0]*3)
 
+    def test_launch_rate_restarts_each_leg(self):
+        for rate in (5., 10.):
+            trial = dict(PLAN['trials'][0], wheel_rpm=10, leg_m=.2, launch_rpm_s=rate)
+            sim = Sim(dict(PLAN, trials=[trial]), max_rpm=10)
+            update = sim.auto.update
+            moving = set()
+
+            def observe(*args, **kwargs):
+                result = update(*args, **kwargs)
+                if result != 'done' and result[1]:
+                    moving.add(sim.auto.phase)
+                    elapsed = sim.t - sim.auto.leg_started - .15
+                    self.assertAlmostEqual(result[1], min(10., elapsed * rate))
+                return result
+            sim.auto.update = observe
+            self.assertEqual(sim.run(), 'done')
+            self.assertEqual(moving, {'out', 'back'})
+
     def test_short_low_speed_round_trip(self):
         trial = dict(PLAN['trials'][0], wheel_rpm=10, leg_m=.20)
         plan = dict(dwell_s=2, trials=[trial])
