@@ -13,6 +13,7 @@ power off without restarting:
 
 Step kinds (plan JSON: {"steps": [...]}):
   {"kind": "drive", "rpm": 20, "seconds": 3, "deg": 0}  wheels at rpm (+ = body forward), steer deg (+ = left)
+      optional "ramp_rpm_s": trapezoid inside the step (ramp up, hold, ramp down at that rate)
   {"kind": "steer", "deg": 45, "seconds": 2.5}          steering only, wheel command 0
   {"kind": "spin",  "rpm": 20, "seconds": 3}            in-place rotation posture at rpm
   {"kind": "rest",  "seconds": 1.5}                     R1 held, all inputs neutral
@@ -32,8 +33,9 @@ SPIN_CAP_RPM = 45.0       # canable_rc.py manual spin cap
 # Grounded variant (2026-12-02): same scripted inputs on the floor, so a float
 # run and a ground run of one plan differ only by the ground load (Sim fit).
 WHEEL_RADIUS_M = 0.0325
-GROUND_PLAN_MAX_M = 0.40  # planned |net forward travel| bound at every step
-GROUND_MOVE_M = 0.50      # measured body displacement from the start
+GROUND_PLAN_MAX_M = 0.40  # default planned |net forward travel| bound at every step
+GROUND_PLAN_HARD_MAX_M = 2.0  # plan "max_travel_m" may raise the bound up to this
+GROUND_MOVE_MARGIN_M = 0.10   # measured body displacement stop = bound + margin
 GROUND_YAW_DEG = 10.0
 GROUND_SPEED_MARGIN = 3.0 # x cap wheel surface speed (launch peaks reach ~2x target)
 
@@ -70,7 +72,14 @@ def validate(steps, cap_rpm):
             raise ValueError(f'step {i}: |rpm| must be in (0, session cap]')
         if kind == 'steer' and not abs(deg) <= 90 or kind == 'drive' and not abs(deg) <= 45:
             raise ValueError(f'step {i}: steer within ±90 deg, travel angle within ±45 deg')
-        out.append(dict(kind=kind, rpm=rpm, deg=deg, seconds=float(seconds)))
+        step = dict(kind=kind, rpm=rpm, deg=deg, seconds=float(seconds))
+        if 'ramp_rpm_s' in s:
+            ramp = s['ramp_rpm_s']
+            if kind != 'drive' or not isinstance(ramp, (int, float)) or not 1 <= ramp <= 2000 \
+                    or 2 * abs(rpm) / ramp > seconds:
+                raise ValueError(f'step {i}: ramp_rpm_s in [1, 2000] on a drive step long enough to ramp up and down')
+            step['ramp_rpm_s'] = float(ramp)
+        out.append(step)
     with_rest = []
     for s in out:
         if with_rest and with_rest[-1]['kind'] != s['kind'] and 'rest' not in (s['kind'], with_rest[-1]['kind']):
@@ -81,34 +90,54 @@ def validate(steps, cap_rpm):
     return with_rest
 
 
+def step_rpm(s, elapsed):
+    """Commanded rpm of a drive step at elapsed seconds (trapezoid when ramped)."""
+    ramp = s.get('ramp_rpm_s')
+    if not ramp:
+        return s['rpm']
+    mag = min(abs(s['rpm']), ramp * elapsed, ramp * max(s['seconds'] - elapsed, 0.0))
+    return math.copysign(mag, s['rpm'])
+
+
 def planned_travel_m(steps):
     """Max |cumulative straight-line travel| a plan commands (commanded rpm, no slip)."""
     x = peak = 0.0
     for s in steps:
         if s['kind'] == 'drive':
+            ramp = s.get('ramp_rpm_s')
+            hold = s['seconds'] - (2 * abs(s['rpm']) / ramp if ramp else 0.0)
+            ramp_s = (s['seconds'] - hold) / 2
             v = s['rpm'] / 60 * 2 * math.pi * WHEEL_RADIUS_M
-            x += v * s['seconds']
+            x += v * (hold + ramp_s)
             peak = max(peak, abs(x))
     return peak
 
 
-def check_ground_plan(steps):
+def check_ground_plan(steps, max_travel_m=GROUND_PLAN_MAX_M):
     for i, s in enumerate(steps):
         if s['kind'] == 'drive' and s['deg'] != 0:
             raise ValueError(f'step {i}: grounded profile drives straight only (deg 0)')
+    if not isinstance(max_travel_m, (int, float)) or not 0 < max_travel_m <= GROUND_PLAN_HARD_MAX_M:
+        raise ValueError(f'max_travel_m must be in (0, {GROUND_PLAN_HARD_MAX_M}] m')
     travel = planned_travel_m(steps)
-    if travel > GROUND_PLAN_MAX_M:
-        raise ValueError(f'grounded plan reaches {travel:.2f} m from start (limit {GROUND_PLAN_MAX_M} m)')
+    if travel > max_travel_m:
+        raise ValueError(f'grounded plan reaches {travel:.2f} m from start (limit {max_travel_m} m)')
     return steps
 
 
 def load_profile(spec, cap_rpm, grounded=False):
+    plan = {}
     if spec == 'default':
         steps = validate(default_steps(cap_rpm), cap_rpm)
     else:
         with open(spec) as f:
-            steps = validate(json.load(f).get('steps'), cap_rpm)
-    return check_ground_plan(steps) if grounded else steps
+            plan = json.load(f)
+        steps = validate(plan.get('steps'), cap_rpm)
+    if grounded:
+        check_ground_plan(steps, plan.get('max_travel_m', GROUND_PLAN_MAX_M))
+        if steps:
+            steps[0]['max_travel_m'] = float(plan.get('max_travel_m', GROUND_PLAN_MAX_M))
+    return steps
 
 
 class FloatProfile:
@@ -140,7 +169,8 @@ class FloatProfile:
         speed = math.hypot(pose.vx_mps, pose.vy_mps)
         if self.grounded:
             max_speed = GROUND_SPEED_MARGIN * self.cap / 60 * 2 * math.pi * WHEEL_RADIUS_M
-            if moved > GROUND_MOVE_M or turned > GROUND_YAW_DEG or speed > max_speed:
+            bound = self.steps[0].get('max_travel_m', GROUND_PLAN_MAX_M) + GROUND_MOVE_MARGIN_M
+            if moved > bound or turned > GROUND_YAW_DEG or speed > max_speed:
                 raise FloatStop(f'grounded body left bounds: {moved * 1000:.0f} mm / {turned:.1f} deg / {speed:.2f} m/s')
             return
         if moved > FLOAT_MOVE_M or turned > FLOAT_YAW_DEG or speed > FLOAT_SPEED_MPS:
@@ -170,11 +200,12 @@ class FloatProfile:
             return self._neutral(real, True)
         snap = replace(self._neutral(real, True), neutral=False)
         if s['kind'] == 'drive':
-            return replace(snap, right_y=-s['rpm'] / self.cap, left_x=-s['deg'] / 90.0)
+            return replace(snap, right_y=-step_rpm(s, tick - self.started) / self.cap, left_x=-s['deg'] / 90.0)
         if s['kind'] == 'steer':
             return replace(snap, left_x=-s['deg'] / 90.0)
         return replace(snap, right_x=s['rpm'] / min(self.cap, SPIN_CAP_RPM))
 
     def _announce(self):
         s = self.steps[self.index]
-        self.event('float_step', index=self.index, kind=s['kind'], rpm=s['rpm'], deg=s['deg'], seconds=s['seconds'])
+        self.event('float_step', index=self.index, kind=s['kind'], rpm=s['rpm'], deg=s['deg'], seconds=s['seconds'],
+                   ramp_rpm_s=s.get('ramp_rpm_s'))

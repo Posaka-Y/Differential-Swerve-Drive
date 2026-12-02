@@ -577,7 +577,7 @@ def main():
     p.add_argument('--central-v2',action='store_true',help='Use Central V2 USB float-test bridge; yaw correction is logged only')
     p.add_argument('--central-v2-manual',action='store_true',help='Supervised DualSense driving until Circle, E-stop or input loss')
     p.add_argument('--manual-top-speed',action='store_true',help='Measure one forward pull and stop after R1 release')
-    p.add_argument('--grounded-profile',action='store_true',help='Run --float-profile on the floor: straight drive only, planned travel <= 0.40 m, stop beyond 0.50 m / 10 deg / 3x cap speed')
+    p.add_argument('--grounded-profile',action='store_true',help='Run --float-profile on the floor: straight drive only, planned travel <= plan max_travel_m (default 0.40, max 2.0) m, stop beyond it +0.10 m / 10 deg / 3x cap speed')
     p.add_argument('--float-profile',help='Wheels-off-the-ground bench: after the operator arms with Options, synthesize R1/sticks from "default" or a plan JSON (tools/linux/float_profile.py); manual mode, cap <= 40 rpm')
     p.add_argument('--manual-heading-profile',choices=('pi','rate-ff'),default='pi',
                    help='Manual straight-travel heading controller (default: pi)')

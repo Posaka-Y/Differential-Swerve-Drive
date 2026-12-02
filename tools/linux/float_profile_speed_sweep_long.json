@@ -1,0 +1,81 @@
+{
+ "max_travel_m": 0.8,
+ "steps": [
+  {
+   "kind": "rest",
+   "seconds": 0.5
+  },
+  {
+   "kind": "drive",
+   "rpm": 10,
+   "seconds": 8.8
+  },
+  {
+   "kind": "rest",
+   "seconds": 2
+  },
+  {
+   "kind": "drive",
+   "rpm": -10,
+   "seconds": 8.8
+  },
+  {
+   "kind": "rest",
+   "seconds": 2
+  },
+  {
+   "kind": "drive",
+   "rpm": 20,
+   "seconds": 6
+  },
+  {
+   "kind": "rest",
+   "seconds": 2
+  },
+  {
+   "kind": "drive",
+   "rpm": -20,
+   "seconds": 6
+  },
+  {
+   "kind": "rest",
+   "seconds": 2
+  },
+  {
+   "kind": "drive",
+   "rpm": 30,
+   "seconds": 5
+  },
+  {
+   "kind": "rest",
+   "seconds": 2
+  },
+  {
+   "kind": "drive",
+   "rpm": -30,
+   "seconds": 5
+  },
+  {
+   "kind": "rest",
+   "seconds": 2
+  },
+  {
+   "kind": "drive",
+   "rpm": 40,
+   "seconds": 5
+  },
+  {
+   "kind": "rest",
+   "seconds": 2
+  },
+  {
+   "kind": "drive",
+   "rpm": -40,
+   "seconds": 5
+  },
+  {
+   "kind": "rest",
+   "seconds": 2
+  }
+ ]
+}

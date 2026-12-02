@@ -1,8 +1,9 @@
+import math
 import unittest
 from types import SimpleNamespace
 
 from dualsense_control import ControlSnapshot
-from float_profile import FloatProfile, FloatStop, check_ground_plan, default_steps, load_profile, validate
+from float_profile import FloatProfile, FloatStop, check_ground_plan, default_steps, load_profile, planned_travel_m, validate
 
 CAP = 40.0
 
@@ -113,6 +114,40 @@ class FloatProfileTest(unittest.TestCase):
             check_ground_plan(validate([dict(kind='drive', rpm=20, deg=30, seconds=1)], CAP))
         check_ground_plan(validate([dict(kind='drive', rpm=20, seconds=4), dict(kind='drive', rpm=-20, seconds=4),
                                     dict(kind='drive', rpm=20, seconds=4)], CAP))
+
+    def test_ramped_drive_is_a_trapezoid(self):
+        steps = validate([dict(kind='drive', rpm=40, seconds=2.6, ramp_rpm_s=50)], CAP)
+        profile = FloatProfile(steps, CAP, grounded=True)
+        profile.apply(0.0, snap(), True, True, pose())
+        for t, rpm in ((0.4, 20), (1.3, 40), (2.2, 20)):
+            out = profile.apply(t, snap(), True, True, pose())
+            self.assertAlmostEqual(-out.right_y * CAP, rpm, places=6)
+        self.assertAlmostEqual(planned_travel_m(steps), 40 / 60 * 2 * math.pi * 0.0325 * 1.8, places=6)
+        for bad in (dict(kind='drive', rpm=40, seconds=1.0, ramp_rpm_s=50),
+                    dict(kind='steer', deg=10, seconds=1.0, ramp_rpm_s=50),
+                    dict(kind='drive', rpm=40, seconds=3.0, ramp_rpm_s=0)):
+            with self.assertRaises(ValueError):
+                validate([bad], CAP)
+
+    def test_plan_can_raise_travel_bound_up_to_hard_max(self):
+        import json, os, tempfile
+        steps = [dict(kind='drive', rpm=20, seconds=12)]          # ~0.82 m
+        for bound, ok in ((1.0, True), (0.5, False), (2.5, False)):
+            with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as f:
+                json.dump(dict(max_travel_m=bound, steps=steps), f)
+            try:
+                if ok:
+                    loaded = load_profile(f.name, CAP, grounded=True)
+                    profile = FloatProfile(loaded, CAP, grounded=True)
+                    profile.apply(0.0, snap(), True, True, pose())
+                    profile.apply(0.1, snap(), True, True, pose(x=1050.0))
+                    with self.assertRaises(FloatStop):
+                        profile.apply(0.2, snap(), True, True, pose(x=1150.0))
+                else:
+                    with self.assertRaises(ValueError):
+                        load_profile(f.name, CAP, grounded=True)
+            finally:
+                os.unlink(f.name)
 
 
 if __name__ == '__main__':

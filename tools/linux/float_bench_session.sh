@@ -3,8 +3,8 @@
 # The robot must be on stands with all three wheels clear of the floor.
 # The operator presses Options (then hands off) and supervises with Circle / E-stop;
 # tools/linux/float_profile.py synthesizes R1 and the sticks after arming.
-# 4th arg "grounded": same plan on the floor (straight drive, <=0.40 m planned,
-# stop beyond 0.50 m / 10 deg) so float vs ground logs isolate the ground load.
+# 4th arg "grounded": same plan on the floor (straight drive, planned travel <= plan max_travel_m,
+# default 0.40 m, stop beyond it +0.10 m / 10 deg) so float vs ground logs isolate the ground load.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
