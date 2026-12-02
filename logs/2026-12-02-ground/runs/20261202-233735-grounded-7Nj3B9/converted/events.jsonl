@@ -1,0 +1,26 @@
+{"event": "float_profile", "t": 5324.034725743, "spec": "tools/linux/float_profile_speed_sweep.json", "steps": [{"kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 0.5}, {"kind": "drive", "rpm": 10.0, "deg": 0.0, "seconds": 8.8}, {"kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 2.0}, {"kind": "drive", "rpm": -10.0, "deg": 0.0, "seconds": 8.8}, {"kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 2.0}, {"kind": "drive", "rpm": 20.0, "deg": 0.0, "seconds": 4.4}, {"kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 2.0}, {"kind": "drive", "rpm": -20.0, "deg": 0.0, "seconds": 4.4}, {"kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 2.0}, {"kind": "drive", "rpm": 30.0, "deg": 0.0, "seconds": 2.9}, {"kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 2.0}, {"kind": "drive", "rpm": -30.0, "deg": 0.0, "seconds": 2.9}, {"kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 2.0}, {"kind": "drive", "rpm": 40.0, "deg": 0.0, "seconds": 2.2}, {"kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 2.0}, {"kind": "drive", "rpm": -40.0, "deg": 0.0, "seconds": 2.2}, {"kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 2.0}], "wheel_cap_rpm": 40.0, "t_rel": -0.00694}
+{"event": "manual_waiting_for_options", "t": 5326.553569844, "heading_profile": "pi", "top_speed": false, "wheel_cap_rpm": 40.0, "drive_tag": "73b11c18", "t_rel": 2.511904}
+{"event": "manual_power_requested", "t": 5333.807803833, "t_rel": 9.766138}
+{"event": "yaw_sign_confirmed", "sign": -1}
+{"event": "manual_armed", "t": 5336.027851732, "t_rel": 11.986186}
+{"event": "manual_steering_ready", "t": 5336.201630638, "t_rel": 12.159965}
+{"event": "float_profile_start", "t": 5336.215265911, "steps": 17, "cap_rpm": 40.0, "t_rel": 12.173601}
+{"event": "float_step", "t": 5336.215284426, "index": 0, "kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 0.5, "t_rel": 12.173619}
+{"event": "float_step", "t": 5336.723670853, "index": 1, "kind": "drive", "rpm": 10.0, "deg": 0.0, "seconds": 8.8, "t_rel": 12.682005}
+{"event": "float_step", "t": 5345.537313315, "index": 2, "kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 2.0, "t_rel": 21.495648}
+{"event": "float_step", "t": 5347.538046761, "index": 3, "kind": "drive", "rpm": -10.0, "deg": 0.0, "seconds": 8.8, "t_rel": 23.496381}
+{"event": "float_step", "t": 5356.344188718, "index": 4, "kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 2.0, "t_rel": 32.302523}
+{"event": "float_step", "t": 5358.346314735, "index": 5, "kind": "drive", "rpm": 20.0, "deg": 0.0, "seconds": 4.4, "t_rel": 34.304649}
+{"event": "float_step", "t": 5362.751131898, "index": 6, "kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 2.0, "t_rel": 38.709467}
+{"event": "float_step", "t": 5364.751876948, "index": 7, "kind": "drive", "rpm": -20.0, "deg": 0.0, "seconds": 4.4, "t_rel": 40.710212}
+{"event": "float_step", "t": 5369.160133854, "index": 8, "kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 2.0, "t_rel": 45.118468}
+{"event": "float_step", "t": 5371.164853379, "index": 9, "kind": "drive", "rpm": 30.0, "deg": 0.0, "seconds": 2.9, "t_rel": 47.123188}
+{"event": "float_step", "t": 5374.066597064, "index": 10, "kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 2.0, "t_rel": 50.024932}
+{"event": "float_step", "t": 5376.069917159, "index": 11, "kind": "drive", "rpm": -30.0, "deg": 0.0, "seconds": 2.9, "t_rel": 52.028252}
+{"event": "float_step", "t": 5378.979080725, "index": 12, "kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 2.0, "t_rel": 54.937415}
+{"event": "float_step", "t": 5380.978703111, "index": 13, "kind": "drive", "rpm": 40.0, "deg": 0.0, "seconds": 2.2, "t_rel": 56.937038}
+{"event": "float_step", "t": 5383.181151398, "index": 14, "kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 2.0, "t_rel": 59.139486}
+{"event": "float_step", "t": 5385.183044665, "index": 15, "kind": "drive", "rpm": -40.0, "deg": 0.0, "seconds": 2.2, "t_rel": 61.141379}
+{"event": "float_step", "t": 5387.385432881, "index": 16, "kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 2.0, "t_rel": 63.343767}
+{"event": "float_profile_done", "t": 5389.391827157, "t_rel": 65.350162}
+{"event": "manual_end", "t": 5389.391863165, "reason": "float profile completed", "t_rel": 65.350198}
