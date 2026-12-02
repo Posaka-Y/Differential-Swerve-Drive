@@ -17,8 +17,8 @@ if [[ $mode == grounded && -z $body ]]; then
     echo "grounded runs must state the body configuration as the 5th arg (e.g. 上半身なし)" >&2
     exit 2
 fi
-if [[ $# -gt 5 || ! $drive_tag =~ ^[0-9a-f]{8}$ || ! $wheel_limit =~ ^(20|30|40)$ || ! $mode =~ ^(float|grounded)$ ]]; then
-    echo "Usage: $0 [20|30|40] [default|PLAN.json] [drive-tag] [float|grounded] [body-configuration]" >&2
+if [[ $# -gt 5 || ! $drive_tag =~ ^[0-9a-f]{8}$ || ! $wheel_limit =~ ^(20|30|40|60)$ || ( $wheel_limit == 60 && $mode != grounded ) || ! $mode =~ ^(float|grounded)$ ]]; then
+    echo "Usage: $0 [20|30|40|60(grounded only)] [default|PLAN.json] [drive-tag] [float|grounded] [body-configuration]" >&2
     exit 2
 fi
 

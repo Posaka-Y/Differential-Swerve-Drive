@@ -26,6 +26,7 @@ from odom_feedback import OdomFeed, YawFeedback
 from auto_straight import (AutoReturn, AutoStraight, GroundSteer, GuardStop, Limits, RETURN_APPROACH_RPM,
                            RETURN_MAX_RPM, controller_fingerprint, load_plan)
 from float_profile import FloatProfile, load_profile
+GROUNDED_PROFILE_MAX_RPM = 60
 from local_pose import load_reference
 import socket
 from central_v2_rc import CentralV2Bus
@@ -693,8 +694,10 @@ def main():
     if a.grounded_profile and not a.float_profile:
         p.error('--grounded-profile requires --float-profile')
     if a.float_profile:
-        if not manual or top_speed or a.central_v2_wheel_rpm > 40:
-            p.error('--float-profile requires --central-v2-manual without --manual-top-speed and a wheel cap <= 40 rpm')
+        # Floated bench stays <= 40 rpm; grounded sweeps are raised in stages with the user (2026-12-02: 60).
+        cap_limit = GROUNDED_PROFILE_MAX_RPM if a.grounded_profile else 40
+        if not manual or top_speed or a.central_v2_wheel_rpm > cap_limit:
+            p.error(f'--float-profile requires --central-v2-manual without --manual-top-speed and a wheel cap <= {cap_limit} rpm')
         try:
             float_profile = FloatProfile(load_profile(a.float_profile, a.central_v2_wheel_rpm, a.grounded_profile),
                                          a.central_v2_wheel_rpm, grounded=a.grounded_profile)
