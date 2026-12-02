@@ -1,0 +1,135 @@
+{
+ "max_travel_m": 0.5,
+ "steps": [
+  {
+   "kind": "rest",
+   "seconds": 0.5
+  },
+  {
+   "kind": "steer",
+   "deg": 30,
+   "seconds": 1.5
+  },
+  {
+   "kind": "drive",
+   "rpm": 30,
+   "deg": 30,
+   "seconds": 3.5
+  },
+  {
+   "kind": "drive",
+   "rpm": -30,
+   "deg": 30,
+   "seconds": 3.5
+  },
+  {
+   "kind": "rest",
+   "seconds": 2
+  },
+  {
+   "kind": "steer",
+   "deg": 45,
+   "seconds": 1.5
+  },
+  {
+   "kind": "drive",
+   "rpm": 30,
+   "deg": 45,
+   "seconds": 3.5
+  },
+  {
+   "kind": "drive",
+   "rpm": -30,
+   "deg": 45,
+   "seconds": 3.5
+  },
+  {
+   "kind": "rest",
+   "seconds": 2
+  },
+  {
+   "kind": "steer",
+   "deg": 60,
+   "seconds": 1.5
+  },
+  {
+   "kind": "drive",
+   "rpm": 30,
+   "deg": 60,
+   "seconds": 3.5
+  },
+  {
+   "kind": "drive",
+   "rpm": -30,
+   "deg": 60,
+   "seconds": 3.5
+  },
+  {
+   "kind": "rest",
+   "seconds": 2
+  },
+  {
+   "kind": "steer",
+   "deg": 90,
+   "seconds": 1.5
+  },
+  {
+   "kind": "drive",
+   "rpm": 30,
+   "deg": 90,
+   "seconds": 3.5
+  },
+  {
+   "kind": "drive",
+   "rpm": -30,
+   "deg": 90,
+   "seconds": 3.5
+  },
+  {
+   "kind": "rest",
+   "seconds": 2
+  },
+  {
+   "kind": "steer",
+   "deg": -45,
+   "seconds": 1.5
+  },
+  {
+   "kind": "drive",
+   "rpm": 30,
+   "deg": -45,
+   "seconds": 3.5
+  },
+  {
+   "kind": "drive",
+   "rpm": -30,
+   "deg": -45,
+   "seconds": 3.5
+  },
+  {
+   "kind": "rest",
+   "seconds": 2
+  },
+  {
+   "kind": "steer",
+   "deg": -90,
+   "seconds": 1.5
+  },
+  {
+   "kind": "drive",
+   "rpm": 30,
+   "deg": -90,
+   "seconds": 3.5
+  },
+  {
+   "kind": "drive",
+   "rpm": -30,
+   "deg": -90,
+   "seconds": 3.5
+  },
+  {
+   "kind": "rest",
+   "seconds": 2
+  }
+ ]
+}

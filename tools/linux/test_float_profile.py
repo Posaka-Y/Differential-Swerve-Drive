@@ -110,8 +110,10 @@ class FloatProfileTest(unittest.TestCase):
         self.assertTrue(any(s['kind'] == 'drive' for s in ok))
         with self.assertRaises(ValueError):
             check_ground_plan(validate([dict(kind='drive', rpm=20, seconds=6)], CAP))   # 0.41 m
+        # Diagonal / sideways travel is allowed on the floor; the planar distance is bounded.
+        check_ground_plan(validate([dict(kind='drive', rpm=20, deg=90, seconds=1)], CAP, max_travel_deg=90))
         with self.assertRaises(ValueError):
-            check_ground_plan(validate([dict(kind='drive', rpm=20, deg=30, seconds=1)], CAP))
+            validate([dict(kind='drive', rpm=20, deg=90, seconds=1)], CAP)
         check_ground_plan(validate([dict(kind='drive', rpm=20, seconds=4), dict(kind='drive', rpm=-20, seconds=4),
                                     dict(kind='drive', rpm=20, seconds=4)], CAP))
 
@@ -168,6 +170,16 @@ class FloatProfileTest(unittest.TestCase):
                 load_profile(f.name, CAP, grounded=True)
         finally:
             os.unlink(f.name)
+
+    def test_pre_aimed_diagonal_has_no_rest_and_planar_travel(self):
+        steps = validate([dict(kind='steer', deg=45, seconds=1.5), dict(kind='drive', rpm=20, deg=45, seconds=4),
+                          dict(kind='drive', rpm=-20, deg=45, seconds=4)], CAP, max_travel_deg=90)
+        self.assertEqual([s['kind'] for s in steps], ['steer', 'drive', 'rest', 'drive'])
+        leg = 20 / 60 * 2 * math.pi * 0.0325 * 4
+        self.assertAlmostEqual(planned_travel_m(steps), leg, places=6)
+        side = validate([dict(kind='drive', rpm=20, deg=90, seconds=4), dict(kind='drive', rpm=20, deg=0, seconds=4)],
+                        CAP, max_travel_deg=90)
+        self.assertAlmostEqual(planned_travel_m(side), math.hypot(leg, leg), places=6)
 
 
 if __name__ == '__main__':

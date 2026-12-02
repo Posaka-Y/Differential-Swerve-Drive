@@ -56,7 +56,7 @@ def default_steps(cap_rpm):
     return steps
 
 
-def validate(steps, cap_rpm):
+def validate(steps, cap_rpm, max_travel_deg=45.0):
     if not isinstance(steps, list) or not steps:
         raise ValueError('float profile needs a non-empty step list')
     out = []
@@ -71,8 +71,8 @@ def validate(steps, cap_rpm):
             raise ValueError(f'step {i}: rpm/deg must be finite')
         if kind in ('drive', 'spin') and not 0 < abs(rpm) <= (cap_rpm if kind == 'drive' else min(cap_rpm, SPIN_CAP_RPM)):
             raise ValueError(f'step {i}: |rpm| must be in (0, session cap]')
-        if kind == 'steer' and not abs(deg) <= 90 or kind == 'drive' and not abs(deg) <= 45:
-            raise ValueError(f'step {i}: steer within ±90 deg, travel angle within ±45 deg')
+        if kind == 'steer' and not abs(deg) <= 90 or kind == 'drive' and not abs(deg) <= max_travel_deg:
+            raise ValueError(f'step {i}: steer within ±90 deg, travel angle within ±{max_travel_deg:g} deg')
         step = dict(kind=kind, rpm=rpm, deg=deg, seconds=float(seconds))
         if 'ramp_rpm_s' in s:
             ramp = s['ramp_rpm_s']
@@ -83,7 +83,12 @@ def validate(steps, cap_rpm):
         out.append(step)
     with_rest = []
     for s in out:
-        if with_rest and with_rest[-1]['kind'] != s['kind'] and 'rest' not in (s['kind'], with_rest[-1]['kind']):
+        # A steer step that pre-aims a drive step at the same angle flows straight into it.
+        pre_aimed = with_rest and with_rest[-1]['kind'] == 'steer' and s['kind'] == 'drive' \
+            and with_rest[-1]['deg'] == s['deg']
+        if pre_aimed:
+            pass
+        elif with_rest and with_rest[-1]['kind'] != s['kind'] and 'rest' not in (s['kind'], with_rest[-1]['kind']):
             with_rest.append(dict(kind='rest', rpm=0.0, deg=0.0, seconds=AUTO_REST_S))
         elif with_rest and s['kind'] == 'drive' and with_rest[-1]['kind'] == 'drive':
             with_rest.append(dict(kind='rest', rpm=0.0, deg=0.0, seconds=AUTO_REST_S))
@@ -101,23 +106,21 @@ def step_rpm(s, elapsed):
 
 
 def planned_travel_m(steps):
-    """Max |cumulative straight-line travel| a plan commands (commanded rpm, no slip)."""
-    x = peak = 0.0
+    """Max planar distance from the start a plan commands (commanded rpm, no slip; deg = travel angle)."""
+    x = y = peak = 0.0
     for s in steps:
         if s['kind'] == 'drive':
             ramp = s.get('ramp_rpm_s')
             hold = s['seconds'] - (2 * abs(s['rpm']) / ramp if ramp else 0.0)
             ramp_s = (s['seconds'] - hold) / 2
             v = s['rpm'] / 60 * 2 * math.pi * WHEEL_RADIUS_M
-            x += v * (hold + ramp_s)
-            peak = max(peak, abs(x))
+            x += v * (hold + ramp_s) * math.cos(math.radians(s['deg']))
+            y += v * (hold + ramp_s) * math.sin(math.radians(s['deg']))
+            peak = max(peak, math.hypot(x, y))
     return peak
 
 
 def check_ground_plan(steps, max_travel_m=GROUND_PLAN_MAX_M):
-    for i, s in enumerate(steps):
-        if s['kind'] == 'drive' and s['deg'] != 0:
-            raise ValueError(f'step {i}: grounded profile drives straight only (deg 0)')
     if not isinstance(max_travel_m, (int, float)) or not 0 < max_travel_m <= GROUND_PLAN_HARD_MAX_M:
         raise ValueError(f'max_travel_m must be in (0, {GROUND_PLAN_HARD_MAX_M}] m')
     travel = planned_travel_m(steps)
@@ -133,7 +136,7 @@ def load_profile(spec, cap_rpm, grounded=False):
     else:
         with open(spec) as f:
             plan = json.load(f)
-        steps = validate(plan.get('steps'), cap_rpm)
+        steps = validate(plan.get('steps'), cap_rpm, max_travel_deg=90.0 if grounded else 45.0)
     if grounded:
         check_ground_plan(steps, plan.get('max_travel_m', GROUND_PLAN_MAX_M))
         yaw = plan.get('max_yaw_deg', GROUND_YAW_DEG)
