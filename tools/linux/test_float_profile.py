@@ -99,8 +99,8 @@ class FloatProfileTest(unittest.TestCase):
     def test_grounded_allows_travel_within_bounds(self):
         profile = FloatProfile(validate([dict(kind='drive', rpm=20, seconds=5)], CAP), CAP, grounded=True)
         profile.apply(0.0, snap(), True, True, pose())
-        profile.apply(0.1, snap(), True, True, pose(x=300.0, yaw=5.0, v=0.1))
-        for out in (pose(x=520.0), pose(yaw=11.0), pose(v=0.3)):
+        profile.apply(0.1, snap(), True, True, pose(x=300.0, yaw=5.0, v=0.3))
+        for out in (pose(x=520.0), pose(yaw=11.0), pose(v=0.5)):
             with self.assertRaises(FloatStop):
                 profile.apply(0.2, snap(), True, True, out)
 

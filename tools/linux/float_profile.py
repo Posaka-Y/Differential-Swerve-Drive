@@ -35,7 +35,7 @@ WHEEL_RADIUS_M = 0.0325
 GROUND_PLAN_MAX_M = 0.40  # planned |net forward travel| bound at every step
 GROUND_MOVE_M = 0.50      # measured body displacement from the start
 GROUND_YAW_DEG = 10.0
-GROUND_SPEED_MARGIN = 1.5 # x cap wheel surface speed
+GROUND_SPEED_MARGIN = 3.0 # x cap wheel surface speed (launch peaks reach ~2x target)
 
 
 class FloatStop(RuntimeError):
