@@ -1,0 +1,11 @@
+{"event": "float_profile", "t": 8292.728335473, "spec": "tools/linux/float_profile_ground_static.json", "steps": [{"kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 15.0, "max_travel_m": 0.4, "max_yaw_deg": 10.0}, {"kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 15.0}], "wheel_cap_rpm": 40.0, "t_rel": -0.005277}
+{"event": "manual_waiting_for_options", "t": 8295.253759448, "heading_profile": "pi", "top_speed": false, "wheel_cap_rpm": 40.0, "drive_tag": "73b11c18", "t_rel": 2.520147}
+{"event": "manual_power_requested", "t": 8309.266311819, "t_rel": 16.532699}
+{"event": "yaw_sign_confirmed", "sign": -1}
+{"event": "manual_armed", "t": 8311.47463831, "t_rel": 18.741025}
+{"event": "manual_steering_ready", "t": 8311.648183236, "t_rel": 18.91457}
+{"event": "float_profile_start", "t": 8311.661546485, "steps": 2, "cap_rpm": 40.0, "t_rel": 18.927934}
+{"event": "float_step", "t": 8311.661588923, "index": 0, "kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 15.0, "ramp_rpm_s": null, "t_rel": 18.927976}
+{"event": "float_step", "t": 8326.663328637, "index": 1, "kind": "rest", "rpm": 0.0, "deg": 0.0, "seconds": 15.0, "ramp_rpm_s": null, "t_rel": 33.929716}
+{"event": "float_profile_done", "t": 8341.670874069, "t_rel": 48.937261}
+{"event": "manual_end", "t": 8341.670910866, "reason": "float profile completed", "t_rel": 48.937298}
