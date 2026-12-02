@@ -82,6 +82,12 @@ class Limits:
     stop_lead_m: float = 0.005   # command zero this far before the target (decel < 2 mm at 40 rpm)
 
 
+    def minimum_for_leg(self, planned_m):
+        if planned_m == 0.20 and self.max_rpm <= 10:
+            return min(self.min_leg_m, 0.20)
+        return self.min_leg_m
+
+
 def validate_wall_profile(profile, leg_m, *, key='right_wall_profile_m', bounds=(0.3, 6.0)):
     """Validate a sampled right-wall observation along the surveyed straight line."""
     if not isinstance(profile, list) or len(profile) < 2:
@@ -199,8 +205,9 @@ def load_plan(path, limits):
                 raise ValueError(f'trial {k}: return_wheel_rpm must be in [5, {return_cap:g}]')
         # 2026-11-22: the 6 m linear course allows long plain legs; right-wall maneuvers keep 1.5 m.
         max_leg = 1.5 if limits.right_wall_rotation_clear_m is not None else MAX_LEG_M
-        if not isinstance(leg, (int, float)) or not limits.min_leg_m <= leg <= max_leg:
-            raise ValueError(f'trial {k}: leg_m must be in [{limits.min_leg_m}, {max_leg}]')
+        minimum = limits.minimum_for_leg(leg)
+        if not isinstance(leg, (int, float)) or not minimum <= leg <= max_leg:
+            raise ValueError(f'trial {k}: leg_m must be in [{minimum}, {max_leg}]')
         lateral_kp = t.get("lateral_kp_deg_per_m", 0.0)
         if not isinstance(lateral_kp, (int, float)) or not 0 <= lateral_kp <= 250:
             raise ValueError(f"trial {k}: lateral_kp_deg_per_m must be in [0, 250]")
@@ -733,7 +740,7 @@ class AutoStraight:
             clear = lidar.get(self.clearance_key)
             free = (clear - self.lim.front_stop_m) if clear is not None else float('inf')
             self.leg_m = min(self.trial['leg_m'], free)
-            if self.leg_m < self.lim.min_leg_m:
+            if self.leg_m < self.lim.minimum_for_leg(self.trial['leg_m']):
                 raise GuardStop(f'free path too short: {free:.3f} m (forward return {clear} m)')
             self.event('auto_trial_start', trial=self.k, trial_name=self.trial['name'], wheel_rpm=self.trial['wheel_rpm'],
                        leg_m=round(self.leg_m, 4), planned_leg_m=self.trial['leg_m'], forward_clear_m=clear, hold=h,

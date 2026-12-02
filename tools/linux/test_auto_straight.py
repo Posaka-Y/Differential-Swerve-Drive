@@ -264,6 +264,20 @@ class AutoStraightTest(unittest.TestCase):
         self.assertAlmostEqual(sim.lateral, -0.145, places=3)
         self.assertEqual([e['leg'] for name, e in sim.events if name == 'auto_leg_end'], ['out'])
 
+    def test_short_low_speed_round_trip(self):
+        trial = dict(PLAN['trials'][0], wheel_rpm=10, leg_m=.20)
+        plan = dict(dwell_s=2, trials=[trial])
+        sim = Sim(plan, max_rpm=10)
+        self.assertEqual(sim.run(), 'done')
+        ends = [e for name, e in sim.events if name == 'auto_leg_end']
+        self.assertEqual([e['leg'] for e in ends], ['out', 'back'])
+        for endpoint, target in zip(ends, (.20, 0.)):
+            self.assertAlmostEqual(endpoint['along_m'], target, delta=.006)
+        with self.assertRaisesRegex(GuardStop, 'free path too short'):
+            Sim(plan, max_rpm=10, obstacle_m=.54).run()
+        with self.assertRaisesRegex(ValueError, 'leg_m'):
+            Sim(plan, max_rpm=40)
+
     def test_completes_round_trips_and_applies_gains_per_trial(self):
         sim = Sim()
         self.assertEqual(sim.run(), 'done')
