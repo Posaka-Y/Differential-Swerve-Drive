@@ -11,3 +11,5 @@ Ubuntuのアプリ一覧またはデスクトップの「SimSync」から起動�
 元の2件の生ログは `firmware/logs/`、保存済みの初期3モデルは `reference.json`。初期シム結果は `tmp/isaac-envelope-high-rpm/air-current-{0,.03,.04}.json` の固定治具試験の記録。新しく取り込んだログ、計画、実行条件、シム結果はGit対象外の `.local/sim-real-lab/` に保存する。
 
 Ubuntuの専用ウィンドウはGTK 3とWebKitGTK 4.1、内部サーバーはPython標準ライブラリを使う。追加実験は既存のIsaac Lab環境（既定は `~/projects/IsaacLab-6.1/.venv/bin/python`、上書きは `DSD_ISAAC_PYTHON`）、固定治具用USD、制御ライブラリとCodex CLIを使う。実機の起動・書込み機能は持たない。比較範囲は定速応答で、実機とシムの過渡入力や制御版の一致は未確認。
+
+[足回り試験](motion/index.html)は SimSync の画面上部から開く。試験の設定、停止理由、同条件の反復、予測と実測の比較は[接地試験の引き継ぎ](STRAIGHT_HANDOFF.md#足回り試験と反復比較2026-12-03)を参照。

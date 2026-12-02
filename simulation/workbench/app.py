@@ -14,6 +14,8 @@ from experiment import HERE, PYTHON, STORE, import_logs, measured, models, plan,
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import motion_jobs
+
 PORT = 8746
 URL = f"http://127.0.0.1:{PORT}"
 job_lock = threading.Lock()
@@ -58,7 +60,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.headers.get("Host") != f"127.0.0.1:{PORT}":
             return self.send_error(403)
-        if urlsplit(self.path).path == "/state":
+        route = urlsplit(self.path)
+        if route.path == "/state":
             try:
                 dataset = self.dataset()
                 states = [json.loads(p.read_text()) for p in sorted(workspace(dataset).glob("runs/*/state.json"))]
@@ -67,6 +70,31 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(json.dumps(data, allow_nan=False).encode(), "application/json")
             except (KeyError, OSError, ValueError) as error:
                 self.reply(str(error).encode(), "text/plain;charset=utf-8", 422)
+        elif route.path in ("/motion/config", "/motion/review-data", "/motion/noise"):
+            from motion_review import review, sample_endpoint_noise
+            try:
+                if route.path == "/motion/config":
+                    data = motion_jobs.settings()
+                elif route.path == "/motion/review-data":
+                    data = review(motion_jobs.load_jobs())
+                else:
+                    query = parse_qs(route.query)
+                    seed = int(query["seed"][0])
+                    count = int(query["count"][0])
+                    data = sample_endpoint_noise(motion_jobs.load_jobs(), query["group"][0], seed, count)
+                self.reply(json.dumps(data, ensure_ascii=False, allow_nan=False).encode(), "application/json")
+            except (ValueError, KeyError, OSError) as error:
+                self.reply(str(error).encode(), "text/plain;charset=utf-8", 422)
+        elif self.path == "/motion/state":
+            self.reply(json.dumps(motion_jobs.status(job_lock), ensure_ascii=False).encode(), "application/json")
+        elif route.path in ("/motion/", "/motion/index.html", "/motion/motion.js", "/motion/motion.css",
+                            "/motion/review/", "/motion/review.js", "/motion/setup/"):
+            name = route.path.removeprefix("/motion/")
+            if name in ("review/", "setup/"):
+                name = name[:-1] + ".html"
+            name = name or "index.html"
+            mime = {".js": "text/javascript", ".css": "text/css", ".html": "text/html"}[Path(name).suffix]
+            self.reply((HERE / "motion" / name).read_bytes(), mime + ";charset=utf-8")
         elif re.fullmatch(r"/straight/result/[0-9a-f]{64}", self.path):
             report = STORE / "straight" / self.path.split("/")[-1] / "evaluation.json"
             if not report.is_file():
@@ -85,11 +113,23 @@ class Handler(BaseHTTPRequestHandler):
         return parse_qs(urlsplit(self.path).query).get("dataset", ["original"])[0]
 
     def do_POST(self):
-        if urlsplit(self.path).path not in ("/experiment", "/import", "/straight/pull", "/straight/git") or self.headers.get("Origin") != URL or self.headers.get("Host") != URL[7:]:
+        if self.path not in ("/experiment", "/import", "/straight/pull", "/straight/git", "/motion/start", "/motion/config") or self.headers.get("Origin") != URL or self.headers.get("Host") != URL[7:]:
             return self.send_error(403)
         if not job_lock.acquire(blocking=False):
             return self.reply(b"Experiment in progress", "text/plain", 409)
+        handed_to_worker = False
         try:
+            if self.path in ("/motion/start", "/motion/config"):
+                size = int(self.headers.get("Content-Length", 0))
+                if not 0 < size <= 4096:
+                    raise ValueError("試験条件を確認してください")
+                payload = json.loads(self.rfile.read(size))
+                if self.path == "/motion/config":
+                    motion_jobs.configure(payload)
+                    return self.reply(b"{}", "application/json")
+                job_id = motion_jobs.start(payload, job_lock)
+                handed_to_worker = True
+                return self.reply(json.dumps({"id": job_id}).encode(), "application/json", 202)
             if self.path in ("/straight/pull", "/straight/git"):
                 from pull_straight import ROOT, collect, collect_git
                 size = int(self.headers.get("Content-Length", 0))
@@ -110,7 +150,6 @@ class Handler(BaseHTTPRequestHandler):
                 except (ImportError, OSError, subprocess.SubprocessError) as error:
                     raise ValueError(f"取得・評価に失敗しました。Git は fetch 済みの参照とフォルダを確認してください。{error}") from error
                 self.reply(content, "application/json", location="/straight/result/" + report.parent.name)
-                job_lock.release()
                 return
             if self.path == "/import":
                 size = int(self.headers.get("Content-Length", "0"))
@@ -120,24 +159,24 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(files, list) or len(files) != 2:
                     raise ValueError("正転・逆転のログを2件選択してください")
                 key = import_logs([(Path(item["name"]).name, item["text"].encode()) for item in files])
-                job_lock.release()
                 return self.reply(json.dumps({"dataset": key}).encode(), "application/json")
             dataset = self.dataset()
             directory = workspace(dataset) / "runs" / (datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid4().hex[:8])
             directory.mkdir(parents=True)
             save(directory, phase="planning", message="過去の正転結果から次の実験を計画しています")
             threading.Thread(target=execute, args=(directory, dataset), daemon=False).start()
+            handed_to_worker = True
         except (KeyError, ValueError, TypeError, AttributeError, IndexError) as error:
-            job_lock.release()
             return self.reply(str(error).encode(), "text/plain;charset=utf-8", 422)
-        except Exception:
-            job_lock.release()
-            raise
+        finally:
+            if not handed_to_worker:
+                job_lock.release()
         self.reply(b"{}", "application/json", 202)
 
 
 def start_server():
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    motion_jobs.recover()
     for path in STORE.rglob("runs/*/state.json"):
         state = json.loads(path.read_text())
         if state["phase"] in ("planning", "running"):

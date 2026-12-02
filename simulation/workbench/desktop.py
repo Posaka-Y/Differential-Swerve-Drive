@@ -1,11 +1,22 @@
 """Own the local server and present a single Ubuntu application window."""
+import errno
+import json
 import threading
+from urllib.request import urlopen
 
 import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("WebKit2", "4.1")
 from gi.repository import Gio, GLib, Gtk, WebKit2
+
+
+def workbench_available(url):
+    try:
+        with urlopen(url + "/state", timeout=2) as response:
+            return json.load(response).get("app") == "dsd-workbench"
+    except (OSError, ValueError, AttributeError):
+        return False
 
 
 def run_window(start_server, url, job_lock):
@@ -51,14 +62,19 @@ def run_window(start_server, url, job_lock):
             try:
                 server = start_server()
             except (OSError, ValueError, KeyError) as error:
-                dialog = Gtk.MessageDialog(message_type=Gtk.MessageType.ERROR,
-                                           buttons=Gtk.ButtonsType.CLOSE,
-                                           text="SimSyncを起動できませんでした。")
-                dialog.format_secondary_text(str(error))
-                dialog.run()
-                dialog.destroy()
-                return
-            threading.Thread(target=server.serve_forever, daemon=True).start()
+                if isinstance(error, OSError) and error.errno == errno.EADDRINUSE and workbench_available(url):
+                    # A local headless SimSync service may already own the server.
+                    server = None
+                else:
+                    dialog = Gtk.MessageDialog(message_type=Gtk.MessageType.ERROR,
+                                               buttons=Gtk.ButtonsType.CLOSE,
+                                               text="SimSyncを起動できませんでした。")
+                    dialog.format_secondary_text(str(error))
+                    dialog.run()
+                    dialog.destroy()
+                    return
+            if server is not None:
+                threading.Thread(target=server.serve_forever, daemon=True).start()
         window = Gtk.ApplicationWindow(application=application, title="SimSync")
         window.set_default_size(1160, 790)
         window.set_icon_name("applications-science")

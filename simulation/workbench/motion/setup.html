@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>接続・機体の設定 | SimSync</title><link rel="stylesheet" href="../motion.css"></head>
+<body><header><strong>SimSync</strong><nav><a href="/motion/">足回り試験</a><a href="/motion/review/">予測・ばらつき比較</a></nav></header>
+<main><h1>接続・機体の設定</h1><p>この端末の足回り試験で使う設定です。保存後、試験画面で条件を選べます。</p>
+<section><form id="setup"><div class="fields">
+<label>SSH接続名<input name="host" placeholder="mini PC 上では空欄"></label>
+<label>mini PC の運転チェックアウト<input name="repo" required pattern="/.*" placeholder="/…/Differential-Swerve-Drive"></label>
+<label>機体構成<input name="body" required maxlength="120" placeholder="例　上半身なし"></label>
+<label>照合する駆動タグ<input name="drive_tag" required pattern="[0-9a-f]{8}" maxlength="8" placeholder="実機版の8桁"></label>
+</div><details><summary>同条件の試行を識別する情報</summary><div class="fields">
+<label>試験場所・床面<input name="site_id"></label><label>荷重・試験環境の識別名<input name="test_stage"></label>
+<label>駆動ユニットの原点記録番号<input name="drive_origin"></label><label>駆動極性の設定番号<input name="drive_polarity"></label>
+</div></details><details id="distance"><summary>右壁を使う距離往復の設定</summary><p>現地で測定した壁と、照合済みの .local/simsync/run.sh を指定します。時間指定試験では省略できます。</p>
+<div class="fields"><label>右壁までの距離（m）<input type="number" name="wall_m" min="0.3" max="6" step="any"></label>
+<label>壁の法線角（deg）<input type="number" name="normal_deg" min="-180" max="180" step="any"></label>
+<label>現地ランナーが照合する駆動タグ<input name="launcher_drive_tag" pattern="[0-9a-f]{8}"></label>
+<label>現地ランナーの SHA-256<input name="launcher_sha256" pattern="[0-9a-fA-F]{64}"></label></div></details>
+<button id="save" disabled>設定を保存</button> <a href="/motion/">試験画面へ</a>
+<p role="status" id="notice"></p></form></section></main>
+<script>
+const form=document.querySelector('form'), notice=document.querySelector('#notice'), save=document.querySelector('#save');
+async function load(){
+ const res=await fetch('/motion/config'); if(!res.ok) throw Error(await res.text());
+ const data=await res.json();
+ for(const [name,value] of Object.entries(data)){const field=form.elements.namedItem(name); if(field) field.value=value;}
+ document.querySelector('#distance').open=Boolean(data.launcher_sha256);
+ save.disabled=false;
+}
+load().catch(error=>{notice.textContent=error.message;save.disabled=false});
+form.addEventListener('submit',async event=>{
+ event.preventDefault();save.disabled=true;notice.textContent='';
+ const data={};
+ for(const [key,raw] of new FormData(form)){
+   const value=raw.trim();if(!value && key!=='host')continue;
+   data[key]=['wall_m','normal_deg'].includes(key)?Number(value):value;
+ }
+ try{
+   const res=await fetch('/motion/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+   if(!res.ok)throw Error(await res.text());
+   notice.textContent='保存しました。足回り試験で使用できます。';
+ }catch(error){notice.textContent=error.message}finally{save.disabled=false}
+});
+</script></body></html>
