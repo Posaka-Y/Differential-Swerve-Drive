@@ -23,12 +23,12 @@ GROUPS = {
 DT = .02
 
 
-def blob(path):
-    return subprocess.check_output(["git", "show", f"{REV}:{path}"])
+def blob(path, rev=REV):
+    return subprocess.check_output(["git", "show", f"{rev}:{path}"])
 
 
-def signal(folder, name, *cols):
-    data = gzip.decompress(blob(f"{folder}/signals/{name}.csv.gz")).decode()
+def signal(folder, name, *cols, rev=REV):
+    data = gzip.decompress(blob(f"{folder}/signals/{name}.csv.gz", rev)).decode()
     return np.array([[float(r[k]) for k in ("t_host", *cols)]
                      for r in csv.DictReader(io.StringIO(data)) if all(r[k] for k in cols)])
 
@@ -41,20 +41,20 @@ def filtered(x, params):
     return x[0]+np.convolve(x-x[0], np.diff(step, prepend=0))[:len(x)]
 
 
-def legs(folder, group, repeat, model):
+def legs(folder, group, repeat, model, rev=REV):
     folder += "/converted"
-    events = [json.loads(s) for s in blob(folder+"/events.jsonl").splitlines()]
+    events = [json.loads(s) for s in blob(folder+"/events.jsonl", rev).splitlines()]
     steps = [e for e in events if e.get("event")=="float_step"]
-    od = signal(folder,"odom_pose","x_mm","y_mm","yaw_deg")
+    od = signal(folder,"odom_pose","x_mm","y_mm","yaw_deg",rev=rev)
     t = np.arange(steps[0]["t"],steps[-1]["t"]+steps[-1]["seconds"],DT)
     predicted = []
     for unit in range(1,4):
-        c = signal(folder,f"u{unit}_cmd","wheel_body_rpm")
+        c = signal(folder,f"u{unit}_cmd","wheel_body_rpm",rev=rev)
         x = c[np.maximum(0,np.searchsorted(c[:,0],t,side="right")-1),1]
         predicted.append(filtered(x,model["parameters"][2*(unit-1)]))
     # The recorded spin posture commands ID2 in the opposite direction to ID1/3.
     w = np.mean(np.array(predicted)*np.array([1,-1 if group=="spin" else 1,1])[:,None],axis=0)
-    wall = signal(folder,"lidar_walls","wall0_normal_deg") if group=="spin" else None
+    wall = signal(folder,"lidar_walls","wall0_normal_deg",rev=rev) if group=="spin" else None
     for e in steps:
         if e["kind"] not in ("drive","spin"):
             continue
