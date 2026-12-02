@@ -1221,7 +1221,7 @@ def main():
                                                       ab_phase=ab_phase,yaw=st,hold=yawfb.hold_last if mode!='spin' else None,spin=yawfb.spin_last if mode=='spin' else None))+"\n")
                         if high_speed_manual:
                             targets = limit_wheel_targets(targets, spin_cap if mode == "spin" else WHEEL_MAX_RPM * speed_scale)
-                        if extended_straight:
+                        if auto_straight:
                             targets = limit_wheel_targets(targets, a.central_v2_wheel_rpm)
                         tapered_back = (auto_straight and auto_straight.phase == 'back'
                                         and auto_straight.return_speed and (fast_return or not a.auto_return_log))
