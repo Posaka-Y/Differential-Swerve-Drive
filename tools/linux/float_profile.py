@@ -29,6 +29,13 @@ FLOAT_YAW_DEG = 3.0
 FLOAT_SPEED_MPS = 0.05
 AUTO_REST_S = 1.5
 SPIN_CAP_RPM = 45.0       # canable_rc.py manual spin cap
+# Grounded variant (2026-12-02): same scripted inputs on the floor, so a float
+# run and a ground run of one plan differ only by the ground load (Sim fit).
+WHEEL_RADIUS_M = 0.0325
+GROUND_PLAN_MAX_M = 0.40  # planned |net forward travel| bound at every step
+GROUND_MOVE_M = 0.50      # measured body displacement from the start
+GROUND_YAW_DEG = 10.0
+GROUND_SPEED_MARGIN = 1.5 # x cap wheel surface speed
 
 
 class FloatStop(RuntimeError):
@@ -74,17 +81,41 @@ def validate(steps, cap_rpm):
     return with_rest
 
 
-def load_profile(spec, cap_rpm):
+def planned_travel_m(steps):
+    """Max |cumulative straight-line travel| a plan commands (commanded rpm, no slip)."""
+    x = peak = 0.0
+    for s in steps:
+        if s['kind'] == 'drive':
+            v = s['rpm'] / 60 * 2 * math.pi * WHEEL_RADIUS_M
+            x += v * s['seconds']
+            peak = max(peak, abs(x))
+    return peak
+
+
+def check_ground_plan(steps):
+    for i, s in enumerate(steps):
+        if s['kind'] == 'drive' and s['deg'] != 0:
+            raise ValueError(f'step {i}: grounded profile drives straight only (deg 0)')
+    travel = planned_travel_m(steps)
+    if travel > GROUND_PLAN_MAX_M:
+        raise ValueError(f'grounded plan reaches {travel:.2f} m from start (limit {GROUND_PLAN_MAX_M} m)')
+    return steps
+
+
+def load_profile(spec, cap_rpm, grounded=False):
     if spec == 'default':
-        return validate(default_steps(cap_rpm), cap_rpm)
-    with open(spec) as f:
-        return validate(json.load(f).get('steps'), cap_rpm)
+        steps = validate(default_steps(cap_rpm), cap_rpm)
+    else:
+        with open(spec) as f:
+            steps = validate(json.load(f).get('steps'), cap_rpm)
+    return check_ground_plan(steps) if grounded else steps
 
 
 class FloatProfile:
-    def __init__(self, steps, cap_rpm, event=lambda *_a, **_k: None):
+    def __init__(self, steps, cap_rpm, event=lambda *_a, **_k: None, grounded=False):
         self.steps = steps
         self.cap = float(cap_rpm)
+        self.grounded = grounded
         self.event = event
         self.index = None          # None until the steering alignment is done
         self.started = None
@@ -107,6 +138,11 @@ class FloatProfile:
         moved = math.hypot(pose.x_mm - self.origin[0], pose.y_mm - self.origin[1]) / 1000
         turned = abs(math.remainder(pose.yaw_deg - self.origin[2], 360))
         speed = math.hypot(pose.vx_mps, pose.vy_mps)
+        if self.grounded:
+            max_speed = GROUND_SPEED_MARGIN * self.cap / 60 * 2 * math.pi * WHEEL_RADIUS_M
+            if moved > GROUND_MOVE_M or turned > GROUND_YAW_DEG or speed > max_speed:
+                raise FloatStop(f'grounded body left bounds: {moved * 1000:.0f} mm / {turned:.1f} deg / {speed:.2f} m/s')
+            return
         if moved > FLOAT_MOVE_M or turned > FLOAT_YAW_DEG or speed > FLOAT_SPEED_MPS:
             raise FloatStop(f'body moved {moved * 1000:.0f} mm / {turned:.1f} deg: robot is not floated')
 

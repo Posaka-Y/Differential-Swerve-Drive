@@ -2,7 +2,7 @@ import unittest
 from types import SimpleNamespace
 
 from dualsense_control import ControlSnapshot
-from float_profile import FloatProfile, FloatStop, default_steps, validate
+from float_profile import FloatProfile, FloatStop, check_ground_plan, default_steps, load_profile, validate
 
 CAP = 40.0
 
@@ -95,6 +95,24 @@ class FloatProfileTest(unittest.TestCase):
         profile = FloatProfile(validate([dict(kind='drive', rpm=20, seconds=5)], CAP), CAP)
         with self.assertRaises(FloatStop):
             profile.apply(0.0, snap(), True, True, None)
+
+    def test_grounded_allows_travel_within_bounds(self):
+        profile = FloatProfile(validate([dict(kind='drive', rpm=20, seconds=5)], CAP), CAP, grounded=True)
+        profile.apply(0.0, snap(), True, True, pose())
+        profile.apply(0.1, snap(), True, True, pose(x=300.0, yaw=5.0, v=0.1))
+        for out in (pose(x=520.0), pose(yaw=11.0), pose(v=0.3)):
+            with self.assertRaises(FloatStop):
+                profile.apply(0.2, snap(), True, True, out)
+
+    def test_grounded_plan_checks(self):
+        ok = load_profile('float_profile_straight_steer.json', 20, grounded=True)
+        self.assertTrue(any(s['kind'] == 'drive' for s in ok))
+        with self.assertRaises(ValueError):
+            check_ground_plan(validate([dict(kind='drive', rpm=20, seconds=6)], CAP))   # 0.41 m
+        with self.assertRaises(ValueError):
+            check_ground_plan(validate([dict(kind='drive', rpm=20, deg=30, seconds=1)], CAP))
+        check_ground_plan(validate([dict(kind='drive', rpm=20, seconds=4), dict(kind='drive', rpm=-20, seconds=4),
+                                    dict(kind='drive', rpm=20, seconds=4)], CAP))
 
 
 if __name__ == '__main__':
