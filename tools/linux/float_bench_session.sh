@@ -41,8 +41,20 @@ sleep 2
 PYTHONPATH=tools/linux .venv/bin/python tools/linux/central_v2_dry_check.py "$run_dir/dry" --drive-tag "$drive_tag"
 
 status=0
+lidar_pid=
+if [[ $mode == grounded ]]; then
+    # Receive-only /scan capture with raw ranges (re-extractable offline); host monotonic clock.
+    setsid .local/ros2/run python tools/linux/lidar_wall_capture.py --output "$run_dir/lidar.jsonl" \
+        >"$run_dir/lidar.out" 2>&1 &
+    lidar_pid=$!
+fi
 .venv/bin/python tools/linux/canable_rc.py --central-v2 --central-v2-manual --manual-heading-profile pi \
     --float-profile "$profile" "${ground_args[@]}" --run --units 1 2 3 --tag "$drive_tag" --central-v2-wheel-rpm "$wheel_limit" \
     --central-v2-spin-feedback --odom-yaw-sign -1 --output "$run_dir/manual.jsonl" || status=$?
+if [[ -n $lidar_pid ]]; then
+    kill -INT -- -"$lidar_pid" 2>/dev/null || true
+    wait "$lidar_pid" 2>/dev/null || true
+    echo "lidar lines: $(wc -l <"$run_dir/lidar.jsonl" 2>/dev/null || echo 0)"
+fi
 .venv/bin/python tools/linux/float_bench_report.py "$run_dir/manual.jsonl" --json "$run_dir/float-report.json" || true
 exit $status

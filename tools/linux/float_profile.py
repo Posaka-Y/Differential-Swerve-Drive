@@ -36,6 +36,7 @@ WHEEL_RADIUS_M = 0.0325
 GROUND_PLAN_MAX_M = 0.40  # default planned |net forward travel| bound at every step
 GROUND_PLAN_HARD_MAX_M = 2.0  # plan "max_travel_m" may raise the bound up to this
 GROUND_MOVE_MARGIN_M = 0.10   # measured body displacement stop = bound + margin
+GROUND_YAW_HARD_MAX_DEG = 180.0  # plan "max_yaw_deg" may raise the 10 deg yaw stop for spin plans
 GROUND_YAW_DEG = 10.0
 GROUND_SPEED_MARGIN = 3.0 # x cap wheel surface speed (launch peaks reach ~2x target)
 
@@ -135,8 +136,12 @@ def load_profile(spec, cap_rpm, grounded=False):
         steps = validate(plan.get('steps'), cap_rpm)
     if grounded:
         check_ground_plan(steps, plan.get('max_travel_m', GROUND_PLAN_MAX_M))
+        yaw = plan.get('max_yaw_deg', GROUND_YAW_DEG)
+        if not isinstance(yaw, (int, float)) or not 0 < yaw <= GROUND_YAW_HARD_MAX_DEG:
+            raise ValueError(f'max_yaw_deg must be in (0, {GROUND_YAW_HARD_MAX_DEG}]')
         if steps:
             steps[0]['max_travel_m'] = float(plan.get('max_travel_m', GROUND_PLAN_MAX_M))
+            steps[0]['max_yaw_deg'] = float(yaw)
     return steps
 
 
@@ -170,7 +175,8 @@ class FloatProfile:
         if self.grounded:
             max_speed = GROUND_SPEED_MARGIN * self.cap / 60 * 2 * math.pi * WHEEL_RADIUS_M
             bound = self.steps[0].get('max_travel_m', GROUND_PLAN_MAX_M) + GROUND_MOVE_MARGIN_M
-            if moved > bound or turned > GROUND_YAW_DEG or speed > max_speed:
+            yaw_bound = self.steps[0].get('max_yaw_deg', GROUND_YAW_DEG)
+            if moved > bound or turned > yaw_bound or speed > max_speed:
                 raise FloatStop(f'grounded body left bounds: {moved * 1000:.0f} mm / {turned:.1f} deg / {speed:.2f} m/s')
             return
         if moved > FLOAT_MOVE_M or turned > FLOAT_YAW_DEG or speed > FLOAT_SPEED_MPS:

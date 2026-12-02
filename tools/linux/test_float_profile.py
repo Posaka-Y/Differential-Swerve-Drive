@@ -149,6 +149,26 @@ class FloatProfileTest(unittest.TestCase):
             finally:
                 os.unlink(f.name)
 
+    def test_plan_can_raise_yaw_bound_for_spin(self):
+        import json, os, tempfile
+        with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as f:
+            json.dump(dict(max_yaw_deg=120, steps=[dict(kind='spin', rpm=20, seconds=3)]), f)
+        try:
+            profile = FloatProfile(load_profile(f.name, CAP, grounded=True), CAP, grounded=True)
+            profile.apply(0.0, snap(), True, True, pose())
+            profile.apply(0.1, snap(), True, True, pose(yaw=90.0))
+            with self.assertRaises(FloatStop):
+                profile.apply(0.2, snap(), True, True, pose(yaw=125.0))
+        finally:
+            os.unlink(f.name)
+        with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as f:
+            json.dump(dict(max_yaw_deg=200, steps=[dict(kind='spin', rpm=20, seconds=3)]), f)
+        try:
+            with self.assertRaises(ValueError):
+                load_profile(f.name, CAP, grounded=True)
+        finally:
+            os.unlink(f.name)
+
 
 if __name__ == '__main__':
     unittest.main()
