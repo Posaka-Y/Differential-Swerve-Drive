@@ -1,6 +1,11 @@
 import io
 import json
+from contextlib import redirect_stdout
+from pathlib import Path
+import runpy
 import struct
+import sys
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -234,6 +239,56 @@ class ControllerStartTest(unittest.TestCase):
             sample, generation = reader.sample()
         self.assertGreaterEqual(sample.sample_age_ms, 100)
         self.assertFalse(OptionsStart().update(sample, generation))
+
+
+class RunnerFailureTest(unittest.TestCase):
+    def test_entry_point_logs_monitor_only_shutdown_and_primary_usb_loss(self):
+        script = Path(__file__).with_name('drive_rc.py')
+
+        class MonitorSerial(FakeSerial):
+            def __init__(self, unplug):
+                super().__init__()
+                self.unplug = unplug
+                self.active = False
+
+            @property
+            def in_waiting(self):
+                if self.active and self.unplug:
+                    raise OSError('original USB read failure')
+                return super().in_waiting
+
+            def write(self, data):
+                if self.active and self.unplug:
+                    raise SerialException('secondary USB stop failure')
+                written = super().write(data)
+                if data.startswith(b'both '):
+                    self.active = True
+                    self.rx.extend(json.dumps(monitor('both', 0)).encode() + b'\n')
+                return written
+
+        for unplug in (False, True):
+            with self.subTest(unplug=unplug), tempfile.TemporaryDirectory() as directory:
+                log = Path(directory) / 'manual.jsonl'
+                port = MonitorSerial(unplug)
+                args = [str(script), '--port', 'fake', '--seconds', '.02', '--tag', '00000001', '--output', str(log)]
+                with (patch.object(sys, 'argv', args), patch('signal.signal'),
+                      patch('central_v2_rc.serial.Serial', return_value=port),
+                      patch('canable_rc.next_boot', return_value=17),
+                      patch('canable_rc.reserve_subscription_counter', return_value=(17, 200)),
+                      patch('canable_rc.PolledReader.start'), redirect_stdout(io.StringIO())):
+                    if unplug:
+                        with self.assertRaisesRegex(CentralV2Error, 'original USB read failure'):
+                            runpy.run_path(str(script), run_name='__main__')
+                    else:
+                        runpy.run_path(str(script), run_name='__main__')
+                events = {row['event']: row for row in map(json.loads, log.read_text().splitlines()) if 'event' in row}
+                self.assertTrue(port.closed)
+                self.assertFalse(any(command.startswith(b'power') for command in port.writes))
+                if unplug:
+                    self.assertEqual(events['rc_fault']['code'], 'central_usb_session')
+                    self.assertIn('secondary USB stop failure', events['rc_stop_unconfirmed']['reason'])
+                else:
+                    self.assertEqual(events['rc_stop_confirmed']['motor_en'], 0)
 
 
 class FaultEvidenceTest(unittest.TestCase):
