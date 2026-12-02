@@ -1,7 +1,10 @@
+import errno
 import io
 import json
 from pathlib import Path
 import tempfile
+import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -44,7 +47,6 @@ class TimingTest(unittest.TestCase):
 
 class AsyncWriterTest(unittest.TestCase):
     def test_write_does_not_wait_for_slow_output_and_close_drains_in_order(self):
-        import threading, time
         gate = threading.Event()
         class Slow(io.StringIO):
             def write(self, text):
@@ -59,6 +61,69 @@ class AsyncWriterTest(unittest.TestCase):
         gate.set()
         w.close()
         self.assertEqual(out.getvalue().splitlines(), [str(i) for i in range(1000)])
+
+    def test_disk_full_is_reported_by_subsequent_write_and_close(self):
+        out = io.StringIO()
+        with patch.object(out, "write", side_effect=OSError(errno.ENOSPC, "disk full")):
+            writer = AsyncWriter(out)
+            writer.write("first\n")
+            writer._thread.join(1)
+            self.assertFalse(writer._thread.is_alive())
+            for action in (lambda: writer.write("later\n"), writer.close):
+                with self.assertRaises(OSError) as error:
+                    action()
+                self.assertEqual(error.exception.errno, errno.ENOSPC)
+
+    def test_final_flush_failure_is_reported(self):
+        out = io.StringIO()
+        with patch.object(out, "flush", side_effect=OSError(errno.EIO, "I/O error")):
+            writer = AsyncWriter(out)
+            writer.write("record\n")
+            with self.assertRaises(OSError) as error:
+                writer.close()
+        self.assertEqual(error.exception.errno, errno.EIO)
+
+    def test_short_sink_write_is_reported(self):
+        out = io.StringIO()
+        with patch.object(out, "write", return_value=1):
+            writer = AsyncWriter(out)
+            writer.write("record\n")
+            with self.assertRaisesRegex(OSError, "incomplete"):
+                writer.close()
+
+    def test_console_broken_pipe_can_be_ignored(self):
+        out = io.StringIO()
+        with patch.object(out, "flush", side_effect=BrokenPipeError) as flush:
+            writer = AsyncWriter(out, flush_each=True, ignore_broken_pipe=True)
+            writer.write("first\n")
+            writer._thread.join(1)
+            self.assertFalse(writer._thread.is_alive())
+            writer.write("discarded\n")
+            writer.close()
+        flush.assert_called_once()
+        self.assertEqual(out.getvalue(), "first\n")
+
+    def test_broken_pipe_is_reported_for_required_sink(self):
+        out = io.StringIO()
+        with patch.object(out, "write", side_effect=BrokenPipeError):
+            writer = AsyncWriter(out)
+            writer.write("record\n")
+            with self.assertRaises(BrokenPipeError):
+                writer.close()
+
+    def test_close_cannot_claim_success_while_flush_is_blocked(self):
+        gate = threading.Event()
+        out = io.StringIO()
+        with patch.object(out, "flush", side_effect=lambda: gate.wait(2)) as flush:
+            writer = AsyncWriter(out)
+            try:
+                writer.write("record\n")
+                with self.assertRaises(TimeoutError):
+                    writer.close(timeout=0)
+            finally:
+                gate.set()
+                writer.close()
+        flush.assert_called_once()
 
 
 if __name__ == '__main__':

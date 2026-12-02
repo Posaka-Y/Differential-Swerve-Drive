@@ -1,5 +1,7 @@
 // Steering and travel must run together: wheels are scaled by how far the
 // units lag their *current* steer reference, synchronized across all units.
+#include <algorithm>
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <cstdint>
@@ -7,6 +9,9 @@
 extern "C" {
 void *rc_create(uint64_t boot);
 void rc_destroy(void *context);
+void rc_rebind(void *context);
+void rc_policy(void *context, uint32_t now, uint64_t sequence, uint32_t age, uint32_t buttons,
+               uint32_t health, uint64_t prepared, uint64_t out[4]);
 void rc_seed(void *context, const float angles[3]);
 int rc_parallel_targets(void *context, float wheel, float angle, uint32_t track, uint32_t mask,
                         const float feedback[6], float dt, float out[12]);
@@ -31,6 +36,108 @@ float run_parallel(float lag0, float lag1, float lag2, float out[12], int steps)
     rc_destroy(b);
     return out[3];
 }
+
+enum class FaultEvent { drive_loss, rebind, circle, old_sequence };
+
+void test_fault_order() {
+    // Match the bit positions used by the mini PC at the bridge boundary.
+    constexpr uint32_t connected = 1, options = 2, circle = 4, r1 = 8, neutral = 16;
+    constexpr uint32_t estop_ok = 1, drives_ok = 2, odometry_ok = 4;
+    constexpr uint32_t configuration_ok = 8, motors_ready = 16, stop_confirmed = 32;
+    constexpr uint32_t healthy = estop_ok | drives_ok | odometry_ok | configuration_ok | motors_ready;
+    constexpr uint64_t prepare = 1, output_permitted = 2, tracking = 4, start_accepted = 8, power_enable = 32;
+    constexpr uint64_t start_or_motion = prepare | start_accepted | tracking;
+    constexpr uint32_t moving = connected | r1;
+    constexpr uint32_t released = connected | neutral;
+    constexpr uint32_t held_options = released | options;
+    std::array<FaultEvent, 4> order{{FaultEvent::drive_loss, FaultEvent::rebind,
+                                     FaultEvent::circle, FaultEvent::old_sequence}};
+    int cases = 0;
+    do {
+        for (uint32_t base : {1000u, UINT32_MAX - 8u}) {
+            for (uint32_t age : {149u, 150u, 151u}) {
+                void *bridge = rc_create(1);
+                uint32_t now = base;
+                uint32_t health = healthy;
+                uint64_t sequence = 10, prepared = 0, state[4] = {};
+                const auto step = [&](uint32_t buttons, uint32_t input_age = 0) {
+                    rc_policy(bridge, now++, ++sequence, input_age, buttons, health, prepared, state);
+                };
+
+                step(released);
+                step(held_options);
+                assert((state[0] & (prepare | start_accepted)) == (prepare | start_accepted));
+                const uint64_t running_epoch = state[1];
+                prepared = running_epoch;
+                step(released);  // enter Starting
+                step(released);  // observe motor readiness
+                step(released | r1);
+                step(moving);
+                assert((state[0] & (tracking | output_permitted | power_enable)) ==
+                       (tracking | output_permitted | power_enable));
+
+                step(moving, age);
+                assert(bool(state[0] & tracking) == (age < 150));
+                --now;  // Deliver the first event before the 149 ms sample reaches 150 ms.
+                bool stopped_tracking = age >= 150;
+                for (FaultEvent event : order) {
+                    switch (event) {
+                    case FaultEvent::drive_loss:
+                        health &= ~drives_ok;
+                        step(held_options);
+                        assert(!(state[0] & (output_permitted | power_enable)));
+                        stopped_tracking = true;
+                        break;
+                    case FaultEvent::rebind:
+                        rc_rebind(bridge);
+                        step(held_options);
+                        stopped_tracking = true;
+                        break;
+                    case FaultEvent::circle:
+                        step(held_options | circle);
+                        stopped_tracking = true;
+                        break;
+                    case FaultEvent::old_sequence:
+                        rc_policy(bridge, now++, sequence - 1, 0, moving | options,
+                                  health, prepared, state);
+                        break;
+                    }
+                    assert(state[1] == running_epoch);
+                    assert(!(state[0] & (prepare | start_accepted)));
+                    assert(bool(state[0] & tracking) == !stopped_tracking);
+                }
+
+                health = healthy | stop_confirmed;
+                // Recovery and a new binding with Options still held must stay stopped.
+                for (int i = 0; i < 3; ++i) {
+                    step(held_options);
+                    assert(state[1] == running_epoch && !(state[0] & start_or_motion));
+                }
+                rc_rebind(bridge);
+                step(held_options);
+                assert(state[1] == running_epoch && !(state[0] & start_or_motion));
+                assert(!(state[0] & (output_permitted | power_enable)));
+
+                // An older release cannot turn the still-held button into a new press.
+                prepared = 0;
+                rc_policy(bridge, now++, sequence - 1, 0, released, health, prepared, state);
+                step(held_options);
+                assert(state[1] == running_epoch && !(state[0] & start_or_motion));
+
+                // The valid, newly bound session can still start after release and a new press.
+                step(released);
+                assert(!(state[0] & start_or_motion));
+                step(held_options);
+                assert((state[0] & (prepare | start_accepted)) == (prepare | start_accepted));
+                assert(state[1] == running_epoch + 1);
+                rc_destroy(bridge);
+                ++cases;
+            }
+        }
+    } while (std::next_permutation(order.begin(), order.end()));
+    assert(cases == 144);
+}
+
 }
 int main() {
     float out[12];
@@ -212,6 +319,7 @@ int main() {
         assert(std::sqrt(sum2 / n - m * m) < 3.0);    // was ~23deg/s on the ground (bang-bang only)
         rc_destroy(b);
     }
-    std::puts("canable_rc_bridge_test PASS: steer+travel together, synchronized taper, 30deg stop, wrap, twist projection, mutual parallelism, slowest-wheel sync, in-place spin, heading-hold yaw correction");
+    test_fault_order();
+    std::puts("canable_rc_bridge_test PASS: steer+travel together, synchronized taper, 30deg stop, wrap, twist projection, mutual parallelism, slowest-wheel sync, in-place spin, heading-hold yaw correction, 144 fault-order cases");
     return 0;
 }

@@ -18,22 +18,26 @@ import time
 from pathlib import Path
 from dataclasses import replace
 from collections import deque
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 import can
 from can.interfaces.slcan import slcanBus
-from dualsense_control import ControlConfig, DualSenseMapper, DualSenseReader, response_curve
+from evdev import ecodes
+from serial import SerialException
+from dualsense_control import ControlConfig, DualSenseMapper, DualSenseReader, _transport_name, response_curve
 from rc_timing import TimingTrace, TimedLog, AsyncWriter
-from odom_feedback import OdomFeed, YawFeedback
+from odom_feedback import OdomFeed, YawFeedback, STALE_S as ODOM_STALE_S
 from auto_straight import (AutoReturn, AutoStraight, GroundSteer, GuardStop, Limits, RETURN_APPROACH_RPM,
                            RETURN_MAX_RPM, controller_fingerprint, load_plan)
 from float_profile import FloatProfile, load_profile
 GROUNDED_PROFILE_MAX_RPM = 100
 from local_pose import load_reference
 import socket
-from central_v2_rc import CentralV2Bus
+from central_v2_rc import CentralV2Bus, CentralV2Error, STATUS_TIMEOUT_S
 
 ROOT = Path(__file__).resolve().parents[2]
 STATE = struct.Struct('<QQQIIIiiiiiHHI')
+STATE_TIMEOUT_S = .10
+READY_TIMEOUT_S = .35
 
 class SpeedLimiter:
     """Command limit: D-pad right +10%, left -10% per new press (10-100%, start 20%).
@@ -212,21 +216,90 @@ class ParallelMapper(DualSenseMapper):
 
 class PolledReader(DualSenseReader):
     """Fresh samples require a live evdev ioctl, including at neutral."""
+    REQUIRED_AXES = (ecodes.ABS_X, ecodes.ABS_RX, ecodes.ABS_RY, ecodes.ABS_HAT0X)
+
     def __init__(self):
         super().__init__(ParallelMapper(ControlConfig(minimum_speed_scale=1.0, max_linear_speed_mps=LINEAR_MAX_MPS, max_angular_speed_rad_s=LINEAR_MAX_MPS/.25)))
         self.generation = 0
+
+    def sample(self):
+        with self._lock:
+            return self.mapper.snapshot(), self.generation
+
     def _initialize_from_device(self, device):
-        self.generation += 1
-        super()._initialize_from_device(device)
+        self._sample_device(device, reconnect=True)
+
+    def _sample_device(self, device, *, reconnect=False):
+        now = time.monotonic()
+        keys = set(device.active_keys())
+        axes = {code: device.absinfo(code) for code in self.REQUIRED_AXES}
+        if any(info is None or info.max <= info.min for info in axes.values()):
+            raise OSError('DualSense required axis unavailable')
+        with self._lock:
+            if reconnect:
+                self.generation += 1
+                self.mapper.set_connected(True, device_path=device.path, device_name=device.name,
+                                          transport=_transport_name(device), controller_id=device.uniq or '')
+            for code, info in axes.items():
+                self.mapper.update_axis(code, info.value, info.min, info.max, now=now)
+            for code in (ecodes.BTN_TR, ecodes.BTN_START, ecodes.BTN_MODE, ecodes.BTN_EAST):
+                self.mapper.update_button(code, code in keys, now=now)
+
     def _read_device(self, device):
         while not self._stop.is_set():
             ready, _, _ = select.select([device.fd], [], [], .02)
             if ready:
-                # ioctl below supplies one atomic application sample; drain events.
+                # Publish a complete application snapshot after draining events.
                 for _ in device.read():
                     pass
-            DualSenseReader._initialize_from_device(self, device)
+            self._sample_device(device)
             self._stop.wait(.005)
+
+
+def fresh_input(snapshot):
+    return (snapshot.connected and snapshot.sample_age_ms is not None and
+            0 <= snapshot.sample_age_ms < 100)
+
+
+class OptionsStart:
+    def __init__(self):
+        self.generation = None
+        self.released = False
+
+    def update(self, snapshot, generation):
+        if generation != self.generation or not fresh_input(snapshot):
+            self.generation = generation
+            self.released = False
+        if not fresh_input(snapshot):
+            return False
+        pressed = self.released and snapshot.options
+        self.released = not snapshot.options
+        return pressed
+
+
+class DriveFault(RuntimeError):
+    def __init__(self, code, message, *, units=()):
+        super().__init__(message)
+        self.code = code
+        self.units = units
+
+
+class LogStorageError(OSError):
+    """The required session log could not be written or flushed."""
+
+
+class SessionWriter(AsyncWriter):
+    def write(self, text):
+        try:
+            super().write(text)
+        except Exception as error:
+            raise LogStorageError(f'Session log write failed: {error}') from error
+
+    def close(self):
+        try:
+            super().close()
+        except Exception as error:
+            raise LogStorageError(f'Session log close failed: {error}') from error
 
 class Bridge:
     def __init__(self, boot):
@@ -346,7 +419,10 @@ class ApplyWatch:
         for at,sequence in self.sent:
             if now-at<self.LIMIT:break
             lagging=[u for u in units if self.applied.get(u,0)<sequence]
-            if lagging:raise RuntimeError(f'ID{lagging} applied sequence stalled >= {self.LIMIT*1000:.0f}ms')
+            if lagging:
+                raise DriveFault('drive_apply_stall',
+                                 f'Drive units {lagging} did not apply sequence {sequence} within {self.LIMIT*1000:.0f} ms',
+                                 units=lagging)
         # Everything older than the window has been confirmed; forget it.
         while self.sent and now-self.sent[0][0]>=self.LIMIT and all(self.applied.get(u,0)>=self.sent[0][1] for u in units):
             self.sent.pop(0)
@@ -367,6 +443,7 @@ class BufferedSlcanBus(slcanBus):
 
 class Link:
     central_v2 = False
+    on_state = None
 
     def __init__(self, port, units, tag, log, *, central_v2=False, odom_counts=False):
         self.central_v2 = central_v2
@@ -402,46 +479,92 @@ class Link:
                 continue
             if m.is_error_frame:raise RuntimeError('CAN error frame')
             if m.is_extended_id or m.is_remote_frame or not m.is_fd or not m.bitrate_switch:continue
+            now = time.monotonic()
+            received_at = self.bus.frame_at if self.central_v2 else now
             d=bytes(m.data);ident=m.arbitration_id
             if ident-0x2b0 in self.units and len(d)==64:
                 u=ident-0x2b0;v=STATE.unpack(d)
-                if u in self.boots and self.boots[u]!=v[2]:raise RuntimeError(f'ID{u} restarted; restart operator process')
+                if u in self.boots and self.boots[u]!=v[2]:
+                    raise DriveFault('drive_unit_restart', f'ID{u} restarted ({self.boots[u]} -> {v[2]}); restart operator process',
+                                     units=[u])
                 old=self.states.get(u)
                 if old and v[3]<=old[1][3]:continue
-                self.boots[u]=v[2];self.states[u]=(now,v)
-                if self.session==(v[0],v[1]):self.watch.confirm(u,v[4])
+                self.boots[u]=v[2];self.states[u]=(received_at,v)
+                if now - received_at < STATE_TIMEOUT_S and self.session==(v[0],v[1]):self.watch.confirm(u,v[4])
             elif ident-0x400 in self.units and len(d)==32:
                 u=ident-0x400;boot,tag,version,caps=struct.unpack_from('<QIII',d)
                 if d[20]!=u or any(d[21:24]) or any(d[28:]) or struct.unpack_from('<I',d,24)[0]:continue
                 self.hello[u]=(boot,tag,version,caps)
             elif ident-0x420 in self.units and len(d)==48 and not any(d[40:]):
                 v=struct.unpack_from('<QQQIIII',d);u=ident-0x420
-                self.ready[u]=(now,v)
-                if v[2]==self.boots.get(u) and self.session==(v[0],v[1]):self.watch.confirm(u,v[6])
+                self.ready[u]=(received_at,v)
+                if now - received_at < READY_TIMEOUT_S and v[2]==self.boots.get(u) and self.session==(v[0],v[1]):self.watch.confirm(u,v[6])
             elif ident-0x2d0 in self.units and len(d)==64:
                 # Preserve raw DIAG (mode current commands, motor feedback and
                 # validity) for load analysis; it does not establish health or
                 # acknowledge a trajectory.
-                self.motor_currents[ident-0x2d0] = (now, struct.unpack_from('<hh', d, 36))
+                self.motor_currents[ident-0x2d0] = (received_at, struct.unpack_from('<hh', d, 36))
             elif ident-0x2e0 in self.units and len(d)==8:
                 # CAN health (dev13+): TEC/REC, bus-off counts, error flags per bus.
                 # Logged and kept for display only; never establishes health.
-                self.can_health[ident-0x2e0]=(now,decode_can_health(d))
+                self.can_health[ident-0x2e0]=(received_at,decode_can_health(d))
             else:continue
-            self.log.write(json.dumps(dict(t=now,id=hex(ident),data=d.hex()))+'\n')
+            self.log.write(json.dumps(dict(t=received_at,id=hex(ident),data=d.hex()))+'\n')
+            if ident - 0x2b0 in self.units and self.on_state is not None:
+                self.on_state(u, received_at, v)
             if predicate is not None and predicate():return
             if now>=until:return
         raise RuntimeError('CAN receive backlog')
-    def healthy(self):
-        now=time.monotonic()
+    def unit_issues(self, u, now, *, motor_feedback=True):
+        if u not in self.states:
+            return ['state_missing']
+        at, values = self.states[u]
+        issues = []
+        if now - at >= STATE_TIMEOUT_S:
+            issues.append('state_stale')
+        if u not in self.hello:
+            issues.append('hello_missing')
+        elif self.hello[u] != (values[2], self.tag, 2, 1):
+            issues.append('hello_mismatch')
+        if values[13]:
+            issues.append('state_error')
+        if not values[11] & 32:
+            issues.append('uncalibrated')
+        valid = 31 if motor_feedback else 1
+        if values[12] & valid != valid:
+            issues.append('feedback_invalid')
+        return issues
+
+    def healthy(self, *, motor_feedback=True):
+        now = time.monotonic()
+        return not any(self.unit_issues(u, now, motor_feedback=motor_feedback) for u in self.units)
+
+    def fault_evidence(self, now, *, motor_feedback=True):
+        units = {}
         for u in self.units:
-            if u not in self.states or u not in self.hello:return False
-            at,v=self.states[u];h=self.hello[u]
-            if now-at>=.10 or h!=(v[2],self.tag,2,1) or v[13] or v[12]&31!=31 or not v[11]&32:return False
-        return True
+            state = self.states.get(u)
+            health = self.can_health.get(u)
+            hello = self.hello.get(u)
+            ready = self.ready.get(u)
+            units[u] = dict(
+                issues=self.unit_issues(u, now, motor_feedback=motor_feedback),
+                state_age_ms=None if state is None else round((now - state[0]) * 1000, 1),
+                node_boot=None if state is None else state[1][2],
+                state_sequence=None if state is None else state[1][3],
+                applied_sequence=self.watch.applied.get(u),
+                status_flags=None if state is None else state[1][11],
+                validity=None if state is None else state[1][12],
+                error_flags=None if state is None else state[1][13],
+                hello_build=None if hello is None else f'{hello[1]:08x}',
+                ready_age_ms=None if ready is None else round((now - ready[0]) * 1000, 1),
+                ready_flags=None if ready is None else ready[1][4],
+                can_health=None if health is None else health[1],
+                can_health_age_ms=None if health is None else round((now - health[0]) * 1000, 1),
+            )
+        return units
     def ack(self, u, boot, epoch):
         r=self.ready.get(u)
-        if not r or time.monotonic()-r[0]>=.35:return None  # READY is 10Hz + on change
+        if not r or time.monotonic()-r[0]>=READY_TIMEOUT_S:return None  # READY is 10Hz + on change
         v=r[1]
         return v if v[:3]==(boot,epoch,self.boots.get(u)) and v[3]==epoch else None
     def prepare(self, boot, epoch, seconds=.15):
@@ -457,7 +580,9 @@ class Link:
             while time.monotonic()<resend:
                 self.poll(.002,lambda:all(done(u) for u in self.units))
                 if all(done(u) for u in self.units):return
-            if time.monotonic()>=end:raise RuntimeError('PREPARE not acknowledged')
+            if time.monotonic()>=end:
+                pending = [u for u in self.units if not done(u)]
+                raise DriveFault('drive_prepare_timeout', f'PREPARE not acknowledged by drive units {pending}', units=pending)
     def wait(self, predicate, seconds=.035):
         end=time.monotonic()+seconds
         while time.monotonic()<end:
@@ -473,6 +598,7 @@ class Link:
         supersedes it. Progress is judged over a window by ApplyWatch.
         """
         if self.session!=(boot,epoch):self.session=(boot,epoch);self.watch.reset()
+        self.watch.check(self.units, time.monotonic())
         packets=[]
         for u in self.units:
             a,rate,accel,wheel=targets[u-1]
@@ -487,7 +613,7 @@ class Link:
                 self.log.write(json.dumps(dict(t=sent,tx_id=hex(ident),data=data.hex()))+"\n")
         else:
             for ident,data in packets:self.send(ident,data)
-        now=time.monotonic();self.watch.record_sent(sequence,now);self.watch.check(self.units,now)
+        self.watch.record_sent(sequence, time.monotonic())
 
 def front_posture(data):
     """Schema3: ID3 jig zero faces body forward; jig zero is radial at 120deg.
@@ -552,11 +678,79 @@ def load_alignment(path, units):
 def check_auto_controller(snapshot, generation, initial_generation):
     if snapshot.circle:
         raise RuntimeError('DualSense Circle pressed')
-    if (not snapshot.connected or generation != initial_generation or
-            snapshot.sample_age_ms is None or snapshot.sample_age_ms >= 100):
-        raise RuntimeError('DualSense connection or fresh input lost')
+    if not fresh_input(snapshot) or generation != initial_generation:
+        raise DriveFault('controller_input_lost', 'DualSense connection or fresh input lost')
     if not snapshot.neutral or snapshot.deadman or snapshot.options:
         raise RuntimeError('DualSense moved during automatic trial')
+
+
+def fault_fields(error, link=None, *, snapshot=None, phase, motor_feedback=True, central_v2=True):
+    now = time.monotonic()
+    code = getattr(error, 'code', 'session_error')
+    if isinstance(error, (CentralV2Error, SerialException)):
+        code = 'central_usb_session' if (link.central_v2 if link is not None else central_v2) else 'canable_usb_session'
+    elif isinstance(error, LogStorageError):
+        code = 'log_storage_failed'
+    fields = dict(code=code, phase=phase, reason=str(error) or type(error).__name__)
+    if snapshot is not None:
+        fields['controller'] = dict(connected=snapshot.connected, age_ms=snapshot.sample_age_ms)
+    if link is None:
+        return fields
+
+    fields['units'] = units = link.fault_evidence(now, motor_feedback=motor_feedback)
+    missing = [u for u, evidence in units.items()
+               if {'state_missing', 'state_stale'}.intersection(evidence['issues'])]
+    serial_age = None
+    if link.central_v2:
+        bus = link.bus
+        fields['central_status'] = bus.status
+        fields['central_status_age_ms'] = round((now - bus.status_at) * 1000, 1) if bus.status else None
+        fields['odom_fresh'] = bus.latest(now) is not None
+        if bus.last_rx_at is not None:
+            serial_age = now - bus.last_rx_at
+        fields['central_rx_age_ms'] = None if serial_age is None else round(serial_age * 1000, 1)
+    scope = None
+    if code.startswith('central_'):
+        scope = 'central_usb_or_relay'
+    elif code.startswith('odom_'):
+        scope = 'central_usb_or_relay' if serial_age is not None and serial_age >= ODOM_STALE_S else 'odom_path'
+    elif code.startswith('drive_'):
+        if len(missing) > 1 or (missing and len(units) == 1):
+            scope = 'shared_drive_path'
+        elif missing:
+            scope = 'unit_feedback_path'
+            fields['suspect_units'] = missing
+        else:
+            affected = getattr(error, 'units', ()) or [u for u, evidence in units.items() if evidence['issues']]
+            if affected:
+                fields['suspect_units'] = affected
+                scope = 'drive_feedback'
+    if scope:
+        fields['scope'] = scope
+    return fields
+
+
+def finish_resources(*closers):
+    """Try every teardown and keep the failure that already ended the session."""
+    original = sys.exc_info()[1]
+    first = None
+    for close in closers:
+        try:
+            close()
+        except Exception as error:
+            if first is None:
+                first = error
+    if first is not None and (original is None or isinstance(original, KeyboardInterrupt)):
+        raise first
+
+
+@contextmanager
+def session_log(path):
+    log_file = path.open('x')
+    try:
+        yield log_file
+    finally:
+        finish_resources(log_file.close)
 
 
 class AutomaticSpinInput:
@@ -799,12 +993,12 @@ def main(*, central_v2_default=False):
     limiter = HighSpeedLimiter(a.central_v2_wheel_rpm) if high_speed_manual else SpeedLimiter(initial_percent=50 if manual else 20)
     boot=next_boot();bridge=Bridge(boot)
     trace=TimingTrace() if a.timing_output else None
-    console=AsyncWriter(sys.stdout,flush_each=True)
+    console=AsyncWriter(sys.stdout,flush_each=True,ignore_broken_pipe=True)
     def emit_line(text,flush=True):console.write(text+'\n')
     emit=trace.wrap('status_print',emit_line) if trace else emit_line
     sleep=trace.wrap('loop_sleep',time.sleep) if trace else time.sleep
     if trace:
-        reader.snapshot=trace.wrap('input_snapshot',reader.snapshot)
+        reader.sample=trace.wrap('input_snapshot',reader.sample)
         bridge.policy=trace.wrap('input_policy',bridge.policy)
         bridge.parallel=trace.wrap('trajectory_compute',bridge.parallel)
     targets=[[0.0]*4 for _ in range(3)]
@@ -812,15 +1006,39 @@ def main(*, central_v2_default=False):
     reader.start();started=time.monotonic();generation=0;sample=0;epoch=0;seq=0;prepared=0;armed=False;was_active=False;last_print=0;last_step=started;stopped_since=None;steering_started=False
     try:
         monitor_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM) if a.odom_monitor_udp else nullcontext()
-        with path.open('x') as log_file, monitor_socket as odom_monitor:
-            log=writer=AsyncWriter(log_file)
+        with session_log(path) as log_file, monitor_socket as odom_monitor:
+            log=writer=SessionWriter(log_file)
             # Every decoded ODOM record (pose/counts/quality...) for offline localization analysis
             # (tools/linux/odom_leg_analysis.py). AsyncWriter is a thread-safe queue.
             if feed:feed.on_record=lambda r:writer.write(json.dumps(dict(odom_rec=r))+"\n")
             if trace:log=TimedLog(log,trace)
-            link=Link(port,a.units,a.tag,log,central_v2=a.central_v2,odom_counts=a.odom_counts)
+            def test_event(name, *, best_effort=False, **fields):
+                line = json.dumps(dict(event=name, t=time.monotonic(), **fields))
+                try:
+                    log.write(line + '\n')
+                except OSError:
+                    if not best_effort:
+                        raise
+                try:
+                    emit(line)
+                except OSError:
+                    if not best_effort:
+                        raise
+            try:
+                link=Link(port,a.units,a.tag,log,central_v2=a.central_v2,odom_counts=a.odom_counts)
+            except BaseException as error:
+                try:
+                    if not isinstance(error, KeyboardInterrupt):
+                        test_event('rc_fault', best_effort=True,
+                                   **fault_fields(error, phase='open_transport', central_v2=a.central_v2))
+                finally:
+                    finish_resources(writer.close)
+                raise
             if a.central_v2:
                 feed=link.bus
+                def record_status(row, at):
+                    log.write(json.dumps(dict(t=at, central_status=row)) + '\n')
+                feed.on_status = record_status
                 if odom_monitor is not None:
                     odom_monitor.setblocking(False)
                 dropped_mirror = 0
@@ -835,11 +1053,6 @@ def main(*, central_v2_default=False):
                             dropped_mirror += 1
                     writer.write(json.dumps(envelope) + "\n")
                 feed.on_record = record_odom
-            if trace:trace.instrument_link(link)
-            def test_event(name, **fields):
-                line = json.dumps(dict(event=name, t=time.monotonic(), **fields))
-                log.write(line + '\n')
-                emit(line)
             if float_profile:
                 float_profile.event = test_event
                 test_event('float_profile', spec=a.float_profile, steps=float_profile.steps,
@@ -851,26 +1064,33 @@ def main(*, central_v2_default=False):
                            wheel_cap_rpm=a.central_v2_wheel_rpm, leg_timeout_margin_s=a.auto_leg_timeout_margin_s, wall_approach_m=a.wall_approach_m,
                            outbound_only=a.auto_stop_after_out, alignment_only=a.auto_align_only)
             auto_test_fault = False
+            phase = 'startup'
+            last_snapshot = None
+            power_seen = False
             try:
+                if trace:trace.instrument_link(link)
                 if operator_session:
                     deadline = time.monotonic() + 5
                     stationary_at = None
+                    stationary_generation = None
                     while time.monotonic() < deadline:
                         link.poll(.005)
                         tick = time.monotonic()
-                        if reader.snapshot().circle:
+                        last_snapshot = reader.snapshot()
+                        if last_snapshot.circle:
                             raise RuntimeError('DualSense Circle pressed')
                         pose = feed.latest(tick)
                         if pose and abs(pose.yaw_rate_degps)<2 and math.hypot(pose.vx_mps,pose.vy_mps)<.005:
-                            if stationary_at is None:
+                            if stationary_at is None or stationary_generation != pose.generation:
                                 stationary_at = tick
+                                stationary_generation = pose.generation
                             elif tick-stationary_at>=2.5:
                                 pose_generation = pose.generation
                                 break
                         else:
                             stationary_at = None
                     else:
-                        raise RuntimeError('No 2.5 second stationary ODOM start window')
+                        raise DriveFault('odom_startup', 'No 2.5 second stationary ODOM start window')
                     if a.auto_return_log:
                         guard = lidar_guard()
                         auto_straight.check_lidar(time.monotonic(), guard, False)
@@ -892,28 +1112,42 @@ def main(*, central_v2_default=False):
                     else:
                         test_event('straight_waiting_for_options', direction=straight)
                 if a.central_v2 and a.run:
+                    phase = 'waiting_to_power'
                     deadline=None if roundtrip or manual else time.monotonic()+(60 if straight else 3)
-                    options_released=False
+                    waiting_at = time.monotonic()
+                    options_start = OptionsStart()
                     while deadline is None or time.monotonic()<deadline:
                         link.poll(.002)
-                        snapshot=reader.snapshot()
+                        snapshot, input_generation = reader.sample()
+                        last_snapshot = snapshot
+                        now = time.monotonic()
                         if operator_session and snapshot.circle:
                             raise RuntimeError('DualSense Circle pressed')
-                        if not snapshot.options:
-                            options_released=True
-                        start_requested=(options_released and snapshot.options) if operator_session else not snapshot.options
-                        if (snapshot.connected and snapshot.neutral and not snapshot.deadman and
+                        start_requested=options_start.update(snapshot, input_generation) if operator_session else not snapshot.options
+                        if now - waiting_at >= STATUS_TIMEOUT_S and link.bus.safety_issue(now) == 'central_status_stale':
+                            raise DriveFault('central_status_stale', 'Central V2 monitor status timed out before motor power')
+                        if operator_session and start_requested and (
+                                not snapshot.neutral or snapshot.deadman or not link.bus.safe(now) or
+                                link.bus.status.get('motor_en') != 0):
+                            test_event('rc_start_rejected', reason='Release Options and retry at neutral with power off',
+                                       neutral=snapshot.neutral, deadman=snapshot.deadman,
+                                       central_issue=link.bus.safety_issue(now))
+                        if (fresh_input(snapshot) and snapshot.neutral and not snapshot.deadman and
                             start_requested and not snapshot.circle and
-                            link.bus.safe(time.monotonic()) and link.bus.status["motor_en"]==0):
-                            auto_generation = reader.generation
+                            link.bus.safe(now) and link.bus.status.get("motor_en")==0):
+                            if not link.healthy(motor_feedback=False):
+                                if operator_session:
+                                    raise DriveFault('drive_startup_feedback', 'Drive feedback or expected unit identity missing before motor power')
+                                continue
+                            auto_generation = input_generation
                             if operator_session:
                                 pose=feed.latest(time.monotonic())
                                 if (pose is None or pose.generation!=pose_generation or
                                         math.hypot(pose.vx_mps,pose.vy_mps)>=.005 or
                                         abs(pose.yaw_rate_degps)>=2):
-                                    raise RuntimeError('ODOM did not confirm a stationary start')
+                                    raise DriveFault('odom_startup', 'ODOM did not confirm a stationary start')
                             if auto:
-                                check_auto_controller(snapshot, reader.generation, auto_generation)
+                                check_auto_controller(snapshot, input_generation, auto_generation)
                                 if link.bus.latest(time.monotonic()) is None:
                                     continue
                                 test_event('spin_auto_power_requested', wheel_limit_rpm=15)
@@ -930,9 +1164,9 @@ def main(*, central_v2_default=False):
                             break
                         time.sleep(.005)
                     else:
-                        raise RuntimeError("Central V2 or controller is not ready at neutral")
+                        raise DriveFault('start_not_ready', 'Central V2, drive units or controller not ready for motor power')
                     started=time.monotonic()
-                power_seen=False
+                phase = 'awaiting_power' if a.central_v2 and a.run else 'monitoring'
                 ab_phase=a.central_v2_spin_ab
                 ab_rotation_at=None
                 ab_done_at=None
@@ -946,9 +1180,11 @@ def main(*, central_v2_default=False):
                 last_led_status=None
                 last_command_mode=drive_mode.mode
                 while not a.seconds or time.monotonic()-started<a.seconds:
-                    tick=time.monotonic();link.poll(.002);snap=reader.snapshot();healthy=link.healthy()
+                    link.poll(.002)
+                    tick=time.monotonic();snap,input_generation=reader.sample();healthy=link.healthy()
+                    last_snapshot = snap
                     if auto:
-                        check_auto_controller(snap, reader.generation, auto_generation)
+                        check_auto_controller(snap, input_generation, auto_generation)
                     if operator_session:
                         if manual and snap.circle:
                             test_event('manual_end', reason='DualSense Circle pressed')
@@ -958,12 +1194,11 @@ def main(*, central_v2_default=False):
                                 test_event('straight_end', direction=straight, reason='DualSense Circle pressed')
                                 break
                             raise RuntimeError('DualSense Circle pressed')
-                        if (reader.generation!=auto_generation or snap.sample_age_ms is None or
-                                snap.sample_age_ms >= 100):
-                            raise RuntimeError('DualSense connection or fresh input lost')
+                        if input_generation!=auto_generation or not fresh_input(snap):
+                            raise DriveFault('controller_input_lost', 'DualSense connection or fresh input lost')
                         pose=feed.latest(time.monotonic())
                         if pose is None or pose.generation!=pose_generation:
-                            raise RuntimeError('ODOM lost or changed generation')
+                            raise DriveFault('odom_feedback_lost', 'ODOM lost or changed generation')
                     if manual and not armed and tick - started > 5:
                         raise RuntimeError('Manual session did not arm within five seconds')
                     if float_profile:
@@ -976,8 +1211,9 @@ def main(*, central_v2_default=False):
                     estop_ok=True
                     if a.central_v2:
                         tick=time.monotonic()
-                        estop_ok=link.bus.safe(tick)
-                        motor_en=bool(link.bus.status and link.bus.status["motor_en"])
+                        issue=link.bus.safety_issue(tick)
+                        estop_ok=issue is None
+                        motor_en=bool(link.bus.status and link.bus.status.get("motor_en")==1)
                         if auto_straight and link.bus.status and "led_fresh" in link.bus.status:
                             led_status = (link.bus.status["led_fresh"], link.bus.status["led_display"])
                             if led_status != last_led_status:
@@ -985,8 +1221,15 @@ def main(*, central_v2_default=False):
                                 last_led_status = led_status
                         power_seen=power_seen or motor_en
                         healthy=healthy and motor_en
-                        if a.run and (not snap.connected or not estop_ok or (power_seen and not motor_en)):
-                            raise RuntimeError("Central V2 power, E-stop or controller lost")
+                        if a.run:
+                            if issue:
+                                raise DriveFault(issue, f'Central V2 safety status: {issue}')
+                            if not fresh_input(snap) or input_generation != auto_generation:
+                                raise DriveFault('controller_input_lost', 'DualSense connection or fresh input lost')
+                            if not motor_en and (power_seen or tick - started >= 1.2):
+                                raise DriveFault('central_motor_power', 'Central V2 motor power was lost or did not start')
+                            if motor_en:
+                                phase = 'armed' if armed else 'powered'
                     old_percent=limiter.percent;speed_scale=limiter.update(snap.connected,snap.dpad_x)
                     if manual:
                         speed_scale = limiter.wheel_limit_rpm(a.central_v2_wheel_rpm) / WHEEL_MAX_RPM
@@ -999,22 +1242,22 @@ def main(*, central_v2_default=False):
                         if manual:
                             event["spin_limit_rpm"] = spin_cap
                         emit(json.dumps(event),flush=True);log.write(json.dumps(event)+"\n")
-                    if reader.generation!=generation:
-                        generation=reader.generation;bridge.lib.rc_rebind(bridge.context)
+                    if input_generation!=generation:
+                        generation=input_generation;bridge.lib.rc_rebind(bridge.context)
                     age=round(snap.sample_age_ms) if snap.sample_age_ms is not None else 0xffffffff
                     sample=snap.sample_sequence
                     new_policy_sample=sample!=policy_sample
                     stationary=healthy and all(abs(link.states[u][1][8])<1000 and abs(link.states[u][1][7])<3000 for u in a.units)
                     if operator_session:
-                        if armed and not healthy:
-                            raise RuntimeError('Drive feedback lost during operator session')
+                        if (armed or was_active) and not healthy:
+                            raise DriveFault('drive_feedback_lost', 'Drive feedback lost during operator session')
                         stationary = stationary and abs(pose.yaw_rate_degps)<2 and math.hypot(pose.vx_mps,pose.vy_mps)<.005
                     if auto:
                         pose = feed.latest(tick)
                         if pose is None or yawfb.status()['sign_failed']:
                             raise RuntimeError('ODOM lost or rotation direction mismatch')
                         if auto.options_sent and not healthy:
-                            raise RuntimeError('Drive feedback lost during automatic trial')
+                            raise DriveFault('drive_feedback_lost', 'Drive feedback lost during automatic trial')
                         stationary = stationary and abs(pose.yaw_rate_degps) < 2
                     if stationary:
                         if stopped_since is None:stopped_since=tick
@@ -1119,10 +1362,13 @@ def main(*, central_v2_default=False):
                         prepared=epoch
                     active=bool(bits&(1|32)) and prepared==epoch and epoch!=0
                     if active:
-                        if not healthy:raise RuntimeError('Drive lost')
+                        if not healthy:
+                            raise DriveFault('drive_feedback_lost', 'Drive feedback lost during active control')
                         feedback=[link.states[u][1][6]/1000-offsets[u-1] if u in link.states else 0 for u in (1,2,3)]+[link.states[u][1][8]/1000*wheel_sign[u-1] if u in link.states else 0 for u in (1,2,3)]
-                        all_permitted=all((r:=link.ack(u,boot,epoch)) and r[4]&3==3 for u in a.units)
-                        if armed and not all_permitted:raise RuntimeError('Node permission lost')
+                        pending_permission = [u for u in a.units if not ((r:=link.ack(u,boot,epoch)) and r[4]&3==3)]
+                        all_permitted = not pending_permission
+                        if armed and not all_permitted:
+                            raise DriveFault('drive_permission_lost', 'Drive unit output permission lost', units=pending_permission)
                         if bits&2 and all_permitted and not armed:
                             armed=True
                             if straight:
@@ -1271,6 +1517,17 @@ def main(*, central_v2_default=False):
                         wire_targets=[[row[0]+offsets[i],row[1],row[2],
                                        0.0 if wall_motion == 'forward_setup' else row[3]*wheel_sign[i]]
                                       for i,row in enumerate(targets)]
+                        if a.central_v2 and a.run:
+                            latest_snapshot, latest_generation = reader.sample()
+                            if (not fresh_input(latest_snapshot) or latest_generation != auto_generation or
+                                    (time.monotonic() - tick) * 1000 + last_snapshot.sample_age_ms >= 100):
+                                last_snapshot = latest_snapshot
+                                raise DriveFault('controller_input_lost', 'DualSense sample expired before drive cycle')
+                            if latest_snapshot.circle:
+                                if manual or roundtrip:
+                                    test_event('manual_end' if manual else 'straight_end', reason='DualSense Circle pressed')
+                                    break
+                                raise DriveFault('controller_stop', 'DualSense Circle pressed before drive cycle')
                         seq+=1;link.cycle(boot,epoch,seq,wire_targets)
                         if bits&2 and not armed:
                             pending=[u for u in a.units if not ((r:=link.ack(u,boot,epoch)) and r[4]&2)]
@@ -1298,14 +1555,18 @@ def main(*, central_v2_default=False):
                     test_event('straight_end', direction=straight, reason='power_window_or_settled')
             except BaseException as error:
                 auto_test_fault = not isinstance(error, KeyboardInterrupt)
+                if auto_test_fault:
+                    test_event('rc_fault', best_effort=True,
+                               **fault_fields(error, link, snapshot=last_snapshot, phase=phase, motor_feedback=power_seen))
                 if manual:
-                    test_event('manual_end', reason=str(error) or type(error).__name__)
+                    test_event('manual_end', best_effort=True, reason=str(error) or type(error).__name__)
                 if auto:
-                    test_event('spin_auto_stop', reason=str(error) or type(error).__name__)
+                    test_event('spin_auto_stop', best_effort=True, reason=str(error) or type(error).__name__)
                 if straight:
-                    test_event('straight_end', direction=straight, reason=str(error) or type(error).__name__)
+                    test_event('straight_end', best_effort=True, direction=straight, reason=str(error) or type(error).__name__)
                 raise
             finally:
+                primary_error = sys.exc_info()[1]
                 try:
                     if a.run:
                         try:
@@ -1314,13 +1575,23 @@ def main(*, central_v2_default=False):
                                 try:
                                     link.bus.command("test-fault" if auto_test_fault else "test-end")
                                 except (OSError, RuntimeError) as exc:
-                                    test_event('auto_led_result_tx_failed', reason=str(exc))
+                                    test_event('auto_led_result_tx_failed', best_effort=True, reason=str(exc))
                         finally:
                             link.stop()
                 finally:
                     try:
-                        link.bus.shutdown()
-                        if straight and sys.exc_info()[0] is None:
+                        stopped = None
+                        try:
+                            stopped = link.bus.shutdown(confirm=True) if a.central_v2 else link.bus.shutdown()
+                        except Exception as exc:
+                            test_event('rc_stop_unconfirmed', best_effort=True, reason=str(exc),
+                                       primary_error=None if primary_error is None else str(primary_error))
+                            if primary_error is None or isinstance(primary_error, KeyboardInterrupt):
+                                raise
+                        if stopped is not None:
+                            test_event('rc_stop_confirmed', best_effort=primary_error is not None,
+                                       port=stopped['port'], motor_en=stopped['motor_en'])
+                        if straight and primary_error is None:
                             post = OdomFeed(port)
                             post.on_record = lambda r: writer.write(json.dumps(dict(odom_rec=r)) + "\n")
                             post.start()
@@ -1331,15 +1602,24 @@ def main(*, central_v2_default=False):
                             finally:
                                 post.stop()
                     finally:
-                        if odom_monitor is not None:
-                            writer.write(json.dumps(dict(event='odom_monitor_end', dropped=dropped_mirror)) + "\n")
-                        writer.close()
+                        def finish_odom_monitor_log():
+                            if odom_monitor is not None:
+                                writer.write(json.dumps(dict(event='odom_monitor_end', dropped=dropped_mirror)) + "\n")
+                        def close_session_writer():
+                            try:
+                                writer.close()
+                            except LogStorageError as error:
+                                if primary_error is None or isinstance(primary_error, KeyboardInterrupt):
+                                    test_event('rc_fault', best_effort=True, **fault_fields(error, phase='close_log'))
+                                raise
+                        finish_resources(finish_odom_monitor_log, close_session_writer)
     finally:
-        reader.stop();bridge.close();console.close()
-        if feed and not a.central_v2:feed.stop()
-        if yawfb:yawfb.close()
-        if guard_sock:guard_sock.close()
-        if trace:trace.save(a.timing_output)
+        closers = [reader.stop, bridge.close, console.close]
+        if feed and not a.central_v2:closers.append(feed.stop)
+        if yawfb:closers.append(yawfb.close)
+        if guard_sock:closers.append(guard_sock.close)
+        if trace:closers.append(lambda: trace.save(a.timing_output))
+        finish_resources(*closers)
 
 def run_cli(*, central_v2_default=False):
     signal.signal(signal.SIGTERM,lambda *_:(_ for _ in ()).throw(KeyboardInterrupt()))

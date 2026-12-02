@@ -3,6 +3,8 @@ from collections import deque
 from functools import wraps
 import json
 from pathlib import Path
+import queue
+import threading
 import time
 
 
@@ -37,8 +39,8 @@ class TimingTrace:
     def instrument_link(self, link):
         for name in ("send", "poll", "cycle", "prepare"):
             setattr(link, name, self.wrap("link_" + name, getattr(link, name)))
+        serial = link.bus.link if link.central_v2 else link.bus.serialPortOrig
         for name in ("read", "write", "flush"):
-            serial = link.bus.serialPortOrig
             setattr(serial, name, self.wrap("serial_" + name, getattr(serial, name)))
 
     def save(self, path):
@@ -57,52 +59,70 @@ class TimedLog:
 
 
 class AsyncWriter:
-    """Moves file/stdout I/O off the control loop.
+    """Batch output on a worker and surface sink failures to the caller."""
 
-    write() only enqueues; a daemon thread writes in batches. A disk or
-    terminal stall (dev11 ground r01: jsonl_write blocked 48ms, cpu 0.09ms)
-    can then no longer delay COMMIT past the node's 50ms lease. close() drains
-    everything, so no log line is lost on a normal or SIGTERM exit.
-    """
-
-    def __init__(self, output, flush_each=False):
-        import queue
-        import threading
+    def __init__(self, output, flush_each=False, *, ignore_broken_pipe=False):
         self.output = output
         self.flush_each = flush_each
+        self.ignore_broken_pipe = ignore_broken_pipe
         self._queue = queue.SimpleQueue()
-        self._empty = queue.Empty
+        self._lock = threading.Lock()
+        self._closed = False
+        self._discard = False
+        self._error = None
         self._thread = threading.Thread(target=self._run, name="async-writer", daemon=True)
         self._thread.start()
 
     def write(self, text):
-        self._queue.put(text)
+        with self._lock:
+            self._raise_error()
+            if self._closed:
+                raise ValueError("AsyncWriter is closed")
+            if not self._discard:
+                self._queue.put(text)
+
+    def _raise_error(self):
+        if self._error is not None:
+            raise self._error.with_traceback(None)
 
     def _run(self):
-        while True:
-            item = self._queue.get()
-            batch = []
-            stop = False
+        try:
             while True:
-                if item is None:
-                    stop = True
-                    break
-                batch.append(item)
-                if len(batch) >= 512:
-                    break
-                try:
-                    item = self._queue.get_nowait()
-                except self._empty:
-                    break
-            if batch:
-                self.output.write("".join(batch))
-                if self.flush_each:
+                item = self._queue.get()
+                batch = []
+                stop = False
+                while True:
+                    if item is None:
+                        stop = True
+                        break
+                    batch.append(item)
+                    if len(batch) >= 512:
+                        break
+                    try:
+                        item = self._queue.get_nowait()
+                    except queue.Empty:
+                        break
+                if batch:
+                    text = "".join(batch)
+                    if self.output.write(text) != len(text):
+                        raise OSError("incomplete asynchronous log write")
+                if stop or (batch and self.flush_each):
                     self.output.flush()
-            if stop:
-                return
+                if stop:
+                    return
+        except Exception as error:
+            with self._lock:
+                if self.ignore_broken_pipe and isinstance(error, BrokenPipeError):
+                    self._discard = True
+                else:
+                    self._error = error.with_traceback(None)
 
     def close(self, timeout=10.0):
-        self._queue.put(None)
+        with self._lock:
+            if not self._closed:
+                self._closed = True
+                self._queue.put(None)
         self._thread.join(timeout)
-        self.output.flush()
-
+        if self._thread.is_alive():
+            raise TimeoutError("asynchronous log flush timed out")
+        self._raise_error()
