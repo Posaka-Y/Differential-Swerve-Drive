@@ -1,0 +1,77 @@
+{"event": "lidar_start", "seeds": [{"name": "wall0", "normal_deg": 90.801, "d_m": 1.009, "seed_bearing_deg": 42.125, "seed_length_m": 0.815}, {"name": "wall1", "normal_deg": -88.162, "d_m": 1.012, "seed_bearing_deg": -75.375, "seed_length_m": 0.762}]}
+{"scans": 40, "walls": {"wall0": null, "wall1": [1.0001, -90.34]}}
+{"scans": 80, "walls": {"wall0": [1.0347, 89.74], "wall1": [1.001, -90.29]}}
+{"scans": 120, "walls": {"wall0": [1.034, 89.68], "wall1": [1.0001, -90.31]}}
+{"scans": 160, "walls": {"wall0": [1.0314, 89.8], "wall1": [1.0004, -90.35]}}
+{"scans": 200, "walls": {"wall0": [1.0302, 89.9], "wall1": [1.0011, -90.28]}}
+{"scans": 240, "walls": {"wall0": [1.0341, 89.78], "wall1": [0.9997, -90.35]}}
+{"scans": 280, "walls": {"wall0": [1.037, 89.59], "wall1": [1.001, -90.31]}}
+{"scans": 320, "walls": {"wall0": [1.0376, 89.56], "wall1": [1.0012, -90.27]}}
+{"scans": 360, "walls": {"wall0": [1.0266, 90.08], "wall1": [0.999, -90.36]}}
+{"scans": 400, "walls": {"wall0": [1.0348, 89.66], "wall1": [1.0006, -90.29]}}
+{"scans": 440, "walls": {"wall0": null, "wall1": [0.9984, -90.37]}}
+{"scans": 480, "walls": {"wall0": null, "wall1": [0.9996, -90.35]}}
+{"scans": 520, "walls": {"wall0": [1.0327, 89.74], "wall1": [1.0012, -90.28]}}
+{"scans": 560, "walls": {"wall0": null, "wall1": [1.0014, -90.3]}}
+{"scans": 600, "walls": {"wall0": [1.0333, 89.75], "wall1": [0.9999, -90.36]}}
+{"scans": 640, "walls": {"wall0": [1.0344, 89.67], "wall1": [0.9999, -90.33]}}
+{"scans": 680, "walls": {"wall0": [1.0337, 89.69], "wall1": [1.0006, -90.33]}}
+{"scans": 720, "walls": {"wall0": [1.0313, 89.78], "wall1": [1.0012, -90.21]}}
+{"scans": 760, "walls": {"wall0": null, "wall1": [1.0457, -90.14]}}
+{"scans": 800, "walls": {"wall0": null, "wall1": [1.1137, -89.88]}}
+{"scans": 840, "walls": {"wall0": null, "wall1": [1.1738, -89.93]}}
+{"scans": 880, "walls": {"wall0": null, "wall1": [1.1924, -89.97]}}
+{"scans": 920, "walls": {"wall0": [0.8589, 91.21], "wall1": [1.1488, -89.85]}}
+{"scans": 960, "walls": {"wall0": [0.9319, 91.17], "wall1": [1.0778, -89.85]}}
+{"scans": 1000, "walls": {"wall0": [1.0104, 90.65], "wall1": [1.0137, -89.95]}}
+{"scans": 1040, "walls": {"wall0": [1.0341, 89.99], "wall1": [1.0039, -89.81]}}
+{"scans": 1080, "walls": {"wall0": [1.027, 90.42], "wall1": [1.0033, -89.82]}}
+{"scans": 1120, "walls": {"wall0": [1.0324, 90.12], "wall1": [1.0065, -89.68]}}
+{"scans": 1160, "walls": {"wall0": null, "wall1": [1.1082, -89.36]}}
+{"scans": 1200, "walls": {"wall0": null, "wall1": [1.208, -89.19]}}
+{"scans": 1240, "walls": {"wall0": [0.729, 91.54], "wall1": [1.2883, -89.09]}}
+{"scans": 1280, "walls": {"wall0": null, "wall1": [1.2865, -89.13]}}
+{"scans": 1320, "walls": {"wall0": [0.8325, 91.0], "wall1": [1.1951, -89.07]}}
+{"scans": 1360, "walls": {"wall0": [0.9339, 90.97], "wall1": [1.0946, -89.23]}}
+{"scans": 1400, "walls": {"wall0": [1.0126, 91.18], "wall1": [1.0152, -89.18]}}
+{"scans": 1440, "walls": {"wall0": null, "wall1": [1.0134, -89.19]}}
+{"scans": 1480, "walls": {"wall0": [1.0211, 90.84], "wall1": [1.0154, -89.13]}}
+{"scans": 1520, "walls": {"wall0": null, "wall1": [1.0246, -89.01]}}
+{"scans": 1560, "walls": {"wall0": null, "wall1": [1.1584, -88.67]}}
+{"scans": 1600, "walls": {"wall0": null, "wall1": [1.2709, -88.39]}}
+{"scans": 1640, "walls": {"wall0": null, "wall1": [1.362, -88.01]}}
+{"scans": 1680, "walls": {"wall0": null, "wall1": [1.3604, -88.05]}}
+{"scans": 1720, "walls": {"wall0": null, "wall1": [1.2533, -88.07]}}
+{"scans": 1760, "walls": {"wall0": null, "wall1": [1.1347, -88.22]}}
+{"scans": 1800, "walls": {"wall0": [0.9662, 92.99], "wall1": [1.0497, -87.99]}}
+{"scans": 1840, "walls": {"wall0": [0.9678, 92.9], "wall1": [1.0468, -88.08]}}
+{"scans": 1880, "walls": {"wall0": [0.9635, 92.97], "wall1": [1.0509, -88.03]}}
+{"scans": 1920, "walls": {"wall0": null, "wall1": [1.1198, -87.88]}}
+{"scans": 1960, "walls": {"wall0": null, "wall1": [1.2807, -87.35]}}
+{"scans": 2000, "walls": {"wall0": null, "wall1": [1.4111, -86.75]}}
+{"scans": 2040, "walls": {"wall0": null, "wall1": [1.4537, -86.7]}}
+{"scans": 2080, "walls": {"wall0": null, "wall1": [1.4354, -86.58]}}
+{"scans": 2120, "walls": {"wall0": null, "wall1": [1.2994, -86.79]}}
+{"scans": 2160, "walls": {"wall0": null, "wall1": [1.1649, -87.12]}}
+{"scans": 2200, "walls": {"wall0": null, "wall1": [1.0731, -87.08]}}
+{"scans": 2240, "walls": {"wall0": [1.0784, 85.44], "wall1": [1.0726, -86.89]}}
+{"scans": 2280, "walls": {"wall0": null, "wall1": [1.0719, -86.81]}}
+{"scans": 2320, "walls": {"wall0": [1.1201, 85.89], "wall1": [1.0217, -86.9]}}
+{"scans": 2360, "walls": {"wall0": [1.214, 85.59], "wall1": [0.91, -87.18]}}
+{"scans": 2400, "walls": {"wall0": null, "wall1": [0.8181, -87.12]}}
+{"scans": 2440, "walls": {"wall0": null, "wall1": [0.7736, -87.29]}}
+{"scans": 2480, "walls": {"wall0": null, "wall1": [0.7962, -86.98]}}
+{"scans": 2520, "walls": {"wall0": null, "wall1": [0.9126, -87.01]}}
+{"scans": 2560, "walls": {"wall0": null, "wall1": [1.0105, -86.87]}}
+{"scans": 2600, "walls": {"wall0": null, "wall1": [1.0531, -86.99]}}
+{"scans": 2640, "walls": {"wall0": null, "wall1": [1.0538, -86.99]}}
+{"scans": 2680, "walls": {"wall0": null, "wall1": [1.0511, -86.79]}}
+{"scans": 2720, "walls": {"wall0": null, "wall1": [0.9475, -86.85]}}
+{"scans": 2760, "walls": {"wall0": [1.2272, 92.68], "wall1": [0.8128, -87.0]}}
+{"scans": 2800, "walls": {"wall0": [1.3685, 91.59], "wall1": [0.69, -87.32]}}
+{"scans": 2840, "walls": {"wall0": null, "wall1": [0.6591, -87.55]}}
+{"scans": 2880, "walls": {"wall0": null, "wall1": [0.7235, -87.25]}}
+{"scans": 2920, "walls": {"wall0": null, "wall1": [0.869, -87.17]}}
+{"scans": 2960, "walls": {"wall0": null, "wall1": [0.9951, -87.26]}}
+{"scans": 3000, "walls": {"wall0": null, "wall1": [1.0328, -87.71]}}
+[?25h
