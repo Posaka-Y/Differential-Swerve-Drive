@@ -1,0 +1,44 @@
+[
+  {
+    "run": "20261203-001441-grounded-1mHGem",
+    "init_scans": 38,
+    "matches": {
+      "outside_local_fit": 208,
+      "accepted": 154,
+      "low_overlap": 56
+    },
+    "poses": 4355,
+    "status": {
+      "odom_only": 1458,
+      "localized": 2897
+    }
+  },
+  {
+    "run": "20261203-001642-grounded-GX71fW",
+    "init_scans": 39,
+    "matches": {
+      "outside_local_fit": 172,
+      "accepted": 168,
+      "low_overlap": 79
+    },
+    "poses": 4360,
+    "status": {
+      "odom_only": 1367,
+      "localized": 2993
+    }
+  },
+  {
+    "run": "20261203-001800-grounded-1TJ4tA",
+    "init_scans": 37,
+    "matches": {
+      "accepted": 162,
+      "outside_local_fit": 201,
+      "low_overlap": 57
+    },
+    "poses": 4354,
+    "status": {
+      "odom_only": 1501,
+      "localized": 2853
+    }
+  }
+]
