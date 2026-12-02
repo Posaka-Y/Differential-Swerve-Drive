@@ -156,3 +156,5 @@ python3 simulation/workbench/pull_straight.py --git "$LOG_REF" "$RUN_IN_COMMIT"
 ```
 
 両経路は同一の評価器・既定引数を使う。取付TFや保存原点などの専用引数で現地評価した場合は、その評価 JSON を実機欄から開く。完走時は往路・折返し・復路・静止、ガード停止時は終了理由と取得できた区間を確認する。
+
+本番前の回転方向確認と、12月2日に発生したID2逆回転の切り分けは[実機レビューの未解決懸念](../../docs/checklists/REVIEW_CHECKLIST.md)を参照。
