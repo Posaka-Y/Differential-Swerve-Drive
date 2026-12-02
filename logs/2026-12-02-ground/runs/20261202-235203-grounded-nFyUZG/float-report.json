@@ -1,0 +1,111 @@
+{
+ "log": ".local/manual-rc/20261202-235203-grounded-nFyUZG/manual.jsonl",
+ "direction_labels": "body",
+ "units": {
+  "1": {
+   "bands": {
+    "B35-50": {
+     "n": 235,
+     "tracking": 1.056,
+     "drive_cmd": 425,
+     "m1": 445,
+     "m2": 423
+    },
+    "F35-50": {
+     "n": 186,
+     "tracking": 1.124,
+     "drive_cmd": 216.0,
+     "m1": 237.0,
+     "m2": 191.0
+    }
+   },
+   "steer_error_deg": {
+    "p50": 0.059,
+    "p95": 0.15,
+    "max": 0.362,
+    "moving_p95": null
+   },
+   "coupling_rpm": {
+    "n": 0,
+    "p95": null,
+    "max": null
+   },
+   "temp_c_max": 28,
+   "period_us_max": 1000,
+   "state_rows_with_errors": 0,
+   "busoff_max": 0
+  },
+  "2": {
+   "bands": {
+    "B50-100": {
+     "n": 186,
+     "tracking": 1.104,
+     "drive_cmd": 314.0,
+     "m1": 300.0,
+     "m2": 325.0
+    },
+    "F50-100": {
+     "n": 235,
+     "tracking": 1.055,
+     "drive_cmd": 216,
+     "m1": 222,
+     "m2": 219
+    }
+   },
+   "steer_error_deg": {
+    "p50": 0.149,
+    "p95": 0.349,
+    "max": 1.63,
+    "moving_p95": null
+   },
+   "coupling_rpm": {
+    "n": 0,
+    "p95": null,
+    "max": null
+   },
+   "temp_c_max": 25,
+   "period_us_max": 1000,
+   "state_rows_with_errors": 0,
+   "busoff_max": 0
+  },
+  "3": {
+   "bands": {
+    "B50-100": {
+     "n": 181,
+     "tracking": 1.105,
+     "drive_cmd": 262,
+     "m1": 265,
+     "m2": 265
+    },
+    "F50-100": {
+     "n": 235,
+     "tracking": 1.058,
+     "drive_cmd": 412,
+     "m1": 373,
+     "m2": 459
+    }
+   },
+   "steer_error_deg": {
+    "p50": 0.088,
+    "p95": 0.175,
+    "max": 0.548,
+    "moving_p95": null
+   },
+   "coupling_rpm": {
+    "n": 0,
+    "p95": null,
+    "max": null
+   },
+   "temp_c_max": 25,
+   "period_us_max": 1000,
+   "state_rows_with_errors": 0,
+   "busoff_max": 0
+  }
+ },
+ "relative_drive_cmd": {},
+ "floated_check": {
+  "body_path_m": 1.7274,
+  "ok": false
+ },
+ "end_reason": "Drive feedback lost during operator session"
+}

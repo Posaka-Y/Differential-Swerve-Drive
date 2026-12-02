@@ -1,0 +1,136 @@
+{
+ "log": ".local/manual-rc/20261202-235529-grounded-HoT6Uf/manual.jsonl",
+ "direction_labels": "body",
+ "units": {
+  "1": {
+   "bands": {
+    "B35-50": {
+     "n": 233,
+     "tracking": 1.062,
+     "drive_cmd": 330,
+     "m1": 317,
+     "m2": 337
+    },
+    "B50-100": {
+     "n": 234,
+     "tracking": 1.068,
+     "drive_cmd": 322.0,
+     "m1": 308.0,
+     "m2": 317.0
+    },
+    "F35-50": {
+     "n": 234,
+     "tracking": 1.079,
+     "drive_cmd": 246.0,
+     "m1": 259.0,
+     "m2": 246.0
+    },
+    "F50-100": {
+     "n": 232,
+     "tracking": 1.085,
+     "drive_cmd": 325.0,
+     "m1": 333.0,
+     "m2": 321.0
+    }
+   },
+   "steer_error_deg": {
+    "p50": 0.058,
+    "p95": 0.235,
+    "max": 0.533,
+    "moving_p95": null
+   },
+   "coupling_rpm": {
+    "n": 0,
+    "p95": null,
+    "max": null
+   },
+   "temp_c_max": 25,
+   "period_us_max": 1000,
+   "state_rows_with_errors": 0,
+   "busoff_max": 0
+  },
+  "2": {
+   "bands": {
+    "B50-100": {
+     "n": 465,
+     "tracking": 1.073,
+     "drive_cmd": 299,
+     "m1": 311,
+     "m2": 306
+    },
+    "F50-100": {
+     "n": 468,
+     "tracking": 1.054,
+     "drive_cmd": 313.0,
+     "m1": 305.0,
+     "m2": 285.0
+    }
+   },
+   "steer_error_deg": {
+    "p50": 0.092,
+    "p95": 0.306,
+    "max": 2.198,
+    "moving_p95": null
+   },
+   "coupling_rpm": {
+    "n": 0,
+    "p95": null,
+    "max": null
+   },
+   "temp_c_max": 31,
+   "period_us_max": 1000,
+   "state_rows_with_errors": 0,
+   "busoff_max": 0
+  },
+  "3": {
+   "bands": {
+    "B50-100": {
+     "n": 465,
+     "tracking": 1.073,
+     "drive_cmd": 255,
+     "m1": 220,
+     "m2": 266
+    },
+    "F50-100": {
+     "n": 467,
+     "tracking": 1.056,
+     "drive_cmd": 442,
+     "m1": 386,
+     "m2": 504
+    }
+   },
+   "steer_error_deg": {
+    "p50": 0.087,
+    "p95": 0.196,
+    "max": 1.076,
+    "moving_p95": null
+   },
+   "coupling_rpm": {
+    "n": 0,
+    "p95": null,
+    "max": null
+   },
+   "temp_c_max": 50,
+   "period_us_max": 1000,
+   "state_rows_with_errors": 0,
+   "busoff_max": 1
+  }
+ },
+ "relative_drive_cmd": {
+  "B50-100": {
+   "1": 1.08,
+   "2": 1.0,
+   "3": 0.85
+  },
+  "F50-100": {
+   "1": 1.0,
+   "2": 0.96,
+   "3": 1.36
+  }
+ },
+ "floated_check": {
+  "body_path_m": 4.2011,
+  "ok": false
+ },
+ "end_reason": "float profile completed"
+}
