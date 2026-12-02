@@ -1,0 +1,66 @@
+{
+ "log": ".local/manual-rc/20261203-001202-grounded-9yKOTd/manual.jsonl",
+ "direction_labels": "body",
+ "units": {
+  "1": {
+   "bands": {},
+   "steer_error_deg": {
+    "p50": 0.146,
+    "p95": 5.356,
+    "max": 15.473,
+    "moving_p95": 13.895
+   },
+   "coupling_rpm": {
+    "n": 213,
+    "p95": 7.961,
+    "max": 10.105
+   },
+   "temp_c_max": 34,
+   "period_us_max": 1000,
+   "state_rows_with_errors": 0,
+   "busoff_max": 0
+  },
+  "2": {
+   "bands": {},
+   "steer_error_deg": {
+    "p50": 0.147,
+    "p95": 5.166,
+    "max": 15.856,
+    "moving_p95": 13.457
+   },
+   "coupling_rpm": {
+    "n": 215,
+    "p95": 6.507,
+    "max": 11.406
+   },
+   "temp_c_max": 25,
+   "period_us_max": 1000,
+   "state_rows_with_errors": 0,
+   "busoff_max": 0
+  },
+  "3": {
+   "bands": {},
+   "steer_error_deg": {
+    "p50": 0.254,
+    "p95": 4.843,
+    "max": 15.502,
+    "moving_p95": 13.57
+   },
+   "coupling_rpm": {
+    "n": 215,
+    "p95": 7.196,
+    "max": 11.712
+   },
+   "temp_c_max": 24,
+   "period_us_max": 1000,
+   "state_rows_with_errors": 0,
+   "busoff_max": 1
+  }
+ },
+ "relative_drive_cmd": {},
+ "floated_check": {
+  "body_path_m": 0.0189,
+  "ok": true
+ },
+ "end_reason": "float profile completed"
+}

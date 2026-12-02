@@ -1,0 +1,407 @@
+{
+ "format": "dsd-runlog/1",
+ "manifest": "manifest.json",
+ "run": {
+  "duration_s": 41.75,
+  "units": [
+   1,
+   2,
+   3
+  ],
+  "notes": [],
+  "channels": {
+   "commit": {
+    "rows": 2307,
+    "rate_hz": 74.34,
+    "nyquist_hz": 37.17,
+    "max_gap_s": 0.0202
+   },
+   "input": {
+    "rows": 2307,
+    "rate_hz": 74.41,
+    "nyquist_hz": 37.2,
+    "max_gap_s": 0.0513
+   },
+   "odom_pose": {
+    "rows": 4166,
+    "rate_hz": 77.46,
+    "nyquist_hz": 38.73,
+    "max_gap_s": 0.0281
+   },
+   "u1_cmd": {
+    "rows": 2307,
+    "rate_hz": 74.34,
+    "nyquist_hz": 37.17,
+    "max_gap_s": 0.0202
+   },
+   "u1_diag": {
+    "rows": 418,
+    "rate_hz": 10.04,
+    "nyquist_hz": 5.02,
+    "max_gap_s": 0.1224
+   },
+   "u1_health": {
+    "rows": 418,
+    "rate_hz": 10.03,
+    "nyquist_hz": 5.02,
+    "max_gap_s": 0.1224
+   },
+   "u1_state": {
+    "rows": 2083,
+    "rate_hz": 52.62,
+    "nyquist_hz": 26.31,
+    "max_gap_s": 0.0687
+   },
+   "u2_cmd": {
+    "rows": 2307,
+    "rate_hz": 74.34,
+    "nyquist_hz": 37.17,
+    "max_gap_s": 0.0202
+   },
+   "u2_diag": {
+    "rows": 416,
+    "rate_hz": 10.01,
+    "nyquist_hz": 5.01,
+    "max_gap_s": 0.199
+   },
+   "u2_health": {
+    "rows": 417,
+    "rate_hz": 10.01,
+    "nyquist_hz": 5.0,
+    "max_gap_s": 0.1095
+   },
+   "u2_state": {
+    "rows": 2078,
+    "rate_hz": 50.5,
+    "nyquist_hz": 25.25,
+    "max_gap_s": 0.0793
+   },
+   "u3_cmd": {
+    "rows": 2307,
+    "rate_hz": 74.34,
+    "nyquist_hz": 37.17,
+    "max_gap_s": 0.0202
+   },
+   "u3_diag": {
+    "rows": 416,
+    "rate_hz": 10.01,
+    "nyquist_hz": 5.01,
+    "max_gap_s": 0.2414
+   },
+   "u3_health": {
+    "rows": 416,
+    "rate_hz": 10.01,
+    "nyquist_hz": 5.01,
+    "max_gap_s": 0.2414
+   },
+   "u3_state": {
+    "rows": 2076,
+    "rate_hz": 52.57,
+    "nyquist_hz": 26.28,
+    "max_gap_s": 0.1752
+   },
+   "yaw_fb": {
+    "rows": 2307,
+    "rate_hz": 74.41,
+    "nyquist_hz": 37.2,
+    "max_gap_s": 0.0513
+   },
+   "lidar_walls": {
+    "rows": 1447,
+    "rate_hz": 39.81,
+    "nyquist_hz": 19.91,
+    "max_gap_s": 0.0506
+   }
+  },
+  "events": [
+   {
+    "t": -0.006614,
+    "event": "float_profile",
+    "spec": "tools/linux/float_profile_ground_steer_amp.json",
+    "steps": [
+     {
+      "kind": "rest",
+      "rpm": 0.0,
+      "deg": 0.0,
+      "seconds": 0.5,
+      "max_travel_m": 0.4,
+      "max_yaw_deg": 10.0
+     },
+     {
+      "kind": "steer",
+      "rpm": 0.0,
+      "deg": 5.0,
+      "seconds": 2.5
+     },
+     {
+      "kind": "steer",
+      "rpm": 0.0,
+      "deg": 0.0,
+      "seconds": 2.5
+     },
+     {
+      "kind": "steer",
+      "rpm": 0.0,
+      "deg": -5.0,
+      "seconds": 2.5
+     },
+     {
+      "kind": "steer",
+      "rpm": 0.0,
+      "deg": 0.0,
+      "seconds": 2.5
+     },
+     {
+      "kind": "steer",
+      "rpm": 0.0,
+      "deg": 15.0,
+      "seconds": 2.5
+     },
+     {
+      "kind": "steer",
+      "rpm": 0.0,
+      "deg": 0.0,
+      "seconds": 2.5
+     },
+     {
+      "kind": "steer",
+      "rpm": 0.0,
+      "deg": -15.0,
+      "seconds": 2.5
+     },
+     {
+      "kind": "steer",
+      "rpm": 0.0,
+      "deg": 0.0,
+      "seconds": 2.5
+     },
+     {
+      "kind": "steer",
+      "rpm": 0.0,
+      "deg": 90.0,
+      "seconds": 2.5
+     },
+     {
+      "kind": "steer",
+      "rpm": 0.0,
+      "deg": 0.0,
+      "seconds": 2.5
+     },
+     {
+      "kind": "steer",
+      "rpm": 0.0,
+      "deg": -90.0,
+      "seconds": 2.5
+     },
+     {
+      "kind": "steer",
+      "rpm": 0.0,
+      "deg": 0.0,
+      "seconds": 2.5
+     }
+    ],
+    "wheel_cap_rpm": 40.0
+   },
+   {
+    "t": 2.508573,
+    "event": "manual_waiting_for_options",
+    "heading_profile": "pi",
+    "top_speed": false,
+    "wheel_cap_rpm": 40.0,
+    "drive_tag": "73b11c18"
+   },
+   {
+    "t": 8.338231,
+    "event": "manual_power_requested"
+   },
+   {
+    "t": null,
+    "event": "yaw_sign_confirmed",
+    "sign": -1
+   },
+   {
+    "t": 10.927796,
+    "event": "manual_armed"
+   },
+   {
+    "t": 11.100625,
+    "event": "manual_steering_ready"
+   },
+   {
+    "t": 11.113962,
+    "event": "float_profile_start",
+    "steps": 13,
+    "cap_rpm": 40.0
+   },
+   {
+    "t": 11.113982,
+    "event": "float_step",
+    "index": 0,
+    "kind": "rest",
+    "rpm": 0.0,
+    "deg": 0.0,
+    "seconds": 0.5,
+    "ramp_rpm_s": null
+   },
+   {
+    "t": 11.62366,
+    "event": "float_step",
+    "index": 1,
+    "kind": "steer",
+    "rpm": 0.0,
+    "deg": 5.0,
+    "seconds": 2.5,
+    "ramp_rpm_s": null
+   },
+   {
+    "t": 14.134518,
+    "event": "float_step",
+    "index": 2,
+    "kind": "steer",
+    "rpm": 0.0,
+    "deg": 0.0,
+    "seconds": 2.5,
+    "ramp_rpm_s": null
+   },
+   {
+    "t": 16.636682,
+    "event": "float_step",
+    "index": 3,
+    "kind": "steer",
+    "rpm": 0.0,
+    "deg": -5.0,
+    "seconds": 2.5,
+    "ramp_rpm_s": null
+   },
+   {
+    "t": 19.136955,
+    "event": "float_step",
+    "index": 4,
+    "kind": "steer",
+    "rpm": 0.0,
+    "deg": 0.0,
+    "seconds": 2.5,
+    "ramp_rpm_s": null
+   },
+   {
+    "t": 21.640621,
+    "event": "float_step",
+    "index": 5,
+    "kind": "steer",
+    "rpm": 0.0,
+    "deg": 15.0,
+    "seconds": 2.5,
+    "ramp_rpm_s": null
+   },
+   {
+    "t": 24.140457,
+    "event": "float_step",
+    "index": 6,
+    "kind": "steer",
+    "rpm": 0.0,
+    "deg": 0.0,
+    "seconds": 2.5,
+    "ramp_rpm_s": null
+   },
+   {
+    "t": 26.647413,
+    "event": "float_step",
+    "index": 7,
+    "kind": "steer",
+    "rpm": 0.0,
+    "deg": -15.0,
+    "seconds": 2.5,
+    "ramp_rpm_s": null
+   },
+   {
+    "t": 29.149315,
+    "event": "float_step",
+    "index": 8,
+    "kind": "steer",
+    "rpm": 0.0,
+    "deg": 0.0,
+    "seconds": 2.5,
+    "ramp_rpm_s": null
+   },
+   {
+    "t": 31.657458,
+    "event": "float_step",
+    "index": 9,
+    "kind": "steer",
+    "rpm": 0.0,
+    "deg": 90.0,
+    "seconds": 2.5,
+    "ramp_rpm_s": null
+   },
+   {
+    "t": 34.167789,
+    "event": "float_step",
+    "index": 10,
+    "kind": "steer",
+    "rpm": 0.0,
+    "deg": 0.0,
+    "seconds": 2.5,
+    "ramp_rpm_s": null
+   },
+   {
+    "t": 36.675994,
+    "event": "float_step",
+    "index": 11,
+    "kind": "steer",
+    "rpm": 0.0,
+    "deg": -90.0,
+    "seconds": 2.5,
+    "ramp_rpm_s": null
+   },
+   {
+    "t": 39.183825,
+    "event": "float_step",
+    "index": 12,
+    "kind": "steer",
+    "rpm": 0.0,
+    "deg": 0.0,
+    "seconds": 2.5,
+    "ramp_rpm_s": null
+   },
+   {
+    "t": 41.693273,
+    "event": "float_profile_done"
+   },
+   {
+    "t": 41.693297,
+    "event": "manual_end",
+    "reason": "float profile completed"
+   }
+  ],
+  "unknown_frames": {
+   "rx 0x403": 410,
+   "rx 0x421": 422,
+   "rx 0x401": 411,
+   "rx 0x422": 421,
+   "rx 0x402": 409,
+   "rx 0x423": 421,
+   "tx 0x411": 1,
+   "tx 0x412": 1,
+   "tx 0x413": 2,
+   "tx 0x431": 1,
+   "tx 0x432": 1,
+   "tx 0x433": 2,
+   "tx 0x681": 1,
+   "tx 0x682": 1,
+   "tx 0x683": 1
+  }
+ },
+ "segments": [],
+ "warnings": [],
+ "how_to_read": {
+  "peak": "[Hz, variance share, nyquist Hz]; share<0.3 = no clear oscillation; near nyquist = maybe aliased",
+  "wire": "steer_deg/wheel_rpm are per-unit wire values (unit frame, unit wheel sign); cmd vs state comparable directly",
+  "drive_load": "DIAG drive mode current command in raw units paired with measured wheel speed and applied trajectory. The per-rpm median uses samples with at least 5 rpm of measured speed.",
+  "cmd_rate_vs_rate": "oscillation in cmd_rate (host-generated) vs only in rate (unit servo / mechanics)",
+  "lidar": "per wall: still-window medians before/after the segment. delta_d = change of perpendicular distance (- = moved toward the wall), dyaw = -change of wall normal (independent of ODOM and mount), delta_s_min/max = moves of the two supported wall ends (a real wall end moves by -travel). odom_predicted_* need lidar.mount_yaw_deg in the manifest."
+ },
+ "how_to_query": [
+  "python3 tools/linux/runlog.py query .local/manual-rc/20261203-001308-grounded-mIbGPy/converted u1_state --cols t,steer_rate_dps,wheel_rpm --t0 0 --t1 2 --max-rows 200",
+  "python3 tools/linux/runlog.py query .local/manual-rc/20261203-001308-grounded-mIbGPy/converted yaw_fb --agg --max-rows 100"
+ ]
+}

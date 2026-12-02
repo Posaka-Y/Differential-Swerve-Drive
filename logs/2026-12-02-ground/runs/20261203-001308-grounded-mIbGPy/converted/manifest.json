@@ -1,0 +1,427 @@
+{
+  "format": "dsd-runlog/1",
+  "source": {
+    "path": ".local/manual-rc/20261203-001308-grounded-mIbGPy/manual.jsonl",
+    "sha256": "760d521ab3624834f93f1419cc7902f61870d3e7ff166a7ddb64decee26376cd",
+    "lines": 29273
+  },
+  "converter_git": "7e31400",
+  "t0_host": 7456.911926034,
+  "alignment": {
+    "source": ".local/firmware/config/canable-rc-alignment.json",
+    "front_local_deg": [
+      -60.0,
+      60.0,
+      0.0
+    ],
+    "wheel_sign": [
+      1,
+      -1,
+      1
+    ]
+  },
+  "notes": [],
+  "channels": {
+    "commit": {
+      "rows": 2307,
+      "columns": [
+        "t",
+        "t_host",
+        "seq"
+      ],
+      "median_interval_s": 0.013451688500026648,
+      "rate_hz": 74.34,
+      "nyquist_hz": 37.17,
+      "max_gap_s": 0.0202
+    },
+    "input": {
+      "rows": 2307,
+      "columns": [
+        "t",
+        "t_host",
+        "lx",
+        "rx",
+        "ry",
+        "deadman",
+        "mode",
+        "pending"
+      ],
+      "median_interval_s": 0.013439415999982884,
+      "rate_hz": 74.41,
+      "nyquist_hz": 37.2,
+      "max_gap_s": 0.0513
+    },
+    "odom_pose": {
+      "rows": 4166,
+      "columns": [
+        "t",
+        "t_host",
+        "t_capture_s",
+        "boot",
+        "epoch",
+        "config",
+        "seq",
+        "x_mm",
+        "y_mm",
+        "yaw_deg",
+        "vx_mps",
+        "vy_mps",
+        "yaw_rate_dps",
+        "flags",
+        "validity"
+      ],
+      "median_interval_s": 0.012910310000279424,
+      "rate_hz": 77.46,
+      "nyquist_hz": 38.73,
+      "max_gap_s": 0.0281
+    },
+    "u1_cmd": {
+      "rows": 2307,
+      "columns": [
+        "t",
+        "t_host",
+        "seq",
+        "duration_us",
+        "steer_deg",
+        "steer_rate_dps",
+        "steer_accel_dps2",
+        "wheel_rpm",
+        "wheel_accel_rpm_s",
+        "steer_body_deg",
+        "wheel_body_rpm"
+      ],
+      "median_interval_s": 0.013451688500026648,
+      "rate_hz": 74.34,
+      "nyquist_hz": 37.17,
+      "max_gap_s": 0.0202
+    },
+    "u1_diag": {
+      "rows": 418,
+      "columns": [
+        "t",
+        "t_host",
+        "t_node_s",
+        "seq",
+        "steer_mode_cmd_raw",
+        "drive_mode_cmd_raw",
+        "m1_current_raw",
+        "m2_current_raw",
+        "steer_integral_raw",
+        "drive_integral_raw",
+        "temp_c",
+        "amt_age_ms",
+        "m1_age_ms",
+        "m2_age_ms",
+        "period_us",
+        "flags"
+      ],
+      "median_interval_s": 0.09964416799994069,
+      "rate_hz": 10.04,
+      "nyquist_hz": 5.02,
+      "max_gap_s": 0.1224
+    },
+    "u1_health": {
+      "rows": 418,
+      "columns": [
+        "t",
+        "t_host",
+        "central_tec",
+        "central_rec",
+        "c620_tec",
+        "c620_rec",
+        "central_busoff",
+        "c620_busoff",
+        "central_tec_max",
+        "flags"
+      ],
+      "median_interval_s": 0.09966672900009144,
+      "rate_hz": 10.03,
+      "nyquist_hz": 5.02,
+      "max_gap_s": 0.1224
+    },
+    "u1_state": {
+      "rows": 2083,
+      "columns": [
+        "t",
+        "t_host",
+        "t_node_s",
+        "seq",
+        "applied_seq",
+        "steer_deg",
+        "steer_rate_dps",
+        "wheel_rpm",
+        "m1_rpm",
+        "m2_rpm",
+        "flags",
+        "validity",
+        "errors",
+        "steer_body_deg",
+        "wheel_body_rpm"
+      ],
+      "median_interval_s": 0.019002829000328347,
+      "rate_hz": 52.62,
+      "nyquist_hz": 26.31,
+      "max_gap_s": 0.0687
+    },
+    "u2_cmd": {
+      "rows": 2307,
+      "columns": [
+        "t",
+        "t_host",
+        "seq",
+        "duration_us",
+        "steer_deg",
+        "steer_rate_dps",
+        "steer_accel_dps2",
+        "wheel_rpm",
+        "wheel_accel_rpm_s",
+        "steer_body_deg",
+        "wheel_body_rpm"
+      ],
+      "median_interval_s": 0.013451688500026648,
+      "rate_hz": 74.34,
+      "nyquist_hz": 37.17,
+      "max_gap_s": 0.0202
+    },
+    "u2_diag": {
+      "rows": 416,
+      "columns": [
+        "t",
+        "t_host",
+        "t_node_s",
+        "seq",
+        "steer_mode_cmd_raw",
+        "drive_mode_cmd_raw",
+        "m1_current_raw",
+        "m2_current_raw",
+        "steer_integral_raw",
+        "drive_integral_raw",
+        "temp_c",
+        "amt_age_ms",
+        "m1_age_ms",
+        "m2_age_ms",
+        "period_us",
+        "flags"
+      ],
+      "median_interval_s": 0.09989638699971692,
+      "rate_hz": 10.01,
+      "nyquist_hz": 5.01,
+      "max_gap_s": 0.199
+    },
+    "u2_health": {
+      "rows": 417,
+      "columns": [
+        "t",
+        "t_host",
+        "central_tec",
+        "central_rec",
+        "c620_tec",
+        "c620_rec",
+        "central_busoff",
+        "c620_busoff",
+        "central_tec_max",
+        "flags"
+      ],
+      "median_interval_s": 0.09990710500005662,
+      "rate_hz": 10.01,
+      "nyquist_hz": 5.0,
+      "max_gap_s": 0.1095
+    },
+    "u2_state": {
+      "rows": 2078,
+      "columns": [
+        "t",
+        "t_host",
+        "t_node_s",
+        "seq",
+        "applied_seq",
+        "steer_deg",
+        "steer_rate_dps",
+        "wheel_rpm",
+        "m1_rpm",
+        "m2_rpm",
+        "flags",
+        "validity",
+        "errors",
+        "steer_body_deg",
+        "wheel_body_rpm"
+      ],
+      "median_interval_s": 0.01980235199971503,
+      "rate_hz": 50.5,
+      "nyquist_hz": 25.25,
+      "max_gap_s": 0.0793
+    },
+    "u3_cmd": {
+      "rows": 2307,
+      "columns": [
+        "t",
+        "t_host",
+        "seq",
+        "duration_us",
+        "steer_deg",
+        "steer_rate_dps",
+        "steer_accel_dps2",
+        "wheel_rpm",
+        "wheel_accel_rpm_s",
+        "steer_body_deg",
+        "wheel_body_rpm"
+      ],
+      "median_interval_s": 0.013451688500026648,
+      "rate_hz": 74.34,
+      "nyquist_hz": 37.17,
+      "max_gap_s": 0.0202
+    },
+    "u3_diag": {
+      "rows": 416,
+      "columns": [
+        "t",
+        "t_host",
+        "t_node_s",
+        "seq",
+        "steer_mode_cmd_raw",
+        "drive_mode_cmd_raw",
+        "m1_current_raw",
+        "m2_current_raw",
+        "steer_integral_raw",
+        "drive_integral_raw",
+        "temp_c",
+        "amt_age_ms",
+        "m1_age_ms",
+        "m2_age_ms",
+        "period_us",
+        "flags"
+      ],
+      "median_interval_s": 0.0998532260000502,
+      "rate_hz": 10.01,
+      "nyquist_hz": 5.01,
+      "max_gap_s": 0.2414
+    },
+    "u3_health": {
+      "rows": 416,
+      "columns": [
+        "t",
+        "t_host",
+        "central_tec",
+        "central_rec",
+        "c620_tec",
+        "c620_rec",
+        "central_busoff",
+        "c620_busoff",
+        "central_tec_max",
+        "flags"
+      ],
+      "median_interval_s": 0.09987333199933346,
+      "rate_hz": 10.01,
+      "nyquist_hz": 5.01,
+      "max_gap_s": 0.2414
+    },
+    "u3_state": {
+      "rows": 2076,
+      "columns": [
+        "t",
+        "t_host",
+        "t_node_s",
+        "seq",
+        "applied_seq",
+        "steer_deg",
+        "steer_rate_dps",
+        "wheel_rpm",
+        "m1_rpm",
+        "m2_rpm",
+        "flags",
+        "validity",
+        "errors",
+        "steer_body_deg",
+        "wheel_body_rpm"
+      ],
+      "median_interval_s": 0.019022794000193244,
+      "rate_hz": 52.57,
+      "nyquist_hz": 26.28,
+      "max_gap_s": 0.1752
+    },
+    "yaw_fb": {
+      "rows": 2307,
+      "columns": [
+        "t",
+        "t_host",
+        "hold_active",
+        "hold_target_deg",
+        "hold_error_deg",
+        "hold_rate_rad_s",
+        "travel_ref_rpm",
+        "applied_yaw_rpm",
+        "hold_ff_ratio",
+        "spin_active",
+        "spin_reference_rpm",
+        "spin_applied_rpm",
+        "spin_measured_rpm",
+        "sign",
+        "sign_failed",
+        "hold_disabled"
+      ],
+      "median_interval_s": 0.013439415999982884,
+      "rate_hz": 74.41,
+      "nyquist_hz": 37.2,
+      "max_gap_s": 0.0513
+    },
+    "lidar_walls": {
+      "rows": 1447,
+      "columns": [
+        "t",
+        "t_host",
+        "stamp",
+        "wall0_d_m",
+        "wall0_normal_deg",
+        "wall0_rms_m",
+        "wall0_n",
+        "wall0_length_m",
+        "wall0_s_min_m",
+        "wall0_s_max_m"
+      ],
+      "median_interval_s": 0.02511838850023196,
+      "rate_hz": 39.81,
+      "nyquist_hz": 19.91,
+      "max_gap_s": 0.0506
+    }
+  },
+  "unknown_frames": {
+    "rx 0x403": 410,
+    "rx 0x421": 422,
+    "rx 0x401": 411,
+    "rx 0x422": 421,
+    "rx 0x402": 409,
+    "rx 0x423": 421,
+    "tx 0x411": 1,
+    "tx 0x412": 1,
+    "tx 0x413": 2,
+    "tx 0x431": 1,
+    "tx 0x432": 1,
+    "tx 0x433": 2,
+    "tx 0x681": 1,
+    "tx 0x682": 1,
+    "tx 0x683": 1
+  },
+  "decode_errors": {},
+  "clocks": "t = host monotonic - t0 (receive/send time). t_node_s: drive unit clock. t_capture_s: ODOM node clock. No cross-clock offset is estimated.",
+  "odom_time_from_log_order": 0,
+  "lidar": {
+    "source": ".local/manual-rc/20261203-001308-grounded-mIbGPy/lidar.jsonl",
+    "walls": [
+      "wall0"
+    ],
+    "seeds": [
+      {
+        "name": "wall0",
+        "normal_deg": 91.86586975151899,
+        "d_m": 2.027709400852805,
+        "seed_bearing_deg": 53.250000974888145,
+        "seed_length_m": 1.5857833628046138
+      }
+    ],
+    "frame": "laser",
+    "tracked_fraction": {
+      "wall0": 1.0
+    },
+    "mount_yaw_deg": null
+  }
+}
