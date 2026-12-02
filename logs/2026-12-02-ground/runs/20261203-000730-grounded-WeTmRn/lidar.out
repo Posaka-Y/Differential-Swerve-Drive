@@ -1,0 +1,33 @@
+{"event": "lidar_start", "seeds": [{"name": "wall0", "normal_deg": -93.437, "d_m": 1.436, "seed_bearing_deg": -69.625, "seed_length_m": 1.695}]}
+{"scans": 40, "walls": {"wall0": [1.4299, -94.08]}}
+{"scans": 80, "walls": {"wall0": [1.43, -94.06]}}
+{"scans": 120, "walls": {"wall0": [1.4279, -94.1]}}
+{"scans": 160, "walls": {"wall0": [1.4276, -94.12]}}
+{"scans": 200, "walls": {"wall0": [1.4294, -94.04]}}
+{"scans": 240, "walls": {"wall0": [1.4278, -94.11]}}
+{"scans": 280, "walls": {"wall0": [1.4292, -94.06]}}
+{"scans": 320, "walls": {"wall0": [1.4277, -94.11]}}
+{"scans": 360, "walls": {"wall0": [1.4294, -94.06]}}
+{"scans": 400, "walls": {"wall0": [1.4278, -94.13]}}
+{"scans": 440, "walls": {"wall0": [1.4295, -94.05]}}
+{"scans": 480, "walls": {"wall0": [1.427, -94.15]}}
+{"scans": 520, "walls": {"wall0": [1.4289, -94.05]}}
+{"scans": 560, "walls": {"wall0": [1.4289, -94.09]}}
+{"scans": 600, "walls": {"wall0": [1.4282, -94.12]}}
+{"scans": 640, "walls": {"wall0": [1.4266, -94.15]}}
+{"scans": 680, "walls": {"wall0": [1.4288, -94.12]}}
+{"scans": 720, "walls": {"wall0": null}}
+{"scans": 760, "walls": {"wall0": null}}
+{"scans": 800, "walls": {"wall0": null}}
+{"scans": 840, "walls": {"wall0": null}}
+{"scans": 880, "walls": {"wall0": null}}
+{"scans": 920, "walls": {"wall0": [1.4402, -94.13]}}
+{"scans": 960, "walls": {"wall0": [1.4792, -103.41]}}
+{"scans": 1000, "walls": {"wall0": [1.4779, -103.42]}}
+{"scans": 1040, "walls": {"wall0": null}}
+{"scans": 1080, "walls": {"wall0": null}}
+{"scans": 1120, "walls": {"wall0": null}}
+{"scans": 1160, "walls": {"wall0": null}}
+{"scans": 1200, "walls": {"wall0": [1.4851, -104.76]}}
+{"scans": 1240, "walls": {"wall0": [1.4842, -104.77]}}
+[?25h

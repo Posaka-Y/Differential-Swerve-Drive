@@ -1,0 +1,25 @@
+{"event": "lidar_start", "seeds": [{"name": "wall0", "normal_deg": 66.837, "d_m": 0.475, "seed_bearing_deg": 0.0, "seed_length_m": 0.838}]}
+{"scans": 40, "walls": {"wall0": [0.493, 65.9]}}
+{"scans": 80, "walls": {"wall0": [0.496, 65.7]}}
+{"scans": 120, "walls": {"wall0": [0.4958, 65.71]}}
+{"scans": 160, "walls": {"wall0": [0.4942, 65.88]}}
+{"scans": 200, "walls": {"wall0": [0.4975, 65.68]}}
+{"scans": 240, "walls": {"wall0": [0.4985, 65.64]}}
+{"scans": 280, "walls": {"wall0": [0.4977, 65.65]}}
+{"scans": 320, "walls": {"wall0": [0.4928, 65.92]}}
+{"scans": 360, "walls": {"wall0": [0.4941, 65.89]}}
+{"scans": 400, "walls": {"wall0": [0.4983, 65.68]}}
+{"scans": 440, "walls": {"wall0": [0.4935, 65.92]}}
+{"scans": 480, "walls": {"wall0": null}}
+{"scans": 520, "walls": {"wall0": null}}
+{"scans": 560, "walls": {"wall0": null}}
+{"scans": 600, "walls": {"wall0": null}}
+{"scans": 640, "walls": {"wall0": null}}
+{"scans": 680, "walls": {"wall0": null}}
+{"scans": 720, "walls": {"wall0": [0.4598, 55.85]}}
+{"scans": 760, "walls": {"wall0": [0.4594, 56.13]}}
+{"scans": 800, "walls": {"wall0": null}}
+{"scans": 840, "walls": {"wall0": null}}
+{"scans": 880, "walls": {"wall0": [0.4604, 55.69]}}
+{"scans": 920, "walls": {"wall0": [0.4572, 55.79]}}
+[?25h

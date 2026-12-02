@@ -1,0 +1,174 @@
+{
+ "log": ".local/manual-rc/20261203-000730-grounded-WeTmRn/manual.jsonl",
+ "direction_labels": "body",
+ "units": {
+  "1": {
+   "bands": {
+    "B15-25": {
+     "n": 99,
+     "tracking": 1.072,
+     "drive_cmd": 400,
+     "m1": 335,
+     "m2": 390
+    },
+    "B35-50": {
+     "n": 50,
+     "tracking": 1.137,
+     "drive_cmd": 487.0,
+     "m1": 453.5,
+     "m2": 484.0
+    },
+    "F15-25": {
+     "n": 124,
+     "tracking": 1.065,
+     "drive_cmd": 219.0,
+     "m1": 203.0,
+     "m2": 203.0
+    },
+    "F35-50": {
+     "n": 50,
+     "tracking": 1.171,
+     "drive_cmd": 230.5,
+     "m1": 196.0,
+     "m2": 202.5
+    }
+   },
+   "steer_error_deg": {
+    "p50": 0.088,
+    "p95": 0.283,
+    "max": 9.001,
+    "moving_p95": 9.001
+   },
+   "coupling_rpm": {
+    "n": 15,
+    "p95": 6.736,
+    "max": 6.736
+   },
+   "temp_c_max": 59,
+   "period_us_max": 1000,
+   "state_rows_with_errors": 0,
+   "busoff_max": 0
+  },
+  "2": {
+   "bands": {
+    "B15-25": {
+     "n": 99,
+     "tracking": 1.091,
+     "drive_cmd": 220,
+     "m1": 237,
+     "m2": 259
+    },
+    "B35-50": {
+     "n": 49,
+     "tracking": 1.152,
+     "drive_cmd": 214,
+     "m1": 185,
+     "m2": 284
+    },
+    "F15-25": {
+     "n": 126,
+     "tracking": 1.096,
+     "drive_cmd": 365.0,
+     "m1": 321.0,
+     "m2": 377.0
+    },
+    "F35-50": {
+     "n": 51,
+     "tracking": 1.177,
+     "drive_cmd": 326,
+     "m1": 270,
+     "m2": 342
+    }
+   },
+   "steer_error_deg": {
+    "p50": 0.087,
+    "p95": 0.439,
+    "max": 9.004,
+    "moving_p95": 9.004
+   },
+   "coupling_rpm": {
+    "n": 15,
+    "p95": 10.411,
+    "max": 10.411
+   },
+   "temp_c_max": 27,
+   "period_us_max": 1000,
+   "state_rows_with_errors": 0,
+   "busoff_max": 0
+  },
+  "3": {
+   "bands": {
+    "B15-25": {
+     "n": 124,
+     "tracking": 1.072,
+     "drive_cmd": 380.0,
+     "m1": 341.0,
+     "m2": 405.0
+    },
+    "B35-50": {
+     "n": 51,
+     "tracking": 1.117,
+     "drive_cmd": 446,
+     "m1": 444,
+     "m2": 468
+    },
+    "F15-25": {
+     "n": 98,
+     "tracking": 1.065,
+     "drive_cmd": 316.0,
+     "m1": 272.5,
+     "m2": 342.0
+    },
+    "F35-50": {
+     "n": 49,
+     "tracking": 1.109,
+     "drive_cmd": 302,
+     "m1": 286,
+     "m2": 393
+    }
+   },
+   "steer_error_deg": {
+    "p50": 0.088,
+    "p95": 0.544,
+    "max": 14.997,
+    "moving_p95": 14.803
+   },
+   "coupling_rpm": {
+    "n": 17,
+    "p95": 6.736,
+    "max": 6.736
+   },
+   "temp_c_max": 33,
+   "period_us_max": 1000,
+   "state_rows_with_errors": 0,
+   "busoff_max": 1
+  }
+ },
+ "relative_drive_cmd": {
+  "B15-25": {
+   "1": 1.05,
+   "2": 0.58,
+   "3": 1.0
+  },
+  "B35-50": {
+   "1": 1.09,
+   "2": 0.48,
+   "3": 1.0
+  },
+  "F15-25": {
+   "1": 0.69,
+   "2": 1.16,
+   "3": 1.0
+  },
+  "F35-50": {
+   "1": 0.76,
+   "2": 1.08,
+   "3": 1.0
+  }
+ },
+ "floated_check": {
+  "body_path_m": 0.0798,
+  "ok": false
+ },
+ "end_reason": "float profile completed"
+}
