@@ -1,0 +1,12 @@
+{
+ "steps": [
+  {
+   "kind": "rest",
+   "seconds": 15
+  },
+  {
+   "kind": "rest",
+   "seconds": 15
+  }
+ ]
+}
