@@ -89,7 +89,7 @@ function syncFields() {
   const distance = condition.mode === 'distance';
   const spin = condition.motion === 'spin';
   fields.rpm.min = distance ? 5 : spin ? 6 : 0;
-  fields.rpm.max = distance ? 20 : spin ? 40 : 100;
+  fields.rpm.max = distance || spin ? 40 : 100;
   byId('guided-seconds').hidden = fields.seconds.disabled = distance;
   byId('guided-distance').hidden = fields.distance_m.disabled = !distance;
   byId('guided-spin-hint').hidden = !spin;
