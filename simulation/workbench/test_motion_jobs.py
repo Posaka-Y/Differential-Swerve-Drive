@@ -66,6 +66,16 @@ class MotionServiceTests(unittest.TestCase):
         self.assertEqual(self.http("/motion/noise?group=unknown&count=2&seed=1")[0], 422)
         self.assertEqual(json.loads(self.http("/motion/review-data")[1])["groups"], [])
 
+    def test_runner_stage_uses_actual_readiness_events(self):
+        self.assertEqual(motion_jobs.runner_stage("Idle and power OFF verified"), "checking_robot")
+        self.assertEqual(motion_jobs.runner_stage('{"event":"lidar_start"}'), "wall_ready")
+        self.assertEqual(motion_jobs.runner_stage('{"event":"straight_waiting_for_options"}'), "waiting_for_options")
+        self.assertEqual(motion_jobs.runner_stage('{"event":"straight_power_requested"}'), "power_requested")
+        self.assertEqual(motion_jobs.runner_stage('{"event":"straight_armed"}'), "aligning")
+        self.assertEqual(motion_jobs.runner_stage('{"event":"straight_motion_requested"}'), "moving")
+        self.assertEqual(motion_jobs.runner_stage('{"event":"straight_end"}'), "finishing")
+        self.assertIsNone(motion_jobs.runner_stage('{"mode":"run","armed":false}'))
+
     def test_job_lifecycle(self):
         self.assertEqual(self.http("/motion/config", self.config)[0], 200)
 

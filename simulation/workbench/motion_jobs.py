@@ -107,6 +107,37 @@ def validate_request(data):
             raise ValueError("予測値の数値を確認してください")
 
 
+RUNNER_STAGES = {
+    "lidar_start": "wall_ready",
+    "straight_waiting_for_options": "waiting_for_options",
+    "manual_waiting_for_options": "waiting_for_options",
+    "straight_power_requested": "power_requested",
+    "manual_power_requested": "power_requested",
+    "straight_ready": "power_requested",
+    "straight_arm_accepted": "power_requested",
+    "straight_armed": "aligning",
+    "manual_armed": "aligning",
+    "straight_motion_requested": "moving",
+    "float_profile_start": "moving",
+    "straight_end": "finishing",
+    "manual_end": "finishing",
+}
+
+
+def runner_stage(line):
+    if line.startswith("Idle and power OFF verified"):
+        return "checking_robot"
+    if line.startswith("Applied ") and " power 0" in line:
+        return "checking_sensors"
+    if not line.startswith("{"):
+        return None
+    try:
+        data, _ = json.JSONDecoder().raw_decode(line)
+    except ValueError:
+        return None
+    return RUNNER_STAGES.get(data.get("event")) if isinstance(data, dict) else None
+
+
 def start(data, lock, *, config=None, job_id=None, context=None, on_finished=None):
     validate_request(data)
     config = settings() if config is None else config
@@ -125,15 +156,21 @@ def start(data, lock, *, config=None, job_id=None, context=None, on_finished=Non
     directory.mkdir(parents=True)
     args["run_dir"] = str(directory)
     job = dict(id=job_id, created=datetime.now(timezone.utc).isoformat(), phase="running",
-               request=data, message="現地ランナーを起動中", **(context or {}))
+               request=data, runner_stage="connecting", message="現地ランナーを起動中", **(context or {}))
     write_state(directory, job)
 
     def execute():
         def log(message):
-            job["message"] = str(message).strip()[-800:]
+            line = str(message).strip()
+            stage = runner_stage(line)
+            if stage:
+                job["runner_stage"] = stage
+            job["message"] = line[-800:]
             write_state(directory, job)
         try:
             result = runner(args, log)
+            job["runner_stage"] = "finishing"
+            write_state(directory, job)
             from motion_review import inspect_run
             from motion_trace import inspect_trace
             for key, inspect in (("inspection", inspect_run), ("trace", inspect_trace)):

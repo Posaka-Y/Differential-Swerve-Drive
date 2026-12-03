@@ -159,7 +159,7 @@ def state(series_id, lock):
         series = _read(series_id)
         jobs = _series_jobs(series_id)
         analysis = _analysis(series, jobs)
-        cards = [dict(id=j["id"], phase=j["phase"], message=j["message"],
+        cards = [dict(id=j["id"], phase=j["phase"], message=j["message"], runner_stage=j.get("runner_stage"),
                       result={k: j.get("result", {}).get(k) for k in ("outcome", "stop_reason")})
                  for j in jobs]
         response["series"] = dict(**series, jobs=cards, analysis=analysis, complete=analysis["completed"] >= 3,

@@ -352,6 +352,19 @@ function showAnalysis(series) {
   area.append(results);
 }
 
+const runnerMessages = {
+  connecting: 'mini PCに接続しています。',
+  checking_robot: '機体の電源状態と駆動基板を確認しています。',
+  checking_sensors: 'センサーを起動し、試験の準備をしています。',
+  wall_ready: '右壁を確認しました。コントローラーの入力待ちに切り替えています。',
+  waiting_for_options: '準備完了。手元の OPTIONS を押してください。',
+  power_requested: 'OPTIONSを受け付けました。走行許可を確認しています。',
+  aligning: '走行許可が出ました。車輪をそろえています。',
+  moving: '走行中です。',
+  finishing: '停止を確認し、結果をまとめています。',
+};
+
+
 function render() {
   const series = snapshot?.series;
   const active = !editing && series;
@@ -390,6 +403,7 @@ function render() {
     setup.href = `/motion/setup/?${new URLSearchParams({ series: series.id, mode: series.condition.mode })}`;
   }
   nextRun.hidden = needsSetup;
+  const activeJob = jobs.find(job => job.phase === "running");
   const remaining = Math.max(0, 3 - completed);
   nextRun.textContent = jobs.length ? `残り${remaining}回を試す` : '実機で3回試す';
   nextRun.disabled = unavailable || Boolean(pending || running || snapshot.busy || series.blocked_reason || series.complete);
@@ -397,7 +411,7 @@ function render() {
   newSeries.disabled = Boolean(running || pending || snapshot.busy || simulationRunning);
   const hardwareMessage = pending === 'next' ? '実機試験の準備をしています。'
     : !reachable ? '試験サーバーに接続できません。'
-    : running ? `実機 ${completed + 1} 回目。各回の走行は手元の OPTIONS で始まります。`
+    : running ? `実機 ${completed + 1} 回目。 ${runnerMessages[activeJob?.runner_stage] || '次の走行を準備しています。'}`
     : needsSetup ? '予測ができました。実機を使う前に、次の画面で「設定を探す」を押してください。'
     : series.blocked_reason || (snapshot.busy ? '別の試験が進行中です。' : series.batch_message || '');
   if (hwStatus.textContent !== hardwareMessage) hwStatus.textContent = hardwareMessage;
