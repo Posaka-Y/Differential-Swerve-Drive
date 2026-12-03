@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 import motion_jobs
+import motion_nightly
 import motion_proposal
 from distance_session import _plan, validate_distance, validate_distance_installation
 from ground_session import build_ground_plan
@@ -207,9 +208,24 @@ def state(series_id, lock):
                  for j in jobs]
         response["series"] = dict(**series, jobs=cards, analysis=analysis, complete=analysis["completed"] >= 3,
                                   identification=_background_analysis(series_id, jobs),
+                                  nightly=motion_nightly.read(_directory(series_id)),
+                                  nightly_candidates=motion_nightly.CANDIDATES if analysis["valid"] == 3
+                                  and series["condition"]["mode"] == "distance" else None,
                                   proposal=motion_proposal.status(_directory(series_id)) if analysis["completed"] == 3 else None,
                                   blocked_reason=_blocked(series, jobs, config))
     return response
+
+
+def queue_nightly(payload, lock):
+    if not isinstance(payload, dict) or payload.keys() != {"id", "choice"} or not isinstance(payload["choice"], str):
+        raise ValueError("深夜シムに渡す試験と変更項目を選んでください。")
+    series_id = payload["id"]
+    directory = _directory(series_id)
+    entry = state(series_id, lock)["series"]
+    completed = [j for j in _series_jobs(series_id) if j.get("result", {}).get("outcome") == "completed"]
+    entry["raw_imu_samples"] = sum(j.get("inspection", {}).get("sensors", {}).get("imu", 0)
+                                   for j in completed)
+    motion_nightly.queue(directory, entry, payload["choice"])
 
 
 def propose(payload, lock):

@@ -131,11 +131,11 @@ def _physics_environment():
     return paths, missing
 
 
-def _run_physics(environment, folder, mode, plan, cap, body):
+def _run_physics(environment, folder, mode, plan, cap, body, friction=None):
     python, usd, library = environment
     worker = Path(__file__).with_name("motion_physx.py")
     log = folder / "physx-runner.log"
-    request_data = dict(mode=mode, plan=plan, wheel_cap_rpm=cap, body=body)
+    request_data = dict(mode=mode, plan=plan, wheel_cap_rpm=cap, body=body, friction=friction)
     with tempfile.TemporaryDirectory(dir=folder) as temporary:
         scratch = Path(temporary)
         request = scratch / "request.json"
@@ -172,7 +172,7 @@ def _trajectory(path):
     return rows
 
 
-def predict(condition, directory):
+def predict(condition, directory, *, variation=None):
     """Simulate the selected plan and save its initial-condition prediction."""
     mode = condition.get("mode")
     if mode == "timed":
@@ -189,12 +189,24 @@ def predict(condition, directory):
     else:
         raise ValueError("事前予測の終了条件に時間または距離を指定してください")
 
+    friction = None
+    if variation == "heading_less":
+        plan["trials"][0]["hold"]["kp"] *= .75
+    elif variation == "heading_more":
+        plan["trials"][0]["hold"]["kp"] *= 1.25
+    elif variation == "contact_045":
+        friction = .45
+    elif variation is not None:
+        raise ValueError("未知のシム試験条件です")
+
     folder = Path(directory).resolve()
     folder.mkdir(parents=True, exist_ok=True)
     trace_path = folder / "simulation-trace.csv"
     report_path = folder / "simulation-prediction.json"
     environment, missing = _physics_environment()
     paths = {path.name: str(path) for path in (trace_path, report_path)}
+    if missing and variation is not None:
+        raise ValueError("深夜の比較にはIsaac Simが必要です")
     if missing and mode == "distance" and condition["rpm"] >= 100:
         raise ValueError("100 rpm以上の往復予測にはIsaac Simが必要です")
     if missing:
@@ -206,7 +218,8 @@ def predict(condition, directory):
         method = f"Isaac Sim の要件不足（{', '.join(missing)}）。" + method
         physics = None
     else:
-        physical, log = _run_physics(environment, folder, mode, plan, wheel_cap, condition.get("body") or "")
+        arguments = (environment, folder, mode, plan, wheel_cap, condition.get("body") or "")
+        physical, log = _run_physics(*arguments, friction=friction) if friction is not None else _run_physics(*arguments)
         final, seconds, guard_stop = physical["metrics"], physical["duration_s"], physical["stop"]
         source = "Isaac Sim / PhysX・CADモデル"
         hardware = "車体のみ" if physical["chassis_only"] else "全体CAD"

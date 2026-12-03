@@ -7,12 +7,14 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 import motion_jobs
+from motion_nightly import CANDIDATES
 
 _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="motion-proposal")
 _guard = threading.Lock()
 _pending = set()
-SCHEMA = dict(type="object", additionalProperties=False, required=["hypothesis", "experiment", "measurement"],
-              properties={field: {"type": "string"} for field in ("hypothesis", "experiment", "measurement")})
+SCHEMA = dict(type="object", additionalProperties=False, required=["hypothesis", "experiment", "measurement", "candidate"],
+              properties={**{field: {"type": "string"} for field in ("hypothesis", "experiment", "measurement")},
+                          "candidate": {"type": "string", "enum": [*CANDIDATES, "none"]}})
 
 
 def _key():
@@ -35,6 +37,8 @@ def _request(key, evidence):
         "変更は速度、減速率、摩擦、左右差など実行前に設定できる入力に限る。"
         "実測を使って軌跡・終点を直接平行移動したり、目標値を実測へ合わせたりしない。"
         "現データで合わせる場合は、別の速度または走行で確かめる手順をmeasurementに含める。"
+        "候補一覧で実行できるときはcandidateにそのIDを書き、experimentはその条件と一致させる。"
+        "当てはまる候補がなければcandidateをnoneにする。"
         "未測定の原因、機体情報、結果は作らない。各項目200文字以内。"
     )
     body = dict(model="gpt-6.2-sol", store=False, max_output_tokens=1000, instructions=instructions,
@@ -50,6 +54,7 @@ def _request(key, evidence):
                       if part.get("type") == "output_text")
     result = json.loads(content)
     if (not isinstance(result, dict) or result.keys() != set(SCHEMA["required"])
+            or result.get("candidate") not in [*CANDIDATES, "none"]
             or any(not isinstance(value, str) or not 1 <= len(value.strip()) <= 300 for value in result.values())):
         raise ValueError("提案の形式を確認できませんでした。")
     return result
@@ -76,7 +81,8 @@ def start(directory, entry):
         raise ValueError("実測できた走行が揃っていません。")
     # Only rounded numeric evidence and enumerated trial conditions leave this machine.
     evidence = dict(condition=entry["condition"], comparison=entry["analysis"],
-                    lateral=identification.get("lateral", {}), wheels=identification.get("wheels", {}))
+                    lateral=identification.get("lateral", {}), wheels=identification.get("wheels", {}),
+                    nightly_candidates=CANDIDATES if entry["condition"]["mode"] == "distance" else {})
     with _guard:
         path = directory / "proposal.json"
         if directory in _pending or (path.is_file() and json.loads(path.read_text()).get("phase") == "done"):

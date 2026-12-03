@@ -206,7 +206,7 @@ def main():
         floor_size = 2 * (plan["trials"][0]["leg_m"] + 1)
     app = start_app(cpu_threads=2)
     try:
-        with open_bench(usd, library, initial_steer_deg=0, physics_dt=PHYSICS_DT, floor_size=floor_size,
+        with open_bench(usd, library, initial_steer_deg=0, physics_dt=PHYSICS_DT, floor_size=floor_size, friction=args.get("friction"),
                         arm=ChassisOnly() if chassis_only else None) as bench:
             with (output / "simulation-trace.csv").open("w", encoding="utf-8", newline="") as stream:
                 trace = csv.writer(stream)
