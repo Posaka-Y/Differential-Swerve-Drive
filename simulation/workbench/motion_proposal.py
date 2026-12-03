@@ -32,6 +32,9 @@ def _request(key, evidence):
         "SimSyncの集計から、次のシミュレーション試験を1件だけ日本語で提案する。"
         "実機操作は提案しない。hypothesisは観測と仮説を区別し数値を1つ以上引用する。"
         "experimentは同じ条件の基準と、変更する1項目を示す。measurementは採否を判断する比較量を示す。"
+        "変更は速度、減速率、摩擦、左右差など実行前に設定できる入力に限る。"
+        "実測を使って軌跡・終点を直接平行移動したり、目標値を実測へ合わせたりしない。"
+        "現データで合わせる場合は、別の速度または走行で確かめる手順をmeasurementに含める。"
         "未測定の原因、機体情報、結果は作らない。各項目200文字以内。"
     )
     body = dict(model="gpt-6.2-sol", store=False, max_output_tokens=1000, instructions=instructions,
