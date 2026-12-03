@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 import motion_jobs
+import motion_proposal
 from distance_session import _plan, validate_distance, validate_distance_installation
 from ground_session import build_ground_plan
 from motion_predict import predict
@@ -206,8 +207,18 @@ def state(series_id, lock):
                  for j in jobs]
         response["series"] = dict(**series, jobs=cards, analysis=analysis, complete=analysis["completed"] >= 3,
                                   identification=_background_analysis(series_id, jobs),
+                                  proposal=motion_proposal.status(_directory(series_id)) if analysis["completed"] == 3 else None,
                                   blocked_reason=_blocked(series, jobs, config))
     return response
+
+
+def propose(payload, lock):
+    if not isinstance(payload, dict) or payload.keys() != {"id"}:
+        raise ValueError("提案する試験を選んでください。")
+    series_id = payload["id"]
+    directory = _directory(series_id)
+    entry = state(series_id, lock)["series"]
+    motion_proposal.start(directory, entry)
 
 
 def next_run(payload, lock):

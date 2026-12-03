@@ -116,7 +116,7 @@ class Handler(BaseHTTPRequestHandler):
         return parse_qs(urlsplit(self.path).query).get("dataset", ["original"])[0]
 
     def do_POST(self):
-        if self.path not in ("/experiment", "/import", "/straight/pull", "/straight/git", "/motion/start", "/motion/config", "/motion/simulate", "/motion/next", "/motion/discover") or self.headers.get("Origin") != URL or self.headers.get("Host") != URL[7:]:
+        if self.path not in ("/experiment", "/import", "/straight/pull", "/straight/git", "/motion/start", "/motion/config", "/motion/simulate", "/motion/next", "/motion/propose", "/motion/discover") or self.headers.get("Origin") != URL or self.headers.get("Host") != URL[7:]:
             return self.send_error(403)
         if not job_lock.acquire(blocking=False):
             return self.reply(b"Experiment in progress", "text/plain", 409)
@@ -125,7 +125,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/motion/discover":
                 from motion_setup import discover
                 return self.reply(json.dumps(discover(), ensure_ascii=False).encode(), "application/json")
-            if self.path in ("/motion/start", "/motion/config", "/motion/simulate", "/motion/next"):
+            if self.path in ("/motion/start", "/motion/config", "/motion/simulate", "/motion/next", "/motion/propose"):
                 size = int(self.headers.get("Content-Length", 0))
                 if not 0 < size <= 4096:
                     raise ValueError("試験条件を確認してください")
@@ -137,6 +137,9 @@ class Handler(BaseHTTPRequestHandler):
                     series_id = motion_series.simulate(payload, job_lock)
                     handed_to_worker = True
                     return self.reply(json.dumps({"id": series_id}).encode(), "application/json", 201)
+                if self.path == "/motion/propose":
+                    motion_series.propose(payload, job_lock)
+                    return self.reply(b"{}", "application/json", 202)
                 if self.path == "/motion/next":
                     job_id = motion_series.next_run(payload, job_lock)
                 else:

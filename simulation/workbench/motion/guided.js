@@ -459,6 +459,44 @@ function showIdentification(area, result) {
 }
 
 
+function showProposal(area, series) {
+  const proposal = series.proposal;
+  if (!proposal || series.identification?.phase !== 'done') return;
+  area.append(node('h3', '次の実験の提案'));
+  if (proposal.phase === 'done') {
+    const summary = node('dl');
+    for (const [name, title] of [['hypothesis', '仮説'], ['experiment', '次のシム試験'], ['measurement', '比べる項目']]) {
+      summary.append(node('dt', title), node('dd', proposal[name]));
+    }
+    area.append(summary);
+    return;
+  }
+  if (proposal.phase === 'running') {
+    area.append(node('p', '集計結果をもとに、次に試すことを考えています。'));
+    return;
+  }
+  if (proposal.phase === 'needs_key') {
+    area.append(node('p', 'SimSync専用のOpenAI APIキーを保存すると提案を使えます。'));
+    return;
+  }
+  const feedback = node('p', proposal.message || '試験条件と集計値をOpenAIに送り、次のシム試験を1件提案します。');
+  const button = node('button', proposal.phase === 'error' ? 'もう一度提案を作る' : '実験提案を作る');
+  button.type = 'button';
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    try {
+      await fetchJson('/motion/propose', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: series.id }) });
+      await refresh();
+    } catch (error) {
+      feedback.textContent = error.message;
+      button.disabled = false;
+    }
+  });
+  area.append(feedback, button);
+}
+
+
 function showAnalysis(series) {
   const area = byId('series-analysis');
   area.replaceChildren();
@@ -485,6 +523,7 @@ function showAnalysis(series) {
   area.append(results);
   showComparedPaths(area, series.simulation, series.identification);
   showIdentification(area, series.identification);
+  showProposal(area, series);
 }
 
 const runnerMessages = {
@@ -555,7 +594,7 @@ function render() {
     lastSimulation = simulationSignature;
     showSimulation(series);
   }
-  const signature = JSON.stringify([series.id, series.complete, series.analysis, series.identification, jobs]);
+  const signature = JSON.stringify([series.id, series.complete, series.analysis, series.identification, series.proposal, jobs]);
   if (signature !== lastSeries) {
     lastSeries = signature;
     showJobs(jobs);
