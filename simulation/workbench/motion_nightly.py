@@ -42,8 +42,14 @@ def queue(directory, series, choice):
     real = {key: comparison[key]["mean"] for key in AXES if comparison.get(key, {}).get("n") == 3}
     if len(real) != len(AXES):
         raise ValueError("3回分の帰着位置が測れた比較を選んでください。")
-    if read(directory):
-        raise ValueError("この比較は深夜シムに登録済みです。")
+    previous = read(directory)
+    if previous and (previous["phase"] not in ("done", "error")
+                     or (previous["phase"] == "done" and previous["choice"] == choice)):
+        raise ValueError("この条件の比較は登録済みです。")
+    if previous and previous["phase"] == "done":
+        history = directory / "nightly-history"
+        history.mkdir(exist_ok=True)
+        _write(history / (previous["choice"] + ".json"), previous)
     proposal = series.get("proposal") or {}
     _write(directory / "nightly.json", dict(phase="queued", created=datetime.now(timezone.utc).isoformat(),
                                            choice=choice, label=CANDIDATES[choice], model_scope=series.get("model_scope"),
@@ -120,10 +126,11 @@ def run_one(store=STORE, *, series_id=None, waiting_only=False):
         try:
             condition = {**entry["condition"], "body": entry["body"]}
             # Recompute both cases with the same model build and keep outputs private.
-            baseline = predict(condition, path.parent / "nightly-baseline")
+            output = path.parent / "nightly-pairs" / entry["choice"]
+            baseline = predict(condition, output / "baseline")
             if not baseline["physics"]:
                 raise ValueError("基準条件をPhysXで実行できませんでした。")
-            candidate = predict(condition, path.parent / "nightly-candidate", variation=entry["choice"])
+            candidate = predict(condition, output / "candidate", variation=entry["choice"])
             if baseline["physics"] != candidate["physics"]:
                 raise ValueError("比較中にシムの車体モデルまたは制御ビルドが変わりました。")
             entry.update(phase="done", baseline=_compare(baseline, entry["real"]),

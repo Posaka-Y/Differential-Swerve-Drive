@@ -32,12 +32,14 @@ def evidence(root, selected):
 
     if not valid(primary):
         return None
-    for path in sorted(root.glob("*/nightly.json")):
-        if path.parent == selected:
+    paths = [*root.glob("*/nightly.json"), *root.glob("*/nightly-history/*.json")]
+    for path in sorted(paths):
+        directory = path.parent.parent if path.parent.name == "nightly-history" else path.parent
+        if directory == selected:
             continue
-        other = read(path.parent)
+        other = json.loads(path.read_text())
         if other["condition"] != primary["condition"] and valid(other):
-            return dict(friction=PHYSICAL[primary["choice"]], verified=[selected.name, path.parent.name],
+            return dict(friction=PHYSICAL[primary["choice"]], verified=[selected.name, directory.name],
                         condition=primary["condition"], real=primary["real"],
                         body=primary["body"], physics=primary["baseline"]["physics"], scope=scope)
     return None

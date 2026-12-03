@@ -539,12 +539,15 @@ function showNightly(area, series) {
       }
       area.append(node('p', '実機3回の平均との帰着誤差を、基準 → 変更後の順で表示します。'), list);
     }
-    return;
+    if (!['done', 'error'].includes(job.phase)) return;
   }
-  const label = node('label', '変更する項目 ');
+  const label = node('label', job ? '別の変更項目 ' : '変更する項目 ');
   const picker = node('select');
-  for (const [value, name] of Object.entries(series.nightly_candidates)) picker.add(new Option(name, value));
-  if (series.nightly_candidates[series.proposal?.candidate]) picker.value = series.proposal.candidate;
+  for (const [value, name] of Object.entries(series.nightly_candidates ?? {})) {
+    if (job?.phase !== 'done' || job.choice !== value) picker.add(new Option(name, value));
+  }
+  if (!picker.options.length) return;
+  if ([...picker.options].some(option => option.value === series.proposal?.candidate)) picker.value = series.proposal.candidate;
   label.append(picker);
   const now = node('button', '今すぐシムで比較');
   const later = node('button', '深夜シムに回す');
