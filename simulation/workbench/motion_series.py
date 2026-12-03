@@ -1,7 +1,9 @@
 """Freeze one simulation and compare it against three explicitly started runs."""
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import math
+import logging
 import re
 import statistics
 import threading
@@ -122,6 +124,43 @@ def _analysis(series, jobs):
                 metrics=metrics)
 
 
+# Independent of the motion lock: analyzing logs never delays the next trial.
+_analysis_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="motion-analysis")
+_analysis_pending = set()
+_analysis_guard = threading.Lock()
+
+
+def _background_analysis(series_id, jobs):
+    completed = [j for j in jobs if j.get("result", {}).get("outcome") == "completed"]
+    if len(completed) != 3:
+        return None
+    report = _directory(series_id) / "identification.json"
+    with _analysis_guard:
+        if report.is_file():
+            return json.loads(report.read_text())
+        if series_id not in _analysis_pending:
+            _analysis_pending.add(series_id)
+            _analysis_worker.submit(_analyze_and_save, series_id, completed, report)
+    return {"phase": "running"}
+
+
+def _analyze_and_save(series_id, completed, report):
+    try:
+        try:
+            from motion_identification import analyze
+            result = analyze(motion_jobs.STORE / "motion", completed)
+            data = {"phase": "done", **result}
+        except Exception:
+            logging.exception("Unable to analyze motion series %s", series_id)
+            data = {"phase": "error", "message": "保存したログから詳しい解析ができませんでした。"}
+        tmp = report.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, allow_nan=False))
+        tmp.replace(report)
+    finally:
+        with _analysis_guard:
+            _analysis_pending.discard(series_id)
+
+
 def _blocked(series, jobs, config):
     if series["sim_phase"] != "done":
         return "先にシミュレーションを完了してください。"
@@ -163,6 +202,7 @@ def state(series_id, lock):
                       result={k: j.get("result", {}).get(k) for k in ("outcome", "stop_reason")})
                  for j in jobs]
         response["series"] = dict(**series, jobs=cards, analysis=analysis, complete=analysis["completed"] >= 3,
+                                  identification=_background_analysis(series_id, jobs),
                                   blocked_reason=_blocked(series, jobs, config))
     return response
 
@@ -198,6 +238,7 @@ def _dispatch(series, config, attempt, lock):
             if result.get("outcome") != "completed" or not result.get("idle_verified"):
                 reason = "ここで実機試験を止めました。機体の状態を確認してから再開してください。"
             elif _analysis(series, jobs)["completed"] >= 3:
+                _background_analysis(series["id"], jobs)
                 return False
             else:
                 current = motion_jobs.settings()

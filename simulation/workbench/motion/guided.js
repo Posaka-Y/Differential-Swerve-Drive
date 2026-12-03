@@ -326,6 +326,48 @@ function differenceText(measure, error) {
   return `実機は予測より平均 ${side}に ${delta}ずれました。`;
 }
 
+function showIdentification(area, result) {
+  if (!result || result.phase === 'running') {
+    area.append(node('p', '区間ごとの動きと車輪の追従を解析しています。'));
+    return;
+  }
+  if (result.phase === 'error') {
+    area.append(node('p', result.message));
+    return;
+  }
+  const lateral = result.lateral ?? {};
+  const wheels = Object.entries(result.wheels ?? {});
+  const details = node('details');
+  details.append(node('summary', '区間ごとの動きと車輪の追従'));
+  const values = [
+    ['往路が終わった位置', lateral.out_endpoint],
+    ['折り返しの停止中に動いた量', lateral.turn_change],
+    ['復路から終了までに動いた量', lateral.return_change],
+  ];
+  const list = node('dl');
+  for (const [label, sample] of values) {
+    if (!sample) continue;
+    const mm = sample.mean_mm;
+    const signed = mm === 0 ? '横ずれなし' : `${mm > 0 ? '左' : '右'}へ ${amount(mm, 'mm')}`;
+    list.append(node('dt', label), node('dd', `${signed}（実機 ${sample.n} 回の平均）`));
+  }
+  if (list.children.length) details.append(list);
+  if (wheels.length) {
+    const count = wheels.filter(([, value]) => value.improved).length;
+    details.append(node('p', `最初の2走で車輪の応答を推定し、残りの1走で確認しました。${wheels.length}輪のうち${count}輪で、輪速の予測誤差が減りました。`));
+    const estimates = node('ul');
+    for (const [wheel, value] of wheels) {
+      const lag = value.response_ms ? `応答時定数の目安 ${value.response_ms} ms` : 'このログでは遅れを分離できませんでした';
+      estimates.append(node('li', `車輪${wheel}は指令に対して ${value.gain} 倍。検証時の輪速誤差は ${value.baseline_rpm} → ${value.validation_rpm} rpm。${lag}。`));
+    }
+    details.append(estimates);
+  } else {
+    details.append(node('p', result.same_condition ? '車輪の応答を推定するには、3走分の指令と実測が必要です。' : '3走の制御版・設定・計画がそろったことを確認できず、車輪の同定を見送りました。'));
+  }
+  area.append(details);
+}
+
+
 function showAnalysis(series) {
   const area = byId('series-analysis');
   area.replaceChildren();
@@ -350,6 +392,7 @@ function showAnalysis(series) {
     results.append(node('dt', measure.label), node('dd', text));
   }
   area.append(results);
+  showIdentification(area, series.identification);
 }
 
 const runnerMessages = {
@@ -420,7 +463,7 @@ function render() {
     lastSimulation = simulationSignature;
     showSimulation(series);
   }
-  const signature = JSON.stringify([series.id, series.complete, series.analysis, jobs]);
+  const signature = JSON.stringify([series.id, series.complete, series.analysis, series.identification, jobs]);
   if (signature !== lastSeries) {
     lastSeries = signature;
     showJobs(jobs);
