@@ -110,7 +110,7 @@ def _observations(records):
         record = row.get("odom_rec")
         if not isinstance(record, dict):
             continue
-        t = record.get("received_monotonic_s", row.get("t"))
+        t = record.get("received_monotonic_s", record.get("host_s", row.get("t")))
         generation = tuple(record.get(field) for field in GENERATION)
         ident, value = record.get("id"), record.get("value")
         if not _number(t) or not isinstance(value, dict) or not all(type(v) is int for v in generation):

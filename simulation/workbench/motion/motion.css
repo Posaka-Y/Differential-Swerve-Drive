@@ -99,3 +99,6 @@ article code { white-space: pre-wrap; }
 .guided #guided-condition-summary { margin: 0; }
 .guided #condition-settings { align-self: stretch; }
 .guided #condition-settings .fields { margin-top: 8px; }
+
+.compared-trajectory { max-width: 760px; margin-bottom: 14px; }
+.compared-trajectory label { display: inline-block; margin: 0 12px 8px 0; }

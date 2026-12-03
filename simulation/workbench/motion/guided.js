@@ -326,6 +326,97 @@ function differenceText(measure, error) {
   return `実機は予測より平均 ${side}に ${delta}ずれました。`;
 }
 
+function showComparedPaths(area, simulation, identification) {
+  const measured = identification?.trajectories ?? [];
+  if (!measured.length) {
+    if (identification?.phase === 'done') area.append(node('p', '比較に使える実機の位置記録がありませんでした。'));
+    return;
+  }
+  const sim = simulation?.trajectory ?? [];
+  const figure = node('figure');
+  figure.className = 'guided-trajectory compared-trajectory';
+  const canvas = node('canvas');
+  canvas.width = 760;
+  canvas.height = 330;
+  canvas.setAttribute('aria-label', 'Simと実機の自己位置推定の軌跡。横軸は出発時の前方向、縦軸の上が左方向。');
+  const label = node('label', '表示する走行 ');
+  const picker = node('select');
+  picker.add(new Option('すべて', 'all'));
+  measured.forEach((run, index) => picker.add(new Option(`実機 ${run.attempt ?? index + 1} 回目`, String(index))));
+  label.append(picker);
+  const scaleLabel = node('label', ' 横ずれを10倍に拡大');
+  const exaggerate = node('input');
+  exaggerate.type = 'checkbox';
+  scaleLabel.prepend(exaggerate);
+  const legend = node('figcaption', '薄い点線がSim、色のついた線が実機の自己位置推定、丸印が終点。');
+  area.append(node('h3', 'Simと実機の軌跡'));
+  figure.append(label, scaleLabel, canvas, legend);
+  area.append(figure);
+
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  const colors = ['#006b60', '#b4461d', '#485eb0'];
+  function draw() {
+    const shown = measured.map((run, index) => ({ segments: run.segments, color: colors[index % colors.length], index }))
+      .filter(run => picker.value === 'all' || String(run.index) === picker.value);
+    const points = [ [0, 0, 0], ...sim, ...shown.flatMap(run => run.segments.flat()) ];
+    const factor = exaggerate.checked ? 10 : 1;
+    const minX = Math.min(-10, ...points.map(p => p[1]));
+    const maxX = Math.max(10, ...points.map(p => p[1]));
+    const maxY = Math.max(20, ...points.map(p => Math.abs(p[2] * factor)));
+    const scale = Math.min(660 / (maxX - minX), 238 / (2 * maxY));
+    const screen = point => [380 + (point[1] - (minX + maxX) / 2) * scale, 154 - point[2] * scale * factor];
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.strokeStyle = '#b3c5c6';
+    context.lineWidth = 1;
+    const [sx, sy] = screen([0, 0, 0]);
+    context.beginPath();
+    context.moveTo(44, sy); context.lineTo(716, sy);
+    context.moveTo(sx, 22); context.lineTo(sx, 276);
+    context.stroke();
+    context.fillStyle = '#43565b';
+    context.font = '15px sans-serif';
+    context.fillText('左 ↑', 13, 25);
+    context.fillText('右 ↓', 13, 279);
+    context.fillText('前 →', 702, 148);
+    context.fillText('出発', Math.min(694, Math.max(44, sx)), sy + 20);
+    const tick = 10 ** Math.floor(Math.log10((maxX - minX) / 3));
+    context.fillText(`前後 ${number(tick)} mm`, 48, 307);
+    context.fillText(`左右 ${number(tick / factor)} mm`, 266, 307);
+    context.beginPath();
+    context.moveTo(49, 316); context.lineTo(49 + tick * scale, 316);
+    context.moveTo(257, 300); context.lineTo(257, 300 - tick * scale);
+    context.stroke();
+    const drawTrack = (segments, color, dash) => {
+      context.strokeStyle = color;
+      context.fillStyle = color;
+      context.lineWidth = 2.5;
+      context.setLineDash(dash);
+      for (const segment of segments) {
+        if (segment.length < 2) continue;
+        context.beginPath();
+        context.moveTo(...screen(segment[0]));
+        for (const sample of segment.slice(1)) context.lineTo(...screen(sample));
+        context.stroke();
+      }
+      const end = segments.at(-1)?.at(-1);
+      if (end) {
+        const [x, y] = screen(end);
+        context.beginPath();
+        context.arc(x, y, 4, 0, 2 * Math.PI);
+        context.fill();
+      }
+      context.setLineDash([]);
+    };
+    if (sim.length) drawTrack([sim], '#788b94', [7, 5]);
+    shown.forEach(run => drawTrack(run.segments, run.color, []));
+  }
+  picker.addEventListener('change', draw);
+  exaggerate.addEventListener('change', draw);
+  draw();
+}
+
+
 function showIdentification(area, result) {
   if (!result || result.phase === 'running') {
     area.append(node('p', '区間ごとの動きと車輪の追従を解析しています。'));
@@ -392,6 +483,7 @@ function showAnalysis(series) {
     results.append(node('dt', measure.label), node('dd', text));
   }
   area.append(results);
+  showComparedPaths(area, series.simulation, series.identification);
   showIdentification(area, series.identification);
 }
 

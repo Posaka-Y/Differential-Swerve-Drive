@@ -137,7 +137,9 @@ def _background_analysis(series_id, jobs):
     report = _directory(series_id) / "identification.json"
     with _analysis_guard:
         if report.is_file():
-            return json.loads(report.read_text())
+            existing = json.loads(report.read_text())
+            if existing.get("version") == 2:
+                return existing
         if series_id not in _analysis_pending:
             _analysis_pending.add(series_id)
             _analysis_worker.submit(_analyze_and_save, series_id, completed, report)
@@ -153,6 +155,7 @@ def _analyze_and_save(series_id, completed, report):
         except Exception:
             logging.exception("Unable to analyze motion series %s", series_id)
             data = {"phase": "error", "message": "保存したログから詳しい解析ができませんでした。"}
+        data["version"] = 2
         tmp = report.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, allow_nan=False))
         tmp.replace(report)

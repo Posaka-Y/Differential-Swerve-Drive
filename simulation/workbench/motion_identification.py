@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 import statistics
 
+from motion_review import _observations
 from motion_trace import _wheel_frame
 
 
@@ -120,9 +121,48 @@ def _lateral(directory):
     return result
 
 
+def trajectory(path):
+    """Project the F405 path into the start-body frame, preserving log gaps."""
+    poses, stamps, _, _ = _observations(_records(path))
+    start = stamps.get("auto_origin", stamps.get("float_profile_start"))
+    end = stamps.get("straight_end", stamps.get("float_profile_done"))
+    if start is None or end is None or end <= start:
+        return []
+    ordered = sorted((t, generation, pose) for t, generation, pose in poses if start - .1 <= t <= end)
+    origin = min((row for row in ordered if row[2] is not None),
+                 key=lambda row: abs(row[0] - start), default=None)
+    if origin is None or abs(origin[0] - start) > .1:
+        return []
+    _, generation, (x0, y0, yaw0) = origin
+    if any(row[1] != generation for row in ordered):
+        return []
+    angle = math.radians(yaw0)
+    c, s = math.cos(angle), math.sin(angle)
+    segments = [[]]
+    for t, _, pose in ordered:
+        if t < start:
+            continue
+        current = segments[-1]
+        if pose is None or (current and t - start - current[-1][0] > .12):
+            if current:
+                segments.append([])
+            current = segments[-1]
+        if pose is None:
+            continue
+        x, y, yaw = pose
+        dx, dy = x - x0, y - y0
+        current.append([t - start, c * dx + s * dy, -s * dx + c * dy, math.remainder(yaw - yaw0, 360)])
+    valid = [segment for segment in segments if len(segment) >= 2]
+    stride = max(1, math.ceil(sum(map(len, valid)) / 280))
+    return [[[round(value, 3) for value in segment[i]]
+             for i in sorted(set(range(0, len(segment), stride)) | {len(segment) - 1})]
+            for segment in valid]
+
+
 def analyze(job_root, completed):
     """Keep unavailable channels explicit and never pool partial identification runs."""
     per_run = []
+    trajectories = []
     for job in completed:
         directory = job_root / job["id"]
         drive = next((directory / name for name in ("roundtrip.jsonl", "straight-drive.jsonl", "manual.jsonl",
@@ -133,6 +173,10 @@ def analyze(job_root, completed):
         except (ValueError, OSError, KeyError, IndexError, TypeError):
             lateral = {}
         per_run.append((lateral, wheel_samples(drive) if drive else {}))
+        if drive:
+            path = trajectory(drive)
+            if path:
+                trajectories.append({"attempt": job.get("attempt"), "segments": path})
     axes = {}
     for key in ("out_endpoint", "out_settled_endpoint", "turn_change", "return_change", "back_settled_endpoint"):
         values = [lateral[key] for lateral, _ in per_run if key in lateral]
@@ -150,4 +194,4 @@ def analyze(job_root, completed):
             info = identify(traces[:2], traces[2])
             if info:
                 wheels[str(wheel)] = info
-    return dict(lateral=axes, wheels=wheels, same_condition=bool(usable))
+    return dict(lateral=axes, wheels=wheels, same_condition=bool(usable), trajectories=trajectories)
