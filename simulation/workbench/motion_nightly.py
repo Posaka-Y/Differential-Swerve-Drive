@@ -1,8 +1,10 @@
 """Run one saved SimSync feedback experiment in Isaac Sim only."""
+import argparse
 from datetime import datetime, timezone
 import fcntl
 import json
 import math
+import subprocess
 from pathlib import Path
 import tempfile
 
@@ -12,6 +14,8 @@ from motion_predict import predict
 CANDIDATES = {
     "heading_less": "方位を保つ補正の比例ゲインを25%下げる",
     "heading_more": "方位を保つ補正の比例ゲインを25%上げる",
+    "contact_035": "床との摩擦係数を静止・動摩擦ともに0.35で固定する",
+    "contact_060": "床との摩擦係数を静止・動摩擦ともに0.60で固定する",
     "contact_045": "床との摩擦係数を静止・動摩擦ともに0.45で固定する",
 }
 AXES = ("final_x_mm", "final_y_mm", "final_yaw_deg")
@@ -42,11 +46,19 @@ def queue(directory, series, choice):
         raise ValueError("この比較は深夜シムに登録済みです。")
     proposal = series.get("proposal") or {}
     _write(directory / "nightly.json", dict(phase="queued", created=datetime.now(timezone.utc).isoformat(),
-                                           choice=choice, label=CANDIDATES[choice],
+                                           choice=choice, label=CANDIDATES[choice], model_scope=series.get("model_scope"),
                                            condition=series["condition"], body=series["body"], real=real,
                                            reference="F405の自己位置推定", raw_imu_samples=series.get("raw_imu_samples"),
                                            proposal={k: proposal[k] for k in ("hypothesis", "experiment", "measurement")
                                                      if k in proposal}))
+
+
+def request_when_idle(directory):
+    path = directory / "nightly.json"
+    entry = read(directory)
+    if entry and entry.get("phase") == "queued":
+        entry["waiting_for_resources"] = True
+        _write(path, entry)
 
 
 def _compare(result, real):
@@ -56,8 +68,35 @@ def _compare(result, real):
     return dict(outcome=result["outcome"], errors=errors, metrics=metrics, physics=result["physics"])
 
 
-def run_one(store=STORE, *, series_id=None):
+def resources_available():
+    """Defer immediate pairs when an Isaac worker or substantial GPU load is present."""
+    try:
+        query = subprocess.run(
+            ["nvidia-smi", "--query-gpu=utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"],
+            capture_output=True, check=True, text=True, timeout=3,
+        )
+        gpu = [tuple(map(int, line.split(","))) for line in query.stdout.splitlines()]
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+    if not gpu or not any(util < 20 and used < total * .75 for util, used, total in gpu):
+        return False
+    task_names = ("motion_physx.py", "lab_batch.py", "lateral_nights.py", "steer_tune.py", "drive_envelope.py")
+    for path in Path("/proc").glob("[0-9]*/cmdline"):
+        try:
+            arguments = path.read_bytes().split(b"\0")
+        except OSError:
+            continue
+        if any(Path(arg.decode(errors="ignore")).name in task_names for arg in arguments):
+            return False
+    return True
+
+
+def run_one(store=STORE, *, series_id=None, waiting_only=False):
     root = Path(store) / "motion-series"
+    if (series_id is not None or waiting_only) and not resources_available():
+        if series_id is not None:
+            request_when_idle(root / series_id)
+        return
     if not root.is_dir():
         return
     with (root / "nightly.lock").open("a") as lock:
@@ -69,11 +108,13 @@ def run_one(store=STORE, *, series_id=None):
         paths = root.glob("*/nightly.json") if series_id is None else (root / series_id / "nightly.json",)
         for path in paths:
             entry = read(path.parent)
-            if entry and entry.get("phase") in ("queued", "running"):
+            if (entry and entry.get("phase") in ("queued", "running")
+                    and (not waiting_only or entry.get("waiting_for_resources"))):
                 queued.append((entry["created"], path, entry))
         if not queued:
             return
         _, path, entry = min(queued)
+        entry.pop("waiting_for_resources", None)
         entry.update(phase="running")
         _write(path, entry)
         try:
@@ -94,4 +135,6 @@ def run_one(store=STORE, *, series_id=None):
 
 
 if __name__ == "__main__":
-    run_one()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--waiting-only", action="store_true")
+    run_one(waiting_only=parser.parse_args().waiting_only)

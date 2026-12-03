@@ -172,7 +172,7 @@ def _trajectory(path):
     return rows
 
 
-def predict(condition, directory, *, variation=None):
+def predict(condition, directory, *, variation=None, model=None):
     """Simulate the selected plan and save its initial-condition prediction."""
     mode = condition.get("mode")
     if mode == "timed":
@@ -189,13 +189,13 @@ def predict(condition, directory, *, variation=None):
     else:
         raise ValueError("事前予測の終了条件に時間または距離を指定してください")
 
-    friction = None
+    friction = model["friction"] if model is not None else None
     if variation == "heading_less":
         plan["trials"][0]["hold"]["kp"] *= .75
     elif variation == "heading_more":
         plan["trials"][0]["hold"]["kp"] *= 1.25
-    elif variation == "contact_045":
-        friction = .45
+    elif variation in ("contact_035", "contact_045", "contact_060"):
+        friction = int(variation[-3:]) / 100
     elif variation is not None:
         raise ValueError("未知のシム試験条件です")
 
@@ -205,7 +205,7 @@ def predict(condition, directory, *, variation=None):
     report_path = folder / "simulation-prediction.json"
     environment, missing = _physics_environment()
     paths = {path.name: str(path) for path in (trace_path, report_path)}
-    if missing and variation is not None:
+    if missing and (variation is not None or model is not None):
         raise ValueError("深夜の比較にはIsaac Simが必要です")
     if missing and mode == "distance" and condition["rpm"] >= 100:
         raise ValueError("100 rpm以上の往復予測にはIsaac Simが必要です")
@@ -239,7 +239,8 @@ def predict(condition, directory, *, variation=None):
     result = dict(source=source, metrics=final, method=method, frame=FRAME, plan=plan,
                   wheel_cap_rpm=wheel_cap, duration_s=seconds, outcome="stopped" if guard_stop else "completed",
                   stop_reason=guard_stop or ("物理モデルで計画を完了" if physics else "公称計画を完了"),
-                  paths=paths, physics=physics, trajectory=_trajectory(trace_path))
+                  paths=paths, physics=physics, trajectory=_trajectory(trace_path),
+                  model_version=model["version"] if model else None, floor_friction=friction)
     report_path.write_text(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=2) + "\n",
                            encoding="utf-8")
     return result

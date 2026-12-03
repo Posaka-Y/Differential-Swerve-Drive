@@ -517,7 +517,7 @@ function showNightly(area, series) {
     area.append(node('p', job.label));
     if (job.raw_imu_samples === 0) area.append(node('p', '実機との比較にはF405の推定姿勢を使います。この試験では生IMUの記録はありません。'));
     if (job.phase === 'queued') {
-      const status = node('p', '深夜シムに登録済みです。午前0時30分から、登録順に一晩1件を実行します。');
+      const status = node('p', job.waiting_for_resources ? '他のシムが終わり、処理に空きができるまで待っています。' : '深夜シムに登録済みです。');
       const now = node('button', '今すぐシムで比較');
       now.disabled = Boolean(snapshot?.busy);
       now.addEventListener('click', () => enqueue(job.choice, true, now, status));
@@ -557,6 +557,49 @@ function showNightly(area, series) {
 }
 
 
+function showRefinement(area, series) {
+  const job = series.nightly;
+  const result = series.refinement;
+  if (!result && !(job?.phase === 'done' && job.choice.startsWith('contact_'))) return;
+  area.append(node('h3', 'モデルと深夜の制御比較'));
+  if (result) {
+    const profile = result.model;
+    area.append(node('p', `採用済みの摩擦係数は ${profile.friction} です。深夜はこのモデルで方位補正の強さを比較します。`));
+    if (result.results?.cases) {
+      const list = node('ul');
+      for (const row of result.results.cases) {
+        const value = row.outcome === 'completed'
+          ? `帰着時の差は左右 ${amount(row.errors.final_y_mm, 'mm')}、向き ${amount(row.errors.final_yaw_deg, '°')}`
+          : row.message || outcomes[row.outcome] || row.outcome;
+        list.append(node('li', `${row.label}　${value}`));
+      }
+      area.append(list);
+    } else {
+      area.append(node('p', '午前0時30分に制御候補の比較を始めます。'));
+    }
+    return;
+  }
+  const status = node('p', series.model_adoptable ? '異なる2条件で帰着時の横ずれの差が縮まりました。'
+    : '別の速さまたは距離でも同じ摩擦候補を比べると、モデルに採用できるか確認できます。');
+  area.append(status);
+  if (!series.model_adoptable) return;
+  const button = node('button', 'このモデルを深夜シムに使う');
+  button.type = 'button';
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    try {
+      await fetchJson('/motion/adopt-model', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: series.id }) });
+      await refresh();
+    } catch (error) {
+      status.textContent = error.message;
+      button.disabled = false;
+    }
+  });
+  area.append(button);
+}
+
+
 function showAnalysis(series) {
   const area = byId('series-analysis');
   area.replaceChildren();
@@ -585,6 +628,7 @@ function showAnalysis(series) {
   showIdentification(area, series.identification);
   showProposal(area, series);
   showNightly(area, series);
+  showRefinement(area, series);
 }
 
 const runnerMessages = {
@@ -655,7 +699,7 @@ function render() {
     lastSimulation = simulationSignature;
     showSimulation(series);
   }
-  const signature = JSON.stringify([series.id, series.complete, series.analysis, series.identification, series.proposal, series.nightly, snapshot.busy, jobs]);
+  const signature = JSON.stringify([series.id, series.complete, series.analysis, series.identification, series.proposal, series.nightly, series.refinement, series.model_adoptable, snapshot.busy, jobs]);
   if (signature !== lastSeries) {
     lastSeries = signature;
     showJobs(jobs);

@@ -27,7 +27,8 @@ class NightlyTests(unittest.TestCase):
                 queue(directory, series, "heading_less")
             baseline = dict(outcome="completed", metrics=dict(metrics, final_y_mm=8), physics={"usd_sha256": "a"})
             changed = dict(baseline, metrics=dict(metrics, final_y_mm=-6))
-            with patch("motion_nightly.predict", side_effect=[baseline, changed]) as predict:
+            with (patch("motion_nightly.predict", side_effect=[baseline, changed]) as predict,
+                  patch("motion_nightly.resources_available", return_value=True)):
                 run_one(store, series_id=directory.name)
                 run_one(store, series_id=directory.name)
             self.assertEqual(read(other)["phase"], "queued")

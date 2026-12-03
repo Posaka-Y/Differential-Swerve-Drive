@@ -13,6 +13,7 @@ from uuid import uuid4
 import motion_jobs
 import motion_nightly
 import motion_proposal
+import motion_refinement
 from distance_session import _plan, validate_distance, validate_distance_installation
 from ground_session import build_ground_plan
 from motion_predict import predict
@@ -206,7 +207,13 @@ def state(series_id, lock):
         cards = [dict(id=j["id"], phase=j["phase"], message=j["message"], runner_stage=j.get("runner_stage"),
                       result={k: j.get("result", {}).get(k) for k in ("outcome", "stop_reason")})
                  for j in jobs]
+        directory = _directory(series_id)
+        comparison = motion_nightly.read(directory)
+        adoptable = bool(comparison and comparison["phase"] == "done"
+                         and motion_refinement.evidence(directory.parent, directory))
         response["series"] = dict(**series, jobs=cards, analysis=analysis, complete=analysis["completed"] >= 3,
+                                  model_adoptable=adoptable,
+                                  refinement=motion_refinement.status(motion_jobs.STORE, directory),
                                   identification=_background_analysis(series_id, jobs),
                                   nightly=motion_nightly.read(_directory(series_id)),
                                   nightly_candidates=motion_nightly.CANDIDATES if analysis["valid"] == 3
@@ -224,6 +231,9 @@ def queue_nightly(payload, lock):
     directory = _directory(series_id)
     entry = state(series_id, lock)["series"]
     completed = [j for j in _series_jobs(series_id) if j.get("result", {}).get("outcome") == "completed"]
+    scope_fields = ("site_id", "test_stage", "drive_tag", "control", "alignment_hash")
+    scopes = [{k: j.get("inspection", {}).get("identity", {}).get(k) for k in scope_fields} for j in completed]
+    entry["model_scope"] = scopes[0] if scopes and all(scope == scopes[0] for scope in scopes) else None
     entry["raw_imu_samples"] = sum(j.get("inspection", {}).get("sensors", {}).get("imu", 0)
                                    for j in completed)
     existing = motion_nightly.read(directory)
@@ -232,6 +242,7 @@ def queue_nightly(payload, lock):
         motion_nightly.queue(directory, entry, payload["choice"])
     if not immediate:
         return False
+    motion_nightly.request_when_idle(directory)
 
     def execute():
         try:
@@ -241,6 +252,12 @@ def queue_nightly(payload, lock):
 
     threading.Thread(target=execute, daemon=False).start()
     return True
+
+
+def adopt_model(payload):
+    if not isinstance(payload, dict) or payload.keys() != {"id"}:
+        raise ValueError("採用する比較を選んでください。")
+    motion_refinement.adopt(motion_jobs.STORE, _directory(payload["id"]))
 
 
 def propose(payload, lock):

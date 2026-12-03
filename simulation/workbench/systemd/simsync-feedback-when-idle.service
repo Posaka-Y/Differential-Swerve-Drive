@@ -1,0 +1,10 @@
+[Unit]
+Description=Run requested SimSync feedback when the GPU is available
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Desktop/Differential-Swerve-Drive
+ExecStart=/usr/bin/python3 simulation/workbench/motion_nightly.py --waiting-only
+Nice=10
+TimeoutStartSec=18min
+UMask=0077
