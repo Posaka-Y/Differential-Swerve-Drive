@@ -122,6 +122,8 @@ def _classify(folder, exit_code, plan, drive_tag, idle):
                       or auto_plan.get("alignment_only")):
         return _result("failed", "Runner logged a different drive tag or round-trip plan", **details)
     reason = terminal.get("reason") if terminal else None
+    if not drive and exit_code == 5:
+        return _result("failed", "開始位置で右壁を確認できませんでした。", **details)
     if not isinstance(reason, str) or not reason.strip():
         return _result("unknown", "Runner ended without a recorded straight_end reason", **details)
     if reason != "automatic plan completed":

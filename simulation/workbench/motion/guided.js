@@ -295,7 +295,7 @@ function showJobs(jobs) {
       else if (/yaw|deviation|bounds|clearance/i.test(reason)) message = '予定していた範囲から外れたため停止しました。';
       else message = '途中で止まりました。詳しい理由はこの回の詳細で確認できます。';
     } else if (result.outcome === 'unknown' || result.outcome === 'failed' || job.phase === 'error') {
-      message = 'ロボットと接続先の状態を確認してください。';
+      message = reason.startsWith('開始位置で右壁') ? reason : 'ロボットと接続先の状態を確認してください。';
     }
     const row = node('li', [outcome, message].filter(Boolean).join('　'));
     if (job.phase !== 'running') {

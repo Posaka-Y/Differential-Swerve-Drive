@@ -94,6 +94,8 @@ def main(argv=None):
                    help='Seed wall0 on the right at this measured LiDAR distance in metres')
     p.add_argument('--right-wall-normal-deg', type=float, default=-90.0,
                    help='Seed normal of the right wall in the body frame (default -90 = parallel); measure it when the body is turned')
+    p.add_argument('--measure-right-wall-at-start', action='store_true',
+                   help='fit the right wall near the survey hint before announcing readiness')
     p.add_argument('--wall-band-m', type=float, default=0.03, help='refit band around the tracked line (m)')
     p.add_argument('--wall-max-rms-m', type=float, default=0.012, help='reject a wall fit above this rms (m); raise for an uneven wall')
     p.add_argument('--wall-min-points', type=int, default=40)
@@ -110,6 +112,9 @@ def main(argv=None):
     if a.right_wall_distance is not None and not 0.3 <= a.right_wall_distance <= a.max_range:
         p.error('--right-wall-distance must be within [0.3, --max-range]')
 
+    if a.measure_right_wall_at_start and a.right_wall_distance is None:
+        p.error('--measure-right-wall-at-start requires --right-wall-distance')
+
     import rclpy
     from rclpy.qos import qos_profile_sensor_data
     from rclpy.signals import SignalHandlerOptions
@@ -124,6 +129,9 @@ def main(argv=None):
     signal.signal(signal.SIGINT, lambda *_: stop.update(v=True))
     out = None
     tracker = None
+    acquisition = None
+    if a.measure_right_wall_at_start:
+        acquisition = lw.RightWallStart(a.right_wall_normal_deg - a.mount_yaw_deg, a.right_wall_distance)
     udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM) if a.guard_udp else None
     n = 0
     started = time.monotonic()
@@ -154,9 +162,16 @@ def main(argv=None):
                             continue
                         tracker = choose_seed(walls, a.wall_bearing, a.walls)
                     else:
+                        if acquisition is None:
+                            seed = dict(name='wall0', normal_deg=a.right_wall_normal_deg - a.mount_yaw_deg,
+                                        d_m=a.right_wall_distance)
+                        else:
+                            seed = acquisition.update(pts, band_m=a.wall_band_m, min_points=a.wall_min_points,
+                                                      max_rms_m=a.wall_max_rms_m)
+                            if seed is None:
+                                continue
                         tracker = lw.WallTracker()
-                        tracker.tracks.append(dict(name='wall0', normal_deg=a.right_wall_normal_deg - a.mount_yaw_deg,
-                                                   d_m=a.right_wall_distance))
+                        tracker.tracks.append(seed)
                     meta = dict(event='lidar_start', t=t, topic=a.topic, frame=m.header.frame_id,
                                 mount_inverted=not a.upright, ranges_frame='level_laser', raw_angle_min=m.angle_min,
                                 angle_min=angle_min, angle_increment=m.angle_increment, n_ranges=len(m.ranges),

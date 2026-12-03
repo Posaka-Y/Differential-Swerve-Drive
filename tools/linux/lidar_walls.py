@@ -138,3 +138,57 @@ class WallTracker:
 
 def _wrap(a):
     return (a + 180.0) % 360.0 - 180.0
+
+
+class RightWallStart:
+    """Find a stable wall near the survey hint before starting the drive runner."""
+
+    def __init__(self, normal_deg, distance_m):
+        self.normal_deg = normal_deg
+        self.distance_m = distance_m
+        self.samples = []
+
+    def _fit(self, points, band_m, min_points, max_rms_m):
+        candidates = []
+        offsets = self.distance_m + np.arange(-.25, .251, .01)
+        for direction in self.normal_deg + np.arange(-8, 8.1, 2):
+            theta = math.radians(direction)
+            normal = np.array([math.cos(theta), math.sin(theta)])
+            projected = points @ normal
+            counts = np.count_nonzero(abs(projected[:, None] - offsets) < band_m, axis=0)
+            for idx in np.argsort(counts)[-3:]:
+                if counts[idx] < min_points or offsets[idx] < .3:
+                    continue
+                tracker = WallTracker()
+                tracker.tracks.append(dict(name="wall0", normal_deg=direction, d_m=float(offsets[idx])))
+                fit = tracker.refit(points, band_m=band_m, min_points=min_points,
+                                    max_rms_m=max_rms_m)["wall0"]
+                if (fit and fit["length_m"] >= .6 and fit["d_m"] >= .3
+                        and abs(fit["d_m"] - self.distance_m) <= .25
+                        and abs(_wrap(fit["normal_deg"] - self.normal_deg)) <= 8):
+                    candidates.append(fit)
+        if not candidates:
+            return None
+        best = max(candidates, key=lambda fit: (fit["n"], fit["length_m"]))
+        if any(fit["n"] >= .8 * best["n"]
+               and (abs(fit["d_m"] - best["d_m"]) > .06
+                    or abs(_wrap(fit["normal_deg"] - best["normal_deg"])) > 3)
+               for fit in candidates):
+            return None
+        return best
+
+    def update(self, points, *, band_m, min_points, max_rms_m):
+        fit = self._fit(points, band_m, min_points, max_rms_m)
+        if fit is None:
+            self.samples.clear()
+            return None
+        if self.samples:
+            first = self.samples[0]
+            if abs(fit["d_m"] - first["d_m"]) > .025 or abs(_wrap(fit["normal_deg"] - first["normal_deg"])) > 2:
+                self.samples.clear()
+        self.samples.append(fit)
+        if len(self.samples) < 8:
+            return None
+        normal = self.normal_deg + float(np.median([_wrap(s["normal_deg"] - self.normal_deg) for s in self.samples]))
+        return dict(name="wall0", normal_deg=_wrap(normal),
+                    d_m=float(np.median([s["d_m"] for s in self.samples])))
