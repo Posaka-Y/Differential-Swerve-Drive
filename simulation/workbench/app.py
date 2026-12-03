@@ -138,7 +138,7 @@ class Handler(BaseHTTPRequestHandler):
                     handed_to_worker = True
                     return self.reply(json.dumps({"id": series_id}).encode(), "application/json", 201)
                 if self.path == "/motion/nightly":
-                    motion_series.queue_nightly(payload, job_lock)
+                    handed_to_worker = motion_series.queue_nightly(payload, job_lock)
                     return self.reply(b"{}", "application/json", 202)
                 if self.path == "/motion/propose":
                     motion_series.propose(payload, job_lock)

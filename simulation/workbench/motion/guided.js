@@ -499,12 +499,30 @@ function showProposal(area, series) {
 
 function showNightly(area, series) {
   if (!series.nightly_candidates && !series.nightly) return;
-  area.append(node('h3', '深夜のシム比較'));
+  area.append(node('h3', '次のシム比較'));
   const job = series.nightly;
+  const enqueue = async (choice, now, button, status) => {
+    button.disabled = true;
+    try {
+      await fetchJson('/motion/nightly', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: series.id, choice, now }) });
+      await refresh();
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      if (button.isConnected) button.disabled = Boolean(snapshot?.busy);
+    }
+  };
   if (job) {
     area.append(node('p', job.label));
     if (job.raw_imu_samples === 0) area.append(node('p', '実機との比較にはF405の推定姿勢を使います。この試験では生IMUの記録はありません。'));
-    if (job.phase === 'queued') area.append(node('p', '深夜シムに登録済みです。午前0時30分から、登録順に一晩1件を実行します。'));
+    if (job.phase === 'queued') {
+      const status = node('p', '深夜シムに登録済みです。午前0時30分から、登録順に一晩1件を実行します。');
+      const now = node('button', '今すぐシムで比較');
+      now.disabled = Boolean(snapshot?.busy);
+      now.addEventListener('click', () => enqueue(job.choice, true, now, status));
+      area.append(status, now);
+    }
     if (job.phase === 'running') area.append(node('p', '基準と変更後の条件を計算しています。'));
     if (job.phase === 'error') area.append(node('p', `試験を完了できませんでした。${job.message}`));
     if (job.phase === 'done') {
@@ -528,21 +546,14 @@ function showNightly(area, series) {
   for (const [value, name] of Object.entries(series.nightly_candidates)) picker.add(new Option(name, value));
   if (series.nightly_candidates[series.proposal?.candidate]) picker.value = series.proposal.candidate;
   label.append(picker);
-  const button = node('button', '深夜シムに回す');
-  button.type = 'button';
+  const now = node('button', '今すぐシムで比較');
+  const later = node('button', '深夜シムに回す');
+  now.type = later.type = 'button';
+  now.disabled = later.disabled = Boolean(snapshot?.busy);
   const status = node('p', 'この試験と同じ速さ・距離で、基準と変更後を1回ずつシムで走らせます。');
-  button.addEventListener('click', async () => {
-    button.disabled = true;
-    try {
-      await fetchJson('/motion/nightly', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: series.id, choice: picker.value }) });
-      await refresh();
-    } catch (error) {
-      status.textContent = error.message;
-      button.disabled = false;
-    }
-  });
-  area.append(status, label, button);
+  now.addEventListener('click', () => enqueue(picker.value, true, now, status));
+  later.addEventListener('click', () => enqueue(picker.value, false, later, status));
+  area.append(status, label, now, later);
 }
 
 
@@ -644,7 +655,7 @@ function render() {
     lastSimulation = simulationSignature;
     showSimulation(series);
   }
-  const signature = JSON.stringify([series.id, series.complete, series.analysis, series.identification, series.proposal, series.nightly, jobs]);
+  const signature = JSON.stringify([series.id, series.complete, series.analysis, series.identification, series.proposal, series.nightly, snapshot.busy, jobs]);
   if (signature !== lastSeries) {
     lastSeries = signature;
     showJobs(jobs);

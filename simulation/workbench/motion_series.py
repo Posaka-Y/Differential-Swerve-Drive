@@ -217,7 +217,8 @@ def state(series_id, lock):
 
 
 def queue_nightly(payload, lock):
-    if not isinstance(payload, dict) or payload.keys() != {"id", "choice"} or not isinstance(payload["choice"], str):
+    if (not isinstance(payload, dict) or not {"id", "choice"} <= payload.keys() <= {"id", "choice", "now"}
+            or not isinstance(payload["choice"], str) or type(payload.get("now", False)) is not bool):
         raise ValueError("深夜シムに渡す試験と変更項目を選んでください。")
     series_id = payload["id"]
     directory = _directory(series_id)
@@ -225,7 +226,21 @@ def queue_nightly(payload, lock):
     completed = [j for j in _series_jobs(series_id) if j.get("result", {}).get("outcome") == "completed"]
     entry["raw_imu_samples"] = sum(j.get("inspection", {}).get("sensors", {}).get("imu", 0)
                                    for j in completed)
-    motion_nightly.queue(directory, entry, payload["choice"])
+    existing = motion_nightly.read(directory)
+    immediate = payload.get("now", False)
+    if not (immediate and existing and existing["phase"] == "queued" and existing["choice"] == payload["choice"]):
+        motion_nightly.queue(directory, entry, payload["choice"])
+    if not immediate:
+        return False
+
+    def execute():
+        try:
+            motion_nightly.run_one(motion_jobs.STORE, series_id=series_id)
+        finally:
+            lock.release()
+
+    threading.Thread(target=execute, daemon=False).start()
+    return True
 
 
 def propose(payload, lock):

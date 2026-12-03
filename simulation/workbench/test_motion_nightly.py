@@ -19,14 +19,18 @@ class NightlyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 queue(directory, series, "任意コマンド")
             queue(directory, series, "heading_less")
+            other = directory.with_name("older")
+            other.mkdir()
+            queue(other, series, "heading_more")
             self.assertEqual(read(directory)["phase"], "queued")
             with self.assertRaises(ValueError):
                 queue(directory, series, "heading_less")
             baseline = dict(outcome="completed", metrics=dict(metrics, final_y_mm=8), physics={"usd_sha256": "a"})
             changed = dict(baseline, metrics=dict(metrics, final_y_mm=-6))
             with patch("motion_nightly.predict", side_effect=[baseline, changed]) as predict:
-                run_one(store)
-                run_one(store)
+                run_one(store, series_id=directory.name)
+                run_one(store, series_id=directory.name)
+            self.assertEqual(read(other)["phase"], "queued")
             self.assertEqual(predict.call_count, 2)
             self.assertEqual(predict.call_args_list[0].args[0], predict.call_args_list[1].args[0])
             self.assertEqual(predict.call_args.kwargs, {"variation": "heading_less"})

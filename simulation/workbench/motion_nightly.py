@@ -56,7 +56,7 @@ def _compare(result, real):
     return dict(outcome=result["outcome"], errors=errors, metrics=metrics, physics=result["physics"])
 
 
-def run_one(store=STORE):
+def run_one(store=STORE, *, series_id=None):
     root = Path(store) / "motion-series"
     if not root.is_dir():
         return
@@ -66,9 +66,10 @@ def run_one(store=STORE):
         except BlockingIOError:
             return
         queued = []
-        for path in root.glob("*/nightly.json"):
+        paths = root.glob("*/nightly.json") if series_id is None else (root / series_id / "nightly.json",)
+        for path in paths:
             entry = read(path.parent)
-            if entry.get("phase") in ("queued", "running"):
+            if entry and entry.get("phase") in ("queued", "running"):
                 queued.append((entry["created"], path, entry))
         if not queued:
             return
