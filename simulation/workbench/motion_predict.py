@@ -195,6 +195,8 @@ def predict(condition, directory):
     report_path = folder / "simulation-prediction.json"
     environment, missing = _physics_environment()
     paths = {path.name: str(path) for path in (trace_path, report_path)}
+    if missing and mode == "distance" and condition["rpm"] >= 100:
+        raise ValueError("100 rpm以上の往復予測にはIsaac Simが必要です")
     if missing:
         with trace_path.open("w", encoding="utf-8", newline="") as stream:
             trace = csv.writer(stream)

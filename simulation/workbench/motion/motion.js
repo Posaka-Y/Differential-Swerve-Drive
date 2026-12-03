@@ -62,7 +62,7 @@ function renderDraft() {
   document.getElementById('time-hint').hidden = !spin;
   document.getElementById('distance-field').hidden = fields.distance_m.disabled = !distance;
   fields.rpm.min = distance ? 5 : spin ? 6 : 0;
-  fields.rpm.max = distance || spin ? 40 : 100;
+  fields.rpm.max = distance ? 200 : spin ? 40 : 100;
   document.getElementById('rpm-hint').textContent = distance || spin
     ? `${fields.rpm.min}〜${fields.rpm.max} rpm` : '0 rpm より大きく、100 rpm 以下。指令の移動距離は 2 m 以内。';
   for (const key of [...textKeys, ...predictionKeys]) {

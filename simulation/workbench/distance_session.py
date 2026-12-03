@@ -14,7 +14,7 @@ import uuid
 
 
 MIN_RPM = 5.0
-MAX_RPM = 40.0
+MAX_RPM = 200.0
 MIN_DISTANCE_M = 0.30
 MAX_DISTANCE_M = 5.50
 RESULT_PREFIX = "SIMSYNC_DISTANCE_RESULT "
@@ -67,12 +67,15 @@ def validate_distance_installation(request):
 
 def _plan(request):
     # Same no-profile heading hold and dwell as the supervised 20 rpm / 35 cm trial.
-    return {"dwell_s": 3, "trials": [{
+    plan = {"dwell_s": 3, "trials": [{
         "name": "simsync-distance",
         "wheel_rpm": request["rpm"],
         "leg_m": request["distance_m"],
         "hold": {"kp": 1.0, "ki": 0.5, "max_ratio": 0.2, "tau_s": 0.25},
     }]}
+    if request["rpm"] >= 100:
+        plan["trials"][0]["soft_start_stop"] = True
+    return plan
 
 
 def _result(outcome, reason, **details):

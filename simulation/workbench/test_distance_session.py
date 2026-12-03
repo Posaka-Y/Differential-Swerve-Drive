@@ -79,8 +79,8 @@ for timestamp in (0.1, 3.6, 3.8, 3.99):
 
     def test_operator_inputs(self):
         self.assertEqual(validate_distance(MOTION), MOTION)
-        self.assertEqual(validate_distance(dict(MOTION, rpm=40, distance_m=2))["rpm"], 40)
-        for field, value in (("rpm", True), ("rpm", 41), ("distance_m", 0.29),
+        self.assertEqual(validate_distance(dict(MOTION, rpm=200, distance_m=2))["rpm"], 200)
+        for field, value in (("rpm", True), ("rpm", 201), ("distance_m", 0.29),
                              ("distance_m", float("nan")), ("direction", "left")):
             with self.subTest(field=field, value=value):
                 with self.assertRaises(ValueError):

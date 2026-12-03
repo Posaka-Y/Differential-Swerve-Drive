@@ -26,6 +26,7 @@ from collections import deque
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from straight_speed_ramp import distance_rpm, ramp_timeout_allowance
 from odom_feedback import STALE_S, XY_VALID
 
 WHEEL_RADIUS_M = 0.0325
@@ -51,7 +52,7 @@ RETURN_APPROACH_M = 0.30
 def controller_fingerprint():
     root = Path(__file__).resolve().parents[2]
     files = [
-        'tools/linux/auto_straight.py', 'tools/linux/canable_rc.py',
+        'tools/linux/auto_straight.py', 'tools/linux/straight_speed_ramp.py', 'tools/linux/canable_rc.py',
         'tools/linux/odom_feedback.py', 'tools/linux/central_v2_rc.py',
         'central_firmware/build/canable-rc/libcanable_rc_bridge.so',
     ]
@@ -242,6 +243,8 @@ def load_plan(path, limits):
     if type(timed_fusion) is not bool:
         raise ValueError('course_fusion_time_aligned must be true or false')
     for k, t in enumerate(trials):
+        if type(t.get('soft_start_stop', False)) is not bool:
+            raise ValueError('soft_start_stop must be true or false')
         rpm, leg = t.get('wheel_rpm'), t.get('leg_m')
         if not isinstance(rpm, (int, float)) or not 5 <= rpm <= limits.max_rpm:
             raise ValueError(f'trial {k}: wheel_rpm must be in [5, {limits.max_rpm}]')
@@ -853,14 +856,22 @@ class AutoStraight:
                 self.event('auto_leg_end', leg='out', along_m=round(along, 4))
                 self._enter('dwell_out', tick)
                 return neutral, 0.0
-            return self._drive(neutral, -1.0), self.rpm
+            rpm = self.rpm
+            if self.trial.get("soft_start_stop"):
+                rpm = distance_rpm(rpm, tick - self.leg_started - .15,
+                                   self.leg_m - self.lim.stop_lead_m - along)
+            return self._drive(neutral, -1.0), rpm
         if self.phase == 'back':
             self._leg_timeout(tick)
             if along <= self.lim.stop_lead_m:
                 self.event('auto_leg_end', leg='back', along_m=round(along, 4))
                 self._enter('dwell_back', tick)
                 return neutral, 0.0
-            rpm = self.return_speed.demand(along) if self.return_speed else self.rpm
+            rpm = self.rpm
+            if self.trial.get("soft_start_stop"):
+                rpm = distance_rpm(rpm, tick - self.leg_started - .15, along - self.lim.stop_lead_m)
+            if self.return_speed:
+                rpm = min(rpm, self.return_speed.demand(along))
             return self._drive(neutral, +1.0), rpm
         raise GuardStop(f'unexpected phase {self.phase}')
 
@@ -871,6 +882,8 @@ class AutoStraight:
         self.rpm = float(return_rpm if self.return_speed else self.trial['wheel_rpm'])
         v = self.rpm / 1.1 * 2 * math.pi * WHEEL_RADIUS_M / 60
         self.leg_duration_s = 1.6 * self.return_speed.travel_s() if self.return_speed else self.leg_m / v
+        if self.trial.get("soft_start_stop"):
+            self.leg_duration_s += ramp_timeout_allowance(self.rpm)
         self.leg_started = tick
         self._enter(leg, tick, wheel_rpm=self.rpm, leg_m=round(self.leg_m, 4))
 

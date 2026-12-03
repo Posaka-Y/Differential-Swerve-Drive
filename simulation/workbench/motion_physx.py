@@ -13,6 +13,7 @@ from motion_predict import CSV_FIELDS, DISTANCE_NEUTRAL_S, DISTANCE_RPM_SCALE, M
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "simulation/isaac_sim"))
 sys.path.insert(0, str(ROOT / "tools/linux"))
+from straight_speed_ramp import distance_rpm, ramp_timeout_allowance  # noqa: E402
 from auto_straight import Limits  # noqa: E402
 from drive import chassis_heading, open_bench, start_app  # noqa: E402
 from ground_physx_replay import ChassisOnly  # noqa: E402
@@ -103,7 +104,7 @@ class BenchMotion:
     def phase(self, phase, duration_s, rpm=0.0, degrees=0.0, *, tracking=False, spin=False, check=None):
         ticks = max(0, round(duration_s / PHYSICS_DT))
         for _ in range(ticks):
-            self.advance(phase, rpm, degrees, tracking, spin)
+            self.advance(phase, rpm(self.pose, _ * PHYSICS_DT) if callable(rpm) else rpm, degrees, tracking, spin)
             if check is not None and self.ticks % RUNNER_TICKS == 0:
                 result = check(self.pose)
                 if result:
@@ -180,7 +181,15 @@ def distance(motion, plan):
             done = pose.x_mm >= target if name == "out" else pose.x_mm <= target
             return guard(pose) or ("target" if done else None)
 
-        leg_stop = motion.phase(name, nominal_s + 6, command, tracking=True, check=check)
+        def demand(pose, elapsed):
+            remaining_mm = target - pose.x_mm if command > 0 else pose.x_mm - target
+            return math.copysign(distance_rpm(trial["wheel_rpm"], elapsed, remaining_mm / 1000)
+                                 / DISTANCE_RPM_SCALE, command)
+
+        ramped = trial.get("soft_start_stop", False)
+        extra_s = ramp_timeout_allowance(trial["wheel_rpm"]) if ramped else 0
+        leg_stop = motion.phase(name, nominal_s + 6 + extra_s,
+                                demand if ramped else command, tracking=True, check=check)
         if leg_stop != "target":
             return leg_stop or "距離脚の制限時間に到達"
     return motion.phase("dwell_back", plan["dwell_s"], check=guard)
