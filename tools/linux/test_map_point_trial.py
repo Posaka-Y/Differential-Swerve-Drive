@@ -65,6 +65,25 @@ class MapPointTrialTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'requires a clear corridor'):
                 trial.require_start(10.01, pose)
 
+    def test_short_roundtrip_aligns_before_checking_live_outbound_clearance(self):
+        trial = MapOriginReturn(0, (0., 0.), 12, via=(1., 0.), short_roundtrip=True)
+        self.addCleanup(trial.close)
+        pose = SimpleNamespace(generation=(1, 1, 1), received_s=10., x_mm=0., y_mm=0.,
+                               vx_mps=0., vy_mps=0., yaw_deg=0., yaw_rate_degps=0.)
+        report = dict(goal=[0., 0.], via=[1., 0.], via_map_m=.58, via_clear=False,
+                      generation=pose.generation, pose=[.05, 0., math.pi / 2],
+                      odom_pose=[0., 0., 0.], odom_at=10., match_at=9.98, turn_clear=True,
+                      clear=True, map_clearance_m=.58)
+        trial.map_report = report
+        self.assertIsNotNone(trial.require_start(10., pose))
+        self.assertEqual(trial.apply(10., NEUTRAL, True, True, pose, wheels_stopped=True).right_y, 0.)
+        for tick in (11., 11.6):
+            pose.received_s = tick
+            report.update(pose=[.05, 0., 0.], odom_at=tick, match_at=tick-.02)
+            self.assertEqual(trial.apply(tick, NEUTRAL, True, True, pose, wheels_stopped=True).right_y, 0.)
+        with self.assertRaisesRegex(RuntimeError, 'route blocked'):
+            trial.apply(11.61, NEUTRAL, True, True, pose, wheels_stopped=True)
+
     def test_roundtrip_rejects_start_error_and_uses_one_outbound_and_return_leg(self):
         trial = MapOriginReturn(0, (0., 0.), 12, via=(3., 0.))
         self.addCleanup(trial.close)
