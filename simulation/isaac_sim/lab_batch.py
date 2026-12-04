@@ -16,12 +16,14 @@ from drive import (
 )
 
 sys.path.insert(0, str(REPO / "tools/linux"))
+from straight_lateral_control import lateral_steer_offset_deg
 from straight_speed_ramp import METRES_PER_DEMAND_RPM_SECOND, distance_rpm
 
 RAMP_FORWARD_DEG = -90.0  # LiDAR front on the grounded CAD model.
 RAMP_STOP_LEAD_M = 0.005
 RAMP_LIMIT_M = 0.50
 RAMP_RATES = (50.0, 100.0)
+TRANSLATION_GAIN_LIMIT = 100.0
 
 DEFAULT_LIBRARY = REPO / "tmp/isaac-lab-control-build/libdsd_sim_control.so"
 COMMANDS = ("forward", "lateral", "yaw")
@@ -155,6 +157,8 @@ def run(args):
     by_path = dict(zip(roots, cases))
     cases = [by_path[path] for path in paths]
     origins = np.asarray([origins[path] for path in paths])
+    translation = [i for i, case in enumerate(cases) if "travel_angle_deg" in case]
+    odometry = None
     count = len(cases)
     steer = [view.shared_metatype.dof_names.index(pair[0]) for pair in names]
     wheel = [view.shared_metatype.dof_names.index(pair[1]) for pair in names]
@@ -185,8 +189,14 @@ def run(args):
     ramp_indices = [i for i, case in enumerate(cases) if "distance_m" in case]
     ramp_distance = np.asarray([case.get("distance_m", 0.0) for case in cases])
     signed_direction = np.sign(command[:, 0])
-    body_angle = math.radians(RAMP_FORWARD_DEG)
-    body_forward = np.array([math.cos(body_angle), math.sin(body_angle)])
+    course_angle = np.deg2rad([case.get("travel_angle_deg", 0.0) for case in cases])
+    body_angle = math.radians(RAMP_FORWARD_DEG) + course_angle
+    body_forward = np.column_stack((np.cos(body_angle), np.sin(body_angle)))
+    odom_left = np.column_stack((-np.sin(course_angle[translation]), np.cos(course_angle[translation])))
+    estimate_peak_error = np.zeros(count)
+    lateral_square_sum = np.zeros(count)
+    moving_samples = np.zeros(count, dtype=int)
+    peak_correction = np.zeros(count)
     lane_limit = np.where(ramp_distance > 0, ramp_distance + RAMP_LIMIT_M, 1.2)
     cross_limit = np.where(ramp_distance > 0, lane_limit, 1.2)
     peak_yaw = np.zeros(count)
@@ -205,6 +215,9 @@ def run(args):
             heading[:, 1] = np.rad2deg(view.get_root_velocities().cpu().numpy()[:, 5])
         pos = view.get_dof_positions().cpu().numpy()
         vel = view.get_dof_velocities().cpu().numpy()
+        if odometry is not None:
+            odometry.update(pos, np.deg2rad(heading[:, 1]))
+            failed[translation] |= odometry.fault
         feedback[:, :, 0] = zeros + signs * np.rad2deg(pos[:, steer])
         feedback[:, :, 1] = signs * vel[:, steer] * RPM_PER_RAD_S
         feedback[:, :, 2] = vel[:, wheel] * RPM_PER_RAD_S
@@ -250,6 +263,16 @@ def run(args):
             step(zero_command, control)
         _, start_xyz = observe()
         start_yaw = continuous_yaw.copy()
+        if translation:
+            from lab_translation_odometry import TranslationOdometry
+
+            odometry = TranslationOdometry(args.f405_library, view, translation, stack)
+            # Match the passive encoder wheel ceilings used by the existing F405 Lab trials.
+            lanes = torch.as_tensor(translation, device=limits.device)
+            odom_dofs = torch.as_tensor(odometry.dofs, device=limits.device)
+            limits[lanes[:, None], odom_dofs[None, :]] = 7500 * math.tau / 60
+            view.set_dof_max_velocities(limits, ids.to(limits.device))
+            odometry.update(view.get_dof_positions().cpu().numpy(), np.deg2rad(heading[:, 1]))
         world_angle = np.deg2rad(start_yaw) + body_angle
         world_forward = np.column_stack((np.cos(world_angle), np.sin(world_angle)))
         world_left = np.column_stack((-world_forward[:, 1], world_forward[:, 0]))
@@ -273,9 +296,19 @@ def run(args):
                 if interval >= active_steps or failed[i] or not np.isnan(arrival[i]):
                     target[i] = 0
                 else:
-                    target[i, :2] = body_forward * signed_direction[i] * METRES_PER_DEMAND_RPM_SECOND * distance_rpm(
+                    target[i, :2] = body_forward[i] * signed_direction[i] * METRES_PER_DEMAND_RPM_SECOND * distance_rpm(
                         case["cruise_rpm"], elapsed_s, remaining,
                         accel_rpm_s=case["accel_rpm_s"], brake_rpm_s=case["brake_rpm_s"])
+            if odometry is not None:
+                lateral_estimate = np.sum(odometry.pose[:, :2] * odom_left, axis=1) / 1000.0
+                for j, i in enumerate(translation):
+                    offset = lateral_steer_offset_deg(
+                        signed_direction[i] * lateral_estimate[j], cases[i]["lateral_gain_deg_per_m"])
+                    speed_m_s = np.linalg.norm(target[i, :2])
+                    angle = body_angle[i] + math.radians(offset)
+                    target[i, :2] = speed_m_s * signed_direction[i] * np.array([math.cos(angle), math.sin(angle)])
+                    if speed_m_s > 0:
+                        peak_correction[i] = max(peak_correction[i], abs(offset))
             for _ in range(milliseconds):
                 step(target, control)
             measured, after_stop = observe()
@@ -288,7 +321,15 @@ def run(args):
                 np.maximum(peak_yaw, np.abs(continuous_yaw - start_yaw), out=peak_yaw)
                 displacement = after_stop[:, :2] - start_xyz[:, :2]
                 forward_m = signed_direction * np.sum(displacement * world_forward, axis=1)
-                lateral_m = np.abs(np.sum(displacement * world_left, axis=1))
+                cross_track = np.sum(displacement * world_left, axis=1)
+                lateral_m = np.abs(cross_track)
+                if odometry is not None:
+                    error = np.sum(odometry.pose[:, :2] * odom_left, axis=1) / 1000.0 - cross_track[translation]
+                    estimate_peak_error[translation] = np.maximum(
+                        estimate_peak_error[translation], np.abs(error))
+                    moving = np.asarray([i for i in translation if np.isnan(arrival[i])], dtype=int)
+                    lateral_square_sum[moving] += lateral_m[moving] ** 2
+                    moving_samples[moving] += 1
                 failed[ramp_indices] |= lateral_m[ramp_indices] > RAMP_LIMIT_M
                 np.maximum(peak_lateral, lateral_m, out=peak_lateral)
                 quiet = (np.isfinite(arrival) & (np.linalg.norm(measured[:, :2], axis=1) < 0.025)
@@ -322,6 +363,14 @@ def run(args):
             peak_yaw_deg=None if ramp_failed else float(peak_yaw[i]),
             peak_wheel_rpm=None if ramp_failed else float(peak_wheel[i]),
         )
+    for i in translation:
+        case = cases[i]
+        valid = not case["failed"]
+        rms = math.sqrt(lateral_square_sum[i] / max(1, moving_samples[i]))
+        case.update(cross_track_rms_m=rms if valid else None,
+                    estimate_peak_error_m=float(estimate_peak_error[i]) if valid else None,
+                    peak_correction_deg=float(peak_correction[i]) if valid else None,
+                    score=float(100 * (case["peak_lateral_m"] + rms)) if valid else FAILURE_SCORE)
     return {
         "device": args.device, "num_envs": count, "batch_seconds": elapsed,
         "startup_seconds": initialization_seconds,
@@ -341,6 +390,7 @@ def main():
     parser.add_argument("--num-envs", type=int, default=1)
     parser.add_argument("--usd", type=Path, default=DEFAULT_ASSET)
     parser.add_argument("--library", type=Path, default=DEFAULT_LIBRARY)
+    parser.add_argument("--f405-library", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--friction", type=float, nargs="+", help="fixed contact coefficients")
     mode.add_argument("--randomize", action="store_true", help="sample contact and actuator parameters per environment")
@@ -375,6 +425,10 @@ def main():
     if args.cases is not None:
         try:
             args.cases = load_cases(args.cases)
+            if any("travel_angle_deg" in case for case in args.cases):
+                if args.f405_library is None:
+                    raise ValueError("translation cases require --f405-library")
+                args.f405_library = args.f405_library.resolve(strict=True)
         except (TypeError, ValueError, KeyError, OSError) as error:
             parser.error(str(error))
     args.usd = args.usd.resolve(strict=True)
@@ -412,6 +466,11 @@ def load_cases(path):
                     or scale != 1.0 or not math.isclose(abs(setpoint), rpm * METRES_PER_DEMAND_RPM_SECOND)):
                 raise ValueError(f"case {index} has an invalid distance ramp")
             limit = 200 * METRES_PER_DEMAND_RPM_SECOND
+        if "travel_angle_deg" in case or "lateral_gain_deg_per_m" in case:
+            angle, gain = (case[key] for key in ("travel_angle_deg", "lateral_gain_deg_per_m"))
+            if ("distance_m" not in case or not math.isfinite(angle) or not -180 <= angle <= 180
+                    or not 0 <= gain <= TRANSLATION_GAIN_LIMIT):
+                raise ValueError(f"case {index} has an invalid translation controller")
         if (axis not in COMMANDS or not all(map(math.isfinite, (setpoint, friction, torque, scale)))
                 or not 0 < abs(setpoint) <= limit or friction < 0 or torque <= 0
                 or not COMMAND_SCALE_RANGE[0] <= scale <= COMMAND_SCALE_RANGE[1]):

@@ -6,6 +6,7 @@ import hashlib
 from itertools import product
 import json
 import math
+import os
 from pathlib import Path
 from shutil import which
 import statistics
@@ -16,10 +17,11 @@ from types import SimpleNamespace
 
 import optuna
 
-from codex_loop import read_json, run_codex
+from codex_loop import read_json
+from night_review_api import ask
 from lab_batch import (
     COMMAND_SCALE_RANGE, DEFAULT_FRICTION_RANGE, DEFAULT_LIBRARY, DEFAULT_TORQUE_SCALE_RANGE,
-    METRES_PER_DEMAND_RPM_SECOND, RAMP_RATES, REPO, build_cases,
+    METRES_PER_DEMAND_RPM_SECOND, RAMP_RATES, REPO, TRANSLATION_GAIN_LIMIT, build_cases,
 
 )
 from rl_optuna import DEFAULT_ASSET, write_json
@@ -27,9 +29,11 @@ from straight_speed_ramp import RAMP_RATE_RPM_S
 
 HERE = Path(__file__).resolve().parent
 METRICS = ("tracking_rms", "stop_rms", "post_release_distance_m")
+TRANSLATION_ANGLES = (0, 90, 180, -90, 45, 135, -135, -45)
+DEFAULT_F405_LIBRARY = REPO / "tmp/isaac-sim-control-build/libdsd_sim_f405.so"
 MONITOR_SCHEMA = {
     "type": "object",
-    "properties": {"status": {"type": "string", "enum": ["continue", "inspect", "plateau"]},
+    "properties": {"status": {"type": "string", "enum": ["continue", "inspect", "plateau", "control_change"]},
                    "summary": {"type": "string"},
                    "hypothesis": {"type": "string"}},
     "required": ["status", "summary", "hypothesis"],
@@ -49,7 +53,7 @@ def inputs(asset, library):
         raise ValueError(f"Unresolved USD dependencies: {unresolved}")
     paths = {Path(layer.realPath) for layer in layers} | set(map(Path, assets))
     paths.update((asset, library, HERE / "drive.py", HERE / "lab_batch.py", Path(__file__),
-                  REPO / "tools/linux/straight_speed_ramp.py"))
+                  REPO / "tools/linux/straight_speed_ramp.py", REPO / "tools/linux/straight_lateral_control.py"))
     return {str(path): digest(path) for path in sorted(paths)}
 
 
@@ -63,7 +67,8 @@ def run_batch(directory, label, cases, config, timeout=240):
             "--device", config["device"], "--usd", config["usd"], "--library", config["library"],
             "--duration", str(config["duration_s"]), "--stop", str(config["stop_s"]),
             "--cases", str(plan), "--output", str(output),
-        ], stdout=log, stderr=subprocess.STDOUT, check=True, timeout=timeout)
+        ] + (["--f405-library", config["f405_library"]] if "f405_library" in config else []),
+            stdout=log, stderr=subprocess.STDOUT, check=True, timeout=timeout)
     result = read_json(output)["cases"]
     if len(result) != len(cases):
         raise ValueError(f"{label}: expected {len(cases)} simulation results")
@@ -94,53 +99,81 @@ def with_scale(cases, scale):
 
 def ramp_cases(config, seed, params):
     cases = randomized(config, seed)
-    return [{**case, "axis": "forward",
-             "setpoint": (-1 if index % 2 else 1) * config["cruise_rpm"] * METRES_PER_DEMAND_RPM_SECOND,
+    speed = config["cruise_rpm"] * METRES_PER_DEMAND_RPM_SECOND
+    if config["objective"] == "translation":
+        return [{**case, "axis": "forward", "setpoint": speed,
+                 "distance_m": config["distance_m"], "cruise_rpm": config["cruise_rpm"],
+                 "accel_rpm_s": RAMP_RATE_RPM_S, "brake_rpm_s": RAMP_RATE_RPM_S,
+                 "travel_angle_deg": TRANSLATION_ANGLES[index % len(TRANSLATION_ANGLES)], **params}
+                for index, case in enumerate(cases)]
+    return [{**case, "axis": "forward", "setpoint": -speed if index % 2 else speed,
              "distance_m": config["distance_m"], "cruise_rpm": config["cruise_rpm"], **params}
             for index, case in enumerate(cases)]
 
 
-def ramp_packet(config, trial, baseline, candidate):
+def ramp_packet(config, trial, baseline, candidate, baseline_params=None):
     # Require all lanes to settle, and bound the worst paired regression
     # before proposing a faster ramp for real-world validation.
     metrics = {
         "stop_time_s": 0.05, "stop_error_m": 0.005, "peak_lateral_m": 0.005,
         "peak_yaw_deg": 0.5, "peak_wheel_rpm": 3.0,
     }
+    translation = config.get("objective") == "translation"
+    if translation:
+        metrics["cross_track_rms_m"] = 0.003
+        metrics["estimate_peak_error_m"] = 0.005
     summary = {"baseline": aggregate(baseline), "candidate": aggregate(candidate)}
     complete = not (summary["baseline"]["failures"] or summary["candidate"]["failures"])
     pairs = list(zip(baseline, candidate))
     worst_delta = {key: max(after[key] - before[key] for before, after in pairs)
                    for key in metrics} if complete else {}
+    worst_conditions = {}
+    if complete:
+        for key in metrics:
+            before, after = max(pairs, key=lambda pair: pair[1][key] - pair[0][key])
+            worst_conditions[key] = {
+                **{field: before[field] for field in ("travel_angle_deg", "setpoint", "friction", "torque_scale")
+                   if field in before},
+                "baseline": before[key], "candidate": after[key],
+            }
     eligible = (complete and summary["candidate"]["score"] < summary["baseline"]["score"]
                 and all(worst_delta[key] <= tolerance for key, tolerance in metrics.items()))
+    angles = TRANSLATION_ANGLES if translation else (0, 180)
+    tests = [{"travel_angle_deg": angle, "profile": profile}
+             for angle in angles for profile in ("baseline", "candidate")] if eligible else []
     return {
         "campaign_id": config["campaign_id"], "trial": trial.number,
+        "objective": config.get("objective", "distance-ramp"),
         "cruise_rpm": config["cruise_rpm"], "distance_m": config["distance_m"],
-        "baseline": dict.fromkeys(trial.params, RAMP_RATE_RPM_S), "candidate": trial.params,
+        "baseline": baseline_params or dict.fromkeys(trial.params, RAMP_RATE_RPM_S), "candidate": trial.params,
         "simulation_holdout": {**summary, "improved": eligible,
-                               "worst_paired_delta": worst_delta, "allowed_regression": metrics},
-        "test_cases": [{"direction": direction, "profile": profile}
-                       for direction in ("forward", "reverse") for profile in ("baseline", "candidate")]
-                      if eligible else [],
+                               "worst_paired_delta": worst_delta, "worst_conditions": worst_conditions,
+                               "paired_lanes": len(pairs), "allowed_regression": metrics},
+        "test_cases": tests,
     }
 
 
-def monitor(directory, name, summary):
-    try:
-        reply = run_codex(
-            "Isaac Labの夜間探索の監視です。以下のJSONだけで状況を判断し、日本語で短く報告してください。"
-            "仮説は観測から切り分けられるものに絞り、データ不足ならその旨を書いてください。\n"
-            + json.dumps(summary, allow_nan=False),
-            MONITOR_SCHEMA, timeout=75,
-        )
-        if (not isinstance(reply, dict) or set(reply) != set(MONITOR_SCHEMA["required"])
-                or reply["status"] not in ("continue", "inspect", "plateau")
-                or not all(isinstance(reply[k], str) for k in ("summary", "hypothesis"))):
-            raise ValueError("invalid Codex status response")
-    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
-        reply = {"status": "unavailable", "error_type": type(error).__name__}
-    write_json(directory / f"monitor-{name}.json", {**summary, "codex": reply})
+def monitor(directory, name, summary, *, plateau=False):
+    model = "gpt-6.2-astra" if plateau else "gpt-6.2-sol"
+    key = os.getenv("OPENAI_API_KEY")
+    if key:
+        try:
+            instructions = (
+                "Isaac Labの夜間制御改善を日本語でレビューする。以下の集計だけを根拠に、"
+                "比較した条件・単位・組数、改善した指標、最も悪化した条件、失敗・欠測を示す。"
+                "パラメータを続けるか、同定か、制御の変更が必要かを分け、仮説と反証条件を述べる。"
+                "シム結果から実機反映を決めない。"
+            )
+            reply = json.loads(ask(key, instructions, summary, MONITOR_SCHEMA, model=model))
+            if (not isinstance(reply, dict) or set(reply) != set(MONITOR_SCHEMA["required"])
+                    or reply["status"] not in ("continue", "inspect", "plateau", "control_change")
+                    or not all(isinstance(reply[k], str) for k in ("summary", "hypothesis"))):
+                raise ValueError("invalid Codex status response")
+        except (OSError, ValueError, TimeoutError) as error:
+            reply = {"status": "unavailable", "error_type": type(error).__name__}
+    else:
+        reply = {"status": "unavailable", "error_type": "missing_key"}
+    write_json(directory / f"monitor-{name}.json", {**summary, "review_model": model, "codex": reply})
 
 
 def day_packet(config, best, baseline, candidate):
@@ -217,10 +250,18 @@ def run_night(args):
         "calibration_sha256": digest(args.calibration) if calibration else None,
         "sha256": inputs(asset, library),
     }
-    ramps = args.objective == "distance-ramp"
+    ramps = args.objective != "command-scale"
+    translation = args.objective == "translation"
     baseline_rates = dict.fromkeys(("accel_rpm_s", "brake_rpm_s"), RAMP_RATE_RPM_S)
     if ramps:
         config.update(objective=args.objective, cruise_rpm=args.cruise_rpm, distance_m=args.distance_m)
+    if translation:
+        f405_library = args.f405_library.resolve(strict=True)
+        config["f405_library"] = str(f405_library)
+        config["baseline_lateral_gain"] = args.baseline_lateral_gain
+        config["sha256"].update({str(path): digest(path) for path in (
+            f405_library, HERE / "lab_translation_odometry.py", HERE / "odom_roller_contact.py")})
+        baseline_rates = {"lateral_gain_deg_per_m": args.baseline_lateral_gain}
     config_path = directory / "campaign.json"
     if config_path.exists() and read_json(config_path) != config:
         raise ValueError("Use a new directory when changing campaign configuration or code")
@@ -234,12 +275,19 @@ def run_night(args):
         study.tell(trial.number, state=optuna.trial.TrialState.FAIL)
     if ramps and not study.trials:
         study.enqueue_trial(baseline_rates)
-        for name in baseline_rates:
-            for rate in RAMP_RATES:
-                study.enqueue_trial({**baseline_rates, name: rate})
+        if translation:
+            for gain in (25.0, 50.0, 100.0):
+                if gain != args.baseline_lateral_gain:
+                    study.enqueue_trial({"lateral_gain_deg_per_m": gain})
+        else:
+            for name in baseline_rates:
+                for rate in RAMP_RATES:
+                    study.enqueue_trial({**baseline_rates, name: rate})
     training = randomized(config, args.seed)
     deadline = time.monotonic() + args.hours * 3600
-    wave = 0
+    reviewed_count = len(study.get_trials(states=(optuna.trial.TrialState.COMPLETE,)))
+    review_time = time.monotonic()
+    plateau_reviewed = False
     errors = 0
     while time.monotonic() < deadline:
         completed = study.get_trials(states=(optuna.trial.TrialState.COMPLETE,))
@@ -251,7 +299,8 @@ def run_night(args):
         study.sampler = optuna.samplers.TPESampler(seed=(args.seed + len(study.trials)) % (2**32))
         trials = [study.ask() for _ in range(count)]
         if ramps:
-            rates = {key: trials[0].suggest_float(key, *RAMP_RATES) for key in baseline_rates}
+            bounds = (0.0, TRANSLATION_GAIN_LIMIT) if translation else RAMP_RATES
+            rates = {key: trials[0].suggest_float(key, *bounds) for key in baseline_rates}
             cases = ramp_cases(config, args.seed, rates)
         else:
             scales = [trial.suggest_float("command_scale", *COMMAND_SCALE_RANGE) for trial in trials]
@@ -265,7 +314,7 @@ def run_night(args):
             errors += 1
             status = {"phase": "search_error", "last_wave": label, "error": type(error).__name__}
             write_json(directory / "status.json", status)
-            if args.monitor_every:
+            if args.monitor_every or args.monitor_minutes:
                 monitor(directory, label, status)
             if errors >= 2:
                 break
@@ -275,19 +324,27 @@ def run_night(args):
             result = aggregate(results[index * args.envs:(index + 1) * args.envs])
             trial.set_user_attr("metrics", result)
             study.tell(trial, result["score"])
-        wave += 1
         completed = study.get_trials(states=(optuna.trial.TrialState.COMPLETE,))
         tail = completed[-args.plateau_window:]
         older = completed[:-args.plateau_window]
         plateau = bool(older and min(t.value for t in older) - study.best_value < args.plateau_delta)
         status = {
-            "phase": "search", "last_wave": label, "completed": len(completed), "best_score": study.best_value,
+            "phase": "search", "objective": args.objective, "last_wave": label,
+            "completed": len(completed), "budget_trials": args.trials, "lanes": args.envs,
+            "best_score": study.best_value,
             "best_params": study.best_params, "plateau_suspected": plateau,
             "recent_trials": [{"trial": t.number, **t.params, **t.user_attrs["metrics"]} for t in tail[-12:]],
         }
         write_json(directory / "status.json", status)
-        if args.monitor_every and (wave == 1 or wave % args.monitor_every == 0):
+        now = time.monotonic()
+        trial_due = args.monitor_every > 0 and len(completed) - reviewed_count >= args.monitor_every
+        time_due = args.monitor_minutes > 0 and now - review_time >= args.monitor_minutes * 60
+        if trial_due or time_due:
             monitor(directory, label, status)
+            reviewed_count, review_time = len(completed), now
+        if plateau and not plateau_reviewed and (args.monitor_every or args.monitor_minutes):
+            monitor(directory, f"{label}-plateau", status, plateau=True)
+        plateau_reviewed = plateau
 
     completed = study.get_trials(states=(optuna.trial.TrialState.COMPLETE,))
     if not completed:
@@ -298,7 +355,7 @@ def run_night(args):
                              ramp_cases(config, args.seed + 1, baseline_rates), config)
         candidate = run_batch(directory, f"holdout-{trial.number}",
                               ramp_cases(config, args.seed + 1, trial.params), config)
-        packet = ramp_packet(config, trial, baseline, candidate)
+        packet = ramp_packet(config, trial, baseline, candidate, baseline_rates)
     else:
         holdout = randomized(config, args.seed + 1)
         baseline = aggregate(run_batch(directory, "holdout-baseline", with_scale(holdout, 1.0), config))
@@ -308,9 +365,10 @@ def run_night(args):
         write_json(directory / "day-measured-template.json", measurement_template(packet))
     write_json(directory / "day-tests.json", packet)
     status = {"phase": "day_validation_ready", "completed": len(completed),
-              "best_trial": trial.number, **packet["simulation_holdout"]}
+              "best_trial": trial.number, "objective": args.objective, "best_params": trial.params,
+              **packet["simulation_holdout"]}
     write_json(directory / "status.json", status)
-    if args.monitor_every:
+    if args.monitor_every or args.monitor_minutes:
         monitor(directory, "final", status)
     print(json.dumps(status), flush=True)
 
@@ -417,7 +475,7 @@ def main():
     search = commands.add_parser("night")
     search.add_argument("directory", type=Path)
     search.add_argument("--hours", type=float, default=8)
-    search.add_argument("--objective", choices=("command-scale", "distance-ramp"), default="command-scale")
+    search.add_argument("--objective", choices=("command-scale", "distance-ramp", "translation"), default="command-scale")
     search.add_argument("--cruise-rpm", type=float, default=120)
     search.add_argument("--distance-m", type=float, default=3)
     search.add_argument("--trials", type=int, help="total completed trials, including resumed trials")
@@ -432,7 +490,10 @@ def main():
     search.add_argument("--usd", type=Path, default=DEFAULT_ASSET)
     search.add_argument("--library", type=Path, default=DEFAULT_LIBRARY)
     search.add_argument("--calibration", type=Path)
-    search.add_argument("--monitor-every", type=int, default=10, help="waves between Codex checks (0 disables)")
+    search.add_argument("--f405-library", type=Path, default=DEFAULT_F405_LIBRARY)
+    search.add_argument("--baseline-lateral-gain", type=float, default=0.0)
+    search.add_argument("--monitor-every", type=int, default=10, help="completed trials between Codex checks (0 disables)")
+    search.add_argument("--monitor-minutes", type=float, default=10, help="minutes between Codex checks (0 disables)")
     search.add_argument("--plateau-window", type=int, default=20)
     search.add_argument("--plateau-delta", type=float, default=0.003)
     real = commands.add_parser("real-to-sim")
@@ -442,12 +503,15 @@ def main():
     args = parser.parse_args()
     args.directory = args.directory.resolve()
     if args.command == "night":
-        ramps = args.objective == "distance-ramp"
+        ramps = args.objective != "command-scale"
         if args.wait_for_gpu is not None and (args.device != "cuda:0" or not math.isfinite(args.wait_for_gpu)
                                               or args.wait_for_gpu <= 0):
             parser.error("--wait-for-gpu requires cuda:0 and a positive number of hours")
         if ramps and not (100 <= args.cruise_rpm <= 200 and 0.5 <= args.distance_m <= 3.0):
-            parser.error("distance-ramp requires 100–200 rpm and a leg of 0.5–3 m")
+            parser.error("distance objectives require 100–200 rpm and a leg of 0.5–3 m")
+        if args.objective == "translation" and (args.envs < len(TRANSLATION_ANGLES)
+                                                 or not 0 <= args.baseline_lateral_gain <= TRANSLATION_GAIN_LIMIT):
+            parser.error("translation requires at least eight lanes and a baseline gain in [0, 100] deg/m")
         if args.trials is None:
             args.trials = 12 if ramps else 1000
         if args.duration is None:
@@ -458,7 +522,8 @@ def main():
         if (not all(math.isfinite(v) and v > 0 for v in (args.hours, args.plateau_delta))
                 or not all(math.isfinite(v) and v >= 0.05 for v in (args.duration, args.stop))
                 or min(args.trials, args.batch_size, args.plateau_window) < 1
-                or args.envs < 6 or args.seed < 0 or args.monitor_every < 0):
+                or args.envs < 6 or args.seed < 0 or args.monitor_every < 0
+                or not math.isfinite(args.monitor_minutes) or args.monitor_minutes < 0):
             parser.error("invalid search budget, episode length, seed, or monitoring interval")
         night(args)
     else:

@@ -26,6 +26,7 @@ from collections import deque
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from straight_lateral_control import lateral_steer_offset_deg
 from straight_speed_ramp import distance_rpm, ramp_timeout_allowance
 from odom_feedback import STALE_S, XY_VALID
 
@@ -52,7 +53,8 @@ RETURN_APPROACH_M = 0.30
 def controller_fingerprint():
     root = Path(__file__).resolve().parents[2]
     files = [
-        'tools/linux/auto_straight.py', 'tools/linux/straight_speed_ramp.py', 'tools/linux/canable_rc.py',
+        'tools/linux/auto_straight.py', 'tools/linux/straight_speed_ramp.py',
+        'tools/linux/straight_lateral_control.py', 'tools/linux/canable_rc.py',
         'tools/linux/odom_feedback.py', 'tools/linux/central_v2_rc.py',
         'central_firmware/build/canable-rc/libcanable_rc_bridge.so',
     ]
@@ -475,7 +477,7 @@ class AutoStraight:
         if profile is not None:
             lateral = right_wall_distance(lidar or {}) - wall_profile_value(profile, along)
             cap = WALL_PROFILE_MAX_STEER_DEG
-        return max(-cap, min(cap, -direction * kp * lateral))
+        return lateral_steer_offset_deg(direction * lateral, kp, cap)
 
     def check_pose(self, pose):
         along, lateral, dyaw = (self.course.offset(pose) if self.course is not None else
