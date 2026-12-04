@@ -177,6 +177,33 @@ class StraightTravelRamp:
         return direction * self.wheel_rpm
 
 
+class BlendedManualInput:
+    """Slew the two body commands independently as the right stick crosses axes."""
+
+    TRAVEL_SLEW_RPM_S = 400.0
+    YAW_SLEW_RPM_S = 180.0
+
+    def __init__(self):
+        self.travel = 0.0
+        self.yaw = 0.0
+
+    @staticmethod
+    def approach(previous, demand, step):
+        return previous + max(-step, min(step, demand - previous))
+
+    def update(self, snap, go, travel_cap, spin_cap, dt):
+        if not go or (snap.right_x == 0.0 and snap.right_y == 0.0):
+            self.travel = self.yaw = 0.0
+        else:
+            self.travel = self.approach(self.travel, -snap.right_y * travel_cap,
+                                        self.TRAVEL_SLEW_RPM_S * dt)
+            self.yaw = self.approach(self.yaw, spin_reference_rpm(snap.right_x, spin_cap, central_v2=True),
+                                     self.YAW_SLEW_RPM_S * dt)
+        self.travel = max(-travel_cap, min(travel_cap, self.travel))
+        self.yaw = max(-spin_cap, min(spin_cap, self.yaw))
+        return self.travel, self.yaw
+
+
 class TopSpeedRun:
     """One operator-driven forward pull followed by a measured R1-release stop."""
 
@@ -320,6 +347,19 @@ class Bridge:
         out=(ct.c_float*12)()
         if not self.lib.rc_targets(self.context,*twist,(ct.c_float*6)(*feedback),dt,out): raise RuntimeError('IK/trajectory rejected')
         return [list(out)[i*4:i*4+4] for i in range(3)]
+    def enable_blended(self):
+        self.lib.rc_blended_targets.argtypes = [
+            ct.c_void_p, ct.c_float, ct.c_float, ct.c_float, ct.c_float,
+            ct.POINTER(ct.c_float), ct.POINTER(ct.c_float), ct.c_float, ct.POINTER(ct.c_float),
+        ]
+
+    def blended(self, wheel, angle, yaw, cap, headings, feedback, dt):
+        out = (ct.c_float * 12)()
+        if not self.lib.rc_blended_targets(self.context, wheel, angle, yaw, cap,
+                                           (ct.c_float * 3)(*headings), (ct.c_float * 6)(*feedback), dt, out):
+            raise RuntimeError('Blended manual trajectory rejected')
+        return [list(out)[i:i+4] for i in range(0, 12, 4)]
+
     def parallel(self, wheel, angle, track, units, feedback, dt):
         out=(ct.c_float*12)();mask=sum(1<<(u-1) for u in units)
         if not self.lib.rc_parallel_targets(self.context,wheel,angle,int(track),mask,(ct.c_float*6)(*feedback),dt,out):raise RuntimeError('Parallel trajectory rejected')
@@ -783,6 +823,8 @@ def main(*, central_v2_default=False):
     p.add_argument('--central-v2', action='store_true', default=central_v2_default,
                    help='Use Central V2 USB for drive CAN FD, F405 odometry and motor power control')
     p.add_argument('--central-v2-manual',action='store_true',help='Supervised DualSense driving until Circle, E-stop or input loss')
+    p.add_argument('--manual-blended', action='store_true',
+                   help='Blend right-stick travel and yaw in manual RC, up to 600 wheel rpm')
     p.add_argument('--manual-top-speed',action='store_true',help='Measure one forward pull and stop after R1 release')
     p.add_argument('--grounded-profile',action='store_true',help='Run a profile on the floor with plan limits max_travel_m (default 0.40, maximum 2.0) and max_yaw_deg (default 10, maximum 180); supports angled travel, steer, spin and rest')
     p.add_argument('--float-profile',help=f'After Options arms manual mode, apply scripted R1/sticks from default or PLAN.json; up to 40 rpm floated or {GROUNDED_PROFILE_MAX_RPM} rpm with --grounded-profile')
@@ -884,6 +926,10 @@ def main(*, central_v2_default=False):
     roundtrip = straight == 'roundtrip'
     manual = a.central_v2_manual
     operator_session = bool(straight or manual)
+    if a.manual_blended and (not manual or a.manual_top_speed or a.float_profile):
+        p.error('--manual-blended requires unscripted --central-v2-manual')
+    if a.manual_blended and a.central_v2_wheel_rpm > 600:
+        p.error('--manual-blended supports a wheel cap up to 600 rpm')
     if a.manual_top_speed and not manual:
         p.error('--manual-top-speed requires --central-v2-manual')
     if a.manual_heading_profile != 'pi' and not manual:
@@ -1006,6 +1052,7 @@ def main(*, central_v2_default=False):
     offsets,wheel_sign=load_alignment(a.alignment,a.units) if a.run else ([0.0]*3,[1]*3)
     headings=spin_headings(json.loads(Path(a.alignment).read_text())) if a.run else [90.0]*3
     drive_mode=DriveMode()
+    blended_input = BlendedManualInput() if a.manual_blended else None
     feed=None;yawfb=None;odom_events=set()
     if a.odom_feedback and not a.central_v2:
         feed=OdomFeed(a.odom_port or str(next(Path('/dev/serial/by-id').glob('*Central_V2*'))));yawfb=YawFeedback(a.odom_yaw_sign)
@@ -1066,6 +1113,8 @@ def main(*, central_v2_default=False):
     reader=PolledReader()
     limiter = HighSpeedLimiter(a.central_v2_wheel_rpm) if high_speed_manual else SpeedLimiter(initial_percent=50 if manual else 20)
     boot=next_boot();bridge=Bridge(boot)
+    if blended_input:
+        bridge.enable_blended()
     trace=TimingTrace() if a.timing_output else None
     console=AsyncWriter(sys.stdout,flush_each=True,ignore_broken_pipe=True)
     def emit_line(text,flush=True):console.write(text+'\n')
@@ -1339,7 +1388,7 @@ def main(*, central_v2_default=False):
                     elif a.central_v2:
                         speed_scale = min(speed_scale, a.central_v2_wheel_rpm / WHEEL_MAX_RPM)
                     wheel_limit_rpm = WHEEL_MAX_RPM * speed_scale
-                    spin_cap = manual_spin_limit_rpm(wheel_limit_rpm) if manual else wheel_limit_rpm
+                    spin_cap = manual_spin_limit_rpm(wheel_limit_rpm) if manual and not blended_input else wheel_limit_rpm
                     if map_turn_rpm is not None:
                         spin_cap = min(spin_cap, map_turn_rpm)
                     if limiter.percent!=old_percent:
@@ -1491,7 +1540,9 @@ def main(*, central_v2_default=False):
                             if initial_steering.done:
                                 test_event('manual_steering_ready')
                         wall_motion = auto_straight.wall_motion if auto_straight else None
-                        mode='spin' if wall_motion == 'spin' else 'parallel' if straight or top_speed or prepare_steer else drive_mode.update(snap.left_x,snap.right_x,snap.right_y,feedback[3:]+[row[3] for row in targets],tick)
+                        mode='spin' if wall_motion == 'spin' else 'parallel' if straight or top_speed or prepare_steer or blended_input else drive_mode.update(snap.left_x,snap.right_x,snap.right_y,feedback[3:]+[row[3] for row in targets],tick)
+                        if blended_input and not prepare_steer:
+                            mode = 'blend'
                         if a.map_origin_return and not prepare_steer:
                             mode = point_trial.drive_mode
                         if mode!=last_command_mode:
@@ -1506,7 +1557,30 @@ def main(*, central_v2_default=False):
                         if not operator_session:
                             pose=feed.latest(tick) if feed else None
                         slowest=min(abs(feedback[2+u]) for u in a.units)
-                        if mode=='spin':
+                        if mode == 'blend':
+                            wheel, requested_yaw = blended_input.update(snap, go, wheel_limit_rpm, spin_cap, dt)
+                            angle = -snap.left_x * 90.0
+                            if requested_yaw or snap.right_x or angle or not go:
+                                yawfb.hold_release()
+                                yaw_rpm = requested_yaw
+                                if a.central_v2_spin_feedback:
+                                    yawfb.sign_update(tick, requested_yaw, slowest, pose)
+                                    yaw_rpm = yawfb.spin(dt, requested_yaw, slowest, pose)
+                                    yaw_rpm = max(-spin_cap, min(spin_cap, yaw_rpm))
+                            else:
+                                yaw_rpm = yawfb.hold(tick, dt, wheel, pose)
+                                if yawfb.status()['hold_disabled']:
+                                    raise RuntimeError('Straight heading diverged by 10 degrees')
+                            if not tracking or (go and angle and not (wheel or yaw_rpm)):
+                                targets = bridge.parallel(0.0, angle, tracking, a.units, feedback, dt)
+                            else:
+                                targets = bridge.blended(wheel, angle, yaw_rpm, wheel_limit_rpm,
+                                                         headings, feedback, dt)
+                            targets = limit_wheel_targets(targets, wheel_limit_rpm)
+                            log.write(json.dumps(dict(t=tick, blend=dict(travel_rpm=wheel,
+                                requested_yaw_rpm=requested_yaw, applied_yaw_rpm=yaw_rpm,
+                                steer_deg=angle))) + "\n")
+                        elif mode=='spin':
                             if travel_ramp:
                                 travel_ramp.reset()
                             spin_rpm=spin_reference_rpm(
@@ -1651,7 +1725,7 @@ def main(*, central_v2_default=False):
                             raise RuntimeError(f'Operation controller stopped: state={state}, reason={reason}')
                     was_active=active;last_step=tick
                     if tick-last_print>=.5:
-                        emit(json.dumps(dict(mode='run' if a.run else 'monitor',control='parallel_steer+spin'+('+odom' if feed else ''),odom_fresh=None if not feed else feed.latest(tick) is not None,yaw_sign=yawfb.status()['effective_sign'] if yawfb else None,drive_mode=drive_mode.mode,connected=snap.connected,transport=snap.transport,drive_transport='central-v2-usb' if a.central_v2 else 'canable-slcan',input_age_ms=age,neutral=snap.neutral,healthy=healthy,state=state,reason=reason,epoch=epoch,units=a.units,armed=armed,limiter_percent=limiter.percent,wheel_limit_rpm=round(WHEEL_MAX_RPM*speed_scale))),flush=True);last_print=tick
+                        emit(json.dumps(dict(mode='run' if a.run else 'monitor',control=('blended' if blended_input else 'parallel_steer+spin')+('+odom' if feed else ''),odom_fresh=None if not feed else feed.latest(tick) is not None,yaw_sign=yawfb.status()['effective_sign'] if yawfb else None,drive_mode=last_command_mode if blended_input else drive_mode.mode,connected=snap.connected,transport=snap.transport,drive_transport='central-v2-usb' if a.central_v2 else 'canable-slcan',input_age_ms=age,neutral=snap.neutral,healthy=healthy,state=state,reason=reason,epoch=epoch,units=a.units,armed=armed,limiter_percent=limiter.percent,wheel_limit_rpm=round(WHEEL_MAX_RPM*speed_scale))),flush=True);last_print=tick
                     sleep(max(0,.01-(time.monotonic()-tick)))
                 if auto:
                     if ab_phase != 'done':

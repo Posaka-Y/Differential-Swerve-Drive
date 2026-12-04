@@ -1,5 +1,6 @@
 import ctypes as ct
 import json
+import math
 import runpy
 from contextlib import redirect_stderr
 import collections
@@ -11,11 +12,12 @@ from unittest.mock import patch
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 sys.path.insert(0,str(Path(__file__).parent))
 from canable_rc import Bridge,Link,frame,STATE,SpeedLimiter,WHEEL_MAX_RPM,LINEAR_MAX_MPS,ParallelMapper,ApplyWatch,BufferedSlcanBus,load_alignment,front_posture,spin_headings,spin_reference_rpm,DriveMode,decode_can_health
 from evdev import ecodes
 from dataclasses import replace
-from canable_rc import AutomaticSpinInput, HighSpeedLimiter, StartSteeringAlignment, StraightTravelRamp, TopSpeedRun, check_auto_controller, high_speed_parallel_input, limit_wheel_targets, manual_spin_limit_rpm
+from canable_rc import AutomaticSpinInput, BlendedManualInput, HighSpeedLimiter, StartSteeringAlignment, StraightTravelRamp, TopSpeedRun, check_auto_controller, high_speed_parallel_input, limit_wheel_targets, manual_spin_limit_rpm
 
 
 class RunnerEntryTest(unittest.TestCase):
@@ -64,6 +66,75 @@ class AutomaticSpinInputTest(unittest.TestCase):
    check_auto_controller(neutral, 2, 1)
   with self.assertRaisesRegex(RuntimeError, 'fresh input lost'):
    check_auto_controller(replace(neutral, sample_age_ms=100), 1, 1)
+
+class BlendedManualTest(unittest.TestCase):
+    def test_stick_sweep_keeps_both_components_then_clears_on_release(self):
+        command = BlendedManualInput()
+        stick = SimpleNamespace(right_x=0.0, right_y=-1.0)
+        for _ in range(20):
+            travel, yaw = command.update(stick, True, 30.0, 30.0, .01)
+        self.assertEqual((travel, yaw), (30.0, 0.0))
+        stick.right_x, stick.right_y = .7, -.7
+        travel, yaw = command.update(stick, True, 30.0, 30.0, .01)
+        self.assertEqual(travel, 26.0)
+        self.assertAlmostEqual(yaw, 1.8)
+        self.assertEqual(command.update(stick, False, 30.0, 30.0, .01), (0.0, 0.0))
+        self.assertAlmostEqual(command.update(stick, True, 15.0, 15.0, .01)[0], 4.0)
+        stick.right_x = stick.right_y = 0.0
+        self.assertEqual(command.update(stick, True, 15.0, 15.0, .01), (0.0, 0.0))
+
+    def test_bridge_sweeps_through_curve_without_all_wheels_stopping(self):
+        bridge = Bridge(77)
+        self.addCleanup(bridge.close)
+        bridge.enable_blended()
+        bridge.seed([0.0] * 3)
+        headings = [330.0, 210.0, 90.0]
+        feedback = [0.0] * 6
+
+        phases = [(24.0, 0.0)] * 100
+        phases += [(24.0 * (1 - i / 100), 24.0 * i / 100) for i in range(1, 101)]
+        phases += [(0.0, 24.0)] * 100
+        phases += [(24.0 * i / 100, 24.0 * (1 - i / 100)) for i in range(1, 101)]
+        for i, (travel, yaw) in enumerate(phases):
+            rows = bridge.blended(travel, 0.0, yaw, 30.0, headings, feedback, .01)
+            for angle, rate, accel, wheel in rows:
+                self.assertLessEqual(abs(wheel), 30.0)
+                self.assertLessEqual(abs(rate), 270.01)
+                self.assertLessEqual(abs(accel), 1440.01)
+            if i >= 100:
+                self.assertGreater(max(abs(row[3]) for row in rows), 5.0)
+            if i == 299:
+                for row, tangent in zip(rows, headings):
+                    heading = row[0] + (180 if row[3] < 0 else 0)
+                    self.assertAlmostEqual(math.remainder(heading - tangent, 360), 0.0, delta=.1)
+                    self.assertAlmostEqual(abs(row[3]), 24.0, delta=.1)
+            feedback = [row[0] for row in rows] + [row[3] for row in rows]
+
+        for _ in range(10):
+            rows = bridge.blended(0.0, 0.0, 0.0, 30.0, headings, feedback, .01)
+            feedback = [row[0] for row in rows] + [row[3] for row in rows]
+        self.assertEqual(feedback[3:], [0.0] * 3)
+
+
+    def test_600_rpm_limit_applies_to_spin_and_combined_wheel_vectors(self):
+        bridge = Bridge(77)
+        self.addCleanup(bridge.close)
+        bridge.enable_blended()
+        bridge.seed([0.0] * 3)
+        headings = [330.0, 210.0, 90.0]
+        feedback = [0.0] * 6
+
+        for travel, expected_peak in [(0.0, 600.0), (600.0, 600.0)]:
+            for _ in range(300):
+                rows = bridge.blended(travel, 0.0, 600.0, 600.0, headings, feedback, .01)
+                self.assertLessEqual(max(abs(row[3]) for row in rows), 600.01)
+                feedback = [row[0] for row in rows] + [row[3] for row in rows]
+            self.assertAlmostEqual(max(abs(row[3]) for row in rows), expected_peak, delta=.1)
+            if not travel:
+                for row in rows:
+                    self.assertAlmostEqual(abs(row[3]), 600.0, delta=.1)
+
+
 
 class RcTest(unittest.TestCase):
  def setUp(self):self.b=Bridge(77)

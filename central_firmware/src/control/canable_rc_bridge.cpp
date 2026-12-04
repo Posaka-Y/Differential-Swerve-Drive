@@ -146,31 +146,44 @@ void rc_seed(void *context,const float angles[3]){
     p.moving=false;
     for(int j=0;j<3;++j){reset_steer_trajectory(&p.steer[j],angles[j]);p.destination[j]=angles[j];p.wheel[j]=0;}
 }
-int rc_targets(void *context,float vx,float vy,float omega,const float feedback[6],float dt,float out[12]){
-    auto &p=*static_cast<RcBridge*>(context);ModuleFeedback f[3];
+static int twist_targets(RcBridge &p, const CoordinatorConfig &geometry,
+                         const Twist2d &twist, float wheel_cap, bool account_for_steering,
+                         const float feedback[6], float dt, float out[12]){
+    ModuleFeedback f[3];
     for(int j=0;j<3;++j)f[j]={feedback[j],feedback[j+3],true};
     CoordinatorOutput targets;
-    if(!coordinate_twist(p.config,{vx,vy,omega},{0,0,0},f,&p.coordinator,&targets))return 0;
+    if(!coordinate_twist(geometry,twist,{0,0,0},f,&p.coordinator,&targets))return 0;
     const auto cfg=rc_steer_config();
-    bool zero=std::fabs(vx)+std::fabs(vy)+std::fabs(omega)<.00001f;
+    bool zero=std::fabs(twist.vx_mps)+std::fabs(twist.vy_mps)+std::fabs(twist.omega_rad_per_s)<.00001f;
     float scale=1;
     for(int j=0;j<3;++j){
-        if(!zero)p.destination[j]=targets.modules[j].steer_unwrapped_deg;
-        else if(p.moving){p.destination[j]=p.steer[j].position_unwrapped_deg;reset_steer_trajectory(&p.steer[j],p.destination[j]);}
-        if(!advance_steer_trajectory(cfg,p.destination[j],dt,&p.steer[j]))return 0;
+        if(!zero && !targets.modules[j].held_at_zero_speed)
+            p.destination[j]=targets.modules[j].steer_unwrapped_deg;
+        else if(zero && p.moving){p.destination[j]=p.steer[j].position_unwrapped_deg;reset_steer_trajectory(&p.steer[j],p.destination[j]);}
+        const int steps=static_cast<int>(std::ceil(dt/.005f));
+        for(int k=0;k<steps;++k)
+            if(!advance_steer_trajectory(cfg,p.destination[j],dt/steps,&p.steer[j]))return 0;
         const float s=alignment_scale(p.steer[j].position_unwrapped_deg,feedback[j]);
         if(s<scale)scale=s;
     }
+    float goal[3]={}, common_scale=1.0f;
     for(int j=0;j<3;++j){
         // Project the IK wheel speed onto where the steer reference points now,
         // so a module still rotating toward its destination does not push sideways.
         const float lag=std::remainder(p.destination[j]-p.steer[j].position_unwrapped_deg,360.0f);
         const float along=std::fabs(lag)>=90?0:std::cos(lag*3.14159265f/180);
-        float goal=zero?0:targets.modules[j].wheel_rpm*scale*along;
-        const float max_wheel_rpm=469.0f*32.0f/11.0f;
-        if(goal>max_wheel_rpm)goal=max_wheel_rpm;
-        if(goal<-max_wheel_rpm)goal=-max_wheel_rpm;
-        float delta=goal-p.wheel[j],limit=kWheelAccelRpmPerS*dt;
+        goal[j]=zero?0:targets.modules[j].wheel_rpm*scale*along;
+        float available=wheel_cap;
+        if(account_for_steering){
+            const float steer_motor_rpm=std::fabs(p.steer[j].rate_deg_per_s)/(6.0f*geometry.steer_ratio);
+            const float motor_budget=std::fmax(0.0f,geometry.planned_motor_rpm-steer_motor_rpm);
+            available=std::fmin(available,motor_budget*geometry.drive_ratio);
+        }
+        if(std::fabs(goal[j])>available)
+            common_scale=std::fmin(common_scale,available/std::fabs(goal[j]));
+    }
+    for(int j=0;j<3;++j){
+        float delta=goal[j]*common_scale-p.wheel[j],limit=kWheelAccelRpmPerS*dt;
         p.wheel[j]+=delta>limit?limit:(delta<-limit?-limit:delta);
         out[j*4]=p.steer[j].position_unwrapped_deg;out[j*4+1]=p.steer[j].rate_deg_per_s;
         out[j*4+2]=p.steer[j].accel_deg_per_s2;out[j*4+3]=p.wheel[j];
@@ -178,6 +191,34 @@ int rc_targets(void *context,float vx,float vy,float omega,const float feedback[
     p.moving=!zero;
     return 1;
 }
+int rc_targets(void *context,float vx,float vy,float omega,const float feedback[6],float dt,float out[12]){
+    auto &p=*static_cast<RcBridge*>(context);
+    if(!(dt>0)||dt>.03f)return 0;
+    return twist_targets(p,p.config,{vx,vy,omega},469.0f*32.0f/11.0f,false,feedback,dt,out);
+}
+
+// The manual runner supplies the same calibrated tangent headings as pure spin.
+int rc_blended_targets(void *context,float travel,float angle,float yaw,float wheel_cap,
+                       const float tangents[3],const float feedback[6],float dt,float out[12]){
+    if(!std::isfinite(travel)||!std::isfinite(angle)||!std::isfinite(yaw)||
+       !std::isfinite(wheel_cap)||wheel_cap<0||!(dt>0)||dt>.03f)return 0;
+    auto &p=*static_cast<RcBridge*>(context);
+    auto geometry=p.config;
+    for(int j=0;j<3;++j){
+        if(!std::isfinite(tangents[j])||!std::isfinite(feedback[j])||
+           !std::isfinite(feedback[j+3])||!p.steer[j].initialized)return 0;
+        const float radial=(tangents[j]-90.0f)*kDegToRad;
+        geometry.modules[j].x_m=kProjectModuleRadiusM*std::cos(radial);
+        geometry.modules[j].y_m=kProjectModuleRadiusM*std::sin(radial);
+    }
+    const float rpm_to_mps=2.0f*3.14159265f*kProjectWheelRadiusM/60.0f;
+    const float heading=angle*kDegToRad;
+    return twist_targets(p,geometry,{travel*rpm_to_mps*std::cos(heading),
+                                   travel*rpm_to_mps*std::sin(heading),
+                                   yaw*rpm_to_mps/kProjectModuleRadiusM},
+                         wheel_cap,true,feedback,dt,out);
+}
+
 int rc_parallel_targets(void *context,float wheel,float angle,uint32_t track,uint32_t mask,
                         const float feedback[6],float dt,float out[12]){
     const float tangent[3]={0,0,0};

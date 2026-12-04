@@ -8,13 +8,18 @@ profile=${1:-pi}
 wheel_limit=${2:-30}
 test_mode=${3:-manual}
 drive_tag=$(expected_drive_tag)
-if [[ $# -gt 3 || ( $test_mode != manual && $test_mode != top-speed ) || ( $profile != pi && $profile != rate-ff ) || ! $wheel_limit =~ ^(30|40|60|90|120|180|300|450|600)$ ]]; then
-    echo "Usage: $0 [pi|rate-ff] [30|40|60|90|120|180|300|450|600] [manual|top-speed]" >&2
+if [[ $# -gt 3 || ( $test_mode != manual && $test_mode != top-speed && $test_mode != blended ) || ( $profile != pi && $profile != rate-ff ) || ! $wheel_limit =~ ^(30|40|60|90|120|180|300|450|600)$ ]]; then
+    echo "Usage: $0 [pi|rate-ff] [30|40|60|90|120|180|300|450|600] [manual|top-speed|blended]" >&2
     exit 2
 fi
 
 mode_args=()
 if [[ $test_mode == top-speed ]]; then mode_args=(--manual-top-speed); fi
+if [[ $test_mode == blended ]]; then
+    cmake -S central_firmware -B central_firmware/build/canable-rc
+    cmake --build central_firmware/build/canable-rc --target canable_rc_bridge
+    mode_args=(--manual-blended)
+fi
 
 mkdir -p .local/manual-rc
 run_dir=$(mktemp -d ".local/manual-rc/$(date +%Y%m%d-%H%M%S)-XXXXXX")
