@@ -132,8 +132,10 @@ class MapOriginReturn(MapPointTrial):
                 raise ValueError("Remaining survey route is not clear on the map")
         elif self.via is not None:
             yaw = math.remainder(observed.pose[2], math.tau)
-            if distance > .075 or abs(yaw) > math.radians(3.5):
-                raise ValueError("Round-trip start must be within 75 mm and 3.5 degrees of the origin")
+            start_radius_m = .10 if self.survey_meters is not None else .075
+            if distance > start_radius_m or abs(yaw) > math.radians(3.5):
+                raise ValueError(f"Survey or round-trip start must be within {start_radius_m * 1000:g} mm "
+                                 "and 3.5 degrees of the origin")
             if tuple(report.get("via", ())) != self.via or not report["via_clear"]:
                 raise ValueError("The outbound leg is not clear")
         elif self.return_resume:
