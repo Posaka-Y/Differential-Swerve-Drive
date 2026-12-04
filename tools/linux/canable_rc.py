@@ -837,7 +837,7 @@ def main(*, central_v2_default=False):
     p.add_argument('--map-origin-return', action='store_true', help='Supervised return to map origin and initial yaw')
     p.add_argument('--map-roundtrip-via', type=float, nargs=2, metavar=('X', 'Y'),
                    help='Outbound point for a single map round trip to the origin')
-    p.add_argument('--map-survey-meters', type=int, choices=(2, 3, 4),
+    p.add_argument('--map-survey-meters', type=int, choices=(1, 2, 3, 4),
                    help='Collect one complete turn per meter along map +X, then stop at the last station')
     p.add_argument('--map-survey-resume', type=int, help='Resume the remaining turn at a stopped survey station')
     p.add_argument('--map-return-resume', action='store_true', help='Resume direct return from the surveyed corridor at up to 12 rpm')
