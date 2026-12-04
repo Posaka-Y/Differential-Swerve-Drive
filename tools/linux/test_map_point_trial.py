@@ -27,4 +27,4 @@ class MapPointTrialTest(unittest.TestCase):
         self.assertFalse(trial.apply(10.01, snapshot, True, False, pose).right_y)
         self.assertLess(trial.apply(10.02, snapshot, True, True, pose).right_y, 0)
         with self.assertRaisesRegex(RuntimeError, 'corridor lost'):
-            trial.apply(10.2, snapshot, True, True, pose)
+            trial.apply(10.3, snapshot, True, True, pose)

@@ -32,8 +32,8 @@ class MapPointTrial:
         if report is None or pose is None:
             return None
         if (tuple(report["goal"]) != self.goal_xy or tuple(report["generation"]) != pose.generation
-                or not report["clear"] or not 0 <= tick - report["match_at"] < .18
-                or not -.015 <= pose.received_s - report["odom_at"] < .18):
+                or not report["clear"] or not 0 <= tick - report["match_at"] < .25
+                or not -.015 <= pose.received_s - report["odom_at"] < .25):
             return None
         x, y, yaw = report["pose"]
         odom_x, odom_y, odom_yaw = report["odom_pose"]

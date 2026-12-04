@@ -125,13 +125,13 @@ def main():
     args = parser.parse_args()
     monitor = PointMonitor(args.map, args.seed, args.goal, args.clearance)
     last_scan = last_log = 0.
+    pending = None
     with (bind(args.odom_port) as odom, bind(args.scan_port) as scan,
           socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender, selectors.DefaultSelector() as sel):
         sel.register(odom, selectors.EVENT_READ)
         sel.register(scan, selectors.EVENT_READ)
         while True:
-            packets = []
-            for key, _ in sel.select(.2):
+            for key, _ in sel.select(.025):
                 for _ in range(100):
                     try:
                         packet = json.loads(key.fileobj.recv(16384))
@@ -139,16 +139,18 @@ def main():
                         break
                     if key.fileobj is odom:
                         monitor.add_odom(packet["odom_rec"])
-                    else:
-                        packets.append(packet)
-            if not packets:
+                    elif pending is None and packet["t"] - last_scan >= .036:
+                        pending = packet
+            if pending is None or not monitor.samples:
                 continue
-            packet = packets[-1]
-            if packet["t"] - last_scan < .036:
-                continue
-            last_scan = packet["t"]
             now = time.monotonic()
-            result = monitor.scan(packet, now)
+            stamp = pending["t"]
+            # Keep this scan until odometry brackets the end of the sweep.
+            if monitor.samples[-1][0] < stamp and now - stamp < .08:
+                continue
+            last_scan = stamp
+            result = monitor.scan(pending, now)
+            pending = None
             if result is not None:
                 sender.sendto(json.dumps(result).encode(), ("127.0.0.1", args.output_port))
                 if now - last_log >= .5:
