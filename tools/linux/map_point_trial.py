@@ -101,11 +101,13 @@ class MapPointTrial:
 
 
 class MapOriginReturn(MapPointTrial):
-    def __init__(self, port, goal, rpm, *, via=None):
+    def __init__(self, port, goal, rpm, *, via=None, survey_meters=None):
         super().__init__(port, goal, rpm)
         self.drive_mode = "parallel"
         self.mission = None
-        self.via = None if via is None else tuple(via)
+        self.survey_meters = survey_meters
+        self.station = 1
+        self.via = (float(survey_meters), 0.) if survey_meters is not None else None if via is None else tuple(via)
         self.outbound = self.via is not None
 
     def require_start(self, tick, pose):
@@ -142,7 +144,10 @@ class MapOriginReturn(MapPointTrial):
             return neutral
         if self.mission is None:
             self.require_start(tick, pose)
-            if self.outbound:
+            if self.survey_meters is not None:
+                self.mission = OriginReturn(observed.pose, (1., 0.), 0., tick, self.cap_mps, survey_turn=True)
+                self.event("map_survey_started", pose=observed.pose, end=self.via)
+            elif self.outbound:
                 return_yaw = math.atan2(self.goal_xy[1] - self.via[1], self.goal_xy[0] - self.via[0])
                 self.mission = OriginReturn(observed.pose, self.via, return_yaw, tick, self.cap_mps)
                 self.event("map_roundtrip_started", pose=observed.pose, via=self.via, goal=self.goal_xy)
@@ -158,8 +163,18 @@ class MapOriginReturn(MapPointTrial):
         self.drive_mode = demand.mode
         if self.mission.phase != before:
             self.event("origin_return_phase", phase=self.mission.phase, pose=observed.pose,
-                       leg="out" if self.outbound else "return")
+                       leg="out" if self.outbound else "return",
+                       station=self.station if self.survey_meters is not None else None)
         if self.mission.phase == "done":
+            if self.survey_meters is not None:
+                self.event("map_survey_station", station=self.station, pose=observed.pose)
+                if self.station == self.survey_meters:
+                    self.event("point_goal_end", reason="survey_complete", pose=observed.pose, goal=self.via)
+                    return "done"
+                self.station += 1
+                self.mission = OriginReturn(observed.pose, (float(self.station), 0.), 0., tick,
+                                            self.cap_mps, survey_turn=True)
+                return neutral
             if self.outbound:
                 self.outbound = False
                 self.mission = OriginReturn(observed.pose, self.goal_xy, 0., tick, self.cap_mps)

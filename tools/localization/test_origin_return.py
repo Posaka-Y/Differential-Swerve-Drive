@@ -39,3 +39,20 @@ class OriginReturnTest(unittest.TestCase):
         runner.advance("travel", 2.)
         with self.assertRaisesRegex(RuntimeError, "route blocked"):
             runner.update(3., pose(3., 0., math.pi), False, route_clear=False, turn_clear=True)
+
+    def test_survey_turn_needs_a_complete_revolution(self):
+        runner = OriginReturn((0., 0., 0.), (1., 0.), 0., 0., .065, survey_turn=True)
+
+        def step(t, position):
+            return runner.update(t, position, True, route_clear=True, turn_clear=True)
+
+        step(0., pose(0., 0., 0.))
+        step(.6, pose(0., 0., 0.))
+        step(16., pose(.98, 0., 0.))
+        step(16.6, pose(.98, 0., 0.))
+        self.assertEqual(runner.phase, "face_origin")
+        self.assertGreater(step(17., pose(.98, 0., 0.)).fraction, 0.)
+        self.assertGreater(step(27., pose(.98, 0., math.pi)).fraction, 0.)
+        self.assertEqual(step(41., pose(.98, 0., math.tau)).fraction, 0.)
+        step(41.6, pose(.98, 0., math.tau))
+        self.assertEqual(runner.phase, "done")

@@ -13,7 +13,7 @@ class Demand:
 class OriginReturn:
     """The powered adapter supplies fresh guarded observations and wheel standstill."""
 
-    def __init__(self, start, goal, yaw, tick, cap_mps):
+    def __init__(self, start, goal, yaw, tick, cap_mps, *, survey_turn=False):
         self.start = start[:2]
         self.goal = goal
         self.finish_yaw = yaw
@@ -22,6 +22,8 @@ class OriginReturn:
         self.since = tick
         self.stable_since = None
         self.turn_center = start[:2]
+        self.survey_turn = survey_turn
+        self.full_turn_target = None
         self.travel_heading = math.atan2(goal[1] - start[1], goal[0] - start[0])
 
     @property
@@ -35,7 +37,7 @@ class OriginReturn:
         vx, vy, omega = observation.twist
         speed = math.hypot(vx, vy)
         stopped = wheels_stopped and speed < .007 and abs(omega) < math.radians(2)
-        if speed > .10 or abs(omega) > math.radians(30):
+        if speed > (.14 if self.survey_turn else .10) or abs(omega) > math.radians(30):
             raise RuntimeError("Return motion exceeded the low-speed envelope")
         if tick - self.since > (150 if self.phase == "travel" else 55):
             raise RuntimeError(f"Return timed out during {self.phase}")
@@ -53,6 +55,8 @@ class OriginReturn:
                 if self.settled(tick, stopped):
                     self.advance("face_origin", tick)
                     self.turn_center = (x, y)
+                    if self.survey_turn:
+                        self.full_turn_target = yaw + math.tau + math.remainder(self.finish_yaw - yaw, math.tau)
                 return Demand("parallel")
             self.stable_since = None
             bearing_error = math.remainder(math.atan2(dy, dx) - yaw, math.tau)
@@ -66,7 +70,8 @@ class OriginReturn:
         if not turn_clear or math.dist((x, y), self.turn_center) > .07:
             raise RuntimeError("Return rotation clearance or position bound lost")
         target = self.travel_heading if self.phase == "face_route" else self.finish_yaw
-        error = math.remainder(target - yaw, math.tau)
+        error = (self.full_turn_target - yaw if self.full_turn_target is not None
+                 else math.remainder(target - yaw, math.tau))
         predicted = error - .22 * omega
         if abs(error) <= math.radians(2.5) or (
                 error * predicted <= 0 and abs(error) < math.radians(8)):
