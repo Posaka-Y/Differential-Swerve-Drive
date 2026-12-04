@@ -25,6 +25,9 @@ class OriginReturn:
         self.stable_since = None
         self.turn_center = start[:2]
         self.survey_turn = survey_turn
+        self.travel_fraction = 0.
+        self.travel_speed = 0.
+        self.travel_tick = tick
         self.full_turn_target = None
         self.odom_turn_center = None
         self.travel_heading = math.atan2(goal[1] - start[1], goal[0] - start[0])
@@ -79,7 +82,16 @@ class OriginReturn:
             steer = max(-16., min(16., math.degrees(bearing_error)))
             if abs(steer) < 1.5:
                 steer = 0.
-            return Demand("parallel", min(1., .85 * distance / self.cap_mps), steer)
+            fraction = min(1., .85 * distance / self.cap_mps)
+            if not self.survey_turn and self.cap_mps > .10:
+                dt = tick - self.travel_tick
+                self.travel_tick = tick
+                self.travel_speed += (speed - self.travel_speed) * (1 - math.exp(-dt / .15))
+                # Leave room for F405 speed fluctuations below the independent stop threshold.
+                cruise_fraction = max(0., 1. - 22. * max(0., self.travel_speed - self.cap_mps))
+                fraction = min(fraction, cruise_fraction, self.travel_fraction + .33 * dt)
+                self.travel_fraction = fraction
+            return Demand("parallel", fraction, steer)
 
         if not turn_clear:
             raise RuntimeError("Rotation clearance lost")
@@ -116,5 +128,6 @@ class OriginReturn:
 
     def advance(self, phase, tick):
         self.phase = phase
+        self.travel_tick = tick
         self.since = tick
         self.stable_since = None

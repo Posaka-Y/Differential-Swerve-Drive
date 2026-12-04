@@ -49,9 +49,11 @@ class OriginReturnTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "low-speed envelope"):
             step(1., pose(3.9, 0., math.pi, .11))
         runner.advance("travel", 2.)
-        self.assertEqual(step(3., pose(3.8, 0., math.pi, .11)).fraction, 1.)
+        self.assertAlmostEqual(step(2.3, pose(3.9, 0., math.pi)).fraction, .099)
+        self.assertEqual(step(5.5, pose(3.8, 0., math.pi, .10)).fraction, 1.)
+        self.assertLess(step(5.9, pose(3.76, 0., math.pi, .12)).fraction, .75)
         with self.assertRaisesRegex(RuntimeError, "low-speed envelope"):
-            step(4., pose(3.6, 0., math.pi, .15))
+            step(6., pose(3.6, 0., math.pi, .15))
 
     def test_survey_turn_needs_a_complete_revolution(self):
         runner = OriginReturn((0., 0., 0.), (1., 0.), 0., 0., .065, survey_turn=True)
