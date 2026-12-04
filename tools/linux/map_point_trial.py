@@ -106,7 +106,7 @@ class MapPointTrial:
 
 class MapOriginReturn(MapPointTrial):
     def __init__(self, port, goal, rpm, *, via=None, survey_meters=None, survey_resume=None,
-                 turn_rpm=None, return_resume=False, home_approach=False):
+                 turn_rpm=None, return_resume=False, home_approach=False, turn_only_deg=None):
         super().__init__(port, goal, rpm)
         self.drive_mode = "parallel"
         self.mission = None
@@ -114,6 +114,7 @@ class MapOriginReturn(MapPointTrial):
         self.survey_resume = survey_resume
         self.return_resume = return_resume
         self.home_approach = home_approach
+        self.turn_only_deg = turn_only_deg
         self.wheel_rpm = rpm
         self.turn_rpm = rpm if turn_rpm is None else turn_rpm
         self.station = survey_resume or 1
@@ -123,9 +124,12 @@ class MapOriginReturn(MapPointTrial):
     def require_start(self, tick, pose):
         observed = self.observe(tick, pose, require_path=False)
         report = self.map_report
-        if (observed is None or not report["turn_clear"]
-                or report["map_clearance_m"] < .41):
-            raise ValueError("Fresh map pose, rotation clearance and full return route required")
+        if observed is None or not report["turn_clear"]:
+            raise ValueError("Fresh map pose and rotation clearance required")
+        if self.turn_only_deg is not None:
+            return observed
+        if report["map_clearance_m"] < .41:
+            raise ValueError("Full return route required")
         distance = math.dist(observed.pose[:2], self.goal_xy)
         if self.survey_resume is not None:
             heading = abs(math.remainder(observed.pose[2], math.tau))
@@ -174,7 +178,12 @@ class MapOriginReturn(MapPointTrial):
         odom_xy = (pose.x_mm / 1000, pose.y_mm / 1000)
         if self.mission is None:
             self.require_start(tick, pose)
-            if self.survey_meters is not None:
+            if self.turn_only_deg is not None:
+                target_yaw = observed.pose[2] + math.radians(self.turn_only_deg)
+                self.mission = OriginReturn(observed.pose, observed.pose[:2], target_yaw, tick, self.cap_mps)
+                self.mission.advance("face_origin", tick)
+                self.event("stationary_turn_started", pose=observed.pose, turn_deg=self.turn_only_deg)
+            elif self.survey_meters is not None:
                 self.mission = OriginReturn(observed.pose, (float(self.station), 0.), 0., tick,
                                             self.cap_mps, survey_turn=True)
                 if self.survey_resume is not None:
@@ -208,6 +217,10 @@ class MapOriginReturn(MapPointTrial):
                        leg="out" if self.outbound else "return",
                        station=self.station if self.survey_meters is not None else None)
         if self.mission.phase == "done":
+            if self.turn_only_deg is not None:
+                self.event("point_goal_end", reason="stationary_turn_complete", pose=observed.pose,
+                           goal=self.mission.goal)
+                return "done"
             if self.survey_meters is not None:
                 self.event("map_survey_station", station=self.station, pose=observed.pose)
                 if self.station == self.survey_meters:

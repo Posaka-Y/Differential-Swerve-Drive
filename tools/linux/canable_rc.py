@@ -840,6 +840,8 @@ def main(*, central_v2_default=False):
     p.add_argument('--map-survey-meters', type=int, choices=(1, 2, 3, 4),
                    help='Collect one complete turn per meter along map +X, then stop at the last station')
     p.add_argument('--map-survey-resume', type=int, help='Resume the remaining turn at a stopped survey station')
+    p.add_argument('--map-turn-deg', type=int, choices=(-90, 90),
+                   help='Rotate in place under the map and LiDAR clearance checks')
     p.add_argument('--map-home-approach', action='store_true', help='Approach the visible home landmark from the 1 m station')
     p.add_argument('--map-return-resume', action='store_true', help='Resume direct return from the surveyed corridor at up to 12 rpm')
     p.add_argument('--map-return-turn-rpm', type=float, help='Separate wheel limit during direct origin-return turns')
@@ -936,6 +938,10 @@ def main(*, central_v2_default=False):
     if a.map_survey_turn_rpm is not None and (a.map_survey_meters is None
             or not 1 <= a.map_survey_turn_rpm <= min(20, a.central_v2_wheel_rpm)):
         p.error('Survey rotation wheel limit must fit the session cap and be within 1–20 rpm')
+    if a.map_turn_deg is not None and (not a.map_origin_return or a.map_survey_meters is not None
+            or a.map_roundtrip_via is not None or a.map_return_resume or a.map_home_approach
+            or a.map_return_turn_rpm is not None or a.central_v2_wheel_rpm > 12):
+        p.error('A stationary map turn must run by itself at up to 12 rpm')
     if a.map_home_approach and (not a.map_origin_return or a.map_survey_meters is not None
             or a.map_roundtrip_via is not None or a.map_return_resume
             or a.map_point_goal is None or a.map_point_goal[1] != 0
@@ -971,7 +977,8 @@ def main(*, central_v2_default=False):
         trial_type = MapOriginReturn if a.map_origin_return else MapPointTrial
         trial_options = (dict(via=a.map_roundtrip_via, survey_meters=a.map_survey_meters,
                               survey_resume=a.map_survey_resume, turn_rpm=map_turn_rpm,
-                              return_resume=a.map_return_resume, home_approach=a.map_home_approach)
+                              return_resume=a.map_return_resume, home_approach=a.map_home_approach,
+                              turn_only_deg=a.map_turn_deg)
                          if a.map_origin_return else {})
         point_trial = trial_type(a.map_point_port, a.map_point_goal, a.central_v2_wheel_rpm, **trial_options)
     if (roundtrip or manual) and a.seconds != 0:
