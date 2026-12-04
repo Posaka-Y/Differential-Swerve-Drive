@@ -5283,3 +5283,4 @@ UbuntuでPython 203件、うち診断・停止関連53件は最適化モード�
 
 - 正面合わせ、1 m地点へ前進、180°折返し、始点帰還、最終方位合わせを一つの現地Optionsで起動するモードを追加。初期姿勢を固定しF405で短距離の姿勢を更新、LiDARと既存地図の通過条件を併用。直進30 rpm・旋回12 rpm。Linux 208件と関連19件が通過。
 - 正面合わせ14.5秒、往路12.6秒、折返し26.7秒。折返し位置X=0.964 m。帰路を向くと、コの字の奥の壁がX約−0.332 m、始点までの最小余裕0.324 mで、0.41 mを下回ったため復路発進前に停止。中央idle・motor_en=0確認。LiDAR 2,445走査。生ログは `tmp/u-shape-roundtrip/real-gKbsg0/` とmini PCの `.local/u-shape-roundtrip-run-gKbsg0/`。
+- 奥の壁を後ろに移した後、静止LiDARの連続8走査で始点までの最小余裕0.465 mを確認。1 m地点から12 rpm上限で始点へ帰還し、直進23.5秒、最後の旋回25.1秒で完了。F405基準の始点差28.4 mm、正面との差+2.20°。中央idle・motor_en=0を読戻し、停止後F405の並進速度0を確認。復路ログは `tmp/u-shape-roundtrip/return-aKFoNb/` とmini PCの `.local/u-shape-roundtrip-return-run-aKFoNb/`。配置変更後の復路を単独で再開した。
