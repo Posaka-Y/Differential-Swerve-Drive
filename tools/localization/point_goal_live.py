@@ -12,6 +12,7 @@ import time
 import numpy as np
 
 from .home_landmark import HomeLandmark
+from .lidar_clearance import IMMEDIATE_MARGIN_M, ClusteredClearance, point_segment_distances
 from .origin_return import ORIGIN_RETURN_MAX_DISTANCE_M
 from .point_goal_map import GoalMap
 from .scan_map import (Odometry, ScanModel, compose, icp, key_poses, load_map,
@@ -26,7 +27,8 @@ def bind(port):
 
 
 class PointMonitor:
-    def __init__(self, map_path, seed, goal, clearance, *, origin_return=False, via=None, home=None, fixed_odom_anchor=False):
+    def __init__(self, map_path, seed, goal, clearance, *, origin_return=False, via=None, home=None,
+                 fixed_odom_anchor=False, clustered_clearance=False):
         self.grid = GoalMap(map_path)
         self.goal = np.array(goal)
         self.via = None if via is None else np.array(via)
@@ -45,6 +47,7 @@ class PointMonitor:
         self.tile_key = None
         self.tile = None
         self.clearance = clearance
+        self.clustered_clearance = ClusteredClearance(clearance) if clustered_clearance else None
         self.samples = deque(maxlen=80)
         self.generation = None
         self.map_T_odom = None
@@ -57,13 +60,13 @@ class PointMonitor:
         if self.generation is not None and self.generation != gen:
             raise RuntimeError("F405 generation changed")
         if value["validity"] & 63 != 63 or not value["flags"] & 2:
-            self.samples.clear()
+            self.invalidate_odom()
             return
         pose = np.array((value["x_mm"] / 1000, value["y_mm"] / 1000,
                          math.radians(value["yaw_deg"])))
         twist = (value["vx_mps"], value["vy_mps"], math.radians(value["yaw_degps"]))
         if not all(map(math.isfinite, (stamp, *pose, *twist))):
-            self.samples.clear()
+            self.invalidate_odom()
             return
         if self.samples and stamp <= self.samples[-1][0]:
             return
@@ -71,6 +74,11 @@ class PointMonitor:
         if self.map_T_odom is None:
             self.map_T_odom = compose(self.seed, relative(pose, np.zeros(3)))
         self.samples.append((stamp, pose, twist))
+
+    def invalidate_odom(self):
+        self.samples.clear()
+        if self.clustered_clearance is not None:
+            self.clustered_clearance.reset()
 
     def scan(self, scan, now):
         stamp = scan["t"]
@@ -125,11 +133,25 @@ class PointMonitor:
         else:
             safe_map = self.grid.segment_clearance(current[:2], self.goal)
         turn_map = self.grid.segment_clearance(current[:2], current[:2])
-        obstacle = points[view & (ranges >= .08)]
-        if not len(obstacle):
+        beams = np.flatnonzero(view & (ranges >= .08))
+        if not len(beams):
+            if self.clustered_clearance is not None:
+                self.clustered_clearance.reset()
             return None
-        safe_scan = scan_clearance(obstacle, corrected, self.goal)
-        turn_scan = float(np.min(np.linalg.norm(obstacle, axis=1)))
+        obstacle = points[beams]
+        clustered = None
+        if self.clustered_clearance is not None:
+            clustered = self.clustered_clearance.update(stamp, obstacle, beams, prior)
+
+        def clearance_to(pose, goal):
+            target = rotate(goal - pose[:2], -pose[2])
+            if clustered is not None:
+                return clustered.distances(target)
+            distance = float(point_segment_distances(obstacle, np.zeros(2), target).min())
+            return distance, distance
+
+        safe_scan, raw_scan = clearance_to(corrected, self.goal)
+        turn_scan, raw_turn = clearance_to(corrected, corrected[:2])
         home_status = {}
         if self.home is not None:
             home_pose = self.home.match(points[point_range], corrected)
@@ -148,15 +170,18 @@ class PointMonitor:
             if self.home_matches >= 5 and stamp - self.home_match_at < .25:
                 home_status = dict(home_pose=compose(self.home_T_odom, poses[-1]).tolist(),
                                    home_matches=self.home_matches)
-                safe_scan = min(safe_scan, scan_clearance(
-                    obstacle, compose(self.home_T_odom, prior), self.goal))
+                home_scan, raw_home = clearance_to(compose(self.home_T_odom, prior), self.goal)
+                safe_scan, raw_scan = min(safe_scan, home_scan), min(raw_scan, raw_home)
+        raw_status = {} if clustered is None else dict(scan_clearance_raw_m=raw_scan, turn_scan_raw_m=raw_turn)
         via_status = {}
         if self.via is not None:
             via_map = self.grid.segment_clearance(current[:2], self.via, distance_limit=4.0)
-            via_scan = scan_clearance(obstacle, corrected, self.via)
+            via_scan, raw_via = clearance_to(corrected, self.via)
+            if clustered is not None:
+                raw_status["via_scan_raw_m"] = raw_via
             via_status = dict(via=self.via.tolist(), via_clear=min(via_map, via_scan) >= self.clearance,
                               via_map_m=via_map, via_scan_m=via_scan)
-        return dict(**via_status, **home_status, pose=current.tolist(), odom_pose=poses[-1].tolist(),
+        return dict(**via_status, **home_status, **raw_status, pose=current.tolist(), odom_pose=poses[-1].tolist(),
                     turn_clear=min(turn_map, turn_scan) >= self.clearance,
                     turn_map_m=turn_map, turn_scan_m=turn_scan,
                     twist=self.samples[-1][2], odom_at=stamps[-1],
@@ -168,9 +193,7 @@ class PointMonitor:
 def scan_clearance(obstacle, corrected, goal):
     """Shortest LiDAR return distance to the centerline in the scan frame."""
     target = rotate(goal - corrected[:2], -corrected[2])
-    distance_squared = float(target @ target)
-    closest = np.clip(obstacle @ target / max(distance_squared, 1e-9), 0, 1)
-    return float(np.min(np.linalg.norm(obstacle - closest[:, None] * target, axis=1)))
+    return float(point_segment_distances(obstacle, np.zeros(2), target).min())
 
 
 def main():
@@ -185,6 +208,8 @@ def main():
     parser.add_argument("--origin-return", action="store_true")
     parser.add_argument("--via", nargs=2, type=float, metavar=("X", "Y"))
     parser.add_argument("--home-landmark", type=Path)
+    parser.add_argument("--clustered-clearance", action="store_true",
+                        help="Validate isolated LiDAR returns by beam geometry and consecutive scans")
     parser.add_argument("--fixed-odom-anchor", "--stationary-turn", action="store_true",
                         help="Keep the surveyed initial pose and track subsequent motion with F405")
     args = parser.parse_args()
@@ -193,10 +218,13 @@ def main():
     if args.fixed_odom_anchor and (not args.origin_return or args.via not in (None, [1., 0.])
                                   or args.home_landmark):
         parser.error("--fixed-odom-anchor requires a stationary turn or a 1 m round trip")
+    if args.clustered_clearance and (not math.isfinite(args.clearance)
+                                     or args.clearance <= IMMEDIATE_MARGIN_M):
+        parser.error(f"--clustered-clearance requires a finite clearance greater than {IMMEDIATE_MARGIN_M:g} m")
     home = HomeLandmark(**json.loads(args.home_landmark.read_text())) if args.home_landmark else None
     monitor = PointMonitor(args.map, args.seed, args.goal, args.clearance,
                            origin_return=args.origin_return, via=args.via, home=home,
-                           fixed_odom_anchor=args.fixed_odom_anchor)
+                           fixed_odom_anchor=args.fixed_odom_anchor, clustered_clearance=args.clustered_clearance)
     last_scan = last_log = 0.
     pending = None
     with (bind(args.odom_port) as odom, bind(args.scan_port) as scan,
