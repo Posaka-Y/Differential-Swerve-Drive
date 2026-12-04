@@ -11,6 +11,7 @@ import time
 
 import numpy as np
 
+from .origin_return import ORIGIN_RETURN_MAX_DISTANCE_M
 from .point_goal_map import GoalMap
 from .scan_map import (Odometry, ScanModel, compose, icp, key_poses, load_map,
                        neighbor_keys, read_metadata, relative, rotate, tile_cache)
@@ -111,7 +112,7 @@ class PointMonitor:
         self.map_T_odom = compose(corrected, relative(prior, np.zeros(3)))
         current = compose(self.map_T_odom, poses[-1])
         if self.origin_return:
-            safe_map = self.grid.segment_clearance(current[:2], self.goal, distance_limit=4.0)
+            safe_map = self.grid.segment_clearance(current[:2], self.goal, distance_limit=ORIGIN_RETURN_MAX_DISTANCE_M)
         else:
             safe_map = self.grid.segment_clearance(current[:2], self.goal)
         turn_map = self.grid.segment_clearance(current[:2], current[:2])

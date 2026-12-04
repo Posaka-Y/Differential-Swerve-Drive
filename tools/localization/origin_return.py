@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 import math
 
+ORIGIN_RETURN_MAX_DISTANCE_M = 4.2
+
 
 @dataclass(frozen=True)
 class Demand:

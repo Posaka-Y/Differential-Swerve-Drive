@@ -4,6 +4,7 @@ import json
 import math
 import socket
 
+from tools.localization.origin_return import ORIGIN_RETURN_MAX_DISTANCE_M, OriginReturn
 from tools.localization.point_goal import Observation, PointGoal
 
 
@@ -131,13 +132,11 @@ class MapOriginReturn(MapPointTrial):
                 raise ValueError("Round-trip start must be within 75 mm and 3.5 degrees of the origin")
             if tuple(report.get("via", ())) != self.via or not report["via_clear"]:
                 raise ValueError("The outbound leg is not clear")
-        elif not 3.0 <= distance <= 3.6:
+        elif not 3.0 <= distance <= ORIGIN_RETURN_MAX_DISTANCE_M:
             raise ValueError("Start outside the surveyed origin-return section")
         return observed
 
     def apply(self, tick, real, armed, aligned, pose, *, wheels_stopped):
-        from tools.localization.origin_return import OriginReturn
-
         if real.deadman or not real.neutral:
             raise RuntimeError("Operator took over the origin return")
         observed = self.observe(tick, pose, require_path=False)
