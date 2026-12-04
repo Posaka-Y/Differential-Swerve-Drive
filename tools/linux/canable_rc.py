@@ -839,6 +839,7 @@ def main(*, central_v2_default=False):
                    help='Outbound point for a single map round trip to the origin')
     p.add_argument('--map-survey-meters', type=int, choices=(2, 3, 4),
                    help='Collect one complete turn per meter along map +X, then stop at the last station')
+    p.add_argument('--map-survey-resume', type=int, help='Resume the remaining turn at a stopped survey station')
     a=p.parse_args()
     if a.odom_counts and not a.central_v2:
         p.error('--odom-counts requires --central-v2')
@@ -925,6 +926,9 @@ def main(*, central_v2_default=False):
     point_trial = None
     if a.map_survey_meters is not None and (not a.map_origin_return or a.map_roundtrip_via is not None):
         p.error('Map survey requires origin return mode without a round-trip point')
+    if a.map_survey_resume is not None and (a.map_survey_meters is None
+            or not 1 <= a.map_survey_resume <= a.map_survey_meters):
+        p.error('Survey resume requires a station within the specified survey')
     point_cap = 20 if a.map_survey_meters is not None else 12
     if a.map_roundtrip_via is not None and (not a.map_origin_return
             or not 2.7 <= math.hypot(*a.map_roundtrip_via) <= 3.5):
@@ -939,7 +943,8 @@ def main(*, central_v2_default=False):
         if a.map_origin_return and a.map_point_goal != [0., 0.]:
             p.error('Origin return is bound to map (0, 0, 0 degrees)')
         trial_type = MapOriginReturn if a.map_origin_return else MapPointTrial
-        trial_options = {'via': a.map_roundtrip_via, 'survey_meters': a.map_survey_meters} if a.map_origin_return else {}
+        trial_options = (dict(via=a.map_roundtrip_via, survey_meters=a.map_survey_meters,
+                              survey_resume=a.map_survey_resume) if a.map_origin_return else {})
         point_trial = trial_type(a.map_point_port, a.map_point_goal, a.central_v2_wheel_rpm, **trial_options)
     if (roundtrip or manual) and a.seconds != 0:
         p.error('Operator-controlled power sessions omit --seconds')

@@ -24,13 +24,21 @@ class OriginReturn:
         self.turn_center = start[:2]
         self.survey_turn = survey_turn
         self.full_turn_target = None
+        self.odom_turn_center = None
         self.travel_heading = math.atan2(goal[1] - start[1], goal[0] - start[0])
 
     @property
     def mode(self):
         return "parallel" if self.phase == "travel" else "spin"
 
-    def update(self, tick, observation, wheels_stopped, *, route_clear, turn_clear):
+    def resume_survey_turn(self, pose, odom_position, tick):
+        """Resume the remaining positive rotation after an explicit stopped restart."""
+        self.advance("face_origin", tick)
+        self.turn_center = pose[:2]
+        self.odom_turn_center = odom_position
+        self.full_turn_target = pose[2] + (self.finish_yaw - pose[2]) % math.tau
+
+    def update(self, tick, observation, wheels_stopped, *, route_clear, turn_clear, odom_position=None):
         if self.phase == "done":
             return Demand("spin")
         x, y, yaw = observation.pose
@@ -56,6 +64,7 @@ class OriginReturn:
                     self.advance("face_origin", tick)
                     self.turn_center = (x, y)
                     if self.survey_turn:
+                        self.odom_turn_center = odom_position
                         self.full_turn_target = yaw + math.tau + math.remainder(self.finish_yaw - yaw, math.tau)
                 return Demand("parallel")
             self.stable_since = None
@@ -67,8 +76,16 @@ class OriginReturn:
                 steer = 0.
             return Demand("parallel", min(1., .85 * distance / self.cap_mps), steer)
 
-        if not turn_clear or math.dist((x, y), self.turn_center) > .07:
-            raise RuntimeError("Return rotation clearance or position bound lost")
+        if not turn_clear:
+            raise RuntimeError("Rotation clearance lost")
+        map_shift = math.dist((x, y), self.turn_center)
+        if self.survey_turn and self.full_turn_target is not None and self.odom_turn_center is not None:
+            if odom_position is None or math.dist(odom_position, self.odom_turn_center) > .07:
+                raise RuntimeError("Survey rotation drift exceeded the F405 bound")
+            if map_shift > .13:
+                raise RuntimeError("Survey localization shifted beyond the rotation envelope")
+        elif map_shift > .07:
+            raise RuntimeError("Return rotation position bound lost")
         target = self.travel_heading if self.phase == "face_route" else self.finish_yaw
         error = (self.full_turn_target - yaw if self.full_turn_target is not None
                  else math.remainder(target - yaw, math.tau))
@@ -76,8 +93,8 @@ class OriginReturn:
         if abs(error) <= math.radians(2.5) or (
                 error * predicted <= 0 and abs(error) < math.radians(8)):
             if self.settled(tick, stopped):
-                if self.phase == "face_origin" and distance > .075:
-                    raise RuntimeError("Origin alignment moved away from the target")
+                if self.phase == "face_origin" and distance > (.13 if self.survey_turn else .075):
+                    raise RuntimeError("Alignment moved away from the target")
                 self.advance("travel" if self.phase == "face_route" else "done", tick)
             return Demand("spin")
         self.stable_since = None

@@ -101,12 +101,13 @@ class MapPointTrial:
 
 
 class MapOriginReturn(MapPointTrial):
-    def __init__(self, port, goal, rpm, *, via=None, survey_meters=None):
+    def __init__(self, port, goal, rpm, *, via=None, survey_meters=None, survey_resume=None):
         super().__init__(port, goal, rpm)
         self.drive_mode = "parallel"
         self.mission = None
         self.survey_meters = survey_meters
-        self.station = 1
+        self.survey_resume = survey_resume
+        self.station = survey_resume or 1
         self.via = (float(survey_meters), 0.) if survey_meters is not None else None if via is None else tuple(via)
         self.outbound = self.via is not None
 
@@ -117,7 +118,14 @@ class MapOriginReturn(MapPointTrial):
                 or report["map_clearance_m"] < .41):
             raise ValueError("Fresh map pose, rotation clearance and full return route required")
         distance = math.dist(observed.pose[:2], self.goal_xy)
-        if self.via is not None:
+        if self.survey_resume is not None:
+            heading = abs(math.remainder(observed.pose[2], math.tau))
+            if (math.dist(observed.pose[:2], (float(self.station), 0.)) > .15
+                    or not math.radians(125) <= heading <= math.pi):
+                raise ValueError("Resume requires the robot stopped at the named station mid-turn")
+            if tuple(report.get("via", ())) != self.via or report["via_map_m"] < .41:
+                raise ValueError("Remaining survey route is not clear on the map")
+        elif self.via is not None:
             yaw = math.remainder(observed.pose[2], math.tau)
             if distance > .075 or abs(yaw) > math.radians(3.5):
                 raise ValueError("Round-trip start must be within 75 mm and 3.5 degrees of the origin")
@@ -142,11 +150,17 @@ class MapOriginReturn(MapPointTrial):
                           right_x=0., right_y=0., dpad_x=0, dpad_y=0, options=False)
         if not aligned:
             return neutral
+        odom_xy = (pose.x_mm / 1000, pose.y_mm / 1000)
         if self.mission is None:
             self.require_start(tick, pose)
             if self.survey_meters is not None:
-                self.mission = OriginReturn(observed.pose, (1., 0.), 0., tick, self.cap_mps, survey_turn=True)
-                self.event("map_survey_started", pose=observed.pose, end=self.via)
+                self.mission = OriginReturn(observed.pose, (float(self.station), 0.), 0., tick,
+                                            self.cap_mps, survey_turn=True)
+                if self.survey_resume is not None:
+                    self.mission.resume_survey_turn(observed.pose, odom_xy, tick)
+                    self.event("map_survey_resumed", station=self.station, pose=observed.pose, end=self.via)
+                else:
+                    self.event("map_survey_started", pose=observed.pose, end=self.via)
             elif self.outbound:
                 return_yaw = math.atan2(self.goal_xy[1] - self.via[1], self.goal_xy[0] - self.via[0])
                 self.mission = OriginReturn(observed.pose, self.via, return_yaw, tick, self.cap_mps)
@@ -159,7 +173,7 @@ class MapOriginReturn(MapPointTrial):
         if self.outbound:
             route_clear = tuple(report.get("via", ())) == self.via and report["via_clear"]
         demand = self.mission.update(tick, observed, wheels_stopped, route_clear=route_clear,
-                                     turn_clear=report["turn_clear"])
+                                     turn_clear=report["turn_clear"], odom_position=odom_xy)
         self.drive_mode = demand.mode
         if self.mission.phase != before:
             self.event("origin_return_phase", phase=self.mission.phase, pose=observed.pose,

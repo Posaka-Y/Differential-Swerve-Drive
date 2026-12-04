@@ -34,7 +34,7 @@ class OriginReturnTest(unittest.TestCase):
 
     def test_guard_loss_stops_the_active_phase(self):
         runner = OriginReturn((3.3, 0., 0), (0., 0.), 0., 0., .04)
-        with self.assertRaisesRegex(RuntimeError, "rotation clearance"):
+        with self.assertRaisesRegex(RuntimeError, "Rotation clearance"):
             runner.update(1., pose(3.3, 0., 0), True, route_clear=True, turn_clear=False)
         runner.advance("travel", 2.)
         with self.assertRaisesRegex(RuntimeError, "route blocked"):
@@ -56,3 +56,15 @@ class OriginReturnTest(unittest.TestCase):
         self.assertEqual(step(41., pose(.98, 0., math.tau)).fraction, 0.)
         step(41.6, pose(.98, 0., math.tau))
         self.assertEqual(runner.phase, "done")
+
+    def test_survey_resume_tracks_relative_odometry_during_remaining_turn(self):
+        yaw = math.radians(183)
+        runner = OriginReturn((2.04, 0., yaw), (2., 0.), 0., 0., .065, survey_turn=True)
+        runner.resume_survey_turn((2.04, 0., yaw), (5., 2.), 1.)
+        demand = runner.update(2., pose(2.12, 0., yaw), False, route_clear=True,
+                               turn_clear=True, odom_position=(5.003, 2.))
+        self.assertGreater(demand.fraction, 0)
+        self.assertAlmostEqual(runner.full_turn_target, math.tau)
+        with self.assertRaisesRegex(RuntimeError, 'F405 bound'):
+            runner.update(3., pose(2.12, 0., yaw), False, route_clear=True,
+                          turn_clear=True, odom_position=(5.071, 2.))
