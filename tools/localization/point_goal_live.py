@@ -26,7 +26,7 @@ def bind(port):
 
 
 class PointMonitor:
-    def __init__(self, map_path, seed, goal, clearance, *, origin_return=False, via=None, home=None, stationary_turn=False):
+    def __init__(self, map_path, seed, goal, clearance, *, origin_return=False, via=None, home=None, fixed_odom_anchor=False):
         self.grid = GoalMap(map_path)
         self.goal = np.array(goal)
         self.via = None if via is None else np.array(via)
@@ -35,7 +35,7 @@ class PointMonitor:
         self.meta = read_metadata(prefix)
         keys = load_map(prefix, self.meta)
         self.origin_return = origin_return
-        self.stationary_turn = stationary_turn
+        self.fixed_odom_anchor = fixed_odom_anchor
         self.home = home
         self.home_match_at = None
         self.home_T_odom = None
@@ -104,7 +104,7 @@ class PointMonitor:
         prediction = compose(self.map_T_odom, prior)
         corrected = prediction
         rms = None
-        if not self.stationary_turn:
+        if not self.fixed_odom_anchor:
             if len(cloud) < 60:
                 return None
             center = prediction[:2] if self.origin_return else self.seed[:2]
@@ -185,17 +185,18 @@ def main():
     parser.add_argument("--origin-return", action="store_true")
     parser.add_argument("--via", nargs=2, type=float, metavar=("X", "Y"))
     parser.add_argument("--home-landmark", type=Path)
-    parser.add_argument("--stationary-turn", action="store_true",
-                        help="Use the surveyed seed and F405 during a LiDAR-guarded stationary turn")
+    parser.add_argument("--fixed-odom-anchor", "--stationary-turn", action="store_true",
+                        help="Keep the surveyed initial pose and track subsequent motion with F405")
     args = parser.parse_args()
     if args.via is not None and not args.origin_return:
         parser.error("--via requires --origin-return")
-    if args.stationary_turn and (not args.origin_return or args.via is not None or args.home_landmark):
-        parser.error("--stationary-turn requires a standalone origin-return monitor")
+    if args.fixed_odom_anchor and (not args.origin_return or args.via not in (None, [1., 0.])
+                                  or args.home_landmark):
+        parser.error("--fixed-odom-anchor requires a stationary turn or a 1 m round trip")
     home = HomeLandmark(**json.loads(args.home_landmark.read_text())) if args.home_landmark else None
     monitor = PointMonitor(args.map, args.seed, args.goal, args.clearance,
                            origin_return=args.origin_return, via=args.via, home=home,
-                           stationary_turn=args.stationary_turn)
+                           fixed_odom_anchor=args.fixed_odom_anchor)
     last_scan = last_log = 0.
     pending = None
     with (bind(args.odom_port) as odom, bind(args.scan_port) as scan,

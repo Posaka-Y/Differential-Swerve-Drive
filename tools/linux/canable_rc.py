@@ -835,6 +835,8 @@ def main(*, central_v2_default=False):
     p.add_argument('--map-point-port', type=int, help='Local map observation port for one supervised point-goal trial')
     p.add_argument('--map-point-goal', type=float, nargs=2, metavar=('X', 'Y'))
     p.add_argument('--map-origin-return', action='store_true', help='Supervised return to map origin and initial yaw')
+    p.add_argument('--map-short-roundtrip', action='store_true',
+                   help='Run a supervised round trip via the 1 m station from the home area')
     p.add_argument('--map-roundtrip-via', type=float, nargs=2, metavar=('X', 'Y'),
                    help='Outbound point for a single map round trip to the origin')
     p.add_argument('--map-survey-meters', type=int, choices=(1, 2, 3, 4),
@@ -930,6 +932,11 @@ def main(*, central_v2_default=False):
         except (OSError, ValueError) as exc:
             p.error(f'--float-profile: {exc}')
     point_trial = None
+    if a.map_short_roundtrip and (not a.map_origin_return or a.map_roundtrip_via is not None
+            or a.map_survey_meters is not None or a.map_home_approach or a.map_return_resume
+            or a.map_turn_deg is not None):
+        p.error('The short map round trip is a standalone origin-return mode')
+    map_via = (1., 0.) if a.map_short_roundtrip else a.map_roundtrip_via
     if a.map_survey_meters is not None and (not a.map_origin_return or a.map_roundtrip_via is not None):
         p.error('Map survey requires origin return mode without a round-trip point')
     if a.map_survey_resume is not None and (a.map_survey_meters is None
@@ -976,10 +983,10 @@ def main(*, central_v2_default=False):
         if a.map_origin_return and not a.map_home_approach and a.map_point_goal != [0., 0.]:
             p.error('Origin return is bound to map (0, 0, 0 degrees)')
         trial_type = MapOriginReturn if a.map_origin_return else MapPointTrial
-        trial_options = (dict(via=a.map_roundtrip_via, survey_meters=a.map_survey_meters,
+        trial_options = (dict(via=map_via, survey_meters=a.map_survey_meters,
                               survey_resume=a.map_survey_resume, turn_rpm=map_turn_rpm,
                               return_resume=a.map_return_resume, home_approach=a.map_home_approach,
-                              turn_only_deg=a.map_turn_deg)
+                              turn_only_deg=a.map_turn_deg, short_roundtrip=a.map_short_roundtrip)
                          if a.map_origin_return else {})
         point_trial = trial_type(a.map_point_port, a.map_point_goal, a.central_v2_wheel_rpm, **trial_options)
     if (roundtrip or manual) and a.seconds != 0:

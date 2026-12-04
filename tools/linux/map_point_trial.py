@@ -106,7 +106,8 @@ class MapPointTrial:
 
 class MapOriginReturn(MapPointTrial):
     def __init__(self, port, goal, rpm, *, via=None, survey_meters=None, survey_resume=None,
-                 turn_rpm=None, return_resume=False, home_approach=False, turn_only_deg=None):
+                 turn_rpm=None, return_resume=False, home_approach=False, turn_only_deg=None,
+                 short_roundtrip=False):
         super().__init__(port, goal, rpm)
         self.drive_mode = "parallel"
         self.mission = None
@@ -115,6 +116,7 @@ class MapOriginReturn(MapPointTrial):
         self.return_resume = return_resume
         self.home_approach = home_approach
         self.turn_only_deg = turn_only_deg
+        self.short_roundtrip = short_roundtrip
         self.wheel_rpm = rpm
         self.turn_rpm = rpm if turn_rpm is None else turn_rpm
         self.station = survey_resume or 1
@@ -138,6 +140,10 @@ class MapOriginReturn(MapPointTrial):
                 raise ValueError("Resume requires the robot stopped at the named station mid-turn")
             if tuple(report.get("via", ())) != self.via or report["via_map_m"] < .41:
                 raise ValueError("Remaining survey route is not clear on the map")
+        elif self.short_roundtrip:
+            # The initial turn can begin at any heading. Check live outbound clearance before travel.
+            if distance > .10 or tuple(report.get("via", ())) != self.via or report["via_map_m"] < .41:
+                raise ValueError("The 1 m round trip requires the home area and a clear route on the map")
         elif self.via is not None:
             yaw = math.remainder(observed.pose[2], math.tau)
             start_radius_m = .10 if self.survey_meters is not None else .075
