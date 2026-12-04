@@ -11,6 +11,7 @@ import time
 
 import numpy as np
 
+from .home_landmark import HomeLandmark
 from .origin_return import ORIGIN_RETURN_MAX_DISTANCE_M
 from .point_goal_map import GoalMap
 from .scan_map import (Odometry, ScanModel, compose, icp, key_poses, load_map,
@@ -25,7 +26,7 @@ def bind(port):
 
 
 class PointMonitor:
-    def __init__(self, map_path, seed, goal, clearance, *, origin_return=False, via=None):
+    def __init__(self, map_path, seed, goal, clearance, *, origin_return=False, via=None, home=None):
         self.grid = GoalMap(map_path)
         self.goal = np.array(goal)
         self.via = None if via is None else np.array(via)
@@ -34,6 +35,10 @@ class PointMonitor:
         self.meta = read_metadata(prefix)
         keys = load_map(prefix, self.meta)
         self.origin_return = origin_return
+        self.home = home
+        self.home_match_at = None
+        self.home_T_odom = None
+        self.home_matches = 0
         self.centers = key_poses(keys)
         self.tiles = tile_cache(keys)
         self.tile_key = None
@@ -119,13 +124,33 @@ class PointMonitor:
         obstacle = points[view & (ranges >= .08)]
         safe_scan = scan_clearance(obstacle, corrected, self.goal)
         turn_scan = float(np.min(np.linalg.norm(obstacle, axis=1)))
+        home_status = {}
+        if self.home is not None:
+            home_pose = self.home.match(points[point_range], corrected)
+            if home_pose is not None:
+                if self.home_match_at is None or stamp - self.home_match_at > .35:
+                    self.home_matches = 0
+                    self.home_T_odom = None
+                if self.home_T_odom is not None:
+                    predicted_home = compose(self.home_T_odom, prior)
+                    if np.linalg.norm(home_pose[:2] - predicted_home[:2]) > .06:
+                        return None
+                    home_pose = .3 * home_pose + .7 * predicted_home
+                self.home_T_odom = compose(home_pose, relative(prior, np.zeros(3)))
+                self.home_match_at = stamp
+                self.home_matches += 1
+            if self.home_matches >= 5 and stamp - self.home_match_at < .25:
+                home_status = dict(home_pose=compose(self.home_T_odom, poses[-1]).tolist(),
+                                   home_matches=self.home_matches)
+                safe_scan = min(safe_scan, scan_clearance(
+                    obstacle, compose(self.home_T_odom, prior), self.goal))
         via_status = {}
         if self.via is not None:
             via_map = self.grid.segment_clearance(current[:2], self.via, distance_limit=4.0)
             via_scan = scan_clearance(obstacle, corrected, self.via)
             via_status = dict(via=self.via.tolist(), via_clear=min(via_map, via_scan) >= self.clearance,
                               via_map_m=via_map, via_scan_m=via_scan)
-        return dict(**via_status, pose=current.tolist(), odom_pose=poses[-1].tolist(),
+        return dict(**via_status, **home_status, pose=current.tolist(), odom_pose=poses[-1].tolist(),
                     turn_clear=min(turn_map, turn_scan) >= self.clearance,
                     turn_map_m=turn_map, turn_scan_m=turn_scan,
                     twist=self.samples[-1][2], odom_at=stamps[-1],
@@ -153,11 +178,13 @@ def main():
     parser.add_argument("--clearance", type=float, required=True)
     parser.add_argument("--origin-return", action="store_true")
     parser.add_argument("--via", nargs=2, type=float, metavar=("X", "Y"))
+    parser.add_argument("--home-landmark", type=Path)
     args = parser.parse_args()
     if args.via is not None and not args.origin_return:
         parser.error("--via requires --origin-return")
+    home = HomeLandmark(**json.loads(args.home_landmark.read_text())) if args.home_landmark else None
     monitor = PointMonitor(args.map, args.seed, args.goal, args.clearance,
-                           origin_return=args.origin_return, via=args.via)
+                           origin_return=args.origin_return, via=args.via, home=home)
     last_scan = last_log = 0.
     pending = None
     with (bind(args.odom_port) as odom, bind(args.scan_port) as scan,

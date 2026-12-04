@@ -23,7 +23,7 @@ class MapPointTrial:
     def close(self):
         self.socket.close()
 
-    def observe(self, tick, pose, *, require_path=True):
+    def observe(self, tick, pose, *, require_path=True, use_home=False):
         for _ in range(32):
             try:
                 self.map_report = json.loads(self.socket.recv(2048))
@@ -36,7 +36,10 @@ class MapPointTrial:
                 or (require_path and not report["clear"]) or not 0 <= tick - report["match_at"] < .25
                 or not -.015 <= pose.received_s - report["odom_at"] < .25):
             return None
-        x, y, yaw = report["pose"]
+        matched_pose = report.get("home_pose") if use_home else report["pose"]
+        if matched_pose is None:
+            return None
+        x, y, yaw = matched_pose
         odom_x, odom_y, odom_yaw = report["odom_pose"]
         dx, dy = pose.x_mm / 1000 - odom_x, pose.y_mm / 1000 - odom_y
         angle = yaw - odom_yaw
@@ -103,13 +106,14 @@ class MapPointTrial:
 
 class MapOriginReturn(MapPointTrial):
     def __init__(self, port, goal, rpm, *, via=None, survey_meters=None, survey_resume=None,
-                 turn_rpm=None, return_resume=False):
+                 turn_rpm=None, return_resume=False, home_approach=False):
         super().__init__(port, goal, rpm)
         self.drive_mode = "parallel"
         self.mission = None
         self.survey_meters = survey_meters
         self.survey_resume = survey_resume
         self.return_resume = return_resume
+        self.home_approach = home_approach
         self.wheel_rpm = rpm
         self.turn_rpm = rpm if turn_rpm is None else turn_rpm
         self.station = survey_resume or 1
@@ -138,6 +142,10 @@ class MapOriginReturn(MapPointTrial):
                                  "and 3.5 degrees of the origin")
             if tuple(report.get("via", ())) != self.via or not report["via_clear"]:
                 raise ValueError("The outbound leg is not clear")
+        elif self.home_approach:
+            x, y, _ = observed.pose
+            if not .85 <= x <= 1.10 or abs(y) > .10:
+                raise ValueError("Home approach must start from the 1 m survey station")
         elif self.return_resume:
             x, y, yaw = observed.pose
             route_heading = math.atan2(-y, -x)
@@ -151,10 +159,12 @@ class MapOriginReturn(MapPointTrial):
     def apply(self, tick, real, armed, aligned, pose, *, wheels_stopped):
         if real.deadman or not real.neutral:
             raise RuntimeError("Operator took over the origin return")
-        observed = self.observe(tick, pose, require_path=False)
+        use_home = self.home_approach and self.mission is not None and self.mission.phase != "face_route"
+        observed = self.observe(tick, pose, require_path=False, use_home=use_home)
         report = self.map_report
         if observed is None:
-            raise RuntimeError("Origin return lost its fresh map pose")
+            raise RuntimeError("Home approach lost the L-shaped landmark" if use_home
+                               else "Origin return lost its fresh map pose")
         if not armed:
             return real
         neutral = replace(real, deadman=True, neutral=True, left_x=0., left_y=0.,
@@ -173,6 +183,11 @@ class MapOriginReturn(MapPointTrial):
                 else:
                     self.event("map_survey_started", pose=observed.pose, end=self.via,
                                travel_rpm=self.wheel_rpm, turn_rpm=self.turn_rpm)
+            elif self.home_approach:
+                x, y, _ = observed.pose
+                finish_yaw = math.atan2(-y, self.goal_xy[0] - x)
+                self.mission = OriginReturn(observed.pose, self.goal_xy, finish_yaw, tick, self.cap_mps)
+                self.event("home_approach_started", pose=observed.pose, goal=self.goal_xy)
             elif self.outbound:
                 return_yaw = math.atan2(self.goal_xy[1] - self.via[1], self.goal_xy[0] - self.via[0])
                 self.mission = OriginReturn(observed.pose, self.via, return_yaw, tick, self.cap_mps)
@@ -208,6 +223,8 @@ class MapOriginReturn(MapPointTrial):
                 self.event("map_roundtrip_turnaround", pose=observed.pose)
                 return neutral
             reason = "roundtrip_arrived" if self.via is not None else "origin_arrived"
+            if self.home_approach:
+                reason = "home_approach_arrived"
             self.event("point_goal_end", reason=reason, pose=observed.pose, goal=self.goal_xy)
             return "done"
         if demand.fraction == 0:
