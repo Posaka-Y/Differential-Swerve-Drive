@@ -47,7 +47,10 @@ class OriginReturn:
         vx, vy, omega = observation.twist
         speed = math.hypot(vx, vy)
         stopped = wheels_stopped and speed < .007 and abs(omega) < math.radians(2)
-        if speed > (.14 if self.survey_turn else .10) or abs(omega) > math.radians(30):
+        speed_limit = .14 if self.survey_turn else .10
+        if self.phase == "travel" and not self.survey_turn:
+            speed_limit = max(speed_limit, 1.35 * self.cap_mps)
+        if speed > speed_limit or abs(omega) > math.radians(30):
             raise RuntimeError("Return motion exceeded the low-speed envelope")
         if tick - self.since > (150 if self.phase == "travel" else 55):
             raise RuntimeError(f"Return timed out during {self.phase}")

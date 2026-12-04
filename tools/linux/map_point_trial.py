@@ -103,14 +103,14 @@ class MapPointTrial:
 
 class MapOriginReturn(MapPointTrial):
     def __init__(self, port, goal, rpm, *, via=None, survey_meters=None, survey_resume=None,
-                 survey_turn_rpm=None):
+                 turn_rpm=None):
         super().__init__(port, goal, rpm)
         self.drive_mode = "parallel"
         self.mission = None
         self.survey_meters = survey_meters
         self.survey_resume = survey_resume
         self.wheel_rpm = rpm
-        self.survey_turn_rpm = rpm if survey_turn_rpm is None else survey_turn_rpm
+        self.turn_rpm = rpm if turn_rpm is None else turn_rpm
         self.station = survey_resume or 1
         self.via = (float(survey_meters), 0.) if survey_meters is not None else None if via is None else tuple(via)
         self.outbound = self.via is not None
@@ -163,14 +163,15 @@ class MapOriginReturn(MapPointTrial):
                     self.event("map_survey_resumed", station=self.station, pose=observed.pose, end=self.via)
                 else:
                     self.event("map_survey_started", pose=observed.pose, end=self.via,
-                               travel_rpm=self.wheel_rpm, turn_rpm=self.survey_turn_rpm)
+                               travel_rpm=self.wheel_rpm, turn_rpm=self.turn_rpm)
             elif self.outbound:
                 return_yaw = math.atan2(self.goal_xy[1] - self.via[1], self.goal_xy[0] - self.via[0])
                 self.mission = OriginReturn(observed.pose, self.via, return_yaw, tick, self.cap_mps)
                 self.event("map_roundtrip_started", pose=observed.pose, via=self.via, goal=self.goal_xy)
             else:
                 self.mission = OriginReturn(observed.pose, self.goal_xy, 0., tick, self.cap_mps)
-                self.event("origin_return_started", pose=observed.pose, goal=self.goal_xy)
+                self.event("origin_return_started", pose=observed.pose, goal=self.goal_xy,
+                           travel_rpm=self.wheel_rpm, turn_rpm=self.turn_rpm)
         before = self.mission.phase
         route_clear = report["clear"]
         if self.outbound:

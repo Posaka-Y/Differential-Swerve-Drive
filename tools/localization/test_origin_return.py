@@ -40,6 +40,19 @@ class OriginReturnTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "route blocked"):
             runner.update(3., pose(3., 0., math.pi), False, route_clear=False, turn_clear=True)
 
+    def test_fast_return_allows_higher_speed_only_in_travel(self):
+        runner = OriginReturn((3.9, 0., math.pi), (0., 0.), 0., 0., 30 * math.tau * .0325 / 60)
+
+        def step(t, position):
+            return runner.update(t, position, False, route_clear=True, turn_clear=True)
+
+        with self.assertRaisesRegex(RuntimeError, "low-speed envelope"):
+            step(1., pose(3.9, 0., math.pi, .11))
+        runner.advance("travel", 2.)
+        self.assertEqual(step(3., pose(3.8, 0., math.pi, .11)).fraction, 1.)
+        with self.assertRaisesRegex(RuntimeError, "low-speed envelope"):
+            step(4., pose(3.6, 0., math.pi, .15))
+
     def test_survey_turn_needs_a_complete_revolution(self):
         runner = OriginReturn((0., 0., 0.), (1., 0.), 0., 0., .065, survey_turn=True)
 
