@@ -101,10 +101,12 @@ class MapPointTrial:
 
 
 class MapOriginReturn(MapPointTrial):
-    def __init__(self, port, goal, rpm):
+    def __init__(self, port, goal, rpm, *, via=None):
         super().__init__(port, goal, rpm)
         self.drive_mode = "parallel"
         self.mission = None
+        self.via = None if via is None else tuple(via)
+        self.outbound = self.via is not None
 
     def require_start(self, tick, pose):
         observed = self.observe(tick, pose, require_path=False)
@@ -112,7 +114,14 @@ class MapOriginReturn(MapPointTrial):
         if (observed is None or not report["turn_clear"]
                 or report["map_clearance_m"] < .41):
             raise ValueError("Fresh map pose, rotation clearance and full return route required")
-        if not 3.0 <= math.dist(observed.pose[:2], self.goal_xy) <= 3.6:
+        distance = math.dist(observed.pose[:2], self.goal_xy)
+        if self.via is not None:
+            yaw = math.remainder(observed.pose[2], math.tau)
+            if distance > .075 or abs(yaw) > math.radians(3.5):
+                raise ValueError("Round-trip start must be within 75 mm and 3.5 degrees of the origin")
+            if tuple(report.get("via", ())) != self.via or not report["via_clear"]:
+                raise ValueError("The outbound leg is not clear")
+        elif not 3.0 <= distance <= 3.6:
             raise ValueError("Start outside the surveyed origin-return section")
         return observed
 
@@ -133,16 +142,31 @@ class MapOriginReturn(MapPointTrial):
             return neutral
         if self.mission is None:
             self.require_start(tick, pose)
-            self.mission = OriginReturn(observed.pose, self.goal_xy, 0., tick, self.cap_mps)
-            self.event("origin_return_started", pose=observed.pose, goal=self.goal_xy)
+            if self.outbound:
+                return_yaw = math.atan2(self.goal_xy[1] - self.via[1], self.goal_xy[0] - self.via[0])
+                self.mission = OriginReturn(observed.pose, self.via, return_yaw, tick, self.cap_mps)
+                self.event("map_roundtrip_started", pose=observed.pose, via=self.via, goal=self.goal_xy)
+            else:
+                self.mission = OriginReturn(observed.pose, self.goal_xy, 0., tick, self.cap_mps)
+                self.event("origin_return_started", pose=observed.pose, goal=self.goal_xy)
         before = self.mission.phase
-        demand = self.mission.update(tick, observed, wheels_stopped, route_clear=report["clear"],
+        route_clear = report["clear"]
+        if self.outbound:
+            route_clear = tuple(report.get("via", ())) == self.via and report["via_clear"]
+        demand = self.mission.update(tick, observed, wheels_stopped, route_clear=route_clear,
                                      turn_clear=report["turn_clear"])
         self.drive_mode = demand.mode
         if self.mission.phase != before:
-            self.event("origin_return_phase", phase=self.mission.phase, pose=observed.pose)
+            self.event("origin_return_phase", phase=self.mission.phase, pose=observed.pose,
+                       leg="out" if self.outbound else "return")
         if self.mission.phase == "done":
-            self.event("point_goal_end", reason="origin_arrived", pose=observed.pose, goal=self.goal_xy)
+            if self.outbound:
+                self.outbound = False
+                self.mission = OriginReturn(observed.pose, self.goal_xy, 0., tick, self.cap_mps)
+                self.event("map_roundtrip_turnaround", pose=observed.pose)
+                return neutral
+            reason = "roundtrip_arrived" if self.via is not None else "origin_arrived"
+            self.event("point_goal_end", reason=reason, pose=observed.pose, goal=self.goal_xy)
             return "done"
         if demand.fraction == 0:
             return neutral

@@ -835,6 +835,8 @@ def main(*, central_v2_default=False):
     p.add_argument('--map-point-port', type=int, help='Local map observation port for one supervised point-goal trial')
     p.add_argument('--map-point-goal', type=float, nargs=2, metavar=('X', 'Y'))
     p.add_argument('--map-origin-return', action='store_true', help='Supervised return to map origin and initial yaw')
+    p.add_argument('--map-roundtrip-via', type=float, nargs=2, metavar=('X', 'Y'),
+                   help='Outbound point for a single map round trip to the origin')
     a=p.parse_args()
     if a.odom_counts and not a.central_v2:
         p.error('--odom-counts requires --central-v2')
@@ -919,6 +921,9 @@ def main(*, central_v2_default=False):
         except (OSError, ValueError) as exc:
             p.error(f'--float-profile: {exc}')
     point_trial = None
+    if a.map_roundtrip_via is not None and (not a.map_origin_return
+            or not 2.7 <= math.hypot(*a.map_roundtrip_via) <= 3.5):
+        p.error('Map round trip requires origin return and an outbound point 2.7–3.5 m from origin')
     if a.map_point_port is not None or a.map_point_goal is not None or a.map_origin_return:
         if (not manual or a.float_profile or top_speed or not a.odom_monitor_udp
                 or a.map_point_port is None or not 1 <= a.map_point_port <= 65535
@@ -929,7 +934,8 @@ def main(*, central_v2_default=False):
         if a.map_origin_return and a.map_point_goal != [0., 0.]:
             p.error('Origin return is bound to map (0, 0, 0 degrees)')
         trial_type = MapOriginReturn if a.map_origin_return else MapPointTrial
-        point_trial = trial_type(a.map_point_port, a.map_point_goal, a.central_v2_wheel_rpm)
+        trial_options = {'via': a.map_roundtrip_via} if a.map_origin_return else {}
+        point_trial = trial_type(a.map_point_port, a.map_point_goal, a.central_v2_wheel_rpm, **trial_options)
     if (roundtrip or manual) and a.seconds != 0:
         p.error('Operator-controlled power sessions omit --seconds')
     if a.central_v2 and a.run and not (roundtrip or manual) and not 0 < a.seconds <= 20:
