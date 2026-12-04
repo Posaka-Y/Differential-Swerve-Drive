@@ -22,7 +22,7 @@ class MapPointTrial:
     def close(self):
         self.socket.close()
 
-    def observe(self, tick, pose):
+    def observe(self, tick, pose, *, require_path=True):
         for _ in range(32):
             try:
                 self.map_report = json.loads(self.socket.recv(2048))
@@ -32,7 +32,7 @@ class MapPointTrial:
         if report is None or pose is None:
             return None
         if (tuple(report["goal"]) != self.goal_xy or tuple(report["generation"]) != pose.generation
-                or not report["clear"] or not 0 <= tick - report["match_at"] < .25
+                or (require_path and not report["clear"]) or not 0 <= tick - report["match_at"] < .25
                 or not -.015 <= pose.received_s - report["odom_at"] < .25):
             return None
         x, y, yaw = report["pose"]
@@ -98,3 +98,56 @@ class MapPointTrial:
         if abs(angle) < 1.5:
             angle = 0.
         return replace(neutral, neutral=False, left_x=-angle / 90., right_y=-min(1., speed / self.cap_mps))
+
+
+class MapOriginReturn(MapPointTrial):
+    def __init__(self, port, goal, rpm):
+        super().__init__(port, goal, rpm)
+        self.drive_mode = "parallel"
+        self.mission = None
+
+    def require_start(self, tick, pose):
+        observed = self.observe(tick, pose, require_path=False)
+        report = self.map_report
+        if (observed is None or not report["turn_clear"]
+                or report["map_clearance_m"] < .41):
+            raise ValueError("Fresh map pose, rotation clearance and full return route required")
+        if not 3.0 <= math.dist(observed.pose[:2], self.goal_xy) <= 3.6:
+            raise ValueError("Start outside the surveyed origin-return section")
+        return observed
+
+    def apply(self, tick, real, armed, aligned, pose, *, wheels_stopped):
+        from tools.localization.origin_return import OriginReturn
+
+        if real.deadman or not real.neutral:
+            raise RuntimeError("Operator took over the origin return")
+        observed = self.observe(tick, pose, require_path=False)
+        report = self.map_report
+        if observed is None:
+            raise RuntimeError("Origin return lost its fresh map pose")
+        if not armed:
+            return real
+        neutral = replace(real, deadman=True, neutral=True, left_x=0., left_y=0.,
+                          right_x=0., right_y=0., dpad_x=0, dpad_y=0, options=False)
+        if not aligned:
+            return neutral
+        if self.mission is None:
+            self.require_start(tick, pose)
+            self.mission = OriginReturn(observed.pose, self.goal_xy, 0., tick, self.cap_mps)
+            self.event("origin_return_started", pose=observed.pose, goal=self.goal_xy)
+        before = self.mission.phase
+        demand = self.mission.update(tick, observed, wheels_stopped, route_clear=report["clear"],
+                                     turn_clear=report["turn_clear"])
+        self.drive_mode = demand.mode
+        if self.mission.phase != before:
+            self.event("origin_return_phase", phase=self.mission.phase, pose=observed.pose)
+        if self.mission.phase == "done":
+            self.event("point_goal_end", reason="origin_arrived", pose=observed.pose, goal=self.goal_xy)
+            return "done"
+        if demand.fraction == 0:
+            return neutral
+        if demand.mode == "spin":
+            # Positive world yaw uses negative Central V2 spin-wheel command.
+            return replace(neutral, neutral=False, right_x=-demand.fraction)
+        return replace(neutral, neutral=False, left_x=-demand.steer_deg / 90.,
+                       right_y=-demand.fraction)

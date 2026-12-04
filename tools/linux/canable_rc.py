@@ -834,6 +834,7 @@ def main(*, central_v2_default=False):
                    help='Mirror Central V2 ODOM_STATE to a loopback ROS monitor without waiting')
     p.add_argument('--map-point-port', type=int, help='Local map observation port for one supervised point-goal trial')
     p.add_argument('--map-point-goal', type=float, nargs=2, metavar=('X', 'Y'))
+    p.add_argument('--map-origin-return', action='store_true', help='Supervised return to map origin and initial yaw')
     a=p.parse_args()
     if a.odom_counts and not a.central_v2:
         p.error('--odom-counts requires --central-v2')
@@ -918,14 +919,17 @@ def main(*, central_v2_default=False):
         except (OSError, ValueError) as exc:
             p.error(f'--float-profile: {exc}')
     point_trial = None
-    if a.map_point_port is not None or a.map_point_goal is not None:
+    if a.map_point_port is not None or a.map_point_goal is not None or a.map_origin_return:
         if (not manual or a.float_profile or top_speed or not a.odom_monitor_udp
                 or a.map_point_port is None or not 1 <= a.map_point_port <= 65535
                 or a.map_point_goal is None or not all(map(math.isfinite, a.map_point_goal))
                 or a.central_v2_wheel_rpm > 12):
             p.error('Map point trial needs manual Central V2, ODOM monitor, goal/port and wheel cap <=12 rpm')
-        from map_point_trial import MapPointTrial
-        point_trial = MapPointTrial(a.map_point_port, a.map_point_goal, a.central_v2_wheel_rpm)
+        from map_point_trial import MapOriginReturn, MapPointTrial
+        if a.map_origin_return and a.map_point_goal != [0., 0.]:
+            p.error('Origin return is bound to map (0, 0, 0 degrees)')
+        trial_type = MapOriginReturn if a.map_origin_return else MapPointTrial
+        point_trial = trial_type(a.map_point_port, a.map_point_goal, a.central_v2_wheel_rpm)
     if (roundtrip or manual) and a.seconds != 0:
         p.error('Operator-controlled power sessions omit --seconds')
     if a.central_v2 and a.run and not (roundtrip or manual) and not 0 < a.seconds <= 20:
@@ -1232,7 +1236,12 @@ def main(*, central_v2_default=False):
                     if manual and not armed and tick - started > 5:
                         raise RuntimeError('Manual session did not arm within five seconds')
                     if point_trial:
-                        snap = point_trial.apply(tick, snap, armed, initial_steering.done, pose)
+                        trial_args = {}
+                        if a.map_origin_return:
+                            trial_args['wheels_stopped'] = healthy and all(
+                                u in link.states and abs(link.states[u][1][8]) < 1000
+                                and abs(link.states[u][1][7]) < 3000 for u in a.units)
+                        snap = point_trial.apply(tick, snap, armed, initial_steering.done, pose, **trial_args)
                         if snap == 'done':
                             break
                         limiter.set_full()
@@ -1422,6 +1431,8 @@ def main(*, central_v2_default=False):
                                 test_event('manual_steering_ready')
                         wall_motion = auto_straight.wall_motion if auto_straight else None
                         mode='spin' if wall_motion == 'spin' else 'parallel' if straight or top_speed or prepare_steer else drive_mode.update(snap.left_x,snap.right_x,snap.right_y,feedback[3:]+[row[3] for row in targets],tick)
+                        if a.map_origin_return and not prepare_steer:
+                            mode = point_trial.drive_mode
                         if mode!=last_command_mode:
                             last_command_mode=mode
                             event=dict(event='drive_mode',mode=mode);emit(json.dumps(event));log.write(json.dumps(event)+"\n")

@@ -13,7 +13,7 @@ import numpy as np
 
 from .point_goal_map import GoalMap
 from .scan_map import (Odometry, ScanModel, compose, icp, key_poses, load_map,
-                       make_tile, neighbor_keys, read_metadata, relative, rotate)
+                       neighbor_keys, read_metadata, relative, rotate, tile_cache)
 
 
 def bind(port):
@@ -24,15 +24,18 @@ def bind(port):
 
 
 class PointMonitor:
-    def __init__(self, map_path, seed, goal, clearance):
+    def __init__(self, map_path, seed, goal, clearance, *, origin_return=False):
         self.grid = GoalMap(map_path)
         self.goal = np.array(goal)
         self.seed = np.array((seed[0], seed[1], math.radians(seed[2])))
         prefix = map_path.with_name("point-map")
         self.meta = read_metadata(prefix)
         keys = load_map(prefix, self.meta)
-        indices = neighbor_keys(key_poses(keys), self.seed[:2], 1.75, len(keys))
-        self.tile = make_tile([keys[i] for i in indices])
+        self.origin_return = origin_return
+        self.centers = key_poses(keys)
+        self.tiles = tile_cache(keys)
+        self.tile_key = None
+        self.tile = None
         self.clearance = clearance
         self.samples = deque(maxlen=80)
         self.generation = None
@@ -93,20 +96,34 @@ class PointMonitor:
         if len(cloud) < 60:
             return None
         prediction = compose(self.map_T_odom, prior)
+        center = prediction[:2] if self.origin_return else self.seed[:2]
+        tile_key = tuple(np.floor(center / .40).astype(int))
+        if tile_key != self.tile_key:
+            self.tile_key = tile_key
+            tile_center = (np.asarray(tile_key) + .5) * .40 if self.origin_return else self.seed[:2]
+            indices = neighbor_keys(self.centers, tile_center, 1.75, len(self.centers))
+            self.tile = self.tiles(indices)
         match, rms, _ = icp(self.tile, cloud, prediction, correction_m=.045, correction_rad=.06)
         if match is None:
             return None
         corrected = (prediction + match) * .5
         self.map_T_odom = compose(corrected, relative(prior, np.zeros(3)))
         current = compose(self.map_T_odom, poses[-1])
-        safe_map = self.grid.segment_clearance(current[:2], self.goal)
+        if self.origin_return:
+            safe_map = self.grid.segment_clearance(current[:2], self.goal, distance_limit=4.0)
+        else:
+            safe_map = self.grid.segment_clearance(current[:2], self.goal)
+        turn_map = self.grid.segment_clearance(current[:2], current[:2])
         # Min distance of observed returns from the swept centerline, in the scan frame.
         obstacle = points[view & (ranges >= .08)]
         target = rotate(self.goal - corrected[:2], -corrected[2])
         distance_squared = float(target @ target)
         closest = np.clip(obstacle @ target / max(distance_squared, 1e-9), 0, 1)
         safe_scan = float(np.min(np.linalg.norm(obstacle - closest[:, None] * target, axis=1)))
+        turn_scan = float(np.min(np.linalg.norm(obstacle, axis=1)))
         return dict(pose=current.tolist(), odom_pose=poses[-1].tolist(),
+                    turn_clear=min(turn_map, turn_scan) >= self.clearance,
+                    turn_map_m=turn_map, turn_scan_m=turn_scan,
                     twist=self.samples[-1][2], odom_at=stamps[-1],
                     match_at=stamp + self.model.time_offset_s, generation=self.generation,
                     goal=self.goal.tolist(), clear=min(safe_map, safe_scan) >= self.clearance,
@@ -122,8 +139,9 @@ def main():
     parser.add_argument("--scan-port", type=int, required=True)
     parser.add_argument("--output-port", type=int, required=True)
     parser.add_argument("--clearance", type=float, required=True)
+    parser.add_argument("--origin-return", action="store_true")
     args = parser.parse_args()
-    monitor = PointMonitor(args.map, args.seed, args.goal, args.clearance)
+    monitor = PointMonitor(args.map, args.seed, args.goal, args.clearance, origin_return=args.origin_return)
     last_scan = last_log = 0.
     pending = None
     with (bind(args.odom_port) as odom, bind(args.scan_port) as scan,

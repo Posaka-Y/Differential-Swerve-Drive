@@ -32,10 +32,10 @@ class GoalMap:
         padded = np.pad(free, 1)
         self.distance = distance_transform_edt(padded)[1:-1, 1:-1] * self.resolution
 
-    def segment_clearance(self, start, goal):
+    def segment_clearance(self, start, goal, *, distance_limit=MAX_DISTANCE_M):
         """Conservative lower bound on distance to occupied or unknown space."""
         length = math.dist(start, goal)
-        if not math.isfinite(length) or length > MAX_DISTANCE_M:
+        if not math.isfinite(length) or length > distance_limit:
             return 0.0
         intervals = max(1, math.ceil(2 * length / self.resolution))
         points = np.linspace(start, goal, intervals + 1) - self.origin

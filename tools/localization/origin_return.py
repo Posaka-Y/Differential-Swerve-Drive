@@ -1,0 +1,93 @@
+"""Face the destination, travel to it and settle at the requested yaw."""
+from dataclasses import dataclass
+import math
+
+
+@dataclass(frozen=True)
+class Demand:
+    mode: str
+    fraction: float = 0.
+    steer_deg: float = 0.
+
+
+class OriginReturn:
+    """The powered adapter supplies fresh guarded observations and wheel standstill."""
+
+    def __init__(self, start, goal, yaw, tick, cap_mps):
+        self.start = start[:2]
+        self.goal = goal
+        self.finish_yaw = yaw
+        self.cap_mps = cap_mps
+        self.phase = "face_route"
+        self.since = tick
+        self.stable_since = None
+        self.turn_center = start[:2]
+        self.travel_heading = math.atan2(goal[1] - start[1], goal[0] - start[0])
+
+    @property
+    def mode(self):
+        return "parallel" if self.phase == "travel" else "spin"
+
+    def update(self, tick, observation, wheels_stopped, *, route_clear, turn_clear):
+        if self.phase == "done":
+            return Demand("spin")
+        x, y, yaw = observation.pose
+        vx, vy, omega = observation.twist
+        speed = math.hypot(vx, vy)
+        stopped = wheels_stopped and speed < .007 and abs(omega) < math.radians(2)
+        if speed > .10 or abs(omega) > math.radians(30):
+            raise RuntimeError("Return motion exceeded the low-speed envelope")
+        if tick - self.since > (150 if self.phase == "travel" else 55):
+            raise RuntimeError(f"Return timed out during {self.phase}")
+        dx, dy = self.goal[0] - x, self.goal[1] - y
+        distance = math.hypot(dx, dy)
+        if self.phase == "travel":
+            if not route_clear:
+                raise RuntimeError("Return route blocked")
+            c, s = math.cos(self.travel_heading), math.sin(self.travel_heading)
+            progress_to_goal = c * dx + s * dy
+            cross_track = -s * dx + c * dy
+            if abs(cross_track) > .13 or progress_to_goal < -.05:
+                raise RuntimeError("Return left the surveyed straight corridor")
+            if distance <= .032:
+                if self.settled(tick, stopped):
+                    self.advance("face_origin", tick)
+                    self.turn_center = (x, y)
+                return Demand("parallel")
+            self.stable_since = None
+            bearing_error = math.remainder(math.atan2(dy, dx) - yaw, math.tau)
+            if abs(bearing_error) > math.radians(35):
+                raise RuntimeError("Return target outside the forward steering corridor")
+            steer = max(-16., min(16., math.degrees(bearing_error)))
+            if abs(steer) < 1.5:
+                steer = 0.
+            return Demand("parallel", min(1., .85 * distance / self.cap_mps), steer)
+
+        if not turn_clear or math.dist((x, y), self.turn_center) > .07:
+            raise RuntimeError("Return rotation clearance or position bound lost")
+        target = self.travel_heading if self.phase == "face_route" else self.finish_yaw
+        error = math.remainder(target - yaw, math.tau)
+        predicted = error - .22 * omega
+        if abs(error) <= math.radians(2.5) or (
+                error * predicted <= 0 and abs(error) < math.radians(8)):
+            if self.settled(tick, stopped):
+                if self.phase == "face_origin" and distance > .075:
+                    raise RuntimeError("Origin alignment moved away from the target")
+                self.advance("travel" if self.phase == "face_route" else "done", tick)
+            return Demand("spin")
+        self.stable_since = None
+        fraction = min(1., max(.27, abs(math.degrees(error)) / 18.))
+        return Demand("spin", math.copysign(fraction, error))
+
+    def settled(self, tick, stopped):
+        if not stopped:
+            self.stable_since = None
+            return False
+        if self.stable_since is None:
+            self.stable_since = tick
+        return tick - self.stable_since >= .55
+
+    def advance(self, phase, tick):
+        self.phase = phase
+        self.since = tick
+        self.stable_since = None
