@@ -51,7 +51,10 @@ class OriginReturn:
         speed = math.hypot(vx, vy)
         stopped = wheels_stopped and speed < .007 and abs(omega) < math.radians(2)
         speed_limit = .14 if self.survey_turn else .10
-        if self.phase == "travel" and not self.survey_turn:
+        fast_travel = self.phase == "travel" and self.cap_mps > .10
+        if fast_travel:
+            speed_limit = .16
+        elif self.phase == "travel" and not self.survey_turn:
             speed_limit = max(speed_limit, 1.35 * self.cap_mps)
         if speed > speed_limit or abs(omega) > math.radians(30):
             raise RuntimeError("Return motion exceeded the low-speed envelope")
@@ -83,7 +86,7 @@ class OriginReturn:
             if abs(steer) < 1.5:
                 steer = 0.
             fraction = min(1., .85 * distance / self.cap_mps)
-            if not self.survey_turn and self.cap_mps > .10:
+            if fast_travel:
                 dt = tick - self.travel_tick
                 self.travel_tick = tick
                 self.travel_speed += (speed - self.travel_speed) * (1 - math.exp(-dt / .15))

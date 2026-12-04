@@ -945,7 +945,9 @@ def main(*, central_v2_default=False):
     map_turn_rpm = a.map_return_turn_rpm or a.map_survey_turn_rpm
     point_cap = 12
     if a.map_survey_meters is not None:
-        point_cap = 25 if a.map_survey_turn_rpm is not None else 20
+        point_cap = 20
+        if a.map_survey_turn_rpm is not None:
+            point_cap = 30 if a.map_survey_meters == 1 and a.map_survey_turn_rpm <= 12 else 25
     elif a.map_return_turn_rpm is not None:
         point_cap = 30
     if a.map_roundtrip_via is not None and (not a.map_origin_return
