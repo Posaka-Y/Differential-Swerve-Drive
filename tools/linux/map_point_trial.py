@@ -204,7 +204,6 @@ class MapOriginReturn(MapPointTrial):
             return neutral
         if demand.mode == "spin":
             # Positive world yaw uses negative Central V2 spin-wheel command.
-            return replace(neutral, neutral=False,
-                           right_x=-demand.fraction * self.survey_turn_rpm / self.wheel_rpm)
+            return replace(neutral, neutral=False, right_x=-demand.fraction)
         return replace(neutral, neutral=False, left_x=-demand.steer_deg / 90.,
                        right_y=-demand.fraction)

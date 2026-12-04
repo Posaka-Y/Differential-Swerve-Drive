@@ -1302,6 +1302,8 @@ def main(*, central_v2_default=False):
                         speed_scale = min(speed_scale, a.central_v2_wheel_rpm / WHEEL_MAX_RPM)
                     wheel_limit_rpm = WHEEL_MAX_RPM * speed_scale
                     spin_cap = manual_spin_limit_rpm(wheel_limit_rpm) if manual else wheel_limit_rpm
+                    if a.map_survey_turn_rpm is not None:
+                        spin_cap = min(spin_cap, a.map_survey_turn_rpm)
                     if limiter.percent!=old_percent:
                         event=dict(event="speed_limit",percent=limiter.percent,wheel_limit_rpm=round(WHEEL_MAX_RPM*speed_scale))
                         if manual:
@@ -1576,7 +1578,8 @@ def main(*, central_v2_default=False):
                         if high_speed_manual:
                             targets = limit_wheel_targets(targets, spin_cap if mode == "spin" else WHEEL_MAX_RPM * speed_scale)
                         if auto_straight or point_trial:
-                            targets = limit_wheel_targets(targets, a.central_v2_wheel_rpm)
+                            targets = limit_wheel_targets(targets, spin_cap if point_trial and mode == 'spin'
+                                                         else a.central_v2_wheel_rpm)
                         tapered_back = (auto_straight and auto_straight.phase == 'back'
                                         and auto_straight.return_speed and (fast_return or not a.auto_return_log))
                         if tapered_back and auto_rpm > 0:
