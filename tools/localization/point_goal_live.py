@@ -105,14 +105,12 @@ class PointMonitor:
         if points is None:
             return None
         view = abs(self.model.bearing) <= math.radians(95)
-        point_range = (ranges > .35) & (ranges < self.meta.get("max_range_m", 6.0)) & view
-        span = np.linalg.norm(points[2:] - points[:-2], axis=1)
-        smooth = point_range[:-2] & point_range[1:-1] & point_range[2:] & (span > .001) & (span < .14)
-        cloud = points[1:-1][smooth]
+        max_range = self.meta.get("max_range_m", 6.0)
         prediction = compose(self.map_T_odom, prior)
         corrected = prediction
         rms = None
         if not self.fixed_odom_anchor:
+            cloud, _ = self.model.cloud(ranges, points, max_range_m=max_range)
             if len(cloud) < 60:
                 return None
             center = prediction[:2] if self.origin_return else self.seed[:2]
@@ -154,7 +152,8 @@ class PointMonitor:
         turn_scan, raw_turn = clearance_to(corrected, corrected[:2])
         home_status = {}
         if self.home is not None:
-            home_pose = self.home.match(points[point_range], corrected)
+            wall_returns = self.model.localization_returns(ranges, points, max_range_m=max_range)
+            home_pose = self.home.match(points[wall_returns], corrected)
             if home_pose is not None:
                 if self.home_match_at is None or stamp - self.home_match_at > .35:
                     self.home_matches = 0

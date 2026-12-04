@@ -252,8 +252,36 @@ class ScanModel:
         motion = relative(center, beam_poses)
         return rotate(points, motion[:, 2]) + motion[:, :2]
 
-    def cloud(self, ranges, points):
-        good = (ranges > 0.35) & (ranges < 6.0) & (np.abs(self.bearing) <= np.deg2rad(95))
+    def localization_returns(self, ranges, points, *, max_range_m=6.0):
+        """Reject a lone reflection bracketed by four returns on the same local wall."""
+        good = (ranges > .35) & (ranges < max_range_m) & (np.abs(self.bearing) <= np.deg2rad(95))
+        outer_left, left, middle, right, outer_right = (
+            points[:-4], points[1:-3], points[2:-2], points[3:-1], points[4:])
+        chord = right - left
+        span = np.linalg.norm(chord, axis=1)
+        direction = chord / np.maximum(span[:, None], .001)
+        normal = np.column_stack((-direction[:, 1], direction[:, 0]))
+        left_support = outer_left - left
+        right_support = outer_right - right
+        offset = middle - left
+        along = np.einsum("ij,ij->i", offset, direction)
+        # Support must continue on both sides. This keeps corners and nearby
+        # multi-beam objects from being treated as isolated wall outliers.
+        bracketed = (
+            good[:-4] & good[1:-3] & good[2:-2] & good[3:-1] & good[4:]
+            & (span > .001) & (span < .14) & (along > 0) & (along < span)
+            & (np.linalg.norm(left_support, axis=1) < .070)
+            & (np.linalg.norm(right_support, axis=1) < .070)
+            & (np.einsum("ij,ij->i", left_support, direction) < 0)
+            & (np.einsum("ij,ij->i", right_support, direction) > 0)
+            & (np.abs(np.einsum("ij,ij->i", left_support, normal)) <= .008)
+            & (np.abs(np.einsum("ij,ij->i", right_support, normal)) <= .008)
+        )
+        good[2:-2] &= ~(bracketed & (np.abs(np.einsum("ij,ij->i", offset, normal)) > .025))
+        return good
+
+    def cloud(self, ranges, points, *, max_range_m=6.0):
+        good = self.localization_returns(ranges, points, max_range_m=max_range_m)
         tangent = points[2:] - points[:-2]
         span = np.linalg.norm(tangent, axis=1)
         keep = good[:-2] & good[1:-1] & good[2:] & (span > 0.001) & (span < 0.14)

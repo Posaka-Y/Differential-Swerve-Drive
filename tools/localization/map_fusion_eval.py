@@ -65,12 +65,10 @@ def prepare(folder, mount, *, local_seed=False, static_only=False):
         points = model.coordinates(stamp, ranges, odom, estimated)
         if points is None:
             continue
-        span = np.linalg.norm(points[2:] - points[:-2], axis=1)
-        usable = (ranges > .35) & (ranges < 8.) & (np.abs(model.bearing) <= np.deg2rad(95))
-        keep = usable[:-2] & usable[1:-1] & usable[2:] & (span > .001) & (span < .14)
+        cloud, _ = model.cloud(ranges, points, max_range_m=8.)
         seed = (np.array(final_turn["pose"]) if target is before else np.array(end["pose"])) if local_seed else (
             compose(map_from_odom, estimated))
-        target.append((seed, points[1:-1][keep]))
+        target.append((seed, cloud))
     return dict(before=before, after=after, travel_and_turns=moving)
 
 
