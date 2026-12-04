@@ -840,7 +840,7 @@ def main(*, central_v2_default=False):
     p.add_argument('--map-survey-meters', type=int, choices=(1, 2, 3, 4),
                    help='Collect one complete turn per meter along map +X, then stop at the last station')
     p.add_argument('--map-survey-resume', type=int, help='Resume the remaining turn at a stopped survey station')
-    p.add_argument('--map-turn-deg', type=int, choices=(-90, 90),
+    p.add_argument('--map-turn-deg', type=int,
                    help='Rotate in place under the map and LiDAR clearance checks')
     p.add_argument('--map-home-approach', action='store_true', help='Approach the visible home landmark from the 1 m station')
     p.add_argument('--map-return-resume', action='store_true', help='Resume direct return from the surveyed corridor at up to 12 rpm')
@@ -940,8 +940,9 @@ def main(*, central_v2_default=False):
         p.error('Survey rotation wheel limit must fit the session cap and be within 1–20 rpm')
     if a.map_turn_deg is not None and (not a.map_origin_return or a.map_survey_meters is not None
             or a.map_roundtrip_via is not None or a.map_return_resume or a.map_home_approach
-            or a.map_return_turn_rpm is not None or a.central_v2_wheel_rpm > 12):
-        p.error('A stationary map turn must run by itself at up to 12 rpm')
+            or a.map_return_turn_rpm is not None or a.central_v2_wheel_rpm > 12
+            or not 1 <= abs(a.map_turn_deg) <= 90):
+        p.error('A stationary map turn must run by itself at up to 12 rpm and at most 90 degrees')
     if a.map_home_approach and (not a.map_origin_return or a.map_survey_meters is not None
             or a.map_roundtrip_via is not None or a.map_return_resume
             or a.map_point_goal is None or a.map_point_goal[1] != 0

@@ -26,7 +26,7 @@ def bind(port):
 
 
 class PointMonitor:
-    def __init__(self, map_path, seed, goal, clearance, *, origin_return=False, via=None, home=None):
+    def __init__(self, map_path, seed, goal, clearance, *, origin_return=False, via=None, home=None, stationary_turn=False):
         self.grid = GoalMap(map_path)
         self.goal = np.array(goal)
         self.via = None if via is None else np.array(via)
@@ -35,6 +35,7 @@ class PointMonitor:
         self.meta = read_metadata(prefix)
         keys = load_map(prefix, self.meta)
         self.origin_return = origin_return
+        self.stationary_turn = stationary_turn
         self.home = home
         self.home_match_at = None
         self.home_T_odom = None
@@ -100,21 +101,24 @@ class PointMonitor:
         span = np.linalg.norm(points[2:] - points[:-2], axis=1)
         smooth = point_range[:-2] & point_range[1:-1] & point_range[2:] & (span > .001) & (span < .14)
         cloud = points[1:-1][smooth]
-        if len(cloud) < 60:
-            return None
         prediction = compose(self.map_T_odom, prior)
-        center = prediction[:2] if self.origin_return else self.seed[:2]
-        tile_key = tuple(np.floor(center / .40).astype(int))
-        if tile_key != self.tile_key:
-            self.tile_key = tile_key
-            tile_center = (np.asarray(tile_key) + .5) * .40 if self.origin_return else self.seed[:2]
-            indices = neighbor_keys(self.centers, tile_center, 1.75, len(self.centers))
-            self.tile = self.tiles(indices)
-        match, rms, _ = icp(self.tile, cloud, prediction, correction_m=.045, correction_rad=.06)
-        if match is None:
-            return None
-        corrected = (prediction + match) * .5
-        self.map_T_odom = compose(corrected, relative(prior, np.zeros(3)))
+        corrected = prediction
+        rms = None
+        if not self.stationary_turn:
+            if len(cloud) < 60:
+                return None
+            center = prediction[:2] if self.origin_return else self.seed[:2]
+            tile_key = tuple(np.floor(center / .40).astype(int))
+            if tile_key != self.tile_key:
+                self.tile_key = tile_key
+                tile_center = (np.asarray(tile_key) + .5) * .40 if self.origin_return else self.seed[:2]
+                indices = neighbor_keys(self.centers, tile_center, 1.75, len(self.centers))
+                self.tile = self.tiles(indices)
+            match, rms, _ = icp(self.tile, cloud, prediction, correction_m=.045, correction_rad=.06)
+            if match is None:
+                return None
+            corrected = (prediction + match) * .5
+            self.map_T_odom = compose(corrected, relative(prior, np.zeros(3)))
         current = compose(self.map_T_odom, poses[-1])
         if self.origin_return:
             safe_map = self.grid.segment_clearance(current[:2], self.goal, distance_limit=ORIGIN_RETURN_MAX_DISTANCE_M)
@@ -122,6 +126,8 @@ class PointMonitor:
             safe_map = self.grid.segment_clearance(current[:2], self.goal)
         turn_map = self.grid.segment_clearance(current[:2], current[:2])
         obstacle = points[view & (ranges >= .08)]
+        if not len(obstacle):
+            return None
         safe_scan = scan_clearance(obstacle, corrected, self.goal)
         turn_scan = float(np.min(np.linalg.norm(obstacle, axis=1)))
         home_status = {}
@@ -179,12 +185,17 @@ def main():
     parser.add_argument("--origin-return", action="store_true")
     parser.add_argument("--via", nargs=2, type=float, metavar=("X", "Y"))
     parser.add_argument("--home-landmark", type=Path)
+    parser.add_argument("--stationary-turn", action="store_true",
+                        help="Use the surveyed seed and F405 during a LiDAR-guarded stationary turn")
     args = parser.parse_args()
     if args.via is not None and not args.origin_return:
         parser.error("--via requires --origin-return")
+    if args.stationary_turn and (not args.origin_return or args.via is not None or args.home_landmark):
+        parser.error("--stationary-turn requires a standalone origin-return monitor")
     home = HomeLandmark(**json.loads(args.home_landmark.read_text())) if args.home_landmark else None
     monitor = PointMonitor(args.map, args.seed, args.goal, args.clearance,
-                           origin_return=args.origin_return, via=args.via, home=home)
+                           origin_return=args.origin_return, via=args.via, home=home,
+                           stationary_turn=args.stationary_turn)
     last_scan = last_log = 0.
     pending = None
     with (bind(args.odom_port) as odom, bind(args.scan_port) as scan,
