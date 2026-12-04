@@ -86,7 +86,8 @@ def resources_available():
         return False
     if not gpu or not any(util < 20 and used < total * .75 for util, used, total in gpu):
         return False
-    task_names = ("motion_physx.py", "lab_batch.py", "lateral_nights.py", "steer_tune.py", "drive_envelope.py")
+    task_names = ("motion_physx.py", "lab_batch.py", "lateral_nights.py", "steer_tune.py", "drive_envelope.py",
+                  "overnight_straight_trials.py", "lab_overnight.py")
     for path in Path("/proc").glob("[0-9]*/cmdline"):
         try:
             arguments = path.read_bytes().split(b"\0")

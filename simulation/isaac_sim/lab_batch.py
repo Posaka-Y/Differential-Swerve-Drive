@@ -5,6 +5,7 @@ from contextlib import ExitStack
 import ctypes
 import json
 import math
+import sys
 from pathlib import Path
 import time
 import traceback
@@ -13,6 +14,14 @@ from drive import (
     DEFAULT_ASSET, DRIVE_RATIO, DT, FirmwareControl, GEAR_EFFICIENCY, REPO,
     RPM_PER_RAD_S, SETTLE_SECONDS, STEER_RATIO, TORQUE_PER_RAW, prepare_robot,
 )
+
+sys.path.insert(0, str(REPO / "tools/linux"))
+from straight_speed_ramp import METRES_PER_DEMAND_RPM_SECOND, distance_rpm
+
+RAMP_FORWARD_DEG = -90.0  # LiDAR front on the grounded CAD model.
+RAMP_STOP_LEAD_M = 0.005
+RAMP_LIMIT_M = 0.50
+RAMP_RATES = (50.0, 100.0)
 
 DEFAULT_LIBRARY = REPO / "tmp/isaac-lab-control-build/libdsd_sim_control.so"
 COMMANDS = ("forward", "lateral", "yaw")
@@ -88,14 +97,16 @@ def build_scene(stage, usd, cases):
     materials = {}
     width = math.ceil(math.sqrt(len(cases)))
     roots, origins = [], {}
+    extent = max((case.get("distance_m", 0.0) + RAMP_LIMIT_M for case in cases), default=0)
+    spacing = max(4.0, 2 * extent + 1.0)
     for index, case in enumerate(cases):
-        origin = (index % width * 4.0, index // width * 4.0, 0.0)
+        origin = (index % width * spacing, index // width * spacing, 0.0)
         lane = f"/World/envs/env_{index:05d}"
         UsdGeom.Xform.Define(stage, lane).AddTranslateOp().Set(Gf.Vec3d(*origin))
         floor = UsdGeom.Cube.Define(stage, f"{lane}/Floor")
         floor.CreateSizeAttr(1.0)
         floor.AddTranslateOp().Set(Gf.Vec3d(0, 0, -0.05))
-        floor.AddScaleOp().Set(Gf.Vec3d(3, 3, 0.1))
+        floor.AddScaleOp().Set(Gf.Vec3d(spacing - 1.0, spacing - 1.0, 0.1))
         UsdPhysics.CollisionAPI.Apply(floor.GetPrim())
         robot = UsdGeom.Xform.Define(stage, f"{lane}/Robot")
         robot.GetPrim().GetReferences().AddReference(str(usd))
@@ -171,6 +182,18 @@ def run(args):
     peak = np.zeros(count, dtype=np.int32)
     failed = np.zeros(count, dtype=bool)
     tick = 0
+    ramp_indices = [i for i, case in enumerate(cases) if "distance_m" in case]
+    ramp_distance = np.asarray([case.get("distance_m", 0.0) for case in cases])
+    signed_direction = np.sign(command[:, 0])
+    body_angle = math.radians(RAMP_FORWARD_DEG)
+    body_forward = np.array([math.cos(body_angle), math.sin(body_angle)])
+    lane_limit = np.where(ramp_distance > 0, ramp_distance + RAMP_LIMIT_M, 1.2)
+    cross_limit = np.where(ramp_distance > 0, lane_limit, 1.2)
+    peak_yaw = np.zeros(count)
+    peak_lateral = np.zeros(count)
+    peak_wheel = np.zeros(count)
+    arrival = np.full(count, np.nan)
+    stop_time = np.full(count, np.nan)
 
     def step(target, control):
         nonlocal tick, continuous_yaw
@@ -185,6 +208,8 @@ def run(args):
         feedback[:, :, 0] = zeros + signs * np.rad2deg(pos[:, steer])
         feedback[:, :, 1] = signs * vel[:, steer] * RPM_PER_RAD_S
         feedback[:, :, 2] = vel[:, wheel] * RPM_PER_RAD_S
+        if ramp_indices:
+            np.maximum(peak_wheel, np.max(np.abs(feedback[:, :, 2]), axis=1), out=peak_wheel)
         raw = control.currents(target, feedback, heading).astype(np.int32)
         failed[:] |= control.valid == 0
         np.maximum(peak, np.max(np.abs(raw), axis=(1, 2)), out=peak)
@@ -203,7 +228,7 @@ def run(args):
         local_xyz = pose[:, :3] - origins
         failed[:] |= (~np.isfinite(pose).all(axis=1) | ~np.isfinite(speed).all(axis=1)
                       | (local_xyz[:, 2] <= 0) | (local_xyz[:, 2] >= 0.3)
-                      | (np.max(np.abs(local_xyz[:, :2]), axis=1) > 1.2)
+                      | (np.abs(local_xyz[:, 0]) > lane_limit) | (np.abs(local_xyz[:, 1]) > cross_limit)
                       | (np.sum(pose[:, 3:5] ** 2, axis=1) > 0.1))
         q = -pose[:, 3:6]
         w = pose[:, 6:7]
@@ -223,21 +248,55 @@ def run(args):
             sim.step(render=False)
         for _ in range(round(0.25 / DT)):
             step(zero_command, control)
-        observe()
+        _, start_xyz = observe()
+        start_yaw = continuous_yaw.copy()
+        world_angle = np.deg2rad(start_yaw) + body_angle
+        world_forward = np.column_stack((np.cos(world_angle), np.sin(world_angle)))
+        world_left = np.column_stack((-world_forward[:, 1], world_forward[:, 0]))
+        forward_m = np.zeros(count)
+        peak_wheel.fill(0)
         milliseconds = round(ACTION_SECONDS / DT)
         active_steps = round(args.duration / ACTION_SECONDS)
         stop_steps = round(args.stop / ACTION_SECONDS)
         measured_start = time.perf_counter()
-        for _ in range(active_steps):
+        target = drive_command.copy()
+        after_stop = start_xyz
+        quiet_seconds = np.zeros(count)
+        for interval in range(active_steps + stop_steps):
+            elapsed_s = interval * milliseconds * DT
+            target[:] = drive_command if interval < active_steps else zero_command
+            for i in ramp_indices:
+                case = cases[i]
+                remaining = ramp_distance[i] - RAMP_STOP_LEAD_M - forward_m[i]
+                if interval <= active_steps and remaining <= 0 and np.isnan(arrival[i]):
+                    arrival[i] = elapsed_s
+                if interval >= active_steps or failed[i] or not np.isnan(arrival[i]):
+                    target[i] = 0
+                else:
+                    target[i, :2] = body_forward * signed_direction[i] * METRES_PER_DEMAND_RPM_SECOND * distance_rpm(
+                        case["cruise_rpm"], elapsed_s, remaining,
+                        accel_rpm_s=case["accel_rpm_s"], brake_rpm_s=case["brake_rpm_s"])
             for _ in range(milliseconds):
-                step(drive_command, control)
-            measured, before_stop = observe()
-            tracking += np.sum(((measured - command) / norm) ** 2, axis=1)
-        for _ in range(stop_steps):
-            for _ in range(milliseconds):
-                step(zero_command, control)
+                step(target, control)
             measured, after_stop = observe()
-            stopping += np.sum((measured / norm) ** 2, axis=1)
+            if interval < active_steps:
+                tracking += np.sum(((measured - command) / norm) ** 2, axis=1)
+                before_stop = after_stop
+            else:
+                stopping += np.sum((measured / norm) ** 2, axis=1)
+            if ramp_indices:
+                np.maximum(peak_yaw, np.abs(continuous_yaw - start_yaw), out=peak_yaw)
+                displacement = after_stop[:, :2] - start_xyz[:, :2]
+                forward_m = signed_direction * np.sum(displacement * world_forward, axis=1)
+                lateral_m = np.abs(np.sum(displacement * world_left, axis=1))
+                failed[ramp_indices] |= lateral_m[ramp_indices] > RAMP_LIMIT_M
+                np.maximum(peak_lateral, lateral_m, out=peak_lateral)
+                quiet = (np.isfinite(arrival) & (np.linalg.norm(measured[:, :2], axis=1) < 0.025)
+                         & (np.abs(measured[:, 2]) < math.radians(3)))
+                quiet_seconds = np.where(quiet, quiet_seconds + milliseconds * DT, 0.0)
+                just_stopped = (quiet_seconds >= 0.20 - 1e-9) & np.isnan(stop_time)
+                stop_time[just_stopped] = elapsed_s + milliseconds * DT
+                stop_time[~quiet] = np.nan
         elapsed = time.perf_counter() - measured_start
 
     scores = tracking / active_steps + STOP_WEIGHT * stopping / stop_steps
@@ -249,6 +308,20 @@ def run(args):
             "post_release_distance_m": None if failed[i] else float(np.linalg.norm(after_stop[i, :2] - before_stop[i, :2])),
             "peak_current_raw": int(peak[i]),
         }
+    for i in ramp_indices:
+        case = cases[i]
+        stop_error = abs(ramp_distance[i] - forward_m[i])
+        ramp_failed = bool(failed[i] or not np.isfinite(stop_time[i]))
+        case.update(
+            failed=ramp_failed,
+            score=FAILURE_SCORE if ramp_failed else float(
+                stop_time[i] + 10 * stop_error + 5 * peak_lateral[i] + 0.1 * peak_yaw[i]),
+            stop_time_s=None if ramp_failed else float(stop_time[i]),
+            stop_error_m=None if ramp_failed else float(stop_error),
+            peak_lateral_m=None if ramp_failed else float(peak_lateral[i]),
+            peak_yaw_deg=None if ramp_failed else float(peak_yaw[i]),
+            peak_wheel_rpm=None if ramp_failed else float(peak_wheel[i]),
+        )
     return {
         "device": args.device, "num_envs": count, "batch_seconds": elapsed,
         "startup_seconds": initialization_seconds,
@@ -330,6 +403,15 @@ def load_cases(path):
         setpoint, friction, torque = (case[key] for key in ("setpoint", "friction", "torque_scale"))
         scale = case.get("command_scale", 1.0)
         limit = 0.60 if axis == "yaw" else 0.20
+        if "distance_m" in case:
+            rpm, distance, accel, brake = (case[key] for key in
+                ("cruise_rpm", "distance_m", "accel_rpm_s", "brake_rpm_s"))
+            if (axis != "forward" or not all(map(math.isfinite, (rpm, distance, accel, brake)))
+                    or not 100 <= rpm <= 200 or not 0.5 <= distance <= 3.0
+                    or not all(RAMP_RATES[0] <= rate <= RAMP_RATES[1] for rate in (accel, brake))
+                    or scale != 1.0 or not math.isclose(abs(setpoint), rpm * METRES_PER_DEMAND_RPM_SECOND)):
+                raise ValueError(f"case {index} has an invalid distance ramp")
+            limit = 200 * METRES_PER_DEMAND_RPM_SECOND
         if (axis not in COMMANDS or not all(map(math.isfinite, (setpoint, friction, torque, scale)))
                 or not 0 < abs(setpoint) <= limit or friction < 0 or torque <= 0
                 or not COMMAND_SCALE_RANGE[0] <= scale <= COMMAND_SCALE_RANGE[1]):
