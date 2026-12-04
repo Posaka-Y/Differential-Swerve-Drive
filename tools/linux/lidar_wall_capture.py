@@ -100,6 +100,7 @@ def main(argv=None):
     p.add_argument('--walls', type=int, default=2, help='number of tracked walls (distinct directions)')
     p.add_argument('--max-range', type=float, default=lw.MAX_RANGE_M)
     p.add_argument('--seconds', type=float, default=0)
+    p.add_argument('--scan-udp', type=int, help='mirror leveled ranges to a localhost map monitor')
     p.add_argument('--guard-udp', type=int, help='send per-scan guard data to 127.0.0.1:<port> (drive_rc.py --auto-plan)')
     p.add_argument('--mount-yaw-deg', type=float, default=0.0, help='laser +x relative to body +X (CCW), for the corridor')
     p.add_argument('--corridor-half-width', type=float, default=0.35, help='half width of the travel corridor (m)')
@@ -124,7 +125,7 @@ def main(argv=None):
     signal.signal(signal.SIGINT, lambda *_: stop.update(v=True))
     out = None
     tracker = None
-    udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM) if a.guard_udp else None
+    udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM) if a.guard_udp or a.scan_udp else None
     n = 0
     started = time.monotonic()
     try:
@@ -169,7 +170,11 @@ def main(argv=None):
                     print(json.dumps(dict(event='lidar_start', seeds=seeds)), flush=True)
                 fits = tracker.refit(pts, band_m=a.wall_band_m, min_points=a.wall_min_points, max_rms_m=a.wall_max_rms_m)
                 fwd = path_clearance(angle_min, m.angle_increment, ranges, a.corridor_half_width, a.mount_yaw_deg, 1)
-                if udp:
+                packed = encode_ranges(level_ranges)
+                if a.scan_udp:
+                    packet = dict(t=t, angle_min=angle_min, angle_increment=m.angle_increment, ranges_mm=packed)
+                    udp.sendto(json.dumps(packet).encode(), ('127.0.0.1', a.scan_udp))
+                if a.guard_udp:
                     right_clear, _ = path_clearance(
                         angle_min, m.angle_increment, ranges, a.corridor_half_width, a.mount_yaw_deg + 90, 1)
                     inner_clear, _ = path_clearance(
@@ -193,7 +198,7 @@ def main(argv=None):
                     'n': v['n'], 'length_m': round(v['length_m'], 3), 's_min_m': round(v['s_min_m'], 4),
                     's_max_m': round(v['s_max_m'], 4)}) for k, v in fits.items()},
                     forward_clear_m=None if fwd[0] is None else round(fwd[0], 4),
-                    ranges_mm=encode_ranges(level_ranges))) + '\n')
+                    ranges_mm=packed)) + '\n')
                 n += 1
                 if n % 40 == 0:
                     print(json.dumps(dict(scans=n, walls={k: (None if v is None else (round(v['d_m'], 4), round(v['normal_deg'], 2)))
@@ -202,6 +207,8 @@ def main(argv=None):
         if out:
             out.write(json.dumps(dict(event='lidar_stop', t=time.monotonic(), scans=n)) + '\n')
             out.close()
+        if udp is not None:
+            udp.close()
         node.destroy_node()
         rclpy.try_shutdown()
     return 0

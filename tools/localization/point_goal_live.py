@@ -1,0 +1,159 @@
+"""Read loopback sensor mirrors and publish map observations for a supervised trial."""
+import argparse
+import base64
+from collections import deque
+import json
+import math
+from pathlib import Path
+import selectors
+import socket
+import time
+
+import numpy as np
+
+from .point_goal_map import GoalMap
+from .scan_map import (Odometry, ScanModel, compose, icp, key_poses, load_map,
+                       make_tile, neighbor_keys, read_metadata, relative, rotate)
+
+
+def bind(port):
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.bind(("127.0.0.1", port))
+    sock.setblocking(False)
+    return sock
+
+
+class PointMonitor:
+    def __init__(self, map_path, seed, goal, clearance):
+        self.grid = GoalMap(map_path)
+        self.goal = np.array(goal)
+        self.seed = np.array((seed[0], seed[1], math.radians(seed[2])))
+        prefix = map_path.with_name("point-map")
+        self.meta = read_metadata(prefix)
+        keys = load_map(prefix, self.meta)
+        indices = neighbor_keys(key_poses(keys), self.seed[:2], 1.75, len(keys))
+        self.tile = make_tile([keys[i] for i in indices])
+        self.clearance = clearance
+        self.samples = deque(maxlen=80)
+        self.generation = None
+        self.map_T_odom = None
+        self.model = None
+
+    def add_odom(self, record):
+        gen = (record["boot"], record["frame_epoch"], record["config_revision"])
+        value = record["value"]
+        stamp = record["received_monotonic_s"]
+        if self.generation is not None and self.generation != gen:
+            raise RuntimeError("F405 generation changed")
+        if value["validity"] & 63 != 63 or not value["flags"] & 2:
+            self.samples.clear()
+            return
+        pose = np.array((value["x_mm"] / 1000, value["y_mm"] / 1000,
+                         math.radians(value["yaw_deg"])))
+        twist = (value["vx_mps"], value["vy_mps"], math.radians(value["yaw_degps"]))
+        if not all(map(math.isfinite, (stamp, *pose, *twist))):
+            self.samples.clear()
+            return
+        if self.samples and stamp <= self.samples[-1][0]:
+            return
+        self.generation = gen
+        if self.map_T_odom is None:
+            self.map_T_odom = compose(self.seed, relative(pose, np.zeros(3)))
+        self.samples.append((stamp, pose, twist))
+
+    def scan(self, scan, now):
+        stamp = scan["t"]
+        if len(self.samples) < 2 or not 0 <= now - stamp < .15:
+            return None
+        ranges = np.frombuffer(base64.b64decode(scan["ranges_mm"], validate=True), "<i2") * .001
+        geometry = (scan["angle_min"], scan["angle_increment"], len(ranges))
+        if self.model is None:
+            self.geometry = geometry
+            bearing = geometry[0] + geometry[1] * np.arange(geometry[2])
+            self.model = ScanModel(bearing, np.array(self.meta["mount"]["translation_xy_m"]),
+                                   self.meta["deskew"], self.meta["scan_duration_s"],
+                                   self.meta["time_offset_s"])
+        elif geometry != self.geometry:
+            raise RuntimeError("LiDAR geometry changed")
+        stamps, poses, _ = zip(*self.samples)
+        if not 0 <= now - stamps[-1] < .08:
+            return None
+        odom = Odometry(np.array(stamps), np.array(poses))
+        prior = odom.at(stamp + self.model.time_offset_s)
+        if prior is None:
+            return None
+        points = self.model.coordinates(stamp, ranges, odom, prior)
+        if points is None:
+            return None
+        view = abs(self.model.bearing) <= math.radians(95)
+        point_range = (ranges > .35) & (ranges < self.meta.get("max_range_m", 6.0)) & view
+        span = np.linalg.norm(points[2:] - points[:-2], axis=1)
+        smooth = point_range[:-2] & point_range[1:-1] & point_range[2:] & (span > .001) & (span < .14)
+        cloud = points[1:-1][smooth]
+        if len(cloud) < 60:
+            return None
+        prediction = compose(self.map_T_odom, prior)
+        match, rms, _ = icp(self.tile, cloud, prediction, correction_m=.045, correction_rad=.06)
+        if match is None:
+            return None
+        corrected = (prediction + match) * .5
+        self.map_T_odom = compose(corrected, relative(prior, np.zeros(3)))
+        current = compose(self.map_T_odom, poses[-1])
+        safe_map = self.grid.segment_clearance(current[:2], self.goal)
+        # Min distance of observed returns from the swept centerline, in the scan frame.
+        obstacle = points[view & (ranges >= .08)]
+        target = rotate(self.goal - corrected[:2], -corrected[2])
+        distance_squared = float(target @ target)
+        closest = np.clip(obstacle @ target / max(distance_squared, 1e-9), 0, 1)
+        safe_scan = float(np.min(np.linalg.norm(obstacle - closest[:, None] * target, axis=1)))
+        return dict(pose=current.tolist(), twist=self.samples[-1][2], odom_at=stamps[-1],
+                    match_at=stamp + self.model.time_offset_s, generation=self.generation,
+                    goal=self.goal.tolist(), clear=min(safe_map, safe_scan) >= self.clearance,
+                    map_clearance_m=safe_map, scan_clearance_m=safe_scan, rms_m=rms)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--map", type=Path, required=True)
+    parser.add_argument("--seed", nargs=3, type=float, required=True, metavar=("X", "Y", "YAW_DEG"))
+    parser.add_argument("--goal", nargs=2, type=float, required=True)
+    parser.add_argument("--odom-port", type=int, required=True)
+    parser.add_argument("--scan-port", type=int, required=True)
+    parser.add_argument("--output-port", type=int, required=True)
+    parser.add_argument("--clearance", type=float, required=True)
+    args = parser.parse_args()
+    monitor = PointMonitor(args.map, args.seed, args.goal, args.clearance)
+    last_scan = last_log = 0.
+    with (bind(args.odom_port) as odom, bind(args.scan_port) as scan,
+          socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender, selectors.DefaultSelector() as sel):
+        sel.register(odom, selectors.EVENT_READ)
+        sel.register(scan, selectors.EVENT_READ)
+        while True:
+            packets = []
+            for key, _ in sel.select(.2):
+                for _ in range(100):
+                    try:
+                        packet = json.loads(key.fileobj.recv(16384))
+                    except BlockingIOError:
+                        break
+                    if key.fileobj is odom:
+                        monitor.add_odom(packet["odom_rec"])
+                    else:
+                        packets.append(packet)
+            if not packets:
+                continue
+            packet = packets[-1]
+            if packet["t"] - last_scan < .060:
+                continue
+            last_scan = packet["t"]
+            now = time.monotonic()
+            result = monitor.scan(packet, now)
+            if result is not None:
+                sender.sendto(json.dumps(result).encode(), ("127.0.0.1", args.output_port))
+                if now - last_log >= .5:
+                    print(json.dumps(result), flush=True)
+                    last_log = now
+
+
+if __name__ == "__main__":
+    main()

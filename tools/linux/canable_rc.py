@@ -832,6 +832,8 @@ def main(*, central_v2_default=False):
     p.add_argument('--odom-yaw-sign',type=int,choices=(1,-1),help='Spin-model to body yaw sign already verified on this robot; otherwise confirmed by the first spin')
     p.add_argument('--odom-monitor-udp', type=int, metavar='PORT',
                    help='Mirror Central V2 ODOM_STATE to a loopback ROS monitor without waiting')
+    p.add_argument('--map-point-port', type=int, help='Local map observation port for one supervised point-goal trial')
+    p.add_argument('--map-point-goal', type=float, nargs=2, metavar=('X', 'Y'))
     a=p.parse_args()
     if a.odom_counts and not a.central_v2:
         p.error('--odom-counts requires --central-v2')
@@ -915,6 +917,15 @@ def main(*, central_v2_default=False):
                                          a.central_v2_wheel_rpm, grounded=a.grounded_profile)
         except (OSError, ValueError) as exc:
             p.error(f'--float-profile: {exc}')
+    point_trial = None
+    if a.map_point_port is not None or a.map_point_goal is not None:
+        if (not manual or a.float_profile or top_speed or not a.odom_monitor_udp
+                or a.map_point_port is None or not 1 <= a.map_point_port <= 65535
+                or a.map_point_goal is None or not all(map(math.isfinite, a.map_point_goal))
+                or a.central_v2_wheel_rpm > 12):
+            p.error('Map point trial needs manual Central V2, ODOM monitor, goal/port and wheel cap <=12 rpm')
+        from map_point_trial import MapPointTrial
+        point_trial = MapPointTrial(a.map_point_port, a.map_point_goal, a.central_v2_wheel_rpm)
     if (roundtrip or manual) and a.seconds != 0:
         p.error('Operator-controlled power sessions omit --seconds')
     if a.central_v2 and a.run and not (roundtrip or manual) and not 0 < a.seconds <= 20:
@@ -1053,6 +1064,8 @@ def main(*, central_v2_default=False):
                             dropped_mirror += 1
                     writer.write(json.dumps(envelope) + "\n")
                 feed.on_record = record_odom
+            if point_trial:
+                point_trial.event = test_event
             if float_profile:
                 float_profile.event = test_event
                 test_event('float_profile', spec=a.float_profile, steps=float_profile.steps,
@@ -1113,9 +1126,11 @@ def main(*, central_v2_default=False):
                         test_event('straight_waiting_for_options', direction=straight)
                 if a.central_v2 and a.run:
                     phase = 'waiting_to_power'
-                    deadline=None if roundtrip or manual else time.monotonic()+(60 if straight else 3)
+                    deadline = (time.monotonic() + 150 if point_trial else
+                                None if roundtrip or manual else time.monotonic() + (60 if straight else 3))
                     waiting_at = time.monotonic()
                     options_start = OptionsStart()
+                    point_ready = False
                     while deadline is None or time.monotonic()<deadline:
                         link.poll(.002)
                         snapshot, input_generation = reader.sample()
@@ -1132,6 +1147,21 @@ def main(*, central_v2_default=False):
                             test_event('rc_start_rejected', reason='Release Options and retry at neutral with power off',
                                        neutral=snapshot.neutral, deadman=snapshot.deadman,
                                        central_issue=link.bus.safety_issue(now))
+                        if point_trial:
+                            try:
+                                observed = point_trial.require_start(now, feed.latest(now))
+                            except ValueError as error:
+                                if point_ready:
+                                    test_event('point_goal_not_ready', reason=str(error))
+                                point_ready = False
+                                time.sleep(.005)
+                                continue
+                            ready = (fresh_input(snapshot) and snapshot.neutral and not snapshot.deadman
+                                     and link.bus.safe(now) and link.bus.status.get('motor_en') == 0
+                                     and link.healthy(motor_feedback=False))
+                            if ready and not point_ready:
+                                test_event('point_goal_waiting_for_options', pose=observed.pose, goal=point_trial.goal_xy)
+                            point_ready = ready
                         if (fresh_input(snapshot) and snapshot.neutral and not snapshot.deadman and
                             start_requested and not snapshot.circle and
                             link.bus.safe(now) and link.bus.status.get("motor_en")==0):
@@ -1201,6 +1231,11 @@ def main(*, central_v2_default=False):
                             raise DriveFault('odom_feedback_lost', 'ODOM lost or changed generation')
                     if manual and not armed and tick - started > 5:
                         raise RuntimeError('Manual session did not arm within five seconds')
+                    if point_trial:
+                        snap = point_trial.apply(tick, snap, armed, initial_steering.done, pose)
+                        if snap == 'done':
+                            break
+                        limiter.set_full()
                     if float_profile:
                         # Operator snapshot -> scripted R1/sticks after arming; FloatStop on any doubt.
                         snap = float_profile.apply(tick, snap, armed, initial_steering.done, pose)
@@ -1508,7 +1543,7 @@ def main(*, central_v2_default=False):
                                                       ab_phase=ab_phase,yaw=st,hold=yawfb.hold_last if mode!='spin' else None,spin=yawfb.spin_last if mode=='spin' else None))+"\n")
                         if high_speed_manual:
                             targets = limit_wheel_targets(targets, spin_cap if mode == "spin" else WHEEL_MAX_RPM * speed_scale)
-                        if auto_straight:
+                        if auto_straight or point_trial:
                             targets = limit_wheel_targets(targets, a.central_v2_wheel_rpm)
                         tapered_back = (auto_straight and auto_straight.phase == 'back'
                                         and auto_straight.return_speed and (fast_return or not a.auto_return_log))
@@ -1591,7 +1626,7 @@ def main(*, central_v2_default=False):
                         if stopped is not None:
                             test_event('rc_stop_confirmed', best_effort=primary_error is not None,
                                        port=stopped['port'], motor_en=stopped['motor_en'])
-                        if straight and primary_error is None:
+                        if (straight or point_trial) and primary_error is None:
                             post = OdomFeed(port)
                             post.on_record = lambda r: writer.write(json.dumps(dict(odom_rec=r)) + "\n")
                             post.start()
@@ -1618,6 +1653,7 @@ def main(*, central_v2_default=False):
         if feed and not a.central_v2:closers.append(feed.stop)
         if yawfb:closers.append(yawfb.close)
         if guard_sock:closers.append(guard_sock.close)
+        if point_trial:closers.append(point_trial.close)
         if trace:closers.append(lambda: trace.save(a.timing_output))
         finish_resources(*closers)
 
