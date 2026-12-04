@@ -33,6 +33,21 @@ class MapPointTrialTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'corridor lost'):
             trial.apply(10.3, snapshot, True, True, pose)
 
+    def test_return_resume_requires_surveyed_corridor_and_heading(self):
+        trial = MapOriginReturn(0, (0., 0.), 12, return_resume=True)
+        self.addCleanup(trial.close)
+        pose = SimpleNamespace(generation=(1, 1, 1), received_s=10., x_mm=0., y_mm=0.,
+                               vx_mps=0., vy_mps=0., yaw_deg=0., yaw_rate_degps=0.)
+        report = dict(goal=[0., 0.], generation=pose.generation, pose=[2.3, .02, math.pi],
+                      odom_pose=[0., 0., 0.], odom_at=10., match_at=9.98, turn_clear=True,
+                      clear=True, map_clearance_m=.58)
+        trial.map_report = report
+        self.assertIsNotNone(trial.require_start(10.01, pose))
+        for update in (dict(pose=[2.3, .2, math.pi]), dict(pose=[2.3, 0., 0.]), dict(clear=False)):
+            trial.map_report = report | update
+            with self.assertRaisesRegex(ValueError, 'requires a clear corridor'):
+                trial.require_start(10.01, pose)
+
     def test_roundtrip_rejects_start_error_and_uses_one_outbound_and_return_leg(self):
         trial = MapOriginReturn(0, (0., 0.), 12, via=(3., 0.))
         self.addCleanup(trial.close)

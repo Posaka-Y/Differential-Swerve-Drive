@@ -103,12 +103,13 @@ class MapPointTrial:
 
 class MapOriginReturn(MapPointTrial):
     def __init__(self, port, goal, rpm, *, via=None, survey_meters=None, survey_resume=None,
-                 turn_rpm=None):
+                 turn_rpm=None, return_resume=False):
         super().__init__(port, goal, rpm)
         self.drive_mode = "parallel"
         self.mission = None
         self.survey_meters = survey_meters
         self.survey_resume = survey_resume
+        self.return_resume = return_resume
         self.wheel_rpm = rpm
         self.turn_rpm = rpm if turn_rpm is None else turn_rpm
         self.station = survey_resume or 1
@@ -135,6 +136,12 @@ class MapOriginReturn(MapPointTrial):
                 raise ValueError("Round-trip start must be within 75 mm and 3.5 degrees of the origin")
             if tuple(report.get("via", ())) != self.via or not report["via_clear"]:
                 raise ValueError("The outbound leg is not clear")
+        elif self.return_resume:
+            x, y, yaw = observed.pose
+            route_heading = math.atan2(-y, -x)
+            if (not .3 <= x <= 3.0 or abs(y) > .13 or not report["clear"]
+                    or abs(math.remainder(yaw - route_heading, math.tau)) > math.radians(15)):
+                raise ValueError("Return resume requires a clear corridor and heading toward the origin")
         elif not 3.0 <= distance <= ORIGIN_RETURN_MAX_DISTANCE_M:
             raise ValueError("Start outside the surveyed origin-return section")
         return observed
