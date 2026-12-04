@@ -33,10 +33,17 @@ class MapPointTrial:
             return None
         if (tuple(report["goal"]) != self.goal_xy or tuple(report["generation"]) != pose.generation
                 or not report["clear"] or not 0 <= tick - report["match_at"] < .18
-                or not 0 <= pose.received_s - report["odom_at"] + .015 < .09):
+                or not -.015 <= pose.received_s - report["odom_at"] < .18):
             return None
-        observation = Observation(tuple(report["pose"]), tuple(report["twist"]),
-                                  report["odom_at"], report["match_at"])
+        x, y, yaw = report["pose"]
+        odom_x, odom_y, odom_yaw = report["odom_pose"]
+        dx, dy = pose.x_mm / 1000 - odom_x, pose.y_mm / 1000 - odom_y
+        angle = yaw - odom_yaw
+        c, s = math.cos(angle), math.sin(angle)
+        current = (x + c * dx - s * dy, y + s * dx + c * dy,
+                   angle + math.radians(pose.yaw_deg))
+        twist = (pose.vx_mps, pose.vy_mps, math.radians(pose.yaw_rate_degps))
+        observation = Observation(current, twist, pose.received_s, report["match_at"])
         return observation if observation.fresh(tick) else None
 
     def require_start(self, tick, pose):

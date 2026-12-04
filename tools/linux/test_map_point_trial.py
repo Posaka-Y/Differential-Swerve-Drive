@@ -19,9 +19,9 @@ class MapPointTrialTest(unittest.TestCase):
                                     "dpad_x", "dpad_y", "options")])(
             False, True, 0., 0., 0., 0., 0, 0, False)
         generation = (1, 1, 1)
-        pose = SimpleNamespace(generation=generation, received_s=10., x_mm=0., y_mm=0., vx_mps=0., vy_mps=0.)
+        pose = SimpleNamespace(generation=generation, received_s=10., x_mm=0., y_mm=0., vx_mps=0., vy_mps=0., yaw_deg=0., yaw_rate_degps=0.)
         report = dict(goal=goal, generation=generation, pose=[0., 0., 0.], twist=[0., 0., 0.],
-                      odom_at=10., match_at=9.98, clear=True)
+                      odom_pose=[0., 0., 0.], odom_at=10., match_at=9.98, clear=True)
         sender.sendto(json.dumps(report).encode(), trial.socket.getsockname())
         self.assertIsNotNone(trial.require_start(10.01, pose))
         self.assertFalse(trial.apply(10.01, snapshot, True, False, pose).right_y)

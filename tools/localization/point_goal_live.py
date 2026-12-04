@@ -106,7 +106,8 @@ class PointMonitor:
         distance_squared = float(target @ target)
         closest = np.clip(obstacle @ target / max(distance_squared, 1e-9), 0, 1)
         safe_scan = float(np.min(np.linalg.norm(obstacle - closest[:, None] * target, axis=1)))
-        return dict(pose=current.tolist(), twist=self.samples[-1][2], odom_at=stamps[-1],
+        return dict(pose=current.tolist(), odom_pose=poses[-1].tolist(),
+                    twist=self.samples[-1][2], odom_at=stamps[-1],
                     match_at=stamp + self.model.time_offset_s, generation=self.generation,
                     goal=self.goal.tolist(), clear=min(safe_map, safe_scan) >= self.clearance,
                     map_clearance_m=safe_map, scan_clearance_m=safe_scan, rms_m=rms)
@@ -143,7 +144,7 @@ def main():
             if not packets:
                 continue
             packet = packets[-1]
-            if packet["t"] - last_scan < .060:
+            if packet["t"] - last_scan < .036:
                 continue
             last_scan = packet["t"]
             now = time.monotonic()
