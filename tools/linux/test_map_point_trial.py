@@ -33,6 +33,23 @@ class MapPointTrialTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'corridor lost'):
             trial.apply(10.3, snapshot, True, True, pose)
 
+    def test_stationary_turn_has_no_travel_and_checks_rotation_clearance(self):
+        trial = MapOriginReturn(0, (0., 0.), 12, turn_only_deg=59)
+        self.addCleanup(trial.close)
+        pose = SimpleNamespace(generation=(1, 1, 1), received_s=10., x_mm=0., y_mm=0.,
+                               vx_mps=0., vy_mps=0., yaw_deg=0., yaw_rate_degps=0.)
+        trial.map_report = dict(goal=[0., 0.], generation=pose.generation, pose=[.08, .02, 0.],
+                                odom_pose=[0., 0., 0.], odom_at=10., match_at=9.98,
+                                turn_clear=True, clear=False, map_clearance_m=.38)
+        demand = trial.apply(10.01, NEUTRAL, True, True, pose, wheels_stopped=True)
+        self.assertNotEqual(demand.right_x, 0.)
+        self.assertEqual(demand.right_y, 0.)
+        self.assertEqual(trial.mission.goal, (.08, .02))
+        self.assertAlmostEqual(trial.mission.finish_yaw, math.radians(59))
+        trial.map_report["turn_clear"] = False
+        with self.assertRaisesRegex(RuntimeError, "Rotation clearance lost"):
+            trial.apply(10.02, NEUTRAL, True, True, pose, wheels_stopped=False)
+
     def test_return_resume_requires_surveyed_corridor_and_heading(self):
         trial = MapOriginReturn(0, (0., 0.), 12, return_resume=True)
         self.addCleanup(trial.close)
