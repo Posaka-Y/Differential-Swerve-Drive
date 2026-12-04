@@ -140,6 +140,9 @@ class MapOriginReturn(MapPointTrial):
                 raise ValueError("Resume requires the robot stopped at the named station mid-turn")
             if tuple(report.get("via", ())) != self.via or report["via_map_m"] < .41:
                 raise ValueError("Remaining survey route is not clear on the map")
+        elif self.short_roundtrip and self.return_resume:
+            if math.dist(observed.pose[:2], (1., 0.)) > .15:
+                raise ValueError("Short round-trip resume requires the 1 m station")
         elif self.short_roundtrip:
             # The initial turn can begin at any heading. Check live outbound clearance before travel.
             if distance > .10 or tuple(report.get("via", ())) != self.via or report["via_map_m"] < .41:

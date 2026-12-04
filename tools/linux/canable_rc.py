@@ -933,10 +933,9 @@ def main(*, central_v2_default=False):
             p.error(f'--float-profile: {exc}')
     point_trial = None
     if a.map_short_roundtrip and (not a.map_origin_return or a.map_roundtrip_via is not None
-            or a.map_survey_meters is not None or a.map_home_approach or a.map_return_resume
-            or a.map_turn_deg is not None):
+            or a.map_survey_meters is not None or a.map_home_approach or a.map_turn_deg is not None):
         p.error('The short map round trip is a standalone origin-return mode')
-    map_via = (1., 0.) if a.map_short_roundtrip else a.map_roundtrip_via
+    map_via = (1., 0.) if a.map_short_roundtrip and not a.map_return_resume else a.map_roundtrip_via
     if a.map_survey_meters is not None and (not a.map_origin_return or a.map_roundtrip_via is not None):
         p.error('Map survey requires origin return mode without a round-trip point')
     if a.map_survey_resume is not None and (a.map_survey_meters is None
@@ -956,8 +955,9 @@ def main(*, central_v2_default=False):
             or not .60 <= a.map_point_goal[0] <= .72):
         p.error('Home approach requires direct return mode with a goal on the surveyed home approach')
     if a.map_return_resume and (not a.map_origin_return or a.map_survey_meters is not None
-            or a.map_roundtrip_via is not None or a.central_v2_wheel_rpm > 12):
-        p.error('Return resume requires direct origin return at up to 12 rpm')
+            or a.map_roundtrip_via is not None
+            or (not a.map_short_roundtrip and a.central_v2_wheel_rpm > 12)):
+        p.error('Return resume requires direct origin return or a short round trip')
     if a.map_return_turn_rpm is not None and (not a.map_origin_return
             or a.map_survey_meters is not None or a.map_roundtrip_via is not None
             or not 1 <= a.map_return_turn_rpm <= min(12, a.central_v2_wheel_rpm)):
