@@ -109,7 +109,7 @@ class OriginReturn:
             return False
         if self.stable_since is None:
             self.stable_since = tick
-        return tick - self.stable_since >= .55
+        return tick - self.stable_since >= (1.0 if self.survey_turn else .55)
 
     def advance(self, phase, tick):
         self.phase = phase

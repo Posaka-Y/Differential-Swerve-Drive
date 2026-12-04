@@ -47,14 +47,14 @@ class OriginReturnTest(unittest.TestCase):
             return runner.update(t, position, True, route_clear=True, turn_clear=True)
 
         step(0., pose(0., 0., 0.))
-        step(.6, pose(0., 0., 0.))
+        step(1.1, pose(0., 0., 0.))
         step(16., pose(.98, 0., 0.))
-        step(16.6, pose(.98, 0., 0.))
+        step(17.1, pose(.98, 0., 0.))
         self.assertEqual(runner.phase, "face_origin")
         self.assertGreater(step(17., pose(.98, 0., 0.)).fraction, 0.)
         self.assertGreater(step(27., pose(.98, 0., math.pi)).fraction, 0.)
         self.assertEqual(step(41., pose(.98, 0., math.tau)).fraction, 0.)
-        step(41.6, pose(.98, 0., math.tau))
+        step(42.1, pose(.98, 0., math.tau))
         self.assertEqual(runner.phase, "done")
 
     def test_survey_resume_tracks_relative_odometry_during_remaining_turn(self):
