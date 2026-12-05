@@ -7,3 +7,5 @@
 - [100 rpm加速度掃引の追加照合](ground-ramp-100/README.md) — 上半身なし、50／100／200 rpm/sと段差の正逆3走。
 - [100 rpm発進ピーク・独立LiDAR変位照合](ground-ramp-check/README.md) — 接地3走24区間、勾配3種と段差。
 - [100 rpm実ログの自己位置推定再生](localization-ground-ramp/README.md) — 上半身なし3走、発進前ローカル地図・F405＋LiDAR。
+
+- [12月5日 Isaac Lab CPU小バッチ](lab-small-batch-20261205.md)　120 rpm・1.5 m、固定条件4組とOptuna各2試行・別シード検証。発進の上振れと停止時間、斜行・横移動の差を確認。
