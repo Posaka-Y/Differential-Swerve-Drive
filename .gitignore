@@ -45,8 +45,16 @@ docs/UTM-30LX/**/*.exe
 # with login data/history; never intended for the repo)
 tmp/
 
-# Device deployment history and per-device calibration/configuration
-.local/firmware/
+# Local-only files (device calibration/deployments, secrets, drafts, workbench runs)
+.local/
+.ai/
+.ruff_cache/
+
+# Raw CAD working files (managed in Fusion; release STEP alongside exports/urdf/)
+cad/
+
+# KiCad intermediate check/review outputs
+output/kicad-check/
 
 # Local experiment originals; selected sanitized evidence is under published/
 experiments/2026-11-19_swing/raw/
