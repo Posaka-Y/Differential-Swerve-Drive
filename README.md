@@ -4,23 +4,39 @@
 
 各駆動ユニットは **M3508 + C620 × 2 組** と **AMT222A-V（12 bit 絶対エンコーダ）** を備え、自作の **STM32G474RET6 基板** 内で差動の操舵・駆動制御を完結します。中央の **Teensy 4.1** が 3 ユニット・オドメトリノード・安全系を統合し、**mini PC** が LiDAR 自己位置推定・上位制御・GUI・Sim-to-Real 検証を担います。
 
+| 現在の機体全体（2026-11） | フィールド試走（2026-11） |
+| :---: | :---: |
+| ![現在の機体全体](docs/images/robot-hero-2026-11.jpg) | ![フィールド試走](docs/images/dev-09-2026-11-field-test.jpg) |
+
 ---
 
-## 現在の様子（ギャラリー）
+## 開発の軌跡（2026年4月〜11月）
 
-### Isaac Sim PhysX 統合試験 ＆ Sim-to-Real 検証
+| 2026-04: 単輪差動ステア初期試作 + DualSense | 2026-05: 駆動ユニット改良（アルミフレーム + M3508×2） | 2026-07: 3 輪オドメトリ + UTM-30LX LiDAR ユニット |
+| :---: | :---: | :---: |
+| ![単輪初期試作](docs/images/dev-01-2026-04-single-unit-proto.jpg) | ![駆動ユニットv2](docs/images/dev-02-2026-05-drive-unit-v2.jpg) | ![オドメトリ+LiDAR](docs/images/dev-03-2026-07-odometry-lidar-unit.jpg) |
+
+| 2026-09: AMT222A-V 搭載 駆動ユニット | 2026-09: CNC アルミプレート切削加工 | 2026-09: 3 輪差動ステア シャーシ仮組み |
+| :---: | :---: | :---: |
+| ![AMT222搭載ユニット](docs/images/dev-04-2026-09-drive-unit-amt222.jpg) | ![CNCプレート加工](docs/images/dev-05-2026-09-cnc-plates.jpg) | ![3輪シャーシ仮組み](docs/images/dev-06-2026-09-tri-chassis.jpg) |
+
+| 2026-11: 自作 STM32G474 ユニット基板 実装 | 2026-11: 電装配線・LED リング点灯確認 |
+| :---: | :---: |
+| ![ユニット基板実装](docs/images/dev-07-2026-11-unit-pcb-mounted.jpg) | ![電装配線とLED](docs/images/dev-08-2026-11-wiring-led.jpg) |
+
+---
+
+## シミュレーション・自己位置推定・基板設計
 
 | 開幕 4 球回収・投入の PhysX 統合試験 | 実機走行 vs PhysX の Sim-to-Real 比較 |
 | :---: | :---: |
 | ![Isaac Sim PhysX 4球統合試験](docs/images/sim-physx-four-ball.png) | ![Sim-to-Real 再現比較](docs/images/sim-to-real-replay.png) |
 
-### 自己位置推定 ＆ 自作基板
-
 | LiDAR + 3 輪オドメトリ 地図照合 | ユニット基板 (STM32G474) | オドメトリ基板 (STM32F405) |
 | :---: | :---: | :---: |
 | ![LiDAR + オドメトリ自己位置推定](docs/images/localization-map-overlay.png) | ![ユニット基板トップビュー](docs/images/pcb-unit-board-top.png) | ![オドメトリ基板構成](docs/images/pcb-odometry-board-overview.png) |
 
-> 実機の全体写真・ユニット写真・実装基板写真は [`docs/images/`](docs/images/README.md) へ随時追加予定です。その他の比較図・動画は [`output/sim-review/README.md`](output/sim-review/README.md) にまとめています。
+> 画像一覧・追加ルールは [`docs/images/README.md`](docs/images/README.md)、その他のシミュレーション比較図・動画は [`output/sim-review/README.md`](output/sim-review/README.md) にまとめています。
 
 ---
 
