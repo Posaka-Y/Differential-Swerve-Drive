@@ -504,3 +504,18 @@ add_custom_command(TARGET led_diag_f303.elf POST_BUILD
     COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:led_diag_f303.elf> led_diag_f303.hex
     COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:led_diag_f303.elf> led_diag_f303.bin
     COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:led_diag_f303.elf>)
+
+# Isolated, output-free upper-body path planner timing bench.
+add_executable(upper_path_bench.elf EXCLUDE_FROM_ALL upper_body/arm_path.c
+    upper_body/arm_path_bench.c src/blink_f405/startup.s)
+target_compile_options(upper_path_bench.elf PRIVATE ${MCU_FLAGS} -Os -g
+    -Wall -Wextra -Werror -ffunction-sections -fdata-sections)
+target_link_options(upper_path_bench.elf PRIVATE ${MCU_FLAGS}
+    -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32F405RG_BLINK.ld -nostdlib -Wl,--gc-sections)
+target_link_libraries(upper_path_bench.elf PRIVATE m c gcc)
+set_target_properties(upper_path_bench.elf PROPERTIES OUTPUT_NAME upper_path_bench SUFFIX .elf)
+
+add_library(upper_homing_f405 STATIC EXCLUDE_FROM_ALL
+    upper_body/arm_homing.c upper_body/home_drive.c upper_body/arm_path.c)
+target_include_directories(upper_homing_f405 PUBLIC upper_body)
+target_compile_options(upper_homing_f405 PRIVATE ${MCU_FLAGS} -Os -Wall -Wextra -Werror)

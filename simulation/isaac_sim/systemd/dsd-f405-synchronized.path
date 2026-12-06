@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for the first successful clock synchronization this boot
+
+[Path]
+PathExists=/run/systemd/timesync/synchronized
+Unit=dsd-f405-synchronized.target
+
+[Install]
+WantedBy=paths.target

@@ -1,0 +1,68 @@
+{
+  "log_revision": "0034da76f54642ac29a7aedb0d1d1679136fa839",
+  "firmware_source": "acd6d7b",
+  "period_s": 0.001,
+  "axes": {
+    "plant": {
+      "1": {
+        "inertia": 1.8998563212078543,
+        "positive_friction": 171.20400496738353,
+        "negative_friction": 160.57370069138284,
+        "viscosity": 0.34506142182244126,
+        "current_lag_ticks": 11.87536293739458,
+        "static_friction": 391.8581268579494,
+        "delay_ms": 9,
+        "train_cost": 21.169123506948864
+      },
+      "2": {
+        "inertia": 2.163783469392827,
+        "positive_friction": 174.69536975942665,
+        "negative_friction": 165.84717505855082,
+        "viscosity": 0.06202270682653088,
+        "current_lag_ticks": 10.180968514956257,
+        "static_friction": 422.1765759949156,
+        "delay_ms": 7,
+        "train_cost": 13.839544229003323
+      },
+      "3": {
+        "inertia": 1.5155848118056354,
+        "positive_friction": 212.67775937823254,
+        "negative_friction": 218.31402355713777,
+        "viscosity": 6.295888460639813,
+        "current_lag_ticks": 6.779205759321675,
+        "static_friction": 189.53757702570357,
+        "delay_ms": 16,
+        "train_cost": 22.17342172807612
+      }
+    },
+    "steer": {
+      "1": {
+        "inertia": 2.51485476764643,
+        "kinetic_friction": 372.79544616051464,
+        "viscosity": 0.17372861912784554,
+        "current_lag_ticks": 10.301661469260495,
+        "differential_drag": 83.24268850292249,
+        "cross_inertia": -0.6445819778330233,
+        "delay_ms": 5.831068700891041
+      },
+      "2": {
+        "inertia": 2.888882663215706,
+        "kinetic_friction": 342.80027309844326,
+        "viscosity": 1.1397445487558953,
+        "current_lag_ticks": 11.822265833892374,
+        "differential_drag": -114.0058267925737,
+        "cross_inertia": -0.4429550109273901,
+        "delay_ms": 2.441235328164959
+      },
+      "3": {
+        "inertia": 3.064649543336631,
+        "kinetic_friction": 622.1043220511226,
+        "viscosity": 0.36053752870128886,
+        "current_lag_ticks": 11.619013055844832,
+        "differential_drag": 92.59523145694438,
+        "cross_inertia": 0.5838998442739115,
+        "delay_ms": 1.1796751478286005
+      }
+    }
+  }
+}

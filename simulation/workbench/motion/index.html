@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>足回り試験 | SimSync</title>
+  <link rel="stylesheet" href="/motion/motion.css">
+  <script src="/motion/motion.js" defer></script>
+</head>
+<body>
+  <header>
+    <strong>SimSync</strong>
+    <nav aria-label="試験メニュー">
+      <a href="/motion/">シム・実機比較</a>
+      <a href="/fixture/">空転試験</a>
+      <a href="/motion/manual/" aria-current="page">個別の足回り試験</a>
+      <a href="/straight/">右壁基準の直動比較</a>
+      <a href="/motion/review/">予測・ばらつき比較</a>
+      <a href="/motion/setup/">接続・機体の設定</a>
+    </nav>
+  </header>
+  <main>
+    <h1>足回り試験</h1>
+    <p>試験条件を送信し、現地の DualSense の Options で走行を開始します。中止は手元の ○ または非常停止で行います。</p>
+    <div class="layout">
+      <section aria-labelledby="conditions">
+        <h2 id="conditions">試験条件</h2>
+        <form id="motion-form">
+          <fieldset>
+            <legend>動き</legend>
+            <div class="choices">
+              <label><input type="radio" name="motion" value="translate" checked> 並進</label>
+              <label><input type="radio" name="motion" value="spin"> その場旋回</label>
+              <label><input type="radio" name="motion" value="map_sweep"> 全周マップ収録</label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>終了条件</legend>
+            <div class="choices">
+              <label><input type="radio" name="mode" value="timed" checked> 時間</label>
+              <label><input type="radio" name="mode" value="distance"> 距離（往復）</label>
+            </div>
+          </fieldset>
+          <div class="fields">
+            <label>方向
+              <select name="direction" id="direction"></select>
+            </label>
+            <label>車輪の指令回転数（rpm）
+              <input name="rpm" type="number" step="any" required aria-describedby="rpm-hint">
+              <small id="rpm-hint"></small>
+            </label>
+            <label id="timed-field">指令時間（秒）
+              <input name="seconds" type="number" step="any" min="0.5" max="20" required aria-describedby="time-hint">
+              <small id="time-hint" hidden>旋回は 120° の方位上限に達すると、指定時間より先に終了します。</small>
+            </label>
+            <label id="distance-field" hidden>片道の走行距離（m）
+              <input name="distance_m" type="number" step="any" min="0.3" max="5.5" required disabled>
+            </label>
+            <label id="spin-rpm-field" hidden>旋回回転数（rpm）
+              <input name="spin_rpm" type="number" step="any" min="24" max="40" value="30" disabled>
+            </label>
+            <label id="spin-direction-field" hidden>旋回方向
+              <select name="spin_direction" disabled>
+                <option value="left">左旋回</option>
+                <option value="right">右旋回</option>
+              </select>
+            </label>
+          </div>
+          <details id="config">
+            <summary>機体構成と駆動版</summary>
+            <div class="fields">
+              <label>機体構成 <input name="body" type="text" autocomplete="off" maxlength="120" required></label>
+              <label>駆動版 <input name="drive_tag" type="text" autocomplete="off" pattern="[0-9a-f]{8}" aria-describedby="drive-tag-hint" required><small id="drive-tag-hint">英小文字の16進数8桁</small></label>
+            </div>
+            <button type="button" id="restore-config" disabled>接続設定の既定値を使う</button>
+          </details>
+          <details id="prediction">
+            <summary>Simの予測値（任意）</summary>
+            <p>走行前の予測値を記録します。開始時の車体系で前方が＋X、左が＋Y、反時計回りが＋yawです。試験条件を変えると予測値を消去します。</p>
+            <div class="fields">
+              <label>予測の出典・モデルID <input name="prediction_source" type="text" maxlength="160"></label>
+              <label>終端 ΔX（mm） <input name="final_x_mm" type="number" step="any" min="-10000000" max="10000000"></label>
+              <label>終端 ΔY（mm） <input name="final_y_mm" type="number" step="any" min="-10000000" max="10000000"></label>
+              <label>終端 Δyaw（°） <input name="final_yaw_deg" type="number" step="any" min="-10000000" max="10000000"></label>
+            </div>
+          </details>
+          <button type="button" id="start" class="primary" disabled>現地に試験条件を送る</button>
+          <p id="connection" role="status">試験サーバーを確認しています。</p>
+          <p id="notice" role="status"></p>
+        </form>
+      </section>
+      <section aria-labelledby="latest-heading">
+        <h2 id="latest-heading">最新の結果</h2>
+        <div id="latest">まだ試験結果はありません。</div>
+        <details id="history-panel" hidden>
+          <summary>過去の試験</summary>
+          <div id="history"></div>
+          <button type="button" id="show-more-history" hidden>過去の試験をさらに表示</button>
+        </details>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

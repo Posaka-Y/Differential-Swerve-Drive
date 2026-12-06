@@ -1,0 +1,10 @@
+[Unit]
+Description=Review the nightly simulation every ten minutes, including its final result
+
+[Timer]
+OnCalendar=*-*-* 00..05:05/10:00 Asia/Tokyo
+OnCalendar=*-*-* 06:05:00 Asia/Tokyo
+AccuracySec=1s
+
+[Install]
+WantedBy=dsd-f405-synchronized.target

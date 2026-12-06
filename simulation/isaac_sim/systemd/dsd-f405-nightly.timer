@@ -1,0 +1,10 @@
+[Unit]
+Description=Start the F405 straight-line simulation at midnight JST
+
+[Timer]
+OnCalendar=*-*-* 00:00:00 Asia/Tokyo
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=dsd-f405-synchronized.target

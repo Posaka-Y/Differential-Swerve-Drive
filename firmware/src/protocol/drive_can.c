@@ -112,9 +112,9 @@ drive_rx_result_t drive_receiver_accept(drive_receiver_t *r, const drive_can_fra
         f->length<=64 && (f->fd || f->length<=8)) {
         r->estop_latched=true; r->pending_valid=false; r->active_valid=false; return DRIVE_STOPPED;
     }
-    if (f->id!=DRIVE_TRAJECTORY_BASE+r->unit_id && f->id!=DRIVE_COMMIT_ID) return DRIVE_IGNORED;
+    if (f->id!=(uint32_t)DRIVE_TRAJECTORY_BASE+r->unit_id && f->id!=DRIVE_COMMIT_ID) return DRIVE_IGNORED;
     if (r->estop_latched) return DRIVE_REJECTED;
-    if (f->id==DRIVE_TRAJECTORY_BASE+r->unit_id) {
+    if (f->id==(uint32_t)DRIVE_TRAJECTORY_BASE+r->unit_id) {
         drive_trajectory_t v;
         if (!drive_decode_trajectory(r->unit_id,f,&v) ||
             (r->have_staged_sequence && !drive_sequence_newer(v.sequence,r->staged_sequence)) ||

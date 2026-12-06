@@ -87,7 +87,8 @@ class Decoder:
             value = dict(flags=flags, max_dt_us=dt, rejected=rejected, residual_degps=None if residual == -2147483648 else residual/1e6*180/math.pi, bias_degps=None if bias == -2147483648 else bias/1e6*180/math.pi, stationary_samples=stationary)
         self.samples[rid] += 1
         self.latest[rid] = value
-        return dict(id=hex(rid), boot=boot, sequence=seq, capture_us=capture, frame_epoch=epoch, config_revision=config, host_s=host_s, value=value)
+        return dict(id=hex(rid), boot=boot, sequence=seq, capture_us=capture, frame_epoch=epoch, config_revision=config, host_s=host_s,
+                    first_fragment_host_s=started, value=value)
 
     def summary(self):
         return dict(samples={hex(k): v for k, v in self.samples.items()}, sequence_gaps={hex(k): v for k, v in self.gaps.items()}, errors=dict(self.errors), ident=self.ident, latest={hex(k): v for k,v in self.latest.items()})

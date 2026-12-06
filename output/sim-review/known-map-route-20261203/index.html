@@ -1,0 +1,13 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>固定した点群地図で3 mの往復を照合</title>
+<style>body{margin:24px auto;padding:0 16px;max-width:1050px;font:16px/1.65 system-ui;color:#163336;background:#f1f7f6}table{border-collapse:collapse;width:100%;background:white}td,th{padding:8px;text-align:left;border-bottom:1px solid #cbdedb}img{max-width:100%;height:auto;background:white}code{overflow-wrap:anywhere}</style>
+<h1>固定した点群地図で3 mの往復を照合</h1>
+<p>2026-12-03の取付変更後ログのみ。実機反転搭載が記録された12月1日23:28と、「12月3日分は全部変更後」というユーザー確認を照合した。センサー前方275 mmはCADからの仮値。</p>
+<h2>低速の2 m地図</h2>
+<p>40 rpmの往路から約2.04 mの地図を作った。120 rpm・3 mを別走として照合したところ、射程があっても、走行位置が地図の収録範囲を越える区間は採用しなかった。外れたのは3走で合計236走査。LiDARだけの連続照合では似た点群を取り違え、3 mの往復で約0.46–1.97 mまでしか進んでいないように見えた。</p>
+<h2>同日の独立した3 m走で作った地図</h2>
+<p>120 rpmの1回目の往路をF405で初期配置して、3 mの通路を覆う15地点の地図を作った。2・3回目には地図を更新せず、F405を探索の初期値、LiDAR照合を位置・方位の補正に使った。帰着は静止スキャン同士を照合。</p>
+<img src="route.png" alt="評価用の2走でF405と点群照合した前後および横位置の時系列。">
+<table><thead><tr><th>回</th><th>採用した走査</th><th>最大前進量（mm）</th><th>床の帰着 前後 / 左右（mm）</th><th>点群で読んだ帰着（mm）</th><th>床との差（mm）</th></tr></thead><tbody><tr><th>2</th><td>190</td><td>2991</td><td>-3.0 / -9.0</td><td>-3.0 / -11.3</td><td>0.0 / 2.3</td></tr><tr><th>3</th><td>183</td><td>2994</td><td>-6.0 / -9.0</td><td>-4.3 / -9.9</td><td>1.7 / 0.9</td></tr></tbody></table>
+<p>前後は前、左右は左を正とする。帰着時の床との差は2走平均で前後0.8 mm、左右1.6 mm。走行中には独立位置基準がないため、描いた軌跡の絶対精度は未判定。走査は約8 Hzに間引き、走査中の動きの補正なし。走行中の精度を検証する次回の地図は、同じ取付で3 m全体を低速で収録する。</p>
+<p>再現ファイルは <code>tmp/known-map-route-20261203/</code>。<a href="http://127.0.0.1:8746/motion/?id=6218fb5bc1e74fe0964b8d001ab29051">元の実機試験</a></p></html>

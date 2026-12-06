@@ -26,6 +26,17 @@ target_compile_options(swerve_coordinator_test PRIVATE
 enable_testing()
 add_test(NAME swerve_coordinator_test COMMAND swerve_coordinator_test)
 
+add_executable(operation_controller_test
+    tests/operation_controller_test.cpp
+)
+target_link_libraries(operation_controller_test PRIVATE
+    differential_swerve_central_core
+)
+target_compile_options(operation_controller_test PRIVATE
+    -Wall -Wextra -Wpedantic -Werror
+)
+add_test(NAME operation_controller_test COMMAND operation_controller_test)
+
 add_library(drive_can_protocol ../firmware/src/protocol/drive_can.c)
 target_include_directories(drive_can_protocol PUBLIC ../firmware/include)
 target_compile_features(drive_can_protocol PUBLIC c_std_11)

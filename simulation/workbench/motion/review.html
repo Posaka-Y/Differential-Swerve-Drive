@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>予測・ばらつき比較 | SimSync</title>
+  <link rel="stylesheet" href="/motion/motion.css">
+  <script src="/motion/review.js" defer></script>
+</head>
+<body>
+  <header>
+    <strong>SimSync</strong>
+    <nav aria-label="試験メニュー">
+      <a href="/motion/">シム・実機比較</a>
+      <a href="/motion/review/" aria-current="page">予測・ばらつき比較</a>
+      <a href="/straight/">右壁基準の直動比較</a>
+      <a href="/motion/setup/">接続・機体の設定</a>
+    </nav>
+  </header>
+  <main class="review">
+    <h1>予測・ばらつき比較</h1>
+    <p>同じ試験条件での終端変位を集計し、走行前に記録した Sim の予測と比較します。</p>
+    <div class="review-toolbar">
+      <button type="button" id="refresh">結果を更新</button>
+      <span id="review-status" role="status">試験履歴を読み込んでいます。</span>
+    </div>
+    <section>
+      <h2>同じ条件での比較</h2>
+      <label for="group">試験条件</label>
+      <select id="group" disabled></select>
+      <div id="group-summary"></div>
+      <div class="review-columns">
+        <div>
+          <h3>実測のばらつき</h3>
+          <div id="observed"></div>
+        </div>
+        <div>
+          <h3>Sim 予測との差</h3>
+          <p>残差は実測値 − 走行前の予測値です。方位の残差は最短の角度差です。</p>
+          <div id="residuals"></div>
+        </div>
+      </div>
+      <div id="observations" hidden></div>
+    </section>
+    <section>
+      <h2>実測ばらつきの書き出し</h2>
+      <p>同じ条件で記録した終端変位や走行ログの観測値から平均を引き、ばらつきを再サンプリングします。終端の X・Y は mm、yaw は度です。</p>
+      <form id="noise">
+        <div class="fields">
+          <label>乱数シード <input name="seed" type="number" value="42" step="1" min="0" max="9007199254740991" required></label>
+          <label>生成するサンプル数 <input name="count" type="number" value="20" step="1" min="1" max="10000" required></label>
+        </div>
+        <button type="submit" id="noise-download" disabled>JSON をダウンロード</button>
+      </form>
+      <p id="noise-status" role="status"></p>
+    </section>
+    <section>
+      <h2>試行ごとの証跡</h2>
+      <label for="trial">試行</label>
+      <select id="trial" disabled></select>
+      <div id="evidence"></div>
+    </section>
+  </main>
+</body>
+</html>

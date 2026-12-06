@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>過去ログですり合わせ | SimSync</title>
+<style>
+body{font:16px/1.65 system-ui,sans-serif;background:#f3f7f7;color:#173032;margin:0}
+main{max-width:1040px;margin:auto;padding:26px 18px}section{background:white;border:1px solid #cbdcdb;border-radius:12px;margin:16px 0;padding:18px}
+h1,h2{line-height:1.25}p{max-width:80ch}.table{overflow:auto}table{border-collapse:collapse;min-width:580px;width:100%;font-variant-numeric:tabular-nums}th,td{padding:8px;border-bottom:1px solid #e2eeee;text-align:right}td:first-child,th:first-child,td:nth-child(2),th:nth-child(2){text-align:left}th{color:#075950}a{color:#086a63}
+</style><main>
+<h1>過去の接地ログですり合わせ</h1>
+<p>2026-12-03。接地ログ45走を取り込み、完走42走と停止3走を確認した。距離往復の実機12完走を4条件で集計した。空転5走は輪速の確認に使用し、床との摩擦合わせから外した。</p>
+<section><h2>実機の帰着とばらつき</h2><div class="table"><table><thead><tr><th>速度・片道距離</th><th>完走 / 全試行</th><th>平均横変位（mm）</th><th>繰り返しの標準偏差（mm）</th></tr></thead><tbody><tr><td>20-2m</td><td>3/3</td><td>-7.4</td><td>12.8</td></tr><tr><td>40-2m</td><td>3/3</td><td>-0.5</td><td>0.8</td></tr><tr><td>120-3m</td><td>3/4</td><td>-7.1</td><td>3.4</td></tr><tr><td>200-3m</td><td>3/6</td><td>-1.6</td><td>37.9</td></tr></tbody></table></div>
+<p>横変位の正は開始位置から見て左。200 rpmでは完走以外に駆動フィードバック消失、ノード許可喪失、方位偏差5.30°で停止した。200 rpmの完走1回ではF405帰着が左41.3 mm、右壁LiDARを開始座標へ射影した値が右6.1 mm。120 rpmでは3回とも両者が右ずれを示した。壁から換算した値にも基準面と座標合わせの誤差が含まれる。</p></section>
+<section><h2>同じ条件のPhysXと実機を比較</h2><div class="table"><table><thead><tr><th>速度・片道距離</th><th>Sim条件</th><th>完走判定</th><th>帰着 前後差（mm）</th><th>帰着 左右差（mm）</th><th>往路 横の平均絶対差（mm）</th><th>復路 横の平均絶対差（mm）</th></tr></thead><tbody><tr><td>20-2m</td><td>標準</td><td>完走</td><td>1.9</td><td>7.3</td><td>1.5</td><td>5.1</td></tr><tr><td>40-2m</td><td>標準</td><td>完走</td><td>10.0</td><td>0.7</td><td>5.1</td><td>1.4</td></tr><tr><td>40-2m</td><td>摩擦 0.35</td><td>完走</td><td>25.9</td><td>0.0</td><td>5.5</td><td>1.6</td></tr><tr><td>40-2m</td><td>摩擦 0.45</td><td>完走</td><td>17.4</td><td>5.3</td><td>5.5</td><td>2.7</td></tr><tr><td>40-2m</td><td>摩擦 0.60</td><td>完走</td><td>6.9</td><td>3.1</td><td>4.7</td><td>1.7</td></tr><tr><td>120-3m</td><td>標準</td><td>完走</td><td>2.9</td><td>15.6</td><td>4.6</td><td>8.5</td></tr><tr><td>120-3m</td><td>摩擦 0.35</td><td>完走</td><td>2.6</td><td>20.6</td><td>5.5</td><td>11.7</td></tr><tr><td>120-3m</td><td>摩擦 0.45</td><td>完走</td><td>0.3</td><td>18.7</td><td>4.8</td><td>11.6</td></tr><tr><td>120-3m</td><td>摩擦 0.60</td><td>完走</td><td>0.2</td><td>20.9</td><td>4.6</td><td>13.1</td></tr><tr><td>200-3m</td><td>標準</td><td>完走</td><td>0.6</td><td>2.0</td><td>13.7</td><td>17.1</td></tr><tr><td>200-3m</td><td>摩擦 0.35</td><td>完走</td><td>0.3</td><td>15.3</td><td>13.4</td><td>19.0</td></tr><tr><td>200-3m</td><td>摩擦 0.45</td><td>完走</td><td>4.3</td><td>2.7</td><td>13.1</td><td>17.3</td></tr><tr><td>200-3m</td><td>摩擦 0.60</td><td>完走</td><td>0.8</td><td>25.7</td><td>11.9</td><td>21.5</td></tr></tbody></table></div>
+<p>基準は各シリーズの保存済みSim。車体と制御ライブラリのハッシュおよび走行計画が一致する候補を評価。途中の横ずれは、往路・復路を分けて距離の20・35・50・65・80・90%で照合。20 rpmは旧制御版のため参考。摩擦候補は120 rpmで比較し、40 rpmを別条件、200 rpmをセンサー間の差がある参考条件として照合。120 rpmでは3候補すべてで帰着左右差と復路途中の差が増えたため、摩擦モデルを更新していない。</p></section>
+<section><h2>古い加速度試験の再解析</h2>
+<p>100 rpmの加速度掃引では、同じ条件の最初の2走で輪速から移動量への換算を合わせ、3走目に適用すると前後変位の平均絶対差は24.54 → 3.25 mm。これは同条件での改善で、別の速度や距離でも改善するかは別途検証する。</p></section>
+<section><h2>次に試す条件</h2>
+<p>120 rpm・片道3 mを基準に、まず床の目印で出発点と帰着点を照合する。その後、停止前の減速だけを変えて往復を比較する。各回の出発・折り返し・帰着をF405と右壁LiDARで照合し、復路の横ずれが減るかを見る。200 rpmを評価するには、先に駆動フィードバックとF405／LiDARの同時記録を確認する。</p>
+<ul><li><a href="http://127.0.0.1:8746/motion/?id=780141e84308419897834d783ef44c98">120 rpmの実機軌跡</a></li><li><a href="http://127.0.0.1:8746/motion/?id=73396965b93849a7a8bd07d4287d3816">200 rpmの実機軌跡</a></li><li><a href="http://127.0.0.1:8746/motion/review/">読み込んだ接地ログ</a></li></ul></section>
+</main></html>

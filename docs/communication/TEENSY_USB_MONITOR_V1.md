@@ -38,6 +38,7 @@ Options/○の値を観測してもこの版は運転状態を遷移させない
 
 - `drive_state`各輪50Hz: boot/sequence、fresh/age、参照元sample flags/validity/errors、実測steer rad/rad/s、wheel rad/s、motor rotor rpm。
 - `odom_state`50Hz: CRC付き分割poseを再構成し、m/rad/m/s/rad/sへ換算。センサー軸IMUとwheel odomの融合は行わない。
+- 開発版dev.5の `odom_state` は採用済みF405ヘッダの `capture_us`（小文字16桁hex、F405時計のµs）、`frame_epoch`、`config_revision` を含む。未取得時はnull、期限切れは最後の観測のメタデータを保持する。ホスト受信時刻も記録し、同じboot・世代・連番の重複表示は初回のみを採用する。
 - `central_state`10Hz: power pin、自己test、CANエラーカウンター/受信異常、USB drop/errors、各sensor kindのfresh/連番/組立エラー、probe観測値。
 - pose/IMU/health/raw/qualityの各fragmentを受信・CRC/連番検査。初版のUSB観測値はpose中心、他kindは受信品質の表示。200Hz IDENT/電流全履歴のUSB転送は未実装。
 - 未取得/期限切れ/invalidはnull。motor未接続のinvalidを0rpmへ置換しない。sample flags等は最後のsample情報として表示。

@@ -1,0 +1,70 @@
+{
+  "source_models": [
+    {
+      "relative_to": "urdf",
+      "path": "URDF.urdf",
+      "sha256": "4da046e733132aad542a5d547e114ce3d6dcdbb6cb81017b3c6a0a78d15683f3"
+    },
+    {
+      "relative_to": "usd",
+      "path": "URDF/payloads/instances.usda",
+      "sha256": "ad947947e12ad9dc64b032a3ebefe23f9a5e77a31816c5fed5b8436d262a0916"
+    },
+    {
+      "relative_to": "usd",
+      "path": "URDF/payloads/geometries.usd",
+      "sha256": "15451e11d413f567ca1a59bcc92a74bf32d76421929029dd864d3b8adbb962b0"
+    }
+  ],
+  "compatible_source_models": [[
+    {
+      "relative_to": "urdf",
+      "path": "URDF.urdf",
+      "sha256": "504ec7ebdb1da880ea079ebb608fc402f0eaaf5477ba349f02d7c2eba907629d"
+    },
+    {
+      "relative_to": "usd",
+      "path": "URDF/payloads/instances.usda",
+      "sha256": "7a5cd4c1cff72fc90aac40c32059c7f9438191172c5eea25b9120203ff814a18"
+    },
+    {
+      "relative_to": "usd",
+      "path": "URDF/payloads/geometries.usd",
+      "sha256": "eebf99a4accf2bda31e7edaebc95f31e1d260b8b17a35799650c3da1175f020e"
+    }
+  ], [
+    {"relative_to": "urdf", "path": "URDF.urdf", "sha256": "5287ca6e4418fa1dafc80aa1c5b12707439fc74bb3af8c33f6e9e1205afd886f"},
+    {"relative_to": "usd", "path": "URDF/payloads/instances.usda", "sha256": "4a5dbeb5f905c2acb6c880a21d7d9610bee430f3d80a05f119773f386ddfa412"},
+    {"relative_to": "usd", "path": "URDF/payloads/geometries.usd", "sha256": "7576bb1d5eba0c292020801b9b5ec92a9325322c58c0ea0eb55d2bf40d588018"},
+    {"relative_to": "urdf", "path": "../meshes/battery_assy/lidar_housing_collision.stl", "sha256": "55067d63757afa2a1386b5b9b75540596f082dfc2af364251503d5d96e95d1b1"},
+    {"relative_to": "urdf", "path": "../meshes/battery_assy/lidar_mount_collision.stl", "sha256": "203ad3e23002f7bf37a57119c7969bad8d554a6cdcf4457e3ec60196b8472f1c"},
+    {"relative_to": "urdf", "path": "../meshes/battery_assy/lidar_pillar_left_collision.stl", "sha256": "9573b3053123f1a82466b4a0c970b8a735b9583b7465d51223fb704e5995042e"},
+    {"relative_to": "urdf", "path": "../meshes/battery_assy/lidar_pillar_right_collision.stl", "sha256": "fbe55d2f4ed179b724c30bced9d3d96781b08dd4e113e28ac5efaf0c34aa7469"},
+    {"relative_to": "usd", "path": "catcher_mount.usdc", "sha256": "843b7b26a82bb0235d6ddd4900a3dec0c5979bfcc41628777ded197d1096bf3e"},
+    {"relative_to": "urdf", "path": "../meshes/r_link/catcher_fan_bracket_collision.stl", "sha256": "88b5b06f80f362e65f38e26dfb747ec5825ca057cc3eb5298a95d38df03b120e"},
+    {"relative_to": "urdf", "path": "../meshes/r_link/catcher_pipe_collision.stl", "sha256": "dabbdc9de16aa5957284bf0065724f287dd3335f581750ad48da231f73bbb369"},
+    {"relative_to": "urdf", "path": "../meshes/r_link/catcher_fan_collision.stl", "sha256": "7ec2394256a2e524785156009af3c140aeccfc525b67b9225c7551d35d1ba8f0"}
+  ]],
+  "theta_soft_margin_deg": 1.0,
+  "sim_limits_m": {
+    "z": [-0.156, 0.200],
+    "r": [-0.065, 0.305],
+    "gripper": [0.0, 0.060]
+  },
+  "contact_estimates": {
+    "J501": {"axis": "theta", "end": "CW", "cad_contact_deg_approx": -359.6, "moving_subset": "z_frame_3/GeomSubset_003"},
+    "J502": {"axis": "theta", "end": "CCW", "cad_contact_deg_approx": -90.4, "moving_subset": "z_frame_3/GeomSubset_003"},
+    "J503": {"axis": "z", "end": "LOWER", "cad_contact_m": -0.157242, "moving_subset": "aluminium_plate_2_1/GeomSubset_070", "moving_part": "z_striker"},
+    "J504": {"axis": "z", "end": "UPPER", "cad_contact_m": 0.201508, "moving_subset": "aluminium_plate_2_1/GeomSubset_002", "moving_part": "12", "named_striker_contact_m": 0.306508},
+    "J505": {"axis": "r", "end": "RETRACT", "cad_contact_m": 0.306336, "moving_subset": "r_link_3/GeomSubset_045", "moving_part": "6mm_aruminium_rib"},
+    "J506": {"axis": "r", "end": "EXTEND", "cad_contact_m": -0.066690, "moving_subset": "r_link_3/GeomSubset_042", "moving_part": "6mm_aruminium_rib_1"}
+  },
+  "switch_frames": {
+    "J501": {"parent": "139", "xyz_m": [0.076875, 0.030200, -0.136240], "rpy_rad": [2.617875, 0, 1.570796]},
+    "J502": {"parent": "139", "xyz_m": [-0.041150, 0.030200, -0.104615], "rpy_rad": [-2.094251, 0, 1.570796]},
+    "J503": {"parent": "z_frame_3", "xyz_m": [-0.002400, -0.013850, 0.069900], "rpy_rad": [0, 0, 1.570796]},
+    "J504": {"parent": "z_frame_3", "xyz_m": [-0.000800, -0.014850, 0.543650], "rpy_rad": [3.141593, 0, 1.570796]},
+    "J505": {"parent": "aluminium_plate_2_1", "xyz_m": [-0.082941, 0.028847, 0.006650], "rpy_rad": [-1.570796, 0, 1.570796]},
+    "J506": {"parent": "aluminium_plate_2_1", "xyz_m": [0.044084, 0.029650, 0.006650], "rpy_rad": [1.570796, 0, 1.570796]}
+  }
+}

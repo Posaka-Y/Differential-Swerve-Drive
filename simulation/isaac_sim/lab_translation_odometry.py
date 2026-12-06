@@ -1,0 +1,61 @@
+"""Provide the F405 estimator with simulated angle counts and 50 Hz gyro samples."""
+
+import ctypes
+import math
+
+import numpy as np
+
+from odom_roller_contact import JOINTS
+
+COUNTS_PER_RAD = np.asarray([-1, -1, 1]) * (8192 / math.tau)
+
+
+class TranslationOdometry:
+    def __init__(self, library, view, lanes, stack):
+        self.lanes = lanes
+        self.dofs = [view.shared_metatype.dof_names.index(name) for name in JOINTS]
+        lib = ctypes.CDLL(str(library))
+        lib.dsd_f405_create.restype = ctypes.c_void_p
+        lib.dsd_f405_destroy.argtypes = [ctypes.c_void_p]
+        lib.dsd_trial_pose.argtypes = [ctypes.c_void_p, ctypes.c_uint64,
+                                      ctypes.POINTER(ctypes.c_int32), ctypes.c_uint,
+                                      ctypes.c_float, ctypes.c_uint, ctypes.POINTER(ctypes.c_float)]
+        lib.dsd_trial_pose.restype = ctypes.c_int
+        if lib.odom_selftest() or lib.odom_gyro_selftest():
+            raise RuntimeError("F405 self-test failed")
+        self.handles = []
+        for _ in lanes:
+            handle = lib.dsd_f405_create()
+            if not handle:
+                raise MemoryError("F405 state allocation failed")
+            stack.callback(lib.dsd_f405_destroy, handle)
+            self.handles.append(handle)
+        self.pose_step = lib.dsd_trial_pose
+        self.delta = (ctypes.c_int32 * 3)()
+        self.pose_buffer = (ctypes.c_float * 3)()
+        self.pose = np.zeros((len(lanes), 3))
+        self.rotation = np.zeros_like(self.pose)
+        self.counts = np.zeros_like(self.pose, dtype=np.int64)
+        self.fault = np.zeros(len(lanes), dtype=bool)
+        self.tick = 0
+        self.previous = None
+        self.yaw_rate = np.zeros(len(lanes))
+
+    def update(self, joints, yaw_rate):
+        angles = joints[np.ix_(self.lanes, self.dofs)]
+        initialize = self.previous is None
+        if not initialize:
+            self.rotation += (angles - self.previous + math.pi) % math.tau - math.pi
+            self.tick += 1
+        self.previous = angles
+        counts = np.rint(self.rotation * COUNTS_PER_RAD).astype(np.int64)
+        deltas = counts - self.counts
+        self.counts = counts
+        gyro_update = self.tick % 20 == 0
+        if gyro_update:
+            self.yaw_rate = yaw_rate[self.lanes]
+        for index, handle in enumerate(self.handles):
+            self.delta[:] = deltas[index]
+            self.fault[index] |= bool(self.pose_step(handle, self.tick * 1000, self.delta, gyro_update,
+                                                    self.yaw_rate[index], initialize, self.pose_buffer))
+            self.pose[index] = self.pose_buffer

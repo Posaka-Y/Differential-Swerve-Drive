@@ -44,7 +44,7 @@ uint32_t probe_at=0;bool probe_open=false,probe_seen=false;
 double probe_vx=0,probe_vy=0,probe_w=0;
 bool probe_neutral=false,probe_r1=false,probe_options=false,probe_circle=false;
 
-static void hex64(uint64_t value,char out[17]) {snprintf(out,17,"%08lx%08lx",(unsigned long)(value>>32),(unsigned long)value);}
+static void hex64(uint64_t value,char out[17]) {snprintf(out,17,"%08lx%08lx",(unsigned long)(value>>32),(unsigned long)uint32_t(value));}
 static void hex32(uint32_t value,char out[9]) {snprintf(out,9,"%08lx",(unsigned long)value);}
 static void put64(JsonObject out,const char *key,uint64_t value) {char text[17];hex64(value,text);out[key]=text;}
 static void publish(const JsonDocument &doc) {
@@ -94,7 +94,7 @@ static void receiveLine(uint32_t now) {
     if(!strcmp(type,"hello")) {
         if(!fields(doc.as<JsonObjectConst>(),basic,3)){fail(request,"UNKNOWN_FIELD");return;}
         JsonDocument out;out["v"]=1;out["type"]="hello";out["request"]=request;
-        out["protocol"]="host-usb/1-monitor";out["fw"]="central-usb-monitor-0.1.0-dev.4";
+        out["protocol"]="host-usb/1-monitor";out["fw"]="central-usb-monitor-0.1.0-dev.5";
         out["build"]=build_tag;out["purpose"]="output_disabled";
         out["motion_capable"]=false;out["max_line_bytes"]=768;out["input_timeout_ms"]=150;
         out["source"]="diagnostic_probe";out["motor_en"]=digitalRead(2);out["selftest"]=selftest_bits;
@@ -242,6 +242,15 @@ static void emitOdom(uint32_t now) {
     JsonDocument doc;JsonObject out=doc.to<JsonObject>();out["v"]=1;out["type"]="odom_state";out["unit_id"]=4;
     out["fresh"]=fresh;out["seen"]=sensor.stream.seen;out["expired"]=sensor.stream.expired;put64(out,"boot",sensor.stream.boot);
     out["sequence"]=sensor.stream.sequence;if(sensor.stream.seen)out["age_ms"]=now-sensor.stream.at;else out["age_ms"]=nullptr;
+    if(sensor.stream.seen) {
+        put64(out,"capture_us",u64(sensor.block+16));
+        out["frame_epoch"]=u32(sensor.block+24);
+        out["config_revision"]=u32(sensor.block+28);
+    } else {
+        out["capture_us"]=nullptr;
+        out["frame_epoch"]=nullptr;
+        out["config_revision"]=nullptr;
+    }
     number(out,"x_m",p,fresh&&(valid&1),0.0001);number(out,"y_m",p+4,fresh&&(valid&2),0.0001);
     number(out,"yaw_rad",p+8,fresh&&(valid&4),0.000017453292519943295);
     number(out,"vx_mps",p+12,fresh&&(valid&8),0.001);number(out,"vy_mps",p+16,fresh&&(valid&16),0.001);
@@ -276,7 +285,7 @@ void loop() {
     if(now-state_at>=20) {state_at=now;for(unsigned i=0;i<3;++i)emitDrive(i,now);emitOdom(now);}
     if(now-health_at>=100) {
         health_at=now;JsonDocument doc;JsonObject out=doc.to<JsonObject>();out["v"]=1;out["type"]="central_state";
-        out["fw"]="central-usb-monitor-0.1.0-dev.4";out["build"]=build_tag;out["ms"]=now;out["state"]="OUTPUT_DISABLED";
+        out["fw"]="central-usb-monitor-0.1.0-dev.5";out["build"]=build_tag;out["ms"]=now;out["state"]="OUTPUT_DISABLED";
         out["motor_en"]=digitalRead(2);out["status_r"]=digitalRead(8);out["output_permitted"]=false;out["selftest"]=selftest_bits;
         out["can3_ready"]=fd_ready;out["bad_fd"]=bad_fd;out["bad_classic"]=bad_classic;out["can_overruns"]=can_overrun;
         out["sensor_can"]=MONITOR_SENSOR_BUS;out["monitor_generation"]=monitor_generation;

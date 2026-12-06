@@ -72,6 +72,7 @@ class Transport:
 def acquire(args, events, stop):
     decoder, bus, failure = Decoder(), None, None
     started = time.perf_counter()
+    max_between_reads_s = max_read_duration_s = 0.
     try:
         args.output.mkdir(parents=True, exist_ok=False)
         (args.output/'session.json').write_text(json.dumps(dict(interface=args.interface, port=args.port, serial=args.serial, started_unix_ns=time.time_ns(), raw_imu_hz=args.raw_imu_hz, host_clock='perf_counter / QueryPerformanceCounter on Windows', viewer_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), decoder_sha256=hashlib.sha256(Path(__file__).with_name('sensor_v2.py').read_bytes()).hexdigest(), purpose='sensor bench; estimator source is reported by pose flags; nominal geometry'), indent=2), encoding='utf-8')
@@ -82,6 +83,7 @@ def acquire(args, events, stop):
                 bus.recv()
             started = time.perf_counter()
             next_request, seq, last_flush = started, 0, started
+            previous_read_end = started
             while not stop.is_set() and (not args.seconds or time.perf_counter()-started < args.seconds):
                 now = time.perf_counter()
                 if now >= next_request:
@@ -89,11 +91,17 @@ def acquire(args, events, stop):
                     bus.subscribe(seq)
                     raw.write(json.dumps(dict(host_s=now, direction='tx', id='0x6b4', data=(b'OD2\x01'+struct.pack('<I',seq & 0xffffffff)).hex()))+'\n')
                     next_request = now + .1
+                read_start = time.perf_counter()
+                between_reads = read_start - previous_read_end
                 frame = bus.recv()
+                stamp = time.perf_counter()
+                previous_read_end = stamp
+                max_between_reads_s = max(max_between_reads_s, between_reads)
+                max_read_duration_s = max(max_read_duration_s, stamp-read_start)
                 if frame:
                     rid, data, error, unsupported = frame
-                    stamp = time.perf_counter()
-                    raw.write(json.dumps(dict(host_s=stamp, direction='rx', id=hex(rid), data=data.hex(), error=error, unsupported=unsupported))+'\n')
+                    raw.write(json.dumps(dict(host_s=stamp, read_start_host_s=read_start,
+                                              between_reads_s=between_reads, direction='rx', id=hex(rid), data=data.hex(), error=error, unsupported=unsupported))+'\n')
                     if error:
                         decoder.errors['can_error'] += 1
                     elif not unsupported:
@@ -110,7 +118,8 @@ def acquire(args, events, stop):
     finally:
         if bus:
             bus.close()
-        summary = dict(decoder.summary(), duration_s=time.perf_counter()-started, failure=failure)
+        summary = dict(decoder.summary(), duration_s=time.perf_counter()-started, failure=failure,
+                       max_between_reads_s=max_between_reads_s, max_read_duration_s=max_read_duration_s)
         if args.output.is_dir():
             (args.output/'summary.json').write_text(json.dumps(summary, indent=2), encoding='utf-8')
         events.put(dict(finished=summary))

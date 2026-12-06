@@ -1,0 +1,9 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>固定LiDAR点群による帰着照合</title>
+<style>body{margin:24px auto;padding:0 16px;max-width:900px;font:16px/1.6 system-ui;color:#163336;background:#f1f7f6}table{border-collapse:collapse;width:100%;background:white}td,th{padding:8px;text-align:left;border-bottom:1px solid #cbdedb}code{overflow-wrap:anywhere}</style>
+<h1>固定LiDAR点群による帰着照合</h1>
+<p><strong>取付の確認。</strong> 12月3日のログはすべて変更後とユーザーが確認。車体中心からLiDARまでの275 mmはCADの仮値。</p>
+<p>120 rpm・片道3 mの往復3回。1回目の出発前の静止走査から基準点群を作り、出発・帰着それぞれの静止走査を照合した。地図に使った走査と照合に使った走査を分けた。2・3回目は走行単位でも地図作成から除外。照合にF405姿勢は使用していない。</p>
+<table><thead><tr><th>回</th><th>床の帰着（mm）</th><th>LiDAR照合（mm）</th><th>絶対差 前後・左右（mm）</th></tr></thead><tbody><tr><th>1</th><td>前1.0・右15.0</td><td>後0.6・右18.5</td><td>1.6・3.5</td></tr><tr><th>2</th><td>後3.0・右9.0</td><td>後3.1・右11.3</td><td>0.1・2.3</td></tr><tr><th>3</th><td>後6.0・右9.0</td><td>後3.8・右9.8</td><td>2.2・0.8</td></tr></tbody></table>
+<p>最大測距6 mでは、2・3回目の床との差は平均で前後1.15 mm・左右1.58 mm。3回とも右ずれを再現。開始方位は1回目から約1.1°と0.9°ずれていた。4.5 mと6 mを比較し、別の回を地図にした場合も検証。前後の推定値は条件によって数mm変動した。</p>
+<p>この結果は静止時の相対変位。走行中の真値、絶対位置、絶対方位は未評価。LiDARの取付は走行座標で前方275 mm、水平化済みとして計算。元の試行は <a href="http://127.0.0.1:8746/motion/?id=6218fb5bc1e74fe0964b8d001ab29051">SimSyncの比較</a>。再現ファイルは <code>tmp/known-map-closure-20261203/</code>。</p></html>

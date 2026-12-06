@@ -1,0 +1,24 @@
+[package]
+title = "Differential Swerve | Keyboard"
+version = "1.0.0"
+
+[dependencies]
+"omni.usd" = {}
+"omni.kit.usd.layers" = {}
+"omni.kit.loop-isaac" = {}
+"omni.physx" = {}
+"omni.physics.physx" = {}
+"omni.physics.stageupdate" = {}
+"omni.physx.tensors" = {}
+"omni.kit.mainwindow" = {}
+"omni.hydra.rtx" = {}
+"omni.kit.viewport.utility" = {}
+"omni.kit.viewport.window" = {}
+
+[settings]
+app.useFabricSceneDelegate = false
+app.runLoops.main.rateLimitEnabled = true
+app.runLoops.main.rateLimitFrequency = 60
+
+[settings.persistent.renderer]
+startupMessageDisplayed = true

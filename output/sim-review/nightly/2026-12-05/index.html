@@ -1,0 +1,13 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2026-12-05 夜間シム試験</title><style>
+body{max-width:860px;margin:3rem auto;padding:0 1rem;font:16px/1.65 system-ui;color:#182b35}
+h1{font-size:1.75rem}h2{font-size:1.15rem;margin-top:1.8rem}small,i{display:block}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.5em;border-bottom:1px solid #ccd7dc}
+td:nth-child(2){width:16%}i{height:7px;margin:3px 0}.base{background:#91a5b1}.candidate{background:#28648a}
+.better{color:#146648}.worse{color:#a53023}a{color:#125680}</style>
+<h1>2026-12-05 夜間シム試験</h1><p>夜間シムは期限で終了。集計は4,179組・16,716走行。前進／後退×4回転数で50/100 Hzのstockとsteerを比較。</p>
+<h2>改善・悪化</h2><p>横ずれは100 Hz steerが全8条件で最小。一方、50 Hz・前進300 rpmではsteerで横ずれが5.99 mm減る代わりにヨーが1.168°増加。</p>
+<table><tr><th>条件・指標</th><th>基準／候補</th><th>実測値</th><th>差</th></tr><tr><td>900 rpm・前進・50hz<small>平均ピーク横ずれ</small></td><td><i class="base" style="width:100.0%"></i><i class="candidate" style="width:40.5%"></i></td><td>231.01 → 93.52 mm</td><td class="better">-137.49 mm</td></tr><tr><td>300 rpm・前進・50hz<small>平均ピーク横ずれ</small></td><td><i class="base" style="width:100.0%"></i><i class="candidate" style="width:93.3%"></i></td><td>89.30 → 83.31 mm</td><td class="better">-5.99 mm</td></tr><tr><td>900 rpm・後退・50hz<small>平均ピークヨー</small></td><td><i class="base" style="width:100.0%"></i><i class="candidate" style="width:44.6%"></i></td><td>4.92 → 2.19 °</td><td class="better">-2.72 °</td></tr><tr><td>300 rpm・前進・50hz<small>平均ピークヨー</small></td><td><i class="base" style="width:70.5%"></i><i class="candidate" style="width:100.0%"></i></td><td>2.80 → 3.96 °</td><td class="worse">+1.17 °</td></tr></table>
+<small>各指標で差の最小・最大を掲載。棒の長さは行内で比較。全条件は詳細記録へ。</small>
+<p>並列数　開始 2、最終サンプル 2、設定上限 4。</p><h2>次に試すこと</h2><p>50 Hz・前進300 rpm・摩擦係数0.65で初期舵角−10°と0°に新規ペアを同数割り付け、走行順を無作為化して横ずれ差を再検証。</p>
+<p>試験状態 <code>deadline_reached</code>　　<a href="evidence.md">AI向け詳細記録・元データ</a></p></html>

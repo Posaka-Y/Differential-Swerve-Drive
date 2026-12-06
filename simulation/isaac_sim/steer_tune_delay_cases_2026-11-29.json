@@ -1,0 +1,122 @@
+[
+  {
+    "angle_deg": -17,
+    "wheel_rpm": 0,
+    "module": 2,
+    "friction": 0.63,
+    "torque_scale": 0.96,
+    "profile_deg_s": 240,
+    "profile_deg_s2": 1260,
+    "feedback_delay_ms": 0
+  },
+  {
+    "angle_deg": 45,
+    "wheel_rpm": 50,
+    "module": 1,
+    "friction": 0.69,
+    "torque_scale": 0.99,
+    "profile_deg_s": 285,
+    "profile_deg_s2": 1550,
+    "feedback_delay_ms": 0
+  },
+  {
+    "angle_deg": -80,
+    "wheel_rpm": -69,
+    "module": 0,
+    "friction": 0.42,
+    "torque_scale": 1.07,
+    "profile_deg_s": 335,
+    "profile_deg_s2": 1890,
+    "feedback_delay_ms": 0
+  },
+  {
+    "angle_deg": 90,
+    "wheel_rpm": 0,
+    "module": 0,
+    "friction": 0.74,
+    "torque_scale": 1.07,
+    "profile_deg_s": 410,
+    "profile_deg_s2": 2340,
+    "feedback_delay_ms": 0
+  },
+  {
+    "angle_deg": 26,
+    "wheel_rpm": 48,
+    "module": 2,
+    "friction": 0.51,
+    "torque_scale": 1.02,
+    "profile_deg_s": 260,
+    "profile_deg_s2": 1400,
+    "feedback_delay_ms": 1
+  },
+  {
+    "angle_deg": -53,
+    "wheel_rpm": 0,
+    "module": 1,
+    "friction": 0.58,
+    "torque_scale": 0.94,
+    "profile_deg_s": 285,
+    "profile_deg_s2": 1650,
+    "feedback_delay_ms": 1
+  },
+  {
+    "angle_deg": 77,
+    "wheel_rpm": -58,
+    "module": 0,
+    "friction": 0.73,
+    "torque_scale": 1.1,
+    "profile_deg_s": 335,
+    "profile_deg_s2": 1820,
+    "feedback_delay_ms": 2
+  },
+  {
+    "angle_deg": -90,
+    "wheel_rpm": 0,
+    "module": 2,
+    "friction": 0.5,
+    "torque_scale": 0.96,
+    "profile_deg_s": 430,
+    "profile_deg_s2": 2400,
+    "feedback_delay_ms": 2
+  },
+  {
+    "angle_deg": -58,
+    "wheel_rpm": 0,
+    "module": 2,
+    "friction": 0.52,
+    "torque_scale": 1.12,
+    "profile_deg_s": 290,
+    "profile_deg_s2": 1510,
+    "feedback_delay_ms": 3
+  },
+  {
+    "angle_deg": 80,
+    "wheel_rpm": -70,
+    "module": 1,
+    "friction": 0.44,
+    "torque_scale": 0.93,
+    "profile_deg_s": 360,
+    "profile_deg_s2": 2000,
+    "feedback_delay_ms": 3
+  },
+  {
+    "angle_deg": 90,
+    "wheel_rpm": 0,
+    "module": 1,
+    "friction": 0.77,
+    "torque_scale": 1.09,
+    "profile_deg_s": 410,
+    "profile_deg_s2": 2320,
+    "feedback_delay_ms": 3
+  },
+  {
+    "angle_deg": -90,
+    "wheel_rpm": 0,
+    "module": 0,
+    "friction": 0.71,
+    "torque_scale": 1.03,
+    "profile_deg_s": 425,
+    "profile_deg_s2": 2390,
+    "feedback_delay_ms": 3
+  }
+]

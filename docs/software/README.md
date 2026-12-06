@@ -24,6 +24,8 @@ Teensyの最初のUSB/CAN統合は[出力禁止モニター](../communication/TE
 | どの基板へどの版を入れるか | [ファームウェアと実機構成の管理](FIRMWARE_RELEASE_MANAGEMENT.md) |
 | DualSenseから中央までの現在の接続 | [ESP32ゲートウェイ](ESP32_DUALSENSE_CAN_GATEWAY.md) |
 | 中央とmini PCの役割 | [mini PC GUIとTeensy](MINIPC_GUI_AND_TEENSY.md) |
+| 静止球の捕球から全軸協調・道中回収までの到達点 | [サプライ回収のマイルストーン](SUPPLY_PICKUP_MILESTONES.md) |
+| シムの図・動画・比較結果を見返す | [可視化資料の一覧](../../output/sim-review/README.md) |
 | 機構の比率と回転方向 | [運動学](../control/KINEMATICS_AND_RPM.md) |
 
 ## 現在の到達点

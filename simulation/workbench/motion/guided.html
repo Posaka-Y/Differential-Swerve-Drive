@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>足回りのシム・実機比較 | SimSync</title>
+  <link rel="stylesheet" href="/motion/motion.css">
+  <script src="/motion/guided.js" defer></script>
+</head>
+<body>
+  <header>
+    <strong>SimSync</strong>
+    <nav aria-label="試験メニュー">
+      <a href="/motion/" aria-current="page">シム・実機比較</a>
+      <a href="/motion/review/">詳しい試験履歴</a>
+      <a href="/motion/setup/">実機の接続設定</a>
+    </nav>
+  </header>
+  <main class="guided">
+    <h1>足回りのシム・実機比較</h1>
+    <ol class="guided-steps" aria-label="進行状況">
+      <li id="step-simulation" aria-current="step">1. 動きを予測</li>
+      <li id="step-hardware">2. 実機で3回試す</li>
+      <li id="step-analysis">3. 結果を見る</li>
+    </ol>
+    <p id="guided-status" role="status">試験状況を確認しています。</p>
+
+    <section id="simulation-panel" aria-labelledby="simulation-title" hidden>
+      <h2 id="simulation-title">どんな動きを試しますか？</h2>
+      <p>まず画面上で動きを予測します。この操作で実機は動きません。</p>
+      <form id="simulate-form">
+        <label>動き
+          <select name="choice">
+            <option value="forward">前に進む</option>
+            <option value="backward">後ろに進む</option>
+            <option value="left">左に進む</option>
+            <option value="right">右に進む</option>
+            <option value="forward_left">左斜め前に進む</option>
+            <option value="forward_right">右斜め前に進む</option>
+            <option value="backward_left">左斜め後ろに進む</option>
+            <option value="backward_right">右斜め後ろに進む</option>
+            <option value="spin_left">その場で左に回る</option>
+            <option value="spin_right">その場で右に回る</option>
+            <option value="roundtrip">前に進んで戻る</option>
+            <option value="map_sweep">全周マップ収録（360°旋回＋前後往復）</option>
+          </select>
+        </label>
+        <p id="guided-condition-summary"></p>
+        <details id="condition-settings">
+          <summary>速さや時間を変更する</summary>
+          <div class="fields">
+            <label>速さ（車輪の毎分回転数）
+              <input name="rpm" type="number" value="20" step="any" max="100" required>
+            </label>
+            <label id="guided-seconds">動かす時間（秒）
+              <input name="seconds" type="number" value="1" min="0.5" max="20" step="any" required>
+              <small id="guided-spin-hint" hidden>120° の方位上限に達すると先に終了します。</small>
+            </label>
+            <label id="guided-distance" hidden>片道の距離（m）
+              <input name="distance_m" type="number" value="0.35" min="0.3" max="5.5" step="any" required disabled>
+            </label>
+          </div>
+        </details>
+        <button type="button" id="simulate" class="primary" disabled>動きを予測する</button>
+        <button type="button" id="resume-series" hidden>前の比較に戻る</button>
+      </form>
+    </section>
+
+    <section id="series-panel" aria-labelledby="series-title" hidden>
+      <h2 id="series-title"></h2>
+      <p id="series-condition"></p>
+      <div id="series-simulation"></div>
+      <div id="series-analysis" hidden></div>
+      <div id="hardware-actions">
+        <p id="controller-instructions">各回の前に、ロボットを最初と同じ場所・向きに戻します。画面に「準備完了」と出たら、手元の PlayStation コントローラーで、タッチパッド右上の小さい OPTIONS ボタンを押します。○ または非常停止ボタンで残りの試行も中止します。</p>
+        <button type="button" id="next-run" class="primary" disabled>実機で3回試す</button>
+        <p id="hardware-status" role="status"></p>
+        <a id="first-setup" class="primary-link" href="/motion/setup/" hidden>接続設定へ進む</a>
+      </div>
+      <div id="series-jobs"></div>
+      <button type="button" id="new-series">別の条件を試す</button>
+    </section>
+
+    <details class="guided-nav">
+      <summary>ほかの試験</summary>
+      <ul>
+        <li><a href="/motion/manual/">個別の足回り試験</a></li>
+        <li><a href="/fixture/">車輪の空転試験</a></li>
+        <li><a href="/straight/">右壁基準の直動比較</a></li>
+      </ul>
+    </details>
+  </main>
+</body>
+</html>

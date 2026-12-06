@@ -1,0 +1,50 @@
+{
+  "theta": {
+    "motor": "DAMIAO DM-S3519-1EC",
+    "source": "https://www.worldrobotconference.com/profile/robot/download/2025/06/30/%E8%BE%BE%E5%A6%99%E7%A7%91%E6%8A%80DAMIAO%20-%202025%E5%B9%B4%E4%BA%A7%E5%93%81%E9%80%89%E5%9E%8B%E6%89%8B%E5%86%8C_20250630192546A441.pdf",
+    "internal_reduction": 19.203,
+    "rated_output_rpm": 395,
+    "no_load_output_rpm": 435,
+    "continuous_output_nm": 3.5,
+    "peak_output_nm": 7.8,
+    "transmission": {"type": "rotation", "drive_teeth": 32, "driven_teeth": 90},
+    "external_efficiency": 0.90,
+    "position_gain": 7,
+    "velocity_gain": 2.5,
+    "viscous_drag": 0.12
+  },
+  "z": {
+    "motor": "DAMIAO DM-S3519-1EC",
+    "source": "https://www.worldrobotconference.com/profile/robot/download/2025/06/30/%E8%BE%BE%E5%A6%99%E7%A7%91%E6%8A%80DAMIAO%20-%202025%E5%B9%B4%E4%BA%A7%E5%93%81%E9%80%89%E5%9E%8B%E6%89%8B%E5%86%8C_20250630192546A441.pdf",
+    "internal_reduction": 19.203,
+    "rated_output_rpm": 395,
+    "no_load_output_rpm": 435,
+    "continuous_output_nm": 3.5,
+    "peak_output_nm": 7.8,
+    "transmission": {"type": "linear", "drive_teeth": 32, "pitch_m": 0.003},
+    "external_efficiency": 0.90,
+    "position_gain": 9,
+    "velocity_gain": 95,
+    "viscous_drag": 6
+  },
+  "r": {
+    "motor": "RoboMaster M2006 P36 + C610",
+    "source": "https://www.robomaster.com/en-US/products/components/detail/1277",
+    "internal_reduction": 36,
+    "rated_output_rpm": 416,
+    "no_load_output_rpm": 500,
+    "continuous_output_nm": 1,
+    "transmission": {"type": "linear", "drive_teeth": 36, "pitch_m": 0.003141592653589793},
+    "external_efficiency": 0.90,
+    "position_gain": 9,
+    "velocity_gain": 70,
+    "viscous_drag": 5
+  },
+  "gripper": {
+    "motor": "DSSERVO DS3225 180°",
+    "source": "https://dsservo.com/d_file/DS3225%20datasheet.pdf",
+    "supply_v": 5,
+    "speed_s_per_60_deg_no_load": 0.15,
+    "stall_torque_kgf_cm": 21
+  }
+}

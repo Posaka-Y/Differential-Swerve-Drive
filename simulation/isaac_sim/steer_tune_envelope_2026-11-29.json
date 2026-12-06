@@ -1,0 +1,11 @@
+{
+  "angle_kp": 5.5,
+  "moving_angle_kp": 4.9,
+  "rate_kp": 48,
+  "rate_ki": 38,
+  "brake_ff": 0.8,
+  "brake_kp_multiplier": 1.05,
+  "fast_rate_kp_multiplier": 1.1,
+  "accel_ff": 0.75,
+  "friction_ff": 40
+}

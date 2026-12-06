@@ -1,0 +1,102 @@
+[
+  {
+    "angle_deg": -45,
+    "wheel_rpm": 0,
+    "module": 2,
+    "friction": 0.65,
+    "torque_scale": 1.02,
+    "profile_deg_s": 270,
+    "profile_deg_s2": 1440,
+    "gains": {}
+  },
+  {
+    "angle_deg": 75,
+    "wheel_rpm": 0,
+    "module": 0,
+    "friction": 0.35,
+    "torque_scale": 0.9,
+    "profile_deg_s": 270,
+    "profile_deg_s2": 1440,
+    "gains": {}
+  },
+  {
+    "angle_deg": -90,
+    "wheel_rpm": 0,
+    "module": 1,
+    "friction": 0.85,
+    "torque_scale": 1.1,
+    "profile_deg_s": 270,
+    "profile_deg_s2": 1440,
+    "gains": {}
+  },
+  {
+    "angle_deg": 40,
+    "wheel_rpm": -40,
+    "module": 2,
+    "friction": 0.5,
+    "torque_scale": 1.1,
+    "profile_deg_s": 270,
+    "profile_deg_s2": 1440,
+    "gains": {}
+  },
+  {
+    "angle_deg": -75,
+    "wheel_rpm": 65,
+    "module": 0,
+    "friction": 0.8,
+    "torque_scale": 0.9,
+    "profile_deg_s": 270,
+    "profile_deg_s2": 1440,
+    "gains": {}
+  },
+  {
+    "angle_deg": 90,
+    "wheel_rpm": -100,
+    "module": 1,
+    "friction": 0.6,
+    "torque_scale": 1,
+    "profile_deg_s": 270,
+    "profile_deg_s2": 1440,
+    "gains": {}
+  },
+  {
+    "angle_deg": 55,
+    "wheel_rpm": 0,
+    "module": 0,
+    "friction": 0.8,
+    "torque_scale": 0.94,
+    "profile_deg_s": 330,
+    "profile_deg_s2": 1900,
+    "gains": {}
+  },
+  {
+    "angle_deg": -90,
+    "wheel_rpm": 0,
+    "module": 2,
+    "friction": 0.55,
+    "torque_scale": 1.09,
+    "profile_deg_s": 330,
+    "profile_deg_s2": 1900,
+    "gains": {}
+  },
+  {
+    "angle_deg": 90,
+    "wheel_rpm": 65,
+    "module": 2,
+    "friction": 0.3,
+    "torque_scale": 0.94,
+    "profile_deg_s": 330,
+    "profile_deg_s2": 1900,
+    "gains": {}
+  },
+  {
+    "angle_deg": -65,
+    "wheel_rpm": -50,
+    "module": 1,
+    "friction": 0.7,
+    "torque_scale": 1.07,
+    "profile_deg_s": 330,
+    "profile_deg_s2": 1900,
+    "gains": {}
+  }
+]
