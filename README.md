@@ -1,62 +1,105 @@
 # Differential Swerve Drive
 
-差動ステアユニット3基で構成する移動機構の、機構・制御・基板・ファームウェアをまとめた開発リポジトリです。
+差動ステアユニット 3 基と上半身回収機構で構成する移動ロボットの、機構・自作基板・ファームウェア・自己位置推定・Isaac Sim 統合シミュレーションをまとめた開発リポジトリです。
 
-各ユニットはM3508+C620を2組とAMT222A-Vを持ち、ユニット内で差動の操舵・駆動制御を完結します。中央Teensy 4.1が3ユニットを協調制御し、mini PCはUSB-CDC経由でGUI・ログ・キャリブレーション操作を担います。
+各駆動ユニットは **M3508 + C620 × 2 組** と **AMT222A-V（12 bit 絶対エンコーダ）** を備え、自作の **STM32G474RET6 基板** 内で差動の操舵・駆動制御を完結します。中央の **Teensy 4.1** が 3 ユニット・オドメトリノード・安全系を統合し、**mini PC** が LiDAR 自己位置推定・上位制御・GUI・Sim-to-Real 検証を担います。
 
-## 現在の構成
+---
+
+## 現在の様子（ギャラリー）
+
+### Isaac Sim PhysX 統合試験 ＆ Sim-to-Real 検証
+
+| 開幕 4 球回収・投入の PhysX 統合試験 | 実機走行 vs PhysX の Sim-to-Real 比較 |
+| :---: | :---: |
+| ![Isaac Sim PhysX 4球統合試験](docs/images/sim-physx-four-ball.png) | ![Sim-to-Real 再現比較](docs/images/sim-to-real-replay.png) |
+
+### 自己位置推定 ＆ 自作基板
+
+| LiDAR + 3 輪オドメトリ 地図照合 | ユニット基板 (STM32G474) | オドメトリ基板 (STM32F405) |
+| :---: | :---: | :---: |
+| ![LiDAR + オドメトリ自己位置推定](docs/images/localization-map-overlay.png) | ![ユニット基板トップビュー](docs/images/pcb-unit-board-top.png) | ![オドメトリ基板構成](docs/images/pcb-odometry-board-overview.png) |
+
+> 実機の全体写真・ユニット写真・実装基板写真は [`docs/images/`](docs/images/README.md) へ随時追加予定です。その他の比較図・動画は [`output/sim-review/README.md`](output/sim-review/README.md) にまとめています。
+
+---
+
+## システム構成
 
 ```text
-mini PC (GUI / log)
-  | USB-CDC
-Teensy 4.1 (中央制御・安全I/O)
-  |-- CAN1: 差動ステアユニット x3
-  |     `-- STM32G474RET6 + C620 x2 + M3508 x2 + AMT222A-V
-  |
-  `-- CAN3: オドメトリ/IMUノード (unitId=4)
-        `-- STM32F405RGT6 + AMT102 x3 + ICM-42688-P
+mini PC (Ubuntu / GUI / LiDAR UTM-30LX / 自己位置推定 / SimSync / ログ)
+  │ USB-CDC (host-usb/1)
+Teensy 4.1 (中央制御・協調制御・安全I/O)
+  ├─ CAN3 (CAN FD: nominal 1 Mbps / data 2 Mbps BRS): 差動ステアユニット ×3
+  │    └─ STM32G474RET6 自作基板
+  │         ├─ FDCAN2 (Classic CAN 1 Mbps): C620 ×2 + M3508 ×2
+  │         └─ SPI: AMT222A-V (ステア軸 1:1 直結・ゼロ点 Flash 保存)
+  ├─ CAN1: オドメトリ / IMU ノード (unitId=4)
+  │    └─ STM32F405RGT6 自作基板 + AMT102 ×3 (TIM2/3/4) + ICM-42688-P
+  └─ CAN2: 拡張バス (上半身・LED ノード等)
 ```
 
-- 中央CANとユニット内C620 CANは、いずれもClassic CAN 1 Mbpsの別バス。
-- 制御系は中央の24V→5V降圧から`COMM_A / COMM_B / +5V / GND`で分配し、各基板で3.3Vを生成する。
-- 確定事項の唯一の正本は[docs/ARCHITECTURE_DECISIONS.md](docs/ARCHITECTURE_DECISIONS.md)。
+- **給電:** 中央の 24V→5V 降圧から 4 線ハーネス（`COMM_A / COMM_B / +5V / GND`）で分配し、各基板上で 3.3V を生成。
+- **上半身:** アーム機構 + 30 mm EDF ボール吸着（24V ベンチで吸着・40,000 rpm 到達を確認済み）。
+- **確定事項の正本:** [`docs/ARCHITECTURE_DECISIONS.md`](docs/ARCHITECTURE_DECISIONS.md)
 
-## まず読むもの
+---
+
+## 現在の到達点（2026-12 時点）
+
+- **ハードウェア / 自作基板:** 駆動ユニット・オドメトリ・中央基板の設計・製造を実施し、足回り実機は稼働中。上半身の実機統合はこれから。
+- **オドメトリ / 自己位置推定:** STM32F405 + ICM-42688-P のジャイロ融合ファームを実機評価済み。UTM-30LX LiDAR と組み合わせた 2D 点群地図・自己位置推定コアをオフライン検証中。
+- **シミュレーション / Sim-to-Real:** Isaac Sim PhysX 上で開幕 4 球回収・投入の通し試験を通過。実機ログとの同期ワークベンチ（`simulation/workbench/`）でモデル同定と制御改善を継続中。
+
+---
+
+## まず読むドキュメント
 
 | 目的 | 文書 |
 |---|---|
-| 文書全体の案内 | [docs/PROJECT_DOCUMENT_INDEX.md](docs/PROJECT_DOCUMENT_INDEX.md) |
-| 現在地・次の作業 | [PROGRESS.md](PROGRESS.md) |
-| 設計上の確定事項 | [docs/ARCHITECTURE_DECISIONS.md](docs/ARCHITECTURE_DECISIONS.md) |
-| 全体構成と責務 | [docs/SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md) |
-| ユニット基板・中央基板・オドメトリ基板 | [docs/electrical/](docs/electrical/) |
-| 制御・運動学 | [docs/control/](docs/control/) |
-| CAN・ネット名・メッセージ | [docs/communication/COMMUNICATION_NAMING_AND_IDS.md](docs/communication/COMMUNICATION_NAMING_AND_IDS.md) |
-| ファームウェア | [firmware/README.md](firmware/README.md) と [firmware/PROGRESS.md](firmware/PROGRESS.md) |
-| KiCad基板設計 | [hardware/README.md](hardware/README.md) |
+| プロジェクト全体の現在地・次の作業 | [`PROGRESS.md`](PROGRESS.md) |
+| 設計上の確定事項（正本） | [`docs/ARCHITECTURE_DECISIONS.md`](docs/ARCHITECTURE_DECISIONS.md) |
+| 文書全体の案内 | [`docs/PROJECT_DOCUMENT_INDEX.md`](docs/PROJECT_DOCUMENT_INDEX.md) |
+| ソフトウェア設計の入口 | [`docs/software/README.md`](docs/software/README.md) |
+| 運転・停止・再接続と Sim-to-Real 契約 | [`docs/communication/OPERATION_AND_SIM_CONTRACT.md`](docs/communication/OPERATION_AND_SIM_CONTRACT.md) |
+| 通信データモデル (Protocol v2) | [`docs/communication/DATA_MODEL_V2.md`](docs/communication/DATA_MODEL_V2.md) |
+| 基板設計（ユニット / 中央 / オドメトリ） | [`docs/electrical/`](docs/electrical/)・[`hardware/README.md`](hardware/README.md) |
+| 制御・運動学・TF・自己位置推定 | [`docs/control/`](docs/control/) |
+| ファームウェア開発・リリース管理 | [`firmware/README.md`](firmware/README.md)・[`docs/software/FIRMWARE_RELEASE_MANAGEMENT.md`](docs/software/FIRMWARE_RELEASE_MANAGEMENT.md) |
+| シミュレーション可視化資料一覧 | [`output/sim-review/README.md`](output/sim-review/README.md) |
 
-階層化済みの`docs/control/`、`docs/electrical/`、`docs/communication/`などが更新対象です。`docs/`直下の旧メモは履歴として保存しており、更新対象ではありません。
-
-## よく使うコマンド
-
-リポジトリルートで実行します。
-
-```powershell
-# STM32G474 ファームウェア
-.\firmware\scripts\build.ps1
-.\firmware\scripts\flash.ps1
-
-# KiCad設計のERC・PDF・DRC確認
-.\tools\kicad\check.ps1
-```
-
-ファームウェア用ツールチェーンはスクリプトが自動検出します。パスに日本語を含むため、ビルド系スクリプトでは絶対パスを`cmd.exe`経由で渡さず、相対パスを使います。
+---
 
 ## リポジトリ構成
 
 ```text
-docs/       設計仕様、設計判断、試験計画
-firmware/   STM32G474向けファームウェアとベンチ検証記録
-hardware/   KiCadプロジェクト、共通ライブラリ、参照回路
-tools/      KiCad検証などの補助スクリプト
+firmware/          STM32G474 駆動ユニット / STM32F405 オドメトリ / 上半身ファームウェア
+central_firmware/  Teensy 4.1 中央制御・協調制御・安全状態機械・ホストテスト
+hardware/          KiCad 基板プロジェクト（unit-board-v2 / odometry-board-v2 / central-board 等）
+simulation/        Isaac Sim PhysX シーン・SimSync ワークベンチ・制御評価スクリプト
+tools/             自己位置推定・オドメトリ解析・USB/DualSense・実機計測ツール群
+exports/           URDF モデル（公開時は完成版 STEP もここまたは Release で提供予定）
+docs/              設計仕様・確定事項・通信契約・試験計画・資料画像 (docs/images/)
+output/sim-review/ 人が確認するシミュレーション図表・比較レポート
+mobile/            モバイル監視コンソール
+esp32_gateway/     ESP32 ゲートウェイ関連
+```
+
+> **CAD ファイルの運用方針:** 設計途中の生 CAD（`.f3d` / `.SLDPRT` 等）は Fusion 側で履歴管理し、本リポジトリでは追跡しません。完成版のアセンブリ STEP は URDF とあわせて公開予定です。
+
+---
+
+## ビルド・テスト
+
+```powershell
+# STM32 ファームウェア (Windows / PowerShell)
+.\firmware\scripts\build.ps1
+.\firmware\scripts\flash.ps1
+```
+
+```bash
+# 中央制御ホスト単体テスト (Linux / CMake)
+cmake -S central_firmware -B central_firmware/build -DCENTRAL_BUILD_TESTS=ON
+cmake --build central_firmware/build
+ctest --test-dir central_firmware/build --output-on-failure
 ```
