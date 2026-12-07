@@ -190,6 +190,21 @@ class FloatProfileTest(unittest.TestCase):
                         CAP, max_travel_deg=90)
         self.assertAlmostEqual(planned_travel_m(side), math.hypot(leg, leg), places=6)
 
+    def test_high_speed_braking_tapers_to_floor_before_target(self):
+        steps = validate([dict(kind='drive', rpm=300, target_distance_m=1.5, ramp_rpm_s=600, seconds=8.0)],
+                         320.0, grounded=True)
+        steps[0]['max_travel_m'] = 1.6
+        profile = FloatProfile(steps, 320.0, grounded=True)
+        profile.apply(0.0, snap(), True, True, pose())
+        # At 5.5 mm remaining (0.5 mm above BRAKE_STOP_LEAD_M), command tapers to the 6 rpm creep floor.
+        out = profile.apply(2.0, snap(), True, True, pose(x=1494.5))
+        self.assertAlmostEqual(-out.right_y * 320.0, 6.0, places=4)
+        # At 25 mm remaining, lag-compensated braking is strictly slower than uncompensated sqrt(2*a*r).
+        out_mid = profile.apply(2.0, snap(), True, True, pose(x=1475.0))
+        cmd_mid = -out_mid.right_y * 320.0
+        uncomp = math.sqrt(2.0 * 600.0 * 0.025 / (2 * math.pi * 0.0325 / 60.0))
+        self.assertLess(cmd_mid, uncomp * 0.7)
+
 
 if __name__ == '__main__':
     unittest.main()

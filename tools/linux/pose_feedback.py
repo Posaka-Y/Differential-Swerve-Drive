@@ -38,8 +38,12 @@ DEFAULTS = dict(mode='off', heading=True, cross=True, along=True, spin=True,
                 cross_kp_deg_per_m=120.0, cross_ki_deg_per_m2=100.0, max_steer_deg=5.0, max_along_m=0.05,
                 along_tol_m=0.0015, max_cross_m=0.08, max_spin_deg=5.0)
 LIMITS = dict(cross_kp_deg_per_m=(0.0, 250.0), cross_ki_deg_per_m2=(0.0, 1000.0), max_steer_deg=(0.0, 10.0),
-              max_along_m=(0.0, 0.10), along_tol_m=(0.0005, 0.005), max_cross_m=(0.01, 0.20),
+              max_along_m=(0.0, 0.10), along_tol_m=(0.0005, 0.010), max_cross_m=(0.01, 0.20),
               max_spin_deg=(0.0, 10.0))
+# Cap lateral crossover frequency omega_c = v * (pi/180) * kp at high speeds
+# (>= 210 rpm) to avoid steering oscillation from CAN/actuator phase lag.
+CROSS_MAX_OMEGA_RAD_S = 1.5
+WHEEL_V_PER_RPM = 2.0 * math.pi * 0.0325 / 60.0
 
 
 class PoseFeedbackStop(RuntimeError):
@@ -204,7 +208,11 @@ class PoseFeedback:
             self.cross_integral_deg = _clamp(self.cross_integral_deg + self.cfg['cross_ki_deg_per_m2'] * cross * ds,
                                              self.cfg['max_steer_deg'])
         self.prev_xy = (px, py)
-        steer = _clamp(-self.cfg['cross_kp_deg_per_m'] * cross - self.cross_integral_deg, self.cfg['max_steer_deg'])
+        v_step = abs(step.get('rpm', 0.0)) * WHEEL_V_PER_RPM
+        kp_eff = self.cfg['cross_kp_deg_per_m']
+        if v_step > 0.0:
+            kp_eff = min(kp_eff, CROSS_MAX_OMEGA_RAD_S / (v_step * math.pi / 180.0))
+        steer = _clamp(-kp_eff * cross - self.cross_integral_deg, self.cfg['max_steer_deg'])
         yaw_comp = _clamp(-yaw_error, self.cfg['max_steer_deg'])
         total_steer = _clamp(steer + yaw_comp, self.cfg['max_steer_deg'])
         fb_remaining = None

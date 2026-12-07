@@ -45,6 +45,9 @@ GROUND_MOVE_MARGIN_M = 0.10   # measured body displacement stop = bound + margin
 GROUND_YAW_HARD_MAX_DEG = 180.0  # plan "max_yaw_deg" may raise the 10 deg yaw stop for spin plans
 GROUND_YAW_DEG = 10.0
 GROUND_SPEED_MARGIN = 3.0 # x cap wheel surface speed (launch peaks reach ~2x target)
+# Lead + loop/actuator lag compensation for high-speed distance braking (250-320 rpm).
+BRAKE_STOP_LEAD_M = 0.005
+BRAKE_LAG_COMP_S = 0.10
 
 
 class FloatStop(RuntimeError):
@@ -395,10 +398,11 @@ class FloatProfile:
     def _drive_rpm(self, s, elapsed, pose):
         if 'target_distance_m' not in s or self.step_origin is None or pose is None:
             return step_rpm(s, elapsed)
-        rem = max(0.0, self._remaining_m(s, pose, self._tick_key(elapsed)))
+        rem = max(0.0, self._remaining_m(s, pose, self._tick_key(elapsed)) - BRAKE_STOP_LEAD_M)
         ramp = s.get('ramp_rpm_s', 80.0)
         v_per_rpm = (2.0 * math.pi * WHEEL_RADIUS_M) / 60.0
-        brake_rpm = math.sqrt(max(0.0, 2.0 * ramp * rem / v_per_rpm))
+        a_tau = ramp * BRAKE_LAG_COMP_S
+        brake_rpm = math.sqrt(a_tau * a_tau + max(0.0, 2.0 * ramp * rem / v_per_rpm)) - a_tau
         mag = min(abs(s['rpm']), ramp * elapsed, max(6.0, brake_rpm))
         return math.copysign(mag, s['rpm'])
 

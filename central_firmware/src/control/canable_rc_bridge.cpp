@@ -17,8 +17,8 @@ struct RcBridge {
 };
 namespace {
 constexpr float kSyncLeadRpm=80.0f;
-// RC steering limits are below the unit firmware guards (540 deg/s, 2880 deg/s²).
-constexpr float kSteerRateDps=360.0f, kSteerAccelDps2=2400.0f, kSteerJerkDps3=36000.0f;
+// RC steering limits stay ~10% below the unit firmware guards (540 deg/s, 2880 deg/s²).
+constexpr float kSteerRateDps=480.0f, kSteerAccelDps2=2600.0f, kSteerJerkDps3=72000.0f;
 constexpr float kWheelAccelRpmPerS=1000.0f;
 constexpr float kSteerTrackingOmega=25.0f;
 // Smaller steps let the higher-gain profile settle on small heading corrections.

@@ -1,8 +1,9 @@
 import math
 import unittest
+from collections import deque
 from types import SimpleNamespace
 
-from canable_rc import log_hold_target
+from canable_rc import GROUNDED_PROFILE_MAX_RPM, log_hold_target
 from float_profile import FloatProfile, FloatStop, validate, WHEEL_RADIUS_M, SPIN_CAP_RPM
 from pose_feedback import PoseFeedback, parse_config
 from test_float_profile import snap
@@ -202,6 +203,105 @@ class PoseFeedbackTest(unittest.TestCase):
         self.assertFalse(out.neutral)
         with self.assertRaises(ValueError):
             validate([dict(kind='rest', deg=95, seconds=0.5)], CAP, grounded=True)
+
+    def test_grounded_cap_supports_320_rpm_and_high_speed_lateral_and_box(self):
+        self.assertGreaterEqual(GROUNDED_PROFILE_MAX_RPM, 320)
+
+        def lateral_plan_hs(rpm, ramp):
+            return [
+                dict(kind='rest', seconds=0.5),
+                dict(kind='drive', rpm=-rpm, target_distance_m=1.5, ramp_rpm_s=ramp, seconds=10.0),
+                dict(kind='rest', deg=0, seconds=0.3),
+                dict(kind='steer', deg=90, seconds=2.5, settle_deg=1.5),
+                dict(kind='drive', rpm=min(rpm, 150), deg=90, target_distance_m=0.4, ramp_rpm_s=300, seconds=6.0),
+                dict(kind='rest', deg=90, seconds=0.3),
+                dict(kind='drive', rpm=-min(rpm, 150), deg=90, target_distance_m=0.4, ramp_rpm_s=300, seconds=6.0),
+                dict(kind='rest', deg=90, seconds=0.3),
+                dict(kind='steer', deg=0, seconds=2.5, settle_deg=1.5),
+                dict(kind='drive', rpm=rpm, target_distance_m=1.5, ramp_rpm_s=ramp, seconds=10.0),
+                dict(kind='rest', seconds=0.5),
+            ]
+
+        def box_plan_hs(rpm, ramp):
+            return [
+                dict(kind='rest', seconds=0.5),
+                dict(kind='drive', rpm=rpm, target_distance_m=1.2, ramp_rpm_s=ramp, seconds=10.0),
+                dict(kind='rest', deg=0, seconds=0.3),
+                dict(kind='steer', deg=90, seconds=2.5, settle_deg=1.5),
+                dict(kind='drive', rpm=rpm, deg=90, target_distance_m=1.0, ramp_rpm_s=ramp, seconds=10.0),
+                dict(kind='rest', deg=90, seconds=0.3),
+                dict(kind='steer', deg=0, seconds=2.5, settle_deg=1.5),
+                dict(kind='drive', rpm=-rpm, target_distance_m=1.2, ramp_rpm_s=ramp, seconds=10.0),
+                dict(kind='rest', deg=0, seconds=0.3),
+                dict(kind='steer', deg=90, seconds=2.5, settle_deg=1.5),
+                dict(kind='drive', rpm=-rpm, deg=90, target_distance_m=1.0, ramp_rpm_s=ramp, seconds=10.0),
+                dict(kind='rest', seconds=0.5),
+            ]
+
+        cap = 320.0
+        for name, plan_fn in (('lateral', lateral_plan_hs), ('box', box_plan_hs)):
+            for rpm, ramp in ((250, 500), (300, 600)):
+                with self.subTest(plan=name, rpm=rpm, ramp=ramp):
+                    steps = validate(plan_fn(rpm, ramp), cap, max_travel_deg=90.0, grounded=True)
+                    steps[0].update(max_travel_m=1.8, max_yaw_deg=10.0)
+                    profile = FloatProfile(steps, cap, grounded=True)
+                    profile.pose_fb = PoseFeedback(steps, {'mode': 'on'})
+                    x = y = yaw = vx = vy = wheel_rpm = steer_deg = 0.0
+                    captured = None
+                    delay_ticks = 3
+                    def mkpose():
+                        return SimpleNamespace(x_mm=x, y_mm=y, yaw_deg=yaw, vx_mps=vx, vy_mps=vy, validity=0x3F)
+                    pose_buf = deque([mkpose()] * (delay_ticks + 1), maxlen=delay_ticks + 1)
+                    cmd_buf = deque([(0.0, 0.0)] * (delay_ticks + 1), maxlen=delay_ticks + 1)
+                    t = 0.0
+                    dt = 0.01
+                    max_cross_mm = 0.0
+                    steer_reversals = 0
+                    prev_steer = 0.0
+                    prev_idx = None
+                    while t < 40.0:
+                        out = profile.apply(t, snap(), True, True, pose_buf[0], steer_deg=(steer_deg,) * 3)
+                        if out == 'done':
+                            break
+                        if profile.index != prev_idx:
+                            prev_steer = 0.0
+                            prev_idx = profile.index
+                        cmd_buf.append((-out.right_y * cap, -out.left_x * 90.0))
+                        eff_rpm, eff_deg = cmd_buf[0]
+                        steer_err = abs(math.remainder(eff_deg - steer_deg, 360.0))
+                        scale = 1.0 if steer_err <= 5.0 else (
+                            0.0 if steer_err >= 30.0 else 0.5 + 0.5 * math.cos(math.pi * (steer_err - 5.0) / 25.0))
+                        wheel_rpm += (dt / (0.04 + dt)) * (eff_rpm * scale - wheel_rpm)
+                        steer_deg += max(-480.0, min(480.0, math.remainder(eff_deg - steer_deg, 360.0) / 0.04)) * dt
+                        v = wheel_rpm * V_PER_RPM
+                        heading = math.radians(yaw + steer_deg + 0.5)
+                        vx = v * math.cos(heading)
+                        vy = v * math.sin(heading)
+                        x += vx * 1000.0 * dt
+                        y += vy * 1000.0 * dt
+                        if abs(wheel_rpm) > 1.0:
+                            if profile.nominal_travel_deg() != 0.0:
+                                captured = None
+                                yaw += 0.5 * dt
+                            else:
+                                tgt = profile.heading_target_deg()
+                                if tgt is None:
+                                    captured = yaw if captured is None else captured
+                                    tgt = captured
+                                yaw += (tgt - yaw) * min(1.0, 2.0 * dt)
+                        pose_buf.append(mkpose())
+                        if profile.fb and profile.fb.last and profile.fb.last.get('cross_mm') is not None:
+                            max_cross_mm = max(max_cross_mm, abs(profile.fb.last['cross_mm']))
+                            st = profile.fb.last.get('total_steer_deg', 0.0)
+                            if st * prev_steer < 0 and abs(st - prev_steer) > 0.5:
+                                steer_reversals += 1
+                            prev_steer = st
+                        t += dt
+                    self.assertEqual(out, 'done')
+                    final_err_mm = math.hypot(x, y)
+                    self.assertLess(final_err_mm, 15.0)
+                    self.assertLess(max_cross_mm, 20.0)
+                    self.assertLessEqual(steer_reversals, 1)
 
 
 if __name__ == '__main__':

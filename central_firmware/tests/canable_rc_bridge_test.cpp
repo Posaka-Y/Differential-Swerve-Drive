@@ -229,6 +229,27 @@ int main() {
         assert(std::sqrt(sum2 / n - m * m) < 3.0);    // was ~23deg/s on the ground (bang-bang only)
         rc_destroy(b);
     }
+    // High-speed (300 rpm) + 480 deg/s (80 rpm) 90-deg steer switch settles within 0.45 s and stays below wire guards.
+    {
+        const float tangent[3] = {330, 210, 90};
+        void *b = rc_create(1); rc_seed(b, zero3);
+        float f[6] = {0, 0, 0, 0, 0, 0}, o[12];
+        float peak_rate = 0.0f, peak_accel = 0.0f, settled_at = -1.0f;
+        for (int i = 0; i < 60; ++i) {
+            assert(rc_parallel_yaw_targets(b, 300.0f, 90.0f, 0.0f, tangent, 1, 7, f, .01f, o));
+            for (int j = 0; j < 3; ++j) { f[j] = o[4 * j]; f[j + 3] = o[4 * j + 3]; }
+            peak_rate = std::fmax(peak_rate, std::fabs(o[1]));
+            peak_accel = std::fmax(peak_accel, std::fabs(o[2]));
+            if (settled_at < 0.0f && std::fabs(90.0f - o[0]) <= 0.5f && std::fabs(o[1]) < 5.0f) {
+                settled_at = (i + 1) * .01f;
+            }
+        }
+        assert(peak_rate > 400.0f && peak_rate <= 480.5f);
+        assert(peak_accel <= 2605.0f);
+        assert(settled_at > 0.0f && settled_at <= 0.50f);
+        assert(o[3] > 290.0f);
+        rc_destroy(b);
+    }
     std::puts("canable_rc_bridge_test PASS: steer+travel together, synchronized taper, 30deg stop, wrap, twist projection, mutual parallelism, slowest-wheel sync, in-place spin, heading-hold yaw correction");
     return 0;
 }

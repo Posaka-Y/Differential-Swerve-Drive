@@ -26,7 +26,7 @@ from odom_feedback import OdomFeed, YawFeedback
 from auto_straight import (AutoReturn, AutoStraight, GroundSteer, GuardStop, Limits, RETURN_APPROACH_RPM,
                            RETURN_MAX_RPM, controller_fingerprint, load_plan)
 from float_profile import FloatProfile, load_pose_feedback, load_profile
-GROUNDED_PROFILE_MAX_RPM = 250
+GROUNDED_PROFILE_MAX_RPM = 320
 from local_pose import load_reference
 import socket
 from central_v2_rc import CentralV2Bus
