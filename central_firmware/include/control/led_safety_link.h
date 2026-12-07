@@ -7,6 +7,7 @@ public:
     struct Frame { uint16_t id=0; uint8_t data[8]={}; };
     bool estop_latched=true, status_seen=false; // explicit arm clears boot/previous-stop indication
     uint8_t active_display=255;
+    uint8_t battery_level=255;
     bool automatic=false; // Automatic test indication.
     bool warning=false;   // Automatic test stopped abnormally.
     bool power_off=false; // LED v1 dev.4+: OFF command, not contact feedback
@@ -28,7 +29,7 @@ public:
         if(stage==3 && (!sequence || stateFlags()!=sent_flags || now-last_tx>=50)) {
             if(sequence==65535){reset(now,600);return false;}
             f.id=0x606;put16(f.data,uint16_t(nonce));put16(f.data+2,sequence+1);
-            put16(f.data+4,stateFlags());f.data[6]=255;return true;
+            put16(f.data+4,stateFlags());f.data[6]=battery_level;return true;
         }
         return false;
     }

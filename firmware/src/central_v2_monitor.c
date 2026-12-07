@@ -7,6 +7,9 @@
 #include <string.h>
 #ifdef CENTRAL_V2_LED_INDICATOR
 #include "led_indicator.h"
+#ifdef CENTRAL_V2_BATTERY
+#include "battery.h"
+#endif
 #endif
 #ifdef CENTRAL_V2_DRIVE_BENCH_UNIT
 #include "drive_bench.h"
@@ -603,6 +606,14 @@ static bool rc_cycle(const uint8_t payload[RC_BATCH_BYTES])
 
 static void handle_command(monitor_t *monitor, const char *line, uint32_t now)
 {
+#ifdef CENTRAL_V2_BATTERY
+    if (strcmp(line, "battery") == 0) {
+        char report[704];
+        const int length = battery_report(report, sizeof(report), now);
+        if (length > 0 && (size_t)length < sizeof(report)) write_line(report, (uint32_t)length);
+        return;
+    }
+#endif
 #ifdef CENTRAL_V2_RC_BENCH
 #if defined(CENTRAL_V2_LED_INDICATOR) && defined(CENTRAL_V2_RC_POWER_HOLD)
     if (monitor->mode == MONITOR_BOTH && monitor->ready) {
@@ -785,6 +796,9 @@ int main(void)
     NVIC_SetPriority(USB_LP_IRQn, 2);
     NVIC_SetPriority(USBWakeUp_IRQn, 2);
     if (!usb_init()) for (;;) __WFI();
+#ifdef CENTRAL_V2_BATTERY
+    battery_init();
+#endif
 
 #ifdef CENTRAL_V2_LED_INDICATOR
     sensor_bus_ready = start_bus(true);
@@ -804,8 +818,16 @@ int main(void)
             coil_end(COIL_CANCELLED);
 #endif
         read_commands(&monitor, now);
+#ifdef CENTRAL_V2_BATTERY
+        battery_poll(clock_millis());
+#endif
 #ifdef CENTRAL_V2_LED_INDICATOR
         if (sensor_bus_ready) {
+#ifdef CENTRAL_V2_BATTERY
+            const uint8_t battery_level = battery_led_level(clock_millis());
+#else
+            const uint8_t battery_level = 255U;
+#endif
             NVIC_DisableIRQ(FDCAN3_IT0_IRQn);
             const uint32_t pins = GPIOC->IDR;
             bool loop_ok = (pins & (1UL << ESTOP_PIN)) == 0;
@@ -821,7 +843,7 @@ int main(void)
             warning = led_test_fault;
 #endif
             led_indicator_poll(led_now, loop_ok, (pins & (1UL << ENABLE_PIN)) != 0,
-                               automatic, warning, &led_fresh, &led_display);
+                               automatic, warning, battery_level, &led_fresh, &led_display);
             NVIC_EnableIRQ(FDCAN3_IT0_IRQn);
         }
 #endif

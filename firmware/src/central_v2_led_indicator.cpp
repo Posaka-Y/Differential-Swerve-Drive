@@ -14,7 +14,7 @@ extern "C" void led_indicator_receive(uint32_t now, uint16_t id, const uint8_t d
     link.receive(now, id, data);
 }
 
-extern "C" void led_indicator_poll(uint32_t now, bool loop_ok, bool motor_enabled, bool automatic, bool warning,
+extern "C" void led_indicator_poll(uint32_t now, bool loop_ok, bool motor_enabled, bool automatic, bool warning, uint8_t battery_level,
                                    bool *fresh, uint8_t *display)
 {
     if (!initialized) {
@@ -25,6 +25,7 @@ extern "C" void led_indicator_poll(uint32_t now, bool loop_ok, bool motor_enable
     was_enabled = motor_enabled;
     link.automatic = motor_enabled && automatic;
     link.warning = warning;
+    link.battery_level = battery_level;
 #ifdef CENTRAL_V2_LED_POWER_OFF
     link.power_off = !motor_enabled;
 #endif

@@ -587,6 +587,23 @@ if(CENTRAL_V2_USB_MONITOR)
         endif()
         set_target_properties(central_v2_monitor.elf PROPERTIES LINKER_LANGUAGE C)
     endif()
+    option(CENTRAL_V2_BATTERY "Read the two Central V2 Matek inputs" OFF)
+    if(CENTRAL_V2_BATTERY)
+        if(NOT CENTRAL_V2_LED_INDICATOR)
+            message(FATAL_ERROR "CENTRAL_V2_BATTERY requires CENTRAL_V2_LED_INDICATOR")
+        endif()
+        set(CENTRAL_V2_BATTERY_LED_EMPTY_MV "20000" CACHE STRING "6S display voltage at 0% (mV)")
+        set(CENTRAL_V2_BATTERY_LED_FULL_MV "25200" CACHE STRING "6S display voltage at 100% (mV)")
+        if(NOT CENTRAL_V2_BATTERY_LED_EMPTY_MV MATCHES "^[1-9][0-9]?[0-9]?[0-9]?[0-9]?$" OR
+           NOT CENTRAL_V2_BATTERY_LED_FULL_MV MATCHES "^[1-9][0-9]?[0-9]?[0-9]?[0-9]?$" OR
+           CENTRAL_V2_BATTERY_LED_EMPTY_MV GREATER_EQUAL CENTRAL_V2_BATTERY_LED_FULL_MV)
+            message(FATAL_ERROR "Set increasing battery display endpoints in millivolts")
+        endif()
+        target_sources(central_v2_monitor.elf PRIVATE src/central_v2_battery.cpp)
+        target_compile_definitions(central_v2_monitor.elf PRIVATE CENTRAL_V2_BATTERY=1
+            CENTRAL_V2_BATTERY_LED_EMPTY_MV=${CENTRAL_V2_BATTERY_LED_EMPTY_MV}
+            CENTRAL_V2_BATTERY_LED_FULL_MV=${CENTRAL_V2_BATTERY_LED_FULL_MV})
+    endif()
     target_compile_options(central_v2_monitor.elf PRIVATE ${MCU_FLAGS}
         -Os -g -ffunction-sections -fdata-sections -Wall -Wextra)
     target_link_options(central_v2_monitor.elf PRIVATE ${MCU_FLAGS}
