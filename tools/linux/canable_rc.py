@@ -233,6 +233,7 @@ class Bridge:
         self.lib.rc_create.argtypes=[ct.c_uint64]; self.lib.rc_create.restype=ct.c_void_p
         self.lib.rc_destroy.argtypes=[ct.c_void_p]; self.lib.rc_rebind.argtypes=[ct.c_void_p]
         self.lib.rc_seed.argtypes=[ct.c_void_p,ct.POINTER(ct.c_float)]
+        self.lib.rc_set_module_angles.argtypes=[ct.c_void_p,ct.POINTER(ct.c_float)]
         self.lib.rc_policy.argtypes=[ct.c_void_p,ct.c_uint32,ct.c_uint64,ct.c_uint32,ct.c_uint32,ct.c_uint32,ct.c_uint64,ct.POINTER(ct.c_uint64)]
         self.lib.rc_targets.argtypes=[ct.c_void_p,ct.c_float,ct.c_float,ct.c_float,ct.POINTER(ct.c_float),ct.c_float,ct.POINTER(ct.c_float)]
         self.lib.rc_parallel_targets.argtypes=[ct.c_void_p,ct.c_float,ct.c_float,ct.c_uint32,ct.c_uint32,ct.POINTER(ct.c_float),ct.c_float,ct.POINTER(ct.c_float)]
@@ -240,6 +241,7 @@ class Bridge:
         self.lib.rc_spin_targets.argtypes=[ct.c_void_p,ct.c_float,ct.POINTER(ct.c_float),ct.c_uint32,ct.c_uint32,ct.POINTER(ct.c_float),ct.c_float,ct.POINTER(ct.c_float)]
         self.context=self.lib.rc_create(boot)
     def seed(self, angles): self.lib.rc_seed(self.context,(ct.c_float*3)(*angles))
+    def set_module_angles(self, angles_deg): self.lib.rc_set_module_angles(self.context,(ct.c_float*3)(*angles_deg))
     def policy(self, now, sequence, age, buttons, health, prepared):
         out=(ct.c_uint64*4)(); self.lib.rc_policy(self.context,now,sequence,age,buttons,health,prepared,out); return list(out)
     def targets(self, twist, feedback, dt):
@@ -543,6 +545,13 @@ def spin_headings(data):
     front_posture(data)
     return [((-float(data['front_local_deg'][str(u)])+(0 if data['front_wheel_sign'][str(u)]>0 else 180))+90.0)%360 for u in (1,2,3)]
 
+
+def module_position_angles(headings, yaw_sign):
+    """Body-frame polar position angle (deg) of each module consistent with
+    spin_headings and odom yaw_sign (+1: outward radial, -1: inward radial)."""
+    shift = -90.0 if (yaw_sign is None or yaw_sign > 0) else 90.0
+    return [(float(h) + shift) % 360.0 for h in headings]
+
 def load_alignment(path, units):
     if any(u not in (1,2,3) for u in units):raise RuntimeError('Invalid module ID')
     return front_posture(json.loads(Path(path).read_text()))
@@ -807,6 +816,8 @@ def main():
     reader=PolledReader()
     limiter = HighSpeedLimiter(a.central_v2_wheel_rpm) if high_speed_manual else SpeedLimiter(initial_percent=50 if manual else 20)
     boot=next_boot();bridge=Bridge(boot)
+    if a.run:
+        bridge.set_module_angles(module_position_angles(headings, a.odom_yaw_sign))
     trace=TimingTrace() if a.timing_output else None
     console=AsyncWriter(sys.stdout,flush_each=True)
     def emit_line(text,flush=True):console.write(text+'\n')

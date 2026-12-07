@@ -148,6 +148,15 @@ void rc_seed(void *context,const float angles[3]){
     p.moving=false;
     for(int j=0;j<3;++j){reset_steer_trajectory(&p.steer[j],angles[j]);p.destination[j]=angles[j];p.wheel[j]=0;}
 }
+void rc_set_module_angles(void *context,const float angles_deg[3]){
+    auto &p=*static_cast<RcBridge*>(context);
+    constexpr float kDegToRad=3.14159265358979323846f/180.0f;
+    for(int j=0;j<3;++j){
+        const float rad=angles_deg[j]*kDegToRad;
+        p.config.modules[j].x_m=kProjectModuleRadiusM*std::cos(rad);
+        p.config.modules[j].y_m=kProjectModuleRadiusM*std::sin(rad);
+    }
+}
 int rc_targets(void *context,float vx,float vy,float omega,const float feedback[6],float dt,float out[12]){
     auto &p=*static_cast<RcBridge*>(context);ModuleFeedback f[3];
     for(int j=0;j<3;++j)f[j]={feedback[j],feedback[j+3],true};
