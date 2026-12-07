@@ -1,4 +1,5 @@
 #include "battery.h"
+#include "battery_voltage_warning.h"
 #include "monitor/battery_measurement.h"
 #include "stm32g4xx.h"
 
@@ -27,7 +28,7 @@ struct Port {
     uint32_t started = 0, attempted = 0, updated = 0;
     uint32_t values[Count] = {};
     Measurement measurement;
-    int32_t filtered_mv = 0;
+    int32_t last_voltage_mv = 0, filtered_mv = 0;
     uint32_t samples = 0, errors = 0, consecutive_errors = 0;
     const char *failure = "STARTING";
 
@@ -37,6 +38,9 @@ struct Port {
 
 // The bare-metal startup does not run C++ global constructors.
 Port ports[2] = {{nullptr, 0, 0}, {nullptr, 0, 0}};
+BatteryVoltageThreshold low_voltage, critical_voltage;
+battery_warning_t warning;
+
 
 void configure(I2C_TypeDef *bus)
 {
@@ -58,6 +62,17 @@ int32_t millivolts(const Port &port)
     return static_cast<int32_t>(port.measurement.voltage_v * 1000 + 0.5);
 }
 
+int32_t lowest_voltage(uint32_t now, bool filtered)
+{
+    int32_t lowest = 0;
+    for (const auto &port : ports) {
+        if (filtered ? !fresh(port, now) : !port.samples || now - port.updated >= freshness_ms) continue;
+        const int32_t mv = filtered ? port.filtered_mv : port.last_voltage_mv;
+        if (mv > 0 && (!lowest || mv < lowest)) lowest = mv;
+    }
+    return lowest;
+}
+
 void finish(Port &port, uint32_t now)
 {
     const auto *values = port.values;
@@ -77,6 +92,7 @@ void finish(Port &port, uint32_t now)
         port.consecutive_errors = 0;
         port.failure = nullptr;
         const int32_t mv = millivolts(port);
+        port.last_voltage_mv = mv;
         port.filtered_mv = was_fresh && port.filtered_mv > 0 && mv > 0
             ? (3 * port.filtered_mv + mv + 2) / 4 : mv;
         port.updated = now;
@@ -184,15 +200,22 @@ extern "C" void battery_init()
 extern "C" void battery_poll(uint32_t now)
 {
     for (auto &port : ports) poll(port, now);
+    const int32_t mv = lowest_voltage(now, false);
+    low_voltage.update(now, mv, 21600);
+    critical_voltage.update(now, mv, 21000);
+    warning = mv == 0 ? BATTERY_WARNING_UNKNOWN :
+              critical_voltage.active ? BATTERY_WARNING_CRITICAL :
+              low_voltage.active ? BATTERY_WARNING_LOW : BATTERY_WARNING_NORMAL;
+}
+
+extern "C" battery_warning_t battery_warning()
+{
+    return warning;
 }
 
 extern "C" uint8_t battery_led_level(uint32_t now)
 {
-    int32_t mv = 0;
-    for (const auto &port : ports) {
-        if (fresh(port, now) && port.filtered_mv > 0 && (!mv || port.filtered_mv < mv))
-            mv = port.filtered_mv;
-    }
+    const int32_t mv = lowest_voltage(now, true);
     if (!mv) return 255;
     constexpr int32_t lower = CENTRAL_V2_BATTERY_LED_EMPTY_MV;
     constexpr int32_t upper = CENTRAL_V2_BATTERY_LED_FULL_MV;
@@ -209,7 +232,11 @@ extern "C" int battery_report(char *line, unsigned capacity, uint32_t now)
     const uint8_t level = battery_led_level(now);
     char percent[8] = "null";
     if (level != 255) std::snprintf(percent, sizeof(percent), "%u", static_cast<unsigned>(level));
+    const char *warning_json = warning == BATTERY_WARNING_CRITICAL ? "\"critical\"" :
+                               warning == BATTERY_WARNING_LOW ? "\"low\"" :
+                               warning == BATTERY_WARNING_NORMAL ? "\"normal\"" : "null";
     return std::snprintf(line, capacity,
-                         "{\"battery_v\":1,\"ms\":%lu,\"battery\":[%s,%s],\"led_voltage_pct\":%s}\n",
-                         static_cast<unsigned long>(now), first, second, percent);
+                         "{\"battery_v\":1,\"ms\":%lu,\"battery\":[%s,%s],\"led_voltage_pct\":%s,"
+                         "\"voltage_warning\":%s}\n",
+                         static_cast<unsigned long>(now), first, second, percent, warning_json);
 }

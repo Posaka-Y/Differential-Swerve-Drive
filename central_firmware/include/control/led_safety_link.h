@@ -8,6 +8,7 @@ public:
     bool estop_latched=true, status_seen=false; // explicit arm clears boot/previous-stop indication
     uint8_t active_display=255;
     uint8_t battery_level=255;
+    bool battery_low=false, battery_critical=false;
     bool automatic=false; // Automatic test indication.
     bool warning=false;   // Automatic test stopped abnormally.
     bool power_off=false; // LED v1 dev.4+: OFF command, not contact feedback
@@ -53,7 +54,10 @@ private:
     uint32_t nonce=0,challenge=0,open_at=0,last_status=0,last_tx=0,wait_at=0,wait_ms=0;
     uint16_t sent_flags=0;
     bool waiting=false;
-    uint16_t stateFlags() const {return (estop_latched?1U:0U)|(warning?0x10U:0U)|(automatic?0x400U:0U)|(power_off?0x800U:0U);}
+    uint16_t stateFlags() const {
+        return (estop_latched?1U:0U)|(battery_critical?0x4U:0U)|(warning?0x10U:0U)|
+               (battery_low?0x20U:0U)|(automatic?0x400U:0U)|(power_off?0x800U:0U);
+    }
     void reset(uint32_t now,uint32_t delay) {stage=0;status_seen=false;waiting=true;wait_at=now;wait_ms=delay;++reconnects;}
     static uint16_t get16(const uint8_t *p){return uint16_t(p[0])|(uint16_t(p[1])<<8);}
     static uint32_t get32(const uint8_t *p){return get16(p)|(uint32_t(get16(p+2))<<16);}

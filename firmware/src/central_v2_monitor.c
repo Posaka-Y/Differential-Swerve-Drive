@@ -825,8 +825,10 @@ int main(void)
         if (sensor_bus_ready) {
 #ifdef CENTRAL_V2_BATTERY
             const uint8_t battery_level = battery_led_level(clock_millis());
+            const battery_warning_t voltage_warning = battery_warning();
 #else
             const uint8_t battery_level = 255U;
+            const battery_warning_t voltage_warning = BATTERY_WARNING_UNKNOWN;
 #endif
             NVIC_DisableIRQ(FDCAN3_IT0_IRQn);
             const uint32_t pins = GPIOC->IDR;
@@ -843,7 +845,7 @@ int main(void)
             warning = led_test_fault;
 #endif
             led_indicator_poll(led_now, loop_ok, (pins & (1UL << ENABLE_PIN)) != 0,
-                               automatic, warning, battery_level, &led_fresh, &led_display);
+                               automatic, warning, battery_level, voltage_warning, &led_fresh, &led_display);
             NVIC_EnableIRQ(FDCAN3_IT0_IRQn);
         }
 #endif
