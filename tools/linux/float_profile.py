@@ -80,6 +80,16 @@ def validate(steps, cap_rpm, max_travel_deg=45.0):
                     or 2 * abs(rpm) / ramp > seconds:
                 raise ValueError(f'step {i}: ramp_rpm_s in [1, 2000] on a drive step long enough to ramp up and down')
             step['ramp_rpm_s'] = float(ramp)
+        if 'target_distance_m' in s:
+            td = s['target_distance_m']
+            if kind != 'drive' or not isinstance(td, (int, float)) or not 0 < td <= GROUND_PLAN_HARD_MAX_M:
+                raise ValueError(f'step {i}: target_distance_m in (0, {GROUND_PLAN_HARD_MAX_M}] on drive')
+            step['target_distance_m'] = float(td)
+        if 'target_deg' in s:
+            ta = s['target_deg']
+            if kind != 'spin' or not isinstance(ta, (int, float)) or not 0 < ta <= 360:
+                raise ValueError(f'step {i}: target_deg in (0, 360] on spin')
+            step['target_deg'] = float(ta)
         out.append(step)
     with_rest = []
     for s in out:
@@ -105,17 +115,32 @@ def step_rpm(s, elapsed):
     return math.copysign(mag, s['rpm'])
 
 
+MODULE_RADIUS_M = 0.250
+SPIN_MODE_DWELL_S = 0.15
+
+
 def planned_travel_m(steps):
     """Max planar distance from the start a plan commands (commanded rpm, no slip; deg = travel angle)."""
-    x = y = peak = 0.0
+    x = y = yaw = peak = 0.0
     for s in steps:
-        if s['kind'] == 'drive':
-            ramp = s.get('ramp_rpm_s')
-            hold = s['seconds'] - (2 * abs(s['rpm']) / ramp if ramp else 0.0)
-            ramp_s = (s['seconds'] - hold) / 2
-            v = s['rpm'] / 60 * 2 * math.pi * WHEEL_RADIUS_M
-            x += v * (hold + ramp_s) * math.cos(math.radians(s['deg']))
-            y += v * (hold + ramp_s) * math.sin(math.radians(s['deg']))
+        if s['kind'] == 'spin':
+            if 'target_deg' in s:
+                yaw += -math.copysign(1.0, s['rpm']) * math.radians(s['target_deg'])
+            else:
+                omega = -(s['rpm'] / 60 * 2 * math.pi * WHEEL_RADIUS_M) / MODULE_RADIUS_M
+                yaw += omega * max(0.0, s['seconds'] - SPIN_MODE_DWELL_S)
+        elif s['kind'] == 'drive':
+            if 'target_distance_m' in s:
+                dist = math.copysign(s['target_distance_m'], s['rpm'])
+            else:
+                ramp = s.get('ramp_rpm_s')
+                hold = s['seconds'] - (2 * abs(s['rpm']) / ramp if ramp else 0.0)
+                ramp_s = (s['seconds'] - hold) / 2
+                v = s['rpm'] / 60 * 2 * math.pi * WHEEL_RADIUS_M
+                dist = v * (hold + ramp_s)
+            heading = yaw + math.radians(s['deg'])
+            x += dist * math.cos(heading)
+            y += dist * math.sin(heading)
             peak = max(peak, math.hypot(x, y))
     return peak
 
@@ -157,6 +182,9 @@ class FloatProfile:
         self.index = None          # None until the steering alignment is done
         self.started = None
         self.origin = None
+        self.step_origin = None
+        self.step_yaw_prev = None
+        self.step_yaw_accum = 0.0
 
     def _neutral(self, real, deadman):
         return replace(real, deadman=deadman, neutral=True, left_x=0.0, left_y=0.0,
@@ -195,11 +223,14 @@ class FloatProfile:
             return self._neutral(real, True)  # neutral R1: StartSteeringAlignment
         if self.index is None:
             self.index, self.started = 0, tick
+            self._reset_step_pose(pose)
             self.event('float_profile_start', steps=len(self.steps), cap_rpm=self.cap)
             self._announce()
-        while tick - self.started >= self.steps[self.index]['seconds']:
+        self._update_step_pose(pose)
+        while self._step_done(tick, pose):
             self.index += 1
             self.started = tick
+            self._reset_step_pose(pose)
             if self.index >= len(self.steps):
                 self.event('float_profile_done')
                 return 'done'
@@ -209,10 +240,59 @@ class FloatProfile:
             return self._neutral(real, True)
         snap = replace(self._neutral(real, True), neutral=False)
         if s['kind'] == 'drive':
-            return replace(snap, right_y=-step_rpm(s, tick - self.started) / self.cap, left_x=-s['deg'] / 90.0)
+            cmd_rpm = self._drive_rpm(s, tick - self.started, pose)
+            return replace(snap, right_y=-cmd_rpm / self.cap, left_x=-s['deg'] / 90.0)
         if s['kind'] == 'steer':
             return replace(snap, left_x=-s['deg'] / 90.0)
-        return replace(snap, right_x=s['rpm'] / min(self.cap, SPIN_CAP_RPM))
+        cmd_spin = self._spin_rpm(s)
+        return replace(snap, right_x=cmd_spin / min(self.cap, SPIN_CAP_RPM))
+
+    def _reset_step_pose(self, pose):
+        self.step_origin = (pose.x_mm, pose.y_mm, pose.yaw_deg) if pose is not None else None
+        self.step_yaw_prev = pose.yaw_deg if pose is not None else None
+        self.step_yaw_accum = 0.0
+
+    def _update_step_pose(self, pose):
+        if pose is None:
+            return
+        if self.step_origin is None:
+            self._reset_step_pose(pose)
+            return
+        self.step_yaw_accum += math.remainder(pose.yaw_deg - self.step_yaw_prev, 360.0)
+        self.step_yaw_prev = pose.yaw_deg
+
+    def _step_done(self, tick, pose):
+        s = self.steps[self.index]
+        if tick - self.started >= s['seconds']:
+            return True
+        if s['kind'] == 'drive' and 'target_distance_m' in s and self.step_origin is not None and pose is not None:
+            dist = math.hypot(pose.x_mm - self.step_origin[0], pose.y_mm - self.step_origin[1]) / 1000.0
+            if s['target_distance_m'] - dist <= 0.005:
+                return True
+        if s['kind'] == 'spin' and 'target_deg' in s:
+            progress = -math.copysign(1.0, s['rpm']) * self.step_yaw_accum
+            if s['target_deg'] - progress <= 0.5:
+                return True
+        return False
+
+    def _drive_rpm(self, s, elapsed, pose):
+        if 'target_distance_m' not in s or self.step_origin is None or pose is None:
+            return step_rpm(s, elapsed)
+        dist = math.hypot(pose.x_mm - self.step_origin[0], pose.y_mm - self.step_origin[1]) / 1000.0
+        rem = max(0.0, s['target_distance_m'] - dist)
+        ramp = s.get('ramp_rpm_s', 80.0)
+        v_per_rpm = (2.0 * math.pi * WHEEL_RADIUS_M) / 60.0
+        brake_rpm = math.sqrt(max(0.0, 2.0 * ramp * rem / v_per_rpm))
+        mag = min(abs(s['rpm']), ramp * elapsed, max(6.0, brake_rpm))
+        return math.copysign(mag, s['rpm'])
+
+    def _spin_rpm(self, s):
+        if 'target_deg' not in s:
+            return s['rpm']
+        progress = -math.copysign(1.0, s['rpm']) * self.step_yaw_accum
+        rem = max(0.0, s['target_deg'] - progress)
+        mag = min(abs(s['rpm']), max(10.0, abs(s['rpm']) * rem / 30.0))
+        return math.copysign(mag, s['rpm'])
 
     def _announce(self):
         s = self.steps[self.index]

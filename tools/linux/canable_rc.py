@@ -688,7 +688,7 @@ def main():
         p.error('--central-v2-spin-feedback requires --central-v2 --run --odom-yaw-sign -1')
     straight_plan = (a.auto_plan and not a.auto_position_right and not a.auto_return_log
                      and a.auto_right_wall is None)
-    wheel_cap_max = 1200 if manual else (100 if straight_plan else 40)
+    wheel_cap_max = 1200 if manual else (200 if straight_plan else 40)
     if not 0 < a.central_v2_wheel_rpm <= wheel_cap_max:
         p.error(f'--central-v2-wheel-rpm must be in (0, {wheel_cap_max}]')
     high_speed_manual = manual and a.central_v2_wheel_rpm > 40
@@ -740,6 +740,10 @@ def main():
             limits.min_leg_m = .03       # LiDAR-measured sideways correction, 3-20 cm (ODOM is exact for slow moves)
             limits.overrun_m = .025
         plan = load_plan(a.auto_plan, limits)
+        if a.central_v2_wheel_rpm > 100 and not (
+                straight_plan and all(trial.get('soft_start_stop') is True and trial.get('wheel_rpm', 0) >= 100
+                                      for trial in plan['trials'])):
+            p.error('above 100 rpm requires the soft start and stop straight plan')
         ground_steer = plan.get('mode') == 'ground_steer'
         if ground_steer and (a.auto_position_right or a.auto_return_log or a.auto_right_wall or a.auto_stop_after_out):
             p.error('ground steering cannot be combined with a travel maneuver')
