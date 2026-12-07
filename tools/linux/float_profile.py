@@ -78,7 +78,7 @@ def validate(steps, cap_rpm, max_travel_deg=45.0, *, grounded=False):
             raise ValueError(f'step {i}: rpm/deg must be finite')
         if kind in ('drive', 'spin') and not 0 < abs(rpm) <= (cap_rpm if kind == 'drive' else min(cap_rpm, SPIN_CAP_RPM)):
             raise ValueError(f'step {i}: |rpm| must be in (0, session cap]')
-        if kind == 'steer' and not abs(deg) <= 90 or kind == 'drive' and not abs(deg) <= max_travel_deg:
+        if kind in ('steer', 'rest') and not abs(deg) <= 90 or kind == 'drive' and not abs(deg) <= max_travel_deg:
             raise ValueError(f'step {i}: steer within ±90 deg, travel angle within ±{max_travel_deg:g} deg')
         step = dict(kind=kind, rpm=rpm, deg=deg, seconds=float(seconds))
         for key, lower, upper in (('settle_deg', 0.2, 5.0), ('settle_s', 0.02, 1.0)):
@@ -301,6 +301,8 @@ class FloatProfile:
             self._announce()
         s = self.steps[self.index]
         if s['kind'] == 'rest':
+            if s['deg'] != 0.0:
+                return replace(self._neutral(real, True), neutral=False, left_x=-s['deg'] / 90.0)
             return self._neutral(real, True)
         snap = replace(self._neutral(real, True), neutral=False)
         if s['kind'] == 'drive':

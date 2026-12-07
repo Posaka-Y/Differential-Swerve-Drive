@@ -192,6 +192,17 @@ class PoseFeedbackTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 parse_config(bad)
 
+    def test_rest_can_hold_steer_angle(self):
+        steps = validate([dict(kind='rest', deg=90, seconds=0.2, )], CAP, grounded=True)
+        profile = FloatProfile(steps, CAP, grounded=True)
+        p = SimpleNamespace(x_mm=0.0, y_mm=0.0, yaw_deg=0.0, vx_mps=0.0, vy_mps=0.0, validity=0x3F)
+        out = profile.apply(0.0, snap(), True, True, p)
+        self.assertAlmostEqual(out.left_x, -1.0, places=6)
+        self.assertEqual(out.right_y, 0.0)
+        self.assertFalse(out.neutral)
+        with self.assertRaises(ValueError):
+            validate([dict(kind='rest', deg=95, seconds=0.5)], CAP, grounded=True)
+
 
 if __name__ == '__main__':
     unittest.main()
