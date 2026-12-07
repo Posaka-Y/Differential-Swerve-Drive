@@ -19,7 +19,13 @@ from path_planner import (
     plan_from_dict,
     preset_spec,
 )
-from trajectory_follower import TrajectoryFollower, TrajectoryStop
+from trajectory_follower import (
+    TrajectoryFollower,
+    TrajectoryStop,
+    high_speed_follower_config,
+    parse_follower_config,
+)
+import plant_id
 
 
 def snap(**kw):
@@ -341,6 +347,178 @@ class TrajectoryFollowerTest(unittest.TestCase):
                     self.assertIn('float_profile_done', [e[0] for e in events])
                 finally:
                     lib.rc_destroy(ctx)
+
+    def test_parse_follower_config_and_high_speed_options(self):
+        traj = self._straight_traj()
+        cfg = parse_follower_config({'v_cap_mps': 4.2, 'lead_time_s': 0.075, 'kv_accel_ff_s': 0.025}, traj)
+        self.assertEqual(cfg['v_cap_mps'], 4.2)
+        self.assertEqual(cfg['lead_time_s'], 0.075)
+        self.assertEqual(cfg['kv_accel_ff_s'], 0.025)
+        with self.assertRaises(ValueError):
+            parse_follower_config({'speed_gain_schedule': 'yes'}, traj)
+        with self.assertRaises(ValueError):
+            parse_follower_config({'damping_ratio': 0.05}, traj)
+        with self.assertRaises(ValueError):
+            parse_follower_config({'v_cap_mps': 7.5}, traj)
+
+    def test_accel_feedforward_from_sample_attributes_and_finite_diff(self):
+        # 1) Explicit ax_mps2, ay_mps2 on sample
+        class MockTraj:
+            duration_s = 2.0
+            constraints = PathConstraints(v_max_mps=2.0, a_acc_mps2=2.0, a_dec_mps2=2.0)
+
+            def sample(self, t):
+                return SimpleNamespace(
+                    t_s=t, s_m=0.0, x_m=0.0, y_m=0.0, yaw_deg=0.0,
+                    vx_mps=0.5, vy_mps=0.0, omega_rad_s=0.0,
+                    ax_mps2=3.0, ay_mps2=-1.0, alpha_rad_s2=0.4,
+                )
+
+        f_attr = TrajectoryFollower(
+            MockTraj(), config={'kv_accel_ff_s': 0.05, 'v_cap_mps': 4.0}, mode_override='off'
+        )
+        cmd_attr = f_attr.update(0.5, None)
+        self.assertAlmostEqual(cmd_attr[0], 0.5 + 0.05 * 3.0, places=6)
+        self.assertAlmostEqual(cmd_attr[1], 0.0 + 0.05 * (-1.0), places=6)
+        self.assertAlmostEqual(cmd_attr[2], 0.05 * 0.4, places=6)
+
+        # 2) Numerical finite-difference fallback on TimeOptimalTrajectory during accel ramp
+        wps = [Waypoint(0.0, 0.0, 0.0), Waypoint(2.0, 0.0, 0.0)]
+        traj = TimeOptimalTrajectory(wps, PathConstraints(v_max_mps=2.0, a_acc_mps2=2.0, a_dec_mps2=2.0))
+        f_no_acc = TrajectoryFollower(traj, config={'kv_accel_ff_s': 0.0}, mode_override='off')
+        f_acc = TrajectoryFollower(traj, config={'kv_accel_ff_s': 0.05}, mode_override='off')
+        t_acc = 0.25  # inside constant +2.0 m/s^2 acceleration ramp
+        c0 = f_no_acc.update(t_acc, None)
+        c1 = f_acc.update(t_acc, None)
+        # Expected +0.05 * 2.0 = +0.10 m/s boost
+        self.assertAlmostEqual(c1[0] - c0[0], 0.10, delta=0.02)
+
+    def test_speed_gain_schedule_and_terminal_damping(self):
+        wps = [Waypoint(0.0, 0.0, 0.0), Waypoint(4.0, 0.0, 0.0)]
+        traj = TimeOptimalTrajectory(wps, PathConstraints(v_max_mps=3.5, a_acc_mps2=5.0, a_dec_mps2=5.0))
+        f_sched = TrajectoryFollower(
+            traj,
+            config={'kp_xy': 2.5, 'speed_gain_schedule': True, 'damping_ratio': 0.8, 'speed_schedule_ref_mps': 1.5},
+            mode_override='on',
+        )
+        f_sched.start(make_pose(0.0, 0.0, 0.0))
+        # At low speed (t=0.02) vs peak cruise speed (t=1.0)
+        ref_lo = traj.sample(0.02)
+        f_sched.update(0.02, make_pose(ref_lo.x_m * 1000.0, -5.0, 0.0))
+        kp_lo = f_sched.last['kp_xy_eff']
+
+        ref_hi = traj.sample(1.0)
+        f_sched.update(1.0, make_pose(ref_hi.x_m * 1000.0, -5.0, 0.0))
+        kp_hi = f_sched.last['kp_xy_eff']
+        self.assertGreater(kp_lo, kp_hi * 1.5)
+
+        # Speed-gated settle: moving fast inside end_pos_tol_m must not immediately report done=True
+        f_gate = TrajectoryFollower(
+            traj,
+            config={'end_pos_tol_m': 0.01, 'end_settle_s': 0.04, 'kd_end_s': 0.1, 'end_speed_tol_mps': 0.05},
+            mode_override='on',
+        )
+        end_x_mm = traj.sample(traj.duration_s).x_m * 1000.0
+        f_gate.update(traj.duration_s, make_pose(end_x_mm - 8.0))
+        f_gate.update(traj.duration_s + 0.02, make_pose(end_x_mm - 2.0))  # speed = 0.3 m/s > 0.05
+        f_gate.update(traj.duration_s + 0.06, make_pose(end_x_mm + 4.0))  # speed = 0.15 m/s > 0.05
+        self.assertFalse(f_gate.done)
+        # Once stationary inside tolerance for end_settle_s, becomes done=True
+        f_gate.update(traj.duration_s + 0.08, make_pose(end_x_mm + 4.0))
+        f_gate.update(traj.duration_s + 0.13, make_pose(end_x_mm + 4.0))
+        self.assertTrue(f_gate.done)
+
+    def test_high_speed_300_600_1030_rpm_on_identified_plant(self):
+        if plant_id.DEFAULT_LOG_ROOT.is_dir():
+            paths = [plant_id.DEFAULT_LOG_ROOT / n / 'manual.jsonl' for n in plant_id.DEFAULT_RUN_NAMES]
+            fit = plant_id.identify_first_order_delay([plant_id.load_run_trace(p) for p in paths])
+            td_s, tau_v_s = fit.td_s, fit.tau_v_s
+        else:
+            td_s, tau_v_s = 0.075, 0.014
+
+        dt = 0.005
+        odom_delay_s = round((td_s * 0.25) / dt) * dt
+        cmd_delay_s = max(0.0, td_s - odom_delay_s)
+        cmd_ticks = round(cmd_delay_s / dt)
+        odom_ticks = round(odom_delay_s / dt)
+
+        def run_plant(traj, cfg):
+            follower = TrajectoryFollower(traj, config=cfg, mode_override='on')
+            follower.start(make_pose(0.0, 0.0, 0.0))
+            x_m, y_m, yaw_deg = 0.012, -0.010, 1.2
+            vx_b = vy_b = omega = 0.0
+            cmd_buf = deque([(0.0, 0.0, 0.0)] * (cmd_ticks + 1), maxlen=cmd_ticks + 1)
+            pose_buf = deque([make_pose(x_m * 1000.0, y_m * 1000.0, yaw_deg)] * (odom_ticks + 1), maxlen=odom_ticks + 1)
+            t = 0.0
+            max_pos = 0.0
+            max_yaw = 0.0
+            for _ in range(int((traj.duration_s + 2.5) / dt)):
+                try:
+                    cmd = follower.update(t, pose_buf[0])
+                except TrajectoryStop as exc:
+                    return {
+                        'done': False,
+                        'error': str(exc),
+                        'max_pos_err_mm': max_pos,
+                        'final_pos_err_mm': None,
+                        'max_yaw_err_deg': max_yaw,
+                    }
+                if follower.done:
+                    break
+                cmd_buf.append(cmd)
+                evx, evy, ew = cmd_buf[0]
+                alpha = dt / (tau_v_s + dt)
+                vx_b += alpha * (evx - vx_b)
+                vy_b += alpha * (evy - vy_b)
+                omega += alpha * (ew - omega)
+
+                hd = math.radians(yaw_deg + 1.5)
+                c, s = math.cos(hd), math.sin(hd)
+                vx_w = c * vx_b - s * vy_b
+                vy_w = s * vx_b + c * vy_b
+                x_m += vx_w * dt
+                y_m += vy_w * dt
+                moving_drift = 0.5 if math.hypot(vx_b, vy_b) > 0.02 or abs(omega) > 0.02 else 0.0
+                yaw_deg += (math.degrees(omega) + moving_drift) * dt
+
+                ref = traj.sample(min(t, traj.duration_s))
+                max_pos = max(max_pos, math.hypot(ref.x_m - x_m, ref.y_m - y_m) * 1000.0)
+                max_yaw = max(max_yaw, abs(math.remainder(ref.yaw_deg - yaw_deg, 360.0)))
+                pose_buf.append(make_pose(x_m * 1000.0, y_m * 1000.0, yaw_deg, vx_b, vy_b))
+                t += dt
+            return {
+                'done': follower.done,
+                'max_pos_err_mm': max_pos,
+                'final_pos_err_mm': math.hypot(x_m, y_m) * 1000.0,
+                'max_yaw_err_deg': max_yaw,
+                'final_yaw_err_deg': abs(math.remainder(yaw_deg, 360.0)),
+            }
+
+        cases = [
+            ('nonstop_box_300rpm', 'nonstop_box', {'v_max_mps': 1.0, 'a_acc_mps2': 2.0, 'a_dec_mps2': 2.0, 'a_lat_max_mps2': 1.5}),
+            ('nonstop_box_600rpm', 'nonstop_box', {'v_max_mps': 2.0, 'a_acc_mps2': 4.0, 'a_dec_mps2': 4.0, 'a_lat_max_mps2': 2.5}),
+            ('nonstop_box_1030rpm', 'nonstop_box', {'v_max_mps': 3.5, 'a_acc_mps2': 8.0, 'a_dec_mps2': 8.0, 'a_lat_max_mps2': 4.5}),
+            ('nonstop_box_1175rpm', 'nonstop_box', {'v_max_mps': 4.0, 'a_acc_mps2': 10.0, 'a_dec_mps2': 10.0, 'a_lat_max_mps2': 5.0}),
+            ('box_spin_1030rpm', 'box_spin', {'v_max_mps': 3.5, 'a_acc_mps2': 8.0, 'a_dec_mps2': 8.0, 'a_lat_max_mps2': 4.5, 'omega_max_rad_s': 4.0}),
+        ]
+
+        enh_cfg = high_speed_follower_config(td_s=td_s, tau_v_s=tau_v_s, pose_delay_s=odom_delay_s)
+        for label, preset, cons in cases:
+            with self.subTest(case=label):
+                traj = plan_from_dict(preset_spec(preset, constraints=cons))
+                base_strict = run_plant(traj, {'mode': 'on'})
+                base_wide = run_plant(traj, {'mode': 'on', 'max_pos_err_m': 0.50})
+                enh = run_plant(traj, enh_cfg)
+
+                self.assertTrue(enh['done'], msg=f'{label} enhanced did not finish: {enh}')
+                self.assertLess(enh['final_pos_err_mm'], 10.0)
+                self.assertLess(enh['final_yaw_err_deg'], 1.0)
+                if base_wide['done']:
+                    self.assertLess(enh['max_pos_err_mm'], base_wide['max_pos_err_mm'] * 0.5)
+                if '1030rpm' in label or '1175rpm' in label:
+                    # Baseline hits 150 mm guard on strict config while enhanced clears easily
+                    self.assertFalse(base_strict['done'])
+                    self.assertLess(enh['max_pos_err_mm'], 45.0)
 
 
 if __name__ == '__main__':

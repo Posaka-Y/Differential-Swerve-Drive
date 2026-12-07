@@ -1,12 +1,16 @@
-"""Closed-loop 2D trajectory follower (world FF + P correction -> body twist).
+"""Closed-loop 2D trajectory follower (world FF + P/adaptive correction -> body twist).
 
 Supports three switchable modes matching PoseFeedback:
   - off:    returns pure feedforward twist in the reference frame (no pose needed)
   - shadow: returns pure feedforward twist while computing & logging FB terms and bounds
-  - on:     applies bounded world-frame P corrections rotated into current body frame
+  - on:     applies bounded world-frame corrections rotated into current body frame
 
-After trajectory.duration_s is reached, performs a short convergence hold until
-position and yaw errors settle within end tolerances or settle_timeout_s elapses.
+High-speed (300-1200 rpm) enhancements (backward-compatible via config):
+  - lead_time_s:          feedforward lookahead compensating transport delay T_d
+  - kv_accel_ff_s:        acceleration feedforward (tau_ff * a_ref) compensating lag tau_v
+  - pose_delay_s:         sensor delay offset when evaluating position tracking error
+  - speed_gain_schedule:  LQR / damping-ratio speed-adaptive position gain scheduling
+  - kd_end_s / end_speed_tol_mps: terminal damping & speed-gated convergence settle
 """
 from __future__ import annotations
 
@@ -32,12 +36,22 @@ DEFAULTS: dict[str, Any] = {
     'end_yaw_tol_deg': 0.8,
     'settle_timeout_s': 1.0,
     'end_settle_s': 0.05,
+    'lead_time_s': 0.0,
+    'kv_accel_ff_s': 0.0,
+    'pose_delay_s': 0.0,
+    'speed_gain_schedule': False,
+    'damping_ratio': 0.707,
+    'speed_schedule_ref_mps': 1.5,
+    'min_kp_xy': 0.5,
+    'accel_fd_dt_s': 0.005,
+    'kd_end_s': 0.0,
+    'end_speed_tol_mps': None,
 }
 
 LIMITS: dict[str, tuple[float, float]] = {
     'kp_xy': (0.0, 10.0),
     'kp_yaw': (0.0, 10.0),
-    'max_vel_corr_mps': (0.0, 1.0),
+    'max_vel_corr_mps': (0.0, 2.0),
     'max_omega_corr_rad_s': (0.0, 4.0),
     'max_pos_err_m': (0.01, 1.0),
     'max_yaw_err_deg': (1.0, 90.0),
@@ -45,6 +59,14 @@ LIMITS: dict[str, tuple[float, float]] = {
     'end_yaw_tol_deg': (0.1, 15.0),
     'settle_timeout_s': (0.0, 5.0),
     'end_settle_s': (0.0, 1.0),
+    'lead_time_s': (0.0, 0.50),
+    'kv_accel_ff_s': (0.0, 0.50),
+    'pose_delay_s': (0.0, 0.50),
+    'damping_ratio': (0.2, 5.0),
+    'speed_schedule_ref_mps': (0.1, 10.0),
+    'min_kp_xy': (0.0, 10.0),
+    'accel_fd_dt_s': (0.001, 0.05),
+    'kd_end_s': (0.0, 1.0),
 }
 
 
@@ -54,6 +76,44 @@ class TrajectoryStop(RuntimeError):
 
 def _clamp(value: float, bound: float) -> float:
     return max(-bound, min(bound, value))
+
+
+def _is_num(val: Any) -> bool:
+    return not isinstance(val, bool) and isinstance(val, (int, float)) and math.isfinite(val)
+
+
+def high_speed_follower_config(
+    *,
+    td_s: float = 0.075,
+    tau_v_s: float = 0.025,
+    pose_delay_s: float = 0.0,
+    kp_xy: float = 2.5,
+    kp_yaw: float = 2.5,
+    max_vel_corr_mps: float = 0.45,
+    max_omega_corr_rad_s: float = 0.80,
+    damping_ratio: float = 0.75,
+    speed_schedule_ref_mps: float = 1.5,
+    kd_end_s: float = 0.08,
+    end_speed_tol_mps: float = 0.08,
+    mode: str = 'on',
+) -> dict[str, Any]:
+    """Build a high-speed TrajectoryFollower config parameterized by identified plant (T_d, tau_v)."""
+    lead_cmd = max(0.0, float(td_s) - float(pose_delay_s))
+    return {
+        'mode': mode,
+        'kp_xy': kp_xy,
+        'kp_yaw': kp_yaw,
+        'max_vel_corr_mps': max_vel_corr_mps,
+        'max_omega_corr_rad_s': max_omega_corr_rad_s,
+        'lead_time_s': lead_cmd,
+        'kv_accel_ff_s': max(0.0, float(tau_v_s)),
+        'pose_delay_s': max(0.0, float(pose_delay_s)),
+        'speed_gain_schedule': True,
+        'damping_ratio': damping_ratio,
+        'speed_schedule_ref_mps': speed_schedule_ref_mps,
+        'kd_end_s': kd_end_s,
+        'end_speed_tol_mps': end_speed_tol_mps,
+    }
 
 
 def parse_config(
@@ -72,29 +132,43 @@ def parse_config(
     if cfg['mode'] not in MODES:
         raise ValueError(f'trajectory.follower.mode must be one of {MODES}')
 
+    if not isinstance(cfg['speed_gain_schedule'], bool):
+        raise ValueError('trajectory.follower.speed_gain_schedule must be true/false')
+
     for key, (lo, hi) in LIMITS.items():
         val = cfg[key]
-        if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val) or not lo <= val <= hi:
+        if not _is_num(val) or not lo <= val <= hi:
             raise ValueError(f'trajectory.follower.{key} must be in [{lo}, {hi}]')
         cfg[key] = float(val)
 
+    if cfg['end_speed_tol_mps'] is not None:
+        val = cfg['end_speed_tol_mps']
+        if not _is_num(val) or not 0.005 <= val <= 1.0:
+            raise ValueError('trajectory.follower.end_speed_tol_mps must be in [0.005, 1.0]')
+        cfg['end_speed_tol_mps'] = float(val)
+
     if cfg['v_cap_mps'] is None:
-        cfg['v_cap_mps'] = max(trajectory.constraints.v_max_mps + cfg['max_vel_corr_mps'], 0.60)
+        a_peak = max(trajectory.constraints.a_acc_mps2, trajectory.constraints.a_dec_mps2)
+        ff_margin = cfg['kv_accel_ff_s'] * a_peak
+        cfg['v_cap_mps'] = max(trajectory.constraints.v_max_mps + cfg['max_vel_corr_mps'] + ff_margin, 0.60)
     else:
         val = cfg['v_cap_mps']
-        if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val) or not 0.05 <= val <= 3.0:
-            raise ValueError('trajectory.follower.v_cap_mps must be in [0.05, 3.0]')
+        if not _is_num(val) or not 0.05 <= val <= 6.0:
+            raise ValueError('trajectory.follower.v_cap_mps must be in [0.05, 6.0]')
         cfg['v_cap_mps'] = float(val)
 
     if cfg['omega_cap_rad_s'] is None:
         cfg['omega_cap_rad_s'] = trajectory.constraints.omega_max_rad_s + cfg['max_omega_corr_rad_s']
     else:
         val = cfg['omega_cap_rad_s']
-        if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val) or not 0.05 <= val <= 10.0:
-            raise ValueError('trajectory.follower.omega_cap_rad_s must be in [0.05, 10.0]')
+        if not _is_num(val) or not 0.05 <= val <= 15.0:
+            raise ValueError('trajectory.follower.omega_cap_rad_s must be in [0.05, 15.0]')
         cfg['omega_cap_rad_s'] = float(val)
 
     return cfg
+
+
+parse_follower_config = parse_config
 
 
 class TrajectoryFollower:
@@ -113,6 +187,7 @@ class TrajectoryFollower:
         self.done: bool = False
         self._settle_started_s: float | None = None
         self._in_tol_since_s: float | None = None
+        self._prev_state: tuple[float, float, float] | None = None
         self.last: dict[str, Any] = {}
 
     @property
@@ -123,6 +198,7 @@ class TrajectoryFollower:
         self.done = False
         self._settle_started_s = None
         self._in_tol_since_s = None
+        self._prev_state = None
         self.last = {}
         if pose is not None:
             if self.computing:
@@ -149,16 +225,70 @@ class TrajectoryFollower:
         c, s = math.cos(rad), math.sin(rad)
         return c * dx + s * dy, -s * dx + c * dy, float(pose.yaw_deg) - oyaw
 
+    def _sample_accel(self, t_query: float, ref_sample: Any) -> tuple[float, float, float]:
+        """Return world (ax_mps2, ay_mps2, alpha_rad_s2) from sample attributes or finite difference."""
+        ax_attr = getattr(ref_sample, 'ax_mps2', None)
+        ay_attr = getattr(ref_sample, 'ay_mps2', None)
+        alpha_attr = getattr(ref_sample, 'alpha_rad_s2', None)
+        if _is_num(ax_attr) and _is_num(ay_attr):
+            alpha_val = float(alpha_attr) if _is_num(alpha_attr) else 0.0
+            return float(ax_attr), float(ay_attr), alpha_val
+
+        dur = self.trajectory.duration_s
+        if t_query >= dur or dur <= 1e-9:
+            return 0.0, 0.0, 0.0
+
+        h = self.cfg['accel_fd_dt_s']
+        ta = max(0.0, t_query - 0.5 * h)
+        tb = min(dur, t_query + 0.5 * h)
+        if tb <= ta + 1e-9:
+            return 0.0, 0.0, 0.0
+        sa = self.trajectory.sample(ta)
+        sb = self.trajectory.sample(tb)
+        inv_dt = 1.0 / (tb - ta)
+        return (
+            (sb.vx_mps - sa.vx_mps) * inv_dt,
+            (sb.vy_mps - sa.vy_mps) * inv_dt,
+            (sb.omega_rad_s - sa.omega_rad_s) * inv_dt,
+        )
+
+    def _effective_kp_xy(self, speed_mps: float) -> float:
+        kp_base = self.cfg['kp_xy']
+        if not self.cfg['speed_gain_schedule']:
+            return kp_base
+        zeta = self.cfg['damping_ratio']
+        zeta_scale = (0.70710678 / zeta) ** 2
+        kp_zero = min(kp_base * zeta_scale, kp_base * 1.5)
+        v_ref = self.cfg['speed_schedule_ref_mps']
+        kp_sched = kp_zero / math.sqrt(1.0 + (speed_mps / v_ref) ** 2)
+        return max(self.cfg['min_kp_xy'], kp_sched)
+
     def update(self, elapsed_s: float, pose: Any) -> tuple[float, float, float]:
         """Compute body-frame (vx_mps, vy_mps, omega_rad_s) for elapsed_s."""
-        ref = self.trajectory.sample(elapsed_s)
-        psi_ref = math.radians(ref.yaw_deg)
-        c_ff, s_ff = math.cos(psi_ref), math.sin(psi_ref)
-        vx_body_ff = c_ff * ref.vx_mps + s_ff * ref.vy_mps
-        vy_body_ff = -s_ff * ref.vx_mps + c_ff * ref.vy_mps
-        omega_ff = ref.omega_rad_s
+        dur = self.trajectory.duration_s
+        at_end = elapsed_s >= dur
 
-        at_end = elapsed_s >= self.trajectory.duration_s
+        t_fb = max(0.0, elapsed_s - self.cfg['pose_delay_s'])
+        ref = self.trajectory.sample(t_fb)
+
+        lead_s = self.cfg['lead_time_s']
+        t_ff = min(elapsed_s + lead_s, dur)
+        ref_ff = self.trajectory.sample(t_ff) if lead_s > 0.0 else self.trajectory.sample(elapsed_s)
+
+        kv_acc = self.cfg['kv_accel_ff_s']
+        if kv_acc > 0.0 and not at_end:
+            ax_ff, ay_ff, alpha_ff = self._sample_accel(t_ff if lead_s > 0.0 else elapsed_s, ref_ff)
+        else:
+            ax_ff = ay_ff = alpha_ff = 0.0
+
+        vx_ff_w = 0.0 if at_end else ref_ff.vx_mps + kv_acc * ax_ff
+        vy_ff_w = 0.0 if at_end else ref_ff.vy_mps + kv_acc * ay_ff
+        omega_ff = 0.0 if at_end else ref_ff.omega_rad_s + kv_acc * alpha_ff
+
+        psi_ref = math.radians(ref_ff.yaw_deg)
+        c_ff, s_ff = math.cos(psi_ref), math.sin(psi_ref)
+        vx_body_ff = c_ff * vx_ff_w + s_ff * vy_ff_w
+        vy_body_ff = -s_ff * vx_ff_w + c_ff * vy_ff_w
 
         if self.mode == 'off':
             local_x = local_y = local_yaw = pos_err = yaw_err_deg = 0.0
@@ -192,6 +322,21 @@ class TrajectoryFollower:
 
         self._require_pose(pose)
         local_x, local_y, local_yaw = self._local(pose)
+
+        vx_est = vy_est = 0.0
+        speed_est: float | None = None
+        if self._prev_state is not None:
+            prev_t, prev_x, prev_y = self._prev_state
+            dt_obs = elapsed_s - prev_t
+            if 0.001 <= dt_obs <= 0.10:
+                dx_obs = local_x - prev_x
+                dy_obs = local_y - prev_y
+                if math.hypot(dx_obs, dy_obs) < 0.50:
+                    vx_est = dx_obs / dt_obs
+                    vy_est = dy_obs / dt_obs
+                    speed_est = math.hypot(vx_est, vy_est)
+        self._prev_state = (elapsed_s, local_x, local_y)
+
         ex = ref.x_m - local_x
         ey = ref.y_m - local_y
         pos_err = math.hypot(ex, ey)
@@ -199,12 +344,22 @@ class TrajectoryFollower:
         yaw_err_deg = math.degrees(eyaw_rad)
 
         if pos_err > self.cfg['max_pos_err_m']:
-            raise TrajectoryStop(f'trajectory follower: position error {pos_err * 1000:.1f} mm exceeded {self.cfg["max_pos_err_m"] * 1000:.0f} mm')
+            raise TrajectoryStop(
+                f'trajectory follower: position error {pos_err * 1000:.1f} mm exceeded {self.cfg["max_pos_err_m"] * 1000:.0f} mm'
+            )
         if abs(yaw_err_deg) > self.cfg['max_yaw_err_deg']:
-            raise TrajectoryStop(f'trajectory follower: yaw error {yaw_err_deg:+.2f} deg exceeded {self.cfg["max_yaw_err_deg"]:.1f} deg')
+            raise TrajectoryStop(
+                f'trajectory follower: yaw error {yaw_err_deg:+.2f} deg exceeded {self.cfg["max_yaw_err_deg"]:.1f} deg'
+            )
 
-        dvx = self.cfg['kp_xy'] * ex
-        dvy = self.cfg['kp_xy'] * ey
+        kp_eff = self._effective_kp_xy(math.hypot(ref_ff.vx_mps, ref_ff.vy_mps))
+        dvx = kp_eff * ex
+        dvy = kp_eff * ey
+        if at_end and self.cfg['kd_end_s'] > 0.0 and speed_est is not None:
+            kd_end = self.cfg['kd_end_s']
+            dvx -= kd_end * vx_est
+            dvy -= kd_end * vy_est
+
         dv_mag = math.hypot(dvx, dvy)
         max_dv = self.cfg['max_vel_corr_mps']
         if dv_mag > max_dv and dv_mag > 1e-12:
@@ -216,8 +371,8 @@ class TrajectoryFollower:
 
         domega = _clamp(self.cfg['kp_yaw'] * eyaw_rad, self.cfg['max_omega_corr_rad_s'])
 
-        vx_w = ref.vx_mps + dvx
-        vy_w = ref.vy_mps + dvy
+        vx_w = vx_ff_w + dvx
+        vy_w = vy_ff_w + dvy
         v_mag = math.hypot(vx_w, vy_w)
         v_cap = self.cfg['v_cap_mps']
         if v_mag > v_cap and v_mag > 1e-12:
@@ -225,9 +380,11 @@ class TrajectoryFollower:
             vx_w *= scale
             vy_w *= scale
 
-        omega_fb = _clamp(ref.omega_rad_s + domega, self.cfg['omega_cap_rad_s'])
+        omega_fb = _clamp(omega_ff + domega, self.cfg['omega_cap_rad_s'])
 
         psi_cur = math.radians(local_yaw)
+        if not at_end and (lead_s > 0.0 or self.cfg['pose_delay_s'] > 0.0):
+            psi_cur += omega_fb * (lead_s + self.cfg['pose_delay_s'])
         c_cur, s_cur = math.cos(psi_cur), math.sin(psi_cur)
         vx_body_fb = c_cur * vx_w + s_cur * vy_w
         vy_body_fb = -s_cur * vx_w + c_cur * vy_w
@@ -237,7 +394,14 @@ class TrajectoryFollower:
             settling = True
             if self._settle_started_s is None:
                 self._settle_started_s = elapsed_s
-            in_tol = pos_err <= self.cfg['end_pos_tol_m'] and abs(yaw_err_deg) <= self.cfg['end_yaw_tol_deg']
+            speed_ok = True
+            if self.cfg['end_speed_tol_mps'] is not None and speed_est is not None:
+                speed_ok = speed_est <= self.cfg['end_speed_tol_mps']
+            in_tol = (
+                pos_err <= self.cfg['end_pos_tol_m']
+                and abs(yaw_err_deg) <= self.cfg['end_yaw_tol_deg']
+                and speed_ok
+            )
             if in_tol:
                 if self._in_tol_since_s is None:
                     self._in_tol_since_s = elapsed_s
@@ -270,6 +434,9 @@ class TrajectoryFollower:
             'local_yaw_deg': round(local_yaw, 3),
             'pos_err_mm': round(pos_err * 1000.0, 2),
             'yaw_err_deg': round(yaw_err_deg, 3),
+            'kp_xy_eff': round(kp_eff, 3),
+            'ax_ff': round(ax_ff, 3),
+            'ay_ff': round(ay_ff, 3),
             'vx_ff': round(vx_body_ff, 4),
             'vy_ff': round(vy_body_ff, 4),
             'omega_ff': round(omega_ff, 4),
@@ -294,5 +461,10 @@ class TrajectoryFollower:
             'v_cap_mps': self.cfg['v_cap_mps'],
             'max_pos_err_m': self.cfg['max_pos_err_m'],
             'max_yaw_err_deg': self.cfg['max_yaw_err_deg'],
+            'lead_time_s': self.cfg['lead_time_s'],
+            'kv_accel_ff_s': self.cfg['kv_accel_ff_s'],
+            'pose_delay_s': self.cfg['pose_delay_s'],
+            'speed_gain_schedule': self.cfg['speed_gain_schedule'],
+            'damping_ratio': self.cfg['damping_ratio'],
             'duration_s': round(self.trajectory.duration_s, 3),
         }

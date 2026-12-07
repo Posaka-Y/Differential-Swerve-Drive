@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Continuous path & time-optimal velocity planner for differential swerve drive.
 
-Generates smooth C1 (tangent-continuous) 2D paths from waypoints using
-line + circular-arc fillet blends, pairs them with an independent smooth
-quintic yaw profile, and computes a forward-backward time-optimal speed
-profile subject to velocity, acceleration, deceleration, lateral acceleration,
-and angular velocity limits.
+Generates smooth 2D paths from waypoints using either:
+  - G2 curvature-continuous symmetric quintic Bezier corner blends ('g2', default)
+  - C1 tangent-continuous line + circular-arc fillet blends ('arc')
+
+Pairs the 2D path with an independent quintic minimum-jerk yaw profile, and
+computes a forward-backward time-optimal speed profile subject to chassis limits
+(velocity, tangential accel/decel, lateral acceleration, yaw rate) as well as
+optional 3-module differential swerve inverse-kinematics limits (wheel_max_rpm,
+steer_max_dps).
 
 Also provides:
   - 3 U-frame closed-loop presets: nonstop_box, box_spin, s_lane_change
@@ -28,6 +32,17 @@ from typing import Any
 
 WHEEL_RADIUS_M = 0.0325
 V_PER_RPM = 2.0 * math.pi * WHEEL_RADIUS_M / 60.0
+# Must match central_firmware/include/control/swerve_coordinator.h
+MODULE_RADIUS_M = 0.250
+MODULE_UNIT1_PHASE_DEG = 150.0
+MODULE_POSITIONS_M: tuple[tuple[float, float], ...] = tuple(
+    (
+        MODULE_RADIUS_M * math.cos(math.radians(MODULE_UNIT1_PHASE_DEG + 120.0 * j)),
+        MODULE_RADIUS_M * math.sin(math.radians(MODULE_UNIT1_PHASE_DEG + 120.0 * j)),
+    )
+    for j in range(3)
+)
+CORNER_BLENDS = ('g2', 'arc')
 GROUND_MAX_RADIUS_M = 2.0
 GROUND_MAX_YAW_DEG = 180.0
 DEFAULT_BRIDGE_SO = (
@@ -35,13 +50,16 @@ DEFAULT_BRIDGE_SO = (
     / 'central_firmware/build/canable-rc/libcanable_rc_bridge.so'
 )
 
-DEFAULT_CONSTRAINTS = dict(
+DEFAULT_CONSTRAINTS: dict[str, Any] = dict(
     v_max_mps=0.45,
     a_acc_mps2=0.60,
     a_dec_mps2=0.60,
     a_lat_max_mps2=0.60,
     omega_max_rad_s=1.50,
     default_corner_radius_m=0.15,
+    corner_blend='g2',
+    wheel_max_rpm=None,
+    steer_max_dps=None,
 )
 
 PRESET_DESCRIPTIONS = {
@@ -98,6 +116,9 @@ class PathConstraints:
     a_lat_max_mps2: float = DEFAULT_CONSTRAINTS['a_lat_max_mps2']
     omega_max_rad_s: float = DEFAULT_CONSTRAINTS['omega_max_rad_s']
     default_corner_radius_m: float = DEFAULT_CONSTRAINTS['default_corner_radius_m']
+    corner_blend: str = DEFAULT_CONSTRAINTS['corner_blend']
+    wheel_max_rpm: float | None = DEFAULT_CONSTRAINTS['wheel_max_rpm']
+    steer_max_dps: float | None = DEFAULT_CONSTRAINTS['steer_max_dps']
 
     def __post_init__(self) -> None:
         for field_name in ('v_max_mps', 'a_acc_mps2', 'a_dec_mps2', 'a_lat_max_mps2', 'omega_max_rad_s'):
@@ -107,6 +128,15 @@ class PathConstraints:
         r = _finite(self.default_corner_radius_m, 'default_corner_radius_m')
         if r < 0.0:
             raise ValueError('default_corner_radius_m must be >= 0')
+        if self.corner_blend not in CORNER_BLENDS:
+            raise ValueError(f'corner_blend must be one of {CORNER_BLENDS}')
+        for opt_name in ('wheel_max_rpm', 'steer_max_dps'):
+            opt_val = getattr(self, opt_name)
+            if opt_val is not None:
+                fval = _finite(opt_val, opt_name)
+                if fval <= 0.0:
+                    raise ValueError(f'{opt_name} must be > 0 when set')
+                object.__setattr__(self, opt_name, fval)
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any] | None) -> 'PathConstraints':
@@ -118,6 +148,8 @@ class PathConstraints:
         if unknown:
             raise ValueError(f'constraints: unknown keys {sorted(unknown)}')
         merged = dict(DEFAULT_CONSTRAINTS, **raw)
+        wheel_max = merged['wheel_max_rpm']
+        steer_max = merged['steer_max_dps']
         return cls(
             v_max_mps=_finite(merged['v_max_mps'], 'v_max_mps'),
             a_acc_mps2=_finite(merged['a_acc_mps2'], 'a_acc_mps2'),
@@ -125,9 +157,12 @@ class PathConstraints:
             a_lat_max_mps2=_finite(merged['a_lat_max_mps2'], 'a_lat_max_mps2'),
             omega_max_rad_s=_finite(merged['omega_max_rad_s'], 'omega_max_rad_s'),
             default_corner_radius_m=_finite(merged['default_corner_radius_m'], 'default_corner_radius_m'),
+            corner_blend=merged['corner_blend'],
+            wheel_max_rpm=None if wheel_max is None else _finite(wheel_max, 'wheel_max_rpm'),
+            steer_max_dps=None if steer_max is None else _finite(steer_max, 'steer_max_dps'),
         )
 
-    def to_dict(self) -> dict[str, float]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
@@ -179,6 +214,249 @@ class ArcSegment:
         return x, y, tx, ty, sign / self.radius
 
 
+_GL5_NODES = (
+    -0.9061798459386640,
+    -0.5384693101056831,
+    0.0,
+    0.5384693101056831,
+    0.9061798459386640,
+)
+_GL5_WEIGHTS = (
+    0.2369268850561891,
+    0.4786286704993665,
+    0.5688888888888889,
+    0.4786286704993665,
+    0.2369268850561891,
+)
+_BEZIER_GRID_N = 64
+
+
+def _quintic_control_points(
+    vx: float,
+    vy: float,
+    ux0: float,
+    uy0: float,
+    ux1: float,
+    uy1: float,
+    d: float,
+) -> tuple[tuple[float, float], ...]:
+    """Build symmetric G2 quintic Bezier control points P0..P5 on the two edges."""
+    d_third = d / 3.0
+    d_two_thirds = 2.0 * d_third
+    return (
+        (vx - d * ux0, vy - d * uy0),
+        (vx - d_two_thirds * ux0, vy - d_two_thirds * uy0),
+        (vx - d_third * ux0, vy - d_third * uy0),
+        (vx + d_third * ux1, vy + d_third * uy1),
+        (vx + d_two_thirds * ux1, vy + d_two_thirds * uy1),
+        (vx + d * ux1, vy + d * uy1),
+    )
+
+
+def _quintic_diff_tables(
+    pts: tuple[tuple[float, float], ...],
+) -> tuple[tuple[tuple[float, float], ...], tuple[tuple[float, float], ...]]:
+    d1 = tuple((5.0 * (pts[i + 1][0] - pts[i][0]), 5.0 * (pts[i + 1][1] - pts[i][1])) for i in range(5))
+    d2 = tuple(
+        (
+            20.0 * (pts[i + 2][0] - 2.0 * pts[i + 1][0] + pts[i][0]),
+            20.0 * (pts[i + 2][1] - 2.0 * pts[i + 1][1] + pts[i][1]),
+        )
+        for i in range(4)
+    )
+    return d1, d2
+
+
+def _quintic_first_deriv(d1: tuple[tuple[float, float], ...], u: float) -> tuple[float, float]:
+    t = 1.0 - u
+    t2, u2 = t * t, u * u
+    b0 = t2 * t2
+    b1 = 4.0 * t2 * t * u
+    b2 = 6.0 * t2 * u2
+    b3 = 4.0 * t * u2 * u
+    b4 = u2 * u2
+    dx = b0 * d1[0][0] + b1 * d1[1][0] + b2 * d1[2][0] + b3 * d1[3][0] + b4 * d1[4][0]
+    dy = b0 * d1[0][1] + b1 * d1[1][1] + b2 * d1[2][1] + b3 * d1[3][1] + b4 * d1[4][1]
+    return dx, dy
+
+
+def _quintic_second_deriv(d2: tuple[tuple[float, float], ...], u: float) -> tuple[float, float]:
+    t = 1.0 - u
+    b0 = t * t * t
+    b1 = 3.0 * t * t * u
+    b2 = 3.0 * t * u * u
+    b3 = u * u * u
+    ddx = b0 * d2[0][0] + b1 * d2[1][0] + b2 * d2[2][0] + b3 * d2[3][0]
+    ddy = b0 * d2[0][1] + b1 * d2[1][1] + b2 * d2[2][1] + b3 * d2[3][1]
+    return ddx, ddy
+
+
+def _quintic_curvature(
+    d1: tuple[tuple[float, float], ...],
+    d2: tuple[tuple[float, float], ...],
+    u: float,
+) -> float:
+    dx, dy = _quintic_first_deriv(d1, u)
+    ddx, ddy = _quintic_second_deriv(d2, u)
+    sp = math.hypot(dx, dy)
+    if sp <= 1e-12:
+        return 0.0
+    return (dx * ddy - dy * ddx) / (sp * sp * sp)
+
+
+def _quintic_bezier_unit_max_curvature(abs_dtheta: float) -> float:
+    """Return peak |curvature| on [0, 1] for unit trim d=1 and turn angle abs_dtheta."""
+    pts = _quintic_control_points(0.0, 0.0, 1.0, 0.0, math.cos(abs_dtheta), math.sin(abs_dtheta), 1.0)
+    d1, d2 = _quintic_diff_tables(pts)
+    n_scan = 64
+    best_i = 0
+    best_k = 0.0
+    for i in range(n_scan + 1):
+        u = 0.5 * i / n_scan
+        k = abs(_quintic_curvature(d1, d2, u))
+        if k > best_k:
+            best_k = k
+            best_i = i
+    lo = 0.5 * max(0, best_i - 1) / n_scan
+    hi = 0.5 * min(n_scan, best_i + 1) / n_scan
+    inv_phi = 0.5 * (math.sqrt(5.0) - 1.0)
+    x1 = hi - inv_phi * (hi - lo)
+    x2 = lo + inv_phi * (hi - lo)
+    f1 = abs(_quintic_curvature(d1, d2, x1))
+    f2 = abs(_quintic_curvature(d1, d2, x2))
+    for _ in range(14):
+        if f1 < f2:
+            lo = x1
+            x1, f1 = x2, f2
+            x2 = lo + inv_phi * (hi - lo)
+            f2 = abs(_quintic_curvature(d1, d2, x2))
+        else:
+            hi = x2
+            x2, f2 = x1, f1
+            x1 = hi - inv_phi * (hi - lo)
+            f1 = abs(_quintic_curvature(d1, d2, x1))
+    return max(best_k, f1, f2, abs(_quintic_curvature(d1, d2, 0.5)))
+
+
+class QuinticBezierCornerSegment:
+    """Arc-length-parameterized G2 symmetric quintic Bezier corner blend."""
+
+    def __init__(
+        self,
+        s0: float,
+        vx: float,
+        vy: float,
+        ux0: float,
+        uy0: float,
+        ux1: float,
+        uy1: float,
+        trim_distance_m: float,
+        dtheta: float,
+    ) -> None:
+        self.s0 = float(s0)
+        self.vx = float(vx)
+        self.vy = float(vy)
+        self.ux0 = float(ux0)
+        self.uy0 = float(uy0)
+        self.ux1 = float(ux1)
+        self.uy1 = float(uy1)
+        self.trim_distance_m = float(trim_distance_m)
+        self.dphi = float(dtheta)
+        self.control_points = _quintic_control_points(
+            self.vx, self.vy, self.ux0, self.uy0, self.ux1, self.uy1, self.trim_distance_m
+        )
+        self._d1, self._d2 = _quintic_diff_tables(self.control_points)
+
+        s_table = [0.0]
+        for k in range(_BEZIER_GRID_N):
+            ua = k / _BEZIER_GRID_N
+            ub = (k + 1) / _BEZIER_GRID_N
+            s_table.append(s_table[-1] + self._integrate_arc_length(ua, ub))
+        self._s_table = tuple(s_table)
+        self.s1 = self.s0 + self._s_table[-1]
+        self.max_abs_curvature = _quintic_bezier_unit_max_curvature(abs(self.dphi)) / self.trim_distance_m
+        self.curvature = math.copysign(self.max_abs_curvature, self.dphi)
+
+    @property
+    def length(self) -> float:
+        return self.s1 - self.s0
+
+    def _integrate_arc_length(self, ua: float, ub: float) -> float:
+        if ub <= ua:
+            return 0.0
+        mid = 0.5 * (ua + ub)
+        half = 0.5 * (ub - ua)
+        acc = 0.0
+        for node, weight in zip(_GL5_NODES, _GL5_WEIGHTS):
+            dx, dy = _quintic_first_deriv(self._d1, mid + half * node)
+            acc += weight * math.hypot(dx, dy)
+        return half * acc
+
+    def _eval_pos(self, u: float) -> tuple[float, float]:
+        t = 1.0 - u
+        t2, u2 = t * t, u * u
+        b = (
+            t2 * t2 * t,
+            5.0 * t2 * t2 * u,
+            10.0 * t2 * t * u2,
+            10.0 * t2 * u2 * u,
+            5.0 * t * u2 * u2,
+            u2 * u2 * u,
+        )
+        pts = self.control_points
+        x = sum(w * p[0] for w, p in zip(b, pts))
+        y = sum(w * p[1] for w, p in zip(b, pts))
+        return x, y
+
+    def _u_from_ds(self, ds: float) -> float:
+        idx = bisect_right(self._s_table, ds) - 1
+        idx = max(0, min(_BEZIER_GRID_N - 1, idx))
+        u_lo = idx / _BEZIER_GRID_N
+        u_hi = (idx + 1) / _BEZIER_GRID_N
+        s_lo = self._s_table[idx]
+        s_hi = self._s_table[idx + 1]
+        span_s = s_hi - s_lo
+        if span_s <= 1e-15:
+            return u_lo
+        u = u_lo + (u_hi - u_lo) * (ds - s_lo) / span_s
+        bracket_lo, bracket_hi = u_lo, u_hi
+        for _ in range(4):
+            s_u = s_lo + self._integrate_arc_length(u_lo, u)
+            err = s_u - ds
+            if abs(err) <= 1e-12:
+                break
+            if err < 0.0:
+                bracket_lo = u
+            else:
+                bracket_hi = u
+            dx, dy = _quintic_first_deriv(self._d1, u)
+            sp = math.hypot(dx, dy)
+            u_new = u - err / sp if sp > 1e-12 else 0.5 * (bracket_lo + bracket_hi)
+            if bracket_lo < u_new < bracket_hi:
+                u = u_new
+            else:
+                u = 0.5 * (bracket_lo + bracket_hi)
+        return u
+
+    def eval(self, s: float) -> tuple[float, float, float, float, float]:
+        ds = min(max(0.0, s - self.s0), self.length)
+        if ds <= 0.0:
+            p0 = self.control_points[0]
+            return p0[0], p0[1], self.ux0, self.uy0, 0.0
+        if ds >= self.length:
+            p5 = self.control_points[5]
+            return p5[0], p5[1], self.ux1, self.uy1, 0.0
+        u = self._u_from_ds(ds)
+        x, y = self._eval_pos(u)
+        dx, dy = _quintic_first_deriv(self._d1, u)
+        ddx, ddy = _quintic_second_deriv(self._d2, u)
+        sp = math.hypot(dx, dy)
+        if sp <= 1e-12:
+            return x, y, self.ux0, self.uy0, 0.0
+        kappa = (dx * ddy - dy * ddx) / (sp * sp * sp)
+        return x, y, dx / sp, dy / sp, kappa
+
+
 @dataclass(frozen=True)
 class CornerFilletInfo:
     waypoint_index: int
@@ -190,13 +468,22 @@ class CornerFilletInfo:
 
 
 class FilletedPath:
-    """Line + circular-arc fillet 2D geometric path parameterized by arc length s."""
+    """Line + fillet (G2 quintic Bezier or C1 circular arc) 2D path parameterized by s."""
 
-    def __init__(self, waypoints: list[Waypoint], default_corner_radius_m: float = 0.15) -> None:
+    def __init__(
+        self,
+        waypoints: list[Waypoint],
+        default_corner_radius_m: float = 0.15,
+        *,
+        corner_blend: str = 'g2',
+    ) -> None:
         if len(waypoints) < 2:
             raise ValueError('at least 2 waypoints are required')
+        if corner_blend not in CORNER_BLENDS:
+            raise ValueError(f'corner_blend must be one of {CORNER_BLENDS}')
         self.waypoints = list(waypoints)
         self.default_corner_radius_m = float(default_corner_radius_m)
+        self.corner_blend = corner_blend
 
         n = len(waypoints)
         edge_len: list[float] = []
@@ -238,22 +525,27 @@ class FilletedPath:
                 corner_infos.append(CornerFilletInfo(i, req_r, 0.0, 0.0, dtheta, req_r > 0.0))
                 continue
 
-            tan_half = math.tan(0.5 * abs_dt)
             # Limit trim distance to half of the shorter adjacent edge so consecutive
-            # fillets never overlap and the arc remains strictly inside both edges.
-            # Also cap radius by half of the shorter adjacent edge.
+            # fillets never overlap and the curve remains strictly inside both edges.
             adj_half = 0.5 * min(edge_len[i - 1], edge_len[i])
-            r_clamped = min(req_r, adj_half)
-            d_raw = r_clamped * tan_half
-            d_clamped = min(d_raw, adj_half)
-            r_eff = d_clamped / tan_half
+            if self.corner_blend == 'arc':
+                tan_half = math.tan(0.5 * abs_dt)
+                r_clamped = min(req_r, adj_half)
+                d_raw = r_clamped * tan_half
+                d_clamped = min(d_raw, adj_half)
+                r_eff = d_clamped / tan_half
+            else:
+                c_unit = _quintic_bezier_unit_max_curvature(abs_dt)
+                d_raw = req_r * c_unit
+                d_clamped = min(d_raw, adj_half)
+                r_eff = d_clamped / c_unit
             clamped = (r_eff < req_r - 1e-12)
             trims[i] = d_clamped
             eff_radii[i] = r_eff
             corner_infos.append(CornerFilletInfo(i, req_r, r_eff, d_clamped, dtheta, clamped))
 
         self.corner_infos = corner_infos
-        self.segments: list[LineSegment | ArcSegment] = []
+        self.segments: list[LineSegment | ArcSegment | QuinticBezierCornerSegment] = []
         self.waypoint_s: list[float] = [0.0] * n
         self.stop_s: list[float] = []
 
@@ -273,22 +565,37 @@ class FilletedPath:
                 corner_idx = i + 1
                 r_eff = eff_radii[corner_idx]
                 dtheta = dthetas[corner_idx]
-                if r_eff > 1e-9 and abs(dtheta) >= 1e-7:
-                    d = trims[corner_idx]
-                    tin_x = waypoints[corner_idx].x_m - d * ux
-                    tin_y = waypoints[corner_idx].y_m - d * uy
-                    sign = 1.0 if dtheta > 0.0 else -1.0
-                    # Left unit normal of incoming edge: (-uy, ux)
-                    nx, ny = -uy, ux
-                    cx = tin_x + sign * r_eff * nx
-                    cy = tin_y + sign * r_eff * ny
-                    phi0 = math.atan2(tin_y - cy, tin_x - cx)
-                    arc_len = r_eff * abs(dtheta)
-                    arc_s0 = s_cur
-                    arc_s1 = s_cur + arc_len
-                    self.segments.append(ArcSegment(arc_s0, arc_s1, cx, cy, r_eff, phi0, dtheta))
-                    self.waypoint_s[corner_idx] = 0.5 * (arc_s0 + arc_s1)
-                    s_cur = arc_s1
+                d = trims[corner_idx]
+                if r_eff > 1e-9 and d > 1e-9 and abs(dtheta) >= 1e-7:
+                    if self.corner_blend == 'arc':
+                        tin_x = waypoints[corner_idx].x_m - d * ux
+                        tin_y = waypoints[corner_idx].y_m - d * uy
+                        sign = 1.0 if dtheta > 0.0 else -1.0
+                        # Left unit normal of incoming edge: (-uy, ux)
+                        nx, ny = -uy, ux
+                        cx = tin_x + sign * r_eff * nx
+                        cy = tin_y + sign * r_eff * ny
+                        phi0 = math.atan2(tin_y - cy, tin_x - cx)
+                        arc_len = r_eff * abs(dtheta)
+                        seg: ArcSegment | QuinticBezierCornerSegment = ArcSegment(
+                            s_cur, s_cur + arc_len, cx, cy, r_eff, phi0, dtheta
+                        )
+                    else:
+                        ux_next, uy_next = edge_dir[corner_idx]
+                        seg = QuinticBezierCornerSegment(
+                            s_cur,
+                            waypoints[corner_idx].x_m,
+                            waypoints[corner_idx].y_m,
+                            ux,
+                            uy,
+                            ux_next,
+                            uy_next,
+                            d,
+                            dtheta,
+                        )
+                    self.segments.append(seg)
+                    self.waypoint_s[corner_idx] = 0.5 * (seg.s0 + seg.s1)
+                    s_cur = seg.s1
                 else:
                     self.waypoint_s[corner_idx] = s_cur
                     if abs(dtheta) > 1e-5:
@@ -316,21 +623,30 @@ class SmoothYawProfile:
         self.s_knots = list(waypoint_s)
         self.yaw_rad = [math.radians(y) for y in yaw_deg_list]
 
-    def eval(self, s: float) -> tuple[float, float]:
-        """Return (yaw_rad, dyaw_ds_rad_per_m) at arc length s."""
+    def eval_full(self, s: float) -> tuple[float, float, float]:
+        """Return (yaw_rad, dyaw_ds_rad_per_m, d2yaw_ds2_rad_per_m2) at arc length s."""
         s_clamped = min(max(self.s_knots[0], s), self.s_knots[-1])
         idx = bisect_right(self.s_knots, s_clamped) - 1
         idx = max(0, min(len(self.s_knots) - 2, idx))
         s0, s1 = self.s_knots[idx], self.s_knots[idx + 1]
         ds_seg = s1 - s0
         if ds_seg <= 1e-12:
-            return self.yaw_rad[idx + 1], 0.0
-        u = (s_clamped - s0) / ds_seg
-        u = min(max(0.0, u), 1.0)
+            return self.yaw_rad[idx + 1], 0.0, 0.0
+        u = min(max(0.0, (s_clamped - s0) / ds_seg), 1.0)
         dyaw = self.yaw_rad[idx + 1] - self.yaw_rad[idx]
         sigma = u * u * u * (10.0 + u * (-15.0 + 6.0 * u))
         dsigma_du = 30.0 * u * u * (1.0 - u) * (1.0 - u)
-        return self.yaw_rad[idx] + dyaw * sigma, (dyaw / ds_seg) * dsigma_du
+        d2sigma_du2 = 60.0 * u * (1.0 - u) * (1.0 - 2.0 * u)
+        return (
+            self.yaw_rad[idx] + dyaw * sigma,
+            (dyaw / ds_seg) * dsigma_du,
+            (dyaw / (ds_seg * ds_seg)) * d2sigma_du2,
+        )
+
+    def eval(self, s: float) -> tuple[float, float]:
+        """Return (yaw_rad, dyaw_ds_rad_per_m) at arc length s."""
+        yaw_rad, dyaw_ds, _ = self.eval_full(s)
+        return yaw_rad, dyaw_ds
 
 
 @dataclass(frozen=True)
@@ -348,6 +664,9 @@ class TrajectorySample:
     tx: float
     ty: float
     dyaw_ds_rad_m: float
+    ax_mps2: float = 0.0
+    ay_mps2: float = 0.0
+    alpha_rad_s2: float = 0.0
 
 
 class TimeOptimalTrajectory:
@@ -364,7 +683,11 @@ class TimeOptimalTrajectory:
             raise ValueError('ds_m must be > 0')
         self.constraints = constraints or PathConstraints()
         self.ds_m = float(ds_m)
-        self.path = FilletedPath(waypoints, self.constraints.default_corner_radius_m)
+        self.path = FilletedPath(
+            waypoints,
+            self.constraints.default_corner_radius_m,
+            corner_blend=self.constraints.corner_blend,
+        )
         self.yaw_profile = SmoothYawProfile(
             self.path.waypoint_s, [wp.yaw_deg for wp in self.path.waypoints]
         )
@@ -402,41 +725,85 @@ class TimeOptimalTrajectory:
             stop_indices.add(idx)
         return s_grid, stop_indices
 
+    def _module_ratios_and_steer_rates(self, s: float) -> tuple[float, float]:
+        """Return (max_j ||v_j||/v, max_j |dtheta_j/ds|) over the 3 swerve modules."""
+        _, _, tx, ty, kappa = self.path.eval(s)
+        yaw_rad, dyaw_ds, d2yaw_ds2 = self.yaw_profile.eval_full(s)
+        c_yaw = math.cos(yaw_rad)
+        s_yaw = math.sin(yaw_rad)
+        ubx = c_yaw * tx + s_yaw * ty
+        uby = -s_yaw * tx + c_yaw * ty
+        rot_s = kappa - dyaw_ds
+        dubx_ds = -rot_s * uby
+        duby_ds = rot_s * ubx
+
+        max_ratio = 0.0
+        max_dtheta_ds = 0.0
+        for mx, my in MODULE_POSITIONS_M:
+            vx_u = ubx - dyaw_ds * my
+            vy_u = uby + dyaw_ds * mx
+            dvx_u = dubx_ds - d2yaw_ds2 * my
+            dvy_u = duby_ds + d2yaw_ds2 * mx
+            r_sq = vx_u * vx_u + vy_u * vy_u
+            r_j = math.sqrt(r_sq)
+            if r_j > max_ratio:
+                max_ratio = r_j
+            cross = vx_u * dvy_u - vy_u * dvx_u
+            if r_j >= 1e-4:
+                dtheta_ds = abs(cross) / r_sq
+            else:
+                # Near ICR-on-module singularity: guard denominator to prevent blow-up.
+                dv_mag = math.hypot(dvx_u, dvy_u)
+                dtheta_ds = max(abs(cross) / 1e-8, dv_mag / 1e-4) if dv_mag > 1e-6 else 0.0
+            if dtheta_ds > max_dtheta_ds:
+                max_dtheta_ds = dtheta_ds
+        return max_ratio, max_dtheta_ds
+
+    def _point_speed_limit(self, s: float) -> float:
+        c = self.constraints
+        lim = c.v_max_mps
+
+        kappa = abs(self.path.eval(s)[4])
+        if kappa > 1e-9:
+            lim = min(lim, math.sqrt(c.a_lat_max_mps2 / kappa))
+
+        dyaw_ds = abs(self.yaw_profile.eval_full(s)[1])
+        if dyaw_ds > 1e-9:
+            lim = min(lim, c.omega_max_rad_s / dyaw_ds)
+
+        if c.wheel_max_rpm is not None or c.steer_max_dps is not None:
+            max_ratio, max_dtheta_ds = self._module_ratios_and_steer_rates(s)
+            if c.wheel_max_rpm is not None and max_ratio > 1e-9:
+                lim = min(lim, (c.wheel_max_rpm * V_PER_RPM) / max_ratio)
+            if c.steer_max_dps is not None and max_dtheta_ds > 1e-9:
+                lim = min(lim, math.radians(c.steer_max_dps) / max_dtheta_ds)
+        return lim
+
     def _solve_profile(self) -> tuple[list[float], list[float], list[float]]:
         s_grid, stop_indices = self._build_s_grid()
         c = self.constraints
         n = len(s_grid)
-        v_lim = [c.v_max_mps] * n
+        node_lim = [self._point_speed_limit(s) for s in s_grid]
+        # Check quarter- and mid-points of each sub-interval so narrow curvature or
+        # near-ICR steer-rate peaks between grid nodes cannot exceed constraints.
+        sub_lim = [
+            min(
+                self._point_speed_limit(s_grid[k] + alpha * (s_grid[k + 1] - s_grid[k]))
+                for alpha in (0.25, 0.50, 0.75)
+            )
+            for k in range(n - 1)
+        ]
 
-        # For each point, bound speed by curvature at the point (and immediately adjacent
-        # segments) and maximum yaw derivative across the neighboring half-intervals so
-        # continuous interpolation between grid points never exceeds a_lat_max or omega_max.
-        for k, s in enumerate(s_grid):
+        v_lim = [0.0] * n
+        for k in range(n):
             if k in stop_indices:
                 v_lim[k] = 0.0
                 continue
-            lim = c.v_max_mps
-
-            # Curvature check (also inspect tiny neighborhood inside segments).
-            kappas = [abs(self.path.eval(s)[4])]
+            lim = node_lim[k]
             if k > 0:
-                kappas.append(abs(self.path.eval(0.5 * (s_grid[k - 1] + s))[4]))
+                lim = min(lim, sub_lim[k - 1])
             if k + 1 < n:
-                kappas.append(abs(self.path.eval(0.5 * (s + s_grid[k + 1]))[4]))
-            max_kappa = max(kappas)
-            if max_kappa > 1e-9:
-                lim = min(lim, math.sqrt(c.a_lat_max_mps2 / max_kappa))
-
-            # Angular rate check across adjacent sub-intervals.
-            dyaws = [abs(self.yaw_profile.eval(s)[1])]
-            if k > 0:
-                dyaws.append(abs(self.yaw_profile.eval(0.5 * (s_grid[k - 1] + s))[1]))
-            if k + 1 < n:
-                dyaws.append(abs(self.yaw_profile.eval(0.5 * (s + s_grid[k + 1]))[1]))
-            max_dyaw_ds = max(dyaws)
-            if max_dyaw_ds > 1e-9:
-                lim = min(lim, c.omega_max_rad_s / max_dyaw_ds)
-
+                lim = min(lim, sub_lim[k])
             v_lim[k] = lim
 
         v = list(v_lim)
@@ -467,12 +834,10 @@ class TimeOptimalTrajectory:
 
     def sample(self, t: float) -> TrajectorySample:
         t_clamped = min(max(0.0, float(t)), self.duration_s)
-        if t_clamped <= 0.0:
-            s = self.s_grid[0]
-            speed = 0.0
-        elif t_clamped >= self.duration_s:
+        if self.duration_s <= 0.0 or t_clamped >= self.duration_s:
             s = self.s_grid[-1]
             speed = 0.0
+            a_t = 0.0
         else:
             idx = bisect_right(self.t_grid, t_clamped) - 1
             idx = max(0, min(len(self.t_grid) - 2, idx))
@@ -483,14 +848,19 @@ class TimeOptimalTrajectory:
             if dt_seg <= 1e-12:
                 s = s0
                 speed = v0
+                a_t = 0.0
             else:
                 tau = t_clamped - t0
-                accel = (v1 - v0) / dt_seg
-                speed = v0 + accel * tau
-                s = s0 + v0 * tau + 0.5 * accel * tau * tau
+                a_t = (v1 - v0) / dt_seg
+                speed = v0 + a_t * tau
+                s = s0 + v0 * tau + 0.5 * a_t * tau * tau
 
         x_m, y_m, tx, ty, kappa = self.path.eval(s)
-        yaw_rad, dyaw_ds = self.yaw_profile.eval(s)
+        yaw_rad, dyaw_ds, d2yaw_ds2 = self.yaw_profile.eval_full(s)
+        # Left unit normal n = (-ty, tx); a = a_t * t + v^2 * kappa * n.
+        ax_mps2 = a_t * tx - speed * speed * kappa * ty
+        ay_mps2 = a_t * ty + speed * speed * kappa * tx
+        alpha_rad_s2 = a_t * dyaw_ds + speed * speed * d2yaw_ds2
         return TrajectorySample(
             t_s=t_clamped,
             s_m=s,
@@ -505,6 +875,9 @@ class TimeOptimalTrajectory:
             tx=tx,
             ty=ty,
             dyaw_ds_rad_m=dyaw_ds,
+            ax_mps2=ax_mps2,
+            ay_mps2=ay_mps2,
+            alpha_rad_s2=alpha_rad_s2,
         )
 
     def bounds(self) -> dict[str, float]:
@@ -650,6 +1023,7 @@ class BridgeCheckResult:
     max_radius_m: float
     bbox: dict[str, float]
     error: str | None = None
+    max_steer_jerk_deg_s3: float = 0.0
 
 
 def check_trajectory_rc_bridge(
@@ -691,6 +1065,8 @@ def check_trajectory_rc_bridge(
     max_wheel_rpm = 0.0
     max_steer_rate = 0.0
     max_steer_accel = 0.0
+    max_steer_jerk = 0.0
+    prev_accel = [0.0, 0.0, 0.0]
     max_speed = 0.0
     max_omega = 0.0
     error_msg: str | None = None
@@ -725,6 +1101,8 @@ def check_trajectory_rc_bridge(
                 angle, rate, accel, wheel = row
                 max_steer_rate = max(max_steer_rate, abs(rate))
                 max_steer_accel = max(max_steer_accel, abs(accel))
+                max_steer_jerk = max(max_steer_jerk, abs(accel - prev_accel[i]) / dt)
+                prev_accel[i] = accel
                 max_wheel_rpm = max(max_wheel_rpm, abs(wheel))
                 feedback[i] = angle
                 feedback[i + 3] = wheel
@@ -734,8 +1112,10 @@ def check_trajectory_rc_bridge(
         lib.rc_destroy(ctx)
 
     b = trajectory.bounds()
-    passed = rejected == 0 and max_wheel_rpm <= wheel_cap_rpm + 1e-6
-    if rejected == 0 and max_wheel_rpm > wheel_cap_rpm + 1e-6:
+    # Allow tiny float32 rounding (1e-5 * cap, at least 1e-3 rpm) in the C++ bridge.
+    wheel_tol = max(1e-3, 1e-5 * wheel_cap_rpm)
+    passed = rejected == 0 and max_wheel_rpm <= wheel_cap_rpm + wheel_tol
+    if rejected == 0 and max_wheel_rpm > wheel_cap_rpm + wheel_tol:
         error_msg = f'max wheel rpm {max_wheel_rpm:.1f} exceeded cap {wheel_cap_rpm:.1f}'
 
     return BridgeCheckResult(
@@ -757,16 +1137,27 @@ def check_trajectory_rc_bridge(
             'max_y_m': b['max_y_m'],
         },
         error=error_msg,
+        max_steer_jerk_deg_s3=max_steer_jerk,
     )
 
 
-def _cmd_list(args: argparse.Namespace) -> int:
-    overrides = {}
+def _cli_constraint_overrides(args: argparse.Namespace) -> dict[str, Any]:
+    overrides: dict[str, Any] = {}
     if args.v_max is not None:
         overrides['v_max_mps'] = args.v_max
     if args.corner_radius is not None:
         overrides['default_corner_radius_m'] = args.corner_radius
+    if args.corner_blend is not None:
+        overrides['corner_blend'] = args.corner_blend
+    if args.wheel_max_rpm is not None:
+        overrides['wheel_max_rpm'] = args.wheel_max_rpm
+    if args.steer_max_dps is not None:
+        overrides['steer_max_dps'] = args.steer_max_dps
+    return overrides
 
+
+def _cmd_list(args: argparse.Namespace) -> int:
+    overrides = _cli_constraint_overrides(args)
     for name in PRESETS:
         spec = preset_spec(name, constraints=overrides or None)
         traj = plan_from_dict(spec)
@@ -784,11 +1175,7 @@ def _cmd_list(args: argparse.Namespace) -> int:
 
 
 def _cmd_write(args: argparse.Namespace) -> int:
-    overrides = {}
-    if args.v_max is not None:
-        overrides['v_max_mps'] = args.v_max
-    if args.corner_radius is not None:
-        overrides['default_corner_radius_m'] = args.corner_radius
+    overrides = _cli_constraint_overrides(args)
     plan = build_plan(
         args.preset,
         constraints=overrides or None,
@@ -836,20 +1223,26 @@ def _cmd_check(args: argparse.Namespace) -> int:
     return 0 if res.passed else 1
 
 
+def _add_constraint_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument('--v-max', type=float, help='Override v_max_mps')
+    parser.add_argument('--corner-radius', type=float, help='Override default_corner_radius_m')
+    parser.add_argument('--corner-blend', choices=CORNER_BLENDS, help='Override corner_blend')
+    parser.add_argument('--wheel-max-rpm', type=float, help='Override wheel_max_rpm')
+    parser.add_argument('--steer-max-dps', type=float, help='Override steer_max_dps')
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest='command', required=True)
 
     p_list = sub.add_parser('list', help='List available continuous trajectory presets')
-    p_list.add_argument('--v-max', type=float, help='Override v_max_mps')
-    p_list.add_argument('--corner-radius', type=float, help='Override default_corner_radius_m')
+    _add_constraint_args(p_list)
     p_list.set_defaults(func=_cmd_list)
 
     p_write = sub.add_parser('write', help='Write a preset plan JSON')
     p_write.add_argument('preset', choices=PRESETS)
     p_write.add_argument('--out', required=True, help='Output JSON path')
-    p_write.add_argument('--v-max', type=float, help='Override v_max_mps')
-    p_write.add_argument('--corner-radius', type=float, help='Override default_corner_radius_m')
+    _add_constraint_args(p_write)
     p_write.add_argument('--fb-mode', choices=('off', 'shadow', 'on'), default='on')
     p_write.add_argument('--pre-rest', type=float, default=1.5)
     p_write.add_argument('--post-rest', type=float, default=1.5)
