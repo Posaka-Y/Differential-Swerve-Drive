@@ -25,7 +25,7 @@ from rc_timing import TimingTrace, TimedLog, AsyncWriter
 from odom_feedback import OdomFeed, YawFeedback
 from auto_straight import (AutoReturn, AutoStraight, GroundSteer, GuardStop, Limits, RETURN_APPROACH_RPM,
                            RETURN_MAX_RPM, controller_fingerprint, load_plan)
-from float_profile import FloatProfile, load_pose_feedback, load_profile
+from float_profile import FloatProfile, load_pose_feedback, load_profile, load_trajectory_follower
 GROUNDED_PROFILE_MAX_RPM = 320
 from local_pose import load_reference
 import socket
@@ -720,9 +720,14 @@ def main():
         if not manual or top_speed or a.central_v2_wheel_rpm > cap_limit:
             p.error(f'--float-profile requires --central-v2-manual without --manual-top-speed and a wheel cap <= {cap_limit} rpm')
         try:
-            float_profile = FloatProfile(load_profile(a.float_profile, a.central_v2_wheel_rpm, a.grounded_profile),
-                                         a.central_v2_wheel_rpm, grounded=a.grounded_profile)
-            float_profile.pose_fb = load_pose_feedback(a.float_profile, float_profile.steps, a.pose_fb)
+            float_profile = FloatProfile(
+                load_profile(a.float_profile, a.central_v2_wheel_rpm, a.grounded_profile),
+                a.central_v2_wheel_rpm,
+                grounded=a.grounded_profile,
+                trajectory_follower=load_trajectory_follower(a.float_profile, a.pose_fb),
+            )
+            if float_profile.trajectory_follower is None:
+                float_profile.pose_fb = load_pose_feedback(a.float_profile, float_profile.steps, a.pose_fb)
         except (OSError, ValueError) as exc:
             p.error(f'--float-profile: {exc}')
     if a.pose_fb != 'plan' and not a.float_profile:
@@ -846,10 +851,16 @@ def main():
                 emit(line)
             if float_profile:
                 float_profile.event = test_event
+                fb_summary = (
+                    float_profile.trajectory_follower.summary()
+                    if float_profile.trajectory_follower is not None
+                    else float_profile.pose_fb.summary()
+                )
+                trace_event = 'trajectory_fb' if float_profile.trajectory_follower is not None else 'pose_fb'
                 test_event('float_profile', spec=a.float_profile, steps=float_profile.steps,
-                           wheel_cap_rpm=a.central_v2_wheel_rpm, pose_fb=float_profile.pose_fb.summary())
+                           wheel_cap_rpm=a.central_v2_wheel_rpm, pose_fb=fb_summary)
                 float_profile.trace = lambda **fields: log.write(
-                    json.dumps(dict(event='pose_fb', t=time.monotonic(), **fields)) + '\n')
+                    json.dumps(dict(event=trace_event, t=time.monotonic(), **fields)) + '\n')
             if auto_straight:
                 auto_straight.event=test_event
                 test_event('auto_plan', path=a.auto_plan, plan=auto_straight.plan, front_stop_m=a.front_stop_m,
@@ -1150,7 +1161,8 @@ def main():
                             if initial_steering.done:
                                 test_event('manual_steering_ready')
                         wall_motion = auto_straight.wall_motion if auto_straight else None
-                        mode='spin' if wall_motion == 'spin' else 'parallel' if straight or top_speed or prepare_steer else drive_mode.update(snap.left_x,snap.right_x,snap.right_y,feedback[3:]+[row[3] for row in targets],tick)
+                        active_twist = float_profile.active_twist() if float_profile else None
+                        mode='spin' if wall_motion == 'spin' else 'trajectory' if active_twist is not None else 'parallel' if straight or top_speed or prepare_steer else drive_mode.update(snap.left_x,snap.right_x,snap.right_y,feedback[3:]+[row[3] for row in targets],tick)
                         if mode!=last_command_mode:
                             last_command_mode=mode
                             event=dict(event='drive_mode',mode=mode);emit(json.dumps(event));log.write(json.dumps(event)+"\n")
@@ -1191,6 +1203,16 @@ def main():
                                     applied=correction
                                     yawfb.sign_update(tick,applied,slowest,pose)
                             targets=bridge.spin(applied,headings,tracking,a.units,feedback,dt)
+                        elif mode == 'trajectory':
+                            if travel_ramp:
+                                travel_ramp.reset()
+                            if set(a.units) != {1, 2, 3}:
+                                raise RuntimeError('Trajectory mode requires all three drive units')
+                            if yawfb:
+                                yawfb.hold_release()
+                            cmd_twist = active_twist if go else (0.0, 0.0, 0.0)
+                            targets = bridge.targets(cmd_twist, feedback, dt)
+                            targets = limit_wheel_targets(targets, a.central_v2_wheel_rpm)
                         else:
                             # While a spin request is pending, do not travel on the Y component.
                             wheel=-snap.right_y*WHEEL_MAX_RPM*speed_scale if go and drive_mode.pending!='spin' else 0.0
@@ -1271,7 +1293,7 @@ def main():
                                 if hit and name not in odom_events:
                                     odom_events.add(name);event=dict(event=name,sign=st['sign']);emit(json.dumps(event));log.write(json.dumps(event)+"\n")
                             log.write(json.dumps(dict(t=tick,odom=None if pose is None else dict(yaw_deg=pose.yaw_deg,rate_degps=pose.yaw_rate_degps,age_ms=round((tick-pose.received_s)*1000,1),gen=pose.generation),
-                                                      ab_phase=ab_phase,yaw=st,hold=yawfb.hold_last if mode!='spin' else None,spin=yawfb.spin_last if mode=='spin' else None))+"\n")
+                                                      ab_phase=ab_phase,yaw=st,hold=yawfb.hold_last if mode not in ('spin', 'trajectory') else None,spin=yawfb.spin_last if mode=='spin' else None))+"\n")
                         if high_speed_manual:
                             targets = limit_wheel_targets(targets, spin_cap if mode == "spin" else WHEEL_MAX_RPM * speed_scale)
                         if auto_straight:

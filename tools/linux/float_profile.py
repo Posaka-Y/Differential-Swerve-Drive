@@ -27,7 +27,9 @@ import json
 import math
 from dataclasses import replace
 
+from path_planner import TimeOptimalTrajectory, plan_from_dict
 from pose_feedback import PoseFeedback, PoseFeedbackStop
+from trajectory_follower import TrajectoryFollower, TrajectoryStop
 
 KINDS = ('drive', 'steer', 'spin', 'rest')
 HANDS_OFF = 0.25          # |stick| above this after arming counts as operator input
@@ -173,6 +175,60 @@ def check_ground_plan(steps, max_travel_m=GROUND_PLAN_MAX_M):
     return steps
 
 
+def validate_trajectory_steps(steps, trajectory, cap_rpm, *, grounded=False):
+    max_trans_mps = float(cap_rpm) * (2.0 * math.pi * WHEEL_RADIUS_M / 60.0)
+    if trajectory.constraints.v_max_mps > max_trans_mps + 1e-6:
+        raise ValueError(
+            f'trajectory v_max_mps {trajectory.constraints.v_max_mps:.3f} m/s exceeds '
+            f'session cap {cap_rpm:g} rpm ({max_trans_mps:.3f} m/s)'
+        )
+    if steps is None:
+        settle_s = 1.0
+        return [
+            dict(kind='rest', rpm=0.0, deg=0.0, seconds=1.5),
+            dict(kind='trajectory', rpm=0.0, deg=0.0,
+                 seconds=round(trajectory.duration_s + settle_s + 2.0, 2)),
+            dict(kind='rest', rpm=0.0, deg=0.0, seconds=1.5),
+        ]
+    if not isinstance(steps, list) or not steps:
+        raise ValueError('trajectory plan steps must be a non-empty list when provided')
+    out = []
+    traj_count = 0
+    for i, s in enumerate(steps):
+        if not isinstance(s, dict):
+            raise ValueError(f'step {i}: must be a dict')
+        kind = s.get('kind')
+        seconds = s.get('seconds')
+        if kind == 'trajectory':
+            if not isinstance(seconds, (int, float)) or not math.isfinite(seconds) \
+                    or not trajectory.duration_s <= seconds <= 120.0:
+                raise ValueError(
+                    f'step {i}: trajectory seconds must be in [{trajectory.duration_s:.2f}, 120]'
+                )
+            traj_count += 1
+            out.append(dict(kind='trajectory', rpm=0.0, deg=0.0, seconds=float(seconds)))
+            continue
+        if kind not in ('rest', 'steer'):
+            raise ValueError(f'step {i}: trajectory plans only allow rest, steer, or trajectory steps')
+        out.extend(validate([s], cap_rpm, max_travel_deg=90.0 if grounded else 45.0, grounded=grounded))
+    if traj_count != 1:
+        raise ValueError('trajectory plan must contain exactly one trajectory step')
+    return out
+
+
+def load_trajectory_follower(spec, mode_override=None):
+    """TrajectoryFollower for a plan JSON containing "trajectory", else None."""
+    if spec == 'default':
+        return None
+    with open(spec) as f:
+        plan = json.load(f)
+    traj_raw = plan.get('trajectory')
+    if traj_raw is None:
+        return None
+    trajectory = plan_from_dict(traj_raw)
+    return TrajectoryFollower(trajectory, config=traj_raw.get('follower'), mode_override=mode_override)
+
+
 def load_pose_feedback(spec, steps, mode_override=None):
     """PoseFeedback for a plan file ("default" has no plan: config defaults, mode from the override)."""
     config = {}
@@ -189,6 +245,30 @@ def load_profile(spec, cap_rpm, grounded=False):
     else:
         with open(spec) as f:
             plan = json.load(f)
+        if plan.get('trajectory') is not None:
+            trajectory = plan_from_dict(plan['trajectory'])
+            steps = validate_trajectory_steps(plan.get('steps'), trajectory, cap_rpm, grounded=grounded)
+            if grounded:
+                bounds = trajectory.bounds()
+                default_max_travel = min(GROUND_PLAN_HARD_MAX_M,
+                                         max(GROUND_PLAN_MAX_M, round(bounds['max_radius_m'] + 0.25, 2)))
+                max_travel = plan.get('max_travel_m', default_max_travel)
+                if not isinstance(max_travel, (int, float)) or not 0 < max_travel <= GROUND_PLAN_HARD_MAX_M:
+                    raise ValueError(f'max_travel_m must be in (0, {GROUND_PLAN_HARD_MAX_M}] m')
+                if bounds['max_radius_m'] > max_travel:
+                    raise ValueError(
+                        f"trajectory reaches {bounds['max_radius_m']:.2f} m from start (limit {max_travel} m)"
+                    )
+                yaw = plan.get('max_yaw_deg', GROUND_YAW_DEG)
+                if not isinstance(yaw, (int, float)) or not 0 < yaw <= GROUND_YAW_HARD_MAX_DEG:
+                    raise ValueError(f'max_yaw_deg must be in (0, {GROUND_YAW_HARD_MAX_DEG}]')
+                if bounds['max_abs_yaw_deg'] > yaw:
+                    raise ValueError(
+                        f"trajectory yaw reaches {bounds['max_abs_yaw_deg']:.1f} deg (limit {yaw} deg)"
+                    )
+                steps[0]['max_travel_m'] = float(max_travel)
+                steps[0]['max_yaw_deg'] = float(yaw)
+            return steps
         steps = validate(plan.get('steps'), cap_rpm, max_travel_deg=90.0 if grounded else 45.0,
                          grounded=grounded)
     if grounded:
@@ -203,7 +283,8 @@ def load_profile(spec, cap_rpm, grounded=False):
 
 
 class FloatProfile:
-    def __init__(self, steps, cap_rpm, event=lambda *_a, **_k: None, grounded=False):
+    def __init__(self, steps, cap_rpm, event=lambda *_a, **_k: None, grounded=False,
+                 trajectory_follower=None):
         self.steps = steps
         self.cap = float(cap_rpm)
         self.grounded = grounded
@@ -216,6 +297,8 @@ class FloatProfile:
         self.step_yaw_prev = None
         self.step_yaw_accum = 0.0
         self.pose_fb = None        # PoseFeedback; None or mode 'off' = plain profile
+        self.trajectory_follower = trajectory_follower
+        self._active_twist = None
         self.trace = lambda **_k: None   # log-only sink for per-tick feedback records
         self.trace_period_s = 0.05
         self._trace_at = -math.inf
@@ -252,8 +335,12 @@ class FloatProfile:
         """real: the operator's snapshot. Returns the snapshot to use, or 'done'."""
         try:
             return self._apply(tick, real, armed, aligned, pose, steer_deg)
-        except PoseFeedbackStop as exc:
+        except (PoseFeedbackStop, TrajectoryStop) as exc:
             raise FloatStop(str(exc)) from exc
+
+    def active_twist(self):
+        """Active (vx_body_mps, vy_body_mps, omega_rad_s) during a trajectory step, else None."""
+        return self._active_twist
 
     @property
     def fb(self):
@@ -272,6 +359,7 @@ class FloatProfile:
     def _apply(self, tick, real, armed, aligned, pose, steer_deg):
         if not armed or not aligned:
             self.steer_settled_since = None
+            self._active_twist = None
         if not armed:
             return real                     # Options and the arming wait stay the operator's
         self._check_operator(real)
@@ -284,14 +372,20 @@ class FloatProfile:
             if self.fb:
                 self.fb.start(pose)
                 self.fb.begin_step(self.steps[0], pose)
+            if self.steps[0]['kind'] == 'trajectory':
+                self._start_trajectory_step(pose)
             self.event('float_profile_start', steps=len(self.steps), cap_rpm=self.cap,
-                       pose_fb=self.pose_fb.summary() if self.pose_fb else None)
+                       pose_fb=self.pose_fb.summary() if self.pose_fb else None,
+                       trajectory_fb=self.trajectory_follower.summary() if self.trajectory_follower else None)
             self._announce()
         self._update_step_pose(pose)
         while self._step_done(tick, pose) or self._steer_settled(tick, steer_deg):
             if self.fb:
                 self._trace_step_end(pose)
                 self.fb.end_step(self.steps[self.index], pose)
+            if self.steps[self.index]['kind'] == 'trajectory':
+                self._trace_trajectory_end()
+                self._active_twist = None
             self.index += 1
             self.started = tick
             self.steer_settled_since = None
@@ -302,8 +396,36 @@ class FloatProfile:
                 return 'done'
             if self.fb:
                 self.fb.begin_step(self.steps[self.index], pose)
+            if self.steps[self.index]['kind'] == 'trajectory':
+                self._start_trajectory_step(pose)
             self._announce()
         s = self.steps[self.index]
+        if s['kind'] == 'trajectory':
+            elapsed = tick - self.started
+            twist = self.trajectory_follower.update(elapsed, pose)
+            if self.trajectory_follower.done:
+                self._trace_trajectory_end()
+                self._active_twist = None
+                self.index += 1
+                self.started = tick
+                self.steer_settled_since = None
+                self._reset_step_pose(pose)
+                if self.index >= len(self.steps):
+                    self.event('float_profile_done')
+                    return 'done'
+                self._announce()
+                s = self.steps[self.index]
+                if s['kind'] == 'rest':
+                    if s['deg'] != 0.0:
+                        return replace(self._neutral(real, True), neutral=False, left_x=-s['deg'] / 90.0)
+                    return self._neutral(real, True)
+                return replace(self._neutral(real, True), neutral=False, left_x=-s['deg'] / 90.0)
+            self._active_twist = twist
+            if tick - self._trace_at >= self.trace_period_s:
+                self._trace_at = tick
+                self.trace(step=self.index, **self.trajectory_follower.last)
+            return replace(self._neutral(real, True), neutral=False, right_y=-0.2)
+        self._active_twist = None
         if s['kind'] == 'rest':
             if s['deg'] != 0.0:
                 return replace(self._neutral(real, True), neutral=False, left_x=-s['deg'] / 90.0)
@@ -347,8 +469,24 @@ class FloatProfile:
             self.steer_settled_since = tick
         return tick - self.steer_settled_since >= step.get('settle_s', 0.1)
 
+    def _start_trajectory_step(self, pose):
+        if self.trajectory_follower is None:
+            raise FloatStop('trajectory step requires trajectory_follower')
+        self.trajectory_follower.start(pose)
+        self._active_twist = None
+
+    def _trace_trajectory_end(self):
+        if self.trajectory_follower is not None and self.trajectory_follower.last:
+            self.event('trajectory_step_end', index=self.index, **self.trajectory_follower.last)
+
     def _step_done(self, tick, pose):
         s = self.steps[self.index]
+        if s['kind'] == 'trajectory':
+            if self.trajectory_follower is not None and self.trajectory_follower.done:
+                return True
+            if tick - self.started >= s['seconds']:
+                raise FloatStop('trajectory step timed out before convergence')
+            return False
         if tick - self.started >= s['seconds']:
             return True
         if s['kind'] == 'drive' and 'target_distance_m' in s and self.step_origin is not None and pose is not None:

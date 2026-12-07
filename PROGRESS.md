@@ -1,5 +1,11 @@
 # Project progress
 
+## 2026-12-07 汎用・連続経路生成＆軌道追従の土台実装（オフラインシム・C++ `rc_targets` 検証済み）
+
+- **やったこと:** `origin/claude/pose-feedback` をマージしてベースを揃えた上で、直線＋安全クランプ付き円弧フィレット・5次最小ジャーク方位補間・Forward-Backward 時間最適速度計画と 3 プリセット（`nonstop_box` / `box_spin` / `s_lane_change`）・C++ `rc_targets` 事前チェッカーを備えた `tools/linux/path_planner.py`、世界座標 FF＋P 補正・機体座標変換・終端収束ホールド・逸脱停止（`off` / `shadow` / `on`）を備えた `tools/linux/trajectory_follower.py` を新規実装し、`tools/linux/float_profile.py` と `tools/linux/canable_rc.py` にモンキーパッチなしで正規統合した（発着 `rest` 挟み込み・`--pose-fb` 連動・既存 `steps` のみプランの完全後方互換）。
+- **現在の状態:** 単体試験・C++ `rc_targets` 結合試験（`test_path_planner.py` / `test_trajectory_follower.py` 計 11 件、`scripts/check.sh --no-arm`、C++ host CTest 9 件＋firmware host CTest 10 件、`test_float_profile.py`、`test_u_frame_routes.py`）が PASS。3 プリセットは `rc_targets` reject 0 で完走し、外乱あり運動学シムでは `mode='on'` が `mode='off'` に比べ帰着誤差を 51.9–65.7 mm → 4.8–4.9 mm へ改善。なお既存の `test_pose_feedback.py` の 250/300 rpm 高速4サブテストはマージ元 `origin/claude/pose-feedback`（`72640db`）時点から既存失敗（`BRAKE_STOP_LEAD_M=0.0015` / `BRAKE_CREEP_RPM=12.0` 調整に伴う既存シム誤差）。実機走行・mini PC 反映は未実施。
+- **次の作業:** 生成プラン JSON を実機側（コの字枠の三面採点 `u_frame_score.py` 併用）で低速（`shadow` → `on`）から段階検証し、実測に応じて `kp_xy` / `kp_yaw` / 制約値を調整する。
+
 ## 2026-12-06 「一人ロボコン」の構想メモ
 
 - ユーザー指定のタイトル「一人ロボコン」と、ハードはほぼ完成・上半身の実機動作はこれからという現在地を整理。英語副題案とシミュレーションの位置づけをGit対象外の `.local/articles/hitori-robocon.md` に残した。本文は構想段階。
