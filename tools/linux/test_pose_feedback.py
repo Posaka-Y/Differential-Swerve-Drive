@@ -22,6 +22,28 @@ def lateral_plan():
             dict(kind='drive', rpm=50, target_distance_m=1.5, ramp_rpm_s=80, seconds=15), dict(kind='rest', seconds=1)]
 
 
+class SteerSettleTest(unittest.TestCase):
+    def test_wrapped_feedback_must_stay_in_tolerance(self):
+        steps = validate([dict(kind='steer', deg=90, seconds=2.5, settle_deg=1.5)], CAP)
+        profile = FloatProfile(steps, CAP)
+        pose = Body().pose()
+        in_range = (-270.0, 89.0, 91.5)
+        for tick, angles in ((0.0, in_range), (0.08, (90, 90, 88)),
+                             (0.12, in_range), (0.19, None), (0.21, in_range),
+                             (0.30, in_range)):
+            self.assertNotEqual(profile.apply(tick, snap(), True, True, pose, angles), 'done')
+        self.assertEqual(profile.apply(0.32, snap(), True, True, pose, in_range), 'done')
+
+    def test_timeout_with_no_feedback_or_no_settle_option(self):
+        for options, angles in ((dict(settle_deg=1.5, settle_s=0.2), None), ({}, (90, 90, 90))):
+            with self.subTest(options=options):
+                profile = FloatProfile(validate([dict(kind='steer', deg=90, seconds=2.5, **options)], CAP), CAP)
+                pose = Body().pose()
+                for tick in (0.0, 0.5, 2.49):
+                    self.assertNotEqual(profile.apply(tick, snap(), True, True, pose, angles), 'done')
+                self.assertEqual(profile.apply(2.5, snap(), True, True, pose, angles), 'done')
+
+
 class Body:
     """Point-mass body: travel angle bias (crab), yaw drift on angled travel, simple heading hold."""
 

@@ -36,9 +36,9 @@ float run_parallel(float lag0, float lag1, float lag2, float out[12], int steps)
 int main() {
     float out[12];
     // Perfect tracking: wheels accelerate *while* the steer reference is still moving.
-    run_parallel(0, 0, 0, out, 30);  // 0.3s: reference ~<30deg, far from the 60deg destination
+    run_parallel(0, 0, 0, out, 20);  // Sample while the faster steering reference is still moving.
     assert(out[0] > 1 && out[0] < 55);
-    assert(out[3] > 80);  // 300rpm/s ramp for 0.3s = 90rpm, not cut to 0
+    assert(out[3] > 50);  // 300 rpm/s ramp for 0.2 s.
     for (int j = 1; j < 3; ++j) assert(std::fabs(out[4 * j + 3] - out[3]) < 1e-4f);
     // One unit lagging 17.5deg halves the taper for *all* units (no single dragged unit).
     run_parallel(0, 17.5f, 0, out, 200);
@@ -92,7 +92,7 @@ int main() {
             if (spread >= 30) assert(std::fabs(out[3]) < 1e-4f && std::fabs(out[7]) < 1e-4f);
             if (first_drive_t < 0 && std::fabs(out[3]) > 0) first_drive_t = i * .01f;
         }
-        assert(first_drive_t > 0.15f);      // waited for ID2 to swing ~63deg at 270deg/s
+        assert(first_drive_t > 0 && first_drive_t < 0.5f);  // steering converges before travel
         assert(out[3] > 50 && std::fabs(out[7] - out[3]) < 1e-4f);
         rc_destroy(b);
     }

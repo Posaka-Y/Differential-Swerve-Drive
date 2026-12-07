@@ -17,10 +17,12 @@ struct RcBridge {
 };
 namespace {
 constexpr float kSyncLeadRpm=80.0f;
-// High-response RC profile (2026-11-16 user: 3-4x). Unit FW guards are 2x these.
-constexpr float kSteerRateDps=270.0f, kSteerAccelDps2=1440.0f, kSteerJerkDps3=20000.0f;
+// RC steering limits are below the unit firmware guards (540 deg/s, 2880 deg/s²).
+constexpr float kSteerRateDps=360.0f, kSteerAccelDps2=2400.0f, kSteerJerkDps3=36000.0f;
 constexpr float kWheelAccelRpmPerS=1000.0f;
-constexpr float kSteerTrackingOmega=15.0f;
+constexpr float kSteerTrackingOmega=25.0f;
+// Smaller steps let the higher-gain profile settle on small heading corrections.
+constexpr float kSteerSubstepS=0.0025f;
 SteerTrajectoryConfig rc_steer_config(){
     auto cfg=default_steer_trajectory_config();cfg.max_rate_deg_per_s=kSteerRateDps;
     cfg.max_accel_deg_per_s2=cfg.max_decel_deg_per_s2=kSteerAccelDps2;cfg.max_jerk_deg_per_s3=kSteerJerkDps3;
@@ -65,7 +67,7 @@ int parallel_core(RcBridge &p,float wheel,float angle,float yaw_rpm,const float 
         if(track){
             const float d=angle+offset[j];
             p.destination[j]=d+360.0f*std::floor((p.steer[j].position_unwrapped_deg-d)/360.0f+.5f);
-            const int steps=static_cast<int>(std::ceil(dt/.005f));
+            const int steps=static_cast<int>(std::ceil(dt/kSteerSubstepS));
             for(int k=0;k<steps;++k)
                 if(!advance_steer_trajectory(cfg,p.destination[j],dt/steps,&p.steer[j]))return 0;
         }else{
@@ -218,7 +220,7 @@ int rc_spin_targets(void *context,float wheel_rpm,const float heading[3],uint32_
             float d=cur+std::remainder(heading[j]-cur,360.0f);
             if(std::fabs(d-cur)>90){d+=d>cur?-180.0f:180.0f;flip[j]=-1;}
             p.destination[j]=d;
-            const int steps=static_cast<int>(std::ceil(dt/.005f));
+            const int steps=static_cast<int>(std::ceil(dt/kSteerSubstepS));
             for(int k=0;k<steps;++k)
                 if(!advance_steer_trajectory(cfg,p.destination[j],dt/steps,&p.steer[j]))return 0;
         }else{

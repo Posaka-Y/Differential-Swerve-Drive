@@ -953,6 +953,9 @@ def main():
                 last_command_mode=drive_mode.mode
                 while not a.seconds or time.monotonic()-started<a.seconds:
                     tick=time.monotonic();link.poll(.002);snap=reader.snapshot();healthy=link.healthy()
+                    feedback = None
+                    if healthy:
+                        feedback=[link.states[u][1][6]/1000-offsets[u-1] if u in link.states else 0 for u in (1,2,3)]+[link.states[u][1][8]/1000*wheel_sign[u-1] if u in link.states else 0 for u in (1,2,3)]
                     if auto:
                         check_auto_controller(snap, reader.generation, auto_generation)
                     if operator_session:
@@ -974,7 +977,9 @@ def main():
                         raise RuntimeError('Manual session did not arm within five seconds')
                     if float_profile:
                         # Operator snapshot -> scripted R1/sticks after arming; FloatStop on any doubt.
-                        snap = float_profile.apply(tick, snap, armed, initial_steering.done, pose)
+                        snap = float_profile.apply(
+                            tick, snap, armed, initial_steering.done, pose,
+                            steer_deg=feedback[:3] if feedback is not None and set(a.units) == {1, 2, 3} else None)
                         if snap == 'done':
                             test_event('manual_end', reason='float profile completed')
                             break
@@ -1126,7 +1131,6 @@ def main():
                     active=bool(bits&(1|32)) and prepared==epoch and epoch!=0
                     if active:
                         if not healthy:raise RuntimeError('Drive lost')
-                        feedback=[link.states[u][1][6]/1000-offsets[u-1] if u in link.states else 0 for u in (1,2,3)]+[link.states[u][1][8]/1000*wheel_sign[u-1] if u in link.states else 0 for u in (1,2,3)]
                         all_permitted=all((r:=link.ack(u,boot,epoch)) and r[4]&3==3 for u in a.units)
                         if armed and not all_permitted:raise RuntimeError('Node permission lost')
                         if bits&2 and all_permitted and not armed:

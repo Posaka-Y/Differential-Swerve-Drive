@@ -80,6 +80,14 @@ def validate(steps, cap_rpm, max_travel_deg=45.0):
         if kind == 'steer' and not abs(deg) <= 90 or kind == 'drive' and not abs(deg) <= max_travel_deg:
             raise ValueError(f'step {i}: steer within ±90 deg, travel angle within ±{max_travel_deg:g} deg')
         step = dict(kind=kind, rpm=rpm, deg=deg, seconds=float(seconds))
+        for key, lower, upper in (('settle_deg', 0.2, 5.0), ('settle_s', 0.02, 1.0)):
+            if key in s:
+                value = s[key]
+                if kind != 'steer' or type(value) not in (int, float) or not lower <= value <= upper:
+                    raise ValueError(f'step {i}: {key} in [{lower}, {upper}] on steer')
+                step[key] = float(value)
+        if 'settle_deg' in step:
+            step.setdefault('settle_s', 0.1)
         if 'ramp_rpm_s' in s:
             ramp = s['ramp_rpm_s']
             if kind != 'drive' or not isinstance(ramp, (int, float)) or not 1 <= ramp <= 2000 \
@@ -196,6 +204,7 @@ class FloatProfile:
         self.event = event
         self.index = None          # None until the steering alignment is done
         self.started = None
+        self.steer_settled_since = None
         self.origin = None
         self.step_origin = None
         self.step_yaw_prev = None
@@ -233,10 +242,10 @@ class FloatProfile:
         if moved > FLOAT_MOVE_M or turned > FLOAT_YAW_DEG or speed > FLOAT_SPEED_MPS:
             raise FloatStop(f'body moved {moved * 1000:.0f} mm / {turned:.1f} deg: robot is not floated')
 
-    def apply(self, tick, real, armed, aligned, pose):
+    def apply(self, tick, real, armed, aligned, pose, steer_deg=None):
         """real: the operator's snapshot. Returns the snapshot to use, or 'done'."""
         try:
-            return self._apply(tick, real, armed, aligned, pose)
+            return self._apply(tick, real, armed, aligned, pose, steer_deg)
         except PoseFeedbackStop as exc:
             raise FloatStop(str(exc)) from exc
 
@@ -254,7 +263,9 @@ class FloatProfile:
     def heading_target_deg(self):
         return self.fb.heading_target_deg() if self.fb else None
 
-    def _apply(self, tick, real, armed, aligned, pose):
+    def _apply(self, tick, real, armed, aligned, pose, steer_deg):
+        if not armed or not aligned:
+            self.steer_settled_since = None
         if not armed:
             return real                     # Options and the arming wait stay the operator's
         self._check_operator(real)
@@ -271,12 +282,13 @@ class FloatProfile:
                        pose_fb=self.pose_fb.summary() if self.pose_fb else None)
             self._announce()
         self._update_step_pose(pose)
-        while self._step_done(tick, pose):
+        while self._step_done(tick, pose) or self._steer_settled(tick, steer_deg):
             if self.fb:
                 self._trace_step_end(pose)
                 self.fb.end_step(self.steps[self.index], pose)
             self.index += 1
             self.started = tick
+            self.steer_settled_since = None
             self._reset_step_pose(pose)
             self._fb_cache = None
             if self.index >= len(self.steps):
@@ -312,6 +324,20 @@ class FloatProfile:
             return
         self.step_yaw_accum += math.remainder(pose.yaw_deg - self.step_yaw_prev, 360.0)
         self.step_yaw_prev = pose.yaw_deg
+
+    def _steer_settled(self, tick, steer_deg):
+        step = self.steps[self.index]
+        if step['kind'] != 'steer' or 'settle_deg' not in step:
+            return False
+        if steer_deg is None or len(steer_deg) != 3 or not all(
+                math.isfinite(angle)
+                and abs(math.remainder(angle - step['deg'], 360.0)) <= step['settle_deg']
+                for angle in steer_deg):
+            self.steer_settled_since = None
+            return False
+        if self.steer_settled_since is None:
+            self.steer_settled_since = tick
+        return tick - self.steer_settled_since >= step.get('settle_s', 0.1)
 
     def _step_done(self, tick, pose):
         s = self.steps[self.index]
