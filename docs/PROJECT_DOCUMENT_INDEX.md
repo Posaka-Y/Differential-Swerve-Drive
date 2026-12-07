@@ -1,3 +1,5 @@
+2026-11-06: [バッテリー監視の実装・USB仕様](communication/BATTERY_MONITOR_V1.md)。dev.4書込み確認、0x45実測あり・0x44未応答、未校正。
+
 > 2026-10-23購入完了報告あり: [Mouser65品種の発注前照合](electrical/MOUSER_FINAL_ORDER_RECHECK_2026-10-23.md)。発注前カート税込20340円、注文番号/決済明細は未照合。次は入荷後の数量・型番照合と組立。購入状況はBOM/Mouser発注用/purchase-status.json、購買内容は65品種Excel/CSV/order-data.json。[代替6品種の仕様差](electrical/MOUSER_ALTERNATIVES_2026-10-23.md)。
 
 > 2026-10-23部品BOM: [補充各1台＋中央/LED各3台、MCU/Teensy手持ち](electrical/PCB_BATCH_BOM_2026-10-23.md)。製造ZIPと同じフォルダのBOM/に集約。
@@ -71,6 +73,7 @@
 
 ## 読む順番
 
+- [Teensy USB/CANモニター・継続原点設定・CAN3単独診断](communication/TEENSY_USB_MONITOR_V1.md): USB校正と出力ロック、CAN3内部ループバック/外部比較。CAN3内部61/61・CAN2内部20/20、外部未疎通。ODOMはCANable直結で通信正常、現行I2C単独診断で0x45 ACK3/3。中央CANは未復旧。
 - [駆動 原点ジグ初版](communication/DRIVE_COMMISSION_V1.md): 本番CAN FD 1M/2M/BRS・64byte状態、出力禁止の原点保存、boot/重複要求拒否とCANable FD更新。
 
 - [ODOM推定初版](communication/ODOMETRY_STATE_V1.md) / [寸法・軸対応](control/ODOMETRY_GEOMETRY.md): 58mm輪、3輪の設計位置/実機符号、推定式、IMU、異常値・浮き/滑り疑い、v2データ出力。
@@ -88,6 +91,7 @@
 | 5.7 | `control/CENTRAL_COORDINATED_CONTROL.md` | 車体協調制御: 中央ツイストプロファイラ、車体IK+FF、デサチュレーション、反転ポリシー、段階導入 |
 | 5.75 | `../central_firmware/README.md` | Teensy中央制御の実装入口: ハード非依存3輪IK・共通デサチュレーション・全輪settled集約 |
 | 5.8 | `control/LOAD_ADAPTIVE_CONTROL_ROADMAP.md` | 負荷適応制御: mode PIを土台にFF、摩擦補償、mode-space DOB、状態推定、必要時MPCへ進めるロードマップ |
+| 5.8a | `control/UNIT_ROBUST_REDUNDANT_CONTROL.md` | 駆動ユニット基板の堅牢・冗長制御設計案（カスケード、2自由度＋規範モデル、個体同定、解析的冗長監視、WARN/STOP/TRIP）。2026-11-16、監視coreは未実装 |
 | 5.85 | `control/HIGH_SPEED_STEER_GAIN_SCHEDULING_PLAN.md` | 100rpm超のステア追従: 速度帯連続gain schedule、anti-windup、モデルFF、電流引上げ条件 |
 | 5.86 | `control/HIGH_SPEED_STEER_HANDOFF_2026-07-31.md` | P0 telemetry/P1 back-calculation実装、実機Kaw予備A/B、現在値と次作業の引継ぎ |
 | 5.87 | `control/RESPONSE_IMPROVEMENT_PLAN_2026-09-12.md` | 組付け後の高応答化: 現行UARTと高速CANベンチの差、周期計測、軌道/FF整合、段階実装チケット |
@@ -129,16 +133,23 @@
 | 9.986 | `../output/pdf/UNIT_BOARD_SCHEMATIC_KICAD_2026-09-21.pdf` / `../output/pdf/ODOMETRY_BOARD_SCHEMATIC_KICAD_2026-09-21.pdf` | KiCad実回路図のPDF出力(6ページ / 5ページ)。`kicad-cli sch export pdf`。正確だが階層構成のため追いづらい。読みやすさ優先なら9.985 |
 | 10 | `electrical/CARRIER_BOARD_BUILD_PLAN.md` | 基板製作の進め方、検証順序 |
 | 11 | `testing/NUCLEO_BENCH_TEST_PLAN.md` | CAN-G474主試験機、CAN-L431対向ノード、NUCLEO予備での通信・差動制御実証手順 |
-| 11.2 | `testing/SINGLE_MODULE_LOAD_EVALUATION_PLAN.md` | 単一モジュールの負荷ロバスト性評価: 4隅従動輪治具方針、動作包絡線(理論値・10%マージン)、計測項目、実施順序 |
-| 11.3 | `testing/ODOMETRY_IMU_EVALUATION_PLAN.md` | オドメトリ+IMUモジュール評価: 直線スライダー/回頭ピボット試験、センサフュージョン重み付け方針、更新周波数の考え方 |
+| 11.2 | `testing/SINGLE_MODULE_LOAD_EVALUATION_PLAN.md` | 単一モジュールの負荷ロバスト性評価: 4隅従動輪治具方針、動作包絡線、3基の個体差/搭載荷重の切分、CANableログ比較ツールと反復手順 |
+| 11.3 | `testing/ODOMETRY_IMU_EVALUATION_PLAN.md` | オドメトリ+IMUモジュール評価: 6 m直動治具の記録・解析、回頭ピボット試験、センサフュージョン重み付け方針 |
 | 11.31 | `../experiments/2026-11-19_swing/EXPERIMENT_CONDITIONS.md` | RS02スイング治具の旧条件: J4半径480mm、振幅25deg、速度/加速度独立比較、カスケード制御・MCU記録・実機確認済み範囲と未確認範囲 |
 | 11.32 | `../experiments/2026-11-19_swing/HANDOFF.md` | **スイング次回再開入口**。低速19セット/最終OFF0A/停止ラッチ、未達項目、本番速度の再設計、剛性優先の短腕化方針 |
+| 11.3a | `testing/ODOMETRY_1M_TRUST_TEST.md` | オドメトリ1m信用度テスト（ラジコン走行、判定規則固定、`odom_capture.py`/`odom_leg_analysis.py`） |
+| 11.3b | `software/RUN_LOG_FORMAT.md` | 走行ログ形式v1（ランディレクトリ: 生ログ・信号CSV・AI用要約、`tools/linux/runlog.py` convert/summary/query） |
+| 11.3c | `testing/AUTO_STRAIGHT_LOOP.md` | 監視付き自動直進ループ（壁＋LiDAR評価、安全条件、セッション手順、Codex引継ぎ） |
+| 11.3d | `testing/TEST_SESSION_REVIEW_2026-11-22.md` | 2026-11-22直動試験の振り返りと終了記録。ID1の極性修正、40 rpm往復完走、50 rpm停止位置と次回の再開手順 |
+| 11.3e | `testing/SIM_REAL_GAP_EXPERIMENT_PLAN.md` | Sim–Realギャップ縮小の実験計画（2026-12-03提案）: 接地ログの現状、方策の出力層（L1）、用途別の忠実度、段階A〜Iの試験とSim側で決める事項 |
 | 11.4 | `testing/UNIT_AUTO_TUNER.md` | 単一ユニットの粗→細実機パラメータ探索、応答倍率、CSV/SVG出力、空走→接地の再探索手順 |
 | 11.5 | `../firmware/docs/MATEK_CAN_G474_PORT.md` | CAN-G474へのファーム移植、ST-LINK書込み、ArduPilot参照範囲 |
 | 11.6 | `testing/RC_DRIVE_TEST_2026-08-07.md` | ラジコン操作による走行成立の記録、未評価項目、次回の安全・負荷試験順序 |
 | 12 | `software/MINIPC_GUI_AND_TEENSY.md` | mini PC GUI、Teensy、ユニットMCUの役割 |
 | 12.2 | `software/ESP32_DUALSENSE_CAN_GATEWAY.md` | DualSense→mini PC UDP→ESP32-C3 TWAI→Teensy CAN2の配線、プロトコル、起動・試験 |
 | 12.5 | `software/HOKUYO_LIDAR_SETUP.md` | mini PC上のHokuyo USB LiDARのROS 2/RViz設定と復旧手順 |
+| 12.5a | software/ROS2_LOCALIZATION_AND_TRAJECTORY.md | ROS 2自己位置推定の入力・時刻・TFと始動原点XYビューアの設計 |
+| 12.5b | `software/ROBOT_TF_REFERENCE.md` | 既存URDF、機体・センサーの固定TF、地図始点とODOMの座標変換、取付採寸と配信担当 |
 | 12.6 | [機体中心とLiDARのTF](control/ROBOT_TRANSFORMS.md) | 全体URDFの座標変換とLiDAR移設後の高さ |
 | 13 | `checklists/REVIEW_CHECKLIST.md` | 回路・制御・実装レビュー用チェックリスト |
 
@@ -189,3 +200,12 @@
 
 - LED CANノード現行回路・正式部品表・検査: [LED_CAN_NODE_CIRCUIT_2026-10-22.md](electrical/LED_CAN_NODE_CIRCUIT_2026-10-22.md)。寸法は後決め、配線前。
 - LED CANノード50×30mmユーザー配置の配線・検査: [LED_ROUTING_USER_LAYOUT_2026-10-23.md](electrical/LED_ROUTING_USER_LAYOUT_2026-10-23.md)。未配線/等価性/電気的DRC0、シルク等180件残。
+
+## ファイル管理と公開
+
+- [ファイル管理・公開ルール](FILE_MANAGEMENT.md): 保存先、命名、mini PCのローカル情報、端末切替。
+- [公開前チェックリスト](checklists/PUBLIC_RELEASE_CHECKLIST.md): 配布対象、権利、履歴、manifest、検証範囲。
+
+- [CANable暫定手動運転](communication/CANABLE_RC_V2_BENCH.md): 既存v2軌道/COMMIT、直結bench handshake、外部電源・50Hzの範囲。
+
+- [直進試験の最適化と制御レビュー](testing/STRAIGHT_CONTROL_OPTIMIZATION.md) — Optuna、独立評価、エージェントレビュー

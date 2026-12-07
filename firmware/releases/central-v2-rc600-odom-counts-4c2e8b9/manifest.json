@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v2-rc600-odom-counts-4c2e8b9",
+  "role": "central",
+  "purpose": "bench",
+  "hardware_profile": "central-v2-stm32g474",
+  "source_branch": "codex/central-v2-monitor",
+  "source_commit": "4c2e8b927f11d0cca5607afb18704d260d24c066",
+  "base_release": "central-v2-rc100-odom-counts-4c2e8b9",
+  "build_id": "d4732724e434b80b1099ea930b7cf14146a9adc91ff28f2f17afc83fc34614bc",
+  "build_id_basis": "SHA-256 of UTF-8 hardware_profile:source_commit:artifact_sha256; assigned for this catalog",
+  "state": "validated: flash readback and de-energized integration",
+  "configuration": {
+    "CENTRAL_V2_USB_MONITOR": true,
+    "CENTRAL_V2_RC_BENCH": true,
+    "CENTRAL_V2_RC_POWER_HOLD": true,
+    "CENTRAL_V2_RC_WHEEL_LIMIT_RPM": 600,
+    "CENTRAL_V2_LED_INDICATOR": true,
+    "CENTRAL_V2_LED_POWER_OFF": false
+  },
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "artifacts": {
+    "artifacts/central_v2_monitor.bin": {
+      "sha256": "5fb0f5032b1f5f75e6995344d7a0c141dbfcc31acde170d40aaacd3d205a0b42",
+      "bytes": 26060
+    }
+  },
+  "validation": {
+    "cross_build": "PASS",
+    "write_verify": "PASS: USB DFU, full 512 KiB readback equals backup with image overlay (2026-11-25)",
+    "integration": "PASS de-energized: 3 units 100 zero-trajectory cycles, drive tag dffe3202, ODOM 0x304 166, decode errors 0, rc_wheel_limit_rpm=600 read back"
+  },
+  "limits": [
+    "600 rpm is the command relay cap.",
+    "Drive tag dffe3202 is expected by the manual RC launcher."
+  ],
+  "created_utc": "2026-11-24T14:58:40+00:00",
+  "source_clean": true,
+  "dependencies": {
+    "tinyusb": "86ad6e56c1700e85f1c5678607a762cfe3aa2f47",
+    "cmsis_device_g4": "f4ee399953e3b5c437788526e93b10efa5fad4fa",
+    "cmsis_5": "2b7495b8535bdcb306dac29b9ded4cfb679d7e5c"
+  },
+  "protocols": {
+    "drive": "2",
+    "odometry": "sensor-v2",
+    "led": "led-bench/1"
+  }
+}

@@ -1,0 +1,45 @@
+{
+ "max_travel_m": 1.4,
+ "steps": [
+  {
+   "kind": "rest",
+   "seconds": 0.5
+  },
+  {
+   "kind": "drive",
+   "rpm": 70,
+   "seconds": 4
+  },
+  {
+   "kind": "rest",
+   "seconds": 2
+  },
+  {
+   "kind": "drive",
+   "rpm": -70,
+   "seconds": 4
+  },
+  {
+   "kind": "rest",
+   "seconds": 2
+  },
+  {
+   "kind": "drive",
+   "rpm": 80,
+   "seconds": 4
+  },
+  {
+   "kind": "rest",
+   "seconds": 2
+  },
+  {
+   "kind": "drive",
+   "rpm": -80,
+   "seconds": 4
+  },
+  {
+   "kind": "rest",
+   "seconds": 2
+  }
+ ]
+}

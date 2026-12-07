@@ -8,10 +8,10 @@
       "state": "validated: output-disabled shared bus"
     },
     "central": {
-      "release_id": "central-usb-monitor-0.1.0-dev.4",
-      "manifest": "central-usb-monitor-0.1.0-dev.4/manifest.json",
-      "build_id": "28efc1a1b1e372981395a1b4a8b03e4ae3898fd6e282d1f3d6ea8eda654a8e06",
-      "state": "validated output-disabled integration"
+      "release_id": "central-v2-rc600-odom-counts-4c2e8b9",
+      "manifest": "central-v2-rc600-odom-counts-4c2e8b9/manifest.json",
+      "build_id": "d4732724e434b80b1099ea930b7cf14146a9adc91ff28f2f17afc83fc34614bc",
+      "state": "validated: flash readback and de-energized integration"
     },
     "odometry": {
       "release_id": "odom-swing-0.1.0-dev.8",
@@ -26,6 +26,6 @@
       "state": "candidate"
     }
   },
-  "updated_utc": "2026-11-04T15:43:08.530387+00:00",
+  "updated_utc": "2026-11-24T15:12:55.021440+00:00",
   "scope": "Latest recorded images; inspect validation/purpose before use. No automatic flash."
 }

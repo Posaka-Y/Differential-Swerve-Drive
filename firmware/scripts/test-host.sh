@@ -1,23 +1,14 @@
 #!/usr/bin/env sh
+# Build and run every firmware host unit test (registered in firmware/tests/CMakeLists.txt).
+# Usage: firmware/scripts/test-host.sh [build-dir]   (default: firmware/build/host)
 set -eu
 
 firmware_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-test_build_dir=$(mktemp -d)
-trap 'rm -rf -- "$test_build_dir"' EXIT HUP INT TERM
+build_dir="${1:-$firmware_root/build/host}"
 
-cc -std=c11 -Wall -Wextra -Werror \
-  -I"$firmware_root/include" \
-  "$firmware_root/src/control/unit_controller.c" \
-  "$firmware_root/tests/unit_controller_observer_test.c" \
-  -lm \
-  -o "$test_build_dir/unit_controller_observer_test"
-
-"$test_build_dir/unit_controller_observer_test"
-
-cc -std=c11 -Wall -Wextra -Werror \
-  -I"$firmware_root/include" \
-  "$firmware_root/src/config/steer_calibration.c" \
-  "$firmware_root/tests/steer_calibration_test.c" \
-  -o "$test_build_dir/steer_calibration_test"
-
-"$test_build_dir/steer_calibration_test"
+generator=""
+command -v ninja >/dev/null 2>&1 && generator="-G Ninja"
+# shellcheck disable=SC2086
+cmake -S "$firmware_root/tests" -B "$build_dir" $generator >/dev/null
+cmake --build "$build_dir"
+ctest --test-dir "$build_dir" --output-on-failure

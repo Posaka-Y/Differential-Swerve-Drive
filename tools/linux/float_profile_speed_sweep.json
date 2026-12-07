@@ -1,0 +1,19 @@
+{"steps": [
+  {"kind": "rest", "seconds": 0.5},
+  {"kind": "drive", "rpm": 10, "seconds": 8.8},
+  {"kind": "rest", "seconds": 2},
+  {"kind": "drive", "rpm": -10, "seconds": 8.8},
+  {"kind": "rest", "seconds": 2},
+  {"kind": "drive", "rpm": 20, "seconds": 4.4},
+  {"kind": "rest", "seconds": 2},
+  {"kind": "drive", "rpm": -20, "seconds": 4.4},
+  {"kind": "rest", "seconds": 2},
+  {"kind": "drive", "rpm": 30, "seconds": 2.9},
+  {"kind": "rest", "seconds": 2},
+  {"kind": "drive", "rpm": -30, "seconds": 2.9},
+  {"kind": "rest", "seconds": 2},
+  {"kind": "drive", "rpm": 40, "seconds": 2.2},
+  {"kind": "rest", "seconds": 2},
+  {"kind": "drive", "rpm": -40, "seconds": 2.2},
+  {"kind": "rest", "seconds": 2}
+]}

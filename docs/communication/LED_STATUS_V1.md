@@ -92,7 +92,7 @@ v1のN=12は仮のため全長と移動範囲の一致は実機確認が必要�
 | 0x686 STATUS | LED→host | 0=1、1=active表示ID、2..3 session、4..5 last_state_sequence、6=link flags、7=reject count（飽和） |
 | 0x6A6 IDENT | LED→host | 0..3 build_tag u32、4=major、5=minor、6=patch、7=profile revision |
 
-flags: bit0 ESTOP、1 MAJOR_ERROR、2 BATTERY_CRITICAL、3 COMM_LOST（中央が検出した他リンク断）、4 WARNING、5 BATTERY_LOW、6 UPDATING、7 CALIBRATING、8 UNHOMED、9 BOOTING、10 AUTO。bit11〜15予約0。
+flags: bit0 ESTOP、1 MAJOR_ERROR、2 BATTERY_CRITICAL、3 COMM_LOST（中央が検出した他リンク断）、4 WARNING、5 BATTERY_LOW、6 UPDATING、7 CALIBRATING、8 UNHOMED、9 BOOTING、10 AUTO。bit11 MOTOR_POWER_OFF（中央のコンタクタOFF指令、主接点の実測ではない。LED dev.4以降）、bit12〜15予約0。
 detailはCALIBRATING時0〜5、UPDATING時0〜100/255、不使用時0。両方立つ場合UPDATINGの解釈を優先。
 link flags: bit0 STATE_FRESH、1 ESTOP_LATCHED、2 LOCAL_TIMEOUT、3 SESSION_BOUND。sessionはhost_nonce下位16bit（0禁止）。
 OPENはsessionがboundの間は拒否。challengeは局所cycle/timeに基づき発行し200msで失効、BIND完全一致で一度だけ使用。session確立だけでは通常表示へ戻らず新STATEが必要。
@@ -124,3 +124,50 @@ STATEのESTOPは次の描画更新で反映。周期受信で位相を毎回リ�
 - ユーザー報告: この交互点灯で約0.04A。計器/測定点/供給電圧は未記録。全白や他表示の最大消費電流とは区別。
 - 保存先: `output/firmware/releases/led-v1-0.1.0-dev.1/` と `led-v1-0.1.0-dev.2/`。前版を上書きしない。
 - hostテストは途中版PASS。最終の起動timeout周回ラッチ・交互区画の追加テストはWindowsアプリケーション制御によるnative exeブロックで未実行。ARMビルドと実機試験は別記録。
+
+## 2026-11-06 mini PCからの応答確認
+
+ユーザーが接続先をCAN2と訂正。中央monitor dev.6（出力禁止）のClassic CAN2からOPEN→nonce一致CHALLENGEを2回確認。BIND/STATE/EVENTは送らず表示を変えていない。LED自身の追加書込みなし、build識別と目視/長時間検証は今回未実施。証拠はfirmware/PROGRESS.md。
+
+2026-11-06追加: ユーザー依頼で中央monitor dev.7からESTOP表示を送信し、STATUSのactive12/session/sequence/ESTOP latch一致を確認。通信途絶後も赤2連点滅を保持する仕様。目視確認は未報告、物理非常停止入力との連携は未実装。モーター出力許可なし。
+
+2026-11-06物理入力連携: 中央dev.8/9でTeensy pin3のループ開放を自動検出し、CAN2へESTOP STATEを継続送信。解除のみではLED ESTOP latchを解除せず、明示コイル開始受理時に解除する。ユーザー押下とactive12応答・目視報告を確認。USB監視faultが先にコイル許可を落としたため、励磁中の非常停止遮断試験は未完了（firmware/PROGRESS.md参照）。
+
+2026-11-06追加ユーザー指定: 物理非常停止だけでなく、中央Teensyがコンタクタ許可をOFFにした場合も同じID12の赤2連点滅を表示・保持する。dev.12で10秒試験期限→GPIO2 OFF→active12を確認。停止原因の詳細は中央ログで区別する。
+
+2026-11-07ユーザー指定で11/06のOFF指令時赤表示を変更: コンタクタON指令中は通常表示、OFF指令中はID15白い呼吸。非常停止はID12赤2連点滅を優先し、解除だけでラッチを解除せず明示的な再アームで戻す。MOTOR_POWER_OFFはP3以下・P4より上、重大エラー/通信断等は引き続き優先。旧LED dev.3はbit11を拒否するため中央とLEDを組で更新する。電池残量unknownは255を維持する。
+
+## 2026-11-22 中央V2のセンサーCAN統合
+
+6 m直動治具の構成では、STM32G474中央V2のJ401（FDCAN3、Classic CAN 1 Mbps）に
+F405とLED node 6を接続する。中央V2はOPEN/BINDと最大50 ms周期のSTATEを管理し、
+USBのODOM購読を終了してもLED表示を継続する。中央のUSB状態に
+`led_fresh` と `led_display` を追加し、応答失効時の表示IDは255とする。
+非常停止入力を検出すると赤2連点滅をラッチする。RC版では非常停止ループ正常かつ
+明示的な再アームで解除する。出力無効版では中央の再起動後にループ状態を読み直す。
+
+中央ファームのソースは `codex/central-v2-monitor` にある。
+`CENTRAL_V2_USB_MONITOR=ON`、`CENTRAL_V2_LED_INDICATOR=ON`、
+`CENTRAL_V2_RC_BENCH=OFF` で出力無効の記録版をビルドする。
+LED dev.3互換を選ぶ場合は `CENTRAL_V2_LED_POWER_OFF=OFF` とする。
+LED dev.4以降を照合できた場合に限り、この設定をONにしてコンタクタOFF指令を白い呼吸へ反映できる。
+
+出力無効版の実機でLEDの `led_fresh=1`・表示ID 0とF405の同時受信を確認。
+表示ID 0は通常表示で、電池残量unknown時は暗い白の中央1区画。
+目視、非常停止表示、通信断表示、RC版の動作は今後の確認項目。
+
+### 自動直進試験中の表示
+
+対応する中央V2 RC保持版はUSBで `led_auto_capable=1` を通知する。自動直進ランナーの
+開始時、対応版に `power-hold-auto` を送り、従来の励磁条件を満たし、軌道中継が
+150 ms以内に更新されている間はAUTO bitで紫の往復光点（ID02）にする。停止または
+中継失効でAUTOを解除する。非常停止と通信断の優先順位は従来のLED仕様に従う。
+待機時は既存の表示に戻る。旧中央版では、従来の励磁コマンドと待機表示を使用する。
+
+
+2026-11-22追記。対応版は `led_test_result_capable=1` を通知する。正常終了または
+操作者による中止で `test-end` を送り、待機表示へ戻す。試験中のガード停止や
+実行エラーは `test-fault` を送り、励磁を落として黄色のゆっくりした点滅（ID09）をラッチする。
+自動試験中のUSB切断や励磁ウォッチドッグ失効でも、中央が異常表示を保持する。
+黄色は次の自動試験のアームが受理されたとき、または中央の再起動時に解除する。
+駆動24 V OFFの実機でID00からID09への切替と、USB試験終了後の保持を確認した。

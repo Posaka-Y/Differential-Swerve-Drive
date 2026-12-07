@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LiDAR スキャンビューア</title>
+<style>
+  :root { color-scheme: dark; font: 16px system-ui, sans-serif; color: #e6f0f5; background: #0b121a }
+  * { box-sizing: border-box }
+  body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column }
+  header, footer { padding: 1rem clamp(1rem, 3vw, 2rem); display: flex; flex-wrap: wrap; gap: .8rem 1.5rem; align-items: center }
+  header { border-bottom: 1px solid #26394a; justify-content: space-between }
+  h1 { margin: 0; font-size: 1.25rem; letter-spacing: .02em }
+  #source { color: #9cb4c4; font-size: .9rem; margin-top: .25rem; overflow-wrap: anywhere }
+  .controls { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center }
+  select, button { font: inherit; border: 1px solid #385367; background: #152635; color: inherit; padding: .45rem .7rem; border-radius: .35rem }
+  button[aria-pressed=true] { background: #254a56; border-color: #67c9c4 }
+  main { flex: 1; min-height: 320px; position: relative }
+  canvas { display: block; position: absolute; width: 100%; height: 100% }
+  #overlay { position: absolute; left: 50%; top: 43%; transform: translate(-50%,-50%); max-width: 85%; text-align: center; background: #162532; border: 1px solid #385367; border-radius: .4rem; padding: .8rem 1rem; overflow-wrap: anywhere }
+  footer { border-top: 1px solid #26394a; color: #a9bfce; font-size: .9rem; font-variant-numeric: tabular-nums }
+  output { color: #edf8fc }
+  #status { color: #f0bd7e }
+  #status[data-live=true] { color: #78ebd5 }
+</style>
+<script src="/viewer.js" defer></script>
+</head>
+<body>
+<header>
+  <div><h1>LiDAR スキャンビューア</h1><div id="source">接続確認中</div></div>
+  <div class="controls">
+    <label>表示半径 <select id="radius">
+      <option value="1">1 m</option><option value="2">2 m</option>
+      <option value="5" selected>5 m</option><option value="10">10 m</option>
+      <option value="20">20 m</option><option value="30">30 m</option>
+    </select></label>
+    <button id="freeze" type="button" aria-pressed="false" disabled>表示を一時停止</button>
+  </div>
+</header>
+<main>
+  <canvas id="scan" role="img" aria-label="LiDAR基準の2D距離プロット。上が前方、左が左方向"></canvas>
+  <div id="overlay">スキャン待ち</div>
+</main>
+<footer>
+  <output id="status" aria-live="polite">接続確認中</output>
+  <span>フレーム <output id="frame">—</output></span>
+  <span>入力 <output id="rate">—</output></span>
+  <span>表示点 <output id="points">—</output></span>
+  <span>正面 <output id="front">—</output></span>
+</footer>
+</body>
+</html>

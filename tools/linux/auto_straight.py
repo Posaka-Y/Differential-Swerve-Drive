@@ -88,6 +88,11 @@ class Limits:
     right_wall_target_normal_deg: float = -90.0
     right_wall_target_distance_m: float | None = None
 
+    def minimum_for_leg(self, planned_m):
+        if planned_m == 0.20 and self.max_rpm <= 10:
+            return min(self.min_leg_m, 0.20)
+        return self.min_leg_m
+
 
 def validate_wall_profile(profile, leg_m, *, key='right_wall_profile_m', bounds=(0.3, 6.0)):
     """Validate a sampled right-wall observation along the surveyed straight line."""
@@ -128,7 +133,8 @@ def right_wall_distance(lidar):
 class WallCourse:
     """Fixed course frame and slow LiDAR corrections to the continuous F405 pose."""
 
-    def __init__(self, distance_profile, normal_profile, *, align_observation_time=False):
+    def __init__(self, distance_profile, normal_profile, mount_xy=(0., 0.), *, align_observation_time=False):
+        self.mount_xy = mount_xy
         self.distance_profile = distance_profile
         self.normal_profile = normal_profile
         self.origin = None
@@ -173,7 +179,12 @@ class WallCourse:
     def observe(self, along, lidar):
         distance = right_wall_distance(lidar or {})
         normal = wall_profile_value(self.normal_profile, along)
-        lateral = (distance - wall_profile_value(self.distance_profile, along)) / -math.sin(math.radians(normal))
+        observed = math.radians(lidar['right_wall_normal_deg'])
+        nx, ny = math.cos(math.radians(normal)), math.sin(math.radians(normal))
+        # Remove the distance change from rotation of the laser about the chassis center.
+        x, y = self.mount_xy
+        lever = x * (math.cos(observed) - nx) + y * (math.sin(observed) - ny)
+        lateral = (distance - wall_profile_value(self.distance_profile, along) + lever) / -ny
         return lateral, math.remainder(normal - lidar['right_wall_normal_deg'], 360.0)
 
     def start_error(self, lidar, yaw_tolerance_deg):
@@ -236,6 +247,15 @@ def load_plan(path, limits):
     with open(path) as f:
         plan = json.load(f)
     trials = plan.get('trials')
+    if plan.get('mode') == 'ground_steer':
+        if (set(plan) != {'mode', 'configuration', 'name', 'amplitude_deg'} or
+                plan['amplitude_deg'] not in (15, 45) or limits.max_rpm > 10):
+            raise ValueError('ground_steer requires a named 15 or 45 degree test and cap <= 10 rpm')
+        return dict(plan, trials=[dict(name=plan['name'])])
+    mount = plan.get('lidar_mount_xy_m', [0., 0.])
+    if not isinstance(mount, list) or len(mount) != 2 or not all(
+            type(v) in (int, float) and math.isfinite(v) for v in mount):
+        raise ValueError('lidar_mount_xy_m requires finite [forward_m, left_m]')
     if not isinstance(trials, list) or not trials:
         raise ValueError('plan needs a non-empty "trials" list')
     realign = plan.get('return_realign', False)
@@ -250,6 +270,10 @@ def load_plan(path, limits):
         rpm, leg = t.get('wheel_rpm'), t.get('leg_m')
         if not isinstance(rpm, (int, float)) or not 5 <= rpm <= limits.max_rpm:
             raise ValueError(f'trial {k}: wheel_rpm must be in [5, {limits.max_rpm}]')
+        if 'launch_rpm_s' in t:
+            rate = t['launch_rpm_s']
+            if type(rate) not in (int, float) or not math.isfinite(rate) or rate <= 0:
+                raise ValueError(f'trial {k}: launch_rpm_s must be finite and positive')
         if 'return_wheel_rpm' in t:
             return_rpm = t['return_wheel_rpm']
             return_cap = min(rpm, RETURN_MAX_RPM)
@@ -257,8 +281,9 @@ def load_plan(path, limits):
                 raise ValueError(f'trial {k}: return_wheel_rpm must be in [5, {return_cap:g}]')
         # 2026-11-22: the 6 m linear course allows long plain legs; right-wall maneuvers keep 1.5 m.
         max_leg = 1.5 if limits.right_wall_rotation_clear_m is not None else MAX_LEG_M
-        if not isinstance(leg, (int, float)) or not limits.min_leg_m <= leg <= max_leg:
-            raise ValueError(f'trial {k}: leg_m must be in [{limits.min_leg_m}, {max_leg}]')
+        minimum = limits.minimum_for_leg(leg)
+        if not isinstance(leg, (int, float)) or not minimum <= leg <= max_leg:
+            raise ValueError(f'trial {k}: leg_m must be in [{minimum}, {max_leg}]')
         lateral_kp = t.get("lateral_kp_deg_per_m", 0.0)
         if not isinstance(lateral_kp, (int, float)) or not 0 <= lateral_kp <= 250:
             raise ValueError(f"trial {k}: lateral_kp_deg_per_m must be in [0, 250]")
@@ -361,6 +386,7 @@ class AutoStraight:
         self.origin = None
         first = plan['trials'][0]
         self.course = (WallCourse(first['right_wall_profile_m'], first['right_wall_normal_profile_deg'],
+                                  plan.get('lidar_mount_xy_m', (0., 0.)),
                                   align_observation_time=plan.get('course_fusion_time_aligned', False))
                        if 'right_wall_normal_profile_deg' in first else None)
         self.leg_m = None
@@ -841,7 +867,7 @@ class AutoStraight:
             clear = lidar.get(self.clearance_key)
             free = (clear - self.lim.front_stop_m) if clear is not None else float('inf')
             self.leg_m = min(self.trial['leg_m'], free)
-            if self.leg_m < self.lim.min_leg_m:
+            if self.leg_m < self.lim.minimum_for_leg(self.trial['leg_m']):
                 raise GuardStop(f'free path too short: {free:.3f} m (forward return {clear} m)')
             self.event('auto_trial_start', trial=self.k, trial_name=self.trial['name'], wheel_rpm=self.trial['wheel_rpm'],
                        leg_m=round(self.leg_m, 4), planned_leg_m=self.trial['leg_m'], forward_clear_m=clear, hold=h,
@@ -852,13 +878,16 @@ class AutoStraight:
         if moving_out or self.phase == 'back':
             if tick - self.leg_started < 0.15:
                 return replace(neutral, deadman=True), 0.0
+        demand = self.rpm
+        if 'launch_rpm_s' in self.trial:
+            demand = min(demand, self.trial['launch_rpm_s'] * max(0., tick - self.leg_started - .15))
         if self.phase == 'out':
             self._leg_timeout(tick)
             if along >= self.leg_m - self.lim.stop_lead_m:
                 self.event('auto_leg_end', leg='out', along_m=round(along, 4))
                 self._enter('dwell_out', tick)
                 return neutral, 0.0
-            rpm = self.rpm
+            rpm = demand
             if self.trial.get("soft_start_stop"):
                 rpm = distance_rpm(rpm, tick - self.leg_started - .15,
                                    self.leg_m - self.lim.stop_lead_m - along)
@@ -869,7 +898,7 @@ class AutoStraight:
                 self.event('auto_leg_end', leg='back', along_m=round(along, 4))
                 self._enter('dwell_back', tick)
                 return neutral, 0.0
-            rpm = self.rpm
+            rpm = demand
             if self.trial.get("soft_start_stop"):
                 rpm = distance_rpm(rpm, tick - self.leg_started - .15, along - self.lim.stop_lead_m)
             if self.return_speed:
@@ -990,3 +1019,53 @@ class AutoReturn(AutoStraight):
                        yaw_odom_deg=self.estimate.yaw_odom_deg, yaw_wall_deg=self.estimate.yaw_wall_deg)
             return 'done'
         return neutral, 0.0
+
+
+class GroundSteer(AutoStraight):
+    """One stationary, symmetric steering sequence with feedback at every endpoint."""
+
+    def __init__(self, plan, limits):
+        super().__init__(plan, limits, None, lambda *_a, **_k: None, prepare_forward=True)
+        a = plan['amplitude_deg']
+        self.steps = (0, a, 0, -a, 0)
+        self.index = 0
+
+    @property
+    def target_angle(self):
+        return self.steps[self.index]
+
+    @property
+    def wall_motion(self):
+        return 'forward_setup'  # use the zero-wheel steering path throughout
+
+    def update(self, tick, snap, pose, lidar, armed, stationary, steer_deg=None):
+        self.check_operator(snap)
+        neutral = replace(snap, deadman=False, right_y=0., neutral=True)
+        if not armed:
+            return neutral, 0.
+        self.check_lidar(tick, lidar, False)
+        if pose.validity & XY_VALID != XY_VALID:
+            raise GuardStop('invalid ground steering odometry')
+        if self.origin is None:
+            self.origin = (pose.x_mm / 1000, pose.y_mm / 1000, pose.yaw_deg)
+            self._enter('steer_step', tick, target_deg=self.target_angle)
+        x, y, yaw = body_offset(self.origin, pose)
+        if math.hypot(x, y) > .03 or abs(yaw) > 3:
+            raise GuardStop('body moved during ground steering')
+        if tick - self.since > 6:
+            raise GuardStop('ground steering did not settle')
+        if not steer_deg or len(steer_deg) != 3 or not all(map(math.isfinite, steer_deg)):
+            raise GuardStop('ground steering feedback unavailable')
+        settled = stationary and all(abs(math.remainder(v - self.target_angle, 360)) <= 1 for v in steer_deg)
+        if not settled:
+            self.setup_aligned_since = None
+        elif self.setup_aligned_since is None:
+            self.setup_aligned_since = tick
+        elif tick - self.setup_aligned_since >= .4:
+            self.event('ground_steer_settled', index=self.index, target_deg=self.target_angle, steer_deg=steer_deg)
+            if self.index == len(self.steps) - 1:
+                return 'done'
+            self.index += 1
+            self.setup_aligned_since = None
+            self._enter('steer_step', tick, target_deg=self.target_angle)
+        return replace(neutral, deadman=True), 0.

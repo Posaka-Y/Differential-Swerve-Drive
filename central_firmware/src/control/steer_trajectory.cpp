@@ -38,7 +38,8 @@ bool config_valid(const SteerTrajectoryConfig &config)
            config.max_accel_deg_per_s2 > 0.0f &&
            config.max_decel_deg_per_s2 > 0.0f &&
            config.max_jerk_deg_per_s3 > 0.0f &&
-           config.terminal_snap_max_error_deg >= 0.0f;
+           config.terminal_snap_max_error_deg >= 0.0f &&
+           config.tracking_omega_rad_s >= 0.0f;
 }
 
 }  // namespace
@@ -51,6 +52,7 @@ SteerTrajectoryConfig default_steer_trajectory_config()
     config.max_decel_deg_per_s2 = 2000.0f;
     config.max_jerk_deg_per_s3 = 100000.0f;
     config.terminal_snap_max_error_deg = 2.0f;
+    config.tracking_omega_rad_s = 0.0f;
     return config;
 }
 
@@ -64,6 +66,9 @@ void reset_steer_trajectory(SteerTrajectoryState *state,
     state->rate_deg_per_s = 0.0f;
     state->accel_deg_per_s2 = 0.0f;
     state->initialized = true;
+    state->previous_destination_deg = position_unwrapped_deg;
+    state->destination_rate_deg_per_s = 0.0f;
+    state->has_previous_destination = false;
 }
 
 float jerk_limited_stop_distance_deg(float speed_deg_per_s,
@@ -125,6 +130,51 @@ bool advance_steer_trajectory(const SteerTrajectoryConfig &config,
     const float error = destination_unwrapped_deg -
         state->position_unwrapped_deg;
     const float jerk_step = config.max_jerk_deg_per_s3 * dt_s;
+
+    if (config.tracking_omega_rad_s > 0.0f) {
+        // Destination rate, low-passed (tau 30 ms) so callers that sub-step one
+        // control period with a constant destination do not see spikes.
+        const float raw_rate = state->has_previous_destination
+            ? (destination_unwrapped_deg - state->previous_destination_deg) / dt_s : 0.0f;
+        const float alpha = dt_s / (0.03f + dt_s);
+        state->destination_rate_deg_per_s = clampf(
+            state->destination_rate_deg_per_s +
+                alpha * (clampf(raw_rate, -config.max_rate_deg_per_s, config.max_rate_deg_per_s) -
+                         state->destination_rate_deg_per_s),
+            -config.max_rate_deg_per_s, config.max_rate_deg_per_s);
+        state->previous_destination_deg = destination_unwrapped_deg;
+        state->has_previous_destination = true;
+        const float w = config.tracking_omega_rad_s;
+        // The linear law's jerk is about w*|accel|; cap its accel at jerk/(2w) so it
+        // never hits the jerk limit (that lag made w>=30 hunt in a stick sweep).
+        float a_lim = config.max_accel_deg_per_s2 < config.max_decel_deg_per_s2
+            ? config.max_accel_deg_per_s2 : config.max_decel_deg_per_s2;
+        if (config.max_jerk_deg_per_s3 / (2.0f * w) < a_lim) a_lim = config.max_jerk_deg_per_s3 / (2.0f * w);
+        const float rate_error = state->destination_rate_deg_per_s - state->rate_deg_per_s;
+        // Linear zone: where the linear law does not need more than a_lim.
+        // Linear zone: small error, small relative rate, and not moving fast in
+        // absolute terms (handing a fast sweep to the linear law overshoots).
+        const float v_lin = a_lim / (2.0f * w);
+        if (absf(error) <= a_lim / (w * w) && absf(rate_error) <= v_lin &&
+            absf(state->rate_deg_per_s) <= v_lin) {
+            if (absf(error) < 1e-4f && absf(state->rate_deg_per_s) < 1e-3f &&
+                absf(state->destination_rate_deg_per_s) < 1e-3f) {
+                state->position_unwrapped_deg = destination_unwrapped_deg;
+                state->rate_deg_per_s = 0.0f;
+                state->accel_deg_per_s2 = move_toward(state->accel_deg_per_s2, 0.0f, jerk_step);
+                return true;
+            }
+            const float desired = clampf(w * w * error + 2.0f * w * rate_error, -a_lim, a_lim);
+            const float next_accel = move_toward(state->accel_deg_per_s2, desired, jerk_step);
+            const float next_rate = clampf(
+                state->rate_deg_per_s + 0.5f * (state->accel_deg_per_s2 + next_accel) * dt_s,
+                -config.max_rate_deg_per_s, config.max_rate_deg_per_s);
+            state->position_unwrapped_deg += 0.5f * (state->rate_deg_per_s + next_rate) * dt_s;
+            state->rate_deg_per_s = next_rate;
+            state->accel_deg_per_s2 = next_accel;
+            return true;
+        }
+    }
     if (absf(error) < 1e-6f && absf(state->rate_deg_per_s) < 0.01f) {
         state->position_unwrapped_deg = destination_unwrapped_deg;
         state->rate_deg_per_s = 0.0f;

@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>走行の座標比較</title>
+<style>
+:root{color-scheme:dark;--bg:#111820;--panel:#15202a;--text:#eef5f6;--muted:#a1b3bc;--grid:#2a3946}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,sans-serif}
+main{max-width:1140px;margin:auto;padding:28px 20px 40px}h1{font-size:clamp(24px,4vw,34px);margin:0 0 8px}h2{font-size:16px;margin:0 0 8px}
+p{margin:0}header{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+small,#message{color:var(--muted)}input[type=file]{max-width:100%;padding:5px}section{background:var(--panel);padding:14px;margin:12px 0;border-radius:10px}
+canvas{display:block;width:100%;height:clamp(235px,34vw,380px)}#cross{height:190px}.controls{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.timeline{display:flex;align-items:center;gap:12px;margin-top:12px}.timeline input{flex:1;min-width:30px}output,table{font-variant-numeric:tabular-nums}
+input,select{font:inherit}
+button{font:inherit;padding:4px 10px;background:var(--bg);color:var(--text);border:1px solid var(--grid);border-radius:5px}
+table{width:100%;border-collapse:collapse}th,td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--grid)}th:first-child,td:first-child{text-align:left}
+@media(max-width:480px){main{padding:18px 10px}section{padding:10px}th,td{padding:5px 3px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><h1>走行の座標比較</h1><p id="message" role="status">AMCL再生のJSONLを選択してください。</p></div>
+<label id="file-picker">比較ログ <input id="files" type="file" accept=".jsonl" multiple></label></header>
+<section><div id="legend" class="controls" aria-label="表示する軌跡"></div>
+<div class="timeline"><label for="cursor">再生位置</label><input id="cursor" type="range" min="0" step=".05" value="0" disabled><output id="clock">—</output><button id="latest" type="button" hidden>最新</button></div></section>
+<section id="origins" hidden>
+<h2>地図上の試験原点</h2>
+<div class="controls">
+  <label>原点名 <input id="origin-name" maxlength="60" placeholder="例　3 mコース始点"></label>
+  <button id="save-origin" type="button" disabled>現在地を登録</button>
+  <label>登録済み <select id="origin-select"><option value="">選択してください</option></select></label>
+</div>
+<output id="origin-status" role="status"></output>
+</section>
+<section><h2 id="xy-heading">コース座標　X 前・Y 左</h2><label id="map-view" hidden><input id="map-fit" type="checkbox"> 地図全体を表示</label><canvas id="xy" aria-label="同じ縮尺で重ねた走行軌跡"></canvas></section>
+<section><h2>横位置の変化　始点を0 mm</h2><canvas id="cross" aria-label="時刻ごとの横位置"></canvas></section>
+<section><table><thead><tr><th>推定元</th><th>X (m)</th><th>Y (m)</th><th>方位 (°)</th></tr></thead><tbody id="values"></tbody></table></section>
+</main>
+<script type="application/json" id="example-data">null</script>
+<script type="application/json" id="example-map">null</script>
+<script>
+'use strict';
+const get = id => document.getElementById(id);
+const live = new URLSearchParams(location.search).get('live') === '1';
+const background = JSON.parse(get('example-map').textContent);
+const mapImage = background ? new Image() : null;
+if (mapImage) {
+  get('xy-heading').textContent = `コース座標　X 前・Y 左 · ${background.label}`;
+  get('map-view').hidden = false;
+  get('map-fit').addEventListener('change', draw);
+  mapImage.addEventListener('load', draw);
+  mapImage.src = background.image;
+}
+const colors = ['#60d7e1', '#ffc477', '#bdabff', '#9fdb83', '#ff9eb4'];
+let series = [], start = 0, duration = 0, following = live;
+let mapId = null, originPose = null, origins = [], originNotice = '';
+const targetOrigin = () => origins.find(origin => origin.name === get('origin-select').value);
+const originKey = () => `swerve-test-origins-v1:${mapId}`;
+function updateOriginControls() {
+  const name = get('origin-name').value.trim(), target = targetOrigin();
+  get('save-origin').disabled = !originPose || !name || origins.some(origin => origin.name === name);
+  const output = get('origin-status');
+  if (!mapId) {
+    output.textContent = '地図IDを指定してライブビューを起動すると原点を登録できます。';
+    return;
+  }
+  if (originNotice) {
+    output.textContent = originNotice;
+    return;
+  }
+  if (!originPose) {
+    output.textContent = '停止中のAMCL姿勢を待っています。';
+    return;
+  }
+  if (!target) {
+    output.textContent = '機体を床マークに合わせて登録するか、登録済み原点を選んでください。';
+    return;
+  }
+  const [x,y,yaw] = originPose, [tx,ty,tyaw] = target.pose;
+  const dx = tx-x, dy = ty-y, c = Math.cos(yaw), s = Math.sin(yaw);
+  const angle = Math.atan2(Math.sin(tyaw-yaw), Math.cos(tyaw-yaw))*180/Math.PI;
+  const signed = (value, digits) => (value > 0 ? '+' : '') + value.toFixed(digits);
+  output.textContent = `原点まで　前後 ${signed((c*dx+s*dy)*1000,1)} mm · 左右 ${signed((-s*dx+c*dy)*1000,1)} mm · 方位 ${signed(angle,2)}°（+は前・左・左回り）`;
+}
+function setOriginOptions(selected) {
+  get('origin-select').replaceChildren(new Option('選択してください',''),
+    ...origins.map(origin=>new Option(origin.name,origin.name)));
+  get('origin-select').value = selected ?? '';
+}
+function updateOrigins(data) {
+  if (mapId !== data.map_id) {
+    mapId = data.map_id;
+    origins = [];
+    originNotice = '';
+    if (mapId) {
+      try {
+        const stored = JSON.parse(localStorage.getItem(originKey()) ?? '[]');
+        if (Array.isArray(stored)) origins = stored.filter(o =>
+          typeof o?.name === 'string' && o.name && Array.isArray(o.pose)
+          && o.pose.length === 3 && o.pose.every(Number.isFinite));
+      } catch {
+        originNotice = 'ブラウザの原点データを読み込めません。';
+      }
+    }
+    setOriginOptions();
+  }
+  originPose = mapId ? data.origin_pose : null;
+  updateOriginControls();
+}
+function parseLog(text) {
+  const rows = text.trim().split('\n').filter(line => line.trim()).map(line => JSON.parse(line));
+  const vector = value => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
+  if (rows.length < 2 || rows.some((row,i) => !Number.isFinite(row.host_s) ||
+      !vector(row.amcl) || !vector(row.odom) || (i && row.host_s <= rows[i-1].host_s))) {
+    throw new Error('有効なAMCL再生ログが必要です。');
+  }
+  return rows;
+}
+function load(logs) {
+  const tracks = [{ label:'F405', points:logs[0].rows.map(row => [row.host_s,...row.odom]) }];
+  for (const log of logs) tracks.push({label:log.name,points:log.rows.map(row => [row.host_s,...row.amcl])});
+  const first = Math.max(...tracks.map(s => s.points[0][0]));
+  const last = Math.min(...tracks.map(s => s.points.at(-1)[0]));
+  if (!(last > first)) throw new Error('ログの時刻範囲が重なる必要があります。');
+  setTracks(tracks,first,last);
+  get('message').textContent=`${logs.length}件の再生ログ · コース座標`;
+  get('cursor').value=0;
+  draw();
+}
+function setTracks(tracks,first,last) {
+  const old=series, cursor=get('cursor'), selected=start+Number(cursor.value);
+  start=first;
+  duration=Math.max(.05,last-first);
+  series=tracks.map((s,i)=>({...s,color:colors[i%colors.length],
+    show:old.find(p=>p.label===s.label)?.show ?? true,
+    startY:(sample(s.points,start) || s.points.find(p=>p[0]>=start))?.[2] ?? 0}));
+  if (old.length!==series.length || old.some((s,i)=>s.label!==series[i]?.label)) {
+    get('legend').replaceChildren(...series.map(s => {
+    const label=document.createElement('label'), input=document.createElement('input');
+    input.type='checkbox';input.checked=s.show;label.style.color=s.color;
+    input.addEventListener('change',()=>{series.find(p=>p.label===s.label).show=input.checked;draw();});
+    label.append(input, ' ', s.label);return label;
+    }));
+  }
+  cursor.max=duration;
+  cursor.value=following?duration:Math.max(0,Math.min(duration,selected-start));
+  cursor.disabled=!series.some(s=>s.points.length>1);
+}
+function sample(points,t) {
+  if (!points.length || t<points[0][0]-1e-6 || t>points.at(-1)[0]+1e-6) return null;
+  let l=0,r=points.length-1;
+  while(l<r){const m=(l+r)>>1;if(points[m][0]<t)l=m+1;else r=m;}
+  const b=points[l], a=points[Math.max(0,l-1)];
+  if (Math.abs(t-b[0]) < 1e-6 || l===0) return b;
+  if (b[0]-a[0]>2) return null;
+  const f=(t-a[0])/(b[0]-a[0]), d=b[3]-a[3];
+  return [t,a[1]+f*(b[1]-a[1]),a[2]+f*(b[2]-a[2]),a[3]+f*Math.atan2(Math.sin(d),Math.cos(d))];
+}
+function selectedPose(series,t) {
+  return following ? series.points.at(-1) : sample(series.points,t);
+}
+function canvas(id) {
+  const el=get(id), ratio=window.devicePixelRatio||1, w=el.clientWidth,h=el.clientHeight;
+  el.width=Math.round(w*ratio);el.height=Math.round(h*ratio);
+  const ctx=el.getContext('2d');ctx.scale(ratio,ratio);ctx.font='12px system-ui';return {ctx,w,h};
+}
+function plot(id,t,xy) {
+  const {ctx,w,h}=canvas(id);
+  const project=(s,p)=>xy?[p[1],p[2]]:[p[0]-start,(p[2]-s.startY)*1000];
+  const all=series.flatMap(s=>s.points.filter(p=>p[0]>=start && p[0]<=start+duration).map(p=>project(s,p)));
+  const target = xy ? targetOrigin() : null;
+  if (target) all.push(target.pose.slice(0,2));
+  if (!all.length) return;
+  const showMap=xy && mapImage?.complete && mapImage.naturalWidth>0;
+  const xs=all.map(p=>p[0]),ys=all.map(p=>p[1]);
+  let x0=xy?Math.min(...xs)-.12:0,x1=xy?Math.max(...xs)+.12:duration;
+  let y0=Math.min(...ys),y1=Math.max(...ys);
+  const pad=xy?.12:Math.max(5,(y1-y0)*.12);y0-=pad;y1+=pad;
+  if(showMap && get('map-fit').checked){
+    x0=Math.min(x0,background.x);
+    x1=Math.max(x1,background.x+background.width);
+    y0=Math.min(y0,background.y);
+    y1=Math.max(y1,background.y+background.height);
+  } else if(showMap) {
+    x0-=.45;x1+=.45;y0-=1.65;y1+=.55;
+  }
+  const left=50,right=w-16,top=12,bottom=h-27;
+  if(xy){
+    const scale=Math.min((right-left)/(x1-x0),(bottom-top)/(y1-y0));
+    const mx=(x1+x0)/2,my=(y1+y0)/2;
+    x0=mx-(right-left)/scale/2;x1=2*mx-x0;y0=my-(bottom-top)/scale/2;y1=2*my-y0;
+  }
+  const canvasX=x=>left+(x-x0)/(x1-x0)*(right-left);
+  const canvasY=y=>bottom-(y-y0)/(y1-y0)*(bottom-top);
+  if(showMap){
+    const mapLeft=canvasX(background.x),mapTop=canvasY(background.y+background.height);
+    ctx.save();
+    ctx.beginPath();ctx.rect(left,top,right-left,bottom-top);ctx.clip();
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(mapImage,mapLeft,mapTop,canvasX(background.x+background.width)-mapLeft,canvasY(background.y)-mapTop);
+    ctx.restore();
+  }
+  ctx.fillStyle='#a1b3bc';ctx.strokeStyle='#2a3946';ctx.lineWidth=1;
+  for(let i=0;i<=5;i++){
+    const x=x0+(x1-x0)*i/5,y=y0+(y1-y0)*i/5;
+    ctx.beginPath();ctx.moveTo(canvasX(x),top);ctx.lineTo(canvasX(x),bottom);
+    ctx.moveTo(left,canvasY(y));ctx.lineTo(right,canvasY(y));ctx.stroke();
+    if(i<5) ctx.fillText(x.toFixed(xy?2:0)+(xy?' m':' s'),canvasX(x)-10,bottom+18);
+    ctx.fillText(y.toFixed(xy?2:0),4,canvasY(y)+4);
+  }
+  for(const s of series.filter(s=>s.show)){
+    ctx.strokeStyle=ctx.fillStyle=s.color;ctx.lineWidth=2;ctx.beginPath();
+    let last=null;
+    for(const p of s.points){
+      if(p[0]<start||p[0]>start+duration)continue;
+      const [x,y]=project(s,p),px=canvasX(x),py=canvasY(y);
+      if(last===null||p[0]-last>2)ctx.moveTo(px,py);else ctx.lineTo(px,py);
+      last=p[0];
+    }
+    ctx.stroke();
+    const p=selectedPose(s,t);if(!p)continue;
+    const [x,y]=project(s,p),px=canvasX(x),py=canvasY(y);
+    ctx.beginPath();ctx.arc(px,py,4,0,Math.PI*2);ctx.fill();
+    if(xy){ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px+19*Math.cos(p[3]),py-19*Math.sin(p[3]));ctx.stroke();}
+  }
+  if(showMap){
+    for(const reference of background.references ?? []){
+      const [x,y]=reference.point, px=canvasX(x), py=canvasY(y);
+      if(px<left || px>right || py<top || py>bottom)continue;
+      ctx.strokeStyle=ctx.fillStyle=reference.color;ctx.lineWidth=1;
+      ctx.strokeRect(px-3,py-3,6,6);
+      ctx.fillText(reference.label,px+9,py+reference.labelOffset);
+    }
+  }
+  if(target){
+    const [x,y,yaw]=target.pose, px=canvasX(x), py=canvasY(y);
+    ctx.strokeStyle=ctx.fillStyle='#ff9eb4';ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(px,py,6,0,Math.PI*2);
+    ctx.moveTo(px,py);ctx.lineTo(px+18*Math.cos(yaw),py-18*Math.sin(yaw));ctx.stroke();
+    ctx.fillText(target.name,px+9,py-9);
+  }
+}
+function draw(){
+  if(!series.length)return;
+  const elapsed=Number(get('cursor').value),t=start+elapsed;
+  get('clock').value=`${elapsed.toFixed(1)} s`;
+  plot('xy',t,true);plot('cross',t,false);
+  get('values').replaceChildren(...series.filter(s=>s.show).map(s=>{
+    const row=document.createElement('tr'),p=selectedPose(s,t);
+    const values=p?[p[1].toFixed(3),p[2].toFixed(3),(p[3]*180/Math.PI).toFixed(2)]:['—','—','—'];
+    const name=live && Number.isFinite(s.age_s)?`${s.label}（${s.age_s.toFixed(1)}秒前）`:s.label;
+    for(const v of [name,...values]){const td=document.createElement('td');td.textContent=v;row.append(td);}
+    return row;
+  }));
+}
+get('cursor').addEventListener('input',()=>{following=false;draw();});window.addEventListener('resize',draw);
+get('latest').addEventListener('click',()=>{following=true;get('cursor').value=duration;draw();});
+get('files').addEventListener('change',async event=>{
+  try{
+    const files=Array.from(event.target.files);
+    if(files.length)load(await Promise.all(files.map(async f=>({name:f.name,rows:parseLog(await f.text())}))));
+  }catch(error){get('message').textContent=error.message;}
+});
+const example=JSON.parse(get('example-data').textContent);
+if(example)load(example);
+if(live){
+  get('file-picker').hidden=true;
+  get('origins').hidden=false;
+  get('origin-name').addEventListener('input',()=>{originNotice='';updateOriginControls();});
+  get('origin-select').addEventListener('change',()=>{originNotice='';updateOriginControls();draw();});
+  get('save-origin').addEventListener('click',()=>{
+    const name = get('origin-name').value.trim();
+    if (!originPose || !name || origins.some(origin=>origin.name===name)) return;
+    const next = [...origins,{name,pose:originPose}];
+    try {
+      localStorage.setItem(originKey(),JSON.stringify(next));
+      origins = next;
+      get('origin-name').value = '';
+      setOriginOptions(name);
+    } catch {
+      originNotice = 'ブラウザに原点を保存できません。';
+    }
+    updateOriginControls();
+    draw();
+  });
+  get('latest').hidden=false;
+  async function refresh(){
+    try{
+      const response=await fetch('/state',{signal:AbortSignal.timeout(1500)});
+      if(!response.ok)throw new Error('受信エラー');
+      const data=await response.json();
+      updateOrigins(data);
+      const populated=data.tracks.filter(s=>s.points.length);
+      const first=populated.length?Math.min(...populated.map(s=>s.points[0][0])):0;
+      const last=populated.length?Math.max(...populated.map(s=>s.points.at(-1)[0])):0;
+      setTracks(data.tracks,first,last);
+      const status=s=>s.age_s===null?'待機':s.age_s>.5?'更新待ち':'受信中';
+      get('message').textContent=data.error || data.tracks.map(s=>`${s.label} ${status(s)}`).join(' · ');
+      draw();
+    }catch(error){originPose=null;updateOriginControls();get('message').textContent='ライブ接続待ち';}
+    setTimeout(refresh,250);
+  }
+  refresh();
+}
+</script>
+</body>
+</html>

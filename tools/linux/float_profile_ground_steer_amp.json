@@ -1,0 +1,68 @@
+{
+ "steps": [
+  {
+   "kind": "rest",
+   "seconds": 0.5
+  },
+  {
+   "kind": "steer",
+   "deg": 5,
+   "seconds": 2.5
+  },
+  {
+   "kind": "steer",
+   "deg": 0,
+   "seconds": 2.5
+  },
+  {
+   "kind": "steer",
+   "deg": -5,
+   "seconds": 2.5
+  },
+  {
+   "kind": "steer",
+   "deg": 0,
+   "seconds": 2.5
+  },
+  {
+   "kind": "steer",
+   "deg": 15,
+   "seconds": 2.5
+  },
+  {
+   "kind": "steer",
+   "deg": 0,
+   "seconds": 2.5
+  },
+  {
+   "kind": "steer",
+   "deg": -15,
+   "seconds": 2.5
+  },
+  {
+   "kind": "steer",
+   "deg": 0,
+   "seconds": 2.5
+  },
+  {
+   "kind": "steer",
+   "deg": 90,
+   "seconds": 2.5
+  },
+  {
+   "kind": "steer",
+   "deg": 0,
+   "seconds": 2.5
+  },
+  {
+   "kind": "steer",
+   "deg": -90,
+   "seconds": 2.5
+  },
+  {
+   "kind": "steer",
+   "deg": 0,
+   "seconds": 2.5
+  }
+ ]
+}

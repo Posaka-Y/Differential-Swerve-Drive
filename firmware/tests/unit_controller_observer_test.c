@@ -493,6 +493,64 @@ static void test_backcalculation_uses_shared_scale_residual(void)
                 0.0f, 0.0001f);
 }
 
+static void test_drive_onset_with_larger_integral(void)
+{
+    unit_controller_config_t config = test_config(0.0f);
+    config.drive_mode_integral_limit = 2400.0f;
+    config.drive_mode_kp = 0.0f;
+    config.drive_mode_ki = 0.0f;
+    config.drive_motion_threshold_rpm = 1.0f;
+    config.drive_onset_integral_clamp_current = 300.0f;
+    for (int direction = -1; direction <= 1; direction += 2) {
+        unit_controller_t controller;
+        unit_control_output_t output;
+        unit_measurement_t measurement = {0};
+        unit_controller_init(&controller, &config);
+        unit_controller_update(&controller, &measurement, 0.001f, &output);
+        controller.drive_mode_integral = direction * 2400.0f;
+        measurement.motor1_rpm = direction * 10.0f;
+        measurement.motor2_rpm = -direction * 10.0f;
+        unit_controller_update(&controller, &measurement, 0.001f, &output);
+        expect_near("onset removes stored drive charge",
+                    output.drive_mode_integral, direction * 300.0f, 0.001f);
+        expect_near("onset detected", output.drive_onset_active, 1.0f, 0.001f);
+        expect_near("onset leaves steering alone", output.steer_mode_integral, 0.0f, 0.001f);
+    }
+}
+
+static void test_drive_integral_override(void)
+{
+    const float overrides[] = {0.0f, -1.0f, NAN, INFINITY, 2400.0f, 8000.0f};
+    const float expected[] = {1200.0f, 1200.0f, 1200.0f, 1200.0f, 2400.0f, 4000.0f};
+    for (unsigned i = 0; i < sizeof(overrides) / sizeof(overrides[0]); ++i) {
+        for (int direction = -1; direction <= 1; direction += 2) {
+            unit_controller_config_t config = test_config(0.0f);
+            config.drive_mode_integral_limit = overrides[i];
+            config.drive_mode_kp = 0.0f;
+            config.drive_mode_ki = 1000.0f;
+            unit_controller_t controller;
+            unit_control_output_t output;
+            const unit_measurement_t measurement = {0};
+            unit_controller_init(&controller, &config);
+            unit_controller_set_target(&controller, direction * 136.0f, 0.0f);
+            for (unsigned tick = 0; tick < 2000; ++tick) {
+                unit_controller_update(&controller, &measurement, 0.001f, &output);
+            }
+            expect_near("drive independent integral clamp",
+                        fabsf(output.drive_mode_integral), expected[i], 0.01f);
+            expect_near("steer limit unchanged", controller.config.mode_integral_limit,
+                        1200.0f, 0.001f);
+            expect_near("steer integral untouched", output.steer_mode_integral, 0.0f, 0.001f);
+            if (fabsf((float)output.motor1_current) > 4000.01f ||
+                fabsf((float)output.motor2_current) > 4000.01f) {
+                failures++;
+            }
+            unit_controller_reset(&controller);
+            expect_near("reset drive charge", controller.drive_mode_integral, 0.0f, 0.001f);
+        }
+    }
+}
+
 int main(void)
 {
     test_first_sample_seeds_absolute_angle();
@@ -505,6 +563,8 @@ int main(void)
     test_braking_kp_multiplier_only_applies_while_braking();
     test_continuous_gain_schedule_interpolation();
     test_backcalculation_uses_shared_scale_residual();
+    test_drive_integral_override();
+    test_drive_onset_with_larger_integral();
 
     if (failures != 0) {
         fprintf(stderr, "unit_controller_observer_test: %d failure(s)\n",

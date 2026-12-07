@@ -1,4 +1,5 @@
 #include "control/unit_controller.h"
+#include <float.h>
 
 enum {
     /* Per-motor gear train 40:55:60:15. Drive path goes through both stages:
@@ -196,6 +197,7 @@ void unit_controller_init(unit_controller_t *controller,
     controller->config.drive_mode_backcalc_gain =
         config->drive_mode_backcalc_gain;
     controller->config.mode_integral_limit = config->mode_integral_limit;
+    controller->config.drive_mode_integral_limit = config->drive_mode_integral_limit;
     controller->config.mode_rpm_filter_tau_s = config->mode_rpm_filter_tau_s;
     controller->config.steer_schedule_filter_tau_s =
         config->steer_schedule_filter_tau_s;
@@ -221,6 +223,15 @@ void unit_controller_init(unit_controller_t *controller,
         config->drive_motion_threshold_rpm;
     controller->config.drive_onset_integral_clamp_current =
         config->drive_onset_integral_clamp_current;
+    controller->config.drive_coulomb_ff_current = config->drive_coulomb_ff_current;
+    controller->config.drive_coulomb_ff_softsign_mode_rpm =
+        config->drive_coulomb_ff_softsign_mode_rpm;
+    controller->config.drive_viscous_ff_current_per_mode_rpm =
+        config->drive_viscous_ff_current_per_mode_rpm;
+    controller->config.drive_accel_ff_current_per_mode_rpm_per_s =
+        config->drive_accel_ff_current_per_mode_rpm_per_s;
+    controller->config.drive_stuck_ki_multiplier =
+        config->drive_stuck_ki_multiplier;
     controller->target.target_wheel_rpm = 0.0f;
     controller->target.target_steer_deg = 0.0f;
     controller->target.steer_rate_ff_rpm = 0.0f;
@@ -322,6 +333,7 @@ void unit_controller_reset(unit_controller_t *controller)
     controller->combined_saturated = 0U;
     controller->drive_was_in_motion = 0U;
     controller->drive_onset_count = 0U;
+    controller->drive_mode_target_previous = 0.0f;
 }
 
 void unit_controller_update(unit_controller_t *controller,
@@ -542,7 +554,7 @@ void unit_controller_update(unit_controller_t *controller,
     /* Onset clamp: the instant the drive mode transitions stuck->moving
      * (rising edge), clamp the drive integral magnitude down before this
      * cycle's drive PI runs, so the breakaway charge (built up while stuck,
-     * up to mode_integral_limit) cannot release as a full torque kick. Sign
+     * up to the drive integral limit) cannot release as a full torque kick. Sign
      * is preserved; steer integral is untouched. Zero clamp value disables. */
     if (drive_in_motion && !controller->drive_was_in_motion &&
         controller->config.drive_onset_integral_clamp_current > 0.0f) {
@@ -637,11 +649,25 @@ void unit_controller_update(unit_controller_t *controller,
         output->steer_mode_current += steer_mode_target > 0.0f
             ? friction_ff : -friction_ff;
     }
+    const float drive_integral_limit =
+        controller->config.drive_mode_integral_limit > 0.0f &&
+        controller->config.drive_mode_integral_limit <= FLT_MAX
+        ? clampf(controller->config.drive_mode_integral_limit, 0.0f,
+                 controller->config.current_limit)
+        : controller->config.mode_integral_limit;
+    output->drive_stuck_boost_active =
+        controller->config.drive_stuck_ki_multiplier > 1.0f &&
+        !drive_in_motion &&
+        absf(drive_mode_target) > controller->config.drive_motion_threshold_rpm;
+    const float drive_ki = output->drive_stuck_boost_active
+        ? controller->config.drive_mode_ki *
+          controller->config.drive_stuck_ki_multiplier
+        : controller->config.drive_mode_ki;
     output->drive_mode_current = pi_update_mode(
         drive_mode_target, controller->drive_mode_filtered_rpm,
-        controller->config.drive_mode_kp, controller->config.drive_mode_ki,
+        controller->config.drive_mode_kp, drive_ki,
         dt_s, controller->config.current_limit,
-        controller->config.mode_integral_limit,
+        drive_integral_limit,
         controller->combined_saturated,
         controller->config.drive_integral_floor_current, drive_in_motion,
         &controller->drive_mode_integral);
@@ -653,6 +679,29 @@ void unit_controller_update(unit_controller_t *controller,
             controller->drive_mode_filtered_rpm >= 0.0f ? 1.0f : -1.0f;
         output->drive_mode_current +=
             ff_sign * controller->config.drive_kinetic_ff_current;
+    }
+    /* Target-driven drive feedforward (see config). */
+    {
+        const float w0 = controller->config.drive_coulomb_ff_softsign_mode_rpm;
+        float softsign = 0.0f;
+        if (w0 > 0.0f) {
+            softsign = drive_mode_target / (absf(drive_mode_target) + w0);
+        } else if (drive_mode_target > 0.0f) {
+            softsign = 1.0f;
+        } else if (drive_mode_target < 0.0f) {
+            softsign = -1.0f;
+        }
+        const float target_accel = dt_s > 0.0f
+            ? (drive_mode_target - controller->drive_mode_target_previous) / dt_s
+            : 0.0f;
+        controller->drive_mode_target_previous = drive_mode_target;
+        output->drive_ff_current =
+            controller->config.drive_coulomb_ff_current * softsign +
+            controller->config.drive_viscous_ff_current_per_mode_rpm *
+                drive_mode_target +
+            controller->config.drive_accel_ff_current_per_mode_rpm_per_s *
+                target_accel;
+        output->drive_mode_current += output->drive_ff_current;
     }
 
     output->steer_mode_current_unsaturated = output->steer_mode_current;
@@ -696,8 +745,8 @@ void unit_controller_update(unit_controller_t *controller,
             controller->drive_mode_integral +
             controller->config.drive_mode_backcalc_gain *
             drive_saturation_residual * dt_s,
-            -controller->config.mode_integral_limit,
-            controller->config.mode_integral_limit);
+            -drive_integral_limit,
+            drive_integral_limit);
     }
     output->steer_backcalc_correction =
         controller->steer_mode_integral - previous_steer_integral;

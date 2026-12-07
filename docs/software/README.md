@@ -1,10 +1,13 @@
 # ソフトウェア設計ガイド
 
+2026-11-06: [バッテリー監視の実装・USB仕様](../communication/BATTERY_MONITOR_V1.md)。dev.4書込み確認、0x45実測あり・0x44未応答、未校正。
+
+
 端末を移して開発を続ける場合は[mini PC引継ぎ](MINIPC_FIRMWARE_HANDOFF.md)。検証済みHEX/BINは`firmware/releases/CURRENT.json`、個体Flash/生ログはGit外に保持する。
 
-Teensyの最初のUSB/CAN統合は[出力禁止モニター](../communication/TEENSY_USB_MONITOR_V1.md)。実機benchは駆動CAN3・ODOM CAN2、モーター電源LOW固定。USB入力診断と本番の走行許可を区別する。
+旧Teensyの最初のUSB/CAN統合は[出力禁止モニター](../communication/TEENSY_USB_MONITOR_V1.md)。実機benchは駆動CAN3・ODOM CAN2、モーター電源LOW固定。USB入力診断と本番の走行許可を区別する。
 
-2026-11-04: DualSenseはmini PC→USBシリアル→Teensyを今回の操作経路に採用。[USB通信実装案](../communication/MINIPC_USB_CONTROL_V1.md)。ESP32経由の旧記録と区別する。
+旧構成（2026-11-04）: DualSenseはmini PC→USBシリアル→Teensyを今回の操作経路に採用。[USB通信実装案](../communication/MINIPC_USB_CONTROL_V1.md)。ESP32経由の旧記録と区別する。
 
 差動ステア3輪ロボットの、操作・通信・シミュレーション・ファームウェア管理の入口です。
 
@@ -29,6 +32,12 @@ Teensyの最初のUSB/CAN統合は[出力禁止モニター](../communication/TE
 | 機構の比率と回転方向 | [運動学](../control/KINEMATICS_AND_RPM.md) |
 
 ## 現在の到達点
+
+2026-11-24 現在、mini PC は USB CDC で STM32G474 の中央V2に接続する。自動直動試験には [auto_straight.py](../../tools/linux/auto_straight.py) を使う。AMCL は F405 オドメトリとの比較用に記録し、走行指令には使わない。[自己位置推定の評価](LOCALIZATION_FRAMEWORK.md)
+
+DualSenseの手動RCは同じ中央V2のUSB経由で走行し、F405のヨー角・ヨー角速度を方位保持と旋回補正に使う。手動の車輪指令は当面600 rpmを上限とし、600 rpm中継版はビルド済み・書込み待ち。[中央V2の手動運転](../communication/CANABLE_RC_V2_BENCH.md#中央v2のdualsense手動運転)
+
+### 旧構成・過去の実装記録
 
 Isaac Sim向けの実機同定ログは[駆動ログ仕様](../communication/DRIVE_IDENT_DATASET_V1.md)。参照・電流指令・実測・encoderを200Hzで同時snapshotし、SI CSV/単位辞書/有効性/時刻とFW・設定hashを一組で保存する。raw/個体データは`.local/firmware/datasets/`、公開用仕様・codecとは分離する。
 
@@ -57,3 +66,8 @@ Sim-to-Realでは同じ制御core・通信codec・状態機械を使い、時計
 - 検討票: 決定前の論点。正本と矛盾する場合は正本を優先。
 
 スマホでの監視・作業指示と受入試験は[スマホ運用の機能要件書](MOBILE_ROBOT_OPERATIONS_REQUIREMENTS.md)を参照してください。
+
+- [試験コース用 自己位置推定フレームワーク](LOCALIZATION_FRAMEWORK.md): ROS 2ノード（純Python core）、ODOM＋LiDARの既知壁によるEKF、実機・bag・Isaac Simで共通。mini PC制御のROS 2移行方針も§15に記載。シャドー用の初版を実装し、合成・ROS 2ノードを検証済み。
+- [CANable暫定手動運転](../communication/CANABLE_RC_V2_BENCH.md): 独立RC bench、既存v2軌道/COMMITと共通core。中央電源/ODOMなし、実機到達点はfirmware/PROGRESS参照。
+
+- [機体とセンサーのTF引継ぎ](ROBOT_TF_REFERENCE.md)で、既存URDF、機体中心、地図・ODOM、LiDAR・IMUの取付TFを照合する。

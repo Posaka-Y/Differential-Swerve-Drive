@@ -47,8 +47,15 @@ tmp/
 
 # Local-only files (device calibration/deployments, secrets, drafts, workbench runs)
 .local/
+.local/firmware/
 .ai/
 .ruff_cache/
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+central_firmware/.pio/
 
 # Raw CAD working files (managed in Fusion; release STEP alongside exports/urdf/)
 cad/
@@ -64,3 +71,4 @@ experiments/2026-11-19_swing/config/start-*.json
 experiments/2026-11-19_swing/config/*zero*.json
 experiments/2026-11-19_swing/published/can/
 output/firmware/
+outputs/

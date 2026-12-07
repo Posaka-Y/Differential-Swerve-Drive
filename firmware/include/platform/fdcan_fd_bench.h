@@ -32,6 +32,9 @@ typedef struct {
 bool fdcan_init(fdcan_bus_t bus, fdcan_mode_t mode);
 /* Output-disabled protocol monitor: accept own trajectory, COMMIT and ESTOP. */
 bool fdcan_filter_central_unit(uint8_t unit_id);
+/* RC bench: only this unit's IDs reach the 3-deep RX FIFO0 (others are dropped
+ * in hardware). 0x010, 0x021, 0x230+u, 0x410+u, 0x430+u, 0x680+u, 0x6A0+u. */
+bool fdcan_filter_rc_unit(uint8_t unit_id);
 
 /* Queues one frame. Returns false if the 3-slot TX FIFO is full. */
 bool fdcan_send(fdcan_bus_t bus, const fdcan_frame_t *frame);

@@ -57,6 +57,7 @@ Teensy 4.1 (中央制御・協調制御・安全I/O)
 
 - **給電:** 中央の 24V→5V 降圧から 4 線ハーネス（`COMM_A / COMM_B / +5V / GND`）で分配し、各基板上で 3.3V を生成。
 - **上半身:** アーム機構 + 30 mm EDF ボール吸着（24V ベンチで吸着・40,000 rpm 到達を確認済み）。
+- **直近試験時のODOM接続:** 実機の直近試験ではODOMをCAN2に接続（通常設計はCAN1）。[mini PC引継ぎ](docs/software/MINIPC_FIRMWARE_HANDOFF.md)で現在の構成を確認する。
 - **確定事項の正本:** [`docs/ARCHITECTURE_DECISIONS.md`](docs/ARCHITECTURE_DECISIONS.md)
 
 ---
@@ -119,3 +120,7 @@ cmake -S central_firmware -B central_firmware/build -DCENTRAL_BUILD_TESTS=ON
 cmake --build central_firmware/build
 ctest --test-dir central_firmware/build --output-on-failure
 ```
+
+## 開発時のファイル管理
+
+保存先・命名・mini PCの個体データ・公開手順は[ファイル管理ルール](docs/FILE_MANAGEMENT.md)。公開前は[チェックリスト](docs/checklists/PUBLIC_RELEASE_CHECKLIST.md)を使います。

@@ -56,6 +56,10 @@ typedef struct {
      * still defeat static friction) but below current_limit, so the charge
      * stored while stuck cannot release as a full-limit torque jump. */
     float mode_integral_limit;
+    /* Drive-only override [current raw]. Positive values are capped at
+     * current_limit; zero/negative/non-finite values use mode_integral_limit.
+     * The legacy shared limit continues to govern steering. */
+    float drive_mode_integral_limit;
 
     /* First-order low-pass applied to the measured mode rpm before the PI. */
     float mode_rpm_filter_tau_s;
@@ -112,6 +116,25 @@ typedef struct {
      * cannot release as a full torque kick. Zero disables (default,
      * unchanged behavior). */
     float drive_onset_integral_clamp_current;
+
+    /* Drive-mode feedforward (2026-11-16, docs/control/UNIT_ROBUST_REDUNDANT_CONTROL.md
+     * section 2.3). Added after the drive PI, before the shared current scale:
+     *   ff = Kc*softsign(t) + Kv*t + Ka*dt/dt,  softsign(t)=t/(|t|+w0)
+     * with t = ramped drive-mode target [motor-output rpm]. Driven by the
+     * *target*, not the measurement, so a stuck wheel gets breakaway current
+     * immediately instead of waiting for the integral; softsign removes it
+     * continuously as the target approaches zero (no chatter at standstill).
+     * All zero (default) reproduces the previous controller exactly. */
+    float drive_coulomb_ff_current;
+    float drive_coulomb_ff_softsign_mode_rpm;
+    float drive_viscous_ff_current_per_mode_rpm;
+    float drive_accel_ff_current_per_mode_rpm_per_s;
+    /* Stuck boost: while |drive target| > drive_motion_threshold_rpm but the
+     * wheel is not moving (static friction), the drive Ki is multiplied by
+     * this so breakaway current builds in ~0.1-0.3s instead of seconds. It
+     * hardly acts on a free wheel (breaks away immediately), so it does not
+     * add overshoot there. <=1 disables (default). */
+    float drive_stuck_ki_multiplier;
 } unit_controller_config_t;
 
 typedef struct {
@@ -154,6 +177,9 @@ typedef struct {
     float steer_mode_current;
     float steer_accel_ff_current;
     float drive_mode_current;
+    /* Drive feedforward included in drive_mode_current (before current scale). */
+    float drive_ff_current;
+    uint8_t drive_stuck_boost_active;
     /* P0 high-speed-control telemetry.  "unsaturated" is the complete mode
      * demand after PI and feedforward but before the shared per-motor current
     * scale; "applied" is the mode demand after that scale. */
@@ -205,6 +231,8 @@ typedef struct {
      * rising edge for drive_onset_integral_clamp_current. */
     uint8_t drive_was_in_motion;
     uint32_t drive_onset_count;
+    /* Previous ramped drive-mode target, for the acceleration feedforward. */
+    float drive_mode_target_previous;
 } unit_controller_t;
 
 void unit_controller_init(unit_controller_t *controller,

@@ -265,11 +265,11 @@ add_custom_command(TARGET drive_jog_g474.elf POST_BUILD
  COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:drive_jog_g474.elf>)
 
 # Existing 2026-07-31 controller and unchanged shared defaults on FD carrier.
-set(CLOSED_SOURCES src/drive_closed_main.c src/protocol/drive_ident.c src/control/drive_closed.c src/control/motion_profile.c src/control/unit_controller.c src/config/unit_control_defaults.c src/protocol/drive_v2.c src/protocol/sensor_codec.c src/config/steer_calibration.c src/platform/calibration_flash.c src/platform/drive_jig_boot.c src/platform/amt22.c src/platform/fdcan_fd_bench.c src/platform/clock.c src/platform/gpio.c src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s)
+set(CLOSED_SOURCES src/config/jig_save.c src/config/jig_zero.c src/drive_closed_main.c src/protocol/drive_ident.c src/control/drive_closed.c src/control/motion_profile.c src/control/unit_controller.c src/config/unit_control_defaults.c src/protocol/drive_v2.c src/protocol/sensor_codec.c src/config/steer_calibration.c src/platform/calibration_flash.c src/platform/drive_jig_boot.c src/platform/amt22.c src/platform/fdcan_fd_bench.c src/platform/clock.c src/platform/gpio.c src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s)
 add_executable(drive_closed_g474.elf ${CLOSED_SOURCES})
 set_target_properties(drive_closed_g474.elf PROPERTIES OUTPUT_NAME drive_closed_g474 SUFFIX .elf)
 target_include_directories(drive_closed_g474.elf PRIVATE include)
-set(CLOSED_FIRMWARE_VERSION "0.3.0-dev.3")
+set(CLOSED_FIRMWARE_VERSION "0.3.0-dev.4")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/drive_closed_version.txt" "${CLOSED_FIRMWARE_VERSION}\n")
 set(CLOSED_INPUT "drive-closed/${CLOSED_FIRMWARE_VERSION};drive-closed/1;${MCU_FLAGS}")
 file(GLOB_RECURSE CLOSED_HEADERS CONFIGURE_DEPENDS include/*.h)
@@ -444,7 +444,7 @@ add_custom_command(TARGET odom_swing_f405.elf POST_BUILD
 # LED status v1 bench, separate from the preserved diagnostics.
 add_executable(led_status_f303.elf src/led_f303/status_main.c src/led_f303/led_status.c src/platform/led_f303.c src/led_f303/startup.s)
 target_include_directories(led_status_f303.elf PRIVATE include)
-set(LED_FIRMWARE_VERSION "0.1.0-dev.3")
+set(LED_FIRMWARE_VERSION "0.1.0-dev.4")
 set(LED_BUILD_INPUT "led-bench/1;${LED_FIRMWARE_VERSION};profile2;${MCU_FLAGS}")
 foreach(LED_SOURCE src/led_f303/status_main.c src/led_f303/led_status.c src/platform/led_f303.c src/led_f303/startup.s include/led_status.h include/platform/led_f303.h linker/STM32F303K8_DIAG.ld)
     file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${LED_SOURCE}" LED_SOURCE_HASH)
@@ -519,3 +519,33 @@ add_library(upper_homing_f405 STATIC EXCLUDE_FROM_ALL
     upper_body/arm_homing.c upper_body/home_drive.c upper_body/arm_path.c)
 target_include_directories(upper_homing_f405 PUBLIC upper_body)
 target_compile_options(upper_homing_f405 PRIVATE ${MCU_FLAGS} -Os -Wall -Wextra -Werror)
+
+# CANable manual RC adapter: existing v2 trajectories/COMMIT, separate image.
+set(RC_SOURCES ${CLOSED_SOURCES} src/control/drive_rc.c)
+add_executable(drive_rc_g474.elf ${RC_SOURCES})
+set_target_properties(drive_rc_g474.elf PROPERTIES OUTPUT_NAME drive_rc_g474 SUFFIX .elf)
+target_include_directories(drive_rc_g474.elf PRIVATE include)
+set(RC_FIRMWARE_VERSION "0.1.0-dev.14")
+set(RC_BUILD_INPUT "drive-rc/1;${RC_FIRMWARE_VERSION};${MCU_FLAGS}")
+foreach(RC_SOURCE ${RC_SOURCES} ${CLOSED_HEADERS} linker/STM32G474RE_JIG.ld)
+    if(IS_ABSOLUTE "${RC_SOURCE}")
+        file(SHA256 "${RC_SOURCE}" RC_HASH)
+    else()
+        file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${RC_SOURCE}" RC_HASH)
+    endif()
+    string(APPEND RC_BUILD_INPUT ";${RC_HASH}")
+endforeach()
+file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/include/control/drive_rc.h" RC_HASH)
+string(APPEND RC_BUILD_INPUT ";${RC_HASH}")
+string(SHA256 RC_BUILD_HASH "${RC_BUILD_INPUT}")
+string(SUBSTRING "${RC_BUILD_HASH}" 0 8 RC_BUILD_TAG)
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/drive_rc_build_id.txt" "${RC_BUILD_HASH}\n")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/drive_rc_version.txt" "${RC_FIRMWARE_VERSION}\n")
+target_compile_definitions(drive_rc_g474.elf PRIVATE STM32G474xx NUCLEO_G474RE DRIVE_JOG_BENCH DRIVE_CLOSED_BENCH DRIVE_RC_VARIANT DRIVE_BUILD_TAG=0x${RC_BUILD_TAG}U)
+target_compile_options(drive_rc_g474.elf PRIVATE ${MCU_FLAGS} -Wall -Wextra -Wpedantic -Og -g3 -ffunction-sections -fdata-sections)
+target_link_options(drive_rc_g474.elf PRIVATE ${MCU_FLAGS} -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32G474RE_JIG.ld -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/drive_rc_g474.map)
+target_link_libraries(drive_rc_g474.elf PRIVATE m c gcc)
+add_custom_command(TARGET drive_rc_g474.elf POST_BUILD
+ COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:drive_rc_g474.elf> drive_rc_g474.hex
+ COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:drive_rc_g474.elf> drive_rc_g474.bin
+ COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:drive_rc_g474.elf>)

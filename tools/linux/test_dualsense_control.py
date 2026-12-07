@@ -42,6 +42,21 @@ class MapperSafetyTest(unittest.TestCase):
         self.mapper = DualSenseMapper(config)
         self.mapper.set_connected(True, device_path="test", device_name="DualSense")
 
+    def test_dpad_does_not_change_neutral_and_clears_on_disconnect(self):
+        self.mapper.update_axis(ecodes.ABS_HAT0Y, -1, -1, 1)
+        state = self.mapper.snapshot()
+        self.assertEqual(state.dpad_y, -1)
+        self.assertTrue(state.neutral)
+        self.mapper.update_axis(ecodes.ABS_HAT0Y, 1, -1, 1)
+        self.assertEqual(self.mapper.snapshot().dpad_y, 1)
+        self.mapper.update_axis(ecodes.ABS_HAT0X, 1, -1, 1)
+        state = self.mapper.snapshot()
+        self.assertEqual(state.dpad_x, 1)
+        self.assertTrue(state.neutral)
+        self.mapper.set_connected(False)
+        self.assertEqual(self.mapper.snapshot().dpad_y, 0)
+        self.assertEqual(self.mapper.snapshot().dpad_x, 0)
+
     def test_sticks_cannot_command_without_deadman(self):
         self.mapper.update_axis(ecodes.ABS_Y, 0)
         self.mapper.update_axis(ecodes.ABS_X, 255)
@@ -82,6 +97,34 @@ class MapperSafetyTest(unittest.TestCase):
         self.assertFalse(state.deadman)
         self.assertEqual((state.left_x, state.left_y), (0.0, 0.0))
         self.assertEqual((state.vx_mps, state.vy_mps, state.omega_rad_s), (0.0, 0.0, 0.0))
+
+    def test_circle_and_options_are_independent_button_states(self):
+        self.mapper.update_button(ecodes.BTN_EAST, True)
+        self.mapper.update_button(ecodes.BTN_START, True)
+        state = self.mapper.snapshot()
+        self.assertTrue(state.circle)
+        self.assertTrue(state.options)
+        self.mapper.set_connected(False)
+        self.assertFalse(self.mapper.snapshot().circle)
+        self.assertFalse(self.mapper.snapshot().neutral)
+
+    def test_r1_release_cannot_fake_neutral(self):
+        self.assertTrue(self.mapper.snapshot().neutral)
+        for axis in (ecodes.ABS_X, ecodes.ABS_Y, ecodes.ABS_RX):
+            with self.subTest(axis=axis):
+                self.mapper.update_axis(axis, 0)
+                state = self.mapper.snapshot()
+                self.assertFalse(state.neutral)
+                self.assertEqual(state.vx_mps, 0.0)
+                self.mapper.update_axis(axis, 128)
+
+    def test_zero_speed_scale_cannot_fake_neutral(self):
+        mapper = DualSenseMapper(ControlConfig(minimum_speed_scale=0.0))
+        mapper.set_connected(True)
+        mapper.update_axis(ecodes.ABS_Y, 0)
+        mapper.update_button(ecodes.BTN_TR, True)
+        self.assertEqual(mapper.snapshot().vx_mps, 0.0)
+        self.assertFalse(mapper.snapshot().neutral)
 
 
 if __name__ == "__main__":

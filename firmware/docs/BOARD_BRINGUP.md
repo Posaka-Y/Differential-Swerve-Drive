@@ -197,3 +197,14 @@ BOOT0の既定状態、NRSTのプルアップと容量、電源デカップリ�
 
 「書き込み成功」というCLI表示だけで完了とせず、GPIO、SRAMマーカ、通信応答など、
 ターゲットCPU側の観測結果で実行を確認する。
+
+## ID1のジグ原点確認・保存（mini PC）
+
+既設の中央V2とID1のRC dev.13（build `4b498a81`）向け。ST-LINKをID1へ接続し、原点ジグを装着する。駆動24Vを物理的に切り、制御電源と中央V2のUSBは接続しておく。
+
+```sh
+.venv/bin/python tools/linux/id1_jig_zero.py         # 原点差の読取り
+.venv/bin/python tools/linux/id1_jig_zero.py --save  # ジグと24V OFF確認後に保存
+```
+
+保存時は中央の励磁OFF、対象のDIP・ビルド、角度の安定、FlashレコードとRAMの一致を確認する。現在の原点との差が1カウント以内なら追記を省略する。差があれば全Flash退避後に空き枠へ1件追記し、全Flash読戻し、再起動後のSWDとCANで照合する。ログと退避は `.local/firmware/` に作成される。

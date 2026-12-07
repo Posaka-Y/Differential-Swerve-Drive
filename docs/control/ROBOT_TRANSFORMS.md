@@ -21,7 +21,6 @@ LiDARはこのURDFでは車体メッシュに含まれる。11月28日のCAD抽�
 11月28日版のUSDでは、Hokuyoの光学窓・筐体背面から照合したスキャン正面はCADの−Yを向く。実機で使う「LiDAR正面＝走行座標の+X」に合わせるため、Isaac Simのキーボード操作は走行指令をCADの−90°へ変換する。
 
 ## 2026-10-28版の記録
-
 対象は2026-10-28出力の全体URDFと、移設後の北陽電機 UTM-30LX。[LiDARのROS 2接続手順](../software/HOKUYO_LIDAR_SETUP.md)ではスキャン配信の `frame_id` は `laser`。
 
 ## 機体中心とLiDAR
@@ -806,3 +805,9 @@ $$T^{0}_{19} = T^{0}_{3}(q_{3}) \cdot T^{3}_{19}(q_{19})\quad (L_0 \to L_{19}: \
 $$T^{0}_{20} = T^{0}_{3}(q_{3}) \cdot T^{3}_{20}(q_{20})\quad (L_0 \to L_{20}: \text{main_bevel_1_link_3})$$
 
 $$T^{0}_{21} = T^{0}_{3}(q_{3}) \cdot T^{3}_{21}(q_{21})\quad (L_0 \to L_{21}: \text{main_bevel_2_link})$$
+
+## mini PC用のホイール平面位置TF（2026-12-03）
+
+ROS 2ワークスペースで `colcon build --packages-select swerve_localization` 後に `source install/setup.bash`、`ros2 launch swerve_localization wheel_positions.launch.py` で配信する。確認例は `ros2 run tf2_ros tf2_echo base_link odom_wheel_j6_xy`。既存のLiDAR取付TFと併用できる。
+
+親は機体中心の `base_link`（走行方向+X、左+Y）。子は車体XY面への投影点で、Z=0、姿勢は親と同じ。駆動輪は操舵軸位置で、11月29日CADの3軸中心基準XYを (−CAD Y, CAD X) に変換。前右・前左・後ろの順に (0.134986, −0.233802)、(0.134985, 0.233803)、(−0.269972, 0.000001) m。受動輪は ODOMETRY_GEOMETRY.md の機体設計寸法を使用し、J4 (0.200, 0)、J5 (0.193, −0.080)、J6 (0.193, +0.080) m。車軸高さと走行時の舵角はこの平面位置TFの対象外。

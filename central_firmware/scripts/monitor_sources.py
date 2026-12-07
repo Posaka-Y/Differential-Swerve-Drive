@@ -6,6 +6,10 @@ root = Path(env.subst("$PROJECT_DIR")).parent
 sources = [
     "central_firmware/bringup/usb_monitor_main.cpp",
     "central_firmware/include/protocol/monitor_codec.h",
+    "central_firmware/include/control/coil_bench.h",
+    "central_firmware/include/control/jig_calibration.h",
+    "central_firmware/include/control/fault_input.h",
+    "central_firmware/include/control/led_safety_link.h",
     "central_firmware/scripts/monitor_sources.py",
     "central_firmware/platformio.ini",
     "firmware/src/protocol/sensor_codec.c",

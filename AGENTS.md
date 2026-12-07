@@ -2,6 +2,13 @@
 
 差動ステアユニット3基の移動機構。M3508+C620(ユニットあたり2組)、AMT222A-V、STM32G474自作基板、中央Teensy 4.1、mini PC GUIで構成する。
 
+## ファイル管理と作業端末
+
+- 新規作成・更新は `docs/FILE_MANAGEMENT.md` に従う。公開前は `docs/checklists/PUBLIC_RELEASE_CHECKLIST.md` を使用する。
+- ロボット搭載mini PCでの作業では、DualSense入力・GUI・USB CDC・実機ログを扱う端末として認識する。実機状態は引継ぎと読戻しで確認し、Git上のソースだけから書込み済みと推定しない。
+- 個体ログ/設定/原点/Flash退避は `.local/`、一時作業は `tmp/`、新規生成物は `output/`。公開用ソース・正本仕様と混在させない。
+- 各セッションの開始時に上記規約を読み、終了時に追加ファイルと公開対象を確認する。
+
 ## セッション開始時に必ず読むもの
 
 端末を切り替える場合は`docs/software/MINIPC_FIRMWARE_HANDOFF.md`も参照。実機版は`firmware/releases/CURRENT.json`、個体原点/退避FlashはGit外。旧generic flash scriptを対象未確認で使わない。
@@ -38,6 +45,7 @@
 - 設計判断が確定したら `docs/ARCHITECTURE_DECISIONS.md` の確定事項テーブルへ日付付きで追記する。
 - **セッション終了時(またはキリの良い区切り)に `PROGRESS.md` へ「やったこと・現在の状態・次の作業」を追記する。** ファーム作業は `firmware/PROGRESS.md` 側に書く。
 - 開発の経緯を後で記事にできるよう、節目の進捗に「何に困ったか・何を試したか・なぜその案を選んだか・どこまで確かめたか」を短く残す。代表的な写真・動画・比較図・ログがあれば、試験条件や版と一緒に参照先を添える。
+- 作業がキリの良いところまで進んだら、進捗記録と関連変更をまとめてコミットし、作業ブランチを `origin` にプッシュする。完了時にブランチ名とコミットIDを共有する。
 - docsの正本は `docs/electrical/`、`docs/communication/` 等の階層側。ルート直下の `DIFFERENTIAL_STEER_CARRIER_BOARD_REQUIREMENTS.md` 等は旧版メモ(冒頭に注記あり)。
 - ネット名・信号名の命名規則は `docs/communication/COMMUNICATION_NAMING_AND_IDS.md` に従う(COMM_A/B抽象名、`_N`はLow active等)。
 - 部品を変更する場合はデータシートを確認してから要件書を更新する(推測で書かない)。
