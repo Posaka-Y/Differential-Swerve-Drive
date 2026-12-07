@@ -206,6 +206,7 @@ class PoseFeedback:
         self.prev_xy = (px, py)
         steer = _clamp(-self.cfg['cross_kp_deg_per_m'] * cross - self.cross_integral_deg, self.cfg['max_steer_deg'])
         yaw_comp = _clamp(-yaw_error, self.cfg['max_steer_deg'])
+        total_steer = _clamp(steer + yaw_comp, self.cfg['max_steer_deg'])
         fb_remaining = None
         if seg['end'] is not None:
             fb_remaining = ux * (seg['end'][0] - px) + uy * (seg['end'][1] - py)
@@ -214,10 +215,11 @@ class PoseFeedback:
         self.last = dict(cross_mm=round(cross * 1000, 2), yaw_error_deg=round(yaw_error, 3),
                          integral_deg=round(self.cross_integral_deg, 3),
                          steer_deg=round(steer, 3), yaw_comp_deg=round(yaw_comp, 3),
+                         total_steer_deg=round(total_steer, 3),
                          remaining_mm=None if fb_remaining is None else round(fb_remaining * 1000, 1),
                          step_remaining_mm=None if step_remaining_m is None else round(step_remaining_m * 1000, 1))
         if self.applies('cross'):
-            travel_deg = step['deg'] + steer + yaw_comp
+            travel_deg = step['deg'] + total_steer
         if self.applies('along') and fb_remaining is not None:
             remaining = fb_remaining
         return travel_deg, remaining

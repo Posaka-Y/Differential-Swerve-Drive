@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <initializer_list>
 extern "C" {
 void *rc_create(uint64_t boot);
 void rc_destroy(void *context);
@@ -136,6 +137,22 @@ int main() {
         fb[1] = out[4] - 35;
         for (int i = 0; i < 30; ++i) assert(rc_spin_targets(b, 100, heading, 1, 7, fb, .01f, out));
         assert(std::fabs(out[3]) < 1e-3f && std::fabs(out[7]) < 1e-3f);
+        rc_destroy(b);
+    }
+    // Pose feedback can steer beyond the nominal lateral angle.
+    {
+        const float tangent[3] = {330, 210, 90};
+        void *b = rc_create(1);
+        for (float angle : {-100.0f, 100.0f}) {
+            const float seed[3] = {angle, angle, angle};
+            const float feedback[6] = {angle, angle, angle, 0, 0, 0};
+            float out[12];
+            rc_seed(b, seed);
+            assert(rc_parallel_yaw_targets(b, 30, angle, 0, tangent, 1, 7, feedback, .01f, out));
+            assert(out[0] == angle && out[3] > 0);
+            assert(!rc_parallel_targets(b, 30, angle, 1, 7, feedback, .01f, out));
+            assert(!rc_parallel_yaw_targets(b, 30, angle * 1.01f, 0, tangent, 1, 7, feedback, .01f, out));
+        }
         rc_destroy(b);
     }
     // Heading-hold yaw correction on parallel steer.

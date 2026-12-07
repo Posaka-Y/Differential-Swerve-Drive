@@ -41,7 +41,7 @@ float alignment_scale(float reference_deg,float feedback_deg){
 constexpr float kMaxYawRatio=.2f, kDegToRad=3.14159265f/180.0f;
 int parallel_core(RcBridge &p,float wheel,float angle,float yaw_rpm,const float tangent[3],uint32_t track,uint32_t mask,
                   const float feedback[6],float dt,float out[12]){
-    if(!std::isfinite(wheel)||!std::isfinite(angle)||std::fabs(angle)>90||!(dt>0)||dt>.03f||!mask||(mask&~7u))return 0;
+    if(!std::isfinite(wheel)||!std::isfinite(angle)||!(dt>0)||dt>.03f||!mask||(mask&~7u))return 0;
     const auto cfg=rc_steer_config();
     // Per-unit angle offset and speed factor of wheel*u(angle)+yaw*u(tangent),
     // expressed relative to the common heading (offset within +-90deg).
@@ -180,6 +180,7 @@ int rc_targets(void *context,float vx,float vy,float omega,const float feedback[
 }
 int rc_parallel_targets(void *context,float wheel,float angle,uint32_t track,uint32_t mask,
                         const float feedback[6],float dt,float out[12]){
+    if(std::fabs(angle)>90.0f)return 0;
     const float tangent[3]={0,0,0};
     return parallel_core(*static_cast<RcBridge*>(context),wheel,angle,0,tangent,track,mask,feedback,dt,out);
 }
@@ -189,11 +190,11 @@ int rc_parallel_targets(void *context,float wheel,float angle,uint32_t track,uin
 // (+ = CCW body rotation); tangent[j] is each unit's CCW tangent heading (same
 // as rc_spin_targets). Module vector = wheel*u(angle) + yaw_rpm*u(tangent[j]).
 // The correction is limited to kMaxYawRatio of |wheel| (about 11deg of
-// per-unit angle offset), and ignored without travel. yaw_rpm=0 is exactly
-// rc_parallel_targets.
+// per-unit angle offset), and ignored without travel. Pose feedback can trim
+// a nominal +/-90deg travel angle by up to 10deg.
 int rc_parallel_yaw_targets(void *context,float wheel,float angle,float yaw_rpm,const float tangent[3],
                             uint32_t track,uint32_t mask,const float feedback[6],float dt,float out[12]){
-    if(!std::isfinite(yaw_rpm)||!tangent)return 0;
+    if(std::fabs(angle)>100.0f||!std::isfinite(yaw_rpm)||!tangent)return 0;
     for(int j=0;j<3;++j)if(!std::isfinite(tangent[j]))return 0;
     return parallel_core(*static_cast<RcBridge*>(context),wheel,angle,yaw_rpm,tangent,track,mask,feedback,dt,out);
 }

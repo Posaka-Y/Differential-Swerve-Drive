@@ -580,6 +580,17 @@ class AutomaticSpinInput:
         return replace(snapshot, deadman=True, right_x=-1.0, neutral=False)
 
 
+def log_hold_target(hold_last, hold_target, course, pose):
+    if hold_target is None:
+        return
+    if course is None:
+        hold_last.update(pose_fb_yaw_deg=hold_target)
+    else:
+        hold_last.update(course_yaw_deg=hold_target,
+                         course_yaw_bias_deg=course.yaw_bias_deg,
+                         course_lateral_m=course.offset(pose)[1])
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--central-v2',action='store_true',help='Use Central V2 USB float-test bridge; yaw correction is logged only')
@@ -1244,10 +1255,7 @@ def main():
                                 if operator_session:
                                     yawfb.hold_last.update(reference_rpm=wheel, applied_yaw_rpm=yaw_rpm,
                                                            lateral_steer_deg=angle if not a.auto_position_right else 0.0)
-                                    if hold_target is not None:
-                                        yawfb.hold_last.update(course_yaw_deg=hold_target,
-                                                               course_yaw_bias_deg=course.yaw_bias_deg,
-                                                               course_lateral_m=course.offset(pose)[1])
+                                    log_hold_target(yawfb.hold_last, hold_target, course, pose)
                                 if a.central_v2 and not operator_session:
                                     targets=bridge.parallel(wheel,angle,tracking,a.units,feedback,dt)
                                 else:

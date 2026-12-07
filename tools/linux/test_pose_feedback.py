@@ -2,6 +2,7 @@ import math
 import unittest
 from types import SimpleNamespace
 
+from canable_rc import log_hold_target
 from float_profile import FloatProfile, FloatStop, validate, WHEEL_RADIUS_M, SPIN_CAP_RPM
 from pose_feedback import PoseFeedback, parse_config
 from test_float_profile import snap
@@ -82,6 +83,26 @@ def run(mode, body=None, steps=None, dt=0.01):
 
 
 class PoseFeedbackTest(unittest.TestCase):
+    def test_combined_steering_respects_limit_in_both_directions(self):
+        step = dict(kind='drive', rpm=30, deg=90)
+        origin = Body(origin=(0.0, 0.0, 0.0)).pose()
+        for sign in (-1, 1):
+            with self.subTest(sign=sign):
+                fb = PoseFeedback([step], {'max_steer_deg': 5}, 'on')
+                fb.start(origin)
+                fb.begin_step(step, origin)
+                pose = Body(origin=(50.0 * sign, 0.0, -6.0 * sign)).pose()
+                travel, _ = fb.drive(step, pose, None)
+                self.assertEqual(travel, 90 + 5 * sign)
+                self.assertEqual(fb.last['total_steer_deg'], 5 * sign)
+                self.assertEqual(fb.last['steer_deg'], 5 * sign)
+                self.assertEqual(fb.last['yaw_comp_deg'], 5 * sign)
+
+    def test_profile_heading_target_without_course(self):
+        hold_last = {'applied_yaw_rpm': 0.0}
+        log_hold_target(hold_last, 20.0, None, None)
+        self.assertEqual(hold_last, {'applied_yaw_rpm': 0.0, 'pose_fb_yaw_deg': 20.0})
+
     def test_off_and_shadow_do_not_change_commands(self):
         plain = run('off')
         shadow = run('shadow')
