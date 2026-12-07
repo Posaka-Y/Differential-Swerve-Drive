@@ -46,8 +46,9 @@ GROUND_YAW_HARD_MAX_DEG = 180.0  # plan "max_yaw_deg" may raise the 10 deg yaw s
 GROUND_YAW_DEG = 10.0
 GROUND_SPEED_MARGIN = 3.0 # x cap wheel surface speed (launch peaks reach ~2x target)
 # Lead + loop/actuator lag compensation for high-speed distance braking (250-320 rpm).
-BRAKE_STOP_LEAD_M = 0.005
-BRAKE_LAG_COMP_S = 0.10
+BRAKE_STOP_LEAD_M = 0.0015
+BRAKE_LAG_COMP_S = 0.03
+BRAKE_CREEP_RPM = 12.0
 
 
 class FloatStop(RuntimeError):
@@ -403,7 +404,7 @@ class FloatProfile:
         v_per_rpm = (2.0 * math.pi * WHEEL_RADIUS_M) / 60.0
         a_tau = ramp * BRAKE_LAG_COMP_S
         brake_rpm = math.sqrt(a_tau * a_tau + max(0.0, 2.0 * ramp * rem / v_per_rpm)) - a_tau
-        mag = min(abs(s['rpm']), ramp * elapsed, max(6.0, brake_rpm))
+        mag = min(abs(s['rpm']), ramp * elapsed, max(BRAKE_CREEP_RPM, brake_rpm))
         return math.copysign(mag, s['rpm'])
 
     def _tick_key(self, elapsed):
