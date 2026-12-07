@@ -22,6 +22,15 @@ def pose(x=0.0, y=0.0, yaw=0.0, v=0.0):
 
 
 class FloatProfileTest(unittest.TestCase):
+    def test_short_rest_requires_grounded_profile(self):
+        rest = dict(kind='rest', seconds=0.2)
+        self.assertEqual(validate([rest], 210, grounded=True)[0]['seconds'], 0.2)
+        with self.assertRaises(ValueError):
+            validate([rest], 40)
+        for step in (dict(rest, seconds=0.19), dict(kind='steer', seconds=0.2)):
+            with self.assertRaises(ValueError):
+                validate([step], 210, grounded=True)
+
     def run_until(self, profile, t_end, dt=0.01, aligned_at=0.5):
         outs, t = [], 0.0
         while t < t_end:

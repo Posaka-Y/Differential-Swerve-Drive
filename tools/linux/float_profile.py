@@ -62,15 +62,16 @@ def default_steps(cap_rpm):
     return steps
 
 
-def validate(steps, cap_rpm, max_travel_deg=45.0):
+def validate(steps, cap_rpm, max_travel_deg=45.0, *, grounded=False):
     if not isinstance(steps, list) or not steps:
         raise ValueError('float profile needs a non-empty step list')
     out = []
     for i, s in enumerate(steps):
         kind = s.get('kind') if isinstance(s, dict) else None
         seconds = s.get('seconds') if isinstance(s, dict) else None
-        if kind not in KINDS or not isinstance(seconds, (int, float)) or not 0.5 <= seconds <= 20:
-            raise ValueError(f'step {i}: kind in {KINDS} and seconds in [0.5, 20] required')
+        min_seconds = 0.2 if grounded and kind == 'rest' else 0.5
+        if kind not in KINDS or not isinstance(seconds, (int, float)) or not min_seconds <= seconds <= 20:
+            raise ValueError(f'step {i}: kind in {KINDS} and seconds in [{min_seconds}, 20] required')
         rpm = float(s.get('rpm', 0.0))
         deg = float(s.get('deg', 0.0))
         if not (math.isfinite(rpm) and math.isfinite(deg)):
@@ -184,7 +185,8 @@ def load_profile(spec, cap_rpm, grounded=False):
     else:
         with open(spec) as f:
             plan = json.load(f)
-        steps = validate(plan.get('steps'), cap_rpm, max_travel_deg=90.0 if grounded else 45.0)
+        steps = validate(plan.get('steps'), cap_rpm, max_travel_deg=90.0 if grounded else 45.0,
+                         grounded=grounded)
     if grounded:
         check_ground_plan(steps, plan.get('max_travel_m', GROUND_PLAN_MAX_M))
         yaw = plan.get('max_yaw_deg', GROUND_YAW_DEG)
