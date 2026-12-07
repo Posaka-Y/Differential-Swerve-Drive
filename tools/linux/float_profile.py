@@ -18,10 +18,16 @@ Step kinds (plan JSON: {"steps": [...]}):
   {"kind": "spin",  "rpm": 20, "seconds": 3}            in-place rotation posture at rpm
   {"kind": "rest",  "seconds": 1.5}                     R1 held, all inputs neutral
 A rest is inserted automatically whenever the step kind changes.
+
+Optional plan key "pose_feedback" (tools/linux/pose_feedback.py): plan-path
+feedback from the self-position estimate, mode off / shadow / on
+(canable_rc.py --pose-fb overrides the plan's mode).  Default off.
 """
 import json
 import math
 from dataclasses import replace
+
+from pose_feedback import PoseFeedback, PoseFeedbackStop
 
 KINDS = ('drive', 'steer', 'spin', 'rest')
 HANDS_OFF = 0.25          # |stick| above this after arming counts as operator input
@@ -154,6 +160,15 @@ def check_ground_plan(steps, max_travel_m=GROUND_PLAN_MAX_M):
     return steps
 
 
+def load_pose_feedback(spec, steps, mode_override=None):
+    """PoseFeedback for a plan file ("default" has no plan: config defaults, mode from the override)."""
+    config = {}
+    if spec != 'default':
+        with open(spec) as f:
+            config = json.load(f).get('pose_feedback') or {}
+    return PoseFeedback(steps, config, mode_override)
+
+
 def load_profile(spec, cap_rpm, grounded=False):
     plan = {}
     if spec == 'default':
@@ -185,6 +200,11 @@ class FloatProfile:
         self.step_origin = None
         self.step_yaw_prev = None
         self.step_yaw_accum = 0.0
+        self.pose_fb = None        # PoseFeedback; None or mode 'off' = plain profile
+        self.trace = lambda **_k: None   # log-only sink for per-tick feedback records
+        self.trace_period_s = 0.05
+        self._trace_at = -math.inf
+        self._fb_cache = None
 
     def _neutral(self, real, deadman):
         return replace(real, deadman=deadman, neutral=True, left_x=0.0, left_y=0.0,
@@ -215,6 +235,26 @@ class FloatProfile:
 
     def apply(self, tick, real, armed, aligned, pose):
         """real: the operator's snapshot. Returns the snapshot to use, or 'done'."""
+        try:
+            return self._apply(tick, real, armed, aligned, pose)
+        except PoseFeedbackStop as exc:
+            raise FloatStop(str(exc)) from exc
+
+    @property
+    def fb(self):
+        return self.pose_fb if self.pose_fb is not None and self.pose_fb.computing else None
+
+    def nominal_travel_deg(self):
+        """Planned travel angle of the current step (FB steering corrections excluded)."""
+        if self.index is None or self.index >= len(self.steps):
+            return 0.0
+        s = self.steps[self.index]
+        return s['deg'] if s['kind'] == 'drive' else 0.0
+
+    def heading_target_deg(self):
+        return self.fb.heading_target_deg() if self.fb else None
+
+    def _apply(self, tick, real, armed, aligned, pose):
         if not armed:
             return real                     # Options and the arming wait stay the operator's
         self._check_operator(real)
@@ -224,16 +264,26 @@ class FloatProfile:
         if self.index is None:
             self.index, self.started = 0, tick
             self._reset_step_pose(pose)
-            self.event('float_profile_start', steps=len(self.steps), cap_rpm=self.cap)
+            if self.fb:
+                self.fb.start(pose)
+                self.fb.begin_step(self.steps[0], pose)
+            self.event('float_profile_start', steps=len(self.steps), cap_rpm=self.cap,
+                       pose_fb=self.pose_fb.summary() if self.pose_fb else None)
             self._announce()
         self._update_step_pose(pose)
         while self._step_done(tick, pose):
+            if self.fb:
+                self._trace_step_end(pose)
+                self.fb.end_step(self.steps[self.index], pose)
             self.index += 1
             self.started = tick
             self._reset_step_pose(pose)
+            self._fb_cache = None
             if self.index >= len(self.steps):
                 self.event('float_profile_done')
                 return 'done'
+            if self.fb:
+                self.fb.begin_step(self.steps[self.index], pose)
             self._announce()
         s = self.steps[self.index]
         if s['kind'] == 'rest':
@@ -241,7 +291,9 @@ class FloatProfile:
         snap = replace(self._neutral(real, True), neutral=False)
         if s['kind'] == 'drive':
             cmd_rpm = self._drive_rpm(s, tick - self.started, pose)
-            return replace(snap, right_y=-cmd_rpm / self.cap, left_x=-s['deg'] / 90.0)
+            travel_deg = self._fb_drive(s, pose, tick)[0] if self.fb else s['deg']
+            self._trace_tick(tick, s, cmd_rpm, travel_deg)
+            return replace(snap, right_y=-cmd_rpm / self.cap, left_x=-travel_deg / 90.0)
         if s['kind'] == 'steer':
             return replace(snap, left_x=-s['deg'] / 90.0)
         cmd_spin = self._spin_rpm(s)
@@ -266,31 +318,68 @@ class FloatProfile:
         if tick - self.started >= s['seconds']:
             return True
         if s['kind'] == 'drive' and 'target_distance_m' in s and self.step_origin is not None and pose is not None:
-            dist = math.hypot(pose.x_mm - self.step_origin[0], pose.y_mm - self.step_origin[1]) / 1000.0
-            if s['target_distance_m'] - dist <= 0.005:
+            if self._remaining_m(s, pose, tick) <= (self.fb.done_tolerance_m(0.005) if self.fb else 0.005):
                 return True
         if s['kind'] == 'spin' and 'target_deg' in s:
             progress = -math.copysign(1.0, s['rpm']) * self.step_yaw_accum
-            if s['target_deg'] - progress <= 0.5:
+            if self._spin_target(s) - progress <= 0.5:
                 return True
         return False
+
+    def _step_remaining_m(self, s, pose):
+        if 'target_distance_m' not in s or self.step_origin is None or pose is None:
+            return None
+        dist = math.hypot(pose.x_mm - self.step_origin[0], pose.y_mm - self.step_origin[1]) / 1000.0
+        return s['target_distance_m'] - dist
+
+    def _fb_drive(self, s, pose, tick):
+        key = (tick, self.index)
+        if self._fb_cache is None or self._fb_cache[0] != key:
+            self._fb_cache = (key, self.fb.drive(s, pose, self._step_remaining_m(s, pose)))
+        return self._fb_cache[1]
+
+    def _remaining_m(self, s, pose, tick=None):
+        if self.fb:
+            return self._fb_drive(s, pose, tick)[1]
+        return self._step_remaining_m(s, pose)
+
+    def _spin_target(self, s):
+        return self.fb.spin_target_deg(s) if self.fb else s['target_deg']
+
+    def _trace_tick(self, tick, s, cmd_rpm, travel_deg):
+        if not self.fb or tick - self._trace_at < self.trace_period_s:
+            return
+        self._trace_at = tick
+        self.trace(step=self.index, mode=self.fb.mode, cmd_rpm=round(cmd_rpm, 2),
+                   travel_deg=round(travel_deg, 3), nominal_deg=s['deg'], **self.fb.last)
+
+    def _trace_step_end(self, pose):
+        s = self.steps[self.index]
+        if s['kind'] in ('drive', 'spin') and pose is not None and self.fb.origin is not None:
+            x, y, yaw = self.fb._local(pose)
+            self.event('pose_fb_step_end', index=self.index, kind=s['kind'], mode=self.fb.mode,
+                       x_mm=round(x * 1000, 1), y_mm=round(y * 1000, 1), yaw_deg=round(yaw, 3),
+                       plan=None if self.fb.segment is None or self.fb.segment['end'] is None else
+                       [round(v * 1000, 1) for v in self.fb.segment['end']], **self.fb.last)
 
     def _drive_rpm(self, s, elapsed, pose):
         if 'target_distance_m' not in s or self.step_origin is None or pose is None:
             return step_rpm(s, elapsed)
-        dist = math.hypot(pose.x_mm - self.step_origin[0], pose.y_mm - self.step_origin[1]) / 1000.0
-        rem = max(0.0, s['target_distance_m'] - dist)
+        rem = max(0.0, self._remaining_m(s, pose, self._tick_key(elapsed)))
         ramp = s.get('ramp_rpm_s', 80.0)
         v_per_rpm = (2.0 * math.pi * WHEEL_RADIUS_M) / 60.0
         brake_rpm = math.sqrt(max(0.0, 2.0 * ramp * rem / v_per_rpm))
         mag = min(abs(s['rpm']), ramp * elapsed, max(6.0, brake_rpm))
         return math.copysign(mag, s['rpm'])
 
+    def _tick_key(self, elapsed):
+        return None if self.started is None else self.started + elapsed
+
     def _spin_rpm(self, s):
         if 'target_deg' not in s:
             return s['rpm']
         progress = -math.copysign(1.0, s['rpm']) * self.step_yaw_accum
-        rem = max(0.0, s['target_deg'] - progress)
+        rem = max(0.0, self._spin_target(s) - progress)
         mag = min(abs(s['rpm']), max(10.0, abs(s['rpm']) * rem / 30.0))
         return math.copysign(mag, s['rpm'])
 

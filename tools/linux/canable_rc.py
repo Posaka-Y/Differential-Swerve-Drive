@@ -25,7 +25,7 @@ from rc_timing import TimingTrace, TimedLog, AsyncWriter
 from odom_feedback import OdomFeed, YawFeedback
 from auto_straight import (AutoReturn, AutoStraight, GroundSteer, GuardStop, Limits, RETURN_APPROACH_RPM,
                            RETURN_MAX_RPM, controller_fingerprint, load_plan)
-from float_profile import FloatProfile, load_profile
+from float_profile import FloatProfile, load_pose_feedback, load_profile
 GROUNDED_PROFILE_MAX_RPM = 100
 from local_pose import load_reference
 import socket
@@ -587,6 +587,9 @@ def main():
     p.add_argument('--manual-top-speed',action='store_true',help='Measure one forward pull and stop after R1 release')
     p.add_argument('--grounded-profile',action='store_true',help='Run --float-profile on the floor: straight drive only, planned travel <= plan max_travel_m (default 0.40, max 2.0) m, stop beyond it +0.10 m / 10 deg / 3x cap speed')
     p.add_argument('--float-profile',help='Wheels-off-the-ground bench: after the operator arms with Options, synthesize R1/sticks from "default" or a plan JSON (tools/linux/float_profile.py); manual mode, cap <= 40 rpm')
+    p.add_argument('--pose-fb',choices=('plan','off','shadow','on'),default='plan',
+                   help='Plan-path feedback for --float-profile (tools/linux/pose_feedback.py): plan = the plan\'s '
+                        '"pose_feedback" mode (default off); shadow logs corrections without applying them')
     p.add_argument('--manual-heading-profile',choices=('pi','rate-ff'),default='pi',
                    help='Manual straight-travel heading controller (default: pi)')
     p.add_argument('--central-v2-spin-ab',nargs='?',const='A',choices=('A','B'),help='Compare left spins with and without correction, or resume trial B')
@@ -708,8 +711,11 @@ def main():
         try:
             float_profile = FloatProfile(load_profile(a.float_profile, a.central_v2_wheel_rpm, a.grounded_profile),
                                          a.central_v2_wheel_rpm, grounded=a.grounded_profile)
+            float_profile.pose_fb = load_pose_feedback(a.float_profile, float_profile.steps, a.pose_fb)
         except (OSError, ValueError) as exc:
             p.error(f'--float-profile: {exc}')
+    if a.pose_fb != 'plan' and not a.float_profile:
+        p.error('--pose-fb requires --float-profile')
     if (roundtrip or manual) and a.seconds != 0:
         p.error('Operator-controlled power sessions omit --seconds')
     if a.central_v2 and a.run and not (roundtrip or manual) and not 0 < a.seconds <= 20:
@@ -830,7 +836,9 @@ def main():
             if float_profile:
                 float_profile.event = test_event
                 test_event('float_profile', spec=a.float_profile, steps=float_profile.steps,
-                           wheel_cap_rpm=a.central_v2_wheel_rpm)
+                           wheel_cap_rpm=a.central_v2_wheel_rpm, pose_fb=float_profile.pose_fb.summary())
+                float_profile.trace = lambda **fields: log.write(
+                    json.dumps(dict(event='pose_fb', t=time.monotonic(), **fields)) + '\n')
             if auto_straight:
                 auto_straight.event=test_event
                 test_event('auto_plan', path=a.auto_plan, plan=auto_straight.plan, front_stop_m=a.front_stop_m,
@@ -1214,8 +1222,11 @@ def main():
                                     straight_started=True
                                     test_event('straight_motion_requested', direction=straight)
                             if feed:
-                                hold_travel = 0.0 if manual and angle != 0.0 else wheel
-                                if manual and angle != 0.0:
+                                # Pose FB trims the travel angle by a few degrees; the hold follows the plan's angle.
+                                angled = angle != 0.0 if not (float_profile and float_profile.fb) else \
+                                    float_profile.nominal_travel_deg() != 0.0
+                                hold_travel = 0.0 if manual and angled else wheel
+                                if manual and angled:
                                     yawfb.hold_release()
                                 if wall_motion in ('left', 'right'):
                                     yawfb.hold_release()
@@ -1224,6 +1235,8 @@ def main():
                                 if pose is not None and course is not None and course.origin is not None:
                                     hold_pose = dataclasses.replace(pose, yaw_deg=pose.yaw_deg + course.yaw_bias_deg)
                                     hold_target = course.origin[2]
+                                elif float_profile and float_profile.heading_target_deg() is not None:
+                                    hold_target = float_profile.heading_target_deg()
                                 yaw_rpm=0.0 if a.auto_position_right or wall_motion in ('left', 'right') else yawfb.hold(
                                     tick,dt,hold_travel,hold_pose,target_deg=hold_target)
                                 if operator_session and yawfb.status()['hold_disabled']:
