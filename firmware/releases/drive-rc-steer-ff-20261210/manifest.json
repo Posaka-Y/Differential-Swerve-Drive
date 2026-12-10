@@ -47,7 +47,7 @@
     "output_disabled": "3/3 CAN build and 100 zero commands; 166 F405 pose samples; zero decode errors",
     "hardware_motion": {
       "straight_300": "completed",
-      "straight_600": "wheel speed reached; position guard stop",
+      "straight_600": "wheel speed reached; run excluded due to insufficient rear clearance",
       "evidence": "evidence/RESULTS.md"
     }
   }

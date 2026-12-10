@@ -5,7 +5,7 @@
       "release_id": "drive-rc-steer-ff-20261210",
       "manifest": "drive-rc-steer-ff-20261210/manifest.json",
       "build_id": "a9ee42c46c84f9c49c676072f9a9f1061b7f1b22e231bfe1801e87793505464d",
-      "state": "deployed: output-disabled checks and 300 rpm completed; 600 rpm trajectory aborted"
+      "state": "deployed: output-disabled checks and 300 rpm completed; 600 rpm run excluded due to insufficient rear clearance"
     },
     "central": {
       "release_id": "central-v2-rc100-odom-counts-4c2e8b9",
