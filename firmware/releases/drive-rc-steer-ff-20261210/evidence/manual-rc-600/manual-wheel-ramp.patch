@@ -1,0 +1,166 @@
+--- a/tools/linux/canable_rc.py
++++ b/tools/linux/canable_rc.py
+@@ -170,6 +170,42 @@
+                 return direction * self.wheel_rpm if self.wheel_rpm else 0.0
+         self.wheel_rpm = min(abs(demand), self.wheel_rpm + 400.0 * dt)
+         return direction * self.wheel_rpm
++
++
++class ManualWheelRamp:
++    """Slew the signed operator reference before heading and per-wheel guards."""
++
++    ACCEL_RPM_S = 400.0
++    DECEL_RPM_S = 800.0
++
++    def __init__(self):
++        self.reset()
++
++    def reset(self):
++        self.wheel_rpm = 0.0
++        self.alignment = StartSteeringAlignment()
++        self.angle_deg = 0.0
++
++    def update(self, demand, cap, tick, dt, *, permitted, steer_deg=None):
++        if not permitted:
++            self.reset()
++            return 0.0
++        self.wheel_rpm = max(-cap, min(cap, self.wheel_rpm))
++        demand = max(-cap, min(cap, demand))
++        reversing = self.wheel_rpm * demand < 0
++        if reversing:
++            demand = 0.0
++        increasing = abs(demand) > abs(self.wheel_rpm)
++        if steer_deg is None or demand == 0:
++            self.alignment = StartSteeringAlignment()
++        elif not self.alignment.done:
++            self.alignment.update(tick, steer_deg, deadman=True, neutral=True)
++            if increasing and not self.alignment.done:
++                return self.wheel_rpm
++        rate = self.ACCEL_RPM_S if increasing else self.DECEL_RPM_S
++        change = rate * dt
++        self.wheel_rpm += max(-change, min(change, demand - self.wheel_rpm))
++        return self.wheel_rpm
+ 
+ 
+ class TopSpeedRun:
+@@ -717,7 +753,8 @@
+     high_speed_manual = manual and a.central_v2_wheel_rpm > 40
+     extended_straight = bool(straight_plan) and a.central_v2_wheel_rpm > 40
+     fast_return = a.auto_return_log is not None and a.central_v2_wheel_rpm > RETURN_APPROACH_RPM
+-    travel_ramp = StraightTravelRamp() if manual and a.central_v2_wheel_rpm >= 600 else None
++    manual_ramp = ManualWheelRamp() if manual and not (a.manual_top_speed or a.float_profile) else None
++    travel_ramp = StraightTravelRamp() if manual and not manual_ramp and a.central_v2_wheel_rpm >= 600 else None
+     top_speed = TopSpeedRun() if a.manual_top_speed else None
+     initial_steering = StartSteeringAlignment() if manual else None
+     float_profile = None
+@@ -1173,8 +1210,14 @@
+                                 test_event('manual_steering_ready')
+                         wall_motion = auto_straight.wall_motion if auto_straight else None
+                         active_twist = float_profile.active_twist() if float_profile else None
+-                        mode='spin' if wall_motion == 'spin' else 'trajectory' if active_twist is not None else 'parallel' if straight or top_speed or prepare_steer else drive_mode.update(snap.left_x,snap.right_x,snap.right_y,feedback[3:]+[row[3] for row in targets],tick)
++                        mode_speeds = feedback[3:] + [row[3] for row in targets]
++                        if manual_ramp and manual_ramp.wheel_rpm:
++                            # Finish braking before changing between parallel and spin postures.
++                            mode_speeds.append(DriveMode.SLOW_RPM)
++                        mode='spin' if wall_motion == 'spin' else 'trajectory' if active_twist is not None else 'parallel' if straight or top_speed or prepare_steer else drive_mode.update(snap.left_x,snap.right_x,snap.right_y,mode_speeds,tick)
+                         if mode!=last_command_mode:
++                            if manual_ramp:
++                                manual_ramp.reset()
+                             last_command_mode=mode
+                             event=dict(event='drive_mode',mode=mode);emit(json.dumps(event));log.write(json.dumps(event)+"\n")
+                         go=bits&4 and tracking and not prepare_steer
+@@ -1183,6 +1226,9 @@
+                             tracking=False
+                         log.write(json.dumps(dict(t=tick,input=dict(lx=round(snap.left_x,3),rx=round(snap.right_x,3),ry=round(snap.right_y,3),deadman=bool(snap.deadman)),mode=mode,pending=drive_mode.pending))+"\n")
+                         dt=min(.03,max(.001,tick-last_step))
++                        # Ready + neutral can carry an in-progress stop only while R1 stays held.
++                        ramp_permitted = bool(armed and tracking and not prepare_steer
++                                              and (go or (state == 2 and snap.neutral)))
+                         if not operator_session:
+                             pose=feed.latest(tick) if feed else None
+                         slowest=min(abs(feedback[2+u]) for u in a.units)
+@@ -1194,6 +1240,10 @@
+                             ) if go and drive_mode.pending != 'parallel' else 0.0  # small Y ignored while spinning
+                             if wall_motion == 'spin':
+                                 spin_rpm = math.copysign(auto_rpm, snap.right_x) if go and auto_rpm else 0.0
++                            if manual_ramp:
++                                requested_rpm = spin_rpm
++                                spin_rpm = manual_ramp.update(
++                                    spin_rpm, spin_cap, tick, dt, permitted=ramp_permitted)
+                             applied=spin_rpm
+                             if (ab_phase in ('A','B') and ab_rotation_at is None and
+                                 spin_rpm<=-8 and slowest>=4 and pose is not None and pose.yaw_rate_degps>=3):
+@@ -1228,7 +1278,21 @@
+                             # While a spin request is pending, do not travel on the Y component.
+                             wheel=-snap.right_y*WHEEL_MAX_RPM*speed_scale if go and drive_mode.pending!='spin' else 0.0
+                             angle=-snap.left_x*90.0
+-                            if travel_ramp:
++                            if manual_ramp:
++                                if snap.neutral and ramp_permitted:
++                                    angle = manual_ramp.angle_deg
++                                angled_request = bool(angle)
++                                if a.central_v2_wheel_rpm > 600:
++                                    wheel, angle = high_speed_parallel_input(wheel, angle, feedback[3:], targets)
++                                requested_rpm = wheel
++                                wheel = manual_ramp.update(
++                                    wheel, wheel_limit_rpm, tick, dt, permitted=ramp_permitted,
++                                    steer_deg=None if angled_request or a.central_v2_wheel_rpm < 600 else feedback[:3])
++                                if ramp_permitted:
++                                    manual_ramp.angle_deg = angle
++                                if not angled_request and not manual_ramp.alignment.done and wheel == 0:
++                                    yawfb.hold_release()
++                            elif travel_ramp:
+                                 angled_request = bool(angle)
+                                 if a.central_v2_wheel_rpm > 600 and not top_speed:
+                                     wheel, angle = high_speed_parallel_input(wheel, angle, feedback[3:], targets)
+@@ -1305,6 +1369,10 @@
+                                     odom_events.add(name);event=dict(event=name,sign=st['sign']);emit(json.dumps(event));log.write(json.dumps(event)+"\n")
+                             log.write(json.dumps(dict(t=tick,odom=None if pose is None else dict(yaw_deg=pose.yaw_deg,rate_degps=pose.yaw_rate_degps,age_ms=round((tick-pose.received_s)*1000,1),gen=pose.generation),
+                                                       ab_phase=ab_phase,yaw=st,hold=yawfb.hold_last if mode not in ('spin', 'trajectory') else None,spin=yawfb.spin_last if mode=='spin' else None))+"\n")
++                        if manual_ramp:
++                            log.write(json.dumps(dict(t=tick, wheel_ramp=dict(
++                                requested_rpm=requested_rpm, reference_rpm=manual_ramp.wheel_rpm,
++                                permitted=ramp_permitted)))+"\n")
+                         if high_speed_manual:
+                             targets = limit_wheel_targets(targets, spin_cap if mode == "spin" else WHEEL_MAX_RPM * speed_scale)
+                         if auto_straight:
+--- a/tools/linux/test_canable_rc.py
++++ b/tools/linux/test_canable_rc.py
+@@ -13,7 +13,7 @@
+ from canable_rc import Bridge,Link,frame,STATE,SpeedLimiter,WHEEL_MAX_RPM,LINEAR_MAX_MPS,ParallelMapper,ApplyWatch,BufferedSlcanBus,load_alignment,front_posture,spin_headings,spin_reference_rpm,DriveMode,decode_can_health
+ from evdev import ecodes
+ from dataclasses import replace
+-from canable_rc import AutomaticSpinInput, HighSpeedLimiter, StartSteeringAlignment, StraightTravelRamp, TopSpeedRun, check_auto_controller, high_speed_parallel_input, limit_wheel_targets, manual_spin_limit_rpm
++from canable_rc import AutomaticSpinInput, HighSpeedLimiter, ManualWheelRamp, StartSteeringAlignment, StraightTravelRamp, TopSpeedRun, check_auto_controller, high_speed_parallel_input, limit_wheel_targets, manual_spin_limit_rpm
+ 
+ 
+ class AutomaticSpinInputTest(unittest.TestCase):
+@@ -130,6 +130,28 @@
+   self.assertEqual(ramp.update(.22, .02, -400, [0, 0, 0]), 0)
+   ramp.follow(0)
+   self.assertEqual(ramp.wheel_rpm, 0)
++
++ def test_manual_wheel_ramp_acceleration_braking_and_reversal(self):
++  ramp = ManualWheelRamp()
++  def step(demand, cap=600, permitted=True):
++   return ramp.update(demand, cap, 0, .02, permitted=permitted)
++
++  self.assertEqual([step(600) for _ in range(5)], [8, 16, 24, 32, 40])
++  self.assertEqual(step(20), 24)
++  self.assertEqual(step(0), 8)
++  self.assertEqual(step(-600), 0)
++  self.assertEqual(step(-600), -8)
++  self.assertEqual(step(-600, cap=5), -5)
++  self.assertEqual(step(-600, permitted=False), 0)
++  self.assertEqual(step(0), 0)
++  self.assertEqual(step(-600), -8)
++
++ def test_manual_wheel_ramp_straight_alignment_after_reversing(self):
++  ramp = ManualWheelRamp()
++  self.assertEqual(ramp.update(600, 600, 0, .02, permitted=True), 8)
++  self.assertEqual(ramp.update(-600, 600, .02, .02, permitted=True, steer_deg=[0]*3), 0)
++  self.assertEqual(ramp.update(-600, 600, .04, .02, permitted=True, steer_deg=[0]*3), 0)
++  self.assertEqual(ramp.update(-600, 600, .20, .02, permitted=True, steer_deg=[0]*3), -8)
+ 
+  def test_high_speed_steering_waits_for_drive_and_measurement_to_slow(self):
+   fast = [[0, 0, 0, 700]] * 3

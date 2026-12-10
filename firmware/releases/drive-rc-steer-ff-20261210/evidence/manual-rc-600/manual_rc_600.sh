@@ -18,7 +18,7 @@ if pgrep -f '^.*python[^ ]* (-u )?(tools/linux/canable_rc|.local/manual-rc/exten
 fi
 sha256sum --check --status <<'HASHES'
 f2e6b02988c6b3d2d28a21e96dc8eeb7387657c6be94788a16ff72bac735611e  central_firmware/build/canable-rc/libcanable_rc_bridge.so
-c18ad8d514e5cf6aadfac5291faeb3ee649f7dcea51d95491ea137dfd33df547  tools/linux/canable_rc.py
+7bf945c84b09b8a7c39de06ed0dadffbd35c50dc1875f807f3cc9ebf666348e5  tools/linux/canable_rc.py
 HASHES
 run=$(mktemp -d ".local/manual-rc/$(date +%Y%m%d-%H%M%S)-rc600-XXXXXX")
 mkdir "$run/dry"
