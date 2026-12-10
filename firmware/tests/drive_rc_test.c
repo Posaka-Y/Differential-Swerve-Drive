@@ -24,6 +24,10 @@ int main(void){
  assert(c.controller.config.angle_kp_rpm_per_deg == SIMSYNC_ANGLE_KP);
  assert(c.controller.config.moving_angle_kp_rpm_per_deg == (float)SIMSYNC_MOVING_ANGLE_KP);
  assert(c.controller.steer_gain_knots[0].mode_kp == SIMSYNC_RATE_KP);
+#ifdef SIMSYNC_ACCEL_FF
+ assert(c.controller.config.steer_accel_ff_current_per_mode_rpm_per_s == SIMSYNC_ACCEL_FF);
+#endif
+ assert(c.controller.config.steer_decel_ff_current_per_mode_rpm_per_s == SIMSYNC_BRAKE_FF);
  for (unsigned i = 1; i < UNIT_STEER_GAIN_KNOT_COUNT; ++i)
      assert(fabsf(c.controller.steer_gain_knots[i].mode_kp -
                   (float)(SIMSYNC_RATE_KP * SIMSYNC_FAST_RATE_KP_MULTIPLIER)) < .001f);

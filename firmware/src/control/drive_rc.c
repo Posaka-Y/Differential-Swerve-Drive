@@ -53,6 +53,9 @@ void drive_rc_configure(drive_closed_t *c){
     config->moving_angle_kp_rpm_per_deg = SIMSYNC_MOVING_ANGLE_KP;
     config->steer_mode_kp = SIMSYNC_RATE_KP;
     config->steer_mode_ki = SIMSYNC_RATE_KI;
+#ifdef SIMSYNC_ACCEL_FF
+    config->steer_accel_ff_current_per_mode_rpm_per_s = SIMSYNC_ACCEL_FF;
+#endif
     config->steer_decel_ff_current_per_mode_rpm_per_s = SIMSYNC_BRAKE_FF;
     config->steer_brake_kp_multiplier = SIMSYNC_BRAKE_KP_MULTIPLIER;
     unit_controller_set_uniform_steer_gain_schedule(controller);
