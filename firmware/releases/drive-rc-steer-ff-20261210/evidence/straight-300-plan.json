@@ -1,0 +1,53 @@
+{
+  "route": "straight-300",
+  "max_travel_m": 2.35,
+  "max_yaw_deg": 10.0,
+  "trajectory": {
+    "waypoints": [
+      {
+        "x_m": 0.0,
+        "y_m": 0.0,
+        "yaw_deg": 0.0
+      },
+      {
+        "x_m": -2.15,
+        "y_m": 0.0,
+        "yaw_deg": 0.0
+      }
+    ],
+    "constraints": {
+      "v_max_mps": 1.021017612416683,
+      "a_acc_mps2": 0.6,
+      "a_dec_mps2": 0.6,
+      "wheel_max_rpm": 300.0,
+      "steer_max_dps": 480.0
+    },
+    "ds_m": 0.005,
+    "follower": {
+      "mode": "on",
+      "v_cap_mps": 1.021017612416683,
+      "lead_time_s": 0.075,
+      "kv_accel_ff_s": 0.015,
+      "speed_gain_schedule": true,
+      "max_pos_err_m": 0.15,
+      "kp_xy": 2.0,
+      "kp_yaw": 2.5,
+      "damping_ratio": 0.75,
+      "end_speed_tol_mps": 0.06
+    }
+  },
+  "steps": [
+    {
+      "kind": "rest",
+      "seconds": 1.5
+    },
+    {
+      "kind": "trajectory",
+      "seconds": 7.81
+    },
+    {
+      "kind": "rest",
+      "seconds": 1.5
+    }
+  ]
+}

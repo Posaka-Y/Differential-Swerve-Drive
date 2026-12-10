@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "release_id": "drive-rc-steer-ff-20261210",
+  "state": "candidate",
+  "created_utc": "2026-12-10T14:36:00.963961+00:00",
+  "role": "drive",
+  "hardware_profile": "g474re-custom-carrier",
+  "purpose": "rc bench",
+  "firmware_version": "0.1.0-dev.14-simsync.3",
+  "build_id": "a9ee42c46c84f9c49c676072f9a9f1061b7f1b22e231bfe1801e87793505464d",
+  "embedded_build_tag": "a9ee42c4",
+  "source_commit": "26e83038621c8b99b1b9ed3d511fe1757d0e768a",
+  "source_base": "acd6d7b",
+  "source_patch_sha256": "e64f025531683bfe6094f02c31cce12206101260154b794967d814b27d71bbab",
+  "protocol": "drive CAN FD v2 + RC bench handshake/1",
+  "rollback": "drive-rc-simsync-steer-2 (73b11c18)",
+  "configuration": {
+    "SIMSYNC_STEER_CANDIDATE": true,
+    "RC_DRIVE_COULOMB_FF": 450,
+    "steering": {
+      "angle_kp": 5.5,
+      "moving_angle_kp": 4.9,
+      "rate_kp": 92,
+      "rate_ki": 50.0,
+      "accel_ff": 1.0,
+      "brake_ff": 1.0,
+      "brake_kp_multiplier": 1.35,
+      "fast_rate_kp_multiplier": 1.4
+    }
+  },
+  "toolchain": "arm-none-eabi-gcc (15:13.2.rel1-2) 13.2.1 20231009",
+  "artifacts": {
+    "artifacts/drive_rc_g474.bin": {
+      "bytes": 23540,
+      "sha256": "61f735c33150d60e32216b371f2d8923c931846790761caf8d944b90b983f2b7"
+    },
+    "artifacts/drive_rc_g474.hex": {
+      "bytes": 66267,
+      "sha256": "6ee6c3c1c9ebdf499900dbd61c9fb2c2359c38c1c8dae012d8adf23b344e41e4"
+    }
+  },
+  "validation": {
+    "arm_build": "passed",
+    "host_default": "10/10",
+    "host_candidate": "10/10",
+    "flash_readback": "3/3; preserved boot and calibration pages",
+    "output_disabled": "3/3 CAN build and 100 zero commands; 166 F405 pose samples; zero decode errors",
+    "hardware_motion": {
+      "straight_300": "completed",
+      "straight_600": "wheel speed reached; position guard stop",
+      "evidence": "evidence/RESULTS.md"
+    }
+  }
+}
