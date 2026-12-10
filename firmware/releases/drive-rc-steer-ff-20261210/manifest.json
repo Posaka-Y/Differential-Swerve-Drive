@@ -48,7 +48,9 @@
     "hardware_motion": {
       "straight_300": "completed",
       "straight_600": "wheel speed reached; run excluded due to insufficient rear clearance",
-      "evidence": "evidence/RESULTS.md"
+      "evidence": "evidence/RESULTS.md",
+      "straight_600_short": "completed 3.85 m; measured wheel peaks 559\u2013568 rpm",
+      "straight_600_return": "position-error guard stop after about 1.1 m"
     }
   }
 }
