@@ -13,7 +13,7 @@ sys.path.insert(0,str(Path(__file__).parent))
 from canable_rc import Bridge,Link,frame,STATE,SpeedLimiter,WHEEL_MAX_RPM,LINEAR_MAX_MPS,ParallelMapper,ApplyWatch,BufferedSlcanBus,load_alignment,front_posture,spin_headings,spin_reference_rpm,DriveMode,decode_can_health
 from evdev import ecodes
 from dataclasses import replace
-from canable_rc import AutomaticSpinInput, HighSpeedLimiter, StartSteeringAlignment, StraightTravelRamp, TopSpeedRun, check_auto_controller, high_speed_parallel_input, limit_wheel_targets, manual_spin_limit_rpm
+from canable_rc import AutomaticSpinInput, HighSpeedLimiter, ManualWheelRamp, StartSteeringAlignment, StraightTravelRamp, TopSpeedRun, check_auto_controller, high_speed_parallel_input, limit_wheel_targets, manual_spin_limit_rpm
 
 
 class AutomaticSpinInputTest(unittest.TestCase):
@@ -130,6 +130,28 @@ class RcTest(unittest.TestCase):
   self.assertEqual(ramp.update(.22, .02, -400, [0, 0, 0]), 0)
   ramp.follow(0)
   self.assertEqual(ramp.wheel_rpm, 0)
+
+ def test_manual_wheel_ramp_acceleration_braking_and_reversal(self):
+  ramp = ManualWheelRamp()
+  def step(demand, cap=600, permitted=True):
+   return ramp.update(demand, cap, 0, .02, permitted=permitted)
+
+  self.assertEqual([step(600) for _ in range(5)], [8, 16, 24, 32, 40])
+  self.assertEqual(step(20), 24)
+  self.assertEqual(step(0), 8)
+  self.assertEqual(step(-600), 0)
+  self.assertEqual(step(-600), -8)
+  self.assertEqual(step(-600, cap=5), -5)
+  self.assertEqual(step(-600, permitted=False), 0)
+  self.assertEqual(step(0), 0)
+  self.assertEqual(step(-600), -8)
+
+ def test_manual_wheel_ramp_straight_alignment_after_reversing(self):
+  ramp = ManualWheelRamp()
+  self.assertEqual(ramp.update(600, 600, 0, .02, permitted=True), 8)
+  self.assertEqual(ramp.update(-600, 600, .02, .02, permitted=True, steer_deg=[0]*3), 0)
+  self.assertEqual(ramp.update(-600, 600, .04, .02, permitted=True, steer_deg=[0]*3), 0)
+  self.assertEqual(ramp.update(-600, 600, .20, .02, permitted=True, steer_deg=[0]*3), -8)
 
  def test_high_speed_steering_waits_for_drive_and_measurement_to_slow(self):
   fast = [[0, 0, 0, 700]] * 3
