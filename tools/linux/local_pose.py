@@ -4,6 +4,8 @@ import json
 import math
 from dataclasses import dataclass
 
+import logio
+
 
 def wrap_deg(degrees):
     return (degrees + 180.0) % 360.0 - 180.0
@@ -49,7 +51,7 @@ def load_reference(path):
     """Read the first trial's original origin. Require a single ODOM generation."""
     origin = wall = None
     generations = set()
-    with open(path) as stream:
+    with logio.open_text(path) as stream:
         for line in stream:
             row = json.loads(line)
             if row.get('event') == 'auto_origin' and origin is None:

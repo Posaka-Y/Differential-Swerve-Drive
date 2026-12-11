@@ -28,6 +28,8 @@
 .venv/bin/python tools/linux/run_profile.py tools/linux/profiles/manual_rc_600.json --check
 ```
 
+`--dry-run`と通常起動ではランナー引数・組み合わせ・ブリッジの範囲を起動前に検証する。`--check`は`launcher.dry_check=false`でも無励磁チェックを実行し、その結果で終了する。`--dry-run`との併用はできない。
+
 起動の流れは従来の`manual_rc_session.sh`、`float_bench_session.sh`と同じ。
 
 1. ランナーの多重起動を防ぐロックを取る。
@@ -64,7 +66,7 @@
 
 - 受け付けるのはセッション前、出力なしのときだけ。値はRAMにだけ置き、リセットで消える。Flashは書き換えない。
 - 通電運転の開始ごとに、ランナーは全基で「全消去→指定値→照会」を行う。プロファイル側で計算したdigestと基板の答えが一致しなければ、運転を始めない。プロファイルを使わない従来の起動でも全消去するため、前の試験の値は持ち越されない。
-- PARAM非対応の版（現行の`a9ee42c4`など）は応答しない。`drive`節が空ならそのまま続行し、値があればエラーで止める。
+- PARAM消去への応答がない場合は、`drive`節が空で、かつSTATEと同じbootのHELLOが指定タグと一致する既知のPARAM非対応版（`a9ee42c4`など）と確認できた場合だけ続行する。ほかの版では消去応答と上書き集合の照会結果が必須で、空の集合もdigestと件数を照合する。
 - フレームの形式と受理範囲は[CANABLE_RC_V2_BENCH.md](../communication/CANABLE_RC_V2_BENCH.md#実行時チューニングparam2026-12-11)と`protocol-v2.json`の`RC_BENCH_PARAM_SET`、`RC_BENCH_PARAM_ACK`を参照。
 
 ## 導入手順（未実施）

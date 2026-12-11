@@ -73,6 +73,9 @@ PARAM_ACK_ID = 0x440
 PARAM_CLEAR = 0xFFFF
 PARAM_STATUS = {0: 'ok', 1: 'unknown', 2: 'range', 3: 'busy', 4: 'bad_frame'}
 
+# Pre-PARAM RC bench releases documented in firmware/PROGRESS.md and firmware/releases.
+LEGACY_DRIVE_TAGS = frozenset({0x4b498a81, 0xdffe3202, 0xe24689a1, 0x73b11c18, 0xa9ee42c4})
+
 
 class ProfileError(ValueError):
     pass
@@ -280,9 +283,9 @@ def apply_drive(link, units, profile, *, sequence_start=None, wait_s=0.08, retri
                 clock=time.monotonic):
     """Clear then write the profile's drive overrides on every unit and verify the digest.
 
-    Old images never answer a PARAM frame. That is accepted only when the profile
-    has no drive section (they cannot hold overrides); otherwise it is an error.
-    Returns {unit: ack summary} or {unit: None} for an image without PARAM support.
+    Only known pre-PARAM builds may proceed without acknowledgements, and only
+    without overrides and with HELLO matching the expected boot and build.
+    Returns {unit: ack summary} or {unit: None} for a verified legacy image.
     """
     overrides = drive_overrides(profile)
     expected = drive_digest(overrides)
@@ -291,6 +294,7 @@ def apply_drive(link, units, profile, *, sequence_start=None, wait_s=0.08, retri
 
     def exchange(unit, ident, value=0.0):
         boot = link.boots[unit]
+        tag = getattr(link, 'tag', None)
         busy_until = clock() + busy_wait_s
         while True:
             sequence[0] += 1
@@ -300,8 +304,8 @@ def apply_drive(link, units, profile, *, sequence_start=None, wait_s=0.08, retri
                 link.send(0x410 + unit, param_frame(boot, seq, ident, value))
                 end = clock() + wait_s
                 while ack is None and clock() < end:
-                    link.poll(.002, lambda: _matching(link, unit, seq))
-                    ack = _matching(link, unit, seq)
+                    link.poll(.002, lambda: _matching(link, unit, boot, tag, seq, ident))
+                    ack = _matching(link, unit, boot, tag, seq, ident)
                 if ack is not None:
                     break
             if ack is None:
@@ -318,10 +322,14 @@ def apply_drive(link, units, profile, *, sequence_start=None, wait_s=0.08, retri
             raise DriveParamError(f'ID{unit} STATE not received; cannot address PARAM')
         ack = exchange(unit, PARAM_CLEAR)
         if ack is None:
-            if overrides:
-                raise DriveParamError(f'ID{unit} did not answer PARAM; the drive image lacks runtime tuning')
-            result[unit] = None
-            continue
+            tag = getattr(link, 'tag', None)
+            hello = getattr(link, 'hello', {}).get(unit)
+            if tag in LEGACY_DRIVE_TAGS and hello == (link.boots[unit], tag, 2, 1):
+                if overrides:
+                    raise DriveParamError(f'ID{unit} drive image lacks runtime tuning')
+                result[unit] = None
+                continue
+            raise DriveParamError(f'ID{unit} PARAM clear not acknowledged; legacy build not verified')
         for ident, value in sorted(overrides.items()):
             if exchange(unit, ident, value) is None:
                 raise DriveParamError(f'ID{unit} PARAM {ident} not acknowledged')
@@ -334,6 +342,9 @@ def apply_drive(link, units, profile, *, sequence_start=None, wait_s=0.08, retri
     return result
 
 
-def _matching(link, unit, seq):
+def _matching(link, unit, boot, tag, seq, ident):
     ack = link.param_acks.get(unit)
-    return ack if ack and ack['sequence'] == seq else None
+    if (ack and (ack['node_boot'], ack['sequence'], ack['id']) == (boot, seq, ident)
+            and (tag is None or ack['build_tag'] == f'{tag:08x}')):
+        return ack
+    return None

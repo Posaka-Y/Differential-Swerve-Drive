@@ -1,9 +1,12 @@
+import contextlib
+import io
 import json
 import re
 import struct
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import tuning
 
@@ -148,6 +151,8 @@ class FakeLink:
     def __init__(self, nodes):
         self.nodes, self.boots = nodes, {u: n.boot for u, n in nodes.items()}
         self.param_acks, self.pending, self.sent = {}, [], []
+        self.tag = 0x12345678
+        self.hello = {u: (n.boot, self.tag, 2, 1) for u, n in nodes.items()}
 
     def send(self, ident, data):
         self.sent.append(ident)
@@ -192,9 +197,55 @@ class ApplyDriveTest(unittest.TestCase):
 
     def test_old_image_is_accepted_only_without_drive_overrides(self):
         nodes = {1: FakeNode(1, supported=False)}
-        self.assertEqual(tuning.apply_drive(FakeLink(nodes), [1], dict(BASE), clock=FakeClock()), {1: None})
+        link = FakeLink(nodes)
+        link.tag = int(BASE['drive_tag'], 16)
+        link.hello[1] = (1, link.tag, 2, 1)
+        self.assertEqual(tuning.apply_drive(link, [1], {}, clock=FakeClock()), {1: None})
         with self.assertRaisesRegex(tuning.DriveParamError, 'lacks runtime tuning'):
-            tuning.apply_drive(FakeLink(nodes), [1], self.profile, clock=FakeClock())
+            tuning.apply_drive(link, [1], self.profile, clock=FakeClock())
+
+    def test_missing_clear_ack_requires_matching_legacy_hello(self):
+        node = FakeNode(1, supported=False)
+        node.params = {5: 3.0}
+        legacy_tag = int(BASE['drive_tag'], 16)
+        link = FakeLink({1: node})
+        for tag, hello in [
+            (link.tag, link.hello[1]),                    # Unknown build, even with valid HELLO.
+            (legacy_tag, None),                          # No identity received.
+            (legacy_tag, (2, legacy_tag, 2, 1)),         # HELLO from an earlier boot.
+            (link.tag, (1, legacy_tag, 2, 1)),           # Expected tag differs.
+        ]:
+            with self.subTest(tag=tag, hello=hello):
+                link.tag, link.hello[1] = tag, hello
+                with self.assertRaisesRegex(tuning.DriveParamError, 'clear not acknowledged'):
+                    tuning.apply_drive(link, [1], BASE, clock=FakeClock())
+
+    def test_empty_digest_must_be_verified_after_clear(self):
+        node = FakeNode(1)
+        receive = node.receive
+
+        def wrong_digest(data):
+            reply = bytearray(receive(data))
+            if struct.unpack_from('<H', data, 12)[0] == 0:
+                struct.pack_into('<I', reply, 20, tuning.drive_digest({5: 3.0}))
+            return reply
+
+        node.receive = wrong_digest
+        with self.assertRaisesRegex(tuning.DriveParamError, 'digest mismatch'):
+            tuning.apply_drive(FakeLink({1: node}), [1], BASE, clock=FakeClock())
+
+    def test_rejects_ack_from_wrong_boot(self):
+        node = FakeNode(1)
+        receive = node.receive
+
+        def wrong_boot(data):
+            reply = bytearray(receive(data))
+            struct.pack_into('<Q', reply, 0, 99)
+            return reply
+
+        node.receive = wrong_boot
+        with self.assertRaisesRegex(tuning.DriveParamError, 'clear not acknowledged'):
+            tuning.apply_drive(FakeLink({1: node}), [1], BASE, clock=FakeClock())
 
     def test_lost_frame_is_resent_and_busy_node_is_waited_for(self):
         nodes = {1: FakeNode(1, drop_first=True, busy_polls=30)}
@@ -211,6 +262,87 @@ class ApplyDriveTest(unittest.TestCase):
         link.boots = {}
         with self.assertRaisesRegex(tuning.DriveParamError, 'STATE'):
             tuning.apply_drive(link, [1], self.profile, clock=FakeClock())
+
+
+class ProfileLaunchTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.profile_path = self.root / 'test.json'
+
+    def save_profile(self):
+        profile = dict(BASE, launcher={'compress': False})
+        self.profile_path.write_text(json.dumps(profile))
+        return profile
+
+    def test_runner_logs_profile_name(self):
+        import canable_rc
+
+        profile = self.save_profile()
+        out = self.root / 'can.jsonl'
+        with (patch.object(canable_rc, 'Link'), patch.object(canable_rc, 'PolledReader'),
+              patch.object(canable_rc, 'next_boot', return_value=1),
+              patch.object(canable_rc, 'time') as clock, contextlib.redirect_stdout(io.StringIO())):
+            clock.monotonic.side_effect = [0, 0, 2]  # startup, event time, elapsed monitor window
+            canable_rc.main(['--tag', BASE['drive_tag'], '--profile', str(self.profile_path),
+                             '--output', str(out), '--port', 'mock', '--seconds', '1'])
+        event, = map(json.loads, out.read_text().splitlines())
+        self.assertEqual((event['event'], event['name'], event['sha256']),
+                         ('test_profile', profile['name'], tuning.sha256(profile)))
+
+    def test_check_overrides_disabled_dry_check_without_starting_runner(self):
+        import run_profile
+
+        profile = self.save_profile()
+        profile['launcher']['dry_check'] = False
+        self.profile_path.write_text(json.dumps(profile))
+        with (patch.object(run_profile, 'ROOT', self.root), patch.object(run_profile, 'RUNS', self.root / 'runs'),
+              patch.object(run_profile.subprocess, 'run') as run, patch.object(run_profile.subprocess, 'Popen') as launch,
+              patch.object(run_profile, 'git', return_value=None), patch.object(run_profile.time, 'sleep'),
+              contextlib.redirect_stdout(io.StringIO())):
+            run.return_value.returncode = 1  # pgrep: no active runner
+            self.assertEqual(run_profile.main([str(self.profile_path), '--check']), 0)
+        invoked = [Path(item.args[0][0]).name for item in run.call_args_list]
+        self.assertIn('central_v2_restart.sh', invoked)
+        checks = [item for item in run.call_args_list if any(
+            arg.endswith('/central_v2_dry_check.py') for arg in item.args[0])]
+        self.assertEqual(len(checks), 1)
+        self.assertEqual(checks[0].args[0][-2:], ['--drive-tag', BASE['drive_tag']])
+        launch.assert_not_called()
+
+    def test_check_and_dry_run_are_mutually_exclusive(self):
+        import run_profile
+
+        with (patch.object(run_profile.subprocess, 'run') as run, contextlib.redirect_stderr(io.StringIO()),
+              self.assertRaises(SystemExit) as exit_context):
+            run_profile.main([str(self.profile_path), '--check', '--dry-run'])
+        self.assertEqual(exit_context.exception.code, 2)
+        run.assert_not_called()
+
+    def test_preflight_rejects_invalid_profiles_before_any_subprocess(self):
+        import run_profile
+
+        cases = [
+            ('args.no_such_flag=false', 'unknown runner option args.no_such_flag'),
+            ('args.odom_yaw_sign=0', 'invalid choice'),
+            ('args.seconds=true', 'requires a value'),
+            ('args.odom_counts=true', '--odom-counts requires --central-v2'),
+            ('bridge.steer_rate_dps=999', 'outside'),
+        ]
+        for dry_run in ([], ['--dry-run']):
+            for override, error in cases:
+                with self.subTest(dry_run=dry_run, override=override):
+                    self.save_profile()
+                    args = [str(self.profile_path), '--set', override, *dry_run]
+                    if override == 'args.odom_counts=true':
+                        args += ['--set', 'args.central_v2=false']
+                    with (patch.object(run_profile.subprocess, 'run') as run, contextlib.redirect_stderr(io.StringIO()) as err,
+                          self.assertRaises(SystemExit) as exit_context):
+                        run_profile.main(args)
+                    self.assertEqual(exit_context.exception.code, 2)
+                    self.assertIn(error, err.getvalue())
+                    run.assert_not_called()
 
 
 class BridgeTest(unittest.TestCase):

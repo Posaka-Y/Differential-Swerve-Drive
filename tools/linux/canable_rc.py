@@ -671,7 +671,8 @@ def log_hold_target(hold_last, hold_target, course, pose, hold_pose=None):
                          course_wall_receive_skew_s=getattr(course, 'wall_receive_skew_s', None))
 
 
-def main():
+def main(argv=None, *, preflight_profile=None):
+    """Run the RC session, or validate a launcher profile without opening hardware."""
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--central-v2',action='store_true',help='Use Central V2 USB float-test bridge; yaw correction is logged only')
     p.add_argument('--central-v2-manual',action='store_true',help='Supervised DualSense driving until Circle, E-stop or input loss')
@@ -728,9 +729,33 @@ def main():
                    help='Mirror Central V2 ODOM_STATE to a loopback ROS monitor without waiting')
     p.add_argument('--profile', help='Test profile JSON (tools/linux/tuning.py, docs/software/TEST_PROFILES.md): '
                    'runner constants, C++ bridge limits, drive RAM overrides and heading-hold gains')
-    a=p.parse_args()
-    profile=None;runner_changes={}
-    if a.profile:
+    preflight = preflight_profile is not None
+    if preflight:
+        actions = {action.dest: action for action in p._actions if action.dest != 'help'}
+        for key, value in preflight_profile.get('args', {}).items():
+            action = actions.get(key)
+            if action is None:
+                p.error(f'unknown runner option args.{key}')
+            if value is None:
+                continue
+            if type(value) is bool and action.nargs not in (0, '?'):
+                p.error(f'args.{key} requires a value')
+            if (isinstance(value, list) and action.nargs not in ('+', '*')
+                    or action.nargs == 0 and type(value) is not bool):
+                p.error(f'invalid value for args.{key}')
+            values = value if isinstance(value, list) else [value]
+            if any(isinstance(item, str) and (item.startswith('--') or item == '-h') for item in values):
+                p.error(f'args.{key} contains a runner option as a value')
+    a=p.parse_args(argv)
+    if preflight and (len(a.tag) != 8 or any(c not in '0123456789abcdefABCDEF' for c in a.tag)):
+        p.error('--tag must be 8 hexadecimal digits')
+    for name, value in vars(a).items():
+        if isinstance(value, float) and not math.isfinite(value):
+            p.error(f'--{name.replace("_", "-")} must be finite')
+    if a.guard_udp is not None and not 1 <= a.guard_udp <= 65535:
+        p.error('--guard-udp requires a valid UDP port')
+    profile=preflight_profile;runner_changes={}
+    if a.profile and not preflight:
         try:
             profile=tuning.load(a.profile)
         except tuning.ProfileError as exc:
@@ -738,6 +763,13 @@ def main():
         if profile.get('drive_tag') and profile['drive_tag']!=a.tag.lower():
             p.error(f'--profile is for drive tag {profile["drive_tag"]}, not {a.tag}')
         runner_changes=tuning.apply_runner(profile,{'canable_rc':sys.modules[__name__],'float_profile':sys.modules['float_profile']})
+    if preflight:
+        # The launcher runs the live runner from ROOT, regardless of its own cwd.
+        for dest in ('auto_plan', 'auto_return_log', 'align_start_log', 'timing_output'):
+            if getattr(a, dest):
+                setattr(a, dest, ROOT / getattr(a, dest))
+        if a.float_profile and a.float_profile != 'default':
+            a.float_profile = str(ROOT / a.float_profile)
     if a.odom_counts and not a.central_v2:
         p.error('--odom-counts requires --central-v2')
     if a.odom_monitor_udp is not None and (not a.central_v2 or not 1 <= a.odom_monitor_udp <= 65535):
@@ -797,7 +829,6 @@ def main():
     if a.central_v2_spin_ab: a.central_v2_spin_feedback=True
     if a.timing_output and Path(a.timing_output).exists():p.error('Timing output already exists')
     if a.timing_output and Path(a.timing_output).resolve()==Path(a.output).resolve():p.error('Timing and CAN outputs must differ')
-    if a.timing_output:Path(a.timing_output).parent.mkdir(parents=True,exist_ok=True)
     if a.run and not (a.external_power_bench or a.central_v2):p.error('--run requires --external-power-bench or --central-v2')
     if a.central_v2 and (a.external_power_bench or a.odom_port):
         p.error('--central-v2 uses one USB connection and its own power control')
@@ -842,19 +873,15 @@ def main():
         p.error('Central V2 powered float test requires --seconds in (0, 20]')
     if len(a.units)!=len(set(a.units)):p.error('Duplicate unit')
     if a.central_v2 and a.run and a.units != [1,2,3]:p.error('Central V2 float test requires --units 1 2 3')
-    port=a.port or str(next(Path('/dev/serial/by-id').glob('*Central_V2*' if a.central_v2 else '*CANable*')))
     path=Path(a.output)
     if path.suffix=='.zst' and not logio.available():
         p.error('--output *.zst needs the zstandard package (.venv/bin/pip install zstandard)')
     if logio.exists(path.with_suffix('') if path.suffix in logio.COMPRESSED else path):
         p.error(f'{path}: a log for this run already exists')
-    path.parent.mkdir(parents=True,exist_ok=True)
-    offsets,wheel_sign=load_alignment(a.alignment,a.units) if a.run else ([0.0]*3,[1]*3)
-    headings=spin_headings(json.loads(Path(a.alignment).read_text())) if a.run else [90.0]*3
     drive_mode=DriveMode()
     feed=None;yawfb=None;odom_events=set()
     if a.odom_feedback and not a.central_v2:
-        feed=OdomFeed(a.odom_port or str(next(Path('/dev/serial/by-id').glob('*Central_V2*'))));yawfb=YawFeedback(a.odom_yaw_sign)
+        yawfb=YawFeedback(a.odom_yaw_sign)
     if a.central_v2:
         yawfb=YawFeedback(a.odom_yaw_sign if a.central_v2_spin_feedback or operator_session else None,
                           low_speed_spin=a.central_v2_spin_feedback, low_speed_hold=operator_session)
@@ -911,17 +938,12 @@ def main():
                                       position_right=a.auto_position_right, outbound_only=a.auto_stop_after_out,
                                       prepare_forward=not a.auto_position_right, alignment_only=a.auto_align_only,
                                       start_reference=load_reference(a.align_start_log) if a.align_start_log else None)
-        guard_sock=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);guard_sock.bind(('127.0.0.1',a.guard_udp));guard_sock.setblocking(False)
     def lidar_guard():
         while guard_sock is not None:
             try:guard_latest[0]=json.loads(guard_sock.recv(4096))
             except BlockingIOError:break
         return guard_latest[0]
-    reader=PolledReader()
-    limiter = HighSpeedLimiter(a.central_v2_wheel_rpm) if high_speed_manual else SpeedLimiter(initial_percent=50 if manual else 20)
-    boot=next_boot();bridge=Bridge(boot)
-    if a.run:
-        bridge.set_module_angles(module_position_angles(headings, a.odom_yaw_sign))
+    boot=1 if preflight else next_boot();bridge=Bridge(boot)
     try:
         if profile:tuning.validate(profile,bridge.tuning_ranges(tuning.BRIDGE))
         bridge_tuning=tuning.apply_bridge(profile or {},bridge)
@@ -929,7 +951,29 @@ def main():
         if profile and not yawfb and (profile.get('heading_hold') or profile.get('heading_hold_ext')):
             raise tuning.ProfileError('heading_hold needs a Central V2 session with yaw feedback')
     except (tuning.ProfileError,RuntimeError,ValueError) as exc:
-        bridge.close();p.error(f'--profile: {exc}')
+        bridge.close()
+        if yawfb:
+            yawfb.close()
+        p.error(f'--profile: {exc}')
+    if preflight:
+        bridge.close()
+        if yawfb:
+            yawfb.close()
+        return 0
+
+    port=a.port or str(next(Path('/dev/serial/by-id').glob('*Central_V2*' if a.central_v2 else '*CANable*')))
+    path.parent.mkdir(parents=True,exist_ok=True)
+    if a.timing_output:Path(a.timing_output).parent.mkdir(parents=True,exist_ok=True)
+    offsets,wheel_sign=load_alignment(a.alignment,a.units) if a.run else ([0.0]*3,[1]*3)
+    headings=spin_headings(json.loads(Path(a.alignment).read_text())) if a.run else [90.0]*3
+    if a.run:
+        bridge.set_module_angles(module_position_angles(headings, a.odom_yaw_sign))
+    if a.odom_feedback and not a.central_v2:
+        feed=OdomFeed(a.odom_port or str(next(Path('/dev/serial/by-id').glob('*Central_V2*'))))
+    if a.auto_plan:
+        guard_sock=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);guard_sock.bind(('127.0.0.1',a.guard_udp));guard_sock.setblocking(False)
+    reader=PolledReader()
+    limiter = HighSpeedLimiter(a.central_v2_wheel_rpm) if high_speed_manual else SpeedLimiter(initial_percent=50 if manual else 20)
     trace=TimingTrace() if a.timing_output else None
     console=AsyncWriter(sys.stdout,flush_each=True)
     def emit_line(text,flush=True):console.write(text+'\n')
@@ -968,8 +1012,8 @@ def main():
                     writer.write(json.dumps(envelope) + "\n")
                 feed.on_record = record_odom
             if trace:trace.instrument_link(link)
-            def test_event(name, **fields):
-                line = json.dumps(dict(event=name, t=time.monotonic(), **fields))
+            def test_event(event, **fields):
+                line = json.dumps(dict(event=event, t=time.monotonic(), **fields))
                 log.write(line + '\n')
                 emit(line)
             if float_profile:

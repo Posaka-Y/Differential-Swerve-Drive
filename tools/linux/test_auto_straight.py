@@ -1,3 +1,4 @@
+from pathlib import Path
 import json
 import math
 import tempfile
@@ -774,6 +775,26 @@ class LocalReturnTest(unittest.TestCase):
             reference.estimate(replace(pose, generation=(2, 1, 5)), -94)
         with self.assertRaisesRegex(ValueError, 'disagree'):
             reference.estimate(pose, -105)
+
+    def test_compressed_reference_resolves_the_original_log_name(self):
+        import logio
+
+        rows = [
+            dict(event='right_wall_settled', maneuver='wall_align', error_deg=0.5),
+            dict(event='auto_origin', x_m=0.1, y_m=0.2, yaw_deg=90),
+            dict(odom_rec=dict(id='0x304', boot=1, frame_epoch=1, config_revision=5)),
+        ]
+        suffixes = ['.gz', '.zst'] if logio.available() else ['.gz']
+        for suffix in suffixes:
+            with self.subTest(suffix=suffix), tempfile.TemporaryDirectory() as tmp:
+                logical = Path(tmp) / 'manual.jsonl'
+                compressed = logical.with_suffix('.jsonl' + suffix)
+                with logio.open_writer(compressed) as log:
+                    for row in rows:
+                        log.write(json.dumps(row) + '\n')
+                expected = LocalReference(.1, .2, 90, (1, 1, 5), -89.5)
+                self.assertEqual(load_reference(compressed), expected)
+                self.assertEqual(load_reference(logical), expected)
 
     def test_short_reverse_settles_at_saved_origin(self):
         sim = Sim()

@@ -63,7 +63,10 @@ def launcher_options(profile):
     if unknown:
         raise tuning.ProfileError(f'unknown launcher options: {sorted(unknown)}')
     options.update(profile.get('launcher', {}))
-    if options['float_report'] not in (None, True, False):
+    for name in ('restart_central', 'dry_check', 'lidar', 'compress'):
+        if type(options[name]) is not bool:
+            raise tuning.ProfileError(f'launcher.{name} must be true or false')
+    if options['float_report'] is not None and type(options['float_report']) is not bool:
         raise tuning.ProfileError('launcher.float_report must be true, false or null (auto)')
     return options
 
@@ -99,8 +102,9 @@ def main(argv=None):
     parser.add_argument('profile', type=Path)
     parser.add_argument('--set', action='append', default=[], metavar='SECTION.NAME=VALUE',
                         help='override one value for this run only (JSON value), e.g. drive.steer_accel_ff=1.2')
-    parser.add_argument('--dry-run', action='store_true', help='validate and print the command; no hardware')
-    parser.add_argument('--check', action='store_true', help='restart Central V2 and run the de-energized check only')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--dry-run', action='store_true', help='validate and print the command; no hardware')
+    mode.add_argument('--check', action='store_true', help='run the de-energized check only, restarting Central V2 by default')
     parser.add_argument('--plain-log', action='store_true', help='write manual.jsonl uncompressed')
     parser.add_argument('--label', help='extra run directory label')
     a = parser.parse_args(argv)
@@ -109,14 +113,23 @@ def main(argv=None):
         options = launcher_options(profile)
     except tuning.ProfileError as exc:
         parser.error(str(exc))
+    if a.check:
+        options['dry_check'] = True
     compress = options['compress'] and not a.plain_log
     if compress and not logio.available():
         parser.error('zstd logs need: .venv/bin/pip install zstandard (or pass --plain-log)')
     label = '-'.join(x for x in (profile['name'], a.label) if x).replace('/', '_').replace(' ', '_')
 
+    placeholder = Path('<run>')
+    try:
+        import canable_rc
+
+        command, _ = runner_command(profile, placeholder, placeholder / 'profile.json', compress)
+        canable_rc.main(command[3:], preflight_profile=profile)
+    except (ImportError, OSError, RuntimeError, ValueError) as exc:
+        parser.error(str(exc))
+
     if a.dry_run:
-        run_dir = Path('<run>')
-        command, _ = runner_command(profile, run_dir, run_dir / 'profile.json', compress)
         print(json.dumps(profile, indent=2, ensure_ascii=False))
         print('profile sha256', tuning.sha256(profile))
         print('drive digest  ', f'{tuning.drive_digest(tuning.drive_overrides(profile)):08x}',
@@ -127,11 +140,15 @@ def main(argv=None):
 
     check_pins(profile)
     RUNS.mkdir(parents=True, exist_ok=True)
-    lock = (RUNS / 'runner.lock').open('w')
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        raise SystemExit('another profile run holds .local/manual-rc/runner.lock')
+    with (RUNS / 'runner.lock').open('w') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit('another profile run holds .local/manual-rc/runner.lock')
+        return run_locked(a, profile, options, compress, label)
+
+
+def run_locked(a, profile, options, compress, label):
     if subprocess.run(['pgrep', '-f', r'python[^ ]* (-u )?\S*canable_rc\.py '], capture_output=True).returncode == 0:
         raise SystemExit('An RC runner is already active')
 
