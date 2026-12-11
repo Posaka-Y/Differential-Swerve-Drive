@@ -7,6 +7,9 @@
 static drive_rc_t r;static drive_closed_t c;
 static uint8_t prep[32],target[48],commit[24],enable[32];
 static drive_jog_inputs_t in={true,true,true,0,0,0};
+#ifndef RC_DRIVE_COULOMB_FF
+#define RC_DRIVE_COULOMB_FF 600
+#endif
 static void setup(uint32_t now){
  drive_rc_init(&r,7);drive_closed_init(&c);memset(prep,0,32);sensor_put64(prep,10);sensor_put64(prep+8,1);sensor_put64(prep+16,7);sensor_put32(prep+24,1);
  assert(drive_rc_prepare(&r,&c,prep,now));
@@ -17,10 +20,22 @@ static void setup(uint32_t now){
 }
 int main(void){
  int16_t a,b;setup(100);
+#ifdef SIMSYNC_ANGLE_KP
+ assert(c.controller.config.angle_kp_rpm_per_deg == SIMSYNC_ANGLE_KP);
+ assert(c.controller.config.moving_angle_kp_rpm_per_deg == (float)SIMSYNC_MOVING_ANGLE_KP);
+ assert(c.controller.steer_gain_knots[0].mode_kp == SIMSYNC_RATE_KP);
+#ifdef SIMSYNC_ACCEL_FF
+ assert(c.controller.config.steer_accel_ff_current_per_mode_rpm_per_s == SIMSYNC_ACCEL_FF);
+#endif
+ assert(c.controller.config.steer_decel_ff_current_per_mode_rpm_per_s == SIMSYNC_BRAKE_FF);
+ for (unsigned i = 1; i < UNIT_STEER_GAIN_KNOT_COUNT; ++i)
+     assert(fabsf(c.controller.steer_gain_knots[i].mode_kp -
+                  (float)(SIMSYNC_RATE_KP * SIMSYNC_FAST_RATE_KP_MULTIPLIER)) < .001f);
+#endif
  assert(c.controller.config.drive_mode_integral_limit==2400);
  assert(c.controller.config.mode_integral_limit==1200);
  assert(c.controller.config.current_limit==4000);
- assert(c.controller.config.drive_onset_integral_clamp_current==1200&&c.controller.config.drive_coulomb_ff_current==600&&c.controller.config.drive_stuck_ki_multiplier==8);
+ assert(c.controller.config.drive_onset_integral_clamp_current==1200&&c.controller.config.drive_coulomb_ff_current==RC_DRIVE_COULOMB_FF&&c.controller.config.drive_stuck_ki_multiplier==8);
  drive_rc_step(&r,&c,101,1,&in,&a,&b);assert(c.active&&a==0&&b==0);
  drive_rc_step(&r,&c,150,1,&in,&a,&b);assert(!c.active&&!r.prepared&&a==0&&b==0);
  assert(!drive_rc_prepare(&r,&c,prep,151));assert(!drive_rc_commit(&r,&c,commit,151));assert(!drive_rc_permission(&r,enable,151,&in));

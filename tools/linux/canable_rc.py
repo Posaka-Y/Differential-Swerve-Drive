@@ -589,15 +589,18 @@ class AutomaticSpinInput:
         return replace(snapshot, deadman=True, right_x=-1.0, neutral=False)
 
 
-def log_hold_target(hold_last, hold_target, course, pose):
+def log_hold_target(hold_last, hold_target, course, pose, hold_pose=None):
     if hold_target is None:
         return
     if course is None:
         hold_last.update(pose_fb_yaw_deg=hold_target)
     else:
         hold_last.update(course_yaw_deg=hold_target,
+                         course_pose_yaw_deg=(hold_pose or pose).yaw_deg,
                          course_yaw_bias_deg=course.yaw_bias_deg,
-                         course_lateral_m=course.offset(pose)[1])
+                         course_lateral_m=course.offset(pose)[1],
+                         course_wall_scan_t=course.scan_at,
+                         course_wall_receive_skew_s=getattr(course, 'wall_receive_skew_s', None))
 
 
 def main():
@@ -627,6 +630,11 @@ def main():
                    help='Align to the right wall before each trial; measured swept radius plus margin from the LiDAR, in m')
     p.add_argument('--right-wall-align-deg', type=float, default=0.6,
                    help='Accepted right-wall alignment error in degrees (0.3–1.0)')
+    p.add_argument('--right-wall-target-normal-deg', type=float,
+                   help='Surveyed right-wall normal for --auto-align-only (default -90 degrees)')
+    p.add_argument('--align-start-log', help='Saved course origin for lateral alignment before --auto-align-only ends')
+    p.add_argument('--right-wall-target-distance-m', type=float,
+                   help='Surveyed right-wall distance at the saved origin, used with --align-start-log')
     p.add_argument('--right-wall-restore-m', type=float, default=0.05,
                    help='Approach from the initial right-wall distance that triggers a left retreat (m)')
     p.add_argument('--guard-udp',type=int,help='UDP port of lidar_wall_capture.py --guard-udp (required with --auto-plan)')
@@ -661,6 +669,13 @@ def main():
         p.error('--auto-position-right requires --auto-plan, a wheel cap of 10 rpm or less, and a stop distance of at least 0.35 m')
     if a.auto_align_only and (a.auto_right_wall is None or a.auto_stop_after_out):
         p.error('--auto-align-only requires --auto-right-wall without an outbound maneuver')
+    if a.right_wall_target_normal_deg is not None and (
+            not a.auto_align_only or not -105 <= a.right_wall_target_normal_deg <= -75):
+        p.error('--right-wall-target-normal-deg requires --auto-align-only and a value in [-105, -75]')
+    if a.align_start_log or a.right_wall_target_distance_m is not None:
+        if (not a.align_start_log or not a.auto_align_only or a.right_wall_target_distance_m is None
+                or not .3 <= a.right_wall_target_distance_m <= 6):
+            p.error('--align-start-log requires --auto-align-only and --right-wall-target-distance-m in [0.3, 6]')
     if a.auto_stop_after_out and (not a.auto_plan or a.auto_position_right
                                   or a.auto_return_log or a.auto_right_wall is not None):
         p.error('--auto-stop-after-out requires a straight plan without another maneuver')
@@ -766,7 +781,10 @@ def main():
                       leg_timeout_margin_s=a.auto_leg_timeout_margin_s,
                       right_wall_rotation_clear_m=a.auto_right_wall,
                       right_wall_restore_m=a.right_wall_restore_m,
-                      right_wall_align_deg=a.right_wall_align_deg)
+                      right_wall_align_deg=a.right_wall_align_deg,
+                      right_wall_target_normal_deg=(-90.0 if a.right_wall_target_normal_deg is None
+                                                    else a.right_wall_target_normal_deg),
+                      right_wall_target_distance_m=a.right_wall_target_distance_m)
         if a.auto_position_right:
             limits.min_leg_m = .03       # LiDAR-measured sideways correction, 3-20 cm (ODOM is exact for slow moves)
             limits.overrun_m = .025
@@ -806,7 +824,8 @@ def main():
         else:
             auto_straight=AutoStraight(plan,limits,yawfb.set_hold,lambda *_a,**_k:None,set_hold_ext=yawfb.set_hold_ext,
                                       position_right=a.auto_position_right, outbound_only=a.auto_stop_after_out,
-                                          prepare_forward=not a.auto_position_right, alignment_only=a.auto_align_only)
+                                      prepare_forward=not a.auto_position_right, alignment_only=a.auto_align_only,
+                                      start_reference=load_reference(a.align_start_log) if a.align_start_log else None)
         guard_sock=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);guard_sock.bind(('127.0.0.1',a.guard_udp));guard_sock.setblocking(False)
     def lidar_guard():
         while guard_sock is not None:
@@ -877,7 +896,9 @@ def main():
                 test_event('auto_plan', path=a.auto_plan, plan=auto_straight.plan, front_stop_m=a.front_stop_m,
                            guard_udp=a.guard_udp, control_sha256=controller_fingerprint(), drive_tag=a.tag,
                            wheel_cap_rpm=a.central_v2_wheel_rpm, leg_timeout_margin_s=a.auto_leg_timeout_margin_s, wall_approach_m=a.wall_approach_m,
-                           outbound_only=a.auto_stop_after_out, alignment_only=a.auto_align_only)
+                           outbound_only=a.auto_stop_after_out, alignment_only=a.auto_align_only,
+                           right_wall_target_normal_deg=a.right_wall_target_normal_deg,
+                           align_start_log=a.align_start_log, right_wall_target_distance_m=a.right_wall_target_distance_m)
             auto_test_fault = False
             try:
                 if operator_session:
@@ -909,6 +930,9 @@ def main():
                         auto_straight.check_lidar(time.monotonic(), guard, False)
                         lateral, yaw = auto_straight.course.start_error(guard, limits.right_wall_align_deg)
                         test_event('course_reference_ready', lateral_m=lateral, yaw_error_deg=yaw)
+                    if a.align_start_log:
+                        along = auto_straight.check_start_reference(pose)
+                        test_event('start_realign_reference_ready', along_m=along)
                     if high_speed_manual or extended_straight:
                         relay_limit = link.bus.status.get('rc_wheel_limit_rpm', 0) if link.bus.status else 0
                         if relay_limit < a.central_v2_wheel_rpm:
@@ -1281,8 +1305,7 @@ def main():
                                 course = auto_straight.course if auto_straight else None
                                 hold_pose, hold_target = pose, None
                                 if pose is not None and course is not None and course.origin is not None:
-                                    hold_pose = dataclasses.replace(pose, yaw_deg=pose.yaw_deg + course.yaw_bias_deg)
-                                    hold_target = course.origin[2]
+                                    hold_pose, hold_target = course.heading_feedback(pose)
                                 elif float_profile and float_profile.heading_target_deg() is not None:
                                     hold_target = float_profile.heading_target_deg()
                                 yaw_rpm=0.0 if a.auto_position_right or wall_motion in ('left', 'right') else yawfb.hold(
@@ -1292,7 +1315,7 @@ def main():
                                 if operator_session:
                                     yawfb.hold_last.update(reference_rpm=wheel, applied_yaw_rpm=yaw_rpm,
                                                            lateral_steer_deg=angle if not a.auto_position_right else 0.0)
-                                    log_hold_target(yawfb.hold_last, hold_target, course, pose)
+                                    log_hold_target(yawfb.hold_last, hold_target, course, pose, hold_pose)
                                 if a.central_v2 and not operator_session:
                                     targets=bridge.parallel(wheel,angle,tracking,a.units,feedback,dt)
                                 else:

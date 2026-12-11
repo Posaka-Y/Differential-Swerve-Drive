@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "release_id": "drive-rc-simsync-steer-1",
+  "role": "drive",
+  "hardware_profile": "g474re-custom-carrier",
+  "purpose": "rc bench",
+  "firmware_version": "0.1.0-dev.14-simsync.1",
+  "build_id": "e24689a1dc185c0950eae7c966f39aab021e46670b5f2d87a66b2f85d6dca1a5",
+  "source_commit": "c193f8d499a1c16baa10483fef3ae91361ca1fe2",
+  "configuration": {
+    "SIMSYNC_STEER_CANDIDATE": true,
+    "steer_profile": "simulation/isaac_sim/steer_tune_response_2026-11-29.json",
+    "steer_profile_sha256": "0f02721fd4505f0cb6bd3cc20957578a46e5e6c1d547fe7b59a64f0ddb75f4ab"
+  },
+  "toolchain": "Arm GNU GCC 13.2.1",
+  "artifacts": {
+    "artifacts/drive_rc_g474.bin": {
+      "bytes": 23532,
+      "sha256": "20ac072224e40054c92c2d5bdc8caea4342785ba2dc5b68bbc66968ac4644f59"
+    },
+    "artifacts/drive_rc_g474.hex": {
+      "bytes": 66251,
+      "sha256": "298dd1dcb336c576eca8e3a136a73089494a0e3f4b9d9bf0a2f4a8d306ffb234"
+    }
+  },
+  "state": "candidate",
+  "validation": {
+    "host_tests": "10/10 candidate and 10/10 baseline",
+    "arm_build": "passed",
+    "flash_readback": "pending",
+    "hardware_motion": "pending"
+  }
+}

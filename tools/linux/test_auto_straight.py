@@ -4,9 +4,9 @@ import tempfile
 import unittest
 from dataclasses import dataclass, replace
 
-from odom_feedback import pose_from_record
+from odom_feedback import YawFeedback, pose_from_record
 from local_pose import LocalReference, load_reference
-from auto_straight import AutoReturn, AutoStraight, GroundSteer, GuardStop, Limits, load_plan, WHEEL_RADIUS_M
+from auto_straight import AutoReturn, AutoStraight, GroundSteer, GuardStop, Limits, WallCourse, load_plan, WHEEL_RADIUS_M
 
 
 @dataclass(frozen=True)
@@ -88,6 +88,119 @@ class AutoStraightTest(unittest.TestCase):
                 0., dict(right_wall_normal_deg=-90. - yaw, wall0_d_m=distance))
             self.assertAlmostEqual(lateral, 0.)
             self.assertAlmostEqual(measured_yaw, yaw)
+
+    def test_fusion_holds_one_missing_scan_then_requires_a_fresh_wall(self):
+        sim = Sim()
+        course = WallCourse([[0, 1.45], [0.8, 1.45]], [[0, -90], [0.8, -90]],
+                            align_observation_time=True)
+        starting = replace(sim.pose(), received_s=1.0)
+        wall = dict(t=1.0, wall0_d_m=1.45, right_wall_normal_deg=-90)
+        missing = dict(t=1.025, wall0_d_m=None, right_wall_normal_deg=None)
+        course.start(starting, wall, .6)
+        course.remember(starting)
+        sim.s = .01
+        next_pose = replace(sim.pose(), received_s=1.024)
+        course.remember(next_pose)
+        self.assertIsNone(course.update(next_pose, missing, sim.lim, tick=1.026))
+        self.assertAlmostEqual(course.offset(next_pose)[0], .01)
+        self.assertEqual(course.scan_at, 1.0)
+        self.assertIsNone(course.update(next_pose, missing, sim.lim, tick=1.04))
+        self.assertIsNotNone(course.update(next_pose, dict(wall, t=1.05), sim.lim, tick=1.05))
+        self.assertIsNone(course.missing_scan_at)
+
+        course.update(next_pose, dict(missing, t=1.075), sim.lim, tick=1.075)
+        with self.assertRaisesRegex(GuardStop, 'two consecutive'):
+            course.update(next_pose, dict(missing, t=1.09), sim.lim, tick=1.09)
+        with self.assertRaisesRegex(GuardStop, 'did not recover'):
+            course.update(next_pose, dict(missing, t=1.075), sim.lim, tick=1.16)
+
+    def test_fusion_waits_at_turn_for_wall_and_preserves_obstacle_guard(self):
+        trial = dict(PLAN['trials'][0], wheel_rpm=10, lateral_kp_deg_per_m=100,
+                     right_wall_profile_m=[[0, 1.45], [0.8, 1.45]],
+                     right_wall_normal_profile_deg=[[0, -90], [0.8, -90]])
+        sim = Sim(dict(dwell_s=2, trials=[trial], course_fusion_time_aligned=True))
+        auto = sim.auto
+        wall = dict(t=1.0, wall0_d_m=1.45, right_wall_normal_deg=-90, forward_clear_m=1.5)
+        sim.t = 1.0
+        auto.course.start(sim.pose(), wall, .6)
+        auto.origin = auto.course.origin
+        auto.leg_m = .8
+        auto.phase, auto.since = 'dwell_out', -2.0
+        sim.t = 1.025
+        missing = dict(wall, t=sim.t, wall0_d_m=None, right_wall_normal_deg=None)
+        snap, rpm = auto.update(sim.t, Snap(), sim.pose(), missing, True, True)
+        self.assertEqual((auto.phase, snap.deadman, rpm), ('dwell_out', False, 0.0))
+        self.assertEqual(sim.events[-1][0], 'auto_course_wall_hold')
+        sim.t = 1.05
+        auto.update(sim.t, Snap(), sim.pose(), dict(wall, t=sim.t), True, True)
+        self.assertEqual(auto.phase, 'back')
+        self.assertIn('auto_course_wall_recovered', [name for name, _ in sim.events])
+        auto.phase = 'out'
+        sim.t = 1.075
+        with self.assertRaisesRegex(GuardStop, 'obstacle ahead'):
+            auto.update(sim.t, Snap(), sim.pose(), dict(missing, t=sim.t, forward_clear_m=.15), True, False)
+
+    def test_course_fusion_pairs_scan_with_same_generation_pose(self):
+        course = WallCourse([[0, 1.45], [0.8, 1.45]], [[0, -90], [0.8, -90]],
+                            align_observation_time=True)
+        sim = Sim()
+        before = replace(sim.pose(), received_s=1.0, yaw_deg=179.0)
+        after = replace(before, received_s=1.04, yaw_deg=-179.0, x_mm=before.x_mm + 40)
+        course.remember(before)
+        self.assertEqual(course.pose_at_scan(before, 1.02), before)
+        course.remember(after)
+        matched = course.pose_at_scan(after, 1.02)
+        self.assertEqual(matched.received_s, 1.02)
+        self.assertAlmostEqual(matched.x_mm, before.x_mm + 20)
+        self.assertAlmostEqual(matched.yaw_deg, 180)
+        with self.assertRaisesRegex(GuardStop, 'no fresh F405'):
+            course.pose_at_scan(after, 1.11)
+        restarted = replace(after, received_s=1.05, generation=(2, 1, 5))
+        course.remember(restarted)
+        with self.assertRaisesRegex(GuardStop, 'no fresh F405'):
+            course.pose_at_scan(restarted, 1.04)
+
+    def test_course_fusion_is_opt_in_through_plan(self):
+        with self.assertRaisesRegex(ValueError, 'requires surveyed'):
+            Sim(dict(PLAN, course_fusion_time_aligned=True))
+        trial = dict(PLAN['trials'][0], wheel_rpm=10, lateral_kp_deg_per_m=100,
+                     right_wall_profile_m=[[0, 1.45], [0.8, 1.45]],
+                     right_wall_normal_profile_deg=[[0, -90], [0.8, -90]])
+        plan = dict(dwell_s=2, trials=[trial])
+        self.assertIsNone(Sim(plan).auto.course.poses)
+        sim = Sim(dict(plan, course_fusion_time_aligned=True))
+        self.assertEqual(sim.run(lidar_fn=lambda s: dict(s.lidar(), t=s.t - 0.005,
+                                                        right_wall_normal_deg=-90, wall0_d_m=1.45)), 'done')
+
+    def test_time_aligned_wall_update_reaches_steering_and_heading_hold(self):
+        trial = dict(PLAN['trials'][0], wheel_rpm=10, lateral_kp_deg_per_m=100,
+                     right_wall_profile_m=[[0, 1.45], [0.8, 1.45]],
+                     right_wall_normal_profile_deg=[[0, -90], [0.8, -90]])
+        sim = Sim(dict(dwell_s=2, trials=[trial], course_fusion_time_aligned=True))
+        course = sim.auto.course
+        pose = replace(sim.pose(), received_s=1.0, yaw_rate_degps=0.3)
+        wall = dict(t=1.0, right_wall_normal_deg=-90, wall0_d_m=1.45)
+        course.start(pose, wall, 0.6)
+        before = replace(pose, received_s=1.02)
+        current = replace(pose, received_s=1.04)
+        course.remember(before)
+        course.remember(current)
+        course.update(current, dict(wall, t=1.03, wall0_d_m=1.49, right_wall_normal_deg=-91), sim.lim)
+
+        hold_pose, target = course.heading_feedback(current)
+        self.assertEqual(target, pose.yaw_deg)
+        self.assertGreater(hold_pose.yaw_deg, pose.yaw_deg)
+        self.assertEqual(hold_pose.yaw_rate_degps, pose.yaw_rate_degps)
+        self.assertLess(sim.auto.lateral_steer_deg(current, 1), 0)
+        self.assertGreater(sim.auto.lateral_steer_deg(current, -1), 0)
+        self.assertAlmostEqual(course.wall_receive_skew_s, 0)
+        feedback = YawFeedback(-1, low_speed_hold=True)
+        self.addCleanup(feedback.close)
+        for travel in (15, -15):
+            feedback.hold_release()
+            feedback.hold(1.04, .01, travel, hold_pose, target_deg=target)
+            self.assertEqual(feedback.hold_last['target_deg'], target)
+            self.assertAlmostEqual(feedback.hold_last['error_deg'], target - hold_pose.yaw_deg, places=3)
 
     def test_roundtrip_uses_separate_return_speed_after_stationary_turn(self):
         trial = dict(PLAN['trials'][0], wheel_rpm=100, leg_m=1.8, return_wheel_rpm=40)
@@ -546,6 +659,59 @@ class RightWallTest(unittest.TestCase):
 
 
 class ForwardWallSequenceTest(unittest.TestCase):
+    def test_saved_start_realigns_left_then_checks_forward_steering(self):
+        trial = dict(PLAN['trials'][0], wheel_rpm=5)
+        sim = Sim(dict(dwell_s=2, trials=[trial]), right_wall_rotation_clear_m=.5, max_rpm=10,
+                  right_wall_target_normal_deg=-92.6,
+                  right_wall_target_distance_m=1.46)
+        sim.lim.front_stop_m = .6
+        run = sim.auto
+        run.prepare_forward = run.alignment_only = True
+        pose = sim.pose()
+        run.start_reference = LocalReference(pose.x_mm / 1000, pose.y_mm / 1000, pose.yaw_deg,
+                                             pose.generation, None)
+        run.phase, run.since = 'settle', 0.0
+
+        def tick(t, distance, clear=.7, steer=(0., 0., 0.)):
+            wall = dict(t=t, wall0_d_m=distance, right_wall_normal_deg=-92.6,
+                        forward_clear_m=2., rotation_clear_m=.65, left_clear_m=clear)
+            return run.update(t, Snap(), sim.pose(), wall, True, True, steer_deg=steer)
+
+        self.assertEqual(tick(2., 1.424)[1], 0)
+        self.assertEqual(run.wall_motion, 'left')
+        with self.assertRaisesRegex(GuardStop, 'left origin alignment clearance'):
+            tick(2.1, 1.424, clear=.59)
+        self.assertEqual(tick(2.2, 1.424)[1], 5)
+        tick(2.4, 1.455)
+        tick(2.5, 1.455)
+        tick(3.1, 1.455)
+        self.assertEqual(run.phase, 'forward_setup_post_wall')
+        self.assertEqual(tick(3.2, 1.455, steer=(90., 90., 90.))[1], 0)
+        tick(3.3, 1.455)
+        tick(3.5, 1.455)
+        self.assertEqual(tick(5.6, 1.455), 'done')
+        self.assertIn('auto_alignment_done', [name for name, _ in sim.events])
+
+    def test_surveyed_normal_aligns_left_and_rechecks_after_forward_setup(self):
+        sim = Sim(right_wall_rotation_clear_m=.65, right_wall_align_deg=.3,
+                  right_wall_target_normal_deg=-92.6)
+        run = sim.auto
+        run.prepare_forward = run.alignment_only = True
+
+        def tick(t, normal):
+            guard = dict(t=t, wall0_d_m=1.65, right_wall_normal_deg=normal,
+                         forward_clear_m=2., rotation_clear_m=1.5)
+            return run.update(t, Snap(), sim.pose(), guard, True, True, steer_deg=(0., 0., 0.))
+
+        for t in (0., .1, .3, .35):
+            tick(t, -92.0)
+        snap, rpm = tick(.55, -92.0)
+        self.assertEqual(snap.right_x, -1.0)
+        self.assertGreater(rpm, 0)
+        for t in (.6, 1.1, 1.2, 1.4):
+            tick(t, -92.55)
+        self.assertEqual(tick(3.5, -92.55), 'done')
+
     def test_steer_spin_steer_recheck_precedes_origin(self):
         sim = Sim(right_wall_rotation_clear_m=.6)
         run = sim.auto

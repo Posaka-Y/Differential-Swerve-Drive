@@ -34,7 +34,11 @@ void drive_rc_configure(drive_closed_t *c){
      * kinetic ~200raw). FF supplies ~40-50% of the ground need from the target
      * and the stuck Ki boost builds breakaway fast; PI covers the rest. Sized
      * by tests/drive_ff_sim_test.c to bound free-wheel (floating) overshoot. */
+#ifdef RC_DRIVE_COULOMB_FF
+    c->controller.config.drive_coulomb_ff_current=RC_DRIVE_COULOMB_FF;
+#else
     c->controller.config.drive_coulomb_ff_current=600;
+#endif
     c->controller.config.drive_coulomb_ff_softsign_mode_rpm=3;
     c->controller.config.drive_viscous_ff_current_per_mode_rpm=6;
     c->controller.config.drive_accel_ff_current_per_mode_rpm_per_s=2;
@@ -42,6 +46,28 @@ void drive_rc_configure(drive_closed_t *c){
      * re-stuck the wheel (r01 ID3 t3.71->3.81: I 652->419). */
     c->controller.config.drive_onset_integral_clamp_current=1200;
     c->controller.config.drive_stuck_ki_multiplier=8;
+#ifdef SIMSYNC_ANGLE_KP
+    unit_controller_t *controller = &c->controller;
+    unit_controller_config_t *config = &controller->config;
+    config->angle_kp_rpm_per_deg = SIMSYNC_ANGLE_KP;
+    config->moving_angle_kp_rpm_per_deg = SIMSYNC_MOVING_ANGLE_KP;
+    config->steer_mode_kp = SIMSYNC_RATE_KP;
+    config->steer_mode_ki = SIMSYNC_RATE_KI;
+#ifdef SIMSYNC_ACCEL_FF
+    config->steer_accel_ff_current_per_mode_rpm_per_s = SIMSYNC_ACCEL_FF;
+#endif
+    config->steer_decel_ff_current_per_mode_rpm_per_s = SIMSYNC_BRAKE_FF;
+    config->steer_brake_kp_multiplier = SIMSYNC_BRAKE_KP_MULTIPLIER;
+    unit_controller_set_uniform_steer_gain_schedule(controller);
+    for (uint8_t knot = 1; knot < UNIT_STEER_GAIN_KNOT_COUNT; ++knot) {
+        unit_controller_set_steer_gain_knot(controller, knot,
+            config->steer_mode_kp * SIMSYNC_FAST_RATE_KP_MULTIPLIER,
+            config->steer_mode_ki, config->steer_accel_ff_current_per_mode_rpm_per_s,
+            config->steer_decel_ff_current_per_mode_rpm_per_s, config->steer_mode_backcalc_gain);
+    }
+    unit_controller_set_uniform_steer_brake_kp_schedule(controller);
+    unit_controller_reset(controller);
+#endif
 }
 bool drive_rc_prepare(drive_rc_t *s,drive_closed_t *c,const uint8_t d[32],uint32_t now){
     uint64_t host=u64(d),epoch=u64(d+8);uint32_t req=u32(d+24);
