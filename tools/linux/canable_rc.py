@@ -610,8 +610,13 @@ def spin_headings(data):
     every heading shifts by 180deg: the robot just spins the other way, the
     units never fight.
     """
-    front_posture(data)
-    return [((-float(data['front_local_deg'][str(u)])+(0 if data['front_wheel_sign'][str(u)]>0 else 180))+90.0)%360 for u in (1,2,3)]
+    front, _ = front_posture(data)
+    return _spin_headings(front, data)
+
+
+def _spin_headings(front, data):
+    return [(-angle + (0 if data['front_wheel_sign'][str(unit)] > 0 else 180) + 90.0) % 360
+            for unit, angle in enumerate(front, 1)]
 
 
 def module_position_angles(headings, yaw_sign):
@@ -964,9 +969,11 @@ def main(argv=None, *, preflight_profile=None):
     port=a.port or str(next(Path('/dev/serial/by-id').glob('*Central_V2*' if a.central_v2 else '*CANable*')))
     path.parent.mkdir(parents=True,exist_ok=True)
     if a.timing_output:Path(a.timing_output).parent.mkdir(parents=True,exist_ok=True)
-    offsets,wheel_sign=load_alignment(a.alignment,a.units) if a.run else ([0.0]*3,[1]*3)
-    headings=spin_headings(json.loads(Path(a.alignment).read_text())) if a.run else [90.0]*3
+    offsets, wheel_sign, headings = [0.0]*3, [1]*3, [90.0]*3
     if a.run:
+        alignment = json.loads(Path(a.alignment).read_text())
+        offsets, wheel_sign = front_posture(alignment)
+        headings = _spin_headings(offsets, alignment)
         bridge.set_module_angles(module_position_angles(headings, a.odom_yaw_sign))
     if a.odom_feedback and not a.central_v2:
         feed=OdomFeed(a.odom_port or str(next(Path('/dev/serial/by-id').glob('*Central_V2*'))))

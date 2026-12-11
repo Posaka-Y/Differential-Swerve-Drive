@@ -289,23 +289,38 @@ def apply_drive(link, units, profile, *, sequence_start=None, wait_s=0.08, retri
     """
     overrides = drive_overrides(profile)
     expected = drive_digest(overrides)
-    sequence = [sequence_start if sequence_start is not None else (int(clock() * 1000) & 0x7FFFFFFF) or 1]
+    sequence = sequence_start if sequence_start is not None else (int(clock() * 1000) & 0x7FFFFFFF) or 1
+    tag = getattr(link, 'tag', None)
     result = {}
 
+    def known_legacy(unit):
+        return (tag in LEGACY_DRIVE_TAGS and
+                getattr(link, 'hello', {}).get(unit) == (link.boots[unit], tag, 2, 1))
+
     def exchange(unit, ident, value=0.0):
+        nonlocal sequence
         boot = link.boots[unit]
-        tag = getattr(link, 'tag', None)
+        check_legacy = ident == PARAM_CLEAR and tag in LEGACY_DRIVE_TAGS
+        if check_legacy and known_legacy(unit):
+            return None
+        def matching_ack():
+            return _matching(link, unit, boot, tag, sequence, ident)
+
+        def ready():
+            return matching_ack() or (check_legacy and known_legacy(unit))
+
         busy_until = clock() + busy_wait_s
         while True:
-            sequence[0] += 1
-            seq = sequence[0]
+            sequence += 1
             ack = None
             for _attempt in range(retries):
-                link.send(0x410 + unit, param_frame(boot, seq, ident, value))
+                link.send(0x410 + unit, param_frame(boot, sequence, ident, value))
                 end = clock() + wait_s
                 while ack is None and clock() < end:
-                    link.poll(.002, lambda: _matching(link, unit, boot, tag, seq, ident))
-                    ack = _matching(link, unit, boot, tag, seq, ident)
+                    link.poll(.002, ready)
+                    ack = matching_ack()
+                    if ack is None and check_legacy and known_legacy(unit):
+                        return None
                 if ack is not None:
                     break
             if ack is None:
@@ -322,9 +337,7 @@ def apply_drive(link, units, profile, *, sequence_start=None, wait_s=0.08, retri
             raise DriveParamError(f'ID{unit} STATE not received; cannot address PARAM')
         ack = exchange(unit, PARAM_CLEAR)
         if ack is None:
-            tag = getattr(link, 'tag', None)
-            hello = getattr(link, 'hello', {}).get(unit)
-            if tag in LEGACY_DRIVE_TAGS and hello == (link.boots[unit], tag, 2, 1):
+            if known_legacy(unit):
                 if overrides:
                     raise DriveParamError(f'ID{unit} drive image lacks runtime tuning')
                 result[unit] = None

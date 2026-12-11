@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run one real-robot test from a profile JSON instead of editing code.
 
-  .venv/bin/python tools/linux/run_profile.py tools/linux/profiles/manual_rc_600.json
+  .venv/bin/python tools/linux/run_profile.py manual_rc_600
   .venv/bin/python tools/linux/run_profile.py PROFILE --set drive.steer_accel_ff=1.2 --set args.central_v2_wheel_rpm=300
   .venv/bin/python tools/linux/run_profile.py PROFILE --dry-run     # validate and print the command only
   .venv/bin/python tools/linux/run_profile.py PROFILE --check       # restart Central V2 + de-energized check only
@@ -36,6 +36,7 @@ import tuning  # noqa: E402
 PYTHON = ROOT / '.venv/bin/python'
 ROS_PYTHON = [str(ROOT / '.local/ros2/run'), 'python']
 RUNS = ROOT / '.local/manual-rc'
+PROFILES = HERE / 'profiles'
 LAUNCHER_DEFAULTS = dict(restart_central=True, dry_check=True, lidar=False, float_report=None, compress=True)
 TRACKED = ('tools/linux/canable_rc.py', 'tools/linux/tuning.py', 'tools/linux/float_profile.py',
            'tools/linux/central_v2_rc.py', 'tools/linux/odom_feedback.py',
@@ -99,7 +100,7 @@ def ros_has_zstd():
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('profile', type=Path)
+    parser.add_argument('profile', help='JSON path or a built-in profile name')
     parser.add_argument('--set', action='append', default=[], metavar='SECTION.NAME=VALUE',
                         help='override one value for this run only (JSON value), e.g. drive.steer_accel_ff=1.2')
     mode = parser.add_mutually_exclusive_group()
@@ -108,8 +109,16 @@ def main(argv=None):
     parser.add_argument('--plain-log', action='store_true', help='write manual.jsonl uncompressed')
     parser.add_argument('--label', help='extra run directory label')
     a = parser.parse_args(argv)
+    profile_input = a.profile
+    a.profile = Path(profile_input)
+    if profile_input == a.profile.stem and not a.profile.exists():
+        builtin = PROFILES / f'{profile_input}.json'
+        if builtin.is_file():
+            a.profile = builtin
     try:
-        profile = tuning.with_overrides(tuning.load(a.profile), a.set)
+        profile = tuning.load(a.profile)
+        if a.set:
+            profile = tuning.with_overrides(profile, a.set)
         options = launcher_options(profile)
     except tuning.ProfileError as exc:
         parser.error(str(exc))

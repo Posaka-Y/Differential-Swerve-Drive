@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import os
 import re
 import struct
 import tempfile
@@ -203,6 +204,25 @@ class ApplyDriveTest(unittest.TestCase):
         self.assertEqual(tuning.apply_drive(link, [1], {}, clock=FakeClock()), {1: None})
         with self.assertRaisesRegex(tuning.DriveParamError, 'lacks runtime tuning'):
             tuning.apply_drive(link, [1], self.profile, clock=FakeClock())
+        self.assertEqual(link.sent, [])
+
+    def test_late_legacy_hello_ends_clear_retries(self):
+        link = FakeLink({1: FakeNode(1, supported=False)})
+        link.tag = int(BASE['drive_tag'], 16)
+        link.hello.clear()
+        polls = 0
+
+        def deliver_hello(_wait, _predicate):
+            nonlocal polls
+            polls += 1
+            if polls == 2:
+                link.hello[1] = (2, link.tag, 2, 1)  # Previous boot must not stop retries.
+            if polls == 3:
+                link.hello[1] = (1, link.tag, 2, 1)
+
+        with patch.object(link, 'poll', side_effect=deliver_hello):
+            self.assertEqual(tuning.apply_drive(link, [1], {}, clock=FakeClock()), {1: None})
+        self.assertEqual((polls, link.sent), (3, [0x411]))
 
     def test_missing_clear_ack_requires_matching_legacy_hello(self):
         node = FakeNode(1, supported=False)
@@ -217,8 +237,10 @@ class ApplyDriveTest(unittest.TestCase):
         ]:
             with self.subTest(tag=tag, hello=hello):
                 link.tag, link.hello[1] = tag, hello
+                link.sent.clear()
                 with self.assertRaisesRegex(tuning.DriveParamError, 'clear not acknowledged'):
                     tuning.apply_drive(link, [1], BASE, clock=FakeClock())
+                self.assertEqual(link.sent, [0x411] * 4)
 
     def test_empty_digest_must_be_verified_after_clear(self):
         node = FakeNode(1)
@@ -310,6 +332,28 @@ class ProfileLaunchTest(unittest.TestCase):
         self.assertEqual(len(checks), 1)
         self.assertEqual(checks[0].args[0][-2:], ['--drive-tag', BASE['drive_tag']])
         launch.assert_not_called()
+
+    def test_builtin_name_and_explicit_path_precedence(self):
+        import run_profile
+
+        self.save_profile()
+        builtins = self.root / 'profiles'
+        builtins.mkdir()
+        (builtins / 'test.json').write_text(self.profile_path.read_text())
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.root)
+        with patch.object(run_profile, 'PROFILES', builtins):
+            for path in ('test', 'test.json'):
+                with self.subTest(path=path), contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(run_profile.main([path, '--dry-run']), 0)
+                    self.assertIn('"name": "t"', out.getvalue())
+            Path('test').write_text(json.dumps(dict(self.save_profile(), name='local')))
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(run_profile.main(['test', '--dry-run']), 0)
+                self.assertIn('"name": "local"', out.getvalue())
+            with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
+                run_profile.main(['missing', '--dry-run'])
+            self.assertIn('missing:', err.getvalue())
 
     def test_check_and_dry_run_are_mutually_exclusive(self):
         import run_profile
