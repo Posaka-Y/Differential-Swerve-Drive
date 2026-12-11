@@ -16,6 +16,9 @@ int rc_parallel_yaw_targets(void *context, float wheel, float angle, float yaw_r
 int rc_targets(void *context, float vx, float vy, float omega, const float feedback[6], float dt, float out[12]);
 int rc_spin_targets(void *context, float wheel_rpm, const float heading[3], uint32_t track, uint32_t mask,
                     const float feedback[6], float dt, float out[12]);
+int rc_set_tuning(void *context, uint32_t id, float value);
+float rc_get_tuning(void *context, uint32_t id);
+int rc_tuning_range(uint32_t id, float range[2]);
 }
 namespace {
 const float zero3[3] = {0, 0, 0};
@@ -32,8 +35,33 @@ float run_parallel(float lag0, float lag1, float lag2, float out[12], int steps)
     rc_destroy(b);
     return out[3];
 }
+void tuning_tests() {
+    void *b = rc_create(1);
+    // Defaults are the constants used before tuning became runtime.
+    const float defaults[] = {0, 80, 480, 2600, 72000, 1000, 25, .0025f, .2f};
+    for (uint32_t id = 1; id <= 8; ++id) assert(rc_get_tuning(b, id) == defaults[id]);
+    float range[2];
+    assert(rc_tuning_range(2, range) && range[1] <= 540 && !rc_tuning_range(0, range) && !rc_tuning_range(9, range));
+    assert(!rc_set_tuning(b, 2, 600) && rc_get_tuning(b, 2) == 480);   // beyond the unit wire guard
+    assert(!rc_set_tuning(b, 5, NAN) && !rc_set_tuning(b, 99, 1) && std::isnan(rc_get_tuning(b, 99)));
+    // A lower wheel acceleration limit is what the next targets use.
+    assert(rc_set_tuning(b, 5, 200) && rc_get_tuning(b, 5) == 200);
+    rc_seed(b, zero3);
+    float fb[6] = {0, 0, 0, 0, 0, 0}, out[12];
+    for (int i = 0; i < 100; ++i) {
+        assert(rc_parallel_targets(b, 400, 0, 1, 7, fb, .01f, out));
+        for (int j = 0; j < 3; ++j) { fb[j] = out[4 * j]; fb[j + 3] = out[4 * j + 3]; }
+    }
+    assert(std::fabs(out[3] - 200) < 1);  // 1 s at 200 rpm/s, default would have reached 400
+    rc_destroy(b);
+    // Each context keeps its own tuning.
+    void *c = rc_create(2);
+    assert(rc_get_tuning(c, 5) == 1000);
+    rc_destroy(c);
+}
 }
 int main() {
+    tuning_tests();
     float out[12];
     // Perfect tracking: wheels accelerate *while* the steer reference is still moving.
     run_parallel(0, 0, 0, out, 20);  // Sample while the faster steering reference is still moving.

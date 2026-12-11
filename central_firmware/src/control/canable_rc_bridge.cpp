@@ -5,6 +5,18 @@
 #include "control/yaw_feedback.h"
 #include <cmath>
 using namespace dsd::central;
+// Runtime-tunable host limits (rc_set_tuning). Defaults are the values the
+// 2026-12 RC runs used; upper bounds keep ~4% below the unit firmware wire
+// guards (540 deg/s, 2880 deg/s^2, 2000 rpm/s) so tuning never widens them.
+enum RcTuningId : uint32_t {
+    kTuneSyncLeadRpm=1,kTuneSteerRateDps,kTuneSteerAccelDps2,kTuneSteerJerkDps3,
+    kTuneWheelAccelRpmPerS,kTuneSteerTrackingOmega,kTuneSteerSubstepS,kTuneYawRatio,kTuneCount
+};
+struct RcTuning {
+    float value[kTuneCount]={0,80.0f,480.0f,2600.0f,72000.0f,1000.0f,25.0f,0.0025f,0.2f};
+};
+constexpr float kTuneRange[kTuneCount][2]={{0,0},{0,400},{30,520},{100,2760},{1000,200000},
+                                           {50,1920},{1,80},{0.0005f,0.01f},{0,0.2f}};
 struct RcBridge {
     OperationController operation;
     CoordinatorConfig config=default_coordinator_config();
@@ -12,23 +24,21 @@ struct RcBridge {
     SteerTrajectoryState steer[3]={};
     float destination[3]={}, wheel[3]={};
     bool moving=false;
+    RcTuning tuning;
     explicit RcBridge(uint64_t boot):operation(boot){operation.bind_source(boot,1);}
     uint64_t boot=0, token=1;
 };
 namespace {
-constexpr float kSyncLeadRpm=80.0f;
-// RC steering limits stay ~10% below the unit firmware guards (540 deg/s, 2880 deg/s²).
-constexpr float kSteerRateDps=480.0f, kSteerAccelDps2=2600.0f, kSteerJerkDps3=72000.0f;
-constexpr float kWheelAccelRpmPerS=1000.0f;
-constexpr float kSteerTrackingOmega=25.0f;
-// Smaller steps let the higher-gain profile settle on small heading corrections.
-constexpr float kSteerSubstepS=0.0025f;
-SteerTrajectoryConfig rc_steer_config(){
-    auto cfg=default_steer_trajectory_config();cfg.max_rate_deg_per_s=kSteerRateDps;
-    cfg.max_accel_deg_per_s2=cfg.max_decel_deg_per_s2=kSteerAccelDps2;cfg.max_jerk_deg_per_s3=kSteerJerkDps3;
+// Smaller steps let the higher-gain profile settle on small heading corrections
+// (default kTuneSteerSubstepS 2.5 ms). RC steering limits stay ~10% below the
+// unit firmware guards by default (480 deg/s, 2600 deg/s^2).
+SteerTrajectoryConfig rc_steer_config(const RcTuning &t){
+    auto cfg=default_steer_trajectory_config();cfg.max_rate_deg_per_s=t.value[kTuneSteerRateDps];
+    cfg.max_accel_deg_per_s2=cfg.max_decel_deg_per_s2=t.value[kTuneSteerAccelDps2];
+    cfg.max_jerk_deg_per_s3=t.value[kTuneSteerJerkDps3];
     // Linear tracking near the destination: heading hold moves the parallel
     // destinations slowly; bang-bang alone hunted at 3.5 Hz (ground 2026-11-20).
-    cfg.tracking_omega_rad_s=kSteerTrackingOmega;
+    cfg.tracking_omega_rad_s=t.value[kTuneSteerTrackingOmega];
     return cfg;
 }
 // Wheel scale from how far a unit lags its *current* trajectory reference
@@ -44,11 +54,11 @@ constexpr float kMaxYawRatio=.2f, kDegToRad=3.14159265f/180.0f;
 int parallel_core(RcBridge &p,float wheel,float angle,float yaw_rpm,const float tangent[3],uint32_t track,uint32_t mask,
                   const float feedback[6],float dt,float out[12]){
     if(!std::isfinite(wheel)||!std::isfinite(angle)||!(dt>0)||dt>.03f||!mask||(mask&~7u))return 0;
-    const auto cfg=rc_steer_config();
+    const auto cfg=rc_steer_config(p.tuning);
     // Per-unit angle offset and speed factor of wheel*u(angle)+yaw*u(tangent),
     // expressed relative to the common heading (offset within +-90deg).
     float offset[3]={0,0,0},factor[3]={1,1,1};
-    const float yaw_limit=kMaxYawRatio*std::fabs(wheel);
+    const float yaw_limit=p.tuning.value[kTuneYawRatio]*std::fabs(wheel);
     if(yaw_rpm>yaw_limit)yaw_rpm=yaw_limit;
     if(yaw_rpm<-yaw_limit)yaw_rpm=-yaw_limit;
     if(wheel!=0&&yaw_rpm!=0){
@@ -67,7 +77,7 @@ int parallel_core(RcBridge &p,float wheel,float angle,float yaw_rpm,const float 
         if(track){
             const float d=angle+offset[j];
             p.destination[j]=d+360.0f*std::floor((p.steer[j].position_unwrapped_deg-d)/360.0f+.5f);
-            const int steps=static_cast<int>(std::ceil(dt/kSteerSubstepS));
+            const int steps=static_cast<int>(std::ceil(dt/p.tuning.value[kTuneSteerSubstepS]));
             for(int k=0;k<steps;++k)
                 if(!advance_steer_trajectory(cfg,p.destination[j],dt/steps,&p.steer[j]))return 0;
         }else{
@@ -104,7 +114,7 @@ int parallel_core(RcBridge &p,float wheel,float angle,float yaw_rpm,const float 
     // Slowest-wheel sync (ADR: synchronize to the slowest module). All wheels
     // share one body speed in parallel steer, so a weak/high-friction unit
     // (ID2, dev11 ground r01) is dragged when the others run ahead. The target
-    // may lead the slowest wheel's measured speed by at most kSyncLeadRpm in
+    // may lead the slowest wheel's measured speed by at most the sync lead in
     // the commanded direction; deceleration is never limited.
     if(goal!=0){
         const float dir=goal>0?1.0f:-1.0f;
@@ -114,11 +124,11 @@ int parallel_core(RcBridge &p,float wheel,float angle,float yaw_rpm,const float 
             const float a=std::isfinite(feedback[j+3])?feedback[j+3]/factor[j]*dir:0.0f;
             if(a<slowest)slowest=a;
         }
-        const float cap=(slowest>0?slowest:0)+kSyncLeadRpm;
+        const float cap=(slowest>0?slowest:0)+p.tuning.value[kTuneSyncLeadRpm];
         if(goal*dir>cap)goal=dir*cap;
     }
     for(int j=0;j<3;++j){
-        float delta=goal*factor[j]-p.wheel[j],limit=kWheelAccelRpmPerS*dt;
+        float delta=goal*factor[j]-p.wheel[j],limit=p.tuning.value[kTuneWheelAccelRpmPerS]*dt;
         p.wheel[j]+=delta>limit?limit:(delta<-limit?-limit:delta);
         out[4*j]=p.steer[j].position_unwrapped_deg;out[4*j+1]=p.steer[j].rate_deg_per_s;
         out[4*j+2]=p.steer[j].accel_deg_per_s2;out[4*j+3]=p.wheel[j];
@@ -130,6 +140,19 @@ extern "C" {
 void *rc_create(uint64_t boot){auto p=new RcBridge(boot);p->boot=boot;p->config.planned_motor_rpm=469.0f;return p;}
 void rc_rebind(void *context){auto &p=*static_cast<RcBridge*>(context);p.operation.bind_source(p.boot,++p.token);}
 void rc_destroy(void *context){delete static_cast<RcBridge*>(context);}
+// Returns 1 when id is known and value lies in its range; otherwise 0 and
+// the previous value stays. Intended before the session starts moving.
+int rc_set_tuning(void *context,uint32_t id,float value){
+    if(id<1||id>=kTuneCount||!std::isfinite(value)||value<kTuneRange[id][0]||value>kTuneRange[id][1])return 0;
+    static_cast<RcBridge*>(context)->tuning.value[id]=value;return 1;
+}
+float rc_get_tuning(void *context,uint32_t id){
+    return id>=1&&id<kTuneCount?static_cast<RcBridge*>(context)->tuning.value[id]:NAN;
+}
+int rc_tuning_range(uint32_t id,float range[2]){
+    if(id<1||id>=kTuneCount)return 0;
+    range[0]=kTuneRange[id][0];range[1]=kTuneRange[id][1];return 1;
+}
 void rc_policy(void *context,uint32_t now,uint64_t sequence,uint32_t age,uint32_t buttons,
                uint32_t health,uint64_t prepared,uint64_t out[4]){
     auto &p=*static_cast<RcBridge*>(context);OperationInputs i;
@@ -162,7 +185,7 @@ int rc_targets(void *context,float vx,float vy,float omega,const float feedback[
     for(int j=0;j<3;++j)f[j]={feedback[j],feedback[j+3],true};
     CoordinatorOutput targets;
     if(!coordinate_twist(p.config,{vx,vy,omega},{0,0,0},f,&p.coordinator,&targets))return 0;
-    const auto cfg=rc_steer_config();
+    const auto cfg=rc_steer_config(p.tuning);
     bool zero=std::fabs(vx)+std::fabs(vy)+std::fabs(omega)<.00001f;
     float scale=1;
     for(int j=0;j<3;++j){
@@ -181,7 +204,7 @@ int rc_targets(void *context,float vx,float vy,float omega,const float feedback[
         const float max_wheel_rpm=469.0f*32.0f/11.0f;
         if(goal>max_wheel_rpm)goal=max_wheel_rpm;
         if(goal<-max_wheel_rpm)goal=-max_wheel_rpm;
-        float delta=goal-p.wheel[j],limit=kWheelAccelRpmPerS*dt;
+        float delta=goal-p.wheel[j],limit=p.tuning.value[kTuneWheelAccelRpmPerS]*dt;
         p.wheel[j]+=delta>limit?limit:(delta<-limit?-limit:delta);
         out[j*4]=p.steer[j].position_unwrapped_deg;out[j*4+1]=p.steer[j].rate_deg_per_s;
         out[j*4+2]=p.steer[j].accel_deg_per_s2;out[j*4+3]=p.wheel[j];
@@ -220,7 +243,7 @@ int rc_spin_targets(void *context,float wheel_rpm,const float heading[3],uint32_
                     const float feedback[6],float dt,float out[12]){
     if(!std::isfinite(wheel_rpm)||!(dt>0)||dt>.03f||!mask||(mask&~7u))return 0;
     auto &p=*static_cast<RcBridge*>(context);
-    const auto cfg=rc_steer_config();
+    const auto cfg=rc_steer_config(p.tuning);
     float scale=1,flip[3]={1,1,1};
     for(int j=0;j<3;++j){
         if(!std::isfinite(feedback[j])||!std::isfinite(heading[j])||!p.steer[j].initialized)return 0;
@@ -229,7 +252,7 @@ int rc_spin_targets(void *context,float wheel_rpm,const float heading[3],uint32_
             float d=cur+std::remainder(heading[j]-cur,360.0f);
             if(std::fabs(d-cur)>90){d+=d>cur?-180.0f:180.0f;flip[j]=-1;}
             p.destination[j]=d;
-            const int steps=static_cast<int>(std::ceil(dt/kSteerSubstepS));
+            const int steps=static_cast<int>(std::ceil(dt/p.tuning.value[kTuneSteerSubstepS]));
             for(int k=0;k<steps;++k)
                 if(!advance_steer_trajectory(cfg,p.destination[j],dt/steps,&p.steer[j]))return 0;
         }else{
@@ -253,11 +276,11 @@ int rc_spin_targets(void *context,float wheel_rpm,const float heading[3],uint32_
             const float a=std::isfinite(feedback[j+3])?feedback[j+3]*flip[j]*dir:0.0f;
             if(a<slowest)slowest=a;
         }
-        const float cap=(slowest>0?slowest:0)+kSyncLeadRpm;
+        const float cap=(slowest>0?slowest:0)+p.tuning.value[kTuneSyncLeadRpm];
         if(goal*dir>cap)goal=dir*cap;
     }
     for(int j=0;j<3;++j){
-        float delta=goal*flip[j]-p.wheel[j],limit=kWheelAccelRpmPerS*dt;
+        float delta=goal*flip[j]-p.wheel[j],limit=p.tuning.value[kTuneWheelAccelRpmPerS]*dt;
         p.wheel[j]+=delta>limit?limit:(delta<-limit?-limit:delta);
         out[4*j]=p.steer[j].position_unwrapped_deg;out[4*j+1]=p.steer[j].rate_deg_per_s;
         out[4*j+2]=p.steer[j].accel_deg_per_s2;out[4*j+3]=p.wheel[j];
