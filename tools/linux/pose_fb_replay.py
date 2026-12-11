@@ -16,11 +16,12 @@ from types import SimpleNamespace
 
 from float_profile import validate
 from pose_feedback import PoseFeedback
+import logio
 
 
 def read(path):
     poses, steps, plan_steps = [], {}, None
-    with open(path) as f:
+    with logio.open_text(path) as f:
         for line in f:
             r = json.loads(line)
             if 'odom_rec' in r and r['odom_rec'].get('id') == '0x304':

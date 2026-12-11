@@ -1,0 +1,24 @@
+{
+  "schema": "dsd-test-profile/1",
+  "name": "grounded-plan",
+  "note": "Scripted grounded plan (float_profile JSON) with LiDAR capture and float report; replaces float_bench_session.sh <cap> <plan> <tag> grounded. Set args.float_profile to the plan for the run (e.g. --set args.float_profile=\"tools/linux/float_profile_ground_static.json\").",
+  "drive_tag": "a9ee42c4",
+  "launcher": {"lidar": true, "float_report": true},
+  "args": {
+    "central_v2": true,
+    "central_v2_manual": true,
+    "manual_heading_profile": "pi",
+    "float_profile": "tools/linux/float_profile_ground_static.json",
+    "grounded_profile": true,
+    "run": true,
+    "central_v2_wheel_rpm": 100,
+    "units": [1, 2, 3],
+    "central_v2_spin_feedback": true,
+    "odom_yaw_sign": -1
+  },
+  "runner": {
+    "float_profile.brake_stop_lead_m": 0.0015,
+    "float_profile.brake_lag_comp_s": 0.03,
+    "float_profile.brake_creep_rpm": 12
+  }
+}

@@ -908,6 +908,101 @@
           }
         }
       ]
+    },
+    "rc_bench_param_set": {
+      "bytes": 32,
+      "fields": [
+        {
+          "name": "node_boot_id",
+          "offset": 0,
+          "type": "u64"
+        },
+        {
+          "name": "param_sequence",
+          "offset": 8,
+          "type": "u32"
+        },
+        {
+          "name": "param_id",
+          "offset": 12,
+          "type": "u16"
+        },
+        {
+          "name": "reserved0",
+          "offset": 14,
+          "type": "u16"
+        },
+        {
+          "name": "value",
+          "offset": 16,
+          "type": "f32"
+        },
+        {
+          "name": "reserved1",
+          "offset": 20,
+          "type": "u32"
+        },
+        {
+          "name": "reserved2",
+          "offset": 24,
+          "type": "u32"
+        },
+        {
+          "name": "magic",
+          "offset": 28,
+          "type": "u32"
+        }
+      ]
+    },
+    "rc_bench_param_ack": {
+      "bytes": 32,
+      "fields": [
+        {
+          "name": "node_boot_id",
+          "offset": 0,
+          "type": "u64"
+        },
+        {
+          "name": "param_sequence",
+          "offset": 8,
+          "type": "u32"
+        },
+        {
+          "name": "param_id",
+          "offset": 12,
+          "type": "u16"
+        },
+        {
+          "name": "status",
+          "offset": 14,
+          "type": "u8"
+        },
+        {
+          "name": "override_count",
+          "offset": 15,
+          "type": "u8"
+        },
+        {
+          "name": "value",
+          "offset": 16,
+          "type": "f32"
+        },
+        {
+          "name": "override_digest",
+          "offset": 20,
+          "type": "u32"
+        },
+        {
+          "name": "build_tag",
+          "offset": 24,
+          "type": "u32"
+        },
+        {
+          "name": "magic",
+          "offset": 28,
+          "type": "u32"
+        }
+      ]
     }
   },
   "messages": [
@@ -1124,6 +1219,47 @@
       "layout": "rc_bench_session",
       "hz": 0,
       "scope": "CANable external-power manual bench only; see CANABLE_RC_V2_BENCH.md"
+    },
+    {
+      "name": "RC_BENCH_PARAM_SET",
+      "bus": "CAN3",
+      "id_base": 1040,
+      "unit_ids": [
+        1,
+        2,
+        3
+      ],
+      "fd": true,
+      "brs": true,
+      "layout": "rc_bench_param_set",
+      "hz": 0,
+      "shares_id_with": "RC_BENCH_PREPARE",
+      "discriminator": {
+        "offset": 28,
+        "type": "u32",
+        "value": "0x314D5250 (PRM1)"
+      },
+      "scope": "CANable/Central V2 RC bench runtime tuning only; see CANABLE_RC_V2_BENCH.md and docs/software/TEST_PROFILES.md"
+    },
+    {
+      "name": "RC_BENCH_PARAM_ACK",
+      "bus": "CAN3",
+      "id_base": 1088,
+      "unit_ids": [
+        1,
+        2,
+        3
+      ],
+      "fd": true,
+      "brs": true,
+      "layout": "rc_bench_param_ack",
+      "hz": 0,
+      "discriminator": {
+        "offset": 28,
+        "type": "u32",
+        "value": "0x31415250 (PRA1)"
+      },
+      "scope": "CANable/Central V2 RC bench runtime tuning only; see CANABLE_RC_V2_BENCH.md and docs/software/TEST_PROFILES.md"
     }
   ],
   "sensor_transport": {

@@ -85,7 +85,18 @@ python3 tools/linux/runlog.py query <rundir> u1_state --cols t,steer_rate_dps,wh
 
 指定範囲を最大行数まで間引いてCSVで出す。`--agg` を付けると、間引きの代わりに各区間の平均・最小・最大を出す。AIに渡すのはこの出力（数百行）にとどめる。
 
-## 8. 今後（runner側）
+## 8. 圧縮ログ（2026-12-11〜）
+
+`run_profile.py`で起動したrunnerは`manual.jsonl.zst`へ直接書く（zstd level 3、中身は従来と同じJSON Lines）。LiDAR記録はROS側Pythonに`zstandard`があれば`lidar.jsonl.zst`。
+
+- 書込みは別スレッド（`rc_timing.AsyncWriter`）で行い、zstdブロックは最大1秒ごとに確定する。runnerが強制終了しても失うのは最後の約1秒だけで、読み側は途中で切れた末尾を無視する。
+- 2026-12-07 u-frame `inward-lateral-r3` の`manual.jsonl`（7.75 MB）は0.75 MB（約1/10）。
+- 読み側は`tools/linux/logio.py`の`open_text("…/manual.jsonl")`を使う。`manual.jsonl`がなければ`.zst`、`.gz`の順に探すため、既存の解析は同じファイル名のまま読める。対応済み: `runlog.py convert`、`float_bench_report.py`、`trajectory_evaluate.py`、`odom_calibrate.py`、`plant_id.py`、`pose_fb_replay.py`、`odom_leg_analysis.py`、`analyze_rc_units.py`、`tools/localization/scan_map.py`。
+- 手作業で見るとき: `python3 tools/linux/logio.py cat run/manual.jsonl.zst | head`、または`zstdcat`。
+- 既存ログの圧縮: `python3 tools/linux/logio.py compress .local/sim-real-lab/<dir> --remove`（level 19、展開した内容のSHA-256が元と一致した場合だけ元ファイルを消す）。
+- SimSyncのground/straightセッション用スクリプト（`float_bench_session.sh`ほか）は従来どおり非圧縮。ワークベンチは名前で取得するため、切替える場合はワークベンチ側の対応が先に必要。
+
+## 9. 今後（runner側）
 
 - runnerが直接ランディレクトリへ書く（変換を不要にする）。
 - 同定用の励振（PRBS・チャープ）区間をイベントで明示する。

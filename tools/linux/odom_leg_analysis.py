@@ -26,6 +26,7 @@ import json
 import math
 import statistics
 from pathlib import Path
+import logio
 
 STILL_COUNTS = 2
 STILL_S = 2.0
@@ -40,7 +41,7 @@ LATERAL_X_MM = 200.0   # J4 transverse wheel ahead of the body centre
 def load(path):
     """-> (pose list, counts list) of the single ODOM generation in the log."""
     poses, counts, gens = [], [], set()
-    for line in Path(path).read_text().splitlines():
+    for line in logio.read_text(path).splitlines():
         if '"odom_rec"' not in line:
             continue
         r = json.loads(line)['odom_rec']

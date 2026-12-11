@@ -1,0 +1,41 @@
+{
+  "schema": "dsd-test-profile/1",
+  "name": "drive-gains",
+  "note": "Template for drive gain tuning on a PARAM-capable drive image. Values are the compiled 0.1.0-dev.14-simsync.3 profile (a9ee42c4); change only what the test varies and remove the rest. Replace drive_tag with the flashed PARAM image tag.",
+  "drive_tag": "00000000",
+  "args": {
+    "central_v2": true,
+    "central_v2_manual": true,
+    "manual_heading_profile": "pi",
+    "run": true,
+    "central_v2_wheel_rpm": 300,
+    "units": [1, 2, 3],
+    "central_v2_spin_feedback": true,
+    "odom_yaw_sign": -1
+  },
+  "drive": {
+    "angle_kp": 5.5,
+    "moving_angle_kp": 4.9,
+    "steer_rate_kp": 92,
+    "steer_rate_ki": 50,
+    "steer_accel_ff": 1.0,
+    "steer_brake_ff": 1.0,
+    "steer_brake_kp_mult": 1.35,
+    "steer_fast_rate_kp_mult": 1.4,
+    "steer_max_rpm": 90,
+    "steer_accel_rpm_s": 480,
+    "wheel_accel_rpm_s": 2000,
+    "drive_integral_limit": 2400,
+    "drive_coulomb_ff": 450,
+    "drive_coulomb_softsign_rpm": 3,
+    "drive_viscous_ff": 6,
+    "drive_accel_ff": 2,
+    "drive_onset_clamp": 1200,
+    "drive_stuck_ki_mult": 8,
+    "drive_kp_low": 90,
+    "drive_kp_high": 60,
+    "drive_ki_low": 100,
+    "drive_ki_high": 50,
+    "drive_gain_blend_rpm": 30
+  }
+}

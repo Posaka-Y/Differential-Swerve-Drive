@@ -26,6 +26,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).parent))
 from lidar_mount import level_scan
 import lidar_walls as lw  # noqa: E402
+import logio  # noqa: E402
 
 
 def encode_ranges(ranges):
@@ -87,7 +88,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--upright', action='store_true', help='use a physically upright laser or pre-leveled input')
     p.add_argument('--topic', default='/scan')
-    p.add_argument('--output', help='JSONL, never overwritten')
+    p.add_argument('--output', help='JSONL (.jsonl.zst compresses), never overwritten')
     p.add_argument('--survey', action='store_true', help='print wall candidates from a few scans and exit')
     p.add_argument('--wall-bearing', type=float, help='seed wall0 as the candidate nearest this bearing (deg, laser frame)')
     p.add_argument('--right-wall-distance', type=float,
@@ -130,7 +131,7 @@ def main(argv=None):
     try:
         if a.output:
             Path(a.output).parent.mkdir(parents=True, exist_ok=True)
-            out = open(a.output, 'x')
+            out = logio.open_writer(a.output)  # *.zst: zstd, flushed at most once per second
         while not stop['v'] and (not a.seconds or time.monotonic() - started < a.seconds):
             rclpy.spin_once(node, timeout_sec=0.1)
             while queue:
@@ -194,6 +195,8 @@ def main(argv=None):
                     's_max_m': round(v['s_max_m'], 4)}) for k, v in fits.items()},
                     forward_clear_m=None if fwd[0] is None else round(fwd[0], 4),
                     ranges_mm=encode_ranges(level_ranges))) + '\n')
+                if getattr(out, 'periodic_flush', False):
+                    out.flush()
                 n += 1
                 if n % 40 == 0:
                     print(json.dumps(dict(scans=n, walls={k: (None if v is None else (round(v['d_m'], 4), round(v['normal_deg'], 2)))

@@ -1,5 +1,13 @@
 # Firmware progress
 
+## 2026-12-11 RC駆動イメージの実行時PARAM（dev15、未ビルド・未書込み）
+
+- `drive_rc.c`に26項目の上書き表を追加した（ステア角度/レートPI、加減速FF、制動Kp倍率、高速域Kp倍率、ステア/輪の速度・加速度上限、駆動FF各種、低速/高速ブレンドのKp/Ki、積分制限ほか）。
+- PARAMはPREPAREと同じ0x410+idで、byte28=`PRM1`のときに処理する。応答は0x440+idで、node_boot・sequence・status・上書き数・digest・build tagを返す。
+- 受け付けるのはPREPARE前・出力なしのときだけ。値はRAMに置き、次のPREPAREでコンパイル済み設定の後に重ねる。上書きがなければ従来とまったく同じ設定になる（SIMSYNCの分岐とノット設定も同じ）。
+- ホスト試験: `drive_rc_test`（受理/範囲外/未知id/boot不一致/busy/照会/全消去/PREPAREとの区別/digest）。既定ビルドと配布中のSIMSYNC設定の両方で通過。
+- 版は`RC_FIRMWARE_VERSION`を0.1.0-dev.15にした。ARMビルド、リリース記録、書込みはmini PCで行う。手順は`docs/software/TEST_PROFILES.md`。
+
 ## 2026-11-26 QF1611の高速6ステップ・ボール吸着
 
 - 24 V・120 kHzの6ステップで30,000 rpm指令のボール吸着を確認。35,000 rpm指令は電源の電流制限を緩めた再試験で終盤平均34,978 rpm。30,000 rpm再運転で基板過熱保護が作動し、停止とPWM主出力無効を確認した。

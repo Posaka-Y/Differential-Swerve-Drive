@@ -14,6 +14,7 @@ from statistics import median
 
 from lidar_front_profile import FrontProfile, FrontScanGeometry
 from local_pose import load_reference, wrap_deg
+import logio
 
 
 @dataclass(frozen=True)
@@ -47,8 +48,7 @@ def vector(*values):
 
 
 def jsonl(path):
-    opener = gzip.open if Path(path).suffix == '.gz' else open
-    with opener(path, 'rt') as stream:
+    with logio.open_text(path) as stream:
         for line in stream:
             if line.strip():
                 yield json.loads(line)

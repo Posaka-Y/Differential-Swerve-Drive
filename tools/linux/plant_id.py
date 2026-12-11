@@ -18,6 +18,7 @@ from pathlib import Path
 import statistics
 import sys
 from typing import Any, Sequence
+import logio
 
 WHEEL_RADIUS_M = 0.0325
 V_PER_RPM = 2.0 * math.pi * WHEEL_RADIUS_M / 60.0
@@ -127,7 +128,7 @@ class BandSummary:
 def _resolve_log_path(path_like: str | Path) -> Path:
     p = Path(path_like)
     if p.is_dir():
-        candidate = p / 'manual.jsonl'
+        candidate = logio.resolve(p / 'manual.jsonl')
         if candidate.is_file():
             return candidate
     return p
@@ -275,7 +276,7 @@ def _build_command_series(
 def load_run_trace(path: str | Path, *, pre_pad_s: float = 0.10, post_pad_s: float = 0.40) -> RunTrace:
     """Load one manual.jsonl run into aligned command & odom velocity series."""
     log_path = _resolve_log_path(path)
-    run_name = log_path.parent.name if log_path.name == 'manual.jsonl' else log_path.stem
+    run_name = log_path.parent.name if logio.logical_name(log_path) == 'manual.jsonl' else log_path.stem
 
     steps: list[dict[str, Any]] = []
     pose_fbs: list[dict[str, Any]] = []
@@ -286,7 +287,7 @@ def load_run_trace(path: str | Path, *, pre_pad_s: float = 0.10, post_pad_s: flo
     odom_vy: list[float] = []
     last_t: float | None = None
 
-    with log_path.open('r', encoding='utf-8') as stream:
+    with logio.open_text(log_path) as stream:
         for line in stream:
             line = line.strip()
             if not line:

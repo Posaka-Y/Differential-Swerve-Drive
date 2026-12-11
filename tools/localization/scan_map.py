@@ -22,6 +22,7 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial import cKDTree
 
+from tools.linux import logio
 from tools.localization.core import rotate
 
 
@@ -100,7 +101,7 @@ class Odometry:
 
 def read_odometry(path):
     """Read F405 pose records on the host's reception monotonic clock."""
-    opener = gzip.open if path.suffix == ".gz" else open
+    opener = lambda p, *_args, **_kw: logio.open_text(p)  # plain, .gz or .zst
     events = {}
     observations = []
     seen = set()
@@ -162,7 +163,7 @@ def read_odometry_free(path):
     Poses stay in the F405 frame; `rebase_free` later moves them to the run origin
     once the LiDAR time range is known.
     """
-    opener = gzip.open if path.suffix == ".gz" else open
+    opener = lambda p, *_args, **_kw: logio.open_text(p)  # plain, .gz or .zst
     events = {}
     samples = {}
     seen = set()
@@ -762,16 +763,14 @@ def scan_model(header, mount, args):
 
 def load_free_run(folder, profiles, args, map_mount=None, reference_header=None):
     """Read one run for free mode: mount check, full LiDAR log and the longest pose generation."""
-    with (folder / "lidar.jsonl").open(encoding="utf-8") as stream:
+    with logio.open_text(folder / "lidar.jsonl") as stream:
         header = json.loads(next(stream, "{}"))
         mount = confirm_mount(profiles, folder.name, header, map_mount)
         if reference_header is not None and any(
                 header.get(key) != reference_header.get(key) for key in HEADER_FIELDS):
             raise ValueError(f"lidar_start header of {folder.name} does not match the mapping run")
         model = scan_model(header, mount, args)
-        odom_path = folder / "roundtrip.jsonl"
-        if not odom_path.is_file():
-            odom_path = folder / "roundtrip.jsonl.gz"
+        odom_path = logio.resolve(folder / "roundtrip.jsonl")
         events, odom = read_odometry_free(odom_path)
         frames = scan_frames(stream, header["n_ranges"], -math.inf, math.inf)
     odom, origin_t, end_t = rebase_free(events, odom, frames)
@@ -864,7 +863,7 @@ def run(args):
     if args.command == "match" and (args.initial_pose is not None or args.max_keyframe_dist_m is not None):
         raise ValueError("--initial-pose and --max-keyframe-dist-m apply only to free (schema 2) maps")
     profiles = json.loads(args.mount_confirmed.read_text(encoding="utf-8"))
-    with (folder / "lidar.jsonl").open(encoding="utf-8") as stream:
+    with logio.open_text(folder / "lidar.jsonl") as stream:
         header = json.loads(next(stream, "{}"))
         mount = confirm_mount(profiles, folder.name, header, metadata["mount"] if metadata else None)
         count = header.get("n_ranges")
@@ -873,9 +872,7 @@ def run(args):
             raise ValueError("invalid lidar_start beam geometry")
         model = ScanModel(angle_min + np.arange(count) * increment, np.asarray(mount["translation_xy_m"]),
                           args.deskew, args.scan_duration_s, args.time_offset_s)
-        odom_path = folder / "roundtrip.jsonl"
-        if not odom_path.is_file():
-            odom_path = folder / "roundtrip.jsonl.gz"
+        odom_path = logio.resolve(folder / "roundtrip.jsonl")
         events, odom = read_odometry(odom_path)
         end = events.get("straight_end")
         if args.command == "match" and end is None:

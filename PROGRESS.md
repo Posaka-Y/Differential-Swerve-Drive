@@ -1,5 +1,25 @@
 # Project progress
 
+## 2026-12-11 試験プロファイル化（変数だけで実機試験を切替）とログのzstd圧縮
+
+- **困ったこと:** 試験前の書換えに時間がかかっていた。駆動ゲインは`SIMSYNC_*`のビルド時定数で、1回変えるたびに再ビルド、リリース一式の作成、3基へのSWD書込み、記録が必要だった。C++ブリッジの制限（480 deg/s等）は`constexpr`、ランナーの値（手動ランプ400/800 rpm/s等）はコードに直書きで、パッチと起動`.sh`を試験ごとに作っていた。ログも大きく、u-frame 1走の`manual.jsonl`は7.75 MB・40k行。そのうち約半分はCANフレームのhex文字列だった。
+- **やったこと:** `claude/trajectory-stack`と`codex/drive-rc-steer-ff-20261210`を作業ブランチ`claude/runtime-tuning-profiles`に統合し、12/11の手動速度ランプのパッチも取り込んだ。そのうえで次を追加した。
+  - 試験プロファイル（`tools/linux/tuning.py`、`run_profile.py`、`profiles/`）。条件はJSON 1つで指定し、`--set`でその回だけ値を変えられる。
+  - ブリッジの`rc_set_tuning()`。
+  - 駆動G474の実行時PARAM（26項目、RAMのみ、セッション前だけ受理、digestで照合）。
+  - zstdの直接書込み（`logio.py`）と、読み側9ツールの対応。
+- **なぜこの方式か:** 中央V2はCAN IDを許可リストで中継する。新しいIDを使うと中央の書換えも必要になるため、PREPAREと同じID（0x410+id、32 byte）にflags語`PRM1`を入れて区別した。旧駆動イメージはこれを不正なPREPAREとして捨てるので、混在しても安全。値は範囲外なら丸めずに拒否する。運転開始ごとに全消去してから設定し直すため、古い値は持ち越されない。ログはJSON Linesのまま圧縮し、既存の解析と互換を保った。スキーマを変えるより影響が小さい。
+- **どこまで確かめたか（実装・ホスト試験済み、ARMビルド・書込み・実機は未実施）:**
+  - 駆動ファームのホスト試験10/10。配布中のSIMSYNC設定でビルドした`drive_rc_test`も通過した。
+  - 中央とブリッジ9/9。Python 228件のうち落ちる4件（`test_pose_feedback`の320 rpm系）は、統合前の`claude/trajectory-stack`でも落ちる既存の失敗。
+  - zstd圧縮は7.75 MB→0.75 MB、途中で切れたファイルも先頭から読めることを確認した。
+- **次の作業:**
+  1. mini PCでこのブランチを取得し、`pip install zstandard`、ブリッジ再ビルド、`scripts/check.sh`を行う。
+  2. `run_profile.py profiles/manual_rc_600.json --check`で無励磁確認する（現行`a9ee42c4`のまま）。
+  3. PARAM対応版（`0.1.0-dev.15-simsync.1`）をARMビルドし、リリースとして記録してから3基へ1回書き込む。
+  4. `drive_gains_template.json`で無励磁のdigest照合を確認する。
+  - 手順は[試験プロファイル](docs/software/TEST_PROFILES.md)。
+
 ## 2026-12-07 汎用・連続経路生成＆軌道追従の土台実装（オフラインシム・C++ `rc_targets` 検証済み）
 
 - **やったこと:** `origin/claude/pose-feedback` をマージしてベースを揃えた上で、直線＋安全クランプ付き円弧フィレット・5次最小ジャーク方位補間・Forward-Backward 時間最適速度計画と 3 プリセット（`nonstop_box` / `box_spin` / `s_lane_change`）・C++ `rc_targets` 事前チェッカーを備えた `tools/linux/path_planner.py`、世界座標 FF＋P 補正・機体座標変換・終端収束ホールド・逸脱停止（`off` / `shadow` / `on`）を備えた `tools/linux/trajectory_follower.py` を新規実装し、`tools/linux/float_profile.py` と `tools/linux/canable_rc.py` にモンキーパッチなしで正規統合した（発着 `rest` 挟み込み・`--pose-fb` 連動・既存 `steps` のみプランの完全後方互換）。

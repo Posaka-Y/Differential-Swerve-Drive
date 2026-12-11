@@ -22,6 +22,8 @@ import can
 from can.interfaces.slcan import slcanBus
 from dualsense_control import ControlConfig, DualSenseMapper, DualSenseReader, response_curve
 from rc_timing import TimingTrace, TimedLog, AsyncWriter
+import logio
+import tuning
 from odom_feedback import OdomFeed, YawFeedback
 from auto_straight import (AutoReturn, AutoStraight, GroundSteer, GuardStop, Limits, RETURN_APPROACH_RPM,
                            RETURN_MAX_RPM, controller_fingerprint, load_plan)
@@ -106,6 +108,9 @@ def high_speed_parallel_input(wheel, angle, measured_wheels, previous_targets):
 class StartSteeringAlignment:
     """Hold drive at zero while the first neutral R1 press aligns all three wheels."""
 
+    TOLERANCE_DEG = 5.0  # tuning: start_alignment.tolerance_deg
+    SETTLE_S = .15       # tuning: start_alignment.settle_s
+
     def __init__(self):
         self.requested_at = None
         self.aligned_since = None
@@ -119,11 +124,11 @@ class StartSteeringAlignment:
             if not neutral:
                 return False
             self.requested_at = tick
-        if any(abs(math.remainder(angle, 360)) > 5 for angle in steer_deg):
+        if any(abs(math.remainder(angle, 360)) > self.TOLERANCE_DEG for angle in steer_deg):
             self.aligned_since = None
         elif self.aligned_since is None:
             self.aligned_since = tick
-        if neutral and self.aligned_since is not None and tick - self.aligned_since >= .15:
+        if neutral and self.aligned_since is not None and tick - self.aligned_since >= self.SETTLE_S:
             self.done = True
         elif tick - self.requested_at >= 5:
             raise RuntimeError('Manual steering did not reach the forward posture')
@@ -132,6 +137,8 @@ class StartSteeringAlignment:
 
 class StraightTravelRamp:
     """Settle the steering before straight travel and limit acceleration in either direction."""
+
+    ACCEL_RPM_S = 400.0  # tuning: straight_ramp.accel_rpm_s
 
     def __init__(self):
         self.reset()
@@ -168,7 +175,7 @@ class StraightTravelRamp:
                 # From standstill wait at zero; when already moving, hold (never raise) the speed.
                 self.wheel_rpm = min(self.wheel_rpm, abs(demand))
                 return direction * self.wheel_rpm if self.wheel_rpm else 0.0
-        self.wheel_rpm = min(abs(demand), self.wheel_rpm + 400.0 * dt)
+        self.wheel_rpm = min(abs(demand), self.wheel_rpm + self.ACCEL_RPM_S * dt)
         return direction * self.wheel_rpm
 
 
@@ -276,6 +283,25 @@ class Bridge:
         self.lib.rc_parallel_yaw_targets.argtypes=[ct.c_void_p,ct.c_float,ct.c_float,ct.c_float,ct.POINTER(ct.c_float),ct.c_uint32,ct.c_uint32,ct.POINTER(ct.c_float),ct.c_float,ct.POINTER(ct.c_float)]
         self.lib.rc_spin_targets.argtypes=[ct.c_void_p,ct.c_float,ct.POINTER(ct.c_float),ct.c_uint32,ct.c_uint32,ct.POINTER(ct.c_float),ct.c_float,ct.POINTER(ct.c_float)]
         self.context=self.lib.rc_create(boot)
+        self.tunable=hasattr(self.lib,'rc_set_tuning')  # older bridges keep compiled limits
+        if self.tunable:
+            self.lib.rc_set_tuning.argtypes=[ct.c_void_p,ct.c_uint32,ct.c_float];self.lib.rc_set_tuning.restype=ct.c_int
+            self.lib.rc_get_tuning.argtypes=[ct.c_void_p,ct.c_uint32];self.lib.rc_get_tuning.restype=ct.c_float
+            self.lib.rc_tuning_range.argtypes=[ct.c_uint32,ct.POINTER(ct.c_float)];self.lib.rc_tuning_range.restype=ct.c_int
+    def set_tuning(self, ident, value):
+        if not self.tunable:raise RuntimeError('C++ bridge lacks rc_set_tuning; rebuild central_firmware/build/canable-rc')
+        return bool(self.lib.rc_set_tuning(self.context,ident,value))
+    def tuning_snapshot(self, names):
+        """{name: effective value} for every bridge tunable, or {} for an older bridge."""
+        if not self.tunable:return {}
+        return {name:round(self.lib.rc_get_tuning(self.context,ident),6) for name,ident in names.items()}
+    def tuning_ranges(self, names):
+        out={}
+        if not self.tunable:return out
+        for name,ident in names.items():
+            r=(ct.c_float*2)()
+            if self.lib.rc_tuning_range(ident,r):out[name]=(r[0],r[1])
+        return out
     def seed(self, angles): self.lib.rc_seed(self.context,(ct.c_float*3)(*angles))
     def set_module_angles(self, angles_deg): self.lib.rc_set_module_angles(self.context,(ct.c_float*3)(*angles_deg))
     def policy(self, now, sequence, age, buttons, health, prepared):
@@ -417,6 +443,7 @@ class Link:
             self.bus.close();self.bus._write('A0');self.bus._write('M0');self.bus.open()
         self.units=units;self.tag=int(tag,16);self.log=log;self.can_health={};self.motor_currents={}
         self.watch=ApplyWatch();self.session=None;self.states={};self.hello={};self.ready={};self.boots={}
+        self.param_acks={}
     def send(self, ident, data):
         self.bus.send(frame(ident,data),timeout=.02)
         self.log.write(json.dumps(dict(t=time.monotonic(),tx_id=hex(ident),data=bytes(data).hex()))+'\n')
@@ -460,6 +487,11 @@ class Link:
                 # validity) for load analysis; it does not establish health or
                 # acknowledge a trajectory.
                 self.motor_currents[ident-0x2d0] = (now, struct.unpack_from('<hh', d, 36))
+            elif ident-tuning.PARAM_ACK_ID in self.units and len(d)==32:
+                # Drive PARAM answer (runtime tuning); consumed by tuning.apply_drive.
+                ack=tuning.parse_param_ack(d)
+                if ack is None:continue
+                self.param_acks[ident-tuning.PARAM_ACK_ID]=ack
             elif ident-0x2e0 in self.units and len(d)==8:
                 # CAN health (dev13+): TEC/REC, bus-off counts, error flags per bus.
                 # Logged and kept for display only; never establishes health.
@@ -694,7 +726,18 @@ def main():
     p.add_argument('--odom-yaw-sign',type=int,choices=(1,-1),help='Spin-model to body yaw sign already verified on this robot; otherwise confirmed by the first spin')
     p.add_argument('--odom-monitor-udp', type=int, metavar='PORT',
                    help='Mirror Central V2 ODOM_STATE to a loopback ROS monitor without waiting')
+    p.add_argument('--profile', help='Test profile JSON (tools/linux/tuning.py, docs/software/TEST_PROFILES.md): '
+                   'runner constants, C++ bridge limits, drive RAM overrides and heading-hold gains')
     a=p.parse_args()
+    profile=None;runner_changes={}
+    if a.profile:
+        try:
+            profile=tuning.load(a.profile)
+        except tuning.ProfileError as exc:
+            p.error(f'--profile: {exc}')
+        if profile.get('drive_tag') and profile['drive_tag']!=a.tag.lower():
+            p.error(f'--profile is for drive tag {profile["drive_tag"]}, not {a.tag}')
+        runner_changes=tuning.apply_runner(profile,{'canable_rc':sys.modules[__name__],'float_profile':sys.modules['float_profile']})
     if a.odom_counts and not a.central_v2:
         p.error('--odom-counts requires --central-v2')
     if a.odom_monitor_udp is not None and (not a.central_v2 or not 1 <= a.odom_monitor_udp <= 65535):
@@ -800,7 +843,12 @@ def main():
     if len(a.units)!=len(set(a.units)):p.error('Duplicate unit')
     if a.central_v2 and a.run and a.units != [1,2,3]:p.error('Central V2 float test requires --units 1 2 3')
     port=a.port or str(next(Path('/dev/serial/by-id').glob('*Central_V2*' if a.central_v2 else '*CANable*')))
-    path=Path(a.output);path.parent.mkdir(parents=True,exist_ok=True)
+    path=Path(a.output)
+    if path.suffix=='.zst' and not logio.available():
+        p.error('--output *.zst needs the zstandard package (.venv/bin/pip install zstandard)')
+    if logio.exists(path.with_suffix('') if path.suffix in logio.COMPRESSED else path):
+        p.error(f'{path}: a log for this run already exists')
+    path.parent.mkdir(parents=True,exist_ok=True)
     offsets,wheel_sign=load_alignment(a.alignment,a.units) if a.run else ([0.0]*3,[1]*3)
     headings=spin_headings(json.loads(Path(a.alignment).read_text())) if a.run else [90.0]*3
     drive_mode=DriveMode()
@@ -874,6 +922,14 @@ def main():
     boot=next_boot();bridge=Bridge(boot)
     if a.run:
         bridge.set_module_angles(module_position_angles(headings, a.odom_yaw_sign))
+    try:
+        if profile:tuning.validate(profile,bridge.tuning_ranges(tuning.BRIDGE))
+        bridge_tuning=tuning.apply_bridge(profile or {},bridge)
+        hold_tuning=tuning.apply_heading_hold(profile or {},yawfb) if yawfb else {}
+        if profile and not yawfb and (profile.get('heading_hold') or profile.get('heading_hold_ext')):
+            raise tuning.ProfileError('heading_hold needs a Central V2 session with yaw feedback')
+    except (tuning.ProfileError,RuntimeError,ValueError) as exc:
+        bridge.close();p.error(f'--profile: {exc}')
     trace=TimingTrace() if a.timing_output else None
     console=AsyncWriter(sys.stdout,flush_each=True)
     def emit_line(text,flush=True):console.write(text+'\n')
@@ -888,7 +944,7 @@ def main():
     reader.start();started=time.monotonic();generation=0;sample=0;epoch=0;seq=0;prepared=0;armed=False;was_active=False;last_print=0;last_step=started;stopped_since=None;steering_started=False
     try:
         monitor_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM) if a.odom_monitor_udp else nullcontext()
-        with path.open('x') as log_file, monitor_socket as odom_monitor:
+        with logio.open_writer(path) as log_file, monitor_socket as odom_monitor:
             log=writer=AsyncWriter(log_file)
             # Every decoded ODOM record (pose/counts/quality...) for offline localization analysis
             # (tools/linux/odom_leg_analysis.py). AsyncWriter is a thread-safe queue.
@@ -938,6 +994,20 @@ def main():
                            align_start_log=a.align_start_log, right_wall_target_distance_m=a.right_wall_target_distance_m)
             auto_test_fault = False
             try:
+                drive_tuning={}
+                if a.run:
+                    # Always resynchronise drive RAM overrides: a profile-less run clears any
+                    # left by an earlier session, so an old setting never carries over.
+                    settle=time.monotonic()+1.0
+                    while time.monotonic()<settle and not all(u in link.boots for u in a.units):link.poll(.01)
+                    try:
+                        drive_tuning=tuning.apply_drive(link,a.units,profile or {})
+                    except tuning.DriveParamError as exc:
+                        raise RuntimeError(str(exc)) from exc
+                test_event('test_profile',name=profile and profile['name'],path=a.profile,
+                           sha256=profile and tuning.sha256(profile),profile=profile,runner=runner_changes,
+                           bridge=bridge_tuning,heading_hold=hold_tuning,drive=drive_tuning,
+                           drive_expected_digest=f'{tuning.drive_digest(tuning.drive_overrides(profile or {})):08x}')
                 if operator_session:
                     deadline = time.monotonic() + 5
                     stationary_at = None

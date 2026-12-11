@@ -29,6 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import runlog  # noqa: E402
+import logio
 
 UNITS = (1, 2, 3)
 BANDS = (5, 15, 25, 35, 50, 100, 200, 400, 700, 1000, 1300)
@@ -88,7 +89,7 @@ def load(path):
     odom = []
     events = []
     last_t = None
-    with open(path) as stream:
+    with logio.open_text(path) as stream:
         for line in stream:
             try:
                 row = json.loads(line)

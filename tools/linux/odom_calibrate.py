@@ -24,6 +24,7 @@ import math
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Sequence
+import logio
 
 XY_VALID = 0x03
 YAW_VALID = 0x04
@@ -223,7 +224,7 @@ def load_run(run_dir: Path, group: str = "") -> RunData:
     score = json.loads((run_dir / "u_frame_score.json").read_text())
     poses: list[PoseRecord] = []
     step_times: dict[int, float] = {}
-    with (run_dir / "manual.jsonl").open() as stream:
+    with logio.open_text(run_dir / "manual.jsonl") as stream:
         for line in stream:
             if not line.strip():
                 continue

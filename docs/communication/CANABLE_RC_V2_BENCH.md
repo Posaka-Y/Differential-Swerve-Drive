@@ -80,6 +80,8 @@ dev6ではstage応答を待たずにCOMMITする。1周期だけ一部unitが旧
 | 0x420+id READY | 48 | PREPARE同順の3個u64・request u32、flags u32(bit0 prepared/bit1 permitted/reason bits8..15)、staged_sequence u32、applied_sequence u32、reserved8=0 |
 | 0x430+id OUTPUT_PERMISSION | 32 | PREPAREと同順、flags=1で許可要求 |
 | 0x680+id / 0x010 STOP | 任意 | 出力OFF、session破棄。旧STOP/ESTOPを維持 |
+| 0x410+id PARAM（dev15〜） | 32 | node_boot u64、param_sequence u32、param_id u16（0=照会、0xFFFF=全消去）、reserved u16=0、value f32、reserved u32×2=0、magic u32=`PRM1`(0x314D5250) |
+| 0x440+id PARAM_ACK（dev15〜） | 32 | node_boot u64、param_sequence u32、param_id u16、status u8（0 ok/1 unknown/2 range/3 busy/4 bad_frame）、上書き数 u8、保存値 f32、上書き集合のdigest u32、build_tag u32、magic u32=`PRA1` |
 
 JG1(0x6A0+id)は診断購読のみで運転許可/COMMIT期限を延長しない。dev5で旧bench由来の購読失効時運転停止を除去。RC session中はJG1失効後もSTATE/READYを配信し、運転はCOMMIT50ms・センサー/バス/明示STOPで監視する。
 RCではHELLOがbuild/boot識別を兼ね、旧INFO/BOOTとの同時配信はしない。RCでのSTATEはcentral_boot/epoch/applied_sequenceを実際の値で送る。
@@ -88,6 +90,15 @@ central_bootは.localの排他・fsync付き永続単調カウンター（暦時
 node_bootは既存Flash journal。STOP/失効後は同epochのPREPARE/permission/trajectoryで復帰しない。
 初期許可はfresh校正/両motor静止/ゼロwheel/実角から0.5deg以内の初期軌道COMMIT後のみ。
 本書のHELLOはrole=drive/board=G474自作基板固定のbench capabilityであり、汎用本番HELLO完成とはしない。
+
+### 実行時チューニング（PARAM、2026-12-11〜）
+
+PARAMはPREPAREと同じ0x410+idを使い、byte28のflags語が`PRM1`かで区別する。中央V2の中継許可（0x411〜0x413、32 byte）に含まれるため、中央の書換えなしで届く。PARAM非対応の旧イメージはflags≠0のPREPAREとして無視する。
+- 受理条件: 対象node_bootが一致し、PREPARE前・出力なし（`prepared`/`permitted`/`active`がすべて偽）のときだけ。セッション中の書込みはbusyで拒否し、照会（id 0）だけ答える。
+- 範囲は受理範囲であり、丸め（clamp）はしない。範囲外・非有限値・未知idは拒否し、上書き集合は変えない。上限はdev12 RC版の値（ステア90 rpm、480 rpm/s、輪2000 rpm/s）を超えない。電流上限は対象外。
+- 値はRAMだけに保持し、Flashへ書かない。リセットで消える。次のPREPAREで`drive_rc_configure_params()`がコンパイル済み設定の後に重ねる。
+- 古い設定を持ち越さないため、ランナーは通電運転の開始時に毎回「全消去→プロファイルの値→照会でdigest照合」を行う（プロファイルなしの起動も消去する）。
+- id一覧と範囲は`firmware/src/control/drive_rc.c`の`kParamRange`が正本。Python側の名前は`tools/linux/tuning.py`の`DRIVE`で、`test_tuning.py`が一致を検査する。運用は[試験プロファイル](../software/TEST_PROFILES.md)。
 
 ## ビルド・実行
 

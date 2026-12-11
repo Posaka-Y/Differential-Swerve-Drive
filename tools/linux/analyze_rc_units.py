@@ -11,6 +11,7 @@ import math
 from pathlib import Path
 import statistics
 import struct
+import logio
 
 STATE = struct.Struct('<QQQIIIiiiiiHHI')
 TRAJECTORY = struct.Struct('<QQIIiiiiiI')
@@ -144,7 +145,7 @@ def main():
     args = parser.parse_args()
     from canable_rc import front_posture
     _, wheel_signs = front_posture(json.loads(args.alignment.read_text()))
-    with args.log.open() as source:
+    with logio.open_text(args.log) as source:
         result = compare((json.loads(line) for line in source), dict(enumerate(wheel_signs, 1)), args.current_limit_raw, args.integral_limit_raw)
     result.update(condition=args.condition, source=str(args.log),
                   assumed_limits_raw=dict(motor=args.current_limit_raw, integral=args.integral_limit_raw),

@@ -21,6 +21,7 @@ import struct
 import subprocess
 import sys
 from pathlib import Path
+import logio
 
 FORMAT = 'dsd-runlog/1'
 STATE = struct.Struct('<QQQIIIiiiiiHHI')        # central_boot, epoch, node_boot, seq, applied, time_us, ...
@@ -184,7 +185,7 @@ def convert(src, out, alignment=None, notes=None, lidar=None, lidar_mount_yaw_de
     last_runner_t = None
     odom_clock = {'log_order': 0}
     align = _alignment(alignment)
-    with src.open('rb') as f:
+    with logio.open_binary(src) as f:
         for raw in f:
             digest.update(raw)
             n_lines += 1
@@ -240,7 +241,7 @@ def convert(src, out, alignment=None, notes=None, lidar=None, lidar_mount_yaw_de
         t0 = min((r[0][0] for r in rows.values() if r), default=0.0)
     out.mkdir(parents=True)
     (out / 'signals').mkdir()
-    with src.open('rb') as f, gzip.open(out / 'raw.jsonl.gz', 'wb') as g:
+    with logio.open_binary(src) as f, gzip.open(out / 'raw.jsonl.gz', 'wb') as g:
         shutil.copyfileobj(f, g)
     channels = {}
     for ch, items in sorted(rows.items()):
@@ -292,7 +293,7 @@ LIDAR_FIELDS = ('d_m', 'normal_deg', 'rms_m', 'n', 'length_m', 's_min_m', 's_max
 def _convert_lidar(src, out, t0, channels):
     """lidar_wall_capture.py JSONL -> lidar_raw.jsonl.gz + signals/lidar_walls.csv.gz."""
     meta, rows, names = None, [], []
-    with src.open() as f:
+    with logio.open_text(src) as f:
         for line in f:
             r = json.loads(line)
             if r.get('event') == 'lidar_start':
@@ -300,7 +301,7 @@ def _convert_lidar(src, out, t0, channels):
                 names = [w['name'] for w in r.get('seeds', [])]
             elif 'walls' in r:
                 rows.append(r)
-    with src.open('rb') as f, gzip.open(out / 'lidar_raw.jsonl.gz', 'wb') as g:
+    with logio.open_binary(src) as f, gzip.open(out / 'lidar_raw.jsonl.gz', 'wb') as g:
         shutil.copyfileobj(f, g)
     cols = ['t', 't_host', 'stamp'] + [f'{w}_{k}' for w in names for k in LIDAR_FIELDS]
     with gzip.open(out / 'signals' / 'lidar_walls.csv.gz', 'wt', newline='') as g:

@@ -1,0 +1,27 @@
+{
+  "schema": "dsd-test-profile/1",
+  "name": "manual-rc-600",
+  "note": "DualSense manual RC, 600 rpm limiter, PI heading hold, 2026-12-11 manual speed ramp. Same options as firmware/releases/drive-rc-steer-ff-20261210/evidence/manual-rc-600/manual_rc_600.sh. Drive gains stay compiled (a9ee42c4 has no PARAM support).",
+  "drive_tag": "a9ee42c4",
+  "args": {
+    "central_v2": true,
+    "central_v2_manual": true,
+    "manual_heading_profile": "pi",
+    "run": true,
+    "central_v2_wheel_rpm": 600,
+    "units": [1, 2, 3],
+    "central_v2_spin_feedback": true,
+    "odom_yaw_sign": -1,
+    "alignment": ".local/firmware/config/canable-rc-alignment.json"
+  },
+  "runner": {
+    "manual_ramp.accel_rpm_s": 400,
+    "manual_ramp.decel_rpm_s": 800
+  },
+  "bridge": {
+    "steer_rate_dps": 480,
+    "steer_accel_dps2": 2600,
+    "wheel_accel_rpm_s": 1000
+  },
+  "drive": {}
+}

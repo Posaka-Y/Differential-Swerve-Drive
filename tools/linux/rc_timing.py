@@ -96,7 +96,8 @@ class AsyncWriter:
                     break
             if batch:
                 self.output.write("".join(batch))
-                if self.flush_each:
+                # Compressed logs (logio) bound crash loss with a rate-limited block flush.
+                if self.flush_each or getattr(self.output, "periodic_flush", False):
                     self.output.flush()
             if stop:
                 return

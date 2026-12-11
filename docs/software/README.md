@@ -29,6 +29,8 @@
 | 中央とmini PCの役割 | [mini PC GUIとTeensy](MINIPC_GUI_AND_TEENSY.md) |
 | 静止球の捕球から全軸協調・道中回収までの到達点 | [サプライ回収のマイルストーン](SUPPLY_PICKUP_MILESTONES.md) |
 | シムの図・動画・比較結果を見返す | [可視化資料の一覧](../../output/sim-review/README.md) |
+| 実機試験の条件をファイル1つで切り替える | [試験プロファイル](TEST_PROFILES.md) |
+| 走行ログの形式・圧縮・解析 | [ランログ形式](RUN_LOG_FORMAT.md) |
 | 機構の比率と回転方向 | [運動学](../control/KINEMATICS_AND_RPM.md) |
 
 ## 現在の到達点
