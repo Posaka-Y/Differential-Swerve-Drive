@@ -16,12 +16,70 @@ float drive_rc_alignment_scale(float error_deg){
     return c<0?0:(c>1?1:c);
 }
 void drive_rc_init(drive_rc_t *s,uint64_t boot){*s=(drive_rc_t){.node_boot=boot};}
+/* Ranges are the accepted span, not clamps: an out-of-range write is refused so
+ * the host never believes a value it did not get. Upper limits on rates and
+ * accelerations stay at the dev12 RC image values (no wider envelope). */
+static const float kParamRange[DRIVE_RC_PARAM_COUNT][2]={
+    [DRIVE_RC_P_ANGLE_KP]={0,10},[DRIVE_RC_P_MOVING_ANGLE_KP]={0,10},
+    [DRIVE_RC_P_STEER_RATE_KP]={0,500},[DRIVE_RC_P_STEER_RATE_KI]={0,500},
+    [DRIVE_RC_P_STEER_ACCEL_FF]={0,10},[DRIVE_RC_P_STEER_BRAKE_FF]={0,10},
+    [DRIVE_RC_P_STEER_BRAKE_KP_MULT]={1,4},[DRIVE_RC_P_STEER_FAST_RATE_KP_MULT]={.25f,4},
+    [DRIVE_RC_P_STEER_BACKCALC_GAIN]={0,20},[DRIVE_RC_P_STEER_FRICTION_FF]={0,1000},
+    [DRIVE_RC_P_STEER_MAX_RPM]={5,90},[DRIVE_RC_P_STEER_ACCEL_RPM_S]={10,480},
+    [DRIVE_RC_P_WHEEL_ACCEL_RPM_S]={50,2000},[DRIVE_RC_P_DRIVE_INTEGRAL_LIMIT]={0,2400},
+    [DRIVE_RC_P_DRIVE_COULOMB_FF]={0,1000},[DRIVE_RC_P_DRIVE_COULOMB_SOFTSIGN_RPM]={.5f,50},
+    [DRIVE_RC_P_DRIVE_VISCOUS_FF]={0,20},[DRIVE_RC_P_DRIVE_ACCEL_FF]={0,10},
+    [DRIVE_RC_P_DRIVE_ONSET_CLAMP]={0,2400},[DRIVE_RC_P_DRIVE_STUCK_KI_MULT]={1,20},
+    [DRIVE_RC_P_DRIVE_KP_LOW]={0,500},[DRIVE_RC_P_DRIVE_KP_HIGH]={0,500},
+    [DRIVE_RC_P_DRIVE_KI_LOW]={0,500},[DRIVE_RC_P_DRIVE_KI_HIGH]={0,500},
+    [DRIVE_RC_P_DRIVE_GAIN_BLEND_RPM]={1,300},[DRIVE_RC_P_DRIVE_BACKCALC_GAIN]={0,20},
+};
+bool drive_rc_param_range(uint16_t id,float *min,float *max){
+    if(!id||id>=DRIVE_RC_PARAM_COUNT)return false;
+    *min=kParamRange[id][0];*max=kParamRange[id][1];return true;
+}
+static bool has(const drive_rc_params_t *p,unsigned id){return p&&(p->set_mask>>id&1u);}
+static float param_or(const drive_rc_params_t *p,unsigned id,float fallback){return has(p,id)?p->value[id]:fallback;}
+static void put32(uint8_t *d,uint32_t v){d[0]=(uint8_t)v;d[1]=(uint8_t)(v>>8);d[2]=(uint8_t)(v>>16);d[3]=(uint8_t)(v>>24);}
+static uint32_t fbits(float v){uint32_t b;memcpy(&b,&v,4);return b;}
+uint32_t drive_rc_param_digest(const drive_rc_params_t *p){
+    uint32_t h=2166136261u;
+    for(unsigned id=1;id<DRIVE_RC_PARAM_COUNT;++id){
+        if(!has(p,id))continue;
+        uint8_t b[6]={(uint8_t)id,(uint8_t)(id>>8)};put32(b+2,fbits(p->value[id]));
+        for(unsigned i=0;i<6;++i){h^=b[i];h*=16777619u;}
+    }
+    return h;
+}
+static unsigned param_count(const drive_rc_params_t *p){unsigned n=0;for(uint32_t m=p->set_mask;m;m&=m-1)++n;return n;}
+bool drive_rc_param_frame(drive_rc_t *s,const drive_closed_t *c,const uint8_t d[32],uint8_t ack[32]){
+    if(u32(d+28)!=DRIVE_RC_PARAM_MAGIC)return false;
+    uint32_t seq=u32(d+8);uint16_t id=(uint16_t)(d[12]|d[13]<<8);float value;memcpy(&value,d+16,4);
+    uint8_t status=DRIVE_RC_PARAM_OK;
+    if(u64(d)!=s->node_boot||!seq||d[14]||d[15]||u32(d+20)||u32(d+24))status=DRIVE_RC_PARAM_BAD_FRAME;
+    else if(id&&(s->prepared||s->permitted||c->active))status=DRIVE_RC_PARAM_BUSY;
+    else if(id==DRIVE_RC_PARAM_CLEAR)s->params.set_mask=0;
+    else if(id){
+        float lo,hi;
+        if(!drive_rc_param_range(id,&lo,&hi))status=DRIVE_RC_PARAM_UNKNOWN;
+        else if(!isfinite(value)||value<lo||value>hi)status=DRIVE_RC_PARAM_RANGE;
+        else{s->params.value[id]=value;s->params.set_mask|=1u<<id;}
+    }
+    memset(ack,0,32);
+    for(unsigned i=0;i<8;++i)ack[i]=(uint8_t)(s->node_boot>>(8*i));
+    put32(ack+8,seq);ack[12]=(uint8_t)id;ack[13]=(uint8_t)(id>>8);ack[14]=status;
+    ack[15]=(uint8_t)param_count(&s->params);
+    put32(ack+16,id&&id<DRIVE_RC_PARAM_COUNT&&has(&s->params,id)?fbits(s->params.value[id]):0x7fc00000u);
+    put32(ack+20,drive_rc_param_digest(&s->params));put32(ack+28,DRIVE_RC_PARAM_ACK_MAGIC);
+    return true;
+}
 void drive_rc_stop(drive_rc_t *s,drive_closed_t *c,uint8_t reason){
     s->prepared=s->permitted=s->pending=s->committed=false;s->reason=reason;
     drive_closed_stop(c,reason);
 }
 static bool session(const drive_rc_t *s,const uint8_t *d){return u64(d)==s->central_boot&&u64(d+8)==s->epoch;}
-void drive_rc_configure(drive_closed_t *c){
+void drive_rc_configure(drive_closed_t *c){drive_rc_configure_params(c,0);}
+void drive_rc_configure_params(drive_closed_t *c,const drive_rc_params_t *p){
     drive_closed_init(c);
     /* dev12 high response: unit ramps are final hard guards at 2x the host
      * profile (host: steer 270deg/s=45rpm, 1440deg/s2=240rpm/s, wheel 1000rpm/s). */
@@ -46,9 +104,11 @@ void drive_rc_configure(drive_closed_t *c){
      * re-stuck the wheel (r01 ID3 t3.71->3.81: I 652->419). */
     c->controller.config.drive_onset_integral_clamp_current=1200;
     c->controller.config.drive_stuck_ki_multiplier=8;
-#ifdef SIMSYNC_ANGLE_KP
     unit_controller_t *controller = &c->controller;
     unit_controller_config_t *config = &controller->config;
+    float fast_kp = 1.0f;
+    bool steer_schedule = false;
+#ifdef SIMSYNC_ANGLE_KP
     config->angle_kp_rpm_per_deg = SIMSYNC_ANGLE_KP;
     config->moving_angle_kp_rpm_per_deg = SIMSYNC_MOVING_ANGLE_KP;
     config->steer_mode_kp = SIMSYNC_RATE_KP;
@@ -58,16 +118,50 @@ void drive_rc_configure(drive_closed_t *c){
 #endif
     config->steer_decel_ff_current_per_mode_rpm_per_s = SIMSYNC_BRAKE_FF;
     config->steer_brake_kp_multiplier = SIMSYNC_BRAKE_KP_MULTIPLIER;
-    unit_controller_set_uniform_steer_gain_schedule(controller);
-    for (uint8_t knot = 1; knot < UNIT_STEER_GAIN_KNOT_COUNT; ++knot) {
-        unit_controller_set_steer_gain_knot(controller, knot,
-            config->steer_mode_kp * SIMSYNC_FAST_RATE_KP_MULTIPLIER,
-            config->steer_mode_ki, config->steer_accel_ff_current_per_mode_rpm_per_s,
-            config->steer_decel_ff_current_per_mode_rpm_per_s, config->steer_mode_backcalc_gain);
-    }
-    unit_controller_set_uniform_steer_brake_kp_schedule(controller);
-    unit_controller_reset(controller);
+    fast_kp = SIMSYNC_FAST_RATE_KP_MULTIPLIER;
+    steer_schedule = true;
 #endif
+    if (p && p->set_mask) {
+        config->angle_kp_rpm_per_deg = param_or(p, DRIVE_RC_P_ANGLE_KP, config->angle_kp_rpm_per_deg);
+        config->moving_angle_kp_rpm_per_deg = param_or(p, DRIVE_RC_P_MOVING_ANGLE_KP, config->moving_angle_kp_rpm_per_deg);
+        config->steer_mode_kp = param_or(p, DRIVE_RC_P_STEER_RATE_KP, config->steer_mode_kp);
+        config->steer_mode_ki = param_or(p, DRIVE_RC_P_STEER_RATE_KI, config->steer_mode_ki);
+        config->steer_accel_ff_current_per_mode_rpm_per_s =
+            param_or(p, DRIVE_RC_P_STEER_ACCEL_FF, config->steer_accel_ff_current_per_mode_rpm_per_s);
+        config->steer_decel_ff_current_per_mode_rpm_per_s =
+            param_or(p, DRIVE_RC_P_STEER_BRAKE_FF, config->steer_decel_ff_current_per_mode_rpm_per_s);
+        config->steer_brake_kp_multiplier = param_or(p, DRIVE_RC_P_STEER_BRAKE_KP_MULT, config->steer_brake_kp_multiplier);
+        fast_kp = param_or(p, DRIVE_RC_P_STEER_FAST_RATE_KP_MULT, fast_kp);
+        config->steer_mode_backcalc_gain = param_or(p, DRIVE_RC_P_STEER_BACKCALC_GAIN, config->steer_mode_backcalc_gain);
+        config->steer_friction_ff_current = param_or(p, DRIVE_RC_P_STEER_FRICTION_FF, config->steer_friction_ff_current);
+        config->steer_max_rpm = param_or(p, DRIVE_RC_P_STEER_MAX_RPM, config->steer_max_rpm);
+        config->steer_accel_rpm_per_s = param_or(p, DRIVE_RC_P_STEER_ACCEL_RPM_S, config->steer_accel_rpm_per_s);
+        config->wheel_accel_rpm_per_s = param_or(p, DRIVE_RC_P_WHEEL_ACCEL_RPM_S, config->wheel_accel_rpm_per_s);
+        config->drive_mode_integral_limit = param_or(p, DRIVE_RC_P_DRIVE_INTEGRAL_LIMIT, config->drive_mode_integral_limit);
+        config->drive_coulomb_ff_current = param_or(p, DRIVE_RC_P_DRIVE_COULOMB_FF, config->drive_coulomb_ff_current);
+        config->drive_coulomb_ff_softsign_mode_rpm =
+            param_or(p, DRIVE_RC_P_DRIVE_COULOMB_SOFTSIGN_RPM, config->drive_coulomb_ff_softsign_mode_rpm);
+        config->drive_viscous_ff_current_per_mode_rpm =
+            param_or(p, DRIVE_RC_P_DRIVE_VISCOUS_FF, config->drive_viscous_ff_current_per_mode_rpm);
+        config->drive_accel_ff_current_per_mode_rpm_per_s =
+            param_or(p, DRIVE_RC_P_DRIVE_ACCEL_FF, config->drive_accel_ff_current_per_mode_rpm_per_s);
+        config->drive_onset_integral_clamp_current =
+            param_or(p, DRIVE_RC_P_DRIVE_ONSET_CLAMP, config->drive_onset_integral_clamp_current);
+        config->drive_stuck_ki_multiplier = param_or(p, DRIVE_RC_P_DRIVE_STUCK_KI_MULT, config->drive_stuck_ki_multiplier);
+        config->drive_mode_backcalc_gain = param_or(p, DRIVE_RC_P_DRIVE_BACKCALC_GAIN, config->drive_mode_backcalc_gain);
+        steer_schedule = steer_schedule || (p->set_mask & ((1u << (DRIVE_RC_P_STEER_BACKCALC_GAIN + 1)) - 2u));
+    }
+    if (steer_schedule) {
+        unit_controller_set_uniform_steer_gain_schedule(controller);
+        for (uint8_t knot = 1; knot < UNIT_STEER_GAIN_KNOT_COUNT; ++knot) {
+            unit_controller_set_steer_gain_knot(controller, knot,
+                config->steer_mode_kp * fast_kp,
+                config->steer_mode_ki, config->steer_accel_ff_current_per_mode_rpm_per_s,
+                config->steer_decel_ff_current_per_mode_rpm_per_s, config->steer_mode_backcalc_gain);
+        }
+        unit_controller_set_uniform_steer_brake_kp_schedule(controller);
+        unit_controller_reset(controller);
+    }
 }
 bool drive_rc_prepare(drive_rc_t *s,drive_closed_t *c,const uint8_t d[32],uint32_t now){
     uint64_t host=u64(d),epoch=u64(d+8);uint32_t req=u32(d+24);
@@ -75,10 +169,10 @@ bool drive_rc_prepare(drive_rc_t *s,drive_closed_t *c,const uint8_t d[32],uint32
     if(host<s->central_boot||(host==s->central_boot&&epoch<s->epoch))return false;
     if(host==s->central_boot&&epoch==s->epoch)
         return s->prepared&&req==s->request; /* duplicate never extends timeout */
-    drive_rc_configure(c);
-    uint64_t boot=s->node_boot;
+    drive_rc_configure_params(c,&s->params);
+    uint64_t boot=s->node_boot;drive_rc_params_t params=s->params;
     *s=(drive_rc_t){.node_boot=boot,.central_boot=host,.epoch=epoch,.request=req,
-                    .prepared=true,.prepared_at=now};return true;
+                    .prepared=true,.prepared_at=now,.params=params};return true;
 }
 bool drive_rc_stage(drive_rc_t *s,const uint8_t d[48],uint32_t now){
     if(!s->prepared||!session(s,d))return false;
@@ -139,8 +233,12 @@ void drive_rc_step(drive_rc_t *s,drive_closed_t *c,uint32_t now,uint32_t period,
     wheel*=drive_rc_alignment_scale(steer-measurement.steer_deg);
     if(!isfinite(steer)||!isfinite(wheel)||fabsf(wheel)>1406){drive_rc_stop(s,c,JOG_SPEED);return;}
     c->steer_reference_deg=steer;c->wheel_accel_reference=0;
-    float blend=fminf(fabsf(wheel)/30,1);
-    c->controller.config.drive_mode_kp=90-30*blend;c->controller.config.drive_mode_ki=100-50*blend;
+    const drive_rc_params_t *p=&s->params;
+    float blend=fminf(fabsf(wheel)/param_or(p,DRIVE_RC_P_DRIVE_GAIN_BLEND_RPM,30),1);
+    float kp_low=param_or(p,DRIVE_RC_P_DRIVE_KP_LOW,90),kp_high=param_or(p,DRIVE_RC_P_DRIVE_KP_HIGH,60);
+    float ki_low=param_or(p,DRIVE_RC_P_DRIVE_KI_LOW,100),ki_high=param_or(p,DRIVE_RC_P_DRIVE_KI_HIGH,50);
+    c->controller.config.drive_mode_kp=kp_low+(kp_high-kp_low)*blend;
+    c->controller.config.drive_mode_ki=ki_low+(ki_high-ki_low)*blend;
     unit_controller_set_target(&c->controller,wheel,steer);
     unit_controller_set_steer_rate_ff_rpm(&c->controller,rate/6);
     unit_controller_set_steer_accel_ff_rpm_per_s(&c->controller,t<duration?(float)i32(s->active+32)/6000:0);

@@ -121,6 +121,14 @@ static void receive(const fdcan_frame_t *f,uint32_t now) {
         uint32_t seq=get32(f->data+4);if(seq>host_sequence){host_sequence=seq;lease_at=now;lease=true;}return;
     }
     if(f->id==0x410U+uid&&f->dlc==32){
+        uint8_t ack[32];
+        if(drive_rc_param_frame(&rc,&jog,f->data,ack)){
+            /* Bytes 24..27 carry this image's build tag so the host can tie the
+             * override set to the flashed release. A lost ACK is resent by the
+             * host with the same sequence; the write is idempotent. */
+            sensor_put32(ack+24,DRIVE_BUILD_TAG);(void)send(DRIVE_RC_PARAM_ACK_ID+uid,ack,32);
+            return;
+        }
         if(drive_rc_prepare(&rc,&jog,f->data,now)){estop=false;rc_reply();}
         return;
     }

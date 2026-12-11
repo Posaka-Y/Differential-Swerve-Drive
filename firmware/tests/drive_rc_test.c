@@ -10,13 +10,67 @@ static drive_jog_inputs_t in={true,true,true,0,0,0};
 #ifndef RC_DRIVE_COULOMB_FF
 #define RC_DRIVE_COULOMB_FF 600
 #endif
+static bool keep_params;
 static void setup(uint32_t now){
- drive_rc_init(&r,7);drive_closed_init(&c);memset(prep,0,32);sensor_put64(prep,10);sensor_put64(prep+8,1);sensor_put64(prep+16,7);sensor_put32(prep+24,1);
+ drive_rc_params_t kept=r.params;
+ drive_rc_init(&r,7);if(keep_params)r.params=kept;drive_closed_init(&c);memset(prep,0,32);sensor_put64(prep,10);sensor_put64(prep+8,1);sensor_put64(prep+16,7);sensor_put32(prep+24,1);
  assert(drive_rc_prepare(&r,&c,prep,now));
  memset(target,0,48);sensor_put64(target,10);sensor_put64(target+8,1);sensor_put32(target+16,1);sensor_put32(target+20,20000);
  memset(commit,0,24);sensor_put64(commit,10);sensor_put64(commit+8,1);sensor_put32(commit+16,1);
  memcpy(enable,prep,32);sensor_put32(enable+28,1);
  assert(drive_rc_stage(&r,target,now));assert(drive_rc_commit(&r,&c,commit,now));assert(drive_rc_permission(&r,enable,now,&in));
+}
+static uint8_t param_buf[32],ack[32];
+static uint8_t set_param(uint64_t boot,uint32_t seq,uint16_t id,float value){
+ memset(param_buf,0,32);sensor_put64(param_buf,boot);sensor_put32(param_buf+8,seq);
+ param_buf[12]=(uint8_t)id;param_buf[13]=(uint8_t)(id>>8);memcpy(param_buf+16,&value,4);
+ sensor_put32(param_buf+28,DRIVE_RC_PARAM_MAGIC);
+ assert(drive_rc_param_frame(&r,&c,param_buf,ack));
+ assert(ack[28]=='P'&&ack[29]=='R'&&ack[30]=='A'&&ack[31]=='1');
+ assert(ack[8]==(uint8_t)seq&&ack[12]==(uint8_t)id);
+ return ack[14];
+}
+static uint32_t ack_u32(unsigned off){return (uint32_t)ack[off]|(uint32_t)ack[off+1]<<8|(uint32_t)ack[off+2]<<16|(uint32_t)ack[off+3]<<24;}
+static void param_tests(void){
+ int16_t a,b;
+ /* No session: writes accepted, applied at the next PREPARE, survive stop. */
+ drive_rc_init(&r,7);drive_closed_init(&c);
+ assert(set_param(7,1,DRIVE_RC_P_STEER_ACCEL_FF,2.5f)==DRIVE_RC_PARAM_OK&&ack[15]==1);
+ assert(set_param(7,2,DRIVE_RC_P_DRIVE_COULOMB_FF,450)==DRIVE_RC_PARAM_OK&&ack[15]==2);
+ assert(set_param(7,3,DRIVE_RC_P_DRIVE_KP_LOW,70)==DRIVE_RC_PARAM_OK);
+ assert(set_param(7,4,DRIVE_RC_P_STEER_FAST_RATE_KP_MULT,2)==DRIVE_RC_PARAM_OK);
+ uint32_t digest=ack_u32(20);assert(digest==drive_rc_param_digest(&r.params));
+ /* Rejections leave the set unchanged. */
+ assert(set_param(7,5,DRIVE_RC_P_STEER_MAX_RPM,91)==DRIVE_RC_PARAM_RANGE);
+ assert(set_param(7,6,DRIVE_RC_P_WHEEL_ACCEL_RPM_S,NAN)==DRIVE_RC_PARAM_RANGE);
+ assert(set_param(7,7,99,1)==DRIVE_RC_PARAM_UNKNOWN);
+ assert(set_param(8,8,DRIVE_RC_P_ANGLE_KP,1)==DRIVE_RC_PARAM_BAD_FRAME);
+ assert(set_param(7,0,DRIVE_RC_P_ANGLE_KP,1)==DRIVE_RC_PARAM_BAD_FRAME);
+ assert(drive_rc_param_digest(&r.params)==digest&&ack_u32(20)==digest);
+ /* Query (id 0) reports without changing. */
+ assert(set_param(7,9,0,0)==DRIVE_RC_PARAM_OK&&ack_u32(20)==digest&&ack[15]==4);
+ /* An ordinary PREPARE is not a PARAM frame. */
+ assert(!drive_rc_param_frame(&r,&c,prep,ack));
+ keep_params=true;setup(100);keep_params=false;
+ assert(r.params.set_mask&&c.controller.config.steer_accel_ff_current_per_mode_rpm_per_s==2.5f);
+ assert(c.controller.config.drive_coulomb_ff_current==450);
+ for(unsigned i=1;i<UNIT_STEER_GAIN_KNOT_COUNT;++i)
+  assert(fabsf(c.controller.steer_gain_knots[i].mode_kp-2*c.controller.config.steer_mode_kp)<1e-3f&&
+         c.controller.steer_gain_knots[i].accel_ff_gain==2.5f);
+ drive_rc_step(&r,&c,101,1,&in,&a,&b);assert(c.active&&c.controller.config.drive_mode_kp==70);
+ /* With a session or output the node refuses writes but still answers queries. */
+ assert(set_param(7,10,DRIVE_RC_P_ANGLE_KP,1)==DRIVE_RC_PARAM_BUSY);
+ assert(set_param(7,11,0,0)==DRIVE_RC_PARAM_OK&&ack_u32(20)==digest);
+ drive_rc_stop(&r,&c,JOG_STOP);assert(r.params.set_mask);
+ /* Clear restores the compiled profile at the next PREPARE. */
+ assert(set_param(7,12,DRIVE_RC_PARAM_CLEAR,0)==DRIVE_RC_PARAM_OK&&ack[15]==0&&!r.params.set_mask);
+ drive_rc_init(&r,7);setup(100);
+ assert(c.controller.config.drive_coulomb_ff_current==RC_DRIVE_COULOMB_FF);
+ drive_rc_step(&r,&c,101,1,&in,&a,&b);assert(c.controller.config.drive_mode_kp==90);
+ /* Empty set digest is the FNV offset basis (host computes the same). */
+ drive_rc_params_t empty={0};assert(drive_rc_param_digest(&empty)==2166136261u);
+ drive_rc_params_t one={0};one.set_mask=1u<<DRIVE_RC_P_STEER_ACCEL_FF;one.value[DRIVE_RC_P_STEER_ACCEL_FF]=1.5f;
+ printf("digest(steer_accel_ff=1.5)=%08x\n",drive_rc_param_digest(&one));
 }
 int main(void){
  int16_t a,b;setup(100);
@@ -77,5 +131,6 @@ int main(void){
  setup(100);sensor_put32(target+16,2);sensor_put32(target+28,270000);sensor_put32(target+32,1440000);sensor_put32(target+40,1000000);assert(drive_rc_stage(&r,target,101));
  setup(100);sensor_put32(target+16,2);sensor_put32(target+28,540001);assert(!drive_rc_stage(&r,target,101));
  setup(100);sensor_put32(target+16,2);sensor_put32(target+32,-2880001);assert(!drive_rc_stage(&r,target,101));
- puts("drive_rc_test PASS: lost-trajectory hold, lease stop, recovery, timeout, stale epoch, missing COMMIT, bounds, duplicate, sensor loss, clock wrap, explicit rearm, wrong boot, cosine alignment");return 0;
+ param_tests();
+ puts("drive_rc_test PASS: runtime params, lost-trajectory hold, lease stop, recovery, timeout, stale epoch, missing COMMIT, bounds, duplicate, sensor loss, clock wrap, explicit rearm, wrong boot, cosine alignment");return 0;
 }
