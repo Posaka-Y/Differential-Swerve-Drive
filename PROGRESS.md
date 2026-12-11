@@ -1,5 +1,11 @@
 # Project progress
 
+## 2026-12-11 8の字の曲線減速を閉ループシムで比較
+
+- 曲線外側への偏差25〜90 mmで接線方向の速度比を滑らかに下げ、計画時刻の進み方も合わせる候補を共通追従器へ追加。計画ごとの `curve_slowdown` で有効化する。追従ガードは同じ値で比較し、設定省略時は従来動作。追従器・計画器・運転ランナーのテスト38件が合格。
+- 半径0.8 m、計画ピーク1.70 m/sのIsaac Labで、摩擦0.25は位置ガード、0.40はヨーガードで現行・候補とも停止。簡易モデルの横加速度上限3.2 m/s²では現行が停止し、候補が完走した。追加のPhysX比較では計画横加速度上限2.60 m/s²（ピーク1.35 m/s）が摩擦0.25・0.40で完走。条件と集計は [曲線減速の比較](output/sim-review/curve-slowdown-20261211/README.md)。
+- mini PCへの適用・実走なし。次回は計画ピーク1.35 m/sでF405・LiDAR・舵角・ヨーと速度比を照合する。1.70 m/sでの低摩擦条件の改善は未確認。
+
 ## 2026-12-07 汎用・連続経路生成＆軌道追従の土台実装（オフラインシム・C++ `rc_targets` 検証済み）
 
 - **やったこと:** `origin/claude/pose-feedback` をマージしてベースを揃えた上で、直線＋安全クランプ付き円弧フィレット・5次最小ジャーク方位補間・Forward-Backward 時間最適速度計画と 3 プリセット（`nonstop_box` / `box_spin` / `s_lane_change`）・C++ `rc_targets` 事前チェッカーを備えた `tools/linux/path_planner.py`、世界座標 FF＋P 補正・機体座標変換・終端収束ホールド・逸脱停止（`off` / `shadow` / `on`）を備えた `tools/linux/trajectory_follower.py` を新規実装し、`tools/linux/float_profile.py` と `tools/linux/canable_rc.py` にモンキーパッチなしで正規統合した（発着 `rest` 挟み込み・`--pose-fb` 連動・既存 `steps` のみプランの完全後方互換）。

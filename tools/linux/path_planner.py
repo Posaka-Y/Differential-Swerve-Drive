@@ -32,6 +32,7 @@ from typing import Any
 
 WHEEL_RADIUS_M = 0.0325
 V_PER_RPM = 2.0 * math.pi * WHEEL_RADIUS_M / 60.0
+CURVE_SLOWDOWN_MIN_SCALE = 0.65
 # Must match central_firmware/include/control/swerve_coordinator.h
 MODULE_RADIUS_M = 0.250
 MODULE_UNIT1_PHASE_DEG = 150.0
@@ -969,6 +970,15 @@ def plan_from_dict(raw: dict[str, Any]) -> TimeOptimalTrajectory:
     return TimeOptimalTrajectory(waypoints, constraints, ds_m=ds_m)
 
 
+def trajectory_timeout_s(
+    trajectory: TimeOptimalTrajectory, follower: dict[str, Any] | None, settle_s: float,
+) -> float:
+    min_scale = 1.0
+    if follower and follower.get('curve_slowdown') is True and follower.get('mode', 'on') == 'on':
+        min_scale = CURVE_SLOWDOWN_MIN_SCALE
+    return round(trajectory.duration_s / min_scale + settle_s + 2.0, 2)
+
+
 def build_plan(
     preset_or_traj: str | dict[str, Any],
     *,
@@ -990,7 +1000,7 @@ def build_plan(
     max_travel_m = min(GROUND_MAX_RADIUS_M, round(b['max_radius_m'] + 0.25, 2))
     yaw_margin = 35.0 if b['max_abs_yaw_deg'] > 0.0 else 15.0
     max_yaw_deg = min(GROUND_MAX_YAW_DEG, round(b['max_abs_yaw_deg'] + yaw_margin, 1))
-    traj_timeout_s = round(traj.duration_s + settle_timeout_s + 2.0, 2)
+    traj_timeout_s = trajectory_timeout_s(traj, traj_dict.get('follower'), settle_timeout_s)
 
     steps: list[dict[str, Any]] = []
     if pre_rest_s > 0.0:

@@ -17,10 +17,16 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from path_planner import TimeOptimalTrajectory
+from path_planner import CURVE_SLOWDOWN_MIN_SCALE, TimeOptimalTrajectory
 
 MODES = ('off', 'shadow', 'on')
 XY_VALID = 0x03
+CURVE_MIN_CURVATURE_PER_M = 0.25
+CURVE_PROJECTION_WINDOW_M = 0.25
+CURVE_SLOWDOWN_START_M = 0.025
+CURVE_SLOWDOWN_FULL_M = 0.090
+CURVE_SCALE_BRAKE_PER_S = 0.80
+CURVE_SCALE_RECOVER_PER_S = 0.45
 
 DEFAULTS: dict[str, Any] = {
     'mode': 'on',
@@ -46,6 +52,7 @@ DEFAULTS: dict[str, Any] = {
     'accel_fd_dt_s': 0.005,
     'kd_end_s': 0.0,
     'end_speed_tol_mps': None,
+    'curve_slowdown': False,
 }
 
 LIMITS: dict[str, tuple[float, float]] = {
@@ -134,6 +141,8 @@ def parse_config(
 
     if not isinstance(cfg['speed_gain_schedule'], bool):
         raise ValueError('trajectory.follower.speed_gain_schedule must be true/false')
+    if not isinstance(cfg['curve_slowdown'], bool):
+        raise ValueError('trajectory.follower.curve_slowdown must be true/false')
 
     for key, (lo, hi) in LIMITS.items():
         val = cfg[key]
@@ -188,6 +197,9 @@ class TrajectoryFollower:
         self._settle_started_s: float | None = None
         self._in_tol_since_s: float | None = None
         self._prev_state: tuple[float, float, float] | None = None
+        self._curve_slowdown = self.mode == 'on' and self.cfg['curve_slowdown']
+        self._phase_s = 0.0
+        self._speed_scale = 1.0
         self.last: dict[str, Any] = {}
 
     @property
@@ -199,6 +211,8 @@ class TrajectoryFollower:
         self._settle_started_s = None
         self._in_tol_since_s = None
         self._prev_state = None
+        self._phase_s = 0.0
+        self._speed_scale = 1.0
         self.last = {}
         if pose is not None:
             if self.computing:
@@ -263,27 +277,72 @@ class TrajectoryFollower:
         kp_sched = kp_zero / math.sqrt(1.0 + (speed_mps / v_ref) ** 2)
         return max(self.cfg['min_kp_xy'], kp_sched)
 
+    def _outward_error(self, phase_s: float, x: float, y: float) -> float:
+        path = self.trajectory.path
+        delayed_phase = max(0.0, phase_s - self._speed_scale * self.cfg['pose_delay_s'])
+        center = self.trajectory.sample(delayed_phase).s_m
+        lo = max(0.0, center - CURVE_PROJECTION_WINDOW_M)
+        hi = min(path.total_length_m, center + CURVE_PROJECTION_WINDOW_M)
+        s = center
+        # Project onto the nearby branch, even at a self-intersection.
+        for _ in range(3):
+            px, py, tx, ty, _ = path.eval(s)
+            s = max(lo, min(hi, s + tx * (x - px) + ty * (y - py)))
+        px, py, tx, ty, curvature = path.eval(s)
+        if abs(curvature) < CURVE_MIN_CURVATURE_PER_M:
+            return 0.0
+        return -math.copysign(1.0, curvature) * (tx * (y - py) - ty * (x - px))
+
     def update(self, elapsed_s: float, pose: Any) -> tuple[float, float, float]:
         """Compute body-frame (vx_mps, vy_mps, omega_rad_s) for elapsed_s."""
         dur = self.trajectory.duration_s
-        at_end = elapsed_s >= dur
+        phase_s = elapsed_s
+        speed_scale = 1.0
+        scale_rate = outward_error = 0.0
+        if self._curve_slowdown:
+            self._require_pose(pose)
+            local_x, local_y, local_yaw = self._local(pose)
+            previous_t = self._prev_state[0] if self._prev_state is not None else 0.0
+            dt = max(0.0, elapsed_s - previous_t)
+            # Advance the reference on the slowed clock, preserving distance
+            # between the robot and its target as the original schedule slips.
+            phase_s = min(dur, self._phase_s + dt * self._speed_scale)
+            outward_error = self._outward_error(phase_s, local_x, local_y)
+            error_fraction = (outward_error - CURVE_SLOWDOWN_START_M) / (
+                CURVE_SLOWDOWN_FULL_M - CURVE_SLOWDOWN_START_M
+            )
+            excess = max(0.0, min(1.0, error_fraction))
+            blend = excess * excess * (3.0 - 2.0 * excess)
+            target_scale = 1.0 - (1.0 - CURVE_SLOWDOWN_MIN_SCALE) * blend
+            delta = max(
+                -CURVE_SCALE_BRAKE_PER_S * dt,
+                min(CURVE_SCALE_RECOVER_PER_S * dt, target_scale - self._speed_scale),
+            )
+            speed_scale = self._speed_scale + delta
+            scale_rate = delta / dt if dt > 0.0 else 0.0
+            self._phase_s = phase_s
+            self._speed_scale = speed_scale
+        at_end = phase_s >= dur
 
-        t_fb = max(0.0, elapsed_s - self.cfg['pose_delay_s'])
+        t_fb = max(0.0, phase_s - speed_scale * self.cfg['pose_delay_s'])
         ref = self.trajectory.sample(t_fb)
 
         lead_s = self.cfg['lead_time_s']
-        t_ff = min(elapsed_s + lead_s, dur)
-        ref_ff = self.trajectory.sample(t_ff) if lead_s > 0.0 else self.trajectory.sample(elapsed_s)
+        t_ff = min(phase_s + speed_scale * lead_s, dur) if lead_s > 0.0 else phase_s
+        ref_ff = self.trajectory.sample(t_ff)
 
         kv_acc = self.cfg['kv_accel_ff_s']
         if kv_acc > 0.0 and not at_end:
-            ax_ff, ay_ff, alpha_ff = self._sample_accel(t_ff if lead_s > 0.0 else elapsed_s, ref_ff)
+            ax_ff, ay_ff, alpha_ff = self._sample_accel(t_ff, ref_ff)
+            ax_ff = speed_scale**2 * ax_ff + scale_rate * ref_ff.vx_mps
+            ay_ff = speed_scale**2 * ay_ff + scale_rate * ref_ff.vy_mps
+            alpha_ff = speed_scale**2 * alpha_ff + scale_rate * ref_ff.omega_rad_s
         else:
             ax_ff = ay_ff = alpha_ff = 0.0
 
-        vx_ff_w = 0.0 if at_end else ref_ff.vx_mps + kv_acc * ax_ff
-        vy_ff_w = 0.0 if at_end else ref_ff.vy_mps + kv_acc * ay_ff
-        omega_ff = 0.0 if at_end else ref_ff.omega_rad_s + kv_acc * alpha_ff
+        vx_ff_w = 0.0 if at_end else speed_scale * ref_ff.vx_mps + kv_acc * ax_ff
+        vy_ff_w = 0.0 if at_end else speed_scale * ref_ff.vy_mps + kv_acc * ay_ff
+        omega_ff = 0.0 if at_end else speed_scale * ref_ff.omega_rad_s + kv_acc * alpha_ff
 
         psi_ref = math.radians(ref_ff.yaw_deg)
         c_ff, s_ff = math.cos(psi_ref), math.sin(psi_ref)
@@ -320,8 +379,9 @@ class TrajectoryFollower:
             }
             return cmd
 
-        self._require_pose(pose)
-        local_x, local_y, local_yaw = self._local(pose)
+        if not self._curve_slowdown:
+            self._require_pose(pose)
+            local_x, local_y, local_yaw = self._local(pose)
 
         vx_est = vy_est = 0.0
         speed_est: float | None = None
@@ -355,6 +415,11 @@ class TrajectoryFollower:
         kp_eff = self._effective_kp_xy(math.hypot(ref_ff.vx_mps, ref_ff.vy_mps))
         dvx = kp_eff * ex
         dvy = kp_eff * ey
+        if speed_scale < 1.0 and not at_end:
+            # Preserve normal correction without undoing the speed reduction.
+            along_correction = max(0.0, dvx * ref_ff.tx + dvy * ref_ff.ty)
+            dvx -= along_correction * (1.0 - speed_scale) * ref_ff.tx
+            dvy -= along_correction * (1.0 - speed_scale) * ref_ff.ty
         if at_end and self.cfg['kd_end_s'] > 0.0 and speed_est is not None:
             kd_end = self.cfg['kd_end_s']
             dvx -= kd_end * vx_est
@@ -449,6 +514,12 @@ class TrajectoryFollower:
             'settling': settling,
             'done': self.done,
         }
+        if self._curve_slowdown:
+            self.last.update(
+                phase_s=round(phase_s, 4),
+                curve_speed_scale=round(speed_scale, 4),
+                curve_outward_error_mm=round(outward_error * 1000.0, 2),
+            )
         return cmd
 
     def summary(self) -> dict[str, Any]:
@@ -466,5 +537,6 @@ class TrajectoryFollower:
             'pose_delay_s': self.cfg['pose_delay_s'],
             'speed_gain_schedule': self.cfg['speed_gain_schedule'],
             'damping_ratio': self.cfg['damping_ratio'],
+            'curve_slowdown': self._curve_slowdown,
             'duration_s': round(self.trajectory.duration_s, 3),
         }

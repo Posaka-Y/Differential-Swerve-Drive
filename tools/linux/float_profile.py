@@ -27,7 +27,7 @@ import json
 import math
 from dataclasses import replace
 
-from path_planner import TimeOptimalTrajectory, plan_from_dict
+from path_planner import TimeOptimalTrajectory, plan_from_dict, trajectory_timeout_s
 from pose_feedback import PoseFeedback, PoseFeedbackStop
 from trajectory_follower import TrajectoryFollower, TrajectoryStop
 
@@ -175,7 +175,7 @@ def check_ground_plan(steps, max_travel_m=GROUND_PLAN_MAX_M):
     return steps
 
 
-def validate_trajectory_steps(steps, trajectory, cap_rpm, *, grounded=False):
+def validate_trajectory_steps(steps, trajectory, cap_rpm, *, grounded=False, follower=None):
     max_trans_mps = float(cap_rpm) * (2.0 * math.pi * WHEEL_RADIUS_M / 60.0)
     if trajectory.constraints.v_max_mps > max_trans_mps + 1e-6:
         raise ValueError(
@@ -187,7 +187,7 @@ def validate_trajectory_steps(steps, trajectory, cap_rpm, *, grounded=False):
         return [
             dict(kind='rest', rpm=0.0, deg=0.0, seconds=1.5),
             dict(kind='trajectory', rpm=0.0, deg=0.0,
-                 seconds=round(trajectory.duration_s + settle_s + 2.0, 2)),
+                 seconds=trajectory_timeout_s(trajectory, follower, settle_s)),
             dict(kind='rest', rpm=0.0, deg=0.0, seconds=1.5),
         ]
     if not isinstance(steps, list) or not steps:
@@ -247,7 +247,10 @@ def load_profile(spec, cap_rpm, grounded=False):
             plan = json.load(f)
         if plan.get('trajectory') is not None:
             trajectory = plan_from_dict(plan['trajectory'])
-            steps = validate_trajectory_steps(plan.get('steps'), trajectory, cap_rpm, grounded=grounded)
+            steps = validate_trajectory_steps(
+                plan.get('steps'), trajectory, cap_rpm,
+                grounded=grounded, follower=plan['trajectory'].get('follower'),
+            )
             if grounded:
                 bounds = trajectory.bounds()
                 default_max_travel = min(GROUND_PLAN_HARD_MAX_M,
