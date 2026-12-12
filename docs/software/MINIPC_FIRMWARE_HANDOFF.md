@@ -261,3 +261,7 @@ CANソフト診断終了後の最新: Teensyはbattery-monitor dev.4/build7e7bbf
 最新2026-11-07 LED連動: ユーザー指定で通常コンタクタOFF=白い呼吸、ON=通常、ESTOP=赤2連点滅へ変更。LED dev.4/build4b199493へSWD更新/読戻し一致。現中央central-id3-motion0.1.0-dev.2、GPIO2・8 LOW/START未送信、LED active15確認。ID3 boot11/reason8/used1で動作前の再準備が必要。OFF白実機確認済み、ON通常/押下赤の新版実機遷移は未試験。詳細firmware/PROGRESS.md最新節。
 
 最新ID3試行: 中央central-id3-motion0.1.0-dev.6（購読23000000以降）。a時gate_active/permit/出力GPIO2 DRは1だがpin2入力読取り0、C620 feedback invalidでg未送信。sでOFF終了、gate_used1。ID3 boot11/reason7/used1、SWDはID3接続確認済み、reset/Flash変更なし。次はGPIO2実電圧/負荷切分。詳細firmware/PROGRESS.md最新節。
+
+## 2026-12-13 駆動CAN更新の初回試験候補
+
+初回のみST-Linkで常駐ローダーを入れ、以後は現行中央V2のUSBから更新する。配布候補は `firmware/releases/drive-can-maintenance-dev16/`。コマンド、対象識別、個体別退避、復旧条件は[初回試験手順](../../firmware/docs/DRIVE_CAN_MAINTENANCE.md)。配備・実機検証は未実施。
