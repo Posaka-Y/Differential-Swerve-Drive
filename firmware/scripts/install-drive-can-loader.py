@@ -19,8 +19,8 @@ OPTR = 0x40022020
 GPIO_IDR = 0x48000810
 
 
-def ocd(commands, out, name):
-    bundle = ROOT / '.local/toolchains/openocd/usr'
+def ocd(commands, out, name, robot_root):
+    bundle = robot_root.resolve() / '.local/toolchains/openocd/usr'
     env = os.environ.copy()
     if (bundle/'bin/openocd').is_file():
         args = [str(bundle/'bin/openocd'), '-s', str(bundle/'share/openocd/scripts')]
@@ -64,7 +64,7 @@ def main():
                 f'dump_image chip.bin {CHIP:#x} 4',f'dump_image size.bin {SIZE:#x} 2',
                 f'dump_image options.bin {OPTR:#x} 4',f'dump_image dip.bin {GPIO_IDR:#x} 4',
                 f'dump_image before.bin {BASE:#x} {FLASH_BYTES}', 'resume']
-    ocd(commands, out, 'backup')
+    ocd(commands, out, 'backup', a.robot_root)
     def value(name):
         return int.from_bytes((out/(name+'.bin')).read_bytes(),'little')
     uid = (out/'uid.bin').read_bytes()
@@ -92,7 +92,7 @@ def main():
          f'verify_image pre-erase.bin {BASE:#x} bin', f'flash erase_address {META:#x} {PAGE}',
          f'flash write_image erase {LOADER} {BASE:#x} bin',
          f'verify_image {LOADER} {BASE:#x} bin',
-         f'dump_image after.bin {BASE:#x} {FLASH_BYTES}'], out, 'install')
+         f'dump_image after.bin {BASE:#x} {FLASH_BYTES}'], out, 'install', a.robot_root)
     expected = bytearray((out/'pre-erase.bin').read_bytes())
     if len(expected) != FLASH_BYTES:
         raise SystemExit('incomplete pre-erase dump')
@@ -104,7 +104,7 @@ def main():
         raise SystemExit('full flash readback mismatch; inspect before.bin and keep target halted')
     record.update(status='loader_verified', written=True, after_sha256=digest(after))
     save()
-    ocd(['init','halt',*guard,'reset run'], out, 'start')
+    ocd(['init','halt',*guard,'reset run'], out, 'start', a.robot_root)
     print('Loader verified. Use drive_can_update.py to deliver the application.')
 
 
