@@ -5,8 +5,8 @@
 #define REG(addr) (*(volatile uint32_t *)(addr))
 #define APP ((const uint8_t *)UPDATE_BASE)
 #define META ((const uint8_t *)UPDATE_META)
-enum { PAGE = 2048, IWDG_SW = 1U<<16, DBANK = 1U<<22, BFB2 = 1U<<20, ECC_SINGLE = 1U<<30 };
-#define ECC_DOUBLE (1UL<<31)
+enum { PAGE = 2048, IWDG_SW = 1U<<16, DBANK = 1U<<22, BFB2 = 1U<<20, ECC_SINGLE = (1U<<30) | (1U<<28) };
+#define ECC_DOUBLE ((1UL<<31) | (1UL<<29))
 static volatile bool ecc_fault;
 
 /* Interrupted double-word programming can leave an unreadable record.

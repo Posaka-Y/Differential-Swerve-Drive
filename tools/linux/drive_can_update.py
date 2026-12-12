@@ -152,8 +152,10 @@ def main():
         try:
             updater = Maintenance(bus)
             end = time.monotonic() + 2
-            while not bus.status and time.monotonic() < end:
+            while time.monotonic() < end:
                 bus.recv(.005)
+                if bus.status and (bus.status.get('motor_en') != 0 or bus.status.get('port') == 'both'):
+                    break
             updater.check_power()
             for unit, uid in a.target:
                 updater.install(unit, uid, image, tag, event)
