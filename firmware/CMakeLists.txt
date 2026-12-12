@@ -522,7 +522,36 @@ target_compile_options(upper_homing_f405 PRIVATE ${MCU_FLAGS} -Os -Wall -Wextra 
 
 # CANable manual RC adapter: existing v2 trajectories/COMMIT, separate image.
 set(RC_SOURCES ${CLOSED_SOURCES} src/control/drive_rc.c)
+option(DRIVE_CAN_MAINTENANCE "G474RE loader and RC image at 0x08040000" OFF)
+set(RC_LINKER linker/STM32G474RE_JIG.ld)
+if(DRIVE_CAN_MAINTENANCE)
+    set(RC_LINKER linker/STM32G474RE_MAINT.ld)
+    list(APPEND RC_SOURCES src/protocol/drive_update.c include/protocol/drive_update.h
+         include/platform/drive_update_g474.h)
+    add_executable(drive_boot_g474.elf src/drive_boot_main.c src/protocol/drive_update.c
+        src/platform/drive_update_g474.c src/platform/fdcan_fd_bench.c src/platform/clock.c
+        src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s)
+    set_target_properties(drive_boot_g474.elf PROPERTIES OUTPUT_NAME drive_boot_g474 SUFFIX .elf)
+    target_include_directories(drive_boot_g474.elf PRIVATE include)
+    target_compile_definitions(drive_boot_g474.elf PRIVATE STM32G474xx DRIVE_JIG_MONITOR)
+    target_compile_options(drive_boot_g474.elf PRIVATE ${MCU_FLAGS} -Wall -Wextra -Wpedantic
+        -Os -g3 -ffunction-sections -fdata-sections)
+    target_link_options(drive_boot_g474.elf PRIVATE ${MCU_FLAGS} -Wl,--defsym=__image_base=0x08000000
+        -T${CMAKE_CURRENT_SOURCE_DIR}/${RC_LINKER} -nostdlib -Wl,--gc-sections
+        -Wl,--print-memory-usage -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/drive_boot_g474.map)
+    target_link_libraries(drive_boot_g474.elf PRIVATE c gcc)
+    add_custom_command(TARGET drive_boot_g474.elf POST_BUILD
+        COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:drive_boot_g474.elf> drive_boot_g474.hex
+        COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:drive_boot_g474.elf> drive_boot_g474.bin
+        COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:drive_boot_g474.elf>)
+endif()
 add_executable(drive_rc_g474.elf ${RC_SOURCES})
+if(DRIVE_CAN_MAINTENANCE)
+    target_compile_definitions(drive_rc_g474.elf PRIVATE DRIVE_CAN_MAINTENANCE)
+    target_link_options(drive_rc_g474.elf PRIVATE -Wl,--defsym=__image_base=0x08040000)
+    set_target_properties(drive_boot_g474.elf drive_rc_g474.elf PROPERTIES
+        LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${RC_LINKER}")
+endif()
 set_target_properties(drive_rc_g474.elf PROPERTIES OUTPUT_NAME drive_rc_g474 SUFFIX .elf)
 target_include_directories(drive_rc_g474.elf PRIVATE include)
 set(RC_FIRMWARE_VERSION "0.1.0-dev.15")
@@ -554,7 +583,7 @@ endif()
 if(SIMSYNC_STEER_CANDIDATE)
     string(APPEND RC_BUILD_INPUT ";${profile_hash}")
 endif()
-foreach(RC_SOURCE ${RC_SOURCES} ${CLOSED_HEADERS} linker/STM32G474RE_JIG.ld)
+foreach(RC_SOURCE ${RC_SOURCES} ${CLOSED_HEADERS} ${RC_LINKER})
     if(IS_ABSOLUTE "${RC_SOURCE}")
         file(SHA256 "${RC_SOURCE}" RC_HASH)
     else()
@@ -570,7 +599,7 @@ file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/drive_rc_build_id.txt" "${RC_BUILD_HASH}
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/drive_rc_version.txt" "${RC_FIRMWARE_VERSION}\n")
 target_compile_definitions(drive_rc_g474.elf PRIVATE STM32G474xx NUCLEO_G474RE DRIVE_JOG_BENCH DRIVE_CLOSED_BENCH DRIVE_RC_VARIANT DRIVE_BUILD_TAG=0x${RC_BUILD_TAG}U)
 target_compile_options(drive_rc_g474.elf PRIVATE ${MCU_FLAGS} -Wall -Wextra -Wpedantic -Og -g3 -ffunction-sections -fdata-sections)
-target_link_options(drive_rc_g474.elf PRIVATE ${MCU_FLAGS} -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32G474RE_JIG.ld -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/drive_rc_g474.map)
+target_link_options(drive_rc_g474.elf PRIVATE ${MCU_FLAGS} -T${CMAKE_CURRENT_SOURCE_DIR}/${RC_LINKER} -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/drive_rc_g474.map)
 target_link_libraries(drive_rc_g474.elf PRIVATE m c gcc)
 add_custom_command(TARGET drive_rc_g474.elf POST_BUILD
  COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:drive_rc_g474.elf> drive_rc_g474.hex

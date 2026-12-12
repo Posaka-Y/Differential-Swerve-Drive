@@ -31,7 +31,7 @@ from float_profile import FloatProfile, load_pose_feedback, load_profile, load_t
 GROUNDED_PROFILE_MAX_RPM = 320
 from local_pose import load_reference
 import socket
-from central_v2_rc import CentralV2Bus
+from central_v2_rc import CentralV2Bus, reserve_subscription_counter
 
 ROOT = Path(__file__).resolve().parents[2]
 STATE = struct.Struct('<QQQIIIiiiiiHHI')
@@ -378,16 +378,6 @@ def next_boot():
         import os
         os.fsync(f.fileno())
     return value
-
-def reserve_subscription_counter():
-    import fcntl, os
-    path=ROOT/'.local/firmware/config/canable-rc-subscription-counter';path.parent.mkdir(parents=True,exist_ok=True)
-    with path.open('a+') as f:
-        fcntl.flock(f,fcntl.LOCK_EX);f.seek(0);old=int(f.read() or 0)
-        start=max(old+1,int(time.time())+100000);limit=start+100000
-        if limit>=0xffffffff:raise RuntimeError('Diagnostic counter exhausted; explicit node reset required')
-        f.seek(0);f.truncate();f.write(str(limit));f.flush();os.fsync(f.fileno())
-    return start,limit
 
 class ApplyWatch:
     """Windowed health instead of per-cycle acknowledgement (dev6 streaming).

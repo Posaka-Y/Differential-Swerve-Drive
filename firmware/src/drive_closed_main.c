@@ -14,6 +14,11 @@
 #include "sensor_codec.h"
 #ifdef DRIVE_RC_VARIANT
 #include "control/drive_rc.h"
+#ifdef DRIVE_CAN_MAINTENANCE
+#include "platform/drive_update_g474.h"
+__attribute__((section(".update_marker"),used))
+static const char drive_image_marker[16] = UPDATE_MARKER;
+#endif
 #include "control/rc_telemetry.h"
 #include "control/can_health.h"
 static drive_rc_t rc;
@@ -121,6 +126,13 @@ static void receive(const fdcan_frame_t *f,uint32_t now) {
         uint32_t seq=get32(f->data+4);if(seq>host_sequence){host_sequence=seq;lease_at=now;lease=true;}return;
     }
     if(f->id==0x410U+uid&&f->dlc==32){
+#ifdef DRIVE_CAN_MAINTENANCE
+        if(update_boot_request(f->data,DRIVE_UID)){
+            if(!rc.prepared&&!rc.permitted&&!rc.pending&&!rc.committed&&
+               !jog.active&&!issued[0]&&!issued[1])drive_system_reset();
+            return;
+        }
+#endif
         uint8_t ack[32];
         if(drive_rc_param_frame(&rc,&jog,f->data,ack)){
             /* Bytes 24..27 carry this image's build tag so the host can tie the

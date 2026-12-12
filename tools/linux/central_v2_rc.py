@@ -1,6 +1,7 @@
 """One USB connection for Central V2 drive CAN and ODOM telemetry."""
 
 from collections import deque
+from pathlib import Path
 import struct
 import time
 
@@ -11,6 +12,17 @@ from odom_feedback import central_records, Decoder, pose_from_record, STALE_S
 
 DRIVE_HEADER = struct.Struct("<BIHB")
 
+
+def reserve_subscription_counter(root=None):
+    import fcntl, os
+    root = Path(__file__).resolve().parents[2] if root is None else Path(root)
+    path=root/'.local/firmware/config/canable-rc-subscription-counter';path.parent.mkdir(parents=True,exist_ok=True)
+    with path.open('a+') as f:
+        fcntl.flock(f,fcntl.LOCK_EX);f.seek(0);old=int(f.read() or 0)
+        start=max(old+1,int(time.time())+100000);limit=start+100000
+        if limit>=0xffffffff:raise RuntimeError('Diagnostic counter exhausted; explicit node reset required')
+        f.seek(0);f.truncate();f.write(str(limit));f.flush();os.fsync(f.fileno())
+    return start,limit
 
 def records(buffer):
     while buffer:

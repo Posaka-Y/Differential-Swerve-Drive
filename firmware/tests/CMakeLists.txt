@@ -34,6 +34,7 @@ endfunction()
 
 fw_test(unit_controller_observer_test)
 fw_test(drive_rc_test)
+fw_test(drive_update_test ${FW}/src/protocol/drive_update.c)
 fw_test(drive_ff_sim_test)
 fw_test(rc_telemetry_test)
 fw_test(can_health_test)
