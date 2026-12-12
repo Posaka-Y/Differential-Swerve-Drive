@@ -1,6 +1,7 @@
 """Select the accepted physical model for a SimSync trial condition."""
 
 import json
+import math
 from pathlib import Path
 import re
 
@@ -9,6 +10,32 @@ from motion_review import site_id
 
 REGISTRY = "model-refinement"
 SCOPE_FIELDS = ("site_id", "test_stage", "drive_tag", "drive_origin", "drive_polarity")
+
+
+def artifact_hashes(model):
+    physics = model.get("physics") or {}
+    return model.get("artifact_sha256") or {
+        "usd": physics.get("usd_sha256"), "library": physics.get("firmware_sha256"),
+    }
+
+
+def physical_parameters(model):
+    """Read versioned distributions, including friction from point-fit model revisions."""
+    parameters = model.get("parameters")
+    if parameters is None:
+        parameters = {}
+    if not isinstance(parameters, dict):
+        raise ValueError("Model parameters must be an object")
+    if model.get("friction") is not None and "friction" not in parameters:
+        parameters = {**parameters, "friction": {"distribution": "uniform", "center": model["friction"],
+                                                  "half_width": 0, "unit": "1"}}
+    for name, parameter in parameters.items():
+        if (not isinstance(parameter, dict) or parameter.get("distribution") != "uniform"
+                or not isinstance(parameter.get("unit"), str) or not parameter["unit"]
+                or any(type(parameter.get(field)) not in (int, float) or not math.isfinite(parameter[field])
+                       for field in ("center", "half_width")) or parameter["half_width"] < 0):
+            raise ValueError(f"Invalid physical parameter distribution: {name}")
+    return parameters
 
 
 def read_index(store):

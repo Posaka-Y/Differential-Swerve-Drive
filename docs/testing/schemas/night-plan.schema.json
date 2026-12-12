@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SimSync Night Reservation",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1, "default": 1},
+    "enabled": {"type": "boolean", "default": true},
+    "task_id": {"enum": ["straight_course", "high_rpm_f405", "curve_tracking"], "default": "straight_course"},
+    "duration_minutes": {"type": "integer", "minimum": 1, "maximum": 360, "default": 360},
+    "search_engine": {"enum": ["optuna", "llm", "fixed"], "default": "optuna"},
+    "follow_up_tasks": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"enum": ["straight_course", "high_rpm_f405", "curve_tracking"]},
+      "default": []
+    },
+    "model_ver": {"oneOf": [{"enum": [null, "nominal", "current"]}, {"type": "string", "pattern": "^[a-f0-9]{12}$"}], "default": null},
+    "fw_ver": {"type": ["string", "null"], "minLength": 1, "default": null},
+    "model_profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scope", "body", "condition"],
+      "properties": {
+        "scope": {"type": "object"},
+        "body": {"type": "string", "minLength": 1},
+        "condition": {"type": "object"}
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {"required": ["search_engine"], "properties": {"search_engine": {"const": "fixed"}}},
+      "then": {"required": ["task_id"], "properties": {"task_id": {"const": "curve_tracking"}, "follow_up_tasks": {"maxItems": 0}}}
+    },
+    {
+      "if": {"required": ["model_ver"], "properties": {"model_ver": {"const": "current"}}},
+      "then": {"required": ["model_profile"]},
+      "else": {"not": {"required": ["model_profile"]}}
+    },
+    {
+      "if": {"required": ["task_id"], "properties": {"task_id": {"enum": ["high_rpm_f405", "curve_tracking"]}}},
+      "then": {"properties": {"model_ver": {"enum": [null, "nominal"]}}}
+    }
+  ]
+}

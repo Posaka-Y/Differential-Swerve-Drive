@@ -274,6 +274,13 @@ class TrajectoryFollowerTest(unittest.TestCase):
                     plan_path = f.name
                 try:
                     cap_rpm = 250.0
+                    if name.startswith('high_speed_'):
+                        # Lab routes exceed both the field session speed and grounded travel bounds.
+                        with self.assertRaisesRegex(ValueError, 'exceeds session cap'):
+                            load_profile(plan_path, cap_rpm, grounded=True)
+                        with self.assertRaisesRegex(ValueError, 'trajectory reaches|max_travel_m'):
+                            load_profile(plan_path, plan['trajectory']['constraints']['wheel_max_rpm'], grounded=True)
+                        continue
                     steps = load_profile(plan_path, cap_rpm, grounded=True)
                     self.assertEqual([s['kind'] for s in steps], ['rest', 'trajectory', 'rest'])
                     # Mode override works like --pose-fb

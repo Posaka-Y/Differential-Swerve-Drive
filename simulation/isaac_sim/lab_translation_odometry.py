@@ -31,6 +31,10 @@ class TranslationOdometry:
             stack.callback(lib.dsd_f405_destroy, handle)
             self.handles.append(handle)
         self.pose_step = lib.dsd_trial_pose
+        self._speed = getattr(lib, "dsd_trial_speed_mps", None)
+        if self._speed is not None:
+            self._speed.argtypes = [ctypes.c_void_p]
+            self._speed.restype = ctypes.c_float
         self.delta = (ctypes.c_int32 * 3)()
         self.pose_buffer = (ctypes.c_float * 3)()
         self.pose = np.zeros((len(lanes), 3))
@@ -40,6 +44,11 @@ class TranslationOdometry:
         self.tick = 0
         self.previous = None
         self.yaw_rate = np.zeros(len(lanes))
+
+    def speeds_mps(self):
+        if self._speed is None:
+            raise RuntimeError("Rebuild dsd_sim_f405 for the grounded speed check")
+        return np.array([self._speed(handle) for handle in self.handles])
 
     def update(self, joints, yaw_rate):
         angles = joints[np.ix_(self.lanes, self.dofs)]

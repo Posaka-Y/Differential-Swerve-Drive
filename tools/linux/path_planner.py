@@ -67,7 +67,21 @@ PRESET_DESCRIPTIONS = {
     'nonstop_box': 'コの字枠 (0,0,0°) → 後方 1.50 m・左方 0.50 m 四角形 (R=0.15 m) ノンストップ周回 → (0,0,0°) 帰着',
     'box_spin': '上記ロの字を走りながら方位 0° → 90° → 0° 同時旋回して (0,0,0°) 帰着',
     's_lane_change': '後退 1.50 m しつつ左へ 0.40 m S 字レーンチェンジ → (0,0,0°) 帰着',
+    'high_speed_oval': '6.5 m × 2.4 m 高速オーバル周回 (R=0.80 m, 600〜900 rpm 帯) → (0,0,0°) 帰着',
+    'high_speed_spin_loop': '6.5 m × 2.4 m 高速オーバル並進＋同時旋回 (0°→45°→90°→45°→0°) → (0,0,0°) 帰着',
+    'high_speed_s_curve': '7.0 m ストレート＋1.4 m 高速 S 字レーンチェンジ往復 (R=0.80 m) → (0,0,0°) 帰着',
 }
+HIGH_SPEED_PRESET_CONSTRAINTS: dict[str, Any] = dict(
+    v_max_mps=2.04,
+    a_acc_mps2=1.50,
+    a_dec_mps2=1.50,
+    a_lat_max_mps2=1.50,
+    omega_max_rad_s=2.00,
+    default_corner_radius_m=0.80,
+    corner_blend='g2',
+    wheel_max_rpm=1050.0,
+    steer_max_dps=480.0,
+)
 PRESETS = tuple(PRESET_DESCRIPTIONS)
 
 
@@ -932,7 +946,7 @@ def preset_spec(name: str, *, constraints: dict[str, Any] | None = None, fb_mode
             {'x_m': -1.00, 'y_m': 0.0, 'yaw_deg': 0.0},
             {'x_m': 0.0, 'y_m': 0.0, 'yaw_deg': 0.0},
         ]
-    else:  # s_lane_change
+    elif name == 's_lane_change':
         waypoints = [
             {'x_m': 0.0, 'y_m': 0.0, 'yaw_deg': 0.0},
             {'x_m': -0.50, 'y_m': 0.0, 'yaw_deg': 0.0},
@@ -941,8 +955,36 @@ def preset_spec(name: str, *, constraints: dict[str, Any] | None = None, fb_mode
             {'x_m': -1.50, 'y_m': 0.0, 'yaw_deg': 0.0},
             {'x_m': 0.0, 'y_m': 0.0, 'yaw_deg': 0.0},
         ]
+    elif name == 'high_speed_oval':
+        waypoints = [
+            {'x_m': 0.0, 'y_m': 0.0, 'yaw_deg': 0.0},
+            {'x_m': -6.50, 'y_m': 0.0, 'yaw_deg': 0.0},
+            {'x_m': -6.50, 'y_m': 2.40, 'yaw_deg': 0.0},
+            {'x_m': 0.0, 'y_m': 2.40, 'yaw_deg': 0.0},
+            {'x_m': 0.0, 'y_m': 0.0, 'yaw_deg': 0.0},
+        ]
+    elif name == 'high_speed_spin_loop':
+        waypoints = [
+            {'x_m': 0.0, 'y_m': 0.0, 'yaw_deg': 0.0},
+            {'x_m': -6.50, 'y_m': 0.0, 'yaw_deg': 45.0},
+            {'x_m': -6.50, 'y_m': 2.40, 'yaw_deg': 90.0},
+            {'x_m': 0.0, 'y_m': 2.40, 'yaw_deg': 45.0},
+            {'x_m': 0.0, 'y_m': 0.0, 'yaw_deg': 0.0},
+        ]
+    else:  # high_speed_s_curve
+        waypoints = [
+            {'x_m': 0.0, 'y_m': 0.0, 'yaw_deg': 0.0},
+            {'x_m': -2.50, 'y_m': 0.0, 'yaw_deg': 0.0},
+            {'x_m': -4.50, 'y_m': 1.40, 'yaw_deg': 0.0},
+            {'x_m': -7.00, 'y_m': 1.40, 'yaw_deg': 0.0},
+            {'x_m': -7.00, 'y_m': 0.0, 'yaw_deg': 0.0},
+            {'x_m': 0.0, 'y_m': 0.0, 'yaw_deg': 0.0},
+        ]
 
-    merged_constraints = dict(DEFAULT_CONSTRAINTS)
+    base_constraints = (
+        HIGH_SPEED_PRESET_CONSTRAINTS if name.startswith('high_speed_') else DEFAULT_CONSTRAINTS
+    )
+    merged_constraints = dict(base_constraints)
     if constraints:
         merged_constraints.update(constraints)
 

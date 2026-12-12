@@ -215,15 +215,23 @@ class PathPlannerTest(unittest.TestCase):
                 self.assertAlmostEqual(math.hypot(end.x_m - start.x_m, end.y_m - start.y_m), 0.0, places=6)
                 self.assertAlmostEqual(math.remainder(end.yaw_deg - start.yaw_deg, 360.0), 0.0, places=6)
 
-                res = check_trajectory_rc_bridge(traj, dt=0.01, wheel_cap_rpm=320.0)
+                # The original short courses keep their 320 rpm and 1.50 x 0.50 m bounds.
+                cap, length, width = {
+                    "high_speed_oval": (1050., 6.5, 2.4),
+                    "high_speed_spin_loop": (1050., 6.5, 2.4),
+                    "high_speed_s_curve": (1050., 7., 1.4),
+                }.get(name, (320., 1.50, .50))
+                res = check_trajectory_rc_bridge(traj, dt=0.01, wheel_cap_rpm=cap)
                 self.assertTrue(res.passed, res.error)
                 self.assertEqual(res.rejected_count, 0)
-                self.assertLessEqual(res.max_wheel_rpm, 320.0)
+                self.assertLessEqual(res.max_wheel_rpm, cap)
+                if name.startswith("high_speed_"):
+                    self.assertGreater(res.max_wheel_rpm, 590.)
                 self.assertLessEqual(res.max_steer_rate_deg_s, 480.0 + 1e-3)
-                self.assertGreaterEqual(res.bbox['min_x_m'], -1.50 - 1e-9)
+                self.assertGreaterEqual(res.bbox['min_x_m'], -length - 1e-9)
                 self.assertLessEqual(res.bbox['max_x_m'], 0.0 + 1e-9)
                 self.assertGreaterEqual(res.bbox['min_y_m'], 0.0 - 1e-9)
-                self.assertLessEqual(res.bbox['max_y_m'], 0.50 + 1e-9)
+                self.assertLessEqual(res.bbox['max_y_m'], width + 1e-9)
 
     def test_g2_quintic_bezier_curvature_continuity_and_convex_hull(self):
         wps = [

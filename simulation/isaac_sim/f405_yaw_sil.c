@@ -1,4 +1,5 @@
 #include "odom_gyro.h"
+#include <math.h>
 #include <stdlib.h>
 
 OdomGyro *dsd_f405_create(void)
@@ -25,6 +26,12 @@ uint32_t dsd_f405_update(OdomGyro *state, uint64_t now, float rate, unsigned sam
     if (sample) odom_gyro_sample(state, now, rate, 1);
     *yaw = state->pose.yaw_rad;
     return state->pose.faults;
+}
+
+/* Same planar speed used by the grounded profile, in metres per second. */
+float dsd_trial_speed_mps(const OdomGyro *state)
+{
+    return hypotf(state->pose.vx_mm_s, state->pose.vy_mm_s) * 0.001f;
 }
 
 /* Feed one synthetic encoder tick to the production 3-DOF fusion core. */

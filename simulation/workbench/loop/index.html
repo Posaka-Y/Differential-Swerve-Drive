@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SimSync</title>
+<link rel="stylesheet" href="/loop/loop.css">
+<script defer src="/loop/loop.js"></script>
+</head>
+<body>
+<header class="top"><div class="bar">
+  <a class="wordmark" href="/">SimSync</a>
+  <label class="task-picker" id="task-picker" hidden><span class="sr-only">Task</span><select id="task-select"></select></label>
+  <nav id="tabs" class="tabs" aria-label="Task views" hidden></nav>
+  <div class="bar-actions">
+    <div id="prompt-controls" class="prompt-controls" hidden></div>
+    <details class="menu tools">
+      <summary>Tools <span aria-hidden="true">▾</span></summary>
+      <div class="menu-items">
+        <a href="/fixture/">Spin fixture</a>
+        <a href="/motion/manual/">Manual motion</a>
+        <a href="/straight/">Wall straight</a>
+        <a href="/motion/review/">Raw history</a>
+        <a href="/motion/setup/">Setup</a>
+        <a href="/motion/">Guided (legacy)</a>
+      </div>
+    </details>
+  </div>
+</div></header>
+<main id="content" class="content" aria-busy="true"><p role="status">Loading SimSync…</p></main>
+<dialog id="prompt-dialog" aria-labelledby="prompt-title">
+  <div class="row"><h2 id="prompt-title">Copy Prompt for AI</h2><button type="button" class="button" id="close-prompt">Close</button></div>
+  <p id="prompt-status" role="status" class="muted"></p>
+  <textarea id="prompt-preview" aria-label="Prompt preview" readonly></textarea>
+</dialog>
+</body>
+</html>

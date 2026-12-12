@@ -1,6 +1,7 @@
 """Review one snapshot from the paired overnight trials and carry it to the next review."""
 import argparse
 from datetime import datetime
+import fcntl
 import json
 import os
 import hashlib
@@ -11,7 +12,10 @@ import time
 from night_resources import save
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from night_review_api import ask
+from night_review_api import IncompleteReview, REVIEW_MODEL, ask
+from course_evidence import review_cycle, review_snapshot
+from course_pdca import run_cycle
+from night_pdca import record_failure
 
 
 def investigate(directory, snapshot, key, deadline):
@@ -143,6 +147,42 @@ def main():
     args = parser.parse_args()
     directory = args.directory
     directory.mkdir(parents=True, exist_ok=True)
+    with (directory / "review.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        review(directory, args.deadline)
+
+
+def fixed_diagnostic(directory, snapshot, key):
+    """One separate model diagnosis after both frozen candidates fail all figure eights."""
+    if snapshot.get("profile") != "f405_validation" or snapshot["status"] != "completed" or not key:
+        return None
+    groups = [v for k,v in snapshot["comparison"].items() if k.startswith("eight_")]
+    if not groups or not all(g["pairs"] and all(g["arms"][a]["stops"] == g["pairs"]
+                                             for a in ("176","177")) for g in groups):
+        return None
+    path = directory/"fixed-diagnostic.json"
+    if path.exists():
+        return json.loads(path.read_text())
+    record = dict(trigger="both_candidates_stopped_on_all_eights", model="gpt-6.2-astra")
+    try:
+        record["review"] = ask(key,
+            "F405推定入力で両候補とも全8の字が未完走。12月11日の実機現行3走は終端まで到達。"
+            "横加速度上限2.6、2.8、3.2 m/s²の順で終了時の推定位置差11.92、2.30、6.92 mm。"
+            "実機のdoneは収束待ち時間切れも含むため、3走すべての収束を仮定しない。"
+            "シムの接触・制御・推定の要因を切り分け、反証可能な比較を日本語で1つ提案する。"
+            "測定済みと推測を分ける。現行と実機の照合を優先し、成績向上を目的に"
+            "物理モデルや停止条件を調整しない。候補の実機採用は保留。",
+            review_snapshot(snapshot), model=record["model"], max_output_tokens=3500, timeout=90)
+        record["api"] = "ok"
+    except IncompleteReview as error:
+        record["api"] = error.reason or "incomplete"
+    except (URLError, OSError, ValueError) as error:
+        record["api"] = f"http_{error.code}" if isinstance(error,HTTPError) else type(error).__name__
+    save(path, record)
+    return record
+
+
+def review(directory, deadline):
     journal = directory / "monitor.jsonl"
     previous = {}
     if journal.exists():
@@ -154,16 +194,44 @@ def main():
     entry = {"at": datetime.now().astimezone().isoformat(), "status": snapshot["status"],
              "runs": runs, "delta_runs": runs - previous.get("runs", 0),
              "summary_updated": source.stat().st_mtime if source.exists() else None}
+    course = "course_comparison" in snapshot and snapshot["status"] == "completed" and not snapshot.get("smoke")
+    state_file = directory / "pdca.json"
+    cycle = json.loads(state_file.read_text()) if course and state_file.exists() else {}
+    key = os.getenv("OPENAI_API_KEY")
+    cutoff = deadline is not None and time.time() >= deadline.timestamp()
+    manifest = directory / "run-manifest.json"
+    optuna = course and manifest.exists() and json.loads(manifest.read_text()).get("search_engine") == "optuna"
+    if course and cycle.get("status") != "failed" and (key or cutoff or optuna):
+        try:
+            cycle = run_cycle(directory, snapshot, key, deadline)
+        except (URLError, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+            error_type = f"http_{error.code}" if isinstance(error, HTTPError) else type(error).__name__
+            message = str(error)
+            if key:
+                message = message.replace(key, "[redacted]")
+            entry["course_probe_error"] = error_type
+            entry["course_probe_error_detail"] = message[:1000]
+            if state_file.exists():
+                cycle = json.loads(state_file.read_text())
+            cycle = record_failure(directory, cycle, error_type, entry["course_probe_error_detail"])
+    if course:
+        entry["pdca_status"] = cycle.get("status", "awaiting_experiment")
+        entry["course_probes"] = len(cycle.get("rounds", []))
     # Ignore timing/throughput fields which change even without any new trials.
-    fingerprint = hashlib.sha256(json.dumps(
-        {k: v for k, v in snapshot.items() if k not in ("elapsed_seconds", "runs_per_hour", "database_mib")},
-        sort_keys=True).encode()).hexdigest()
+    evidence_for_hash = {k: v for k, v in snapshot.items()
+                         if k not in ("elapsed_seconds", "runs_per_hour", "database_mib")}
+    if course:
+        evidence_for_hash["pdca"] = cycle
+    fingerprint = hashlib.sha256(json.dumps(evidence_for_hash, sort_keys=True).encode()).hexdigest()
     managing = snapshot["status"] == "running" and (directory / "resources.json").exists()
-    if not managing and previous.get("fingerprint") == fingerprint and previous.get("api") == "ok":
+    if (not managing and "course_probe_error" not in entry
+            and previous.get("fingerprint") == fingerprint and previous.get("api") == "ok"):
         print("Already reviewed this evidence")
         return
     entry["fingerprint"] = fingerprint
-    key = os.getenv("OPENAI_API_KEY")
+    diagnosis = fixed_diagnostic(directory, snapshot, key)
+    if diagnosis:
+        entry["diagnostic_api"] = diagnosis["api"]
     if not key:
         entry["api"] = "missing_key"
     else:
@@ -173,16 +241,50 @@ def main():
             lateral = snapshot.get("stage") == "observe" or (
                 snapshot.get("stage") == "feedback" and "observation" in snapshot)
             if lateral and snapshot["status"] == "completed" and not snapshot["smoke"]:
-                entry["review"] = investigate(directory, snapshot, key, args.deadline)
+                entry["review"] = investigate(directory, snapshot, key, deadline)
             else:
-                entry["review"] = ask(key, "日本語で新しい試験結果を比較し、条件と単位、"
-                                      "悪化条件、次に反証できる仮説を示す。",
-                                      {"current": snapshot, "previous_review": previous.get("review"),
-                                       "paired_condition": entry.get("paired_condition"),
-                                       "steer_minus_stock": entry.get("paired_comparison")})
+                instructions = ("日本語で新しい試験結果を比較し、条件と単位、"
+                                "悪化条件、次に反証できる仮説を示す。")
+                options = {}
+                if snapshot.get("profile") == "f405_validation":
+                    options = {"max_output_tokens": 3500, "timeout": 90}
+                    instructions += ("500字以内。全表を列挙せず、現行のfield_reproductionを先に確認。実機未再現の間は候補採用を保留。"
+                                     "シム成績を改善する目的で接触形状・物理パラメータ・停止条件を変えない。"
+                                     "8の字のprofile_yawは全走行で開始時から10°の外側判定、追従器のヨー差15°と区別。"
+                                     "実機現行3走は終端到達、2走は終了時に位置差6 mmを超過。"
+                                     "位置ガード時のguardは各群の停止例の記述統計。lag_mm正は物理位置の進行方向の遅れ、"
+                                     "cross_mmは物理横ずれ絶対値。推定誤差はf405_to_physx_distance_mm。"
+                                     "f405_to_plan_stop_distance_mmは計画との距離で停止判定用。区別し単純加算しない。"
+                                     "candidate_pairsは両候補完走の参考値。現行との比較に流用しない。"
+                                     "開始2秒のRMSは3設定が2秒以上走った組のみ。"
+                                     "現行・176・177の固定比較。停止率と維持時間は全ペア、全経路の誤差は3設定共通完走のみ。"
+                                     "停止と収束タイムアウトを分け、推定誤差・物理横ずれ・直線維持時間を確認。"
+                                     "同一条件のレーン反復を乱数シードと呼ばない。実機採用は未判定。")
+                if snapshot.get("high_rpm_optuna"):
+                    instructions += ("Optunaの完了試行数、現行との差、悪化した条件を扱い、"
+                                     "探索中の候補と別シード照合の結果を区別する。")
+                if snapshot.get("course_comparison"):
+                    instructions += ("3 mの前後進を方向と同一条件のペアで比較。"
+                                     "横ずれ・停止誤差・輪速の悪化を確認し、"
+                                     "横位置推定誤差と補正舵角が後退時の悪化に関連する条件を挙げ、"
+                                     "注入した斜行角はシム上の外乱として扱う。")
+                evidence = {"current": review_snapshot(snapshot), "previous_review": previous.get("review"),
+                            "paired_condition": entry.get("paired_condition"),
+                            "steer_minus_stock": entry.get("paired_comparison")}
+                if course:
+                    instructions += ("追加試験の事前予測と固定基準による判定を比較し、"
+                                     "探索と独立検証、翌晩のシム基準への反映可否を示す。")
+                    evidence["pdca"] = review_cycle(cycle)
+                entry["model"] = REVIEW_MODEL
+                entry["review"] = ask(key, instructions, evidence, **options)
             entry["api"] = "ok"
         except HTTPError as error:
             entry["api"] = f"http_{error.code}"
+        except IncompleteReview as error:
+            entry["api"] = "ValueError"
+            entry["api_response_status"] = error.status
+            entry["api_incomplete_reason"] = error.reason
+            entry["api_usage"] = error.usage
         except (URLError, OSError, ValueError, sqlite3.Error, subprocess.SubprocessError) as error:
             entry["api"] = type(error).__name__
     with journal.open("a") as stream:

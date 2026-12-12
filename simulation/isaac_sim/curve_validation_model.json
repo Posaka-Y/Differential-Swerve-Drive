@@ -1,0 +1,15 @@
+{
+  "description": "Original grounded curve asset, Ø68 x 24 mm cylindrical drive wheels and original passive encoder convex hulls.",
+  "usd_sha256": {
+    "URDF/URDF.usda": "384591249e557422358f74a168936c7982df9d92678c74f0f40a605b313aa8f5",
+    "URDF/payloads/Physics/physics.usda": "2e0898b284ac262f3e74444d614927bfe36233a3f786e0457113b174c9fab251",
+    "URDF/payloads/Physics/physx.usda": "bdedaafbf3b94d8576700e3048a56612d2ec24743517db8dabb106f09be3cb62",
+    "URDF/payloads/base.usda": "9678c8af081b1d78840eb6d465dfbb25ca2a49e4344a26de2e4833bd5be290d6",
+    "URDF/payloads/geometries.usd": "15451e11d413f567ca1a59bcc92a74bf32d76421929029dd864d3b8adbb962b0",
+    "URDF/payloads/instances.usda": "ad947947e12ad9dc64b032a3ebefe23f9a5e77a31816c5fed5b8436d262a0916",
+    "URDF/payloads/materials.usda": "d9e0f5d9776fdec882e5080a7835b93d475e28fdbfa5c82f521ca405eebf6d43",
+    "URDF/payloads/robot.usda": "76306854ab19c00e0f0777305b26ab6edfeedae974b5bfdb4168e7b7faadf908",
+    "differential_swerve_full_physx.usda": "b50795c83443f221b225f40bc6f3e0f3c7591e473f0021ad785970faf6c81702",
+    "differential_swerve_grounded_physx.usda": "1836e035939718f8362f6fe1d27f7604ed9d019f9880b638affee76c0af81d90"
+  }
+}

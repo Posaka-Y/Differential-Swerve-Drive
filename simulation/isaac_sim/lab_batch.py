@@ -26,6 +26,7 @@ RAMP_RATES = (50.0, 100.0)
 TRANSLATION_GAIN_LIMIT = 100.0
 
 DEFAULT_LIBRARY = REPO / "tmp/isaac-lab-control-build/libdsd_sim_control.so"
+DEFAULT_F405_LIBRARY = REPO / "tmp/isaac-sim-control-build/libdsd_sim_f405.so"
 COMMANDS = ("forward", "lateral", "yaw")
 ACTION_SECONDS = 0.05
 STOP_WEIGHT = 0.35
@@ -57,6 +58,24 @@ class BatchControl:
         self.step.restype = None
         self.current = np.zeros((count, 3, 2), dtype=np.int16)
         self.valid = np.ones(count, dtype=np.uint8)
+        self._controllers = controllers
+        if hasattr(controllers[0].library, "dsd_sim_set_wheel_cap_rpm"):
+            fn = controllers[0].library.dsd_sim_set_wheel_cap_rpm
+            fn.argtypes = [ctypes.c_void_p, ctypes.c_float]
+            fn.restype = ctypes.c_bool
+            self._set_wheel_cap = fn
+        else:
+            self._set_wheel_cap = None
+
+    def set_wheel_cap_rpm(self, max_rpm):
+        self.set_wheel_caps([max_rpm] * len(self._controllers))
+
+    def set_wheel_caps(self, caps):
+        if self._set_wheel_cap is None:
+            raise RuntimeError("libdsd_sim_control.so does not export dsd_sim_set_wheel_cap_rpm")
+        for controller, max_rpm in zip(self._controllers, caps, strict=True):
+            if not self._set_wheel_cap(controller.handle, float(max_rpm)):
+                raise ValueError(f"Invalid wheel cap rpm: {max_rpm}")
 
     def currents(self, command, feedback, heading):
         self.step(self.handles, len(self.handles), command, feedback, heading, self.current, self.valid)
@@ -107,8 +126,10 @@ def build_scene(stage, usd, cases):
         UsdGeom.Xform.Define(stage, lane).AddTranslateOp().Set(Gf.Vec3d(*origin))
         floor = UsdGeom.Cube.Define(stage, f"{lane}/Floor")
         floor.CreateSizeAttr(1.0)
-        floor.AddTranslateOp().Set(Gf.Vec3d(0, 0, -0.05))
-        floor.AddScaleOp().Set(Gf.Vec3d(spacing - 1.0, spacing - 1.0, 0.1))
+        floor_width = spacing - 1.0
+        floor_thickness = 0.1 if floor_width <= 6.0 else round(floor_width * 0.1, 3)
+        floor.AddTranslateOp().Set(Gf.Vec3d(0, 0, -0.5 * floor_thickness))
+        floor.AddScaleOp().Set(Gf.Vec3d(floor_width, floor_width, floor_thickness))
         UsdPhysics.CollisionAPI.Apply(floor.GetPrim())
         robot = UsdGeom.Xform.Define(stage, f"{lane}/Robot")
         robot.GetPrim().GetReferences().AddReference(str(usd))
@@ -302,10 +323,16 @@ def run(args):
             if odometry is not None:
                 lateral_estimate = np.sum(odometry.pose[:, :2] * odom_left, axis=1) / 1000.0
                 for j, i in enumerate(translation):
-                    offset = lateral_steer_offset_deg(
-                        signed_direction[i] * lateral_estimate[j], cases[i]["lateral_gain_deg_per_m"])
+                    case = cases[i]
+                    cross_track_error = signed_direction[i] * lateral_estimate[j]
+                    gain = case["lateral_gain_deg_per_m"]
+                    if case.get("course_yaw_compensation"):
+                        offset = -gain * cross_track_error - math.degrees(odometry.pose[j, 2])
+                        offset = max(-6.0, min(6.0, offset))
+                    else:
+                        offset = lateral_steer_offset_deg(cross_track_error, gain)
                     speed_m_s = np.linalg.norm(target[i, :2])
-                    angle = body_angle[i] + math.radians(offset)
+                    angle = body_angle[i] + math.radians(offset + case.get("test_steer_bias_deg", 0.0))
                     target[i, :2] = speed_m_s * signed_direction[i] * np.array([math.cos(angle), math.sin(angle)])
                     if speed_m_s > 0:
                         peak_correction[i] = max(peak_correction[i], abs(offset))
@@ -471,6 +498,11 @@ def load_cases(path):
             if ("distance_m" not in case or not math.isfinite(angle) or not -180 <= angle <= 180
                     or not 0 <= gain <= TRANSLATION_GAIN_LIMIT):
                 raise ValueError(f"case {index} has an invalid translation controller")
+        if "course_yaw_compensation" in case or "test_steer_bias_deg" in case:
+            if ("lateral_gain_deg_per_m" not in case
+                    or not isinstance(case.get("course_yaw_compensation", False), bool)
+                    or not abs(case.get("test_steer_bias_deg", 0.0)) <= 2.0):
+                raise ValueError(f"case {index} has an invalid course diagnostic")
         if (axis not in COMMANDS or not all(map(math.isfinite, (setpoint, friction, torque, scale)))
                 or not 0 < abs(setpoint) <= limit or friction < 0 or torque <= 0
                 or not COMMAND_SCALE_RANGE[0] <= scale <= COMMAND_SCALE_RANGE[1]):
