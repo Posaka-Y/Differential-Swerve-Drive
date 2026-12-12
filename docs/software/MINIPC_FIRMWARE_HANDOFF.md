@@ -2,6 +2,12 @@
 
 最初にルートAGENTS.md、PROGRESS.md、firmware/PROGRESS.mdを読む。
 
+## 2026-12-12　トレンチで外部補正が途切れる区間の計測
+
+- [走行別の結果](../../output/sim-review/f405-field-drift-20261212/index.html)と[次回の試験手順](../testing/ODOMETRY_IMU_EVALUATION_PLAN.md)。上半身なしの過去ログをオフラインで採点。実機設定・ファーム・制御・夜間予約の変更なし。直線から得た前後倍率は別走で悪化し不採用。右壁とF405方位で停止時に横ずれが減ったのは再生上の結果で、実機へ適用していない。
+- 実機試験前に現地の中央・F405の版と記録経路を確認。姿勢 `0x304`、SI IMU `0x314`、J4〜J6 `0x344` の同時収録を静止ログで確認する。旧中央V2の `--odom-counts` だけではIMUの併録を保証しない。12月11日の8の字18走はカウントなし。単走の記録数と最大間隔は `python -m tools.localization.f405_field_drift --session "$run_dir" --output tmp/f405-session.json` で確認できる（静止を含む帰着ログ用）。
+- 入口と片道終端の床位置・方位を別に測る。LiDARがない場合も `python -m tools.localization.f405_floor_check "$run_dir/manual.jsonl" "$marks_json"` でF405単体を採点できる。別走のカウントや指令距離を実測として補わない。
+
 ## 2026-12-12　F405追従のシム比較
 
 - [夜間予約](../testing/curve-validation-night.json)は実機の[8の字](../../simulation/isaac_sim/curve_validation_route.json)と後退18 mで、現行・#176・#177を同一条件で比較する。中央制御ソースは `72640db`、駆動プロファイルは `a9ee42c4`、今回の比較用ライブラリのSHA-256先頭は制御 `082c6c47`、F405 `e745e107`。F405の速度を読む関数をシム用ライブラリに追加。条件とハッシュは試験ごとの `validation-contract.json` に保存する。
