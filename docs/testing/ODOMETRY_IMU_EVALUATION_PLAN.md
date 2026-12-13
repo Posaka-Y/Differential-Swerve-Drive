@@ -2,6 +2,8 @@
 
 # オドメトリ+IMUモジュール評価計画
 
+2026-12-13更新。次回は[始点に戻る4種類の経路](ODOMETRY_CLOSED_TRIALS.md)を使う。
+
 > **2026-11-18更新:** スイングの実測ログ・CAN表示まで実施。現在の実装/未校正範囲は`../communication/ODOMETRY_STATE_V1.md`、実験入口は`../../experiments/2026-11-19_swing/HANDOFF.md`。自己位置制御へつなぐ最新案は[フィードバック構成](../control/LOCALIZATION_FEEDBACK_ARCHITECTURE.md)。以下の「未着手」や100Hz中央処理の記述は初期計画で、現行200Hz指令coreと外側位置ループ案を区別する。
 
 作成: 2026-07-26（2026-11-22に6 m直動治具の完成報告を受け、静止状態で記録経路を確認）
