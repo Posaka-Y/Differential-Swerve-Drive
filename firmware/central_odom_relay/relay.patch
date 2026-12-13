@@ -1,0 +1,108 @@
+--- a/firmware/src/central_v2_monitor.c
++++ b/firmware/src/central_v2_monitor.c
+@@ -246,6 +246,7 @@
+ static volatile uint32_t rx_write, rx_read, rx_frames, rx_overrun, rx_queue_lost;
+ #ifdef CENTRAL_V2_RC_BENCH
+ static volatile bool forward_odom_counts;
++static volatile bool odom_update;
+ #endif
+
+ #ifdef CENTRAL_V2_LED_INDICATOR
+@@ -286,6 +287,7 @@
+         // Relay pose and the F405 accel/gyro stream in ordinary RC sessions.
+         if (bus == FDCAN_BUS_CENTRAL_V2_UPPER && frame->id != 0x304U &&
+             frame->id != 0x314U &&
++            !(odom_update && (frame->id == 0x6d4U || frame->id == 0x6c4U)) &&
+             !(forward_odom_counts && frame->id == 0x344U)) continue;
+ #endif
+         ++rx_frames;
+@@ -377,6 +379,7 @@
+ static void stop_monitor(monitor_t *monitor)
+ {
+ #ifdef CENTRAL_V2_RC_BENCH
++    odom_update = false;
+     forward_odom_counts = false;
+     coil_end(COIL_CANCELLED);
+ #endif
+@@ -449,6 +452,13 @@
+
+ static void subscribe(monitor_t *monitor, uint32_t now)
+ {
++#ifdef CENTRAL_V2_RC_BENCH
++    if (odom_update && (now - monitor->start >= 1200U ||
++        !coil_inputs_ok() || (GPIOC->IDR & (1UL << ENABLE_PIN)))) {
++        stop_monitor(monitor);
++        return;
++    }
++#endif
+     if (!monitor->subscribing) return;
+     if (monitor->mode == MONITOR_BOTH &&
+         (now - monitor->start >= 1200U || monitor->drive_sequence == UINT32_MAX)) {
+@@ -536,6 +546,31 @@
+     return -1;
+ }
+
++/* Only five ordered fragments of one ODOM packet. No arbitrary CAN IDs. */
++static bool odom_send(const char *hex)
++{
++    if (strlen(hex) != 70U) return false;
++    uint8_t bytes[35];
++    for (unsigned i = 0; i < sizeof(bytes); ++i) {
++        int a = unhex(hex[2*i]), b = unhex(hex[2*i+1]);
++        if (a < 0 || b < 0) return false;
++        bytes[i] = (uint8_t)((a << 4) | b);
++    }
++    if (memcmp(bytes+28, "UPD1", 4)) return false;
++    fdcan_frame_t f = { .id = 0x6b4U, .dlc = 8 };
++    for (unsigned i = 0; i < 5; ++i) {
++        f.data[0] = 0xe0U + i;
++        memcpy(f.data+1, bytes+7*i, 7);
++        uint32_t start = clock_millis();
++        do {
++            if ((GPIOC->IDR & (1UL << ENABLE_PIN)) || !coil_inputs_ok()) return false;
++            if (fdcan_send(FDCAN_BUS_CENTRAL_V2_UPPER, &f)) break;
++            if (clock_millis() - start >= 3U) return false;
++        } while (1);
++    }
++    return true;
++}
++
+ static uint32_t rc_u32(const uint8_t *p)
+ {
+     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+@@ -608,6 +643,25 @@
+
+ static void handle_command(monitor_t *monitor, const char *line, uint32_t now)
+ {
++#ifdef CENTRAL_V2_RC_BENCH
++    if (odom_update) {
++        if (monitor->mode == MONITOR_ODOM && monitor->ready &&
++            now - monitor->start < 1200U && coil_inputs_ok() &&
++            !(GPIOC->IDR & (1UL << ENABLE_PIN))) {
++            if (!strcmp(line, "ou-keep")) { monitor->start = now; return; }
++            if (!strncmp(line, "ou ", 3) && odom_send(line+3)) return;
++        }
++        stop_monitor(monitor);
++        return;
++    }
++    if (!strcmp(line, "odom-update") && monitor->mode == MONITOR_IDLE &&
++        coil_inputs_ok() && !(GPIOC->IDR & (1UL << ENABLE_PIN))) {
++        select_monitor(monitor, MONITOR_ODOM, now, false);
++        monitor->binary = true;
++        odom_update = monitor->ready;
++        return;
++    }
++#endif
+ #ifdef CENTRAL_V2_BATTERY
+     if (strcmp(line, "battery") == 0) {
+         char report[896];
+@@ -917,6 +971,9 @@
+             report_at = now;
+             const uint32_t pins = GPIOC->IDR;
+             const char *port = monitor.mode == MONITOR_DRIVE ? "J301" :
++#ifdef CENTRAL_V2_RC_BENCH
++                               odom_update ? "odom-update" :
++#endif
+                                monitor.mode == MONITOR_ODOM ? "J401" :
+                                monitor.mode == MONITOR_BOTH ? "both" : "idle";
+             char line[STATUS_BUFFER_SIZE];

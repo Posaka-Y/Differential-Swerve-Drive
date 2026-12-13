@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "release_id": "odom-can-dev10",
+  "role": "odometry",
+  "hardware_profile": "odom-f405rg-v2-sector4",
+  "build_id": "5da344d6652d1ff2b4f20ae12d2e104d97af5340e94b372279e3a6d2a8f73c05",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "purpose": "bench",
+  "protocol": "J401 ODOM classic update v1",
+  "embedded_build_tag": "5da344d6",
+  "config_version": 5,
+  "firmware_version": "0.1.0-dev.10",
+  "previous_tag": "6cdf7b4e",
+  "previous_app_sha256": "fdcef2126769ca8b16ca585a64d300e6b69ac4c8d6a0f2784baf7aa22f175646",
+  "previous_app_bytes": 15848,
+  "artifacts": {
+    "artifacts/odom_boot_f405.bin": {
+      "bytes": 4916,
+      "sha256": "209d835ed21190f8a0a52337da5264b3a155a10955dbb4203a5b359738619546"
+    },
+    "artifacts/odom_can_f405.bin": {
+      "bytes": 16340,
+      "sha256": "b20c5e081fc544c649eb9743c1df5138b7a28c468fb8c32c091debc42dd839cb"
+    }
+  },
+  "state": "deployed: boot 114, config5, two CAN updates with full readback and identity",
+  "validation": {
+    "hardware_write": true,
+    "full_flash_verified": true,
+    "motor_power": false,
+    "motion_test": false,
+    "power_cut_test": false
+  }
+}

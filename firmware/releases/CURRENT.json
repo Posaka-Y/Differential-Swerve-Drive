@@ -13,16 +13,16 @@
       ]
     },
     "central": {
-      "release_id": "central-v2-rc600-odom-counts-4c2e8b9",
-      "manifest": "central-v2-rc600-odom-counts-4c2e8b9/manifest.json",
-      "build_id": "d4732724e434b80b1099ea930b7cf14146a9adc91ff28f2f17afc83fc34614bc",
-      "state": "validated: flash readback and de-energized integration"
+      "release_id": "central-v2-odom-relay-20261213",
+      "manifest": "central-v2-odom-relay-20261213/manifest.json",
+      "build_id": "eab6fbacea30826b804a945c0163423dccf6e3b63c3e22cd34b2d5a46e8d956d",
+      "state": "deployed: J401 ODOM relay, DFU verified and motor-off dry run"
     },
     "odometry": {
-      "release_id": "odom-swing-0.1.0-dev.8",
-      "manifest": "odom-swing-0.1.0-dev.8/manifest.json",
-      "build_id": "4d28420730d3e8b1514ca372f63c275027fac223c6ade42d0b8a6eaf555997bf",
-      "state": "validated sensor bench: config5 continuous90deg sweeps1.0/1.25rad/s; not production position-control validation"
+      "release_id": "odom-can-dev10",
+      "manifest": "odom-can-dev10/manifest.json",
+      "build_id": "5da344d6652d1ff2b4f20ae12d2e104d97af5340e94b372279e3a6d2a8f73c05",
+      "state": "deployed: boot 114, config5, two CAN updates with full readback and identity"
     },
     "led": {
       "release_id": "led-v1-0.1.0-dev.3",
@@ -31,6 +31,6 @@
       "state": "candidate"
     }
   },
-  "updated_utc": "2026-12-13T06:11:42.615106+00:00",
+  "updated_utc": "2026-12-13T06:25:49.837870+00:00",
   "scope": "Latest recorded images; inspect validation/purpose before use. No automatic flash."
 }

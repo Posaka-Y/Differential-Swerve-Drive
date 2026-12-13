@@ -78,6 +78,10 @@ class Maintenance:
         self.bus.send(Message(arbitration_id=0x410+unit, is_extended_id=False, is_fd=True,
                               bitrate_switch=True, data=packet, check=True))
 
+    def receive_reply(self, unit):
+        msg = self.receive()
+        return msg.data if msg is not None and msg.arbitration_id == 0x5D0 + unit else None
+
     def exchange(self, unit, uid, session, op, arg=0, payload=b'', expected=None,
                  timeout=.2, retries=4):
         waits = DATA_WAITS_S if op == b'DATA' else (timeout,) * retries
@@ -88,10 +92,10 @@ class Maintenance:
             self.send(unit, op, session, arg, payload)
             until = time.monotonic() + wait
             while time.monotonic() < until:
-                msg = self.receive()
-                if msg is None or msg.arbitration_id != 0x5D0 + unit:
+                reply = self.receive_reply(unit)
+                if reply is None:
                     continue
-                marker, token, echoed, status, detail, identity = REPLY.unpack(msg.data)
+                marker, token, echoed, status, detail, identity = REPLY.unpack(reply)
                 if (marker, token, echoed) != (b'UPA1', session, op):
                     continue
                 if identity != uid:

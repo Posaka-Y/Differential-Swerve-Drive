@@ -424,7 +424,7 @@ add_custom_command(TARGET odom_state_f405.elf POST_BUILD
 add_executable(odom_swing_f405.elf src/odom_main.c src/swing_logger.c src/odometry.c src/odom_gyro.c src/odom_quality.c src/protocol/sensor_codec.c src/platform/odom_f405.c src/blink_f405/startup.s)
 set_target_properties(odom_swing_f405.elf PROPERTIES OUTPUT_NAME odom_swing_f405 SUFFIX .elf)
 target_include_directories(odom_swing_f405.elf PRIVATE include)
-set(SWING_BUILD_INPUT "odom-swing/0.1.0-dev.8;record-v1;config5;-Os;-flto;${MCU_FLAGS}")
+set(SWING_BUILD_INPUT "odom-swing/0.1.0-dev.9;record-v1;config5;-Os;-flto;${MCU_FLAGS}")
 foreach(SWING_SOURCE src/odom_main.c src/swing_logger.c include/swing_logger.h src/odometry.c src/odom_gyro.c include/odom_gyro.h src/odom_quality.c include/odom_quality.h src/protocol/sensor_codec.c src/platform/odom_f405.c src/blink_f405/startup.s include/odometry.h include/sensor_codec.h include/platform/odom_f405.h linker/STM32F405RG_SWING.ld)
     file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${SWING_SOURCE}" SWING_SOURCE_HASH)
     string(APPEND SWING_BUILD_INPUT ";${SWING_SOURCE_HASH}")
@@ -605,3 +605,41 @@ add_custom_command(TARGET drive_rc_g474.elf POST_BUILD
  COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:drive_rc_g474.elf> drive_rc_g474.hex
  COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:drive_rc_g474.elf> drive_rc_g474.bin
  COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:drive_rc_g474.elf>)
+
+option(ODOM_CAN_MAINTENANCE "F405RG ODOM loader and sector 4 config5 app" OFF)
+if(ODOM_CAN_MAINTENANCE)
+    set(ODOM_UPDATE_COMMON src/platform/odom_f405.c src/blink_f405/startup.s
+        src/protocol/drive_update.c src/protocol/odom_update.c src/platform/odom_update.c)
+    set(ODOM_UPDATE_APP src/odom_main.c src/swing_logger.c src/odometry.c
+        src/odom_gyro.c src/odom_quality.c src/protocol/sensor_codec.c)
+    set(ODOM_UPDATE_INPUT "odom-swing/0.1.0-dev.10;config5;ODOM-CAN-1;-Os;-flto;${MCU_FLAGS}")
+    foreach(input ${ODOM_UPDATE_COMMON} ${ODOM_UPDATE_APP} src/odom_boot_main.c
+            include/platform/odom_update.h include/platform/odom_f405.h include/protocol/drive_update.h
+            include/odom_gyro.h include/odom_quality.h include/swing_logger.h include/odometry.h
+            include/sensor_codec.h linker/STM32F405RG_SWING.ld linker/STM32F405RG_ODOM_CAN.ld)
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${input}")
+        file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${input}" hash)
+        string(APPEND ODOM_UPDATE_INPUT ";${hash}")
+    endforeach()
+    string(SHA256 ODOM_UPDATE_HASH "${ODOM_UPDATE_INPUT}")
+    string(SUBSTRING "${ODOM_UPDATE_HASH}" 0 8 ODOM_TAG)
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/odom_can_build_id.txt" "${ODOM_UPDATE_HASH}\n")
+    add_executable(odom_boot_f405.elf src/odom_boot_main.c ${ODOM_UPDATE_COMMON})
+    add_executable(odom_can_f405.elf ${ODOM_UPDATE_APP} ${ODOM_UPDATE_COMMON})
+    target_compile_definitions(odom_can_f405.elf PRIVATE ODOM_SWING_LOGGER=1 ODOM_RELOCATED=1 ODOM_BUILD_TAG=0x${ODOM_TAG}U)
+    foreach(name odom_boot_f405 odom_can_f405)
+        if(name STREQUAL "odom_boot_f405")
+            set(layout STM32F405RG_SWING.ld)
+        else()
+            set(layout STM32F405RG_ODOM_CAN.ld)
+        endif()
+        set(linker "${CMAKE_CURRENT_SOURCE_DIR}/linker/${layout}")
+        set_target_properties(${name}.elf PROPERTIES OUTPUT_NAME ${name} SUFFIX .elf LINK_DEPENDS "${linker}")
+        target_include_directories(${name}.elf PRIVATE include)
+        target_compile_definitions(${name}.elf PRIVATE ODOM_CAN_MAINTENANCE=1)
+        target_compile_options(${name}.elf PRIVATE ${MCU_FLAGS} -flto -Wall -Wextra -Wpedantic -Werror -Os -g3 -ffunction-sections -fdata-sections)
+        target_link_options(${name}.elf PRIVATE ${MCU_FLAGS} -flto -T${linker} -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/${name}.map)
+        target_link_libraries(${name}.elf PRIVATE m c gcc)
+        add_custom_command(TARGET ${name}.elf POST_BUILD COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:${name}.elf> ${name}.bin)
+    endforeach()
+endif()

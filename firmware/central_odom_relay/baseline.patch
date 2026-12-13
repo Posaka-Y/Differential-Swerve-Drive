@@ -1,0 +1,193 @@
+diff --git a/firmware/src/central_v2_battery.cpp b/firmware/src/central_v2_battery.cpp
+index a24a824..7dcda43 100644
+--- a/firmware/src/central_v2_battery.cpp
++++ b/firmware/src/central_v2_battery.cpp
+@@ -13,6 +13,10 @@ constexpr uint32_t faults = I2C_ISR_NACKF | I2C_ISR_BERR | I2C_ISR_ARLO | I2C_IS
+ constexpr uint32_t clear_flags = faults | I2C_ISR_STOPF;
+ constexpr unsigned interval_ms = 200;
+ constexpr unsigned freshness_ms = 1000;
++// The buses run slowly and the foreground also services CAN and USB. Bound
++// an unresponsive phase as well as the whole register read, independently.
++constexpr unsigned phase_timeout_ms = 12;
++constexpr unsigned register_timeout_ms = 24;
+
+ enum RegisterIndex { Manufacturer, Device, Config, Adc, Shunt, Bus, ConfigAgain, AdcAgain, Count };
+ constexpr uint8_t registers[Count] = {0xfe, 0xff, 0x00, 0x01, 0x04, 0x05, 0x00, 0x01};
+@@ -25,7 +29,11 @@ struct Port {
+     Phase phase = Idle;
+     unsigned index = 0;
+     unsigned bytes_left = 0;
+-    uint32_t started = 0, attempted = 0, updated = 0;
++    uint32_t started = 0, progressed = 0, attempted = 0, updated = 0;
++    uint32_t legacy_deadline_hits = 0;
++    uint32_t fault_flags = 0, fault_age_ms = 0;
++    Phase fault_phase = Idle;
++    bool crossed_legacy_deadline = false;
+     uint32_t values[Count] = {};
+     Measurement measurement;
+     int32_t last_voltage_mv = 0, filtered_mv = 0;
+@@ -40,6 +48,7 @@ struct Port {
+ Port ports[2] = {{nullptr, 0, 0}, {nullptr, 0, 0}};
+ BatteryVoltageThreshold low_voltage, critical_voltage;
+ battery_warning_t warning;
++uint32_t last_poll_ms, max_poll_gap_ms;
+
+
+ void configure(I2C_TypeDef *bus)
+@@ -104,6 +113,19 @@ void finish(Port &port, uint32_t now)
+     port.phase = Idle;
+ }
+
++void fail(Port &port, uint32_t now, uint32_t flags, const char *reason)
++{
++    port.failure = reason;
++    port.fault_flags = flags;
++    port.fault_phase = port.phase;
++    port.fault_age_ms = port.phase == Begin ? 0 : now - port.started;
++    configure(port.bus);
++    port.measurement.valid = false;
++    ++port.errors;
++    ++port.consecutive_errors;
++    port.phase = Idle;
++}
++
+ void poll(Port &port, uint32_t now)
+ {
+     auto *bus = port.bus;
+@@ -115,27 +137,34 @@ void poll(Port &port, uint32_t now)
+     }
+     const uint32_t flags = bus->ISR;
+     const uint32_t address = static_cast<uint32_t>(port.address) << 1;
+-    if (port.phase == Begin && !(flags & I2C_ISR_BUSY)) {
++    if (port.phase == Begin) {
++        if (flags & I2C_ISR_BUSY) {
++            fail(port, now, flags, "BUS_BUSY");
++            return;
++        }
+         bus->ICR = clear_flags;
+         bus->CR2 = address | (1UL << I2C_CR2_NBYTES_Pos) | I2C_CR2_START;
+-        port.started = now;
++        port.started = port.progressed = now;
++        port.crossed_legacy_deadline = false;
+         port.phase = Pointer;
+         return;
+     }
+-    if (port.phase == Begin || (flags & faults) || now - port.started >= 5U) {
+-        port.failure = port.phase == Begin ? "BUS_BUSY" :
+-                       (flags & I2C_ISR_NACKF) ? "I2C_NACK" :
+-                       (flags & faults) ? "I2C_BUS_ERROR" : "I2C_TIMEOUT";
+-        configure(bus);
+-        port.measurement.valid = false;
+-        ++port.errors;
+-        ++port.consecutive_errors;
+-        port.phase = Idle;
++    if (flags & faults) {
++        fail(port, now, flags, (flags & I2C_ISR_NACKF) ? "I2C_NACK" : "I2C_BUS_ERROR");
++        return;
++    }
++    if (now - port.started >= 5U && !port.crossed_legacy_deadline) {
++        ++port.legacy_deadline_hits;
++        port.crossed_legacy_deadline = true;
++    }
++    if (now - port.started >= register_timeout_ms) {
++        fail(port, now, flags, "I2C_TIMEOUT");
+         return;
+     }
+     if (port.phase == Pointer && (flags & I2C_ISR_TXIS)) {
+         bus->TXDR = registers[port.index];
+         port.phase = Restart;
++        port.progressed = now;
+     } else if (port.phase == Restart && (flags & I2C_ISR_TC)) {
+         const bool wide = (port.index == Shunt || port.index == Bus) &&
+                           (port.values[Device] >> 4) == 0x228U;
+@@ -144,17 +173,21 @@ void poll(Port &port, uint32_t now)
+         bus->CR2 = address | I2C_CR2_RD_WRN | I2C_CR2_AUTOEND | I2C_CR2_START |
+                    (port.bytes_left << I2C_CR2_NBYTES_Pos);
+         port.phase = Read;
++        port.progressed = now;
+     } else if (port.phase == Read) {
+         if ((flags & I2C_ISR_RXNE) && port.bytes_left) {
+             port.values[port.index] = (port.values[port.index] << 8) | bus->RXDR;
+             --port.bytes_left;
++            port.progressed = now;
+         }
+         if ((flags & I2C_ISR_STOPF) && !port.bytes_left) {
+             bus->ICR = I2C_ICR_STOPCF;
+             if (++port.index == Count) finish(port, now);
+             else port.phase = Begin;
++            return;
+         }
+     }
++    if (now - port.progressed >= phase_timeout_ms) fail(port, now, flags, "I2C_TIMEOUT");
+ }
+
+ void report_port(char *line, unsigned capacity, const Port &port, uint32_t now)
+@@ -171,10 +204,14 @@ void report_port(char *line, unsigned capacity, const Port &port, uint32_t now)
+     const char *status = valid ? "OK" : port.failure ? port.failure : "STALE";
+     std::snprintf(line, capacity,
+                   "{\"port\":\"J%u\",\"address\":%u,\"die\":\"%03x\",\"valid\":%s,\"status\":\"%s\","
+-                  "\"age_ms\":%s,\"samples\":%lu,\"errors\":%lu,\"consecutive_errors\":%lu,%s}",
++                  "\"age_ms\":%s,\"samples\":%lu,\"errors\":%lu,\"consecutive_errors\":%lu,"
++                  "\"i2c_legacy_hits\":%lu,\"i2c_fault_phase\":%u,\"i2c_fault_isr\":%lu,"
++                  "\"i2c_fault_age_ms\":%lu,%s}",
+                   port.connector, static_cast<unsigned>(port.address), static_cast<unsigned>(port.measurement.die),
+                   valid ? "true" : "false", status, age, static_cast<unsigned long>(port.samples),
+-                  static_cast<unsigned long>(port.errors), static_cast<unsigned long>(port.consecutive_errors), values);
++                  static_cast<unsigned long>(port.errors), static_cast<unsigned long>(port.consecutive_errors),
++                  static_cast<unsigned long>(port.legacy_deadline_hits), static_cast<unsigned>(port.fault_phase),
++                  static_cast<unsigned long>(port.fault_flags), static_cast<unsigned long>(port.fault_age_ms), values);
+ }
+ }
+
+@@ -199,6 +236,9 @@ extern "C" void battery_init()
+
+ extern "C" void battery_poll(uint32_t now)
+ {
++    const uint32_t gap = now - last_poll_ms;
++    if (last_poll_ms && gap > max_poll_gap_ms) max_poll_gap_ms = gap;
++    last_poll_ms = now;
+     for (auto &port : ports) poll(port, now);
+     const int32_t mv = lowest_voltage(now, false);
+     low_voltage.update(now, mv, 21600);
+@@ -226,7 +266,7 @@ extern "C" uint8_t battery_led_level(uint32_t now)
+
+ extern "C" int battery_report(char *line, unsigned capacity, uint32_t now)
+ {
+-    char first[320], second[320];
++    char first[384], second[384];
+     report_port(first, sizeof(first), ports[0], now);
+     report_port(second, sizeof(second), ports[1], now);
+     const uint8_t level = battery_led_level(now);
+@@ -237,6 +277,7 @@ extern "C" int battery_report(char *line, unsigned capacity, uint32_t now)
+                                warning == BATTERY_WARNING_NORMAL ? "\"normal\"" : "null";
+     return std::snprintf(line, capacity,
+                          "{\"battery_v\":1,\"ms\":%lu,\"battery\":[%s,%s],\"led_voltage_pct\":%s,"
+-                         "\"voltage_warning\":%s}\n",
+-                         static_cast<unsigned long>(now), first, second, percent, warning_json);
++                         "\"voltage_warning\":%s,\"i2c_max_poll_gap_ms\":%lu}\n",
++                         static_cast<unsigned long>(now), first, second, percent, warning_json,
++                         static_cast<unsigned long>(max_poll_gap_ms));
+ }
+diff --git a/firmware/src/central_v2_monitor.c b/firmware/src/central_v2_monitor.c
+index 6625e9a..c5f1bf2 100644
+--- a/firmware/src/central_v2_monitor.c
++++ b/firmware/src/central_v2_monitor.c
+@@ -283,7 +283,9 @@ static void receive_irq(fdcan_bus_t bus, FDCAN_GlobalTypeDef *regs)
+         }
+ #endif
+ #ifdef CENTRAL_V2_RC_BENCH
++        // Relay pose and the F405 accel/gyro stream in ordinary RC sessions.
+         if (bus == FDCAN_BUS_CENTRAL_V2_UPPER && frame->id != 0x304U &&
++            frame->id != 0x314U &&
+             !(forward_odom_counts && frame->id == 0x344U)) continue;
+ #endif
+         ++rx_frames;
+@@ -608,7 +610,7 @@ static void handle_command(monitor_t *monitor, const char *line, uint32_t now)
+ {
+ #ifdef CENTRAL_V2_BATTERY
+     if (strcmp(line, "battery") == 0) {
+-        char report[704];
++        char report[896];
+         const int length = battery_report(report, sizeof(report), now);
+         if (length > 0 && (size_t)length < sizeof(report)) write_line(report, (uint32_t)length);
+         return;

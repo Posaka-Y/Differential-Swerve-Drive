@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v2-odom-relay-20261213",
+  "role": "central",
+  "hardware_profile": "central-v2-g474re",
+  "build_id": "eab6fbacea30826b804a945c0163423dccf6e3b63c3e22cd34b2d5a46e8d956d",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "purpose": "bench",
+  "protocol": "J401 ODOM classic update v1",
+  "base_commit": "d32fbddd0ac200bd5a70031e0191b45dbedbc27f",
+  "relay_patch": "firmware/central_odom_relay/relay.patch",
+  "artifacts": {
+    "artifacts/central_v2_monitor.bin": {
+      "bytes": 32420,
+      "sha256": "eab6fbacea30826b804a945c0163423dccf6e3b63c3e22cd34b2d5a46e8d956d"
+    }
+  },
+  "state": "deployed: J401 ODOM relay, DFU verified and motor-off dry run",
+  "validation": {
+    "hardware_write": true,
+    "full_flash_verified": true,
+    "motor_power": false,
+    "motion_test": false,
+    "power_cut_test": false
+  }
+}

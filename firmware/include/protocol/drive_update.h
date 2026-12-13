@@ -2,6 +2,14 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#ifdef ODOM_CAN_MAINTENANCE
+enum { UPDATE_BASE = 0x08010000U, UPDATE_CAPACITY = 65536,
+       UPDATE_CODE = 0x210, UPDATE_META = 0x0800c000U };
+#define UPDATE_STACK 0x20020000U
+#define UPDATE_MARKER "DSD-F405-ODOM-V1"
+#define UPDATE_COMMIT "DSDODM01"
+#else
+#define UPDATE_STACK 0x20018000U
 enum {
     UPDATE_BASE = 0x08040000U,
     UPDATE_CAPACITY = 65536,
@@ -10,6 +18,7 @@ enum {
 };
 #define UPDATE_MARKER "DSD-G474RE-RC-V1"
 #define UPDATE_COMMIT "DSDAPP01"
+#endif
 
 typedef struct {
     uint32_t session, size, crc, received;

@@ -30,7 +30,7 @@ bool update_valid_image(const uint8_t *image, uint32_t size)
 {
     if (!size_ok(size)) return false;
     uint32_t reset = word(image + 4);
-    return word(image) == 0x20018000U && (reset & 1) &&
+    return word(image) == UPDATE_STACK && (reset & 1) &&
            reset >= UPDATE_BASE + UPDATE_CODE + 1 && reset < UPDATE_BASE + size &&
            !memcmp(image + 0x200, UPDATE_MARKER, 16);
 }
@@ -108,7 +108,7 @@ update_action_t update_request(drive_update_t *s, const uint8_t r[32],
     memcpy(reply, "UPA1", 4);
     memcpy(reply + 4, r + 4, 4);
     memcpy(reply + 8, r, 4);
-    memcpy(reply + 12, &result, 4);  /* G474 is little-endian. */
+    memcpy(reply + 12, &result, 4);  /* Cortex-M4 is little-endian. */
     memcpy(reply + 16, &detail, 4);
     memcpy(reply + 20, uid, 12);
     return UPDATE_REPLY;
