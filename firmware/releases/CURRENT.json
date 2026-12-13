@@ -5,18 +5,12 @@
       "release_id": "drive-can-maintenance-dev16",
       "manifest": "drive-can-maintenance-dev16/manifest.json",
       "build_id": "cbc11e52d0de8a1557ee8f5baba79323d5909b38ee8e2d55c40266ecd33a75de",
-      "state": "bench: deployed on ID1 and ID2; USB update and readback verified, motors disconnected",
+      "state": "bench: ID1/2/3 updated via CAN, full readback and 100 zero cycles each verified, motor power off",
       "units": [
         1,
-        2
-      ],
-      "exceptions": {
-        "3": {
-          "release_id": "drive-rc-steer-ff-20261210",
-          "manifest": "drive-rc-steer-ff-20261210/manifest.json",
-          "build_id": "a9ee42c46c84f9c49c676072f9a9f1061b7f1b22e231bfe1801e87793505464d"
-        }
-      }
+        2,
+        3
+      ]
     },
     "central": {
       "release_id": "central-v2-rc600-odom-counts-4c2e8b9",
@@ -37,6 +31,6 @@
       "state": "candidate"
     }
   },
-  "updated_utc": "2026-12-13T06:07:01.945605+00:00",
+  "updated_utc": "2026-12-13T06:11:42.615106+00:00",
   "scope": "Latest recorded images; inspect validation/purpose before use. No automatic flash."
 }

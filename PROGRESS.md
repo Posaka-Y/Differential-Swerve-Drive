@@ -7454,3 +7454,7 @@ mini PC の評価 JSON と同じ評価器で PhysX の4ケースを登録。20 r
 ## 2026-12-13 駆動G474REのCAN更新を実機評価
 
 ID1・2はdev16導入済み。ID3は旧版。中央USBで再配信と中断復帰を確認。原点保持、中央は終了時idle。実機の旧版復元・電断・走行は未評価。[試験結果](firmware/releases/drive-can-maintenance-dev16/evidence/RESULTS.md)
+
+## 2026-12-13 駆動3基のCANブート導入完了
+
+ID3の初回導入とCAN再更新に成功し、3基ともdev16。原点保持と無励磁各100周期を確認。以降は中央V2 USB経由で配信。実走は未検証。[試験結果](firmware/releases/drive-can-maintenance-dev16/evidence/RESULTS.md)

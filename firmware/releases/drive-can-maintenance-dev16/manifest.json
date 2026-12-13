@@ -4,7 +4,7 @@
   "role": "drive",
   "hardware_profile": "drive-custom-g474re-dual-bank-can-maintenance-v1",
   "purpose": "bench",
-  "state": "bench: deployed on ID1 and ID2; USB update and readback verified, motors disconnected",
+  "state": "bench: ID1/2/3 updated via CAN, full readback and 100 zero cycles each verified, motor power off",
   "source_commit": "7a0542097a6c1a9df0c2d1ec5524920e9a891a4d",
   "build_id": "cbc11e52d0de8a1557ee8f5baba79323d5909b38ee8e2d55c40266ecd33a75de",
   "embedded_build_tag": "cbc11e52",
@@ -36,10 +36,13 @@
     "deployed": true,
     "units": [
       1,
-      2
+      2,
+      3
     ],
     "motion_test": false,
     "swd_restore_test": "simulated only",
-    "evidence": "evidence/RESULTS.md"
+    "evidence": "evidence/RESULTS.md",
+    "calibration_page_unchanged": true,
+    "zero_cycles_per_unit": 100
   }
 }
