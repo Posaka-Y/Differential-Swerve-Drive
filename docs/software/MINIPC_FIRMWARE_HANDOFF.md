@@ -264,4 +264,4 @@ CANソフト診断終了後の最新: Teensyはbattery-monitor dev.4/build7e7bbf
 
 ## 2026-12-13 駆動CAN更新の初回試験候補
 
-初回のみST-Linkで常駐ローダーを入れ、以後は現行中央V2のUSBから更新する。配布候補は `firmware/releases/drive-can-maintenance-dev16/`。コマンド、対象識別、個体別退避、復旧条件は[初回試験手順](../../firmware/docs/DRIVE_CAN_MAINTENANCE.md)。配備・実機検証は未実施。
+初回のみST-Linkで常駐ローダーを入れ、以後は現行中央V2のUSBから更新する。配布候補は `firmware/releases/drive-can-maintenance-dev16/`。コマンド、対象識別、個体別退避、復旧条件は[初回試験手順](../../firmware/docs/DRIVE_CAN_MAINTENANCE.md)。ID1とID2は導入済み（cbc11e52）、ID3は旧版（a9ee42c4）。導入済みに旧配置の汎用書込みを使うとローダーが消える。3基の版一致を要する試験は保留。再送・USB同期の修正と旧版復元ツールを含む `output/handoff/drive-can-maintenance-dev16-r2.zip` を使用し、展開後の drive-can-kit 直下で `sha256sum -c SHA256SUMS` を確認する。個体別の退避と復旧履歴は .local/firmware/deployments/ に保持。[試験記録](../../firmware/releases/drive-can-maintenance-dev16/evidence/RESULTS.md)

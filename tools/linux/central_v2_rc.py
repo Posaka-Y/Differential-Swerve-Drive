@@ -2,6 +2,7 @@
 
 from collections import deque
 from pathlib import Path
+import json
 import struct
 import time
 
@@ -57,6 +58,28 @@ def records(buffer):
             yield from central_records(record)
 
 
+def wait_for_idle(link):
+    """After stop, discard any partial binary tail until a complete idle line."""
+    deadline = time.monotonic() + 1.2
+    pending = bytearray()
+    while time.monotonic() < deadline:
+        pending.extend(link.read(max(1, min(link.in_waiting, 4096))))
+        while b"\n" in pending:
+            line, _, pending = pending.partition(b"\n")
+            if not line.startswith(b"{"):
+                continue
+            try:
+                status = json.loads(line)
+            except ValueError:
+                continue
+            if (isinstance(status, dict) and status.get("monitor") == 2
+                    and status.get("port") == "idle" and status.get("motor_en") == 0):
+                return
+        if len(pending) > 4096:
+            raise ValueError("Invalid Central V2 startup record")
+    raise RuntimeError("Central V2 idle state not confirmed")
+
+
 class CentralV2Bus:
     def __init__(self, port, sequence, *, odom_counts=False):
         self.link = serial.Serial(port, 115200, timeout=0.001, write_timeout=0.02, exclusive=True)
@@ -70,16 +93,7 @@ class CentralV2Bus:
         self.link.reset_input_buffer()
         try:
             self.command("stop")
-            deadline = time.monotonic() + 1.2
-            while time.monotonic() < deadline:
-                self.rx.extend(self.link.read(max(1, min(self.link.in_waiting, 4096))))
-                ready = any(isinstance(r, dict) and r.get("monitor") == 2 and
-                            r.get("port") == "idle" and r.get("motor_en") == 0
-                            for r in records(self.rx))
-                if ready:
-                    break
-            else:
-                raise RuntimeError("Central V2 idle state not confirmed")
+            wait_for_idle(self.link)
             mode = "both-raw" if odom_counts else "both"
             self.command(f"{mode} {sequence}")
         except BaseException:

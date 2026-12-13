@@ -7450,3 +7450,7 @@ mini PC の評価 JSON と同じ評価器で PhysX の4ケースを登録。20 r
 - 再試験の手順: `.local/simsync/run.sh <名前> <plan> <右壁距離> <右壁法線>`（中央の書込みなし再起動→無励磁→LiDAR監視→Options待ち、10分で自動終了。dev.14タグ `dffe3202`・20 rpm上限に固定）。今回の計画は `.local/simsync/plans/noprofile-20rpm-35cm.json`、壁は1.424 m・−88.5°。置き場所を変えたら実測し直す。surveyは右壁を約57%のスキャンでしか拾わないため真横の距離も見る。
 - 次の切り分け案: 駆動輪を浮かせた同じ20 rpmで各輪の電流を11/24の接地値と比べる（浮かせても重ければ駆動系、軽ければ床・荷重側）。その後に接地で1輪ずつ確認。旧測量プロファイルは新搭載では使わず、取付yaw推定→測り直し。
 - mini PC運用側 `~/Desktop/Differential-Swerve-Drive` はLiDAR反転・視野±95°などが未コミットのまま。
+
+## 2026-12-13 駆動G474REのCAN更新を実機評価
+
+ID1・2はdev16導入済み。ID3は旧版。中央USBで再配信と中断復帰を確認。原点保持、中央は終了時idle。実機の旧版復元・電断・走行は未評価。[試験結果](firmware/releases/drive-can-maintenance-dev16/evidence/RESULTS.md)

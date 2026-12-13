@@ -4,7 +4,7 @@
   "role": "drive",
   "hardware_profile": "drive-custom-g474re-dual-bank-can-maintenance-v1",
   "purpose": "bench",
-  "state": "cross-built candidate; not flashed or hardware validated",
+  "state": "bench: deployed on ID1 and ID2; USB update and readback verified, motors disconnected",
   "source_commit": "7a0542097a6c1a9df0c2d1ec5524920e9a891a4d",
   "build_id": "cbc11e52d0de8a1557ee8f5baba79323d5909b38ee8e2d55c40266ecd33a75de",
   "embedded_build_tag": "cbc11e52",
@@ -31,8 +31,15 @@
   },
   "validation": {
     "arm_build": true,
-    "hardware_write": false,
+    "hardware_write": true,
     "power_cut_test": false,
-    "deployed": false
+    "deployed": true,
+    "units": [
+      1,
+      2
+    ],
+    "motion_test": false,
+    "swd_restore_test": "simulated only",
+    "evidence": "evidence/RESULTS.md"
   }
 }

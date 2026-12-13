@@ -31,16 +31,31 @@ def parse_target(value):
     return int(unit), uid
 
 
+# Let the only drive on a bench bus rejoin before asking Central to transmit.
+# Keep consuming USB status / servicing its lease throughout both reset windows.
+BOOT_QUIET_S = 0.25
+RUN_RETRY_S = 1.5
+# dev16 uses one-shot loader replies (DAR). Avoid repeatedly hitting the
+# same periodic traffic after arbitration loss. Keep the total near 0.8 s.
+DATA_WAITS_S = (.031, .043, .059, .073, .083, .097, .113, .137, .163)
+
+
 class Maintenance:
     def __init__(self, bus):
         self.bus = bus
         self.boots = {}
+        self.retries = {}
 
     def check_power(self):
         s = self.bus.status or {}
         if (time.monotonic() - self.bus.status_at > 0.9 or s.get('port') != 'both'
                 or s.get('motor_en') != 0 or not s.get('can_ready') or s.get('usb_fault_n') != 1):
             raise RuntimeError('missing fresh Central V2 both/ready/motor_en=0 status')
+
+    def monitor_stats(self):
+        # Central reports totals since "both", including unrelated bus traffic.
+        status = self.bus.status or {}
+        return {key: status.get(key) for key in ('frames', 'dropped', 'overrun_events')}
 
     def receive(self):
         msg = self.bus.recv(.003)
@@ -65,9 +80,13 @@ class Maintenance:
 
     def exchange(self, unit, uid, session, op, arg=0, payload=b'', expected=None,
                  timeout=.2, retries=4):
-        for _ in range(retries):
+        waits = DATA_WAITS_S if op == b'DATA' else (timeout,) * retries
+        for attempt, wait in enumerate(waits):
+            if attempt:
+                name = op.decode('ascii')
+                self.retries[name] = self.retries.get(name, 0) + 1
             self.send(unit, op, session, arg, payload)
-            until = time.monotonic() + timeout
+            until = time.monotonic() + wait
             while time.monotonic() < until:
                 msg = self.receive()
                 if msg is None or msg.arbitration_id != 0x5D0 + unit:
@@ -83,9 +102,10 @@ class Maintenance:
                     return detail
                 if op != b'DATA' or detail > expected:
                     raise RuntimeError(f'ID{unit} {op.decode()} unexpected reply {detail}')
-        raise TimeoutError(f'ID{unit} {op.decode()} did not answer')
+        raise TimeoutError(f'ID{unit} {op.decode()} did not answer (arg={arg}, attempts={len(waits)})')
 
     def install(self, unit, uid, image, tag, event):
+        self.retries.clear()
         session = secrets.randbelow(0xFFFFFFFF) + 1
         deadline = time.monotonic() + 8
         while True:
@@ -96,6 +116,9 @@ class Maintenance:
                 if time.monotonic() >= deadline:
                     raise
                 self.send(unit, b'BOOT', session, payload=uid)
+                quiet_until = time.monotonic() + BOOT_QUIET_S
+                while time.monotonic() < quiet_until:
+                    self.receive()
         event('identified', unit=unit, uid=uid.hex())
         old_boot = self.boots.pop(unit, (0, 0))[0]
         crc = zlib.crc32(image)
@@ -111,12 +134,13 @@ class Maintenance:
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
             self.send(unit, b'RUN!', session, len(image), uid)
-            end = time.monotonic() + .25
+            end = min(deadline, time.monotonic() + RUN_RETRY_S)
             while time.monotonic() < end:
                 self.receive()
                 boot, actual_tag = self.boots.get(unit, (0, 0))
                 if actual_tag == tag and boot > old_boot:
-                    event('application_hello', unit=unit, boot=boot, tag=f'{tag:08x}')
+                    event('application_hello', unit=unit, boot=boot, tag=f'{tag:08x}',
+                          retries=dict(self.retries), **self.monitor_stats())
                     return
         raise TimeoutError(f'ID{unit} flash verified, expected application HELLO missing')
 
@@ -160,7 +184,7 @@ def main():
             for unit, uid in a.target:
                 updater.install(unit, uid, image, tag, event)
         except BaseException as exc:
-            event('stopped', error=str(exc))
+            event('stopped', error=str(exc), retries=updater.retries, **updater.monitor_stats())
             raise
         finally:
             bus.shutdown()
