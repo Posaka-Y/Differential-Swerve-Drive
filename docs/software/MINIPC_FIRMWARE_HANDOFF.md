@@ -273,3 +273,5 @@ CANソフト診断終了後の最新: Teensyはbattery-monitor dev.4/build7e7bbf
 ### 2026-12-13 CAN更新の共通表示
 
 現在は中央8506565f、LED dev7（cbd9aac1）。駆動3基はdev16、ODOMはdev10のまま。機体のテープは全宛先のCAN配信に連動する。LED用の新ツールは現在の版を照合して表示付き更新を自動選択する。mini PCでは `$ROBOT/.local/firmware/can-update-display-20261213/update-display-kit/` を使う。再配布は `output/handoff/can-update-display-20261213.zip`。個体情報は含めない。旧キットに含まれるLEDはdev5なので日常更新には使わない。[照合、書込みなしの確認、配信と復旧](../../firmware/docs/CAN_UPDATE_WAVE.md)
+
+配布物のSHA-256は `62906e68ade938958456e9cf1b67af7003ecba9cc35fca94ca37372f22e7502d`。再梱包は `python3 firmware/scripts/package-classic-can-kit.py --indicator 出力先.zip` を使う。12/13にmini PCの展開版から全5宛先の表示を確認済み。

@@ -58,5 +58,6 @@
   "overlay_files": [
     "firmware/central_odom_relay/update_display.h"
   ],
-  "build_command": "bash firmware/central_odom_relay/build.sh <dependencies> --indicator"
+  "build_command": "bash firmware/central_odom_relay/build.sh <dependencies> --indicator",
+  "source_commit": "c4996df0eac4e774c786962618ab4ab72ba59451"
 }

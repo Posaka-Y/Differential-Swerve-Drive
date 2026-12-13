@@ -78,5 +78,6 @@
     "motion_test": false,
     "estop_during_erase": "ARM emulation only"
   },
-  "config_version": 2
+  "config_version": 2,
+  "source_commit": "c4996df0eac4e774c786962618ab4ab72ba59451"
 }
