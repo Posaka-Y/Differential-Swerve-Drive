@@ -1003,6 +1003,96 @@
           "type": "u32"
         }
       ]
+    },
+    "update_request": {
+      "bytes": 32,
+      "fields": [
+        {
+          "name": "operation",
+          "offset": 0,
+          "type": "u32"
+        },
+        {
+          "name": "session",
+          "offset": 4,
+          "type": "u32"
+        },
+        {
+          "name": "argument",
+          "offset": 8,
+          "type": "u32"
+        },
+        {
+          "name": "payload_0",
+          "offset": 12,
+          "type": "u32"
+        },
+        {
+          "name": "payload_1",
+          "offset": 16,
+          "type": "u32"
+        },
+        {
+          "name": "payload_2",
+          "offset": 20,
+          "type": "u32"
+        },
+        {
+          "name": "payload_3",
+          "offset": 24,
+          "type": "u32"
+        },
+        {
+          "name": "magic",
+          "offset": 28,
+          "type": "u32"
+        }
+      ]
+    },
+    "update_reply": {
+      "bytes": 32,
+      "fields": [
+        {
+          "name": "magic",
+          "offset": 0,
+          "type": "u32"
+        },
+        {
+          "name": "session",
+          "offset": 4,
+          "type": "u32"
+        },
+        {
+          "name": "operation",
+          "offset": 8,
+          "type": "u32"
+        },
+        {
+          "name": "status",
+          "offset": 12,
+          "type": "u32"
+        },
+        {
+          "name": "detail",
+          "offset": 16,
+          "type": "u32"
+        },
+        {
+          "name": "uid_0",
+          "offset": 20,
+          "type": "u32"
+        },
+        {
+          "name": "uid_1",
+          "offset": 24,
+          "type": "u32"
+        },
+        {
+          "name": "uid_2",
+          "offset": 28,
+          "type": "u32"
+        }
+      ]
     }
   },
   "messages": [
@@ -1260,6 +1350,86 @@
         "value": "0x31415250 (PRA1)"
       },
       "scope": "CANable/Central V2 RC bench runtime tuning only; see CANABLE_RC_V2_BENCH.md and docs/software/TEST_PROFILES.md"
+    },
+    {
+      "name": "DRIVE_UPDATE_REQUEST",
+      "bus": "CAN3",
+      "id_base": 1040,
+      "unit_ids": [
+        1,
+        2,
+        3
+      ],
+      "fd": true,
+      "brs": true,
+      "layout": "update_request",
+      "hz": 0,
+      "discriminator": {
+        "offset": 28,
+        "type": "u32",
+        "value": "0x31445055 (UPD1)"
+      },
+      "scope": "Motor-off firmware maintenance, discriminator applies to the logical packet"
+    },
+    {
+      "name": "DRIVE_UPDATE_REPLY",
+      "bus": "CAN3",
+      "id_base": 1488,
+      "unit_ids": [
+        1,
+        2,
+        3
+      ],
+      "fd": true,
+      "brs": true,
+      "layout": "update_reply",
+      "hz": 0,
+      "discriminator": {
+        "offset": 0,
+        "type": "u32",
+        "value": "0x31415055 (UPA1)"
+      },
+      "scope": "Motor-off firmware maintenance, discriminator applies to the logical packet"
+    },
+    {
+      "name": "CLASSIC_UPDATE_REQUEST",
+      "bus": "CAN1",
+      "id_base": 1712,
+      "unit_ids": [
+        4,
+        6
+      ],
+      "fd": false,
+      "brs": false,
+      "layout": "update_request",
+      "hz": 0,
+      "transport": "classic_update_transport",
+      "discriminator": {
+        "offset": 28,
+        "type": "u32",
+        "value": "0x31445055 (UPD1)"
+      },
+      "scope": "Motor-off firmware maintenance, discriminator applies to the logical packet"
+    },
+    {
+      "name": "CLASSIC_UPDATE_REPLY",
+      "bus": "CAN1",
+      "id_base": 1744,
+      "unit_ids": [
+        4,
+        6
+      ],
+      "fd": false,
+      "brs": false,
+      "layout": "update_reply",
+      "hz": 0,
+      "transport": "classic_update_transport",
+      "discriminator": {
+        "offset": 0,
+        "type": "u32",
+        "value": "0x31415055 (UPA1)"
+      },
+      "scope": "Motor-off firmware maintenance, discriminator applies to the logical packet"
     }
   ],
   "sensor_transport": {
@@ -1274,6 +1444,16 @@
   },
   "references": {
     "behavior": "../OPERATION_AND_SIM_CONTRACT.md",
-    "semantics": "../DATA_MODEL_V2.md"
+    "semantics": "../DATA_MODEL_V2.md",
+    "classic_update": "../../../firmware/docs/CLASSIC_CAN_MAINTENANCE.md"
+  },
+  "classic_update_transport": {
+    "frame_bytes": 8,
+    "index_start": 224,
+    "index_end": 228,
+    "data_bytes": 7,
+    "crc": "CRC-32/ISO-HDLC low 24 bits, little endian",
+    "node_reassembly_timeout_ms": 30,
+    "host_reassembly_timeout_ms": 100
   }
 }

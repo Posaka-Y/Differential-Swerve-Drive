@@ -3,6 +3,11 @@
 #ifndef LED_BUILD_TAG
 #define LED_BUILD_TAG 0x4C010001U
 #endif
+#ifdef LED_CAN_MAINTENANCE
+#include "platform/led_update.h"
+__attribute__((used,section(".update_marker"))) const uint8_t led_marker[16] = UPDATE_MARKER;
+static odom_packet_t packet;
+#endif
 static LedStatus state;
 static uint8_t pixels[64][3];
 static void put32(uint8_t *d,uint32_t v) {for(unsigned i=0;i<4;++i)d[i]=(uint8_t)(v>>(8*i));}
@@ -15,6 +20,13 @@ int main(void) {
         uint32_t now=led_hw_now();uint16_t id;uint8_t d[8];
         /* Bound RX work to let timeout/render progress even on a busy bus. */
         for(unsigned i=0;i<3 && led_hw_receive(&id,d);++i) {
+#ifdef LED_CAN_MAINTENANCE
+            if (id==0x6b6) {
+                if (odom_fragment(&packet,d,(uint64_t)now*1000U) &&
+                    update_boot_request(packet.data,LED_UID)) led_reset();
+                continue;
+            }
+#endif
             int result=led_receive(&state,now,led_hw_entropy(),id,d);
             if(result==2) {put32(challenge_reply,state.nonce);put32(challenge_reply+4,state.challenge);challenge_pending=1;}
         }

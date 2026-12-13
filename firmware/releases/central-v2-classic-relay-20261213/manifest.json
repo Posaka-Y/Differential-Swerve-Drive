@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v2-classic-relay-20261213",
+  "role": "central",
+  "hardware_profile": "central-v2-g474re",
+  "build_id": "a2e11ebdce673c84c7c0ca9b97abc10519466eeca22a6c9b4c6d08d634ad940d",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "purpose": "bench",
+  "protocol": "J401 Classic CAN maintenance v1",
+  "base_commit": "d32fbddd0ac200bd5a70031e0191b45dbedbc27f",
+  "patches": [
+    "firmware/central_odom_relay/baseline.patch",
+    "firmware/central_odom_relay/relay.patch",
+    "firmware/central_odom_relay/led.patch"
+  ],
+  "previous_release": "central-v2-odom-relay-20261213",
+  "artifacts": {
+    "artifacts/central_v2_monitor.bin": {
+      "bytes": 32612,
+      "sha256": "a2e11ebdce673c84c7c0ca9b97abc10519466eeca22a6c9b4c6d08d634ad940d"
+    }
+  },
+  "state": "deployed: J401 ODOM and LED relay, full DFU readback and motor-off dry runs",
+  "validation": {
+    "hardware_write": true,
+    "full_flash_verified": true,
+    "motor_power": false,
+    "motion_test": false,
+    "power_cut_test": false,
+    "lease_timeout": true,
+    "retarget_stops": true,
+    "led_display": 15,
+    "battery_ports_ok": [
+      "J511",
+      "J512"
+    ],
+    "dry_runs_after_led": 5
+  }
+}

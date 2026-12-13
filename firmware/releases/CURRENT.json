@@ -13,10 +13,10 @@
       ]
     },
     "central": {
-      "release_id": "central-v2-odom-relay-20261213",
-      "manifest": "central-v2-odom-relay-20261213/manifest.json",
-      "build_id": "eab6fbacea30826b804a945c0163423dccf6e3b63c3e22cd34b2d5a46e8d956d",
-      "state": "deployed: J401 ODOM relay, DFU verified and motor-off dry run"
+      "release_id": "central-v2-classic-relay-20261213",
+      "manifest": "central-v2-classic-relay-20261213/manifest.json",
+      "build_id": "a2e11ebdce673c84c7c0ca9b97abc10519466eeca22a6c9b4c6d08d634ad940d",
+      "state": "deployed: J401 ODOM and LED relay, full DFU readback and motor-off dry runs"
     },
     "odometry": {
       "release_id": "odom-can-dev10",
@@ -25,12 +25,12 @@
       "state": "deployed: boot 114, config5, two CAN updates with full readback and identity"
     },
     "led": {
-      "release_id": "led-v1-0.1.0-dev.3",
-      "manifest": "led-v1-0.1.0-dev.3/manifest.json",
-      "build_id": "c75fd0b2c6bba61ef801440b1b4b41c1b2921d51d797d093cb6ad572768c41d9",
-      "state": "candidate"
+      "release_id": "led-can-dev5",
+      "manifest": "led-can-dev5/manifest.json",
+      "build_id": "79f7e366713b56026f7dcf0e3745dbc614f4e85652049d1c82afe026e4ca174c",
+      "state": "deployed: two CAN updates, full readback, profile 2 and live display 15 verified"
     }
   },
-  "updated_utc": "2026-12-13T06:25:49.837870+00:00",
+  "updated_utc": "2026-12-13T06:42:47.693606+00:00",
   "scope": "Latest recorded images; inspect validation/purpose before use. No automatic flash."
 }

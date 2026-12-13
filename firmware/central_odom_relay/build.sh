@@ -5,9 +5,10 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
 patches=firmware/central_odom_relay
 deps=$(realpath "${1:?supply directory containing cmsis-core, cmsis-g4 and tinyusb}")
+mkdir -p firmware/build
 out=$(mktemp -d firmware/build/relay-XXXXXXXX)
 git archive d32fbddd0ac200bd5a70031e0191b45dbedbc27f firmware central_firmware | tar xf - -C "$out"
-for change in baseline relay; do
+for change in baseline relay led; do
     patch -d "$out" -p1 --fuzz=0 < "$patches/$change.patch"
 done
 cmake -S "$out/firmware" -B "$out/firmware/build/relay" -G Ninja \

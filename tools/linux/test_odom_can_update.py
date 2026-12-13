@@ -1,4 +1,4 @@
-"""Real F405 transport and state machine with a fake Flash callback."""
+"""Actual F405/F303 transport and state machine with a fake Flash callback."""
 import ctypes as ct
 import struct
 import subprocess
@@ -8,11 +8,14 @@ from unittest.mock import patch
 
 from test_drive_can_update import INSTALL, UID
 import odom_can_update as host
+import led_can_update as led
 
 REL = host.ROOT/'firmware/releases/odom-can-dev10'
+LED_REL = host.ROOT/'firmware/releases/led-can-dev5'
 
 
 class ClassicPeer:
+    mode = 'odom-update'
     status = dict(port='odom-update',motor_en=0,can_ready=1,estop_n=0,usb_fault_n=1)
     status_at = property(lambda self: host.time.monotonic())
     check = host.OdomBus.check
@@ -63,7 +66,8 @@ class ClassicPeer:
         if self.frames: return self.frames.pop(0)
 
 
-class OdomTests(unittest.TestCase):
+class TransportTests:
+    target = 'ODOM'
     @classmethod
     def setUpClass(cls):
         tmp = tempfile.TemporaryDirectory()
@@ -71,7 +75,7 @@ class OdomTests(unittest.TestCase):
         fw = host.ROOT/'firmware'
         so = tmp.name+'/odom.so'
         subprocess.run(['cc','-std=c11','-Wall','-Wextra','-Werror','-shared','-fPIC',
-                        '-DODOM_CAN_MAINTENANCE','-I',str(fw/'include'),
+                        f'-D{cls.target}_CAN_MAINTENANCE','-I',str(fw/'include'),
                         str(fw/'src/protocol/drive_update.c'),str(fw/'src/protocol/odom_update.c'),
                         '-o',so],check=True)
         cls.lib = ct.CDLL(so)
@@ -96,6 +100,8 @@ class OdomTests(unittest.TestCase):
             for i,frame in enumerate(pieces):
                 self.assertEqual(self.lib.odom_fragment(buf,frame,1000000+i),i==4)
 
+
+class OdomTests(TransportTests, unittest.TestCase):
     def test_foreign_or_bad_vectors(self):
         _,image,_ = host.load_release(REL)
         self.assertTrue(self.lib.update_valid_image(image,len(image)))
@@ -125,6 +131,81 @@ class OdomTests(unittest.TestCase):
         self.assertEqual(peer.images,[image])
         self.assertEqual(updater.retries,dict(DATA=1,DONE=1))
         self.assertEqual(updater.boots[4],(113,tag))
+
+
+class LedPeer(ClassicPeer):
+    mode = 'led-update'
+    status = dict(ClassicPeer.status, port=mode)
+
+    def poll(self):
+        if self.running:
+            self.decoder.feed(0x6a6, struct.pack('<I4B', self.tag,0,1,0,2),0)
+            self.decoder.feed(0x686, struct.pack('<BBHHBB',1,15,8,self.decoder.seq+1,9,0),0)
+        if self.frames:
+            return self.frames.pop(0)
+
+
+class LedTests(TransportTests, unittest.TestCase):
+    target = 'LED'
+
+    def test_real_image_and_ack_loss(self):
+        _,image,tag = led.load_release(LED_REL)
+        peer = LedPeer(self.lib)
+        peer.tag = tag
+        updater = led.LedUpdater(peer)
+        events = []
+        real = host.time.monotonic
+        with patch('drive_can_update.time.monotonic', side_effect=lambda:real()*50):
+            updater.install(6,UID,image,tag,lambda phase,**fields:events.append((phase,fields)))
+        self.assertEqual(peer.images,[image])
+        self.assertEqual(updater.retries,dict(DATA=1,DONE=1))
+        self.assertEqual(events[-1][0],'application_hello')
+        self.assertEqual(events[-1][1]['display'],15)
+        self.assertNotIn('boot',events[-1][1])
+
+    def test_vectors_size_and_role(self):
+        _,image,_ = led.load_release(LED_REL)
+        self.assertTrue(self.lib.update_valid_image(image,len(image)))
+        for pos,wrong in [(0,struct.pack('<I',0x20020000)),(4,struct.pack('<I',0x08000001)),
+                          (512,b'DSD-F405-ODOM-V1')]:
+            data = image[:pos]+wrong+image[pos+len(wrong):]
+            self.assertFalse(self.lib.update_valid_image(data,len(data)))
+        self.assertFalse(self.lib.update_valid_image(image.ljust(8193,b'\xff'),8193))
+        with self.assertRaises(ValueError):
+            led.load_release(REL)
+        with self.assertRaises(ValueError):
+            host.load_release(LED_REL)
+
+    def test_wrong_uid_port_and_unit(self):
+        peer = LedPeer(self.lib)
+        updater = led.LedUpdater(peer)
+        for status in (dict(port='odom-update'),dict(motor_en=1),dict(estop_n=1)):
+            with patch.dict(peer.status,**status), self.assertRaises(RuntimeError):
+                updater.install(6,UID,b'',0,None)
+        with self.assertRaises(ValueError):
+            updater.install(4,UID,b'',0,None)
+        self.assertEqual(peer.count,0)
+        with self.assertRaisesRegex(RuntimeError,'UID mismatch'):
+            updater.install(6,bytes(12),b'',0,None)
+        self.assertFalse(peer.images)
+
+    def test_led_heartbeat(self):
+        d = led.LedDecoder()
+        def feed(session,seq,flags=9,display=15):
+            d.feed(0x686,struct.pack('<BBHHBB',1,display,session,seq,flags,0),0)
+            return d.healthy()
+        with patch('led_can_update.time.monotonic',return_value=3):
+            d.feed(0x6a6,struct.pack('<I4B',234,0,1,0,2),0)
+            self.assertFalse(feed(5,1))
+            self.assertFalse(feed(5,1))
+            self.assertFalse(feed(6,2))
+            self.assertTrue(feed(6,3))
+            self.assertFalse(feed(6,4,flags=8))
+            self.assertFalse(feed(6,5,display=11))
+            self.assertFalse(feed(6,6))
+            self.assertTrue(feed(6,7))
+        with patch('led_can_update.time.monotonic',return_value=5):
+            self.assertFalse(d.healthy())
 
 
 if __name__ == '__main__':

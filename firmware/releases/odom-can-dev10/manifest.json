@@ -30,5 +30,9 @@
     "motor_power": false,
     "motion_test": false,
     "power_cut_test": false
-  }
+  },
+  "cmake": {
+    "ODOM_CAN_MAINTENANCE": "ON"
+  },
+  "source_commit": "feb473b7868593ac5fa2dd4eb9f8f7af3fa0dc0e"
 }

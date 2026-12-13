@@ -134,10 +134,13 @@ class Maintenance:
         event('transferred', unit=unit, bytes=len(image))
         self.exchange(unit, uid, session, b'DONE', len(image), expected=crc, timeout=6)
         event('flash_verified', unit=unit, crc32=f'{crc:08x}')
+        self.run_application(unit, uid, session, len(image), tag, old_boot, event)
+
+    def run_application(self, unit, uid, session, size, tag, old_boot, event):
         self.boots.pop(unit, None)
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
-            self.send(unit, b'RUN!', session, len(image), uid)
+            self.send(unit, b'RUN!', session, size, uid)
             end = min(deadline, time.monotonic() + RUN_RETRY_S)
             while time.monotonic() < end:
                 self.receive()

@@ -7458,3 +7458,7 @@ ID1・2はdev16導入済み。ID3は旧版。中央USBで再配信と中断復�
 ## 2026-12-13 駆動3基のCANブート導入完了
 
 ID3の初回導入とCAN再更新に成功し、3基ともdev16。原点保持と無励磁各100周期を確認。以降は中央V2 USB経由で配信。実走は未検証。[試験結果](firmware/releases/drive-can-maintenance-dev16/evidence/RESULTS.md)
+
+## 2026-12-13 中央USBでODOMとLEDも更新可能に
+
+駆動3基に続き、ODOM F405（5da344d6）とLED F303（79f7e366）を導入。各2回のCAN配信と全域読戻しに成功。中央V2（a2e11ebd）はUSB DFU更新。最後の無励磁5回は欠落なし。直前に観測した測定輪データ1件の欠落は原因未確定。実走・書込み中の電断は未評価。[記録](firmware/PROGRESS.md#2026-12-13-led-f303k8と中央v2のclassic-can更新を実機で確認)

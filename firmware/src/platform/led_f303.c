@@ -51,7 +51,19 @@ void led_hw_init(void) {
     R(CAN+0x1C)=0x003A0001U;
     R(CAN+0x200)=1;R(CAN+0x21C)=0;R(CAN+0x204)=0;R(CAN+0x20C)=1;R(CAN+0x214)=0;
     R(CAN+0x240)=0x606U<<21;R(CAN+0x244)=(0x7CFU<<21)|6U; /* 606/616/626/636 only */
-    R(CAN+0x21C)=1;R(CAN+0x200)=0;R(CAN)&=~1U;wait_bits(CAN+4,1,0,5);
+#ifdef LED_CAN_MAINTENANCE
+    R(CAN+0x20C)|=2U;
+    R(CAN+0x248)=0x6b6U<<21;R(CAN+0x24C)=(0x7ffU<<21)|6U;
+#ifdef LED_LOADER
+    R(CAN)&=~(1U<<4); /* only the loader retries lost arbitration */
+    R(CAN+0x21C)=2;
+#else
+    R(CAN+0x21C)=3;
+#endif
+#else
+    R(CAN+0x21C)=1;
+#endif
+    R(CAN+0x200)=0;R(CAN)&=~1U;wait_bits(CAN+4,1,0,5);
     R(TIM+0x28)=0;R(TIM+0x2C)=79;R(TIM+0x18)=(6U<<4)|(1U<<3);
     R(TIM+0x20)=1;R(TIM+0x34)=0;R(TIM+0x14)=1;
     R(GPIO+0x20)=(R(GPIO+0x20)&~(15U<<24))|(2U<<24);

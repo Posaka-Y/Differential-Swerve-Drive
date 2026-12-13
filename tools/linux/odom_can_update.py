@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""F405RG ODOM on J401 only. Default: monitor identity; --install-uid enables transfer."""
+"""F405RG ODOM on J401 only. Default: monitor identity. Use --install-from or --install-uid for transfer."""
 import argparse
 from collections import deque
 import json
@@ -21,25 +21,33 @@ APP = 'odom_can_f405.bin'
 
 
 def load_release(folder):
+    return load_classic_release(folder, PROFILE, 'odometry', LOADER, APP, BASE, 16384, 65536,
+                                0x20020000, MARKER)
+
+
+def load_classic_release(folder, profile, role, loader, app, address, boot_size, app_size, ram_top, marker):
     meta = json.loads((folder/'manifest.json').read_text())
-    if meta['hardware_profile'] != PROFILE or meta['role'] != 'odometry':
-        raise ValueError('wrong ODOM hardware profile')
+    if meta['hardware_profile'] != profile or meta['role'] != role:
+        raise ValueError(f'wrong {role} hardware profile')
     images = []
-    for name, base, limit in ((LOADER,0x08000000,16384), (APP,BASE,65536)):
+    for name, base, limit in ((loader,0x08000000,boot_size), (app,address,app_size)):
         path = 'artifacts/' + name
         data = (folder/path).read_bytes()
         info = meta['artifacts'][path]
         if not 8 <= len(data) <= limit or len(data) != info['bytes'] or digest(data) != info['sha256']:
             raise ValueError(f'{name} length or SHA-256 mismatch')
         stack, reset = struct.unpack_from('<II', data)
-        if stack != 0x20020000 or not reset & 1 or not base <= (reset & ~1) < base+len(data):
+        if stack != ram_top or not reset & 1 or not base <= (reset & ~1) < base+len(data):
             raise ValueError('wrong reset vector or RAM layout')
         images.append(data)
-    if data[512:528] != MARKER or reset < BASE + 0x211:
-        raise ValueError('wrong ODOM marker or entry')
-    tag = int(meta['embedded_build_tag'],16)
-    if not tag or tag != int(meta['build_id'][:8],16):
-        raise ValueError('wrong ODOM build tag')
+    if len(data) < 0x212 or data[512:528] != marker or reset < address + 0x211:
+        raise ValueError(f'wrong {role} marker or entry')
+    text = meta['embedded_build_tag']
+    if len(text) != 8 or any(c not in '0123456789abcdef' for c in text):
+        raise ValueError('expected eight hex characters for build tag')
+    tag = int(text,16)
+    if not tag or text != meta['build_id'][:8]:
+        raise ValueError(f'wrong {role} build tag')
     return *images, tag
 
 
@@ -71,24 +79,28 @@ class Fragments:
 
 
 class OdomBus:
+    mode = 'odom-update'
+    ack_id = 0x6d4
+    decoder_type = Decoder
+
     def __init__(self, port):
         self.link = serial.Serial(str(port),115200,timeout=.002,write_timeout=.1,exclusive=True)
         self.status = None
         self.status_at = 0
         self.rx = bytearray()
         self.frames = deque()
-        self.decoder = Decoder()
+        self.decoder = self.decoder_type()
         self.fragment = Fragments()
         try:
             self.link.reset_input_buffer()
             self.command('stop')
             wait_for_idle(self.link)
-            self.command('odom-update')
+            self.command(self.mode)
             self.keep_at = time.monotonic()+.25
             end = time.monotonic()+1.1
-            while not self.status or self.status.get('port') != 'odom-update':
+            while not self.status or self.status.get('port') != self.mode:
                 if time.monotonic() >= end:
-                    raise TimeoutError('no ODOM update relay')
+                    raise TimeoutError(f'no {self.mode} relay')
                 self.poll()
             self.check()
         except BaseException:
@@ -109,10 +121,10 @@ class OdomBus:
 
     def check(self):
         s = self.status or {}
-        if (s.get('port')!='odom-update' or s.get('motor_en')!=0 or s.get('can_ready')!=1
+        if (s.get('port')!=self.mode or s.get('motor_en')!=0 or s.get('can_ready')!=1
                 or s.get('usb_fault_n')!=1 or s.get('estop_n')!=0
                 or time.monotonic()-self.status_at > .9):
-            raise RuntimeError('ODOM relay not ready or no fresh motor-off status')
+            raise RuntimeError(f'{self.mode} relay not ready or no fresh motor-off status')
 
     def poll(self):
         now = time.monotonic()
@@ -131,15 +143,17 @@ class OdomBus:
                     self.frames.append(record)
         if self.frames:
             tick, ident, data = self.frames.popleft()
-            if ident == 0x6d4:
+            if ident == self.ack_id:
                 return self.fragment.feed(data,now)
             self.decoder.feed(ident,data,tick/1000)
 
 
-class OdomUpdater(Maintenance):
+class ClassicUpdater(Maintenance):
+    unit = None
+
     def send(self, unit, op, session, arg=0, payload=b''):
-        if unit != 4:
-            raise ValueError('ODOM unit required')
+        if unit != self.unit:
+            raise ValueError('wrong node for selected update relay')
         self.bus.check()
         packet = REQUEST.pack(op,session,arg,payload,b'UPD1')
         self.bus.command('ou '+wrap(packet).hex())
@@ -150,6 +164,14 @@ class OdomUpdater(Maintenance):
     def receive(self):
         packet = self.bus.poll()
         self.bus.check()
+        return packet
+
+
+class OdomUpdater(ClassicUpdater):
+    unit = 4
+
+    def receive(self):
+        packet = super().receive()
         decoder = self.bus.decoder
         ident = decoder.ident
         if ident and 0x304 in decoder.last and 0x314 in decoder.last:
@@ -169,22 +191,46 @@ class OdomUpdater(Maintenance):
             event(phase, **kwargs)
         super().install(unit, uid, image, tag, log)
 
+    def identity(self, event):
+        end = time.monotonic()+4
+        while time.monotonic()<end and 4 not in self.boots:
+            self.receive()
+        if 4 not in self.boots:
+            raise TimeoutError(f'no healthy ODOM ident/pose/IMU: {self.bus.decoder.ident}')
+        event('identity',boot=self.boots[4][0],**self.bus.decoder.ident)
 
-def main():
-    p = argparse.ArgumentParser(description=__doc__)
+
+def installed_uid(folder, loader):
+    """Use the matching verified SWD enrollment without putting the UID in a command line."""
+    record = json.loads((folder/'record.json').read_text())
+    uid = (folder/'uid.bin').read_bytes()
+    after = (folder/'after.bin').read_bytes()
+    if (len(uid)!=12 or uid in (bytes(12),b'\xff'*12) or record['uid']!=uid.hex()
+            or record['phase']!='install_verified' or record['loader_sha256']!=digest(loader)
+            or not after.startswith(loader) or record['after_sha256']!=digest(after)):
+        raise ValueError('wrong installation record, UID or installed loader')
+    return uid
+
+
+def classic_cli(description, read_release, bus_type, updater_type):
+    p = argparse.ArgumentParser(description=description)
     p.add_argument('release', type=Path)
     p.add_argument('--robot-root', type=Path, default=ROOT)
     p.add_argument('--motor-power-off', action='store_true', required=True)
-    p.add_argument('--install-uid', help='12 byte SWD UID in memory order, hex')
+    write = p.add_mutually_exclusive_group()
+    write.add_argument('--install-uid', help='12 byte SWD UID in memory order, hex')
+    write.add_argument('--install-from', type=Path, help='install to the board in this verified SWD record')
     a = p.parse_args()
-    _, image, tag = load_release(a.release)
+    loader, image, tag = read_release(a.release)
     uid = bytes.fromhex(a.install_uid) if a.install_uid is not None else None
-    if uid is not None and len(uid)!=12:
+    if a.install_from is not None:
+        uid = installed_uid(a.install_from, loader)
+    if uid is not None and (len(uid)!=12 or uid in (bytes(12),b'\xff'*12)):
         p.error('expected 24 hex UID digits')
     port, = Path('/dev/serial/by-id').glob('*Central_V2*')
     parent = a.robot_root/'.local/firmware/deployments'
     parent.mkdir(exist_ok=True,parents=True)
-    run = Path(tempfile.mkdtemp(prefix='odom-update-',dir=parent))
+    run = Path(tempfile.mkdtemp(prefix=bus_type.mode+'-',dir=parent))
     print(run,flush=True)
     with (run/'events.jsonl').open('x',buffering=1) as log:
         def event(phase, **fields):
@@ -193,18 +239,13 @@ def main():
             if 'uid' not in fields:
                 print(line,flush=True)
         event('requested',write=uid is not None,tag=f'{tag:08x}',sha256=digest(image))
-        bus = OdomBus(port)
-        updater = OdomUpdater(bus)
+        bus = bus_type(port)
+        updater = updater_type(bus)
         try:
             if uid is not None:
-                updater.install(4, uid, image, tag, event)
+                updater.install(updater.unit, uid, image, tag, event)
             else:
-                end = time.monotonic()+4
-                while time.monotonic()<end and 4 not in updater.boots:
-                    updater.receive()
-                if 4 not in updater.boots:
-                    raise TimeoutError(f'no healthy ODOM ident/pose/IMU: {bus.decoder.ident}')
-                event('identity',boot=updater.boots[4][0],**bus.decoder.ident)
+                updater.identity(event)
         except BaseException as exc:
             event('stopped',error=str(exc),retries=updater.retries,**updater.monitor_stats())
             raise
@@ -213,4 +254,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    classic_cli(__doc__, load_release, OdomBus, OdomUpdater)

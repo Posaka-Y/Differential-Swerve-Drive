@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "release_id": "led-can-dev5",
+  "role": "led",
+  "hardware_profile": "led-f303k8-v1-page4",
+  "build_id": "79f7e366713b56026f7dcf0e3745dbc614f4e85652049d1c82afe026e4ca174c",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "purpose": "bench",
+  "protocol": "J401 Classic CAN maintenance v1",
+  "embedded_build_tag": "79f7e366",
+  "config_version": 2,
+  "firmware_version": "0.1.0-dev.5",
+  "previous_tag": "4b199493",
+  "previous_app_sha256": "29eaed67f74b66cfdff9dcacc75673b8c144a09afcf4ddd24e46cfaf949e453a",
+  "previous_app_bytes": 4592,
+  "artifacts": {
+    "artifacts/led_boot_f303.bin": {
+      "bytes": 3300,
+      "sha256": "9c69867a977f07d3af89719753da616c67a06b4bce5a16f8d771ac7abf6351c4"
+    },
+    "artifacts/led_can_f303.bin": {
+      "bytes": 4768,
+      "sha256": "9e6b1ce98d7ae5b75758ea418356f45a98f5be53c43906b8c5c30bdcbf305d6e"
+    }
+  },
+  "state": "deployed: two CAN updates, full readback, profile 2 and live display 15 verified",
+  "validation": {
+    "hardware_write": true,
+    "full_flash_verified": true,
+    "motor_power": false,
+    "motion_test": false,
+    "power_cut_test": false,
+    "can_updates": 2,
+    "display_id": 15,
+    "dma_frames_advanced": true,
+    "visual_test": false
+  },
+  "cmake": {
+    "LED_CAN_MAINTENANCE": "ON"
+  }
+}
