@@ -1,5 +1,5 @@
 """Read the SimSync Real → Sim → Night → Field state from saved artifacts."""
-from datetime import datetime
+from datetime import datetime, timedelta
 from hashlib import file_digest
 import json
 import math
@@ -159,8 +159,9 @@ class LoopStore:
             if not match:
                 continue
             manifest = read(path / "run-manifest.json")
-            if manifest is not None and (not manifest.get("enabled", True)
-                                        or manifest.get("task_id") != task.night_task_id):
+            alignment = (manifest or {}).get("task_id") == "field_alignment"
+            category = "curve_tracking" if alignment else (manifest or {}).get("task_id")
+            if manifest is not None and (not manifest.get("enabled", True) or category != task.night_task_id):
                 continue
             if manifest is None and task.id != "straight_course":
                 continue
@@ -172,6 +173,9 @@ class LoopStore:
             date = "-".join(match.groups())
             pdca = read(path / "pdca.json", {}) if manifest is not None else {}
             diagnosis = read(path / "fixed-diagnostic.json", {})
+            if alignment:
+                records = read(path / "field-diagnostic.json", [])
+                diagnosis = records[-1] if records else {}
             report = self.root / "output/sim-review/nightly" / date
             entries.append({"date": date, "legacy": manifest is None, "manifest": manifest or {},
                             "summary": summary or {}, "pdca": pdca, "reviews": review_status(path),
@@ -416,12 +420,17 @@ class LoopStore:
             "good": bool(assessed and assessed["result"] == "pass" and not newer_problem),
             "schedule": f"Starts 00:00 · {plan['duration_minutes']/60:g} h",
         }
+        next_date = self.now.astimezone(TOKYO).date() + timedelta(days=1)
+        alignment = (chosen and task.id == "curve_tracking" and
+                     plan.get("field_alignment_on") == next_date.isoformat())
         if task.id == "curve_tracking":
             fact.update(refit=False, ready=queued)
+            if alignment:
+                fact["schedule"] += " · Field alignment · cbc11e52"
         return {"task": task.id, "title": task.title, "enabled": task.enabled, "metric": task.metric,
                 "verdict": verdict(fact), "nights": entries, "series": series, "model": model,
                 "comparison": {"errors": errors, **self.traces(recent)}, "candidate": candidate, "field": fields,
-                "trend": self.trend(task, entries, fields, model), "plan": plan, "next_freeze": self.frozen(),
+                "trend": self.trend(task, entries, fields, model), "plan": plan, "field_alignment": alignment, "next_freeze": self.frozen(),
                 "stages": {"Real": self._stage("done" if any(row["valid"] for row in series) else
                                                "running" if recent and recent.get("sim_phase") == "running" else
                                                "error" if recent and recent.get("sim_phase") == "error" else "idle",

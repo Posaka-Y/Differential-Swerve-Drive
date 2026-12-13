@@ -5,6 +5,7 @@ from urllib.request import Request, urlopen
 
 
 REVIEW_MODEL = "gpt-6.2-sol"
+DIAGNOSTIC_MODEL = "gpt-6.3-astra"
 
 
 class IncompleteReview(ValueError):

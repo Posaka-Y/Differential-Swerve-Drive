@@ -260,6 +260,10 @@ def main():
             if not manifest["enabled"]:
                 return
             args.until = datetime.fromisoformat(manifest["deadline"])
+            if manifest["task_id"] == "field_alignment":
+                from field_review import review
+                review(args.output, cutoff=now >= args.until)
+                return
             if manifest["task_id"] == "straight_course" and manifest.get("search_engine") == "optuna":
                 reviewer = os.environ["DSD_LAB_PYTHON"]
         source = args.output / "summary.json"
@@ -297,6 +301,9 @@ def main():
         from course_pdca import prepare_night
 
         def build(plan, store, directory, seed):
+            if plan["task_id"] == "field_alignment":
+                from night_review_api import DIAGNOSTIC_MODEL, REVIEW_MODEL
+                return {"seed": seed, "review_model": REVIEW_MODEL, "diagnostic_model": DIAGNOSTIC_MODEL}
             if plan["task_id"] == "straight_course":
                 return prepare_night(plan, store, directory, seed)
             return {"model_ver": "nominal"}
@@ -311,7 +318,12 @@ def main():
         if manifest["task_id"] == "straight_course":
             run_straight_course_night(args.output, manifest, manifest_path, env)
             return
-        if manifest["task_id"] == "curve_tracking":
+        if manifest["task_id"] == "field_alignment":
+            # Review credentials stay in the existing separate review service.
+            env.pop("OPENAI_API_KEY", None)
+            command = [os.environ["DSD_LAB_PYTHON"], str(HERE / "field_night.py"),
+                       "--output", str(args.output)]
+        elif manifest["task_id"] == "curve_tracking":
             command = [os.environ["DSD_LAB_PYTHON"], str(HERE / "lab_curve_night.py"),
                        "--output", str(args.output), "--until", manifest["deadline"],
                        "--device", "cuda:0"]

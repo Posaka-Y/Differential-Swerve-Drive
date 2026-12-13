@@ -4,6 +4,7 @@
 
 | 資料 | 内容 |
 |---|---|
+| [12/14夜間シムの予備試験](field-night-20261214/README.md) | 上半身なし、駆動 cbc11e52、実機の記録指令6走×6条件、1 ms刻み。[各輪の方向差と方位RMS](field-night-20261214/direction.html)。8の字5走は同定から除外。 |
 | [外枠の固定地図と1サイクルの実機ログ](outer-frame-20261213/README.md) | 12/13、上半身なし。外周正逆2周、[低速4区間](outer-frame-20261213/frame-cycle.png)、3.85 m後退300〜600 rpm、旧8の字3走、[交差直線1.7 / 2.0 m/s](outer-frame-20261213/crossing.html)。駆動 cbc11e52、摩擦0.45で9走を直接再生。 |
 | [12/13測定輪と駆動輪のすり合わせ](odom-alignment-20261213.md) | J4倍率の横移動と旋回での比較、駆動版 cbc11e52・摩擦0.45の実機指令再生。 |
 | [始点に戻る測定輪試験](odom-closed-trials-20261213.png) | 前後・左右・左右旋回の4経路。[経路JSON一式](odom-closed-trials-20261213.zip) |

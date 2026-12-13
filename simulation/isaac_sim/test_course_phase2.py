@@ -142,7 +142,7 @@ class CoursePhase2Test(unittest.TestCase):
                 state["rounds"].append(row)
                 self.assertTrue(advise(state, "mock", course_pdca.CONTRACT, response))
                 self.assertFalse(advise(state, "mock", course_pdca.CONTRACT, response))
-                self.assertEqual(response.call_args.kwargs["model"], "gpt-6.2-astra")
+                self.assertEqual(response.call_args.kwargs["model"], "gpt-6.3-astra")
                 self.assertEqual(state["diagnostics"][0]["trigger"], trigger)
                 response.assert_called_once()
 

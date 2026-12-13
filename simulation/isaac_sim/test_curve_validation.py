@@ -398,4 +398,4 @@ class ValidationTest(TestCase):
             for _ in range(2):
                 self.assertEqual(overnight_review.fixed_diagnostic(folder, snapshot, "mock")["api"], "ok")
             api.assert_called_once()
-            self.assertEqual(api.call_args.kwargs["model"], "gpt-6.2-astra")
+            self.assertEqual(api.call_args.kwargs["model"], "gpt-6.3-astra")

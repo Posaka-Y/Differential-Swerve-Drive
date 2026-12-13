@@ -12,7 +12,7 @@ import time
 from night_resources import save
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from night_review_api import IncompleteReview, REVIEW_MODEL, ask
+from night_review_api import DIAGNOSTIC_MODEL, IncompleteReview, REVIEW_MODEL, ask
 from course_evidence import review_cycle, review_snapshot
 from course_pdca import run_cycle
 from night_pdca import record_failure
@@ -163,7 +163,7 @@ def fixed_diagnostic(directory, snapshot, key):
     path = directory/"fixed-diagnostic.json"
     if path.exists():
         return json.loads(path.read_text())
-    record = dict(trigger="both_candidates_stopped_on_all_eights", model="gpt-6.2-astra")
+    record = dict(trigger="both_candidates_stopped_on_all_eights", model=DIAGNOSTIC_MODEL)
     try:
         record["review"] = ask(key,
             "F405推定入力で両候補とも全8の字が未完走。12月11日の実機現行3走は終端まで到達。"

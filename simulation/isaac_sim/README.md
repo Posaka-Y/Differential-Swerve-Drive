@@ -133,7 +133,7 @@ F405のネイティブ方位積分へ、想定ノイズとバイアスを加え�
 600/1200 rpm、前後進、摩擦0.35/0.65の8条件を18通りで比較する。走行距離が各条件で基準の90%以上、車輪指令が上限内、最悪横ずれが基準以下の候補から、最悪ヨー偏差が小さいものを選ぶ。別の3条件で基準と選出候補を再測定する。`--smoke` は600/1200 rpm前進で動作を確認する。
 
 
-監視の認証には `OPENAI_API_KEY` またはユーザー専用ファイル `~/.config/dsd-night-monitor/api-key`（キー1行、権限600）を使う。モデルは `gpt-6.2-astra` で、`DSD_MONITOR_MODEL` で変更できる。監視はOpenAI Responses API（`POST /v1/responses`、`store=false`）に試行の集計値を渡す。2分ごと、10分進捗が止まった時点、終了時に日本語の要約を `monitor.jsonl` に追記する。最新の要約は `monitor-latest.txt` で読める。試行の候補選定はPythonで行う。APIの接続エラーも記録し、シムを継続する。元の判定は `trials/summary.json`、実行ログは `simulation.log`。既存の出力を再集計するには同じ `--output` と `--report-only` を指定する。
+監視の認証には `OPENAI_API_KEY` またはユーザー専用ファイル `~/.config/dsd-night-monitor/api-key`（キー1行、権限600）を使う。モデルは `gpt-6.3-astra` で、`DSD_MONITOR_MODEL` で変更できる。監視はOpenAI Responses API（`POST /v1/responses`、`store=false`）に試行の集計値を渡す。2分ごと、10分進捗が止まった時点、終了時に日本語の要約を `monitor.jsonl` に追記する。最新の要約は `monitor-latest.txt` で読める。試行の候補選定はPythonで行う。APIの接続エラーも記録し、シムを継続する。元の判定は `trials/summary.json`、実行ログは `simulation.log`。既存の出力を再集計するには同じ `--output` と `--report-only` を指定する。
 
 ## 右壁基準の直動試験
 

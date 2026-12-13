@@ -18,7 +18,7 @@ from types import SimpleNamespace
 import optuna
 
 from codex_loop import read_json
-from night_review_api import ask
+from night_review_api import DIAGNOSTIC_MODEL, REVIEW_MODEL, ask
 from lab_batch import (
     COMMAND_SCALE_RANGE, DEFAULT_F405_LIBRARY, DEFAULT_FRICTION_RANGE, DEFAULT_LIBRARY, DEFAULT_TORQUE_SCALE_RANGE,
     METRES_PER_DEMAND_RPM_SECOND, RAMP_RATES, REPO, TRANSLATION_GAIN_LIMIT, build_cases,
@@ -154,7 +154,7 @@ def ramp_packet(config, trial, baseline, candidate, baseline_params=None):
 
 
 def monitor(directory, name, summary, *, plateau=False):
-    model = "gpt-6.2-astra" if plateau else "gpt-6.2-sol"
+    model = DIAGNOSTIC_MODEL if plateau else REVIEW_MODEL
     key = os.getenv("OPENAI_API_KEY")
     if key:
         try:

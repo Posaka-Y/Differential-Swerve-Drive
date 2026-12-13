@@ -1,6 +1,6 @@
 """Read SimSync's reservation and freeze the effective plan for a Lab night."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 import fcntl
 import json
 from pathlib import Path
@@ -16,14 +16,19 @@ DEFAULT_PLAN = {"schema_version": 1, "enabled": True, "task_id": "straight_cours
                 "follow_up_tasks": []}
 
 
-def read_plan(path):
+def read_plan(path, *, for_day=None):
     if not path.exists():
         return DEFAULT_PLAN.copy()
-    return validate_plan(json.loads(path.read_text()))
+    plan = validate_plan(json.loads(path.read_text()))
+    if for_day is not None and plan.get("field_alignment_on") == for_day.isoformat() and plan["enabled"]:
+        # One date on the existing timer. Keep the recurring reservation intact.
+        return {**plan, "task_id": "field_alignment", "search_engine": "optuna",
+                "model_ver": "chassis_cbc11e52", "fw_ver": "cbc11e52", "follow_up_tasks": []}
+    return plan
 
 
 def validate_plan(fields):
-    if not isinstance(fields, dict) or set(fields) - (DEFAULT_PLAN.keys() | {"model_profile"}):
+    if not isinstance(fields, dict) or set(fields) - (DEFAULT_PLAN.keys() | {"model_profile", "field_alignment_on"}):
         raise ValueError("Invalid night-plan.json fields")
     plan = {**DEFAULT_PLAN, **fields}
     if (type(plan["schema_version"]) is not int or plan["schema_version"] != 1
@@ -41,6 +46,11 @@ def validate_plan(fields):
         raise ValueError("model_ver must identify a SimSync model version")
     if plan["task_id"] in ("high_rpm_f405", "curve_tracking") and plan["model_ver"] not in (None, "nominal"):
         raise ValueError(f"{plan['task_id']} only supports the nominal model")
+    if "field_alignment_on" in plan:
+        day = plan["field_alignment_on"]
+        if (not isinstance(day, str) or date.fromisoformat(day).isoformat() != day
+                or plan["task_id"] != "curve_tracking" or plan["search_engine"] != "fixed"):
+            raise ValueError("field_alignment_on needs a JST date and the fixed curve reservation")
     follow_up = plan["follow_up_tasks"]
     if (not isinstance(follow_up, list)
             or any(not isinstance(item, str) or item not in TASKS or item == plan["task_id"] for item in follow_up)
@@ -56,7 +66,7 @@ def freeze(directory, reservation, now, cutoff, build):
         fcntl.flock(lock, fcntl.LOCK_EX)
         if path.exists():
             return json.loads(path.read_text())
-        plan = read_plan(reservation)
+        plan = read_plan(reservation, for_day=cutoff.date())
         deadline = min(cutoff, now + timedelta(minutes=plan["duration_minutes"]))
         manifest = dict(plan, started_at=now.isoformat(), deadline=deadline.isoformat())
         if plan["enabled"]:

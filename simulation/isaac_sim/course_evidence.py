@@ -7,6 +7,8 @@ import json
 from math import ceil
 from urllib.error import URLError
 
+from night_review_api import DIAGNOSTIC_MODEL, REVIEW_MODEL
+
 
 REVIEW_METRICS = ("peak_lateral_m", "cross_track_rms_m", "stop_error_m", "stop_time_s",
                   "peak_yaw_deg", "peak_wheel_rpm", "estimate_peak_error_m", "peak_correction_deg")
@@ -195,7 +197,7 @@ def advise(state, key, contract, ask):
     trigger = diagnostic_trigger(rounds, contract)
     updated = False
     if trigger and not any(row["trigger"] == trigger for row in state.get("diagnostics", [])):
-        model = "gpt-6.2-astra"
+        model = DIAGNOSTIC_MODEL
         properties = {"classification": {"type": "string", "enum":
                       ["search_space", "physical_model", "control_structure", "undetermined"]},
                       "reason": {"type": "string"}, "next_check": {"type": "string"}}
@@ -212,7 +214,7 @@ def advise(state, key, contract, ask):
         state.setdefault("diagnostics", []).append(record)
         updated = True
     if state["status"] == "validated" and "day_validation_menu" not in state:
-        model = "gpt-6.2-sol"
+        model = REVIEW_MODEL
         properties = {"purpose": {"type": "string"}, "steps": {"type": "array", "items": {"type": "string"}},
                       "stop_conditions": {"type": "array", "items": {"type": "string"}}}
         record = {"model": model, "status": "pending_human_validation"}

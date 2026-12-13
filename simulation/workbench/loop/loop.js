@@ -97,6 +97,7 @@ function lastNight() {
   const scored = passed.filter(row=>finite(row.evaluation.objective)).sort((a,b)=>a.evaluation.objective-b.evaluation.objective)[0];
   const label = nightLabels[last.pdca.status || last.summary.status] || "Recorded";
   const fixed = last.summary.profile === "f405_validation";
+  const alignment = last.manifest.task_id === "field_alignment";
   const diagnosis = last.diagnostic_api || (last.summary.status === "completed"
     ? "no diagnostic recorded" : "checked after the final batch");
   const comparison = fixed ? Object.entries(last.summary.comparison || {}).map(([route, group]) => [
@@ -109,7 +110,11 @@ function lastNight() {
   const reports = Object.entries(last.reports).map(([name,url])=>`<a href="${escape(url)}">${({"index.html":"Morning report","evidence.md":"Evidence","drift.json":"Drift data"})[name]}</a>`);
   return `<p><strong>${escape(last.date)}</strong> · ${label}${last.legacy ? " · Legacy run" : ""}</p>
   ${last.reviews?.total ? `<p>Review API · ${last.reviews.ok}/${last.reviews.total} successful · latest ${escape(last.reviews.latest)}</p>` : '<p>Review API · no review recorded</p>'}
-  ${fixed ? `<p>Astra · ${escape(diagnosis)}</p>` : ""}
+  ${fixed || alignment ? `<p>Astra · ${escape(diagnosis)}</p>` : ""}
+  ${alignment ? `<p>Field alignment · ${escape(last.summary.phase || "preparing")} · ${escape(last.summary.completed_trials || 0)} trials</p>
+    <p>${last.summary.gate?.passed ? "Reproduction checks passed. Simulation only." :
+      last.summary.gate ? "Reproduction checks failed. Candidate comparison on hold." :
+      "Checking the current controller against field recordings."}</p>` : ""}
   ${last.summary.completed_runs ? `<p>${last.summary.completed_runs}${fixed ? "/"+escape(last.summary.planned_runs) : ""} runs · ${fixed?"F405 fixed comparison":escape(last.manifest.task_id)}</p>` : ""}
   ${fixed ? "<p>Field reproduction unverified. Hold candidate selection until the current controller matches the field logs.</p>" : ""}
   ${field.length ? `<p>Current controller · one recorded arrival per route on Dec 11. Median RMS over the first second of eligible runs.</p>
@@ -283,6 +288,10 @@ function nightTab() {
   const current = data.model.status === "resolved";
   const useCurrent = plan.model_ver && plan.model_ver !== "nominal";
   return `<div class="stack"><h1>Night</h1>${panel("Tonight", `<form id="night-form">
+    ${curve && data.field_alignment ? `<p><strong>${escape(plan.field_alignment_on)} · Field alignment</strong><br>
+    Use the Dec 13 chassis logs, drive cbc11e52 and Optuna for this night. Sol 6.2 reviews progress and Astra 6.3 diagnoses failures.
+    The regular settings below resume the following night.</p>
+    <label class="skip"><input name="alignment" type="checkbox" checked> Keep this one-night comparison</label>` : ""}
     <div class="form-grid">
       <label><span>Task</span><select name="task_id"><option value="${escape(task)}">${escape(data.title)}</option></select></label>
       <label><span>Model</span><select name="model_ver"><option value="nominal"${useCurrent ? "" : " selected"}>Nominal</option><option value="current"${useCurrent ? " selected" : ""}${current ? "" : " disabled"}>Current</option></select></label>
@@ -391,6 +400,7 @@ content.addEventListener("submit",async event=>{
   button.disabled = true;
   try {
     const {next_freeze} = await api("/api/night-plan",{
+      ...(form.has("alignment") ? {field_alignment_on:data.plan.field_alignment_on} : {}),
       schema_version:1, task_id:form.get("task_id"), model_ver:form.get("model_ver"),
       duration_minutes:Math.round(Number(form.get("budget"))*60), enabled:!form.has("skip"),
       search_engine:form.get("search_engine"), fw_ver:form.get("fw_ver").trim() || null

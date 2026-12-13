@@ -15,6 +15,24 @@ class LoopStatusTest(unittest.TestCase):
                               [[0, 1, 2, 3]], [[4, 5, 6, 7]]]}]}})
         self.assertEqual(value["sim"][0]["points"], [[1, 2, 3]])
         self.assertEqual([segment["terminal"] for segment in value["real"]], [False, True])
+    def test_alignment_is_shown_on_the_reserved_night_only(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            now = datetime.fromisoformat("2026-12-13T21:00:00+09:00")
+            store = LoopStore(root/"store", root, now)
+            store.save_plan(dict(task_id="curve_tracking", search_engine="fixed",
+                                 field_alignment_on="2026-12-14"))
+            task = get_task("curve_tracking")
+            self.assertTrue(store.overview(task)["field_alignment"])
+            folder = root/"tmp/straight-f405-lab-20261214-night"
+            folder.mkdir(parents=True)
+            (folder/"run-manifest.json").write_text('{"task_id":"field_alignment"}')
+            (folder/"field-diagnostic.json").write_text('[{"api":"ok"}]')
+            store.now = datetime.fromisoformat("2026-12-14T01:15:00+09:00")
+            info = store.overview(task)
+            self.assertFalse(info["field_alignment"])
+            self.assertEqual(info["nights"][0]["diagnostic_api"], "ok")
+
     def test_curve_review_is_not_inferred_from_pdca(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
