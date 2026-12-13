@@ -37,5 +37,6 @@
   },
   "cmake": {
     "LED_CAN_MAINTENANCE": "ON"
-  }
+  },
+  "source_commit": "2707db0228ef1ab86e51f069947a7dfad4c517ad"
 }
