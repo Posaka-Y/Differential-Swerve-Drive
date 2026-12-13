@@ -217,6 +217,7 @@ def classic_cli(description, read_release, bus_type, updater_type):
     p.add_argument('release', type=Path)
     p.add_argument('--robot-root', type=Path, default=ROOT)
     p.add_argument('--motor-power-off', action='store_true', required=True)
+    p.add_argument('--wave', action='store_true', help='require an already installed WAV1 application')
     write = p.add_mutually_exclusive_group()
     write.add_argument('--install-uid', help='12 byte SWD UID in memory order, hex')
     write.add_argument('--install-from', type=Path, help='install to the board in this verified SWD record')
@@ -227,6 +228,8 @@ def classic_cli(description, read_release, bus_type, updater_type):
         uid = installed_uid(a.install_from, loader)
     if uid is not None and (len(uid)!=12 or uid in (bytes(12),b'\xff'*12)):
         p.error('expected 24 hex UID digits')
+    if a.wave and uid is None:
+        p.error('--wave requires --install-from or --install-uid')
     port, = Path('/dev/serial/by-id').glob('*Central_V2*')
     parent = a.robot_root/'.local/firmware/deployments'
     parent.mkdir(exist_ok=True,parents=True)
@@ -238,9 +241,9 @@ def classic_cli(description, read_release, bus_type, updater_type):
             print(line,file=log)
             if 'uid' not in fields:
                 print(line,flush=True)
-        event('requested',write=uid is not None,tag=f'{tag:08x}',sha256=digest(image))
+        event('requested',write=uid is not None,wave=a.wave,tag=f'{tag:08x}',sha256=digest(image))
         bus = bus_type(port)
-        updater = updater_type(bus)
+        updater = updater_type(bus, wave=a.wave)
         try:
             if uid is not None:
                 updater.install(updater.unit, uid, image, tag, event)

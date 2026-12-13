@@ -522,6 +522,8 @@ target_compile_options(upper_homing_f405 PRIVATE ${MCU_FLAGS} -Os -Wall -Wextra 
 
 # CANable manual RC adapter: existing v2 trajectories/COMMIT, separate image.
 set(RC_SOURCES ${CLOSED_SOURCES} src/control/drive_rc.c)
+option(LED_CAN_MAINTENANCE "F303K8 node 6 maintenance" OFF)
+option(ODOM_CAN_MAINTENANCE "F405RG ODOM loader and sector 4 config5 app" OFF)
 option(DRIVE_CAN_MAINTENANCE "G474RE loader and RC image at 0x08040000" OFF)
 set(RC_LINKER linker/STM32G474RE_JIG.ld)
 if(DRIVE_CAN_MAINTENANCE)
@@ -576,7 +578,12 @@ endif()
 if(RC_DRIVE_COULOMB_FF)
     target_compile_definitions(drive_rc_g474.elf PRIVATE "RC_DRIVE_COULOMB_FF=${RC_DRIVE_COULOMB_FF}")
 endif()
+include(cmake/update-wave.cmake)
 set(RC_BUILD_INPUT "drive-rc/1;${RC_FIRMWARE_VERSION};${MCU_FLAGS}")
+if(APP_UPDATE_WAVE AND DRIVE_CAN_MAINTENANCE)
+    file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/drive_update_g474.c" flash_hash)
+    string(APPEND RC_BUILD_INPUT ";${WAVE_INPUT};${flash_hash}")
+endif()
 if(RC_DRIVE_COULOMB_FF)
     string(APPEND RC_BUILD_INPUT ";coulomb=${RC_DRIVE_COULOMB_FF}")
 endif()
@@ -606,13 +613,15 @@ add_custom_command(TARGET drive_rc_g474.elf POST_BUILD
  COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:drive_rc_g474.elf> drive_rc_g474.bin
  COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:drive_rc_g474.elf>)
 
-option(ODOM_CAN_MAINTENANCE "F405RG ODOM loader and sector 4 config5 app" OFF)
 if(ODOM_CAN_MAINTENANCE)
     set(ODOM_UPDATE_COMMON src/platform/odom_f405.c src/blink_f405/startup.s
         src/protocol/drive_update.c src/protocol/odom_update.c src/platform/odom_update.c)
     set(ODOM_UPDATE_APP src/odom_main.c src/swing_logger.c src/odometry.c
         src/odom_gyro.c src/odom_quality.c src/protocol/sensor_codec.c)
     set(ODOM_UPDATE_INPUT "odom-swing/0.1.0-dev.10;config5;ODOM-CAN-1;-Os;-flto;${MCU_FLAGS}")
+    if(APP_UPDATE_WAVE)
+        string(REPLACE "dev.10;" "dev.11-wave.1;" ODOM_UPDATE_INPUT "${ODOM_UPDATE_INPUT};${WAVE_INPUT}")
+    endif()
     foreach(input ${ODOM_UPDATE_COMMON} ${ODOM_UPDATE_APP} src/odom_boot_main.c
             include/platform/odom_update.h include/platform/odom_f405.h include/protocol/drive_update.h
             include/odom_gyro.h include/odom_quality.h include/swing_logger.h include/odometry.h
@@ -626,6 +635,9 @@ if(ODOM_CAN_MAINTENANCE)
     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/odom_can_build_id.txt" "${ODOM_UPDATE_HASH}\n")
     add_executable(odom_boot_f405.elf src/odom_boot_main.c ${ODOM_UPDATE_COMMON})
     add_executable(odom_can_f405.elf ${ODOM_UPDATE_APP} ${ODOM_UPDATE_COMMON})
+    if(APP_UPDATE_WAVE)
+        add_wave_worker(odom_can_f405 odom 131072)
+    endif()
     target_compile_definitions(odom_can_f405.elf PRIVATE ODOM_SWING_LOGGER=1 ODOM_RELOCATED=1 ODOM_BUILD_TAG=0x${ODOM_TAG}U)
     foreach(name odom_boot_f405 odom_can_f405)
         if(name STREQUAL "odom_boot_f405")
@@ -644,12 +656,14 @@ if(ODOM_CAN_MAINTENANCE)
     endforeach()
 endif()
 
-option(LED_CAN_MAINTENANCE "F303K8 node 6 maintenance" OFF)
 if(LED_CAN_MAINTENANCE)
     set(LED_COMMON src/platform/led_f303.c src/led_f303/startup.s src/protocol/drive_update.c
         src/protocol/odom_update.c src/platform/led_update.c)
     set(LED_APP src/led_f303/status_main.c src/led_f303/led_status.c)
     set(LED_INPUT "led/0.1.0-dev.5;profile2;LED-CAN-1;-Os;-flto;${MCU_FLAGS}")
+    if(APP_UPDATE_WAVE)
+        string(REPLACE "dev.5;" "dev.6-wave.1;" LED_INPUT "${LED_INPUT};${WAVE_INPUT}")
+    endif()
     foreach(input ${LED_COMMON} ${LED_APP} src/led_f303/boot.c include/platform/led_update.h
             include/platform/odom_update.h include/platform/led_f303.h include/protocol/drive_update.h
             include/led_status.h linker/STM32F303K8_CAN.ld)
@@ -662,6 +676,9 @@ if(LED_CAN_MAINTENANCE)
     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/led_can_build_id.txt" "${LED_HASH}\n")
     add_executable(led_boot_f303.elf src/led_f303/boot.c ${LED_COMMON})
     add_executable(led_can_f303.elf ${LED_APP} ${LED_COMMON})
+    if(APP_UPDATE_WAVE)
+        add_wave_worker(led_can_f303 led 12288)
+    endif()
     target_compile_definitions(led_boot_f303.elf PRIVATE LED_LOADER=1)
     target_compile_definitions(led_can_f303.elf PRIVATE LED_BUILD_TAG=0x${LED_TAG}U)
     target_link_options(led_boot_f303.elf PRIVATE -Wl,--defsym=__image_base=0x08000000)

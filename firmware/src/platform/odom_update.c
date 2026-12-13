@@ -1,3 +1,6 @@
+#if defined(WAVE_WORKER) || defined(APP_UPDATE_WAVE)
+#include "platform/update_wave.h"
+#endif
 #include "platform/odom_update.h"
 #include <string.h>
 
@@ -28,7 +31,11 @@ bool odom_flash_supported(void)
 
 static bool complete(void)
 {
-    while (SR & BUSY) {}
+    while (SR & BUSY) {
+#ifdef WAVE_WORKER
+        wave_busy();
+#endif
+    }
     CR=0;
     return !(SR & ERRORS);
 }

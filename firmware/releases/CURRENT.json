@@ -25,12 +25,12 @@
       "state": "deployed: boot 114, config5, two CAN updates with full readback and identity"
     },
     "led": {
-      "release_id": "led-can-dev5",
-      "manifest": "led-can-dev5/manifest.json",
-      "build_id": "79f7e366713b56026f7dcf0e3745dbc614f4e85652049d1c82afe026e4ca174c",
-      "state": "deployed: two CAN updates, full readback, profile 2 and live display 15 verified"
+      "release_id": "led-can-wave-dev6",
+      "manifest": "led-can-wave-dev6/manifest.json",
+      "build_id": "936c980185c72f425ee31339f4f0efa037f2150afc8a2243a91c03f0030eeb26",
+      "state": "deployed: two application-only WAV1 updates and power-off status on LED, resident loader unchanged"
     }
   },
-  "updated_utc": "2026-12-13T06:42:47.693606+00:00",
+  "updated_utc": "2026-12-13T07:04:29.517216+00:00",
   "scope": "Latest recorded images; inspect validation/purpose before use. No automatic flash."
 }

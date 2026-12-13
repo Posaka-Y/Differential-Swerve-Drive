@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "release_id": "led-can-wave-dev6",
+  "role": "led",
+  "hardware_profile": "led-f303k8-v1-page4",
+  "purpose": "bench",
+  "state": "deployed: two application-only WAV1 updates and power-off status on LED, resident loader unchanged",
+  "build_id": "936c980185c72f425ee31339f4f0efa037f2150afc8a2243a91c03f0030eeb26",
+  "embedded_build_tag": "936c9801",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "cmake": {
+    "LED_CAN_MAINTENANCE": "ON",
+    "APP_UPDATE_WAVE": "ON"
+  },
+  "firmware_version": "0.1.0-dev.6-wave.1",
+  "protocol": "UPD1/UPA1 v1 + opt-in WAV1",
+  "resident_loader_from": "led-can-dev5",
+  "application_only": true,
+  "ram_worker": {
+    "bytes": 2292,
+    "sha256": "df71aebaf105de2141ebf6ebf07115935d45e694036a789973258d720b89df1a"
+  },
+  "artifacts": {
+    "artifacts/led_boot_f303.bin": {
+      "bytes": 3300,
+      "sha256": "9c69867a977f07d3af89719753da616c67a06b4bce5a16f8d771ac7abf6351c4"
+    },
+    "artifacts/led_can_f303.bin": {
+      "bytes": 7288,
+      "sha256": "7b46484aa6dbe8203cb3a1558e5eb8f1d3dc2cbae94b0857a9685fad64574bc1"
+    }
+  },
+  "validation": {
+    "arm_emulation": true,
+    "hardware_write": true,
+    "motor_power": false,
+    "visual_test": true,
+    "power_cut_test": false,
+    "full_flash_verified": false,
+    "application_crc": true,
+    "wave_updates": 2,
+    "visual_scope": "on-board 3 LED sweep before the erase test",
+    "busy_gpio_changes": [
+      450,
+      452
+    ],
+    "motion_test": false
+  },
+  "config_version": 2
+}

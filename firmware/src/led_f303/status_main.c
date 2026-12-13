@@ -1,3 +1,6 @@
+#if defined(WAVE_WORKER) || defined(APP_UPDATE_WAVE)
+#include "platform/update_wave.h"
+#endif
 #include "led_status.h"
 #include "platform/led_f303.h"
 #ifndef LED_BUILD_TAG
@@ -22,8 +25,12 @@ int main(void) {
         for(unsigned i=0;i<3 && led_hw_receive(&id,d);++i) {
 #ifdef LED_CAN_MAINTENANCE
             if (id==0x6b6) {
-                if (odom_fragment(&packet,d,(uint64_t)now*1000U) &&
-                    update_boot_request(packet.data,LED_UID)) led_reset();
+                if (odom_fragment(&packet,d,(uint64_t)now*1000U)) {
+#ifdef APP_UPDATE_WAVE
+                    wave_request(packet.data,LED_UID,6);
+#endif
+                    if (update_boot_request(packet.data,LED_UID)) led_reset();
+                }
                 continue;
             }
 #endif

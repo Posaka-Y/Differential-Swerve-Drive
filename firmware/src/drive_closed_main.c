@@ -1,3 +1,6 @@
+#if defined(WAVE_WORKER) || defined(APP_UPDATE_WAVE)
+#include "platform/update_wave.h"
+#endif
 /* Bench-validated shared unit controller on the custom carrier and FD link. */
 #include "platform/amt22.h"
 #include "platform/clock.h"
@@ -127,6 +130,10 @@ static void receive(const fdcan_frame_t *f,uint32_t now) {
     }
     if(f->id==0x410U+uid&&f->dlc==32){
 #ifdef DRIVE_CAN_MAINTENANCE
+#ifdef APP_UPDATE_WAVE
+        if(!rc.prepared&&!rc.permitted&&!rc.pending&&!rc.committed&&
+           !jog.active&&!issued[0]&&!issued[1])wave_request(f->data,DRIVE_UID,uid);
+#endif
         if(update_boot_request(f->data,DRIVE_UID)){
             if(!rc.prepared&&!rc.permitted&&!rc.pending&&!rc.committed&&
                !jog.active&&!issued[0]&&!issued[1])drive_system_reset();

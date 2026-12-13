@@ -1455,5 +1455,15 @@
     "crc": "CRC-32/ISO-HDLC low 24 bits, little endian",
     "node_reassembly_timeout_ms": 30,
     "host_reassembly_timeout_ms": 100
+  },
+  "update_wave": {
+    "request": "WAVE",
+    "request_arg": 0,
+    "request_payload": "UID[12] + WAV1",
+    "reply": "INFO(0) detail=2 for SRAM worker, 1 for resident loader",
+    "gpio": "INFO(1) bits 0..2 high, 3..5 low, 6..8 busy high, 9..11 busy low, 16..31 busy GPIO changes",
+    "timeout_ms": 5000,
+    "timeout_after_commit_ms": 26000,
+    "reference": "../../../firmware/docs/CAN_UPDATE_WAVE.md"
   }
 }

@@ -1,3 +1,6 @@
+#if defined(WAVE_WORKER) || defined(APP_UPDATE_WAVE)
+#include "platform/update_wave.h"
+#endif
 #include "protocol/drive_update.h"
 #include <string.h>
 
@@ -14,6 +17,9 @@ uint32_t update_crc(const uint8_t *image, uint32_t size)
 {
     uint32_t crc = UINT32_MAX;
     while (size--) {
+#ifdef WAVE_WORKER
+        if (!(size & 31U)) wave_service();
+#endif
         crc ^= *image++;
         for (unsigned bit = 0; bit < 8; bit++)
             crc = (crc >> 1) ^ ((crc & 1) ? 0xedb88320U : 0U);

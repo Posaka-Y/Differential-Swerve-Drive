@@ -1,3 +1,6 @@
+#if defined(WAVE_WORKER) || defined(APP_UPDATE_WAVE)
+#include "platform/update_wave.h"
+#endif
 #include "platform/led_update.h"
 #include <string.h>
 
@@ -26,7 +29,11 @@ bool led_flash_supported(void)
 
 static bool finish(void)
 {
-    while (SR&1U) {}
+    while (SR&1U) {
+#ifdef WAVE_WORKER
+        wave_busy();
+#endif
+    }
     CR=0;
     return !(SR&ERRORS);
 }

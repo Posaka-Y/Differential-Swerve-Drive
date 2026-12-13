@@ -610,3 +610,5 @@ C620 CANはユニット内部専用なので、各ユニットで同じC620 ID�
 node4の0x6B4は通常OD2購読と先頭0xE0〜E4の更新要求を区別する。0x6D4は更新応答、0x6C4は版確認。8 B、標準ID、1 Mbps。[形式と更新条件](../../firmware/docs/CLASSIC_CAN_MAINTENANCE.md)
 
 LED node6は0x6B6要求と0x6D6応答。通常の0x606〜636、状態0x686と版0x6A6から独立。駆動CAN FDは0x410+IDの末尾UPD1と0x5D0+IDの先頭UPA1で区別。各オフセットと分割規則は[wire台帳](schemas/protocol-v2.json)に収録。
+
+2026-12-13。上記のUPD1内でWAVE（UIDとWAV1）を追加。INFOの引数0で常駐ローダー1とRAM処理2を区別し、引数1で基板3灯の観測値を読む。[手順](../../firmware/docs/CAN_UPDATE_WAVE.md)

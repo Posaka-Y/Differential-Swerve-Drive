@@ -175,3 +175,5 @@ LED dev.4以降を照合できた場合に限り、この設定をONにしてコ
 ## 2026-12-13 J401のCAN保守
 
 LED dev5（79f7e366）ではprofile 2、表示条件、テープの12区画を維持し、保守用に0x6B6と0x6D6を追加。通常表示への復帰は0x6A6と0x686で確認する。[手順](../../firmware/docs/CLASSIC_CAN_MAINTENANCE.md)
+
+2026-12-13。LED dev6（936c9801）はCAN自己更新時に[WAV1](../../firmware/docs/CAN_UPDATE_WAVE.md)を選べる。動作中は基板3灯を往復点灯し、テープのDMAと出力バッファを停止する。通常時のprofile 2と優先順位は維持する。

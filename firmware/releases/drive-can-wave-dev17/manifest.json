@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "release_id": "drive-can-wave-dev17",
+  "role": "drive",
+  "hardware_profile": "drive-custom-g474re-dual-bank-can-maintenance-v1",
+  "purpose": "bench",
+  "state": "prototype: emulated, not deployed",
+  "build_id": "e866ed3c8f9431ab2cc4ad401a6fcc57d2c777e853e5f586c67cfc3f68695ca1",
+  "embedded_build_tag": "e866ed3c",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "cmake": {
+    "DRIVE_CAN_MAINTENANCE": "ON",
+    "SIMSYNC_STEER_CANDIDATE": "ON",
+    "RC_DRIVE_COULOMB_FF": 450,
+    "RC_VARIANT_VERSION": "0.1.0-dev.17-wave.1",
+    "APP_UPDATE_WAVE": "ON"
+  },
+  "firmware_version": "0.1.0-dev.17-wave.1",
+  "protocol": "UPD1/UPA1 v1 + opt-in WAV1",
+  "resident_loader_from": "drive-can-maintenance-dev16",
+  "application_only": true,
+  "ram_worker": {
+    "bytes": 2776,
+    "sha256": "ee3d104b72784cbcaba25ad11c78912dc16fe7c972c5750f8260307c458ee330"
+  },
+  "artifacts": {
+    "artifacts/drive_boot_g474.bin": {
+      "bytes": 4344,
+      "sha256": "0b08ab31b73927f07bb43960d77d7e9865684f228141cb296f2e71bc23af8543"
+    },
+    "artifacts/drive_rc_g474.bin": {
+      "bytes": 27260,
+      "sha256": "4661a362577686ac5761393825c968feec8e339f8dbc9584dcd369b503198e20"
+    }
+  },
+  "validation": {
+    "arm_emulation": true,
+    "hardware_write": false,
+    "motor_power": false,
+    "visual_test": false,
+    "power_cut_test": false
+  }
+}

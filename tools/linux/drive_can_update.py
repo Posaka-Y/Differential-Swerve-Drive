@@ -41,8 +41,9 @@ DATA_WAITS_S = (.031, .043, .059, .073, .083, .097, .113, .137, .163)
 
 
 class Maintenance:
-    def __init__(self, bus):
+    def __init__(self, bus, wave=False):
         self.bus = bus
+        self.wave = wave
         self.boots = {}
         self.retries = {}
 
@@ -114,16 +115,22 @@ class Maintenance:
         deadline = time.monotonic() + 8
         while True:
             try:
-                self.exchange(unit, uid, session, b'INFO', expected=1, retries=1, timeout=.12)
+                self.exchange(unit, uid, session, b'INFO', expected=2 if self.wave else 1,
+                              retries=1, timeout=.12)
                 break
             except TimeoutError:
                 if time.monotonic() >= deadline:
                     raise
-                self.send(unit, b'BOOT', session, payload=uid)
+                if self.wave:
+                    self.send(unit, b'WAVE', session, payload=uid+b'WAV1')
+                else:
+                    self.send(unit, b'BOOT', session, payload=uid)
                 quiet_until = time.monotonic() + BOOT_QUIET_S
                 while time.monotonic() < quiet_until:
                     self.receive()
         event('identified', unit=unit, uid=uid.hex())
+        if self.wave:
+            event('wave_worker', unit=unit, info=2)
         old_boot = self.boots.pop(unit, (0, 0))[0]
         crc = zlib.crc32(image)
         self.exchange(unit, uid, session, b'BEGN', len(image), uid + struct.pack('<I', crc), expected=0)
@@ -134,6 +141,13 @@ class Maintenance:
         event('transferred', unit=unit, bytes=len(image))
         self.exchange(unit, uid, session, b'DONE', len(image), expected=crc, timeout=6)
         event('flash_verified', unit=unit, crc32=f'{crc:08x}')
+        if self.wave:
+            try:
+                pins = self.exchange(unit, uid, session, b'INFO', arg=1)
+                event('wave_pins', unit=unit, high=pins&7, low=(pins>>3)&7,
+                      busy_high=(pins>>6)&7, busy_low=(pins>>9)&7, busy_changes=pins>>16)
+            except TimeoutError:
+                event('wave_pins_missing', unit=unit)
         self.run_application(unit, uid, session, len(image), tag, old_boot, event)
 
     def run_application(self, unit, uid, session, size, tag, old_boot, event):
@@ -157,6 +171,7 @@ def main():
     parser.add_argument('release', type=Path)
     parser.add_argument('--target', action='append', type=parse_target, required=True)
     parser.add_argument('--port', type=Path)
+    parser.add_argument('--wave', action='store_true', help='require an already installed WAV1 application')
     parser.add_argument('--robot-root', type=Path, default=ROOT, help='robot checkout containing .local/firmware')
     parser.add_argument('--motor-power-off', required=True, action='store_true',
                         help='confirm the motor 24 V supply is physically disabled')
@@ -176,12 +191,13 @@ def main():
     with (run / 'events.jsonl').open('x', buffering=1) as log:
         def event(phase, **fields):
             row = json.dumps(dict(phase=phase, utc=time.time(), **fields))
-            print(row, flush=True)
+            if 'uid' not in fields:
+                print(row, flush=True)
             print(row, file=log)
-        event('requested', sha256=digest(image), tag=f'{tag:08x}', targets=list(units))
+        event('requested', sha256=digest(image), tag=f'{tag:08x}', targets=list(units), wave=a.wave)
         bus = CentralV2Bus(str(ports[0]), reserve_subscription_counter(a.robot_root)[0])
         try:
-            updater = Maintenance(bus)
+            updater = Maintenance(bus, wave=a.wave)
             end = time.monotonic() + 2
             while time.monotonic() < end:
                 bus.recv(.005)

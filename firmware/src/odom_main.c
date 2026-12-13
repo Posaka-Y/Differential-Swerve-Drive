@@ -1,3 +1,6 @@
+#if defined(WAVE_WORKER) || defined(APP_UPDATE_WAVE)
+#include "platform/update_wave.h"
+#endif
 #include "odometry.h"
 #include "odom_quality.h"
 #include "odom_gyro.h"
@@ -64,8 +67,12 @@ int main(void){
                 lease=now;lease_active=1;raw_fast=d[3]&2;
             }
 #ifdef ODOM_RELOCATED
-            if (odom_fragment(&packet,d,now) && update_boot_request(packet.data,ODOM_UID))
-                odom_reset();
+            if (odom_fragment(&packet,d,now)) {
+#ifdef APP_UPDATE_WAVE
+                wave_request(packet.data,ODOM_UID,4);
+#endif
+                if (update_boot_request(packet.data,ODOM_UID)) odom_reset();
+            }
 #endif
         }
         if(lease_active && now-lease>=500000){lease_active=0;odom_hw_tx_abort();for(unsigned i=0;i<7;++i)streams[i].length=0;}

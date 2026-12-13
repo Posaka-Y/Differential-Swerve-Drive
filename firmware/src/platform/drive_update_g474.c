@@ -1,3 +1,6 @@
+#if defined(WAVE_WORKER) || defined(APP_UPDATE_WAVE)
+#include "platform/update_wave.h"
+#endif
 #include "platform/drive_update_g474.h"
 #include "platform/stm32g4xx_min.h"
 #include <string.h>
@@ -56,14 +59,21 @@ bool drive_flash_valid(void)
 
 static bool ready(void)
 {
-    for (unsigned i = 0; i < 2000000; ++i)
+    for (unsigned i = 0; i < 2000000; ++i) {
         if (!(FLASH->SR & FLASH_SR_BSY)) return true;
+#ifdef WAVE_WORKER
+        wave_busy();
+#endif
+    }
     return false;
 }
 
 static bool complete(void)
 {
     if (!ready()) drive_system_reset();
+#ifdef WAVE_WORKER
+    wave_service();
+#endif
     bool ok = !(FLASH->SR & FLASH_SR_ERROR_FLAGS);
     FLASH->CR = 0;
     return ok;
@@ -90,7 +100,9 @@ static bool write_pair(uint32_t address, uint32_t lo, uint32_t hi)
     REG(address) = lo;
     __asm volatile("isb" ::: "memory");
     REG(address + 4) = hi;
+#ifndef WAVE_WORKER
     __asm volatile("cpsie i" ::: "memory");
+#endif
     return complete() && REG(address) == lo && REG(address + 4) == hi && read_ok();
 }
 

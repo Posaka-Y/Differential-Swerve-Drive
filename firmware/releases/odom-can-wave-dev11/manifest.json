@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "release_id": "odom-can-wave-dev11",
+  "role": "odometry",
+  "hardware_profile": "odom-f405rg-v2-sector4",
+  "purpose": "bench",
+  "state": "prototype: emulated, not deployed",
+  "build_id": "31c90e1b778e4522d378597947bf28f1fbf33207ef21e7e3a247b3a93bae852e",
+  "embedded_build_tag": "31c90e1b",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "cmake": {
+    "ODOM_CAN_MAINTENANCE": "ON",
+    "APP_UPDATE_WAVE": "ON"
+  },
+  "firmware_version": "0.1.0-dev.11-wave.1",
+  "protocol": "UPD1/UPA1 v1 + opt-in WAV1",
+  "resident_loader_from": "odom-can-dev10",
+  "application_only": true,
+  "ram_worker": {
+    "bytes": 2668,
+    "sha256": "d047f3ed9ba198b933f51c1871d9832a3801a406abbca6d11fb57161747b939e"
+  },
+  "artifacts": {
+    "artifacts/odom_boot_f405.bin": {
+      "bytes": 4916,
+      "sha256": "209d835ed21190f8a0a52337da5264b3a155a10955dbb4203a5b359738619546"
+    },
+    "artifacts/odom_can_f405.bin": {
+      "bytes": 19204,
+      "sha256": "ce652a332d3e9e3e82d8917bd4a72315581f7e7fdb0bddf0e053e087ddeb93d5"
+    }
+  },
+  "validation": {
+    "arm_emulation": true,
+    "hardware_write": false,
+    "motor_power": false,
+    "visual_test": false,
+    "power_cut_test": false
+  },
+  "config_version": 5
+}

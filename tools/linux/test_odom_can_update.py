@@ -1,5 +1,6 @@
 """Actual F405/F303 transport and state machine with a fake Flash callback."""
 import ctypes as ct
+from itertools import count
 import struct
 import subprocess
 import tempfile
@@ -125,8 +126,7 @@ class OdomTests(TransportTests, unittest.TestCase):
         peer = ClassicPeer(self.lib)
         peer.tag = f'{tag:08x}'
         updater = host.OdomUpdater(peer)
-        real = host.time.monotonic
-        with patch('drive_can_update.time.monotonic',side_effect=lambda:real()*100):
+        with patch('drive_can_update.time.monotonic', side_effect=count(10, .0005).__next__):
             updater.install(4,UID,image,tag,lambda *args,**fields:None)
         self.assertEqual(peer.images,[image])
         self.assertEqual(updater.retries,dict(DATA=1,DONE=1))
@@ -154,8 +154,7 @@ class LedTests(TransportTests, unittest.TestCase):
         peer.tag = tag
         updater = led.LedUpdater(peer)
         events = []
-        real = host.time.monotonic
-        with patch('drive_can_update.time.monotonic', side_effect=lambda:real()*50):
+        with patch('drive_can_update.time.monotonic', side_effect=count(10, .0005).__next__):
             updater.install(6,UID,image,tag,lambda phase,**fields:events.append((phase,fields)))
         self.assertEqual(peer.images,[image])
         self.assertEqual(updater.retries,dict(DATA=1,DONE=1))
@@ -188,6 +187,43 @@ class LedTests(TransportTests, unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,'UID mismatch'):
             updater.install(6,bytes(12),b'',0,None)
         self.assertFalse(peer.images)
+
+    def test_wave_fails_closed_on_resident_loader(self):
+        peer = LedPeer(self.lib)
+        updater = led.LedUpdater(peer, wave=True)
+        with self.assertRaisesRegex(RuntimeError,'unexpected reply 1'):
+            updater.install(6, UID, b'', 0, None)
+        self.assertFalse(peer.images)
+        self.assertEqual(peer.count, 500)
+
+    def test_wave_requires_uid_and_detail_two(self):
+        _,image,tag = led.load_release(LED_REL)
+        peer = LedPeer(self.lib)
+        peer.tag = tag
+        updater = led.LedUpdater(peer, wave=True)
+        state = []
+        def receive(line):
+            packet = bytes.fromhex(line[3:])[:32]
+            if packet[:4]==b'WAVE':
+                self.assertEqual(packet[8:28], bytes(4)+UID+b'WAV1')
+                self.assertFalse(state)
+                state.append(packet[4:8])
+            elif packet[:4]==b'INFO':
+                if state:
+                    self.assertEqual(packet[4:8],state[0])
+                    detail = 0x1fff if packet[8] else 2
+                    peer.frames.append(b'UPA1'+state[0]+b'INFO'+struct.pack('<II',0,detail)+UID)
+            else:
+                self.assertTrue(state)
+                self.assertEqual(packet[4:8],state[0])
+                self.assertNotEqual(packet[:4],b'BOOT')
+                LedPeer.command(peer,line)
+        events=[]
+        peer.command = receive
+        with patch('drive_can_update.time.monotonic', side_effect=count(10, .0005).__next__):
+            updater.install(6,UID,image,tag,lambda phase,**fields:events.append(phase))
+        self.assertEqual(peer.images,[image])
+        self.assertEqual(events,['identified','wave_worker','transferred','flash_verified','wave_pins','application_hello'])
 
     def test_led_heartbeat(self):
         d = led.LedDecoder()
