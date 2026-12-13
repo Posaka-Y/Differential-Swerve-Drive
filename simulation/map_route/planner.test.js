@@ -171,3 +171,27 @@ test('no translation means no translational speed sweep', () => {
   for (const yaw of [0, 90])
     assert.equal(speedStages(plan(room(), { ...route, goal: [1, 2, yaw] })).length, 1);
 });
+
+test('wheel cruise target uses the grounded 34 mm radius, not motor shaft rpm', () => {
+  const metresPerSecondPerRpm = (2 * Math.PI * 0.034) / 60;
+  const acceleration = 1.5;
+  const reverse = (length, wheelRpm) => {
+    const g = room(() => 2, [-length - 1, -1, 0], (length + 2) * 50, 100, 0.02);
+    const speed = wheelRpm * metresPerSecondPerRpm;
+    return plan(g, { start: [0, 0, 0], goal: [-length, 0, 0], speed, acceleration, motorRpm: 422.1 });
+  };
+  for (const rpm of [300, 600, 900]) {
+    const result = reverse(18, rpm);
+    const target = rpm * metresPerSecondPerRpm;
+    const plateau = result.samples.filter((row) => Math.abs(row[4] - target) < 1e-9);
+    assert.ok(plateau.length > 1);
+    near(result.peak_motor_rpm, rpm / ((4 * 40) / 55));
+    // The sampled plateau can miss at most one 12 mm step at each end.
+    near(plateau.at(-1)[0] - plateau[0][0], 18 / target - target / acceleration, 0.024 / target);
+    near(result.samples.at(-1)[4], 0);
+  }
+  const short = reverse(6, 900);
+  const peak = Math.max(...short.samples.map((row) => row[4]));
+  near(peak, Math.sqrt(6 * acceleration));
+  assert.ok(peak / metresPerSecondPerRpm < 855);
+});
