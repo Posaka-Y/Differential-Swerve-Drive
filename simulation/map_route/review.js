@@ -259,6 +259,41 @@ $('save').onclick = () => {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 };
+let stages = [];
+function populateStages(base) {
+  stages = base ? MapRoute.speedStages(base) : [];
+  $('stage').replaceChildren();
+  $('stages').replaceChildren();
+  $('stage').disabled = stages.length < 2;
+  $('comparison').hidden = stages.length < 2;
+  for (const row of MapRoute.speedSummary(stages)) {
+    const i = row.stage;
+    const label = i ? '段階 ' + i : '基準';
+    const speed = row.speed_limit_mps.toFixed(2);
+    $('stage').add(new Option(label + ' · ' + speed + ' m/s · ' + row.rpm_limit + ' rpm', i));
+    const tr = $('stages').insertRow();
+    const button = document.createElement('button');
+    button.textContent = i || label;
+    button.setAttribute('aria-label', label + 'を選択');
+    button.onclick = () => displayStage(i);
+    tr.insertCell().append(button);
+    for (const value of [
+      speed,
+      row.rpm_limit,
+      row.peak_speed_mps.toFixed(3),
+      row.peak_motor_rpm.toFixed(1),
+      row.time_s.toFixed(3),
+      i ? row.saved_s.toFixed(3) : '—',
+    ])
+      tr.insertCell().textContent = value;
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    bar.style.width = (100 * row.time_s) / base.time_s + '%';
+    tr.insertCell().append(bar);
+  }
+}
+$('stage').onchange = () => displayStage($('stage').selectedIndex);
+
 function update() {
   pause();
   time = 0;
@@ -270,13 +305,30 @@ function update() {
   } catch (e) {
     $('error').textContent = e.message;
   }
+  populateStages(result);
+  displayStage(0);
+}
+function displayStage(index) {
+  pause();
+  time = 0;
+  result = stages[index] ?? null;
+  $('stage').selectedIndex = index;
+  for (const tr of $('stages').rows) {
+    const selected = tr.sectionRowIndex === index;
+    tr.classList.toggle('active', selected);
+    tr.querySelector('button').setAttribute('aria-pressed', String(selected));
+  }
   $('length').textContent = result ? result.distance_m.toFixed(3) + ' m' : '—';
   $('duration').textContent = result ? result.time_s.toFixed(2) + ' s' : '—';
   $('clearance').textContent = result ? Math.floor(result.margin_m * 1000) + ' mm' : '—';
   $('info').textContent = result
-    ? result.candidate_count === 1
-      ? '通過可能な候補は 1 件です。'
-      : result.candidate_count + ' 候補から推定時間が最短の経路を選択'
+    ? index
+      ? '基準の経路を固定。推定時間は基準から ' +
+        (stages[0].time_s - result.time_s).toFixed(2) +
+        ' 秒短縮。'
+      : result.candidate_count === 1
+        ? '通過可能な候補は 1 件です。'
+        : result.candidate_count + ' 候補から推定時間が最短の経路を選択'
     : '始点・目標・障害物の配置を確認してください。';
   $('undo').disabled = !historyStack.length;
   $('play').disabled = $('seek').disabled = !result?.time_s;

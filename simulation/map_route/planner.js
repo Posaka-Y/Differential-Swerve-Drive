@@ -262,8 +262,6 @@ const MapRoute = (() => {
   }
 
   function profile(path, options) {
-    const { start, goal, speed, acceleration, lateral, yawRate, motorRpm } = options;
-    const delta = (((((goal[2] - start[2]) % 360) + 540) % 360) - 180) * rad;
     const points = [path[0]];
     for (let i = 1; i < path.length; i++) {
       const len = distance(path[i - 1], path[i]);
@@ -271,6 +269,13 @@ const MapRoute = (() => {
       const n = Math.max(path.length === 2 ? 2 : 1, Math.ceil(len / 0.012));
       for (let j = 1; j <= n; j++) points.push(mix(path[i - 1], path[i], j / n));
     }
+    return timeProfile(points, options);
+  }
+
+  // The comparison passes exactly the same collision-checked vertices to every stage.
+  function timeProfile(points, options) {
+    const { start, goal, speed, acceleration, lateral, yawRate, motorRpm } = options;
+    const delta = (((((goal[2] - start[2]) % 360) + 540) % 360) - 180) * rad;
     const spin = points.length === 1;
     if (spin && !delta) return { distance_m: 0, time_s: 0, samples: [[0, ...start, 0]] };
     if (spin) {
@@ -285,6 +290,7 @@ const MapRoute = (() => {
       k = delta / total;
     const accel = Math.min(acceleration, 3 / Math.max(Math.abs(k), 1e-12));
     const v = new Float64Array(last + 1).fill(Math.min(speed, yawRate / Math.max(Math.abs(k), 1e-12)));
+    const demand = new Float64Array(last);
     const yaw = [start[2] * rad];
     let previous;
     for (let i = 0; i < last; i++) {
@@ -301,6 +307,7 @@ const MapRoute = (() => {
         const [u, w] = i ? previous.wheels[j] : [x, y];
         const steer = Math.atan2(Math.abs(x * w - y * u), Math.abs(x * u + y * w)) / step;
         const rpm = ((Math.hypot(x, y) / (tread * driveRatio) + steer / steerRatio) * 30) / Math.PI;
+        demand[i] = Math.max(demand[i], rpm);
         const cap = motorRpm / Math.max(rpm, 1e-12);
         v[i] = Math.min(v[i], cap);
         v[i + 1] = Math.min(v[i + 1], cap);
@@ -312,6 +319,10 @@ const MapRoute = (() => {
       v[i + 1] = Math.min(v[i + 1], Math.sqrt(v[i] ** 2 + 2 * accel * ds[i]));
     for (let i = last - 1; i >= 0; i--)
       v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * accel * ds[i]));
+    let peakRpm = 0;
+    for (let i = 0; i < last; i++) {
+      peakRpm = Math.max(peakRpm, demand[i] * Math.max(v[i], v[i + 1]));
+    }
     let time = 0;
     const samples = points.map(([x, y], i) => {
       if (i) time += (2 * ds[i - 1]) / (v[i] + v[i - 1]);
@@ -320,6 +331,7 @@ const MapRoute = (() => {
     return {
       distance_m: spin ? 0 : total,
       time_s: time,
+      peak_motor_rpm: peakRpm,
       samples,
       ...(spin ? { spinRates: Array.from(v, (x) => x * k) } : {}),
     };
@@ -396,6 +408,47 @@ const MapRoute = (() => {
     };
   }
 
+  // Alternate one change at a time. Do not change search, clearance or acceleration.
+  function speedStages(base) {
+    if (!base.distance_m) return [base];
+    const points = base.samples.map((row) => row.slice(1, 3));
+    const stages = [base];
+    for (let i = 1; i <= 10; i++) {
+      const options = {
+        ...base.options,
+        speed: base.options.speed + 0.15 * Math.ceil(i / 2),
+        motorRpm: base.options.motorRpm + 20 * Math.floor(i / 2),
+      };
+      const profile = timeProfile(points, options);
+      stages.push({
+        schema: base.schema,
+        map_sha256: base.map_sha256,
+        columns: base.columns,
+        options,
+        margin_m: base.margin_m,
+        fixed_path: {
+          stage: i,
+          base_speed_mps: base.options.speed,
+          base_motor_rpm: base.options.motorRpm,
+        },
+        ...profile,
+      });
+    }
+    return stages;
+  }
+
+  function speedSummary(stages) {
+    return stages.map((stage, i) => ({
+      stage: i,
+      speed_limit_mps: stage.options.speed,
+      rpm_limit: stage.options.motorRpm,
+      peak_speed_mps: stage.samples.reduce((peak, row) => Math.max(peak, row[4]), 0),
+      peak_motor_rpm: stage.peak_motor_rpm ?? 0,
+      time_s: stage.time_s,
+      saved_s: i ? stages[i - 1].time_s - stage.time_s : 0,
+    }));
+  }
+
   function poseAt(result, time) {
     const a = result.samples;
     if (time <= 0) return a[0];
@@ -420,6 +473,6 @@ const MapRoute = (() => {
     }
     return [time, ...[1, 2, 3, 4].map((i) => p[i] + (q[i] - p[i]) * (i === 4 ? t : u))];
   }
-  return { grid, plan, poseAt, defaults, pivots };
+  return { grid, plan, poseAt, speedStages, speedSummary, defaults, pivots };
 })();
 if (typeof module !== 'undefined') module.exports = MapRoute;

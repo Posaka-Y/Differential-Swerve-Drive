@@ -141,3 +141,33 @@ test('fixed map detour respects blocked cell extents after smoothing', () => {
     assert.ok(d >= 0.4 + result.margin_m - 1e-9);
   }
 });
+
+test('speed stages keep the certified path, heading and clearance fixed', () => {
+  const { speedStages, speedSummary } = require('./planner.js');
+  const result = plan(room(), { ...route, goal: [4, 2, 95], obstacles: [[2.45, 2, 0.3]] });
+  const stages = speedStages(result);
+  const rows = speedSummary(stages);
+  assert.equal(stages.length, 11);
+  assert.equal(stages[0], result);
+  const geometry = (p) => p.samples.map((row) => row.slice(1, 4));
+  for (const [i, row] of rows.entries()) {
+    const item = stages[i];
+    assert.deepEqual(geometry(item), geometry(result));
+    assert.equal(item.margin_m, result.margin_m);
+    assert.equal(item.options.acceleration, result.options.acceleration);
+    assert.equal(item.options.lateral, result.options.lateral);
+    assert.ok(row.saved_s >= -1e-10);
+    assert.ok(row.peak_motor_rpm <= row.rpm_limit + 1e-9);
+    assert.ok(row.peak_speed_mps <= row.speed_limit_mps + 1e-9);
+    near(item.samples.at(-1)[4], 0);
+    if (i) {
+      near(row.speed_limit_mps - rows[i - 1].speed_limit_mps, i % 2 ? 0.15 : 0);
+      near(row.rpm_limit - rows[i - 1].rpm_limit, i % 2 ? 0 : 20);
+    }
+  }
+});
+test('no translation means no translational speed sweep', () => {
+  const { speedStages } = require('./planner.js');
+  for (const yaw of [0, 90])
+    assert.equal(speedStages(plan(room(), { ...route, goal: [1, 2, yaw] })).length, 1);
+});

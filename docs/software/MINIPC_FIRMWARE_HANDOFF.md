@@ -1,6 +1,6 @@
 # mini PCへのファーム開発引継ぎ
 
-- 12/13 地図経路は [オフライン手順](../../simulation/map_route/README.md) と [単体HTML](../../output/sim-review/map-route.html) で確認する。JSONは比較専用。実機ランナーには渡さない。ファーム変更なし。
+- 12/13 地図経路は [オフライン手順](../../simulation/map_route/README.md) と [単体HTML](../../output/sim-review/map-route.html) で確認する。JSONは比較専用。速度段階の比較はCLI末尾に `--compare` を追加する。実機ランナーには渡さない。ファーム変更なし。
 
 更新: 2026-11-05。最初にルートAGENTS.md、PROGRESS.md、firmware/PROGRESS.mdを読む。
 
