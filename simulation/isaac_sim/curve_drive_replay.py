@@ -23,10 +23,32 @@ from runlog import decode_rx, decode_tx
 from steer_tune import SteeringControl
 
 
-def load_run(path):
+def first_rest_end(rows):
+    """Replay the observed turnaround, including a run stopped before the return."""
+    steps = [r for r in rows if r.get("event") == "float_step"]
+    if [(s["index"], s["kind"]) for s in steps[:3]] != [
+            (0, "rest"), (1, "trajectory"), (2, "rest")]:
+        raise ValueError("Expected a recorded first trajectory and following rest")
+    ends = [r["t"] for r in rows if r.get("event") == "trajectory_step_end"
+            and r["index"] == 1 and r.get("done")]
+    if len(ends) != 1 or not steps[1]["t"] < ends[0] <= steps[2]["t"]:
+        raise ValueError("First trajectory was not completed")
+    stop = steps[2]
+    limit = steps[3]["t"] if len(steps) > 3 else next(
+        (r["t"] for r in rows if r.get("event") == "manual_end"), -1.)
+    if stop["seconds"] < 3. or limit < stop["t"] + 3.:
+        raise ValueError("Incomplete three-second rest")
+    # Keep the last 50 ms clear of the next step or shutdown.
+    return stop["t"] + 2.95
+
+
+def load_run(path, *, through_first_rest=False):
     rows = [json.loads(line) for line in (path / "manual.jsonl").read_text().splitlines()]
     start, = (row["t"] for row in rows if row.get("event") == "float_step" and row["index"] == 1)
-    end, = (row["t"] for row in rows if row.get("event") == "trajectory_step_end")
+    if through_first_rest:
+        end = first_rest_end(rows)
+    else:
+        end, = (row["t"] for row in rows if row.get("event") == "trajectory_step_end")
     commands, states = [], [[], [], []]
     pending = {}
     for row in rows:
@@ -300,8 +322,10 @@ def main():
                         help="Log passive-wheel tread heights and floor normal forces")
     parser.add_argument("--kit-args", default="", help="Optional Kit startup settings")
     parser.add_argument("--experience", default="", help="Optional Isaac Lab experience file")
+    parser.add_argument("--through-first-rest", action="store_true",
+                        help="Stop after the first trajectory and 2.95 s of its recorded rest")
     args = parser.parse_args()
-    runs = [load_run(path) for path in args.runs]
+    runs = [load_run(path, through_first_rest=args.through_first_rest) for path in args.runs]
     args.output.mkdir(parents=True, exist_ok=False)
     from isaaclab.app import AppLauncher
 
@@ -309,7 +333,8 @@ def main():
                       experience=args.experience).app
     try:
         traces, body, contact, mapping, layers = replay(args, runs)
-        summary = dict(friction=args.friction, field_to_usd_module=[i+1 for i in mapping],
+        summary = dict(friction=args.friction, through_first_rest=args.through_first_rest,
+                       field_to_usd_module=[i+1 for i in mapping],
                        front_wheel_sign=list(args.front_wheel_sign),
                        odom_joint_limit_rpm=7500,
                        usd_sha256=layers, library_sha256=hashlib.sha256(args.library.read_bytes()).hexdigest(), runs=[])

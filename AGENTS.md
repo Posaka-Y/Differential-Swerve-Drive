@@ -4,6 +4,7 @@
 
 ## ファイル管理と作業端末
 
+- 実機の走行ログは[帰着まで1サイクル](docs/testing/ODOMETRY_CLOSED_TRIALS.md)が既定。経路全体を事前確認し、現地Options 1回で始点・中間静止・帰着を同一試験IDに連続収録する。途中の区間ごとに開始判断を求めない。中止・異常時は自動再開しない。
 - 新規作成・更新は `docs/FILE_MANAGEMENT.md` に従う。公開前は `docs/checklists/PUBLIC_RELEASE_CHECKLIST.md` を使用する。
 - ロボット搭載mini PCでの作業では、DualSense入力・GUI・USB CDC・実機ログを扱う端末として認識する。実機状態は引継ぎと読戻しで確認し、Git上のソースだけから書込み済みと推定しない。
 - 個体ログ/設定/原点/Flash退避は `.local/`、一時作業は `tmp/`、新規生成物は `output/`。公開用ソース・正本仕様と混在させない。
