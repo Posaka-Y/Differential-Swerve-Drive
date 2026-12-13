@@ -6,7 +6,7 @@
 .type wave_enter,%function
 .thumb_func
 /* No stack or application globals after crossing this boundary. r0 and r1
- * carry the session and node ID. The worker is a complete SRAM-linked ELF. */
+ * carry the session and node context (F303 tape uses STATE session/seq). */
 wave_enter:
     cpsid i
     ldr r2, =0xe000e010
@@ -17,7 +17,11 @@ wave_enter:
     str r3, [r2]
     ldr r2, =wave_blob
     ldr r3, =wave_blob_end
+#ifdef LED_WAVE_TAPE
+    ldr r4, =0x10000000
+#else
     ldr r4, =0x20000000
+#endif
     mov r5, r4
 1:  ldr r6, [r2], #4
     str r6, [r5], #4

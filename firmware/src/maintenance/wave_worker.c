@@ -2,6 +2,9 @@
  * any erase. Only the existing board-specific installer has Flash access. */
 #include "platform/update_wave.h"
 #include "platform/wave_io.h"
+#ifdef LED_WAVE_TAPE
+#include "platform/wave_tape.h"
+#endif
 #include <string.h>
 #if defined(STM32G474xx)
 #include "platform/drive_update_g474.h"
@@ -36,6 +39,10 @@ _Noreturn void wave_main(uint32_t session, unsigned unit)
     for (volatile uint32_t *p=&_sbss; p<&_ebss; ++p) *p=0;
     wave_io_init();
     if (!session || !SUPPORTED()) wave_reset();
+#ifdef LED_WAVE_TAPE
+    tape_start(unit);
+    unit = 6;
+#endif
     uint32_t last=wave_cycles();
     /* A lost DONE reply may be retried after a 6 s host wait. */
     while (!wave_expired(last,update.done ? 26000 : 5000)) {
@@ -48,6 +55,9 @@ _Noreturn void wave_main(uint32_t session, unsigned unit)
             /* INFO detail 2 distinguishes this worker from resident loader 1. */
             if (!memcmp(request,"INFO",4)) {
                 uint32_t detail = request[8]==1 ? wave_report() : 2;
+#ifdef LED_WAVE_TAPE
+                if (request[8]==2) detail=tape_report();
+#endif
                 memcpy(reply+16,&detail,sizeof(detail));
             }
             if (!reply[12]) last=wave_cycles();

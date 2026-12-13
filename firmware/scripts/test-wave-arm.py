@@ -63,6 +63,11 @@ class Board:
         self.syms = symbols(build/(app+'.elf'))
         self.ram_syms = symbols(build/(name+'_wave.elf'))
         self.rx,self.tx = deque(),[]
+        self.tape = self.ram_syms['wave_main'] >> 16 == 0x1000
+        self.origin = 0x10000000 if self.tape else RAM
+        self.context = 0x00010007 if self.tape else self.node
+        self.frames, self.status, self.tape_busy = [], [], []
+        self.inject_alarm, self.dma_error, self.enabled = False, False, False
         self.cycles,self.busy,self.fault_on,self.error = 0,0,0,0
         self.erased,self.writes,self.lit,self.busy_lit = [],[],set(),set()
         self.ram_active,self.reset,self.waiting = False,False,False
@@ -73,6 +78,9 @@ class Board:
         for address,size in [(FLASH,self.flash_len),(RAM,ram_k*1024),(0x1fff7000,0x9000),
                              (0xe0000000,0x100000),(0x40000000,0x30000),(0x48000000,0x2000)]:
             u.mem_map(address,size)
+        if self.tape:
+            assert self.name=='led' and len(self.worker)<=4096
+            u.mem_map(self.origin,4096)
         # Sentinels include every reserved page and the loader. Start with a valid app.
         u.mem_write(FLASH,b'\xa7'*self.flash_len)
         u.mem_write(self.base,self.app.ljust(self.limit,b'\xff'))
@@ -107,10 +115,10 @@ class Board:
         self.cpu.mem_write(address,struct.pack('<I',value))
 
     def entered(self,u,pc,size,_):
-        assert u.mem_read(RAM,len(self.worker))==self.worker
-        assert self.word(0xe000ed08)==RAM and u.reg_read(UC_ARM_REG_SP)==self.end
+        assert u.mem_read(self.origin,len(self.worker))==self.worker
+        assert self.word(0xe000ed08)==self.origin and u.reg_read(UC_ARM_REG_SP)==self.end
         assert u.reg_read(UC_ARM_REG_PRIMASK)==1 and self.word(0xe000e010)==0
-        assert u.reg_read(UC_ARM_REG_R0)==SESSION and u.reg_read(UC_ARM_REG_R1)==self.node
+        assert u.reg_read(UC_ARM_REG_R0)==SESSION and u.reg_read(UC_ARM_REG_R1)==self.context
         if self.fd:
             assert self.word(0x40006818)&1 and self.word(0x400068d0)==7
         if self.name=='led':
@@ -125,9 +133,12 @@ class Board:
             self.word(addr,self.cycles)
         elif addr==self.rxreg:
             if not self.rx:
+                if self.tape and self.word(self.cr)&3:
+                    self.word(addr,0)
+                    return
                 if self.idle_poll:
                     self.word(addr,0)
-                    self.idle_poll=False
+                    self.idle_poll-=1
                     return
                 self.waiting=True
                 u.emu_stop()
@@ -138,7 +149,7 @@ class Board:
             else:
                 u.mem_write(CAN+0x1b0,self.rx[0])
         elif addr==CAN+8 and not self.fd:
-            self.word(addr,1<<26)
+            self.word(addr,3<<26)
         elif addr==self.sr:
             self.word(addr,(1 if self.name=='led' else 65536) if self.busy else self.error)
             if self.busy:
@@ -161,6 +172,9 @@ class Board:
         self.erased.append((addr,count))
         self.cpu.mem_write(addr,b'\xff'*count)
         self.busy=128
+        if self.inject_alarm and len(self.erased)==1:
+            self.cycles=64000*1005
+            self.rx.append(self.state_frame(56,0x841,255))
         if len(self.erased)==self.fault_on:
             self.error=0x10
 
@@ -173,6 +187,28 @@ class Board:
         elif addr==0x40003000:
             assert self.fd and value==0xaaaa
             self.wdg_feeds+=1
+        elif self.tape and addr==0x40020004:
+            self.word(0x40020000,self.word(0x40020000)&~value)
+        elif self.tape and self.ram_active and addr==0x40000400 and value==129:
+            assert self.enabled and self.word(0x4000040c)==256
+            assert self.word(0x40020030)==0x2191 and self.word(0x40020034)==1792
+            assert self.word(0x40020038)==0x40000434
+            buf=self.word(0x4002003c)
+            assert RAM<=buf<=self.end-1792
+            pulses=bytes(u.mem_read(buf,1792))
+            assert not any(pulses[1536:]) and set(pulses[:1536])<={20,40}
+            assert pulses[12*24:1536]==bytes([20])*(52*24)
+            bits=''.join('1' if t==40 else '0' for t in pulses[:288])
+            rgb=[int(bits[i:i+24],2) for i in range(0,288,24)]
+            assert all(sum(c.to_bytes(3,'big'))<=64 for c in rgb)
+            self.frames.append(rgb)
+            if self.busy: self.tape_busy.append(rgb)
+            self.word(0x40020000,0x800 if self.dma_error else 0x200)
+        elif self.tape and addr==CAN+0x190:
+            assert value==(0x686<<21)|1 and self.word(CAN+0x194)==8
+            self.status.append(struct.unpack('<BBHHBB',u.mem_read(CAN+0x198,8)))
+        elif self.tape and addr==self.gpio and value==128:
+            self.enabled=True
         elif addr==self.gpio and self.ram_active:
             self.word(addr-8,value&0xffff)
             self.port_a=value
@@ -220,7 +256,7 @@ class Board:
 
     def run(self,start=None):
         self.waiting=False
-        self.idle_poll=not self.rx
+        self.idle_poll=(2 if self.tape else 1) if not self.rx else 0
         self.cpu.emu_start((start or self.cpu.reg_read(UC_ARM_REG_PC))|1,FLASH+4,count=50000000)
         assert self.reset or self.waiting or self.cpu.reg_read(UC_ARM_REG_PC)==FLASH+4, hex(self.cpu.reg_read(UC_ARM_REG_PC))
 
@@ -229,9 +265,23 @@ class Board:
         cmd=cmd or request(b'WAVE',payload=UID+b'WAV1')
         u.mem_write(RAM+128,cmd)
         for reg,val in [(UC_ARM_REG_LR,FLASH+5),(UC_ARM_REG_SP,self.end),(UC_ARM_REG_R0,RAM+128),
-                        (UC_ARM_REG_R1,self.uid_addr),(UC_ARM_REG_R2,self.node)]:
+                        (UC_ARM_REG_R1,self.uid_addr),(UC_ARM_REG_R2,self.context)]:
             u.reg_write(reg,val)
         self.run(self.syms['wave_request'])
+
+    def state_frame(self,seq,flags,detail,session=7):
+        return struct.pack('<IIHHHBB',0x606<<21,8,session,seq,flags,62,detail)
+
+    def state(self,ms,seq,flags=0x840,detail=255,session=7):
+        self.cycles=ms*self.mhz*1000
+        self.rx.append(self.state_frame(seq,flags,detail,session))
+        self.run()
+        assert not self.rx
+
+    def draw(self,ms):
+        self.cycles=ms*self.mhz*1000
+        self.run()
+        return self.frames[-1]
 
     def send(self,packet,other=False,corrupt=False):
         node=self.node+int(other)
@@ -276,9 +326,9 @@ class Board:
         self.launch()
         assert self.ram_active and self.waiting
         for tick in (0,8192,16384,24576,32768):
-            self.cycles=tick*32*self.mhz
+            self.cycles=max(self.cycles,tick*32*self.mhz)
             self.run()
-        assert {1,2,4} <= self.lit
+        assert {1,2,4} <= self.lit, self.lit
         assert self.send(request(b'INFO'),other=True) is None
         assert self.send(request(b'INFO',session=SESSION+1)) is None
         if not self.fd: assert self.send(request(b'INFO'),corrupt=True) is None
@@ -296,6 +346,11 @@ class Board:
         assert status==0 and (report&63)==63 and report>>16 and report&0xfc0
         print(self.name, 'GPIO report',hex(report))
         assert self.busy_lit and self.erased[0][0]==self.meta
+        if self.tape:
+            assert self.tape_busy and (report>>12)&15==10
+            telemetry=self.send(request(b'INFO',2))[1]
+            assert telemetry&65535 and telemetry&(1<<29) and not telemetry&(1<<30)
+            assert self.ram_syms['_code_end']<=self.origin+4096
         assert self.writes[-1]==self.meta+(14 if self.name=='led' else 12)
         expected=bytearray(self.original)
         for addr,count in self.erased:
@@ -331,6 +386,55 @@ def failures(build,name):
     print(name, 'timeout, wrong marker, Flash fault OK')
 
 
+def tape_checks(build):
+    b=Board(build,'led')
+    b.launch()
+    assert b.enabled and b.draw(30).count(64)==1
+    b.state(40,2,detail=50)
+    assert b.draw(70)==[64]*6+[0]*6
+    b.state(81,3,detail=100)
+    assert b.draw(116)==[64]*12
+    assert b.status[-1][:5]==(1,13,7,3,9)
+    assert b.send(request(b'INFO',2))[1] & 0x1fff0000 == (1<<28)|(1<<21)
+    b.state(123,3,0x841)
+    b.state(131,4,0x841,session=9)
+    b.state(141,4,detail=101)
+    assert b.draw(172)==[64]*12
+    b.state(185,4,0x844)
+    assert b.draw(315)==[0x400000]*12
+    b.state(325,5,0x850)
+    assert b.draw(361)==[0x251a00]*12
+    b.state(370,6,0x848)
+    assert b.draw(411)==[0x330c00,0]*6
+    b.state(470,7,0x842)
+    assert b.draw(521)==[0x251a00]*12
+    b.state(604,8,0x841)
+    assert b.draw(1001)==[0x400000]*12
+    assert b.status[-1][:5]==(1,12,7,8,11)
+    assert b.draw(1151)==[0]*12
+    b.state(1190,9,0x840)
+    assert b.draw(1220)==[0x400000]*12
+    b=Board(build,'led')
+    b.dma_error=True
+    b.launch()
+    b.draw(61)
+    b.draw(122)
+    assert b.send(request(b'INFO',2))[1] == 1<<30
+    assert b.draw(405)==[0x330c00,0]*6
+    b.state(510,8)
+    assert b.draw(555)==[0,0x330c00]*6
+    b=Board(build,'led')
+    b.launch()
+    b.inject_alarm=True
+    # A fresh sequence shortly before DONE, then an alarm during META erase.
+    b.state(50,2)
+    b.state(420,3)
+    b.state(800,4)
+    assert b.transfer(b.app)==(0,zlib.crc32(b.app))
+    assert [0x400000]*12 in b.tape_busy
+    print('led CCM: 64 slots + reset, blue bar/flow, DMA, STATUS, stale STATE, timeout and ESTOP during erase OK')
+
+
 def main():
     if not __debug__: raise RuntimeError('run without -O')
     parser=argparse.ArgumentParser(description=__doc__)
@@ -338,7 +442,9 @@ def main():
     parser.add_argument('--board',choices=list(TARGET))
     args=parser.parse_args()
     for name in ([args.board] if args.board else TARGET):
-        Board(args.build,name).check()
+        board=Board(args.build,name)
+        board.check()
+        if board.tape: tape_checks(args.build)
         failures(args.build,name)
 
 

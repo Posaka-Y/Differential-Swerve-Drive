@@ -612,3 +612,5 @@ node4の0x6B4は通常OD2購読と先頭0xE0〜E4の更新要求を区別する�
 LED node6は0x6B6要求と0x6D6応答。通常の0x606〜636、状態0x686と版0x6A6から独立。駆動CAN FDは0x410+IDの末尾UPD1と0x5D0+IDの先頭UPA1で区別。各オフセットと分割規則は[wire台帳](schemas/protocol-v2.json)に収録。
 
 2026-12-13。上記のUPD1内でWAVE（UIDとWAV1）を追加。INFOの引数0で常駐ローダー1とRAM処理2を区別し、引数1で基板3灯の観測値を読む。[手順](../../firmware/docs/CAN_UPDATE_WAVE.md)
+
+中央8506565fは既存の0x606（bit6、detail）と0x686（表示13）で駆動・ODOM・LEDの更新をテープに表示する。LED dev7はWAV1のINFO(1)のbits 12〜15が10ならINFO(2)でDMA完了数、各バー長、流光、Flash待ち中の完了観測、エラーを読める。[表示仕様](LED_STATUS_V1.md)

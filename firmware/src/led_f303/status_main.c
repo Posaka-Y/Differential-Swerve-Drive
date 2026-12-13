@@ -27,7 +27,16 @@ int main(void) {
             if (id==0x6b6) {
                 if (odom_fragment(&packet,d,(uint64_t)now*1000U)) {
 #ifdef APP_UPDATE_WAVE
+#ifdef LED_WAVE_TAPE
+                    /* Hand over a fresh, power-off STATE sequence. Never
+                     * enter on an alert or a stale connection. */
+                    if (state.bound && state.fresh && now-state.last_state < 100 &&
+                        (state.flags & 0x83fU) == 0x800U)
+                        wave_request(packet.data,LED_UID,
+                            state.session | ((uint32_t)state.sequence << 16));
+#else
                     wave_request(packet.data,LED_UID,6);
+#endif
 #endif
                     if (update_boot_request(packet.data,LED_UID)) led_reset();
                 }

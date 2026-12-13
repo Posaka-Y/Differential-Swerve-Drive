@@ -1,0 +1,112 @@
+--- a/central_firmware/include/control/led_safety_link.h
++++ b/central_firmware/include/control/led_safety_link.h
+@@ -11,6 +11,8 @@
+     bool battery_low=false, battery_critical=false;
+     bool automatic=false; // Automatic test indication.
+     bool warning=false;   // Automatic test stopped abnormally.
++    bool updating=false;
++    uint8_t update_detail=255;
+     bool power_off=false; // LED v1 dev.4+: OFF command, not contact feedback
+     uint32_t received=0, reconnects=0;
+     void observe(bool loop_ok, bool explicit_arm, bool central_stop=false) {
+@@ -30,7 +32,9 @@
+         if(stage==3 && (!sequence || stateFlags()!=sent_flags || now-last_tx>=50)) {
+             if(sequence==65535){reset(now,600);return false;}
+             f.id=0x606;put16(f.data,uint16_t(nonce));put16(f.data+2,sequence+1);
+-            put16(f.data+4,stateFlags());f.data[6]=battery_level;return true;
++            put16(f.data+4,stateFlags());f.data[6]=battery_level;
++            f.data[7]=updating ? update_detail : 0;
++            return true;
+         }
+         return false;
+     }
+@@ -56,7 +60,7 @@
+     bool waiting=false;
+     uint16_t stateFlags() const {
+         return (estop_latched?1U:0U)|(battery_critical?0x4U:0U)|(warning?0x10U:0U)|
+-               (battery_low?0x20U:0U)|(automatic?0x400U:0U)|(power_off?0x800U:0U);
++               (battery_low?0x20U:0U)|(updating?0x40U:0U)|(automatic?0x400U:0U)|(power_off?0x800U:0U);
+     }
+     void reset(uint32_t now,uint32_t delay) {stage=0;status_seen=false;waiting=true;wait_at=now;wait_ms=delay;++reconnects;}
+     static uint16_t get16(const uint8_t *p){return uint16_t(p[0])|(uint16_t(p[1])<<8);}
+--- a/firmware/include/central_v2_monitor/led_indicator.h
++++ b/firmware/include/central_v2_monitor/led_indicator.h
+@@ -8,6 +8,8 @@
+ extern "C" {
+ #endif
+
++/* Main loop only. Observe an accepted UPD1 transfer, or cancel with node 0. */
++void led_indicator_update(uint32_t now, unsigned node, const uint8_t *packet);
+ /* Receive runs in the J401 IRQ. Mask that IRQ while polling on the main loop. */
+ void led_indicator_receive(uint32_t now, uint16_t id, const uint8_t data[8]);
+ void led_indicator_poll(uint32_t now, bool loop_ok, bool motor_enabled, bool automatic, bool warning, uint8_t battery_level,
+--- a/firmware/src/central_v2_led_indicator.cpp
++++ b/firmware/src/central_v2_led_indicator.cpp
+@@ -1,4 +1,5 @@
+ #include "led_indicator.h"
++#include "update_display.h"
+ #include "control/led_safety_link.h"
+
+ extern "C" {
+@@ -6,7 +7,14 @@
+ }
+
+ static LedSafetyLink link;
++static UpdateDisplay update;
+ static bool initialized;
++
++extern "C" void led_indicator_update(uint32_t now, unsigned node, const uint8_t *packet)
++{
++    if (!node) update.clear();
++    else update.sent(now, node, packet);
++}
+ static bool was_enabled;
+
+ extern "C" void led_indicator_receive(uint32_t now, uint16_t id, const uint8_t data[8])
+@@ -23,6 +31,9 @@
+         initialized = true;
+     }
+     link.observe(loop_ok, motor_enabled && !was_enabled);
++    if (motor_enabled || !loop_ok) update.clear();
++    link.updating = update.active(now);
++    link.update_detail = update.detail;
+     was_enabled = motor_enabled;
+     link.automatic = motor_enabled && automatic;
+     // The existing LED firmware displays WARNING as slow yellow and CRITICAL as fast red.
+--- a/firmware/src/central_v2_monitor.c
++++ b/firmware/src/central_v2_monitor.c
+@@ -386,6 +386,9 @@
+ {
+ #ifdef CENTRAL_V2_RC_BENCH
+     update_node = 0;
++#ifdef CENTRAL_V2_LED_INDICATOR
++    led_indicator_update(0, 0, NULL);
++#endif
+     forward_odom_counts = false;
+     coil_end(COIL_CANCELLED);
+ #endif
+@@ -578,6 +581,9 @@
+             if (clock_millis() - start >= 3U) return false;
+         } while (1);
+     }
++#ifdef CENTRAL_V2_LED_INDICATOR
++    led_indicator_update(clock_millis(), update_node, bytes);
++#endif
+     return true;
+ }
+
+@@ -627,7 +633,13 @@
+         if (high < 0 || low < 0) return false;
+         frame.data[i] = (uint8_t)(high * 16 + low);
+     }
+-    return rc_frame_ok(&frame) && rc_tx(&frame);
++    if (!rc_frame_ok(&frame) || !rc_tx(&frame)) return false;
++#ifdef CENTRAL_V2_LED_INDICATOR
++    if (frame.id >= 0x411 && frame.id <= 0x413 && frame.dlc == 32 &&
++        !(GPIOC->IDR & (1UL << ENABLE_PIN)))
++        led_indicator_update(clock_millis(), frame.id - 0x410, frame.data);
++#endif
++    return true;
+ }
+
+ enum { RC_BATCH_BYTES = 3 * 48 + 24 };

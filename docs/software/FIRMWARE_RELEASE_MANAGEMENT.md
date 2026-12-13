@@ -182,6 +182,6 @@ Sim-to-Realの再現実験にも同じrelease/config IDを付け、物理モデ�
 
 中央V2のa2e11ebdは駆動CAN FDとJ401の保守に対応する。J401では対象ごとに更新モードを分け、32 Bの論理パケットを5フレームへ分割する。[IDと形式](../communication/COMMUNICATION_NAMING_AND_IDS.md#2026-12-13-j401-classic-can-整備用)
 
-### 2026-12-13 基板の3灯を使うCAN更新
+### 2026-12-13 CAN更新の共通表示
 
-LEDはdev6（936c9801）に移行。常駐版はdev5と同じ。初版のclassic-canキットは旧アプリdev5を含み、通常のBOOT配信用。書込みなしの照合に使える。3灯の表示を使う再配信には[WAV1対応ツールと手順](../../firmware/docs/CAN_UPDATE_WAVE.md)を使う。駆動dev17とODOM dev11は候補にとどめ、実機はdev16とdev10を維持する。
+現在は中央8506565f、LED dev7（cbd9aac1）。駆動3基はdev16、ODOMはdev10のまま。機体のテープは全宛先のCAN配信に連動する。LED用の新ツールは現在の版を照合して表示付き更新を自動選択する。mini PCでは `$ROBOT/.local/firmware/can-update-display-20261213/update-display-kit/` を使う。再配布は `output/handoff/can-update-display-20261213.zip`。個体情報は含めない。旧キットに含まれるLEDはdev5なので日常更新には使わない。[照合、書込みなしの確認、配信と復旧](../../firmware/docs/CAN_UPDATE_WAVE.md)

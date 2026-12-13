@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """J401 LED F303K8. Read identity by default. Use --install-from or --install-uid for transfer."""
+import json
 import struct
 import time
 
-from drive_can_update import RUN_RETRY_S
+from drive_can_update import ROOT, RUN_RETRY_S
 from odom_can_update import ClassicUpdater, OdomBus, classic_cli, load_classic_release
 
 PROFILE = 'led-f303k8-v1-page4'
@@ -54,6 +55,25 @@ class LedBus(OdomBus):
 
 class LedUpdater(ClassicUpdater):
     unit = 6
+
+    def select_mode(self, release, event):
+        """Choose from the running build. An update image cannot supply its own worker."""
+        deadline = time.monotonic()+2
+        decoder = self.bus.decoder
+        while not decoder.healthy() and time.monotonic() < deadline:
+            self.receive()
+        self.wave = False
+        if decoder.healthy():
+            # Verify the catalog entry and image before assuming it implements WAV1.
+            for folder in [release, *sorted((ROOT/'firmware/releases').glob('led-can-*'))]:
+                manifest = json.loads((folder/'manifest.json').read_text())
+                if manifest.get('embedded_build_tag') == f'{decoder.tag:08x}':
+                    _, _, tag = load_release(folder)
+                    self.wave = tag == decoder.tag and manifest.get('cmake', {}).get('APP_UPDATE_WAVE') == 'ON'
+                    break
+        elif decoder.tag or (self.bus.status or {}).get('led_fresh'):
+            raise RuntimeError('LED application seen without healthy power-off status')
+        event('selected_mode', running_tag=f'{decoder.tag:08x}', wave=self.wave)
 
     def identity(self, event):
         end = time.monotonic()+4

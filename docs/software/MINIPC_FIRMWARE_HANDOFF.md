@@ -270,6 +270,6 @@ CANソフト診断終了後の最新: Teensyはbattery-monitor dev.4/build7e7bbf
 
 中央V2 a2e11ebdからF405 dev10（5da344d6、config5）とLED dev5（79f7e366、profile 2）を更新できる。mini PCの `$ROBOT/.local/firmware/classic-can-20261213/classic-can-kit/` または `output/handoff/classic-can-20261213.zip` を使う。展開直下で `sha256sum -c SHA256SUMS` を確認。個体記録は非公開で、配備先の隣の `records/` から参照。旧配置の汎用SWD書込みを避ける。[初回導入・更新・復旧](../../firmware/docs/CLASSIC_CAN_MAINTENANCE.md)
 
-### 2026-12-13 基板の3灯を使うCAN更新
+### 2026-12-13 CAN更新の共通表示
 
-LEDはdev6（936c9801）に移行。常駐版はdev5と同じ。初版のclassic-canキットは旧アプリdev5を含み、通常のBOOT配信用。書込みなしの照合に使える。3灯の表示を使う再配信には[WAV1対応ツールと手順](../../firmware/docs/CAN_UPDATE_WAVE.md)を使う。駆動dev17とODOM dev11は候補にとどめ、実機はdev16とdev10を維持する。
+現在は中央8506565f、LED dev7（cbd9aac1）。駆動3基はdev16、ODOMはdev10のまま。機体のテープは全宛先のCAN配信に連動する。LED用の新ツールは現在の版を照合して表示付き更新を自動選択する。mini PCでは `$ROBOT/.local/firmware/can-update-display-20261213/update-display-kit/` を使う。再配布は `output/handoff/can-update-display-20261213.zip`。個体情報は含めない。旧キットに含まれるLEDはdev5なので日常更新には使わない。[照合、書込みなしの確認、配信と復旧](../../firmware/docs/CAN_UPDATE_WAVE.md)

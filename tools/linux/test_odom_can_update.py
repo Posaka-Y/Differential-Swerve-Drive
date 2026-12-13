@@ -196,7 +196,37 @@ class LedTests(TransportTests, unittest.TestCase):
         self.assertFalse(peer.images)
         self.assertEqual(peer.count, 500)
 
+    def test_select_worker_from_running_version(self):
+        peer = LedPeer(self.lib)
+        updater = led.LedUpdater(peer)
+        peer.decoder = led.LedDecoder()
+        target = host.ROOT/'firmware/releases/led-can-tape-dev7'
+        for running, incoming, expected in [(LED_REL, target, False), (target, LED_REL, True),
+                                             (target, target, True)]:
+            _, _, tag = led.load_release(running)
+            peer.decoder.feed(0x6a6, struct.pack('<I4B', tag, 0,1,0,2),0)
+            for seq in (1,2):
+                peer.decoder.feed(0x686, struct.pack('<BBHHBB',1,15,7,seq,9,0),0)
+            updater.select_mode(incoming, lambda phase, **fields: None)
+            self.assertEqual(updater.wave, expected)
+            self.assertEqual(peer.count, 0)
+
+    def test_automatic_mode_will_not_mask_alerts(self):
+        peer = LedPeer(self.lib)
+        peer.decoder = led.LedDecoder()
+        with patch.dict(peer.status, led_fresh=1, led_display=12), \
+             patch('drive_can_update.time.monotonic', side_effect=count(0, .1).__next__), \
+             self.assertRaisesRegex(RuntimeError, 'without healthy power-off'):
+            led.LedUpdater(peer).select_mode(LED_REL, lambda *a, **kw: None)
+        self.assertEqual(peer.count, 0)
+
     def test_wave_requires_uid_and_detail_two(self):
+        self.run_wave_exchange(False)
+
+    def test_wave_tape_telemetry(self):
+        self.run_wave_exchange(True)
+
+    def run_wave_exchange(self, tape):
         _,image,tag = led.load_release(LED_REL)
         peer = LedPeer(self.lib)
         peer.tag = tag
@@ -211,7 +241,10 @@ class LedTests(TransportTests, unittest.TestCase):
             elif packet[:4]==b'INFO':
                 if state:
                     self.assertEqual(packet[4:8],state[0])
-                    detail = 0x1fff if packet[8] else 2
+                    replies = {0: 2, 1: 0xafff if tape else 0x1fff}
+                    if tape:
+                        replies[2] = 0x3fff0061
+                    detail = replies[packet[8]]
                     peer.frames.append(b'UPA1'+state[0]+b'INFO'+struct.pack('<II',0,detail)+UID)
             else:
                 self.assertTrue(state)
@@ -221,9 +254,14 @@ class LedTests(TransportTests, unittest.TestCase):
         events=[]
         peer.command = receive
         with patch('drive_can_update.time.monotonic', side_effect=count(10, .0005).__next__):
-            updater.install(6,UID,image,tag,lambda phase,**fields:events.append(phase))
+            updater.install(6,UID,image,tag,lambda phase,**fields:events.append((phase,fields)))
         self.assertEqual(peer.images,[image])
-        self.assertEqual(events,['identified','wave_worker','transferred','flash_verified','wave_pins','application_hello'])
+        self.assertEqual([phase for phase,_ in events],
+                         ['identified','wave_worker','transferred','flash_verified','wave_pins']
+                         + (['wave_tape'] if tape else []) + ['application_hello'])
+        if tape:
+            self.assertEqual(dict(events)['wave_tape'], dict(unit=6, completed=97, flow=True,
+                             bar_lengths=list(range(1,13)), busy=True, dma_error=False))
 
     def test_led_heartbeat(self):
         d = led.LedDecoder()

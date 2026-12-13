@@ -31,7 +31,7 @@ void wave_request(const uint8_t packet[32], const uint8_t uid[12], unsigned unit
     FDCAN1->TXBCR = 7;
 #elif defined(LED_CAN_MAINTENANCE)
     /* PA7 disables the tape buffer. Stop TIM3 and DMA1 channel 3 before
-     * reusing the application's waveform buffers. Only PA2/3/5 animate. */
+     * reusing the application's buffers. The tape worker owns its own DMA. */
     REG(0x48000018U) = 1U << 23;
     REG(0x4000040cU) = 0;
     REG(0x40000400U) = 0;

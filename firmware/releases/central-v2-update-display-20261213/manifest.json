@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v2-update-display-20261213",
+  "role": "central",
+  "hardware_profile": "central-v2-g474re",
+  "build_id": "8506565f4ef74977145d35af113cd5d085d0ed8442d938767bbb0a406eed0dfb",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "purpose": "bench",
+  "protocol": "J401 Classic CAN maintenance v1 + led-bench/1 UPDATING",
+  "base_commit": "d32fbddd0ac200bd5a70031e0191b45dbedbc27f",
+  "patches": [
+    "firmware/central_odom_relay/baseline.patch",
+    "firmware/central_odom_relay/relay.patch",
+    "firmware/central_odom_relay/led.patch",
+    "firmware/central_odom_relay/indicator.patch"
+  ],
+  "previous_release": "central-v2-classic-relay-20261213",
+  "artifacts": {
+    "artifacts/central_v2_monitor.bin": {
+      "bytes": 33276,
+      "sha256": "8506565f4ef74977145d35af113cd5d085d0ed8442d938767bbb0a406eed0dfb"
+    }
+  },
+  "state": "deployed: J301/J401 update display, full DFU readback and return to idle confirmed",
+  "validation": {
+    "offline_update_display": true,
+    "hardware_write": true,
+    "full_flash_verified": true,
+    "motor_power": false,
+    "motion_test": false,
+    "power_cut_test": false,
+    "program_pages": 17,
+    "dfu_leave_exit": 74,
+    "cdc_reconnected": true,
+    "indicator_info_nodes": [
+      1,
+      2,
+      3,
+      4,
+      6
+    ],
+    "indicator_hardware_write_nodes": [
+      6
+    ],
+    "battery_ports_ok": [
+      "J511",
+      "J512"
+    ],
+    "read_only_check": {
+      "pose": 350,
+      "imu": 175,
+      "encoder_counts": 175,
+      "sequence_gaps": 0,
+      "dropped": 0,
+      "overrun_events": 0
+    }
+  },
+  "overlay_files": [
+    "firmware/central_odom_relay/update_display.h"
+  ],
+  "build_command": "bash firmware/central_odom_relay/build.sh <dependencies> --indicator"
+}

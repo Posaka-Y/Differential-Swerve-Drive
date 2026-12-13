@@ -664,7 +664,11 @@ if(LED_CAN_MAINTENANCE)
     if(APP_UPDATE_WAVE)
         string(REPLACE "dev.5;" "dev.6-wave.1;" LED_INPUT "${LED_INPUT};${WAVE_INPUT}")
     endif()
-    foreach(input ${LED_COMMON} ${LED_APP} src/led_f303/boot.c include/platform/led_update.h
+    if(LED_WAVE_TAPE)
+        string(REPLACE "dev.6-wave.1;" "dev.7-tape.1;" LED_INPUT "${LED_INPUT};-Oz;-fno-tree-loop-distribute-patterns")
+        set(LED_TAPE_INPUTS src/platform/wave_tape.c include/platform/wave_tape.h linker/LED_TAPE_WORKER.ld)
+    endif()
+    foreach(input ${LED_TAPE_INPUTS} ${LED_COMMON} ${LED_APP} src/led_f303/boot.c include/platform/led_update.h
             include/platform/odom_update.h include/platform/led_f303.h include/protocol/drive_update.h
             include/led_status.h linker/STM32F303K8_CAN.ld)
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${input}")
@@ -693,4 +697,8 @@ if(LED_CAN_MAINTENANCE)
         target_link_libraries(${name}.elf PRIVATE c gcc)
         add_custom_command(TARGET ${name}.elf POST_BUILD COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:${name}.elf> ${name}.bin)
     endforeach()
+endif()
+
+if(LED_WAVE_TAPE)
+    target_compile_options(led_can_f303.elf PRIVATE -Oz -fno-tree-loop-distribute-patterns)
 endif()

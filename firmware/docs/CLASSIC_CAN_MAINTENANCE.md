@@ -2,6 +2,8 @@
 
 2026-12-13、動力24 Vを物理切断した整備試験。走行ランナーと他のシリアル利用を止める。センサーCANはJ401、Classic 1 Mbps。中央USBは1台に限定。ローダー導入済みならUSB配信だけを使う。共通イメージ・UID照合・CRCは信頼した整備バス向けで、署名認証や耐ロールバックは含まない。
 
+**現在の配布先**　12/13後半に中央8506565fとLED dev7（cbd9aac1）へ移行した。下記dev5とa2e11ebdは初回導入時の版。日常のLED配信は[共通表示対応キットと手順](CAN_UPDATE_WAVE.md)を使用する。
+
 ## ODOM F405RG
 
 旧版は台帳dev8より新しい12/2配備のdev9（6cdf7b4e、03a71f0）。その自動再送と購読期限処理を継承。dev10はconfig5、アプリ5da344d6。更新・再起動で姿勢・カウント・バイアス推定などのRAM状態は初期化される。測定は再初期化後の新しい起動世代で開始する。実機は導入済み。
@@ -49,7 +51,7 @@ J401の0x6B4にUPD1、0x6D4にUPA1。各32 BにCRC32下位24 bitをリトルエ�
 ```bash
 ROBOT="$HOME/Desktop/Differential-Swerve-Drive"
 PY="$ROBOT/.venv/bin/python"
-REL=firmware/releases/led-can-dev5
+REL=firmware/releases/led-can-tape-dev7
 (cd "$REL" && sha256sum -c SHA256SUMS)
 "$PY" tools/linux/led_can_update.py "$REL" --robot-root "$ROBOT" --motor-power-off
 # 書込み時だけ、初回ローダー導入の個体記録を指定する

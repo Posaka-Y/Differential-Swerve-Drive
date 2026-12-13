@@ -39,5 +39,6 @@
     "motor_power": false,
     "visual_test": false,
     "power_cut_test": false
-  }
+  },
+  "source_commit": "1982f348e18c55970061c62fbeb03221162e0efd"
 }

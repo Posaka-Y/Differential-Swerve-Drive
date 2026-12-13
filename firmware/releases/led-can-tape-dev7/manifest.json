@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "release_id": "led-can-tape-dev7",
+  "role": "led",
+  "hardware_profile": "led-f303k8-v1-page4",
+  "purpose": "bench",
+  "state": "deployed: two CCM updates with tape DMA, all twelve progress steps, CRC and display 15 verified",
+  "build_id": "cbd9aac17fc9811bed5cb8ba0cae26813a4f73bab7d1293551e109f05ad5df37",
+  "embedded_build_tag": "cbd9aac1",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "cmake": {
+    "LED_CAN_MAINTENANCE": "ON",
+    "APP_UPDATE_WAVE": "ON",
+    "LED_WAVE_TAPE": "ON"
+  },
+  "firmware_version": "0.1.0-dev.7-tape.1",
+  "protocol": "UPD1/UPA1 v1 + WAV1 + LED STATUS 13",
+  "resident_loader_from": "led-can-dev5",
+  "application_only": true,
+  "ram_worker": {
+    "bytes": 3168,
+    "sha256": "f12ad2f50c924d9efea21f8dc286d84eb8259d15427b91a454bb941600f07c1b",
+    "ccm_base": "0x10000000",
+    "system_sram_bytes": 10096,
+    "stack_budget_bytes": 2192
+  },
+  "artifacts": {
+    "artifacts/led_boot_f303.bin": {
+      "bytes": 3300,
+      "sha256": "9c69867a977f07d3af89719753da616c67a06b4bce5a16f8d771ac7abf6351c4"
+    },
+    "artifacts/led_can_f303.bin": {
+      "bytes": 8024,
+      "sha256": "0a1bbef78be1d4e3db972cecbb2cf95c1c8028351ac6f0c3b75a434efd208279"
+    }
+  },
+  "validation": {
+    "arm_emulation": true,
+    "hardware_write": true,
+    "motor_power": false,
+    "visual_test": false,
+    "power_cut_test": false,
+    "full_flash_verified": false,
+    "visual_scope": "no separate optical measurement during self-write",
+    "application_crc32": "686010e8",
+    "profile": 2,
+    "wave_updates": 2,
+    "auto_wave": true,
+    "display_after": 15,
+    "dma_completions": [
+      97,
+      115
+    ],
+    "flash_wait_dma_observed": true,
+    "bar_lengths": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+    ],
+    "dma_errors": 0,
+    "busy_gpio_changes": [
+      485,
+      482
+    ],
+    "data_retries": [
+      4,
+      17
+    ],
+    "motion_test": false,
+    "estop_during_erase": "ARM emulation only"
+  },
+  "config_version": 2
+}

@@ -147,7 +147,17 @@ class Maintenance:
                 event('wave_pins', unit=unit, high=pins&7, low=(pins>>3)&7,
                       busy_high=(pins>>6)&7, busy_low=(pins>>9)&7, busy_changes=pins>>16)
             except TimeoutError:
+                pins = 0
                 event('wave_pins_missing', unit=unit)
+            if unit == 6 and (pins >> 12) & 15 == 10:
+                try:
+                    tape = self.exchange(unit, uid, session, b'INFO', arg=2)
+                    event('wave_tape', unit=unit, completed=tape & 65535,
+                          bar_lengths=[n for n in range(1, 13) if tape & (1 << (15 + n))],
+                          flow=bool(tape & (1 << 28)), busy=bool(tape & (1 << 29)),
+                          dma_error=bool(tape & (1 << 30)))
+                except TimeoutError:
+                    event('wave_tape_missing', unit=unit)
         self.run_application(unit, uid, session, len(image), tag, old_boot, event)
 
     def run_application(self, unit, uid, session, size, tag, old_boot, event):

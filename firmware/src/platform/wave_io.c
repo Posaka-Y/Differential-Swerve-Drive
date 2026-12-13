@@ -2,6 +2,9 @@
  * No HAL callbacks, interrupt handlers, DMA or Flash-resident tables needed. */
 #include "platform/update_wave.h"
 #include "platform/wave_io.h"
+#ifdef LED_WAVE_TAPE
+#include "platform/wave_tape.h"
+#endif
 
 #define REG(a) (*(volatile uint32_t *)(a))
 #define DWT REG(0xe0001004U)
@@ -60,7 +63,14 @@ bool wave_expired(uint32_t start, unsigned ms)
 /* Observe the actual GPIO input registers before the next PWM write. This
  * checks pin activity without a probe. It cannot measure emitted light. */
 static uint32_t observed, previous_busy;
-uint32_t wave_report(void) { return observed; }
+uint32_t wave_report(void)
+{
+#ifdef LED_WAVE_TAPE
+    return observed | (0xaU << 12); /* INFO(2) is available */
+#else
+    return observed;
+#endif
+}
 
 static void animate(bool flash_busy)
 {
@@ -84,11 +94,37 @@ static void animate(bool flash_busy)
     lamps(update_wave_mask(DWT / (32U * MHZ)));
 }
 
-void wave_busy(void) { animate(true); }
+#if !defined(STM32G474xx)
+#define CAN 0x40006400U
+#endif
+
+#ifdef LED_WAVE_TAPE
+/* Continue handling STATE even inside a blocking page erase/program.
+ * Never consume update fragments here: only the main loop may do that. */
+static bool take_state(void)
+{
+    if (!(REG(CAN+12)&3U) || REG(CAN+0x1b0)!=(0x606U<<21)) return false;
+    if ((REG(CAN+0x1b4)&15U)==8) tape_state(REG(CAN+0x1b8),REG(CAN+0x1bc));
+    REG(CAN+12)=32;
+    return true;
+}
+#endif
+
+void wave_busy(void)
+{
+    animate(true);
+#ifdef LED_WAVE_TAPE
+    (void)take_state();
+    tape_poll(true);
+#endif
+}
 
 uint32_t wave_service(void)
 {
     animate(false);
+#ifdef LED_WAVE_TAPE
+    tape_poll(false);
+#endif
 #ifdef STM32G474xx
     /* The drive's existing IWDG remains live. Never feed from an unbounded
      * flash-busy wait, or if the cycle counter stops. */
@@ -119,11 +155,13 @@ void wave_reply(unsigned unit, uint8_t reply[35])
 }
 #else
 #include "platform/odom_update.h"
-#define CAN 0x40006400U
 static odom_packet_t packet;
 
 bool wave_read(unsigned unit, uint8_t request[32])
 {
+#ifdef LED_WAVE_TAPE
+    if (take_state()) return false;
+#endif
     if (!(REG(CAN+12)&3U)) return false;
     uint32_t id=REG(CAN+0x1b0), dlc=REG(CAN+0x1b4)&15U;
     uint32_t frame[2]={REG(CAN+0x1b8),REG(CAN+0x1bc)};

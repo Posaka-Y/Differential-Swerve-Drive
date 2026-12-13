@@ -13,10 +13,10 @@
       ]
     },
     "central": {
-      "release_id": "central-v2-classic-relay-20261213",
-      "manifest": "central-v2-classic-relay-20261213/manifest.json",
-      "build_id": "a2e11ebdce673c84c7c0ca9b97abc10519466eeca22a6c9b4c6d08d634ad940d",
-      "state": "deployed: J401 ODOM and LED relay, full DFU readback and motor-off dry runs"
+      "release_id": "central-v2-update-display-20261213",
+      "manifest": "central-v2-update-display-20261213/manifest.json",
+      "build_id": "8506565f4ef74977145d35af113cd5d085d0ed8442d938767bbb0a406eed0dfb",
+      "state": "deployed: J301/J401 update display, full DFU readback and return to idle confirmed"
     },
     "odometry": {
       "release_id": "odom-can-dev10",
@@ -25,12 +25,12 @@
       "state": "deployed: boot 114, config5, two CAN updates with full readback and identity"
     },
     "led": {
-      "release_id": "led-can-wave-dev6",
-      "manifest": "led-can-wave-dev6/manifest.json",
-      "build_id": "936c980185c72f425ee31339f4f0efa037f2150afc8a2243a91c03f0030eeb26",
-      "state": "deployed: two application-only WAV1 updates and power-off status on LED, resident loader unchanged"
+      "release_id": "led-can-tape-dev7",
+      "manifest": "led-can-tape-dev7/manifest.json",
+      "build_id": "cbd9aac17fc9811bed5cb8ba0cae26813a4f73bab7d1293551e109f05ad5df37",
+      "state": "deployed: two CCM updates with tape DMA, all twelve progress steps, CRC and display 15 verified"
     }
   },
-  "updated_utc": "2026-12-13T07:04:29.517216+00:00",
+  "updated_utc": "2026-12-13T07:24:43.838466+00:00",
   "scope": "Latest recorded images; inspect validation/purpose before use. No automatic flash."
 }
