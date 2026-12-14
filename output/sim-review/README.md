@@ -4,6 +4,7 @@
 
 | 資料 | 内容 |
 |---|---|
+| [8の字の右回転差](nightly/2026-12-14/yaw.html) | 12/14、駆動 cbc11e52、実機指令5走。発進5〜7.5秒の[輪速・舵角と車体運動の照合](nightly/2026-12-14/yaw.md)。 |
 | [12/14夜間シムの結果](nightly/2026-12-14/index.html) | 駆動 cbc11e52、1 ms、735試行。[2.0 m/sの追従差](nightly/2026-12-14/cross20.html)と[照合結果](nightly/2026-12-14/results.json)。独立8の字で再現未達、候補比較は保留。 |
 | [12/14夜間シムの予備試験](field-night-20261214/README.md) | 上半身なし、駆動 cbc11e52、実機の記録指令6走×6条件、1 ms刻み。[各輪の方向差と方位RMS](field-night-20261214/direction.html)。8の字5走は同定から除外。 |
 | [外枠の固定地図と1サイクルの実機ログ](outer-frame-20261213/README.md) | 12/13、上半身なし。外周正逆2周、[低速4区間](outer-frame-20261213/frame-cycle.png)、3.85 m後退300〜600 rpm、旧8の字3走、[交差直線1.7 / 2.0 m/s](outer-frame-20261213/crossing.html)。駆動 cbc11e52、摩擦0.45で9走を直接再生。 |
