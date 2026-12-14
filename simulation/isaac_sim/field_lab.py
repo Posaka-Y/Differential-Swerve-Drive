@@ -172,6 +172,26 @@ def relative_trace(a):
     return a
 
 
+def apply_load_case(robot, load):
+    """Rigid chassis uncertainty. Scale inertia at the COM, then shift it in body XY."""
+    from pxr import Gf, UsdGeom, UsdPhysics
+
+    scale, dx, dy = load["mass_scale"], load["dx_mm"], load["dy_mm"]
+    if not (0.90 <= scale <= 1.10 and math.hypot(dx, dy) <= 20):
+        raise ValueError("outside the chassis sensitivity study")
+    base = robot.GetStage().GetPrimAtPath(robot.GetPath().AppendPath("Geometry/base_link"))
+    chassis = base.GetChild("tn__139_")
+    body = UsdPhysics.MassAPI(chassis)
+    if not body or not math.isclose(body.GetMassAttr().Get(), 9.984311, abs_tol=1e-5):
+        raise ValueError("unexpected chassis mass")
+    local, _ = UsdGeom.XformCache().ComputeRelativeTransform(chassis, base)
+    # CAD -Y is forward and +X is left. A COM displacement is a vector, not a point.
+    shift = local.GetInverse().TransformDir(Gf.Vec3d(dy / 1000, -dx / 1000, 0))
+    body.GetMassAttr().Set(body.GetMassAttr().Get() * scale)
+    body.GetDiagonalInertiaAttr().Set(body.GetDiagonalInertiaAttr().Get() * scale)
+    body.GetCenterOfMassAttr().Set(body.GetCenterOfMassAttr().Get() + Gf.Vec3f(shift))
+
+
 def run(job, root):
     import omni.physics.tensors
     import torch
@@ -206,6 +226,8 @@ def run(job, root):
         robot = sim.stage.GetPrimAtPath(f"/World/envs/env_{i:05d}/Robot")
         if rig in ("chassis", "rollers"):
             ChassisOnly().configure(robot)
+        if "chassis_load" in lane:
+            apply_load_case(robot, lane["chassis_load"])
         if omniwheel:
             data = prepare_contacts(sim.stage, robot)
             if i == 0:
@@ -286,6 +308,8 @@ def run(job, root):
     load = slip = np.zeros((count, 3))
     efforts = np.zeros(tuple(pos.shape), dtype=np.float32)
     info = {"geometry": geom[mapping].tolist(), "mass_kg": float(art.get_masses()[0].sum()), "order": order}
+    if any("chassis_load" in lane for lane in lanes):
+        info["lane_mass_kg"] = art.get_masses().sum(1).cpu().numpy()[np.argsort(order)].tolist()
     failed = np.zeros(count, dtype=bool)
     print("Ready", rig, count, info, flush=True)
     with ExitStack() as stack:

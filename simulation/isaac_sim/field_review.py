@@ -23,6 +23,8 @@ LABELS = {
     "controllers": "制御比較",
     "preparing": "入力確認",
     "complete": "集計終了",
+    "search": "制御候補の探索",
+    "confirmation": "別条件で比較",
     "diagnosis": "追加診断",
 }
 INSTRUCTIONS = (
@@ -31,6 +33,16 @@ INSTRUCTIONS = (
     "学習は直進・横移動・旋回、8の字5走は独立検証。追加同定は採用候補に繰り上げない。"
     "座標は前がX正、左がY正、左回転が正。速度はF405、床位置は静止LiDARを使う。"
     "実機の横ずれの再現と原点への復帰精度を分ける。精度改善や実機への採用は断定しない。"
+)
+
+
+CONTROL_INSTRUCTIONS = (
+    "2 m/sの8の字で制御設定を比較したシム内の試験。設定別の整定・両直線速度・帰着・"
+    "全条件成立の件数、直線出口の先行、横ずれ、停止後の移動、ステアの振れを日本語で簡潔に示す。"
+    "validationは同一条件・物理レーンでの未使用条件の比較。繰り返しは独立実走ではない。"
+    "途中停止、時間切れ、未観測を区別する。共通の到達例がないとき帰着差の改善を主張しない。"
+    "単独の物理モデルは実機の帰着を再現できていない。モデル別の成績で物理条件を選別せず、"
+    "実機で反証できる1変更と評価方法を提案する。実機採用や自動実行を決定しない。"
 )
 
 
@@ -55,6 +67,15 @@ def evidence(state):
         "triggers",
         "error",
         "latest",
+        "profile",
+        "panels",
+        "screen_best",
+        "baseline",
+        "aa_reference",
+        "plateau_groups",
+        "review_candidates",
+        "controllers",
+        "incomplete_panel",
     )
     data = {key: state[key] for key in keys if key in state}
     if state.get("comparisons"):
@@ -75,7 +96,8 @@ def request(key, model, snapshot, reasons):
     if not key:
         return result | {"api": "missing_key"}
     diagnostic = model == DIAGNOSTIC_MODEL
-    instruction = INSTRUCTIONS + (
+    context = CONTROL_INSTRUCTIONS if snapshot.get("profile") == "control_screen" else INSTRUCTIONS
+    instruction = context + (
         "頭打ちか再現失敗の根拠を調べ、構造・範囲・実測不足を切り分ける。"
         if diagnostic
         else "計画の進捗、比較数、最大の課題を3点以内でまとめる。"
@@ -195,6 +217,79 @@ def render(out, state, journal, diagnoses, cutoff):
     for i, v in enumerate(state.get("comparisons", [])):
         body.append(f"制御比較 {i + 1}　共有完走{len(v['common'])}走。共通完走なしの場合は順位を付けない。")
         body.append(json.dumps(v, ensure_ascii=False))
+    write_report(out, state, journal, diagnoses, title, body)
+
+
+def control_report(out, state, journal, diagnoses, cutoff):
+    out.mkdir(exist_ok=True, parents=True)
+    title = "2 m/sの8の字　制御設定の比較"
+    phase = LABELS.get(state.get("phase"), "準備")
+    status = "未完了" if cutoff and state["status"] != "completed" else state["status"]
+    body = [
+        f"{phase}　{status}　{state.get('completed_runs', 0)}走、探索{state.get('completed_trials', 0)}候補。",
+        "上半身なし、駆動 cbc11e52、1 ms刻み。物理条件を共通にして制御設定を比較。実機の帰着精度は未検証。",
+        "両直線で物理真値とF405の100 ms速度ピークが各2 m/s以上、整定、静止後の真値30 mm・2°以内を全て満たす走行を数える。",
+    ]
+    if state.get("error"):
+        body.append("実行エラー　" + state["error"])
+    best = state.get("screen_best")
+    if best:
+        body.extend(
+            [
+                "## 探索中の最小損失",
+                f"t{best['number']}　{best['score']['loss']:.3f}　"
+                + json.dumps(best["gains"], ensure_ascii=False),
+            ]
+        )
+    body.extend(
+        [
+            "## 未使用条件での再比較",
+            (
+                f"完了した比較は{state.get('panels', 0)}組。各組は6条件の正逆鏡像を全設定でレーンを入れ替えて測定。"
+                "途中の組は判定に含めない。"
+            ),
+        ]
+    )
+    for name, item in state.get("validation", {}).items():
+        a, delta = item["score"], item["vs_base"]
+        body.append(f"{name}　" + json.dumps(state["controllers"][name], ensure_ascii=False))
+        body.append(
+            f"全{a['runs']}走中、途中停止{a['hard_stops']}、整定時間切れ{a['timeouts']}、整定{a['settled']}、"
+            f"両直線速度達成{a['both_fast']}、帰着範囲内{a['returned']}、全条件成立{a['success']}。"
+        )
+        for k, label in (
+            ("truth_end_mm", "帰着差 mm"),
+            ("rest_shift_mm", "停止後の移動 mm"),
+            ("truth_cross_rms_mm", "経路横ずれRMS mm"),
+            ("steer_hp_deg", "舵角の高周波成分 °"),
+            ("peak_rpm", "実測輪速ピーク rpm"),
+            ("f405_slower_peak_mps", "両直線ピークの小さい方 m/s"),
+        ):
+            if k in a:
+                v = a[k]
+                body.append(f"- {label}　{v['n']}走の中央値 {v['median']:.3f}、最悪値 {v['worst']:.3f}")
+        if name != "base":
+            entry = delta["truth_approach_mm"]
+            body.append(
+                f"共に終端到達 {delta['both_finished']}件、途中停止を回避 {delta['avoided_stops']}件、"
+                f"新たな途中停止 {delta['new_stops']}件。"
+            )
+            if entry["n"]:
+                body.append(
+                    f"1本目の出口手前での先行量差（候補−現行）　{entry['n']}組の中央値 {entry['median']:+.1f} mm。"
+                )
+    names = state.get("review_candidates", [])
+    body.extend(
+        [
+            "## 実機比較に向けた判断",
+            "検討対象　" + ", ".join(names) if names else "候補の推奨は保留。",
+            "シムの候補を実機には自動反映しない。現行と同じ経路で、追従と停止後のLiDAR帰着差を別に照合する。",
+        ]
+    )
+    write_report(out, state, journal, diagnoses, title, body)
+
+
+def write_report(out, state, journal, diagnoses, title, body):
     body.extend(
         [
             "",
@@ -213,7 +308,11 @@ def render(out, state, journal, diagnoses, cutoff):
             "",
             "## 照合条件",
             "入力契約のSHA-256　" + state.get("contract", "未確定"),
-            "検証モデルのSHA-256　" + state.get("frozen_model_sha256", "未確定"),
+            (
+                "比較設定のSHA-256　" + state.get("shortlist_sha256", "未確定")
+                if state.get("profile") == "control_screen"
+                else "検証モデルのSHA-256　" + state.get("frozen_model_sha256", "未確定")
+            ),
         ]
     )
     atomic(out / "evidence.md", "# " + title + "\n\n" + "\n\n".join(body) + "\n")
@@ -277,11 +376,18 @@ def review(folder, *, cutoff=False):
         if match and folder.parent.resolve() == CATALOG.parents[1] / "tmp":
             day = datetime.strptime(match[1], "%Y%m%d").date().isoformat()
             out = CATALOG / "nightly" / day
-            render(out, state, history, diagnoses, cutoff)
+            screen = state.get("profile") == "control_screen"
+            reporter = control_report if screen else render
+            reporter(out, state, history, diagnoses, cutoff)
             line = (
                 f"- [{day} 実機ログとシムの照合](nightly/{day}/index.html)・"
                 f"[採点詳細](nightly/{day}/evidence.md)　駆動 cbc11e52、測定輪3本、8の字5走。"
             )
+            if screen:
+                line = (
+                    f"- [{day} 2 m/sの8の字・制御比較](nightly/{day}/index.html)・"
+                    f"[採点詳細](nightly/{day}/evidence.md)　駆動 cbc11e52、未使用の外乱と鏡像で再比較。"
+                )
             index = CATALOG / "README.md"
             if line not in index.read_text():
                 with index.open("a") as stream:

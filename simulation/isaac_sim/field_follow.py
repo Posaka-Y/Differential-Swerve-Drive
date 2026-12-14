@@ -3,6 +3,7 @@
 import ctypes as ct
 import json
 import math
+from collections import deque
 
 import numpy as np
 from curve_validation import ARMS, f405_pose
@@ -66,6 +67,7 @@ class Host:
                 twist = f.update(t, pose)
             except TrajectoryStop as exc:
                 error = str(exc)
+                self.status["guard_phase"] = float(f._phase_s)
             else:
                 self.ref.append([t, f._phase_s])
                 if f.done:
@@ -101,8 +103,6 @@ class FeedbackRun:
         self.delays = np.array([row["params"]["delay_ms"] for row in lanes])
         self.commands = np.zeros((frames + 1 + int(max(self.delays)), count, 3, 4), dtype=np.float32)
         self.commands[:, :, :, 0] = FRONT
-        self.estimate = None
-        self.last_state = None
         bridges = {}
         for i, lane in enumerate(lanes):
             name = lane["name"]
@@ -110,7 +110,15 @@ class FeedbackRun:
             if lib not in bridges:
                 bridges[lib] = Bridge(PACKAGE / lib)
             spec = json.loads((root / (name + ".json")).read_text())
+            if "tune" in lane:
+                from control_cases import controller_spec
+
+                if name not in ("cross17", "cross20") or lane["arm"] != "current":
+                    raise ValueError("controller screen requires a reference crossing plan")
+                spec = controller_spec(spec, lane["tune"], lane["mirrored"])
             self.hosts.append(Host(stack, spec, lane["arm"], bridges[lib]))
+            if "tune" in lane:
+                self.hosts[-1].status["arm"] = lane["setting"]
             if "period_ms" in lane:
                 clock = np.arange(0, frames + 30, lane["period_ms"])
             else:
@@ -123,17 +131,23 @@ class FeedbackRun:
             for prev, now, nxt in zip([-14] + ticks, ticks, ticks[1:]):
                 self.ticks.setdefault(now, []).append((i, (now - prev) * 0.001, nxt - now))
         self.status = [h.status for h in self.hosts]
+        # Simulate stale-but-valid samples separately from the command delay.
+        self.pose_lag = [lane.get("pose_lag_ms", 0) for lane in lanes]
+        self.wheel_lag = [lane.get("wheel_lag_ms", 0) for lane in lanes]
+        if not set(self.pose_lag) <= {0, 10, 20} or not set(self.wheel_lag) <= {0, 20}:
+            raise ValueError("observation lag must be a supported sensor period multiple")
+        self.pose_history = deque(maxlen=3)
+        self.wheel_history = deque(maxlen=2)
 
     def step(self, tick, target, odom, feedback):
         if tick % 10 == 0:
-            self.estimate = odom.pose.copy()
-            self.speed = odom.speeds_mps()
+            self.pose_history.appendleft((odom.pose.copy(), odom.speeds_mps()))
         if tick % 20 == 0:
-            self.last_state = feedback.copy()
+            self.wheel_history.appendleft(feedback.copy())
         for i, dt, steps in self.ticks.get(tick, []):
-            q = self.hosts[i].update(
-                tick * 0.001, dt, self.estimate[i], self.speed[i], self.last_state[i], odom.fault[i]
-            )
+            estimate, speed = self.pose_history[min(self.pose_lag[i] // 10, len(self.pose_history) - 1)]
+            state = self.wheel_history[min(self.wheel_lag[i] // 20, len(self.wheel_history) - 1)]
+            q = self.hosts[i].update(tick * 0.001, dt, estimate[i], speed[i], state[i], odom.fault[i])
             begin = tick + self.delays[i]
             seg = self.commands[begin : begin + steps, i]
             elapsed = np.arange(len(seg))[:, None] * 0.001

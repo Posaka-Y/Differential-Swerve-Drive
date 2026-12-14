@@ -173,7 +173,7 @@ class LoopStore:
             date = "-".join(match.groups())
             pdca = read(path / "pdca.json", {}) if manifest is not None else {}
             diagnosis = read(path / "fixed-diagnostic.json", {})
-            if alignment:
+            if alignment or (manifest or {}).get("search_engine") == "robust":
                 records = read(path / "field-diagnostic.json", [])
                 diagnosis = records[-1] if records else {}
             report = self.root / "output/sim-review/nightly" / date
@@ -427,6 +427,8 @@ class LoopStore:
             fact.update(refit=False, ready=queued)
             if alignment:
                 fact["schedule"] += " · Field alignment · cbc11e52"
+            elif chosen and plan.get("search_engine") == "robust":
+                fact["schedule"] += " · Robust control · 2 m/s"
         return {"task": task.id, "title": task.title, "enabled": task.enabled, "metric": task.metric,
                 "verdict": verdict(fact), "nights": entries, "series": series, "model": model,
                 "comparison": {"errors": errors, **self.traces(recent)}, "candidate": candidate, "field": fields,

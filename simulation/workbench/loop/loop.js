@@ -98,6 +98,7 @@ function lastNight() {
   const label = nightLabels[last.pdca.status || last.summary.status] || "Recorded";
   const fixed = last.summary.profile === "f405_validation";
   const alignment = last.manifest.task_id === "field_alignment";
+  const robust = last.manifest.search_engine === "robust";
   const diagnosis = last.diagnostic_api || (last.summary.status === "completed"
     ? "no diagnostic recorded" : "checked after the final batch");
   const comparison = fixed ? Object.entries(last.summary.comparison || {}).map(([route, group]) => [
@@ -110,7 +111,11 @@ function lastNight() {
   const reports = Object.entries(last.reports).map(([name,url])=>`<a href="${escape(url)}">${({"index.html":"Morning report","evidence.md":"Evidence","drift.json":"Drift data"})[name]}</a>`);
   return `<p><strong>${escape(last.date)}</strong> · ${label}${last.legacy ? " · Legacy run" : ""}</p>
   ${last.reviews?.total ? `<p>Review API · ${last.reviews.ok}/${last.reviews.total} successful · latest ${escape(last.reviews.latest)}</p>` : '<p>Review API · no review recorded</p>'}
-  ${fixed || alignment ? `<p>Astra · ${escape(diagnosis)}</p>` : ""}
+  ${fixed || alignment || robust ? `<p>Astra · ${escape(diagnosis)}</p>` : ""}
+  ${robust ? `<p>2 m/s control comparison · ${escape(last.summary.phase || "preparing")} · ${escape(last.summary.completed_trials || 0)} trials</p>
+    <p>${escape(last.summary.panels || 0)} complete validation panels. Simulation only.</p>
+    ${Object.keys(last.summary.validation || {}).length ? table(["Setting", "Runs", "Settled", "2 m/s both", "Returned", "All met"],
+      Object.entries(last.summary.validation).map(([name,entry])=>[name,entry.score.runs,entry.score.settled,entry.score.both_fast,entry.score.returned,entry.score.success])) : ""}` : ""}
   ${alignment ? `<p>Field alignment · ${escape(last.summary.phase || "preparing")} · ${escape(last.summary.completed_trials || 0)} trials</p>
     <p>${last.summary.gate?.passed ? "Reproduction checks passed. Simulation only." :
       last.summary.gate ? "Reproduction checks failed. Candidate comparison on hold." :
@@ -288,6 +293,7 @@ function nightTab() {
   const current = data.model.status === "resolved";
   const useCurrent = plan.model_ver && plan.model_ver !== "nominal";
   return `<div class="stack"><h1>Night</h1>${panel("Tonight", `<form id="night-form">
+    ${curve && plan.search_engine==="robust" ? `<p><strong>2 m/s control comparison</strong><br>Optuna screens controller settings on the Dec 13 chassis. Paired validation includes mirrored routes, grip, load and delays. No hardware changes.</p>` : ""}
     ${curve && data.field_alignment ? `<p><strong>${escape(plan.field_alignment_on)} · Field alignment</strong><br>
     Use the Dec 13 chassis logs, drive cbc11e52 and Optuna for this night. Sol 6.2 reviews progress and Astra 6.3 diagnoses failures.
     The regular settings below resume the following night.</p>
@@ -300,7 +306,7 @@ function nightTab() {
     </div>
     <label class="skip"><input name="skip" type="checkbox"${plan.enabled && plan.task_id===task ? "" : " checked"}> Skip tonight</label>
     <details class="form-details"><summary>Details</summary>
-      <div class="form-grid"><label><span>Search engine</span><select name="search_engine"><option value="optuna">Optuna</option>${curve ? `<option value="fixed"${plan.search_engine==="fixed"?" selected":""}>F405 · Current / #176 / #177</option>` : `<option value="llm"${plan.search_engine==="llm"?" selected":""}>LLM</option>`}</select></label>
+      <div class="form-grid"><label><span>Search engine</span><select name="search_engine"><option value="optuna">Optuna</option>${curve ? `<option value="robust"${plan.search_engine==="robust"?" selected":""}>2 m/s · Robust control</option><option value="fixed"${plan.search_engine==="fixed"?" selected":""}>F405 · Current / #176 / #177</option>` : `<option value="llm"${plan.search_engine==="llm"?" selected":""}>LLM</option>`}</select></label>
       <label><span>Firmware version</span><input name="fw_ver" maxlength="120" value="${escape(plan.fw_ver)}"></label></div></details>
     <div class="row"><button type="submit" class="button primary">Save plan</button>
     <p id="night-status" role="status" class="muted">${data.next_freeze ? "Applies from next freeze" : ""}</p></div>
@@ -400,7 +406,7 @@ content.addEventListener("submit",async event=>{
   button.disabled = true;
   try {
     const {next_freeze} = await api("/api/night-plan",{
-      ...(form.has("alignment") ? {field_alignment_on:data.plan.field_alignment_on} : {}),
+      ...(form.has("alignment") && form.get("search_engine")==="fixed" ? {field_alignment_on:data.plan.field_alignment_on} : {}),
       schema_version:1, task_id:form.get("task_id"), model_ver:form.get("model_ver"),
       duration_minutes:Math.round(Number(form.get("budget"))*60), enabled:!form.has("skip"),
       search_engine:form.get("search_engine"), fw_ver:form.get("fw_ver").trim() || null

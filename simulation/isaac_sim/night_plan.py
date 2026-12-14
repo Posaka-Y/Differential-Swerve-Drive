@@ -33,11 +33,15 @@ def validate_plan(fields):
     plan = {**DEFAULT_PLAN, **fields}
     if (type(plan["schema_version"]) is not int or plan["schema_version"] != 1
             or type(plan["enabled"]) is not bool or plan["task_id"] not in TASKS
-            or plan["search_engine"] not in ("optuna", "llm", "fixed")
+            or plan["search_engine"] not in ("optuna", "llm", "fixed", "robust")
             or type(plan["duration_minutes"]) is not int or not 1 <= plan["duration_minutes"] <= 360
             or any(value is not None and (not isinstance(value, str) or not value.strip())
                    for value in (plan["model_ver"], plan["fw_ver"]))):
         raise ValueError("Invalid task, version or budget in night-plan.json")
+    if plan["search_engine"] == "robust" and (
+            plan["task_id"] != "curve_tracking" or plan["follow_up_tasks"] or
+            plan["fw_ver"] not in (None, "cbc11e52") or plan["model_ver"] not in (None, "nominal")):
+        raise ValueError("robust requires the cbc11e52 curve controller experiment alone")
     if plan["search_engine"] == "fixed" and (plan["task_id"] != "curve_tracking" or plan["follow_up_tasks"]):
         raise ValueError("fixed requires curve_tracking without follow_up_tasks")
     if ("model_profile" in plan) != (plan["model_ver"] == "current"):

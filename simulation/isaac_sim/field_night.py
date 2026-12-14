@@ -71,8 +71,8 @@ def read(p):
     return json.loads(p.read_text())
 
 
-def verify_config(folder, folders, manifest, smoke):
-    """Freeze inputs including the exact executable code and raw log hashes, without uploading them."""
+def verified_sources():
+    """Validate the common Lab rig and identify sources used by a batch."""
     verify_libraries()
     files = [
         HERE / (name + ".py")
@@ -105,6 +105,12 @@ def verify_config(folder, folders, manifest, smoke):
     model = read(HERE / "curve_validation_model.json")["usd_sha256"]
     if any(digest(DEFAULT_ASSET.parent / p) != h for p, h in model.items()):
         raise ValueError("USD model differs from the pinned geometry")
+    return files, model
+
+
+def verify_config(folder, folders, manifest, smoke):
+    """Freeze inputs including the exact executable code and raw log hashes, without uploading them."""
+    files, model = verified_sources()
     contract = {
         "schema": 1,
         "smoke": smoke,
@@ -300,7 +306,7 @@ class Campaign:
         )
         if self.state["smoke"] != smoke:
             raise ValueError("smoke and full experiment must be separate")
-        date = manifest.get("field_alignment_on", "").replace("-", "")
+        date = datetime.fromisoformat(manifest["deadline"]).strftime("%Y%m%d")
         self.trigger_service = not smoke and out == REPO / "tmp" / f"straight-f405-lab-{date}-night"
 
     def publish(self, phase, *, review=False):
@@ -337,7 +343,22 @@ class Campaign:
         if until - time.time() < seconds + 40 + (15 if closed else 0):
             raise BudgetReached(label)
 
+    def score_lane(self, lane, trace, invalid, stop):
+        r = self.runs[lane["name"]]
+        outcome = score(r, trace, invalid=invalid, closed=stop)
+        if stop is not None:
+            if outcome["valid"] and not stop.get("rest_fault"):
+                outcome["tracking"] = paired_tracking(r, trace, stop)
+            stop.pop("phase", None)
+        if self.smoke:
+            outcome["full"] = False
+        return outcome
+
+    summarize = staticmethod(compact)
+
     def batch(self, label, lanes, until, rig="rollers", closed=False, duration=None):
+        if any("tune" in lane for lane in lanes) and self.state["profile"] != "control_screen":
+            raise ValueError("tuning is isolated from the field reproduction campaign")
         if any(lane.get("arm", "current") != "current" for lane in lanes):
             if not self.state.get("gate", {}).get("passed") or self.smoke:
                 raise ValueError("controller comparison before reproduction")
@@ -400,21 +421,14 @@ class Campaign:
             rows = []
             for i, (lane, a) in enumerate(zip(lanes, traces, strict=True)):
                 stop = meta["closed"][i] if closed else None
-                r = self.runs[lane["name"]]
-                outcome = score(r, a, invalid=meta["failed"][i], closed=stop)
-                if stop is not None:
-                    if outcome["valid"] and not stop.get("rest_fault"):
-                        outcome["tracking"] = paired_tracking(r, a, stop)
-                    stop.pop("phase", None)
-                if self.smoke:
-                    outcome["full"] = False
-                rows.append(outcome)
+                rows.append(self.score_lane(lane, a, meta["failed"][i], stop))
             result = {
                 "rows": rows,
                 "resources": resources,
                 "wall_s": elapsed,
                 "trace_sha256": digest(trace),
                 "mass_kg": meta["mass_kg"],
+                "lane_mass_kg": meta.get("lane_mass_kg"),
                 "geometry": meta["geometry"],
                 "order": meta["order"],
             }
@@ -426,7 +440,9 @@ class Campaign:
             self.state["batches"].append(label)
         self.state.pop("active_batch", None)
         print(f"{label} saved {len(lanes)} lanes in {result['wall_s']:.1f}s", flush=True)
-        self.state["latest"] = dict(batch=label, wall_s=round(result["wall_s"], 1), **compact(result["rows"]))
+        self.state["latest"] = dict(
+            batch=label, wall_s=round(result["wall_s"], 1), **self.summarize(result["rows"])
+        )
         self.publish(self.state["phase"])
         return result["rows"]
 

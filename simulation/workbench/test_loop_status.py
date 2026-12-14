@@ -15,6 +15,21 @@ class LoopStatusTest(unittest.TestCase):
                               [[0, 1, 2, 3]], [[4, 5, 6, 7]]]}]}})
         self.assertEqual(value["sim"][0]["points"], [[1, 2, 3]])
         self.assertEqual([segment["terminal"] for segment in value["real"]], [False, True])
+    def test_robust_curve_plan_and_result(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            loop = LoopStore(root / "store", root)
+            plan = dict(task_id="curve_tracking", search_engine="robust", fw_ver="cbc11e52")
+            loop.save_plan(plan)
+            folder = root/"tmp/straight-f405-lab-20261215-night"
+            folder.mkdir(parents=True)
+            (folder/"run-manifest.json").write_text(json.dumps(plan))
+            (folder/"field-diagnostic.json").write_text('[{"api":"ok"}]')
+            status = loop.overview(get_task("curve_tracking"))
+            self.assertIn("2 m/s",status["verdict"]["subline"])
+            self.assertEqual(status["nights"][0]["diagnostic_api"],"ok")
+            self.assertFalse(status["field_alignment"])
+
     def test_alignment_is_shown_on_the_reserved_night_only(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)

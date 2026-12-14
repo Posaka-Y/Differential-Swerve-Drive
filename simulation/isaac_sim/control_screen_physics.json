@@ -1,0 +1,18 @@
+{
+  "friction": 0.5,
+  "torque_scale": 1.1,
+  "wheel_armature": 0.00145,
+  "steer_armature": 0.0039,
+  "drag_nm": 0.025,
+  "lag_ms": 2,
+  "delay_ms": 14,
+  "roller_mu": 0.5750000000000001,
+  "lateral_mu": 0.035,
+  "bearing_nm": 0.0024000000000000002,
+  "spring_scale": 1.35,
+  "suspension_damping": 6.0,
+  "radius_m": 0.0336,
+  "toe1": 1.7000000000000002,
+  "toe2": 1.0,
+  "toe3": 3.7
+}

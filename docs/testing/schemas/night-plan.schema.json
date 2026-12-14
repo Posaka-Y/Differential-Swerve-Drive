@@ -9,7 +9,7 @@
     "task_id": {"enum": ["straight_course", "high_rpm_f405", "curve_tracking"], "default": "straight_course"},
     "field_alignment_on": {"type": "string", "format": "date", "description": "JST midnight date of a single field replay and identification night"},
     "duration_minutes": {"type": "integer", "minimum": 1, "maximum": 360, "default": 360},
-    "search_engine": {"enum": ["optuna", "llm", "fixed"], "default": "optuna"},
+    "search_engine": {"enum": ["optuna", "llm", "fixed", "robust"], "default": "optuna"},
     "follow_up_tasks": {
       "type": "array",
       "uniqueItems": true,
@@ -30,6 +30,12 @@
     }
   },
   "allOf": [
+    {
+      "if": {"required": ["search_engine"], "properties": {"search_engine": {"const": "robust"}}},
+      "then": {"required": ["task_id"], "properties": {"task_id": {"const": "curve_tracking"},
+                "follow_up_tasks": {"maxItems": 0}, "fw_ver": {"enum": [null, "cbc11e52"]},
+                "model_ver": {"enum": [null, "nominal"]}}}
+    },
     {
       "if": {"required": ["field_alignment_on"]},
       "then": {"required": ["task_id", "search_engine"], "properties": {"task_id": {"const": "curve_tracking"}, "search_engine": {"const": "fixed"}}}
