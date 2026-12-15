@@ -122,3 +122,37 @@ class UpperTests(TransportTests, unittest.TestCase):
         self.assertEqual(tool.read_dm(1, 8), (0x11, 1))
         with self.assertRaises(ValueError):
             tool.read_dm(1, 9)
+
+    @patch("upper_can_update.event")
+    @patch("upper_can_update.time.sleep")
+    @patch("upper_can_update.time.monotonic", side_effect=[0, 0, 0.4, 1.1])
+    def test_watch_skips_old_and_decodes_fresh(self, clock, sleep, log):
+        tool = host.Upper(None, UID)
+        tool.identify = Mock(side_effect=[1000, 1300, 1600])
+        stale = (0x11, 2, 42, bytes(8))
+        fresh = (0x201, 400, 1200, bytes.fromhex("0101ffff00050000"))
+        tool.status = Mock(
+            side_effect=[([stale, fresh], 0, 0, 0), ([stale, (0x201, 700, 1500, fresh[3])], 0, 0, 0)]
+        )
+        tool.query = Mock(side_effect=AssertionError("unexpected extra query"))
+        self.assertEqual(tool.watch(1, 42), {0x201})
+        log.assert_any_call(
+            "progress",
+            id="0x201",
+            added=300,
+            last_ms=1500,
+            mean_hz=1000.0,
+            c610_candidate=1,
+            angle=257,
+            rpm=-1,
+            current_raw=5,
+        )
+
+    @patch("upper_can_update.event")
+    def test_watch_rejects_reset_or_overrun(self, log):
+        for ms, esr, lost in [(501, 0, 1), (501, 4, 0), (3, 0, 0)]:
+            tool = host.Upper(None, UID)
+            tool.identify = Mock(side_effect=[500, ms])
+            tool.status = Mock(return_value=([], 0, esr, lost))
+            with self.assertRaises(RuntimeError):
+                tool.watch(1, 42)

@@ -214,6 +214,49 @@ class Upper(Maintenance):
         )
         return frames, read_failed, motor_esr, motor_lost
 
+    def watch(self, seconds, tag):
+        """Compare counter and MCU time across snapshots. No J401 data requests."""
+        if not 1 <= seconds <= 300:
+            raise ValueError("expected a monitoring duration of 1..300 seconds")
+        start = previous_ms = self.identify(tag)
+        until = time.monotonic() + seconds
+        previous = {}
+        observed = set()
+        while time.monotonic() < until:
+            frames, _, esr, overrun = self.status()
+            ms = self.identify(tag)
+            if ms <= previous_ms or esr & 7 or overrun:
+                raise RuntimeError("monitor restart, stale sample or motor CAN error")
+            previous_ms = ms
+            for ident, count, stamp, data in frames:
+                old = previous.get(ident)
+                previous[ident] = (count, stamp)
+                if not old or count <= old[0] or stamp <= old[1]:
+                    continue
+                if stamp < start or stamp > ms:
+                    raise RuntimeError("unexpected slot timestamp")
+                observed.add(ident)
+                details = {}
+                if 0x201 <= ident <= 0x208 and len(data) == 8:
+                    angle, rpm, current = struct.unpack_from(">Hhh", data)
+                    if angle < 8192:
+                        details.update(
+                            c610_candidate=ident - 0x200, angle=angle, rpm=rpm, current_raw=current
+                        )
+                event(
+                    "progress",
+                    id=hex(ident),
+                    added=count - old[0],
+                    last_ms=stamp,
+                    mean_hz=round(1000 * (count - old[0]) / (stamp - old[1]), 1)
+                    if old[1] >= start
+                    else None,
+                    **details,
+                )
+            time.sleep(0.05)
+        event("observed", ids=[hex(i) for i in sorted(observed)], elapsed_ms=previous_ms - start)
+        return observed
+
     def read_dm(self, node, reg):
         if node not in range(1, 16) or reg not in (7, 8):
             raise ValueError("expected a single DM node and ID register")
@@ -257,6 +300,9 @@ def main():
     mode.add_argument("--install", action="store_true")
     mode.add_argument("--dm-read", type=int, choices=range(1, 16))
     mode.add_argument("--limits", action="store_true")
+    mode.add_argument(
+        "--watch", type=int, metavar="SECONDS", help="observe J401 changes without sending on J401"
+    )
     args = p.parse_args()
     if args.install and not args.motor_power_off:
         p.error("confirm 24 V physically disabled before --install")
@@ -274,7 +320,9 @@ def main():
         if args.install:
             tool.install(5, uid, app, tag, event)
         event("identity", tag=f"{tag:08x}", ms=tool.identify(tag))
-        if args.dm_read:
+        if args.watch is not None:
+            tool.watch(args.watch, tag)
+        elif args.dm_read:
             tool.read_dm(args.dm_read, 7)
             tool.read_dm(args.dm_read, 8)
         elif args.limits:
