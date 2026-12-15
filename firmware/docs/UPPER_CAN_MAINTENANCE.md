@@ -2,7 +2,7 @@
 
 2026-12-15に実機へ導入した [upper-can-dev1](../releases/upper-can-dev1/manifest.json) は診断専用。上半身のアクチュエーターを制御しない。
 
-**動力試験は中断中。** 上半身の装着後、24 V給電時に入力2系統の電圧低下・過大な電流表示と、Z軸24 Vコネクタ付近の発熱を記録した。短絡の申告あり。逆接、発熱源、ドライバーの故障範囲は未確定。点検が済むまで再通電しない。[経過と測定条件](../PROGRESS.md#2026-12-15-上半身f405のcan更新と動力試験中断)
+**機体の大元の電源による動力試験は中断中。** 上半身の装着後、24 V給電時に入力2系統の電圧低下・過大な電流表示と、Z軸24 Vコネクタ付近の発熱を記録した。大元の電源バスで逆接と現地申告。発熱源とドライバーの故障範囲は未確定。点検が済むまで同経路を再通電しない。[経過と測定条件](../PROGRESS.md#2026-12-15-上半身f405のcan更新と動力試験中断)
 
 ## 診断範囲
 
@@ -66,11 +66,24 @@ F405RGのsector 3（0x0800C000）に長さ、CRC32、有効印DSDUPR01。sector 
 
 DMRDは標準0x7FF・読出しのみ。受理とモーターの返信は別。ホストは受信数の増加、時刻、ID、レジスター、値を照合してから結果を返す。初期IDが同じ2台の分離識別、ID変更・保存はこの診断版の対象外。[DM-S3519-1EC説明書](https://github.com/dmBots/DM-S3519-1EC/tree/372bd0b5c4db577c7766c8c0ba1b7d371a9cac85/manual)の4、16〜18、21ページも参照。
 
+### モーターID割当の注意
+
+2026-12-15の外部給電でC610の0x201と、ID 1のDMの0x000が同数増えた。F405からモーターへデータを送らず、最終値は各82,701フレーム。[DM-S3519-1EC説明書](https://github.com/dmBots/DM-S3519-1EC/tree/372bd0b5c4db577c7766c8c0ba1b7d371a9cac85/manual) 7〜9ページでは、受信IDの下位8 bitが一致するとフィードバックし、速度モード宛先は0x200＋ID。C610のフィードバックIDと重なる。C610が1ならDMの受信ID 1を同一バスで運用する案は撤回。DMの返信先だけを変えてもこの重なりは消えない。フレーム長や運転モードは異なり、動作指令が実行されたことを示す観測ではない。
+
+## ZだけのID設定用アプリ
+
+`upper_z_setup_f405.elf` は通常ビルドから除外した一時アプリ。常駐ローダーと監視版へのID書込み機能の追加はない。F405のアプリ入替中は機体の動力と外部のモーター電源の両方を切る。中央リレーを使わず、発熱部を除外した独立・電流制限付き電源で、設定対象のDM 1台に限定する。物理的に同一IDのDMを複数つなぐとソフトから台数を判定できない。
+
+- ビルドタグ `47ccad43`。J301の既存UID照合に加え、payload末尾の `Z012` を要求。通常時は自発送信せず、PING、STAT、SLOT、DIAGとBOOTに対応。監視版のDMRDや運動制御は含まない。
+- `ZCHK` は引数 `0x00120002` に限定し、旧ID 1・返信ID 0と、ID 2への読出しが無応答であることを検査する。正常な場合だけ照合値を返す。C610の静止時の標準フレーム（0x201〜208、8 B、角度8192未満、±5 rpm以内）をDMの返信数から除く。1秒以上前のID 0の履歴は新規の応答と区別する。未知の送信元、直近のDM通信、エラー時は設定を進めない。
+- `ZSET` は2秒以内に照合値が一致し、検査後の予期しない受信がない場合に1回だけ実行する。旧値を再確認し、返信IDを18、受信IDを2に限定して変更。両レジスターを再読出しし、一致したときだけ保存を1回要求。保存は全パラメーターに作用する。保存応答と両項目を確認する。失敗時に再送しない。書込みの途中で止まった場合は一部だけ変わった可能性がある。
+- `ZREP` で結果を照会する。応答5語は結果、段階、送信試行数、フラグ、ESR。段階12が完了。フラグbit0/1は各書込み応答、bit2は保存応答。別途、外部電源を切って通常版に戻し、再給電後に読出し直して永続化を判定する。個体ログはGit外へ置く。
+
 ## オフライン検証
 
 ```bash
 cmake -S firmware -B firmware/build/upper-can -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi-gcc.cmake -DUPPER_CAN_MAINTENANCE=ON -DODOM_CAN_MAINTENANCE=ON
-cmake --build firmware/build/upper-can --target upper_boot_f405.elf upper_monitor_f405.elf odom_can_f405.elf
+cmake --build firmware/build/upper-can --target upper_boot_f405.elf upper_monitor_f405.elf upper_z_setup_f405.elf odom_can_f405.elf
 python3 firmware/scripts/test-upper-arm.py firmware/build/upper-can
 PYTHONPATH=tools/linux python3 -m unittest test_upper_can_update test_odom_can_update test_drive_can_update test_drive_can_recovery
 ```

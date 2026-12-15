@@ -97,6 +97,16 @@ class Board:
         elif a == DWT:
             self.cycles = (self.cycles + self.now_step * 48) & 0xFFFFFFFF
             self.put(a, self.cycles)
+            if (
+                getattr(self, "c610", False)
+                and self.cycles >= self.next_c610
+                and not self.get(C2 + 12) & 3
+            ):
+                self.next_c610 = self.cycles + 48000
+                self.u.mem_write(
+                    C2 + 0x1B0, struct.pack("<II8s", 0x201 << 21, 8, bytes.fromhex("1000000000010000"))
+                )
+                self.put(C2 + 12, 1)
         elif a in (C1 + 4, C2 + 4):
             self.put(a, self.get(a - 4) & 1)
         elif a in (C1 + 8, C2 + 8):
@@ -139,6 +149,10 @@ class Board:
                 assert v >> 21 == 0x6D5 and len(data) == 8
                 self.tx.append(data)
             else:
+                if hasattr(self, "dm"):
+                    assert v >> 21 == 0x7FF
+                    self.dm(data)
+                    return
                 assert v >> 21 == 0x7FF and len(data) == 4
                 assert data[1:3] == b"\0\x33" and data[3] in (7, 8) and 1 <= data[0] <= 15
                 self.motor.append(data)
@@ -254,3 +268,119 @@ assert not b.reset
 b.issue(b"BOOT")
 assert b.reset
 print("PASS app boot, PING, GPIO, J401 RX, only requested DM read, reset to loader")
+
+
+def test_z_setup():
+    setup = (build / "upper_z_setup_f405.bin").read_bytes()
+    z_tag = int((build / "upper_z_build_id.txt").read_text()[:8], 16)
+    meta = struct.pack("<II8s", len(setup), zlib.crc32(setup), b"DSDUPR01")
+    trial = flash[:0xC000] + meta.ljust(0x4000, b"\xff") + setup.ljust(65536, b"\xff") + flash[0x20000:]
+    for case in (
+        "normal",
+        "c610",
+        "moving",
+        "unknown",
+        "boot_announcement",
+        "recent_frame",
+        "no_echo",
+        "collision",
+        "absent",
+        "wrong_master",
+        "wrong_target",
+        "late",
+        "reject",
+        "no_save_ack",
+        "wrong_token",
+    ):
+        z = Board(trial)
+        z.advance(850)
+        assert z.issue(b"PING")[0] == z_tag and not z.motor
+        cfg = {7: 5 if case == "wrong_master" else 0, 8: 1}
+        stored = []
+
+        def dm(data, z=z, case=case, cfg=cfg, stored=stored):
+            address, _, op, reg = data[:4]
+            z.motor.append(data)
+            if case == "absent" or (cfg[8] != address and case != "collision"):
+                return
+            if op == 0x55:
+                assert data in (bytes.fromhex("0100550712000000"), bytes.fromhex("0100550802000000"))
+                if case != "reject":
+                    cfg[reg] = data[4]
+                if case == "no_echo":
+                    return
+            if op == 0xAA:
+                assert data == bytes.fromhex("0200aa01") and cfg == {7: 18, 8: 2} and not stored
+                stored.append(cfg.copy())
+                if case == "no_save_ack":
+                    return
+                payload = data
+            else:
+                assert op in (0x33, 0x55) and reg in (7, 8)
+                payload = struct.pack("<BBBBI", cfg[8], 0, 0x33, reg, cfg[reg])
+            z.u.mem_write(C2 + 0x1B0, struct.pack("<II8s", cfg[7] << 21, len(payload), payload))
+            z.put(C2 + 12, 1)
+
+        z.dm = dm
+        key = UID + b"Z012"
+        assert z.issue(b"ZREP", body=key)[:4] == (0, 0, 0, 0) and not z.motor
+        assert z.issue(b"ZCHK", 0x120002, body=UID) is None and not z.motor
+        if case == "wrong_target":
+            assert z.issue(b"ZCHK", 0x120002, body=bytes(12) + b"Z012") is None and not z.motor
+            continue
+        if case == "c610":
+            z.c610 = True
+            z.next_c610 = 0
+            z.advance(25)
+        if case in ("moving", "unknown"):
+            z.u.mem_write(
+                C2 + 0x1B0,
+                struct.pack(
+                    "<II8s",
+                    (0x201 if case == "moving" else 0x125) << 21,
+                    8,
+                    bytes.fromhex("0100010000000000"),
+                ),
+            )
+            z.put(C2 + 12, 1)
+            z.advance(40)
+        if case in ("boot_announcement", "recent_frame"):
+            z.u.mem_write(C2 + 0x1B0, struct.pack("<II8s", 0, 8, bytes.fromhex("0100000000000000")))
+            z.put(C2 + 12, 1)
+            z.advance()
+            assert z.issue(b"STAT")[1] == 1
+            assert z.issue(b"SLOT", 0)[0] == 0x80000
+            if case == "boot_announcement":
+                z.advance(1200)
+        challenge = z.issue(b"ZCHK", 0x120002, body=key)[0]
+        if case in ("recent_frame", "moving", "unknown"):
+            assert not challenge and not z.motor
+            continue
+        if case in ("absent", "wrong_master", "collision"):
+            assert not challenge and all(d[2] == 0x33 for d in z.motor)
+            continue
+        assert challenge and not stored
+        if case == "late":
+            z.advance(2300)
+        response = z.issue(b"ZSET", challenge + (case == "wrong_token"), body=key)
+        if case in ("normal", "no_echo", "boot_announcement", "c610"):
+            assert response[:4] == (1, 12, 14, 4 if case == "no_echo" else 7), response
+            assert len(stored) == 1 and stored[0] == {7: 18, 8: 2}
+        elif case == "no_save_ack":
+            assert not response[0] and response[1] == 9 and len(stored) == 1
+        else:
+            assert not response[0] and not stored and cfg[8] == 1, (case, response)
+        if case == "c610":
+            assert z.issue(b"STAT")[1] > 250
+        count = len(z.motor)
+        assert not z.issue(b"ZSET", challenge, body=key)[0]
+        assert not z.issue(b"ZCHK", 0x120002, body=key)[0]
+        assert len(z.motor) == count and not z.erases
+        assert z.issue(b"ZREP", body=key) == response
+        z.issue(b"BOOT")
+        assert z.reset
+    print("PASS Z only: 15 cases, ID 1/0 to 2/18, challenge, single save, guarded failures")
+
+
+if (build / "upper_z_setup_f405.bin").exists():
+    test_z_setup()
