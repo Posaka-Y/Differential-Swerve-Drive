@@ -6,7 +6,7 @@
 enum { CHECK=0x4b48435a, SET=0x5445535a, REPORT=0x5045525a };
 enum { READ=0x33, WRITE=0x55, SAVE=0xaa, MASTER=7, ADDRESS=8 };
 static uint64_t expires;
-static uint32_t challenge, baseline, used, last_stage, tx_count, flags;
+static uint32_t challenge, last_stage, tx_count, flags;
 static bool locked;
 
 static bool clean(void)
@@ -18,82 +18,109 @@ static bool clean(void)
  * issued. Exclude only valid, stationary C610 slots from the DM counts. */
 static bool c610(const upper_slot_t *s)
 {
-    if (s->id<0x201 || s->id>0x208 || s->dlc!=8 || s->data[0]>=32) return false;
+    if (s->id!=0x201 || s->dlc!=8 || s->data[0]>=32) return false;
     int rpm=(int16_t)(((uint16_t)s->data[2]<<8)|s->data[3]);
     return rpm>=-5 && rpm<=5;
 }
 
-static uint32_t other_rx(void)
+/* C610 ID 1 can elicit one DM status per 0x201. Inspect each FIFO sample
+ * immediately so the next status cannot overwrite a parameter response. */
+static bool disabled(const upper_slot_t *s)
 {
-    uint32_t result=upper.motor_rx;
-    for (unsigned i=0;i<upper.used;++i)
-        if (c610(&slots[i])) result-=slots[i].count;
-    return result;
+    unsigned speed=((unsigned)s->data[3]<<4)|(s->data[4]>>4);
+    return (s->id==0 || s->id==18) && s->dlc==8 &&
+           s->data[0]==1 && speed>=2040 && speed<=2055;
 }
 
-static void settle(unsigned us)
+typedef struct {
+    uint32_t rx,counts[UPPER_SLOTS];
+    unsigned replies;
+    upper_slot_t response;
+} window_t;
+
+static void begin(window_t *w)
 {
-    uint64_t end=upper_time_us()+us;
-    do { upper_service(); } while (upper_time_us()<end);
+    w->rx=upper.motor_rx;
+    w->replies=0;
+    for (unsigned i=0;i<UPPER_SLOTS;++i) w->counts[i]=slots[i].count;
 }
 
-/* Bounded one-shot TX. All callers use literals. Never expose an arbitrary
- * CAN payload to the host. A missing TX acknowledgement ends the transaction. */
-static bool exchange(unsigned address,unsigned op,unsigned reg,unsigned value,
-                     unsigned expected_id,bool expect_silence)
+static bool sample(window_t *w)
 {
-    if (!clean() || !(REG(8)&(1U<<26))) return false;
-    uint32_t old=other_rx(), counts[UPPER_SLOTS];
-    for (unsigned i=0;i<UPPER_SLOTS;++i) counts[i]=slots[i].count;
-    REG(8)=1;
-    REG(0x184)=op==WRITE ? 8 : 4;
-    REG(0x188)=address|(op<<16)|(reg<<24);
-    REG(0x18c)=op==WRITE ? value : 0;
-    ++tx_count;
-    REG(0x180)=(0x7ffU<<21)|1U;
-    uint64_t start=upper_time_us();
-    while (!(REG(8)&1U)) {
-        upper_service();
-        if (upper_time_us()-start>=5000) { REG(8)=1U<<7; return false; }
-    }
-    if (!(REG(8)&2U)) return false;
-    REG(8)=1;
-    settle(op==SAVE ? 80000 : 25000);
+    upper_service(); /* at most one CAN2 FIFO entry */
     if (!clean()) return false;
-    if (expect_silence) return other_rx()==old;
-    /* Some revisions change ID before replying. A following independent read
-     * of both IDs is mandatory even when the write has a matching echo. */
-    if (op==WRITE && other_rx()==old) return true;
-    if (other_rx()!=old+1) return false;
+    if (w->rx==upper.motor_rx) return true;
+    if (++w->rx!=upper.motor_rx) return false;
     for (unsigned i=0;i<upper.used;++i) {
         const upper_slot_t *s=&slots[i];
-        if (c610(s) || counts[i]==s->count) continue;
-        const uint8_t *d=s->data;
-        if (op==SAVE) return s->id==18 && (s->dlc==4 || s->dlc==8) &&
-                             !memcmp(d,"\x02\x00\xaa\x01",4);
-        if (s->dlc!=8 || d[1] || d[3]!=reg) return false;
-        uint32_t actual;
-        memcpy(&actual,d+4,4);
-        if (op==READ)
-            return s->id==expected_id && d[0]==address && d[2]==READ && value==actual;
-        if (actual!=value || (d[2]!=READ && d[2]!=WRITE)) return false;
-        if (reg==MASTER && d[0]==1 && (s->id==0 || s->id==18)) { flags|=1; return true; }
-        if (reg==ADDRESS && (d[0]==1 || d[0]==2) && s->id==18) { flags|=2; return true; }
-        return false;
+        if (s->count==w->counts[i]) continue;
+        if (s->count!=++w->counts[i]) return false;
+        if (c610(s) || disabled(s)) return true;
+        if (++w->replies!=1) return false;
+        w->response=*s;
+        return true;
     }
     return false;
 }
 
-/* Ignore completed boot announcements only after a full quiet interval.
- * Never regard an old slot as a response to a new read. */
-static bool silent(void)
+static bool collect(window_t *w, unsigned us)
+{
+    uint64_t end=upper_time_us()+us;
+    do { if (!sample(w)) return false; } while (upper_time_us()<end);
+    return true;
+}
+
+static bool exchange(unsigned address,unsigned op,unsigned reg,unsigned value,
+                     unsigned expected_id,bool expect_silence)
+{
+    if (!clean() || !(REG(8)&(1U<<26))) return false;
+    window_t w={0};
+    begin(&w);
+    /* In one-shot mode
+     * only an explicit arbitration loss is retriable, never an ACK failure. */
+    for (unsigned tries=0;;++tries) {
+        REG(8)=1;
+        REG(0x184)=op==WRITE ? 8 : 4;
+        REG(0x188)=address|(op<<16)|(reg<<24);
+        REG(0x18c)=op==WRITE ? value : 0;
+        REG(0x180)=(0x7ffU<<21)|1U;
+        uint64_t start=upper_time_us();
+        while (!(REG(8)&1U)) {
+            if (!sample(&w) || upper_time_us()-start>=5000) { REG(8)=1U<<7; return false; }
+        }
+        uint32_t result=REG(8)&15U;
+        REG(8)=1;
+        if (result==3U) break;
+        if (result!=5U || tries>=3 || !collect(&w,350) || w.replies) return false;
+    }
+    ++tx_count;
+    if (!collect(&w,op==SAVE ? 80000 : 25000)) return false;
+    if (expect_silence) return !w.replies;
+    if (!w.replies) return op==WRITE; /* independent register read must follow */
+    const upper_slot_t *s=&w.response;
+    const uint8_t *d=s->data;
+    if (op==SAVE) return s->id==18 && (s->dlc==4 || s->dlc==8) &&
+                         !memcmp(d,"\x02\x00\xaa\x01",4);
+    if (s->dlc!=8 || d[1] || d[3]!=reg) return false;
+    uint32_t actual;
+    memcpy(&actual,d+4,4);
+    if (op==READ)
+        return s->id==expected_id && d[0]==address && d[2]==READ && value==actual;
+    if (actual!=value || (d[2]!=READ && d[2]!=WRITE)) return false;
+    if (reg==MASTER && d[0]==1 && (s->id==0 || s->id==18)) { flags|=1; return true; }
+    if (reg==ADDRESS && (d[0]==1 || d[0]==2) && s->id==18) { flags|=2; return true; }
+    return false;
+}
+
+static bool compatible(void)
 {
     if (!clean()) return false;
     for (unsigned i=0;i<upper.used;++i)
-        if (!c610(&slots[i]) && (slots[i].id!=0 || (uint32_t)(upper.ms-slots[i].ms)<1000)) return false;
-    uint32_t count=other_rx();
-    settle(50000);
-    return clean() && count==other_rx();
+        if (!c610(&slots[i]) && !disabled(&slots[i]) &&
+            (slots[i].id!=0 || (uint32_t)(upper.ms-slots[i].ms)<1000)) return false;
+    window_t w={0};
+    begin(&w);
+    return collect(&w,50000) && w.replies==0;
 }
 
 static bool check_original(void)
@@ -132,20 +159,20 @@ static bool change_ids(void)
 
 void upper_z_setup(uint32_t out[5],uint32_t op,uint32_t arg,uint32_t token)
 {
-    if (op==CHECK && !locked && !challenge && arg==0x00120002U && silent()) {
+    if (op==CHECK && !locked && !challenge && arg==0x00120002U && compatible()) {
         if (check_original()) {
             uint64_t now=upper_time_us();
             challenge=((uint32_t)now^token^0x5a120002U)|1U;
             expires=now+2000000;
-            baseline=other_rx();
-            used=upper.used;
             out[0]=challenge;
         } else locked=true;
     } else if (op==SET && !locked && challenge && challenge==arg &&
-               upper_time_us()<expires && other_rx()==baseline && upper.used==used) {
+               upper_time_us()<expires) {
         locked=true;
         challenge=0;
-        out[0]=change_ids();
+        window_t w={0};
+        begin(&w);
+        if (collect(&w,30000) && !w.replies) out[0]=change_ids();
     } else if (op==REPORT) {
         out[0]=last_stage==12;
     } else {

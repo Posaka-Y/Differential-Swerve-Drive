@@ -102,10 +102,18 @@ class Board:
                 and self.cycles >= self.next_c610
                 and not self.get(C2 + 12) & 3
             ):
-                self.next_c610 = self.cycles + 48000
-                self.u.mem_write(
-                    C2 + 0x1B0, struct.pack("<II8s", 0x201 << 21, 8, bytes.fromhex("1000000000010000"))
-                )
+                pair = getattr(self, "pair", False)
+                self.next_c610 = self.cycles + (24000 if pair else 48000)
+                if pair and self.toggle and self.ids[8] == 1:
+                    ident = self.ids[7]
+                    frame = bytes.fromhex("0123247ff7ff1c18")
+                    if self.enabled:
+                        frame = bytes([0x11]) + frame[1:]
+                else:
+                    ident = 0x201
+                    frame = bytes.fromhex("0ec40000fffe0000")
+                self.toggle = not getattr(self, "toggle", False)
+                self.u.mem_write(C2 + 0x1B0, struct.pack("<II8s", ident << 21, 8, frame))
                 self.put(C2 + 12, 1)
         elif a in (C1 + 4, C2 + 4):
             self.put(a, self.get(a - 4) & 1)
@@ -278,6 +286,10 @@ def test_z_setup():
     for case in (
         "normal",
         "c610",
+        "pair",
+        "active",
+        "arbitration",
+        "no_ack",
         "moving",
         "unknown",
         "boot_announcement",
@@ -300,6 +312,13 @@ def test_z_setup():
 
         def dm(data, z=z, case=case, cfg=cfg, stored=stored):
             address, _, op, reg = data[:4]
+            if case == "arbitration" and not hasattr(z, "lost_once"):
+                z.lost_once = True
+                z.done[C2] = 5
+                return
+            if case == "no_ack":
+                z.done[C2] = 9
+                return
             z.motor.append(data)
             if case == "absent" or (cfg[8] != address and case != "collision"):
                 return
@@ -328,7 +347,11 @@ def test_z_setup():
         if case == "wrong_target":
             assert z.issue(b"ZCHK", 0x120002, body=bytes(12) + b"Z012") is None and not z.motor
             continue
-        if case == "c610":
+        if case in ("c610", "pair", "active"):
+            z.pair = case in ("pair", "active")
+            z.toggle = False
+            z.ids = cfg
+            z.enabled = case == "active"
             z.c610 = True
             z.next_c610 = 0
             z.advance(25)
@@ -353,7 +376,7 @@ def test_z_setup():
             if case == "boot_announcement":
                 z.advance(1200)
         challenge = z.issue(b"ZCHK", 0x120002, body=key)[0]
-        if case in ("recent_frame", "moving", "unknown"):
+        if case in ("recent_frame", "moving", "unknown", "active", "no_ack"):
             assert not challenge and not z.motor
             continue
         if case in ("absent", "wrong_master", "collision"):
@@ -363,7 +386,7 @@ def test_z_setup():
         if case == "late":
             z.advance(2300)
         response = z.issue(b"ZSET", challenge + (case == "wrong_token"), body=key)
-        if case in ("normal", "no_echo", "boot_announcement", "c610"):
+        if case in ("normal", "no_echo", "boot_announcement", "c610", "pair", "arbitration"):
             assert response[:4] == (1, 12, 14, 4 if case == "no_echo" else 7), response
             assert len(stored) == 1 and stored[0] == {7: 18, 8: 2}
         elif case == "no_save_ack":
@@ -379,7 +402,7 @@ def test_z_setup():
         assert z.issue(b"ZREP", body=key) == response
         z.issue(b"BOOT")
         assert z.reset
-    print("PASS Z only: 15 cases, ID 1/0 to 2/18, challenge, single save, guarded failures")
+    print("PASS Z only: 19 cases, ID 1/0 to 2/18, challenge, single save, guarded failures")
 
 
 if (build / "upper_z_setup_f405.bin").exists():

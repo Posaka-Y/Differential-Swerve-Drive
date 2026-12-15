@@ -19,8 +19,8 @@ from upper_can_update import (
     token,
 )
 
-TAG = 0x47CCAD43
-HASH = "613a409e9d6bf6f84b285a02ce3b95c736aa9e27affab96f4e529bedf9225454"
+TAG = 0xE8991D1A
+HASH = "5dade38b7fa1de95783e44752a879d8501cfdbfab7c93fd3f7d107ca46717791"
 
 
 def instruction(tool, op, arg):
