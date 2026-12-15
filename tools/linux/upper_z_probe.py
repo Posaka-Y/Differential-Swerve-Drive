@@ -32,6 +32,7 @@ def _ask(tool, op, nonce, arg=0):
 
 def run_once(tool, pad):
     """Injected transport and local input. No implicit retry on any exit."""
+    tool.guard.wait_ready()
     tool.identify(TAG)
     if _ask(tool, b"ZOBS", token()) != (IDLE, 0, 0, 0, 0):
         raise RuntimeError("requires unused probe boot")

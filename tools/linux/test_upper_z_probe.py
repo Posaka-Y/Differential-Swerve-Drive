@@ -90,3 +90,43 @@ class ProbeTest(unittest.TestCase):
             z.run_once(self.tool, self.pad)
         self.assertEqual(self.c.test_state(), z.ABORTED)
         self.assertNotIn(b"ZKEY", self.ops)
+
+    def test_supply_fault_during_motion(self):
+        from test_upper_z_supply import Link, battery
+        from upper_z_supply import SupplyGuard, SupplyFault
+        link = Link()
+        guard = self.tool.guard = SupplyGuard(link, lambda: self.t)
+        link.idle()
+        for n in range(1,4):
+            link.push(battery(n))
+            guard.check(warming=True)
+            self.advance(.02)
+
+        def inject(packet):
+            self.send(packet)
+            if packet[:4] == b"ZKEY":
+                link.push(battery(4, (25275,39)))
+        self.tool.bus.send.side_effect = inject
+        with self.assertRaisesRegex(SupplyFault, '25275'):
+            z.run_once(self.tool,self.pad)
+        self.assertEqual(self.ops[-1], b'ZOFF')
+        self.assertEqual(self.c.test_state(),z.ABORTED)
+        with self.assertRaisesRegex(SupplyFault, 'latched'):
+            z.run_once(self.tool,self.pad)
+        self.assertEqual(self.ops.count(b'ZGO!'),1)
+
+    def test_supply_telemetry_loss(self):
+        from test_upper_z_supply import Link, battery
+        from upper_z_supply import SupplyGuard, SupplyFault
+        link = Link()
+        self.tool.guard = SupplyGuard(link, lambda: self.t)
+        link.idle()
+        for n in range(1,4):
+            link.push(battery(n))
+            self.tool.guard.check(warming=True)
+            self.advance(.02)
+        with self.assertRaisesRegex(SupplyFault, 'stale report'):
+            z.run_once(self.tool,self.pad)
+        self.assertIn(b'ZKEY', self.ops)
+        self.assertEqual(self.ops[-1], b'ZOFF')
+        self.assertEqual(self.c.test_state(), z.ABORTED)
