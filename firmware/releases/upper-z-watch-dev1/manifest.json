@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "release_id": "upper-z-watch-dev1",
+  "role": "upper",
+  "hardware_profile": "upper-f405rg-r01-sector4",
+  "build_id": "a2ed4c78ff47bd022cec55d357e5fedd32707b883496cc0244987fbda709314d",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "purpose": "bench",
+  "protocol": "J301 UPD1 Classic node 5 / UMN1",
+  "embedded_build_tag": "a2ed4c78",
+  "firmware_version": "0.1.0-dev.1-zwatch",
+  "config_version": 1,
+  "artifacts": {
+    "artifacts/upper_boot_f405.bin": {
+      "bytes": 4812,
+      "sha256": "95ee4665c987b3f38e79a0b9abcdeb41669effdd7728aeb5cc97595d79b1c587"
+    },
+    "artifacts/upper_monitor_f405.bin": {
+      "bytes": 4088,
+      "sha256": "aebc8f2a5a52ddf71e897bbc6b71653f6fa27f768ff1dda5235eeeb870ca9bb8",
+      "crc32": "5234ad7d"
+    }
+  },
+  "state": "Bench: monitor plus host-requested DM Disable (0xFD) for its state reply (no enable, no write). Loader unchanged from upper-can-dev1. Superseded 450135f3 (0xCC refresh got no reply).",
+  "cmake": {
+    "UPPER_CAN_MAINTENANCE": "ON"
+  },
+  "source_commit": "3923431 + working tree (upper_f405.c DM Disable 0xFD state reply)",
+  "validation": {
+    "hardware_write": false,
+    "application_hello": false,
+    "motion_test": false,
+    "power_cut_test": false,
+    "motor_link_verified": false
+  },
+  "requires_release": "upper-can-dev1"
+}

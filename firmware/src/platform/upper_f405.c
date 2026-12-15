@@ -168,22 +168,25 @@ static void motor_poll(uint64_t now)
     ++s->count;
 }
 
-/* No arbitrary motor TX path. The only possible payload reads MST_ID or
- * ESC_ID from one specified DM drive. One-shot, no probing on startup. */
+/* No arbitrary motor TX path. The only possible payloads read MST_ID or
+ * ESC_ID (reg 7/8), or send one Disable (0xFD) to one specified DM drive,
+ * whose reply carries position, speed, torque and temperatures. Neither
+ * enables nor writes the drive. One-shot per host request, no startup probe. */
 bool upper_read_id(uint32_t node,uint32_t reg)
 {
     uint64_t now=upper_time_us();
-    if (!node || node>15 || (reg!=7 && reg!=8) || read_pending ||
-        now-read_at<250000 || (REG(CAN2+4)&3) || (REG(CAN2+24)&7) ||
+    const bool refresh=reg==0xfdU;
+    if (!node || node>15 || (reg!=7 && reg!=8 && !refresh) || read_pending ||
+        now-read_at<(refresh ? 40000U : 250000U) || (REG(CAN2+4)&3) || (REG(CAN2+24)&7) ||
         !(REG(CAN2+8)&(1U<<26))) return false;
     REG(CAN2+8)=1;
-    REG(CAN2+0x184)=4;
-    REG(CAN2+0x188)=node|(0x33U<<16)|(reg<<24);
-    REG(CAN2+0x18c)=0;
+    REG(CAN2+0x184)=refresh ? 8 : 4;
+    REG(CAN2+0x188)=refresh ? 0xffffffffU : (node|(0x33U<<16)|(reg<<24));
+    REG(CAN2+0x18c)=refresh ? 0xfdffffffU : 0;
     read_at=now;
     read_pending=true;
     ++upper.read_requests;
-    REG(CAN2+0x180)=(0x7ffU<<21)|1U;
+    REG(CAN2+0x180)=((refresh ? node : 0x7ffU)<<21)|1U;
     return true;
 }
 #endif
