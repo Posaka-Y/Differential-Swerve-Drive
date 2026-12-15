@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "release_id": "upper-servo-bench-dev1",
+  "role": "upper",
+  "hardware_profile": "upper-f405rg-r01-sector4",
+  "firmware_version": "0.1.0-dev.1-servo",
+  "purpose": "bench",
+  "source_commit": "585d40ab9fc0ed4addf8ed9348309c62344369b5",
+  "build_id": "70695bea83656f4c0d4acd4c6ea839b5ca0822a970a49d35a5fa822b5f36f767",
+  "embedded_build_tag": "70695bea",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "cmake": {
+    "UPPER_CAN_MAINTENANCE": "ON",
+    "target": "upper_servo_f405.elf"
+  },
+  "protocol": "J301 UPD1 / UMN1 SV01",
+  "config_version": 1,
+  "requires_release": "upper-can-dev1",
+  "artifacts": {
+    "artifacts/upper_servo_f405.bin": {
+      "bytes": 5112,
+      "sha256": "43568776c1df5434fac5d8cef0fee79f6721017c2e2e1a052fc716284ef8a123",
+      "crc32": "d43f3af6"
+    }
+  },
+  "state": "Temporary J601 bench only. Current operational role remains the monitor.",
+  "validation": {
+    "servo_unloaded": true,
+    "controller_pin_check": true,
+    "verified_runs": 2,
+    "shaft_angle_measured": false,
+    "gripper_linkage": false,
+    "rz_motion": false,
+    "power_cut_test": false
+  }
+}
