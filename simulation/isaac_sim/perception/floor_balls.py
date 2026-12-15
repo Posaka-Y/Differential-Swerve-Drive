@@ -44,7 +44,7 @@ def sphere_axis(points, depth):
     return depth*axis[:2]/axis[2]
 
 
-def locate(bgr, height_mm=524.4, pose=None):
+def locate(bgr, height_mm=524.4, pose=None, *, contours=None):
     """pose = (base X, base Y, yaw of image up in degrees), +X forward, +Y left."""
     if bgr.shape != (1520, 2688, 3) or bgr.dtype != np.uint8:
         raise ValueError("expected native 2688x1520 uint8 BGR")
@@ -60,16 +60,18 @@ def locate(bgr, height_mm=524.4, pose=None):
     # A second pass removes global colour casts. Never replace a valid raw
     # detection with one based on a potentially coloured floor.
     result = _detect(bgr, depth, radius)
-    if len({color for color, _ in result}) < 2:
+    if len({color for color, _, _ in result}) < 2:
         white = np.percentile(bgr[::12, ::12], 96, axis=(0, 1))
         gain = np.clip(np.mean(white)/np.maximum(white, 1), .55, 1.9)
         if np.max(abs(gain-1)) > .06:
             balanced = cv2.transform(bgr, np.diag(gain.astype(np.float32)))
-            for color, xy in _detect(balanced, depth, radius):
-                if not any(np.linalg.norm(xy-other) < 2*RADIUS for _, other in result):
-                    result.append((color, xy))
+            for color, xy, contour in _detect(balanced, depth, radius):
+                if not any(np.linalg.norm(xy-other) < 2*RADIUS for _, other, _ in result):
+                    result.append((color, xy, contour))
     rows = []
-    for color, (right, down) in result:
+    for color, (right, down), contour in result:
+        if contours is not None:
+            contours.append(contour)
         row = dict(color=color, image_up_mm=round(float(-down), 2),
                    image_left_mm=round(float(-right), 2))
         if pose is not None:
@@ -105,8 +107,22 @@ def _detect(bgr, depth, radius):
                 continue
             xy = sphere_axis(contour[:, 0], depth)
             if xy is None:
-                continue
-            result.append((color, xy))
+                # A dark reflection or a shadow can join the silhouette.
+                # Retry inside this component using its own brightness range.
+                bright = np.percentile(val[region][inside != 0], 90)
+                local = inside & support & (val[region] >= .52*bright)
+                local = cv2.morphologyEx(local, cv2.MORPH_OPEN, kernel)
+                parts, _ = cv2.findContours(local, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE,
+                                             offset=(l, t))
+                if not parts:
+                    continue
+                contour = max(parts, key=cv2.contourArea)
+                if cv2.contourArea(contour) < .5 * np.pi * radius**2:
+                    continue
+                xy = sphere_axis(contour[:, 0], depth)
+                if xy is None:
+                    continue
+            result.append((color, xy, contour))
     return result
 
 

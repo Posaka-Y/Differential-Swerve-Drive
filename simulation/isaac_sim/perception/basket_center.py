@@ -21,7 +21,7 @@ def refine(points, center, radius):
     return center
 
 
-def locate_basket(bgr, height_mm=524.4, rim_height_mm=350., diameter_mm=295.):
+def locate_basket(bgr, height_mm=524.4, rim_height_mm=350., diameter_mm=295., *, segments=None):
     if bgr.shape != (1520, 2688, 3) or bgr.dtype != np.uint8:
         raise ValueError('expected 2688x1520 uint8 BGR')
     depth = height_mm-rim_height_mm
@@ -72,10 +72,12 @@ def locate_basket(bgr, height_mm=524.4, rim_height_mm=350., diameter_mm=295.):
         outside = np.unique(bins[(gap < -2) & (gap > -7) & neutral]).size
         score = support - .35*outside
         if best is None or score > best[0]:
-            best = score, center, support
+            best = score, center, support, paired
     if best is None:
         return None
-    _, (right, down), support = best
+    _, (right, down), support, paired = best
+    if segments is not None:
+        segments.extend(paired.tolist())
     return dict(image_up_mm=round(float(-down), 2), image_left_mm=round(float(-right), 2),
                 paired_arc_deg=support)
 

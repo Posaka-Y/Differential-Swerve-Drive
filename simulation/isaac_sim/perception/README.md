@@ -159,3 +159,9 @@ python -m unittest perception.test_floor_balls
 同じ受信環境で simulation/isaac_sim から `python -m perception.basket_center frame.jpg` を実行する。単一の2688×1520画像を入力し、カメラ直下からの画像上・左方向のmmと、内外の縁が対応した角度の合計paired_arc_degを出力する。未検出はnull。既定は鉛直下向き、床上524.4 mm、水平な上縁の高さ350 mm、外径295 mm。実寸に合わせて --height-mm、--rim-height-mm、--diameter-mm を指定する。
 
 明度・色を正規化し、輪郭を上縁の高さに逆投影。外半径を固定して中心を推定し、内側4〜10 mmに対応する縁が合計40度以上ある候補から選ぶ。縁の断面、傾き、別のかご、遮蔽、照明の影響で欠落や誤認が起こり得る。実写では右側の静止30回で右217.7・上77.5 mm。上側の別配置では暖色を模した画像で未検出。真値との比較は未実施。再試験は `python -m unittest perception.test_basket_center perception.test_floor_balls`。
+
+## ライブ表示
+
+SSH受信側で番号付きJPEGが更新されている間、simulation/isaac_sim から `python -m perception.live_targets /tmp/dsd-ak` を実行する。NumPy、OpenCV、GStreamerのrawvideoparse・videoconvert・ximagesinkを使用。表示窓を閉じると検出を終了する。元の受信窓を閉じると入力が止まる。
+
+最新の書込み済みフレームで両検出器を順に実行。球の色領域と中心十字、かごの内外の縁が対応した角度だけを幅6 mmと仮定した黄色の帯で表示する。画面外中心は方向矢印。R/Lが画像右/左、U/Dが上/下の距離。検出を失ったら表示を消す。かご内の球と床球の区別はなく、球は床上を仮定。表示のFPSは送信側の撮影時刻や遅延を表さない。mini PC側は撮影・転送だけ。
