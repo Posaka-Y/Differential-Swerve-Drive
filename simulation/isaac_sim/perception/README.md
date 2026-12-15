@@ -183,3 +183,19 @@ sudo -g video gst-launch-1.0 -q v4l2src device=/dev/video0 ! image/jpeg,width=26
 ```
 
 --fast は縁の探索を672×380に縮小。中心は同じ上縁面と歪み補正で推定。通常版の1344×760と比べ、細い縁の欠落に注意。機体制御に未接続。[実測](../../../output/camera/2026-12-15-upper/mini-load.jsonl)のhost_pctは全CPUの稼働率、process_pctは検出プロセスの全CPU換算。処理時間はJPEG読込から出力までで、露光からの遅延は含まない。
+
+## 2026-12-15 軽量処理、保持の表示とシム
+
+mini PCの ~/ak-vision-1215 で撮影中に次を実行する。SSH表示ではパイプの左側のみmini PCで実行し、受信PCでMJPEGを再生する。
+
+```bash
+.venv/bin/python -m perception.mini_live /dev/shm/ak-1215 --fast --reduced --preview --preview-hz 10 | gst-launch-1.0 -q fdsrc ! jpegparse ! jpegdec ! videoconvert ! ximagesink sync=false
+```
+
+--reduced でJPEGを1344×760に直接展開し、球の輪郭を元の画素座標系へ戻して補正する。--fast でかごの縁を672×380で探索する。OpenCVは既定1スレッド。球・かご・保持は毎フレーム、描画とJPEG送信は既定10 Hz。表示上のFPSは検出頻度。SSHの送信が詰まる場合は処理も遅れる。
+
+左上のGRIPは上端中央の黒い吸着部下縁と赤青の帯を照合する。RED・BLUEは保持らしい外観、EMPTYは下縁が見えて色帯なし、UNKNOWNは不確実。3フレーム連続で確定し、変化・250 ms以上の中断で保留に戻る。吸着部が画角外のときは判別できない。真空や保持力を保証せず、動作許可には使わない。床球候補にはかご内の球も入り得る。
+
+[同じ5画像の比較](../../../output/camera/2026-12-15-upper/replay.json)は球2色、横かごと赤、上側かご、支持金具、保持中の赤とかごを15周。各回でJPEG展開・検出・描画・再圧縮。4スレッド原寸と1スレッド半寸で検出数・色が一致。かごの中心差は最大約4 mm。これは真値誤差ではない。[ライブ結果](../../../output/camera/2026-12-15-upper/mini-grip.jsonl)は青球保持中の連続20秒。
+
+実機とシムは ak_camera.py の1469 px・中心(1343.5,759.5)・半径1344 px基準の逆補正2係数を共有。USDは焦点距離相当のピンホールで、upper_cameraのBlender出力と拾球ベンチ・制動試験のRGBに歪みを追加。USD単体の外部ビューアは追加歪みなし。上限固定時の暫定値であり、Z別の校正、光学中心、傾き、持ち球の実写とシムの外観照合は未実施。

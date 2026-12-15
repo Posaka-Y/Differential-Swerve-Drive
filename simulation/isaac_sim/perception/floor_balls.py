@@ -7,17 +7,13 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from .ak_camera import FOCAL, slopes
+
 RADIUS = 32.5
-FOCAL = 1469.0  # provisional, upper-stop 95 mm target
-CENTER = np.array([1343.5, 759.5])
 
 
 def rays(pixels):
-    # Inverse radial fit from the two horizontal ruler placements.
-    p = pixels - CENTER
-    r2 = np.sum(p*p, axis=1) / 1344**2
-    scale = 1 - .08588034*r2 + .05206947*r2**2
-    v = np.column_stack([p * scale[:, None] / FOCAL, np.ones(len(p))])
+    v = np.column_stack([slopes(pixels), np.ones(len(pixels))])
     return v / np.linalg.norm(v, axis=1)[:, None]
 
 
@@ -44,9 +40,10 @@ def sphere_axis(points, depth):
     return depth*axis[:2]/axis[2]
 
 
-def locate(bgr, height_mm=524.4, pose=None, *, contours=None):
+def locate(bgr, height_mm=524.4, pose=None, *, contours=None, reduced=False):
     """pose = (base X, base Y, yaw of image up in degrees), +X forward, +Y left."""
-    if bgr.shape != (1520, 2688, 3) or bgr.dtype != np.uint8:
+    scale = 2 if reduced else 1
+    if bgr.shape != (1520//scale, 2688//scale, 3) or bgr.dtype != np.uint8:
         raise ValueError("expected native 2688x1520 uint8 BGR")
     if not np.isfinite(height_mm) or height_mm <= 2*RADIUS:
         raise ValueError("camera height must exceed ball diameter")
@@ -56,18 +53,18 @@ def locate(bgr, height_mm=524.4, pose=None, *, contours=None):
             raise ValueError("invalid camera pose")
         c, s = np.cos(np.deg2rad(yaw)), np.sin(np.deg2rad(yaw))
     depth = height_mm-RADIUS
-    radius = FOCAL*RADIUS/depth
+    radius = FOCAL*RADIUS/depth/scale
     # A second pass removes global colour casts. Never replace a valid raw
     # detection with one based on a potentially coloured floor.
-    result = _detect(bgr, depth, radius)
+    result = _detect(bgr, depth, radius, scale)
     if len({color for color, _, _ in result}) < 2:
         white = np.percentile(bgr[::12, ::12], 96, axis=(0, 1))
         gain = np.clip(np.mean(white)/np.maximum(white, 1), .55, 1.9)
         if np.max(abs(gain-1)) > .06:
             balanced = cv2.transform(bgr, np.diag(gain.astype(np.float32)))
-            for color, xy, contour in _detect(balanced, depth, radius):
+            for color, xy, contour in _detect(balanced, depth, radius, scale):
                 if not any(np.linalg.norm(xy-other) < 2*RADIUS for _, other, _ in result):
-                    result.append((color, xy, contour))
+                    result.append((color, xy, contour*scale))
     rows = []
     for color, (right, down), contour in result:
         if contours is not None:
@@ -81,11 +78,11 @@ def locate(bgr, height_mm=524.4, pose=None, *, contours=None):
     return rows
 
 
-def _detect(bgr, depth, radius):
+def _detect(bgr, depth, radius, scale):
     # Use high chroma for support, wider hue/saturation for shadowed boundaries.
     h, sat, val = cv2.split(cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV))
     result = []
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3) if scale == 2 else (7, 7))
     for color, hue, core in [
         ('red', (h <= 14) | (h >= 166), (h <= 10) | (h >= 170)),
         ('blue', (h >= 94) & (h <= 138), (h >= 100) & (h <= 132)),
@@ -96,7 +93,7 @@ def _detect(bgr, depth, radius):
         contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
         for contour in contours:
             l, t, w, b = cv2.boundingRect(contour)
-            if l <= 1 or t <= 1 or l+w >= 2687 or t+b >= 1519:
+            if l <= 1 or t <= 1 or l+w >= bgr.shape[1]-1 or t+b >= bgr.shape[0]-1:
                 continue
             if min(w,b) < 1.5*radius or max(w,b) > 4.6*radius:
                 continue
@@ -105,7 +102,7 @@ def _detect(bgr, depth, radius):
             support = core[region] & (sat[region] >= 100) & (val[region] >= 40)
             if np.sum(inside & support) < .32*inside.sum():
                 continue
-            xy = sphere_axis(contour[:, 0], depth)
+            xy = sphere_axis((contour[:, 0]+.5)*scale-.5, depth)
             if xy is None:
                 # A dark reflection or a shadow can join the silhouette.
                 # Retry inside this component using its own brightness range.
@@ -119,10 +116,10 @@ def _detect(bgr, depth, radius):
                 contour = max(parts, key=cv2.contourArea)
                 if cv2.contourArea(contour) < .5 * np.pi * radius**2:
                     continue
-                xy = sphere_axis(contour[:, 0], depth)
+                xy = sphere_axis((contour[:, 0]+.5)*scale-.5, depth)
                 if xy is None:
                     continue
-            result.append((color, xy, contour))
+            result.append((color, xy, contour*scale))
     return result
 
 

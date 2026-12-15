@@ -8,7 +8,8 @@ import cv2 as cv
 import numpy as np
 
 from .basket_center import locate_basket
-from .floor_balls import locate, CENTER, FOCAL, RADIUS
+from .floor_balls import locate, RADIUS
+from .ak_camera import pixels
 
 RIM = (50, 227, 255)
 WHITE = (250, 250, 250)
@@ -18,12 +19,7 @@ COLORS = {'red': (75, 85, 255), 'blue': (255, 178, 45)}
 
 def project(xy, depth):
     """Invert the measured radial correction inside the sensor, then downsample."""
-    ideal = np.asarray(xy)*FOCAL/depth
-    p = ideal.copy()
-    for _ in range(6):
-        r2 = np.minimum(np.sum(p*p, axis=-1, keepdims=True)/1344**2, 1.34)
-        p = ideal/(1-.08588034*r2+.05206947*r2**2)
-    return np.rint((p+CENTER-.5)/2).astype(np.int32)
+    return np.rint(pixels(np.asarray(xy)/depth, 2)).astype(np.int32)
 
 
 def label(img, xy, text, color):
@@ -50,11 +46,11 @@ def caption(kind, xy):
     return f"{kind}   {'R' if x>=0 else 'L'} {abs(x):.0f}   {'D' if y>=0 else 'U'} {abs(y):.0f} mm"
 
 
-def overlay(frame, height=524.4, rim_height=350., diameter=295., *, fast=False):
+def overlay(frame, height=524.4, rim_height=350., diameter=295., *, fast=False, reduced=False):
     contours, sectors = [], []
-    balls = locate(frame, height, contours=contours)
-    basket = locate_basket(frame, height, rim_height, diameter, segments=sectors, fast=fast)
-    img = cv.resize(frame, (1344,760), interpolation=cv.INTER_AREA)
+    balls = locate(frame, height, contours=contours, reduced=reduced)
+    basket = locate_basket(frame, height, rim_height, diameter, segments=sectors, fast=fast, reduced=reduced)
+    img = frame.copy() if reduced else cv.resize(frame, (1344,760), interpolation=cv.INTER_AREA)
     shade = img.copy()
     for row, con in zip(balls, contours):
         cv.drawContours(shade, [con//2], -1, COLORS[row['color']], -1)

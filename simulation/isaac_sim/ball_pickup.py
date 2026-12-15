@@ -4,12 +4,12 @@ The stationary frame is odom (in simulation field == odom). Ball positions are
 held in odom so base motion between exposure and control does not move them.
 """
 from dataclasses import dataclass
-from math import hypot, radians, tan
 
 import numpy as np
 
+from perception.ak_camera import slopes, SIZE
 from perception.circle_detector import detect_supply_balls
-from upper_camera import CAMERA_TO_LINK_USD, DIAGONAL_FOV_DEG
+from upper_camera import CAMERA_TO_LINK_USD
 
 # Association radius for re-identifying the target ball in the stationary frame.
 TARGET_MATCH_RADIUS_M = 0.025
@@ -28,7 +28,7 @@ def floor_candidates(frame, color, center_z):
     """Intersect each RGB centre ray with the known floor-ball centre plane."""
     camera = frame.link @ np.array(CAMERA_TO_LINK_USD).reshape(4, 4).T
     h, w = frame.rgb.shape[:2]
-    focal = hypot(w, h) / (2 * tan(radians(DIAGONAL_FOV_DEG) / 2))
+    divisor = SIZE[0]/w
     result = []
     for candidate in detect_supply_balls(frame.rgb):
         if candidate['color'] != color:
@@ -37,7 +37,8 @@ def floor_candidates(frame, color, center_z):
         radius = candidate['radius_px']
         if min(u, v, w-1-u, h-1-v) <= radius+1:
             continue
-        ray = camera[:3, :3] @ [(u-(w-1)/2)/focal, ((h-1)/2-v)/focal, -1]
+        right, down = slopes([u, v], divisor)
+        ray = camera[:3, :3] @ [right, -down, -1]
         if ray[2] < -1e-6:
             distance = (center_z-camera[2, 3])/ray[2]
             if distance > 0:

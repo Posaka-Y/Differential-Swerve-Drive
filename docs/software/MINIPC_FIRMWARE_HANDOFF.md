@@ -78,3 +78,8 @@ Windows上の原点/Flash backup・約1分のSI snapshot等の生ログは`.loca
 ## 2026-12-15 球とかごの画像処理
 
 mini PCの ~/ak-vision-1215 に専用 .venv とperceptionを配置。[撮影と負荷測定](../../simulation/isaac_sim/perception/README.md#mini-pc直接処理2026-12-15)を参照。撮影と認識は別プロセス。上限固定の暫定校正で、制御接続なし。
+
+
+## 2026-12-15 mini PC軽量版と保持表示
+
+同じ専用環境で --fast --reduced --preview を使用。検出約30 Hz、表示10 Hz。上端の吸着部の外観をGRIPに表示する。[手順と制約](../../simulation/isaac_sim/perception/README.md#2026-12-15-軽量処理保持の表示とシム)。保持信号は制御に接続しない。

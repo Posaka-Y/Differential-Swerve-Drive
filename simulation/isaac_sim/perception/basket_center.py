@@ -21,8 +21,9 @@ def refine(points, center, radius):
     return center
 
 
-def locate_basket(bgr, height_mm=524.4, rim_height_mm=350., diameter_mm=295., *, segments=None, fast=False):
-    if bgr.shape != (1520, 2688, 3) or bgr.dtype != np.uint8:
+def locate_basket(bgr, height_mm=524.4, rim_height_mm=350., diameter_mm=295., *, segments=None, fast=False, reduced=False):
+    divisor = 2 if reduced else 1
+    if bgr.shape != (1520//divisor, 2688//divisor, 3) or bgr.dtype != np.uint8:
         raise ValueError('expected 2688x1520 uint8 BGR')
     depth = height_mm-rim_height_mm
     radius = diameter_mm/2
@@ -67,9 +68,15 @@ def locate_basket(bgr, height_mm=524.4, rim_height_mm=350., diameter_mm=295., *,
         outer = (abs(gap) < 1.25) & neutral
         inner = (gap > 4) & (gap < 10) & neutral
         paired = (np.bincount(bins[outer], minlength=360) >= 4//scale) & (np.bincount(bins[inner], minlength=360) >= 4//scale)
-        support = int(paired.sum())
-        if support < 40:
+        if paired.sum() < 40:
             continue
+        # A chassis bracket can mimic the rim. Reject dense mechanical edges
+        # behind a flat strip lacking the rolled lip highlight.
+        interior = np.bincount(bins[(gap > 10) & (gap < 30)], minlength=360)
+        highlight = np.bincount(bins[(gap > 2) & (gap < 4)], minlength=360)
+        if np.mean(interior[paired] >= 12//scale) > .85 and np.mean(highlight[paired] > 0) < .60:
+            continue
+        support = int(paired.sum())
         outside = np.unique(bins[(gap < -2) & (gap > -7) & neutral]).size
         score = support - .35*outside
         if best is None or score > best[0]:
