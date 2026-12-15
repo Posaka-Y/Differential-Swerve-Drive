@@ -1,0 +1,236 @@
+/* Single finite, supported Z test. Command origin is sampled immediately
+ * before enable, never from CAD or an earlier boot. No open-ended motion. */
+#include "platform/odom_update.h"
+#include "platform/upper_f405.h"
+#include "platform/upper_z_probe.h"
+#include "arm_homing.h"
+#include <math.h>
+#include <string.h>
+
+__attribute__((used,section(".update_marker"))) const uint8_t marker[16]=UPDATE_MARKER;
+enum { IDLE, READY, ARMED, ACTIVE, DONE, ABORTED, REJECTED, STOP_UNKNOWN };
+enum { NORMAL, LIMIT_OR_CAN, PROFILE, STATIONARY, ENABLE, FEEDBACK, SPEED,
+       DISTANCE, LOAD, HEAT, LINK, CANCEL, PERIOD, WRONG_ORIGIN, PINNED };
+enum { N=120, INTERVAL=4000 };
+static z_bus_t bus;
+static HomeEncoder enc;
+static uint32_t state, reason, seq, challenge, session, completed, start_pos, last_pos;
+static uint64_t until, started, next_tick;
+static uint32_t max_dt, worst_position, worst_speed, worst_effort;
+static uint8_t last[8],initial[8];
+static int16_t trace[N][4];
+static unsigned delta;
+static bool enabled_sample;
+
+static uint16_t position(const uint8_t d[8]) { return ((unsigned)d[1]<<8)|d[2]; }
+static unsigned velocity(const uint8_t d[8]) { return ((unsigned)d[3]<<4)|(d[4]>>4); }
+static unsigned torque(const uint8_t d[8]) { return ((d[4]&15U)<<8)|d[5]; }
+static uint32_t raw(float f) { uint32_t bits; memcpy(&bits,&f,4); return bits; }
+static unsigned mag(int x) { return x<0 ? (unsigned)-x : (unsigned)x; }
+static float signed_value(unsigned x,float peak) { return ((float)x*2.0f/4095.0f-1)*peak; }
+static bool clear_z(void) { return !(upper.raw_high&12) && z_input_ok(); }
+
+static bool stationary(const uint8_t d[8])
+{
+    return d[0]==2 && position(d)>1024 && position(d)<64511 &&
+           fabsf(signed_value(velocity(d),bus.vmax))<.09f &&
+           fabsf(signed_value(torque(d),bus.tmax))<.10f &&
+           d[6]>=1 && d[6]<55 && d[7]>=1 && d[7]<55;
+}
+
+static unsigned probe(void)
+{
+    if (!clear_z()) return LIMIT_OR_CAN;
+    if (!z_read_profile(&bus) || bus.mode!=1 || bus.timeout<120 || bus.timeout>2000 ||
+        !(bus.pmax>=2 && bus.pmax<=50 && bus.vmax>=2 && bus.vmax<=100 &&
+          bus.tmax>=1 && bus.tmax<=30)) return PROFILE;
+    uint8_t second[8];
+    if (!z_poll_disabled(&bus,initial) || !stationary(initial)) return STATIONARY;
+    uint64_t a=upper_time_us();
+    while (upper_time_us()-a<25000) upper_service();
+    if (!z_poll_disabled(&bus,second) || !stationary(second) ||
+        mag((int)position(second)-position(initial))>4) return STATIONARY;
+    memcpy(initial,second,8);
+    return clear_z() ? NORMAL : LIMIT_OR_CAN;
+}
+
+static void finish(unsigned code)
+{
+    bool was_active=state==ACTIVE;
+    state=ABORTED;
+    reason=code;
+    challenge=0;
+    if (was_active) {
+        if (!z_halt(&bus,last)) state=STOP_UNKNOWN;
+        else if (!code) state=DONE;
+    }
+}
+
+static unsigned check_feedback(uint64_t now)
+{
+    if (!clear_z()) return LIMIT_OR_CAN;
+    if (last[0]!=0x12) return FEEDBACK;
+    if (last[6]>=55 || last[7]>=55 || !last[6] || !last[7]) return HEAT;
+    int dx=(int)position(last)-(int)start_pos;
+    float v=signed_value(velocity(last),bus.vmax),t=signed_value(torque(last),bus.tmax);
+    unsigned speed=(unsigned)(fabsf(v)*1000),effort=(unsigned)(fabsf(t)*1000);
+    if (speed>worst_speed) worst_speed=speed;
+    if (effort>worst_effort) worst_effort=effort;
+    if (mag(dx)>worst_position) worst_position=mag(dx);
+    last_pos=position(last);
+    if (fabsf(v)>.85f) return SPEED;
+    if (fabsf(t)>.24f) return LOAD;
+    if ((float)mag(dx)*2*bus.pmax/65535.f>.080f) return DISTANCE;
+    if (!home_feedback(&enc,HOME_Z,1,2,bus.pmax,bus.vmax,last,(uint32_t)now)) return FEEDBACK;
+    return NORMAL;
+}
+
+static void start(void)
+{
+    if (!clear_z() || upper_time_us()>=until) { finish(LINK); return; }
+    uint8_t d[8];
+    if (!z_poll_disabled(&bus,d) || !stationary(d) ||
+        mag((int)position(d)-position(initial))>4) { finish(WRONG_ORIGIN); return; }
+    start_pos=last_pos=position(d);
+    delta=(unsigned)(.045f*32767.5f/bus.pmax);
+    if (!delta || delta>800 || start_pos+delta>=65535 || !clear_z()) {
+        finish(PROFILE); return;
+    }
+    /* Stage a centred, zero-gain, zero-effort request while still disabled.
+     * No torque permission is sent before the fresh local GO. */
+    if (!z_sample(&bus,start_pos,false,d) || !stationary(d)) { finish(STATIONARY);return; }
+    started=upper_time_us();
+    next_tick=started+INTERVAL;
+    until=started+85000;
+    state=ACTIVE;
+    if (!z_enable(&bus,last)) { finish(ENABLE); return; }
+    if (last[0]==0x12) {
+        unsigned check=check_feedback(upper_time_us());
+        if (check) { finish(check); return; }
+        enabled_sample=true;
+    } else if (!stationary(last)) finish(ENABLE);
+}
+
+static unsigned offset(unsigned i)
+{
+    if (i<10 || i>=105) return 0;
+    if (i<50) return delta*(i-9)/40;
+    if (i<65) return delta;
+    return delta*(104-i)/40;
+}
+
+static void service(void)
+{
+    upper_service();
+    uint64_t now=upper_time_us();
+    if (state!=ACTIVE && state!=ARMED) return;
+    if (!clear_z()) { finish(LIMIT_OR_CAN); return; }
+    if (now>=until) { finish(LINK); return; }
+    if (state!=ACTIVE || now<next_tick) return;
+    uint64_t dt=now-(next_tick-INTERVAL);
+    if (dt>max_dt) max_dt=dt;
+    if (dt>5000 || now-started>500000) { finish(PERIOD); return; }
+    next_tick=now+INTERVAL;
+    unsigned target=offset(completed);
+    if (!z_sample(&bus,start_pos+target,true,last)) { finish(FEEDBACK); return; }
+    if (!enabled_sample && last[0]==2 && stationary(last) && completed<3) {
+        ++completed;
+        return;
+    }
+    enabled_sample=true;
+    unsigned check=check_feedback(upper_time_us());
+    if (check) { finish(check); return; }
+    trace[completed][0]=(int16_t)target;
+    trace[completed][1]=(int16_t)((int)last_pos-(int)start_pos);
+    trace[completed][2]=(int16_t)(signed_value(velocity(last),bus.vmax)*1000);
+    trace[completed][3]=(int16_t)(signed_value(torque(last),bus.tmax)*1000);
+    ++completed;
+    if (completed>=N) finish(NORMAL);
+}
+
+static void command(const uint8_t req[32])
+{
+    uint32_t token,arg;
+    memcpy(&token,req+4,4);
+    memcpy(&arg,req+8,4);
+    if (!token || memcmp(req+28,"UPD1",4) || memcmp(req+12,ODOM_UID,12)) return;
+    uint64_t now=upper_time_us();
+    bool valid=!memcmp(req+24,"ZP01",4);
+    if (valid && !memcmp(req,"ZOFF",4)) {
+        if (state==ACTIVE || state==ARMED) finish(CANCEL);
+        return;
+    }
+    if (state==ACTIVE) {
+        if (valid && !memcmp(req,"ZKEY",4) && token==challenge && arg==seq+1 && arg<60 &&
+            now<until) { seq=arg; until=now+85000; }
+        return;
+    }
+    if (update_boot_request(req,ODOM_UID)) {
+        if (state!=STOP_UNKNOWN) odom_reset();
+        return;
+    }
+    if (valid && !memcmp(req,"ZGO!",4)) {
+        if (state==ARMED && token==session && challenge && arg==challenge) start();
+        return;
+    }
+    uint32_t w[5]={0};
+    uint8_t resp[35]={0};
+    if (valid && !memcmp(req,"ZPRE",4)) {
+        if ((state==IDLE || state==READY || state==REJECTED) && !arg) {
+            reason=probe();
+            state=reason ? REJECTED : READY;
+        }
+        w[0]=state; w[1]=reason; w[2]=bus.mode; w[3]=bus.timeout; w[4]=bus.replies;
+    } else if (valid && !memcmp(req,"ZMAP",4)) {
+        w[0]=raw(bus.pmax); w[1]=raw(bus.vmax); w[2]=raw(bus.tmax);
+        memcpy(w+3,initial,8);
+    } else if (valid && !memcmp(req,"ZARM",4) && arg==1) {
+        if (state==READY) {
+            reason=probe();
+            if (reason) state=REJECTED;
+            else {
+                state=ARMED;
+                session=token;
+                challenge=((uint32_t)upper_time_us()^token^0x1202a7U)|1;
+                until=upper_time_us()+450000;
+                w[0]=challenge;
+            }
+        }
+        w[1]=state;w[2]=reason;
+    } else if (valid && !memcmp(req,"ZOBS",4)) {
+        w[0]=state;w[1]=reason;w[2]=completed;w[3]=seq;
+        w[4]=bus.disabled|(bus.halt_attempts<<8)|(bus.faults<<16);
+    } else if (valid && !memcmp(req,"ZLOG",4)) {
+        w[0]=start_pos;w[1]=last_pos;w[2]=worst_position;
+        w[3]=worst_speed|(worst_effort<<16);w[4]=max_dt;
+    } else if (valid && !memcmp(req,"ZEND",4)) {
+        memcpy(w,last,8); w[2]=bus.replies; w[3]=upper.motor_esr; w[4]=upper.overrun;
+    } else if (valid && !memcmp(req,"ZTRC",4) && arg<N && !(arg&1)) {
+        w[0]=arg; memcpy(w+1,&trace[arg],16);
+    } else if (!memcmp(req,"PING",4)) {
+        w[0]=upper.tag;w[1]=upper.ms;memcpy(w+2,ODOM_UID,12);
+    } else if (!memcmp(req,"STAT",4)) {
+        w[0]=upper.ms;w[1]=upper.motor_rx;w[2]=upper.motor_esr;w[3]=upper.overrun;
+        w[4]=upper.used|(upper.raw_high<<8)|(upper.stable_high<<16);
+    } else if (!memcmp(req,"DIAG",4)) {
+        w[0]=upper.uplink_esr;w[1]=upper.uplink_overrun;w[2]=upper.uplink_failed;
+        w[3]=upper.ignored;w[4]=bus.faults;
+    } else if (!memcmp(req,"SLOT",4) && arg<upper.used && arg<UPPER_SLOTS) {
+        const upper_slot_t *s=&slots[arg];
+        w[0]=s->id|(s->dlc<<16); w[1]=s->count; w[2]=s->ms;
+        memcpy(w+3,s->data,8);
+    } else return;
+    memcpy(resp,"UMN1",4);memcpy(resp+4,req+4,4);memcpy(resp+8,req,4);
+    memcpy(resp+12,w,20);
+    upper_reply(resp);
+}
+
+int main(void)
+{
+    upper_hw_init();
+    for (;;) {
+        uint8_t req[32];
+        service();
+        if (upper_receive(req)) command(req);
+    }
+}
