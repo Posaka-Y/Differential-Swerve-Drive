@@ -4,6 +4,7 @@
 
 | 資料 | 内容 |
 |---|---|
+| [12/15 夜間の2 m/s制御比較](nightly/2026-12-15/README.md) | 駆動 cbc11e52、通常・鏡像、外乱78条件、4反復。[成否の比較](nightly/2026-12-15/comparison.html)と整定時の位置差を再集計。 |
 | [12/14 制御ゲインを変えた8の字](control-screen-20261214/comparison.html) | 駆動 cbc11e52、2 m/sで48走＋192走、1.7 / 2 m/sと左右反転で96走。位置ゲイン2と3の[実機比較案・採点条件](control-screen-20261214/README.md)。 |
 | [3輪の平行度と回転差](nightly/2026-12-14/parallelism.html) | 12/14、上半身なし、駆動 cbc11e52、記録指令の共通化と実効方向差の有無を40レーンで[比較](nightly/2026-12-14/parallelism.md)。 |
 | [操舵軸の配置半径](nightly/2026-12-14/module-radius.html) | 12/13実機の左右90°弧の往復4区間を使い250 / 270 mmを照合。[算出方法と8の字の舵角・電流](nightly/2026-12-14/module-radius.md) |
