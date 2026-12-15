@@ -21,25 +21,26 @@ def refine(points, center, radius):
     return center
 
 
-def locate_basket(bgr, height_mm=524.4, rim_height_mm=350., diameter_mm=295., *, segments=None):
+def locate_basket(bgr, height_mm=524.4, rim_height_mm=350., diameter_mm=295., *, segments=None, fast=False):
     if bgr.shape != (1520, 2688, 3) or bgr.dtype != np.uint8:
         raise ValueError('expected 2688x1520 uint8 BGR')
     depth = height_mm-rim_height_mm
     radius = diameter_mm/2
     if not np.isfinite([depth, radius, rim_height_mm]).all() or min(depth, radius, rim_height_mm) <= 0:
         raise ValueError('camera must be above a positive-size basket')
-    small = cv2.resize(bgr, (1344, 760), interpolation=cv2.INTER_AREA)
+    scale = 4 if fast else 2
+    small = cv2.resize(bgr, (2688//scale, 1520//scale), interpolation=cv2.INTER_AREA)
     white = np.percentile(small[::8, ::8], 95, axis=(0, 1))
     gain = np.clip(200 / np.maximum(white, 1), .6, 3.)
     small = cv2.transform(small, np.diag(gain.astype(np.float32)))
     gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
-    edges = cv2.Canny(cv2.GaussianBlur(gray, (5,5), 1.3), 24, 65)
+    edges = cv2.Canny(cv2.GaussianBlur(gray, (5,5), .85 if fast else 1.3), 24, 65)
     contours, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
     seeds = []
     for con in contours:
-        if len(con) < 140:
+        if len(con) < 280//scale:
             continue
-        v = rays(con[:, 0]*2+.5)
+        v = rays(con[:, 0]*scale+(scale-1)/2)
         points = depth*v[:, :2]/v[:, 2:]
         if np.linalg.norm(np.ptp(points, axis=0)) < .6*radius:
             continue
@@ -55,7 +56,7 @@ def locate_basket(bgr, height_mm=524.4, rim_height_mm=350., diameter_mm=295., *,
     # Search for a second, concentric edge inside the lip. Count each
     # angular sector only once even when Canny follows both sides of a line.
     y, x = np.nonzero(edges)
-    v = rays(np.column_stack((x, y))*2+.5)
+    v = rays(np.column_stack((x, y))*scale+(scale-1)/2)
     points = depth*v[:, :2]/v[:, 2:]
     neutral = np.ptp(small[y,x], axis=1) < 55
     best = None
@@ -65,7 +66,7 @@ def locate_basket(bgr, height_mm=524.4, rim_height_mm=350., diameter_mm=295., *,
         bins = (np.degrees(np.arctan2(delta[:,1], delta[:,0])) % 360).astype(int)
         outer = (abs(gap) < 1.25) & neutral
         inner = (gap > 4) & (gap < 10) & neutral
-        paired = (np.bincount(bins[outer], minlength=360) >= 2) & (np.bincount(bins[inner], minlength=360) >= 2)
+        paired = (np.bincount(bins[outer], minlength=360) >= 4//scale) & (np.bincount(bins[inner], minlength=360) >= 4//scale)
         support = int(paired.sum())
         if support < 40:
             continue

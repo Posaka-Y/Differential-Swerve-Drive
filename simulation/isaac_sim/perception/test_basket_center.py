@@ -21,10 +21,12 @@ class RimTest(unittest.TestCase):
     def test_offscreen(self):
         for x, y in [(218,-77), (45,-207), (-215,35)]:
             with self.subTest(x=x,y=y):
-                row = locate_basket(render(x,y))
-                self.assertIsNotNone(row)
-                self.assertAlmostEqual(row['image_up_mm'], -y, delta=2)
-                self.assertAlmostEqual(row['image_left_mm'], -x, delta=2)
+                frame = render(x,y)
+                for fast in (False, True):
+                    row = locate_basket(frame, fast=fast)
+                    self.assertIsNotNone(row)
+                    self.assertAlmostEqual(row['image_up_mm'], -y, delta=2)
+                    self.assertAlmostEqual(row['image_left_mm'], -x, delta=2)
 
     def test_reject(self):
         self.assertIsNone(locate_basket(render(420,0)))

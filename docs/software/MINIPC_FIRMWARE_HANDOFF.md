@@ -74,3 +74,7 @@ CAN3のDAR修正は[原因資料](../communication/CAN3_RETRANSMISSION_FIX_2026-
 
 原点は各G474 Flashに保持済み。接続端末の変更だけで再保存する必要はない。
 Windows上の原点/Flash backup・約1分のSI snapshot等の生ログは`.local/firmware/`に残し、Gitへは公開可能な要約を送る。
+
+## 2026-12-15 球とかごの画像処理
+
+mini PCの ~/ak-vision-1215 に専用 .venv とperceptionを配置。[撮影と負荷測定](../../simulation/isaac_sim/perception/README.md#mini-pc直接処理2026-12-15)を参照。撮影と認識は別プロセス。上限固定の暫定校正で、制御接続なし。

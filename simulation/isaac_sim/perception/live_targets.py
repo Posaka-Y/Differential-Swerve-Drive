@@ -50,10 +50,10 @@ def caption(kind, xy):
     return f"{kind}   {'R' if x>=0 else 'L'} {abs(x):.0f}   {'D' if y>=0 else 'U'} {abs(y):.0f} mm"
 
 
-def overlay(frame, height=524.4, rim_height=350., diameter=295.):
+def overlay(frame, height=524.4, rim_height=350., diameter=295., *, fast=False):
     contours, sectors = [], []
     balls = locate(frame, height, contours=contours)
-    basket = locate_basket(frame, height, rim_height, diameter, segments=sectors)
+    basket = locate_basket(frame, height, rim_height, diameter, segments=sectors, fast=fast)
     img = cv.resize(frame, (1344,760), interpolation=cv.INTER_AREA)
     shade = img.copy()
     for row, con in zip(balls, contours):

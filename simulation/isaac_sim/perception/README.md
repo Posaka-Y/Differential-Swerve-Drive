@@ -165,3 +165,21 @@ python -m unittest perception.test_floor_balls
 SSH受信側で番号付きJPEGが更新されている間、simulation/isaac_sim から `python -m perception.live_targets /tmp/dsd-ak` を実行する。NumPy、OpenCV、GStreamerのrawvideoparse・videoconvert・ximagesinkを使用。表示窓を閉じると検出を終了する。元の受信窓を閉じると入力が止まる。
 
 最新の書込み済みフレームで両検出器を順に実行。球の色領域と中心十字、かごの内外の縁が対応した角度だけを幅6 mmと仮定した黄色の帯で表示する。画面外中心は方向矢印。R/Lが画像右/左、U/Dが上/下の距離。検出を失ったら表示を消す。かご内の球と床球の区別はなく、球は床上を仮定。表示のFPSは送信側の撮影時刻や遅延を表さない。mini PC側は撮影・転送だけ。
+
+## mini PC直接処理（2026-12-15）
+
+mini PCの専用環境でNumPy 2.5.5、opencv-python-headless 5.1.0.95を使用。perceptionディレクトリの親から実行する。受信PCでの処理とは別モード。カメラを開くプロセスは1つだけにする。
+
+```bash
+mkdir -m 700 -p /dev/shm/ak-1215
+sudo -g video gst-launch-1.0 -q v4l2src device=/dev/video0 ! image/jpeg,width=2688,height=1520 ! multifilesink location=/dev/shm/ak-1215/%09d.jpg max-files=10 sync=false
+```
+
+別の端末で次を実行。標準エラーは10秒ごとの統計。--previewは標準出力がMJPEGなのでSSH経由で受信PCのGStreamerへ渡す。検出のみは --seconds 20 で終了。撮影は別プロセスなので計測終了時に撮影側もCtrl+Cで停止する。
+
+```bash
+.venv/bin/python -m perception.mini_live /dev/shm/ak-1215 --seconds 20
+.venv/bin/python -m perception.mini_live /dev/shm/ak-1215 --fast --preview | gst-launch-1.0 -q fdsrc ! jpegparse ! jpegdec ! videoconvert ! ximagesink sync=false
+```
+
+--fast は縁の探索を672×380に縮小。中心は同じ上縁面と歪み補正で推定。通常版の1344×760と比べ、細い縁の欠落に注意。機体制御に未接続。[実測](../../../output/camera/2026-12-15-upper/mini-load.jsonl)のhost_pctは全CPUの稼働率、process_pctは検出プロセスの全CPU換算。処理時間はJPEG読込から出力までで、露光からの遅延は含まない。
