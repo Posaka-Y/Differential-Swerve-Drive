@@ -29,8 +29,14 @@
       "manifest": "led-can-tape-dev7/manifest.json",
       "build_id": "cbd9aac17fc9811bed5cb8ba0cae26813a4f73bab7d1293551e109f05ad5df37",
       "state": "deployed: two CCM updates with tape DMA, all twelve progress steps, CRC and display 15 verified"
+    },
+    "upper": {
+      "release_id": "upper-can-dev1",
+      "manifest": "upper-can-dev1/manifest.json",
+      "build_id": "9010512efc8e762c5db240e8d26700ebf97457be063b4dd79494165e6994b353",
+      "state": "Deployed on upper F405. J301 update verified. J401 unconfirmed. Power test suspended after abnormal supply readings and connector heating."
     }
   },
-  "updated_utc": "2026-12-13T07:24:43.838466+00:00",
+  "updated_utc": "2026-12-15T10:43:21Z",
   "scope": "Latest recorded images; inspect validation/purpose before use. No automatic flash."
 }

@@ -178,7 +178,7 @@ Sim-to-Realの再現実験にも同じrelease/config IDを付け、物理モデ�
 | 駆動 G474RE | ID1〜3に導入。中央USBから再更新、全Flash・原点・起動履歴と無励磁100周期を確認 | 予備機で書込み中の電断と旧版復元を試験。[試験手順](../../firmware/docs/DRIVE_CAN_MAINTENANCE.md) |
 | オドメトリ・状態推定 F405RG | dev10、J401経由の更新2回と起動履歴・姿勢・IMU・生カウントを確認 | 間欠欠落の原因調査、予備機で電断・旧版復旧を確認。[手順](../../firmware/docs/CLASSIC_CAN_MAINTENANCE.md) |
 | LED F303K8 | dev5、J401経由の更新2回と全域読戻し・電源OFF表示・DMA進行を確認 | 目視・電断・旧版復旧を確認。[手順](../../firmware/docs/CLASSIC_CAN_MAINTENANCE.md) |
-| 上半身 F405RG | 基板設計の更新要件に採用。更新ローダーは未実装 | 初版のリンク配置にローダーと個体設定の領域を割り当てる。更新開始時から再起動後の明示的な運転許可まで、アクチュエータ出力が停止状態を保つことを確認する。 |
+| 上半身 F405RG | 12/15に[上半身専用ローダーと監視アプリ](../../firmware/docs/UPPER_CAN_MAINTENANCE.md)をSWDとJ301のUSB-CAN直結で導入。役割マーカーとUID照合、CAN配信2回、全域一致 | 中央経由の更新は未実装。J401は未応答。Z軸24 Vコネクタ発熱・短絡申告により機体の動力再投入保留 |
 
 中央V2のa2e11ebdは駆動CAN FDとJ401の保守に対応する。J401では対象ごとに更新モードを分け、32 Bの論理パケットを5フレームへ分割する。[IDと形式](../communication/COMMUNICATION_NAMING_AND_IDS.md#2026-12-13-j401-classic-can-整備用)
 

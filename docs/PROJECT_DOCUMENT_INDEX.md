@@ -48,6 +48,7 @@
 
 ## 春ロボ2027 追加基板設計（2026-11-07）
 
+- [上半身CANブートと6入力の診断](../firmware/docs/UPPER_CAN_MAINTENANCE.md)　J301直結、J401モーター監視、現物の端割当と試験中断の記録。
 - [上半身基板 設計仕様](electrical/UPPER_BODY_BOARD_SPEC.md) / [KiCad回路図初稿](../hardware/upper-body-board/README.md)：F405仮置き、独立2バスCAN、θ/Z/R、リミット6入力、サーボ・ファン・LED。安価で入手しやすい部品を優先。9シート、製造前の未確定条件あり。
 - [中央基板V2設計仕様](electrical/CENTRAL_BOARD_V2_SPEC.md)：STM32G474RE中央V2と上半身基板の暫定仕様、DigiKey優先の部品候補。旧Teensy中央基板の製造仕様とは別。
 

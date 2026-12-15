@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "release_id": "upper-can-dev1",
+  "role": "upper",
+  "hardware_profile": "upper-f405rg-r01-sector4",
+  "build_id": "9010512efc8e762c5db240e8d26700ebf97457be063b4dd79494165e6994b353",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "purpose": "bench",
+  "protocol": "J301 UPD1 Classic node 5 / UMN1",
+  "embedded_build_tag": "9010512e",
+  "firmware_version": "0.1.0-dev.1",
+  "config_version": 1,
+  "previous_app_sha256": "550a0f0d442f544fc8b4d3852488e84dda8e9508ce604509ccf768a7ca6f909e",
+  "previous_app_bytes": 1752,
+  "artifacts": {
+    "artifacts/upper_boot_f405.bin": {
+      "bytes": 4812,
+      "sha256": "95ee4665c987b3f38e79a0b9abcdeb41669effdd7728aeb5cc97595d79b1c587"
+    },
+    "artifacts/upper_monitor_f405.bin": {
+      "bytes": 4024,
+      "sha256": "cd633a05b62a56aea777386606e9fb8395bb6b1ea0499899632038dd1dae3dd0"
+    }
+  },
+  "state": "Deployed on upper F405. J301 update verified. J401 unconfirmed. Power test suspended after abnormal supply readings and connector heating.",
+  "cmake": {
+    "UPPER_CAN_MAINTENANCE": "ON"
+  },
+  "source_commit": "38ebc4b778915e2956db7703ddb64fe3b6f24264",
+  "validation": {
+    "hardware_write": true,
+    "full_flash_verified": true,
+    "can_app_installs": 2,
+    "application_hello": true,
+    "motion_test": false,
+    "power_cut_test": false,
+    "motor_link_verified": false
+  }
+}
