@@ -614,3 +614,7 @@ LED node6は0x6B6要求と0x6D6応答。通常の0x606〜636、状態0x686と版
 2026-12-13。上記のUPD1内でWAVE（UIDとWAV1）を追加。INFOの引数0で常駐ローダー1とRAM処理2を区別し、引数1で基板3灯の観測値を読む。[手順](../../firmware/docs/CAN_UPDATE_WAVE.md)
 
 中央8506565fは既存の0x606（bit6、detail）と0x686（表示13）で駆動・ODOM・LEDの更新をテープに表示する。LED dev7はWAV1のINFO(1)のbits 12〜15が10ならINFO(2)でDMA完了数、各バー長、流光、Flash待ち中の完了観測、エラーを読める。[表示仕様](LED_STATUS_V1.md)
+
+### 2026-12-15 上半身 J301 node 5
+
+上半身F405のJ301へUSB-CANで直結。標準11 bit・Classic 1 Mbps。要求 `0x6B5`、応答 `0x6D5`、UPD1／UPA1と5分割CRCは上記と共通。アプリ診断も同じ要求形式で、非ゼロ照会番号とUIDを照合し、応答先頭のUMN1で識別する。[診断語と整備手順](../../firmware/docs/UPPER_CAN_MAINTENANCE.md)。J401は独立したモーター側で、直接転送なし。中央8506565fの中継・テープ表示対象には未追加。旧診断0x6E4〜0x6E6は移行後の上半身では使用しない。

@@ -1093,6 +1093,51 @@
           "type": "u32"
         }
       ]
+    },
+    "upper_monitor_reply": {
+      "bytes": 32,
+      "fields": [
+        {
+          "name": "magic",
+          "offset": 0,
+          "type": "u32"
+        },
+        {
+          "name": "session",
+          "offset": 4,
+          "type": "u32"
+        },
+        {
+          "name": "operation",
+          "offset": 8,
+          "type": "u32"
+        },
+        {
+          "name": "word0",
+          "offset": 12,
+          "type": "u32"
+        },
+        {
+          "name": "word1",
+          "offset": 16,
+          "type": "u32"
+        },
+        {
+          "name": "word2",
+          "offset": 20,
+          "type": "u32"
+        },
+        {
+          "name": "word3",
+          "offset": 24,
+          "type": "u32"
+        },
+        {
+          "name": "word4",
+          "offset": 28,
+          "type": "u32"
+        }
+      ]
     }
   },
   "messages": [
@@ -1397,6 +1442,7 @@
       "id_base": 1712,
       "unit_ids": [
         4,
+        5,
         6
       ],
       "fd": false,
@@ -1409,7 +1455,7 @@
         "type": "u32",
         "value": "0x31445055 (UPD1)"
       },
-      "scope": "Motor-off firmware maintenance, discriminator applies to the logical packet"
+      "scope": "Motor-off maintenance. Direct upper J301 for node 5. Central 8506565f relays nodes 4 and 6 only."
     },
     {
       "name": "CLASSIC_UPDATE_REPLY",
@@ -1417,6 +1463,7 @@
       "id_base": 1744,
       "unit_ids": [
         4,
+        5,
         6
       ],
       "fd": false,
@@ -1429,7 +1476,26 @@
         "type": "u32",
         "value": "0x31415055 (UPA1)"
       },
-      "scope": "Motor-off firmware maintenance, discriminator applies to the logical packet"
+      "scope": "Motor-off maintenance. Direct upper J301 for node 5. Central 8506565f relays nodes 4 and 6 only."
+    },
+    {
+      "name": "UPPER_MONITOR_REPLY",
+      "bus": "CAN1",
+      "id_base": 1744,
+      "unit_ids": [
+        5
+      ],
+      "fd": false,
+      "brs": false,
+      "layout": "upper_monitor_reply",
+      "hz": 0,
+      "transport": "classic_update_transport",
+      "discriminator": {
+        "offset": 0,
+        "type": "u32",
+        "value": "0x314E4D55 (UMN1)"
+      },
+      "scope": "Upper J301 monitor replies to UID-matched UPD1 PING, STAT, DIAG, LIMT, SLOT or DMRD. No actuator control."
     }
   ],
   "sensor_transport": {
