@@ -10,7 +10,7 @@
 __attribute__((used,section(".update_marker"))) const uint8_t marker[16]=UPDATE_MARKER;
 enum { IDLE, READY, ARMED, ACTIVE, DONE, ABORTED, REJECTED, STOP_UNKNOWN };
 enum { NORMAL, LIMIT_OR_CAN, PROFILE, STATIONARY, ENABLE, FEEDBACK, SPEED,
-       DISTANCE, LOAD, HEAT, LINK, CANCEL, PERIOD, WRONG_ORIGIN, PINNED };
+       DISTANCE, LOAD, HEAT, LINK, CANCEL, PERIOD, WRONG_ORIGIN, PINNED, REVERSED };
 enum { N=120, INTERVAL=4000 };
 static z_bus_t bus;
 static HomeEncoder enc;
@@ -28,7 +28,7 @@ static unsigned torque(const uint8_t d[8]) { return ((d[4]&15U)<<8)|d[5]; }
 static uint32_t raw(float f) { uint32_t bits; memcpy(&bits,&f,4); return bits; }
 static unsigned mag(int x) { return x<0 ? (unsigned)-x : (unsigned)x; }
 static float signed_value(unsigned x,float peak) { return ((float)x*2.0f/4095.0f-1)*peak; }
-static bool clear_z(void) { return !(upper.raw_high&12) && z_input_ok(); }
+static bool clear_z(void) { return !(upper.raw_high&12) && !upper.uplink_failed && z_input_ok(); }
 
 static bool stationary(const uint8_t d[8])
 {
@@ -78,6 +78,9 @@ static unsigned check_feedback(uint64_t now)
     if (effort>worst_effort) worst_effort=effort;
     if (mag(dx)>worst_position) worst_position=mag(dx);
     last_pos=position(last);
+    /* The requested excursion is positive. Reuse the four-count
+     * stationary tolerance for detecting a reversal. */
+    if (dx < -4) return REVERSED;
     if (fabsf(v)>.85f) return SPEED;
     if (fabsf(t)>.24f) return LOAD;
     if ((float)mag(dx)*2*bus.pmax/65535.f>.080f) return DISTANCE;
@@ -99,7 +102,12 @@ static void start(void)
     /* Stage a centred, zero-gain, zero-effort request while still disabled.
      * No torque permission is sent before the fresh local GO. */
     if (!z_sample(&bus,start_pos,false,d) || !stationary(d)) { finish(STATIONARY);return; }
+    /* Both exchanges can block. Do not turn an expired arm lease into a
+     * fresh run, or enable after a contact change or an origin shift. */
+    if (mag((int)position(d)-(int)start_pos)>4) { finish(WRONG_ORIGIN); return; }
+    if (!clear_z()) { finish(LIMIT_OR_CAN); return; }
     started=upper_time_us();
+    if (started>=until) { finish(LINK); return; }
     next_tick=started+INTERVAL;
     until=started+85000;
     state=ACTIVE;
@@ -133,6 +141,10 @@ static void service(void)
     next_tick=now+INTERVAL;
     unsigned target=offset(completed);
     if (!z_sample(&bus,start_pos+target,true,last)) { finish(FEEDBACK); return; }
+    now=upper_time_us();
+    if (!clear_z()) { finish(LIMIT_OR_CAN); return; }
+    if (now>=until) { finish(LINK); return; }
+    if (now-started>500000) { finish(PERIOD); return; }
     if (!enabled_sample && last[0]==2 && stationary(last) && completed<3) {
         ++completed;
         return;
@@ -145,6 +157,8 @@ static void service(void)
     trace[completed][2]=(int16_t)(signed_value(velocity(last),bus.vmax)*1000);
     trace[completed][3]=(int16_t)(signed_value(torque(last),bus.tmax)*1000);
     ++completed;
+    /* No measurable excursion by the end of the positive plateau. */
+    if (completed==65 && worst_position<=4) { finish(PINNED); return; }
     if (completed>=N) finish(NORMAL);
 }
 
@@ -157,12 +171,18 @@ static void command(const uint8_t req[32])
     uint64_t now=upper_time_us();
     bool valid=!memcmp(req+24,"ZP01",4);
     if (valid && !memcmp(req,"ZOFF",4)) {
-        if (state==ACTIVE || state==ARMED) finish(CANCEL);
+        if (state==ACTIVE || state==ARMED || state==READY) finish(CANCEL);
         return;
     }
     if (state==ACTIVE) {
-        if (valid && !memcmp(req,"ZKEY",4) && token==challenge && arg==seq+1 && arg<60 &&
-            now<until) { seq=arg; until=now+85000; }
+        if (valid && !memcmp(req,"ZKEY",4)) {
+            if (token!=challenge || arg!=seq+1 || arg>=60 || now>=until) {
+                finish(LINK);
+                return;
+            }
+            seq=arg;
+            until=now+85000;
+        }
         return;
     }
     if (update_boot_request(req,ODOM_UID)) {

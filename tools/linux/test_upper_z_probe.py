@@ -1,0 +1,92 @@
+"""Offline integration with the C probe state machine and a synthetic clock."""
+import ctypes as ct
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+import upper_z_probe as z
+
+
+class ProbeTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        root = Path(__file__).resolve().parents[2] / "firmware"
+        directory = tempfile.TemporaryDirectory(dir=root/"build")
+        cls.addClassCleanup(directory.cleanup)
+        cls.so = str(Path(directory.name)/"probe.so")
+        subprocess.run(["cc", "-shared", "-fPIC", "-std=c11", "-DUPPER_CAN_MAINTENANCE",
+                        "-DZ_HOST_BRIDGE", "-Iinclude", "-Iupper_body",
+                        "tests/upper_z_probe_test.c", "upper_body/arm_homing.c", "-lm",
+                        "-o", cls.so], cwd=root, check=True)
+
+    def setUp(self):
+        self.c = ct.CDLL(self.so)
+        self.c.test_reset()
+        self.tool = Mock(uid=bytes([1])+bytes(11))
+        self.pad = Mock()
+        self.pad.sample.side_effect = [(True, True), (True, False), (True, True)] + [(True, False)]*200
+        self.ops = []
+        self.tool.bus.send.side_effect = self.send
+        self.tool.receive.side_effect = self.receive
+        self.t = 0
+        clock = patch.object(z, "time").start()
+        self.addCleanup(patch.stopall)
+        clock.monotonic.side_effect = lambda: self.t
+        clock.sleep.side_effect = self.advance
+        patch("upper_servo.time", clock).start()
+
+    def advance(self, duration):
+        self.t += duration
+        self.c.test_advance(round(duration*1e6))
+
+    def send(self, packet):
+        self.ops.append(packet[:4])
+        self.c.test_send(packet)
+
+    def receive(self):
+        self.advance(.001)
+        data = ct.create_string_buffer(32)
+        if self.c.test_read(data):
+            return data.raw
+
+    def test_complete(self):
+        self.assertEqual(z.run_once(self.tool, self.pad)[:3], (z.DONE, 0, 120))
+        self.assertEqual(self.ops.count(b"ZGO!"), 1)
+        self.assertEqual(self.ops[-2:], [b"ZOFF", b"ZOBS"])
+        with self.assertRaises(RuntimeError):
+            z.run_once(self.tool, self.pad)
+        self.assertEqual(self.ops.count(b"ZGO!"), 1)
+
+    def test_held_only(self):
+        self.pad.sample.side_effect = [(True, True)]*4+[OSError()]
+        with self.assertRaises(OSError):
+            z.run_once(self.tool, self.pad)
+        self.assertNotIn(b"ZARM", self.ops)
+        self.assertEqual(self.ops[-1], b"ZOFF")
+
+    def test_lost_pad(self):
+        self.pad.sample.side_effect = [(True,False), (True,True), (True,False), OSError()]
+        with self.assertRaises(OSError):
+            z.run_once(self.tool, self.pad)
+        self.assertEqual(self.ops[-2:], [b"ZGO!", b"ZOFF"])
+        self.assertEqual(self.c.test_state(), z.ABORTED)
+
+    def test_lost_arm_reply(self):
+        self.tool.receive.side_effect = lambda: self.advance(.01) if self.ops[-1]==b"ZARM" else self.receive()
+        with self.assertRaises(TimeoutError):
+            z.run_once(self.tool, self.pad)
+        self.assertNotIn(b"ZGO!", self.ops)
+        self.assertEqual(self.c.test_state(), z.ABORTED)
+
+    def test_stalled_host(self):
+        def pause(packet):
+            self.send(packet)
+            if packet[:4]==b"ZGO!":
+                self.advance(.1)
+        self.tool.bus.send.side_effect = pause
+        with self.assertRaises(TimeoutError):
+            z.run_once(self.tool, self.pad)
+        self.assertEqual(self.c.test_state(), z.ABORTED)
+        self.assertNotIn(b"ZKEY", self.ops)

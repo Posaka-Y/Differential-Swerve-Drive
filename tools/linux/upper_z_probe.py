@@ -1,0 +1,72 @@
+"""One-shot Z probe host state machine. No device opening, flashing or power control."""
+import struct
+import time
+
+from drive_can_update import REQUEST
+from upper_can_update import token
+from upper_servo import wait_press
+
+TAG = 0x3b8a80c8
+IDLE, READY, ARMED, ACTIVE, DONE, ABORTED, REJECTED, STOP_UNKNOWN = range(8)
+
+
+def _send(tool, op, nonce, arg=0):
+    if op not in (b"ZOBS", b"ZPRE", b"ZARM", b"ZGO!", b"ZKEY", b"ZOFF"):
+        raise ValueError("unexpected Z operation")
+    if op != b"ZOFF":
+        tool.guard.check()
+    tool.bus.send(REQUEST.pack(op, nonce, arg, tool.uid + b"ZP01", b"UPD1"))
+
+
+def _ask(tool, op, nonce, arg=0):
+    deadline = time.monotonic() + .25
+    _send(tool, op, nonce, arg)
+    header = struct.pack("<4sI4s", b"UMN1", nonce, op)
+    while time.monotonic() < deadline:
+        packet = tool.receive()
+        if packet and len(packet) == 32 and packet[:12] == header:
+            if time.monotonic() < deadline:
+                return struct.unpack_from("<5I", packet, 12)
+    raise TimeoutError(f"no timely {op!r} response")
+
+
+def run_once(tool, pad):
+    """Injected transport and local input. No implicit retry on any exit."""
+    tool.identify(TAG)
+    if _ask(tool, b"ZOBS", token()) != (IDLE, 0, 0, 0, 0):
+        raise RuntimeError("requires unused probe boot")
+    session = token()
+    try:
+        state, reason, mode, timeout, _ = _ask(tool, b"ZPRE", token())
+        if (state, reason, mode) != (READY, 0, 1) or not 120 <= timeout <= 2000:
+            raise RuntimeError("profile or stationary check failed")
+        pad.previous = time.monotonic()
+        wait_press(tool.guard, pad)
+        key, state, reason, _, _ = _ask(tool, b"ZARM", session, 1)
+        if state != ARMED or reason or not key or not pad.sample()[0]:
+            raise RuntimeError("arm or input rejected")
+        start = time.monotonic()
+        _send(tool, b"ZGO!", session, key)
+        sent, seq = start, 0
+        while True:
+            tool.guard.check()
+            if not pad.sample()[0]:
+                raise RuntimeError("operator input changed")
+            now = time.monotonic()
+            if now-sent >= .060:
+                raise TimeoutError("late host heartbeat")
+            if now-start >= .54:
+                break
+            if now-sent >= .025:
+                seq += 1
+                _send(tool, b"ZKEY", key, seq)
+                sent = now
+            time.sleep(.004)
+    finally:
+        _send(tool, b"ZOFF", session)
+    result = _ask(tool, b"ZOBS", token())
+    state, reason, count, accepted, flags = result
+    if ((state, reason, count) != (DONE, 0, 120) or not 0 < accepted <= seq
+            or not flags & 1 or not 1 <= (flags >> 8 & 255) <= 4 or flags >> 16):
+        raise RuntimeError(f"completion or disable unconfirmed: {result}")
+    return result

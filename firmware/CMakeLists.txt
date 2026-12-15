@@ -829,3 +829,20 @@ if(UPPER_CAN_MAINTENANCE)
     target_link_libraries(upper_z_probe_f405.elf PRIVATE m c gcc)
     add_custom_command(TARGET upper_z_probe_f405.elf POST_BUILD COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:upper_z_probe_f405.elf> upper_z_probe_f405.bin)
 endif()
+
+# Run only on the development host, never link the test doubles into the MCU.
+if(UPPER_CAN_MAINTENANCE AND CMAKE_HOST_UNIX)
+    find_program(Z_HOST_CC NAMES cc gcc NO_CMAKE_FIND_ROOT_PATH)
+    if(Z_HOST_CC)
+        add_custom_target(check_upper_z_probe
+            COMMAND ${Z_HOST_CC} -std=c11 -Wall -Wextra -Werror -DUPPER_CAN_MAINTENANCE
+                -Iinclude -Iupper_body tests/upper_z_probe_test.c upper_body/arm_homing.c
+                -lm -o ${CMAKE_CURRENT_BINARY_DIR}/upper_z_probe_test
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+            VERBATIM)
+        foreach(scenario RANGE 0 21)
+            add_custom_command(TARGET check_upper_z_probe POST_BUILD
+                COMMAND ${CMAKE_CURRENT_BINARY_DIR}/upper_z_probe_test ${scenario} VERBATIM)
+        endforeach()
+    endif()
+endif()
