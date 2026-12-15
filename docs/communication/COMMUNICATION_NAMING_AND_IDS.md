@@ -618,3 +618,5 @@ LED node6は0x6B6要求と0x6D6応答。通常の0x606〜636、状態0x686と版
 ### 2026-12-15 上半身 J301 node 5
 
 上半身F405のJ301へUSB-CANで直結。標準11 bit・Classic 1 Mbps。要求 `0x6B5`、応答 `0x6D5`、UPD1／UPA1と5分割CRCは上記と共通。アプリ診断も同じ要求形式で、非ゼロ照会番号とUIDを照合し、応答先頭のUMN1で識別する。[診断語と整備手順](../../firmware/docs/UPPER_CAN_MAINTENANCE.md)。J401は独立したモーター側で、直接転送なし。中央8506565fの中継・テープ表示対象には未追加。旧診断0x6E4〜0x6E6は移行後の上半身では使用しない。
+
+2026-12-15。J601無負荷試験版は上半身J301の同じ要求・応答IDを使用する。payload先頭12 BはUID、末尾4 BはSV01。SARM、SGO!、SKEY、SOFF、SOBSの[有効期限と操作条件](../../firmware/docs/UPPER_SERVO_BENCH.md)は試験版のみ。通常監視版には出力処理を入れない。

@@ -72,6 +72,7 @@ class Idle:
                     or state.get("usb_fault_n") != 1
                 ):
                     raise RuntimeError("central no longer idle with motor power off")
+                self.last_state = state
                 self.last = time.monotonic()
         if len(self.buffer) > 4096:
             raise RuntimeError("invalid central stream")
