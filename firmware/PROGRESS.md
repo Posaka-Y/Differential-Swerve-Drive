@@ -1,5 +1,13 @@
 # Firmware progress
 
+## 2026-12-16 J601サーボ動作固定とR-Z-サーボ統合駆動・安全順自動キャリブ・かご持ち上げ成功
+
+- **J601 サーボ動作固定（`upper_servo_drive_f405`、`b28971ea`、4852 B、CRC32 `f5288688`）**：5V_UPPER（SW501）単独給電・24 V 無励磁にて、`sdrive_run.py` から DS3225（180°版）の方向と開閉端を段階確認。パルス幅増＝閉じる・減＝開くを確認し、**OPEN `500 us`（0°）↔ CLOSE `1600 us`（99°）、`slew=25 us/10ms`** で 2.5 往復（478 フレーム、`pin_high=0`、MCU リセットなし）を通過し動作固定。
+- **R + Z + サーボ 3 軸統合ファーム（`upper_rzs_drive_f405`、`5c09dce8`、12968 B、CRC32 `7209e63c`）**：bxCAN2 TX Mailbox 0（Z: DM3519 ID 2, 250 Hz）と Mailbox 1（R: C610 ID 1, 1 kHz）を物理分離し、独立 RX スロット（`0x12` / `0x201`）＋ PA8 TIM1_CH1（100 Hz、ハード上限 `1600 us` 固定）で 3 軸同時駆動を実現。Codex (`gpt-6.3-astra`) レビューで指摘された実バグ（`z_travel_update` の µs 単位統一、`pwm_release` のノンブロッキング化、リミット到達時の最終出力即時クランプ、`r_halt` の `TXOK1` 確認、`ZENA` 時の R 非アクティブ前提、速度モード `vmax` クランプ）を反映し、さらに 1 パケットで 3 軸同時指令＋全テレメトリ回収する `RZS0`/`RZS1` コマンドを追加（更新レート `3.3 Hz → 10.0 Hz` へ 3 倍高速化）。
+- **実機統合試験・かご持ち上げ（`rzs_manual3` / `rzs_homing_manual3`）**：
+  - `rzs_manual3`（`fe4f47ae`）：87.1 s 連続駆動（Z `21,848 ticks` + R `86,619 ticks` + サーボ開閉 6 回）、DualSense 手動操作で実かご持ち上げ成功（`max_z_trq=1.062 N·m`, `max_I=1.43 A`, `min_V=24.05 V`）。
+  - `rzs_homing_manual3`（`5c09dce8`）：ユーザー指定の安全順自動キャリブ（**Z下限 → Z上限 → Z上限 -25 mm 保持で足回り干渉回避 → R収納 → R伸展 → R待機位置**）を 14.3 s で完了（実測 Z **`359.65 mm`** / R **`374.77 mm`**）。そのまま両端 45 mm 自動ソフト減速ランプ付き DualSense 3 軸手動操作（左スティック上下=Z、右スティック上下=R、R1=サーボ開閉トグル、○=全停止）へシームレス移行し、通電窓 **180 s フル（176.3 s、Z `44,050 ticks` + R `174,743 ticks` + サーボ開閉 7 回、10.0 Hz 安定）** をエラー 0 で完走（`peak |z_vel|=135.3 mm/s`, `peak |r_vel|=378.6 mm/s`, `peak |z_trq|=2.225 N·m`, `peak |r_cur|=2.189 A`, `min_V=24.05 V`, `max_I=1.64 A`）。終了時は中央V2 `idle / motor_en=0`、F405 は統合駆動版 `5c09dce8`。証跡は当日Git外 `rzs_manual3/`・`rzs_homing_manual3/`。
+
 ## 2026-12-16 汎用R駆動ファームによる全ストローク同定・500 mm/s達成・ブレーキ基板閾値解決
 
 - 1 kHz C610（ID 1 / M2006、TX `0x200` / RX `0x201`）を動的パラメータ・目標値で駆動できる汎用R駆動ファーム `upper_r_drive_f405`（`1b92d742`、6184 B、CRC32 `eb9d5b37`）を導入。方向符号 `dir_sign` とリミット入替 `limit_swap` を実行時変更可能。
