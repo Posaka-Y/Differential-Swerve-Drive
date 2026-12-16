@@ -57,6 +57,12 @@ def main():
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--replay", type=Path)
     source.add_argument("--usb", metavar="DEVICE")
+    source.add_argument("--central-v2", nargs="?", const="", default=None, metavar="DEVICE",
+                        help="Stream Central V2 health (CAN, INA228 battery, drive diag, ODOM)")
+    source.add_argument("--health-log", type=Path, metavar="JSONL",
+                        help="Tail a live Central V2 / canable_rc .jsonl test log")
+    source.add_argument("--health-demo", action="store_true",
+                        help="Serve synthetic Robot Health Monitor demo telemetry over HTTPS")
     args = parser.parse_args()
     if args.ip.is_unspecified or args.ip.is_multicast or not 1 <= args.port <= 65535:
         parser.error("Choose the IP of one local interface and a valid port.")
@@ -65,6 +71,15 @@ def main():
     ca, cert, key = credentials(home / "dsd-mobile/tls", str(args.ip))
     print(f"Pixel 接続先   https://{args.ip}:{args.port}\n"
           f"Pixel に渡す公開証明書   {ca}", flush=True)
+    if args.central_v2 is not None or args.health_log is not None or args.health_demo:
+        health_app = HERE.parent / "tools/health_monitor/app.py"
+        extra = ["--demo"] if args.health_demo else (
+            ["--log", str(args.health_log)] if args.health_log else
+            (["--usb", args.central_v2] if args.central_v2 else ["--usb"])
+        )
+        os.execv(sys.executable, [sys.executable, str(health_app), "--headless",
+                                  "--host", str(args.ip), "--port", str(args.port),
+                                  "--cert", str(cert), "--key", str(key), *extra])
     source_args = ["--usb", args.usb] if args.usb else [
         "--replay", str(args.replay or HERE / "android/assets/example.jsonl")]
     os.execv(sys.executable, [sys.executable, str(HERE / "bridge.py"), "--bind", str(args.ip),

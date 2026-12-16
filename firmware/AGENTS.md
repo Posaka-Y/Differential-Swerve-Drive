@@ -17,5 +17,5 @@
 - The `blink` CMake target builds a dependency-free image that only toggles PA5. Use it to decide whether a bring-up failure is the MCU or the surrounding peripherals, and flash it to a NUCLEO for a side-by-side comparison.
 - Match interrupt handlers to exact vector-table slots before enabling an IRQ.
 - Read `firmware/docs/BOARD_BRINGUP.md` before hardware tests or programming changes.
-- Read `firmware/PROGRESS.md` before continuing work in a new session.
+- Read [STATUS.md](STATUS.md) for the firmware work in scope. Search [PROGRESS.md](PROGRESS.md) for the relevant build, board, symptom, or test date.
 - Treat CLI success as insufficient; verify target-side execution with an observable output or SRAM marker.

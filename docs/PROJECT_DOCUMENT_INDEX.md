@@ -1,3 +1,17 @@
+# Differential Swerve Drive 文書索引
+
+[現在地](../STATUS.md) から再開し、[作業別の入口](../AGENTS.md#セッション開始) または下の一覧で関係する資料を選ぶ。設計判断は [確定事項](ARCHITECTURE_DECISIONS.md)、試験の条件と結果は [プロジェクト履歴](../PROGRESS.md) と [ファーム履歴](../firmware/PROGRESS.md) にある。
+
+履歴は追記順が混在するので、ファイルの先頭・末尾だけで最新と判断せず、日付・版・症状のいずれかで探す。
+
+```bash
+rg -n '^## .*2026-12-11.*(手動RC|INA228)' PROGRESS.md firmware/PROGRESS.md
+rg -n 'JOG_BUS|a9ee42c4' PROGRESS.md firmware/PROGRESS.md
+rg -n '再接続|停止' docs/ARCHITECTURE_DECISIONS.md
+```
+
+## 過去の基板製造・発注メモ
+
 > 2026-10-23購入完了報告あり: [Mouser65品種の発注前照合](electrical/MOUSER_FINAL_ORDER_RECHECK_2026-10-23.md)。発注前カート税込20340円、注文番号/決済明細は未照合。次は入荷後の数量・型番照合と組立。購入状況はBOM/Mouser発注用/purchase-status.json、購買内容は65品種Excel/CSV/order-data.json。[代替6品種の仕様差](electrical/MOUSER_ALTERNATIVES_2026-10-23.md)。
 
 > 2026-10-23部品BOM: [補充各1台＋中央/LED各3台、MCU/Teensy手持ち](electrical/PCB_BATCH_BOM_2026-10-23.md)。製造ZIPと同じフォルダのBOM/に集約。
@@ -36,7 +50,7 @@
 
 > 2026-09-29中央KiCad配線の現在地：[電源・CAN以外の配線記録](electrical/CENTRAL_NONPOWER_WIRING_2026-09-29.md)。既存PDFと現在のKiCadの差、TBD境界、ERC残件を記載。
 
-# Differential Swerve Drive ドキュメント構成
+## 分野別の関連資料
 
 - [QF1611ファン用ESC単体試験（2026-11-25）](testing/QF1611_ESC_BENCH_2026-11-25.md)。24 Vの6ステップ実績と、センサレスFOCの始動切り分け。
 - [QF1611のFOC始動・切り替え試験（2026-11-26）](testing/QF1611_FOC_STARTUP_2026-11-26.md)。12 Vの反復試験、モーター定数の再評価、一括試験の再開手順。
@@ -49,7 +63,7 @@
 - [上半身基板 設計仕様](electrical/UPPER_BODY_BOARD_SPEC.md) / [KiCad回路図初稿](../hardware/upper-body-board/README.md)：F405仮置き、独立2バスCAN、θ/Z/R、リミット6入力、サーボ・ファン・LED。安価で入手しやすい部品を優先。9シート、製造前の未確定条件あり。
 - [中央基板V2設計仕様](electrical/CENTRAL_BOARD_V2_SPEC.md)：STM32G474RE中央V2と上半身基板の暫定仕様、DigiKey優先の部品候補。旧Teensy中央基板の製造仕様とは別。
 
-## 必読のソフトウェア設計（2026-11-03追加）
+## ソフトウェアの正本と関連記録
 
 - [CAN3複数ノード欠落の原因と修正](communication/CAN3_RETRANSMISSION_FIX_2026-11-05.md): DAR/仲裁再送、独立受信比較、全3枚同時の通信検証と本番運転との差。
 
@@ -65,7 +79,7 @@
 - [制御・センサーデータv2](communication/DATA_MODEL_V2.md) / [機械可読台帳](communication/schemas/protocol-v2.json): 周期データの単位・時刻・有効性・分割転送とbyte配置。関連作業時必読。
 - [ファームウェアと実機構成の管理](software/FIRMWARE_RELEASE_MANAGEMENT.md): 版、互換性、成果物、書込み履歴。
 
-ユーザー指定により上記はセッション開始時の必読資料。共通開発ガイドにも登録済み。
+運転・通信・版管理に関わる作業では該当する正本の節を確認する。作業別の入口は [開発ガイド](../AGENTS.md)、短い引継ぎは [現在地](../STATUS.md)。
 
 このドキュメント群は、差動ステアユニットを「機構モジュール」「制御モジュール」「電源・安全」「基板」「ソフトウェア」のレイヤーに分けて管理する。
 
