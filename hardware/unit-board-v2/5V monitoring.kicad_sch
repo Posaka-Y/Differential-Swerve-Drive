@@ -1296,90 +1296,68 @@
 		)
 	)
 	(symbol
-		(lib_id "Diode:BAT54S")
-		(at 132.08 55.88 90)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "eff514a4-dc2d-40d8-aaec-37a58e601c78")
-		(property "Reference" "D7"
-			(at 128.016 63.5 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "BAT54S-HF"
-			(at 128.016 60.96 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Package_TO_SOT_SMD:SOT-23"
-			(at 128.905 53.975 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Datasheet" "https://www.diodes.com/assets/Datasheets/ds11005.pdf"
-			(at 132.08 58.928 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Vr 30V, If 200mA, Dual schottky barrier diode, in series, SOT-323"
-			(at 132.08 55.88 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "3"
-			(uuid "0b5b124b-4370-438a-81a4-9a3273705521")
-		)
-		(pin "2"
-			(uuid "869f0255-8aae-4005-9566-8826945fd09a")
-		)
-		(pin "1"
-			(uuid "1ad021a1-1ba1-4f4c-916e-0fbe22134699")
-		)
-		(instances
-			(project "unit-board"
-				(path "/902d1696-b686-472b-a104-e0c03f0522c9/704d2ddf-bfd1-4f11-b4b6-ce87aecfb3f0"
-					(reference "D7")
-					(unit 1)
-				)
-			)
-		)
-	)
+(lib_id "Diode:BAT54S")
+(at 132.08 55.88 90)
+(unit 1)
+(body_style 1)
+(exclude_from_sim no)
+(in_bom yes)
+(on_board yes)
+(in_pos_files yes)
+(dnp no)
+(uuid "eff514a4-dc2d-40d8-aaec-37a58e601c78")
+(property "Reference" "D7"
+(at 128.016 63.5 90)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Value" "BAT54S-HF"
+(at 128.016 60.96 90)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Footprint" "V2Parts:D7_Retained_V2"
+(at 128.905 53.975 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))
+(justify left)))
+(property "Datasheet" "https://www.diodes.com/assets/Datasheets/ds11005.pdf"
+(at 132.08 58.928 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "Vr 30V, If 200mA, Dual schottky barrier diode, in series, SOT-323"
+(at 132.08 55.88 0)
+(hide yes)
+(show_name no)
+(do_not_autoplace no)
+(effects
+(font
+(size 1.27 1.27))))
+(pin "3"
+(uuid "0b5b124b-4370-438a-81a4-9a3273705521"))
+(pin "2"
+(uuid "869f0255-8aae-4005-9566-8826945fd09a"))
+(pin "1"
+(uuid "1ad021a1-1ba1-4f4c-916e-0fbe22134699"))
+(instances
+(project "unit-board"
+(path "/902d1696-b686-472b-a104-e0c03f0522c9/704d2ddf-bfd1-4f11-b4b6-ce87aecfb3f0"
+(reference "D7")
+(unit 1)))))
 	(symbol
 		(lib_id "Device:R")
 		(at 77.47 55.88 90)
@@ -1460,4 +1438,6 @@
 			)
 		)
 	)
+
+
 )
