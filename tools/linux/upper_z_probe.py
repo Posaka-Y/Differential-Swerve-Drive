@@ -7,7 +7,7 @@ from drive_can_update import REQUEST
 from upper_can_update import token
 from upper_servo import wait_press
 
-TAG = 0x0373a912
+TAG = 0xad4fe1fc
 IDLE, READY, ARMED, ACTIVE, DONE, ABORTED, REJECTED, STOP_UNKNOWN = range(8)
 
 
@@ -44,8 +44,10 @@ def read_mapping(tool):
     return dict(zip(("kt", "gr", "pmax", "vmax", "tmax"), values))
 
 
-def run_once(tool, pad, *, shared_power=None, trial_timeout=False, torque_steps=False):
+def run_once(tool, pad, *, shared_power=None, trial_timeout=False, torque_steps=False, lift_10mm=False):
     """Injected transport and local input. No implicit retry on any exit."""
+    if lift_10mm and (torque_steps or shared_power is None or not trial_timeout):
+        raise ValueError("10 mm lift requires supervised power and trial timeout")
     tool.guard.wait_ready()
     tool.identify(TAG)
     if _ask(tool, b"ZOBS", token()) != (IDLE, 0, 0, 0, 0):
@@ -56,10 +58,10 @@ def run_once(tool, pad, *, shared_power=None, trial_timeout=False, torque_steps=
     power_window = shared_power if shared_power is not None else nullcontext()
     with power_window:
         return _run_powered(tool, pad, wait_for_options=shared_power is None,
-                            trial_timeout=trial_timeout, torque_steps=torque_steps)
+                            trial_timeout=trial_timeout, torque_steps=torque_steps, lift_10mm=lift_10mm)
 
 
-def _run_powered(tool, pad, *, wait_for_options, trial_timeout, torque_steps):
+def _run_powered(tool, pad, *, wait_for_options, trial_timeout, torque_steps, lift_10mm):
     session = token()
     try:
         state, reason, mode, timeout, replies = _ask(tool, b"ZPRE", token(), int(trial_timeout))
@@ -71,7 +73,9 @@ def _run_powered(tool, pad, *, wait_for_options, trial_timeout, torque_steps):
         if wait_for_options:
             pad.previous = time.monotonic()
             wait_press(tool.guard, pad)
-        profile = 2 if torque_steps else 1
+        if lift_10mm and timeout != 500:
+            raise RuntimeError("unexpected Z timeout")
+        profile = 3 if lift_10mm else 2 if torque_steps else 1
         key, state, reason, echo, _ = _ask(tool, b"ZARM", session, profile)
         if echo != profile:
             raise RuntimeError("unexpected Z trial profile")
@@ -80,7 +84,7 @@ def _run_powered(tool, pad, *, wait_for_options, trial_timeout, torque_steps):
         start = time.monotonic()
         _send(tool, b"ZGO!", session, key)
         sent, seq = start, 0
-        duration = 2.72 if torque_steps else .54
+        duration = 5.30 if lift_10mm else 2.72 if torque_steps else .54
         while True:
             tool.guard.check()
             if not pad.sample()[0]:
@@ -100,6 +104,8 @@ def _run_powered(tool, pad, *, wait_for_options, trial_timeout, torque_steps):
     result = _ask(tool, b"ZOBS", token())
     state, reason, count, accepted, flags = result
     count_ok = 18 <= count <= 640 if torque_steps else count == 120
+    if lift_10mm:
+        count_ok = 30 <= count <= 1250
     if (state != DONE or reason or not count_ok or not 0 < accepted <= seq
             or not flags & 1 or not 1 <= (flags >> 8 & 255) <= 4 or flags >> 16):
         raise RuntimeError(f"completion or disable unconfirmed: {result}")

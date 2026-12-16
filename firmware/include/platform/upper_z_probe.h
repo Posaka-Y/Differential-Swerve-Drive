@@ -35,5 +35,6 @@ static inline unsigned z_torque_code(unsigned milli_nm)
     return ((10000U-milli_nm)*4095U+19999U)/20000U;
 }
 bool z_upward_torque(z_bus_t *bus,uint16_t position,unsigned milli_nm,uint8_t feedback[8]);
+bool z_lift_torque(z_bus_t *bus,uint16_t position,unsigned milli_nm,uint8_t feedback[8]);
 bool z_halt(z_bus_t *bus,uint8_t feedback[8]);
 bool z_input_ok(void);

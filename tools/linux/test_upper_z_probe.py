@@ -28,7 +28,7 @@ class ProbeTest(unittest.TestCase):
         self.c.test_reset()
         self.tool = Mock(uid=bytes([1])+bytes(11))
         self.pad = Mock()
-        self.pad.sample.side_effect = [(True, True), (True, False), (True, True)] + [(True, False)]*800
+        self.pad.sample.side_effect = [(True, True), (True, False), (True, True)] + [(True, False)]*1500
         self.ops = []
         self.tool.bus.send.side_effect = self.send
         self.tool.receive.side_effect = self.receive
@@ -64,6 +64,16 @@ class ProbeTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             z.run_once(self.tool, self.pad)
         self.assertEqual(self.ops, [b"ZOBS", b"ZKTR", b"ZOBS"])
+
+    def test_lift(self):
+        with self.assertRaises(ValueError):
+            z.run_once(self.tool, self.pad, lift_10mm=True)
+        self.assertFalse(self.ops)
+        result = z.run_once(self.tool, self.pad, shared_power=MagicMock(),
+                            trial_timeout=True, lift_10mm=True)
+        self.assertEqual(result[:2], (z.DONE, 0))
+        self.assertGreater(result[2], 640)
+        self.assertEqual(self.ops.count(b"ZGO!"), 1)
 
     def test_complete(self):
         self.assertEqual(z.run_once(self.tool, self.pad)[:3], (z.DONE, 0, 120))

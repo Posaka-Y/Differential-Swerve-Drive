@@ -4,6 +4,7 @@
 #include "platform/upper_f405.h"
 #include "platform/upper_z_probe.h"
 #include "arm_homing.h"
+#include "z_lift.h"
 #include <math.h>
 #include <string.h>
 
@@ -19,7 +20,9 @@ static uint64_t until, started, next_tick;
 static uint32_t max_dt, worst_position, worst_speed, worst_effort;
 static uint8_t last[8],initial[8];
 enum { BASELINE_TICKS=15, STEP_TICKS=125, TORQUE_TICKS=BASELINE_TICKS+5*STEP_TICKS };
-static int16_t trace[TORQUE_TICKS][4];
+static int16_t trace[LIFT_TICKS][4];
+static ZLift lift;
+static bool lift_trial;
 static unsigned delta;
 static bool enabled_sample, torque_trial;
 
@@ -91,6 +94,7 @@ static unsigned check_feedback(uint64_t now)
         return FEEDBACK;
     }
     if (last[6]>=55 || last[7]>=55 || !last[6] || !last[7]) return HEAT;
+    if (lift_trial) return NORMAL;
     int dx=(int)position(last)-(int)start_pos;
     float v=signed_value(velocity(last),bus.vmax),t=signed_value(torque(last),bus.tmax);
     unsigned speed=(unsigned)(fabsf(v)*1000),effort=(unsigned)(fabsf(t)*1000);
@@ -137,9 +141,13 @@ static void start(void)
     if (started>=until) { finish(LINK); return; }
     next_tick=started+INTERVAL;
     until=started+85000;
+    if (lift_trial && !z_travel_update(&lift.travel,start_pos,(uint32_t)started)) { finish(PROFILE); return; }
     state=ACTIVE;
     if (!z_enable(&bus,last)) { finish(ENABLE); return; }
     if (last[0]==0x12) {
+        if (lift_trial && (mag((int)position(last)-(int)start_pos)>4 ||
+            fabsf(signed_value(velocity(last),bus.vmax))>.09f ||
+            fabsf(signed_value(torque(last),bus.tmax))>.10f)) { finish(ENABLE); return; }
         unsigned check=check_feedback(upper_time_us());
         if (check) { finish(check); return; }
         enabled_sample=true;
@@ -155,6 +163,36 @@ static int offset(unsigned i)
     return -(int)((delta*k*k*(120-2*k)+32000)/64000);
 }
 
+static void record_lift(uint64_t now, unsigned effort)
+{
+    int speed=(int)(signed_value(velocity(last),bus.vmax)*1000);
+    int measured=(int)(signed_value(torque(last),bus.tmax)*1000);
+    last_pos=position(last);
+    LiftResult result=lift_feedback(&lift,(uint16_t)last_pos,(uint32_t)now);
+    unsigned distance=mag(lift.travel.up_counts);
+    if (distance>worst_position) worst_position=distance;
+    if (mag(speed)>worst_speed) worst_speed=mag(speed);
+    if (mag(measured)>worst_effort) worst_effort=mag(measured);
+    /* ZLFT stores the absolute 16-bit word, not a truncated signed delta. */
+    trace[completed][0]=(int16_t)effort;
+    trace[completed][1]=(int16_t)last_pos;
+    trace[completed][2]=(int16_t)speed;
+    trace[completed][3]=(int16_t)measured;
+    ++completed;
+    if (mag(speed)>800) { finish(SPEED); return; }
+    if (mag(measured)>900 || measured>100) { finish(LOAD); return; }
+    switch (result) {
+    case LIFT_SETTLED: finish(NORMAL); return;
+    case LIFT_REVERSE: finish(REVERSED); return;
+    case LIFT_SPEED: finish(SPEED); return;
+    case LIFT_DISTANCE: finish(DISTANCE); return;
+    case LIFT_STUCK: finish(PINNED); return;
+    case LIFT_ENCODER: finish(FEEDBACK); return;
+    case LIFT_RUN: break;
+    }
+    if (completed>=LIFT_TICKS) finish(PERIOD);
+}
+
 static void service(void)
 {
     upper_service();
@@ -165,25 +203,34 @@ static void service(void)
     if (state!=ACTIVE || now<next_tick) return;
     uint64_t dt=now-(next_tick-INTERVAL);
     if (dt>max_dt) max_dt=dt;
-    uint32_t deadline_us=torque_trial ? 2650000U : 500000U;
+    uint32_t deadline_us=lift_trial ? 5150000U : torque_trial ? 2650000U : 500000U;
     if (dt>5000 || now-started>deadline_us) { finish(PERIOD); return; }
     next_tick=now+INTERVAL;
-    int target=torque_trial ? -(int)stage_torque(completed) : offset(completed);
-    bool received=torque_trial
-        ? z_upward_torque(&bus,(uint16_t)start_pos,(unsigned)-target,last)
-        : z_sample(&bus,(uint16_t)((int)start_pos+target),true,last);
+    int target;
+    bool received;
+    if (lift_trial) {
+        target=(int)(lift.effort*1000.f+.5f);
+        received=z_lift_torque(&bus,(uint16_t)start_pos,(unsigned)target,last);
+    } else if (torque_trial) {
+        target=-(int)stage_torque(completed);
+        received=z_upward_torque(&bus,(uint16_t)start_pos,(unsigned)-target,last);
+    } else {
+        target=offset(completed);
+        received=z_sample(&bus,(uint16_t)((int)start_pos+target),true,last);
+    }
     if (!received) { finish(FEEDBACK); return; }
     now=upper_time_us();
     if (!clear_z()) { finish(LIMIT_OR_CAN); return; }
     if (now>=until) { finish(LINK); return; }
     if (now-started>deadline_us) { finish(PERIOD); return; }
-    if (!enabled_sample && last[0]==2 && stationary(last) && completed<3) {
+    if (!lift_trial && !enabled_sample && last[0]==2 && stationary(last) && completed<3) {
         ++completed;
         return;
     }
     enabled_sample=true;
     unsigned check=check_feedback(upper_time_us());
     if (check) { finish(check); return; }
+    if (lift_trial) { record_lift(now,(unsigned)target); return; }
     trace[completed][0]=(int16_t)target;
     trace[completed][1]=(int16_t)((int)last_pos-(int)start_pos);
     trace[completed][2]=(int16_t)(signed_value(velocity(last),bus.vmax)*1000);
@@ -227,7 +274,7 @@ static void command(const uint8_t req[32])
     }
     if (state==ACTIVE) {
         if (valid && !memcmp(req,"ZKEY",4)) {
-            if (token!=challenge || arg!=seq+1 || arg>=(torque_trial ? 130U : 60U) || now>=until) {
+            if (token!=challenge || arg!=seq+1 || arg>=(lift_trial ? 240U : torque_trial ? 130U : 60U) || now>=until) {
                 finish(LINK);
                 return;
             }
@@ -261,12 +308,14 @@ static void command(const uint8_t req[32])
     } else if (valid && !memcmp(req,"ZMAP",4)) {
         w[0]=raw(bus.pmax); w[1]=raw(bus.vmax); w[2]=raw(bus.tmax);
         memcpy(w+3,initial,8);
-    } else if (valid && !memcmp(req,"ZARM",4) && (arg==1 || arg==2)) {
+    } else if (valid && !memcmp(req,"ZARM",4) && (arg==1 || arg==2 || arg==3)) {
         if (state==READY) {
             torque_trial=arg==2;
+            lift_trial=arg==3;
             reason=probe(false);
-            if (!reason && torque_trial && (bus.pmax!=12.5f || bus.vmax!=200.f || bus.tmax!=10.f))
+            if (!reason && (torque_trial || lift_trial) && (bus.pmax!=12.5f || bus.vmax!=200.f || bus.tmax!=10.f))
                 reason=PROFILE;
+            if (lift_trial && bus.timeout!=500) reason=PROFILE;
             if (reason) state=REJECTED;
             else {
                 state=ARMED;
@@ -289,9 +338,11 @@ static void command(const uint8_t req[32])
     } else if (valid && !memcmp(req,"ZERR",4)) {
         w[0]=bus.feedback.kind; w[1]=bus.feedback.detail; w[2]=bus.feedback.esr;
         memcpy(w+3,bus.feedback.data,8);
+    } else if (valid && !memcmp(req,"ZLFT",4) && lift_trial && arg<LIFT_TICKS && !(arg&1)) {
+        w[0]=arg; memcpy(w+1,&trace[arg],16);
     } else if (valid && !memcmp(req,"ZTQT",4) && torque_trial && arg<TORQUE_TICKS && !(arg&1)) {
         w[0]=arg; memcpy(w+1,&trace[arg],16);
-    } else if (valid && !memcmp(req,"ZTRC",4) && !torque_trial && arg<N && !(arg&1)) {
+    } else if (valid && !memcmp(req,"ZTRC",4) && !torque_trial && !lift_trial && arg<N && !(arg&1)) {
         w[0]=arg; memcpy(w+1,&trace[arg],16);
     } else if (!memcmp(req,"PING",4)) {
         w[0]=upper.tag;w[1]=upper.ms;memcpy(w+2,ODOM_UID,12);

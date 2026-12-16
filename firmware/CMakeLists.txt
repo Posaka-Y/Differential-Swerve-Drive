@@ -811,7 +811,7 @@ endif()
 if(UPPER_CAN_MAINTENANCE)
     set(z_probe_sources src/upper_z_probe_main.c src/platform/upper_z_probe.c upper_body/arm_homing.c)
     set(z_probe_input "upper-z_probe/1;upward-0.060rad-smoothstep;4ms;120;${UPPER_HASH}")
-    foreach(input ${z_probe_sources} include/platform/upper_z_probe.h upper_body/arm_homing.h)
+    foreach(input ${z_probe_sources} include/platform/upper_z_probe.h upper_body/arm_homing.h upper_body/z_travel.h upper_body/z_lift.h)
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${input}")
         file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${input}" hash)
         string(APPEND z_probe_input ";${hash}")
@@ -834,6 +834,12 @@ endif()
 if(UPPER_CAN_MAINTENANCE AND CMAKE_HOST_UNIX)
     find_program(Z_HOST_CC NAMES cc gcc NO_CMAKE_FIND_ROOT_PATH)
     if(Z_HOST_CC)
+        add_custom_target(check_upper_z_lift
+            COMMAND ${Z_HOST_CC} -std=c11 -Wall -Wextra -Werror -Iupper_body
+                tests/upper_z_lift_test.c -lm -o ${CMAKE_CURRENT_BINARY_DIR}/upper_z_lift_test
+            COMMAND ${CMAKE_CURRENT_BINARY_DIR}/upper_z_lift_test
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+            VERBATIM)
         add_custom_target(check_upper_z_travel
             COMMAND ${Z_HOST_CC} -std=c11 -Wall -Wextra -Werror -Iupper_body
                 tests/upper_z_travel_test.c upper_body/arm_path.c -lm -o ${CMAKE_CURRENT_BINARY_DIR}/upper_z_travel_test
@@ -852,7 +858,7 @@ if(UPPER_CAN_MAINTENANCE AND CMAKE_HOST_UNIX)
                 -lm -o ${CMAKE_CURRENT_BINARY_DIR}/upper_z_probe_test
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
             VERBATIM)
-        foreach(scenario RANGE 0 34)
+        foreach(scenario RANGE 0 39)
             add_custom_command(TARGET check_upper_z_probe POST_BUILD
                 COMMAND ${CMAKE_CURRENT_BINARY_DIR}/upper_z_probe_test ${scenario} VERBATIM)
         endforeach()

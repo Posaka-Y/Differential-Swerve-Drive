@@ -89,6 +89,27 @@ bool z_upward_torque(z_bus_t *b,uint16_t p,unsigned effort,uint8_t d[8])
     return true;
 }
 
+static float height_mm, speed_mm_s;
+static unsigned peak_lift_mnm;
+static bool jam, wrong_way;
+bool z_lift_torque(z_bus_t *b,uint16_t p,unsigned effort,uint8_t d[8])
+{
+    (void)b;
+    assert(effort<=850);
+    if (effort>peak_lift_mnm) peak_lift_mnm=effort;
+    ++samples;
+    float applied=-signed_value(z_torque_code(effort),10.f);
+    for (unsigned sub=0;sub<4;++sub) {
+        float damping=LIFT_KD_CODE*5.f/4095*(speed_mm_s/15.279f+200.f/4095);
+        float force=(applied-damping)*.9f/.015279f-3.751846f*9.80665f-.006f*speed_mm_s;
+        speed_mm_s=fmaxf(0,speed_mm_s+force/3.751846f);
+        if (!jam) height_mm+=.001f*speed_mm_s;
+    }
+    int travel=(int)lroundf(height_mm*3348.16446f);
+    reply(d,true,(uint16_t)(wrong_way ? p+travel : p-travel));
+    return true;
+}
+
 bool z_halt(z_bus_t *b,uint8_t d[8])
 { ++stops; ++b->halt_attempts; reply(d,false,32000); b->disabled=!bad_stop; return !bad_stop; }
 
@@ -102,6 +123,9 @@ void test_reset(void)
     worst_position=worst_effort=worst_speed=max_dt=0;
     frozen_torque=confirmed_ticks=motion_at=samples=0;
     test_vmax=200;
+    lift=(ZLift){0};
+    lift_trial=false;
+    height_mm=speed_mm_s=0;
     clock_us=0;
 }
 int test_state(void) { return state; }
@@ -164,7 +188,7 @@ int main(int argc,char **argv)
     if (test>=26 && test<30) assert(timeout_writes==1 && bus.timeout==500);
     if (test==28) test_timeout=0;
     if (test==2) send_cmd("ZOFF",1,0);
-    send_cmd("ZARM",2,test>=30 ? 2 : 1);
+    send_cmd("ZARM",2,test>=35 ? 3 : test>=30 ? 2 : 1);
     if (test==2) { assert(state==ABORTED && !enables); return 0; }
     if (test==28) { assert(state==REJECTED && !enables && timeout_writes==1); return 0; }
     assert(state==ARMED && challenge);
@@ -184,6 +208,30 @@ int main(int argc,char **argv)
     assert(enables==1);
     if (test!=6) assert(state==ACTIVE);
     switch (test) {
+    case 35:
+    case 36:
+    case 37:
+    case 38:
+    case 39:
+        jam=test==36;
+        wrong_way=test==37;
+        for (unsigned i=0;i<LIFT_TICKS && state==ACTIVE;++i) {
+            clock_us=next_tick;
+            if (i%8==0 && !(test==38 && i>400)) send_cmd("ZKEY",key,seq+1);
+            if (test==39 && i==400) upper.raw_high=8;
+            service();
+        }
+        assert(stops==1 && peak_lift_mnm<=850);
+        if (test==35) {
+            assert(state==DONE && reason==NORMAL && lift.travel.up_counts>32768);
+            assert(fabsf(z_travel_mm(&lift.travel)-10)<.1f);
+        } else {
+            assert(state==ABORTED);
+            assert(reason==(test==36 ? PINNED : test==37 ? REVERSED : test==38 ? LINK : LIMIT_OR_CAN));
+        }
+        send_cmd("ZGO!",2,key);
+        assert(enables==1);
+        return 0;
     case 30:
     case 31:
     case 32:
@@ -257,7 +305,7 @@ int main(int argc,char **argv)
     }
     unsigned terminal=state, count=samples;
     upper.raw_high=upper.uplink_failed=0; bad_input=false;
-    send_cmd("ZKEY",key,seq+1); send_cmd("ZPRE",1,0); send_cmd("ZARM",2,test>=30 ? 2 : 1);
+    send_cmd("ZKEY",key,seq+1); send_cmd("ZPRE",1,0); send_cmd("ZARM",2,test>=35 ? 3 : test>=30 ? 2 : 1);
     send_cmd("ZGO!",2,key); service();
     assert(state==terminal && enables==1 && samples==count && stops==1);
     return 0;
