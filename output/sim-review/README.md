@@ -4,6 +4,23 @@
 
 | 資料 | 内容 |
 |---|---|
+| [12/15 アームを最後まで引き低く固定した場合](upper-transfer-20261215/low-pose.md) | 駆動 cbc11e52、無積載で1.7 / 2.0 m/sの既存96走を再採点。T181の[向き別の帰着差](upper-transfer-20261215/low-pose.html)を追加96走で確認。 |
+| [12/15 上半身を収納固定した8の字](upper-transfer-20261215/README.md) | 駆動 cbc11e52、収納2姿勢、無積載、1.7 / 2.0 m/s、4設定で192走。[姿勢別の成否](upper-transfer-20261215/comparison.html)と帰着差。実機未検証。 |
+| [12/15 夜間の2 m/s制御比較](nightly/2026-12-15/README.md) | 駆動 cbc11e52、通常・鏡像、外乱78条件、4反復。[成否の比較](nightly/2026-12-15/comparison.html)と整定時の位置差を再集計。 |
+| [12/14 制御ゲインを変えた8の字](control-screen-20261214/comparison.html) | 駆動 cbc11e52、2 m/sで48走＋192走、1.7 / 2 m/sと左右反転で96走。位置ゲイン2と3の[実機比較案・採点条件](control-screen-20261214/README.md)。 |
+| [3輪の平行度と回転差](nightly/2026-12-14/parallelism.html) | 12/14、上半身なし、駆動 cbc11e52、記録指令の共通化と実効方向差の有無を40レーンで[比較](nightly/2026-12-14/parallelism.md)。 |
+| [操舵軸の配置半径](nightly/2026-12-14/module-radius.html) | 12/13実機の左右90°弧の往復4区間を使い250 / 270 mmを照合。[算出方法と8の字の舵角・電流](nightly/2026-12-14/module-radius.md) |
+| [8の字の右回転差](nightly/2026-12-14/yaw.html) | 12/14、駆動 cbc11e52、実機指令5走。発進5〜7.5秒の[輪速・舵角と車体運動の照合](nightly/2026-12-14/yaw.md)。 |
+| [12/14夜間シムの結果](nightly/2026-12-14/index.html) | 駆動 cbc11e52、1 ms、735試行。[2.0 m/sの追従差](nightly/2026-12-14/cross20.html)と[照合結果](nightly/2026-12-14/results.json)。独立8の字で再現未達、候補比較は保留。 |
+| [12/14夜間シムの予備試験](field-night-20261214/README.md) | 上半身なし、駆動 cbc11e52、実機の記録指令6走×6条件、1 ms刻み。[各輪の方向差と方位RMS](field-night-20261214/direction.html)。8の字5走は同定から除外。 |
+| [外枠の固定地図と1サイクルの実機ログ](outer-frame-20261213/README.md) | 12/13、上半身なし。外周正逆2周、[低速4区間](outer-frame-20261213/frame-cycle.png)、3.85 m後退300〜600 rpm、旧8の字3走、[交差直線1.7 / 2.0 m/s](outer-frame-20261213/crossing.html)。駆動 cbc11e52、摩擦0.45で9走を直接再生。 |
+| [地図からの経路シミュレーター](map-route.html) | 12/13、実測15 mm格子と大会USDの10 mm格子。仮半径400 mm・余裕50 mm・減速後軸60 rpm。基準から並進上限と軸上限を交互に上げる11条件を同じ経路で比較。始点・目標・障害物を編集し、迂回と第3トレンチ入口閉塞を確認。[再現条件](../../simulation/map_route/README.md) |
+| [12/13測定輪と駆動輪のすり合わせ](odom-alignment-20261213.md) | 横移動のJ4倍率検証、旋回への適用確認、`cbc11e52`・摩擦0.45の記録指令再生。 |
+| [始点に戻る測定輪試験の経路図](odom-closed-trials-20261213.png) | 前後1.5 m、左右1.0 m、半径0.8 mの左右旋回。各経路の帰着までを1試験とする。[経路JSON一式](odom-closed-trials-20261213.zip) |
+| [方位補間変更前後の実機舵角](2026-12-13-arc-steer-ab.png) | 12/13、半径0.8 mの前進左90°・計画0.14 m/s・駆動 `cbc11e52`。各1走の2〜8秒、同じゲインで比較。 |
+| [左旋回の舵振動](2026-12-13-arc-steer-oscillation.png) | 12/13実機、半径0.8 mの前進左90°、計画0.14 m/s。ID3の指令と実測、経路の方位補間と弧長比例のオフライン案を比較。 |
+| [駆動輪の記録指令再生](drive-replay-20261213.png) | 12/11の半径0.8 m、横加速度上限3.2 m/s²の発進1秒。各輪のCOMMIT済み指令を摩擦0.45、1 ms刻みのPhysXに入力し、符号付き輪速・舵角を記録時刻で比較。 |
+| [8の字の曲線減速比較](curve-slowdown-20261211/README.md) | 半径0.8 m、計画ピーク1.35／1.70 m/s。Isaac Labの摩擦3水準と簡易閉ループシムで比較。 |
 | [開幕4球のPhysX統合試験](opening-four-ball-physx.mp4) | 全15球の初期配置から6球を退避し、同じステージでRed04→09→10→11の収納を確認。物理・計画姿勢ログの上面再生、2倍速。 |
 | [開幕の足回りアニメーション](opening-drive-sequence.mp4) | 修正版、約32秒。01〜03・05〜07だけの押し出しはPhysXの記録。08・12〜15を残し、04の南側回り込みと04→09→10→11の停止・搬送を計画再生。 |
 | [開幕の曲線経路の比較](opening-drive-curve-comparison.png) | 同じ回収・投入姿勢で区間内を短絡・曲線化。右図は11番を保持して戻る区間。押し出し後の配置で幾何チェック済み。 |
@@ -138,3 +155,200 @@ Red01〜03とRed05〜07は開始位置から最大1.91〜2.79 m移動した。�
 - [12月6日 実測輪速・舵角・ヨーを使った全往復再生](sim-real-whole-replay-20261206.png)　120 rpmの別走を66.75 mmと有効斜行角+0.48°で再生。固定LiDAR地図基準の往路終端前後誤差71.4→11.5 mm、横位置MAEは往路22.1→7.8 mm、復路19.6→5.1 mm。床目印での帰着誤差は前後12.4 mm、左右2.0 mm。200 rpm別3走のF405では往路横15.3→4.2 mm、復路15.9→15.8 mm。この再生には実測輪速・舵角・F405ヨーを入力した。[数値](../../tmp/sim-real-whole-replay-20261206.QYDxI7/comparison.json)
 
 - [2026-12-06 夜間シム](nightly/2026-12-06/index.html)・[AI向け詳細](nightly/2026-12-06/evidence.md)　F405の予定試験と追加比較。条件・基準・候補・資源判断を記録。
+
+- [2026-12-07 夜間シム](nightly/2026-12-07/index.html)・[AI向け詳細](nightly/2026-12-07/evidence.md)　F405の予定試験と追加比較。条件・基準・候補・資源判断を記録。
+
+- [12月7日 Isaac Labの後退直進でF405ヨーと真値を比較](lab-true-yaw-20261207.md)　2シード、計1,536走。後退1200 rpmの操舵候補で平均ピーク横ずれが100 Hzの8.03から1.24 cmへ改善。模擬IMUの更新間隔と角速度積分の誤差を併記。
+
+- [実機3 m直動の横ずれと制御更新案](straight-control-diagnosis-20261207.md)　120／200 rpmの6往復の制御ログと、120 rpm実機2往復のLiDAR位置・方位を照合。
+
+- [12月7日 コの字1.50 m往復のF405とLiDAR照合](u-frame-localization-20261207.png)　実機Run 3（直進50 rpm、左180°旋回2回、車輪上限60 rpm）。静止始終点の直接照合31/31走査で帰着差は前後−0.9 mm・左右−13.6 mm・方位+1.23°。F405は−1.2 mm・−20.2 mm・+0.31°。Run 2の固定地図でRun 3を778/829走査採用し、往路停止窓は0/8走査。生ログと再計算は `.local/sim-real-lab/u-frame-20261207/`。
+
+- [12月7日 コの字1.50 m往復の折返し3方位と固定地図検証](u-frame-quarter-turn-20261207.png)　同条件2走、折返し0°・90°・180°で各3秒静止。1走目の地図を固定し、独立した2走目の静止走査を新旧地図で同条件比較。0°は従来67/67、新45/67。90°・180°は両地図で全走査採用。ID3のSWDを同時収録。生ログ・地図・再計算は `.local/sim-real-lab/u-frame-20261207/`。
+
+- [コの字の奥へ向けた静止LiDAR点群](u-frame-inward-static-20261207.png)　12月7日、無励磁。反転後の80走査の中央値に奥面と左右面が写り、LiDAR原点から直線までの距離は奥186 mm、左右504・503 mm。図の対照はRun 5の復路停止時21走査。今回の生ログと再現コードは `.local/sim-real-lab/u-frame-20261207/inward-static/`。
+
+- [コの字の三面で採点した奥向き直動往復](u-frame-inward-roundtrip-20261207.png)　12月7日実機、片道1.50 m・50 rpm、旋回なし。始点60走査と帰着62走査から三面照合61件。始点に対する帰着差X/Y/yawはLiDAR −4.8 mm/−1.1 mm/+0.045°、同じ静止窓のF405 −0.9 mm/+16.7 mm/+0.115°。ログと再現コードは `.local/sim-real-lab/u-frame-20261207/inward-roundtrip/`。
+
+- [コの字の三面で採点した直動往復3走](u-frame-straight-repeat-20261207.png)　12月7日、各走1.50 m・50 rpm・旋回なし。各走の出発点からのLiDAR帰着XY距離は4.91／5.40／1.54 mm。帰着178走査中177走査で三面照合。再現コード・集計は `.local/sim-real-lab/u-frame-20261207/inward-roundtrip/`。
+
+- [外で左90°・右90°を加えたコの字往復](u-frame-inward-spin-20261207.png)　12月7日実機、片道1.50 m・直進50 rpm・旋回30 rpm。帰着58走査中56走査で三面照合し、帰着差X/Y/yawはLiDAR −0.5 mm/+5.1 mm/+0.230°。生ログと数値は `.local/sim-real-lab/u-frame-20261207/inward-spin/`。
+
+- [コの字往復の直動と外側逆向き旋回を各3走比較](u-frame-spin-repeat-20261207.png)　12月7日、片道1.50 m・50 rpm。旋回付きのみ外で左90°→右90°・30 rpm。帰着位置差は直動1.54〜5.40 mm、旋回付き3.14〜8.71 mm。帰着方位差は直動−0.030〜+0.124°、旋回付き+0.204〜+0.358°。再現コードと結果は `.local/sim-real-lab/u-frame-20261207/inward-spin/`。
+
+- [コの字往復の旋回順を反転した各3走比較](u-frame-spin-order-20261207.png)　12月7日、片道1.50 m・50 rpm、旋回30 rpm。右90°→左90°で帰着の左右差は左0.55〜6.25 mm、方位−0.038〜+0.293°。直動および左→右の各3走と同じ三面採点で比較。生ログ・再計算は `.local/sim-real-lab/u-frame-20261207/`。
+
+- [コの字の外で左右30 cmを加えた直動往復](u-frame-inward-lateral-20261207.png)　12月7日実機、片道1.50 m・直進50 rpm、横移動30 rpm、旋回なし。帰着の三面照合66/66走査、LiDAR帰着差X/Y/yawは−9.4 mm/+15.0 mm/+0.454°。生ログは `.local/sim-real-lab/u-frame-20261207/inward-lateral/`。
+
+- [左右30 cm横移動を加えた往復3走のF405波形](u-frame-lateral-repeat-20261207.png)　12月7日実機、外側で左→右、片道1.50 m・直進50 rpm・横移動30 rpm。復路開始前のF405方位差+0.43〜+0.59°、静止LiDARによる帰着は左8.7〜15.0 mm。帰着時の三面照合189/190走査。再計算・ログは `.local/sim-real-lab/u-frame-20261207/inward-lateral/`。
+
+- [左右45°の斜め並進を加えたコの字往復](u-frame-diagonal-route-20261207.png)　12月7日実機、1.50 m後退→左・右へ斜め各30 cm→約1.08 m前進。帰着の三面照合60/60走査、位置差9.2 mm・方位−0.14°。[三面点群](u-frame-inward-diagonal-20261207.png)　生ログと再計算は `.local/sim-real-lab/u-frame-20261207/inward-diagonal/`。
+
+- [左右45°の斜め並進を加えたコの字往復の2走目](u-frame-diagonal-route-r2-20261207.png)　同じ1.50 m後退と左右斜め各30 cmを繰り返した。帰着三面照合62/63走査、LiDAR帰着位置差は約6.0 mm、方位−0.086°。生ログは `.local/sim-real-lab/u-frame-20261207/inward-diagonal-r2/`。
+
+- [真横と斜め並進の各3走比較](u-frame-diagonal-repeat-20261207.png)　実機12月7日、片道相当1.50 m・途中各30 cm。斜めのLiDAR帰着位置差6.0〜9.2 mm、復路開始時のF405方位差−0.15〜+0.01°。真横は11.9〜17.7 mm、+0.43〜+0.59°。[斜め3走目の軌跡](u-frame-diagonal-route-r3-20261207.png)　生ログと再計算は `.local/sim-real-lab/u-frame-20261207/inward-diagonal/` と同階層の `inward-diagonal-r2/`、`inward-diagonal-r3/`。
+
+- [後退2 mと斜め50 cm×4でコの字に帰着](u-frame-double-diagonal-route-20261207.png)　実機12月7日、左側へ2組のギザギザを追加、走行66.7秒。帰着の三面照合62/62、位置差6.6 mm、方位−0.38°。[始終点点群](u-frame-inward-double-diagonal-20261207.png)　生ログ・採点は `.local/sim-real-lab/u-frame-20261207/inward-double-diagonal/`。
+
+- [後退2 mと斜め50 cm×4でコの字に帰着した2走目](u-frame-double-diagonal-route-r2-20261207.png)　12月7日実機、66.8秒で完走。帰着の三面照合64/64、位置差16.8 mm、方位−0.60°。生ログと採点は `.local/sim-real-lab/u-frame-20261207/inward-double-diagonal-r2/`。
+
+- [2 m後退・斜め50 cm×4の各走の軌跡と帰着差](u-frame-double-diagonal-repeat-20261207.png)　実機12月7日、同条件3走。帰着の三面照合189/189、位置差6.6／16.8／22.8 mm。3走とも右へずれ、方位は−0.38／−0.60／−0.73°。[3走目の軌跡](u-frame-double-diagonal-route-r3-20261207.png)　再現コード・ログは `.local/sim-real-lab/u-frame-20261207/inward-double-diagonal/` と同階層の `inward-double-diagonal-r2/`・`inward-double-diagonal-r3/`。
+
+- [ギザギザ3走の操舵収束と円並進の経路案](u-frame-steering-circle-20261207.png)　実機ログの2.5秒固定待ち15区間を評価。約45°の12区間中11区間で全3輪の収束を確認し、収束開始0.68〜2.17秒。別パネルは半径15 cmの円並進案。解析の数値と再現コードは `.local/sim-real-lab/u-frame-20261207/steering-response/`。
+
+- [コの字15走の実施順と採点値](u-frame-run-order-20261207.png)　12月7日実機の奥向き1.50 m往復15走（直動・左右旋回・真横・斜め各3走）を `tools/localization/u_frame_score.py` で再採点。右図は1.50 m後退後の静止で奥面から測った距離とF405距離の比で、同じ後退区間なのに実施順に0.992→1.008へ単調に変化。条件を3走ずつまとめて実施すると、この経時変化が条件差に混ざる。台帳は `.local/sim-real-lab/u-frame-20261207/campaign-20261207.jsonl`。
+
+- [半径15 cmの円並進を加えた実機コの字往復](u-frame-inward-circle-20261207.png)　12月7日、1.50 m後退→0.075 m/sの円軌道・一周13.38秒→前進帰着。円のF405制御・計測、帰着LiDAR三面照合59/59。位置差7.3 mm。生ログと再現コードは `.local/sim-real-lab/u-frame-20261207/inward-circle/`。
+
+- [円並進2走の円軌跡と帰着差](u-frame-circle-repeat-20261207.png)　12月7日、半径15 cm、基準速度0.075 m/s。F405の円半径MAE 3.2／4.4 mm、LiDAR三面での帰着差7.3／15.8 mm。[2走目全軌跡](u-frame-inward-circle-r2-20261207.png)　ログと再計算は `.local/sim-real-lab/u-frame-20261207/inward-circle/` と同階層の `inward-circle-r2/`。
+
+- [半径15 cmの円並進3走の比較](u-frame-circle-repeat-r3-20261207.png)　12月7日実機、基準速度0.075 m/s。F405の円半径MAE 3.2／4.4／3.8 mm、LiDARの帰着位置差7.3／15.8／15.9 mm。帰着の三面照合186/186。[3走目全軌跡](u-frame-inward-circle-r3-20261207.png)　生ログと再現コードは `.local/sim-real-lab/u-frame-20261207/inward-circle/` と同階層の `inward-circle-r2/`、`inward-circle-r3/`。
+
+- [機体方位を保った8の字並進とコの字帰着](u-frame-figure-eight-20261207.png)　12月7日実機、半径15 cmの2輪・基準速度0.10 m/s。交点で操舵方向を切り替え、8の字19.65秒、全49.0秒で完走。帰着の三面照合60/60、位置差16.8 mm。ログ・再計算は `.local/sim-real-lab/u-frame-20261207/inward-figure-eight/`。
+
+- [自己位置FB 50〜300 rpm 真横往復の比較](u-frame-pose-fb-ab-20261207.png)　12月7日実機の奥向き1.50 m真横往復10走（50 rpm `shadow` 1走、`on` 50→75→100→150→200→250→300 rpm）。ステア高応答化（270→360→480 °/s）、`steer` 早期完了（±1.5° 0.1 s）、折り返し `rest` 舵角保持、速度適応 `cross_kp` を段階適用し、所要時間 43.0 s → 9.78 s、最大補正角 1.0〜1.5°（飽和0回）。台帳は `.local/sim-real-lab/u-frame-20261207/pose-fb-ab/campaign.jsonl`。
+- [新評価経路5種（box / spin_translate / zigzag / loop3 / sprint_brake）の帰着比較](u-frame-routes-20261207.png)　12月7日実機の `pose_fb=on` 5経路（150〜200 rpm）。`sprint_brake`（200 rpm・9.6 s）で LiDAR XY 2.42 mm、`box`（5.0 m・18.9 s）で 10.61 mm、`loop3`（4.8 m・19.6 s）で 12.62 mm。一方、`spin_translate`（総旋回360°）と `zigzag`（±45°連続）では F405 側に ~20 mm の並進ドリフトを分離確認。台帳は `.local/sim-real-lab/u-frame-20261207/routes/campaign.jsonl`。
+
+- [0→90°操舵ステップの実機・Sim照合とSim制御版の更新](sim-steer-step-20261207.png)　12月7日実機の真横往復10走と経路2走（上半身なし接地）の最初の操舵ステップを、同じ中央ブリッジ版を組んだPhysX（上半身なし、操舵慣性0.003 kg·m²）と比較。270/360/480°/sの3版ともt50の差0.02 s以内、t90の差0.01 s以内。Simが約20 ms早いのは実機の指令→STATE往復遅れ相当。480°/sの行き過ぎ（実機2.1〜8.4°、Sim 0°）と静止後の残留0〜0.8°（Sim 0.04°）は未再現。これを受けてSim／Lab共通の制御ライブラリを `72640db` に更新。慣性・帰還遅れの掃引と解析コードは `.local/sim-real-lab/u-frame-20261207/sim-steer-step/`。
+
+- [G²連続コーナー・ノンストップ軌道の実機7走比較（nonstop_box / box_spin / s_lane_change）](2026-12-08-trajectory-stack-real-runs.png)　2026-12-07〜08 実機（`claude/trajectory-stack` `592d1c0`、上半身なし接地・LiDAR外測採点）。C++ `rc_targets()` のモジュール配置を `canable-rc-alignment.json` + `--odom-yaw-sign` 由来（`ID1=60°, ID2=300°, ID3=180°`）に修正後、`nonstop_box`（0.45 / 0.75 / 1.00 m/s、最大294 rpm、最短7.03 s、LiDAR閉合 13.47 mm / -0.05°）、並進＋同時旋回 `box_spin`（0.45 m/s x2、LiDAR閉合 25.5 / 2.48 mm）、`s_lane_change`（0.45 / 1.00 m/s、最短6.47 s、LiDAR閉合 21.01 / 7.69 mm）の全7走を CAN エラー0で完走。同定プラント由来の先読み FF（`lead_time_s=0.075 s`, `kv_accel_ff_s=0.015–0.020 s`）により、0.45→0.75 m/s の高速化でも F405 位置追従 RMS が 19.5→17.4 mm に改善。生ログは `.local/sim-real-lab/u-frame-20261207/trajectory/`。
+
+- [2026-12-08 夜間シム](nightly/2026-12-08/index.html)・[AI向け詳細](nightly/2026-12-08/evidence.md)　F405の予定試験と追加比較。条件・基準・候補・資源判断を記録。
+
+- [2026-12-09 夜間シム](nightly/2026-12-09/index.html)・[AI向け詳細](nightly/2026-12-09/evidence.md)　F405の予定試験と追加比較。条件・基準・候補・資源判断を記録。
+
+- [2026-12-10 夜間シム](nightly/2026-12-10/index.html)・[AI向け詳細](nightly/2026-12-10/evidence.md)　F405の予定試験と追加比較。条件・基準・候補・資源判断を記録。
+
+- [2026-12-10 夜間Simゲインの実機比較と停止区間の波形](2026-12-10-nonstop-box-handoff.png)　`nonstop_box`、0.75 m/s、輪速上限280 rpm、G²コーナー、速度に応じたゲイン調整あり。A（現行）、B（T25）、C（T27）を各3走。先読み秒／加速度FF秒／位置P／方位P／減衰比は A 0.075／0.015／2.0／2.5／0.75、B 0.080／0.015／3.0／4.0／0.60、C 0.065／0.045／3.8／4.7／0.55。元のA2は停止区間でID3が0 rpm指令中に−164 rpmを報告し、ユーザー指定で比較から除外。再走A2Rを採用。生ログ・計画・採点は `.local/sim-real-lab/trajectory-20261210/`。
+
+- [2026-12-10 box_spin高速化と固定障害物の回避試験](2026-12-10-box-spin-field-avoidance.png)　既存3.711 mのbox_spin、計画上限0.45/0.65/0.75 m/s、輪速上限180/280/280 rpm。高速2走は終端舵角を保持。障害物回避は後方1.0 mの円筒を24×24 cmの矩形でモデル化し、機体半径0.40 m・追加余裕0.18 mで左回りを生成。0.20 m/s・90 rpm・約2.62 m。現地目視で非接触を確認。生ログ・計画・採点は `.local/sim-real-lab/trajectory-extension-20261210/`。
+
+- [2026-12-10 box_spinの補正込み並進速度上限](2026-12-10-box-spin-speed-cap.png)　0.75 m/s計画・280 rpm・終端舵角保持。補正込みの並進指令に0.75 m/s上限を入れた前後各1走。縦軸は指令値とF405位置100 ms差分。ID2の原点再校正を間に実施。帰着採点と生ログは `.local/sim-real-lab/trajectory-extension-20261210/`。
+
+- [2026-12-10 ステアFF候補の300／600 rpm帯実機輪速](2026-12-10-drive-steer-ff-speed-bands.png)　駆動 `a9ee42c4`、同じステアゲインで加減速FFのみ0.5→1.0。300 rpm上限・2.15 mは完走、600 rpm上限・5.05 mは実輪速612〜619 rpmを記録後に位置誤差ガードで停止。現地確認で後方の走路余裕が不足しており、ゲイン比較から除外。生ログ・計画は `.local/sim-real-lab/trajectory-extension-20261210/`。
+
+- [2026-12-10 600 rpm上限の短縮往路と復路停止](2026-12-10-straight-600-short-and-return.png)　駆動 `a9ee42c4`、実測5.0 mの走路で加減速0.95 m/s²。3.85 mの往路は実輪速ピーク559〜568 rpmで完走。逆向きの復路はID3の実舵角が指令から大きく外れ、約1.1 mで位置誤差ガードが停止した。計画と生ログは `.local/sim-real-lab/trajectory-extension-20261210/`。
+
+- [2026-12-11 ID3浮上・正逆20 rpm](2026-12-11-id3-float20.png)　駆動 `a9ee42c4`、全輪浮上、舵0°、前進／後退各3秒。ID3は前進0 rpm、後退は中央値19.06 rpm。C620の帰還はraw値。生ログ・解析 `.local/sim-real-lab/trajectory-extension-20261210/20261211-000145-id3-float20-fTPMkN/`。
+
+- [2026-12-11 ID3浮上・詰まり除去前後の比較](2026-12-11-id3-float20-retest.png)　浮上・同一ビルド `a9ee42c4`・正逆20 rpm各3秒。前進定速中央値0.00→22.12 rpm、モーター2帰還−4,031→−185 raw。接地は未再試験。生ログは `.local/sim-real-lab/trajectory-extension-20261210/`。
+
+- [2026-12-11 夜間シム](nightly/2026-12-11/index.html)・[AI向け詳細](nightly/2026-12-11/evidence.md)　F405の予定試験と追加比較。条件・基準・候補・資源判断を記録。
+
+- 2026-12-11 全コース1本目（第3フロント）の計画アニメーション：[後ろ向き進入＋90°回転して投入](full-course-front3-cycle-rear-turn-20261211.mp4)／[30°斜め進入で回転なし投入](full-course-front3-cycle-skew30-20261211.mp4)　真上視点。開幕は既存PhysXトレース `tmp/four-ball-entry/integration-six-repeat/trace.jsonl`（111.6 s、4倍速表示）。Red12の回収は未計画で字幕のみ。トレンチ進入は `trench_entry.py`（方位−90°で6.57 s、−60°で6.72 s）。把持・持ち上げ・青側ヘッドゾーン中央への運搬・下ろし・解放・投入・腕収納・退出は `front_carry.py` の運動学計画。各姿勢でCAD包絡の干渉とルール（フロントは自トレンチ内、トレンチ外で相手コートに入らない）を判定。投入は開幕のキャンプ投入と同じく、Z最上端で球の下端がかごの縁の5.4 mm上を通る。時間の見積もりは、走行0.75 m/s・0.95 m/s²の台形、腕はキャンプ投入と同じ速度。物理（把持接触・かごの揺れ・球の落下）は未評価。計画JSONは `tmp/full-course-20261211/`。
+
+- [2026-12-12 夜間シム](nightly/2026-12-12/index.html)・[AI向け詳細](nightly/2026-12-12/evidence.md)　F405の予定試験と追加比較。条件・基準・候補・資源判断を記録。
+
+- [2026-12-12 連続コーナー候補の再評価](nightly/2026-12-12/review.html)　3コース×2.04／3.06 m/s×摩擦0.45／0.65／0.80。201試行の基準・#176・#177と計画速度の確認。
+
+- 2026-12-12 [第3フロント設置後の投入と木枠測位](front3-reach-lidar-1212.html)　後退進入、赤側、車体中心からかごまで東540 mmで横移動・旋回・解放位置を変更。低位置CAD、保持Red12、既存ホスト版プランナー。静止走査は180°・0.25°刻み、追加球3個、測距σ8 mm、5姿勢×2距離上限×256回。再現用 [腕](../../tmp/front-diagnosis-1212/arm.py)・[車体包絡](../../tmp/front-diagnosis-1212/detail.py)・[固定遮蔽](../../tmp/front-diagnosis-1212/scan.py)・[ランダム遮蔽](../../tmp/front-diagnosis-1212/random_scan.py) と [集計](../../tmp/front-diagnosis-1212/random.log)。リポジトリ直下、PYTHONPATH=.:simulation/isaac_sim で ~/isaacsim-env/bin/python を使用。
+
+## 2026-12-12 第3フロントの探索・手先カメラ・θ反転
+
+[カメラからの見え方と5通りの進入比較](front-sequence-1212.html)。赤側、Red12保持、既存の低位置USDとホスト版アーム計画。開幕終了スナップショットを用い、入口外の定位置から開始。前進後反転はかご中心の西750 mm・トレンチ中央で反転。4つのXと9つの南北ずれを組み合わせ、R 295 mm、同じ設置座標と球解放座標で比較。前向きの左25°はR 300 / 304 mmと把持角の追加候補で44配置ずつ追試し、別の60配置で確認。ログは [5案](../../tmp/front-sequences/transfer.jsonl)・[再探索](../../tmp/front-sequences/refine.jsonl)・[独立配置](../../tmp/front-sequences/holdout.jsonl)・[投影](../../tmp/front-sequences/projection.json)・[遮蔽と腕経路](../../tmp/front-sequences/camera.json)・[模擬輪郭](../../tmp/front-sequences/errors.json)・[移動確認](../../tmp/front-sequences/guard.json)。ログは端末ローカル。
+
+再現はリポジトリ直下で、既存の `tmp/upper-path/host/libupper_arm_path.so` と `tmp/four-ball-entry/integration-six-repeat/trace.jsonl` を使用。
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+sim_python="$HOME/isaacsim-env/bin/python"
+for option in --camera --refine --holdout; do
+  "$sim_python" simulation/isaac_sim/front_sequence_trials.py "$option"
+done
+for trial in camera_trials transfer_errors footprint lidar_guard sequence_review; do
+  "$sim_python" "simulation/isaac_sim/front_${trial}.py"
+done
+```
+
+CAD、投影、模擬輪郭、LiDAR確認は独立試験。全工程でセンサー観測から動作させた結果ではない。実機の押し合い、網目の反射、吸着、把持・解放、動作追従は未確認。
+
+## 2026-12-12 第3トレンチの正面進入・1球目の落下・木枠端
+
+[経路と投入結果、前後位置の補正](front-forward-drop-1212.html)。同日手先カメラ試験と同じ機体・初期スナップショット。赤側、入口外でLiDARを東へ向け、まず車体旋回なし、必要なら直前に左10／20／25°を順に試す。撮影はR 300 mm、角度を12°ずらす。設置・収納後に東向きで車体中心を (4.318, 2.481) m、球解放を (4.803, 2.481, 0.387891) mに揃える。かご中心 (4.838, 2.481) m。MuJoCoの落下は最初の1球を自由なかごへ解放する別試験。センサー・把持・走行の閉ループ通し試験は未実施。
+
+- [固定28配置](../../tmp/front-drop/forward.jsonl)、[独立60配置](../../tmp/front-drop/forward-random.jsonl)、[接近・退避余裕](../../tmp/front-drop/clearance.json)、[落下3855条件](../../tmp/front-drop/settling.jsonl)、[低速解放1024条件](../../tmp/front-drop/slow.jsonl)。
+- [木枠端の静止照合](../../tmp/front-drop/validation.json)。正面180°、4.5 m、実際の機体横位置±20 mm・方位±1°、256乱数×6地点×3遮蔽。X 3.9 mは標準位置から正面のまま搬送する仮定、設置付近と投入位置はかごを定位置に置いた条件。両端を使えるかの幾何試験で、実機観測ではない。
+- [12月7日実機ログの片道別集計](../../tmp/front-drop/legs.json)・[再計算](../../tmp/front-drop/legs.py)。上半身なし、50 rpm、1.50 m後退→前進3走。各静止区間の開始0.65〜2.55秒でLiDAR正面±9°の直線を当て、壁法線方向の距離差とF405の同方向の移動量を比較した。実機ログは端末内のみ。
+- 再現はリポジトリ直下、上の手先カメラ試験と同じ環境。中間データは端末内の `tmp/front-drop/`。
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+sim_python="$HOME/isaacsim-env/bin/python"
+"$sim_python" simulation/isaac_sim/front_forward_trials.py
+"$sim_python" simulation/isaac_sim/front_forward_trials.py --holdout
+"$sim_python" simulation/isaac_sim/front_dock_check.py
+"$sim_python" simulation/isaac_sim/front_drop_trials.py
+"$sim_python" simulation/isaac_sim/front_drop_trials.py --slow
+"$sim_python" simulation/isaac_sim/front_wall_ends.py
+PYTHONPATH=. "$sim_python" tmp/front-drop/legs.py
+"$sim_python" simulation/isaac_sim/front_drop_review.py
+```
+
+## 2026-12-12　F405追従の実機ログ照合
+
+- [条件を切り替える比較レポート](curve-validation-20261212/index.html)　現行・#176・#177の24レーン×4反復、計288走。元の円柱駆動輪と凸包測定輪、半径0.8 mの8の字を横加速度上限2.6／2.8／3.2 m/s²で走行。後退18 mで900 rpm維持を確認。摩擦は0.25〜0.45の5段階と0.65。12月11日実機3走との時間照合と、F405記録を直接入力した追従器の再生を区別した。[各走の集計・判定条件](../../tmp/f405-curve-validation-1212-pinned/)
+- [実機ログとシムの同時再生・14秒](curve-validation-20261212/log-match.mp4)　横加速度上限2.8 m/s²、シム摩擦0.45、現行制御。実機F405、元のモデル、測定輪近似、駆動輪も球面とした既存の記録を同時刻で再生。停止後は判定時の表示を保持。
+- [Isaac Labの24台並走・27.92秒](curve-validation-20261212/lab-parallel.mp4)　駆動輪円柱・測定輪近似での#176予備試験。24環境の30リンクを20 msごとに保存してRTX再描画。各車の初期配置を表示用にそろえた。モデル採用・制御評価に使わない。[並走の記録](../../tmp/f405-lab-parallel-1212-cylinder/)・[球面の現行設定の記録](../../tmp/f405-lab-parallel-1212-sphere/)
+
+## 2026-12-12　トレンチの片側観測とF405の実機採点
+
+- [8の字18走の軌跡再生・左右の壁を切り替える比較](f405-field-drift-20261212/index.html)　12月3〜11日の上半身なしの実機記録。8の字は半径0.8／1.0 m、初終端の静止時に片側だけで壁法線方向を補正し、反対側で採点。別経路5走、床の目印3走、1.5 m片道の距離倍率検証を併記。走行中の軌跡はF405のみ。外部補正の実機適用、ファーム変更、シムの物理モデル変更なし。
+- [実機での追加試験案と再生方法](../../docs/testing/ODOMETRY_IMU_EVALUATION_PLAN.md) ／ [採点コード](../../tools/localization/f405_field_drift.py) ／ [床実測だけの採点](../../tools/localization/f405_floor_check.py) ／ [ローカルの走行別記録](../../tmp/f405-field-drift-20261212/runs.json)。
+
+## 2026-12-12　フロントの縁と床球をカメラ1台で見る位置
+
+[五つの取付候補と五つの姿勢を並べたCAD投影](front-camera-mount-1212.png)。現行のOV4689を1台だけ使う。赤側第3フロント、Red12保持。手先の2案は元の画面右方向と鉛直上向きに光学中心を移し、レンズを腕の先端側に傾けた。固定2案はLiDAR正面を前とし、車体中心から後ろ300 mm・右300 mm。床上665 mmは水平から下50°・左45°・ロール60°、800 mmは下57°・左35°・ロール60°。[競技規則v2の7.4・7.5](../../docs/KantouHaruRobocon_2027_Rule_2.00.pdf#page=9)では開始時700 mm角、競技中1,000 mm角。800 mmは収納方法が必要。665 mmも筐体、配線と支持具を含む外形は未確認。
+
+- 現行の低位置LiDAR版USDとアーム順運動学、対角92°のピンホール、2688 × 1520の縦横比。移設前のカメラ部品をメモリ内で除き、機体と保持球の遮蔽を計算した。外径295 mm、高さ350 mmの上縁を0.5°刻みで採点。画像は中央寄りの代表例（車体90°、縁の角度−3°）。黄色は可視化の強調色。5行目の球はそれぞれの球を拾うために腕を出した時点で別々に判定した。開幕4球の各位置で3大円上の108標本の95%以上が見えることを仮の基準とした。
+- [前回の正面進入28配置](../../tmp/front-drop/forward.jsonl)と[追加60配置](../../tmp/front-drop/forward-random.jsonl)で選択した8通りの腕・車体姿勢を使った。基準位置と中心を水平に20 mmずらす12方向を合わせて104条件。手先カメラは観察時に全周が見える案でも、反対側のグリッパーが縁の150 mm上に来ると全条件で画面外。車体固定はそこで狙う縁が両高さとも104条件で見えた。見える上縁の最小合計角度は665 mmで139°、800 mmで286°。対角86°の仮定ではそれぞれ73.5°、200.5°。開幕4球×13位置は対角92°で両固定案とも52/52、86°に狭めると41/52、49/52。
+- 665 mm固定案では収納姿勢で狙う一点が隠れる。LiDARで粗く寄せ、収納から把持点の150 mm上へ直接移り、下降前に再観測する案。88配置の停止位置を変えず、撮影のためにキャッチャーを出す区間を省いた既存機体のCAD経路確認は88件通過。停止から下降完了までの計画時間中央値は9.02秒から5.29秒。画像処理の待ち時間や位置修正は含まない。時間方向の可視性は約50 msごと。仮支柱は床上140〜800 mmの鉛直線を水平5 mm間隔で調べ、4,623姿勢で想定軸の半径10 mm内に可動部・保持球との交差なし。支持具と車体の取付設計、フィールド全体との干渉保証は対象外。
+- 斜視で縁の一点を高さ350 mmに逆投影すると、実高さが±5 mm違う場合の水平誤差は665 mm案で11.8〜14.0 mm。縁全体の姿勢推定や実写検出の誤差とは別。現行の真下向け円検出は斜視向けの補正が必要。押し合い中の追従、かごの傾き、他の球や相手、照明、レンズ歪み、実機把持は未検証。
+- 端末内の[姿勢と投影](../../tmp/camera-mount-1212/views.json)・[反転と縁の見え方](../../tmp/camera-mount-1212/motion.json)・[短縮区間](../../tmp/camera-mount-1212/direct.json)・[画角と床球](../../tmp/camera-mount-1212/variation.json)・[縁の高さ感度](../../tmp/camera-mount-1212/sensitivity.json)・[仮支柱](../../tmp/camera-mount-1212/posts.json)。配列の順は[試験コードのMOUNTS](../../simulation/isaac_sim/camera_mount_study.py)で、比較図の列は0、1、2、4、8。
+
+再現には上記の2経路ログと、同日の正面進入試験のホストライブラリ、開幕スナップショットを使う。以下はリポジトリ直下で実行する。先頭のstudyとoverheadは取付候補の探索用。
+
+```bash
+sim_python="$HOME/isaacsim-env/bin/python"
+deps=tmp/camera-mount-1212/deps
+uv pip install --python "$sim_python" --target "$deps" --no-deps embreex==4.4.0.post1
+export PYTHONPATH="$deps" OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+for test in study overhead validation post direct review; do
+  "$sim_python" "simulation/isaac_sim/camera_mount_$test.py" || break
+done
+```
+
+## 2026-12-12　手先カメラを残し、かご専用カメラを追加する場合
+
+[姿勢切替と縁の見え方](front-camera-add-1212.html)。仮の追加案。前の1台試験と同じ第3フロント、Red12保持、車体停止後、腕を収納から直接把持点の150 mm上へ動かす。既設カメラと取付部を遮蔽判定に含め、両列とも同じ機体条件にした。左は床球と兼用したときの配置、右はかごに向けた候補。右はLiDAR正面を基準に後ろ225・右300・床上665 mm、水平から下21°、正面から左14°、ロール0°。レンズは既設と同じ対角92°の仮定。前回の試験と同じ8姿勢と中心13位置（基準と水平20 mmの12方向）。角度は縁の外周を0.5°間隔で調べた合計。
+
+- 専用案では収納時・下降開始時に全周が104/104条件で見えた。狙う一点は縁の30 mm上で104/104、10 mm上で43/104。10 mm上で見える縁の合計は最小328.5°。途中の腕移動は基準8姿勢で約50 ms刻みに確認し、最小140°。同じ点を最後まで追える保証はない。開幕4球は各回収前の球中心が手先で4/4、専用で1/4。球の認識と把持、傾いたかごの測距、押し合い中の追従は未検証。
+- 直行案と開幕経路で、支柱候補周辺の床上130〜700 mmに鉛直線を2 mm間隔で配置して17,100姿勢を採点。軸から最も近い可動部・保持球との交差標本は約39 mm先。部品やケーブル、支持具を含む全体外形、実機での干渉余裕は未確定。
+- [評価コード](../../simulation/isaac_sim/camera_add_trials.py)・[表示コード](../../simulation/isaac_sim/camera_add_review.py)・[手元の集計](../../tmp/camera-add-1212/results.json)・[支柱候補の確認](../../tmp/camera-add-1212/post.json)。前項の入力と環境で `camera_add_trials.py`、`camera_add_review.py` の順に実行する。
+
+## 2026-12-12　木枠上面と白線から第3トレンチ内の位置を補正
+
+[5地点のカメラ画像と検出点](front-camera-timber-1212.html)。LiDARの観測を使わず、既知の木枠・白線と、初期ずれを与えた車体姿勢から1枚ずつ補正する試験。既設手先カメラは機体形状に残した。前項と同じ固定カメラ候補を車体中心から後ろ225・右300・床上665 mmに置き、俯角40°、左14°、ロール0°と仮定。赤側、第3フロントが中央、車体正面は青側。車体中心X 1.462 mから4.318 mまでの接近・運搬・投入前の移動を抽出。腕をその場で動かす全工程や帰路は含まない。
+
+- [視野計算](../../simulation/isaac_sim/camera_timber_trials.py)。約10 mm間隔の290標本。木枠上面89 mmと白線上面0.3 mmを別々に投影。各線の中心が連続150 mm以上、画像上の長さ40 px・幅4 px以上を仮の基準とした。俯角40°で左右両方の木枠が290標本、さらに横材か横断白線も入るのが273標本。俯角21°では同時に226標本。木枠端の一点や模様は使わない。別のかご視野試験では俯角40°で対角86°と92°のどちらも、収納時と縁の150 mm上でそれぞれ104条件の全周が入った。単一のカメラで開幕の床球まで見る条件は課していない。
+- [模擬画像での照合](../../simulation/isaac_sim/camera_timber_rgb.py)。672×380、対角92°、単純な色分け、ぼけと画素ノイズ、CADの腕と保持球、かごは不透明円柱。既知の初期姿勢周辺で色と幅から線の中心を検出。初期誤差は前後+40 mm、左右−30 mm、向き+2°とその符号反転の2通り。59枚×2、計118条件。俯角が既知の場合、3成分を更新したのは木枠のみ74件、白線併用108件。残りは前後を維持し左右と向きだけ更新。走行の成功率ではない。
+- 初期校正は評価外の入口近く1地点の静止7枚で左右木枠の上面中心間隔1 mと平行性を利用。取付俯角を39.5°、40°、40.5°と変え、40°の仮値から推定。白線併用で3成分を更新したのは各111/118件。40°での画像中央240/672列を灰色で遮ると90/118件。別に初期Xを中央とヘッド境界の間隔±1.157 mずらすと68/118件が1 m以上ずれたまま照合を通過。既知のスタートと測定輪による移動履歴を前提にし、未知位置の復帰には使わない。実写、光沢、レンズ歪み、ロール、相手機体、画像遅延と実機F405の連続融合は未評価。
+- [視野](../../tmp/camera-timber-1212/lines.npz)・[かごとの両立](../../tmp/camera-timber-1212/rim.json)・[画像照合](../../tmp/camera-timber-1212/rgb.json)・[遮蔽と取り違え](../../tmp/camera-timber-1212/stress.json)は端末内。再現は前項と同じホストライブラリ、USD、経路ログ、Isaac Python、embreexを使い、リポジトリ直下で以下を順に実行する。
+
+```bash
+export PYTHONPATH=.:simulation/isaac_sim:tmp/camera-mount-1212/deps OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+for test in trials rgb review; do
+  "$HOME/isaacsim-env/bin/python" "simulation/isaac_sim/camera_timber_$test.py" || break
+done
+```
+
+- [2026-12-13 F405追従の固定比較](nightly/2026-12-13/index.html)・[詳細](nightly/2026-12-13/evidence.md)　半径0.8 mの8の字・18 m直線、摩擦0.25〜0.45と0.65、現行・#176・#177。
+
+- [2026-12-14 実機ログとシムの照合](nightly/2026-12-14/index.html)・[採点詳細](nightly/2026-12-14/evidence.md)　駆動 cbc11e52、測定輪3本、8の字5走。
+
+- [2026-12-15 2 m/sの8の字・制御比較](nightly/2026-12-15/index.html)・[採点詳細](nightly/2026-12-15/evidence.md)　駆動 cbc11e52、未使用の外乱と鏡像で再比較。
+
+## 2026-12-15 AK-Cameraの実測レンズ補正
+
+[試験コード](../../simulation/isaac_sim/perception/test_ak_camera.py)と[実行条件](../../simulation/isaac_sim/perception/README.md#2026-12-15-軽量処理保持の表示とシム)。2688×1520、上限524.4 mm、球径65 mm。画素の往復変換、横定規、3位置の球、画面外のかごを確認した。歪みを加えたシム球の復元は各軸0.5 mm以内。実機の絶対誤差は未評価。
+
+- [2026-12-16 2 m/sの8の字・制御比較](nightly/2026-12-16/index.html)・[採点詳細](nightly/2026-12-16/evidence.md)　駆動 cbc11e52、未使用の外乱と鏡像で再比較。

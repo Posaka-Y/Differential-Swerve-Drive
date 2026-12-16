@@ -1,0 +1,970 @@
+{
+  "started_at": "2026-12-15T00:00:00.323054+09:00",
+  "finished_at": "2026-12-15T05:49:25.072997+09:00",
+  "completed_runs": 6336,
+  "completed_trials": 480,
+  "controllers": {
+    "base": {
+      "kp_xy": 2.0,
+      "kp_yaw": 2.5,
+      "lead_time_s": 0.055,
+      "kv_accel_ff_s": 0.015,
+      "kd_end_s": 0.0
+    },
+    "kp3": {
+      "kp_xy": 3.0,
+      "kp_yaw": 2.5,
+      "lead_time_s": 0.055,
+      "kv_accel_ff_s": 0.015,
+      "kd_end_s": 0.0
+    },
+    "t181": {
+      "kp_xy": 5.0,
+      "kp_yaw": 3.0,
+      "lead_time_s": 0.065,
+      "kv_accel_ff_s": 0.015,
+      "kd_end_s": 0.1
+    },
+    "t305": {
+      "kp_xy": 5.0,
+      "kp_yaw": 3.0,
+      "lead_time_s": 0.065,
+      "kv_accel_ff_s": 0.015,
+      "kd_end_s": 0.06
+    }
+  },
+  "validation": {
+    "base": {
+      "score": {
+        "runs": 624,
+        "hard_stops": 252,
+        "timeouts": 372,
+        "finished": 372,
+        "settled": 0,
+        "both_fast": 372,
+        "returned": 256,
+        "success": 0,
+        "loss": 22.9721528953894,
+        "worst_case": "b0-2-L/17",
+        "truth_exit_mm": {
+          "n": 372,
+          "median": 162.61625867033177,
+          "worst": 209.15821602768628
+        },
+        "f405_peak_mm": {
+          "n": 624,
+          "median": 144.52951873556788,
+          "worst": 156.7
+        },
+        "truth_peak_mm": {
+          "n": 372,
+          "median": 164.63988080126293,
+          "worst": 209.15855510145093
+        },
+        "truth_end_mm": {
+          "n": 372,
+          "median": 21.646937823646518,
+          "worst": 56.96306039289382
+        },
+        "truth_end_deg": {
+          "n": 372,
+          "median": 0.3730240921939424,
+          "worst": 1.474961420987941
+        },
+        "rest_shift_mm": {
+          "n": 372,
+          "median": 7.530756192281585,
+          "worst": 38.80849052123752
+        },
+        "truth_cross_rms_mm": {
+          "n": 372,
+          "median": 33.768331223970094,
+          "worst": 57.51079225647208
+        },
+        "peak_rpm": {
+          "n": 624,
+          "median": 604.1339721679688,
+          "worst": 624.3827514648438
+        },
+        "steer_hp_deg": {
+          "n": 372,
+          "median": 0.5545663915599206,
+          "worst": 0.6477932813685878
+        },
+        "truth_slower_peak_mps": {
+          "n": 372,
+          "median": 2.0652842226359494,
+          "worst": 2.0182698730352904
+        },
+        "f405_slower_peak_mps": {
+          "n": 372,
+          "median": 2.0512442574813807,
+          "worst": 2.004971233573958
+        },
+        "motion_s": {
+          "n": 372,
+          "median": 10.005,
+          "worst": 10.489
+        }
+      },
+      "vs_base": {
+        "runs": 624,
+        "both_finished": 372,
+        "new_stops": 0,
+        "avoided_stops": 0,
+        "gains": 0,
+        "losses": 0,
+        "truth_exit_mm": {
+          "n": 372,
+          "median": 0.0,
+          "worst": 0.0,
+          "improved": 0
+        },
+        "truth_end_mm": {
+          "n": 372,
+          "median": 0.0,
+          "worst": 0.0,
+          "improved": 0
+        },
+        "truth_cross_rms_mm": {
+          "n": 372,
+          "median": 0.0,
+          "worst": 0.0,
+          "improved": 0
+        },
+        "rest_shift_mm": {
+          "n": 372,
+          "median": 0.0,
+          "worst": 0.0,
+          "improved": 0
+        },
+        "steer_hp_deg": {
+          "n": 372,
+          "median": 0.0,
+          "worst": 0.0,
+          "improved": 0
+        },
+        "truth_approach_mm": {
+          "n": 461,
+          "median": 0.0,
+          "worst": 0.0,
+          "improved": 0
+        }
+      }
+    },
+    "kp3": {
+      "score": {
+        "runs": 624,
+        "hard_stops": 24,
+        "timeouts": 63,
+        "finished": 600,
+        "settled": 537,
+        "both_fast": 600,
+        "returned": 433,
+        "success": 400,
+        "loss": 13.78517134833578,
+        "worst_case": "b0-2-L/17",
+        "truth_exit_mm": {
+          "n": 600,
+          "median": 143.83619215519258,
+          "worst": 200.8226212072335
+        },
+        "f405_peak_mm": {
+          "n": 624,
+          "median": 111.56031425672529,
+          "worst": 153.50370846419938
+        },
+        "truth_peak_mm": {
+          "n": 600,
+          "median": 145.20509151592836,
+          "worst": 201.16672726814429
+        },
+        "truth_end_mm": {
+          "n": 600,
+          "median": 22.90686837033161,
+          "worst": 58.38700226291036
+        },
+        "truth_end_deg": {
+          "n": 600,
+          "median": 0.33379233792640894,
+          "worst": 1.5448650802043353
+        },
+        "rest_shift_mm": {
+          "n": 600,
+          "median": 9.268309324611211,
+          "worst": 36.00879696711931
+        },
+        "truth_cross_rms_mm": {
+          "n": 600,
+          "median": 27.305070169113932,
+          "worst": 50.77825040271465
+        },
+        "peak_rpm": {
+          "n": 624,
+          "median": 605.3971557617188,
+          "worst": 624.3062133789062
+        },
+        "steer_hp_deg": {
+          "n": 600,
+          "median": 0.5530542341139909,
+          "worst": 0.6840247638432575
+        },
+        "truth_slower_peak_mps": {
+          "n": 600,
+          "median": 2.0636572543514022,
+          "worst": 2.021306931652432
+        },
+        "f405_slower_peak_mps": {
+          "n": 600,
+          "median": 2.0499333584788006,
+          "worst": 2.008287341168857
+        },
+        "motion_s": {
+          "n": 600,
+          "median": 9.7095,
+          "worst": 10.409
+        }
+      },
+      "vs_base": {
+        "runs": 624,
+        "both_finished": 372,
+        "new_stops": 0,
+        "avoided_stops": 228,
+        "gains": 400,
+        "losses": 0,
+        "truth_exit_mm": {
+          "n": 372,
+          "median": -28.758582602755055,
+          "worst": -17.011746252274236,
+          "improved": 372
+        },
+        "truth_end_mm": {
+          "n": 372,
+          "median": -2.86391663769138,
+          "worst": 41.04731937979522,
+          "improved": 224
+        },
+        "truth_cross_rms_mm": {
+          "n": 372,
+          "median": -8.316877627491849,
+          "worst": 0.24094186310289345,
+          "improved": 371
+        },
+        "rest_shift_mm": {
+          "n": 372,
+          "median": 1.1670726630946242,
+          "worst": 11.17740197939631,
+          "improved": 137
+        },
+        "steer_hp_deg": {
+          "n": 372,
+          "median": -0.002455190776017524,
+          "worst": 0.04477329759582205,
+          "improved": 209
+        },
+        "truth_approach_mm": {
+          "n": 461,
+          "median": -26.053746755383344,
+          "worst": -2.1152205783709803,
+          "improved": 461
+        }
+      }
+    },
+    "t181": {
+      "score": {
+        "runs": 624,
+        "hard_stops": 8,
+        "timeouts": 3,
+        "finished": 616,
+        "settled": 613,
+        "both_fast": 616,
+        "returned": 467,
+        "success": 464,
+        "loss": 11.55854531131658,
+        "worst_case": "b10-1-R/15",
+        "truth_exit_mm": {
+          "n": 616,
+          "median": 110.59755092550591,
+          "worst": 169.09846527739887
+        },
+        "f405_peak_mm": {
+          "n": 624,
+          "median": 76.72577746366557,
+          "worst": 135.60740507552498
+        },
+        "truth_peak_mm": {
+          "n": 616,
+          "median": 112.0961407533617,
+          "worst": 169.59853261214968
+        },
+        "truth_end_mm": {
+          "n": 616,
+          "median": 20.89480671424537,
+          "worst": 61.88686742546844
+        },
+        "truth_end_deg": {
+          "n": 616,
+          "median": 0.29264147439340865,
+          "worst": 1.4600843236626762
+        },
+        "rest_shift_mm": {
+          "n": 616,
+          "median": 10.886016772922865,
+          "worst": 53.238748036406676
+        },
+        "truth_cross_rms_mm": {
+          "n": 616,
+          "median": 17.973246867341686,
+          "worst": 39.74795112140993
+        },
+        "peak_rpm": {
+          "n": 624,
+          "median": 605.8564453125,
+          "worst": 632.0382690429688
+        },
+        "steer_hp_deg": {
+          "n": 616,
+          "median": 0.5502605162205221,
+          "worst": 0.652618067278334
+        },
+        "truth_slower_peak_mps": {
+          "n": 616,
+          "median": 2.055316330163086,
+          "worst": 2.0245465179342026
+        },
+        "f405_slower_peak_mps": {
+          "n": 616,
+          "median": 2.041822004656654,
+          "worst": 2.011159928449354
+        },
+        "motion_s": {
+          "n": 616,
+          "median": 9.372,
+          "worst": 10.332
+        }
+      },
+      "vs_base": {
+        "runs": 624,
+        "both_finished": 372,
+        "new_stops": 0,
+        "avoided_stops": 244,
+        "gains": 464,
+        "losses": 0,
+        "truth_exit_mm": {
+          "n": 372,
+          "median": -58.618202259305384,
+          "worst": -40.81519647878778,
+          "improved": 372
+        },
+        "truth_end_mm": {
+          "n": 372,
+          "median": -2.9927623065598485,
+          "worst": 39.01976121751533,
+          "improved": 217
+        },
+        "truth_cross_rms_mm": {
+          "n": 372,
+          "median": -16.781465558574993,
+          "worst": -3.9068677746741827,
+          "improved": 372
+        },
+        "rest_shift_mm": {
+          "n": 372,
+          "median": 3.2010712857271217,
+          "worst": 12.395839152463466,
+          "improved": 86
+        },
+        "steer_hp_deg": {
+          "n": 372,
+          "median": -0.006632445138134879,
+          "worst": 0.04751856868462667,
+          "improved": 221
+        },
+        "truth_approach_mm": {
+          "n": 461,
+          "median": -55.03346641424187,
+          "worst": -4.004175462918624,
+          "improved": 461
+        }
+      }
+    },
+    "t305": {
+      "score": {
+        "runs": 624,
+        "hard_stops": 8,
+        "timeouts": 3,
+        "finished": 616,
+        "settled": 613,
+        "both_fast": 616,
+        "returned": 463,
+        "success": 460,
+        "loss": 11.579313701566612,
+        "worst_case": "b10-1-R/15",
+        "truth_exit_mm": {
+          "n": 616,
+          "median": 110.59755092550591,
+          "worst": 169.09846527739887
+        },
+        "f405_peak_mm": {
+          "n": 624,
+          "median": 76.72577746366557,
+          "worst": 135.60740507552498
+        },
+        "truth_peak_mm": {
+          "n": 616,
+          "median": 112.0961407533617,
+          "worst": 169.59853261214968
+        },
+        "truth_end_mm": {
+          "n": 616,
+          "median": 21.050214765611756,
+          "worst": 61.86726813467011
+        },
+        "truth_end_deg": {
+          "n": 616,
+          "median": 0.29722983111079504,
+          "worst": 1.4945605651687586
+        },
+        "rest_shift_mm": {
+          "n": 616,
+          "median": 11.065172972247804,
+          "worst": 52.060781394449336
+        },
+        "truth_cross_rms_mm": {
+          "n": 616,
+          "median": 17.9803625080448,
+          "worst": 39.74794536922828
+        },
+        "peak_rpm": {
+          "n": 624,
+          "median": 605.8564453125,
+          "worst": 632.0382690429688
+        },
+        "steer_hp_deg": {
+          "n": 616,
+          "median": 0.5503226769192258,
+          "worst": 0.6494186387814158
+        },
+        "truth_slower_peak_mps": {
+          "n": 616,
+          "median": 2.055316330163086,
+          "worst": 2.0245465179342026
+        },
+        "f405_slower_peak_mps": {
+          "n": 616,
+          "median": 2.041822004656654,
+          "worst": 2.011159928449354
+        },
+        "motion_s": {
+          "n": 616,
+          "median": 9.368,
+          "worst": 10.332
+        }
+      },
+      "vs_base": {
+        "runs": 624,
+        "both_finished": 372,
+        "new_stops": 0,
+        "avoided_stops": 244,
+        "gains": 460,
+        "losses": 0,
+        "truth_exit_mm": {
+          "n": 372,
+          "median": -58.618202259305384,
+          "worst": -40.81519647878778,
+          "improved": 372
+        },
+        "truth_end_mm": {
+          "n": 372,
+          "median": -3.171620754730934,
+          "worst": 39.31960679656958,
+          "improved": 213
+        },
+        "truth_cross_rms_mm": {
+          "n": 372,
+          "median": -16.783552330770647,
+          "worst": -3.892611734559459,
+          "improved": 372
+        },
+        "rest_shift_mm": {
+          "n": 372,
+          "median": 3.137537796495195,
+          "worst": 12.471586957047945,
+          "improved": 76
+        },
+        "steer_hp_deg": {
+          "n": 372,
+          "median": -0.006532482860890032,
+          "worst": 0.04746775074838727,
+          "improved": 221
+        },
+        "truth_approach_mm": {
+          "n": 461,
+          "median": -55.03346641424187,
+          "worst": -4.004175462918624,
+          "improved": 461
+        }
+      }
+    }
+  },
+  "decision": "diagnose_only",
+  "review_candidates": [],
+  "panels": 13,
+  "contract": "592ec2b1290c789b0db4e857cd5c48687e858cd437538cfffe4b41b5b8e15a95",
+  "shortlist_sha256": "4e21d0b6807e5acf4a9e19fc168c65e1fdf660313cf9c9d2a5f9c01605a628cb",
+  "conditions": 156,
+  "batches": 132,
+  "by_controller": {
+    "base": {
+      "status": {
+        "timeout": 372,
+        "profile_yaw": 8,
+        "trajectory follower": 244
+      },
+      "steady_misses": 0,
+      "case_success_histogram": {
+        "0": 156
+      },
+      "directions": {
+        "L": [
+          177,
+          0,
+          0
+        ],
+        "R": [
+          195,
+          0,
+          0
+        ]
+      },
+      "stop_cases": {
+        "b0-2-L": 4,
+        "b0-2-R": 4,
+        "b0-4-L": 4,
+        "b0-4-R": 4,
+        "b0-5-L": 4,
+        "b0-5-R": 4,
+        "b2-0-L": 4,
+        "b2-0-R": 4,
+        "b2-1-L": 4,
+        "b2-1-R": 4,
+        "b2-2-L": 4,
+        "b2-2-R": 4,
+        "b2-5-L": 4,
+        "b2-5-R": 4,
+        "b3-2-L": 4,
+        "b3-2-R": 4,
+        "b3-3-L": 4,
+        "b3-4-L": 4,
+        "b3-5-R": 1,
+        "b3-5-L": 1,
+        "b4-0-L": 4,
+        "b4-0-R": 4,
+        "b4-1-L": 4,
+        "b4-1-R": 4,
+        "b4-3-L": 4,
+        "b4-3-R": 4,
+        "b4-4-R": 4,
+        "b4-5-L": 4,
+        "b5-0-R": 4,
+        "b5-1-L": 4,
+        "b5-1-R": 4,
+        "b5-2-L": 4,
+        "b5-2-R": 4,
+        "b5-3-L": 4,
+        "b5-3-R": 4,
+        "b5-5-L": 4,
+        "b5-5-R": 4,
+        "b5-0-L": 3,
+        "b6-2-L": 4,
+        "b6-2-R": 4,
+        "b6-5-L": 3,
+        "b7-3-R": 4,
+        "b7-4-L": 4,
+        "b7-4-R": 4,
+        "b8-0-L": 4,
+        "b8-0-R": 4,
+        "b8-3-L": 4,
+        "b8-3-R": 4,
+        "b8-5-L": 4,
+        "b9-5-L": 4,
+        "b10-1-L": 4,
+        "b10-1-R": 4,
+        "b10-2-L": 4,
+        "b10-2-R": 4,
+        "b10-3-L": 4,
+        "b10-3-R": 4,
+        "b11-4-L": 4,
+        "b11-4-R": 4,
+        "b11-5-L": 4,
+        "b11-5-R": 4,
+        "b12-0-L": 4,
+        "b12-0-R": 4,
+        "b12-4-L": 4,
+        "b12-4-R": 4,
+        "b12-5-L": 4
+      }
+    },
+    "kp3": {
+      "status": {
+        "settled": 537,
+        "profile_yaw": 10,
+        "trajectory follower": 14,
+        "timeout": 63
+      },
+      "steady_misses": 137,
+      "case_success_histogram": {
+        "1": 17,
+        "2": 30,
+        "3": 41,
+        "4": 50,
+        "0": 18
+      },
+      "directions": {
+        "L": [
+          296,
+          279,
+          206
+        ],
+        "R": [
+          304,
+          258,
+          194
+        ]
+      },
+      "stop_cases": {
+        "b0-2-L": 4,
+        "b0-2-R": 4,
+        "b2-0-L": 4,
+        "b7-4-L": 4,
+        "b10-1-L": 4,
+        "b10-1-R": 4
+      }
+    },
+    "t181": {
+      "status": {
+        "settled": 613,
+        "timeout": 3,
+        "profile_yaw": 8
+      },
+      "steady_misses": 149,
+      "case_success_histogram": {
+        "4": 70,
+        "3": 42,
+        "1": 14,
+        "0": 8,
+        "2": 22
+      },
+      "directions": {
+        "L": [
+          312,
+          309,
+          222
+        ],
+        "R": [
+          304,
+          304,
+          242
+        ]
+      },
+      "stop_cases": {
+        "b0-2-R": 4,
+        "b10-1-R": 4
+      }
+    },
+    "t305": {
+      "status": {
+        "settled": 613,
+        "profile_yaw": 8,
+        "timeout": 3
+      },
+      "steady_misses": 153,
+      "case_success_histogram": {
+        "4": 70,
+        "3": 40,
+        "1": 14,
+        "0": 9,
+        "2": 23
+      },
+      "directions": {
+        "L": [
+          312,
+          309,
+          221
+        ],
+        "R": [
+          304,
+          304,
+          239
+        ]
+      },
+      "stop_cases": {
+        "b0-2-R": 4,
+        "b10-1-R": 4
+      }
+    }
+  },
+  "t181_minus": {
+    "kp3": {
+      "runs": 624,
+      "both_finished": 600,
+      "new_stops": 0,
+      "avoided_stops": 16,
+      "gains": 139,
+      "losses": 75,
+      "truth_exit_mm": {
+        "n": 600,
+        "median": -32.882362644647685,
+        "worst": -17.697416248636245,
+        "improved": 600
+      },
+      "truth_end_mm": {
+        "n": 600,
+        "median": -1.7953838619093272,
+        "worst": 39.29838717466329,
+        "improved": 328
+      },
+      "truth_cross_rms_mm": {
+        "n": 600,
+        "median": -9.656650025257356,
+        "worst": 2.884581210036,
+        "improved": 599
+      },
+      "rest_shift_mm": {
+        "n": 600,
+        "median": 1.4032661331721865,
+        "worst": 14.140111528976695,
+        "improved": 205
+      },
+      "steer_hp_deg": {
+        "n": 600,
+        "median": -0.0020684101748049133,
+        "worst": 0.04853537695526322,
+        "improved": 318
+      },
+      "truth_approach_mm": {
+        "n": 616,
+        "median": -30.922428516945843,
+        "worst": 7.722146560274837,
+        "improved": 612
+      }
+    },
+    "t305": {
+      "runs": 624,
+      "both_finished": 616,
+      "new_stops": 0,
+      "avoided_stops": 0,
+      "gains": 7,
+      "losses": 3,
+      "truth_exit_mm": {
+        "n": 616,
+        "median": 0.0,
+        "worst": 0.0,
+        "improved": 0
+      },
+      "truth_end_mm": {
+        "n": 616,
+        "median": -0.11287957000315496,
+        "worst": 4.9543708636421915,
+        "improved": 344
+      },
+      "truth_cross_rms_mm": {
+        "n": 616,
+        "median": -0.00043451133766492234,
+        "worst": 0.0722043367889853,
+        "improved": 411
+      },
+      "rest_shift_mm": {
+        "n": 616,
+        "median": -0.13740895216840499,
+        "worst": 4.065695736565548,
+        "improved": 329
+      },
+      "steer_hp_deg": {
+        "n": 616,
+        "median": 2.629889493810378e-05,
+        "worst": 0.013091077569507115,
+        "improved": 278
+      },
+      "truth_approach_mm": {
+        "n": 624,
+        "median": 0.0,
+        "worst": 0.0,
+        "improved": 0
+      }
+    }
+  },
+  "failed_t181_conditions": {
+    "b0-2-R": {
+      "case": "b0-2-R",
+      "params": {
+        "friction": 0.312,
+        "torque_scale": 0.993,
+        "wheel_armature": 0.00145,
+        "steer_armature": 0.0039,
+        "drag_nm": 0.025,
+        "lag_ms": 2,
+        "delay_ms": 14,
+        "roller_mu": 0.5750000000000001,
+        "lateral_mu": 0.035,
+        "bearing_nm": 0.0024000000000000002,
+        "spring_scale": 1.35,
+        "suspension_damping": 6.0,
+        "radius_m": 0.03379,
+        "toe1": -0.69,
+        "toe2": 1.46,
+        "toe3": 3.33
+      },
+      "mirrored": true,
+      "pose_lag_ms": 10,
+      "wheel_lag_ms": 20,
+      "chassis_load": {
+        "mass_scale": 1.004,
+        "dx_mm": -4,
+        "dy_mm": 0
+      },
+      "period_ms": 12
+    },
+    "b10-1-R": {
+      "case": "b10-1-R",
+      "params": {
+        "friction": 0.3194,
+        "torque_scale": 0.972,
+        "wheel_armature": 0.00145,
+        "steer_armature": 0.0039,
+        "drag_nm": 0.025,
+        "lag_ms": 2,
+        "delay_ms": 19,
+        "roller_mu": 0.5750000000000001,
+        "lateral_mu": 0.035,
+        "bearing_nm": 0.0024000000000000002,
+        "spring_scale": 1.35,
+        "suspension_damping": 6.0,
+        "radius_m": 0.03365,
+        "toe1": -0.34,
+        "toe2": 1.15,
+        "toe3": 2.36
+      },
+      "mirrored": true,
+      "pose_lag_ms": 20,
+      "wheel_lag_ms": 20,
+      "chassis_load": {
+        "mass_scale": 1.06,
+        "dx_mm": -1,
+        "dy_mm": 12
+      },
+      "period_ms": 13
+    }
+  },
+  "terminal": {
+    "t305": {
+      "outside_then_and_after": 107,
+      "inside_then_outside": 46,
+      "outside_then_inside": 6,
+      "median_error_at_settle_mm": 17.523042567902127,
+      "median_rest_shift_misses_mm": 12.481391880968015,
+      "median_odom_at_end_misses_mm": 9.342942984371374,
+      "median_odom_truth_gap_at_settle_misses_mm": 34.261600216199206,
+      "median_motion_s": 9.368
+    },
+    "t181": {
+      "outside_then_and_after": 107,
+      "inside_then_outside": 42,
+      "outside_then_inside": 7,
+      "median_error_at_settle_mm": 17.555360959630317,
+      "median_rest_shift_misses_mm": 12.564214594946092,
+      "median_odom_at_end_misses_mm": 9.412398848113837,
+      "median_odom_truth_gap_at_settle_misses_mm": 34.4217210766013,
+      "median_motion_s": 9.372
+    },
+    "kp3": {
+      "outside_then_and_after": 102,
+      "inside_then_outside": 35,
+      "outside_then_inside": 5,
+      "median_error_at_settle_mm": 19.946536607188204,
+      "median_rest_shift_misses_mm": 11.338482346639045,
+      "median_odom_at_end_misses_mm": 8.872340099185072,
+      "median_odom_truth_gap_at_settle_misses_mm": 35.38763144795113,
+      "median_motion_s": 9.696
+    }
+  },
+  "t181_stops": [
+    [
+      "b0-2-R",
+      "profile_yaw",
+      5.388,
+      -10.462295049019254,
+      -10.392826659003813
+    ],
+    [
+      "b10-1-L",
+      "timeout",
+      10.166,
+      0.22540845458627815,
+      -0.33124576925343513
+    ],
+    [
+      "b10-1-R",
+      "profile_yaw",
+      5.382,
+      -10.850416810026566,
+      -10.71065316459956
+    ],
+    [
+      "b10-1-R",
+      "profile_yaw",
+      5.421,
+      -10.218660666777112,
+      -10.233924119897926
+    ],
+    [
+      "b10-1-R",
+      "profile_yaw",
+      5.421,
+      -10.418156667124078,
+      -10.429247134141544
+    ],
+    [
+      "b0-2-R",
+      "profile_yaw",
+      5.4,
+      -10.419155069533213,
+      -10.315315318755388
+    ],
+    [
+      "b0-2-R",
+      "profile_yaw",
+      5.34,
+      -10.305420243972158,
+      -10.306614951753476
+    ],
+    [
+      "b10-1-L",
+      "timeout",
+      10.192,
+      -0.1135058253942952,
+      -0.3666629665584453
+    ],
+    [
+      "b10-1-R",
+      "profile_yaw",
+      5.408,
+      -10.742225366584076,
+      -10.552247549436743
+    ],
+    [
+      "b0-2-L",
+      "timeout",
+      10.332,
+      -0.32126681088190556,
+      -0.6155415098422579
+    ],
+    [
+      "b0-2-R",
+      "profile_yaw",
+      5.376,
+      -10.67207909921743,
+      -10.411498835723192
+    ]
+  ]
+}

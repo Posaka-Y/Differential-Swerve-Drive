@@ -1,0 +1,48 @@
+<!doctype html><html lang="ja"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>実機比較候補の選定　交差直線を延ばした8の字</title>
+<style>
+:root{color-scheme:light dark;--a:var(--chart-1,light-dark(#ad5c23,#eeb775));--b:var(--chart-2,light-dark(#006e66,#50d6c1));--ink:var(--foreground,light-dark(#162c36,#e8eff4));--quiet:var(--muted-foreground,light-dark(#536678,#adc0d1));--line:var(--border,light-dark(#dce4e8,#39464c))}
+body{margin:0;color:var(--ink);font:14px/1.55 var(--font-sans,system-ui,sans-serif);font-variant-numeric:tabular-nums}main{max-width:880px;margin:auto}
+header,nav,section{display:flex;gap:6px 14px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header{margin-bottom:8px}
+b{font-weight:620}
+nav{justify-content:flex-start;gap:4px;font-size:12px}
+button,select{font:inherit;cursor:pointer;color:var(--quiet);background:var(--card,light-dark(white,#222c32));border-radius:6px;border:1px solid var(--line);padding:5px 9px}
+button[aria-pressed=true]{background:var(--secondary,light-dark(#e6f0f3,#374852));color:var(--ink);font-weight:600}select{font-size:12px}
+section{margin:11px 0 5px;color:var(--quiet);font-size:12px}section span:before{content:"";display:inline-block;width:14px;height:8px;margin:0 5px 1px 0;background:var(--a);border-radius:2px}
+section span+span:before{background:var(--b)}
+.row{display:grid;grid-template-columns:127px auto;gap:12px;align-items:center;height:43px}
+.track{display:grid;gap:3px}
+.bar{display:flex;gap:7px;align-items:center;font-size:12px;line-height:14px;color:var(--quiet)}
+.bar div{flex:1;background:var(--line);border-radius:2px}
+.bar i{display:block;background:var(--a);height:8px;border-radius:2px}
+.bar+.bar i{background:var(--b)}.bar span{width:49px;text-align:right}.row:last-child{font-weight:650;border-top:1px solid var(--line);padding-top:5px;margin-top:4px}
+p{font-size:12px;color:var(--quiet);margin:6px 0}
+#pair{border-top:1px solid var(--line);margin-top:7px;padding-top:8px;color:var(--ink);font-size:13px}
+@media(max-width:510px){body{font-size:12px}.row{grid-template-columns:100px auto;gap:6px}button{padding:4px 5px;font-size:11px}nav{gap:4px}}
+</style>
+<main><header><b>延長8の字　同じ条件でのシム比較</b><select id="select" aria-label="比較する候補"></select></header>
+<nav id="nav" aria-label="条件を選ぶ"></nav>
+<section><span>現行　位置ゲイン2</span><span id="label"></span></section>
+<div id="chart"></div>
+<p id="pair"></p><p id="detail"></p>
+<p>速度は両直線で模擬F405と物理真値が各目標以上。帰着は静止区間の物理位置が30 mm・方位2°以内。各条件のレーンを入れ替えた反復を含む。実機での効果は未確認。</p></main>
+<script>
+const data=[["2.0 m/s・12条件",{"base":{"runs":48,"finished":4,"settled":0,"both_fast":4,"returned":3,"success":0,"tangent":{"n":34,"median":0.0,"worst":0.0,"improved":0},"end":{"n":4,"median":0.0,"worst":0.0,"improved":0},"maxerr":156.0,"worst":41.654430856928414,"rpm":622.6985473632812},"kp3":{"runs":48,"finished":47,"settled":44,"both_fast":47,"returned":29,"success":28,"tangent":{"n":33,"median":-33.81614680020576,"worst":-23.147999416220784,"improved":33},"end":{"n":4,"median":8.463287974758511,"worst":17.510878555532198,"improved":1},"maxerr":129.62417534686818,"worst":53.180586049473156,"rpm":622.2392578125},"kp4":{"runs":48,"finished":47,"settled":47,"both_fast":47,"returned":21,"success":21,"tangent":{"n":34,"median":-49.81041736342752,"worst":-34.96687134554375,"improved":34},"end":{"n":4,"median":-2.466698819260529,"worst":8.593471008348375,"improved":2},"maxerr":106.32404199027087,"worst":64.0953976718927,"rpm":624.4593505859375},"mild":{"runs":48,"finished":44,"settled":42,"both_fast":44,"returned":23,"success":21,"tangent":{"n":33,"median":-37.990383944873,"worst":-25.77875896658003,"improved":33},"end":{"n":4,"median":-10.867107591345427,"worst":23.08731415592534,"improved":3},"maxerr":126.56047058597119,"worst":46.794481983385666,"rpm":620.7081298828125}}],["2.0 m/s・反転含む",{"base":{"runs":24,"finished":10,"settled":0,"both_fast":10,"returned":7,"success":0,"tangent":{"n":14,"median":0.0,"worst":0.0,"improved":0},"end":{"n":10,"median":0.0,"worst":0.0,"improved":0},"maxerr":154.9,"worst":51.84168005298439,"rpm":612.5933227539062},"kp3":{"runs":24,"finished":24,"settled":24,"both_fast":24,"returned":15,"success":15,"tangent":{"n":14,"median":-22.918808492030948,"worst":-12.928052842310706,"improved":14},"end":{"n":10,"median":-1.9950099117792064,"worst":13.236006129115557,"improved":5},"maxerr":128.62270295885895,"worst":56.781314520882994,"rpm":612.7463989257812}}],["1.7 m/s・反転含む",{"base":{"runs":24,"finished":24,"settled":0,"both_fast":24,"returned":15,"success":0,"tangent":{"n":24,"median":0.0,"worst":0.0,"improved":0},"end":{"n":24,"median":0.0,"worst":0.0,"improved":0},"maxerr":138.12147251324666,"worst":51.63244832069486,"rpm":521.416259765625},"kp3":{"runs":24,"finished":24,"settled":24,"both_fast":24,"returned":15,"success":15,"tangent":{"n":24,"median":-29.859007319729038,"worst":-15.014148377034957,"improved":24},"end":{"n":24,"median":-4.015865442131238,"worst":21.190228297016226,"improved":14},"maxerr":100.52293495158017,"worst":41.85434204843021,"rpm":521.6459350585938}}]], el=id=>document.getElementById(id),pick=el("select"),labels={kp3:"位置ゲイン3",kp4:"位置ゲイン4",mild:"位置ゲイン3.5＋先読み・加速度FF変更"};
+let panel=0;
+function choose(i){
+ panel=i;pick.innerHTML=Object.keys(data[i][1]).filter(n=>n!=="base").map(n=>'<option value="'+n+'">'+labels[n]+'</option>').join('');
+ pick.value='kp3';render()
+}
+function render(){
+ const [label,settings]=data[panel],candidate=pick.value,a=settings.base,b=settings[candidate];
+ el("label").textContent=labels[candidate];
+ el("nav").innerHTML=data.map(([name],i)=>'<button aria-pressed="'+(i===panel)+'" data-index="'+i+'">'+name+'</button>').join("");
+ el("chart").innerHTML=[["finished","終端まで到達"],["settled","整定成立"],["both_fast","両直線で速度達成"],["returned","帰着範囲内"],["success","全条件を達成"]].map(([k,title])=>'<div class="row"><div>'+title+'</div><div class="track">'+[a,b].map(r=>'<div class="bar"><div><i style="width:'+100*r[k]/r.runs+'%"></i></div><span>'+r[k]+' / '+r.runs+'</span></div>').join('')+'</div></div>').join("");
+ el("pair").textContent='最初の直線出口手前で先行が減ったのは '+b.tangent.improved+' / '+b.tangent.n+' 組。差の中央値は '+b.tangent.median.toFixed(1)+' mm。';
+ el("detail").textContent='両方が終端に到達した '+b.end.n+' 組のうち、帰着差が縮まったのは '+b.end.improved+' 組。候補の最大帰着差は '+b.worst.toFixed(1)+' mm。';
+}
+el("nav").onclick=event=>{if(event.target.dataset.index!==undefined)choose(Number(event.target.dataset.index))};
+pick.onchange=render;choose(0);
+</script></html>

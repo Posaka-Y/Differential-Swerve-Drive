@@ -1,0 +1,35 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>操舵方向差と記録指令の切り分け</title>
+<style>
+:root{color-scheme:light dark;--a:var(--chart-2,light-dark(#047563,#57dcbe));--b:var(--chart-1,light-dark(#ae5514,#ffb074));--ink:var(--foreground,light-dark(#172937,#eef3f5));--sub:var(--muted-foreground,light-dark(#546370,#aab9c7));--line:var(--border,light-dark(#dce3e7,#3a4856))}
+body{margin:0;font:14px/1.55 var(--font-sans,system-ui,sans-serif);font-variant-numeric:tabular-nums;color:var(--ink)}main{max-width:900px;margin:auto}header,nav{display:flex;gap:7px 14px;flex-wrap:wrap;align-items:center}header{justify-content:space-between}nav,p{color:var(--sub);font-size:12px;margin:6px 0}
+select{font:inherit;font-size:13px;color:var(--ink);background:var(--card,light-dark(#fff,#202529));padding:4px;border:1px solid var(--line);border-radius:6px}
+nav span:before{content:'';display:inline-block;vertical-align:middle;background:var(--a);margin-right:5px;height:8px;width:12px;border-radius:2px}nav span+span:before{background:var(--b)}
+svg{width:100%;display:block;height:224px}svg text{fill:var(--sub);font-size:12px}
+@media(max-width:420px){svg text{font-size:10px}main{font-size:13px}}
+</style>
+<main><header><strong>指令を変えたときのシムの終端方位</strong><select id="trial" aria-label="入力ログを選ぶ"><option value="s300b">後退 300 rpm</option><option value="s450c">後退 450 rpm</option><option value="fig1">従来の8の字 1</option><option value="fig2">従来の8の字 2</option><option value="fig3">従来の8の字 3</option><option value="cross17">延長 1.7 m/s</option><option value="cross20" selected>延長 2.0 m/s</option></select></header>
+<nav><span>方向差ゼロ</span><span>夜間モデルの方向差あり</span></nav>
+<svg id="plot" role="img" aria-label="入力指令と車輪ごとの方向差を変えたときの車体方位"></svg>
+<p>右回りが負、左回りが正。共通指令は3輪の取り付け向きと輪速符号を揃えてから平均。シム内の姿勢補正は切り、各条件で同じ記録時間だけ走行。設定した方向差は実機の治具誤差を実測した値ではありません。</p></main>
+<script>
+const data={"s300b":[["直進・舵角固定",0.01,17.7],["舵角も輪速も共通",-0.21,18.48],["記録指令のまま",-19.42,0.23]],"s450c":[["直進・舵角固定",0.02,17.58],["舵角も輪速も共通",-0.07,18.48],["記録指令のまま",-15.94,3.54]],"fig1":[["舵角も輪速も共通",-0.23,3.0],["記録指令のまま",-44.2,-42.77]],"fig2":[["舵角も輪速も共通",-0.4,2.94],["記録指令のまま",-42.33,-41.9]],"fig3":[["舵角も輪速も共通",-0.69,2.67],["記録指令のまま",-41.05,-37.16]],"cross17":[["舵角も輪速も共通",0.43,4.54],["舵角だけ共通",-0.67,0.73],["輪速だけ共通",-59.4,-53.3],["記録指令のまま",-61.38,-56.1]],"cross20":[["舵角も輪速も共通",-0.02,4.11],["舵角だけ共通",-1.56,1.59],["輪速だけ共通",-59.45,-53.76],["記録指令のまま",-59.1,-58.16]]},tr=document.getElementById('trial'),svg=document.getElementById('plot');
+function draw(){
+ let rows=data[tr.value],w=svg.clientWidth,L=w<460?103:134,R=w-104,max=Math.max(1,...rows.flatMap(q=>q.slice(1).map(Math.abs))),lo=Math.floor(Math.min(0,...rows.flatMap(q=>q.slice(1)))/5)*5,hi=Math.ceil(Math.max(0,...rows.flatMap(q=>q.slice(1)))/5)*5;
+ lo=Math.min(-5,lo);hi=Math.max(5,hi); let x=v=>L+(v-lo)/(hi-lo)*(R-L),s='';
+ const label=(u,h,t,c='var(--sub)',a='middle')=>'<text x="'+u+'" y="'+h+'" text-anchor="'+a+'" style="fill:'+c+'">'+t+'</text>';
+ for(let v of [lo,0,hi]){
+  s+='<line x1="'+x(v)+'" x2="'+x(v)+'" y1="22" y2="216" stroke="'+(v===0?'var(--sub)':'var(--line)')+'"/>';
+  if(v===0||Math.abs(x(v)-x(0))>25)s+=label(x(v),14,v+'°');
+ }
+ s+=label(w-56,14,'方向差なし ／ あり');
+ rows.forEach(([tag,a,b],i)=>{
+ let h=24+190/rows.length*(i+.5);
+ s+=label(L-8,h+4,tag,'var(--ink)','end');
+ for(let [val,dy,c] of [[a,-10,'var(--a)'],[b,2,'var(--b)']]){
+ s+='<rect x="'+Math.min(x(0),x(val))+'" y="'+(h+dy)+'" width="'+Math.max(1,Math.abs(x(val)-x(0)))+'" height="8" rx="2" fill="'+c+'"/>';
+ s+=label(dy<0?w-53:w-1,h+4,(val>0?'+':'')+val.toFixed(1)+'°',c,'end');
+ }
+ });svg.innerHTML=s
+}
+tr.onchange=draw;new ResizeObserver(draw).observe(svg);draw();
+</script></html>

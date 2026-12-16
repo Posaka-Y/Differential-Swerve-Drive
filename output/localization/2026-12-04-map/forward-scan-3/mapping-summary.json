@@ -1,0 +1,180 @@
+{
+  "odometry_pose_records": 8269,
+  "slope": 1.0000880944733306,
+  "receipt_fit_residual_p95_ms": 6.909178628120571,
+  "first_motion_host_s": 16734.385133953,
+  "completion_host_s": 16794.003283584,
+  "source_run": "20261204-225257-grounded-l8Ns7W",
+  "ray_endpoint_clearance_m": 0.025,
+  "lidar_scans_recorded": 2588,
+  "additional_captures": [
+    {
+      "source_run": "20261204-230114-grounded-M57t47",
+      "lidar_scans_recorded": 2693,
+      "odometry_pose_records": 8503,
+      "slope": 1.0000937513988803,
+      "receipt_fit_residual_p95_ms": 7.0194558717048485,
+      "first_motion_host_s": 17250.45802914,
+      "completion_host_s": 17292.998412164,
+      "departure_pose_in_previous_map": [
+        0.0833970846730607,
+        0.09198817258847451,
+        -0.03693358561069397
+      ],
+      "departure_fit_rms_mm": 11.232059388827519,
+      "matched_keyframes": 55,
+      "candidate_keyframes": 55,
+      "median_keyframe_fit_rms_mm": 10.480969573152247,
+      "stationary_anchor_checks": {
+        "before_turn": {
+          "reason": "ok",
+          "rms_mm": 17.65709047442952,
+          "pose": [
+            1.3867169638998815,
+            0.07161502731525415,
+            -0.03380271627451074
+          ],
+          "returns_6_to_8m_in_front": 0
+        },
+        "after_turn": {
+          "reason": "ok",
+          "rms_mm": 17.77273380070683,
+          "pose": [
+            1.3838660876802629,
+            0.07842419979473104,
+            6.2496280529517225
+          ],
+          "returns_6_to_8m_in_front": 0
+        }
+      },
+      "new_f405_forward_distance_m": 1.298018928983703,
+      "new_f405_spin_deg": 359.175
+    },
+    {
+      "source_run": "20261204-230523-grounded-ibr0vq",
+      "lidar_scans_recorded": 2816,
+      "odometry_pose_records": 8707,
+      "slope": 0.999935664738092,
+      "receipt_fit_residual_p95_ms": 6.639746021028248,
+      "first_motion_host_s": 17501.284142801,
+      "completion_host_s": 17543.810671478,
+      "departure_pose_in_previous_map": [
+        1.396327266107702,
+        0.08047722935037936,
+        -0.04726693648381753
+      ],
+      "departure_fit_rms_mm": 9.89413899945334,
+      "matched_keyframes": 55,
+      "candidate_keyframes": 55,
+      "median_keyframe_fit_rms_mm": 11.097417901987951,
+      "stationary_anchor_checks": {
+        "before_turn": {
+          "reason": "ok",
+          "rms_mm": 16.013423381901262,
+          "pose": [
+            2.655565604987681,
+            0.04730634449840223,
+            -0.044325111755929694
+          ],
+          "returns_6_to_8m_in_front": 0,
+          "returns_in_front": 120,
+          "median_front_distance_m": 2.97
+        },
+        "after_turn": {
+          "reason": "ok",
+          "rms_mm": 15.962527535543826,
+          "pose": [
+            2.648047797277954,
+            0.05092631685110586,
+            6.333838048392731
+          ],
+          "returns_6_to_8m_in_front": 0,
+          "returns_in_front": 120,
+          "median_front_distance_m": 2.96
+        }
+      },
+      "new_f405_forward_distance_m": 1.2598489195137654,
+      "new_f405_spin_deg": 364.21210303355576
+    },
+    {
+      "source_run": "20261204-230930-grounded-KRnRPg",
+      "lidar_scans_recorded": 1774,
+      "odometry_pose_records": 5313,
+      "slope": 1.0000262618650113,
+      "receipt_fit_residual_p95_ms": 7.100876460026482,
+      "first_motion_host_s": 17726.117025825,
+      "completion_host_s": 17757.640902732,
+      "departure_pose_in_previous_map": [
+        2.63722760187883,
+        0.048761602877579975,
+        0.053991472000918216
+      ],
+      "departure_fit_rms_mm": 3.7013630314231754,
+      "matched_keyframes": 49,
+      "candidate_keyframes": 49,
+      "median_keyframe_fit_rms_mm": 6.147458099613338,
+      "stationary_anchor_checks": {
+        "before_turn": {
+          "reason": "ok",
+          "rms_mm": 8.400749504588642,
+          "pose": [
+            3.0980797611599216,
+            0.07449677938540496,
+            0.05861213513486315
+          ],
+          "returns_6_to_8m_in_front": 0,
+          "returns_in_front": 120,
+          "median_front_distance_m": 2.499
+        },
+        "after_turn": {
+          "reason": "ok",
+          "rms_mm": 9.574930951265284,
+          "pose": [
+            3.100164430752511,
+            0.08261901439240434,
+            6.559745689005901
+          ],
+          "returns_6_to_8m_in_front": 0,
+          "returns_in_front": 120,
+          "median_front_distance_m": 2.5105
+        }
+      },
+      "new_f405_forward_distance_m": 0.4653072640739665,
+      "new_f405_spin_deg": 371.61849531304927
+    }
+  ],
+  "point_map_keyframes": 251,
+  "icp_refinement": {
+    "accepted": 88,
+    "fallback": 3,
+    "duplicate_skipped": 0
+  },
+  "mount_translation_m_cad": [
+    0.275,
+    0.0
+  ],
+  "scan_center_time_offset_ms_assumed": -12.5,
+  "resolution_m": 0.015,
+  "range_limit_m": 8.0,
+  "grid_width_height_cells": [
+    664,
+    429
+  ],
+  "occupied_cells": 3214,
+  "free_cells": 120287,
+  "unknown_cells": 161355,
+  "trajectory_start_to_finish_mm_deg": [
+    198.87318238141248,
+    243.03209115153808,
+    -48.815393910776606
+  ],
+  "start_scan_vs_finish_scan": {
+    "reason": "ok",
+    "point_to_plane_rms_mm": 16.53364155127437,
+    "correction_from_finish_odom_mm_deg": [
+      -25.878945218744537,
+      -19.730002665119066,
+      -0.810252093046114
+    ]
+  }
+}

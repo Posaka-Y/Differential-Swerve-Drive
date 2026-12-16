@@ -1,0 +1,37 @@
+{
+  "schema_version": 2,
+  "map_mode": "free",
+  "mount": {
+    "id": "2026-12-04-level-inverted-cad-xy",
+    "translation_xy_m": [
+      0.275,
+      0.0
+    ],
+    "leveled_yaw_deg": 0,
+    "ranges_frame": "level_laser"
+  },
+  "mapping_run": "20261204-225257-grounded-l8Ns7W",
+  "mapping_runs": [
+    "20261204-225257-grounded-l8Ns7W"
+  ],
+  "x_min_m": -0.010341307939446279,
+  "x_max_m": 0.6768605388827253,
+  "y_min_m": -0.3030531963144851,
+  "y_max_m": 0.21031717293938307,
+  "num_keyframes": 92,
+  "deskew": "reverse",
+  "scan_duration_s": 0.01875,
+  "time_offset_s": -0.0125,
+  "keyframe_step_m": 0.11,
+  "keyframe_step_deg": 8.0,
+  "tile_radius_m": 1.5,
+  "tile_max_keyframes": 8,
+  "refine_keyframes": true,
+  "refine_stats": {
+    "accepted": 88,
+    "fallback": 3,
+    "duplicate_skipped": 0
+  },
+  "self_closure_mm": null,
+  "max_range_m": 8.0
+}

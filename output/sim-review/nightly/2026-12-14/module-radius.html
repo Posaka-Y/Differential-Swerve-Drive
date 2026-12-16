@@ -1,0 +1,20 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>操舵軸の配置半径と駆動輪の移動量の誤差</title>
+<style>
+:root{color-scheme:light dark;--b:var(--chart-1,light-dark(#ba6325,#f8b46b));--a:var(--chart-2,light-dark(#007767,#4bd6ba));--sub:var(--muted-foreground,light-dark(#546572,#a8bac8));--rule:var(--border,light-dark(#dbe2e8,#424a50))}
+body{font:14px/1.55 var(--font-sans,system-ui,sans-serif);margin:0;color:var(--foreground,light-dark(#152637,#e2e8f0));font-variant-numeric:tabular-nums}
+main{max-width:850px;margin:auto}
+header,nav{display:flex;flex-wrap:wrap;gap:5px 16px;justify-content:space-between;align-items:center}
+nav{justify-content:flex-start;color:var(--sub);font-size:12px;margin:4px 0 7px}
+span:before{content:'';margin-right:6px;display:inline-block;width:14px;height:8px;border-radius:2px}
+span:first-child:before,.p i{background:var(--b)}span+span:before,.q i{background:var(--a)}
+.row,.axis{display:grid;grid-template-columns:105px auto;gap:10px;align-items:center}
+.axis{font-size:11px;color:var(--sub)}.axis label{margin-right:40px;display:flex;justify-content:space-between}
+.bars{height:44px;box-sizing:border-box;margin-right:40px;border-right:1px solid var(--rule);padding:5px 0;background:repeating-linear-gradient(to right,var(--rule) 0,var(--rule) 1px,transparent 1px,transparent 33.333333%)}
+.p,.q{display:flex;align-items:center;gap:6px;font-size:12px;height:17px}i{height:8px;border-radius:0 3px 3px 0;flex-shrink:0}
+p{font-size:12px;color:var(--sub);margin:9px 0}
+@media(max-width:440px){body{font-size:13px}.row,.axis{grid-template-columns:74px auto;gap:5px}.bars,.axis label{margin-right:33px}}
+</style>
+<main><header><strong>旋回時の車輪移動量の誤差</strong><b>4区間のRMS　20.6 → 6.4 mm</b></header>
+<nav><span>配置半径 250 mm（制御設定）</span><span>270 mm（CAD相当）</span></nav>
+<div class="axis"><div>単位 mm</div><label><b>0</b><b>10</b><b>20</b><b>30</b></label></div><div class="row"><div>左弧・往路</div><div class="bars"><div class="p"><i style="width:73.528%"></i>22.1</div><div class="q"><i style="width:19.365%"></i>5.8</div></div></div><div class="row"><div>左弧・復路</div><div class="bars"><div class="p"><i style="width:85.083%"></i>25.5</div><div class="q"><i style="width:19.210%"></i>5.8</div></div></div><div class="row"><div>右弧・往路</div><div class="bars"><div class="p"><i style="width:64.439%"></i>19.3</div><div class="q"><i style="width:22.881%"></i>6.9</div></div></div><div class="row"><div>右弧・復路</div><div class="bars"><div class="p"><i style="width:46.021%"></i>13.8</div><div class="q"><i style="width:23.061%"></i>6.9</div></div></div><p>半径0.8 mの左右90°旋回。1区間ずつ外し、残り3区間で車輪の実効半径を求めました。外した区間で、F405の移動から計算した3輪の転がり方向の距離を、実測輪速の積分と照合した結果です。車体の帰着誤差とは別の指標です。</p></main></html>

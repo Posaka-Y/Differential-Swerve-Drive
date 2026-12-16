@@ -1,0 +1,797 @@
+{
+  "map_sha256": "aa4c6674ce73a116efdec12ae0b2d59666ad19065cb66e8c8bcb04da4035b4f7",
+  "runs": [
+    {
+      "trial": "fig1",
+      "kind": "figure_eight_r080",
+      "plan_sha256": "9a87967184a50d5dc4ed900bd4b78c74138a3af2500c80df874ad1be853ed1d2",
+      "cap_rpm": 500.0,
+      "reason": "float profile completed",
+      "completed": true,
+      "terminal": "settled",
+      "duration_s": 10.802164047999213,
+      "commit_offset_ms": 1.667665999775636,
+      "pos_peak_mm": 88.5,
+      "yaw_peak_deg": 7.266,
+      "terminal_pos_mm": 5.12,
+      "terminal_yaw_err_deg": -0.115,
+      "coverage": {
+        "0x304": {
+          "samples": 1376,
+          "max_host_gap_ms": 28.0093740002485
+        },
+        "0x314": {
+          "samples": 688,
+          "max_host_gap_ms": 28.815929999836953
+        },
+        "0x344": {
+          "samples": 688,
+          "max_host_gap_ms": 29.543842999373737
+        }
+      },
+      "lidar_motion": {
+        "scans": 418,
+        "max_host_gap_ms": 49.051263999899675,
+        "non_increasing_device_stamps": 0,
+        "host_minus_device_elapsed_ms": 798.5705490005057
+      },
+      "invalid_or_error_samples": 0,
+      "wheels": [
+        {
+          "unit": 1,
+          "command_abs_rpm": 450.789,
+          "measured_abs_rpm": 457.416,
+          "max_gap_ms": 29.975888999615563,
+          "median_applied_age_ms": 21.475145499607606,
+          "first_second": {
+            "applied_rms_deg_rpm": [
+              1.0662539659949715,
+              9.38114634679579
+            ],
+            "applied_max_deg_rpm": [
+              3.585000000000008,
+              25.559000000000005
+            ]
+          },
+          "motion": {
+            "applied_rms_deg_rpm": [
+              0.7614411433688185,
+              14.603571489029157
+            ],
+            "applied_max_deg_rpm": [
+              3.585000000000008,
+              39.84500000000003
+            ]
+          },
+          "rest": {
+            "command_abs_rpm": 0.0,
+            "command_span_deg": 105.844,
+            "max_steer_deviation_from_first_deg": 105.89699999999999,
+            "peak_signed_rpm": -10.564,
+            "last_above_5rpm_s": 0.5110807850005585,
+            "signed_turns": -0.02029435061704076
+          }
+        },
+        {
+          "unit": 2,
+          "command_abs_rpm": 440.838,
+          "measured_abs_rpm": 459.406,
+          "max_gap_ms": 28.893102999973053,
+          "median_applied_age_ms": 20.280240999909438,
+          "first_second": {
+            "applied_rms_deg_rpm": [
+              1.0736187424228552,
+              8.069242572501928
+            ],
+            "applied_max_deg_rpm": [
+              3.665999999999997,
+              24.464999999999996
+            ]
+          },
+          "motion": {
+            "applied_rms_deg_rpm": [
+              0.7471902541695296,
+              12.57921632399753
+            ],
+            "applied_max_deg_rpm": [
+              3.665999999999997,
+              46.29599999999999
+            ]
+          },
+          "rest": {
+            "command_abs_rpm": 0.0,
+            "command_span_deg": 93.487,
+            "max_steer_deviation_from_first_deg": 93.235,
+            "peak_signed_rpm": 6.43,
+            "last_above_5rpm_s": 0.43433666600049037,
+            "signed_turns": 0.012930300855976436
+          }
+        },
+        {
+          "unit": 3,
+          "command_abs_rpm": 442.684,
+          "measured_abs_rpm": 458.488,
+          "max_gap_ms": 29.198145999544067,
+          "median_applied_age_ms": 21.513290999791934,
+          "first_second": {
+            "applied_rms_deg_rpm": [
+              0.8757117333917619,
+              9.391378340797477
+            ],
+            "applied_max_deg_rpm": [
+              2.453000000000003,
+              26.034
+            ]
+          },
+          "motion": {
+            "applied_rms_deg_rpm": [
+              0.8722398271584089,
+              13.805533431929058
+            ],
+            "applied_max_deg_rpm": [
+              4.4269999999999925,
+              46.454999999999984
+            ]
+          },
+          "rest": {
+            "command_abs_rpm": 0.0,
+            "command_span_deg": 99.137,
+            "max_steer_deviation_from_first_deg": 105.215,
+            "peak_signed_rpm": 13.09,
+            "last_above_5rpm_s": 1.8187771880002401,
+            "signed_turns": 0.05009688937432404
+          }
+        }
+      ],
+      "start_from_A_mm_deg": [
+        -11.227867599175017,
+        -15.131850344019247,
+        0.11622873419498192
+      ],
+      "F405_first_second_mm_deg": [
+        -53.04033898529177,
+        261.56535058736915,
+        1.6101170965610103
+      ],
+      "counts_first_second": [
+        -11839.822064087522,
+        2010.1891412044642,
+        -2286.9947452822234
+      ],
+      "rest": {
+        "f405_change_body_mm_deg": [
+          1.6605278008515574,
+          -0.4718552983692126,
+          -0.011999999999994165
+        ],
+        "f405_endpoint_mm_deg": [
+          0.8832067167883524,
+          -5.53352924410995,
+          0.10299999999999868
+        ],
+        "J4_J5_J6_delta": [
+          11.0,
+          -75.0,
+          84.0
+        ],
+        "residual_mm": 5.603570290448768,
+        "valid_wall_samples_X_Y_yaw": [
+          25,
+          31,
+          31
+        ]
+      },
+      "closure": {
+        "map_mm_deg": [
+          -11.678770868143713,
+          -44.40611598467271,
+          -0.19743390260395435
+        ],
+        "norm_mm": 45.916193503325246,
+        "within_30mm_2deg": false,
+        "f405_mm_deg": [
+          0.8832067167883524,
+          -5.53352924410995,
+          0.09900000000000911
+        ],
+        "f405_minus_map": [
+          12.561977584932066,
+          38.87258674056276,
+          0.29643390260396346
+        ],
+        "direct_scan": {
+          "xy_mm": [
+            -10.995350521001447,
+            -44.968790203331835
+          ],
+          "yaw_rad": -0.0020466214086468687,
+          "rms_mm": 2.353582330509274,
+          "loop_mm": 0.05157745171280526,
+          "loop_deg": 0.0006033193975889857
+        }
+      },
+      "end_from_A_mm_deg": [
+        -22.816533402738575,
+        -59.56156619645436,
+        -0.08120516840897243
+      ],
+      "counts": {
+        "J4_J5_J6_counts": [
+          272,
+          3406,
+          -2574
+        ],
+        "replay_xy_mm": [
+          0.9154909668474542,
+          -5.5319826991878145
+        ],
+        "old_J4_xy_mm": [
+          0.09037664882842478,
+          -5.516890332553746
+        ]
+      },
+      "end_pose_p95_deg": 0.12559805959685072,
+      "terminal_detail": {
+        "position_hold_ms": 52.934825999727764,
+        "last_outside_ms_before_end": 65.48641599965777,
+        "last_outside_mm": 6.044005294504641
+      },
+      "first_second_lidar_mm_deg": [
+        [
+          -43.88832216217109,
+          230.1111345028647,
+          1.4814911346718116
+        ],
+        [
+          -47.43093887111027,
+          242.5226069890084,
+          1.5427183015780985
+        ],
+        [
+          -51.20652960189095,
+          255.19736947035747,
+          1.6619283883782585
+        ]
+      ],
+      "first_second_lidar_valid_scans": 35,
+      "counts_one_sample_span": [
+        491.0,
+        130.0,
+        155.0
+      ],
+      "valid_map_X_Y_yaw_motion": [
+        170,
+        389,
+        418
+      ]
+    },
+    {
+      "trial": "fig2",
+      "kind": "figure_eight_r080",
+      "plan_sha256": "9a87967184a50d5dc4ed900bd4b78c74138a3af2500c80df874ad1be853ed1d2",
+      "cap_rpm": 500.0,
+      "reason": "float profile completed",
+      "completed": true,
+      "terminal": "timeout",
+      "duration_s": 10.986689808999472,
+      "commit_offset_ms": 1.483273999838275,
+      "pos_peak_mm": 89.66,
+      "yaw_peak_deg": 6.547,
+      "terminal_pos_mm": 10.34,
+      "terminal_yaw_err_deg": -0.207,
+      "coverage": {
+        "0x304": {
+          "samples": 1395,
+          "max_host_gap_ms": 28.00459900026908
+        },
+        "0x314": {
+          "samples": 698,
+          "max_host_gap_ms": 41.43166999983805
+        },
+        "0x344": {
+          "samples": 698,
+          "max_host_gap_ms": 41.74758000044676
+        }
+      },
+      "lidar_motion": {
+        "scans": 424,
+        "max_host_gap_ms": 52.58495800080709,
+        "non_increasing_device_stamps": 0,
+        "host_minus_device_elapsed_ms": 753.3590720002394
+      },
+      "invalid_or_error_samples": 0,
+      "wheels": [
+        {
+          "unit": 1,
+          "command_abs_rpm": 451.897,
+          "measured_abs_rpm": 454.813,
+          "max_gap_ms": 40.82900899993547,
+          "median_applied_age_ms": 21.576590000222495,
+          "first_second": {
+            "applied_rms_deg_rpm": [
+              1.030413761554065,
+              7.088868737675991
+            ],
+            "applied_max_deg_rpm": [
+              3.447999999999979,
+              25.712
+            ]
+          },
+          "motion": {
+            "applied_rms_deg_rpm": [
+              0.8502785250301828,
+              13.591845395292886
+            ],
+            "applied_max_deg_rpm": [
+              3.447999999999979,
+              36.460000000000036
+            ]
+          },
+          "rest": {
+            "command_abs_rpm": 0.0,
+            "command_span_deg": 104.14699999999999,
+            "max_steer_deviation_from_first_deg": 104.90899999999999,
+            "peak_signed_rpm": 7.043,
+            "last_above_5rpm_s": 0.5695716039999752,
+            "signed_turns": 0.013270513972682026
+          }
+        },
+        {
+          "unit": 2,
+          "command_abs_rpm": 443.94,
+          "measured_abs_rpm": 458.488,
+          "max_gap_ms": 40.30711499945028,
+          "median_applied_age_ms": 21.817926000039733,
+          "first_second": {
+            "applied_rms_deg_rpm": [
+              0.8962009596067176,
+              6.753923980916576
+            ],
+            "applied_max_deg_rpm": [
+              3.6210000000000093,
+              23.511
+            ]
+          },
+          "motion": {
+            "applied_rms_deg_rpm": [
+              0.7888997943050465,
+              12.377292510590813
+            ],
+            "applied_max_deg_rpm": [
+              3.6210000000000093,
+              40.144000000000005
+            ]
+          },
+          "rest": {
+            "command_abs_rpm": 0.0,
+            "command_span_deg": 91.965,
+            "max_steer_deviation_from_first_deg": 96.36599999999999,
+            "peak_signed_rpm": -6.583,
+            "last_above_5rpm_s": 0.4362038590006705,
+            "signed_turns": -0.021013420498642542
+          }
+        },
+        {
+          "unit": 3,
+          "command_abs_rpm": 439.868,
+          "measured_abs_rpm": 453.818,
+          "max_gap_ms": 30.837823000183562,
+          "median_applied_age_ms": 21.091126000101212,
+          "first_second": {
+            "applied_rms_deg_rpm": [
+              2.03466072847539,
+              9.927553803430127
+            ],
+            "applied_max_deg_rpm": [
+              5.114000000000004,
+              36.335
+            ]
+          },
+          "motion": {
+            "applied_rms_deg_rpm": [
+              0.9768947653220692,
+              13.793435239318555
+            ],
+            "applied_max_deg_rpm": [
+              5.114000000000004,
+              43.06099999999998
+            ]
+          },
+          "rest": {
+            "command_abs_rpm": 0.0,
+            "command_span_deg": 96.73599999999999,
+            "max_steer_deviation_from_first_deg": 97.645,
+            "peak_signed_rpm": 13.014,
+            "last_above_5rpm_s": 0.5025241010007448,
+            "signed_turns": 0.04701953237064894
+          }
+        }
+      ],
+      "start_from_A_mm_deg": [
+        -22.383712075279288,
+        -59.78638224515647,
+        -0.06732583779856333
+      ],
+      "F405_first_second_mm_deg": [
+        -50.61489454714581,
+        257.1745270281722,
+        1.5450512051318372
+      ],
+      "counts_first_second": [
+        -11762.471048694206,
+        1892.0368122191867,
+        -2273.7253299091826
+      ],
+      "rest": {
+        "f405_change_body_mm_deg": [
+          0.0019280972101716337,
+          -0.2235984848811614,
+          -0.12299999999999744
+        ],
+        "f405_endpoint_mm_deg": [
+          -1.3029359567170422,
+          -10.48152459772403,
+          0.0839999999999846
+        ],
+        "J4_J5_J6_delta": [
+          28.0,
+          18.0,
+          12.0
+        ],
+        "residual_mm": 10.562196741208718,
+        "valid_wall_samples_X_Y_yaw": [
+          26,
+          31,
+          31
+        ]
+      },
+      "closure": {
+        "map_mm_deg": [
+          -15.273874680200295,
+          -50.98423274716223,
+          -0.1235119672851571
+        ],
+        "norm_mm": 53.222957796079626,
+        "within_30mm_2deg": false,
+        "f405_mm_deg": [
+          -1.3929191619199917,
+          -10.437900948387856,
+          0.07900000000001035
+        ],
+        "f405_minus_map": [
+          13.880955518280304,
+          40.546331798774375,
+          0.20251196728516746
+        ],
+        "direct_scan": {
+          "xy_mm": [
+            -15.24836357697454,
+            -50.12069777263497
+          ],
+          "yaw_rad": -0.0022876622616242927,
+          "rms_mm": 2.5018823141470943,
+          "loop_mm": 0.04929618371512543,
+          "loop_deg": 0.0003001160386065151
+        }
+      },
+      "end_from_A_mm_deg": [
+        -37.717485604089056,
+        -110.75263211632559,
+        -0.19083780508372042
+      ],
+      "counts": {
+        "J4_J5_J6_counts": [
+          2395,
+          3786,
+          -3223
+        ],
+        "replay_xy_mm": [
+          -1.356999879029326,
+          -10.519567866714654
+        ],
+        "old_J4_xy_mm": [
+          -2.286899942727544,
+          -9.93864897878251
+        ]
+      },
+      "end_pose_p95_deg": 0.09625662123201853,
+      "terminal_detail": {
+        "position_hold_ms": 0.0,
+        "last_outside_ms_before_end": 0.0,
+        "last_outside_mm": 10.34069630150697
+      },
+      "first_second_lidar_mm_deg": [
+        [
+          -40.89036475081711,
+          226.95314659816862,
+          1.5250854668185976
+        ],
+        [
+          -43.84717589626231,
+          239.72929906420725,
+          1.4899802541341114
+        ],
+        [
+          -48.27038143146535,
+          251.93357490767355,
+          1.546635300387469
+        ]
+      ],
+      "first_second_lidar_valid_scans": 33,
+      "counts_one_sample_span": [
+        457.0,
+        127.0,
+        139.0
+      ],
+      "valid_map_X_Y_yaw_motion": [
+        177,
+        389,
+        423
+      ]
+    },
+    {
+      "trial": "fig3",
+      "kind": "figure_eight_r080",
+      "plan_sha256": "9a87967184a50d5dc4ed900bd4b78c74138a3af2500c80df874ad1be853ed1d2",
+      "cap_rpm": 500.0,
+      "reason": "float profile completed",
+      "completed": true,
+      "terminal": "timeout",
+      "duration_s": 10.929734893999921,
+      "commit_offset_ms": 1.915449000080116,
+      "pos_peak_mm": 79.71,
+      "yaw_peak_deg": 6.989,
+      "terminal_pos_mm": 4.87,
+      "terminal_yaw_err_deg": -0.092,
+      "coverage": {
+        "0x304": {
+          "samples": 1390,
+          "max_host_gap_ms": 28.456003999963286
+        },
+        "0x314": {
+          "samples": 695,
+          "max_host_gap_ms": 38.32726000018738
+        },
+        "0x344": {
+          "samples": 695,
+          "max_host_gap_ms": 39.74591699989105
+        }
+      },
+      "lidar_motion": {
+        "scans": 427,
+        "max_host_gap_ms": 54.29550400003791,
+        "non_increasing_device_stamps": 0,
+        "host_minus_device_elapsed_ms": 533.6466500004681
+      },
+      "invalid_or_error_samples": 0,
+      "wheels": [
+        {
+          "unit": 1,
+          "command_abs_rpm": 445.385,
+          "measured_abs_rpm": 454.047,
+          "max_gap_ms": 29.245067999909224,
+          "median_applied_age_ms": 21.449122999911197,
+          "first_second": {
+            "applied_rms_deg_rpm": [
+              0.8529191511693083,
+              6.75717147721952
+            ],
+            "applied_max_deg_rpm": [
+              3.3029999999999973,
+              21.761000000000003
+            ]
+          },
+          "motion": {
+            "applied_rms_deg_rpm": [
+              0.7538270632686723,
+              13.604109153727949
+            ],
+            "applied_max_deg_rpm": [
+              3.3029999999999973,
+              39.387
+            ]
+          },
+          "rest": {
+            "command_abs_rpm": 0.0,
+            "command_span_deg": 103.315,
+            "max_steer_deviation_from_first_deg": 103.638,
+            "peak_signed_rpm": 14.086,
+            "last_above_5rpm_s": 0.4926407279999694,
+            "signed_turns": 0.027819991584875046
+          }
+        },
+        {
+          "unit": 2,
+          "command_abs_rpm": 439.923,
+          "measured_abs_rpm": 456.038,
+          "max_gap_ms": 39.66603000026225,
+          "median_applied_age_ms": 21.736282000347273,
+          "first_second": {
+            "applied_rms_deg_rpm": [
+              1.1895867181504651,
+              5.304641656134747
+            ],
+            "applied_max_deg_rpm": [
+              4.509999999999991,
+              14.215
+            ]
+          },
+          "motion": {
+            "applied_rms_deg_rpm": [
+              0.7454397325613706,
+              12.587670080836457
+            ],
+            "applied_max_deg_rpm": [
+              4.509999999999991,
+              48.247000000000014
+            ]
+          },
+          "rest": {
+            "command_abs_rpm": 0.0,
+            "command_span_deg": 91.72999999999999,
+            "max_steer_deviation_from_first_deg": 96.234,
+            "peak_signed_rpm": 10.411,
+            "last_above_5rpm_s": 0.42483325799912564,
+            "signed_turns": -0.0045914015334448995
+          }
+        },
+        {
+          "unit": 3,
+          "command_abs_rpm": 446.547,
+          "measured_abs_rpm": 445.32,
+          "max_gap_ms": 39.305906000663526,
+          "median_applied_age_ms": 21.571238000433368,
+          "first_second": {
+            "applied_rms_deg_rpm": [
+              1.1822711702481783,
+              9.194245263206762
+            ],
+            "applied_max_deg_rpm": [
+              3.5759999999999934,
+              22.608
+            ]
+          },
+          "motion": {
+            "applied_rms_deg_rpm": [
+              0.965107456293744,
+              13.676175128664749
+            ],
+            "applied_max_deg_rpm": [
+              4.537000000000006,
+              41.27000000000004
+            ]
+          },
+          "rest": {
+            "command_abs_rpm": 0.0,
+            "command_span_deg": 96.611,
+            "max_steer_deviation_from_first_deg": 96.484,
+            "peak_signed_rpm": 13.244,
+            "last_above_5rpm_s": 0.34650659499948233,
+            "signed_turns": 0.04809976874537681
+          }
+        }
+      ],
+      "start_from_A_mm_deg": [
+        -38.145782551373415,
+        -110.68451595309978,
+        -0.2098204180229102
+      ],
+      "F405_first_second_mm_deg": [
+        -49.285435544013126,
+        256.77271771230596,
+        1.6519285835042457
+      ],
+      "counts_first_second": [
+        -11698.571726437789,
+        1833.881047644536,
+        -2148.3334272551583
+      ],
+      "rest": {
+        "f405_change_body_mm_deg": [
+          -0.5871231755767108,
+          0.6207144083237577,
+          -0.036000000000007935
+        ],
+        "f405_endpoint_mm_deg": [
+          -1.161913557210596,
+          -4.216628616035587,
+          0.0560000000000067
+        ],
+        "J4_J5_J6_delta": [
+          -31.0,
+          31.0,
+          -20.0
+        ],
+        "residual_mm": 4.373785545725804,
+        "valid_wall_samples_X_Y_yaw": [
+          23,
+          31,
+          31
+        ]
+      },
+      "closure": {
+        "map_mm_deg": [
+          -9.891907791590858,
+          -24.90820284875082,
+          -0.0009201246470566504
+        ],
+        "norm_mm": 26.800530011771304,
+        "within_30mm_2deg": true,
+        "f405_mm_deg": [
+          -1.2518350010327788,
+          -4.172877799575401,
+          0.04999999999999689
+        ],
+        "f405_minus_map": [
+          8.64007279055808,
+          20.735325049175415,
+          0.05092012464705354
+        ],
+        "direct_scan": {
+          "xy_mm": [
+            -9.655463430110213,
+            -25.175586922566275
+          ],
+          "yaw_rad": 0.0002891998119562094,
+          "rms_mm": 1.7250788331716713,
+          "loop_mm": 0.03506687817596832,
+          "loop_deg": 0.0014701054554941374
+        }
+      },
+      "end_from_A_mm_deg": [
+        -48.12883907254201,
+        -135.55632713377193,
+        -0.21074054266994144
+      ],
+      "counts": {
+        "J4_J5_J6_counts": [
+          1704,
+          2479,
+          -2269
+        ],
+        "replay_xy_mm": [
+          -1.307013985190535,
+          -4.188637246425838
+        ],
+        "old_J4_xy_mm": [
+          -1.972882283859981,
+          -3.7875897301137122
+        ]
+      },
+      "end_pose_p95_deg": 0.11667567116623562,
+      "terminal_detail": {
+        "position_hold_ms": 40.0756029994227,
+        "last_outside_ms_before_end": 53.63582900008623,
+        "last_outside_mm": 6.135144660071184
+      },
+      "first_second_lidar_mm_deg": [
+        [
+          -40.62327440928287,
+          230.85818378116312,
+          1.5801836232721713
+        ],
+        [
+          -44.39562396149789,
+          243.13813316687902,
+          1.6668909894576518
+        ],
+        [
+          -48.62242188930569,
+          255.83032288148516,
+          1.6200412165102656
+        ]
+      ],
+      "first_second_lidar_valid_scans": 33,
+      "counts_one_sample_span": [
+        444.0,
+        142.0,
+        140.0
+      ],
+      "valid_map_X_Y_yaw_motion": [
+        165,
+        388,
+        425
+      ]
+    }
+  ]
+}

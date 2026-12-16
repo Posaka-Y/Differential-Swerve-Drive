@@ -1,0 +1,2397 @@
+{
+  "poses_theta_deg_z_r_gripper_mm": {
+    "plus90": [
+      -110,
+      -156,
+      305,
+      0
+    ],
+    "low": [
+      -200,
+      -156,
+      305,
+      0
+    ],
+    "minus90": [
+      -290,
+      -156,
+      305,
+      0
+    ]
+  },
+  "controller": "t181",
+  "batches": [
+    {
+      "input_sha256": "0a2cc710f9b0cb3e344ac9ba1da88905898a84e247d29cd27cdc32d061104566",
+      "trace_sha256": "a1a2fcac527175c8dfd1e3bc5bad28fd8df2688606956ef0745fe7cea2b4864c",
+      "initial_pose_mm_deg": [
+        0.01403379233655275,
+        2.7016182342124605e-05
+      ],
+      "final_pose_mm_deg": [
+        0.011841991125752205,
+        2.4106957089939917e-05
+      ]
+    },
+    {
+      "input_sha256": "b7b0f91ad66ae3b4566649175ce1cba9c7eefc0e49372c808a2ba39527a5a2da",
+      "trace_sha256": "7faa9eb3939d0778e688abe0ecb56640849ce6487fd78cfe508ea79c480e79a0",
+      "initial_pose_mm_deg": [
+        0.013614694532560452,
+        2.8545912870849752e-05
+      ],
+      "final_pose_mm_deg": [
+        0.015009911494157226,
+        3.514645025736861e-05
+      ]
+    }
+  ],
+  "original_vs_batch_zero": {
+    "cross17": {
+      "pairs": 12,
+      "both_finished": 12,
+      "pass_changes": 6,
+      "median_abs_distance_change_mm": 5.741152605519946
+    },
+    "cross20": {
+      "pairs": 12,
+      "both_finished": 12,
+      "pass_changes": 3,
+      "median_abs_distance_change_mm": 10.916376661671922
+    }
+  },
+  "groups": {
+    "cross17": {
+      "plus90": {
+        "reference": {
+          "runs": 12,
+          "hard_stops": 0,
+          "timeouts": 0,
+          "finished": 12,
+          "settled": 12,
+          "both_fast": 12,
+          "returned": 8,
+          "success": 8,
+          "loss": 5.755214686921926,
+          "worst_case": "cross17-nominal-L",
+          "truth_exit_mm": {
+            "n": 12,
+            "median": 111.81181711447435,
+            "worst": 122.6936629384376
+          },
+          "f405_peak_mm": {
+            "n": 12,
+            "median": 72.32678071658512,
+            "worst": 75.95517759099931
+          },
+          "truth_peak_mm": {
+            "n": 12,
+            "median": 112.56771233220195,
+            "worst": 124.10876835666792
+          },
+          "truth_end_mm": {
+            "n": 12,
+            "median": 20.90923133855123,
+            "worst": 48.824852813145014
+          },
+          "truth_end_deg": {
+            "n": 12,
+            "median": 0.3050192578916726,
+            "worst": 1.3923005666012611
+          },
+          "rest_shift_mm": {
+            "n": 12,
+            "median": 10.103790853064627,
+            "worst": 17.76433960917
+          },
+          "truth_cross_rms_mm": {
+            "n": 12,
+            "median": 20.153217084867315,
+            "worst": 28.29137056470323
+          },
+          "peak_rpm": {
+            "n": 12,
+            "median": 512.8038330078125,
+            "worst": 527.3875732421875
+          },
+          "steer_hp_deg": {
+            "n": 12,
+            "median": 0.5477966203767073,
+            "worst": 0.602941073749749
+          },
+          "truth_slower_peak_mps": {
+            "n": 12,
+            "median": 1.7459732820051501,
+            "worst": 1.7389053338508578
+          },
+          "f405_slower_peak_mps": {
+            "n": 12,
+            "median": 1.7336486241116955,
+            "worst": 1.7258775790521341
+          },
+          "motion_s": {
+            "n": 12,
+            "median": 9.5595,
+            "worst": 9.646
+          }
+        },
+        "changed": {
+          "runs": 12,
+          "hard_stops": 0,
+          "timeouts": 0,
+          "finished": 12,
+          "settled": 12,
+          "both_fast": 12,
+          "returned": 11,
+          "success": 11,
+          "loss": 5.046699266837275,
+          "worst_case": "cross17-b0-3-L",
+          "truth_exit_mm": {
+            "n": 12,
+            "median": 110.25550494762587,
+            "worst": 125.28270390566004
+          },
+          "f405_peak_mm": {
+            "n": 12,
+            "median": 71.5894483158362,
+            "worst": 75.37701783861532
+          },
+          "truth_peak_mm": {
+            "n": 12,
+            "median": 110.4702991824654,
+            "worst": 125.31618994557725
+          },
+          "truth_end_mm": {
+            "n": 12,
+            "median": 15.790410216430121,
+            "worst": 36.359212044791406
+          },
+          "truth_end_deg": {
+            "n": 12,
+            "median": 0.20142987580257757,
+            "worst": 1.0985401017704637
+          },
+          "rest_shift_mm": {
+            "n": 12,
+            "median": 8.526293646924582,
+            "worst": 17.582872351370938
+          },
+          "truth_cross_rms_mm": {
+            "n": 12,
+            "median": 18.682737760154524,
+            "worst": 30.88864636047176
+          },
+          "peak_rpm": {
+            "n": 12,
+            "median": 513.3397216796875,
+            "worst": 522.7942504882812
+          },
+          "steer_hp_deg": {
+            "n": 12,
+            "median": 0.5510203189867311,
+            "worst": 0.5902091908948092
+          },
+          "truth_slower_peak_mps": {
+            "n": 12,
+            "median": 1.7447812461748582,
+            "worst": 1.7370518026044706
+          },
+          "f405_slower_peak_mps": {
+            "n": 12,
+            "median": 1.7322989844244363,
+            "worst": 1.723485780624192
+          },
+          "motion_s": {
+            "n": 12,
+            "median": 9.5625,
+            "worst": 9.672
+          }
+        },
+        "paired": {
+          "runs": 12,
+          "both_finished": 12,
+          "new_stops": 0,
+          "avoided_stops": 0,
+          "gains": 4,
+          "losses": 1,
+          "truth_exit_mm": {
+            "n": 12,
+            "median": 0.8929305647167993,
+            "worst": 3.2453296849519546,
+            "improved": 5
+          },
+          "truth_end_mm": {
+            "n": 12,
+            "median": -2.74376128579003,
+            "worst": 20.189451649341322,
+            "improved": 8
+          },
+          "truth_cross_rms_mm": {
+            "n": 12,
+            "median": -1.066341287338255,
+            "worst": 3.6209742220805765,
+            "improved": 7
+          },
+          "rest_shift_mm": {
+            "n": 12,
+            "median": -1.1115001963037754,
+            "worst": 7.146931094975336,
+            "improved": 7
+          },
+          "steer_hp_deg": {
+            "n": 12,
+            "median": 0.001538306253340782,
+            "worst": 0.019802347724382052,
+            "improved": 5
+          },
+          "truth_approach_mm": {
+            "n": 12,
+            "median": -0.8554442036183829,
+            "worst": 5.3163159858479645,
+            "improved": 8
+          }
+        },
+        "sensitivity": {
+          "pairs": 12,
+          "both_finished": 12,
+          "pass_changes": 5,
+          "median_abs_distance_change_mm": 13.088098319646628
+        },
+        "cases": [
+          [
+            {
+              "case": "cross17-nominal-L",
+              "slot": 0,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 48.824852813145014,
+              "truth_end_deg": 1.3923005666012611,
+              "f405_end_mm": 11.750393317806958,
+              "truth_cross_rms_mm": 23.745834371140973
+            },
+            {
+              "case": "cross17-nominal-L",
+              "slot": 0,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 18.86518172769043,
+              "truth_end_deg": -0.004076028798950505,
+              "f405_end_mm": 10.73666305925375,
+              "truth_cross_rms_mm": 18.82820429712225
+            }
+          ],
+          [
+            {
+              "case": "cross17-nominal-R",
+              "slot": 2,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 17.936287097832608,
+              "truth_end_deg": -0.4429102786166831,
+              "f405_end_mm": 3.1472009057596475,
+              "truth_cross_rms_mm": 27.267672138391184
+            },
+            {
+              "case": "cross17-nominal-R",
+              "slot": 2,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 27.65424302816683,
+              "truth_end_deg": 0.024445375052667417,
+              "f405_end_mm": 7.086671628906341,
+              "truth_cross_rms_mm": 30.88864636047176
+            }
+          ],
+          [
+            {
+              "case": "cross17-b0-1-L",
+              "slot": 4,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 23.88217557926985,
+              "truth_end_deg": -0.704075070274569,
+              "f405_end_mm": 7.904567395575895,
+              "truth_cross_rms_mm": 10.992483417243273
+            },
+            {
+              "case": "cross17-b0-1-L",
+              "slot": 4,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 26.082513176326977,
+              "truth_end_deg": -0.3194347723883698,
+              "f405_end_mm": 5.2547601692996615,
+              "truth_cross_rms_mm": 14.165514508567188
+            }
+          ],
+          [
+            {
+              "case": "cross17-b0-1-R",
+              "slot": 6,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 15.254915683097428,
+              "truth_end_deg": -0.38166952314347596,
+              "f405_end_mm": 6.120392257137746,
+              "truth_cross_rms_mm": 13.845931094192164
+            },
+            {
+              "case": "cross17-b0-1-R",
+              "slot": 6,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 14.873920517868614,
+              "truth_end_deg": 0.016725350618271295,
+              "f405_end_mm": 3.783702201385414,
+              "truth_cross_rms_mm": 14.92444756444311
+            }
+          ],
+          [
+            {
+              "case": "cross17-b0-2-L",
+              "slot": 8,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 30.351456475958923,
+              "truth_end_deg": -0.02728345646648367,
+              "f405_end_mm": 13.174826343601817,
+              "truth_cross_rms_mm": 18.57647324739863
+            },
+            {
+              "case": "cross17-b0-2-L",
+              "slot": 8,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 14.264282028117076,
+              "truth_end_deg": -0.643195124504631,
+              "f405_end_mm": 4.483325516910735,
+              "truth_cross_rms_mm": 17.040279732257286
+            }
+          ],
+          [
+            {
+              "case": "cross17-b0-2-R",
+              "slot": 10,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 33.565817938224605,
+              "truth_end_deg": 0.2173381394609051,
+              "f405_end_mm": 0.8560337589340432,
+              "truth_cross_rms_mm": 28.29137056470323
+            },
+            {
+              "case": "cross17-b0-2-R",
+              "slot": 10,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 16.173038707323077,
+              "truth_end_deg": 0.8925956002901296,
+              "f405_end_mm": 4.224816669329139,
+              "truth_cross_rms_mm": 21.207436206618883
+            }
+          ],
+          [
+            {
+              "case": "cross17-b0-3-L",
+              "slot": 12,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 16.169760395450083,
+              "truth_end_deg": -0.4277388387981328,
+              "f405_end_mm": 7.056474991720775,
+              "truth_cross_rms_mm": 20.138937321992604
+            },
+            {
+              "case": "cross17-b0-3-L",
+              "slot": 12,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 36.359212044791406,
+              "truth_end_deg": 0.5668474771264307,
+              "f405_end_mm": 13.496433636680838,
+              "truth_cross_rms_mm": 18.537271223186796
+            }
+          ],
+          [
+            {
+              "case": "cross17-b0-3-R",
+              "slot": 14,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 30.141787380544947,
+              "truth_end_deg": 0.21603346543821844,
+              "f405_end_mm": 11.223078116092006,
+              "truth_cross_rms_mm": 17.76444972112003
+            },
+            {
+              "case": "cross17-b0-3-R",
+              "slot": 14,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 15.407781725537166,
+              "truth_end_deg": 0.07595209704379102,
+              "f405_end_mm": 7.031069616316583,
+              "truth_cross_rms_mm": 20.63537189999282
+            }
+          ],
+          [
+            {
+              "case": "cross17-b0-4-L",
+              "slot": 16,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 26.510130881648553,
+              "truth_end_deg": -0.2283689926398692,
+              "f405_end_mm": 4.241473202438352,
+              "truth_cross_rms_mm": 20.167496847742026
+            },
+            {
+              "case": "cross17-b0-4-L",
+              "slot": 16,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 10.49350110218817,
+              "truth_end_deg": -0.08342497921678532,
+              "f405_end_mm": 3.9512940263748635,
+              "truth_cross_rms_mm": 16.98651268442958
+            }
+          ],
+          [
+            {
+              "case": "cross17-b0-4-R",
+              "slot": 18,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 14.516974987071452,
+              "truth_end_deg": -0.01852014977144371,
+              "f405_end_mm": 4.787783145045643,
+              "truth_cross_rms_mm": 16.572720150680247
+            },
+            {
+              "case": "cross17-b0-4-R",
+              "slot": 18,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 12.95415000578746,
+              "truth_end_deg": -1.0985401017704637,
+              "f405_end_mm": 5.271040849631886,
+              "truth_cross_rms_mm": 15.055178835670473
+            }
+          ],
+          [
+            {
+              "case": "cross17-b0-5-L",
+              "slot": 20,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 17.861447045595124,
+              "truth_end_deg": -0.042336091640211904,
+              "f405_end_mm": 8.77339438223623,
+              "truth_cross_rms_mm": 24.310254246461852
+            },
+            {
+              "case": "cross17-b0-5-L",
+              "slot": 20,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 13.936749455299056,
+              "truth_end_deg": 0.6569703190748453,
+              "f405_end_mm": 10.042862612961256,
+              "truth_cross_rms_mm": 26.019359225226193
+            }
+          ],
+          [
+            {
+              "case": "cross17-b0-5-R",
+              "slot": 22,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 5.991156243024396,
+              "truth_end_deg": -0.7417246483830455,
+              "f405_end_mm": 3.659289036643679,
+              "truth_cross_rms_mm": 27.604547379986336
+            },
+            {
+              "case": "cross17-b0-5-R",
+              "slot": 22,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 17.43334722730987,
+              "truth_end_deg": -0.06205193045877274,
+              "f405_end_mm": 1.2438947408538863,
+              "truth_cross_rms_mm": 26.9894061203196
+            }
+          ]
+        ]
+      },
+      "minus90": {
+        "reference": {
+          "runs": 12,
+          "hard_stops": 0,
+          "timeouts": 0,
+          "finished": 12,
+          "settled": 12,
+          "both_fast": 12,
+          "returned": 9,
+          "success": 9,
+          "loss": 5.4642678152708015,
+          "worst_case": "cross17-b0-5-R",
+          "truth_exit_mm": {
+            "n": 12,
+            "median": 111.4857942196804,
+            "worst": 127.67902372973734
+          },
+          "f405_peak_mm": {
+            "n": 12,
+            "median": 71.90749780080289,
+            "worst": 75.91309684871506
+          },
+          "truth_peak_mm": {
+            "n": 12,
+            "median": 111.57170518646478,
+            "worst": 128.48408149935642
+          },
+          "truth_end_mm": {
+            "n": 12,
+            "median": 21.861555874914686,
+            "worst": 36.7518997435022
+          },
+          "truth_end_deg": {
+            "n": 12,
+            "median": 0.2658273400730242,
+            "worst": 1.0444578544173684
+          },
+          "rest_shift_mm": {
+            "n": 12,
+            "median": 9.998896676805902,
+            "worst": 19.239993897096433
+          },
+          "truth_cross_rms_mm": {
+            "n": 12,
+            "median": 19.688981147214797,
+            "worst": 32.92475107279932
+          },
+          "peak_rpm": {
+            "n": 12,
+            "median": 515.2536010742188,
+            "worst": 597.2057495117188
+          },
+          "steer_hp_deg": {
+            "n": 12,
+            "median": 0.5477190267904986,
+            "worst": 0.6155995800939351
+          },
+          "truth_slower_peak_mps": {
+            "n": 12,
+            "median": 1.7454596203634014,
+            "worst": 1.7358465229564228
+          },
+          "f405_slower_peak_mps": {
+            "n": 12,
+            "median": 1.7329600804811376,
+            "worst": 1.7242059039721218
+          },
+          "motion_s": {
+            "n": 12,
+            "median": 9.5535,
+            "worst": 9.615
+          }
+        },
+        "changed": {
+          "runs": 12,
+          "hard_stops": 0,
+          "timeouts": 0,
+          "finished": 12,
+          "settled": 12,
+          "both_fast": 12,
+          "returned": 9,
+          "success": 9,
+          "loss": 5.34149692057612,
+          "worst_case": "cross17-nominal-L",
+          "truth_exit_mm": {
+            "n": 12,
+            "median": 108.79857091156038,
+            "worst": 127.27280799530688
+          },
+          "f405_peak_mm": {
+            "n": 12,
+            "median": 71.64077520447643,
+            "worst": 75.965075333013
+          },
+          "truth_peak_mm": {
+            "n": 12,
+            "median": 110.25377173816383,
+            "worst": 127.61230726337384
+          },
+          "truth_end_mm": {
+            "n": 12,
+            "median": 23.3230884673549,
+            "worst": 36.60181284248819
+          },
+          "truth_end_deg": {
+            "n": 12,
+            "median": 0.27241086746230486,
+            "worst": 1.2394852205323574
+          },
+          "rest_shift_mm": {
+            "n": 12,
+            "median": 10.150189042294745,
+            "worst": 18.666419671247155
+          },
+          "truth_cross_rms_mm": {
+            "n": 12,
+            "median": 20.559557995110673,
+            "worst": 28.964515835273833
+          },
+          "peak_rpm": {
+            "n": 12,
+            "median": 515.5597839355469,
+            "worst": 523.8660278320312
+          },
+          "steer_hp_deg": {
+            "n": 12,
+            "median": 0.5530278940227067,
+            "worst": 0.588342993080637
+          },
+          "truth_slower_peak_mps": {
+            "n": 12,
+            "median": 1.7443580313457994,
+            "worst": 1.7346782933791525
+          },
+          "f405_slower_peak_mps": {
+            "n": 12,
+            "median": 1.731606338299037,
+            "worst": 1.722602268717392
+          },
+          "motion_s": {
+            "n": 12,
+            "median": 9.561499999999999,
+            "worst": 9.646
+          }
+        },
+        "paired": {
+          "runs": 12,
+          "both_finished": 12,
+          "new_stops": 0,
+          "avoided_stops": 0,
+          "gains": 2,
+          "losses": 2,
+          "truth_exit_mm": {
+            "n": 12,
+            "median": -0.1567725230738901,
+            "worst": 6.0966096462693145,
+            "improved": 6
+          },
+          "truth_end_mm": {
+            "n": 12,
+            "median": 4.383425127224799,
+            "worst": 28.237532101941532,
+            "improved": 4
+          },
+          "truth_cross_rms_mm": {
+            "n": 12,
+            "median": -1.4696006479835155,
+            "worst": 9.070626856968083,
+            "improved": 9
+          },
+          "rest_shift_mm": {
+            "n": 12,
+            "median": 0.4123816598358516,
+            "worst": 7.963535756117757,
+            "improved": 5
+          },
+          "steer_hp_deg": {
+            "n": 12,
+            "median": -0.001990005563257735,
+            "worst": 0.023262831739394918,
+            "improved": 7
+          },
+          "truth_approach_mm": {
+            "n": 12,
+            "median": 1.0061113272780204,
+            "worst": 11.67171844760395,
+            "improved": 4
+          }
+        },
+        "sensitivity": {
+          "pairs": 12,
+          "both_finished": 12,
+          "pass_changes": 4,
+          "median_abs_distance_change_mm": 8.309652323108814
+        },
+        "cases": [
+          [
+            {
+              "case": "cross17-nominal-L",
+              "slot": 1,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 31.828458222620707,
+              "truth_end_deg": -0.16754024133853895,
+              "f405_end_mm": 12.737722274971013,
+              "truth_cross_rms_mm": 23.107821118743324
+            },
+            {
+              "case": "cross17-nominal-L",
+              "slot": 1,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 36.60181284248819,
+              "truth_end_deg": -0.5184972889374226,
+              "f405_end_mm": 13.305958889349045,
+              "truth_cross_rms_mm": 22.72758067148094
+            }
+          ],
+          [
+            {
+              "case": "cross17-nominal-R",
+              "slot": 3,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 25.864215881311864,
+              "truth_end_deg": -0.19839975335299076,
+              "f405_end_mm": 1.9629307569850112,
+              "truth_cross_rms_mm": 26.925062439770088
+            },
+            {
+              "case": "cross17-nominal-R",
+              "slot": 3,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 5.970272002940262,
+              "truth_end_deg": -1.0204046283168244,
+              "f405_end_mm": 4.1179514879169705,
+              "truth_cross_rms_mm": 25.048525982822188
+            }
+          ],
+          [
+            {
+              "case": "cross17-b0-1-L",
+              "slot": 5,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 15.0085041821768,
+              "truth_end_deg": 0.1299221682407331,
+              "f405_end_mm": 1.1431245893880944,
+              "truth_cross_rms_mm": 14.48592607491893
+            },
+            {
+              "case": "cross17-b0-1-L",
+              "slot": 5,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 29.20708281276747,
+              "truth_end_deg": 0.13700914140773035,
+              "f405_end_mm": 7.504723618616899,
+              "truth_cross_rms_mm": 10.46805425694067
+            }
+          ],
+          [
+            {
+              "case": "cross17-b0-1-R",
+              "slot": 7,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 3.887116817757565,
+              "truth_end_deg": -0.20729116261341157,
+              "f405_end_mm": 4.106415204558218,
+              "truth_cross_rms_mm": 14.746026136507544
+            },
+            {
+              "case": "cross17-b0-1-R",
+              "slot": 7,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 7.880612452339682,
+              "truth_end_deg": -1.2394852205323574,
+              "f405_end_mm": 6.214208729174178,
+              "truth_cross_rms_mm": 14.896664447454508
+            }
+          ],
+          [
+            {
+              "case": "cross17-b0-2-L",
+              "slot": 9,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 21.457913525136746,
+              "truth_end_deg": -0.19252853097244804,
+              "f405_end_mm": 13.90312992919328,
+              "truth_cross_rms_mm": 23.4537143317618
+            },
+            {
+              "case": "cross17-b0-2-L",
+              "slot": 9,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 28.161662192906622,
+              "truth_end_deg": -0.14225896005079164,
+              "f405_end_mm": 10.609942295454331,
+              "truth_cross_rms_mm": 18.391535318740402
+            }
+          ],
+          [
+            {
+              "case": "cross17-b0-2-R",
+              "slot": 11,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 6.320945951144602,
+              "truth_end_deg": -0.3243635175326369,
+              "f405_end_mm": 7.6530051698239205,
+              "truth_cross_rms_mm": 19.874944663568222
+            },
+            {
+              "case": "cross17-b0-2-R",
+              "slot": 11,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 34.558478053086134,
+              "truth_end_deg": 0.2688514991854518,
+              "f405_end_mm": 0.9183960677412919,
+              "truth_cross_rms_mm": 28.945571520536305
+            }
+          ],
+          [
+            {
+              "case": "cross17-b0-3-L",
+              "slot": 13,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 14.501225706207512,
+              "truth_end_deg": 0.33640726557699446,
+              "f405_end_mm": 6.650230098338886,
+              "truth_cross_rms_mm": 19.503017630861375
+            },
+            {
+              "case": "cross17-b0-3-L",
+              "slot": 13,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 9.367758405804995,
+              "truth_end_deg": 0.2759702357391579,
+              "f405_end_mm": 3.4148243003211025,
+              "truth_cross_rms_mm": 23.03180986396549
+            }
+          ],
+          [
+            {
+              "case": "cross17-b0-3-R",
+              "slot": 15,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 34.23019919975749,
+              "truth_end_deg": -0.8185529298210357,
+              "f405_end_mm": 9.24498171932208,
+              "truth_cross_rms_mm": 18.979535002352197
+            },
+            {
+              "case": "cross17-b0-3-R",
+              "slot": 15,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 20.5376012310995,
+              "truth_end_deg": -0.728057239821401,
+              "f405_end_mm": 9.557836983674045,
+              "truth_cross_rms_mm": 17.56809933782553
+            }
+          ],
+          [
+            {
+              "case": "cross17-b0-4-L",
+              "slot": 17,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 7.076042451049069,
+              "truth_end_deg": -0.5636985895832719,
+              "f405_end_mm": 3.4351773000689345,
+              "truth_cross_rms_mm": 17.87641066545058
+            },
+            {
+              "case": "cross17-b0-4-L",
+              "slot": 17,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 11.986789557294749,
+              "truth_end_deg": 0.6436260119995626,
+              "f405_end_mm": 4.500843932228627,
+              "truth_cross_rms_mm": 16.77805074661762
+            }
+          ],
+          [
+            {
+              "case": "cross17-b0-4-R",
+              "slot": 19,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 22.26519822469263,
+              "truth_end_deg": -1.0444578544173684,
+              "f405_end_mm": 8.809103445758078,
+              "truth_cross_rms_mm": 16.896633562482823
+            },
+            {
+              "case": "cross17-b0-4-R",
+              "slot": 19,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 32.18075420314038,
+              "truth_end_deg": -0.18975718357186228,
+              "f405_end_mm": 9.844916559719623,
+              "truth_cross_rms_mm": 14.817046423257903
+            }
+          ],
+          [
+            {
+              "case": "cross17-b0-5-L",
+              "slot": 21,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 22.498589814768444,
+              "truth_end_deg": -0.18331134766108473,
+              "f405_end_mm": 11.243728591268871,
+              "truth_cross_rms_mm": 26.133671626191568
+            },
+            {
+              "case": "cross17-b0-5-L",
+              "slot": 21,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 23.806441862576385,
+              "truth_end_deg": -0.17513464130443784,
+              "f405_end_mm": 11.88210703004296,
+              "truth_cross_rms_mm": 24.605905994751204
+            }
+          ],
+          [
+            {
+              "case": "cross17-b0-5-R",
+              "slot": 23,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 36.7518997435022,
+              "truth_end_deg": -0.9273401760518758,
+              "f405_end_mm": 7.332116082893198,
+              "truth_cross_rms_mm": 32.92475107279932
+            },
+            {
+              "case": "cross17-b0-5-R",
+              "slot": 23,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 22.83973507213341,
+              "truth_end_deg": -0.10543944329024008,
+              "f405_end_mm": 6.929072693888079,
+              "truth_cross_rms_mm": 28.964515835273833
+            }
+          ]
+        ]
+      }
+    },
+    "cross20": {
+      "plus90": {
+        "reference": {
+          "runs": 12,
+          "hard_stops": 0,
+          "timeouts": 0,
+          "finished": 12,
+          "settled": 12,
+          "both_fast": 12,
+          "returned": 7,
+          "success": 7,
+          "loss": 6.764319858137167,
+          "worst_case": "cross20-b0-5-R",
+          "truth_exit_mm": {
+            "n": 12,
+            "median": 153.1741857900384,
+            "worst": 173.91259817605487
+          },
+          "f405_peak_mm": {
+            "n": 12,
+            "median": 117.25304136416196,
+            "worst": 135.04471504307017
+          },
+          "truth_peak_mm": {
+            "n": 12,
+            "median": 155.29533796564405,
+            "worst": 174.2374833985871
+          },
+          "truth_end_mm": {
+            "n": 12,
+            "median": 27.38080885613547,
+            "worst": 55.61044142393702
+          },
+          "truth_end_deg": {
+            "n": 12,
+            "median": 0.5190387846966337,
+            "worst": 1.0924624022801233
+          },
+          "rest_shift_mm": {
+            "n": 12,
+            "median": 13.211039073395948,
+            "worst": 19.458302689206466
+          },
+          "truth_cross_rms_mm": {
+            "n": 12,
+            "median": 23.33110097159593,
+            "worst": 33.90858465698397
+          },
+          "peak_rpm": {
+            "n": 12,
+            "median": 604.440185546875,
+            "worst": 615.8851928710938
+          },
+          "steer_hp_deg": {
+            "n": 12,
+            "median": 0.5427652622944654,
+            "worst": 0.5626468949422252
+          },
+          "truth_slower_peak_mps": {
+            "n": 12,
+            "median": 2.0575495173093437,
+            "worst": 2.048048525047004
+          },
+          "f405_slower_peak_mps": {
+            "n": 12,
+            "median": 2.0437622841624976,
+            "worst": 2.0345766871757522
+          },
+          "motion_s": {
+            "n": 12,
+            "median": 9.4435,
+            "worst": 9.540000000000001
+          }
+        },
+        "changed": {
+          "runs": 12,
+          "hard_stops": 0,
+          "timeouts": 0,
+          "finished": 12,
+          "settled": 12,
+          "both_fast": 12,
+          "returned": 10,
+          "success": 10,
+          "loss": 5.9728668032730035,
+          "worst_case": "cross20-b0-5-R",
+          "truth_exit_mm": {
+            "n": 12,
+            "median": 155.46053053264978,
+            "worst": 173.14103595889597
+          },
+          "f405_peak_mm": {
+            "n": 12,
+            "median": 117.22348972543121,
+            "worst": 134.20278911991517
+          },
+          "truth_peak_mm": {
+            "n": 12,
+            "median": 159.28766666752455,
+            "worst": 173.15516834708572
+          },
+          "truth_end_mm": {
+            "n": 12,
+            "median": 20.40703531949934,
+            "worst": 42.055023929900166
+          },
+          "truth_end_deg": {
+            "n": 12,
+            "median": 0.31429761531617295,
+            "worst": 0.8736235353071812
+          },
+          "rest_shift_mm": {
+            "n": 12,
+            "median": 5.881924081999262,
+            "worst": 17.01409655216933
+          },
+          "truth_cross_rms_mm": {
+            "n": 12,
+            "median": 24.38467549129863,
+            "worst": 35.70050651918268
+          },
+          "peak_rpm": {
+            "n": 12,
+            "median": 603.7511901855469,
+            "worst": 615.11962890625
+          },
+          "steer_hp_deg": {
+            "n": 12,
+            "median": 0.5454345226632724,
+            "worst": 0.5624967502556558
+          },
+          "truth_slower_peak_mps": {
+            "n": 12,
+            "median": 2.0589415604382686,
+            "worst": 2.0467759092304436
+          },
+          "f405_slower_peak_mps": {
+            "n": 12,
+            "median": 2.04495388253009,
+            "worst": 2.033261884314247
+          },
+          "motion_s": {
+            "n": 12,
+            "median": 9.4605,
+            "worst": 9.555
+          }
+        },
+        "paired": {
+          "runs": 12,
+          "both_finished": 12,
+          "new_stops": 0,
+          "avoided_stops": 0,
+          "gains": 3,
+          "losses": 0,
+          "truth_exit_mm": {
+            "n": 12,
+            "median": 0.9803311109802024,
+            "worst": 5.461457284013136,
+            "improved": 5
+          },
+          "truth_end_mm": {
+            "n": 12,
+            "median": -7.580556153932159,
+            "worst": 5.87903974986861,
+            "improved": 9
+          },
+          "truth_cross_rms_mm": {
+            "n": 12,
+            "median": 1.4218767410276882,
+            "worst": 7.513735673614422,
+            "improved": 3
+          },
+          "rest_shift_mm": {
+            "n": 12,
+            "median": -1.4800960824834895,
+            "worst": 3.3218006988739672,
+            "improved": 9
+          },
+          "steer_hp_deg": {
+            "n": 12,
+            "median": 0.0024436229393406395,
+            "worst": 0.017121606730592154,
+            "improved": 4
+          },
+          "truth_approach_mm": {
+            "n": 12,
+            "median": 2.0690201552131953,
+            "worst": 7.914639110844291,
+            "improved": 3
+          }
+        },
+        "sensitivity": {
+          "pairs": 12,
+          "both_finished": 12,
+          "pass_changes": 3,
+          "median_abs_distance_change_mm": 7.580556153932159
+        },
+        "cases": [
+          [
+            {
+              "case": "cross20-nominal-L",
+              "slot": 24,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 21.744137339945897,
+              "truth_end_deg": -1.0924624022801233,
+              "f405_end_mm": 8.75967698534456,
+              "truth_cross_rms_mm": 20.628049278539294
+            },
+            {
+              "case": "cross20-nominal-L",
+              "slot": 24,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 22.60199638780759,
+              "truth_end_deg": 0.2685951790407973,
+              "f405_end_mm": 11.432148358431169,
+              "truth_cross_rms_mm": 22.298293686144362
+            }
+          ],
+          [
+            {
+              "case": "cross20-nominal-R",
+              "slot": 26,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 30.33568943641341,
+              "truth_end_deg": -0.14975323723776368,
+              "f405_end_mm": 3.362273638786414,
+              "truth_cross_rms_mm": 29.034479526562695
+            },
+            {
+              "case": "cross20-nominal-R",
+              "slot": 26,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 13.74108490030769,
+              "truth_end_deg": -0.37334530749451095,
+              "f405_end_mm": 3.9586410271749832,
+              "truth_cross_rms_mm": 29.250008290380638
+            }
+          ],
+          [
+            {
+              "case": "cross20-b0-1-L",
+              "slot": 28,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 55.61044142393702,
+              "truth_end_deg": 0.8883996660124891,
+              "f405_end_mm": 4.1478591137913625,
+              "truth_cross_rms_mm": 18.75462824627051
+            },
+            {
+              "case": "cross20-b0-1-L",
+              "slot": 28,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 19.394690109677157,
+              "truth_end_deg": -0.4795145735592464,
+              "f405_end_mm": 2.328928347237904,
+              "truth_cross_rms_mm": 19.416674013210887
+            }
+          ],
+          [
+            {
+              "case": "cross20-b0-1-R",
+              "slot": 30,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 22.85332388109081,
+              "truth_end_deg": -0.6192492656907196,
+              "f405_end_mm": 8.436633163394784,
+              "truth_cross_rms_mm": 15.262195552789725
+            },
+            {
+              "case": "cross20-b0-1-R",
+              "slot": 30,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 14.941876425837735,
+              "truth_end_deg": -0.5538422783794078,
+              "f405_end_mm": 2.7182276609931715,
+              "truth_cross_rms_mm": 22.775931226404147
+            }
+          ],
+          [
+            {
+              "case": "cross20-b0-2-L",
+              "slot": 32,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 30.94904441715177,
+              "truth_end_deg": -0.015824890582333828,
+              "f405_end_mm": 14.149513423885018,
+              "truth_cross_rms_mm": 22.533913585682132
+            },
+            {
+              "case": "cross20-b0-2-L",
+              "slot": 32,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 30.710801030805932,
+              "truth_end_deg": 0.2032756225261983,
+              "f405_end_mm": 12.470906972763157,
+              "truth_cross_rms_mm": 22.16267490805291
+            }
+          ],
+          [
+            {
+              "case": "cross20-b0-2-R",
+              "slot": 34,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 38.47705853298435,
+              "truth_end_deg": 0.6781476245884078,
+              "f405_end_mm": 0.7756946286268267,
+              "truth_cross_rms_mm": 29.770155917199713
+            },
+            {
+              "case": "cross20-b0-2-R",
+              "slot": 34,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 29.79547825364153,
+              "truth_end_deg": 0.7436096255108592,
+              "f405_end_mm": 3.4944545268089495,
+              "truth_cross_rms_mm": 26.812337582708068
+            }
+          ],
+          [
+            {
+              "case": "cross20-b0-3-L",
+              "slot": 36,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 21.18795087612972,
+              "truth_end_deg": 0.6773584568429856,
+              "f405_end_mm": 9.734400209381134,
+              "truth_cross_rms_mm": 23.12942809578739
+            },
+            {
+              "case": "cross20-b0-3-L",
+              "slot": 36,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 23.965768668329382,
+              "truth_end_deg": 0.3164987608882804,
+              "f405_end_mm": 1.7857935202627158,
+              "truth_cross_rms_mm": 28.381275868623174
+            }
+          ],
+          [
+            {
+              "case": "cross20-b0-3-R",
+              "slot": 38,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 25.987348472949204,
+              "truth_end_deg": 0.08277917734446028,
+              "f405_end_mm": 9.394775159120142,
+              "truth_cross_rms_mm": 21.12651707983856
+            },
+            {
+              "case": "cross20-b0-3-R",
+              "slot": 38,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 12.768334262474152,
+              "truth_end_deg": -0.13849709116642875,
+              "f405_end_mm": 7.4368207289116075,
+              "truth_cross_rms_mm": 22.509331004317886
+            }
+          ],
+          [
+            {
+              "case": "cross20-b0-4-L",
+              "slot": 40,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 16.142674795984938,
+              "truth_end_deg": 0.30336204594702026,
+              "f405_end_mm": 6.757951142379326,
+              "truth_cross_rms_mm": 24.152260259638023
+            },
+            {
+              "case": "cross20-b0-4-L",
+              "slot": 40,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 8.501230953094861,
+              "truth_end_deg": 0.8736235353071812,
+              "f405_end_mm": 1.160279577057692,
+              "truth_cross_rms_mm": 23.77563757761673
+            }
+          ],
+          [
+            {
+              "case": "cross20-b0-4-R",
+              "slot": 42,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 28.410683293593515,
+              "truth_end_deg": -0.38247520160424403,
+              "f405_end_mm": 9.420248547395717,
+              "truth_cross_rms_mm": 23.532773847404474
+            },
+            {
+              "case": "cross20-b0-4-R",
+              "slot": 42,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 21.419380529321522,
+              "truth_end_deg": -0.1538460603978247,
+              "f405_end_mm": 9.17430590031919,
+              "truth_cross_rms_mm": 24.993713404980525
+            }
+          ],
+          [
+            {
+              "case": "cross20-b0-5-L",
+              "slot": 44,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 26.350934418677426,
+              "truth_end_deg": -0.8372187597794414,
+              "f405_end_mm": 10.43446038472705,
+              "truth_cross_rms_mm": 26.11754964203675
+            },
+            {
+              "case": "cross20-b0-5-L",
+              "slot": 44,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 18.831265953703184,
+              "truth_end_deg": -0.22824387248114714,
+              "f405_end_mm": 8.330354683381884,
+              "truth_cross_rms_mm": 28.89899298979051
+            }
+          ],
+          [
+            {
+              "case": "cross20-b0-5-R",
+              "slot": 46,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 36.175984180031556,
+              "truth_end_deg": 0.41882830370254776,
+              "f405_end_mm": 8.112717062385107,
+              "truth_cross_rms_mm": 33.90858465698397
+            },
+            {
+              "case": "cross20-b0-5-R",
+              "slot": 46,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 42.055023929900166,
+              "truth_end_deg": 0.3120964697440656,
+              "f405_end_mm": 2.5870957644775503,
+              "truth_cross_rms_mm": 35.70050651918268
+            }
+          ]
+        ]
+      },
+      "minus90": {
+        "reference": {
+          "runs": 12,
+          "hard_stops": 0,
+          "timeouts": 0,
+          "finished": 12,
+          "settled": 12,
+          "both_fast": 12,
+          "returned": 7,
+          "success": 7,
+          "loss": 6.709154133304856,
+          "worst_case": "cross20-b0-5-L",
+          "truth_exit_mm": {
+            "n": 12,
+            "median": 156.44143490200975,
+            "worst": 171.67481600528126
+          },
+          "f405_peak_mm": {
+            "n": 12,
+            "median": 116.63467621731266,
+            "worst": 138.1582043757657
+          },
+          "truth_peak_mm": {
+            "n": 12,
+            "median": 158.7128717511792,
+            "worst": 179.30831630153327
+          },
+          "truth_end_mm": {
+            "n": 12,
+            "median": 29.166970303177735,
+            "worst": 49.88280890045383
+          },
+          "truth_end_deg": {
+            "n": 12,
+            "median": 0.5301024432548584,
+            "worst": 1.3084171269059022
+          },
+          "rest_shift_mm": {
+            "n": 12,
+            "median": 10.191870485342298,
+            "worst": 17.065985697932646
+          },
+          "truth_cross_rms_mm": {
+            "n": 12,
+            "median": 25.87598172764487,
+            "worst": 30.412834335716664
+          },
+          "peak_rpm": {
+            "n": 12,
+            "median": 605.2822875976562,
+            "worst": 614.6602783203125
+          },
+          "steer_hp_deg": {
+            "n": 12,
+            "median": 0.5459299460494341,
+            "worst": 0.5847446880397845
+          },
+          "truth_slower_peak_mps": {
+            "n": 12,
+            "median": 2.058040466315668,
+            "worst": 2.041330031326897
+          },
+          "f405_slower_peak_mps": {
+            "n": 12,
+            "median": 2.044455388956681,
+            "worst": 2.028352156275929
+          },
+          "motion_s": {
+            "n": 12,
+            "median": 9.4665,
+            "worst": 9.57
+          }
+        },
+        "changed": {
+          "runs": 12,
+          "hard_stops": 0,
+          "timeouts": 0,
+          "finished": 12,
+          "settled": 12,
+          "both_fast": 12,
+          "returned": 9,
+          "success": 9,
+          "loss": 6.200907241516193,
+          "worst_case": "cross20-b0-2-L",
+          "truth_exit_mm": {
+            "n": 12,
+            "median": 154.34298304831893,
+            "worst": 171.59562234472173
+          },
+          "f405_peak_mm": {
+            "n": 12,
+            "median": 116.74230755786496,
+            "worst": 135.95727559321367
+          },
+          "truth_peak_mm": {
+            "n": 12,
+            "median": 157.26322040215365,
+            "worst": 175.91002259736356
+          },
+          "truth_end_mm": {
+            "n": 12,
+            "median": 26.72353240938883,
+            "worst": 34.24760229386174
+          },
+          "truth_end_deg": {
+            "n": 12,
+            "median": 0.32220967071632634,
+            "worst": 1.2328640278627243
+          },
+          "rest_shift_mm": {
+            "n": 12,
+            "median": 12.490585091339858,
+            "worst": 17.255241822218437
+          },
+          "truth_cross_rms_mm": {
+            "n": 12,
+            "median": 25.8346199796272,
+            "worst": 31.17575701190184
+          },
+          "peak_rpm": {
+            "n": 12,
+            "median": 602.6794128417969,
+            "worst": 616.9569091796875
+          },
+          "steer_hp_deg": {
+            "n": 12,
+            "median": 0.5487684956894858,
+            "worst": 0.5832300856080964
+          },
+          "truth_slower_peak_mps": {
+            "n": 12,
+            "median": 2.0587063074254184,
+            "worst": 2.04380820417542
+          },
+          "f405_slower_peak_mps": {
+            "n": 12,
+            "median": 2.046000869505386,
+            "worst": 2.030523294927711
+          },
+          "motion_s": {
+            "n": 12,
+            "median": 9.477,
+            "worst": 9.57
+          }
+        },
+        "paired": {
+          "runs": 12,
+          "both_finished": 12,
+          "new_stops": 0,
+          "avoided_stops": 0,
+          "gains": 4,
+          "losses": 2,
+          "truth_exit_mm": {
+            "n": 12,
+            "median": -2.724304352141857,
+            "worst": 4.181272254989665,
+            "improved": 10
+          },
+          "truth_end_mm": {
+            "n": 12,
+            "median": -4.996795673037769,
+            "worst": 22.112066678604883,
+            "improved": 7
+          },
+          "truth_cross_rms_mm": {
+            "n": 12,
+            "median": -0.03462230658147547,
+            "worst": 3.8101158344682844,
+            "improved": 6
+          },
+          "rest_shift_mm": {
+            "n": 12,
+            "median": 1.331366485839407,
+            "worst": 11.23113368045383,
+            "improved": 4
+          },
+          "steer_hp_deg": {
+            "n": 12,
+            "median": 0.0008242322311051709,
+            "worst": 0.018934431566180243,
+            "improved": 6
+          },
+          "truth_approach_mm": {
+            "n": 12,
+            "median": 0.295667538157133,
+            "worst": 8.699985135541112,
+            "improved": 6
+          }
+        },
+        "sensitivity": {
+          "pairs": 12,
+          "both_finished": 12,
+          "pass_changes": 6,
+          "median_abs_distance_change_mm": 15.433767730368864
+        },
+        "cases": [
+          [
+            {
+              "case": "cross20-nominal-L",
+              "slot": 25,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 12.483943650963104,
+              "truth_end_deg": -1.3084171269059022,
+              "f405_end_mm": 6.698899494206043,
+              "truth_cross_rms_mm": 25.91957801792214
+            },
+            {
+              "case": "cross20-nominal-L",
+              "slot": 25,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 29.913820093138188,
+              "truth_end_deg": -1.2328640278627243,
+              "f405_end_mm": 10.170035392513183,
+              "truth_cross_rms_mm": 21.22401459099997
+            }
+          ],
+          [
+            {
+              "case": "cross20-nominal-R",
+              "slot": 27,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 39.85569431144915,
+              "truth_end_deg": 0.5228332276542755,
+              "f405_end_mm": 9.163423784556892,
+              "truth_cross_rms_mm": 29.483713361225778
+            },
+            {
+              "case": "cross20-nominal-R",
+              "slot": 27,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 34.24760229386174,
+              "truth_end_deg": -0.08955460169742893,
+              "f405_end_mm": 10.315775023550108,
+              "truth_cross_rms_mm": 29.64450022321636
+            }
+          ],
+          [
+            {
+              "case": "cross20-b0-1-L",
+              "slot": 29,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 36.706755642688634,
+              "truth_end_deg": -0.23770605031219916,
+              "f405_end_mm": 1.8965723794718101,
+              "truth_cross_rms_mm": 25.8323854373676
+            },
+            {
+              "case": "cross20-b0-1-L",
+              "slot": 29,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 28.764764433135735,
+              "truth_end_deg": 0.11952388859132301,
+              "f405_end_mm": 11.412320095796469,
+              "truth_cross_rms_mm": 15.898698646314807
+            }
+          ],
+          [
+            {
+              "case": "cross20-b0-1-R",
+              "slot": 31,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 15.967514477722084,
+              "truth_end_deg": -0.2876849947109314,
+              "f405_end_mm": 5.191006798390936,
+              "truth_cross_rms_mm": 17.26781826162053
+            },
+            {
+              "case": "cross20-b0-1-R",
+              "slot": 31,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 11.582015149233955,
+              "truth_end_deg": 0.13690351584092425,
+              "f405_end_mm": 5.2980967450754735,
+              "truth_cross_rms_mm": 19.13641902527387
+            }
+          ],
+          [
+            {
+              "case": "cross20-b0-2-L",
+              "slot": 33,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 9.322352173181272,
+              "truth_end_deg": -0.6815045365210717,
+              "f405_end_mm": 9.40251972603357,
+              "truth_cross_rms_mm": 24.7498142484385
+            },
+            {
+              "case": "cross20-b0-2-L",
+              "slot": 33,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 31.434418851786155,
+              "truth_end_deg": -0.3487970338168923,
+              "f405_end_mm": 12.556075627931303,
+              "truth_cross_rms_mm": 24.378421685272055
+            }
+          ],
+          [
+            {
+              "case": "cross20-b0-2-R",
+              "slot": 35,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 29.103554840746735,
+              "truth_end_deg": 0.5984285890605737,
+              "f405_end_mm": 3.872500866630749,
+              "truth_cross_rms_mm": 29.319524687592757
+            },
+            {
+              "case": "cross20-b0-2-R",
+              "slot": 35,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 30.49217314446271,
+              "truth_end_deg": 0.14869173813990577,
+              "f405_end_mm": 3.4803234141400092,
+              "truth_cross_rms_mm": 29.35454289448423
+            }
+          ],
+          [
+            {
+              "case": "cross20-b0-3-L",
+              "slot": 37,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 49.88280890045383,
+              "truth_end_deg": -0.5373716588554415,
+              "f405_end_mm": 4.598438007936904,
+              "truth_cross_rms_mm": 30.412834335716664
+            },
+            {
+              "case": "cross20-b0-3-L",
+              "slot": 37,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 26.47974921861428,
+              "truth_end_deg": 0.29562230761576036,
+              "f405_end_mm": 5.127215548856456,
+              "truth_cross_rms_mm": 30.30857151566224
+            }
+          ],
+          [
+            {
+              "case": "cross20-b0-3-R",
+              "slot": 39,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 8.796970889369273,
+              "truth_end_deg": -0.22401428977676896,
+              "f405_end_mm": 6.3039278824875336,
+              "truth_cross_rms_mm": 23.054653571742577
+            },
+            {
+              "case": "cross20-b0-3-R",
+              "slot": 39,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 22.906056119315096,
+              "truth_end_deg": -0.5184197270242689,
+              "f405_end_mm": 7.390873507466416,
+              "truth_cross_rms_mm": 22.91395706345933
+            }
+          ],
+          [
+            {
+              "case": "cross20-b0-4-L",
+              "slot": 41,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 33.10236641758723,
+              "truth_end_deg": 0.5834387216563076,
+              "f405_end_mm": 8.494317530783905,
+              "truth_cross_rms_mm": 25.365432769357156
+            },
+            {
+              "case": "cross20-b0-4-L",
+              "slot": 41,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 9.073534911763675,
+              "truth_end_deg": 0.9703146940608112,
+              "f405_end_mm": 3.8329140916199673,
+              "truth_cross_rms_mm": 25.840751892281574
+            }
+          ],
+          [
+            {
+              "case": "cross20-b0-4-R",
+              "slot": 43,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 29.23038576560873,
+              "truth_end_deg": 0.9729894080841014,
+              "f405_end_mm": 8.523514605667335,
+              "truth_cross_rms_mm": 24.418014991306958
+            },
+            {
+              "case": "cross20-b0-4-R",
+              "slot": 43,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 20.592810534864956,
+              "truth_end_deg": -0.5588569445461028,
+              "f405_end_mm": 11.456989106160279,
+              "truth_cross_rms_mm": 28.228130825775242
+            }
+          ],
+          [
+            {
+              "case": "cross20-b0-5-L",
+              "slot": 45,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": false,
+              "success": false,
+              "truth_end_mm": 41.018845381612344,
+              "truth_end_deg": -0.30370874003558074,
+              "f405_end_mm": 12.156029285438253,
+              "truth_cross_rms_mm": 28.094726455474333
+            },
+            {
+              "case": "cross20-b0-5-L",
+              "slot": 45,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 8.877506523093217,
+              "truth_end_deg": -0.07154192893631467,
+              "f405_end_mm": 8.644932378944128,
+              "truth_cross_rms_mm": 25.828488066972824
+            }
+          ],
+          [
+            {
+              "case": "cross20-b0-5-R",
+              "slot": 47,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 10.208865369371477,
+              "truth_end_deg": -0.34182625061717076,
+              "f405_end_mm": 3.1144618660343366,
+              "truth_cross_rms_mm": 28.114024704282233
+            },
+            {
+              "case": "cross20-b0-5-R",
+              "slot": 47,
+              "reason": "settled",
+              "rest_fault": null,
+              "finished": true,
+              "settled": true,
+              "both_fast": true,
+              "returned": true,
+              "success": true,
+              "truth_end_mm": 26.96731560016338,
+              "truth_end_deg": 0.4177352010164769,
+              "f405_end_mm": 8.413734381017886,
+              "truth_cross_rms_mm": 31.17575701190184
+            }
+          ]
+        ]
+      }
+    }
+  }
+}
