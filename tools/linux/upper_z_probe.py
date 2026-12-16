@@ -7,12 +7,12 @@ from drive_can_update import REQUEST
 from upper_can_update import token
 from upper_servo import wait_press
 
-TAG = 0xa306c860
+TAG = 0x0373a912
 IDLE, READY, ARMED, ACTIVE, DONE, ABORTED, REJECTED, STOP_UNKNOWN = range(8)
 
 
 def _send(tool, op, nonce, arg=0):
-    if op not in (b"ZOBS", b"ZPRE", b"ZARM", b"ZGO!", b"ZKEY", b"ZOFF"):
+    if op not in (b"ZKTR", b"ZOBS", b"ZPRE", b"ZARM", b"ZGO!", b"ZKEY", b"ZOFF"):
         raise ValueError("unexpected Z operation")
     if op != b"ZOFF":
         tool.guard.check()
@@ -29,6 +29,19 @@ def _ask(tool, op, nonce, arg=0):
             if time.monotonic() < deadline:
                 return struct.unpack_from("<5I", packet, 12)
     raise TimeoutError(f"no timely {op!r} response")
+
+
+def read_mapping(tool):
+    """Read the disabled drive once. This consumes the probe boot."""
+    tool.guard.wait_ready()
+    tool.identify(TAG)
+    if _ask(tool, b"ZOBS", token()) != (IDLE, 0, 0, 0, 0):
+        raise RuntimeError("requires unused probe boot")
+    words = _ask(tool, b"ZKTR", token())
+    if not any(words):
+        raise RuntimeError("Z mapping read failed")
+    values = struct.unpack("<5f", struct.pack("<5I", *words))
+    return dict(zip(("kt", "gr", "pmax", "vmax", "tmax"), values))
 
 
 def run_once(tool, pad, *, shared_power=None, trial_timeout=False, torque_steps=False):

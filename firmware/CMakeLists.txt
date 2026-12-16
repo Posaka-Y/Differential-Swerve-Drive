@@ -834,6 +834,12 @@ endif()
 if(UPPER_CAN_MAINTENANCE AND CMAKE_HOST_UNIX)
     find_program(Z_HOST_CC NAMES cc gcc NO_CMAKE_FIND_ROOT_PATH)
     if(Z_HOST_CC)
+        add_custom_target(check_upper_z_travel
+            COMMAND ${Z_HOST_CC} -std=c11 -Wall -Wextra -Werror -Iupper_body
+                tests/upper_z_travel_test.c upper_body/arm_path.c -lm -o ${CMAKE_CURRENT_BINARY_DIR}/upper_z_travel_test
+            COMMAND ${CMAKE_CURRENT_BINARY_DIR}/upper_z_travel_test
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+            VERBATIM)
         add_custom_target(check_upper_z_position
             COMMAND ${Z_HOST_CC} -std=c11 -Wall -Wextra -Werror -Iinclude
                 tests/upper_z_position_test.c -o ${CMAKE_CURRENT_BINARY_DIR}/upper_z_position_test
@@ -846,7 +852,7 @@ if(UPPER_CAN_MAINTENANCE AND CMAKE_HOST_UNIX)
                 -lm -o ${CMAKE_CURRENT_BINARY_DIR}/upper_z_probe_test
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
             VERBATIM)
-        foreach(scenario RANGE 0 33)
+        foreach(scenario RANGE 0 34)
             add_custom_command(TARGET check_upper_z_probe POST_BUILD
                 COMMAND ${CMAKE_CURRENT_BINARY_DIR}/upper_z_probe_test ${scenario} VERBATIM)
         endforeach()

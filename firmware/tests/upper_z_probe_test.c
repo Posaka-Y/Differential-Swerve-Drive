@@ -39,6 +39,12 @@ bool update_boot_request(const uint8_t p[32],const uint8_t uid[12])
 { (void)p; (void)uid; return false; }
 _Noreturn void odom_reset(void) { abort(); }
 bool z_input_ok(void) { return !bad_input; }
+bool z_read_mapping(z_bus_t *b,uint32_t values[5])
+{
+    (void)b;
+    values[0]=raw(.38f);
+    return true;
+}
 bool z_read_profile(z_bus_t *b)
 {
     b->mode=1; b->timeout=test_timeout; b->pmax=12.5f; b->vmax=test_vmax; b->tmax=10;
@@ -136,6 +142,14 @@ int main(int argc,char **argv)
     z_poll_uplink();
     assert(queued && queued_request[0]==1 && !injected);
     queued=false;
+    if (test==34) {
+        send_cmd("ZKTR",1,0);
+        assert(state==ABORTED && !enables && !timeout_writes);
+        send_cmd("ZPRE",2,1);
+        send_cmd("ZARM",3,2);
+        assert(state==ABORTED && !enables && !timeout_writes);
+        return 0;
+    }
     bad_profile=test==1;
     if (test==22 || test==24 || test>=30) test_vmax=200;
     if (test==23) test_vmax=201;

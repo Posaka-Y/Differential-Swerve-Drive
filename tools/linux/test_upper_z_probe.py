@@ -59,6 +59,12 @@ class ProbeTest(unittest.TestCase):
         self.assertEqual(result[4], 257)
         self.assertEqual(self.ops.count(b"ZGO!"), 1)
 
+    def test_mapping_consumes_boot_without_enabling(self):
+        self.assertAlmostEqual(z.read_mapping(self.tool)["kt"], .38)
+        with self.assertRaises(RuntimeError):
+            z.run_once(self.tool, self.pad)
+        self.assertEqual(self.ops, [b"ZOBS", b"ZKTR", b"ZOBS"])
+
     def test_complete(self):
         self.assertEqual(z.run_once(self.tool, self.pad)[:3], (z.DONE, 0, 120))
         self.assertEqual(self.ops.count(b"ZGO!"), 1)

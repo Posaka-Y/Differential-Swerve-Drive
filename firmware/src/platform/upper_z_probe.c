@@ -132,6 +132,22 @@ bool z_set_trial_timeout(z_bus_t *b)
     return b->timeout==ENABLE_TRIAL_TIMEOUT_TICKS;
 }
 
+bool z_read_mapping(z_bus_t *b,uint32_t values[5])
+{
+    /* Fixed read-only diagnostic on disabled node 2. */
+    const uint8_t regs[]={1,20,21,22,23};
+    uint8_t d[8];
+    if (!z_poll_disabled(b,d)) return false;
+    for (unsigned i=0;i<5;++i) {
+        uint64_t start=upper_time_us();
+        while (upper_time_us()-start<3000) upper_service();
+        if (!exchange(b,0x7ff,0x00330002U|((uint32_t)regs[i]<<24),0,
+                      regs[i],false,10000,d)) return false;
+        memcpy(&values[i],d+4,4);
+    }
+    return true;
+}
+
 bool z_read_profile(z_bus_t *b)
 {
     const uint8_t regs[7]={7,8,9,10,21,22,23};

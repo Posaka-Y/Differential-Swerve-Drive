@@ -23,6 +23,7 @@ typedef struct {
  * still validates and acts on the completed packet, including expiry. */
 void z_poll_uplink(void);
 bool z_read_profile(z_bus_t *bus);
+bool z_read_mapping(z_bus_t *bus,uint32_t values[5]);
 bool z_set_trial_timeout(z_bus_t *bus);
 bool z_poll_disabled(z_bus_t *bus,uint8_t feedback[8]);
 bool z_enable(z_bus_t *bus,uint8_t feedback[8]);

@@ -246,7 +246,12 @@ static void command(const uint8_t req[32])
     }
     uint32_t w[5]={0};
     uint8_t resp[35]={0};
-    if (valid && !memcmp(req,"ZPRE",4)) {
+    if (valid && !memcmp(req,"ZKTR",4) && state==IDLE && arg==0) {
+        /* A mapping-only session cannot transition into an armed test. */
+        state=ABORTED;
+        reason=PROFILE;
+        if (!clear_z() || !z_read_mapping(&bus,w)) memset(w,0,sizeof(w));
+    } else if (valid && !memcmp(req,"ZPRE",4)) {
         bool trial_timeout=state==IDLE && arg==1;
         if (trial_timeout || ((state==IDLE || state==READY || state==REJECTED) && !arg)) {
             reason=probe(trial_timeout);
