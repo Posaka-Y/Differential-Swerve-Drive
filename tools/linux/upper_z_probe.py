@@ -7,7 +7,7 @@ from drive_can_update import REQUEST
 from upper_can_update import token
 from upper_servo import wait_press
 
-TAG = 0xe986e725
+TAG = 0xcbeaaf70
 IDLE, READY, ARMED, ACTIVE, DONE, ABORTED, REJECTED, STOP_UNKNOWN = range(8)
 
 
@@ -31,7 +31,7 @@ def _ask(tool, op, nonce, arg=0):
     raise TimeoutError(f"no timely {op!r} response")
 
 
-def run_once(tool, pad, *, shared_power=None, trial_timeout=False):
+def run_once(tool, pad, *, shared_power=None, trial_timeout=False, torque_steps=False):
     """Injected transport and local input. No implicit retry on any exit."""
     tool.guard.wait_ready()
     tool.identify(TAG)
@@ -43,10 +43,10 @@ def run_once(tool, pad, *, shared_power=None, trial_timeout=False):
     power_window = shared_power if shared_power is not None else nullcontext()
     with power_window:
         return _run_powered(tool, pad, wait_for_options=shared_power is None,
-                            trial_timeout=trial_timeout)
+                            trial_timeout=trial_timeout, torque_steps=torque_steps)
 
 
-def _run_powered(tool, pad, *, wait_for_options, trial_timeout):
+def _run_powered(tool, pad, *, wait_for_options, trial_timeout, torque_steps):
     session = token()
     try:
         state, reason, mode, timeout, replies = _ask(tool, b"ZPRE", token(), int(trial_timeout))
@@ -58,7 +58,10 @@ def _run_powered(tool, pad, *, wait_for_options, trial_timeout):
         if wait_for_options:
             pad.previous = time.monotonic()
             wait_press(tool.guard, pad)
-        key, state, reason, _, _ = _ask(tool, b"ZARM", session, 1)
+        profile = 2 if torque_steps else 1
+        key, state, reason, echo, _ = _ask(tool, b"ZARM", session, profile)
+        if echo != profile:
+            raise RuntimeError("unexpected Z trial profile")
         if state != ARMED or reason or not key or not pad.sample()[0]:
             raise RuntimeError("arm or input rejected")
         start = time.monotonic()
@@ -82,7 +85,8 @@ def _run_powered(tool, pad, *, wait_for_options, trial_timeout):
         _send(tool, b"ZOFF", session)
     result = _ask(tool, b"ZOBS", token())
     state, reason, count, accepted, flags = result
-    if ((state, reason, count) != (DONE, 0, 120) or not 0 < accepted <= seq
+    count_ok = 11 <= count <= 110 if torque_steps else count == 120
+    if (state != DONE or reason or not count_ok or not 0 < accepted <= seq
             or not flags & 1 or not 1 <= (flags >> 8 & 255) <= 4 or flags >> 16):
         raise RuntimeError(f"completion or disable unconfirmed: {result}")
     return result

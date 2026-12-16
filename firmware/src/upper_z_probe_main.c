@@ -20,7 +20,21 @@ static uint32_t max_dt, worst_position, worst_speed, worst_effort;
 static uint8_t last[8],initial[8];
 static int16_t trace[N][4];
 static unsigned delta;
-static bool enabled_sample;
+static bool enabled_sample, torque_trial;
+enum { BASELINE_TICKS=10, STEP_TICKS=20, TORQUE_TICKS=BASELINE_TICKS+5*STEP_TICKS };
+
+/* A 5-count change is only 1.5 micrometres. Freeze the request as soon
+ * as a trend appears. Confirmation is encoder travel, not proof of lift. */
+enum { MOTION_COUNTS=34, CONFIRM_TICKS=3 };
+static unsigned frozen_torque, confirmed_ticks;
+
+static unsigned stage_torque(unsigned tick)
+{
+    const unsigned stages[]={50,100,140,170,200};
+    if (tick<BASELINE_TICKS || tick>=TORQUE_TICKS) return 0;
+    if (frozen_torque) return frozen_torque;
+    return stages[(tick-BASELINE_TICKS)/STEP_TICKS];
+}
 
 static uint16_t position(const uint8_t d[8]) { return ((unsigned)d[1]<<8)|d[2]; }
 static unsigned velocity(const uint8_t d[8]) { return ((unsigned)d[3]<<4)|(d[4]>>4); }
@@ -87,6 +101,7 @@ static unsigned check_feedback(uint64_t now)
     /* Increasing the measured Z height decreases the DM position. Reuse the four-count
      * stationary tolerance for detecting a reversal. */
     if (dx > 4) return REVERSED;
+    if (torque_trial && completed<BASELINE_TICKS && dx < -4) return WRONG_ORIGIN;
     /* Include half a velocity count at the configured feedback scale. */
     if (fabsf(v)+bus.vmax/4095.f>.85f) return SPEED;
     if (fabsf(t)>.24f) return LOAD;
@@ -152,8 +167,11 @@ static void service(void)
     if (dt>max_dt) max_dt=dt;
     if (dt>5000 || now-started>500000) { finish(PERIOD); return; }
     next_tick=now+INTERVAL;
-    int target=offset(completed);
-    if (!z_sample(&bus,(uint16_t)((int)start_pos+target),true,last)) { finish(FEEDBACK); return; }
+    int target=torque_trial ? -(int)stage_torque(completed) : offset(completed);
+    bool received=torque_trial
+        ? z_upward_torque(&bus,(uint16_t)start_pos,(unsigned)-target,last)
+        : z_sample(&bus,(uint16_t)((int)start_pos+target),true,last);
+    if (!received) { finish(FEEDBACK); return; }
     now=upper_time_us();
     if (!clear_z()) { finish(LIMIT_OR_CAN); return; }
     if (now>=until) { finish(LINK); return; }
@@ -170,6 +188,15 @@ static void service(void)
     trace[completed][2]=(int16_t)(signed_value(velocity(last),bus.vmax)*1000);
     trace[completed][3]=(int16_t)(signed_value(torque(last),bus.tmax)*1000);
     ++completed;
+    if (torque_trial) {
+        int up=(int)start_pos-(int)last_pos;
+        if (up>=MOTION_COUNTS || (completed>=3 && up+trace[completed-3][1]>=10))
+            frozen_torque=(unsigned)-target;
+        confirmed_ticks=up>=MOTION_COUNTS ? confirmed_ticks+1 : 0;
+        if (confirmed_ticks>=CONFIRM_TICKS) finish(NORMAL);
+        else if (completed>=TORQUE_TICKS) finish(PINNED);
+        return;
+    }
     /* No measurable excursion by the end of the upward plateau. */
     if (completed==65 && worst_position<=4) { finish(PINNED); return; }
     if (completed>=N) finish(NORMAL);
@@ -218,9 +245,12 @@ static void command(const uint8_t req[32])
     } else if (valid && !memcmp(req,"ZMAP",4)) {
         w[0]=raw(bus.pmax); w[1]=raw(bus.vmax); w[2]=raw(bus.tmax);
         memcpy(w+3,initial,8);
-    } else if (valid && !memcmp(req,"ZARM",4) && arg==1) {
+    } else if (valid && !memcmp(req,"ZARM",4) && (arg==1 || arg==2)) {
         if (state==READY) {
+            torque_trial=arg==2;
             reason=probe(false);
+            if (!reason && torque_trial && (bus.pmax!=12.5f || bus.vmax!=200.f || bus.tmax!=10.f))
+                reason=PROFILE;
             if (reason) state=REJECTED;
             else {
                 state=ARMED;
@@ -228,6 +258,7 @@ static void command(const uint8_t req[32])
                 challenge=((uint32_t)upper_time_us()^token^0x1202a7U)|1;
                 until=upper_time_us()+450000;
                 w[0]=challenge;
+                w[3]=arg;
             }
         }
         w[1]=state;w[2]=reason;
@@ -242,7 +273,9 @@ static void command(const uint8_t req[32])
     } else if (valid && !memcmp(req,"ZERR",4)) {
         w[0]=bus.feedback.kind; w[1]=bus.feedback.detail; w[2]=bus.feedback.esr;
         memcpy(w+3,bus.feedback.data,8);
-    } else if (valid && !memcmp(req,"ZTRC",4) && arg<N && !(arg&1)) {
+    } else if (valid && !memcmp(req,"ZTQT",4) && torque_trial && arg<N && !(arg&1)) {
+        w[0]=arg; memcpy(w+1,&trace[arg],16);
+    } else if (valid && !memcmp(req,"ZTRC",4) && !torque_trial && arg<N && !(arg&1)) {
         w[0]=arg; memcpy(w+1,&trace[arg],16);
     } else if (!memcmp(req,"PING",4)) {
         w[0]=upper.tag;w[1]=upper.ms;memcpy(w+2,ODOM_UID,12);

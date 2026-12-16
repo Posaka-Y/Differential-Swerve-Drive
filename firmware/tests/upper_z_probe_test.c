@@ -63,6 +63,19 @@ bool z_sample(z_bus_t *b,uint16_t p,bool on,uint8_t d[8])
     if (bad_sample) b->feedback=(z_feedback_diagnostic_t){.kind=Z_RX_TIMEOUT,.detail=1};
     return !bad_sample;
 }
+static unsigned breakaway=170;
+bool z_upward_torque(z_bus_t *b,uint16_t p,unsigned effort,uint8_t d[8])
+{
+    (void)b;
+    assert(p==32000 && effort<=200);
+    ++samples;
+    unsigned travel=effort>=breakaway ? 34 : 0;
+    if (effort==140 && samples==69) travel=5;
+    if (breakaway==169 && samples>=70) travel=34;
+    reply(d,true,p-travel);
+    return true;
+}
+
 bool z_halt(z_bus_t *b,uint8_t d[8])
 { ++stops; ++b->halt_attempts; reply(d,false,32000); b->disabled=!bad_stop; return !bad_stop; }
 
@@ -72,7 +85,10 @@ void test_reset(void)
     bus=(z_bus_t){0};
     enc=(HomeEncoder){0};
     state=reason=seq=challenge=session=completed=0;
-    enabled_sample=pending=false;
+    enabled_sample=pending=torque_trial=false;
+    worst_position=worst_effort=worst_speed=max_dt=0;
+    frozen_torque=confirmed_ticks=samples=0;
+    test_vmax=200;
     clock_us=0;
 }
 int test_state(void) { return state; }
@@ -106,9 +122,9 @@ int main(int argc,char **argv)
     assert(argc==2);
     int test=atoi(argv[1]);
     bad_profile=test==1;
-    if (test==22 || test==24) test_vmax=200;
+    if (test==22 || test==24 || test>=30) test_vmax=200;
     if (test==23) test_vmax=201;
-    if (test>=25) test_timeout=0;
+    if (test>=25 && test<30) test_timeout=0;
     bad_timeout_write=test==27;
     send_cmd("ZPRE",1,test>=26);
     if (test==1 || test==23 || test==25 || test==27) {
@@ -116,10 +132,10 @@ int main(int argc,char **argv)
         return 0;
     }
     assert(state==READY);
-    if (test>=26) assert(timeout_writes==1 && bus.timeout==500);
+    if (test>=26 && test<30) assert(timeout_writes==1 && bus.timeout==500);
     if (test==28) test_timeout=0;
     if (test==2) send_cmd("ZOFF",1,0);
-    send_cmd("ZARM",2,1);
+    send_cmd("ZARM",2,test>=30 ? 2 : 1);
     if (test==2) { assert(state==ABORTED && !enables); return 0; }
     if (test==28) { assert(state==REJECTED && !enables && timeout_writes==1); return 0; }
     assert(state==ARMED && challenge);
@@ -139,6 +155,24 @@ int main(int argc,char **argv)
     assert(enables==1);
     if (test!=6) assert(state==ACTIVE);
     switch (test) {
+    case 30:
+    case 31:
+    case 32:
+    case 33:
+        breakaway=test==30 ? 170 : test==31 ? 201 : test==32 ? 50 : 169;
+        for (unsigned i=0;i<TORQUE_TICKS && state==ACTIVE;++i) {
+            clock_us=next_tick;
+            if (i%8==0) send_cmd("ZKEY",key,seq+1);
+            service();
+        }
+        assert(completed==(test==30 ? 73U : test==31 ? 110U : test==32 ? 13U : 72U));
+        assert(reason==(test==31 ? PINNED : NORMAL));
+        assert(trace[completed-1][0]==(test==30 ? -170 : test==31 ? -200 : test==32 ? -50 : -140));
+        for (unsigned i=0;i<=200;++i) {
+            float torque=signed_value(z_torque_code(i),10);
+            assert(torque>=-(float)i/1000-.00001f && torque<-(float)i/1000+.005f);
+        }
+        break;
     case 0:
     case 22:
     case 26:
@@ -182,7 +216,7 @@ int main(int argc,char **argv)
     }
     service();
     if (test==24) assert(reason==SPEED);
-    assert(stops==1 && state==((test==0 || test==22 || test==26)?DONE:test==12?STOP_UNKNOWN:ABORTED));
+    assert(stops==1 && state==((test==0 || test==22 || test==26 || test==30 || test==32 || test==33)?DONE:test==12?STOP_UNKNOWN:ABORTED));
     if (test==11 || test==29) {
         send_cmd("ZERR",7,0);
         uint32_t kind;
@@ -192,7 +226,7 @@ int main(int argc,char **argv)
     }
     unsigned terminal=state, count=samples;
     upper.raw_high=upper.uplink_failed=0; bad_input=false;
-    send_cmd("ZKEY",key,seq+1); send_cmd("ZPRE",1,0); send_cmd("ZARM",2,1);
+    send_cmd("ZKEY",key,seq+1); send_cmd("ZPRE",1,0); send_cmd("ZARM",2,test>=30 ? 2 : 1);
     send_cmd("ZGO!",2,key); service();
     assert(state==terminal && enables==1 && samples==count && stops==1);
     return 0;

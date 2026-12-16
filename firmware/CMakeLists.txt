@@ -846,7 +846,7 @@ if(UPPER_CAN_MAINTENANCE AND CMAKE_HOST_UNIX)
                 -lm -o ${CMAKE_CURRENT_BINARY_DIR}/upper_z_probe_test
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
             VERBATIM)
-        foreach(scenario RANGE 0 29)
+        foreach(scenario RANGE 0 33)
             add_custom_command(TARGET check_upper_z_probe POST_BUILD
                 COMMAND ${CMAKE_CURRENT_BINARY_DIR}/upper_z_probe_test ${scenario} VERBATIM)
         endforeach()

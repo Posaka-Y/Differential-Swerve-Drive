@@ -24,5 +24,12 @@ bool z_set_trial_timeout(z_bus_t *bus);
 bool z_poll_disabled(z_bus_t *bus,uint8_t feedback[8]);
 bool z_enable(z_bus_t *bus,uint8_t feedback[8]);
 bool z_sample(z_bus_t *bus,uint16_t position,bool damped,uint8_t feedback[8]);
+/* Upward only, at most 200 mN m. Exposed to host tests for wire verification. */
+static inline unsigned z_torque_code(unsigned milli_nm)
+{
+    /* TMAX=10 Nm, round the negative request towards zero. */
+    return ((10000U-milli_nm)*4095U+19999U)/20000U;
+}
+bool z_upward_torque(z_bus_t *bus,uint16_t position,unsigned milli_nm,uint8_t feedback[8]);
 bool z_halt(z_bus_t *bus,uint8_t feedback[8]);
 bool z_input_ok(void);

@@ -177,6 +177,16 @@ bool z_sample(z_bus_t *b,uint16_t p,bool damped,uint8_t d[8])
     return exchange(b,2,lo,hi,-1,false,2500,d);
 }
 
+bool z_upward_torque(z_bus_t *b,uint16_t p,unsigned milli_nm,uint8_t d[8])
+{
+    if (milli_nm>200 || b->tmax!=10.f) return false;
+    /* Zero stiffness and damping. The final 12 bits carry feedforward alone. */
+    unsigned code=z_torque_code(milli_nm);
+    uint32_t lo=(p>>8)|((uint32_t)(p&255)<<8)|0x00800000U;
+    uint32_t hi=((code>>8)<<16)|((code&255U)<<24);
+    return exchange(b,2,lo,hi,-1,false,2500,d);
+}
+
 bool z_halt(z_bus_t *b,uint8_t d[8])
 {
     for (unsigned i=0;i<4;++i) {

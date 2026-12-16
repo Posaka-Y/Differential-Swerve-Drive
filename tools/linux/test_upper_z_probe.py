@@ -53,6 +53,12 @@ class ProbeTest(unittest.TestCase):
         if self.c.test_read(data):
             return data.raw
 
+    def test_breakaway_disables_before_next_step(self):
+        result = z.run_once(self.tool, self.pad, torque_steps=True)
+        self.assertEqual(result[:3], (z.DONE, 0, 73))
+        self.assertEqual(result[4], 257)
+        self.assertEqual(self.ops.count(b"ZGO!"), 1)
+
     def test_complete(self):
         self.assertEqual(z.run_once(self.tool, self.pad)[:3], (z.DONE, 0, 120))
         self.assertEqual(self.ops.count(b"ZGO!"), 1)
