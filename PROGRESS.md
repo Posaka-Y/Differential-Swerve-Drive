@@ -9,6 +9,7 @@
   - カメラ傾き `pitch (rx) = -0.313°`, `roll (ry) = +0.851°`、108 コーナー再投影 RMSE **`1.325 px`**
 - 330 mm の Z 昇降に対する床 XY 座標の最大ドリフトが **ID 31: `4.47 → 0.86 mm`、ID 32: `4.80 → 0.63 mm`、ID 33: `4.80 → 0.69 mm`、ID 34: `4.12 → 0.69 mm`**（-81〜-87%）へ劇的改善。
 - [ak_camera.py](simulation/isaac_sim/perception/ak_camera.py) に `camera_height_mm(z_rel_mm)` と傾き補正済み `world_slopes()` を既存 API 互換で追加し、perception 単体テスト 11 件全通過を確認。証跡は当日Git外 `z_aruco_calib1/z_aruco_sweep.json`。
+- **実かご 4 高さ検出検証（`z_basket_test2`、`z=355/336/301/266 mm`）**：[basket_center.py](simulation/isaac_sim/perception/basket_center.py) に `use_z_calib=True` を追加して検証し、実かご上縁高さが仮定 `350 mm` ではなく実測約 `330 mm` であることを確認。`rim_height=330 mm`＋Z 連動モデルで `z=301..355 mm` の 3 高さ全検出（最大弧 `95°`、3 高さ間の中心ドリフト `1.85 mm`、左右 `±0.16 mm`）。
 
 ## 2026-12-16　上半身Z/Rサーボの夜間探索を追加
 

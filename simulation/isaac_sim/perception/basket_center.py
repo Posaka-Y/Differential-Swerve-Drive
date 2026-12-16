@@ -6,6 +6,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from .ak_camera import world_slopes
 from .circle_detector import fit_circle
 from .floor_balls import rays
 
@@ -21,7 +22,7 @@ def refine(points, center, radius):
     return center
 
 
-def locate_basket(bgr, height_mm=524.4, rim_height_mm=350., diameter_mm=295., *, segments=None, fast=False, reduced=False):
+def locate_basket(bgr, height_mm=524.4, rim_height_mm=350., diameter_mm=295., *, segments=None, fast=False, reduced=False, use_z_calib=False):
     divisor = 2 if reduced else 1
     if bgr.shape != (1520//divisor, 2688//divisor, 3) or bgr.dtype != np.uint8:
         raise ValueError('expected 2688x1520 uint8 BGR')
@@ -37,12 +38,16 @@ def locate_basket(bgr, height_mm=524.4, rim_height_mm=350., diameter_mm=295., *,
     gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
     edges = cv2.Canny(cv2.GaussianBlur(gray, (5,5), .85 if fast else 1.3), 24, 65)
     contours, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
+    def project(px_xy):
+        if use_z_calib:
+            return depth * world_slopes(px_xy)
+        v = rays(px_xy)
+        return depth * v[:, :2] / v[:, 2:]
     seeds = []
     for con in contours:
         if len(con) < 280//scale:
             continue
-        v = rays(con[:, 0]*scale+(scale-1)/2)
-        points = depth*v[:, :2]/v[:, 2:]
+        points = project(con[:, 0]*scale+(scale-1)/2)
         if np.linalg.norm(np.ptp(points, axis=0)) < .6*radius:
             continue
         center, r = fit_circle(points)
@@ -57,8 +62,7 @@ def locate_basket(bgr, height_mm=524.4, rim_height_mm=350., diameter_mm=295., *,
     # Search for a second, concentric edge inside the lip. Count each
     # angular sector only once even when Canny follows both sides of a line.
     y, x = np.nonzero(edges)
-    v = rays(np.column_stack((x, y))*scale+(scale-1)/2)
-    points = depth*v[:, :2]/v[:, 2:]
+    points = project(np.column_stack((x, y))*scale+(scale-1)/2)
     neutral = np.ptp(small[y,x], axis=1) < 55
     best = None
     for center in seeds:
