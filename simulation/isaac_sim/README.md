@@ -4,10 +4,20 @@
 
 ## ビルドとヘッドレス走行
 
-リポジトリのルートから実行する。ビルドは `claude/drive-control-2026-11-16` の `6a7fdfa` を使用する。CMakeがこのコミットのソースをビルド先に展開する。
+リポジトリのルートから実行する。中央側は2026-12-07から実機接地で使っているランナー `claude/pose-feedback` の `72640db`（中央RCブリッジの操舵480°/s）を使用する。旧版と比べる場合は `-DDSD_CONTROL_REVISION=<コミット>` を付けて別のビルド先に作る。[実機との操舵ステップ照合](../../output/sim-review/sim-steer-step-20261207.png)
+
+ユニット側は `-DDSD_DRIVE_PROFILE` で実機の駆動ファームと同じ版を選ぶ。実機RC版は `SIMSYNC_STEER_CANDIDATE` と `RC_DRIVE_COULOMB_FF=450` 付きでビルドされているので、Simも書込み版のソースコミットから同じコンパイル定義で組む（2026-12-11追加）。
+
+| `DSD_DRIVE_PROFILE` | 実機タグ | ソース | 内容 |
+|---|---|---|---|
+| `a9ee42c4`（既定） | 2026-12-10書込み | `26e8303` | 角度P 5.5・移動中4.9、角速度P 92（60 rpm以上×1.4）、ステア加減速FF 1.0、制動P×1.35、駆動クーロンFF 450 |
+| `73b11c18` | 12-03〜12-10、ロールバック版 | `acd6d7b` | 上と同じでステア加減速FF 0.5 |
+| `source` | なし | `DSD_CONTROL_REVISION` | ソース既定値（角度P 4.0・移動中1.0、角速度P 120、クーロンFF 600）。2026-12-10までのSim既定 |
+
+12月10日までのSim既定は `source` 相当で、実機と操舵ゲインと駆動クーロンFFが違っていた。12月7日の操舵ステップ照合と夜間Simの結果はこの条件で取ったもの。ライブラリの `dsd_sim_drive_profile()` が組み込んだ版名を返す。
 
 ```bash
-git fetch origin claude/drive-control-2026-11-16
+git fetch origin claude/pose-feedback codex/drive-rc-steer-ff-20261210
 cmake -S simulation/isaac_sim -B tmp/isaac-sim-control-build -DCMAKE_BUILD_TYPE=Release
 cmake --build tmp/isaac-sim-control-build
 "$HOME/isaacsim-env/bin/python" simulation/isaac_sim/drive.py --twist 0.10 0 0 --seconds 3
@@ -133,7 +143,7 @@ F405のネイティブ方位積分へ、想定ノイズとバイアスを加え�
 600/1200 rpm、前後進、摩擦0.35/0.65の8条件を18通りで比較する。走行距離が各条件で基準の90%以上、車輪指令が上限内、最悪横ずれが基準以下の候補から、最悪ヨー偏差が小さいものを選ぶ。別の3条件で基準と選出候補を再測定する。`--smoke` は600/1200 rpm前進で動作を確認する。
 
 
-監視の認証には `OPENAI_API_KEY` またはユーザー専用ファイル `~/.config/dsd-night-monitor/api-key`（キー1行、権限600）を使う。モデルは `gpt-6.2-astra` で、`DSD_MONITOR_MODEL` で変更できる。監視はOpenAI Responses API（`POST /v1/responses`、`store=false`）に試行の集計値を渡す。2分ごと、10分進捗が止まった時点、終了時に日本語の要約を `monitor.jsonl` に追記する。最新の要約は `monitor-latest.txt` で読める。試行の候補選定はPythonで行う。APIの接続エラーも記録し、シムを継続する。元の判定は `trials/summary.json`、実行ログは `simulation.log`。既存の出力を再集計するには同じ `--output` と `--report-only` を指定する。
+監視の認証には `OPENAI_API_KEY` またはユーザー専用ファイル `~/.config/dsd-night-monitor/api-key`（キー1行、権限600）を使う。モデルは `gpt-6.3-astra` で、`DSD_MONITOR_MODEL` で変更できる。監視はOpenAI Responses API（`POST /v1/responses`、`store=false`）に試行の集計値を渡す。2分ごと、10分進捗が止まった時点、終了時に日本語の要約を `monitor.jsonl` に追記する。最新の要約は `monitor-latest.txt` で読める。試行の候補選定はPythonで行う。APIの接続エラーも記録し、シムを継続する。元の判定は `trials/summary.json`、実行ログは `simulation.log`。既存の出力を再集計するには同じ `--output` と `--report-only` を指定する。
 
 ## 右壁基準の直動試験
 
