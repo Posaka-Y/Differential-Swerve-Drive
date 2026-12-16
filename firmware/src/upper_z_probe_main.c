@@ -18,15 +18,15 @@ static uint32_t state, reason, seq, challenge, session, completed, start_pos, la
 static uint64_t until, started, next_tick;
 static uint32_t max_dt, worst_position, worst_speed, worst_effort;
 static uint8_t last[8],initial[8];
-static int16_t trace[N][4];
+enum { BASELINE_TICKS=15, STEP_TICKS=125, TORQUE_TICKS=BASELINE_TICKS+5*STEP_TICKS };
+static int16_t trace[TORQUE_TICKS][4];
 static unsigned delta;
 static bool enabled_sample, torque_trial;
-enum { BASELINE_TICKS=10, STEP_TICKS=20, TORQUE_TICKS=BASELINE_TICKS+5*STEP_TICKS };
 
 /* A 5-count change is only 1.5 micrometres. Freeze the request as soon
  * as a trend appears. Confirmation is encoder travel, not proof of lift. */
-enum { MOTION_COUNTS=34, CONFIRM_TICKS=3 };
-static unsigned frozen_torque, confirmed_ticks;
+enum { MOTION_COUNTS=34, CONFIRM_TICKS=3, FOLLOW_TICKS=50 };
+static unsigned frozen_torque, confirmed_ticks, motion_at;
 
 static unsigned stage_torque(unsigned tick)
 {
@@ -165,7 +165,8 @@ static void service(void)
     if (state!=ACTIVE || now<next_tick) return;
     uint64_t dt=now-(next_tick-INTERVAL);
     if (dt>max_dt) max_dt=dt;
-    if (dt>5000 || now-started>500000) { finish(PERIOD); return; }
+    uint32_t deadline_us=torque_trial ? 2650000U : 500000U;
+    if (dt>5000 || now-started>deadline_us) { finish(PERIOD); return; }
     next_tick=now+INTERVAL;
     int target=torque_trial ? -(int)stage_torque(completed) : offset(completed);
     bool received=torque_trial
@@ -175,7 +176,7 @@ static void service(void)
     now=upper_time_us();
     if (!clear_z()) { finish(LIMIT_OR_CAN); return; }
     if (now>=until) { finish(LINK); return; }
-    if (now-started>500000) { finish(PERIOD); return; }
+    if (now-started>deadline_us) { finish(PERIOD); return; }
     if (!enabled_sample && last[0]==2 && stationary(last) && completed<3) {
         ++completed;
         return;
@@ -193,13 +194,23 @@ static void service(void)
         if (up>=MOTION_COUNTS || (completed>=3 && up+trace[completed-3][1]>=10))
             frozen_torque=(unsigned)-target;
         confirmed_ticks=up>=MOTION_COUNTS ? confirmed_ticks+1 : 0;
-        if (confirmed_ticks>=CONFIRM_TICKS) finish(NORMAL);
-        else if (completed>=TORQUE_TICKS) finish(PINNED);
+        if (!motion_at && confirmed_ticks>=CONFIRM_TICKS) motion_at=completed;
+        /* Keep the same stage briefly to distinguish drift from an initial step. */
+        if (motion_at && completed-motion_at>=FOLLOW_TICKS) finish(NORMAL);
+        else if (completed>=TORQUE_TICKS) finish(motion_at ? NORMAL : PINNED);
         return;
     }
     /* No measurable excursion by the end of the upward plateau. */
     if (completed==65 && worst_position<=4) { finish(PINNED); return; }
     if (completed>=N) finish(NORMAL);
+}
+
+static uint8_t queued_request[32];
+static bool queued;
+
+void z_poll_uplink(void)
+{
+    if (!queued) queued=upper_receive(queued_request);
 }
 
 static void command(const uint8_t req[32])
@@ -216,7 +227,7 @@ static void command(const uint8_t req[32])
     }
     if (state==ACTIVE) {
         if (valid && !memcmp(req,"ZKEY",4)) {
-            if (token!=challenge || arg!=seq+1 || arg>=60 || now>=until) {
+            if (token!=challenge || arg!=seq+1 || arg>=(torque_trial ? 130U : 60U) || now>=until) {
                 finish(LINK);
                 return;
             }
@@ -273,7 +284,7 @@ static void command(const uint8_t req[32])
     } else if (valid && !memcmp(req,"ZERR",4)) {
         w[0]=bus.feedback.kind; w[1]=bus.feedback.detail; w[2]=bus.feedback.esr;
         memcpy(w+3,bus.feedback.data,8);
-    } else if (valid && !memcmp(req,"ZTQT",4) && torque_trial && arg<N && !(arg&1)) {
+    } else if (valid && !memcmp(req,"ZTQT",4) && torque_trial && arg<TORQUE_TICKS && !(arg&1)) {
         w[0]=arg; memcpy(w+1,&trace[arg],16);
     } else if (valid && !memcmp(req,"ZTRC",4) && !torque_trial && arg<N && !(arg&1)) {
         w[0]=arg; memcpy(w+1,&trace[arg],16);
@@ -299,8 +310,13 @@ int main(void)
 {
     upper_hw_init();
     for (;;) {
-        uint8_t req[32];
         service();
-        if (upper_receive(req)) command(req);
+        z_poll_uplink();
+        if (queued) {
+            uint8_t req[32];
+            memcpy(req,queued_request,sizeof(req));
+            queued=false;
+            command(req);
+        }
     }
 }

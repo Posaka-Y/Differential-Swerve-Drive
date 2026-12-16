@@ -7,7 +7,7 @@ from drive_can_update import REQUEST
 from upper_can_update import token
 from upper_servo import wait_press
 
-TAG = 0xcbeaaf70
+TAG = 0xa306c860
 IDLE, READY, ARMED, ACTIVE, DONE, ABORTED, REJECTED, STOP_UNKNOWN = range(8)
 
 
@@ -67,6 +67,7 @@ def _run_powered(tool, pad, *, wait_for_options, trial_timeout, torque_steps):
         start = time.monotonic()
         _send(tool, b"ZGO!", session, key)
         sent, seq = start, 0
+        duration = 2.72 if torque_steps else .54
         while True:
             tool.guard.check()
             if not pad.sample()[0]:
@@ -74,7 +75,7 @@ def _run_powered(tool, pad, *, wait_for_options, trial_timeout, torque_steps):
             now = time.monotonic()
             if now-sent >= .060:
                 raise TimeoutError("late host heartbeat")
-            if now-start >= .54:
+            if now-start >= duration:
                 break
             if now-sent >= .025:
                 seq += 1
@@ -85,7 +86,7 @@ def _run_powered(tool, pad, *, wait_for_options, trial_timeout, torque_steps):
         _send(tool, b"ZOFF", session)
     result = _ask(tool, b"ZOBS", token())
     state, reason, count, accepted, flags = result
-    count_ok = 11 <= count <= 110 if torque_steps else count == 120
+    count_ok = 18 <= count <= 640 if torque_steps else count == 120
     if (state != DONE or reason or not count_ok or not 0 < accepted <= seq
             or not flags & 1 or not 1 <= (flags >> 8 & 255) <= 4 or flags >> 16):
         raise RuntimeError(f"completion or disable unconfirmed: {result}")

@@ -24,7 +24,14 @@ static bool bad_timeout_write;
 void upper_hw_init(void) {}
 uint64_t upper_time_us(void) { return clock_us; }
 void upper_service(void) { clock_us++; }
-bool upper_receive(uint8_t p[32]) { (void)p; return false; }
+static unsigned injected;
+bool upper_receive(uint8_t p[32])
+{
+    if (!injected) return false;
+    memset(p,0,32);
+    p[0]=(uint8_t)injected--;
+    return true;
+}
 static uint8_t answer[32];
 static bool pending;
 void upper_reply(uint8_t p[35]) { memcpy(answer,p,32); pending=true; }
@@ -70,8 +77,8 @@ bool z_upward_torque(z_bus_t *b,uint16_t p,unsigned effort,uint8_t d[8])
     assert(p==32000 && effort<=200);
     ++samples;
     unsigned travel=effort>=breakaway ? 34 : 0;
-    if (effort==140 && samples==69) travel=5;
-    if (breakaway==169 && samples>=70) travel=34;
+    if (effort==140 && samples==389) travel=5;
+    if (breakaway==169 && samples>=390) travel=34;
     reply(d,true,p-travel);
     return true;
 }
@@ -87,7 +94,7 @@ void test_reset(void)
     state=reason=seq=challenge=session=completed=0;
     enabled_sample=pending=torque_trial=false;
     worst_position=worst_effort=worst_speed=max_dt=0;
-    frozen_torque=confirmed_ticks=samples=0;
+    frozen_torque=confirmed_ticks=motion_at=samples=0;
     test_vmax=200;
     clock_us=0;
 }
@@ -121,6 +128,14 @@ int main(int argc,char **argv)
 {
     assert(argc==2);
     int test=atoi(argv[1]);
+    injected=2;
+    z_poll_uplink();
+    z_poll_uplink();
+    assert(queued && queued_request[0]==2 && injected==1);
+    queued=false;
+    z_poll_uplink();
+    assert(queued && queued_request[0]==1 && !injected);
+    queued=false;
     bad_profile=test==1;
     if (test==22 || test==24 || test>=30) test_vmax=200;
     if (test==23) test_vmax=201;
@@ -165,8 +180,10 @@ int main(int argc,char **argv)
             if (i%8==0) send_cmd("ZKEY",key,seq+1);
             service();
         }
-        assert(completed==(test==30 ? 73U : test==31 ? 110U : test==32 ? 13U : 72U));
+        assert(completed==(test==30 ? 443U : test==31 ? 640U : test==32 ? 68U : 442U));
         assert(reason==(test==31 ? PINNED : NORMAL));
+        if (motion_at) assert(completed-motion_at==50);
+        for (unsigned i=1;i<completed;++i) assert(trace[i][0]<=trace[i-1][0]);
         assert(trace[completed-1][0]==(test==30 ? -170 : test==31 ? -200 : test==32 ? -50 : -140));
         for (unsigned i=0;i<=200;++i) {
             float torque=signed_value(z_torque_code(i),10);

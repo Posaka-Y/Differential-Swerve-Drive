@@ -28,7 +28,7 @@ class ProbeTest(unittest.TestCase):
         self.c.test_reset()
         self.tool = Mock(uid=bytes([1])+bytes(11))
         self.pad = Mock()
-        self.pad.sample.side_effect = [(True, True), (True, False), (True, True)] + [(True, False)]*200
+        self.pad.sample.side_effect = [(True, True), (True, False), (True, True)] + [(True, False)]*800
         self.ops = []
         self.tool.bus.send.side_effect = self.send
         self.tool.receive.side_effect = self.receive
@@ -55,7 +55,7 @@ class ProbeTest(unittest.TestCase):
 
     def test_breakaway_disables_before_next_step(self):
         result = z.run_once(self.tool, self.pad, torque_steps=True)
-        self.assertEqual(result[:3], (z.DONE, 0, 73))
+        self.assertEqual(result[:3], (z.DONE, 0, 443))
         self.assertEqual(result[4], 257)
         self.assertEqual(self.ops.count(b"ZGO!"), 1)
 

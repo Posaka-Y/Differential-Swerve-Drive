@@ -19,6 +19,9 @@ typedef struct {
     z_feedback_diagnostic_t feedback;
 } z_bus_t;
 
+/* Drain J301 fragments during a blocking J401 exchange. The main loop
+ * still validates and acts on the completed packet, including expiry. */
+void z_poll_uplink(void);
 bool z_read_profile(z_bus_t *bus);
 bool z_set_trial_timeout(z_bus_t *bus);
 bool z_poll_disabled(z_bus_t *bus,uint8_t feedback[8]);

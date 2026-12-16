@@ -62,6 +62,7 @@ static bool exchange(z_bus_t *b,uint32_t id,uint32_t lo,uint32_t hi,
     bool sent=false;
     while (upper_time_us()-start<wait) {
         upper_service();
+        z_poll_uplink();
         if (!halt && !z_input_ok()) break;
         if (!sent) {
             uint32_t status=CAN(8);
