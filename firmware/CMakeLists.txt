@@ -810,7 +810,7 @@ endif()
 # Separate Z-only supported micro-move test. Keeps the existing loader and the read-only monitor image unchanged.
 if(UPPER_CAN_MAINTENANCE)
     set(z_probe_sources src/upper_z_probe_main.c src/platform/upper_z_probe.c upper_body/arm_homing.c)
-    set(z_probe_input "upper-z_probe/1;positive-0.080rad;4ms;120;${UPPER_HASH}")
+    set(z_probe_input "upper-z_probe/1;upward-0.060rad-smoothstep;4ms;120;${UPPER_HASH}")
     foreach(input ${z_probe_sources} include/platform/upper_z_probe.h upper_body/arm_homing.h)
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${input}")
         file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${input}" hash)

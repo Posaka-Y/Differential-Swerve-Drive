@@ -59,4 +59,9 @@ bool arm_home_limit_velocity(const ArmHoming *h, enum HomeAxis axis,
                              const HomeEncoder *encoder, uint32_t now_us, uint8_t contacts,
                              float low, float high, float previous, float request,
                              float dt, float *command);
+/* Empty Z commissioning envelope, metres, positive up. Requires a calibrated
+ * session and independent vertical support. Both positions are measured edges. */
+bool arm_z_ramp_velocity(const ArmHoming *home, const HomeEncoder *encoder,
+                         uint32_t now_us, uint8_t contacts, float lower_edge, float upper_edge,
+                         float previous, float request, float dt, float *command);
 #endif

@@ -155,7 +155,12 @@ int main(int argc,char **argv)
         if (pinned) { assert(reason==PINNED && completed==65); break; }
         if (reverse_motion) { assert(reason==REVERSED && completed<50); break; }
         assert(state==DONE && samples==N && completed==N && trace[N-1][0]==0);
-        assert(trace[50][0]==209); /* 0.080 rad at the installed 12.5 rad scale. */
+        assert(trace[50][0]==-157);
+        for (unsigned i=1;i<N;++i) {
+            assert(trace[i][0]>=-157 && trace[i][0]<=0);
+            assert(i<65 ? trace[i][0]<=trace[i-1][0] : trace[i][0]>=trace[i-1][0]);
+            assert(abs(trace[i][0]-trace[i-1][0])<=6);
+        }
         break;
     case 6: assert(reason==ENABLE); break;
     case 7: upper.raw_high=4; break;

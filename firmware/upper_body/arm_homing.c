@@ -248,3 +248,31 @@ bool arm_home_limit_velocity(const ArmHoming *h, enum HomeAxis axis,
     }
     return true;
 }
+
+bool arm_z_ramp_velocity(const ArmHoming *home, const HomeEncoder *encoder,
+                         uint32_t now_us, uint8_t contacts, float lower_edge, float upper_edge,
+                         float previous, float request, float dt, float *command)
+{
+    if (!command) return false;
+    *command=0;
+    const float margin=.015f, ramp=.015f;
+    float low=lower_edge+margin, high=upper_edge-margin;
+    float position;
+    if (!arm_home_position(home,HOME_Z,encoder,now_us,&position) ||
+        !isfinite(position) || !isfinite(low) || !isfinite(high) || high-low<2*ramp ||
+        !isfinite(request) || !isfinite(previous) || !isfinite(dt) ||
+        dt<=0 || dt>.01f || (contacts&12) || position<low || position>high)
+        return false;
+    /* The original Z velocity limiter also enforces the one-tick braking bound. */
+    float acceleration=home->cfg[HOME_Z].acceleration;
+    if (!isfinite(acceleration) || acceleration<=0) return false;
+    float measured=encoder->joint_speed;
+    float space=measured>0 ? high-position : position-low;
+    if (fabsf(measured)*dt + measured*measured/(2*acceleration)>space) return false;
+    float up=.010f*fminf(1,(high-position)/ramp);
+    float down=.005f*fminf(1,(position-low)/ramp);
+    if (!arm_home_limit_velocity(home,HOME_Z,encoder,now_us,contacts,low,high,
+                                 previous,request,dt,command)) return false;
+    *command=fminf(up,fmaxf(-down,*command));
+    return true;
+}

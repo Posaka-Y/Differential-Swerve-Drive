@@ -84,9 +84,9 @@ static unsigned check_feedback(uint64_t now)
     if (effort>worst_effort) worst_effort=effort;
     if (mag(dx)>worst_position) worst_position=mag(dx);
     last_pos=position(last);
-    /* The requested excursion is positive. Reuse the four-count
+    /* Increasing the measured Z height decreases the DM position. Reuse the four-count
      * stationary tolerance for detecting a reversal. */
-    if (dx < -4) return REVERSED;
+    if (dx > 4) return REVERSED;
     /* Include half a velocity count at the configured feedback scale. */
     if (fabsf(v)+bus.vmax/4095.f>.85f) return SPEED;
     if (fabsf(t)>.24f) return LOAD;
@@ -107,8 +107,8 @@ static void start(void)
     if (!z_poll_disabled(&bus,d) || !stationary(d) ||
         mag((int)position(d)-position(initial))>4) { finish(WRONG_ORIGIN); return; }
     start_pos=last_pos=position(d);
-    delta=(unsigned)(.080f*32767.5f/bus.pmax);
-    if (!delta || delta>800 || start_pos+delta>=65535 || !clear_z()) {
+    delta=(unsigned)(.060f*32767.5f/bus.pmax);
+    if (!delta || delta>800 || start_pos<=delta || !clear_z()) {
         finish(PROFILE); return;
     }
     /* Stage a centred, zero-gain, zero-effort request while still disabled.
@@ -131,12 +131,13 @@ static void start(void)
     } else if (!stationary(last)) finish(ENABLE);
 }
 
-static unsigned offset(unsigned i)
+static int offset(unsigned i)
 {
     if (i<10 || i>=105) return 0;
-    if (i<50) return delta*(i-9)/40;
-    if (i<65) return delta;
-    return delta*(104-i)/40;
+    /* Smoothstep, 40 samples per ramp and no step at the turnaround. */
+    if (i>=50 && i<65) return -(int)delta;
+    unsigned k=i<50 ? i-9 : 104-i;
+    return -(int)((delta*k*k*(120-2*k)+32000)/64000);
 }
 
 static void service(void)
@@ -151,8 +152,8 @@ static void service(void)
     if (dt>max_dt) max_dt=dt;
     if (dt>5000 || now-started>500000) { finish(PERIOD); return; }
     next_tick=now+INTERVAL;
-    unsigned target=offset(completed);
-    if (!z_sample(&bus,start_pos+target,true,last)) { finish(FEEDBACK); return; }
+    int target=offset(completed);
+    if (!z_sample(&bus,(uint16_t)((int)start_pos+target),true,last)) { finish(FEEDBACK); return; }
     now=upper_time_us();
     if (!clear_z()) { finish(LIMIT_OR_CAN); return; }
     if (now>=until) { finish(LINK); return; }
@@ -169,7 +170,7 @@ static void service(void)
     trace[completed][2]=(int16_t)(signed_value(velocity(last),bus.vmax)*1000);
     trace[completed][3]=(int16_t)(signed_value(torque(last),bus.tmax)*1000);
     ++completed;
-    /* No measurable excursion by the end of the positive plateau. */
+    /* No measurable excursion by the end of the upward plateau. */
     if (completed==65 && worst_position<=4) { finish(PINNED); return; }
     if (completed>=N) finish(NORMAL);
 }

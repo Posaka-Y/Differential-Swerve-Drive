@@ -183,8 +183,36 @@ static void switch_failures(void)
     assert(d.home.phase == HOME_FAULT);
 }
 
+static void vertical_ramp(void)
+{
+    ArmHoming h={.phase=HOME_DONE};
+    h.cfg[HOME_Z].acceleration=.02f;
+    HomeEncoder e={.initialized=true,.stamp_us=1000};
+    float out=0;
+    const float low=-.157242f, high=.201508f;
+    for (int sign=-1;sign<=1;sign+=2) {
+        float top=sign>0 ? .010f : .005f;
+        float v=sign*top;
+        for (int mm=31;mm>=15;--mm) {
+            e.joint=sign>0 ? high-mm*.001f : low+mm*.001f;
+            assert(arm_z_ramp_velocity(&h,&e,1000,0,low,high,v,v,.004f,&out));
+            assert(fabsf(out-v*fminf(1,(mm-15)/15.f))<1e-6f);
+        }
+        e.joint=sign>0 ? high-.016f : low+.016f;
+        e.joint_speed=v;
+        if (sign>0) assert(!arm_z_ramp_velocity(&h,&e,1000,0,low,high,v,v,.004f,&out));
+        e.joint_speed=0;
+    }
+    assert(!arm_z_ramp_velocity(&h,&e,1000,8,low,high,0,.01f,.004f,&out));
+    assert(!arm_z_ramp_velocity(&h,&e,12000,0,low,high,0,.01f,.004f,&out));
+    h.phase=HOME_IDLE;
+    assert(!arm_z_ramp_velocity(&h,&e,1000,0,low,high,0,.01f,.004f,&out));
+    assert(out==0);
+}
+
 int main(void)
 {
+    vertical_ramp();
     encoder_vectors();
     switch_failures();
     run(false);
