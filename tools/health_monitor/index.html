@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robot Health Monitor — Differential Swerve Drive</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-2: #1c222b;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --ok: #2ea043;
+    --ok-bg: rgba(46, 160, 67, 0.16);
+    --warn: #d29922;
+    --warn-bg: rgba(210, 153, 34, 0.18);
+    --fault: #f85149;
+    --fault-bg: rgba(248, 81, 73, 0.20);
+    --info: #58a6ff;
+    --info-bg: rgba(88, 166, 255, 0.15);
+    --idle: #6e7681;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans JP", sans-serif;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+  /* Top bar */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    background: #11161d;
+    border-bottom: 1px solid var(--border);
+  }
+  .overall-badge {
+    font-weight: 800;
+    font-size: 14px;
+    letter-spacing: 0.06em;
+    padding: 5px 12px;
+    border-radius: 6px;
+    min-width: 96px;
+    text-align: center;
+  }
+  .overall-HEALTHY { background: var(--ok); color: #fff; }
+  .overall-WARN { background: var(--warn); color: #111; }
+  .overall-FAULT { background: var(--fault); color: #fff; animation: pulse 1.1s infinite; }
+  .overall-IDLE { background: var(--idle); color: #fff; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.65; } }
+
+  .title-block { display: flex; flex-direction: column; }
+  .title-main { font-weight: 700; font-size: 14px; }
+  .title-sub { color: var(--muted); font-size: 11px; }
+
+  .controls {
+    margin-left: auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  button, select {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 5px 9px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  button:hover, select:hover { border-color: var(--info); }
+  button.active { background: var(--info-bg); border-color: var(--info); color: #fff; }
+  button.danger.active { background: var(--fault-bg); border-color: var(--fault); color: #ffb3b0; }
+
+  .alert-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 14px;
+    background: #121720;
+    border-bottom: 1px solid var(--border);
+  }
+  .alert-strip.empty { display: none; }
+  .alert-chip {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .alert-chip.fault { background: var(--fault-bg); color: #ff8e88; border: 1px solid var(--fault); }
+  .alert-chip.warn { background: var(--warn-bg); color: #f0c25c; border: 1px solid var(--warn); }
+
+  /* Main layout */
+  .grid {
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-width: 1600px;
+    margin: 0 auto;
+  }
+  .row-2 { display: grid; grid-template-columns: 1.15fr 1fr; gap: 12px; }
+  .row-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  @media (max-width: 1020px) {
+    .row-2, .row-3 { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .card.level-fault { border-color: var(--fault); box-shadow: 0 0 0 1px rgba(248,81,73,0.35); }
+  .card.level-warn, .card.level-stale { border-color: var(--warn); }
+  .card.level-ok { border-color: #244f31; }
+
+  .card-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    border-bottom: 1px solid #242b35;
+    padding-bottom: 6px;
+  }
+  .card-title { font-weight: 700; font-size: 13px; letter-spacing: 0.02em; }
+  .pill {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    border: 1px solid transparent;
+  }
+  .pill-ok { background: var(--ok-bg); color: #56d364; border-color: rgba(46,160,67,0.4); }
+  .pill-warn { background: var(--warn-bg); color: #e3b341; border-color: rgba(210,153,34,0.4); }
+  .pill-fault { background: var(--fault-bg); color: #ff7b72; border-color: rgba(248,81,73,0.45); }
+  .pill-idle { background: #21262d; color: var(--muted); border-color: var(--border); }
+  .pill-info { background: var(--info-bg); color: #79c0ff; border-color: rgba(88,166,255,0.4); }
+
+  /* Battery & Power */
+  .batt-ports { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .subbox {
+    background: var(--panel-2);
+    border: 1px solid #28303b;
+    border-radius: 6px;
+    padding: 8px 10px;
+  }
+  .big-val { font-size: 20px; font-weight: 700; }
+  .big-unit { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 2px; }
+  .kv-row { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--muted); }
+  .kv-row strong { color: var(--text); font-weight: 600; }
+
+  .pct-bar-wrap {
+    height: 10px;
+    background: #21262d;
+    border-radius: 999px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .pct-bar-fill { height: 100%; width: 0%; transition: width 0.25s; background: var(--ok); }
+
+  /* Tables & chips */
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { padding: 4px 6px; border-bottom: 1px solid #242b35; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 600; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip {
+    font-size: 10.5px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: #21262d;
+    color: var(--muted);
+    border: 1px solid #30363d;
+  }
+  .chip.on { background: var(--ok-bg); color: #56d364; border-color: rgba(46,160,67,0.45); }
+  .chip.err { background: var(--fault-bg); color: #ff7b72; border-color: var(--fault); font-weight: 700; }
+  .chip.warn { background: var(--warn-bg); color: #e3b341; border-color: var(--warn); }
+
+  /* Current bars */
+  .cur-row { display: grid; grid-template-columns: 36px 1fr 98px; align-items: center; gap: 6px; font-size: 12px; }
+  .cur-track {
+    position: relative;
+    height: 10px;
+    background: #21262d;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .cur-mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #484f58; }
+  .cur-fill { position: absolute; top: 0; bottom: 0; background: var(--info); }
+
+  .metrics-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .metric {
+    background: var(--panel-2);
+    border-radius: 5px;
+    padding: 5px 8px;
+  }
+  .metric .lbl { font-size: 10.5px; color: var(--muted); }
+  .metric .val { font-size: 15px; font-weight: 700; }
+
+  canvas.spark {
+    width: 100%;
+    height: 78px;
+    background: #10151c;
+    border: 1px solid #242b35;
+    border-radius: 5px;
+    display: block;
+  }
+
+  .event-list {
+    max-height: 168px;
+    overflow-y: auto;
+    font-size: 11.5px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .ev-item {
+    display: grid;
+    grid-template-columns: 64px 86px 1fr;
+    gap: 6px;
+    padding: 3px 6px;
+    border-radius: 4px;
+    background: #121720;
+  }
+  .ev-item.error { background: rgba(248,81,73,0.12); color: #ffb3b0; }
+  .ev-item.warn { background: rgba(210,153,34,0.12); color: #f0c25c; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div id="overallBadge" class="overall-badge overall-IDLE">IDLE</div>
+  <div class="title-block">
+    <div class="title-main">Robot Health Monitor</div>
+    <div id="sourceInfo" class="title-sub mono">connecting...</div>
+  </div>
+  <div class="controls">
+    <button id="btnUsb" title="Central V2 USB へ自動接続">USB 自動</button>
+    <button id="btnDemo" title="オフライン表示確認用デモ波形">デモ</button>
+    <button id="btnFault" class="danger" style="display:none" title="デモ異常注入トグル">異常テスト</button>
+    <select id="logSelect" title="テスト中のライブログ追従・過去ログ再生">
+      <option value="">ログを選択...</option>
+    </select>
+    <button id="btnReplay" title="選択ログを先頭から再生">再生</button>
+    <button id="btnTail" title="選択ログをリアルタイム追従">追従</button>
+    <button id="btnResetPeak">ピーク初期化</button>
+    <button id="btnPause">一時停止</button>
+  </div>
+</div>
+<div id="alertStrip" class="alert-strip empty"></div>
+
+<div class="grid">
+  <!-- Row 1: Power/Battery & Central/CAN Health -->
+  <div class="row-2">
+    <div id="cardPower" class="card">
+      <div class="card-hdr">
+        <span class="card-title">電源・バッテリー (INA228 J511 / J512)</span>
+        <span id="battBadge" class="pill pill-idle">未受信</span>
+      </div>
+      <div class="batt-ports">
+        <div class="subbox" id="port0Box">
+          <div class="kv-row"><span>J511 (I2C3)</span><span id="p0Status" class="pill pill-idle">--</span></div>
+          <div class="mono" style="margin:4px 0">
+            <span id="p0Volt" class="big-val">--.-</span><span class="big-unit">V</span>
+            <span style="margin-left:10px" id="p0Cur" class="big-val">--.-</span><span class="big-unit">A</span>
+          </div>
+          <div class="kv-row mono"><span>電力 <strong id="p0Pow">-- W</strong></span><span>age <strong id="p0Age">-- ms</strong> / err <strong id="p0Err">0</strong></span></div>
+        </div>
+        <div class="subbox" id="port1Box">
+          <div class="kv-row"><span>J512 (I2C4)</span><span id="p1Status" class="pill pill-idle">--</span></div>
+          <div class="mono" style="margin:4px 0">
+            <span id="p1Volt" class="big-val">--.-</span><span class="big-unit">V</span>
+            <span style="margin-left:10px" id="p1Cur" class="big-val">--.-</span><span class="big-unit">A</span>
+          </div>
+          <div class="kv-row mono"><span>電力 <strong id="p1Pow">-- W</strong></span><span>age <strong id="p1Age">-- ms</strong> / err <strong id="p1Err">0</strong></span></div>
+        </div>
+      </div>
+      <div>
+        <div class="kv-row" style="margin-bottom:3px">
+          <span>バッテリー残量 (LED電圧換算)</span>
+          <strong id="battPctText" class="mono">-- %</strong>
+        </div>
+        <div class="pct-bar-wrap"><div id="battPctBar" class="pct-bar-fill"></div></div>
+      </div>
+      <canvas id="powerChart" class="spark" width="600" height="84"></canvas>
+    </div>
+
+    <div id="cardCan" class="card">
+      <div class="card-hdr">
+        <span class="card-title">CAN バス健全性・中央基板 V2</span>
+        <span id="canBadge" class="pill pill-idle">未受信</span>
+      </div>
+      <div class="chips" id="centralChips">
+        <span class="chip" id="chMotor">MOTOR_EN: --</span>
+        <span class="chip" id="chEstop">E-STOP: --</span>
+        <span class="chip" id="chCanReady">CAN: --</span>
+        <span class="chip" id="chUsbFault">USB_5V: --</span>
+        <span class="chip" id="chPsr">PSR: --</span>
+        <span class="chip" id="chRate">RX: -- Hz</span>
+      </div>
+      <div class="kv-row mono" style="padding:2px 2px">
+        <span>frames <strong id="cFrames">0</strong> / usb <strong id="cUsbFrames">0</strong></span>
+        <span>drop <strong id="cDrop">0</strong> / overrun <strong id="cOverrun">0</strong></span>
+        <span>LEC <strong id="cLec">--</strong> / DLEC <strong id="cDlec">--</strong></span>
+      </div>
+      <table>
+        <thead>
+          <tr><th>ノード</th><th>Hz</th><th>欠落</th><th>中央 TEC/REC</th><th>C620 TEC/REC</th><th>Bus-Off</th></tr>
+        </thead>
+        <tbody class="mono" id="canTableBody">
+          <tr><td>ID 1</td><td>--</td><td>0</td><td>-- / --</td><td>-- / --</td><td>--</td></tr>
+          <tr><td>ID 2</td><td>--</td><td>0</td><td>-- / --</td><td>-- / --</td><td>--</td></tr>
+          <tr><td>ID 3</td><td>--</td><td>0</td><td>-- / --</td><td>-- / --</td><td>--</td></tr>
+          <tr><td>F405 ODOM</td><td>--</td><td>0</td><td colspan="3">CRC/asm err: 0</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Row 2: 3 Drive Units -->
+  <div class="row-3" id="unitsRow"></div>
+
+  <!-- Row 3: ODOM/IMU & Event Log -->
+  <div class="row-2">
+    <div id="cardOdom" class="card">
+      <div class="card-hdr">
+        <span class="card-title">F405 オドメトリ・IMU (ID 4)</span>
+        <span id="odomBadge" class="pill pill-idle">未受信</span>
+      </div>
+      <div class="metrics-2 mono">
+        <div class="metric"><div class="lbl">位置 X / Y (mm)</div><div class="val" id="oXY">-- / --</div></div>
+        <div class="metric"><div class="lbl">Yaw (°) / 角速度 (°/s)</div><div class="val" id="oYaw">-- / --</div></div>
+        <div class="metric"><div class="lbl">速度 Vx / Vy (m/s)</div><div class="val" id="oVel">-- / --</div></div>
+        <div class="metric"><div class="lbl">カウント J4 / J5 / J6</div><div class="val" id="oCounts">--</div></div>
+      </div>
+      <div class="kv-row mono">
+        <span>rate <strong id="oHz">-- Hz</strong> (age <strong id="oAge">-- ms</strong>)</span>
+        <span>IMU温度 <strong id="oTemp">-- °C</strong></span>
+        <span>health err <strong id="oErr">0</strong> / drop <strong id="oDrop">0</strong></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <span class="card-title">イベント・異常履歴</span>
+        <span id="uptimeInfo" class="mono" style="color:var(--muted);font-size:11px">uptime 0.0s</span>
+      </div>
+      <div id="eventList" class="event-list mono"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let paused = false;
+let faultDemo = false;
+
+function buildUnitCards() {
+  const row = $("unitsRow");
+  row.innerHTML = [1, 2, 3].map(uid => `
+    <div class="card" id="unitCard${uid}">
+      <div class="card-hdr">
+        <span class="card-title">駆動ユニット ID ${uid}</span>
+        <span id="u${uid}Badge" class="pill pill-idle">待機</span>
+      </div>
+      <div class="chips" id="u${uid}Flags"></div>
+      <div class="metrics-2 mono">
+        <div class="metric"><div class="lbl">バス電圧 / 最高温度</div><div class="val" id="u${uid}VoltTemp">-- V / -- °C</div></div>
+        <div class="metric"><div class="lbl">舵角 / 車輪速度</div><div class="val" id="u${uid}SteerWheel">-- ° / -- rpm</div></div>
+      </div>
+      <div class="mono" style="display:flex;flex-direction:column;gap:5px">
+        <div class="cur-row">
+          <span>M1</span>
+          <div class="cur-track"><div class="cur-mid"></div><div id="u${uid}M1Bar" class="cur-fill"></div></div>
+          <span id="u${uid}M1Text" style="text-align:right">-- A</span>
+        </div>
+        <div class="cur-row">
+          <span>M2</span>
+          <div class="cur-track"><div class="cur-mid"></div><div id="u${uid}M2Bar" class="cur-fill"></div></div>
+          <span id="u${uid}M2Text" style="text-align:right">-- A</span>
+        </div>
+      </div>
+      <div class="kv-row mono">
+        <span>Peak <strong id="u${uid}Peak">0.0 A</strong></span>
+        <span>age AMT/M1/M2 <strong id="u${uid}Ages">--</strong></span>
+        <span>周期 <strong id="u${uid}Period">-- µs</strong></span>
+      </div>
+    </div>
+  `).join("");
+}
+
+function fmt(v, digits=1, fallback="--") {
+  return (v === null || v === undefined || Number.isNaN(v)) ? fallback : Number(v).toFixed(digits);
+}
+
+function setCurrentBar(el, amps) {
+  if (amps === null || amps === undefined) { el.style.width = "0%"; return; }
+  const pct = Math.min(50, (Math.abs(amps) / 20.0) * 50);
+  if (amps >= 0) {
+    el.style.left = "50%";
+    el.style.width = pct + "%";
+  } else {
+    el.style.left = (50 - pct) + "%";
+    el.style.width = pct + "%";
+  }
+  el.style.background = Math.abs(amps) >= 14 ? "#f85149" : Math.abs(amps) >= 9 ? "#d29922" : "#58a6ff";
+}
+
+function drawPowerChart(history) {
+  const cv = $("powerChart");
+  const ctx = cv.getContext("2d");
+  const w = cv.width, h = cv.height;
+  ctx.clearRect(0, 0, w, h);
+  if (!history || history.length < 2) {
+    ctx.fillStyle = "#6e7681";
+    ctx.font = "12px monospace";
+    ctx.fillText("電圧(緑)・電流(青) 履歴待機中...", 12, h / 2 + 4);
+    return;
+  }
+  // Grid
+  ctx.strokeStyle = "#21262d";
+  ctx.lineWidth = 1;
+  for (let y of [h * 0.25, h * 0.5, h * 0.75]) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+  const n = history.length;
+  const plot = (getter, minV, maxV, color) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    let started = false;
+    for (let i = 0; i < n; i++) {
+      const val = getter(history[i]);
+      if (val === null || val === undefined) { started = false; continue; }
+      const x = (i / Math.max(1, n - 1)) * (w - 8) + 4;
+      const norm = Math.max(0, Math.min(1, (val - minV) / (maxV - minV)));
+      const y = h - 6 - norm * (h - 14);
+      if (!started) { ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
+    }
+    ctx.stroke();
+  };
+  // Voltage: 20V..26V (green), Total Current: 0..40A (blue)
+  plot(p => p.v1 ?? p.v2, 20, 26, "#3fb950");
+  plot(p => {
+    const a = (p.i1 ?? 0) + (p.i2 ?? 0);
+    return (p.i1 !== null || p.i2 !== null) ? a : ((p.u1_a ?? 0) + (p.u2_a ?? 0) + (p.u3_a ?? 0));
+  }, 0, 40, "#58a6ff");
+
+  ctx.fillStyle = "#8b949e";
+  ctx.font = "11px monospace";
+  ctx.fillText("緑: 電圧 (20-26V)  青: 合計電流 (0-40A)", 8, 13);
+}
+
+function render(data) {
+  // Top bar
+  const badge = $("overallBadge");
+  badge.textContent = data.overall;
+  badge.className = "overall-badge overall-" + data.overall;
+  $("sourceInfo").textContent = `[${data.mode.toUpperCase()}] ${data.source_label} — ${data.connection_state}` +
+    (data.connection_detail ? ` (${data.connection_detail})` : "");
+  $("uptimeInfo").textContent = `uptime ${fmt(data.uptime_s, 1)}s`;
+
+  $("btnUsb").classList.toggle("active", data.mode === "usb");
+  $("btnDemo").classList.toggle("active", data.mode === "demo");
+  $("btnFault").style.display = data.mode === "demo" ? "inline-block" : "none";
+
+  // Alerts
+  const strip = $("alertStrip");
+  if (data.alerts && data.alerts.length) {
+    strip.className = "alert-strip";
+    strip.innerHTML = data.alerts.map(a =>
+      `<span class="alert-chip ${a.level}">${a.text}</span>`
+    ).join("");
+  } else {
+    strip.className = "alert-strip empty";
+    strip.innerHTML = "";
+  }
+
+  // Battery
+  const b = data.battery;
+  const bBadge = $("battBadge");
+  const currentPct = b.fresh ? b.led_voltage_pct : null;
+  const pct = currentPct ?? b.last_valid_pct;
+  const pctHeld = currentPct == null && pct != null;
+  if (!b.fresh) {
+    bBadge.className = "pill pill-idle"; bBadge.textContent = pctHeld ? "受信途絶・保持中" : "未受信";
+  } else if (b.voltage_warning === "critical") {
+    bBadge.className = "pill pill-fault"; bBadge.textContent = "CRITICAL";
+  } else if (b.voltage_warning === "low") {
+    bBadge.className = "pill pill-warn"; bBadge.textContent = "LOW VOLTAGE";
+  } else if (currentPct == null) {
+    bBadge.className = "pill pill-warn"; bBadge.textContent = pctHeld ? "残量保持中" : "残量未取得";
+  } else {
+    bBadge.className = "pill pill-ok"; bBadge.textContent = "NORMAL";
+  }
+  [0, 1].forEach(idx => {
+    const p = b.ports.find(port => port.port === ["J511", "J512"][idx]);
+    const readings = b.fresh && p?.valid ? p : p?.held;
+    $(`p${idx}Volt`).textContent = readings?.voltage_v != null ? fmt(readings.voltage_v, 2) : "--.-";
+    $(`p${idx}Cur`).textContent = readings?.current_a != null ? fmt(readings.current_a, 2) : "--.-";
+    $(`p${idx}Pow`).textContent = readings?.power_w != null ? fmt(readings.power_w, 1) + " W" : "-- W";
+    $(`p${idx}Age`).textContent = p && p.age_ms !== null ? p.age_ms + " ms" : "-- ms";
+    $(`p${idx}Err`).textContent = p ? p.errors : "0";
+    const st = $(`p${idx}Status`);
+    if (!p) { st.className = "pill pill-idle"; st.textContent = "--"; }
+    else if (!b.fresh) { st.className = "pill pill-idle"; st.textContent = readings ? "保持中" : "受信途絶"; }
+    else if (p.valid) { st.className = "pill pill-ok"; st.textContent = "OK"; }
+    else { st.className = "pill pill-warn"; st.textContent = (p.status || "ERR") + (readings ? "・保持中" : ""); }
+  });
+  $("battPctText").textContent = pct == null ? "-- %" : `${pct} %${pctHeld ? " (保持)" : ""}`;
+  const bar = $("battPctBar");
+  bar.style.width = (pct ?? 0) + "%";
+  bar.style.background = b.voltage_warning === "critical" ? "var(--fault)" :
+                         b.voltage_warning === "low" || pctHeld ? "var(--warn)" : "var(--ok)";
+  drawPowerChart(data.history);
+
+  // Central & CAN
+  const c = data.central;
+  const cBadge = $("canBadge");
+  if (!c.fresh) {
+    cBadge.className = "pill pill-idle"; cBadge.textContent = "未受信";
+  } else if (c.psr.bo || c.estop_n === 1) {
+    cBadge.className = "pill pill-fault"; cBadge.textContent = c.estop_n === 1 ? "ESTOP" : "BUS-OFF";
+  } else if (c.psr.ep || c.psr.ew || c.dropped > 0) {
+    cBadge.className = "pill pill-warn"; cBadge.textContent = "WARNING";
+  } else {
+    cBadge.className = "pill pill-ok"; cBadge.textContent = "OK";
+  }
+  const setChip = (id, text, cls) => { const e = $(id); e.textContent = text; e.className = "chip " + cls; };
+  setChip("chMotor", `MOTOR_EN: ${c.motor_en === 1 ? "ON" : c.motor_en === 0 ? "OFF" : "--"}`, c.motor_en === 1 ? "on" : "");
+  setChip("chEstop", `E-STOP: ${c.estop_n === 0 ? "解除" : c.estop_n === 1 ? "作動" : "--"}`, c.estop_n === 1 ? "err" : c.estop_n === 0 ? "on" : "");
+  setChip("chCanReady", `CAN: ${c.can_ready === true ? "READY" : c.can_ready === false ? "NG" : "--"}`, c.can_ready ? "on" : "");
+  setChip("chUsbFault", `USB_5V: ${c.usb_fault_n === 1 ? "OK" : c.usb_fault_n === 0 ? "FAULT" : "--"}`, c.usb_fault_n === 0 ? "err" : c.usb_fault_n === 1 ? "on" : "");
+  setChip("chPsr", `PSR: ${c.psr.state}`, c.psr.bo ? "err" : (c.psr.ep || c.psr.ew) ? "warn" : c.fresh ? "on" : "");
+  setChip("chRate", `RX: ${fmt(c.rx_hz, 0)} Hz`, c.rx_hz > 0 ? "on" : "");
+
+  $("cFrames").textContent = c.frames ?? 0;
+  $("cUsbFrames").textContent = c.usb_frames ?? 0;
+  $("cDrop").textContent = c.dropped ?? 0;
+  $("cOverrun").textContent = c.overrun_events ?? 0;
+  $("cLec").textContent = c.psr.lec;
+  $("cDlec").textContent = c.psr.dlec;
+
+  // CAN table + Drive unit cards
+  const o = data.odom;
+  const rows = [];
+  for (const u of data.units) {
+    const uid = u.unit_id;
+    const h = u.health;
+    rows.push(`<tr>
+      <td>ID ${uid}</td>
+      <td>${fmt(u.state_hz, 0)}</td>
+      <td style="color:${u.state_gaps > 0 ? '#e3b341' : 'inherit'}">${u.state_gaps}</td>
+      <td>${h ? `${h.central_tec} / ${h.central_rec}` : '-- / --'}</td>
+      <td>${h ? `${h.c620_tec} / ${h.c620_rec}` : '-- / --'}</td>
+      <td style="color:${h && (h.central_busoff || h.c620_busoff) ? '#ff7b72' : 'inherit'}">${h ? `${h.central_busoff} / ${h.c620_busoff}` : '--'}</td>
+    </tr>`);
+
+    const card = $(`unitCard${uid}`);
+    card.className = "card level-" + u.level;
+    const ub = $(`u${uid}Badge`);
+    const pillMap = { ok: ["pill-ok", `OK ${fmt(u.state_hz,0)}Hz`], warn: ["pill-warn", "WARN"], fault: ["pill-fault", "FAULT"], stale: ["pill-warn", `STALE ${u.state_age_ms}ms`], idle: ["pill-idle", "待機"] };
+    const [pCls, pTxt] = pillMap[u.level] || ["pill-idle", u.level];
+    ub.className = "pill " + pCls;
+    ub.textContent = pTxt;
+
+    const flagsEl = $(`u${uid}Flags`);
+    const chips = [];
+    if (u.state) {
+      for (const s of ["OUTPUT_PERMITTED", "AMT_OK", "M1_FB_OK", "M2_FB_OK", "CALIBRATED"]) {
+        const has = (u.state.status_list || []).includes(s);
+        chips.push(`<span class="chip ${has ? 'on' : ''}">${s.replace('_OK','').replace('OUTPUT_','')}</span>`);
+      }
+      for (const e of (u.state.error_list || [])) {
+        chips.push(`<span class="chip err">${e}</span>`);
+      }
+    } else {
+      chips.push(`<span class="chip">STATE未受信</span>`);
+    }
+    flagsEl.innerHTML = chips.join("");
+
+    const dg = u.diag;
+    const st = u.state;
+    const tempStr = dg && dg.temp_c !== null ? `${dg.temp_c} °C` : "-- °C";
+    const voltStr = dg && dg.bus_voltage_v !== null ? `${fmt(dg.bus_voltage_v, 2)} V` : "-- V";
+    $(`u${uid}VoltTemp`).innerHTML = `${voltStr} / <span style="color:${dg && dg.temp_c >= 75 ? '#ff7b72' : dg && dg.temp_c >= 60 ? '#e3b341' : 'inherit'}">${tempStr}</span>`;
+    $(`u${uid}SteerWheel`).textContent = `${st ? fmt(st.steer_deg, 1) : '--'} ° / ${st ? fmt(st.wheel_rpm, 0) : '--'} rpm`;
+
+    const m1a = dg ? dg.m1_current_a : null;
+    const m2a = dg ? dg.m2_current_a : null;
+    setCurrentBar($(`u${uid}M1Bar`), m1a);
+    setCurrentBar($(`u${uid}M2Bar`), m2a);
+    $(`u${uid}M1Text`).textContent = m1a !== null ? `${fmt(m1a, 2)} A` : "-- A";
+    $(`u${uid}M2Text`).textContent = m2a !== null ? `${fmt(m2a, 2)} A` : "-- A";
+    $(`u${uid}Peak`).textContent = `${fmt(u.peak_current_a, 2)} A`;
+    $(`u${uid}Ages`).textContent = dg ? `${fmt(dg.amt_age_ms,1)}/${fmt(dg.m1_age_ms,1)}/${fmt(dg.m2_age_ms,1)}ms` : "--";
+    $(`u${uid}Period`).textContent = dg && dg.period_us !== null ? `${dg.period_us} µs` : "-- µs";
+  }
+  const odomGaps = Object.values(o.gaps || {}).reduce((a, b) => a + b, 0);
+  const odomErrs = Object.values(o.errors || {}).reduce((a, b) => a + b, 0);
+  rows.push(`<tr>
+    <td>F405 ODOM</td><td>${fmt(o.hz, 0)}</td><td>${odomGaps}</td>
+    <td colspan="3">CRC/asm err: ${odomErrs}</td>
+  </tr>`);
+  $("canTableBody").innerHTML = rows.join("");
+
+  // ODOM card
+  const ob = $("odomBadge");
+  if (o.fresh) { ob.className = "pill pill-ok"; ob.textContent = `OK ${fmt(o.hz, 0)}Hz`; }
+  else if (o.age_ms !== null) { ob.className = "pill pill-warn"; ob.textContent = `STALE ${o.age_ms}ms`; }
+  else { ob.className = "pill pill-idle"; ob.textContent = "未受信"; }
+  const pose = o.pose;
+  $("oXY").textContent = pose ? `${fmt(pose.x_mm, 1)} / ${fmt(pose.y_mm, 1)}` : "-- / --";
+  $("oYaw").textContent = pose ? `${fmt(pose.yaw_deg, 2)}° / ${fmt(pose.yaw_degps, 1)}` : "-- / --";
+  $("oVel").textContent = pose ? `${fmt(pose.vx_mps, 3)} / ${fmt(pose.vy_mps, 3)}` : "-- / --";
+  $("oCounts").textContent = o.counts ? o.counts.counts.join(" / ") : "--";
+  $("oHz").textContent = `${fmt(o.hz, 1)} Hz`;
+  $("oAge").textContent = o.age_ms !== null ? `${o.age_ms} ms` : "-- ms";
+  $("oTemp").textContent = o.imu ? `${fmt(o.imu.temperature_c, 1)} °C` : (o.health && o.health.temperature_c !== null ? `${fmt(o.health.temperature_c, 1)} °C` : "-- °C");
+  $("oErr").textContent = o.health ? o.health.errors : "0";
+  $("oDrop").textContent = o.health ? o.health.dropped : "0";
+
+  // Events
+  $("eventList").innerHTML = (data.events || []).map(ev =>
+    `<div class="ev-item ${ev.level}"><span>${ev.ts}</span><span>[${ev.category}]</span><span>${ev.message}</span></div>`
+  ).join("");
+}
+
+async function postJson(url, body={}) {
+  await fetch(url, { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body) });
+}
+
+async function refreshDiscovery() {
+  try {
+    const res = await fetch("/api/sources");
+    const info = await res.json();
+    const sel = $("logSelect");
+    const cur = sel.value;
+    sel.innerHTML = `<option value="">ログを選択 (${info.logs.length}件)...</option>` +
+      info.logs.map(l => `<option value="${l.path}">${l.mtime} | ${l.label} (${l.size_kb}KB)</option>`).join("");
+    if (cur) sel.value = cur;
+  } catch (e) {}
+}
+
+async function poll() {
+  if (!paused) {
+    try {
+      const res = await fetch("/api/state");
+      if (res.ok) render(await res.json());
+    } catch (e) {
+      $("sourceInfo").textContent = "サーバー通信エラー (再試行中...)";
+    }
+  }
+  setTimeout(poll, 200);
+}
+
+buildUnitCards();
+refreshDiscovery();
+setInterval(refreshDiscovery, 10000);
+
+$("btnUsb").onclick = () => postJson("/api/source", { mode: "usb" });
+$("btnDemo").onclick = () => { faultDemo = false; $("btnFault").classList.remove("active"); postJson("/api/source", { mode: "demo" }); };
+$("btnFault").onclick = () => { faultDemo = !faultDemo; $("btnFault").classList.toggle("active", faultDemo); postJson("/api/demo-fault", { enabled: faultDemo }); };
+$("btnReplay").onclick = () => { const p = $("logSelect").value; if (p) postJson("/api/source", { mode: "log", path: p, replay: true }); };
+$("btnTail").onclick = () => { const p = $("logSelect").value; if (p) postJson("/api/source", { mode: "log", path: p, replay: false }); };
+$("btnResetPeak").onclick = () => postJson("/api/reset-peaks");
+$("btnPause").onclick = () => { paused = !paused; $("btnPause").classList.toggle("active", paused); $("btnPause").textContent = paused ? "再開" : "一時停止"; };
+
+poll();
+</script>
+</body>
+</html>
