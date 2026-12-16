@@ -33,6 +33,7 @@ class Actuators:
         self.kp = np.array([spec["position_gain"] for spec in data])
         self.kv = np.array([spec["velocity_gain"] for spec in data])
         self.drag = np.array([spec["viscous_drag"] for spec in data], dtype=float)
+        self.armature = np.array([float(spec.get("armature", 0.0)) for spec in data], dtype=float)
         self.coulomb_friction = np.array([float(spec.get("coulomb_friction_n", 0.0)) for spec in data])
         self.static_friction = np.array([
             float(spec.get("static_friction_n", spec.get("coulomb_friction_n", 0.0))) for spec in data
@@ -40,12 +41,12 @@ class Actuators:
         self.stiction_velocity = np.array([float(spec.get("stiction_velocity_m_s", 0.005)) for spec in data])
         self.upper_end_drag = [spec.get("upper_end_drag") for spec in data]
         if (not np.isfinite([self.travel, self.efficiency, self.rated, self.noload,
-                             self.torque, self.kp, self.kv, self.drag,
+                             self.torque, self.kp, self.kv, self.drag, self.armature,
                              self.coulomb_friction, self.static_friction, self.stiction_velocity]).all()
                 or np.any(self.travel <= 0) or np.any(self.efficiency <= 0) or np.any(self.efficiency > 1)
                 or np.any(self.rated <= 0) or np.any(self.noload <= self.rated)
                 or np.any(self.torque <= 0) or np.any(self.kp <= 0) or np.any(self.kv <= 0)
-                or np.any(self.drag < 0) or np.any(self.coulomb_friction < 0)
+                or np.any(self.drag < 0) or np.any(self.armature < 0) or np.any(self.coulomb_friction < 0)
                 or np.any(self.static_friction < self.coulomb_friction)
                 or np.any(self.stiction_velocity <= 0)):
             raise ValueError("Invalid motor or transmission parameters")
@@ -113,7 +114,7 @@ class Actuators:
 
 
 @contextmanager
-def mounted_view(usd, body):
+def mounted_view(usd, body, armature=None):
     import omni.physics.tensors
     from omni.physx import get_physx_simulation_interface
     from pxr import Gf, PhysxSchema, Sdf, Usd, UsdGeom, UsdPhysics, UsdUtils
@@ -129,11 +130,13 @@ def mounted_view(usd, body):
     robot.GetPrim().GetReferences().AddReference(str(usd))
     root, *_ = prepare_robot(stage, robot.GetPrim())
     joints = {p.GetName(): p for p in Usd.PrimRange(robot.GetPrim()) if p.IsA(UsdPhysics.Joint)}
-    for name in JOINT_NAMES:
+    for idx, name in enumerate(JOINT_NAMES):
         drive = UsdPhysics.DriveAPI.Get(joints[name], "angular" if name == "link" else "linear")
         drive.CreateStiffnessAttr(0)
         drive.CreateDampingAttr(0)
         drive.CreateMaxForceAttr(0)
+        if armature is not None and float(armature[idx]) > 0.0:
+            PhysxSchema.PhysxJointAPI.Apply(joints[name]).CreateArmatureAttr(float(armature[idx]))
     apply_joint_limits(joints, body)
     mount = UsdPhysics.FixedJoint.Define(stage, "/World/Robot/BaseMount")
     mount.CreateBody0Rel().SetTargets([root.GetPath()])
@@ -171,7 +174,7 @@ def run(usd, body, model, start, targets, clearance):
 
     _, decisions = guarded_motion(body, start, targets, clearance)
     frames, samples = [], []
-    with mounted_view(usd, body) as (view, engine):
+    with mounted_view(usd, body, model.armature) as (view, engine):
         indices = [view.shared_metatype.dof_names.index(name) for name in (*JOINT_NAMES, "gripper_link")]
         driven = indices[:3]
         ids = np.array([0], dtype=np.int32)

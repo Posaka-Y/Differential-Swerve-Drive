@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>上半身 Z・R 実機モデル同定比較 (2026-12-16)</title>
+<style>
+body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; margin: 20px; max-width: 960px; }
+h1 { font-size: 20px; margin: 0 0 8px; }
+p { color: #94a3b8; font-size: 13px; margin: 0 0 16px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.card { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 10px 14px; }
+.card .lbl { font-size: 12px; color: #94a3b8; }
+.card .val { font-size: 18px; font-weight: 700; color: #38bdf8; margin-top: 2px; }
+.card .sub { font-size: 12px; color: #34d399; margin-top: 2px; }
+.box { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 12px; margin-bottom: 14px; }
+canvas { width: 100%; height: 220px; display: block; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+th, td { border-bottom: 1px solid #334155; padding: 6px 8px; text-align: right; }
+th:first-child, td:first-child { text-align: left; }
+th { color: #94a3b8; }
+</style></head><body>
+<h1>上半身 Z・R 軸 実機モデル同定・オープンループ再現比較（2026-12-16）</h1>
+<p>実機で計測した実トルク / 実電流をそのまま物理モデルへ入力（1.2〜1.5 秒窓のオープンループ積分）し、旧シム vs 摩擦のみ vs 同定モデル（ロータ反射慣性 armature 込み）を比較。</p>
+
+<div class="grid">
+  <div class="card"><div class="lbl">Z軸 速度 RMSE（64窓）</div><div class="val">48.0 mm/s</div><div class="sub">旧シム 681.3 → -93.0%</div></div>
+  <div class="card"><div class="lbl">Z軸 位置 RMSE（64窓）</div><div class="val">14.5 mm</div><div class="sub">旧シム 146.0 → -90.1%</div></div>
+  <div class="card"><div class="lbl">R軸 速度 RMSE（55窓）</div><div class="val">57.4 mm/s</div><div class="sub">旧シム 454.3 → -87.4%</div></div>
+  <div class="card"><div class="lbl">R軸 位置 RMSE（55窓）</div><div class="val">27.2 mm</div><div class="sub">旧シム 107.4 → -74.7%</div></div>
+</div>
+
+<div class="box"><canvas id="cz" width="880" height="220"></canvas></div>
+<div class="box"><canvas id="cr" width="880" height="220"></canvas></div>
+
+<div class="box">
+  <table>
+    <thead><tr><th>軸 / モデル</th><th>armature (kg)</th><th>粘性 (N·s/m)</th><th>動/静摩擦 (N)</th><th>速度 RMSE (mm/s)</th><th>位置 RMSE (mm)</th></tr></thead>
+    <tbody>
+      <tr><td>Z 旧シム</td><td>0.0</td><td>6.0</td><td>0 / 0</td><td>681.3</td><td>146.0</td></tr>
+      <tr><td>Z 摩擦のみ</td><td>0.0</td><td>95.0</td><td>15.5 / 28.0</td><td>114.4</td><td>29.0</td></tr>
+      <tr><td><b>Z 同定済み</b></td><td><b>19.5</b></td><td><b>98.0</b></td><td><b>15.5 / 28.0</b></td><td><b>48.0</b></td><td><b>14.5</b></td></tr>
+      <tr><td>R 旧シム</td><td>0.0</td><td>4.0</td><td>0 / 0</td><td>454.3</td><td>107.4</td></tr>
+      <tr><td>R 摩擦のみ</td><td>0.0</td><td>5.0</td><td>3.8 / 5.0</td><td>276.6</td><td>85.5</td></tr>
+      <tr><td><b>R 同定済み</b></td><td><b>5.5</b></td><td><b>3.0</b></td><td><b>3.5 / 5.0</b></td><td><b>57.4</b></td><td><b>27.2</b></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<script>
+const zt = [0.0, 0.099, 0.2, 0.299, 0.4, 0.499, 0.601, 0.701, 0.802, 0.903, 1.001, 1.103, 1.201, 1.302, 1.403, 1.505, 1.602, 1.703];
+const zv_real = [254.5, 350.0, 354.5, 357.4, 361.9, 364.9, 363.4, 258.9, 41.0, 0.7, -67.9, -284.3, -296.2, -90.3, 45.5, 96.3, 235.1, 348.5];
+const zv_old = [254.5, 3609.6, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -744.8, -1380.5, -738.0, 0.0, 0.0, 0.0, 2117.5, 1808.0, 0.0, 0.0];
+const zv_new = [254.5, 423.0, 376.4, 331.0, 338.5, 348.3, 336.5, 363.2, 104.8, -2.0, 0.6, -187.8, -403.7, -234.5, 56.7, 0.4, 101.5, 316.3];
+
+const rt = [0.0, 0.101, 0.202, 0.302, 0.401, 0.502, 0.601, 0.7, 0.801, 0.902, 1.003, 1.104, 1.206, 1.303, 1.404];
+const rv_real = [208.8, 355.7, 407.0, 426.1, 416.1, 387.9, 348.0, 301.8, 250.0, 201.9, 153.4, 107.0, 41.8, 9.2, 0.0];
+const rv_old = [208.8, 1077.3, 1460.6, 1416.4, 0.0, 0.0, -61.3, -317.5, -23.7, -77.9, 36.6, 80.9, 234.6, 0.0, 0.0];
+const rv_new = [208.8, 322.1, 393.2, 404.7, 411.2, 356.4, 277.1, 162.0, 136.1, 65.6, 25.5, 0.3, 0.9, 0.5, 1.0];
+
+function plot(id, title, ts, series, yMin, yMax) {
+  const cv = document.getElementById(id), ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height, pad = {l:54, r:16, t:26, b:26};
+  const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+  const tMax = ts[ts.length - 1] || 1;
+  ctx.fillStyle = '#e2e8f0'; ctx.font = '13px sans-serif';
+  ctx.fillText(title, pad.l, 17);
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = pad.t + ph * i / 4;
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
+    ctx.fillStyle = '#94a3b8'; ctx.font = '11px sans-serif';
+    ctx.fillText((yMax - (yMax - yMin) * i / 4).toFixed(0), 6, y + 4);
+  }
+  let lx = W - 290;
+  for (const s of series) {
+    ctx.strokeStyle = s.color; ctx.lineWidth = s.w || 2;
+    ctx.setLineDash(s.dash || []);
+    ctx.beginPath();
+    s.data.forEach((v, i) => {
+      const x = pad.l + pw * (ts[i] / tMax);
+      const y = pad.t + ph * (1 - (Math.max(yMin, Math.min(yMax, v)) - yMin) / (yMax - yMin));
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = s.color; ctx.fillRect(lx, 7, 10, 10);
+    ctx.fillStyle = '#cbd5e1'; ctx.fillText(s.name, lx + 14, 16);
+    lx += 96;
+  }
+}
+plot('cz', 'Z軸 オープンループ速度再現 [mm/s]（360 mm/s 実機トルク入力）', zt, [
+  {name: '実機', data: zv_real, color: '#38bdf8', w: 2.5},
+  {name: '同定シム', data: zv_new, color: '#34d399', w: 2.2},
+  {name: '旧シム', data: zv_old, color: '#f87171', w: 1.5, dash: [5,4]},
+], -450, 450);
+plot('cr', 'R軸 オープンループ速度再現 [mm/s]（500 mm/s 実機電流入力）', rt, [
+  {name: '実機', data: rv_real, color: '#38bdf8', w: 2.5},
+  {name: '同定シム', data: rv_new, color: '#34d399', w: 2.2},
+  {name: '旧シム', data: rv_old, color: '#f87171', w: 1.5, dash: [5,4]},
+], -550, 550);
+</script></body></html>

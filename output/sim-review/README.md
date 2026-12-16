@@ -4,6 +4,7 @@
 
 | 資料 | 内容 |
 |---|---|
+| [12/16 上半身Z・Rの実機モデル同定](upper-zr-id-20261216/README.md) | 汎用Z駆動 `d7b26c80`（60〜440 mm/s, 64窓）と汎用R駆動 `1b92d742`（150〜500 mm/s, 55窓）でロータ反射慣性 `armature`・Stribeck摩擦・端負荷増を同定。[実機vsシム波形比較](upper-zr-id-20261216/comparison.html)（Z速度RMSE `-93%`, R速度RMSE `-87%`）。 |
 | [12/15 アームを最後まで引き低く固定した場合](upper-transfer-20261215/low-pose.md) | 駆動 cbc11e52、無積載で1.7 / 2.0 m/sの既存96走を再採点。T181の[向き別の帰着差](upper-transfer-20261215/low-pose.html)を追加96走で確認。 |
 | [12/15 上半身を収納固定した8の字](upper-transfer-20261215/README.md) | 駆動 cbc11e52、収納2姿勢、無積載、1.7 / 2.0 m/s、4設定で192走。[姿勢別の成否](upper-transfer-20261215/comparison.html)と帰着差。実機未検証。 |
 | [12/15 夜間の2 m/s制御比較](nightly/2026-12-15/README.md) | 駆動 cbc11e52、通常・鏡像、外乱78条件、4反復。[成否の比較](nightly/2026-12-15/comparison.html)と整定時の位置差を再集計。 |
