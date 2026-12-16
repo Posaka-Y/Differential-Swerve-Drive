@@ -124,6 +124,9 @@ void test_reset(void)
     frozen_torque=confirmed_ticks=motion_at=samples=0;
     test_vmax=200;
     lift=(ZLift){0};
+    memset(stage_samples,0,sizeof(stage_samples));
+    memset(stage_peak,0,sizeof(stage_peak));
+    memset(stage_torque_peak,0,sizeof(stage_torque_peak));
     lift_trial=false;
     height_mm=speed_mm_s=0;
     clock_us=0;
@@ -188,7 +191,7 @@ int main(int argc,char **argv)
     if (test>=26 && test<30) assert(timeout_writes==1 && bus.timeout==500);
     if (test==28) test_timeout=0;
     if (test==2) send_cmd("ZOFF",1,0);
-    send_cmd("ZARM",2,test>=35 ? 3 : test>=30 ? 2 : 1);
+    send_cmd("ZARM",2,test>=40 ? 4 : test>=35 ? 3 : test>=30 ? 2 : 1);
     if (test==2) { assert(state==ABORTED && !enables); return 0; }
     if (test==28) { assert(state==REJECTED && !enables && timeout_writes==1); return 0; }
     assert(state==ARMED && challenge);
@@ -213,16 +216,20 @@ int main(int argc,char **argv)
     case 37:
     case 38:
     case 39:
+    case 40:
+    case 41:
         jam=test==36;
         wrong_way=test==37;
         for (unsigned i=0;i<LIFT_TICKS && state==ACTIVE;++i) {
             clock_us=next_tick;
             if (i%8==0 && !(test==38 && i>400)) send_cmd("ZKEY",key,seq+1);
-            if (test==39 && i==400) upper.raw_high=8;
+            if ((test==39 && i==400) || (test==41 && lift.stage==1)) upper.raw_high=8;
             service();
         }
         assert(stops==1 && peak_lift_mnm<=850);
-        if (test==35) {
+        if (test==40) assert(stage_samples[0] && stage_samples[1] && stage_samples[2]);
+        if (test==41) assert(stage_samples[0] && !stage_samples[2]);
+        if (test==35 || test==40) {
             assert(state==DONE && reason==NORMAL && lift.travel.up_counts>32768);
             assert(fabsf(z_travel_mm(&lift.travel)-10)<.1f);
         } else {
@@ -305,7 +312,7 @@ int main(int argc,char **argv)
     }
     unsigned terminal=state, count=samples;
     upper.raw_high=upper.uplink_failed=0; bad_input=false;
-    send_cmd("ZKEY",key,seq+1); send_cmd("ZPRE",1,0); send_cmd("ZARM",2,test>=35 ? 3 : test>=30 ? 2 : 1);
+    send_cmd("ZKEY",key,seq+1); send_cmd("ZPRE",1,0); send_cmd("ZARM",2,test>=40 ? 4 : test>=35 ? 3 : test>=30 ? 2 : 1);
     send_cmd("ZGO!",2,key); service();
     assert(state==terminal && enables==1 && samples==count && stops==1);
     return 0;

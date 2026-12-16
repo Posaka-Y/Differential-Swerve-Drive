@@ -7,12 +7,12 @@ from drive_can_update import REQUEST
 from upper_can_update import token
 from upper_servo import wait_press
 
-TAG = 0xad4fe1fc
+TAG = 0xfe1d2876
 IDLE, READY, ARMED, ACTIVE, DONE, ABORTED, REJECTED, STOP_UNKNOWN = range(8)
 
 
 def _send(tool, op, nonce, arg=0):
-    if op not in (b"ZKTR", b"ZOBS", b"ZPRE", b"ZARM", b"ZGO!", b"ZKEY", b"ZOFF"):
+    if op not in (b"ZKTR", b"ZSEG", b"ZOBS", b"ZPRE", b"ZARM", b"ZGO!", b"ZKEY", b"ZOFF"):
         raise ValueError("unexpected Z operation")
     if op != b"ZOFF":
         tool.guard.check()
@@ -44,8 +44,10 @@ def read_mapping(tool):
     return dict(zip(("kt", "gr", "pmax", "vmax", "tmax"), values))
 
 
-def run_once(tool, pad, *, shared_power=None, trial_timeout=False, torque_steps=False, lift_10mm=False):
+def run_once(tool, pad, *, shared_power=None, trial_timeout=False, torque_steps=False, lift_10mm=False, speed_sweep=False):
     """Injected transport and local input. No implicit retry on any exit."""
+    if speed_sweep:
+        lift_10mm = True
     if lift_10mm and (torque_steps or shared_power is None or not trial_timeout):
         raise ValueError("10 mm lift requires supervised power and trial timeout")
     tool.guard.wait_ready()
@@ -58,10 +60,10 @@ def run_once(tool, pad, *, shared_power=None, trial_timeout=False, torque_steps=
     power_window = shared_power if shared_power is not None else nullcontext()
     with power_window:
         return _run_powered(tool, pad, wait_for_options=shared_power is None,
-                            trial_timeout=trial_timeout, torque_steps=torque_steps, lift_10mm=lift_10mm)
+                            trial_timeout=trial_timeout, torque_steps=torque_steps, lift_10mm=lift_10mm, speed_sweep=speed_sweep)
 
 
-def _run_powered(tool, pad, *, wait_for_options, trial_timeout, torque_steps, lift_10mm):
+def _run_powered(tool, pad, *, wait_for_options, trial_timeout, torque_steps, lift_10mm, speed_sweep):
     session = token()
     try:
         state, reason, mode, timeout, replies = _ask(tool, b"ZPRE", token(), int(trial_timeout))
@@ -75,7 +77,9 @@ def _run_powered(tool, pad, *, wait_for_options, trial_timeout, torque_steps, li
             wait_press(tool.guard, pad)
         if lift_10mm and timeout != 500:
             raise RuntimeError("unexpected Z timeout")
-        profile = 3 if lift_10mm else 2 if torque_steps else 1
+        profile = 2 if torque_steps else 1
+        if lift_10mm:
+            profile = 4 if speed_sweep else 3
         key, state, reason, echo, _ = _ask(tool, b"ZARM", session, profile)
         if echo != profile:
             raise RuntimeError("unexpected Z trial profile")
@@ -110,3 +114,16 @@ def _run_powered(tool, pad, *, wait_for_options, trial_timeout, torque_steps, li
             or not flags & 1 or not 1 <= (flags >> 8 & 255) <= 4 or flags >> 16):
         raise RuntimeError(f"completion or disable unconfirmed: {result}")
     return result
+
+
+def sweep_results(tool):
+    """Read after power-off. An empty stage was never reached."""
+    results = []
+    for index, speed in enumerate((4.0, 5.0, 4.5)):
+        echo, count, peak, torque, last = _ask(tool, b"ZSEG", token(), index)
+        if echo != index or last > 2 or count > 1250 or (index > last and count):
+            raise RuntimeError("invalid lift sweep summary")
+        results.append(dict(stage=index, speed_mm_s=speed, samples=count,
+                            peak_rad_s=peak/1000 if count else None,
+                            peak_nm=torque/1000 if count else None))
+    return results

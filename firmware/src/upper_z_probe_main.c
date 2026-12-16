@@ -22,6 +22,7 @@ static uint8_t last[8],initial[8];
 enum { BASELINE_TICKS=15, STEP_TICKS=125, TORQUE_TICKS=BASELINE_TICKS+5*STEP_TICKS };
 static int16_t trace[LIFT_TICKS][4];
 static ZLift lift;
+static uint32_t stage_samples[3], stage_peak[3], stage_torque_peak[3];
 static bool lift_trial;
 static unsigned delta;
 static bool enabled_sample, torque_trial;
@@ -168,6 +169,7 @@ static void record_lift(uint64_t now, unsigned effort)
     int speed=(int)(signed_value(velocity(last),bus.vmax)*1000);
     int measured=(int)(signed_value(torque(last),bus.tmax)*1000);
     last_pos=position(last);
+    unsigned stage=lift.stage;
     LiftResult result=lift_feedback(&lift,(uint16_t)last_pos,(uint32_t)now);
     unsigned distance=mag(lift.travel.up_counts);
     if (distance>worst_position) worst_position=distance;
@@ -179,6 +181,9 @@ static void record_lift(uint64_t now, unsigned effort)
     trace[completed][2]=(int16_t)speed;
     trace[completed][3]=(int16_t)measured;
     ++completed;
+    ++stage_samples[stage];
+    if (mag(speed)>stage_peak[stage]) stage_peak[stage]=mag(speed);
+    if (mag(measured)>stage_torque_peak[stage]) stage_torque_peak[stage]=mag(measured);
     if (mag(speed)>800) { finish(SPEED); return; }
     if (mag(measured)>900 || measured>100) { finish(LOAD); return; }
     switch (result) {
@@ -308,10 +313,11 @@ static void command(const uint8_t req[32])
     } else if (valid && !memcmp(req,"ZMAP",4)) {
         w[0]=raw(bus.pmax); w[1]=raw(bus.vmax); w[2]=raw(bus.tmax);
         memcpy(w+3,initial,8);
-    } else if (valid && !memcmp(req,"ZARM",4) && (arg==1 || arg==2 || arg==3)) {
+    } else if (valid && !memcmp(req,"ZARM",4) && (arg==1 || arg==2 || arg==3 || arg==4)) {
         if (state==READY) {
             torque_trial=arg==2;
-            lift_trial=arg==3;
+            lift_trial=arg==3 || arg==4;
+            lift.sweep=arg==4;
             reason=probe(false);
             if (!reason && (torque_trial || lift_trial) && (bus.pmax!=12.5f || bus.vmax!=200.f || bus.tmax!=10.f))
                 reason=PROFILE;
@@ -338,6 +344,9 @@ static void command(const uint8_t req[32])
     } else if (valid && !memcmp(req,"ZERR",4)) {
         w[0]=bus.feedback.kind; w[1]=bus.feedback.detail; w[2]=bus.feedback.esr;
         memcpy(w+3,bus.feedback.data,8);
+    } else if (valid && !memcmp(req,"ZSEG",4) && lift.sweep && arg<3) {
+        w[0]=arg; w[1]=stage_samples[arg]; w[2]=stage_peak[arg]; w[3]=stage_torque_peak[arg];
+        w[4]=lift.stage;
     } else if (valid && !memcmp(req,"ZLFT",4) && lift_trial && arg<LIFT_TICKS && !(arg&1)) {
         w[0]=arg; memcpy(w+1,&trace[arg],16);
     } else if (valid && !memcmp(req,"ZTQT",4) && torque_trial && arg<TORQUE_TICKS && !(arg&1)) {

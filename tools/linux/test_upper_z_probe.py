@@ -75,6 +75,15 @@ class ProbeTest(unittest.TestCase):
         self.assertGreater(result[2], 640)
         self.assertEqual(self.ops.count(b"ZGO!"), 1)
 
+    def test_three_speed_segments_one_enable(self):
+        result = z.run_once(self.tool, self.pad, shared_power=MagicMock(),
+                            trial_timeout=True, speed_sweep=True)
+        stages = z.sweep_results(self.tool)
+        self.assertEqual(sum(row["samples"] for row in stages), result[2])
+        self.assertTrue(all(row["samples"] for row in stages))
+        self.assertEqual(self.ops.count(b"ZARM"), 1)
+        self.assertEqual(self.ops.count(b"ZGO!"), 1)
+
     def test_complete(self):
         self.assertEqual(z.run_once(self.tool, self.pad)[:3], (z.DONE, 0, 120))
         self.assertEqual(self.ops.count(b"ZGO!"), 1)

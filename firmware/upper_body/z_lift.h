@@ -12,6 +12,8 @@ typedef struct {
     ZTravel travel;
     float velocity, integral, effort, peak, previous_target;
     unsigned settled, saturated;
+    bool sweep;
+    unsigned stage;
 } ZLift;
 
 static inline LiftResult lift_feedback(ZLift *lift, uint16_t raw, uint32_t now)
@@ -31,7 +33,14 @@ static inline LiftResult lift_feedback(ZLift *lift, uint16_t raw, uint32_t now)
     const float remaining=10.f-height;
     /* PI on speed, taper the reference over the last millimetre. Ramp
      * upward effort from zero and allow immediate unloading on acceleration. */
-    float target=fminf(5.f,fmaxf(0.f,remaining*5.f));
+    float cruise=5.f;
+    if (lift->sweep) {
+        if (height>=7.f) lift->stage=2;
+        else if (height>=3.f && !lift->stage) lift->stage=1;
+        const float speeds[]={4.f,5.f,4.5f};
+        cruise=speeds[lift->stage];
+    }
+    float target=fminf(cruise,fmaxf(0.f,remaining*5.f));
     float error=target-lift->velocity;
     float limit=LIFT_MAX_MNM*.001f;
     float change=.6f*dt;
