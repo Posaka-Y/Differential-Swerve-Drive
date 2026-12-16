@@ -1,5 +1,9 @@
 # mini PCへのファーム開発引継ぎ
 
+## 2026-12-16 Z座標の読出し
+
+上半身F405は監視版 `6621f1d0`。常設の監視版用ローダー台帳でUIDを照合し、`upper_rz_inputs.py` の `--z-position` でZPOSを受信。J401送信はなく動力OFF時の現在座標はnull。手動収録の生ログはGit外。別給電の上下2本を `python3 tools/linux/upper_z_calibration.py 上昇.log 出力.csv --descent 下降.log` で処理する。手動ログのカウントはセッションごとにリセットし、上向きがZ正。実測値は[履歴](../../firmware/PROGRESS.md#2026-12-16-z手動ストロークと位置換算)を参照。
+
 ## 2026-12-15 Z軸の入力電源確認
 
 mini PCへ監視専用の ~/upper-check-1215/upper_z_supply.py を配置しSHA256一致。中央USBを他プロセスが使っていない状態で動力OFFのまま `python3 ~/upper-check-1215/upper_z_supply.py --seconds 6`。電源投入・CAN操作・更新機能なし。Z軸試験ホストは模擬通信のみで確認。共通給電での運転は保留。[測定条件](../../firmware/PROGRESS.md#2026-12-15-z軸の電源監視と停止要求)

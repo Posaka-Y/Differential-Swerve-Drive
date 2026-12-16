@@ -1,10 +1,12 @@
 """Offline integration with the C probe state machine and a synthetic clock."""
+from contextlib import contextmanager
 import ctypes as ct
 from pathlib import Path
+import struct
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import upper_z_probe as z
 
@@ -58,6 +60,70 @@ class ProbeTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             z.run_once(self.tool, self.pad)
         self.assertEqual(self.ops.count(b"ZGO!"), 1)
+
+    def test_shared_power_enters_after_options_and_exits_after_disable(self):
+        @contextmanager
+        def power():
+            self.assertEqual(self.ops, [b"ZOBS"])
+            self.ops.append(b"POWER_ON")
+            try:
+                yield
+            finally:
+                self.ops.append(b"POWER_OFF")
+
+        self.assertEqual(z.run_once(self.tool, self.pad, shared_power=power())[:3],
+                         (z.DONE, 0, 120))
+        self.assertEqual(self.ops[:4], [b"ZOBS", b"POWER_ON", b"ZPRE", b"ZARM"])
+        self.assertEqual(self.ops[-3:], [b"ZOFF", b"ZOBS", b"POWER_OFF"])
+
+    def test_shared_power_aborts_when_pad_is_lost(self):
+        self.pad.sample.side_effect = [(True, False), (True, True), (True, False), OSError()]
+
+        @contextmanager
+        def power():
+            try:
+                yield
+            finally:
+                self.ops.append(b"POWER_OFF")
+
+        with self.assertRaises(OSError):
+            z.run_once(self.tool, self.pad, shared_power=power())
+        self.assertEqual(self.ops[-3:], [b"ZGO!", b"ZOFF", b"POWER_OFF"])
+        self.assertEqual(self.c.test_state(), z.ABORTED)
+
+    def test_shared_power_stays_off_with_no_new_options(self):
+        self.pad.sample.side_effect = [(True, True), OSError()]
+        power = MagicMock()
+        with self.assertRaises(OSError):
+            z.run_once(self.tool, self.pad, shared_power=power)
+        power.__enter__.assert_not_called()
+        self.assertEqual(self.ops, [b"ZOBS"])
+
+    def test_shared_relay_still_opens_if_z_stop_transport_fails(self):
+        self.pad.sample.side_effect = [(True, False), (True, True), (True, False), OSError()]
+
+        def fail_stop(packet):
+            if packet[:4] == b"ZOFF":
+                raise TimeoutError("J301 lost")
+            self.send(packet)
+
+        @contextmanager
+        def power():
+            try:
+                yield
+            finally:
+                self.ops.append(b"POWER_OFF")
+
+        self.tool.bus.send.side_effect = fail_stop
+        with self.assertRaisesRegex(TimeoutError, "J301 lost"):
+            z.run_once(self.tool, self.pad, shared_power=power())
+        self.assertEqual(self.ops[-2:], [b"ZGO!", b"POWER_OFF"])
+
+    def test_trial_timeout_is_only_requested_in_preparation(self):
+        z.run_once(self.tool, self.pad, trial_timeout=True)
+        commands = [call.args[0] for call in self.tool.bus.send.call_args_list]
+        self.assertEqual([struct.unpack_from("<I", p, 8)[0] for p in commands
+                          if p[:4] == b"ZPRE"], [1])
 
     def test_held_only(self):
         self.pad.sample.side_effect = [(True, True)]*4+[OSError()]

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from upper_can_update import Direct, Upper, event, installed_uid, load_release
 from upper_servo import TAG as SERVO_TAG
+from upper_z_position import contact_info, decode_position
 
 # Assembly 2026-12-15: R ends are physically opposite the drawing.
 CONTACTS = {"z_lower": 2, "z_upper": 3, "r_retract": 5, "r_extend": 4}
@@ -20,6 +21,7 @@ def snapshot(tool):
     ms, rx, esr, lost, masks = tool.query(b"STAT")
     return {
         "ms": ms,
+        **contact_info(masks >> 8, masks >> 16),
         "raw": levels(masks >> 8),
         "stable": levels(masks >> 16),
         "j401_frames": rx,
@@ -50,13 +52,15 @@ def diff(before, after):
     return result
 
 
-def observe(tool, seconds):
+def observe(tool, seconds, *, z_position=False):
     begin = counters(tool)
     event("rz_baseline", inputs=begin)
     previous = None
     until = time.monotonic() + seconds
     while True:
         row = snapshot(tool)
+        if z_position:
+            event("z_position", **decode_position(tool.query(b"ZPOS")))
         if previous is not None and row["ms"] <= previous["ms"]:
             raise RuntimeError("MCU time not advancing")
         if previous is None or row["stable"] != previous["stable"]:
@@ -84,6 +88,8 @@ def main():
     p.add_argument("enrollment", type=Path)
     p.add_argument("--sdk", type=Path, required=True)
     p.add_argument("--seconds", type=float, default=2)
+    p.add_argument("--z-position", action="store_true",
+                   help="stream passive ZPOS diagnostics on a compatible F405 monitor")
     args = p.parse_args()
     if not 0 <= args.seconds <= 300:
         p.error("seconds must be in [0,300]")
@@ -92,10 +98,12 @@ def main():
     with Direct(args.sdk) as bus:
         tool = Upper(bus, uid)
         tag, ms, *_ = tool.query(b"PING")
-        if tag not in (monitor, SERVO_TAG):
+        if tag not in (monitor, SERVO_TAG, 0x6621f1d0):
             raise RuntimeError("unexpected application")
+        if args.z_position and tag != 0x6621f1d0:
+            p.error("ZPOS requires monitor 6621f1d0. Omit --z-position for contact-only output.")
         event("identity", tag=f"{tag:08x}", ms=ms)
-        observe(tool, args.seconds)
+        observe(tool, args.seconds, z_position=args.z_position)
         tool.identify(tag)
 
 

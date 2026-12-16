@@ -708,7 +708,7 @@ if(UPPER_CAN_MAINTENANCE)
     set(UPPER_SHARED src/blink_f405/startup.s src/platform/upper_f405.c
         src/protocol/drive_update.c src/protocol/odom_update.c src/platform/odom_update.c)
     set(UPPER_INPUT "upper-monitor/0.1.0-dev.1;UPPR-V1;-Os;-flto;${MCU_FLAGS}")
-    foreach(input ${UPPER_SHARED} src/upper_boot_main.c src/upper_monitor_main.c
+    foreach(input ${UPPER_SHARED} src/upper_boot_main.c src/upper_monitor_main.c include/platform/upper_z_position.h
             include/platform/upper_f405.h include/platform/odom_update.h
             include/protocol/drive_update.h linker/STM32F405RG_SWING.ld linker/STM32F405RG_ODOM_CAN.ld)
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${input}")
@@ -810,7 +810,7 @@ endif()
 # Separate Z-only supported micro-move test. Keeps the existing loader and the read-only monitor image unchanged.
 if(UPPER_CAN_MAINTENANCE)
     set(z_probe_sources src/upper_z_probe_main.c src/platform/upper_z_probe.c upper_body/arm_homing.c)
-    set(z_probe_input "upper-z_probe/1;positive-0.045rad;4ms;120;${UPPER_HASH}")
+    set(z_probe_input "upper-z_probe/1;positive-0.080rad;4ms;120;${UPPER_HASH}")
     foreach(input ${z_probe_sources} include/platform/upper_z_probe.h upper_body/arm_homing.h)
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${input}")
         file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${input}" hash)
@@ -834,13 +834,19 @@ endif()
 if(UPPER_CAN_MAINTENANCE AND CMAKE_HOST_UNIX)
     find_program(Z_HOST_CC NAMES cc gcc NO_CMAKE_FIND_ROOT_PATH)
     if(Z_HOST_CC)
+        add_custom_target(check_upper_z_position
+            COMMAND ${Z_HOST_CC} -std=c11 -Wall -Wextra -Werror -Iinclude
+                tests/upper_z_position_test.c -o ${CMAKE_CURRENT_BINARY_DIR}/upper_z_position_test
+            COMMAND ${CMAKE_CURRENT_BINARY_DIR}/upper_z_position_test
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+            VERBATIM)
         add_custom_target(check_upper_z_probe
             COMMAND ${Z_HOST_CC} -std=c11 -Wall -Wextra -Werror -DUPPER_CAN_MAINTENANCE
                 -Iinclude -Iupper_body tests/upper_z_probe_test.c upper_body/arm_homing.c
                 -lm -o ${CMAKE_CURRENT_BINARY_DIR}/upper_z_probe_test
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
             VERBATIM)
-        foreach(scenario RANGE 0 21)
+        foreach(scenario RANGE 0 29)
             add_custom_command(TARGET check_upper_z_probe POST_BUILD
                 COMMAND ${CMAKE_CURRENT_BINARY_DIR}/upper_z_probe_test ${scenario} VERBATIM)
         endforeach()

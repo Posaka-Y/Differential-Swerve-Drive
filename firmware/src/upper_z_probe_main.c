@@ -38,11 +38,12 @@ static bool stationary(const uint8_t d[8])
            d[6]>=1 && d[6]<55 && d[7]>=1 && d[7]<55;
 }
 
-static unsigned probe(void)
+static unsigned probe(bool allow_trial_timeout)
 {
     if (!clear_z()) return LIMIT_OR_CAN;
-    if (!z_read_profile(&bus) || bus.mode!=1 || bus.timeout<120 || bus.timeout>2000 ||
-        !(bus.pmax>=2 && bus.pmax<=50 && bus.vmax>=2 && bus.vmax<=100 &&
+    if (!z_read_profile(&bus) || bus.mode!=1 ||
+        ((bus.timeout<120 || bus.timeout>2000) && !(allow_trial_timeout && !bus.timeout)) ||
+        !(bus.pmax>=2 && bus.pmax<=50 && bus.vmax>=2 && bus.vmax<=200 &&
           bus.tmax>=1 && bus.tmax<=30)) return PROFILE;
     uint8_t second[8];
     if (!z_poll_disabled(&bus,initial) || !stationary(initial)) return STATIONARY;
@@ -51,6 +52,7 @@ static unsigned probe(void)
     if (!z_poll_disabled(&bus,second) || !stationary(second) ||
         mag((int)position(second)-position(initial))>4) return STATIONARY;
     memcpy(initial,second,8);
+    if (!bus.timeout && (!clear_z() || !z_set_trial_timeout(&bus))) return PROFILE;
     return clear_z() ? NORMAL : LIMIT_OR_CAN;
 }
 
@@ -69,7 +71,11 @@ static void finish(unsigned code)
 static unsigned check_feedback(uint64_t now)
 {
     if (!clear_z()) return LIMIT_OR_CAN;
-    if (last[0]!=0x12) return FEEDBACK;
+    if (last[0]!=0x12) {
+        bus.feedback=(z_feedback_diagnostic_t){.kind=Z_DRIVE_STATUS,.detail=last[0],.esr=upper.motor_esr};
+        memcpy(bus.feedback.data,last,8);
+        return FEEDBACK;
+    }
     if (last[6]>=55 || last[7]>=55 || !last[6] || !last[7]) return HEAT;
     int dx=(int)position(last)-(int)start_pos;
     float v=signed_value(velocity(last),bus.vmax),t=signed_value(torque(last),bus.tmax);
@@ -81,10 +87,16 @@ static unsigned check_feedback(uint64_t now)
     /* The requested excursion is positive. Reuse the four-count
      * stationary tolerance for detecting a reversal. */
     if (dx < -4) return REVERSED;
-    if (fabsf(v)>.85f) return SPEED;
+    /* Include half a velocity count at the configured feedback scale. */
+    if (fabsf(v)+bus.vmax/4095.f>.85f) return SPEED;
     if (fabsf(t)>.24f) return LOAD;
     if ((float)mag(dx)*2*bus.pmax/65535.f>.080f) return DISTANCE;
-    if (!home_feedback(&enc,HOME_Z,1,2,bus.pmax,bus.vmax,last,(uint32_t)now)) return FEEDBACK;
+    if (!home_feedback(&enc,HOME_Z,1,2,bus.pmax,bus.vmax,last,(uint32_t)now)) {
+        bus.feedback=(z_feedback_diagnostic_t){.kind=Z_ENCODER_REJECTED,
+            .detail=enc.initialized ? (uint32_t)now-enc.stamp_us : 0,.esr=upper.motor_esr};
+        memcpy(bus.feedback.data,last,8);
+        return FEEDBACK;
+    }
     return NORMAL;
 }
 
@@ -95,7 +107,7 @@ static void start(void)
     if (!z_poll_disabled(&bus,d) || !stationary(d) ||
         mag((int)position(d)-position(initial))>4) { finish(WRONG_ORIGIN); return; }
     start_pos=last_pos=position(d);
-    delta=(unsigned)(.045f*32767.5f/bus.pmax);
+    delta=(unsigned)(.080f*32767.5f/bus.pmax);
     if (!delta || delta>800 || start_pos+delta>=65535 || !clear_z()) {
         finish(PROFILE); return;
     }
@@ -196,8 +208,9 @@ static void command(const uint8_t req[32])
     uint32_t w[5]={0};
     uint8_t resp[35]={0};
     if (valid && !memcmp(req,"ZPRE",4)) {
-        if ((state==IDLE || state==READY || state==REJECTED) && !arg) {
-            reason=probe();
+        bool trial_timeout=state==IDLE && arg==1;
+        if (trial_timeout || ((state==IDLE || state==READY || state==REJECTED) && !arg)) {
+            reason=probe(trial_timeout);
             state=reason ? REJECTED : READY;
         }
         w[0]=state; w[1]=reason; w[2]=bus.mode; w[3]=bus.timeout; w[4]=bus.replies;
@@ -206,7 +219,7 @@ static void command(const uint8_t req[32])
         memcpy(w+3,initial,8);
     } else if (valid && !memcmp(req,"ZARM",4) && arg==1) {
         if (state==READY) {
-            reason=probe();
+            reason=probe(false);
             if (reason) state=REJECTED;
             else {
                 state=ARMED;
@@ -225,6 +238,9 @@ static void command(const uint8_t req[32])
         w[3]=worst_speed|(worst_effort<<16);w[4]=max_dt;
     } else if (valid && !memcmp(req,"ZEND",4)) {
         memcpy(w,last,8); w[2]=bus.replies; w[3]=upper.motor_esr; w[4]=upper.overrun;
+    } else if (valid && !memcmp(req,"ZERR",4)) {
+        w[0]=bus.feedback.kind; w[1]=bus.feedback.detail; w[2]=bus.feedback.esr;
+        memcpy(w+3,bus.feedback.data,8);
     } else if (valid && !memcmp(req,"ZTRC",4) && arg<N && !(arg&1)) {
         w[0]=arg; memcpy(w+1,&trace[arg],16);
     } else if (!memcmp(req,"PING",4)) {

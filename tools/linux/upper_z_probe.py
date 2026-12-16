@@ -1,4 +1,5 @@
 """One-shot Z probe host state machine. No device opening, flashing or power control."""
+from contextlib import nullcontext
 import struct
 import time
 
@@ -6,7 +7,7 @@ from drive_can_update import REQUEST
 from upper_can_update import token
 from upper_servo import wait_press
 
-TAG = 0x3b8a80c8
+TAG = 0x7e98d37e
 IDLE, READY, ARMED, ACTIVE, DONE, ABORTED, REJECTED, STOP_UNKNOWN = range(8)
 
 
@@ -30,19 +31,33 @@ def _ask(tool, op, nonce, arg=0):
     raise TimeoutError(f"no timely {op!r} response")
 
 
-def run_once(tool, pad):
+def run_once(tool, pad, *, shared_power=None, trial_timeout=False):
     """Injected transport and local input. No implicit retry on any exit."""
     tool.guard.wait_ready()
     tool.identify(TAG)
     if _ask(tool, b"ZOBS", token()) != (IDLE, 0, 0, 0, 0):
         raise RuntimeError("requires unused probe boot")
-    session = token()
-    try:
-        state, reason, mode, timeout, _ = _ask(tool, b"ZPRE", token())
-        if (state, reason, mode) != (READY, 0, 1) or not 120 <= timeout <= 2000:
-            raise RuntimeError("profile or stationary check failed")
+    if shared_power is not None:
         pad.previous = time.monotonic()
         wait_press(tool.guard, pad)
+    power_window = shared_power if shared_power is not None else nullcontext()
+    with power_window:
+        return _run_powered(tool, pad, wait_for_options=shared_power is None,
+                            trial_timeout=trial_timeout)
+
+
+def _run_powered(tool, pad, *, wait_for_options, trial_timeout):
+    session = token()
+    try:
+        state, reason, mode, timeout, replies = _ask(tool, b"ZPRE", token(), int(trial_timeout))
+        if (state, reason, mode) != (READY, 0, 1) or not 120 <= timeout <= 2000:
+            raise RuntimeError(
+                f"Z preparation rejected: state={state}, reason={reason}, mode={mode}, "
+                f"timeout_ticks={timeout}, replies={replies}"
+            )
+        if wait_for_options:
+            pad.previous = time.monotonic()
+            wait_press(tool.guard, pad)
         key, state, reason, _, _ = _ask(tool, b"ZARM", session, 1)
         if state != ARMED or reason or not key or not pad.sample()[0]:
             raise RuntimeError("arm or input rejected")

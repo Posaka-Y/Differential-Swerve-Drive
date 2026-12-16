@@ -16,6 +16,11 @@ static uint64_t clock_us;
 static unsigned enables, stops, samples, delay, limit, shift;
 static bool pinned, reverse_motion;
 static bool bad_enable, bad_sample, bad_stop, bad_input, bad_profile;
+static bool report_disabled;
+static float test_vmax=30;
+static unsigned test_velocity=2048;
+static unsigned test_timeout=500, timeout_writes;
+static bool bad_timeout_write;
 void upper_hw_init(void) {}
 uint64_t upper_time_us(void) { return clock_us; }
 void upper_service(void) { clock_us++; }
@@ -29,12 +34,20 @@ _Noreturn void odom_reset(void) { abort(); }
 bool z_input_ok(void) { return !bad_input; }
 bool z_read_profile(z_bus_t *b)
 {
-    b->mode=1; b->timeout=500; b->pmax=12.5f; b->vmax=30; b->tmax=10;
+    b->mode=1; b->timeout=test_timeout; b->pmax=12.5f; b->vmax=test_vmax; b->tmax=10;
     return !bad_profile;
+}
+bool z_set_trial_timeout(z_bus_t *b)
+{
+    ++timeout_writes;
+    assert(!b->timeout && !enables);
+    if (bad_timeout_write) return false;
+    b->timeout=test_timeout=500;
+    return true;
 }
 static void reply(uint8_t *d,bool on,unsigned pos)
 {
-    uint8_t data[8]={on?0x12:2,pos>>8,pos,0x80,8,0,30,30};
+    uint8_t data[8]={on?0x12:2,pos>>8,pos,test_velocity>>4,(test_velocity<<4)|8,0,30,30};
     memcpy(d,data,8);
 }
 bool z_poll_disabled(z_bus_t *b,uint8_t d[8])
@@ -43,11 +56,11 @@ bool z_enable(z_bus_t *b,uint8_t d[8])
 { (void)b; ++enables; reply(d,true,32000); return !bad_enable; }
 bool z_sample(z_bus_t *b,uint16_t p,bool on,uint8_t d[8])
 {
-    (void)b;
     if (on) ++samples;
     clock_us+=delay;
     upper.raw_high|=limit;
-    reply(d,on,pinned ? 32000 : reverse_motion ? 64000U-p : p+shift);
+    reply(d,on && !report_disabled,pinned ? 32000 : reverse_motion ? 64000U-p : p+shift);
+    if (bad_sample) b->feedback=(z_feedback_diagnostic_t){.kind=Z_RX_TIMEOUT,.detail=1};
     return !bad_sample;
 }
 bool z_halt(z_bus_t *b,uint8_t d[8])
@@ -93,12 +106,22 @@ int main(int argc,char **argv)
     assert(argc==2);
     int test=atoi(argv[1]);
     bad_profile=test==1;
-    send_cmd("ZPRE",1,0);
-    if (test==1) { assert(state==REJECTED && !enables); return 0; }
+    if (test==22 || test==24) test_vmax=200;
+    if (test==23) test_vmax=201;
+    if (test>=25) test_timeout=0;
+    bad_timeout_write=test==27;
+    send_cmd("ZPRE",1,test>=26);
+    if (test==1 || test==23 || test==25 || test==27) {
+        assert(state==REJECTED && !enables && timeout_writes==(unsigned)(test==27));
+        return 0;
+    }
     assert(state==READY);
+    if (test>=26) assert(timeout_writes==1 && bus.timeout==500);
+    if (test==28) test_timeout=0;
     if (test==2) send_cmd("ZOFF",1,0);
     send_cmd("ZARM",2,1);
     if (test==2) { assert(state==ABORTED && !enables); return 0; }
+    if (test==28) { assert(state==REJECTED && !enables && timeout_writes==1); return 0; }
     assert(state==ARMED && challenge);
     uint32_t key=challenge;
     send_cmd("ZGO!",3,key);
@@ -117,6 +140,8 @@ int main(int argc,char **argv)
     if (test!=6) assert(state==ACTIVE);
     switch (test) {
     case 0:
+    case 22:
+    case 26:
     case 20:
     case 21:
         pinned=test==20;
@@ -130,6 +155,7 @@ int main(int argc,char **argv)
         if (pinned) { assert(reason==PINNED && completed==65); break; }
         if (reverse_motion) { assert(reason==REVERSED && completed<50); break; }
         assert(state==DONE && samples==N && completed==N && trace[N-1][0]==0);
+        assert(trace[50][0]==209); /* 0.080 rad at the installed 12.5 rad scale. */
         break;
     case 6: assert(reason==ENABLE); break;
     case 7: upper.raw_high=4; break;
@@ -145,10 +171,20 @@ int main(int argc,char **argv)
     case 17: send_cmd("ZOFF",2,0); break;
     case 18: limit=8; clock_us=next_tick; break;
     case 19: send_cmd("ZKEY",key,2); break;
+    case 24: test_velocity=2056; clock_us=next_tick; break;
+    case 29: report_disabled=true; clock_us=next_tick; break;
     default: abort();
     }
     service();
-    assert(stops==1 && state==(test==0?DONE:test==12?STOP_UNKNOWN:ABORTED));
+    if (test==24) assert(reason==SPEED);
+    assert(stops==1 && state==((test==0 || test==22 || test==26)?DONE:test==12?STOP_UNKNOWN:ABORTED));
+    if (test==11 || test==29) {
+        send_cmd("ZERR",7,0);
+        uint32_t kind;
+        memcpy(&kind,answer+12,4);
+        assert(reason==FEEDBACK && kind==(test==11?Z_RX_TIMEOUT:Z_DRIVE_STATUS));
+        if (test==29) assert(answer[24]==2);
+    }
     unsigned terminal=state, count=samples;
     upper.raw_high=upper.uplink_failed=0; bad_input=false;
     send_cmd("ZKEY",key,seq+1); send_cmd("ZPRE",1,0); send_cmd("ZARM",2,1);

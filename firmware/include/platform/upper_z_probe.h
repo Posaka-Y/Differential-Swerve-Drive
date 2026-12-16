@@ -3,13 +3,24 @@
 #include <stdint.h>
 
 /* Temporary output-shaft test. 2 / 0x12 only. No arbitrary frames. */
+enum z_feedback_fault {
+    Z_FEEDBACK_OK, Z_TX_BUSY, Z_TX_FAILED, Z_RX_TIMEOUT, Z_RX_FRAME,
+    Z_RX_PAYLOAD, Z_RX_INTERLOCK, Z_DRIVE_STATUS, Z_ENCODER_REJECTED
+};
+typedef struct {
+    uint32_t kind, detail, esr;
+    uint8_t data[8];
+} z_feedback_diagnostic_t;
+
 typedef struct {
     float pmax,vmax,tmax;
     uint32_t mode,timeout;
     uint32_t faults, replies, disabled, halt_attempts;
+    z_feedback_diagnostic_t feedback;
 } z_bus_t;
 
 bool z_read_profile(z_bus_t *bus);
+bool z_set_trial_timeout(z_bus_t *bus);
 bool z_poll_disabled(z_bus_t *bus,uint8_t feedback[8]);
 bool z_enable(z_bus_t *bus,uint8_t feedback[8]);
 bool z_sample(z_bus_t *bus,uint16_t position,bool damped,uint8_t feedback[8]);

@@ -257,6 +257,7 @@ b.advance(800)
 assert b.get(RAM) == 0x554D4F4E and b.get(0xE000ED08) == APP
 assert b.issue(b"PING")[0] == tag and b.issue(b"PING", body=bytes(12)) is None
 assert b.issue(b"LIMT", 2) == (4, 4, 0, 0, 2)
+assert b.issue(b"ZPOS")[4] == 0x44 and not b.motor
 b.put(C + 16, 0)
 b.advance()
 assert b.issue(b"LIMT", 2) == (0, 0, 0, 1, 2)

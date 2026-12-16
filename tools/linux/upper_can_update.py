@@ -135,7 +135,7 @@ class Upper(Maintenance):
         raise TimeoutError(f"{op!r} timeout, arg={arg}")
 
     def query(self, op, arg=0, timeout=0.5):
-        if op not in (b"PING", b"STAT", b"DIAG", b"SLOT", b"LIMT", b"DMRD"):
+        if op not in (b"PING", b"STAT", b"DIAG", b"SLOT", b"LIMT", b"DMRD", b"ZPOS"):
             raise ValueError("unexpected monitor operation")
         seq = token()
         if self.guard:

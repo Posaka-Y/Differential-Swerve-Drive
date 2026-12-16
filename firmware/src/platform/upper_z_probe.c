@@ -7,6 +7,7 @@
 
 #define CAN(off) (*(volatile uint32_t *)(0x40006800U+(off)))
 #define GPIOC_IDR (*(volatile uint32_t *)0x40020810U)
+enum { ENABLE_TRIAL_TIMEOUT_TICKS = 500, TIMEOUT_REGISTER = 9 };
 
 bool z_input_ok(void)
 {
@@ -21,20 +22,35 @@ static bool r_idle(const upper_slot_t *s)
     return s->id==0x201U && s->dlc==8 && s->data[0]<32 && rpm>=-5 && rpm<=5;
 }
 
+static void feedback_fault(z_bus_t *b, enum z_feedback_fault kind, uint32_t detail,
+                           const upper_slot_t *slot)
+{
+    b->feedback=(z_feedback_diagnostic_t){.kind=kind,.detail=detail,.esr=CAN(24)};
+    if (slot) memcpy(b->feedback.data,slot->data,8);
+}
+
 /* Require a new, matching, standard data frame. A disable is attempted
  * even with an active contact, bad telemetry or a failed upstream link. */
 static bool exchange(z_bus_t *b,uint32_t id,uint32_t lo,uint32_t hi,
                      int reg,bool halt,unsigned wait,uint8_t reply[8])
 {
     uint32_t last[UPPER_SLOTS];
+    const bool write=reg>=0 && (uint8_t)(lo>>16)==0x55;
     upper_service();
-    if (!halt && !z_input_ok()) return false;
+    if (!halt && !z_input_ok()) {
+        feedback_fault(b,Z_RX_INTERLOCK,0,0);
+        return false;
+    }
     for (unsigned i=0;i<UPPER_SLOTS;++i) {
         last[i]=slots[i].count;
-        if (i<upper.used && !halt && slots[i].id!=0x12 && !r_idle(&slots[i])) return false;
+        if (i<upper.used && !halt && slots[i].id!=0x12 && !r_idle(&slots[i])) {
+            feedback_fault(b,Z_RX_FRAME,slots[i].id,&slots[i]);
+            return false;
+        }
     }
     uint64_t start=upper_time_us();
     if (!(CAN(8)&(1U<<26))) {
+        if (!halt) feedback_fault(b,Z_TX_BUSY,CAN(8),0);
         CAN(8)=1U<<7;
         return false;
     }
@@ -52,7 +68,11 @@ static bool exchange(z_bus_t *b,uint32_t id,uint32_t lo,uint32_t hi,
             if (!(status&1U)) continue;
             CAN(8)=1;
             /* Never reissue a command on an ambiguous TX failure. */
-            if (!(status&2U)) { ++b->faults; return false; }
+            if (!(status&2U)) {
+                if (!halt) feedback_fault(b,Z_TX_FAILED,status,0);
+                ++b->faults;
+                return false;
+            }
             sent=true;
         }
         for (unsigned i=0;i<upper.used;++i) {
@@ -63,14 +83,22 @@ static bool exchange(z_bus_t *b,uint32_t id,uint32_t lo,uint32_t hi,
             if (r_idle(s)) continue;
             if (s->id!=0x12 || s->dlc!=8 || increment!=1) {
                 if (halt) continue;
+                feedback_fault(b,Z_RX_FRAME,s->id|(s->dlc<<16),s);
                 ++b->faults;
                 return false;
             }
             const uint8_t *d=s->data;
             if (reg>=0) {
-                if (d[0]!=2 || d[1] || d[2]!=0x33 || d[3]!=(unsigned)reg) return false;
+                if (d[0]!=2 || d[1] || (d[2]!=0x33 && !(write && d[2]==0x55)) ||
+                    d[3]!=(unsigned)reg) return false;
+                if (write) {
+                    uint32_t echoed;
+                    memcpy(&echoed,d+4,4);
+                    if (echoed!=hi) return false;
+                }
             } else if ((d[0]&15U)!=2 || (!d[1] && (d[2]==0x33 || d[2]==0x55))) {
                 if (halt) continue;
+                feedback_fault(b,Z_RX_PAYLOAD,s->id,s);
                 return false;
             }
             memcpy(reply,d,8);
@@ -79,8 +107,28 @@ static bool exchange(z_bus_t *b,uint32_t id,uint32_t lo,uint32_t hi,
         }
     }
     if (!sent) CAN(8)=1U<<7;
+    /* Some driver versions do not reply to a RAM write. A separate
+     * matching register read is mandatory before accepting the setting. */
+    if (write && sent && z_input_ok()) return true;
+    if (!halt) feedback_fault(b,z_input_ok()?Z_RX_TIMEOUT:Z_RX_INTERLOCK,sent,0);
     ++b->faults;
     return false;
+}
+
+bool z_set_trial_timeout(z_bus_t *b)
+{
+    const uint32_t address=2U|((uint32_t)TIMEOUT_REGISTER<<24);
+    uint8_t d[8];
+    if (b->timeout || !exchange(b,0x7ff,address|0x00550000U,ENABLE_TRIAL_TIMEOUT_TICKS,
+                                TIMEOUT_REGISTER,false,10000,d)) return false;
+    uint64_t start=upper_time_us();
+    while (upper_time_us()-start<10000) {
+        upper_service();
+        if (!z_input_ok()) return false;
+    }
+    if (!exchange(b,0x7ff,address|0x00330000U,0,TIMEOUT_REGISTER,false,10000,d)) return false;
+    memcpy(&b->timeout,d+4,4);
+    return b->timeout==ENABLE_TRIAL_TIMEOUT_TICKS;
 }
 
 bool z_read_profile(z_bus_t *b)
@@ -106,7 +154,7 @@ bool z_read_profile(z_bus_t *b)
 
 bool z_poll_disabled(z_bus_t *b,uint8_t d[8])
 {
-    if (!exchange(b,0x7ff,0x00cc0002U,0,-1,false,10000,d)) return false;
+    if (!exchange(b,2,0xffffffffU,0xfdffffffU,-1,false,10000,d)) return false;
     return d[0]==2;
 }
 
@@ -116,11 +164,11 @@ bool z_enable(z_bus_t *b,uint8_t d[8])
 }
 
 /* MIT mode. Setpoint variable only within a small interval checked by main.
- * Kp=16*500/4095, Kd=205*5/4095. Nearest representable zero velocity and
- * feedforward torque. The drive has no setting written by this firmware. */
+ * Kp=21*500/4095, Kd=205*5/4095. Nearest representable zero velocity and
+ * feedforward torque. These gains are carried in each command frame. */
 bool z_sample(z_bus_t *b,uint16_t p,bool damped,uint8_t d[8])
 {
-    const unsigned kp=damped ? 16 : 0, kd=damped ? 205 : 0;
+    const unsigned kp=damped ? 21 : 0, kd=damped ? 205 : 0;
     uint8_t frame[8]={(uint8_t)(p>>8),(uint8_t)p,0x80,0,(uint8_t)kp,
                       (uint8_t)(kd>>4),(uint8_t)((kd<<4)|8),0};
     uint32_t lo,hi;
