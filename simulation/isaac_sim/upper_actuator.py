@@ -114,7 +114,7 @@ class Actuators:
 
 
 @contextmanager
-def mounted_view(usd, body, armature=None):
+def mounted_view(usd, body, armature=None, cpu=False):
     import omni.physics.tensors
     from omni.physx import get_physx_simulation_interface
     from pxr import Gf, PhysxSchema, Sdf, Usd, UsdGeom, UsdPhysics, UsdUtils
@@ -125,7 +125,12 @@ def mounted_view(usd, body, armature=None):
     scene = UsdPhysics.Scene.Define(stage, "/World/PhysicsScene")
     scene.CreateGravityDirectionAttr(Gf.Vec3f(0, 0, -1))
     scene.CreateGravityMagnitudeAttr(9.81)
-    PhysxSchema.PhysxSceneAPI.Apply(scene.GetPrim()).CreateTimeStepsPerSecondAttr(round(1 / DT))
+    scene_api = PhysxSchema.PhysxSceneAPI.Apply(scene.GetPrim())
+    scene_api.CreateTimeStepsPerSecondAttr(round(1 / DT))
+    if cpu:
+        # One small articulation per step: CPU dynamics avoids the GPU round trip on every 1 ms step.
+        scene_api.CreateEnableGPUDynamicsAttr(False)
+        scene_api.CreateBroadphaseTypeAttr("MBP")
     robot = UsdGeom.Xform.Define(stage, "/World/Robot")
     robot.GetPrim().GetReferences().AddReference(str(usd))
     root, *_ = prepare_robot(stage, robot.GetPrim())
