@@ -1,0 +1,10 @@
+{
+  "5V monitoring.kicad_sch": "cd9304cd818d1c88dd695c5dc7e88816710989b81e2c19128a8631f09b8eff1a",
+  "can_interface.kicad_sch": "b49b32802f5e6e0ce2882261bc65e616a1e4f2cba4defb5bc6da69a2dc43bd61",
+  "can_main_interface.kicad_sch": "408d198936a9efa86a52d7d20b64bcc12cd0a62b38f69521e906dc6c7b512ea5",
+  "power_3v3.kicad_sch": "74f073259415a9157766ad52e2f10a93c0487b8f60fee2986a0230acc08828eb",
+  "STM32G474 Minimum System.kicad_sch": "181ca48d1014e8c0f4af2434892b50acfdf8431038e2777df6b73fab24c2ed6a",
+  "unit-board.kicad_pcb": "a05d8ee856a8e1b616dec09fd7066149c9d14bfc8c4a5aed27129eec4569043c",
+  "unit-board.kicad_pro": "f633db63d2c7df15daad981cfb3a86d31b73d463a202cb335cf5024dac7772ee",
+  "unit-board.kicad_sch": "983d450639ee8a27c090bd90a615e42349fb7ebdfc3d615b43d00695e6903252"
+}

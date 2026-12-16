@@ -1,0 +1,15 @@
+{
+  "board_counts": {
+    "unit": 1,
+    "odom": 1,
+    "central": 1,
+    "led": 3
+  },
+  "parts": 91,
+  "can_required": 9,
+  "can_purchase": 10,
+  "no_added_spares_except_ali_lots": true,
+  "ali_candidate_types": 8,
+  "price_status": "少量単価/MOQは再照会必要",
+  "all_purchase_quantities_verified": true
+}

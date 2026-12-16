@@ -1,0 +1,62 @@
+﻿Refs,Value,Footprint,Manufacturer,Mpn,DigiKey,Category,Owned,Note
+J101,BM02B-GHS-TBT,LEDNode:JST_GH_BM02B-GHS-TBT_1x02-1MP_P1.25mm_Vertical_MechanicalPads,,BM02B-GHS-TBT,,power,,STARTER ONLY; Package drawing / availability review before release
+D101,B160S1F-7,Diode_SMD:D_SOD-123F,,B160S1F-7,,power,,STARTER ONLY; Package drawing / availability review before release
+D102,SMBJ33A,Diode_SMD:D_SMB,,SMBJ33A,,power,,STARTER ONLY; Package drawing / availability review before release
+C101,2.2uF 100V X7R,Capacitor_SMD:C_1206_3216Metric,,,,power,,STARTER ONLY; MPN / rating / DC bias review
+C102,2.2uF 100V X7R,Capacitor_SMD:C_1206_3216Metric,,,,power,,STARTER ONLY; MPN / rating / DC bias review
+U101,LMR51606XDBVR,Package_TO_SOT_SMD:SOT-23-6,,LMR51606XDBVR,,power,,STARTER ONLY; Package drawing / availability review before release
+C103,100nF 16V,Capacitor_SMD:C_0603_1608Metric,,,,power,,STARTER ONLY; MPN / rating / DC bias review
+L101,33uH SRN6045TA-330M,Inductor_SMD:L_Bourns_SRN6045TA,,SRN6045TA-330M,,power,,STARTER ONLY; Package drawing / availability review before release
+R101,118k 1%,Resistor_SMD:R_0603_1608Metric,,,,power,,STARTER ONLY; MPN / rating / DC bias review
+R102,22.1k 1%,Resistor_SMD:R_0603_1608Metric,,,,power,,STARTER ONLY; MPN / rating / DC bias review
+C104,22uF 25V X7R,Capacitor_SMD:C_1206_3216Metric,,,,power,,STARTER ONLY; MPN / rating / DC bias review
+U102,TLV76133DCYR,Package_TO_SOT_SMD:SOT-223-3_TabPin2,,TLV76133DCYR,,power,,STARTER ONLY; Package drawing / availability review before release
+C111,100nF 16V,Capacitor_SMD:C_0603_1608Metric,,,,power,,STARTER ONLY; MPN / rating / DC bias review
+C112,10uF 10V,Capacitor_SMD:C_0805_2012Metric,,,,power,,STARTER ONLY; MPN / rating / DC bias review
+C113,100nF 16V,Capacitor_SMD:C_0603_1608Metric,,,,power,,STARTER ONLY; MPN / rating / DC bias review
+C114,10uF 10V,Capacitor_SMD:C_0805_2012Metric,,,,power,,STARTER ONLY; MPN / rating / DC bias review
+TP101,VIN_LED_PROT,TestPoint:TestPoint_Pad_D2.0mm,,,,power,,STARTER ONLY; MPN / rating / DC bias review
+TP102,PWR_5V_LED,TestPoint:TestPoint_Pad_D2.0mm,,,,power,,STARTER ONLY; MPN / rating / DC bias review
+TP103,PWR_3V3_LED,TestPoint:TestPoint_Pad_D2.0mm,,,,power,,STARTER ONLY; MPN / rating / DC bias review
+TP104,GND_PWR,TestPoint:TestPoint_Pad_D2.0mm,,,,power,,STARTER ONLY; MPN / rating / DC bias review
+U201,STM32F303K8T6,Package_QFP:LQFP-32_7x7mm_P0.8mm,,STM32F303K8T6,,mcu,,STARTER ONLY; Package drawing / availability review before release
+Y201,8MHz FC3BAEBDI8.0-T1,Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm,,FC3BAEBDI8.0-T1,,mcu,,STARTER ONLY; Package drawing / availability review before release
+C204,10pF C0G,Capacitor_SMD:C_0603_1608Metric,,,,mcu,,STARTER ONLY; MPN / rating / DC bias review
+C205,10pF C0G,Capacitor_SMD:C_0603_1608Metric,,,,mcu,,STARTER ONLY; MPN / rating / DC bias review
+FB201,BLM18AG601SN1D,Inductor_SMD:L_0603_1608Metric,,BLM18AG601SN1D,,mcu,,STARTER ONLY; Package drawing / availability review before release
+C206,100nF,Capacitor_SMD:C_0603_1608Metric,,,,mcu,,STARTER ONLY; MPN / rating / DC bias review
+C207,1uF 10V,Capacitor_SMD:C_0603_1608Metric,,,,mcu,,STARTER ONLY; MPN / rating / DC bias review
+C201,100nF,Capacitor_SMD:C_0603_1608Metric,,,,mcu,,STARTER ONLY; MPN / rating / DC bias review
+C211,100nF,Capacitor_SMD:C_0603_1608Metric,,,,mcu,,STARTER ONLY; MPN / rating / DC bias review
+C210,4.7uF 10V,Capacitor_SMD:C_0805_2012Metric,,,,mcu,,STARTER ONLY; MPN / rating / DC bias review
+C203,100nF,Capacitor_SMD:C_0603_1608Metric,,,,mcu,,STARTER ONLY; MPN / rating / DC bias review
+R201,10k,Resistor_SMD:R_0603_1608Metric,,,,mcu,,STARTER ONLY; MPN / rating / DC bias review
+R202,100k,Resistor_SMD:R_0603_1608Metric,,,,mcu,,STARTER ONLY; MPN / rating / DC bias review
+TP201,BOOT0,TestPoint:TestPoint_Pad_D2.0mm,,,,mcu,,STARTER ONLY; MPN / rating / DC bias review
+J501,CORTEX SWD 10 / VTref,Connector_PinHeader_1.27mm:PinHeader_2x05_P1.27mm_Vertical,,,,mcu,,STARTER ONLY; MPN / rating / DC bias review
+J502,UART 3V3 / G TX RX,Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical,,,,mcu,,STARTER ONLY; MPN / rating / DC bias review
+R221,1.5k,Resistor_SMD:R_0603_1608Metric,,,,mcu,,STARTER ONLY; MPN / rating / DC bias review
+D221,LTST-C190KGKT,LED_SMD:LED_0603_1608Metric,,LTST-C190KGKT,,mcu,,STARTER ONLY; Package drawing / availability review before release
+R222,1.5k,Resistor_SMD:R_0603_1608Metric,,,,mcu,,STARTER ONLY; MPN / rating / DC bias review
+D222,LTST-C190KGKT,LED_SMD:LED_0603_1608Metric,,LTST-C190KGKT,,mcu,,STARTER ONLY; Package drawing / availability review before release
+R223,1.5k,Resistor_SMD:R_0603_1608Metric,,,,mcu,,STARTER ONLY; MPN / rating / DC bias review
+D223,LTST-C190KGKT,LED_SMD:LED_0603_1608Metric,,LTST-C190KGKT,,mcu,,STARTER ONLY; Package drawing / availability review before release
+U301,TCAN1051VDRQ1,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,,TCAN1051VDRQ1,,can,,STARTER ONLY; Package drawing / availability review before release
+D301,ESD2CAN24DBZRQ1,Package_TO_SOT_SMD:SOT-23,,ESD2CAN24DBZRQ1,,can,,STARTER ONLY; Package drawing / availability review before release
+J301,SM03B-GHS-TB,LEDNode:JST_GH_SM03B-GHS-TB_1x03-1MP_P1.25mm_Horizontal_MechanicalPads,,SM03B-GHS-TB,,can,,STARTER ONLY; Package drawing / availability review before release
+C301,100nF,Capacitor_SMD:C_0603_1608Metric,,,,can,,STARTER ONLY; MPN / rating / DC bias review
+C302,100nF,Capacitor_SMD:C_0603_1608Metric,,,,can,,STARTER ONLY; MPN / rating / DC bias review
+R301,120R 1%,Resistor_SMD:R_0603_1608Metric,,,,can,,STARTER ONLY; MPN / rating / DC bias review
+SW301,JS102011SCQN,LEDNode:JS102011SCQN,,JS102011SCQN,,can,,STARTER ONLY; Package drawing / availability review before release
+U401,SN74AHCT1G125DCKR,Package_TO_SOT_SMD:SOT-353_SC-70-5,,SN74AHCT1G125DCKR,,led,,STARTER ONLY; Package drawing / availability review before release
+R401,100k,Resistor_SMD:R_0603_1608Metric,,,,led,,STARTER ONLY; MPN / rating / DC bias review
+C401,100nF,Capacitor_SMD:C_0603_1608Metric,,,,led,,STARTER ONLY; MPN / rating / DC bias review
+R402,100k,Resistor_SMD:R_0603_1608Metric,,,,led,,STARTER ONLY; MPN / rating / DC bias review
+R403,33R,Resistor_SMD:R_0603_1608Metric,,,,led,,STARTER ONLY; MPN / rating / DC bias review
+J401,BM02B-GHS-TBT,LEDNode:JST_GH_BM02B-GHS-TBT_1x02-1MP_P1.25mm_Vertical_MechanicalPads,,BM02B-GHS-TBT,,led,,STARTER ONLY; Package drawing / availability review before release
+D401,PESD5V0V1BA-Q,Diode_SMD:D_SOD-323,,PESD5V0V1BA-Q,,led,,STARTER ONLY; Package drawing / availability review before release
+R404,100k,Resistor_SMD:R_0603_1608Metric,,,,led,,STARTER ONLY; MPN / rating / DC bias review
+Q401,MMBT3904,Package_TO_SOT_SMD:SOT-23,,MMBT3904,,led,,STARTER ONLY; Package drawing / availability review before release
+R405,10k,Resistor_SMD:R_0603_1608Metric,,,,led,,STARTER ONLY; MPN / rating / DC bias review
+R406,100k,Resistor_SMD:R_0603_1608Metric,,,,led,,STARTER ONLY; MPN / rating / DC bias review
+TP401,LED_DATA_5V,TestPoint:TestPoint_Pad_D2.0mm,,,,led,,STARTER ONLY; MPN / rating / DC bias review

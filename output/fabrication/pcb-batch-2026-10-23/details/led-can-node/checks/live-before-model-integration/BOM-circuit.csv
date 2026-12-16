@@ -1,0 +1,59 @@
+Refs,Value,Footprint,Manufacturer,Mpn,DigiKey,Category,Owned,Note
+C101,2.2uF 100V X7R,Capacitor_SMD:C_1210_3225Metric,TDK,C3225X7R2A225K230AB,,LED node,,Layout and bench validation required
+C102,2.2uF 100V X7R,Capacitor_SMD:C_1210_3225Metric,TDK,C3225X7R2A225K230AB,,LED node,,Layout and bench validation required
+C103,100nF 16V,Capacitor_SMD:C_0603_1608Metric,TDK,C1608X7R1H104K080AA,,LED node,,Layout and bench validation required
+C104,22uF 25V X7R,Capacitor_SMD:C_1210_3225Metric,TDK,C3225X7R1E226M250AB,,LED node,,Layout and bench validation required
+C105,100nF 100V X7R,Capacitor_SMD:C_0603_1608Metric,Murata,GRM188R72A104KA35D,,LED node,,Layout and bench validation required
+C106,22uF 25V X7R,Capacitor_SMD:C_1210_3225Metric,TDK,C3225X7R1E226M250AB,,LED node,,Layout and bench validation required
+C111,100nF 16V,Capacitor_SMD:C_0603_1608Metric,TDK,C1608X7R1H104K080AA,,LED node,,Layout and bench validation required
+C112,10uF 10V X7R,Capacitor_SMD:C_0805_2012Metric,TDK,C2012X7R1A106K125AC,,LED node,,Layout and bench validation required
+C113,100nF 16V,Capacitor_SMD:C_0603_1608Metric,TDK,C1608X7R1H104K080AA,,LED node,,Layout and bench validation required
+C114,10uF 10V X7R,Capacitor_SMD:C_0805_2012Metric,TDK,C2012X7R1A106K125AC,,LED node,,Layout and bench validation required
+D101,B160S1F-7,Diode_SMD:D_SOD-123F,Diodes Incorporated,B160S1F-7,,LED node,,Layout and bench validation required
+D102,SMBJ33A,Diode_SMD:D_SMB,Littelfuse,SMBJ33A,,LED node,,Layout and bench validation required
+F101,1A 125V FAST,Fuse:Fuse_Littelfuse-NANO2-451_453,Littelfuse,0451001.MRL,,LED node,,Layout and bench validation required
+J101,XT30UPB-M,Connector_AMASS:AMASS_XT30UPB-M_1x02_P5.0mm_Vertical,AMASS,XT30UPB-M,,LED node,,Layout and bench validation required
+L101,33uH SRN6045TA-330M,Inductor_SMD:L_Bourns_SRN6045TA,Bourns,SRN6045TA-330M,,LED node,,Layout and bench validation required
+R101,118k 1%,Resistor_SMD:R_0603_1608Metric,Panasonic,ERJ-3EKF1183V,,LED node,,Layout and bench validation required
+R102,22.1k 1%,Resistor_SMD:R_0603_1608Metric,Panasonic,ERJ-3EKF2212V,,LED node,,Layout and bench validation required
+U101,LMR51606XDBVR,Package_TO_SOT_SMD:SOT-23-6,Texas Instruments,LMR51606XDBVR,,LED node,,Layout and bench validation required
+U102,TLV76133DCYR,Package_TO_SOT_SMD:SOT-223-3_TabPin2,Texas Instruments,TLV76133DCYR,,LED node,,Layout and bench validation required
+C201,100nF,Capacitor_SMD:C_0603_1608Metric,TDK,C1608X7R1H104K080AA,,LED node,,Layout and bench validation required
+C203,100nF,Capacitor_SMD:C_0603_1608Metric,TDK,C1608X7R1H104K080AA,,LED node,,Layout and bench validation required
+C204,10pF C0G,Capacitor_SMD:C_0603_1608Metric,KEMET,C0603C100J5GACTU,,LED node,,Layout and bench validation required
+C205,10pF C0G,Capacitor_SMD:C_0603_1608Metric,KEMET,C0603C100J5GACTU,,LED node,,Layout and bench validation required
+C206,100nF,Capacitor_SMD:C_0603_1608Metric,TDK,C1608X7R1H104K080AA,,LED node,,Layout and bench validation required
+C207,1uF 25V X7R,Capacitor_SMD:C_0603_1608Metric,TDK,C1608X7R1E105K080AB,,LED node,,Layout and bench validation required
+C210,10uF 10V X7R,Capacitor_SMD:C_0805_2012Metric,TDK,C2012X7R1A106K125AC,,LED node,,Layout and bench validation required
+C211,100nF,Capacitor_SMD:C_0603_1608Metric,TDK,C1608X7R1H104K080AA,,LED node,,Layout and bench validation required
+D221,LTST-C190KGKT,LED_SMD:LED_0603_1608Metric,Lite-On,LTST-C190KGKT,,LED node,,Layout and bench validation required
+D222,LTST-C190KGKT,LED_SMD:LED_0603_1608Metric,Lite-On,LTST-C190KGKT,,LED node,,Layout and bench validation required
+D223,LTST-C190KGKT,LED_SMD:LED_0603_1608Metric,Lite-On,LTST-C190KGKT,,LED node,,Layout and bench validation required
+FB201,BLM18AG601SN1D,Inductor_SMD:L_0603_1608Metric,Murata,BLM18AG601SN1D,,LED node,,Layout and bench validation required
+J501,FTSH-105-01-L-DV-K-P,LEDNode:FTSH10501LDVKP,Samtec,FTSH-105-01-L-DV-K-P,,LED node,,Layout and bench validation required
+J502,UART 3V3 / G TX RX,Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical,Harwin,M20-9990345,,LED node,,Layout and bench validation required
+R201,10k,Resistor_SMD:R_0603_1608Metric,Panasonic,ERJ-3EKF1002V,,LED node,,Layout and bench validation required
+R202,100k,Resistor_SMD:R_0603_1608Metric,Panasonic,ERJ-3EKF1003V,,LED node,,Layout and bench validation required
+R221,1.5k,Resistor_SMD:R_0603_1608Metric,Panasonic,ERJ-3EKF1501V,,LED node,,Layout and bench validation required
+R222,1.5k,Resistor_SMD:R_0603_1608Metric,Panasonic,ERJ-3EKF1501V,,LED node,,Layout and bench validation required
+R223,1.5k,Resistor_SMD:R_0603_1608Metric,Panasonic,ERJ-3EKF1501V,,LED node,,Layout and bench validation required
+U201,STM32F303K8T6,Package_QFP:LQFP-32_7x7mm_P0.8mm,STMicroelectronics,STM32F303K8T6,,LED node,,Layout and bench validation required
+Y201,8MHz FC3BAEBDI8.0-T1,Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm,Fox Electronics,FC3BAEBDI8.0-T1,,LED node,,Layout and bench validation required
+C301,100nF,Capacitor_SMD:C_0603_1608Metric,TDK,C1608X7R1H104K080AA,,LED node,,Layout and bench validation required
+C302,100nF,Capacitor_SMD:C_0603_1608Metric,TDK,C1608X7R1H104K080AA,,LED node,,Layout and bench validation required
+D301,ESD2CAN24DBZRQ1,Package_TO_SOT_SMD:SOT-23,Texas Instruments,ESD2CAN24DBZRQ1,,LED node,,Layout and bench validation required
+J301,SM03B-GHS-TB,LEDNode:JST_GH_SM03B-GHS-TB_1x03-1MP_P1.25mm_Horizontal_MechanicalPads,JST,SM03B-GHS-TB,,LED node,,Layout and bench validation required
+R301,120R 1%,Resistor_SMD:R_0603_1608Metric,Panasonic,ERJ-3EKF1200V,,LED node,,Layout and bench validation required
+SW301,JS102011SCQN,LEDNode:JS102011SCQN,C&K,JS102011SCQN,,LED node,,Layout and bench validation required
+U301,TCAN1051VDRQ1,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,Texas Instruments,TCAN1051VDRQ1,,LED node,,Layout and bench validation required
+C401,100nF,Capacitor_SMD:C_0603_1608Metric,TDK,C1608X7R1H104K080AA,,LED node,,Layout and bench validation required
+D401,PESD5V0V1BA-Q,Diode_SMD:D_SOD-323,Nexperia,PESD5V0V1BA-Q,,LED node,,Layout and bench validation required
+J401,TAPE / +24V DATA GND,Connector_Wire:SolderWire-0.75sqmm_1x03_P4.8mm_D1.25mm_OD2.3mm,,,,LED node,,PCB wire pad; no purchased connector
+Q401,MMBT3904,Package_TO_SOT_SMD:SOT-23,Nexperia,MMBT3904,,LED node,,Layout and bench validation required
+R401,100k,Resistor_SMD:R_0603_1608Metric,Panasonic,ERJ-3EKF1003V,,LED node,,Layout and bench validation required
+R402,100k,Resistor_SMD:R_0603_1608Metric,Panasonic,ERJ-3EKF1003V,,LED node,,Layout and bench validation required
+R403,33R,Resistor_SMD:R_0603_1608Metric,Panasonic,ERJ-3EKF33R0V,,LED node,,Layout and bench validation required
+R404,100k,Resistor_SMD:R_0603_1608Metric,Panasonic,ERJ-3EKF1003V,,LED node,,Layout and bench validation required
+R405,10k,Resistor_SMD:R_0603_1608Metric,Panasonic,ERJ-3EKF1002V,,LED node,,Layout and bench validation required
+R406,100k,Resistor_SMD:R_0603_1608Metric,Panasonic,ERJ-3EKF1003V,,LED node,,Layout and bench validation required
+U401,SN74AHCT1G125DCKR,Package_TO_SOT_SMD:SOT-353_SC-70-5,Texas Instruments,SN74AHCT1G125DCKR,,LED node,,Layout and bench validation required

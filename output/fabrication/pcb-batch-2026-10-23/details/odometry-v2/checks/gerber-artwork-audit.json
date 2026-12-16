@@ -1,0 +1,26 @@
+{
+  "parsed_gerber_layers": [
+    ".g1",
+    ".g2",
+    ".gbl",
+    ".gbo",
+    ".gbp",
+    ".gbs",
+    ".gm1",
+    ".gtl",
+    ".gto",
+    ".gtp",
+    ".gts"
+  ],
+  "drill_counts": {
+    "Oddom board-NPTH": 8,
+    "Oddom board-PTH": 139
+  },
+  "outline_stroke_bounds_mm": [
+    67.475,
+    -115.025,
+    132.525,
+    -84.975
+  ],
+  "bottom_qr_decoded": []
+}

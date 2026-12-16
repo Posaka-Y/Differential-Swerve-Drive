@@ -1,0 +1,142 @@
+{
+    "$schema": "https://schemas.kicad.org/drc.v1.json",
+    "coordinate_units": "mm",
+    "date": "2026-10-23T15:08:07",
+    "ignored_checks": [
+        {
+            "description": "Footprint has no courtyard defined",
+            "key": "missing_courtyard"
+        },
+        {
+            "description": "Track endpoint not centered on via",
+            "key": "track_not_centered_on_via"
+        },
+        {
+            "description": "Tuning profile track geometries",
+            "key": "tuning_profile_track_geometries"
+        },
+        {
+            "description": "Footprint doesn't match symbol's footprint filters",
+            "key": "footprint_filters_mismatch"
+        },
+        {
+            "description": "Footprint component type doesn't match footprint pads",
+            "key": "footprint_type_mismatch"
+        }
+    ],
+    "included_severities": [
+        "error",
+        "warning"
+    ],
+    "kicad_version": "10.0.6",
+    "schematic_parity": [],
+    "source": "led-can-node.kicad_pcb",
+    "unconnected_items": [],
+    "violations": [
+        {
+            "description": "文字の高さが許容範囲外 (基板の設定のシルク印刷のテキスト高の制約 最小高さ 0.8000 mm; 現状 0.7000 mm)",
+            "items": [
+                {
+                    "description": "基板上のテキスト 'RX' ( F.Silkscreen 上)",
+                    "pos": {
+                        "x": 92.6,
+                        "y": 111.75
+                    },
+                    "uuid": "937d1c85-6e73-4ed9-b27c-ddc04649959a"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_height"
+        },
+        {
+            "description": "文字の高さが許容範囲外 (基板の設定のシルク印刷のテキスト高の制約 最小高さ 0.8000 mm; 現状 0.7000 mm)",
+            "items": [
+                {
+                    "description": "基板上のテキスト 'TX' ( F.Silkscreen 上)",
+                    "pos": {
+                        "x": 95.1,
+                        "y": 111.7
+                    },
+                    "uuid": "264d4000-a30c-4c10-aeb4-7a820b9a3745"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_height"
+        },
+        {
+            "description": "文字の高さが許容範囲外 (基板の設定のシルク印刷のテキスト高の制約 最小高さ 0.8000 mm; 現状 0.7000 mm)",
+            "items": [
+                {
+                    "description": "基板上のテキスト 'GND' ( F.Silkscreen 上)",
+                    "pos": {
+                        "x": 97.35,
+                        "y": 111.7
+                    },
+                    "uuid": "ba82c3c4-9b34-4902-a7d9-8434801b2137"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_height"
+        },
+        {
+            "description": "文字の高さが許容範囲外 (基板の設定のシルク印刷のテキスト高の制約 最小高さ 0.8000 mm; 現状 0.7000 mm)",
+            "items": [
+                {
+                    "description": "基板上のテキスト 'GND' ( F.Silkscreen 上)",
+                    "pos": {
+                        "x": 119.6,
+                        "y": 101.65
+                    },
+                    "uuid": "aef95df6-8e13-4775-9453-f963ed5c799e"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_height"
+        },
+        {
+            "description": "文字の高さが許容範囲外 (基板の設定のシルク印刷のテキスト高の制約 最小高さ 0.8000 mm; 現状 0.7000 mm)",
+            "items": [
+                {
+                    "description": "基板上のテキスト '+24V' ( F.Silkscreen 上)",
+                    "pos": {
+                        "x": 75.35,
+                        "y": 105.7
+                    },
+                    "uuid": "0c50ea0a-9660-4d11-9d27-b8a4c92449c5"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_height"
+        },
+        {
+            "description": "文字の高さが許容範囲外 (基板の設定のシルク印刷のテキスト高の制約 最小高さ 0.8000 mm; 現状 0.7000 mm)",
+            "items": [
+                {
+                    "description": "基板上のテキスト 'GND' ( F.Silkscreen 上)",
+                    "pos": {
+                        "x": 75.45,
+                        "y": 96.5
+                    },
+                    "uuid": "6ba14638-2a0e-45ba-ab68-d2db5c29bac1"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_height"
+        },
+        {
+            "description": "文字の高さが許容範囲外 (基板の設定のシルク印刷のテキスト高の制約 最小高さ 0.8000 mm; 現状 0.7000 mm)",
+            "items": [
+                {
+                    "description": "基板上のテキスト 'DATA' ( F.Silkscreen 上)",
+                    "pos": {
+                        "x": 75.5,
+                        "y": 101.05
+                    },
+                    "uuid": "66d43e37-d844-49b3-a223-e3da479e85c0"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_height"
+        }
+    ]
+}

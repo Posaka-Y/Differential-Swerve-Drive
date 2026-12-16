@@ -1,0 +1,11 @@
+{
+  "board": "drive-v2",
+  "ERC": 0,
+  "DRC": 0,
+  "DRC_types": [],
+  "unconnected": 0,
+  "parity": 0,
+  "numbered_pads_verified": 249,
+  "physical_pads_positions_tracks_outline_preserved": true,
+  "back_paste": false
+}
