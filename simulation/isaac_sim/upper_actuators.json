@@ -25,7 +25,19 @@
     "external_efficiency": 0.90,
     "position_gain": 9,
     "velocity_gain": 95,
-    "viscous_drag": 6
+    "viscous_drag": 95.0,
+    "coulomb_friction_n": 15.5,
+    "static_friction_n": 28.0,
+    "stiction_velocity_m_s": 0.005,
+    "upper_end_drag": {
+      "lower_limit_m": -0.157242,
+      "start_from_lower_m": 0.285,
+      "ramp_m": 0.075,
+      "extra_coulomb_n": 5.2,
+      "up_start_from_lower_m": 0.330,
+      "up_ramp_m": 0.030,
+      "extra_up_n": 10.5
+    }
   },
   "r": {
     "motor": "RoboMaster M2006 P36 + C610",
@@ -38,7 +50,19 @@
     "external_efficiency": 0.90,
     "position_gain": 9,
     "velocity_gain": 70,
-    "viscous_drag": 5
+    "viscous_drag": 5.0,
+    "coulomb_friction_n": 3.8,
+    "static_friction_n": 5.0,
+    "stiction_velocity_m_s": 0.005,
+    "upper_end_drag": {
+      "lower_limit_m": -0.066690,
+      "start_from_lower_m": 0.233,
+      "ramp_m": 0.140,
+      "extra_coulomb_n": 0.8,
+      "up_start_from_lower_m": 0.233,
+      "up_ramp_m": 0.140,
+      "extra_up_n": 1.2
+    }
   },
   "gripper": {
     "motor": "DSSERVO DS3225 180°",

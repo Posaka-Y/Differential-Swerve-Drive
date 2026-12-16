@@ -15,7 +15,7 @@ from upper_motion import (
 )
 
 HERE = Path(__file__).resolve().parent
-CONTROL_TICKS = 5  # Hold controller output for 5 ms, integrate the physics at 1 ms.
+CONTROL_TICKS = 4  # Hold controller output for 4 ms (250 Hz MCU), integrate the physics at 1 ms.
 OBSERVATION_TICKS = 20
 POSITION_TOLERANCE = np.array([math.radians(0.5), 0.001, 0.001])
 VELOCITY_TOLERANCE = np.array([0.05, 0.006, 0.006])
@@ -32,14 +32,31 @@ class Actuators:
         self.torque = np.array([spec["continuous_output_nm"] for spec in data])
         self.kp = np.array([spec["position_gain"] for spec in data])
         self.kv = np.array([spec["velocity_gain"] for spec in data])
-        self.drag = np.array([spec["viscous_drag"] for spec in data])
+        self.drag = np.array([spec["viscous_drag"] for spec in data], dtype=float)
+        self.coulomb_friction = np.array([float(spec.get("coulomb_friction_n", 0.0)) for spec in data])
+        self.static_friction = np.array([
+            float(spec.get("static_friction_n", spec.get("coulomb_friction_n", 0.0))) for spec in data
+        ])
+        self.stiction_velocity = np.array([float(spec.get("stiction_velocity_m_s", 0.005)) for spec in data])
+        self.upper_end_drag = [spec.get("upper_end_drag") for spec in data]
         if (not np.isfinite([self.travel, self.efficiency, self.rated, self.noload,
-                             self.torque, self.kp, self.kv, self.drag]).all()
+                             self.torque, self.kp, self.kv, self.drag,
+                             self.coulomb_friction, self.static_friction, self.stiction_velocity]).all()
                 or np.any(self.travel <= 0) or np.any(self.efficiency <= 0) or np.any(self.efficiency > 1)
                 or np.any(self.rated <= 0) or np.any(self.noload <= self.rated)
                 or np.any(self.torque <= 0) or np.any(self.kp <= 0) or np.any(self.kv <= 0)
-                or np.any(self.drag < 0)):
+                or np.any(self.drag < 0) or np.any(self.coulomb_friction < 0)
+                or np.any(self.static_friction < self.coulomb_friction)
+                or np.any(self.stiction_velocity <= 0)):
             raise ValueError("Invalid motor or transmission parameters")
+        for cfg in self.upper_end_drag:
+            if cfg is None:
+                continue
+            vals = [cfg["lower_limit_m"], cfg["start_from_lower_m"], cfg["ramp_m"],
+                    cfg["extra_coulomb_n"], cfg["up_start_from_lower_m"], cfg["up_ramp_m"], cfg["extra_up_n"]]
+            if (not np.isfinite(vals).all() or cfg["ramp_m"] <= 0 or cfg["up_ramp_m"] <= 0
+                    or cfg["extra_coulomb_n"] < 0 or cfg["extra_up_n"] < 0):
+                raise ValueError("Invalid upper_end_drag parameters")
         self.speed_limit = self.rated / RPM_PER_RAD_S * self.travel * speed_fraction
 
     @staticmethod
@@ -52,6 +69,25 @@ class Actuators:
             return teeth * transmission["pitch_m"] / math.tau
         raise ValueError(f"Unknown transmission {kind}")
 
+    def resistance(self, q, velocity):
+        extra_coulomb = np.zeros(len(AXES), dtype=float)
+        extra_up = np.zeros(len(AXES), dtype=float)
+        for i, cfg in enumerate(self.upper_end_drag):
+            if cfg is None:
+                continue
+            z_rel = float(q[i]) - cfg["lower_limit_m"]
+            extra_coulomb[i] = cfg["extra_coulomb_n"] * np.clip(
+                (z_rel - cfg["start_from_lower_m"]) / cfg["ramp_m"], 0.0, 1.0
+            )
+            extra_up[i] = cfg["extra_up_n"] * np.clip(
+                (z_rel - cfg["up_start_from_lower_m"]) / cfg["up_ramp_m"], 0.0, 1.0
+            )
+        f_c = self.coulomb_friction + extra_coulomb
+        f_s = self.static_friction + extra_coulomb
+        stribeck = f_c + (f_s - f_c) * np.exp(-np.square(velocity / self.stiction_velocity))
+        friction = stribeck * np.tanh(velocity / 0.002)
+        return self.drag * velocity + friction + extra_up
+
     def effort(self, q, velocity, target, gravity):
         requested_velocity = np.clip(self.kp * (target - q), -self.speed_limit, self.speed_limit)
         requested_effort = self.kv * (requested_velocity - velocity) + gravity
@@ -60,7 +96,7 @@ class Actuators:
         motoring = np.clip((self.noload - np.abs(output_rpm)) / (self.noload - self.rated), 0, 1)
         limits = self.torque * np.where(output_rpm * motor_torque > 0, motoring, 1)
         shaft_torque = np.clip(motor_torque, -limits, limits)
-        return shaft_torque * self.efficiency / self.travel - self.drag * velocity, output_rpm, shaft_torque
+        return shaft_torque * self.efficiency / self.travel - self.resistance(q, velocity), output_rpm, shaft_torque
 
     def envelope(self):
         return {
