@@ -42,11 +42,13 @@ def main(run: Path) -> None:
     a1, _ = med(2, b1 + 0.3, b1 + 2.8)
     x1, nx1 = med(0, b1 + 0.3, b1 + 2.8)
     fe = [r for r in tf if r["axis"] == "front"][-1]
+    oa_fe = math.radians(fe["local_yaw_deg"])
+    od_dx = (fe["local_x_m"] + tf[-1]["local_x_m"] * math.cos(oa_fe) - tf[-1]["local_y_m"] * math.sin(oa_fe)) * 1000
     od_dy = (fe["local_y_m"] + tf[-1]["local_y_m"]) * 1000
     od_da = fe["local_yaw_deg"] + tf[-1]["local_yaw_deg"]
     print(f"LiDAR map pose at start: X {x0:+.3f} m (n={nx0}) Y {y0:+.4f} m yaw {math.degrees(a0):+.3f} deg (n={n0})")
     print(f"LiDAR return:  dX {(x1 - x0) * 1000:+.2f} mm  dY {(y1 - y0) * 1000:+.2f} mm  dyaw {math.degrees(a1 - a0):+.3f} deg")
-    print(f"ODOM  return:  dY {od_dy:+.2f} mm  dyaw {od_da:+.3f} deg (ODOM frame = start heading)")
+    print(f"ODOM  return:  dX {od_dx:+.2f} mm  dY {od_dy:+.2f} mm  dyaw {od_da:+.3f} deg (ODOM frame = start heading)")
 
     # Trajectory: ODOM pose mapped into the map frame through the LiDAR start pose.
     ft = np.array([r["t"] for r in tf])
@@ -74,9 +76,19 @@ def main(run: Path) -> None:
     ct = np.array([float(r["host_mono_s"]) for r in rows]); cy = np.array([float(r["y_err_mm"]) for r in rows]); ca = np.array([float(r["yaw_err_deg"]) for r in rows])
     m = lambda a, t0, t1: float(np.median(a[(ct >= t0) & (ct <= t1)]))
     print(f"camera return: dY {m(cy, b1 + .3, b1 + 2.8) - m(cy, f0 - 2.5, f0 - .1):+.2f} mm (tape frame, sign may differ)  dyaw {m(ca, b1 + .3, b1 + 2.8) - m(ca, f0 - 2.5, f0 - .1):+.3f} deg")
+    cam_dx = float("nan")
+    if "cross_detected" in rows[0] if rows else False:
+        xr = [r for r in csv.DictReader(open(run / "cam/tape_baseline.csv")) if r.get("cross_detected") == "1"]
+        xt = np.array([float(r["host_mono_s"]) for r in xr]); xv = np.array([float(r["x_err_mm"]) for r in xr])
+        s0 = (xt >= f0 - 2.5) & (xt <= f0 - 0.1); s1 = (xt >= b1 + 0.3) & (xt <= b1 + 2.8)
+        if s0.sum() >= 5 and s1.sum() >= 5:
+            cam_dx = float(np.median(xv[s1]) - np.median(xv[s0]))
+            print(f"camera cross tape: start X {np.median(xv[s0]):+.2f} mm (n={s0.sum()}), end {np.median(xv[s1]):+.2f} mm (n={s1.sum()}) -> return dX {cam_dx:+.2f} mm (camera image axis, sign may differ)")
+        else:
+            print(f"camera cross tape: not seen at both rests (start n={s0.sum()}, end n={s1.sum()})")
     out = run / "loc_eval.json"
     json.dump({"lidar_start": [x0, y0, a0], "lidar_return_mm_deg": [(x1 - x0) * 1000, (y1 - y0) * 1000, math.degrees(a1 - a0)],
-               "odom_return_mm_deg": [od_dy, od_da]}, open(out, "w"), indent=1)
+               "odom_return_mm_deg": [od_dx, od_dy, od_da], "camera_return_dx_mm": cam_dx}, open(out, "w"), indent=1)
 
 
 if __name__ == "__main__":
