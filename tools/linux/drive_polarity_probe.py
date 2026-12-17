@@ -36,6 +36,7 @@ from __future__ import annotations
 from dataclasses import replace
 import json
 import math
+import os
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 
@@ -385,7 +386,10 @@ class PolarityProbeController:
         self._emit({"event": "polarity_trial_result", **row})
 
 
-DEFAULT_CACHE_PATH = "/dev/shm/dsd-drive-polarity.json"   # RAM: gone after reboot
+# Validity comes from the boot id stored inside, not from the location. /dev/shm was
+# tried first, but systemd-logind (RemoveIPC) deletes a user's /dev/shm files when
+# their last session ends, i.e. after every ssh-launched run (2026-12-17 run11).
+DEFAULT_CACHE_PATH = os.path.expanduser("~/.cache/dsd-drive-polarity.json")
 
 
 def current_boot_id() -> str:
@@ -412,8 +416,8 @@ def load_cache(path: str, boot_id: str, base_sign: Sequence[int]) -> Optional[Li
 
 
 def save_cache(path: str, boot_id: str, base_sign: Sequence[int], flips: Sequence[int]) -> None:
-    import os
     import time
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump({"boot_id": boot_id, "base_sign": list(base_sign), "flipped_units": sorted(flips),
@@ -427,7 +431,7 @@ def install(units: Sequence[int] = (1, 2, 3), cache_path: Optional[str] = DEFAUL
 
     Call AFTER odom_axis_cycle.install() and BEFORE canable_rc.main().
     Run once per mini PC boot: the first run's result is cached with the boot id
-    (in RAM, cleared by reboot) and later runs in the same boot apply it without
+    (a new boot id invalidates it) and later runs in the same boot apply it without
     probing. cache_path=None probes every run.
     The probe only moves during a --float-profile run (it drives through the
     profile's scripted twist); a run without a profile only applies a cached result.

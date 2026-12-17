@@ -3,7 +3,7 @@
 ## 2026-12-17 駆動輪の極性キャリブ（起動ごとに1回）
 
 - mini PC起動後の最初の走行は、プロファイル付きで `tools/linux/drive_rc_with_polarity.py [--odom-cycle] -- <canable_rcの引数>` を使って起動する。最初に約2〜3.5秒、その場旋回して反転輪を判定し、補正したうえでプロファイルへ進む。
-- 結果は `/dev/shm/dsd-drive-polarity.json` に boot_id と一緒に保存する。同じ起動中の次の走行からは、保存結果を適用して旋回を省く。mini PCを再起動するか位置合わせファイルの符号が変わると、再びプローブする。
+- 結果は `~/.cache/dsd-drive-polarity.json` に boot_id と一緒に保存する（`/dev/shm` は ssh のセッション終了時に systemd-logind が消すため不可）。同じ起動中の次の走行からは、保存結果を適用して旋回を省く。mini PCを再起動するか位置合わせファイルの符号が変わると、再びプローブする。
 - 保存結果がない状態でプロファイルなしの手動走行を始めた場合、プローブは行わず、位置合わせファイルの符号で走る（ログに `polarity_probe_pending` が出る）。
 - 中央V2は給電1回ごとに、書込みなしの再起動（`tools/linux/central_v2_restart.sh`）が必要。
 - 実機確認：1輪・2輪・全輪・反転なしのすべてで正解（`.local/firmware/tests/2026-12-17_polarity-probe/run4`〜`run9`）。保存と省略の動作は単体テストで確認した。実機では未確認。
