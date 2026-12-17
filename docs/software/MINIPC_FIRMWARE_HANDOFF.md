@@ -6,7 +6,7 @@
 - 結果は `~/.cache/dsd-drive-polarity.json` に boot_id と一緒に保存する（`/dev/shm` は ssh のセッション終了時に systemd-logind が消すため不可）。同じ起動中の次の走行からは、保存結果を適用して旋回を省く。mini PCを再起動するか位置合わせファイルの符号が変わると、再びプローブする。
 - 保存結果がない状態でプロファイルなしの手動走行を始めた場合、プローブは行わず、位置合わせファイルの符号で走る（ログに `polarity_probe_pending` が出る）。
 - 中央V2は給電1回ごとに、書込みなしの再起動（`tools/linux/central_v2_restart.sh`）が必要。
-- 実機確認：1輪・2輪・全輪・反転なしのすべてで正解（`.local/firmware/tests/2026-12-17_polarity-probe/run4`〜`run9`）。保存と省略の動作は単体テストで確認した。実機では未確認。
+- 実機確認：1輪・2輪・全輪・反転なしのすべてで正解（`.local/firmware/tests/2026-12-17_polarity-probe/run4`〜`run9`）。保存と省略は実機で確認した（run10 で保存、run12 で適用して旋回を省略）。
 
 ## 2026-12-17 上半身 Z・R SysID 候補ファーム（ef74ca51）と自動収録手順
 
