@@ -21,6 +21,10 @@ Procedure (2026-12-17 run1 showed a 2-vs-1 fight stall):
     - free spin in the commanded direction -> the trial set is the reversed set
     - free spin opposite to the command    -> the complement is the reversed set
     - no free spin (fight)                  -> stop the wheels, try the next set
+  Shortcut (run1/run3/run4 all showed it): when the no-flip trial crawls, the wheel
+  lagging its command is the odd one out and the crawl direction tells whether the
+  majority is normal, so the flip set is inferred and verified directly; a rejected
+  inference falls back to the trials, odd wheel first.
   The resolved signs are then verified by spinning back (-omega) and strictly checking
   every wheel and the F405 ODOM yaw rate, the heading is returned to the start, and
   the main profile begins. If no trial spins freely (robot blocked) the run stops.
@@ -45,7 +49,8 @@ FREE_MIN_RPM = 8.0
 FREE_WINDOW_S = 0.25              # trailing window judged for free spin
 FREE_MIN_SAMPLES = 6
 TRIAL_IGNORE_S = 0.15             # after steering settles, before judging
-TRIAL_FIGHT_S = 0.9               # no free spin within this (after settle) -> fight
+TRIAL_FIGHT_S = 0.6               # no free spin within this (after settle) -> fight
+INFER_MIN_YAW_RATE_DEGPS = 3.0    # crawl direction needed to infer the flip set from a fight
 TRIAL_ALIGN_TIMEOUT_S = 2.0       # steering never settles -> abort
 BRAKE_MIN_S = 0.3
 BRAKE_MAX_S = 1.2
@@ -138,6 +143,8 @@ class PolarityProbeController:
         self._max_abs_rpm = 0.0
         self.verify_result: Optional[Dict[str, Any]] = None
         self.verify_omega = -PROBE_OMEGA_RAD_S
+        self.inferred = False
+        self.t_start: Optional[float] = None
 
     # -- feedback ---------------------------------------------------------
     def observe(self, now: float, cmd_steer: Dict[int, float], cmd_steer_rate: Dict[int, float],
@@ -208,6 +215,7 @@ class PolarityProbeController:
             if yaw is None:
                 self._fail("ODOM pose unavailable at probe start")
             self.start_yaw_deg = yaw
+            self.t_start = now
             self._emit({"event": "polarity_probe_start", "omega_rad_s": PROBE_OMEGA_RAD_S,
                         "start_yaw_deg": round(yaw, 3), "trials": [list(t) for t in self.trials]})
             return self._start_trial(now)
@@ -233,7 +241,21 @@ class PolarityProbeController:
             if now - self._settled_at >= TRIAL_FIGHT_S:
                 self._record(trial, "fight", rpm, rates)
                 if self.trial_index == 0 and not trial:
-                    self._order_by_slowest(rpm)
+                    odd = self._order_by_slowest(rpm)
+                    hyp = self._infer(odd, rates)
+                    if hyp is not None:
+                        # Skip trials: apply the inferred set and verify it directly
+                        # by spinning back toward the start heading.
+                        flips, crawl_sign = hyp
+                        self.inferred = True
+                        self.flipped_units = flips
+                        self._apply(flips)
+                        self._emit({"event": "polarity_inferred", "flipped_units": flips, "odd_unit": odd,
+                                    "crawl": "forward" if crawl_sign > 0 else "reverse"})
+                        self.verify_omega = -crawl_sign * PROBE_OMEGA_RAD_S
+                        self.trial_index = 1
+                        self._enter("VERIFY", now)
+                        return (0.0, 0.0, self.verify_omega)
                 self.trial_index += 1
                 if self.trial_index >= len(self.trials):
                     self._fail("no trial spun freely (robot blocked or not a polarity fault)")
@@ -253,6 +275,15 @@ class PolarityProbeController:
                 rpm, rates = self._window(now, VERIFY_SAMPLE_S)
                 direction = judge_free_spin(rpm, self._cmd, rates, self.verify_omega, units=self.units)
                 self.verify_result = self._summary(rpm, rates)
+                if direction != "forward" and self.inferred:
+                    # Wrong inference: fall back to the trial sequence (odd wheel first).
+                    self.inferred = False
+                    self._emit({"event": "polarity_inference_rejected", "flipped_units": self.flipped_units,
+                                "verify": self.verify_result})
+                    self.flipped_units = []
+                    self._apply(())
+                    self._enter("BRAKE", now)
+                    return stop
                 if direction != "forward":
                     self._fail("verification spin did not follow the command",
                                flipped_units=self.flipped_units, verify=self.verify_result)
@@ -281,6 +312,9 @@ class PolarityProbeController:
                     self._emit({"event": "polarity_settle_yaw_error", "dyaw_deg": round(err, 3)})
                     raise RuntimeError(f"polarity probe return residual yaw {err:+.2f} deg > {SETTLE_YAW_TOL_DEG} deg")
                 self._emit({"event": "polarity_probe_done", "flipped_units": self.flipped_units,
+                            "inferred": self.inferred,
+                            "trials": len(self.trial_results),
+                            "elapsed_s": None if self.t_start is None else round(now - self.t_start, 2),
                             "dyaw_deg": None if err is None else round(err, 3)})
                 self.phase = "DONE"
                 return None
@@ -294,7 +328,23 @@ class PolarityProbeController:
         self._enter("TRIAL", now)
         return (0.0, 0.0, PROBE_OMEGA_RAD_S)
 
-    def _order_by_slowest(self, rpm: Dict[int, List[float]]) -> None:
+    def _infer(self, odd: Optional[int], rates: Sequence[float]) -> Optional[Tuple[List[int], float]]:
+        """Flip set implied by a 2-vs-1 crawl, or None when the body did not move.
+
+        The odd wheel lags its command. Crawl in the commanded direction means the
+        majority is normal, so only the odd wheel is reversed; crawl opposite means
+        the majority is reversed and the odd wheel is the only normal one.
+        """
+        if odd is None or len(rates) < FREE_MIN_SAMPLES:
+            return None
+        yaw = sum(rates) / len(rates)
+        if yaw >= INFER_MIN_YAW_RATE_DEGPS:
+            return [odd], 1.0
+        if yaw <= -INFER_MIN_YAW_RATE_DEGPS:
+            return sorted(u for u in self.units if u != odd), -1.0
+        return None
+
+    def _order_by_slowest(self, rpm: Dict[int, List[float]]) -> Optional[int]:
         """After the no-flip trial fights, try the odd wheel out first.
 
         In a 2-vs-1 crawl the odd unit is the one lagging its command (dragged or
@@ -310,6 +360,7 @@ class PolarityProbeController:
         singles.sort(key=lambda t: aligned(t[0]))
         self.trials = [self.trials[0]] + singles + others
         self._emit({"event": "polarity_trial_order", "trials": [list(t) for t in self.trials]})
+        return singles[0][0] if singles else None
 
     def _yaw_err(self, yaw: Optional[float]) -> Optional[float]:
         if yaw is None or self.start_yaw_deg is None:

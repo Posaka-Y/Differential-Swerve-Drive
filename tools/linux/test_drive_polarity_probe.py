@@ -24,8 +24,9 @@ class Bench:
     directions disagree the body stalls (friction); otherwise it spins freely.
     """
 
-    def __init__(self, reversed_units=(), blocked=False, steer_settle_s=0.2, crawl=False):
+    def __init__(self, reversed_units=(), blocked=False, steer_settle_s=0.2, crawl=False, crawl_yaw_lies=False):
         self.crawl = crawl
+        self.crawl_yaw_lies = crawl_yaw_lies   # ODOM reports the crawl backwards (forces a wrong inference)
         self.p = {u: (-1 if u in reversed_units else 1) for u in (1, 2, 3)}
         self.sign = list(BASE_SIGN)
         self.blocked = blocked
@@ -44,7 +45,10 @@ class Bench:
     def run(self, max_s=20.0, dt=0.01):
         t, twist = 100.0, (0.0, 0.0, 0.0)
         while t < 100.0 + max_s:
-            pose = SimpleNamespace(yaw_deg=self.yaw, yaw_rate_degps=self.v * DEG_S_PER_RPM, x_mm=0.0, y_mm=0.0)
+            rate = self.v * DEG_S_PER_RPM
+            if self.crawl_yaw_lies and getattr(self, "fighting", False):
+                rate = -rate
+            pose = SimpleNamespace(yaw_deg=self.yaw, yaw_rate_degps=rate, x_mm=0.0, y_mm=0.0)
             twist = self.ctrl.step(t, armed=True, aligned=True, pose=pose)
             if twist is None:
                 return True
@@ -57,6 +61,7 @@ class Bench:
             steering = t - self.steer_change_t < self.steer_settle_s
             cmd = {u: self.sign[u - 1] * b for u in (1, 2, 3)}
             dirs = [self.p[u] * BASE_SIGN[u - 1] * self.sign[u - 1] for u in (1, 2, 3)]
+            self.fighting = len(set(dirs)) != 1
             if b == 0.0 or steering or self.blocked:
                 target = 0.0
             elif len(set(dirs)) == 1:
@@ -66,6 +71,10 @@ class Bench:
                 target = (sum(dirs) / 3.0) * b if self.crawl else 0.0
             self.v += (target - self.v) * min(1.0, dt / 0.08)
             wire = {u: self.p[u] * BASE_SIGN[u - 1] * self.v for u in (1, 2, 3)}
+            if self.fighting and b != 0.0:
+                # the odd wheel is held back against its command (run3/run4: ~0 rpm)
+                odd = next(u for u in (1, 2, 3) if dirs.count(dirs[u - 1]) == 1)
+                wire[odd] = 0.0
             states = {u: _state(wire[u]) for u in (1, 2, 3)}
             rate = {u: (30.0 if steering else 0.0) for u in (1, 2, 3)}
             self.ctrl.observe(t, {u: 0.0 for u in (1, 2, 3)}, rate, cmd, states, pose=pose)
@@ -90,15 +99,41 @@ class TestDrivePolarityProbe(unittest.TestCase):
                     trials = sum(1 for e in b.events if e["event"] == "polarity_trial_start")
                     self.assertLessEqual(trials, 4)
 
-    def test_crawl_resolves_by_second_trial(self):
+    def test_crawl_inferred_from_first_trial(self):
         for n in (1, 2):
             for rev in itertools.combinations((1, 2, 3), n):
                 with self.subTest(reversed=rev):
                     b = Bench(reversed_units=rev, crawl=True)
                     self.assertTrue(b.run())
                     self.assertEqual(b.ctrl.flipped_units, sorted(rev))
+                    self.assertTrue(b.ctrl.inferred)
                     trials = sum(1 for e in b.events if e["event"] == "polarity_trial_start")
-                    self.assertEqual(trials, 2)
+                    self.assertEqual(trials, 1)
+
+    def test_wrong_inference_falls_back_to_trials(self):
+        for rev in ((1,), (2, 3)):
+            with self.subTest(reversed=rev):
+                b = Bench(reversed_units=rev, crawl=True, crawl_yaw_lies=True)
+                self.assertTrue(b.run())
+                self.assertEqual(b.ctrl.flipped_units, sorted(rev))
+                names = [e["event"] for e in b.events]
+                self.assertIn("polarity_inference_rejected", names)
+                self.assertEqual(names[-1], "polarity_probe_done")
+
+    def test_infer_from_real_fight_logs(self):
+        ctrl = dp.PolarityProbeController()
+        ctrl._cmd = {u: -40.4 for u in (1, 2, 3)}
+        # run4 2026-12-17 first trial: U1 held at 0 rpm, crawl +6.7 deg/s -> U1 reversed
+        odd = ctrl._order_by_slowest({1: [0.01] * 6, 2: [-14.31] * 6, 3: [-12.98] * 6})
+        self.assertEqual(odd, 1)
+        self.assertEqual(ctrl._infer(odd, [6.73] * 6), ([1], 1.0))
+        # run1: stall (+1.8 deg/s) -> no inference, but U1 is tried first
+        ctrl = dp.PolarityProbeController()
+        ctrl._cmd = {u: -40.4 for u in (1, 2, 3)}
+        odd = ctrl._order_by_slowest({1: [-1.4] * 6, 2: [-4.85] * 6, 3: [-5.31] * 6})
+        self.assertEqual(odd, 1)
+        self.assertIsNone(ctrl._infer(odd, [1.82] * 6))
+        self.assertEqual(ctrl.trials[1], (1,))
 
     def test_install_mutates_the_list_main_uses(self):
         import sys, types
