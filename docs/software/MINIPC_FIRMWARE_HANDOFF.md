@@ -1,5 +1,42 @@
 # mini PCへのファーム開発引継ぎ
 
+## 2026-12-17 駆動輪の極性キャリブ（起動ごとに1回）
+
+- mini PC起動後の最初の走行は、プロファイル付きで `tools/linux/drive_rc_with_polarity.py [--odom-cycle] -- <canable_rcの引数>` を使って起動する。最初に約2〜3.5秒、その場旋回して反転輪を判定し、補正したうえでプロファイルへ進む。
+- 結果は `/dev/shm/dsd-drive-polarity.json` に boot_id と一緒に保存する。同じ起動中の次の走行からは、保存結果を適用して旋回を省く。mini PCを再起動するか位置合わせファイルの符号が変わると、再びプローブする。
+- 保存結果がない状態でプロファイルなしの手動走行を始めた場合、プローブは行わず、位置合わせファイルの符号で走る（ログに `polarity_probe_pending` が出る）。
+- 中央V2は給電1回ごとに、書込みなしの再起動（`tools/linux/central_v2_restart.sh`）が必要。
+- 実機確認：1輪・2輪・全輪・反転なしのすべてで正解（`.local/firmware/tests/2026-12-17_polarity-probe/run4`〜`run9`）。保存と省略の動作は単体テストで確認した。実機では未確認。
+
+## 2026-12-17 上半身 Z・R SysID 候補ファーム（ef74ca51）と自動収録手順
+
+- **対象ファーム**：作業ブランチ `upper-z-encoder-watch`（`dsd-worktrees/can-maintenance`）の統合駆動候補 `upper_rzs_drive_f405` **`ef74ca51`**（`.bin` `16660 B`、CRC32 `0b2a1118`、C ホスト模擬通過・**実機未書込み**）。現行配備版 `5c09dce8` から書込み前に [公開リリース台帳](../../firmware/releases/CURRENT.json) と個体履歴を照合する。
+- **ビルド・ホスト事前確認（実機無通電）**：
+  ```sh
+  # host テスト（C_INCLUDE_PATH を設定しないこと）
+  cmake --build firmware/build/upper-can --target check_upper_rzs_drive
+  # ARM ファームビルド（newlib ヘッダ指定）
+  C_INCLUDE_PATH=../Differential-Swerve-Drive/tmp/arm-toolchain/usr/include/newlib \
+    cmake --build firmware/build/upper-can --target upper_rzs_drive_f405.elf
+  # スケジュール事前確認（実機・DualSense 不要）
+  python3 tools/linux/upper_rzs_sysid.py --suite all-empty --dry-plan
+  ```
+- **書込み後の実機モデル同定（Options 1 回で安全順原点→連続収録→動力遮断）**：
+  1. 空荷スイート（段階別に実行する場合は `z-basic` → `r-basic` → `posture-z`、一括は `all-empty`）:
+     `python3 tools/linux/upper_rzs_sysid.py --suite z-basic --out .local/sysid/z_basic`
+  2. かご把持スイート（把持後に Options で開始。R 原点時は安全 Z 上限-25 mm 保持、姿勢床 R=180→Z≥100 mm / R=320→Z≥140 mm）:
+     `python3 tools/linux/upper_rzs_sysid.py --suite basket --out .local/sysid/basket`
+  3. 検証用 hold-out（学習非使用動作の答え合わせ）:
+     `python3 tools/linux/upper_rzs_sysid.py --suite holdout --payload basket --out .local/sysid/holdout`
+  - 注意：`○` ボタンまたは電源・通信異常時は即時停止して電源 OFF（自動再開しない）。`--max-power` で通電上限秒数を明示変更できる（既定: `z-basic 360 s`, `r-basic 420 s`, `posture-z 600 s`, `basket 720 s`, `all-empty 1080 s`）。
+- **オフライン 3 段階同定と検証**（Z・R の実機データ回収後、解析環境で実行。合格まで `simulation/isaac_sim/upper_actuators.json` は自動更新しない）：
+  ```sh
+  /home/posaka/isaacsim-env/bin/python simulation/isaac_sim/upper_sysid.py \
+    --input .local/sysid/z_basic --extra-input .local/sysid/r_basic \
+    --extra-input .local/sysid/posture_z --extra-input .local/sysid/basket \
+    --extra-input .local/sysid/holdout --output tmp/upper-sysid-real
+  ```
+
 ## 2026-12-15 Z軸の再開点
 
 上半身の実機は通常監視版 `9010512e`。ZのID再照合まで。試験版 `97a7ee91` はビルドのみで未配備。次回は作業ブランチ `codex/g474-can-maintenance` でホスト側と停止試験から再開。USB再接続後はアクセス権と接続先を再確認。外部動力の状態は中央の表示と独立。[保存記録](../../firmware/PROGRESS.md#2026-12-15-z軸試験版の作業中断)

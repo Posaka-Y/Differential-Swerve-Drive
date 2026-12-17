@@ -124,11 +124,13 @@ class PolarityProbeController:
     set_flips_fn(flip_set) must make the applied wheel sign = base sign * (-1 for units in flip_set).
     """
 
-    def __init__(self, units: Sequence[int] = (1, 2, 3), emit_fn=None, set_flips_fn=None,
+    def __init__(self, units: Sequence[int] = (1, 2, 3), emit_fn=None, set_flips_fn=None, done_fn=None,
                  trials: Sequence[Sequence[int]] = TRIAL_ORDER):
         self.units = tuple(units)
         self.emit_fn = emit_fn
         self.set_flips_fn = set_flips_fn
+        self.done_fn = done_fn
+        self.from_cache = False
         self.trials = [tuple(t) for t in trials if all(u in self.units for u in t)]
         self.phase = "IDLE"
         self.trial_index = 0
@@ -317,6 +319,8 @@ class PolarityProbeController:
                             "elapsed_s": None if self.t_start is None else round(now - self.t_start, 2),
                             "dyaw_deg": None if err is None else round(err, 3)})
                 self.phase = "DONE"
+                if self.done_fn is not None:
+                    self.done_fn(list(self.flipped_units))
                 return None
             return stop
         return None
@@ -381,21 +385,65 @@ class PolarityProbeController:
         self._emit({"event": "polarity_trial_result", **row})
 
 
-def install(units: Sequence[int] = (1, 2, 3)) -> PolarityProbeController:
+DEFAULT_CACHE_PATH = "/dev/shm/dsd-drive-polarity.json"   # RAM: gone after reboot
+
+
+def current_boot_id() -> str:
+    try:
+        with open("/proc/sys/kernel/random/boot_id", encoding="ascii") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def load_cache(path: str, boot_id: str, base_sign: Sequence[int]) -> Optional[List[int]]:
+    """Flip set measured earlier in this boot for the same base wheel_sign, else None."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not boot_id or data.get("boot_id") != boot_id or list(data.get("base_sign", [])) != list(base_sign):
+        return None
+    flips = data.get("flipped_units")
+    if not isinstance(flips, list) or any(u not in (1, 2, 3) for u in flips):
+        return None
+    return sorted(flips)
+
+
+def save_cache(path: str, boot_id: str, base_sign: Sequence[int], flips: Sequence[int]) -> None:
+    import os
+    import time
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"boot_id": boot_id, "base_sign": list(base_sign), "flipped_units": sorted(flips),
+                   "saved_unix_s": round(time.time(), 1)}, f)
+    os.replace(tmp, path)
+
+
+def install(units: Sequence[int] = (1, 2, 3), cache_path: Optional[str] = DEFAULT_CACHE_PATH,
+            boot_id_fn=current_boot_id) -> PolarityProbeController:
     """Install the probe into canable_rc and float_profile.
 
     Call AFTER odom_axis_cycle.install() and BEFORE canable_rc.main().
+    Run once per mini PC boot: the first run's result is cached with the boot id
+    (in RAM, cleared by reboot) and later runs in the same boot apply it without
+    probing. cache_path=None probes every run.
+    The probe only moves during a --float-profile run (it drives through the
+    profile's scripted twist); a run without a profile only applies a cached result.
     """
     import canable_rc
     import float_profile
 
-    state_ref: Dict[str, Any] = {"log": None, "sign_list": None, "base": None, "pose": None}
+    state_ref: Dict[str, Any] = {"log": None, "sign_list": None, "base": None, "pose": None, "pending": []}
 
     def _emit(payload: Dict[str, Any]) -> None:
         line = json.dumps(payload)
         print(line, flush=True)
         lg = state_ref["log"]
-        if lg is not None:
+        if lg is None:
+            state_ref["pending"].append(line)
+        else:
             try:
                 lg.write(line + "\n")
             except Exception:
@@ -410,7 +458,17 @@ def install(units: Sequence[int] = (1, 2, 3)) -> PolarityProbeController:
         for u in (1, 2, 3):
             sign_list[u - 1] = base[u - 1] * (-1 if u in flips else 1)
 
-    probe = PolarityProbeController(units=units, emit_fn=_emit, set_flips_fn=_set_flips)
+    boot_id = boot_id_fn() if cache_path else ""
+
+    def _done(flips: List[int]) -> None:
+        if cache_path and not probe.from_cache and state_ref["base"] is not None and boot_id:
+            try:
+                save_cache(cache_path, boot_id, state_ref["base"], flips)
+                _emit({"event": "polarity_cache_saved", "path": cache_path, "flipped_units": flips})
+            except OSError as exc:
+                _emit({"event": "polarity_cache_save_failed", "reason": str(exc)})
+
+    probe = PolarityProbeController(units=units, emit_fn=_emit, set_flips_fn=_set_flips, done_fn=_done)
 
     # Capture the wheel_sign list main() actually uses (load_alignment's result).
     # front_posture() is also called elsewhere (spin_headings) and returns fresh
@@ -421,6 +479,17 @@ def install(units: Sequence[int] = (1, 2, 3)) -> PolarityProbeController:
         front, sign = orig_load_alignment(path, units)
         state_ref["sign_list"] = sign
         state_ref["base"] = list(sign)
+        cached = load_cache(cache_path, boot_id, sign) if cache_path else None
+        if cached is not None:
+            _set_flips(cached)
+            probe.flipped_units = cached
+            probe.from_cache = True
+            probe.phase = "DONE"
+            _emit({"event": "polarity_cache_applied", "flipped_units": cached, "boot_id": boot_id})
+        else:
+            # Nothing cached for this boot: the probe runs before a --float-profile;
+            # a run without a profile keeps the alignment-file signs.
+            _emit({"event": "polarity_probe_pending", "base_sign": list(sign)})
         return front, sign
 
     canable_rc.load_alignment = wrapped_load_alignment
@@ -429,6 +498,13 @@ def install(units: Sequence[int] = (1, 2, 3)) -> PolarityProbeController:
 
     def wrapped_cycle(self, boot, epoch, sequence, targets):
         state_ref["log"] = self.log
+        if state_ref["pending"] and self.log is not None:
+            for line in state_ref["pending"]:
+                try:
+                    self.log.write(line + "\n")
+                except Exception:
+                    pass
+            state_ref["pending"] = []
         import time as _time
         probe.observe(
             _time.monotonic(),

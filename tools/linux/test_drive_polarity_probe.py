@@ -160,13 +160,78 @@ class TestDrivePolarityProbe(unittest.TestCase):
         saved = {k: sys.modules.get(k) for k in ("canable_rc", "float_profile")}
         sys.modules["canable_rc"], sys.modules["float_profile"] = cr, fp
         try:
-            probe = dp.install()
+            probe = dp.install(cache_path=None)
             _, used = cr.load_alignment("x", (1, 2, 3))   # main()'s list
             cr.front_posture(None)                          # spin_headings-style extra call
             probe.set_flips_fn([1])
             self.assertEqual(used, [1, -1, 1])
             probe.set_flips_fn([])
             self.assertEqual(used, [-1, -1, 1])
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    sys.modules.pop(k, None)
+                else:
+                    sys.modules[k] = v
+
+    def test_boot_cache_applies_once_per_boot(self):
+        import os, sys, tempfile, types
+        tmp = tempfile.mkdtemp()
+        path = os.path.join(tmp, "pol.json")
+        boot = {"id": "boot-A"}
+
+        def fresh_modules():
+            fp = types.ModuleType("float_profile")
+
+            class FloatStop(RuntimeError):
+                pass
+
+            class FloatProfile:
+                def apply(self, *a, **k):
+                    return "base"
+
+                def active_twist(self):
+                    return None
+            fp.FloatStop, fp.FloatProfile = FloatStop, FloatProfile
+            cr = types.ModuleType("canable_rc")
+            cr.load_alignment = lambda p, u: ([0.0, 0.0, 0.0], [1, -1, -1])
+
+            class Link:
+                log = None
+
+                def cycle(self, *a):
+                    return None
+            cr.Link, cr.FloatProfile = Link, FloatProfile
+            return cr, fp
+
+        saved = {k: sys.modules.get(k) for k in ("canable_rc", "float_profile")}
+        try:
+            # first run of the boot: no cache -> probe runs, result saved on done
+            cr, fp = fresh_modules()
+            sys.modules["canable_rc"], sys.modules["float_profile"] = cr, fp
+            probe = dp.install(cache_path=path, boot_id_fn=lambda: boot["id"])
+            _, used = cr.load_alignment("x", (1, 2, 3))
+            self.assertEqual(probe.phase, "IDLE")
+            probe.set_flips_fn([1])
+            probe.flipped_units = [1]
+            probe.done_fn([1])
+            self.assertEqual(dp.load_cache(path, "boot-A", [1, -1, -1]), [1])
+            # second run, same boot: cached flips applied, probe skipped
+            cr, fp = fresh_modules()
+            sys.modules["canable_rc"], sys.modules["float_profile"] = cr, fp
+            probe = dp.install(cache_path=path, boot_id_fn=lambda: boot["id"])
+            _, used = cr.load_alignment("x", (1, 2, 3))
+            self.assertEqual(probe.phase, "DONE")
+            self.assertEqual(used, [-1, -1, -1])
+            # after reboot (new boot id) or a different alignment base: probe again
+            boot["id"] = "boot-B"
+            cr, fp = fresh_modules()
+            sys.modules["canable_rc"], sys.modules["float_profile"] = cr, fp
+            probe = dp.install(cache_path=path, boot_id_fn=lambda: boot["id"])
+            _, used = cr.load_alignment("x", (1, 2, 3))
+            self.assertEqual(probe.phase, "IDLE")
+            self.assertEqual(used, [1, -1, -1])
+            self.assertIsNone(dp.load_cache(path, "boot-A", [1, 1, -1]))
         finally:
             for k, v in saved.items():
                 if v is None:
