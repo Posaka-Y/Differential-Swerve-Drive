@@ -157,10 +157,14 @@ def summarize(results, nscans, mount):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--scene", type=Path, required=True)
+    ap.add_argument("--scene", type=Path)
+    ap.add_argument("--moving", type=Path, help="drive run dir with lidar-raw.jsonl and rc.jsonl")
     ap.add_argument("--background", type=Path)
     ap.add_argument("--margin-m", type=float, default=0.03)
     args = ap.parse_args()
+    if args.moving:
+        report_moving(args.moving)
+        return
     mount = ofm.MOUNT
     rays, scene = load(args.scene)
     if args.background:
@@ -172,6 +176,63 @@ def main():
         bg = np.full(len(rays), np.nan)
     found = summarize(detect(rays, scene, bg, args.margin_m, mount), len(scene), mount)
     print(json.dumps({"scans": len(scene), "objects": found}, indent=1))
+
+
+
+def moving(run: Path, mount=None):
+    """Per-scan detections of a drive run, mapped into the start robot frame with ODOM.
+
+    run holds lidar-raw.jsonl and rc.jsonl (canable_rc trajectory_fb local pose).
+    Static objects should keep one position; scatter and drift show the error.
+    """
+    mount = mount or ofm.MOUNT
+    recs = [json.loads(l) for l in open(run / "rc.jsonl") if l.strip()]
+    tf = [r for r in recs if r.get("event") == "trajectory_fb"]
+    ft = np.array([r["t"] for r in tf])
+    fx = np.array([r["local_x_m"] for r in tf]); fy = np.array([r["local_y_m"] for r in tf])
+    fa = np.radians([r["local_yaw_deg"] for r in tf])
+    with ofm.level_scans(run).open() as stream:
+        h = json.loads(next(stream))
+        rays = h["angle_min"] + np.arange(h["n_ranges"]) * h["angle_increment"]
+        rows = scan_frames(stream, h["n_ranges"], -math.inf, math.inf)
+    t = np.array([s for s, _ in rows]); r = np.array([x for _, x in rows]); r[r <= 0.02] = np.nan
+    bg = np.full(len(rays), np.nan)
+    out = []
+    for ti, ranges in zip(t, r):
+        if ti < ft[0] - 2.5 or ti > ft[-1] + 2.5:
+            continue
+        px, py, pa = (np.interp(ti, ft, v) for v in (fx, fy, fa))
+        for d in detect(rays, ranges[None, :], bg, mount=mount):
+            if d["kind"] not in ("ball", "basket"):
+                continue
+            lx, ly = d["cx"] + mount[0], d["cy"] + mount[1]
+            wx = px + lx * math.cos(pa) - ly * math.sin(pa)
+            wy = py + lx * math.sin(pa) + ly * math.cos(pa)
+            out.append((ti, d["kind"], wx, wy, math.hypot(lx, ly), px, ti >= ft[0] and ti <= ft[-1]))
+    return out, (ft[0], ft[-1])
+
+
+def report_moving(run: Path):
+    rows, (t0, t1) = moving(run)
+    groups = {}
+    for ti, kind, wx, wy, rng, px, mov in rows:
+        key = next((k for k in groups if k[0] == kind and math.hypot(k[1] - wx, k[2] - wy) < 0.08), None)
+        if key is None:
+            key = (kind, wx, wy); groups[key] = []
+        groups[key].append((ti, wx, wy, rng, px, mov))
+    for (kind, *_), g in sorted(groups.items(), key=lambda kv: -len(kv[1])):
+        a = np.array([x[1:] for x in g])
+        if len(a) < 20:
+            continue
+        mv = a[:, 4] > 0.5
+        st = ~mv
+        line = f"{kind:6s} n={len(a)} (moving {mv.sum()}, rest {st.sum()}) range {a[:, 2].min():.2f}-{a[:, 2].max():.2f} m | "
+        line += f"start-frame X {np.median(a[:, 0]) * 1000:.1f} Y {np.median(a[:, 1]) * 1000:.1f} mm | std all {np.std(a[:, 0]) * 1000:.1f}/{np.std(a[:, 1]) * 1000:.1f}"
+        if mv.sum() > 5 and st.sum() > 5:
+            line += f" moving {np.std(a[mv, 0]) * 1000:.1f}/{np.std(a[mv, 1]) * 1000:.1f} rest {np.std(a[st, 0]) * 1000:.1f}/{np.std(a[st, 1]) * 1000:.1f}"
+            k = np.polyfit(a[:, 3], a[:, 0], 1)[0]
+            line += f" | X drift vs robot travel {k * 1000:+.1f} mm/m"
+        print(line)
 
 
 if __name__ == "__main__":
