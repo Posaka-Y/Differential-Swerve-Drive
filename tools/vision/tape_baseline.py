@@ -196,7 +196,13 @@ def detect_cross_tape(
     if len(xs) < 12:
         return empty
     sl = ak_camera.world_slopes(np.column_stack([xs, ys]), divisor=1)
-    m, b = np.polyfit(sl[:, 0], sl[:, 1], 1)
+    # Seed with a median band so a stray run (e.g. at the main tape edge) cannot
+    # drag the first least-squares line (2026-12-17 run18: one outlier rejected all).
+    ys_a = np.asarray(ys)
+    band = np.abs(ys_a - np.median(ys_a)) <= max(5.0 * 1.4826 * float(np.median(np.abs(ys_a - np.median(ys_a)))), 40.0)
+    if int(np.sum(band)) < 12:
+        return empty
+    m, b = np.polyfit(sl[band, 0], sl[band, 1], 1)
     resid = sl[:, 1] - (m * sl[:, 0] + b)
     mad = float(np.median(np.abs(resid - np.median(resid))))
     inl = np.abs(resid) <= max(3.5 * 1.4826 * mad, 0.0025)

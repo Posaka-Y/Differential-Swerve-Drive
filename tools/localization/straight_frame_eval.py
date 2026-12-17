@@ -86,6 +86,15 @@ def main(run: Path) -> None:
             print(f"camera cross tape: start X {np.median(xv[s0]):+.2f} mm (n={s0.sum()}), end {np.median(xv[s1]):+.2f} mm (n={s1.sum()}) -> return dX {cam_dx:+.2f} mm (camera image axis, sign may differ)")
         else:
             print(f"camera cross tape: not seen at both rests (start n={s0.sum()}, end n={s1.sum()})")
+        fend = fe["t"]
+        sm = (xt >= fend + 0.3) & (xt <= fend + 2.5)
+        sel_m = (t >= fend + 0.3) & (t <= fend + 2.5) & np.isfinite(pose[:, 0])
+        steps = [r for r in recs if r.get("event") == "trajectory_step_end"]
+        if sm.sum() >= 5 and s0.sum() >= 5:
+            lid_leg = (float(np.median(pose[sel_m, 0])) - x0) * 1000 if sel_m.sum() >= 5 else float("nan")
+            print(f"turn rest: camera cross X {np.median(xv[sm]):+.2f} mm (n={sm.sum()}) vs start {np.median(xv[s0]):+.2f} | "
+                  f"LiDAR leg {lid_leg:.2f} mm | ODOM leg {steps[0]['local_x_m'] * 1000:.2f} mm")
+            print("  forward leg = tape spacing + (camera X at turn - camera X at start), sign per camera axis")
     out = run / "loc_eval.json"
     json.dump({"lidar_start": [x0, y0, a0], "lidar_return_mm_deg": [(x1 - x0) * 1000, (y1 - y0) * 1000, math.degrees(a1 - a0)],
                "odom_return_mm_deg": [od_dx, od_dy, od_da], "camera_return_dx_mm": cam_dx}, open(out, "w"), indent=1)
