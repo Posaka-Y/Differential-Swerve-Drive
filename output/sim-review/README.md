@@ -353,3 +353,7 @@ done
 [試験コード](../../simulation/isaac_sim/perception/test_ak_camera.py)と[実行条件](../../simulation/isaac_sim/perception/README.md#2026-12-15-軽量処理保持の表示とシム)。2688×1520、上限524.4 mm、球径65 mm。画素の往復変換、横定規、3位置の球、画面外のかごを確認した。歪みを加えたシム球の復元は各軸0.5 mm以内。実機の絶対誤差は未評価。
 
 - [2026-12-16 2 m/sの8の字・制御比較](nightly/2026-12-16/index.html)・[採点詳細](nightly/2026-12-16/evidence.md)　駆動 cbc11e52、未使用の外乱と鏡像で再比較。
+
+- [2026-12-17 2 m/sの8の字・制御比較](nightly/2026-12-17/index.html)・[採点詳細](nightly/2026-12-17/evidence.md)　駆動 cbc11e52、未使用の外乱と鏡像で再比較。
+
+- [2026-12-17 上半身装着後の交差8の字 base と t420 の実機比較](fig8-upper-20261217/README.md)　0.8 m/s、各 2 本。LiDAR・カメラ・ODOM で帰着差。
