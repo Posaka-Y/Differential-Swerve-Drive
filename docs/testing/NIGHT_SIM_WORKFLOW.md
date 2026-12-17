@@ -20,6 +20,10 @@
 - **確認先**：`tmp/upper-servo-YYYYMMDD-night/` の `contract.json`・`validation.json`・`baseline.json`・`trials.jsonl`・`optuna.db`・`score.json`・`summary.json`。1試行約5.5秒。短縮確認は `upper_servo_night.py --smoke --output tmp/<新しいフォルダ>`（約1分）。予約は `systemctl --user` の `dsd-upper-servo-night.timer`（[ユニット](../../simulation/isaac_sim/systemd/dsd-upper-servo-night.service)）。止めるときは `systemctl --user disable --now dsd-upper-servo-night.timer`。
 - **未対応**：Sol/Astraレビューは未接続（集計のみ）。PC 100 ms周期の現行位置決め（`zdrive_run.py --goto`）は模擬していない。有積載・θ・走行中のアーム動作は対象外。
 
+## 2026-12-17　上半身の固定姿勢を実機に合わせる
+
+2026-12-17ユーザー確認。実機の走行姿勢は、θは吸引部を180°回した後ろ向き、Rは吸引部が機体から最も遠くへ張り出した位置、Zは下限。モデル上は、θ −359°で先端が真前、−270°で左、−180°で真後ろを向く。θ −180°では、R −65 mm（下限）で先端が機体中心から後ろへ 0.53 m、+305 mm で 0.16 m の位置にくる。このため、12月18日0時の回から予約（`.local/sim-real-lab/night-plan.json`）の `fixed_upper_deg_mm` を `[-180, -156, -65, 0]` に変えた（前の値は `[-200, -156, 120, 0]`、控えは `night-plan.json.bak-20261217`）。この姿勢は関節範囲内で、部品間の最小すき間は 11 mm（`catcher_fan_bracket`–`139`）。重量は URDF の上半身 6.402 kg のまま（実機は未計量）。12月17日以前の回とは重心が異なるため、成績を混ぜて順位を付けない。
+
 ## 2026-12-16　上半身を固定した定例比較
 
 2026-12-16ユーザー指定。12月17日0時JSTの回から、定例の `curve_tracking / robust` は上半身を付けて実行する。予約に `"fixed_upper_deg_mm": [-200, -156, 120, 0]`（θ°、Z mm、R mm、グリッパー mm）を加えた。Rは可動範囲−65〜+305 mmの中央の+120 mm、Zは下限の−156 mm。θは従来の収納角−200°、グリッパー0、無積載。この姿勢でも上半身と台車の簡略形状の最小離隔は16.7 mm（キャッチャーのファンブラケットと台車139）。
