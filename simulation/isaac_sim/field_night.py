@@ -378,6 +378,8 @@ class Campaign:
             "duration_s": duration,
             "contract": self.state["contract"],
         }
+        if self.state["profile"] == "control_screen":
+            job["gyro_hz"] = self.state["gyro_hz"]
         config = self.batches / (label + ".json")
         saved = self.batches / (label + ".result.json")
         trace = config.with_suffix(".npz")
@@ -385,6 +387,8 @@ class Campaign:
             raise ValueError("cannot reuse a different batch " + label)
         if saved.exists():
             result = read(saved)
+            if result.get("gyro_hz", 50) != job.get("gyro_hz", 50):
+                raise ValueError("saved gyro rate mismatch " + label)
             if digest(trace) != result["trace_sha256"]:
                 raise ValueError("corrupt observation " + label)
         else:
@@ -418,6 +422,13 @@ class Campaign:
             elapsed = time.monotonic() - started
             with np.load(trace, allow_pickle=False) as data:
                 traces, meta = data["trace"], json.loads(str(data["meta"]))
+                if meta.get("gyro_hz", 50) != job.get("gyro_hz", 50):
+                    raise ValueError("worker gyro rate mismatch " + label)
+                if job.get("gyro_hz") == 1000:
+                    samples = data["gyro_z_rad_s"]
+                    if (samples.shape[0] != len(lanes) or samples[:, ::10].shape != traces[:, :, 22].shape
+                            or not np.allclose(np.degrees(samples[:, ::10]), traces[:, :, 22], atol=1e-5)):
+                        raise ValueError("1 kHz gyro trace mismatch " + label)
             rows = []
             for i, (lane, a) in enumerate(zip(lanes, traces, strict=True)):
                 stop = meta["closed"][i] if closed else None
@@ -427,6 +438,7 @@ class Campaign:
                 "resources": resources,
                 "wall_s": elapsed,
                 "trace_sha256": digest(trace),
+                "gyro_hz": meta.get("gyro_hz", 50),
                 "mass_kg": meta["mass_kg"],
                 "lane_mass_kg": meta.get("lane_mass_kg"),
                 "fixed_upper_mm_deg": [meta.get(k) for k in ("fixed_upper_max_mm_deg", "fixed_upper_final_mm_deg")],

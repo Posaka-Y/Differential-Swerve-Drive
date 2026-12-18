@@ -304,6 +304,7 @@ def main():
             if plan["search_engine"] == "robust":
                 from night_review_api import DIAGNOSTIC_MODEL, REVIEW_MODEL
                 return {"seed": seed, "model_ver": "control_screen_v1", "fw_ver": "cbc11e52",
+                        "gyro_hz": plan.get("gyro_hz", 50),
                         "review_model": REVIEW_MODEL, "diagnostic_model": DIAGNOSTIC_MODEL}
             if plan["task_id"] == "field_alignment":
                 from night_review_api import DIAGNOSTIC_MODEL, REVIEW_MODEL

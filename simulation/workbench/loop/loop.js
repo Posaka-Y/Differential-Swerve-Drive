@@ -408,6 +408,7 @@ content.addEventListener("submit",async event=>{
     const {next_freeze} = await api("/api/night-plan",{
       ...(form.has("alignment") && form.get("search_engine")==="fixed" ? {field_alignment_on:data.plan.field_alignment_on} : {}),
       ...(form.get("search_engine")==="robust" && data.plan.fixed_upper_deg_mm ? {fixed_upper_deg_mm:data.plan.fixed_upper_deg_mm} : {}),
+      ...(form.get("search_engine")==="robust" && data.plan.gyro_hz ? {gyro_hz:data.plan.gyro_hz} : {}),
       schema_version:1, task_id:form.get("task_id"), model_ver:form.get("model_ver"),
       duration_minutes:Math.round(Number(form.get("budget"))*60), enabled:!form.has("skip"),
       search_engine:form.get("search_engine"), fw_ver:form.get("fw_ver").trim() || null
