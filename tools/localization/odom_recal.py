@@ -17,7 +17,7 @@ counts, lidar-raw.jsonl, optional cam/tape_baseline.csv):
    LiDAR is compared in the map frame (ODOM rotated by the LiDAR start yaw), so an
    unobserved map axis stays out of the score. The start is the rest before the
    first float_step (after any polarity probe). A fit whose normalised Jacobian is
-   ill-conditioned (cond > COND_MAX) is reported and replaced by the nominal values.
+   ill-conditioned (cond > 0.5) is reported and replaced by the nominal values.
    The nominal parameters reproduce the firmware pose to sub-mm.
 4. Fit the parameters on all runs but one, score the held-out run
    (leave-one-out), and compare with the nominal error.
@@ -70,8 +70,8 @@ def load(run):
 
 
 def profile_start(events):
-    """Host time of the first float_step (after any pre-run polarity probe spin)."""
-    ts = [e["t"] for e in events if e.get("event") == "float_step"]
+    """Host time of the first trajectory/drive step (after the probe spin and the initial rest)."""
+    ts = [e["t"] for e in events if e.get("event") == "float_step" and e.get("kind") in ("trajectory", "drive", "spin")]
     return min(ts) if ts else None
 
 
@@ -84,11 +84,18 @@ def rest_windows(pose, t_from=None, min_rest=1.5, hold_s=0.3):
     n = max(1, int(round(hold_s / max(np.median(np.diff(t)), 1e-3))))
     moving = np.convolve(raw.astype(float), np.ones(n) / n, "same") > 0.5
     if t_from is not None:
-        moving &= t >= t_from
+        moving &= t >= t_from - 0.05
     idx = np.flatnonzero(moving)
     if len(idx) == 0:
         raise ValueError("no motion")
-    wins = [(t[idx[0]] - 2.5, t[idx[0]] - 0.1)]
+    # Start: the measured stationary tail before the first motion (raw flag, no
+    # smoothing), at most 2.5 s long; a run that never settled is rejected.
+    t0 = t[idx[0]]
+    before = np.flatnonzero(raw & (t < t0 - 0.1))
+    a = max(t0 - 2.5, (t[before[-1]] + 0.3) if len(before) else t[0])
+    if t0 - 0.1 - a < 0.8:
+        raise ValueError("no stationary rest before the first motion")
+    wins = [(a, t0 - 0.1)]
     gaps = np.flatnonzero(np.diff(t[idx]) >= min_rest)
     for g in gaps:
         a, b = t[idx[g]], t[idx[g + 1]]
@@ -197,14 +204,18 @@ def prepare(run):
     legs = []
     for w1 in wins[1:]:
         lid, yaw0 = lidar_return(run, w0, w1)
-        legs.append(dict(w1=w1, lidar=lid, yaw0=yaw0 if math.isfinite(yaw0) else 0.0,
+        if not math.isfinite(yaw0):
+            lid = np.array([np.nan, np.nan, lid[2]])
+            yaw0 = 0.0
+        legs.append(dict(w1=w1, lidar=lid, yaw0=yaw0,
                          camera=camera_return(run, w0, w1)))
     return dict(name=f"{run.parent.name}/{run.name}", data=data, fw_gap_mm=fw_gap, legs=legs,
                 path_mm=float(np.sum(np.hypot(np.diff(x), np.diff(y)))))
 
 
 KEYS = ("g", "sx", "sy", "L", "phi")
-COND_MAX = 30.0  # normalised Jacobian; above this the free parameters are not separable
+# Plausible physical ranges: gyro scale (ICM-42688 +-0.5 %), wheel scales, J4 lever, mount yaw.
+TOL = dict(g=0.005, sx=0.01, sy=0.01, L=20.0, phi=1.0)
 
 
 def residuals(runs, p, ref="lidar", yaw_weight=10.0):
@@ -222,8 +233,11 @@ def residuals(runs, p, ref="lidar", yaw_weight=10.0):
 
 
 def fit(runs, free=KEYS, ref="lidar"):
-    """Gauss-Newton; returns (params, condition number of the column-normalised
-    Jacobian). An ill-conditioned or empty fit returns the nominal parameters."""
+    """Gauss-Newton. Returns (params, worst standard error / physical tolerance).
+
+    Identifiability is judged on the absolute sensitivity: each parameter's
+    standard error (residual-noise weighted) must be below half its physical
+    tolerance (TOL). Otherwise the nominal parameters are returned."""
     p = dict(NOMINAL)
     scale = dict(g=1e-3, sx=1e-3, sy=1e-3, L=1.0, phi=0.01)
     cond = float("inf")
@@ -238,10 +252,14 @@ def fit(runs, free=KEYS, ref="lidar"):
         if len(J) < 2 * len(free):
             return dict(NOMINAL), float("inf")
         if it == 0:
-            Jn = J / np.maximum(np.linalg.norm(J, axis=0), 1e-12)
-            sv = np.linalg.svd(Jn, compute_uv=False)
-            cond = float(sv[0] / max(sv[-1], 1e-12))
-            if cond > COND_MAX:
+            sigma = max(float(np.sqrt(np.mean(r0[mask] ** 2))), 1.0)  # mm-equivalent noise
+            try:
+                cov = np.linalg.inv(J.T @ J) * sigma ** 2
+                se = np.sqrt(np.maximum(np.diag(cov), 0.0))
+            except np.linalg.LinAlgError:
+                return dict(NOMINAL), float("inf")
+            cond = float(max(se[i] / TOL[k] for i, k in enumerate(free)))
+            if cond > 0.5:
                 return dict(NOMINAL), cond
         step, *_ = np.linalg.lstsq(J, -r0[mask], rcond=None)
         for k, s in zip(free, step):
@@ -254,7 +272,7 @@ def fit(runs, free=KEYS, ref="lidar"):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("runs", nargs="+", type=Path)
-    ap.add_argument("--free", default="g,sx,sy,L", help="parameters to fit (default g,sx,sy,L)")
+    ap.add_argument("--free", default="sx,sy,phi", help="parameters to fit (default sx,sy,phi; L is not observable from these routes)")
     ap.add_argument("--json", type=Path)
     a = ap.parse_args()
     free = tuple(a.free.split(","))
@@ -273,7 +291,7 @@ def main():
             print(f"{r['name'] + ' #' + str(i):34s} {r['fw_gap_mm']:6.2f} | {f(leg['lidar'])} | {f(leg['camera'])} | "
                   f"{f(to_map(o, leg['yaw0']))} (map) {f(o)} (robot)")
     all_p, all_cond = fit(runs, free)
-    print(f"fit on all runs (cond {all_cond:.1f}{', NOT separable -> nominal' if all_cond > COND_MAX else ''}):",
+    print(f"fit on all runs (SE/tol {all_cond:.2f}{', NOT separable -> nominal' if all_cond > 0.5 else ''}):",
           {k: round(float(v), 5) for k, v in all_p.items()})
     rows = []
     for i, r in enumerate(runs):
@@ -285,7 +303,7 @@ def main():
             ok = np.isfinite(e[:, 0]) & np.isfinite(e[:, 1])
             return (f"{np.max(np.hypot(e[ok, 0], e[ok, 1])):6.1f}" if ok.any() else "   n/a") + f" (n={ok.sum()})"
         print(f"held out {r['name']:30s} worst rest XY {mag(e0)} -> {mag(e1)} mm, |dyaw| {np.nanmax(np.abs(e0[:, 2])):.2f} -> {np.nanmax(np.abs(e1[:, 2])):.2f} deg"
-              f"   cond {cond:.1f} (g {p['g']:.4f} sx {p['sx']:.4f} sy {p['sy']:.4f} L {p['L']:.1f} phi {p['phi']:+.3f})")
+              f"   SE/tol {cond:.2f} (g {p['g']:.4f} sx {p['sx']:.4f} sy {p['sy']:.4f} L {p['L']:.1f} phi {p['phi']:+.3f})")
     E0 = np.concatenate([np.array(r["nominal"]) for r in rows]); E1 = np.concatenate([np.array(r["calibrated"]) for r in rows])
     rms = lambda E, c: float(np.sqrt(np.nanmean(E[:, c] ** 2)))  # noqa: E731
     print(f"leave-one-run-out vs LiDAR (all rests): RMS dX {rms(E0,0):.1f}->{rms(E1,0):.1f} mm, dY {rms(E0,1):.1f}->{rms(E1,1):.1f} mm, dyaw {rms(E0,2):.2f}->{rms(E1,2):.2f} deg")
