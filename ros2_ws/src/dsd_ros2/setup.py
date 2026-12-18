@@ -1,6 +1,18 @@
 from setuptools import setup
 
-nodes = ("central_bridge", "teleop", "planner", "localization", "perception")
+nodes = (
+    "central_bridge",
+    "teleop",
+    "planner",
+    "localization",
+    "perception",
+    "camera",
+    "lidar_detector",
+    "camera_detector",
+    "world_model",
+    "mission",
+    "monitor_api",
+)
 setup(
     name="dsd_ros2",
     version="0.1.0",

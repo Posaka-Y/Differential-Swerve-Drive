@@ -8,19 +8,19 @@ import time
 from pathlib import Path
 
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
-from geometry_msgs.msg import Quaternion, TwistStamped, Vector3
+from geometry_msgs.msg import TwistStamped, Vector3
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.time import Time
-from scipy.spatial.transform import Rotation
 from sensor_msgs.msg import Imu, JointState
 from std_msgs.msg import ByteMultiArray, Float32MultiArray, UInt8MultiArray, UInt64MultiArray
 from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
 
-from tools.constants.robot_constants import CONSTANTS_HASH, ODOMETRY, SAFETY_LIMITS, UPPER_BODY
+from tools.constants.robot_constants import CONSTANTS_HASH, SAFETY_LIMITS
 from tools.link import dsd_link as link
 
-from . import rotation, run, transform
+from . import contract_msgs as cm
+from . import frames, qos, rotation, run, transform
 
 JOINTS = [f"{kind}_link_{n}" for kind in ("steering", "wheel") for n in range(1, 4)]
 JOINTS += ["z_link", "r_link", "link", "gripper_link"]
@@ -36,31 +36,26 @@ class CentralBridge(Node):
         self.next_diag = 0
         self.power = {}
         self.wheels, self.last_drive, self.upper = [0.0] * 3, None, None
-        self.odom = self.create_publisher(Odometry, "/odom", 10)
-        self.imu = self.create_publisher(Imu, "/imu/data_raw", 10)
-        self.joints = self.create_publisher(JointState, "/joint_states", 10)
-        self.diag = self.create_publisher(DiagnosticArray, "/diagnostics", 10)
-        self.state = self.create_publisher(UInt64MultiArray, "/central/state", 10)
+        self.odom = self.create_publisher(Odometry, "/odom", qos.QOS_STATE)
+        self.imu = self.create_publisher(Imu, "/imu/data_raw", qos.QOS_STATE)
+        self.joints = self.create_publisher(JointState, "/joint_states", qos.QOS_STATE)
+        self.diag = self.create_publisher(DiagnosticArray, "/diagnostics", qos.QOS_EVENT)
+        self.state = self.create_publisher(UInt64MultiArray, "/central/state", qos.QOS_STATE)
+        self.drive_state_pub = self.create_publisher(cm.drive_state_ros_type(), "/state/drive", qos.QOS_STATE)
+        self.upper_state_pub = self.create_publisher(cm.upper_state_ros_type(), "/state/upper", qos.QOS_STATE)
+        self.power_state_pub = self.create_publisher(cm.power_state_ros_type(), "/state/power", qos.QOS_STATE)
         self.tf, self.static = TransformBroadcaster(self), StaticTransformBroadcaster(self)
-        mounts = []
-        for name in ("imu_link", "lidar_link"):
-            mount = ODOMETRY[name]
-            x, y, z, w = Rotation.from_matrix(mount["rotation_to_base"]).as_quat()
-            mounts.append(
-                transform(
-                    self.get_clock().now().to_msg(),
-                    "base_link",
-                    name,
-                    mount["xyz_m"],
-                    Quaternion(x=x, y=y, z=z, w=w),
-                )
+        publish_camera_tf = bool(self.declare_parameter("publish_camera_static_tf", True).value)
+        self.static.sendTransform(
+            frames.static_sensor_transforms(
+                self.get_clock().now().to_msg(), include_camera=publish_camera_tf
             )
-        self.static.sendTransform(mounts)
-        self.create_subscription(ByteMultiArray, "/cmd/trajectory_chunk", self.chunk, 1)
-        self.create_subscription(ByteMultiArray, "/cmd/teleop_input", self.teleop, 1)
-        self.create_subscription(TwistStamped, "/cmd/teleop_twist", self.twist, 1)
-        self.create_subscription(UInt8MultiArray, "/cmd/mode_req", self.mode, 5)
-        self.create_subscription(Float32MultiArray, "/cmd/upper_goal", self.goal, 1)
+        )
+        self.create_subscription(ByteMultiArray, "/cmd/trajectory_chunk", self.chunk, qos.QOS_CMD_STREAM)
+        self.create_subscription(ByteMultiArray, "/cmd/teleop_input", self.teleop, qos.QOS_CMD_STREAM)
+        self.create_subscription(TwistStamped, "/cmd/teleop_twist", self.twist, qos.QOS_CMD_STREAM)
+        self.create_subscription(UInt8MultiArray, "/cmd/mode_req", self.mode, qos.QOS_EVENT)
+        self.create_subscription(Float32MultiArray, "/cmd/upper_goal", self.goal, qos.QOS_CMD_STREAM)
 
         transport = self.declare_parameter("transport", "pipe").value
         self.stepped = self.declare_parameter("stepped", False).value
@@ -220,6 +215,20 @@ class CentralBridge(Node):
                 self.diag.publish(DiagnosticArray(header=m.header, status=[status]))
         elif kind == link.POWER_DIAG:
             self.power = dict(zip(("battery_v", "aux_v", "battery_a", "aux_a", "usb_drops", "can_drops"), v))
+            self.power_state_pub.publish(
+                cm.encode_power_state(
+                    cm.PowerStateData(
+                        stamp_ns=ns,
+                        central_time_us=us,
+                        battery_v=float(v[0]),
+                        aux_v=float(v[1]),
+                        battery_a=float(v[2]),
+                        aux_a=float(v[3]),
+                        usb_drops=int(v[4]),
+                        can_drops=int(v[5]),
+                    )
+                )
+            )
         elif kind == link.IMU_ODOM_RAW:
             m = Imu()
             m.header.stamp, m.header.frame_id = stamp, "imu_link"
@@ -230,26 +239,55 @@ class CentralBridge(Node):
             m.angular_velocity = Vector3(x=v[6], y=v[7], z=v[8])
             self.imu.publish(m)
         elif kind == link.UPPER_STATE:
-            z, r, theta, _, grip, _ = v
-            # Reflect about stroke midpoint: firmware min is URDF max.
-            self.upper = [
-                z / 1000,
-                sum(UPPER_BODY["urdf_limits"]["r_m"]) - r / 1000,
-                math.radians(theta),
-                UPPER_BODY["gripper_open_m"] if grip == 2 else 0.0,
-            ]
+            z_mm, r_mm, theta_deg, limits, grip, guard = v
+            z_m, r_m, theta_rad, grip_i = frames.upper_fw_to_si(z_mm, r_mm, theta_deg, grip)
+            self.upper = frames.upper_si_to_urdf_joints(z_m, r_m, theta_rad, grip_i)
+            self.upper_state_pub.publish(
+                cm.encode_upper_state(
+                    cm.UpperStateData(
+                        stamp_ns=ns,
+                        central_time_us=us,
+                        z_m=z_m,
+                        r_m=r_m,
+                        theta_rad=theta_rad,
+                        limit_flags=int(limits),
+                        gripper_state=grip_i,
+                        homed=bool(guard & 0x80),
+                        guard_active=bool(guard & 0x7F),
+                    )
+                )
+            )
         elif kind == link.DRIVE_STATE:
             dt = (us - (self.last_drive if self.last_drive is not None else us)) * 1e-6
             self.last_drive = us
             rates = [rpm * math.tau / 60 for rpm in v[3:6]]
             self.wheels = [a + b * dt for a, b in zip(self.wheels, rates)]
-            drive_pos = list(map(math.radians, v[:3])) + self.wheels
+            steer_rad = list(map(math.radians, v[:3]))
+            drive_pos = steer_rad + self.wheels
             m = JointState(
                 name=JOINTS if self.upper else JOINTS[:6],
                 position=drive_pos + (self.upper if self.upper else []),
             )
             m.header.stamp = stamp
             self.joints.publish(m)
+            currents = [
+                (abs(v[6 + 2 * i]) + abs(v[7 + 2 * i])) * 1e-3 for i in range(3)
+            ]
+            self.drive_state_pub.publish(
+                cm.encode_drive_state(
+                    cm.DriveStateData(
+                        stamp_ns=ns,
+                        central_time_us=us,
+                        steer_rad=steer_rad,
+                        wheel_rad_s=rates,
+                        motor_current_a=currents,
+                        unit_state=list(map(int, v[12:15])),
+                        fault_code=list(map(int, v[15:18])),
+                        can_tec=list(map(int, v[18:21])),
+                        can_rec=list(map(int, v[21:24])),
+                    )
+                )
+            )
 
 
 def fresh(info, age=0):

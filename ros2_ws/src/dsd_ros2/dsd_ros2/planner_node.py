@@ -11,7 +11,7 @@ from std_msgs.msg import ByteMultiArray, UInt8MultiArray, UInt64MultiArray
 
 from tools.link import dsd_link as link
 
-from . import octets, run
+from . import octets, qos, run
 
 # Smooth cross20, same arc-length geometry and quintic speed law as benchmark.cpp.
 R = 0.8
@@ -90,12 +90,12 @@ class Planner(Node):
         self.route = self.declare_parameter("route", "").value
         if self.route and self.route not in DURATION:
             raise ValueError(self.route)
-        self.chunks = self.create_publisher(ByteMultiArray, "/cmd/trajectory_chunk", 1)
-        self.mode = self.create_publisher(UInt8MultiArray, "/cmd/mode_req", 5)
+        self.chunks = self.create_publisher(ByteMultiArray, "/cmd/trajectory_chunk", qos.QOS_CMD_STREAM)
+        self.mode = self.create_publisher(UInt8MultiArray, "/cmd/mode_req", qos.QOS_EVENT)
         self.pose = self.session = self.start_us = None
         self.seq = self.last_us = 0
-        self.create_subscription(Odometry, "/odom", self.odom, 1)
-        self.create_subscription(UInt64MultiArray, "/central/state", self.update, 1)
+        self.create_subscription(Odometry, "/odom", self.odom, qos.QOS_STATE)
+        self.create_subscription(UInt64MultiArray, "/central/state", self.update, qos.QOS_STATE)
 
     def odom(self, msg):
         p, q = msg.pose.pose.position, msg.pose.pose.orientation

@@ -1,0 +1,12 @@
+std_msgs/Header header
+uint8 MODE_ODOM_ONLY=0
+uint8 MODE_PARTIAL_WALL=1
+uint8 MODE_FULL=2
+uint8 MODE_LOST=3
+uint8 mode
+bool constrained_x
+bool constrained_y
+bool constrained_yaw
+float32 residual_m
+uint16 matched_points
+bool tf_published

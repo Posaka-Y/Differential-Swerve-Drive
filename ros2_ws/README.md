@@ -20,14 +20,16 @@ source /opt/ros/jazzy/setup.bash
 export PYTHONPATH="$PWD:${PYTHONPATH:-}"
 cd ros2_ws
 rosdep install --from-paths src --ignore-src -y
-colcon build --packages-select dsd_ros2
+colcon build --packages-select dsd_msgs dsd_ros2
 source install/setup.bash
-ros2 launch dsd_ros2 robot.launch.py sim:=true record_bag:=false
+ros2 launch dsd_ros2 robot.launch.py sim:=true bag_profile:=off
 ```
 
 - SIL needs the host build above. Add `gamepad:=true` for DualSense. The default route is manual. Selecting `route:=straight|figure8|axis_cycle` schedules one run per newly armed epoch. Only the offline test supplies synthetic deadman samples.
 - Hardware requires matching host-bin/3 firmware and a verified persistent USB path. Set `sim:=false port:=/dev/serial/by-id/…`. HELLO role 0 requests binding. Central replies with role 1, matching constants hash and nonzero boot ID, and reports each new control epoch via HELLO. Check `/diagnostics` before operation. `/central/state` carries [Central µs, epoch, state, applied chunk, ROS ns, boot ID] from the odom sample.
 - Options edge while neutral requests ARM. Hold R1 from neutral for motion. Circle stops. L1 while stationary uses left stick up/left for +Z/+R and Cross for grip toggle after homing. Release and center before driving. Disconnect stops and requires a fresh bridge and controller session. Use only one input source. The alternative stamped `base_link` twist input represents asserted R1. Raw teleop and trajectory topics carry exact payloads without the wire envelope.
 - For `use_urg:=true`, source the mini PC's `urg_node2_nl` overlay with `usb_view.launch.py`. Set its serial YAML frame to `lidar_link` and use native inverted angles on best-effort `/scan`. Verify the provisional [mount](../docs/control/ROBOT_TRANSFORMS.md) on hardware. An axis-aligned transient-local `/map` initially aligned with odom enables scan matching. Without a map, shadow pose follows odom. Only `publish_tf:=true` on localization enables matched map TF.
-- Run `ros2 launch foxglove_bridge foxglove_bridge_launch.xml` and connect Foxglove Studio to `ws://localhost:8765` on the same host. Use fixed frame `odom` and show TF, `/perception/objects` and `/localization/shadow_pose`.
-- With rosbag2 MCAP installed, `record_bag:=true` runs `ros2 bag record -s mcap -a`. Replay in a separate domain with hardware disconnected, e.g. `ROS_DOMAIN_ID=98 ros2 bag play BAG --topics /odom /tf /tf_static /scan /joint_states /imu/data_raw /diagnostics`. Keep command topics out of replay.
+- Run `ros2 launch foxglove_bridge foxglove_bridge_launch.xml` and connect Foxglove Studio to `ws://localhost:8765` on the same host. Use fixed frame `odom` and show TF, `/viz/perception_markers`, `/localization/pose` and `/camera/image_raw/compressed`.
+- For camera perception, pass `use_camera:=true camera_mode:=track` (`1344x760@30fps`; use `calib` for `2688x1520@15fps`). Camera intrinsics/extrinsics live in `config/camera_calibration.json` (independent of STM32 `CONSTANTS_HASH`).
+- With rosbag2 MCAP installed, never use `-a` with raw camera topics. Choose `bag_profile:=control` (default safe telemetry/scan/detections, no camera images), `bag_profile:=vision` (adds `/camera/image_raw/compressed` + `/camera/camera_info`), or `bag_profile:=calib` (short static calibration only). Replay in a separate domain with hardware disconnected, e.g. `ROS_DOMAIN_ID=98 ros2 bag play BAG --clock --topics /odom /tf /tf_static /scan /joint_states /imu/data_raw /diagnostics`. Keep `/cmd/*` topics out of replay.
+- Full node/topic/QoS/TF specification: [docs/communication/ROS2_NODE_CONTRACT_V3.md](../docs/communication/ROS2_NODE_CONTRACT_V3.md).

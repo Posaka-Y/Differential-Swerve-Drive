@@ -8,10 +8,10 @@ from rclpy.time import Time
 from sensor_msgs.msg import JointState
 from std_msgs.msg import ByteMultiArray, Float32MultiArray, UInt8MultiArray, UInt64MultiArray
 
-from tools.constants.robot_constants import SAFETY_LIMITS, UPPER_BODY
+from tools.constants.robot_constants import SAFETY_LIMITS
 from tools.link import dsd_link as link
 
-from . import octets, run
+from . import frames, octets, qos, run
 
 
 class TeleopMapper:
@@ -82,12 +82,12 @@ class Teleop(Node):
         self.requested = False
         self.feedback = None
         self.still_at = self.upper_at = 0
-        self.pad = self.create_publisher(ByteMultiArray, "/cmd/teleop_input", 1)
-        self.mode = self.create_publisher(UInt8MultiArray, "/cmd/mode_req", 5)
-        self.goal = self.create_publisher(Float32MultiArray, "/cmd/upper_goal", 1)
-        self.create_subscription(Odometry, "/odom", self.odom, 1)
-        self.create_subscription(JointState, "/joint_states", self.joints, 1)
-        self.create_subscription(UInt64MultiArray, "/central/state", self.state, 1)
+        self.pad = self.create_publisher(ByteMultiArray, "/cmd/teleop_input", qos.QOS_CMD_STREAM)
+        self.mode = self.create_publisher(UInt8MultiArray, "/cmd/mode_req", qos.QOS_EVENT)
+        self.goal = self.create_publisher(Float32MultiArray, "/cmd/upper_goal", qos.QOS_CMD_STREAM)
+        self.create_subscription(Odometry, "/odom", self.odom, qos.QOS_STATE)
+        self.create_subscription(JointState, "/joint_states", self.joints, qos.QOS_STATE)
+        self.create_subscription(UInt64MultiArray, "/central/state", self.state, qos.QOS_STATE)
         self.timer = self.create_timer(0.02, self.poll)
 
     def state(self, msg):
@@ -105,12 +105,10 @@ class Teleop(Node):
     def joints(self, msg):
         p = dict(zip(msg.name, msg.position))
         if all(k in p for k in ("z_link", "r_link", "link", "gripper_link")):
-            self.feedback = (
-                1000 * p["z_link"],
-                1000 * (sum(UPPER_BODY["urdf_limits"]["r_m"]) - p["r_link"]),
-                math.degrees(p["link"]),
-                2 if p["gripper_link"] else 1,
+            z_m, r_m, theta_rad, grip = frames.upper_urdf_joints_to_si(
+                p["z_link"], p["r_link"], p["link"], p["gripper_link"]
             )
+            self.feedback = frames.upper_si_to_fw(z_m, r_m, theta_rad, grip)
             self.upper_at = Time.from_msg(msg.header.stamp).nanoseconds
 
     def poll(self):

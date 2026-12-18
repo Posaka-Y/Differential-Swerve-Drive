@@ -1,0 +1,9 @@
+std_msgs/Header header
+uint64 central_time_us
+float32[3] steer_rad
+float32[3] wheel_rad_s
+float32[3] motor_current_a
+uint8[3] unit_state
+uint8[3] fault_code
+uint8[3] can_tec
+uint8[3] can_rec
