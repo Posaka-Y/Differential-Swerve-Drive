@@ -1,0 +1,168 @@
+#include "central_v3_app.h"
+#include "drive_v3_app.h"
+#include <cassert>
+
+using namespace dsd;
+using namespace central;
+using namespace host;
+namespace {
+uint64_t now;
+uint16_t seq;
+uint32_t inputs, requests, commits, mask, states;
+bool upper_received, coil, estop, fatal, synced, moving, reject;
+uint64_t epoch;
+Frame rx{};
+can1_payload_t latest{};
+drive_app_t drives[3];
+CentralApp *app;
+size_t read_usb(uint8_t *p, size_t cap)
+{
+    size_t n=rx.size;
+    assert(n<=cap);
+    memcpy(p,rx.bytes,n);
+    rx.size=0;
+    return n;
+}
+bool write_usb(const uint8_t *p, size_t n)
+{
+    Decoder decode;
+    Packet q;
+    for (size_t i=0;i<n;i++) if (decode.push(p[i],q)) {
+        if (q.header.type==HELLO) {
+            Hello h;
+            assert(q.read(h) && h.role==1 && h.constants_hash==DSD_ROBOT_CONSTANTS_HASH && h.central_boot_id==9);
+            epoch=h.control_epoch;
+        } else if (q.header.type==TIME_SYNC) {
+            TimeSyncResp t;
+            assert(q.read(t) && t.host_tx_ns==75 && t.central_rx_us==now && t.central_tx_us==now);
+            synced=true;
+        } else if (q.header.type==UPPER_STATE) {
+            UpperState s;
+            assert(q.read(s) && s.z_mm==50 && s.gripper==CAN1_GRIP_OPEN);
+            upper_received=true;
+        } else if (q.header.type==STATE_FAST) ++states;
+        return true;
+    }
+    return false;
+}
+bool can1(uint16_t id, const uint8_t *p)
+{
+    assert(id==CAN1_UPPER_GOAL);
+    return can1_decode(id,p,8,&latest);
+}
+bool can3(uint16_t id, const void *p, uint8_t len)
+{
+    if (id>V2_TRAJECTORY && id<=V2_TRAJECTORY+3) {
+        if (reject && id==V2_TRAJECTORY+2) return false;
+        drive_v2_trajectory_t t;
+        assert(len==48);
+        memcpy(&t,p,len);
+        assert(t.central_boot==9 && t.epoch==epoch && t.duration_us==5000);
+        mask|=1u<<(id-V2_TRAJECTORY-1);
+        moving|=t.wheel_rpm_milli>0 && t.wheel_accel_rpm_milli_s>0;
+    } else if (id==V2_COMMIT) {
+        assert(mask==7 && len==24);
+        ++commits;
+        mask=0;
+    }
+    for (auto &d:drives) drive_rx(&d,now/1000,id,p,len);
+    return true;
+}
+bool reply(void *, uint16_t id, const void *p, uint8_t len)
+{
+    app->can3_rx(now,id,p,len);
+    return true;
+}
+
+template<class T> void host_send(Type type,const T &v,size_t n=sizeof(T))
+{
+    assert(encode(type,++seq,&v,n,rx));
+}
+void mode(Action a) { host_send(MODE_REQ,ModeReq{a,++requests}); }
+void neutral() { host_send(TELEOP_INPUT,TeleopInput{++inputs,0,Connected|Neutral|R1,0,0,0}); }
+void sensor(uint16_t id,can1_payload_t &p)
+{
+    uint8_t wire[8];
+    assert(can1_encode(id,&p,wire));
+    app->can1_rx(now,id,wire,8);
+}
+OperationState step()
+{
+    now+=5000;
+    drive_sample_t m{};
+    m.calibrated=m.amt_ok=m.motors_ok=true;
+    for (auto &d:drives) drive_tick(&d,now/1000,m);
+    if (now%20000==5000 || fatal) {
+        can1_payload_t p{};
+        sensor(CAN1_ODOM_XY,p);
+        sensor(CAN1_IMU_COMPACT,p);
+        p.yaw.seq=now/5000;
+        p.yaw.flags=fatal ? 0 : CAN1_VALID|CAN1_BIAS_OK;
+        sensor(CAN1_ODOM_YAW,p);
+        p.wheels={0,0,0,p.yaw.flags,p.yaw.seq};
+        sensor(CAN1_ODOM_WHEELS,p);
+    }
+    auto &out=app->tick(now);
+    if (fatal) assert(out.state.degraded_flags&ESTIMATOR_FATAL);
+    return out.op.state;
+}
+void arm(unsigned expected)
+{
+    neutral(); step();
+    mode(ARM); step();
+    assert(!coil && epoch==expected);
+    assert(step()==OperationState::Starting && coil);
+    step();
+    neutral();
+    assert(step()==OperationState::Ready && coil);
+    for (auto &d:drives) assert(d.permitted);
+}
+}
+int main()
+{
+    CentralApp central(9,{read_usb,write_usb,can1,can3,[]{return !estop;},[](bool v){coil=v;}});
+    app=&central;
+    for (int i=0;i<3;i++) drive_init(&drives[i],{nullptr,reply,[](void *,int16_t,int16_t){return true;}},i+1,i+10);
+    Hello h{};
+    h.constants_hash=1;
+    host_send(HELLO,h); step();
+    mode(ARM); step();
+    assert(!coil && !states);
+    host_send(HELLO,Hello{}); step();
+    host_send(TIME_SYNC,TimeSyncReq{75}); step();
+    assert(synced && states);
+    arm(1);
+    TrajectoryChunk c{};
+    c.epoch=epoch; c.chunk_seq=1; c.segment_count=1; c.t0_us=now+10000;
+    c.segments[0].duration_us=100000; c.segments[0].vx=.1f; c.segments[0].ax=.25f;
+    host_send(TRAJECTORY_CHUNK,c,c.size()); step();
+    mode(RUN_TRAJ);
+    assert(step()==OperationState::Running && moving && commits>=3);
+    host_send(UPPER_GOAL,UpperGoal{50,10,-180,CAN1_GRIP_OPEN,0});
+    for (int i=0;i<4;i++) step();
+    assert(latest.goal.z_01mm==500 && latest.goal.flags==CAN1_ENABLE);
+    can1_payload_t upper{};
+    upper.state={500,100,-1800,CAN1_GRIP_OPEN<<4,2};
+    sensor(CAN1_UPPER_STATE,upper);
+    assert(upper_received);
+    mode(STOP);
+    assert(step()==OperationState::Stopping);
+    for (int i=0;i<21;i++) { if (!(i%5)) neutral(); step(); }
+    assert(!coil);
+    arm(2);
+    estop=true;
+    central.poll_estop();
+    assert(!coil && step()==OperationState::Fault);
+    estop=false;
+    mode(CLEAR_FAULT); step();
+    arm(3);
+    unsigned before=commits;
+    reject=true;
+    assert(step()==OperationState::Fault && !coil && commits==before);
+    reject=false;
+    mask=0;
+    mode(CLEAR_FAULT); step();
+    arm(4);
+    fatal=true;
+    assert(step()==OperationState::Fault && !coil);
+}

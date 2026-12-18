@@ -83,3 +83,36 @@ target_include_directories(upper_canonical_core_test PRIVATE ../firmware/upper_b
 add_executable(fusion_replay sil/fusion_replay.cpp)
 target_link_libraries(fusion_replay PRIVATE differential_swerve_central_core)
 target_compile_options(fusion_replay PRIVATE -Wall -Wextra -Wpedantic -Werror)
+
+set(canonical ../firmware/canonical)
+add_library(canonical_drive STATIC
+    ${canonical}/drive_v3_app.c
+    ../firmware/src/control/unit_controller.c
+    ../firmware/src/config/unit_control_defaults.c
+    ../firmware/src/control/can_fault_policy.c
+    ../firmware/src/protocol/drive_v2.c
+    ../firmware/src/protocol/sensor_codec.c)
+target_include_directories(canonical_drive PUBLIC include ../firmware/include)
+target_compile_options(canonical_drive PRIVATE -Wall -Wextra -Wpedantic -Werror)
+foreach(app IN ITEMS central drive odom upper)
+    set(test ${app}_v3_app_test)
+    set(ext c)
+    if(app STREQUAL "central")
+        set(ext cpp)
+    endif()
+    add_executable(${test} ${canonical}/${test}.${ext})
+    if(NOT app STREQUAL "drive")
+        target_sources(${test} PRIVATE ${canonical}/${app}_v3_app.${ext})
+    endif()
+    target_include_directories(${test} PRIVATE ../firmware/upper_body)
+    target_compile_features(${test} PRIVATE cxx_std_17 c_std_11)
+    target_compile_options(${test} PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
+    target_link_libraries(${test} PRIVATE differential_swerve_central_core)
+    add_test(NAME ${test} COMMAND ${test})
+endforeach()
+target_link_libraries(central_v3_app_test PRIVATE canonical_drive)
+target_link_libraries(drive_v3_app_test PRIVATE canonical_drive)
+target_sources(odom_v3_app_test PRIVATE ../firmware/src/odometry.c
+    ../firmware/src/odom_gyro.c ../firmware/src/odom_quality.c)
+target_sources(upper_v3_app_test PRIVATE ../firmware/upper_body/upper_canonical_core.c
+    ../firmware/upper_body/axis_servo.c)

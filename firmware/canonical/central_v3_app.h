@@ -1,0 +1,51 @@
+#pragma once
+#include "control/central_rt_core.h"
+#include "protocol/drive_v2.h"
+
+namespace dsd::central {
+struct CentralIO {
+    size_t (*usb_read)(uint8_t *, size_t);
+    bool (*usb_write)(const uint8_t *, size_t); // whole frame or drop
+    bool (*can1)(uint16_t, const uint8_t *);
+    bool (*can3)(uint16_t, const void *, uint8_t); // true only after TX complete
+    bool (*estop_ok)();
+    void (*coil)(bool);
+};
+
+class CentralApp {
+public:
+    CentralApp(uint64_t boot, CentralIO io) : io(io), boot(boot), core(boot) {}
+    void can1_rx(uint64_t us, uint16_t id, const uint8_t *, uint8_t len);
+    void can3_rx(uint64_t us, uint16_t id, const void *, uint8_t len);
+    void poll_estop();
+    const RtOutput &tick(uint64_t us); // 200 Hz
+private:
+    CentralIO io;
+    uint64_t boot, token=0, last_wheels=0, imu_at=0, xy_at=0, yaw_at=0, last_tick=0;
+    CentralRtCore core;
+    CentralFusion fusion;
+    host::Decoder decoder;
+    RtInputs in{};
+    OperationOutputs op{};
+    struct Node {
+        drive_v2_state_t state{};
+        uint64_t at=0, expected_boot=0, pending_since=0;
+        bool ready=false;
+    } nodes[3];
+    FusionInput sample{};
+    float rest[2]{};
+    uint16_t seq=0, still=0;
+    uint32_t command=0, request=0, ticks=0;
+    uint8_t yaw_seq=0, wheel_seq=0, flags=0;
+    bool connected=false, estop=false, failed=false, running=false;
+    void hello(uint16_t);
+    void read_host(uint64_t);
+    bool drive(uint64_t, const RtOutput &);
+    void inputs(uint64_t);
+    void upper(const can1_upper_goal_t &);
+    template<class T> void emit(host::Type type, uint16_t n, const T &v) {
+        host::Frame f;
+        if (host::encode(type,n,&v,sizeof v,f)) io.usb_write(f.bytes,f.size);
+    }
+};
+}

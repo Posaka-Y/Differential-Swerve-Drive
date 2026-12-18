@@ -187,6 +187,10 @@ typedef struct {
 typedef struct {
     unit_controller_config_t config;
     unit_target_t target;
+    /* Central supplies an already profiled interval. Feed forward before
+     * motor-current saturation so both modes share the same protection. */
+    uint8_t profiled;
+    float drive_accel_ff_current;
     float steer_rpm_state;
     float wheel_rpm_state;
     float steer_mode_integral;

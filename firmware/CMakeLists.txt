@@ -524,3 +524,13 @@ add_library(upper_canonical STATIC EXCLUDE_FROM_ALL
     upper_body/upper_canonical_core.c src/protocol/can1_compact_v2b.c)
 target_include_directories(upper_canonical PUBLIC include upper_body ../central_firmware/include)
 target_compile_options(upper_canonical PRIVATE ${MCU_FLAGS} -Wall -Wextra -Wpedantic -Werror)
+
+# Opt-in offline cross-build, isolated from the legacy bench definitions.
+add_custom_target(canonical_arm
+    COMMAND bash canonical/build_all_arm.sh
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    SOURCES canonical/build_all_arm.sh
+        canonical/central_v3_app.cpp canonical/central_v3_main.cpp canonical/central_v3_usb.c canonical/central_v3_app_test.cpp
+        canonical/drive_v3_app.c canonical/drive_v3_main.c canonical/drive_v3_app_test.c
+        canonical/odom_v3_app.c canonical/odom_v3_main.c canonical/odom_v3_app_test.c
+        canonical/upper_v3_app.c canonical/upper_v3_main.c canonical/upper_v3_app_test.c)

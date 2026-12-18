@@ -15,3 +15,6 @@ uint32_t drive_v2_selftest(void){
     if(b[44]!=0xe8||b[45]!=3||b[48]!=0x18||b[49]!=0xfc||b[55]!=0x80||b[56]!=0x64||b[58]!=9||b[61]!=1)return 4;
     return 0;
 }
+_Static_assert(sizeof(drive_v2_trajectory_t)==48 && sizeof(drive_v2_commit_t)==24 &&
+               sizeof(drive_v2_state_t)==64 && sizeof(drive_v2_request_t)==32 &&
+               sizeof(drive_v2_ready_t)==48, "drive v2 wire ABI");

@@ -309,6 +309,8 @@ uint8_t unit_controller_set_steer_brake_kp_knot(
 
 void unit_controller_reset(unit_controller_t *controller)
 {
+    controller->profiled = 0;
+    controller->drive_accel_ff_current = 0;
     controller->steer_rpm_state = 0.0f;
     controller->wheel_rpm_state = 0.0f;
     controller->steer_mode_integral = 0.0f;
@@ -472,7 +474,8 @@ void unit_controller_update(unit_controller_t *controller,
     const float steer_delta = clampf(
         envelope_steer_rpm - controller->steer_rpm_state,
         -max_steer_delta, max_steer_delta);
-    controller->steer_rpm_state += steer_delta;
+    controller->steer_rpm_state = controller->profiled ? envelope_steer_rpm :
+        controller->steer_rpm_state + steer_delta;
     output->steer_rpm_command = controller->steer_rpm_state;
 
     /* P2 continuous gain schedule. Reference speed makes the high-speed gain
@@ -514,7 +517,8 @@ void unit_controller_update(unit_controller_t *controller,
     const float wheel_delta = clampf(
         envelope_wheel_rpm - controller->wheel_rpm_state,
         -max_wheel_delta, max_wheel_delta);
-    controller->wheel_rpm_state += wheel_delta;
+    controller->wheel_rpm_state = controller->profiled ? envelope_wheel_rpm :
+        controller->wheel_rpm_state + wheel_delta;
     output->wheel_rpm_command = controller->wheel_rpm_state;
 
     /* Motor-space mode targets: steer mode is the common-mode rpm, drive mode is
@@ -645,6 +649,7 @@ void unit_controller_update(unit_controller_t *controller,
         controller->combined_saturated,
         controller->config.drive_integral_floor_current, drive_in_motion,
         &controller->drive_mode_integral);
+    output->drive_mode_current += controller->drive_accel_ff_current;
     /* Kinetic-friction feedforward, added in the direction of actual motion
      * before mode-current combination and the current_limit clamp below.
      * Zero drive_kinetic_ff_current (default) makes this a no-op. */

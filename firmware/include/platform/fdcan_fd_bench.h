@@ -10,6 +10,9 @@
 typedef enum {
     FDCAN_BUS_CENTRAL = 0,
     FDCAN_BUS_C620 = 1,
+    /* Central V2 logical CAN3 (J301) and CAN1 (J401). */
+    FDCAN_DRIVE_FD = 2,
+    FDCAN_SENSOR_CLASSIC = 3,
 } fdcan_bus_t;
 
 typedef enum {

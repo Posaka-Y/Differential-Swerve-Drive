@@ -1,0 +1,288 @@
+#include "central_v3_app.h"
+#include <math.h>
+
+namespace dsd::central {
+using namespace host;
+namespace {
+bool newer(uint32_t n, uint32_t old) { return n!=old && n-old<0x80000000u; }
+constexpr float rad=.01745329252f;
+}
+
+void CentralApp::hello(uint16_t n)
+{
+    Hello h{};
+    h.role=1;
+    h.central_boot_id=boot;
+    h.control_epoch=op.epoch;
+    emit(HELLO,n,h);
+}
+
+void CentralApp::read_host(uint64_t us)
+{
+    uint8_t bytes[2*MaxFrame];
+    size_t count=io.usb_read(bytes,sizeof bytes);
+    Packet p;
+    for (size_t i=0;i<count;i++) {
+        if (!decoder.push(bytes[i],p) || p.header.flags) continue;
+        if (p.header.type==HELLO) {
+            Hello h;
+            ++token;
+            connected=p.read(h) && !h.role && h.constants_hash==DSD_ROBOT_CONSTANTS_HASH &&
+                      core.bind_source(token,token);
+            if (connected) hello(p.header.seq);
+        } else if (connected) {
+            Frame reply;
+            if (core.ingest(p,us,us,reply) && reply.size) io.usb_write(reply.bytes,reply.size);
+        }
+    }
+}
+
+void CentralApp::can3_rx(uint64_t us, uint16_t id, const void *data, uint8_t len)
+{
+    if (id>V2_STATE && id<=V2_STATE+3 && len==sizeof(drive_v2_state_t)) {
+        auto &n=nodes[id-V2_STATE-1];
+        drive_v2_state_t s;
+        memcpy(&s,data,len);
+        if (!s.node_boot || (s.node_boot==n.state.node_boot && !newer(s.sequence,n.state.sequence))) return;
+        if (n.expected_boot && s.node_boot!=n.expected_boot) failed=true;
+        if (running && s.epoch==op.epoch && s.central_boot==boot && (s.validity&32)) {
+            if (newer(s.applied_sequence,command)) failed=true;
+            else if (s.applied_sequence==command) n.pending_since=0;
+            else if (newer(s.applied_sequence,n.state.applied_sequence)) {
+                // Outstanding lease starts at first unconfirmed COMMIT, never at status RX.
+                uint32_t lag=command-s.applied_sequence;
+                if (lag>10) failed=true;
+                else n.pending_since=last_tick-(lag-1)*5000;
+            }
+        }
+        n.state=s;
+        n.at=us;
+    } else if (id>V2_READY && id<=V2_READY+3 && len==sizeof(drive_v2_ready_t) && op.prepare_requested) {
+        auto &n=nodes[id-V2_READY-1];
+        drive_v2_ready_t r;
+        memcpy(&r,data,len);
+        auto &s=r.session;
+        if (s.central_boot==boot && s.epoch==op.epoch && s.request==request &&
+            s.node_boot==n.expected_boot && s.flags==1) n.ready=true;
+    }
+}
+
+void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len)
+{
+    can1_payload_t p;
+    if (!can1_decode(id,d,len,&p)) return;
+    switch (id) {
+    case CAN1_UPPER_STATE: {
+        Frame f;
+        if (connected && core.emit_upper_state(++seq,us,p.state,f)) io.usb_write(f.bytes,f.size);
+        break;
+    }
+    case CAN1_ODOM_XY:
+        xy_at=(p.xy.x_01mm==INT32_MIN || p.xy.y_01mm==INT32_MIN) ? 0 : us;
+        break;
+    case CAN1_ODOM_YAW:
+        yaw_seq=p.yaw.seq;
+        flags=xy_at && us-xy_at<10000 && p.yaw.yaw_mdeg!=INT32_MIN ? p.yaw.flags : 0;
+        yaw_at=us;
+        break;
+    case CAN1_IMU_COMPACT:
+        if (flags&CAN1_STATIONARY) {
+            rest[0]=p.imu.ax_mm_s2*.001f;
+            rest[1]=p.imu.ay_mm_s2*.001f;
+        }
+        sample.accel[0]=p.imu.ax_mm_s2*.001f-rest[0];
+        sample.accel[1]=p.imu.ay_mm_s2*.001f-rest[1];
+        sample.gz=p.imu.gz_001dps*(rad*.01f);
+        imu_at=(p.imu.ax_mm_s2==INT16_MIN || p.imu.ay_mm_s2==INT16_MIN ||
+                p.imu.gz_001dps==INT16_MIN) ? 0 : us;
+        break;
+    case CAN1_ODOM_WHEELS: {
+        if (last_wheels && (p.wheels.seq==wheel_seq || uint8_t(p.wheels.seq-wheel_seq)>=128)) break;
+        wheel_seq=p.wheels.seq;
+        constexpr unsigned good=CAN1_VALID|CAN1_BIAS_OK;
+        sample.odom_valid=yaw_at && us-yaw_at<15000 && wheel_seq==yaw_seq &&
+                          (flags&p.wheels.quality&good)==good && p.wheels.j4_vel_mm_s!=INT16_MIN &&
+                          p.wheels.j5_vel_mm_s!=INT16_MIN && p.wheels.j6_vel_mm_s!=INT16_MIN;
+        sample.imu_valid=imu_at && us-imu_at<15000;
+        if (!last_wheels && !(sample.odom_valid && sample.imu_valid)) break; // cold bias
+        sample.time_us=last_wheels=us;
+        sample.j4=p.wheels.j4_vel_mm_s*.001f;
+        sample.j5=p.wheels.j5_vel_mm_s*.001f;
+        sample.j6=p.wheels.j6_vel_mm_s*.001f;
+        sample.fk={};
+        sample.fk_valid=true;
+        const auto config=default_coordinator_config();
+        for (int i=0;i<3;i++) {
+            const auto &m=config.modules[i];
+            const auto &s=nodes[i].state;
+            sample.fk_valid &= us-nodes[i].at<30000 && (s.validity&5)==5;
+            float v=s.wheel_rpm_milli*.001f*m.wheel_radius_m*6*rad;
+            float angle=s.steer_mdeg*.001f*rad;
+            float x=v*cosf(angle), y=v*sinf(angle);
+            sample.fk.vx_mps+=x/3;
+            sample.fk.vy_mps+=y/3;
+            sample.fk.omega_rad_per_s+=(m.x_m*y-m.y_m*x)/(3*kProjectModuleRadiusM*kProjectModuleRadiusM);
+        }
+        const auto &f=fusion.step(sample);
+        in.pose=f.pose;
+        in.twist=f.twist;
+        in.degraded_flags=f.degraded_flags;
+        ImuOdomRaw raw{};
+        raw.time_us=us;
+        raw.wheel_mps[0]=sample.j4; raw.wheel_mps[1]=sample.j5; raw.wheel_mps[2]=sample.j6;
+        memcpy(raw.accel,sample.accel,sizeof raw.accel);
+        raw.accel[0]+=rest[0]; raw.accel[1]+=rest[1];
+        raw.gyro[2]=sample.gz;
+        memcpy(raw.residual,f.residuals,sizeof raw.residual);
+        raw.quality=p.wheels.quality;
+        if (connected) emit(IMU_ODOM_RAW,++seq,raw);
+        break;
+    }
+    }
+}
+
+void CentralApp::inputs(uint64_t us)
+{
+    auto &s=in.safety;
+    s.configuration_ok=connected && boot;
+    s.estop_ok=!estop;
+    s.other_fault=failed || (last_tick && us-last_tick>10000);
+    last_tick=us;
+    if (last_wheels && us-last_wheels>30000) in.degraded_flags|=ESTIMATOR_FATAL;
+    s.odometry_ok=last_wheels && !(in.degraded_flags&ESTIMATOR_FATAL);
+    s.drives_ok=s.motors_ready=true;
+    bool ready=op.prepare_requested, quiet=op.state==OperationState::Stopping;
+    for (int i=0;i<3;i++) {
+        auto &n=nodes[i];
+        const auto &d=n.state;
+        bool valid=d.node_boot && us-n.at<30000 && (d.flags&V2_CAL) && (d.flags&V2_AMT) &&
+                   (d.validity&1) && d.steer_mdeg!=INT32_MIN;
+        bool motors=(d.flags&V2_MOTORS)==V2_MOTORS && (d.validity&30)==30 &&
+                    d.wheel_rpm_milli!=INT32_MIN && d.steer_rate_mdeg_s!=INT32_MIN;
+        if (op.motor_power_enable) {
+            valid &= d.central_boot==boot && d.epoch==op.epoch && !d.errors && !(d.flags&V2_STOPPED);
+            if (running) {
+                if (command>1) valid &= (d.flags&V2_OUTPUT) && (d.validity&32);
+                if (n.pending_since && us-n.pending_since>=DSD_SAFETY_LIMITS_COMMIT_LEASE_MS*1000u)
+                    valid=false;
+            }
+        }
+        in.wheels[i]={d.steer_mdeg*.001f,motors ? d.wheel_rpm_milli*.001f : 0,valid};
+        s.drives_ok &= valid;
+        s.motors_ready &= motors;
+        ready &= n.ready && d.central_boot==boot && d.epoch==op.epoch && !d.errors;
+        quiet &= motors && us-n.at<10000 && fabsf(in.wheels[i].wheel_rpm)<=12 &&
+                 fabsf(float(d.steer_rate_mdeg_s))<6000;
+    }
+    s.prepared_epoch=ready ? op.epoch : 0;
+    still=quiet ? still+5 : 0;
+    s.stop_confirmed=still>=100;
+}
+
+bool CentralApp::drive(uint64_t us, const RtOutput &rt)
+{
+    if (op.start_accepted) {
+        ++request;
+        command=0;
+        for (auto &n:nodes) {
+            n.expected_boot=n.state.node_boot;
+            n.ready=false;
+            n.pending_since=0;
+        }
+        hello(++seq);
+    }
+    if (op.output_permitted) {
+        ++command;
+        for (int i=0;i<3;i++) {
+            const auto &m=rt.allocation.modules[i];
+            drive_v2_trajectory_t t{boot,op.epoch,command,5000,0,0,0,0,0,0};
+            auto milli=[](float v)->int32_t {
+                return fabsf(v)<2147483.f ? lroundf(v*1000) : INT32_MIN;
+            };
+            t.steer_mdeg=milli(m.steer_unwrapped_deg);
+            t.steer_rate_mdeg_s=milli(m.steer_rate_deg_per_s);
+            t.steer_accel_mdeg_s2=milli(rt.steer_accel_dps2[i]);
+            t.wheel_rpm_milli=milli(m.wheel_rpm);
+            t.wheel_accel_rpm_milli_s=milli(m.wheel_accel_rpm_per_s);
+            if (t.steer_mdeg==INT32_MIN || t.steer_rate_mdeg_s==INT32_MIN ||
+                t.steer_accel_mdeg_s2==INT32_MIN || t.wheel_rpm_milli==INT32_MIN ||
+                t.wheel_accel_rpm_milli_s==INT32_MIN || !io.can3(V2_TRAJECTORY+1+i,&t,sizeof t))
+                return false;
+        }
+        drive_v2_commit_t c{boot,op.epoch,command,uint32_t(us)};
+        if (!io.can3(V2_COMMIT,&c,sizeof c)) return false;
+        for (auto &n:nodes) if (!n.pending_since) n.pending_since=us;
+        if (running) return true;
+    }
+    for (int i=0;i<3;i++) {
+        auto &n=nodes[i];
+        if (!n.expected_boot || (op.prepare_requested && n.ready)) continue;
+        drive_v2_request_t q{boot,op.epoch,n.expected_boot,request,uint32_t(op.output_permitted)};
+        if (op.prepare_requested || op.output_permitted || !op.motor_power_enable) {
+            uint16_t id=(op.prepare_requested ? V2_PREPARE : V2_PERMISSION)+i+1;
+            if (!io.can3(id,&q,sizeof q)) return false;
+            if (!op.prepare_requested && !op.motor_power_enable) n.expected_boot=0;
+        }
+    }
+    running=op.output_permitted;
+    return true;
+}
+
+void CentralApp::upper(const can1_upper_goal_t &goal)
+{
+    can1_payload_t p{};
+    p.goal=goal;
+    uint8_t data[8];
+    if (can1_encode(CAN1_UPPER_GOAL,&p,data)) io.can1(CAN1_UPPER_GOAL,data);
+}
+
+void CentralApp::poll_estop()
+{
+    if (!io.estop_ok()) {
+        io.coil(false);
+        estop=true;
+    }
+}
+
+const RtOutput &CentralApp::tick(uint64_t us)
+{
+    poll_estop();
+    read_host(us);
+    inputs(us);
+    const bool powered=op.motor_power_enable;
+    const auto &rt=core.step(us,in);
+    op=rt.op;
+    io.coil(op.motor_power_enable && !estop);
+    if (estop || !drive(us,rt)) {
+        io.coil(false);
+        uint8_t stop[8]{};
+        io.can3(V2_ESTOP,stop,sizeof stop);
+        upper({0,0,0,0,CAN1_ESTOP});
+        if (!estop) {
+            in.safety.other_fault=true;
+            op=core.step(us,in).op;
+        }
+        failed=false;
+        running=false;
+        for (auto &n:nodes) n.expected_boot=0;
+    } else {
+        failed=false;
+        if (!(ticks%4) || (powered && !op.motor_power_enable)) upper(rt.upper);
+    }
+    estop=false;
+    if (connected && !(ticks%2)) emit(STATE_FAST,++seq,rt.state);
+    if (connected && !(ticks%4)) {
+        DriveState d{};
+        d.time_us=us;
+        for (int i=0;i<3;i++) {
+            d.steer_deg[i]=in.wheels[i].steer_unwrapped_deg;
+            d.wheel_rpm[i]=in.wheels[i].wheel_rpm;
+            d.state[i]=nodes[i].state.flags;
+            d.reason[i]=nodes[i].state.errors!=0;
+        }
+        emit(DRIVE_STATE,++seq,d);
+    }
+    ++ticks;
+    return rt;
+}
+}

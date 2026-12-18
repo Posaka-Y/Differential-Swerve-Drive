@@ -19,15 +19,21 @@ typedef struct {
     gpio_registers_t *port;
     uint8_t rx_pin;
     uint8_t tx_pin;
-    uint8_t instance_index; /* 0 = FDCAN1, 1 = FDCAN2 */
+    uint8_t instance_index;
+    uint8_t af;
 } fdcan_hw_t;
 
 static const fdcan_hw_t fdcan_hw[] = {
-    [FDCAN_BUS_CENTRAL] = { FDCAN1, GPIOA, 11U, 12U, 0U },
-    [FDCAN_BUS_C620] = { FDCAN2, GPIOB, 12U, 13U, 1U },
+    [FDCAN_BUS_CENTRAL] = { FDCAN1, GPIOA, 11U, 12U, 0U, 9U },
+    [FDCAN_BUS_C620] = { FDCAN2, GPIOB, 12U, 13U, 1U, 9U },
+    [FDCAN_DRIVE_FD] = { FDCAN2, GPIOB, 12U, 13U, 1U, 9U },
+    [FDCAN_SENSOR_CLASSIC] = { FDCAN3, GPIOA, 8U, 15U, 2U, 11U },
 };
 
-enum { FDCAN_GPIO_AF = 9U };
+static bool fd_enabled(fdcan_bus_t bus)
+{
+    return bus == FDCAN_BUS_CENTRAL || bus == FDCAN_DRIVE_FD;
+}
 
 static volatile uint32_t *msgram_base(const fdcan_hw_t *hw)
 {
@@ -49,7 +55,7 @@ static void configure_pins(const fdcan_hw_t *hw)
         hw->port->PUPDR &= ~(3UL << (pin * 2U));
         hw->port->AFR[pin / 8U] =
             (hw->port->AFR[pin / 8U] & ~(0xFUL << ((pin % 8U) * 4U))) |
-            ((uint32_t)FDCAN_GPIO_AF << ((pin % 8U) * 4U));
+            ((uint32_t)hw->af << ((pin % 8U) * 4U));
     }
 }
 
@@ -99,7 +105,7 @@ bool fdcan_init(fdcan_bus_t bus, fdcan_mode_t mode)
 
     /* RM0440: FDOE bit8, BRSE bit9. C620 remains classic. */
     can->CCCR &= ~((1UL << 8) | (1UL << 9));
-    if (bus == FDCAN_BUS_CENTRAL) {
+    if (fd_enabled(bus)) {
         can->CCCR |= (1UL << 8) | (1UL << 9);
         /* HSI16 / 8 tq = 2 Mbps: sync1 + seg1=5 + seg2=2, SJW2.
          * TDC offset 6 kernel clocks; measured transceiver delay added by HW. */
@@ -144,7 +150,7 @@ bool fdcan_send(fdcan_bus_t bus, const fdcan_frame_t *frame)
     uint32_t encoded = 0;
     while (encoded < 16 && lengths[encoded] != frame->dlc) ++encoded;
     if (encoded == 16 || (!frame->fd && frame->dlc > 8) ||
-        (frame->fd && (bus != FDCAN_BUS_CENTRAL || frame->remote)) ||
+        (frame->fd && (!fd_enabled(bus) || frame->remote)) ||
         (frame->brs && !frame->fd)) {
         return false;
     }
