@@ -1,11 +1,19 @@
-from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, OpaqueFunction
+from pathlib import Path
+
+from launch.actions import (
+    DeclareLaunchArgument,
+    ExecuteProcess,
+    IncludeLaunchDescription,
+    OpaqueFunction,
+)
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 
 from dsd_ros2.bag_profiles import BAG_PROFILES, bag_record_cmd
+from launch import LaunchDescription
 
 
 def robot(context):
@@ -13,23 +21,54 @@ def robot(context):
         return LaunchConfiguration(key).perform(context)
 
     def node(name, **params):
-        return Node(package="dsd_ros2", executable="dsd_" + name, parameters=[params], output="screen")
+        return Node(
+            package="dsd_ros2",
+            executable="dsd_" + name,
+            parameters=[params_file, params],
+            output="screen",
+        )
 
     sim = arg("sim") == "true"
+    params_file = Path(
+        arg("params_file")
+        or Path(__file__).resolve().parents[1] / "config" / ("sim.yaml" if sim else "field.yaml")
+    ).expanduser()
+    if not params_file.is_file():
+        raise FileNotFoundError(params_file)
     route = arg("route")
     use_mission = arg("use_mission") == "true"
-    if use_mission and route:
-        raise ValueError("use_mission:=true cannot run alongside planner route:=... (single RUN_TRAJ issuer)")
+    # Launch owns the RUN issuer and transport, even with a custom profile.
+    planner = {"control_source": "mission" if use_mission else "standalone"}
+    if not use_mission:
+        planner["route"] = ParameterValue(route, value_type=str)
     actions = [
         node("central_bridge", transport="pipe" if sim else "serial", port=arg("port")),
-        node("planner", **({"route": route} if route else {})),
-        node("localization", publish_tf=False),
+        node("planner", **planner),
+        node("localization"),
         node("lidar_detector"),
         node("world_model"),
     ]
     if use_mission:
-        actions.append(node("mission", team_color=arg("team_color")))
-    if arg("use_monitor_api") == "true":
+        actions.append(
+            node(
+                "mission",
+                team_color=arg("team_color"),
+                **({"route": route} if route else {}),
+            )
+        )
+    if arg("use_rsp") == "true":
+        urdf = Path(arg("urdf_path")).expanduser()
+        if urdf.is_file():
+            description = ParameterValue(urdf.read_text(encoding="utf-8"), value_type=str)
+            actions.append(
+                Node(
+                    package="robot_state_publisher",
+                    executable="robot_state_publisher",
+                    parameters=[{"robot_description": description}],
+                    output="screen",
+                )
+            )
+    if arg("use_monitor") == "true" or arg("use_monitor_api") == "true":
         actions.append(node("monitor_api", host=arg("monitor_host"), port=int(arg("monitor_port"))))
     if not sim or arg("gamepad") == "true":
         actions.append(node("teleop", manual=not route and not use_mission))
@@ -63,6 +102,8 @@ def generate_launch_description():
             ("use_urg", "false"),
             ("use_camera", "false"),
             ("use_mission", "false"),
+            ("use_monitor", "false"),
+            ("use_rsp", "false"),
             ("use_monitor_api", "false"),
             ("gamepad", "false"),
             ("record_bag", "false"),
@@ -71,6 +112,8 @@ def generate_launch_description():
     return LaunchDescription(
         flags
         + [
+            DeclareLaunchArgument("params_file", default_value=""),
+            DeclareLaunchArgument("urdf_path", default_value=""),
             DeclareLaunchArgument("port", default_value="/dev/dsd-central"),
             DeclareLaunchArgument("camera_device", default_value="/dev/video0"),
             DeclareLaunchArgument("camera_mode", default_value="track", choices=["track", "calib"]),
@@ -79,7 +122,9 @@ def generate_launch_description():
             DeclareLaunchArgument("monitor_port", default_value="8780"),
             DeclareLaunchArgument("bag_profile", default_value="off", choices=sorted(BAG_PROFILES)),
             DeclareLaunchArgument(
-                "route", default_value="", choices=["", "straight", "figure8", "axis_cycle"]
+                "route",
+                default_value="",
+                choices=["", "straight", "figure8", "axis_cycle"],
             ),
             OpaqueFunction(function=robot),
         ]

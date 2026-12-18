@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass
+from functools import lru_cache
 import math
 
 from builtin_interfaces.msg import Time as RosTime
@@ -11,6 +12,11 @@ from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.time import Time
 from visualization_msgs.msg import Marker, MarkerArray
+
+try:
+    from scipy.optimize import linear_sum_assignment
+except ImportError:
+    linear_sum_assignment = None
 
 from tools.localization.lidar_objects import BALL_D, BASKET_D
 
@@ -45,9 +51,12 @@ class OdomPoseHistory:
     def add(self, stamp_ns: int, x: float, y: float, yaw: float) -> None:
         self.samples.append((int(stamp_ns), float(x), float(y), float(yaw)))
 
-    def lookup(self, stamp_ns: int) -> tuple[float, float, float]:
-        if not self.samples:
-            return 0.0, 0.0, 0.0
+    def lookup(
+        self, stamp_ns: int, max_extrap_ns: int = 250_000_000
+    ) -> tuple[float, float, float] | None:
+        if (not self.samples or stamp_ns < self.samples[0][0] - max_extrap_ns
+                or stamp_ns > self.samples[-1][0] + max_extrap_ns):
+            return None
         if len(self.samples) == 1 or stamp_ns <= self.samples[0][0]:
             _, x, y, yaw = self.samples[0]
             return x, y, yaw
@@ -66,8 +75,40 @@ class OdomPoseHistory:
                     prev[3] + a * dyaw,
                 )
             prev = cur
-        _, x, y, yaw = self.samples[-1]
-        return x, y, yaw
+        return None
+
+
+def _assign(costs: list[list[float]], gate: float) -> dict[int, int]:
+    """Maximize gated one-to-one matches, then minimize summed prediction error."""
+    rows, cols = len(costs), len(costs[0])
+    # Dummy columns allow misses even for square matrices with infeasible edges.
+    miss = (min(rows, cols) + 1) * max(gate, 1e-9)
+    if linear_sum_assignment is not None:
+        ii, jj = linear_sum_assignment([row + [miss] * rows for row in costs])
+        return {int(i): int(j) for i, j in zip(ii, jj) if j < cols}
+
+    if max(rows, cols) <= 10:
+        @lru_cache(None)
+        def solve(i, used):
+            if i == rows:
+                return 0.0, ()
+            cost, pairs = solve(i + 1, used)
+            best = cost + miss, pairs
+            for j, distance in enumerate(costs[i]):
+                if math.isfinite(distance) and not used & (1 << j):
+                    cost, pairs = solve(i + 1, used | (1 << j))
+                    best = min(best, (cost + distance, ((i, j),) + pairs))
+            return best
+
+        return dict(solve(0, 0)[1])
+
+    matches, used = {}, set()
+    edges = ((d, i, j) for i, row in enumerate(costs) for j, d in enumerate(row) if math.isfinite(d))
+    for _, i, j in sorted(edges):
+        if i not in matches and j not in used:
+            matches[i] = j
+            used.add(j)
+    return matches
 
 
 class WorldModelTracker:
@@ -96,37 +137,47 @@ class WorldModelTracker:
     def add_odom(self, stamp_ns: int, x: float, y: float, yaw: float) -> None:
         self.odom.add(stamp_ns, x, y, yaw)
 
-    def _base_to_odom(self, stamp_ns: int, bx: float, by: float) -> tuple[float, float]:
-        ox, oy, yaw = self.odom.lookup(stamp_ns)
-        c, s = math.cos(yaw), math.sin(yaw)
-        return ox + c * bx - s * by, oy + s * bx + c * by
-
-    def _gate(self, kind: int) -> float:
-        return self.ball_gate_m if kind == cm.KIND_BALL else self.basket_gate_m
+    def _associate(self, detections, positions, now_ns):
+        matches = {}
+        for kind in {det.kind for det in detections}:
+            indices = [i for i, det in enumerate(detections) if det.kind == kind]
+            tracks = [tr for tr in self.tracks.values() if tr.kind == kind]
+            if not tracks:
+                continue
+            gate = self.ball_gate_m if kind == cm.KIND_BALL else self.basket_gate_m
+            costs = [[math.inf] * len(tracks) for _ in indices]
+            for j, tr in enumerate(tracks):
+                dt = max(0.0, (now_ns - tr.last_seen_ns) * 1e-9)
+                px, py = tr.x + tr.vx * dt, tr.y + tr.vy * dt
+                for row, i in enumerate(indices):
+                    color = detections[i].color
+                    if color != cm.COLOR_UNKNOWN and tr.color not in (cm.COLOR_UNKNOWN, color):
+                        continue
+                    x, y = positions[i]
+                    distance = math.hypot(x - px, y - py)
+                    if distance <= gate:
+                        costs[row][j] = distance
+            for row, j in _assign(costs, gate).items():
+                matches[indices[row]] = tracks[j].track_id
+        return matches
 
     def ingest(self, batch: cm.DetectedObjectArrayData) -> cm.TrackedTargetArrayData:
         now_ns = batch.stamp_ns
-        for det in batch.objects:
-            if batch.frame_id == "base_link":
-                wx, wy = self._base_to_odom(now_ns, det.x, det.y)
-            else:
-                wx, wy = det.x, det.y
+        self.prune(now_ns)
+        if batch.frame_id == "base_link":
+            pose = self.odom.lookup(now_ns)
+            if pose is None:
+                return self.snapshot(now_ns)
+            ox, oy, yaw = pose
+            c, s = math.cos(yaw), math.sin(yaw)
+            positions = [(ox + c * d.x - s * d.y, oy + s * d.x + c * d.y) for d in batch.objects]
+        else:
+            positions = [(d.x, d.y) for d in batch.objects]
 
-            best_id = None
-            best_dist = self._gate(det.kind)
-            for tid, tr in self.tracks.items():
-                if tr.kind != det.kind:
-                    continue
-                if det.color != cm.COLOR_UNKNOWN and tr.color != cm.COLOR_UNKNOWN and tr.color != det.color:
-                    continue
-                dt_s = max(0.0, (now_ns - tr.last_seen_ns) * 1e-9)
-                px = tr.x + tr.vx * dt_s
-                py = tr.y + tr.vy * dt_s
-                d = math.hypot(wx - px, wy - py)
-                if d <= best_dist:
-                    best_dist = d
-                    best_id = tid
-
+        matches = self._associate(batch.objects, positions, now_ns)
+        for i, det in enumerate(batch.objects):
+            wx, wy = positions[i]
+            best_id = matches.get(i)
             var_x = det.xy_covariance[0] if det.xy_covariance[0] > 0 else 1e-4
             var_y = det.xy_covariance[3] if det.xy_covariance[3] > 0 else 1e-4
 
@@ -170,7 +221,6 @@ class WorldModelTracker:
                 tr.last_seen_ns = now_ns
                 tr.stationary = math.hypot(tr.vx, tr.vy) < self.stationary_speed_mps
 
-        self.prune(now_ns)
         return self.snapshot(now_ns)
 
     def prune(self, now_ns: int) -> None:

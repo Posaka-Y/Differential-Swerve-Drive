@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
+from functools import lru_cache
 import math
 from pathlib import Path
 
@@ -11,7 +12,6 @@ from rclpy.node import Node
 from rclpy.time import Time
 from sensor_msgs.msg import CameraInfo, Image, JointState
 
-from simulation.isaac_sim.perception import ak_camera
 from tools.constants import camera_calibration as cam_cal
 from tools.localization.lidar_objects import BALL_D, BASKET_D
 
@@ -20,6 +20,28 @@ from . import frames, qos, run
 
 BALL_CENTER_Z_M = BALL_D / 2.0
 BASKET_RIM_Z_M = 0.330
+
+
+@lru_cache(maxsize=1)
+def _perception():
+    """Single import boundary until the shared algorithms move to tools/perception."""
+    from simulation.isaac_sim.perception import ak_camera, circle_detector
+
+    return ak_camera, circle_detector
+
+
+def camera_pose_in_base(cfg: dict, r_m: float, theta_rad: float) -> tuple[tuple[float, float], float]:
+    """Planar lens pose at exposure. Keep the zero reference until R is verified."""
+    cad = cfg["extrinsics"]["mount_to_parent_cad"]
+    forward, left = r_m, 0.0
+    if cad["r_offset_verified"]:
+        # At theta=0 the URDF r_link_3 axes point down, right and back.
+        # The vertical component is already covered by the Z-sweep calibration.
+        _, right, back = cad["xyz_m"]
+        forward -= back
+        left -= right
+    c, s = math.cos(theta_rad), math.sin(theta_rad)
+    return (c * forward - s * left, s * forward + c * left), theta_rad
 
 
 def image_to_rgb(msg: Image) -> np.ndarray:
@@ -39,6 +61,7 @@ def project_pixel_to_plane_xy(
     z_m: float,
     target_z_m: float,
     camera_xy_in_base: tuple[float, float] = (0.0, 0.0),
+    camera_yaw_rad: float = 0.0,
 ) -> tuple[float, float] | None:
     """Project an image pixel to a horizontal plane using Z-sweep calibrated world_slopes()."""
     native_w = cfg["native_resolution"][0]
@@ -47,11 +70,14 @@ def project_pixel_to_plane_xy(
     depth_m = lens_z_m - float(target_z_m)
     if depth_m <= 0.02:
         return None
+    ak_camera, _ = _perception()
     slopes = ak_camera.world_slopes(np.asarray(center_px, dtype=float), divisor=divisor)
     dx_cam = float(slopes[0]) * depth_m
     dy_cam = float(slopes[1]) * depth_m
-    # Downward-looking rail frame (+image_x -> right, +image_y -> down) mapped to base_link XY
-    return camera_xy_in_base[0] - dy_cam, camera_xy_in_base[1] - dx_cam
+    # Image right/down maps to rail right/back. Rotate that ray with the arm.
+    c, s = math.cos(camera_yaw_rad), math.sin(camera_yaw_rad)
+    return (camera_xy_in_base[0] - c * dy_cam + s * dx_cam,
+            camera_xy_in_base[1] - s * dy_cam - c * dx_cam)
 
 
 class JointHeightHistory:
@@ -94,16 +120,19 @@ def detect_rgb_objects(
     *,
     z_m: float = 0.3595,
     camera_xy_in_base: tuple[float, float] = (0.0, 0.0),
+    camera_yaw_rad: float = 0.0,
     detect_basket: bool = True,
 ) -> cm.DetectedObjectArrayData:
     """Run supply-ball and optional basket-rim detection and project to base_link."""
-    from simulation.isaac_sim.perception.circle_detector import detect_basket_rim, detect_supply_balls
+    _, detector = _perception()
 
     h, w = rgb.shape[:2]
     objects: list[cm.DetectedObjectData] = []
-    for ball in detect_supply_balls(rgb, min_diameter=max(8, int(round(12 * w / 2688.0)))):
+    for ball in detector.detect_supply_balls(rgb, min_diameter=max(8, int(round(12 * w / 2688.0)))):
         cx, cy = ball["center_px"]
-        xy = project_pixel_to_plane_xy(cfg, (cx, cy), w, z_m, BALL_CENTER_Z_M, camera_xy_in_base)
+        xy = project_pixel_to_plane_xy(
+            cfg, (cx, cy), w, z_m, BALL_CENTER_Z_M, camera_xy_in_base, camera_yaw_rad
+        )
         if xy is None:
             continue
         color_code = cm.COLOR_RED if ball["color"] == "red" else cm.COLOR_BLUE
@@ -125,10 +154,10 @@ def detect_rgb_objects(
         )
 
     if detect_basket:
-        rim = detect_basket_rim(rgb)
+        rim = detector.detect_basket_rim(rgb)
         if rim is not None:
             xy = project_pixel_to_plane_xy(
-                cfg, tuple(rim["center_px"]), w, z_m, BASKET_RIM_Z_M, camera_xy_in_base
+                cfg, tuple(rim["center_px"]), w, z_m, BASKET_RIM_Z_M, camera_xy_in_base, camera_yaw_rad
             )
             if xy is not None:
                 sigma = 0.012
@@ -183,12 +212,8 @@ class CameraDetector(Node):
     def _on_image(self, msg: Image) -> None:
         stamp_ns = Time.from_msg(msg.header.stamp).nanoseconds
         state = self.joints.lookup(stamp_ns)
-        z_m = state[0] if state is not None else self.default_z_m
-        # Approximate planar camera offset from R/theta if available (refined once R-offset verified).
-        cam_xy = (0.0, 0.0)
-        if state is not None:
-            _, r_m, theta_rad = state
-            cam_xy = (r_m * math.cos(theta_rad), r_m * math.sin(theta_rad))
+        z_m, r_m, theta_rad = state if state is not None else (self.default_z_m, 0.0, 0.0)
+        cam_xy, cam_yaw = camera_pose_in_base(self.cfg, r_m, theta_rad)
         rgb = image_to_rgb(msg)
         detections = detect_rgb_objects(
             self.cfg,
@@ -196,6 +221,7 @@ class CameraDetector(Node):
             stamp_ns,
             z_m=z_m,
             camera_xy_in_base=cam_xy,
+            camera_yaw_rad=cam_yaw,
             detect_basket=self.detect_basket,
         )
         self.pub.publish(cm.encode_detected_array(detections))

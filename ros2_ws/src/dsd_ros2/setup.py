@@ -20,6 +20,7 @@ setup(
     data_files=[
         ("share/ament_index/resource_index/packages", ["resource/dsd_ros2"]),
         ("share/dsd_ros2", ["package.xml"]),
+        ("share/dsd_ros2/config", ["config/sim.yaml", "config/field.yaml"]),
         ("share/dsd_ros2/launch", ["launch/robot.launch.py"]),
     ],
     install_requires=["setuptools"],

@@ -9,6 +9,7 @@ from nav_msgs.msg import OccupancyGrid, Odometry
 from rclpy.node import Node
 from rclpy.time import Time
 from sensor_msgs.msg import LaserScan
+from std_msgs.msg import UInt64MultiArray
 from tf2_ros import TransformBroadcaster
 
 from tools.constants.robot_constants import ODOMETRY
@@ -29,9 +30,33 @@ def _status_mode(status: str) -> int:
     return cm.MODE_ODOM_ONLY
 
 
+def _set_xy_covariance(cov, mode, match):
+    """Return axis flags and rotate wall-normal/tangent variances into map XY."""
+    if mode == cm.MODE_FULL:
+        cov[0] = cov[7] = max((match.rms_m or 0.0) ** 2, 1e-4)
+        return True, True
+    if mode == cm.MODE_PARTIAL_WALL and match and match.wall_normal_xy is not None:
+        nx, ny = match.wall_normal_xy
+        normal, tangent = 0.01, 0.25
+        cov[0] = normal * nx**2 + tangent * ny**2
+        cov[7] = normal * ny**2 + tangent * nx**2
+        cov[1] = cov[6] = (normal - tangent) * nx * ny
+        # Report both components when neither has twice the other's information.
+        return nx**2 >= ny**2 / 2, ny**2 >= nx**2 / 2
+    cov[0] = cov[7] = 0.25
+    return False, False
+
+
 class Localization(Node):
-    def __init__(self):
-        super().__init__("dsd_localization")
+    def __init__(self, **kwargs):
+        super().__init__("dsd_localization", **kwargs)
+        names = ("init_x", "init_y", "init_yaw")
+        values = [self.declare_parameter(name, 0.0).value for name in names]
+        if not all(map(math.isfinite, values)):
+            raise ValueError("Expected finite init_x, init_y, init_yaw")
+        # Distinguish an explicit map origin (all zeros) from the legacy odom start.
+        self.initial_pose = Pose(*values) if any(n in self._parameter_overrides for n in names) else None
+        self.boot_id = 0
         self.publish_tf = bool(self.declare_parameter("publish_tf", False).value)
         self.tf = TransformBroadcaster(self) if self.publish_tf else None
         self.pub = self.create_publisher(PoseStamped, "/localization/shadow_pose", qos.QOS_EVENT)
@@ -44,9 +69,28 @@ class Localization(Node):
         self.core = Localizer(None, Pose(*ODOMETRY["lidar_link"]["xyz_m"][:2], 0.0))
         self.pending = None
         self.last_match_result = None
+        self.create_subscription(UInt64MultiArray, "/central/state", self.central_state, qos.QOS_STATE)
+        self.create_subscription(PoseWithCovarianceStamped, "/initialpose", self.initialpose, qos.QOS_EVENT)
         self.create_subscription(Odometry, "/odom", self.odom, qos.QOS_STATE)
         self.create_subscription(LaserScan, "/scan", self.scan, qos.QOS_SENSOR)
         self.create_subscription(OccupancyGrid, "/map", self.grid, qos.QOS_LATCHED)
+
+    def central_state(self, msg):
+        if len(msg.data) == 6 and msg.data[5]:
+            self.boot_id = int(msg.data[5])
+
+    def initialpose(self, msg):
+        p, q = msg.pose.pose.position, msg.pose.pose.orientation
+        norm = math.hypot(q.x, q.y, q.z, q.w)
+        if (msg.header.frame_id != "map" or norm < 1e-9
+                or not all(map(math.isfinite, (p.x, p.y, p.z, norm, *msg.pose.covariance)))):
+            self.get_logger().warning("Expected a finite initial pose in map with a valid quaternion")
+            return
+        x, y, z, w = (v / norm for v in (q.x, q.y, q.z, q.w))
+        yaw = math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+        # Bind to the next valid odom, including after a central restart.
+        self.initial_pose = Pose(p.x, p.y, yaw)
+        self.pending = self.last_match_result = None
 
     def grid(self, msg):
         info, p = msg.info, msg.info.origin
@@ -74,13 +118,30 @@ class Localization(Node):
         stamp_ns = Time.from_msg(msg.header.stamp).nanoseconds
         t = stamp_ns * 1e-9
         p, q = msg.pose.pose.position, msg.pose.pose.orientation
-        sample = Odom(t, (0, 0, 0), Pose(p.x, p.y, 2 * math.atan2(q.z, q.w)))
-        if self.core.generation is None:
-            self.core.initialize(sample, sample.pose)
-        elif not self.core.add_odom(sample):
+        twist = msg.twist.twist
+        sample = Odom(t, (self.boot_id, 0, 0), Pose(p.x, p.y, 2 * math.atan2(q.z, q.w)),
+                      body_twist=(twist.linear.x, twist.linear.y, twist.angular.z))
+        try:
+            if self.initial_pose is not None or self.core.generation is None:
+                self.core.initialize(sample, self.initial_pose or sample.pose)
+                self.initial_pose = None
+            elif self.core.generation[0] == 0 and self.boot_id:
+                # The bridge can publish odom before its first state. Preserve the map alignment.
+                self.core.initialize(sample, self.core.map_T_odom.compose(sample.pose))
+                self.pending = self.last_match_result = None
+            elif not self.core.add_odom(sample):
+                if self.core.generation_changed:
+                    self.pending = self.last_match_result = None
+                return
+        except ValueError as exc:
+            self.get_logger().warning(str(exc))
             return
+        if self.core.last_match is None:
+            self.last_match_result = None
         if self.pending and self.pending.end <= t:
-            self.last_match_result = self.core.match_scan(self.pending, t)
+            match = self.core.match_scan(self.pending, t)
+            if match.correction is not None:
+                self.last_match_result = match
             self.pending = None
         estimate = self.core.estimate(t)
         pose = estimate.map_T_base
@@ -94,12 +155,10 @@ class Localization(Node):
         cov_out.header = out.header
         cov_out.pose.pose = out.pose
         mode = _status_mode(estimate.status)
-        rms = float(self.last_match_result.rms_m) if (self.last_match_result and self.last_match_result.rms_m is not None) else 0.0
-        var_xy = max(rms**2, 1e-4) if mode == cm.MODE_FULL else (0.01 if mode == cm.MODE_PARTIAL_WALL else 0.25)
-        var_yaw = 1e-4 if mode in (cm.MODE_FULL, cm.MODE_PARTIAL_WALL) else 0.05
-        cov_out.pose.covariance[0] = var_xy
-        cov_out.pose.covariance[7] = var_xy
-        cov_out.pose.covariance[35] = var_yaw
+        localized = mode in (cm.MODE_FULL, cm.MODE_PARTIAL_WALL)
+        match = self.last_match_result if localized else None
+        constrained_x, constrained_y = _set_xy_covariance(cov_out.pose.covariance, mode, match)
+        cov_out.pose.covariance[35] = 1e-4 if localized else 0.05
         self.pose_pub.publish(cov_out)
 
         self.status_pub.publish(
@@ -108,17 +167,17 @@ class Localization(Node):
                     stamp_ns=stamp_ns,
                     frame_id="map",
                     mode=mode,
-                    constrained_x=mode == cm.MODE_FULL,
-                    constrained_y=mode in (cm.MODE_FULL, cm.MODE_PARTIAL_WALL),
-                    constrained_yaw=mode in (cm.MODE_FULL, cm.MODE_PARTIAL_WALL),
-                    residual_m=rms,
-                    matched_points=int(self.last_match_result.inliers) if self.last_match_result else 0,
-                    tf_published=bool(self.tf and mode in (cm.MODE_FULL, cm.MODE_PARTIAL_WALL)),
+                    constrained_x=constrained_x,
+                    constrained_y=constrained_y,
+                    constrained_yaw=localized,
+                    residual_m=float(match.rms_m or 0.0) if match else 0.0,
+                    matched_points=match.inliers if match else 0,
+                    tf_published=bool(self.tf and localized),
                 )
             )
         )
 
-        if self.tf and estimate.status in ("localized", "partially_localized"):
+        if self.tf and localized:
             delta = estimate.map_T_odom
             self.tf.sendTransform(
                 transform(out.header.stamp, "map", "odom", (delta.x, delta.y, 0.0), rotation(delta.yaw))

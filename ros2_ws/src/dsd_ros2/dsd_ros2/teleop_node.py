@@ -1,6 +1,8 @@
 """DualSense to operator samples. Central alone grants motion."""
 
+from contextlib import suppress
 import math
+from time import monotonic
 
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
@@ -10,14 +12,17 @@ from std_msgs.msg import ByteMultiArray, Float32MultiArray, UInt8MultiArray, UIn
 
 from tools.constants.robot_constants import SAFETY_LIMITS
 from tools.link import dsd_link as link
+from tools.linux.v3_preflight import find_dualsense
 
 from . import frames, octets, qos, run
 
 
 class TeleopMapper:
-    def __init__(self):
+    def __init__(self, *, require_arm=False):
+        self.require_arm = require_arm
         self.seq = 0
-        self.options = self.toggle = True  # require release after connect
+        self.arm_ready = False
+        self.toggle = True
         self.blocked = self.l1 = self.upper = False
         self.grip = 0
 
@@ -34,17 +39,21 @@ class TeleopMapper:
         stationary=False,
         feedback=None,
         toggle=False,
+        other_buttons=False,
     ):
         """Axes after deadband, before R1. Feedback is firmware Z/R/theta and grip."""
         self.seq += 1
         r_cmd = axes[1] if r_axis is None else r_axis
         neutral = not any(axes) and (r_axis is None or r_axis == 0.0)
+        released = neutral and not (options or circle or l1 or r1 or toggle or other_buttons)
         action = goal = None
         if circle or not connected:
             action = link.STOP
-        elif options and not self.options and neutral and not l1:
+            self.require_arm = True
+        elif options and self.arm_ready and neutral and not (l1 or r1 or toggle or other_buttons):
             action = link.ARM
-        if l1 and not self.l1:
+            self.require_arm = False
+        if l1 and not self.l1 and not self.require_arm:
             self.upper = stationary and feedback is not None
             self.grip = 0
         if not l1 or not stationary or feedback is None or action == link.STOP:
@@ -55,8 +64,9 @@ class TeleopMapper:
                 self.grip = 1 if (self.grip or grip) == 2 else 2
             goal = [z + axes[0], r + r_cmd, theta, float(self.grip), 0.0]
         self.blocked = l1 or (self.blocked and not neutral) or action == link.STOP
-        drive = r1 and not self.blocked
-        self.l1, self.options, self.toggle = l1, options or not connected, toggle or not connected
+        drive = r1 and not self.blocked and not self.require_arm
+        self.l1, self.toggle = l1, toggle or not connected
+        self.arm_ready = connected and released
         flags = (
             link.CONNECTED * connected
             | link.NEUTRAL * neutral
@@ -70,14 +80,12 @@ class TeleopMapper:
 
 
 class Teleop(Node):
-    def __init__(self):
-        super().__init__("dsd_teleop")
-        from tools.linux.dualsense_control import find_dualsense
-
-        self.device = find_dualsense()
-        if not self.device:
-            raise RuntimeError("DualSense unavailable")
-        self.mapper = TeleopMapper()
+    def __init__(self, **kwargs):
+        super().__init__("dsd_teleop", **kwargs)
+        self.device = None
+        self.next_probe = 0.0
+        self.allow_wait = self.declare_parameter("allow_wait_for_device", True).value
+        self.mapper = TeleopMapper(require_arm=True)
         self.manual = self.declare_parameter("manual", True).value
         self.requested = False
         self.feedback = None
@@ -88,7 +96,30 @@ class Teleop(Node):
         self.create_subscription(Odometry, "/odom", self.odom, qos.QOS_STATE)
         self.create_subscription(JointState, "/joint_states", self.joints, qos.QOS_STATE)
         self.create_subscription(UInt64MultiArray, "/central/state", self.state, qos.QOS_STATE)
+        self.probe()
+        if self.device is None:
+            self.publish_sample(self.mapper.update(connected=False))
+            if not self.allow_wait:
+                self.destroy_node()
+                raise RuntimeError("DualSense unavailable")
         self.timer = self.create_timer(0.02, self.poll)
+
+    def probe(self):
+        self.next_probe = monotonic() + 1.0
+        try:
+            self.device = find_dualsense()
+        except (OSError, ImportError) as exc:
+            self.get_logger().warning(f"DualSense unavailable: {exc}", throttle_duration_sec=10.0)
+
+    def close_device(self):
+        device, self.device = self.device, None
+        if device is not None:
+            with suppress(OSError):
+                device.close()
+
+    def destroy_node(self):
+        self.close_device()
+        return super().destroy_node()
 
     def state(self, msg):
         if self.requested and msg.data[2] == 2:
@@ -112,45 +143,73 @@ class Teleop(Node):
             self.upper_at = Time.from_msg(msg.header.stamp).nanoseconds
 
     def poll(self):
+        if self.device is None:
+            if monotonic() < self.next_probe:
+                return
+            self.probe()
+            if self.device is None:
+                self.publish_sample(self.mapper.update(connected=False))
+                return
+        try:
+            result = self.read_sample()
+        except OSError:
+            self.publish_sample(self.mapper.update(connected=False))
+            self.close_device()
+            self.next_probe = monotonic() + 1.0
+            self.feedback = None
+            self.still_at = self.upper_at = 0
+            self.get_logger().warning("DualSense disconnected, waiting for neutral and a new Options press")
+            return
+        self.publish_sample(result)
+
+    def read_sample(self):
         from evdev import ecodes as e
 
-        from tools.linux.dualsense_control import normalize_centered
-
+        keys = set(self.device.active_keys())
+        # Also catch short stop presses between snapshots.
         try:
-            keys = self.device.active_keys()
-            # Also catch short stop presses between snapshots.
-            try:
-                circle = any(
-                    ev.type == e.EV_KEY and ev.code == e.BTN_EAST and ev.value for ev in self.device.read()
-                )
-            except BlockingIOError:
-                circle = False
-
-            def axis(code):
-                a = self.device.absinfo(code)
-                value = -normalize_centered(a.value, a.min, a.max)
-                return value if abs(value) > 0.1 else 0.0
-
-            now = self.get_clock().now().nanoseconds
-            fresh = all(
-                0 <= now - t < SAFETY_LIMITS["teleop_timeout_ms"] * 10**6
-                for t in (self.still_at, self.upper_at)
+            circle = any(
+                ev.type == e.EV_KEY and ev.code == e.BTN_EAST and ev.value for ev in self.device.read()
             )
-            result = self.mapper.update(
-                options=e.BTN_START in keys,
-                circle=circle or e.BTN_EAST in keys,
-                r1=e.BTN_TR in keys,
-                l1=e.BTN_TL in keys,
-                toggle=e.BTN_WEST in keys,
-                stationary=self.manual and fresh,
-                feedback=self.feedback,
-                axes=(axis(e.ABS_Y), axis(e.ABS_X), axis(e.ABS_RX)),
-                r_axis=axis(e.ABS_RY),
-            )
-        except OSError:
-            self.timer.cancel()
-            self.device.close()
-            result = self.mapper.update(connected=False)
+        except BlockingIOError:
+            circle = False
+
+        def axis(code):
+            a = self.device.absinfo(code)
+            if a is None or a.max <= a.min:
+                raise OSError("Invalid DualSense axis")
+            value = 1.0 - 2.0 * (a.value - a.min) / (a.max - a.min)
+            value = max(-1.0, min(1.0, value))
+            return value if abs(value) > 0.1 else 0.0
+
+        def hat_active(code):
+            a = self.device.absinfo(code)
+            if a is None or a.max <= a.min:
+                return False
+            value = 1.0 - 2.0 * (a.value - a.min) / (a.max - a.min)
+            return abs(max(-1.0, min(1.0, value))) > 0.1
+
+        now = self.get_clock().now().nanoseconds
+        fresh = all(
+            0 <= now - t < SAFETY_LIMITS["teleop_timeout_ms"] * 10**6
+            for t in (self.still_at, self.upper_at)
+        )
+        # Linux reports the DualSense D-pad as two hat axes, outside active_keys().
+        dpad = any(hat_active(code) for code in (e.ABS_HAT0X, e.ABS_HAT0Y))
+        return self.mapper.update(
+            other_buttons=dpad or bool(keys - {e.BTN_START}),
+            options=e.BTN_START in keys,
+            circle=circle or e.BTN_EAST in keys,
+            r1=e.BTN_TR in keys,
+            l1=e.BTN_TL in keys,
+            toggle=e.BTN_WEST in keys,
+            stationary=self.manual and fresh,
+            feedback=self.feedback,
+            axes=(axis(e.ABS_Y), axis(e.ABS_X), axis(e.ABS_RX)),
+            r_axis=axis(e.ABS_RY),
+        )
+
+    def publish_sample(self, result):
         payload, action, goal = result
         self.pad.publish(octets(payload))
         if action:
