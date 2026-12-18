@@ -42,7 +42,7 @@ def ray_scan(course, start=0., increment=0., trajectory=lambda stamp: (0., 0., 0
 class SupervisionTest(unittest.TestCase):
     origin = Pose(0., 0., 0.)
 
-    def test_no_map_and_stale_latch(self):
+    def test_no_map_and_stale_odom_recovers(self):
         loc = Localizer(None, self.origin)
         loc.initialize(Odom(0., GENERATION, self.origin), self.origin)
         for i in range(1, 201):
@@ -50,7 +50,7 @@ class SupervisionTest(unittest.TestCase):
         self.assertEqual(loc.estimate(2.).status, "odom_only")
         self.assertEqual(loc.estimate(2.11).status, "odom_unavailable")
         loc.add_odom(Odom(2.12, GENERATION, self.origin))
-        self.assertEqual(loc.estimate(2.12).status, "lost")
+        self.assertEqual(loc.estimate(2.12).status, "odom_only")
 
     def test_time_distance_turn_and_reseed(self):
         for step in (Pose(.2, 0., 0.), Pose(0., 0., .2), self.origin):
@@ -62,8 +62,13 @@ class SupervisionTest(unittest.TestCase):
                 pose = step if i % 2 else self.origin
                 loc.add_odom(Odom(i / 100, GENERATION, pose))
                 states.append(loc.estimate(i / 100).status)
-            self.assertEqual(states[4 if step != self.origin else 40], "degraded")
-            self.assertEqual(states[9 if step != self.origin else 159], "lost")
+            if step == self.origin:
+                # Elapsed time without motion degrades but never latches LOST.
+                self.assertEqual(states[40], "degraded")
+                self.assertEqual(states[159], "degraded")
+                continue
+            self.assertEqual(states[4], "degraded")
+            self.assertEqual(states[9], "lost")
             self.assertEqual(loc.match_scan(ray_scan(course, 1.6), 1.6).reason, "lost")
             loc.initialize(Odom(1.6, GENERATION, self.origin), self.origin)
             self.assertEqual(loc.match_scan(ray_scan(course, 1.6), 1.6).reason, "accepted")
@@ -78,7 +83,7 @@ class SupervisionTest(unittest.TestCase):
             expected = "odom_only" if i < 3 else "degraded" if i < 8 else "lost"
             self.assertEqual(loc.estimate(i / 100).status, expected)
         with self.assertRaises(ValueError):
-            LossLimits(lost_s=.2)
+            LossLimits(lost_m=.2)
 
     def test_settle_requires_continuous_measured_pose_and_twist(self):
         check = Arrival(ArrivalLimits(stationary_s=.1))

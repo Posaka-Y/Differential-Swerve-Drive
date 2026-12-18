@@ -205,9 +205,9 @@ map
 
 ### 段階0の測位監視と計画結果（2026-12-19）
 
-- `/localization/status` は ROS 時刻の独立タイマーで発行する。未初期化、odom が 100 ms 超途絶、座標世代変更は LOST。初回は従来どおり最初の odom または起動引数で初期化する。Central boot の変更を座標世代変更として扱い、ARM ごとに変わる control_epoch は計画の世代とする。
-- 有効な odom があり地図未受信なら ODOM_ONLY。地図ありでは最終採用 scan の取得時点から（未採用なら地図と odom が揃ってから）経過時間・累積並進・累積絶対旋回・連続矛盾回数を別々に監視する。いずれかが下限以上で degraded（配信は ODOM_ONLY）、上限以上で LOST。矛盾は `outside_local_fit` と `outside_free_space` を数える。LOST 後の照合は停止し、`/initialpose`（map の PoseWithCovarianceStamped）と次の有効 odom で明示的に再初期化する。
-- `dsd_localization` の暫定下限／上限は `degraded_s/lost_s` 0.35/1.5 秒、`degraded_m/lost_m` 0.5/1.5 m、`degraded_rad/lost_rad` 0.5/1.5 rad、`degraded_failures/lost_failures` 3/8 回。
+- `/localization/status` は ROS 時刻の独立タイマーで発行する。未初期化、odom が 100 ms 超途絶（途絶中のみ。同じ世代の有効 odom が戻れば解除し、途絶中の移動量は累積に含める）、座標世代変更は LOST。初回は従来どおり最初の odom または起動引数で初期化する。Central boot の変更を座標世代変更として扱い、ARM ごとに変わる control_epoch は計画の世代とする。
+- 有効な odom があり地図未受信なら ODOM_ONLY。地図ありでは最終採用 scan の取得時点から（未採用なら地図と odom が揃ってから）経過時間・累積並進・累積絶対旋回・連続矛盾回数を別々に監視する。いずれかが下限以上で degraded（配信は ODOM_ONLY）。並進・旋回・矛盾回数が上限以上で LOST を保持する。経過時間だけでは LOST にしない（静止中はずれが増えず、LOST は手動再初期化を要するため）。矛盾回数は照合採用時だけリセットする。矛盾は `outside_local_fit` と `outside_free_space` を数える。LOST 後の照合は停止し、`/initialpose`（map の PoseWithCovarianceStamped）と次の有効 odom で明示的に再初期化する。
+- `dsd_localization` の暫定値は `degraded_s` 0.35 秒（上限なし）、`degraded_m/lost_m` 0.5/1.5 m、`degraded_rad/lost_rad` 0.5/1.5 rad、`degraded_failures/lost_failures` 3/8 回。
 - `control_source=mission` では `/mission/plan_goal`（String JSON、QOS_EVENT）の map 目標に限り、`dsd_planner.map_control_enabled`（既定 false、sim true、field 起動は false 固定）、FULL または PARTIAL_WALL、同一スタンプで組にした map pose と odom を要求する。状態・姿勢の期限は TIMEOUT_NS（150 ms 未満）。ODOM_ONLY の猶予は安全側に 0 秒。喪失や期限切れで中止し、復旧で再開しない。odom ルートと hold は地図を使わない。
 - `/planner/status` は planner → mission の QOS_EVENT、`dsd_msgs/PlannerStatus`（未ビルド環境は String JSON）。header.stamp は通知時刻、`boot_id, epoch, goal_stamp_ns` は目標の boot_id, epoch, stamp_ns。文字列 state と reason を伴う。ACCEPTED（valid_goal）→ READY（planned）→ RUNNING（central_running）→ SUCCEEDED（settled）。ABORTED は map_disabled、status_stale、localization_untrusted、map_pose_stale、goal_expired、invalid_goal、start_timeout、central_timeout、odom_timeout。CANCELED は stop、superseded、session_changed、permission_lost。
 - 終端時刻以降、実測誤差と速度の全条件を連続して満たしたときだけ成功。planner 暫定値は `arrival_m` 0.05 m、`arrival_rad` 0.05 rad、`stationary_mps` 0.03 m/s、`stationary_rad_s` 0.05 rad/s、`stationary_s` 0.25 秒。50 ms 超の測定空白で静止計時をリセット。hold は成功を発行しない。

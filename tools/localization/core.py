@@ -266,9 +266,9 @@ class GridMatcher:
 
 @dataclass(frozen=True)
 class LossLimits:
-    # Provisional evaluation thresholds, pending field replay.
+    # Provisional evaluation thresholds, pending field replay. Elapsed time alone
+    # only degrades: a stationary robot cannot drift, and LOST needs manual reseeding.
     degraded_s: float = .35
-    lost_s: float = 1.5
     degraded_m: float = .5
     lost_m: float = 1.5
     degraded_rad: float = .5
@@ -277,7 +277,9 @@ class LossLimits:
     lost_failures: int = 8
 
     def __post_init__(self):
-        for unit in ("s", "m", "rad", "failures"):
+        if not 0 < self.degraded_s < math.inf:
+            raise ValueError("Expected a positive finite degraded_s")
+        for unit in ("m", "rad", "failures"):
             low, high = getattr(self, "degraded_" + unit), getattr(self, "lost_" + unit)
             if not 0 < low < high or not math.isfinite(high):
                 raise ValueError("Expected positive ordered loss thresholds: " + unit)
@@ -335,6 +337,7 @@ class Localizer:
         self.anchor = sample.stamp if self.matcher is not None else None
         self.distance = self.turn = 0.
         self.failures = 0
+        self.last_pose = sample.pose
         self.map_T_odom = map_T_base.compose(sample.pose.inverse())
 
     def _health(self, now):
@@ -346,7 +349,7 @@ class Localizer:
             self.anchor = now
         age = now - self.anchor
         lim = self.limits
-        if (age >= lim.lost_s or self.distance >= lim.lost_m or
+        if (self.distance >= lim.lost_m or
                 self.turn >= lim.lost_rad or self.failures >= lim.lost_failures):
             self.lost = True
             return "lost"
@@ -371,10 +374,12 @@ class Localizer:
             return False
         if sample.stamp <= self.last_odom:
             return False
-        if sample.stamp - self.last_odom > self.MAX_ODOM_AGE_S + self.CLOCK_EPS_S:
-            self.lost = True
-        if self.matcher is not None and self.history and sample.pose is not None:
-            self._travel(self.history[-1].pose, sample.pose)
+        # F405 integrates continuously, so a transport gap is reported as stale
+        # (odom_unavailable) but not latched. Count the motion across the gap.
+        if self.matcher is not None and sample.pose is not None:
+            self._travel(self.last_pose, sample.pose)
+        if sample.pose is not None:
+            self.last_pose = sample.pose
         self._health(sample.stamp)
         gap = self.odom_gap(self.last_odom, sample.stamp)
         if gap or sample.pose is None:
@@ -452,8 +457,6 @@ class Localizer:
         elif match.reason in ("outside_local_fit", "outside_free_space"):
             self.failures += 1
             self._health(now)
-        else:
-            self.failures = 0
         return match
 
     def estimate(self, now, *, predict_to_now=False):
@@ -461,8 +464,6 @@ class Localizer:
         if self.generation is None or self.generation_changed:
             return Estimate("needs_initialization")
         if not self.history or not 0 <= now - self.last_odom <= self.MAX_ODOM_AGE_S + self.CLOCK_EPS_S:
-            if not self.history or now > self.last_odom:
-                self.lost = True
             return Estimate("odom_unavailable")
         sample = self.history[-1]
         status = self._health(now)
