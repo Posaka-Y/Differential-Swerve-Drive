@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>8の字 h2r　横輪とIMUの不一致</title>
+<style>
+:root{color-scheme:light dark}
+#dsd-motion{
+  --ink:var(--foreground,CanvasText);
+  --quiet:var(--muted-foreground,color-mix(in srgb,CanvasText 73%,transparent));
+  --grid:var(--border,color-mix(in srgb,CanvasText 17%,transparent));
+  --wheel:var(--chart-1,light-dark(#1669a6,#7ec4ff));
+  --independent:var(--chart-2,light-dark(#b74b00,#ffb371));
+  --event:var(--chart-3,light-dark(#007663,#55cbb4));
+  color:var(--ink);font-family:var(--font-sans,system-ui,sans-serif);font-variant-numeric:tabular-nums;
+  display:grid;gap:.65em;min-width:0;max-width:940px;margin-inline:auto
+}
+#dsd-motion .dsd-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:.15em .8em}
+#dsd-motion .dsd-note{color:var(--quiet)}
+#dsd-motion .dsd-legend{display:flex;gap:.4em 1.1em;align-items:center;flex-wrap:wrap}
+#dsd-motion .dsd-key{display:inline-block;width:1.4em;vertical-align:middle;margin-right:.42em;border-top:3px solid var(--wheel)}
+#dsd-motion .dsd-dashed{border-top:3px dashed var(--independent)}
+#dsd-motion .dsd-plot{display:block;width:100%;height:343px;overflow:visible}
+#dsd-motion .dsd-plot text{fill:var(--ink);font-family:inherit}
+#dsd-motion .dsd-plot .dsd-scale{fill:var(--quiet)}
+#dsd-motion .dsd-axis{stroke:var(--grid);stroke-width:1}
+#dsd-motion .dsd-live{display:flex;gap:.25em 1em;justify-content:space-between;flex-wrap:wrap}
+#dsd-motion .dsd-bars{display:grid;gap:.45em}
+#dsd-motion .dsd-bar{display:grid;grid-template-columns:5.4em minmax(35px,1fr) 3.6em;align-items:center;gap:.5em}
+#dsd-motion .dsd-track{height:.68em;background:color-mix(in srgb,var(--ink) 7%,transparent)}
+#dsd-motion .dsd-track i{display:block;height:100%;background:var(--event)}
+#dsd-motion .dsd-number{text-align:right}
+#dsd-motion .dsd-rule{margin-top:.3em;border-top:1px solid var(--grid);padding-top:.7em}
+#dsd-motion strong{font-weight:500}
+#dsd-motion .dsd-meta{margin-block-end:.3em}
+#dsd-motion .dsd-label{font-weight:500}
+@media(max-width:430px){#dsd-motion .dsd-legend{gap:.2em .65em}}
+@media print{#dsd-motion{break-inside:avoid;print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<section id="dsd-motion" lang="ja" aria-label="8の字h2rの異常検出と、ばね換装による上下振動の比較">
+  <div class="dsd-head"><strong>横輪の異常判定と走行中断</strong><span class="dsd-note text-small">8の字 h2r · ログ再生</span></div>
+  <div class="dsd-legend text-small"><span><i class="dsd-key"></i>測定輪・ODOM</span><span><i class="dsd-key dsd-dashed"></i>上段 IMU ／ 下段 LiDAR</span></div>
+  <svg class="dsd-plot" role="img" aria-label="12.097秒に横速度の変化が食い違い、12.404秒に位置追従差で中断。比較区間の右への移動量はLiDAR 153.3 mm、ODOM 25.5 mm。"></svg>
+  <div class="dsd-live text-small tabular-nums"><span>横速度変化の差 <strong id="dsd-dv"></strong></span><span>右への移動量の差 <strong id="dsd-dy"></strong></span></div>
+  <div class="dsd-rule">
+    <div class="dsd-head dsd-meta"><strong>走行中の上下振動</strong><span class="dsd-note text-small">静止値を引いた加速度のRMS（m/s²）</span></div>
+    <div class="dsd-bars text-small" id="dsd-rms" role="img" aria-label="横・前後サイクルの平均と、交差8の字の冒頭12秒の平均。いずれも換装後に振動が増加。"></div>
+  </div>
+  <noscript>異常検出候補 12.097秒、走行中断 12.404秒。右への移動量はLiDAR 153.3 mm、ODOM 25.5 mm。</noscript>
+  <script type="application/json" id="dsd-data">{"v":[[11.857467445999646,-0.017454367204891658,-0.008233302030630179],[11.882718927000042,-0.01649458669208459,-0.004064046692360983],[11.896121058000062,0.035477373120792216,0.0008138812748466188],[11.923460479999903,0.02257338167604081,0.002833737405930276],[11.936305844999879,0.0073888148174731105,0.00456120753464705],[11.961966746999678,0.003179270334836226,0.0036146915265378903],[11.98920281699975,0.02614562520414762,-0.0008154189303500165],[12.002135517999704,0.0024240380636930126,-0.0027964872286624686],[12.015937053000016,-0.0068483795123845115,-0.0057494255721920115],[12.0433742969999,-0.005657131562998741,-0.011415085095951724],[12.057247820999692,0.027675121889177506,-0.013647780185516024],[12.084652109999752,0.19579498213054242,-0.009184981347357717],[12.097149947999696,0.39427219695227456,0.005703721818459977],[12.124374748999799,0.47790828019486714,0.025137103285061774],[12.139373112999692,0.4708103954681625,0.039069314471479176],[12.164874569999938,0.4260168709066571,0.053104929817220356],[12.180261980000068,0.26467778712537504,0.062486627540035505],[12.204933378000078,0.07230335168892421,0.05210609759033426],[12.218637030000082,-0.00864465262434772,0.037165768339891186],[12.244424121000065,0.0016338222315676974,0.032312040643842785],[12.260819105999872,0.02449165882139915,0.021182674628681154],[12.287699693999912,0.008320530054952716,0.004951048556371115],[12.300278506999803,-0.0027341423413635457,0.00036046533733877196],[12.315055322999797,0.0028081042318445575,-0.0023852446938691903],[12.34284377999984,0.007609696220208981,-0.011198707763670998],[12.370250513999963,0.0035522053259579517,-0.015154188488676359],[12.384334346999822,-0.008517656562120206,-0.017134865796612553],[12.400162609999825,-0.010054957948369282,-0.024214338411421614]],"y":[[12.05395160299986,0.0,0.0],[12.102470529999664,-25.18979666702692,-5.347626745794855],[12.12771233500007,-36.59373189920001,-6.291871931144158],[12.152823322999666,-48.45516427135388,-8.419175315896268],[12.17771260299969,-60.400223541040354,-10.281706282901041],[12.202508297999884,-71.19585864780065,-12.49139085867165],[12.227686006999647,-82.53602427005502,-15.07881266626299],[12.25353089400005,-94.74357671569544,-17.38730895696932],[12.277542264999738,-106.1736850353444,-19.31912441092345],[12.32889637299968,-130.26072412073296,-23.040743694095966],[12.352082221999808,-142.2221038102408,-24.30809445262304],[12.377024138999786,-153.3428556869948,-25.488370884812355]],"detect":12.097149947999696,"stop":12.403710745999888,"rms":[["横・前後サイクル",[0.2257745184667524,0.23573556628579173,0.2436232295357774],[0.3954540551569799,0.4114089452945388,0.3717036965596635]],["8の字の冒頭12秒",[0.5285574136876737,0.47775717444606036,0.5672429207524844,0.5885633778787172],[1.6803192884049123,1.7259600167499083]]]}</script>
+</section>
+<script>
+(()=>{
+ const root=document.getElementById('dsd-motion'),svg=root.querySelector('.dsd-plot');
+ const d=JSON.parse(root.querySelector('#dsd-data').textContent);
+ const ns='http://www.w3.org/2000/svg',x0=11.85;
+ const txt=(x,y,s,anchor='start',cls='text-small')=>node('text',{x,y,'text-anchor':anchor,'class':cls},s);
+ function node(tag,attrs,s){
+   const el=document.createElementNS(ns,tag);
+   for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+   if(s!==undefined)el.textContent=s;
+   svg.append(el);return el;
+ }
+ const last=d.y[d.y.length-1];
+ root.querySelector('#dsd-dv').textContent='最大 '+Math.max(...d.v.map(r=>Math.abs(r[1]-r[2]))).toFixed(3)+' m/s';
+ root.querySelector('#dsd-dy').textContent=Math.abs(last[1]-last[2]).toFixed(1)+' mm';
+ const bars=root.querySelector('#dsd-rms');
+ for(const [label,pre,post] of d.rms){
+   const heading=document.createElement('div');
+   heading.className='dsd-label';
+   heading.textContent=label+'　'+(Math.round(100*post.reduce((a,b)=>a+b)/post.length/(pre.reduce((a,b)=>a+b)/pre.length))/100).toFixed(2)+' 倍';
+   bars.append(heading);
+   for(const [caption,values] of [['換装前',pre],['換装後',post]]){
+     const value=values.reduce((a,b)=>a+b)/values.length;
+     const row=document.createElement('div');row.className='dsd-bar';
+     const name=document.createElement('span');name.textContent=caption+' '+values.length+'本';
+     const track=document.createElement('div');track.className='dsd-track';
+     const fill=document.createElement('i');fill.style.width=(100*value/1.8)+'%';
+     if(caption==='換装前')fill.style.opacity='.55';
+     track.append(fill);
+     const amount=document.createElement('span');amount.className='dsd-number';amount.textContent=value.toFixed(3);
+     row.append(name,track,amount);bars.append(row);
+   }
+ }
+ function draw(){
+   svg.replaceChildren();
+   const w=svg.getBoundingClientRect().width;if(w<180)return;
+   const narrow=w<485, left=narrow?35:46,right=w-(narrow?11:15);
+   const x=t=>left+(right-left)*(t-x0)/(d.stop-x0);
+   const v=y=>155-y*171, y=t=>298-t*.51;
+   const line=(x1,y1,x2,y2,style={})=>node('line',{x1,y1,x2,y2,stroke:'var(--grid)','stroke-width':1,...style});
+   const detect=x(d.detect);
+   node('rect',{x:detect,y:61,width:right-detect,height:109,fill:'var(--event)',opacity:.06});
+   node('rect',{x:detect,y:207,width:right-detect,height:91,fill:'var(--event)',opacity:.06});
+   txt(detect-4,14,'判定 '+d.detect.toFixed(3)+' s','end');
+   txt(right,14,'中断 '+d.stop.toFixed(3)+' s','end');
+   line(detect,29,right,29,{stroke:'var(--quiet)'});
+   for(const h of [detect,right])line(h,25,h,33,{stroke:'var(--quiet)'});
+   const jump=Math.round(1000*(d.stop-d.detect))+' ms';
+   txt((right+detect)/2,47,jump,'middle','text-small dsd-label');
+   txt(0,49,narrow?'横速度変化 (m/s)':'100 msの横速度変化 (m/s)','start','text-small dsd-label');
+   txt(0,195,'右への移動量 (mm)　12.054 s 基準','start','text-small dsd-label');
+   const ticks=narrow?[11.9,12.1,12.2,12.4]:[11.9,12,12.1,12.2,12.3,12.4];
+   for(const t of ticks){
+     const p=x(t);
+     line(p,298,p,303,{stroke:'var(--quiet)'});
+     txt(p,317,t.toFixed(1),t===12.4?'end':'middle','text-small dsd-scale');
+   }
+   txt((left+right)/2,340,'走行開始からの時間 (s)','middle','text-small dsd-scale');
+   for(const [f,values] of [[v,[0,.2,.4,.5]],[y,[0,50,100,150]]]){
+     for(const value of values){
+       const h=f(value);
+       line(left,h,right,h);
+       txt(left-7,h+4,String(value),'end','text-small dsd-scale');
+     }
+   }
+   for(const [p,q] of [[60,170],[207,298]]){
+     line(detect,p,detect,q,{stroke:'var(--event)','stroke-width':1.3});
+     line(right,p,right,q,{stroke:'var(--quiet)','stroke-dasharray':'3 3'});
+   }
+   function series(rows,index,f,sign,key,alt){
+     const coords=rows.map(r=>[x(r[0]),f(sign*r[index])]);
+     const color=alt?'var(--independent)':'var(--wheel)';
+     node('polyline',{points:coords.map(a=>a.join(',')).join(' '),fill:'none',stroke:color,'stroke-width':2.5,'stroke-linejoin':'round','stroke-linecap':'round','stroke-dasharray':alt?'6 4':'none'});
+     for(let j=0;j<coords.length;j++){
+       const [cx,cy]=coords[j];
+       node('circle',{cx,cy,r:alt?2.3:1.6,fill:color,'data-tooltip':key+' '+rows[j][0].toFixed(3)+' s  '+(sign*rows[j][index]).toFixed(sign===1?3:1)+(sign===1?' m/s':' mm')});
+     }
+   }
+   series(d.v,1,v,1,'J4',false);series(d.v,2,v,1,'IMU',true);
+   series(d.y,2,y,-1,'ODOM',false);series(d.y,1,y,-1,'LiDAR',true);
+   const peak=d.v.reduce((a,b)=>a[1]-a[2]>b[1]-b[2]?a:b);
+   txt(x(peak[0])+10,v(peak[1])-5,'J4 '+peak[1].toFixed(3));
+   txt(right-6,v(.14),w<600?'IMU':'IMU  '+peak[2].toFixed(3)+'（同時刻）','end');
+   txt(x(last[0])-4,y(-last[1])-8,'LiDAR '+(-last[1]).toFixed(1),'end');
+   txt(x(last[0])-5,y(-last[2])-10,'ODOM '+(-last[2]).toFixed(1),'end');
+ }
+ draw();
+ new ResizeObserver(draw).observe(root);
+})();
+</script>
+</body>
+</html>

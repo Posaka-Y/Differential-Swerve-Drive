@@ -136,6 +136,20 @@ class FieldDriftTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unconfirmed_lidar_frame"):
                 fd.read_trial(path)
 
+    def test_config6_requires_explicit_choice_and_one_generation(self):
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "rc.jsonl"
+            path.write_text(record(0, config_revision=6) + "\n" + record(0.01, config_revision=6))
+            with self.assertRaisesRegex(ValueError, "unconfirmed_revision"):
+                fd.read_trial(path, odometry_only=True)
+            self.assertEqual(len(fd.read_trial(path, odometry_only=True, expected_revision=6).poses), 2)
+            path.write_text(record(0) + "\n" + record(0.01, config_revision=6))
+            with self.assertRaisesRegex(ValueError, "generation_change"):
+                fd.read_trial(path, odometry_only=True, expected_revision=6)
+            path.write_text(record(0, config_revision=7) + "\n" + record(0.01, config_revision=7))
+            with self.assertRaisesRegex(ValueError, "unconfirmed_revision"):
+                fd.read_trial(path, odometry_only=True, expected_revision=7)
+
     def test_surveyed_stops_without_scans(self):
         t = np.arange(1001) / 100
         p = np.c_[t, t * 1e6, np.where((t > 3.5) & (t < 6), 1501, 0), t * 0, t * 0]

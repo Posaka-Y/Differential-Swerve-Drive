@@ -214,7 +214,12 @@ class Stop:
         return fit_plane(self.angles, self.ranges, bearing, half_angle)
 
 
-def read_trial(path, *, odometry_only=False):
+def read_trial(path, *, odometry_only=False, expected_revision=5):
+    """Read one generation. Config 6 keeps the pose/count layout and changes IMU timing.
+
+    Require an explicit opt-in for the 20 ms averaged IMU. Existing config 5
+    comparisons must not silently mix the two acquisition modes.
+    """
     samples = {"0x304": [], "0x344": []}
     generations, events, imu = set(), [], []
     with path.open(encoding="utf-8") as stream:
@@ -253,7 +258,7 @@ def read_trial(path, *, odometry_only=False):
         raise ValueError("no_pose")
     if len(generations) != 1 or any(type(x) is not int for x in next(iter(generations))):
         raise ValueError("generation_change")
-    if next(iter(generations))[2] != 5:
+    if expected_revision not in (5, 6) or next(iter(generations))[2] != expected_revision:
         raise ValueError("unconfirmed_revision")
     poses, counts = (np.array(rows, float) for rows in samples.values())
     for rows in poses, counts:

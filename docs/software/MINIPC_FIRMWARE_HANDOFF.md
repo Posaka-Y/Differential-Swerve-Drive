@@ -1,5 +1,12 @@
 # mini PCへのファーム開発引継ぎ
 
+## 2026-12-18　測定輪・IMU試験の終了と次回の確認
+
+- 走行用mini PCはOS停止を要求しSSH切断。直前に静止と中央 `idle / motor_en=0` を確認。外部24 Vの物理遮断は別途現地で確認。**中断した8の字の残りは実行しない。** h2はU3のJOG_BUS、h2rはJ4の計数急減と追従差超過。機構はユーザーが修正予定。[測定結果とファーム案](../../output/sim-review/odom-recal-20261218/imu-odom.md)
+- 収録時は駆動 `cbc11e52`、ODOM dev.14 `378cf82f` / config6（`claude/odom-imu-1khz` の記録 `10d99bc`）。本ブランチのリリース台帳だけで配備版を決めない。次回は現地の修正内容を確認し、新条件IDで駆動3基・ODOM・U3両バスの状態を出力OFFのまま照合。測定輪の引っ掛かり、J4正逆のカウントとLiDAR側壁の変位を無励磁で確認する。以前の極性キャッシュや開始要求を新しい起動に持ち越さない。
+- [次の走行](../testing/ODOMETRY_CLOSED_TRIALS.md)は新しい経路確認と現地Optionsで開始する。低速横・前後サイクルから再評価。前回は上半身装着、カメラ `--lens-h-mm 153.7`。8の字を再評価する場合は計画に加え、`curve_slowdown` 対応の [path_planner.py](../../tools/linux/path_planner.py) と [trajectory_follower.py](../../tools/linux/trajectory_follower.py) をそろえて事前に読み込む。改善案の判定値はログ再生専用。
+- 生ログと実行ファイルは手元の `.local/firmware/tests/2026-12-18_preservation/` に圧縮保全。展開済みの各試験フォルダを含めてGit外。比較資料には集計だけを掲載する。
+
 ## 2026-12-17 駆動輪の極性キャリブ（起動ごとに1回）
 
 - mini PC起動後の最初の走行は、プロファイル付きで `tools/linux/drive_rc_with_polarity.py [--odom-cycle] -- <canable_rcの引数>` を使って起動する。最初に約2〜3.5秒、その場旋回して反転輪を判定し、補正したうえでプロファイルへ進む。

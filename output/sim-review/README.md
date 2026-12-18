@@ -4,6 +4,7 @@
 
 | 資料 | 内容 |
 |---|---|
+| [12/18 測定輪とIMUの実機照合](odom-recal-20261218/imu-odom.md) · [時系列](odom-recal-20261218/imu-odom.html) | 上半身装着、F405 config6・dev.12/14。横・前後0.28 m/s、直進0.20 m/s、交差8の字t420 0.8 m/s。完走14本と異常7本で検証した診断案。 |
 | [12/16 上半身Z・Rの実機モデル同定](upper-zr-id-20261216/README.md) | 汎用Z駆動 `d7b26c80`（60〜440 mm/s, 64窓）と汎用R駆動 `1b92d742`（150〜500 mm/s, 55窓）でロータ反射慣性 `armature`・Stribeck摩擦・端負荷増を同定。[実機vsシム波形比較](upper-zr-id-20261216/comparison.html)（Z速度RMSE `-93%`, R速度RMSE `-87%`）。 |
 | [12/15 アームを最後まで引き低く固定した場合](upper-transfer-20261215/low-pose.md) | 駆動 cbc11e52、無積載で1.7 / 2.0 m/sの既存96走を再採点。T181の[向き別の帰着差](upper-transfer-20261215/low-pose.html)を追加96走で確認。 |
 | [12/15 上半身を収納固定した8の字](upper-transfer-20261215/README.md) | 駆動 cbc11e52、収納2姿勢、無積載、1.7 / 2.0 m/s、4設定で192走。[姿勢別の成否](upper-transfer-20261215/comparison.html)と帰着差。実機未検証。 |
