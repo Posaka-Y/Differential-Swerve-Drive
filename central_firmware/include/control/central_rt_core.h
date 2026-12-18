@@ -48,6 +48,8 @@ struct RtOutput {
 class CentralRtCore {
 public:
     explicit CentralRtCore(uint64_t boot, CentralFbConfig fb = {});
+    CentralRtCore(uint64_t boot, CentralFbConfig fb, const CoordinatorConfig &geometry)
+        : CentralRtCore(boot, fb) { config_ = geometry; }
     // Bind after transport identity/HELLO validation, discard previous stream.
     bool bind_source(uint64_t boot, uint64_t token);
     bool ingest(const host::Packet &packet, uint64_t rx_us, uint64_t tx_us, host::Frame &reply);

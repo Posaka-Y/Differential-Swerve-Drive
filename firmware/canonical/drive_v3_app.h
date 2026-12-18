@@ -20,6 +20,7 @@ typedef struct {
     drive_v2_request_t session;
     drive_v2_trajectory_t staged, active;
     uint32_t prepared_ms, staged_ms, committed_ms, last_ms, samples, errors;
+    float drive_accel_ff_gain;
     bool prepared, pending, committed, permitted, estop;
     can_fault_policy_t policy[2];
     unit_controller_t controller;

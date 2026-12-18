@@ -64,13 +64,6 @@ target_compile_features(can_fault_policy_test PRIVATE c_std_11)
 target_compile_options(can_fault_policy_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME can_fault_policy_test COMMAND can_fault_policy_test)
 
-# The RC bridge and deployed drive core live on separate branches. Use the
-# same immutable sources as the ground trials, without the Isaac runtime.
-option(DSD_BUILD_SIL "Build the benchmark using locally available RC and drive revisions" ON)
-if(DSD_BUILD_SIL)
-    add_subdirectory(sil)
-endif()
-
 foreach(test IN ITEMS can1_compact_v2b_test upper_canonical_core_test)
     add_executable(${test} ../firmware/tests/${test}.c)
     target_link_libraries(${test} PRIVATE differential_swerve_central_core)
@@ -116,3 +109,10 @@ target_sources(odom_v3_app_test PRIVATE ../firmware/src/odometry.c
     ../firmware/src/odom_gyro.c ../firmware/src/odom_quality.c)
 target_sources(upper_v3_app_test PRIVATE ../firmware/upper_body/upper_canonical_core.c
     ../firmware/upper_body/axis_servo.c)
+
+# The RC bridge and deployed drive core live on separate branches. Use the
+# same immutable sources as the ground trials, without the Isaac runtime.
+option(DSD_BUILD_SIL "Build the benchmark using locally available RC and drive revisions" ON)
+if(DSD_BUILD_SIL)
+    add_subdirectory(sil)
+endif()

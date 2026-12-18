@@ -50,3 +50,13 @@ foreach(target IN ITEMS swerve_sil sil_bridge_cli)
     target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endforeach()
 add_test(NAME swerve_sil_test COMMAND swerve_sil --test)
+
+set_target_properties(differential_swerve_central_core canonical_drive PROPERTIES POSITION_INDEPENDENT_CODE ON)
+add_library(dsd_v3_sim SHARED v3_isaac_bridge.cpp)
+target_include_directories(dsd_v3_sim PRIVATE ../../firmware/canonical)
+target_link_libraries(dsd_v3_sim PRIVATE differential_swerve_central_core canonical_drive)
+target_compile_features(dsd_v3_sim PRIVATE cxx_std_17)
+target_compile_options(dsd_v3_sim PRIVATE -Wall -Wextra -Wpedantic -Werror)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME v3_isaac_bridge_test COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/v3_isaac_test.py $<TARGET_FILE:dsd_v3_sim>)

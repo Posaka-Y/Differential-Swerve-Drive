@@ -8,8 +8,14 @@ enum { LEASE = DSD_SAFETY_LIMITS_COMMIT_LEASE_MS, MISSING = 1<<9, TIMEOUT = 1<<1
 
 void drive_init(drive_app_t *a, drive_io_t io, uint8_t id, uint64_t boot)
 {
-    *a = (drive_app_t){.io=io, .id=id, .session.node_boot=boot};
-    unit_controller_init(&a->controller, &unit_controller_bench_defaults);
+    *a = (drive_app_t){.io=io, .id=id, .session.node_boot=boot, .drive_accel_ff_gain=2.0f};
+    unit_controller_config_t cfg = unit_controller_bench_defaults;
+    /* Match deployed ground drive_rc (cbc11e52) mechanical/braking headroom. */
+    cfg.steer_max_rpm = 90.0f;
+    cfg.steer_accel_rpm_per_s = 480.0f;
+    cfg.mode_integral_limit = 2400.0f;
+    cfg.drive_onset_integral_clamp_current = 1200.0f;
+    unit_controller_init(&a->controller, &cfg);
 }
 
 static void inhibit(drive_app_t *a, uint32_t reason)
@@ -118,13 +124,16 @@ static void control(drive_app_t *a, uint32_t ms, drive_sample_t m)
         return;
     }
     unit_controller_t *u = &a->controller;
+    const float blend = fabsf(wheel) < 30.f ? fabsf(wheel) / 30.f : 1.f;
+    u->config.drive_mode_kp = 90.f - 30.f * blend;
+    u->config.drive_mode_ki = 100.f - 50.f * blend;
     unit_measurement_t measured = {m.steer_deg,m.rpm1/19.f,m.rpm2/19.f};
     unit_controller_set_target(u,wheel,steer);
     unit_controller_set_steer_rate_ff_rpm(u,age<5 ? (r->steer_rate_mdeg_s+t*r->steer_accel_mdeg_s2)/6000 : 0);
     unit_controller_set_steer_accel_ff_rpm_per_s(u,age<5 ? r->steer_accel_mdeg_s2/6000.f : 0);
     u->profiled = 1;
     // drive_rc dev16 gain in current units per motor-mode rpm/s.
-    u->drive_accel_ff_current = age<5 ? 2.f*r->wheel_accel_rpm_milli_s*.001f/DSD_DRIVE_DRIVE_RATIO : 0;
+    u->drive_accel_ff_current = age<5 ? a->drive_accel_ff_gain*r->wheel_accel_rpm_milli_s*.001f/DSD_DRIVE_DRIVE_RATIO : 0;
     unit_controller_update(u,&measured,.001f,&a->output);
 }
 

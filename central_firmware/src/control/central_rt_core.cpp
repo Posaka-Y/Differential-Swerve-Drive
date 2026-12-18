@@ -241,11 +241,15 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     if (s.trajectory_enabled) {
         const auto &r = out_.reference;
         auto corr = correction(fb_, r.pose, in.pose);
-        // Taper corrections into a planned stop. Otherwise residual pose
-        // noise at zero twist continually reorients the steering axes.
+        // Taper corrections into a planned stop only once inside the terminal
+        // deadband so residual noise never chatters steering, while errors > 10 mm
+        // still pull cleanly to the goal.
         const float speed = hypotf(r.twist.vx_mps,r.twist.vy_mps)
                           + kProjectModuleRadiusM*fabsf(r.twist.omega_rad_per_s);
-        const float gain = fminf(1, speed/feedback_taper_mps);
+        const float pos_err = hypotf(r.pose.x - in.pose.x, r.pose.y - in.pose.y);
+        const float yaw_err = fabsf(atan2f(sinf(r.pose.yaw - in.pose.yaw), cosf(r.pose.yaw - in.pose.yaw)));
+        const float end_pull = (pos_err > 0.008f || yaw_err > 0.012f) ? 1.0f : 0.0f;
+        const float gain = fmaxf(end_pull, fminf(1.0f, speed/feedback_taper_mps));
         corr = {gain*corr.vx_mps, gain*corr.vy_mps, gain*corr.omega_rad_per_s};
         out_.command = add(r.twist, corr);
         out_.derivative = r.derivative;
@@ -259,14 +263,20 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
         cmd = add(cmd, {k*x,k*y,w});
     }
     coordinate_twist(config_, out_.command, out_.derivative, in.wheels, &ik_, &out_.allocation);
+    for (int i = 0; i < kDriveModuleCount; ++i) {
+        auto &m = out_.allocation.modules[i];
+        m.steer_rate_deg_per_s = limit(m.steer_rate_deg_per_s, 540.0f);
+    }
     if (preview) {
         CoordinatorState copy = ik_;
         CoordinatorOutput end;
         coordinate_twist(config_, next.twist, next.derivative, in.wheels, &copy, &end);
         for (int i = 0; i < kDriveModuleCount; ++i) {
             const auto &m = out_.allocation.modules[i];
-            if (!m.held_at_zero_speed && !end.modules[i].held_at_zero_speed)
-                out_.steer_accel_dps2[i] = (end.modules[i].steer_rate_deg_per_s-m.steer_rate_deg_per_s)/dt;
+            if (!m.held_at_zero_speed && !end.modules[i].held_at_zero_speed) {
+                const float end_rate = limit(end.modules[i].steer_rate_deg_per_s, 540.0f);
+                out_.steer_accel_dps2[i] = limit((end_rate - m.steer_rate_deg_per_s) / dt, 3600.0f);
+            }
         }
     }
     return out_;
