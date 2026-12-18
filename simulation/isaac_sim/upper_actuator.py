@@ -33,6 +33,9 @@ class Actuators:
         self.kp = np.array([spec["position_gain"] for spec in data])
         self.kv = np.array([spec["velocity_gain"] for spec in data])
         self.drag = np.array([spec["viscous_drag"] for spec in data], dtype=float)
+        self.has_directional_drag = any("viscous_drag_extend" in s or "viscous_drag_retract" in s for s in data)
+        self.drag_extend = np.array([s.get("viscous_drag_extend", s["viscous_drag"]) for s in data], dtype=float)
+        self.drag_retract = np.array([s.get("viscous_drag_retract", s["viscous_drag"]) for s in data], dtype=float)
         self.armature = np.array([float(spec.get("armature", 0.0)) for spec in data], dtype=float)
         self.coulomb_friction = np.array([float(spec.get("coulomb_friction_n", 0.0)) for spec in data])
         self.static_friction = np.array([
@@ -42,11 +45,13 @@ class Actuators:
         self.upper_end_drag = [spec.get("upper_end_drag") for spec in data]
         if (not np.isfinite([self.travel, self.efficiency, self.rated, self.noload,
                              self.torque, self.kp, self.kv, self.drag, self.armature,
+                             self.drag_extend, self.drag_retract,
                              self.coulomb_friction, self.static_friction, self.stiction_velocity]).all()
                 or np.any(self.travel <= 0) or np.any(self.efficiency <= 0) or np.any(self.efficiency > 1)
                 or np.any(self.rated <= 0) or np.any(self.noload <= self.rated)
                 or np.any(self.torque <= 0) or np.any(self.kp <= 0) or np.any(self.kv <= 0)
                 or np.any(self.drag < 0) or np.any(self.armature < 0) or np.any(self.coulomb_friction < 0)
+                or np.any(self.drag_extend < 0) or np.any(self.drag_retract < 0)
                 or np.any(self.static_friction < self.coulomb_friction)
                 or np.any(self.stiction_velocity <= 0)):
             raise ValueError("Invalid motor or transmission parameters")
@@ -87,7 +92,11 @@ class Actuators:
         f_s = self.static_friction + extra_coulomb
         stribeck = f_c + (f_s - f_c) * np.exp(-np.square(velocity / self.stiction_velocity))
         friction = stribeck * np.tanh(velocity / 0.002)
-        return self.drag * velocity + friction + extra_up
+        # Legacy benches can rescale self.drag between runs.
+        drag = self.drag
+        if self.has_directional_drag:
+            drag = np.where(velocity >= 0, self.drag_extend, self.drag_retract)
+        return drag * velocity + friction + extra_up
 
     def effort(self, q, velocity, target, gravity):
         requested_velocity = np.clip(self.kp * (target - q), -self.speed_limit, self.speed_limit)
