@@ -1,11 +1,11 @@
 {
   "status": "provisional",
-  "version": "2026-11-30-catcher-mount",
+  "version": "2026-12-18-imu-link",
   "urdf": "exports/urdf/URDF_description/urdf/URDF.urdf",
   "usd": "output/isaac-sim-2026-11-29-lidar/differential_swerve_grounded_physx.usda",
   "control_collision_model": "firmware/upper_body/arm_model.inc",
   "sha256": {
-    "exports/urdf/URDF_description/urdf/URDF.urdf": "5287ca6e4418fa1dafc80aa1c5b12707439fc74bb3af8c33f6e9e1205afd886f",
+    "exports/urdf/URDF_description/urdf/URDF.urdf": "83b84e811216fca515de46879145f60c62ec4c5f52bf0f30a984636c781b4f81",
     "output/isaac-sim-2026-11-29-lidar/differential_swerve_grounded_physx.usda": "1836e035939718f8362f6fe1d27f7604ed9d019f9880b638affee76c0af81d90",
     "firmware/upper_body/arm_model.inc": "e8c90221036874332bf5fdc001b40e90c2e9b66aed3893c876bcb0ba374568da",
     "exports/urdf/URDF_description/meshes/r_link/r_link_3.dae": "bba07efd6f75aa1ea63ccedbd82ac06f907e1d85f6b161de147e372999f60e31",

@@ -145,6 +145,18 @@
       </inertial>
     </link>
 
+    <!-- ICM-42688-P module, screwed from below to the odom bracket front edge
+         (holes x=+-8.5 mm, 236 mm forward of base_link). Horizontal, component side
+         down: IMU +X left (base +x), +Y forward (base -y), +Z down (base -z).
+         Position from the CAD holes; height = bracket underside 15 mm minus module. -->
+    <link name="${prefix}imu_link"/>
+    <joint name="${prefix}imu_mount" type="fixed">
+      <parent link="${prefix}base_link"/>
+      <child link="${prefix}imu_link"/>
+      <origin xyz="0 -0.236 0.013" rpy="3.141593 0 0"/>
+    </joint>
+
+
   </xacro:macro>
 
 </robot>
