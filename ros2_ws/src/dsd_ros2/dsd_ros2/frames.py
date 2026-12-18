@@ -99,7 +99,10 @@ def static_sensor_transforms(stamp, *, include_camera: bool = True):
         cfg = cam_cal.load()
         frames = cfg["frames"]
         cad = cfg["extrinsics"]["mount_to_parent_cad"]
-        cx, cy, cz, cw = Rotation.from_matrix(cad["rotation_to_parent"]).as_quat()
+        # config stores USD camera basis (optical -Z, up +Y); convert to REP-103 camera_link (+X fwd, +Z up)
+        r_usd = np.asarray(cad["rotation_to_parent"], dtype=float)
+        r_cam_to_parent = r_usd @ np.diag([1.0, -1.0, -1.0]) @ R_OPTICAL_TO_CAMERA.T
+        cx, cy, cz, cw = Rotation.from_matrix(r_cam_to_parent).as_quat()
         mounts.append(
             transform(
                 stamp,

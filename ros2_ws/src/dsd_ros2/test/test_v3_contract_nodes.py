@@ -54,6 +54,20 @@ class V3FramesAndProfilesTest(unittest.TestCase):
                 ("camera_link", "camera_optical_frame"),
             },
         )
+        # Verify composed r_link_3 -> camera_optical_frame points optical +Z downward in base_link
+        from scipy.spatial.transform import Rotation
+        from tools.constants import urdf_upper_alignment as align
+
+        by_pair = {(t.header.frame_id, t.child_frame_id): t for t in tfs}
+        q_cam = by_pair[("r_link_3", "camera_link")].transform.rotation
+        q_opt = by_pair[("camera_link", "camera_optical_frame")].transform.rotation
+        r_opt_in_r3 = (
+            Rotation.from_quat([q_cam.x, q_cam.y, q_cam.z, q_cam.w]).as_matrix()
+            @ Rotation.from_quat([q_opt.x, q_opt.y, q_opt.z, q_opt.w]).as_matrix()
+        )
+        r3_in_base = align.urdf_fk_r_link_3(align.URDF, -math.pi, align.J503, align.J505)[:3, :3]
+        optical_z_in_base = r3_in_base @ r_opt_in_r3[:, 2]
+        np.testing.assert_allclose(optical_z_in_base, [0.0, 0.0, -1.0], atol=1e-6)
 
     def test_bag_profiles_exclude_raw_camera_by_default(self):
         self.assertIsNone(bag_profiles.bag_record_cmd("off"))

@@ -1,6 +1,7 @@
 # V3 実機立ち上げチェックリスト
 
-未実施の現地手順。各段階で試験ID・機体構成・版・ログ・合否を残す。異常時は[停止手順](../communication/OPERATION_AND_SIM_CONTRACT.md)に従い、動力遮断を現物で確認する。原因未解決での再投入、中断経路の再開、復旧時の自動始動は禁止。
+未実施の現地手順。各段階で試験ID・機体構成・版・ログ・合否を残す。異常時は[停止手順](../communication/OPERATION_AND_SIM_CONTRACT.md)に従い、動力遮断を現物で確認する。原因未解決での再投入、中断経路の再開、復旧時の自動始動は禁止。  
+実機・ハードウェア・現地校正が必要な未解決課題のバックログ（優先度・反映先付き）は [V3 ハードウェア・実機・現地作業課題一覧](V3_HARDWARE_AND_FIELD_ISSUES.md) を参照。
 
 ## 1. 無励磁で機構・電装を確認
 
@@ -21,7 +22,7 @@ source ros2_ws/install/setup.bash
 python3 -m tools.constants.check_urdf_tf_contract
 ```
 
-- [ ] 正本URDFのZ・R・θ公称範囲は[運用定数](../../config/robot_constants.json)と差があり検査は失敗する。差分を記録し、座標変換・制限の整合が確認できるまで該当軸の動作と実機カメラTFの判定を保留。原本は変更しない。
+- [ ] 正本URDFの原点・軸はIsaac Simと一致（差 `2e-15`、`python3 -m tools.constants.urdf_upper_alignment` で検証済み、θの90°補正不要）。不一致はFusion公称 `<limit>` とCAD接点由来の運転範囲の差のみ。実機確認が残るのはRオフセット実測とZスイープ床高差（`-7.14 mm`）の現地照合。原本URDFは変更しない。
 - [ ] [udevテンプレート](../../deploy/udev/99-dsd-v3.rules)をGit外のホームへコピーし、先頭のコマンドで1台ずつ実測して全欄を置換。重複・空欄なら配備しない。下記の後、無励磁でUSBを抜き差しし、3リンクの実体・利用権限・再起動後の対応を確認する。
 
 ```bash
