@@ -181,4 +181,29 @@ int main()
     }
     assert(v == 0);
     r.settle();
+
+    Rig upper_rig;
+    UpperGoal goal{17.5f,-32,-125, CAN1_GRIP_OPEN,1};
+    assert(!upper_rig.send(UPPER_GOAL,&goal,sizeof(goal)));
+    upper_rig.run();
+    assert(upper_rig.send(UPPER_GOAL,&goal,sizeof(goal)));
+    const auto u = upper_rig.tick(State::Running).upper;
+    assert(u.flags == (CAN1_ENABLE|CAN1_HOME) && u.z_01mm == 175 && u.r_01mm == -320);
+    assert(u.theta_01deg == -1250 && u.gripper_cmd == CAN1_GRIP_OPEN);
+    assert(upper_rig.core.emit_upper_state(2,upper_rig.now,{175,-320,-1250,0x21,3},state));
+    for (size_t i = 0; i < state.size; ++i) upper_rig.decoder.push(state.bytes[i],p);
+    UpperState upper;
+    assert(p.header.type == UPPER_STATE && p.read(upper) && upper.time_us == upper_rig.now);
+    assert(upper.z_mm == 17.5f && upper.limits == 1 && upper.gripper == 2 && upper.guard == 3);
+    --upper_rig.seq;
+    assert(!upper_rig.send(UPPER_GOAL,&goal,sizeof(goal)));
+    for (int i = 5; i < DSD_SAFETY_LIMITS_TELEOP_TIMEOUT_MS; i += 5) {
+        upper_rig.pad(Connected|R1,1);
+        assert(upper_rig.tick(State::Running).upper.flags & CAN1_ENABLE);
+    }
+    assert(!upper_rig.tick(State::Running).upper.flags);
+    assert(upper_rig.send(UPPER_GOAL,&goal,sizeof(goal)));
+    upper_rig.in.degraded_flags = ESTIMATOR_FATAL;
+    assert(!upper_rig.tick(State::Stopping).upper.flags);
+    upper_rig.settle();
 }

@@ -519,3 +519,8 @@ add_library(upper_homing_f405 STATIC EXCLUDE_FROM_ALL
     upper_body/arm_homing.c upper_body/home_drive.c upper_body/arm_path.c)
 target_include_directories(upper_homing_f405 PUBLIC upper_body)
 target_compile_options(upper_homing_f405 PRIVATE ${MCU_FLAGS} -Os -Wall -Wextra -Werror)
+
+add_library(upper_canonical STATIC EXCLUDE_FROM_ALL
+    upper_body/upper_canonical_core.c src/protocol/can1_compact_v2b.c)
+target_include_directories(upper_canonical PUBLIC include upper_body ../central_firmware/include)
+target_compile_options(upper_canonical PRIVATE ${MCU_FLAGS} -Wall -Wextra -Wpedantic -Werror)

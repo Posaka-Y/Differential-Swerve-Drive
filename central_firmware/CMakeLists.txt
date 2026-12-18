@@ -3,14 +3,16 @@ project(differential_swerve_central_core LANGUAGES C CXX)
 
 add_library(differential_swerve_central_core
     src/control/central_rt_core.cpp
+    src/control/central_fusion.cpp
+    ../firmware/src/protocol/can1_compact_v2b.c
     src/protocol/host_bin_v3.cpp
     src/control/swerve_coordinator.cpp
     src/control/steer_trajectory.cpp
     src/control/arm_controller.cpp
     src/control/operation_controller.cpp
 )
-target_include_directories(differential_swerve_central_core PUBLIC include)
-target_compile_features(differential_swerve_central_core PUBLIC cxx_std_11)
+target_include_directories(differential_swerve_central_core PUBLIC include ../firmware/include)
+target_compile_features(differential_swerve_central_core PUBLIC cxx_std_11 c_std_11)
 target_compile_options(differential_swerve_central_core PRIVATE
     -Wall -Wextra -Wpedantic -Werror
 )
@@ -48,7 +50,7 @@ target_link_libraries(drive_can_test PRIVATE drive_can_protocol)
 target_compile_options(drive_can_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME drive_can_test COMMAND drive_can_test)
 
-foreach(test IN ITEMS host_bin_v3_test central_rt_core_test)
+foreach(test IN ITEMS host_bin_v3_test central_rt_core_test central_fusion_test)
     add_executable(${test} tests/${test}.cpp)
     target_link_libraries(${test} PRIVATE differential_swerve_central_core)
     target_compile_options(${test} PRIVATE -Wall -Wextra -Wpedantic -Werror)
@@ -68,3 +70,16 @@ option(DSD_BUILD_SIL "Build the benchmark using locally available RC and drive r
 if(DSD_BUILD_SIL)
     add_subdirectory(sil)
 endif()
+
+foreach(test IN ITEMS can1_compact_v2b_test upper_canonical_core_test)
+    add_executable(${test} ../firmware/tests/${test}.c)
+    target_link_libraries(${test} PRIVATE differential_swerve_central_core)
+    target_compile_options(${test} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME ${test} COMMAND ${test})
+endforeach()
+target_sources(upper_canonical_core_test PRIVATE ../firmware/upper_body/upper_canonical_core.c)
+target_include_directories(upper_canonical_core_test PRIVATE ../firmware/upper_body)
+
+add_executable(fusion_replay sil/fusion_replay.cpp)
+target_link_libraries(fusion_replay PRIVATE differential_swerve_central_core)
+target_compile_options(fusion_replay PRIVATE -Wall -Wextra -Wpedantic -Werror)

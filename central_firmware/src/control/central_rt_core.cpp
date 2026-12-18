@@ -90,6 +90,8 @@ bool CentralRtCore::bind_source(uint64_t boot, uint64_t token)
     source_ = boot;
     token_ = token;
     input_ = {};
+    out_.upper = {};
+    have_upper_ = false;
     mode_ = action_ = request_ = 0;
     queue_.clear();
     return true;
@@ -124,6 +126,21 @@ bool CentralRtCore::ingest(const Packet &p, uint64_t rx, uint64_t tx, Frame &rep
         action_ = req.action;
         return true;
     }
+    case UPPER_GOAL: {
+        UpperGoal g;
+        const uint16_t delta = p.header.seq-upper_seq_;
+        if (have_upper_ && (!delta || delta >= 0x8000)) return false;
+        if (!p.read(g) || !isfinite(g.z_mm) || !isfinite(g.r_mm) || !isfinite(g.theta_deg) ||
+            g.gripper_cmd > CAN1_GRIP_OPEN || g.homing_req > 1 ||
+            !out_.op.output_permitted || out_.op.state == OperationState::Stopping) return false;
+        auto tenths = [](float x) { return can1_sat16(lroundf(10*limit(x,3277))); };
+        out_.upper = {tenths(g.z_mm),tenths(g.r_mm),tenths(g.theta_deg),g.gripper_cmd,
+                      uint8_t(CAN1_ENABLE | (g.homing_req ? CAN1_HOME : 0))};
+        upper_rx_ = rx;
+        have_upper_ = true;
+        upper_seq_ = p.header.seq;
+        return true;
+    }
     case TRAJECTORY_CHUNK: {
         TrajectoryChunk chunk{};
         if (p.header.length < offsetof(TrajectoryChunk, segments) || p.header.length > sizeof(chunk))
@@ -134,6 +151,14 @@ bool CentralRtCore::ingest(const Packet &p, uint64_t rx, uint64_t tx, Frame &rep
     }
     default: return false;
     }
+}
+
+bool CentralRtCore::emit_upper_state(uint16_t seq, uint64_t time, const can1_upper_state_t &s,
+                                     Frame &frame) const
+{
+    const UpperState state{time,s.z_01mm*.1f,s.r_01mm*.1f,s.theta_01deg*.1f,
+                           uint8_t(s.limits_gripper & 15),uint8_t(s.limits_gripper >> 4),s.state_guard};
+    return encode(UPPER_STATE,seq,&state,sizeof(state),frame);
 }
 
 void CentralRtCore::decelerate()
@@ -173,7 +198,7 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     s.options_start = false;
     s.arm_requested = action_ == ARM;
     s.clear_fault = action_ == CLEAR_FAULT;
-    s.stop_requested = action_ == STOP;
+    s.stop_requested = action_ == STOP || (in.degraded_flags & ESTIMATOR_FATAL);
     const auto previous = out_.op.state;
     out_.reference = {};
     const bool active = queue_.evaluate(now, out_.reference);
@@ -186,6 +211,9 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     if (s.trajectory_enabled && (!active || !a.r1 || !a.axes_neutral)) s.stop_requested = true;
     out_.op = controller_.step(now/1000, s);
     const auto &op = out_.op;
+    if (!op.output_permitted || op.state == OperationState::Stopping || !have_upper_ ||
+        (now > upper_rx_ && now - upper_rx_ >= DSD_SAFETY_LIMITS_TELEOP_TIMEOUT_MS*1000u)) out_.upper = {};
+    if (!s.estop_ok) out_.upper.flags = CAN1_ESTOP;
     if (!op.output_permitted || op.state == OperationState::Stopping) {
         mode_ = 0;
         queue_.clear();

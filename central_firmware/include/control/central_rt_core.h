@@ -1,11 +1,11 @@
 #pragma once
 #include "control/operation_controller.h"
-#include "control/swerve_coordinator.h"
+#include "control/central_fusion.h"
 #include "protocol/host_bin_v3.h"
+#include "protocol/can1_compact_v2b.h"
 
 namespace dsd { namespace central {
 struct CentralFbConfig { float kp_xy, kp_yaw, max_corr_v_mps, max_corr_omega_rad_s; };
-struct Pose2d { float x, y, yaw; };
 struct TrajectoryRef {
     Pose2d pose;
     Twist2d twist;
@@ -42,6 +42,7 @@ struct RtOutput {
     CoordinatorOutput allocation;
     float steer_accel_dps2[kDriveModuleCount];
     host::StateFast state;
+    can1_upper_goal_t upper;
 };
 
 class CentralRtCore {
@@ -51,6 +52,8 @@ public:
     bool bind_source(uint64_t boot, uint64_t token);
     bool ingest(const host::Packet &packet, uint64_t rx_us, uint64_t tx_us, host::Frame &reply);
     const RtOutput &step(uint64_t now_us, RtInputs in);
+    bool emit_upper_state(uint16_t seq, uint64_t time_us, const can1_upper_state_t &s,
+                          host::Frame &frame) const;
     bool emit_state_fast(uint16_t seq, host::Frame &frame) const {
         return host::encode(host::STATE_FAST, seq, &out_.state, sizeof(out_.state), frame);
     }
@@ -66,6 +69,9 @@ private:
     TrajectoryChunkQueue queue_;
     host::TeleopInput input_{};
     uint64_t source_ = 0, token_ = 0, received_ = 0;
+    uint64_t upper_rx_ = 0;
+    uint16_t upper_seq_ = 0;
+    bool have_upper_ = false;
     uint32_t request_ = 0;
     uint8_t action_ = 0, mode_ = 0;
     void decelerate();

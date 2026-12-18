@@ -234,7 +234,8 @@ public:
 
     // 50 Hz planner, 40 ms lead and 60 ms overlapping horizon. Deliver
     // only at the first control tick after the simulated USB arrival.
-    const RtOutput &step(Scenario scenario, int k, int lag, Pose estimate, const Wheels &wheels)
+    const RtOutput &step(Scenario scenario, int k, int lag, Pose estimate, const Wheels &wheels,
+                         const FusionOutput *fusion = nullptr)
     {
         const uint64_t now = start+k*1000;
         if (k%20 == 0) heartbeat(now);
@@ -252,6 +253,10 @@ public:
         if (!k) mode(RUN_TRAJ,now);
         in.pose = {float(estimate.x),float(estimate.y),float(estimate.yaw)};
         for (int i = 0; i < 3; ++i) in.wheels[i] = {float(wheels[i].angle_deg),float(wheels[i].rpm),true};
+        if (fusion) {
+            in.twist = fusion->twist;
+            in.degraded_flags = fusion->degraded_flags;
+        }
         const auto &rt = core.step(now,in);
         if (k >= 0 && !rt.op.track_operator) stopped = true;
         return rt;
@@ -271,7 +276,57 @@ struct Injection {
     double bias_mm, noise_mm;
 };
 
-Budget run(Scenario scenario, Controller controller, Injection injection = {})
+// Ideal sensors synthesized from the simulated motion, independent of the
+// planned trajectory. Sample at the 50 Hz wheel rate and dead reckon between ticks.
+constexpr int freeze_start = 3360, freeze_end = freeze_start+200; // centred on the 6.913 s path
+struct Freeze {
+    CentralFusion fusion;
+    FusionOutput output{};
+    Pose last{};
+    double vx = 0, vy = 0, omega = 0;
+    int detected = 0, recovered = 0;
+    explicit Freeze(bool bridge) {
+        FusionConfig cfg;
+        cfg.allow_degraded_override = bridge;
+        fusion = CentralFusion(cfg);
+        FusionInput zero{};
+        zero.imu_valid = zero.odom_valid = true;
+        fusion.step(zero);
+    }
+    void update(int ms, Pose motion, Pose &estimate) {
+        if (ms%20) {
+            const auto &v = output.twist;
+            integrate(estimate,v.vx_mps,v.vy_mps,v.omega_rad_per_s);
+            return;
+        }
+        constexpr double h = .020;
+        const double w = (motion.yaw-last.yaw)/h, alpha = (w-omega)/h;
+        const XY v = XY(motion.x-last.x,motion.y-last.y)*std::polar(1/h,-.5*(motion.yaw+last.yaw));
+        const XY lever(DSD_ODOMETRY_IMU_LINK_XYZ_M_0,DSD_ODOMETRY_IMU_LINK_XYZ_M_1);
+        const XY a = (v-XY(vx,vy))/h + left*w*v + (left*alpha-w*w)*lever;
+        FusionInput s{};
+        s.time_us = ms*1000;
+        s.odom_valid = s.imu_valid = true;
+        s.j4 = ms > freeze_start && ms <= freeze_end ? 0 : v.imag()+w*DSD_ODOMETRY_J4_X_M;
+        s.j5 = v.real()-w*DSD_ODOMETRY_J5_Y_M;
+        s.j6 = v.real()-w*DSD_ODOMETRY_J6_Y_M;
+        s.accel[0] = a.real()*DSD_ODOMETRY_IMU_LINK_ROTATION_TO_BASE_0_0
+                   + a.imag()*DSD_ODOMETRY_IMU_LINK_ROTATION_TO_BASE_1_0;
+        s.accel[1] = a.real()*DSD_ODOMETRY_IMU_LINK_ROTATION_TO_BASE_0_1
+                   + a.imag()*DSD_ODOMETRY_IMU_LINK_ROTATION_TO_BASE_1_1;
+        s.gz = w*DSD_ODOMETRY_IMU_LINK_ROTATION_TO_BASE_2_2;
+        output = fusion.step(s);
+        if (!detected && (output.degraded_flags & J4_INCONSISTENT)) detected = ms;
+        if (detected && !output.degraded_flags && !recovered) recovered = ms;
+        estimate = {output.pose.x,output.pose.y,output.pose.yaw};
+        last = motion;
+        vx = v.real();
+        vy = v.imag();
+        omega = w;
+    }
+};
+
+Budget run(Scenario scenario, Controller controller, Injection injection = {}, Freeze *fault = nullptr)
 {
     const bool direct = controller != Baseline, v3 = controller >= Open;
     CoordinatorState state{};
@@ -311,7 +366,7 @@ Budget run(Scenario scenario, Controller controller, Injection injection = {})
                 offset.y = shift.imag();
             }
             if (v3) {
-                rt = link.step(scenario,k,lag,estimate,plant.wheels);
+                rt = link.step(scenario,k,lag,estimate,plant.wheels,fault ? &fault->output : nullptr);
                 if (!rt.state.applied_chunk_seq && !injection.latency_ms && !injection.jitter_ms)
                     throw std::runtime_error("missing scheduled chunk");
                 for (int i = 0; i < 3; ++i) {
@@ -341,7 +396,8 @@ Budget run(Scenario scenario, Controller controller, Injection injection = {})
         }
         integrate(commanded, targets);
         integrate(plant.pose, actual);
-        estimate = plant.pose;
+        if (fault) fault->update(k+1,plant.pose,estimate);
+        else estimate = plant.pose;
         estimate.x += (injection.bias_mm + injection.noise_mm*noise())/1000;
         estimate.y += injection.noise_mm*noise()/1000;
         const auto ideal = sample(scenario.route, (k+1)*dt).pose;
@@ -438,6 +494,28 @@ int main(int argc, char **argv) try
                 if (controller == Direct && scenario.route == Eight)
                     check(b.allocation.rms() < baseline, "direct FF must reduce figure-eight distortion");
             }
+        }
+    }
+    if (arg == 1) {
+        const Scenario fault{"figure8_2mps_j4_fault200ms",Eight,0};
+        Freeze shadow(false), bridge(true);
+        const auto raw = run(fault,Feedback,{},&shadow);
+        const auto fused = run(fault,Feedback,{},&bridge);
+        raw.print(std::cout,fault.name," shadow_only",false);
+        fused.print(std::cout,fault.name," degraded_bridge",false);
+        std::cout << "J4 detection " << bridge.detected << " ms, recovery " << bridge.recovered << " ms\n";
+        if (json.is_open()) {
+            json << ",\n";
+            raw.print(json,fault.name,"shadow_only",true);
+            json << ",\n";
+            fused.print(json,fault.name,"degraded_bridge",true);
+        }
+        if (test) {
+            check(bridge.detected > freeze_start && bridge.detected < freeze_end && shadow.detected == bridge.detected &&
+                  bridge.recovered > freeze_end && bridge.recovered <= freeze_end+50 && !bridge.output.degraded_flags,
+                  "J4 detection and recovery");
+            check(fused.estimation.rms() < raw.estimation.rms()*.1 && fused.total.rms() < raw.total.rms()*.25,
+                  "degraded bridge tracking");
         }
     }
     if (json.is_open()) {
