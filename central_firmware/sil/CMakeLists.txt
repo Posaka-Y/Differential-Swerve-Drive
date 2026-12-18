@@ -25,21 +25,28 @@ export_core(7a0542097a6c1a9df0c2d1ec5524920e9a891a4d
 
 set(rc "${CMAKE_CURRENT_BINARY_DIR}/central_firmware")
 set(unit "${CMAKE_CURRENT_BINARY_DIR}/firmware")
-add_executable(swerve_sil benchmark.cpp error_budget.cpp swerve_plant.cpp
+add_library(sil_plant STATIC swerve_plant.cpp
     ${rc}/src/control/canable_rc_bridge.cpp ${rc}/src/control/steer_trajectory.cpp
     ${rc}/src/control/yaw_feedback.cpp ${unit}/src/config/unit_control_defaults.c
     ${unit}/src/control/unit_controller.c ${unit}/src/control/drive_closed.c
     ${unit}/src/control/drive_rc.c ${unit}/src/control/motion_profile.c)
-target_link_libraries(swerve_sil PRIVATE differential_swerve_central_core)
-target_include_directories(swerve_sil PRIVATE ${rc}/include ../include ${unit}/include)
-target_compile_features(swerve_sil PRIVATE c_std_11 cxx_std_11)
-target_compile_options(swerve_sil PRIVATE -Wall -Wextra -Wpedantic -Werror)
-target_compile_definitions(swerve_sil PRIVATE RC_DRIVE_COULOMB_FF=450)
+target_link_libraries(sil_plant PUBLIC differential_swerve_central_core)
+target_include_directories(sil_plant PUBLIC ${rc}/include ../include ${unit}/include)
+target_compile_features(sil_plant PRIVATE c_std_11 cxx_std_11)
+target_compile_options(sil_plant PRIVATE -Wall -Wextra -Wpedantic -Werror)
+target_compile_definitions(sil_plant PRIVATE RC_DRIVE_COULOMB_FF=450)
 file(STRINGS "${CMAKE_CURRENT_BINARY_DIR}/simulation/isaac_sim/steer_tune_response_2026-11-29.json" profile)
 foreach(line IN LISTS profile)
     if(line MATCHES "\"([a-z_]+)\" *: *([0-9.]+)")
         string(TOUPPER "SIMSYNC_${CMAKE_MATCH_1}=${CMAKE_MATCH_2}" definition)
-        target_compile_definitions(swerve_sil PRIVATE "${definition}")
+        target_compile_definitions(sil_plant PRIVATE "${definition}")
     endif()
+endforeach()
+add_executable(swerve_sil benchmark.cpp error_budget.cpp)
+add_executable(sil_bridge_cli sil_bridge_cli.cpp ../../firmware/upper_body/upper_canonical_core.c)
+target_include_directories(sil_bridge_cli PRIVATE ../../firmware/upper_body)
+foreach(target IN ITEMS swerve_sil sil_bridge_cli)
+    target_link_libraries(${target} PRIVATE sil_plant)
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endforeach()
 add_test(NAME swerve_sil_test COMMAND swerve_sil --test)

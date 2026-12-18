@@ -41,24 +41,28 @@ def validate(c):
         wheel = o[name]
         require(wheel["axis"] == axis and wheel["count_sign"] == sign
                 and wheel["x_m"] > 0 and abs(wheel["y_m"]) < d["module_radius_m"], name)
-    imu = o["imu_link"]
-    rot = imu["rotation_to_base"]
-    require(len(imu["xyz_m"]) == 3 and all(map(number, imu["xyz_m"])), "IMU xyz")
-    require(len(rot) == 3 and all(len(row) == 3 and all(map(number, row)) for row in rot), "IMU matrix")
-    for r in range(3):
-        for col in range(3):
-            dot = sum(rot[r][k] * rot[col][k] for k in range(3))
-            require(abs(dot - (1.0 if r == col else 0.0)) < 1e-9, "IMU orthogonality")
-    det = (rot[0][0] * (rot[1][1] * rot[2][2] - rot[1][2] * rot[2][1])
-           - rot[0][1] * (rot[1][0] * rot[2][2] - rot[1][2] * rot[2][0])
-           + rot[0][2] * (rot[1][0] * rot[2][1] - rot[1][1] * rot[2][0]))
-    require(abs(det - 1.0) < 1e-9, "IMU handedness")
+    def check_mount(mount, label):
+        rot = mount["rotation_to_base"]
+        require(len(mount["xyz_m"]) == 3 and all(map(number, mount["xyz_m"])), f"{label} xyz")
+        require(len(rot) == 3 and all(len(row) == 3 and all(map(number, row)) for row in rot), f"{label} matrix")
+        for r in range(3):
+            for col in range(3):
+                dot = sum(rot[r][k] * rot[col][k] for k in range(3))
+                require(abs(dot - (1.0 if r == col else 0.0)) < 1e-9, f"{label} orthogonality")
+        det = (rot[0][0] * (rot[1][1] * rot[2][2] - rot[1][2] * rot[2][1])
+               - rot[0][1] * (rot[1][0] * rot[2][2] - rot[1][2] * rot[2][0])
+               + rot[0][2] * (rot[1][0] * rot[2][1] - rot[1][1] * rot[2][0]))
+        require(abs(det - 1.0) < 1e-9, f"{label} handedness")
+
+    check_mount(o["lidar_link"], "LiDAR")
+    check_mount(o["imu_link"], "IMU")
     u = c["upper_body"]
     for axis in ("z_m", "r_m", "theta_deg"):
         low, high = u["urdf_limits"][axis]
         require(number(low) and number(high) and low < high, axis)
     require(u["homing_order"] == ["Z_max", "R_min", "Z_min"]
             and u["homing_r_positive"] == "extend", "homing")
+    require(number(u["gripper_open_m"]) and u["gripper_open_m"] < 0, "gripper opening")
     j601 = u["j601"]
     require(all(type(j601[k]) is int for k in ("close_us", "open_us", "slew_us_per_10ms"))
             and 500 <= j601["close_us"] <= 2500 and 500 <= j601["open_us"] <= 2500

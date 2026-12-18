@@ -24,8 +24,11 @@ struct Plant {
     Wheels wheels{};
     Pose pose{};
     explicit Plant(double start_angle, WheelFF ff = WheelFF::Legacy);
+    void coast(int i);
     void step(int i, Wheel target, double rate_dps, double accel_dps2,
               int32_t wheel_accel_rpm_milli_s = 0);
+private:
+    void apply(int i, double common, double diff);
 };
 
 // Equal-weight least squares for a ring centered on base_link.

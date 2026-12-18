@@ -61,6 +61,19 @@ void Plant::step(int i, Wheel target, double rate_dps, double accel_dps2, int32_
 
     const double common = (out.motor1_current + out.motor2_current) * 0.5;
     const double diff = (out.motor1_current - out.motor2_current) * 0.5;
+    apply(i, common, diff);
+}
+
+void Plant::coast(int i)
+{
+    unit_controller_reset(&modules[i].unit.controller);
+    apply(i, 0, 0);
+}
+
+void Plant::apply(int i, double common, double diff)
+{
+    auto &m = modules[i];
+    auto &wheel = wheels[i];
     const double a = advance(m.steer_current, common, m.steer_mode, steer[i]);
     const double b = advance(m.drive_current, diff, m.drive_mode, drive[i])
                    - cross_inertia[i] * a / drive[i].inertia;
