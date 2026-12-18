@@ -23,9 +23,9 @@
       "sha256": "1c6d3cd81259c7b83c8fa3f160ff55f8fa6f52bfcd11c3a6f51af2cc6d92b6ff"
     }
   },
-  "state": "candidate: not written. Loader is the deployed dev10 loader.",
+  "state": "deployed 2026-12-18: boot 127, CAN update flash_verified crc32 6176ec3e, application_hello, identity config6 selftest0 IMU 0x47; static 0x304/0x314 streaming (gz SD 0.0134 deg/s), motion not yet",
   "validation": {
-    "hardware_write": false,
+    "hardware_write": true,
     "full_flash_verified": false,
     "motor_power": false,
     "motion_test": false,

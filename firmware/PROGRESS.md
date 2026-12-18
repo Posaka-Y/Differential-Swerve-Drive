@@ -4572,3 +4572,8 @@ Host15テストPASS（正面120/0/-120、左右共通body角、120deg配列・ID
 - dev12で12/17と同じ8の字 cross08_t420 を4走（`2026-12-18_fig8-dev12/g1〜g4_t420`、全完走）。帰着のLiDAR−ODOM差：dev10（f1〜f4）dX −4.5±15.8 mm、dY −18.9±9.7 mm、方位 −0.03±0.38° → dev12 dX −5.7±2.8 mm、dY −20.3±3.6 mm、方位 −0.15±0.06°。**走ごとのばらつきは方位で約6分の1、左右で約3分の1**に縮小。一方、左右約−20 mm・方位約−0.15°の系統的な偏りは残り、こちらは校正の対象。走行中のgz高周波rmsは0.73→0.51 deg/s（gx 4.1→1.9、加速度は約3分の1）。
 - Codex（gpt-6.3-astra）レビューを受けて修正：0x314の送信期限が捕捉時刻（窓の平均時刻、約10 ms前）から数えられ実質10 msになっていた → 期限はキュー投入時刻から。quality残差で20 ms平均を窓末端の瞬時値として台形積分していた（約10 msの位相差）→ 平均×区間の矩形積分。取得15件未満の窓はbias/qualityに使わない。`test_odom_imu_rate` の初回平均の分母と、両条件のfaultなしを必須化。
 - ビルド `odom_can_f405` **`50498ecc`**（16536 B）、リリース `firmware/releases/odom-can-dev13/`。ホスト試験15件PASS。実機は未書込み（dev12 `5c594bba` のまま）。
+
+### 2026-12-18 dev13の不具合とdev14配備
+
+- dev13（`50498ecc`）をCAN更新（24 V切断・ユーザー確認）。Flash照合は成功、identity正常（config6・selftest0）だが、application HELLOが来ず、0x304/0x314/0x344が1件も出ない。原因：送信期限の開始を `publish()` 内の新しい時刻読みにしたため、ループ先頭の `now` より後になり、`now−started` が符号なしで巨大化して全ブロックを即破棄。ホスト試験はメインループを通らず検出できなかった。dev13は撤回。
+- dev14（`378cf82f`、16536 B）：期限の開始をループ回の時刻に変更。CAN更新でboot127、`flash_verified` crc32 `6176ec3e`、application_hello、identity config6・selftest0・IMU 0x47。静止12秒で0x304 1038件・0x314 520件、gz SD 0.0134 deg/s、姿勢validity 63。capture開始直後のorphan_fragment 7件は要観察。
