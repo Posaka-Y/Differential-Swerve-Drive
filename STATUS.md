@@ -4,6 +4,7 @@
 
 | 分野 | 現状と次の作業 |
 |---|---|
+| 実機ログ要約 | [runlog](docs/software/RUN_LOG_FORMAT.md) で旧JSONLをオフライン集計。12/18の照合済み。V3はMCAP実録待ち。 |
 | アーキテクチャ刷新・ROS 2ハイブリッド | 2026-12-19、**WP0〜WP6（正本4 STM32ターゲット ARMビルド＋ROS 2ハイブリッド層＋旧ファーム隔離＋肥大MD分割）までオフライン全完了**（`b338f86`→`53e1ec5`→`6de2e5c`→`6e5bb6f`→`9d027f8`、[境界契約書 v3](docs/communication/CENTRAL_HOST_BOUNDARY_V3.md)、[正本ファーム](firmware/canonical/README.md)、[ROS 2層](ros2_ws/README.md)）。全34検証合格（定数・通信8/8、CTest 14/14、Jazzy ROS 2実結合8/8、STM32 ARM 4/4ゼロヒープ）。Stage 1（10 ms遅延・8の字2 m/s）417.8→**7.7 mm RMS**、実ROS 2 DDS結合**4.7 mm RMS（停止込み10.8 mm）**、Stage 2（12/18実ログ）誤検知0/14・`h2r` 306.6 ms前検知・縮退差3.24 mm、CAN1占有率**5.85%**。実機書込み・実走は未実施。次はmini PCでの `colcon build` と無励磁USB/ROS 2接続・影モード確認。 |
 | OB会デモ | 12/19、[既存ファーム4種を照合](docs/software/OB_DEMO_HANDOFF.md)。停車中のL1でZ・R・グリッパーへ切替予定。ユーザー指定で実装は次回。実機接続・書込み・走行なし。再開前にU3とJ4を無励磁で確認。 |
 | 床球・かごカメラ | 12/16、統合ファーム `5c09dce8` の既知 Z（`20..349 mm`・7 高さ）× ArUco 4 枚（108 コーナー）の同時同定で `ak_camera.py` に Z 連動床高（`H0=158.51 mm`、上限 `518.01 mm`）と傾き補正 `world_slopes()`（`f=1420.66 px`, `cx=1345.26`, `cy=781.34`, `tilt=(-0.313°, +0.851°)`）を追加。330 mm 昇降での床 XY ドリフトを `4.1〜4.8 mm → 0.63〜0.86 mm` へ圧縮（perception テスト 11 件全通過）。次は任意の Z 高さでの実かご上縁検出と R オフセット照合。[記録](PROGRESS.md#2026-12-16-zスイープ既知高さによるak-camera内部外部同時同定) |
