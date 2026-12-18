@@ -66,6 +66,8 @@ rg -n '再接続|停止' docs/ARCHITECTURE_DECISIONS.md
 ## ソフトウェアの正本と関連記録
 
 - [中央リアルタイム制御・ホスト境界仕様 v3](communication/CENTRAL_HOST_BOUNDARY_V3.md): 中央G474リアルタイム主役化、`host-bin/3`境界、正本4ファーム削減基準、mini PC側ROS 2ハイブリッド構成、WP0〜WP5検証ゲート。
+- [ROS 2 ノード構成・入出力インターフェース契約書 v3](communication/ROS2_NODE_CONTRACT_V3.md): 4層ノード分割（カメラ/LiDARドライバ・単体検出・世界モデル・ミッション/計画）、`arm_r → camera_link` TF、時刻・デスクew規約、最小`dsd_msgs`定義、QoS、`rosbag2`プロファイル。
+- [V3 実機立ち上げチェックリスト](software/V3_HARDWARE_BRINGUP_CHECKLIST.md): 実機復帰後の Step 1〜5（機構・電装点検、mini PC `colcon`/udev/4基板書込み、静止・低速校正、影モード、上半身負荷・3層知覚・OB会リハーサル）。
 
 - [OB会デモの引き継ぎ](software/OB_DEMO_HANDOFF.md)　既存4版の照合、DualSenseの操作仕様と無励磁での再開点。
 

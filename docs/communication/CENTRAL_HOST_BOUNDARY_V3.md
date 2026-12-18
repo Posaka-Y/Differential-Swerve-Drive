@@ -172,16 +172,16 @@ Astra 6.3 の実装後、正本昇格前に以下の基準で過剰コードを�
 ## 5. mini PC 側 ROS 2 Jazzy ハイブリッド構成
 
 境界（`host-bin/3` ＋ `dsd_link`）を先に固めたうえで、現行ランナー群を以下の最小構成へ置き換える。
+カメラ／LiDAR・知覚3層分離・`dsd_msgs`・QoS・時刻規約・`rosbag2`録画プロファイル・`arm_r → camera_link` TFの詳細正本は [ROS 2 ノード構成・入出力インターフェース契約書 v3](ROS2_NODE_CONTRACT_V3.md) を参照。
 
 ### TF2 ツリー（REP-103統一・`config/robot_constants.json` 由来）
 ```text
 map
  └─ odom            (dsd_localization: urg_node2_nl + /odom、影モード比較トピック併設)
      └─ base_link   (dsd_central_bridge: 中央時刻同期済み /odom)
-         ├─ lidar_link   (static TF)
+         ├─ lidar_link   (static TF: 反転取付 roll=π)
          ├─ imu_link     (static TF)
-         ├─ camera_link  (static TF)
-         └─ arm_base → arm_z → arm_r → end_effector (dsd_central_bridge / robot_state_publisher)
+         └─ arm_theta → arm_z → arm_r → camera_link / catcher_link / gripper_link (robot_state_publisher)
 ```
 
 ### ノード構成（Sim ⇄ 実機で完全同一トピック）
