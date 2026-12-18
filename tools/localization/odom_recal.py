@@ -13,6 +13,11 @@ counts, lidar-raw.jsonl, optional cam/tape_baseline.csv):
        sx  forward wheel scale     (J5/J6 mean)
        sy  transverse wheel scale  (J4)
        L   J4 lever arm [mm]       (firmware 200)
+       phi wheel-frame rotation vs gyro heading [deg] (measuring module yaw mount)
+   LiDAR is compared in the map frame (ODOM rotated by the LiDAR start yaw), so an
+   unobserved map axis stays out of the score. The start is the rest before the
+   first float_step (after any polarity probe). A fit whose normalised Jacobian is
+   ill-conditioned (cond > COND_MAX) is reported and replaced by the nominal values.
    The nominal parameters reproduce the firmware pose to sub-mm.
 4. Fit the parameters on all runs but one, score the held-out run
    (leave-one-out), and compare with the nominal error.
@@ -36,7 +41,7 @@ from tools.localization.scan_map import scan_frames  # noqa: E402
 
 MAP = Path("output/sim-review/outer-frame-20261213/map.json")
 MM_PER_COUNT = 58 * math.pi / 8192
-NOMINAL = dict(g=1.0, sx=1.0, sy=1.0, L=200.0)
+NOMINAL = dict(g=1.0, sx=1.0, sy=1.0, L=200.0, phi=0.0)
 CAMERA_X_M = None  # camera return is reported raw; LiDAR is the scored reference
 
 
@@ -64,10 +69,22 @@ def load(run):
     return pose, counts, events
 
 
-def rest_windows(pose, min_rest=1.5):
-    """Host-time windows of every rest (>= min_rest s) from the one before the first motion on."""
+def profile_start(events):
+    """Host time of the first float_step (after any pre-run polarity probe spin)."""
+    ts = [e["t"] for e in events if e.get("event") == "float_step"]
+    return min(ts) if ts else None
+
+
+def rest_windows(pose, t_from=None, min_rest=1.5, hold_s=0.3):
+    """Host-time windows of every rest (>= min_rest s), starting with the rest before
+    the first motion at or after t_from. A motion flag must persist for hold_s, so a
+    momentary velocity spike inside a rest does not split it."""
     t = pose[:, 1]
-    moving = (np.hypot(pose[:, 5], pose[:, 6]) > 0.005) | (np.abs(pose[:, 7]) > 0.5)
+    raw = (np.hypot(pose[:, 5], pose[:, 6]) > 0.005) | (np.abs(pose[:, 7]) > 0.5)
+    n = max(1, int(round(hold_s / max(np.median(np.diff(t)), 1e-3))))
+    moving = np.convolve(raw.astype(float), np.ones(n) / n, "same") > 0.5
+    if t_from is not None:
+        moving &= t >= t_from
     idx = np.flatnonzero(moving)
     if len(idx) == 0:
         raise ValueError("no motion")
@@ -95,8 +112,11 @@ def replay(pose, counts, p):
     a_safe = np.where(small, 1.0, a)
     sinc = np.where(small, 1 - a * a / 6, np.sin(a) / a_safe)
     cosc = np.where(small, a * (0.5 - a * a / 24), (1 - np.cos(a)) / a_safe)
-    lx = sinc * dx - cosc * dy
-    ly = cosc * dx + sinc * dy
+    lx0 = sinc * dx - cosc * dy
+    ly0 = cosc * dx + sinc * dy
+    cp, sp = math.cos(math.radians(p["phi"])), math.sin(math.radians(p["phi"]))
+    lx = cp * lx0 - sp * ly0
+    ly = sp * lx0 + cp * ly0
     yaw = yaw_c[0] + np.concatenate(([0.0], np.cumsum(a)))
     c, s = np.cos(yaw[:-1]), np.sin(yaw[:-1])
     x = np.concatenate(([0.0], np.cumsum(c * lx - s * ly)))
@@ -133,10 +153,14 @@ def lidar_return(run, w0, w1):
         return float(np.median(P[sel, col])) if sel.sum() >= 5 else float("nan")
     s = [med(w0, c) for c in range(3)]
     e = [med(w1, c) for c in range(3)]
-    # Map X is along the start heading; rotate by the (small) start yaw.
-    c, sn = math.cos(s[2]), math.sin(s[2])
-    dx, dy = (e[0] - s[0]) * 1000, (e[1] - s[1]) * 1000
-    return np.array([c * dx + sn * dy, -sn * dx + c * dy, math.degrees(e[2] - s[2])])
+    # Kept in the map frame: an unobserved X must not spill into Y. The ODOM
+    # displacement is rotated into the map by the start yaw instead (to_map).
+    return np.array([(e[0] - s[0]) * 1000, (e[1] - s[1]) * 1000, math.degrees(e[2] - s[2])]), s[2]
+
+
+def to_map(v, yaw0):
+    c, sn = math.cos(yaw0), math.sin(yaw0)
+    return np.array([c * v[0] - sn * v[1], sn * v[0] + c * v[1], v[2]])
 
 
 def camera_return(run, w0, w1):
@@ -156,8 +180,10 @@ def camera_return(run, w0, w1):
 
 
 def prepare(run):
-    pose, counts, _ = load(run)
-    wins = rest_windows(pose)
+    pose, counts, events = load(run)
+    wins = rest_windows(pose, profile_start(events))
+    if len(wins) < 2:
+        raise ValueError("no rest after the motion (recording too short?)")
     w0 = wins[0]
     # node capture clock -> host monotonic, from the pose stream
     k = np.polyfit(pose[:, 0], pose[:, 1], 1)
@@ -168,12 +194,17 @@ def prepare(run):
     fx = np.interp(tc, pose[:, 0], pose[:, 2]) - np.interp(tc[0], pose[:, 0], pose[:, 2])
     fy = np.interp(tc, pose[:, 0], pose[:, 3]) - np.interp(tc[0], pose[:, 0], pose[:, 3])
     fw_gap = float(np.max(np.hypot(x - fx, y - fy)))
-    legs = [dict(w1=w1, lidar=lidar_return(run, w0, w1), camera=camera_return(run, w0, w1)) for w1 in wins[1:]]
+    legs = []
+    for w1 in wins[1:]:
+        lid, yaw0 = lidar_return(run, w0, w1)
+        legs.append(dict(w1=w1, lidar=lid, yaw0=yaw0 if math.isfinite(yaw0) else 0.0,
+                         camera=camera_return(run, w0, w1)))
     return dict(name=f"{run.parent.name}/{run.name}", data=data, fw_gap_mm=fw_gap, legs=legs,
                 path_mm=float(np.sum(np.hypot(np.diff(x), np.diff(y)))))
 
 
-KEYS = ("g", "sx", "sy", "L")
+KEYS = ("g", "sx", "sy", "L", "phi")
+COND_MAX = 30.0  # normalised Jacobian; above this the free parameters are not separable
 
 
 def residuals(runs, p, ref="lidar", yaw_weight=10.0):
@@ -182,16 +213,21 @@ def residuals(runs, p, ref="lidar", yaw_weight=10.0):
     for r in runs:
         w0 = r["data"][2][0]
         for leg in r["legs"]:
-            e = odom_return(r["data"], p, w0, leg["w1"]) - leg[ref]
+            o = odom_return(r["data"], p, w0, leg["w1"])
+            # LiDAR is compared in the map frame, the camera in the robot start frame.
+            e = (to_map(o, leg["yaw0"]) if ref == "lidar" else o) - leg[ref]
             e[2] *= yaw_weight  # 0.1 deg ~ 1 mm
             out.append(e)
     return np.concatenate(out) if out else np.zeros(0)
 
 
 def fit(runs, free=KEYS, ref="lidar"):
+    """Gauss-Newton; returns (params, condition number of the column-normalised
+    Jacobian). An ill-conditioned or empty fit returns the nominal parameters."""
     p = dict(NOMINAL)
-    scale = dict(g=1e-3, sx=1e-3, sy=1e-3, L=1.0)
-    for _ in range(8):  # Gauss-Newton with numeric Jacobian
+    scale = dict(g=1e-3, sx=1e-3, sy=1e-3, L=1.0, phi=0.01)
+    cond = float("inf")
+    for it in range(8):
         r0 = residuals(runs, p, ref)
         mask = np.isfinite(r0)
         J = []
@@ -199,12 +235,20 @@ def fit(runs, free=KEYS, ref="lidar"):
             q = dict(p); q[k] += scale[k]
             J.append((residuals(runs, q, ref) - r0) / scale[k])
         J = np.array(J).T[mask]
+        if len(J) < 2 * len(free):
+            return dict(NOMINAL), float("inf")
+        if it == 0:
+            Jn = J / np.maximum(np.linalg.norm(J, axis=0), 1e-12)
+            sv = np.linalg.svd(Jn, compute_uv=False)
+            cond = float(sv[0] / max(sv[-1], 1e-12))
+            if cond > COND_MAX:
+                return dict(NOMINAL), cond
         step, *_ = np.linalg.lstsq(J, -r0[mask], rcond=None)
         for k, s in zip(free, step):
             p[k] += s
         if np.all(np.abs(step) < [scale[k] * 1e-3 for k in free]):
             break
-    return p
+    return p, cond
 
 
 def main():
@@ -226,24 +270,27 @@ def main():
         w0 = r["data"][2][0]
         for i, leg in enumerate(r["legs"], 1):
             o = odom_return(r["data"], NOMINAL, w0, leg["w1"])
-            print(f"{r['name'] + ' #' + str(i):34s} {r['fw_gap_mm']:6.2f} | {f(leg['lidar'])} | {f(leg['camera'])} | {f(o)}")
-    all_p = fit(runs, free)
-    print("fit on all runs:", {k: round(float(v), 5) for k, v in all_p.items()})
+            print(f"{r['name'] + ' #' + str(i):34s} {r['fw_gap_mm']:6.2f} | {f(leg['lidar'])} | {f(leg['camera'])} | "
+                  f"{f(to_map(o, leg['yaw0']))} (map) {f(o)} (robot)")
+    all_p, all_cond = fit(runs, free)
+    print(f"fit on all runs (cond {all_cond:.1f}{', NOT separable -> nominal' if all_cond > COND_MAX else ''}):",
+          {k: round(float(v), 5) for k, v in all_p.items()})
     rows = []
     for i, r in enumerate(runs):
-        p = fit(runs[:i] + runs[i + 1:], free)
+        p, cond = fit(runs[:i] + runs[i + 1:], free)
         e0 = residuals([r], NOMINAL).reshape(-1, 3); e1 = residuals([r], p).reshape(-1, 3)
         e0[:, 2] /= 10; e1[:, 2] /= 10
         rows.append(dict(run=r["name"], nominal=e0.tolist(), calibrated=e1.tolist(), params={k: float(v) for k, v in p.items()}))
         def mag(e):
-            return np.nanmax(np.hypot(np.nan_to_num(e[:, 0]), np.nan_to_num(e[:, 1])))
-        print(f"held out {r['name']:30s} worst rest XY {mag(e0):6.1f} -> {mag(e1):6.1f} mm, |dyaw| {np.nanmax(np.abs(e0[:, 2])):.2f} -> {np.nanmax(np.abs(e1[:, 2])):.2f} deg"
-              f"   (g {p['g']:.4f} sx {p['sx']:.4f} sy {p['sy']:.4f} L {p['L']:.1f})")
+            ok = np.isfinite(e[:, 0]) & np.isfinite(e[:, 1])
+            return (f"{np.max(np.hypot(e[ok, 0], e[ok, 1])):6.1f}" if ok.any() else "   n/a") + f" (n={ok.sum()})"
+        print(f"held out {r['name']:30s} worst rest XY {mag(e0)} -> {mag(e1)} mm, |dyaw| {np.nanmax(np.abs(e0[:, 2])):.2f} -> {np.nanmax(np.abs(e1[:, 2])):.2f} deg"
+              f"   cond {cond:.1f} (g {p['g']:.4f} sx {p['sx']:.4f} sy {p['sy']:.4f} L {p['L']:.1f} phi {p['phi']:+.3f})")
     E0 = np.concatenate([np.array(r["nominal"]) for r in rows]); E1 = np.concatenate([np.array(r["calibrated"]) for r in rows])
     rms = lambda E, c: float(np.sqrt(np.nanmean(E[:, c] ** 2)))  # noqa: E731
     print(f"leave-one-run-out vs LiDAR (all rests): RMS dX {rms(E0,0):.1f}->{rms(E1,0):.1f} mm, dY {rms(E0,1):.1f}->{rms(E1,1):.1f} mm, dyaw {rms(E0,2):.2f}->{rms(E1,2):.2f} deg")
     if a.json:
-        a.json.write_text(json.dumps(dict(fit_all={k: float(v) for k, v in all_p.items()}, held_out=rows,
+        a.json.write_text(json.dumps(dict(fit_all={k: float(v) for k, v in all_p.items()}, fit_all_cond=all_cond, held_out=rows,
                                           runs=[dict(name=r["name"], path_mm=r["path_mm"], fw_gap_mm=r["fw_gap_mm"],
                                                      legs=[dict(lidar=l["lidar"].tolist(), camera=l["camera"].tolist()) for l in r["legs"]])
                                                 for r in runs]), indent=1))
