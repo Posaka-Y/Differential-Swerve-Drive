@@ -20,6 +20,10 @@ def verify(root, out):
         f = dest / "summary.json"
         check.assertLessEqual(f.stat().st_size, 8192)
         reports[p.name] = json.loads(f.read_text())
+    for name in ("c1", "c2", "c3"):
+        if reports[name]["errors"]["estimate"] is None:
+            why = reports[name].get("unavailable", {}).get("estimate", "unknown")
+            raise SystemExit(f"{name}: estimate not computed ({why})")
     for name, x in zip(("c1", "c2", "c3"), (8.5, 20.5, 24.3), strict=True):
         mark = reports[name]["errors"]["estimate"][1]
         check.assertEqual((mark["step"], round(mark["x_mm"], 1)), (4, x))
