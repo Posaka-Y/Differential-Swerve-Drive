@@ -4552,3 +4552,10 @@ Host15テストPASS（正面120/0/-120、左右共通body角、120deg配列・ID
 - **ホスト試験:** 未登録だった `test_odom_gyro`/`test_odom_quality` を `firmware/tests` のctestに登録し、`test_odom_imu_rate` を追加（本番`OdomGyro`、0.8m/s・±1.2rad/sの8の字相当、37/83/137/211Hzの振動計0.7deg/s rms）。1kHz読み：位置誤差最大2.97〜3.36mm・ヨー最大0.080〜0.083°、50Hz読み：28.9mm・0.75°（seed 1〜5）。残る約3mmは1kHzサンプルの約1ms遅れ。全15件PASS。`odom_can_update.py` の書込み後確認がconfig5固定だったため(5,6)を受理するよう修正し、config6の模擬インストール試験を追加（15件PASS、python-canはuvxで実行）。
 - **未実施:** 実機書込み、SPI 3MHzでの通信誤り（`odom_diag[15]`）とループ周期（`max_dt`）の確認、静止bias取得・走行比較。シムのSIL呼出し（`f405_ground_motion.py`等の`tick%20`）は50Hzモデルのまま。
 - **次:** ユーザー了承後にCAN更新でdev12を書込み、無励磁で`odom_diag[15]`・`max_dt`・imu_seq増加率（約1000/s）・静止bias・0x314平均値を確認。その後、同じ8の字/コの字往復でLiDAR帰着差と走行中の軌跡をdev10と比較する。
+
+### 2026-12-18 dev12をCAN更新で配備・静止確認
+
+- ユーザー了承と24 V切断（ユーザー申告）のもと、mini PCで本体リポジトリに触れず別worktree（`~/Desktop/dsd-odom-dev12`）から `odom_can_update.py --install-from odom-swd-ryiveuhg`。書込み前はdev10 `5da344d6`・boot123・config5・selftest0。転送16512 B、DATA再送5、`flash_verified` crc32 `5e7282c0`、`application_hello` boot124・tag `5c594bba`、中央dropped/overrun 0。直後の読み取りで config6・who_am_i 0x47・selftest0。全域SWD読戻しは未実施。
+- 静止比較（odom_capture約10秒、0x314各515/520件、姿勢validity 63）：0x314 gyro SD x/y/z 0.052/0.039/0.044 → **0.016/0.012/0.013 deg/s**、加速度ノルムSD 0.016→0.004 m/s²、gz平均−0.291→−0.293 deg/s。配信間隔中央値19.95 ms（19.91〜20.48）。20ms平均で約3.3分の1になり、全サンプル取得と一致。`max_dt`・SPI誤り（`odom_diag[15]`）は中央中継が0x324/0x354を流さないため未確認。odom_captureはdev10/dev12とも約10秒で受信が止まる（既存事象、未調査）。
+- 生ログ: mini PC `.local/firmware/tests/2026-12-18_odom-imu-1khz/static-dev{10,12}.jsonl`。
+- **次:** 12/17と同じ8の字（f1〜f4条件）を走らせ、(1) LiDAR帰着方位差・位置差をdev10と比較、(2) 走行中の0x314 gz高周波rmsを見る。dev12で0.62〜0.75 deg/sから大きく下がれば、主因は25 Hz超の折返しで1kHz積分が解決済み。下がらなければ25 Hz以下の実動が主で、高レート配信を追加しても方位推定の改善は見込みにくい。
