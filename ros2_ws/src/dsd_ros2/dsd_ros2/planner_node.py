@@ -15,6 +15,9 @@ from std_msgs.msg import ByteMultiArray, String, UInt8MultiArray, UInt64MultiArr
 from tools.constants.robot_constants import DRIVE, SAFETY_LIMITS
 from tools.link import dsd_link as link
 
+from tools.localization.supervision import Arrival, ArrivalLimits
+
+from . import contract_msgs as cm
 from . import octets, qos, run
 
 # Smooth cross20, same arc-length geometry and quintic speed law as benchmark.cpp.
@@ -216,6 +219,17 @@ class Planner(Node):
             raise ValueError(self.route)
         self.chunks = self.create_publisher(ByteMultiArray, "/cmd/trajectory_chunk", qos.QOS_CMD_STREAM)
         if self.control_source == "mission":
+            self.map_enabled = self.declare_parameter("map_control_enabled", False).value
+            self.limits = ArrivalLimits(**{
+                key: self.declare_parameter(key, default).value
+                for key, default in vars(ArrivalLimits()).items()
+            })
+            self.status_pub = self.create_publisher(cm.planner_status_ros_type(), "/planner/status", qos.QOS_EVENT)
+            self.create_subscription(cm.localization_status_ros_type(), "/localization/status",
+                                     self.localization_status, qos.QOS_EVENT)
+            self.create_timer(.02, self.watchdog)
+            self.loc_status = None
+            self.blocked = False
             self.plan = self.goal = self.map_transform = None
             self.samples = {}
             self.state = None
@@ -242,6 +256,10 @@ class Planner(Node):
         if self.control_source == "mission":
             if msg.header.frame_id != "odom" or not all(map(math.isfinite, (p.x, p.y, q.z, q.w))):
                 return
+            if self.pose and ns <= self.pose_ns:
+                return
+            twist = msg.twist.twist
+            self.motion = math.hypot(twist.linear.x, twist.linear.y), twist.angular.z
             self.pair_pose(ns, "odom", pose)
         self.pose_ns, self.pose = ns, pose
 
@@ -264,14 +282,53 @@ class Planner(Node):
             self.map_transform = p - cmath.exp(1j * angle) * q, angle
             self.map_ns = ns
 
-    def cancel(self):
-        self.goal = self.plan = None
-        self.state = None  # require a fresh ARMED transition after STOP
+    def localization_status(self, msg):
+        status = cm.decode_localization_status(msg)
+        if self.loc_status and status.stamp_ns < self.loc_status.stamp_ns:
+            return
+        if (self.goal and self.goal[0] == "map" and self.loc_status
+                and status.stamp_ns - self.loc_status.stamp_ns >= TIMEOUT_NS):
+            self.cancel("status_stale")
+        self.loc_status = status
+        self.watchdog()
+
+    def map_error(self, ns):
+        status = self.loc_status
+        if not self.map_enabled:
+            return "map_disabled"
+        if not status or status.frame_id != "map" or not 0 <= ns - status.stamp_ns < TIMEOUT_NS:
+            return "status_stale"
+        if status.mode not in (cm.MODE_FULL, cm.MODE_PARTIAL_WALL):
+            return "localization_untrusted"
+        if self.map_transform is None or abs(ns - self.map_ns) >= TIMEOUT_NS:
+            return "map_pose_stale"
+
+    def watchdog(self):
+        if not self.goal:
+            return
+        ns = self.get_clock().now().nanoseconds
+        if abs(ns - self.state_ns) >= TIMEOUT_NS:
+            self.cancel("central_timeout")
+        elif self.goal[0] == "map":
+            error = self.map_error(ns)
+            if error:
+                self.cancel(error)
+
+    def report(self, state, reason):
+        data = cm.PlannerStatusData(self.get_clock().now().nanoseconds, *self.session,
+                                    self.goal_ns, state, reason)
+        self.status_pub.publish(cm.encode_planner_status(data))
+
+    def cancel(self, reason="invalid_goal", state="ABORTED"):
+        if self.goal:
+            self.report(state, reason)
+        self.goal = self.plan = self.state = None
+        self.blocked = True  # Only a newly armed epoch restores permission.
         self.goal_ns = max(self.goal_ns, self.state_ns)
 
     def mode_request(self, msg):
         if list(msg.data) == [link.STOP]:
-            self.cancel()
+            self.cancel("stop", "CANCELED")
 
     def plan_goal(self, msg):
         try:
@@ -280,13 +337,17 @@ class Planner(Node):
             if type(boot) is not int or type(epoch) is not int or not boot or (boot, epoch) != self.session:
                 self.cancel()
                 return
-            stamp = goal.get("stamp_ns", self.state_ns)
+            stamp = goal["stamp_ns"]
             if (
-                self.state not in (2, 3)
-                or type(stamp) is not int
-                or stamp <= self.goal_ns
-                or abs(self.state_ns - stamp) >= TIMEOUT_NS
+                self.blocked or self.state not in (2, 3)
+                or type(stamp) is not int or not self.goal_ns < stamp < 2**64
             ):
+                return
+            now_ns = self.get_clock().now().nanoseconds
+            if abs(self.state_ns - stamp) >= TIMEOUT_NS or abs(now_ns - stamp) >= TIMEOUT_NS:
+                self.cancel("goal_expired")
+                self.goal_ns = stamp
+                self.report("ABORTED", "goal_expired")
                 return
             if "waypoints" in goal:
                 spec = waypoint_spec(goal)
@@ -294,44 +355,57 @@ class Planner(Node):
                 spec = goal["route"]
                 if goal["frame_id"] != "odom" or (spec != "hold" and spec not in DURATION):
                     raise ValueError("unknown relative route")
+            if self.goal:
+                self.report("CANCELED", "superseded")
             self.goal_ns = stamp
             self.goal = goal["frame_id"], spec
             self.plan = None
+            if self.goal[0] == "map":
+                error = self.map_error(self.get_clock().now().nanoseconds)
+                if error:
+                    self.cancel(error)
+                    return
+            self.arrival = Arrival(self.limits)
+            self.running = False
+            self.report("ACCEPTED", "valid_goal")
         except (KeyError, TypeError, ValueError, OverflowError, RecursionError):
             self.cancel()
 
     def mission_update(self, now, ns, boot, epoch, state):
         if self.session != (boot, epoch):
             if self.session is not None:
+                self.cancel("session_changed", "CANCELED")
                 self.samples.clear()
-                self.map_transform = self.pose = None
+                self.loc_status = self.map_transform = self.pose = None
             self.session = boot, epoch
             self.state_ns = self.goal_ns = -1
-            self.cancel()
-        if state not in (2, 3) or ns - self.state_ns >= TIMEOUT_NS:
-            self.cancel()
+            self.blocked = False
         if ns < self.state_ns:
             return
+        if self.goal and ns - self.state_ns >= TIMEOUT_NS:
+            self.cancel("central_timeout")
         self.state_ns = ns
-        if state not in (2, 3):
+        if state not in (2, 3) or (state == 2 and self.state == 3):
+            if self.state is not None:
+                self.cancel("permission_lost", "CANCELED")
             self.goal_ns = max(self.goal_ns, ns)
             return
-        if state == 2 and self.state == 3:
-            self.cancel()
-        if state == 3 and self.state is None:
+        if self.blocked or (state == 3 and self.state is None):
             return
         self.state = state
         if not self.goal:
             return
         frame, spec = self.goal
+        self.watchdog()
+        if not self.goal:
+            return
+        if self.plan is None and ns - self.goal_ns >= TIMEOUT_NS:
+            self.cancel("start_timeout")
+            return
         if state == 2 and spec != "hold":
             return  # a RUN_ROUTE callback may beat the corresponding STATE_FAST
-        if self.plan is None and ns - self.goal_ns >= TIMEOUT_NS:
-            self.cancel()
-            return
-        if frame == "map" and (self.map_transform is None or abs(ns - self.map_ns) >= TIMEOUT_NS):
-            if self.plan is not None:
-                self.cancel()
+        if self.plan is not None and (not self.pose or abs(ns - self.pose_ns) >= TIMEOUT_NS):
+            self.cancel("odom_timeout")
             return
         if self.plan is None:
             if not self.pose or abs(ns - self.pose_ns) > 20_000_000:
@@ -352,6 +426,14 @@ class Planner(Node):
                     self.cancel()
                     return
             self.start_us, self.next_us = now + 60000, now
+            self.report("READY", "planned")
+        if state == 3 and not self.running:
+            self.running = True
+            self.report("RUNNING", "central_running")
+        if spec != "hold" and self.arrived(now, ns, frame):
+            self.goal = self.plan = None
+            self.report("SUCCEEDED", "settled")
+            return
         if now < self.next_us:
             return
         self.next_us = now + 20000
@@ -362,6 +444,22 @@ class Planner(Node):
         self.seq += 1
         data = chunk(self.plan, self.seq, epoch, t0, self.start_us, *self.transform)
         self.chunks.publish(octets(data))
+
+    def arrived(self, now, ns, frame):
+        if isinstance(self.plan, str):
+            duration = DURATION[self.plan]
+            target, yaw = sample(self.plan, duration)[0], 0.
+        else:
+            duration = self.plan.duration
+            target, yaw = self.plan.points[-1]
+        # Compare measured pose at its capture time, never the lookahead chunk.
+        if (now - self.start_us) * 1000 + self.pose_ns - ns < duration * 1e9:
+            return False
+        offset, angle = self.map_transform if frame == "map" else self.transform
+        endpoint = offset + cmath.exp(1j * angle) * target, yaw + angle
+        if self.arrival.last == self.pose_ns:
+            return False
+        return self.arrival.update(self.pose_ns, self.pose, self.motion, endpoint)
 
     def update(self, msg):
         # Same STATE_FAST sample as /odom, with exact Central clock and epoch.

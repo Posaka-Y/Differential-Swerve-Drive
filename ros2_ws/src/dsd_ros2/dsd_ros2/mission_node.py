@@ -151,6 +151,8 @@ class MissionNode(Node):
         self.mode_pub = self.create_publisher(UInt8MultiArray, "/cmd/mode_req", qos.QOS_EVENT)
         self.create_subscription(UInt64MultiArray, "/central/state", self._central, qos.QOS_STATE)
         self.create_subscription(UInt8MultiArray, "/cmd/mode_req", self._mode, qos.QOS_EVENT)
+        self.create_subscription(cm.planner_status_ros_type(), "/planner/status",
+                                 self._planner_status, qos.QOS_EVENT)
         self.create_subscription(String, "/mission/event", self._event, qos.QOS_EVENT)
         self.create_subscription(Odometry, "/odom", self._odom, qos.QOS_STATE)
         self.create_subscription(
@@ -200,6 +202,27 @@ class MissionNode(Node):
                 **(self.custom_goal or {"route": "hold" if route == "collect" else route}),
             )
         if edge is not None:
+            self._publish(edge)
+
+    def _planner_status(self, msg):
+        result = cm.decode_planner_status(msg)
+        if (result.boot_id, result.epoch, result.goal_stamp_ns) != (
+                self.fsm.boot_id, self.fsm.epoch, self.last_goal_ns):
+            return
+        if self.fsm.state in ("STOPPING", "FAULT"):
+            return
+        if result.state == "ABORTED":
+            self._publish(self.fsm.stop("planner_" + result.reason))
+        elif result.state == "SUCCEEDED" and self.fsm.active_route:
+            now = self.get_clock().now().nanoseconds
+            if not 0 <= now - result.stamp_ns < TIMEOUT_NS:
+                self._publish(self.fsm.stop("result_timeout"))
+                return
+            action = "arrived" if self.fsm.state == "APPROACH_BALL" else "done"
+            edge = self.fsm.event(action, now_ns=now, boot_id=result.boot_id,
+                                  epoch=result.epoch, stamp_ns=result.stamp_ns)
+            if action == "arrived" and self.fsm.state == "PICKUP":
+                self._goal(now, route="hold")
             self._publish(edge)
 
     def _mode(self, msg):

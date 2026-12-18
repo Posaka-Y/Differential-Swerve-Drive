@@ -59,7 +59,8 @@ flowchart LR
   Urg -->|"/scan"| Loc
   Cam -->|"/camera/image_raw\n/camera/camera_info"| CDet
   Loc -->|"/tf (map→odom)\n/localization/*"| WM
-  Loc -->|"/localization/*"| Mission
+  Loc -->|"/localization/*"| Plan
+  Plan -->|"/planner/status"| Mission
   LDet -->|"/perception/lidar_detections"| WM
   CDet -->|"/perception/camera_detections"| WM
   WM -->|"/perception/targets"| Mission
@@ -196,11 +197,21 @@ map
 |---|---|---|---|---|---|---|
 | `/map` | `nav_msgs/OccupancyGrid` | 地図配信ノード | 静的 | `map` | `QOS_LATCHED` | 既知フィールド地図 |
 | `/localization/pose` | `geometry_msgs/PoseWithCovarianceStamped` | `dsd_localization` | 40〜100 Hz | `map` | `QOS_EVENT` | 共分散付き `map_T_base`（影モード含む） |
-| `/localization/status` | `dsd_msgs/LocalizationStatus` | `dsd_localization` | 40 Hz | `map` | `QOS_EVENT` | `FULL / PARTIAL_WALL / ODOM_ONLY / LOST` を明示 |
+| `/localization/status` | `dsd_msgs/LocalizationStatus` | `dsd_localization` | 20 Hz | `map` | `QOS_EVENT` | `FULL / PARTIAL_WALL / ODOM_ONLY / LOST` を明示 |
 | `/perception/lidar_detections` | `dsd_msgs/DetectedObjectArray` | `dsd_lidar_detector` | 40 Hz | `base_link` | `QOS_EVENT` | ボール／かご候補（色 `UNKNOWN`、フィット RMS 付） |
 | `/perception/camera_detections` | `dsd_msgs/DetectedObjectArray` | `dsd_camera_detector` | 15〜30 Hz | `base_link` | `QOS_EVENT` | 赤／青ボール・かご上縁候補（Z/R/θ TF 投影済み） |
 | `/perception/targets` | `dsd_msgs/TrackedTargetArray` | `dsd_world_model` | 30〜40 Hz | `odom`（任意で `map`） | `QOS_EVENT` | 統合済みターゲット（ID・種別・色・位置・**速度**・共分散） |
 | `/viz/perception_markers` | `visualization_msgs/MarkerArray` | `dsd_world_model` | 10〜30 Hz | `odom` | `QOS_SENSOR(1)` | **可視化専用**。計画ノードからの購読禁止 |
+
+### 段階0の測位監視と計画結果（2026-12-19）
+
+- `/localization/status` は ROS 時刻の独立タイマーで発行する。未初期化、odom が 100 ms 超途絶、座標世代変更は LOST。初回は従来どおり最初の odom または起動引数で初期化する。Central boot の変更を座標世代変更として扱い、ARM ごとに変わる control_epoch は計画の世代とする。
+- 有効な odom があり地図未受信なら ODOM_ONLY。地図ありでは最終採用 scan の取得時点から（未採用なら地図と odom が揃ってから）経過時間・累積並進・累積絶対旋回・連続矛盾回数を別々に監視する。いずれかが下限以上で degraded（配信は ODOM_ONLY）、上限以上で LOST。矛盾は `outside_local_fit` と `outside_free_space` を数える。LOST 後の照合は停止し、`/initialpose`（map の PoseWithCovarianceStamped）と次の有効 odom で明示的に再初期化する。
+- `dsd_localization` の暫定下限／上限は `degraded_s/lost_s` 0.35/1.5 秒、`degraded_m/lost_m` 0.5/1.5 m、`degraded_rad/lost_rad` 0.5/1.5 rad、`degraded_failures/lost_failures` 3/8 回。
+- `control_source=mission` では `/mission/plan_goal`（String JSON、QOS_EVENT）の map 目標に限り、`dsd_planner.map_control_enabled`（既定 false、sim true、field 起動は false 固定）、FULL または PARTIAL_WALL、同一スタンプで組にした map pose と odom を要求する。状態・姿勢の期限は TIMEOUT_NS（150 ms 未満）。ODOM_ONLY の猶予は安全側に 0 秒。喪失や期限切れで中止し、復旧で再開しない。odom ルートと hold は地図を使わない。
+- `/planner/status` は planner → mission の QOS_EVENT、`dsd_msgs/PlannerStatus`（未ビルド環境は String JSON）。header.stamp は通知時刻、`boot_id, epoch, goal_stamp_ns` は目標の boot_id, epoch, stamp_ns。文字列 state と reason を伴う。ACCEPTED（valid_goal）→ READY（planned）→ RUNNING（central_running）→ SUCCEEDED（settled）。ABORTED は map_disabled、status_stale、localization_untrusted、map_pose_stale、goal_expired、invalid_goal、start_timeout、central_timeout、odom_timeout。CANCELED は stop、superseded、session_changed、permission_lost。
+- 終端時刻以降、実測誤差と速度の全条件を連続して満たしたときだけ成功。planner 暫定値は `arrival_m` 0.05 m、`arrival_rad` 0.05 rad、`stationary_mps` 0.03 m/s、`stationary_rad_s` 0.05 rad/s、`stationary_s` 0.25 秒。50 ms 超の測定空白で静止計時をリセット。hold は成功を発行しない。
+- mission は現目標の結果だけを処理する。成功時は APPROACH_BALL → arrived → PICKUP（hold、回収完了の done は別途入力）、通常ルートは done → STOP。ABORTED は STOP。STOP 後は新規 ARM と開始操作を要し、旧目標・旧チャンクを破棄する。従来の standalone 試験ルートは結果通知の対象外。
 
 ### 6.4 制御指令（層 1・3 → `dsd_central_bridge`）
 
@@ -445,7 +456,7 @@ TrackedTarget[] targets
 
 | プロファイル (`bag_profile`) | 対象トピック | 用途・目安帯域 |
 |---|---|---|
-| `control`（**既定・競技本番**） | `/odom`, `/tf`, `/tf_static`, `/scan`, `/imu/data_raw`, `/joint_states`, `/central/state`, `/state/*`, `/localization/*`, `/perception/*`, `/diagnostics`, `/cmd/mode_req`, `/cmd/upper_goal`（**カメラ画像は完全除外**） | 常時記録・走行解析（目安 < 5 MB/s） |
+| `control`（**既定・競技本番**） | `/odom`, `/tf`, `/tf_static`, `/scan`, `/imu/data_raw`, `/joint_states`, `/central/state`, `/state/*`, `/localization/*`, `/planner/status`, `/perception/*`, `/diagnostics`, `/cmd/mode_req`, `/cmd/upper_goal`（**カメラ画像は完全除外**） | 常時記録・走行解析（目安 < 5 MB/s） |
 | `vision`（認識デバッグ） | `control` 一式 ＋ `/camera/image_raw/compressed`（10〜15 fps）＋ `/camera/camera_info` | 球・かご検出のオフライン再生検証 |
 | `calib`（静止キャリブ専用） | `/camera/image_raw`, `/camera/camera_info`, `/joint_states`, `/tf`, `/tf_static` | 短時間静止での内部・外部パラメータ校正のみ |
 

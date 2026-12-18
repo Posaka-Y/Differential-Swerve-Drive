@@ -264,6 +264,25 @@ class GridMatcher:
         return Match(reason, count, rms, ratio, Pose(dx, dy, dyaw), wall_normal)
 
 
+@dataclass(frozen=True)
+class LossLimits:
+    # Provisional evaluation thresholds, pending field replay.
+    degraded_s: float = .35
+    lost_s: float = 1.5
+    degraded_m: float = .5
+    lost_m: float = 1.5
+    degraded_rad: float = .5
+    lost_rad: float = 1.5
+    degraded_failures: int = 3
+    lost_failures: int = 8
+
+    def __post_init__(self):
+        for unit in ("s", "m", "rad", "failures"):
+            low, high = getattr(self, "degraded_" + unit), getattr(self, "lost_" + unit)
+            if not 0 < low < high or not math.isfinite(high):
+                raise ValueError("Expected positive ordered loss thresholds: " + unit)
+
+
 class Localizer:
     HISTORY_S = 1.
     MAX_ODOM_GAP_S = .050
@@ -273,9 +292,10 @@ class Localizer:
     CORRECTION_GAIN = .5
     PARTIAL_GAIN = .5
 
-    def __init__(self, matcher, base_T_laser):
+    def __init__(self, matcher, base_T_laser, limits=LossLimits()):
         if not all(map(math.isfinite, (base_T_laser.x, base_T_laser.y, base_T_laser.yaw))):
             raise ValueError("Expected a finite base_T_laser")
+        self.limits = limits
         self.matcher = matcher
         self.mount = base_T_laser
         self.history = deque()
@@ -311,8 +331,35 @@ class Localizer:
         self.recovering_from_gap = False
         self.last_odom = sample.stamp
         self.last_scan = self.last_match = None
-        self.partial = False
+        self.partial = self.lost = False
+        self.anchor = sample.stamp if self.matcher is not None else None
+        self.distance = self.turn = 0.
+        self.failures = 0
         self.map_T_odom = map_T_base.compose(sample.pose.inverse())
+
+    def _health(self, now):
+        if self.lost:
+            return "lost"
+        if self.matcher is None:
+            return "odom_only"
+        if self.anchor is None:
+            self.anchor = now
+        age = now - self.anchor
+        lim = self.limits
+        if (age >= lim.lost_s or self.distance >= lim.lost_m or
+                self.turn >= lim.lost_rad or self.failures >= lim.lost_failures):
+            self.lost = True
+            return "lost"
+        if (age >= lim.degraded_s or self.distance >= lim.degraded_m or
+                self.turn >= lim.degraded_rad or self.failures >= lim.degraded_failures):
+            return "degraded"
+        if self.last_match is None:
+            return "odom_only"
+        return "partially_localized" if self.partial else "localized"
+
+    def _travel(self, a, b):
+        self.distance += math.hypot(b.x - a.x, b.y - a.y)
+        self.turn += abs(math.remainder(b.yaw - a.yaw, math.tau))
 
     def add_odom(self, sample):
         self.validate_odom(sample)
@@ -324,6 +371,11 @@ class Localizer:
             return False
         if sample.stamp <= self.last_odom:
             return False
+        if sample.stamp - self.last_odom > self.MAX_ODOM_AGE_S + self.CLOCK_EPS_S:
+            self.lost = True
+        if self.matcher is not None and self.history and sample.pose is not None:
+            self._travel(self.history[-1].pose, sample.pose)
+        self._health(sample.stamp)
         gap = self.odom_gap(self.last_odom, sample.stamp)
         if gap or sample.pose is None:
             self.history.clear()
@@ -331,6 +383,7 @@ class Localizer:
             self.recovering_from_gap = gap
         self.last_odom = sample.stamp
         if sample.pose is None:
+            self.lost = True
             return False
         self.history.append(sample)
         if len(self.history) > 2:
@@ -357,6 +410,10 @@ class Localizer:
         if scan.end > self.last_odom:
             return Match("awaiting_odom")
 
+        if self._health(now) == "lost":
+            return Match("lost")
+        if self.matcher is None:
+            return Match("no_map")
         stamps = [sample.stamp for sample in self.history]
         poses = np.array([(p.pose.x, p.pose.y, p.pose.yaw) for p in self.history], dtype=float)
         poses[:, 2] = np.unwrap(poses[:, 2])
@@ -382,8 +439,21 @@ class Localizer:
             corrected = Pose(prediction.x + gain * delta.x, prediction.y + gain * delta.y,
                              prediction.yaw + gain * delta.yaw)
             self.map_T_odom = corrected.compose(first.inverse())
-            self.last_match = scan.stamp
+            self.anchor = self.last_match = scan.stamp
+            self.failures = 0
+            self.distance = self.turn = 0.
+            # Include motion during scan acquisition and delivery.
+            previous = first
+            for sample in self.history:
+                if sample.stamp > scan.stamp:
+                    self._travel(previous, sample.pose)
+                    previous = sample.pose
             self.partial = match.reason == "accepted_partial"
+        elif match.reason in ("outside_local_fit", "outside_free_space"):
+            self.failures += 1
+            self._health(now)
+        else:
+            self.failures = 0
         return match
 
     def estimate(self, now, *, predict_to_now=False):
@@ -391,11 +461,11 @@ class Localizer:
         if self.generation is None or self.generation_changed:
             return Estimate("needs_initialization")
         if not self.history or not 0 <= now - self.last_odom <= self.MAX_ODOM_AGE_S + self.CLOCK_EPS_S:
+            if not self.history or now > self.last_odom:
+                self.lost = True
             return Estimate("odom_unavailable")
         sample = self.history[-1]
-        status = "odom_only"
-        if self.last_match is not None and now - self.last_match <= self.MAX_SCAN_AGE_S:
-            status = "partially_localized" if self.partial else "localized"
+        status = self._health(now)
         pose, stamp = sample.pose, sample.stamp
         if predict_to_now and now > stamp and len(self.history) >= 2:
             recent = [self.history[i] for i in range(-min(5, len(self.history)), 0)]

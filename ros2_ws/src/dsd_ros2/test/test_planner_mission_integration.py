@@ -3,6 +3,7 @@
 import cmath
 import json
 import math
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import Mock
@@ -17,12 +18,29 @@ from tools.constants.robot_constants import DRIVE
 from tools.link import dsd_link as link
 
 from dsd_ros2 import contract_msgs as cm
-from dsd_ros2 import rotation
+from dsd_ros2 import octets, rotation
+from dsd_ros2.central_bridge_node import CentralBridge
 from dsd_ros2.mission_node import MissionNode
 from dsd_ros2.planner_node import Planner, WaypointTrajectory, chunk
 
 
 class TrajectoryTest(unittest.TestCase):
+    def test_bridge_chunk_barriers(self):
+        bridge = Mock(boot=3, epoch=2, stopped_session=None, session_since_ns=0, req=0)
+        payload = chunk("straight", 1, 2, 40000, 60000)
+        info = {"source_timestamp": time.time_ns()}
+        CentralBridge.chunk(bridge, octets(payload), info)
+        bridge.send.assert_called_once_with(link.TRAJECTORY_CHUNK, payload)
+        CentralBridge.send_mode(bridge, link.STOP)
+        bridge.send.reset_mock()
+        CentralBridge.chunk(bridge, octets(payload), info)
+        bridge.epoch = 3
+        CentralBridge.chunk(bridge, octets(payload), info)
+        bridge.boot, bridge.epoch = 4, 2
+        bridge.session_since_ns = info["source_timestamp"] + 1
+        CentralBridge.chunk(bridge, octets(payload), info)
+        bridge.send.assert_not_called()
+
     def test_limits_and_continuity(self):
         trajectory = WaypointTrajectory([(0, 0, 3), (2, 1, -3), (2, 1, 0)], 100, 100)
         self.assertGreater(trajectory.sample(trajectory.times[1]).yaw, math.pi)
@@ -79,6 +97,9 @@ class IntegrationTest(unittest.TestCase):
         self.mission.mode_pub = Mock()
         self.mission.goal_pub = Mock()
         self.mission.goal_pub.publish.side_effect = self.planner.plan_goal
+        self.planner.get_clock = self.mission.get_clock
+        self.planner.status_pub = Mock()
+        self.planner.status_pub.publish.side_effect = self.mission._planner_status
         self.planner.chunks = Mock()
         self.step(2)
 
@@ -154,7 +175,77 @@ class IntegrationTest(unittest.TestCase):
         self.planner.plan_goal(String(data="null"))
         self.assertIsNone(self.planner.plan)
 
+    def status(self, mode):
+        self.planner.localization_status(cm.encode_localization_status(
+            cm.LocalizationStatusData(self.ns, "map", mode, True, True, True, .01, 20, False)))
+
+    def test_reject_shadow_and_stop(self):
+        self.step(2, map_pose=(1., 0.))
+        self.status(cm.MODE_FULL)
+        self.start(frame_id="map", waypoints=[dict(x=1., y=0., yaw=0.)])
+        self.assertIsNone(self.planner.goal)
+        self.assertEqual(self.mission.fsm.reason, "planner_map_disabled")
+        self.assertEqual(list(self.mission.mode_pub.publish.call_args.args[0].data), [link.STOP])
+
+    def test_lost_preempts_and_recovery_does_not_restart(self):
+        self.planner.map_enabled = True
+        self.step(2, map_pose=(1., 0.))
+        self.status(cm.MODE_PARTIAL_WALL)
+        self.start(frame_id="map", waypoints=[dict(x=2., y=0., yaw=0.)])
+        self.step()
+        self.assertIsNotNone(self.planner.plan)
+        seq = self.planner.seq
+        self.status(cm.MODE_LOST)
+        self.status(cm.MODE_FULL)
+        self.step(map_pose=(1., 0.))
+        self.assertEqual(self.planner.seq, seq)
+        self.assertEqual(self.mission.fsm.state, "STOPPING")
+
+    def test_odom_only_cannot_continue_map_plan(self):
+        self.planner.map_enabled = True
+        self.step(2, map_pose=(1., 0.))
+        self.status(cm.MODE_FULL)
+        self.start(frame_id="map", waypoints=[dict(x=2., y=0., yaw=0.)])
+        self.step()
+        self.status(cm.MODE_ODOM_ONLY)
+        self.assertIsNone(self.planner.plan)
+        self.assertEqual(self.mission.fsm.reason, "planner_localization_untrusted")
+
+    def test_measured_success_and_old_result(self):
+        self.start(frame_id="odom", waypoints=[dict(x=0., y=0., yaw=0.)])
+        old = cm.PlannerStatusData(self.ns, 10, 2, self.mission.last_goal_ns - 1, "ABORTED", "old")
+        self.mission._planner_status(cm.encode_planner_status(old))
+        for _ in range(10):
+            self.step()
+        self.assertEqual(self.mission.fsm.state, "RUN_ROUTE")
+        for _ in range(10):
+            self.step()
+        self.assertEqual(self.mission.fsm.reason, "complete")
+        self.assertEqual(list(self.mission.mode_pub.publish.call_args.args[0].data), [link.STOP])
+
+    def test_approach_success_holds_for_pickup(self):
+        self.start()
+        ball = cm.TrackedTargetData(
+            7, cm.KIND_BALL, cm.COLOR_RED, cm.SOURCE_FUSED, 0., 0., last_seen_ns=self.ns
+        )
+        self.mission._targets(cm.encode_tracked_array(cm.TrackedTargetArrayData(self.ns, "odom", [ball])))
+        for _ in range(25):
+            self.step()
+        self.assertEqual(self.mission.fsm.state, "PICKUP")
+        self.assertEqual(self.planner.goal, ("odom", "hold"))
+        self.mission.mode_pub.publish.assert_called_once()
+
+    def test_elapsed_time_alone_never_succeeds(self):
+        self.start(frame_id="odom", waypoints=[dict(x=.1, y=0., yaw=0.)])
+        for _ in range(45):
+            self.step()
+        self.assertEqual(self.mission.fsm.state, "RUN_ROUTE")
+        self.assertIsNotNone(self.planner.plan)
+
     def test_map_transform_rate_and_expiry(self):
+        self.planner.map_enabled = True
+        self.step(2, map_pose=(10.0, math.pi / 2))
+        self.status(cm.MODE_FULL)
         self.start(frame_id="map", waypoints=[{"x": 10, "y": 1, "yaw": math.pi / 2}])
         self.step(map_pose=(10.0, math.pi / 2))
         initial = self.segment()
@@ -176,6 +267,8 @@ class IntegrationTest(unittest.TestCase):
             path = Path(__file__).resolve().parents[1] / "config" / (name + ".yaml")
             params = parameter_dict_from_yaml_file(str(path), target_nodes=["dsd_central_bridge"])
             self.assertEqual(params["transport"].value.string_value, transport)
+            params = parameter_dict_from_yaml_file(str(path), target_nodes=["dsd_planner"])
+            self.assertEqual(params["map_control_enabled"].value.bool_value, name == "sim")
 
     def test_stop_before_running_discards_pending_goal(self):
         self.mission.fsm.route = "straight"

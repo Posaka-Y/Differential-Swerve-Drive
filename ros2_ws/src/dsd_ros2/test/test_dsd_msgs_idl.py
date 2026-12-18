@@ -22,6 +22,7 @@ EXPECTED_MESSAGES = {
     "TrajectoryChunk",
     "UpperGoal",
     "LocalizationStatus",
+    "PlannerStatus",
     "DetectedObject",
     "DetectedObjectArray",
     "TrackedTarget",

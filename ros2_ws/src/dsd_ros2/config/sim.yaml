@@ -12,3 +12,6 @@ dsd_mission:
     route: collect
     max_v_mps: 2.0
     max_omega_rad_s: 2.0
+dsd_planner:
+  ros__parameters:
+    map_control_enabled: true

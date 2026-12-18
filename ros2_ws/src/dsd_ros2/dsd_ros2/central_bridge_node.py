@@ -32,6 +32,8 @@ class CentralBridge(Node):
         super().__init__("dsd_central_bridge", **kwargs)
         self.decoder, self.sync = link.Decoder(), link.TimeSyncEstimator()
         self.seq = self.req = self.sample = self.epoch = self.boot = 0
+        self.stopped_session = None
+        self.session_since_ns = 0
         self.valid = False
         self.next_diag = 0
         self.power = {}
@@ -107,16 +109,30 @@ class CentralBridge(Node):
             self.writer.write(link.encode(kind, self.seq, data))
 
     def send_mode(self, action):
+        if action == link.STOP:
+            self.stopped_session = self.boot, self.epoch
         self.req += 1
         self.send(link.MODE_REQ, link.LAYOUT[link.MODE_REQ].pack(action, self.req))
 
     def mode(self, msg, info):
-        if len(msg.data) == 1 and (msg.data[0] == link.STOP or fresh(info)):
-            self.send_mode(msg.data[0])
+        if len(msg.data) != 1:
+            return
+        action = msg.data[0]
+        if action == link.RUN_TRAJ and (
+                self.stopped_session == (self.boot, self.epoch)
+                or info["source_timestamp"] < self.session_since_ns):
+            return
+        if action == link.STOP or fresh(info):
+            self.send_mode(action)
 
-    def chunk(self, msg):
-        if link.CHUNK.size <= len(msg.data) <= 240:
-            self.send(link.TRAJECTORY_CHUNK, b"".join(msg.data))
+    def chunk(self, msg, info):
+        if (self.stopped_session == (self.boot, self.epoch) or not fresh(info)
+                or info["source_timestamp"] < self.session_since_ns
+                or not link.CHUNK.size <= len(msg.data) <= 240):
+            return
+        payload = b"".join(msg.data)
+        if link.CHUNK.unpack_from(payload)[1] == self.epoch:
+            self.send(link.TRAJECTORY_CHUNK, payload)
 
     def teleop(self, msg, info):
         if len(msg.data) == link.LAYOUT[link.TELEOP_INPUT].size:
@@ -173,6 +189,9 @@ class CentralBridge(Node):
             elif p.type in link.LAYOUT and len(p.payload) == link.LAYOUT[p.type].size:
                 values = link.LAYOUT[p.type].unpack(p.payload)
                 if p.type == link.HELLO:
+                    if (self.boot, self.epoch) != values[-2:]:
+                        # Match DDS source_timestamp clock, including a reboot reusing an epoch.
+                        self.session_since_ns = time.time_ns()
                     role, _, self.hash, self.boot, self.epoch = values
                     self.valid = role == 1 and self.hash == CONSTANTS_HASH and bool(self.boot)
                     if not self.valid:

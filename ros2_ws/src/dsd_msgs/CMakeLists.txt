@@ -18,6 +18,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/TrajectoryChunk.msg"
   "msg/UpperGoal.msg"
   "msg/LocalizationStatus.msg"
+  "msg/PlannerStatus.msg"
   "msg/DetectedObject.msg"
   "msg/DetectedObjectArray.msg"
   "msg/TrackedTarget.msg"

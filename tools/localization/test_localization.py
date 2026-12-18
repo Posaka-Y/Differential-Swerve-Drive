@@ -10,7 +10,8 @@ from simulation.isaac_sim.course_map import CourseMap
 from tools.odom.sensor_v2 import Decoder
 
 from .adapters import f405_pose, laser_scan
-from .core import GridMatcher, Localizer, Match, Odom, Pose, Scan
+from .supervision import Arrival, ArrivalLimits
+from .core import LossLimits, GridMatcher, Localizer, Match, Odom, Pose, Scan
 
 
 GENERATION = (1, 0, 5)
@@ -36,6 +37,62 @@ def ray_scan(course, start=0., increment=0., trajectory=lambda stamp: (0., 0., 0
     else:
         ranges = course.scan(trajectory(start), angles)
     return Scan(start, angles[0], angles[1] - angles[0], increment, .08, 6., ranges)
+
+
+class SupervisionTest(unittest.TestCase):
+    origin = Pose(0., 0., 0.)
+
+    def test_no_map_and_stale_latch(self):
+        loc = Localizer(None, self.origin)
+        loc.initialize(Odom(0., GENERATION, self.origin), self.origin)
+        for i in range(1, 201):
+            loc.add_odom(Odom(i / 100, GENERATION, Pose(i, 0., i)))
+        self.assertEqual(loc.estimate(2.).status, "odom_only")
+        self.assertEqual(loc.estimate(2.11).status, "odom_unavailable")
+        loc.add_odom(Odom(2.12, GENERATION, self.origin))
+        self.assertEqual(loc.estimate(2.12).status, "lost")
+
+    def test_time_distance_turn_and_reseed(self):
+        for step in (Pose(.2, 0., 0.), Pose(0., 0., .2), self.origin):
+            loc, course = fixture()
+            loc.initialize(Odom(0., GENERATION, self.origin), self.origin)
+            self.assertEqual(loc.match_scan(ray_scan(course), 0.).reason, "accepted")
+            states = []
+            for i in range(1, 161):
+                pose = step if i % 2 else self.origin
+                loc.add_odom(Odom(i / 100, GENERATION, pose))
+                states.append(loc.estimate(i / 100).status)
+            self.assertEqual(states[4 if step != self.origin else 40], "degraded")
+            self.assertEqual(states[9 if step != self.origin else 159], "lost")
+            self.assertEqual(loc.match_scan(ray_scan(course, 1.6), 1.6).reason, "lost")
+            loc.initialize(Odom(1.6, GENERATION, self.origin), self.origin)
+            self.assertEqual(loc.match_scan(ray_scan(course, 1.6), 1.6).reason, "accepted")
+
+    def test_consecutive_contradictions(self):
+        loc, course = fixture()
+        loc.initialize(Odom(0., GENERATION, self.origin), self.origin)
+        loc.matcher.match = lambda *args: Match("outside_local_fit")
+        for i in range(1, 9):
+            loc.add_odom(Odom(i / 100, GENERATION, self.origin))
+            loc.match_scan(ray_scan(course, i / 100), i / 100)
+            expected = "odom_only" if i < 3 else "degraded" if i < 8 else "lost"
+            self.assertEqual(loc.estimate(i / 100).status, expected)
+        with self.assertRaises(ValueError):
+            LossLimits(lost_s=.2)
+
+    def test_settle_requires_continuous_measured_pose_and_twist(self):
+        check = Arrival(ArrivalLimits(stationary_s=.1))
+
+        def update(ms, x=0., yaw=math.tau, speed=0., spin=0.):
+            return check.update(ms * 10**6, (complex(x), yaw), (speed, spin), (0j, 0.))
+
+        for ms, bad in enumerate((dict(x=.1), dict(yaw=.1), dict(speed=.1), dict(spin=.1))):
+            self.assertFalse(update(ms * 100))
+            self.assertFalse(update(ms * 100 + 50, **bad))
+        self.assertFalse(update(400))
+        self.assertFalse(update(510))
+        self.assertFalse(update(560))
+        self.assertTrue(update(610))
 
 
 class LocalizationTest(unittest.TestCase):
@@ -246,13 +303,14 @@ class LocalizationTest(unittest.TestCase):
         self.assertEqual(localizer.match_scan(ray_scan(course), .04).reason, "accepted")
         for tick in range(1, 46):
             localizer.add_odom(Odom(tick / 100, GENERATION, pose))
-        self.assertEqual(localizer.estimate(.45).status, "odom_only")
+        self.assertEqual(localizer.estimate(.45).status, "degraded")
         self.assertEqual(localizer.match_scan(ray_scan(course), .45).reason, "stale_scan")
         bad = Scan(.45, -2.35, .01, 0., .1, 6., np.full(471, .18))
         self.assertEqual(localizer.match_scan(bad, .45).reason, "low_overlap")
         self.assertEqual(localizer.estimate(.56).status, "odom_unavailable")
         localizer.add_odom(Odom(.46, GENERATION, None))
         localizer.add_odom(Odom(.47, GENERATION, pose))
+        self.assertEqual(localizer.estimate(.47).status, "lost")
         self.assertEqual(localizer.match_scan(ray_scan(course, .455), .47).reason, "no_odom_at_scan")
         restarted = Odom(.48, (2, 0, 5), pose)
         self.assertFalse(localizer.add_odom(restarted))

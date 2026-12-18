@@ -14,7 +14,7 @@ from tf2_ros import TransformBroadcaster
 
 from tools.constants.robot_constants import ODOMETRY
 from tools.localization.adapters import laser_scan
-from tools.localization.core import GridMatcher, Localizer, Odom, Pose
+from tools.localization.core import GridMatcher, Localizer, LossLimits, Odom, Pose
 
 from . import contract_msgs as cm
 from . import frames, qos, rotation, run, transform
@@ -25,9 +25,9 @@ def _status_mode(status: str) -> int:
         return cm.MODE_FULL
     if status == "partially_localized":
         return cm.MODE_PARTIAL_WALL
-    if status in ("degraded", "lost"):
-        return cm.MODE_LOST
-    return cm.MODE_ODOM_ONLY
+    if status in ("degraded", "odom_only"):
+        return cm.MODE_ODOM_ONLY
+    return cm.MODE_LOST
 
 
 def _set_xy_covariance(cov, mode, match):
@@ -66,7 +66,12 @@ class Localization(Node):
         self.status_pub = self.create_publisher(
             cm.localization_status_ros_type(), "/localization/status", qos.QOS_EVENT
         )
-        self.core = Localizer(None, Pose(*ODOMETRY["lidar_link"]["xyz_m"][:2], 0.0))
+        limits = LossLimits(**{
+            key: self.declare_parameter(key, default).value
+            for key, default in vars(LossLimits()).items()
+        })
+        self.core = Localizer(None, Pose(*ODOMETRY["lidar_link"]["xyz_m"][:2], 0.0), limits)
+        self.create_timer(.05, self.publish_status)
         self.pending = None
         self.last_match_result = None
         self.create_subscription(UInt64MultiArray, "/central/state", self.central_state, qos.QOS_STATE)
@@ -77,6 +82,9 @@ class Localization(Node):
 
     def central_state(self, msg):
         if len(msg.data) == 6 and msg.data[5]:
+            if self.boot_id and self.boot_id != msg.data[5]:
+                self.core.generation_changed = True
+                self.pending = self.last_match_result = self.initial_pose = None
             self.boot_id = int(msg.data[5])
 
     def initialpose(self, msg):
@@ -127,8 +135,9 @@ class Localization(Node):
                 self.initial_pose = None
             elif self.core.generation[0] == 0 and self.boot_id:
                 # The bridge can publish odom before its first state. Preserve the map alignment.
-                self.core.initialize(sample, self.core.map_T_odom.compose(sample.pose))
-                self.pending = self.last_match_result = None
+                self.core.generation = sample.generation
+                if not self.core.add_odom(sample):
+                    return
             elif not self.core.add_odom(sample):
                 if self.core.generation_changed:
                     self.pending = self.last_match_result = None
@@ -157,10 +166,23 @@ class Localization(Node):
         mode = _status_mode(estimate.status)
         localized = mode in (cm.MODE_FULL, cm.MODE_PARTIAL_WALL)
         match = self.last_match_result if localized else None
-        constrained_x, constrained_y = _set_xy_covariance(cov_out.pose.covariance, mode, match)
+        _set_xy_covariance(cov_out.pose.covariance, mode, match)
         cov_out.pose.covariance[35] = 1e-4 if localized else 0.05
         self.pose_pub.publish(cov_out)
 
+        if self.tf and localized:
+            delta = estimate.map_T_odom
+            self.tf.sendTransform(
+                transform(out.header.stamp, "map", "odom", (delta.x, delta.y, 0.0), rotation(delta.yaw))
+            )
+
+    def publish_status(self):
+        stamp_ns = self.get_clock().now().nanoseconds
+        status = self.core.estimate(stamp_ns * 1e-9).status
+        mode = cm.MODE_LOST if self.initial_pose is not None else _status_mode(status)
+        localized = mode in (cm.MODE_FULL, cm.MODE_PARTIAL_WALL)
+        match = self.last_match_result if localized else None
+        constrained_x, constrained_y = _set_xy_covariance([0.] * 36, mode, match)
         self.status_pub.publish(
             cm.encode_localization_status(
                 cm.LocalizationStatusData(
@@ -176,12 +198,6 @@ class Localization(Node):
                 )
             )
         )
-
-        if self.tf and localized:
-            delta = estimate.map_T_odom
-            self.tf.sendTransform(
-                transform(out.header.stamp, "map", "odom", (delta.x, delta.y, 0.0), rotation(delta.yaw))
-            )
 
 
 def main():

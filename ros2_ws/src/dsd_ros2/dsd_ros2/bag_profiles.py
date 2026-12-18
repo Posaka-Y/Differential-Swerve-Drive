@@ -20,6 +20,7 @@ CONTROL_TOPICS = (
     "/localization/pose",
     "/localization/shadow_pose",
     "/localization/status",
+    "/planner/status",
     "/perception/lidar_detections",
     "/perception/camera_detections",
     "/perception/targets",

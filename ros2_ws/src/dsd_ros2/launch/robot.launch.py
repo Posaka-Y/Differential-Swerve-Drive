@@ -39,6 +39,8 @@ def robot(context):
     use_mission = arg("use_mission") == "true"
     # Launch owns the RUN issuer and transport, even with a custom profile.
     planner = {"control_source": "mission" if use_mission else "standalone"}
+    if not sim:  # Keep field launches in shadow mode even with a sim parameter file.
+        planner["map_control_enabled"] = False
     if not use_mission:
         planner["route"] = ParameterValue(route, value_type=str)
     actions = [

@@ -40,6 +40,22 @@ class NodeTest(unittest.TestCase):
         node.pub, node.pose_pub, node.status_pub = Mock(), Mock(), Mock()
         return node
 
+    def test_status_without_odom_callback(self):
+        node = self.localization()
+        node.get_clock = Mock()
+
+        def mode(ms):
+            node.get_clock.return_value.now.return_value.nanoseconds = 10**9 + 10**6 * ms
+            node.publish_status()
+            return cm.decode_localization_status(node.status_pub.publish.call_args.args[0]).mode
+
+        self.assertEqual(mode(0), cm.MODE_LOST)
+        node.odom(odom(0))
+        self.assertEqual(mode(50), cm.MODE_ODOM_ONLY)
+        self.assertEqual(mode(101), cm.MODE_LOST)
+        node.odom(odom(110))
+        self.assertEqual(mode(120), cm.MODE_LOST)
+
     def test_start_pose_twist_and_first_boot_after_odom(self):
         node = self.localization(init_x=1.0, init_y=-2.0, init_yaw=math.pi / 2)
         msg = odom(0, 3.0)
@@ -127,6 +143,9 @@ class NodeTest(unittest.TestCase):
                 # A rejected scan must not overwrite an unexpired wall constraint.
                 node.pending = Scan(1.01, 0.0, 0.01, 0.0, 0.05, 4.0, np.ones(3))
                 node.odom(odom(20))
+                node.get_clock = Mock()
+                node.get_clock.return_value.now.return_value.nanoseconds = 1_020_000_000
+                node.publish_status()
                 status = cm.decode_localization_status(node.status_pub.publish.call_args.args[0])
                 self.assertEqual(status.mode, cm.MODE_PARTIAL_WALL)
                 self.assertEqual((status.constrained_x, status.constrained_y), (axis == 0, axis == 1))

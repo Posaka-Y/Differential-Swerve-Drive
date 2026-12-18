@@ -356,3 +356,31 @@ def encode_power_state(data: PowerStateData):
             can_drops=int(data.can_drops),
         )
     return String(data=json.dumps(asdict(data), separators=(",", ":")))
+
+
+@dataclass(frozen=True)
+class PlannerStatusData:
+    stamp_ns: int
+    boot_id: int
+    epoch: int
+    goal_stamp_ns: int
+    state: str
+    reason: str
+
+
+def planner_status_ros_type():
+    return dsd_msg.PlannerStatus if HAS_DSD_MSGS else String
+
+
+def encode_planner_status(data: PlannerStatusData):
+    fields = asdict(data)
+    if HAS_DSD_MSGS:
+        return dsd_msg.PlannerStatus(header=_header(fields.pop("stamp_ns"), ""), **fields)
+    return String(data=json.dumps(fields, separators=(",", ":")))
+
+
+def decode_planner_status(msg) -> PlannerStatusData:
+    if HAS_DSD_MSGS and isinstance(msg, dsd_msg.PlannerStatus):
+        return PlannerStatusData(_from_ros_time(msg.header.stamp), msg.boot_id, msg.epoch,
+                                 msg.goal_stamp_ns, msg.state, msg.reason)
+    return PlannerStatusData(**json.loads(msg.data))
