@@ -33,11 +33,12 @@ static unsigned bias_valid;
 static OdomQuality quality_state;
 static uint64_t boot_id,last_imu;
 static int16_t imu[7];
+static uint64_t loop_now; /* this loop pass's clock: queue time for the send deadline */
 static int32_t imu_sum[7];static uint32_t imu_count;static uint64_t imu_window_start,imu_time_sum;
 static void publish(unsigned slot,uint8_t kind,unsigned n,uint64_t now,const uint8_t *p){
     Stream *s=&streams[slot];if(s->length)++dropped;
     /* now = capture time in the header; the 20ms send deadline starts at queueing. */
-    s->seq++;s->length=sensor_block(s->block,kind,n,boot_id,s->seq,now,ODOM_CONFIG_REVISION,p);s->index=0;s->started=odom_hw_time();
+    s->seq++;s->length=sensor_block(s->block,kind,n,boot_id,s->seq,now,ODOM_CONFIG_REVISION,p);s->index=0;s->started=loop_now;
 }
 static void pose_payload(uint8_t *p){
     const Odometry *s=&fusion.pose;unsigned valid=fusion.ready&&!s->faults&&!pose.faults;
@@ -61,7 +62,7 @@ int main(void){
     uint32_t max_dt=0,rejected=0,last_tx_fail=0;int lease_active=0,raw_fast=0;
     for(unsigned i=0;i<7;++i)streams[i].id=(uint16_t)(0x304+i*0x10);
     for(;;){
-        uint64_t now=odom_hw_time();odom_diag[1]=(uint32_t)(now/1000);
+        uint64_t now=odom_hw_time();loop_now=now;odom_diag[1]=(uint32_t)(now/1000);
         if(odom_diag[8]!=last_tx_fail){
             /* Drop partial blocks only: the lease still ends without a subscription. */
             last_tx_fail=odom_diag[8];

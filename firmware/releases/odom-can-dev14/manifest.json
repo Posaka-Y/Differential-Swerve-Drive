@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "release_id": "odom-can-dev14",
+  "role": "odometry",
+  "hardware_profile": "odom-f405rg-v2-sector4",
+  "build_id": "378cf82fce5f73b01d88adb5b69ad5e79667790a7876bc1117e2228f76e9cf3c",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "purpose": "bench",
+  "protocol": "J401 ODOM classic update v1",
+  "embedded_build_tag": "378cf82f",
+  "config_version": 6,
+  "firmware_version": "0.1.0-dev.14",
+  "previous_tag": "50498ecc",
+  "previous_app_sha256": "118284453f248da2526b400bc5b4460be15bc08b129a6ad271e522ae00d5b79b",
+  "previous_app_bytes": 16536,
+  "artifacts": {
+    "artifacts/odom_boot_f405.bin": {
+      "bytes": 4916,
+      "sha256": "209d835ed21190f8a0a52337da5264b3a155a10955dbb4203a5b359738619546"
+    },
+    "artifacts/odom_can_f405.bin": {
+      "bytes": 16536,
+      "sha256": "1c6d3cd81259c7b83c8fa3f160ff55f8fa6f52bfcd11c3a6f51af2cc6d92b6ff"
+    }
+  },
+  "state": "candidate: not written. Loader is the deployed dev10 loader.",
+  "validation": {
+    "hardware_write": false,
+    "full_flash_verified": false,
+    "motor_power": false,
+    "motion_test": false,
+    "power_cut_test": false,
+    "host_tests": true
+  },
+  "cmake": {
+    "ODOM_CAN_MAINTENANCE": "ON"
+  },
+  "source_commit": "claude/odom-imu-1khz (see git log)",
+  "change": "Gyro read every 1kHz ODR sample (SPI 3MHz, DATA_RDY poll 200us) and integrated per sample; quality/bias and 0x314 SI IMU use the 20ms window mean stamped at mean sample time; 0x364 raw stays latest sample. dev13 (review fixes): CAN 20ms send deadline counts from queueing, not capture time; quality integrates the window-mean gyro as a rectangle over the wheel interval; windows with <15 samples skip bias/quality. dev14: dev13 set the send-deadline start from a fresh clock read inside publish(), later than the loop clock, so now-started underflowed and every block was dropped (no 0x304/0x314/0x344 on the bus). Deadline start is now the loop pass clock."
+}

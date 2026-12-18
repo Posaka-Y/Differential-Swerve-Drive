@@ -23,7 +23,7 @@
       "sha256": "118284453f248da2526b400bc5b4460be15bc08b129a6ad271e522ae00d5b79b"
     }
   },
-  "state": "candidate: not written. Loader is the deployed dev10 loader.",
+  "state": "WITHDRAWN 2026-12-18: written once (boot 126 era), streamed no periodic blocks (send-deadline underflow). Replaced by dev14.",
   "validation": {
     "hardware_write": false,
     "full_flash_verified": false,
