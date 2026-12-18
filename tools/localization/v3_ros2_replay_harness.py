@@ -61,7 +61,8 @@ def localization(*, corridor):
     """Recover from a biased odom frame. In the trench the ends are beyond range."""
     dimensions, limit = ((10., 1.6), 3.) if corridor else ((6., 4.), 8.)
     matcher = _grid(dimensions)
-    localizer = Localizer(matcher, Pose(*MOUNT[:2], 0.))
+    # Legacy 100 mm / 3 deg search-window benchmark exceeds the stage-1 EKF prior.
+    localizer = Localizer(matcher, Pose(*MOUNT[:2], 0.), filter="fixed_gain")
     start = Pose(-0.45, 0.13, 0.18)
     biased = Pose(start.x + 0.08, start.y - 0.06, start.yaw + math.radians(3))
     offset_mm = 1000 * (biased.x - start.x)

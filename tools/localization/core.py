@@ -1,10 +1,12 @@
 """Planar map localization shared by simulator replay and mini PC adapters."""
 
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 
 import numpy as np
+
+from .ekf import EkfConfig
 
 
 def rotate(points, yaw):
@@ -124,6 +126,7 @@ class Estimate:
     map_T_odom: Pose | None = None
     map_T_base: Pose | None = None
     last_match_stamp: float | None = None
+    covariance: np.ndarray | None = None
 
 
 class GridMatcher:
@@ -275,11 +278,15 @@ class LossLimits:
     lost_rad: float = 1.5
     degraded_failures: int = 3
     lost_failures: int = 8
+    degraded_sigma_m: float = .010
+    lost_sigma_m: float = .020
+    degraded_sigma_rad: float = math.radians(.5)
+    lost_sigma_rad: float = math.radians(1.)
 
     def __post_init__(self):
         if not 0 < self.degraded_s < math.inf:
             raise ValueError("Expected a positive finite degraded_s")
-        for unit in ("m", "rad", "failures"):
+        for unit in ("m", "rad", "failures", "sigma_m", "sigma_rad"):
             low, high = getattr(self, "degraded_" + unit), getattr(self, "lost_" + unit)
             if not 0 < low < high or not math.isfinite(high):
                 raise ValueError("Expected positive ordered loss thresholds: " + unit)
@@ -294,7 +301,11 @@ class Localizer:
     CORRECTION_GAIN = .5
     PARTIAL_GAIN = .5
 
-    def __init__(self, matcher, base_T_laser, limits=LossLimits()):
+    def __init__(self, matcher, base_T_laser, limits=LossLimits(), *,
+                 filter="ekf", ekf=EkfConfig()):
+        if filter not in ("ekf", "fixed_gain"):
+            raise ValueError("Expected ekf or fixed_gain")
+        self.ekf = ekf if filter == "ekf" else None
         if not all(map(math.isfinite, (base_T_laser.x, base_T_laser.y, base_T_laser.yaw))):
             raise ValueError("Expected a finite base_T_laser")
         self.limits = limits
@@ -339,6 +350,13 @@ class Localizer:
         self.failures = 0
         self.last_pose = sample.pose
         self.map_T_odom = map_T_base.compose(sample.pose.inverse())
+        self.checkpoints = deque()
+        if self.ekf:
+            self.checkpoints.append((sample.stamp, sample.pose, self.ekf.initial()))
+
+    def _predict_cov(self, checkpoint, pose):
+        _, previous, cov = checkpoint
+        return self.ekf.predict(cov, previous, pose, self.map_T_odom.yaw)
 
     def _health(self, now):
         if self.lost:
@@ -349,11 +367,19 @@ class Localizer:
             self.anchor = now
         age = now - self.anchor
         lim = self.limits
-        if (self.distance >= lim.lost_m or
+        xy = yaw = 0.
+        if self.ekf:
+            p = self.checkpoints[-1][2]
+            # Largest eigenvalue of the symmetric XY block.
+            xy = math.sqrt((p[0, 0] + p[1, 1] + math.hypot(p[0, 0]-p[1, 1], 2*p[0, 1])) / 2)
+            yaw = math.sqrt(p[2, 2])
+        if (xy >= lim.lost_sigma_m or yaw >= lim.lost_sigma_rad or
+                self.distance >= lim.lost_m or
                 self.turn >= lim.lost_rad or self.failures >= lim.lost_failures):
             self.lost = True
             return "lost"
-        if (age >= lim.degraded_s or self.distance >= lim.degraded_m or
+        if (xy >= lim.degraded_sigma_m or yaw >= lim.degraded_sigma_rad or
+                age >= lim.degraded_s or self.distance >= lim.degraded_m or
                 self.turn >= lim.degraded_rad or self.failures >= lim.degraded_failures):
             return "degraded"
         if self.last_match is None:
@@ -379,6 +405,11 @@ class Localizer:
         if self.matcher is not None and sample.pose is not None:
             self._travel(self.last_pose, sample.pose)
         if sample.pose is not None:
+            if self.ekf:
+                cov = self._predict_cov(self.checkpoints[-1], sample.pose)
+                while self.checkpoints and self.checkpoints[0][0] < sample.stamp - self.HISTORY_S:
+                    self.checkpoints.popleft()
+                self.checkpoints.append((sample.stamp, sample.pose, cov))
             self.last_pose = sample.pose
         self._health(sample.stamp)
         gap = self.odom_gap(self.last_odom, sample.stamp)
@@ -440,9 +471,22 @@ class Localizer:
         self.last_scan = scan.stamp
         if match.correction is not None:
             delta = match.correction
-            gain = self.PARTIAL_GAIN if match.reason == "accepted_partial" else self.CORRECTION_GAIN
-            corrected = Pose(prediction.x + gain * delta.x, prediction.y + gain * delta.y,
-                             prediction.yaw + gain * delta.yaw)
+            if self.ekf:
+                # Accepted scans are strictly ordered. Retain the interpolated
+                # posterior too, for two scans within one odom interval.
+                prior = next(c for c in reversed(self.checkpoints) if c[0] <= scan.stamp)
+                update = self.ekf.update(self._predict_cov(prior, first), match)
+                if update is None:
+                    self.failures += 1
+                    self._health(now)
+                    return replace(match, reason="innovation_outlier", correction=None)
+                (dx, dy, dyaw), posterior = update
+                self.checkpoints.clear()
+                self.checkpoints.append((scan.stamp, first, posterior))
+            else:
+                gain = self.PARTIAL_GAIN if match.reason == "accepted_partial" else self.CORRECTION_GAIN
+                dx, dy, dyaw = gain * delta.x, gain * delta.y, gain * delta.yaw
+            corrected = Pose(prediction.x + dx, prediction.y + dy, prediction.yaw + dyaw)
             self.map_T_odom = corrected.compose(first.inverse())
             self.anchor = self.last_match = scan.stamp
             self.failures = 0
@@ -452,6 +496,9 @@ class Localizer:
             for sample in self.history:
                 if sample.stamp > scan.stamp:
                     self._travel(previous, sample.pose)
+                    if self.ekf:
+                        cov = self._predict_cov(self.checkpoints[-1], sample.pose)
+                        self.checkpoints.append((sample.stamp, sample.pose, cov))
                     previous = sample.pose
             self.partial = match.reason == "accepted_partial"
         elif match.reason in ("outside_local_fit", "outside_free_space"):
@@ -479,5 +526,8 @@ class Localizer:
             poses = np.array([[pose.x, pose.y, pose.yaw]])
             pose = Pose(*predict_odom_pose([stamp], poses, now, body_twist=sample.body_twist))
             stamp = now
+        cov = None
+        if self.ekf:
+            cov = self._predict_cov(self.checkpoints[-1], pose)
         return Estimate(status, stamp, pose, self.map_T_odom,
-                        self.map_T_odom.compose(pose), self.last_match)
+                        self.map_T_odom.compose(pose), self.last_match, cov)

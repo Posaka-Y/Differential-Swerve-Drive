@@ -211,6 +211,7 @@ class TimberLineMatcher:
         return TimberMatch(
             "accepted" if mode == "both" else "accepted_partial",
             inliers=len(residuals), rms_m=rms, correction=Pose(*translation, yaw),
+            wall_normal_xy=None if front and side else ((1., 0.) if front else (0., 1.)),
             mode=mode, constrained=(bool(front), bool(side), bool(side)),
             segments=tuple(dict.fromkeys(ids)),
         )

@@ -14,6 +14,10 @@
 
 ---
 
+## 2026-12-19　ROS 2 自己位置推定 段階1
+
+段階0 b3b36da の部分照合で壁沿いの不確かさが消える問題に対し、[3状態EKF](docs/communication/ROS2_NODE_CONTRACT_V3.md)で接線の補正を禁止し共分散も監視。ROS非依存40件合格。段階1既定値で `python -m tools.localization.replay_stage1 <amcl-corridor>`（11/29赤青 nominal JSON＋NPZ、正しい初期値、5 mm表面地図、各28.6秒、100 Hz F405・真値、10 Hz scan、LOST後も採点）。最大/RMSE mm・20 mm超秒は固定→EKFで赤30.61/21.63/13.76→30.70/21.71/15.19、青86.09/30.53/17.38→86.04/30.77/17.59。全例0.35秒で劣化、赤8.25→8.02秒・青8.60→8.60秒でLOST。採用各3〜5件、主な棄却は low_overlap。目標未達。次は地図と反射点の対応分析、mini PCでROS 2結合・SILと実測校正。実走なし。
+
 ## 2026-12-19　ROS 2 自己位置推定・経路計画 段階0
 
 odom 途絶時の状態配信停止、影モードでの地図目標利用、計画結果の未連携に対処。[契約](docs/communication/ROS2_NODE_CONTRACT_V3.md)に沿い、20 Hz 監視と LOST 保持（レビューで経過時間のみ・odom 途絶では保持しないよう修正）、地図制御許可と鮮度確認、実測終端・静止による成功通知、mission の STOP と旧世代破棄を実装。実機は地図制御無効。ROS 非依存の測位18件、関連分を含む計30件と Python 構文を確認。次は mini PC で dsd_msgs 再ビルド、ROS 2 結合・SIL、実測ログで暫定閾値を照合。書込み・実走なし。

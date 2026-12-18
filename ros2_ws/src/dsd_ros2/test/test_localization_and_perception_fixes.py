@@ -150,8 +150,11 @@ class NodeTest(unittest.TestCase):
                 self.assertEqual(status.mode, cm.MODE_PARTIAL_WALL)
                 self.assertEqual((status.constrained_x, status.constrained_y), (axis == 0, axis == 1))
                 cov = node.pose_pub.publish.call_args.args[0].pose.covariance
-                self.assertAlmostEqual(cov[7 * axis], 0.01)
-                self.assertAlmostEqual(cov[7 * (1 - axis)], 0.25)
+                idx = [0, 1, 5]
+                np.testing.assert_allclose(np.reshape(cov, (6, 6))[np.ix_(idx, idx)],
+                                           node.core.estimate(1.02).covariance)
+                self.assertLess(cov[7 * axis], .005**2)
+                self.assertAlmostEqual(cov[7 * (1 - axis)], .008**2)
 
     def test_oblique_wall_keeps_tangent_uncertainty(self):
         cov = [0.0] * 36

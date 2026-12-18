@@ -13,6 +13,7 @@ from std_msgs.msg import UInt64MultiArray
 from tf2_ros import TransformBroadcaster
 
 from tools.constants.robot_constants import ODOMETRY
+from tools.localization.ekf import EkfConfig
 from tools.localization.adapters import laser_scan
 from tools.localization.core import GridMatcher, Localizer, LossLimits, Odom, Pose
 
@@ -47,6 +48,19 @@ def _set_xy_covariance(cov, mode, match):
     return False, False
 
 
+def _set_planar_covariance(cov, estimate, match, constrained_sigma_m):
+    mode = _status_mode(estimate.status)
+    localized = mode in (cm.MODE_FULL, cm.MODE_PARTIAL_WALL)
+    p = estimate.covariance
+    if p is None:  # Legacy fixed-gain comparison.
+        cov[35] = 1e-4 if localized else 0.05
+        return _set_xy_covariance(cov, mode, match)
+    for i, row in enumerate((0, 1, 5)):
+        for j, col in enumerate((0, 1, 5)):
+            cov[6*row + col] = float(p[i, j])
+    return tuple(localized and bool(p[i, i] <= constrained_sigma_m**2) for i in (0, 1))
+
+
 class Localization(Node):
     def __init__(self, **kwargs):
         super().__init__("dsd_localization", **kwargs)
@@ -70,7 +84,16 @@ class Localization(Node):
             key: self.declare_parameter(key, default).value
             for key, default in vars(LossLimits()).items()
         })
-        self.core = Localizer(None, Pose(*ODOMETRY["lidar_link"]["xyz_m"][:2], 0.0), limits)
+        ekf = EkfConfig(**{
+            key: self.declare_parameter(key, default).value
+            for key, default in vars(EkfConfig()).items()
+        })
+        # Provisional per-axis precision threshold for the status flags.
+        self.constrained_sigma_m = self.declare_parameter("constrained_sigma_m", .005).value
+        if not 0 < self.constrained_sigma_m < math.inf:
+            raise ValueError("Expected positive finite constrained_sigma_m")
+        self.core = Localizer(None, Pose(*ODOMETRY["lidar_link"]["xyz_m"][:2], 0.0), limits,
+                              filter=self.declare_parameter("filter", "ekf").value, ekf=ekf)
         self.create_timer(.05, self.publish_status)
         self.pending = None
         self.last_match_result = None
@@ -166,8 +189,7 @@ class Localization(Node):
         mode = _status_mode(estimate.status)
         localized = mode in (cm.MODE_FULL, cm.MODE_PARTIAL_WALL)
         match = self.last_match_result if localized else None
-        _set_xy_covariance(cov_out.pose.covariance, mode, match)
-        cov_out.pose.covariance[35] = 1e-4 if localized else 0.05
+        _set_planar_covariance(cov_out.pose.covariance, estimate, match, self.constrained_sigma_m)
         self.pose_pub.publish(cov_out)
 
         if self.tf and localized:
@@ -178,11 +200,14 @@ class Localization(Node):
 
     def publish_status(self):
         stamp_ns = self.get_clock().now().nanoseconds
-        status = self.core.estimate(stamp_ns * 1e-9).status
-        mode = cm.MODE_LOST if self.initial_pose is not None else _status_mode(status)
+        estimate = self.core.estimate(stamp_ns * 1e-9)
+        mode = cm.MODE_LOST if self.initial_pose is not None else _status_mode(estimate.status)
         localized = mode in (cm.MODE_FULL, cm.MODE_PARTIAL_WALL)
         match = self.last_match_result if localized else None
-        constrained_x, constrained_y = _set_xy_covariance([0.] * 36, mode, match)
+        constrained_x, constrained_y = (False, False)
+        if localized:
+            constrained_x, constrained_y = _set_planar_covariance(
+                [0.] * 36, estimate, match, self.constrained_sigma_m)
         self.status_pub.publish(
             cm.encode_localization_status(
                 cm.LocalizationStatusData(

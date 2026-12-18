@@ -17,7 +17,7 @@ from .core import LossLimits, GridMatcher, Localizer, Match, Odom, Pose, Scan
 GENERATION = (1, 0, 5)
 
 
-def fixture(*, corridor=False):
+def fixture(*, corridor=False, filter="ekf"):
     occupied = np.zeros((200, 400), dtype=bool)
     occupied[20, :] = occupied[160, :] = True
     if not corridor:
@@ -26,7 +26,7 @@ def fixture(*, corridor=False):
     mount = Pose(.12, -.27, math.radians(8))
     course = CourseMap(occupied, ~occupied, (-4., -2.), .02, (0., 0., 0.),
                        (mount.x, mount.y, math.degrees(mount.yaw)))
-    return Localizer(GridMatcher(occupied, ~occupied, course.origin, course.resolution), mount), course
+    return Localizer(GridMatcher(occupied, ~occupied, course.origin, course.resolution), mount, filter=filter), course
 
 
 def ray_scan(course, start=0., increment=0., trajectory=lambda stamp: (0., 0., 0.)):
@@ -223,8 +223,9 @@ class LocalizationTest(unittest.TestCase):
         self.assertAlmostEqual(math.remainder(wrapped.prediction.yaw-baseline.prediction.yaw,
                                               math.tau), 0.)
 
+    # These large offsets test the matcher search window beyond the EKF prior.
     def test_delayed_scan_deskew_and_latest_odom_propagation(self):
-        localizer, course = fixture()
+        localizer, course = fixture(filter="fixed_gain")
 
         def trajectory(t):
             return 2.6 * t, .3 * t, 105. * t
@@ -266,7 +267,7 @@ class LocalizationTest(unittest.TestCase):
         self.assertAlmostEqual(match.correction.yaw, 0., delta=.002)
 
     def test_parallel_walls_do_not_measure_along_wall_displacement(self):
-        localizer, course = fixture(corridor=True)
+        localizer, course = fixture(corridor=True, filter="fixed_gain")
         localizer.initialize(Odom(0., GENERATION, Pose(0., 0., 0.)), Pose(.08, -.05, .025))
         result = localizer.match_scan(ray_scan(course), .03)
         self.assertEqual(result.reason, "accepted_partial")
@@ -279,7 +280,7 @@ class LocalizationTest(unittest.TestCase):
         angles = -np.radians(np.arange(-90, 91))
         for corridor in (True, False):
             with self.subTest(corridor=corridor):
-                estimator, course = fixture(corridor=corridor)
+                estimator, course = fixture(corridor=corridor, filter="fixed_gain")
                 estimator.initialize(Odom(0., GENERATION, Pose(0., 0., 0.)), Pose(.08, -.05, .025))
                 # Upright scan returned in reverse acquisition order after the forward-axis flip.
                 ranges = course.scan((0., 0., 0.), angles[::-1])[::-1]

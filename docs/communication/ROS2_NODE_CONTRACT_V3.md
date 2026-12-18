@@ -213,6 +213,14 @@ map
 - 終端時刻以降、実測誤差と速度の全条件を連続して満たしたときだけ成功。planner 暫定値は `arrival_m` 0.05 m、`arrival_rad` 0.05 rad、`stationary_mps` 0.03 m/s、`stationary_rad_s` 0.05 rad/s、`stationary_s` 0.25 秒。50 ms 超の測定空白で静止計時をリセット。hold は成功を発行しない。
 - mission は現目標の結果だけを処理する。成功時は APPROACH_BALL → arrived → PICKUP（hold、回収完了の done は別途入力）、通常ルートは done → STOP。ABORTED は STOP。STOP 後は新規 ARM と開始操作を要し、旧目標・旧チャンクを破棄する。従来の standalone 試験ルートは結果通知の対象外。
 
+### 段階1の測位EKF（2026-12-19）
+
+- `dsd_localization` の起動パラメータ `filter` は既定 `ekf`。比較用 `fixed_gain` は段階0のゲイン0.5、仮共分散と方向フラグを維持する。実機は影モード継続。以下の数値はシム用暫定値で、実機未校正。
+- map 上の [x, y, yaw] と3×3共分散を追跡。平均は map_T_odom と F405 odom の合成で表す。起動・再初期化の標準偏差は `initial_xy_m` 0.008、`initial_yaw_rad` 0.20°相当（入力は rad、initialpose の共分散は使わない）。相対移動の方位ヤコビアンで伝播し、並進1 m、絶対旋回1 rad それぞれに XY 各4 mm²、yaw (0.035°)²を加算する。`xy_var_per_m`、`yaw_var_per_m`、`xy_var_per_rad`、`yaw_var_per_rad` は SI 単位。
+- scan 先頭時刻で照合・更新し、以後の odom を最新まで再伝播。FULL は3成分、PARTIAL_WALL は壁法線と yaw を観測する。ゲインも観測空間に射影し、相関があっても接線方向の平均と分散を更新で変えない。観測標準偏差は max(`observation_floor_m` 0.0025, rms/√inliers)、yaw はそれを `lever_arm_m` 1.0 で割る。マハラノビス距離の二乗が `gate_squared` 16 を超えると `innovation_outlier` として段階0の矛盾回数に加算。大きな初期ずれも棄却し得る。従来の100 mm・3°探索試験は fixed_gain で継続。
+- 地図ありでは段階0の条件に加え、XY共分散の最大固有値の平方根が `degraded_sigma_m/lost_sigma_m` 0.010/0.020 m、または yaw 標準偏差が `degraded_sigma_rad/lost_sigma_rad` 0.5°/1°相当以上で劣化／喪失。部分採用後も接線方向の不確かさを保持。経過時間だけ・一時途絶だけでは LOST を保持しない。保持解除には /initialpose が必要。
+- /localization/pose の covariance は map の x,y,yaw（行列添字 0,1,5）に交差項込みで格納。/localization/status の constrained_x,y は FULL または PARTIAL_WALL で各軸の標準偏差が `constrained_sigma_m` 0.005 m 以下なら真。過去の観測も含む精度を表す。constrained_yaw は従来どおり両モードで真。
+
 ### 6.4 制御指令（層 1・3 → `dsd_central_bridge`）
 
 | トピック名 | メッセージ型 | 発行者 | 周期 | `frame_id` | QoS | 備考 |
