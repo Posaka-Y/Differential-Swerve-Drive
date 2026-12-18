@@ -13,7 +13,7 @@
 | 足回り・手動RC | 12/11にmini PCの並進・旋回合成と並進中の方位保持を実走。ID1の逆転報告時はその場旋回で輪速追従が弱かった。次は同一基準で舵角の位相と低速正逆を照合する。[RC記録](PROGRESS.md#2026-12-11-手動rcと正常性モニターの同時起動) |
 | 実機軌道・測位 | 12/18、F405 dev.14。横往復後の前後差はLiDAR−ODOMで+8.5 / +20.5 / +24.3 mm。定数倍率だけでは改善せず公称半径を維持。IMUとの不一致をログ再生で中断307 ms前に検出。制御反映・書込みなし。[記録](output/sim-review/odom-recal-20261218/imu-odom.md)・[12/17の測位と極性確認](PROGRESS.md#2026-12-17-動作前極性プローブを仮説試行方式へ変更しランダム反転から自動補正して往復完走) |
 | ファーム・基板 | 駆動・中央V2・F405の配備や検証範囲は [ファームの現状](firmware/STATUS.md)。基板の正本は [電気設計](docs/electrical/) と [基板案内](hardware/README.md)。 |
-| Sim-to-Real | 12/19、上半身装着・2 m/sの8の字。[50 Hzでの288走](output/sim-review/nightly/2026-12-19-50hz/evidence.md)を保全し、0時18分に[実機dev.14相当の1 kHz入力](docs/testing/NIGHT_SIM_WORKFLOW.md#gyro-20261219)で別集計を開始。姿勢は100 Hz。次は同じ条件の走行と、探索に使っていない条件での成否を分けて照合する。候補の自動反映なし。 |
+| Sim-to-Real | 12/19、上半身装着・2 m/sの8の字。[50 Hzでの288走](output/sim-review/nightly/2026-12-19-50hz/evidence.md)を保全し、0時18分に[実機dev.14相当の1 kHz入力](docs/testing/NIGHT_SIM_WORKFLOW.md#gyro-20261219)で別集計を開始。姿勢は100 Hz。[同条件180組](output/sim-review/imu-gyro-20261219/README.md)では発進後2秒の方位誤差が低下。全条件成立の増加は確認できず。次は1 kHzで未使用条件を採点。候補の自動反映なし。 |
 | 競技シーケンス | 測位は既設LiDAR・固定木枠とF405を使い、設置と投入はフィールド固定座標で計画する。上半身を含む離脱・投入余裕は荷重をかけて実測する。[設計判断](docs/ARCHITECTURE_DECISIONS.md#確定事項) |
 
 過去の条件・試行・結果は [進捗ログ](PROGRESS.md) と [ファーム履歴](firmware/PROGRESS.md) を検索する。現在地が変わったら該当行を更新する。

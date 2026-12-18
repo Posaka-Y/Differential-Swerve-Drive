@@ -4,6 +4,7 @@
 
 | 資料 | 内容 |
 |---|---|
+| [12/19 ジャイロ50 Hz・1 kHzの照合](imu-gyro-20261219/README.md) | 上半身固定、交差8の字2 m/s。入力とレーンが一致した180組の方位誤差、全条件成立、共通到達66組の帰着差。同じ角速度288走の再積分。 |
 | [12/19 切替前の8の字](nightly/2026-12-19-50hz/evidence.md) | 2 m/s、上半身固定、駆動 cbc11e52、ジャイロ50 Hz。探索36候補・288走で区切り、[1 kHz試験と分離](../../docs/testing/NIGHT_SIM_WORKFLOW.md#gyro-20261219)。 |
 | [12/18 測定輪とIMUの実機照合](odom-recal-20261218/imu-odom.md) · [時系列](odom-recal-20261218/imu-odom.html) | 上半身装着、F405 config6・dev.12/14。横・前後0.28 m/s、直進0.20 m/s、交差8の字t420 0.8 m/s。完走14本と異常7本で検証した診断案。 |
 | [12/16 上半身Z・Rの実機モデル同定](upper-zr-id-20261216/README.md) | 汎用Z駆動 `d7b26c80`（60〜440 mm/s, 64窓）と汎用R駆動 `1b92d742`（150〜500 mm/s, 55窓）でロータ反射慣性 `armature`・Stribeck摩擦・端負荷増を同定。[実機vsシム波形比較](upper-zr-id-20261216/comparison.html)（Z速度RMSE `-93%`, R速度RMSE `-87%`）。 |

@@ -1,0 +1,124 @@
+{
+  "old": "10ff089bedda21a0c1c653b6f25eb3f64f2b436689f6f3ea229858e4d7bc64a7",
+  "new": "8a81886e4bd5d1c044e9f323290cf5c87984d2ad6d5ab19e7af901cd8205d216",
+  "groups": [
+    {
+      "group": 0,
+      "matches": 48,
+      "reintegrated_max_error_deg": 9.658002237955543e-07,
+      "gyro_samples_per_lane": 12837,
+      "windows_per_lane": 641
+    },
+    {
+      "group": 1,
+      "matches": 48,
+      "reintegrated_max_error_deg": 9.47603181700174e-07,
+      "gyro_samples_per_lane": 13216,
+      "windows_per_lane": 660
+    },
+    {
+      "group": 2,
+      "matches": 48,
+      "reintegrated_max_error_deg": 9.493636223822932e-07,
+      "gyro_samples_per_lane": 12917,
+      "windows_per_lane": 645
+    },
+    {
+      "group": 3,
+      "matches": 12,
+      "reintegrated_max_error_deg": 9.493636223822932e-07,
+      "gyro_samples_per_lane": 12917,
+      "windows_per_lane": 645
+    },
+    {
+      "group": 4,
+      "matches": 12,
+      "reintegrated_max_error_deg": 9.291038765013582e-07,
+      "gyro_samples_per_lane": 12837,
+      "windows_per_lane": 641
+    },
+    {
+      "group": 5,
+      "matches": 12,
+      "reintegrated_max_error_deg": 9.322571941083879e-07,
+      "gyro_samples_per_lane": 12757,
+      "windows_per_lane": 637
+    }
+  ],
+  "all_matches": {
+    "pairs": 180,
+    "50": {
+      "settled": 62,
+      "finished": 66,
+      "success": 47,
+      "median_start_yaw_rms_deg": 0.1361903244396536,
+      "worst_start_yaw_rms_deg": 0.6395693581543634,
+      "median_common_end_mm": 22.030252905702298
+    },
+    "1000": {
+      "settled": 62,
+      "finished": 67,
+      "success": 45,
+      "median_start_yaw_rms_deg": 0.08982402389785271,
+      "worst_start_yaw_rms_deg": 0.21669288030741776,
+      "median_common_end_mm": 23.619320236366022
+    },
+    "yaw_rms_lower": 130,
+    "success_lost": 7,
+    "success_gained": 5,
+    "both_finished": 66
+  },
+  "same_trace_median_start_yaw_rms_deg": {
+    "counterfactual_50": 0.12896030560876484,
+    "observed_1000": 0.08648498325574011,
+    "lower_at_1000": 203,
+    "pairs": 288
+  },
+  "first_three_batches": {
+    "pairs": 144,
+    "50": {
+      "settled": 62,
+      "finished": 66,
+      "success": 47,
+      "median_start_yaw_rms_deg": 0.135824979260848,
+      "worst_start_yaw_rms_deg": 0.6119190079881264,
+      "median_common_end_mm": 22.030252905702298
+    },
+    "1000": {
+      "settled": 62,
+      "finished": 67,
+      "success": 45,
+      "median_start_yaw_rms_deg": 0.09052506808985837,
+      "worst_start_yaw_rms_deg": 0.21669288030741776,
+      "median_common_end_mm": 23.619320236366022
+    },
+    "yaw_rms_lower": 104,
+    "success_lost": 7,
+    "success_gained": 5,
+    "both_finished": 66
+  },
+  "matched_controllers": {
+    "pairs": 108,
+    "50": {
+      "settled": 62,
+      "finished": 66,
+      "success": 47,
+      "median_start_yaw_rms_deg": 0.12381816042252582,
+      "worst_start_yaw_rms_deg": 0.6119190079881264,
+      "median_common_end_mm": 22.030252905702298
+    },
+    "1000": {
+      "settled": 62,
+      "finished": 67,
+      "success": 45,
+      "median_start_yaw_rms_deg": 0.09072416164693117,
+      "worst_start_yaw_rms_deg": 0.21669288030741776,
+      "median_common_end_mm": 23.619320236366022
+    },
+    "yaw_rms_lower": 75,
+    "success_lost": 7,
+    "success_gained": 5,
+    "both_finished": 66
+  },
+  "note": "Same case, lane, gains, direction and timing. Repeated baselines. Search only."
+}
