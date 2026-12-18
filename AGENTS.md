@@ -6,15 +6,16 @@
 
 | 作業 | 最初に引く資料 |
 |---|---|
+| 新アーキテクチャV3・正本4ファーム・ROS 2ハイブリッド | [中央・ホスト境界契約書 v3](docs/communication/CENTRAL_HOST_BOUNDARY_V3.md)、[正本ファーム](firmware/canonical/README.md)、[ROS 2層](ros2_ws/README.md)、[単一正本定数](config/robot_constants.json) |
 | 実機操作・RC・停止／再接続・制御・Sim-to-Real | [運転・通信ライフサイクル](docs/communication/OPERATION_AND_SIM_CONTRACT.md) の該当節 |
 | 通信・制御・センサー・Sim-to-Real | [データ仕様v2](docs/communication/DATA_MODEL_V2.md) と [wire台帳](docs/communication/schemas/protocol-v2.json) の対象データ |
-| ファーム開発・書込み・実機の版照合 | [ファーム作業ルール](firmware/AGENTS.md)、[ファームの現状](firmware/STATUS.md)、[版管理](docs/software/FIRMWARE_RELEASE_MANAGEMENT.md) |
+| ファーム開発・書込み・実機の版照合 | [正本ファーム](firmware/canonical/README.md)、[ファーム作業ルール](firmware/AGENTS.md)、[ファームの現状](firmware/STATUS.md)、[版管理](docs/software/FIRMWARE_RELEASE_MANAGEMENT.md) |
 | mini PCへ引継ぎ・端末切替 | [mini PC引継ぎ](docs/software/MINIPC_FIRMWARE_HANDOFF.md) の該当節 |
-| 基板・配線・部品・KiCad | [基板案内](hardware/README.md)、[電気設計](docs/electrical/)、[命名規則](docs/communication/COMMUNICATION_NAMING_AND_IDS.md)。KiCadのERC/DRC・部品選定は [.claudeの手順](.claude/skills/kicad-check/SKILL.md) |
+| 基板・配線・部品・KiCad | [基板案内](hardware/README.md)、[電気設計](docs/electrical/)、[電気・基板の確定事項](docs/decisions/ELECTRICAL_AND_PCB.md)、[調達BOM](docs/decisions/PROCUREMENT_AND_BOM.md)。KiCadのERC/DRC・部品選定は [.claudeの手順](.claude/skills/kicad-check/SKILL.md) |
 | シム・モデル同定・夜間比較 | [シミュレーション](simulation/README.md)、[比較資料](output/sim-review/README.md)。夜間試験なら [夜間手順](docs/testing/NIGHT_SIM_WORKFLOW.md) |
 | ソフトウェア全般・該当文書が不明 | [ソフトウェア設計](docs/software/README.md)、[文書索引](docs/PROJECT_DOCUMENT_INDEX.md) |
 
-[確定事項](docs/ARCHITECTURE_DECISIONS.md) は作業の論点を検索して確認する。確定済みの判断は再議論せず、決定が追加・変更されたら同表に日付付きで記録する。[進捗ログ](PROGRESS.md) と [ファーム履歴](firmware/PROGRESS.md) は日付・見出し・版・症状で検索し、必要な節を読む。
+[確定事項](docs/ARCHITECTURE_DECISIONS.md)（現行コア。電気・調達・旧試作は `docs/decisions/` へ分離済み）は作業の論点を検索して確認する。確定済みの判断は再議論せず、決定が追加・変更されたら同表に日付付きで記録する。[進捗ログ](PROGRESS.md) と [ファーム履歴](firmware/PROGRESS.md) は直近分のみ本体に置き、過去月分は `docs/archive/progress/`・`firmware/docs/archive/` へ分離済みのため、必要に応じて `rg` で検索する。
 
 ## 作業ルール
 

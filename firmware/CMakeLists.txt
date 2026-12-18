@@ -15,7 +15,7 @@ set(MCU_FLAGS
 )
 
 add_executable(${PROJECT_NAME}.elf
-    src/main.c
+    legacy/main.c
     src/config/steer_calibration.c
     src/config/unit_control_defaults.c
     src/control/unit_controller.c
@@ -89,7 +89,7 @@ add_custom_command(TARGET ${PROJECT_NAME}.elf POST_BUILD
 set(BLINK_TARGET blink)
 
 add_executable(${BLINK_TARGET}.elf
-    src/blink/blink_main.c
+    legacy/blink/blink_main.c
     src/platform/clock.c
     src/platform/gpio.c
     src/platform/system_stm32g4xx.c
@@ -146,7 +146,7 @@ add_custom_command(TARGET ${BLINK_TARGET}.elf POST_BUILD
 )
 
 # Central V2 output-disabled bench: request/reply on J301 and J401.
-add_executable(central_v2_can_echo.elf src/central_v2_can_echo.c
+add_executable(central_v2_can_echo.elf legacy/central_v2_can_echo.c
     src/platform/central_v2_matek_probe.c
     src/platform/fdcan.c src/platform/clock.c src/platform/gpio.c
     src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s)
@@ -164,7 +164,7 @@ add_custom_command(TARGET central_v2_can_echo.elf POST_BUILD
     COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:central_v2_can_echo.elf> central_v2_can_echo.bin)
 
 # Standalone Central V2 MATEK probe, with the RUN LED as the output.
-add_executable(central_v2_i2c_led.elf src/central_v2_i2c_led.c
+add_executable(central_v2_i2c_led.elf legacy/central_v2_i2c_led.c
     src/platform/central_v2_matek_probe.c src/platform/clock.c src/platform/gpio.c
     src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s)
 set_target_properties(central_v2_i2c_led.elf PROPERTIES OUTPUT_NAME central_v2_i2c_led SUFFIX .elf)
@@ -217,11 +217,11 @@ add_custom_command(TARGET unit_fd_diag_g474.elf POST_BUILD
     COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:unit_fd_diag_g474.elf>)
 
 # Output-disabled formal status transport.
-add_executable(drive_commission_g474.elf src/drive_jig_main.c src/protocol/drive_v2.c src/protocol/sensor_codec.c src/config/jig_zero.c src/config/steer_calibration.c src/platform/calibration_flash.c src/platform/drive_jig_boot.c src/platform/amt22.c src/platform/fdcan_fd_bench.c src/platform/clock.c src/platform/gpio.c src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s)
+add_executable(drive_commission_g474.elf legacy/drive_jig_main.c src/protocol/drive_v2.c src/protocol/sensor_codec.c src/config/jig_zero.c src/config/steer_calibration.c src/platform/calibration_flash.c src/platform/drive_jig_boot.c src/platform/amt22.c src/platform/fdcan_fd_bench.c src/platform/clock.c src/platform/gpio.c src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s)
 set_target_properties(drive_commission_g474.elf PROPERTIES OUTPUT_NAME drive_commission_g474 SUFFIX .elf)
 target_include_directories(drive_commission_g474.elf PRIVATE include)
 set(DRIVE_BUILD_INPUT "drive-commission/0.1.0-dev.1;drive-can/2;${MCU_FLAGS}")
-foreach(DRIVE_SOURCE src/drive_jig_main.c src/protocol/drive_v2.c src/protocol/sensor_codec.c src/config/jig_zero.c src/config/steer_calibration.c src/platform/calibration_flash.c src/platform/drive_jig_boot.c src/platform/amt22.c src/platform/fdcan_fd_bench.c src/platform/clock.c src/platform/gpio.c src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s include/protocol/drive_v2.h include/config/jig_zero.h include/platform/drive_jig_boot.h include/platform/stm32g4xx_min.h include/config/steer_calibration.h linker/STM32G474RE_JIG.ld)
+foreach(DRIVE_SOURCE legacy/drive_jig_main.c src/protocol/drive_v2.c src/protocol/sensor_codec.c src/config/jig_zero.c src/config/steer_calibration.c src/platform/calibration_flash.c src/platform/drive_jig_boot.c src/platform/amt22.c src/platform/fdcan_fd_bench.c src/platform/clock.c src/platform/gpio.c src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s include/protocol/drive_v2.h include/config/jig_zero.h include/platform/drive_jig_boot.h include/platform/stm32g4xx_min.h include/config/steer_calibration.h linker/STM32G474RE_JIG.ld)
  file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${DRIVE_SOURCE}" DRIVE_SOURCE_HASH)
  string(APPEND DRIVE_BUILD_INPUT ";${DRIVE_SOURCE_HASH}")
 endforeach()
@@ -238,7 +238,7 @@ add_custom_command(TARGET drive_commission_g474.elf POST_BUILD
  COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:drive_commission_g474.elf>)
 
 # Finite one-shot current pulses; isolated from production enable/trajectory.
-set(JOG_SOURCES src/control/can_fault_policy.c src/drive_jog_main.c src/control/drive_jog.c src/protocol/drive_v2.c src/protocol/sensor_codec.c src/config/steer_calibration.c src/platform/calibration_flash.c src/platform/drive_jig_boot.c src/platform/amt22.c src/platform/fdcan_fd_bench.c src/platform/clock.c src/platform/gpio.c src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s)
+set(JOG_SOURCES src/control/can_fault_policy.c legacy/drive_jog_main.c src/control/drive_jog.c src/protocol/drive_v2.c src/protocol/sensor_codec.c src/config/steer_calibration.c src/platform/calibration_flash.c src/platform/drive_jig_boot.c src/platform/amt22.c src/platform/fdcan_fd_bench.c src/platform/clock.c src/platform/gpio.c src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s)
 add_executable(drive_jog_g474.elf ${JOG_SOURCES})
 set_target_properties(drive_jog_g474.elf PROPERTIES OUTPUT_NAME drive_jog_g474 SUFFIX .elf)
 target_include_directories(drive_jog_g474.elf PRIVATE include)
@@ -265,7 +265,7 @@ add_custom_command(TARGET drive_jog_g474.elf POST_BUILD
  COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:drive_jog_g474.elf>)
 
 # Existing 2026-07-31 controller and unchanged shared defaults on FD carrier.
-set(CLOSED_SOURCES src/control/can_fault_policy.c src/drive_closed_main.c src/protocol/drive_ident.c src/control/drive_closed.c src/control/motion_profile.c src/control/unit_controller.c src/config/unit_control_defaults.c src/protocol/drive_v2.c src/protocol/sensor_codec.c src/config/steer_calibration.c src/platform/calibration_flash.c src/platform/drive_jig_boot.c src/platform/amt22.c src/platform/fdcan_fd_bench.c src/platform/clock.c src/platform/gpio.c src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s)
+set(CLOSED_SOURCES src/control/can_fault_policy.c legacy/drive_closed_main.c src/protocol/drive_ident.c src/control/drive_closed.c src/control/motion_profile.c src/control/unit_controller.c src/config/unit_control_defaults.c src/protocol/drive_v2.c src/protocol/sensor_codec.c src/config/steer_calibration.c src/platform/calibration_flash.c src/platform/drive_jig_boot.c src/platform/amt22.c src/platform/fdcan_fd_bench.c src/platform/clock.c src/platform/gpio.c src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s)
 add_executable(drive_closed_g474.elf ${CLOSED_SOURCES})
 set_target_properties(drive_closed_g474.elf PROPERTIES OUTPUT_NAME drive_closed_g474 SUFFIX .elf)
 target_include_directories(drive_closed_g474.elf PRIVATE include)
@@ -400,11 +400,11 @@ add_custom_command(TARGET can_f405.elf POST_BUILD
     COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:can_f405.elf> can_f405.bin
     COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:can_f405.elf>)
 
-add_executable(odom_state_f405.elf src/odom_main.c src/odometry.c src/odom_gyro.c src/odom_quality.c src/protocol/sensor_codec.c src/platform/odom_f405.c src/blink_f405/startup.s)
+add_executable(odom_state_f405.elf legacy/odom_main.c src/odometry.c src/odom_gyro.c src/odom_quality.c src/protocol/sensor_codec.c src/platform/odom_f405.c src/blink_f405/startup.s)
 set_target_properties(odom_state_f405.elf PROPERTIES OUTPUT_NAME odom_state_f405 SUFFIX .elf)
 target_include_directories(odom_state_f405.elf PRIVATE include)
 set(ODOM_BUILD_INPUT "odometry/0.1.0-dev.9;config5;-Os;-flto;${MCU_FLAGS}")
-foreach(ODOM_SOURCE src/odom_main.c src/odometry.c src/odom_gyro.c include/odom_gyro.h src/odom_quality.c include/odom_quality.h src/protocol/sensor_codec.c src/platform/odom_f405.c src/blink_f405/startup.s include/odometry.h include/sensor_codec.h include/platform/odom_f405.h linker/STM32F405RG_BLINK.ld)
+foreach(ODOM_SOURCE legacy/odom_main.c src/odometry.c src/odom_gyro.c include/odom_gyro.h src/odom_quality.c include/odom_quality.h src/protocol/sensor_codec.c src/platform/odom_f405.c src/blink_f405/startup.s include/odometry.h include/sensor_codec.h include/platform/odom_f405.h linker/STM32F405RG_BLINK.ld)
     file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${ODOM_SOURCE}" ODOM_SOURCE_HASH)
     string(APPEND ODOM_BUILD_INPUT ";${ODOM_SOURCE_HASH}")
 endforeach()
@@ -421,11 +421,11 @@ add_custom_command(TARGET odom_state_f405.elf POST_BUILD
     COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:odom_state_f405.elf>)
 
 # RAM capture variant; never overwrites the portable odom release.
-add_executable(odom_swing_f405.elf src/odom_main.c src/swing_logger.c src/odometry.c src/odom_gyro.c src/odom_quality.c src/protocol/sensor_codec.c src/platform/odom_f405.c src/blink_f405/startup.s)
+add_executable(odom_swing_f405.elf legacy/odom_main.c legacy/swing_logger.c src/odometry.c src/odom_gyro.c src/odom_quality.c src/protocol/sensor_codec.c src/platform/odom_f405.c src/blink_f405/startup.s)
 set_target_properties(odom_swing_f405.elf PROPERTIES OUTPUT_NAME odom_swing_f405 SUFFIX .elf)
 target_include_directories(odom_swing_f405.elf PRIVATE include)
 set(SWING_BUILD_INPUT "odom-swing/0.1.0-dev.8;record-v1;config5;-Os;-flto;${MCU_FLAGS}")
-foreach(SWING_SOURCE src/odom_main.c src/swing_logger.c include/swing_logger.h src/odometry.c src/odom_gyro.c include/odom_gyro.h src/odom_quality.c include/odom_quality.h src/protocol/sensor_codec.c src/platform/odom_f405.c src/blink_f405/startup.s include/odometry.h include/sensor_codec.h include/platform/odom_f405.h linker/STM32F405RG_SWING.ld)
+foreach(SWING_SOURCE legacy/odom_main.c legacy/swing_logger.c include/swing_logger.h src/odometry.c src/odom_gyro.c include/odom_gyro.h src/odom_quality.c include/odom_quality.h src/protocol/sensor_codec.c src/platform/odom_f405.c src/blink_f405/startup.s include/odometry.h include/sensor_codec.h include/platform/odom_f405.h linker/STM32F405RG_SWING.ld)
     file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${SWING_SOURCE}" SWING_SOURCE_HASH)
     string(APPEND SWING_BUILD_INPUT ";${SWING_SOURCE_HASH}")
 endforeach()
