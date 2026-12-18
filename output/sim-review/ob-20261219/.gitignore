@@ -1,0 +1,7 @@
+# The editable assembly embeds both CAD variants. Keep the 250 MiB file local.
+/*.blend
+/*.blend[0-9]*
+/frames/
+
+# Copy for the venue PC. The individual movies are tracked below this directory.
+/swerve-screening.zip
