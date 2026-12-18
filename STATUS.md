@@ -1,9 +1,10 @@
 # プロジェクトの現在地
 
-更新 2026-12-18。作業の入口は [AGENTS.md](AGENTS.md)、詳しい資料は [文書索引](docs/PROJECT_DOCUMENT_INDEX.md)。
+更新 2026-12-19。作業の入口は [AGENTS.md](AGENTS.md)、詳しい資料は [文書索引](docs/PROJECT_DOCUMENT_INDEX.md)。
 
 | 分野 | 現状と次の作業 |
 |---|---|
+| OB会デモ | 12/19、[既存ファーム4種を照合](docs/software/OB_DEMO_HANDOFF.md)。停車中のL1でZ・R・グリッパーへ切替予定。ユーザー指定で実装は次回。実機接続・書込み・走行なし。再開前にU3とJ4を無励磁で確認。 |
 | 床球・かごカメラ | 12/16、統合ファーム `5c09dce8` の既知 Z（`20..349 mm`・7 高さ）× ArUco 4 枚（108 コーナー）の同時同定で `ak_camera.py` に Z 連動床高（`H0=158.51 mm`、上限 `518.01 mm`）と傾き補正 `world_slopes()`（`f=1420.66 px`, `cx=1345.26`, `cy=781.34`, `tilt=(-0.313°, +0.851°)`）を追加。330 mm 昇降での床 XY ドリフトを `4.1〜4.8 mm → 0.63〜0.86 mm` へ圧縮（perception テスト 11 件全通過）。次は任意の Z 高さでの実かご上縁検出と R オフセット照合。[記録](PROGRESS.md#2026-12-16-zスイープ既知高さによるak-camera内部外部同時同定) |
 | 上半身・Z試験 | 12/17、モデル同定基盤を実機投入。統合駆動 **`6e8ee084`**（16728 B, CRC32 `9af2ec22`, R CAN2 `TME1` 待ち・追いつき tick 保護・DM3519 `d[0]==2` フィルタ修正）を無通電 CAN 書込みし、空荷 `z-basic` 14 本・`r-basic` 20 本・`posture-z` 24 本・かご把持 `basket` Z 16 本の計 **74 キャプチャ** を収録完了（`--burst 64 --pace-us 1200` で高速回収、安全順ホーミング `Z_max→R_min→Z_min`、サーボ極性 `500 us=閉 / 1600 us=開` を実機確定）。オフライン 3 段階同定（[upper_sysid.py](simulation/isaac_sim/upper_sysid.py)）で **Z 軸は未学習ホールドアウト位置 RMSE `0.57 mm` / 速度 RMSE `3.89 mm/s` で PASS**（R 軸 `6.26 mm` / `44.61 mm/s` は要詳細解析、`upper_actuators.json` は未更新）。[記録](firmware/PROGRESS.md#2026-12-17-上半身zr実機sysid収録74本とz軸057mm同定合格) |
 | 上半身・動力 | 12/16、θ（故障の申告あり）とLEDを外し、R・Zで励磁。R（C610 ID 1）・Z（DM ID 2、返信0x12）ともCANで応答。Zの＋方向は下（手で動かして確認）。電流の遮断は合計20 Aを2回、電圧は1.2 V低下で停止。上側リミット（J504／PC3）は手押し再試験で解放Low・押下Highを確認。先のHigh張り付きの原因は未特定。[再試験](firmware/PROGRESS.md#2026-12-16-z上限スイッチの再確認)上半身は位置監視版 `6621f1d0`。中央V2は給電1回ごとに書込みなしの再起動が必要。[実機記録](firmware/PROGRESS.md#2026-12-16-zのエンコーダー方向手で下へ動かす) |
