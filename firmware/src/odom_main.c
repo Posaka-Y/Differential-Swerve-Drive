@@ -19,7 +19,10 @@ static odom_packet_t packet;
 #define ODOM_BUILD_TAG 0U
 #endif
 #define R(a) (*(volatile uint32_t *)(a))
-#define ODOM_CONFIG_REVISION 5U
+#define ODOM_CONFIG_REVISION 6U
+#define IMU_POLL_US 200U
+#define IMU_WINDOW_US 20000U
+#define GYRO_RAD_PER_LSB ((2000.0f/32768.0f)*(3.14159265358979323846f/180))
 typedef struct{uint8_t block[68];unsigned length,index;uint32_t seq;uint64_t started;uint16_t id;} Stream;
 static Stream streams[7];static Odometry pose;static OdomGyro fusion;
 static int64_t raw_counts[3];static uint64_t last_encoder;
@@ -29,6 +32,7 @@ static unsigned bias_valid;
 static OdomQuality quality_state;
 static uint64_t boot_id,last_imu;
 static int16_t imu[7];
+static int32_t imu_sum[7];static uint32_t imu_count;static uint64_t imu_window_start,imu_time_sum;
 static void publish(unsigned slot,uint8_t kind,unsigned n,uint64_t now,const uint8_t *p){
     Stream *s=&streams[slot];if(s->length)++dropped;
     s->seq++;s->length=sensor_block(s->block,kind,n,boot_id,s->seq,now,ODOM_CONFIG_REVISION,p);s->index=0;s->started=now;
@@ -52,7 +56,7 @@ int main(void){
     odom_init(&pose);odom_quality_init(&quality_state);odom_gyro_init(&fusion);uint16_t previous[3];odom_hw_counts(previous);
     odom_diag[40]=ODOM_CONFIG_REVISION;odom_diag[41]=20000;
     uint64_t previous_time=odom_hw_time(),last_publish=0,last_health=0,last_imu_poll=0,last_raw=0,last_ident=0,lease=0,last_imu_raw=0;
-    uint32_t max_dt=0,rejected=0,last_tx_fail=0;int lease_active=0,imu_valid=0,raw_fast=0;
+    uint32_t max_dt=0,rejected=0,last_tx_fail=0;int lease_active=0,raw_fast=0;
     for(unsigned i=0;i<7;++i)streams[i].id=(uint16_t)(0x304+i*0x10);
     for(;;){
         uint64_t now=odom_hw_time();odom_diag[1]=(uint32_t)(now/1000);
@@ -94,29 +98,37 @@ int main(void){
             R(0x40020418U)=lease_active?1U<<10:1U<<26;
             R(0x40020418U)=(pose.faults||fusion.pose.faults)?1U<<11:1U<<27;
         }
-        if(now>=100000 && now-last_imu_poll>=20000){
+        /* ICM-42688 runs at ODR 1kHz. Poll DATA_RDY often enough to take every
+         * sample: the yaw integral uses each one (0.5ms hold instead of the old
+         * 10ms ZOH lag and 25Hz aliasing), and the 20ms window mean feeds the
+         * bias/quality logic and the published SI IMU. */
+        if(now>=100000 && now-last_imu_poll>=IMU_POLL_US){
             last_imu_poll=now;
-            imu_valid=imu_configured&&odom_hw_imu_read(imu);
-            if(imu_valid){
+            if(imu_configured&&odom_hw_imu_read(imu)){
                 last_imu=now;++imu_seq;
-                for(unsigned i=0;i<7;++i)odom_diag[25+i]=(uint32_t)(int32_t)imu[i];
-                float gz=-imu[6]*(2000.0f/32768.0f)*(3.14159265358979323846f/180);
-                float norm=((float)imu[1]*imu[1]+(float)imu[2]*imu[2]+(float)imu[3]*imu[3])/(2048.0f*2048.0f);
-                odom_quality_step(&quality_state,now,pose.yaw_rad,raw_counts,gz,norm,pose.faults);
+                for(unsigned i=0;i<7;++i){odom_diag[25+i]=(uint32_t)(int32_t)imu[i];imu_sum[i]+=imu[i];}
+                imu_time_sum+=now-imu_window_start;++imu_count;
                 if(imu[6]>=32760||imu[6]<=-32760)fusion.pose.faults|=ODOM_GYRO_INPUT;
-                gyro_bias=quality_state.bias;bias_valid=quality_state.bias_valid;
-                odom_gyro_sample(&fusion,now,gz-gyro_bias,bias_valid);
-                stationary=quality_state.stationary_samples;residual=quality_state.residual;
-                quality=2U|(bias_valid?4U:0U)|(quality_state.inconsistent?8U:0U)|(quality_state.stationary_valid?16U:0U);
-                odom_diag[42]=quality_state.residual_valid;
+                odom_gyro_sample(&fusion,now,-imu[6]*GYRO_RAD_PER_LSB-gyro_bias,bias_valid);
             }
-            if(lease_active && imu_valid){
+        }
+        if(imu_count && now-imu_window_start>=IMU_WINDOW_US){
+            float mean[7];for(unsigned i=0;i<7;++i)mean[i]=(float)imu_sum[i]/imu_count;
+            uint64_t captured=imu_window_start+imu_time_sum/imu_count; /* mean sample time */
+            float gz=-mean[6]*GYRO_RAD_PER_LSB;
+            float norm=(mean[1]*mean[1]+mean[2]*mean[2]+mean[3]*mean[3])/(2048.0f*2048.0f);
+            odom_quality_step(&quality_state,now,pose.yaw_rad,raw_counts,gz,norm,pose.faults);
+            gyro_bias=quality_state.bias;bias_valid=quality_state.bias_valid;
+            stationary=quality_state.stationary_samples;residual=quality_state.residual;
+            quality=2U|(bias_valid?4U:0U)|(quality_state.inconsistent?8U:0U)|(quality_state.stationary_valid?16U:0U);
+            odom_diag[42]=quality_state.residual_valid;
+            if(lease_active){
                 uint8_t p[32];
-                for(unsigned i=0;i<3;++i)sensor_put32(p+i*4,(uint32_t)(int32_t)lroundf(imu[4+i]*(2000.0f/32768.0f)*(3.14159265358979323846f/180)*1000000));
-                for(unsigned i=0;i<3;++i)sensor_put32(p+12+i*4,(uint32_t)(int32_t)lroundf(imu[1+i]*(9.80665f/2048)*1000000));
-                sensor_put16(p+24,(uint16_t)(int16_t)lroundf((25+imu[0]/132.48f)*100));
-                sensor_put16(p+26,1);sensor_put32(p+28,127);publish(1,2,32,last_imu,p);
-                /* Bit-exact registers: default10Hz, optional diagnostic50Hz. */
+                for(unsigned i=0;i<3;++i)sensor_put32(p+i*4,(uint32_t)(int32_t)lroundf(mean[4+i]*GYRO_RAD_PER_LSB*1000000));
+                for(unsigned i=0;i<3;++i)sensor_put32(p+12+i*4,(uint32_t)(int32_t)lroundf(mean[1+i]*(9.80665f/2048)*1000000));
+                sensor_put16(p+24,(uint16_t)(int16_t)lroundf((25+mean[0]/132.48f)*100));
+                sensor_put16(p+26,1);sensor_put32(p+28,127);publish(1,2,32,captured,p);
+                /* Bit-exact registers of the latest sample: default10Hz, optional diagnostic50Hz. */
                 if(now-last_imu_raw>=(raw_fast?20000U:100000U)){
                     last_imu_raw=now;
                     for(unsigned i=0;i<7;++i)sensor_put16(p+i*2,(uint16_t)imu[i]);
@@ -124,7 +136,10 @@ int main(void){
                     sensor_put32(p+20,imu_seq);publish(6,7,24,last_imu,p);
                 }
             }
+            for(unsigned i=0;i<7;++i)imu_sum[i]=0;
+            imu_count=0;imu_time_sum=0;imu_window_start=now;
         }
+        if(!imu_count && now-imu_window_start>=IMU_WINDOW_US)imu_window_start=now;
 #ifdef ODOM_SWING_LOGGER
         swing_poll(now,last_imu,imu_seq,imu,pose.faults|fusion.pose.faults);
 #endif

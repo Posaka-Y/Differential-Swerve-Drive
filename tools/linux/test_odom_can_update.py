@@ -17,6 +17,7 @@ LED_REL = host.ROOT/'firmware/releases/led-can-dev5'
 
 class ClassicPeer:
     mode = 'odom-update'
+    config = 5
     status = dict(port='odom-update',motor_en=0,can_ready=1,estop_n=0,usb_fault_n=1)
     status_at = property(lambda self: host.time.monotonic())
     check = host.OdomBus.check
@@ -62,8 +63,8 @@ class ClassicPeer:
 
     def poll(self):
         if self.running:
-            self.decoder.ident = dict(build=self.tag, schema=2,config=5,who_am_i=0x47,selftest=0)
-            self.decoder.last = {i:((113,0,5),1,1) for i in (0x304,0x314)}
+            self.decoder.ident = dict(build=self.tag, schema=2,config=self.config,who_am_i=0x47,selftest=0)
+            self.decoder.last = {i:((113,0,self.config),1,1) for i in (0x304,0x314)}
         if self.frames: return self.frames.pop(0)
 
 
@@ -130,6 +131,16 @@ class OdomTests(TransportTests, unittest.TestCase):
             updater.install(4,UID,image,tag,lambda *args,**fields:None)
         self.assertEqual(peer.images,[image])
         self.assertEqual(updater.retries,dict(DATA=1,DONE=1))
+        self.assertEqual(updater.boots[4],(113,tag))
+
+    def test_config6_application_is_certified(self):
+        _,image,tag = host.load_release(REL)
+        peer = ClassicPeer(self.lib)
+        peer.tag = f'{tag:08x}'
+        peer.config = 6
+        updater = host.OdomUpdater(peer)
+        with patch('drive_can_update.time.monotonic', side_effect=count(10, .0005).__next__):
+            updater.install(4,UID,image,tag,lambda *args,**fields:None)
         self.assertEqual(updater.boots[4],(113,tag))
 
 

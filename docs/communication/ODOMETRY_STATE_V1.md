@@ -1,3 +1,4 @@
+> **2026-12-18 config6/dev.12候補 (5c594bba, 未書込み):** ジャイロをODR1kHzの全サンプルで読み、サンプルごとに積分する（SPI3 750kHz→3MHz、DATA_RDYを200µs周期で確認）。従来の50Hz瞬時値ZOHによる約10msの方位遅れと25Hz超の振動の折返しを除く。bias/静止判定/輪–gyro残差と0x314/kind2は20ms窓の平均値を使い、capture時刻は窓内サンプル時刻の平均。0x364/kind7は従来どおり最新1サンプルのレジスタ値で、imu_sequenceは1kHzで増える。wire配置・周期・±2000deg/s・故障ラッチは不変。根拠: 12/17実機8の字の50Hzログでgz高周波rmsが静止0.046→走行0.62〜0.75deg/s。
 > **2026-11-18 config5/dev.8 (4d284207):** config4の受理済みbias平均履歴を動作・不良窓をまたいで保持する。未完了静止窓だけ破棄し、次の短い停止で1窓のbiasへ戻さない。最大15窓相当の平均/EMAを維持、native長静止→動作→短停止テストPASS。wire/周期/静止ZARU/故障ラッチはconfig4と同じ。実機書込み・画像読戻し・selftest0確認。
 
 
@@ -13,7 +14,7 @@
 
 > **2026-11-18 config3 candidate:** F405内でgyro yaw＋wheel translationを1kHz計算しCANへ配信。静止bias確定後にローカル原点を開始し、それ以前はpose全値INT32_MIN/validity0。gyroは-gz-biasを因果的ZOHで積分、同じyaw増分をJ4の200mm補正とSE(2)へ使用。輪だけのposeは独立に保持しquality比較に使用。gyro age>50ms、異常wheel/周期、非有限gyroでpose invalidをラッチし、wheelへ自動fallbackしない。回復は再起動/new boot。pose100Hzは最新encoder stepのcapture時刻。nominal未校正のDEGRADEDは維持。元のwheel-only config2は配備済み旧版で、下記歴史記述と区別する。
 >
-> **生値CAN:** 0x344/kind5の3輪累積count50Hzは推定器fault後も読取差分を保存する（サンプリング遅延による16bit半周越えは復元保証せずhealth/quality faultを参照）。0x314/kind2は未補正センサー軸IMU50Hz。0x364/kind7はICM42688の整数値そのもの。payload24byte: temp/ax/ay/az/gx/gy/gz i16@0..12、gyro fullscale u16@14=2000deg/s、accel fullscale u16@16=16g、validity u16@18=127、imu_sequence u32@20。IMU capture時刻/boot/config/連番は共通ヘッダ。OD2 byte3=1で整数10Hz、3で診断50Hz、他の値は拒否。lease500msとmotors無関係のbench購読を維持。rawも融合も保存し、古い値をfreshに見せない。
+> **生値CAN:** 0x344/kind5の3輪累積count50Hzは推定器fault後も読取差分を保存する（サンプリング遅延による16bit半周越えは復元保証せずhealth/quality faultを参照）。0x314/kind2は未補正センサー軸IMU50Hz（config6以降は20ms窓平均）。0x364/kind7はICM42688の整数値そのもの。payload24byte: temp/ax/ay/az/gx/gy/gz i16@0..12、gyro fullscale u16@14=2000deg/s、accel fullscale u16@16=16g、validity u16@18=127、imu_sequence u32@20。IMU capture時刻/boot/config/連番は共通ヘッダ。OD2 byte3=1で整数10Hz、3で診断50Hz、他の値は拒否。lease500msとmotors無関係のbench購読を維持。rawも融合も保存し、古い値をfreshに見せない。
 
 # ODOM推定ファーム初版
 
@@ -31,7 +32,7 @@
 - 横輪の前方200mmによる旋回分を除去し、SE(2)の定ツイスト積分で機体中心のodom座標へ積算。
 - 左右輪の前方193mmは、前後方向の輪の観測式へは現れない。横滑り方向の成分はその輪で測定しない。
 - 初版はwheel odometryのみ。GYRO_USED=0。IMUを搭載しただけで融合済みにしない。
-- 取得/積分目標1kHz、pose100Hz、IMU50Hz、health/raw/quality各10Hz。
+- 取得/積分1kHz（ジャイロはconfig6から全サンプル積分）、pose100Hz、IMU50Hz、health/raw/quality各10Hz。
 - dev.2はHSE8→PLL48MHz、APB1=24MHz、CAN BRP3/8TQ/75%、SPI3=750kHz。dev.1のHSE8MHz動作から処理余裕を増やす。
 - 起動時原点0、frame_epoch=1。実行中の原点リセットコマンドは初版では未実装。
 

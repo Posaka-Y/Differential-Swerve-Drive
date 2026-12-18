@@ -51,7 +51,7 @@ void odom_hw_init(void){
     R(CAN+0x240)=0x6b4U<<21;R(CAN+0x244)=0xffe00006U;
     R(CAN+0x21c)=1;R(CAN+0x200)&=~1U;R(CAN)&=~1U;if(!wait(CAN+4,1,0))fault(4);
     R(GD+24)=1U<<2;pin(GD,2,1,0);pin(GC,10,2,6);pin(GC,11,2,6);pin(GC,12,2,6);
-    R(SPI)=(1U<<9)|(1U<<8)|(1U<<2)|(4U<<3)|(1U<<6); /* APB1 24MHz /32 = 750kHz */
+    R(SPI)=(1U<<9)|(1U<<8)|(1U<<2)|(2U<<3)|(1U<<6); /* APB1 24MHz /8 = 3MHz (ICM-42688 <=24MHz): 1kHz reads cost ~60us/ms */
     R(0xe000edfcU)|=1U<<24;R(0xe0001004U)=0;R(0xe0001000U)|=1;
     odom_diag[0]=0x4f445631U;odom_diag[38]=R(RCC+8);odom_diag[39]=R(CAN+0x1c);
 }

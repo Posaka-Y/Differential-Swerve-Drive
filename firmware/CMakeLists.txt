@@ -403,7 +403,7 @@ add_custom_command(TARGET can_f405.elf POST_BUILD
 add_executable(odom_state_f405.elf src/odom_main.c src/odometry.c src/odom_gyro.c src/odom_quality.c src/protocol/sensor_codec.c src/platform/odom_f405.c src/blink_f405/startup.s)
 set_target_properties(odom_state_f405.elf PROPERTIES OUTPUT_NAME odom_state_f405 SUFFIX .elf)
 target_include_directories(odom_state_f405.elf PRIVATE include)
-set(ODOM_BUILD_INPUT "odometry/0.1.0-dev.9;config5;-Os;-flto;${MCU_FLAGS}")
+set(ODOM_BUILD_INPUT "odometry/0.1.0-dev.12;config6;-Os;-flto;${MCU_FLAGS}")
 foreach(ODOM_SOURCE src/odom_main.c src/odometry.c src/odom_gyro.c include/odom_gyro.h src/odom_quality.c include/odom_quality.h src/protocol/sensor_codec.c src/platform/odom_f405.c src/blink_f405/startup.s include/odometry.h include/sensor_codec.h include/platform/odom_f405.h linker/STM32F405RG_BLINK.ld)
     file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${ODOM_SOURCE}" ODOM_SOURCE_HASH)
     string(APPEND ODOM_BUILD_INPUT ";${ODOM_SOURCE_HASH}")
@@ -424,7 +424,7 @@ add_custom_command(TARGET odom_state_f405.elf POST_BUILD
 add_executable(odom_swing_f405.elf src/odom_main.c src/swing_logger.c src/odometry.c src/odom_gyro.c src/odom_quality.c src/protocol/sensor_codec.c src/platform/odom_f405.c src/blink_f405/startup.s)
 set_target_properties(odom_swing_f405.elf PROPERTIES OUTPUT_NAME odom_swing_f405 SUFFIX .elf)
 target_include_directories(odom_swing_f405.elf PRIVATE include)
-set(SWING_BUILD_INPUT "odom-swing/0.1.0-dev.9;record-v1;config5;-Os;-flto;${MCU_FLAGS}")
+set(SWING_BUILD_INPUT "odom-swing/0.1.0-dev.12;record-v1;config6;-Os;-flto;${MCU_FLAGS}")
 foreach(SWING_SOURCE src/odom_main.c src/swing_logger.c include/swing_logger.h src/odometry.c src/odom_gyro.c include/odom_gyro.h src/odom_quality.c include/odom_quality.h src/protocol/sensor_codec.c src/platform/odom_f405.c src/blink_f405/startup.s include/odometry.h include/sensor_codec.h include/platform/odom_f405.h linker/STM32F405RG_SWING.ld)
     file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${SWING_SOURCE}" SWING_SOURCE_HASH)
     string(APPEND SWING_BUILD_INPUT ";${SWING_SOURCE_HASH}")
@@ -523,7 +523,7 @@ target_compile_options(upper_homing_f405 PRIVATE ${MCU_FLAGS} -Os -Wall -Wextra 
 # CANable manual RC adapter: existing v2 trajectories/COMMIT, separate image.
 set(RC_SOURCES ${CLOSED_SOURCES} src/control/drive_rc.c)
 option(LED_CAN_MAINTENANCE "F303K8 node 6 maintenance" OFF)
-option(ODOM_CAN_MAINTENANCE "F405RG ODOM loader and sector 4 config5 app" OFF)
+option(ODOM_CAN_MAINTENANCE "F405RG ODOM loader and sector 4 config6 app" OFF)
 option(DRIVE_CAN_MAINTENANCE "G474RE loader and RC image at 0x08040000" OFF)
 set(RC_LINKER linker/STM32G474RE_JIG.ld)
 if(DRIVE_CAN_MAINTENANCE)
@@ -618,9 +618,9 @@ if(ODOM_CAN_MAINTENANCE)
         src/protocol/drive_update.c src/protocol/odom_update.c src/platform/odom_update.c)
     set(ODOM_UPDATE_APP src/odom_main.c src/swing_logger.c src/odometry.c
         src/odom_gyro.c src/odom_quality.c src/protocol/sensor_codec.c)
-    set(ODOM_UPDATE_INPUT "odom-swing/0.1.0-dev.10;config5;ODOM-CAN-1;-Os;-flto;${MCU_FLAGS}")
+    set(ODOM_UPDATE_INPUT "odom-swing/0.1.0-dev.12;config6;ODOM-CAN-1;-Os;-flto;${MCU_FLAGS}")
     if(APP_UPDATE_WAVE)
-        string(REPLACE "dev.10;" "dev.11-wave.1;" ODOM_UPDATE_INPUT "${ODOM_UPDATE_INPUT};${WAVE_INPUT}")
+        string(REPLACE "dev.12;" "dev.12-wave.1;" ODOM_UPDATE_INPUT "${ODOM_UPDATE_INPUT};${WAVE_INPUT}")
     endif()
     foreach(input ${ODOM_UPDATE_COMMON} ${ODOM_UPDATE_APP} src/odom_boot_main.c
             include/platform/odom_update.h include/platform/odom_f405.h include/protocol/drive_update.h

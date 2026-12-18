@@ -44,3 +44,9 @@ fw_test(drive_can_test ${FW}/src/protocol/drive_can.c)
 fw_test(led_status_test ${FW}/src/led_f303/led_status.c)
 fw_test(tape_effects_test)
 fw_test(update_wave_test)
+
+# F405 odometry estimator core (same sources as the odom_*_f405 images).
+set(ODOM_CORE ${FW}/src/odometry.c ${FW}/src/odom_gyro.c ${FW}/src/odom_quality.c)
+fw_test(test_odom_gyro ${ODOM_CORE})
+fw_test(test_odom_quality ${FW}/src/odom_quality.c)
+fw_test(test_odom_imu_rate ${ODOM_CORE})

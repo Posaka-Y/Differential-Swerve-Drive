@@ -167,6 +167,10 @@ class ClassicUpdater(Maintenance):
         return packet
 
 
+# config5: 50Hz gyro point samples; config6: every 1kHz gyro sample, 20ms-mean SI IMU.
+ODOM_CONFIGS = (5, 6)
+
+
 class OdomUpdater(ClassicUpdater):
     unit = 4
 
@@ -176,8 +180,8 @@ class OdomUpdater(ClassicUpdater):
         ident = decoder.ident
         if ident and 0x304 in decoder.last and 0x314 in decoder.last:
             generation = decoder.last[0x304][0]
-            if (generation == decoder.last[0x314][0] and generation[2]==5
-                    and ident['schema']==2 and ident['config']==5 and ident['selftest']==0
+            if (generation == decoder.last[0x314][0] and generation[2] in ODOM_CONFIGS
+                    and ident['schema']==2 and ident['config']==generation[2] and ident['selftest']==0
                     and ident['who_am_i']==0x47):
                 self.boots[4] = (generation[0],int(ident['build'],16))
         return packet
