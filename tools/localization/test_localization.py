@@ -260,6 +260,23 @@ class LocalizationTest(unittest.TestCase):
         np.testing.assert_allclose(gradients, [[-1., 0.]] * 3 + [[0., 0.]] * 2)
         self.assertFalse(matcher.is_free(points[2]))
 
+    def test_offset_seed_retains_end_wall(self):
+        loc, course = fixture(filter="fixed_gain")
+        scan = ray_scan(course)
+        # Evaluate the raw match before any filter gain or innovation gate.
+        for axis in range(2):
+            for mm in (-150, -100, -50, 50, 100, 150):
+                for deg in (-5, -3, -1, 0, 1, 3, 5):
+                    with self.subTest(axis=axis, mm=mm, deg=deg):
+                        seed = Pose(mm/1000 if axis == 0 else 0.,
+                                    mm/1000 if axis == 1 else 0., math.radians(deg))
+                        loc.initialize(Odom(0., GENERATION, Pose(0., 0., 0.)), seed)
+                        result = loc.match_scan(scan, 0.)
+                        self.assertEqual(result.reason, "accepted")
+                        d = result.correction
+                        self.assertLess(math.hypot(seed.x+d.x, seed.y+d.y), .020)
+                        self.assertLess(abs(seed.yaw+d.yaw), math.radians(.1))
+
     def test_foreground_does_not_hide_wall_or_supply_missing_support(self):
         row = np.indices((240, 240))[0]
         matcher = GridMatcher(row == 200, row < 200, (-1., -1.), .01)

@@ -186,8 +186,6 @@ class GridMatcher:
         return result, jac_xy
 
     def match(self, points, prediction, mount):
-        from scipy.optimize import least_squares
-
         if len(points) < 24:
             return Match("too_few_returns")
 
@@ -214,8 +212,21 @@ class GridMatcher:
         required = max(24, .60 * len(points))
         tolerance = max(.045, 1.25 * self.resolution)
         consensus = np.abs(self.distances(predicted[keep])[0]) < tolerance
-        if consensus.sum() >= required:
-            points = points[consensus]
+
+        def fit(subset):
+            return self._fit(subset, prediction, mount, bounds, required, tolerance)
+
+        if required <= consensus.sum() < len(points):
+            # A minority end wall can be the only longitudinal constraint.
+            # Override foreground rejection only if every return is explained.
+            complete = fit(points)
+            if complete.correction is not None and complete.inliers == len(points):
+                return complete
+            return fit(points[consensus])
+        return fit(points)
+
+    def _fit(self, points, prediction, mount, bounds, required, tolerance):
+        from scipy.optimize import least_squares
 
         def evaluate(delta):
             offsets = rotate(points, prediction.yaw + delta[2])

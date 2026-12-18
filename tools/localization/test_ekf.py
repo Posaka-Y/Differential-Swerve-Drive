@@ -88,6 +88,14 @@ class EkfTest(unittest.TestCase):
         np.testing.assert_allclose(list(vars(a.map_T_base).values()), list(vars(b.map_T_base).values()))
         np.testing.assert_allclose(a.covariance, b.covariance)
 
+    def test_turn_drift_and_correlated_returns(self):
+        cfg = EkfConfig()
+        prior = cfg.predict(cfg.initial(), ZERO, Pose(0., 0., 1.), 0.)
+        m = Match("accepted", 300, .016, correction=Pose(0., 0., math.radians(1.)))
+        _, _, r, _ = cfg.observation(prior, m)
+        self.assertGreater(r[0, 0], .004**2)
+        self.assertIsNotNone(cfg.update(prior, m))
+
     def test_rms_count_and_noise_floor(self):
         cfg = EkfConfig()
         def variance(count, rms):
