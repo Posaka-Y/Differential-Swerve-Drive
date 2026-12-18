@@ -251,6 +251,33 @@ class LocalizationTest(unittest.TestCase):
         self.assertEqual(state.last_match_stamp, .04)
         self.assertEqual(localizer.match_scan(scan, .19).reason, "old_scan")
 
+    def test_unknown_behind_shell_has_signed_distance_but_is_not_free(self):
+        col = np.indices((40, 80))[1]
+        matcher = GridMatcher(col == 40, col < 40, (0., 0.), .005)
+        points = np.array([[x, .1] for x in (.19, .20, .2125, .27, .41)])
+        distances, gradients = matcher.distances(points)
+        np.testing.assert_allclose(distances, [.01, 0., -.0125, .30, .30], atol=1e-12)
+        np.testing.assert_allclose(gradients, [[-1., 0.]] * 3 + [[0., 0.]] * 2)
+        self.assertFalse(matcher.is_free(points[2]))
+
+    def test_foreground_does_not_hide_wall_or_supply_missing_support(self):
+        row = np.indices((240, 240))[0]
+        matcher = GridMatcher(row == 200, row < 200, (-1., -1.), .01)
+        wall = np.column_stack((np.linspace(-.8, .8, 60), np.ones(60)))
+        foreground = np.column_stack((np.linspace(-.15, .15, 180), np.full(180, .2)))
+        pose = Pose(0., .02, 0.)
+        mount = Pose(0., 0., 0.)
+        result = matcher.match(np.vstack((wall, foreground)), pose, mount)
+        self.assertEqual(result.reason, "accepted_partial")
+        self.assertEqual(result.inliers, 60)
+        self.assertAlmostEqual(result.correction.y, -.02, places=5)
+        sparse = np.vstack((wall[:23], foreground))
+        self.assertEqual(matcher.match(sparse, pose, mount).reason, "low_overlap")
+        # Off-map points still count against the 60% requirement.
+        outside = foreground + (3., 0.)
+        self.assertEqual(matcher.match(np.vstack((wall, outside)), pose, mount).reason,
+                         "low_overlap")
+
     def test_thin_corner_matches_the_two_faces_visible_to_the_scanner(self):
         occupied = np.zeros((240, 240), dtype=bool)
         occupied[160:164, :] = True

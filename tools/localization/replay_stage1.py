@@ -7,11 +7,11 @@ from pathlib import Path
 
 import numpy as np
 
-from .core import GridMatcher, Localizer, Odom, Pose, Scan
+from .core import GridMatcher, Localizer, LossLimits, Odom, Pose, Scan
 
 
-def replay(log, data, matcher, method):
-    loc = Localizer(matcher, Pose(*data["laser"]), filter=method)
+def replay(log, data, matcher, method, limits=LossLimits()):
+    loc = Localizer(matcher, Pose(*data["laser"]), limits, filter=method)
     initial = Pose(*log["initial"])
     dt = log["dt"]
     scans = {round(t/dt): i for i, t in enumerate(data["t"])}
@@ -50,7 +50,12 @@ def replay(log, data, matcher, method):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    directory = parser.parse_args().directory
+    parser.add_argument("--no-lost", action="store_true", help="Replay only: raise LOST limits")
+    args = parser.parse_args()
+    directory = args.directory
+    limits = (LossLimits(lost_m=1e6, lost_rad=1e6, lost_failures=10**6,
+                         lost_sigma_m=1e6, lost_sigma_rad=1e6)
+              if args.no_lost else LossLimits())
     for side in ("red", "blue"):
         log = json.loads((directory / f"{side}.json").read_text())
         with np.load(directory / f"{side}-nominal.npz") as source:
@@ -58,7 +63,8 @@ def main():
         grid = data["grid"]
         matcher = GridMatcher(grid >= 65, grid == 0, data["origin"], float(data["resolution"]))
         for method in ("fixed_gain", "ekf"):
-            print(json.dumps(dict(side=side, filter=method, **replay(log, data, matcher, method))),
+            print(json.dumps(dict(side=side, filter=method, no_lost=args.no_lost,
+                                  **replay(log, data, matcher, method, limits))),
                   flush=True)
 
 

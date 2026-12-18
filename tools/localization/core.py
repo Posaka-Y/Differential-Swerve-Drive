@@ -144,12 +144,19 @@ class GridMatcher:
         self.origin = np.asarray(origin)
         self.resolution = resolution
         self.free = free.copy()
-        self.known = occupied | free
+        # Provisional: allow ~3 sigma of 12 mm range noise behind a mapped face.
+        to_occupied = distance_transform_edt(~occupied) * resolution
+        self.supported = occupied | free | (to_occupied <= .04)
         # Approximate the cell face zero-crossing between occupied and free centers.
         self.field = np.where(
             occupied, .5 - distance_transform_edt(occupied),
-            distance_transform_edt(~occupied) - .5,
+            0.,
         ) * resolution
+        # Unknown timber interiors lie behind the occupied shell. Keep the
+        # gradient continuous across a one-cell shell, including its thickness.
+        self.field[free] = to_occupied[free] - .5 * resolution
+        interior = ~(occupied | free)
+        self.field[interior] = -to_occupied[interior] - .5 * resolution
 
     def is_free(self, xy):
         cell = np.floor((xy - self.origin) / self.resolution)
@@ -158,7 +165,7 @@ class GridMatcher:
         return 0 <= col < width and 0 <= row < height and self.free[int(row), int(col)]
 
     def distances(self, points):
-        # Bilinear lookup at cell centers. Unknown/outside samples carry an outlier penalty.
+        # Bilinear lookup at cell centers. Unsupported/outside samples carry an outlier penalty.
         uv = (points - self.origin) / self.resolution - .5
         height, width = self.field.shape
         inside = ((uv[:, 0] >= 0) & (uv[:, 0] < width - 1)
@@ -166,7 +173,7 @@ class GridMatcher:
         neighbors = np.flatnonzero(inside)
         col, row = np.floor(uv[neighbors]).astype(int).T
         cell = np.floor(uv[neighbors] + .5).astype(int)
-        known = self.known[cell[:, 1], cell[:, 0]]
+        known = self.supported[cell[:, 1], cell[:, 0]]
         neighbors, col, row = neighbors[known], col[known], row[known]
         x, y = (uv[neighbors] - np.column_stack((col, row))).T
         a, b = self.field[row, col], self.field[row, col + 1]
@@ -184,13 +191,38 @@ class GridMatcher:
         if len(points) < 24:
             return Match("too_few_returns")
 
+        bounds = np.array([.22, .22, math.radians(10)])
+        # A return deep in known free space cannot reach any surface even
+        # under the largest allowed translation and rotation. Exclude these
+        # occluders before fitting and freeze the overlap denominator.
+        predicted = rotate(points, prediction.yaw) + (prediction.x, prediction.y)
+        cells = np.floor((predicted - self.origin) / self.resolution).astype(int)
+        height, width = self.free.shape
+        col, row = cells.T
+        inside = np.flatnonzero((col >= 0) & (col < width) & (row >= 0) & (row < height))
+        free = inside[self.free[row[inside], col[inside]]]
+        reach = bounds[0] + 2 * np.sin(bounds[2] / 2) * np.linalg.norm(points[free], axis=1)
+        keep = np.ones(len(points), dtype=bool)
+        keep[free] = self.field[row[free], col[free]] <= reach + self.resolution
+        points = points[keep]
+        if len(points) < 24:
+            return Match("low_overlap")
+
+        # When tracking already has consensus, fit only that support so
+        # clustered foreground returns cannot pull the solution. Keep the
+        # original overlap requirement, including for the reduced wall fit.
+        required = max(24, .60 * len(points))
+        tolerance = max(.045, 1.25 * self.resolution)
+        consensus = np.abs(self.distances(predicted[keep])[0]) < tolerance
+        if consensus.sum() >= required:
+            points = points[consensus]
+
         def evaluate(delta):
             offsets = rotate(points, prediction.yaw + delta[2])
             distances, jac_xy = self.distances(offsets + (prediction.x, prediction.y) + delta[:2])
             jac_yaw = -offsets[:, 1] * jac_xy[:, 0] + offsets[:, 0] * jac_xy[:, 1]
             return distances, np.column_stack((jac_xy, jac_yaw))
 
-        bounds = np.array([.22, .22, math.radians(10)])
         def refine(seed):
             return least_squares(
                 lambda delta: evaluate(delta)[0], seed, jac=lambda delta: evaluate(delta)[1],
@@ -218,9 +250,9 @@ class GridMatcher:
                 if other.success and surface_error(other.x) < first_error:
                     fit = other
         residuals, jac = evaluate(fit.x)
-        inliers = np.abs(residuals) < max(.045, 1.25 * self.resolution)
+        inliers = np.abs(residuals) < tolerance
         count = int(inliers.sum())
-        if count < max(24, .60 * len(points)):
+        if count < required:
             return Match("low_overlap", count)
         rms = float(np.sqrt(np.mean(residuals[inliers] ** 2)))
         singular = np.linalg.svd(jac[inliers], compute_uv=False)
@@ -244,9 +276,9 @@ class GridMatcher:
             )
             delta = basis @ fit.x
             residuals, jac = evaluate(delta)
-            inliers = np.abs(residuals) < max(.045, 1.25 * self.resolution)
+            inliers = np.abs(residuals) < tolerance
             count = int(inliers.sum())
-            if count < max(24, .60 * len(points)):
+            if count < required:
                 return Match("low_overlap", count)
             rms = float(np.sqrt(np.mean(residuals[inliers] ** 2)))
             strength = np.linalg.svd(jac[inliers] @ basis, compute_uv=False)
