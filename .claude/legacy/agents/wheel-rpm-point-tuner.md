@@ -1,3 +1,4 @@
+> V3以前・使用禁止。NUCLEO単体ベンチ用で、旧制御・書込み手順はV3正本に適合しない。
 ---
 name: wheel-rpm-point-tuner
 description: 指定された単一wheel RPMだけを短時間で評価・調整する実機エージェント。

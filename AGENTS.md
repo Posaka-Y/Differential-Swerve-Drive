@@ -6,6 +6,7 @@
 
 | 作業 | 最初に引く資料 |
 |---|---|
+| V3試験 | ログ解析は [run-log-review](.claude/skills/run-log-review/SKILL.md)、点検は [v3-preflight](.claude/skills/v3-preflight/SKILL.md)、制御調整は [sil-tuning](.claude/skills/sil-tuning/SKILL.md) |
 | 新アーキテクチャV3・正本4ファーム・ROS 2ハイブリッド | [中央・ホスト境界契約書 v3](docs/communication/CENTRAL_HOST_BOUNDARY_V3.md)、[正本ファーム](firmware/canonical/README.md)、[ROS 2層](ros2_ws/README.md)、[単一正本定数](config/robot_constants.json) |
 | 実機操作・RC・停止／再接続・制御・Sim-to-Real | [運転・通信ライフサイクル](docs/communication/OPERATION_AND_SIM_CONTRACT.md) の該当節 |
 | 通信・制御・センサー・Sim-to-Real | [データ仕様v2](docs/communication/DATA_MODEL_V2.md) と [wire台帳](docs/communication/schemas/protocol-v2.json) の対象データ |
