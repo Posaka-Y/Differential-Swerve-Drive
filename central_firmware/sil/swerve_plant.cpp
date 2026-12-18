@@ -22,13 +22,21 @@ double advance(double &current, double command, double speed, Load load)
 }
 }  // namespace
 
-Plant::Plant(double start_angle)
+Plant::Plant(double start_angle, WheelFF mode) : ff(mode)
 {
-    for (auto &module : modules) drive_rc_configure(&module.unit);
+    for (auto &module : modules) {
+        drive_rc_configure(&module.unit);
+        auto &cfg = module.unit.controller.config;
+        if (ff != WheelFF::Legacy) {
+            // Central owns both ramps. Preserve current and motor envelopes.
+            cfg.wheel_accel_rpm_per_s = cfg.steer_accel_rpm_per_s = 1e9f;
+            if (ff == WheelFF::Off) cfg.drive_accel_ff_current_per_mode_rpm_per_s = 0;
+        }
+    }
     for (auto &wheel : wheels) wheel.angle_deg = start_angle;
 }
 
-void Plant::step(int i, Wheel target, double rate_dps, double accel_dps2)
+void Plant::step(int i, Wheel target, double rate_dps, double accel_dps2, int32_t wheel_accel_rpm_milli_s)
 {
     auto &m = modules[i];
     auto &wheel = wheels[i];
@@ -43,6 +51,11 @@ void Plant::step(int i, Wheel target, double rate_dps, double accel_dps2)
     unit_controller_set_target(&c, target.rpm, target.angle_deg);
     unit_controller_set_steer_rate_ff_rpm(&c, rate_dps / 6);
     unit_controller_set_steer_accel_ff_rpm_per_s(&c, accel_dps2 / 6);
+    if (ff == WheelFF::Analytic) {
+        // Feed the pinned PI's difference input so its existing FF gain and
+        // common saturation operate on the wire slope exactly once.
+        c.drive_mode_target_previous = (target.rpm - dt*wheel_accel_rpm_milli_s/1000)/config.drive_ratio;
+    }
     auto &out = m.unit.output;
     unit_controller_update(&c, &measured, dt, &out);
 
@@ -70,8 +83,13 @@ void integrate(Pose &pose, const Wheels &wheels)
         moment += g.x_m * y - g.y_m * x;
         radius2 += g.x_m * g.x_m + g.y_m * g.y_m;
     }
-    const double half = dt * moment / radius2 / 2;
-    const double scale = dt / 3 * (half == 0 ? 1 : std::sin(half) / half);
+    integrate(pose, vx/3, vy/3, moment/radius2);
+}
+
+void integrate(Pose &pose, double vx, double vy, double omega)
+{
+    const double half = dt * omega / 2;
+    const double scale = dt * (half == 0 ? 1 : std::sin(half) / half);
     const double c = std::cos(pose.yaw + half), s = std::sin(pose.yaw + half);
     pose.x += scale * (c * vx - s * vy);
     pose.y += scale * (s * vx + c * vy);

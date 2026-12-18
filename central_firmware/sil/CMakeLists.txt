@@ -26,11 +26,11 @@ export_core(7a0542097a6c1a9df0c2d1ec5524920e9a891a4d
 set(rc "${CMAKE_CURRENT_BINARY_DIR}/central_firmware")
 set(unit "${CMAKE_CURRENT_BINARY_DIR}/firmware")
 add_executable(swerve_sil benchmark.cpp error_budget.cpp swerve_plant.cpp
-    ../src/control/swerve_coordinator.cpp ../src/control/operation_controller.cpp
     ${rc}/src/control/canable_rc_bridge.cpp ${rc}/src/control/steer_trajectory.cpp
     ${rc}/src/control/yaw_feedback.cpp ${unit}/src/config/unit_control_defaults.c
     ${unit}/src/control/unit_controller.c ${unit}/src/control/drive_closed.c
     ${unit}/src/control/drive_rc.c ${unit}/src/control/motion_profile.c)
+target_link_libraries(swerve_sil PRIVATE differential_swerve_central_core)
 target_include_directories(swerve_sil PRIVATE ${rc}/include ../include ${unit}/include)
 target_compile_features(swerve_sil PRIVATE c_std_11 cxx_std_11)
 target_compile_options(swerve_sil PRIVATE -Wall -Wextra -Wpedantic -Werror)

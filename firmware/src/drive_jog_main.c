@@ -7,6 +7,7 @@
 #include "platform/gpio.h"
 #include "platform/stm32g4xx_min.h"
 #include "control/drive_jog.h"
+#include "control/can_fault_policy.h"
 #include "protocol/drive_v2.h"
 #include "sensor_codec.h"
 #ifndef DRIVE_BUILD_TAG
@@ -18,7 +19,7 @@ static uint64_t boot;
 static uint8_t uid;
 static uint16_t raw, previous_raw;
 static int32_t angle;
-static bool angle_seen, amt_ok, lease, estop;
+static bool angle_seen, amt_ok, lease, estop, bus_fault;
 static uint32_t amt_at, lease_at, host_sequence, state_sequence, diag_sequence;
 static int16_t rpm[2], current[2], issued[2];
 static uint8_t temp[2];
@@ -54,7 +55,7 @@ static drive_jog_inputs_t inputs(uint32_t now) {
     return (drive_jog_inputs_t){
         .link=lease&&now-lease_at<JOG_LEASE_MS&&!estop,
         .sensors=amt_ok&&now-amt_at<10&&angle_seen&&c.calibrated&&!c.crc_error&&fresh(0,now)&&fresh(1,now)&&temp[0]<60&&temp[1]<60,
-        .bus_ok=!(FDCAN1->PSR&0x80)&&!(FDCAN2->PSR&0x80),
+        .bus_ok=!bus_fault&&!(FDCAN1->PSR&0x80)&&!(FDCAN2->PSR&0x80),
         .rpm1=rpm[0],.rpm2=rpm[1],.angle_counts=angle};
 }
 static bool send(uint16_t id,const uint8_t *d,unsigned n) {
@@ -128,16 +129,22 @@ int main(void){
     if(!fdcan_init(FDCAN_BUS_CENTRAL,FDCAN_MODE_NORMAL)||!fdcan_init(FDCAN_BUS_C620,FDCAN_MODE_NORMAL))fault(4);
     if(!watchdog_start())fault(5);
     uint32_t tick=clock_millis(),state_at=0,diag_at=0,info_at=0,last_tick=tick;
-    uint8_t tec[2]={0};bool emit_boot=false;
+    can_fault_policy_t bus[2]={0};bool emit_boot=false;
     for(;;){
         uint32_t now=clock_millis();drive_jog_debug[1]=now;
         /* Feed only as the SysTick clock advances; a stuck clock must reset. */
         if(now!=last_tick){watchdog[0]=0xaaaa;last_tick=now;}
+        bus_fault=false;
         for(unsigned i=0;i<2;++i){
-            fdcan_registers_t *r=i?FDCAN2:FDCAN1;uint8_t next=(uint8_t)r->ECR;
-            if(next>tec[i]||(r->IR&(1U<<3))){abort_output(JOG_BUS);r->IR=1U<<3;}
-            tec[i]=next;
+            fdcan_registers_t *r=i?FDCAN2:FDCAN1;
+            const uint32_t psr=r->PSR;
+            const bool lost=(r->IR&(1U<<3))!=0;
+            bus_fault |= can_fault_step(&bus[i],&can_fault_defaults,now,(uint8_t)r->ECR,
+                              (psr&(1U<<5))!=0,(psr&(1U<<7))!=0,false)||lost;
+            if(lost)r->IR=1U<<3;
+            drive_jog_debug[28+i]=bus[i].transient_tec_events;
         }
+        if(bus_fault&&jog.active)abort_output(JOG_BUS);
         if(lease&&now-lease_at>=JOG_LEASE_MS){lease=false;if(jog.active)abort_output(JOG_LINK);}
         fdcan_frame_t f;
         for(unsigned n=0;n<3&&fdcan_receive(FDCAN_BUS_CENTRAL,&f);++n)receive(&f,now);

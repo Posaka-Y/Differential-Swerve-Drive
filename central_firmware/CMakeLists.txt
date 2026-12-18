@@ -2,6 +2,8 @@ cmake_minimum_required(VERSION 3.16)
 project(differential_swerve_central_core LANGUAGES C CXX)
 
 add_library(differential_swerve_central_core
+    src/control/central_rt_core.cpp
+    src/protocol/host_bin_v3.cpp
     src/control/swerve_coordinator.cpp
     src/control/steer_trajectory.cpp
     src/control/arm_controller.cpp
@@ -45,6 +47,20 @@ add_executable(drive_can_test ../firmware/tests/drive_can_test.c)
 target_link_libraries(drive_can_test PRIVATE drive_can_protocol)
 target_compile_options(drive_can_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME drive_can_test COMMAND drive_can_test)
+
+foreach(test IN ITEMS host_bin_v3_test central_rt_core_test)
+    add_executable(${test} tests/${test}.cpp)
+    target_link_libraries(${test} PRIVATE differential_swerve_central_core)
+    target_compile_options(${test} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME ${test} COMMAND ${test})
+endforeach()
+
+add_executable(can_fault_policy_test ../firmware/tests/can_fault_policy_test.c
+    ../firmware/src/control/can_fault_policy.c)
+target_include_directories(can_fault_policy_test PRIVATE ../firmware/include)
+target_compile_features(can_fault_policy_test PRIVATE c_std_11)
+target_compile_options(can_fault_policy_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME can_fault_policy_test COMMAND can_fault_policy_test)
 
 # The RC bridge and deployed drive core live on separate branches. Use the
 # same immutable sources as the ground trials, without the Isaac runtime.

@@ -1,0 +1,86 @@
+#pragma once
+#include "generated/robot_constants.h"
+#include <stddef.h>
+#include <string.h>
+
+namespace dsd { namespace host {
+constexpr size_t MaxPayload = 240, MaxFrame = 8 + MaxPayload + 2 + 2;
+enum Type : uint8_t {
+    HELLO = 1, TIME_SYNC = 2, MODE_REQ = 0x10, TELEOP_INPUT, TRAJECTORY_CHUNK, UPPER_GOAL,
+    STATE_FAST = 0x80, DRIVE_STATE, IMU_ODOM_RAW, UPPER_STATE, POWER_DIAG
+};
+enum Action : uint8_t { ARM = 1, RUN_TELEOP, RUN_TRAJ, STOP, CLEAR_FAULT };
+enum Button { Connected = 1, R1 = 2, L1 = 4, Options = 8, Circle = 16, Neutral = 32 };
+
+// Wire layout for little-endian G474 and SIL. TIME_SYNC direction by length.
+static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ && sizeof(float) == 4, "wire ABI");
+#pragma pack(push, 1)
+struct Header { uint8_t version, type; uint16_t seq, length, flags; };
+struct Hello {
+    uint8_t role;
+    uint32_t build_id, constants_hash = DSD_ROBOT_CONSTANTS_HASH;
+    uint64_t central_boot_id, control_epoch;
+};
+struct TimeSyncReq { uint64_t host_tx_ns; };
+struct TimeSyncResp { uint64_t host_tx_ns, central_rx_us, central_tx_us; };
+struct ModeReq { uint8_t action; uint32_t req_id; };
+struct TeleopInput { uint32_t sample_seq; uint16_t age_ms, flags; float vx, vy, omega; };
+// Odom frame, SI derivatives at segment start (not divided by factorials).
+struct Segment { uint32_t duration_us; float x, vx, ax, jx, y, vy, ay, jy, yaw, omega, alpha; };
+struct TrajectoryChunk {
+    uint32_t chunk_seq;
+    uint64_t epoch, t0_us;
+    uint8_t segment_count;
+    Segment segments[3];
+    size_t size() const { return offsetof(TrajectoryChunk, segments) + segment_count*sizeof(Segment); }
+};
+struct UpperGoal { float z_mm, r_mm, theta_deg; uint8_t gripper_cmd, homing_req; };
+struct StateFast {
+    uint64_t central_time_us;
+    float x_m, y_m, yaw_rad, vx, vy, omega;
+    uint8_t op_state, op_reason, motor_en;
+    uint16_t degraded_flags;
+    uint32_t applied_chunk_seq;
+};
+struct DriveState {
+    uint64_t time_us;
+    float steer_deg[3], wheel_rpm[3];
+    int16_t currents[6];
+    uint8_t state[3], reason[3], tec[3], rec[3], bus_off_mask;
+};
+struct ImuOdomRaw {
+    uint64_t time_us;
+    float wheel_mps[3], accel[3], gyro[3], residual[3];
+    uint16_t quality;
+};
+struct UpperState { uint64_t time_us; float z_mm, r_mm, theta_deg; uint8_t limits, gripper, guard; };
+struct PowerDiag {
+    uint64_t time_us;
+    float volts[2], amps[2];
+    uint32_t usb_drops, can_drops, builds[6];
+    uint8_t load_percent[6];
+};
+#pragma pack(pop)
+static_assert(sizeof(Header) == 8 && sizeof(TrajectoryChunk) <= MaxPayload, "packet size");
+
+struct Packet {
+    Header header;
+    uint8_t data[MaxPayload];
+    template<class T> bool read(T &value) const {
+        if (header.length != sizeof(T) || sizeof(T) > MaxPayload) return false;
+        memcpy(&value, data, sizeof(T));
+        return true;
+    }
+};
+struct Frame { uint8_t bytes[MaxFrame]; size_t size; };
+uint16_t crc16(const uint8_t *data, size_t size);
+bool encode(Type type, uint16_t seq, const void *payload, size_t length, Frame &out, uint16_t flags = 0);
+class Decoder {
+public:
+    bool push(uint8_t byte, Packet &out);
+    uint32_t drops = 0, bad_crc = 0, oversize = 0;
+private:
+    uint8_t buffer_[MaxFrame-1];
+    size_t used_ = 0;
+};
+} }

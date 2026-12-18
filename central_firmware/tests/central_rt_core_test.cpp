@@ -1,0 +1,184 @@
+#include "control/central_rt_core.h"
+#include <cassert>
+#include <cmath>
+
+using namespace dsd::central;
+using namespace dsd::host;
+using State = OperationState;
+constexpr uint16_t idle = Connected | Neutral | R1;
+
+TrajectoryChunk chunk(uint32_t seq, uint64_t epoch, uint64_t now, float vx)
+{
+    TrajectoryChunk c{};
+    c.chunk_seq = seq;
+    c.epoch = epoch;
+    c.t0_us = now;
+    c.segment_count = 1;
+    c.segments[0].duration_us = 60000;
+    c.segments[0].vx = vx;
+    return c;
+}
+
+struct Rig {
+    CentralRtCore core{42};
+    RtInputs in;
+    Decoder decoder;
+    Frame reply;
+    uint64_t now = 0, epoch = 0;
+    uint16_t seq = 0;
+    Rig() {
+        assert(core.bind_source(7,1));
+        auto &s = in.safety;
+        s.estop_ok = s.drives_ok = s.odometry_ok = s.configuration_ok = s.motors_ready = true;
+        for (auto &w : in.wheels) w = {12,0,true};
+    }
+    bool send(Type type, const void *data, size_t n) {
+        Frame f;
+        Packet p;
+        assert(encode(type,++seq,data,n,f));
+        for (size_t i = 0; i < f.size; ++i)
+            if (decoder.push(f.bytes[i],p)) return core.ingest(p,now,now+10,reply);
+        return false;
+    }
+    void pad(uint16_t flags = idle, float vx = 0) {
+        TeleopInput input{uint32_t(seq+1),0,flags,vx,0,0};
+        assert(send(TELEOP_INPUT,&input,sizeof(input)));
+    }
+    void mode(Action action) {
+        ModeReq req{action,uint32_t(seq+1)};
+        assert(send(MODE_REQ,&req,sizeof(req)));
+        assert(!send(MODE_REQ,&req,sizeof(req)));
+    }
+    const RtOutput &tick(State state) {
+        const auto &o = core.step(now,in);
+        assert(o.op.state == state && o.op.motor_power_enable == (state != State::Off && state != State::Fault));
+        assert(o.state.central_time_us == now && o.state.op_state == uint8_t(state));
+        now += 5000;
+        return o;
+    }
+    void ready() {
+        pad();
+        tick(State::Off);
+        pad(idle|Options);
+        mode(ARM);
+        const auto &o = tick(State::Off);
+        ++epoch;
+        assert(o.op.start_accepted && o.op.prepare_requested && o.op.epoch == epoch);
+        in.safety.prepared_epoch = epoch;
+        tick(State::Starting);
+        tick(State::Starting);
+        pad();
+        assert(tick(State::Ready).allocation.modules[0].steer_unwrapped_deg == 12);
+    }
+    void run() {
+        ready();
+        mode(RUN_TELEOP);
+        tick(State::Ready);
+        pad(Connected|R1,1);
+        assert(std::abs(tick(State::Running).command.vx_mps-.02f)<1e-6f);
+    }
+    void settle() {
+        in.safety.stop_confirmed = true;
+        tick(State::Off);
+        in.safety.stop_confirmed = false;
+    }
+};
+
+void queue_test()
+{
+    TrajectoryChunkQueue q;
+    auto a = chunk(1,1,10000,1);
+    auto &s = a.segments[0];
+    s.ax = 2;
+    s.jx = 6;
+    s.omega = 1;
+    assert(q.push(a,0));
+    auto b = chunk(3,1,40000,2);
+    assert(q.push(b,15000));
+    assert(!q.push(b,15000));
+    b.chunk_seq = 2;
+    assert(!q.push(b,15000));
+    b.chunk_seq = 4;
+    assert(!q.push(b,40001));
+    b.segments[0].vx = NAN;
+    assert(!q.push(b,20000));
+    TrajectoryRef r{};
+    assert(!q.evaluate(9999,r));
+    assert(q.evaluate(20000,r) && r.chunk_seq == 1);
+    assert(std::abs(r.pose.x-.010101f)<1e-7f);
+    assert(std::abs(r.twist.vx_mps-1.0203*std::cos(.01))<1e-6);
+    assert(std::abs(r.derivative.ay_mps2+2.06*std::sin(.01)+r.twist.vx_mps)<1e-6);
+    assert(q.evaluate(39999,r) && r.chunk_seq == 1);
+    assert(q.evaluate(40000,r) && r.chunk_seq == 3 && r.twist.vx_mps == 2);
+    assert(!q.evaluate(100000,r));
+}
+
+int main()
+{
+    queue_test();
+    Rig r;
+    for (int i = 0; i < 10; ++i) {
+        r.run();
+        r.mode(STOP);
+        r.tick(State::Stopping);
+        r.settle();
+    }
+    r.run();
+    assert(r.core.bind_source(7,2));
+    r.pad(idle|Options);
+    r.tick(State::Stopping);
+    r.settle();
+    for (int i = 0; i < 3; ++i) {
+        r.pad(idle|Options);
+        r.mode(ARM);
+        assert(!r.tick(State::Off).op.prepare_requested);
+    }
+    r.pad();
+    r.tick(State::Off);
+    r.pad(Connected|R1|Options,1);
+    r.mode(ARM);
+    assert(!r.tick(State::Off).op.prepare_requested);
+    r.run();
+    r.in.safety.estop_ok = false;
+    r.tick(State::Fault);
+    r.in.safety.estop_ok = true;
+    r.tick(State::Fault);
+    r.mode(CLEAR_FAULT);
+    r.tick(State::Off);
+    r.run();
+    for (int i = 1; i < 30; ++i) r.tick(State::Running);
+    assert(r.tick(State::Stopping).op.reason == OperationReason::InputLost);
+    r.settle();
+    assert(r.core.bind_source(7,3));
+
+    TimeSyncReq req{123};
+    assert(r.send(TIME_SYNC,&req,sizeof(req)));
+    Packet p{};
+    for (size_t i = 0; i < r.reply.size; ++i) r.decoder.push(r.reply.bytes[i],p);
+    TimeSyncResp sync;
+    assert(p.read(sync) && sync.host_tx_ns == 123 && sync.central_rx_us == r.now && sync.central_tx_us == r.now+10);
+    r.ready();
+    auto c = chunk(1,r.epoch-1,r.now,.4f);
+    assert(!r.send(TRAJECTORY_CHUNK,&c,c.size()));
+    ++c.epoch;
+    assert(r.send(TRAJECTORY_CHUNK,&c,c.size()));
+    r.mode(RUN_TRAJ);
+    const auto &o = r.tick(State::Running);
+    Frame state;
+    assert(r.core.emit_state_fast(1,state));
+    for (size_t i = 0; i < state.size; ++i) r.decoder.push(state.bytes[i],p);
+    StateFast fast;
+    assert(p.header.type == STATE_FAST && p.read(fast) && fast.applied_chunk_seq == 1 && fast.motor_en);
+    for (int i = 1; i < 12; ++i) r.tick(State::Running);
+    const float steer = o.allocation.modules[0].steer_unwrapped_deg;
+    r.in.wheels[0].steer_unwrapped_deg = 33;
+    float v = .4f;
+    for (int i = 0; i < 22; ++i) {
+        const auto &stop = r.tick(State::Stopping);
+        assert(stop.command.vx_mps <= v && v-stop.command.vx_mps < .02001f);
+        assert(stop.allocation.modules[0].steer_unwrapped_deg == steer);
+        v = stop.command.vx_mps;
+    }
+    assert(v == 0);
+    r.settle();
+}

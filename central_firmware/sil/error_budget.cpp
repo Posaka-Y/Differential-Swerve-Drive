@@ -17,12 +17,12 @@ double Metric::rms() const { return std::sqrt(squares / count); }
 
 static double mm(Pose a, Pose b) { return 1000 * std::hypot(a.x - b.x, a.y - b.y); }
 
-void Budget::score(Pose ideal, Pose delayed, Pose commanded, Pose actual, Pose estimate,
+void Budget::score(Pose ideal, Pose delayed, Pose expected, Pose commanded, Pose actual, Pose estimate,
                    const Wheels &targets, const Wheels &measured)
 {
     timing.add(mm(ideal, delayed));
     estimation.add(mm(actual, estimate));
-    allocation.add(mm(delayed, commanded));
+    allocation.add(mm(expected, commanded));
     tracking.add(mm(commanded, actual));
     total.add(mm(ideal, actual));
     heading.add(std::remainder(ideal.yaw - actual.yaw, 2 * pi) * deg);
@@ -47,7 +47,7 @@ void Budget::print(std::ostream &out, const char *scenario, const char *controll
         return;
     }
     out << std::fixed << std::setprecision(3) << std::left << std::setw(25) << scenario
-        << std::setw(19) << controller << std::right;
+        << std::setw(22) << controller << std::right;
     for (auto m : {&timing, &estimation, &allocation, &tracking, &total})
         out << std::setw(9) << m->rms() << '/' << std::left << std::setw(8) << m->peak << std::right;
     out << std::setw(8) << heading.rms() << std::setw(8) << steer.rms() << std::setw(8) << wheel.rms() << '\n';

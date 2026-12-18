@@ -1,4 +1,5 @@
 #include "error_budget.h"
+#include "control/central_rt_core.h"
 #include <algorithm>
 #include <cmath>
 #include <complex>
@@ -144,15 +145,146 @@ void allocate(Route route, double t, bool first, const Wheels &wheels, void *bri
     }
 }
 
+enum Controller { Baseline, Direct, Open, Feedback };
+const char *names[] = {"baseline_current", "direct_ff_openloop", "central_v3_openloop", "central_v3_chunk_fb"};
+
+// Fit odom-frame Hermite cubics at 20 ms knots. No future plant samples.
+dsd::host::Segment segment(Route route, double t)
+{
+    constexpr double h = .020;
+    const auto a = sample(route,t), b = sample(route,t+h);
+    auto velocity = [](const Reference &r) {
+        return std::polar(1.,r.pose.yaw)*XY(r.twist.vx_mps,r.twist.vy_mps);
+    };
+    const XY v = velocity(a), w = velocity(b);
+    const XY mean = XY(b.pose.x-a.pose.x,b.pose.y-a.pose.y)/h;
+    const XY acc = (6.*mean-4.*v-2.*w)/h, jerk = 6.*(v+w-2.*mean)/(h*h);
+    return {20000, float(a.pose.x), float(v.real()), float(acc.real()), float(jerk.real()),
+            float(a.pose.y), float(v.imag()), float(acc.imag()), float(jerk.imag()),
+            float(a.pose.yaw), a.twist.omega_rad_per_s,
+            float((b.twist.omega_rad_per_s-a.twist.omega_rad_per_s)/h)};
+}
+
+using namespace dsd::host;
+class Link {
+    CentralRtCore core;
+    Decoder decoder;
+    RtInputs in;
+    uint16_t sequence = 0;
+    uint32_t chunk = 0;
+    bool stopped = false;
+    static constexpr int64_t start = 2000000, hostOrigin = 7000000;
+    int64_t offset = 0;
+    Frame send(Type type, const void *data, size_t n, uint64_t rx)
+    {
+        Frame wire, reply;
+        Packet p;
+        if (!encode(type,++sequence,data,n,wire)) throw std::runtime_error("encode");
+        for (size_t i = 0; i < wire.size; ++i)
+            if (decoder.push(wire.bytes[i],p) && core.ingest(p,rx,rx+25,reply)) return reply;
+        throw std::runtime_error("Central rejected frame");
+    }
+    void mode(Action action, uint64_t now)
+    {
+        ModeReq m{action, uint32_t(sequence+1)};
+        send(MODE_REQ,&m,sizeof(m),now);
+    }
+    void heartbeat(uint64_t now)
+    {
+        TeleopInput pad{uint32_t(sequence+1),0,Connected|R1|Neutral,0,0,0};
+        send(TELEOP_INPUT,&pad,sizeof(pad),now);
+    }
+public:
+    explicit Link(Controller controller)
+        : core(1,controller == Feedback ? CentralFbConfig{12,12,.5f,1} : CentralFbConfig{}) {}
+
+    void prepare(int lag_ms, const Wheels &wheels)
+    {
+        core.bind_source(1,1);
+        synchronize(lag_ms);
+        auto &s = in.safety;
+        s.estop_ok = s.configuration_ok = s.drives_ok = s.odometry_ok = s.motors_ready = true;
+        for (int i = 0; i < 3; ++i) in.wheels[i] = {float(wheels[i].angle_deg),0,true};
+        for (int k = -100; k < -50; k += 5) {
+            const uint64_t now = start+k*1000;
+            heartbeat(now);
+            if (k == -95) mode(ARM,now);
+            s.prepared_epoch = core.step(now,in).op.epoch;
+        }
+    }
+
+    void synchronize(int lag_ms)
+    {
+        // Independent host clock epoch. The lagged exchange has 500 us
+        // path asymmetry, so scheduling retains a measurable offset.
+        const int64_t hostTx = hostOrigin-200000;
+        TimeSyncReq req{uint64_t(hostTx*1000)};
+        const auto reply = send(TIME_SYNC,&req,sizeof(req),start-200000+lag_ms*1000);
+        TimeSyncResp sync{};
+        Decoder host;
+        Packet p;
+        for (size_t i = 0; i < reply.size; ++i)
+            if (host.push(reply.bytes[i],p) && p.read(sync)) {
+                const int64_t hostRx = hostTx+2*lag_ms*1000+25+(lag_ms ? 500 : 0);
+                offset = (int64_t(sync.central_rx_us+sync.central_tx_us)-int64_t(sync.host_tx_ns/1000)-hostRx)/2;
+                return;
+            }
+        throw std::runtime_error("TIME_SYNC response");
+    }
+
+    // 50 Hz planner, 40 ms lead and 60 ms overlapping horizon. Deliver
+    // only at the first control tick after the simulated USB arrival.
+    const RtOutput &step(Scenario scenario, int k, int lag, Pose estimate, const Wheels &wheels)
+    {
+        const uint64_t now = start+k*1000;
+        if (k%20 == 0) heartbeat(now);
+        const int jitter = scenario.lag_ms ? int(chunk%5)-2 : 0;
+        if (!stopped && k >= int(chunk)*20-40+lag+jitter) {
+            const int t = chunk*20;
+            TrajectoryChunk c{};
+            c.chunk_seq = ++chunk;
+            c.epoch = in.safety.prepared_epoch;
+            c.t0_us = hostOrigin+offset+t*1000;
+            c.segment_count = 3;
+            for (int i = 0; i < 3; ++i) c.segments[i] = segment(scenario.route,(t+i*20)*dt);
+            if (c.t0_us >= now) send(TRAJECTORY_CHUNK,&c,c.size(),now);
+        }
+        if (!k) mode(RUN_TRAJ,now);
+        in.pose = {float(estimate.x),float(estimate.y),float(estimate.yaw)};
+        for (int i = 0; i < 3; ++i) in.wheels[i] = {float(wheels[i].angle_deg),float(wheels[i].rpm),true};
+        const auto &rt = core.step(now,in);
+        if (k >= 0 && !rt.op.track_operator) stopped = true;
+        return rt;
+    }
+    // Score the reference actually in the queue, including clock skew and
+    // polynomial error. With no executable chunk the reference stops advancing.
+    Pose scheduled_pose(int k, Pose last) const
+    {
+        TrajectoryRef r;
+        if (!core.reference_at(start+k*1000,r)) return last;
+        return {r.pose.x,r.pose.y,r.pose.yaw};
+    }
+};
+
 struct Injection {
     int latency_ms, jitter_ms;
     double bias_mm, noise_mm;
 };
 
-Budget run(Scenario scenario, bool direct, Injection injection = {})
+Budget run(Scenario scenario, Controller controller, Injection injection = {})
 {
+    const bool direct = controller != Baseline, v3 = controller >= Open;
     CoordinatorState state{};
-    Plant plant(scenario.route == Eight ? 90 : 0);
+    Link link(controller);
+    RtOutput rt{};
+    Pose estimate{}, corrected{}, nominal{};
+    Plant plant(scenario.route == Eight ? 90 : 0, controller == Feedback ? WheelFF::Analytic :
+                v3 ? WheelFF::Off : WheelFF::Legacy);
+    if (v3) {
+        link.prepare(scenario.lag_ms,plant.wheels);
+        for (int k = -50; k < 0; k += 5)
+            link.step(scenario,k,scenario.lag_ms+injection.latency_ms,estimate,plant.wheels);
+    }
     std::unique_ptr<void, decltype(&rc_destroy)> bridge(direct ? nullptr : rc_create(1), rc_destroy);
     Budget result;
     Pose commanded{}, delayed{}, offset{};
@@ -171,14 +303,26 @@ Budget run(Scenario scenario, bool direct, Injection injection = {})
             const double t = (k-lag)*dt;
             // Stitch delayed pose increments across timestamp changes. A
             // jitter step changes the sampled twist, never teleports the robot.
-            if (injection.jitter_ms) {
+            if (injection.jitter_ms && !v3) {
                 const Pose origin = sample(scenario.route, t).pose;
                 offset.yaw = delayed.yaw - origin.yaw;
                 const XY shift = XY(delayed.x, delayed.y) - std::polar(1., offset.yaw)*XY(origin.x, origin.y);
                 offset.x = shift.real();
                 offset.y = shift.imag();
             }
-            allocate(scenario.route, t, k == 0, plant.wheels, bridge.get(), state, frame, wheel_accel);
+            if (v3) {
+                rt = link.step(scenario,k,lag,estimate,plant.wheels);
+                if (!rt.state.applied_chunk_seq && !injection.latency_ms && !injection.jitter_ms)
+                    throw std::runtime_error("missing scheduled chunk");
+                for (int i = 0; i < 3; ++i) {
+                    const auto &m = rt.allocation.modules[i];
+                    frame[4*i] = m.steer_unwrapped_deg;
+                    frame[4*i+1] = m.steer_rate_deg_per_s;
+                    frame[4*i+2] = rt.steer_accel_dps2[i];
+                    frame[4*i+3] = m.wheel_rpm;
+                    wheel_accel[i] = m.wheel_accel_rpm_per_s;
+                }
+            } else allocate(scenario.route, t, k == 0, plant.wheels, bridge.get(), state, frame, wheel_accel);
         }
 
         // Baseline holds rc_targets as in control_bridge.cpp. Direct FF
@@ -191,20 +335,38 @@ Budget run(Scenario scenario, bool direct, Injection injection = {})
             target = {f[0] + h*(f[1] + h*f[2]/2), f[3] + h*wheel_accel[i]};
             const auto before = plant.wheels[i];
             if (!direct) target.rpm *= drive_rc_alignment_scale(target.angle_deg-before.angle_deg);
-            plant.step(i, target, f[1]+h*f[2], f[2]);
+            plant.step(i, target, f[1]+h*f[2], f[2], std::lround(wheel_accel[i]*1000));
             const auto &after = plant.wheels[i];
             actual[i] = {(before.angle_deg+after.angle_deg)/2, (before.rpm+after.rpm)/2};
         }
         integrate(commanded, targets);
         integrate(plant.pose, actual);
-        Pose estimate = plant.pose;
+        estimate = plant.pose;
         estimate.x += (injection.bias_mm + injection.noise_mm*noise())/1000;
         estimate.y += injection.noise_mm*noise()/1000;
         const auto ideal = sample(scenario.route, (k+1)*dt).pose;
-        const auto p = sample(scenario.route, (k+1-lag)*dt).pose;
-        const XY xy = XY(offset.x, offset.y) + std::polar(1., offset.yaw)*XY(p.x, p.y);
-        delayed = {xy.real(), xy.imag(), offset.yaw+p.yaw};
-        result.score(ideal, delayed, commanded, plant.pose, estimate, targets, actual);
+        if (v3) {
+            if (rt.state.applied_chunk_seq) delayed = link.scheduled_pose(k+1, delayed);
+        } else {
+            const auto p = sample(scenario.route, (k+1-lag)*dt).pose;
+            const XY xy = XY(offset.x, offset.y) + std::polar(1., offset.yaw)*XY(p.x, p.y);
+            delayed = {xy.real(), xy.imag(), offset.yaw+p.yaw};
+        }
+        // Remove only the intentional SE(2) correction from allocation
+        // error. Envelope, interpolation and IK errors remain visible.
+        Pose expected = delayed;
+        if (controller == Feedback) {
+            auto advance = [&](Pose &pose, Twist2d v) {
+                const auto &a = rt.derivative;
+                integrate(pose,v.vx_mps+h*a.ax_mps2,v.vy_mps+h*a.ay_mps2,
+                          v.omega_rad_per_s+h*a.alpha_rad_per_s2);
+            };
+            advance(nominal,rt.reference.twist);
+            advance(corrected,rt.command);
+            expected.x += corrected.x-nominal.x;
+            expected.y += corrected.y-nominal.y;
+        }
+        result.score(ideal, delayed, expected, commanded, plant.pose, estimate, targets, actual);
     }
     return result;
 }
@@ -214,16 +376,20 @@ void check(bool ok, const char *message)
     if (!ok) throw std::runtime_error(message);
 }
 
-void verify(Scenario scenario, bool direct, const Budget &b)
+void verify(Scenario scenario, Controller controller, const Budget &b)
 {
     std::ostringstream first, second;
     b.print(first, "", "", true);
-    run(scenario, direct).print(second, "", "", true);
+    run(scenario, controller).print(second, "", "", true);
     check(first.str() == second.str(), "non-deterministic scores");
     check(b.estimation.peak == 0 && b.timing.peak < 21 && b.total.peak < 1000 &&
           b.heading.peak < 30 && b.steer.rms() < 15 && b.wheel.rms() < 150, "SIL sanity bounds");
-    if (direct) check(b.allocation.peak < 0.1, "FF integration drift");
-    check(scenario.lag_ms ? b.timing.peak > 19 : b.timing.peak == 0, "timestamp error");
+    if (controller == Direct) check(b.allocation.peak < 0.1, "FF integration drift");
+    if (controller >= Open) {
+        check(b.timing.rms() < 1 && b.allocation.rms() < 1, "scheduled FF error");
+        if (controller == Feedback && scenario.lag_ms)
+            check(b.total.rms() < 20 && b.heading.rms() < 1.5, "closed-loop tracking");
+    } else check(scenario.lag_ms ? b.timing.peak > 19 : b.timing.peak == 0, "timestamp error");
 }
 }  // namespace
 
@@ -252,24 +418,24 @@ int main(int argc, char **argv) try
         throw std::runtime_error("usage: swerve_sil [--inject EXTRA_MS JITTER_MS X_BIAS_MM NOISE_MM] [--json PATH] | --test");
     }
     std::cout << "Position RMS/max (mm) and axis RMS (deg, deg, rpm)\n"
-                 "scenario                 controller               timing          estimation        allocation"
+                 "scenario                 controller                  timing          estimation        allocation"
                  "        tracking           total         yaw   steer   wheel\n";
     bool first = true;
     for (auto scenario : scenarios) {
         double baseline = 0;
-        for (bool direct : {false, true}) {
-            const auto b = run(scenario, direct, injection);
-            const char *name = direct ? "direct_ff_openloop" : "baseline_current";
+        for (auto controller : {Baseline, Direct, Open, Feedback}) {
+            const auto b = run(scenario, controller, injection);
+            const char *name = names[controller];
             b.print(std::cout, scenario.name, name, false);
             if (json.is_open()) {
                 if (!first) json << ",\n";
                 b.print(json, scenario.name, name, true);
                 first = false;
             }
-            if (!direct) baseline = b.allocation.rms();
+            if (controller == Baseline) baseline = b.allocation.rms();
             if (test) {
-                verify(scenario, direct, b);
-                if (direct && scenario.route == Eight)
+                verify(scenario, controller, b);
+                if (controller == Direct && scenario.route == Eight)
                     check(b.allocation.rms() < baseline, "direct FF must reduce figure-eight distortion");
             }
         }
@@ -279,7 +445,15 @@ int main(int argc, char **argv) try
         json.close();
     }
     if (test) {
-        const auto b = run(scenarios[3], true, {0, 2, 5, 1});
+        Plant off(0,WheelFF::Off), on(0,WheelFF::Analytic);
+        off.step(0,{0,0},0,0,1000000);
+        on.step(0,{0,0},0,0,1000000);
+        const auto &unit = on.modules[0].unit;
+        const float gain = unit.controller.config.drive_accel_ff_current_per_mode_rpm_per_s;
+        check(off.modules[0].unit.output.drive_ff_current == 0 && gain > 0 &&
+              std::abs(unit.output.drive_ff_current - gain*1000/DSD_DRIVE_DRIVE_RATIO) < .001,
+              "wheel acceleration feedforward units");
+        const auto b = run(scenarios[3], Direct, {0, 2, 5, 1});
         check(b.estimation.rms() > 4 && b.estimation.rms() < 6 && b.timing.peak > 19 && b.allocation.peak < 0.1, "injection");
     }
     return 0;

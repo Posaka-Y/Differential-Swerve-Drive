@@ -17,15 +17,19 @@ struct Module {
     double steer_current, drive_current, steer_mode, drive_mode;
 };
 
+enum class WheelFF { Legacy, Off, Analytic };
 struct Plant {
+    WheelFF ff;
     Module modules[3]{};
     Wheels wheels{};
     Pose pose{};
-    explicit Plant(double start_angle);
-    void step(int i, Wheel target, double rate_dps, double accel_dps2);
+    explicit Plant(double start_angle, WheelFF ff = WheelFF::Legacy);
+    void step(int i, Wheel target, double rate_dps, double accel_dps2,
+              int32_t wheel_accel_rpm_milli_s = 0);
 };
 
 // Equal-weight least squares for a ring centered on base_link.
 void integrate(Pose &pose, const Wheels &wheels);
+void integrate(Pose &pose, double vx, double vy, double omega);
 
 }  // namespace sil

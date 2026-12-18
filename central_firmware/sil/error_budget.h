@@ -12,7 +12,7 @@ struct Metric {
 
 struct Budget {
     Metric timing, estimation, allocation, tracking, total, heading, steer, wheel;
-    void score(Pose ideal, Pose delayed, Pose commanded, Pose actual, Pose estimate,
+    void score(Pose ideal, Pose delayed, Pose expected, Pose commanded, Pose actual, Pose estimate,
                const Wheels &targets, const Wheels &measured);
     void print(std::ostream &out, const char *scenario, const char *controller, bool json) const;
 };

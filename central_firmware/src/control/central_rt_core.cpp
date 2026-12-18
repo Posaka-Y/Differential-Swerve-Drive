@@ -1,0 +1,246 @@
+#include "control/central_rt_core.h"
+#include <math.h>
+
+namespace dsd { namespace central {
+using namespace host;
+namespace {
+constexpr float dt = .005f, max_dv = 4*dt, max_dw = 8*dt;
+constexpr float feedback_taper_mps = .2f;
+constexpr uint64_t horizon = DSD_SAFETY_LIMITS_CHUNK_HORIZON_MS_1*1000;
+float limit(float value, float bound) { return fmaxf(-bound, fminf(bound, value)); }
+float scale(float length, float bound) { return length > bound ? bound/length : 1; }
+
+bool valid(const Segment &s)
+{
+    // Reject non-finite values and prevent overflow of the IK products.
+    const float fields[] = {s.x,s.vx,s.ax,s.jx,s.y,s.vy,s.ay,s.jy,s.yaw,s.omega,s.alpha};
+    for (float f : fields) if (!(fabsf(f) < 1e8f)) return false;
+    return s.duration_us != 0;
+}
+
+Twist2d correction(const CentralFbConfig &fb, Pose2d target, Pose2d measured)
+{
+    const float c = cosf(measured.yaw), s = sinf(measured.yaw);
+    const float x = target.x-measured.x, y = target.y-measured.y;
+    const float k = fb.kp_xy * scale(fb.kp_xy*hypotf(x,y), fb.max_corr_v_mps);
+    const float angle = target.yaw-measured.yaw;
+    return {k*(c*x+s*y), k*(c*y-s*x),
+            limit(fb.kp_yaw*atan2f(sinf(angle),cosf(angle)), fb.max_corr_omega_rad_s)};
+}
+
+Twist2d add(Twist2d a, Twist2d b)
+{
+    return {a.vx_mps+b.vx_mps, a.vy_mps+b.vy_mps, a.omega_rad_per_s+b.omega_rad_per_s};
+}
+}
+
+bool TrajectoryChunkQueue::push(const TrajectoryChunk &chunk, uint64_t now)
+{
+    if (chunk.chunk_seq <= latest_ || !chunk.segment_count || chunk.segment_count > 3 ||
+        chunk.t0_us < now || chunk.t0_us-now > horizon) return false;
+    uint64_t span = 0;
+    for (unsigned i = 0; i < chunk.segment_count; ++i) {
+        if (!valid(chunk.segments[i])) return false;
+        span += chunk.segments[i].duration_us;
+    }
+    if (span > horizon || chunk.t0_us > UINT64_MAX-span) return false;
+    unsigned skip = 0, keep = 0;
+    while (skip < count_ && entries_[index(skip)].end <= now) ++skip;
+    while (skip+keep < count_ && entries_[index(skip+keep)].start < chunk.t0_us) ++keep;
+    if (keep+chunk.segment_count > capacity) return false;
+
+    head_ = index(skip);
+    count_ = keep;
+    latest_ = chunk.chunk_seq;
+    uint64_t t = chunk.t0_us;
+    if (keep && entries_[index(keep-1)].end > t) entries_[index(keep-1)].end = t;
+    for (unsigned i = 0; i < chunk.segment_count; ++i) {
+        const auto &s = chunk.segments[i];
+        entries_[index(count_++)] = {t, t+s.duration_us, s, latest_};
+        t += s.duration_us;
+    }
+    return true;
+}
+
+bool TrajectoryChunkQueue::evaluate(uint64_t now, TrajectoryRef &ref) const
+{
+    for (unsigned i = 0; i < count_; ++i) {
+        const auto &e = entries_[index(i)];
+        if (now < e.start || now >= e.end) continue;
+        const auto &p = e.segment;
+        const float t = (now-e.start)*1e-6f;
+        ref.pose = {p.x+t*(p.vx+t*(p.ax/2+t*p.jx/6)), p.y+t*(p.vy+t*(p.ay/2+t*p.jy/6)),
+                    p.yaw+t*(p.omega+t*p.alpha/2)};
+        const float c = cosf(ref.pose.yaw), s = sinf(ref.pose.yaw);
+        const float vx = p.vx+t*(p.ax+t*p.jx/2), vy = p.vy+t*(p.ay+t*p.jy/2);
+        const float ax = p.ax+t*p.jx, ay = p.ay+t*p.jy, w = p.omega+t*p.alpha;
+        ref.twist = {c*vx+s*vy, c*vy-s*vx, w};
+        ref.derivative = {c*ax+s*ay+w*ref.twist.vy_mps, c*ay-s*ax-w*ref.twist.vx_mps, p.alpha};
+        ref.chunk_seq = e.seq;
+        return true;
+    }
+    return false;
+}
+
+CentralRtCore::CentralRtCore(uint64_t boot, CentralFbConfig fb) : controller_(boot), fb_(fb) {}
+
+bool CentralRtCore::bind_source(uint64_t boot, uint64_t token)
+{
+    if (!controller_.bind_source(boot, token)) return false;
+    source_ = boot;
+    token_ = token;
+    input_ = {};
+    mode_ = action_ = request_ = 0;
+    queue_.clear();
+    return true;
+}
+
+bool CentralRtCore::ingest(const Packet &p, uint64_t rx, uint64_t tx, Frame &reply)
+{
+    reply.size = 0;
+    if (p.header.type == TIME_SYNC) {
+        TimeSyncReq req;
+        if (!p.read(req) || tx < rx) return false;
+        const TimeSyncResp resp{req.host_tx_ns, rx, tx};
+        return encode(TIME_SYNC, p.header.seq, &resp, sizeof(resp), reply);
+    }
+    if (!token_) return false;
+    switch (p.header.type) {
+    case TELEOP_INPUT: {
+        TeleopInput sample;
+        if (!p.read(sample) || sample.sample_seq <= input_.sample_seq ||
+            !(fabsf(sample.vx)<1e8f && fabsf(sample.vy)<1e8f && fabsf(sample.omega)<1e8f)) return false;
+        input_ = sample;
+        received_ = rx;
+        if ((sample.flags & Circle) || !(sample.flags & Connected)) action_ = STOP;
+        return true;
+    }
+    case MODE_REQ: {
+        ModeReq req;
+        if (!p.read(req) || req.req_id <= request_ || req.action < ARM || req.action > CLEAR_FAULT)
+            return false;
+        request_ = req.req_id;
+        if (action_ && req.action != STOP) return false;
+        action_ = req.action;
+        return true;
+    }
+    case TRAJECTORY_CHUNK: {
+        TrajectoryChunk chunk{};
+        if (p.header.length < offsetof(TrajectoryChunk, segments) || p.header.length > sizeof(chunk))
+            return false;
+        memcpy(&chunk, p.data, p.header.length);
+        return (out_.op.state == OperationState::Ready || out_.op.state == OperationState::Running)
+            && chunk.epoch == out_.op.epoch && chunk.size() == p.header.length && queue_.push(chunk,rx);
+    }
+    default: return false;
+    }
+}
+
+void CentralRtCore::decelerate()
+{
+    // A single body ramp scales the last allocation, preserving all steer targets.
+    auto &v = out_.command;
+    const float ticks = fmaxf(hypotf(v.vx_mps,v.vy_mps)/max_dv, fabsf(v.omega_rad_per_s)/max_dw);
+    const float k = ticks > 1 ? 1-1/ticks : 0;
+    out_.derivative = {(k-1)*v.vx_mps/dt, (k-1)*v.vy_mps/dt, (k-1)*v.omega_rad_per_s/dt};
+    v = {k*v.vx_mps, k*v.vy_mps, k*v.omega_rad_per_s};
+    for (auto &m : out_.allocation.modules) {
+        m.steer_rate_deg_per_s = 0;
+        m.wheel_accel_rpm_per_s = (k-1)*m.wheel_rpm/dt;
+        m.wheel_rpm *= k;
+        m.held_at_zero_speed = k == 0;
+    }
+}
+
+const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
+{
+    auto &s = in.safety;
+    for (const auto &wheel : in.wheels)
+        if (!wheel.valid || !isfinite(wheel.steer_unwrapped_deg) || !isfinite(wheel.wheel_rpm))
+            s.drives_ok = false;
+    if (!isfinite(in.pose.x) || !isfinite(in.pose.y) || !isfinite(in.pose.yaw)) s.odometry_ok = false;
+    auto &a = s.input;
+    a.source_boot = source_;
+    a.connection_token = token_;
+    a.sequence = input_.sample_seq;
+    const uint64_t age = (now > received_ ? (now - received_) / 1000 : 0) + input_.age_ms;
+    a.age_ms = age > UINT32_MAX ? UINT32_MAX : uint32_t(age);
+    a.connected = input_.flags & Connected;
+    a.options = input_.flags & Options;
+    a.circle = input_.flags & Circle;
+    a.r1 = input_.flags & R1;
+    a.axes_neutral = (input_.flags & Neutral) && !input_.vx && !input_.vy && !input_.omega;
+    s.options_start = false;
+    s.arm_requested = action_ == ARM;
+    s.clear_fault = action_ == CLEAR_FAULT;
+    s.stop_requested = action_ == STOP;
+    const auto previous = out_.op.state;
+    out_.reference = {};
+    const bool active = queue_.evaluate(now, out_.reference);
+    if (previous == OperationState::Ready && !mode_ && a.axes_neutral) {
+        if (action_ == RUN_TELEOP || (action_ == RUN_TRAJ && active && a.r1)) mode_ = action_;
+    }
+    action_ = 0;
+    s.teleop_enabled = mode_ == RUN_TELEOP;
+    s.trajectory_enabled = mode_ == RUN_TRAJ;
+    if (s.trajectory_enabled && (!active || !a.r1 || !a.axes_neutral)) s.stop_requested = true;
+    out_.op = controller_.step(now/1000, s);
+    const auto &op = out_.op;
+    if (!op.output_permitted || op.state == OperationState::Stopping) {
+        mode_ = 0;
+        queue_.clear();
+    }
+    if (!op.track_operator || !s.trajectory_enabled) out_.reference = {};
+    const auto &v = in.twist;
+    out_.state = {now, in.pose.x, in.pose.y, in.pose.yaw, v.vx_mps, v.vy_mps, v.omega_rad_per_s,
+                  uint8_t(op.state), uint8_t(op.reason), uint8_t(op.motor_power_enable),
+                  in.degraded_flags, out_.reference.chunk_seq};
+    for (auto &acc : out_.steer_accel_dps2) acc = 0;
+    if (!op.output_permitted) {
+        ik_ = {};
+        out_.command = {};
+        out_.derivative = {};
+        out_.allocation = {};
+        return out_;
+    }
+    if (!op.track_operator && previous != OperationState::Starting) {
+        decelerate();
+        return out_;
+    }
+
+    TrajectoryRef next{};
+    bool preview = false;
+    if (s.trajectory_enabled) {
+        const auto &r = out_.reference;
+        auto corr = correction(fb_, r.pose, in.pose);
+        // Taper corrections into a planned stop. Otherwise residual pose
+        // noise at zero twist continually reorients the steering axes.
+        const float speed = hypotf(r.twist.vx_mps,r.twist.vy_mps)
+                          + kProjectModuleRadiusM*fabsf(r.twist.omega_rad_per_s);
+        const float gain = fminf(1, speed/feedback_taper_mps);
+        corr = {gain*corr.vx_mps, gain*corr.vy_mps, gain*corr.omega_rad_per_s};
+        out_.command = add(r.twist, corr);
+        out_.derivative = r.derivative;
+        preview = queue_.evaluate(now+5000, next);
+        next.twist = add(next.twist, corr);
+    } else if (op.track_operator) {
+        auto &cmd = out_.command;
+        const float x = input_.vx-cmd.vx_mps, y = input_.vy-cmd.vy_mps;
+        const float k = scale(hypotf(x,y),max_dv), w = limit(input_.omega-cmd.omega_rad_per_s,max_dw);
+        out_.derivative = {k*x/dt, k*y/dt, w/dt};
+        cmd = add(cmd, {k*x,k*y,w});
+    }
+    coordinate_twist(config_, out_.command, out_.derivative, in.wheels, &ik_, &out_.allocation);
+    if (preview) {
+        CoordinatorState copy = ik_;
+        CoordinatorOutput end;
+        coordinate_twist(config_, next.twist, next.derivative, in.wheels, &copy, &end);
+        for (int i = 0; i < kDriveModuleCount; ++i) {
+            const auto &m = out_.allocation.modules[i];
+            if (!m.held_at_zero_speed && !end.modules[i].held_at_zero_speed)
+                out_.steer_accel_dps2[i] = (end.modules[i].steer_rate_deg_per_s-m.steer_rate_deg_per_s)/dt;
+        }
+    }
+    return out_;
+}
+} }

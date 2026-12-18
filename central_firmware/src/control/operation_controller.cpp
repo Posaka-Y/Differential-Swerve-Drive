@@ -67,22 +67,23 @@ OperationOutputs OperationController::step(uint32_t now, const OperationInputs &
         }
         preparing_ = false; options_released_ = false; r1_ready_ = false;
     } else if (state_ == OperationState::Fault) {
-        state_ = OperationState::Off; options_released_ = false;
+        if (in.clear_fault) state_ = OperationState::Off;
+        options_released_ = false;
         new_sample = false; // Recovery observation is not a start event.
     }
 
-    if (!blocked) {
+    if (!blocked && state_ != OperationState::Fault) {
         if (source_changed_) stop(now, OperationReason::SourceChanged);
         if ((!fresh || was_expired) && (energized || preparing_))
             stop(now, OperationReason::InputLost);
-        if (fresh && sample_.circle) stop(now, OperationReason::StopRequested);
+        if (in.stop_requested || (fresh && sample_.circle)) stop(now, OperationReason::StopRequested);
 
         const bool can_start = fresh && sample_.axes_neutral && !sample_.circle &&
             state_ == OperationState::Off && !preparing_;
-        if (new_sample && state_ != OperationState::Stopping) {
-            const bool press = sample_.options && options_released_;
+        if ((new_sample || in.arm_requested) && !in.stop_requested && state_ != OperationState::Stopping) {
+            const bool press = options_released_ && (in.arm_requested || (in.options_start && sample_.options));
             // Consume early/held presses; release only arms while all checks pass.
-            options_released_ = can_start && !sample_.options;
+            options_released_ = can_start && !sample_.options && !in.arm_requested;
             if (press && !sample_.circle) {
                 if (can_start && epoch_ != UINT64_MAX) {
                     ++epoch_; preparing_ = true; start_at_ = now;
@@ -110,7 +111,10 @@ OperationOutputs OperationController::step(uint32_t now, const OperationInputs &
         } else if (state_ == OperationState::Ready || state_ == OperationState::Running) {
             if (!sample_.r1) r1_ready_ = false;
             if (new_sample && sample_.r1 && sample_.axes_neutral) r1_ready_ = true;
-            if (!sample_.r1 || sample_.axes_neutral || !r1_ready_) state_ = OperationState::Ready;
+            if (in.trajectory_enabled && sample_.axes_neutral && sample_.r1 && r1_ready_)
+                state_ = OperationState::Running;
+            else if (!in.teleop_enabled || !sample_.r1 || sample_.axes_neutral || !r1_ready_)
+                state_ = OperationState::Ready;
             else if (new_sample && sequence_ > readiness_sequence_) state_ = OperationState::Running;
         } else if (state_ == OperationState::Stopping) {
             options_released_ = false;

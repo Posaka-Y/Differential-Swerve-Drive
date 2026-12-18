@@ -238,7 +238,7 @@ add_custom_command(TARGET drive_commission_g474.elf POST_BUILD
  COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:drive_commission_g474.elf>)
 
 # Finite one-shot current pulses; isolated from production enable/trajectory.
-set(JOG_SOURCES src/drive_jog_main.c src/control/drive_jog.c src/protocol/drive_v2.c src/protocol/sensor_codec.c src/config/steer_calibration.c src/platform/calibration_flash.c src/platform/drive_jig_boot.c src/platform/amt22.c src/platform/fdcan_fd_bench.c src/platform/clock.c src/platform/gpio.c src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s)
+set(JOG_SOURCES src/control/can_fault_policy.c src/drive_jog_main.c src/control/drive_jog.c src/protocol/drive_v2.c src/protocol/sensor_codec.c src/config/steer_calibration.c src/platform/calibration_flash.c src/platform/drive_jig_boot.c src/platform/amt22.c src/platform/fdcan_fd_bench.c src/platform/clock.c src/platform/gpio.c src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s)
 add_executable(drive_jog_g474.elf ${JOG_SOURCES})
 set_target_properties(drive_jog_g474.elf PROPERTIES OUTPUT_NAME drive_jog_g474 SUFFIX .elf)
 target_include_directories(drive_jog_g474.elf PRIVATE include)
@@ -265,7 +265,7 @@ add_custom_command(TARGET drive_jog_g474.elf POST_BUILD
  COMMAND ${CMAKE_SIZE} $<TARGET_FILE_NAME:drive_jog_g474.elf>)
 
 # Existing 2026-07-31 controller and unchanged shared defaults on FD carrier.
-set(CLOSED_SOURCES src/drive_closed_main.c src/protocol/drive_ident.c src/control/drive_closed.c src/control/motion_profile.c src/control/unit_controller.c src/config/unit_control_defaults.c src/protocol/drive_v2.c src/protocol/sensor_codec.c src/config/steer_calibration.c src/platform/calibration_flash.c src/platform/drive_jig_boot.c src/platform/amt22.c src/platform/fdcan_fd_bench.c src/platform/clock.c src/platform/gpio.c src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s)
+set(CLOSED_SOURCES src/control/can_fault_policy.c src/drive_closed_main.c src/protocol/drive_ident.c src/control/drive_closed.c src/control/motion_profile.c src/control/unit_controller.c src/config/unit_control_defaults.c src/protocol/drive_v2.c src/protocol/sensor_codec.c src/config/steer_calibration.c src/platform/calibration_flash.c src/platform/drive_jig_boot.c src/platform/amt22.c src/platform/fdcan_fd_bench.c src/platform/clock.c src/platform/gpio.c src/platform/system_stm32g4xx.c src/platform/startup_stm32g4xx.s)
 add_executable(drive_closed_g474.elf ${CLOSED_SOURCES})
 set_target_properties(drive_closed_g474.elf PROPERTIES OUTPUT_NAME drive_closed_g474 SUFFIX .elf)
 target_include_directories(drive_closed_g474.elf PRIVATE include)
