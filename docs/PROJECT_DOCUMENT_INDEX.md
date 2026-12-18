@@ -65,6 +65,10 @@ rg -n '再接続|停止' docs/ARCHITECTURE_DECISIONS.md
 
 ## ソフトウェアの正本と関連記録
 
+- [中央リアルタイム制御・ホスト境界仕様 v3](communication/CENTRAL_HOST_BOUNDARY_V3.md): 中央G474リアルタイム主役化、`host-bin/3`境界、正本4ファーム削減基準、mini PC側ROS 2ハイブリッド構成、WP0〜WP5検証ゲート。
+
+- [OB会デモの引き継ぎ](software/OB_DEMO_HANDOFF.md)　既存4版の照合、DualSenseの操作仕様と無励磁での再開点。
+
 - [CAN3複数ノード欠落の原因と修正](communication/CAN3_RETRANSMISSION_FIX_2026-11-05.md): DAR/仲裁再送、独立受信比較、全3枚同時の通信検証と本番運転との差。
 
 - [mini PC–Teensy USB操作通信の実装案](communication/MINIPC_USB_CONTROL_V1.md): DualSenseをmini PCに接続しUSBで操作。役割分担/開始停止/将来の自律走行への共通境界。
