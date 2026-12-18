@@ -22,6 +22,7 @@ static odom_packet_t packet;
 #define ODOM_CONFIG_REVISION 6U
 #define IMU_POLL_US 200U
 #define IMU_WINDOW_US 20000U
+#define IMU_MIN_SAMPLES 15U /* of ~20 at ODR 1kHz: thinner windows skip bias/quality */
 #define GYRO_RAD_PER_LSB ((2000.0f/32768.0f)*(3.14159265358979323846f/180))
 typedef struct{uint8_t block[68];unsigned length,index;uint32_t seq;uint64_t started;uint16_t id;} Stream;
 static Stream streams[7];static Odometry pose;static OdomGyro fusion;
@@ -35,7 +36,8 @@ static int16_t imu[7];
 static int32_t imu_sum[7];static uint32_t imu_count;static uint64_t imu_window_start,imu_time_sum;
 static void publish(unsigned slot,uint8_t kind,unsigned n,uint64_t now,const uint8_t *p){
     Stream *s=&streams[slot];if(s->length)++dropped;
-    s->seq++;s->length=sensor_block(s->block,kind,n,boot_id,s->seq,now,ODOM_CONFIG_REVISION,p);s->index=0;s->started=now;
+    /* now = capture time in the header; the 20ms send deadline starts at queueing. */
+    s->seq++;s->length=sensor_block(s->block,kind,n,boot_id,s->seq,now,ODOM_CONFIG_REVISION,p);s->index=0;s->started=odom_hw_time();
 }
 static void pose_payload(uint8_t *p){
     const Odometry *s=&fusion.pose;unsigned valid=fusion.ready&&!s->faults&&!pose.faults;
@@ -117,8 +119,10 @@ int main(void){
             uint64_t captured=imu_window_start+imu_time_sum/imu_count; /* mean sample time */
             float gz=-mean[6]*GYRO_RAD_PER_LSB;
             float norm=(mean[1]*mean[1]+mean[2]*mean[2]+mean[3]*mean[3])/(2048.0f*2048.0f);
-            odom_quality_step(&quality_state,now,pose.yaw_rad,raw_counts,gz,norm,pose.faults);
-            gyro_bias=quality_state.bias;bias_valid=quality_state.bias_valid;
+            if(imu_count>=IMU_MIN_SAMPLES){
+                odom_quality_step(&quality_state,now,pose.yaw_rad,raw_counts,gz,norm,pose.faults);
+                gyro_bias=quality_state.bias;bias_valid=quality_state.bias_valid;
+            }
             stationary=quality_state.stationary_samples;residual=quality_state.residual;
             quality=2U|(bias_valid?4U:0U)|(quality_state.inconsistent?8U:0U)|(quality_state.stationary_valid?16U:0U);
             odom_diag[42]=quality_state.residual_valid;

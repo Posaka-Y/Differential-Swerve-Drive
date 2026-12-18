@@ -61,7 +61,9 @@ void odom_quality_step(OdomQuality *s,uint64_t now,float yaw,
             }
         }
     }
-    s->gyro_integral+=0.5f*(s->gyro_previous+gyro)*(gap*0.000001f);
+    /* gyro is the mean rate over the elapsed window (config6), so integrate it as a
+     * rectangle over the same interval as the wheel yaw difference. */
+    s->gyro_integral+=gyro*(gap*0.000001f);
     s->last_us=now;s->gyro_previous=gyro;
     uint64_t elapsed=now-s->window_us;
     if(elapsed>=WINDOW_US) {

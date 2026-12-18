@@ -27,7 +27,7 @@ static Result run(unsigned stride, unsigned seed) {
     const double v = 800.0, fine = 1e-5;   /* mm/s, 10us truth integration */
     double x = 0, y = 0, yaw = 0, t = 0, enc[3] = {0}, imu_acc = 0;
     int32_t sent[3] = {0};
-    unsigned imu_index = 0;
+    unsigned imu_index = 0, imu_n = 0;
     uint64_t pending_us = 0; float pending_rate = 0; int pending = 0;
     Result r = {0};
     odom_gyro_sample(&s, 0, (float)rate_at(0), 1);
@@ -40,11 +40,11 @@ static Result run(unsigned stride, unsigned seed) {
             enc[0] += -(200.0 * a) / MM_COUNT;          /* transverse = -d0 */
             enc[1] += -(v * fine + 80.0 * a) / MM_COUNT; /* right = -d1 */
             enc[2] += (v * fine - 80.0 * a) / MM_COUNT;  /* left = d2 */
-            imu_acc += w;
+            imu_acc += w; ++imu_n;
             t += fine;
             if (k == 36) {
                 ++imu_index;
-                float sample = (float)(imu_acc / 100.0); imu_acc = 0;
+                float sample = (float)(imu_acc / imu_n); imu_acc = 0; imu_n = 0;
                 if (imu_index % stride == 0) {
                     /* Detected by the 200us DATA_RDY poll. */
                     pending_us = (uint64_t)llround(t * 1e6) + (stride == 1 ? (uint64_t)(rand() % 200) : 0);
@@ -72,6 +72,7 @@ int main(void) {
            "\"read_50hz\":{\"pos_max_mm\":%.2f,\"pos_end_mm\":%.2f,\"yaw_max_deg\":%.3f,\"yaw_end_deg\":%.3f}}\n",
            fast.pos_max, fast.pos_end, fast.yaw_max, fast.yaw_end,
            slow.pos_max, slow.pos_end, slow.yaw_max, slow.yaw_end);
+    if (fast.pos_max >= 1e9 || slow.pos_max >= 1e9) return 3; /* any estimator fault fails */
     /* 16m path: 1kHz reads must stay within 5mm/0.1deg and beat 50Hz clearly. */
     if (fast.pos_max > 5.0 || fast.yaw_max > 0.1) return 1;
     if (fast.pos_max * 3 > slow.pos_max) return 2;

@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "release_id": "odom-can-dev13",
+  "role": "odometry",
+  "hardware_profile": "odom-f405rg-v2-sector4",
+  "build_id": "50498ecca26e4b558f243e7c870bf6b5f4fd369382964fb195fb055acadbe35a",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "purpose": "bench",
+  "protocol": "J401 ODOM classic update v1",
+  "embedded_build_tag": "50498ecc",
+  "config_version": 6,
+  "firmware_version": "0.1.0-dev.13",
+  "previous_tag": "5c594bba",
+  "previous_app_sha256": "26ddd8061d6162ba4482579fc4b163cf3ddccf36297d19483f3b5d571703a3f7",
+  "previous_app_bytes": 16512,
+  "artifacts": {
+    "artifacts/odom_boot_f405.bin": {
+      "bytes": 4916,
+      "sha256": "209d835ed21190f8a0a52337da5264b3a155a10955dbb4203a5b359738619546"
+    },
+    "artifacts/odom_can_f405.bin": {
+      "bytes": 16536,
+      "sha256": "118284453f248da2526b400bc5b4460be15bc08b129a6ad271e522ae00d5b79b"
+    }
+  },
+  "state": "candidate: not written. Loader is the deployed dev10 loader.",
+  "validation": {
+    "hardware_write": false,
+    "full_flash_verified": false,
+    "motor_power": false,
+    "motion_test": false,
+    "power_cut_test": false,
+    "host_tests": true
+  },
+  "cmake": {
+    "ODOM_CAN_MAINTENANCE": "ON"
+  },
+  "source_commit": "claude/odom-imu-1khz (see git log)",
+  "change": "Gyro read every 1kHz ODR sample (SPI 3MHz, DATA_RDY poll 200us) and integrated per sample; quality/bias and 0x314 SI IMU use the 20ms window mean stamped at mean sample time; 0x364 raw stays latest sample. dev13 (review fixes): CAN 20ms send deadline counts from queueing, not capture time; quality integrates the window-mean gyro as a rectangle over the wheel interval; windows with <15 samples skip bias/quality."
+}
