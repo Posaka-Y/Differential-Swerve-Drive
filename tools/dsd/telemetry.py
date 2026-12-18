@@ -1,0 +1,49 @@
+"""Additional Central diagnostic fields shared by ROS and standalone readers."""
+import math
+import time
+from collections import deque
+
+from tools.link import dsd_link as link
+
+
+class Telemetry:
+    def __init__(self, transport):
+        self.transport = transport
+        self.raw = deque(maxlen=10)
+        self.bus_off = None
+        self.upper = None
+        self.residual = None
+
+    def synchronize(self, sync, tx, central_rx, central_tx, rx):
+        # Compare against the previous estimate before fitting this exchange.
+        if sync.samples:
+            predicted = sync.central_us((tx + rx) // 2)
+            self.residual = abs(predicted - (central_rx + central_tx) / 2)
+        sync.update(tx, central_rx, central_tx, rx)
+
+    def observe(self, kind, us, *v):
+        if kind == link.IMU_ODOM_RAW:
+            self.raw.append((us, v[-1], all(map(math.isfinite, v[:-1]))))
+        elif kind == link.UPPER_STATE:
+            self.upper = v[-1]
+        elif kind == link.DRIVE_STATE:
+            self.bus_off = v[-1]
+
+    def fields(self, us, sync):
+        fields = dict(transport=self.transport)
+        if self.upper is not None:
+            fields["upper_guard_state"] = self.upper
+        if self.bus_off is not None:
+            fields["bus_off"] = self.bus_off
+        if self.residual is not None:
+            _, t, _ = sync.samples[-1]
+            fields["sync_age_ms"] = int((time.monotonic_ns()/1000 - t)/1000)
+            fields["sync_us"] = self.residual
+        if self.raw:
+            fields.update(raw_age_ms=(us-self.raw[-1][0])//1000,
+                          quality=self.raw[-1][1],
+                          raw_finite=int(all(row[2] for row in self.raw)))
+            if len(self.raw) > 1:
+                periods = [b[0]-a[0] for a, b in zip(self.raw, list(self.raw)[1:])]
+                fields.update(min_us=min(periods), max_us=max(periods))
+        return fields

@@ -1,0 +1,118 @@
+import contextlib
+import importlib.util
+import io
+import json
+import subprocess
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from tools.constants.robot_constants import CONSTANTS_HASH
+from tools.dsd.__main__ import main
+from tools.dsd.report import evaluate, render
+from tools.dsd.source import read_link
+
+SIL = Path(__file__).resolve().parents[2] / "central_firmware/build/host/sil/sil_bridge_cli"
+
+
+class Logic(unittest.TestCase):
+    def setUp(self):
+        self.fields = dict(motor_en="0", constants_hash=hex(CONSTANTS_HASH), build_id="23",
+                           drops="0", degraded_flags="0", sync_us="1000", sync_age_ms="100",
+                           raw_age_ms="10", min_us="10000", max_us="20000", quality="5",
+                           raw_finite="1", upper_guard_state=0, transport="serial")
+        new = dict(fresh=True, age_ms=8)
+        self.snap = dict(central=dict(new, boot_id=3, control_epoch=9, op_state=0),
+                         diagnostics=dict(new, status=[dict(name="Central", values=self.fields)]),
+                         wheels=[dict(new, unit_state=36, fault_code=0, steer_rad=0.) for _ in range(3)],
+                         upper=dict(new, limit_flags=1), power=dict(new, can_drops=0))
+
+    def failures(self):
+        report = evaluate(self.snap, "monitor", expected=23)
+        return {c["check"] for c in report["checks"] if c["result"] == "FAIL"}
+
+    def test_bounds(self):
+        self.assertFalse(self.failures())
+        for cmd in ("status", "preflight"):
+            self.assertLessEqual(len(render(evaluate(self.snap, "monitor"), cmd).splitlines()), 20)
+
+    def test_faults(self):
+        self.fields.update(motor_en=1, constants_hash=1, sync_us=1001, max_us=30000, quality=7,
+                           build_id=24, degraded_flags=1)
+        self.snap["wheels"][0].update(steer_rad=None, fault_code=2)
+        self.snap["upper"]["limit_flags"] = 5
+        self.snap["power"]["can_drops"] = 1
+        self.assertEqual(self.failures(), {"motor_en", "constants", "sync", "ODOM/IMU", "ODOM valid",
+                                          "central FW", "state", "steering", "drive", "limits", "CAN drops"})
+
+    def test_expired(self):
+        self.snap["diagnostics"]["age_ms"] = 300
+        self.assertTrue({"streams", "motor_en", "sync"} <= self.failures())
+        with patch("tools.dsd.__main__.acquire", return_value=("monitor", self.snap)), \
+                contextlib.redirect_stdout(io.StringIO()) as buf:
+            self.assertEqual(main(["preflight", "--json"]), 1)
+            self.assertIn("checks", json.loads(buf.getvalue()))
+
+    def test_no_fallback_on_http_error(self):
+        with patch("tools.dsd.source.HTTPConnection") as conn, patch("tools.dsd.source.read_link") as direct:
+            conn.return_value.getresponse.return_value.status = 503
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["status", "--port", "/invalid"]), 1)
+            direct.assert_not_called()
+
+
+@unittest.skipUnless(SIL.exists(), "build host SIL")
+class Integration(unittest.TestCase):
+    def test_standalone(self):
+        with subprocess.Popen([str(SIL)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as p:
+            try:
+                report = evaluate(read_link(p.stdout, p.stdin, "pipe"), "direct")
+                for item in report["checks"]:
+                    if item["check"] == "sync":
+                        self.assertEqual(item["result"], "PASS" if report["nodes"][0]["sync_us"] <= 1000 else "FAIL")
+                    else:
+                        self.assertNotEqual(item["result"], "FAIL", item)
+                self.assertEqual(len(report["nodes"]), 7)
+            finally:
+                p.terminate()
+
+    @unittest.skipUnless(importlib.util.find_spec("rclpy"), "ROS 2 unavailable")
+    def test_monitor(self):
+        import rclpy
+        from rclpy.parameter import Parameter
+        from dsd_ros2.central_bridge_node import CentralBridge
+        from dsd_ros2.monitor_api_node import MonitorApiNode
+        rclpy.init(args=[], domain_id=93)
+        self.addCleanup(rclpy.shutdown)
+        bridge = CentralBridge(parameter_overrides=[Parameter("transport", value="pipe")])
+        self.addCleanup(bridge.destroy_node)
+        monitor = MonitorApiNode(parameter_overrides=[Parameter("port", value=0)])
+        self.addCleanup(monitor.destroy_node)
+        executor = rclpy.executors.SingleThreadedExecutor()
+        executor.add_node(bridge)
+        executor.add_node(monitor)
+        thread = threading.Thread(target=executor.spin)
+        thread.start()
+        self.addCleanup(thread.join, 2)
+        self.addCleanup(executor.shutdown)
+        port = str(monitor.server.server_port)
+        deadline = time.monotonic() + 6
+        while time.monotonic() < deadline:
+            diag = monitor.store.snapshot()["diagnostics"]
+            if len(bridge.sync.samples) >= 3 and any("sync_us" in s["values"] and
+                    int(s["values"]["sync_age_ms"]) < 500 for s in diag.get("status", [])):
+                break
+            time.sleep(.05)
+        for cmd in ("status", "preflight"):
+            with contextlib.redirect_stdout(io.StringIO()) as buf:
+                rc = main([cmd, "--api-port", port])
+            print(buf.getvalue(), end="")
+            failures = [line for line in buf.getvalue().splitlines() if line.startswith("FAIL")]
+            # Wall-clock scheduling can genuinely miss the 1 ms budget.
+            for line in failures:
+                self.assertEqual(line.split()[1], "sync", line)
+                self.assertGreater(float(line.split()[2]), 1000)
+            self.assertEqual(rc, int(bool(failures)), buf.getvalue())
+            self.assertLessEqual(len(buf.getvalue().splitlines()), 20)

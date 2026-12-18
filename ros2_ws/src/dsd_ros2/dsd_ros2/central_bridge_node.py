@@ -17,6 +17,7 @@ from std_msgs.msg import ByteMultiArray, Float32MultiArray, UInt8MultiArray, UIn
 from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
 
 from tools.constants.robot_constants import CONSTANTS_HASH, SAFETY_LIMITS
+from tools.dsd.telemetry import Telemetry
 from tools.link import dsd_link as link
 
 from . import contract_msgs as cm
@@ -58,6 +59,7 @@ class CentralBridge(Node):
         self.create_subscription(Float32MultiArray, "/cmd/upper_goal", self.goal, qos.QOS_CMD_STREAM)
 
         transport = self.declare_parameter("transport", "pipe").value
+        self.telemetry = Telemetry(transport)
         self.stepped = self.declare_parameter("stepped", False).value
         self.child = None
         if transport == "pipe":
@@ -167,13 +169,13 @@ class CentralBridge(Node):
             if p.type == link.TIME_SYNC and len(p.payload) == link.SYNC_RESP.size:
                 if not self.stepped or not self.sync.samples:
                     now = time.monotonic_ns()
-                    self.sync.update(*link.SYNC_RESP.unpack(p.payload), now)
+                    self.telemetry.synchronize(self.sync, *link.SYNC_RESP.unpack(p.payload), now)
                     self.ros_offset = self.get_clock().now().nanoseconds - now
                 barrier = True
             elif p.type in link.LAYOUT and len(p.payload) == link.LAYOUT[p.type].size:
                 values = link.LAYOUT[p.type].unpack(p.payload)
                 if p.type == link.HELLO:
-                    role, _, self.hash, self.boot, self.epoch = values
+                    role, self.build_id, self.hash, self.boot, self.epoch = values
                     self.valid = role == 1 and self.hash == CONSTANTS_HASH and bool(self.boot)
                     if not self.valid:
                         self.get_logger().error("Central identity/constants mismatch")
@@ -182,6 +184,7 @@ class CentralBridge(Node):
         return barrier
 
     def publish_frame(self, kind, us, *v):
+        self.telemetry.observe(kind, us, *v)
         ns = self.sync.host_ns(us) + self.ros_offset
         stamp = Time(nanoseconds=ns).to_msg()
         if kind == link.STATE_FAST:
@@ -194,9 +197,9 @@ class CentralBridge(Node):
             self.odom.publish(m)
             self.tf.sendTransform(transform(stamp, "odom", "base_link", (x, y, 0.0), m.pose.pose.orientation))
             self.state.publish(UInt64MultiArray(data=[us, self.epoch, state, applied, ns, self.boot]))
-            if us >= self.next_diag or getattr(self, "last_state", None) != state:
+            if us >= self.next_diag or getattr(self, "last_state", None) != (state, motor, flags):
                 self.next_diag = us + 100000
-                self.last_state = state
+                self.last_state = (state, motor, flags)
                 status = DiagnosticStatus(
                     name="Central",
                     hardware_id=str(self.boot),
@@ -209,6 +212,8 @@ class CentralBridge(Node):
                     degraded_flags=flags,
                     constants_hash=hex(self.hash),
                     drops=self.decoder.drops,
+                    build_id=self.build_id, boot_id=self.boot, control_epoch=self.epoch,
+                    **self.telemetry.fields(us, self.sync),
                     **self.power,
                 )
                 status.values = [KeyValue(key=k, value=str(value)) for k, value in fields.items()]
