@@ -45,3 +45,10 @@ add_executable(drive_can_test ../firmware/tests/drive_can_test.c)
 target_link_libraries(drive_can_test PRIVATE drive_can_protocol)
 target_compile_options(drive_can_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME drive_can_test COMMAND drive_can_test)
+
+# The RC bridge and deployed drive core live on separate branches. Use the
+# same immutable sources as the ground trials, without the Isaac runtime.
+option(DSD_BUILD_SIL "Build the benchmark using locally available RC and drive revisions" ON)
+if(DSD_BUILD_SIL)
+    add_subdirectory(sil)
+endif()

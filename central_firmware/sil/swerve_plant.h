@@ -1,0 +1,31 @@
+#pragma once
+
+#include "control/swerve_coordinator.h"
+extern "C" {
+#include "control/drive_rc.h"
+}
+
+namespace sil {
+
+constexpr double dt = 0.001, pi = 3.141592653589793, deg = 180 / pi;
+struct Pose { double x, y, yaw; };
+struct Wheel { double angle_deg, rpm; };
+using Wheels = Wheel[dsd::central::kDriveModuleCount];
+
+struct Module {
+    drive_closed_t unit;
+    double steer_current, drive_current, steer_mode, drive_mode;
+};
+
+struct Plant {
+    Module modules[3]{};
+    Wheels wheels{};
+    Pose pose{};
+    explicit Plant(double start_angle);
+    void step(int i, Wheel target, double rate_dps, double accel_dps2);
+};
+
+// Equal-weight least squares for a ring centered on base_link.
+void integrate(Pose &pose, const Wheels &wheels);
+
+}  // namespace sil

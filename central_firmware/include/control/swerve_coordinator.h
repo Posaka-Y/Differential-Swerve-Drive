@@ -1,15 +1,16 @@
 #pragma once
 
 #include <stdint.h>
+#include "generated/robot_constants.h"
 
 namespace dsd {
 namespace central {
 
 enum { kDriveModuleCount = 3 };
 
-const float kProjectModuleRadiusM = 0.250f;
-const float kProjectUnit1PhaseDeg = 150.0f;
-const float kProjectWheelRadiusM = 0.0325f;
+const float kProjectModuleRadiusM = DSD_DRIVE_MODULE_RADIUS_M;
+const float kProjectUnit1PhaseDeg = DSD_DRIVE_UNIT1_PHASE_DEG;
+const float kProjectWheelRadiusM = DSD_DRIVE_WHEEL_RADIUS_M;
 
 struct Twist2d {
     float vx_mps;
