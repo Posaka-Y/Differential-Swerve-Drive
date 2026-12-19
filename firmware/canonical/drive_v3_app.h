@@ -1,5 +1,6 @@
 #pragma once
 #include "control/unit_controller.h"
+#include "control/comm_loss.h"
 #include "control/can_fault_policy.h"
 #include "protocol/drive_v2.h"
 
@@ -20,6 +21,10 @@ typedef struct {
     drive_v2_request_t session;
     drive_v2_trajectory_t staged, active;
     uint32_t prepared_ms, staged_ms, committed_ms, last_ms, samples, errors;
+    loss_watch_t amt, current, motor[2];
+    uint32_t commit_seen, source_us, rejected, missing, timeouts, late_ticks;
+    float angle;
+    bool angle_known, braking, rejoin, local_stop, motor_stale;
     float drive_accel_ff_gain;
     bool prepared, pending, committed, permitted, estop;
     can_fault_policy_t policy[2];

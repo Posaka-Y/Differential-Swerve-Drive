@@ -31,7 +31,7 @@ int main(int argc, char **argv)
         auto &a = board[d.id-1];
         can_init(&a,d.io,d.id,d.session.node_boot);
         a.prepared = a.permitted = a.committed = true;
-        a.last_ms = a.committed_ms = d.last_ms;
+        a.current.good_ms = a.last_ms = a.committed_ms = d.last_ms;
         a.active = d.active;
         can_tick(&a,d.last_ms,{front[d.id-1],0,0,true,true,true,{}});
         assert(a.permitted);

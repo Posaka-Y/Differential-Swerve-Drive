@@ -228,7 +228,7 @@ static void loss(int gap, float rate, bool omit_stage) {
     if(omit_stage) {
         drive_v2_commit_t c{boot,s.epoch,++s.sequence,230000};
         drive_rx(&d,230,V2_COMMIT,&c,sizeof c);
-        assert(!d.permitted && (d.errors & (1<<9)));
+        assert(d.permitted && d.missing==1);
         return;
     }
     for(int age=5;age<=gap && d.permitted;++age) {
@@ -238,7 +238,7 @@ static void loss(int gap, float rate, bool omit_stage) {
     }
     std::printf("CAN age %u rate %.0f error %u\n",d.last_ms-225,rate,d.errors);
     if(!d.permitted) assert(!d.output.motor1_current && !d.output.motor2_current);
-    if(gap>=50 && !rate) assert(d.errors & (1<<10));
+    if(gap>=30 && !rate) assert(d.braking && d.permitted);
     else if(rate*gap*.001f>26) assert(d.errors==1);
     else assert(d.permitted);
 }

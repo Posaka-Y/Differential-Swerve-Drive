@@ -3,6 +3,7 @@
 #include <math.h>
 #include <stddef.h>
 
+static bool drop_current;
 static int16_t motor1, motor2;
 static bool send(void *ctx, uint16_t id, const void *data, uint8_t len)
 {
@@ -12,6 +13,7 @@ static bool send(void *ctx, uint16_t id, const void *data, uint8_t len)
 static bool current(void *ctx, int16_t m1, int16_t m2)
 {
     assert(!ctx);
+    if (drop_current) return false;
     motor1=m1; motor2=m2;
     return true;
 }
@@ -22,6 +24,7 @@ static drive_v2_commit_t commit={1,1,1,0};
 static drive_v2_trajectory_t trajectory={.central_boot=1,.epoch=1,.sequence=1,.duration_us=5000};
 static void apply(unsigned ms)
 {
+    commit.time_us=ms*1000;
     drive_rx(&a,ms,V2_TRAJECTORY+1,&trajectory,48);
     drive_rx(&a,ms,V2_COMMIT,&commit,24);
 }
@@ -57,16 +60,18 @@ int main(void)
     apply(3);
     drive_tick(&a,3,sample);
     assert(fabsf(a.output.wheel_rpm_command-100)<.001f);
-    for (int ms=4;ms<53;ms++) {
+    for (int ms=4;ms<153;ms++) {
         drive_rx(&a,ms,V2_COMMIT,&commit,24);
         drive_tick(&a,ms,sample);
         assert(a.permitted);
+        if (ms==32) assert(fabsf(a.output.wheel_rpm_command-105)<.001f);
+        if (ms==33) assert(a.braking && a.output.wheel_rpm_command<105);
     }
-    assert(a.controller.drive_accel_ff_current==0 && fabsf(a.output.wheel_rpm_command-105)<.001f);
-    drive_tick(&a,53,sample);
+    assert(a.controller.drive_accel_ff_current==0 && !a.output.wheel_rpm_command);
+    drive_tick(&a,153,sample);
     assert(!a.permitted && !motor1 && !motor2 && (a.errors&(1<<10)));
     request.flags=0;
-    drive_rx(&a,54,V2_PREPARE+1,&request,32);
+    drive_rx(&a,154,V2_PREPARE+1,&request,32);
     assert(!a.prepared);
     start();
     sample.bus[1].off=true;
@@ -79,7 +84,43 @@ int main(void)
     start();
     commit.sequence=3;
     drive_rx(&a,2,V2_COMMIT,&commit,24);
-    assert(!a.permitted && (a.errors&(1<<9)));
+    assert(a.permitted && a.missing==1 && a.active.sequence==2);
+    trajectory.sequence=3;
+    apply(3); // late pair
+    assert(a.active.sequence==2 && a.committed_ms==1);
+    trajectory.sequence=commit.sequence=4;
+    trajectory.wheel_rpm_milli=120000;
+    trajectory.steer_mdeg=40000;
+    apply(11);
+    drive_tick(&a,11,sample);
+    assert(a.permitted && a.output.wheel_rpm_command<=2 && a.controller.target.target_steer_deg<=.54f);
+    start();
+    sample.amt_ok=false;
+    sample.rpm1=sample.rpm2=190;
+    drop_current=true;
+    drive_tick(&a,2,sample);
+    assert(a.permitted && a.current.failures==1 && a.amt.failures==1 && fabsf(a.angle-.043636f)<.001f);
+    drop_current=false;
+    sample.amt_ok=true;
+    sample.rpm1=sample.rpm2=0;
+    drive_tick(&a,7,sample);
+    assert(a.permitted && a.late_ticks==1);
+    for (int ms=8;ms<=27;++ms) {
+        sample.amt_ok=false;
+        drive_tick(&a,ms,sample);
+        if (ms==15) assert(a.braking && a.permitted);
+    }
+    assert(!a.permitted);
+    sample.amt_ok=true;
+    start();
+    drop_current=true;
+    for(int ms=2;ms<=21;++ms) drive_tick(&a,ms,sample);
+    assert(!a.permitted && a.timeouts==1);
+    drop_current=false;
+    sample.motors_ok=false;
+    drive_tick(&a,22,sample);
+    assert(!a.errors && a.timeouts==1 && drive_update_idle(&a));
+    sample.motors_ok=true;
     start();
     // Neither a foreign epoch nor a late commit can extend the lease.
     trajectory.sequence=commit.sequence=3;
@@ -87,8 +128,8 @@ int main(void)
     apply(49);
     assert(a.active.sequence==2);
     trajectory.epoch=commit.epoch=1;
-    drive_rx(&a,50,V2_TRAJECTORY+1,&trajectory,48);
-    drive_rx(&a,51,V2_COMMIT,&commit,24);
+    drive_rx(&a,150,V2_TRAJECTORY+1,&trajectory,48);
+    drive_rx(&a,151,V2_COMMIT,&commit,24);
     assert(!a.permitted && !motor1 && !motor2);
     start();
     trajectory.sequence=commit.sequence=3;

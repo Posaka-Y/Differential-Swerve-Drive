@@ -56,7 +56,7 @@ int main(void)
     drive_sample_t m = {.calibrated=cal.calibrated && !cal.crc_error};
     uint16_t previous = cal.zero_position_counts;
     int32_t angle = 0;
-    uint32_t last = clock_millis(), motor[2]={0};
+    uint32_t last = clock_millis();
     bool seen[2]={false};
     for (;;) {
         uint32_t ms = clock_millis();
@@ -66,7 +66,7 @@ int main(void)
             unsigned i=f.id-0x201;
             int16_t rpm=(uint16_t)f.data[2]<<8|f.data[3];
             if (i) m.rpm2=rpm; else m.rpm1=rpm;
-            motor[i]=ms;
+            app.motor[i].good_ms=ms;
             seen[i]=f.data[6]<80;
         }
         if (fdcan_receive(FDCAN_BUS_CENTRAL,&f) && !f.extended && !f.remote &&
@@ -75,7 +75,7 @@ int main(void)
             /* Same CAN ID as PREPARE. Consume every UPD1 packet here, even a rejected BOOT. */
             if (f.id==(uint32_t)UPD1_DRIVE_REQUEST+id && f.dlc==32 && !memcmp(f.data+28,"UPD1",4)) {
                 if (upd1_boot(f.data,DSD_APP_UID) && drive_update_idle(&app) &&
-                    ms-motor[0]>=500 && ms-motor[1]>=500 && !FDCAN2->TXBRP) can_app_reset();
+                    ms-app.motor[0].good_ms>=500 && ms-app.motor[1].good_ms>=500 && !FDCAN2->TXBRP) can_app_reset();
             } else if (!selftest || f.id==V2_ESTOP)
 #endif
                 drive_rx(&app,ms,f.id,f.data,f.dlc);
@@ -90,7 +90,14 @@ int main(void)
             previous=s.position;
             m.steer_deg=angle*(360.f/4096);
         }
-        m.motors_ok=seen[0] && seen[1] && ms-motor[0]<20 && ms-motor[1]<20;
+        m.motors_ok=true;
+        app.motor_stale=false;
+        for (unsigned i=0;i<2;++i) {
+            loss_stage_t stage=loss_stage(LOSS_C620_RX,ms-app.motor[i].good_ms);
+            if (seen[i] && ms-app.motor[i].good_ms==2) ++app.motor[i].failures;
+            app.motor_stale |= stage!=LINK_OK;
+            m.motors_ok &= seen[i] && stage!=LINK_STOP;
+        }
         for (unsigned i=0;i<2;i++) {
             fdcan_registers_t *bus=i ? FDCAN2 : FDCAN1;
             uint32_t psr=bus->PSR;
