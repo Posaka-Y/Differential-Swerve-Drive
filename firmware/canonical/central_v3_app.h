@@ -49,6 +49,7 @@ private:
     bool upper(const can1_upper_goal_t &);
     // LED F303 status master (V2 led-bench/1 protocol, unchanged LED firmware) on CAN1/J401.
     LedSafetyLink led;
+    bool led_was_powered=false, energized_change=false;
     void led_poll(uint64_t us, const RtOutput &rt);
     can1_upper_goal_t sent_upper{};
     template<class T> void emit(host::Type type, uint16_t n, const T &v) {

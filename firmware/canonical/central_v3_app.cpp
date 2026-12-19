@@ -248,9 +248,14 @@ void CentralApp::led_poll(uint64_t us, const RtOutput &rt)
     led.observe(!stop,o.start_accepted,stop);
     led.power_off=!o.motor_power_enable;
     led.automatic=o.state==OperationState::Running && rt.reference.chunk_seq;
+    // A host reconnect while powered off is routine; only one that stopped a powered run warns.
+    if (o.reason!=R::SourceChanged) energized_change=false;
+    else if (led_was_powered) energized_change=true;
+    led_was_powered=o.motor_power_enable;
     const bool abnormal=o.state==OperationState::Off &&
         (o.reason==R::InputLost || o.reason==R::DriveLost || o.reason==R::SensorLost ||
-         o.reason==R::StartTimeout || o.reason==R::StopTimeout || o.reason==R::SourceChanged);
+         o.reason==R::StartTimeout || o.reason==R::StopTimeout ||
+         (o.reason==R::SourceChanged && energized_change));
     led.warning=rt.state.degraded_flags || abnormal;
     LedSafetyLink::Frame f;
     if (led.next(ms,f) && io.can1(f.id,f.data)) led.sent(ms,f);
