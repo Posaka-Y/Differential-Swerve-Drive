@@ -68,7 +68,9 @@ void odom_tick(odom_app_t *a, uint64_t us)
     case 8: send(a,CAN1_ODOM_YAW,&a->yaw); break;
     case 9: send(a,CAN1_IMU_COMPACT,&a->imu); break;
     case 0:
-        if (a->ticks%20==0 && us > a->window) {
+        // Config 8 closes each 10 ms window. A 20 ms sender left no budget for
+        // arbitration and receive jitter at the host's 20 ms inter-arrival limit.
+        if (us > a->window) {
             float k = mm_count*1e6f/(us-a->window);
             can1_payload_t v = {.wheels={
                 can1_sat16(lroundf(a->delta[0]*k*DSD_ODOMETRY_J4_COUNT_SIGN)),

@@ -155,7 +155,12 @@ def run(unit):
     candidate = images.read_image(images.ODOM if unit == 4 else images.DRIVE)
     port = SimPort(unit, central.tag)
     try:
-        for i, (source, target) in enumerate(((previous, candidate), (candidate, previous))):
+        if unit == 4:
+            prior = images.read_image(images.ODOM_50HZ)
+            steps = ((previous, prior), (prior, candidate), (candidate, prior), (prior, previous))
+        else:
+            steps = ((previous, candidate), (candidate, previous))
+        for i, (source, target) in enumerate(steps):
             relay = Relay(port, unit, central.tag, 1000 + i * 2000, clock=port.clock)
             events = []
             relay.open()

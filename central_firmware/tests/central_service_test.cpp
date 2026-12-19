@@ -82,7 +82,7 @@ void normal_samples(CentralApp &app,uint8_t sample,uint32_t drive_version=3) {
         s.validity=1;
         app.can3_rx(now,V2_STATE+i,&s,sizeof s);
     }
-    const uint8_t ident[8]={0xdd,0xcc,0xbb,0xaa,3,7,0x47,0};
+    const uint8_t ident[8]={0xdd,0xcc,0xbb,0xaa,3,UPD1_ODOM_CONFIG,0x47,0};
     const uint8_t boot[8]={9};
     app.can1_rx(now,0x6c4,ident,8);
     app.can1_rx(now,0x6f4,boot,8);

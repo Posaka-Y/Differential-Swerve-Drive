@@ -18,6 +18,7 @@ from .images import (
     LEGACY_DRIVE,
     LEGACY_ODOM,
     ODOM,
+    ODOM_50HZ,
     digest,
     enrollment,
     read_image,
@@ -44,7 +45,9 @@ def reserve(root):
 
 
 def audit(robot):
-    catalog = {name: read_image(name) for name in (CENTRAL, DRIVE, ODOM, LEGACY_DRIVE, LEGACY_ODOM)}
+    catalog = {
+        name: read_image(name) for name in (CENTRAL, DRIVE, ODOM, ODOM_50HZ, LEGACY_DRIVE, LEGACY_ODOM)
+    }
     for child in (DRIVE, ODOM):
         require(
             struct.pack("<I", catalog[child].tag) in catalog[CENTRAL].data,
@@ -68,10 +71,15 @@ def hardware(args, catalog):
     target = catalog[ODOM if unit == 4 else DRIVE]
     old = catalog[LEGACY_ODOM if unit == 4 else LEGACY_DRIVE]
     expected = old if args.expected == old.tag else target
+    if unit == 4 and args.expected == catalog[ODOM_50HZ].tag:
+        expected = catalog[ODOM_50HZ]
     if args.expected is not None:
         require(expected.tag == args.expected, "expected tag not in the target's catalog")
     if args.action in ("restore", "recover-legacy", "restore-faulted-odom"):
         target = old
+    if args.action == "restore-50hz":
+        require(unit == 4 and expected.release == ODOM, "requires current config8 on ID4")
+        target = catalog[ODOM_50HZ]
     if args.action == "identify":
         target = expected  # audit the queried release, never imply an upgrade
     central = catalog[CENTRAL]
@@ -134,6 +142,7 @@ def main(argv=None):
             "recover-v3",
             "recover-legacy",
             "restore-faulted-odom",
+            "restore-50hz",
         ),
     )
     parser.add_argument(

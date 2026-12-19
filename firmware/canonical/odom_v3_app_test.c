@@ -21,7 +21,7 @@ static int tx(uint16_t id, const uint8_t *data)
     unsigned i=id-CAN1_ODOM_XY;
     assert(i<4 && can1_decode(id,data,8,&received[i]));
     ++frames[i];
-    assert(tick==(i==2 ? frames[i]*20 : frames[i]*10-(i==3 ? 1 : 3-i)));
+    assert(tick==(i==2 ? frames[i]*10 : frames[i]*10-(i==3 ? 1 : 3-i)));
     return 1;
 }
 int main(void)
@@ -33,7 +33,7 @@ int main(void)
         if (tick==80) assert(!received[2].wheels.quality);
         if (tick==200) assert(received[2].wheels.quality==(CAN1_VALID|CAN1_BIAS_OK|CAN1_STATIONARY));
     }
-    assert(frames[0]==100 && frames[1]==100 && frames[2]==50 && frames[3]==100);
+    assert(frames[0]==100 && frames[1]==100 && frames[2]==100 && frames[3]==100);
     assert(received[0].xy.x_01mm==1773 && received[1].yaw.yaw_mdeg>430);
     assert(received[2].wheels.j5_vel_mm_s==222 && received[2].wheels.j6_vel_mm_s==222);
     assert(received[3].imu.gz_001dps==-55 && received[3].imu.t_ms_low16==999);

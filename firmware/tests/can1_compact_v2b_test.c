@@ -8,7 +8,7 @@ int main(void)
     const struct { uint16_t id, hz; can1_payload_t payload; uint8_t wire[8]; } cases[] = {
         {CAN1_ODOM_XY,100,{.xy={INT32_MIN,INT32_MAX}},{0,0,0,128,255,255,255,127}},
         {CAN1_ODOM_YAW,100,{.yaw={-2,0xabcd,255,15}},{254,255,255,255,205,171,255,15}},
-        {CAN1_ODOM_WHEELS,50,{.wheels={-1,256,-2,3,4}},{255,255,0,1,254,255,3,4}},
+        {CAN1_ODOM_WHEELS,100,{.wheels={-1,256,-2,3,4}},{255,255,0,1,254,255,3,4}},
         {CAN1_IMU_COMPACT,100,{.imu={INT16_MIN,INT16_MAX,-32768,65535}},{0,128,255,127,0,128,255,255}},
         {CAN1_UPPER_GOAL,50,{.goal={1,2,-1,2,3}},{1,0,2,0,255,255,2,3}},
         {CAN1_UPPER_STATE,50,{.state={-2,3,-1,17,8}},{254,255,3,0,255,255,17,8}}

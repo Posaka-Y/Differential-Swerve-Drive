@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.link import dsd_link as wire
 
-from .images import Image, require
+from .images import ODOM_50HZ, Image, require
 
 REQUEST = struct.Struct("<4sII16s4s")
 REPLY = struct.Struct("<4sI4sII12s")
@@ -35,6 +35,7 @@ class Peer:
         self.unit = unit
         require(not failed_imu or unit == 4, "IMU recovery is only for the odometry board")
         self.failed_imu = failed_imu
+        self.config = None
         self.good_pairs = 0
         self.xy_ok = False
         self.yaw = self.imu = self.last_pair = None
@@ -70,13 +71,17 @@ class Peer:
         elif ident == 0x6C4 and len(data) == 8:
             tag, version, config, who, test = struct.unpack("<IBBBB", data)
             if self.failed_imu:
-                require((version, config, test) == (3, 7, 1), "expected a failed V3 IMU startup")
+                require(
+                    version == 3 and config in (7, 8) and test == 1, "expected a failed V3 IMU startup"
+                )
             else:
                 require(
-                    (version, config) in ((2, 6), (3, 7)) and who == 0x47 and not test,
+                    (version, config) in ((2, 6), (3, 7), (3, 8)) and who == 0x47 and not test,
                     "odometry identity or IMU self-test",
                 )
             require(not self.tag or self.tag == tag, "odometry identity changed")
+            require(self.config is None or self.config == config, "odometry config changed")
+            self.config = config
             self.tag, self.version = tag, version
         elif ident == 0x6F4 and len(data) == 8:
             (boot,) = struct.unpack("<Q", data)
@@ -122,7 +127,8 @@ class Peer:
                 prev = self.last_pair
                 consecutive = (
                     prev
-                    and (seq - prev[0]) % 256 == 2
+                    and self.config in (7, 8)
+                    and (seq - prev[0]) % 256 == (1 if self.config == 8 else 2)
                     and 0 < (stamp - prev[1]) % 65536 <= 30
                     and 0 < (self.imu - prev[2]) % 65536 <= 30
                 )
@@ -281,6 +287,11 @@ class Relay:
                         result.tag == expected.tag and result.version == (2 if expected.legacy else 3),
                         "unexpected application version",
                     )
+                    if self.unit == 4 and not expected.legacy:
+                        require(
+                            peer.config == (7 if expected.release == ODOM_50HZ else 8),
+                            "unexpected odometry config",
+                        )
                     if quiet:
                         if ident != 0x2B0 + self.unit:
                             continue

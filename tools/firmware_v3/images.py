@@ -9,9 +9,10 @@ from pathlib import Path
 from tools.constants.robot_constants import CONSTANTS_HASH
 
 RELEASES = Path(__file__).resolve().parents[2] / "firmware/releases"
-CENTRAL = "central-v3-can-relay-20261219-r2"
+CENTRAL = "central-v3-can-relay-20261219-r3"
 DRIVE = "drive-v3-can-20261219"
-ODOM = "odom-v3-can-20261219"
+ODOM = "odom-v3-can-100hz-20261219"
+ODOM_50HZ = "odom-v3-can-20261219"
 LEGACY_DRIVE = "drive-can-maintenance-dev16"
 LEGACY_ODOM = "odom-can-dev14"
 # Only the application bytes may enter UPD1. Loader files are evidence for enrollment.
@@ -89,6 +90,7 @@ def read_image(name, root=RELEASES):
         CENTRAL: ("central", "central_v3_g474.bin"),
         DRIVE: ("drive", "drive_v3_can_g474.bin"),
         ODOM: ("odometry", "odom_v3_can_f405.bin"),
+        ODOM_50HZ: ("odometry", "odom_v3_can_f405.bin"),
         LEGACY_DRIVE: ("drive", "drive_rc_g474.bin"),
         LEGACY_ODOM: ("odometry", "odom_can_f405.bin"),
     }

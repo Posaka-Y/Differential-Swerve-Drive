@@ -367,7 +367,7 @@ def field_cycle(unit):
             )
         )
         if b.odom:
-            assert identity(b) == struct.pack("<IBBBB", tag, 3, 7, 0x47, 0)
+            assert identity(b) == struct.pack("<IBBBB", tag, 3, 8, 0x47, 0)
             assert next(v for i, v in b.tx if i == 0x6F4) == struct.pack("<Q", boot + attempt)
             assert {0x300, 0x301, 0x302, 0x303} <= {i for i, _ in b.tx}
             # Omit one Classic CAN fragment. A broken group cannot cause a reset.

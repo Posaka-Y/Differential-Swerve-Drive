@@ -45,7 +45,7 @@ def main():
             "schema_version": 1,
             "release_id": name,
             "role": role,
-            "firmware_version": "3.0.0-ob.can.2" if central else "3.0.0-ob.can.1",
+            "firmware_version": "3.0.0-ob.can.3" if central else "3.0.0-ob.can.2",
             "hardware_profile": {
                 "central": "central-v2-stm32g474re",
                 "drive": "drive-custom-g474re-dual-bank-can-maintenance-v1",
@@ -68,6 +68,8 @@ def main():
             "artifacts": {key: {"sha256": digest(data), "bytes": len(data)}},
             "validation": {"hardware_write": False, "motor_power": False, "motion_test": False},
         }
+        if role == "odometry":
+            m.update(config_version=8, wheels_hz=100)
         if not central:
             m.update(
                 application_only=True,
