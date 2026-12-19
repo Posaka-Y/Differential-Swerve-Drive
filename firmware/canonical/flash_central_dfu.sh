@@ -4,6 +4,8 @@
 # usage: flash_central_dfu.sh <port> <image.bin> <new work dir outside Git> --yes
 #        flash_central_dfu.sh --restore <port> <before.bin> <new work dir> --yes
 #        flash_central_dfu.sh --recover <usb path, e.g. 1-1.3> <image.bin> <new work dir> --yes
+#   Write and recover need DSD_EXPECT_SHA256=<release build_id> (firmware/releases/*/manifest.json).
+#   Restore needs the backup's own work directory (dfu-target.txt identifies the board).
 #   <port>     current CDC port of the central (/dev/dsd-central or /dev/serial/by-id/...)
 #   --restore  write back a full-flash backup, application area only (boot journal kept)
 #   --recover  board already sitting in ROM DFU at that USB path (no CDC to start from)
@@ -36,19 +38,27 @@ usb_path() {  # sysfs USB port path ("1-1.3") of a tty
 dfu_at() { dfu-util -l 2>/dev/null | grep '0483:df11' | grep -F "path=\"$1\"" | grep -q 'alt=0'; }
 any_dfu() { dfu-util -l 2>/dev/null | grep -q '0483:df11'; }
 
-# Image checks: application area only, a USB-capable central build, padded to double words.
-python3 - "$mode" "$source" "$work/program.bin" "$APP_END" <<'EOF'
-import sys
-mode, src, out, app_end = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
+# Image checks: released hash, sane vector table, USB-capable central build, application area
+# only, padded to double words.
+python3 - "$mode" "$source" "$work/program.bin" "$APP_END" "${DSD_EXPECT_SHA256:-}" <<'EOF'
+import hashlib, struct, sys
+mode, src, out, app_end, expect = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5]
 d = open(src, "rb").read()
 if mode == "restore":
     if len(d) != 512 * 1024:
         sys.exit("restore expects a 512 KiB full-flash backup")
     d = d[:app_end].rstrip(b"\xff")
-elif b"DSD Central V3" not in d:
-    sys.exit("image lacks the USB descriptor 'DSD Central V3' (built without TinyUSB?); refusing")
-if not 0 < len(d) <= app_end:
+else:
+    if hashlib.sha256(d).hexdigest() != expect.lower():
+        sys.exit("SHA-256 differs from DSD_EXPECT_SHA256 (take it from the release manifest)")
+    if b"DSD Central V3" not in d:
+        sys.exit("image lacks the USB descriptor 'DSD Central V3' (built without TinyUSB?)")
+if not 8 <= len(d) <= app_end:
     sys.exit(f"image size {len(d)} outside the application area")
+sp, reset = struct.unpack_from("<II", d)
+if not (0x20000000 < sp <= 0x20018000 and sp % 4 == 0 and reset & 1 and
+        0x08000000 <= reset - 1 < 0x08000000 + len(d)):
+    sys.exit(f"implausible vector table: SP {sp:#x}, reset {reset:#x}")
 # The G474 programs 64-bit double words; pad with erased bytes.
 open(out, "wb").write(d + b"\xff" * (-len(d) % 8))
 EOF
@@ -58,6 +68,8 @@ image=$work/program.bin
 if [[ $mode == recover ]]; then
     path=$target
     dfu_at "$path" || { echo "no ROM DFU device at USB path $path" >&2; exit 1; }
+    [[ $(dfu-util -l 2>/dev/null | grep -F "path=\"$path\"" | grep -c '0483:df11.*alt=0') == 1 ]] ||
+        { echo "need exactly one ROM DFU flash interface at $path" >&2; exit 1; }
 else
     path=$(usb_path "$target") || { echo "cannot resolve $target" >&2; exit 1; }
     [[ $path =~ ^[0-9]+-[0-9.]+$ ]] || { echo "unexpected USB path '$path' for $target" >&2; exit 1; }
@@ -92,6 +104,14 @@ EOF
 fi
 dfu() { dfu-util -a 0 -d 0483:df11 -p "$path" "$@"; }
 dfu-util -l 2>/dev/null | grep '0483:df11' | grep -F "path=\"$path\"" | tee "$work/dfu-target.txt"
+serial=$(grep -m1 -o 'serial="[^"]*"' "$work/dfu-target.txt")
+grep -q '@Internal Flash   /0x08000000/256\*02Kg' "$work/dfu-target.txt" ||
+    { echo "flash layout is not 256 x 2 KiB (DBANK=1 required by the boot journal)" >&2; exit 1; }
+if [[ $mode == restore ]]; then
+    origin=$(dirname "$source")/dfu-target.txt
+    [[ -f $origin && $(grep -m1 -o 'serial="[^"]*"' "$origin") == "$serial" ]] ||
+        { echo "backup $source was not taken from this board ($serial)" >&2; exit 1; }
+fi
 
 dfu -s 0x08000000:524288 -U "$work/before.bin" >"$work/backup.log"
 python3 - "$work/before.bin" <<'EOF'
