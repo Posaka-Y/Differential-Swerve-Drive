@@ -187,7 +187,19 @@ int main()
     assert(!upper_rig.send(UPPER_GOAL,&goal,sizeof(goal)));
     upper_rig.run();
     assert(upper_rig.send(UPPER_GOAL,&goal,sizeof(goal)));
-    const auto u = upper_rig.tick(State::Running).upper;
+    // Driving: the upper goal is held back even though output is permitted.
+    assert(!upper_rig.tick(State::Running).upper.flags);
+    upper_rig.pad();  // R1 neutral: back to Ready, base still
+    upper_rig.in.wheels[1].wheel_rpm = 13;  // a measured wheel still turning
+    assert(upper_rig.send(UPPER_GOAL,&goal,sizeof(goal)));
+    assert(!upper_rig.tick(State::Ready).upper.flags);
+    upper_rig.in.wheels[1].wheel_rpm = 0;
+    upper_rig.in.twist = {0.02f,0,0};  // odometry still moving
+    assert(upper_rig.send(UPPER_GOAL,&goal,sizeof(goal)));
+    assert(!upper_rig.tick(State::Ready).upper.flags);
+    upper_rig.in.twist = {};
+    assert(upper_rig.send(UPPER_GOAL,&goal,sizeof(goal)));
+    const auto u = upper_rig.tick(State::Ready).upper;
     assert(u.flags == (CAN1_ENABLE|CAN1_HOME) && u.z_01mm == 175 && u.r_01mm == -320);
     assert(u.theta_01deg == -1250 && u.gripper_cmd == CAN1_GRIP_OPEN);
     assert(upper_rig.core.emit_upper_state(2,upper_rig.now,{175,-320,-1250,0x21,3},state));
@@ -198,10 +210,10 @@ int main()
     --upper_rig.seq;
     assert(!upper_rig.send(UPPER_GOAL,&goal,sizeof(goal)));
     for (int i = 5; i < DSD_SAFETY_LIMITS_TELEOP_TIMEOUT_MS; i += 5) {
-        upper_rig.pad(Connected|R1,1);
-        assert(upper_rig.tick(State::Running).upper.flags & CAN1_ENABLE);
+        upper_rig.pad();
+        assert(upper_rig.tick(State::Ready).upper.flags & CAN1_ENABLE);
     }
-    assert(!upper_rig.tick(State::Running).upper.flags);
+    assert(!upper_rig.tick(State::Ready).upper.flags);
     assert(upper_rig.send(UPPER_GOAL,&goal,sizeof(goal)));
     upper_rig.in.degraded_flags = ESTIMATOR_FATAL;
     assert(!upper_rig.tick(State::Stopping).upper.flags);

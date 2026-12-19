@@ -132,15 +132,18 @@ int main()
     host_send(TIME_SYNC,TimeSyncReq{75}); step();
     assert(synced && states);
     arm(1);
+    host_send(UPPER_GOAL,UpperGoal{50,10,-180,CAN1_GRIP_OPEN,0});  // Ready, base still
+    for (int i=0;i<4;i++) step();
+    assert(latest.goal.z_01mm==500 && latest.goal.flags==CAN1_ENABLE);
     TrajectoryChunk c{};
     c.epoch=epoch; c.chunk_seq=1; c.segment_count=1; c.t0_us=now+10000;
     c.segments[0].duration_us=100000; c.segments[0].vx=.1f; c.segments[0].ax=.25f;
     host_send(TRAJECTORY_CHUNK,c,c.size()); step();
     mode(RUN_TRAJ);
     assert(step()==OperationState::Running && moving && commits>=3);
-    host_send(UPPER_GOAL,UpperGoal{50,10,-180,CAN1_GRIP_OPEN,0});
+    host_send(UPPER_GOAL,UpperGoal{60,10,-180,CAN1_GRIP_OPEN,0});  // driving: held back
     for (int i=0;i<4;i++) step();
-    assert(latest.goal.z_01mm==500 && latest.goal.flags==CAN1_ENABLE);
+    assert(!latest.goal.flags);
     can1_payload_t upper{};
     upper.state={500,100,-1800,CAN1_GRIP_OPEN<<4,2};
     sensor(CAN1_UPPER_STATE,upper);

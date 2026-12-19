@@ -161,6 +161,11 @@ bool CentralRtCore::emit_upper_state(uint16_t seq, uint64_t time, const can1_upp
     return encode(UPPER_STATE,seq,&state,sizeof(state),frame);
 }
 
+namespace {
+// Same thresholds as the teleop stationary check and the drive MOTION_SETTLED band.
+constexpr float kUpperStillMps = 0.01f, kUpperStillRadPerS = 0.02f, kUpperStillRpm = 12.0f;
+}
+
 void CentralRtCore::decelerate()
 {
     // A single body ramp scales the last allocation, preserving all steer targets.
@@ -211,7 +216,12 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     if (s.trajectory_enabled && (!active || !a.r1 || !a.axes_neutral)) s.stop_requested = true;
     out_.op = controller_.step(now/1000, s);
     const auto &op = out_.op;
-    if (!op.output_permitted || op.state == OperationState::Stopping || !have_upper_ ||
+    // Never move the chassis and the upper body together: upper goals pass only in Ready
+    // while the measured wheels and the odometry twist show a stopped base.
+    bool base_still = op.state == OperationState::Ready && hypotf(in.twist.vx_mps,in.twist.vy_mps) < kUpperStillMps &&
+                      fabsf(in.twist.omega_rad_per_s) < kUpperStillRadPerS;
+    for (const auto &wheel : in.wheels) base_still = base_still && fabsf(wheel.wheel_rpm) <= kUpperStillRpm;
+    if (!base_still || !have_upper_ ||
         (now > upper_rx_ && now - upper_rx_ >= DSD_SAFETY_LIMITS_TELEOP_TIMEOUT_MS*1000u)) out_.upper = {};
     if (!s.estop_ok) out_.upper.flags = CAN1_ESTOP;
     if (!op.output_permitted || op.state == OperationState::Stopping) {
