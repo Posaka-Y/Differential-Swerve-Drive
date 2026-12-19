@@ -15,6 +15,7 @@ from tools import ob_demo
 from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.dsd.telemetry import Telemetry
 from tools.link import dsd_link as link
+from tools.dsd.inspection import Inspection
 from tools.rotation_trial import Operator, WAIT, PREPARE, READY, ALIGN, SPIN, BRAKE, readings, run_trial, stop_and_verify
 
 
@@ -133,7 +134,7 @@ class RotationTest(unittest.TestCase):
 
     def test_cli_rejects_unapproved_or_ambiguous_stages(self):
         for args in (["turn-ground"], ["turn-lift"], ["turn-power"],
-                     ["manual", "--candidate-r8"], ["turn-power", "--rotation-authorized", "--candidate-r8"],
+                     ["manual", "--candidate-r9"], ["turn-power", "--rotation-authorized", "--candidate-r9"],
                      ["turn-power", "--rotation-authorized", "--verify-turn-handoff"],
                      ["manual", "--rotation-authorized"],
                      ["turn-ground", "--rotation-authorized"],
@@ -148,7 +149,7 @@ class RotationTest(unittest.TestCase):
 
     def test_candidate_cannot_switch_the_operating_pair(self):
         current = ob_demo.CENTRAL_R7, ob_demo.ODOM_100HZ_R3
-        candidate = ob_demo.CENTRAL_R8, ob_demo.ODOM_100HZ_R4
+        candidate = ob_demo.CENTRAL_R9, ob_demo.ODOM_100HZ_R3
         self.assertEqual(ob_demo.firmware_pair("check", True), candidate)
         for mode in ob_demo.PROFILES:
             self.assertEqual(ob_demo.firmware_pair(mode, False), current)
@@ -162,13 +163,20 @@ class RotationTest(unittest.TestCase):
                       peer_age_ms=5, raw_age_ms=5, raw_finite=1,
                       drive_link_age_ms=5, can3_rx_loss_events=0, drive1_mismatch=0,
                       drive2_mismatch=0, drive3_mismatch=0,
-                      can1_rx_loss_events=0, odom_tx_drops=0, quality=13, sync_us=80,
+                      can1_rx_loss_events=0, odom_tx_drops=0, quality=13, sync_us=80, sync_count=5,
                       sync_age_ms=500, odom_link_age_ms=50, min_us=9200, max_us=10500,
                       drive1_boot=2, drive2_boot=3, drive3_boot=4, odom_boot=5)
-        snap = dict(central=dict(fresh=True), drive=dict(fresh=True), odom=dict(fresh=True),
+        fields.update(odom_link_us=200000, drive_link_us=100000)
+        snap = dict(central=dict(fresh=True, boot_id=1), drive=dict(fresh=True), odom=dict(fresh=True),
                     diagnostics=dict(fresh=True, age_ms=9, status=[dict(name="Central", values=fields)]),
                     wheels=[dict(fault_code=0, unit_state=36, steer_rad=.1, wheel_rad_s=0)]*3)
-        self.assertEqual(readings(snap)[1], (2, 3, 4, 5))
+        def read():
+            inspection = Inspection()
+            baseline = dict(fields, odom_link_us=0, drive_link_us=0,
+                            odom_tx_drops=0, can1_rx_loss_events=0, can3_rx_loss_events=0)
+            inspection.observe(snap["central"], baseline, 0)
+            return readings(snap, inspection)
+        self.assertEqual(read()[1], (2, 3, 4, 5))
         for key, value in (("can1_rx_loss_events", 1), ("can3_rx_loss_events", 1), ("drive2_mismatch", 2),
                            ("odom_tx_drops", 1), ("degraded_flags", 32768),
                            ("max_us", 20001), ("sync_us", 1001), ("peer_mask", 7),
@@ -177,16 +185,18 @@ class RotationTest(unittest.TestCase):
                            ("raw_age_ms", 241), ("raw_finite", 0), ("odom_boot", 0)):
             old, fields[key] = fields[key], value
             with self.subTest(key=key), self.assertRaises(RuntimeError):
-                readings(snap)
+                read()
             fields[key] = old
-        for key in ("odom_tx_fault_reason", "odom_fault_cause"):
-            fields[key] = 1
-            with self.assertRaises(RuntimeError):
-                readings(snap)
-            del fields[key]
+        fields.update(odom_tx_fault_reason=1)
+        self.assertEqual(read()[1], (2, 3, 4, 5))
+        fields.update(odom_fault_cause=1, odom_fault_at_us=10)
+        with self.assertRaises(RuntimeError):
+            read()
+        fields.update(odom_recovery_us=1000010)
+        self.assertEqual(read()[1], (2, 3, 4, 5))
         fields.pop("can1_rx_loss_events")
         with self.assertRaises(RuntimeError):
-            readings(snap)
+            read()
 
     def test_layouts(self):
         for op, size, vals in (
@@ -220,7 +230,7 @@ class WireTest(unittest.TestCase):
         self.sync = SimpleNamespace(central_us=lambda ns: ns//1000)
         self.clock = SimpleNamespace(monotonic=lambda: self.us*1e-6, monotonic_ns=lambda: self.us*1000)
         self.telemetry = Telemetry("serial")
-        self.fields = dict(sync_us=20, sync_age_ms=1)
+        self.fields = dict(sync_us=20, sync_count=5, sync_age_ms=1)
 
     def shutdown(self):
         self.proc.stdin.close()
@@ -277,6 +287,10 @@ class WireTest(unittest.TestCase):
             self.send(link.HELLO, link.LAYOUT[link.HELLO].pack(0, 0, CONSTANTS_HASH, 0, 0))
             for _ in range(30):
                 self.spin_once()
+            inspection = Inspection()
+            inspection.sample(self.snapshot())
+            for _ in range(30):
+                self.spin_once()
             stage_ticks = {}
 
             def buttons(_, **_kwargs):
@@ -293,7 +307,7 @@ class WireTest(unittest.TestCase):
                                    wheel_signs="-+-" if mode == "turn-ground" else None)
             with patch("tools.rotation_trial.time", self.clock), patch("tools.rotation_trial.buttons", buttons), \
                     tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(run_trial(args, self, self, self, io.StringIO(), Path(folder), Mock()), 0)
+                self.assertEqual(run_trial(args, self, self, self, io.StringIO(), Path(folder), Mock(), inspection), 0)
                 self.assertTrue((Path(folder)/"result.json").exists())
                 self.assertEqual(self.state, 0)
                 self.assertEqual(self.fields["motor_en"], "0")

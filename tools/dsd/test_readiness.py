@@ -7,10 +7,11 @@ import threading
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.dsd.__main__ import main
+from tools.dsd.inspection import Inspection, sync_ok, sync_window
 from tools.dsd.report import evaluate, render
 from tools.dsd.source import read_link
 from tools.dsd.telemetry import Telemetry
@@ -36,26 +37,26 @@ class Logic(unittest.TestCase):
             self.assertEqual(self.fields["drive2_sequence_gaps"], 3)
             self.assertEqual(self.fields["drive2_hello_age_us"], 1000100)
             self.assertEqual(self.fields["drive2_state_age_us"], 30001)
-            self.assertEqual("drive link" in self.failures(), bool(reason or loss))
+            self.assertEqual("drive link" in self.failures(), bool(reason))
         self.assertNotIn("drive_link_age_ms", t.fields(251000, None))
 
     def test_ob_check_fails_immediately_and_waits_for_success(self):
         from tools.ob_demo import inspection_result
         report = {"checks": [{"check": "state", "result": "FAIL"}]}
         with patch("tools.ob_demo.inspect", return_value=report) as observe:
-            self.assertIsNone(inspection_result({}, 1, [], 2.4, 60))
+            self.assertIsNone(inspection_result(self.snap, 1, [], 2.4, 60, Inspection()))
             observe.assert_not_called()
-            self.assertEqual(inspection_result({}, 1, [], 2.5, 60), (report, True))
+            self.assertEqual(inspection_result(self.snap, 1, [], 2.5, 60, Inspection()), (report, True))
             report["checks"][0]["result"] = "PASS"
-            self.assertIsNone(inspection_result({}, 1, [], 59.9, 60))
-            self.assertEqual(inspection_result({}, 1, [], 60, 60), (report, False))
+            self.assertIsNone(inspection_result(self.snap, 1, [], 59.9, 60, Inspection()))
+            self.assertEqual(inspection_result(self.snap, 1, [], 60, 60, Inspection()), (report, False))
 
     def test_odom_link_counters_are_distinct_from_aggregate_can_drops(self):
         t = Telemetry("serial")
         payload = bytes.fromhex("1027000000000000 0100 0200 0300 0401 02000000")
         t.observe(link.ODOM_LINK_DIAG, *link.LAYOUT[link.ODOM_LINK_DIAG].unpack(payload))
         fields = t.fields(11000, None)
-        self.assertEqual(fields, dict(transport="serial", odom_link_age_ms=1,
+        self.assertEqual(fields, dict(transport="serial", odom_link_us=10000, odom_link_age_ms=1,
                                       odom_tx_alst=1, odom_tx_errors=2, odom_tx_retries=3,
                                       odom_tx_drops=260, can1_rx_loss_events=2))
         self.assertEqual(t.fields(1010000, None), dict(transport="serial"))
@@ -85,7 +86,7 @@ class Logic(unittest.TestCase):
         for key, expected in dict(rx_us=200, boot=4, age_us=455, seq=255, id=0x301,
                                   retries=0, reason=7, tsr=5, esr=0x30, tec=50, rec=81).items():
             self.assertEqual(self.fields["odom_tx_fault_" + key], expected)
-        self.assertIn("ODOM link", self.failures())
+        self.assertEqual(self.results()["ODOM link"], "SKIP")
         self.assertEqual(t.fields(1000250, None)["odom_tx_fault_reason"], 7)
         t.observe(link.PEER_DIAG, 1000300, 1, 2, 3, 4, 101, 102, 103, 104, 15)
         t.observe(link.ODOM_LINK_DIAG, 1000350, 111, 0, 5, 106, 0)
@@ -111,6 +112,15 @@ class Logic(unittest.TestCase):
             result = next(x["result"] for x in report["checks"] if x["check"] == "node IDs")
             self.assertEqual(result, "PASS" if passed else "FAIL")
 
+    def test_recovery_is_separate_from_first_fault(self):
+        t = Telemetry("serial")
+        t.observe(link.ODOM_FAULT, 123, 33000, 0, 0, 4, 1, 1, 13, 13)
+        fmt = link.LAYOUT[link.ODOM_RECOVERY]
+        t.observe(link.ODOM_RECOVERY, *fmt.unpack(fmt.pack(2000000, 2)))
+        fields = t.fields(2000010, None)
+        self.assertEqual((fields["odom_fault_at_us"], fields["odom_recovery_us"],
+                          fields["odom_recoveries"]), (123, 2000000, 2))
+
     def test_led_ack_is_distinct_from_request_and_expires(self):
         telemetry = Telemetry("serial")
         self.assertNotIn("led_theme", telemetry.fields(0, None))
@@ -131,7 +141,7 @@ class Logic(unittest.TestCase):
 
     def setUp(self):
         self.fields = dict(motor_en="0", constants_hash=hex(CONSTANTS_HASH), build_id="23",
-                           drops="0", degraded_flags="0", sync_us="1000", sync_age_ms="100",
+                           drops="0", degraded_flags="0", sync_us="1000", sync_count=5, sync_age_ms="100",
                            raw_age_ms="10", min_us="10000", max_us="20000", quality="5",
                            raw_finite="1", upper_guard_state=0, transport="serial")
         new = dict(fresh=True, age_ms=8)
@@ -158,15 +168,94 @@ class Logic(unittest.TestCase):
         self.assertEqual(self.failures(), {"motor_en", "constants", "sync", "ODOM/IMU", "ODOM valid",
                                           "central FW", "state", "steering", "drive", "limits", "CAN drops"})
 
-    def test_link_loss_is_not_hidden_by_later_good_samples(self):
-        self.fields.update(odom_link_age_ms=55, odom_tx_drops=0, can1_rx_loss_events=12)
-        self.assertEqual(self.failures(), {"ODOM link"})
-        self.fields["can1_rx_loss_events"] = 0
-        self.assertFalse(self.failures())
-        self.fields["odom_tx_drops"] = 1
-        self.assertEqual(self.failures(), {"ODOM link"})
-        self.fields.update(odom_tx_drops=0, odom_link_age_ms=999)
-        self.assertEqual(self.failures(), {"ODOM link"})
+    def results(self, window=None):
+        report = evaluate(self.snap, "monitor", expected=23, inspection=window)
+        return {c["check"]: c["result"] for c in report["checks"]}
+
+    def test_counters_need_two_distinct_reports_and_keep_failures(self):
+        self.fields.update(peer_mask=15, peer_age_ms=0, drive1_boot=1, drive2_boot=2, drive3_boot=3,
+                           odom_boot=132, drive1_mismatch=0, drive2_mismatch=0, drive3_mismatch=0,
+                           odom_link_age_ms=5, odom_link_us=10, drive_link_age_ms=2, drive_link_us=30,
+                           odom_tx_drops=106, can1_rx_loss_events=12, can3_rx_loss_events=0)
+        original = self.fields.copy()
+        for key, value, check in (
+            ("odom_tx_drops", 107, "ODOM link"), ("odom_tx_drops", 105, "ODOM link"),
+            ("odom_tx_drops", 65535, "ODOM link"), ("can1_rx_loss_events", 13, "ODOM link"),
+            ("can3_rx_loss_events", 1, "drive link"), ("drive_link_age_ms", 242, "drive link"),
+            ("odom_link_age_ms", 992, "ODOM link"), ("odom_boot", 133, "ODOM link"),
+            ("drive2_boot", 9, "drive link"), ("boot_id", 17, "ODOM link"),
+            ("odom_link_us", 1500000, "ODOM link"), ("odom_link_age_ms", None, "ODOM link"),
+        ):
+            with self.subTest(key=key, value=value):
+                self.fields.update(original)
+                self.snap["central"]["boot_id"] = 3
+                window = Inspection()
+                self.assertEqual(self.results(window)[check], "SKIP")
+                self.assertEqual(self.results(window)[check], "SKIP")
+                self.fields.update(odom_link_us=250010, drive_link_us=100030)
+                self.assertEqual(self.results(window)[check], "PASS")
+                record = self.snap["central"] if key == "boot_id" else self.fields
+                if value is None:
+                    record.pop(key)
+                else:
+                    record[key] = value
+                self.assertEqual(self.results(window)[check], "FAIL")
+                self.fields.update(original)
+                self.assertEqual(self.results(window)[check], "FAIL")
+        self.fields.update(odom_tx_drops=65535)
+        self.assertEqual(self.results()["ODOM link"], "FAIL")
+
+    def test_direct_session_keeps_earliest_counters(self):
+        def packet(kind, *values):
+            return link.encode(kind, 1, link.LAYOUT[kind].pack(*values))
+
+        def group(at, drops):
+            return (packet(link.PEER_DIAG, at, 1, 2, 3, 132, 10, 10, 10, 20, 15)
+                    + packet(link.ODOM_LINK_DIAG, at, 111, 0, 5, drops, 0)
+                    + packet(link.DRIVE_LINK_DIAG, at, *([0]*13))
+                    + packet(link.STATE_FAST, at, *([0]*11)))
+
+        for change in (0, 1):
+            data = (packet(link.HELLO, 1, 23, CONSTANTS_HASH, 16, 0)
+                    + group(10000, 106) + group(110000, 106+change))
+            with patch("tools.dsd.source.select.select", return_value=([1], [], [])), \
+                    patch("tools.dsd.source.os.read", return_value=data) as read, \
+                    patch("tools.dsd.source.time.monotonic", side_effect=lambda: 8 if read.called else 0):
+                direct = read_link(Mock(), Mock(), "serial")
+            checks = {c["check"]: c["result"] for c in evaluate(direct, "direct")["checks"]}
+            self.assertEqual(checks["ODOM link"], "FAIL" if change else "PASS")
+            self.assertEqual(checks["drive link"], "PASS")
+
+    def test_rtt_selection_and_residual_limits(self):
+        window = sync_window([(100, 5000)] + [(100, 80)]*4 + [(600, 1000)] + [(601, 5000)]*5)
+        self.assertEqual(window, dict(sync_count=5, sync_us=80, sync_excluded=5,
+                                      sync_outliers=5, sync_max_us=5000))
+        self.fields.update(window)
+        self.assertNotIn("sync", self.failures())
+        for k, v in (("sync_count", 4), ("sync_age_ms", 1992), ("sync_us", 1001)):
+            prior, self.fields[k] = self.fields[k], v
+            self.assertIn("sync", self.failures())
+            self.fields[k] = prior
+
+    def test_actual_estimator_outlier_drift_and_step(self):
+        for event in ("outlier", "step", "drift"):
+            t, sync = Telemetry("serial"), link.TimeSyncEstimator()
+            for i in range(21):
+                tx = (1+i)*1_000_000_000
+                rtt = 4200 if event == "outlier" and i == 19 else 200
+                offset = 0
+                if i >= 11:
+                    if event == "step":
+                        offset = 6000
+                    if event == "drift":
+                        offset = 1200*(i-10)
+                midpoint = tx//1000 + 100 + offset
+                t.synchronize(sync, tx, midpoint, midpoint, tx + rtt*1000)
+            with patch("tools.dsd.telemetry.time.monotonic_ns", return_value=tx+rtt*1000):
+                fields = t.fields(midpoint, sync)
+            self.assertEqual(sync_ok(fields, 0), event=="outlier", (event, fields))
+            if event=="outlier":
+                self.assertEqual((fields["sync_outliers"], fields["sync_max_us"]), (1, 2000))
 
     def test_expired(self):
         self.snap["diagnostics"]["age_ms"] = 300
@@ -189,10 +278,15 @@ class Integration(unittest.TestCase):
     def test_standalone(self):
         with subprocess.Popen([str(SIL)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as p:
             try:
-                report = evaluate(read_link(p.stdout, p.stdin, "pipe"), "direct")
+                snapshot = read_link(p.stdout, p.stdin, "pipe")
+                fields = snapshot["diagnostics"]["status"][0]["values"]
+                report = evaluate(snapshot, "direct")
                 for item in report["checks"]:
                     if item["check"] == "sync":
-                        self.assertEqual(item["result"], "PASS" if report["nodes"][0]["sync_us"] <= 1000 else "FAIL")
+                        self.assertGreaterEqual(fields["sync_count"]+fields["sync_excluded"], 5)
+                        passed = (fields["sync_count"] >= 5 and fields["sync_us"] <= 1000 and
+                                  fields["sync_age_ms"]+snapshot["diagnostics"]["age_ms"] < 2000)
+                        self.assertEqual(item["result"], "PASS" if passed else "FAIL")
                     else:
                         self.assertNotEqual(item["result"], "FAIL", item)
                 self.assertEqual(len(report["nodes"]), 7)
@@ -219,10 +313,10 @@ class Integration(unittest.TestCase):
         self.addCleanup(thread.join, 2)
         self.addCleanup(executor.shutdown)
         port = str(monitor.server.server_port)
-        deadline = time.monotonic() + 6
+        deadline = time.monotonic() + 12
         while time.monotonic() < deadline:
             diag = monitor.store.snapshot()["diagnostics"]
-            if len(bridge.sync.samples) >= 3 and any("sync_us" in s["values"] and
+            if any(int(s["values"].get("sync_count", 0)) >= 5 and
                     int(s["values"]["sync_age_ms"]) < 500 for s in diag.get("status", [])):
                 break
             time.sleep(.05)
@@ -234,6 +328,6 @@ class Integration(unittest.TestCase):
             # Wall-clock scheduling can genuinely miss the 1 ms budget.
             for line in failures:
                 self.assertEqual(line.split()[1], "sync", line)
-                self.assertGreater(float(line.split()[2]), 1000)
+                self.assertTrue(float(line.split()[2]) > 1000 or any(f"n={n} " in line for n in range(5)))
             self.assertEqual(rc, int(bool(failures)), buf.getvalue())
             self.assertLessEqual(len(buf.getvalue().splitlines()), 20)

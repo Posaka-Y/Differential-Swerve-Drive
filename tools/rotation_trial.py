@@ -5,6 +5,7 @@ import math
 import secrets
 import time
 
+from tools.dsd.inspection import sync_ok
 from tools.link import dsd_link as link
 
 PROFILES = {"turn-power": link.MOTOR_CHECK, "turn-lift": link.LIFTED, "turn-ground": link.GROUND}
@@ -103,7 +104,7 @@ def buttons(pad, *, inspecting=False, left_held=False):
     return dict(options=e.BTN_START in keys, r1=e.BTN_TR in keys, left=x > .1, cancel=cancel)
 
 
-def readings(snap):
+def readings(snap, inspection):
     stale = [f"{k}={snap[k].get('age_ms')} ms" for k in ("central", "drive", "odom", "diagnostics")
              if not snap[k].get("fresh")]
     if stale:
@@ -115,15 +116,15 @@ def readings(snap):
         age = int(data.get(field, -1))
         return 0 <= age and age + diag_age < limit
 
-    if (not 0 <= diag_age < 250 or int(data.get("peer_mask", 0)) != 15
+    links = inspection.observe(snap["central"], data, diag_age)
+    if (not all(ok for ok, _ in links.values()) or not 0 <= diag_age < 250 or int(data.get("peer_mask", 0)) != 15
             or any(int(data.get(k, -1)) != 0 for k in
-                   ("drops", "degraded_flags", "bus_off", "can1_rx_loss_events", "odom_tx_drops",
-                    "can3_rx_loss_events", "drive1_mismatch", "drive2_mismatch", "drive3_mismatch"))
-            or not recent("drive_link_age_ms", 250) or not recent("peer_age_ms", 250)
+                   ("drops", "degraded_flags", "bus_off", "drive1_mismatch", "drive2_mismatch", "drive3_mismatch"))
+            or not recent("peer_age_ms", 250)
             or not recent("raw_age_ms", 250) or int(data.get("raw_finite", 0)) != 1
-            or not 0 <= float(data.get("sync_us", -1)) <= 1000
-            or not recent("sync_age_ms", 2000) or not recent("odom_link_age_ms", 1000)
-            or "odom_tx_fault_reason" in data or "odom_fault_cause" in data
+            or not sync_ok(data, diag_age)
+            or ("odom_fault_cause" in data and
+                int(data.get("odom_recovery_us", 0)) <= int(data.get("odom_fault_at_us", 0)))
             or int(data.get("quality", 0)) & 7 != 5
             or not 0 < int(data.get("min_us", 0)) <= int(data.get("max_us", 0)) <= 20000):
         raise RuntimeError("中央・測位診断の異常または未確認")
@@ -169,20 +170,20 @@ def stop_and_verify(bridge, executor, monitor, log):
     raise RuntimeError("試験後の中央OFF・全輪出力停止が未確認。現地で動力を遮断してください")
 
 
-def trial_baseline(initial):
-    fields, peers = readings(initial)
+def trial_baseline(initial, inspection):
+    fields, peers = readings(initial, inspection)
     if (fields.get("motor_en") != "0" or initial["central"]["op_state"] != 0 or
             not all(w["unit_state"] == 36 for w in initial["wheels"])):
         raise RuntimeError("試験開始条件が成立していません")
     return peers
 
 
-def run_trial(args, bridge, monitor, executor, log, out, pad):
+def run_trial(args, bridge, monitor, executor, log, out, pad, inspection):
     """Called only after the full OFF preflight. Never auto-arm or repeat."""
     kind = PROFILES[args.mode]
     mask = sum(1 << i for i, ch in enumerate(args.wheel_signs or "") if ch == "-")
     initial = monitor.store.snapshot()
-    peers = trial_baseline(initial)
+    peers = trial_baseline(initial, inspection)
     boot, epoch = bridge.boot, bridge.epoch
     if (not args.rotation_authorized or bridge.ob_mode != "rotation" or not bridge.valid
             or bridge.decoder.drops or initial["central"].get("boot_id") != boot
@@ -209,7 +210,7 @@ def run_trial(args, bridge, monitor, executor, log, out, pad):
                 raise RuntimeError("操作処理の周期超過")
             next_poll = now + .020
             snap = monitor.store.snapshot()
-            diag, current = readings(snap)
+            diag, current = readings(snap, inspection)
             state = snap["central"]
             if (bridge.boot != boot or state.get("boot_id") != boot or not bridge.valid
                     or bridge.decoder.drops or current != peers

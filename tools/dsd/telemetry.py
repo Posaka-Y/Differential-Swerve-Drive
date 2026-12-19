@@ -3,6 +3,7 @@ import math
 import time
 from collections import deque
 
+from .inspection import sync_window
 from tools.link import dsd_link as link
 
 
@@ -20,13 +21,19 @@ class Telemetry:
         self.odom_link = None
         self.drive_link = None
         self.residual = None
+        self.exchanges = deque(maxlen=10)
 
     def synchronize(self, sync, tx, central_rx, central_tx, rx):
         # Compare against the previous estimate before fitting this exchange.
         if sync.samples:
             predicted = sync.central_us((tx + rx) // 2)
             self.residual = abs(predicted - (central_rx + central_tx) / 2)
+        else:
+            self.residual = None
+            self.exchanges.clear()
         sync.update(tx, central_rx, central_tx, rx)
+        if self.residual is not None:
+            self.exchanges.append((sync.samples[-1][0], self.residual))
 
     def observe(self, kind, us, *v):
         if kind == link.IMU_ODOM_RAW:
@@ -61,7 +68,7 @@ class Telemetry:
         fields = dict(transport=self.transport)
         if self.drive_link and 0 <= us - self.drive_link[0] < 250_000:
             at, losses, *items = self.drive_link
-            fields.update(drive_link_age_ms=(us-at)//1000, can3_rx_loss_events=losses)
+            fields.update(drive_link_us=at, drive_link_age_ms=(us-at)//1000, can3_rx_loss_events=losses)
             for i in range(3):
                 name = f"drive{i+1}"
                 fields[name+"_sequence_gaps"] = items[i]
@@ -70,7 +77,7 @@ class Telemetry:
                 fields[name+"_mismatch"] = items[9+i]
         if self.odom_link and 0 <= us - self.odom_link[0] < 1_000_000:
             at, arbitration, errors, retries, drops, rx_losses = self.odom_link
-            fields.update(odom_link_age_ms=(us-at)//1000, odom_tx_alst=arbitration,
+            fields.update(odom_link_us=at, odom_link_age_ms=(us-at)//1000, odom_tx_alst=arbitration,
                           odom_tx_errors=errors, odom_tx_retries=retries, odom_tx_drops=drops,
                           can1_rx_loss_events=rx_losses)
         if self.recovery:
@@ -110,11 +117,12 @@ class Telemetry:
                           led_display=display if fresh else -1, led_seq=seq if fresh else 0,
                           led_rejects=rejects if fresh else -1,
                           led_tag=f"{tag:08x}" if fresh and tag else "unknown")
-        if self.residual is not None:
+        if self.exchanges and sync.samples:
             rtt, t, _ = sync.samples[-1]
             fields["sync_rtt_us"] = round(rtt, 3)
             fields["sync_age_ms"] = int((time.monotonic_ns()/1000 - t)/1000)
-            fields["sync_us"] = self.residual
+            fields["sync_last_us"] = self.residual
+            fields.update(sync_window(self.exchanges))
         if self.raw:
             fields.update(raw_age_ms=(us-self.raw[-1][0])//1000,
                           quality=self.raw[-1][1],

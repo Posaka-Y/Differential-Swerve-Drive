@@ -9,6 +9,7 @@ from http.client import HTTPConnection
 
 from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.link import dsd_link as link
+from .inspection import Inspection
 from .telemetry import Telemetry
 
 
@@ -47,13 +48,14 @@ def acquire(api_port, port):
 def read_link(reader, writer, transport):
     decoder, sync = link.Decoder(), link.TimeSyncEstimator()
     extra = Telemetry(transport)
+    inspection = Inspection()
     samples = {}
     writer.write(link.encode(link.HELLO, 1, link.LAYOUT[link.HELLO].pack(0, 0, CONSTANTS_HASH, 0, 0)))
     start = time.monotonic()
     seq = 2
     tx = None
-    while time.monotonic() - start < 1.25:
-        if seq <= 3 and time.monotonic() - start >= seq-2:
+    while time.monotonic() - start < 7.25:
+        if seq <= 9 and time.monotonic() - start >= seq-2:
             tx = time.monotonic_ns()
             writer.write(link.encode(link.TIME_SYNC, seq, link.SYNC_REQ.pack(tx)))
             seq += 1
@@ -81,6 +83,8 @@ def read_link(reader, writer, transport):
                 if kind == link.HELLO or link.HELLO in samples:
                     samples[kind] = (time.monotonic(), values)
                     extra.observe(kind, *values)
+                    if kind == link.STATE_FAST:
+                        inspection.observe({"boot_id": boot}, extra.fields(values[0], sync), 0)
     if link.STATE_FAST not in samples:
         raise ValueError("no bound central state")
 
@@ -107,4 +111,5 @@ def read_link(reader, writer, transport):
     if link.POWER_DIAG in samples:
         power.update(can_drops=samples[link.POWER_DIAG][1][6])
     diag = dict(age(link.STATE_FAST), status=[dict(name="Central", values=fields)])
-    return dict(central=central, wheels=wheels, upper=upper, diagnostics=diag, power=power)
+    return dict(central=central, wheels=wheels, upper=upper, diagnostics=diag, power=power,
+                link_results=inspection.observe(central, fields, diag["age_ms"]))

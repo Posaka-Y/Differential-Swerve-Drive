@@ -9,10 +9,11 @@ import time
 from contextlib import ExitStack, closing
 from pathlib import Path
 
+from tools.dsd.inspection import Inspection
 from tools.dsd.report import evaluate, render
 from tools.dsd.source import acquire
 from tools.firmware_v3.images import (
-    CENTRAL, CENTRAL_R7, CENTRAL_R8, DRIVE, ODOM, ODOM_100HZ_R3, ODOM_100HZ_R4, read_image,
+    CENTRAL, CENTRAL_R7, CENTRAL_R9, DRIVE, ODOM, ODOM_100HZ_R3, read_image,
 )
 from tools.link import dsd_link as link
 from tools.linux.v3_preflight import find_dualsense
@@ -94,8 +95,8 @@ def rotation_controller(stack):
     return pad
 
 
-def inspect(snapshot, central_tag, expected):
-    report = evaluate(snapshot, "monitor", "/dev/dsd-central", central_tag)
+def inspect(snapshot, central_tag, expected, inspection):
+    report = evaluate(snapshot, "monitor", "/dev/dsd-central", central_tag, inspection)
     values = next(
         (d["values"] for d in snapshot["diagnostics"].get("status", []) if d["name"] == "Central"), {}
     )
@@ -119,24 +120,34 @@ def inspect(snapshot, central_tag, expected):
     return report
 
 
-def inspection_result(snapshot, central_tag, expected, elapsed, duration):
+def inspection_result(snapshot, central_tag, expected, elapsed, duration, inspection):
     """After warm-up, end on the first failure. A pass needs the full window."""
     if elapsed < 2.5:
+        inspection.sample(snapshot)
         return None
-    report = inspect(snapshot, central_tag, expected)
-    failed = any(item["result"] == "FAIL" for item in report["checks"])
+    report = inspect(snapshot, central_tag, expected, inspection)
+    # First exchange anchors the fit. Collect up to ten residuals at 1 Hz
+    # while still failing immediately on non-sync checks.
+    fields = next((d["values"] for d in snapshot["diagnostics"].get("status", [])
+                   if d["name"] == "Central"), {})
+    inspection.sync_ready |= int(fields.get("sync_count", 0)) >= 5
+    collecting = (not inspection.sync_ready and elapsed < min(duration, 10.5)
+                  and 0 <= int(fields.get("sync_age_ms", -1)) < 2000-snapshot["diagnostics"]["age_ms"])
+    failed = any((item["result"] == "FAIL" and not (collecting and item["check"] == "sync"))
+                 or (item["result"] == "SKIP" and item["check"] in ("drive link", "ODOM link"))
+                 for item in report["checks"])
     if not failed and elapsed < duration:
         return None
     return report, failed
 
 
-def firmware_pair(mode, candidate_r8):
-    if candidate_r8:
+def firmware_pair(mode, candidate_r9):
+    if candidate_r9:
         if mode != "check":
             raise ValueError("候補版は無励磁点検専用です")
-        return CENTRAL_R8, ODOM_100HZ_R4
+        return CENTRAL_R9, ODOM_100HZ_R3
     deployed = CENTRAL, ODOM
-    if mode in PROFILES and deployed not in ((CENTRAL_R7, ODOM_100HZ_R3), (CENTRAL_R8, ODOM_100HZ_R4)):
+    if mode in PROFILES and deployed != (CENTRAL_R7, ODOM_100HZ_R3):
         raise RuntimeError("中央と測位の組合せが旋回試験の照合対象外です")
     return deployed
 
@@ -153,7 +164,7 @@ def operate(args):
     manual = args.mode == "manual"
     rotation = args.mode in PROFILES
     verify_handoff = args.mode == "check" and args.verify_turn_handoff
-    central, odom = firmware_pair(args.mode, args.candidate_r8)
+    central, odom = firmware_pair(args.mode, args.candidate_r9)
     sdk, record = paths(args.robot_root)
     target = read_image(central).tag
     expected = [f"{read_image(DRIVE).tag:08x}"] * 3 + [f"{read_image(odom).tag:08x}"]
@@ -206,6 +217,7 @@ def operate(args):
         port = monitor.server.server_port
         print(f"監視API 127.0.0.1:{port}　動力OFF点検中", flush=True)
         start = time.monotonic()
+        inspection = Inspection()
         next_log = start
         next_pad = start
         ready = False
@@ -233,7 +245,7 @@ def operate(args):
                         raise RuntimeError("中央の版が一致しません")
                     if snapshot["central"].get("op_state", 0) != 0:
                         raise RuntimeError("中央が動力OFFではありません")
-                    result = inspection_result(snapshot, target, expected, now - start, args.seconds)
+                    result = inspection_result(snapshot, target, expected, now - start, args.seconds, inspection)
                     if result is None:
                         continue
                     report, failed = result
@@ -253,14 +265,14 @@ def operate(args):
                             raise RuntimeError("切替中の操作を検出。試験を開始しません")
                         if verify_handoff:
                             snap = monitor.store.snapshot()
-                            trial_baseline(snap)
+                            trial_baseline(snap, inspection)
                             ages = {k: snap[k]["age_ms"] for k in ("central", "drive", "odom", "diagnostics")}
                             check = dict(elapsed_ms=round(1000 * (time.monotonic() - handoff_start), 3),
                                          ages_ms=ages, mode=bridge.ob_mode)
                             (out / "handoff.json").write_text(json.dumps(check, indent=2) + "\n")
                             print("切替確認完了。試験選択・給電要求なし。", check, flush=True)
                             return 0
-                        return run_trial(args, bridge, monitor, executor, log, out, pad)
+                        return run_trial(args, bridge, monitor, executor, log, out, pad, inspection)
                     if not manual:
                         print("点検完了。動力・軸の操作なし。")
                         return 0
@@ -298,8 +310,8 @@ def main(argv=None):
                         help="separate approval for this one supervised trial, upper power isolated")
     parser.add_argument("--verify-turn-handoff", action="store_true",
                         help="check only: verify the retained input and post-inspection freshness without selecting a trial")
-    parser.add_argument("--candidate-r8", action="store_true",
-                        help="check only: require central r8, odometry r4 and the deployed drive tags")
+    parser.add_argument("--candidate-r9", action="store_true",
+                        help="check only: require central r9, odometry r3 and the deployed drive tags")
     parser.add_argument("--wheel-signs", help="floor only: three observed local command signs, e.g. +-+")
     parser.add_argument(
         "--robot-root", type=Path, default=Path.home() / "Desktop/Differential-Swerve-Drive"
@@ -309,8 +321,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.verify_turn_handoff and args.mode != "check":
         parser.error("--verify-turn-handoff requires check")
-    if args.candidate_r8 and args.mode != "check":
-        parser.error("--candidate-r8 requires check")
+    if args.candidate_r9 and args.mode != "check":
+        parser.error("--candidate-r9 requires check")
     if (args.mode in PROFILES) != args.rotation_authorized:
         parser.error("rotation stages require --rotation-authorized, only for the approved stage")
     if args.mode == "turn-ground":

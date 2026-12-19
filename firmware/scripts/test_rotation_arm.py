@@ -21,13 +21,14 @@ from unicorn.arm_const import (
     UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_SP, UC_CPU_ARM_CORTEX_M4,
 )
 
-from test_odom_tx_arm import ALST, CURRENT, OK, Sender
+from test_odom_tx_arm import ALST, CURRENT, OLD, OK, Sender
 from test_v3_can_arm import Board, CAN, FLASH, RAM, SPI
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools import rotation_trial as trial
 from tools.constants.robot_constants import CONSTANTS_HASH, DRIVE, ODOMETRY
+from tools.dsd.inspection import Inspection
 from tools.dsd.telemetry import Telemetry
 from tools.firmware_v3 import images
 from tools.link import dsd_link as link
@@ -200,11 +201,11 @@ class Drive(Board):
 
 class Sensor(Sender):
     """Feed the F405 timer and IMU registers from synthetic chassis motion."""
-    def __init__(self):
+    def __init__(self, image=OLD):
         self.yaw = self.omega = 0.0
         self.raw = bytes(14)
         self.data_ready = True
-        super().__init__(CURRENT.read_bytes(), [])
+        super().__init__(image.read_bytes(), [])
 
     def motion(self, omega):
         self.yaw += .001 * omega
@@ -242,10 +243,10 @@ class Rig:
         self.origin = self.sensor.ticks // 48
         self.drives = [Drive(i + 1, a) for i, a in enumerate((-17.2, -179.9, 165.4))]
         # Check all executable bytes, not just the simulated HELLO tags.
-        central = images.read_image(images.CENTRAL_R8)
+        central = images.read_image(images.CENTRAL_R9)
         assert bytes(self.central.u.mem_read(FLASH, len(central.data))) == central.data
         for board in [self.sensor, *self.drives]:
-            image = images.read_image(images.ODOM_100HZ_R4 if board.odom else images.DRIVE)
+            image = images.read_image(images.ODOM_100HZ_R3 if board.odom else images.DRIVE)
             assert bytes(board.u.mem_read(board.base, len(image.data))) == image.data
         self.telemetry = Telemetry("serial")
         self.ms = self.seq = self.req = self.sample = 0
@@ -320,7 +321,7 @@ class Rig:
                 fields = self.telemetry.fields(values[0], None)
                 # Host sync itself is exercised separately over socket pairs.
                 fields.update(motor_en=str(values[9]), degraded_flags=values[10],
-                              drops=self.decoder.drops, sync_us=0, sync_age_ms=0)
+                              drops=self.decoder.drops, sync_us=0, sync_count=10, sync_age_ms=0)
                 self.diag = values[0], fields
         elif kind == link.DRIVE_STATE:
             self.drive = values
@@ -389,7 +390,10 @@ def stage(rig, mode, signs=None, release=False):
     rig.phases.clear()
     rig.rotation_status = None
     rig.send(link.HELLO, link.LAYOUT[link.HELLO].pack(0, 0, CONSTANTS_HASH, 0, 0))
-    rig.advance(180)
+    inspection = Inspection()
+    for _ in range(4):
+        inspection.sample(rig.snapshot())
+        rig.advance(100)
     samples = {}
 
     def buttons(_, *, left_held):
@@ -408,7 +412,7 @@ def stage(rig, mode, signs=None, release=False):
     with patch.object(trial, "time", rig), patch.object(trial, "buttons", buttons), \
             tempfile.TemporaryDirectory() as out:
         try:
-            assert trial.run_trial(opts, rig, rig, rig, io.StringIO(), Path(out), object()) == 0
+            assert trial.run_trial(opts, rig, rig, rig, io.StringIO(), Path(out), object(), inspection) == 0
         except RuntimeError:
             assert not (Path(out) / "result.json").exists()
             if not release or samples.get(trial.SPIN) != 12:
@@ -421,8 +425,12 @@ def stage(rig, mode, signs=None, release=False):
 
 def power_trial():
     r = Rig()
-    r.advance(930)
-    peers = trial.trial_baseline(r.snapshot())
+    r.advance(530)
+    inspection = Inspection()
+    for _ in range(4):
+        inspection.sample(r.snapshot())
+        r.advance(100)
+    peers = trial.trial_baseline(r.snapshot(), inspection)
     r.send(link.ROTATION_SETUP, link.LAYOUT[link.ROTATION_SETUP].pack(
         r.boot, r.epoch, *peers, 44, link.MOTOR_CHECK, 0))
     r.advance(25)
@@ -457,7 +465,7 @@ def failures():
     for fault in ("arbitration", "spi", "estop", "input"):
         r = power_trial()
         if fault == "arbitration":
-            r.sensor.tx_outcomes.extend([(0x303, ALST)] * 3)
+            r.sensor.tx_outcomes.extend([(0x303, ALST)] * 2)
         elif fault == "spi":
             r.sensor.data_ready = False
         elif fault == "estop":
@@ -473,14 +481,17 @@ def failures():
         assert all(set(d.currents) == {(0, 0)} for d in r.drives)
         fields = r.diag[1]
         if fault in ("arbitration", "spi"):
-            # The missing DRDY also ages the wheel quality out; losing only
-            # the IMU frame on CAN leaves that quality bit intact.
-            expected = 3 if fault == "spi" else 2
+            # Deployed r3 reuses stale IMU data, but clears wheel validity.
+            # Check the source-only sentinel fix separately below.
+            if fault == "spi":
+                assert not fields["odom_fault_quality"] & 1
+                assert fields["odom_fault_imu_age_us"] == 1000
+            expected = 1 if fault == "spi" else 2
             assert fields["odom_fault_cause"] == expected and fields["degraded_flags"] & 0x8000
         if fault == "arbitration":
-            assert fields["odom_tx_drops"] == 1 and fields["odom_tx_alst"] == 3
-            assert fields["odom_tx_fault_id"] == 0x303 and fields["odom_tx_fault_reason"] == 6
-            assert fields["odom_tx_fault_retries"] == 2 and fields["can1_rx_loss_events"] == 0
+            assert fields["odom_tx_drops"] == 1 and fields["odom_tx_alst"] == 2
+            assert "odom_tx_fault_id" not in fields  # deployed r3 has no 0x375
+            assert fields["odom_tx_retries"] == 1 and fields["can1_rx_loss_events"] == 0
         else:
             assert fields["odom_tx_drops"] == 0 and "odom_tx_fault_reason" not in fields
         print("Simulated", fault, "fault stopped without restart, output grants", r.grants)
@@ -490,9 +501,12 @@ def main():
     if not __debug__:
         raise RuntimeError("run without -O")
     r = Rig()
-    r.sensor.tx_outcomes.extend([(0x301, ALST), (0x301, ALST)])
+    # Simulate past losses in the deployed F405's diagnostic RAM, with
+    # fresh, complete groups throughout this inspection and all stages.
+    r.sensor.word(RAM + 43*4, 106)
+    r.sensor.tx_outcomes.append((0x301, ALST))
     r.advance(900)
-    assert r.diag[1]["odom_tx_retries"] == 2 and r.diag[1]["odom_tx_drops"] == 0
+    assert r.diag[1]["odom_tx_retries"] == 1 and r.diag[1]["odom_tx_drops"] == 106
     stage(r, "turn-power")
     assert r.epoch == 1 and r.phases == [1, 2, 3, 6, 7] and not (r.grants or r.cmd_count)
     assert all(d.currents and set(d.currents) == {(0, 0)} for d in r.drives)
@@ -521,6 +535,15 @@ def main():
         raise AssertionError("aborted lift incorrectly qualified the ground stage")
     assert not r.central.coil and (r.turns, r.grants, r.epoch) == before
     failures()
+    for image in (OLD, CURRENT):
+        sensor = Sensor(image)
+        sensor.run(30000)
+        sensor.data_ready = False
+        sensor.run(2000)
+        imu = [d for ident, d in sensor.tx if ident == 0x303]
+        assert len(imu) > 2
+        assert (struct.unpack_from("<h", imu[-1], 4)[0] == -32768) == (image == CURRENT)
+    print("DRDY lost: r3 repeats IMU, source sends invalid sentinel")
 
 
 if __name__ == "__main__":

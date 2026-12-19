@@ -120,7 +120,7 @@ def main():
     if not __debug__:
         raise RuntimeError("run without -O")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--seconds", type=int, default=4)
+    parser.add_argument("--seconds", type=int, default=10)
     seconds = parser.parse_args().seconds
     if not 4 <= seconds <= 180:
         parser.error("--seconds must be in 4..180")
@@ -151,7 +151,7 @@ def main():
         stack.enter_context(patch.object(ob_demo, "paths", return_value=(folder, folder)))
         stack.enter_context(patch("tools.dsd.report.tty_path", return_value=True))
         probe = stack.enter_context(patch.object(ob_demo, "find_dualsense", side_effect=find))
-        result = ob_demo.main(["check", "--verify-turn-handoff", "--candidate-r8", "--seconds", str(seconds),
+        result = ob_demo.main(["check", "--verify-turn-handoff", "--candidate-r9", "--seconds", str(seconds),
                                "--robot-root", str(folder), "--api-port", "0"])
         probe.assert_called_once()
         bus.__exit__.assert_called_once()
