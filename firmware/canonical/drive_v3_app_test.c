@@ -60,7 +60,7 @@ int main(void)
     apply(3);
     drive_tick(&a,3,sample);
     assert(fabsf(a.output.wheel_rpm_command-5)<.001f);
-    for (int ms=4;ms<153;ms++) {
+    for (int ms=4;ms<53;ms++) {
         drive_rx(&a,ms,V2_COMMIT,&commit,24);
         drive_tick(&a,ms,sample);
         assert(a.permitted);
@@ -68,10 +68,10 @@ int main(void)
         if (ms==33) assert(a.braking && a.output.wheel_rpm_command<10);
     }
     assert(a.controller.drive_accel_ff_current==0 && !a.output.wheel_rpm_command);
-    drive_tick(&a,153,sample);
+    drive_tick(&a,53,sample);
     assert(!a.permitted && !motor1 && !motor2 && (a.errors&(1<<10)));
     request.flags=0;
-    drive_rx(&a,154,V2_PREPARE+1,&request,32);
+    drive_rx(&a,54,V2_PREPARE+1,&request,32);
     assert(!a.prepared);
     start();
     sample.bus[1].off=true;
@@ -128,8 +128,8 @@ int main(void)
     apply(49);
     assert(a.active.sequence==2);
     trajectory.epoch=commit.epoch=1;
-    drive_rx(&a,150,V2_TRAJECTORY+1,&trajectory,48);
-    drive_rx(&a,151,V2_COMMIT,&commit,24);
+    drive_rx(&a,50,V2_TRAJECTORY+1,&trajectory,48);
+    drive_rx(&a,51,V2_COMMIT,&commit,24);
     assert(!a.permitted && !motor1 && !motor2);
     start();
     trajectory.sequence=commit.sequence=3;

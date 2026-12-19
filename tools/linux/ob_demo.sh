@@ -2,6 +2,7 @@
 # Run from any directory on the mini PC. Default check has no actuator command path.
 set -eo pipefail
 cd "$(dirname "$0")/../.."
+if [[ ${1:-} == dev ]]; then shift; exec python3 -m tools.dev_drive "$@"; fi
 ob_pythonpath="$PWD:$PWD/ros2_ws/src/dsd_ros2"
 export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
 export ROS_DOMAIN_ID="${DSD_OB_DOMAIN:-94}"

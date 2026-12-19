@@ -231,11 +231,20 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     a.axes_neutral = (input_.flags & Neutral) && !input_.vx && !input_.vy && !input_.omega;
     // Drive and upper motion are exclusive: no R1 until the hold frame is confirmed sent.
     if (upper_mode_ || in.upper_hold_ack != hold_seq_ || r1_released_) a.r1 = false;
+    const bool released=r1_released_;
     r1_released_ = false;
-    s.options_start = false;
+    s.options_start = s.local_manual;
     s.arm_requested = action_ == ARM && (!require_options_ || a.options);
-    s.clear_fault = action_ == CLEAR_FAULT;
-    s.stop_requested = s.stop_requested || action_ == STOP || (in.degraded_flags & ESTIMATOR_FATAL);
+    s.clear_fault = action_ == CLEAR_FAULT || s.local_manual;
+    s.stop_requested |= action_ == STOP || (!s.local_manual && (in.degraded_flags & ESTIMATOR_FATAL));
+    if (s.local_manual) {
+        // The pad owns the start edge. No replayable ARM packet, trajectory
+        // or upper-body state participates in this mode.
+        s.odometry_ok=true;
+        s.arm_requested=false;
+        s.stop_requested |= (out_.op.state==OperationState::Running && !a.r1) ||
+                            (released && out_.op.output_permitted);
+    }
     const auto previous = out_.op.state;
     out_.reference = {};
     const bool active = queue_.evaluate(now, out_.reference);
@@ -243,7 +252,7 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
         if (action_ == RUN_TELEOP || (action_ == RUN_TRAJ && active && a.r1)) mode_ = action_;
     }
     action_ = 0;
-    s.teleop_enabled = mode_ == RUN_TELEOP;
+    s.teleop_enabled = s.local_manual || mode_ == RUN_TELEOP;
     s.trajectory_enabled = mode_ == RUN_TRAJ;
     if (s.trajectory_enabled && (!a.r1 || !a.axes_neutral)) s.stop_requested = true;
     // An uncovered queue is a missing command, never replay an expired segment.

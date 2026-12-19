@@ -40,17 +40,25 @@ void CentralApp::read_host(uint64_t us)
         }
 #endif
         if (p.header.type==HELLO) {
+            Hello h;
+            if (!p.read(h) || h.role || h.constants_hash!=DSD_ROBOT_CONSTANTS_HASH) {
+                ++rejected;
+                continue;
+            }
 #ifdef DSD_CAN_RELAY
             rotation.rebind(op);
             setup_blocked=false;
             session_input=false;
 #endif
-            Hello h;
             ++token;
-            connected=p.read(h) && !h.role && h.constants_hash==DSD_ROBOT_CONSTANTS_HASH &&
-                      core.bind_source(token,token);
+            connected=core.bind_source(token,token);
+            in.safety.local_manual=h.build_id==DevHost;
             if (connected) hello(p.header.seq);
         } else if (connected) {
+            if (in.safety.local_manual && p.header.type!=TELEOP_INPUT && p.header.type!=TIME_SYNC) {
+                ModeReq req{};
+                if (p.header.type!=MODE_REQ || !p.read(req) || req.action!=STOP) continue;
+            }
 #ifdef DSD_CAN_RELAY
             if (p.header.type==ROTATION_SETUP) {
                 RotationSetup setup{};
@@ -331,10 +339,10 @@ void CentralApp::inputs(uint64_t us)
     s.other_fault=failed || in.link==LINK_STOP;
     if (op.output_permitted && tx_good) observe(LOSS_CAN3_TX,us-tx_good);
     last_tick=us;
-    if (us-upper_at>100000) in.upper.valid=false;  // UPPER_STATE is sent every 20 ms
+    if (s.local_manual || us-upper_at>100000) in.upper.valid=false;  // UPPER_STATE is sent every 20 ms
     if (io.clock_ok && !io.clock_ok()) in.degraded_flags|=CLOCK_DEGRADED;
     else in.degraded_flags&=uint16_t(~CLOCK_DEGRADED);
-    if (last_wheels) observe(LOSS_ODOM_GROUP,us-last_wheels);
+    if (last_wheels && !s.local_manual) observe(LOSS_ODOM_GROUP,us-last_wheels);
     if (last_wheels && loss_stage(LOSS_ODOM_GROUP,(us-last_wheels)/1000)==LINK_STOP) {
         record_odom_fault(us,4,0);
         in.degraded_flags|=ESTIMATOR_FATAL;
@@ -395,6 +403,7 @@ void CentralApp::inputs(uint64_t us)
         rotation.check(us,op,peers.diag,in);
     }
 #endif
+    if (s.local_manual) s.odometry_ok=true;
     still=quiet ? still+5 : 0;
     s.stop_confirmed=still>=100;
 }
@@ -470,6 +479,7 @@ bool CentralApp::drive(uint64_t us, const RtOutput &rt)
             if (!io.can3(id,&q,sizeof q)) {
                 ++tx_losses;
                 if (!io.estop_ok()) return false;
+                if (!op.motor_power_enable && !op.prepare_requested) n.expected_boot=0;
                 continue;
             }
             if (!op.prepare_requested) {

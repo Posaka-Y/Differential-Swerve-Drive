@@ -74,7 +74,7 @@ void CentralApp::odom_identity(uint64_t us,uint16_t id,const uint8_t *d,uint8_t 
         if (peers.diag.boots[3] && peers.diag.boots[3]!=generation) {
             peers.seen[3]=0;
             good_since=0;
-            if (op.motor_power_enable || op.prepare_requested) failed=true;
+            if (!in.safety.local_manual && (op.motor_power_enable || op.prepare_requested)) failed=true;
         }
         peers.diag.boots[3]=generation;
         peers.odom_boot_at=us;
@@ -91,8 +91,9 @@ bool CentralApp::odom_identity_ok(uint64_t us) const
 uint8_t CentralApp::peer_mask(uint64_t us)
 {
     // IDENT and BOOT are sent every 250 ms. The ordinary state deadlines still apply.
-    for (auto at:peers.seen) if (at) observe(LOSS_IDENTITY,us-at);
-    if (peers.odom_boot_at) observe(LOSS_IDENTITY,us-peers.odom_boot_at);
+    // A missing announcement cannot invalidate a live, same-boot STATE.
+    // Use the announcement for admission. Operational freshness comes
+    // from the stream carrying the actual command acknowledgment.
     auto age=[us](uint64_t at){return at && us-at<UINT32_MAX ? uint32_t(us-at) : UINT32_MAX;};
     drive_link.time_us=us;
     uint8_t mask=0;
@@ -102,7 +103,8 @@ uint8_t CentralApp::peer_mask(uint64_t us)
         drive_link.mismatch[i]=(!peers.seen[i] ? 1 : loss_stage(LOSS_IDENTITY,(us-peers.seen[i])/1000)==LINK_STOP ? 2 : 0) |
             (!peers.diag.boots[i] || peers.diag.boots[i]!=nodes[i].state.node_boot ? 8 : 0) |
             (loss_stage(LOSS_STATE,drive_link.state_age_us[i]/1000)==LINK_STOP ? 16 : 0);
-        if (!drive_link.mismatch[i]) mask|=1u<<i;
+        if (!drive_link.mismatch[i] || (nodes[i].expected_boot && drive_link.mismatch[i]==2))
+            mask|=1u<<i;
     }
     if (odom_identity_ok(us) && last_wheels && loss_stage(LOSS_ODOM_GROUP,(us-last_wheels)/1000)!=LINK_STOP)
         mask|=8;

@@ -1,0 +1,103 @@
+"""Actual development pad codec + local ARM images, no device or ROS."""
+import struct
+
+from test_rotation_arm import Rig, element, link
+from tools.dev_drive import Session, CONSTANTS_HASH
+
+
+class Manual(Rig):
+    def __init__(self):
+        super().__init__(local=True)
+        self.central.rx.clear()
+        self.session = Session(.3)
+        self.drop = False
+        self.first_motion = None
+        self.armed = True
+        self.maintenance = False
+        for d in self.drives:
+            d.angle = 0
+        deliver = self.central.deliver
+
+        def chassis(drive, ident, data):
+            if drive:
+                if 0x401 <= ident <= 0x403:
+                    # Different firmware tags on compatible drives.
+                    data = data[:8] + struct.pack("<I", ident) + data[12:]
+                deliver(drive, ident, data)
+
+        self.central.deliver = chassis  # disconnected odometry, upper and LiDAR
+
+    def publish(self, packet):
+        if packet.type == link.CAN_MAINT_RX:
+            _, key, req, ident, unit, n = link.MAINT_EVENT.unpack_from(packet.payload)
+            self.maintenance |= (key, req, ident, unit, n) == (1, 1, 0, 1, 0)
+            return
+        super().publish(packet)
+        self.session.receive(self.ms, link.encode(packet.type, packet.seq, packet.payload))
+
+    def route(self, ident, data):
+        for d in self.drives:
+            if self.drop and ident == 0x230+d.unit and d.unit == 1:
+                continue
+            if ident in (0x10, 0x21, 0x230+d.unit, 0x410+d.unit, 0x430+d.unit):
+                d.rx.append(element(ident, data, True))
+            if ident == 0x230+d.unit:
+                steer, _, _, wheel = struct.unpack_from("<4i", data, 24)
+                assert abs(wheel) <= 88150, wheel
+                d.angle, d.rpm = steer*.001, wheel*.001
+                if wheel and self.first_motion is None:
+                    self.first_motion = self.ms
+
+    def sample_pad(self, n=1, options=False, r1=False, x=0., circle=False, missing=False):
+        for _ in range(n):
+            reading = None if missing else (options, r1, circle, (x, 0, 0))
+            self.central.rx.extend(self.session.poll(self.ms, reading))
+            self.advance(20)
+
+    def start_once(self):
+        self.sample_pad()
+        self.sample_pad(options=True)
+        for _ in range(20):
+            self.sample_pad()
+            if self.state[7] == 2:
+                break
+        assert self.state[7] == 2, (self.ms, self.state)
+        self.sample_pad(r1=True)
+        self.sample_pad(4, r1=True, x=1)
+        assert self.state[7] == 3 and self.central.coil, self.state
+
+
+def main():
+    r = Manual()
+    r.sample_pad(150)
+    assert not r.central.coil and not r.cmd_count and r.session.peer_mask == 7
+    r.start_once()
+    print("Motion at", r.first_motion, "ms, Options x1", flush=True)
+    assert 3000 < r.first_motion < 15000
+    for reason in ("R1", "Circle", "operator", "commit"):
+        epoch = r.epoch
+        if reason == "commit":
+            r.drop = True
+            r.sample_pad(4, r1=True, x=1)
+            r.drop = False
+        elif reason == "operator":
+            r.sample_pad(9, missing=True)
+        else:
+            r.sample_pad(r1=reason != "R1", circle=reason == "Circle")
+        r.sample_pad(70, r1=True, x=1)
+        assert not r.central.coil and r.epoch == epoch, (reason, r.state)
+        r.sample_pad(4)
+        r.start_once()
+        assert r.epoch == epoch + 1
+        print(reason, "latched, single-press restart OK", flush=True)
+    r.sample_pad(20)
+    assert not r.central.coil
+    r.send(link.HELLO, link.LAYOUT[link.HELLO].pack(0, 0, CONSTANTS_HASH, 0, 0))
+    r.advance(20)
+    r.send(link.CAN_MAINT, link.MAINT_REQ.pack(r.boot, 1, 1, 0, 1, link.MAINT_OPEN, bytes(32)))
+    r.advance(20)
+    assert r.maintenance and not r.central.coil
+
+
+if __name__ == "__main__":
+    main()

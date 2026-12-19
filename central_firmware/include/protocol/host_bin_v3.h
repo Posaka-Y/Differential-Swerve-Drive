@@ -21,6 +21,8 @@ enum Button { Connected = 1, R1 = 2, L1 = 4, Options = 8, Circle = 16, Neutral =
 static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ && sizeof(float) == 4, "wire ABI");
 #pragma pack(push, 1)
 struct Header { uint8_t version, type; uint16_t seq, length, flags; };
+// Optional host build identifier. DEV1 selects local chassis-only teleoperation.
+constexpr uint32_t DevHost = 0x31564544;
 struct Hello {
     uint8_t role;
     uint32_t build_id, constants_hash = DSD_ROBOT_CONSTANTS_HASH;

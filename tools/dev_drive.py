@@ -1,0 +1,198 @@
+"""Local V3 chassis. No ROS, upper-body, odometry or LiDAR dependency."""
+import argparse
+from contextlib import suppress
+import json
+import math
+from pathlib import Path
+import sys
+import tempfile
+import time
+
+from tools.constants.robot_constants import CONSTANTS_HASH, DRIVE
+from tools.link import dsd_link as link
+from tools.linux.v3_preflight import find_dualsense
+
+DEV_HOST = int.from_bytes(b"DEV1", "little")
+INSPECT_MS = 3000
+
+
+def max_speed():
+    return DRIVE["planned_motor_rpm"] * DRIVE["drive_ratio"] * math.tau * DRIVE["wheel_radius_m"] / 60
+
+
+def velocity(axes, limit):
+    """Bound every module's speed even with simultaneous translation and yaw."""
+    x, y, turn = axes
+    radius = DRIVE["module_radius_m"]
+    scale = limit / max(1., math.hypot(x, y) + abs(turn))
+    return x * scale, y * scale, turn * scale / radius
+
+
+def controls(pad):
+    from evdev import ecodes as e
+
+    # Do not miss a release followed by a re-press within a single poll.
+    release = circle = False
+    for _ in range(8):
+        try:
+            for ev in pad.read():
+                if ev.type == e.EV_SYN and ev.code == e.SYN_DROPPED:
+                    return None
+                if ev.type == e.EV_KEY:
+                    release |= ev.code == e.BTN_TR and not ev.value
+                    circle |= ev.code == e.BTN_EAST and bool(ev.value)
+        except BlockingIOError:
+            break
+    else:
+        return None
+    keys = set(pad.active_keys())
+
+    def stick(code):
+        a = pad.absinfo(code)
+        if not a or not a.min <= a.value <= a.max or a.min == a.max:
+            raise OSError("DualSense axis")
+        value = 1. - 2. * (a.value-a.min)/(a.max-a.min)
+        return value if abs(value) > .1 else 0.
+
+    axes = stick(e.ABS_Y), stick(e.ABS_X), stick(e.ABS_RX)
+    return e.BTN_START in keys, e.BTN_TR in keys and not release, circle or e.BTN_EAST in keys, axes
+
+
+class Session:
+    def __init__(self, speed):
+        self.speed = speed
+        self.seq = self.sample = self.boot = self.drops = 0
+        self.decoder = link.Decoder()
+        self.state = self.status = self.peer_mask = None
+        self.hello_at = -250
+        self.last_rx = None
+        self.released = False
+
+    def receive(self, now, data):
+        for packet in self.decoder.feed(data):
+            layout = link.LAYOUT.get(packet.type)
+            if packet.flags or not layout or len(packet.payload) != layout.size:
+                continue
+            values = layout.unpack(packet.payload)
+            if packet.type == link.HELLO:
+                role, tag, profile, boot, _ = values
+                if role == 1 and profile == CONSTANTS_HASH and boot:
+                    if self.boot != boot:
+                        self.released = False
+                    self.boot = boot
+                    self.last_rx = now
+            elif packet.type == link.STATE_FAST and self.boot:
+                self.last_rx = now
+                self.state = values[7:11]
+            elif packet.type == link.PEER_DIAG:
+                self.peer_mask = values[-1]
+            elif packet.type == link.DRIVE_STATE:
+                self.status = values
+
+    def frame(self, kind, *values):
+        self.seq = (self.seq + 1) & 65535
+        return link.encode(kind, self.seq, link.LAYOUT[kind].pack(*values))
+
+    def poll(self, now, reading):
+        if self.last_rx is not None and now - self.last_rx >= 150:
+            self.boot = 0
+            self.state = None
+            self.released = False
+        if not self.boot:
+            if now - self.hello_at >= 250:
+                self.hello_at = now
+                return self.frame(link.HELLO, 0, DEV_HOST, CONSTANTS_HASH, 0, 0)
+            return b""
+        if reading is None:
+            self.drops += 1
+            self.released = False
+            return b""  # let the real 150 ms input watchdog expire
+        options, r1, circle, axes = reading
+        neutral = not any(axes)
+        if neutral and not (options or r1 or circle):
+            self.released = True
+        if now < INSPECT_MS:
+            self.released &= not options
+            # Prime the release edge. No power or motion request during inspection.
+            if options or r1 or circle or not neutral:
+                return b""
+        flags = link.CONNECTED | (link.NEUTRAL if neutral else 0)
+        flags |= link.OPTIONS if self.released and options and not r1 and neutral else 0
+        flags |= link.R1 if r1 else 0
+        flags |= link.CIRCLE if circle else 0
+        if circle:
+            self.released = False
+        self.sample += 1
+        v = velocity(axes, self.speed) if r1 and not circle else (0.,)*3
+        return self.frame(link.TELEOP_INPUT, self.sample, 0, flags, *v)
+
+
+def run(args):
+    import serial
+
+    folder = args.robot_root / ".local/firmware/tests"
+    folder.mkdir(exist_ok=True, parents=True)
+    log = Path(tempfile.mkdtemp(dir=folder, prefix="dev-")) / "samples.jsonl"
+    print(f"3秒点検中　上限 {args.speed:g} m/s　記録 {log}", flush=True)
+    pad = None
+    with log.open("x", buffering=1) as stream:
+        while True:
+            try:
+                with serial.Serial("/dev/dsd-central", 115200, timeout=0, write_timeout=.02, exclusive=True) as port:
+                    session = Session(args.speed)
+                    start = time.monotonic_ns()
+                    next_poll = next_probe = next_log = 0
+                    previous = None
+                    try:
+                        while True:
+                            now = (time.monotonic_ns() - start) // 1_000_000
+                            session.receive(now, port.read(4096))
+                            if now >= next_poll:
+                                next_poll = now + 20
+                                if pad is None and now >= next_probe:
+                                    next_probe = now + 1000
+                                    pad = find_dualsense()
+                                try:
+                                    reading = controls(pad) if pad is not None else None
+                                except OSError:
+                                    with suppress(OSError):
+                                        pad.close()
+                                    pad = reading = None
+                                packet = session.poll(now, reading)
+                                if packet:
+                                    port.write(packet)
+                                state = (now >= INSPECT_MS, session.state, session.peer_mask, bool(pad))
+                                if previous != state or now >= next_log:
+                                    next_log = now + 100
+                                    print(json.dumps(dict(ms=now, state=state, drive=session.status,
+                                                          input=reading, drops=session.decoder.drops,
+                                                          missing=session.drops)), file=stream)
+                                if state != previous and state[0]:
+                                    print(f"中央 {state[1]}　接続マスク {state[2]}　パッド {state[3]}　"
+                                          "中立でOptions、R1で走行、○またはR1解放で停止", flush=True)
+                                previous = state
+                            time.sleep(.001)
+                    finally:
+                        if session.boot:
+                            with suppress(OSError, serial.SerialException):
+                                port.write(session.frame(link.MODE_REQ, link.STOP, 1))
+            except (OSError, serial.SerialException) as exc:
+                print(f"中央の再接続待ち　{exc}", file=sys.stderr, flush=True)
+                time.sleep(1)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--speed", type=float, default=.3, help="maximum module speed in m/s")
+    parser.add_argument("--robot-root", type=Path, default=Path.cwd())
+    args = parser.parse_args(argv)
+    if not math.isfinite(args.speed) or not 0 < args.speed <= max_speed():
+        parser.error(f"speed must be in (0, {max_speed():.3f}] m/s")
+    try:
+        return run(args)
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())

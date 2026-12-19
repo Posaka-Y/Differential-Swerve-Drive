@@ -214,10 +214,10 @@ void drive_tick(drive_app_t *a, uint32_t ms, drive_sample_t m)
     const uint32_t elapsed=ms-a->last_ms;
     if (elapsed>=5 && a->last_ms) ++a->late_ticks;
     bool timeout = a->prepared && expired(a,ms);
-    const bool measured=m.amt_ok && isfinite(m.steer_deg);
+    bool measured=m.amt_ok && isfinite(m.steer_deg);
     const float predicted=a->angle+(m.rpm1+m.rpm2)*(.003f/19*DSD_DRIVE_STEER_RATIO)*elapsed;
     if (measured && a->permitted && a->angle_known && a->last_ms!=a->amt.good_ms &&
-        fabsf(predicted-m.steer_deg)>2.f) inhibit(a,1);
+        fabsf(predicted-m.steer_deg)>2.f) measured=m.amt_ok=false;
     loss_stage_t encoder=loss_sample(&a->amt,LOSS_AMT22,ms,measured);
     if (measured) { a->angle=m.steer_deg; a->angle_known=true; }
     else if (a->angle_known && encoder!=LINK_STOP && m.motors_ok) {

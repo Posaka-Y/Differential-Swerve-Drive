@@ -36,6 +36,16 @@ OperationOutputs OperationController::step(uint32_t now, const OperationInputs &
     }
     last_step_ = now; have_step_ = true;
     if (have_sample_ && now - sample_at_ >= config_.input_timeout_ms) expired_ = true;
+    // Offline intervals can end without closing USB. No held key, cached
+    // input or reconnect is a start edge.
+    if (in.local_manual && expired_ && !preparing_ &&
+        (state_==OperationState::Off || state_==OperationState::Fault) &&
+        in.input.connected && in.input.sequence>sequence_ && in.input.axes_neutral &&
+        !in.input.options && !in.input.r1 && !in.input.circle &&
+        in.input.age_ms<config_.input_timeout_ms) {
+        expired_=false;
+        options_released_=false;
+    }
     const bool was_expired = expired_;
     bool new_sample = false;
     if (!expired_ && token_ && in.input.source_boot == source_ &&

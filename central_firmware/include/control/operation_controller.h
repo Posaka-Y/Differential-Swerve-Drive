@@ -33,6 +33,7 @@ struct OperationInputs {
     bool stop_confirmed = false;
     // Legacy adapters start on Options. V3 pairs a release with an explicit
     // one-shot request and selects the motion source only after readiness.
+    bool local_manual = false;
     bool options_start = true, arm_requested = false, stop_requested = false;
     bool clear_fault = true, teleop_enabled = true, trajectory_enabled = false;
 };
