@@ -1,5 +1,9 @@
 # Project progress
 
+## 2026-12-20　駆動DEV2を3局に配備
+
+停止後のBUS異常を模擬再現し、駆動側で再給電時のゼロ電流による復帰を実装。[実機の無励磁照合と残件](firmware/PROGRESS.md)。
+
 ## 2026-12-20　DEV1実機反映
 
 2026-12-20 DEV1 配備済み。中央 `b02d6f6b`、駆動3台 `d4e75879`、測位 `7bb9b4a6`。浮上 dev-cb0jq74d で3輪回転。停止期限でOFF。ID2は現状維持、接地後の校正で方向を再照合。 [更新結果](firmware/PROGRESS.md)・[操作](docs/testing/V3_FIRST_MOTION.md)
