@@ -4,6 +4,7 @@
 
 | 分野 | 現状と次の作業 |
 |---|---|
+| V3 試験計画 | 12/20 [距離・rpm・ランプ・USBの比較](docs/testing/V3_PROFILE_TRIALS.md)。基本1.5 m、追加2 m。現行の実行可能条件は0.8 m・30 rpm。 |
 | V3 ROS往復 | 12/20 [比較用配信の欠測と停止判定](docs/testing/V3_CROSS_CYCLE.md)を分離。mini PCへ反映。中央DEV7・駆動DEV4で0.8 m往復完走、OFF確認。実走中の比較配信欠測なし。 |
 | V3 無励磁点検 | 2026-12-20 中央DEV4 `0e36a1e7`、駆動DEV2、測位DEV1。ID1反転で実機校正成功。30 rpmで直進、後退は途中終了。動力指令OFF。 [記録](firmware/PROGRESS.md) |
 | 実機ログ要約 | [runlog](docs/software/RUN_LOG_FORMAT.md) で旧JSONLをオフライン集計。12/18の照合済み。V3はMCAP実録待ち。 |
