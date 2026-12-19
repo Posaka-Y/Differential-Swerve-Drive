@@ -12,7 +12,12 @@ from . import replay
 
 class TestLab(unittest.TestCase):
     def test_locked_rotors(self):
-        lib = replay.library(replay.ROOT / "tmp/host/sil/libtwin_lab.so")
+        from . import lab
+
+        lab.lane({}, 0)
+        import twin_lab
+
+        lib = twin_lab.library()
         sil = replay.library(replay.ROOT / "tmp/host/sil/libtwin_replay.so")
         lib.lab_tick.argtypes = [
             ct.c_void_p,
@@ -21,8 +26,11 @@ class TestLab(unittest.TestCase):
             np.ctypeslib.ndpointer(np.float32, shape=(3, 4)),
         ]
         pos = np.array([60, 300, 180], np.float32)
-        ctx, ref = lib.twin_create(pos), sil.twin_create(pos)
-        self.addCleanup(lib.twin_destroy, ctx)
+        ctx, ref = (
+            lib.lab_create(pos, np.array([-60, 60, 0], np.float32)),
+            sil.twin_create(pos),
+        )
+        self.addCleanup(lib.lab_destroy, ctx)
         self.addCleanup(sil.twin_destroy, ref)
         self.assertTrue(ctx and ref)
         loads = np.array(list(replay.LIFTED.values())).reshape(3, 9)
@@ -30,11 +38,18 @@ class TestLab(unittest.TestCase):
         feedback = np.zeros((3, 3), np.float32)
         feedback[:, 0] = np.round(np.array([-60, 60, 0]) * 4096 / 360) * 360 / 4096
         out = np.empty((3, 4), np.float32)
-        for vx in (0, 0.08, 0.1, 0, -0.1, 0):
+        for vx in (0, 0.08, 0.1, 0.1, 0.08, 0.04):
             self.assertTrue(sil.twin_step(ref, vx, 1e12, 1, loads, block))
             for row in block:
                 self.assertTrue(lib.lab_tick(ctx, vx, feedback, out))
                 np.testing.assert_allclose(out, row[:, 2:6], atol=1e-5)
+        # Zero-speed packets must keep tracking the measured residual angle
+        # through both stops, including the reversal.
+        for vx in (0.0, -0.08, 0.0):
+            feedback[:, 0] = [-60.82, 62.49, -5.71] if not vx else [-60, 60, 0]
+            for _ in range(40):
+                self.assertTrue(lib.lab_tick(ctx, vx, feedback, out))
+            np.testing.assert_allclose(out[:, 2], feedback[:, 0], atol=0.001)
         feedback[0, 2] = np.nan
         self.assertFalse(lib.lab_tick(ctx, 0, feedback, out))
 

@@ -49,6 +49,15 @@ def prepare(run, root, lanes, short, closed, seed):
         raise ValueError("non-continuous 50 Hz stream")
     phase = a["phase"]
     start = times[phase == "out"][0]
+    # Last complete, strictly pre-launch observation, folded around local front.
+    prior = np.flatnonzero(
+        (a["drive_t"] < a["cmd_t"][phase == "out"][0])
+        & np.isfinite(a["steer_rad"]).all(axis=1)
+    )
+    if not len(prior):
+        raise ValueError("no steering sample before launch")
+    front = np.array(meta["front_local_deg"])
+    initial = front + (np.rad2deg(a["steer_rad"][prior[-1]]) - front + 180) % 360 - 180
     first = max(0, np.searchsorted(times, start - 3)) if short else 0
     if cmd[:first].any():
         raise ValueError("cannot trim nonzero commands")
@@ -119,6 +128,7 @@ def prepare(run, root, lanes, short, closed, seed):
         "closed": True,
         "closed_loop": closed,
         "positions": meta["position_deg"],
+        "initial_deg": initial.tolist(),
         "duration_s": frames / 1000,
     }
     (root / "batch.json").write_text(json.dumps(job))
@@ -287,7 +297,7 @@ def lane(candidate, index):
 
     params = {}
     for key, item in candidate.get("parameters", candidate).items():
-        if key == "name":
+        if key in ("name", "closed"):
             continue
         value = float(item["value"] if isinstance(item, dict) else item)
         if not np.isfinite(value):
@@ -329,6 +339,8 @@ def lane(candidate, index):
             for wheel in (1, 2, 3):
                 coefficients(params, mode, wheel)
     result = {"index": index, "params": BASE | params}
+    if "closed" in candidate:
+        result["closed"] = bool(candidate["closed"])
     if load != {"mass_scale": 1, "dx_mm": 0, "dy_mm": 0}:
         result["chassis_load"] = load
     return result
@@ -416,6 +428,7 @@ def evaluate(
         closed=closed,
         short=short,
         seed=seed,
+        initial_deg=json.loads((root / "batch.json").read_text())["initial_deg"],
     )
     for j, i in enumerate(valid):
         try:
@@ -423,7 +436,14 @@ def evaluate(
             np.savez_compressed(paths[i], **result)
             params = lanes[j]["params"] | lanes[j].get("chassis_load", {})
             paths[i].with_suffix(".json").write_text(
-                json.dumps(dict(info, parameters=params), indent=2)
+                json.dumps(
+                    dict(
+                        info,
+                        parameters=params,
+                        closed=lanes[j].get("closed", closed),
+                    ),
+                    indent=2,
+                )
             )
             results[i] = paths[i]
         except (

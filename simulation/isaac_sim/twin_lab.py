@@ -14,11 +14,24 @@ from v3_field_lab import data_root
 from simulation.twin import replay
 
 
+def library():
+    lib = ct.CDLL(str(replay.ROOT / "tmp/host/sil/libtwin_lab.so"))
+    vec = np.ctypeslib.ndpointer(np.float32, shape=(3,), flags="C")
+    lib.lab_create.argtypes = [vec, vec]
+    lib.lab_create.restype = ct.c_void_p
+    lib.lab_destroy.argtypes = [ct.c_void_p]
+    lib.lab_destroy.restype = None
+    return lib
+
+
 class Manual:
     def __init__(self, stack, lanes, root, frames):
+        self.closed = np.array(
+            [lane.get("closed", job["closed_loop"]) for lane in lanes], dtype=bool
+        )
         self.order = np.argsort([lane["index"] for lane in lanes])
         n = len(lanes)
-        self.lib = replay.library(replay.ROOT / "tmp/host/sil/libtwin_lab.so")
+        self.lib = library()
         self.lib.lab_batch.argtypes = [
             ct.c_int,
             ct.POINTER(ct.c_void_p),
@@ -30,10 +43,13 @@ class Manual:
         self.lib.lab_batch.restype = None
         self.handles = (ct.c_void_p * n)()
         for i in range(n):
-            h = self.lib.twin_create(np.array(job["positions"], np.float32))
+            h = self.lib.lab_create(
+                np.array(job["positions"], np.float32),
+                np.array(job["initial_deg"], np.float32),
+            )
             if not h:
                 raise RuntimeError("V3 startup")
-            stack.callback(self.lib.twin_destroy, h)
+            stack.callback(self.lib.lab_destroy, h)
             self.handles[i] = h
         self.failed = np.zeros(n, np.uint8)
         self.status = [{} for _ in lanes]
@@ -67,12 +83,16 @@ class Manual:
         )
         if self.burst_ticks.min() < 0 or self.burst_ticks.max() > frames:
             raise ValueError("incomplete launch windows")
+        self.seed = None
+        self.launch_tick = self.burst_ticks[0] + 100
         self.burst_index = {tick: i for i, tick in enumerate(self.burst_ticks)}
         self.burst = np.empty((len(self.burst_ticks), n, 3, 4))
 
     def step(self, tick, target, odom, feedback):
         if tick % 10000 == 0:
             print("tick", tick, "inhibited", int(self.failed.sum()), flush=True)
+        if tick == self.launch_tick and self.seed:
+            self.seed(feedback)
         if tick == 0:
             self.origin = odom.pose.copy()
             self.rot = np.exp(-1j * self.origin[:, 2])
@@ -83,15 +103,16 @@ class Manual:
             i = tick // 20
             self.vx.fill(0)
             if i < len(self.cmd):
-                if job["closed_loop"] and self.direction[i]:
+                if self.closed.any() and self.direction[i]:
                     k = np.searchsorted(self.receipt, tick, side="right") - 1
                     if k < 0:
                         raise ValueError("missing feedback")
                     x = replay.quant(
                         self.pose[self.sample[k], :, 0] + self.noise[k], 0.0001
                     )
-                    self.cmd[i] = [
-                        replay.profile(self.elapsed[i], self.direction[i], v) for v in x
+                    self.cmd[i, self.closed] = [
+                        replay.profile(self.elapsed[i], self.direction[i], v)
+                        for v in x[self.closed]
                     ]
                 self.vx[:] = self.cmd[i]
         self.lib.lab_batch(
@@ -131,17 +152,44 @@ def main():
 
     np.savez(
         path.parent / "neutral.npz",
-        initial=np.column_stack((field.FRONT, np.zeros(3))),
+        initial=np.column_stack((job["initial_deg"], np.zeros(3))),
         cmd=np.zeros((1, 3, 4)),
     )
     from isaaclab.app import AppLauncher
 
     app = AppLauncher(headless=True, device="cuda:0").app
     try:
+        # Idle can be tens of seconds. Restore just the observed steering
+        # coordinates at outbound launch, leaving the return leg free.
+        class Rollers(field.Rollers):
+            def __init__(self, tensor, view, specs, ids, param):
+                nonlocal rollers
+                super().__init__(tensor, view, specs, ids, param)
+                rollers = self
+                self.steer = [
+                    view.shared_metatype.dof_names.index(name) for name in steer_names
+                ]
+                self.initial = view.get_dof_positions()[:, self.steer].clone()
+
+            def seed(self, feedback):
+                q = self.view.get_dof_positions().clone()
+                v = self.view.get_dof_velocities().clone()
+                q[:, self.steer] = self.initial
+                v[:, self.steer] = 0
+                self.view.set_dof_positions(q, self.ids)
+                self.view.set_dof_velocities(v, self.ids)
+                feedback[:, :, 0] = replay.quant(
+                    np.array(job["initial_deg"]), 360 / 4096
+                )
+                feedback[:, :, 1] = 0
+
+        rollers = None
+        steer_names = []
 
         def create(*args):
             nonlocal manual
             manual = Manual(*args)
+            manual.seed = rollers.seed
             return manual
 
         manual = None
@@ -154,6 +202,7 @@ def main():
 
         def build_scene(stage, asset, cases):
             result = build(stage, asset, cases)
+            steer_names.extend(result[-1][j][0] for j in (1, 0, 2))
             params = [lane["params"] for lane in job["lanes"]]
             if any(set(p) - field.BASE.keys() for p in params):
                 from axle_friction import configure
@@ -169,6 +218,7 @@ def main():
             patch.object(field, "build_scene", build_scene),
             patch.object(field_follow, "FeedbackRun", create),
             patch.object(field, "SteeringControl", Control),
+            patch.object(field, "Rollers", Rollers),
             patch.object(field, "PRE", 0),
         ):
             trace, info, extra = field.run(job, path.parent)

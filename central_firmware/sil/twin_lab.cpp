@@ -1,12 +1,79 @@
-// Private host target: share Replay's startup and CAN/host codec. No Axis integration.
-#include "twin_replay.cpp"
+// Host-only adaptation of twin_replay's startup with observed steering.
+// No lifted-axis integration. Sim supplies the real host and CAN codecs.
+#include "v3_isaac_bridge.cpp"
+#include "../tests/lifted_axis.h"
+
+namespace {
+struct Replay : Sim {
+    Axis axes[3]{};
+    uint64_t now = 1000000;
+
+    Replay(const float *positions) : Sim(positions, {}, 1, 1400) {}
+
+    bool start(const float *initial) {
+        if (!core.bind_source(2, 1)) return false;
+        auto &safe = in.safety;
+        safe.local_manual = safe.estop_ok = safe.configuration_ok = safe.drives_ok = true;
+        for (int i=0; i<3; ++i) {
+            axes[i].angle = initial[i];
+            in.wheels[i] = {initial[i]-front[i], 0, true};
+        }
+        if (!pad(now) || core.step(now, in).op.state != OperationState::Off) return false;
+        now += 20000;
+        host::TeleopInput press{packet+1, 0, host::Connected|host::Neutral|host::R1|host::Options, 0,0,0};
+        if (!send(now, host::TELEOP_INPUT, &press, sizeof press)) return false;
+        auto op = core.step(now, in).op;
+        if (!op.prepare_requested) return false;
+        epoch = safe.prepared_epoch = op.epoch;
+        drive_io_t io{nullptr, [](void*,uint16_t,const void*,uint8_t){return true;},
+                      [](void*,int16_t,int16_t){return true;}};
+        for (int i=0; i<3; ++i) {
+            auto &d = drive[i];
+            drive_init(&d, io, i+1, i+10);
+            drive_v2_request_t q{boot, epoch, d.session.node_boot, 1, 0};
+            drive_rx(&d, now/1000, V2_PREPARE+d.id, &q, sizeof q);
+            if (!d.prepared) return false;
+        }
+        for (int j=1; j<=3; ++j) {
+            now += 5000;
+            core.step(now, in);
+            safe.motors_ready = true;
+        }
+        now += 5000;
+        if (!pad(now)) return false;
+        auto &ready = core.step(now, in);
+        if (ready.op.state != OperationState::Ready || !commit(now, ready)) return false;
+        for (auto &d : drive) {
+            drive_tick(&d, now/1000, axes[d.id-1].sample());
+            auto q = d.session;
+            q.flags = 1;
+            drive_rx(&d, now/1000, V2_PERMISSION+d.id, &q, sizeof q);
+        }
+        for (int ms=1; ms<5; ++ms)
+            for (auto &d : drive)
+                drive_tick(&d, now/1000+ms, axes[d.id-1].sample());
+        now += 5000;
+        return true;
+    }
+};
+}
+
+extern "C" void *lab_create(const float *positions, const float *initial) {
+    auto *r = new (std::nothrow) Replay(positions);
+    if (r && r->start(initial)) return r;
+    delete r;
+    return nullptr;
+}
+extern "C" void lab_destroy(Replay *r) { delete r; }
 
 // One millisecond. Feedback is field_lab's encoder-quantized [deg, steer rpm,
 // wheel rpm] in raw module order. Output [I1,I2,target deg,target rpm].
 extern "C" int lab_tick(Replay *r, double vx, const float *feedback, float *dst) {
     const auto ms = (r->now - 1045000) / 1000;
+    // The first neutral R1 packet establishes readiness. Keep the manual
+    // path active at zero thereafter so the IK tracks the measured angle.
     if (ms % 20 == 0) {
-        host::TeleopInput u{r->packet+1, 0, uint16_t(host::Connected|host::R1|(vx ? 0 : host::Neutral)),
+        host::TeleopInput u{r->packet+1, 0, uint16_t(host::Connected|host::R1|(ms == 0 && !vx ? host::Neutral : 0)),
                             float(vx), 0, 0};
         if (!r->send(r->now, host::TELEOP_INPUT, &u, sizeof u)) return 0;
     }
