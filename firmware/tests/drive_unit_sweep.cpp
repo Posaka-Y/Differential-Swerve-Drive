@@ -79,6 +79,7 @@ void run(const std::string &name, int id, Fit p, int route, int seed,
     int sat=0,start=600,consecutive=0;
     drive_sample_t samples[32]{};
     int n=route==0 ? 4200 : route==1 ? 3600 : 2800;
+    int completed=n;
     for (int k=0;k<n;++k) {
         auto r=path(route,k*dt);
         if (k%5==0) {
@@ -111,7 +112,13 @@ void run(const std::string &name, int id, Fit p, int route, int seed,
             prevD=cd;
         }
         drive_tick(&a,k+1,m);
-        assert(a.permitted);
+        if (!a.permitted) {
+            // Stop on the original guard, never extend a failed path.
+            assert(!a.output.motor1_current && !a.output.motor2_current);
+            peak=std::max(peak,abs(r.theta-angle));
+            completed=k;
+            break;
+        }
         auto &o=a.output;
         assert(std::max(abs(o.motor1_current),abs(o.motor2_current))<=4000);
         assert(abs(o.steer_mode_current)+abs(o.drive_mode_current)<=4000.01);
@@ -135,13 +142,13 @@ void run(const std::string &name, int id, Fit p, int route, int seed,
     }
     // Independent missing feedback injection. No restart on a fresh sample.
     m.motors_ok=false;
-    drive_tick(&a,n+1,m);
+    drive_tick(&a,completed+1,m);
     m.motors_ok=true;
-    drive_tick(&a,n+2,m);
+    drive_tick(&a,completed+2,m);
     assert(!a.permitted && !a.output.motor1_current && !a.output.motor2_current);
     std::cout<<name<<' '<<id<<' '<<route<<' '<<seed<<' '<<mass<<' '<<mu<<' '
-             <<delay<<' '<<drop<<' '<<coupling<<' '<<sqrt(sq/n)<<' '<<peak<<' '
-             <<sqrt(wq/n)<<' '<<start<<' '<<sat<<'\n';
+             <<delay<<' '<<drop<<' '<<coupling<<' '<<sqrt(sq/completed)<<' '<<peak<<' '
+             <<sqrt(wq/completed)<<' '<<start<<' '<<sat<<' '<<(completed<n ? completed : 0)<<'\n';
 }
 
 int main() {

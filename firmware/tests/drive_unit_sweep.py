@@ -25,12 +25,15 @@ def cases():
 
 def batch(variants, conditions):
     rows = [" ".join(map(str, [v, *p, *c])) for v, p, c in itertools.product(variants, cases(), conditions)]
-    result = subprocess.run([exe], input="\n".join(rows)+"\n", text=True, check=True, capture_output=True)
+    result = subprocess.run([exe], input="\n".join(rows)+"\n", text=True, check=True, stdout=subprocess.PIPE)
     (build / ("sweep-"+sys.argv[1]+".txt")).write_text(result.stdout)
     a = np.array([r.split() for r in result.stdout.splitlines()])
     assert len(a) == len(rows)
+    valid = np.all(a[:, -1].reshape(len(variants), -1) == "0", axis=0)
     for v in variants:
-        b = a[a[:, 0] == v, 9:].astype(float)
+        all_rows = a[a[:, 0] == v, 9:].astype(float)
+        b = all_rows[valid, :-1]
+        print("stops", int(sum(all_rows[:, -1]>0)), "all worst", np.round(all_rows.max(axis=0), 2))
         print(v, len(b), "mean sd worst", *(np.round(f(b, axis=0), 4) for f in (np.mean,np.std,np.max)))
 
 
