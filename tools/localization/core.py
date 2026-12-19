@@ -383,12 +383,14 @@ class Localizer:
         match = self.matcher.match(points, prediction, self.mount)
         self.last_scan = scan.stamp
         if match.correction is not None:
-            delta = match.correction
-            gain = self.PARTIAL_GAIN if match.reason == "accepted_partial" else self.CORRECTION_GAIN
-            corrected = Pose(prediction.x + gain * delta.x, prediction.y + gain * delta.y,
-                             prediction.yaw + gain * delta.yaw)
-            if self.fusion is not None:
-                corrected = self.fusion.update(match, prediction, self.map_T_odom.compose(self.history[-1].pose))
+            if self.fusion is None:
+                delta = match.correction
+                gain = self.PARTIAL_GAIN if match.reason == "accepted_partial" else self.CORRECTION_GAIN
+                corrected = Pose(prediction.x + gain * delta.x, prediction.y + gain * delta.y,
+                                 prediction.yaw + gain * delta.yaw)
+            else:
+                latest = self.map_T_odom.compose(self.history[-1].pose)
+                corrected = self.fusion.update(match, prediction, latest)
             self.map_T_odom = corrected.compose(first.inverse())
             self.last_match = scan.stamp
             self.partial = match.reason == "accepted_partial"

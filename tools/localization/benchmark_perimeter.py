@@ -2,13 +2,14 @@
 import argparse
 import csv
 import json
+from dataclasses import replace
 from pathlib import Path
 from time import perf_counter
 
 import numpy as np
 
 from tools.localization.core import GridMatcher, Localizer, Odom, Pose, Scan
-from tools.localization.perimeter import PerimeterMatcher, ProjectedFusion
+from tools.localization.perimeter import CappedHalf, PerimeterMatcher, ProjectedFusion
 from tools.localization.outer_frame_map import load_dimensions, observe
 
 SIZE = np.array(load_dimensions(Path("output/sim-review/outer-frame-20261213/map.json")))
@@ -39,12 +40,27 @@ def camera(path, start, end):
     b = x[(t > end + .3) & (t < end + 2.8)]
     if min(len(a), len(b)) >= 5:
         return float(np.median(b) - np.median(a))
+    # The older detector could reject a full cross due to one stray tape edge.
+    images = [path.parent / f"frame_{tag}.jpg" for tag in ("start", "end")]
+    if all(f.exists() for f in images):
+        import cv2
+        from tools.vision.tape_baseline import detect_cross_tape
+
+        cv2.setNumThreads(1)
+        with path.open() as stream:
+            height = float(next(csv.DictReader(stream))["used_lens_h_mm"])
+        x0, x1 = [detect_cross_tape(cv2.imread(str(f)), lens_h_mm=height)["x_err_mm"]
+                  for f in images]
+        if np.isfinite(x0 + x1):
+            return x1 - x0
 
 
 def load(folder):
     log = folder / "rc.jsonl"
     rows, ends = [], []
-    with (log if log.exists() else folder / "manual.jsonl").open() as stream:
+    if not log.exists():
+        log = folder / "manual.jsonl"
+    with log.open() as stream:
         for line in stream:
             if '"0x304"' in line:
                 r = json.loads(line).get("odom_rec", {})
@@ -63,7 +79,7 @@ def load(folder):
     poses = np.array([[v["x_mm"], v["y_mm"], v["yaw_deg"]]
                       for v in (r["value"] for r in rows)]) / UNITS
     poses[:, 2] = np.unwrap(poses[:, 2])
-    with log.open() if log.exists() else (folder / "manual.jsonl").open() as stream:
+    with log.open() as stream:
         start = next(json.loads(s)["t"] for s in stream if '"event": "trajectory_fb"' in s)
     with (folder / "lidar-raw.jsonl").open() as stream:
         header = json.loads(next(stream))
@@ -97,7 +113,7 @@ def replay(data, matcher, delay=0., drop=0., seed=0, shift=0., fusion=None):
     loc.initialize(Odom(stamps[j], (1, 1, 1), Pose(*poses[j])), Pose(*initial))
     elapsed, jumps, estimates = [], [], []
     accepted = partial = 0
-    delivery = np.searchsorted(stamps, times + SPAN + max(delay, shift))
+    delivery = np.searchsorted(stamps, np.maximum(times + SPAN + delay, times + shift + SPAN))
     order = np.where(np.arange(len(times)) % 2, times + SPAN / 2,
                      stamps[np.minimum(delivery, len(stamps) - 1)])
     for i in np.argsort(order, kind="stable"):
@@ -108,10 +124,10 @@ def replay(data, matcher, delay=0., drop=0., seed=0, shift=0., fusion=None):
             od = Pose(*(np.interp(mid, stamps, a) for a in poses.T))
             estimates.append(vector(loc.map_T_odom.compose(od)))
             continue
-        if matcher is None or rng.random() < drop:
+        if matcher is None or delivery[i] >= len(stamps) or rng.random() < drop:
             continue
         scan = Scan(t + shift, -BEAMS[0], BEAMS[0] - BEAMS[1], SPAN / 1080, .30, 7., r)
-        while stamps[j] < max(t + SPAN + delay, scan.end) and j + 1 < len(stamps):
+        while j < delivery[i]:
             j += 1
             loc.add_odom(Odom(stamps[j], (1, 1, 1), Pose(*poses[j])))
         before = loc.estimate(stamps[j]).map_T_base
@@ -144,12 +160,57 @@ def replay(data, matcher, delay=0., drop=0., seed=0, shift=0., fusion=None):
                 ms=np.percentile(elapsed or [0.], [50, 95, 100]).tolist())
 
 
+
+class IndependentReturns(PerimeterMatcher):
+    def match(self, points, prediction, mount):
+        match = super().match(points, prediction, mount)
+        if match.correction is None:
+            return match
+        cov = np.eye(len(match.measurement_covariance)) * max(match.rms_m, .01)**2 / match.inliers
+        return replace(match, measurement_covariance=cov)
+
+
+def effective_offset(data):
+    """Constant + velocity fit per axis. Slip and scan distortion remain confounded."""
+    stamps, poses, times, _, initial, start, ends, ref, _ = data
+    mid = times[1::2] + SPAN / 2
+    yaw = initial[2] - np.interp(start - 2., stamps, poses[:, 2])
+    c, s = np.cos(yaw), np.sin(yaw)
+    xy = poses[:, :2] @ [[c, s], [-s, c]]
+    out = []
+    for i in range(2):
+        x = np.interp(mid, stamps, xy[:, i])
+        v = np.gradient(x, mid)
+        good = np.isfinite(ref[:, i]) & (mid > start) & (mid < ends[-1])
+        if good.sum() >= 30 and np.std(v[good]) > .08:
+            out.append(float(np.polyfit(v[good], (ref[:, i] - x)[good], 1)[0] * 1000))
+        else:
+            out.append(None)
+    return out
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folders", nargs="+", type=Path)
+    parser.add_argument("--stress", action="store_true")
+    parser.add_argument("--ablate", action="store_true")
     args = parser.parse_args()
     for folder in args.folders:
         data = load(folder)
-        print(folder.name, data[4], flush=True)
-        for name, matcher in [("odom", None), ("grid", grid()), ("line", PerimeterMatcher(SIZE)), ("ekf", PerimeterMatcher(SIZE))]:
-            print(name, json.dumps(replay(data, matcher, fusion=ProjectedFusion() if name == "ekf" else None)), flush=True)
+        print(folder.name, effective_offset(data), flush=True)
+        field = grid()
+        line = PerimeterMatcher(SIZE)
+        variants = [("grid", field, None), ("ekf", line, ProjectedFusion()),
+                    ("capline", line, CappedHalf())]
+        if not args.stress:
+            variants.extend([("odom", None, None), ("line", line, None)])
+        if args.ablate:
+            variants.extend([("capgrid", field, CappedHalf()),
+                             ("naive", IndependentReturns(SIZE), ProjectedFusion())])
+        scenarios = {"": {}} if not args.stress else {
+            "_lag": dict(delay=.12), "_lost": dict(delay=.36),
+            "_drop": dict(drop=.6, seed=991), "_early": dict(shift=-.015),
+            "_late": dict(shift=.015), "_mixed": dict(drop=.6, delay=.12, seed=6329)}
+        for suffix, kwargs in scenarios.items():
+            for name, matcher, fusion in variants:
+                print(name + suffix, json.dumps(replay(data, matcher, fusion=fusion, **kwargs)), flush=True)

@@ -18,26 +18,32 @@ class PerimeterMatcher:
         if len(points) < 24:
             return Match("too_few_returns")
         origin = np.array([prediction.x, prediction.y])
+        # Predict the first face along each ray *before* inspecting its range.
+        # A far, unreliable end board must not count against side-wall coverage.
+        laser = origin + rotate((mount.x, mount.y), prediction.yaw)
+        if np.any(abs(origin) >= self.half) or np.any(abs(laser) >= self.half):
+            return Match("outside_free_space")
+        rays = rotate(points - (mount.x, mount.y), prediction.yaw)
+        boundary = np.copysign(self.half, rays)
+        scale = np.divide(boundary - laser, rays, out=np.full_like(rays, np.inf), where=rays != 0.)
+        axis = np.argmin(scale, axis=1)
+        row = np.arange(len(points))
+        target = boundary[row, axis]
+        face = 2 * axis + (target > 0)
+        eligible = (axis == 1) | (abs(target - origin[0]) <= 2.2)
+        minimum = max(24, .60 * eligible.sum())
         delta = np.zeros(3)
-        for _ in range(8):
+        for iteration in range(12):
             q = rotate(points, prediction.yaw + delta[2])
-            centre = origin + delta[:2]
-            xy = q + centre
-            # Keep a unique face, clear of corners. Beyond 2.2 m a reflector
-            # behind an end board can appear to be a good longitudinal fix.
-            gap = self.half - abs(xy)
-            axis = np.argmin(abs(gap), axis=1)
-            row = np.arange(len(q))
-            sign = np.sign(xy[row, axis])
-            r = -sign * gap[row, axis]
-            valid = ((abs(r) < .090) & (gap[row, 1 - axis] > .09)
-                     & ((axis == 1) | (self.half[0] - sign * centre[0] <= 2.2)))
+            xy = q + origin + delta[:2]
+            r = xy[row, axis] - target
+            margin = self.half[1 - axis] - abs(xy[row, 1 - axis])
+            valid = eligible & (abs(r) < (.09 if iteration < 2 else .045)) & (margin > .09)
             # A few near-perpendicular returns cannot constrain the missing axis.
-            face = 2 * axis + (sign > 0)
             support = np.bincount(face[valid], minlength=4)
             valid &= support[face] >= 12
             count = int(valid.sum())
-            if count < max(24, .60 * len(q)):
+            if count < minimum:
                 return Match("low_overlap", count)
             selected = axis[valid]
             normal = np.eye(2)[selected]
@@ -60,12 +66,12 @@ class PerimeterMatcher:
             delta = basis @ (basis.T @ delta)
             if np.linalg.norm(delta[:2]) > .09 or abs(delta[2]) > math.radians(4):
                 return Match("outside_local_fit", count)
-            if np.linalg.norm(step) < 1e-5:
+            if iteration >= 2 and np.linalg.norm(step) < 1e-5:
                 break
         else:
             return Match("no_convergence", count)
         rms = float(np.sqrt(np.mean(residual**2)))
-        if rms > .018 or (abs(residual) < .045).sum() < max(24, .60 * len(q)):
+        if rms > .018:
             return Match("low_overlap", count, rms, ratio)
         pose = Pose(*(origin + delta[:2]), prediction.yaw + delta[2])
         laser = pose.compose(mount)
@@ -79,6 +85,26 @@ class PerimeterMatcher:
         partial = len(axes) == 1
         return Match("accepted_partial" if partial else "accepted", count, rms, ratio,
                      Pose(*delta), tuple(basis[:2, 0]) if partial else None, cov)
+
+
+def _limit(step, prediction, latest):
+    # Bound the jump at the latest chassis centre, including the yaw lever arm.
+    lever = math.hypot(latest.x - prediction.x, latest.y - prediction.y)
+    return max(1., (math.hypot(*step[:2]) + lever * abs(step[2])) / .008,
+               abs(step[2]) / math.radians(.25))
+
+
+class CappedHalf:
+    """Fixed 0.5 gain with the same step bounds as the covariance experiment."""
+
+    def reset(self):
+        pass
+
+    def update(self, match, prediction, latest):
+        d = match.correction
+        step = .5 * np.array([d.x, d.y, d.yaw])
+        step /= _limit(step, prediction, latest)
+        return Pose(prediction.x + step[0], prediction.y + step[1], prediction.yaw + step[2])
 
 
 class ProjectedFusion:
@@ -99,14 +125,13 @@ class ProjectedFusion:
             x, y = match.wall_normal_xy
             B = np.array([[x, 0.], [y, 0.], [0., 1.]])
         R = match.measurement_covariance
+        if R is None:
+            raise ValueError("ProjectedFusion requires a matcher with measurement covariance")
         S = B.T @ self.P @ B
         K = B @ np.linalg.solve(S + R, S).T
         d = match.correction
         step = K @ (B.T @ [d.x, d.y, d.yaw])
-        # Bound the jump at the latest chassis centre, including the yaw lever arm.
-        lever = math.hypot(latest.x - prediction.x, latest.y - prediction.y)
-        factor = max(1., (math.hypot(*step[:2]) + lever * abs(step[2])) / .008,
-                     abs(step[2]) / math.radians(.25))
+        factor = _limit(step, prediction, latest)
         K /= factor
         step /= factor
         M = np.eye(3) - K @ B.T
