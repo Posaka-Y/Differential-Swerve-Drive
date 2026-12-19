@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v3-can-relay-20261219-r7",
+  "role": "central",
+  "firmware_version": "3.0.0-ob.can.7",
+  "hardware_profile": "central-v2-stm32g474re",
+  "purpose": "commissioning",
+  "state": "deployed r7, Off. Boot 16 after one no-flash restart. Preflight failed on 106 cumulative odometry TX drops. No rotation.",
+  "source_commit": "6d1ca15b48cc7bf6cbfb000a2cca2fa08306f12b",
+  "created_utc": "2026-12-19T08:50:23.552646+00:00",
+  "build_recipe": "firmware/canonical/build_central_usb.sh <deps> --can-relay",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "constants_hash": "cc9ba9fa",
+  "build_id": "4d89f8b18429f04f443cab7a53d2704547880c77d37985e060c85ed7530a0e48",
+  "normalized_sha256": "d5086c95a230a1eb52e189b9e5d226a3d398e4ff0f92b550b35cae7eedc7b4eb",
+  "embedded_build_tag": "d5086c95",
+  "artifacts": {
+    "artifacts/central_v3_g474.bin": {
+      "sha256": "4d89f8b18429f04f443cab7a53d2704547880c77d37985e060c85ed7530a0e48",
+      "bytes": 45076
+    }
+  },
+  "validation": {
+    "hardware_write": true,
+    "motor_power": false,
+    "motion_test": false,
+    "rebuilt_identical": true,
+    "offline": "Host CTest, rotation wire test, ARM IRQ 86/88 ring and timestamp tests, four loader and relay simulations.",
+    "boot_before": 14,
+    "boot": 15,
+    "flash": "USB DFU, 45076 B plus four padding bytes. Previous application and DFU identity verified before writing. Full 512 KiB readback matched with journal and calibration retained.",
+    "control_epoch": 0,
+    "monitor_preflight_exit": 0,
+    "peer_mask_initial": 15,
+    "peer_boots": [
+      198,
+      106,
+      119,
+      132
+    ],
+    "timing_stops": [
+      {
+        "host_commit": "233b74f",
+        "exit": 1,
+        "sync_us": 1107
+      },
+      {
+        "host_commit": "61fcf16",
+        "exit": 1,
+        "sync_us": 1501
+      }
+    ],
+    "ob_check": {
+      "host_commit": "410d381",
+      "duration_s": 180,
+      "exit": 0,
+      "passed": 19,
+      "failed": 0,
+      "skip": [
+        "CAN1 load",
+        "CAN drops",
+        "IMU valid"
+      ],
+      "central_time_us": [
+        490895917,
+        670829324
+      ],
+      "motor_en": 0,
+      "control_epoch": 0,
+      "central_samples": 1786,
+      "degraded_flags": 0,
+      "peer_mask": 15,
+      "drive_sequence_gaps": [
+        0,
+        0,
+        0
+      ],
+      "drive_max_hello_age_us": [
+        249619,
+        249927,
+        249657
+      ],
+      "drive_max_state_age_us": [
+        4994,
+        5068,
+        4991
+      ],
+      "imu_odom_raw_observed_period_us": [
+        9701,
+        10312
+      ],
+      "can1_rx_loss_events": 0,
+      "can3_rx_loss_events": 0,
+      "odom_tx_drops": 0,
+      "max_sync_residual_us": 612,
+      "j301_idle_polls": 4500,
+      "j301_max_ms": 9.814
+    },
+    "rotation_preflight": {
+      "host_commit": "c08f475",
+      "central_boot_before": 15,
+      "central_boot_after": 16,
+      "odom_boot": 132,
+      "control_epoch": 0,
+      "motor_en": 0,
+      "motion_test": false,
+      "monitor_preflight_exit": 1,
+      "ob_check_exit": 1,
+      "fail": "ODOM link",
+      "prior_fault": {
+        "at_us": 1530478556,
+        "gap_us": 32403,
+        "yaw_age_us": 24412,
+        "imu_age_us": 33408,
+        "cause": 4,
+        "yaw_seq": 89,
+        "wheel_seq": 88,
+        "yaw_flags": 5,
+        "quality": 0
+      },
+      "arbitration_lost": 111,
+      "odom_tx_errors": 0,
+      "odom_tx_retries": 5,
+      "odom_tx_drops_before": 106,
+      "odom_tx_drops_after": 106,
+      "can1_rx_loss_events": 0,
+      "restarted_utc": "2026-12-19T09:22:44.535260+00:00",
+      "application_rewritten": false,
+      "dfu_leave_exit": 74,
+      "verified_hello_tag": "d5086c95"
+    }
+  },
+  "expected_peer_tags": {
+    "drive": "3742ebea",
+    "odometry": "2106c41a"
+  },
+  "replaces": "central-v3-can-relay-20261219-r6",
+  "deployed_utc": "2026-12-19T08:51:44.535150+00:00"
+}

@@ -15,7 +15,7 @@ from upper_motion import (
 )
 
 HERE = Path(__file__).resolve().parent
-CONTROL_TICKS = 5  # Hold controller output for 5 ms, integrate the physics at 1 ms.
+CONTROL_TICKS = 4  # Hold controller output for 4 ms (250 Hz MCU), integrate the physics at 1 ms.
 OBSERVATION_TICKS = 20
 POSITION_TOLERANCE = np.array([math.radians(0.5), 0.001, 0.001])
 VELOCITY_TOLERANCE = np.array([0.05, 0.006, 0.006])
@@ -32,14 +32,37 @@ class Actuators:
         self.torque = np.array([spec["continuous_output_nm"] for spec in data])
         self.kp = np.array([spec["position_gain"] for spec in data])
         self.kv = np.array([spec["velocity_gain"] for spec in data])
-        self.drag = np.array([spec["viscous_drag"] for spec in data])
+        self.drag = np.array([spec["viscous_drag"] for spec in data], dtype=float)
+        self.has_directional_drag = any("viscous_drag_extend" in s or "viscous_drag_retract" in s for s in data)
+        self.drag_extend = np.array([s.get("viscous_drag_extend", s["viscous_drag"]) for s in data], dtype=float)
+        self.drag_retract = np.array([s.get("viscous_drag_retract", s["viscous_drag"]) for s in data], dtype=float)
+        self.armature = np.array([float(spec.get("armature", 0.0)) for spec in data], dtype=float)
+        self.coulomb_friction = np.array([float(spec.get("coulomb_friction_n", 0.0)) for spec in data])
+        self.static_friction = np.array([
+            float(spec.get("static_friction_n", spec.get("coulomb_friction_n", 0.0))) for spec in data
+        ])
+        self.stiction_velocity = np.array([float(spec.get("stiction_velocity_m_s", 0.005)) for spec in data])
+        self.upper_end_drag = [spec.get("upper_end_drag") for spec in data]
         if (not np.isfinite([self.travel, self.efficiency, self.rated, self.noload,
-                             self.torque, self.kp, self.kv, self.drag]).all()
+                             self.torque, self.kp, self.kv, self.drag, self.armature,
+                             self.drag_extend, self.drag_retract,
+                             self.coulomb_friction, self.static_friction, self.stiction_velocity]).all()
                 or np.any(self.travel <= 0) or np.any(self.efficiency <= 0) or np.any(self.efficiency > 1)
                 or np.any(self.rated <= 0) or np.any(self.noload <= self.rated)
                 or np.any(self.torque <= 0) or np.any(self.kp <= 0) or np.any(self.kv <= 0)
-                or np.any(self.drag < 0)):
+                or np.any(self.drag < 0) or np.any(self.armature < 0) or np.any(self.coulomb_friction < 0)
+                or np.any(self.drag_extend < 0) or np.any(self.drag_retract < 0)
+                or np.any(self.static_friction < self.coulomb_friction)
+                or np.any(self.stiction_velocity <= 0)):
             raise ValueError("Invalid motor or transmission parameters")
+        for cfg in self.upper_end_drag:
+            if cfg is None:
+                continue
+            vals = [cfg["lower_limit_m"], cfg["start_from_lower_m"], cfg["ramp_m"],
+                    cfg["extra_coulomb_n"], cfg["up_start_from_lower_m"], cfg["up_ramp_m"], cfg["extra_up_n"]]
+            if (not np.isfinite(vals).all() or cfg["ramp_m"] <= 0 or cfg["up_ramp_m"] <= 0
+                    or cfg["extra_coulomb_n"] < 0 or cfg["extra_up_n"] < 0):
+                raise ValueError("Invalid upper_end_drag parameters")
         self.speed_limit = self.rated / RPM_PER_RAD_S * self.travel * speed_fraction
 
     @staticmethod
@@ -52,6 +75,29 @@ class Actuators:
             return teeth * transmission["pitch_m"] / math.tau
         raise ValueError(f"Unknown transmission {kind}")
 
+    def resistance(self, q, velocity):
+        extra_coulomb = np.zeros(len(AXES), dtype=float)
+        extra_up = np.zeros(len(AXES), dtype=float)
+        for i, cfg in enumerate(self.upper_end_drag):
+            if cfg is None:
+                continue
+            z_rel = float(q[i]) - cfg["lower_limit_m"]
+            extra_coulomb[i] = cfg["extra_coulomb_n"] * np.clip(
+                (z_rel - cfg["start_from_lower_m"]) / cfg["ramp_m"], 0.0, 1.0
+            )
+            extra_up[i] = cfg["extra_up_n"] * np.clip(
+                (z_rel - cfg["up_start_from_lower_m"]) / cfg["up_ramp_m"], 0.0, 1.0
+            )
+        f_c = self.coulomb_friction + extra_coulomb
+        f_s = self.static_friction + extra_coulomb
+        stribeck = f_c + (f_s - f_c) * np.exp(-np.square(velocity / self.stiction_velocity))
+        friction = stribeck * np.tanh(velocity / 0.002)
+        # Legacy benches can rescale self.drag between runs.
+        drag = self.drag
+        if self.has_directional_drag:
+            drag = np.where(velocity >= 0, self.drag_extend, self.drag_retract)
+        return drag * velocity + friction + extra_up
+
     def effort(self, q, velocity, target, gravity):
         requested_velocity = np.clip(self.kp * (target - q), -self.speed_limit, self.speed_limit)
         requested_effort = self.kv * (requested_velocity - velocity) + gravity
@@ -60,7 +106,7 @@ class Actuators:
         motoring = np.clip((self.noload - np.abs(output_rpm)) / (self.noload - self.rated), 0, 1)
         limits = self.torque * np.where(output_rpm * motor_torque > 0, motoring, 1)
         shaft_torque = np.clip(motor_torque, -limits, limits)
-        return shaft_torque * self.efficiency / self.travel - self.drag * velocity, output_rpm, shaft_torque
+        return shaft_torque * self.efficiency / self.travel - self.resistance(q, velocity), output_rpm, shaft_torque
 
     def envelope(self):
         return {
@@ -77,7 +123,7 @@ class Actuators:
 
 
 @contextmanager
-def mounted_view(usd, body):
+def mounted_view(usd, body, armature=None, cpu=False):
     import omni.physics.tensors
     from omni.physx import get_physx_simulation_interface
     from pxr import Gf, PhysxSchema, Sdf, Usd, UsdGeom, UsdPhysics, UsdUtils
@@ -88,16 +134,23 @@ def mounted_view(usd, body):
     scene = UsdPhysics.Scene.Define(stage, "/World/PhysicsScene")
     scene.CreateGravityDirectionAttr(Gf.Vec3f(0, 0, -1))
     scene.CreateGravityMagnitudeAttr(9.81)
-    PhysxSchema.PhysxSceneAPI.Apply(scene.GetPrim()).CreateTimeStepsPerSecondAttr(round(1 / DT))
+    scene_api = PhysxSchema.PhysxSceneAPI.Apply(scene.GetPrim())
+    scene_api.CreateTimeStepsPerSecondAttr(round(1 / DT))
+    if cpu:
+        # One small articulation per step: CPU dynamics avoids the GPU round trip on every 1 ms step.
+        scene_api.CreateEnableGPUDynamicsAttr(False)
+        scene_api.CreateBroadphaseTypeAttr("MBP")
     robot = UsdGeom.Xform.Define(stage, "/World/Robot")
     robot.GetPrim().GetReferences().AddReference(str(usd))
     root, *_ = prepare_robot(stage, robot.GetPrim())
     joints = {p.GetName(): p for p in Usd.PrimRange(robot.GetPrim()) if p.IsA(UsdPhysics.Joint)}
-    for name in JOINT_NAMES:
+    for idx, name in enumerate(JOINT_NAMES):
         drive = UsdPhysics.DriveAPI.Get(joints[name], "angular" if name == "link" else "linear")
         drive.CreateStiffnessAttr(0)
         drive.CreateDampingAttr(0)
         drive.CreateMaxForceAttr(0)
+        if armature is not None and float(armature[idx]) > 0.0:
+            PhysxSchema.PhysxJointAPI.Apply(joints[name]).CreateArmatureAttr(float(armature[idx]))
     apply_joint_limits(joints, body)
     mount = UsdPhysics.FixedJoint.Define(stage, "/World/Robot/BaseMount")
     mount.CreateBody0Rel().SetTargets([root.GetPath()])
@@ -135,7 +188,7 @@ def run(usd, body, model, start, targets, clearance):
 
     _, decisions = guarded_motion(body, start, targets, clearance)
     frames, samples = [], []
-    with mounted_view(usd, body) as (view, engine):
+    with mounted_view(usd, body, model.armature) as (view, engine):
         indices = [view.shared_metatype.dof_names.index(name) for name in (*JOINT_NAMES, "gripper_link")]
         driven = indices[:3]
         ids = np.array([0], dtype=np.int32)

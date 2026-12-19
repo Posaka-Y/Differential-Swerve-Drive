@@ -1,0 +1,13 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2026-12-07 夜間シム試験</title><style>
+body{max-width:860px;margin:3rem auto;padding:0 1rem;font:16px/1.65 system-ui;color:#182b35}
+h1{font-size:1.75rem}h2{font-size:1.15rem;margin-top:1.8rem}small,i{display:block}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.5em;border-bottom:1px solid #ccd7dc}
+td:nth-child(2){width:16%}i{height:7px;margin:3px 0}.base{background:#91a5b1}.candidate{background:#28648a}
+.better{color:#146648}.worse{color:#a53023}a{color:#125680}</style>
+<h1>2026-12-07 夜間シム試験</h1><p>Isaac Labの夜間シムは期限で終了。既存4設定を前後進・300〜1200 rpmで比較し、Optuna探索は343試行完了。</p>
+<h2>改善・悪化</h2><p>100 Hz操舵版は標準比で8条件中6条件の横偏差を改善。後退1200 rpmでは平均ピーク横偏差が39.8→70.6 mm、最悪ヨーも悪化。</p>
+<table><tr><th>条件・指標</th><th>基準／候補</th><th>実測値</th><th>差</th></tr><tr><td>600 rpm・前進・50hz<small>平均ピーク横ずれ</small></td><td><i class="base" style="width:100.0%"></i><i class="candidate" style="width:24.5%"></i></td><td>166.17 → 40.77 mm</td><td class="better">-125.41 mm</td></tr><tr><td>1200 rpm・後退・100hz<small>平均ピーク横ずれ</small></td><td><i class="base" style="width:56.4%"></i><i class="candidate" style="width:100.0%"></i></td><td>39.77 → 70.57 mm</td><td class="worse">+30.80 mm</td></tr><tr><td>300 rpm・後退・50hz<small>平均ピークヨー</small></td><td><i class="base" style="width:100.0%"></i><i class="candidate" style="width:20.5%"></i></td><td>7.25 → 1.48 °</td><td class="better">-5.76 °</td></tr><tr><td>1200 rpm・後退・100hz<small>平均ピークヨー</small></td><td><i class="base" style="width:98.0%"></i><i class="candidate" style="width:100.0%"></i></td><td>1.15 → 1.17 °</td><td class="worse">+0.02 °</td></tr></table>
+<small>各指標で差の最小・最大を掲載。棒の長さは行内で比較。全条件は詳細記録へ。</small>
+<h2>次に試すこと</h2><p>未使用シードで後退1200 rpmを再試験。同一レーン・同一シードで通常走行と実測回転数の時系列を揃えた走行を比べ、横偏差の悪化が縮むか確認。</p>
+<p>試験状態 <code>deadline_reached</code>　Isaac Lab GPU 24　<a href="evidence.md">AI向け詳細記録・元データ</a></p></html>

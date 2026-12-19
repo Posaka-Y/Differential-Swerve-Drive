@@ -1,5 +1,5 @@
 #pragma once
-#include <stdint.h>
+#include "generated/robot_constants.h"
 
 namespace dsd { namespace central {
 
@@ -11,7 +11,7 @@ enum class OperationReason {
 
 // Host/SIL defaults only; an adapter must supply validated machine settings.
 struct OperationConfig {
-    uint32_t input_timeout_ms = 150;
+    uint32_t input_timeout_ms = DSD_SAFETY_LIMITS_TELEOP_TIMEOUT_MS;
     uint32_t startup_timeout_ms = 2000;
     uint32_t stopping_timeout_ms = 1000;
 };
@@ -31,6 +31,10 @@ struct OperationInputs {
     bool motors_ready = false;
     // Fresh per-wheel/profile stop confirmation, never a cached SETTLED bit.
     bool stop_confirmed = false;
+    // Legacy adapters start on Options. V3 pairs a release with an explicit
+    // one-shot request and selects the motion source only after readiness.
+    bool options_start = true, arm_requested = false, stop_requested = false;
+    bool clear_fault = true, teleop_enabled = true, trajectory_enabled = false;
 };
 struct OperationOutputs {
     OperationState state = OperationState::Off;

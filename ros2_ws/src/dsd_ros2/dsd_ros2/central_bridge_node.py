@@ -1,0 +1,396 @@
+"""One host-bin/3 owner. Only the transport changes between USB and SIL."""
+
+import math
+import os
+import select
+import subprocess
+import time
+from pathlib import Path
+
+from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
+from geometry_msgs.msg import TwistStamped, Vector3
+from nav_msgs.msg import Odometry
+from rclpy.node import Node
+from rclpy.time import Time
+from sensor_msgs.msg import Imu, JointState
+from std_msgs.msg import ByteMultiArray, Float32MultiArray, UInt8MultiArray, UInt64MultiArray
+from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
+
+from tools.constants.robot_constants import CONSTANTS_HASH, SAFETY_LIMITS
+from tools.dsd.telemetry import Telemetry
+from tools.link import dsd_link as link
+
+from . import contract_msgs as cm
+from . import frames, qos, rotation, run, transform
+
+JOINTS = [f"{kind}_link_{n}" for kind in ("steering", "wheel") for n in range(1, 4)]
+JOINTS += ["z_link", "r_link", "link", "gripper_link"]
+TIMEOUT = SAFETY_LIMITS["teleop_timeout_ms"]
+
+
+class CentralBridge(Node):
+    def __init__(self, **kwargs):
+        super().__init__("dsd_central_bridge", **kwargs)
+        self.decoder, self.sync = link.Decoder(), link.TimeSyncEstimator()
+        self.clock_degraded = False
+        self.seq = self.req = self.sample = self.epoch = self.boot = 0
+        self.valid = False
+        self.ob_mode = self.declare_parameter("ob_mode", "off").value
+        if self.ob_mode not in ("off", "inspect", "manual", "rotation"):
+            raise ValueError("invalid OB bridge mode")
+        self.rotation_status = None
+        self.ob_ready = False
+        self.declare_parameter("led_christmas", False)
+        self.led_seq = self.led_next_us = 0
+        self.led_sent = False
+        self.next_diag = 0
+        self.power = {}
+        self.wheels, self.last_drive, self.upper = [0.0] * 3, None, None
+        self.odom = self.create_publisher(Odometry, "/odom", qos.QOS_STATE)
+        self.imu = self.create_publisher(Imu, "/imu/data_raw", qos.QOS_STATE)
+        self.joints = self.create_publisher(JointState, "/joint_states", qos.QOS_STATE)
+        self.diag = self.create_publisher(DiagnosticArray, "/diagnostics", qos.QOS_EVENT)
+        self.state = self.create_publisher(UInt64MultiArray, "/central/state", qos.QOS_STATE)
+        self.drive_state_pub = self.create_publisher(cm.drive_state_ros_type(), "/state/drive", qos.QOS_STATE)
+        self.upper_state_pub = self.create_publisher(cm.upper_state_ros_type(), "/state/upper", qos.QOS_STATE)
+        self.power_state_pub = self.create_publisher(cm.power_state_ros_type(), "/state/power", qos.QOS_STATE)
+        self.tf, self.static = TransformBroadcaster(self), StaticTransformBroadcaster(self)
+        publish_camera_tf = bool(self.declare_parameter("publish_camera_static_tf", True).value)
+        self.static.sendTransform(
+            frames.static_sensor_transforms(
+                self.get_clock().now().to_msg(), include_camera=publish_camera_tf
+            )
+        )
+        if self.ob_mode == "off":
+            self.create_subscription(ByteMultiArray, "/cmd/trajectory_chunk", self.chunk, qos.QOS_CMD_STREAM)
+            self.create_subscription(TwistStamped, "/cmd/teleop_twist", self.twist, qos.QOS_CMD_STREAM)
+        if self.ob_mode in ("off", "manual"):
+            self.create_subscription(ByteMultiArray, "/cmd/teleop_input", self.teleop, qos.QOS_CMD_STREAM)
+            self.create_subscription(UInt8MultiArray, "/cmd/mode_req", self.mode, qos.QOS_EVENT)
+        # False when the upper body runs on its own USB-CAN link (upper_dm node).
+        self.forward_upper = self.declare_parameter("forward_upper_goal", True).value and self.ob_mode=="off"
+        if self.forward_upper:
+            self.create_subscription(Float32MultiArray, "/cmd/upper_goal", self.goal, qos.QOS_CMD_STREAM)
+
+        transport = self.declare_parameter("transport", "pipe").value
+        self.telemetry = Telemetry(transport)
+        self.stepped = self.declare_parameter("stepped", False).value
+        self.child = None
+        if transport == "pipe":
+            root = Path(link.__file__).resolve().parents[2]
+            exe = self.declare_parameter(
+                "sil_path", str(root / "central_firmware/build/host/sil/sil_bridge_cli")
+            ).value
+            self.child = subprocess.Popen(
+                [exe] + (["--stepped"] if self.stepped else []),
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                bufsize=0,
+            )
+            self.reader, self.writer = self.child.stdout, self.child.stdin
+        elif transport == "serial" and not self.stepped:
+            import serial
+
+            port = self.declare_parameter("port", "/dev/dsd-central").value
+            self.reader = self.writer = serial.Serial(
+                port, 115200, timeout=0, write_timeout=0.05, exclusive=True
+            )
+        else:
+            raise ValueError("expected pipe or non-stepped serial")
+        self.send(link.HELLO, link.LAYOUT[link.HELLO].pack(0, 0, CONSTANTS_HASH, 0, 0))
+        self.synchronize()
+        if not self.stepped:
+            self.create_timer(0.001, self.read_frames)
+            self.create_timer(1.0, self.synchronize)
+
+    def destroy_node(self):
+        try:
+            self.send_mode(link.STOP)
+            if self.led_sent:
+                self.send_led(False)
+        finally:
+            self.writer.close()
+            if self.child:
+                self.reader.close()
+                self.child.wait(timeout=2)
+            super().destroy_node()
+
+    def send(self, kind, data):
+        waiting = self.ob_mode in ("manual", "rotation") and not self.ob_ready
+        if (self.ob_mode == "inspect" or waiting) and kind not in (link.HELLO, link.TIME_SYNC):
+            return
+        if self.ob_mode == "rotation" and kind not in (
+            link.HELLO, link.TIME_SYNC, link.ROTATION_SETUP, link.TELEOP_INPUT, link.MODE_REQ
+        ):
+            return
+        if self.ob_mode in ("manual", "rotation") and kind == link.MODE_REQ and data[0] not in (
+            link.ARM, link.RUN_TELEOP, link.STOP
+        ):
+            return
+        if (
+            self.valid
+            or kind in (link.HELLO, link.TIME_SYNC)
+            or (kind == link.MODE_REQ and data[0] == link.STOP)
+        ):
+            self.seq = (self.seq + 1) & 65535
+            self.writer.write(link.encode(kind, self.seq, data))
+
+    def send_mode(self, action):
+        self.req += 1
+        self.send(link.MODE_REQ, link.LAYOUT[link.MODE_REQ].pack(action, self.req))
+
+    def send_led(self, enabled):
+        if self.led_seq >= 0xFFFFFFFF:
+            return  # never reuse a sequence in this binding, let the lease expire
+        self.led_seq += 1
+        self.send(link.LED_THEME, link.LAYOUT[link.LED_THEME].pack(self.led_seq, int(enabled)))
+        self.led_sent = enabled
+
+    def refresh_led(self, us):
+        # Pace on Central time in both real-time and stepped SIL. No writes in default mode.
+        enabled = self.get_parameter("led_christmas").value
+        if enabled != self.led_sent or (enabled and us >= self.led_next_us):
+            self.send_led(enabled)
+            self.led_next_us = us + 200_000
+
+    def mode(self, msg, info):
+        if len(msg.data) == 1 and (msg.data[0] == link.STOP or fresh(info)):
+            self.send_mode(msg.data[0])
+
+    def chunk(self, msg):
+        if link.CHUNK.size <= len(msg.data) <= 240:
+            self.send(link.TRAJECTORY_CHUNK, b"".join(msg.data))
+
+    def teleop(self, msg, info):
+        if len(msg.data) == link.LAYOUT[link.TELEOP_INPUT].size:
+            payload = b"".join(msg.data)
+            seq, age, *_ = link.LAYOUT[link.TELEOP_INPUT].unpack(payload)
+            if not fresh(info, age):
+                self.send_mode(link.STOP)
+                return
+            self.sample = max(self.sample, seq)
+            self.send(link.TELEOP_INPUT, payload)
+
+    def twist(self, msg):
+        age = (self.get_clock().now().nanoseconds - Time.from_msg(msg.header.stamp).nanoseconds) // 10**6
+        if not 0 <= age < TIMEOUT or msg.header.frame_id != "base_link":
+            return
+        v = msg.twist
+        axes = v.linear.x, v.linear.y, v.angular.z
+        if not all(math.isfinite(a) and abs(a) < 1e8 for a in axes):
+            return
+        self.sample += 1
+        flags = link.CONNECTED | link.R1 | (0 if any(axes) else link.NEUTRAL)
+        self.send(link.TELEOP_INPUT, link.LAYOUT[link.TELEOP_INPUT].pack(self.sample, age, flags, *axes))
+
+    def goal(self, msg, info):
+        if len(msg.data) == 5 and fresh(info):
+            z, r, theta, grip, home = msg.data
+            if grip in (0, 1, 2) and home in (0, 1):
+                self.send(
+                    link.UPPER_GOAL, link.LAYOUT[link.UPPER_GOAL].pack(z, r, theta, int(grip), int(home))
+                )
+
+    def synchronize(self):
+        inspecting = (
+            not self.stepped and self.telemetry.transport == "serial"
+            and self.ob_mode != "off" and not self.ob_ready
+        )
+        if inspecting:
+            # Retire an already queued batch before starting the time exchange.
+            self.read_frames()
+        tx = time.monotonic_ns()
+        self.send(link.TIME_SYNC, link.SYNC_REQ.pack(tx))
+        if self.stepped:
+            while select.select([self.reader], [], [], 1)[0]:
+                if self.read_frames():
+                    return
+            raise TimeoutError("SIL time barrier")
+        if inspecting:
+            # Keep the single reader. Buffer *publication*, not timestamps:
+            # state/drive reports may precede the response in a separate read.
+            # Never introduce this wait into an active control session.
+            end = tx + 5_000_000
+            batches = []
+            while (remaining := end - time.monotonic_ns()) > 0:
+                if not select.select([self.reader], [], [], remaining * 1e-9)[0]:
+                    break
+                rx_ns, packets = self._read_batch()
+                batches.append((rx_ns, packets))
+                if any(p.type == link.TIME_SYNC for p in packets):
+                    break
+            # Preserve wire order. Slow replies are still evaluated at their
+            # actual receive time, including any read by the next timer tick.
+            for batch in batches:
+                self._publish_batch(*batch)
+
+    def _read_batch(self):
+        data = os.read(self.reader.fileno(), 4096)
+        rx_ns = time.monotonic_ns()
+        if not data:
+            raise EOFError("Central disconnected")
+        return rx_ns, self.decoder.feed(data)
+
+    def read_frames(self):
+        if not select.select([self.reader], [], [], 0)[0]:
+            return False
+        return self._publish_batch(*self._read_batch())
+
+    def _publish_batch(self, rx_ns, packets):
+        barrier = False
+        for p in packets:
+            if p.type == link.TIME_SYNC and len(p.payload) == link.SYNC_RESP.size:
+                if not self.stepped or not self.sync.samples:
+                    # Decoding, publishing earlier packets, and the clock fit
+                    # are not part of the USB round trip.
+                    self.telemetry.synchronize(self.sync, *link.SYNC_RESP.unpack(p.payload), rx_ns)
+                    self.ros_offset = self.get_clock().now().nanoseconds - time.monotonic_ns()
+                barrier = True
+            elif p.type in link.LAYOUT and len(p.payload) == link.LAYOUT[p.type].size:
+                values = link.LAYOUT[p.type].unpack(p.payload)
+                if p.type == link.HELLO:
+                    role, self.build_id, self.hash, self.boot, self.epoch = values
+                    self.valid = role == 1 and self.hash == CONSTANTS_HASH and bool(self.boot)
+                    if not self.valid:
+                        self.get_logger().error("Central identity/constants mismatch")
+                elif self.valid and self.sync.samples:
+                    self.publish_frame(p.type, *values)
+        return barrier
+
+    def publish_frame(self, kind, us, *v):
+        self.telemetry.observe(kind, us, *v)
+        ns = self.sync.host_ns(us) + self.ros_offset
+        if kind == link.ROTATION_STATUS and self.ob_mode == "rotation":
+            self.rotation_status = (us, *v)
+            return
+        stamp = Time(nanoseconds=ns).to_msg()
+        if kind == link.STATE_FAST:
+            self.refresh_led(us)
+            x, y, yaw, vx, vy, w, state, reason, motor, flags, applied = v
+            degraded = bool(flags & CLOCK_DEGRADED)
+            if degraded and not self.clock_degraded:
+                # Central fell back from its crystal to HSI: the fitted rate no longer holds.
+                self.get_logger().error("Central clock degraded (crystal lost); resetting time sync")
+                self.sync = link.TimeSyncEstimator()
+            self.clock_degraded = degraded
+            m = Odometry(child_frame_id="base_link")
+            m.header.stamp, m.header.frame_id = stamp, "odom"
+            m.pose.pose.position.x, m.pose.pose.position.y = x, y
+            m.pose.pose.orientation = rotation(yaw)
+            m.twist.twist.linear.x, m.twist.twist.linear.y, m.twist.twist.angular.z = vx, vy, w
+            self.odom.publish(m)
+            self.tf.sendTransform(transform(stamp, "odom", "base_link", (x, y, 0.0), m.pose.pose.orientation))
+            self.state.publish(UInt64MultiArray(data=[us, self.epoch, state, applied, ns, self.boot]))
+            if us >= self.next_diag or getattr(self, "last_state", None) != (state, motor, flags):
+                self.next_diag = us + 100000
+                self.last_state = (state, motor, flags)
+                status = DiagnosticStatus(
+                    name="Central",
+                    hardware_id=str(self.boot),
+                    level=DiagnosticStatus.ERROR if state == 5 else DiagnosticStatus.OK,
+                )
+                fields = dict(
+                    op_state=state,
+                    op_reason=reason,
+                    motor_en=motor,
+                    degraded_flags=flags,
+                    constants_hash=hex(self.hash),
+                    drops=self.decoder.drops,
+                    build_id=self.build_id, boot_id=self.boot, control_epoch=self.epoch,
+                    **self.telemetry.fields(us, self.sync),
+                    **self.power,
+                )
+                status.values = [KeyValue(key=k, value=str(value)) for k, value in fields.items()]
+                self.diag.publish(DiagnosticArray(header=m.header, status=[status]))
+        elif kind == link.POWER_DIAG:
+            self.power = dict(zip(("battery_v", "aux_v", "battery_a", "aux_a", "usb_drops", "can_drops"), v))
+            self.power_state_pub.publish(
+                cm.encode_power_state(
+                    cm.PowerStateData(
+                        stamp_ns=ns,
+                        central_time_us=us,
+                        battery_v=float(v[0]),
+                        aux_v=float(v[1]),
+                        battery_a=float(v[2]),
+                        aux_a=float(v[3]),
+                        usb_drops=int(v[4]),
+                        can_drops=int(v[5]),
+                    )
+                )
+            )
+        elif kind == link.IMU_ODOM_RAW:
+            m = Imu()
+            m.header.stamp, m.header.frame_id = stamp, "imu_link"
+            m.orientation_covariance[0] = -1.0
+            if self.child:
+                m.linear_acceleration_covariance[0] = -1.0  # no SIL accelerometer
+            m.linear_acceleration = Vector3(x=v[3], y=v[4], z=v[5])
+            m.angular_velocity = Vector3(x=v[6], y=v[7], z=v[8])
+            self.imu.publish(m)
+        elif kind == link.UPPER_STATE and self.forward_upper:  # else upper_dm owns /state/upper
+            z_mm, r_mm, theta_deg, limits, grip, guard = v
+            z_m, r_m, theta_rad, grip_i = frames.upper_fw_to_si(z_mm, r_mm, theta_deg, grip)
+            self.upper = frames.upper_si_to_urdf_joints(z_m, r_m, theta_rad, grip_i)
+            self.upper_state_pub.publish(
+                cm.encode_upper_state(
+                    cm.UpperStateData(
+                        stamp_ns=ns,
+                        central_time_us=us,
+                        z_m=z_m,
+                        r_m=r_m,
+                        theta_rad=theta_rad,
+                        limit_flags=int(limits),
+                        gripper_state=grip_i,
+                        # state_guard: low 7 bits IDLE 0 / HOMING 1 / READY 2, bit 7 Z-R guard.
+                        homed=(guard & 0x7F) == UPPER_READY,
+                        guard_active=bool(guard & UPPER_GUARD),
+                    )
+                )
+            )
+        elif kind == link.DRIVE_STATE:
+            dt = (us - (self.last_drive if self.last_drive is not None else us)) * 1e-6
+            self.last_drive = us
+            rates = [rpm * math.tau / 60 for rpm in v[3:6]]
+            self.wheels = [a + b * dt for a, b in zip(self.wheels, rates)]
+            steer_rad = list(map(math.radians, v[:3]))
+            drive_pos = steer_rad + self.wheels
+            m = JointState(
+                name=JOINTS if self.upper else JOINTS[:6],
+                position=drive_pos + (self.upper if self.upper else []),
+            )
+            m.header.stamp = stamp
+            self.joints.publish(m)
+            currents = [
+                (abs(v[6 + 2 * i]) + abs(v[7 + 2 * i])) * 1e-3 for i in range(3)
+            ]
+            self.drive_state_pub.publish(
+                cm.encode_drive_state(
+                    cm.DriveStateData(
+                        stamp_ns=ns,
+                        central_time_us=us,
+                        steer_rad=steer_rad,
+                        wheel_rad_s=rates,
+                        motor_current_a=currents,
+                        unit_state=list(map(int, v[12:15])),
+                        fault_code=list(map(int, v[15:18])),
+                        can_tec=list(map(int, v[18:21])),
+                        can_rec=list(map(int, v[21:24])),
+                    )
+                )
+            )
+
+
+CLOCK_DEGRADED = 0x4000  # central_fusion.h FusionFlag
+UPPER_READY, UPPER_GUARD = 2, 0x80  # firmware/upper_body/upper_canonical_core.h
+
+
+def fresh(info, age=0):
+    return 0 <= time.time_ns() - info["source_timestamp"] < (TIMEOUT - age) * 10**6
+
+
+def main():
+    run(CentralBridge)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "release_id": "drive-v3-can-20261219",
+  "role": "drive",
+  "firmware_version": "3.0.0-ob.can.1",
+  "hardware_profile": "drive-custom-g474re-dual-bank-can-maintenance-v1",
+  "purpose": "commissioning",
+  "state": "deployed 2026-12-19 via central V3 relay r2; power isolated; application CRC, HELLO and runtime identity verified",
+  "source_commit": "c0eda4bcc25e66dea1f5cdbcd650aa1f8370e742",
+  "created_utc": "2026-12-19T06:11:09.135569+00:00",
+  "build_recipe": "firmware/canonical/build_all_arm.sh --can-apps",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "constants_hash": "cc9ba9fa",
+  "build_id": "3742ebea74b139c0161502c03bd6b426420271da40a4b409d3261fe87feaeeca",
+  "normalized_sha256": "3742ebea74b139c0161502c03bd6b426420271da40a4b409d3261fe87feaeeca",
+  "embedded_build_tag": "3742ebea",
+  "artifacts": {
+    "artifacts/drive_v3_can_g474.bin": {
+      "sha256": "028e312f64a536ee8b7818d2a091efaa5b80d1d63063aa8c9e3bc6b51d36426c",
+      "bytes": 12168
+    }
+  },
+  "validation": {
+    "hardware_write": true,
+    "motor_power": false,
+    "motion_test": false,
+    "rebuilt_identical": true,
+    "host_ctest": "18/18 on both PCs",
+    "integration": "Python updater + native CentralApp + simulated CAN + emulated ARM loader/apps; all four targets, dropped DATA reply and rollback",
+    "mini_pc": "offline catalog and enrollment verification; no hardware write",
+    "arm_emulation": "legacy -> V3 -> V3 -> legacy; CRC, UID, boot journal and untouched bytes",
+    "central_tag": "7281d543",
+    "central_boot": 9,
+    "application_crc32": "d62d0fb9",
+    "full_flash_verified": false,
+    "loader_identity_checked": true,
+    "application_hello": true,
+    "additional_identity_reads_per_unit": 2,
+    "deployments": [
+      {
+        "unit": 1,
+        "boot_before": 197,
+        "boot_after": 198,
+        "data_retries": 0,
+        "application_hello_utc": "2026-12-19T06:39:39.827592+00:00"
+      },
+      {
+        "unit": 2,
+        "boot_before": 105,
+        "boot_after": 106,
+        "data_retries": 0,
+        "application_hello_utc": "2026-12-19T06:39:50.623892+00:00"
+      },
+      {
+        "unit": 3,
+        "boot_before": 118,
+        "boot_after": 119,
+        "data_retries": 7,
+        "application_hello_utc": "2026-12-19T06:39:59.908294+00:00"
+      }
+    ],
+    "monitor": "237/237 PEER_DIAG samples matched mask 0x0f, 238/238 motor_en=0; no motion tests",
+    "preflight": "Exit 1: ODOM/IMU reception interval >20 ms; upper/limits unavailable on the separate link",
+    "amt_cal_flags": true,
+    "output_enabled": false,
+    "polarity_check": false
+  },
+  "application_only": true,
+  "resident_loader_sha256": "0b08ab31b73927f07bb43960d77d7e9865684f228141cb296f2e71bc23af8543",
+  "application_base": "0x08040000",
+  "replaces": "drive-can-maintenance-dev16",
+  "deployed_utc": "2026-12-19T06:39:59.908294+00:00"
+}

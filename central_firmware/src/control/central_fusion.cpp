@@ -1,0 +1,154 @@
+#include "control/central_fusion.h"
+#include <math.h>
+
+namespace dsd { namespace central {
+namespace {
+constexpr float rx = DSD_ODOMETRY_IMU_LINK_XYZ_M_0, ry = DSD_ODOMETRY_IMU_LINK_XYZ_M_1;
+constexpr float span = DSD_ODOMETRY_J6_Y_M - DSD_ODOMETRY_J5_Y_M;
+bool sustained(float a, float b, float threshold)
+{
+    return a*b > 0 && fabsf(a) > threshold && fabsf(b) > threshold;
+}
+
+void advance(Pose2d &pose, float vx, float vy, float yaw, float dt)
+{
+    const float c = cosf(yaw), s = sinf(yaw);
+    pose.x += (c*vx-s*vy)*dt;
+    pose.y += (s*vx+c*vy)*dt;
+}
+}
+
+// Trapezoidal integration of dv/dt = a_body - omega x v. During
+// bridging, use the predicted velocity on both sides, never the failed wheel.
+void CentralFusion::predict(const Sample &p, const Sample &s)
+{
+    auto &v = out_.twist;
+    const float k = .5f*s.dt*p.omega, h = .5f*s.dt*s.omega;
+    const float x = v.vx_mps+s.dx+k*v.vy_mps, y = v.vy_mps+s.dy-k*v.vx_mps;
+    v.vx_mps = (x+h*y)/(1+h*h);
+    v.vy_mps = (y-h*x)/(1+h*h);
+}
+
+void CentralFusion::monitor()
+{
+    const auto &s = past(0);
+    float lat = 0, pair = 0, dv = 0;
+    unsigned anchor = 0;
+    // Config 6: two adjacent estimates of delta-v over ~100 ms,
+    // and signed J5-J6 travel unexplained by gyro over ~200 ms.
+    for (unsigned n = 0; n < size_; ++n) {
+        const auto &p = past(n);
+        if (n+1 < size_) {
+            const auto &prev = past(n+1);
+            dv += p.dy-.5f*p.dt*(p.omega*p.vx+prev.omega*prev.vx);
+        }
+        pair += p.pair*p.dt;
+        // Stop at the nearest whole interval.
+        const float age = (s.time-p.time)*1e-6f + 1.5f*p.dt;
+        if (!anchor && n+1 < size_ && age >= .1f) {
+            anchor = n+1;
+            lat = s.vy-past(anchor).vy-dv;
+        }
+        if (age >= .2f) break;
+    }
+    auto &r = out_.residuals;
+    const float smooth = (lat+last_lat_)*.5f;
+    last_lat_ = lat;
+    uint16_t flags = 0;
+    if (sustained(smooth,r[0],.16f)) flags |= J4_INCONSISTENT;
+    if (sustained(pair,r[1],.025f)) flags |= PAIR_INCONSISTENT;
+    r[0] = smooth;
+    r[1] = pair;
+
+    if (!config_.allow_degraded_override) {
+        out_.degraded_flags = flags;
+        return;
+    }
+    if (out_.degraded_flags || !flags) return;
+    out_.degraded_flags = flags;
+    since_ = s.time;
+    // Reconstruct velocity from before the detection delay. Correct only
+    // increments already published, then integrate the current one in step().
+    if (flags & PAIR_INCONSISTENT) {
+        anchor = size_-1;
+        while (anchor && s.time-past(anchor-1).time >= 200000) --anchor;
+    }
+    auto &v = out_.twist;
+    v.vx_mps = past(anchor).vx;
+    v.vy_mps = past(anchor).vy;
+    float yaw = out_.pose.yaw;
+    for (unsigned i = 1; i < anchor; ++i) yaw -= past(i).omega*past(i).dt;
+    for (unsigned i = anchor; i > 1; --i) {
+        const auto &p = past(i-1);
+        predict(past(i),p);
+        advance(out_.pose,v.vx_mps-p.vx,v.vy_mps-p.vy,yaw+.5f*p.omega*p.dt,p.dt);
+        yaw += p.omega*p.dt;
+    }
+}
+
+const FusionOutput &CentralFusion::step(const FusionInput &in)
+{
+    auto &flags = out_.degraded_flags;
+    if (flags & ESTIMATOR_FATAL) return out_;
+    const auto &p = past(0);
+    const float *a = in.accel;
+    if (!in.imu_valid || !in.odom_valid || !isfinite(in.gz) || !isfinite(a[0]) ||
+        !isfinite(a[1]) || !isfinite(a[2]) || !isfinite(in.j4) || !isfinite(in.j5) ||
+        !isfinite(in.j6) || (size_ && (in.time_us <= p.time || in.time_us-p.time > 30000))) {
+        flags |= ESTIMATOR_FATAL;
+        return out_;
+    }
+    const float w = in.gz*DSD_ODOMETRY_IMU_LINK_ROTATION_TO_BASE_2_2;
+    const float vx = .5f*(in.j5+in.j6+(DSD_ODOMETRY_J5_Y_M+DSD_ODOMETRY_J6_Y_M)*w);
+    const float vy = in.j4-DSD_ODOMETRY_J4_X_M*w;
+    const float ax = DSD_ODOMETRY_IMU_LINK_ROTATION_TO_BASE_0_0*a[0]
+                   + DSD_ODOMETRY_IMU_LINK_ROTATION_TO_BASE_0_1*a[1]
+                   + DSD_ODOMETRY_IMU_LINK_ROTATION_TO_BASE_0_2*a[2];
+    const float ay = DSD_ODOMETRY_IMU_LINK_ROTATION_TO_BASE_1_0*a[0]
+                   + DSD_ODOMETRY_IMU_LINK_ROTATION_TO_BASE_1_1*a[1]
+                   + DSD_ODOMETRY_IMU_LINK_ROTATION_TO_BASE_1_2*a[2];
+    const float dt = size_ ? (in.time_us-p.time)*1e-6f : 0;
+    // Body derivative = a_imu + w² r - alpha x r - w x v.
+    // Integrate alpha exactly as delta-omega, avoiding gyro differentiation.
+    head_ = (head_+1)%capacity;
+    auto &s = history_[head_];
+    s = {in.time_us,vx,vy,w,ax+w*w*rx,ay+w*w*ry,
+         in.j5-in.j6-span*w,dt,0,0};
+    if (size_) {
+        s.dx = .5f*dt*(p.ax+s.ax)+(w-p.omega)*ry;
+        s.dy = .5f*dt*(p.ay+s.ay)-(w-p.omega)*rx;
+    }
+    if (size_ < capacity) ++size_;
+    const auto &fk = in.fk;
+    const bool blend = in.fk_valid && isfinite(fk.vx_mps) && isfinite(fk.vy_mps)
+                    && isfinite(fk.omega_rad_per_s);
+    out_.residuals[2] = blend ? hypotf(vx-fk.vx_mps,vy-fk.vy_mps) : 0;
+    monitor();
+    auto &v = out_.twist;
+    if (flags && config_.allow_degraded_override) {
+        if (s.time-since_ > uint64_t(config_.max_degraded_ms)*1000) {
+            flags |= ESTIMATOR_FATAL;
+            return out_;
+        }
+        predict(p,s);
+        if (blend) {
+            v.vx_mps += .25f*(fk.vx_mps-v.vx_mps);
+            v.vy_mps += .25f*(fk.vy_mps-v.vy_mps);
+        }
+        // A frozen counter can agree briefly at a velocity reversal.
+        const bool rolling = !(flags & J4_INCONSISTENT) || in.j4 != 0;
+        const bool agree = rolling && hypotf(vx-v.vx_mps,vy-v.vy_mps) < .09f && fabsf(s.pair) < .12f;
+        good_ = agree ? good_+1 : 0;
+        if (good_ >= 2) {
+            flags = good_ = 0;
+            size_ = 1;
+            s.dt = last_lat_ = out_.residuals[0] = out_.residuals[1] = 0;
+        }
+    }
+    if (!flags || !config_.allow_degraded_override) v = {vx,vy,w};
+    v.omega_rad_per_s = w;
+    advance(out_.pose,v.vx_mps,v.vy_mps,out_.pose.yaw+.5f*w*dt,dt);
+    out_.pose.yaw += w*dt;
+    return out_;
+}
+} }

@@ -1,0 +1,177 @@
+"""Offline verification of the OB field images and local loader enrollment records."""
+
+import hashlib
+import json
+import struct
+from dataclasses import dataclass
+from pathlib import Path
+
+from tools.constants.robot_constants import CONSTANTS_HASH
+
+RELEASES = Path(__file__).resolve().parents[2] / "firmware/releases"
+CENTRAL_R4 = "central-v3-can-relay-20261219-r4"
+CENTRAL_R5 = "central-v3-can-relay-20261219-r5"
+CENTRAL_R6 = "central-v3-can-relay-20261219-r6"
+CENTRAL_R7 = "central-v3-can-relay-20261219-r7"
+CENTRAL_R8 = "central-v3-can-relay-20261219-r8"
+DRIVE = "drive-v3-can-20261219"
+ODOM_100HZ_R4 = "odom-v3-can-100hz-20261219-r4"
+ODOM_100HZ_R3 = "odom-v3-can-100hz-20261219-r3"
+ODOM_100HZ_R2 = "odom-v3-can-100hz-20261219-r2"
+ODOM_100HZ_R1 = "odom-v3-can-100hz-20261219"
+ODOM_50HZ = "odom-v3-can-20261219"
+# Deployed pair. Building or verifying a candidate never changes this choice.
+CENTRAL, ODOM = CENTRAL_R7, ODOM_100HZ_R3
+LEGACY_DRIVE = "drive-can-maintenance-dev16"
+LEGACY_ODOM = "odom-can-dev14"
+# Only the application bytes may enter UPD1. Loader files are evidence for enrollment.
+LOADERS = {
+    "drive": "0b08ab31b73927f07bb43960d77d7e9865684f228141cb296f2e71bc23af8543",
+    "odometry": "209d835ed21190f8a0a52337da5264b3a155a10955dbb4203a5b359738619546",
+}
+LEGACY = {
+    "drive": (0xCBC11E52, "3904b53f724ccc0e077e57928bfb489a846c75f5f765c3b83c30f3f66df4a683"),
+    "odometry": (0x378CF82F, "1c6d3cd81259c7b83c8fa3f160ff55f8fa6f52bfcd11c3a6f51af2cc6d92b6ff"),
+}
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+@dataclass(frozen=True)
+class Image:
+    release: str
+    role: str
+    tag: int
+    data: bytes
+    legacy: bool
+
+
+def read_file(folder, manifest, name):
+    key = "artifacts/" + name
+    data = (folder / key).read_bytes()
+    meta = manifest["artifacts"][key]
+    require(len(data) == meta["bytes"] and digest(data) == meta["sha256"], f"{name} checksum or length")
+    return data
+
+
+def check_image(role, data, tag, legacy=False):
+    require(role in ("central", "drive", "odometry") and 0 < tag <= 0xFFFFFFFF, "unknown role or tag")
+    drive = role == "drive"
+    central = role == "central"
+    base = 0x08000000 if central else (0x08040000 if drive else 0x08010000)
+    require(0x220 <= len(data) <= (0x7F000 if central else 65536), "image size outside application")
+    sp, reset = struct.unpack_from("<II", data)
+    require(sp == (0x20020000 if role == "odometry" else 0x20018000), "wrong initial stack")
+    start = 0 if central else (0x210 if legacy else 0x220)
+    require(
+        reset & 1 and base + start <= reset - 1 < base + len(data), "invalid Thumb reset vector or slot"
+    )
+    if central:
+        require(b"DSD Central V3" in data, "missing USB CDC")
+    else:
+        marker = b"DSD-G474RE-RC-V1" if drive else b"DSD-F405-ODOM-V1"
+        require(data[512:528] == marker, "wrong loader marker")
+    if legacy:
+        require((tag, digest(data)) == LEGACY[role], "not a recorded legacy image")
+        return
+    if central:
+        word = struct.pack("<I", tag)
+        require(data.count(word) == 1, "central tag missing or ambiguous")
+        normalized = data.replace(word, bytes(4))
+    else:
+        expected = (b"DSD3", 1 if drive else 4, CONSTANTS_HASH, tag)
+        require(struct.unpack_from("<4sIII", data, 528) == expected, "wrong role, constants or tag")
+        normalized = data[:540] + bytes(4) + data[544:]
+    fingerprint = digest(normalized)
+    require(int(fingerprint[:8], 16) == tag, "normalized build fingerprint mismatch")
+    return fingerprint
+
+
+def read_image(name, root=RELEASES):
+    profiles = {
+        CENTRAL_R4: ("central", "central_v3_g474.bin"),
+        CENTRAL_R5: ("central", "central_v3_g474.bin"),
+        CENTRAL_R6: ("central", "central_v3_g474.bin"),
+        CENTRAL_R7: ("central", "central_v3_g474.bin"),
+        CENTRAL_R8: ("central", "central_v3_g474.bin"),
+        DRIVE: ("drive", "drive_v3_can_g474.bin"),
+        ODOM_100HZ_R4: ("odometry", "odom_v3_can_f405.bin"),
+        ODOM_100HZ_R3: ("odometry", "odom_v3_can_f405.bin"),
+        ODOM_100HZ_R2: ("odometry", "odom_v3_can_f405.bin"),
+        ODOM_100HZ_R1: ("odometry", "odom_v3_can_f405.bin"),
+        ODOM_50HZ: ("odometry", "odom_v3_can_f405.bin"),
+        LEGACY_DRIVE: ("drive", "drive_rc_g474.bin"),
+        LEGACY_ODOM: ("odometry", "odom_can_f405.bin"),
+    }
+    role, file = profiles[name]
+    folder = root / name
+    m = json.loads((folder / "manifest.json").read_text())
+    require((m["release_id"], m["role"]) == (name, role), "release identity")
+    legacy = name in (LEGACY_DRIVE, LEGACY_ODOM)
+    raw = read_file(folder, m, file)
+    tag = int(m["embedded_build_tag"], 16)
+    fingerprint = check_image(role, raw, tag, legacy)
+    if legacy:
+        loader = read_file(folder, m, "drive_boot_g474.bin" if role == "drive" else "odom_boot_f405.bin")
+        require(digest(loader) == LOADERS[role], "unexpected reference loader")
+    else:
+        require(
+            m["constants_hash"] == f"{CONSTANTS_HASH:08x}" and m["normalized_sha256"] == fingerprint,
+            "manifest fingerprint",
+        )
+        if role != "central":
+            require(
+                m["application_only"] is True and m["resident_loader_sha256"] == LOADERS[role],
+                "wrong loader profile",
+            )
+    if legacy:
+        require(m["build_id"][:8] == m["embedded_build_tag"], "legacy build tag mismatch")
+    else:
+        require(m["build_id"] == (digest(raw) if role == "central" else fingerprint), "wrong build ID")
+    return Image(name, role, tag, raw, legacy)
+
+
+def enrollment(robot, unit):
+    """No UID argument or console output. Check one enrollment against the full SWD readback."""
+    require(unit in (1, 2, 3, 4), "unknown unit")
+    root = Path(robot) / ".local/firmware"
+    drive = unit <= 3
+    if drive:
+        records = []
+        for p in (root / "deployments").glob("swd-can-*/record.json"):
+            m = json.loads(p.read_text())
+            if m.get("dip") == unit and m.get("status") == "loader_verified":
+                records.append(p)
+        require(len(records) == 1, f"expected exactly one verified drive ID {unit} enrollment")
+        path = records[0]
+    else:
+        path = root / "can-update-display-20261213/records/odom/record.json"
+    meta = json.loads(path.read_text())
+    if drive:
+        require(meta["release"] == LEGACY_DRIVE, "drive enrollment release")
+    else:
+        require(meta["phase"] == "install_verified", "ODOM installation not verified")
+    uid = (path.parent / "uid.bin").read_bytes()
+    require(
+        len(uid) == 12 and uid not in (bytes(12), b"\xff" * 12) and uid.hex() == meta["uid"],
+        "invalid UID record",
+    )
+    after = (path.parent / "after.bin").read_bytes()
+    role = "drive" if drive else "odometry"
+    require(
+        len(after) == (512 if drive else 1024) * 1024 and digest(after) == meta["after_sha256"],
+        "enrollment full-flash readback mismatch",
+    )
+    expected_size = 4344 if drive else 4916
+    require(
+        meta["loader_sha256"] == digest(after[:expected_size]) == LOADERS[role],
+        "enrollment does not match installed loader",
+    )
+    return uid

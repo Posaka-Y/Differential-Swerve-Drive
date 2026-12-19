@@ -2,30 +2,35 @@
   "schema_version": 1,
   "roles": {
     "drive": {
-      "release_id": "drive-closed-0.3.0-dev.3",
-      "manifest": "drive-closed-0.3.0-dev.3/manifest.json",
-      "build_id": "189f01a4fb0c75c1e4b91b9515ca17fbc9de36ce5efe43b829ee8c36c764ce54",
-      "state": "validated: output-disabled shared bus"
+      "release_id": "drive-v3-can-20261219",
+      "manifest": "drive-v3-can-20261219/manifest.json",
+      "build_id": "3742ebea74b139c0161502c03bd6b426420271da40a4b409d3261fe87feaeeca",
+      "state": "deployed 2026-12-19 via central V3 relay r2; power isolated; application CRC, HELLO and runtime identity verified",
+      "units": [
+        1,
+        2,
+        3
+      ]
     },
     "central": {
-      "release_id": "central-usb-monitor-0.1.0-dev.4",
-      "manifest": "central-usb-monitor-0.1.0-dev.4/manifest.json",
-      "build_id": "28efc1a1b1e372981395a1b4a8b03e4ae3898fd6e282d1f3d6ea8eda654a8e06",
-      "state": "validated output-disabled integration"
+      "release_id": "central-v3-can-relay-20261219-r7",
+      "manifest": "central-v3-can-relay-20261219-r7/manifest.json",
+      "build_id": "4d89f8b18429f04f443cab7a53d2704547880c77d37985e060c85ed7530a0e48",
+      "state": "deployed r7, Off. Boot 16 after one no-flash restart. Preflight failed on 106 cumulative odometry TX drops. No rotation."
     },
     "odometry": {
-      "release_id": "odom-swing-0.1.0-dev.8",
-      "manifest": "odom-swing-0.1.0-dev.8/manifest.json",
-      "build_id": "4d28420730d3e8b1514ca372f63c275027fac223c6ade42d0b8a6eaf555997bf",
-      "state": "validated sensor bench: config5 continuous90deg sweeps1.0/1.25rad/s; not production position-control validation"
+      "release_id": "odom-v3-can-100hz-20261219-r3",
+      "manifest": "odom-v3-can-100hz-20261219-r3/manifest.json",
+      "build_id": "2106c41afb7a9aa305ca929b55485606fd99455d2cb361a5e20ce1a557159894",
+      "state": "deployed config8 r3, boot 132. Cumulative TX drops 106, unchanged across central restart. No rotation."
     },
     "led": {
-      "release_id": "led-v1-0.1.0-dev.3",
-      "manifest": "led-v1-0.1.0-dev.3/manifest.json",
-      "build_id": "c75fd0b2c6bba61ef801440b1b4b41c1b2921d51d797d093cb6ad572768c41d9",
-      "state": "candidate"
+      "release_id": "led-can-xmas-dev8-2",
+      "manifest": "led-can-xmas-dev8-2/manifest.json",
+      "build_id": "a61706ebcedbca5ac7f7df279e660f493b618b3b2b87fac33f30682eac12e91b",
+      "state": "deployed 2026-12-19 over central V2 WAV1; power-off on/off and reconnect checked with central V3"
     }
   },
-  "updated_utc": "2026-11-04T15:43:08.530387+00:00",
-  "scope": "Latest recorded images; inspect validation/purpose before use. No automatic flash."
+  "updated_utc": "2026-12-19T09:24:58.842553+00:00",
+  "scope": "Release index for this branch. For current field versions see the integration branch firmware/STATUS.md and individual deployment records. No automatic flash."
 }

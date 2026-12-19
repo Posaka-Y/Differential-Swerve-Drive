@@ -1,0 +1,268 @@
+(kicad_sch
+	(version 20260306)
+	(generator "eeschema")
+	(generator_version "10.0")
+	(uuid "23cb07db-b3e8-5805-ade2-bd8777e7fac0")
+	(paper "A4")
+	(title_block
+		(title "LED CAN node - connected starter")
+		(date "2026-10-22")
+		(rev "STARTER 0.1")
+	)
+	(lib_symbols)
+	(text "LED: 5V data buffer / reset-safe output enable / tape pads"
+		(exclude_from_sim no)
+		(at 165.1 139.7 0)
+		(effects
+			(font
+				(size 1 1)
+			)
+			(justify left)
+		)
+		(uuid "2af37f18-07d6-57ef-8d51-9a9f9a481b4d")
+	)
+	(text "CAN: 1Mbps / ESD / selectable 120R termination"
+		(exclude_from_sim no)
+		(at 27.94 139.7 0)
+		(effects
+			(font
+				(size 1 1)
+			)
+			(justify left)
+		)
+		(uuid "633b4421-6097-5739-93e7-439cd66cd6e4")
+	)
+	(text "LED CAN NODE / 24V WS2811"
+		(exclude_from_sim no)
+		(at 12.7 17.78 0)
+		(effects
+			(font
+				(size 2 2)
+			)
+			(justify left)
+		)
+		(uuid "983005d1-544d-57d4-a982-6f05b10ae717")
+	)
+	(text "MCU: F303K8 / 8MHz / SWD / UART / status LEDs"
+		(exclude_from_sim no)
+		(at 165.1 73.66 0)
+		(effects
+			(font
+				(size 1 1)
+			)
+			(justify left)
+		)
+		(uuid "a4c99f86-590e-56aa-8fd1-05bdefbbe77f")
+	)
+	(text "Layout and firmware are in progress. Tape gets RAW 24V; logic protection is a separate branch."
+		(exclude_from_sim no)
+		(at 12.7 185.42 0)
+		(effects
+			(font
+				(size 1 1)
+			)
+			(justify left)
+		)
+		(uuid "cdd2b8b9-3067-5389-9e85-5855451ee8da")
+	)
+	(text "POWER: XT30 split / 1A logic fuse / 5V buck / 3.3V LDO"
+		(exclude_from_sim no)
+		(at 27.94 73.66 0)
+		(effects
+			(font
+				(size 1 1)
+			)
+			(justify left)
+		)
+		(uuid "f3398b87-97f1-585d-a531-1ef3a9ab87d7")
+	)
+	(text "XT30 shared power + GH CAN in / 24V-Data-GND solder wires out"
+		(exclude_from_sim no)
+		(at 12.7 25.4 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left)
+		)
+		(uuid "f8629b5b-9707-5dd2-a4f5-d099025cb892")
+	)
+	(sheet
+		(at 20.32 121.92)
+		(size 109.22 43.18)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "739b3e2a-b020-5f32-bb29-88784f841b46")
+		(property "Sheetname" "CAN"
+			(at 20.32 119.38 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sheetfile" "can.kicad_sch"
+			(at 20.32 167.64 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "led-can-node"
+				(path "/23cb07db-b3e8-5805-ade2-bd8777e7fac0"
+					(page "4")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 20.32 55.88)
+		(size 109.22 43.18)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "835c7826-6906-586d-8d4f-07924b4e932b")
+		(property "Sheetname" "POWER"
+			(at 20.32 53.34 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sheetfile" "power.kicad_sch"
+			(at 20.32 101.6 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "led-can-node"
+				(path "/23cb07db-b3e8-5805-ade2-bd8777e7fac0"
+					(page "2")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 157.48 121.92)
+		(size 109.22 43.18)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "8fe87167-3f73-54d0-8084-6e5a5d7778c9")
+		(property "Sheetname" "LED"
+			(at 157.48 119.38 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sheetfile" "led.kicad_sch"
+			(at 157.48 167.64 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "led-can-node"
+				(path "/23cb07db-b3e8-5805-ade2-bd8777e7fac0"
+					(page "5")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 157.48 55.88)
+		(size 109.22 43.18)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "d45c2571-7bb6-5c5e-8250-de7a95295a3b")
+		(property "Sheetname" "MCU"
+			(at 157.48 53.34 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sheetfile" "mcu.kicad_sch"
+			(at 157.48 101.6 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "led-can-node"
+				(path "/23cb07db-b3e8-5805-ade2-bd8777e7fac0"
+					(page "3")
+				)
+			)
+		)
+	)
+	(sheet_instances
+		(path "/"
+			(page "1")
+		)
+	)
+	(embedded_fonts no)
+)

@@ -63,7 +63,7 @@ class BatchTransfers:
         self.view.set_dof_actuation_forces(torch.as_tensor(self.efforts, device=self.device), self.ids)
 
 
-def run_batch(args, profiles, case, stream=None, *, cases=None, lane_offsets=None, bulk=False, before_drive=None, lateral_cases=None, lateral_api=None, roller_mu=None):
+def run_batch(args, profiles, case, stream=None, *, cases=None, lane_offsets=None, bulk=False, before_drive=None, lateral_cases=None, lateral_api=None, roller_mu=None, steering_blend=None):
     import omni.physics.tensors
     import torch
     from isaaclab import cloner
@@ -207,7 +207,12 @@ def run_batch(args, profiles, case, stream=None, *, cases=None, lane_offsets=Non
             driver = stack.enter_context(closing(ParallelSteering(bench, rpm)))
             configure(driver, "current")
             sensor, tuning = profile.split("_")
-            tune_drive(plant.firmware, None, tuning == "steer")
+            if tuning == "optuna":
+                from straight_optuna import steer_blend
+
+                steer_blend(plant.firmware, steering_blend)
+            else:
+                tune_drive(plant.firmware, None, tuning == "steer")
             obs = F405Yaw(api, driver, IMU[sensor], seed, stack)
             driver.heading_hold.observe = obs.observe
             drivers.append(driver)

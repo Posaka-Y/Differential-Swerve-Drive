@@ -1,0 +1,108 @@
+﻿分類,仕様,メーカー,MPN,必要数,予備,目標数,確認済手持ち,購入候補,状態,注記,参照URL
+抵抗,100R 1% 0603,Panasonic Industry,ERJ-3EKF1000V,72,28,100,,100,購入候補, 0603抵抗は1% 0.1W（0Ω除く）,https://www.digikey.jp/ja/products/detail/panasonic-electronic-components/ERJ-3EKF1000V/196074
+抵抗,10k 1% 0603,Panasonic Industry,ERJ-3EKF1002V,20,80,100,,100,購入候補, 0603抵抗は1% 0.1W（0Ω除く）,https://www.digikey.jp/ja/products/detail/panasonic-electronic-components/ERJ-3EKF1002V/196066
+抵抗,100k,Panasonic,ERJ-3EKF1003V,27,73,100,,100,購入候補, 0603抵抗は1% 0.1W（0Ω除く）,
+抵抗,118k 1%,Panasonic,ERJ-3EKF1183V,3,22,25,,25,購入候補,,
+抵抗,120R 1%,Panasonic,ERJ-3EKF1200V,3,22,25,,25,購入候補,,
+抵抗,1.5k,Panasonic,ERJ-3EKF1501V,27,23,50,,50,購入候補, 0603抵抗は1% 0.1W（0Ω除く）,
+抵抗,22k 1% 0603,Panasonic Industry,ERJ-3EKF2202V,1,24,25,,25,購入候補,,https://www.digikey.jp/ja/products/detail/panasonic-industry/ERJ-3EKF2202V/1746336
+抵抗,22.1k 1%,Panasonic,ERJ-3EKF2212V,3,22,25,,25,購入候補,,
+抵抗,33k 1% 0603,Panasonic Industry,ERJ-3EKF3302V,1,24,25,,25,購入候補,,https://www.digikey.com/en/products/detail/panasonic-electronic-components/ERJ-3EKF3302V/1746378
+抵抗,33R,Panasonic,ERJ-3EKF33R0V,3,22,25,,25,購入候補,,
+抵抗,120R 1% 0603,YAGEO,RC0603FR-07120RL,11,14,25,,25,購入候補, 0603抵抗は1% 0.1W（0Ω除く）,https://www.digikey.jp/ja/products/detail/yageo/RC0603FR-07120RL/726920
+抵抗,1k 1% 0603,YAGEO,RC0603FR-071KL,14,86,100,,100,購入候補, 0603抵抗は1% 0.1W（0Ω除く）,https://www.digikey.jp/ja/products/detail/yageo/RC0603FR-071KL/729790
+抵抗,221k,YAGEO,RC0603FR-07221KL,3,22,25,,25,購入候補,0603抵抗は1% 0.1W（0Ω除く）,
+抵抗,232k 1%,YAGEO,RC0603FR-07232KL,3,22,25,,25,購入候補,0603抵抗は1% 0.1W（0Ω除く）,
+抵抗,2.2k,YAGEO,RC0603FR-072K2L,18,32,50,,50,購入候補,0603抵抗は1% 0.1W（0Ω除く）,
+抵抗,37.4k 1%,YAGEO,RC0603FR-0737K4L,3,22,25,,25,購入候補,0603抵抗は1% 0.1W（0Ω除く）,
+抵抗,3.32k 1%,YAGEO,RC0603FR-073K32L,3,22,25,,25,購入候補,0603抵抗は1% 0.1W（0Ω除く）,
+抵抗,51.1k,YAGEO,RC0603FR-0751K1L,3,22,25,,25,購入候補,0603抵抗は1% 0.1W（0Ω除く）,
+抵抗,732k,YAGEO,RC0603FR-07732KL,3,22,25,,25,購入候補,0603抵抗は1% 0.1W（0Ω除く）,
+抵抗,750,YAGEO,RC0603FR-07750RL,3,22,25,,25,購入候補,0603抵抗は1% 0.1W（0Ω除く）,
+抵抗,0R 0603,YAGEO,RC0603JR-070RL,10,90,100,,100,購入候補, 0603抵抗は1% 0.1W（0Ω除く）,https://www.digikey.jp/ja/products/detail/yageo/RC0603JR-070RL/726675
+コンデンサ,10pF C0G,KEMET,C0603C100J5GACTU,6,19,25,,25,購入候補,,
+コンデンサ,100nF 50V X7R 0603,KEMET,C0603C104K5RACTU,55,45,100,,100,購入候補,,https://www.digikey.jp/ja/products/detail/kemet/C0603C104K5RACTU/1465594
+コンデンサ,10nF 50V C0G 0603,TDK,C1608NP01H103J080AA,7,18,25,,25,購入候補,,https://www.digikey.jp/ja/products/detail/tdk/C1608NP01H103J080AA/3955722
+コンデンサ,1uF 25V X7R 0603,TDK,C1608X7R1E105K080AB,18,32,50,,50,購入候補,,https://www.digikey.jp/ja/products/detail/tdk/C1608X7R1E105K080AB/2443997
+コンデンサ,100nF 16V,TDK,C1608X7R1H104K080AA,30,70,100,,100,購入候補,,
+コンデンサ,10uF 10V X7R 0805,TDK,C2012X7R1A106K125AC,13,12,25,,25,購入候補,,https://www.digikey.jp/ja/products/detail/tdk/C2012X7R1A106K125AC/2619198
+コンデンサ,22uF 25V X7R,TDK,C3225X7R1E226M250AB,6,4,10,,10,購入候補,,
+コンデンサ,2.2uF 100V X7R,TDK,C3225X7R2A225K230AB,6,4,10,,10,購入候補,,
+コンデンサ,10pF 50V C0G 0603,Samsung Electro-Mechanics,CL10C100JB8NNNC,4,21,25,,25,購入候補,,https://www.digikey.jp/ja/products/detail/samsung-electro-mechanics/CL10C100JB8NNNC/3886685
+コンデンサ,100uF 10V,Panasonic,EEUFR1A101,3,2,5,,5,購入候補,,
+コンデンサ,470uF 10V low-ESR,Panasonic,EEUFR1A471,3,2,5,,5,購入候補,,
+コンデンサ,2.2uF 25V X7R 0805,Murata,GCM21BR71E225KA73L,5,20,25,,25,購入候補,,https://www.digikey.jp/ja/products/detail/murata-electronics/GCM21BR71E225KA73L/1641661
+コンデンサ,10nF 100V X7R 0603,Murata,GRM188R72A103KA01D,1,24,25,,25,購入候補,,https://www.digikey.jp/ja/products/detail/murata-electronics/GRM188R72A103KA01D/3845635
+コンデンサ,100nF 100V X7R,Murata,GRM188R72A104KA35D,3,22,25,,25,購入候補,,
+コンデンサ,4.7uF 25V X7R 0805,Murata,GRM21BZ71E475KE15K,2,23,25,,25,購入候補,,https://www.digikey.jp/ja/products/detail/murata-electronics/GRM21BZ71E475KE15K/17860893
+LED,緑 LED 0603,Lite-On,LTST-C190KGKT,34,6,40,,40,購入候補,,https://www.digikey.jp/ja/products/detail/liteon/LTST-C190KGKT/386815
+LED,赤 LED 0603,Lite-On,LTST-C190KRKT,5,25,30,,30,購入候補,,https://www.digikey.jp/ja/products/detail/liteon/LTST-C190KRKT/386816
+LED,黄 LED 0603,Lite-On,LTST-C190KSKT,2,28,30,,30,購入候補,,https://www.digikey.jp/ja/products/detail/liteon/LTST-C190KSKT/386819
+フィルタ,フェライト 600R@100MHz 0603,Murata,BLM18AG601SN1D,5,5,10,,10,購入候補,,https://www.digikey.jp/ja/products/detail/murata-electronics/BLM18AG601SN1D/584225
+IC,LMR51606XDBVR,Texas Instruments,LMR51606XDBVR,3,1,4,,4,購入候補,,
+IC,LTV-817S,Lite-On,LTV-817S,3,1,4,,4,購入候補,,
+IC,SN74AHCT1G125DBVR,Texas Instruments,SN74AHCT1G125DBVR,3,1,4,,4,購入候補,,
+IC,SN74AHCT1G125DCKR,Texas Instruments,SN74AHCT1G125DCKR,3,1,4,,4,購入候補,,
+IC,SRV05-4,Semtech,SRV05-4.TCT,18,2,20,,20,購入候補,,https://www.semtech.com/products/circuit-protection/low-capacitance/srv05-4
+IC,STM32F303K8T6,STMicroelectronics,STM32F303K8T6,3,0,3,,0,手持ち（数量未確認・購入除外）,2026-10-23ユーザー申告: 手持ちあり、今回は購入対象外。現物個数は未申告のため空欄。必要数との照合欄を保持。追加予備なし。,
+IC,TPS259470ARPWR,Texas Instruments,TPS259470ARPWR,3,1,4,,4,購入候補,,
+IC,TPS259470LRPWR,Texas Instruments,TPS259470LRPWR,3,1,4,,4,購入候補,,
+通信IC,CAN transceiver with VIO,Texas Instruments,TCAN1051VDRQ1,15,2,17,,17,購入候補,,https://www.digikey.jp/ja/products/detail/texas-instruments/TCAN1051VDRQ1/6052110
+電源IC,Ideal diode 1.5A SC-70-6,Texas Instruments,LM66100DCKT,2,1,3,,3,購入候補,,https://www.digikey.jp/ja/products/detail/texas-instruments/LM66100DCKT/10273182
+電源IC,3.3V LDO SOT-223,Texas Instruments,TLV76133DCYR,5,1,6,,6,購入候補,,https://www.digikey.jp/ja/products/detail/texas-instruments/TLV76133DCYR/18716472
+ロジックIC,Dual Schmitt buffer SOT-23-6,Texas Instruments,SN74LVC2G17DBVT,3,1,4,,4,購入候補,,https://www.digikey.jp/ja/products/detail/texas-instruments/SN74LVC2G17DBVT/2255079
+保護,CAN ESD SOT-23,Texas Instruments,ESD2CAN24DBZRQ1,15,2,17,,17,購入候補,,https://www.digikey.jp/ja/products/detail/texas-instruments/ESD2CAN24DBZRQ1/16982262
+保護,2ch ESD 5.5V SOT-23,Texas Instruments,ESDS452DBZR,3,2,5,,5,購入候補,,https://www.digikey.jp/ja/products/detail/texas-instruments/ESDS452DBZR/23065579
+ダイオード,1N4148W,Diodes Incorporated,1N4148W-7-F,3,1,4,,4,購入候補,,https://www.diodes.com/datasheet/download/1N4148W.pdf
+ダイオード,B160S1F-7,Diodes Incorporated,B160S1F-7,3,1,4,,4,購入候補,,
+ダイオード,BAT54S-HF dual Schottky,Comchip Technology,BAT54S-HF,1,1,2,,2,購入候補,,https://www.digikey.jp/ja/products/detail/comchip-technology/BAT54S-HF/10443826
+ダイオード,IRLML0100TRPBF,Infineon,IRLML0100TRPBF,3,1,4,,4,購入候補,,
+ダイオード,PESD5V0V1BA-Q,Nexperia,PESD5V0V1BA-Q,3,1,4,,4,購入候補,,
+ダイオード,"PMEG2010EA,115",Nexperia,"PMEG2010EA,115",6,1,7,,7,購入候補,,https://assets.nexperia.com/documents/data-sheet/PMEG2010EA.pdf
+ダイオード,SMBJ33A,Littelfuse,SMBJ33A,3,1,4,,4,購入候補,,
+ダイオード,SMBJ33CA,Littelfuse,SMBJ33CA,3,1,4,,4,購入候補,,
+トランジスタ,MMBT3904,Nexperia,"MMBT3904,215",3,7,10,,10,購入候補,,https://assets.nexperia.com/documents/data-sheet/MMBT3904.pdf
+ヒューズ,125mA 0451.125MRL,Littelfuse,0451.125MRL,3,1,4,,4,購入候補,,
+ヒューズ,250mA 0451.250MRL,Littelfuse,0451.250MRL,3,1,4,,4,購入候補,,
+ヒューズ,1A 125V FAST,Littelfuse,0451001.MRL,3,1,4,,4,購入候補,,
+ヒューズ,1206L050/15YR,Littelfuse,1206L050/15YR,15,1,16,,16,購入候補,,
+ヒューズ,1206L075/16WR,Littelfuse,1206L075/16WR,3,1,4,,4,購入候補,,
+水晶,8MHz 8pF 500R 3225-4pad,Fox Electronics,FC3BAEBDI8.0-T1,5,1,6,,6,購入候補,,https://www.digikey.jp/ja/products/detail/fox-electronics/FC3BAEBDI8-0-T1/21293019
+インダクタ,33uH SRN6045TA-330M,Bourns,SRN6045TA-330M,3,1,4,,4,購入候補,,
+スイッチ,B3F-1002-G,OMRON,B3F-1002-G,3,1,4,,4,購入候補,,
+スイッチ,3極 DIPスイッチ SMD,Same Sky,DS04-254-1-03BK-SMT,2,1,3,,3,購入候補,,https://www.digikey.jp/ja/products/detail/same-sky-formerly-cui-devices/DS04-254-1-03BK-SMT/11310852
+スイッチ,SPDT スライドスイッチ,C&K/Littelfuse,JS102011SAQN,2,1,3,,3,購入候補,,https://www.digikey.jp/ja/products/detail/c-k/JS102011SAQN/1640095
+スイッチ,JS102011SCQN,C&K,JS102011SCQN,3,1,4,,4,購入候補,,
+コネクタ,1x24 2.54mm雄ヘッダ,Amphenol,68000-224HLF,6,2,8,,8,購入候補,,
+コネクタ,B2B-XH-A,JST,B2B-XH-A,6,2,8,,8,購入候補,,
+コネクタ,B4B-XH-A,JST,B4B-XH-A,3,2,5,,5,購入候補,,
+コネクタ,JST XH 4極 垂直,JST,B4B-XH-AM,3,2,5,,5,購入候補, 10/21はDigiKey欠品。今回の在庫は未再照会。,https://www.digikey.jp/ja/products/detail/jst-sales-america-inc/B4B-XH-AM/1651035
+コネクタ,JST XH 8極 垂直,JST,B8B-XH-AM,1,2,3,,3,購入候補,,https://www.digikey.jp/ja/products/detail/jst-sales-america-inc/B8B-XH-AM/1651030
+コネクタ,BM02B-GHS-TBT,JST,BM02B-GHS-TBT,12,2,14,,14,購入候補,,
+コネクタ,BM03B-GHS-TBT,JST,BM03B-GHS-TBT,3,2,5,,5,購入候補,,
+コネクタ,BM04B-GHS-TBT,JST,BM04B-GHS-TBT,3,2,5,,5,購入候補,,
+コネクタ,BM07B-GHS-TBT,JST,BM07B-GHS-TBT,3,2,5,,5,購入候補,,
+コネクタ,SWD 10pin 1.27mm SMT,Samtec,FTSH-105-01-L-DV-K-P,5,2,7,,7,購入候補,,https://www.digikey.jp/ja/products/detail/samtec-inc/FTSH-105-01-L-DV-K-P/6613384
+コネクタ,UART 3pin 2.54mm THT,Harwin,M20-9990345,8,2,10,,10,購入候補,,https://www.digikey.jp/ja/products/detail/harwin-inc/M20-9990345/3728227
+コネクタ,2極2.54mmジャンパキャップ,Harwin,M7567-05,3,2,5,,5,購入候補,,https://www.harwin.com/products/M7567-05
+コネクタ,1x24 2.54mm雌ソケット,Sullins,PPPC241LFBN-RC,6,2,8,,8,購入候補,,
+コネクタ,JST GH 2極 横向き,JST,SM02B-GHS-TB,2,2,4,,4,購入候補, 10/21はDigiKey欠品。今回の在庫は未再照会。,https://www.digikey.jp/ja/products/detail/jst-sales-america-inc/SM02B-GHS-TB/807832
+コネクタ,JST GH 3極 横向き,JST,SM03B-GHS-TB,20,2,22,15,7,購入候補,10/21現物確認15個。未購入の前回BOMを在庫へ加算していない。今回消費予定数を二重控除しない。,https://www.digikey.jp/ja/products/detail/jst-sales-america-inc/SM03B-GHS-TB/807787
+コネクタ,SM04B-GHS-TB,JST,SM04B-GHS-TB,18,2,20,,20,購入候補,,
+コネクタ,JST GH 6極 横向き,JST,SM06B-GHS-TB,1,2,3,,3,購入候補,,https://www.digikey.jp/ja/products/detail/jst-sales-america-inc/SM06B-GHS-TB/807790
+コネクタ,XT30ケーブル側メス（基板PW-Mの相手）,AMASS,XT30-F,6,2,8,,8,購入候補,,
+コネクタ,XT30PW-M,AMASS,XT30PW-M,6,2,8,,8,購入候補,,
+テスト端子,+5V_RAW,Harwin,S1751-46R,9,1,10,,10,購入候補,,
+モジュール,Teensy 4.1 ピンヘッダなし,PJRC,TEENSY41,3,0,3,,0,手持ち（数量未確認・購入除外）,2026-10-23ユーザー申告: 手持ちあり、今回は購入対象外。現物個数は未申告のため空欄。必要数との照合欄を保持。追加予備なし。,https://www.pjrc.com/store/teensy41.html
+ハウジング,GH 2極ハウジング,JST,GHR-02V-S,14,6,20,,20,購入候補,,https://www.jst-mfg.com/product/pdf/eng/eGH.pdf
+ハウジング,GH 3極ハウジング,JST,GHR-03V-S,23,2,25,,25,購入候補,,https://www.jst-mfg.com/product/pdf/eng/eGH.pdf
+ハウジング,GH 4極ハウジング,JST,GHR-04V-S,21,4,25,,25,購入候補,,https://www.jst-mfg.com/product/pdf/eng/eGH.pdf
+ハウジング,GH 6極ハウジング,JST,GHR-06V-S,1,4,5,,5,購入候補,,https://www.jst-mfg.com/product/pdf/eng/eGH.pdf
+ハウジング,GH 7極ハウジング,JST,GHR-07V-S,3,2,5,,5,購入候補,,https://www.jst-mfg.com/product/pdf/eng/eGH.pdf
+ハウジング,XH 2極ハウジング,JST,XHP-2,6,4,10,,10,購入候補,,https://www.jst-mfg.com/product/pdf/eng/eXH.pdf
+ハウジング,XH 4極ハウジング,JST,XHP-4,6,4,10,,10,購入候補,,https://www.jst-mfg.com/product/pdf/eng/eXH.pdf
+ハウジング,XH 8極ハウジング,JST,XHP-8,1,4,5,,5,購入候補,,https://www.jst-mfg.com/product/pdf/eng/eXH.pdf
+圧着端子,GH圧着端子 AWG30–26,JST,SSHL-002T-P0.2,208,92,300,,300,購入候補,,https://www.jst-mfg.com/product/pdf/eng/eGH.pdf
+圧着端子,XH圧着端子 AWG28–22,JST,SXH-001T-P0.6,44,56,100,,100,購入候補,,https://www.jst-mfg.com/product/pdf/eng/eXH.pdf
+手持ち,Odometry MCU LQFP64,STMicroelectronics,STM32F405RGT6,1,0,1,,0,手持ち（数量未確認・購入除外）,2026-10-23ユーザー申告: 手持ちあり、今回は購入対象外。現物個数は未申告のため空欄。必要数との照合欄を保持。追加予備なし。,https://www.digikey.jp/ja/products/detail/stmicroelectronics/STM32F405RGT6/1851915
+手持ち,Drive MCU LQFP64,STMicroelectronics,STM32G474RET6,1,0,1,,0,手持ち（数量未確認・購入除外）,2026-10-23ユーザー申告: 手持ちあり、今回は購入対象外。現物個数は未申告のため空欄。必要数との照合欄を保持。追加予備なし。,https://www.digikey.jp/ja/products/detail/stmicroelectronics/STM32G474RET6/10326780

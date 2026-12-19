@@ -25,6 +25,16 @@ python3 mobile/serve.py --ip 10.42.0.1
 python3 mobile/serve.py --ip 10.42.0.1 --usb /dev/serial/by-id/対象のTeensy
 ~~~
 
+Central V2 の正常性監視（CAN バス PSR / E-STOP / INA228 バッテリー電圧・電流 / 駆動 3 ユニットの電流・温度・エラー / F405 ODOM）を Pixel へ配信する場合は以下を使う。
+
+~~~bash
+python3 mobile/serve.py --ip 10.42.0.1 --central-v2            # Central V2 USB 自動探索
+python3 mobile/serve.py --ip 10.42.0.1 --health-log 記録.jsonl  # テスト中ライブログ追従
+python3 mobile/serve.py --ip 10.42.0.1 --health-demo           # 正常性デモ配信
+~~~
+
+アプリ単体でも下部の「正常性デモ」ボタンから 3 輪電流・温度・24V バッテリー・CAN 健全性・異常アラートの表示を試せる（再タップで異常シミュレーション切替）。
+
 Androidが「インターネット接続なし」と表示しても機体Wi-Fiの接続を維持する。接続できないときは、Pixelが機体Wi-Fiに参加していること、mini PCが表示したIP、公開証明書、双方の時計、機体側インタフェースへのTCP 8765の到達性を確認する。実機の3輪が途絶した場合はUSBと各輪の更新を確認する。
 
 ## 横画面の各項目

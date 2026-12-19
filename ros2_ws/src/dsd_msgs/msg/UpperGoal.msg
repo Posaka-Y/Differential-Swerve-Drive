@@ -1,0 +1,12 @@
+std_msgs/Header header
+uint8 GRIP_HOLD=0
+uint8 GRIP_CLOSE=1
+uint8 GRIP_OPEN=2
+float32 z_m
+float32 r_m
+float32 theta_rad
+float32 max_z_mps
+float32 max_r_mps
+uint8 grip_cmd
+bool home_request
+string source_id

@@ -1,0 +1,12 @@
+std_msgs/Header header
+uint32 sample_seq
+uint16 input_age_ms
+bool connected
+bool neutral
+bool r1_deadman
+bool l1_upper_shift
+bool options_pressed
+bool circle_stop
+float32 vx_mps
+float32 vy_mps
+float32 omega_rad_s

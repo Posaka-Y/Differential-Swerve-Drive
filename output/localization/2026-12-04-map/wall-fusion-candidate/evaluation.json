@@ -1,0 +1,238 @@
+{
+  "forward-scan-3": {
+    "real-run-29FtUN": {
+      "before": {
+        "total": 10,
+        "accepted": 10,
+        "reasons": {
+          "ok": 10
+        },
+        "rms_median_mm": 9.675837458973087
+      },
+      "after": {
+        "total": 81,
+        "accepted": 81,
+        "reasons": {
+          "ok": 81
+        },
+        "rms_median_mm": 3.8832267899543784
+      },
+      "travel_and_turns": {
+        "total": 605,
+        "accepted": 605,
+        "reasons": {
+          "ok": 605
+        },
+        "rms_median_mm": 4.954555727524424
+      },
+      "apparent_turn_shift_mm": 12.938445643288611
+    },
+    "real-run-mfl7qF": {
+      "before": {
+        "total": 11,
+        "accepted": 11,
+        "reasons": {
+          "ok": 11
+        },
+        "rms_median_mm": 11.606961234879263
+      },
+      "after": {
+        "total": 80,
+        "accepted": 80,
+        "reasons": {
+          "ok": 80
+        },
+        "rms_median_mm": 6.326508700241481
+      },
+      "travel_and_turns": {
+        "total": 386,
+        "accepted": 327,
+        "reasons": {
+          "ok": 327,
+          "rms": 18,
+          "overlap": 38,
+          "large_correction": 3
+        },
+        "rms_median_mm": 6.634722650801355
+      },
+      "apparent_turn_shift_mm": 110.4755003644345
+    }
+  },
+  "meter-stations-candidate": {
+    "real-run-29FtUN": {
+      "before": {
+        "total": 10,
+        "accepted": 10,
+        "reasons": {
+          "ok": 10
+        },
+        "rms_median_mm": 10.126774020224467
+      },
+      "after": {
+        "total": 81,
+        "accepted": 81,
+        "reasons": {
+          "ok": 81
+        },
+        "rms_median_mm": 4.215951949358422
+      },
+      "travel_and_turns": {
+        "total": 605,
+        "accepted": 605,
+        "reasons": {
+          "ok": 605
+        },
+        "rms_median_mm": 6.345329547247311
+      },
+      "apparent_turn_shift_mm": 9.956443897432369
+    },
+    "real-run-mfl7qF": {
+      "before": {
+        "total": 11,
+        "accepted": 11,
+        "reasons": {
+          "ok": 11
+        },
+        "rms_median_mm": 15.663939398381087
+      },
+      "after": {
+        "total": 80,
+        "accepted": 80,
+        "reasons": {
+          "ok": 80
+        },
+        "rms_median_mm": 7.468628676882425
+      },
+      "travel_and_turns": {
+        "total": 386,
+        "accepted": 326,
+        "reasons": {
+          "ok": 326,
+          "overlap": 43,
+          "rms": 6,
+          "large_correction": 11
+        },
+        "rms_median_mm": 7.382785413878668
+      },
+      "apparent_turn_shift_mm": 187.4597727120344
+    }
+  },
+  "union": {
+    "real-run-29FtUN": {
+      "before": {
+        "total": 10,
+        "accepted": 10,
+        "reasons": {
+          "ok": 10
+        },
+        "rms_median_mm": 7.7847006224096
+      },
+      "after": {
+        "total": 81,
+        "accepted": 81,
+        "reasons": {
+          "ok": 81
+        },
+        "rms_median_mm": 3.761144676594525
+      },
+      "travel_and_turns": {
+        "total": 605,
+        "accepted": 605,
+        "reasons": {
+          "ok": 605
+        },
+        "rms_median_mm": 4.775608422595299
+      },
+      "apparent_turn_shift_mm": 12.235051246163806
+    },
+    "real-run-mfl7qF": {
+      "before": {
+        "total": 11,
+        "accepted": 11,
+        "reasons": {
+          "ok": 11
+        },
+        "rms_median_mm": 10.823059577941564
+      },
+      "after": {
+        "total": 80,
+        "accepted": 80,
+        "reasons": {
+          "ok": 80
+        },
+        "rms_median_mm": 6.636184041235364
+      },
+      "travel_and_turns": {
+        "total": 386,
+        "accepted": 328,
+        "reasons": {
+          "ok": 328,
+          "rms": 17,
+          "overlap": 37,
+          "large_correction": 4
+        },
+        "rms_median_mm": 5.836612137985597
+      },
+      "apparent_turn_shift_mm": 113.06649219600465
+    }
+  },
+  "fusion-build": {
+    "real-run-29FtUN": {
+      "before": {
+        "total": 10,
+        "accepted": 10,
+        "reasons": {
+          "ok": 10
+        },
+        "rms_median_mm": 7.56038658720657
+      },
+      "after": {
+        "total": 81,
+        "accepted": 81,
+        "reasons": {
+          "ok": 81
+        },
+        "rms_median_mm": 4.359188778751911
+      },
+      "travel_and_turns": {
+        "total": 605,
+        "accepted": 605,
+        "reasons": {
+          "ok": 605
+        },
+        "rms_median_mm": 6.258340306918142
+      },
+      "apparent_turn_shift_mm": 11.02186990481129
+    },
+    "real-run-mfl7qF": {
+      "before": {
+        "total": 11,
+        "accepted": 11,
+        "reasons": {
+          "ok": 11
+        },
+        "rms_median_mm": 14.294985286258823
+      },
+      "after": {
+        "total": 80,
+        "accepted": 80,
+        "reasons": {
+          "ok": 80
+        },
+        "rms_median_mm": 7.5379839434159965
+      },
+      "travel_and_turns": {
+        "total": 386,
+        "accepted": 326,
+        "reasons": {
+          "ok": 326,
+          "overlap": 42,
+          "rms": 7,
+          "large_correction": 11
+        },
+        "rms_median_mm": 7.321461296956939
+      },
+      "apparent_turn_shift_mm": 191.28631342813404
+    }
+  }
+}

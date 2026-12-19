@@ -1,0 +1,8 @@
+(sym_lib_table
+(version 7)
+(lib
+(name "LEDNode")
+(type "KiCad")
+(uri "${KIPRJMOD}/LEDNode.kicad_sym")
+(options "")
+(descr "LED node starter local parts")))

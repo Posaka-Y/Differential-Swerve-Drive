@@ -1,0 +1,144 @@
+from pathlib import Path
+
+from launch.actions import (
+    DeclareLaunchArgument,
+    ExecuteProcess,
+    IncludeLaunchDescription,
+    OpaqueFunction,
+)
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
+from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
+from launch_ros.substitutions import FindPackageShare
+
+from dsd_ros2.bag_profiles import BAG_PROFILES, bag_record_cmd
+from launch import LaunchDescription
+
+
+def robot(context):
+    def arg(key):
+        return LaunchConfiguration(key).perform(context)
+
+    def node(name, **params):
+        return Node(
+            package="dsd_ros2",
+            executable="dsd_" + name,
+            parameters=[params_file, params],
+            output="screen",
+        )
+
+    sim = arg("sim") == "true"
+    params_file = Path(
+        arg("params_file")
+        or Path(__file__).resolve().parents[1] / "config" / ("sim.yaml" if sim else "field.yaml")
+    ).expanduser()
+    if not params_file.is_file():
+        raise FileNotFoundError(params_file)
+    route = arg("route")
+    use_mission = arg("use_mission") == "true"
+    # Launch owns the RUN issuer and transport, even with a custom profile.
+    planner = {"control_source": "mission" if use_mission else "standalone"}
+    if not use_mission:
+        planner["route"] = ParameterValue(route, value_type=str)
+    # Upper body on its own DM-USB2FDCAN link (2026-12-19): the central no longer gets upper
+    # goals, and teleop withholds R1 until the upper_dm node reports drive_ok.
+    upper_dm = arg("use_upper_dm") == "true"
+    if upper_dm and sim:
+        # The real upper adapter must never follow a simulated central's Ready/power state.
+        raise RuntimeError("use_upper_dm:=true requires sim:=false (real central)")
+    actions = [
+        node("central_bridge", transport="pipe" if sim else "serial", port=arg("port"),
+             forward_upper_goal=not upper_dm),
+        node("planner", **planner),
+        node("localization"),
+        node("lidar_detector"),
+        node("world_model"),
+    ]
+    if use_mission:
+        actions.append(
+            node(
+                "mission",
+                team_color=arg("team_color"),
+                **({"route": route} if route else {}),
+            )
+        )
+    if arg("use_rsp") == "true":
+        urdf = Path(arg("urdf_path")).expanduser()
+        if urdf.is_file():
+            description = ParameterValue(urdf.read_text(encoding="utf-8"), value_type=str)
+            actions.append(
+                Node(
+                    package="robot_state_publisher",
+                    executable="robot_state_publisher",
+                    parameters=[{"robot_description": description}],
+                    output="screen",
+                )
+            )
+    if arg("use_monitor") == "true" or arg("use_monitor_api") == "true":
+        actions.append(node("monitor_api", host=arg("monitor_host"), port=int(arg("monitor_port"))))
+    if upper_dm:
+        actions.append(node("upper_dm", sdk_path=arg("upper_sdk"), uid_dir=arg("upper_uid_dir")))
+    if not sim or arg("gamepad") == "true":
+        actions.append(node("teleop", manual=not route and not use_mission, require_upper_drive_ok=upper_dm))
+    if arg("use_urg") == "true":
+        usb = PathJoinSubstitution([FindPackageShare("urg_node2_nl"), "launch", "usb_view.launch.py"])
+        actions.append(IncludeLaunchDescription(PythonLaunchDescriptionSource(usb)))
+    if arg("use_camera") == "true":
+        actions.append(
+            node(
+                "camera",
+                mode=arg("camera_mode"),
+                device=arg("camera_device"),
+                source="synthetic" if sim else "v4l2",
+            )
+        )
+        actions.append(node("camera_detector"))
+    profile = arg("bag_profile")
+    if profile == "off" and arg("record_bag") == "true":
+        profile = "control"
+    bag_cmd = bag_record_cmd(profile)
+    if bag_cmd:
+        actions.append(ExecuteProcess(cmd=bag_cmd))
+    return actions
+
+
+def generate_launch_description():
+    flags = [
+        DeclareLaunchArgument(k, default_value=v, choices=["true", "false"])
+        for k, v in [
+            ("sim", "true"),
+            ("use_urg", "false"),
+            ("use_camera", "false"),
+            ("use_mission", "false"),
+            ("use_monitor", "false"),
+            ("use_rsp", "false"),
+            ("use_monitor_api", "false"),
+            ("gamepad", "false"),
+            ("record_bag", "false"),
+            ("use_upper_dm", "false"),
+        ]
+    ]
+    return LaunchDescription(
+        flags
+        + [
+            DeclareLaunchArgument("params_file", default_value=""),
+            DeclareLaunchArgument("urdf_path", default_value=""),
+            DeclareLaunchArgument("port", default_value="/dev/dsd-central"),
+            # Git-external paths on the mini PC (DM SDK library, upper SWD enrollment with uid.bin).
+            DeclareLaunchArgument("upper_sdk", default_value=""),
+            DeclareLaunchArgument("upper_uid_dir", default_value=""),
+            DeclareLaunchArgument("camera_device", default_value="/dev/video0"),
+            DeclareLaunchArgument("camera_mode", default_value="track", choices=["track", "calib"]),
+            DeclareLaunchArgument("team_color", default_value="red", choices=["red", "blue"]),
+            DeclareLaunchArgument("monitor_host", default_value="127.0.0.1"),
+            DeclareLaunchArgument("monitor_port", default_value="8780"),
+            DeclareLaunchArgument("bag_profile", default_value="off", choices=sorted(BAG_PROFILES)),
+            DeclareLaunchArgument(
+                "route",
+                default_value="",
+                choices=["", "straight", "figure8", "axis_cycle"],
+            ),
+            OpaqueFunction(function=robot),
+        ]
+    )

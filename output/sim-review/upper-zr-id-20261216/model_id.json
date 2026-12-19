@@ -1,0 +1,60 @@
+{
+  "date": "2026-12-16",
+  "z_axis": {
+    "firmware": "upper_z_drive_f405 (9ede9033..d7b26c80)",
+    "measured_stroke_mm": 357.254,
+    "cad_stroke_mm": 358.75,
+    "parameters": {
+      "armature_kg": 19.5,
+      "effective_mass_kg": 22.0,
+      "gravity_n": 19.5,
+      "viscous_drag_n_s_m": 98.0,
+      "coulomb_friction_n": 15.5,
+      "static_friction_n": 28.0,
+      "upper_end_extra_coulomb_n": 5.2,
+      "upper_end_extra_up_n": 10.5
+    },
+    "open_loop_rmse_64_windows": {
+      "old_sim": {
+        "vel_mm_s": 681.3,
+        "pos_mm": 146.0
+      },
+      "friction_only": {
+        "vel_mm_s": 114.4,
+        "pos_mm": 29.0
+      },
+      "identified_with_armature": {
+        "vel_mm_s": 48.0,
+        "pos_mm": 14.5
+      }
+    }
+  },
+  "r_axis": {
+    "firmware": "upper_r_drive_f405 (1b92d742)",
+    "measured_stroke_mm": 374.043,
+    "cad_stroke_mm": 373.026,
+    "parameters": {
+      "armature_kg": 5.5,
+      "effective_mass_kg": 6.5,
+      "viscous_drag_n_s_m": 3.0,
+      "coulomb_friction_n": 3.5,
+      "static_friction_n": 5.0,
+      "retract_140mm_extra_coulomb_n": 0.8,
+      "retract_140mm_extend_bias_n": 1.2
+    },
+    "open_loop_rmse_55_windows": {
+      "old_sim": {
+        "vel_mm_s": 454.3,
+        "pos_mm": 107.4
+      },
+      "friction_only": {
+        "vel_mm_s": 276.6,
+        "pos_mm": 85.5
+      },
+      "identified_with_armature": {
+        "vel_mm_s": 57.4,
+        "pos_mm": 27.2
+      }
+    }
+  }
+}

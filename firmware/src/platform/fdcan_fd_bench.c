@@ -19,15 +19,21 @@ typedef struct {
     gpio_registers_t *port;
     uint8_t rx_pin;
     uint8_t tx_pin;
-    uint8_t instance_index; /* 0 = FDCAN1, 1 = FDCAN2 */
+    uint8_t instance_index;
+    uint8_t af;
 } fdcan_hw_t;
 
 static const fdcan_hw_t fdcan_hw[] = {
-    [FDCAN_BUS_CENTRAL] = { FDCAN1, GPIOA, 11U, 12U, 0U },
-    [FDCAN_BUS_C620] = { FDCAN2, GPIOB, 12U, 13U, 1U },
+    [FDCAN_BUS_CENTRAL] = { FDCAN1, GPIOA, 11U, 12U, 0U, 9U },
+    [FDCAN_BUS_C620] = { FDCAN2, GPIOB, 12U, 13U, 1U, 9U },
+    [FDCAN_DRIVE_FD] = { FDCAN2, GPIOB, 12U, 13U, 1U, 9U },
+    [FDCAN_SENSOR_CLASSIC] = { FDCAN3, GPIOA, 8U, 15U, 2U, 11U },
 };
 
-enum { FDCAN_GPIO_AF = 9U };
+static bool fd_enabled(fdcan_bus_t bus)
+{
+    return bus == FDCAN_BUS_CENTRAL || bus == FDCAN_DRIVE_FD;
+}
 
 static volatile uint32_t *msgram_base(const fdcan_hw_t *hw)
 {
@@ -49,7 +55,7 @@ static void configure_pins(const fdcan_hw_t *hw)
         hw->port->PUPDR &= ~(3UL << (pin * 2U));
         hw->port->AFR[pin / 8U] =
             (hw->port->AFR[pin / 8U] & ~(0xFUL << ((pin % 8U) * 4U))) |
-            ((uint32_t)FDCAN_GPIO_AF << ((pin % 8U) * 4U));
+            ((uint32_t)hw->af << ((pin % 8U) * 4U));
     }
 }
 
@@ -73,9 +79,9 @@ bool fdcan_init(fdcan_bus_t bus, fdcan_mode_t mode)
         }
     }
     can->CCCR |= FDCAN_CCCR_CCE;
-#if defined(DRIVE_JIG_MONITOR) || defined(DRIVE_JOG_BENCH)
+#if defined(DRIVE_JIG_MONITOR) || defined(DRIVE_JOG_BENCH) || defined(DSD_DRIVE_CAN_APP)
     can->CCCR |= 1UL << 6; /* DAR: jig monitor never retries without a peer. */
-#if defined(DRIVE_CLOSED_BENCH)
+#if defined(DRIVE_CLOSED_BENCH) || defined(DSD_DRIVE_CAN_APP)
     /* On the shared drive FD bus a lost arbitration must be retried. DAR=1
      * silently cancels those frames: unit1 wins, unit2/3 lose valid samples.
      * Keep one-shot transmission on the separate, possibly unpowered C620
@@ -99,7 +105,7 @@ bool fdcan_init(fdcan_bus_t bus, fdcan_mode_t mode)
 
     /* RM0440: FDOE bit8, BRSE bit9. C620 remains classic. */
     can->CCCR &= ~((1UL << 8) | (1UL << 9));
-    if (bus == FDCAN_BUS_CENTRAL) {
+    if (fd_enabled(bus)) {
         can->CCCR |= (1UL << 8) | (1UL << 9);
         /* HSI16 / 8 tq = 2 Mbps: sync1 + seg1=5 + seg2=2, SJW2.
          * TDC offset 6 kernel clocks; measured transceiver delay added by HW. */
@@ -144,7 +150,7 @@ bool fdcan_send(fdcan_bus_t bus, const fdcan_frame_t *frame)
     uint32_t encoded = 0;
     while (encoded < 16 && lengths[encoded] != frame->dlc) ++encoded;
     if (encoded == 16 || (!frame->fd && frame->dlc > 8) ||
-        (frame->fd && (bus != FDCAN_BUS_CENTRAL || frame->remote)) ||
+        (frame->fd && (!fd_enabled(bus) || frame->remote)) ||
         (frame->brs && !frame->fd)) {
         return false;
     }
@@ -207,6 +213,19 @@ bool fdcan_receive(fdcan_bus_t bus, fdcan_frame_t *frame)
     frame->fd = (header1 & (1UL << 21)) != 0;
     frame->brs = (header1 & (1UL << 20)) != 0;
     frame->dlc = frame->fd ? lengths[dlc] : (dlc > 8 ? 8 : dlc);
+#ifdef DSD_CAN_RELAY
+    if (frame->dlc >= 8) {
+        /* All lengths >=8 are word-aligned. Release the slot after one
+         * read per word, including 64-byte drive STATE messages. */
+        for (unsigned i=0;i<frame->dlc/4u;++i) {
+            const uint32_t data=element[2+i];
+            __builtin_memcpy(frame->data+4*i,&data,4);
+        }
+        can->RXF0A = get_index;
+        __builtin_memset(frame->data+frame->dlc,0,64-frame->dlc);
+        return true;
+    }
+#endif
     for (uint32_t i = 0; i < 64; ++i)
         frame->data[i] = i < frame->dlc ? (uint8_t)(element[2+i/4] >> (8*(i%4))) : 0;
 
@@ -217,6 +236,114 @@ bool fdcan_receive(fdcan_bus_t bus, fdcan_frame_t *frame)
 uint32_t fdcan_protocol_status(fdcan_bus_t bus)
 {
     return fdcan_hw[bus].regs->PSR;
+}
+
+#ifdef DSD_CAN_RELAY
+/* The G474 has only three FIFO0 slots. Drain them independently of the
+ * host codec, fusion, and the synchronous drive transmissions. Never call
+ * the application or transmit from this interrupt. */
+enum { DRIVE_IRQ=86, SENSOR_IRQ=88, RX_CAPACITY=16, RF0N=1u, RF0L=4u };
+typedef struct {
+    fdcan_rx_event_t events[RX_CAPACITY];
+    uint32_t produced, consumed, losses;
+} rx_queue_t;
+static rx_queue_t sensor_queue, drive_queue;
+
+static void drain(fdcan_bus_t bus,rx_queue_t *queue)
+{
+    fdcan_registers_t *can=fdcan_hw[bus].regs;
+    uint32_t events=can->IR & (RF0N|RF0L);
+    can->IR=events;  /* clear before draining, so later arrivals re-pend */
+    if (events&RF0L) __atomic_fetch_add(&queue->losses,1,__ATOMIC_RELAXED);
+    for (unsigned i=0;i<3;++i) {
+        fdcan_frame_t frame;
+        uint32_t arrival=clock_micros();
+        if (!fdcan_receive(bus,&frame)) break;
+        if (frame.extended || frame.remote) continue;
+        if (bus==FDCAN_DRIVE_FD ? (!frame.fd || !frame.brs) : (frame.fd || frame.dlc!=8)) continue;
+        uint32_t head=__atomic_load_n(&queue->produced,__ATOMIC_RELAXED);
+        if (head-__atomic_load_n(&queue->consumed,__ATOMIC_ACQUIRE)>=RX_CAPACITY) {
+            __atomic_fetch_add(&queue->losses,1,__ATOMIC_RELAXED);
+            continue;
+        }
+        fdcan_rx_event_t *dst=&queue->events[head%RX_CAPACITY];
+        dst->arrival_us=arrival;
+        dst->id=(uint16_t)frame.id;
+        dst->dlc=frame.dlc;
+        __builtin_memcpy(dst->data,frame.data,frame.dlc);
+        __atomic_store_n(&queue->produced,head+1,__ATOMIC_RELEASE);
+    }
+}
+
+void FDCAN3_IT0_IRQHandler(void) { drain(FDCAN_SENSOR_CLASSIC,&sensor_queue); }
+void FDCAN2_IT0_IRQHandler(void) { drain(FDCAN_DRIVE_FD,&drive_queue); }
+
+static void enable_fifo_irq(fdcan_registers_t *can,unsigned irq)
+{
+    volatile uint32_t *iser=(volatile uint32_t *)0xe000e100u;
+    volatile uint8_t *priority=(volatile uint8_t *)0xe000e400u;
+    priority[irq]=0x10; /* below SysTick; no application work in the ISR */
+    can->ILS &= ~1u;     /* FIFO0 group -> interrupt line 0 */
+    can->IE |= RF0N|RF0L;
+    can->ILE |= 1u;
+    iser[irq/32]=1u<<(irq%32);
+}
+
+void fdcan_rx_start(void)
+{
+    enable_fifo_irq(FDCAN2,DRIVE_IRQ);
+    enable_fifo_irq(FDCAN3,SENSOR_IRQ);
+}
+
+static rx_queue_t *queue_for(fdcan_bus_t bus)
+{
+    return bus==FDCAN_SENSOR_CLASSIC ? &sensor_queue : &drive_queue;
+}
+
+bool fdcan_rx_pop(fdcan_bus_t bus,uint32_t now_us,fdcan_rx_event_t *sample)
+{
+    rx_queue_t *queue=queue_for(bus);
+    uint32_t tail=__atomic_load_n(&queue->consumed,__ATOMIC_RELAXED);
+    if (tail==__atomic_load_n(&queue->produced,__ATOMIC_ACQUIRE)) return false;
+    const fdcan_rx_event_t *src=&queue->events[tail%RX_CAPACITY];
+    /* The interrupt may have arrived after this iteration's clock sample. */
+    if (now_us-src->arrival_us>=0x80000000u) return false;
+    *sample=*src;
+    __atomic_store_n(&queue->consumed,tail+1,__ATOMIC_RELEASE);
+    return true;
+}
+
+uint32_t fdcan_rx_losses(fdcan_bus_t bus)
+{
+    return __atomic_load_n(&queue_for(bus)->losses,__ATOMIC_RELAXED);
+}
+#endif
+
+bool fdcan_filter_drive_v3(uint8_t unit_id)
+{
+    if (unit_id < 1 || unit_id > 3) return false;
+    fdcan_registers_t *can = FDCAN1;
+    can->CCCR |= FDCAN_CCCR_INIT;
+    uint32_t guard = INIT_TIMEOUT_LOOPS;
+    while (!(can->CCCR & FDCAN_CCCR_INIT)) if (--guard == 0) return false;
+    can->CCCR |= FDCAN_CCCR_CCE;
+    volatile uint32_t *ram = msgram_base(&fdcan_hw[FDCAN_BUS_CENTRAL]);
+    /* Standard filter element: SFT[31:30]=1 dual ID, SFEC[29:27]=1 -> FIFO0,
+     * SFID1[26:16], SFID2[10:0] (RM0440 FDCAN standard message ID filter). */
+    const uint32_t pairs[4][2] = {
+        {0x010U, 0x021U},
+        {0x230U + unit_id, 0x410U + unit_id},
+        {0x430U + unit_id, 0x680U + unit_id},
+        {0x6A0U + unit_id, 0x6A0U + unit_id},
+    };
+    for (uint32_t i = 0; i < 4; ++i)
+        ram[i] = (1UL << 30) | (1UL << 27) | (pairs[i][0] << 16) | pairs[i][1];
+    /* LSS=4, non-matching std/ext rejected (ANFS=ANFE=2), remote rejected. */
+    can->RXGFC = (4UL << 16) | (2UL << 4) | (2UL << 2) | 3UL;
+    can->CCCR &= ~FDCAN_CCCR_INIT;
+    guard = INIT_TIMEOUT_LOOPS;
+    while (can->CCCR & FDCAN_CCCR_INIT) if (--guard == 0) return false;
+    return true;
 }
 
 bool fdcan_filter_central_unit(uint8_t unit_id)

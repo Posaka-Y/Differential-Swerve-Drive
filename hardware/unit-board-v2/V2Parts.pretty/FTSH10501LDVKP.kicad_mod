@@ -1,0 +1,368 @@
+(footprint "FTSH10501LDVKP"
+(version 20260206)
+(generator "pcbnew")
+(generator_version "10.0")
+(layer "F.Cu")
+(descr "FTSH-105-01-L-DV-K-P-2")
+(tags "Connector")
+(property "Reference" "REF**"
+(at 0 -0.255 180)
+(layer "F.SilkS")
+(hide yes)
+(uuid "6c2c75ad-07f5-41cc-88ab-dfda9a926e83")
+(effects
+(font
+(size 1.27 1.27)
+(thickness 0.254))))
+(property "Value" "FTSH-105-01-L-DV-K-P"
+(at 0 -0.255 180)
+(layer "F.SilkS")
+(hide yes)
+(uuid "e9108d39-7c07-4d92-a2e2-28bda79bf49b")
+(effects
+(font
+(size 1.27 1.27)
+(thickness 0.254))))
+(property "Datasheet" "https://suddendocs.samtec.com/prints/ftsh-1xx-xx-xxx-dv-xxx-xxx-x-xx-mkt.pdf?_gl=1*117vzow*_up*MQ..*_ga*NzcwMzY3MTg1LjE3NzQ2NzIwMTU.*_ga_3KFNZC07WW*czE3NzQ2NzIwMTUkbzEkZzAkdDE3NzQ2NzIwMTUkajYwJGwwJGg4ODI4NDIwNDI."
+(at 0 0 180)
+(layer "F.Fab")
+(hide yes)
+(uuid "bf99fc22-ac93-4b9a-9393-7802a72b630d")
+(effects
+(font
+(size 1.27 1.27))))
+(property "Description" "Samtec FTSH Series Straight Surface Mount Pin Header, 10 Contact(s), 1.27mm Pitch, 2 Row(s), Unshrouded"
+(at 0 0 180)
+(layer "F.Fab")
+(hide yes)
+(uuid "267d65b3-dcb5-4361-b840-e89ca4e0755b")
+(effects
+(font
+(size 1.27 1.27))))
+(property "Height" "7.15"
+(at 0 0 0)
+(unlocked yes)
+(layer "F.Fab")
+(hide yes)
+(uuid "5daf2a2b-5850-497c-bad7-677bf79a1c92")
+(effects
+(font
+(size 1 1)
+(thickness 0.15))))
+(property "Manufacturer_Name" "SAMTEC"
+(at 0 0 0)
+(unlocked yes)
+(layer "F.Fab")
+(hide yes)
+(uuid "5c8aabba-47cf-4e29-8ab9-cd71ebb51980")
+(effects
+(font
+(size 1 1)
+(thickness 0.15))))
+(property "Manufacturer_Part_Number" "FTSH-105-01-L-DV-K-P"
+(at 0 0 0)
+(unlocked yes)
+(layer "F.Fab")
+(hide yes)
+(uuid "ce6b7910-aa70-405e-b878-759b33ab8b61")
+(effects
+(font
+(size 1 1)
+(thickness 0.15))))
+(property "Mouser Part Number" "200-FTSH10501LDVKP"
+(at 0 0 0)
+(unlocked yes)
+(layer "F.Fab")
+(hide yes)
+(uuid "4beb9c9d-8ef0-4003-b4c2-dcb108102624")
+(effects
+(font
+(size 1 1)
+(thickness 0.15))))
+(property "Mouser Price/Stock" "https://www.mouser.co.uk/ProductDetail/Samtec/FTSH-105-01-L-DV-K-P?qs=0lQeLiL1qyby2GCtIN493Q%3D%3D"
+(at 0 0 0)
+(unlocked yes)
+(layer "F.Fab")
+(hide yes)
+(uuid "129bdc95-0efe-4cc9-9012-3ae7b7ae5bcf")
+(effects
+(font
+(size 1 1)
+(thickness 0.15))))
+(property "Arrow Part Number" "FTSH-105-01-L-DV-K-P"
+(at 0 0 0)
+(unlocked yes)
+(layer "F.Fab")
+(hide yes)
+(uuid "e4daadb8-9427-4b9e-a6bb-8f337f6d5a5f")
+(effects
+(font
+(size 1 1)
+(thickness 0.15))))
+(property "Arrow Price/Stock" "https://www.arrow.com/en/products/ftsh-105-01-l-dv-k-p/samtec.html?utm_currency=USD&region=europe"
+(at 0 0 0)
+(unlocked yes)
+(layer "F.Fab")
+(hide yes)
+(uuid "66417e0e-27e1-4151-8037-f8b69c6d53aa")
+(effects
+(font
+(size 1 1)
+(thickness 0.15))))
+(sheetname "/")
+(sheetfile "unit-board.kicad_sch")
+(attr smd)
+(duplicate_pad_numbers_are_jumpers no)
+(fp_line
+(start -3.175 -1.16)
+(end -3.175 -0.359999)
+(stroke
+(width 0.2)
+(type solid))
+(layer "F.SilkS")
+(uuid "07359f28-5e5d-49e1-97e0-f1c441284d90"))
+(fp_line
+(start -2.54 3.6)
+(end -2.54 3.6)
+(stroke
+(width 0.1)
+(type solid))
+(layer "F.SilkS")
+(uuid "612dcdf8-5676-48b2-9c8a-b88d9f7b01dd"))
+(fp_line
+(start -2.54 3.7)
+(end -2.54 3.7)
+(stroke
+(width 0.1)
+(type solid))
+(layer "F.SilkS")
+(uuid "da0d9e78-14a9-415b-be50-65275ab147e2"))
+(fp_line
+(start -0.825 3.040001)
+(end -0.825 3.68)
+(stroke
+(width 0.2)
+(type solid))
+(layer "F.SilkS")
+(uuid "c5f9ba26-da65-4f9b-ab01-f67cf04ce23c"))
+(fp_line
+(start -0.825 3.68)
+(end 0.825 3.68)
+(stroke
+(width 0.2)
+(type solid))
+(layer "F.SilkS")
+(uuid "a03756b5-bcb5-49e7-8479-450f3b4256ae"))
+(fp_line
+(start 0.825 3.68)
+(end 0.825 3.040001)
+(stroke
+(width 0.2)
+(type solid))
+(layer "F.SilkS")
+(uuid "d553e02b-1452-4010-963a-222dd9ac9ba0"))
+(fp_line
+(start 3.175 -1.16)
+(end 3.175 -0.359999)
+(stroke
+(width 0.2)
+(type solid))
+(layer "F.SilkS")
+(uuid "ad7f68b2-c57c-4b2a-abcc-80a7c389987f"))
+(fp_arc
+(start -2.54 3.6)
+(mid -2.49 3.65)
+(end -2.54 3.7)
+(stroke
+(width 0.1)
+(type solid))
+(layer "F.SilkS")
+(uuid "1b02b7ed-76ca-4e4e-9794-6f3f40391485"))
+(fp_arc
+(start -2.54 3.7)
+(mid -2.59 3.65)
+(end -2.54 3.6)
+(stroke
+(width 0.1)
+(type solid))
+(layer "F.SilkS")
+(uuid "e50cef50-1a32-4232-8ade-0cdd0d3179d5"))
+(fp_line
+(start -4.175 -5.19)
+(end 4.175 -5.19)
+(stroke
+(width 0.1)
+(type solid))
+(layer "F.CrtYd")
+(uuid "fb25f0be-4840-42ab-a005-8ec9556830d4"))
+(fp_line
+(start -4.175 4.68)
+(end -4.175 -5.19)
+(stroke
+(width 0.1)
+(type solid))
+(layer "F.CrtYd")
+(uuid "db018371-330b-4cc6-af82-2f441cdc42ba"))
+(fp_line
+(start 4.175 -5.19)
+(end 4.175 4.68)
+(stroke
+(width 0.1)
+(type solid))
+(layer "F.CrtYd")
+(uuid "17f6c686-7b99-4e2a-b1fd-d74d90ce5baa"))
+(fp_line
+(start 4.175 4.68)
+(end -4.175 4.68)
+(stroke
+(width 0.1)
+(type solid))
+(layer "F.CrtYd")
+(uuid "c7e2684a-0f5e-41a4-ac52-24b328c24efb"))
+(fp_line
+(start -3.175 -2.475)
+(end 3.175 -2.475)
+(stroke
+(width 0.1)
+(type solid))
+(layer "F.Fab")
+(uuid "b00b40fe-d174-453a-86c9-9ec01fe87bca"))
+(fp_line
+(start -3.175 0.955)
+(end -3.175 -2.475)
+(stroke
+(width 0.1)
+(type solid))
+(layer "F.Fab")
+(uuid "5bce6417-c7be-4f4d-8f24-466ab4b3a552"))
+(fp_line
+(start -2.55 -3.68)
+(end 2.55 -3.68)
+(stroke
+(width 0.1)
+(type solid))
+(layer "F.Fab")
+(uuid "f7207d27-bc71-4ec8-b933-3a4b8a67d72d"))
+(fp_line
+(start -2.55 2.16)
+(end -2.55 -3.68)
+(stroke
+(width 0.1)
+(type solid))
+(layer "F.Fab")
+(uuid "719b4b09-b91d-4820-8cb1-07c5c25a6308"))
+(fp_line
+(start -0.825 2.16)
+(end -0.825 3.68)
+(stroke
+(width 0.1)
+(type solid))
+(layer "F.Fab")
+(uuid "cd2c233f-3032-411e-9701-ef1678e98763"))
+(fp_line
+(start -0.825 3.68)
+(end 0.825 3.68)
+(stroke
+(width 0.1)
+(type solid))
+(layer "F.Fab")
+(uuid "aade2e56-95f8-47b2-98ea-93ec4ee627fe"))
+(fp_line
+(start 0.825 3.68)
+(end 0.825 2.16)
+(stroke
+(width 0.1)
+(type solid))
+(layer "F.Fab")
+(uuid "e547bc68-061e-4b08-b501-7754d8c9a113"))
+(fp_line
+(start 2.55 -3.68)
+(end 2.55 2.16)
+(stroke
+(width 0.1)
+(type solid))
+(layer "F.Fab")
+(uuid "8363684e-ee49-4285-adfe-7d198ccf9f8a"))
+(fp_line
+(start 2.55 2.16)
+(end -2.55 2.16)
+(stroke
+(width 0.1)
+(type solid))
+(layer "F.Fab")
+(uuid "a80ff51a-9e91-4e2d-813c-f785ee4cc53f"))
+(fp_line
+(start 3.175 -2.475)
+(end 3.175 0.955)
+(stroke
+(width 0.1)
+(type solid))
+(layer "F.Fab")
+(uuid "fbd91b52-2dde-4295-95be-53dfa29eab09"))
+(fp_line
+(start 3.175 0.955)
+(end -3.175 0.955)
+(stroke
+(width 0.1)
+(type solid))
+(layer "F.Fab")
+(uuid "692d3c1c-18fd-4273-828b-3d04b605e567"))
+(fp_text user "${REFERENCE}"
+(at 0 -0.255 180)
+(layer "F.Fab")
+(uuid "a35c3282-2694-4b2c-a933-34f5a3c3cb58")
+(effects
+(font
+(size 1.27 1.27)
+(thickness 0.254))))
+(pad "1" smd rect
+(at -2.54 1.275)
+(size 0.74 2.79)
+(layers "F.Cu" "F.Mask" "F.Paste")
+(uuid "443a00e0-81f4-4191-84a6-400c39263a0d"))
+(pad "2" smd rect
+(at -2.54 -2.795)
+(size 0.74 2.79)
+(layers "F.Cu" "F.Mask" "F.Paste")
+(uuid "b6b9fb34-a55f-450f-9374-3f0042bbf822"))
+(pad "3" smd rect
+(at -1.27 1.275001)
+(size 0.74 2.79)
+(layers "F.Cu" "F.Mask" "F.Paste")
+(uuid "f184c03f-a8d4-476a-82da-9cc77e4d4801"))
+(pad "4" smd rect
+(at -1.27 -2.795)
+(size 0.74 2.79)
+(layers "F.Cu" "F.Mask" "F.Paste")
+(uuid "ce9803c1-48b3-4ad1-aba0-6938a4fe9186"))
+(pad "5" smd rect
+(at 0 1.275)
+(size 0.74 2.79)
+(layers "F.Cu" "F.Mask" "F.Paste")
+(uuid "e62fbe5b-7599-4e02-8980-582272b120e7"))
+(pad "6" smd rect
+(at 0 -2.794999)
+(size 0.74 2.79)
+(layers "F.Cu" "F.Mask" "F.Paste")
+(uuid "34d1f683-eba9-42a2-a486-cb7a11e6b111"))
+(pad "7" smd rect
+(at 1.27 1.275001)
+(size 0.74 2.79)
+(layers "F.Cu" "F.Mask" "F.Paste")
+(uuid "710ff309-ac59-4089-9642-5abe34fbf4d2"))
+(pad "8" smd rect
+(at 1.27 -2.795)
+(size 0.74 2.79)
+(layers "F.Cu" "F.Mask" "F.Paste")
+(uuid "eaae1919-4575-4e0c-a145-0e62e05ae7bf"))
+(pad "9" smd rect
+(at 2.54 1.275)
+(size 0.74 2.79)
+(layers "F.Cu" "F.Mask" "F.Paste")
+(uuid "346e2ea0-8b27-40fd-b61f-6ab4eb29f896"))
+(pad "10" smd rect
+(at 2.54 -2.795)
+(size 0.74 2.79)
+(layers "F.Cu" "F.Mask" "F.Paste")
+(uuid "82f1dcd8-e2cd-4c39-9806-dc82a6b611b9"))
+(embedded_fonts no))

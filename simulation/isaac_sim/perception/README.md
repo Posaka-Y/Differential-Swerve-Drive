@@ -135,3 +135,67 @@ OPENBLAS_NUM_THREADS=1 OMNI_KIT_ACCEPT_EULA=YES "$sim_python" "$runner" --librar
 全軸協調の最初の試験ではZを探索高さに保持する。既存の同色2球・木枠の配置、0.4 m/s指令、撮影位相0/25 msを使い、同じ制動指令でθ・Rを保持する場合と、球の真上を追従する場合を比較する。
 
 mini PC側は撮影時刻のカメラ姿勢で求めた球中心をodom座標に保持する。制御時刻ごとに最新の車体姿勢でbase_link座標へ戻し、そのXYを吸着口目標とする。上半身F405側は追従経路の関節限界と干渉を確認する。制動開始から再静止まで、球に対する吸着口の水平誤差の最大値、水平相対速度、木枠・禁止境界との最小すき間を記録する。過去に観測した車体の戻り約22 mmは比較の背景であり、補償は車体姿勢の更新から求める。この試験結果を使って、Z下降を重ねる条件を決める。
+
+## AK-Cameraで床の赤球・青球を測る（2026-12-15）
+
+mini PCから既存のSSH配信で受信した2688×1520のJPEGを使う。受信PCでNumPyとOpenCVを用意し、リポジトリ直下から実行する。カメラや駆動の設定は変更しない。
+
+```bash
+cd simulation/isaac_sim
+python -m perception.floor_balls /tmp/dsd-ak --frames 30
+python -m unittest perception.test_floor_balls
+```
+
+番号付きJPEGが更新されるディレクトリ、または単一画像を渡す。JSONを1フレーム1行出力。ballsが空なら未検出。カメラ直下を原点に画像上向きがimage_up_mm正、画像左向きがimage_left_mm正。高さは床からの距離で --height-mm に指定する。既定は上限のCAD推定524.4 mm、鉛直下向き、平床、直径65 mm。[横定規による暫定補正](../../../output/camera/2026-12-15-upper/fit_ruler.py)と焦点距離1469 pxを使用。画像のリサイズ・切り出しは不可。
+
+--pose X_MM Y_MM YAW_DEG は固定姿勢の検算用。機体からカメラまでの前・左と画像上方向の反時計回り角度を与えると、機体原点から球中心へのdx_mm（前正）、dy_mm（左正）を追加。可動中は撮影時の姿勢を別途同期する必要がある。
+
+赤青の色相範囲から輪郭を抽出し、高彩度領域の比率、球の接線方向、見かけの半径、輪郭の角度分布で選別。片色が欠けたときは各チャンネルの96パーセンタイルから白色を推定して再検出する。全体が有色の床、同色の円形印刷、接触球、隠れ、白飛びでは誤認・欠落があり得る。
+
+上限静止時の実写30サンプルで各色30件。実写1枚の明度・色変更7条件と合成床4色×照明5条件で両色を確認。会場実写、画面端の絶対位置、アーム姿勢との同期は未評価。
+
+## かご上縁の中心（2026-12-15）
+
+同じ受信環境で simulation/isaac_sim から `python -m perception.basket_center frame.jpg` を実行する。単一の2688×1520画像を入力し、カメラ直下からの画像上・左方向のmmと、内外の縁が対応した角度の合計paired_arc_degを出力する。未検出はnull。既定は鉛直下向き、床上524.4 mm、水平な上縁の高さ350 mm、外径295 mm。実寸に合わせて --height-mm、--rim-height-mm、--diameter-mm を指定する。
+
+明度・色を正規化し、輪郭を上縁の高さに逆投影。外半径を固定して中心を推定し、内側4〜10 mmに対応する縁が合計40度以上ある候補から選ぶ。縁の断面、傾き、別のかご、遮蔽、照明の影響で欠落や誤認が起こり得る。実写では右側の静止30回で右217.7・上77.5 mm。上側の別配置では暖色を模した画像で未検出。真値との比較は未実施。再試験は `python -m unittest perception.test_basket_center perception.test_floor_balls`。
+
+## ライブ表示
+
+SSH受信側で番号付きJPEGが更新されている間、simulation/isaac_sim から `python -m perception.live_targets /tmp/dsd-ak` を実行する。NumPy、OpenCV、GStreamerのrawvideoparse・videoconvert・ximagesinkを使用。表示窓を閉じると検出を終了する。元の受信窓を閉じると入力が止まる。
+
+最新の書込み済みフレームで両検出器を順に実行。球の色領域と中心十字、かごの内外の縁が対応した角度だけを幅6 mmと仮定した黄色の帯で表示する。画面外中心は方向矢印。R/Lが画像右/左、U/Dが上/下の距離。検出を失ったら表示を消す。かご内の球と床球の区別はなく、球は床上を仮定。表示のFPSは送信側の撮影時刻や遅延を表さない。mini PC側は撮影・転送だけ。
+
+## mini PC直接処理（2026-12-15）
+
+mini PCの専用環境でNumPy 2.5.5、opencv-python-headless 5.1.0.95を使用。perceptionディレクトリの親から実行する。受信PCでの処理とは別モード。カメラを開くプロセスは1つだけにする。
+
+```bash
+mkdir -m 700 -p /dev/shm/ak-1215
+sudo -g video gst-launch-1.0 -q v4l2src device=/dev/video0 ! image/jpeg,width=2688,height=1520 ! multifilesink location=/dev/shm/ak-1215/%09d.jpg max-files=10 sync=false
+```
+
+別の端末で次を実行。標準エラーは10秒ごとの統計。--previewは標準出力がMJPEGなのでSSH経由で受信PCのGStreamerへ渡す。検出のみは --seconds 20 で終了。撮影は別プロセスなので計測終了時に撮影側もCtrl+Cで停止する。
+
+```bash
+.venv/bin/python -m perception.mini_live /dev/shm/ak-1215 --seconds 20
+.venv/bin/python -m perception.mini_live /dev/shm/ak-1215 --fast --preview | gst-launch-1.0 -q fdsrc ! jpegparse ! jpegdec ! videoconvert ! ximagesink sync=false
+```
+
+--fast は縁の探索を672×380に縮小。中心は同じ上縁面と歪み補正で推定。通常版の1344×760と比べ、細い縁の欠落に注意。機体制御に未接続。[実測](../../../output/camera/2026-12-15-upper/mini-load.jsonl)のhost_pctは全CPUの稼働率、process_pctは検出プロセスの全CPU換算。処理時間はJPEG読込から出力までで、露光からの遅延は含まない。
+
+## 2026-12-15 軽量処理、保持の表示とシム
+
+mini PCの ~/ak-vision-1215 で撮影中に次を実行する。SSH表示ではパイプの左側のみmini PCで実行し、受信PCでMJPEGを再生する。
+
+```bash
+.venv/bin/python -m perception.mini_live /dev/shm/ak-1215 --fast --reduced --preview --preview-hz 10 | gst-launch-1.0 -q fdsrc ! jpegparse ! jpegdec ! videoconvert ! ximagesink sync=false
+```
+
+--reduced でJPEGを1344×760に直接展開し、球の輪郭を元の画素座標系へ戻して補正する。--fast でかごの縁を672×380で探索する。OpenCVは既定1スレッド。球・かご・保持は毎フレーム、描画とJPEG送信は既定10 Hz。表示上のFPSは検出頻度。SSHの送信が詰まる場合は処理も遅れる。
+
+左上のGRIPは上端中央の黒い吸着部下縁と赤青の帯を照合する。RED・BLUEは保持らしい外観、EMPTYは下縁が見えて色帯なし、UNKNOWNは不確実。3フレーム連続で確定し、変化・250 ms以上の中断で保留に戻る。吸着部が画角外のときは判別できない。真空や保持力を保証せず、動作許可には使わない。床球候補にはかご内の球も入り得る。
+
+[同じ5画像の比較](../../../output/camera/2026-12-15-upper/replay.json)は球2色、横かごと赤、上側かご、支持金具、保持中の赤とかごを15周。各回でJPEG展開・検出・描画・再圧縮。4スレッド原寸と1スレッド半寸で検出数・色が一致。かごの中心差は最大約4 mm。これは真値誤差ではない。[ライブ結果](../../../output/camera/2026-12-15-upper/mini-grip.jsonl)は青球保持中の連続20秒。
+
+実機とシムは ak_camera.py の1469 px・中心(1343.5,759.5)・半径1344 px基準の逆補正2係数を共有。USDは焦点距離相当のピンホールで、upper_cameraのBlender出力と拾球ベンチ・制動試験のRGBに歪みを追加。USD単体の外部ビューアは追加歪みなし。上限固定時の暫定値であり、Z別の校正、光学中心、傾き、持ち球の実写とシムの外観照合は未実施。

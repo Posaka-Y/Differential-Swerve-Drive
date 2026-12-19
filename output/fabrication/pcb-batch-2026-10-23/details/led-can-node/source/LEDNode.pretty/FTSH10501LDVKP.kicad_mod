@@ -1,0 +1,490 @@
+(footprint "FTSH10501LDVKP"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "FTSH-105-01-L-DV-K-P-2")
+	(tags "Connector")
+	(property "Reference" "J501"
+		(at 0 -0.255 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "9350df84-ff35-4720-a067-83b8f83860f9")
+		(effects
+			(font
+				(size 1.27 1.27)
+				(thickness 0.254)
+			)
+		)
+	)
+	(property "Value" "FTSH-105-01-L-DV-K-P"
+		(at 0 -0.255 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "46a8789b-606c-45be-89e5-cb2a00ab4623")
+		(effects
+			(font
+				(size 1.27 1.27)
+				(thickness 0.254)
+			)
+		)
+	)
+	(property "Datasheet" "https://www.samtec.com/products/ftsh-105-01-l-dv-k-p"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "96b71e66-5b2f-4a56-a738-2fd151d5901f")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "ff8eab7b-2c6c-45af-a4b5-89af96068656")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Height" "7.15"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "4b959198-03eb-4ed2-a0ae-5038e441c3cf")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Manufacturer_Name" "SAMTEC"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "e00797f9-4ccc-4d01-aa3b-1f11daa312c8")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Manufacturer_Part_Number" "FTSH-105-01-L-DV-K-P"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "54360a2c-4283-4654-b5d8-7fb89ab06569")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Mouser Part Number" "200-FTSH10501LDVKP"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "9e5f76c9-f7dc-4611-ba4a-074f68a1a147")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Mouser Price/Stock" "https://www.mouser.co.uk/ProductDetail/Samtec/FTSH-105-01-L-DV-K-P?qs=0lQeLiL1qyby2GCtIN493Q%3D%3D"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "3fd20401-c516-414f-86ac-80ee2cdfe362")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Arrow Part Number" "FTSH-105-01-L-DV-K-P"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "802f3f95-90d6-4cd0-8fdd-8b40abf284bd")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Arrow Price/Stock" "https://www.arrow.com/en/products/ftsh-105-01-l-dv-k-p/samtec.html?utm_currency=USD&region=europe"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "bffcda89-af84-4a18-9b37-5e8d7f620a67")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "MPN" "FTSH-105-01-L-DV-K-P"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "fe33f2ac-33bc-4850-8e59-9aecaf363d7c")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Manufacturer" "Samtec"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "0c89feaa-0cb2-424f-8469-1880eff5910f")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property ki_fp_filters "Connector*:*_2x??_*")
+	(sheetname "/MCU/")
+	(sheetfile "mcu.kicad_sch")
+	(attr smd)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -3.175 -1.16)
+		(end -3.175 -0.359999)
+		(stroke
+			(width 0.2)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "8052368f-828b-4c30-985a-76f7742f65fa")
+	)
+	(fp_line
+		(start -2.54 3.6)
+		(end -2.54 3.6)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "20730c27-1ec0-4468-ac1e-d333292103e6")
+	)
+	(fp_line
+		(start -2.54 3.7)
+		(end -2.54 3.7)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "bcdf900a-cf44-4897-b96b-faa69fd61c29")
+	)
+	(fp_line
+		(start -0.825 3.040001)
+		(end -0.825 3.68)
+		(stroke
+			(width 0.2)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "8a2f7be6-b0b3-4296-89a0-f26b2400d419")
+	)
+	(fp_line
+		(start -0.825 3.68)
+		(end 0.825 3.68)
+		(stroke
+			(width 0.2)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "eeb98865-1256-4fb6-90f7-527175247f3e")
+	)
+	(fp_line
+		(start 0.825 3.68)
+		(end 0.825 3.040001)
+		(stroke
+			(width 0.2)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "6001c3d7-a312-4f99-8a38-1767d61f494f")
+	)
+	(fp_line
+		(start 3.175 -1.16)
+		(end 3.175 -0.359999)
+		(stroke
+			(width 0.2)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "3d51a64b-f8fc-4689-a6e8-bfd65715ce5f")
+	)
+	(fp_arc
+		(start -2.54 3.6)
+		(mid -2.49 3.65)
+		(end -2.54 3.7)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "edbebfa2-ea75-4f1f-b75c-57e30b4b3505")
+	)
+	(fp_arc
+		(start -2.54 3.7)
+		(mid -2.59 3.65)
+		(end -2.54 3.6)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "f55a970b-f1af-44c2-b1ad-3d8322d73dc2")
+	)
+	(fp_line
+		(start -4.175 -5.19)
+		(end 4.175 -5.19)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "cd6d3436-a672-4113-a9c3-ae367278b401")
+	)
+	(fp_line
+		(start -4.175 4.68)
+		(end -4.175 -5.19)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "0d632ec6-315f-48cd-89a4-0304c0ee1ce8")
+	)
+	(fp_line
+		(start 4.175 -5.19)
+		(end 4.175 4.68)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "e565dfec-fafd-46e3-b609-5813bdf86518")
+	)
+	(fp_line
+		(start 4.175 4.68)
+		(end -4.175 4.68)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "952fe60b-d9d7-4ed1-a5ad-90794001b12f")
+	)
+	(fp_line
+		(start -3.175 -2.475)
+		(end 3.175 -2.475)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "f0aa71ff-0687-4e4a-82b2-6cb65435e8b4")
+	)
+	(fp_line
+		(start -3.175 0.955)
+		(end -3.175 -2.475)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "d5079969-3991-46fb-9a31-b4a0e65ddf5e")
+	)
+	(fp_line
+		(start -2.55 -3.68)
+		(end 2.55 -3.68)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "3a35e836-3508-45f5-85e7-e4716fb4f83c")
+	)
+	(fp_line
+		(start -2.55 2.16)
+		(end -2.55 -3.68)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "4db397a0-7fe0-46c4-bab9-c7f19b2acc8c")
+	)
+	(fp_line
+		(start -0.825 2.16)
+		(end -0.825 3.68)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "e5612b52-d610-4f6b-ae2b-9f8904b85f4f")
+	)
+	(fp_line
+		(start -0.825 3.68)
+		(end 0.825 3.68)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "f0a423de-446a-42fa-8f07-4f476b837f91")
+	)
+	(fp_line
+		(start 0.825 3.68)
+		(end 0.825 2.16)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "bf034f6e-7748-4afe-bbe9-ac85bb178b21")
+	)
+	(fp_line
+		(start 2.55 -3.68)
+		(end 2.55 2.16)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "f3586256-3597-4d62-889e-8d3b107e3279")
+	)
+	(fp_line
+		(start 2.55 2.16)
+		(end -2.55 2.16)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "0ba529c3-23b9-4ecd-af73-a6e601aa2681")
+	)
+	(fp_line
+		(start 3.175 -2.475)
+		(end 3.175 0.955)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "0db4d27d-3b41-4280-a278-a0b2c835e94a")
+	)
+	(fp_line
+		(start 3.175 0.955)
+		(end -3.175 0.955)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "464a40d9-41bc-4cda-b362-c0771ea28ac5")
+	)
+	(pad "1" smd rect
+		(at -2.54 1.275)
+		(size 0.74 2.79)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "b104597a-bda7-4927-9a33-c94cf6c9aae6")
+	)
+	(pad "2" smd rect
+		(at -2.54 -2.795)
+		(size 0.74 2.79)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "9ffbe580-95cb-4faa-9dd2-785a87b0f084")
+	)
+	(pad "3" smd rect
+		(at -1.27 1.275001)
+		(size 0.74 2.79)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "6a72bd92-174a-4765-bec1-6e23f054e854")
+	)
+	(pad "4" smd rect
+		(at -1.27 -2.795)
+		(size 0.74 2.79)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "9b658365-8792-4c8d-aed0-30bbfafb0502")
+	)
+	(pad "5" smd rect
+		(at 0 1.275)
+		(size 0.74 2.79)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "9d54f557-170b-4adb-a97c-c880d70740b7")
+	)
+	(pad "6" smd rect
+		(at 0 -2.794999)
+		(size 0.74 2.79)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "f2313688-3e15-4015-b59f-f9a5e23aa1a1")
+	)
+	(pad "7" smd rect
+		(at 1.27 1.275001)
+		(size 0.74 2.79)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "7f2699d3-54a1-4dd5-bd06-c3cf0d77a206")
+	)
+	(pad "8" smd rect
+		(at 1.27 -2.795)
+		(size 0.74 2.79)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "1bf7201a-a8f7-4fc4-8573-8a09ab69723a")
+	)
+	(pad "9" smd rect
+		(at 2.54 1.275)
+		(size 0.74 2.79)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "ad3c8b9d-9858-4159-b894-28fd7177d6ac")
+	)
+	(pad "10" smd rect
+		(at 2.54 -2.795)
+		(size 0.74 2.79)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "11d1353a-eab0-4171-b547-1d718405f5ce")
+	)
+	(embedded_fonts no)
+	(model "${KIPRJMOD}/LEDNode.3dshapes/FTSH10501LDVKP_envelope.wrl"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	)
+)

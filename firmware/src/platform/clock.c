@@ -25,6 +25,20 @@ uint32_t clock_millis(void)
     return milliseconds;
 }
 
+uint32_t clock_micros(void)
+{
+    volatile const uint32_t *icsr = (volatile const uint32_t *)0xE000ED04UL;
+    uint32_t ms, ticks, pending;
+    do {
+        ms = milliseconds;
+        ticks = SYSTICK->VAL;
+        pending = *icsr & (1UL << 26); /* PENDSTSET: reload happened, handler not run yet */
+    } while (ms != milliseconds);
+    const uint32_t load = SYSTICK->LOAD;
+    if (pending && ticks > load / 2U) ++ms;
+    return ms * 1000U + (load - ticks) / (HSI_CLOCK_HZ / 1000000U);
+}
+
 void clock_delay_ms(uint32_t duration_ms)
 {
     const uint32_t start = clock_millis();

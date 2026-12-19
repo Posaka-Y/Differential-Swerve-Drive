@@ -67,7 +67,7 @@ export PATH="$jdk/bin:$PATH"
 mkdir -p "$work"/{classes,dex,generated}
 "$bt/aapt2" compile --dir "$app/res" -o "$work/resources.zip"
 "$bt/aapt2" link -I "$platform" --manifest "$app/AndroidManifest.xml" \
-    --version-code 4 --version-name 0.4.0 --java "$work/generated" -A "$app/assets" \
+    --version-code 5 --version-name 0.5.0 --java "$work/generated" -A "$app/assets" \
     -o "$work/base.apk" "$work/resources.zip"
 min_sdk=$("$bt/aapt" dump badging "$work/base.apk" | sed -n "s/^sdkVersion:'\([0-9]*\)'$/\1/p")
 mapfile -d '' -t sources < <(find "$app/src" "$work/generated" -type f -name '*.java' -print0 | sort -z)

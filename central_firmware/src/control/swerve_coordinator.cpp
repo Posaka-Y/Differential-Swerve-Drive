@@ -65,12 +65,12 @@ float motor_budget_used(const CoordinatorConfig &config,
 CoordinatorConfig default_coordinator_config()
 {
     CoordinatorConfig config = {};
-    config.planned_motor_rpm = 469.0f * 0.90f;
-    config.drive_ratio = 32.0f / 11.0f;
-    config.steer_ratio = 8.0f / 11.0f;
-    config.zero_speed_epsilon_mps = 0.001f;
-    config.flip_hysteresis_deg = 10.0f;
-    config.flip_max_wheel_rpm = 30.0f;
+    config.planned_motor_rpm = DSD_DRIVE_PLANNED_MOTOR_RPM;
+    config.drive_ratio = DSD_DRIVE_DRIVE_RATIO;
+    config.steer_ratio = DSD_DRIVE_STEER_RATIO;
+    config.zero_speed_epsilon_mps = DSD_DRIVE_ZERO_SPEED_EPSILON_MPS;
+    config.flip_hysteresis_deg = DSD_DRIVE_FLIP_HYSTERESIS_DEG;
+    config.flip_max_wheel_rpm = DSD_DRIVE_FLIP_MAX_WHEEL_RPM;
     configure_project_geometry(&config, kProjectWheelRadiusM);
     return config;
 }
@@ -97,9 +97,14 @@ bool configure_three_module_ring(CoordinatorConfig *config,
 bool configure_project_geometry(CoordinatorConfig *config,
                                 float wheel_radius_m)
 {
-    return configure_three_module_ring(config, kProjectModuleRadiusM,
-                                       wheel_radius_m,
-                                       kProjectUnit1PhaseDeg);
+    if (!config || !(wheel_radius_m > 0.0f)) return false;
+    config->modules[0] = {DSD_DRIVE_MODULES_0_X_M, DSD_DRIVE_MODULES_0_Y_M,
+                          wheel_radius_m * DSD_DRIVE_MODULES_0_RADIUS_SCALE};
+    config->modules[1] = {DSD_DRIVE_MODULES_1_X_M, DSD_DRIVE_MODULES_1_Y_M,
+                          wheel_radius_m * DSD_DRIVE_MODULES_1_RADIUS_SCALE};
+    config->modules[2] = {DSD_DRIVE_MODULES_2_X_M, DSD_DRIVE_MODULES_2_Y_M,
+                          wheel_radius_m * DSD_DRIVE_MODULES_2_RADIUS_SCALE};
+    return true;
 }
 
 void reset_coordinator_state(CoordinatorState *state)

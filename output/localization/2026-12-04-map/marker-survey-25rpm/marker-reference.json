@@ -1,0 +1,18 @@
+{
+  "reported_reference": {
+    "origin": "inside lower-left corner of the physical course",
+    "first_x_m": 1.0,
+    "reported_y_band_m": [0.510, 0.520],
+    "marker_interval_m": 2.0,
+    "box_section_m": [0.030, 0.030]
+  },
+  "single_scan_center_pair_comparison": {
+    "return_pair_count": 14,
+    "return_median_m": 1.98957,
+    "survey_pair_count": 8,
+    "survey_median_m": 1.99039,
+    "survey_p05_p95_m": [1.96874, 2.03328],
+    "paired_while_stationary": 0
+  },
+  "state": "visibility estimate; no scale correction applied"
+}

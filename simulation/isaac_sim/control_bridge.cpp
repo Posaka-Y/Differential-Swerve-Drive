@@ -42,6 +42,7 @@ struct Control {
     float wheel_ki_scale = 1.0f;
     float wheel_coulomb_ff = 0.0f;
     float wheel_viscous_ff = 0.0f;
+    float wheel_cap_rpm = kManualWheelCapRpm;
     uint32_t now_ms = 0;
 
     unsigned ticks = 0;
@@ -180,12 +181,13 @@ extern "C" bool dsd_sim_step(void *handle, const float *command, const float *fe
                         measured, kCentralPeriod, control.targets)) {
             return false;
         }
-        float peak_rpm = kManualWheelCapRpm;
+        const float cap_rpm = control.wheel_cap_rpm;
+        float peak_rpm = cap_rpm;
         for (int i = 0; i < kDriveModuleCount; ++i) {
             peak_rpm = std::max(peak_rpm, std::fabs(control.targets[4 * i + 3]));
         }
         for (int i = 0; i < kDriveModuleCount; ++i) {
-            control.targets[4 * i + 3] *= kManualWheelCapRpm / peak_rpm;
+            control.targets[4 * i + 3] *= cap_rpm / peak_rpm;
         }
     }
     for (int i = 0; i < kDriveModuleCount; ++i) {
@@ -301,6 +303,18 @@ extern "C" void dsd_sim_enable_full_envelope(void *handle)
     }
 }
 
+extern "C" bool dsd_sim_set_wheel_cap_rpm(void *handle, float max_rpm)
+{
+    if (!handle || !std::isfinite(max_rpm) || !(max_rpm > 0.0f)) {
+        return false;
+    }
+    auto &control = *static_cast<Control *>(handle);
+    const float motor_limit_rpm =
+        control.units[0].controller.config.motor_max_rpm * control.config.drive_ratio;
+    control.wheel_cap_rpm = std::min(max_rpm, motor_limit_rpm);
+    return true;
+}
+
 extern "C" bool dsd_sim_configure_wheel_bench(void *handle, float kp_scale, float ki_scale,
                                                float steady_ff_scale, float backcalc)
 {
@@ -320,4 +334,13 @@ extern "C" bool dsd_sim_configure_wheel_bench(void *handle, float kp_scale, floa
         config.drive_mode_backcalc_gain = backcalc;
     }
     return true;
+}
+
+#ifndef DSD_DRIVE_PROFILE_NAME
+#define DSD_DRIVE_PROFILE_NAME "unknown"
+#endif
+// Drive firmware profile compiled into this library (see CMakeLists.txt DSD_DRIVE_PROFILE).
+extern "C" const char *dsd_sim_drive_profile(void)
+{
+    return DSD_DRIVE_PROFILE_NAME;
 }

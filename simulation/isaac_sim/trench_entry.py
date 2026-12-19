@@ -28,20 +28,19 @@ def snapshot(trace):
     raise ValueError("Opening trace contains no completed opening")
 
 
-def docking_goals(guard, front):
+def docking_goals(guard, front, heading=-90.0):
     # Red approaches the west rim. Compute the chassis pose by placing the
     # gripper link origin at that rim point. Real jaw TCP calibration is pending.
     rim = front + [-RIM, 0, HEIGHT]
-    for heading, theta in (
-        (-90, -270),
-        (-90, -250),
-        (-90, -290),
-        (90, -100),
-        (105, -110),
-        (75, -100),
-        (100, -135),
-        (180, -180),
-    ):
+    if np.isclose(heading, -90.0):
+        poses = ((-90, -270), (-90, -250), (-90, -290), (90, -100), (105, -110),
+                 (75, -100), (100, -135), (180, -180))
+    else:
+        # Skewed rear-first entry: the rim lies east, at chassis bearing -heading.
+        # theta = bearing - 360 in the negative continuous CAD angle.
+        base = -heading - 360.0
+        poses = tuple((heading, base + d) for d in (0.0, -20.0, 20.0))
+    for heading, theta in poses:
         rot = yaw_matrix(np.deg2rad(heading))
         q = np.array([np.deg2rad(theta), 0.0, -0.04, 0.0])
         tip = guard.motion.body.world(q)[LINKS[-1]][:3, 3]
@@ -137,11 +136,14 @@ def generate(
     count = 0
     candidates = []
     # Map +X is into the west mouth. CAD +Y is the rear of the robot.
+    # Rear-first entry: CAD yaw -90 deg, or skewed up to 45 deg toward the
+    # south (yaw -90..-45) so the catcher can also reach the placed front.
     yaw = -90.0
-    if entry_yaw_deg is not None and not np.isclose(
-        (entry_yaw_deg - yaw + 180) % 360 - 180, 0
-    ):
-        raise ValueError("The west mouth requires a rear-first entry (CAD yaw -90 deg)")
+    if entry_yaw_deg is not None:
+        yaw = (entry_yaw_deg + 180) % 360 - 180
+        if not -90.0 - 1e-6 <= yaw <= -45.0:
+            raise ValueError("The west mouth requires a rear-first entry, CAD yaw -90 to -45 deg")
+    skew = np.deg2rad(abs(yaw + 90.0))
     lanes = [
         initial[1] + offset
         for offset in (0.0, -0.09, 0.09)
@@ -149,7 +151,7 @@ def generate(
             guard, {"hold_pose": [float(x), initial[1] + offset, yaw]}, balls, baskets
         )
     ]
-    for goal, handoff in docking_goals(guard, front):
+    for goal, handoff in docking_goals(guard, front, yaw):
         for y in lanes:
             for turn_x in (x - 0.50, x - 0.59):
                 for turn_sign in (1, -1):
@@ -158,13 +160,19 @@ def generate(
                         continue
                     sweep = turn if turn_sign == 1 else turn - np.sign(turn) * 360
                     turn_yaw = start[2] + sweep / 2
+                    lane = [
+                        [x - 0.25, y, yaw],
+                        [float(x), y, yaw],
+                        [x + 0.30, y, yaw],
+                    ]
+                    # A front pushed back toward the mouth docks short of the
+                    # straight lane; keep only the lane points before the goal.
+                    lane = [p for p in lane if p[0] < goal[0] - 0.10]
                     path = [
                         start,
                         [turn_x, (start[1] + y) / 2, turn_yaw],
                         [turn_x, y, yaw],
-                        [x - 0.25, y, yaw],
-                        [float(x), y, yaw],
-                        [x + 0.30, y, yaw],
+                        *lane,
                         goal,
                     ]
                     distance = sum(
@@ -188,13 +196,14 @@ def generate(
         # Reject a spline that crosses the entrance early or enters sideways.
         samples = np.asarray(plan["pose_xy_rad"])
         crossings = np.flatnonzero((samples[:-1, 0] < x) & (samples[1:, 0] >= x))
-        if len(crossings) != 1:
+        if len(crossings) != (1 if path[-1][0] >= x else 0):
             continue
-        i = crossings[0]
-        rear = np.array([-np.sin(samples[i, 2]), np.cos(samples[i, 2])])
-        travel = samples[i + 1, :2] - samples[i, :2]
-        if rear[0] < 0.999 or travel @ rear < 0.99 * np.linalg.norm(travel):
-            continue
+        if len(crossings):
+            i = crossings[0]
+            rear = np.array([-np.sin(samples[i, 2]), np.cos(samples[i, 2])])
+            travel = samples[i + 1, :2] - samples[i, :2]
+            if rear[0] < np.cos(skew) - 0.001 or travel @ rear < 0.99 * np.cos(skew) * np.linalg.norm(travel):
+                continue
         if not clear_curve(guard, plan, balls, baskets):
             continue
         if not approach_clear(

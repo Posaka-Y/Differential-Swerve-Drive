@@ -1,0 +1,1363 @@
+{
+  "friction": 0.45,
+  "through_first_rest": true,
+  "field_to_usd_module": [
+    2,
+    1,
+    3
+  ],
+  "front_wheel_sign": [
+    1,
+    -1,
+    -1
+  ],
+  "odom_joint_limit_rpm": 7500,
+  "usd_sha256": {
+    "URDF/payloads/instances.usda": "ad947947e12ad9dc64b032a3ebefe23f9a5e77a31816c5fed5b8436d262a0916",
+    "differential_swerve_grounded_physx.usda": "1836e035939718f8362f6fe1d27f7604ed9d019f9880b638affee76c0af81d90",
+    "differential_swerve_full_physx.usda": "b50795c83443f221b225f40bc6f3e0f3c7591e473f0021ad785970faf6c81702",
+    "URDF/payloads/geometries.usd": "15451e11d413f567ca1a59bcc92a74bf32d76421929029dd864d3b8adbb962b0",
+    "URDF/URDF.usda": "384591249e557422358f74a168936c7982df9d92678c74f0f40a605b313aa8f5",
+    "URDF/payloads/base.usda": "9678c8af081b1d78840eb6d465dfbb25ca2a49e4344a26de2e4833bd5be290d6",
+    "URDF/payloads/Physics/physx.usda": "bdedaafbf3b94d8576700e3048a56612d2ec24743517db8dabb106f09be3cb62",
+    "URDF/payloads/robot.usda": "76306854ab19c00e0f0777305b26ab6edfeedae974b5bfdb4168e7b7faadf908",
+    "URDF/payloads/Physics/physics.usda": "2e0898b284ac262f3e74444d614927bfe36233a3f786e0457113b174c9fab251",
+    "URDF/payloads/materials.usda": "d9e0f5d9776fdec882e5080a7835b93d475e28fdbfa5c82f521ca405eebf6d43"
+  },
+  "library_sha256": "82f5ba21fecc909a87e62d96aa05e47ef326cdfc3486071bcde01ccbe9af8586",
+  "windows": "First COMMIT + 1 s, then median 0.65 to 2.55 s after first trajectory end. Same body axes. Open loop.",
+  "runs": [
+    {
+      "trial": "s300b",
+      "plan_sha256": "a8ff88d92e78bd847117badb7620e1820f526e4fd7ca6c2e6780fa88de06f133",
+      "first_second_drive": [
+        {
+          "id": 1,
+          "samples": 50,
+          "rms_deg_rpm": [
+            0.16640092328461975,
+            12.162306275035489
+          ],
+          "peak_deg_rpm": [
+            0.4387968750000013,
+            33.83274196278638
+          ],
+          "tx_to_observed_applied_ms": 21.82004450014574,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": -184.45090458390368,
+                "rise_ms": 763.6021018990717,
+                "overshoot": 0.028785583496095057
+              },
+              "simulation": {
+                "delay_ms": 63.65910393916743,
+                "rise_ms": null,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": 4.346455861059327,
+                "rise_ms": 836.3454069657101,
+                "overshoot": 0.0
+              },
+              "simulation": {
+                "delay_ms": 67.04184133375641,
+                "rise_ms": 726.960717785754,
+                "overshoot": 14.144012451171875
+              }
+            }
+          }
+        },
+        {
+          "id": 2,
+          "samples": 50,
+          "rms_deg_rpm": [
+            0.3982570649838751,
+            14.071788750435678
+          ],
+          "peak_deg_rpm": [
+            1.4935937500000023,
+            33.623038340596544
+          ],
+          "tx_to_observed_applied_ms": 9.79571650032085,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": -177.7155429365461,
+                "rise_ms": 807.7825094393979,
+                "overshoot": 0.1749304199218784
+              },
+              "simulation": {
+                "delay_ms": 8.896569330262865,
+                "rise_ms": 720.8153125,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": 5.313916393407004,
+                "rise_ms": 847.8162726666313,
+                "overshoot": 0.0
+              },
+              "simulation": {
+                "delay_ms": 68.328258542314,
+                "rise_ms": 676.4083367360207,
+                "overshoot": 14.5902099609375
+              }
+            }
+          }
+        },
+        {
+          "id": 3,
+          "samples": 50,
+          "rms_deg_rpm": [
+            0.41577808164191166,
+            10.706890693976012
+          ],
+          "peak_deg_rpm": [
+            0.703,
+            28.08989992566199
+          ],
+          "tx_to_observed_applied_ms": 21.50792199972784,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": -145.9206168410489,
+                "rise_ms": 576.7578407578284,
+                "overshoot": 0.18214287567138676
+              },
+              "simulation": {
+                "delay_ms": 46.00346748607082,
+                "rise_ms": 736.6983972846137,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": 4.125814256889717,
+                "rise_ms": 865.6579454216329,
+                "overshoot": 0.0
+              },
+              "simulation": {
+                "delay_ms": 98.74991330206554,
+                "rise_ms": 695.5842447495459,
+                "overshoot": 15.77398681640625
+              }
+            }
+          }
+        }
+      ],
+      "sim_at_1s_mm_deg": [
+        -503.8471610750729,
+        13.563613559979048,
+        -1.130086151598652
+      ],
+      "sim_counts_at_1s": [
+        0.0,
+        18762.82717059048,
+        -18807.703753590635
+      ],
+      "field_counts_at_1s": [
+        -96.3989510153151,
+        22464.188817242975,
+        -22723.51007602457
+      ],
+      "sim_first_rest_median_mm_deg": [
+        -3908.101747313692,
+        799.9368216031623,
+        -20.456543432267313
+      ],
+      "f405_first_rest_median_mm_deg": [
+        -3824.1815259561736,
+        -13.737049738356855,
+        0.9369999999999875
+      ]
+    },
+    {
+      "trial": "s450b",
+      "plan_sha256": "b8e76b194c90fdc5c0cc8800c36df5219cf5f45f4c974bb6134b1b8efa842761",
+      "first_second_drive": [
+        {
+          "id": 1,
+          "samples": 50,
+          "rms_deg_rpm": [
+            0.15014291296846702,
+            8.502248841939533
+          ],
+          "peak_deg_rpm": [
+            0.3512343749999971,
+            23.61513689331265
+          ],
+          "tx_to_observed_applied_ms": 22.65331199987486,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": -26.100871875961356,
+                "rise_ms": 614.4367039229033,
+                "overshoot": 0.021793304443356476
+              },
+              "simulation": {
+                "delay_ms": 20.454298091900274,
+                "rise_ms": 682.5017361111112,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": 110.06646521290752,
+                "rise_ms": 687.2464244974019,
+                "overshoot": 0.6990080566406505
+              },
+              "simulation": {
+                "delay_ms": 72.10842449407025,
+                "rise_ms": 730.9864980253013,
+                "overshoot": 17.158599853515625
+              }
+            }
+          }
+        },
+        {
+          "id": 2,
+          "samples": 50,
+          "rms_deg_rpm": [
+            0.6390383149190437,
+            15.095270347413866
+          ],
+          "peak_deg_rpm": [
+            2.284593749999999,
+            48.02691000714218
+          ],
+          "tx_to_observed_applied_ms": 23.167422999904375,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": 197.48090273129196,
+                "rise_ms": null,
+                "overshoot": 0.0
+              },
+              "simulation": {
+                "delay_ms": 12.368813180778233,
+                "rise_ms": 687.8739930555555,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": 9.76955349295363,
+                "rise_ms": 855.2694764920617,
+                "overshoot": 0.0
+              },
+              "simulation": {
+                "delay_ms": 71.00548779952598,
+                "rise_ms": 663.7070902962625,
+                "overshoot": 13.2279052734375
+              }
+            }
+          }
+        },
+        {
+          "id": 3,
+          "samples": 50,
+          "rms_deg_rpm": [
+            0.16227043761233131,
+            8.336054007089915
+          ],
+          "peak_deg_rpm": [
+            0.4390624999999999,
+            22.000393924627957
+          ],
+          "tx_to_observed_applied_ms": 21.931987999778357,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": 24.610812857945753,
+                "rise_ms": 490.2877231611466,
+                "overshoot": 0.19681634902954093
+              },
+              "simulation": {
+                "delay_ms": 37.19356634369719,
+                "rise_ms": 496.60497829861106,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": 104.24084806990037,
+                "rise_ms": 739.2924063894894,
+                "overshoot": 4.155994140625012
+              },
+              "simulation": {
+                "delay_ms": 97.90951039120341,
+                "rise_ms": 666.2277620998628,
+                "overshoot": 10.663360595703125
+              }
+            }
+          }
+        }
+      ],
+      "sim_at_1s_mm_deg": [
+        -500.0313960227897,
+        16.88671497160036,
+        -1.3425956457025028
+      ],
+      "sim_counts_at_1s": [
+        0.0,
+        17918.19000260851,
+        -17410.008914208625
+      ],
+      "field_counts_at_1s": [
+        76.51327190827578,
+        21913.78090499027,
+        -22221.736756750848
+      ],
+      "sim_first_rest_median_mm_deg": [
+        -3910.409857621666,
+        752.0206967066283,
+        -20.00210730561396
+      ],
+      "f405_first_rest_median_mm_deg": [
+        -3820.9942784254113,
+        -11.155906071311293,
+        0.5161359045019442
+      ]
+    },
+    {
+      "trial": "s450c",
+      "plan_sha256": "20fa02e7cb7a52da9bacff1d54c3e80bde8b1e05bee0343346630e900fd59d8d",
+      "first_second_drive": [
+        {
+          "id": 1,
+          "samples": 50,
+          "rms_deg_rpm": [
+            0.1344882768056009,
+            10.700413287142645
+          ],
+          "peak_deg_rpm": [
+            0.3505781249999984,
+            32.151334424403245
+          ],
+          "tx_to_observed_applied_ms": 22.317252500215545,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": 2.184804408087826,
+                "rise_ms": 551.9154802091323,
+                "overshoot": 0.0
+              },
+              "simulation": {
+                "delay_ms": 102.88824494221504,
+                "rise_ms": null,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": 111.23439773024332,
+                "rise_ms": 662.438217237903,
+                "overshoot": 16.55800561523438
+              },
+              "simulation": {
+                "delay_ms": 64.11315713061458,
+                "rise_ms": 696.4737162426835,
+                "overshoot": 26.7401123046875
+              }
+            }
+          }
+        },
+        {
+          "id": 2,
+          "samples": 50,
+          "rms_deg_rpm": [
+            0.4717675614538905,
+            15.48836250688527
+          ],
+          "peak_deg_rpm": [
+            1.845593749999999,
+            33.3674223478908
+          ],
+          "tx_to_observed_applied_ms": 22.07807250033511,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": -189.1354244446188,
+                "rise_ms": 825.7449415474598,
+                "overshoot": 0.14292559814452943
+              },
+              "simulation": {
+                "delay_ms": 104.35863192393913,
+                "rise_ms": 630.6035069444443,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": -2.109270648214881,
+                "rise_ms": 822.2871411008512,
+                "overshoot": 5.392995117187525
+              },
+              "simulation": {
+                "delay_ms": 76.02695145850602,
+                "rise_ms": 663.11120551267,
+                "overshoot": 19.632568359375
+              }
+            }
+          }
+        },
+        {
+          "id": 3,
+          "samples": 50,
+          "rms_deg_rpm": [
+            0.2835946955560099,
+            10.376748415619511
+          ],
+          "peak_deg_rpm": [
+            0.615,
+            27.70642205528474
+          ],
+          "tx_to_observed_applied_ms": 22.295697000117798,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": -109.48920890818081,
+                "rise_ms": 691.448827059763,
+                "overshoot": 0.2587685203552246
+              },
+              "simulation": {
+                "delay_ms": 60.55802144312883,
+                "rise_ms": 546.1453247578941,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": 5.081250975216209,
+                "rise_ms": 809.5477497714479,
+                "overshoot": 4.12400048828124
+              },
+              "simulation": {
+                "delay_ms": 94.48903281103907,
+                "rise_ms": 681.0375265702197,
+                "overshoot": 23.416107177734375
+              }
+            }
+          }
+        }
+      ],
+      "sim_at_1s_mm_deg": [
+        -498.41581813626914,
+        12.450930586369603,
+        -1.1752082776112425
+      ],
+      "sim_counts_at_1s": [
+        0.0,
+        19750.934695076936,
+        -19276.24854627797
+      ],
+      "field_counts_at_1s": [
+        -114.62101774801704,
+        22029.241019209556,
+        -22284.998983713565
+      ],
+      "sim_first_rest_median_mm_deg": [
+        -3941.35814271472,
+        715.6631016955266,
+        -15.995822726024258
+      ],
+      "f405_first_rest_median_mm_deg": [
+        -3830.170477141795,
+        -14.309897872338098,
+        1.3628299380295688
+      ]
+    },
+    {
+      "trial": "s600",
+      "plan_sha256": "0230006b1b1e87139c0a3c7a6fd113306946881211755ede8974f87dd7c07938",
+      "first_second_drive": [
+        {
+          "id": 1,
+          "samples": 51,
+          "rms_deg_rpm": [
+            0.13205619853982525,
+            10.91725146466385
+          ],
+          "peak_deg_rpm": [
+            0.43901562500000324,
+            26.62938482703791
+          ],
+          "tx_to_observed_applied_ms": 21.989689000292856,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": 50.30102921936366,
+                "rise_ms": 566.2335470683228,
+                "overshoot": 0.00845074462890949
+              },
+              "simulation": {
+                "delay_ms": 58.710668952953874,
+                "rise_ms": null,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": 114.30359159269982,
+                "rise_ms": 640.774099559814,
+                "overshoot": 14.717004150390608
+              },
+              "simulation": {
+                "delay_ms": 79.92900081238477,
+                "rise_ms": 658.1478623917267,
+                "overshoot": 25.58868408203125
+              }
+            }
+          }
+        },
+        {
+          "id": 2,
+          "samples": 50,
+          "rms_deg_rpm": [
+            0.30805421372349157,
+            11.987031255965851
+          ],
+          "peak_deg_rpm": [
+            1.2295937499999994,
+            26.288987289116506
+          ],
+          "tx_to_observed_applied_ms": 22.036391000710864,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": 145.30787546793857,
+                "rise_ms": null,
+                "overshoot": 0.0
+              },
+              "simulation": {
+                "delay_ms": 29.214164297284213,
+                "rise_ms": 668.2997916666668,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": -4.771937018292357,
+                "rise_ms": 806.4037683591413,
+                "overshoot": 2.2839877929687304
+              },
+              "simulation": {
+                "delay_ms": 77.16725855329992,
+                "rise_ms": 612.2686482825776,
+                "overshoot": 15.98779296875
+              }
+            }
+          }
+        },
+        {
+          "id": 3,
+          "samples": 51,
+          "rms_deg_rpm": [
+            0.18052750889439073,
+            7.990737872377481
+          ],
+          "peak_deg_rpm": [
+            0.35106249999999983,
+            23.302519865502973
+          ],
+          "tx_to_observed_applied_ms": 21.787785000014992,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": -93.60956586724998,
+                "rise_ms": 812.5464687998473,
+                "overshoot": 0.053162538528442216
+              },
+              "simulation": {
+                "delay_ms": 43.89703665932626,
+                "rise_ms": 746.0571027713353,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": 75.84372263274679,
+                "rise_ms": 722.6496737547084,
+                "overshoot": 2.960010009765597
+              },
+              "simulation": {
+                "delay_ms": 92.22791862387723,
+                "rise_ms": 642.9470794905681,
+                "overshoot": 11.6878662109375
+              }
+            }
+          }
+        }
+      ],
+      "sim_at_1s_mm_deg": [
+        -493.08270854784166,
+        15.425969573473877,
+        -1.2506075060212927
+      ],
+      "sim_counts_at_1s": [
+        0.0,
+        17794.396002914014,
+        -17738.59659001435
+      ],
+      "field_counts_at_1s": [
+        19.06353197980934,
+        22069.2365248219,
+        -22273.284802488808
+      ],
+      "sim_first_rest_median_mm_deg": [
+        -3935.08126190894,
+        769.4142565989484,
+        -18.85579217991981
+      ],
+      "f405_first_rest_median_mm_deg": [
+        -3823.4334430670406,
+        -27.29778178873205,
+        1.4604017269633598
+      ]
+    },
+    {
+      "trial": "fig1",
+      "plan_sha256": "9a87967184a50d5dc4ed900bd4b78c74138a3af2500c80df874ad1be853ed1d2",
+      "first_second_drive": [
+        {
+          "id": 1,
+          "samples": 50,
+          "rms_deg_rpm": [
+            2.438447781559644,
+            15.759163851823802
+          ],
+          "peak_deg_rpm": [
+            6.667348095485934,
+            30.096945622514603
+          ],
+          "tx_to_observed_applied_ms": 21.6871279994848,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": 24.37408032608962,
+                "rise_ms": 212.2886203183509,
+                "overshoot": 0.06018493652342727
+              },
+              "simulation": {
+                "delay_ms": -0.20987584226614397,
+                "rise_ms": 229.30371527777774,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": 58.68543471774251,
+                "rise_ms": 602.5484537670487,
+                "overshoot": 8.349995239257822
+              },
+              "simulation": {
+                "delay_ms": -6.401236719798225,
+                "rise_ms": 769.0808344165849,
+                "overshoot": 6.81927490234375
+              }
+            }
+          }
+        },
+        {
+          "id": 2,
+          "samples": 50,
+          "rms_deg_rpm": [
+            3.120657825190913,
+            21.29695079556148
+          ],
+          "peak_deg_rpm": [
+            9.367126523409574,
+            60.88247735767062
+          ],
+          "tx_to_observed_applied_ms": 22.59619950018532,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": 24.608506280942898,
+                "rise_ms": 203.52119338137436,
+                "overshoot": 0.9152037048339849
+              },
+              "simulation": {
+                "delay_ms": -0.8506562222826974,
+                "rise_ms": 217.01763599537028,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": -40.89874691326057,
+                "rise_ms": 755.6318960397391,
+                "overshoot": 6.385003295898429
+              },
+              "simulation": {
+                "delay_ms": 23.832644930081194,
+                "rise_ms": 673.192284900314,
+                "overshoot": 25.6004638671875
+              }
+            }
+          }
+        },
+        {
+          "id": 3,
+          "samples": 50,
+          "rms_deg_rpm": [
+            2.3459079835056746,
+            9.544846951315153
+          ],
+          "peak_deg_rpm": [
+            7.2970168749150375,
+            23.091382117895947
+          ],
+          "tx_to_observed_applied_ms": 9.658129500166979,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": 24.715593629815167,
+                "rise_ms": 207.6395108630702,
+                "overshoot": 0.1718054809570333
+              },
+              "simulation": {
+                "delay_ms": -0.044969854890650196,
+                "rise_ms": 217.25377762759186,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": 43.46572518121586,
+                "rise_ms": 702.1240884334353,
+                "overshoot": 0.0
+              },
+              "simulation": {
+                "delay_ms": -30.334918947603096,
+                "rise_ms": 766.0244082606009,
+                "overshoot": 0.0
+              }
+            }
+          }
+        }
+      ],
+      "sim_at_1s_mm_deg": [
+        -39.14822793022545,
+        220.86906247617162,
+        -1.192102750167811
+      ],
+      "sim_counts_at_1s": [
+        -4865.8573735976,
+        776.5824623957553,
+        0.0
+      ],
+      "field_counts_at_1s": [
+        -11839.822064087522,
+        2010.1891412044642,
+        -2286.9947452822234
+      ],
+      "sim_first_rest_median_mm_deg": [
+        -931.9699118842757,
+        -849.1976143927895,
+        -46.10052984223147
+      ],
+      "f405_first_rest_median_mm_deg": [
+        0.8832067167883524,
+        -5.53352924410995,
+        0.09907803556210577
+      ]
+    },
+    {
+      "trial": "fig2",
+      "plan_sha256": "9a87967184a50d5dc4ed900bd4b78c74138a3af2500c80df874ad1be853ed1d2",
+      "first_second_drive": [
+        {
+          "id": 1,
+          "samples": 50,
+          "rms_deg_rpm": [
+            2.330714324867202,
+            16.49386514255346
+          ],
+          "peak_deg_rpm": [
+            8.315357715091253,
+            30.063386360413624
+          ],
+          "tx_to_observed_applied_ms": 20.664019999912853,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": 21.361785994125025,
+                "rise_ms": 206.97414557872617,
+                "overshoot": 0.39960974121092363
+              },
+              "simulation": {
+                "delay_ms": 0.1881347435926245,
+                "rise_ms": 218.41849320023155,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": -7.17835786939125,
+                "rise_ms": 664.0181008499239,
+                "overshoot": 4.433004516601557
+              },
+              "simulation": {
+                "delay_ms": -17.421549287109954,
+                "rise_ms": 791.0710628833031,
+                "overshoot": 6.19427490234375
+              }
+            }
+          }
+        },
+        {
+          "id": 2,
+          "samples": 50,
+          "rms_deg_rpm": [
+            2.886751139328646,
+            17.695070894940567
+          ],
+          "peak_deg_rpm": [
+            9.472250820312382,
+            48.166460818153524
+          ],
+          "tx_to_observed_applied_ms": 21.847230999810563,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": 27.205735198143746,
+                "rise_ms": 200.8107387803462,
+                "overshoot": 0.1472566375732427
+              },
+              "simulation": {
+                "delay_ms": -0.28211793000250396,
+                "rise_ms": 220.2094390190972,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": -49.116529356387275,
+                "rise_ms": 755.1364291517827,
+                "overshoot": 1.0079965820312395
+              },
+              "simulation": {
+                "delay_ms": 13.10154167279512,
+                "rise_ms": 578.1597522219009,
+                "overshoot": 7.285797119140625
+              }
+            }
+          }
+        },
+        {
+          "id": 3,
+          "samples": 50,
+          "rms_deg_rpm": [
+            3.796000974101796,
+            13.315202892584105
+          ],
+          "peak_deg_rpm": [
+            11.441034423820984,
+            26.044203734202554
+          ],
+          "tx_to_observed_applied_ms": 9.387825000430894,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": 32.685016415294214,
+                "rise_ms": 181.0044814002838,
+                "overshoot": 2.1022553100585952
+              },
+              "simulation": {
+                "delay_ms": 0.31826341661683744,
+                "rise_ms": 219.40491416012793,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": 87.06269520316049,
+                "rise_ms": 654.1991282845876,
+                "overshoot": 3.271998657226561
+              },
+              "simulation": {
+                "delay_ms": -38.022268219787534,
+                "rise_ms": 784.350273641759,
+                "overshoot": 4.57354736328125
+              }
+            }
+          }
+        }
+      ],
+      "sim_at_1s_mm_deg": [
+        -37.38324640597953,
+        215.07066670537264,
+        -1.239962798801837
+      ],
+      "sim_counts_at_1s": [
+        -4739.036268402764,
+        0.0,
+        0.0
+      ],
+      "field_counts_at_1s": [
+        -11762.471048694206,
+        1892.0368122191867,
+        -2273.7253299091826
+      ],
+      "sim_first_rest_median_mm_deg": [
+        -873.7945491516718,
+        -773.1425680164215,
+        -43.69674634112393
+      ],
+      "f405_first_rest_median_mm_deg": [
+        -1.3929191619199919,
+        -10.437900948387856,
+        0.07899999999999763
+      ]
+    },
+    {
+      "trial": "fig3",
+      "plan_sha256": "9a87967184a50d5dc4ed900bd4b78c74138a3af2500c80df874ad1be853ed1d2",
+      "first_second_drive": [
+        {
+          "id": 1,
+          "samples": 51,
+          "rms_deg_rpm": [
+            2.1060941594455866,
+            16.902773893235093
+          ],
+          "peak_deg_rpm": [
+            6.753689355515789,
+            32.055243261800975
+          ],
+          "tx_to_observed_applied_ms": 9.946817999662017,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": 15.829057642401237,
+                "rise_ms": 210.96154694907023,
+                "overshoot": 0.3436333007812493
+              },
+              "simulation": {
+                "delay_ms": -1.60531671422455,
+                "rise_ms": 218.82468967013892,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": -11.968763779288349,
+                "rise_ms": 696.1539138711483,
+                "overshoot": 14.227993041992193
+              },
+              "simulation": {
+                "delay_ms": -16.668413702155437,
+                "rise_ms": 780.9403866533006,
+                "overshoot": 2.6689605712890625
+              }
+            }
+          }
+        },
+        {
+          "id": 2,
+          "samples": 50,
+          "rms_deg_rpm": [
+            2.8422447807933278,
+            20.69457112254472
+          ],
+          "peak_deg_rpm": [
+            9.076806289027068,
+            62.94989197016308
+          ],
+          "tx_to_observed_applied_ms": 22.741103499811288,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": 19.332593877426334,
+                "rise_ms": 213.79433323815624,
+                "overshoot": 0.37195286560058705
+              },
+              "simulation": {
+                "delay_ms": -1.9854911238341433,
+                "rise_ms": 217.426015625,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": -45.47266211774276,
+                "rise_ms": 772.4072696764849,
+                "overshoot": 0.0
+              },
+              "simulation": {
+                "delay_ms": 16.09162491290736,
+                "rise_ms": 617.2384316995771,
+                "overshoot": 7.8089141845703125
+              }
+            }
+          }
+        },
+        {
+          "id": 3,
+          "samples": 50,
+          "rms_deg_rpm": [
+            2.8746945093758307,
+            12.540992818377697
+          ],
+          "peak_deg_rpm": [
+            8.320204882826957,
+            24.75091077325478
+          ],
+          "tx_to_observed_applied_ms": 22.065403499709646,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": 16.779521928124026,
+                "rise_ms": 210.56896993128282,
+                "overshoot": 0.6961763305664022
+              },
+              "simulation": {
+                "delay_ms": -1.6128422303669092,
+                "rise_ms": 218.66476886042847,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": 102.81782731603379,
+                "rise_ms": 657.2879725277601,
+                "overshoot": 0.0
+              },
+              "simulation": {
+                "delay_ms": -40.09318283179785,
+                "rise_ms": 783.0892861363577,
+                "overshoot": 3.77667236328125
+              }
+            }
+          }
+        }
+      ],
+      "sim_at_1s_mm_deg": [
+        -39.70691587617685,
+        218.83147716723747,
+        -1.2722920078070794
+      ],
+      "sim_counts_at_1s": [
+        -4802.254122601733,
+        -1.0,
+        0.0
+      ],
+      "field_counts_at_1s": [
+        -11698.571726437789,
+        1833.881047644536,
+        -2148.3334272551583
+      ],
+      "sim_first_rest_median_mm_deg": [
+        -845.0053232634784,
+        -733.7623093999059,
+        -41.622045580117266
+      ],
+      "f405_first_rest_median_mm_deg": [
+        -1.2518350010327788,
+        -4.172877799575401,
+        0.05000000000000961
+      ]
+    },
+    {
+      "trial": "cross17",
+      "plan_sha256": "c74156c22c91aaf5f8d1ce2a071e5b32716549c4dcb71fd471c53072432788bd",
+      "first_second_drive": [
+        {
+          "id": 1,
+          "samples": 50,
+          "rms_deg_rpm": [
+            2.4195723105659495,
+            24.838890735797673
+          ],
+          "peak_deg_rpm": [
+            8.619335546894092,
+            45.60803200628111
+          ],
+          "tx_to_observed_applied_ms": 21.47040299996661,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": 20.616653623282687,
+                "rise_ms": 198.03996653723894,
+                "overshoot": 0.0905764160156366
+              },
+              "simulation": {
+                "delay_ms": -0.49151928455315463,
+                "rise_ms": 208.36307146990734,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": -1.9571102738396295,
+                "rise_ms": 691.0527999663971,
+                "overshoot": 7.532004882812487
+              },
+              "simulation": {
+                "delay_ms": 29.449065680103025,
+                "rise_ms": 708.3369085651823,
+                "overshoot": 2.709564208984375
+              }
+            }
+          }
+        },
+        {
+          "id": 2,
+          "samples": 49,
+          "rms_deg_rpm": [
+            4.31097810654063,
+            28.1423427709652
+          ],
+          "peak_deg_rpm": [
+            13.439185937496072,
+            83.73454022729143
+          ],
+          "tx_to_observed_applied_ms": 23.156690999712737,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": 34.899311235216615,
+                "rise_ms": 186.7438243592713,
+                "overshoot": 4.750483016967774
+              },
+              "simulation": {
+                "delay_ms": -0.9272664525273033,
+                "rise_ms": 208.0903877314815,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": -16.62826360277936,
+                "rise_ms": 734.1158025014279,
+                "overshoot": 0.0
+              },
+              "simulation": {
+                "delay_ms": 30.75258681792567,
+                "rise_ms": 707.5539193484102,
+                "overshoot": 8.608428955078125
+              }
+            }
+          }
+        },
+        {
+          "id": 3,
+          "samples": 50,
+          "rms_deg_rpm": [
+            5.764830314707782,
+            14.204782450049807
+          ],
+          "peak_deg_rpm": [
+            13.135940331991605,
+            29.584395500901245
+          ],
+          "tx_to_observed_applied_ms": 22.799132999807625,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": 41.20624582915505,
+                "rise_ms": 173.62997444933174,
+                "overshoot": 7.797524414062494
+              },
+              "simulation": {
+                "delay_ms": -0.27638710986374604,
+                "rise_ms": 207.51244722207392,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": 95.00803007241193,
+                "rise_ms": 616.3388226998023,
+                "overshoot": 1.2180124511718873
+              },
+              "simulation": {
+                "delay_ms": 64.45014719334874,
+                "rise_ms": 605.846687292404,
+                "overshoot": 11.85992431640625
+              }
+            }
+          }
+        }
+      ],
+      "sim_at_1s_mm_deg": [
+        -133.27733363491603,
+        409.1664835001685,
+        -2.864277768240236
+      ],
+      "sim_counts_at_1s": [
+        -8759.161949985386,
+        2423.377578982171,
+        -1952.474566383165
+      ],
+      "field_counts_at_1s": [
+        -20623.177347278222,
+        5822.108897451544,
+        -6422.112231047009
+      ],
+      "sim_first_rest_median_mm_deg": [
+        -1719.2983581051105,
+        -1558.1955167144035,
+        -63.20434322137047
+      ],
+      "f405_first_rest_median_mm_deg": [
+        -1.6205818618509467,
+        -9.003538994697566,
+        0.06300000000000117
+      ]
+    },
+    {
+      "trial": "cross20",
+      "plan_sha256": "c4d125d4703002478c3b4e36468c1509db92adcc9fea263855f36c29d591770a",
+      "first_second_drive": [
+        {
+          "id": 1,
+          "samples": 49,
+          "rms_deg_rpm": [
+            2.519706810722969,
+            23.10927105524934
+          ],
+          "peak_deg_rpm": [
+            9.55299863280301,
+            49.870058118235875
+          ],
+          "tx_to_observed_applied_ms": 21.86004099985439,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": 20.995311536832055,
+                "rise_ms": 197.08483905798929,
+                "overshoot": 0.0
+              },
+              "simulation": {
+                "delay_ms": 0.011907719017087426,
+                "rise_ms": 209.8554904513888,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": 72.81380607823151,
+                "rise_ms": 618.507931733915,
+                "overshoot": 8.94401049804685
+              },
+              "simulation": {
+                "delay_ms": 45.4717465843425,
+                "rise_ms": 683.4920750107774,
+                "overshoot": 2.130889892578125
+              }
+            }
+          }
+        },
+        {
+          "id": 2,
+          "samples": 50,
+          "rms_deg_rpm": [
+            6.496328246075701,
+            30.157309301906384
+          ],
+          "peak_deg_rpm": [
+            14.413546875000002,
+            81.77476535788044
+          ],
+          "tx_to_observed_applied_ms": 22.492622999834566,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": 27.185955886398272,
+                "rise_ms": 182.1951594841138,
+                "overshoot": 12.646226959228514
+              },
+              "simulation": {
+                "delay_ms": -0.5369046838578084,
+                "rise_ms": 207.94697916666667,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": -58.11178590194317,
+                "rise_ms": 754.0669418909362,
+                "overshoot": 0.0
+              },
+              "simulation": {
+                "delay_ms": 17.80397969774056,
+                "rise_ms": 600.2301739668213,
+                "overshoot": 4.687225341796875
+              }
+            }
+          }
+        },
+        {
+          "id": 3,
+          "samples": 50,
+          "rms_deg_rpm": [
+            2.711742103176213,
+            13.107669216653331
+          ],
+          "peak_deg_rpm": [
+            8.929519238292954,
+            25.699840717384106
+          ],
+          "tx_to_observed_applied_ms": 22.279036999862,
+          "launch": {
+            "steer_deg": {
+              "field": {
+                "delay_ms": 20.87121888190861,
+                "rise_ms": 200.62074860509856,
+                "overshoot": 0.5033967895507772
+              },
+              "simulation": {
+                "delay_ms": 0.1627417159252159,
+                "rise_ms": 207.09175882780994,
+                "overshoot": 0.0
+              }
+            },
+            "wheel_rpm": {
+              "field": {
+                "delay_ms": 61.47183340744849,
+                "rise_ms": 653.7362717674802,
+                "overshoot": 0.0
+              },
+              "simulation": {
+                "delay_ms": 19.298544114763782,
+                "rise_ms": 660.631359232995,
+                "overshoot": 23.5670166015625
+              }
+            }
+          }
+        }
+      ],
+      "sim_at_1s_mm_deg": [
+        -127.1142199453468,
+        407.1377294558378,
+        -3.2395249865409146
+      ],
+      "sim_counts_at_1s": [
+        -8689.999407001449,
+        1891.1963980019193,
+        -1637.0931840017424
+      ],
+      "field_counts_at_1s": [
+        -20701.546717263613,
+        5696.7558337326045,
+        -6419.269852297613
+      ],
+      "sim_first_rest_median_mm_deg": [
+        -1755.50609545556,
+        -1526.0184286889053,
+        -62.77872239926827
+      ],
+      "f405_first_rest_median_mm_deg": [
+        -3.347853976376189,
+        -5.043002454179667,
+        -0.028999999999988018
+      ]
+    }
+  ]
+}

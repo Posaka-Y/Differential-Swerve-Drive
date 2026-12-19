@@ -1,0 +1,460 @@
+#include "central_v3_app.h"
+#include <math.h>
+#include <string.h>
+
+namespace dsd::central {
+using namespace host;
+namespace {
+bool newer(uint32_t n, uint32_t old) { return n!=old && n-old<0x80000000u; }
+constexpr float rad=.01745329252f;
+}
+
+void CentralApp::hello(uint16_t n)
+{
+    Hello h{};
+    h.role=1;
+#ifdef DSD_CAN_RELAY
+    h.build_id=io.build_tag;
+#endif
+    h.central_boot_id=boot;
+    h.control_epoch=op.epoch;
+    emit(HELLO,n,h);
+}
+
+void CentralApp::read_host(uint64_t us)
+{
+    uint8_t bytes[2*MaxFrame];
+    size_t count=io.usb_read(bytes,sizeof bytes);
+    Packet p;
+    for (size_t i=0;i<count;i++) {
+        if (!decoder.push(bytes[i],p) || p.header.flags) continue;
+#ifdef DSD_CAN_RELAY
+        if (p.header.type==CAN_MAINT) {
+            service_host(us,p);
+            continue;
+        }
+        // Never turn an in-flight maintenance session into a controller session.
+        if (service.unit) {
+            service_end();
+            continue;
+        }
+#endif
+        if (p.header.type==HELLO) {
+#ifdef DSD_CAN_RELAY
+            rotation.rebind(op);
+            setup_blocked=false;
+            session_input=false;
+#endif
+            Hello h;
+            ++token;
+            connected=p.read(h) && !h.role && h.constants_hash==DSD_ROBOT_CONSTANTS_HASH &&
+                      core.bind_source(token,token);
+            if (connected) hello(p.header.seq);
+        } else if (connected) {
+#ifdef DSD_CAN_RELAY
+            if (p.header.type==ROTATION_SETUP) {
+                RotationSetup setup{};
+                if (session_input || setup_blocked || rotation.selected() || !p.read(setup) ||
+                    !io.maintenance_ok || !io.maintenance_ok() || !odom_link_ok(us) ||
+                    can1_rx_loss_events || drive_link.rx_loss_events ||
+                    !rotation.select(setup,us,boot,op,peers.diag,in)) {
+                    setup_blocked=true;
+                    if (op.motor_power_enable || op.prepare_requested) failed=true;
+                } else {
+                    motion_seen=true;
+                    emit(ROTATION_STATUS,++seq,rotation.status);
+                }
+                continue;
+            }
+            if (setup_blocked && p.header.type!=TIME_SYNC) {
+                ModeReq req{};
+                if (p.header.type!=MODE_REQ || !p.read(req) || req.action!=STOP) continue;
+            }
+            if (rotation.selected() && !rotation.accept(p,us)) continue;
+            if (p.header.type!=TIME_SYNC && p.header.type!=LED_THEME) motion_seen=session_input=true;
+#endif
+            Frame reply;
+            if (core.ingest(p,us,us,reply) && reply.size) io.usb_write(reply.bytes,reply.size);
+        }
+    }
+#ifdef DSD_CAN_RELAY
+    service_poll(us); // a queued CLOSE or unexpected command cancels unsent fragments first
+#endif
+}
+
+void CentralApp::can3_rx(uint64_t us, uint16_t id, const void *data, uint8_t len)
+{
+#ifdef DSD_CAN_RELAY
+    if (service.unit) { service_rx(us,true,id,data,len); return; }
+    if (id>UPD1_DRIVE_HELLO && id<=UPD1_DRIVE_HELLO+3) {
+        drive_identity(us,id,data,len);
+        return;
+    }
+#endif
+    if (id>V2_STATE && id<=V2_STATE+3 && len==sizeof(drive_v2_state_t)) {
+        const unsigned i=id-V2_STATE-1;
+        auto &n=nodes[i];
+        drive_v2_state_t s;
+        memcpy(&s,data,len);
+        if (!s.node_boot || (s.node_boot==n.state.node_boot && !newer(s.sequence,n.state.sequence))) return;
+        if (n.state.node_boot==s.node_boot)
+            drive_link.sequence_gaps[i]+=s.sequence-n.state.sequence-1;
+        if (n.expected_boot && s.node_boot!=n.expected_boot) failed=true;
+        if (running && s.epoch==op.epoch && s.central_boot==boot && (s.validity&32)) {
+            if (newer(s.applied_sequence,command)) failed=true;
+            else if (s.applied_sequence==command) n.pending_since=0;
+            else if (newer(s.applied_sequence,n.state.applied_sequence)) {
+                // Outstanding lease starts at first unconfirmed COMMIT, never at status RX.
+                uint32_t lag=command-s.applied_sequence;
+                if (lag>10) failed=true;
+                else n.pending_since=last_tick-(lag-1)*5000;
+            }
+        }
+        n.state=s;
+        n.at=us;
+    } else if (id>V2_READY && id<=V2_READY+3 && len==sizeof(drive_v2_ready_t) && op.prepare_requested) {
+        auto &n=nodes[id-V2_READY-1];
+        drive_v2_ready_t r;
+        memcpy(&r,data,len);
+        auto &s=r.session;
+        if (s.central_boot==boot && s.epoch==op.epoch && s.request==request &&
+            s.node_boot==n.expected_boot && s.flags==1) n.ready=true;
+    }
+}
+
+void CentralApp::record_odom_fault(uint64_t us, uint8_t cause, uint8_t quality)
+{
+    if (first_odom_fault.cause) return;
+    auto age=[us](uint64_t at){return at && us-at<UINT32_MAX ? uint32_t(us-at) : UINT32_MAX;};
+    first_odom_fault={us,us-last_wheels,age(yaw_at),age(imu_at),cause,yaw_seq,wheel_seq,flags,quality};
+}
+
+void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len)
+{
+    if ((id==0x686 || id==0x696 || id==0x6a6) && len==8) {  // STATUS / CHALLENGE / IDENT
+        led.link.receive(uint32_t(us/1000),id,d);
+        return;
+    }
+#ifdef DSD_CAN_RELAY
+    if (service.unit) { service_rx(us,false,id,d,len); return; }
+    if (id==UPD1_ODOM_BOOT || id==UPD1_ODOM_IDENT) {
+        odom_identity(us,id,d,len);
+        return;
+    }
+#endif
+    can1_payload_t p;
+    if (!can1_decode(id,d,len,&p)) return;
+    switch (id) {
+    case CAN1_ODOM_TX_DIAG: {
+        const auto &v=p.tx_diag;
+#ifdef DSD_CAN_RELAY
+        if (odom_identity_ok(us)) {
+            peers.odom_link_at=us;
+            if (v.drops) odom_loss_boot=peers.diag.boots[3];
+        }
+#endif
+        if (connected) emit(ODOM_LINK_DIAG,++seq,OdomLinkDiag{
+            us,v.arbitration_lost,v.tx_errors,v.retries,v.drops,can1_rx_loss_events});
+        break;
+    }
+#ifdef DSD_CAN_RELAY
+    case CAN1_ODOM_TX_FAULT: {
+        if (!odom_identity_ok(us)) break;
+        const auto &v=p.tx_fault;
+        odom_loss_boot=peers.diag.boots[3];
+        if (first_tx_fault.odom_boot!=odom_loss_boot) {
+            first_tx_fault={us,odom_loss_boot,v.age_us,v.sequence,v.detail,v.tsr,v.esr,v.tec,v.rec};
+        }
+        break;
+    }
+#endif
+    case CAN1_UPPER_STATE: {
+        in.upper={true,p.state.z_01mm,p.state.r_01mm,p.state.theta_01deg,p.state.state_guard};
+        upper_at=us;
+        Frame f;
+        if (connected && core.emit_upper_state(++seq,us,p.state,f)) io.usb_write(f.bytes,f.size);
+        break;
+    }
+    case CAN1_ODOM_XY:
+        xy_at=(p.xy.x_01mm==INT32_MIN || p.xy.y_01mm==INT32_MIN) ? 0 : us;
+        break;
+    case CAN1_ODOM_YAW:
+        yaw_seq=p.yaw.seq;
+        flags=xy_at>last_wheels && us-xy_at<10000 && p.yaw.yaw_mdeg!=INT32_MIN ? p.yaw.flags : 0;
+        yaw_at=us;
+        break;
+    case CAN1_IMU_COMPACT:
+        if (flags&CAN1_STATIONARY) {
+            rest[0]=p.imu.ax_mm_s2*.001f;
+            rest[1]=p.imu.ay_mm_s2*.001f;
+        }
+        sample.accel[0]=p.imu.ax_mm_s2*.001f-rest[0];
+        sample.accel[1]=p.imu.ay_mm_s2*.001f-rest[1];
+        sample.gz=p.imu.gz_001dps*(rad*.01f);
+        imu_at=(p.imu.ax_mm_s2==INT16_MIN || p.imu.ay_mm_s2==INT16_MIN ||
+                p.imu.gz_001dps==INT16_MIN) ? 0 : us;
+        break;
+    case CAN1_ODOM_WHEELS: {
+        if (last_wheels && (p.wheels.seq==wheel_seq || uint8_t(p.wheels.seq-wheel_seq)>=128)) break;
+        wheel_seq=p.wheels.seq;
+        constexpr unsigned good=CAN1_VALID|CAN1_BIAS_OK;
+        sample.odom_valid=yaw_at>last_wheels && us-yaw_at<15000 && wheel_seq==yaw_seq &&
+                          (flags&p.wheels.quality&good)==good && p.wheels.j4_vel_mm_s!=INT16_MIN &&
+                          p.wheels.j5_vel_mm_s!=INT16_MIN && p.wheels.j6_vel_mm_s!=INT16_MIN;
+        // Never re-use a previous 100 Hz group's IMU after a lost frame.
+        sample.imu_valid=imu_at>last_wheels && us-imu_at<15000;
+        if (!last_wheels && !(sample.odom_valid && sample.imu_valid)) break; // cold bias
+        sample.time_us=us;
+        sample.j4=p.wheels.j4_vel_mm_s*.001f;
+        sample.j5=p.wheels.j5_vel_mm_s*.001f;
+        sample.j6=p.wheels.j6_vel_mm_s*.001f;
+        sample.fk={};
+        sample.fk_valid=true;
+        const auto config=default_coordinator_config();
+        for (int i=0;i<3;i++) {
+            const auto &m=config.modules[i];
+            const auto &s=nodes[i].state;
+            sample.fk_valid &= us-nodes[i].at<30000 && (s.validity&5)==5;
+            float v=s.wheel_rpm_milli*.001f*m.wheel_radius_m*6*rad;
+            float angle=s.steer_mdeg*.001f*rad;
+            float x=v*cosf(angle), y=v*sinf(angle);
+            sample.fk.vx_mps+=x/3;
+            sample.fk.vy_mps+=y/3;
+            sample.fk.omega_rad_per_s+=(m.x_m*y-m.y_m*x)/(3*kProjectModuleRadiusM*kProjectModuleRadiusM);
+        }
+        const auto &f=fusion.step(sample);
+        if (f.degraded_flags&ESTIMATOR_FATAL) {
+            const uint8_t cause=(!sample.odom_valid ? 1:0) | (!sample.imu_valid ? 2:0) |
+                (last_wheels && us-last_wheels>30000 ? 4:0);
+            record_odom_fault(us,cause ? cause:8,p.wheels.quality);
+        }
+        last_wheels=us;
+        in.pose=f.pose;
+        in.twist=f.twist;
+        in.degraded_flags=f.degraded_flags;
+        ImuOdomRaw raw{};
+        raw.time_us=us;
+        raw.wheel_mps[0]=sample.j4; raw.wheel_mps[1]=sample.j5; raw.wheel_mps[2]=sample.j6;
+        memcpy(raw.accel,sample.accel,sizeof raw.accel);
+        raw.accel[0]+=rest[0]; raw.accel[1]+=rest[1];
+        raw.gyro[2]=sample.gz;
+        memcpy(raw.residual,f.residuals,sizeof raw.residual);
+        raw.quality=p.wheels.quality;
+        if (connected) emit(IMU_ODOM_RAW,++seq,raw);
+        break;
+    }
+    }
+}
+
+void CentralApp::inputs(uint64_t us)
+{
+    auto &s=in.safety;
+    s.stop_requested=false;
+    s.configuration_ok=connected && boot;
+    s.estop_ok=!estop;
+    s.other_fault=failed || (last_tick && us-last_tick>10000);
+    last_tick=us;
+    if (us-upper_at>100000) in.upper.valid=false;  // UPPER_STATE is sent every 20 ms
+    if (io.clock_ok && !io.clock_ok()) in.degraded_flags|=CLOCK_DEGRADED;
+    else in.degraded_flags&=uint16_t(~CLOCK_DEGRADED);
+    if (last_wheels && us-last_wheels>30000) {
+        record_odom_fault(us,4,0);
+        in.degraded_flags|=ESTIMATOR_FATAL;
+    }
+    s.odometry_ok=last_wheels && !(in.degraded_flags&ESTIMATOR_FATAL);
+    s.drives_ok=s.motors_ready=true;
+    bool ready=op.prepare_requested, quiet=op.state==OperationState::Stopping;
+    for (int i=0;i<3;i++) {
+        auto &n=nodes[i];
+        const auto &d=n.state;
+        bool valid=d.node_boot && us-n.at<30000 && (d.flags&V2_CAL) && (d.flags&V2_AMT) &&
+                   (d.validity&1) && d.steer_mdeg!=INT32_MIN;
+        bool motors=(d.flags&V2_MOTORS)==V2_MOTORS && (d.validity&30)==30 &&
+                    d.wheel_rpm_milli!=INT32_MIN && d.steer_rate_mdeg_s!=INT32_MIN;
+#ifdef DSD_CAN_RELAY
+        if (rotation.selected()) {
+            if (!op.motor_power_enable && !op.prepare_requested &&
+                rotation.status.phase==host::AwaitStart)
+                valid &= !(d.flags&(V2_MOTORS|V2_OUTPUT|V2_MISSING|V2_STOPPED)) && !d.errors;
+            if (!rotation.allow_output() && (d.flags&V2_OUTPUT)) valid=false;
+            if (op.output_permitted && motors && !rotation.allow_output())
+                valid &= fabsf(float(d.steer_rate_mdeg_s))<6000;
+        }
+#endif
+        if (op.motor_power_enable) {
+            valid &= d.central_boot==boot && d.epoch==op.epoch && !d.errors && !(d.flags&V2_STOPPED);
+            if (running) {
+                if (command>1) valid &= (d.flags&V2_OUTPUT) && (d.validity&32);
+                if (n.pending_since && us-n.pending_since>=DSD_SAFETY_LIMITS_COMMIT_LEASE_MS*1000u)
+                    valid=false;
+            }
+        }
+        in.wheels[i]={d.steer_mdeg*.001f,motors ? d.wheel_rpm_milli*.001f : 0,valid};
+        s.drives_ok &= valid;
+        s.motors_ready &= motors;
+        ready &= n.ready && d.central_boot==boot && d.epoch==op.epoch && !d.errors;
+        float quiet_rpm=12;
+#ifdef DSD_CAN_RELAY
+        if (rotation.selected()) quiet_rpm=3;
+#endif
+        quiet &= motors && us-n.at<10000 && fabsf(in.wheels[i].wheel_rpm)<=quiet_rpm &&
+                 fabsf(float(d.steer_rate_mdeg_s))<6000;
+    }
+    s.prepared_epoch=ready ? op.epoch : 0;
+#ifdef DSD_CAN_RELAY
+    peers.diag.time_us=us;
+    peers.diag.matched=peer_mask(us);
+    s.drives_ok &= (peers.diag.matched&7)==7;
+    s.odometry_ok &= (peers.diag.matched&8)!=0 && odom_link_ok(us);
+    if (rotation.selected()) {
+        in.upper.valid=false;
+        s.other_fault |= can1_rx_loss_events!=0 || drive_link.rx_loss_events!=0;
+        rotation.check(us,op,peers.diag,in);
+    }
+#endif
+    still=quiet ? still+5 : 0;
+    s.stop_confirmed=still>=100;
+}
+
+bool CentralApp::drive(uint64_t us, const RtOutput &rt)
+{
+    bool permit=op.output_permitted;
+#ifdef DSD_CAN_RELAY
+    permit &= rotation.allow_output();
+#endif
+    if (op.start_accepted) {
+        ++request;
+        command=0;
+        for (auto &n:nodes) {
+            n.expected_boot=n.state.node_boot;
+            n.ready=false;
+            n.pending_since=0;
+        }
+        hello(++seq);
+    }
+    if (permit) {
+        ++command;
+        for (int i=0;i<3;i++) {
+#ifdef DSD_CAN_RELAY
+            const auto &m=rotation.selected() ? rotation.target(i) : rt.allocation.modules[i];
+#else
+            const auto &m=rt.allocation.modules[i];
+#endif
+            drive_v2_trajectory_t t{boot,op.epoch,command,5000,0,0,0,0,0,0};
+            auto milli=[](float v)->int32_t {
+                return fabsf(v)<2147483.f ? lroundf(v*1000) : INT32_MIN;
+            };
+            t.steer_mdeg=milli(m.steer_unwrapped_deg);
+            t.steer_rate_mdeg_s=milli(m.steer_rate_deg_per_s);
+            t.steer_accel_mdeg_s2=milli(rt.steer_accel_dps2[i]);
+            t.wheel_rpm_milli=milli(m.wheel_rpm);
+            t.wheel_accel_rpm_milli_s=milli(m.wheel_accel_rpm_per_s);
+            if (t.steer_mdeg==INT32_MIN || t.steer_rate_mdeg_s==INT32_MIN ||
+                t.steer_accel_mdeg_s2==INT32_MIN || t.wheel_rpm_milli==INT32_MIN ||
+                t.wheel_accel_rpm_milli_s==INT32_MIN || !io.can3(V2_TRAJECTORY+1+i,&t,sizeof t))
+                return false;
+        }
+        drive_v2_commit_t c{boot,op.epoch,command,uint32_t(us)};
+        if (!io.can3(V2_COMMIT,&c,sizeof c)) return false;
+        for (auto &n:nodes) if (!n.pending_since) n.pending_since=us;
+        if (running) return true;
+    }
+    for (int i=0;i<3;i++) {
+        auto &n=nodes[i];
+        if (!n.expected_boot || (op.prepare_requested && n.ready)) continue;
+        drive_v2_request_t q{boot,op.epoch,n.expected_boot,request,uint32_t(permit)};
+        if (op.prepare_requested || permit || !op.motor_power_enable) {
+            uint16_t id=(op.prepare_requested ? V2_PREPARE : V2_PERMISSION)+i+1;
+            if (!io.can3(id,&q,sizeof q)) return false;
+            if (!op.prepare_requested && !op.motor_power_enable) n.expected_boot=0;
+        }
+    }
+    running=permit;
+    return true;
+}
+
+bool CentralApp::upper(const can1_upper_goal_t &goal)
+{
+    can1_payload_t p{};
+    p.goal=goal;
+    uint8_t data[8];
+    if (!can1_encode(CAN1_UPPER_GOAL,&p,data) || !io.can1(CAN1_UPPER_GOAL,data)) return false;
+    sent_upper=goal;
+    return true;
+}
+
+void CentralApp::poll_estop()
+{
+    if (!io.estop_ok()) {
+        io.coil(false);
+        estop=true;
+    }
+}
+
+const RtOutput &CentralApp::tick(uint64_t us)
+{
+    poll_estop();
+    read_host(us);
+    inputs(us);
+    const bool powered=op.motor_power_enable;
+    const auto &rt=core.step(us,in);
+    op=rt.op;
+#ifdef DSD_CAN_RELAY
+    if (rotation.selected()) rotation.apply(us,op,in);
+#endif
+    io.coil(op.motor_power_enable && !estop);
+    if (estop || !drive(us,rt)) {
+        io.coil(false);
+        uint8_t stop[8]{};
+        io.can3(V2_ESTOP,stop,sizeof stop);
+        upper({0,0,0,0,CAN1_ESTOP});
+        if (!estop) {
+            in.safety.other_fault=true;
+            op=core.step(us,in).op;
+        }
+        failed=false;
+        running=false;
+        for (auto &n:nodes) n.expected_boot=0;
+    } else {
+        failed=false;
+        // Send at once on any change (mode switch), else every 20 ms. Drive stays blocked in the
+        // core until a non-motion frame carrying the current hold sequence was accepted by CAN1.
+        const bool changed=memcmp(&rt.upper,&sent_upper,sizeof sent_upper)!=0;
+        if ((changed || !(ticks%4) || (powered && !op.motor_power_enable)) && upper(rt.upper) &&
+            !rt.upper_motion) in.upper_hold_ack=rt.upper_hold_seq;
+    }
+    const uint32_t ms=uint32_t(us/1000);
+    led.update(rt,in.safety.estop_ok,connected && core.led_theme(us));
+#ifdef DSD_CAN_RELAY
+    led.link.updating=service.writing;
+#endif
+    LedSafetyLink::Frame f;
+    if (led.link.next(ms,f) && io.can1(f.id,f.data)) led.link.sent(ms,f);
+    estop=false;
+    if (connected && !(ticks%2)) emit(STATE_FAST,++seq,rt.state);
+    if (connected && !(ticks%4)) {
+        DriveState d{};
+        d.time_us=us;
+        for (int i=0;i<3;i++) {
+            d.steer_deg[i]=in.wheels[i].steer_unwrapped_deg;
+            d.wheel_rpm[i]=in.wheels[i].wheel_rpm;
+            d.state[i]=nodes[i].state.flags;
+            d.reason[i]=nodes[i].state.errors!=0;
+        }
+        emit(DRIVE_STATE,++seq,d);
+    }
+    if (connected && !(ticks%20)) emit(LED_DIAG,++seq,led.diagnostics(us));
+    if (connected && first_odom_fault.cause && ticks%200==3)
+        emit(ODOM_FAULT,++seq,first_odom_fault);
+#ifdef DSD_CAN_RELAY
+    if (connected && !service.unit && first_tx_fault.odom_boot &&
+        first_tx_fault.odom_boot==peers.diag.boots[3] && ticks%50==4)
+        emit(ODOM_TX_FAULT,++seq,first_tx_fault);
+    if (connected && !service.unit && ticks%20==1) emit(PEER_DIAG,++seq,peers.diag);
+    if (connected && !service.unit && ticks%20==1) emit(DRIVE_LINK_DIAG,++seq,drive_link);
+    if (connected && rotation.selected() && ticks%4==2) emit(ROTATION_STATUS,++seq,rotation.status);
+#endif
+    ++ticks;
+    return rt;
+}
+}

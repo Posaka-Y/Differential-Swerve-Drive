@@ -1,0 +1,201 @@
+// SIL only. All joint inputs/outputs use field_lab order and physical signs.
+#include "control/central_rt_core.h"
+#include "drive_v3_app.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <new>
+
+namespace {
+using namespace dsd::central;
+namespace host = dsd::host;
+constexpr float front[] = {-60, 60, 0}, sign[] = {1, -1, -1};
+constexpr uint64_t boot = 1, preroll = 30000;
+static_assert(sizeof(drive_v2_trajectory_t) == 48 && sizeof(drive_v2_commit_t) == 24);
+
+CoordinatorConfig geometry(const float *angles) {
+    auto cfg = default_coordinator_config();
+    for (int i = 0; i < 3; ++i) {
+        float r = angles[i] * (3.14159265f / 180);
+        cfg.modules[i].x_m = kProjectModuleRadiusM * std::cos(r);
+        cfg.modules[i].y_m = kProjectModuleRadiusM * std::sin(r);
+    }
+    return cfg;
+}
+
+struct Sim {
+    CentralRtCore core;
+    RtInputs in{};
+    drive_app_t drive[3]{};
+    float ff, cap;
+    uint64_t epoch = 0;
+    uint32_t sequence = 0, packet = 0;
+    bool sampled = false;
+    Sim(const float *angles, CentralFbConfig fb, float gain, float limit)
+        : core(boot, fb, geometry(angles)), ff(gain), cap(limit) {}
+
+    bool send(uint64_t now, host::Type type, const void *payload, size_t size) {
+        host::Frame frame, reply;
+        host::Decoder decoder;
+        host::Packet p;
+        if (!host::encode(type, ++packet, payload, size, frame)) return false;
+        for (size_t i = 0; i < frame.size; ++i)
+            if (decoder.push(frame.bytes[i], p)) return core.ingest(p, now, now, reply);
+        return false;
+    }
+
+    bool pad(uint64_t now) {
+        host::TeleopInput input{packet+1, 0, host::Connected | host::Neutral | host::R1, 0, 0, 0};
+        return send(now, host::TELEOP_INPUT, &input, sizeof input);
+    }
+
+    bool mode(uint64_t now, host::Action action) {
+        host::ModeReq req{action, packet+1};
+        return send(now, host::MODE_REQ, &req, sizeof req);
+    }
+
+    bool commit(uint64_t now, const RtOutput &out) {
+        const uint32_t ms = now / 1000;
+        drive_v2_commit_t c{boot, epoch, ++sequence, uint32_t(now)};
+        float peak = cap;
+        for (const auto &m : out.allocation.modules) {
+            peak = std::max(peak, std::abs(m.wheel_rpm));
+            peak = std::max(peak, std::abs(m.wheel_rpm + .005f*m.wheel_accel_rpm_per_s));
+        }
+        const auto milli = [](float v) { return int32_t(std::lround(v*1000)); };
+        for (int i = 0; i < 3; ++i) {
+            const auto &m = out.allocation.modules[i];
+            const float k = sign[i] * (cap/peak);
+            drive_v2_trajectory_t t{boot, epoch, sequence, 5000,
+                milli(m.steer_unwrapped_deg + front[i]), milli(m.steer_rate_deg_per_s),
+                milli(out.steer_accel_dps2[i]), milli(k*m.wheel_rpm),
+                milli(k*m.wheel_accel_rpm_per_s), 0};
+            drive_rx(&drive[i], ms, V2_TRAJECTORY+i+1, &t, sizeof t);
+            if (!drive[i].pending)
+                std::fprintf(stderr, "V3 rejected module %d at %u ms: steer %d, rate %d, accel %d, "
+                             "rpm %d, accel %d (milli units)\n", i+1, ms, t.steer_mdeg,
+                             t.steer_rate_mdeg_s, t.steer_accel_mdeg_s2, t.wheel_rpm_milli,
+                             t.wheel_accel_rpm_milli_s);
+        }
+        for (auto &d : drive) {
+            drive_rx(&d, ms, V2_COMMIT, &c, sizeof c);
+            if (!d.committed || d.active.sequence != sequence) return false;
+        }
+        return true;
+    }
+};
+} // namespace
+
+extern "C" {
+void *v3_sim_create(const float angles[3], float xy, float yaw, float v, float w, float ff, float cap) {
+    if (!angles || !(cap > 0 && cap <= 1400)) return nullptr;
+    for (float x : {xy, yaw, v, w, ff, angles[0], angles[1], angles[2]})
+        if (!std::isfinite(x)) return nullptr;
+    return new (std::nothrow) Sim(angles, {xy, yaw, v, w}, ff, cap);
+}
+
+void v3_sim_destroy(void *ctx) { delete static_cast<Sim *>(ctx); }
+
+int v3_sim_arm_and_seed(void *ctx, uint64_t now, const float steer[3]) {
+    auto &s = *static_cast<Sim *>(ctx);
+    if (!s.core.bind_source(2, 1)) return 0;
+    auto &safety = s.in.safety;
+    safety.estop_ok = safety.configuration_ok = safety.drives_ok = safety.odometry_ok = true;
+    for (int i = 0; i < 3; ++i) s.in.wheels[i] = {steer[i]-front[i], 0, true};
+    if (!s.pad(now) || s.core.step(now, s.in).op.state != OperationState::Off) return 0;
+    now += 5000;
+    if (!s.mode(now, host::ARM)) return 0;
+    const auto &op = s.core.step(now, s.in).op;
+    if (!op.prepare_requested) return 0;
+    s.epoch = op.epoch;
+    drive_io_t io{nullptr, [](void *, uint16_t, const void *, uint8_t) { return true; },
+                  [](void *, int16_t, int16_t) { return true; }};
+    for (int i = 0; i < 3; ++i) {
+        auto &d = s.drive[i];
+        drive_init(&d, io, i+1, i+10);
+        drive_v2_request_t q{boot, s.epoch, d.session.node_boot, 1, 0};
+        drive_rx(&d, now/1000, V2_PREPARE+d.id, &q, sizeof q);
+        if (!d.prepared) return 0;
+    }
+    safety.prepared_epoch = s.epoch;
+    if (s.core.step(now+5000, s.in).op.state != OperationState::Starting) return 0;
+    safety.motors_ready = true;
+    s.core.step(now+10000, s.in);
+    now += 15000;
+    if (!s.pad(now)) return 0;
+    const auto &ready = s.core.step(now, s.in);
+    if (ready.op.state != OperationState::Ready || !s.commit(now, ready)) return 0;
+    for (auto &d : s.drive) {
+        drive_sample_t m{steer[d.id-1], 0, 0, true, true, true, {}};
+        drive_tick(&d, now/1000, m);
+        auto q = d.session;
+        q.flags = 1;
+        drive_rx(&d, now/1000, V2_PERMISSION+d.id, &q, sizeof q);
+        drive_tick(&d, now/1000+1, m);
+        if (!d.permitted) return 0;
+    }
+    // A stationary chunk covers startup until the first scheduled USB packet takes over.
+    now += 5000;
+    host::TrajectoryChunk hold{1, s.epoch, now, 1, {}};
+    hold.segments[0].duration_us = 60000;
+    if (!s.send(now, host::TRAJECTORY_CHUNK, &hold, hold.size()) || !s.mode(now, host::RUN_TRAJ))
+        return 0;
+    const auto &run = s.core.step(now, s.in);
+    if (run.op.state != OperationState::Running || !s.commit(now, run)) return 0;
+    for (auto &d : s.drive)
+        drive_tick(&d, now/1000, {steer[d.id-1], 0, 0, true, true, true, {}});
+    return 1;
+}
+
+// Per segment: duration in us, then x/vx/ax/jx, y/vy/ay/jy, yaw/omega/alpha in SI.
+int v3_sim_push_chunk(void *ctx, uint64_t rx, uint32_t seq, uint64_t t0, const float *data, int n) {
+    auto &s = *static_cast<Sim *>(ctx);
+    if (!data || n < 1 || n > 3 || !seq) return 0;
+    host::TrajectoryChunk c{seq+1, s.epoch, t0+preroll, uint8_t(n), {}};
+    for (int i = 0; i < n; ++i, data += 12) {
+        if (!(data[0] >= 1 && data[0] <= 150000)) return 0;
+        c.segments[i] = {uint32_t(data[0]), data[1], data[2], data[3], data[4], data[5],
+                         data[6], data[7], data[8], data[9], data[10], data[11]};
+    }
+    return s.send(rx+preroll, host::TRAJECTORY_CHUNK, &c, c.size());
+}
+
+// Optional held CAN feedback for the central IK only. Rotor control always sees the live sample.
+void v3_sim_wheel_sample(void *ctx, const float steer[3], const float wheel[3]) {
+    auto &s = *static_cast<Sim *>(ctx);
+    for (int i = 0; i < 3; ++i) s.in.wheels[i] = {steer[i]-front[i], sign[i]*wheel[i], true};
+    s.sampled = true;
+}
+
+int v3_sim_step_1ms(void *ctx, uint64_t now, float x, float y, float yaw, float vx, float vy, float w,
+                    const float steer[3], const float a[3], const float b[3], int16_t currents[6], float cmd[3]) {
+    auto &s = *static_cast<Sim *>(ctx);
+    now += preroll;
+    if (now % 5000 == 0) {
+        s.in.pose = {x, y, yaw};
+        s.in.twist = {vx, vy, w};
+        if (!s.sampled) {
+            for (int i = 0; i < 3; ++i)
+                s.in.wheels[i] = {steer[i]-front[i], sign[i]*(a[i]-b[i])*DSD_DRIVE_DRIVE_RATIO/38, true};
+        }
+        if (!s.pad(now)) return 0;
+        const auto &out = s.core.step(now, s.in);
+        if (out.op.state != OperationState::Running || !s.commit(now, out)) return 0;
+    }
+    for (auto &d : s.drive) {
+        int i = d.id-1;
+        d.drive_accel_ff_gain = 2.0f * s.ff;
+        drive_tick(&d, now/1000, {steer[i], int16_t(std::lround(a[i])), int16_t(std::lround(b[i])),
+                                  true, true, true, {}});
+        if (!d.permitted) {
+            std::fprintf(stderr, "V3 inhibit module %d at %u ms: errors %u, steer %.2f, target %.2f\n",
+                         d.id, d.last_ms, d.errors, steer[i], d.active.steer_mdeg*.001f);
+            return 0;
+        }
+        currents[2*i] = d.output.motor1_current;
+        currents[2*i+1] = d.output.motor2_current;
+        cmd[i] = d.active.wheel_rpm_milli*.001f;
+    }
+    return 1;
+}
+}

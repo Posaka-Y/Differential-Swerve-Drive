@@ -1,0 +1,90 @@
+--- field_lab.py
++++ fixed_lab.py
+@@ -25 +24,0 @@
+-from ground_physx_replay import ChassisOnly
+@@ -194,0 +194,59 @@
++def configure_stowed(robot, q, body):
++    """Use the CAD link frames as fixed joints. Retain all four inertial bodies and no payload."""
++    from pxr import Gf, UsdGeom, UsdPhysics
++    from scipy.spatial.transform import Rotation
++    from upper_motion import JOINT_NAMES, LINKS, link_paths
++
++    if not body.check_limits(q) or body.gap(q)[0] < 0.005:
++        raise ValueError("invalid CAD stow pose")
++    stage = robot.GetStage()
++    links = link_paths(robot.GetPath())
++    mass = 0.0
++    for i, (name, local) in enumerate(zip((*JOINT_NAMES, "gripper_link"), body.local(q)[1:], strict=True)):
++        old = UsdPhysics.Joint.Get(stage, robot.GetPath().AppendPath("Physics/" + name))
++        parent, child = links[LINKS[i]], links[LINKS[i + 1]]
++        if old.GetBody0Rel().GetTargets() != [parent] or old.GetBody1Rel().GetTargets() != [child]:
++            raise ValueError("unexpected upper CAD hierarchy")
++        old.GetPrim().SetActive(False)
++        prim = stage.GetPrimAtPath(child)
++        mass += UsdPhysics.MassAPI(prim).GetMassAttr().Get()
++        ops = {op.GetOpType(): op for op in UsdGeom.Xformable(prim).GetOrderedXformOps()}
++        x, y, z, w = map(float, Rotation.from_matrix(local[:3, :3]).as_quat())
++        rot = Gf.Quatf(w, x, y, z)
++        offset = local[:3, 3].tolist()
++        ops[UsdGeom.XformOp.TypeTranslate].Set(Gf.Vec3d(*offset))
++        ops[UsdGeom.XformOp.TypeOrient].Set(rot)
++        joint = UsdPhysics.FixedJoint.Define(stage, robot.GetPath().AppendPath("Physics/stowed_" + name))
++        joint.CreateBody0Rel().SetTargets([parent])
++        joint.CreateBody1Rel().SetTargets([child])
++        joint.CreateLocalPos0Attr().Set(Gf.Vec3f(*offset))
++        joint.CreateLocalRot0Attr().Set(rot)
++        joint.CreateLocalPos1Attr().Set(Gf.Vec3f(0))
++        joint.CreateLocalRot1Attr().Set(Gf.Quatf(1))
++    if not math.isclose(mass, 6.402373, abs_tol=1e-5):
++        raise ValueError("unexpected upper mass")
++
++
++def check_stowed(art, poses, body):
++    """Independently check the live link transforms against the URDF relative to chassis link 139."""
++    from scipy.spatial.transform import Rotation
++    from upper_motion import LINKS, USD_LINKS
++
++    link_ids = [art.shared_metatype.link_names.index(n) for n in USD_LINKS]
++    state = art.get_link_transforms().cpu().numpy()[:, link_ids]
++    worst_position = worst_angle = 0.0
++    for live, q in zip(state, poses, strict=True):
++        mats = np.tile(np.eye(4), (len(LINKS), 1, 1))
++        mats[:, :3, 3] = live[:, :3]
++        mats[:, :3, :3] = Rotation.from_quat(live[:, 3:]).as_matrix()
++        world = body.world(q)
++        for link, observed in zip(LINKS[1:], mats[1:], strict=True):
++            rel = np.linalg.inv(mats[0]) @ observed
++            delta = np.linalg.inv(world[link]) @ world[LINKS[0]] @ rel
++            worst_position = max(worst_position, 1000 * np.linalg.norm(delta[:3, 3]))
++            worst_angle = max(worst_angle, math.degrees(Rotation.from_matrix(delta[:3, :3]).magnitude()))
++    if worst_position > 0.1 or worst_angle > 0.02:
++        raise ValueError(f"upper pose not fixed, mm/deg: {worst_position}, {worst_angle}")
++    return [float(worst_position), float(worst_angle)]
++
++
+@@ -206 +264 @@
+-    if rig not in ("stock", "chassis", "rollers", "loaded_rollers") or not 1 <= count <= 48:
++    if rig != "stowed_rollers" or not 1 <= count <= 48:
+@@ -208 +266,10 @@
+-    omniwheel = rig in ("rollers", "loaded_rollers")
++    from upper_motion import UpperBody, DEFAULT_URDF
++    from drive import HERE
++
++    omniwheel = True
++    profile = json.loads((HERE / "upper_limits_2026-11-28.json").read_text())
++    body = UpperBody(DEFAULT_URDF, {"limit_profile": profile})
++    poses = np.array([l["fixed_upper_deg_mm"] for l in lanes], dtype=float)
++    if poses.shape != (count, 4) or not np.isfinite(poses).all():
++        raise ValueError("missing fixed upper body pose")
++    poses *= np.array([math.pi / 180, 0.001, 0.001, 0.001])
+@@ -227,2 +294 @@
+-        if rig in ("chassis", "rollers"):
+-            ChassisOnly().configure(robot)
++        configure_stowed(robot, poses[i], body)
+@@ -261 +327 @@
+-    if ("z_link" in dofs) != (rig in ("stock", "loaded_rollers")):
++    if any(n in dofs for n in ("link", "z_link", "r_link", "gripper_link")):
+@@ -313,0 +380 @@
++    info["fixed_upper_max_mm_deg"] = check_stowed(art, poses[order], body)
+@@ -378,0 +446 @@
++        info["fixed_upper_final_mm_deg"] = check_stowed(art, poses[order], body)
