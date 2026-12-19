@@ -8,7 +8,7 @@
   "release_id": "central-v3-dev4-20261220",
   "firmware_version": "3.0.0-dev.4",
   "purpose": "commissioning",
-  "state": "deployed 2026-12-20 JST USB DFU boot 24, full readback and peer identities verified, ground calibration pending",
+  "state": "deployed boot 24, ground polarity verified with ID1 flip; 30 rpm straight test, return incomplete",
   "source_commit": "c5be25e947099c5a959b587854b8455b653b4269",
   "created_utc": "2026-12-19T18:12:29.974786+00:00",
   "build_id": "7ac79c662d12bd980e331095617d666dbbd86d036b8abcd46d8d4c2fd8d0bf38",
@@ -23,7 +23,7 @@
   "validation": {
     "previous_tag": "13e00560",
     "hardware_write": true,
-    "motion_test": false,
+    "motion_test": true,
     "application_crc32": "ee59ab4a",
     "arm_simulated_polarity_cases": 8,
     "motor_power": false,
@@ -31,6 +31,9 @@
     "boot": 24,
     "full_flash_readback_bytes": 524288,
     "untouched_remainder_verified": true,
-    "reidentified": true
+    "reidentified": true,
+    "ground_polarity_trial": "dev-wjlq9__k",
+    "straight_trial": "dev-nt2_fui4",
+    "return_complete": false
   }
 }

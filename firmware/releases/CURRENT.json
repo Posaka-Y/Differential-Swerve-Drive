@@ -5,7 +5,7 @@
       "release_id": "drive-v3-dev2-20261220",
       "manifest": "drive-v3-dev2-20261220/manifest.json",
       "build_id": "ce1d4f435e32916f92aca355c17e97b54b8b6e18eb1bebd39243673550d305de",
-      "state": "deployed on IDs 1-3, 24 V isolated, CRC and re-identification verified, powered restart not tested",
+      "state": "deployed on IDs 1-3; restarted after OFF and tested on ground",
       "units": [
         1,
         2,
@@ -16,7 +16,7 @@
       "release_id": "central-v3-dev4-20261220",
       "manifest": "central-v3-dev4-20261220/manifest.json",
       "build_id": "7ac79c662d12bd980e331095617d666dbbd86d036b8abcd46d8d4c2fd8d0bf38",
-      "state": "deployed 2026-12-20 JST USB DFU boot 24, full readback and peer identities verified, ground calibration pending"
+      "state": "deployed boot 24, ground polarity verified with ID1 flip; 30 rpm straight test, return incomplete"
     },
     "odometry": {
       "release_id": "odometry-v3-dev1-20261220",
@@ -32,5 +32,5 @@
     }
   },
   "updated_utc": "2026-12-19T18:14:24.991102+00:00",
-  "scope": "DEV4 central, DEV2 drives, DEV1 odometry. Ground polarity calibration not yet run."
+  "scope": "DEV4 central, DEV2 drives, DEV1 odometry. Polarity is session-specific, not stored in firmware."
 }

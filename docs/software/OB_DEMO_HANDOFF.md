@@ -1,6 +1,6 @@
 # OB会デモ　操作と点検
 
-2026-12-20 中央DEV4 `0e36a1e7`、駆動DEV2、測位DEV1。出力OFF確認。接地校正は未実施。旧版でのID3追従不足は原因未確定。 [実機記録](../../firmware/PROGRESS.md)
+2026-12-20 中央DEV4 `0e36a1e7`、駆動DEV2、測位DEV1。ID1反転で実機校正成功。30 rpmで直進、後退は途中終了。動力指令OFF。 [実機記録](../../firmware/PROGRESS.md)
 
 [初動手順](../testing/V3_FIRST_MOTION.md)に従う。開発用走行の手順は同シートに統合した。
 
