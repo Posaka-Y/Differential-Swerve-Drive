@@ -99,3 +99,48 @@
 ### 5.3　作り直しの仮説
 
 原文の式18（独立入力）と実装の共通飽和を再確認。最大の問題は過負荷での大角度Pと定常輪FF。1回目は現行のまま輪の静止Kiだけを8倍、2回目はこれに動作中の角度補正を小誤差でだけ増す連続な参照整形を追加する。閾値は変えない。評価済み経路1・2はここから開発扱い。
+
+### 5.4　2回の修正と未使用経路
+
+- 1回目 boost は現行の固着Kiだけ×8。2回目 shape はさらに動作中の誤差 e [°] に対して K=1+3/(1+0.6|e|) を使用。現行の速度によるブレンドと原点の二次整形を残し、動作時の追加補正を絶対5軸rpm未満に制限した。静止時の4は不変。
+- 各432走、3案共通完走396走。現行→boost→shape の舵RMS平均は8.129→8.129→7.772°、輪49.13→48.77→48.91 rpm、始動255→152→152 ms（最悪600→264→264）、保護停止24→24→36。全移植の比較と共通集合が異なる。2案とも事前条件20%に届かない。
+- 別の経路3では1.8 sの x=πt/1.8、舵70 sin⁴x 度、輪20+240 sin³x cos x rpmで動きの両端を滑らかに接続。seed 103,107、常に5%欠落条件、各108走全完走。現行→shape の平均±標準偏差（最悪）は舵2.067±1.109 (4.872)→1.042±0.737 (3.172)°、輪9.01±3.11 (15.60)→7.83±2.97 (14.57) rpm、始動242±204 (600)→149±64 (264) ms、飽和は共に0。舵のみ可変4.9→固定5.5の舵RMS 0.521→0.470°だが最悪飽和69→73 ms。現行4固定では0.608°、最悪14 ms。参照と負荷を限定すれば固定ゲインでも改善する。従って動作時の低下を永久に必須とも、現在の全域で廃止可能とも言えない。低速の再検証はboost単独を優先する。
+
+## 6　反証と結論
+
+**現状維持。V2一括移植、結合FF、今回の外乱推定、全域固定舵ゲインを棄却。** 強い舵補正が悪化したのが片方向の結合仮定だけのせいなら、結合ゼロや反転で順位が戻るはず。seed 97、欠落あり、同じ経路1,2・遅れ・慣性・摩擦の組、結合倍率0/−1で各案216走。共通完走188走。現行→移植の舵RMSは6.65±8.97→9.84±16.15°（最悪37.04→45.15）、輪44.26→50.57 rpm、停止13→24。舵のみ→結合FFの輪RMSは結合ゼロで42.00→42.41、反転で45.07→47.09 rpm。boostも停止14件、shapeは18件。結論を覆せない。過負荷を含む棄却であって、現行が全走行条件で十分という結論ではない。
+
+### THEORY_MAP の修正と連携依頼
+
+1. 「SILはV2」は旧ベンチに限定。正本ブリッジは drive_init だが、実は夜間の v3_default で**輪加速度ゲイン4、CANは2**。v3_overnight.py の DEFAULT と grid() 先頭は2、control_cases.layout はそのまま転送、v3_field_lab.py は2をC ABIに渡し、v3_isaac_bridge.cpp は毎msに2倍する。既存ABIテストが渡す1は一致。旧グリッドの1/2/3は実効2/4/6。比較前に単位を直し、過去の結果に実効係数を付記すること。担当外のため変更せず。倍率を受け取る既存ABIを維持し、夜間の値を絶対ゲインとする場合の差分案を示す。作業用コピーでsmokeとgridの両方が通ることを確認した。
+
+```diff
+--- a/simulation/isaac_sim/v3_field_lab.py
++++ b/simulation/isaac_sim/v3_field_lab.py
+@@ V3.__init__
+-            g["drive_accel_ff_gain"],
++            g["drive_accel_ff_gain"] / 2.0,  # ABI expects a multiplier of the nominal gain
+```
+
+2. 制動時の舵Pと積分枠の違いは§1の通り。Tは一次遅れで純むだ時間ではない。内側が無限帯域のときの6Kは舵系全体の実測帯域ではない。中立付近の誤差整形、飽和と慣性結合を無視した外側の推奨値をこの結果から採用できない。中央担当には各輪の解析的加速度FFだけで電流和上限を超える区間を抽出し、全輪共通の時間伸縮で経路上の角度・速度・加速度を整合させる比較を依頼。物理係数と安全上限は変更しない。
+3. 実機での最小の判別試験案は、別途承認・点検後、現行V3接地で舵を直進方向にそろえ、±20輪rpmまで100 rpm/sの短い同距離往復を中間静止込み1試験IDで1回。3輪×2方向すべてで指令立上がりから同方向5 rpm以上20 ms連続の先頭まで300 ms以内、定速最後0.5 sの輪RMS誤差≤5 rpm、舵最大≤3°、保護停止0で合格。いずれか超過・中断は不合格、欠測なら判定保留、異常後は再開しない。これは探索の合否案で運転許可基準を変更しない。実際のV3接地負荷・極性・閉ループ安定余裕は未確認。
+
+### 再現と検証範囲
+
+リポジトリ直下、NumPy・SciPy入りPython。移植は最初の独立コミット bd5cc3c、予測 cb89baf、評価実装 d79081f、打切り集計 3c1f4cd、再検証 03611f7。26737bf で正本の変更をすべて戻した。比較専用スクリプトは bd5cc3c を git archive でビルド領域に展開するので、再現には当該Gitオブジェクトを保持する。4320走の出力はロールバック前とバイト一致。実験用のリンク差込みはホスト専用。RUNSには読取り専用の tmp/ground-sync-20261202/logs/2026-12-02-ground/runs を指定。
+
+```sh
+export OPENBLAS_NUM_THREADS=1
+cmake -S central_firmware -B firmware/build/host
+cmake --build firmware/build/host -j2
+ctest --test-dir firmware/build/host --output-on-failure
+for group in baseline dev test retry smooth counter; do
+  python3 firmware/tests/drive_unit_sweep.py "$group"
+done
+python3 firmware/tests/drive_load_replay.py "$RUNS"
+bash firmware/canonical/build_all_arm.sh --can-apps
+cmake --build firmware/build/host --target check_drive_overnight -j2
+```
+
+- CTest 20/20。drive_profile_test はV3 ABI倍率1で3局・85 msの設定と電流比較。倍率0.9の故障注入で不一致を検出。独立の最終ターゲット check_drive_overnight は**現状不合格**、smoke/grid両方で CAN 2 vs SIL 4 を再現。PythonのパラメータとFF引数だけを取り出し、GPU不使用。実際の夜間ジョブは起動していない。
+- ARM_TOOLCHAIN_BIN でArm GCC 13.2.1を指定。駆動CANアプリは配備版3742ebeaの保存BINと cmp 一致（12168 B）。UbuntuにpwshがないためWindows用build.ps1は実行できず、正本のARMスクリプトで確認。書込み・実機接続なし。封印ログ・再生結果には触れていない。Stage 2の封印分とStage 3のGPU採点は対象外。
