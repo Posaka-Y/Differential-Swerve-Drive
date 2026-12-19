@@ -8,6 +8,7 @@ not a model of torque, stopping distance, bus timing or supplied power.
 """
 import io
 import math
+import os
 import struct
 import sys
 import tempfile
@@ -33,7 +34,10 @@ from tools.dsd.telemetry import Telemetry
 from tools.firmware_v3 import images
 from tools.link import dsd_link as link
 
-BUILD = ROOT / "firmware/build/canonical-relay"
+LOCAL_BUILD = ROOT / "firmware/build/canonical-relay"
+# The historical tests compare every byte against r11. Their symbol map
+# must come from the matching build, independently of the DEV1 under test.
+BUILD = Path(os.environ.get("DSD_R11_BUILD", LOCAL_BUILD))
 RCC, GPIOC, MSGRAM = 0x40021000, 0x48000800, 0x4000A400
 LENGTHS = [*range(9), 12, 16, 20, 24, 32, 48, 64]
 
@@ -238,6 +242,8 @@ class Sensor(Sender):
 class Rig:
     """Synchronous virtual time. Only the local operator and sensors are synthetic."""
     def __init__(self, build=BUILD, relay=images.CENTRAL_R11, new_mask=7, *, local=False):
+        if local:
+            build = LOCAL_BUILD
         self.central = Central(build)
         self.sensor = Sensor(CURRENT if local else OLD)
         self.origin = self.sensor.ticks // 48

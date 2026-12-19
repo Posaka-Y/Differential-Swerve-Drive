@@ -6,6 +6,7 @@
 #include <array>
 #include <cassert>
 #include <cstdio>
+#include <cstring>
 #include <random>
 using namespace dsd::central;
 using namespace dsd::host;
@@ -42,6 +43,18 @@ template<class T> void send(Type type,T obj) {
 }
 bool tx(uint16_t id,const void *p,uint8_t n) {
     const int ms=b->ms;
+    // Counterfactual only: U1 extrapolates its previous slope for each
+    // missing segment. Successful local application prevents group braking.
+    // Use no fields of the missing command, including its sequence.
+    if (id==V2_TRAJECTORY+1 && b->scenario==10 && b->drop(10)) {
+        auto &d=b->drives[0];
+        auto predicted=d.active;
+        ++predicted.sequence;
+        predicted.steer_mdeg+=std::lround(.005*predicted.steer_rate_mdeg_s);
+        predicted.wheel_rpm_milli+=std::lround(.005*predicted.wheel_accel_rpm_milli_s);
+        drive_rx(&d,ms,id,&predicted,sizeof predicted);
+        return true;
+    }
     if (id==V2_TRAJECTORY+1 && b->scenario==7 && ms==start) return false;
     if (id==V2_TRAJECTORY+1 && b->scenario==6 && ms==start) return true;
     if ((id>V2_TRAJECTORY && id<=V2_TRAJECTORY+3 && b->drop(id==V2_TRAJECTORY+1?1:9)) ||
@@ -73,7 +86,7 @@ void odom() {
     }
 }
 Point baseline[end];
-Result run(double speed,int seed,int path,int width,double prob,bool stress=false) {
+Result run(double speed,int seed,int path,int width,double prob,bool stress=false,bool pulse=false) {
     Bench bench;
     b=&bench;
     b->scenario=path; b->width=width; b->probability=prob; b->rng.seed(seed);
@@ -93,8 +106,10 @@ Result run(double speed,int seed,int path,int width,double prob,bool stress=fals
         if (t%20==0 && !b->drop(4)) {
             double a=(seed%2?1:-1)*.36*std::sin(3*std::max(0,t-900)*.001);
             bool run=t>=100;
+            // Held-out challenge: end a brake request at the lost frame.
+            double demand=speed-(pulse && t==start-20 ? .12 : 0.);
             send(TELEOP_INPUT,TeleopInput{unsigned(t/20+1),0,uint16_t(Connected|R1|(run?0:Neutral)),
-                      run?float(speed*cos(a)):0.f,run?float(speed*sin(a)):0.f,0});
+                      run?float(demand*cos(a)):0.f,run?float(demand*sin(a)):0.f,0});
         }
         if (t==25 || t==70) send(MODE_REQ,ModeReq{uint8_t(t==25?ARM:RUN_TELEOP),unsigned(t)});
         if (t%5==0) {
@@ -140,16 +155,22 @@ Result run(double speed,int seed,int path,int width,double prob,bool stress=fals
     return r;
 }
 }
-int main() {
+int main(int argc,char **argv) {
+    bool compare=argc==2 && !std::strcmp(argv[1],"--extrapolate");
     puts("speed,path,width,p,seed,stress,stop,error,steer,wheel,distance,skew");
     for(double v:{.3,.8,2.}) for (int seed=71;seed<91;seed++) {
         bool stress=seed%3==0;
-        run(v,seed,-1,0,0,stress);
+        bool pulse=compare && seed>=75;
+        run(v,seed,-1,0,0,stress,pulse);
         auto trial=[&](int path,int ms,double p=0) {
-            auto a=run(v,seed,path,ms,p,stress);
+            auto a=run(v,seed,path,ms,p,stress,pulse);
             printf("%.1f,%d,%d,%g,%d,%d,%.0f,%.4f,%.4f,%.4f,%.3f,%.4f\n",v,path,ms,p,
                    seed,int(stress),a.stop,a.error,a.steer,a.wheel,a.distance,a.skew);
         };
+        if(compare) {
+            if(seed<79) for(int ms:{5,10,20,30,40}) { trial(1,ms); trial(10,ms); }
+            continue;
+        }
         for(double p:{.0001,.001,.01,.05}) trial(0,0,p);
         if(seed<75) {
             for(int path:{1,2,3,4,8}) for(int ms:{5,10,20,30,40,50,80,100,150,200}) trial(path,ms);
