@@ -16,13 +16,13 @@
       "release_id": "central-v3-can-relay-20261219-r7",
       "manifest": "central-v3-can-relay-20261219-r7/manifest.json",
       "build_id": "4d89f8b18429f04f443cab7a53d2704547880c77d37985e060c85ed7530a0e48",
-      "state": "deployed 2026-12-19, boot 15. Unpowered 180 s inspection completed with 19 passes, no failures, three unverified items. No motion."
+      "state": "deployed r7, Off. Boot 16 after one no-flash restart. Preflight failed on 106 cumulative odometry TX drops. No rotation."
     },
     "odometry": {
       "release_id": "odom-v3-can-100hz-20261219-r3",
       "manifest": "odom-v3-can-100hz-20261219-r3/manifest.json",
       "build_id": "2106c41afb7a9aa305ca929b55485606fd99455d2cb361a5e20ce1a557159894",
-      "state": "deployed 2026-12-19, config8 100 Hz r3. Application CRC, identity and boot 132 verified. No motion."
+      "state": "deployed config8 r3, boot 132. Cumulative TX drops 106, unchanged across central restart. No rotation."
     },
     "led": {
       "release_id": "led-can-xmas-dev8-2",
@@ -31,6 +31,6 @@
       "state": "deployed 2026-12-19 over central V2 WAV1; power-off on/off and reconnect checked with central V3"
     }
   },
-  "updated_utc": "2026-12-19T09:04:04.081637+00:00",
+  "updated_utc": "2026-12-19T09:24:58.842553+00:00",
   "scope": "Release index for this branch. For current field versions see the integration branch firmware/STATUS.md and individual deployment records. No automatic flash."
 }

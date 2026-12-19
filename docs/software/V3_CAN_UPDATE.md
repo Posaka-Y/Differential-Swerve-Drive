@@ -4,7 +4,7 @@
 
 | 対象 | 実機の起動番号 | 配備版 | BIN長 | BIN SHA-256先頭 |
 |---|---|---|---:|---|
-| 中央G474 | 15 | [中継r7](../../firmware/releases/central-v3-can-relay-20261219-r7/manifest.json) `d5086c95` | 45,076 B | `4d89f8b18429` |
+| 中央G474 | 16 | [中継r7](../../firmware/releases/central-v3-can-relay-20261219-r7/manifest.json) `d5086c95` | 45,076 B | `4d89f8b18429` |
 | 駆動G474 ID 1〜3 | 198、106、119 | [V3共通アプリ](../../firmware/releases/drive-v3-can-20261219/manifest.json) `3742ebea` | 12,168 B | `028e312f64a5` |
 | 測位F405 ID 4 | 132 | [V3 config8 r3](../../firmware/releases/odom-v3-can-100hz-20261219-r3/manifest.json) `2106c41a` | 15,072 B | `a296b69fd494` |
 

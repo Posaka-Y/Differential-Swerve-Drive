@@ -2,7 +2,7 @@
 
 ## 2026-12-19　OBデモの現行入口
 
-`~/Desktop/dsd-sync-20261216` から `bash tools/linux/ob_demo.sh sim` で機器なしのリハーサル。[操作と点検](OB_DEMO_HANDOFF.md)。中央 `d5086c95` boot 15、測位 `2106c41a` boot 132、ホスト `410d381` で180秒の無励磁点検を完走。19件合格、3件未確認。出力OFF・運転世代0。ROSのインストール版と作業版を照合した。[旋回試験](../testing/V3_ROTATION_TRIAL.md)は実機の動力投入前。現物の治具原点と台上での実極性が未確認。 [実測](../../firmware/PROGRESS.md)
+`~/Desktop/dsd-sync-20261216` から `bash tools/linux/ob_demo.sh sim` で機器なしのリハーサル。中央 `d5086c95` boot 16、測位 `2106c41a` boot 132。無励磁再点検で測位の送信破棄累計106件が残り、終了1。動力切断を維持。給電・回転は保留。[経緯](../../firmware/PROGRESS.md)・[旋回試験](../testing/V3_ROTATION_TRIAL.md)
 
 ## 2026-12-19　OB会用のV3中継とCANアプリ（r2時点）
 
