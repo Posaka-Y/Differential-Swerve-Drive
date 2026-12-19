@@ -170,6 +170,33 @@ int main(void)
     assert(!isnan(out_hold));
     assert((s.flags & AXIS_SERVO_FLAG_HOLD) != 0U);
 
+    /* Isolate the R inertia term in both directions. Its sign must reverse
+     * during braking, and neither slew nor the end switch may be bypassed. */
+    axis_servo_params inertia = {
+        .dt_s = .001f, .out_max = 3000, .slew_per_s = 20000,
+        .accel_mm_s2 = 500, .ka = 1.1f, .vmax_mm_s = 350,
+        .min_mm = 0, .max_mm = 370, .limit_clamp = 1,
+    };
+    for (int sign = -1; sign <= 1; sign += 2) {
+        axis_servo_reset(&s, 170);
+        float goal = 170 + sign * 50;
+        float high = 0, low = 0;
+        for (int k = 0; k < 800; ++k) {
+            float before = s.cmd;
+            float cmd = axis_servo_step(&inertia, &s, AXIS_SERVO_PROFILE, goal,
+                                        s.ref_mm, s.ref_vel, 0);
+            assert(fabsf(cmd - before) <= 20.001f);
+            high = fmaxf(high, sign * cmd);
+            low = fminf(low, sign * cmd);
+        }
+        assert(s.ref_mm == goal && s.cmd == 0);
+        assert(fabsf(high - 550) < .1f && fabsf(low + 550) < .1f);
+        axis_servo_reset(&s, 170);
+        unsigned end = sign > 0 ? 2U : 1U;
+        assert(axis_servo_step(&inertia, &s, AXIS_SERVO_PROFILE, goal, 170, 0, end) == 0);
+        assert(s.flags & AXIS_SERVO_FLAG_LIMIT_CLAMP);
+    }
+
     puts("upper_axis_servo_test: ok");
     return 0;
 }
