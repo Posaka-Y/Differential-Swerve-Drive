@@ -38,6 +38,32 @@ Arm GCC 13.2.1で再ビルド。駆動・中央・測位は各保存リリース
 
 実装の参照先は `upper-z-encoder-watch` の `tools/linux/canable_rc.py`、`dualsense_control.py`、`central_v2_rc.py`、`upper_dm_bus.py` と、12/17の上半身試験に使った `upper_rzs_sysid.py`。最後のファイルは当時の作業ツリーにある。旧 `manual_rc_session.sh` は駆動タグが `dffe3202` で配備記録と合わない。Linuxの入力は [DualSenseドライバー](https://github.com/torvalds/linux/blob/master/drivers/hid/hid-playstation.c) のL1＝`BTN_TL`、□＝`BTN_WEST` を参照する。
 
+## V3構成での準備（2026-12-19、SILまで）
+
+中央V3 G474（host-bin/3）、ROS 2の `teleop_node`・`central_bridge_node`、駆動・測位・上半身のV3正本で上の操作仕様を実現する準備。**実機への書込み・通電・走行はしていない。** SILは [test_ob_demo_sil.py](../../ros2_ws/src/dsd_ros2/test/test_ob_demo_sil.py)（DualSense模擬入力から中央コア・上半身コアまで）で全項目を通した。
+
+| 操作仕様 | V3での実現 | 状態 |
+|---|---|---|
+| 全軸中立でOptionsを新しく押す。押しっぱなし・再接続で開始しない | teleopが離した後の押下だけARM、中央も離してからの押下のみ受理 | SIL済 |
+| R1保持で走行、解放で減速 | 中央はR1を中立から押した後だけ追従、解放でReadyへ減速 | SIL済。**スティック割当はV3の速度指令**（左スティック上下=前後・左右=横、右スティック左右=旋回）。V2の「左左右=舵角、右上下=速度」とは異なる |
+| 停車してL1保持で上半身。左上下Z、右上下R、□で開閉 | teleopがL1押下時の静止（ODOM）を確認。中央も実測3輪12 rpm以下・ODOM静止・Readyの時だけ上半身目標を出す（`1752256`） | SIL済。Z下端付近ではZ-R干渉ガードでRを伸ばさない |
+| L1を離したらスティック中立まで走行禁止、右上下を持ち越さない | teleopの `blocked` が中立まで保持 | SIL済 |
+| ○で両系統停止 | STOP→Stopping→Off、上半身目標も無効 | SIL済 |
+| 150 ms途絶で停止 | 中央の入力期限150 ms→InputLost | SIL済 |
+| 駆動通信喪失で全輪許可取消・動力遮断 | 中央のDriveLost→Fault・コイル解放 | 既存ホスト試験 |
+| θ・吸引・LED・自動走行は対象外 | 上半身V3はZ・R・J601のみ駆動（θは目標を出さない）。routeは既定manual | 確認済 |
+| J601は500 µs閉・1600 µs開 | 定数 `CLOSE 500 / OPEN 1600` | 確認済 |
+
+**未決定（ユーザー判断）**
+1. 上半身の原点出しを始める操作。V3の上半身は原点出し完了までZ・Rを動かさないが、DualSenseからの要求手段がない（SILでは `/cmd/upper_goal` で直接要求）。
+2. 走行のスティック割当。V3の速度指令のままか、V2の舵角＋速度に合わせるか。
+3. 切断・150 ms途絶の後の再開。V3はブリッジの再起動（新しいHELLO）まで再開しない。OB会中の無線切れでブリッジ再起動が要る。
+4. L1を離すと150 ms後に上半身は無効（保持指令も止まる）。Zが自重で下がるかは実機で未確認。
+
+**修正した不具合**　中央ブリッジが上半身の `state_guard` を逆に解釈し、原点出し完了が `/state/upper` に出なかった（`0f7828e`）。
+
+**書込み手順（未実施）**　TinyUSB有効版は `firmware/canonical/build_central_usb.sh <deps>` でビルド（depsは中央V2と同じTinyUSB・CMSISの固定版）。mini PCで動力隔離を現地確認後、`firmware/canonical/flash_central_dfu.sh <port> <bin> <Git外の新規フォルダ> --yes` がV2の `reboot-dfu` でDFUへ入り、全512 KiB退避→書込み→全域照合を行う。V3にはUSB DFU入口（1200 bpsで開くとコイル解放中のみ再起動）を追加済み。**書込みでOB会照合済みのV2 `8506565f` が置き換わる。** 戻すときは退避した `before.bin` を同じDFU手順で書く。駆動・測位・上半身のV3正本は未書込みで、中央だけV3にすると既存3種と組み合わせた動作は未検証。
+
 ## 照合用の控え
 
 解析PCの `output/handoff/ob-demo-20261219.zip` にアプリ4種、照合表、上半身の既存ソース差分とハッシュを保存。展開後、`ob-demo-20261219` 内で `sha256sum -c SHA256SUMS` を実行して確認できる。差分は `4e2da68` から配備記録の版を再現するためのもの。操作切替、書込み手順、個体情報、原点、全Flash退避、生ログは含まない。
