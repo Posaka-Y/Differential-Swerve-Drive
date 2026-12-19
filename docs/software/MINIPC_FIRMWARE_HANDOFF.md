@@ -2,12 +2,12 @@
 
 ## 2026-12-19　OB会用のV3中継とCANアプリ
 
-`~/Desktop/dsd-sync-20261216` に候補と復旧用ファイルを配置し、`python3 -m tools.firmware_v3 verify --robot-root "$HOME/Desktop/Differential-Swerve-Drive"` で4個体の記録を照合済み。中継対応版は未配備。 [無励磁での更新順・復旧](V3_CAN_UPDATE.md) と [OB会の再開点](OB_DEMO_HANDOFF.md) を参照。現在は動力を入れない。
+`~/Desktop/dsd-sync-20261216` に候補と復旧用ファイルを配置し、`python3 -m tools.firmware_v3 verify --robot-root "$HOME/Desktop/Differential-Swerve-Drive"` で4個体の記録を照合済み。中継r2 `7281d543` は中央に配備済み。下位4台は旧版の識別を各3回確認し、書込みはしていない。 [無励磁での更新順・復旧](V3_CAN_UPDATE.md) と [OB会の再開点](OB_DEMO_HANDOFF.md) を参照。現在は動力を入れない。
 
 <a id="led-theme"></a>
 ## 2026-12-19　LEDテーマの切替
 
-中央V3 `7e8a5608`・LED F303 `a61706eb`。mini PCの `~/Desktop/dsd-sync-20261216` でJazzyと `ros2_ws/install/setup.bash` を読み込む。稼働中の中央ブリッジと同じROSドメインで、オンは `ros2 param set /dsd_central_bridge led_christmas true`、オフは同じコマンドの最後を `false` にする。USB所有者は1つ。起動時の既定はオフ。操作にARMは不要。
+中央V3 `7281d543`（初回切替確認時 `7e8a5608`）・LED F303 `a61706eb`。mini PCの `~/Desktop/dsd-sync-20261216` でJazzyと `ros2_ws/install/setup.bash` を読み込む。稼働中の中央ブリッジと同じROSドメインで、オンは `ros2 param set /dsd_central_bridge led_christmas true`、オフは同じコマンドの最後を `false` にする。USB所有者は1つ。起動時の既定はオフ。操作にARMは不要。
 
 `/diagnostics` の `led_fresh=1` と `led_seq` の進行を見て、`led_requested` と `led_theme` がともに1または0になったことを確認する。動力OFF時は `led_display=15` を維持したまま演出だけが変わる。警告・更新表示中はそちらを優先する。**中央V3の電池電圧測定は未実装。LEDが通常表示でも電池の状態は判定できない。** [配備記録](../../firmware/PROGRESS.md)
 

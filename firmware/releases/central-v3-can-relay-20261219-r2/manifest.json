@@ -5,7 +5,7 @@
   "firmware_version": "3.0.0-ob.can.2",
   "hardware_profile": "central-v2-stm32g474re",
   "purpose": "commissioning",
-  "state": "offline candidate only; NOT flashed",
+  "state": "deployed 2026-12-19; central only, read-only identification of four legacy peers verified without motor power",
   "source_commit": "654175ff6f29be96784d07c368ccb0273ea9e8ea",
   "created_utc": "2026-12-19T06:34:15.744697+00:00",
   "build_recipe": "firmware/canonical/build_central_usb.sh <deps> --can-relay",
@@ -21,8 +21,38 @@
     }
   },
   "validation": {
-    "hardware_write": false,
+    "hardware_write": true,
     "motor_power": false,
-    "motion_test": false
-  }
+    "motion_test": false,
+    "rebuilt_identical": true,
+    "flash": "USB DFU, same board and port. 512 KiB readback matched, boot and calibration pages preserved.",
+    "host_ctest": "18/18 on both PCs",
+    "integration": "Python + native central + emulated ARM, four updates and rollbacks with lost reply, explicit IMU recovery",
+    "target": "boot 9; constants cc9ba9fa; motor_en, op_state, control_epoch, degraded_flags and USB drops all zero; LED a61706eb display 15",
+    "identity_only": {
+      "rounds": 3,
+      "drive_tag": "cbc11e52",
+      "drive_boot": [
+        197,
+        105,
+        118
+      ],
+      "odometry_tag": "378cf82f",
+      "odometry_boot": 128,
+      "odometry_config": 6,
+      "legacy_pose_crc": true,
+      "peer_mask": 0,
+      "peer_flash": false
+    }
+  },
+  "deployed_utc": "2026-12-19T06:35:10.726551+00:00",
+  "replaces": "central-v3-can-relay-20261219",
+  "expected_peer_tags": {
+    "drive": "3742ebea",
+    "odometry": "b2dd32bf"
+  },
+  "limits": [
+    "Legacy peers still installed. No downstream application was written. No powered or motion tests.",
+    "Upper body uses a separate USB-CAN adapter. Battery monitoring is not implemented."
+  ]
 }

@@ -5,7 +5,7 @@
   "firmware_version": "3.0.0-ob.can.1",
   "hardware_profile": "central-v2-stm32g474re",
   "purpose": "commissioning",
-  "state": "offline candidate only; NOT flashed",
+  "state": "flashed to central only 2026-12-19, then superseded by r2 after fragmented legacy odometry loss",
   "source_commit": "14694bb02198f554ae02a64cc416538f11b8dd1a",
   "created_utc": "2026-12-19T06:20:15.583754+00:00",
   "build_recipe": "firmware/canonical/build_central_usb.sh <deps> --can-relay",
@@ -21,20 +21,21 @@
     }
   },
   "validation": {
-    "hardware_write": false,
+    "hardware_write": true,
     "motor_power": false,
     "motion_test": false,
     "rebuilt_identical": true,
     "host_ctest": "18/18 on both PCs",
     "integration": "Python updater + native CentralApp + simulated CAN + emulated ARM loader/apps; all four targets, dropped DATA reply and rollback",
-    "mini_pc": "offline catalog and enrollment verification; no hardware write"
+    "mini_pc": "512 KiB readback match, HELLO tag 11940922, boot 8, drive ID1/2/3 read-only identity OK. Legacy 0x304 incomplete; 0/349 complete groups in diagnostic capture."
   },
   "expected_peer_tags": {
     "drive": "3742ebea",
     "odometry": "b2dd32bf"
   },
   "limits": [
-    "No hardware write or powered test. Check physical polarity before any motion.",
+    "Superseded by r2. No motor power or motion. Do not use for dev14 migration.",
     "Upper body uses its own USB-CAN adapter. Battery monitoring remains unavailable."
-  ]
+  ],
+  "deployed_utc": "2026-12-19T06:31:12.630730+00:00"
 }

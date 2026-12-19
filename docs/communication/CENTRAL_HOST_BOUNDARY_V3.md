@@ -131,7 +131,7 @@ typedef struct __attribute__((packed)) {
 | type | 内容（LE） |
 |---|---|
 | 0x20 CAN_MAINT | Host→中央、54 B。central_boot u64、key・request・subscription 各u32、unit・op 各u8、UPD1 32 B。Open 1、Keep 2、Identify 3、Transfer 4、Close 5。 |
-| 0x90 CAN_MAINT_RX | 中央→Host、時刻µs u64、key・request u32、CAN ID u16、unit・長さ u8、data 0〜64 B。ID 0・長さ0はコイル解放確認を伴う応答。 |
+| 0x90 CAN_MAINT_RX | 中央→Host、時刻µs u64、key・request u32、CAN ID u16、unit・長さ u8、dataは通常0〜64 B。中継r2以降のID 4・0x304に限り、14断片から復元した68 Bを転送する（同一連番・順序・20 ms未満・CRC32一致、最大10 Hz、ホストでもCRC照合）。ID 0・長さ0はコイル解放確認を伴う応答。 |
 | 0x86 PEER_DIAG | 中央→Host、10 Hz、57 B。時刻µs u64、boot u64×4、tag u32×4、照合mask u8。順に駆動1〜3、測位。 |
 
 - HELLO成立、運転世代0、当該起動で操作入力なし、Off、クロック・停止回路正常、コイルODR/IDRともLowが前提。非ゼロkeyと宛先を固定し、requestは1から増加。Keepは200 ms、1,200 msで中継失効。異常・宛先変更・運転入力・終了後は再HELLO。整備中は推定に測位フレームを流さず、新たな有効ペアを待つ。既存の推定器異常は保持する。

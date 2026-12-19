@@ -5,7 +5,7 @@
       "release_id": "drive-can-maintenance-dev16",
       "manifest": "drive-can-maintenance-dev16/manifest.json",
       "build_id": "cbc11e52d0de8a1557ee8f5baba79323d5909b38ee8e2d55c40266ecd33a75de",
-      "state": "Last recorded field version; not re-read on 2026-12-19. bench: ID1/2/3 updated via CAN, full readback and 100 zero cycles each verified, motor power off",
+      "state": "Observed 2026-12-19 via V3 relay r2, 3 reads per unit, tag cbc11e52, boots 197 / 105 / 118. No downstream write.",
       "units": [
         1,
         2,
@@ -13,16 +13,16 @@
       ]
     },
     "central": {
-      "release_id": "central-v3-led-20261219",
-      "manifest": "central-v3-led-20261219/manifest.json",
-      "build_id": "7e8a5608f721403a5aa26ba43b482bdbc073ceda7420582aadb5997297e5a533",
-      "state": "flashed 2026-12-19; LED dev8.2 status and theme confirmed without motor power"
+      "release_id": "central-v3-can-relay-20261219-r2",
+      "manifest": "central-v3-can-relay-20261219-r2/manifest.json",
+      "build_id": "4f65fe206ea8c3ca1c55b0c7f85249df3ebcf29e536d550d905b3e05b00918de",
+      "state": "deployed 2026-12-19; central only, read-only identification of four legacy peers verified without motor power"
     },
     "odometry": {
       "release_id": "odom-can-dev14",
       "manifest": "odom-can-dev14/manifest.json",
       "build_id": "378cf82fce5f73b01d88adb5b69ad5e79667790a7876bc1117e2228f76e9cf3c",
-      "state": "Last recorded field version; not re-read on 2026-12-19. deployed 2026-12-18: boot 127, CAN update flash_verified crc32 6176ec3e, application_hello, identity config6 selftest0 IMU 0x47; static 0x304/0x314 streaming (gz SD 0.0134 deg/s), motion not yet"
+      "state": "Observed 2026-12-19 via V3 relay r2, 3 reads, tag 378cf82f, boot 128, config6, IMU 0x47, selftest 0, legacy STATE CRC valid. No downstream write."
     },
     "led": {
       "release_id": "led-can-xmas-dev8-2",
@@ -31,6 +31,6 @@
       "state": "deployed 2026-12-19 over central V2 WAV1; power-off on/off and reconnect checked with central V3"
     }
   },
-  "updated_utc": "2026-12-19T06:05:14.345704+00:00",
+  "updated_utc": "2026-12-19T06:36:50.966181+00:00",
   "scope": "Release index for this branch. For current field versions see the integration branch firmware/STATUS.md and individual deployment records. No automatic flash."
 }

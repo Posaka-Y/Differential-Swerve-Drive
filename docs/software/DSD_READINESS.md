@@ -11,7 +11,7 @@ python3 -m tools.dsd preflight --port /dev/dsd-central
 ```
 
 - 最初に localhost の monitor API へ GET /api/v1/state。接続拒否かつ明示的な `--port` 指定時だけ、既存の pyserial を使い排他で約1.25秒接続する。タイムアウト・HTTP異常・古い値では切り替えない。直接接続は中央の接続セッションを確立する HELLO と TIME_SYNC 2回のみ。別の所有者と併用しない。API利用時の USB 検査は指定パスが tty に解決するかだけを調べ、開かない。
-- `--expected-build` で中央の期待ID（整数、0x可）を指定できる。FW ID 0 は未設定。配備済みLED版中央とSILは0を返す。中継候補はタグ `0x11940922` を返す。中央の定数は生成済み CONSTANTS_HASH と比較。中継候補ではPEER_DIAGで駆動3台と測位のboot・tag・照合マスクを取得し、診断経過を含め250 msで失効する。上半身の版はUSB-CANで別途照合する。集約フレームの更新だけで個別応答を保証できない。
+- `--expected-build` で中央の期待ID（整数、0x可）を指定できる。FW ID 0 は未設定。旧LED版中央とSILは0を返す。配備済みの中継r2はタグ `0x7281d543` を返す。中央の定数は生成済み CONSTANTS_HASH と比較。中継r2ではPEER_DIAGで駆動3台と測位のboot・tag・照合マスクを取得し、診断経過を含め250 msで失効する。上半身の版はUSB-CANで別途照合する。集約フレームの更新だけで個別応答を保証できない。
 - `--json` は schema=`dsd-readiness/1`、source=monitor/direct、status は nodes 配列、preflight は checks 配列（check/result/detail）。表の - またはJSONの省略・null は不明。取得エラーは error。終了0は表示成功またはFAILなし（SKIPを含む）、1は取得異常または点検FAIL、2は引数エラー。**0でも運転許可を意味しない。**
 - age_ms はAPI標本の経過（直接接続は受信後）、測位はRAW時刻と診断経過からの推定。bridge は中央診断の経過。中央 state は Off/Starting/Ready/Running/Stopping/Fault の0〜5。無励磁点検は0を要求。flags は中央の縮退、駆動の故障、測位のquality、上半身のguard、bridgeのデコード欠落。駆動stateはV2フラグ、motorはOUTPUT。実機の舵角は有限値とAMT・CALを確認。TEC/RECの0は未実装と区別できず不明扱い。上半身limitsはZ最大/R最小/Z最小/R最大の順にbit 0〜3。
 - [host-bin/3](../communication/CENTRAL_HOST_BOUNDARY_V3.md) の同期残差は最新交換の中央中点と更新前推定の絶対差（µs）。2標本未満・2秒以上更新なし・1000超はFAIL。中央・駆動・上半身100 ms、診断とRAW 250 ms未満を要求。RAW直近最大10標本で有限値と周期（正かつ20 ms以下）を検査。実機の車輪qualityはVALID・BIAS_OK必須、DEGRADED不可。IMU個別validity・CAN1実占有率は未配信。SILのqualityとCAN欠落はダミー。実機のCAN欠落はPOWER_DIAG未受信ならSKIP。実測と個体版照合は別途必要。
