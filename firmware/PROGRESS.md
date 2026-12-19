@@ -20,7 +20,8 @@
 - 現地で動力隔離・コイル解放をユーザーが確認後、mini PCで `flash_central_dfu.sh` を実行。V2 `8506565f` の `reboot-dfu` でROM DFUへ入り、全512 KiBを退避（起動ジャーナル未使用0/128）。
 - 1回目は書込み・本体・残部とも一致したが、像の末尾4 Bが8の倍数でなく、ROMが最終ダブルワードの残り4 B（`0x844c`〜）に `d2000000` を書いた。スクリプトを0xFFで8 B境界に詰めるよう修正し、同じDFU中に再書込みして全域読戻し一致。V2への切断時に読込み例外で止まる不具合も修正。
 - 再起動後 `cafe:4001 DSD Central V3`、UID由来24桁シリアルで列挙。udevの `<CENTRAL_SERIAL>` をmini PCのGit外コピーだけで置換し `/dev/dsd-central` を作成。`v3_preflight --mode hardware` は3ポートPASS、残りはDualSense未接続と `urg_node2_nl` 未導入。
-- 未実施: HELLO・定数ハッシュ照合、ARM、通電、駆動・測位・上半身のV3書込み。V2へ戻すときは退避 `flash2/before.bin` を同じDFUで書く（V3から入るときは1200 bps touch）。記録 `firmware/releases/central-v3-usb-20261219/`、個体記録はmini PCの `.local/firmware/central-v3-20261219/`。
+- 同日、mini PCでブリッジと監視APIだけを40秒起動（DualSense・プランナーなし、動力隔離のまま）。HELLO結合、定数ハッシュ `0xcc9ba9fa` 一致、`op_state 0 / motor_en 0`、boot_id 1、時刻同期132 µs、リンク欠落0。`tools.dsd preflight` は駆動・測位・上半身の状態が届かずFAIL（3基は旧版のまま・無給電）。中央の `build_id` は0で版照合はSKIP。
+- 未実施: ARM、通電、駆動・測位・上半身のV3書込み。V2へ戻すときは退避 `flash2/before.bin` を同じDFUで書く（V3から入るときは1200 bps touch）。記録 `firmware/releases/central-v3-usb-20261219/`、個体記録はmini PCの `.local/firmware/central-v3-20261219/`。
 
 ## 2026-12-19　OB会向け既存版のオフライン照合
 
