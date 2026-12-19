@@ -6,8 +6,8 @@
 
 | 分野 | 現状と次の作業 |
 |---|---|
-| 駆動制御の再開点 | 12/20、作業版 `0f66795`。実機は駆動A `88922300` ×3、中央 `91fa9b2e`。最終記録は出力OFF、24 V物理隔離の再確認は未取得。C `bbd6fe80` は未配備、D/E/Fはホスト限定、D＋Cは未実装。次回は[試験を絞る案](PROGRESS.md#drive-handoff-20261220)から。 |
-| V3 実機 | 12/20 [単発RPM対策A・30 rpm](docs/testing/V3_REPEAT_C.md)は2往復目の帰着でID1静止不成立、出力OFF。3往復目なし。[保持60区間を比較](output/sim-review/stop-hold-20261220/README.md)。[D・E・FのSIL](output/sim-review/stop-sil-20261220/README.md)で条件付き再現。次はDの低速発進とID3の再回転、モデルの過大予測を確認。C未配備。 |
+| 駆動制御の再開点 | 12/20、作業版 `0f66795`。実機は駆動A `88922300` ×3、中央 `91fa9b2e`。最終記録は出力OFF、24 V物理隔離の再確認は未取得。C `bbd6fe80` は未配備、D/E/Fはホスト限定、D＋Cは未実装。[Dの反証](output/sim-review/stop-d-20261220/README.md)で新規再回転なし、再発進遅れの一貫した偏りなし。ID3は未解消。次はDの外力を全60区間へ広げ、許可条件の実装を隔離ビルド。[経緯](PROGRESS.md#drive-handoff-20261220)。 |
+| V3 実機 | 12/20 [単発RPM対策A・30 rpm](docs/testing/V3_REPEAT_C.md)は2往復目の帰着でID1静止不成立、出力OFF。3往復目なし。[保持60区間を比較](output/sim-review/stop-hold-20261220/README.md)。[D・E・FのSIL](output/sim-review/stop-sil-20261220/README.md)で条件付き再現。Dの低速発進は確認済み、ID3の再回転とモデルの過大予測は残る。C未配備。 |
 | 関連資料 | [駆動圧縮比較](docs/testing/V3_DRIVE_COMPRESSION.md)・[中央圧縮比較](docs/testing/V3_LOG_COMPRESSION.md)・[無励磁点検](docs/software/DSD_READINESS.md)・[旧JSONL集計](docs/software/RUN_LOG_FORMAT.md) |
 | アーキテクチャ刷新・ROS 2ハイブリッド | 2026-12-19、**WP0〜WP6（正本4 STM32ターゲット ARMビルド＋ROS 2ハイブリッド層＋旧ファーム隔離＋肥大MD分割）までオフライン全完了**（`b338f86`→`53e1ec5`→`6de2e5c`→`6e5bb6f`→`9d027f8`、[境界契約書 v3](docs/communication/CENTRAL_HOST_BOUNDARY_V3.md)、[正本ファーム](firmware/canonical/README.md)、[ROS 2層](ros2_ws/README.md)）。全34検証合格（定数・通信8/8、CTest 14/14、Jazzy ROS 2実結合8/8、STM32 ARM 4/4ゼロヒープ）。Stage 1（10 ms遅延・8の字2 m/s）417.8→**7.7 mm RMS**、実ROS 2 DDS結合**4.7 mm RMS（停止込み10.8 mm）**、Stage 2（12/18実ログ）誤検知0/14・`h2r` 306.6 ms前検知・縮退差3.24 mm、CAN1占有率**5.85%**。その後mini PCでのcolconビルドと中央V3のUSB接続を確認。実走は未実施。 |
 | OB会デモ | [旋回試験](docs/testing/V3_ROTATION_TRIAL.md)は5枚のARM模擬で給電確認・台上・床上・異常停止を確認。実機は開始操作前に中止。現地の測位CANとロジック給電の点検、候補の反映と無励磁再点検が残る。3輪の原点は放射状。実極性・実回転は未確認。[手順](docs/software/OB_DEMO_HANDOFF.md) |
