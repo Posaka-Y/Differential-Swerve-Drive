@@ -14,6 +14,13 @@
 
 ---
 
+## 2026-12-19　OB会デモのV3準備（SILまで）と中央V3のUSB書込み経路
+
+- 中央V3にTinyUSB有効ビルド手順（`build_central_usb.sh`、V2と同じTinyUSB・CMSIS固定版）、UID由来のUSBシリアル、1200 bps touchでのROM DFU入口（コイル解放中のみ）、DFU書込みスクリプト（全512 KiB退避・起動ジャーナル残量確認・全域照合）を追加。ARMビルドとmap・ベクタ位置まで確認、**実機未書込み**（V2 `8506565f` を置き換えるため現地の動力隔離確認待ち）。
+- OB会の操作仕様をV3構成で照合。中央で上半身目標をReady・実測3輪静止・ODOM静止の時だけ出すよう変更（足回りと上半身を同時に動かさない）。中央ブリッジの上半身 `state_guard` 逆解釈を修正（原点出し完了が出なかった）。DualSense模擬入力からの一連操作を `test_ob_demo_sil.py` で通し、ROS試験52件・中央ホスト16件がPCとmini PCの両方で通過。
+- mini PCにudevでLiDAR・カメラの固定名（型番識別）を配備、dfu-util・python3-opencvを追加。
+- 未決定: 上半身原点出しの操作、走行スティック割当（V3速度指令かV2舵角式か）、切断・途絶後の再開にブリッジ再起動が要る点、L1解放後のZ保持。`urg_node2_nl` のソース所在は不明。詳細は [OB会デモの引き継ぎ](docs/software/OB_DEMO_HANDOFF.md#v3構成での準備2026-12-19silまで)。
+
 ## 2026-12-19　mini PCのROS 2 Jazzy導入とV3点検、中央V3のUSBシリアル
 
 - mini PC（Ubuntu 24.04）にROS 2 Jazzy（ros-base、rosbag2 MCAP、foxglove_bridge、colcon、rosdep）とpython3-evdev・python3-scipyを導入。既存の作業ツリー（12/3、未コミット31件）は触らず、`~/Desktop/dsd-sync-20261216` に別worktreeを作成し、この作業ツリーだけsparse-checkoutで `exports/urdf/` を取り込んだ。
