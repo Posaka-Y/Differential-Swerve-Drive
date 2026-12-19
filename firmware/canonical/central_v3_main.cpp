@@ -30,23 +30,39 @@ __attribute__((weak)) bool usb_write(const uint8_t *, size_t) { return false; }
 // time base gets crystal accuracy for host TIME_SYNC (HSI measured ~114 ppm off, sd ~340 us).
 // Without a crystal it stays on HSI. CSS falls back to HSI (also 16 MHz) if the crystal stops.
 static volatile bool hse_clock;
+static bool clock_ok() { return hse_clock; }
 extern "C" void NMI_Handler()
 {
     volatile uint32_t &cifr=*(volatile uint32_t *)(RCC_BASE+0x1C), &cicr=*(volatile uint32_t *)(RCC_BASE+0x20);
-    if (cifr&(1u<<8)) { cicr=1u<<8; hse_clock=false; } // CSSF: hardware already switched to HSI
+    const bool css=cifr&(1u<<8);
+    if (css) { cicr=1u<<8; hse_clock=false; } // CSSF: hardware already switched to HSI (same 16 MHz)
+    // Any other NMI source (Flash double ECC error, SRAM parity) means corrupted code or data:
+    // release the power coil and stop. The drives then lose the central and stop themselves.
+    const uint32_t eccr=*(volatile uint32_t *)0x40022018u;   // FLASH_ECCR, ECCD bit 31
+    if (!css || (eccr&(1u<<31))) {
+        GPIOC->BSRR=2u<<16;                                 // PC1 low: coil off
+        for (;;) {}
+    }
 }
 static bool clock_hse16()
 {
-    RCC->CR|=1u<<16;                                       // HSEON
-    for (uint32_t i=0; !(RCC->CR&(1u<<17)); ++i) if (i>200000) { RCC->CR&=~(1u<<16); return false; }
-    RCC->CR&=~(1u<<24);                                    // PLL off before configuring
-    while (RCC->CR&(1u<<25)) {}
+    auto timeout=[](auto done) { for (uint32_t i=0; !done(); ++i) if (i>200000) return true; return false; };
+    auto back_to_hsi=[&] {
+        RCC->CFGR=(RCC->CFGR&~3u)|1u;                       // SW=01 HSI16 (00 is reserved)
+        timeout([] { return ((RCC->CFGR>>2)&3u)==1u; });
+        RCC->CR&=~((1u<<24)|(1u<<16));                      // PLL and HSE off
+        return false;
+    };
+    RCC->CR|=1u<<16;                                        // HSEON
+    if (timeout([] { return (RCC->CR&(1u<<17))!=0; })) return back_to_hsi();
+    RCC->CR&=~(1u<<24);                                     // PLL off before configuring
+    if (timeout([] { return !(RCC->CR&(1u<<25)); })) return back_to_hsi();
     RCC->PLLCFGR=3u | (0u<<4) | (16u<<8) | (1u<<24) | (3u<<25); // HSE, M=1, N=16, R enable, R=8
     RCC->CR|=1u<<24;
-    for (uint32_t i=0; !(RCC->CR&(1u<<25)); ++i) if (i>200000) { RCC->CR&=~((1u<<24)|(1u<<16)); return false; }
-    RCC->CFGR=(RCC->CFGR&~3u)|3u;                          // SYSCLK = PLL (16 MHz, 0 wait states)
-    for (uint32_t i=0; ((RCC->CFGR>>2)&3u)!=3u; ++i) if (i>200000) { RCC->CFGR&=~3u; return false; }
-    RCC->CR|=1u<<19;                                       // CSSON
+    if (timeout([] { return (RCC->CR&(1u<<25))!=0; })) return back_to_hsi();
+    RCC->CFGR=(RCC->CFGR&~3u)|3u;                           // SYSCLK = PLL (16 MHz, 0 wait states)
+    if (timeout([] { return ((RCC->CFGR>>2)&3u)==3u; })) return back_to_hsi();
+    RCC->CR|=1u<<19;                                        // CSSON
     return true;
 }
 
@@ -96,7 +112,7 @@ int main()
     if (!boot || !fdcan_init(FDCAN_DRIVE_FD,FDCAN_MODE_NORMAL) ||
         !fdcan_init(FDCAN_SENSOR_CLASSIC,FDCAN_MODE_NORMAL)) for (;;) {}
     dsd_usb_init();
-    static dsd::central::CentralApp app(boot,{usb_read,usb_write,can1,can3,estop_ok,coil});
+    static dsd::central::CentralApp app(boot,{usb_read,usb_write,can1,can3,estop_ok,coil,clock_ok});
     uint64_t us=0, next=0;
     uint32_t previous=clock_micros();
     for (;;) {

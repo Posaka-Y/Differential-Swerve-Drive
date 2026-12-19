@@ -152,6 +152,8 @@ void CentralApp::inputs(uint64_t us)
     s.other_fault=failed || (last_tick && us-last_tick>10000);
     last_tick=us;
     if (us-upper_at>100000) in.upper.valid=false;  // UPPER_STATE is sent every 20 ms
+    if (io.clock_ok && !io.clock_ok()) in.degraded_flags|=CLOCK_DEGRADED;
+    else in.degraded_flags&=uint16_t(~CLOCK_DEGRADED);
     if (last_wheels && us-last_wheels>30000) in.degraded_flags|=ESTIMATOR_FATAL;
     s.odometry_ok=last_wheels && !(in.degraded_flags&ESTIMATOR_FATAL);
     s.drives_ok=s.motors_ready=true;

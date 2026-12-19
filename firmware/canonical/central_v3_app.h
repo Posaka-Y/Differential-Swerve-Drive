@@ -10,6 +10,7 @@ struct CentralIO {
     bool (*can3)(uint16_t, const void *, uint8_t); // true only after TX complete
     bool (*estop_ok)();
     void (*coil)(bool);
+    bool (*clock_ok)() = nullptr; // false after the crystal failed (CSS)
 };
 
 class CentralApp {

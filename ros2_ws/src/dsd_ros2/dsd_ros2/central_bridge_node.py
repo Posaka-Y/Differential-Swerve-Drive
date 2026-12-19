@@ -32,6 +32,7 @@ class CentralBridge(Node):
     def __init__(self, **kwargs):
         super().__init__("dsd_central_bridge", **kwargs)
         self.decoder, self.sync = link.Decoder(), link.TimeSyncEstimator()
+        self.clock_degraded = False
         self.seq = self.req = self.sample = self.epoch = self.boot = 0
         self.valid = False
         self.next_diag = 0
@@ -189,6 +190,12 @@ class CentralBridge(Node):
         stamp = Time(nanoseconds=ns).to_msg()
         if kind == link.STATE_FAST:
             x, y, yaw, vx, vy, w, state, reason, motor, flags, applied = v
+            degraded = bool(flags & CLOCK_DEGRADED)
+            if degraded and not self.clock_degraded:
+                # Central fell back from its crystal to HSI: the fitted rate no longer holds.
+                self.get_logger().error("Central clock degraded (crystal lost); resetting time sync")
+                self.sync = link.TimeSyncEstimator()
+            self.clock_degraded = degraded
             m = Odometry(child_frame_id="base_link")
             m.header.stamp, m.header.frame_id = stamp, "odom"
             m.pose.pose.position.x, m.pose.pose.position.y = x, y
@@ -296,6 +303,7 @@ class CentralBridge(Node):
             )
 
 
+CLOCK_DEGRADED = 0x4000  # central_fusion.h FusionFlag
 UPPER_READY, UPPER_GUARD = 2, 0x80  # firmware/upper_body/upper_canonical_core.h
 
 

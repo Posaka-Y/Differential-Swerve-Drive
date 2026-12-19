@@ -91,7 +91,7 @@ bool CentralRtCore::bind_source(uint64_t boot, uint64_t token)
     token_ = token;
     input_ = {};
     out_.upper = {};
-    have_upper_ = upper_mode_ = false;
+    have_upper_ = upper_mode_ = r1_released_ = false;
     mode_ = action_ = request_ = 0;
     queue_.clear();
     return true;
@@ -112,6 +112,9 @@ bool CentralRtCore::ingest(const Packet &p, uint64_t rx, uint64_t tx, Frame &rep
         TeleopInput sample;
         if (!p.read(sample) || sample.sample_seq <= input_.sample_seq ||
             !(fabsf(sample.vx)<1e8f && fabsf(sample.vy)<1e8f && fabsf(sample.omega)<1e8f)) return false;
+        // Latch an R1 release: several samples may arrive within one 5 ms control step and the
+        // controller must still see it (re-hold requires neutral sticks again).
+        if ((input_.flags & R1) && !(sample.flags & R1)) r1_released_ = true;
         input_ = sample;
         received_ = rx;
         if ((sample.flags & Circle) || !(sample.flags & Connected)) action_ = STOP;
@@ -211,7 +214,8 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     a.r1 = input_.flags & R1;
     a.axes_neutral = (input_.flags & Neutral) && !input_.vx && !input_.vy && !input_.omega;
     // Drive and upper motion are exclusive: no R1 until the hold frame is confirmed sent.
-    if (upper_mode_ || in.upper_hold_ack != hold_seq_) a.r1 = false;
+    if (upper_mode_ || in.upper_hold_ack != hold_seq_ || r1_released_) a.r1 = false;
+    r1_released_ = false;
     s.options_start = false;
     s.arm_requested = action_ == ARM;
     s.clear_fault = action_ == CLEAR_FAULT;

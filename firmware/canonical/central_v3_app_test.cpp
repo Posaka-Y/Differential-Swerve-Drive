@@ -9,8 +9,9 @@ namespace {
 uint64_t now;
 uint16_t seq;
 uint32_t inputs, requests, commits, mask, states;
-bool upper_received, coil, estop, fatal, synced, moving, reject, can1_fail, upper_moving;
+bool upper_received, coil, estop, fatal, synced, moving, reject, can1_fail, upper_moving, clock_lost;
 uint64_t epoch;
+uint16_t last_flags;
 Frame rx{};
 can1_payload_t latest{};
 drive_app_t drives[3];
@@ -63,7 +64,7 @@ bool can3(uint16_t id, const void *p, uint8_t len)
         memcpy(&t,p,len);
         assert(t.central_boot==9 && t.epoch==epoch && t.duration_us==5000);
         mask|=1u<<(id-V2_TRAJECTORY-1);
-        const bool wheel=t.wheel_rpm_milli>0 && t.wheel_accel_rpm_milli_s>0;
+        const bool wheel=t.wheel_rpm_milli!=0 || t.wheel_accel_rpm_milli_s!=0;
         assert(!(wheel && upper_moving));  // never a drive frame while the upper goal moves
         moving|=wheel;
     } else if (id==V2_COMMIT) {
@@ -110,6 +111,7 @@ OperationState step()
         sensor(CAN1_ODOM_WHEELS,p);
     }
     auto &out=app->tick(now);
+    last_flags=out.state.degraded_flags;
     if (fatal) assert(out.state.degraded_flags&ESTIMATOR_FATAL);
     return out.op.state;
 }
@@ -127,7 +129,8 @@ void arm(unsigned expected)
 }
 int main()
 {
-    CentralApp central(9,{read_usb,write_usb,can1,can3,[]{return !estop;},[](bool v){coil=v;}});
+    CentralApp central(9,{read_usb,write_usb,can1,can3,[]{return !estop;},[](bool v){coil=v;},
+                          []{return !clock_lost;}});
     app=&central;
     for (int i=0;i<3;i++) drive_init(&drives[i],{nullptr,reply,[](void *,int16_t,int16_t){return true;}},i+1,i+10);
     Hello h{};
@@ -178,6 +181,12 @@ int main()
     host_send(UPPER_GOAL,UpperGoal{60,10,-180,CAN1_GRIP_OPEN,0});  // driving: held back
     for (int i=0;i<4;i++) { sensor(CAN1_UPPER_STATE,upper); step(); }
     assert(!upper_moving && latest.goal.z_01mm==500);  // still holding
+    clock_lost=true;  // crystal failed: reported in STATE_FAST degraded flags
+    step();
+    assert(last_flags&CLOCK_DEGRADED);
+    clock_lost=false;
+    step();
+    assert(!(last_flags&CLOCK_DEGRADED));
     assert(upper_received);
     mode(STOP);
     assert(step()==OperationState::Stopping);

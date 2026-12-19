@@ -3,7 +3,9 @@
 
 namespace dsd { namespace central {
 struct Pose2d { float x, y, yaw; };
-enum FusionFlag : uint16_t { J4_INCONSISTENT = 1, PAIR_INCONSISTENT = 2, ESTIMATOR_FATAL = 0x8000 };
+enum FusionFlag : uint16_t { J4_INCONSISTENT = 1, PAIR_INCONSISTENT = 2,
+                             CLOCK_DEGRADED = 0x4000, // crystal lost, running on HSI
+                             ESTIMATOR_FATAL = 0x8000 };
 struct FusionConfig {
     bool allow_degraded_override = false;
     uint32_t max_degraded_ms = 300;

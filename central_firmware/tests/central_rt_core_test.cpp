@@ -182,6 +182,23 @@ int main()
     assert(v == 0);
     r.settle();
 
+    // R1 released and re-held with a pushed stick inside one control step: the release is
+    // latched, so the re-hold needs neutral sticks again (no Running from the stale arm).
+    Rig latch;
+    latch.run();
+    latch.pad(Connected|Neutral);
+    latch.pad(Connected|R1,1);
+    latch.tick(State::Ready);
+    latch.pad(Connected|R1,1);
+    latch.tick(State::Ready);
+    latch.pad(idle);
+    latch.tick(State::Ready);
+    latch.pad(Connected|R1,1);
+    latch.tick(State::Running);
+    latch.mode(STOP);
+    latch.tick(State::Stopping);
+    latch.settle();
+
     Rig upper_rig;
     UpperGoal goal{17.5f,-32,-125, CAN1_GRIP_OPEN,1};
     assert(!upper_rig.send(UPPER_GOAL,&goal,sizeof(goal)));
