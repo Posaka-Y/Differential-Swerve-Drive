@@ -19,7 +19,7 @@ ODOM_100HZ_R1 = "odom-v3-can-100hz-20261219"
 ODOM_50HZ = "odom-v3-can-20261219"
 # OB operation requires the matching pair. Only the maintenance CLI may
 # explicitly use the preceding relay during a motor-isolated transition.
-CENTRAL, ODOM = CENTRAL_R5, ODOM_100HZ_R3
+CENTRAL, ODOM = CENTRAL_R6, ODOM_100HZ_R3
 LEGACY_DRIVE = "drive-can-maintenance-dev16"
 LEGACY_ODOM = "odom-can-dev14"
 # Only the application bytes may enter UPD1. Loader files are evidence for enrollment.
