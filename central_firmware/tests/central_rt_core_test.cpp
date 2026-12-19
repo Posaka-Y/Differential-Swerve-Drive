@@ -1,7 +1,6 @@
 #include "control/central_rt_core.h"
 #include <cassert>
 #include <cmath>
-#include <initializer_list>
 
 using namespace dsd::central;
 using namespace dsd::host;
@@ -27,7 +26,7 @@ struct Rig {
     Frame reply;
     uint64_t now = 0, epoch = 0;
     uint16_t seq = 0;
-    Rig(CentralFbConfig fb={}) : core(42,fb) {
+    Rig() {
         assert(core.bind_source(7,1));
         auto &s = in.safety;
         s.estop_ok = s.drives_ok = s.odometry_ok = s.configuration_ok = s.motors_ready = true;
@@ -116,22 +115,6 @@ void queue_test()
 
 int main()
 {
-    using Mode = CentralFbConfig::Tracking;
-    for (auto mode : {Mode::P, Mode::Predict, Mode::Rate}) {
-        Rig trial({4.5f,3.5f,.2f,.6f,mode});
-        trial.ready();
-        auto ref = chunk(1,trial.epoch,trial.now,.8f);
-        assert(trial.send(TRAJECTORY_CHUNK,&ref,ref.size()));
-        trial.mode(RUN_TRAJ);
-        trial.in.twist = {.8f,.06f,0};
-        const auto &out = trial.tick(State::Running);
-        const float expected = mode == Mode::Predict ? -.0027f : 0;
-        assert(std::abs(out.command.vy_mps-expected)<1e-6f);
-        const float rate = out.allocation.modules[0].steer_rate_deg_per_s;
-        assert(mode == Mode::Rate ? rate < -19 && rate > -20 : rate == 0);
-        trial.in.pose.y = .1f;
-        assert(trial.tick(State::Running).derivative.ay_mps2 == 0);
-    }
     queue_test();
     {
         Rig t;

@@ -18,34 +18,12 @@ bool valid(const Segment &s)
     return s.duration_us != 0;
 }
 
-Twist2d correction(const CentralFbConfig &fb, const TrajectoryRef &r, const RtInputs &in,
-                   TwistDerivative2d &extra)
+Twist2d correction(const CentralFbConfig &fb, Pose2d target, Pose2d measured)
 {
-    Pose2d measured = in.pose;
-    const auto target = r.pose;
-    const auto v = in.twist;
     const float c = cosf(measured.yaw), s = sinf(measured.yaw);
-    const bool moving = !in.degraded_flags && hypotf(r.twist.vx_mps,r.twist.vy_mps) > .2f;
-    if (moving && fb.tracking == CentralFbConfig::Tracking::Predict) {
-        measured.x += .01f*(c*v.vx_mps-s*v.vy_mps);
-        measured.y += .01f*(s*v.vx_mps+c*v.vy_mps);
-    }
     const float x = target.x-measured.x, y = target.y-measured.y;
     const float k = fb.kp_xy * scale(fb.kp_xy*hypotf(x,y), fb.max_corr_v_mps);
     const float angle = target.yaw-measured.yaw;
-    // Translation only. Differentiate relative velocity, never held pose samples.
-    if (moving && fb.tracking == CentralFbConfig::Tracking::Rate &&
-        fabsf(r.twist.omega_rad_per_s) < .001f && fabsf(v.omega_rad_per_s) < .01f &&
-        fabsf(angle) < .01f && fb.kp_xy*hypotf(x,y) < fb.max_corr_v_mps) {
-        const float vx = r.twist.vx_mps + k*(c*x+s*y);
-        const float vy = r.twist.vy_mps + k*(c*y-s*x);
-        const float speed = hypotf(vx,vy);
-        if (speed > .2f) {
-            const float lateral = limit(k*(vx*(r.twist.vy_mps-v.vy_mps)
-                -vy*(r.twist.vx_mps-v.vx_mps))/speed, .5f);
-            extra = {-vy*lateral/speed, vx*lateral/speed, 0};
-        }
-    }
     return {k*(c*x+s*y), k*(c*y-s*x),
             limit(fb.kp_yaw*atan2f(sinf(angle),cosf(angle)), fb.max_corr_omega_rad_s)};
 }
@@ -320,8 +298,7 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     bool preview = false;
     if (s.trajectory_enabled) {
         const auto &r = out_.reference;
-        TwistDerivative2d extra{};
-        auto corr = correction(fb_, r, in, extra);
+        auto corr = correction(fb_, r.pose, in.pose);
         // Taper corrections into a planned stop only once inside the terminal
         // deadband so residual noise never chatters steering, while errors > 10 mm
         // still pull cleanly to the goal.
@@ -334,11 +311,7 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
         corr = {gain*corr.vx_mps, gain*corr.vy_mps, gain*corr.omega_rad_per_s};
         out_.command = add(r.twist, corr);
         out_.derivative = r.derivative;
-        out_.derivative.ax_mps2 += extra.ax_mps2;
-        out_.derivative.ay_mps2 += extra.ay_mps2;
         preview = queue_.evaluate(now+5000, next);
-        next.derivative.ax_mps2 += extra.ax_mps2;
-        next.derivative.ay_mps2 += extra.ay_mps2;
         next.twist = add(next.twist, corr);
     } else if (op.track_operator) {
         auto &cmd = out_.command;

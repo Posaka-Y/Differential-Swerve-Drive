@@ -1,15 +1,13 @@
 """Offline tracking experiment. Run at repo root with PYTHONPATH=.:tools/linux."""
 import argparse
 import json
-from pathlib import Path
 from functools import lru_cache
 from math import atan2, cos, hypot, pi, sin, tanh
-from scipy.linalg import solve_discrete_are, expm
-from scipy.optimize import minimize
-
+from pathlib import Path
 
 import numpy as np
-from scipy.optimize import least_squares
+from scipy.linalg import expm, solve_discrete_are
+from scipy.optimize import least_squares, minimize
 from scipy.signal import lfilter
 
 
@@ -197,7 +195,8 @@ def clamp(v, limit):
 
 
 def simulate(mode, a, seed=0, *, curve=False, delay=1, inertia=1., friction=1.,
-             missing=False, limit=.2, initial=.02, speed=.8):
+             missing=False, limit=.2, initial=.02, speed=.8, blend=False,
+             extra_limit=.5, velocity_noise=.015):
     """Constant forward speed, one equivalent parallel steering axis. SI except motor rpm."""
     A, B, K, Ki, H, F, free = design(a)
     y, vy, theta, rpm, filtered, current, integral, ramp = initial, 0., 0., 0., 0., 0., 0., 0.
@@ -218,7 +217,7 @@ def simulate(mode, a, seed=0, *, curve=False, delay=1, inertia=1., friction=1.,
             # One tick of measurement transport; no adjacent frame losses.
             pos, vel = obs[-1]
             pos += .0003*noise[i, 0]
-            vel += .015*noise[i, 1]
+            vel += velocity_noise*noise[i, 1]
             sample = max(0, i-1)
         obs.append((y, vy))
         e = pos-yr
@@ -236,7 +235,7 @@ def simulate(mode, a, seed=0, *, curve=False, delay=1, inertia=1., friction=1.,
             u = -4.5*e
             mag = hypot(speed, vr+u)
             if abs(u) < limit:
-                extra = clamp(4.5*speed*(vr-vel)/mag, .5)/mag
+                extra = clamp(4.5*speed*(vr-vel)/mag, extra_limit)/mag
         else:
             yp, vp, _ = ref(sample*DT)
             x = np.array([pos-yp, vel-vp])
@@ -267,7 +266,11 @@ def simulate(mode, a, seed=0, *, curve=False, delay=1, inertia=1., friction=1.,
             raise ValueError('tracking stop', i, err[-1])
         for tick in range(5):
             angle = target+.001*tick*ff-theta
-            request = a*angle*min(1, abs(angle)/(.3*pi/180))+ff
+            gain = a
+            if blend:
+                hold = 24 if a == 6 else 33
+                gain = hold+(a-hold)*min(1., abs(ff)*6/pi)
+            request = gain*angle*min(1, abs(angle)/(.3*pi/180))+ff
             ramp += clamp(clamp(request, 3*pi)-ramp, .001*480*6*pi/180)
             filtered += (rpm-filtered)/3
             delta = ramp/ratio-filtered
@@ -283,22 +286,44 @@ def simulate(mode, a, seed=0, *, curve=False, delay=1, inertia=1., friction=1.,
                      np.mean(np.diff(corrections)**2)**.5*1000, np.percentile(track, 95), clipped])
 
 
-def suite():
+def cases():
     from itertools import product
-    cases = [dict(seed=i+1, curve=True, delay=d, inertia=j, friction=f, missing=m, limit=b)
+    return [dict(seed=i+1, curve=True, delay=d, inertia=j, friction=f, missing=m, limit=b)
              for i, (d, j, f, m, b) in enumerate(product(
                  (1, 5), (.8, 1.3), (.6, 1.4), (False, True), (.04, .2)))]
+
+
+def suite():
     for a in (6, 29.4):
         for mode in MODES:
             nominal = simulate(mode, a)
-            trials = np.array([simulate(mode, a, **c) for c in cases])
+            trials = np.array([simulate(mode, a, **c) for c in cases()])
             print(a, mode, 'straight', nominal.round(3), 'curve med', np.median(trials, axis=0).round(3),
                   'primary sd', round(trials[:, 3].std(), 3), 'worst', trials.max(0).round(3))
 
 
+def ablate():
+    for a in (6, 29.4):
+        for label, opts in [('base', {}), ('no velocity noise', dict(velocity_noise=0)),
+                            ('no extra FF', dict(extra_limit=0)),
+                            ('no frame loss', dict(missing=False)),
+                            ('no tight saturation', dict(limit=.2))]:
+            def scores(mode):
+                return np.array([simulate(mode, a, **(c | opts)) for c in cases()])
+            base = scores('p')
+            extra = scores('rate')
+            if label == 'no extra FF':
+                np.testing.assert_array_equal(base, extra)
+            print(a, label, 'P, rate, predicted p95 and paired rate improvement min/median/max',
+                  np.round([np.median(x[:, 3]) for x in (base, extra, scores('predict'))], 3),
+                  np.percentile(base[:, 3]-extra[:, 3], [0, 50, 100]).round(3))
+        for mode in MODES[4:]:
+            np.testing.assert_array_equal(simulate(mode, a, speed=.15), simulate('p', a, speed=.15))
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('test', choices=('identify', 'margins', 'shape', 'suite'))
+    parser.add_argument('test', choices=('identify', 'margins', 'shape', 'suite', 'ablate'))
     parser.add_argument('paths', nargs='*', type=Path)
     args = parser.parse_args()
     if args.test == 'identify':
@@ -311,5 +336,7 @@ if __name__ == '__main__':
                 shape(trial(path, kind), kind == 'relative')
     elif args.test == 'margins':
         margins()
+    elif args.test == 'ablate':
+        ablate()
     else:
         suite()
