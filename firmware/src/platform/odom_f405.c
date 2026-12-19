@@ -24,7 +24,13 @@ static void pin(uint32_t port,unsigned n,unsigned mode,unsigned af){
 uint64_t odom_hw_time(void){uint32_t c=R(0xe0001004U);ticks+=(uint32_t)(c-last_cycle);last_cycle=c;return ticks/48;}
 void odom_hw_init(void){
     R(0xe000ed88U)|=0xfU<<20;__asm volatile("dsb\nisb");
-    R(0xe000ed08U)=0x08000000U;R(RCC+0x30)|=15;R(RCC+0x40)|=7U|(1U<<15)|(1U<<25);
+#ifdef DSD_ODOM_CAN_APP
+    R(0xe000ed08U)=0x08010000U;
+#else
+    R(0xe000ed08U)=0x08000000U;
+#endif
+    __asm volatile("dsb\nisb" ::: "memory");
+    R(RCC+0x30)|=15;R(RCC+0x40)|=7U|(1U<<15)|(1U<<25);
     pin(GA,5,1,0);pin(GB,10,1,0);pin(GB,11,1,0);R(GB+24)=3U<<26;
     R(RCC)|=1U<<16;if(!wait(RCC,1U<<17,1U<<17))fault(1);
     R(RCC+8)=1;if(!wait(RCC+8,12,4))fault(2);

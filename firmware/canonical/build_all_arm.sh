@@ -8,6 +8,11 @@ fi
 arm="$bin/arm-none-eabi"
 "$arm-gcc" -dumpfullversion
 out=../build/canonical-arm
+case "${1:-}" in
+    --can-apps) out=../build/canonical-can ;;
+    "") ;;
+    *) echo "usage: $0 [--can-apps]" >&2; exit 2 ;;
+esac
 mkdir -p "$out"
 central=../../central_firmware
 cpu=(-mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard)
@@ -39,14 +44,39 @@ build() {
         "${compiler[@]}" "${cpu[@]}" "${flags[@]}" -c "$src" -o "$obj"
         objects+=("$obj")
     done
-    "$arm-gcc" "${cpu[@]}" -T"../linker/$linker.ld" -nostdlib -Wl,--gc-sections,--fatal-warnings,-z,noexecstack \
-        -Wl,-Map="$out/$name.map" "${objects[@]}" "${libs[@]}" -Wl,--start-group -lm -lc -lgcc -Wl,--end-group -o "$out/$name.elf"
+    local link=("$arm-gcc" "${cpu[@]}" -T"../linker/$linker.ld" -nostdlib
+        -Wl,--gc-sections,--fatal-warnings,-z,noexecstack -Wl,-Map="$out/$name.map"
+        "${objects[@]}" "${libs[@]}" -Wl,--start-group -lm -lc -lgcc -Wl,--end-group -o "$out/$name.elf")
+    if [[ $linker == *_V3_CAN ]]; then
+        # Hash with only the tag word zeroed. The second link fills the tag in both ELF and BIN.
+        "${link[@]}" -Wl,--defsym=__v3_tag=0
+        "$arm-objcopy" -O binary "$out/$name.elf" "$out/$name.bin"
+        local build_id
+        build_id=$(sha256sum "$out/$name.bin" | cut -d' ' -f1)
+        printf '%s\n' "$build_id" > "$out/$name.build_id"
+        "${link[@]}" -Wl,--defsym=__v3_tag=0x"${build_id:0:8}"
+    else
+        "${link[@]}"
+    fi
     "$arm-nm" "$out/$name.elf" > "$out/$name.symbols"
     if grep -E ' (malloc|_malloc_r|_Zn[aw].*|__cxa_throw)$' "$out/$name.symbols"; then exit 1; fi
     "$arm-objcopy" -O binary "$out/$name.elf" "$out/$name.bin"
     "$arm-size" "$out/$name.elf"
     sha256sum "$out/$name.bin"
 }
+if [[ ${1:-} == --can-apps ]]; then
+    common=(../src/platform/can_application.c ../src/protocol/{upd1,sensor_codec}.c)
+    flags+=(-DDSD_DRIVE_CAN_APP)
+    build drive_v3_can_g474 STM32G474RE_V3_CAN drive_v3_{app,main}.c "${common[@]}" \
+        ../src/platform/{clock,gpio,drive_can_boot_journal,fdcan_fd_bench,system_stm32g4xx}.c \
+        ../src/platform/startup_stm32g4xx.s ../src/protocol/drive_v2.c \
+        ../src/platform/{amt22,calibration_flash}.c ../src/config/{steer_calibration,unit_control_defaults}.c \
+        ../src/control/{unit_controller,can_fault_policy}.c
+    flags[-1]=-DDSD_ODOM_CAN_APP
+    build odom_v3_can_f405 STM32F405RG_V3_CAN odom_v3_{app,main}.c "${common[@]}" \
+        "${f405[@]}" "$compact" ../src/platform/odom_f405.c ../src/{odometry,odom_gyro,odom_quality}.c
+    exit 0
+fi
 build drive_v3_g474 STM32G474RE_JIG drive_v3_{app,main}.c "${g474[@]}" \
     ../src/platform/{amt22,calibration_flash}.c ../src/config/{steer_calibration,unit_control_defaults}.c \
     ../src/control/{unit_controller,can_fault_policy}.c

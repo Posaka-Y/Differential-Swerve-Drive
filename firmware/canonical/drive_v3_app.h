@@ -33,6 +33,7 @@ extern "C" {
 void drive_init(drive_app_t *, drive_io_t, uint8_t id, uint64_t boot);
 void drive_rx(drive_app_t *, uint32_t ms, uint16_t id, const void *, uint8_t len);
 void drive_tick(drive_app_t *, uint32_t ms, drive_sample_t sample);
+bool drive_update_idle(const drive_app_t *);
 #ifdef __cplusplus
 }
 #endif

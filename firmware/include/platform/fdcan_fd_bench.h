@@ -33,6 +33,8 @@ typedef struct {
 } fdcan_frame_t;
 
 bool fdcan_init(fdcan_bus_t bus, fdcan_mode_t mode);
+/* UPD1 and drive-v2 control on a shared CAN-FD bus. */
+bool fdcan_filter_drive_v3(uint8_t unit_id);
 /* Output-disabled protocol monitor: accept own trajectory, COMMIT and ESTOP. */
 bool fdcan_filter_central_unit(uint8_t unit_id);
 

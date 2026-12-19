@@ -32,6 +32,12 @@ static bool newer(uint32_t n, uint32_t old)
     return n != old && n-old < 0x80000000u;
 }
 
+bool drive_update_idle(const drive_app_t *a)
+{
+    return !a->prepared && !a->permitted && !a->pending && !a->committed &&
+           !a->output.motor1_current && !a->output.motor2_current;
+}
+
 static bool expired(drive_app_t *a, uint32_t ms)
 {
     return a->permitted ? ms-a->committed_ms >= LEASE : ms-a->prepared_ms >= 2000;

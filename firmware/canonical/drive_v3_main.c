@@ -7,6 +7,12 @@
 #include "platform/gpio.h"
 #include "platform/stm32g4xx_min.h"
 #include <string.h>
+#ifdef DSD_DRIVE_CAN_APP
+#include "generated/robot_constants.h"
+#include "platform/can_application.h"
+#include "protocol/upd1.h"
+#include "sensor_codec.h"
+#endif
 
 static bool send(void *ctx, uint16_t id, const void *data, uint8_t len)
 {
@@ -41,6 +47,12 @@ int main(void)
     if (id<1 || id>3 || !boot || !fdcan_init(FDCAN_BUS_CENTRAL,FDCAN_MODE_NORMAL) ||
         !fdcan_init(FDCAN_BUS_C620,FDCAN_MODE_NORMAL)) for (;;) {}
     drive_init(&app,(drive_io_t){NULL,send,current},id,boot);
+#ifdef DSD_DRIVE_CAN_APP
+    if (!fdcan_filter_drive_v3(id)) for (;;) {}
+    uint32_t selftest=drive_v2_selftest() | (sensor_codec_selftest()<<8);
+    uint32_t last_info=0;
+    drive_watchdog_start();
+#endif
     drive_sample_t m = {.calibrated=cal.calibrated && !cal.crc_error};
     uint16_t previous = cal.zero_position_counts;
     int32_t angle = 0;
@@ -49,8 +61,6 @@ int main(void)
     for (;;) {
         uint32_t ms = clock_millis();
         fdcan_frame_t f;
-        if (fdcan_receive(FDCAN_BUS_CENTRAL,&f) && !f.extended && !f.remote &&
-            (f.id==V2_ESTOP || (f.fd && f.brs))) drive_rx(&app,ms,f.id,f.data,f.dlc);
         if (fdcan_receive(FDCAN_BUS_C620,&f) && !f.extended && !f.remote && !f.fd &&
             f.dlc==8 && (f.id==0x201 || f.id==0x202)) {
             unsigned i=f.id-0x201;
@@ -58,6 +68,17 @@ int main(void)
             if (i) m.rpm2=rpm; else m.rpm1=rpm;
             motor[i]=ms;
             seen[i]=f.data[6]<80;
+        }
+        if (fdcan_receive(FDCAN_BUS_CENTRAL,&f) && !f.extended && !f.remote &&
+            (f.id==V2_ESTOP || (f.fd && f.brs))) {
+#ifdef DSD_DRIVE_CAN_APP
+            /* Same CAN ID as PREPARE. Consume every UPD1 packet here, even a rejected BOOT. */
+            if (f.id==(uint32_t)UPD1_DRIVE_REQUEST+id && f.dlc==32 && !memcmp(f.data+28,"UPD1",4)) {
+                if (upd1_boot(f.data,DSD_APP_UID) && drive_update_idle(&app) &&
+                    ms-motor[0]>=500 && ms-motor[1]>=500 && !FDCAN2->TXBRP) can_app_reset();
+            } else if (!selftest || f.id==V2_ESTOP)
+#endif
+                drive_rx(&app,ms,f.id,f.data,f.dlc);
         }
         if (ms==last) continue;
         last=ms;
@@ -78,5 +99,19 @@ int main(void)
             m.bus[i].off=psr&(1<<7);
         }
         drive_tick(&app,ms,m);
+#ifdef DSD_DRIVE_CAN_APP
+        if (ms-last_info>=250 && ms%5!=0) {
+            uint8_t hello[32]={0};
+            sensor_put64(hello,boot);
+            sensor_put32(hello+8,dsd_app_build_tag);
+            sensor_put32(hello+12,3);
+            sensor_put32(hello+16,DSD_ROBOT_CONSTANTS_HASH);
+            hello[20]=id;
+            hello[21]=m.calibrated | (m.amt_ok<<1) | (drive_update_idle(&app)<<2);
+            sensor_put32(hello+24,selftest);
+            if (send(NULL,UPD1_DRIVE_HELLO+id,hello,sizeof hello)) last_info=ms;
+        }
+        drive_watchdog_feed();
+#endif
     }
 }
