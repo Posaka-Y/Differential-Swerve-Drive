@@ -1,5 +1,7 @@
 # Firmware editing guide
 
+**試験・判定変更前に必読**　[試験を進めるための判断方針](../docs/testing/TEST_POLICY.md)。現に危険があれば即停止する。異常履歴と現在の状態を分け、無励磁・台上・床上ごとに判断する。条件が変わらなければ同じ確認を繰り返さない。禁止条件を増やす前に対象操作と再開条件を明確にし、影響のない調査は続ける。
+
 - Primary test target: STM32G474CE on Matek CAN-G474. Fallback/regression target: STM32G474RET6 on NUCLEO-G474RE.
 - Keep board-specific pin maps separate. CAN-G474 uses CAN1 PA11/PA12, CAN2 PB5/PB6, and exposed SPI2 PB13/PB14/PB15 with PB12 as the candidate AMT22 CS; the existing NUCLEO map differs.
 - Current behavior: B1 USER (PC13, active high) controls LD2 (PA5, active high).

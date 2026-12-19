@@ -11,6 +11,9 @@ from pathlib import Path
 from .analysis import analyze, read
 
 
+INPUT_ERRORS = (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, OverflowError)
+
+
 def metrics(r):
     worst = r["worst"] or {}
     e = r["errors"]
@@ -168,13 +171,14 @@ def main(argv=None):
             ]
             if not paths:
                 raise ValueError("no trials")
+            incomplete = False
             print("id\tdate\tkind\toutcome\tpeak_mm\tgaps")
             for path in paths[: a.max_rows]:
                 if path.is_dir() and not any(
                     (path / n).is_file()
                     for n in ("rc.jsonl", "manual.jsonl", "counts.jsonl")
                 ):
-                    group = path.relative_to(a.path).parts[0]
+                    group = (path.relative_to(a.path).parts or (path.name,))[0]
                     print(
                         path.relative_to(a.path),
                         group[:10],
@@ -185,8 +189,15 @@ def main(argv=None):
                         sep="\t",
                     )
                     continue
-                r = analyze(path)[0]
-                m = metrics(r)
+                try:
+                    r = analyze(path)[0]
+                    m = metrics(r)
+                except INPUT_ERRORS as exc:
+                    incomplete = True
+                    relative = path.relative_to(a.path)
+                    print(relative, "-", "-", "read_error", "-", "-", sep="\t")
+                    print(f"runlog: {relative}: {str(exc)[:140]}", file=sys.stderr)
+                    continue
                 print(
                     path.relative_to(a.path),
                     r["date"],
@@ -196,15 +207,9 @@ def main(argv=None):
                     m["gaps"],
                     sep="\t",
                 )
+            return int(incomplete)
         return 0
-    except (
-        OSError,
-        ValueError,
-        KeyError,
-        TypeError,
-        IndexError,
-        AttributeError,
-    ) as exc:
+    except INPUT_ERRORS as exc:
         print("runlog:", str(exc)[:140], file=sys.stderr)
         return 1
 

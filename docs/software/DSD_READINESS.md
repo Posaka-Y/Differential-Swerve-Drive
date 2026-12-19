@@ -1,5 +1,7 @@
 # V3 無励磁点検 CLI
 
+**試験・判定変更前に必読**　[試験を進めるための判断方針](../testing/TEST_POLICY.md)。
+
 リポジトリ直下で実行。動力を物理的に隔離し、指令元を停止してから[立ち上げ手順](V3_HARDWARE_BRINGUP_CHECKLIST.md)と併用する。権限は read-only のみ。ARM・走行・停止・故障解除は送信しない。将来の操作権限は現地Options必須として別途設計する。
 
 中央r5以降と測位r3では監視APIのCentral診断に `odom_tx_alst`、`odom_tx_errors`、`odom_tx_retries`、`odom_tx_drops`、`can1_rx_loss_events` が加わる。[送受信診断](../communication/CENTRAL_HOST_BOUNDARY_V3.md)は測位4種と中央の受信FIFOを対象とする。全系統の `CAN drops` がSKIPのときに代用しない。

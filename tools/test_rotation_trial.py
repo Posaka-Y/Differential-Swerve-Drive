@@ -19,6 +19,13 @@ from tools.rotation_trial import Operator, WAIT, PREPARE, READY, ALIGN, SPIN, BR
 
 
 class RotationTest(unittest.TestCase):
+    def test_controller_scope(self):
+        with patch.object(ob_demo, "controller_ready", side_effect=RuntimeError("missing pad")) as ready:
+            ob_demo.check_initial_input("check")
+            ready.assert_not_called()
+            with self.assertRaisesRegex(RuntimeError, "missing pad"):
+                ob_demo.check_initial_input("manual")
+
     def test_input_backlog_preserves_stop_release_and_dropped_events(self):
         from tools.rotation_trial import buttons
         e = SimpleNamespace(EV_SYN=0, SYN_DROPPED=3, EV_KEY=1, EV_ABS=3, BTN_START=5, BTN_TR=6,

@@ -137,6 +137,15 @@ class RunlogTest(unittest.TestCase):
         )
         self.cli(*args, "invalid", status=1)
 
+    def test_index_continues_after_bad_trial(self):
+        broken = self.root / "000_broken"
+        broken.mkdir()
+        (broken / "rc.jsonl").write_text("{")
+        out = self.cli("index", self.root, status=1)
+        self.assertIn("000_broken\t-\t-\tread_error", out)
+        self.assertIn("2026-12-18_fig8/trial\t", out)
+        self.cli("summary", broken, status=1)
+
     def test_index_compare(self):
         b = self.path.parent / "second"
         b.mkdir()

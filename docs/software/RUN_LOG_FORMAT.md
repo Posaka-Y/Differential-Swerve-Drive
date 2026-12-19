@@ -17,7 +17,7 @@ python3 -m tools.runlog compare "$A" "$B"
 - `summary` は試験ディレクトリ内の summary.json と summary.md を置換する。読み取り専用の保管庫には必ず別の `--out` を指定する。単独ファイルを渡した場合の既定出力は同階層の拡張子を除いた名前のディレクトリ。他のコマンドは保存済み要約に依存せず、同じ入力から再計算する。
 - 入力は rc.jsonl、なければ manual.jsonl、counts.jsonl の順。静止収録は static-dev14.jsonl 等を個別指定。停止後の post-observe*.jsonl は health のみ読む。plan.json は条件とファイルSHA-256に使用。旧 [runlog.py](../../tools/linux/runlog.py) の変換済みディレクトリ用 convert/summary/query は維持し、CAN・復号済み odom_rec・runner 行のデコーダと分位計算を共用する。旧 convert による生ログ複製は行わない。odom_feedback のバイナリ復号は収録済み。trajectory_evaluate の直進専用評価と区別し、多区間の独立基準には [既存再生](../../tools/localization/odom_spring_review.py) を使う。
 - `events` は時系列JSONLで既定16件。`window` は両端込みの秒指定、CSV先頭列 t_s、最大16列を指定。既定30行、超過時は両端を含む等間隔の標本インデックスを選ぶ。1行なら先頭。ピーク検出には要約を使う。主なチャンネルは odom_pose、odom_imu、odom_counts、trajectory_fb、u1_cmd、u1_state、u1_ready、u1_health（u2/u3も同様）。列名は旧デコーダと同じ。trajectory_fb は数値のみ。
-- `index` は試験ルート配下の相対パス単位のTSVで既定100行。対象外の上半身CSV、収録前の中止等は発見できた範囲で no_jsonl。上記3コマンドの `--max-rows` は1〜500。`compare` は主要指標の差だけをTSVで表示。B−A は数値同士のみ。比較前に計画、機体構成、完走可否を確認する。
+- `index` は試験ルート配下の相対パス単位のTSVで既定100行。読めない試験は `read_error` として残し、後続も集計して終了1を返す。理由は標準エラーに出す。対象外の上半身CSV、収録前の中止等は発見できた範囲で no_jsonl。上記3コマンドの `--max-rows` は1〜500。`compare` は主要指標の差だけをTSVで表示。B−A は数値同士のみ。比較前に計画、機体構成、完走可否を確認する。
 - 終了コード0は処理成功（走行中断・部分集計を含む）、1は入力/出力エラーまたは非対応、2は引数構文エラー。
 
 ## JSON正本

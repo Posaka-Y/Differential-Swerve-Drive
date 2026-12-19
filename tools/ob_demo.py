@@ -94,6 +94,12 @@ def rotation_controller(stack):
     return pad
 
 
+def check_initial_input(mode):
+    # Rotation and handoff validate their retained handle after J301 setup.
+    if mode == "manual":
+        controller_ready()
+
+
 def inspect(snapshot, central_tag, expected):
     report = evaluate(snapshot, "monitor", "/dev/dsd-central", central_tag)
     values = next(
@@ -174,8 +180,7 @@ def operate(args):
         }
 
     with ExitStack() as stack:
-        if not (rotation or verify_handoff):
-            controller_ready()
+        check_initial_input(args.mode)
         rclpy.init(args=[])
         stack.callback(rclpy.try_shutdown)
         executor = SingleThreadedExecutor()

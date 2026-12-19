@@ -95,6 +95,22 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual(run.call_args.args[0], ["ros2", "pkg", "prefix", "rosbag2_storage_mcap"])
         self.assertNotIn("sil_bridge_cli", rows)
 
+    def test_central_only(self):
+        with patch.object(pf, "port", return_value=("PASS", "")) as port, \
+                patch.object(pf, "dualsense") as pad, patch.object(pf.shutil, "which", return_value="ros2"), \
+                patch.object(pf, "command", return_value=("PASS", "")) as command, redirect_stdout(io.StringIO()):
+            self.assertEqual(pf.main(["--mode", "central"]), 0)
+            pad.assert_not_called()
+            port.assert_called_once_with("/dev/dsd-central")
+            command.assert_called_once_with(["ros2", "pkg", "prefix", "dsd_msgs"], None)
+            port.return_value = ("FAIL", "missing")
+            self.assertEqual(pf.main(["--mode", "central"]), 1)
+            port.return_value = ("PASS", "")
+            command.return_value = ("FAIL", "missing dsd_msgs")
+            self.assertEqual(pf.main(["--mode", "central"]), 1)
+            self.assertEqual([r["name"] for r in pf.diagnose("central", ["/extra"])],
+                             ["CONSTANTS_HASH", "/dev/dsd-central", "/extra", "ros2", "dsd_msgs"])
+
     def test_missing_ros(self):
         with patch.object(pf.shutil, "which", return_value=None), \
                 patch.object(pf, "find_dualsense", side_effect=ImportError("evdev")), \

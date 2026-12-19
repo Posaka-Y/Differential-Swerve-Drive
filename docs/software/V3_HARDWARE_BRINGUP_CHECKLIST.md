@@ -1,5 +1,7 @@
 # V3 実機立ち上げチェックリスト
 
+**試験・判定変更前に必読**　[試験を進めるための判断方針](../testing/TEST_POLICY.md)。
+
 未実施の現地手順。各段階で試験ID・機体構成・版・ログ・合否を残す。異常時は[停止手順](../communication/OPERATION_AND_SIM_CONTRACT.md)に従い、動力遮断を現物で確認する。原因未解決での再投入、中断経路の再開、復旧時の自動始動は禁止。  
 実機・ハードウェア・現地校正が必要な未解決課題のバックログ（優先度・反映先付き）は [V3 ハードウェア・実機・現地作業課題一覧](V3_HARDWARE_AND_FIELD_ISSUES.md) を参照。
 
@@ -21,6 +23,8 @@ export PYTHONPATH="$PWD:${PYTHONPATH:-}"
 source ros2_ws/install/setup.bash
 python3 -m tools.constants.check_urdf_tf_contract
 ```
+
+中央USBとROS環境だけを切り分けるときは `python3 -m tools.linux.v3_preflight --mode central` を使う。定数・中央ポート・ROS 2・dsd_msgsが対象。全機器の配備確認には従来の `--mode hardware` を使う。いずれも実機の状態照合や運転許可を兼ねない。
 
 - [ ] 正本URDFの原点・軸はIsaac Simと一致（差 `2e-15`、`python3 -m tools.constants.urdf_upper_alignment` で検証済み、θの90°補正不要）。不一致はFusion公称 `<limit>` とCAD接点由来の運転範囲の差のみ。実機確認が残るのはRオフセット実測とZスイープ床高差（`-7.14 mm`）の現地照合。原本URDFは変更しない。
 - [ ] [udevテンプレート](../../deploy/udev/99-dsd-v3.rules)をGit外のホームへコピー。LiDAR・カメラは型番で一意（12/19決定）。中央は正本V3書込み後にUID由来の `ID_SERIAL_SHORT` を実測して `<CENTRAL_SERIAL>` を置換。下記の後、無励磁でUSBを抜き差しし、3リンクの実体・利用権限・再起動後の対応を確認する。

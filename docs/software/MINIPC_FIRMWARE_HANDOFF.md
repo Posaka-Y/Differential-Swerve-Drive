@@ -1,5 +1,9 @@
 # mini PCへのファーム開発引継ぎ
 
+**試験・判定変更前に必読**　[試験を進めるための判断方針](../testing/TEST_POLICY.md)。
+
+中央の環境確認だけなら `python3 -m tools.linux.v3_preflight --mode central`。この版の[通常の無励磁点検](OB_DEMO_HANDOFF.md)はDualSense不要。入力確認は手動・旋回・切替確認時に行う。
+
 ## 2026-12-19　OBデモの現行入口
 
 mini PCはログ照合後にSSHからOS停止を要求し、受理と切断を確認。停止時の作業版は `bbc9702`。開発PCで用意した[未配備の中央r8・測位r4](V3_CAN_UPDATE.md#r8-offline)はまだ同期していない。再開時は同じ作業ブランチ `claude/sync-20261216` の変更を確認し、Git外の個体データとログを保持して同期する。確認はファイル照合から始める。

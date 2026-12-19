@@ -1,5 +1,7 @@
 # Differential Swerve Drive 文書索引
 
+**試験・判定変更前に必読**　[試験を進めるための判断方針](testing/TEST_POLICY.md)。
+
 [現在地](../STATUS.md) から再開し、[作業別の入口](../AGENTS.md#セッション開始) または下の一覧で関係する資料を選ぶ。設計判断は [確定事項](ARCHITECTURE_DECISIONS.md)、試験の条件と結果は [プロジェクト履歴](../PROGRESS.md) と [ファーム履歴](../firmware/PROGRESS.md) にある。
 
 履歴は追記順が混在するので、ファイルの先頭・末尾だけで最新と判断せず、日付・版・症状のいずれかで探す。

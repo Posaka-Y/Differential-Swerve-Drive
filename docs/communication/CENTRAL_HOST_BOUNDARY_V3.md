@@ -1,5 +1,7 @@
 # 中央リアルタイム制御・ホスト境界仕様 v3（正本ファーム削減＋ROS 2ハイブリッド）
 
+**試験・判定変更前に必読**　[試験を進めるための判断方針](../testing/TEST_POLICY.md)。
+
 作成: 2026-12-19  
 状態: **設計契約書（初版・実装前レビュー対象）**  
 上位正本: [運転・通信ライフサイクル](OPERATION_AND_SIM_CONTRACT.md) / [データ仕様v2](DATA_MODEL_V2.md) / [確定事項](../ARCHITECTURE_DECISIONS.md)

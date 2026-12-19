@@ -125,27 +125,32 @@ def diagnose(mode, ports=()):
         checks.append(dict(name=name, status=status, detail=detail))
 
     check("CONSTANTS_HASH", constants)
-    check("camera_calibration", camera)
-    check("urdf_tf", urdf)
+    if mode != "central":
+        check("camera_calibration", camera)
+        check("urdf_tf", urdf)
     if mode == "sim":
         ready = SIL.is_file() and os.access(SIL, os.X_OK)
         checks.append(dict(name="sil_bridge_cli", status="PASS" if ready else "FAIL",
                            detail=str(SIL.relative_to(ROOT))))
         check("ros2_ws", workspace)
     else:
-        for path in dict.fromkeys((*PORTS, *ports)):
+        required = ("/dev/dsd-central",) if mode == "central" else PORTS
+        for path in dict.fromkeys((*required, *ports)):
             check(path, port, path)
-        check("DualSense", dualsense)
+        if mode != "central":
+            check("DualSense", dualsense)
         ros = shutil.which("ros2")
         checks.append(dict(name="ros2", status="PASS" if ros else "FAIL", detail=ros or "not on PATH"))
-        for package in ("urg_node2_nl", "dsd_msgs", "rosbag2_storage_mcap"):
+        packages = ("dsd_msgs",) if mode == "central" else ("urg_node2_nl", "dsd_msgs", "rosbag2_storage_mcap")
+        for package in packages:
             check(package, command, ["ros2", "pkg", "prefix", package], None)
     return checks
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("sim", "hardware"), default="sim")
+    parser.add_argument("--mode", choices=("sim", "hardware", "central"), default="sim",
+                        help="central checks the central USB/ROS environment only, not motion readiness")
     parser.add_argument("--port", action="append", default=[], help="additional hardware port (repeatable)")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
@@ -154,6 +159,8 @@ def main(argv=None):
     if args.json:
         print(json.dumps(dict(mode=args.mode, ok=ok, checks=checks), ensure_ascii=False))
     else:
+        if args.mode == "central":
+            print("Central USB/ROS environment only (no motion readiness check)")
         for row in checks:
             print("{status:4}  {name:24}  {detail}".format(**row))
     return int(not ok)
