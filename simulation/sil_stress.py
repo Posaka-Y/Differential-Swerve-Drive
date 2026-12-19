@@ -7,7 +7,8 @@ from pathlib import Path
 import numpy as np
 
 BUDGET = 48
-LIMIT = np.array([150., 2., 50.])  # diagnostic mm, deg, saturated ms
+SCORES = ("rms_mm", "peak_mm", "yaw_peak_deg", "saturation_ms", "timing_mm",
+          "estimation_mm", "allocation_mm", "tracking_mm")
 
 
 def hits(scores):
@@ -47,34 +48,9 @@ def experiment(query, route, method, seed):
             x = np.ones(5)
             x[rng.integers(5)] = rng.random()
             run(x*best*rng.uniform(.85, 1.))
-    elif method in ("adaptive", "initial"):
-        # Include all corners of interest and independent axes, then random rays.
-        for x in [np.ones(5), *np.eye(5), *rng.random((18, 5))]:
+    elif method == "initial":
+        for x in [np.ones(5), *np.eye(5), *rng.random((BUDGET-6, 5))]:
             run(x)
-        if method == "initial":
-            for x in rng.random((24, 5)):
-                run(x)
-        else:
-            # Two directions per failure class, four refinements each.
-            initial = rows.copy()
-            for j in range(3):
-                def priority(row):
-                    d, _, _, scores = row
-                    if hits(scores)[j]:
-                        return (0, d)
-                    return (1, 1-scores[j+1]/LIMIT[j])
-                for d, point, _, scores in sorted(initial, key=priority)[:2]:
-                    axis = np.array(point)/d
-                    lo, hi = 0., d
-                    if not hits(scores)[j]:
-                        # No observed crossing on this ray. Probe its outer shell.
-                        lo, hi = d, 1.
-                    for _ in range(4):
-                        mid = (lo+hi)/2
-                        if hits(run(mid*axis))[j]:
-                            hi = mid
-                        else:
-                            lo = mid
     elif method == "grid":
         for d in np.linspace(0, 1, BUDGET):
             run(np.full(5, d))
@@ -95,27 +71,31 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sil", type=Path)
     parser.add_argument("--falsify", action="store_true")
-    parser.add_argument("--revision", action="store_true")
+    parser.add_argument("--compare", action="store_true", help="also run controls including Optuna TPE")
     args = parser.parse_args()
     with subprocess.Popen([args.sil, "--stress"], stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, text=True) as proc:
         def query(params):
             print(*params, file=proc.stdin, flush=True)
             scores = list(map(float, proc.stdout.readline().split()))
-            if len(scores) != 4 or not np.isfinite(scores).all():
+            if len(scores) != len(SCORES) or not np.isfinite(scores).all():
                 raise ValueError("bad SIL response")
             return scores
 
         try:
             for route in (1, 2):
-                if args.falsify:
-                    print(json.dumps([route, "grid", None, experiment(query, route, "grid", 0)]))
-                    continue
-                seeds = range(21, 27) if args.revision else ([0] if route == 1 else []) + list(range(11, 17))
-                for seed in seeds:
-                    for method in ("fixed", "random_gain", "tpe", "initial", "faces" if args.revision else "adaptive"):
+                methods = ["faces"]
+                if args.compare:
+                    methods += ["fixed", "random_gain", "tpe", "initial"]
+                for method in (["grid"] if args.falsify else methods):
+                    for seed in ([0] if method == "grid" else range(21, 27)):
                         rows = experiment(query, route, method, seed)
-                        print(json.dumps([route, method, seed, rows]), flush=True)
+                        # Null marks non-detection. Never extrapolate failed boundaries.
+                        bounds = [min((d for d, _, _, a in rows if hits(a)[i]), default=None)
+                                  for i in range(3)]
+                        print(json.dumps(dict(route=route, method=method, seed=seed,
+                                              min_d=bounds, worst_mm=max(row[3][1] for row in rows),
+                                              score_columns=SCORES, rows=rows)), flush=True)
         finally:
             proc.stdin.close()
         if proc.wait():

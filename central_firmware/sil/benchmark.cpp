@@ -4,8 +4,8 @@
 #include <cmath>
 #include <complex>
 #include <fstream>
-#include <iostream>
 #include <iomanip>
+#include <iostream>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
@@ -487,7 +487,9 @@ void stress_batch()
               && s.cap >= .4 && s.cap <= 1, "invalid stress case");
         const auto b = run(scenarios[route], Feedback, {}, nullptr, &s);
         std::cout << std::setprecision(12) << b.total.rms() << ' ' << b.total.peak << ' '
-                  << b.heading.peak << ' ' << s.saturated_ms << std::endl;
+                  << b.heading.peak << ' ' << s.saturated_ms << ' ' << b.timing.rms() << ' '
+                  << b.estimation.rms() << ' ' << b.allocation.rms() << ' ' << b.tracking.rms()
+                  << std::endl;
     }
     check(std::cin.eof(), "invalid route");
 }
@@ -502,6 +504,7 @@ void replay()
         check(bool(std::cin >> w.angle_deg >> w.rpm), "missing initial state");
         plant.modules[i].drive_mode = w.rpm / DSD_DRIVE_DRIVE_RATIO;
     }
+    // Sample every 20 ms immediately before applying that tick's command.
     double angle, rate, accel, rpm;
     std::cout << std::setprecision(10);
     for (int k = 0; ; ++k) {
@@ -593,6 +596,17 @@ int main(int argc, char **argv) try
         json.close();
     }
     if (test) {
+        Stress nominal{};
+        nominal.kp = 12;
+        nominal.friction = nominal.inertia = nominal.cap = 1;
+        const auto base = run(scenarios[1], Feedback);
+        const auto stress = run(scenarios[1], Feedback, {}, nullptr, &nominal);
+        check(base.total.rms() == stress.total.rms() && stress.estimation.peak == 0,
+              "zero disturbance changed baseline");
+        nominal.delay_ms = 50;
+        nominal.gap_ms = 200;
+        check(run(scenarios[1], Feedback, {}, nullptr, &nominal).estimation.peak > 100,
+              "pose sample-and-hold missing");
         Plant off(0,WheelFF::Off), on(0,WheelFF::Analytic);
         off.step(0,{0,0},0,0,1000000);
         on.step(0,{0,0},0,0,1000000);

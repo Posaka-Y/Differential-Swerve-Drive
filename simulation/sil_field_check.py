@@ -24,6 +24,8 @@ def recording(root, name):
     field = root / ".local/sim-real-lab/20261213-field"
     index = json.loads((field / "index.json").read_text())
     (folder,) = [field/r["directory"] for r in index["recordings"] if Path(r["directory"]).name == name]
+    if name not in TRAIN + TEST or not folder.resolve().is_relative_to(field.resolve()):
+        raise ValueError("expected a Dec 13 development recording")
     _, start, events, channels = read(folder)
     zero = next(t for t, _ in channels["commit"] if t >= start)
     stop = next(e["t"] for e in events if e["event"] == "float_step" and e["index"] == 2)
@@ -32,6 +34,9 @@ def recording(root, name):
     with np.load(path/f"{name}.npz") as data:
         # field_night.prepare_inputs stored 1.5 s of pre-roll and 2.95 s of rest.
         cmd, initial = data["cmd"], data["initial"]
+    clock = np.rint([1000*(t-zero) for t, _ in channels["commit"] if zero <= t <= stop+2.95])
+    if not np.array_equal(clock, np.load(path/f"{name}-ticks.npy")):
+        raise ValueError("COMMIT clock mismatch")
     if abs(len(cmd)-1-4450-(stop-zero)*1000) > 1:
         raise ValueError("duration mismatch")
 
@@ -49,7 +54,7 @@ def recording(root, name):
         return np.array([np.interp(ticks/1000, t, v) for v in values]).T
 
     real = np.stack([resample(f"u{i}_state", ("steer_deg", "wheel_rpm")) for i in (1, 2, 3)], axis=1)
-    yaw, vx, vy = resample("odom_pose", ("yaw_deg", "vx_mps", "vy_mps")).T
+    _, vx, vy = resample("odom_pose", ("yaw_deg", "vx_mps", "vy_mps")).T
     # Dec 13 conventions, see field_alignment.audit_axes. ODOM is not ground truth.
     v = real[:, :, 1] * [1, -1, -1] * np.pi*.0325/30
     fk = (v*np.exp(1j*np.deg2rad(real[:, :, 0]-[-60, 60, 0]))).mean(axis=1)

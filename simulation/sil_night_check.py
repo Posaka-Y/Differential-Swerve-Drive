@@ -1,7 +1,7 @@
 """Audit archived, completed Dec 15–18 V2 simulation batches, separately by night."""
 import json
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 from statistics import median
 
@@ -27,7 +27,13 @@ def audit(root, day):
                 selected = [r for r in group if r["setting"] == setting]
                 assert len(selected) == item["score"]["runs"]
                 assert sum(not r["finished"] for r in selected) == item["score"]["hard_stops"]
-                print(setting, Counter("stop" if not r["finished"] else
+                cases = defaultdict(list)
+                for row in selected:
+                    cases[row["case"]].append(row)
+                assert all(len(v) == 4 for v in cases.values())
+                mixed = {k: sum(len({r[k] for r in v}) > 1 for v in cases.values())
+                         for k in ("finished", "success")}
+                print(setting, "mixed", mixed, Counter("stop" if not r["finished"] else
                                        "timeout" if not r["settled"] else
                                        "speed" if not r["both_fast"] else
                                        "return" if not r["returned"] else "pass" for r in selected))
@@ -45,7 +51,10 @@ def audit(root, day):
         if reason == "trajectory follower: position":
             positions.append(s)
             peaks.append(row["f405_peak_mm"])
-    print(stops, "position stop s, peak mm", median(positions), max(peaks))
+    guards = [r for r in rows if r["reason"].startswith("trajectory follower: position")]
+    print(stops, "position stop s, peak mm", median(positions), max(peaks),
+          "normal below 100 mm", sum(r["f405_normal_peak_mm"] < 100 for r in guards),
+          "truth above 150 mm", sum(r["truth_peak_mm"] > 150 for r in guards))
 
 
 if __name__ == "__main__":
