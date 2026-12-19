@@ -16,7 +16,7 @@
       "release_id": "central-v3-can-relay-20261219-r7",
       "manifest": "central-v3-can-relay-20261219-r7/manifest.json",
       "build_id": "4d89f8b18429f04f443cab7a53d2704547880c77d37985e060c85ed7530a0e48",
-      "state": "deployed 2026-12-19. Boot 15, Off. Four peers identified and both CAN reception paths reporting. No motor power or motion."
+      "state": "deployed 2026-12-19, boot 15. Unpowered 180 s inspection completed with 19 passes, no failures, three unverified items. No motion."
     },
     "odometry": {
       "release_id": "odom-v3-can-100hz-20261219-r3",
@@ -31,6 +31,6 @@
       "state": "deployed 2026-12-19 over central V2 WAV1; power-off on/off and reconnect checked with central V3"
     }
   },
-  "updated_utc": "2026-12-19T08:52:30.577092+00:00",
+  "updated_utc": "2026-12-19T09:04:04.081637+00:00",
   "scope": "Release index for this branch. For current field versions see the integration branch firmware/STATUS.md and individual deployment records. No automatic flash."
 }

@@ -5,7 +5,7 @@
   "firmware_version": "3.0.0-ob.can.7",
   "hardware_profile": "central-v2-stm32g474re",
   "purpose": "commissioning",
-  "state": "deployed 2026-12-19. Boot 15, Off. Four peers identified and both CAN reception paths reporting. No motor power or motion.",
+  "state": "deployed 2026-12-19, boot 15. Unpowered 180 s inspection completed with 19 passes, no failures, three unverified items. No motion.",
   "source_commit": "6d1ca15b48cc7bf6cbfb000a2cca2fa08306f12b",
   "created_utc": "2026-12-19T08:50:23.552646+00:00",
   "build_recipe": "firmware/canonical/build_central_usb.sh <deps> --can-relay",
@@ -37,7 +37,65 @@
       106,
       119,
       132
-    ]
+    ],
+    "timing_stops": [
+      {
+        "host_commit": "233b74f",
+        "exit": 1,
+        "sync_us": 1107
+      },
+      {
+        "host_commit": "61fcf16",
+        "exit": 1,
+        "sync_us": 1501
+      }
+    ],
+    "ob_check": {
+      "host_commit": "410d381",
+      "duration_s": 180,
+      "exit": 0,
+      "passed": 19,
+      "failed": 0,
+      "skip": [
+        "CAN1 load",
+        "CAN drops",
+        "IMU valid"
+      ],
+      "central_time_us": [
+        490895917,
+        670829324
+      ],
+      "motor_en": 0,
+      "control_epoch": 0,
+      "central_samples": 1786,
+      "degraded_flags": 0,
+      "peer_mask": 15,
+      "drive_sequence_gaps": [
+        0,
+        0,
+        0
+      ],
+      "drive_max_hello_age_us": [
+        249619,
+        249927,
+        249657
+      ],
+      "drive_max_state_age_us": [
+        4994,
+        5068,
+        4991
+      ],
+      "imu_odom_raw_observed_period_us": [
+        9701,
+        10312
+      ],
+      "can1_rx_loss_events": 0,
+      "can3_rx_loss_events": 0,
+      "odom_tx_drops": 0,
+      "max_sync_residual_us": 612,
+      "j301_idle_polls": 4500,
+      "j301_max_ms": 9.814
+    }
   },
   "expected_peer_tags": {
     "drive": "3742ebea",

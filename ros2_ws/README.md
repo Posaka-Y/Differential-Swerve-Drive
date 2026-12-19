@@ -4,7 +4,7 @@ One bridge owns USB or the SIL pipe. Central retains motion authority, trajector
 
 ## OB manual demo
 
-From the repository root run `bash tools/linux/ob_demo.sh sim` for a complete simulated rehearsal. The default `bash tools/linux/ob_demo.sh` on the mini PC inspects the central and the separate J301 adapter with motor power isolated. A 180-second inspection with central r5 and odometry r3 completed with 17 passes and three unverified items. No motion was tested. See the [operator guide](../docs/software/OB_DEMO_HANDOFF.md) for controls and limits.
+From the repository root run `bash tools/linux/ob_demo.sh sim` for a simulated rehearsal. The default `bash tools/linux/ob_demo.sh` on the mini PC inspects the central and the separate J301 adapter with motor power isolated. A 180-second inspection with central r7 and odometry r3 completed with 19 passes and three unverified items. No physical motion was tested. See the [operator guide](../docs/software/OB_DEMO_HANDOFF.md) and [rotation trial](../docs/testing/V3_ROTATION_TRIAL.md).
 
 ## Offline test from the repository root
 

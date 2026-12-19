@@ -6,10 +6,10 @@
 
 | 対象 | 検証済みの範囲と次の作業 |
 |---|---|
-| OB会用V3 CAN更新 | 12/19、中央r5・測位config8 r3を配備。駆動・上半身・LEDは維持。J301修正後のOB無励磁点検は180秒完走、終了0（3項目は未確認）。励磁・原点出し・走行なし。[記録](PROGRESS.md) |
+| OB会用V3 CAN更新 | 12/19、中央だけr6→r7へ更新。駆動・測位・上半身・LEDは維持。ホスト同期処理を修正し180秒の無励磁点検完走、19 PASS・3 SKIP。給電・回転は未実施。[記録](PROGRESS.md) |
 | 上半身・Z試験 | **実機配備済み**: 統合駆動版 `upper_rzs_drive_f405` **`5c09dce8`**（12968 B, CRC32 `7209e63c`, 12/16 安全順自動キャリブ＋3 軸手動操作・かご持ち上げ 180 s 完走）。[記録](PROGRESS.md#2026-12-16-j601サーボ動作固定とr-z-サーボ統合駆動安全順自動キャリブかご持ち上げ成功)<br>**SysID 候補（ビルド＋ホスト検証済み・実機未書込み）**: `upper_rzs_drive_f405` **`ef74ca51`**（16660 B, CRC32 `0b2a1118`, FLASH 25.42%, RAM 100304 B / 76.53%, 作業ツリー `dsd-worktrees/can-maintenance`）。共通 `axis_servo.c`＋Mode 1/4＋96 KiB トレース（250 Hz Z / 1 kHz R）＋`TRDB`/`ZGET`/`RGET` を搭載。次は mini PC で書込み→SysID 収録。[記録](PROGRESS.md#2026-12-17-上半身zrモデル同定基盤の実装と簡素化レビュー候補ef74ca51未書込み) |
-| 中央G474 | [中継r5](releases/central-v3-can-relay-20261219-r5/manifest.json) `10e2aec0`、BIN先頭 `91bd4189`、boot 13。全域一致、起動履歴と校正保持。mask 0xf。測位の送信結果と中央の受信FIFO消失を分けて通知。電池監視は未実装。 |
-| 駆動G474 | 12/19、[V3 CANアプリ](releases/drive-v3-can-20261219/manifest.json) `3742ebea` を3枚に配備。CRC32 `d62d0fb9`、ID1〜3のboot 198・106・119、AMT/CALあり、出力OFF。物理極性とU3両バスは実測待ち。 |
+| 中央G474 | [中継r7](releases/central-v3-can-relay-20261219-r7/manifest.json) `d5086c95`、BIN先頭 `4d89f8b1`、boot 15。全域一致、起動履歴と校正保持。測位と駆動を別々に割込み受信し、各輪のHELLO・状態の鮮度を通知。電池監視は未実装。 |
+| 駆動G474 | 12/19、[V3 CANアプリ](releases/drive-v3-can-20261219/manifest.json) `3742ebea` を3枚に配備。CRC32 `d62d0fb9`、ID1〜3のboot 198・106・119、AMT/CALあり、出力OFF。旋回に必要な実極性と動力投入時のU3モーター側の状態は未実測。 |
 | F405オドメトリ | [V3 config8 r3](releases/odom-v3-can-100hz-20261219-r3/manifest.json) `2106c41a`、boot 132、CRC `f18adc71`。WHEELS 100 Hz。送信失敗が確定した計測値のみ350 µs未満で1回再送。J4正逆は未実測。 |
 | LED F303K8 | **12/19、[dev8.2](releases/led-can-xmas-dev8-2/manifest.json) `a61706eb` をCAN配備**。CRC32 `589a04e6`、12段の更新バーとDMA完了96回、STATUS受理0→1→0、再接続後0、拒否0を確認。既定は通常表示。[ROS 2切替](../docs/software/MINIPC_FIRMWARE_HANDOFF.md#led-theme)。実際の色と明るさは別途目視。 |
 | 上半身 F405 | 12/15に `codex/g474-can-maintenance` のCANブートと監視版 `9010512e` を導入。J301でアプリ更新2回と全域一致。6接点は押下High、θ・Rの両端が設計と逆。別電源でJ401のZとC610を確認。設定後に監視版へ復帰。Zは受信2／返信18で再給電後も一致。C610は1。θはZを切るとACKなし、設定未変更。**逆接修正後の一括給電でも約3.41秒で電流表示25.275 Aにより停止。原因負荷の切り分け待ち**。[実測記録](PROGRESS.md#2026-12-15-上半身f405のcan更新と動力試験中断) |

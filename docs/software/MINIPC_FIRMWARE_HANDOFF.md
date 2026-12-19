@@ -2,7 +2,7 @@
 
 ## 2026-12-19　OBデモの現行入口
 
-`~/Desktop/dsd-sync-20261216` から `bash tools/linux/ob_demo.sh sim` で無接続のリハーサル。操作と点検は[OB会引継ぎ](OB_DEMO_HANDOFF.md)。実機は中央 `10e2aec0`（boot 13）と測位 `2106c41a`（boot 132）。J301の送信競合対策・受信順序修正後に180秒の無励磁点検を完走（終了0）。未確認はCAN1負荷・全CAN欠落・独立IMU有効性。動力OFFで終了。手動操作は別途の許可が必要。 [実測](../../firmware/PROGRESS.md)
+`~/Desktop/dsd-sync-20261216` から `bash tools/linux/ob_demo.sh sim` で機器なしのリハーサル。[操作と点検](OB_DEMO_HANDOFF.md)。中央 `d5086c95` boot 15、測位 `2106c41a` boot 132、ホスト `410d381` で180秒の無励磁点検を完走。19件合格、3件未確認。出力OFF・運転世代0。ROSのインストール版と作業版を照合した。[旋回試験](../testing/V3_ROTATION_TRIAL.md)は実機の動力投入前。現物の治具原点と台上での実極性が未確認。 [実測](../../firmware/PROGRESS.md)
 
 ## 2026-12-19　OB会用のV3中継とCANアプリ（r2時点）
 
