@@ -35,9 +35,23 @@ def ramp(t, duration):
     )
 
 
-def eight(s):
+def _hermite_join(distance):
+    """Circle minus tangent in the local normal frame, C2 at +/-0.2 m."""
+    width = 0.4
+    t = 0.5 + distance / width
+    # D=(1-t)^3*(a+b*t+c*t^2). Match D,D',D'' at t=0 to the circle.
+    n = cmath.exp(-0.5j * width / R)
+    a = R * (n - 1) + 0.5j * width
+    b = 3 * a + 1j * width * (n - 1)
+    c = 3 * (b - a) - 0.5 * width**2 * n / R
+    q = a + t * (b + c * t)
+    dq = b + 2 * c * t
+    return (1 - t) ** 3 * q, (1 - t) ** 2 * ((1 - t) * dq - 3 * q) / width
+
+
+def eight(s, *, hermite=False):
     if s > HALF:
-        p, v = eight(2 * HALF - s)
+        p, v = eight(2 * HALF - s, hermite=hermite)
         return p.conjugate(), -v.conjugate()
     normal = cmath.exp(1j * ARC / R)
     line = -R + (R + 1j * (s - ARC)) * normal
@@ -45,15 +59,19 @@ def eight(s):
     angle = s / R if near else (HALF - s) / R - math.pi
     n = cmath.exp(1j * angle)
     curve = R * n - R - (0 if near else GAP)
-    _, w, dw = ramp((s - ARC if near else ARC + LINE - s) + 0.2, 0.4)
     sign = 1 if near else -1
+    distance = s - ARC if near else ARC + LINE - s
+    if hermite and abs(distance) < 0.2:
+        offset, slope = _hermite_join(distance)
+        return line + sign * normal * offset, normal * (1j + slope)
+    _, w, dw = ramp(distance + 0.2, 0.4)
     return (
         curve + w * (line - curve),
         (1 - w) * sign * 1j * n + w * 1j * normal + sign * dw * (line - curve),
     )
 
 
-def sample(route, t):
+def sample(route, t, *, hermite=False):
     """Local position and velocity in metres and m/s, fixed yaw."""
     t = max(0.0, min(t, DURATION[route]))
     if route == "axis_cycle":
@@ -68,7 +86,7 @@ def sample(route, t):
     s, v = 2 * (up - down), 2 * (start - end)
     if route == "straight":
         return complex(s), complex(v)
-    pos, tangent = eight(s)
+    pos, tangent = eight(s, hermite=hermite)
     return pos, tangent * v
 
 
@@ -171,7 +189,7 @@ def corrected_transform(current, target, pivot):
     return p - cmath.exp(1j * yaw) * pivot, yaw
 
 
-def chunk(route, seq, epoch, t0_us, start_us, origin=0j, yaw=0.0):
+def chunk(route, seq, epoch, t0_us, start_us, origin=0j, yaw=0.0, *, hermite=False):
     h = 0.020
     axis = cmath.exp(1j * yaw)
     t = (t0_us - start_us) * 1e-6
@@ -180,7 +198,7 @@ def chunk(route, seq, epoch, t0_us, start_us, origin=0j, yaw=0.0):
         knots = [(r.position, r.velocity) for r in refs]
         angles = [(yaw + r.yaw, r.omega, r.alpha) for r in refs]
     else:
-        knots = [sample(route, t + i * h) for i in range(4)]
+        knots = [sample(route, t + i * h, hermite=hermite) for i in range(4)]
         angles = [(yaw, 0.0, 0.0)] * 3
     segments = []
     for (p, v), (q, w) in itertools.pairwise(knots):
