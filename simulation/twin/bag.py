@@ -621,6 +621,52 @@ def legs(a):
     return result
 
 
+def fullrate(a, folder):
+    """Match each decoder CSV against the same drive's MCAP clock."""
+    units = []
+    for i in range(1, 4):
+        d = np.genfromtxt(folder / f"motor_{i}.csv", names=True, delimiter=",")
+        ms = d["drive_ms"]
+        if not np.all(np.diff(ms) == 1):
+            raise ValueError("non-contiguous drive clock")
+        mask = a["motor_unit"] == i
+        x, t = a["motor_ms"][mask], a["motor_t"][mask]
+        match, ix, j = np.intersect1d(x - 1, ms, return_indices=True)
+        angle = np.column_stack([d["angle1"], d["angle2"]])
+        if len(match) < 10 or np.mean(angle[j] == a["motor_angle_raw"][mask][ix]) < 0.8:
+            raise ValueError("CSV and MCAP disagree")
+        clock = np.polyval(np.polyfit(match, t[ix], 1), ms)
+
+        def pair(key, d=d):
+            return np.column_stack([d[key + "1"], d[key + "2"]])
+
+        units.append(
+            {
+                "t": clock,
+                "ms": ms,
+                "angle": angle,
+                "rpm": pair("rpm"),
+                "current": pair("feedback"),
+                "valid": pair("fresh").astype(bool),
+                "cmd_raw": pair("cmd"),
+            }
+        )
+    for i, u in enumerate(units, 1):
+        for key, v in u.items():
+            a[f"full{i}_{key}"] = v
+    starts = [a["cmd_t"][a["phase"] == leg][0] for leg in ("out", "back")]
+    for key in ("t", "ms", "current", "valid", "cmd_raw"):
+
+        def window(u, start, key=key):
+            j = np.searchsorted(u["t"], start)
+            if j < 100 or j + 805 > len(u["t"]):
+                raise ValueError("incomplete full-rate launch")
+            return u[key][j - 100 : j + 805]
+
+        a["burst_" + key] = np.array([[window(u, s) for u in units] for s in starts])
+    a["burst_cmd_valid"] = np.isfinite(a["burst_cmd_raw"])
+
+
 def convert(path, out):
     path = locate(path)
     rows, received, m = decode(path)
@@ -748,6 +794,9 @@ def convert(path, out):
         ]
     if "out" in m["legs"]:
         m["wheel_sign_observed_forward"] = m["legs"]["out"]["wheel_sign"]
+    if not sim and (path.parent.parent / "fullrate.json").exists():
+        fullrate(a, path.parent.parent)
+        m["fullrate"] = True
     out.mkdir(parents=True, exist_ok=True)
     (out / "run.json").write_text(json.dumps(m, indent=2, allow_nan=False) + "\n")
     np.savez(out / "run.npz", **a)

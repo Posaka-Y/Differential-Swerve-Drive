@@ -40,9 +40,9 @@ def prepare(run, root, lanes, short, closed, seed):
     if (
         not np.isfinite(cmd).all()
         or cmd[:, 1:].any()
-        or max(abs(cmd[:, 0])) > replay.SPEED + 1e-6
+        or max(abs(cmd[:, 0])) > replay.SPEED * (1 if closed else 2) + 1e-6
     ):
-        raise ValueError("requires longitudinal commands up to 30 rpm")
+        raise ValueError("requires longitudinal commands up to 60 rpm (closed 30)")
     ticks = 0.02 * np.arange(len(cmd))
     times = ticks + np.median(a["cmd_t"] - ticks)
     if max(abs(times - a["cmd_t"])) > 0.1:
@@ -239,6 +239,9 @@ def export(data, i, prepared):
         burst_valid=np.isfinite(burst[:, :, :, 2:]),
         burst_current=burst[:, :, :, 2:],
     )
+    if len(data["burst_ticks"]) > 1810:
+        out["launch_t"] = a["cmd_t"][first] + data["burst_ticks"].reshape(2, -1) * 0.001
+        out["launch_current"] = data["burst"][:, i, :, 2:].reshape(2, -1, 3, 2)
     o = ids["odom"]
     # F405 publishes world pose. Rotate its causal 10 ms difference into base_link.
     delta = (pose[o] - pose[np.maximum(o - 10, 0)]) * 100
@@ -328,6 +331,8 @@ def lane(candidate, index):
     extra = params.keys() - BASE.keys()
     if extra:
         for name in extra:
+            if name == "adhesion_raw" and 0 <= params[name] <= 1200:
+                continue
             if not re.fullmatch(
                 r"(?:(?:steer|drive)_(?:static_nm|kinetic_nm|viscous)|stribeck_rad_s)[123]?",
                 name,

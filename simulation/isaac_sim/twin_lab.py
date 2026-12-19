@@ -45,7 +45,7 @@ class Manual:
         for i in range(n):
             h = self.lib.lab_create(
                 np.array(job["positions"], np.float32),
-                np.array(job["initial_deg"], np.float32),
+                np.array(lanes[i].get("initial_deg", job["initial_deg"]), np.float32),
             )
             if not h:
                 raise RuntimeError("V3 startup")
@@ -62,6 +62,8 @@ class Manual:
         self.indices = np.arange(n)
         with np.load(root / "schedule.npz") as f:
             self.cmd = np.tile(f["vx"][:, None], (1, n))
+            if "commands" in f:
+                self.cmd = f["commands"][:, [l["index"] for l in lanes]]
             self.direction, self.elapsed = f["direction"], f["elapsed"]
             self.receipt, self.noise = f["receipt"], f["noise"]
             self.sample = f["sample"]
@@ -77,10 +79,13 @@ class Manual:
         self.measured = np.empty(self.drive.shape[:-1] + (2,))
         self.burst_ticks = np.concatenate(
             [
-                20 * np.flatnonzero(self.direction == d)[0] + np.arange(-100, 805)
+                20 * np.flatnonzero(self.direction == d)[0]
+                + np.arange(-100, 2000 if "adhesion_raw" in lanes[0]["params"] else 805)
                 for d in (1, -1)
             ]
         )
+        if "windows" in job:
+            self.burst_ticks = np.array(job["windows"])
         if self.burst_ticks.min() < 0 or self.burst_ticks.max() > frames:
             raise ValueError("incomplete launch windows")
         self.seed = None
@@ -173,6 +178,14 @@ def main():
         initial=np.column_stack((job["initial_deg"], np.zeros(3))),
         cmd=np.zeros((1, 3, 4)),
     )
+    for lane in job["lanes"]:
+        if "initial_deg" in lane:
+            lane["name"] = f"neutral_{lane['index']}"
+            np.savez(
+                path.parent / (lane["name"] + ".npz"),
+                initial=np.column_stack((lane["initial_deg"], np.zeros(3))),
+                cmd=np.zeros((1, 3, 4)),
+            )
     from isaaclab.app import AppLauncher
 
     app = AppLauncher(headless=True, device="cuda:0").app
@@ -196,9 +209,7 @@ def main():
                 v[:, self.steer] = 0
                 self.view.set_dof_positions(q, self.ids)
                 self.view.set_dof_velocities(v, self.ids)
-                feedback[:, :, 0] = replay.quant(
-                    np.array(job["initial_deg"]), 360 / 4096
-                )
+                feedback[:, :, 0] = replay.quant(manual.initial, 360 / 4096)
                 feedback[:, :, 1] = 0
 
         rollers = None
@@ -208,12 +219,34 @@ def main():
             nonlocal manual
             manual = Manual(*args)
             manual.seed = rollers.seed
+            manual.initial = np.array(
+                [l.get("initial_deg", job["initial_deg"]) for l in args[1]]
+            )
+            manual.lanes = args[1]
             return manual
 
         manual = None
 
+        adhesion = None
+        wheel_names = []
+
         class Control(field.SteeringControl):
             def joint_currents(self, targets, feedback):
+                nonlocal adhesion
+                if adhesion is None and any(
+                    l["params"].get("adhesion_raw") for l in job["lanes"]
+                ):
+                    from adhesion import Adhesion
+
+                    names = rollers.view.shared_metatype.dof_names
+                    adhesion = Adhesion(
+                        rollers.view,
+                        [names.index(n) for n in wheel_names],
+                        rollers.ids,
+                        manual.lanes,
+                    )
+                if adhesion is not None:
+                    adhesion.step(feedback)
                 return manual.current
 
         build = field.build_scene
@@ -221,6 +254,7 @@ def main():
         def build_scene(stage, asset, cases):
             result = build(stage, asset, cases)
             steer_names.extend(result[-1][j][0] for j in (1, 0, 2))
+            wheel_names.extend(result[-1][j][1] for j in (1, 0, 2))
             params = [lane["params"] for lane in job["lanes"]]
             if any(set(p) - field.BASE.keys() for p in params):
                 from axle_friction import configure

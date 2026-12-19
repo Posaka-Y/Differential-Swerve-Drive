@@ -104,9 +104,9 @@ def simulate(a, meta, lib, p, closed, seed):
     if (
         not np.isfinite(cmd).all()
         or np.any(cmd[:, 1:])
-        or np.max(abs(cmd[:, 0])) > SPEED + 1e-6
+        or np.max(abs(cmd[:, 0])) > SPEED * (1 if closed else 2) + 1e-6
     ):
-        raise ValueError("requires finite longitudinal commands up to 30 rpm")
+        raise ValueError("requires finite longitudinal commands up to 60 rpm (closed 30)")
     pos = np.asarray(meta["position_deg"], np.float32)
     front = np.asarray(meta["front_local_deg"])
     signs = meta.get("wheel_sign", meta.get("wheel_sign_observed_forward"))
