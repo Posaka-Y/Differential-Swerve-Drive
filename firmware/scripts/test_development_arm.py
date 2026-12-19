@@ -1,4 +1,5 @@
 """Actual development pad codec + local ARM images, no device or ROS."""
+import math
 import struct
 
 from test_rotation_arm import CAN, GPIOC, Rig, element, link
@@ -51,9 +52,9 @@ class Manual(Rig):
                 if wheel and self.first_motion is None:
                     self.first_motion = self.ms
 
-    def sample_pad(self, n=1, options=False, r1=False, x=0., circle=False, missing=False):
+    def sample_pad(self, n=1, options=False, r1=False, x=0., circle=False, missing=False, *, y=0., turn=0.):
         for _ in range(n):
-            reading = None if missing else (options, r1, circle, (x, 0, 0))
+            reading = None if missing else (options, r1, circle, (x, y, turn))
             self.central.rx.extend(self.session.poll(self.ms, reading))
             self.advance(20)
 
@@ -77,6 +78,19 @@ def main():
     r.start_once()
     print("Motion at", r.first_motion, "ms, Options x1", flush=True)
     assert 3000 < r.first_motion < 15000
+    # Independent physical layout and measured 12/18 wheel-vector offsets.
+    # Check the serialized drive commands, including any 180 degree flip.
+    for x,y,turn in [(1,0,0),(-1,0,0),(0,1,0),(0,-1,0),(0,0,1),(0,0,-1),(1,0,0)]:
+        r.sample_pad(35, r1=True, x=x, y=y, turn=turn)
+        assert r.state[7] == 3
+        for d,az,offset in zip(r.drives,(60,300,180),(-120,120,180)):
+            angle=math.radians(d.angle+offset)
+            speed=d.rpm*math.tau*.0325/60
+            vx=.3*(x-turn*math.sin(math.radians(az)))
+            vy=.3*(y+turn*math.cos(math.radians(az)))
+            error=math.hypot(speed*math.cos(angle)-vx,speed*math.sin(angle)-vy)
+            assert error<.002, (d.unit,x,y,turn,d.angle,d.rpm,error)
+    print("Installed CAN order: +/-X, +/-Y, +/-yaw OK", flush=True)
     # Pause only the central main loop. Drive clocks, sensor IRQs and
     # the 1 kHz local braking paths continue through the disturbance.
     poll = r.central.poll

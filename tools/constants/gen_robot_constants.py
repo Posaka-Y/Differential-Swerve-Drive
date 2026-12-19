@@ -33,6 +33,17 @@ def validate(c):
         for axis, direction in zip(("x_m", "y_m"), (math.cos(angle), math.sin(angle))):
             require(abs(module[axis] - direction * d["module_radius_m"]) < 1e-12, axis)
         require(module["radius_scale"] > 0, "radius scale")
+    # The installed radial jig and CAN ID order are central-side calibration.
+    # Keep the shared ring dimensions and node protocol profile unchanged.
+    mounts = c["drive_installation"]
+    require(len(mounts) == 3, "installation count")
+    for i, mount in enumerate(mounts):
+        pos, front, sign = (mount[k] for k in ("position_deg", "front_local_deg", "wheel_sign"))
+        require(number(pos) and number(front) and -180 <= front <= 180
+                and type(sign) is int and sign in (-1, 1), "installation values")
+        require(abs(math.remainder(pos + front, 180)) < 1e-6, "radial jig")
+        require(abs(math.remainder(pos - mounts[0]["position_deg"] + 120*i, 360)) < 1e-6,
+                "installed CAN order")
     o = c["odometry"]
     require(o["wheel_diameter_m"] > 0 and type(o["counts_per_rev"]) is int
             and o["counts_per_rev"] > 0, "odometry")

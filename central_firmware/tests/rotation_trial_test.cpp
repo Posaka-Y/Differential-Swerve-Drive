@@ -198,8 +198,11 @@ void startup(unsigned delay, uint8_t profile, Action action, bool deferred=true)
     op={}; report={};
     zero=ordinary=false;
     delay_ms=0;
+    // Ordinary startup drives forward. Start parallel in local jig coordinates.
+    const float forward[3]={-60,60,0};
+    if (!profile) signs=7; // all negative local RPM in this posture
     for (int i=0;i<3;i++) {
-        angle[i]=0;
+        angle[i]=profile ? 0.f : forward[i];
         drive_init(&drives[i],{nullptr,reply,[](void*,int16_t a,int16_t b){
             assert(!zero || (!a && !b)); return true;
         }},i+1,boots[i]);

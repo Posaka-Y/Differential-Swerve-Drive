@@ -285,13 +285,13 @@ void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len
         sample.j6=p.wheels.j6_vel_mm_s*.001f;
         sample.fk={};
         sample.fk_valid=true;
-        const auto config=default_coordinator_config();
         for (int i=0;i<3;i++) {
-            const auto &m=config.modules[i];
+            const auto &m=geometry.modules[i];
             const auto &s=nodes[i].state;
             sample.fk_valid &= us-nodes[i].at<30000 && (s.validity&5)==5;
-            float v=s.wheel_rpm_milli*.001f*m.wheel_radius_m*6*rad;
-            float angle=s.steer_mdeg*.001f*rad;
+            const auto body=installed[i].to_body({s.steer_mdeg*.001f,s.wheel_rpm_milli*.001f,true});
+            float v=body.wheel_rpm*m.wheel_radius_m*6*rad;
+            float angle=body.steer_unwrapped_deg*rad;
             float x=v*cosf(angle), y=v*sinf(angle);
             sample.fk.vx_mps+=x/3;
             sample.fk.vy_mps+=y/3;
@@ -431,10 +431,9 @@ bool CentralApp::drive(uint64_t us, const RtOutput &rt)
         if (!command) tx_good=permit_since=us;
         ++command;
         for (int i=0;i<3;i++) {
+            auto m=installed[i].to_local(rt.allocation.modules[i]);
 #ifdef DSD_CAN_RELAY
-            const auto &m=rotation.selected() ? rotation.target(i) : rt.allocation.modules[i];
-#else
-            const auto &m=rt.allocation.modules[i];
+            if (rotation.selected()) m=rotation.target(i);
 #endif
             drive_v2_trajectory_t t{boot,op.epoch,command,5000,0,0,0,0,0,0};
             auto milli=[](float v)->int32_t {
@@ -516,7 +515,10 @@ const RtOutput &CentralApp::tick(uint64_t us)
     read_host(us);
     inputs(us);
     const bool powered=op.motor_power_enable;
-    const auto &rt=core.step(us,in);
+    RtInputs body=in;
+    for (int i=0;i<kDriveModuleCount;i++)
+        body.wheels[i]=installed[i].to_body(in.wheels[i]);
+    const auto &rt=core.step(us,body);
     op=rt.op;
 #ifdef DSD_CAN_RELAY
     if (rotation.selected()) rotation.apply(us,op,in);
@@ -529,7 +531,8 @@ const RtOutput &CentralApp::tick(uint64_t us)
         upper({0,0,0,0,CAN1_ESTOP});
         if (!estop) {
             in.safety.other_fault=true;
-            op=core.step(us,in).op;
+            body.safety.other_fault=true;
+            op=core.step(us,body).op;
         }
         failed=false;
         running=false;

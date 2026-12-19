@@ -1,5 +1,6 @@
 #pragma once
 #include "control/central_rt_core.h"
+#include "drive_installation.h"
 #include "control/central_led.h"
 #include "protocol/drive_v2.h"
 #ifdef DSD_CAN_RELAY
@@ -25,7 +26,7 @@ struct CentralIO {
 
 class CentralApp {
 public:
-    CentralApp(uint64_t boot, CentralIO io) : io(io), boot(boot), core(boot) {}
+    CentralApp(uint64_t boot, CentralIO io) : io(io), boot(boot), core(boot,{},geometry) {}
     void can1_rx(uint64_t us, uint16_t id, const uint8_t *, uint8_t len);
     void can1_rx_lost(uint32_t count=1) { can1_rx_loss_events+=count; }
     void can3_rx_lost(uint32_t count=1) { drive_link.rx_loss_events+=count; }
@@ -50,6 +51,7 @@ private:
         if (phase>in.link) in.link=phase;
     }
     uint64_t boot, token=0, last_wheels=0, imu_at=0, xy_at=0, yaw_at=0, last_tick=0, upper_at=0;
+    const CoordinatorConfig geometry=installed_geometry();
     CentralRtCore core;
     CentralFusion fusion;
     host::Decoder decoder;

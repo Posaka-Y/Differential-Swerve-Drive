@@ -12,6 +12,9 @@ DRIVE = {'drive_ratio': 2.909090909090909,
  'unit1_phase_deg': 150.0,
  'wheel_radius_m': 0.0325,
  'zero_speed_epsilon_mps': 0.001}
+DRIVE_INSTALLATION = [{'front_local_deg': -60.0, 'position_deg': 60.0, 'wheel_sign': -1},
+ {'front_local_deg': 60.0, 'position_deg': 300.0, 'wheel_sign': -1},
+ {'front_local_deg': 0.0, 'position_deg': 180.0, 'wheel_sign': -1}]
 FRAME_CONVENTION = {'frame': 'base_link',
  'standard': 'REP-103',
  'x': 'forward',

@@ -157,6 +157,19 @@ void arm(unsigned expected)
 }
 int main()
 {
+    const float front[]={-60.f,60.f,0.f};
+    for (unsigned i=0;i<3;i++) {
+        const auto fb=installed[i].to_body({front[i]+720.f,-50.f,true});
+        assert(fb.valid && fb.steer_unwrapped_deg==720.f && fb.wheel_rpm==50.f);
+        ModuleTarget cmd{};
+        cmd.steer_unwrapped_deg=fb.steer_unwrapped_deg;
+        cmd.steer_rate_deg_per_s=25;
+        cmd.wheel_rpm=fb.wheel_rpm;
+        cmd.wheel_accel_rpm_per_s=120;
+        const auto local=installed[i].to_local(cmd);
+        assert(local.steer_unwrapped_deg==front[i]+720.f && local.steer_rate_deg_per_s==25);
+        assert(local.wheel_rpm==-50 && local.wheel_accel_rpm_per_s==-120);
+    }
     CentralApp central(9,{read_usb,write_usb,can1,can3,[]{return !estop;},[](bool v){coil=v;},
                           []{return !clock_lost;}});
     app=&central;

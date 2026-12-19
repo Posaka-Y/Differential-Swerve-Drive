@@ -17,6 +17,11 @@
     "flip_hysteresis_deg": 10.0,
     "flip_max_wheel_rpm": 30.0
   },
+  "drive_installation": [
+    {"position_deg": 60.0, "front_local_deg": -60.0, "wheel_sign": -1},
+    {"position_deg": 300.0, "front_local_deg": 60.0, "wheel_sign": -1},
+    {"position_deg": 180.0, "front_local_deg": 0.0, "wheel_sign": -1}
+  ],
   "odometry": {
     "layout_to_base_xy": [[0, 1], [1, 0]],
     "wheel_diameter_m": 0.058,
