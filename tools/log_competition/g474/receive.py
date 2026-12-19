@@ -68,6 +68,7 @@ def measure(port,tag,boot,mode,seconds):
     state=hello=stats=None
     last=begin=0
     rx=0
+    elapsed=cycles=0
     while time.monotonic()-start<seconds+5:
         data=port.read(max(1,port.in_waiting))
         now=time.monotonic()
@@ -86,14 +87,17 @@ def measure(port,tag,boot,mode,seconds):
             elif p.type==0x9a and begin:
                 check.feed(p.payload)
             elif p.type==0x9b and begin:
-                v=struct.unpack('<15I',p.payload)
+                v=struct.unpack('<17I' if len(p.payload)==68 else '<15I',p.payload)
+                if len(v)==17 and stats:
+                    elapsed+=v[1]-stats[1]
+                    cycles+=(v[14]-stats[14])&0xffffffff
                 if v[0]!=mode or v[7] or (stats and v[12:14]!=stats[12:14]):
                     raise ValueError(('diagnostic',stats,v))
                 stats=v
                 if v[-1]:
                     if decoder.drops or v[2]!=seconds*1150 or v[2]!=check.count or now-last>.1:
                         raise ValueError(('incomplete',check.count,v,decoder.drops))
-                    print(json.dumps(dict(stats=v,rx=rx,encoded=check.wire,verified=check.count,state=state)),flush=True)
+                    print(json.dumps(dict(stats=v,rx=rx,wall=now-begin,mhz=cycles/elapsed if elapsed else None,encoded=check.wire,verified=check.count,state=state)),flush=True)
                     return
         if decoder.drops or (last and now-last>.1):
             raise ValueError('receive fault')

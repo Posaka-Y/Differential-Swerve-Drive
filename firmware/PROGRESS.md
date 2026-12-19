@@ -1,5 +1,9 @@
 # Firmware progress
 
+## 2026-12-20　中央の一時128 MHz比較
+
+[無励磁再生](../docs/testing/V3_LOG_COMPRESSION.md)。DEV7 boot 29→b417efd2 boot 30（16 MHz）→31（128 MHz）→DEV7 boot 32。各書込み512 KiB照合、元アプリと校正領域一致、OFF、USB解放。各条件23,000件一致。混合投入最大769→104 µs。運用版は16 MHzのまま。次は実負荷・クロック異常時の検証。
+
 ## 2026-12-20　駆動ID1の圧縮比較版と復帰
 
 [drive-eval-L5zbK8wD](../docs/testing/V3_DRIVE_COMPRESSION.md)。24 V隔離、中央DEV7 boot 29。ID1 DEV4 891ecca7 boot 206→評価df07c061 boot 207（CRC32 0eff1dd7、DATA再試行39）→DEV4 boot 208（CRC32 88c6f20e、INFO再試行1、DATA再試行29）。再試行は書込み時のもの。両方でローダー・CRC・再起動後の応答を照合。復帰後ID1/2/3はDEV4、boot 208/114/127、出力OFF、USB解放。中央・ID2/3・測位は書込みなし。運用リリース変更なし。

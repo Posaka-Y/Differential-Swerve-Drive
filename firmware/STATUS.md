@@ -4,7 +4,7 @@
 
 12/20 [ID1の圧縮評価](../docs/testing/V3_DRIVE_COMPRESSION.md)後、駆動3台DEV4 891ecca7 boot 208/114/127を照合。評価版は運用未採用。
 
-12/20 USB圧縮試験機の中央は[一時評価後](../docs/testing/V3_LOG_COMPRESSION.md)にDEV7 9a5f9275 boot 29へ復帰、出力OFF。この作業ツリーの旧配備記録と区別する。
+12/20 USB圧縮試験機の中央は[一時評価後](../docs/testing/V3_LOG_COMPRESSION.md)にDEV7 9a5f9275 boot 32へ復帰、出力OFF。この作業ツリーの旧配備記録と区別する。
 
 12/20 駆動の[停止時BUS表示修正](PROGRESS.md)は開発PCのみ。候補 `a0c5c159` は未配備。次は使用中の中央とのタグ照合と停止時のC620診断の実測。
 
