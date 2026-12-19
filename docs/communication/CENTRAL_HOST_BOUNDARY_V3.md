@@ -138,11 +138,21 @@ typedef struct __attribute__((packed)) {
 - 駆動ID 1〜3は標準FD+BRSの0x410+ID（PREPAREと共有、末尾UPD1）と0x5D0+ID、測位ID 4はClassicの0x6B4と0x6D4。測位は32 B＋CRC32下位3 Bを0xE0〜E4で分割する。旧版の識別購読JG1/OD2を除き、転送はINFO、BOOT、BEGN、DATA、DONE、RUN!のみに限定。各フレームの送信完了を確認し、端子異常やタイムアウト時はその送信スロットに取消要求を出す。送信済みフレームを取り消すことはできない。
 - 駆動HELLO 0x400+IDはboot、tag、版3、定数ハッシュ、ID、校正/AMT/休止、自己検査。測位は0x6C4にtag、版3、config8（旧版7）、WHO_AM_I、自己検査、0x6F4にboot u64。250 ms周期で1秒未満を要求。駆動STATEのboot、測位の新しい有効サンプルと合わせて照合する。[配信・復旧](../software/V3_CAN_UPDATE.md)
 
+#### 2026-12-19　中央の受信と駆動3局の診断（中継r7）
+
+中央G474は論理CAN1（測位、FDCAN3のIRQ 88）と論理CAN3（駆動、FDCAN2のIRQ 86）のFIFO0を別々の割込みで読む。ハードウェアのFIFOは各3枠。各割込みでは最大3件を読み、取り出した時点の中央時刻と一緒に各系統の16枠のキューに入れる。アプリは割込み時刻で鮮度を判定し、10 ms以上滞留したものを破棄する。欠落の指標はRF0Lの検出回数・キュー満杯による破棄・期限切れ破棄の合計で、CAN上の全欠落数は分からない。[ST RM0440のFIFO](https://www.st.com/resource/en/reference_manual/rm0440-stm32g4-series-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=1972)・[割込みの割当て](https://www.st.com/resource/en/reference_manual/rm0440-stm32g4-series-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=2001)
+
+中央から10 Hzで `0x8a DRIVE_LINK_DIAG`（51 B）を送る。時刻µs u64、駆動側の受信消失指標u32、各輪の状態連番の抜け累計u32×3、正常なHELLOからの経過µs u32×3、状態からの経過µs u32×3、不一致理由u8×3。順番は各配列ともU1・U2・U3。未取得の経過はUINT32_MAX。不一致のビットは1がHELLO未取得／形式異常、2がHELLO期限切れ（1秒）、4がタグ相違、8が起動番号未確定／相違、16が状態期限切れ（30 ms）。連番の抜けだけで物理層や原因局を特定しない。
+
+#### 2026-12-19　旋回試験の選択（実機の動力試験は未実施）
+
+USB `0x15 ROTATION_SETUP` は54 B。中央boot、開始前epoch、駆動3局と測位のbootを順にu64、試験nonceをu32、段階と反転マスクを各u8で渡す。中央OFF・全4局一致のときに選択する。選択だけでは電源は入らない。`0x89 ROTATION_STATUS` は32 B。中央時刻µs u64、nonce u32、段階・進行状態・反転マスク・異常番号を各u8、接線のローカル角度3つと基準輪速rpmを各f32で返す。詳細は[旋回試験](../testing/V3_ROTATION_TRIAL.md)。
+
 #### 2026-12-19　測位の送受信診断（中継r5・測位config8 r3以降）
 
 - 測位は1 kHzの標本間で送信完了を確認する。自動再送は無効のまま。計測4種（0x300〜303）で送信失敗が確定し、送信開始から350 µs未満で、メールボックスが空かつ警告・パッシブ・バスオフの各フラグが0の場合のみ、同じ内容を1回再送する。600 µs以上の未完了要求は取り消す。送信中の取消は完了を保証しない。版通知・整備・動作指令は再送対象外。[ST RM0090の送信完了と取消](https://www.st.com/resource/en/reference_manual/dm00031020-stm32f405-415-stm32f407-417-stm32f427-437-and-stm32f429-439-advanced-arm-based-32-bit-mcus-stmicroelectronics.pdf#page=1087)
 - CAN1の標準ID `0x374`、DLC 8を250標本ごとの空き枠で送る。先頭から仲裁負け、送信エラー、再送要求、最終破棄の計4個の起動累計（各u16、下位16ビット、リトルエンディアン）。1件の最終破棄に複数の送信エラーを含み得る。
-- 中央は `0x88 ODOM_LINK_DIAG`（20 B）で中央受信時刻µs（u64）、上記8 B、中央CAN1受信FIFO0の消失フラグ検出回数（u32）を送る。RF0Lは複数件をまとめて示し得る。[ST RM0440の受信FIFO](https://www.st.com/resource/en/reference_manual/rm0440-stm32g4-series-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=1972)
+- 中央は `0x88 ODOM_LINK_DIAG`（20 B）で中央受信時刻µs（u64）、上記8 B、中央CAN1の受信消失指標（u32）を送る。r5はRF0Lのみ、r6以降は割込み後のキュー満杯と期限切れも含める。RF0Lは複数件をまとめて示し得る。
 - ホストは1秒で診断を失効させる。各値は同じ起動番号の中で差を比較する。再送による回復と最終破棄を区別する。これだけで全CANの欠落数や線上の異常箇所は決められない。測位の鮮度・連番照合・初回異常保持は変更しない。
 
 #### 2026-12-19　初回の測位異常の記録（中継r4以降）
