@@ -108,10 +108,11 @@ def report(root, binary):
     train = [features(binary, seg) for n in TRAIN for seg in trial(root, n)[0]]
     mean, cov, limits = fit(train)
     normal = []
+    tested = 0
     counts = np.zeros(len(limits), int)
     seconds = 0.
     for name in TRAIN + NORMAL + FAULT:
-        segments, duration, start, channels = trial(root, name)
+        segments, duration, _, _ = trial(root, name)
         hits = []
         for seg in segments:
             score = scores(features(binary, seg), mean, cov)
@@ -120,10 +121,16 @@ def report(root, binary):
             hits.append(np.where(edges, seg[:, :1], np.inf))
             if name in NORMAL:
                 normal.append(seg)
+                tested += len(seg)
                 counts += edges.sum(axis=0)
                 seconds += seg[-1, 0]-seg[0, 0]
-        print(name, round(duration, 4), len(segments), "first",
-              np.round(np.vstack(hits).min(axis=0), 5))
+        first = np.vstack(hits).min(axis=0)
+        print(name, round(duration, 4), len(segments), "first", np.round(first, 5))
+        if name == FAULT[-1]:
+            assert abs(first[0]-12.09715) < .001 and duration-first[0] >= .250
+        if name == FAULT[-2]:
+            assert len(segments) == 2 and np.isinf(first[0])
+    assert tested == 10904 and counts[0] == 0
     print("normal", seconds, "s", counts, "per h", counts*3600/seconds,
           "95%", np.nan_to_num(chi2.ppf(.025, 2*counts))*1800/seconds,
           chi2.ppf(.975, 2*counts+2)*1800/seconds)
@@ -176,7 +183,7 @@ def compare(binary, normal, params, train):
         row[20:, 2+axis] = .4
         a = scores(features(binary, row), mean, cov) > limits
         print("ideal J", 4+axis, np.where(a[20:], 20*np.arange(30)[:, None], np.inf).min(axis=0))
-    # A gap is not valid data, even when gyro and wheel values remain finite.
+    # Test the exact fusion deadline with otherwise valid samples.
     for gap in [30000, 30001]:
         data = np.zeros((3, 9))
         data[:, 1] = [0, gap, gap+10000]
@@ -234,6 +241,51 @@ def braking(root, binary):
     print("nominal", next(x for x in out if x[:4] == [.010, .45, 1., 1.]))
     return path/tangent, cmd/tangent, np.array(out)
 
+
+def challenge(root, binary, normal, params, path, cmd, runs):
+    mean, cov, limits = params
+    # Ranking diagnostic only. No operating threshold selected from test data.
+    peaks = np.vstack([scores(features(binary, s), mean, cov).max(axis=0) for s in normal])
+    (h2r,), _, _, _ = trial(root, FAULT[-1])
+    values = scores(features(binary, h2r), mean, cov)
+    pre = h2r[:, 0] < 12.0846
+    print("h2r pre / normal max (excluding binary A)",
+          values[pre, 1:].max(axis=0)/peaks[:, 1:].max(axis=0))
+    print("h2r first above all negatives", np.where(
+        values > np.maximum(peaks.max(axis=0), values[pre].max(axis=0)),
+        h2r[:, :1], np.inf).min(axis=0))
+
+    # A slow, persistent bias in J4. The introduced position error integrates
+    # to >50 mm while the change over 100 ms remains well below 0.16 m/s.
+    drift = []
+    for seg in normal:
+        sub = seg[50:151].copy()
+        t = (sub[:, 1]-sub[0, 1])*1e-6
+        fault = .15*np.clip(t-.4, 0, 1.)
+        sub[:, 2] += fault
+        f = features(binary, sub)
+        alarms = scores(f, mean, cov) > limits
+        drift.append([np.dot(fault[1:], np.diff(t))*1000, abs(f[1][:, 0]).max(),
+                      alarms[:, 0].any(), alarms[:, 4].any()])
+    print("bias mm, peak Y, A and D", np.min(drift, axis=0), np.max(drift, axis=0))
+    # Vary velocity direction during braking. Reject demands above the
+    # translational friction circle. This is a counterexample, not tire data.
+    cases = []
+    for delay, mu, _, _, total, _, _ in runs:
+        duration = total-delay
+        t = np.linspace(0., duration, 1001)
+        for omega in (-1.5, -.5, 0., .5, 1.5):
+            accel = np.hypot(abs(cmd)/duration, omega*abs(cmd))
+            if accel > mu*9.81+1e-9:
+                continue
+            velocity = cmd*(1-t/duration)*np.exp(1j*omega*t)
+            step = (velocity[1:]+velocity[:-1])*.5*np.diff(t)
+            trajectory = np.r_[path, path[-1]+cmd*delay+np.r_[0., step.cumsum()]]
+            cases.append([abs(trajectory.imag).max()*1000, omega, delay, mu, total, accel])
+    print("direction sweep", len(cases), sum(c[0] > 50 for c in cases),
+          "median", np.median(np.array(cases)[:, 0]), "worst", max(cases))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
@@ -241,4 +293,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     normal, params, train = report(args.root, args.binary)
     compare(args.binary, normal, params, train)
-    braking(args.root, args.binary)
+    challenge(args.root, args.binary, normal, params, *braking(args.root, args.binary))

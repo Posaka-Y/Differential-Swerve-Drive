@@ -97,3 +97,69 @@ h2r 12.04571 sの位置差とFF接線を起点に、直前値保持した3駆動
 
 - μ=.45,I=s=1,10 msで検出後87.86 mm、209.84 ms、経路ずれ最大1.79 mm。36条件の最小/中央値/最大は87.86/185.26/251.65 mm、210/434/580 ms、1.79/2.50/2.98 mm。飽和・低摩擦で進みは予測上限を131.65 mm超えた。検出前約41 mmの移動を含めればさらに長い。後者は受信時刻基準の概算。
 - 距離50 mmなら遅れゼロでも6.4 m/s²必要。現行4 m/s²のままでは不成立。ずれの小ささは方向固定の仮定による。停止命令を出していない実ログから減速中のタイヤ力は求まらない。IMUの+3.2 mmは公開済みの制動なしの1区間で、制動中の精度ではない。
+
+## 6　反証
+
+「現行なら足りる」とも言えない。未使用正常9走の各1〜3秒相当で、J4に0.4秒後から1秒かけ+.15 m/sまで増す偏りを重ね、以降一定にした。挿入偏りの機体横積分166.62–166.86 mm、現行|Y|最大.05766 m/s。A,Dとも9/9で警報なし。短窓変化だけでは累積位置異常を保証できない。既存の位置・時間・鮮度ガードは独立に残す。
+
+さらに「誤報率を揃えれば別方式が速い」を調べた。正常9走とh2r減少前全標本のスコア最大を超える最初の時刻を順位だけで比較（標本内の偽陽性0点、校正・実装には不使用）。A,A'は12.09715 s、Bは分離不能、C,Dは12.12437 s、D単発は分離不能、D縦平均は12.09715 s。早い方式はなかった。h2r故障前のD最大は正常9走最大の3.15倍。故障前区間も含める理由である。
+
+最後に制動中の進行方向固定を外した。遅れ後の速度ベクトルを v₀(1−t/T)exp(iΩt)、T=v₀の大きさ/a とし、Ω=0,±.5,±1.5 rad/s、最初の合成加速度 hypot(a,Ω|v₀|)≤μg のみを1000分割で積分した。36×5中156条件が残り、ずれの中央値10.58 mm、最大57.21 mm、18条件で50 mm超過。最悪例はμ=.2、I=1.3、遅れ50 ms、Ω=−1.5、合成1.928 m/s²。これは速度方向の外乱仮説で、車体yawの実測でも、各輪の力・モーメントまで実現可能と示すものでもない。必要な方向拘束が未同定で、50 mmを保証できない。**追加検定と無条件の停止接続は棄却、現行の影監視を維持**。
+
+## 連携依頼
+
+r9のままでは非致命の旗は上書きされ得る。実機検証後に別ブランチで試す場合だけ、次の変更を検討する。既定OFF。通信形式変更なし。
+
+- central_v3_app.h/.cpp の各有効fusion更新直後に `residual_pending |= enable && (f.degraded_flags & (J4_INCONSISTENT | PAIR_INCONSISTENT));`。同一制御周期の後続正常フレームでも保持。inputsで `s.stop_requested |= residual_pending;` を初期化後に追加し、停止後も明示的な点検・Off・無励磁・再許可が揃うまで開始禁止。Off中の通信回復で消さない。故障原因の記録を別途保持。位置の巻き戻しも再加速も行わない。
+- operation_controller は既存のFault優先を保持。駆動異常、非常停止、測位無効・期限超過では即時断。通常経路の非致命残差だけならStoppingで既存の配分を5 msごとに並進.02 m/s、角速度.04 rad/s以下ずつ縮小、最終舵目標保持、キュー破棄。3基の実測静止判定100 msまたは開始から1000 msでOFF。停止途中の故障は即時断。rotation_trial は独自に1 rpm/tickずつ減速するので、選択中は別途 `stop(Unhealthy)` をcheck内で要求し、ChangedPeer等の重大理由を上書きせず、完了扱いさせない。
+- 将来の結合試験は同一tickの異常→正常、停止中U3消失、旋回終了同時、断続フラグと1000 ms境界、Offでの古いARM・通信復活を含める。期限延長・自動再開・姿勢復元指令が一つでも出れば不合格。
+
+次はr9のホスト試験用Rigのみで要求入力を模擬した試験。実配線・旋回・実制動は含まない。下の本体を、既存central_rt_core_test.cppのRig定義末尾までに続け、ホストcoreにリンクする。
+
+```cpp
+int main() {
+    for (int mode=0; mode<4; ++mode) {
+        Rig r;
+        r.run();
+        for (int i=0; i<10; ++i) r.tick(State::Running);
+        r.in.degraded_flags=J4_INCONSISTENT;
+        const auto before=r.tick(State::Running); // shadow only
+        r.in.safety.stop_requested=true;
+        if (mode==1) r.in.safety.drives_ok=false;
+        if (mode==2) r.in.safety.odometry_ok=false;
+        if (mode==1 || mode==2) {
+            r.tick(State::Fault);
+            continue;
+        }
+        auto first=r.tick(State::Stopping);
+        assert(first.command.vx_mps<before.command.vx_mps);
+        for (int i=0; i<3; ++i)
+            assert(first.allocation.modules[i].steer_unwrapped_deg==
+                   before.allocation.modules[i].steer_unwrapped_deg);
+        if (mode==3) {
+            r.in.safety.drives_ok=false;
+            r.tick(State::Fault);
+            continue;
+        }
+        for (int i=1; i<200; ++i) r.tick(State::Stopping);
+        assert(r.tick(State::Off).op.reason==OperationReason::StopTimeout);
+        r.in.safety.stop_requested=false;
+        r.in.degraded_flags=0;
+        r.tick(State::Off);
+    }
+}
+```
+
+実行結果は4分岐とも合格。要求前は旗だけでRunning継続、要求時の舵保持・減速、同時の駆動または測位異常でFault、減速中の駆動消失でもFault、要求反復でも1000 msでStopTimeout、解除後Offを確認した。元試験の冒頭を含めて次で再実行できる。
+
+```sh
+N=docs/research/2026-12-20/7-fault-stop.md
+{ sed '/^void queue_test/,$d' central_firmware/tests/central_rt_core_test.cpp
+  sed -n '/^```cpp$/,/^```$/p' "$N" | sed '1d;$d'
+} | c++ -std=c++17 -Icentral_firmware/include -Ifirmware/include -x c++ - -x none tmp/host/libdifferential_swerve_central_core.a -o tmp/stop_rig
+tmp/stop_rig
+```
+
+**最小実機確認案（未実施）**。機構とU3の既存点検・試験許可後、隔離した床上で外部計測付き横直進0.20 m/sを1回、正常な全輪・測位を維持したまま既存停止要求を1回与える。目的は検出後の制動だけ。要求から最初の減速目標まで10 ms以内、外部計測の停止までの進みと経路ずれ各50 mm以内、1000 ms以内に静止確認と出力OFF、再始動0を全て要求。期限切れだけのOFF・欠測・異常中断は不合格で再開しない。0.8 m/sへの外挿不可。
+
+編集は本ノートと新規オフライン試験だけ。Linux環境にpwshなし、firmware/scripts/build.ps1 は未実施。ファーム変更・ARMビルド・書込み・実機接続・GPU・pushなし。12/17の指定8の字と12/18のg群・h1rは生ログ・再生結果とも不使用。
