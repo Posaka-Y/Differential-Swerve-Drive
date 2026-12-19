@@ -50,3 +50,37 @@ python3 -m tools.log_competition.drive.compare
 make -j6 -f tools/log_competition/drive/Makefile OUT=firmware/build/drive-codecs/san EXTRA='-fsanitize=address,undefined -no-pie -fno-sanitize-recover=all'
 python3 -m tools.log_competition.drive.compare --out firmware/build/drive-codecs/san
 ```
+
+## 2026-12-20　駆動ID1での無励磁比較
+
+試験 drive-eval-L5zbK8wD。[比較版](../../tools/log_competition/drive/board/)は中央DEV7 boot 29経由でID1だけに一時導入。24 V隔離。駆動G474 16 MHz、Arm GCC 13.2.1 -Os。走行入力を受け付けず非ゼロ電流を拒否し、実測入力は制御系へ渡さない。0x18の収録予約（次のepoch用、3局への同報）を評価版の開始に利用し、通常の電流収録とは同時使用しない。予約は出力許可を与えない。ID2・3は書込みなし。
+
+入力は上記noise4の先頭362件（ID1往復）。電流指令・返信は実測、RPM・角度は補間＋揺らぎ、受信位相は未追加。5周期ごとに1件、同じ列を10周。各段階18,100周期を連続計測し、1周目の結果をRAMに保持、残り9周を照合。終了後に48 Bの評価用断片で回収し、mini PCと開発PCで逆変換して全件一致。評価用断片は通常ログと区別する。計測中は200 Hzの符号化のみで、CAN FDのリアルタイム連続転送や出力許可時の制御負荷は未評価。
+
+| 段階 | 符号化枠 平均 / 最大 µs | tick測定区間 平均 / 最大 µs | 開始間隔 最小〜最大 µs | 測定区間でのms境界超過 / 周期飛び |
+|---|---:|---:|---:|---:|
+| 空計測 | 3.30 / 4 | 151.74 / 310 | 992〜1,006 | 0 / 0 |
+| 一階差分 | 171.13 / 177 | 193.78 / 491 | 992〜1,008 | 0 / 0 |
+| RPM予測 | 188.85 / 195 | 197.20 / 509 | 992〜1,008 | 0 / 0 |
+
+符号化枠はclock_microsの差。空計測を引くと200 Hzで時間割合は3.36%と3.71%。tick測定区間はCAN受信処理後から保存・周回照合まで。周期の全処理時間や励磁時の余裕には読み替えない。各方式3,620回、周回間相違なし。補助診断で中央破棄0→0、再試行0→0、USB失敗累計173,469→173,469。ホストのASan・UBSan試験で生成した全断片ともデータ部分が一致。
+
+| 方式 | 平均 / 最大 B | 48 Bに入る件数 | 64 B以内 | DLC後平均 B |
+|---|---:|---:|---:|---:|
+| 一階差分 | 51.624 / 57 | 48 | 362 / 362 | 61.878 |
+| RPM予測 | 50.876 / 57 | 52 | 362 / 362 | 61.702 |
+
+長さ1 Bを加えた収容数。ID1の分布を3台200 Hzへ換算するとRPM予測の削減は約106 B/s。現段階の推奨は一階差分。今後は実1 kHzローター値・返信時刻を含むデータで外れ値と分割率を確認する。
+
+再現は既存のDEV4復元ツリーを入力に、リポジトリ直下で以下を実行。機体に接続しない。評価BINと試験入力はGit外。
+
+```sh
+export ARM_TOOLCHAIN_BIN="$PWD/tmp/arm-toolchain/usr/bin"
+python3 tools/log_competition/drive/board/build.py "$DEV4_TREE" .local/drive-codecs/noise4
+# P は先頭に表示された隔離ビルドディレクトリ
+cp tools/log_competition/drive/board/check.py "$P/"
+gcc -O2 -Wall -Werror -fsanitize=address,undefined -no-pie -I"$P/firmware/canonical" tools/log_competition/drive/board/test.c "$P"/firmware/canonical/{FIRST,RPM}.c -o "$P/test"
+(cd "$P" && ./test > offline.bin && python3 check.py offline.bin)
+```
+
+評価版静的RAM 72,648 Bは2方式の後送用配列64,436 B込み。入力SHA-256 0d5a5d7075f21cf36ea5931486aa1df7181ad6e914119e92499040cb01bceebd。評価版BIN 48,824 B、SHA-256 12b7717a60a5d4e0906caa3dcc37656c70714a7bd54b3966b208b247eb310d3b。[書込みと復帰](../../firmware/PROGRESS.md)。

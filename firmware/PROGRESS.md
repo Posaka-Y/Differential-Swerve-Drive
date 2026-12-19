@@ -1,5 +1,9 @@
 # Firmware progress
 
+## 2026-12-20　駆動ID1の圧縮比較版と復帰
+
+[drive-eval-L5zbK8wD](../docs/testing/V3_DRIVE_COMPRESSION.md)。24 V隔離、中央DEV7 boot 29。ID1 DEV4 891ecca7 boot 206→評価df07c061 boot 207（CRC32 0eff1dd7、DATA再試行39）→DEV4 boot 208（CRC32 88c6f20e、INFO再試行1、DATA再試行29）。再試行は書込み時のもの。両方でローダー・CRC・再起動後の応答を照合。復帰後ID1/2/3はDEV4、boot 208/114/127、出力OFF、USB解放。中央・ID2/3・測位は書込みなし。運用リリース変更なし。
+
 ## 2026-12-20　中央の一時評価版と復帰
 
 [codec-9lAHkN1s](../docs/testing/V3_LOG_COMPRESSION.md)。24 V隔離。中央DEV7 9a5f9275 boot 27→評価09346fbb boot 28→DEV7 boot 29。各512 KiB読戻し一致。試験前の全アプリ・校正領域と復帰後が一致し、起動履歴を保持。出力OFFとUSB解放確認。駆動・測位は書込みなし。起動時の運転世代は0。台帳上の運用版は変更なし。
