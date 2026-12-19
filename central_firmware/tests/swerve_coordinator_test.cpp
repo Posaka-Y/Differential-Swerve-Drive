@@ -136,6 +136,37 @@ void test_straight_and_zero_hold()
     }
 }
 
+void test_axis_crossing_and_low_speed()
+{
+    auto config = test_config();
+    CoordinatorState state{};
+    ModuleFeedback feedback[kDriveModuleCount];
+    clear_feedback(feedback);
+    feedback[1].steer_unwrapped_deg = 725.0f;
+    CoordinatorOutput out{};
+    // At omega=1 the ICR coincides with unit 2. Its neighbours must roll.
+    expect_true(coordinate_twist(config, {-.25f, 0, 1}, {}, feedback, &state, &out),
+                "pivot IK");
+    expect_true(out.modules[1].held_at_zero_speed &&
+                out.modules[1].steer_unwrapped_deg == 725.0f &&
+                !out.modules[0].held_at_zero_speed && !out.modules[2].held_at_zero_speed,
+                "only the wheel at ICR holds");
+    // Just outside the hold band the rate, not the wheel rpm, dominates.
+    expect_true(coordinate_twist(config, {-.248f, 0, 1}, {0, 1, 0},
+                                 feedback, &state, &out), "near-pivot IK");
+    expect_true(out.common_scale > 0 && out.common_scale < .07f,
+                "near singularity consumes shared motor budget");
+    for (const auto &m : out.modules)
+        expect_true(isfinite(m.steer_rate_deg_per_s) &&
+                    m.motor_budget_used_rpm <= config.planned_motor_rpm + .001f,
+                    "finite near-pivot commands within motor envelope");
+    expect_true(coordinate_twist(config, {-.252f, 0, 1}, {}, feedback, &state, &out),
+                "pivot crossing IK");
+    expect_true(out.modules[1].flipped && out.modules[1].wheel_rpm < 0 &&
+                fabsf(out.modules[1].steer_unwrapped_deg - 720) < .001f,
+                "stationary wheel can reverse without turning 180 degrees");
+}
+
 void test_pure_rotation()
 {
     CoordinatorConfig config = test_config();
@@ -306,6 +337,7 @@ int main()
 {
     test_missing_geometry_fails_safe();
     test_straight_and_zero_hold();
+    test_axis_crossing_and_low_speed();
     test_pure_rotation();
     test_flip_and_moving_lockout();
     test_common_desaturation();
