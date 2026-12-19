@@ -2,6 +2,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import subprocess
 import threading
 import time
@@ -299,7 +300,7 @@ class Integration(unittest.TestCase):
         from rclpy.parameter import Parameter
         from dsd_ros2.central_bridge_node import CentralBridge
         from dsd_ros2.monitor_api_node import MonitorApiNode
-        rclpy.init(args=[], domain_id=93)
+        rclpy.init(args=[], domain_id=int(os.environ.get("ROS_DOMAIN_ID", 93)))
         self.addCleanup(rclpy.shutdown)
         bridge = CentralBridge(parameter_overrides=[Parameter("transport", value="pipe")])
         self.addCleanup(bridge.destroy_node)
