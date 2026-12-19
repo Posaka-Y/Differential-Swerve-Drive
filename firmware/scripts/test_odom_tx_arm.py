@@ -121,7 +121,10 @@ def fault_retention(image):
         s = Sender(image, [[(105, ALST)]])
         s.word(CAN + 0x18, 0x51320030 | state)
         s.run(530)
-        assert not s.attempts if state == 4 else len(s.attempts[0]) == 1
+        if state == 4:
+            assert not s.attempts
+        else:
+            assert len(s.attempts[0]) == 1
         s.word(CAN + 0x18, 0)
         s.run(8500)
         assert s.counters()[3] and len(s.faults()) >= 2
