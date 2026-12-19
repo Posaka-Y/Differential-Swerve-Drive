@@ -138,11 +138,13 @@ typedef struct __attribute__((packed)) {
 - 駆動ID 1〜3は標準FD+BRSの0x410+ID（PREPAREと共有、末尾UPD1）と0x5D0+ID、測位ID 4はClassicの0x6B4と0x6D4。測位は32 B＋CRC32下位3 Bを0xE0〜E4で分割する。旧版の識別購読JG1/OD2を除き、転送はINFO、BOOT、BEGN、DATA、DONE、RUN!のみに限定。各フレームの送信完了を確認し、端子異常やタイムアウト時はその送信スロットに取消要求を出す。送信済みフレームを取り消すことはできない。
 - 駆動HELLO 0x400+IDはboot、tag、版3、定数ハッシュ、ID、校正/AMT/休止、自己検査。測位は0x6C4にtag、版3、config8（旧版7）、WHO_AM_I、自己検査、0x6F4にboot u64。250 ms周期で1秒未満を要求。駆動STATEのboot、測位の新しい有効サンプルと合わせて照合する。[配信・復旧](../software/V3_CAN_UPDATE.md)
 
+現行ソースの散発欠落・期限は[共通表](../../firmware/include/control/loss_routes.def)と[評価記録](../research/2026-12-20/18-comm-loss.md)を参照。XYは診断用。YAW、IMU、WHEELS不完全組は読み飛ばし、正常組の時刻を維持。旧版の30 ms致命条件は適用しない。駆動MISSINGは減速中を示す。運転終了後に通信が回復しても再始動には新しい要求が必要。
+
 #### 2026-12-19　中央の受信と駆動3局の診断（中継r7）
 
 中央G474は論理CAN1（測位、FDCAN3のIRQ 88）と論理CAN3（駆動、FDCAN2のIRQ 86）のFIFO0を別々の割込みで読む。ハードウェアのFIFOは各3枠。各割込みでは最大3件を読み、取り出した時点の中央時刻と一緒に各系統の16枠のキューに入れる。アプリは割込み時刻で鮮度を判定し、10 ms以上滞留したものを破棄する。欠落の指標はRF0Lの検出回数・キュー満杯による破棄・期限切れ破棄の合計で、CAN上の全欠落数は分からない。[ST RM0440のFIFO](https://www.st.com/resource/en/reference_manual/rm0440-stm32g4-series-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=1972)・[割込みの割当て](https://www.st.com/resource/en/reference_manual/rm0440-stm32g4-series-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=2001)
 
-中央から10 Hzで `0x8a DRIVE_LINK_DIAG`（51 B）を送る。時刻µs u64、駆動側の受信消失指標u32、各輪の状態連番の抜け累計u32×3、正常なHELLOからの経過µs u32×3、状態からの経過µs u32×3、不一致理由u8×3。順番は各配列ともU1・U2・U3。未取得の経過はUINT32_MAX。不一致のビットは1がHELLO未取得／形式異常、2がHELLO期限切れ（1秒）、4がタグ相違、8が起動番号未確定／相違、16が状態期限切れ（30 ms）。連番の抜けだけで物理層や原因局を特定しない。
+中央から10 Hzで `0x8a DRIVE_LINK_DIAG`（51 B）を送る。時刻µs u64、駆動側の受信消失指標u32、各輪の状態連番の抜け累計u32×3、正常なHELLOからの経過µs u32×3、状態からの経過µs u32×3、不一致理由u8×3。順番は各配列ともU1・U2・U3。未取得の経過はUINT32_MAX。不一致のビットは1がHELLO未取得／形式異常、2がHELLO期限切れ（1秒）、4がタグ相違、8が起動番号未確定／相違、16が状態期限切れ（共通期限表のSTATE）。連番の抜けだけで物理層や原因局を特定しない。
 
 #### 2026-12-19　旋回試験の選択（実機の動力試験は未実施）
 
