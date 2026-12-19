@@ -50,6 +50,13 @@ SERVO = {"min_us": 500, "max_us": 1600, "open_us": 1600, "close_us": 500, "slew"
 ACTIVE, DONE, STOP_UNKNOWN = 2, 3, 5  # axis states
 
 
+def limit_flags(z, r):
+    """PC2/3, PC4/5 (min, max) to the V3 Zmax/Rmin/Zmin/Rmax wire order."""
+    if not (0 <= z <= 3 and 0 <= r <= 3):
+        raise ValueError("invalid limit bits")
+    return ((z & 2) >> 1) | ((r & 1) << 1) | ((z & 1) << 2) | ((r & 2) << 2)
+
+
 def s16(u):
     return u - 0x10000 if u & 0x8000 else u
 
@@ -106,7 +113,32 @@ class UpperClient:
                 cache[name] = int(value)
 
     def ping(self):
-        return self.ask(b"PING", timeout=0.4)[0]
+        tag, _, *words = self.ask(b"PING", timeout=0.4)
+        if struct.pack("<3I", *words) != self.uid:
+            raise RuntimeError("upper UID mismatch")
+        return tag
+
+    def inspect_idle(self):
+        """No parameter changes, enable, servo, motion, or STOP commands."""
+        start = self.clock()
+        if self.ping() != TAG:
+            raise RuntimeError("upper firmware mismatch")
+        ms, motor_rx, esr, overrun, switches = self.ask(b"STAT", timeout=.06, retries=1)
+        z = self.ask(b"ZSTA", timeout=.06, retries=1)[0]
+        r = self.ask(b"RSTA", timeout=.06, retries=1)[0]
+        elapsed = self.clock() - start
+        if elapsed >= .06:
+            raise RuntimeError("upper status deadline exceeded")
+        if (z & 255) not in (0, DONE) or (r & 255) not in (0, DONE):
+            raise RuntimeError("upper axes not idle")
+        if overrun or esr & 7:
+            raise RuntimeError("upper motor CAN error")
+        z_lim, r_lim = (z >> 16) & 3, (r >> 16) & 3
+        contacts = ((switches >> 8) | (switches >> 16)) >> 2
+        if z_lim == 3 or r_lim == 3 or (contacts & 15) != (z_lim | (r_lim << 2)):
+            raise RuntimeError("conflicting or changing Z/R contacts")
+        return dict(tag=f"{TAG:08x}", uid_ok=True, ms=ms, motor_rx=motor_rx,
+                    limits=limit_flags(z_lim,r_lim), latency_ms=round(elapsed * 1000, 3))
 
     def enable(self):
         """Parameters, then Z/R/servo enable, as the 12/17 runner after power-up."""

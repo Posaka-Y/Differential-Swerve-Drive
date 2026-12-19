@@ -19,15 +19,14 @@ from .client import ACTIVE, TAG
 
 OFF, SETTLING, ENABLING, IDLE, HOMING, HOLD, MANUAL, FAULT = (
     "off", "settling", "enabling", "idle", "homing", "hold", "manual", "fault")
-# Same order as 12/17: Z max (away from the chassis), R min, Z min, park Z high, R max, park R.
-HOMING_STEPS = ("z_max", "r_min", "z_min", "park_z", "r_max", "park_r")
-STEP_TIMEOUT_S = {"z_max": 8.0, "r_min": 8.0, "z_min": 8.0, "park_z": 6.0, "r_max": 8.0, "park_r": 5.0}
+# OB 12/16 sequence on the separate J301 adapter. Only seek R while holding Z high.
+HOMING_STEPS = ("z_min", "z_max", "park_z", "r_min", "r_max")
+STEP_TIMEOUT_S = {"z_min": 10.0, "z_max": 8.0, "park_z": 6.0, "r_min": 8.0, "r_max": 8.0}
 STILL_MM_S = 5.0          # |vel| below this counts as holding still
 STILL_FOR_S = 0.1
 GOAL_TIMEOUT_S = 0.06     # three teleop samples: a released L1 stops motion within ~60 ms
 POWER_SETTLE_S = 4.0      # 12/17 runner waited 3.8 s after the relay before enabling
 R_STOWED_MM = 5.0
-R_READY_MM = 20.0
 Z_PARK_BELOW_TOP_MM = 25.0
 CLEAR_MARGIN_MM = 5.0     # > Z park tolerance (2.5 mm)
 SERVO_US = {True: 500, False: 1600}  # close / open, 12/17 measurement
@@ -102,6 +101,8 @@ class UpperController:
         tel = self.c.rzs(z, r, self.close)
         if (tel["z_state"], tel["r_state"], tel["s_state"]) != (ACTIVE, ACTIVE, ACTIVE):
             raise RuntimeError(f"axis stopped: z{tel['z_state']} r{tel['r_state']} s{tel['s_state']}")
+        if tel["z_lim"] == 3 or tel["r_lim"] == 3:
+            raise RuntimeError("opposing upper limit switches")
         self.st.tel = tel
         if self.z_min is not None and self.r_min is not None:
             self.st.z_fw = self.z_lo + self._homed_z(tel)
@@ -178,6 +179,9 @@ class UpperController:
                 st.state = ENABLING
             return self._publish(i)
         if st.state == ENABLING:
+            if not (i.ready and i.base_still):
+                st.state = SETTLING
+                return self._publish(i)
             if self.c.ping() != TAG:
                 raise RuntimeError("unexpected upper firmware tag")
             self.c.enable()
@@ -192,6 +196,8 @@ class UpperController:
         if st.state == IDLE:
             self._zero_velocity()
             if want_home:
+                self._drop_origins()
+                self.park_since = None
                 st.state, self.homing_step, self.step_started, st.error = HOMING, 0, i.now, ""
         elif st.state == HOMING:
             if want_home:
@@ -212,50 +218,53 @@ class UpperController:
             raise RuntimeError(f"homing timeout at {step}")
         tel = self.st.tel
         done = False
-        if step == "z_max":
+        if step == "z_min":
             self._set_mode(2, 2)
-            tel = self._rzs(900, 0)
-            if tel["z_lim"] & 2:
-                self.z_max, done = tel["z_pos"], True
-        elif step == "r_min":
-            self._set_mode(2, 2)
-            tel = self._rzs(0, -1200)
-            if tel["r_lim"] & 1:
-                self.r_min, done = tel["r_pos"], True
-        elif step == "z_min":
-            self._set_mode(2, 2)
-            tel = self._rzs(-1800 if self.z_max - tel["z_pos"] < 300 else -700, 0)
+            tel = self._rzs(0 if tel["z_lim"] & 1 else -700, 0)
             if tel["z_lim"] & 1:
                 self.z_min, done = tel["z_pos"], True
-        elif step == "park_z":
+        elif step == "z_max":
             self._set_mode(2, 2)
-            err = (self.z_max - self.clear_below_top) - tel["z_pos"]
-            done = abs(err) < 2.5
-            tel = self._rzs(0 if done else max(-1800, min(1800, err * 40)), 0)
-        else:
-            # R moves only with Z held in position mode at the park height (12/17 runner),
-            # and only while Z really stays there.
-            z_park = (self.z_max - self.clear_below_top) * 10.0
-            if self.z_max - self.clear_below_top - tel["z_pos"] > CLEAR_MARGIN_MM:
-                raise RuntimeError("Z left the park height while R was moving")
+            tel = self._rzs(0 if tel["z_lim"] & 2 else 900, 0)
+            if tel["z_lim"] & 2:
+                self.z_max, done = tel["z_pos"], True
+                if not 300 < self.z_max - self.z_min < 600:
+                    raise RuntimeError("implausible Z stroke before moving R")
+        elif step == "park_z":
+            target = self.z_max - self.clear_below_top
             self._set_mode(3, 2)
-            if step == "r_max":
-                dr = tel["r_pos"] - self.r_min
-                tel = self._rzs(z_park, 1800 if dr < 310 else 700)
+            tel = self._rzs(target * 10.0, 0)
+            if abs(target-tel["z_pos"]) <= 2.5 and abs(tel["z_vel"]) <= STILL_MM_S and not tel["z_lim"]:
+                if self.park_since is None:
+                    self.park_since = i.now
+                done = i.now - self.park_since >= STILL_FOR_S
+            else:
+                self.park_since = None
+        else:
+            target = self.z_max - self.clear_below_top
+            if abs(target-tel["z_pos"]) > CLEAR_MARGIN_MM or tel["z_lim"]:
+                raise RuntimeError("Z left the park height before R motion")
+            self._set_mode(3, 2)
+            if step == "r_min":
+                tel = self._rzs(target * 10.0, 0 if tel["r_lim"] & 1 else -1200)
+                if tel["r_lim"] & 1:
+                    self.r_min, done = tel["r_pos"], True
+            else:
+                speed = 1800 if tel["r_pos"] - self.r_min < 310 else 700
+                tel = self._rzs(target * 10.0, 0 if tel["r_lim"] & 2 else speed)
                 if tel["r_lim"] & 2:
                     self.r_max, done = tel["r_pos"], True
-            else:
-                err = (self.r_min + R_READY_MM) - tel["r_pos"]
-                done = abs(err) < 3.0
-                tel = self._rzs(z_park, 0 if done else max(-1800, min(1800, err * 40)))
+            if abs(target-tel["z_pos"]) > CLEAR_MARGIN_MM or tel["z_lim"]:
+                raise RuntimeError("Z left the park height during R motion")
         if done:
             self.homing_step += 1
             self.step_started = i.now
             if self.homing_step == len(HOMING_STEPS):
                 if not (300 < self.z_max - self.z_min < 600 and 200 < self.r_max - self.r_min < 600):
                     raise RuntimeError("implausible stroke after homing (stuck switch?)")
-                self.st.homed = True
                 self._latch_hold(tel)
+                self._hold_position()
+                self.st.homed = True
                 self.st.state = HOLD
 
     def _manual(self, i):
@@ -271,7 +280,7 @@ class UpperController:
         cur_z, cur_r = self._homed_z(tel), self._homed_r(tel)
         low = self._z_clear() - CLEAR_MARGIN_MM
         guard = False
-        if abs(rh - cur_r) > 0.5 and (cur_z < low or zh < low):
+        if abs(rh - cur_r) > 0.001 and (cur_z < low or zh < low):
             rh, guard = cur_r, True
         if zh < low and cur_r > R_STOWED_MM:
             zh, guard = max(zh, min(cur_z, low + CLEAR_MARGIN_MM)), True

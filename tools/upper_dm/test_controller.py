@@ -24,6 +24,11 @@ class FakeUpper:
     def ping(self):
         return TAG
 
+    def inspect_idle(self):
+        self.idle_seq=getattr(self,"idle_seq",0)+40
+        return dict(tag=f"{TAG:08x}", uid_ok=True, ms=self.idle_seq, motor_rx=0,
+                    limits=0, latency_ms=1.0)
+
     def enable(self):
         self.enabled = True
 
@@ -93,9 +98,9 @@ class ControllerTest(unittest.TestCase):
 
     def test_homing_order_and_park(self):
         st = self.home()
-        # Z max first, R min before Z min, then park: Z 25 mm below the top, R 20 mm out.
+        # Finish at R extension, with Z held 25 mm below the upper switch.
         self.assertAlmostEqual(self.up.z, Z_LIM[1] - 25, delta=3)
-        self.assertAlmostEqual(self.up.r, R_LIM[0] + 20, delta=3.5)
+        self.assertAlmostEqual(self.up.r, R_LIM[1], delta=3.5)
         self.assertAlmostEqual(st.z_fw, Z_LO + (Z_LIM[1] - 25 - Z_LIM[0]), delta=3)
         st = self.run_for(0.3)
         self.assertTrue(st.drive_ok)
@@ -132,12 +137,12 @@ class ControllerTest(unittest.TestCase):
 
     def test_z_r_clearance(self):
         st = self.home()
-        # R is out (20 mm): Z may not go below the clearance height.
+        # R is extended: Z may not go below the clearance height.
         st = self.run_for(3, goal={"home": 0, "z_fw": Z_LO + 10, "r_fw": st.r_fw, "grip": 0})
         self.assertTrue(st.guard)
         self.assertGreater(self.up.z, Z_LIM[1] - 25 - 3)
         # Stow R, then Z may go down; R may not extend while Z is low.
-        st = self.run_for(2, goal={"home": 0, "z_fw": st.z_fw, "r_fw": R_LO, "grip": 0})
+        st = self.run_for(8, goal={"home": 0, "z_fw": st.z_fw, "r_fw": R_LO, "grip": 0})
         st = self.run_for(8, goal={"home": 0, "z_fw": Z_LO + 10, "r_fw": R_LO, "grip": 0})
         self.assertLess(self.up.z, Z_LIM[0] + 15)
         r = self.up.r
@@ -193,14 +198,14 @@ class SafetyTest(ControllerTest):
             self.t += DT
             st = self.c.step(Inputs(self.t, link_ok=True, powered=True, ready=True, base_still=True,
                                     goal={"t": self.t, "home": 1, "z_fw": 0, "r_fw": 0, "grip": 0}))
-            if st.state == HOMING and self.c.homing_step >= 4:
+            if st.state == HOMING and self.c.homing_step >= 3:
                 if self.up.z_sag:  # from the first R step on (after the step that parked Z)
                     modes.append(self.up.mode["z"])
                 self.up.z_sag = 30.0  # a load pulls Z down; velocity mode would let it sink
             if st.state != HOMING:
                 break
         self.assertTrue(st.homed, st.error)
-        self.assertEqual(set(modes), {3})  # Z in position mode during R max / R park
+        self.assertEqual(set(modes), {3})  # Z in position mode during R min / R max
 
     def test_goal_expires_after_60ms(self):
         st = self.home()
