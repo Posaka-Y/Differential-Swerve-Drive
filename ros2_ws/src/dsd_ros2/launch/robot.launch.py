@@ -41,8 +41,12 @@ def robot(context):
     planner = {"control_source": "mission" if use_mission else "standalone"}
     if not use_mission:
         planner["route"] = ParameterValue(route, value_type=str)
+    # Upper body on its own DM-USB2FDCAN link (2026-12-19): the central no longer gets upper
+    # goals, and teleop withholds R1 until the upper_dm node reports drive_ok.
+    upper_dm = arg("use_upper_dm") == "true"
     actions = [
-        node("central_bridge", transport="pipe" if sim else "serial", port=arg("port")),
+        node("central_bridge", transport="pipe" if sim else "serial", port=arg("port"),
+             forward_upper_goal=not upper_dm),
         node("planner", **planner),
         node("localization"),
         node("lidar_detector"),
@@ -70,8 +74,10 @@ def robot(context):
             )
     if arg("use_monitor") == "true" or arg("use_monitor_api") == "true":
         actions.append(node("monitor_api", host=arg("monitor_host"), port=int(arg("monitor_port"))))
+    if upper_dm:
+        actions.append(node("upper_dm", sdk_path=arg("upper_sdk"), uid_dir=arg("upper_uid_dir")))
     if not sim or arg("gamepad") == "true":
-        actions.append(node("teleop", manual=not route and not use_mission))
+        actions.append(node("teleop", manual=not route and not use_mission, require_upper_drive_ok=upper_dm))
     if arg("use_urg") == "true":
         usb = PathJoinSubstitution([FindPackageShare("urg_node2_nl"), "launch", "usb_view.launch.py"])
         actions.append(IncludeLaunchDescription(PythonLaunchDescriptionSource(usb)))
@@ -107,6 +113,7 @@ def generate_launch_description():
             ("use_monitor_api", "false"),
             ("gamepad", "false"),
             ("record_bag", "false"),
+            ("use_upper_dm", "false"),
         ]
     ]
     return LaunchDescription(
@@ -115,6 +122,9 @@ def generate_launch_description():
             DeclareLaunchArgument("params_file", default_value=""),
             DeclareLaunchArgument("urdf_path", default_value=""),
             DeclareLaunchArgument("port", default_value="/dev/dsd-central"),
+            # Git-external paths on the mini PC (DM SDK library, upper SWD enrollment with uid.bin).
+            DeclareLaunchArgument("upper_sdk", default_value=""),
+            DeclareLaunchArgument("upper_uid_dir", default_value=""),
             DeclareLaunchArgument("camera_device", default_value="/dev/video0"),
             DeclareLaunchArgument("camera_mode", default_value="track", choices=["track", "calib"]),
             DeclareLaunchArgument("team_color", default_value="red", choices=["red", "blue"]),

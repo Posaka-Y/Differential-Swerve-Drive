@@ -12,7 +12,7 @@ from std_msgs.msg import UInt64MultiArray
 from dsd_ros2 import teleop_node as teleop
 from tools.link import dsd_link as link
 
-E = SimpleNamespace(BTN_START=1, BTN_EAST=2, BTN_TR=3, BTN_TL=4, BTN_WEST=5,
+E = SimpleNamespace(BTN_START=1, BTN_EAST=2, BTN_TR=3, BTN_TL=4, BTN_WEST=5, BTN_NORTH=13,
                     ABS_X=6, ABS_Y=7, ABS_RX=8, ABS_RY=9, EV_KEY=10, ABS_HAT0X=11, ABS_HAT0Y=12)
 
 

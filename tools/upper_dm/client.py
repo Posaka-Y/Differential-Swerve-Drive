@@ -1,0 +1,136 @@
+"""Request/reply client for upper_rzs_drive_f405 6e8ee084 over the J301 maintenance link.
+
+Taken from SysIdClient in the 12/17 runner (tools/linux/upper_rzs_sysid.py, can-maintenance),
+limited to what manual operation needs: PING, ZPAR/RPAR/SPAR, ZENA/RENA/SENA, RZS0/RZS1, STOP.
+"""
+
+import secrets
+import struct
+import time
+from queue import Empty
+
+from .link import REQUEST
+
+TAG = 0x6E8EE084
+Z_PARAMS = {
+    "mode": 0, "max_torque": 1, "max_speed": 2, "max_vel": 3, "ff_up": 4,
+    "kp_vel": 5, "ki_vel": 6, "kp_pos": 7, "kd": 8, "min_pos": 9, "max_pos": 10,
+    "watchdog": 11, "limit_policy": 12, "slew": 13, "coulomb": 14,
+    "accel": 15, "coulomb_band": 16, "ka": 17, "coulomb_min": 18,
+    "deadband_mm": 19, "deadband_vel": 20, "deadband_decay": 21,
+}
+R_PARAMS = {
+    "mode": 0, "imax": 1, "max_rpm": 2, "vmax": 3, "ff": 4,
+    "kp_vel": 5, "ki_vel": 6, "kp_pos": 7, "min_pos": 8, "max_pos": 9,
+    "watchdog": 10, "limit_policy": 11, "slew": 12, "dir_sign": 13, "limit_swap": 14, "coulomb": 15,
+    "accel": 16, "coulomb_band": 17, "ka": 18, "coulomb_min": 19,
+    "deadband_mm": 20, "deadband_vel": 21, "deadband_decay": 22,
+}
+S_PARAMS = {"slew": 0, "min_us": 1, "max_us": 2, "watchdog_ms": 3, "open_us": 4, "close_us": 5}
+# 12/17 session values (runner defaults: Z 2200 torque, R 3000 mA, 350 mm/s caps -> trimmed below).
+BASE_Z = {
+    "mode": 2, "max_torque": 2200, "max_speed": 28000, "max_vel": 2500, "ff_up": 340,
+    "kp_vel": 18, "ki_vel": 60, "kp_pos": 40, "kd": 200, "min_pos": -4000, "max_pos": 4000,
+    "watchdog": 1500, "limit_policy": 1, "slew": 14000, "coulomb": 200,
+    "accel": 1400, "coulomb_band": 0, "ka": 0, "coulomb_min": 20,
+    "deadband_mm": 25, "deadband_vel": 50, "deadband_decay": 980,
+}
+BASE_R = {
+    "mode": 2, "imax": 3000, "max_rpm": 11000, "vmax": 2500, "ff": 0,
+    "kp_vel": 100, "ki_vel": 25, "kp_pos": 50, "min_pos": -4000, "max_pos": 4000,
+    "watchdog": 1500, "limit_policy": 1, "slew": 22000, "dir_sign": -1, "limit_swap": 0, "coulomb": 380,
+    "accel": 1500, "coulomb_band": 0, "ka": 0, "coulomb_min": 20,
+    "deadband_mm": 25, "deadband_vel": 60, "deadband_decay": 950,
+}
+# J601 measured 12/17: 500 us closed, 1600 us open. RZS1 = servo "close" command slot.
+SERVO = {"min_us": 500, "max_us": 1600, "open_us": 1600, "close_us": 500, "slew": 25, "watchdog_ms": 2000}
+ACTIVE = 2  # axis state ACTIVE
+
+
+def s16(u):
+    return u - 0x10000 if u & 0x8000 else u
+
+
+def s32(u):
+    return u - 0x100000000 if u & 0x80000000 else u
+
+
+class UpperClient:
+    def __init__(self, bus, uid, clock=time.monotonic, sleep=time.sleep):
+        if len(uid) != 12:
+            raise ValueError("12-byte UID required")
+        self.bus, self.uid, self.clock, self.sleep = bus, uid, clock, sleep
+        self.cache = {"z": {}, "r": {}}
+
+    def _recv(self):
+        while True:
+            try:
+                data = self.bus.frames.get_nowait()
+            except Empty:
+                return None
+            if data is None:
+                raise RuntimeError("J301 adapter error")
+            msg = self.bus.fragments.feed(data, self.clock())
+            if msg is not None:
+                return msg
+
+    def ask(self, op, arg=0, timeout=0.25, retries=2):
+        for _ in range(retries):
+            nonce = secrets.randbelow(0xFFFFFFFF) + 1
+            self.bus.send(REQUEST.pack(op, nonce, arg & 0xFFFFFFFF, self.uid + b"RZ01", b"UPD1"))
+            header = struct.pack("<4sI4s", b"UMN1", nonce, op)
+            deadline = self.clock() + timeout
+            while self.clock() < deadline:
+                msg = self._recv()
+                if msg is not None and len(msg) >= 32 and msg[:12] == header:
+                    return struct.unpack_from("<5I", msg, 12)
+                if msg is None:
+                    self.sleep(0.0005)
+        raise TimeoutError(f"timeout waiting for {op.decode()}")
+
+    def set_param(self, op, table, name, value):
+        w = self.ask(op, ((table[name] & 0xFFFF) << 16) | (int(value) & 0xFFFF), timeout=0.3)
+        if w[0] != 1:
+            raise RuntimeError(f"{op.decode()} {name}={value} rejected")
+
+    def apply(self, axis, values):
+        """Delta-only parameter writes; mode last, after limits and gains."""
+        op, table = (b"ZPAR", Z_PARAMS) if axis == "z" else (b"RPAR", R_PARAMS)
+        cache = self.cache[axis]
+        for name, value in sorted(values.items(), key=lambda kv: kv[0] == "mode"):
+            if cache.get(name) != int(value):
+                self.set_param(op, table, name, int(value))
+                cache[name] = int(value)
+
+    def ping(self):
+        return self.ask(b"PING", timeout=0.4)[0]
+
+    def enable(self):
+        """Parameters, then Z/R/servo enable, as the 12/17 runner after power-up."""
+        self.cache = {"z": {}, "r": {}}
+        self.apply("z", BASE_Z)
+        self.apply("r", BASE_R)
+        for name, value in SERVO.items():
+            self.set_param(b"SPAR", S_PARAMS, name, value)
+        for op in (b"ZENA", b"RENA"):
+            w = self.ask(op, 0, timeout=0.6, retries=1)
+            if w[0] != ACTIVE:
+                raise RuntimeError(f"{op.decode()} failed: state {w[0]} reason {w[1]}")
+        if self.ask(b"SENA", 1, timeout=0.4, retries=1)[0] != ACTIVE:
+            raise RuntimeError("SENA failed")
+
+    def rzs(self, z, r, close):
+        """One RZS step. z/r in the active mode's units (vel: 0.1 mm/s, pos: 0.1 mm absolute)."""
+        z16 = max(-32767, min(32767, round(z))) & 0xFFFF
+        r16 = max(-32767, min(32767, round(r))) & 0xFFFF
+        w = self.ask(b"RZS1" if close else b"RZS0", z16 | (r16 << 16), timeout=0.2)
+        w0 = w[0]
+        return {
+            "z_state": w0 & 0xF, "r_state": (w0 >> 4) & 0xF, "s_state": (w0 >> 8) & 0xF,
+            "z_lim": (w0 >> 12) & 3, "r_lim": (w0 >> 14) & 3, "s_us": (w0 >> 16) & 0xFFFF,
+            "z_pos": s32(w[1]) * 0.01, "r_pos": s32(w[2]) * 0.01,
+            "z_vel": s16(w[3] & 0xFFFF) * 0.1, "r_vel": s16((w[3] >> 16) & 0xFFFF) * 0.1,
+        }
+
+    def stop(self):
+        return self.ask(b"STOP", 0, timeout=0.5, retries=3)

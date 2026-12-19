@@ -24,7 +24,7 @@ from rclpy.parameter import Parameter
 from rclpy.time import Time
 from std_msgs.msg import Float32MultiArray
 
-E = SimpleNamespace(BTN_START=1, BTN_EAST=2, BTN_TR=3, BTN_TL=4, BTN_WEST=5,
+E = SimpleNamespace(BTN_START=1, BTN_EAST=2, BTN_TR=3, BTN_TL=4, BTN_WEST=5, BTN_NORTH=13,
                     ABS_X=6, ABS_Y=7, ABS_RX=8, ABS_RY=9, EV_KEY=10, ABS_HAT0X=11, ABS_HAT0Y=12)
 OFF, STARTING, READY, RUNNING, STOPPING = range(5)
 STOP_REQUESTED, INPUT_LOST = 1, 2
@@ -94,9 +94,11 @@ class ObDemoSil(unittest.TestCase):
                                        lambda m: self.upper.append(upper_state(m)), 50)
         self.home = self.probe.create_publisher(Float32MultiArray, "/cmd/upper_goal", 1)
         self.ticks = 0
-        self.until(lambda: all(p.get_subscription_count() for p in (
-            self.bridge.odom, self.bridge.state, self.bridge.joints, self.bridge.upper_state_pub,
-            self.teleop.pad, self.teleop.mode, self.teleop.goal, self.home)))
+        self.until(lambda: all(p.get_subscription_count() for p in self.wired()))
+
+    def wired(self):
+        return (self.bridge.odom, self.bridge.state, self.bridge.joints, self.bridge.upper_state_pub,
+                self.teleop.pad, self.teleop.mode, self.teleop.goal, self.home)
 
     def on_odom(self, msg):
         self.odom.append(msg)

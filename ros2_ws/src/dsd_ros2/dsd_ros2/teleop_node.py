@@ -8,7 +8,7 @@ from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.time import Time
 from sensor_msgs.msg import JointState
-from std_msgs.msg import ByteMultiArray, Float32MultiArray, UInt8MultiArray, UInt64MultiArray
+from std_msgs.msg import Bool, ByteMultiArray, Float32MultiArray, UInt8MultiArray, UInt64MultiArray
 
 from tools.constants.robot_constants import SAFETY_LIMITS
 from tools.link import dsd_link as link
@@ -17,9 +17,13 @@ from tools.linux.v3_preflight import find_dualsense
 from . import frames, octets, qos, run
 
 
+HOME_HOLD_SAMPLES = 50  # L1 + triangle held for 1 s (20 ms samples) requests homing
+
+
 class TeleopMapper:
     def __init__(self, *, require_arm=False):
         self.require_arm = require_arm
+        self.home_held = 0
         self.seq = 0
         self.arm_ready = False
         self.toggle = True
@@ -40,6 +44,8 @@ class TeleopMapper:
         feedback=None,
         toggle=False,
         other_buttons=False,
+        home=False,
+        drive_ok=True,
     ):
         """Axes after deadband, before R1. Feedback is firmware Z/R/theta and grip."""
         self.seq += 1
@@ -58,13 +64,19 @@ class TeleopMapper:
             self.grip = 0
         if not l1 or not stationary or feedback is None or action == link.STOP:
             self.upper = False
+        self.home_held = self.home_held + 1 if self.upper and home else 0
         if self.upper:
             z, r, theta, grip = feedback
-            if toggle and not self.toggle:
-                self.grip = 1 if (self.grip or grip) == 2 else 2
-            goal = [z + axes[0], r + r_cmd, theta, float(self.grip), 0.0]
+            if self.home_held >= HOME_HOLD_SAMPLES:
+                # Held L1 + triangle: homing request, renewed every sample while held.
+                goal = [z, r, theta, 0.0, 1.0]
+            elif not home:
+                if toggle and not self.toggle:
+                    self.grip = 1 if (self.grip or grip) == 2 else 2
+                goal = [z + axes[0], r + r_cmd, theta, float(self.grip), 0.0]
         self.blocked = l1 or (self.blocked and not neutral) or action == link.STOP
-        drive = r1 and not self.blocked and not self.require_arm
+        # drive_ok: the upper body (own USB-CAN link) reports holding still.
+        drive = r1 and not self.blocked and not self.require_arm and drive_ok
         self.l1, self.toggle = l1, toggle or not connected
         self.arm_ready = connected and released
         flags = (
@@ -87,6 +99,9 @@ class Teleop(Node):
         self.allow_wait = self.declare_parameter("allow_wait_for_device", True).value
         self.mapper = TeleopMapper(require_arm=True)
         self.manual = self.declare_parameter("manual", True).value
+        # With the upper_dm node, R1 passes only while /upper/drive_ok is fresh and true.
+        self.require_upper = self.declare_parameter("require_upper_drive_ok", False).value
+        self.upper_ok_at = 0
         self.requested = False
         self.feedback = None
         self.still_at = self.upper_at = 0
@@ -96,6 +111,7 @@ class Teleop(Node):
         self.create_subscription(Odometry, "/odom", self.odom, qos.QOS_STATE)
         self.create_subscription(JointState, "/joint_states", self.joints, qos.QOS_STATE)
         self.create_subscription(UInt64MultiArray, "/central/state", self.state, qos.QOS_STATE)
+        self.create_subscription(Bool, "/upper/drive_ok", self.upper_ok, qos.QOS_STATE)
         self.probe()
         if self.device is None:
             self.publish_sample(self.mapper.update(connected=False))
@@ -127,6 +143,9 @@ class Teleop(Node):
             self.requested = False
         elif msg.data[2] in (4, 5):
             self.requested = False
+
+    def upper_ok(self, msg):
+        self.upper_ok_at = self.get_clock().now().nanoseconds if msg.data else 0
 
     def odom(self, msg):
         v = msg.twist.twist
@@ -203,6 +222,8 @@ class Teleop(Node):
             r1=e.BTN_TR in keys,
             l1=e.BTN_TL in keys,
             toggle=e.BTN_WEST in keys,
+            home=e.BTN_NORTH in keys,
+            drive_ok=not self.require_upper or 0 <= now - self.upper_ok_at < SAFETY_LIMITS["teleop_timeout_ms"] * 10**6,
             stationary=self.manual and fresh,
             feedback=self.feedback,
             axes=(axis(e.ABS_Y), axis(e.ABS_X), axis(e.ABS_RX)),

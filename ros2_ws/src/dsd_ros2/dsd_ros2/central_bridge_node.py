@@ -57,7 +57,10 @@ class CentralBridge(Node):
         self.create_subscription(ByteMultiArray, "/cmd/teleop_input", self.teleop, qos.QOS_CMD_STREAM)
         self.create_subscription(TwistStamped, "/cmd/teleop_twist", self.twist, qos.QOS_CMD_STREAM)
         self.create_subscription(UInt8MultiArray, "/cmd/mode_req", self.mode, qos.QOS_EVENT)
-        self.create_subscription(Float32MultiArray, "/cmd/upper_goal", self.goal, qos.QOS_CMD_STREAM)
+        # False when the upper body runs on its own USB-CAN link (upper_dm node).
+        self.forward_upper = self.declare_parameter("forward_upper_goal", True).value
+        if self.forward_upper:
+            self.create_subscription(Float32MultiArray, "/cmd/upper_goal", self.goal, qos.QOS_CMD_STREAM)
 
         transport = self.declare_parameter("transport", "pipe").value
         self.telemetry = Telemetry(transport)
@@ -250,7 +253,7 @@ class CentralBridge(Node):
             m.linear_acceleration = Vector3(x=v[3], y=v[4], z=v[5])
             m.angular_velocity = Vector3(x=v[6], y=v[7], z=v[8])
             self.imu.publish(m)
-        elif kind == link.UPPER_STATE:
+        elif kind == link.UPPER_STATE and self.forward_upper:  # else upper_dm owns /state/upper
             z_mm, r_mm, theta_deg, limits, grip, guard = v
             z_m, r_m, theta_rad, grip_i = frames.upper_fw_to_si(z_mm, r_mm, theta_deg, grip)
             self.upper = frames.upper_si_to_urdf_joints(z_m, r_m, theta_rad, grip_i)

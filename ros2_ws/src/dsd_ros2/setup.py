@@ -12,6 +12,7 @@ nodes = (
     "world_model",
     "mission",
     "monitor_api",
+    "upper_dm",
 )
 setup(
     name="dsd_ros2",
