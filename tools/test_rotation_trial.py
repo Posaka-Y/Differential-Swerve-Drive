@@ -75,13 +75,44 @@ class RotationTest(unittest.TestCase):
                 ob_demo.controller_ready(retained)
         pad.close.assert_called_once()
 
+    @staticmethod
+    def stop_snapshot(us, op=0, flags=36, **overrides):
+        fields = dict(motor_en="0", boot_id="15", op_state=str(op), op_reason="4",
+                      drive_link_us=us, drive1_state_age_us=0, drive2_state_age_us=0, drive3_state_age_us=0)
+        fields.update(overrides)
+        return dict(central=dict(fresh=True, central_time_us=us, op_state=op, boot_id=15),
+                    drive=dict(fresh=True, central_time_us=us), wheels=[dict(unit_state=flags)]*3,
+                    diagnostics=dict(fresh=True, age_ms=2, status=[dict(name="Central", values=fields)]))
+
+    def test_fault_off_is_a_failure_even_with_lingering_c620_replies(self):
+        for flags in (36, 60):
+            monitor = Mock()
+            monitor.store.snapshot.side_effect = [self.stop_snapshot(t, 5, flags) for t in (1000, 161000)]
+            with self.assertRaisesRegex(RuntimeError, "故障停止・動力OFF確認済み（理由コード 4）"):
+                stop_and_verify(Mock(boot=15, rotation_status=None), Mock(), monitor, io.StringIO())
+
+    def test_unconfirmed_stop_requires_power_isolation(self):
+        for flags, overrides in [(61, {}), (36, dict(drive_link_us=1000)), (60, dict(motor_en="1")),
+                                 (36, dict(drive2_state_age_us=30000)), (36, dict(boot_id="14")),
+                                 (36, dict(op_state="0"))]:
+            monitor = Mock()
+            monitor.store.snapshot.side_effect = [
+                self.stop_snapshot(1000), self.stop_snapshot(161000, 5, flags, **overrides)]
+            with patch("tools.rotation_trial.time.monotonic", side_effect=[0, 0, 1, 4]), \
+                    self.assertRaisesRegex(RuntimeError, "現地で動力を遮断"):
+                stop_and_verify(Mock(boot=15), Mock(), monitor, io.StringIO())
+
+    def test_normal_stop_waits_for_motor_replies_to_end(self):
+        monitor = Mock()
+        monitor.store.snapshot.side_effect = [self.stop_snapshot(1000), self.stop_snapshot(161000, flags=60),
+                                              self.stop_snapshot(250000)]
+        stop_and_verify(Mock(boot=15, rotation_status=None), Mock(), monitor, io.StringIO())
+        self.assertEqual(monitor.store.snapshot.call_count, 3)
+
     def test_stop_needs_new_off_interval_after_stale_snapshot(self):
         bridge, executor = Mock(boot=15), Mock()
         store = Mock()
-        def snap(us):
-            return dict(central=dict(fresh=True, central_time_us=us, op_state=0, boot_id=15),
-                        drive=dict(fresh=True, central_time_us=us), wheels=[dict(unit_state=36)]*3,
-                        diagnostics=dict(fresh=True, age_ms=2, status=[dict(name="Central", values=dict(motor_en="0"))]))
+        snap = self.stop_snapshot
         missing = snap(0)
         missing["central"] = {"fresh": False}
         store.snapshot.side_effect = [missing, snap(10000000), snap(10149999), snap(10160000)]
@@ -271,7 +302,8 @@ class WireTest(unittest.TestCase):
                     self.telemetry.observe(p.type, *v)
                 if p.type == link.STATE_FAST:
                     self.state = v[7]
-                    self.fields.update(motor_en=str(v[9]), degraded_flags=v[10])
+                    self.fields.update(motor_en=str(v[9]), degraded_flags=v[10], boot_id=str(self.boot),
+                                       op_state=str(v[7]), op_reason=str(v[8]))
                 if p.type == link.DRIVE_STATE:
                     self.wheels = [dict(unit_state=v[13+i], fault_code=v[16+i],
                                         steer_rad=math.radians(v[1+i]), wheel_rad_s=v[4+i]*math.pi/30)
