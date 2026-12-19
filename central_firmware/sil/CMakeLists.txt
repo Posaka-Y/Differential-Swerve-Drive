@@ -62,3 +62,21 @@ target_compile_options(dsd_v3_sim PRIVATE -Wall -Wextra -Wpedantic -Werror)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME v3_isaac_bridge_test COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/v3_isaac_test.py $<TARGET_FILE:dsd_v3_sim>)
+
+# Compile the board app separately so CAN-only defaults cannot diverge silently.
+add_library(drive_can_profile OBJECT ../../firmware/canonical/drive_v3_app.c
+    ../../firmware/src/config/unit_control_defaults.c)
+target_include_directories(drive_can_profile PRIVATE ../include ../../firmware/include)
+target_compile_definitions(drive_can_profile PRIVATE DSD_DRIVE_CAN_APP
+    unit_controller_bench_defaults=can_bench_defaults drive_init=can_init
+    drive_rx=can_rx drive_tick=can_tick drive_update_idle=can_idle)
+add_executable(drive_profile_test drive_profile_test.cpp $<TARGET_OBJECTS:drive_can_profile>)
+target_link_libraries(drive_profile_test PRIVATE differential_swerve_central_core canonical_drive)
+target_include_directories(drive_profile_test PRIVATE ../../firmware/canonical)
+target_compile_options(drive_profile_test PRIVATE -Wall -Wextra -Werror -UNDEBUG)
+add_test(NAME drive_profile_test COMMAND drive_profile_test)
+# Run explicitly before accepting a Stage 3 baseline. Its Python tuning grid is
+# outside the firmware build and may deliberately exercise nonproduction gains.
+add_custom_target(check_drive_overnight
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/drive_overnight_test.py $<TARGET_FILE:drive_profile_test>
+    DEPENDS drive_profile_test VERBATIM)
