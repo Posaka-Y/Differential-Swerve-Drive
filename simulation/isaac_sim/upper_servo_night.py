@@ -106,7 +106,10 @@ class Core:
             (n, ctypes.c_float) for n in ("min_mm", "max_mm")]
 
     class State(ctypes.Structure):
-        _fields_ = [(n, ctypes.c_float) for n in ("integral", "cmd", "ref_mm", "ref_vel", "ref_acc", "v_ref")]
+        _fields_ = (
+            [(n, ctypes.c_float) for n in ("integral", "cmd", "ref_mm", "ref_vel", "ref_acc", "v_ref")]
+            + [("flags", ctypes.c_uint32)]
+        )
 
     def __init__(self, build_dir):
         build_dir.mkdir(parents=True, exist_ok=True)

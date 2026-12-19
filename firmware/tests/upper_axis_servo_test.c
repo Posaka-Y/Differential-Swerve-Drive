@@ -131,6 +131,45 @@ int main(void)
     assert(fabsf(axis_servo_step(&p, &s, AXIS_SERVO_VEL, 50.0f, 0.0f, 0.0f, 0U) - 300.0f) < 1e-3f);
     assert(fabsf(axis_servo_step(&p, &s, AXIS_SERVO_VEL, -5.0f, 0.0f, 0.0f, 0U) + 150.0f) < 1e-3f);
     assert(axis_servo_step(&p, &s, AXIS_SERVO_VEL, -5.0f, 0.0f, 0.0f, 1U) == 0.0f); /* min end blocks */
+    assert((s.flags & AXIS_SERVO_FLAG_LIMIT_CLAMP) != 0U);
+
+    /* Effort mode: clamping, slew limiting, and directional limit blocks. */
+    p.out_max = 1000.0f;
+    p.slew_per_s = 50000.0f; /* 50 units per 1 ms step */
+    p.limit_clamp = 1;
+    p.limit_hold = 0.0f;
+    axis_servo_reset(&s, 25.0f);
+    float eff = axis_servo_step(&p, &s, AXIS_SERVO_EFFORT, 1500.0f, 25.0f, 0.0f, 0U);
+    assert(fabsf(eff - 50.0f) < 1e-4f);
+    assert((s.flags & (AXIS_SERVO_FLAG_OUT_SAT | AXIS_SERVO_FLAG_SLEW_LIM)) ==
+           (AXIS_SERVO_FLAG_OUT_SAT | AXIS_SERVO_FLAG_SLEW_LIM));
+    eff = axis_servo_step(&p, &s, AXIS_SERVO_EFFORT, 100.0f, 25.0f, 0.0f, 2U);
+    assert(fabsf(eff - 0.0f) < 1e-4f);
+    assert((s.flags & AXIS_SERVO_FLAG_LIMIT_CLAMP) != 0U);
+
+    /* Bumpless VEL -> PROFILE transition starts ref_mm at current pos_mm. */
+    p.vmax_mm_s = 300.0f;
+    p.accel_mm_s2 = 1000.0f;
+    p.kp_pos = 4.0f;
+    p.kp_vel = 15.0f;
+    p.ki_vel = 80.0f;
+    p.coulomb = 0.0f;
+    p.deadband_mm = 0.5f;
+    p.deadband_vel_mm_s = 5.0f;
+    p.deadband_decay = 0.95f;
+    axis_servo_reset(&s, 10.0f);
+    axis_servo_step(&p, &s, AXIS_SERVO_VEL, 50.0f, 150.0f, 20.0f, 0U);
+    assert(fabsf(s.ref_mm - 150.0f) < 1e-4f);
+    axis_servo_step(&p, &s, AXIS_SERVO_PROFILE, 200.0f, 150.0f, 0.0f, 0U);
+    assert(s.ref_mm >= 150.0f && s.ref_mm < 150.1f);
+
+    /* Hold flag in deadband and zero-accel profile safety (no NaN). */
+    p.accel_mm_s2 = 0.0f;
+    axis_servo_reset(&s, 100.0f);
+    float out_hold = axis_servo_step(&p, &s, AXIS_SERVO_PROFILE, 100.1f, 100.0f, 0.0f, 0U);
+    assert(!isnan(out_hold));
+    assert((s.flags & AXIS_SERVO_FLAG_HOLD) != 0U);
+
     puts("upper_axis_servo_test: ok");
     return 0;
 }
