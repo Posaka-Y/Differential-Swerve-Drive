@@ -225,6 +225,7 @@ class Checks(unittest.TestCase):
             ["verify", "--via-r4"],
             ["verify", "--via-r8"],
             ["verify", "--via-r10"],
+            ["verify", "--via-r11"],
             ["install-100hz-r4", "--unit", "4", "--robot-root", ".", "--motor-power-off"],
             ["restore-100hz-r3", "--unit", "4", "--robot-root", ".", "--expected", "aabbccdd"],
         ):
