@@ -70,6 +70,9 @@ struct CoordinatorState {
     float last_steer_unwrapped_deg[kDriveModuleCount];
     bool flipped[kDriveModuleCount];
     bool initialized[kDriveModuleCount];
+    // Wheel held by a reversal wait, then ramped back without a speed step.
+    float ramp_rpm[kDriveModuleCount];
+    bool ramping[kDriveModuleCount];
 };
 
 /* Returns the documented project defaults including the nominal 65mm wheel

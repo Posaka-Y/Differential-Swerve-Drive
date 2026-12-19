@@ -7,6 +7,7 @@ namespace central {
 namespace {
 
 const float kPi = 3.14159265358979323846f;
+const float kRejoinRpmPerS = 2000.0f;
 
 float absf(float value)
 {
@@ -114,6 +115,8 @@ void reset_coordinator_state(CoordinatorState *state)
         state->last_steer_unwrapped_deg[i] = 0.0f;
         state->flipped[i] = false;
         state->initialized[i] = false;
+        state->ramp_rpm[i] = 0.0f;
+        state->ramping[i] = false;
     }
 }
 
@@ -216,6 +219,8 @@ bool coordinate_twist(const CoordinatorConfig &config,
             target.steer_rate_deg_per_s = 0;
             target.wheel_rpm = target.wheel_accel_rpm_per_s = 0;
             target.held_at_zero_speed = true;
+            state->ramping[i] = true;
+            state->ramp_rpm[i] = 0.0f;
         } else if (bounded) {
             const float delta = target.steer_unwrapped_deg - previous;
             if (absf(delta) > step) {
@@ -245,6 +250,19 @@ bool coordinate_twist(const CoordinatorConfig &config,
         target.wheel_rpm *= output->common_scale;
         target.steer_rate_deg_per_s *= output->common_scale;
         target.wheel_accel_rpm_per_s *= output->common_scale;
+        if (state->ramping[i]) {
+            // The body ramp kept running during the wait. Rejoin it at the wheel
+            // acceleration limit of the ground-proven drive (2000 rpm/s).
+            const float limit = kRejoinRpmPerS * 0.005f;
+            const float gap = target.wheel_rpm - state->ramp_rpm[i];
+            if (absf(gap) > limit) {
+                state->ramp_rpm[i] += copysignf(limit, gap);
+                target.wheel_rpm = state->ramp_rpm[i];
+                target.wheel_accel_rpm_per_s = copysignf(kRejoinRpmPerS, gap);
+            } else if (!target.held_at_zero_speed) {
+                state->ramping[i] = false;
+            }
+        }
         target.motor_budget_used_rpm = motor_budget_used(config, target);
     }
     return true;

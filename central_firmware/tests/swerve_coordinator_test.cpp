@@ -219,6 +219,39 @@ void test_bounded_reversal()
     expect_true(fabsf(u.steer_unwrapped_deg - 725) <= 2.701f, "seed from actual after reset");
 }
 
+void test_rejoin_after_wait()
+{
+    // +x at speed, then -x while the wheel still turns too fast to reverse.
+    auto config = test_config();
+    config.reversal = dsd::central::ReversalPolicy::Bounded;
+    ModuleFeedback f[kDriveModuleCount];
+    clear_feedback(f);
+    for (auto &w : f) w = {0.0f, 31.0f, true};
+    CoordinatorState state;
+    reset_coordinator_state(&state);
+    CoordinatorOutput out{};
+    coordinate_twist(config, {.8f, 0, 0}, {}, f, &state, &out);
+    for (int k = 0; k < 100; ++k)
+        coordinate_twist(config, {-.8f, 0, 0}, {}, f, &state, &out);
+    expect_true(out.modules[0].wheel_rpm == 0, "wait brakes");
+    for (auto &w : f) w.wheel_rpm = 30.0f;
+    float last = 0, reference_end = 0;
+    int ticks = 0;
+    while (ticks < 100) {
+        coordinate_twist(config, {-.8f, 0, 0}, {}, f, &state, &out);
+        const auto &m = out.modules[0];
+        expect_true(fabsf(m.wheel_rpm - last) <= 10.01f, "no speed step on release");
+        if (ticks) expect_true(fabsf(m.wheel_rpm - reference_end) <= 10.01f, "drive ramp joins");
+        reference_end = m.wheel_rpm + .005f * m.wheel_accel_rpm_per_s;
+        last = m.wheel_rpm;
+        ++ticks;
+        if (m.wheel_rpm < -235.0f) break;
+    }
+    expect_true(ticks > 20 && ticks < 30 && !state.ramping[0], "rejoins the body command");
+    coordinate_twist(config, {-.8f, 0, 0}, {-4, 0, 0}, f, &state, &out);
+    expect_near(out.modules[0].wheel_accel_rpm_per_s, -1175.3f, 1.0f, "normal FF restored");
+}
+
 void test_pure_rotation()
 {
     CoordinatorConfig config = test_config();
@@ -391,6 +424,7 @@ int main()
     test_straight_and_zero_hold();
     test_axis_crossing_and_low_speed();
     test_bounded_reversal();
+    test_rejoin_after_wait();
     test_pure_rotation();
     test_flip_and_moving_lockout();
     test_common_desaturation();
