@@ -10,12 +10,41 @@ void drive_init(drive_app_t *a, drive_io_t io, uint8_t id, uint64_t boot)
 {
     *a = (drive_app_t){.io=io, .id=id, .session.node_boot=boot, .drive_accel_ff_gain=2.0f};
     unit_controller_config_t cfg = unit_controller_bench_defaults;
-    /* Match deployed ground drive_rc (cbc11e52) mechanical/braking headroom. */
+    /* Deployed V3 (3742ebea) uses the larger integral cap on BOTH modes. */
     cfg.steer_max_rpm = 90.0f;
     cfg.steer_accel_rpm_per_s = 480.0f;
     cfg.mode_integral_limit = 2400.0f;
     cfg.drive_onset_integral_clamp_current = 1200.0f;
     unit_controller_init(&a->controller, &cfg);
+}
+
+void drive_init_v2_tune(drive_app_t *a, drive_io_t io, uint8_t id, uint64_t boot)
+{
+    drive_init(a, io, id, boot);
+    /* cbc11e52, drive_closed profile 11 + drive_rc dev16. Keep V3's
+     * profiled reference and one analytic acceleration FF from the wire. */
+    unit_controller_t *u = &a->controller;
+    unit_controller_config_t *c = &u->config;
+    c->wheel_accel_rpm_per_s = 2000;
+    c->mode_integral_limit = 1200;
+    c->drive_mode_integral_limit = 2400;
+    c->drive_mode_kp = 90;
+    c->drive_mode_ki = 100;
+    c->drive_integral_floor_current = 0;
+    c->drive_coulomb_ff_current = 450;
+    c->drive_coulomb_ff_softsign_mode_rpm = 3;
+    c->drive_viscous_ff_current_per_mode_rpm = 6;
+    c->drive_stuck_ki_multiplier = 8;
+    c->steer_position_friction_gain = 0;
+    c->angle_kp_rpm_per_deg = 5.5f;
+    c->moving_angle_kp_rpm_per_deg = 4.9f;
+    c->steer_mode_kp = 92;
+    c->steer_brake_kp_multiplier = 1.35f;
+    c->steer_accel_ff_current_per_mode_rpm_per_s = 1;
+    c->steer_decel_ff_current_per_mode_rpm_per_s = 1;
+    unit_controller_set_uniform_steer_gain_schedule(u);
+    for (unsigned i = 1; i < UNIT_STEER_GAIN_KNOT_COUNT; ++i)
+        u->steer_gain_knots[i].mode_kp *= 1.4f;
 }
 
 static void inhibit(drive_app_t *a, uint32_t reason)
