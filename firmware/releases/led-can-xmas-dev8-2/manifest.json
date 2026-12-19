@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "release_id": "led-can-xmas-dev8-2",
+  "role": "led",
+  "hardware_profile": "led-f303k8-v1-page4",
+  "purpose": "bench",
+  "state": "built and host/ARM tested; not written",
+  "build_id": "a61706ebcedbca5ac7f7df279e660f493b618b3b2b87fac33f30682eac12e91b",
+  "embedded_build_tag": "a61706eb",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "cmake": {
+    "LED_CAN_MAINTENANCE": "ON",
+    "APP_UPDATE_WAVE": "ON",
+    "LED_WAVE_TAPE": "ON"
+  },
+  "firmware_version": "0.1.0-dev.8-xmas.2",
+  "protocol": "UPD1/UPA1 v1 + WAV1 + LED STATUS 13 + THEME 0x646 + STATUS bit 4 theme lease",
+  "resident_loader_from": "led-can-dev5",
+  "application_only": true,
+  "ram_worker": {
+    "bytes": 3168,
+    "sha256": "f12ad2f50c924d9efea21f8dc286d84eb8259d15427b91a454bb941600f07c1b",
+    "ccm_base": "0x10000000",
+    "system_sram_bytes": 10096,
+    "stack_budget_bytes": 2192
+  },
+  "artifacts": {
+    "artifacts/led_boot_f303.bin": {
+      "bytes": 3300,
+      "sha256": "9c69867a977f07d3af89719753da616c67a06b4bce5a16f8d771ac7abf6351c4"
+    },
+    "artifacts/led_can_f303.bin": {
+      "bytes": 8128,
+      "sha256": "eee64641044a66c58bde2af5b55388d5501f37d30b4095c475ef78949e321858"
+    }
+  },
+  "validation": {
+    "host_test": "led_status_test PASS",
+    "arm_emulation": "test-wave-arm.py --board led --led-theme PASS",
+    "loader_identical_to": "led-can-tape-dev7",
+    "worker_identical_to": "led-can-tape-dev7",
+    "hardware_write": false,
+    "visual_test": false,
+    "app_flash_limit": 8192,
+    "app_flash_bytes": 8128,
+    "application_crc32": "589a04e6"
+  },
+  "config_version": 2,
+  "source_commit": "69c0d42b67d500cf2f144bcad8843a17d7a743b9",
+  "created_utc": "2026-12-19T05:36:31.402318+00:00",
+  "changes": [
+    "0x646 theme frame (session, seq, theme 0/1); drops to normal after 1 s without refresh or on link loss",
+    "theme 1 replaces only display 0 (ready dot) and power-off breathing 15 (not UNHOMED) with red/green drifting stripes and white twinkles; LED_LIMIT 64 kept",
+    "every other display (ESTOP, faults, warnings, comm loss, updating, automatic, events) unchanged",
+    "App bxCAN bank 1 accepts 0x646 and update 0x6B6 only. Theme requires fresh STATE. Measured battery bar and mixed power-off flags stay plain."
+  ]
+}
