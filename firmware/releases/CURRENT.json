@@ -5,7 +5,7 @@
       "release_id": "drive-v3-dev7-guard-a-20261220",
       "manifest": "drive-v3-dev7-guard-a-20261220/manifest.json",
       "build_id": "88922300dd5bc5066a764283021c48d62bd0ceb22d4cf49a8f6f835632182f9a",
-      "state": "installed, motor power off, no motion test",
+      "state": "installed, 075512-2f4c38d4 aborted at second home rest (ID1), output off",
       "units": [
         1,
         2,
@@ -31,6 +31,6 @@
       "state": "deployed 2026-12-19 over central V2 WAV1; power-off on/off and reconnect checked with central V3"
     }
   },
-  "updated_utc": "2026-12-19T22:52:32.431988+00:00",
+  "updated_utc": "2026-12-19T22:58:22.178535+00:00",
   "scope": "Release index for this branch. For current field versions see the integration branch firmware/STATUS.md and individual deployment records. No automatic flash."
 }
