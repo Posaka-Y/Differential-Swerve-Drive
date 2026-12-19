@@ -5,7 +5,7 @@
   "firmware_version": "3.0.0-ob.can.4",
   "hardware_profile": "central-v2-stm32g474re",
   "purpose": "commissioning",
-  "state": "offline candidate only; NOT flashed",
+  "state": "deployed 2026-12-19, Off. Estimator fault 0x8000 latched before the odometry update and retained through inspection.",
   "source_commit": "ebd3d34ec560e7fd9b6e82d59ac2c261cba25805",
   "created_utc": "2026-12-19T07:21:55.276259+00:00",
   "build_recipe": "firmware/canonical/build_central_usb.sh <deps> --can-relay",
@@ -21,8 +21,34 @@
     }
   },
   "validation": {
-    "hardware_write": false,
+    "hardware_write": true,
     "motor_power": false,
-    "motion_test": false
+    "motion_test": false,
+    "rebuilt_identical": true,
+    "offline": "Host CTest, ARM emulation and CAN integration including config8 r1 to r2 and back.",
+    "boot_before": 10,
+    "boot": 11,
+    "flash": "USB DFU, 512 KiB readback verified including retained boot journal and calibration pages",
+    "first_odom_fault": {
+      "at_us": 5615755,
+      "gap_us": 10020,
+      "yaw_age_us": 2036,
+      "imu_age_us": 1032,
+      "cause": 1,
+      "yaw_seq": 40,
+      "wheel_seq": 40,
+      "yaw_flags": 0,
+      "quality": 13
+    },
+    "first_fault_odom_tag": "aae4461e",
+    "peer_mask": 15,
+    "control_epoch": 0,
+    "preflight": "exit 1, central state 0x8000. OB check stopped on J301 RSTA timeout. No fault clear or motion."
+  },
+  "replaces": "central-v3-can-relay-20261219-r3",
+  "deployed_utc": "2026-12-19T07:23:22.386788+00:00",
+  "expected_peer_tags": {
+    "drive": "3742ebea",
+    "odometry": "1d98346f"
   }
 }

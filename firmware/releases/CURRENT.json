@@ -13,16 +13,16 @@
       ]
     },
     "central": {
-      "release_id": "central-v3-can-relay-20261219-r3",
-      "manifest": "central-v3-can-relay-20261219-r3/manifest.json",
-      "build_id": "bf2d9d63b712cb1f04f0fb313cc59d585f8055a72d0658cb6414f6eeeecbc633",
-      "state": "deployed 2026-12-19; 100 Hz odometry peer pinned. Off, estimator fault 0x8000 latched at later inspection."
+      "release_id": "central-v3-can-relay-20261219-r4",
+      "manifest": "central-v3-can-relay-20261219-r4/manifest.json",
+      "build_id": "45cc8479a763ac3fd6459a9f2ab3c0792db12cbf4758f8f7cfcddd44674dd206",
+      "state": "deployed 2026-12-19, Off. Estimator fault 0x8000 latched before the odometry update and retained through inspection."
     },
     "odometry": {
-      "release_id": "odom-v3-can-100hz-20261219",
-      "manifest": "odom-v3-can-100hz-20261219/manifest.json",
-      "build_id": "aae4461e5ada53ed642aa3698cb40760daa6eefdf7a639b2291bea6643489025",
-      "state": "deployed 2026-12-19; 100 Hz WHEELS config8. Identification and interval verified, no motion."
+      "release_id": "odom-v3-can-100hz-20261219-r2",
+      "manifest": "odom-v3-can-100hz-20261219-r2/manifest.json",
+      "build_id": "1d98346ffc71990a3eebe60eba4b9d17fb7273286c8634ac92f11d0471eb2fee",
+      "state": "deployed 2026-12-19, config8 100 Hz r2. Application CRC and identity verified. Central already faulted before this update."
     },
     "led": {
       "release_id": "led-can-xmas-dev8-2",
@@ -31,6 +31,6 @@
       "state": "deployed 2026-12-19 over central V2 WAV1; power-off on/off and reconnect checked with central V3"
     }
   },
-  "updated_utc": "2026-12-19T07:14:06.045187+00:00",
+  "updated_utc": "2026-12-19T07:27:50.950828+00:00",
   "scope": "Release index for this branch. For current field versions see the integration branch firmware/STATUS.md and individual deployment records. No automatic flash."
 }
