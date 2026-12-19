@@ -2,6 +2,8 @@
 
 **試験・判定変更前に必読**　[試験を進めるための判断方針](../docs/testing/TEST_POLICY.md)。
 
+12/20 [D・E・F](../output/sim-review/stop-sil-20261220/README.md)はホストSIL限定。次の検証候補はD。配備はDEV7 Aのまま。
+
 12/20 07:55 [DEV7 A反復試験](../docs/testing/V3_REPEAT_C.md)中止。1往復のみ静止成立、2往復目帰着でID1の保持中に29 ms輪速超過。出力OFF。C未配備。
 
 12/20 07:51 [最新配備](../docs/testing/V3_REPEAT_C.md)。駆動3台DEV7 A 88922300、中央DEV9、測位DEV2。出力OFF。C bbd6fe80未配備。以下のDEV6・C旧版は更新前。

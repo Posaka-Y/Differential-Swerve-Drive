@@ -76,6 +76,11 @@ int run_unit(int id, int count, const int32_t ref[][5], const double *noise, con
         a.controller.reversal_permitted = a.permitted && !a.local_stop && !a.braking && !a.rejoin &&
                                           !a.errors && ms - a.committed_ms < 5;
 #endif
+#ifdef DSD_SIL_HOLD
+        // No external force in this bench. A new permission is necessary every tick.
+        a.controller.hold_permitted = a.permitted && !a.braking && !a.rejoin && !a.errors;
+        a.controller.hold_bias_raw = 0;
+#endif
         drive_tick(&a, ms, m);
         if (!a.permitted || a.errors || a.braking || a.rejoin)
             return 2;

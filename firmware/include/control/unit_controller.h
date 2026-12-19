@@ -1,6 +1,17 @@
 #pragma once
 
 #include <stdint.h>
+#if defined(DSD_SIL_HOLD)
+#if DSD_SIL_HOLD < 1 || DSD_SIL_HOLD > 3 || defined(DSD_SIL_STEER_FF_WIDTH) || \
+    defined(DSD_SIL_REVERSAL_RELEASE) || defined(__arm__) || defined(__thumb__)
+#error "Choose one host-only DSD_SIL_HOLD experiment: D=1, E=2, F=3"
+#endif
+typedef struct {
+    float target_deg, ff_scale, delta_raw;
+    uint16_t quiet_ticks, fade_ticks;
+    uint8_t active;
+} unit_sil_hold_t;
+#endif
 #if defined(DSD_SIL_REVERSAL_RELEASE)
 #include "control/reversal_release.h"
 #endif
@@ -212,6 +223,14 @@ typedef struct {
      * rising edge for drive_onset_integral_clamp_current. */
     uint8_t drive_was_in_motion;
     uint32_t drive_onset_count;
+#if defined(DSD_SIL_HOLD)
+    unit_sil_hold_t hold;
+    /* One tick only: fresh, valid inputs and normal output permission.
+     * Never grant while braking, in recovery or with a rejected sample.
+     * F: supply an estimated drive hold bias (zero only for no load). */
+    uint8_t hold_permitted;
+    float hold_bias_raw;
+#endif
 #if defined(DSD_SIL_REVERSAL_RELEASE)
     reversal_release_t reversal;
     /* One tick only. Set in SIL on a fresh normal reference and valid

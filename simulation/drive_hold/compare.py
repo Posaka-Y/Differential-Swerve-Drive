@@ -29,7 +29,7 @@ VARIANTS = {
 }
 
 
-def build(path):
+def build(path, *, variants_config=None, loop=None):
     # The deployed changes to main concern telemetry. The application, codec
     # and controller baseline come from the exact DEV6 source_base.
     run = subprocess.run
@@ -70,8 +70,14 @@ def build(path):
         fw / "src/protocol/drive_v2.c",
         fw / "src/protocol/sensor_codec.c",
     ]
+    if loop is not None:
+        shutil.copyfile(
+            ROOT / "firmware/include/control/c620_rpm_guard.h",
+            fw / "include/control/c620_rpm_guard.h",
+        )
+    variants_config = VARIANTS if variants_config is None else variants_config
     variants = {}
-    for name, flags in [("stock", []), *VARIANTS.items()]:
+    for name, flags in [("stock", []), *variants_config.items()]:
         if name == "A":
             for rel in (
                 "src/control/unit_controller.c",
@@ -87,15 +93,27 @@ def build(path):
         run([test], check=True)
         lib = path / (name + ".so")
         run(
-            [*common, *flags, "-shared", "-fPIC", HERE / "plant.c", "-o", lib, "-lm"],
+            [
+                *common,
+                *flags,
+                "-shared",
+                "-fPIC",
+                loop or HERE / "plant.c",
+                "-o",
+                lib,
+                "-lm",
+            ],
             check=True,
         )
-        fn = ctypes.CDLL(str(lib)).run_unit
+        libdata = ctypes.CDLL(str(lib))
+        fn = libdata.run_unit if loop is None else libdata.run_hold
         arr = np.ctypeslib.ndpointer
         fn.argtypes = [
             ctypes.c_int,
             ctypes.c_int,
-            arr(np.int32, 2, flags="C_CONTIGUOUS"),
+            arr(np.int32, 2, flags="C_CONTIGUOUS")
+            if loop is None
+            else arr(float, 1, flags="C_CONTIGUOUS"),
             arr(float, 1, flags="C_CONTIGUOUS"),
             arr(float, 1, flags="C_CONTIGUOUS"),
             arr(float, 2, flags="C_CONTIGUOUS"),
