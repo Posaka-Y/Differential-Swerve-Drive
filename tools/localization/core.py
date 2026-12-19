@@ -114,6 +114,7 @@ class Match:
     geometry_ratio: float | None = None
     correction: Pose | None = None
     wall_normal_xy: tuple[float, float] | None = None  # Observable direction in map.
+    measurement_covariance: np.ndarray | None = None  # Observable coordinates only.
 
 
 @dataclass(frozen=True)
@@ -273,9 +274,10 @@ class Localizer:
     CORRECTION_GAIN = .5
     PARTIAL_GAIN = .5
 
-    def __init__(self, matcher, base_T_laser):
+    def __init__(self, matcher, base_T_laser, *, fusion=None):
         if not all(map(math.isfinite, (base_T_laser.x, base_T_laser.y, base_T_laser.yaw))):
             raise ValueError("Expected a finite base_T_laser")
+        self.fusion = fusion
         self.matcher = matcher
         self.mount = base_T_laser
         self.history = deque()
@@ -311,6 +313,8 @@ class Localizer:
         self.recovering_from_gap = False
         self.last_odom = sample.stamp
         self.last_scan = self.last_match = None
+        if self.fusion is not None:
+            self.fusion.reset()
         self.partial = False
         self.map_T_odom = map_T_base.compose(sample.pose.inverse())
 
@@ -328,6 +332,8 @@ class Localizer:
         if gap or sample.pose is None:
             self.history.clear()
             self.last_match = None
+            if self.fusion is not None:
+                self.fusion.reset()
             self.recovering_from_gap = gap
         self.last_odom = sample.stamp
         if sample.pose is None:
@@ -377,10 +383,14 @@ class Localizer:
         match = self.matcher.match(points, prediction, self.mount)
         self.last_scan = scan.stamp
         if match.correction is not None:
-            delta = match.correction
-            gain = self.PARTIAL_GAIN if match.reason == "accepted_partial" else self.CORRECTION_GAIN
-            corrected = Pose(prediction.x + gain * delta.x, prediction.y + gain * delta.y,
-                             prediction.yaw + gain * delta.yaw)
+            if self.fusion is None:
+                delta = match.correction
+                gain = self.PARTIAL_GAIN if match.reason == "accepted_partial" else self.CORRECTION_GAIN
+                corrected = Pose(prediction.x + gain * delta.x, prediction.y + gain * delta.y,
+                                 prediction.yaw + gain * delta.yaw)
+            else:
+                latest = self.map_T_odom.compose(self.history[-1].pose)
+                corrected = self.fusion.update(match, prediction, latest)
             self.map_T_odom = corrected.compose(first.inverse())
             self.last_match = scan.stamp
             self.partial = match.reason == "accepted_partial"
