@@ -197,6 +197,26 @@ class Observations:
         return loss, max(abs(np.array(errors)[[0, 1, -2, -1]])), waves
 
 
+def effective_samples(y, mask):
+    """Pool autocorrelation within channels, counting simultaneous sensors once."""
+    z = np.zeros(mask.shape)
+    z[mask] = y
+    z = z.reshape(len(mask), -1)
+    valid = mask.reshape(z.shape)
+    frames = valid.any(axis=1).sum()
+    # Keep bias in the second moment. A persistent offset is one observation.
+    energy = np.sum(z * z)
+    tau = 1.0
+    if energy:
+        for lag in range(1, len(z)):
+            rho = np.sum(z[:-lag] * z[lag:]) / energy
+            if rho <= 0:
+                break
+            tau += 2 * rho
+    # At most one independent observation per five successive frames.
+    return max(1.0, frames / max(tau, 5.0))
+
+
 class Search:
     def __init__(self, run, cfg, out, backend, deadline):
         self.run, self.cfg, self.out = run, cfg, out
@@ -320,16 +340,22 @@ class Search:
         lanes = self.batch([x] * min(4, self.size))
         if None in lanes:
             raise ValueError("failed repeat lane")
-        sigma = np.hypot(
+        noise = np.hypot(
             self.obs.sigma,
             [
                 np.sqrt(np.mean(np.var(y, axis=0, ddof=1)))
                 for y in zip(*(r[2] for r in lanes))
             ],
         )
+        residual = [np.mean(y, axis=0) for y in zip(*(r[2] for r in lanes))]
+        sigma = np.hypot(noise, [score.rms(y) for y in residual])
+        effective = np.array(
+            [effective_samples(y, m) for y, m in zip(residual, self.obs.masks)]
+        )
+        weights = np.sqrt(effective / [len(y) for y in residual]) / sigma
 
         def whiten(row):
-            return np.concatenate([np.asarray(y) / s for y, s in zip(row[2], sigma)])
+            return np.concatenate([np.asarray(y) * w for y, w in zip(row[2], weights)])
 
         center = np.mean([whiten(r) for r in lanes], axis=0)
         plus, minus = (
@@ -345,93 +371,185 @@ class Search:
                     plus[j, j] - minus[j, j]
                 )
         _, s, vt = np.linalg.svd(jac, full_matrices=False)
-        weak = np.linalg.norm(vt[s <= max(1, s[0] * 0.001)], axis=0)
+        # Verify weak modes by actual joint displacement. The finite-difference
+        # Jacobian alone can be full rank on a quantized curved valley.
+        weak_vectors = list(vt[s <= max(1, s[0] * 0.001)])
+        raw = np.array([self.decode(x)[k] for k in self.names])
+        direction = np.array(
+            [
+                1 / np.log(self.spec[k]["hi"] / self.spec[k]["lo"])
+                if self.spec[k].get("scale") == "log"
+                else raw[i] / (self.spec[k]["hi"] - self.spec[k]["lo"])
+                for i, k in enumerate(self.names)
+            ]
+        )
+        if np.linalg.norm(direction):
+            candidates = [
+                self.rescale(x, np.exp(d / max(abs(direction)))) for d in (-0.06, 0.06)
+            ]
+            feasible = [p for p in candidates if p is not None]
+            if feasible and all(
+                r is not None and np.linalg.norm(whiten(r) - center) ** 2 <= 3.84
+                for r in self.batch(feasible)
+            ):
+                weak_vectors.append(direction / np.linalg.norm(direction))
+        weak = np.linalg.norm(weak_vectors, axis=0) if weak_vectors else np.zeros(n)
         spread = np.ptp([u for _, u in fits], axis=0)
-        report.update(sigma=sigma, singular_values=s)
-        scale = {"inertia_scale", "friction_scale", "torque_scale"}
-        if "viscosity_scale" in self.spec:
-            scale.add("viscosity_scale")
-        symmetric = self.cfg["backend"] == "sil" and scale.issubset(self.names)
+        report.update(
+            sigma=sigma, noise=noise, effective_samples=effective, singular_values=s
+        )
+        profiles = self.profiles(x, jac, center, whiten)
+        better = any(
+            d is not None and d < -1e-8 for curve in profiles for _, d in curve
+        )
         for j, k in enumerate(self.names):
-            delta = []
-            for shift in (-0.1, 0.1):
-                if not 0 < x[j] + shift < 1:
-                    delta.append(None)
-                    continue
-                free = np.arange(n) != j
-                trial = x.copy()
-                trial[j] += shift
-
-                def profile(z, trial=trial, free=free):
-                    points = np.tile(trial, (len(z), 1))
-                    points[:, free] = z
-                    return np.array(
-                        [
-                            np.sum(whiten(r) ** 2) if r else np.inf
-                            for r in self.batch(points)
-                        ]
-                    )
-
-                best = profile([x[free]])[0]
-                # Along the exact SIL scale orbit the compensating point is known.
-                if symmetric and k in scale:
-                    values = self.decode(x)
-                    factor = self.decode(trial)[k] / values[k]
-                    orbit = x.copy()
-                    for i, name in enumerate(self.names):
-                        if name in scale:
-                            p = self.spec[name]
-                            lo, hi = p["lo"], p["hi"]
-                            value = values[name] * factor
-                            orbit[i] = (
-                                np.log(value / lo) / np.log(hi / lo)
-                                if p.get("scale") == "log"
-                                else (value - lo) / (hi - lo)
-                            )
-                    if np.all((orbit >= 0) & (orbit <= 1)):
-                        best = min(best, profile([orbit[free]])[0])
-                if n > 1:
-                    start = (
-                        x[free]
-                        - np.linalg.lstsq(
-                            jac[:, free], center + jac[:, j] * shift, rcond=0.001
-                        )[0]
-                    )
-                    start = np.clip(start, 0, 1)
-                    best = min(
-                        best,
-                        profile([start])[0],
-                        cma(
-                            start,
-                            self.size,
-                            self.cfg.get("profile_generations", 5),
-                            self.rng,
-                            profile,
-                        )[0],
-                    )
-                delta.append(best - center @ center if np.isfinite(best) else None)
+            curves = profiles[2 * j : 2 * j + 2]
+            closed = [
+                any(d is not None and d > 3.84 for _, d in curve) for curve in curves
+            ]
+            delta = [curve[0][1] for curve in curves]
             evidence = {
                 "delta_chi2": delta,
                 "weak": weak[j],
                 "spread": spread[j],
-                "symmetry": symmetric and k in scale,
                 "outbound_max": max(r[1] for r in lanes),
+                "better_profile": better,
+                "bounds": [self.spec[k]["lo"], self.spec[k]["hi"]],
+                "profile": curves,
             }
             ok = (
                 valid
                 and all(np.isfinite(l) for l, _ in fits)
                 and evidence["outbound_max"] <= 1
-                and not evidence["symmetry"]
+                and not better
                 and weak[j] <= 0.1
                 and spread[j] <= 0.1
                 and all(d is not None and d > 3.84 for d in delta)
             )
+            if better or not valid or weak[j] > 0.1:
+                closed = [False, False]
+            evidence["open"] = [not c for c in closed]
+            for side, field in enumerate(("lo", "hi")):
+                if closed[side]:
+                    params[k][field] = min(
+                        (u for u, d in curves[side] if d is not None and d > 3.84),
+                        key=lambda u: abs(u - raw[j]),
+                    )
             params[k].update(
                 status="fitted" if ok else "unidentifiable", evidence=evidence
             )
             if ok:
                 params[k]["value"] = report["candidate"][k]
+        report["batches"] = self.index
         return params, report
+
+    def rescale(self, x, factor):
+        """Try a physical dilation, irrespective of names, units and box transform."""
+        values = self.decode(x)
+        point = x.copy()
+        for i, k in enumerate(self.names):
+            p = self.spec[k]
+            value, lo, hi = values[k] * factor, p["lo"], p["hi"]
+            if not lo <= value <= hi:
+                return None
+            point[i] = (
+                np.log(value / lo) / np.log(hi / lo)
+                if p.get("scale") == "log"
+                else (value - lo) / (hi - lo)
+            )
+        return point
+
+    def profiles(self, x, jac, center, whiten):
+        """Batch both sides of all nuisance fits. Bracket the connected interval."""
+        n = len(x)
+        curves = [[] for _ in range(2 * n)]
+        active = np.arange(2 * n)
+        axis = active // 2
+        edge = active % 2
+        inner = x[axis].copy()
+        outer = inner + np.clip(edge - inner, -0.1, 0.1)
+        for depth in range(4):
+            if not len(active):
+                break
+            fixed = outer if depth == 0 else (inner + outer) / 2
+            points = {}
+            for i in active:
+                j = axis[i]
+                trial = x.copy()
+                trial[j] = fixed[i]
+                options = [trial]
+                if n > 1:
+                    free = np.arange(n) != j
+                    corrected = trial.copy()
+                    corrected[free] -= np.linalg.lstsq(
+                        jac[:, free],
+                        center + jac[:, j] * (trial[j] - x[j]),
+                        rcond=0.001,
+                    )[0]
+                    options.append(np.clip(corrected, 0, 1))
+                    k = self.names[j]
+                    old = self.decode(x)[k]
+                    if old:
+                        scaled = self.rescale(x, self.decode(trial)[k] / old)
+                        if scaled is not None:
+                            scaled[j] = trial[j]
+                            options.append(scaled)
+                points[i] = options
+            best = {}
+            # Damped Gauss-Newton with a secant update along each accepted step.
+            local = {}
+            for iteration in range(1 + self.cfg.get("profile_generations", 5)):
+                if not points:
+                    break
+                tasks = [(i, p) for i, options in points.items() for p in options]
+                rows = self.batch([p for _, p in tasks])
+                prev = best.copy()
+                for (i, p), row in zip(tasks, rows):
+                    if row is None:
+                        continue
+                    r = whiten(row)
+                    cost = r @ r
+                    if i not in best or cost < best[i][0]:
+                        best[i] = (cost, p, r)
+                points = {}
+                for i, (cost, p, r) in best.items():
+                    if n == 1 or cost - center @ center <= 3.84:
+                        continue
+                    j = axis[i]
+                    free = np.arange(n) != j
+                    if i not in local:
+                        local[i] = jac[:, free].copy()
+                    mat = local[i]
+                    if i in prev:
+                        last, q, z = prev[i]
+                        if last - cost <= 1e-6 * max(1, last):
+                            continue
+                        step = (p - q)[free]
+                        mat += np.outer(r - z - mat @ step, step) / max(
+                            step @ step, 1e-15
+                        )
+                    step = np.linalg.lstsq(mat, r, rcond=0.001)[0]
+                    if np.linalg.norm(step) < 1e-5:
+                        continue
+                    trial = p.copy()
+                    trial[free] = np.clip(p[free] - step, 0, 1)
+                    points[i] = [trial, (trial + p) / 2]
+            remaining = []
+            for i in active:
+                j = axis[i]
+                p = x.copy()
+                p[j] = fixed[i]
+                d = best[i][0] - center @ center if i in best else None
+                curves[i].append((self.decode(p)[self.names[j]], d))
+                if d is None or (depth == 0 and d <= 3.84):
+                    continue
+                if d > 3.84:
+                    outer[i] = fixed[i]
+                else:
+                    inner[i] = fixed[i]
+                remaining.append(i)
+            active = remaining
+        return curves
 
 
 def identify(run, cfg, out, seconds=np.inf, backend=None):
@@ -448,6 +566,7 @@ def identify(run, cfg, out, seconds=np.inf, backend=None):
     if cfg.get("truth"):
         inputs.append(Path(cfg["truth"]))
     fingerprint = {
+        "version": 2,
         "config": cfg,
         "sha256": [
             hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs if p.exists()

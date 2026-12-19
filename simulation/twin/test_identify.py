@@ -71,20 +71,112 @@ class TestIdentify(unittest.TestCase):
         a, b = ident.sil(self.run, [{}, dict.fromkeys(names, 2)], self.root)
         np.testing.assert_array_equal(a["wheel_rad_s"], b["wheel_rad_s"])
         np.savez(self.run, **a)
+        keys = ["red", "blue", "green", "yellow"]
+
+        def anonymous(run, candidates, folder):
+            return ident.sil(
+                run,
+                [dict(zip(names, (p[k] for k in keys))) for p in candidates],
+                folder,
+            )
+
+        ranges = np.array([[0.41, 3.7], [0.52, 3.4], [0.37, 2.9], [0.47, 4.3]])
+        cfg = dict(
+            config(),
+            backend="nohint",
+            parameters={
+                key: {"lo": lo, "hi": hi, "scale": "log", "value": 1, "unit": "1"}
+                for key, (lo, hi) in zip(keys, ranges)
+            },
+            profile_generations=2,
+        )
+        result = ident.identify(self.run, cfg, self.root / "end", backend=anonymous)
+        self.assertEqual(len(result["starts"]), 3)
+        for param in result["parameters"].values():
+            self.assertEqual(param["status"], "unidentifiable")
+        # Even a perfect optimizer returning identical restarts cannot identify the scale.
+        for factor in (0.85, 1.0, 1.5):
+            path = self.root / str(factor)
+            path.mkdir()
+            s = ident.Search(self.run, cfg, path, anonymous, np.inf)
+            lo, hi = ranges.T
+            x = np.log(factor / lo) / np.log(hi / lo)
+            params, _ = s.diagnose([(0, x)] * 3)
+            for p in params.values():
+                self.assertEqual(p["status"], "unidentifiable")
+                self.assertEqual([p["lo"], p["hi"]], p["evidence"]["bounds"])
+                self.assertEqual(p["evidence"]["open"], [True, True])
+                np.testing.assert_allclose(p["evidence"]["delta_chi2"], 0, atol=1e-8)
+
+    def test_independent_noise(self):
+        from unittest.mock import patch
+
+        a = fixture()
+        a["wheel_rad_s"] += np.random.default_rng(9).normal(
+            0, 0.01, a["wheel_rad_s"].shape
+        )
+        np.savez(self.run, **a)
+        names = ["inertia_scale", "friction_scale", "viscosity_scale"]
+        truth = dict(zip(names, [1.6, 1.4, 1.2]))
+        simulate = ident.replay.simulate
+        with patch.object(
+            ident.replay,
+            "simulate",
+            lambda a, m, l, p, c, s: simulate(a, m, l, p, c, 11),
+        ):
+            observed = next(ident.sil(self.run, [truth], self.root))
+        np.savez(self.run, **observed)
         cfg = config()
         cfg.update(
             parameters=dict.fromkeys(names, cfg["parameters"]["inertia_scale"]),
-            population=4,
-            generations=1,
-            starts=2,
-            profile_generations=1,
+            population=12,
+            generations=32,
         )
-        search = ident.Search(self.run, cfg, self.root, ident.sil, np.inf)
-        params, _ = search.diagnose([(0, np.full(4, 1 / 3))] * 2)
-        for p in params.values():
-            self.assertEqual(p["status"], "unidentifiable")
-            self.assertTrue(p["evidence"]["symmetry"])
-            np.testing.assert_allclose(p["evidence"]["delta_chi2"], 0, atol=1e-8)
+        out = self.root / "independent"
+        result = ident.identify(self.run, cfg, out)
+        saved = json.loads((out / "params.json").read_text())["parameters"]
+        for name, target in truth.items():
+            p = saved[name]
+            self.assertEqual(p["status"], "fitted", result)
+            self.assertLess(abs(p["value"] / target - 1), 0.05)
+            self.assertTrue(0.5 < p["lo"] < p["value"] < p["hi"] < 4)
+            self.assertTrue(p["lo"] <= target <= p["hi"])
+
+    def test_mismatch(self):
+        a = next(
+            ident.sil(
+                self.run, [{"inertia_scale": 1.6, "friction_scale": 1.6}], self.root
+            )
+        )
+        np.savez(self.run, **a)
+        r = ident.identify(self.run, config(), self.root / "mismatch")
+        p = r["parameters"]["inertia_scale"]
+        self.assertTrue(p["status"] == "unidentifiable" or p["lo"] <= 1.6 <= p["hi"], p)
+
+    def test_negative_delta(self):
+        a = fixture()
+
+        def backend(run, candidates, folder):
+            return [
+                dict(a, wheel_rad_s=a["wheel_rad_s"] + p["a"] - 0.6) for p in candidates
+            ]
+
+        cfg = dict(
+            config(), parameters={"a": {"value": 0.5, "lo": 0, "hi": 1, "unit": "1"}}
+        )
+        search = ident.Search(self.run, cfg, self.root, backend, np.inf)
+        params, _ = search.diagnose([(0, np.array([0.5]))] * 2)
+        p = params["a"]
+        self.assertLess(p["evidence"]["delta_chi2"][1], 0)
+        self.assertTrue(p["evidence"]["better_profile"])
+        self.assertEqual(p["status"], "unidentifiable")
+
+    def test_effective_samples(self):
+        m = np.ones((100, 3), dtype=bool)
+        self.assertAlmostEqual(ident.effective_samples(np.ones(300), m), 1.0)
+        self.assertGreater(
+            ident.effective_samples(np.random.default_rng(4).normal(size=300), m), 10.0
+        )
 
     def test_resume_and_holdout(self):
         a = fixture()
