@@ -14,6 +14,12 @@
 
 ---
 
+## 2026-12-19　mini PCのROS 2 Jazzy導入とV3点検、中央V3のUSBシリアル
+
+- mini PC（Ubuntu 24.04）にROS 2 Jazzy（ros-base、rosbag2 MCAP、foxglove_bridge、colcon、rosdep）とpython3-evdev・python3-scipyを導入。既存の作業ツリー（12/3、未コミット31件）は触らず、`~/Desktop/dsd-sync-20261216` に別worktreeを作成し、この作業ツリーだけsparse-checkoutで `exports/urdf/` を取り込んだ。
+- 同worktreeで中央ホストビルド＋CTest全件、`dsd_msgs`/`dsd_ros2` のcolcon、rosdep照合が通過。`v3_preflight --mode hardware` は定数・カメラ校正・ros2・dsd_msgs・MCAPがPASS、URDFは既知差のWARN。残るFAILは `/dev/dsd-*` 未設定、DualSense未接続、`urg_node2_nl` 未導入（旧 `~/Harurobo_2025_WS` はmini PCに無い）。ロボットへの指令・書込みはしていない。
+- `/dev/dsd-*` のudevはUSBシリアルで識別する方針だが、LiDAR・中央V2モニタにはシリアルが無く、カメラは2文字。中央は正本V3のUSB記述子にG474固有ID由来の24桁シリアルを追加（`c7a7406`、ホストテスト・ARMコンパイルのみ、未書込み）。中央V3の書込みはOB会用の中央V2 `8506565f` を置き換えるため別途判断。
+
 ## 2026-12-19　V3 無励磁点検 CLI
 
 生ログの目視を減らすため[dsd](docs/software/DSD_READINESS.md)へ判定を集約。監視APIを優先し、直接接続は明示時のみ。中央診断へRAW周期・同期残差等を追加。JazzyとホストSILで新規6件、既存ROS 2テスト28件合格。起動直後の同期1043 µsをFAIL、再試験の3回目同期後39 µsをPASSと判定。下位個体IDとCAN占有率等は未配信。実機未接続、次は無励磁で実測を照合。
