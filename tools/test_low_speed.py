@@ -10,9 +10,9 @@ import numpy as np
 
 from tools import ob_demo
 from tools.link import dsd_link as link
-from tools.low_speed import Operator
+from tools.low_speed import Operator, UsbReversal, setup
 from tools.low_speed_can import COMMIT, STATE, Reversal
-from tools.low_speed_ground import Pose, RoundTrip, Shadow, leg_speed
+from tools.low_speed_ground import MissingFix, Pose, RoundTrip, Shadow, leg_speed
 
 
 class ChassisTests(unittest.TestCase):
@@ -20,7 +20,7 @@ class ChassisTests(unittest.TestCase):
         for argv in (
             ["base-lift"],
             ["base-ground"],
-            ["base-lift", "--base-authorized"],
+            ["base-lift", "--base-authorized", "--can3", ""],
             ["base-ground", "--base-authorized", "--can3", "can0"],
             ["base-ground", "--rotation-authorized"],
             ["manual", "--base-authorized"],
@@ -35,6 +35,27 @@ class ChassisTests(unittest.TestCase):
                     ob_demo.main(argv)
                 finally:
                     run.assert_not_called()
+
+    def test_usb_reversal_without_can(self):
+        with patch.object(ob_demo, "operate") as run, patch("tools.low_speed.listen") as listen:
+            ob_demo.main(["base-lift", "--base-authorized"])
+            audit = setup(None, None, run.call_args.args[0], None)
+            listen.assert_not_called()
+        self.assertIsInstance(audit, UsbReversal)
+        status = [0] * 6 + [36] * 3 + [0] * 3
+        audit.vx = 0.2
+        audit.observe(0, [179, 0, 0, -10, 10, 10] + status)
+        audit.vx = -0.2
+        audit.observe(20000, [-179, 0, 0, 10, -10, 0] + status)
+        self.assertEqual(audit.report()["verdict"], "FAIL")
+        audit.observe(40000, [-179, 0, 0, 15, -15, -6] + status)
+        result = audit.report()
+        self.assertEqual(result["verdict"], "PASS")
+        self.assertEqual(result["first_reverse_rpm"], [10, -10, -6])
+        self.assertAlmostEqual(result["max_steer_deg_s"][0], 100)
+        self.assertIn("未測定", result["command_delta"])
+        with self.assertRaises(RuntimeError):
+            audit.observe(60000, [0] * 6 + status[:-1] + [1])
 
     def test_neutral_r1_limits_and_no_restart(self):
         op = Operator(Reversal(None, io.StringIO()))
@@ -79,7 +100,8 @@ class ChassisTests(unittest.TestCase):
             self.assertEqual(len(trip.stops), k)
             self.assertEqual(trip.step(t + 3, pose, True), 0.0)
             if k < 2:
-                self.assertAlmostEqual(trip.step(t + 4, pose, False), (-1) ** k * 0.25)
+                moving = Pose(0.1875 if k == 0 else 0.8125, 0, 0)
+                self.assertAlmostEqual(trip.step(t + 4, moving, False), (-1) ** k * 0.25)
         self.assertEqual(trip.report()["verdict"], "PASS")
 
     def test_missing_axis_stale_and_duplicate_rejected(self):
@@ -93,19 +115,59 @@ class ChassisTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             s.add(0.25, np.zeros(1081), 0.25)
 
+    def test_reference_miss_or_missing_fix_still_returns(self):
+        origin = Pose(0, 0, 0)
+        turn = Pose(1, 0, 0)
+        for fix in (Pose(1.06, 0, math.radians(3)), MissingFix(), Pose(1.15, 0, math.radians(10))):
+            shadow = Mock()
+            shadow.pose.side_effect = [origin, fix, origin]
+            trip = RoundTrip(shadow)
+            for k, pose in enumerate([origin, turn, origin]):
+                trip.step(k * 7.5, pose, True)
+                trip.step(k * 7.5 + 3, pose, True)
+            self.assertTrue(trip.report()["completed"])
+            stop = trip.stops[1]
+            if isinstance(fix, MissingFix):
+                self.assertIsNone(stop["lidar"])
+                self.assertNotIn("odom_lidar", stop["errors"])
+            else:
+                self.assertFalse(stop["errors"]["lidar_target"]["reference_pass"])
+                self.assertAlmostEqual(stop["errors"]["odom_lidar"]["horizontal_mm"], (fix.x - 1) * 1000)
+
+    def test_moving_odom_limit(self):
+        origin = Pose(0, 0, 0)
+        trip = RoundTrip(Mock())
+        trip.shadow.pose.return_value = origin
+        trip.step(0, origin, True)
+        trip.step(3, origin, True)
+        with self.assertRaisesRegex(RuntimeError, "ODOM"):
+            trip.step(4, origin, False)
+
     def test_invalid_turn_never_starts_reverse(self):
-        for delta in (Pose(1.031, 0.0, 0.0), Pose(1.0, 0.0, math.radians(-2.01))):
-            s = Mock()
-            origin = Pose(0.0, 0.0, 0.0)
-            s.pose.side_effect = [origin, delta]
-            trip = RoundTrip(s)
-            trip.step(0, origin, True)
-            trip.step(3, origin, True)
-            trip.step(7.5, delta, True)
-            with self.assertRaises(RuntimeError):
-                trip.step(10.5, delta, True)
-            self.assertIsNone(trip.departed)
-            self.assertEqual(trip.report()["verdict"], "FAIL")
+        origin, target = Pose(0, 0, 0), Pose(1, 0, 0)
+        for delta in (Pose(1.16, 0, 0), Pose(1, 0, math.radians(-10.01))):
+            for odom, lidar in ((delta, target), (target, delta)):
+                shadow = Mock()
+                shadow.pose.side_effect = [origin, lidar]
+                trip = RoundTrip(shadow)
+                trip.step(0, origin, True)
+                trip.step(3, origin, True)
+                trip.step(7.5, odom, True)
+                with self.assertRaisesRegex(RuntimeError, "150 mm"):
+                    trip.step(10.5, odom, True)
+                self.assertIsNone(trip.departed)
+                self.assertFalse(trip.report()["completed"])
+
+    def test_large_sensor_difference_is_not_a_target_violation(self):
+        origin = Pose(0, 0, 0)
+        shadow = Mock()
+        shadow.pose.side_effect = [origin, Pose(0.90, 0, 0), origin]
+        trip = RoundTrip(shadow)
+        for k, pose in enumerate([origin, Pose(1.06, 0, 0), origin]):
+            trip.step(k * 7.5, pose, True)
+            trip.step(k * 7.5 + 3, pose, True)
+        self.assertTrue(trip.done)
+        self.assertAlmostEqual(trip.stops[1]["errors"]["odom_lidar"]["horizontal_mm"], 160)
 
     def test_can_missing_frames_and_incomplete_commit(self):
         audit = Reversal(None, io.StringIO())
