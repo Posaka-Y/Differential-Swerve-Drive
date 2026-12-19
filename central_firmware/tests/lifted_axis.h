@@ -24,4 +24,3 @@ struct Axis {
         w+=.001*dw;
     }
 };
-
