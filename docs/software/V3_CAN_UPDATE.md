@@ -1,12 +1,12 @@
 # OB会　中央V3経由の駆動・測位CAN更新
 
-2026-12-19。**中央V3中継r2は実機配備済み。下位4台は読取りのみ。** 駆動ID1〜3はboot 197・105・118、測位はboot 128、4台とも3回の版照合が一致した。下位アプリの更新は未実施。V2を経由しない。上半身とLEDの更新は対象外。
+2026-12-19。**中央V3中継r2で駆動3枚と測位を更新済み。** 4台の個体・CRC・新起動番号、通常通信の版照合（0xf）を確認。無励磁点検は測位受信間隔と別系統の上半身で終了1。実走未実施。[実測結果](../../firmware/PROGRESS.md)
 
-| 対象 | 実機の照合結果 | 配布版（中央は配備済み、他は候補） | BIN長 | BIN SHA-256先頭 |
+| 対象 | 実機の起動番号 | 配備版 | BIN長 | BIN SHA-256先頭 |
 |---|---|---|---:|---|
-| 中央G474 | V3 `7281d543`、boot 9 | [中継r2](../../firmware/releases/central-v3-can-relay-20261219-r2/manifest.json) `7281d543` | 40,008 B | `4f65fe206ea8` |
-| 駆動G474 ID 1〜3 | [dev16](../../firmware/releases/drive-can-maintenance-dev16/manifest.json) `cbc11e52` | [V3共通アプリ](../../firmware/releases/drive-v3-can-20261219/manifest.json) `3742ebea` | 12,168 B | `028e312f64a5` |
-| 測位F405 ID 4 | [dev14](../../firmware/releases/odom-can-dev14/manifest.json) `378cf82f` | [V3 config7](../../firmware/releases/odom-v3-can-20261219/manifest.json) `b2dd32bf` | 14,728 B | `90faf3cf148e` |
+| 中央G474 | 9（変更なし） | [中継r2](../../firmware/releases/central-v3-can-relay-20261219-r2/manifest.json) `7281d543` | 40,008 B | `4f65fe206ea8` |
+| 駆動G474 ID 1〜3 | 198、106、119 | [V3共通アプリ](../../firmware/releases/drive-v3-can-20261219/manifest.json) `3742ebea` | 12,168 B | `028e312f64a5` |
+| 測位F405 ID 4 | 129 | [V3 config7](../../firmware/releases/odom-v3-can-20261219/manifest.json) `b2dd32bf` | 14,728 B | `90faf3cf148e` |
 
 `embedded_build_tag` はタグ欄をゼロにして求めたSHA-256の先頭8桁。書込みファイルの完全なハッシュは各manifestの `artifacts` と `SHA256SUMS` にある。実機版は[台帳](../../firmware/releases/CURRENT.json)とGit外の個体別記録を併用する。
 
@@ -20,9 +20,9 @@ ROBOT="$HOME/Desktop/Differential-Swerve-Drive"
 python3 -m tools.firmware_v3 verify --robot-root "$ROBOT"
 ```
 
-このオフライン照合は中央r2、下位候補2種、復旧用2種、初回導入記録4台分に実行済み。個体記録はGit外で保持する。次の識別手順で実機からの応答を別途確認した。
+このオフライン照合は中央r2、下位配備版2種、復旧用2種、初回導入記録4台分に実行済み。個体記録はGit外で保持する。次の識別手順で実機からの応答を別途確認した。
 
-## 次回の無励磁更新順
+## 将来の再配備時の手順（今回の更新は完了）
 
 1. モーター用24 Vの物理切断、コイル解放、停止回路、基板ロジックへの給電と対象個体を現地で確認する。走行・上半身ランナー、ROS 2ブリッジなど他のUSB所有者を止める。電池状態は別計測する。中央V3の電圧監視は未実装。
 2. 中央は既に中継r2のため再書込みは不要。再配備時のみ [USB DFU](../../firmware/canonical/flash_central_dfu.sh) で、manifestのBIN全体のハッシュ `4f65fe20…` と照合する。旧中継版 `11940922` は測位dev14の欠落により使用を終了した。
@@ -30,7 +30,7 @@ python3 -m tools.firmware_v3 verify --robot-root "$ROBOT"
 4. `python3 -m tools.firmware_v3 identify` で駆動ID 1、2、3、測位ID 4を**1台ずつ**照合する。共通引数は `--robot-root "$ROBOT" --unit 番号 --motor-power-off --expected 現在のタグ`。駆動は同一起動世代のHELLO・連番の進行・AMT・校正・出力とモーター返信なし、測位はIDENT、起動世代、配信とIMUを確認する。識別だけではアプリをリセットしない。
 5. 対象が一致したものだけを `install` で更新する。上記の個別引数に `--confirm-sha256` と対象アプリの完全なSHA-256を加える。駆動は同じBINを使い、個体記録は各IDに対応させる。実機側は宛先とUID、ホストはローダーの応答とUIDを照合してから転送する。駆動は起動・C620受信後500 ms以内のBOOTを拒否する。ホストは旧版照合後も550 ms以上静穏を監視する。
 6. `flash_verified` のCRCと `application_hello` のタグ・新しい起動番号・実データを両方確認する。測位V3は起動直後のバイアス確定を待ち、XY・YAW・IMU・WHEELSの有効な組を2回以上確認する。ログは `$ROBOT/.local/firmware/deployments/v3-can-*/events.jsonl`。結果と配備台帳は実測後に更新する。
-7. 全4台を新タグで再照合した後、配信ツールを閉じ、単一ブリッジと監視APIに切り替える。`python3 -m tools.dsd preflight --expected-build 0x7281d543` で動力OFF・同期・版・測位・舵角を確認する。現状の `peer_mask=0` は旧版のため。V3移行後の照合成立は `0xf`。上半身は別系統で確認する。**この手順ではARMしない。** [OB会の残作業](OB_DEMO_HANDOFF.md)に従う。
+7. 全4台を新タグで再照合した後、配信ツールを閉じ、単一ブリッジと監視APIに切り替える。`python3 -m tools.dsd preflight --expected-build 0x7281d543` で動力OFF・同期・版・測位・舵角を確認する。V3移行後は `peer_mask=0xf` を確認済み。上半身は別系統で確認する。**この手順ではARMしない。** [OB会の残作業](OB_DEMO_HANDOFF.md)に従う。
 
 ### 中断と復帰
 
@@ -44,7 +44,7 @@ python3 -m tools.firmware_v3 verify --robot-root "$ROBOT"
 - 駆動は [V3用リンカ](../../firmware/linker/STM32G474RE_V3_CAN.ld) で `0x08040000` から64 KiB。dev16と同じ起動履歴2ページを使い、原点ページは保持する。更新時も既存ローダーと個体データを配信しない。共有バスでは自局の指令・更新だけを受ける。[ST RM0440](https://www.st.com/resource/en/reference_manual/rm0440-stm32g4-series-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=1982)
 - 測位は [V3用リンカ](../../firmware/linker/STM32F405RG_V3_CAN.ld) のsector 4、`0x08010000` から64 KiB。VTORも同じ位置へ移す。sector 11の起動履歴を保持する。[ST RM0090](https://www.st.com/resource/en/reference_manual/rm0090-stm32f405-415-stm32f407-417-stm32f427-437-and-stm32f429-439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=75)
 - 通常の `canonical-arm/drive_v3_g474.bin` と `odom_v3_f405.bin` はFlash先頭配置で、導入済みローダーと重なる。配布対象は上表の専用BINのみ。CRCとUIDは信頼した整備バスでの誤配信検出用。
-- ARM GCC 13.2.1で再生成して3候補とも一致。ホストCTest、実ローダーと新旧アプリのARM命令模擬、Python配信→C++中央→模擬CAN→実アプリ命令を確認。IDごとにDATA応答欠落、再送、再更新、旧版復帰を試験した。実バスのタイミング、物理電断、実機への新候補の書込み・走行、Z保持は未確認。
+- ARM GCC 13.2.1で再生成して3候補とも一致。ホストCTest、実ローダーと新旧アプリのARM命令模擬、Python配信→C++中央→模擬CAN→実アプリ命令を確認。IDごとにDATA応答欠落、再送、再更新、旧版復帰を試験した。実機への配備結果は上記参照。物理電断、実走、Z保持は未確認。
 
 ### 再現手順（開発PC）
 
