@@ -76,3 +76,29 @@ THEORY_MAP の帯域 6K は舵の速度追従が瞬時かつ非飽和の近似�
 12/2接地、駆動73b11c18、20 rpm上限、232303・232901・232958の3本×3輪、validity=31の対応10384点。適用連番でノードとホストの時刻差中央値を求め、未知の位相は指令間隔中央値の半分と仮定。ログの指令で同定軸を駆動した実舵との差は旧V3 0.551±0.075°→新0.266±0.066°、最悪点6.51→3.47°。比較用V2はSIL固定7a054209のPIで0.268±0.065°、最悪3.50°。V2の輪クーロン・粘性FFのみ外しても0.268°、輪速の指令追従RMS平均は2.05→1.59 rpm（モデル上）。記録時のバイナリ再現やV3接地走行ではない。3°の事前目安はRMSで満たすが、位相誤差と低負荷に注意。
 
 変異は8cd9e1cの別コピーに1項目ずつ適用。既定をLegacyにすると既存協調試験が失敗。drive_v3_app.cを1a103b9に戻すと既存20/20は全通過したので初期値と全節点を独立に検査し失敗を確認。v3_field_lab.pyの÷2削除は通常20件で漏れ、専用検査でCAN 2対SIL 4となり失敗したのでCTestに登録。plannerのturning=False・alphaを始点値に戻すと既存TrajectoryTestの2/3件が失敗、旧版全体で新規短経路も失敗。正常版はCTest 22/22、Python 19/19。
+
+## 6　最終反証と再現手順
+
+**単体の120°停止が中央配分後にも起きる、という仮説は棄却。ただし待機解除時の段差は悪化した。** through_central で同じ1 Hz・550 rpm・A=70〜85°の速度を並進ベクトルに戻し、3区間×5 msを毎5 ms差し替えた。U3のみ慣性1.3・摩擦1.5、他輪標準。中央への観測更新5/25 ms、ロータとAMTは毎ms、追従ゲイン0、正本の中央・駆動とV3ブリッジの符号・原点・COMMITを使用。単体との違いには丸めた同定値・物理符号・FFのプレビューも含む。通常のplanner経路の実現性を示す試験ではない。
+
+両群ともBoundedで舵設定だけを変えた。32走ずつ停止0、全輪最大舵差92.747→96.141°。U3の正弦波の零交差を除く待機は合計54→1430周期。各走の解除直後の最大絶対輪速（解除なしは0）は70.20±148.22→487.63±69.30 rpm、最悪444.959→550 rpm。58.8 rpm超は6→32走。A=74°・5 ms更新、A=75°・25 ms更新で新設定の0→550 rpmを再現。元の輪速波形自体の最大5 ms変化は17.28 rpm。中央の調整と駆動の調整を個別に合格扱いせず、重大1を先に解消して再比較する。
+
+再現はリポジトリ直下、CPU並列2以下。RUNSは親チェックアウト配下の tmp/ground-sync-20261202/logs/2026-12-02-ground/runs を読み取り専用指定。省略時はログ比較を飛ばす。
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=""
+export ROS_DOMAIN_ID=51 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+export PYTHONPATH=.:ros2_ws/src/dsd_ros2:ros2_ws/src/dsd_ros2/test
+cmake -S central_firmware -B tmp/host
+cmake --build tmp/host -j2
+ctest --test-dir tmp/host --output-on-failure
+bash simulation/isaac_sim/run_ros2.sh --python -m unittest test_review_wire test_planner_mission_integration test_trajectory_research
+~/isaacsim-env/bin/python central_firmware/tests/review_axis.py
+tmp/host/reversal_review_test
+c++ -DREVIEW_OLD_DRIVE -Ifirmware/canonical -Ifirmware/include -Icentral_firmware/include -std=c++17 \
+  central_firmware/tests/reversal_review_test.cpp tmp/host/old.o \
+  tmp/host/libdifferential_swerve_central_core.a tmp/host/libcanonical_drive.a -o tmp/prev
+tmp/prev
+```
+
+**次の実機試験案（未実施）**　段差対策・接地シム・事前点検と別途承認後、全経路確認済みの上限0.3 m/s、1 m直進・中間静止・帰着をOptions 1回で連続収録。各輪の待機中指令と輪加速度FFが零、復帰1周期の変化≤5.9 rpm（直線4 m/s²）、補間後舵差≤100°、横偏差と帰着誤差各≤50 mm、保護発動ゼロを合格案とする。超過は不合格。待機が発生しない場合と欠測時は当該判定保留。外力による強制再現は行わず、異常時に自動再開しない。

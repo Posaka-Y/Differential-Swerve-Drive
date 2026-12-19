@@ -6,6 +6,7 @@ using namespace dsd::central;
 using namespace dsd::host;
 constexpr float angles[]{150,270,30};
 
+#ifndef REVIEW_OLD_DRIVE
 static void tune() {
     drive_app_t d{};
     drive_init(&d,{},1,10);
@@ -19,6 +20,8 @@ static void tune() {
         assert(k.brake_kp_multiplier==1.35f && k.accel_ff_gain==1 && k.decel_ff_gain==1);
     }
 }
+
+#endif
 
 // Independent lifted axes. Use the same rounded loads as swerve_plant.cpp.
 // The light module is a sensitivity case, with no claim about tire forces.
@@ -279,8 +282,74 @@ static void skips(int period_ms, int skip) {
     assert(jump<=2.701*(1+skip));
 }
 
+// Falsify the isolated-axis stop with the same velocity request through
+// Central. Three 5 ms segments repeat every 5 ms, replacing the preview.
+static void through_central(int amplitude, int feedback_ms) {
+    Sim sim(angles,{},1,1400);
+    assert(v3_sim_arm_and_seed(&sim,0,front));
+    Axis a[3]{};
+    for(int i=0;i<3;++i) a[i].angle=front[i];
+    int held=0;
+    double peak=0,release=0;
+    bool waiting=false;
+    for(int ms=0;ms<3500;++ms) {
+        uint64_t now=(ms+30)*1000;
+        if(ms%5==0) {
+            if(ms%feedback_ms==0) for(int i=0;i<3;++i) {
+                auto m=a[i].sample();
+                sim.in.wheels[i]={m.steer_deg-front[i],sign[i]*(m.rpm1-m.rpm2)*DSD_DRIVE_DRIVE_RATIO/38,true};
+            }
+            TrajectoryChunk c{uint32_t(ms+2),sim.epoch,now,3,{}};
+            for(int j=0;j<3;++j) {
+                auto &seg=c.segments[j];
+                seg.duration_us=5000;
+                double t=(ms+j*5)*.001-.2;
+                if(t<=0 || t>=2) continue;
+                double q=2*M_PI*t;
+                double theta=amplitude*M_PI/180*(1-std::cos(q));
+                double rate=amplitude*M_PI/180*2*M_PI*std::sin(q);
+                double speed=550*M_PI*DSD_DRIVE_WHEEL_RADIUS_M/30;
+                seg.vx=speed*std::sin(q)*std::cos(theta);
+                seg.vy=speed*std::sin(q)*std::sin(theta);
+                seg.ax=speed*2*M_PI*std::cos(q)*std::cos(theta)-rate*seg.vy;
+                seg.ay=speed*2*M_PI*std::cos(q)*std::sin(theta)+rate*seg.vx;
+            }
+            assert(sim.send(now,TRAJECTORY_CHUNK,&c,c.size()));
+            assert(sim.pad(now));
+            auto &o=sim.core.step(now,sim.in);
+            assert(o.op.state==OperationState::Running && sim.commit(now,o));
+            auto &u=o.allocation.modules[2];
+            if(waiting) release=std::max(release,double(std::abs(u.wheel_rpm)));
+            // Remove the exact half-period zero crossings from the wait count.
+            waiting=ms>200 && ms<2200 && (ms-200)%500!=0 && u.held_at_zero_speed;
+            held+=waiting;
+        }
+        for(int i=0;i<3;++i) {
+            auto &d=sim.drive[i];
+            auto &r=d.active;
+            auto m=a[i].sample();
+            double t=(ms%5)*.001;
+            double target=.001*(r.steer_mdeg+t*(r.steer_rate_mdeg_s+.5*t*r.steer_accel_mdeg_s2));
+            peak=std::max(peak,std::abs(target-m.steer_deg));
+            drive_tick(&d,now/1000,m);
+            if(!d.permitted) {
+                std::printf("inhibit %d %d %d ms wheel %d error %u peak %.3f\n",
+                            amplitude,feedback_ms,ms,i+1,d.errors,peak);
+                assert(!d.output.motor1_current && !d.output.motor2_current);
+                assert(d.permitted);
+            }
+            a[i].advance(i,d.output,i==2 ? 1.3 : 1,i==2 ? 1.5 : 1);
+        }
+    }
+    std::printf("central amplitude %d feedback %d peak %.3f held %d release %.3f\n",
+                amplitude,feedback_ms,peak,held,release);
+}
+
 int main() {
+#ifndef REVIEW_OLD_DRIVE
     tune();
+#endif
+    for(int amp=70;amp<=85;++amp) for(int ms:{5,25}) through_central(amp,ms);
     for(int w=1;w<=3;++w) teleop(w,0);
     for(int a=1;a<=3;++a) teleop(1,a);
     for(int a=4;a<=6;++a) for(int i=-2;i<3;++i) teleop(i,a);
