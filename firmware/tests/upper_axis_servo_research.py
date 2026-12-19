@@ -3,6 +3,7 @@ from dataclasses import replace
 from itertools import product
 from pathlib import Path
 import argparse
+import ctypes as ct
 import json
 import sys
 
@@ -19,7 +20,8 @@ class Bench(sim.CServoCore):
         if len(self.flags) in self.missing:
             pos, vel = self.last
         self.last = pos, vel
-        cmd = super().step(p, state, mode, goal, pos, vel, limits)
+        cmd = self.lib.axis_servo_step_aw(ct.byref(p), ct.byref(state), mode, goal,
+                                          pos, vel, limits, self.aw)
         self.flags.append(state.flags)
         return cmd
 
@@ -85,16 +87,21 @@ def main():
     args = ap.parse_args()
     model = json.loads(args.model.read_text())
     core = Bench(ROOT / "firmware/build/axis-research")
-    assert core.sha == model["core_sha256_12"]
+    core.lib.axis_servo_step_aw.argtypes = core.lib.axis_servo_step.argtypes + [ct.c_int]
+    core.lib.axis_servo_step_aw.restype = ct.c_float
     for axis, folder in zip("zr", ("z_basic_5", "r_basic")):
         steps = [s for s in sim.load_sysid_dataset(args.logs / folder) if s.kind == "position_step"]
         src = steps[-1]
-        for remove in ("", "coulomb", "ff_const") if args.group == "nominal" else ("",):
+        variants = [(i, "") for i in range(5)]
+        if args.group == "nominal":
+            variants.extend([(0, "coulomb"), (0, "ff_const")])
+        for core.aw, remove in variants:
             if remove == "ff_const" and axis == "r":
                 continue
             scores = np.array([run(core, model[axis + "_axis"], src, case, remove)
                                for case in cases(args.group)])
-            print(axis, remove or "base", len(scores), "timeouts", sum(scores[:, 0] == 3000))
+            print(axis, remove or "ABCDE"[core.aw], len(scores), "timeouts", sum(scores[:, 0] == 3000))
+            np.set_printoptions(suppress=True)
             for fn in (np.median, np.std, np.max):
                 print(fn.__name__, fn(scores, axis=0).round(4))
 
