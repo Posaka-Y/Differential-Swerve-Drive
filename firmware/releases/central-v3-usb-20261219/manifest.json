@@ -6,14 +6,14 @@
   "purpose": "commissioning",
   "hardware_profile": "central-v2-stm32g474re",
   "created_utc": "2026-12-19T04:10:56.403214+00:00",
-  "state": "flashed 2026-12-19, USB enumeration and udev verified; no HELLO/ARM/power test yet",
-  "build_id": "8989c55b11b447510b0577cbdacfe71d027a9c2621fa4c89153f45c45ffbb2a7",
-  "source_commit": "bd633da",
+  "state": "flashed 2026-12-19 (3rd write via V3 1200 bps DFU entry); HELLO and constants hash verified; no ARM/power test yet",
+  "build_id": "0d2573c358651a8afe148df8b00efbffed8ff09153f4ff32d527926d5909de93",
+  "source_commit": "HEAD after f339e22 (interlock, DFU hardening, TIME_SYNC stamping)",
   "build_recipe": "firmware/canonical/build_central_usb.sh <deps> (TinyUSB 86ad6e56, cmsis_device_g4 f4ee3999, CMSIS_5 2b7495b8), arm-none-eabi-gcc 13.2.1",
   "validation": {
-    "host": "CTest 16/16, ROS 2 52/52 incl. test_ob_demo_sil (PC and mini PC)",
-    "flash": "USB DFU via V2 reboot-dfu; full 512 KiB backup; image padded to 8 B; full readback matches image and untouched remainder",
-    "target": "enumerates cafe:4001 'DSD Central V3' with 24-digit UID serial; /dev/dsd-central via udev"
+    "host": "CTest 16/16 incl. upper/drive interlock, ROS 2 52/52 incl. test_ob_demo_sil",
+    "flash": "V3 USB DFU entry (1200 bps touch) on the board; DFU device pinned by USB path; journal kept; full readback matches",
+    "target": "DSD Central V3 re-enumerated; HELLO, constants 0xcc9ba9fa, op_state 0, motor_en 0, boot_id 3; TIME_SYNC residual 17-630 us, one 1293 us sample (RTT 2.4-9 ms, open)"
   },
   "replaces": {
     "release": "central-v2 8506565f (OB demo verified)",
@@ -25,8 +25,12 @@
   ],
   "artifacts": {
     "artifacts/central_v3_g474.bin": {
-      "sha256": "8989c55b11b447510b0577cbdacfe71d027a9c2621fa4c89153f45c45ffbb2a7",
-      "bytes": 33868
+      "sha256": "0d2573c358651a8afe148df8b00efbffed8ff09153f4ff32d527926d5909de93",
+      "bytes": 34548
     }
-  }
+  },
+  "previous_build_ids": [
+    "8989c55b11b447510b0577cbdacfe71d027a9c2621fa4c89153f45c45ffbb2a7",
+    "f88d6e47a237d4ad9ae4cf58e8f44944f9aa5f28e6f52d7395a9fe2bcd93cad2"
+  ]
 }

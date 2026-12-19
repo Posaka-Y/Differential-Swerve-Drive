@@ -10,8 +10,8 @@
     "central": {
       "release_id": "central-v3-usb-20261219",
       "manifest": "central-v3-usb-20261219/manifest.json",
-      "build_id": "8989c55b11b447510b0577cbdacfe71d027a9c2621fa4c89153f45c45ffbb2a7",
-      "state": "flashed 2026-12-19, USB enumeration and udev verified; no HELLO/ARM/power test yet"
+      "build_id": "0d2573c358651a8afe148df8b00efbffed8ff09153f4ff32d527926d5909de93",
+      "state": "flashed 2026-12-19; HELLO and constants hash verified; no ARM/power test yet"
     },
     "odometry": {
       "release_id": "odom-swing-0.1.0-dev.8",
