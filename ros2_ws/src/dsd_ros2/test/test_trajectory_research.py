@@ -95,3 +95,21 @@ class OfflineTests(unittest.TestCase):
                 map(max, zip(*(wire(packets(route, phase)) for phase in range(0, 20000, 1000))))
             )
             self.assertEqual(peaks[0] < 1 and peaks[1] < 540 and peaks[2] < 3600, feasible)
+
+    def test_singularity_and_wire_counterexample(self):
+        # Module 2 lies at -0.25i. At s=.5 its body velocity coefficient
+        # is exactly epsilon. Nearby paths pass knot checks but fail on wire.
+        import numpy as np
+        from scipy.interpolate import make_interp_spline
+
+        s = np.linspace(0, 1, 10)
+        for eps in (0.0, 0.001, 0.01):
+            path = make_interp_spline(
+                s, np.column_stack(((-0.25 + eps) * s, np.zeros_like(s), s - 0.5)), k=5
+            )
+            if eps == 0:
+                with self.assertRaisesRegex(ValueError, "singular module"):
+                    self.tc.Timed(path)
+            else:
+                route = self.tc.Timed(path)
+                self.assertGreater(wire(packets(route))[0], 1.0)

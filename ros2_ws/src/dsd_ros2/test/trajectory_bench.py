@@ -251,5 +251,32 @@ def compare():
     print("offline ms", stats.median(times), max(times))
 
 
+def challenge():
+    """Independent joint stress draws; report paired relative changes."""
+    rng = random.Random(20261220)
+    old, new = packets("figure8"), packets("hermite")
+    changes = []
+    for seed in range(100, 132):
+        params = {
+            "delay": rng.randint(0, 39),
+            "friction": rng.uniform(0.65, 1.35),
+            "inertia": rng.uniform(0.65, 1.35),
+            "missing": rng.uniform(0, 0.4),
+            "cap": rng.uniform(480, 750),
+            "seed": seed,
+        }
+        a = simulate("figure8", old, **params)
+        b = simulate("hermite", new, **params)
+        changes.append((100 * (b[0] / a[0] - 1), seed, a, b))
+    print(
+        "challenge",
+        stats.median(c[0] for c in changes),
+        stats.pstdev(c[0] for c in changes),
+        sum(c[0] > 0 for c in changes),
+        max(changes),
+    )
+
+
 if __name__ == "__main__":
     compare()
+    challenge()

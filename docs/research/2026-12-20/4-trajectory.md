@@ -100,3 +100,32 @@ COURSEの停止中に生じる実際の向き直りはwire微分には現れな�
 Hのみは9条件すべてでRMSが減り、電流最大3871 raw。H＋RA＋平均は低い輪速上限で有利だが通常条件でRMSが増える（摩擦0.8で233.277→244.748、+4.92%）。追従改善の事前基準5%は8字のいずれも未達。**既定維持、Hのみを舵負担軽減の比較候補**とする。
 
 Ryzen 9 9900Xの1コア、process_time、mini PCは未測定。8字経路生成＋RA＋平均30回の中央値/最大13.03/15.99 ms。チャンク各1000回で現行10.01/33.93 µs、H 10.28/30.45 µs、H＋RA＋平均126.22/246.43 µs。スケジューラ待ちを含まない。Python/ROSの実時間保証はない。
+
+## 6 反証と結論
+
+**反証1、負荷によってHが逆効果にならないか。** 事前の整数位相から0.5 msずらした20位相で最大舵速186.44→156.08°/s、舵加速4613→1670°/s²。さらに乱数20261220で遅れ0〜39 ms、摩擦と慣性各0.65〜1.35倍、観測保持率0〜0.4、輪上限480〜750 rpmを独立一様に振り、欠落seed 100〜131の対応32組をV3で評価。RMS変化の中央値−2.41%、母標準偏差1.63ポイント。悪化0/32、最も効かないseed 120で324.049→323.281 mm（−0.237%）、この例の終端は38.532→38.713 mmと微増。やはり5%の改善とは言えない。
+
+**反証2、格子解を配信できるか。** s∈[0,1]、p=(−0.25+ε)s、ψ=s−0.5 と置く。第2輪は s=0.5 で b₂=ε。ε=0 は拒否。ε=0.001, 0.01 は通るが最速推定1.385, 1.109秒を送信係数へ落とすと最大rpm比18.58, 31.78。実モーターはこの速度にはならず、中央で縮小・クリップされる。20 msのyaw二次近似に対する各輪方向の感度が1/|b|で増幅し、ゼロ近くでは保持境界もまたぐ。**任意固定経路へのRA単独配信は棄却**。試験用の反例と比較器だけを残した。既定を維持し、Hの選択は軌道計算APIだけに留めた。追加の制御ゲインや安全条件変更なし。
+
+### 再現
+
+リポジトリ直下、CPU 2 はこの試験機でのコア番号。SciPy 1.17.0、ROS 2 JazzyのPythonのみ使用。既存V3共有ライブラリのC ABIに接続し、外部シミュレータは起動しない。
+
+```bash
+cmake -S central_firmware -B tmp/host -DCMAKE_BUILD_TYPE=Release
+cmake --build tmp/host --target dsd_v3_sim -j2
+ctest --test-dir tmp/host -R v3_isaac_bridge_test --output-on-failure
+export ROS_DOMAIN_ID=44 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+export PYTHONPATH=.:ros2_ws/src/dsd_ros2:ros2_ws/src/dsd_ros2/test
+export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
+taskset -c 2 bash simulation/isaac_sim/run_ros2.sh --python -m unittest test_ros2_nodes.AdapterTest.test_chunks test_trajectory_research test_planner_mission_integration
+taskset -c 2 bash simulation/isaac_sim/run_ros2.sh --python ros2_ws/src/dsd_ros2/test/trajectory_bench.py
+```
+
+[回帰試験](../../../ros2_ws/src/dsd_ros2/test/test_trajectory_research.py)含む18/18、C ABI試験1/1合格。既定3経路の5 ms刻み（開始−20 msから終端後約60 ms、原点0.1−0.1i m、yaw 0.3 rad）全4631チャンクが基点とバイト一致。追加Python 3本はRuff合格。planner_node.py冒頭の既存I001は担当範囲外のため保持。実機、mini PC、接地、地図補正あり、実ログ再生は未検証。封印資料は不使用。
+
+### 連携依頼
+
+- 上位計画担当へ。将来は目標の各点を「停止／通過」に明示分離し、未指定は停止を保つ。事前計算側で走行回廊、輪速度ゼロ近傍、実際に送る区間列の中央5 ms再生を検査し、超過した計画は運転開始前に返す。既送信区間を消す即時切替えや自動再開は入れない。
+- 中央担当へ。検証出力で共通縮小前の必要rpm比・540°/sと3600°/s²のクリップ数を集計できれば、低速の方向変化と通常カーブを分離できる。通信形式の変更は不要。
+- 実機最小案は既存の試験許可・中止条件下で、同一設定・同じ初期舵の8字を各1閉路（現行とH、各1回の開始で帰着まで）。記録は各輪の参照と実舵、電流、時刻、独立測位。合格は完走・異常なし、送信列再生で上限超過0かつ舵加速度ピーク35%以上減、実舵誤差RMSと位置RMSが各5%を超えて悪化しないこと。1つでも外れれば不合格。測位や同期不足は判定保留。走行、実機への接続・書込みは行っていない。
