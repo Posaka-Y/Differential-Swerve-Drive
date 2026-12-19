@@ -1,5 +1,6 @@
 #pragma once
 #include "control/central_rt_core.h"
+#include "control/led_safety_link.h"
 #include "protocol/drive_v2.h"
 
 namespace dsd::central {
@@ -15,7 +16,7 @@ struct CentralIO {
 
 class CentralApp {
 public:
-    CentralApp(uint64_t boot, CentralIO io) : io(io), boot(boot), core(boot) {}
+    CentralApp(uint64_t boot, CentralIO io) : io(io), boot(boot), core(boot) { led.estop_latched=false; }
     void can1_rx(uint64_t us, uint16_t id, const uint8_t *, uint8_t len);
     void can3_rx(uint64_t us, uint16_t id, const void *, uint8_t len);
     void poll_estop();
@@ -46,6 +47,9 @@ private:
     bool drive(uint64_t, const RtOutput &);
     void inputs(uint64_t);
     bool upper(const can1_upper_goal_t &);
+    // LED F303 status master (V2 led-bench/1 protocol, unchanged LED firmware) on CAN1/J401.
+    LedSafetyLink led;
+    void led_poll(uint64_t us, const RtOutput &rt);
     can1_upper_goal_t sent_upper{};
     template<class T> void emit(host::Type type, uint16_t n, const T &v) {
         host::Frame f;

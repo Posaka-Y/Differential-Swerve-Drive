@@ -107,6 +107,9 @@ add_executable(usb_serial_test ${canonical}/usb_serial_test.c)
 target_compile_options(usb_serial_test PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
 add_test(NAME usb_serial_test COMMAND usb_serial_test)
 target_link_libraries(central_v3_app_test PRIVATE canonical_drive)
+# The deployed LED F303 dev7 status logic (c4996df) answers the central V3 LED master.
+target_sources(central_v3_app_test PRIVATE tests/led_dev7/led_status.c)
+target_include_directories(central_v3_app_test PRIVATE tests/led_dev7)
 target_link_libraries(drive_v3_app_test PRIVATE canonical_drive)
 target_sources(odom_v3_app_test PRIVATE ../firmware/src/odometry.c
     ../firmware/src/odom_gyro.c ../firmware/src/odom_quality.c)

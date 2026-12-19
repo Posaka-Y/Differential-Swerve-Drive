@@ -1,6 +1,10 @@
 #include "central_v3_app.h"
 #include "drive_v3_app.h"
 #include <cassert>
+#include <vector>
+extern "C" {
+#include "led_status.h"
+}
 
 using namespace dsd;
 using namespace central;
@@ -14,6 +18,10 @@ uint64_t epoch;
 uint16_t last_flags;
 Frame rx{};
 can1_payload_t latest{};
+LedStatus led{};  // simulated LED F303 dev7
+struct LedFrame { uint16_t id; uint8_t data[8]; };
+std::vector<LedFrame> led_out;  // LED -> central, delivered after the tick (as from the bus)
+uint32_t led_status_at;
 drive_app_t drives[3];
 CentralApp *app;
 size_t read_usb(uint8_t *p, size_t cap)
@@ -48,6 +56,17 @@ bool write_usb(const uint8_t *p, size_t n)
 }
 bool can1(uint16_t id, const uint8_t *p)
 {
+    if (id==0x606 || id==0x616 || id==0x626 || id==0x636) {
+        const int r=led_receive(&led,uint32_t(now/1000),0x1234567u,id,p);
+        assert(r);  // the deployed LED firmware accepts every frame the central sends
+        if (r==2) {
+            LedFrame f{0x696,{}};
+            memcpy(f.data,&led.nonce,4);
+            memcpy(f.data+4,&led.challenge,4);
+            led_out.push_back(f);
+        }
+        return true;
+    }
     assert(id==CAN1_UPPER_GOAL);
     if (can1_fail) return false;
     assert(can1_decode(id,p,8,&latest));
@@ -111,6 +130,15 @@ OperationState step()
         sensor(CAN1_ODOM_WHEELS,p);
     }
     auto &out=app->tick(now);
+    for (auto &f:led_out) app->can1_rx(now,f.id,f.data,8);
+    led_out.clear();
+    led_tick(&led,uint32_t(now/1000));
+    if (led.bound && now/1000-led_status_at>=100) {  // LED status every 100 ms
+        LedFrame f{0x686,{}};
+        led_status_bytes(&led,f.data);
+        app->can1_rx(now,f.id,f.data,8);
+        led_status_at=uint32_t(now/1000);
+    }
     last_flags=out.state.degraded_flags;
     if (fatal) assert(out.state.degraded_flags&ESTIMATOR_FATAL);
     return out.op.state;
@@ -141,7 +169,11 @@ int main()
     host_send(HELLO,Hello{}); step();
     host_send(TIME_SYNC,TimeSyncReq{75}); step();
     assert(synced && states);
+    for (int i=0;i<200 && !(led.bound && led.fresh);i++) { if (!(i%5)) neutral(); step(); }  // LED binds
+    assert(led.bound && led.fresh && (led.flags&0x800) && !(led.flags&1));  // power off, no stop
     arm(1);
+    step();
+    assert(!(led.flags&0x800));  // coil on
     // Homed upper body reports READY at 50 mm. Upper mode needs R1 released, a zero drive
     // command and 100 ms of stillness; one host frame per 5 ms tick, so alternate input/goal.
     can1_payload_t upper{};
@@ -177,6 +209,8 @@ int main()
     mode(RUN_TRAJ);
     assert(step()==OperationState::Running);
     for (int i=0;i<4 && !moving;i++) step();
+    for (int i=0;i<12;i++) { if (!(i%5)) neutral(); step(); }
+    assert(led.flags&0x400);  // automatic: trajectory running
     assert(moving && commits>=3);
     host_send(UPPER_GOAL,UpperGoal{60,10,-180,CAN1_GRIP_OPEN,0});  // driving: held back
     for (int i=0;i<4;i++) { sensor(CAN1_UPPER_STATE,upper); step(); }
@@ -184,6 +218,8 @@ int main()
     clock_lost=true;  // crystal failed: reported in STATE_FAST degraded flags
     step();
     assert(last_flags&CLOCK_DEGRADED);
+    for (int i=0;i<12;i++) { if (!(i%5)) neutral(); step(); }
+    assert(led.flags&0x10);  // LED warning
     clock_lost=false;
     step();
     assert(!(last_flags&CLOCK_DEGRADED));
@@ -196,9 +232,15 @@ int main()
     estop=true;
     central.poll_estop();
     assert(!coil && step()==OperationState::Fault);
+    for (int i=0;i<12;i++) { if (!(i%5)) neutral(); step(); }
+    assert((led.flags&1) && (led.flags&0x800) && led.fresh);  // stop display, power off
     estop=false;
     mode(CLEAR_FAULT); step();
+    for (int i=0;i<12;i++) { if (!(i%5)) neutral(); step(); }
+    assert(led.flags&1);  // stays latched until the next accepted start
     arm(3);
+    for (int i=0;i<12;i++) { if (!(i%5)) neutral(); step(); }
+    assert(!(led.flags&1) && !(led.flags&0x800));
     unsigned before=commits;
     reject=true;
     assert(step()==OperationState::Fault && !coil && commits==before);
