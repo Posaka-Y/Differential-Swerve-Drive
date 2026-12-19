@@ -19,6 +19,7 @@ from .images import (
     CENTRAL_R8,
     CENTRAL_R9,
     CENTRAL_R10,
+    CENTRAL_R11,
     DRIVE_R2,
     DRIVE,
     LEGACY_DRIVE,
@@ -57,15 +58,15 @@ def reserve(root):
 def audit(robot):
     catalog = {
         name: read_image(name)
-        for name in (CENTRAL_R7, CENTRAL_R4, CENTRAL_R8, CENTRAL_R9, CENTRAL_R10, DRIVE, DRIVE_R2,
+        for name in (CENTRAL_R7, CENTRAL_R4, CENTRAL_R8, CENTRAL_R9, CENTRAL_R10, CENTRAL_R11, DRIVE, DRIVE_R2,
                      ODOM_100HZ_R4, ODOM_100HZ_R3, ODOM_100HZ_R2, ODOM_100HZ_R1,
                      ODOM_50HZ, LEGACY_DRIVE, LEGACY_ODOM)
     }
     for relay, odometry in ((CENTRAL_R7, ODOM_100HZ_R3), (CENTRAL_R4, ODOM_100HZ_R2),
                             (CENTRAL_R8, ODOM_100HZ_R4), (CENTRAL_R9, ODOM_100HZ_R3),
-                            (CENTRAL_R10, ODOM_100HZ_R3)):
-        drive = DRIVE_R2 if relay == CENTRAL_R10 else DRIVE
-        other = DRIVE if relay == CENTRAL_R10 else DRIVE_R2
+                            (CENTRAL_R10, ODOM_100HZ_R3), (CENTRAL_R11, ODOM_100HZ_R3)):
+        drive = DRIVE_R2 if relay in (CENTRAL_R10, CENTRAL_R11) else DRIVE
+        other = DRIVE if relay in (CENTRAL_R10, CENTRAL_R11) else DRIVE_R2
         require(struct.pack("<I", catalog[other].tag) not in catalog[relay].data,
                 "central image contains an unexpected drive tag")
         for child in (drive, odometry):
@@ -74,8 +75,9 @@ def audit(robot):
                 "central image does not contain the expected application tag",
             )
     for other in (ODOM_50HZ, ODOM_100HZ_R1, ODOM_100HZ_R2, ODOM_100HZ_R4):
-        require(struct.pack("<I", catalog[other].tag) not in catalog[CENTRAL_R10].data,
-                "r10 contains an unexpected odometry tag")
+        for relay in (CENTRAL_R10, CENTRAL_R11):
+            require(struct.pack("<I", catalog[other].tag) not in catalog[relay].data,
+                    "central image contains an unexpected odometry tag")
     for name, image in catalog.items():
         print(f"OK {name} tag={image.tag:08x} bytes={len(image.data)} sha256={digest(image.data)[:12]}")
     if robot:
@@ -86,11 +88,11 @@ def audit(robot):
 
 
 def select_relay(args, catalog):
-    if args.via_r10:
+    if args.via_r10 or args.via_r11:
         peer = ODOM_100HZ_R3 if args.unit == 4 else DRIVE_R2
         require(args.action == "identify" and args.expected == catalog[peer].tag,
-                "--via-r10 only supports identification of the r10 peers")
-        return catalog[CENTRAL_R10]
+                "r10/r11 only support identification of drive r2 and odometry r3")
+        return catalog[CENTRAL_R10 if args.via_r10 else CENTRAL_R11]
     if args.via_r8:
         require(not args.via_r4 and (
             (args.action == "identify" and args.expected ==
@@ -241,6 +243,7 @@ def main(argv=None):
     parser.add_argument("--unit", type=int, choices=range(1, 5))
     relay = parser.add_mutually_exclusive_group()
     relay.add_argument("--via-r4", action="store_true", help="ID 4 r2 to r3 transition via the exact r4 relay")
+    relay.add_argument("--via-r11", action="store_true", help="identify r11 peers only")
     relay.add_argument("--via-r10", action="store_true", help="identify r10 peers only")
     relay.add_argument("--via-r8", action="store_true", help="identify r8 peers or restore ID 4 r3 via r8")
     parser.add_argument(
@@ -263,7 +266,7 @@ def main(argv=None):
             parser.error("specify --expected for an application already running")
         if a.action != "identify" and not a.confirm_sha256:
             parser.error("each write needs its own --confirm-sha256")
-    elif any((a.unit, a.expected, a.confirm_sha256, a.motor_power_off, a.via_r4, a.via_r8, a.via_r10)):
+    elif any((a.unit, a.expected, a.confirm_sha256, a.motor_power_off, a.via_r4, a.via_r8, a.via_r10, a.via_r11)):
         parser.error("offline verify only accepts --robot-root")
     try:
         catalog = audit(a.robot_root)

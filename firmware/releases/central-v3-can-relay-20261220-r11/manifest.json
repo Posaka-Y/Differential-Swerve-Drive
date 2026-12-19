@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v3-can-relay-20261220-r11",
+  "role": "central",
+  "firmware_version": "3.0.0-ob.can.11",
+  "hardware_profile": "central-v2-stm32g474re",
+  "purpose": "commissioning",
+  "state": "offline candidate only; NOT flashed",
+  "source_commit": "481d8b3eb369f0a277a9b53fa34a47f2f32eee18",
+  "created_utc": "2026-12-19T16:35:13.980677+00:00",
+  "build_recipe": "firmware/canonical/build_central_usb.sh <deps> --can-relay",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "constants_hash": "cc9ba9fa",
+  "build_id": "5fd8f44cd849796db231116a00589a4642a42a677a46c98e580d61b319e59fc3",
+  "normalized_sha256": "438814333d18c4e1f2678b8469af07e24a68bca138da5c1bed0a897b950cccbf",
+  "embedded_build_tag": "43881433",
+  "artifacts": {
+    "artifacts/central_v3_g474.bin": {
+      "sha256": "5fd8f44cd849796db231116a00589a4642a42a677a46c98e580d61b319e59fc3",
+      "bytes": 46520
+    }
+  },
+  "validation": {
+    "hardware_write": false,
+    "motor_power": false,
+    "motion_test": false
+  },
+  "required_peers": {
+    "drive": "drive-v3-can-20261220-r2",
+    "odometry": "odom-v3-can-100hz-20261219-r3"
+  }
+}

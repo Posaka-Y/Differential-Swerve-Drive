@@ -10,10 +10,34 @@
 
 `embedded_build_tag` はタグ欄をゼロにして求めたSHA-256の先頭8桁。書込みファイルの完全なハッシュは各manifestの `artifacts` と `SHA256SUMS` にある。実機版は[台帳](../../firmware/releases/CURRENT.json)とGit外の個体別記録を併用する。
 
+<a id="r11-offline"></a>
+## 2026-12-20　中央r11候補（未書込み）
+
+[中央r11](../../firmware/releases/central-v3-can-relay-20261220-r11/manifest.json) はタグ `43881433`、46,520 B、BIN SHA-256 `5fd8f44cd849796db231116a00589a4642a42a677a46c98e580d61b319e59fc3`。駆動r2、測位r3を固定。ソース `481d8b3`、ARM GCC 13.2.1で2回生成し全バイト一致。駆動も配布済みr2と一致。
+
+現地報告ではr10の給電確認でC620の最終返信開始が給電から約1.75秒、Readyの約230 ms後に理由4で停止。駆動r2は未許可のPREPAREを受信から2000 msで取り消す。給電確認は許可を出さず、Ready後300 msの観測中にこの期限に達した。
+
+r11でも電源OFFでPREPAREし、全輪のboot・epoch・要求番号とREADYを照合してから給電する。[起動契約](../communication/OPERATION_AND_SIM_CONTRACT.md#自動handshake)を維持し、給電確認だけ給電開始と同じ制御周期に3台へ同じ世代のDISABLEを送る。駆動r2は準備を解除し、世代を保持して状態を送信する。観測中も起動番号と世代、エラー、鮮度を監視し、軌道・COMMIT・正の許可はゼロ。台上旋回・手動・軌道の開始順序、全体2000 ms、停止条件は変更なし。
+
+### 中央だけを更新・復帰する手順
+
+1. 現地承認後、動力24 Vを物理切断し、コイル解放・停止回路・個体・ロジック給電を確認。全USB所有者を閉じ、下記の `verify` で15版と4台分の個体記録を照合。中央r10と下位4台の版・起動番号を記録する。
+2. [中央USB DFU](../../firmware/canonical/flash_central_dfu.sh) の通常書込みで `/dev/dsd-central` に [r11配布BIN](../../firmware/releases/central-v3-can-relay-20261220-r11/artifacts/central_v3_g474.bin) を指定する。`DSD_EXPECT_SHA256` は上記64桁。Git外の新規退避先を使い、512 KiBの読戻し一致と同一USB経路での再起動を確認。下位は書き換えない。
+3. 無励磁のまま各IDに `python3 -m tools.firmware_v3 identify --via-r11 --robot-root "$ROBOT" --motor-power-off --unit ID --expected TAG`。ID 1〜3は `ce277259`、4は `2106c41a`。中央の新boot・タグと下位の照合後、中継を閉じて `bash tools/linux/ob_demo.sh check --candidate-r11 --verify-turn-handoff --seconds 180`。候補指定は点検専用。
+4. 書込みと照合を実測記録し、台帳更新と併せて配備後専用の運転版切替コミットを取り込む。点検合格と各段階の現地承認後に限り、[旋回手順](../testing/V3_ROTATION_TRIAL.md)の `turn-power` → `turn-lift`。故障停止の「動力OFF確認済み」は新着の中央指令OFFと3台出力なしを示す。残留するC620返信は出力と区別する。故障は不合格、物理遮断は別途確認。
+5. 不一致・中断時は動力隔離を保って終了し、自動再開しない。原因確認と承認後、同一個体へ上表のr10配布BINとr10の完全なSHA-256で通常DFU。中断して同じUSB経路でROM DFU待機を確認した場合だけ `--recover`。経路不明なら中止。読戻し・再起動・`identify --via-r10` を確認し、運転版を切替済みならr10に戻して無励磁で再点検。給電確認は再開しない。
+
+### r11のオフライン検証
+
+- [ホスト](../../central_firmware/tests/rotation_trial_test.cpp)と[5枚のARM模擬](../../firmware/scripts/test_c620_startup_arm.py)で各24条件。最終返信開始を給電から0、500、1000、1750、1900、2100 msに設定。U2は60 ms前、U3は20 ms前（最短0）。各条件で給電確認・台上旋回・手動・軌道の4種を試験。1900 msまで20件が開始し、2100 msの4件は開始受理から2000 msでコイルOFF、出力許可なし。ホストでPREPAREの伝搬を0にして両期限が同時に来る場合も追加確認。台上旋回は駆動故障優先でFault・コイルOFF、給電確認はStartTimeout・OFF。
+- r10配布BINの1750 ms条件は給電から1770 msでReady、2000 msでFault・理由4・出力なし。r11は同条件の給電確認で開始受理から1775 msでReady表示、2175 msで正常OFF。起動余裕は単純差250 ms、4モードのReady表示では215〜225 ms、1900 ms条件で最小65 ms。各条件1回、仮想時計・合成センサー。実バス遅延や電流、機械の運動は未検証。
+- 追加でU2だけ給電直後のDISABLEを欠落させると、1750 ms条件で理由4の故障停止・コイルOFF、許可と軌道は0。故障理由と元例外を併記し、試験は不合格のまま。
+- 通常ARM 4ターゲット、PowerShell Debug、CTest 22/22、ARM模擬8本、ROS 2 80/80（localhost、domain 56）、候補指定の30秒無励磁再生は19 PASS・3 SKIP（CAN1負荷・全CAN欠落・独立IMU有効性）。toolsは410合格・3 SKIP。r10同様、旧依存の2ファイルとRC共有ライブラリを作業用に復元し、旧USB試験の参照先を作業コピーだけで `legacy_bringup` に修正。旧ランタイムの長距離2件と上半身の実記録1件は対象外。
+
 <a id="r8-offline"></a>
 <a id="r9-offline"></a>
 <a id="r10-offline"></a>
-## 配備版と受動記録
+## r10配備時の受動記録
 
 [初動手順](../testing/V3_FIRST_MOTION.md)で判定する。運転は未承認。
 
@@ -38,7 +62,7 @@ ROBOT="$HOME/Desktop/Differential-Swerve-Drive"
 python3 -m tools.firmware_v3 verify --robot-root "$ROBOT"
 ```
 
-中央r4・r7、下位配備版2種、復旧用5種、初回導入記録4台分はmini PCで照合済み。個体記録はGit外で保持する。中央r10・駆動r2と保存版を含む14版の照合は開発PCで実施。実機ではr10経由で4台を再識別済み。
+中央r4・r7、下位配備版2種、復旧用5種、初回導入記録4台分はmini PCで照合済み。個体記録はGit外で保持する。中央r11候補と保存版を含む15版のファイル照合は開発PCで実施。実機ではr10経由で4台を再識別済み。
 
 <a id="migration"></a>
 ## 移行済み（再実施不要）　r7経由で駆動3台を更新し、最後に中央をr10へ
@@ -101,9 +125,14 @@ python3 firmware/scripts/test_v3_can_integration.py
 python3 firmware/scripts/test_odom_upgrade_arm.py --r7-build "$r7"
 python3 firmware/scripts/test_drive_upgrade_arm.py --r7-build "$r7"
 python3 firmware/scripts/test_rotation_arm.py
+# r10配布BINを再現し、実際のシンボルを使ってr11と比較。
+prior=$(mktemp -d firmware/build/r10.XXXXXXXX)
+git archive d8d9f9e firmware/{canonical,include,linker,src,upper_body} central_firmware/{include,src} | tar xf - -C "$prior"
+bash "$prior/firmware/canonical/build_central_usb.sh" "$DEPS" --can-relay
+python3 firmware/scripts/test_c620_startup_arm.py --r10-build "$prior/firmware/build/canonical-relay"
 ```
 
-測位のビルド出力は診断専用で、配備r3とは異なる。`test_odom_upgrade_arm.py` のr4→r3は中継の模擬試験に限る。r10指定の現地CLIは書込みを許可しない。5枚のARM模擬からROS 2の点検までは[機器なしの再検証](../testing/V3_ROTATION_TRIAL.md)を参照。
+測位のビルド出力は診断専用で、配備r3とは異なる。`test_odom_upgrade_arm.py` のr4→r3は中継の模擬試験に限る。r10・r11指定の現地CLIは書込みを許可しない。5枚のARM模擬からROS 2の点検までは[機器なしの再検証](../testing/V3_ROTATION_TRIAL.md)を参照。
 
 ### 2026-12-20の開発PC検証
 

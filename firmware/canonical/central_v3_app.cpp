@@ -363,8 +363,10 @@ void CentralApp::inputs(uint64_t us)
 bool CentralApp::drive(uint64_t us, const RtOutput &rt)
 {
     bool permit=op.output_permitted;
+    bool check_only=false;
 #ifdef DSD_CAN_RELAY
-    permit &= rotation.allow_output();
+    check_only=!rotation.allow_output();
+    permit &= !check_only;
 #endif
     if (op.start_accepted) {
         ++request;
@@ -407,10 +409,16 @@ bool CentralApp::drive(uint64_t us, const RtOutput &rt)
         auto &n=nodes[i];
         if (!n.expected_boot || (op.prepare_requested && n.ready)) continue;
         drive_v2_request_t q{boot,op.epoch,n.expected_boot,request,uint32_t(permit)};
-        if (op.prepare_requested || permit || !op.motor_power_enable) {
+        // MotorCheck never commits. Once READY has qualified power-on,
+        // DISABLE the prepared session before its 2 s watchdog can expire.
+        // Keep expected_boot and the epoch checks throughout observation.
+        if (op.prepare_requested || permit || !op.motor_power_enable || (check_only && n.ready)) {
             uint16_t id=(op.prepare_requested ? V2_PREPARE : V2_PERMISSION)+i+1;
             if (!io.can3(id,&q,sizeof q)) return false;
-            if (!op.prepare_requested && !op.motor_power_enable) n.expected_boot=0;
+            if (!op.prepare_requested) {
+                n.ready=false;
+                if (!op.motor_power_enable) n.expected_boot=0;
+            }
         }
     }
     running=permit;

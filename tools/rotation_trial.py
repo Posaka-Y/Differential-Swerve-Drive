@@ -153,20 +153,29 @@ def readings(snap, inspection):
 
 
 def stop_and_verify(bridge, executor, monitor, log, *, observe=None):
-    """Finish on a later, fresh OFF observation, including on cancellation."""
+    """Confirm the command and three fresh drive reports even after a fault."""
+    boot = bridge.boot
+    send_error = None
     try:
         bridge.send_mode(link.STOP)
+    except Exception as exc:
+        send_error = exc
     finally:
         bridge.ob_ready = False
     # A stale snapshot has no clock. Never use zero as a substitute for the
     # time of STOP: start the confirmation interval at the next fresh report.
     previous = None
     end = time.monotonic() + 3
+    residual = False
     while time.monotonic() < end:
-        executor.spin_once(timeout_sec=.005)
-        if observe is not None:
-            observe()
-        snap = monitor.store.snapshot()
+        residual = False
+        try:
+            executor.spin_once(timeout_sec=.005)
+            if observe is not None:
+                observe()
+            snap = monitor.store.snapshot()
+        except Exception as exc:
+            raise RuntimeError(f"停止確認に失敗 {exc}。現地で動力を遮断してください") from exc
         state, drive, diag = snap["central"], snap["drive"], snap["diagnostics"]
         if not (state["fresh"] and drive["fresh"] and diag["fresh"] and diag["age_ms"] < 150):
             continue
@@ -174,14 +183,39 @@ def stop_and_verify(bridge, executor, monitor, log, *, observe=None):
             previous = state["central_time_us"]
             continue
         fields = next((d["values"] for d in diag["status"] if d["name"] == "Central"), {})
-        if (state.get("central_time_us", 0) > previous + 150000
-                and drive.get("central_time_us", 0) > previous
-                and state.get("op_state") == 0 and fields.get("motor_en") == "0"
-                and state.get("boot_id") == bridge.boot and len(snap["wheels"]) == 3
-                and all(w["unit_state"] == 36 for w in snap["wheels"])):
-            print(json.dumps(dict(snap, rotation=bridge.rotation_status), allow_nan=False), file=log)
-            return
-    raise RuntimeError("試験後の中央OFF・全輪出力停止が未確認。現地で動力を遮断してください")
+        op = state.get("op_state")
+        # DRIVE_STATE repeats cached CAN data even after a node disappears.
+        # Require post-STOP link diagnostics with new samples from each drive.
+        try:
+            at = int(fields.get("drive_link_us", 0))
+            ages = [int(fields.get(f"drive{i}_state_age_us", -1)) for i in (1, 2, 3)]
+        except (TypeError, ValueError):
+            continue
+        if not (state.get("central_time_us", 0) > previous + 150000
+                and drive.get("central_time_us", 0) >= at > previous + 30000
+                and op in (0, 5) and fields.get("motor_en") == "0"
+                and fields.get("op_state") == str(op)
+                and state.get("boot_id") == bridge.boot == boot
+                and fields.get("boot_id") == str(boot)
+                and all(0 <= age < 30000 for age in ages)):
+            continue
+        units = [w.get("unit_state") for w in snap["wheels"]]
+        # V2_MOTORS (24) can persist after coil release. It is not V2_OUTPUT (1).
+        if len(units) != 3 or not all(isinstance(u, int) and 0 <= u <= 255 and not u & 1 for u in units):
+            continue
+        if op == 0 and units != [36] * 3:
+            residual = True
+            continue
+        print(json.dumps(dict(snap, rotation=bridge.rotation_status), allow_nan=False), file=log)
+        if op == 5:
+            raise RuntimeError(f"故障停止・動力OFF確認済み（理由コード {fields.get('op_reason', '不明')}）")
+        if send_error:
+            raise RuntimeError(f"STOP送信失敗 {send_error}。動力OFF確認済み") from send_error
+        return
+    if residual:
+        raise RuntimeError("動力OFF・全輪出力停止確認済み。モーター返信・駆動状態を要確認")
+    detail = f"STOP送信失敗 {send_error}。" if send_error else ""
+    raise RuntimeError(detail + "試験後の中央OFF・全輪出力停止が未確認。現地で動力を遮断してください")
 
 
 def trial_baseline(initial, inspection):
@@ -280,7 +314,13 @@ def run_trial(args, bridge, monitor, executor, log, out, pad, inspection):
                 bridge.send_mode(action)
         else:
             raise TimeoutError("試験時間超過")
-    finally:
+    except BaseException as original:
+        try:
+            stop_and_verify(bridge, executor, monitor, log)
+        except Exception as stopped:
+            raise RuntimeError(f"{type(original).__name__} {original}。{stopped}") from original
+        raise
+    else:
         stop_and_verify(bridge, executor, monitor, log)
     (out / "result.json").write_text(json.dumps(result, indent=2) + "\n")
     print("試験終了。中央OFF・駆動3台出力なし。", flush=True)

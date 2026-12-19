@@ -237,7 +237,7 @@ class Sensor(Sender):
 
 class Rig:
     """Synchronous virtual time. Only the local operator and sensors are synthetic."""
-    def __init__(self, build=BUILD, relay=images.CENTRAL_R10, new_mask=7):
+    def __init__(self, build=BUILD, relay=images.CENTRAL_R11, new_mask=7):
         self.central = Central(build)
         self.sensor = Sensor()
         self.origin = self.sensor.ticks // 48
@@ -259,9 +259,11 @@ class Rig:
         self.rotation_status = self.coil_at = None
         self.boot = self.epoch = self.cmd_count = self.grants = self.turns = 0
         self.profile = None
+        self.ordinary = False
         self.phases = []
         self.state = self.drive = self.diag = None
         self.missing = set()
+        self.motor_delays = (50, 60, 70)
         self.armed = False
         self.send(link.HELLO, link.LAYOUT[link.HELLO].pack(0, 0, CONSTANTS_HASH, 0, 0))
 
@@ -289,7 +291,7 @@ class Rig:
 
     def route(self, ident, data):
         if ident == 0x21 or 0x231 <= ident <= 0x233:
-            assert self.central.coil and self.profile in (link.LIFTED, link.GROUND)
+            assert self.central.coil and (self.ordinary or self.profile in (link.LIFTED, link.GROUND))
             self.cmd_count += 1
         if 0x431 <= ident <= 0x433 and struct.unpack_from("<I", data, 28)[0]:
             assert self.central.coil and self.profile != link.MOTOR_CHECK
@@ -323,6 +325,7 @@ class Rig:
                 fields = self.telemetry.fields(values[0], None)
                 # Host sync itself is exercised separately over socket pairs.
                 fields.update(motor_en=str(values[9]), degraded_flags=values[10],
+                              boot_id=str(self.boot), op_state=str(values[7]), op_reason=str(values[8]),
                               drops=self.decoder.drops, sync_us=0, sync_count=10, sync_age_ms=0)
                 self.diag = values[0], fields
         elif kind == link.DRIVE_STATE:
@@ -333,7 +336,7 @@ class Rig:
         c = self.central
         c.set_time(self.ms)
         for d in self.drives:
-            respond = (self.coil_at is not None and self.ms - self.coil_at >= 40 + 10*d.unit
+            respond = (self.coil_at is not None and self.ms - self.coil_at >= self.motor_delays[d.unit-1]
                        and d.unit not in self.missing)
             d.advance_motors(respond)
             for ident, data in d.tx:
