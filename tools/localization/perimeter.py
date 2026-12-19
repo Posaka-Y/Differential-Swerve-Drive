@@ -9,7 +9,8 @@ from tools.localization.core import Match, Pose, rotate
 class PerimeterMatcher:
     """Only use with a known starting pose. Rectangular scans cannot resolve a half turn."""
 
-    def __init__(self, dimensions):
+    def __init__(self, dimensions, *, guarded=False):
+        self.guarded = guarded
         self.half = np.asarray(dimensions, dtype=float) / 2
         if self.half.shape != (2,) or not np.isfinite(self.half).all() or min(self.half) <= 0:
             raise ValueError("expected positive inner length and width")
@@ -73,6 +74,19 @@ class PerimeterMatcher:
         rms = float(np.sqrt(np.mean(residual**2)))
         if rms > .018:
             return Match("low_overlap", count, rms, ratio)
+        if self.guarded:
+            # Compare independent faces before accepting a common translation.
+            # Include the competing plane even if trimmed in the final fit.
+            for a in axes:
+                distances = []
+                for side in (0, 1):
+                    mask = eligible & (face == 2*a + side) & (margin > .09) & (abs(r) < .09)
+                    if mask.sum() >= 12:
+                        distances.append(np.median(r[mask]))
+                if len(distances) == 2 and abs(distances[1] - distances[0]) > .026:
+                    return Match("suspect_width", count, rms, ratio)
+            if max(abs(delta[:2])) > .026 or abs(delta[2]) > math.radians(1):
+                return Match("suspect_innovation", count, rms, ratio)
         pose = Pose(*(origin + delta[:2]), prediction.yaw + delta[2])
         laser = pose.compose(mount)
         if any(np.any(np.abs([p.x, p.y]) >= self.half) for p in (pose, laser)):

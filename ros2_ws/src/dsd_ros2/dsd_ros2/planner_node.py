@@ -15,6 +15,7 @@ from std_msgs.msg import ByteMultiArray, String, UInt8MultiArray, UInt64MultiArr
 from tools.constants.robot_constants import DRIVE, SAFETY_LIMITS
 from tools.link import dsd_link as link
 
+from . import contract_msgs as cm
 from . import octets, qos, run
 
 # Smooth cross20, same arc-length geometry and quintic speed law as benchmark.cpp.
@@ -178,14 +179,14 @@ def waypoint_spec(goal):
     return xyz, speed, spin
 
 
-def corrected_transform(current, target, pivot):
+def corrected_transform(current, target, pivot, *, distance=.02, rotation=.03):
     """Limit the SE(2) correction at the commanded point, even far from map origin."""
     offset, yaw = current
     new_offset, new_yaw = target
     p = offset + cmath.exp(1j * yaw) * pivot
     delta = new_offset + cmath.exp(1j * new_yaw) * pivot - p
-    yaw += max(-0.03, min(0.03, angle_delta(new_yaw - yaw)))
-    p += delta * (0.02 / max(0.02, abs(delta)))
+    yaw += max(-rotation, min(rotation, angle_delta(new_yaw - yaw)))
+    p += delta * (distance / max(distance, abs(delta)))
     return p - cmath.exp(1j * yaw) * pivot, yaw
 
 
@@ -229,6 +230,32 @@ def chunk(route, seq, epoch, t0_us, start_us, origin=0j, yaw=0.0, *, hermite=Fal
     return link.trajectory_chunk(seq, epoch, t0_us, segments)
 
 
+class MapWindow(WaypointTrajectory):
+    """Apply a moving map frame to the unchanged path, continuous across overlapping chunks."""
+
+    def __init__(self, path, start, current, target):
+        self.path, self.start = path, start
+        self.pivot = path.sample(start).position
+        self.offset, self.yaw = current
+        self.anchor = self.offset + cmath.exp(1j * self.yaw) * self.pivot
+        offset, angle = corrected_transform(current, target, self.pivot, distance=.002, rotation=.002)
+        self.speed = (offset + cmath.exp(1j * angle) * self.pivot - self.anchor) / .06
+        self.rate = (angle - self.yaw) / .06
+
+    def at(self, t):
+        dt = min(.06, max(0., t - self.start))
+        angle = self.yaw + self.rate * dt
+        return self.anchor + dt * self.speed - cmath.exp(1j * angle) * self.pivot, angle
+
+    def sample(self, t):
+        r = self.path.sample(t)
+        offset, angle = self.at(t)
+        axis = cmath.exp(1j * angle)
+        v = self.speed + axis * (r.velocity + 1j * self.rate * (r.position - self.pivot))
+        return r._replace(position=offset + axis * r.position, velocity=v,
+                          yaw=r.yaw + angle, omega=r.omega + self.rate)
+
+
 class Planner(Node):
     def __init__(self, **kwargs):
         super().__init__("dsd_planner", **kwargs)
@@ -242,6 +269,12 @@ class Planner(Node):
         if self.control_source == "mission":
             self.plan = self.goal = self.map_transform = None
             self.samples = {}
+            self.window = None
+            self.guarded = self.declare_parameter("require_perimeter", False).value
+            self.status_ns = -1
+            if self.guarded:
+                self.create_subscription(cm.localization_status_ros_type(), "/localization/status",
+                                         self.localization_status, qos.QOS_EVENT)
             self.state = None
             self.state_ns = self.goal_ns = -1
             self.create_subscription(String, "/mission/plan_goal", self.plan_goal, qos.QOS_EVENT)
@@ -275,13 +308,32 @@ class Planner(Node):
             ns = Time.from_msg(msg.header.stamp).nanoseconds
             self.pair_pose(ns, "map", (complex(p.x, p.y), 2 * math.atan2(q.z, q.w)))
 
+    def localization_status(self, msg):
+        try:
+            s = cm.decode_localization_status(msg)
+            if type(s.stamp_ns) is not int or s.stamp_ns <= self.status_ns:
+                return
+            self.status_ns = s.stamp_ns
+            if (s.frame_id == "map" and s.mode == cm.MODE_FULL and s.constrained_x is True
+                    and s.constrained_y is True and s.constrained_yaw is True
+                    and s.matched_points >= 24 and 0 <= s.residual_m <= .018):
+                self.pair_pose(s.stamp_ns, "status", True)
+                return
+        except (TypeError, ValueError, AttributeError):
+            pass
+        self.map_transform = None
+        if self.goal and self.goal[0] == "map":
+            self.cancel()
+
     def pair_pose(self, ns, frame, pose):
+        if self.guarded and ns < self.status_ns:
+            return
         # Localization echoes the odometry stamp. Either DDS topic may arrive first.
         pair = self.samples.setdefault(ns, {})
         pair[frame] = pose
         if len(self.samples) > 20:
             del self.samples[next(iter(self.samples))]
-        if len(pair) == 2 and (self.map_transform is None or ns > self.map_ns):
+        if len(pair) == (3 if self.guarded else 2) and (self.map_transform is None or ns > self.map_ns):
             p, yaw = pair["odom"]
             q, heading = pair["map"]
             angle = angle_delta(yaw - heading)
@@ -328,6 +380,7 @@ class Planner(Node):
         if self.session != (boot, epoch):
             if self.session is not None:
                 self.samples.clear()
+                self.status_ns = -1
                 self.map_transform = self.pose = None
             self.session = boot, epoch
             self.state_ns = self.goal_ns = -1
@@ -354,7 +407,7 @@ class Planner(Node):
             self.cancel()
             return
         if frame == "map" and (self.map_transform is None or abs(ns - self.map_ns) >= TIMEOUT_NS):
-            if self.plan is not None:
+            if self.plan is not None or self.guarded:
                 self.cancel()
             return
         if self.plan is None:
@@ -375,16 +428,25 @@ class Planner(Node):
                 except (ValueError, OverflowError):
                     self.cancel()
                     return
+            self.window = None
             self.start_us, self.next_us = now + 60000, now
         if now < self.next_us:
             return
         self.next_us = now + 20000
         t0 = now + 40000
+        route, transform = self.plan, self.transform
         if frame == "map":
-            pivot = self.plan.sample((t0 - self.start_us) * 1e-6).position
-            self.transform = corrected_transform(self.transform, self.map_transform, pivot)
+            t = (t0 - self.start_us) * 1e-6
+            if self.guarded:
+                if self.window:
+                    self.transform = self.window.at(t)
+                self.window = MapWindow(self.plan, t, self.transform, self.map_transform)
+                route, transform = self.window, (0j, 0.)
+            else:
+                self.transform = transform = corrected_transform(
+                    self.transform, self.map_transform, self.plan.sample(t).position)
         self.seq += 1
-        data = chunk(self.plan, self.seq, epoch, t0, self.start_us, *self.transform)
+        data = chunk(route, self.seq, epoch, t0, self.start_us, *transform)
         self.chunks.publish(octets(data))
 
     def update(self, msg):
@@ -405,6 +467,7 @@ class Planner(Node):
             return
         if self.pending and state == 2 and self.pose and abs(ns - self.pose_ns) <= 20000000:
             self.origin, self.yaw = self.pose
+            self.window = None
             self.start_us, self.next_us = now + 60000, now
             self.active, self.pending, self.started = True, False, False
         if not self.active or now < self.next_us:
