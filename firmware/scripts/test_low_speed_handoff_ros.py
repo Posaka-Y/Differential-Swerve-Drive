@@ -1,81 +1,64 @@
-"""Prove base stage OFF handoff over the real ROS executor with no devices."""
-
+"""The development runner takes the pad directly. Test its complete CLI on virtual ARM."""
+import json
 import sys
 import tempfile
-from contextlib import ExitStack
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, Mock, patch
 
-from test_rotation_handoff_ros import IdleUpper, NeutralPad, Replay, recording
-
-from tools import low_speed, ob_demo
+from test_development_arm import Manual
+from tools import dev_drive as dev, ob_demo
 from tools.link import dsd_link as link
-from tools.rotation_trial import trial_baseline
 
 
 def test_handoff():
-    with ExitStack() as stack:
-        folder = Path(stack.enter_context(tempfile.TemporaryDirectory()))
-        serial = Replay(recording(9))
-        stack.callback(serial.close)
-        upper, pad = IdleUpper(), NeutralPad()
-        stack.enter_context(patch.dict(sys.modules, serial=SimpleNamespace(Serial=lambda *a, **kw: serial)))
-        stack.enter_context(patch.object(ob_demo, "paths", return_value=(folder, folder)))
-        stack.enter_context(patch("tools.dsd.report.tty_path", return_value=True))
-        stack.enter_context(patch.object(ob_demo, "find_dualsense", return_value=pad))
-        stack.enter_context(patch("tools.upper_dm.link.load_uid", return_value=bytes(12)))
-        adapter = stack.enter_context(patch("tools.upper_dm.transport.J301"))
-        stack.enter_context(patch("tools.upper_dm.client.UpperClient", return_value=upper))
-        node = stack.enter_context(patch("dsd_ros2.upper_dm_node.UpperDm"))
-        stack.enter_context(patch.object(low_speed, "listen", return_value=MagicMock()))
+    rig = Manual()
+    data = bytearray()
+    actions = []
 
-        def handoff(args, bridge, monitor, executor, log, out, gamepad, inspection, trial):
-            assert gamepad is pad and bridge.ob_mode == "low_speed" and not bridge.ob_ready
-            trial_baseline(monitor.store.snapshot(), inspection)
-            assert all(
-                not sub.topic_name.endswith(("/teleop_input", "/mode_req", "/upper_goal"))
-                for sub in bridge.subscriptions
-            )
-            bridge.send_mode(link.ARM)
-            bridge.ob_ready = True
-            try:
-                bridge.send_mode(link.RUN_TRAJ)
-                for kind in (
-                    link.UPPER_GOAL,
-                    link.ROTATION_SETUP,
-                    link.TRAJECTORY_CHUNK,
-                    link.CAN_MAINT,
-                ):
-                    bridge.send(kind, b"")
-            finally:
-                bridge.ob_ready = False
-            return 0
+    def publish(packet):
+        data.extend(link.encode(packet.type, packet.seq, packet.payload, packet.flags))
+        if packet.type == link.STATE_FAST:
+            rig.state = link.LAYOUT[link.STATE_FAST].unpack(packet.payload)
 
-        run = stack.enter_context(patch.object(low_speed, "run", side_effect=handoff))
-        assert (
-            ob_demo.main(
-                [
-                    "base-lift",
-                    "--base-authorized",
-                    "--can3",
-                    "mock",
-                    "--robot-root",
-                    str(folder),
-                    "--api-port",
-                    "0",
-                ]
-            )
-            == 0
-        )
-        run.assert_called_once()
-        node.assert_not_called()
-        adapter.assert_called_once_with(folder, bytes(12), control=False)
-        assert not upper.calls and not upper.enabled and pad.closed
-        assert set(serial.commands) == {link.HELLO, link.TIME_SYNC}
+    def write(raw):
+        p = link.decode(raw)
+        if p.type == link.TELEOP_INPUT:
+            _, _, flags, *_ = link.LAYOUT[p.type].unpack(p.payload)
+            if flags & link.OPTIONS:
+                actions.append(rig.ms)
+            if rig.ms < dev.INSPECT_MS:
+                assert flags == link.NEUTRAL | link.CONNECTED
+        rig.central.rx.extend(raw)
+        return len(raw)
+
+    def read(n):
+        result = bytes(data[:n])
+        del data[:n]
+        return result
+
+    def step(_):
+        if rig.ms >= 3700:
+            raise KeyboardInterrupt
+        rig.advance(5)
+
+    def pad(_):
+        return rig.ms == 3000, 3200 <= rig.ms < 3380, False, (int(3240 <= rig.ms < 3380), 0, 0)
+
+    rig.publish = publish
+    serial = SimpleNamespace(SerialException=OSError, Serial=MagicMock())
+    port = serial.Serial.return_value.__enter__.return_value
+    port.write.side_effect, port.read.side_effect = write, read
+    clock = SimpleNamespace(monotonic_ns=lambda: rig.ms * 10**6, sleep=step)
+    with tempfile.TemporaryDirectory() as folder, patch.dict(sys.modules, serial=serial), \
+            patch.object(dev, "time", clock), patch.object(dev, "controls", pad), \
+            patch.object(dev, "find_dualsense", return_value=Mock()):
+        assert ob_demo.main(["dev", "--robot-root", folder]) == 130
+        (log,) = Path(folder).glob(".local/firmware/tests/dev-*/samples.jsonl")
+        assert any((json.loads(row)["state"][1] or [-1])[0] == 3 for row in log.read_text().splitlines()[1:])
+    assert actions == [3000] and 3000 < rig.first_motion <= 3400 and not rig.central.coil
+    print("CLI Options x1 at", actions[0], "motion", rig.first_motion, "ms, R1 stopped")
 
 
 if __name__ == "__main__":
-    if not __debug__:
-        raise RuntimeError("run without -O")
     test_handoff()

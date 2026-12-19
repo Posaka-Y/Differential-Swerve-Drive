@@ -13,7 +13,6 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from tools import ob_demo
-from tools.firmware_v3 import images
 from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.dsd.telemetry import Telemetry
 from tools.link import dsd_link as link
@@ -22,58 +21,22 @@ from tools.rotation_trial import Operator, WAIT, PREPARE, READY, ALIGN, SPIN, BR
 
 
 class RotationTest(unittest.TestCase):
-    def test_input_backlog_preserves_stop_release_and_dropped_events(self):
-        from tools.rotation_trial import buttons
-        e = SimpleNamespace(EV_SYN=0, SYN_DROPPED=3, EV_KEY=1, EV_ABS=3, BTN_START=5, BTN_TR=6,
-                            ABS_X=7, ABS_Y=8, ABS_RX=9, ABS_RY=10, ABS_HAT0X=11, ABS_HAT0Y=12)
+    def test_dev_pad_preserves_release_and_circle(self):
+        from tools.dev_drive import controls
+        e = SimpleNamespace(EV_SYN=0, SYN_DROPPED=3, EV_KEY=1, BTN_START=5, BTN_TR=6,
+                            ABS_X=7, ABS_Y=8, ABS_RX=9, BTN_EAST=10)
         pad = Mock()
-        pad.active_keys.return_value = []
+        pad.active_keys.return_value = [e.BTN_TR]
         pad.absinfo.return_value = SimpleNamespace(min=0, max=255, value=128)
         with patch.dict("sys.modules", evdev=SimpleNamespace(ecodes=e)):
-            noise = [SimpleNamespace(type=3, code=e.ABS_Y, value=125)] * 64
-            pad.read.side_effect = [noise, noise, BlockingIOError()]
-            self.assertFalse(any(buttons(pad).values()))
-            for code, value in ((e.BTN_TR, 0), (13, 1)):
-                pad.read.side_effect = [noise, [SimpleNamespace(type=e.EV_KEY, code=code, value=value)],
-                                        BlockingIOError()]
-                self.assertTrue(buttons(pad)["cancel"])
-            pad.read.side_effect = [noise, [SimpleNamespace(type=e.EV_SYN, code=e.SYN_DROPPED)]]
-            with self.assertRaisesRegex(RuntimeError, "SYN_DROPPED"):
-                buttons(pad)
-            pad.read.side_effect = [noise] * 8
-            with self.assertRaisesRegex(RuntimeError, "滞留"):
-                buttons(pad)
-            for kind, code, value in ((e.EV_KEY, e.BTN_START, 1), (e.EV_ABS, e.ABS_RX, 20),
-                                      (e.EV_ABS, e.ABS_X, 60)):
-                pad.read.side_effect = [[SimpleNamespace(type=kind, code=code, value=value)],
-                                        BlockingIOError()]
-                self.assertTrue(buttons(pad, inspecting=True)["cancel"])
-            pad.active_keys.return_value = [e.BTN_TR]
-            pad.absinfo.side_effect = lambda code: SimpleNamespace(
-                min=0, max=255, value=40 if code == e.ABS_RX else 128)
-            for values, cancelled in [((48, 33, 40), False), ((42, 128, 40), True)]:
-                pad.read.side_effect = [[SimpleNamespace(type=e.EV_ABS, code=e.ABS_RX, value=x)
-                                         for x in values], BlockingIOError()]
-                self.assertEqual(buttons(pad, left_held=True)["cancel"], cancelled)
-
-    def test_retained_pad_is_never_reopened_during_handoff(self):
-        keys = SimpleNamespace(EV_KEY=1, BTN_NORTH=2, ABS_X=3, ABS_Y=4,
-                               ABS_RX=5, ABS_RY=6, ABS_HAT0X=7, ABS_HAT0Y=8)
-        pad = Mock()
-        pad.active_keys.return_value = []
-        pad.capabilities.return_value = {1: [2]}
-        pad.absinfo.return_value = SimpleNamespace(value=128, min=0, max=255)
-        with patch.dict("sys.modules", evdev=SimpleNamespace(ecodes=keys)), \
-                patch.object(ob_demo, "find_dualsense", return_value=pad) as probe, \
-                contextlib.ExitStack() as stack:
-            retained = ob_demo.rotation_controller(stack)
-            ob_demo.controller_ready(retained)
-            probe.assert_called_once()
-            pad.close.assert_not_called()
-            pad.active_keys.return_value = [2]
-            with self.assertRaises(RuntimeError):
-                ob_demo.controller_ready(retained)
-        pad.close.assert_called_once()
+            pad.read.side_effect = [[SimpleNamespace(type=e.EV_KEY, code=e.BTN_TR, value=0)],
+                                    [SimpleNamespace(type=e.EV_KEY, code=e.BTN_EAST, value=1)],
+                                    BlockingIOError()]
+            self.assertEqual(controls(pad), (False, False, True, (0, 0, 0)))
+            pad.read.side_effect = [[SimpleNamespace(type=e.EV_SYN, code=e.SYN_DROPPED)]]
+            self.assertIsNone(controls(pad))
+            pad.read.side_effect = [[]] * 8
+            self.assertIsNone(controls(pad))
 
     @staticmethod
     def stop_snapshot(us, op=0, flags=36, **overrides):
@@ -180,21 +143,11 @@ class RotationTest(unittest.TestCase):
                 finally:
                     operate.assert_not_called()
 
-    def test_candidate_cannot_switch_the_operating_pair(self):
-        ledger = json.loads((images.RELEASES / "CURRENT.json").read_text())["roles"]
-        current = tuple(ledger[k]["release_id"] for k in ("central", "drive", "odometry"))
-        self.assertEqual(tuple(images.read_image(k).tag for k in current),
-                         (0x33bb37fb, 0xce277259, 0x2106c41a))
-        for mode in ("manual", "check"):
-            self.assertEqual(ob_demo.firmware_set(mode, False), current)
-        candidate = ob_demo.CENTRAL_R11, ob_demo.DRIVE_R2, ob_demo.ODOM_100HZ_R3
-        self.assertEqual(ob_demo.firmware_set("check", True), candidate)
-        for mode in ob_demo.PROFILES:
-            self.assertEqual(ob_demo.firmware_set(mode, False), current)
-            with self.assertRaises(ValueError):
-                ob_demo.firmware_set(mode, True)
-            with patch.object(ob_demo, "DEPLOYED", (images.CENTRAL_R7, images.DRIVE, images.ODOM)), self.assertRaises(RuntimeError):
-                ob_demo.firmware_set(mode, False)
+    def test_dev_cli_uses_chassis_only(self):
+        with patch("tools.dev_drive.run") as run, patch.object(ob_demo, "operate") as ros:
+            ob_demo.main(["dev", "--speed", "0.5"])
+            self.assertEqual(run.call_args.args[0].speed, .5)
+            ros.assert_not_called()
 
     def test_bad_or_missing_bus_diagnostics_stop(self):
         fields = dict(drops=0, degraded_flags=0, peer_mask=15, bus_off=0,

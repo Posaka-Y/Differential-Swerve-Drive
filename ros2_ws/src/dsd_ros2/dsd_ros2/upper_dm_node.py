@@ -57,7 +57,7 @@ class UpperDm(Node):
         self.create_subscription(UInt64MultiArray, "/central/state", self.on_state, qos.QOS_STATE)
         self.create_subscription(Odometry, "/odom", self.on_odom, qos.QOS_STATE)
         self.create_subscription(cm.drive_state_ros_type(), "/state/drive", self.on_drive, qos.QOS_STATE)
-        self.timer = self.create_timer(0.02, self.tick)
+        self.timer = self.create_timer(0.02, self.poll)
 
     def destroy_node(self):
         try:
@@ -127,6 +127,15 @@ class UpperDm(Node):
         self.prev_angles = tuple(angles) if len(angles) == 3 else None
         self.wheel_at = stamp
         self.wheel_since = (self.wheel_since or stamp) if ok else None
+
+    def poll(self):
+        try:
+            self.tick()
+        except (RuntimeError, OSError, ValueError) as exc:
+            self.observed_off = False
+            self.last_idle_at = None
+            self.goal = None
+            self.get_logger().warning(f"Upper unavailable: {exc}", throttle_duration_sec=1.0)
 
     def tick(self):
         now = time.monotonic()

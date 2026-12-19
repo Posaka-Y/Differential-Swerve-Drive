@@ -10,7 +10,7 @@ import numpy as np
 
 from tools import ob_demo
 from tools.link import dsd_link as link
-from tools.low_speed import Operator, UsbReversal, setup
+from tools.low_speed import Operator, UsbReversal
 from tools.low_speed_can import COMMIT, STATE, Reversal
 from tools.low_speed_ground import MissingFix, Pose, RoundTrip, Shadow, leg_speed
 
@@ -37,11 +37,7 @@ class ChassisTests(unittest.TestCase):
                     run.assert_not_called()
 
     def test_usb_reversal_without_can(self):
-        with patch.object(ob_demo, "operate") as run, patch("tools.low_speed.listen") as listen:
-            ob_demo.main(["base-lift", "--base-authorized"])
-            audit = setup(None, None, run.call_args.args[0], None)
-            listen.assert_not_called()
-        self.assertIsInstance(audit, UsbReversal)
+        audit = UsbReversal()
         status = [0] * 6 + [36] * 3 + [0] * 3
         audit.vx = 0.2
         audit.observe(0, [179, 0, 0, -10, 10, 10] + status)

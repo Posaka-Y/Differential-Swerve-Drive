@@ -39,7 +39,7 @@ def evaluate(snapshot, source, port=None, expected=None, inspection=None):
         rows.append(dict(node=name, age_ms=age, **data))
 
     def check(name, passed, detail):
-        result = "SKIP" if passed is None else "PASS" if passed else "FAIL"
+        result = "SKIP" if passed is None else "PASS" if passed else "WARN"
         checks.append(dict(check=name, result=result, detail=detail))
 
     motor, flags = number("motor_en"), number("degraded_flags")

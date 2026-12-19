@@ -1,4 +1,4 @@
-"""Single-use V3 commissioning stages. Only the local pad can arm a trial."""
+"""Offline commissioning fixture for ARM and trace replay. Live input uses dev_drive."""
 
 import json
 import math
@@ -7,38 +7,9 @@ import time
 
 from tools.link import dsd_link as link
 from tools.localization.core import Pose
-from tools.low_speed_can import Reversal, listen
-from tools.low_speed_ground import RoundTrip, Shadow
+from tools.low_speed_can import Reversal
+from tools.low_speed_ground import RoundTrip
 from tools.rotation_trial import buttons, readings, stop_and_verify, trial_baseline
-
-
-def idle_check(stack, monitor, sdk, record):
-    """Keep the OFF J301 gate without starting an upper node or enabling its control API."""
-    from tools.upper_dm.client import UpperClient
-    from tools.upper_dm.link import load_uid
-    from tools.upper_dm.transport import J301
-
-    uid = load_uid(record)
-    client = UpperClient(stack.enter_context(J301(sdk, uid, control=False)), uid)
-    previous = None
-
-    def poll():
-        nonlocal previous
-        state = monitor.store.snapshot()["central"]
-        if not state["fresh"]:
-            return
-        if state["op_state"] != 0:
-            raise RuntimeError("点検中に中央がOFFを離脱")
-        s = client.inspect_idle()
-        if previous and (
-            not 0 < (s["ms"] - previous["ms"]) % 2**32 < 2**31 or s["motor_rx"] != previous["motor_rx"]
-        ):
-            raise RuntimeError("上半身再起動またはモーター応答")
-        previous = s
-        monitor.store.update("upper_dm", dict(s, state="off", idle_verified=True))
-        monitor.store.update("upper", {"limit_flags": s["limits"]})
-
-    return monitor.create_timer(0.040, poll)
 
 
 class UsbReversal:
@@ -86,19 +57,6 @@ class UsbReversal:
             "resolution": "50 Hz（20 ms）、後退方向に3 rpmを超えた最初の実輪速",
             "command_delta": "5 ms指令差（2.7°・10 rpm）未測定（SILとARM模擬で確認済み）",
         }
-
-
-def setup(stack, monitor, args, out):
-    if args.mode == "base-lift":
-        if args.can3 is None:
-            return UsbReversal()
-        return Reversal(
-            listen(stack, args.can3),
-            stack.enter_context((out / "can3.jsonl").open("x")),
-        )
-    shadow = Shadow(stack.enter_context((out / "lidar.jsonl").open("x")))
-    shadow.subscribe(monitor)
-    return RoundTrip(shadow)
 
 
 class Operator:

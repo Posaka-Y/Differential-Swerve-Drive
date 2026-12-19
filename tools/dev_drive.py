@@ -12,7 +12,6 @@ from tools.constants.robot_constants import CONSTANTS_HASH, DRIVE
 from tools.link import dsd_link as link
 from tools.linux.v3_preflight import find_dualsense
 
-DEV_HOST = int.from_bytes(b"DEV1", "little")
 INSPECT_MS = 3000
 
 
@@ -101,7 +100,7 @@ class Session:
         if not self.boot:
             if now - self.hello_at >= 250:
                 self.hello_at = now
-                return self.frame(link.HELLO, 0, DEV_HOST, CONSTANTS_HASH, 0, 0)
+                return self.frame(link.HELLO, 0, link.DEV_HOST, CONSTANTS_HASH, 0, 0)
             return b""
         if reading is None:
             self.drops += 1
@@ -113,8 +112,8 @@ class Session:
             self.released = True
         if now < INSPECT_MS:
             self.released &= not options
-            # Prime the release edge. No power or motion request during inspection.
-            if options or r1 or circle or not neutral:
+            # Prime the release edge only near the end of inspection.
+            if now < INSPECT_MS-40 or options or r1 or circle or not neutral:
                 return b""
         flags = link.CONNECTED | (link.NEUTRAL if neutral else 0)
         flags |= link.OPTIONS if self.released and options and not r1 and neutral else 0

@@ -1,4 +1,4 @@
-"""Local DualSense input for a single V3 commissioning stage. No serial or upper API."""
+"""Offline fixture for the signed tangent pulse and motor check. Live input uses dev_drive."""
 
 import json
 import math
@@ -54,66 +54,8 @@ class Operator:
         return (flags | (0 if left else link.NEUTRAL), .25 if left else 0.0), action
 
 
-def buttons(pad, *, inspecting=False, left_held=False, low_speed=False, manual_axes=False):
-    from evdev import ecodes as e
-
-    cancel = False
-    extrema = {}
-    # evdev may deliver more than one batch. Check every release and stop
-    # event, and bound the work so an input flood cannot stall the executor.
-    for _ in range(8):
-        try:
-            for event in pad.read():
-                if event.type == e.EV_SYN and event.code == e.SYN_DROPPED:
-                    raise RuntimeError("DualSense入力欠落 (SYN_DROPPED)")
-                if event.type == e.EV_KEY and (
-                    (event.code == e.BTN_TR and not event.value) or
-                    (inspecting and event.value) or
-                    (event.code not in (e.BTN_START, e.BTN_TR) and event.value)
-                ):
-                    cancel = True
-                if event.type == e.EV_ABS:
-                    low, high = extrema.get(event.code, (event.value, event.value))
-                    extrema[event.code] = min(low, event.value), max(high, event.value)
-        except BlockingIOError:
-            break
-    else:
-        raise RuntimeError("DualSense入力の滞留")
-    # Drain first so a release during the read cannot become an Options
-    # press from a stale EVIOCGKEY snapshot.
-    keys = set(pad.active_keys())
-    cancel |= bool(keys - {e.BTN_START, e.BTN_TR})
-
-    def axis(code):
-        data = pad.absinfo(code)
-        if data is None or not data.min <= data.value <= data.max or data.min >= data.max:
-            raise RuntimeError("DualSense軸データ不正")
-        low, high = extrema.get(code, (data.value, data.value))
-        if not data.min <= low <= high <= data.max:
-            raise RuntimeError("DualSense軸イベント不正")
-        # Include the full range traversed between polls. A release and a
-        # re-press in one evdev batch must never look like a continuous hold.
-        return tuple(1.0 - 2.0 * (value - data.min) / (data.max - data.min)
-                     for value in (data.value, min(low, data.value), max(high, data.value)))
-
-    if low_speed:
-        def stick(key):
-            x, high, low = axis(key)
-            if abs(x) <= .1:
-                if not manual_axes and (high > .1 or low < -.1):
-                    raise RuntimeError("中立確認中のスティック変化")
-                return 0.
-            return x
-        cancel |= any(abs(x) > .1 for key in (e.ABS_X, e.ABS_RY, e.ABS_HAT0X, e.ABS_HAT0Y)
-                      for x in axis(key))
-        return dict(options=e.BTN_START in keys, r1=e.BTN_TR in keys, cancel=cancel,
-                    forward=stick(e.ABS_Y), yaw=stick(e.ABS_RX))
-    if any(abs(x) > .1 for key in (e.ABS_X, e.ABS_Y, e.ABS_RY, e.ABS_HAT0X, e.ABS_HAT0Y)
-           for x in axis(key)):
-        cancel = True
-    x, most_left, most_right = axis(e.ABS_RX)
-    cancel |= most_right < -.1 or (left_held and most_right <= .1) or (inspecting and most_left > .1)
-    return dict(options=e.BTN_START in keys, r1=e.BTN_TR in keys, left=x > .1, cancel=cancel)
+def buttons(pad, **kwargs):
+    return pad.sample(**kwargs)
 
 
 def readings(snap, inspection):

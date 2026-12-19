@@ -100,7 +100,8 @@ class CentralBridge(Node):
             )
         else:
             raise ValueError("expected pipe or non-stepped serial")
-        self.send(link.HELLO, link.LAYOUT[link.HELLO].pack(0, 0, CONSTANTS_HASH, 0, 0))
+        host_id = link.DEV_HOST if self.ob_mode == "manual" and transport == "serial" else 0
+        self.send(link.HELLO, link.LAYOUT[link.HELLO].pack(0, host_id, CONSTANTS_HASH, 0, 0))
         self.synchronize()
         if not self.stepped:
             self.create_timer(0.001, self.read_frames)

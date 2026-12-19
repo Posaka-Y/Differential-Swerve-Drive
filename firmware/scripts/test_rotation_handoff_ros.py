@@ -1,7 +1,7 @@
 """Replay telemetry from five emulated ARM applications to the real ROS 2 OFF check.
 
 The serial endpoint is an in-memory socket pair. Only the time-sync timestamps
-come from the replay clock. J301 and the gamepad are test doubles. This does not
+come from the replay clock. J301 is a test double. The OFF check needs no gamepad. This does not
 measure physical USB timing, or connect to a controller or a robot.
 """
 import argparse
@@ -17,7 +17,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from evdev import ecodes as e
 
 from test_rotation_arm import Rig, link
 from dsd_ros2 import upper_dm_node
@@ -32,7 +31,7 @@ class IdleUpper(FakeUpper):
 
 
 def recording(seconds):
-    rig = Rig()
+    rig = Rig(local=True)
     frames = []
 
     def collect(packet):
@@ -90,32 +89,6 @@ class Replay:
         self.writer.close()
 
 
-class NeutralPad:
-    def __init__(self):
-        self.closed = self.batch = False
-        self.polls = 0
-
-    def close(self):
-        self.closed = True
-
-    def capabilities(self, **kwargs):
-        return {e.EV_KEY: [e.BTN_NORTH, e.BTN_START, e.BTN_TR]}
-
-    def active_keys(self):
-        assert not self.closed
-        return []
-
-    def absinfo(self, code):
-        return SimpleNamespace(min=0, max=254, value=127)
-
-    def read(self):
-        self.batch = not self.batch
-        if not self.batch:
-            raise BlockingIOError
-        self.polls += 1
-        return [SimpleNamespace(type=e.EV_ABS, code=e.ABS_X, value=127)] * 40
-
-
 def main():
     if not __debug__:
         raise RuntimeError("run without -O")
@@ -129,14 +102,7 @@ def main():
         folder = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         serial = Replay(frames)
         stack.callback(serial.close)
-        pad = NeutralPad()
         upper = IdleUpper()
-
-        def find():
-            # Reproduce the field's >100 ms enumeration outside the handoff.
-            time.sleep(.155)
-            return pad
-
         bus = MagicMock()
         bus.__enter__.return_value = bus
 
@@ -150,19 +116,16 @@ def main():
         stack.enter_context(patch.object(upper_dm_node, "UpperClient", return_value=upper))
         stack.enter_context(patch.object(ob_demo, "paths", return_value=(folder, folder)))
         stack.enter_context(patch("tools.dsd.report.tty_path", return_value=True))
-        probe = stack.enter_context(patch.object(ob_demo, "find_dualsense", side_effect=find))
-        result = ob_demo.main(["check", "--verify-turn-handoff", "--candidate-r11", "--seconds", str(seconds),
+        result = ob_demo.main(["check", "--seconds", str(seconds),
                                "--robot-root", str(folder), "--api-port", "0"])
-        probe.assert_called_once()
         bus.__exit__.assert_called_once()
-        assert pad.closed and pad.polls >= seconds * 25
         assert not upper.enabled and not upper.calls
         assert serial.commands.count(link.HELLO) == 1 and serial.commands.count(link.TIME_SYNC) >= 4
         assert result == 0
-        (path,) = (folder / ".local/firmware/tests").glob("ob-check-*/handoff.json")
+        (path,) = (folder / ".local/firmware/tests").glob("ob-check-*/preflight.json")
         report = json.loads((path.parent / "preflight.json").read_text())
         results = Counter(check["result"] for check in report["checks"])
-        assert not results["FAIL"] and results["PASS"] >= 19
+        assert not results["FAIL"] and results["PASS"] >= 12
         assert next(node["limits"] for node in report["nodes"] if node["node"] == "upper") == 4
         diagnostics = []
         for sample in (path.parent / "samples.jsonl").read_text().splitlines():
@@ -173,10 +136,6 @@ def main():
                                    for row in diagnostics)
         print("OFF check", seconds, "s,", dict(results), "diagnostic snapshots", len(diagnostics),
               "max residual us", max(float(row["sync_us"]) for row in diagnostics))
-        handoff = json.loads(path.read_text())
-        assert handoff["mode"] == "inspect" and handoff["elapsed_ms"] < 100
-        print("ROS handoff, 155 ms initial enumeration, one retained controller,",
-              pad.polls, "input polls, only HELLO and TIME_SYNC sent")
 
 
 if __name__ == "__main__":

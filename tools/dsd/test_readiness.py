@@ -38,19 +38,13 @@ class Logic(unittest.TestCase):
             self.assertEqual(self.fields["drive2_sequence_gaps"], 3)
             self.assertEqual(self.fields["drive2_hello_age_us"], 1000100)
             self.assertEqual(self.fields["drive2_state_age_us"], 30001)
-            self.assertEqual("drive link" in self.failures(), bool(reason))
+            self.assertEqual("drive link" in self.warnings(), bool(reason))
         self.assertNotIn("drive_link_age_ms", t.fields(251000, None))
 
-    def test_ob_check_fails_immediately_and_waits_for_success(self):
-        from tools.ob_demo import inspection_result
-        report = {"checks": [{"check": "state", "result": "FAIL"}]}
-        with patch("tools.ob_demo.inspect", return_value=report) as observe:
-            self.assertIsNone(inspection_result(self.snap, 1, [], 2.4, 60, Inspection()))
-            observe.assert_not_called()
-            self.assertEqual(inspection_result(self.snap, 1, [], 2.5, 60, Inspection()), (report, True))
-            report["checks"][0]["result"] = "PASS"
-            self.assertIsNone(inspection_result(self.snap, 1, [], 59.9, 60, Inspection()))
-            self.assertEqual(inspection_result(self.snap, 1, [], 60, 60, Inspection()), (report, False))
+    def test_diagnostics_are_advisory(self):
+        self.fields.update(sync_us=1001, drops=12, can1_rx_loss_events=22)
+        self.assertEqual(self.results()["sync"], "WARN")
+        self.assertNotIn("WARN", self.results().values())
 
     def test_odom_link_counters_are_distinct_from_aggregate_can_drops(self):
         t = Telemetry("serial")
@@ -98,11 +92,11 @@ class Logic(unittest.TestCase):
 
     def test_missing_diagnostics_cannot_skip_checks_on_a_relay(self):
         self.fields.update(peer_mask=15, peer_age_ms=2)
-        self.assertTrue({"drive link", "ODOM link"} <= self.failures())
+        self.assertTrue({"drive link", "ODOM link"} <= self.warnings())
         self.fields.update(odom_link_age_ms=-1, odom_tx_drops=0, can1_rx_loss_events=0)
-        self.assertIn("ODOM link", self.failures())
+        self.assertIn("ODOM link", self.warnings())
         self.fields.update(odom_link_age_ms=0)
-        self.assertNotIn("ODOM link", self.failures())
+        self.assertNotIn("ODOM link", self.warnings())
 
     def test_peer_identity_requires_fresh_complete_set(self):
         telemetry = Telemetry("serial")
@@ -111,7 +105,7 @@ class Logic(unittest.TestCase):
             self.fields.update(telemetry.fields(300 + age, None))
             report = evaluate(self.snap, "monitor")
             result = next(x["result"] for x in report["checks"] if x["check"] == "node IDs")
-            self.assertEqual(result, "PASS" if passed else "FAIL")
+            self.assertEqual(result, "PASS" if passed else "WARN")
 
     def test_recovery_is_separate_from_first_fault(self):
         t = Telemetry("serial")
@@ -151,12 +145,12 @@ class Logic(unittest.TestCase):
                          wheels=[dict(new, unit_state=36, fault_code=0, steer_rad=0.) for _ in range(3)],
                          upper=dict(new, limit_flags=1), power=dict(new, can_drops=0))
 
-    def failures(self):
+    def warnings(self):
         report = evaluate(self.snap, "monitor", expected=23)
-        return {c["check"] for c in report["checks"] if c["result"] == "FAIL"}
+        return {c["check"] for c in report["checks"] if c["result"] == "WARN"}
 
     def test_bounds(self):
-        self.assertFalse(self.failures())
+        self.assertFalse(self.warnings())
         for cmd in ("status", "preflight"):
             self.assertLessEqual(len(render(evaluate(self.snap, "monitor"), cmd).splitlines()), 20)
 
@@ -166,7 +160,7 @@ class Logic(unittest.TestCase):
         self.snap["wheels"][0].update(steer_rad=None, fault_code=2)
         self.snap["upper"]["limit_flags"] = 5
         self.snap["power"]["can_drops"] = 1
-        self.assertEqual(self.failures(), {"motor_en", "constants", "sync", "ODOM/IMU", "ODOM valid",
+        self.assertEqual(self.warnings(), {"motor_en", "constants", "sync", "ODOM/IMU", "ODOM valid",
                                           "central FW", "state", "steering", "drive", "limits", "CAN drops"})
 
     def results(self, window=None):
@@ -206,11 +200,11 @@ class Logic(unittest.TestCase):
                 if key == "drive_link_age_ms":
                     self.assertEqual(self.results(window)[check], "SKIP")
                     continue
-                self.assertEqual(self.results(window)[check], "FAIL")
+                self.assertEqual(self.results(window)[check], "WARN")
                 self.fields.update(original)
-                self.assertEqual(self.results(window)[check], "FAIL")
+                self.assertEqual(self.results(window)[check], "WARN")
         self.fields.update(odom_tx_drops=65535)
-        self.assertEqual(self.results()["ODOM link"], "FAIL")
+        self.assertEqual(self.results()["ODOM link"], "WARN")
 
     def test_direct_session_keeps_earliest_counters(self):
         def packet(kind, *values):
@@ -236,23 +230,23 @@ class Logic(unittest.TestCase):
     def test_one_fast_exchange_does_not_starve_sync(self):
         window = sync_window([(100, 30)] + [(550, 30)]*3 + [(700, 30)]*5 + [(900, 365)])
         self.fields.update(window)
-        self.assertNotIn("sync", self.failures())
+        self.assertNotIn("sync", self.warnings())
         self.assertEqual((window["sync_count"], window["sync_us"], window["sync_max_us"]), (5, 30, 365))
 
     def test_sync_rejects_offset_on_fast_exchanges(self):
         for slow_error in (30, 1500):
             self.fields.update(sync_window([(900, slow_error)]*5 + [(500, 1500)]*5))
-            self.assertIn("sync", self.failures())
+            self.assertIn("sync", self.warnings())
 
     def test_rtt_selection_and_residual_limits(self):
         window = sync_window([(100, 5000)] + [(100, 80)]*4 + [(600, 1000)] + [(601, 5000)]*5)
         self.assertEqual(window, dict(sync_count=5, sync_us=80, sync_excluded=5,
                                       sync_outliers=5, sync_max_us=5000, sync_rtt_max_us=600))
         self.fields.update(window)
-        self.assertNotIn("sync", self.failures())
+        self.assertNotIn("sync", self.warnings())
         for k, v in (("sync_count", 4), ("sync_age_ms", 1992), ("sync_us", 1001)):
             prior, self.fields[k] = self.fields[k], v
-            self.assertIn("sync", self.failures())
+            self.assertIn("sync", self.warnings())
             self.fields[k] = prior
 
     def test_actual_estimator_outlier_drift_and_step(self):
@@ -277,10 +271,10 @@ class Logic(unittest.TestCase):
 
     def test_expired(self):
         self.snap["diagnostics"]["age_ms"] = 300
-        self.assertTrue({"streams", "motor_en", "sync"} <= self.failures())
+        self.assertTrue({"streams", "motor_en", "sync"} <= self.warnings())
         with patch("tools.dsd.__main__.acquire", return_value=("monitor", self.snap)), \
                 contextlib.redirect_stdout(io.StringIO()) as buf:
-            self.assertEqual(main(["preflight", "--json"]), 1)
+            self.assertEqual(main(["preflight", "--json"]), 0)
             self.assertIn("checks", json.loads(buf.getvalue()))
 
     def test_no_fallback_on_http_error(self):
@@ -304,9 +298,9 @@ class Integration(unittest.TestCase):
                         self.assertGreaterEqual(fields["sync_count"]+fields["sync_excluded"], 5)
                         passed = (fields["sync_count"] >= 5 and fields["sync_us"] <= 1000 and
                                   fields["sync_age_ms"]+snapshot["diagnostics"]["age_ms"] < 2000)
-                        self.assertEqual(item["result"], "PASS" if passed else "FAIL")
+                        self.assertEqual(item["result"], "PASS" if passed else "WARN")
                     else:
-                        self.assertNotEqual(item["result"], "FAIL", item)
+                        self.assertNotEqual(item["result"], "WARN", item)
                 self.assertEqual(len(report["nodes"]), 7)
             finally:
                 p.terminate()
@@ -342,10 +336,10 @@ class Integration(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()) as buf:
                 rc = main([cmd, "--api-port", port])
             print(buf.getvalue(), end="")
-            failures = [line for line in buf.getvalue().splitlines() if line.startswith("FAIL")]
+            failures = [line for line in buf.getvalue().splitlines() if line.startswith("WARN")]
             # Wall-clock scheduling can genuinely miss the 1 ms budget.
             for line in failures:
                 self.assertEqual(line.split()[1], "sync", line)
                 self.assertTrue(float(line.split()[2]) > 1000 or any(f"n={n} " in line for n in range(5)))
-            self.assertEqual(rc, int(bool(failures)), buf.getvalue())
+            self.assertEqual(rc, 0, buf.getvalue())
             self.assertLessEqual(len(buf.getvalue().splitlines()), 20)

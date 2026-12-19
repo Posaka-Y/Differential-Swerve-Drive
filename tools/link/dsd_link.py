@@ -4,6 +4,7 @@ from collections import deque, namedtuple
 from struct import Struct
 
 HELLO, TIME_SYNC = 1, 2
+DEV_HOST = int.from_bytes(b"DEV1", "little")
 MODE_REQ, TELEOP_INPUT, TRAJECTORY_CHUNK, UPPER_GOAL, LED_THEME = range(16, 21)
 STATE_FAST, DRIVE_STATE, IMU_ODOM_RAW, UPPER_STATE, POWER_DIAG, LED_DIAG = range(128, 134)
 CAN_MAINT, CAN_MAINT_RX = 0x20, 0x90

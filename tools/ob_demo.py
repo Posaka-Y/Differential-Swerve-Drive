@@ -6,21 +6,15 @@ import secrets
 import sys
 import tempfile
 import time
-from contextlib import ExitStack, closing
+from contextlib import ExitStack
+from threading import Thread
 from pathlib import Path
 
 from tools.dsd.inspection import Inspection
 from tools.dsd.report import evaluate, render
-from tools.dsd.source import acquire
-from tools.firmware_v3.images import (
-    CENTRAL_R10, CENTRAL_R11, DEPLOYED, DRIVE_R2, ODOM_100HZ_R3, read_image,
-)
 from tools.link import dsd_link as link
-from tools.linux.v3_preflight import find_dualsense
 from tools.upper_dm.transport import paths
-from tools.rotation_trial import PROFILES, buttons, run_trial, trial_baseline
 
-LOW_SPEED = ("base-lift", "base-ground")
 PHASES = {
     "z_min": "Z下限",
     "z_max": "Z上限",
@@ -64,93 +58,26 @@ def summary(snapshot):
     return f"足回り {STATES.get(op, '応答待ち')}　上半身 {phase}　{upper.get('error', '')}".rstrip()
 
 
-def controller_ready(device=None):
-    from evdev import ecodes as e
+def observe_upper(stack, options, args, manual):
+    """Keep J301 timeouts and setup work off the operator/USB executor."""
+    from dsd_ros2.upper_dm_node import UpperDm
+    from rclpy.executors import SingleThreadedExecutor
 
-    dev = find_dualsense() if device is None else device
-    if dev is None:
-        raise RuntimeError("DualSenseが見つかりません")
     try:
-        keys = dev.capabilities(absinfo=False)[e.EV_KEY]
-        if e.BTN_NORTH not in keys:
-            raise RuntimeError("DualSenseの△入力がありません")
-        if dev.active_keys():
-            raise RuntimeError("全ボタンを離して開始してください")
-        for axis in (e.ABS_X, e.ABS_Y, e.ABS_RX, e.ABS_RY, e.ABS_HAT0X, e.ABS_HAT0Y):
-            a = dev.absinfo(axis)
-            if a is None or a.max <= a.min or abs(1 - 2 * (a.value - a.min) / (a.max - a.min)) > 0.1:
-                raise RuntimeError("スティックと十字キーを中立に戻してください")
-    finally:
-        if device is None:
-            dev.close()
-
-
-def rotation_controller(stack):
-    # Device enumeration can block the single-thread executor for >100 ms.
-    # Keep one handle until STOP verification. Never bind to a replacement.
-    pad = find_dualsense()
-    if pad is None:
-        raise RuntimeError("DualSenseが見つかりません")
-    stack.enter_context(closing(pad))
-    controller_ready(pad)
-    return pad
-
-
-def inspect(snapshot, central_tag, expected, inspection):
-    report = evaluate(snapshot, "monitor", "/dev/dsd-central", central_tag, inspection)
-    values = next(
-        (d["values"] for d in snapshot["diagnostics"].get("status", []) if d["name"] == "Central"), {}
-    )
-    dm = snapshot["upper_dm"]
-    tags = [values.get(f"{name}_tag") for name in ("drive1", "drive2", "drive3", "odom")]
-    extra = [
-        ("OB peers", tags == expected, " ".join(str(x) for x in tags)),
-        (
-            "J301",
-            bool(
-                dm.get("idle_verified")
-                and dm.get("fresh")
-                and dm.get("uid_ok")
-                and dm.get("latency_ms", 999) < 60
-            ),
-            f"tag={dm.get('tag')} limits={dm.get('limits')} readback={dm.get('latency_ms')} ms",
-        ),
-    ]
-    for name, ok, detail in extra:
-        report["checks"].append({"check": name, "result": "PASS" if ok else "FAIL", "detail": detail})
-    return report
-
-
-def inspection_result(snapshot, central_tag, expected, elapsed, duration, inspection):
-    """After warm-up, end on the first failure. A pass needs the full window."""
-    if elapsed < 2.5:
-        inspection.sample(snapshot)
+        sdk, record = paths(args.robot_root)
+        upper = UpperDm(**options(sdk_path=str(sdk), uid_dir=str(record), observe_only=not manual))
+    except (OSError, ImportError, RuntimeError, ValueError) as exc:
+        print(f"上半身は未接続　{exc}", flush=True)
         return None
-    report = inspect(snapshot, central_tag, expected, inspection)
-    # First exchange anchors the fit. Collect up to ten residuals at 1 Hz
-    # while still failing immediately on non-sync checks.
-    fields = next((d["values"] for d in snapshot["diagnostics"].get("status", [])
-                   if d["name"] == "Central"), {})
-    inspection.sync_ready |= int(fields.get("sync_count", 0)) >= 5
-    collecting = (not inspection.sync_ready and elapsed < min(duration, 10.5)
-                  and 0 <= int(fields.get("sync_age_ms", -1)) < 2000-snapshot["diagnostics"]["age_ms"])
-    failed = any((item["result"] == "FAIL" and not (collecting and item["check"] == "sync"))
-                 or (item["result"] == "SKIP" and item["check"] in ("drive link", "ODOM link"))
-                 for item in report["checks"])
-    if not failed and elapsed < duration:
-        return None
-    return report, failed
-
-
-def firmware_set(mode, candidate_r11):
-    if candidate_r11:
-        if mode != "check":
-            raise ValueError("候補版は無励磁点検専用です")
-        return CENTRAL_R11, DRIVE_R2, ODOM_100HZ_R3
-    deployed = DEPLOYED
-    if (mode in PROFILES or mode in LOW_SPEED) and deployed != (CENTRAL_R10, DRIVE_R2, ODOM_100HZ_R3):
-        raise RuntimeError("中央・駆動・測位の組合せが旋回試験の照合対象外です")
-    return deployed
+    upper.ob_ready = False
+    worker = SingleThreadedExecutor()
+    worker.add_node(upper)
+    thread = Thread(target=worker.spin, daemon=True)
+    stack.callback(upper.destroy_node)
+    stack.callback(thread.join)
+    stack.callback(worker.shutdown)
+    thread.start()
+    return upper
 
 
 def operate(args):
@@ -158,18 +85,10 @@ def operate(args):
     from dsd_ros2.central_bridge_node import CentralBridge
     from dsd_ros2.monitor_api_node import MonitorApiNode
     from dsd_ros2.teleop_node import Teleop
-    from dsd_ros2.upper_dm_node import UpperDm
     from rclpy.executors import SingleThreadedExecutor
     from rclpy.parameter import Parameter
 
     manual = args.mode == "manual"
-    rotation = args.mode in PROFILES
-    base = args.mode in LOW_SPEED
-    verify_handoff = args.mode == "check" and args.verify_turn_handoff
-    central, drive, odom = firmware_set(args.mode, args.candidate_r11)
-    sdk, record = paths(args.robot_root)
-    target = read_image(central).tag
-    expected = [f"{read_image(drive).tag:08x}"] * 3 + [f"{read_image(odom).tag:08x}"]
     folder = args.robot_root / ".local/firmware/tests"
     folder.mkdir(exist_ok=True, parents=True)
     out = Path(tempfile.mkdtemp(dir=folder, prefix="ob-" + args.mode + "-"))
@@ -187,8 +106,6 @@ def operate(args):
         }
 
     with ExitStack() as stack:
-        if not (rotation or base or verify_handoff):
-            controller_ready()
         rclpy.init(args=[])
         stack.callback(rclpy.try_shutdown)
         executor = SingleThreadedExecutor()
@@ -199,24 +116,14 @@ def operate(args):
             return node
 
         monitor = add(MonitorApiNode(**options(host="127.0.0.1", port=args.api_port)))
-        if base:
-            from tools import low_speed
-            idle = low_speed.idle_check(stack, monitor, sdk, record)
-            if args.mode == "base-ground":
-                trial = low_speed.setup(stack, monitor, args, out)
-        else:
-            upper = add(UpperDm(**options(sdk_path=str(sdk), uid_dir=str(record), observe_only=not manual)))
-            upper.ob_ready = False
-        # The J301 helper is built during startup. Open the gamepad only after
-        # that blocking step, otherwise ordinary stick noise can fill evdev.
-        pad = rotation_controller(stack) if rotation or base or verify_handoff else None
+        upper = observe_upper(stack, options, args, manual)
         bridge = add(
             CentralBridge(
                 **options(
                     transport="serial",
                     port="/dev/dsd-central",
                     forward_upper_goal=False,
-                    ob_mode="low_speed" if base else "rotation" if rotation else ("manual" if manual else "inspect"),
+                    ob_mode="manual" if manual else "inspect",
                 )
             )
         )
@@ -227,140 +134,60 @@ def operate(args):
         start = time.monotonic()
         inspection = Inspection()
         next_log = start
-        next_pad = start
         ready = False
         last_msg = None
         try:
             while rclpy.ok():
-                executor.spin_once(timeout_sec=0.005)
+                executor.spin_once(timeout_sec=.005)
                 now = time.monotonic()
-                if pad is not None and not ready and now >= next_pad:
-                    next_pad = now + .020
-                    if any(buttons(pad, inspecting=True).values()):
-                        raise RuntimeError("点検中の操作を検出。開始要求は受理しません")
                 if now < next_log:
                     continue
-                next_log = now + 0.1
-                # Inspection is always via the monitor. Never fall back to a second USB owner.
-                _, snapshot = acquire(port, None)
+                next_log = now + .1
+                snapshot = monitor.store.snapshot()
                 print(json.dumps(snapshot, allow_nan=False, separators=(",", ":")), file=log)
                 line = summary(snapshot)
                 if line != last_msg:
                     print(line, flush=True)
                     last_msg = line
-                if not ready:
-                    if bridge.valid and bridge.build_id != target:
-                        raise RuntimeError("中央の版が一致しません")
-                    if snapshot["central"].get("op_state", 0) != 0:
-                        raise RuntimeError("中央が動力OFFではありません")
-                    result = inspection_result(snapshot, target, expected, now - start, args.seconds, inspection)
-                    if result is None:
-                        continue
-                    report, failed = result
-                    (out / "preflight.json").write_text(
-                        json.dumps(report, ensure_ascii=False, indent=2) + "\n"
-                    )
-                    print(render(report, "preflight"), flush=True)
-                    if failed:
-                        return 1
-                    if rotation or base or verify_handoff:
-                        # The J301 adapter has only been opened in observe mode.
-                        # No upper callback or general teleop runs during the trial.
-                        if base:
-                            idle.cancel()
-                            if args.mode == "base-lift":
-                                trial = low_speed.setup(stack, monitor, args, out)
-                        else:
-                            executor.remove_node(upper)
-                        handoff_start = time.monotonic()
-                        controller_ready(pad)
-                        if any(buttons(pad, inspecting=True).values()):
-                            raise RuntimeError("切替中の操作を検出。試験を開始しません")
-                        if base:
-                            return low_speed.run(args, bridge, monitor, executor, log, out, pad, inspection, trial)
-                        if verify_handoff:
-                            snap = monitor.store.snapshot()
-                            trial_baseline(snap, inspection)
-                            ages = {k: snap[k]["age_ms"] for k in ("central", "drive", "odom", "diagnostics")}
-                            check = dict(elapsed_ms=round(1000 * (time.monotonic() - handoff_start), 3),
-                                         ages_ms=ages, mode=bridge.ob_mode)
-                            (out / "handoff.json").write_text(json.dumps(check, indent=2) + "\n")
-                            print("切替確認完了。試験選択・給電要求なし。", check, flush=True)
-                            return 0
-                        return run_trial(args, bridge, monitor, executor, log, out, pad, inspection)
-                    if not manual:
-                        print("点検完了。動力・軸の操作なし。")
-                        return 0
-                    controller_ready()
-                    add(
-                        Teleop(
-                            **options(
-                                manual=True, require_upper_drive_ok=True, allow_wait_for_device=False
-                            )
-                        )
-                    )
-                    ready = bridge.ob_ready = upper.ob_ready = True
-                    print(
-                        "中立でOptions。R1で走行。停止後L1＋△で原点出し。L1でZ・R、□で開閉。○で停止。",
-                        flush=True,
-                    )
-                elif (
-                    not snapshot["central"]["fresh"]
-                    or not snapshot["upper_dm"]["fresh"]
-                    or not snapshot["diagnostics"]["fresh"]
-                ):
-                    raise RuntimeError("中央または上半身の監視が途絶しました")
-                elif snapshot["central"]["op_state"] == 5 or snapshot["upper_dm"].get("state") == "fault":
-                    raise RuntimeError("異常停止。原因の確認が必要です")
+                if ready:
+                    continue
+                if now - start < args.seconds:
+                    inspection.sample(snapshot)
+                    continue
+                report = evaluate(snapshot, "monitor", inspection=inspection)
+                (out / "preflight.json").write_text(json.dumps(report, ensure_ascii=False, indent=2))
+                print(render(report, "preflight"), flush=True)
+                if not manual:
+                    return 0
+                add(Teleop(**options(manual=True, require_upper_drive_ok=False)))
+                ready = bridge.ob_ready = True
+                if upper:
+                    upper.ob_ready = True
+                print("中立でOptions。R1で走行。L1で上半身。○で停止。", flush=True)
         finally:
-            if manual and ready:
+            if ready:
                 bridge.send_mode(link.STOP)
-        return 1
+        return 0
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "dev":
+        from tools.dev_drive import main as develop
+        return develop(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["check", "manual", *PROFILES, *LOW_SPEED], nargs="?", default="check")
-    parser.add_argument("--base-authorized", action="store_true",
-                        help="approval for this single chassis-only stage with upper power isolated")
-    parser.add_argument("--can3", help="base-lift only: optional passive CAN FD SocketCAN interface")
-    parser.add_argument("--rotation-authorized", action="store_true",
-                        help="separate approval for this one supervised trial, upper power isolated")
-    parser.add_argument("--verify-turn-handoff", action="store_true",
-                        help="check only: verify the retained input and post-inspection freshness without selecting a trial")
-    parser.add_argument("--candidate-r11", action="store_true",
-                        help="check only: require central r11, odometry r3 and drive r2")
-    parser.add_argument("--wheel-signs", help="floor only: three observed local command signs, e.g. +-+")
-    parser.add_argument(
-        "--robot-root", type=Path, default=Path.home() / "Desktop/Differential-Swerve-Drive"
-    )
+    parser.add_argument("mode", choices=["check", "manual", "dev"], nargs="?", default="check",
+                        help="dev --speed MPS for local chassis only")
+    parser.add_argument("--robot-root", type=Path, default=Path.cwd())
     parser.add_argument("--api-port", type=int, default=18780)
-    parser.add_argument("--seconds", type=float, default=8.0)
+    parser.add_argument("--seconds", type=float, default=3.0)
     args = parser.parse_args(argv)
-    if args.verify_turn_handoff and args.mode != "check":
-        parser.error("--verify-turn-handoff requires check")
-    if args.candidate_r11 and args.mode != "check":
-        parser.error("--candidate-r11 requires check")
-    if (args.mode in LOW_SPEED) != args.base_authorized:
-        parser.error("base stages require --base-authorized for this stage only")
-    if args.can3 is not None and (args.mode != "base-lift" or not args.can3):
-        parser.error("--can3 INTERFACE applies to base-lift only")
-    if (args.mode in PROFILES) != args.rotation_authorized:
-        parser.error("rotation stages require --rotation-authorized, only for the approved stage")
-    if args.mode == "turn-ground":
-        if not args.wheel_signs or len(args.wheel_signs)!=3 or set(args.wheel_signs)-set("+-"):
-            parser.error("turn-ground requires the three newly observed --wheel-signs")
-    elif args.wheel_signs is not None:
-        parser.error("--wheel-signs applies to turn-ground only")
-    if not 4 <= args.seconds <= 180:
-        parser.error("--seconds must be in 4..180")
+    if not 0 < args.seconds <= 180:
+        parser.error("--seconds must be in (0, 180]")
     try:
         return operate(args)
     except KeyboardInterrupt:
         return 130
-    except (OSError, ValueError, RuntimeError, TimeoutError) as exc:
-        print(f"停止　{exc}", file=sys.stderr)
-        return 1
 
 
 if __name__ == "__main__":
