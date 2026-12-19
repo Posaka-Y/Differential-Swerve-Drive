@@ -2,6 +2,23 @@
 
 One bridge owns USB or the SIL pipe. Central retains motion authority, trajectory tracking and the 150 ms input watchdog. The bridge uses the repository's Python modules directly. Keep the matching checkout on `PYTHONPATH` in every terminal.
 
+## 十字テープ往復の標準起動（Jazzy）
+
+mini PC で本リポジトリのルートから実行する。必要なパッケージは rosbag2_py、MCAP、OpenCV、evdev、pyserial と既設の Hokuyo 用 Pixi 環境。実機での走行前にセンサー収録と再読込を確認する。
+
+```bash
+source /opt/ros/jazzy/setup.bash
+export ROS_DOMAIN_ID=105 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+export PYTHONPATH="$PWD:${PYTHONPATH:-}"
+(cd ros2_ws && colcon build --packages-select dsd_msgs dsd_ros2)
+source ros2_ws/install/setup.bash
+ros2 launch dsd_ros2 roundtrip.launch.py
+```
+
+既定はカメラとLiDARのみ。十字を確認して静止比較し、MCAPを閉じて再読込する。出力は `~/Desktop/Differential-Swerve-Drive/.local/firmware/tests/cross-cycle-*/` の `bag/`、`bag_check.json`、`score.json`。別の保存先とドライバ配置を使う場合は `robot_root:=...` を指定する。別プロセスで同じセンサーやUSBを開かない。
+
+実機走行時は[経路・停止手段・校正の確認](../docs/testing/V3_CROSS_CYCLE.md)を済ませてから `ros2 launch dsd_ros2 roundtrip.launch.py execute:=true`。中央USBはROS 2ブリッジだけが所有する。操作は現地の中立Options 1回、案内後に中立でR1を保持。0.8 m前進・静止・自動後退。○またはR1解放で中止。停止時の新しい中央OFFと3輪の出力許可解除を確認してから採点する。LiDAR・カメラは評価用。従来の直接USB入口とは併用しない。
+
 ## OB manual demo
 
 From the repository root run `bash tools/linux/ob_demo.sh sim` for a simulated rehearsal. The default `bash tools/linux/ob_demo.sh` on the mini PC inspects the central and the separate J301 adapter with motor power isolated. A later inspection after the 180-second test failed on 106 cumulative odometry transmit drops. Motor power remains disconnected. No physical motion was tested. See the [operator guide](../docs/software/OB_DEMO_HANDOFF.md) and [rotation trial](../docs/testing/V3_ROTATION_TRIAL.md).

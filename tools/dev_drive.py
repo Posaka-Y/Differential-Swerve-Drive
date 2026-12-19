@@ -106,7 +106,10 @@ class Session:
         self.released = False
 
     def receive(self, now, data):
-        for packet in self.decoder.feed(data):
+        self.receive_packets(now, self.decoder.feed(data))
+
+    def receive_packets(self, now, packets):
+        for packet in packets:
             layout = link.LAYOUT.get(packet.type)
             if packet.flags or not layout or len(packet.payload) != layout.size:
                 continue

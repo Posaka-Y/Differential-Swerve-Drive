@@ -1,5 +1,9 @@
 # Project progress
 
+## 2026-12-20　ROS往復の記録判定を分離
+
+比較配信だけの欠測でSTOPが出るため、Options受理後は制御記録4系統で正常通知を更新する。比較用3系統の欠測区間と最初のホスト停止要求を結果に保存。独立レビュー後にLiDAR欠測中の直接監視99/100 ms境界を追加。開発PCのJazzyでdsd_ros2単独とdsd_msgs併用の両方をビルド。test_roundtrip_ros、test_bridge_sync、test_burst_mcap、tools.test_trace_v3、tools.test_comm_lossの計27件が両構成で合格。DDS、MCAP再読込、模擬入力での往復・中止・復帰を確認。ファームと期限値は変更なし。次はmini PCで両ノードを同時に更新して[静止収録](docs/testing/V3_CROSS_CYCLE.md)を確認する。実機走行は未実施。
+
 ## 2026-12-20　V3通信欠落と停止経路のレビュー
 
 [レビューと再現条件](docs/testing/V3_STOP_REVIEW.md)。通常モードの欠落模擬876件とROS往復判定の単体模擬を実施。比較用配信だけの途絶でもSTOP送信を再現した。開始後の記録品質を分離する案は未適用。次はJazzyでの確認と実機の最初の停止要求の照合。

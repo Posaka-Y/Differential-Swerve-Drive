@@ -1,6 +1,7 @@
 """One host-bin/3 owner. Only the transport changes between USB and SIL."""
 
 import math
+import json
 import os
 import select
 import subprocess
@@ -13,13 +14,15 @@ from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.time import Time
 from sensor_msgs.msg import Imu, JointState
-from std_msgs.msg import ByteMultiArray, Float32MultiArray, UInt8MultiArray, UInt64MultiArray
+from std_msgs.msg import String, ByteMultiArray, Float32MultiArray, UInt8MultiArray, UInt64MultiArray
 from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
 
 from tools.constants.robot_constants import CONSTANTS_HASH, SAFETY_LIMITS
 from tools.dsd.telemetry import Telemetry
 from tools.comm_loss import Watch, STOP, stage
 from tools.link import dsd_link as link
+from tools.trace_v3 import ENABLE, STARTS, CAN, decode as decode_trace
+from .motor_currents import MotorCurrents, MotorSamples
 
 from . import contract_msgs as cm
 from . import frames, qos, rotation, run, transform
@@ -30,8 +33,9 @@ TIMEOUT = SAFETY_LIMITS["teleop_timeout_ms"]
 
 
 class CentralBridge(Node):
-    def __init__(self, **kwargs):
+    def __init__(self, *, roundtrip=False, **kwargs):
         super().__init__("dsd_central_bridge", **kwargs)
+        self.wire_observer = None
         self.decoder, self.sync = link.Decoder(), link.TimeSyncEstimator()
         self.clock_degraded = False
         self.seq = self.req = self.sample = self.epoch = self.boot = 0
@@ -40,6 +44,10 @@ class CentralBridge(Node):
         self.ob_mode = self.declare_parameter("ob_mode", "off").value
         if self.ob_mode not in ("off", "inspect", "manual", "rotation", "low_speed"):
             raise ValueError("invalid OB bridge mode")
+        # This subclass has its own local pad. Never subscribe to replayable
+        # command topics or open a second CDC owner in a measurement run.
+        if roundtrip:
+            self.ob_mode = "roundtrip"
         self.rotation_status = None
         self.trial_observer = None
         self.ob_ready = False
@@ -49,6 +57,9 @@ class CentralBridge(Node):
         self.next_diag = 0
         self.power = {}
         self.wheels, self.last_drive, self.upper = [0.0] * 3, None, None
+        self.motors = MotorSamples()
+        self.burst_pub = self.create_publisher(String, "/state/current_burst", 100)
+        self.motor_pub = self.create_publisher(MotorCurrents, "/state/motor_currents", qos.QOS_STATE)
         self.odom = self.create_publisher(Odometry, "/odom", qos.QOS_STATE)
         self.imu = self.create_publisher(Imu, "/imu/data_raw", qos.QOS_STATE)
         self.joints = self.create_publisher(JointState, "/joint_states", qos.QOS_STATE)
@@ -100,7 +111,7 @@ class CentralBridge(Node):
             )
         else:
             raise ValueError("expected pipe or non-stepped serial")
-        host_id = link.DEV_HOST if self.ob_mode == "manual" and transport == "serial" else 0
+        host_id = link.DEV_HOST if self.ob_mode in ("manual", "roundtrip") and transport == "serial" else 0
         self.send(link.HELLO, link.LAYOUT[link.HELLO].pack(0, host_id, CONSTANTS_HASH, 0, 0))
         self.synchronize()
         if not self.stepped:
@@ -120,6 +131,12 @@ class CentralBridge(Node):
             super().destroy_node()
 
     def send(self, kind, data):
+        if self.ob_mode == "roundtrip":
+            if kind == link.MODE_REQ:
+                if data[0] != link.STOP:
+                    raise ValueError("round trip: STOP only")
+            elif kind not in (link.HELLO, link.TIME_SYNC, link.POLARITY_SET, link.TELEOP_INPUT, ENABLE, STARTS):
+                raise ValueError("unexpected round trip command")
         waiting = self.ob_mode in ("manual", "rotation", "low_speed") and not self.ob_ready
         if (self.ob_mode == "inspect" or waiting) and kind not in (link.HELLO, link.TIME_SYNC):
             return
@@ -141,7 +158,11 @@ class CentralBridge(Node):
             or (kind == link.MODE_REQ and data[0] == link.STOP)
         ):
             self.seq = (self.seq + 1) & 65535
-            self.writer.write(link.encode(kind, self.seq, data))
+            raw = link.encode(kind, self.seq, data)
+            stamp = time.monotonic_ns()
+            n = self.writer.write(raw)
+            if self.wire_observer:
+                self.wire_observer("tx", stamp, raw[:n])
 
     def send_mode(self, action):
         self.req += 1
@@ -244,6 +265,9 @@ class CentralBridge(Node):
         rx_ns = time.monotonic_ns()
         if not data:
             raise EOFError("Central disconnected")
+        observe = getattr(self, "wire_observer", None)
+        if observe:
+            observe("rx", rx_ns, data)
         return rx_ns, self.decoder.feed(data)
 
     def read_frames(self):
@@ -254,6 +278,14 @@ class CentralBridge(Node):
     def _publish_batch(self, rx_ns, packets):
         barrier = False
         for p in packets:
+            if p.type == CAN and self.valid:
+                row = decode_trace(p)
+                if row and row["kind"] == "motor":
+                    self.motors.add(row)
+                elif row and row["kind"]=="current_burst":
+                    row.update(boot=self.boot, epoch=self.epoch)
+                    self.burst_pub.publish(String(data=json.dumps(row,separators=(",",":"))))
+                continue
             if p.type == link.TIME_SYNC and len(p.payload) == link.SYNC_RESP.size:
                 if not self.stepped or not self.sync.samples:
                     # Decoding, publishing earlier packets, and the clock fit
@@ -264,10 +296,14 @@ class CentralBridge(Node):
             elif p.type in link.LAYOUT and len(p.payload) == link.LAYOUT[p.type].size:
                 values = link.LAYOUT[p.type].unpack(p.payload)
                 if p.type == link.HELLO:
+                    if self.boot != values[3]:
+                        self.motors = MotorSamples()
                     role, self.build_id, self.hash, self.boot, self.epoch = values
                     self.valid = role == 1 and self.hash == CONSTANTS_HASH and bool(self.boot)
                     if not self.valid:
                         self.get_logger().error("Central identity/constants mismatch")
+                elif p.type == link.POLARITY_ACK:
+                    continue  # boot, not a timestamp; handled by the DEV session
                 elif self.valid and self.sync.samples:
                     self.publish_frame(p.type, *values)
         return barrier
@@ -377,6 +413,8 @@ class CentralBridge(Node):
             )
             m.header.stamp = stamp
             self.joints.publish(m)
+            if any(self.motors.units):
+                self.motor_pub.publish(self.motors.message(us, stamp))
             currents = [
                 (abs(v[6 + 2 * i]) + abs(v[7 + 2 * i])) * 1e-3 for i in range(3)
             ]

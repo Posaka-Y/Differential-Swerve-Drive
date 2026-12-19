@@ -10,6 +10,7 @@ find_package(rosidl_default_generators REQUIRED)
 rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/CentralState.msg"
   "msg/DriveState.msg"
+  "msg/MotorCurrents.msg"
   "msg/UpperState.msg"
   "msg/PowerState.msg"
   "msg/ModeRequest.msg"
