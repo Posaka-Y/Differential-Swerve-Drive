@@ -102,4 +102,13 @@ def analyze(folder):
 
 
 if __name__=='__main__':
-    sys.exit(0 if analyze(Path(sys.argv[1])) else 1)
+    folder = Path(sys.argv[1])
+    ok = analyze(folder)
+    # Postflight only. Keep the existing machine-readable stdout and decoder status.
+    if (folder / "result.json").is_file():
+        try:
+            from tools.trial_diagnostics.report import analyze as diagnose, summarize
+            print(summarize(diagnose(folder)), file=sys.stderr)
+        except Exception as exc:  # noqa: BLE001 - optional report must not change decode status
+            print(f"診断レポート未生成  {exc}", file=sys.stderr)
+    sys.exit(0 if ok else 1)
