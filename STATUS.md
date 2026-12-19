@@ -5,7 +5,7 @@
 | 分野 | 現状と次の作業 |
 |---|---|
 | V3 試験計画 | 12/20 [距離・rpm・ランプ・USBの比較](docs/testing/V3_PROFILE_TRIALS.md)。基本1.5 m、追加2 m。現行の実行可能条件は0.8 m・30 rpm。 |
-| V3 ROS往復 | 12/20 [比較用配信の欠測と停止判定](docs/testing/V3_CROSS_CYCLE.md)を分離。mini PCへ反映。中央DEV7・駆動DEV4で0.8 m往復完走、OFF確認。実走中の比較配信欠測なし。12/20 寄せ50 mm/s・2.5/sはホスト比較済み、未配備。次は停止時速度と惰行の実測。 |
+| V3 ROS往復 | 12/20 [比較用配信の欠測と停止判定](docs/testing/V3_CROSS_CYCLE.md)を分離。mini PCへ反映。中央DEV7・駆動DEV4で0.8 m往復完走、OFF確認。実走中の比較配信欠測なし。12/20 寄せ50 mm/s・2.5/sをmini PCへ反映し、30 rpm 2走・15 rpm 1走で帰着LiDAR 3 mm以内、打切りなし。次の実走でCOASTを0.19秒に変えて確認。 |
 | V3 無励磁点検 | 2026-12-20 中央DEV4 `0e36a1e7`、駆動DEV2、測位DEV1。ID1反転で実機校正成功。30 rpmで直進、後退は途中終了。動力指令OFF。 [記録](firmware/PROGRESS.md) |
 | 実機ログ要約 | [runlog](docs/software/RUN_LOG_FORMAT.md) で旧JSONLをオフライン集計。12/18の照合済み。V3はMCAP実録待ち。 |
 | アーキテクチャ刷新・ROS 2ハイブリッド | 2026-12-19、**WP0〜WP6（正本4 STM32ターゲット ARMビルド＋ROS 2ハイブリッド層＋旧ファーム隔離＋肥大MD分割）までオフライン全完了**（`b338f86`→`53e1ec5`→`6de2e5c`→`6e5bb6f`→`9d027f8`、[境界契約書 v3](docs/communication/CENTRAL_HOST_BOUNDARY_V3.md)、[正本ファーム](firmware/canonical/README.md)、[ROS 2層](ros2_ws/README.md)）。全34検証合格（定数・通信8/8、CTest 14/14、Jazzy ROS 2実結合8/8、STM32 ARM 4/4ゼロヒープ）。Stage 1（10 ms遅延・8の字2 m/s）417.8→**7.7 mm RMS**、実ROS 2 DDS結合**4.7 mm RMS（停止込み10.8 mm）**、Stage 2（12/18実ログ）誤検知0/14・`h2r` 306.6 ms前検知・縮退差3.24 mm、CAN1占有率**5.85%**。その後mini PCでのcolconビルドと中央V3のUSB接続を確認。実走は未実施。 |

@@ -1,5 +1,9 @@
 # Project progress
 
+## 2026-12-20　新しい寄せをmini PCへ反映し、3走で合格
+
+f0d85fdをmini PCの共通 `tape_cycle.py` と15・30・45・60 rpmの複製へ反映（戻し方は `ros2-checkout-AvI8mJbJ/before-f0d85fd/README.txt`）。0.8 m往復の30 rpm 2走・15 rpm 1走は全行程で打切り・寄せの固着なし。帰着LiDARは前後−1.0、−0.6、−2.9 mm、折返し測位+3.1、+4.0、+4.7 mm。惰行は6回の平均0.194秒でCOAST 0.15秒より長い。次の実走時に0.19秒へ変えて確認する。[記録](docs/testing/V3_CROSS_CYCLE.md#approach-result)
+
 ## 2026-12-20　60 rpm実測を追加
 
 065121の実測で外挿を置換。[8走の比較](docs/testing/V3_CROSS_CYCLE.md)で打切りは旧211、新0（各1296条件）。最長惰行の負荷試験と通常条件でCOAST 0.20秒の優劣が逆転したため693731bの制御を維持。新式の実機検証は未実施。
