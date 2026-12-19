@@ -145,7 +145,7 @@ def together(name, runs, xs):
     commands = np.stack([np.pad(v, (0, length - len(v))) for v in columns], axis=1)
     job.update(lanes=lanes, duration_s=duration, windows=union.tolist())
     (root / "batch.json").write_text(json.dumps(job))
-    schedule.update(commands=commands, drive=drive)
+    schedule = {**schedule, "commands": commands, "drive": drive}
     np.savez(root / "schedule.npz", **schedule)
     lab.launch(root.resolve())
     data = fit6.read(root / "batch.npz")
@@ -173,21 +173,36 @@ def validate():
     params = json.loads((MODEL / "params.json").read_text())
     best = params["parameters"]["adhesion_raw"]
     assert params == candidate(best)
+    if (ROOT / "validation").exists():
+        raise FileExistsError("validation has already started")
     paths = together("validation", TRAIN + TEST, [0, best])
     scores = {}
     for run, pair in paths.items():
         for leg in ("out", "back"):
             real = features(ROOT / run / "run.npz", leg)
-            row = {"training": run in TRAIN and leg == "out"}
+            row = {
+                "training": run in TRAIN and leg == "out",
+                "wheel_windows": len(real["wheel_flow_rpm"]),
+                "missing": [k for k in fit6.KEYS if not np.isfinite(real[k]).all()],
+            }
             for tag, p in zip(("v1", "v2"), pair):
                 sim = features(p, leg)
                 d = errors(real, sim)
                 row[tag] = {
-                    "errors": d,
-                    "loss": loss(real, sim),
-                    "rejected": [k for k, v in d.items() if v > score.PHASE_LIMITS[k]],
+                    "errors": {k: v if np.isfinite(v) else None for k, v in d.items()},
+                    "loss": loss(real, sim)
+                    if np.isfinite(list(d.values())).all()
+                    else None,
+                    "rejected": [
+                        k
+                        for k, v in d.items()
+                        if not np.isfinite(v) or v > score.PHASE_LIMITS[k]
+                    ],
                     "values": {
-                        k: [float(real[k]), float(sim[k])]
+                        k: [
+                            float(real[k]),
+                            float(sim[k]) if np.isfinite(sim[k]) else None,
+                        ]
                         for k in d
                         if np.ndim(sim[k]) == 0
                     },
