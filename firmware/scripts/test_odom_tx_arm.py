@@ -10,6 +10,7 @@ from collections import deque
 from test_v3_can_arm import Board, CAN, DWT, RAM, ROOT
 
 OLD = ROOT / "releases/odom-v3-can-100hz-20261219-r3/artifacts/odom_v3_can_f405.bin"
+R4 = ROOT / "releases/odom-v3-can-100hz-20261219-r4/artifacts/odom_v3_can_f405.bin"
 CURRENT = ROOT / "build/canonical-can/odom_v3_can_f405.bin"
 OK, ALST, TERR = 3, 5, 9  # RQCP0 plus exactly one completion bit
 
@@ -59,21 +60,24 @@ class Sender(Board):
         return [struct.unpack("<H6B", d) for i, d in self.tx if i == 0x375]
 
 
-def scenario(image):
+def scenario(image, persistent=False):
     # Each poll advances DWT by 35 us. First faults are observed at 105 and 385 us.
-    s = Sender(image, [[(105, ALST)]] * 5 + [[(385, ALST)]] * 106)
+    # The first five retry successfully. For the other 106, compare
+    # assumed success on retry with continued failure of every attempt.
+    burst = [(385, ALST)] + ([(35, ALST)] * 3 if persistent else [])
+    s = Sender(image, [[(105, ALST)]] * 5 + [burst] * 106)
     s.run(16000)
     assert not s.script and len(s.attempts) >= 180
     assert all(group[0][1] == attempt[1] for group in s.attempts for attempt in group)
-    assert not s.faults()
+    assert bool(s.faults()) == (image != OLD.read_bytes() and bool(s.counters()[3]))
     return s.counters()
 
 
 def boundaries(image):
-    # Resolve the 350/440 us cutoffs and the 600 us abort to 1 us. DWT is
+    # Resolve the 350 us cutoffs and the 600 us abort to 1 us. DWT is
     # synthetic, so these are firmware branch tests, not measured CAN latency.
     for delay, status, retries in [(349, TERR, 1), (350, TERR, 0),
-                                   (439, ALST, 1), (440, ALST, 0)]:
+                                   (349, ALST, 1), (350, ALST, 0)]:
         s = Sender(image, [[(delay, status)]], step_us=1)
         s.run(8000)
         group = s.attempts[0]
@@ -84,15 +88,13 @@ def boundaries(image):
         s.run(8000)
         assert s.counters() == (int(status == ALST), int(status == TERR), retries, 1-retries)
         assert s.faults() == ([] if retries else [(delay, 1, 0x70, status, 0, 0, 0)] * 2)
-    # Retrying never restarts the budget and a TERR at either attempt
-    # prevents using the additional arbitration retry.
+    # A second failure consumes the slot, even before the deadline.
     for burst, expected, detail in (
-        ([(105, ALST)] * 2, (2, 0, 2, 0), 0),
-        ([(105, ALST)] * 3, (3, 0, 2, 1), 0x68),
+        ([(105, ALST)] * 2, (2, 0, 1, 1), 0x64),
         ([(105, TERR), (105, ALST)], (1, 1, 1, 1), 0x64),
         ([(105, ALST), (105, TERR)], (1, 1, 1, 1), 0x64),
-        ([(280, ALST), (175, ALST)], (2, 0, 1, 1), 0x74),
-        ([(385, ALST), (350, OK)], (1, 0, 1, 1), 0x34),
+        ([(280, ALST), (175, ALST)], (2, 0, 1, 1), 0x64),
+        ([(315, ALST), (420, OK)], (1, 0, 1, 1), 0x34),
     ):
         s = Sender(image, [burst])
         s.run(9000)
@@ -136,13 +138,13 @@ def fault_retention(image):
 def main():
     old = OLD.read_bytes()
     assert hashlib.sha256(old).hexdigest() == "a296b69fd494c20521a61578b1cb5387a0a47f85b7dcefaf3de244ebe102cc1e"
-    baseline = scenario(old)
-    print("r3  ALST, TERR, retries, final drops", baseline, flush=True)
-    assert baseline == (111, 0, 5, 106)
     image = CURRENT.read_bytes()
-    current = scenario(image)
-    print("new ALST, TERR, retries, final drops", current, flush=True)
-    assert current == (111, 0, 111, 0)
+    for name, binary in (("r3", old), ("r4", R4.read_bytes()), ("source", image)):
+        isolated = scenario(binary)
+        continued = scenario(binary, persistent=True)
+        print(name, "assumed next success", isolated, "continued failures", continued, flush=True)
+        assert isolated == ((111, 0, 111, 0) if name == "r4" else (111, 0, 5, 106))
+        assert continued[3] == 106
     boundaries(image)
     fault_retention(image)
     print("F405 bounded retries, abort, bus state, first loss and saturation OK")

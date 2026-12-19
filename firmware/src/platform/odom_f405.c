@@ -69,13 +69,13 @@ int odom_hw_rx(uint16_t *id,uint8_t d[8]){
  * replay a previous slot, an identity announcement or a loader request. */
 enum {
     RQCP0=1U, TXOK0=2U, ALST0=4U, TERR0=8U, ABRQ0=1U<<7, TME0=1U<<26,
-    ERROR_RETRY_US=350, ARBITRATION_RETRY_US=440, CANCEL_AT_US=600
+    RETRY_US=350, CANCEL_AT_US=600
 };
 static struct {
     uint64_t started;
     uint32_t request;
     uint8_t sequence, retries;
-    bool sample, saw_error, cancelling;
+    bool sample, cancelling;
 } tx;
 static uint8_t sample_sequence;
 static can1_tx_fault_t first_drop;
@@ -123,12 +123,8 @@ static void complete_tx(uint64_t now, bool may_retry)
         ++odom_diag[8];
         if (tx.sample) {
             if (status&ALST0) count_tx(ODOM_TX_ALST);
-            if (status&TERR0) {
-                count_tx(ODOM_TX_TERR);
-                tx.saw_error=true;
-            }
-            // Only pure arbitration losses get a second chance. Reserve at
-            // least 160 us before cancellation, always from the FIRST TXRQ.
+            if (status&TERR0) count_tx(ODOM_TX_TERR);
+            // One retry within the original slot, measured from the first TXRQ.
             uint32_t esr=R(CAN+0x18);
             uint8_t reason;
             if (tx.cancelling) reason=CAN1_TX_ABORT;
@@ -136,8 +132,8 @@ static void complete_tx(uint64_t now, bool may_retry)
             else if (esr&7) reason=CAN1_TX_BUS_STATE;
             else if (!(status&TME0)) reason=CAN1_TX_BUSY;
             else if (!(status&(ALST0|TERR0))) reason=CAN1_TX_NO_RESULT;
-            else if (tx.retries>=(tx.saw_error ? 1 : 2)) reason=CAN1_TX_RETRY_LIMIT;
-            else if (age>=(tx.saw_error ? ERROR_RETRY_US : ARBITRATION_RETRY_US)) reason=CAN1_TX_LATE;
+            else if (tx.retries) reason=CAN1_TX_RETRY_LIMIT;
+            else if (age>=RETRY_US) reason=CAN1_TX_LATE;
             else {
                 /* Mailbox 0 is still ours. DLC and both data words are unchanged. */
                 count_tx(ODOM_TX_RETRY);
@@ -174,7 +170,7 @@ int odom_hw_tx(uint16_t id,const uint8_t d[8]){
     tx.sample=sample;
     tx.sequence=sample_sequence;
     tx.retries=0;
-    tx.saw_error=tx.cancelling=false;
+    tx.cancelling=false;
 #else
     uint32_t tsr=R(CAN+8);
     if(tsr&1){
