@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v3-can-relay-20261219-r5",
+  "role": "central",
+  "firmware_version": "3.0.0-ob.can.5",
+  "hardware_profile": "central-v2-stm32g474re",
+  "purpose": "commissioning",
+  "state": "offline candidate only; NOT flashed",
+  "source_commit": "5dbfd84979d34aa785992fe0e18f2197b18b4d5d",
+  "created_utc": "2026-12-19T07:58:51.623709+00:00",
+  "build_recipe": "firmware/canonical/build_central_usb.sh <deps> --can-relay",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "constants_hash": "cc9ba9fa",
+  "build_id": "91bd41896a7e7729a8172850096c6fffb34b32d73a0d8e455dab94dd011d017d",
+  "normalized_sha256": "10e2aec00250b7a64135d3516752c2eeec417cfc876d0bc52b7e2303299d77f4",
+  "embedded_build_tag": "10e2aec0",
+  "artifacts": {
+    "artifacts/central_v3_g474.bin": {
+      "sha256": "91bd41896a7e7729a8172850096c6fffb34b32d73a0d8e455dab94dd011d017d",
+      "bytes": 40532
+    }
+  },
+  "validation": {
+    "hardware_write": false,
+    "motor_power": false,
+    "motion_test": false,
+    "rebuilt_identical": true,
+    "offline": "Host CTest, ARM emulation, CAN integration including odometry config8 r2 to r3 and back. Unpowered hardware inspection pending."
+  },
+  "expected_peer_tags": {
+    "drive": "3742ebea",
+    "odometry": "2106c41a"
+  }
+}
