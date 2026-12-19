@@ -2,6 +2,8 @@
 
 2026-12-19。**直近の無励磁点検は測位送信破棄の累計106件で終了1。動力24 Vを切断したまま運転保留。** 前回の180秒点検後に発生した。CAN1負荷・全CAN欠落・独立IMU有効性も未確認。 [配備版](V3_CAN_UPDATE.md)・[実測](../../firmware/PROGRESS.md)
 
+[中央r8・測位r4](V3_CAN_UPDATE.md#r8-offline)は開発PCの模擬試験まで完了。実機への反映、再点検、給電と回転の実測は未実施。mini PCは停止中。
+
 ## まず試す
 
 mini PCでは `~/Desktop/dsd-sync-20261216`、開発PCではリポジトリ直下から実行する。
@@ -17,6 +19,7 @@ bash tools/linux/ob_demo.sh sim
 | コマンド | 動作 |
 |---|---|
 | `bash tools/linux/ob_demo.sh check` | mini PCの無励磁点検。引数なしでも同じ。動力24 Vを物理切断し、他の指令元とブリッジを停止して使用する。 |
+| `bash tools/linux/ob_demo.sh check --candidate-r8 --verify-turn-handoff` | 中央r8・測位r4への移行後の無励磁点検。切替直前の入力と状態を再確認する。試験選択とARMは送らない。 |
 | `bash tools/linux/ob_demo.sh manual` | 現地の安全条件と別途の運転許可が揃ってから使う。点検にFAILがあれば操作ノードは起動しない。合格後も中立からの新しいOptions押下まで開始しない。 |
 
 - 起動スクリプトがJazzyとワークスペースを読み込み、照合済みSDK、初回導入記録、中央の固定ポート、DualSenseを確認する。中央と上半身のUSB所有者は各1つ。走行・上半身の単体ランナーを併用しない。手動専用でプランナー、外部Twist、カメラ、LiDARは起動しない。

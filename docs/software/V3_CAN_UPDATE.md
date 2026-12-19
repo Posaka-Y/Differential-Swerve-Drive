@@ -10,7 +10,25 @@
 
 `embedded_build_tag` はタグ欄をゼロにして求めたSHA-256の先頭8桁。書込みファイルの完全なハッシュは各manifestの `artifacts` と `SHA256SUMS` にある。実機版は[台帳](../../firmware/releases/CURRENT.json)とGit外の個体別記録を併用する。
 
-## mini PCで今できる確認
+<a id="r8-offline"></a>
+## 未配備の候補　中央r8・測位r4
+
+2026-12-19。リリースのソースは `700481f`、配布物は `f8c928e`。現物は上表のまま。駆動3枚の再生成結果は配備BINと一致する。上半身・LED・原点・ローダーの変更はない。
+
+| 対象 | タグ | BIN長 | BIN全体のSHA-256 |
+|---|---|---:|---|
+| [中央G474 中継r8](../../firmware/releases/central-v3-can-relay-20261219-r8/manifest.json) | `add36648` | 45,536 B | `3f2cfdda8bd026ac217b10c478ceddd91690079a7e52679b0eb78ecb25180d43` |
+| [測位F405 config8 r4](../../firmware/releases/odom-v3-can-100hz-20261219-r4/manifest.json) | `673182e2` | 15,524 B | `5c2b8e5f89b408802e4b707574688a4f1ecd48b12943103161a4d1c0fb95ddfb` |
+
+候補は[送信失敗の処理と初回診断](../communication/CENTRAL_HOST_BOUNDARY_V3.md)を変更した。実機で仲裁負けが集中した理由や駆動24 V切断との因果は未確定。ログは保全済み。測位のCAN配線とロジック給電を現地確認し、動力を物理切断したまま、書込み対象と再起動の許可を確認してから移行する。点検FAIL中に運転や異常解除へ進まない。
+
+1. mini PCの作業版を同期し、下記のファイル・個体記録の照合を行う。配備版のタグと起動状態を別に読む。異常の記録を保存する。
+2. 移行する場合は中央r7を使ってID 4だけを先に切り替える。専用の `install-100hz-r4` は送信元r7、現在の測位r3、更新先r4の組合せに固定。下記の個別引数とr4のBIN全体のSHA-256が必要。r7のまま測位r4を `identify` で確認できるが、通常運転の版はまだ一致しない。
+3. 測位の配信確認後に中央r8をUSB DFUの既存手順で照合・退避・更新し、全域読戻し、USBの再認識、タグと起動番号を確認する。r8では `identify --via-r8` で駆動3局と測位を個別照合。駆動の更新はしない。
+4. 整備接続を閉じ、`bash tools/linux/ob_demo.sh check --candidate-r8 --verify-turn-handoff --seconds 180` で無励磁確認する。候補指定は点検専用。通常の点検と運転の既定は中央r7・測位r3。台帳、運転対象の版、試験記録は現物の照合後に更新する。
+5. 復旧を別途行う場合、測位r4からr3への `restore-100hz-r3` にも現在版と戻し先の完全なハッシュの指定が必要。中央がr8のときだけ `--via-r8` を指定。通常運転には中央もr7との組合せに戻す。失敗時の自動再試行・自動復旧は行わない。
+
+## mini PCの再開後に行うファイル確認
 
 次はファイルだけを読む。ポートもCANも開かない。
 
@@ -20,9 +38,9 @@ ROBOT="$HOME/Desktop/Differential-Swerve-Drive"
 python3 -m tools.firmware_v3 verify --robot-root "$ROBOT"
 ```
 
-このオフライン照合は中央r4・r7、下位配備版2種、復旧用5種、初回導入記録4台分に実行済み。個体記録はGit外で保持する。次の識別手順で実機からの応答を別途確認した。
+中央r4・r7、下位配備版2種、復旧用5種、初回導入記録4台分はmini PCで照合済み。個体記録はGit外で保持する。候補の中央r8・測位r4を加えた11版の照合は開発PCで実施。mini PCは停止中で、候補の同期と個体別照合は未実施。
 
-## 将来の再配備時の手順（今回の更新は完了）
+## 配備済みの中央r7・測位r3に対する手順
 
 1. モーター用24 Vの物理切断、コイル解放、停止回路、基板ロジックへの給電と対象個体を現地で確認する。走行・上半身ランナー、ROS 2ブリッジなど他のUSB所有者を止める。電池状態は別計測する。中央V3の電圧監視は未実装。
 2. 中央は既に中継r7のため再書込みは不要。再配備時のみ [USB DFU](../../firmware/canonical/flash_central_dfu.sh) で、manifestのBIN全体のハッシュ `4d89f8b1…` と照合する。旧中継版 `11940922` は測位dev14の欠落により使用を終了した。
@@ -66,5 +84,10 @@ python3 firmware/scripts/package_v3_can.py
 python3 -m unittest tools.firmware_v3.test_update
 python3 firmware/scripts/test_central_rx_arm.py
 python3 firmware/scripts/test_v3_can_arm.py
+python3 firmware/scripts/test_odom_tx_arm.py
 python3 firmware/scripts/test_v3_can_integration.py
+python3 firmware/scripts/test_odom_upgrade_arm.py
+python3 firmware/scripts/test_rotation_arm.py
 ```
+
+現在のソースで生成する組合せは中央r8・測位r4。`test_odom_upgrade_arm.py` はr8経由の測位r4→r3を調べる。旧r7を同じツールチェーンで再現したディレクトリ（BINとsymbols）を `--r7-build` に指定すれば、配備BINとの完全一致を確認した上でr7経由のr3→r4も先に試験する。5枚のARM模擬からROS 2点検まで通すには[機器なしの再検証](../testing/V3_ROTATION_TRIAL.md)も参照する。

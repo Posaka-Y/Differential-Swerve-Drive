@@ -2,6 +2,8 @@
 
 ## 2026-12-19　OBデモの現行入口
 
+mini PCはログ照合後にSSHからOS停止を要求し、受理と切断を確認。停止時の作業版は `bbc9702`。開発PCで用意した[未配備の中央r8・測位r4](V3_CAN_UPDATE.md#r8-offline)はまだ同期していない。再開時は同じ作業ブランチ `claude/sync-20261216` の変更を確認し、Git外の個体データとログを保持して同期する。確認はファイル照合から始める。
+
 `~/Desktop/dsd-sync-20261216` から `bash tools/linux/ob_demo.sh sim` で機器なしのリハーサル。中央 `d5086c95` boot 16、測位 `2106c41a` boot 132。無励磁再点検で測位の送信破棄累計106件が残り、終了1。動力切断を維持。給電・回転は保留。[経緯](../../firmware/PROGRESS.md)・[旋回試験](../testing/V3_ROTATION_TRIAL.md)
 
 ## 2026-12-19　OB会用のV3中継とCANアプリ（r2時点）

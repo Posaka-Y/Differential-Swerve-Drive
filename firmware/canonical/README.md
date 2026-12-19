@@ -11,12 +11,14 @@
 
 ## 導入済みCANローダー用（2026-12-19）
 
+現在のビルドは[未配備の中央r8と測位r4](../../docs/software/V3_CAN_UPDATE.md#r8-offline)を生成する。実機の中央r7と測位r3は[台帳](../releases/CURRENT.json)で区別する。駆動アプリは同一。
+
 駆動・測位の配備候補は `bash firmware/canonical/build_all_arm.sh --can-apps`、中央V3中継版は `bash firmware/canonical/build_central_usb.sh "$DEPS" --can-relay`。後者は前者もビルドし、両タグを固定する。出力先はそれぞれ `firmware/build/canonical-can/` と `firmware/build/canonical-relay/`。[配布物・検証・手順](../../docs/software/V3_CAN_UPDATE.md)を参照。通常の駆動・測位の先頭配置BINは既存ローダーを上書きするため使用しない。
 
 ## オフライン検証・ビルド
 
 ```bash
-# 1. ホスト全単体テスト＋SIL（CTest 14本）
+# 1. ホスト全単体テスト＋SIL
 cmake -S central_firmware -B central_firmware/build/host
 cmake --build central_firmware/build/host -j4
 ctest --test-dir central_firmware/build/host --output-on-failure

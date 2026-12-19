@@ -2,6 +2,8 @@
 
 2026-12-19。**台上給電確認は操作待ちの案内前に停止。中央の再起動後も測位送信破棄累計106件で点検FAIL。** 接触器投入、操舵、車輪の回転は未実施。[実機記録](../../firmware/PROGRESS.md)
 
+開発PCで[未配備の候補](../software/V3_CAN_UPDATE.md#r8-offline)を5枚の仮想基板で検証した。模擬入力、実機の確認結果、運転の許可を区別する。
+
 ## 試験前の確認
 
 3輪とも治具原点は放射状で取付・原点変更なしと現地確認済み。車体のその場旋回には全輪を同心円の接線方向にそろえる。台上の実極性は未確認。通常のOB手動モード、旧V2の符号キャッシュ、校正Flashの書換えは使わない。
@@ -13,6 +15,8 @@
 ## 無励磁の切替確認
 
 `bash tools/linux/ob_demo.sh check --verify-turn-handoff` は通常の無励磁点検を行い、合格時のみ試験入力への切替直前の中立と状態鮮度まで確認する。試験選択もARMも送らない。DualSenseはJ301の初期化後に1度開き、点検中も20 msごとにイベントを読む。中立の微動でも起動中に入力が滞留することがある。SYN_DROPPED、切断、操作、期限超過は中止。点検FAILなら切替確認は未完了となる。
+
+切替直前にも残りの入力イベントを読む。中立点検中に押して離したOptions、禁止方向への一時的な入力、右スティック保持中の中立復帰は、同じ読取り周期内で元の位置に戻っていても中止する。
 
 ## 試験段階
 
@@ -37,4 +41,13 @@ cmake -S central_firmware -B central_firmware/build/host
 cmake --build central_firmware/build/host -j4
 ctest --test-dir central_firmware/build/host --output-on-failure
 python3 -m unittest tools.test_rotation_trial -v
+```
+
+[ARMビルド](../software/V3_CAN_UPDATE.md)の後、Unicorn 2で `python3 firmware/scripts/test_rotation_arm.py` を実行する。中央のmainと受信割込み、測位のSPIとタイマー、駆動3局のAMT22とC620の入出力を仮想接続し、Pythonの試験ランナーから給電確認・台上・床上の順で実行する。送信破棄・SPIの新着なし・モーター返信欠落・非常停止・入力断も検証する。仮の取付方向は実機に転用しない。
+
+Jazzyの環境でUnicorn 2とevdevも使用できる場合、次の試験で同じARM版の静止通信を実時間で再生する。ローカルのソケット、Z下限ONの模擬上半身と模擬パッドを使い、実物のデバイスは開かない。時刻同期の応答は再生時計で生成する。パッド検出に155 msかけ、実際の監視APIと点検処理を通して、二重探索なし、HELLOとTIME_SYNC以外の送信なしを確認する。既定は4秒、長時間試験は180秒。
+
+```bash
+PYTHONPATH="$PWD:$PWD/ros2_ws/src/dsd_ros2:${PYTHONPATH:-}" \
+  python3 firmware/scripts/test_rotation_handoff_ros.py --seconds 180
 ```
