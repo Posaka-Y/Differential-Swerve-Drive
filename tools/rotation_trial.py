@@ -54,7 +54,7 @@ class Operator:
         return (flags | (0 if left else link.NEUTRAL), .25 if left else 0.0), action
 
 
-def buttons(pad, *, inspecting=False, left_held=False):
+def buttons(pad, *, inspecting=False, left_held=False, low_speed=False, manual_axes=False):
     from evdev import ecodes as e
 
     cancel = False
@@ -96,6 +96,18 @@ def buttons(pad, *, inspecting=False, left_held=False):
         return tuple(1.0 - 2.0 * (value - data.min) / (data.max - data.min)
                      for value in (data.value, min(low, data.value), max(high, data.value)))
 
+    if low_speed:
+        def stick(key):
+            x, high, low = axis(key)
+            if abs(x) <= .1:
+                if not manual_axes and (high > .1 or low < -.1):
+                    raise RuntimeError("中立確認中のスティック変化")
+                return 0.
+            return x
+        cancel |= any(abs(x) > .1 for key in (e.ABS_X, e.ABS_RY, e.ABS_HAT0X, e.ABS_HAT0Y)
+                      for x in axis(key))
+        return dict(options=e.BTN_START in keys, r1=e.BTN_TR in keys, cancel=cancel,
+                    forward=stick(e.ABS_Y), yaw=stick(e.ABS_RX))
     if any(abs(x) > .1 for key in (e.ABS_X, e.ABS_Y, e.ABS_RY, e.ABS_HAT0X, e.ABS_HAT0Y)
            for x in axis(key)):
         cancel = True
@@ -140,7 +152,7 @@ def readings(snap, inspection):
     return data, peers
 
 
-def stop_and_verify(bridge, executor, monitor, log):
+def stop_and_verify(bridge, executor, monitor, log, *, observe=None):
     """Finish on a later, fresh OFF observation, including on cancellation."""
     try:
         bridge.send_mode(link.STOP)
@@ -152,6 +164,8 @@ def stop_and_verify(bridge, executor, monitor, log):
     end = time.monotonic() + 3
     while time.monotonic() < end:
         executor.spin_once(timeout_sec=.005)
+        if observe is not None:
+            observe()
         snap = monitor.store.snapshot()
         state, drive, diag = snap["central"], snap["drive"], snap["diagnostics"]
         if not (state["fresh"] and drive["fresh"] and diag["fresh"] and diag["age_ms"] < 150):
