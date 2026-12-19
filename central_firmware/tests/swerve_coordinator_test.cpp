@@ -167,6 +167,54 @@ void test_axis_crossing_and_low_speed()
                 "stationary wheel can reverse without turning 180 degrees");
 }
 
+void test_bounded_reversal()
+{
+    using dsd::central::ReversalPolicy;
+    auto config = test_config();
+    ModuleFeedback f[kDriveModuleCount];
+    clear_feedback(f);
+    f[2] = {-46.2f, 35.0f, true};
+    CoordinatorState state{};
+    state.initialized[2] = true;
+    state.last_steer_unwrapped_deg[2] = -19.0f;
+    CoordinatorOutput out{};
+    // U3 residual ~1 rpm at 114.3 degrees, with nonzero yaw.
+    const float a = 114.3f * 3.14159265f / 180;
+    const auto &m = config.modules[2];
+    const Twist2d cmd{.0034f * cosf(a) + .09f * m.y_m,
+                      .0034f * sinf(a) - .09f * m.x_m, .09f};
+    auto legacy = state;
+    expect_true(coordinate_twist(config, cmd, {}, f, &legacy, &out), "legacy IK");
+    const auto &u = out.modules[2];
+    expect_true(u.steer_unwrapped_deg - f[2].steer_unwrapped_deg > 120,
+                "reproduce high measured rpm branch lock before enabling");
+    config.reversal = ReversalPolicy::Bounded;
+    expect_true(coordinate_twist(config, cmd, {1, 1, 0}, f, &state, &out), "wait IK");
+    expect_true(!u.flipped && u.held_at_zero_speed && u.steer_unwrapped_deg == -19 &&
+                u.wheel_rpm == 0 && u.wheel_accel_rpm_per_s == 0 &&
+                u.steer_rate_deg_per_s == 0, "brake with no residual FF");
+    f[2].wheel_rpm = 30;
+    auto preview = state;
+    coordinate_twist(config, cmd, {}, f, &preview, &out);
+    expect_near(state.last_steer_unwrapped_deg[2], -19, 1e-5f, "preview isolated");
+    for (int k = 0; k < 20; ++k) {
+        float old = state.last_steer_unwrapped_deg[2];
+        expect_true(coordinate_twist(config, cmd, {}, f, &state, &out), "release IK");
+        expect_true(u.flipped && u.wheel_rpm < 0 && fabsf(u.steer_unwrapped_deg - old) <= 2.701f,
+                    "release with signed wheel and bounded unwrapped angle");
+        if (k == 0)
+            expect_near(u.steer_rate_deg_per_s, -540, .01f, "FF follows clipped step");
+    }
+    expect_near(u.steer_unwrapped_deg, -65.7f, .01f, "eventual convergence");
+    coordinate_twist(config, {}, {}, f, &state, &out);
+    expect_near(u.steer_unwrapped_deg, -63, .01f, "no jump on zero command");
+    expect_true(u.held_at_zero_speed && u.steer_rate_deg_per_s == 0, "zero hold");
+    reset_coordinator_state(&state);
+    f[2].steer_unwrapped_deg = 725;
+    coordinate_twist(config, cmd, {}, f, &state, &out);
+    expect_true(fabsf(u.steer_unwrapped_deg - 725) <= 2.701f, "seed from actual after reset");
+}
+
 void test_pure_rotation()
 {
     CoordinatorConfig config = test_config();
@@ -338,6 +386,7 @@ int main()
     test_missing_geometry_fails_safe();
     test_straight_and_zero_hold();
     test_axis_crossing_and_low_speed();
+    test_bounded_reversal();
     test_pure_rotation();
     test_flip_and_moving_lockout();
     test_common_desaturation();

@@ -396,7 +396,11 @@ void run(Path path, Policy policy, Conditions p, int seed) {
         lastAngle[i] = ax[i].angle;
     int hard = 0, current = 0, trip = -1, errors = 0, steerLimit = 0;
     Vec lastInterpolated = lastAngle;
-    double jump1ms = 0;
+    double jump1ms = 0, u3Before = NAN, u3Actual = NAN, u3Observed = NAN;
+    int midCurrent = 0, midSteer = 0;
+    const int poseLag = int(option("POSE_LAG"));
+    check(poseLag >= 0 && poseLag <= 40);
+    std::vector<Pose2d> poseHistory;
     double jump = 0, error = 0, actualPeak = 0;
     double D = 0, L = 0, T = 0, yaw = 0, stop = 0, maxRate = 0, maxAccel = 0, peakMotor = 0;
     int sat = 0, limited = 0, finish = end;
@@ -409,6 +413,7 @@ void run(Path path, Policy policy, Conditions p, int seed) {
         for (int i = 0; i < 3; ++i)
             measured[i] = {float(ax[i].angle), float(sign[i] * ax[i].b * cfg.drive_ratio), true};
         history.push_back(measured);
+        poseHistory.push_back({float(real(pos)), float(imag(pos)), float(yaw)});
         if (ms % 5 == 0) {
             if (ms % 20 == 0 && (path.route != Stop || ms <= end - 60)) {
                 host::TrajectoryChunk chunk{uint32_t(2 + ms / 20), sim.epoch, now, 3, {}};
@@ -420,7 +425,12 @@ void run(Path path, Policy policy, Conditions p, int seed) {
                 last = ms;
                 std::copy_n(history[std::max(0, ms - p.lag)].begin(), 3, sim.in.wheels);
             }
-            sim.in.pose = {float(real(pos)), float(imag(pos)), float(yaw)};
+            sim.in.pose = poseHistory[std::max(0, ms - poseLag)];
+            if (path.route == Eight && ms == 8000) u3Before = measured[2].wheel_rpm;
+            if (path.route == Eight && ms == 8040) {
+                u3Actual = measured[2].wheel_rpm;
+                u3Observed = sim.in.wheels[2].wheel_rpm;
+            }
             check(sim.pad(now));
             auto out = sim.core.step(now, sim.in);
             bool stopping = path.route == Stop && ms >= end;
@@ -481,6 +491,10 @@ void run(Path path, Policy policy, Conditions p, int seed) {
                 break;
             }
             steerLimit += fabs(d.output.steer_rpm_command) >= 89.999;
+            if (ms >= 500 && ms < end - 500) {
+                midCurrent += d.output.torque_scaling_active;
+                midSteer += fabs(d.output.steer_rpm_command) >= 89.999;
+            }
             hard += d.output.limiting_active;
             current += d.output.torque_scaling_active;
             actualPeak = std::max(actualPeak, fabs(m.a) + fabs(m.b));
@@ -512,13 +526,14 @@ void run(Path path, Policy policy, Conditions p, int seed) {
         pos = NAN;
     }
     printf("%d,%d,%d,%.2f,%.4f,%.4f,%.4f,%.3f,%.3f,%d,%d,%.3f,%.2f,%.3f,%.3f,%.3f,%.3f,"
-           "%d,%d,%.4f,%.4f,%d,%d,%.2f,%d,%d,%.2f,%.2f,%d,%.2f,%.2f,%d,%.4f\n", path.route,
+           "%d,%d,%.4f,%.4f,%d,%d,%.2f,%d,%d,%.2f,%.2f,%d,%.2f,%.2f,%d,%.4f,"
+           "%d,%d,%d,%.2f,%.2f,%.2f\n", path.route,
            seed, policy, p.budget, D * 1000, 1000 * sqrt(L / (finish + 200)),
            1000 * sqrt(T / (finish + 200)), finish * .001, stop * 1000, sat, limited, maxRate, maxAccel,
            peakMotor, path.side * path.spin, abs(pos - path.at(path.duration()).p) * 1000,
            (yaw - path.at(path.duration()).yaw) * deg, trip, errors, jump, error,
            hard, current, actualPeak, int(config.reversal), profile, kp, ky, p.lag, p.load, p.wheelMass,
-           steerLimit, jump1ms);
+           steerLimit, jump1ms, midCurrent, midSteer, poseLag, u3Before, u3Actual, u3Observed);
 }
 } // namespace
 
@@ -542,7 +557,8 @@ int main(int argc, char **argv) {
     if (competition) readField();
     check(competition || fresh || suite == "main" || suite == "holdout" || suite == "challenge");
     puts("route,seed,policy,budget,D,L,T,time,stop,sat,motor,rate,accel,peak,spin,end_mm,yaw_deg,"
-         "trip,errors,jump,error,hard,current,actual,rev,v2,kp,ky,lag,load,mass,steer_limit,jump_1ms");
+         "trip,errors,jump,error,hard,current,actual,rev,v2,kp,ky,lag,load,mass,steer_limit,jump_1ms,"
+         "mid_current,mid_steer,pose_lag,u3_8000,u3_8040,u3_observed");
     const int lastRoute = competition ? Field : blind ? Ellipse : fresh ? Circle : Stop;
     const int lastSeed = blind ? 80 : fresh ? 48 : competition ? 12 : 24;
     const int policy = int(option("POLICY", competition ? 0 : -1));
