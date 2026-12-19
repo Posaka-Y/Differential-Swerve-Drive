@@ -1,4 +1,4 @@
-"""Run python -m tools.compare_tape_stop TESTS_DIR on seven Dec 20 runs."""
+"""Run python -m tools.compare_tape_stop TESTS_DIR on eight Dec 20 runs."""
 
 import argparse
 import json
@@ -19,10 +19,13 @@ RUNS = {
     "064212": 15,
     "064521": 30,
     "064806": 45,
+    "065121": 60,
 }
 
 
-def seeds(root):
+def load_cases(root):
+    cases = []
+    longest = 0.0
     print("run leg stop_mm speed_mm_s travel_mm coast_s")
     for run, rpm in RUNS.items():
         (path,) = root.glob(f"cross-cycle-20261220-{run}-*/samples.jsonl")
@@ -45,6 +48,7 @@ def seeds(root):
             a, b = rows[-1]["windows"][rest]
             final = mean(state(r)[0] for r in rows if a <= r["t"] <= b)
             x, _, v = state(end)
+            longest = max(longest, (final - x) / v)
             print(
                 run,
                 leg,
@@ -58,12 +62,8 @@ def seeds(root):
             seed = min(rows, key=lambda r: abs(r["t"] - edge + 0.2))
             dt = seed["t"] - edge
             x, y, v = state(seed)
-            yield run, rpm, leg, dt, x, y, v
-            if rpm == 45:
-                # Keep the 45 rpm tracking error and fractional speed at 60.
-                s = speed * 4 / 3
-                extra = (s - speed) * (-dt + (s + speed) / (2 * tc.ACCEL))
-                yield run, 60, leg, dt, x - d * extra, y, v * 4 / 3
+            cases.append((run, rpm, leg, dt, x, y, v))
+    return cases, longest
 
 
 def replay(leg, dt, x, y, v, coast, stall, noise):
@@ -109,13 +109,14 @@ def replay(leg, dt, x, y, v, coast, stall, noise):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tests", type=Path)
-    cases = list(seeds(parser.parse_args().tests))
-    for name, floor, gain in (
-        ("old", 0.03, 2),
-        ("floor", 0.05, 2),
-        ("new", tc.CREEP, tc.APPROACH_GAIN),
-        ("gain3", 0.05, 3),
-        ("fast", 0.05, 4),
+    cases, longest = load_cases(parser.parse_args().tests)
+    for name, floor, gain, prediction in (
+        ("old", 0.03, 2, 0.15),
+        ("floor", 0.05, 2, tc.COAST),
+        ("new", tc.CREEP, tc.APPROACH_GAIN, tc.COAST),
+        ("coast20", tc.CREEP, tc.APPROACH_GAIN, 0.20),
+        ("gain3", 0.05, 3, tc.COAST),
+        ("fast", 0.05, 4, tc.COAST),
     ):
         results = defaultdict(list)
         long_coast = []
@@ -128,6 +129,7 @@ def main():
                 RAMP=ramp,
                 LEG=tc.DISTANCE / speed + ramp,
                 CREEP=floor,
+                COAST=prediction,
                 APPROACH_GAIN=gain,
             ):
                 if run in ("064212", "064521") and leg == "back":
@@ -146,7 +148,7 @@ def main():
                     )
                 # Separate stress case at the largest measured coast ratio.
                 for noise in (-0.005, 0, 0.005):
-                    long_coast.append(replay(leg, *seed, 0.235, 0, noise)[0])
+                    long_coast.append(replay(leg, *seed, longest, 0, noise)[0])
                 for params in product((0.10, 0.15, 0.20), range(9), (-0.005, 0, 0.005)):
                     coast, tenth, noise = params
                     results[rpm, leg].append(
@@ -154,7 +156,7 @@ def main():
                     )
         print(
             name,
-            "0.235 s without stiction worst_mm",
+            f"{longest:.3f} s without stiction worst_mm",
             round(max(map(abs, long_coast)), 2),
         )
         print(name, "rpm leg worst_mm timeouts n max_extra_s")
