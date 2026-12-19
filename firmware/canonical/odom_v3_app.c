@@ -48,6 +48,7 @@ void odom_tick(odom_app_t *a, uint64_t us)
         a->imu.imu.ay_mm_s2 = can1_sat16(lroundf(y*9806.65f));
         a->imu.imu.gz_001dps = can1_sat16(lroundf(-corrected*100/rad));
         a->imu.imu.t_ms_low16 = us/1000;
+        a->imu_new = true;
     }
     unsigned still = odom_quality_stationary(q,w->counts);
     odom_gyro_wheels(&a->gyro,us,d,dt,w->faults,still);
@@ -66,7 +67,14 @@ void odom_tick(odom_app_t *a, uint64_t us)
         send(a,CAN1_ODOM_XY,&a->xy);
         break;
     case 8: send(a,CAN1_ODOM_YAW,&a->yaw); break;
-    case 9: send(a,CAN1_IMU_COMPACT,&a->imu); break;
+    case 9:
+        // A new CAN frame does not imply a new SPI reading. Preserve the
+        // compact slot but never advertise the previous group's IMU as fresh.
+        if (!a->imu_new || !q->last_us || us-q->last_us>=10000)
+            a->imu.imu.gz_001dps=INT16_MIN;
+        send(a,CAN1_IMU_COMPACT,&a->imu);
+        a->imu_new=false;
+        break;
     case 0:
         // Config 8 closes each 10 ms window. A 20 ms sender left no budget for
         // arbitration and receive jitter at the host's 20 ms inter-arrival limit.

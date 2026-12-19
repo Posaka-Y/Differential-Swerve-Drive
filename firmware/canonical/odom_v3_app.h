@@ -18,6 +18,7 @@ typedef struct {
     uint16_t previous[3];
     uint32_t ticks, drops;
     uint8_t seq;
+    bool imu_new;
     can1_payload_t imu, xy, yaw;
 } odom_app_t;
 
