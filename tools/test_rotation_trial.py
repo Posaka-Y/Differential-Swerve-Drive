@@ -21,7 +21,7 @@ from tools.rotation_trial import Operator, WAIT, PREPARE, READY, ALIGN, SPIN, BR
 class RotationTest(unittest.TestCase):
     def test_input_backlog_preserves_stop_release_and_dropped_events(self):
         from tools.rotation_trial import buttons
-        e = SimpleNamespace(EV_SYN=0, SYN_DROPPED=3, EV_KEY=1, BTN_START=5, BTN_TR=6,
+        e = SimpleNamespace(EV_SYN=0, SYN_DROPPED=3, EV_KEY=1, EV_ABS=3, BTN_START=5, BTN_TR=6,
                             ABS_X=7, ABS_Y=8, ABS_RX=9, ABS_RY=10, ABS_HAT0X=11, ABS_HAT0Y=12)
         pad = Mock()
         pad.active_keys.return_value = []
@@ -40,6 +40,18 @@ class RotationTest(unittest.TestCase):
             pad.read.side_effect = [noise] * 8
             with self.assertRaisesRegex(RuntimeError, "滞留"):
                 buttons(pad)
+            for kind, code, value in ((e.EV_KEY, e.BTN_START, 1), (e.EV_ABS, e.ABS_RX, 20),
+                                      (e.EV_ABS, e.ABS_X, 60)):
+                pad.read.side_effect = [[SimpleNamespace(type=kind, code=code, value=value)],
+                                        BlockingIOError()]
+                self.assertTrue(buttons(pad, inspecting=True)["cancel"])
+            pad.active_keys.return_value = [e.BTN_TR]
+            pad.absinfo.side_effect = lambda code: SimpleNamespace(
+                min=0, max=255, value=40 if code == e.ABS_RX else 128)
+            for values, cancelled in [((48, 33, 40), False), ((42, 128, 40), True)]:
+                pad.read.side_effect = [[SimpleNamespace(type=e.EV_ABS, code=e.ABS_RX, value=x)
+                                         for x in values], BlockingIOError()]
+                self.assertEqual(buttons(pad, left_held=True)["cancel"], cancelled)
 
     def test_retained_pad_is_never_reopened_during_handoff(self):
         keys = SimpleNamespace(EV_KEY=1, BTN_NORTH=2, ABS_X=3, ABS_Y=4,
@@ -133,6 +145,17 @@ class RotationTest(unittest.TestCase):
                     ob_demo.main(args)
                 finally:
                     operate.assert_not_called()
+
+    def test_candidate_cannot_switch_the_operating_pair(self):
+        current = ob_demo.CENTRAL_R7, ob_demo.ODOM_100HZ_R3
+        candidate = ob_demo.CENTRAL_R8, ob_demo.ODOM_100HZ_R4
+        self.assertEqual(ob_demo.firmware_pair("check", True), candidate)
+        for mode in ob_demo.PROFILES:
+            self.assertEqual(ob_demo.firmware_pair(mode, False), current)
+            with self.assertRaises(ValueError):
+                ob_demo.firmware_pair(mode, True)
+            with patch.object(ob_demo, "CENTRAL", candidate[0]), self.assertRaises(RuntimeError):
+                ob_demo.firmware_pair(mode, False)
 
     def test_bad_or_missing_bus_diagnostics_stop(self):
         fields = dict(drops=0, degraded_flags=0, peer_mask=15, bus_off=0,
@@ -256,7 +279,7 @@ class WireTest(unittest.TestCase):
                 self.spin_once()
             stage_ticks = {}
 
-            def buttons(_):
+            def buttons(_, **_kwargs):
                 phase = self.rotation_status[3]
                 count = stage_ticks.get(phase, 0)
                 stage_ticks[phase] = count + 1

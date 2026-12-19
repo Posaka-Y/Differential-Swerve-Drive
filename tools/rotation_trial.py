@@ -53,10 +53,11 @@ class Operator:
         return (flags | (0 if left else link.NEUTRAL), .25 if left else 0.0), action
 
 
-def buttons(pad):
+def buttons(pad, *, inspecting=False, left_held=False):
     from evdev import ecodes as e
 
     cancel = False
+    extrema = {}
     # evdev may deliver more than one batch. Check every release and stop
     # event, and bound the work so an input flood cannot stall the executor.
     for _ in range(8):
@@ -66,9 +67,13 @@ def buttons(pad):
                     raise RuntimeError("DualSense入力欠落 (SYN_DROPPED)")
                 if event.type == e.EV_KEY and (
                     (event.code == e.BTN_TR and not event.value) or
+                    (inspecting and event.value) or
                     (event.code not in (e.BTN_START, e.BTN_TR) and event.value)
                 ):
                     cancel = True
+                if event.type == e.EV_ABS:
+                    low, high = extrema.get(event.code, (event.value, event.value))
+                    extrema[event.code] = min(low, event.value), max(high, event.value)
         except BlockingIOError:
             break
     else:
@@ -82,12 +87,20 @@ def buttons(pad):
         data = pad.absinfo(code)
         if data is None or not data.min <= data.value <= data.max or data.min >= data.max:
             raise RuntimeError("DualSense軸データ不正")
-        return 1.0 - 2.0 * (data.value - data.min) / (data.max - data.min)
+        low, high = extrema.get(code, (data.value, data.value))
+        if not data.min <= low <= high <= data.max:
+            raise RuntimeError("DualSense軸イベント不正")
+        # Include the full range traversed between polls. A release and a
+        # re-press in one evdev batch must never look like a continuous hold.
+        return tuple(1.0 - 2.0 * (value - data.min) / (data.max - data.min)
+                     for value in (data.value, min(low, data.value), max(high, data.value)))
 
-    if any(abs(axis(key)) > 0.1 for key in (e.ABS_X, e.ABS_Y, e.ABS_RY, e.ABS_HAT0X, e.ABS_HAT0Y)):
+    if any(abs(x) > .1 for key in (e.ABS_X, e.ABS_Y, e.ABS_RY, e.ABS_HAT0X, e.ABS_HAT0Y)
+           for x in axis(key)):
         cancel = True
-    x = axis(e.ABS_RX)
-    return dict(options=e.BTN_START in keys, r1=e.BTN_TR in keys, left=x > .1, cancel=cancel or x < -.1)
+    x, most_left, most_right = axis(e.ABS_RX)
+    cancel |= most_right < -.1 or (left_held and most_right <= .1) or (inspecting and most_left > .1)
+    return dict(options=e.BTN_START in keys, r1=e.BTN_TR in keys, left=x > .1, cancel=cancel)
 
 
 def readings(snap):
@@ -239,7 +252,7 @@ def run_trial(args, bridge, monitor, executor, log, out, pad):
                 if now - stopped >= 3:
                     raise RuntimeError("停止後の動力・モーター返信を要確認")
                 continue
-            demand, action = operator.step(phase, **buttons(pad))
+            demand, action = operator.step(phase, **buttons(pad, left_held=operator.go))
             if demand:
                 flags, omega = demand
                 bridge.sample += 1

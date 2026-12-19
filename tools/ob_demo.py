@@ -11,7 +11,9 @@ from pathlib import Path
 
 from tools.dsd.report import evaluate, render
 from tools.dsd.source import acquire
-from tools.firmware_v3.images import CENTRAL, CENTRAL_R7, CENTRAL_R8, DRIVE, ODOM, ODOM_100HZ_R4, read_image
+from tools.firmware_v3.images import (
+    CENTRAL, CENTRAL_R7, CENTRAL_R8, DRIVE, ODOM, ODOM_100HZ_R3, ODOM_100HZ_R4, read_image,
+)
 from tools.link import dsd_link as link
 from tools.linux.v3_preflight import find_dualsense
 from tools.upper_dm.transport import paths
@@ -128,6 +130,17 @@ def inspection_result(snapshot, central_tag, expected, elapsed, duration):
     return report, failed
 
 
+def firmware_pair(mode, candidate_r8):
+    if candidate_r8:
+        if mode != "check":
+            raise ValueError("候補版は無励磁点検専用です")
+        return CENTRAL_R8, ODOM_100HZ_R4
+    deployed = CENTRAL, ODOM
+    if mode in PROFILES and deployed not in ((CENTRAL_R7, ODOM_100HZ_R3), (CENTRAL_R8, ODOM_100HZ_R4)):
+        raise RuntimeError("中央と測位の組合せが旋回試験の照合対象外です")
+    return deployed
+
+
 def operate(args):
     import rclpy
     from dsd_ros2.central_bridge_node import CentralBridge
@@ -140,10 +153,8 @@ def operate(args):
     manual = args.mode == "manual"
     rotation = args.mode in PROFILES
     verify_handoff = args.mode == "check" and args.verify_turn_handoff
-    if rotation and CENTRAL != CENTRAL_R7:
-        raise RuntimeError("旋回試験版は実機の照合対象になっていません")
+    central, odom = firmware_pair(args.mode, args.candidate_r8)
     sdk, record = paths(args.robot_root)
-    central, odom = (CENTRAL_R8, ODOM_100HZ_R4) if args.candidate_r8 else (CENTRAL, ODOM)
     target = read_image(central).tag
     expected = [f"{read_image(DRIVE).tag:08x}"] * 3 + [f"{read_image(odom).tag:08x}"]
     folder = args.robot_root / ".local/firmware/tests"
@@ -205,7 +216,7 @@ def operate(args):
                 now = time.monotonic()
                 if pad is not None and not ready and now >= next_pad:
                     next_pad = now + .020
-                    if any(buttons(pad).values()):
+                    if any(buttons(pad, inspecting=True).values()):
                         raise RuntimeError("点検中の操作を検出。開始要求は受理しません")
                 if now < next_log:
                     continue
@@ -238,6 +249,8 @@ def operate(args):
                         executor.remove_node(upper)
                         handoff_start = time.monotonic()
                         controller_ready(pad)
+                        if any(buttons(pad, inspecting=True).values()):
+                            raise RuntimeError("切替中の操作を検出。試験を開始しません")
                         if verify_handoff:
                             snap = monitor.store.snapshot()
                             trial_baseline(snap)

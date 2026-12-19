@@ -29,6 +29,7 @@ sys.path.insert(0, str(ROOT))
 from tools import rotation_trial as trial
 from tools.constants.robot_constants import CONSTANTS_HASH, DRIVE, ODOMETRY
 from tools.dsd.telemetry import Telemetry
+from tools.firmware_v3 import images
 from tools.link import dsd_link as link
 
 BUILD = ROOT / "firmware/build/canonical-relay"
@@ -42,15 +43,15 @@ def element(ident, data, fd):
 
 
 class Central:
-    def __init__(self):
+    def __init__(self, build=BUILD):
         self.u = u = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         u.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_M4)
         for addr, size in [(FLASH, 0x80000), (RAM, 0x18000), (0x40000000, 0x30000),
                            (0x48000000, 0x2000), (0xE000E000, 0x2000)]:
             u.mem_map(addr, size)
-        u.mem_write(FLASH, (BUILD / "central_v3_g474.bin").read_bytes())
+        u.mem_write(FLASH, (build / "central_v3_g474.bin").read_bytes())
         self.sym = s = {}
-        for line in (BUILD / "central_v3_g474.symbols").read_text().splitlines():
+        for line in (build / "central_v3_g474.symbols").read_text().splitlines():
             parts = line.split()
             if len(parts) == 3:
                 s[parts[2]] = int(parts[0], 16)
@@ -61,6 +62,7 @@ class Central:
         self.rx = bytearray()
         self.usb = []
         self.tx = []
+        self.maintenance = []
         self.decoder = link.Decoder()
         for name in ("dsd_usb_early_boot", "dsd_usb_init", "drive_jig_next_boot", "usb_read", "usb_write"):
             u.hook_add(UC_HOOK_CODE, self.endpoint, name, begin=s[name], end=s[name])
@@ -122,6 +124,8 @@ class Central:
             self.tx.append((ident, data))
         elif ident == 0x380:
             assert not data[7] & 1, "upper actuator enabled"
+        elif ident == 0x6B4:
+            self.maintenance.append((ident, data))
 
     def set_time(self, ms):
         self.word(self.sym["milliseconds"], ms)
@@ -237,6 +241,12 @@ class Rig:
         self.sensor = Sensor()
         self.origin = self.sensor.ticks // 48
         self.drives = [Drive(i + 1, a) for i, a in enumerate((-17.2, -179.9, 165.4))]
+        # Check all executable bytes, not just the simulated HELLO tags.
+        central = images.read_image(images.CENTRAL_R8)
+        assert bytes(self.central.u.mem_read(FLASH, len(central.data))) == central.data
+        for board in [self.sensor, *self.drives]:
+            image = images.read_image(images.ODOM_100HZ_R4 if board.odom else images.DRIVE)
+            assert bytes(board.u.mem_read(board.base, len(image.data))) == image.data
         self.telemetry = Telemetry("serial")
         self.ms = self.seq = self.req = self.sample = 0
         self.valid = self.ob_ready = False
@@ -341,6 +351,7 @@ class Rig:
             c.deliver(False, ident, data)
         s.tx.clear()
         c.poll()
+        assert not c.maintenance, "control issued an odometer maintenance command"
         assert not c.coil or self.armed
         if c.coil and self.coil_at is None:
             self.coil_at = self.ms
@@ -372,7 +383,7 @@ class Rig:
                     diagnostics=dict(age(self.diag[0]), status=[dict(name="Central", values=self.diag[1])]))
 
 
-def stage(rig, mode, signs=None):
+def stage(rig, mode, signs=None, release=False):
     opts = SimpleNamespace(mode=mode, wheel_signs=signs, rotation_authorized=True)
     rig.armed = False
     rig.phases.clear()
@@ -381,11 +392,14 @@ def stage(rig, mode, signs=None):
     rig.advance(180)
     samples = {}
 
-    def buttons(_):
+    def buttons(_, *, left_held):
         phase = rig.rotation_status[3]
         samples[phase] = samples.get(phase, 0) + 1
         if phase == trial.WAIT:
             return dict(options=samples[phase] == 6)
+        if release and phase == trial.SPIN and samples[phase] == 12:
+            assert left_held and rig.central.coil and rig.rotation_status[-1] > 10
+            return dict(r1=False, left=False)
         if mode != "turn-power" and phase in (trial.READY, trial.ALIGN, trial.SPIN):
             held = phase != trial.READY
             return dict(r1=held or samples[phase] >= 4, left=held or samples[phase] >= 7)
@@ -393,8 +407,14 @@ def stage(rig, mode, signs=None):
 
     with patch.object(trial, "time", rig), patch.object(trial, "buttons", buttons), \
             tempfile.TemporaryDirectory() as out:
-        assert trial.run_trial(opts, rig, rig, rig, io.StringIO(), Path(out), object()) == 0
-        assert (Path(out) / "result.json").exists()
+        try:
+            assert trial.run_trial(opts, rig, rig, rig, io.StringIO(), Path(out), object()) == 0
+        except RuntimeError:
+            assert not (Path(out) / "result.json").exists()
+            if not release or samples.get(trial.SPIN) != 12:
+                raise
+        else:
+            assert not release and (Path(out) / "result.json").exists()
     assert not rig.central.coil and all(w["unit_state"] == 36 for w in rig.snapshot()["wheels"])
     print(mode, "phases", rig.phases, "epoch", rig.epoch, "grants", rig.grants, "nonzero", rig.turns)
 
@@ -486,6 +506,20 @@ def main():
     print("Simulated yaw %.4f rad, central %.4f rad" % (r.sensor.yaw, r.state[3]))
     r.advance(400)
     assert not r.central.coil and r.epoch == 3 and r.state[7] == 0
+    # Release the deadman in the middle of an actual simulated pulse.
+    # The stopped run cannot serve as proof for the ground stage.
+    stage(r, "turn-power")
+    turns = r.turns
+    stage(r, "turn-lift", release=True)
+    assert r.phases[-3:] == [trial.SPIN, trial.BRAKE, trial.ABORT] and r.turns > turns
+    before = r.turns, r.grants, r.epoch
+    try:
+        stage(r, "turn-ground", "-+-")
+    except RuntimeError:
+        assert not r.armed and not r.phases
+    else:
+        raise AssertionError("aborted lift incorrectly qualified the ground stage")
+    assert not r.central.coil and (r.turns, r.grants, r.epoch) == before
     failures()
 
 
