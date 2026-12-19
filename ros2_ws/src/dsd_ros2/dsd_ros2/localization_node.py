@@ -1,7 +1,8 @@
-"""Shadow map correction. Transforms lidar_link scan angles via robot_constants mount."""
+"""Map correction. Transforms lidar_link scan angles via robot_constants mount."""
 
 import math
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped
@@ -56,6 +57,16 @@ class Localization(Node):
             raise ValueError("Expected finite init_x, init_y, init_yaw")
         # Distinguish an explicit map origin (all zeros) from the legacy odom start.
         self.initial_pose = Pose(*values) if any(n in self._parameter_overrides for n in names) else None
+        outer_map = self.declare_parameter("outer_frame_map", "").value
+        matcher = None
+        if outer_map:
+            from tools.localization.outer_frame_map import load_dimensions
+            from tools.localization.perimeter import PerimeterMatcher
+
+            if not all(n in self._parameter_overrides for n in names):
+                raise ValueError("outer_frame_map requires known init_x, init_y, init_yaw")
+            matcher = PerimeterMatcher(load_dimensions(Path(outer_map).expanduser()), check_start=True)
+        self.perimeter = bool(outer_map)
         self.boot_id = 0
         self.publish_tf = bool(self.declare_parameter("publish_tf", False).value)
         self.tf = TransformBroadcaster(self) if self.publish_tf else None
@@ -66,14 +77,15 @@ class Localization(Node):
         self.status_pub = self.create_publisher(
             cm.localization_status_ros_type(), "/localization/status", qos.QOS_EVENT
         )
-        self.core = Localizer(None, Pose(*ODOMETRY["lidar_link"]["xyz_m"][:2], 0.0))
+        self.core = Localizer(matcher, Pose(*ODOMETRY["lidar_link"]["xyz_m"][:2], 0.0))
         self.pending = None
         self.last_match_result = None
         self.create_subscription(UInt64MultiArray, "/central/state", self.central_state, qos.QOS_STATE)
-        self.create_subscription(PoseWithCovarianceStamped, "/initialpose", self.initialpose, qos.QOS_EVENT)
+        if not outer_map:
+            self.create_subscription(PoseWithCovarianceStamped, "/initialpose", self.initialpose, qos.QOS_EVENT)
+            self.create_subscription(OccupancyGrid, "/map", self.grid, qos.QOS_LATCHED)
         self.create_subscription(Odometry, "/odom", self.odom, qos.QOS_STATE)
         self.create_subscription(LaserScan, "/scan", self.scan, qos.QOS_SENSOR)
-        self.create_subscription(OccupancyGrid, "/map", self.grid, qos.QOS_LATCHED)
 
     def central_state(self, msg):
         if len(msg.data) == 6 and msg.data[5]:
@@ -155,6 +167,8 @@ class Localization(Node):
         cov_out.header = out.header
         cov_out.pose.pose = out.pose
         mode = _status_mode(estimate.status)
+        if self.perimeter and estimate.status == "odom_only" and self.core.last_match is not None:
+            mode = cm.MODE_LOST
         localized = mode in (cm.MODE_FULL, cm.MODE_PARTIAL_WALL)
         match = self.last_match_result if localized else None
         constrained_x, constrained_y = _set_xy_covariance(cov_out.pose.covariance, mode, match)

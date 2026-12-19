@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import yaml
+
 from launch.actions import (
     DeclareLaunchArgument,
     ExecuteProcess,
@@ -39,6 +41,12 @@ def robot(context):
     use_mission = arg("use_mission") == "true"
     # Launch owns the RUN issuer and transport, even with a custom profile.
     planner = {"control_source": "mission" if use_mission else "standalone"}
+    # One map selection for both ends of the correction path.
+    profile = yaml.safe_load(params_file.read_text()) or {}
+    localization = profile.get("dsd_localization", profile.get("/dsd_localization", {}))
+    path = arg("outer_frame_map") or localization.get("ros__parameters", {}).get("outer_frame_map", "")
+    outer_map = ParameterValue(str(Path(path).expanduser().resolve()) if path else "", value_type=str)
+    planner["outer_frame_map"] = outer_map
     if not use_mission:
         planner["route"] = ParameterValue(route, value_type=str)
     # Upper body on its own DM-USB2FDCAN link (2026-12-19): the central no longer gets upper
@@ -51,7 +59,7 @@ def robot(context):
         node("central_bridge", transport="pipe" if sim else "serial", port=arg("port"),
              forward_upper_goal=not upper_dm),
         node("planner", **planner),
-        node("localization"),
+        node("localization", outer_frame_map=outer_map),
         node("lidar_detector"),
         node("world_model"),
     ]
@@ -122,6 +130,7 @@ def generate_launch_description():
     return LaunchDescription(
         flags
         + [
+            DeclareLaunchArgument("outer_frame_map", default_value=""),
             DeclareLaunchArgument("params_file", default_value=""),
             DeclareLaunchArgument("urdf_path", default_value=""),
             DeclareLaunchArgument("port", default_value="/dev/dsd-central"),
