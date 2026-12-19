@@ -665,8 +665,7 @@ if(LED_CAN_MAINTENANCE)
         string(REPLACE "dev.5;" "dev.6-wave.1;" LED_INPUT "${LED_INPUT};${WAVE_INPUT}")
     endif()
     if(LED_WAVE_TAPE)
-        string(REPLACE "dev.6-wave.1;" "dev.7-tape.1;" LED_INPUT "${LED_INPUT};-Oz;-fno-tree-loop-distribute-patterns")
-        string(REPLACE "dev.7-tape.1;" "dev.8-xmas.1;" LED_INPUT "${LED_INPUT}")  # 0x646 theme
+        string(REPLACE "dev.6-wave.1;" "dev.8-xmas.2;" LED_INPUT "${LED_INPUT};-Oz;-fno-tree-loop-distribute-patterns")
         set(LED_TAPE_INPUTS src/platform/wave_tape.c include/platform/wave_tape.h linker/LED_TAPE_WORKER.ld)
     endif()
     foreach(input ${LED_TAPE_INPUTS} ${LED_COMMON} ${LED_APP} src/led_f303/boot.c include/platform/led_update.h

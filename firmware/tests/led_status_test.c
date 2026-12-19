@@ -29,8 +29,16 @@ static int same_as_plain(LedStatus *s,uint32_t t){
 }
 static void xmas_test(void){
     LedStatus s;led_init(&s,0);bind(&s,100);
+    assert(!theme(&s,101,1,1)); /* require a fresh STATE */
     assert(state(&s,102,1,0,255,0)&&s.active==0);
+    uint8_t wire[8]={0};put16(wire,s.session);put16(wire+2,1);wire[4]=1;
+    for(unsigned i=5;i<8;i++){
+        wire[i]=1;assert(!led_receive(&s,102,0,0x646,wire));wire[i]=0;
+    }
+    wire[0]^=1;assert(!led_receive(&s,102,0,0x646,wire));
+    assert(!theme(&s,102,0,1));
     assert(theme(&s,103,1,1)&&s.theme==1);
+    led_status_bytes(&s,wire);assert(wire[6]==0x19);
     /* Ready: every pixel lit red or green (or white sparkle), within LED_LIMIT. */
     unsigned red=0,green=0,white=0;
     for(unsigned t=200;t<5000;t+=20)for(unsigned p=0;p<LED_PIXELS;++p){
@@ -49,10 +57,12 @@ static void xmas_test(void){
     const unsigned bits[]={0,1,2,3,4,5,6,7,8,9,10};  /* bit 8 UNHOMED shares ID 15: stays plain */
     for(unsigned i=0;i<11;++i){
         assert(theme(&s,5000+i,seq,1));
-        assert(state(&s,5000+i,seq++,(1U<<bits[i])|(bits[i]==6||bits[i]==7?0:0),50,bits[i]==7?1:0));
+        assert(state(&s,5000+i,seq++,1U<<bits[i],50,bits[i]==7?1:0));
         assert(s.active!=0 && (s.active!=15 || bits[i]==8));
         for(unsigned t=0;t<3000;t+=50) assert(same_as_plain(&s,5000+i+t));
     }
+    assert(state(&s,5050,seq++,0x900,255,0)&&same_as_plain(&s,5050)); /* off + unhomed */
+    assert(state(&s,5051,seq++,0,42,0)&&same_as_plain(&s,5051)); /* measured charge */
     /* Events (e.g. rainbow) keep their renderer. */
     assert(state(&s,5100,seq++,0,255,0)&&event(&s,5101,1,14)&&s.active==14&&same_as_plain(&s,5200));
     /* No refresh for 1 s: back to normal. Invalid and replayed frames are rejected. */
@@ -61,11 +71,18 @@ static void xmas_test(void){
     assert(!theme(&s,5302,seq+1,2));               /* unknown theme */
     assert(state(&s,5700,seq++,0,255,0)&&state(&s,6100,seq++,0,255,0)); /* status keeps flowing */
     led_tick(&s,6299);assert(s.theme==1);led_tick(&s,6300);assert(s.theme==0&&s.bound);
+    led_status_bytes(&s,wire);assert(wire[6]==9);
     /* Theme 0 turns it off at once; unbound or a new binding clears it. */
     assert(state(&s,6300,seq++,0,255,0)&&theme(&s,6301,seq+5,1)&&theme(&s,6302,seq+6,0)&&!s.theme);
     assert(theme(&s,6303,seq+7,1));led_tick(&s,6900);assert(!s.bound&&!s.theme); /* link lost */
     bind(&s,6904);assert(!s.theme&&!s.theme_sequence);
     LedStatus u;led_init(&u,0);assert(!theme(&u,10,1,1)&&!u.theme); /* not bound */
+    const uint32_t t=UINT32_MAX-250U;
+    bind(&u,t-3);assert(state(&u,t-1,1,0,255,0)&&theme(&u,t,1,1));
+    assert(state(&u,t+400,2,0,255,0)&&state(&u,t+800,3,0,255,0));
+    assert(!theme(&u,t+999,1,1)&&u.theme);
+    led_tick(&u,t+1000);assert(u.bound&&!u.theme);
+    assert(theme(&u,t+1200,2,1));led_tick(&u,t+1300);assert(!u.bound&&!u.theme);
 }
 int main(void){
     xmas_test();

@@ -12,13 +12,10 @@ static unsigned rank(unsigned e) {
 static uint8_t base(const LedStatus *s, uint32_t now) {
     if(s->estop) return 12;
     if(!s->fresh) return (s->timed_out || now-s->boot_at>=2000U) ? 11 : 3;
-    const unsigned bits[]={1,2,3,4,5,6,7,8,9,10};
-    const uint8_t ids[]={10,8,11,9,7,13,4,15,3,2};
-    for(unsigned i=0;i<10;++i) {
-        if(i==8 && (s->flags&(1U<<11))) return 15;
+    static const uint8_t bits[]={1,2,3,4,5,6,7,8,11,9,10};
+    static const uint8_t ids[]={10,8,11,9,7,13,4,15,15,3,2};
+    for(unsigned i=0;i<sizeof bits;++i)
         if(s->flags&(1U<<bits[i])) return ids[i];
-    }
-    if(s->flags & (1U<<11)) return 15; /* power OFF: white breathing */
     return 0;
 }
 void led_init(LedStatus *s,uint32_t now) {
@@ -65,7 +62,7 @@ int led_receive(LedStatus *s,uint32_t now,uint32_t entropy,uint16_t id,const uin
     }
     if(id==0x646) {
         uint16_t seq=u16(d+2);
-        if(seq<=s->theme_sequence || (u32(d+4)&~1U)) goto reject;  /* d[4] 0/1, d[5..7] 0 */
+        if(!s->fresh || seq<=s->theme_sequence || (u32(d+4)&~1U)) goto reject;
         s->theme_sequence=seq; s->theme=d[4]; s->theme_at=now;
         return 1;
     }
@@ -86,7 +83,9 @@ reject:
 void led_status_bytes(const LedStatus *s,uint8_t d[8]) {
     d[0]=1; d[1]=s->active; d[2]=(uint8_t)s->session; d[3]=(uint8_t)(s->session>>8);
     d[4]=(uint8_t)s->sequence; d[5]=(uint8_t)(s->sequence>>8);
-    d[6]=(uint8_t)(s->fresh | s->estop<<1 | s->timed_out<<2 | s->bound<<3); d[7]=s->rejects;
+    /* Bit 4 acknowledges the theme lease even when a higher priority display wins. */
+    d[6]=(uint8_t)(s->fresh | s->estop<<1 | s->timed_out<<2 | s->bound<<3 | s->theme<<4);
+    d[7]=s->rejects;
 }
 static unsigned triangle(uint32_t t,unsigned period) {
     unsigned x=t%period, half=period/2; return (x<half ? x : period-x)*255U/half;
@@ -108,7 +107,7 @@ void led_pixel(const LedStatus *s,uint32_t now,unsigned pixel,uint8_t rgb[3]) {
     if(pixel>=n) goto done;
     if(LED_REVERSE) pixel=n-1-pixel;
     /* ID 15 also shows UNHOMED (bit 8); only the power-off breathing is replaced. */
-    if(s->theme==1 && (s->active==0 || (s->active==15 && !(s->flags&(1U<<8))))) {
+    if(s->theme && ((s->active==0 && s->battery==255) || (s->active==15 && s->flags==0x800))) {
         /* Christmas: red/green stripes (2 px) drifting one pixel per 512 ms, each pixel
          * twinkling white for 128 ms in a 2.048 s cycle at a pixel-dependent phase. Only the
          * ordinary displays (ready dot, power-off breathing) are replaced; every warning,

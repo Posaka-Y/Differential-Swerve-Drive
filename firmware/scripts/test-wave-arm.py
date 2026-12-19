@@ -435,12 +435,96 @@ def tape_checks(build):
     print('led CCM: 64 slots + reset, blue bar/flow, DMA, STATUS, stale STATE, timeout and ESTOP during erase OK')
 
 
+class LedApp(Board):
+    """Run the application from reset, including bxCAN setup and normal 16-bit DMA."""
+    def __init__(self,build):
+        super().__init__(build,'led')
+        self.cpu.hook_add(UC_HOOK_MEM_READ,self.read,begin=0x40021000,end=0x40021004)
+        self.cpu.reg_write(UC_ARM_REG_SP,self.word(self.base))
+        self.run(self.word(self.base+4))
+
+    def read(self,u,kind,addr,size,value,context):
+        if addr==0x40021000:  # oscillator and PLL ready
+            self.word(addr,self.word(addr)|(1<<17)|(1<<25))
+        elif addr==0x40021004:
+            self.word(addr,self.word(addr)|8)
+        elif addr==CAN+4:
+            self.word(addr,self.word(CAN)&1)
+        else:
+            super().read(u,kind,addr,size,value,context)
+
+    def write(self,u,kind,addr,size,value,context):
+        if addr==CAN+0x180:
+            assert value&0x1fffff==1 and self.word(CAN+0x184)==8
+            self.tx.append((value>>21,bytes(u.mem_read(CAN+0x188,8))))
+        elif addr==0x40000400 and value==129:
+            assert self.enabled and self.word(0x40020034)==1792
+            buf=self.word(0x4002003c)
+            pulses=struct.unpack('<1792H',u.mem_read(buf,3584))
+            assert not any(pulses[1536:]) and set(pulses[:1536])<={20,40}
+            assert set(pulses[288:1536])=={20}
+            bits=''.join('1' if t==40 else '0' for t in pulses[:288])
+            rgb=[int(bits[i:i+24],2) for i in range(0,288,24)]
+            assert all(sum(c.to_bytes(3,'big'))<=64 for c in rgb)
+            self.frames.append(rgb)
+            self.word(0x40020000,0x200)
+        else:
+            super().write(u,kind,addr,size,value,context)
+
+    def accepts(self,ident,flags=0):
+        raw=(ident<<21)|flags
+        for bank in range(2):
+            bit=1<<bank
+            if not self.word(CAN+0x21c)&bit: continue
+            assert self.word(CAN+0x20c)&bit and not self.word(CAN+0x214)&bit
+            a,b=(self.word(CAN+offset+8*bank) for offset in (0x240,0x244))
+            if self.word(CAN+0x204)&bit:
+                if raw in (a,b): return True
+            elif (raw&b)==(a&b): return True
+        return False
+
+    def send_frame(self,ms,ident,data):
+        assert self.accepts(ident)
+        self.cycles=ms*64000
+        self.rx.append(struct.pack('<II8s',ident<<21,8,data))
+        self.run()
+        assert not self.rx
+        self.run()  # drain the RX loop and run the pending TX / render pass
+
+    def last(self,ident):
+        return next(data for i,data in reversed(self.tx) if i==ident)
+
+
+def led_theme_checks(build):
+    b=LedApp(build)
+    assert b.word(CAN+0x200)&1==0 and b.word(CAN+0x21c)==3
+    assert {i for i in range(2048) if b.accepts(i)}=={0x606,0x616,0x626,0x636,0x646,0x6b6}
+    assert not any(b.accepts(i,f) for i in range(2048) for f in (2,4,6))
+    b.send_frame(5,0x626,struct.pack('<II',7,1))
+    b.send_frame(10,0x636,b.last(0x696))
+    b.send_frame(20,0x606,struct.pack('<HHHBB',7,1,0x800,255,0))
+    assert len(set(b.draw(55)))==1
+    b.send_frame(65,0x646,struct.pack('<HHI',7,1,1))
+    colors=set(b.draw(120))
+    assert {0x400000,0x004000}<=colors<={0x400000,0x004000,0x151515}
+    assert b.last(0x686)==struct.pack('<BBHHBB',1,15,7,1,0x19,0)
+    b.send_frame(140,0x606,struct.pack('<HHHBB',7,2,0x801,255,0))
+    assert b.draw(235)==[0x400000]*12
+    b.send_frame(260,0x606,struct.pack('<HHHBB',7,3,0x800,255,0))
+    b.send_frame(270,0x646,struct.pack('<HHI',7,2,0))
+    assert len(set(b.draw(390)))==1
+    assert b.last(0x686)==struct.pack('<BBHHBB',1,15,7,3,9,0)
+    print('led app: reset, bxCAN ID whitelist, bind, 0x646 on/off, STATUS, DMA and ESTOP OK')
+
+
 def main():
     if not __debug__: raise RuntimeError('run without -O')
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('build',type=Path)
     parser.add_argument('--board',choices=list(TARGET))
+    parser.add_argument('--led-theme',action='store_true',help='also test dev8 LED app from reset')
     args=parser.parse_args()
+    if args.led_theme: led_theme_checks(args.build)
     for name in ([args.board] if args.board else TARGET):
         board=Board(args.build,name)
         board.check()
