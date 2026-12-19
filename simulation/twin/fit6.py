@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from simulation.isaac_sim.axle_friction import float_prior
+
 from . import lab, score
 
 LOW = np.array([0.8, 0.5, 0.5, 1])
@@ -24,7 +25,7 @@ def candidate(x):
         p["drive_viscous" + i] *= b
         for key in ("steer_static_nm", "steer_kinetic_nm"):
             p[key + i] *= t
-    return dict(round_treads=True, parameters=dict(p, lag_ms=3.77, torque_scale=1.0))
+    return {"round_treads": True, "parameters": dict(p, lag_ms=3.77, torque_scale=1.0)}
 
 
 def batch(run, root, xs):
@@ -194,7 +195,7 @@ def lowpass(real, sim, leg):
 
 def profile(run, roots, leg="out"):
     target = features(run, leg)
-    rows = sum((grouped(root, target, leg) for root in roots), [])
+    rows = [row for root in roots for row in grouped(root, target, leg)]
     rows.sort(key=lambda r: r[0])
     x, lo, hi = summary(rows)
     curves = {}
@@ -204,7 +205,14 @@ def profile(run, roots, leg="out"):
             curves[name] = [
                 [z, min(l for l, v, _ in rows if v[j] == z)] for z in values
             ]
-    return dict(leg=leg, best=x, loss=rows[0][0], lo=lo, hi=hi, profiles=curves)
+    return {
+        "leg": leg,
+        "best": x,
+        "loss": rows[0][0],
+        "lo": lo,
+        "hi": hi,
+        "profiles": curves,
+    }
 
 
 def freeze(fit, path):
@@ -236,14 +244,14 @@ def freeze(fit, path):
                 else "unidentifiable"
             )
             evidence = "045244 out, conditional on fixed multipliers; see profiles"
-        pars["parameters"][key] = dict(
-            value=value,
-            lo=bounds[0][key],
-            hi=bounds[1][key],
-            unit=unit,
-            status=status,
-            evidence=evidence,
-        )
+        pars["parameters"][key] = {
+            "value": value,
+            "lo": bounds[0][key],
+            "hi": bounds[1][key],
+            "unit": unit,
+            "status": status,
+            "evidence": evidence,
+        }
     pars.update(
         model="lab",
         version="straight-v1",
