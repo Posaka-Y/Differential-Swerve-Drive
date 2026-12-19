@@ -148,25 +148,41 @@ int main()
     });
     uint64_t us=0, next=0;
     uint32_t previous=clock_micros();
+#ifdef DSD_CAN_RELAY
+    fdcan_sensor_start();
+    uint32_t previous_losses=0;
+#endif
     for (;;) {
         app.poll_estop();
         dsd_usb_poll();
         uint32_t now=clock_micros();
         us+=uint32_t(now-previous);
         previous=now;
-        app.poll_host(us);
-        // Logical CAN1 is FDCAN3 on the central board. RF0L is a sticky
-        // event, so count observations, not individual discarded frames.
+#ifdef DSD_CAN_RELAY
+        const uint32_t losses=fdcan_sensor_losses();
+        app.can1_rx_lost(losses-previous_losses);
+        previous_losses=losses;
+        sensor_rx_t sensor;
+        while (fdcan_sensor_pop(now,&sensor)) {
+            uint32_t age=now-sensor.arrival_us;
+            if (age>us || age>=10000) { app.can1_rx_lost(); continue; }
+            app.can1_rx(us-age,sensor.id,sensor.data,8);
+        }
+#else
         if (FDCAN3->IR&(1u<<2)) {
             FDCAN3->IR=1u<<2;
             app.can1_rx_lost();
         }
+#endif
+        app.poll_host(us);
         fdcan_frame_t f;
         for (int i=0;i<3;i++) {
             if (fdcan_receive(FDCAN_DRIVE_FD,&f) && !f.extended && !f.remote && f.fd && f.brs)
                 app.can3_rx(us,f.id,f.data,f.dlc);
+#ifndef DSD_CAN_RELAY
             if (fdcan_receive(FDCAN_SENSOR_CLASSIC,&f) && !f.extended && !f.remote && !f.fd)
                 app.can1_rx(us,f.id,f.data,f.dlc);
+#endif
         }
         if (us>=next) {
             next=us+5000;

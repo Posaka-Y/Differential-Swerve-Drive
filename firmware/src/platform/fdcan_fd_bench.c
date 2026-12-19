@@ -234,6 +234,66 @@ uint32_t fdcan_protocol_status(fdcan_bus_t bus)
     return fdcan_hw[bus].regs->PSR;
 }
 
+#ifdef DSD_CAN_RELAY
+/* The G474 has only three FIFO0 slots. Drain them independently of the
+ * host codec, fusion, and the synchronous drive transmissions. Never call
+ * the application or transmit from this interrupt. */
+enum { SENSOR_IRQ=88, SENSOR_CAPACITY=16, RF0N=1u, RF0L=4u };
+static sensor_rx_t sensor_queue[SENSOR_CAPACITY];
+static uint32_t produced, consumed, losses;
+
+void FDCAN3_IT0_IRQHandler(void)
+{
+    uint32_t events=FDCAN3->IR & (RF0N|RF0L);
+    FDCAN3->IR=events;  /* clear before draining, so later arrivals re-pend */
+    if (events&RF0L) __atomic_fetch_add(&losses,1,__ATOMIC_RELAXED);
+    for (unsigned i=0;i<3;++i) {
+        fdcan_frame_t frame;
+        uint32_t arrival=clock_micros();
+        if (!fdcan_receive(FDCAN_SENSOR_CLASSIC,&frame)) break;
+        if (frame.extended || frame.remote || frame.fd || frame.dlc!=8) continue;
+        uint32_t head=__atomic_load_n(&produced,__ATOMIC_RELAXED);
+        if (head-__atomic_load_n(&consumed,__ATOMIC_ACQUIRE)>=SENSOR_CAPACITY) {
+            __atomic_fetch_add(&losses,1,__ATOMIC_RELAXED);
+            continue;
+        }
+        sensor_rx_t *dst=&sensor_queue[head%SENSOR_CAPACITY];
+        dst->arrival_us=arrival;
+        dst->id=(uint16_t)frame.id;
+        __builtin_memcpy(dst->data,frame.data,8);
+        __atomic_store_n(&produced,head+1,__ATOMIC_RELEASE);
+    }
+}
+
+void fdcan_sensor_start(void)
+{
+    volatile uint32_t *iser=(volatile uint32_t *)0xe000e100u;
+    volatile uint8_t *priority=(volatile uint8_t *)0xe000e400u;
+    priority[SENSOR_IRQ]=0x10; /* below SysTick; no application work in the ISR */
+    FDCAN3->ILS &= ~1u;        /* FIFO0 group -> interrupt line 0 */
+    FDCAN3->IE |= RF0N|RF0L;
+    FDCAN3->ILE |= 1u;
+    iser[SENSOR_IRQ/32]=1u<<(SENSOR_IRQ%32);
+}
+
+bool fdcan_sensor_pop(uint32_t now_us, sensor_rx_t *sample)
+{
+    uint32_t tail=__atomic_load_n(&consumed,__ATOMIC_RELAXED);
+    if (tail==__atomic_load_n(&produced,__ATOMIC_ACQUIRE)) return false;
+    const sensor_rx_t *src=&sensor_queue[tail%SENSOR_CAPACITY];
+    /* The interrupt may have arrived after this iteration's clock sample. */
+    if (now_us-src->arrival_us>=0x80000000u) return false;
+    *sample=*src;
+    __atomic_store_n(&consumed,tail+1,__ATOMIC_RELEASE);
+    return true;
+}
+
+uint32_t fdcan_sensor_losses(void)
+{
+    return __atomic_load_n(&losses,__ATOMIC_RELAXED);
+}
+#endif
+
 bool fdcan_filter_drive_v3(uint8_t unit_id)
 {
     if (unit_id < 1 || unit_id > 3) return false;

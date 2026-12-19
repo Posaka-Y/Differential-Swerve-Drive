@@ -44,5 +44,17 @@ bool fdcan_send(fdcan_bus_t bus, const fdcan_frame_t *frame);
 /* Pops one frame from RX FIFO0. Returns false if empty. */
 bool fdcan_receive(fdcan_bus_t bus, fdcan_frame_t *frame);
 
+#ifdef DSD_CAN_RELAY
+/* Single producer (FDCAN3 IT0), single consumer (central loop). */
+typedef struct {
+    uint32_t arrival_us;
+    uint16_t id;
+    uint8_t data[8];
+} sensor_rx_t;
+void fdcan_sensor_start(void);
+bool fdcan_sensor_pop(uint32_t now_us, sensor_rx_t *sample);
+uint32_t fdcan_sensor_losses(void);
+#endif
+
 /* Raw PSR register for diagnostics (LEC[2:0], EP bit5, EW bit6, BO bit7). */
 uint32_t fdcan_protocol_status(fdcan_bus_t bus);

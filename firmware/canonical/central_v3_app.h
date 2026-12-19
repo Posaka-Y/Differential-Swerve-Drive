@@ -27,7 +27,7 @@ class CentralApp {
 public:
     CentralApp(uint64_t boot, CentralIO io) : io(io), boot(boot), core(boot) {}
     void can1_rx(uint64_t us, uint16_t id, const uint8_t *, uint8_t len);
-    void can1_rx_lost() { ++can1_rx_loss_events; }
+    void can1_rx_lost(uint32_t count=1) { can1_rx_loss_events+=count; }
     void can3_rx(uint64_t us, uint16_t id, const void *, uint8_t len);
     void poll_estop();
     // Between ticks: read the host with the arrival time, so TIME_SYNC carries exact stamps.
