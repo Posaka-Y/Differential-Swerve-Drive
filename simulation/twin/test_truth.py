@@ -6,6 +6,13 @@ from . import truth as tr
 
 
 class TruthTest(unittest.TestCase):
+    def test_gyro_frame(self):
+        data = {"gyro_z": np.array([0.2])}
+        self.assertEqual(tr.base_gyro(data, {"gyro_frame": "imu_link"})[0], -0.2)
+        self.assertEqual(tr.base_gyro(data, {"gyro_frame": "base_link"})[0], 0.2)
+        with self.assertRaises(ValueError):
+            tr.base_gyro(data, {})
+
     def test_motion(self):
         t = np.arange(100) * 0.025
         x, y = tr.RAYS.T

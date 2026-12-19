@@ -129,6 +129,7 @@ def decode(path):
                 )
                 data = [p.position.x, p.position.y, yaw], twist(d.twist.twist)
             elif key == "imu":
+                meta["gyro_frame"] = d.header.frame_id
                 a = d.linear_acceleration
                 xyz = (
                     [a.x, a.y, a.z]

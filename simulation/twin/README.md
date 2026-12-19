@@ -26,7 +26,7 @@
 | `cmd_t`, `cmd_twist`, `phase` | C / C,3 / C | 車体速度の指令、試験の段階 |
 | `cross_t`, `cross` | X / X,4 | 十字テープ（mm、度）。未検出はNaN |
 
-`run.json` は元bagのSHA-256、版（boot、tag、定数hash）、`source`（real / sim）、幾何、`gyro_frame`、欠落区間、`unavailable`（未収録の信号）を持つ。全走行で電流が0のままなら未収録とみなす。
+`run.json` は元bagのSHA-256、版（boot、tag、定数hash）、`source`（real / sim）、幾何、`gyro_frame`、欠落区間、`unavailable`（未収録の信号）を持つ。各信号の受信時刻は `*_log_ns`、受信の順序と欠落は `quality`、往復ごとの除外区間は `legs.<段階>.gaps_s`。全走行で電流が0のままなら未収録とみなす。
 
 ## `params.json`
 
@@ -35,3 +35,12 @@
 ## データの分け方
 
 `cross-cycle-20261220-034034` は往路（phase `out`）を同定、復路（`back`）を検証に使う。次に収録する走行は封印し、係数を固定した後に1回だけ採点する。
+
+## 実行
+
+ROSは不要。bagの読込みだけ `mcap` と `mcap-ros2-support` を使う（1.7.0、0.7.0で確認）。
+
+```bash
+python -m simulation.twin.bag <試験フォルダー> -o .local/twin/<試験名>
+python -m simulation.twin.truth .local/twin/<試験名>/run.npz -o .local/twin/<試験名>
+```

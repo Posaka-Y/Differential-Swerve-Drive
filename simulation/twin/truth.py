@@ -157,6 +157,15 @@ def drive_speed(data, meta):
     ).mean(1)
 
 
+def base_gyro(data, meta):
+    """Yaw rate in base_link. The IMU is mounted with Z down."""
+    frame = meta.get("gyro_frame")
+    if frame not in ("imu_link", "base_link"):
+        raise ValueError("run.json needs gyro_frame imu_link or base_link")
+    sign = ODOMETRY["imu_link"]["rotation_to_base"][2][2] if frame == "imu_link" else 1
+    return data["gyro_z"] * sign
+
+
 def sample(t, s, v):
     i = np.searchsorted(s, t).clip(1, len(s) - 1)
     return np.where(
@@ -186,14 +195,8 @@ def compare(data, meta, a, odd_even):
                 std=a["raw_pose"][m].std(0).tolist(),
                 median=np.median(a["raw_pose"][m], 0).tolist(),
             )
-    gyro = data["gyro_z"][window(data, "start", data["imu_t"], 0.6)]
+    gyro = base_gyro(data, meta)[window(data, "start", data["imu_t"], 0.6)]
     gyro = gyro[np.isfinite(gyro)].astype(float)
-    # The provisional export copied /imu/data_raw (imu_link) verbatim.
-    if (
-        meta.get("gyro_frame", "imu_link" if meta.get("provisional") else "base_link")
-        == "imu_link"
-    ):
-        gyro *= ODOMETRY["imu_link"]["rotation_to_base"][2][2]
     if len(gyro) >= 10:
         param(
             "gyro_bias",
