@@ -14,6 +14,11 @@
 
 ---
 
+## 2026-12-19　LEDのクリスマス表示をROS 2から切替
+
+- `led_christmas` を中央ブリッジに追加した。ホスト要求、中央が受けたLED応答、LEDの表示IDを区別し、応答から500 ms経過時は不明に戻す。SILと実機で同じ通信・表示処理を使う。
+- 両PCでCTest 17件、ROS 2 55件、監視7件合格。mini PCで中央・LEDの配備と20秒のオン、オフ、再接続時のオフを動力隔離状態で確認。ブリッジを終了し、走行や上半身の操作は行っていない。[操作](docs/software/MINIPC_FIRMWARE_HANDOFF.md#led-theme)・[配備記録](firmware/PROGRESS.md)
+
 ## 2026-12-19　上半身をUSB-CAN別系統で動かす `upper_dm` ノード
 
 - 中央経由の上半身排他は上半身ファームの適用確認が要るため見送り、12/17ランナーの通信（DM-USB2FDCAN・RZS0/RZS1・ZPAR/RPAR/SPAR・ZENA/RENA/SENA）を `tools/upper_dm/` に自己完結で移植（SDKハッシュ照合、UIDはGit外の登録記録から）。制御ロジックは機器なしで試験できる純関数（給電後1 s待ち→有効化→原点出し→保持/手動、Z-Rの12/17間隔規則、静止100 msで `drive_ok`）。

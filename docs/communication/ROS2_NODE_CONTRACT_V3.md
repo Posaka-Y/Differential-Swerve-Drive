@@ -94,6 +94,10 @@ flowchart LR
 
 ---
 
+### 中央ブリッジのLED表示（12/19追加）
+
+`/dsd_central_bridge` の動的なboolパラメーター `led_christmas` は既定false。実機とSILで同じ `host-bin/3` を使い、中央とLEDの双方で表示指示に期限を設ける。ROS 2の操作は[起動案内](../../ros2_ws/README.md)を参照。`/diagnostics` のCentral欄で `led_requested`（中央の要求）と `led_theme`（LEDの受理、未確認は−1）を区別する。`led_fresh`、`led_age_ms`、`led_seq`、`led_tag`、`led_display`、`led_rejects` も収録する。
+
 ## 3. TF2 ツリー・座標・単位契約
 
 ### 3.1 TF2 ツリー（正本）

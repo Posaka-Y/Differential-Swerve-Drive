@@ -118,11 +118,13 @@ typedef struct __attribute__((packed)) {
 | `0x11 TELEOP_INPUT` | Host → Central | 50 Hz | 手動操作の最新サンプル（`sample_seq`, `connected`, `r1`, `l1`, `options`, `circle`, `neutral`, `vx`, `vy`, `omega`）。150 ms途絶で減速停止 |
 | `0x12 TRAJECTORY_CHUNK` | Host → Central | 20〜50 Hz | **時刻つき軌道チャンク**（中央時刻 `t0_us` 起点で50〜150 ms先までをカバーする2〜4区間多項式） |
 | `0x13 UPPER_GOAL` | Host → Central | 20 Hz/イベント | 上半身目標（Z/R/θ位置・速度上限・グリッパー開閉・ホーミング要求） |
+| `0x14 LED_THEME` | Host → Central | 有効時5 Hz、変更時 | 独立したseq u32とtheme u8（0 通常、1 クリスマス）。HELLO成立後、連番は1始まりで単調増加。重複・不正値・予約フラグを拒否。更新から600 msまたは再結合で解除。走行、上半身、入力期限に影響しない |
 | `0x80 STATE_FAST` | Central → Host | 100 Hz | `central_time_us`、融合pose/twist（odom基準）、状態機械、`motor_en`、異常/縮退フラグ、適用中チャンクseq |
 | `0x81 DRIVE_STATE` | Central → Host | 50 Hz | 駆動3輪の舵角・輪速・電流・状態・異常理由・CANエラー統計（TEC/REC/Bus-Off） |
 | `0x82 IMU_ODOM_RAW` | Central → Host | 50〜100 Hz | ODOM 3輪速度・IMU生加速度/角速度・品質フラグ・3者整合残差（影モード検証＆rosbag解析用） |
 | `0x83 UPPER_STATE` | Central → Host | 50 Hz | Z/R/θ実測・リミット・グリッパー・干渉ガード状態 |
 | `0x84 POWER_DIAG` | Central → Host | 10 Hz | INA228 2系統V/I、USB/CANドロップ数、各ノードFW版・稼働率 |
+| `0x85 LED_DIAG` | Central → Host | 10 Hz | 時刻µs u64、LEDタグ u32、session・確認済みSTATE連番・STATUS経過ms 各u16、表示ID・link flags・拒否数・要求テーマ 各u8。受信不明は表示255、経過65535、タグ不明は0。ホストはUSB診断停止分も含めSTATUSから500 msで受理表示を失効させる。詳細は[LED仕様](LED_STATUS_V1.md) |
 
 ### 3.4 時刻つき軌道チャンク（`TRAJECTORY_CHUNK`）と FF 一本化
 - ホスト（`dsd_planner`）は、機体実現可能性モデル（各輪差動rpm包絡・操舵角加速度上限）を満たす軌道を生成し、**中央基準時刻 `t_start_us` 付きの多項式セグメント列**として送る。

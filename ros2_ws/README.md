@@ -33,3 +33,14 @@ ros2 launch dsd_ros2 robot.launch.py sim:=true bag_profile:=off
 - For camera perception, pass `use_camera:=true camera_mode:=track` (`1344x760@30fps`; use `calib` for `2688x1520@15fps`). Camera intrinsics/extrinsics live in `config/camera_calibration.json` (independent of STM32 `CONSTANTS_HASH`).
 - With rosbag2 MCAP installed, never use `-a` with raw camera topics. Choose `bag_profile:=control` (default safe telemetry/scan/detections, no camera images), `bag_profile:=vision` (adds `/camera/image_raw/compressed` + `/camera/camera_info`), or `bag_profile:=calib` (short static calibration only). Replay in a separate domain with hardware disconnected, e.g. `ROS_DOMAIN_ID=98 ros2 bag play BAG --clock --topics /odom /tf /tf_static /scan /joint_states /imu/data_raw /diagnostics`. Keep `/cmd/*` topics out of replay.
 - Full node/topic/QoS/TF specification: [docs/communication/ROS2_NODE_CONTRACT_V3.md](../docs/communication/ROS2_NODE_CONTRACT_V3.md).
+
+## LED F303 Christmas theme
+
+With the existing bridge running in the same ROS domain, use one of these commands.
+
+```bash
+ros2 param set /dsd_central_bridge led_christmas true
+ros2 param set /dsd_central_bridge led_christmas false
+```
+
+Default off. No ARM or gamepad input is needed. The bridge refreshes the request every 200 ms. Check `led_fresh=1`, a progressing `led_seq`, `led_requested` and `led_theme` in `/diagnostics`. The latter confirms the F303's setting. The underlying `led_display` still reports the base state. Warnings and events retain priority. See the [LED contract](../docs/communication/LED_STATUS_V1.md) and [field notes](../docs/software/MINIPC_FIRMWARE_HANDOFF.md#led-theme).

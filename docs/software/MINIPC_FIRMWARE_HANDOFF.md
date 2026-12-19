@@ -1,5 +1,12 @@
 # mini PCへのファーム開発引継ぎ
 
+<a id="led-theme"></a>
+## 2026-12-19　LEDテーマの切替
+
+中央V3 `7e8a5608`・LED F303 `a61706eb`。mini PCの `~/Desktop/dsd-sync-20261216` でJazzyと `ros2_ws/install/setup.bash` を読み込む。稼働中の中央ブリッジと同じROSドメインで、オンは `ros2 param set /dsd_central_bridge led_christmas true`、オフは同じコマンドの最後を `false` にする。USB所有者は1つ。起動時の既定はオフ。操作にARMは不要。
+
+`/diagnostics` の `led_fresh=1` と `led_seq` の進行を見て、`led_requested` と `led_theme` がともに1または0になったことを確認する。動力OFF時は `led_display=15` を維持したまま演出だけが変わる。警告・更新表示中はそちらを優先する。**中央V3の電池電圧測定は未実装。LEDが通常表示でも電池の状態は判定できない。** [配備記録](../../firmware/PROGRESS.md)
+
 ## 2026-12-19　8の字シムのIMU入力
 
 測位F405 dev.14（`378cf82f`、config6）のジャイロ積分周期に合わせ、[12/19の制御比較](../testing/NIGHT_SIM_WORKFLOW.md#gyro-20261219)を途中から新しい試験に分けた。1 kHzの試験だけを同条件内で比較する。推定角速度は模擬入力で、IMUのバイアスや配信欠落は未再現。走行設定、実機ファーム、測定輪係数の変更はない。実機評価へは自動反映しない。J4とU3の事前確認事項は継続。
