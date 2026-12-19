@@ -1,0 +1,26 @@
+{
+  "round_treads": true,
+  "parameters": {
+    "drive_static_nm1": 0.06953465589714872,
+    "drive_kinetic_nm1": 0.04677774048289492,
+    "drive_viscous1": 0.00022814160731585728,
+    "drive_static_nm2": 0.07338238705116623,
+    "drive_kinetic_nm2": 0.048013505769624515,
+    "drive_viscous2": 4.1007076220668085e-05,
+    "drive_static_nm3": 0.060766053380170014,
+    "drive_kinetic_nm3": 0.060766053380170014,
+    "drive_viscous3": 0.0041626041685727255,
+    "steer_static_nm1": 0.3003478936351803,
+    "steer_kinetic_nm1": 0.3003478936351803,
+    "steer_viscous1": 0.0018378050467773694,
+    "steer_static_nm2": 0.2761818606506013,
+    "steer_kinetic_nm2": 0.2761818606506013,
+    "steer_viscous2": 0.012056898248866868,
+    "steer_static_nm3": 0.5012070954025158,
+    "steer_kinetic_nm3": 0.5012070954025158,
+    "steer_viscous3": 0.0038139812146452904,
+    "lag_ms": 3.77,
+    "torque_scale": 1.0,
+    "adhesion_raw": 600
+  }
+}
