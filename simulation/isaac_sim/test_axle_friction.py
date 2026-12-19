@@ -1,6 +1,6 @@
 import unittest
 
-from .axle_friction import AxleFriction, coefficients, float_prior
+from .axle_friction import AxleFriction, coefficients, float_prior, raw_to_joint_nm
 
 
 class AxleTest(unittest.TestCase):
@@ -19,6 +19,9 @@ class AxleTest(unittest.TestCase):
         ):
             fs, fc, b = coefficients(prior, mode, 1)
             gain = 2 * (20 / 16384) * 0.3 * 0.8 / ratio
+            self.assertAlmostEqual(
+                raw_to_joint_nm(mode, -16384), -2 * 20 * 0.3 * 0.8 / ratio
+            )
             self.assertAlmostEqual(fs, static * gain)
             self.assertAlmostEqual(fc, kinetic * gain)
             self.assertAlmostEqual(b * 6.28318530718, gain * viscosity * 60 / ratio)

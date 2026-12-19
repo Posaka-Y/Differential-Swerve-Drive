@@ -22,17 +22,23 @@ else:
     )
 
 
+RATIOS = {"steer": STEER_RATIO, "drive": DRIVE_RATIO}
+
+
+def raw_to_joint_nm(mode, raw):
+    """Signed mode raw: (i1+i2)/2 steer, (i1-i2)/2 drive, before CAD polarity."""
+    return raw * (2 * TORQUE_PER_RAW * GEAR_EFFICIENCY / RATIOS[mode])
+
+
 def float_prior():
     """Flat candidate at nominal torque scale. No added inertia, no extra drag."""
     axes = json.loads(
         (Path(__file__).parent / "float_calibration/parameters.json").read_text()
     )["axes"]
     result = {}
-    for mode, key, ratio in (
-        ("drive", "plant", DRIVE_RATIO),
-        ("steer", "steer", STEER_RATIO),
-    ):
-        gain = 2 * TORQUE_PER_RAW * GEAR_EFFICIENCY / ratio
+    for mode, key in (("drive", "plant"), ("steer", "steer")):
+        gain = raw_to_joint_nm(mode, 1.0)
+        ratio = RATIOS[mode]
         for i, p in axes[key].items():
             if mode == "drive":
                 kinetic = (p["positive_friction"] + p["negative_friction"]) / 2
