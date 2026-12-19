@@ -139,6 +139,24 @@ class Manual:
         return False
 
 
+def round_contacts(stage, lanes):
+    """Flat floor only. Preserve centre, radius attribute, bindings and body inertia."""
+    from pxr import UsdPhysics
+
+    for i, lane in enumerate(lanes):
+        if not lane.get("round_treads"):
+            continue
+        robot = f"/World/envs/env_{i:05d}/Robot"
+        for j in (1, 2, 3):
+            joint = UsdPhysics.Joint.Get(stage, f"{robot}/Physics/wheel_link_{j}")
+            (body,) = joint.GetBody1Rel().GetTargets()
+            tread = stage.GetPrimAtPath(body.AppendChild("tread_collision"))
+            if tread.GetTypeName() != "Cylinder" or not tread.SetTypeName("Sphere"):
+                raise ValueError(f"unexpected tread {tread.GetPath()}")
+            radius = lane["params"]["radius_m"]
+            tread.GetAttribute("extent").Set([(-radius,) * 3, (radius,) * 3])
+
+
 def main():
     global job
     path = Path(sys.argv[1])
@@ -214,8 +232,15 @@ def main():
                 )
             return result
 
+        check = field.check_model
+
+        def check_then_convert(stage, asset, cases):
+            check(stage, asset, cases)
+            round_contacts(stage, job["lanes"])
+
         with (
             patch.object(field, "build_scene", build_scene),
+            patch.object(field, "check_model", check_then_convert),
             patch.object(field_follow, "FeedbackRun", create),
             patch.object(field, "SteeringControl", Control),
             patch.object(field, "Rollers", Rollers),

@@ -297,7 +297,9 @@ def lane(candidate, index):
 
     params = {}
     for key, item in candidate.get("parameters", candidate).items():
-        if key in ("name", "closed"):
+        if key in ("name", "closed") or (
+            key == "round_treads" and "parameters" not in candidate
+        ):
             continue
         value = float(item["value"] if isinstance(item, dict) else item)
         if not np.isfinite(value):
@@ -339,6 +341,10 @@ def lane(candidate, index):
             for wheel in (1, 2, 3):
                 coefficients(params, mode, wheel)
     result = {"index": index, "params": BASE | params}
+    if "round_treads" in candidate:
+        if not isinstance(candidate["round_treads"], bool):
+            raise ValueError("round_treads must be boolean")
+        result["round_treads"] = candidate["round_treads"]
     if "closed" in candidate:
         result["closed"] = bool(candidate["closed"])
     if load != {"mass_scale": 1, "dx_mm": 0, "dy_mm": 0}:
@@ -440,6 +446,7 @@ def evaluate(
                     dict(
                         info,
                         parameters=params,
+                        round_treads=lanes[j].get("round_treads", False),
                         closed=lanes[j].get("closed", closed),
                     ),
                     indent=2,
