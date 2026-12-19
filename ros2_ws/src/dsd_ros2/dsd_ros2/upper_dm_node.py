@@ -155,7 +155,13 @@ class UpperDm(Node):
             # The OFF state has no RZS replies. Never replace missing switch samples with zeros.
             if self.last_idle_at is not None and now - self.last_idle_at < 0.038:
                 return
-            status = self.ctl.c.inspect_idle()
+            try:
+                status = self.ctl.c.inspect_idle()
+            except TimeoutError:
+                # A lost idle query is not evidence of a reset. Let the
+                # timestamp age out and never publish invented positions.
+                self.idle_misses = getattr(self, "idle_misses", 0) + 1
+                return
             if self.idle and self.last_idle_at is not None:
                 delta = (status["ms"] - self.idle["ms"]) & 0xFFFFFFFF
                 if not 0 < delta < 0x80000000 or self.idle["motor_rx"] != status["motor_rx"]:
@@ -174,6 +180,7 @@ class UpperDm(Node):
             self.idle,
             stamp_ns=stamp.nanoseconds,
             state=st.state,
+            rzs_misses=self.ctl.rzs.failures,
             limits=limits,
             idle_verified=idle_verified,
             drive_ok=allowed,

@@ -18,6 +18,7 @@ from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
 
 from tools.constants.robot_constants import CONSTANTS_HASH, SAFETY_LIMITS
 from tools.dsd.telemetry import Telemetry
+from tools.comm_loss import Watch, STOP, stage
 from tools.link import dsd_link as link
 
 from . import contract_msgs as cm
@@ -34,6 +35,7 @@ class CentralBridge(Node):
         self.decoder, self.sync = link.Decoder(), link.TimeSyncEstimator()
         self.clock_degraded = False
         self.seq = self.req = self.sample = self.epoch = self.boot = 0
+        self.operator_link = Watch("OPERATOR")
         self.valid = False
         self.ob_mode = self.declare_parameter("ob_mode", "off").value
         if self.ob_mode not in ("off", "inspect", "manual", "rotation", "low_speed"):
@@ -169,12 +171,18 @@ class CentralBridge(Node):
     def teleop(self, msg, info):
         if len(msg.data) == link.LAYOUT[link.TELEOP_INPUT].size:
             payload = b"".join(msg.data)
-            seq, age, *_ = link.LAYOUT[link.TELEOP_INPUT].unpack(payload)
-            if not fresh(info, age):
-                self.send_mode(link.STOP)
+            layout = link.LAYOUT[link.TELEOP_INPUT]
+            seq, age, flags, *axes = layout.unpack(payload)
+            now = time.time_ns()
+            delay = (now - info["source_timestamp"]) // 10**6
+            ok = seq > self.sample and delay >= 0 and stage("OPERATOR", age + delay) != STOP
+            self.operator_link.sample(now // 10**6, ok)
+            if not ok:
+                if seq > self.sample and (flags & link.CIRCLE or not flags & link.CONNECTED):
+                    self.send_mode(link.STOP)
                 return
-            self.sample = max(self.sample, seq)
-            self.send(link.TELEOP_INPUT, payload)
+            self.sample = seq
+            self.send(link.TELEOP_INPUT, layout.pack(seq, age+delay, flags, *axes))
 
     def twist(self, msg):
         age = (self.get_clock().now().nanoseconds - Time.from_msg(msg.header.stamp).nanoseconds) // 10**6

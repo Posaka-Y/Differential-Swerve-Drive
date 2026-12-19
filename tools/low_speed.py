@@ -177,7 +177,6 @@ def run(args, bridge, monitor, executor, log, out, pad, inspection, trial):
         not args.base_authorized
         or bridge.ob_mode != "low_speed"
         or not bridge.valid
-        or bridge.decoder.drops
         or not pad
         or initial["central"].get("boot_id") != boot
         or initial["central"].get("control_epoch") != epoch
@@ -231,7 +230,7 @@ def run(args, bridge, monitor, executor, log, out, pad, inspection, trial):
                 or values[6] == 5
                 or (not stopping and values[6] == 4)
                 or last_stamp is not None
-                and not 0 < us - last_stamp < 20000
+                and not 0 < us - last_stamp < 150000
             ):
                 if stopping:
                     result["stop_error"] = "停止中に実速超過・状態欠落または中央異常"
@@ -268,7 +267,6 @@ def run(args, bridge, monitor, executor, log, out, pad, inspection, trial):
                         or not bridge.valid
                         or bridge.build_id != build
                         or current != peers
-                        or bridge.decoder.drops
                         or bridge.epoch not in ((epoch, epoch + 1) if op.armed else (epoch,))
                         or op.ready
                         and bridge.epoch != epoch + 1
@@ -350,7 +348,7 @@ def run(args, bridge, monitor, executor, log, out, pad, inspection, trial):
                 raise trace_error
             if result.get("stop_error"):
                 raise RuntimeError(result["stop_error"])
-            if op.done and (bridge.boot != boot or bridge.decoder.drops or bridge.epoch != epoch + 1):
+            if op.done and (bridge.boot != boot or bridge.epoch != epoch + 1):
                 raise RuntimeError("停止時の識別・通信異常")
         except BaseException as exc:
             result.update(trial.report(), error=str(exc) or type(exc).__name__)

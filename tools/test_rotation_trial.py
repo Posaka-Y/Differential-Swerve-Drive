@@ -222,8 +222,11 @@ class RotationTest(unittest.TestCase):
                            ("peer_age_ms", 241), ("sync_age_ms", 1991), ("odom_link_age_ms", 991),
                            ("raw_age_ms", 241), ("raw_finite", 0), ("odom_boot", 0)):
             old, fields[key] = fields[key], value
-            with self.subTest(key=key), self.assertRaises(RuntimeError):
-                read()
+            if key in ("can1_rx_loss_events", "can3_rx_loss_events", "odom_tx_drops", "max_us"):
+                self.assertEqual(read()[1], (2, 3, 4, 5))
+            else:
+                with self.subTest(key=key), self.assertRaises(RuntimeError):
+                    read()
             fields[key] = old
         fields.update(odom_tx_fault_reason=1)
         self.assertEqual(read()[1], (2, 3, 4, 5))

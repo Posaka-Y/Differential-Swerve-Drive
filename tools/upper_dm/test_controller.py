@@ -204,6 +204,21 @@ class SafetyTest(ControllerTest):
         self.up.rzs = lambda *args: dict(original(*args), z_lim=3)
         self.assertEqual(self.run_for(DT).state, FAULT)
 
+    def test_missing_rzs_reply(self):
+        st = self.home()
+        origin = self.c.z_min, self.c.r_min
+        exchange = self.up.rzs
+        self.up.rzs = lambda *_: (_ for _ in ()).throw(TimeoutError())
+        self.assertTrue(self.run_for(DT).homed)
+        self.assertEqual(self.c.rzs.failures, 1)
+        self.up.rzs = exchange
+        self.assertEqual(self.run_for(DT).state, HOLD)
+        self.assertEqual((self.c.z_min, self.c.r_min), origin)
+        self.up.rzs = lambda *_: (_ for _ in ()).throw(TimeoutError())
+        self.assertFalse(self.run_for(.08).drive_ok)
+        self.assertEqual(self.run_for(.06).state, FAULT)
+        self.assertFalse(st.homed)
+
     def test_link_loss_keeps_fault_and_blocks_drive(self):
         self.run_for(4.2)
         self.up.state = 4

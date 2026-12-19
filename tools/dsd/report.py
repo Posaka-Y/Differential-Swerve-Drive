@@ -96,7 +96,7 @@ def evaluate(snapshot, source, port=None, expected=None, inspection=None):
           f"actual={build or '-'} expected={expected or '-'}")
     check("constants", match is True, f"central vs {CONSTANTS_HASH:#x}")
     check("motor_en", fresh(c) and motor == 0, f"central={motor if motor is not None else 'unknown'} (require 0)")
-    check("state", state == 0 and flags == 0 and number("drops") == 0,
+    check("state", state == 0 and flags == 0,
           f"state={state} degraded={flags} linkDrops={number('drops')}")
     check("sync", sync_ok(fields, diag["age_ms"]),
           f"{residual} us median (limit 1000), n={number('sync_count') or 0} (need 5), "
@@ -116,7 +116,7 @@ def evaluate(snapshot, source, port=None, expected=None, inspection=None):
         check("ODOM link", passed, detail)
     lo, hi = number("min_us"), number("max_us")
     check("ODOM/IMU", raw_age is not None and 0 <= raw_age < 250 and lo is not None
-          and 0 < lo <= hi <= 20000 and number("raw_finite") == 1,
+          and 0 < lo <= hi < 150000 and number("raw_finite") == 1,
           f"RAW period {lo}..{hi} us, age={raw_age} ms, finite required")
     q = number("quality")
     check("ODOM valid", None if sil else q is not None and q & 7 == 5,

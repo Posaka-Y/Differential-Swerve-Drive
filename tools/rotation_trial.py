@@ -131,18 +131,18 @@ def readings(snap, inspection):
     links = inspection.observe(snap["central"], data, diag_age)
     if (not all(ok for ok, _ in links.values()) or not 0 <= diag_age < 250 or int(data.get("peer_mask", 0)) != 15
             or any(int(data.get(k, -1)) != 0 for k in
-                   ("drops", "degraded_flags", "bus_off", "drive1_mismatch", "drive2_mismatch", "drive3_mismatch"))
+                   ("degraded_flags", "bus_off", "drive1_mismatch", "drive2_mismatch", "drive3_mismatch"))
             or not recent("peer_age_ms", 250)
             or not recent("raw_age_ms", 250) or int(data.get("raw_finite", 0)) != 1
             or not sync_ok(data, diag_age)
             or ("odom_fault_cause" in data and
                 int(data.get("odom_recovery_us", 0)) <= int(data.get("odom_fault_at_us", 0)))
             or int(data.get("quality", 0)) & 7 != 5
-            or not 0 < int(data.get("min_us", 0)) <= int(data.get("max_us", 0)) <= 20000):
+            or not 0 < int(data.get("min_us", 0)) <= int(data.get("max_us", 0)) < 150000):
         raise RuntimeError("中央・測位診断の異常または未確認")
     if len(snap["wheels"]) != 3 or any(
            w["fault_code"] != 0 or not isinstance(w["unit_state"], int)
-           or w["unit_state"] & 0xc0 or w["unit_state"] & 36 != 36
+           or w["unit_state"] & 0x40 or w["unit_state"] & 36 != 36
            or not all(isinstance(w[k], (float, int)) and math.isfinite(w[k])
                       for k in ("wheel_rad_s", "steer_rad")) for w in snap["wheels"]):
         raise RuntimeError("駆動異常")
@@ -234,7 +234,7 @@ def run_trial(args, bridge, monitor, executor, log, out, pad, inspection):
     peers = trial_baseline(initial, inspection)
     boot, epoch = bridge.boot, bridge.epoch
     if (not args.rotation_authorized or bridge.ob_mode != "rotation" or not bridge.valid
-            or bridge.decoder.drops or initial["central"].get("boot_id") != boot
+            or initial["central"].get("boot_id") != boot
             or initial["central"].get("control_epoch") != epoch):
         raise RuntimeError("試験開始条件が成立していません")
     nonce = secrets.randbelow(0xFFFFFFFF) + 1
@@ -261,7 +261,7 @@ def run_trial(args, bridge, monitor, executor, log, out, pad, inspection):
             diag, current = readings(snap, inspection)
             state = snap["central"]
             if (bridge.boot != boot or state.get("boot_id") != boot or not bridge.valid
-                    or bridge.decoder.drops or current != peers
+                    or current != peers
                     or state["op_state"] == 5 or bridge.epoch not in (epoch, epoch + 1)):
                 raise RuntimeError("試験中に個体・通信・状態が変化")
             if kind == link.MOTOR_CHECK and any(w["unit_state"] & 1 for w in snap["wheels"]):

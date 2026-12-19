@@ -193,7 +193,7 @@ class UpperClient:
         z16 = max(-32767, min(32767, round(z))) & 0xFFFF
         r16 = max(-32767, min(32767, round(r))) & 0xFFFF
         # No resend: a late retry would refresh the watchdog with a stale motion command.
-        w = self.ask(b"RZS1" if close else b"RZS0", z16 | (r16 << 16), timeout=0.2, retries=1)
+        w = self.ask(b"RZS1" if close else b"RZS0", z16 | (r16 << 16), timeout=0.018, retries=1)
         w0 = w[0]
         return {
             "z_state": w0 & 0xF, "r_state": (w0 >> 4) & 0xF, "s_state": (w0 >> 8) & 0xF,

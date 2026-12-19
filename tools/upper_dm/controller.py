@@ -16,6 +16,7 @@ way out of FAULT (the next Options/ARM then powers and enables again).
 from dataclasses import dataclass, field
 
 from .client import ACTIVE, TAG
+from tools.comm_loss import Watch, stage, BRAKE, STOP
 
 OFF, SETTLING, ENABLING, IDLE, HOMING, HOLD, MANUAL, FAULT = (
     "off", "settling", "enabling", "idle", "homing", "hold", "manual", "fault")
@@ -55,15 +56,21 @@ class Status:
     tel: dict = field(default_factory=dict)
 
 
+class MissingReply(Exception):
+    """A lost RZS reply cannot serve as position evidence."""
+
+
 class UpperController:
     def __init__(self, client, z_lo_fw, r_lo_fw, z_clear_below_top_mm=Z_PARK_BELOW_TOP_MM):
         self.c = client
         self.z_lo, self.r_lo = z_lo_fw, r_lo_fw
         self.clear_below_top = z_clear_below_top_mm
+        self.rzs = Watch("RZS")
         self._reset()
 
     def _reset(self):
         self.st = Status()
+        self.pending = False
         self.setup = None
         self.powered_at = None
         self.homing_step = 0
@@ -99,7 +106,18 @@ class UpperController:
                 self.mode[axis] = mode
 
     def _rzs(self, z, r):
-        tel = self.c.rzs(z, r, self.close)
+        try:
+            tel = self.c.rzs(z, r, self.close)
+        except TimeoutError as exc:
+            self.pending = True
+            phase = self.rzs.sample(self.ms, False)
+            if phase == STOP:
+                raise RuntimeError("upper position unknown") from exc
+            if phase == BRAKE or self.st.state not in (IDLE, HOLD):
+                self.st.drive_ok = False
+            raise MissingReply from exc
+        self.rzs.sample(self.ms, True)
+        self.pending = False
         if (tel["z_state"], tel["r_state"], tel["s_state"]) != (ACTIVE, ACTIVE, ACTIVE):
             raise RuntimeError(f"axis stopped: z{tel['z_state']} r{tel['r_state']} s{tel['s_state']}")
         if tel["z_lim"] == 3 or tel["r_lim"] == 3:
@@ -140,9 +158,24 @@ class UpperController:
 
     # --- main step ----------------------------------------------------------------------
     def step(self, i: Inputs) -> Status:
+        self.ms = round(i.now * 1000)
         try:
+            if self.pending and (i.powered or not i.link_ok):
+                phase = stage("RZS", self.ms - self.rzs.good_ms)
+                if phase == STOP:
+                    raise RuntimeError("upper position unknown")
+                if phase == BRAKE:
+                    self._zero_velocity()
+                    self.st.drive_ok = False
+                    if self.st.homed:
+                        self._latch_hold(self.st.tel)
+                        self.st.state = HOLD
+                    return self.st
             return self._step(i)
+        except MissingReply:
+            return self.st
         except (RuntimeError, TimeoutError) as exc:
+            self.pending = False
             try:
                 self.c.stop()
             except (RuntimeError, TimeoutError) as stop_exc:
@@ -203,6 +236,7 @@ class UpperController:
             self.c.enable()
             self.setup = None
             self.mode = {"z": 2, "r": 2}
+            self.rzs.good_ms = self.ms
             st.state = IDLE
             self._zero_velocity()
             return self._publish(i)

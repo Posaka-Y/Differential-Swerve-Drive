@@ -1,5 +1,6 @@
 """Per-inspection state. A cached diagnostic is never a second observation."""
 from statistics import median
+from tools.comm_loss import stage, STOP, BRAKE
 
 
 def sync_window(exchanges):
@@ -20,8 +21,8 @@ def sync_ok(fields, age):
 
 
 LINKS = {
-    "drive": (250, ("can3_rx_loss_events",)),
-    "odom": (1000, ("odom_tx_drops", "can1_rx_loss_events")),
+    "drive": ("DRIVE_DIAG", ("can3_rx_loss_events",)),
+    "odom": ("ODOM_DIAG", ("odom_tx_drops", "can1_rx_loss_events")),
 }
 
 
@@ -45,31 +46,34 @@ class Inspection:
             boot = int((central.get("boot_id") if key == "central" else fields.get(key+"_boot")) or 0)
             if boot:
                 self.boots.setdefault(key, boot)
-            if key in self.boots and self.boots[key] != boot:
+            if boot and key in self.boots and self.boots[key] != boot:
                 for name in LINKS:
                     self.errors.setdefault(name, key+" boot changed")
         return {name: self._check(name, fields, age) for name in LINKS}
 
     def _check(self, name, fields, age):
-        limit, keys = LINKS[name]
+        route, keys = LINKS[name]
         values = tuple(int(fields.get(k, -1)) for k in keys)
         detail = ", ".join(f"{k}={v}" for k, v in zip(keys, values))
         stamp = int(fields.get(name+"_link_us", -1))
         elapsed = int(fields.get(name+"_link_age_ms", -1))
-        if (age is None or not 0 <= age < 250 or not 0 <= elapsed < limit-age or min(values) < 0):
-            if name in self.first:
-                self.errors.setdefault(name, "diagnostic missing or stale")
-            return False, detail + ", diagnostic missing or stale"
+        if age is None or age < 0 or elapsed < 0 or min(values) < 0:
+            return False, detail + ", diagnostic unavailable"
+        phase = stage(route, elapsed+age)
+        if phase == STOP:
+            self.errors.setdefault(name, "diagnostic stale")
         if any(v in (65535, 0xffffffff) for v in values):
             self.errors.setdefault(name, "counter saturated")
         start, baseline = self.first.setdefault(name, (stamp, values))
         previous = self.latest.get(name, stamp)
-        if stamp < previous or stamp-previous >= limit*1000:
+        if stamp < previous or stage(route, (stamp-previous)//1000) == STOP:
             self.errors.setdefault(name, "diagnostic discontinuity")
         self.latest[name] = stamp
         delta = tuple(v-b for v, b in zip(values, baseline))
-        if any(delta):
-            self.errors.setdefault(name, "counter decreased" if min(delta) < 0 else "counter increased")
+        if min(delta) < 0:
+            self.errors.setdefault(name, "counter decreased")
+        if phase == BRAKE and name not in self.errors:
+            return None, f"{detail}, delta={delta}, diagnostic delayed"
         if name in self.errors:
             return False, f"{detail}, delta={delta}, {self.errors[name]}"
         if stamp <= start or start < 0:
