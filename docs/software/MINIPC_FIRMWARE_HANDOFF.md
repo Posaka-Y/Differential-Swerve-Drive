@@ -2,7 +2,7 @@
 
 ## 2026-12-19　OBデモの現行入口
 
-`~/Desktop/dsd-sync-20261216` から `bash tools/linux/ob_demo.sh sim` で無接続のリハーサル。操作と点検は[OB会引継ぎ](OB_DEMO_HANDOFF.md)。実機は中央 `9bc1fbf3`（boot 12）と測位 `1d98346f`（boot 131）。旧測位稼働時の異常を保存し、中央だけ1回再起動。約2秒の記録では測位異常0。上半身J301のRSTA応答切れで連続点検は終了1。運転は保留し、動力OFFで通信経路を切り分ける。 [実測](../../firmware/PROGRESS.md)
+`~/Desktop/dsd-sync-20261216` から `bash tools/linux/ob_demo.sh sim` で無接続のリハーサル。操作と点検は[OB会引継ぎ](OB_DEMO_HANDOFF.md)。実機は中央 `10e2aec0`（boot 13）と測位 `2106c41a`（boot 132）。J301の送信競合対策・受信順序修正後に180秒の無励磁点検を完走（終了0）。未確認はCAN1負荷・全CAN欠落・独立IMU有効性。動力OFFで終了。手動操作は別途の許可が必要。 [実測](../../firmware/PROGRESS.md)
 
 ## 2026-12-19　OB会用のV3中継とCANアプリ（r2時点）
 
