@@ -10,7 +10,7 @@
     "central": {
       "release_id": "central-v3-usb-20261219",
       "manifest": "central-v3-usb-20261219/manifest.json",
-      "build_id": "0d2573c358651a8afe148df8b00efbffed8ff09153f4ff32d527926d5909de93",
+      "build_id": "9deae312d1680a7d83c3fc81a655ebca744db49b0137cf0302d3a306ca0a0cb5",
       "state": "flashed 2026-12-19; HELLO and constants hash verified; no ARM/power test yet"
     },
     "odometry": {
