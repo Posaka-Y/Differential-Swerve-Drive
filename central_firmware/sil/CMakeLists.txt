@@ -80,3 +80,5 @@ add_test(NAME drive_profile_test COMMAND drive_profile_test)
 add_custom_target(check_drive_overnight
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/drive_overnight_test.py $<TARGET_FILE:drive_profile_test>
     DEPENDS drive_profile_test VERBATIM)
+add_test(NAME drive_overnight_test COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/drive_overnight_test.py $<TARGET_FILE:drive_profile_test>)
