@@ -5,7 +5,7 @@
   "firmware_version": "3.0.0-ob.can.9",
   "hardware_profile": "central-v2-stm32g474re",
   "purpose": "commissioning",
-  "state": "offline candidate only; NOT flashed",
+  "state": "未配備。中央r10で置換え、書込み対象外。",
   "source_commit": "2253760a0dd95f450a024c5102a4ad4b731695bd",
   "created_utc": "2026-12-19T14:01:43.250959+00:00",
   "build_recipe": "firmware/canonical/build_central_usb.sh <deps> --can-relay",

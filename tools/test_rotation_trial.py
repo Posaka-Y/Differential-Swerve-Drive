@@ -134,7 +134,7 @@ class RotationTest(unittest.TestCase):
 
     def test_cli_rejects_unapproved_or_ambiguous_stages(self):
         for args in (["turn-ground"], ["turn-lift"], ["turn-power"],
-                     ["manual", "--candidate-r9"], ["turn-power", "--rotation-authorized", "--candidate-r9"],
+                     ["manual", "--candidate-r10"], ["turn-power", "--rotation-authorized", "--candidate-r10"],
                      ["turn-power", "--rotation-authorized", "--verify-turn-handoff"],
                      ["manual", "--rotation-authorized"],
                      ["turn-ground", "--rotation-authorized"],
@@ -148,15 +148,15 @@ class RotationTest(unittest.TestCase):
                     operate.assert_not_called()
 
     def test_candidate_cannot_switch_the_operating_pair(self):
-        current = ob_demo.CENTRAL_R7, ob_demo.ODOM_100HZ_R3
-        candidate = ob_demo.CENTRAL_R9, ob_demo.ODOM_100HZ_R3
-        self.assertEqual(ob_demo.firmware_pair("check", True), candidate)
+        current = ob_demo.CENTRAL_R7, ob_demo.DRIVE, ob_demo.ODOM_100HZ_R3
+        candidate = ob_demo.CENTRAL_R10, ob_demo.DRIVE_R2, ob_demo.ODOM_100HZ_R3
+        self.assertEqual(ob_demo.firmware_set("check", True), candidate)
         for mode in ob_demo.PROFILES:
-            self.assertEqual(ob_demo.firmware_pair(mode, False), current)
+            self.assertEqual(ob_demo.firmware_set(mode, False), current)
             with self.assertRaises(ValueError):
-                ob_demo.firmware_pair(mode, True)
+                ob_demo.firmware_set(mode, True)
             with patch.object(ob_demo, "CENTRAL", candidate[0]), self.assertRaises(RuntimeError):
-                ob_demo.firmware_pair(mode, False)
+                ob_demo.firmware_set(mode, False)
 
     def test_bad_or_missing_bus_diagnostics_stop(self):
         fields = dict(drops=0, degraded_flags=0, peer_mask=15, bus_off=0,

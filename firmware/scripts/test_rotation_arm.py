@@ -156,10 +156,10 @@ class Central:
 
 
 class Drive(Board):
-    def __init__(self, unit, angle):
+    def __init__(self, unit, angle, image):
         seed = Board(unit)
-        seed.u.mem_write(seed.base, seed.app.ljust(65536, b"\xff"))
-        seed.u.mem_write(seed.meta, seed.record(seed.app))
+        seed.u.mem_write(seed.base, image.ljust(65536, b"\xff"))
+        seed.u.mem_write(seed.meta, seed.record(image))
         super().__init__(unit, seed.flash())
         self.feedback = deque()
         self.angle = angle
@@ -237,16 +237,18 @@ class Sensor(Sender):
 
 class Rig:
     """Synchronous virtual time. Only the local operator and sensors are synthetic."""
-    def __init__(self):
-        self.central = Central()
+    def __init__(self, build=BUILD, relay=images.CENTRAL_R10, new_mask=7):
+        self.central = Central(build)
         self.sensor = Sensor()
         self.origin = self.sensor.ticks // 48
-        self.drives = [Drive(i + 1, a) for i, a in enumerate((-17.2, -179.9, 165.4))]
+        drives = [images.read_image(images.DRIVE_R2 if new_mask & (1 << i) else images.DRIVE)
+                  for i in range(3)]
+        self.drives = [Drive(i + 1, a, drives[i].data) for i, a in enumerate((-17.2, -179.9, 165.4))]
         # Check all executable bytes, not just the simulated HELLO tags.
-        central = images.read_image(images.CENTRAL_R9)
+        central = images.read_image(relay)
         assert bytes(self.central.u.mem_read(FLASH, len(central.data))) == central.data
         for board in [self.sensor, *self.drives]:
-            image = images.read_image(images.ODOM_100HZ_R3 if board.odom else images.DRIVE)
+            image = images.read_image(images.ODOM_100HZ_R3) if board.odom else drives[board.unit - 1]
             assert bytes(board.u.mem_read(board.base, len(image.data))) == image.data
         self.telemetry = Telemetry("serial")
         self.ms = self.seq = self.req = self.sample = 0

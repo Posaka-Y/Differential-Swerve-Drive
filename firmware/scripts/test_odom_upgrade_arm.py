@@ -1,7 +1,7 @@
 """Exercise the ID 4 migration with both MCUs in Unicorn, without hardware.
 
 Provide the prior r7 build directory (bin + symbols) to exercise the forward
-transition. The candidate-only check always exercises r9 identification and
+transition. The candidate-only check always exercises r10 identification and
 the explicit rollback to r3. No application bytes are taken from a device.
 """
 import argparse
@@ -18,7 +18,7 @@ from tools.firmware_v3.client import Relay
 
 class ArmPort(SimPort):
     def __init__(self, build, central, chip):
-        self.unit = 4
+        self.unit = chip.unit
         self.us = 1000
         self.received = bytearray()
         self.chip = chip
@@ -36,18 +36,24 @@ class ArmPort(SimPort):
         c = self.board
         c.set_time(self.us // 1000)
         if bus:
-            assert bus == 1
-            c.deliver(False, ident, data)
+            assert bus == (1 if self.unit == 4 else 3)
+            c.deliver(bus == 3, ident, data)
         else:
             c.rx.extend(data)
         # One hardware-acknowledged Classic fragment per firmware pass.
         # Drain all five before the next virtual millisecond, like SimPort.
         for _ in range(6):
             c.poll()
-            assert not c.coil and not c.tx
+            assert not c.coil
+            assert not (c.tx if self.unit == 4 else c.maintenance)
             for p in c.usb:
                 self.received.extend(link.encode(p.type, p.seq, p.payload, p.flags))
             c.usb.clear()
+            if self.unit != 4:
+                frames, c.tx = c.tx, []
+                for msg in frames:
+                    self._can(3, *msg)
+                break
             if not c.maintenance:
                 break
             frames, c.maintenance = c.maintenance, []
@@ -98,7 +104,7 @@ def main():
         chip = transition(args.r7_build, r7, Sender(r3.data, []), r3, r4)
     else:
         chip = Sender(r4.data, [])
-    transition(BUILD, images.read_image(images.CENTRAL_R9), chip, r4, r3)
+    transition(BUILD, images.read_image(images.CENTRAL_R10), chip, r4, r3)
 
 
 if __name__ == "__main__":

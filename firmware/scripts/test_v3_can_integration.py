@@ -122,7 +122,7 @@ class SimPort:
 
 
 def imu_recovery():
-    central = images.read_image(images.CENTRAL_R9)
+    central = images.read_image(images.CENTRAL_R10)
     old = images.read_image(images.LEGACY_ODOM)
     new = images.read_image(images.ODOM_100HZ_R3)
     port = SimPort(4, central.tag)
@@ -150,14 +150,14 @@ def imu_recovery():
 
 
 def run(unit):
-    central = images.read_image(images.CENTRAL_R9)
+    central = images.read_image(images.CENTRAL_R10)
     previous = images.read_image(images.LEGACY_ODOM if unit == 4 else images.LEGACY_DRIVE)
-    candidate = images.read_image(images.ODOM_100HZ_R3 if unit == 4 else images.DRIVE)
+    candidate = images.read_image(images.ODOM_100HZ_R3 if unit == 4 else images.DRIVE_R2)
     assert struct.pack("<I", candidate.tag) in central.data
     port = SimPort(unit, central.tag)
     try:
         if unit != 4:
-            assert candidate.data == port.chip.app, "drive build differs from deployed version"
+            assert candidate.data == port.chip.app, "drive build differs from candidate"
         if unit == 4:
             prior = images.read_image(images.ODOM_50HZ)
             first = images.read_image(images.ODOM_100HZ_R1)

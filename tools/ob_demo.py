@@ -13,7 +13,7 @@ from tools.dsd.inspection import Inspection
 from tools.dsd.report import evaluate, render
 from tools.dsd.source import acquire
 from tools.firmware_v3.images import (
-    CENTRAL, CENTRAL_R7, CENTRAL_R9, DRIVE, ODOM, ODOM_100HZ_R3, read_image,
+    CENTRAL, CENTRAL_R7, CENTRAL_R10, DRIVE, DRIVE_R2, ODOM, ODOM_100HZ_R3, read_image,
 )
 from tools.link import dsd_link as link
 from tools.linux.v3_preflight import find_dualsense
@@ -141,14 +141,14 @@ def inspection_result(snapshot, central_tag, expected, elapsed, duration, inspec
     return report, failed
 
 
-def firmware_pair(mode, candidate_r9):
-    if candidate_r9:
+def firmware_set(mode, candidate_r10):
+    if candidate_r10:
         if mode != "check":
             raise ValueError("候補版は無励磁点検専用です")
-        return CENTRAL_R9, ODOM_100HZ_R3
-    deployed = CENTRAL, ODOM
-    if mode in PROFILES and deployed != (CENTRAL_R7, ODOM_100HZ_R3):
-        raise RuntimeError("中央と測位の組合せが旋回試験の照合対象外です")
+        return CENTRAL_R10, DRIVE_R2, ODOM_100HZ_R3
+    deployed = CENTRAL, DRIVE, ODOM
+    if mode in PROFILES and deployed != (CENTRAL_R7, DRIVE, ODOM_100HZ_R3):
+        raise RuntimeError("中央・駆動・測位の組合せが旋回試験の照合対象外です")
     return deployed
 
 
@@ -164,10 +164,10 @@ def operate(args):
     manual = args.mode == "manual"
     rotation = args.mode in PROFILES
     verify_handoff = args.mode == "check" and args.verify_turn_handoff
-    central, odom = firmware_pair(args.mode, args.candidate_r9)
+    central, drive, odom = firmware_set(args.mode, args.candidate_r10)
     sdk, record = paths(args.robot_root)
     target = read_image(central).tag
-    expected = [f"{read_image(DRIVE).tag:08x}"] * 3 + [f"{read_image(odom).tag:08x}"]
+    expected = [f"{read_image(drive).tag:08x}"] * 3 + [f"{read_image(odom).tag:08x}"]
     folder = args.robot_root / ".local/firmware/tests"
     folder.mkdir(exist_ok=True, parents=True)
     out = Path(tempfile.mkdtemp(dir=folder, prefix="ob-" + args.mode + "-"))
@@ -310,8 +310,8 @@ def main(argv=None):
                         help="separate approval for this one supervised trial, upper power isolated")
     parser.add_argument("--verify-turn-handoff", action="store_true",
                         help="check only: verify the retained input and post-inspection freshness without selecting a trial")
-    parser.add_argument("--candidate-r9", action="store_true",
-                        help="check only: require central r9, odometry r3 and the deployed drive tags")
+    parser.add_argument("--candidate-r10", action="store_true",
+                        help="check only: require central r10, odometry r3 and drive r2")
     parser.add_argument("--wheel-signs", help="floor only: three observed local command signs, e.g. +-+")
     parser.add_argument(
         "--robot-root", type=Path, default=Path.home() / "Desktop/Differential-Swerve-Drive"
@@ -321,8 +321,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.verify_turn_handoff and args.mode != "check":
         parser.error("--verify-turn-handoff requires check")
-    if args.candidate_r9 and args.mode != "check":
-        parser.error("--candidate-r9 requires check")
+    if args.candidate_r10 and args.mode != "check":
+        parser.error("--candidate-r10 requires check")
     if (args.mode in PROFILES) != args.rotation_authorized:
         parser.error("rotation stages require --rotation-authorized, only for the approved stage")
     if args.mode == "turn-ground":

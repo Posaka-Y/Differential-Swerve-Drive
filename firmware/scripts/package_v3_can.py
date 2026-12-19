@@ -1,4 +1,4 @@
-"""Package the central candidate and check the deployed drive, without publishing them as deployed."""
+"""Package the central and drive candidates, without publishing them as deployed."""
 
 import json
 import subprocess
@@ -10,8 +10,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.firmware_v3.images import (
-    CENTRAL_R9,
-    DRIVE,
+    CENTRAL_R10,
+    DRIVE_R2,
     LOADERS,
     ODOM_100HZ_R3,
     RELEASES,
@@ -25,8 +25,8 @@ from tools.firmware_v3.images import (
 def main():
     source = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     for name, role, stem in (
-        (DRIVE, "drive", "drive_v3_can_g474"),
-        (CENTRAL_R9, "central", "central_v3_g474"),
+        (DRIVE_R2, "drive", "drive_v3_can_g474"),
+        (CENTRAL_R10, "central", "central_v3_g474"),
     ):
         central = role == "central"
         build = ROOT / "firmware/build" / ("canonical-relay" if central else "canonical-can")
@@ -34,6 +34,8 @@ def main():
         bid = (build / (stem + ".build_id")).read_text().strip()
         tag = bid[:8]
         require(check_image(role, data, int(tag, 16)) == bid, "wrong normalized fingerprint")
+        if role == "drive":
+            require(tag == "ce277259", "unexpected r10 drive tag")
         folder = RELEASES / name
         if folder.exists():
             require(read_image(name).data == data, "new release ID required for changed bytes: " + name)
@@ -44,11 +46,10 @@ def main():
             "schema_version": 1,
             "release_id": name,
             "role": role,
-            "firmware_version": "3.0.0-ob.can." + {"central": "9", "odometry": "5", "drive": "4"}[role],
+            "firmware_version": "3.0.0-ob.can." + {"central": "10", "drive": "2"}[role],
             "hardware_profile": {
                 "central": "central-v2-stm32g474re",
                 "drive": "drive-custom-g474re-dual-bank-can-maintenance-v1",
-                "odometry": "odom-f405rg-v2-sector4",
             }[role],
             "purpose": "commissioning",
             "state": "offline candidate only; NOT flashed",
@@ -67,18 +68,16 @@ def main():
             "artifacts": {key: {"sha256": digest(data), "bytes": len(data)}},
             "validation": {"hardware_write": False, "motor_power": False, "motion_test": False},
         }
-        if role == "odometry":
-            m.update(config_version=8, wheels_hz=100)
         if central:
-            peers = [read_image(release) for release in (DRIVE, ODOM_100HZ_R3)]
+            peers = [read_image(release) for release in (DRIVE_R2, ODOM_100HZ_R3)]
             for peer in peers:
                 require(peer.tag.to_bytes(4, "little") in data, "mixed candidate images")
             m["required_peers"] = {peer.role: peer.release for peer in peers}
-        if not central:
+        else:
             m.update(
                 application_only=True,
                 resident_loader_sha256=LOADERS[role],
-                application_base="0x08040000" if role == "drive" else "0x08010000",
+                application_base="0x08040000",
             )
         (folder / "artifacts").mkdir(parents=True)
         (folder / key).write_bytes(data)

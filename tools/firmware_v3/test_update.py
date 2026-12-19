@@ -61,7 +61,7 @@ class Checks(unittest.TestCase):
             catalog = cli.audit(None)
         old = catalog[cli.ODOM_100HZ_R2].tag
         new = catalog[cli.ODOM].tag
-        args = Namespace(unit=4, via_r4=False, via_r8=False, action="install", expected=old)
+        args = Namespace(unit=4, via_r4=False, via_r8=False, via_r10=False, action="install", expected=old)
         self.assertEqual(cli.select_relay(args, catalog).release, cli.CENTRAL)
         args.via_r4 = True
         for op, tag in [("install", old), ("identify", old), ("identify", new)]:
@@ -82,7 +82,7 @@ class Checks(unittest.TestCase):
                                       (cli.CENTRAL_R9, r3, r4)]:
             self.assertIn(struct.pack("<I", partner.tag), catalog[relay].data)
             self.assertNotIn(struct.pack("<I", wrong.tag), catalog[relay].data)
-        a = Namespace(unit=4, via_r4=False, via_r8=False, action="install-100hz-r4",
+        a = Namespace(unit=4, via_r4=False, via_r8=False, via_r10=False, action="install-100hz-r4",
                       expected=r3.tag, confirm_sha256=cli.digest(r4.data))
         self.assertEqual(cli.select_relay(a, catalog).release, cli.CENTRAL_R7)
         self.assertEqual(cli.select_images(a, catalog), (r3, r4))
@@ -111,6 +111,42 @@ class Checks(unittest.TestCase):
         a.expected = r3.tag
         with self.assertRaises(ValueError):
             cli.select_relay(a, catalog)
+
+    def test_drive_transition_and_identification(self):
+        with redirect_stdout(io.StringIO()):
+            catalog = cli.audit(None)
+        old, new = catalog[DRIVE], catalog[cli.DRIVE_R2]
+        self.assertEqual((old.tag, new.tag), (0x3742ebea, 0xce277259))
+        self.assertEqual(catalog[cli.CENTRAL_R10].tag, 0x33bb37fb)
+        self.assertNotIn(struct.pack("<I", catalog[cli.ODOM_100HZ_R4].tag), catalog[cli.CENTRAL_R10].data)
+
+        def select(action, unit, source, target, **flags):
+            options = dict(via_r4=False, via_r8=False, via_r10=False)
+            options.update(flags)
+            args = Namespace(action=action, unit=unit, expected=source.tag if source else None,
+                             confirm_sha256=cli.digest(target.data), **options)
+            return cli.select_relay(args, catalog).release, cli.select_images(args, catalog)
+
+        for unit in (1, 2, 3):
+            for op, src, dst in (("install-drive-r2", old, new), ("restore-drive-r1", new, old)):
+                self.assertEqual(select(op, unit, src, dst), (cli.CENTRAL_R7, (src, dst)))
+                for bad in ((4, src, dst), (unit, dst, dst), (unit, src, src), (unit, None, dst)):
+                    with self.assertRaises(ValueError):
+                        select(op, *bad)
+                for flag in ("via_r4", "via_r8", "via_r10"):
+                    with self.assertRaises(ValueError):
+                        select(op, unit, src, dst, **{flag: True})
+                self.assertEqual(select("identify", unit, src, src), (cli.CENTRAL_R7, (src, src)))
+            self.assertEqual(select("recover-v3", unit, None, old)[1][1], old)
+            for op, src, dst in (("install", old, new), ("recover-v3", None, new), ("install", new, old)):
+                with self.assertRaises(ValueError):
+                    select(op, unit, src, dst)
+        for unit in range(1, 5):
+            peer = new if unit < 4 else catalog[cli.ODOM]
+            self.assertEqual(select("identify", unit, peer, peer, via_r10=True),
+                             (cli.CENTRAL_R10, (peer, peer)))
+            with self.assertRaises(ValueError):
+                select("identify", unit, old, old, via_r10=True)
 
     def test_legacy_pose_crc_and_generation(self):
         peer = Peer(4)
@@ -183,6 +219,7 @@ class Checks(unittest.TestCase):
             ["verify", "--motor-power-off"],
             ["verify", "--via-r4"],
             ["verify", "--via-r8"],
+            ["verify", "--via-r10"],
             ["install-100hz-r4", "--unit", "4", "--robot-root", ".", "--motor-power-off"],
             ["restore-100hz-r3", "--unit", "4", "--robot-root", ".", "--expected", "aabbccdd"],
         ):
