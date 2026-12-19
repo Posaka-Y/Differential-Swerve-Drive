@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "roles": {
+    "drive": {
+      "release_id": "drive-closed-0.3.0-dev.3",
+      "manifest": "drive-closed-0.3.0-dev.3/manifest.json",
+      "build_id": "189f01a4fb0c75c1e4b91b9515ca17fbc9de36ce5efe43b829ee8c36c764ce54",
+      "state": "validated: output-disabled shared bus"
+    },
+    "central": {
+      "release_id": "central-v3-usb-20261219",
+      "manifest": "central-v3-usb-20261219/manifest.json",
+      "build_id": "aac8c4ee87440767612a541a68fdfe0c656c5ac9fce90f0db7c1b501428c6564",
+      "state": "flashed 2026-12-19 (6th write, LED status); no ARM/power test yet"
+    },
+    "odometry": {
+      "release_id": "odom-swing-0.1.0-dev.8",
+      "manifest": "odom-swing-0.1.0-dev.8/manifest.json",
+      "build_id": "4d28420730d3e8b1514ca372f63c275027fac223c6ade42d0b8a6eaf555997bf",
+      "state": "validated sensor bench: config5 continuous90deg sweeps1.0/1.25rad/s; not production position-control validation"
+    },
+    "led": {
+      "release_id": "led-v1-0.1.0-dev.3",
+      "manifest": "led-v1-0.1.0-dev.3/manifest.json",
+      "build_id": "c75fd0b2c6bba61ef801440b1b4b41c1b2921d51d797d093cb6ad572768c41d9",
+      "state": "candidate"
+    }
+  },
+  "updated_utc": "2026-12-19T05:36:04.123953+00:00",
+  "scope": "Latest recorded images; inspect validation/purpose before use. No automatic flash."
+}
