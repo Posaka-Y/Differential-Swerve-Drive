@@ -1,5 +1,6 @@
 #include "central_v3_app.h"
 #include <math.h>
+#include <string.h>
 
 namespace dsd::central {
 using namespace host;
@@ -73,6 +74,8 @@ void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len
     if (!can1_decode(id,d,len,&p)) return;
     switch (id) {
     case CAN1_UPPER_STATE: {
+        in.upper={true,p.state.z_01mm,p.state.r_01mm,p.state.theta_01deg,p.state.state_guard};
+        upper_at=us;
         Frame f;
         if (connected && core.emit_upper_state(++seq,us,p.state,f)) io.usb_write(f.bytes,f.size);
         break;
@@ -148,6 +151,7 @@ void CentralApp::inputs(uint64_t us)
     s.estop_ok=!estop;
     s.other_fault=failed || (last_tick && us-last_tick>10000);
     last_tick=us;
+    if (us-upper_at>100000) in.upper.valid=false;  // UPPER_STATE is sent every 20 ms
     if (last_wheels && us-last_wheels>30000) in.degraded_flags|=ESTIMATOR_FATAL;
     s.odometry_ok=last_wheels && !(in.degraded_flags&ESTIMATOR_FATAL);
     s.drives_ok=s.motors_ready=true;
@@ -228,12 +232,14 @@ bool CentralApp::drive(uint64_t us, const RtOutput &rt)
     return true;
 }
 
-void CentralApp::upper(const can1_upper_goal_t &goal)
+bool CentralApp::upper(const can1_upper_goal_t &goal)
 {
     can1_payload_t p{};
     p.goal=goal;
     uint8_t data[8];
-    if (can1_encode(CAN1_UPPER_GOAL,&p,data)) io.can1(CAN1_UPPER_GOAL,data);
+    if (!can1_encode(CAN1_UPPER_GOAL,&p,data) || !io.can1(CAN1_UPPER_GOAL,data)) return false;
+    sent_upper=goal;
+    return true;
 }
 
 void CentralApp::poll_estop()
@@ -267,7 +273,11 @@ const RtOutput &CentralApp::tick(uint64_t us)
         for (auto &n:nodes) n.expected_boot=0;
     } else {
         failed=false;
-        if (!(ticks%4) || (powered && !op.motor_power_enable)) upper(rt.upper);
+        // Send at once on any change (mode switch), else every 20 ms. Drive stays blocked in the
+        // core until a non-motion frame carrying the current hold sequence was accepted by CAN1.
+        const bool changed=memcmp(&rt.upper,&sent_upper,sizeof sent_upper)!=0;
+        if ((changed || !(ticks%4) || (powered && !op.motor_power_enable)) && upper(rt.upper) &&
+            !rt.upper_motion) in.upper_hold_ack=rt.upper_hold_seq;
     }
     estop=false;
     if (connected && !(ticks%2)) emit(STATE_FAST,++seq,rt.state);

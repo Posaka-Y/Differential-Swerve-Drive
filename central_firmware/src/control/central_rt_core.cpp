@@ -91,7 +91,7 @@ bool CentralRtCore::bind_source(uint64_t boot, uint64_t token)
     token_ = token;
     input_ = {};
     out_.upper = {};
-    have_upper_ = false;
+    have_upper_ = upper_mode_ = false;
     mode_ = action_ = request_ = 0;
     queue_.clear();
     return true;
@@ -134,8 +134,8 @@ bool CentralRtCore::ingest(const Packet &p, uint64_t rx, uint64_t tx, Frame &rep
             g.gripper_cmd > CAN1_GRIP_OPEN || g.homing_req > 1 ||
             !out_.op.output_permitted || out_.op.state == OperationState::Stopping) return false;
         auto tenths = [](float x) { return can1_sat16(lroundf(10*limit(x,3277))); };
-        out_.upper = {tenths(g.z_mm),tenths(g.r_mm),tenths(g.theta_deg),g.gripper_cmd,
-                      uint8_t(CAN1_ENABLE | (g.homing_req ? CAN1_HOME : 0))};
+        goal_ = {tenths(g.z_mm),tenths(g.r_mm),tenths(g.theta_deg),g.gripper_cmd,
+                 uint8_t(CAN1_ENABLE | (g.homing_req ? CAN1_HOME : 0))};
         upper_rx_ = rx;
         have_upper_ = true;
         upper_seq_ = p.header.seq;
@@ -164,6 +164,16 @@ bool CentralRtCore::emit_upper_state(uint16_t seq, uint64_t time, const can1_upp
 namespace {
 // Same thresholds as the teleop stationary check and the drive MOTION_SETTLED band.
 constexpr float kUpperStillMps = 0.01f, kUpperStillRadPerS = 0.02f, kUpperStillRpm = 12.0f;
+constexpr uint64_t kUpperSettleUs = 100000;  // continuous stop before upper mode, as stop_confirmed
+constexpr uint8_t kUpperReady = 2;          // upper_canonical_core.h UPPER_READY (low 7 bits)
+}
+
+// Outside upper mode a homed upper body holds its measured pose, so a short loss of the
+// stationary condition neither drops the origin nor lets Z sag. Unhomed (or homing): disabled.
+can1_upper_goal_t CentralRtCore::upper_hold(const UpperFeedback &u) const
+{
+    if (!u.valid || (u.state_guard & 0x7F) != kUpperReady) return {};
+    return {u.z_01mm, u.r_01mm, u.theta_01deg, CAN1_GRIP_HOLD, CAN1_ENABLE};
 }
 
 void CentralRtCore::decelerate()
@@ -200,6 +210,8 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     a.circle = input_.flags & Circle;
     a.r1 = input_.flags & R1;
     a.axes_neutral = (input_.flags & Neutral) && !input_.vx && !input_.vy && !input_.omega;
+    // Drive and upper motion are exclusive: no R1 until the hold frame is confirmed sent.
+    if (upper_mode_ || in.upper_hold_ack != hold_seq_) a.r1 = false;
     s.options_start = false;
     s.arm_requested = action_ == ARM;
     s.clear_fault = action_ == CLEAR_FAULT;
@@ -216,13 +228,34 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     if (s.trajectory_enabled && (!active || !a.r1 || !a.axes_neutral)) s.stop_requested = true;
     out_.op = controller_.step(now/1000, s);
     const auto &op = out_.op;
-    // Never move the chassis and the upper body together: upper goals pass only in Ready
-    // while the measured wheels and the odometry twist show a stopped base.
-    bool base_still = op.state == OperationState::Ready && hypotf(in.twist.vx_mps,in.twist.vy_mps) < kUpperStillMps &&
-                      fabsf(in.twist.omega_rad_per_s) < kUpperStillRadPerS;
-    for (const auto &wheel : in.wheels) base_still = base_still && fabsf(wheel.wheel_rpm) <= kUpperStillRpm;
-    if (!base_still || !have_upper_ ||
-        (now > upper_rx_ && now - upper_rx_ >= DSD_SAFETY_LIMITS_TELEOP_TIMEOUT_MS*1000u)) out_.upper = {};
+    // Never move the chassis and the upper body together. Upper mode starts only in Ready with
+    // a zero drive command and measured wheels plus odometry still for 100 ms; it ends on any
+    // motion, goal timeout or state change, after which drive waits for the hold-frame ack.
+    const auto &cmd = out_.command;  // previous tick's drive command
+    bool still = op.output_permitted && op.state == OperationState::Ready && !a.r1 &&
+                 !cmd.vx_mps && !cmd.vy_mps && !cmd.omega_rad_per_s &&
+                 hypotf(in.twist.vx_mps,in.twist.vy_mps) < kUpperStillMps &&
+                 fabsf(in.twist.omega_rad_per_s) < kUpperStillRadPerS;
+    for (const auto &wheel : in.wheels) still = still && fabsf(wheel.wheel_rpm) <= kUpperStillRpm;
+    if (still && !still_) still_since_ = now;
+    still_ = still;
+    const bool goal_fresh = have_upper_ &&
+        !(now > upper_rx_ && now - upper_rx_ >= DSD_SAFETY_LIMITS_TELEOP_TIMEOUT_MS*1000u);
+    out_.upper_motion = false;
+    if (!op.output_permitted || op.state == OperationState::Stopping) {
+        upper_mode_ = false;
+        out_.upper = {};
+    } else {
+        if (upper_mode_ && !(goal_fresh && still)) {
+            upper_mode_ = false;
+            ++hold_seq_;
+        }
+        if (!upper_mode_ && goal_fresh && still && now - still_since_ >= kUpperSettleUs &&
+            in.upper_hold_ack == hold_seq_) upper_mode_ = true;
+        out_.upper_motion = upper_mode_;
+        out_.upper = upper_mode_ ? goal_ : upper_hold(in.upper);
+    }
+    out_.upper_hold_seq = hold_seq_;
     if (!s.estop_ok) out_.upper.flags = CAN1_ESTOP;
     if (!op.output_permitted || op.state == OperationState::Stopping) {
         mode_ = 0;

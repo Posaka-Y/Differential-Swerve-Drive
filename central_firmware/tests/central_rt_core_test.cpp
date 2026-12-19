@@ -187,21 +187,22 @@ int main()
     assert(!upper_rig.send(UPPER_GOAL,&goal,sizeof(goal)));
     upper_rig.run();
     assert(upper_rig.send(UPPER_GOAL,&goal,sizeof(goal)));
-    // Driving: the upper goal is held back even though output is permitted.
-    assert(!upper_rig.tick(State::Running).upper.flags);
-    upper_rig.pad();  // R1 neutral: back to Ready, base still
-    upper_rig.in.wheels[1].wheel_rpm = 13;  // a measured wheel still turning
-    assert(upper_rig.send(UPPER_GOAL,&goal,sizeof(goal)));
-    assert(!upper_rig.tick(State::Ready).upper.flags);
-    upper_rig.in.wheels[1].wheel_rpm = 0;
-    upper_rig.in.twist = {0.02f,0,0};  // odometry still moving
-    assert(upper_rig.send(UPPER_GOAL,&goal,sizeof(goal)));
-    assert(!upper_rig.tick(State::Ready).upper.flags);
-    upper_rig.in.twist = {};
-    assert(upper_rig.send(UPPER_GOAL,&goal,sizeof(goal)));
-    const auto u = upper_rig.tick(State::Ready).upper;
-    assert(u.flags == (CAN1_ENABLE|CAN1_HOME) && u.z_01mm == 175 && u.r_01mm == -320);
-    assert(u.theta_01deg == -1250 && u.gripper_cmd == CAN1_GRIP_OPEN);
+    // Driving: no motion goal; unhomed, so the upper body is simply disabled.
+    RtOutput u = upper_rig.tick(State::Running);
+    assert(!u.upper.flags && !u.upper_motion);
+    // R1 released: Ready but still decelerating. Measured stillness alone is not enough
+    // (zero drive command and 100 ms continuous stop are required).
+    int settle = 0;
+    do {
+        upper_rig.pad(Connected|Neutral);  // R1 released
+        assert(upper_rig.send(UPPER_GOAL,&goal,sizeof(goal)));
+        u = upper_rig.tick(State::Ready);
+        ++settle;
+    } while (!u.upper_motion && settle < 40);
+    assert(settle >= 21 && settle <= 23);
+    assert(!u.command.vx_mps && u.upper.flags == (CAN1_ENABLE|CAN1_HOME));
+    assert(u.upper.z_01mm == 175 && u.upper.r_01mm == -320);
+    assert(u.upper.theta_01deg == -1250 && u.upper.gripper_cmd == CAN1_GRIP_OPEN);
     assert(upper_rig.core.emit_upper_state(2,upper_rig.now,{175,-320,-1250,0x21,3},state));
     for (size_t i = 0; i < state.size; ++i) upper_rig.decoder.push(state.bytes[i],p);
     UpperState upper;
@@ -209,12 +210,45 @@ int main()
     assert(upper.z_mm == 17.5f && upper.limits == 1 && upper.gripper == 2 && upper.guard == 3);
     --upper_rig.seq;
     assert(!upper_rig.send(UPPER_GOAL,&goal,sizeof(goal)));
-    for (int i = 5; i < DSD_SAFETY_LIMITS_TELEOP_TIMEOUT_MS; i += 5) {
-        upper_rig.pad();
-        assert(upper_rig.tick(State::Ready).upper.flags & CAN1_ENABLE);
-    }
-    assert(!upper_rig.tick(State::Ready).upper.flags);
+    // In upper mode R1 and a stick never drive.
+    upper_rig.pad(idle);
+    upper_rig.tick(State::Ready);
+    upper_rig.pad(Connected|R1,1);
     assert(upper_rig.send(UPPER_GOAL,&goal,sizeof(goal)));
+    u = upper_rig.tick(State::Ready);
+    assert(u.upper_motion && !u.command.vx_mps);
+    // Base pushed: leave upper mode at once. Homed upper body holds its measured pose.
+    upper_rig.in.upper = {true,100,-300,-1250,2};
+    upper_rig.in.twist = {0.02f,0,0};
+    assert(upper_rig.send(UPPER_GOAL,&goal,sizeof(goal)));
+    u = upper_rig.tick(State::Ready);
+    const uint32_t hold = u.upper_hold_seq;
+    assert(!u.upper_motion && hold == 1);
+    assert(u.upper.flags == CAN1_ENABLE && u.upper.z_01mm == 100 && u.upper.r_01mm == -300 &&
+           u.upper.gripper_cmd == CAN1_GRIP_HOLD);
+    // Unhomed or homing: no hold, disabled.
+    upper_rig.in.upper.state_guard = 1;
+    upper_rig.pad();
+    assert(!upper_rig.tick(State::Ready).upper.flags);
+    upper_rig.in.upper.state_guard = 0x82;  // ready with the Z-R guard active still holds
+    upper_rig.in.twist = {};
+    // Drive waits for the hold-frame acknowledgement.
+    for (int i = 0; i < 4; ++i) {
+        upper_rig.pad(idle);
+        upper_rig.tick(State::Ready);
+        upper_rig.pad(Connected|R1,1);
+        assert(upper_rig.tick(State::Ready).upper.flags == CAN1_ENABLE);
+    }
+    upper_rig.in.upper_hold_ack = hold;
+    upper_rig.pad(idle);
+    upper_rig.tick(State::Ready);
+    upper_rig.pad(Connected|R1,1);
+    u = upper_rig.tick(State::Running);
+    assert(!u.upper_motion && u.upper.flags == CAN1_ENABLE);  // holding while driving
+    // A fresh goal while driving never re-enters upper mode.
+    assert(upper_rig.send(UPPER_GOAL,&goal,sizeof(goal)));
+    upper_rig.pad(Connected|R1,1);
+    assert(!upper_rig.tick(State::Running).upper_motion);
     upper_rig.in.degraded_flags = ESTIMATOR_FATAL;
     assert(!upper_rig.tick(State::Stopping).upper.flags);
     upper_rig.settle();

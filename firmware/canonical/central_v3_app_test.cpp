@@ -9,7 +9,7 @@ namespace {
 uint64_t now;
 uint16_t seq;
 uint32_t inputs, requests, commits, mask, states;
-bool upper_received, coil, estop, fatal, synced, moving, reject;
+bool upper_received, coil, estop, fatal, synced, moving, reject, can1_fail, upper_moving;
 uint64_t epoch;
 Frame rx{};
 can1_payload_t latest{};
@@ -48,7 +48,11 @@ bool write_usb(const uint8_t *p, size_t n)
 bool can1(uint16_t id, const uint8_t *p)
 {
     assert(id==CAN1_UPPER_GOAL);
-    return can1_decode(id,p,8,&latest);
+    if (can1_fail) return false;
+    assert(can1_decode(id,p,8,&latest));
+    // The operator's motion goal (z 60 mm, open) versus the hold frame (measured 50 mm, HOLD).
+    upper_moving=latest.goal.flags==CAN1_ENABLE && latest.goal.z_01mm==600;
+    return true;
 }
 bool can3(uint16_t id, const void *p, uint8_t len)
 {
@@ -59,7 +63,9 @@ bool can3(uint16_t id, const void *p, uint8_t len)
         memcpy(&t,p,len);
         assert(t.central_boot==9 && t.epoch==epoch && t.duration_us==5000);
         mask|=1u<<(id-V2_TRAJECTORY-1);
-        moving|=t.wheel_rpm_milli>0 && t.wheel_accel_rpm_milli_s>0;
+        const bool wheel=t.wheel_rpm_milli>0 && t.wheel_accel_rpm_milli_s>0;
+        assert(!(wheel && upper_moving));  // never a drive frame while the upper goal moves
+        moving|=wheel;
     } else if (id==V2_COMMIT) {
         assert(mask==7 && len==24);
         ++commits;
@@ -80,6 +86,7 @@ template<class T> void host_send(Type type,const T &v,size_t n=sizeof(T))
 }
 void mode(Action a) { host_send(MODE_REQ,ModeReq{a,++requests}); }
 void neutral() { host_send(TELEOP_INPUT,TeleopInput{++inputs,0,Connected|Neutral|R1,0,0,0}); }
+void released() { host_send(TELEOP_INPUT,TeleopInput{++inputs,0,Connected|Neutral,0,0,0}); }
 void sensor(uint16_t id,can1_payload_t &p)
 {
     uint8_t wire[8];
@@ -132,21 +139,45 @@ int main()
     host_send(TIME_SYNC,TimeSyncReq{75}); step();
     assert(synced && states);
     arm(1);
-    host_send(UPPER_GOAL,UpperGoal{50,10,-180,CAN1_GRIP_OPEN,0});  // Ready, base still
-    for (int i=0;i<4;i++) step();
-    assert(latest.goal.z_01mm==500 && latest.goal.flags==CAN1_ENABLE);
+    // Homed upper body reports READY at 50 mm. Upper mode needs R1 released, a zero drive
+    // command and 100 ms of stillness; one host frame per 5 ms tick, so alternate input/goal.
+    can1_payload_t upper{};
+    upper.state={500,100,-1800,CAN1_GRIP_OPEN<<4,2};
+    int ticks_to_upper=0;
+    while (!upper_moving && ticks_to_upper<60) {
+        sensor(CAN1_UPPER_STATE,upper);
+        if (ticks_to_upper%2) host_send(UPPER_GOAL,UpperGoal{60,10,-180,CAN1_GRIP_OPEN,0});
+        else released();
+        assert(step()==OperationState::Ready);
+        ++ticks_to_upper;
+    }
+    assert(upper_moving && ticks_to_upper>=20 && latest.goal.gripper_cmd==CAN1_GRIP_OPEN);
+    // Goals stop (L1 released). After the 150 ms goal timeout the hold frame goes out at once.
+    // A failed CAN1 send keeps the hold unacknowledged, so the trajectory cannot start.
+    can1_fail=true;
+    for (int i=0;i<34;i++) { sensor(CAN1_UPPER_STATE,upper); if (!(i%5)) neutral(); step(); }
     TrajectoryChunk c{};
     c.epoch=epoch; c.chunk_seq=1; c.segment_count=1; c.t0_us=now+10000;
     c.segments[0].duration_us=100000; c.segments[0].vx=.1f; c.segments[0].ax=.25f;
     host_send(TRAJECTORY_CHUNK,c,c.size()); step();
+    neutral(); step();
     mode(RUN_TRAJ);
-    assert(step()==OperationState::Running && moving && commits>=3);
-    host_send(UPPER_GOAL,UpperGoal{60,10,-180,CAN1_GRIP_OPEN,0});  // driving: held back
-    for (int i=0;i<4;i++) step();
-    assert(!latest.goal.flags);
-    can1_payload_t upper{};
-    upper.state={500,100,-1800,CAN1_GRIP_OPEN<<4,2};
+    assert(step()==OperationState::Ready && !moving && upper_moving);  // last accepted frame
+    can1_fail=false;
     sensor(CAN1_UPPER_STATE,upper);
+    neutral(); step();  // hold frame sent and acknowledged
+    assert(!upper_moving && latest.goal.flags==CAN1_ENABLE && latest.goal.z_01mm==500 &&
+           latest.goal.gripper_cmd==CAN1_GRIP_HOLD);
+    c.chunk_seq=2; c.t0_us=now+10000;
+    host_send(TRAJECTORY_CHUNK,c,c.size()); step();
+    neutral(); step();
+    mode(RUN_TRAJ);
+    assert(step()==OperationState::Running);
+    for (int i=0;i<4 && !moving;i++) step();
+    assert(moving && commits>=3);
+    host_send(UPPER_GOAL,UpperGoal{60,10,-180,CAN1_GRIP_OPEN,0});  // driving: held back
+    for (int i=0;i<4;i++) { sensor(CAN1_UPPER_STATE,upper); step(); }
+    assert(!upper_moving && latest.goal.z_01mm==500);  // still holding
     assert(upper_received);
     mode(STOP);
     assert(step()==OperationState::Stopping);

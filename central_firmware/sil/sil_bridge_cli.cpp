@@ -94,6 +94,9 @@ struct Bridge {
     void telemetry() {
         emit(host::STATE_FAST, rt.state);
         const auto out = upper_step(&upper, &rt.upper, measured);
+        // The goal reached the upper body: acknowledge a hold frame, report its state.
+        if (!rt.upper_motion) in.upper_hold_ack = rt.upper_hold_seq;
+        in.upper = {true, out.state.z_01mm, out.state.r_01mm, out.state.theta_01deg, out.state.state_guard};
         // Ideal position feedback one upper tick later.
         measured = {out.z_01mm, out.r_01mm, out.theta_01deg, 0};
         if (measured.z_01mm >= DSD_UPPER_BODY_URDF_LIMITS_Z_M_1*10000) measured.limits |= UPPER_Z_MAX;

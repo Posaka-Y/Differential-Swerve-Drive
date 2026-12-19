@@ -27,12 +27,21 @@ private:
     unsigned index(unsigned i) const { return (head_+i)%capacity; }
 };
 
+// Latest CAN1 UPPER_STATE, valid only while fresh.
+struct UpperFeedback {
+    bool valid = false;
+    int16_t z_01mm = 0, r_01mm = 0, theta_01deg = 0;
+    uint8_t state_guard = 0;
+};
 struct RtInputs {
     OperationInputs safety;
     Pose2d pose{};
     Twist2d twist{};
     ModuleFeedback wheels[kDriveModuleCount]{};
     uint16_t degraded_flags = 0;
+    UpperFeedback upper{};
+    // Echo of RtOutput::upper_hold_seq once a non-motion upper frame carrying it was sent.
+    uint32_t upper_hold_ack = 0;
 };
 struct RtOutput {
     OperationOutputs op;
@@ -43,6 +52,8 @@ struct RtOutput {
     float steer_accel_dps2[kDriveModuleCount];
     host::StateFast state;
     can1_upper_goal_t upper;
+    bool upper_motion;       // upper carries the operator's motion goal (upper mode)
+    uint32_t upper_hold_seq; // drive stays blocked until RtInputs::upper_hold_ack matches
 };
 
 class CentralRtCore {
@@ -71,9 +82,12 @@ private:
     TrajectoryChunkQueue queue_;
     host::TeleopInput input_{};
     uint64_t source_ = 0, token_ = 0, received_ = 0;
-    uint64_t upper_rx_ = 0;
+    uint64_t upper_rx_ = 0, still_since_ = 0;
     uint16_t upper_seq_ = 0;
-    bool have_upper_ = false;
+    uint32_t hold_seq_ = 0;
+    can1_upper_goal_t goal_{};
+    bool have_upper_ = false, upper_mode_ = false, still_ = false;
+    can1_upper_goal_t upper_hold(const UpperFeedback &) const;
     uint32_t request_ = 0;
     uint8_t action_ = 0, mode_ = 0;
     void decelerate();

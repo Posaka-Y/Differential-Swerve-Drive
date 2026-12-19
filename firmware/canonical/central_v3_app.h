@@ -21,7 +21,7 @@ public:
     const RtOutput &tick(uint64_t us); // 200 Hz
 private:
     CentralIO io;
-    uint64_t boot, token=0, last_wheels=0, imu_at=0, xy_at=0, yaw_at=0, last_tick=0;
+    uint64_t boot, token=0, last_wheels=0, imu_at=0, xy_at=0, yaw_at=0, last_tick=0, upper_at=0;
     CentralRtCore core;
     CentralFusion fusion;
     host::Decoder decoder;
@@ -42,7 +42,8 @@ private:
     void read_host(uint64_t);
     bool drive(uint64_t, const RtOutput &);
     void inputs(uint64_t);
-    void upper(const can1_upper_goal_t &);
+    bool upper(const can1_upper_goal_t &);
+    can1_upper_goal_t sent_upper{};
     template<class T> void emit(host::Type type, uint16_t n, const T &v) {
         host::Frame f;
         if (host::encode(type,n,&v,sizeof v,f)) io.usb_write(f.bytes,f.size);

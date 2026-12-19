@@ -227,6 +227,29 @@ class ObDemoSil(unittest.TestCase):
         self.step(0.6)
         self.assertEqual(self.state()[0], RUNNING)
         self.assertGreater(self.x(), x0 + 0.02)
+        # While driving the homed upper body holds its pose: origin kept, no guard, no drift.
+        held = self.upper[-1]
+        self.assertTrue(held.homed)
+        self.step(0.3)
+        self.assertAlmostEqual(self.upper[-1].z_m, held.z_m, places=4)
+        self.assertAlmostEqual(self.upper[-1].r_m, held.r_m, places=4)
+
+        # Release R1, stop, and L1 again: the upper body works without homing again.
+        self.press()
+        self.step(1.5)
+        z1 = self.upper[-1].z_m
+        self.press(E.BTN_TL)
+        self.step(0.2)
+        self.press(E.BTN_TL, ABS_Y=255)
+        self.step(0.4)
+        self.assertLess(self.upper[-1].z_m, z1 - 0.005)
+        self.press()
+        self.step(0.3)
+        self.press(E.BTN_TR)
+        self.step(0.3)
+        self.press(E.BTN_TR, ABS_Y=0)
+        self.step(0.3)
+        self.assertEqual(self.state()[0], RUNNING)
 
         # Circle stops everything.
         self.press(E.BTN_TR, E.BTN_EAST, ABS_Y=0)
