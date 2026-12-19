@@ -44,7 +44,11 @@ def plateaus(a, refs, i, rpm=30, min_samples=2000):
     heads = a[a[:, 2] == 0]
     target = np.array([refs[n][i] for n in heads[:, 1]])
     for sign in (-1, 1) if i == 0 else (1, -1):
-        idx = np.flatnonzero((target[:, 3] == sign * rpm * 1000) & (target[:, 4] == 0))
+        # One acceleration LSB changes speed by 0.000005 rpm over 5 ms.
+        # The complete command must still be identical throughout the plateau.
+        idx = np.flatnonzero(
+            (target[:, 3] == sign * rpm * 1000) & (np.abs(target[:, 4]) <= 1)
+        )
         if len(idx) < 2 or not np.all(np.diff(idx) == 1):
             raise ValueError("ambiguous cruise")
         start, end = heads[idx[[0, -1]], 1]

@@ -31,3 +31,13 @@ class SpeedSpectrumTests(unittest.TestCase):
             self.assertEqual([len(x) for x in pair], [2096, 2096])
             with self.assertRaises(ValueError):
                 list(plateaus(a, refs, 0, rpm + 1))
+
+        for accel in (-1, 1, -2, 2):
+            refs = {
+                n: [(0, 0, 0, 45000 if n < 620 else -45000, accel)] for n in range(1240)
+            }
+            if abs(accel) == 1:
+                self.assertEqual(len(list(plateaus(a, refs, 0, 45))), 2)
+                refs[275] = [(0, 0, 0, 45000, 0)]
+            with self.assertRaises(ValueError):
+                list(plateaus(a, refs, 0, 45))
