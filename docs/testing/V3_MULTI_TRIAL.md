@@ -29,8 +29,9 @@
 |連続逸脱|0.5秒超|
 |同じ保持で最初に静止したODOMからのずれ|水平5 mm超または方位0.5°超。取り直しで基準を更新しない|
 |車体速度|並進0.03 m/s以上|
-|同じ保持内の逸脱|4回目|
 |連続静止の完了期限|到着（始点は保持開始）から規定保持＋1.5＋5秒を超過|
+
+**12/20 変更（ユーザー決定）**　初版の「同じ保持で4回目の逸脱で中止」を廃止し、回数は記録だけにした。ほかの条件は同じ。r2 として別フォルダに配置し、初版 multi-a-88922300 は残す。
 
 ## 配置と照合
 
@@ -39,7 +40,7 @@
 ```bash
 S="$HOME/Desktop/dsd-worktrees/dev1-20261220"
 B="$HOME/Desktop/Differential-Swerve-Drive/firmware/build/rpm-guard-dqomjoqx"
-d=multi-a-88922300
+d=multi-a-88922300-r2
 python3 -B -m tools.fullrate.multi_host "$S" "$B" "tmp/$d"
 base=Desktop/Differential-Swerve-Drive/.local/firmware/tests/ros2-checkout-AvI8mJbJ
 ssh "${MINIPC:?}" "mkdir '$base/$d'" && scp -r "tmp/$d/." "$MINIPC:$base/$d/"
@@ -52,7 +53,7 @@ set -e
 root="$HOME/Desktop/Differential-Swerve-Drive"
 sync="$HOME/Desktop/dsd-sync-20261216"
 cd "$root/.local/firmware/tests/ros2-checkout-AvI8mJbJ"
-d="$PWD/multi-a-88922300"
+d="$PWD/multi-a-88922300-r2"
 (cd "$d" && sha256sum -c --quiet SHA256SUMS)
 source /opt/ros/jazzy/setup.bash
 source trace-install/setup.bash

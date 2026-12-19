@@ -24,7 +24,6 @@ class MultiTests(unittest.TestCase):
             ("位置", [(0.02, 4, 0.003), (0.04, 0, 0.004), (0.06, 0, 0.0051)]),
             ("方位", [(0.02, 0, 0, 0.009)]),
             ("並進", [(0.02, 0, 0, 0, 0.03)]),
-            ("回数", [(i * 0.02, 4 if i % 2 else 0) for i in range(1, 8)]),
             ("期限", [(7.91, 0)]),
         ]:
             with self.subTest(reason=reason):
@@ -57,6 +56,13 @@ class MultiTests(unittest.TestCase):
         self.assertFalse(h.events)
         with self.assertRaisesRegex(RuntimeError, "位置"):
             h.observe(1.6, (0, 0.006, 0, 0, 0, 0, 0), (0, 0, 0), True, 3, "home")
+
+    def test_count_is_recorded_only(self):
+        h = Hold(0)
+        for j in range(21):
+            h.observe(1.4 + j * 0.2, (0,) * 7, (15 * (j % 2), 0, 0), not j % 2, 5, "turn")
+        self.assertEqual(len(h.events), 10)
+        self.assertTrue(all(e["recovery_s"] for e in h.events))
 
     def test_single(self):
         h = Hold(0)

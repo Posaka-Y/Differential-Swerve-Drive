@@ -21,7 +21,7 @@ PRESETS["all"] = [c for table in PRESETS.values() for c in table]
 
 SETTLE, RETRY = 1.5, 5.0
 HIGH_RPM, HIGH_SAMPLES = 30, 2
-MAX_OUT, MAX_SHIFT, MAX_YAW, MAX_SPEED, MAX_EVENTS = 0.5, 0.005, 0.5, 0.03, 3
+MAX_OUT, MAX_SHIFT, MAX_YAW, MAX_SPEED = 0.5, 0.005, 0.5, 0.03
 
 
 class Hold:
@@ -83,8 +83,6 @@ class Hold:
             raise RuntimeError("保持中の位置・方位差")
         if math.hypot(*pose[4:6]) >= MAX_SPEED:
             raise RuntimeError("保持中の並進速度")
-        if len(self.events) > MAX_EVENTS:
-            raise RuntimeError("保持中の再回転回数")
 
 
 def observe(plan, t, pose, wheels, still, rest):
