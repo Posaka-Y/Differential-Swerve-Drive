@@ -60,6 +60,30 @@ class TestCycle(unittest.TestCase):
             with self.subTest(**case):
                 self.run_cycle(**case)
 
+    def test_approach_speed_range(self):
+        from unittest.mock import patch
+
+        from tools import tape_cycle as tc
+
+        for rpm in (10, 14, *range(15, 61)):
+            speed = SPEED * rpm / 30
+            ramp = speed / tc.ACCEL
+            leg = DISTANCE / speed + ramp
+            with self.subTest(rpm=rpm), patch.multiple(
+                tc, SPEED=speed, RAMP=ramp, LEG=leg
+            ):
+                for phase, sign in (("out", 1), ("back", -1)):
+                    plan = Plan()
+                    plan.origin = [0] * 7
+                    plan.phase, plan.since = phase, 0
+                    goal = DISTANCE if sign == 1 else 0
+                    for i, remaining in enumerate((0.03, 0.01, 0.0)):
+                        pose = [0, goal - sign * remaining, 0, 0, 0, 0, 0]
+                        cmd = sign * plan.update(leg + i * 0.02, pose, [0] * 3)
+                        expected = (0.075, 0.05, 0)[i]
+                        self.assertAlmostEqual(cmd, min(speed, expected))
+                    self.assertFalse(plan.leg_stops[phase]["timeout"])
+
     def test_timeout(self):
         for remaining in (0.02, 0.051):
             plan = Plan()

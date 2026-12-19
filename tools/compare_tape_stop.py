@@ -1,80 +1,172 @@
-"""Run python -m tools.compare_tape_stop TESTS_DIR on the four Dec 20 runs."""
+"""Run python -m tools.compare_tape_stop TESTS_DIR on seven Dec 20 runs."""
 
 import argparse
 import json
 import math
-from collections import deque
+from collections import defaultdict
+from itertools import product
 from pathlib import Path
 from statistics import mean
+from unittest.mock import patch
 
-from tools.tape_cycle import DISTANCE, LEG, SPEED, Plan, profile, relative
+from tools import tape_cycle as tc
+
+RUNS = {
+    "034034": 30,
+    "042214": 30,
+    "045244": 30,
+    "060349": 30,
+    "064212": 15,
+    "064521": 30,
+    "064806": 45,
+}
 
 
-def replay(rows, origin, leg, end, revised):
-    direction = 1 if leg == "out" else -1
-    goal = DISTANCE if direction > 0 else 0
-    plan = Plan()
+def seeds(root):
+    print("run leg stop_mm speed_mm_s travel_mm coast_s")
+    for run, rpm in RUNS.items():
+        (path,) = root.glob(f"cross-cycle-20261220-{run}-*/samples.jsonl")
+        with path.open() as f:
+            rows = list(map(json.loads, f))
+        origin = next(r["odometry"] for r in rows if r["phase"] == "start")
+
+        def state(row, origin=origin):
+            pose = row["odometry"]
+            x, y, yaw = tc.relative(origin, pose)
+            h = math.radians(yaw)
+            return x, y, pose[4] * math.cos(h) - pose[5] * math.sin(h)
+
+        for leg, rest, goal, d in (
+            ("out", "turn", tc.DISTANCE, 1),
+            ("back", "home", 0, -1),
+        ):
+            start = next(r["t"] for r in rows if r["phase"] == leg)
+            end = next(r for r in rows if r["phase"] == rest)
+            a, b = rows[-1]["windows"][rest]
+            final = mean(state(r)[0] for r in rows if a <= r["t"] <= b)
+            x, _, v = state(end)
+            print(
+                run,
+                leg,
+                round(d * (goal - x) * 1000, 2),
+                round(d * v * 1000, 2),
+                round(d * (final - x) * 1000, 2),
+                round((final - x) / v, 3),
+            )
+            speed = tc.SPEED * rpm / 30
+            edge = start + tc.DISTANCE / speed
+            seed = min(rows, key=lambda r: abs(r["t"] - edge + 0.2))
+            dt = seed["t"] - edge
+            x, y, v = state(seed)
+            yield run, rpm, leg, dt, x, y, v
+            if rpm == 45:
+                # Keep the 45 rpm tracking error and fractional speed at 60.
+                s = speed * 4 / 3
+                extra = (s - speed) * (-dt + (s + speed) / (2 * tc.ACCEL))
+                yield run, 60, leg, dt, x - d * extra, y, v * 4 / 3
+
+
+def replay(leg, dt, x, y, v, coast, stall, noise):
+    d = 1 if leg == "out" else -1
+    goal = tc.DISTANCE if d == 1 else 0
+    plan = tc.Plan()
     plan.origin = [0] * 7
-    plan.phase, plan.since = leg, rows[0]["t"]
-    seed = min(rows, key=lambda r: abs(r["t"] - end + 1))
-    pose = seed["odometry"]
-    x, y, yaw = relative(origin, pose)
-    angle = math.radians(yaw)
-    c, s = math.cos(angle), math.sin(angle)
-    v, lateral = pose[4:6]
-    # Hold the measured initial command over the delay line. Freeze yaw,
-    # neglect lateral motion after initialization, integrate at 10 ms.
-    pending = deque([seed["vx"]] * 11)
-    decay = math.exp(-0.01 / 0.08)
-    for i in range(250):
-        t = seed["t"] + i * 0.02
-        elapsed = t - rows[0]["t"]
-        if i == 0:
-            cmd = seed["vx"]
-        elif revised and plan.phase != leg:
-            cmd = 0
-        elif revised:
-            cmd = plan.update(t, [0, x, y, angle, v, lateral, 0], [30 * v / SPEED] * 3)
-            if plan.phase != leg and plan.leg_stops[leg]["timeout"]:
-                raise ValueError("approach timed out")
-        elif elapsed < LEG:
-            distance, speed = profile(elapsed)
-            target = distance if direction > 0 else DISTANCE - distance
-            cmd = direction * max(0, min(SPEED, speed + 2 * direction * (target - x)))
-        else:
-            cmd = 0
-        lateral = 0
-        for _ in range(2):
-            pending.append(cmd)
-            u = pending.popleft()
-            dx = 0.01 * u + (v - u) * 0.08 * (1 - decay)
-            v = u + (v - u) * decay
-            x += c * dx
-            y += s * dx
-    return (x - goal) * 1000
+    plan.phase, plan.since = leg, 0
+    integral = 0
+    stuck = False
+    entry = None
+    for i in range(200):
+        t = tc.LEG - tc.RAMP + dt + i * 0.02
+        measured = v + (-1) ** i * noise
+        cmd = plan.update(t, [0, x, y, 0, measured, 0, 0], [v * 30 / tc.SPEED] * 3)
+        assert 0 <= d * cmd <= tc.SPEED
+        if plan.phase != leg:
+            return (
+                (x + coast * v - goal) * 1000,
+                plan.leg_stops[leg]["timeout"],
+                entry,
+                t - tc.LEG,
+            )
+        # Low drive effort: drag, then static friction until integrated
+        # command reaches the breakaway impulse. One event per approach.
+        if stall and abs(cmd) < 0.050:
+            if entry is None and abs(v) <= 0.013:
+                stuck = True
+                entry = d * (goal - x) * 1000
+            if stuck:
+                v = 0
+                integral += abs(cmd) * 0.02
+                stuck = integral < 0.03 * stall
+                continue
+            cmd *= min(
+                1, (0.35 if entry is None else 0.65) + 32.5 * max(0, abs(cmd) - 0.03)
+            )
+        x += v * 0.02
+        v += (cmd - v) * 0.02 / coast
+    raise RuntimeError("missing stop")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tests", type=Path)
-    args = parser.parse_args()
-    print("run leg measured_mm old_mm revised_mm")
-    for run in ("034034", "042214", "045244", "060349"):
-        (path,) = args.tests.glob(f"cross-cycle-20261220-{run}*/samples.jsonl")
-        with path.open() as f:
-            rows = [json.loads(line) for line in f]
-        origin = next(r["odometry"] for r in rows if r["phase"] == "start")
-        for leg, rest, goal in (("out", "turn", DISTANCE), ("back", "home", 0)):
-            segment = [r for r in rows if r["phase"] == leg]
-            end = next(r["t"] for r in rows if r["phase"] == rest)
-            a, b = rows[-1]["windows"][rest]
-            measured = mean(
-                relative(origin, r["odometry"])[0] for r in rows if a <= r["t"] <= b
+    cases = list(seeds(parser.parse_args().tests))
+    for name, floor, gain in (
+        ("old", 0.03, 2),
+        ("floor", 0.05, 2),
+        ("new", tc.CREEP, tc.APPROACH_GAIN),
+        ("gain3", 0.05, 3),
+        ("fast", 0.05, 4),
+    ):
+        results = defaultdict(list)
+        long_coast = []
+        for run, rpm, leg, *seed in cases:
+            speed = tc.SPEED * rpm / 30
+            ramp = speed / tc.ACCEL
+            with patch.multiple(
+                tc,
+                SPEED=speed,
+                RAMP=ramp,
+                LEG=tc.DISTANCE / speed + ramp,
+                CREEP=floor,
+                APPROACH_GAIN=gain,
+            ):
+                if run in ("064212", "064521") and leg == "back":
+                    err, timeout, entry, extra = replay(
+                        leg, *seed, 0.15, 0.3 if rpm == 15 else 0.5, 0
+                    )
+                    print(
+                        name,
+                        rpm,
+                        "back",
+                        f"{err=:.2f} mm",
+                        f"{timeout=}",
+                        "stuck_mm",
+                        None if entry is None else round(entry, 2),
+                        f"{extra=:.2f} s",
+                    )
+                # Separate stress case at the largest measured coast ratio.
+                for noise in (-0.005, 0, 0.005):
+                    long_coast.append(replay(leg, *seed, 0.235, 0, noise)[0])
+                for params in product((0.10, 0.15, 0.20), range(9), (-0.005, 0, 0.005)):
+                    coast, tenth, noise = params
+                    results[rpm, leg].append(
+                        replay(leg, *seed, coast, tenth / 10, noise)
+                    )
+        print(
+            name,
+            "0.235 s without stiction worst_mm",
+            round(max(map(abs, long_coast)), 2),
+        )
+        print(name, "rpm leg worst_mm timeouts n max_extra_s")
+        for key, values in sorted(results.items()):
+            err, timeout, _, extra = zip(*values)
+            print(
+                *key,
+                round(max(map(abs, err)), 2),
+                sum(timeout),
+                len(err),
+                round(max(extra), 2),
             )
-            values = [(measured - goal) * 1000] + [
-                replay(segment, origin, leg, end, revised) for revised in (False, True)
-            ]
-            print(run, leg, *(f"{v:+.2f}" for v in values))
 
 
 if __name__ == "__main__":

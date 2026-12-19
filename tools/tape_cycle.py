@@ -22,7 +22,8 @@ SPEED = 30 * math.tau * DRIVE["wheel_radius_m"] / 60.0
 ACCEL = 0.25
 RAMP = SPEED / ACCEL
 COAST = 0.15  # seconds of travel measured after commanding zero on 2026-12-20
-CREEP = 0.03
+CREEP = 0.05
+APPROACH_GAIN = 2.5
 APPROACH = 2.0
 LEG = DISTANCE / SPEED + RAMP
 REST = 3.0
@@ -84,8 +85,8 @@ class Plan:
                 if elapsed < LEG - RAMP:
                     v += 2 * direction * (self.target - x)
                 else:
-                    v = max(CREEP, 2 * left)
-                limit = math.sqrt(2 * ACCEL * left) + CREEP
+                    v = max(min(CREEP, SPEED), APPROACH_GAIN * left)
+                limit = math.sqrt(2 * ACCEL * left) + 0.03
                 return direction * max(0.0, min(SPEED, v, limit))
 
             # Transition once, even if the next velocity sample drops to zero.
