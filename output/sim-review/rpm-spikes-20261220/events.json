@@ -1,0 +1,801 @@
+{
+  "summary": {
+    "csv_mcap_equal_rows": 1033585,
+    "fresh": 2051999,
+    "near": 1165482,
+    "near_cross": 43201,
+    "initial": 13,
+    "initial_cross": 12,
+    "wide": 15,
+    "wide_cross": 13,
+    "initial_exact": 11,
+    "wide_exact": 11,
+    "absolute_first": 4,
+    "high_byte_same_as_previous": 14,
+    "shift_256_within_6_of_next": 15,
+    "opposite_command_next_ms": 15,
+    "near_angle_delta_le_5": 13,
+    "central_match": 4
+  },
+  "trials": {
+    "061605-c79d4f9d": {
+      "counts": {
+        "csv_mcap_equal_rows": 106110,
+        "fresh": 210593,
+        "near": 117294,
+        "near_cross": 3507,
+        "initial": 0,
+        "initial_cross": 0,
+        "wide": 0,
+        "wide_cross": 0
+      },
+      "events": []
+    },
+    "064212-ac0ee402": {
+      "counts": {
+        "csv_mcap_equal_rows": 152323,
+        "fresh": 302457,
+        "near": 121202,
+        "near_cross": 3999,
+        "initial": 1,
+        "initial_cross": 1,
+        "wide": 1,
+        "wide_cross": 1,
+        "initial_exact": 1,
+        "wide_exact": 1,
+        "absolute_first": 0,
+        "high_byte_same_as_previous": 1,
+        "shift_256_within_6_of_next": 1,
+        "opposite_command_next_ms": 1,
+        "near_angle_delta_le_5": 1,
+        "central_match": 0
+      },
+      "events": [
+        {
+          "unit": 2,
+          "motor": 1,
+          "ms": 1831221,
+          "initial": true,
+          "index": 3,
+          "block_applied16": 5973,
+          "rotor_rpm": [
+            -3,
+            -256,
+            0
+          ],
+          "angles": [
+            1874,
+            1874,
+            1874
+          ],
+          "feedback": [
+            365,
+            373,
+            373
+          ],
+          "command": [
+            410,
+            414,
+            772,
+            652
+          ],
+          "fresh": [
+            1,
+            1,
+            1
+          ],
+          "spliced": -256,
+          "shift_256": 0,
+          "command_step_next_ms": 358,
+          "state_mrpm": -19598,
+          "central_match_sequence": [],
+          "trace_rpm_ms": []
+        }
+      ]
+    },
+    "064521-739093d9": {
+      "counts": {
+        "csv_mcap_equal_rows": 114764,
+        "fresh": 227821,
+        "near": 128579,
+        "near_cross": 3141,
+        "initial": 1,
+        "initial_cross": 1,
+        "wide": 1,
+        "wide_cross": 1,
+        "initial_exact": 1,
+        "wide_exact": 1,
+        "absolute_first": 0,
+        "high_byte_same_as_previous": 1,
+        "shift_256_within_6_of_next": 1,
+        "opposite_command_next_ms": 1,
+        "near_angle_delta_le_5": 1,
+        "central_match": 0
+      },
+      "events": [
+        {
+          "unit": 1,
+          "motor": 2,
+          "ms": 2015372,
+          "initial": true,
+          "index": 1,
+          "block_applied16": 4235,
+          "rotor_rpm": [
+            0,
+            253,
+            -3
+          ],
+          "angles": [
+            1755,
+            1755,
+            1755
+          ],
+          "feedback": [
+            -483,
+            -446,
+            -409
+          ],
+          "command": [
+            -454,
+            -454,
+            -862,
+            -722
+          ],
+          "fresh": [
+            1,
+            1,
+            1
+          ],
+          "spliced": 253,
+          "shift_256": -3,
+          "command_step_next_ms": -408,
+          "state_mrpm": -19368,
+          "central_match_sequence": [],
+          "trace_rpm_ms": []
+        }
+      ]
+    },
+    "064806-ff484b26": {
+      "counts": {
+        "csv_mcap_equal_rows": 102157,
+        "fresh": 202680,
+        "near": 129575,
+        "near_cross": 5701,
+        "initial": 3,
+        "initial_cross": 2,
+        "wide": 4,
+        "wide_cross": 2,
+        "initial_exact": 1,
+        "wide_exact": 1,
+        "absolute_first": 2,
+        "high_byte_same_as_previous": 3,
+        "shift_256_within_6_of_next": 4,
+        "opposite_command_next_ms": 4,
+        "near_angle_delta_le_5": 3,
+        "central_match": 1
+      },
+      "events": [
+        {
+          "unit": 1,
+          "motor": 2,
+          "ms": 2174308,
+          "initial": false,
+          "index": 0,
+          "block_applied16": 3007,
+          "rotor_rpm": [
+            -268,
+            -510,
+            -258
+          ],
+          "angles": [
+            7795,
+            7762,
+            7720
+          ],
+          "feedback": [
+            -241,
+            -199,
+            -187
+          ],
+          "command": [
+            -209,
+            -298,
+            -34,
+            -189
+          ],
+          "fresh": [
+            1,
+            1,
+            1
+          ],
+          "spliced": -258,
+          "shift_256": -254,
+          "command_step_next_ms": 264,
+          "state_mrpm": 63694,
+          "central_match_sequence": [],
+          "trace_rpm_ms": []
+        },
+        {
+          "unit": 1,
+          "motor": 2,
+          "ms": 2177350,
+          "initial": true,
+          "index": 2,
+          "block_applied16": 3613,
+          "rotor_rpm": [
+            0,
+            253,
+            -7
+          ],
+          "angles": [
+            6262,
+            6261,
+            6260
+          ],
+          "feedback": [
+            -166,
+            -210,
+            -166
+          ],
+          "command": [
+            -214,
+            -207,
+            -606,
+            -457
+          ],
+          "fresh": [
+            1,
+            1,
+            1
+          ],
+          "spliced": 249,
+          "shift_256": -3,
+          "command_step_next_ms": -399,
+          "state_mrpm": -19598,
+          "central_match_sequence": [],
+          "trace_rpm_ms": []
+        },
+        {
+          "unit": 1,
+          "motor": 2,
+          "ms": 2182459,
+          "initial": true,
+          "index": 1,
+          "block_applied16": 4633,
+          "rotor_rpm": [
+            -3,
+            253,
+            -3
+          ],
+          "angles": [
+            610,
+            610,
+            610
+          ],
+          "feedback": [
+            1,
+            29,
+            -115
+          ],
+          "command": [
+            -22,
+            -15,
+            -317,
+            -197
+          ],
+          "fresh": [
+            1,
+            1,
+            1
+          ],
+          "spliced": -3,
+          "shift_256": -3,
+          "command_step_next_ms": -302,
+          "state_mrpm": -19598,
+          "central_match_sequence": [
+            4634
+          ],
+          "trace_rpm_ms": []
+        },
+        {
+          "unit": 2,
+          "motor": 2,
+          "ms": 2164085,
+          "initial": true,
+          "index": 0,
+          "block_applied16": 2396,
+          "rotor_rpm": [
+            -3,
+            -256,
+            0
+          ],
+          "angles": [
+            4176,
+            4176,
+            4176
+          ],
+          "feedback": [
+            58,
+            119,
+            125
+          ],
+          "command": [
+            40,
+            41,
+            626,
+            307
+          ],
+          "fresh": [
+            1,
+            1,
+            1
+          ],
+          "spliced": -256,
+          "shift_256": 0,
+          "command_step_next_ms": 585,
+          "state_mrpm": 19598,
+          "central_match_sequence": [],
+          "trace_rpm_ms": []
+        }
+      ]
+    },
+    "065121-f8eeb033": {
+      "counts": {
+        "csv_mcap_equal_rows": 110637,
+        "fresh": 219705,
+        "near": 158930,
+        "near_cross": 2489,
+        "initial": 0,
+        "initial_cross": 0,
+        "wide": 0,
+        "wide_cross": 0
+      },
+      "events": []
+    },
+    "065940-fc68eecf": {
+      "counts": {
+        "csv_mcap_equal_rows": 140950,
+        "fresh": 279904,
+        "near": 181433,
+        "near_cross": 6943,
+        "initial": 2,
+        "initial_cross": 2,
+        "wide": 2,
+        "wide_cross": 2,
+        "initial_exact": 2,
+        "wide_exact": 2,
+        "absolute_first": 0,
+        "high_byte_same_as_previous": 2,
+        "shift_256_within_6_of_next": 2,
+        "opposite_command_next_ms": 2,
+        "near_angle_delta_le_5": 2,
+        "central_match": 1
+      },
+      "events": [
+        {
+          "unit": 2,
+          "motor": 1,
+          "ms": 2900924,
+          "initial": true,
+          "index": 2,
+          "block_applied16": 9194,
+          "rotor_rpm": [
+            0,
+            253,
+            -3
+          ],
+          "angles": [
+            4790,
+            4790,
+            4790
+          ],
+          "feedback": [
+            -4,
+            -61,
+            -4
+          ],
+          "command": [
+            8,
+            8,
+            -364,
+            -236
+          ],
+          "fresh": [
+            1,
+            1,
+            1
+          ],
+          "spliced": 253,
+          "shift_256": -3,
+          "command_step_next_ms": -372,
+          "state_mrpm": 19368,
+          "central_match_sequence": [
+            9195
+          ],
+          "trace_rpm_ms": []
+        },
+        {
+          "unit": 3,
+          "motor": 1,
+          "ms": 2860223,
+          "initial": true,
+          "index": 1,
+          "block_applied16": 1594,
+          "rotor_rpm": [
+            0,
+            253,
+            -3
+          ],
+          "angles": [
+            3531,
+            3531,
+            3530
+          ],
+          "feedback": [
+            -142,
+            79,
+            -111
+          ],
+          "command": [
+            -217,
+            -4,
+            -409,
+            -269
+          ],
+          "fresh": [
+            1,
+            1,
+            1
+          ],
+          "spliced": 253,
+          "shift_256": -3,
+          "command_step_next_ms": -405,
+          "state_mrpm": 19368,
+          "central_match_sequence": [],
+          "trace_rpm_ms": []
+        }
+      ]
+    },
+    "070136-00ac4c96": {
+      "counts": {
+        "csv_mcap_equal_rows": 107216,
+        "fresh": 212953,
+        "near": 114566,
+        "near_cross": 4212,
+        "initial": 2,
+        "initial_cross": 2,
+        "wide": 3,
+        "wide_cross": 3,
+        "initial_exact": 2,
+        "wide_exact": 2,
+        "absolute_first": 1,
+        "high_byte_same_as_previous": 3,
+        "shift_256_within_6_of_next": 3,
+        "opposite_command_next_ms": 3,
+        "near_angle_delta_le_5": 2,
+        "central_match": 0
+      },
+      "events": [
+        {
+          "unit": 1,
+          "motor": 1,
+          "ms": 3016631,
+          "initial": true,
+          "index": 2,
+          "block_applied16": 6870,
+          "rotor_rpm": [
+            0,
+            251,
+            -5
+          ],
+          "angles": [
+            1202,
+            1201,
+            1201
+          ],
+          "feedback": [
+            -314,
+            -173,
+            -412
+          ],
+          "command": [
+            -503,
+            -95,
+            -862,
+            -730
+          ],
+          "fresh": [
+            1,
+            1,
+            1
+          ],
+          "spliced": 251,
+          "shift_256": -5,
+          "command_step_next_ms": -767,
+          "state_mrpm": 18909,
+          "central_match_sequence": [],
+          "trace_rpm_ms": []
+        },
+        {
+          "unit": 1,
+          "motor": 2,
+          "ms": 3015593,
+          "initial": true,
+          "index": 4,
+          "block_applied16": 6663,
+          "rotor_rpm": [
+            0,
+            253,
+            -3
+          ],
+          "angles": [
+            4821,
+            4821,
+            4820
+          ],
+          "feedback": [
+            262,
+            208,
+            246
+          ],
+          "command": [
+            67,
+            70,
+            42,
+            -173
+          ],
+          "fresh": [
+            1,
+            1,
+            1
+          ],
+          "spliced": 253,
+          "shift_256": -3,
+          "command_step_next_ms": -28,
+          "state_mrpm": -19598,
+          "central_match_sequence": [],
+          "trace_rpm_ms": []
+        },
+        {
+          "unit": 2,
+          "motor": 2,
+          "ms": 2989470,
+          "initial": false,
+          "index": 0,
+          "block_applied16": 3004,
+          "rotor_rpm": [
+            257,
+            511,
+            249
+          ],
+          "angles": [
+            2481,
+            2512,
+            2543
+          ],
+          "feedback": [
+            261,
+            258,
+            192
+          ],
+          "command": [
+            229,
+            182,
+            -219,
+            -88
+          ],
+          "fresh": [
+            1,
+            1,
+            1
+          ],
+          "spliced": 505,
+          "shift_256": 255,
+          "command_step_next_ms": -401,
+          "state_mrpm": -55962,
+          "central_match_sequence": [],
+          "trace_rpm_ms": []
+        }
+      ]
+    },
+    "070302-dbd93447": {
+      "counts": {
+        "csv_mcap_equal_rows": 156982,
+        "fresh": 311668,
+        "near": 129727,
+        "near_cross": 7800,
+        "initial": 0,
+        "initial_cross": 0,
+        "wide": 0,
+        "wide_cross": 0
+      },
+      "events": []
+    },
+    "073715-7a12a8ff": {
+      "counts": {
+        "csv_mcap_equal_rows": 42446,
+        "fresh": 84218,
+        "near": 84176,
+        "near_cross": 5409,
+        "initial": 4,
+        "initial_cross": 4,
+        "wide": 4,
+        "wide_cross": 4,
+        "initial_exact": 4,
+        "wide_exact": 4,
+        "absolute_first": 1,
+        "high_byte_same_as_previous": 4,
+        "shift_256_within_6_of_next": 4,
+        "opposite_command_next_ms": 4,
+        "near_angle_delta_le_5": 4,
+        "central_match": 2
+      },
+      "events": [
+        {
+          "unit": 1,
+          "motor": 1,
+          "ms": 5122612,
+          "initial": true,
+          "index": 1,
+          "block_applied16": 1598,
+          "rotor_rpm": [
+            -3,
+            -256,
+            0
+          ],
+          "angles": [
+            3626,
+            3626,
+            3626
+          ],
+          "feedback": [
+            -11,
+            -71,
+            42
+          ],
+          "command": [
+            9,
+            11,
+            417,
+            279
+          ],
+          "fresh": [
+            1,
+            1,
+            1
+          ],
+          "spliced": -256,
+          "shift_256": 0,
+          "command_step_next_ms": 406,
+          "state_mrpm": -18909,
+          "central_match_sequence": [],
+          "trace_rpm_ms": []
+        },
+        {
+          "unit": 2,
+          "motor": 1,
+          "ms": 5116036,
+          "initial": true,
+          "index": 0,
+          "block_applied16": 2182,
+          "rotor_rpm": [
+            -3,
+            -256,
+            0
+          ],
+          "angles": [
+            3627,
+            3628,
+            3629
+          ],
+          "feedback": [
+            255,
+            238,
+            187
+          ],
+          "command": [
+            344,
+            127,
+            530,
+            389
+          ],
+          "fresh": [
+            1,
+            1,
+            1
+          ],
+          "spliced": -256,
+          "shift_256": 0,
+          "command_step_next_ms": 403,
+          "state_mrpm": -19598,
+          "central_match_sequence": [],
+          "trace_rpm_ms": []
+        },
+        {
+          "unit": 2,
+          "motor": 1,
+          "ms": 5119049,
+          "initial": true,
+          "index": 3,
+          "block_applied16": 2783,
+          "rotor_rpm": [
+            -5,
+            -254,
+            2
+          ],
+          "angles": [
+            3632,
+            3634,
+            3634
+          ],
+          "feedback": [
+            244,
+            254,
+            264
+          ],
+          "command": [
+            164,
+            376,
+            743,
+            415
+          ],
+          "fresh": [
+            1,
+            1,
+            1
+          ],
+          "spliced": -254,
+          "shift_256": 2,
+          "command_step_next_ms": 367,
+          "state_mrpm": -19598,
+          "central_match_sequence": [
+            2784
+          ],
+          "trace_rpm_ms": []
+        },
+        {
+          "unit": 2,
+          "motor": 2,
+          "ms": 5119144,
+          "initial": true,
+          "index": 3,
+          "block_applied16": 2802,
+          "rotor_rpm": [
+            -3,
+            -256,
+            0
+          ],
+          "angles": [
+            4189,
+            4189,
+            4189
+          ],
+          "feedback": [
+            236,
+            238,
+            238
+          ],
+          "command": [
+            104,
+            322,
+            516,
+            572
+          ],
+          "fresh": [
+            1,
+            1,
+            1
+          ],
+          "spliced": -256,
+          "shift_256": 0,
+          "command_step_next_ms": 194,
+          "state_mrpm": 19215,
+          "central_match_sequence": [
+            2803
+          ],
+          "trace_rpm_ms": []
+        }
+      ]
+    }
+  }
+}
