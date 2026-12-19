@@ -2,6 +2,7 @@
 #include "v3_isaac_bridge.cpp"
 #include <cassert>
 #include <cstring>
+#include <cstdlib>
 
 extern "C" {
 void can_init(drive_app_t *, drive_io_t, uint8_t, uint64_t);
@@ -18,11 +19,12 @@ static void compare(const drive_app_t &a, const drive_app_t &b)
     assert(a.output.motor2_current == b.output.motor2_current);
 }
 
-int main()
+int main(int argc, char **argv)
 {
     float angles[]{60,300,180}, zero[3]{}, cmd[3]{};
     int16_t currents[6]{};
-    auto *s = static_cast<Sim *>(v3_sim_create(angles,0,0,0,0,1,600));
+    const float ff = argc==2 ? std::strtof(argv[1], nullptr) : 1;
+    auto *s = static_cast<Sim *>(v3_sim_create(angles,0,0,0,0,ff,600));
     assert(s && v3_sim_arm_and_seed(s,0,front));
     drive_app_t board[3]{};
     for (auto &d : s->drive) {
@@ -47,6 +49,12 @@ int main()
             a.committed_ms = d.committed_ms;
             can_tick(&a,d.last_ms,{front[d.id-1],0,0,true,true,true,{}});
             assert(a.permitted);
+            if (a.drive_accel_ff_gain != d.drive_accel_ff_gain) {
+                std::fprintf(stderr,"drive %d wheel acceleration FF: CAN %g vs SIL %g (input %g)\n",
+                             d.id,a.drive_accel_ff_gain,d.drive_accel_ff_gain,ff);
+                v3_sim_destroy(s);
+                return 1;
+            }
             compare(a,d);
         }
     }

@@ -75,3 +75,8 @@ target_link_libraries(drive_profile_test PRIVATE differential_swerve_central_cor
 target_include_directories(drive_profile_test PRIVATE ../../firmware/canonical)
 target_compile_options(drive_profile_test PRIVATE -Wall -Wextra -Werror -UNDEBUG)
 add_test(NAME drive_profile_test COMMAND drive_profile_test)
+# Run explicitly before accepting a Stage 3 baseline. Its Python tuning grid is
+# outside the firmware build and may deliberately exercise nonproduction gains.
+add_custom_target(check_drive_overnight
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/drive_overnight_test.py $<TARGET_FILE:drive_profile_test>
+    DEPENDS drive_profile_test VERBATIM)
