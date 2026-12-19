@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "release_id": "led-can-xmas-dev8",
+  "role": "led",
+  "hardware_profile": "led-f303k8-v1-page4",
+  "purpose": "bench",
+  "state": "built and host-tested; not written",
+  "build_id": "f09bb930321e774ef0a9e3f1b08b78ee003f588c1f3146429cffa6d81be57b10",
+  "embedded_build_tag": "f09bb930",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "cmake": {
+    "LED_CAN_MAINTENANCE": "ON",
+    "APP_UPDATE_WAVE": "ON",
+    "LED_WAVE_TAPE": "ON"
+  },
+  "firmware_version": "0.1.0-dev.8-xmas.1",
+  "protocol": "UPD1/UPA1 v1 + WAV1 + LED STATUS 13 + THEME 0x646",
+  "resident_loader_from": "led-can-dev5",
+  "application_only": true,
+  "ram_worker": {
+    "bytes": 3168,
+    "sha256": "f12ad2f50c924d9efea21f8dc286d84eb8259d15427b91a454bb941600f07c1b"
+  },
+  "artifacts": {
+    "artifacts/led_boot_f303.bin": {
+      "bytes": 3300,
+      "sha256": "9c69867a977f07d3af89719753da616c67a06b4bce5a16f8d771ac7abf6351c4"
+    },
+    "artifacts/led_can_f303.bin": {
+      "bytes": 8180,
+      "sha256": "ace8bb51ed02b8f967a186ad7cc8bf8bb0c395a99130c1275d68c0270e64fb05"
+    }
+  },
+  "source_commit": "(claude/led-xmas, on c4996df)",
+  "changes": [
+    "0x646 theme frame (session, seq, theme 0/1); drops to normal after 1 s without refresh or on link loss",
+    "theme 1 replaces only display 0 (ready dot) and power-off breathing 15 (not UNHOMED) with red/green drifting stripes and white twinkles; LED_LIMIT 64 kept",
+    "every other display (ESTOP, faults, warnings, comm loss, updating, automatic, events) unchanged"
+  ],
+  "validation": {
+    "host_test": "firmware/tests/led_status_test.c PASS",
+    "app_flash_bytes": 8180,
+    "app_flash_limit": 8192,
+    "loader_identical_to": "led-can-tape-dev7",
+    "hardware_write": false
+  }
+}

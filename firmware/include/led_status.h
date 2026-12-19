@@ -6,11 +6,16 @@
 #define LED_LIMIT 64U
 #define LED_REVERSE 0U
 #define LED_TIMEOUT 500U
+/* Theme (0x646): 0 normal, 1 Christmas. Drops back to normal without a refresh. */
+#define LED_THEME_TIMEOUT 1000U
 typedef struct {
     uint32_t nonce, challenge, challenge_at, last_state, event_at, boot_at;
     uint16_t session, sequence, event_sequence, flags;
     uint8_t pending, bound, fresh, timed_out, estop, battery, detail;
     uint8_t event, active, rejects;
+    uint8_t theme;
+    uint16_t theme_sequence;
+    uint32_t theme_at;
 } LedStatus;
 void led_init(LedStatus *s, uint32_t now);
 void led_tick(LedStatus *s, uint32_t now);

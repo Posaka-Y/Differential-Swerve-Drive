@@ -31,11 +31,12 @@ void led_tick(LedStatus *s,uint32_t now) {
     if(!s->fresh && now-s->boot_at>=2000U) s->timed_out=1;
     if(s->pending && now-s->challenge_at>=200U) s->pending=0;
     if(s->bound && now-s->last_state>=LED_TIMEOUT) {
-        s->bound=0; s->fresh=0; s->timed_out=1; s->event=255;
+        s->bound=0; s->fresh=0; s->timed_out=1; s->event=255;  /* theme dropped below */
     }
     uint8_t b=base(s,now);
     if((b!=0 && b!=2) || (s->event!=255 && now-s->event_at>=duration(s->event))) s->event=255;
     s->active=s->event==255 ? b : s->event;
+    if(s->theme && (!s->bound || now-s->theme_at>=LED_THEME_TIMEOUT)) s->theme=0;
 }
 int led_receive(LedStatus *s,uint32_t now,uint32_t entropy,uint16_t id,const uint8_t d[8]) {
     led_tick(s,now);
@@ -48,6 +49,7 @@ int led_receive(LedStatus *s,uint32_t now,uint32_t entropy,uint16_t id,const uin
         if(!s->pending || u32(d)!=s->nonce || u32(d+4)!=s->challenge) goto reject;
         s->pending=0; s->bound=1; s->session=(uint16_t)s->nonce;
         s->sequence=0; s->event_sequence=0; s->event=255; s->last_state=now;
+        s->theme=0; s->theme_sequence=0;
         return 3;
     }
     if(!s->bound || u16(d)!=s->session || !u16(d+2)) goto reject;
@@ -60,6 +62,12 @@ int led_receive(LedStatus *s,uint32_t now,uint32_t entropy,uint16_t id,const uin
         s->sequence=seq; s->flags=flags; s->battery=d[6]; s->detail=d[7];
         s->fresh=1; s->timed_out=0; s->last_state=now; s->estop=(flags&1U)!=0;
         led_tick(s,now); return 1;
+    }
+    if(id==0x646) {
+        uint16_t seq=u16(d+2);
+        if(seq<=s->theme_sequence || (u32(d+4)&~1U)) goto reject;  /* d[4] 0/1, d[5..7] 0 */
+        s->theme_sequence=seq; s->theme=d[4]; s->theme_at=now;
+        return 1;
     }
     if(id==0x616) {
         uint16_t seq=u16(d+2);
@@ -99,6 +107,16 @@ void led_pixel(const LedStatus *s,uint32_t now,unsigned pixel,uint8_t rgb[3]) {
     unsigned bar=s->battery==255 ? n : (n*s->battery+50)/100;
     if(pixel>=n) goto done;
     if(LED_REVERSE) pixel=n-1-pixel;
+    /* ID 15 also shows UNHOMED (bit 8); only the power-off breathing is replaced. */
+    if(s->theme==1 && (s->active==0 || (s->active==15 && !(s->flags&(1U<<8))))) {
+        /* Christmas: red/green stripes (2 px) drifting one pixel per 512 ms, each pixel
+         * twinkling white for 128 ms in a 2.048 s cycle at a pixel-dependent phase. Only the
+         * ordinary displays (ready dot, power-off breathing) are replaced; every warning,
+         * fault, stop, timeout, update and automatic display keeps its own renderer. */
+        if(((pixel+(t>>9))&3U)<2U) r=255; else g=255;
+        if(((t+pixel*733U)&2047U)<128U) r=g=b=255;
+        goto limit;
+    }
     switch(s->active) {
     case 0:
         if(s->battery==255) {r=g=b=50;on=pixel==n/2;}
@@ -133,6 +151,7 @@ void led_pixel(const LedStatus *s,uint32_t now,unsigned pixel,uint8_t rgb[3]) {
     default:on=0;break;
     }
     if(!on) r=g=b=0;
+limit:;
     unsigned sum=r+g+b;
     if(sum>LED_LIMIT) {r=r*LED_LIMIT/sum;g=g*LED_LIMIT/sum;b=b*LED_LIMIT/sum;}
     r=r*level/255;g=g*level/255;b=b*level/255;
