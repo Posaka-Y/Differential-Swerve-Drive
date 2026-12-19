@@ -28,6 +28,8 @@
 | `cmd_t`, `cmd_twist`, `phase` | C / C,3 / C | 車体速度の指令、試験の段階 |
 | `cross_t`, `cross` | X / X,4 | 十字テープ（mm、度）。未検出はNaN |
 
+電流入りのbagでは、発進の前100 ms〜後805 msの1 ms電流（`burst_*`）、5 msごとの輪の指令（`tick_*`）、ローターとPIの内訳（`motor_*`、`*_pi_ff_raw`）なども入る。[全項目の表](../../docs/research/2026-12-20/twin-burst-1.md#追加充足欄)。発進の電流は、50 Hzの `current` でなく `burst_*` を使う。
+
 `run.json` は元bagのSHA-256、版（boot、tag、定数hash）、`source`（real / sim）、幾何、`gyro_frame`、欠落区間、`unavailable`（未収録の信号）を持つ。各信号の受信時刻は `*_log_ns`、受信の順序と欠落は `quality`、往復ごとの除外区間は `legs.<段階>.gaps_s`。全走行で電流が0のままなら未収録とみなす。
 
 ## `params.json`
@@ -55,3 +57,5 @@ cmake -S central_firmware -B tmp/host && cmake --build tmp/host -j4
 python -m simulation.twin.replay .local/twin/<試験名>/run.npz -o .local/twin/<試験名>/sim --closed
 python -m simulation.twin.score .local/twin/<試験名>/run.npz .local/twin/<試験名>/sim/run.npz -o score.json --html report.html
 ```
+
+係数の探索は `python -m simulation.twin.identify <run.npz> --config <設定.json> -o <出力先>`。波形が合っても、他の係数で補える場合は `unidentifiable` と出す。[方法と限界](../../docs/research/2026-12-20/twin-lab-3.md)。
