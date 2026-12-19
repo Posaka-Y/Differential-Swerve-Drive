@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v3-can-relay-20261219-r7",
+  "role": "central",
+  "firmware_version": "3.0.0-ob.can.7",
+  "hardware_profile": "central-v2-stm32g474re",
+  "purpose": "commissioning",
+  "state": "offline candidate only; NOT flashed",
+  "source_commit": "6d1ca15b48cc7bf6cbfb000a2cca2fa08306f12b",
+  "created_utc": "2026-12-19T08:50:23.552646+00:00",
+  "build_recipe": "firmware/canonical/build_central_usb.sh <deps> --can-relay",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "constants_hash": "cc9ba9fa",
+  "build_id": "4d89f8b18429f04f443cab7a53d2704547880c77d37985e060c85ed7530a0e48",
+  "normalized_sha256": "d5086c95a230a1eb52e189b9e5d226a3d398e4ff0f92b550b35cae7eedc7b4eb",
+  "embedded_build_tag": "d5086c95",
+  "artifacts": {
+    "artifacts/central_v3_g474.bin": {
+      "sha256": "4d89f8b18429f04f443cab7a53d2704547880c77d37985e060c85ed7530a0e48",
+      "bytes": 45076
+    }
+  },
+  "validation": {
+    "hardware_write": false,
+    "motor_power": false,
+    "motion_test": false,
+    "rebuilt_identical": true,
+    "offline": "Host CTest, rotation wire test, ARM IRQ 86/88 ring and timestamp tests, four loader and relay simulations."
+  },
+  "expected_peer_tags": {
+    "drive": "3742ebea",
+    "odometry": "2106c41a"
+  }
+}
