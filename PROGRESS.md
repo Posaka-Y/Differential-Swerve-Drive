@@ -2,7 +2,7 @@
 
 ## 2026-12-20　DEV1実機反映
 
-2026-12-20 DEV1 配備済み。中央 `b02d6f6b`、駆動3台 `d4e75879`、測位 `7bb9b4a6`。下位照合 0xf、出力OFF。実回転は未確認。 [更新結果](firmware/PROGRESS.md)・[操作](docs/testing/V3_FIRST_MOTION.md)
+2026-12-20 DEV1 配備済み。中央 `b02d6f6b`、駆動3台 `d4e75879`、測位 `7bb9b4a6`。浮上 dev-cb0jq74d で3輪回転。停止期限でOFF。ID2は現状維持、接地後の校正で方向を再照合。 [更新結果](firmware/PROGRESS.md)・[操作](docs/testing/V3_FIRST_MOTION.md)
 
 > 過去ログはトークン節約のため月別アーカイブへ分離済み（全件そのまま保持）。検索時は `rg` でアーカイブを含めて検索してください。
 
