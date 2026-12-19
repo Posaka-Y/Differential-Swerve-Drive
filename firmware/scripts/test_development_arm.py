@@ -77,6 +77,15 @@ def main():
     r.start_once()
     print("Motion at", r.first_motion, "ms, Options x1", flush=True)
     assert 3000 < r.first_motion < 15000
+    # Pause only the central main loop. Drive clocks, sensor IRQs and
+    # the 1 kHz local braking paths continue through the disturbance.
+    poll = r.central.poll
+    r.central.poll = lambda: None
+    r.sample_pad(2, r1=True, x=1)
+    r.central.poll = poll
+    r.sample_pad(4, r1=True, x=1)
+    assert r.state[7] == 3 and r.central.coil, ("40 ms central pause", r.state)
+    print("40 ms central pause recovered", flush=True)
     for reason in ("R1", "Circle", "operator", "commit", "estop", "drive bus off"):
         epoch = r.epoch
         if reason == "estop":
