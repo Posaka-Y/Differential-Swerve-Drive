@@ -51,18 +51,18 @@ void CentralApp::odom_identity(uint64_t us,uint16_t id,const uint8_t *d,uint8_t 
 {
     if (id==UPD1_ODOM_IDENT) {
         peers.seen[3]=0;
-        if (len!=8) { peers.odom_link_at=0; return; }
+        if (len!=8) { good_since=0; return; }
         memcpy(&peers.diag.tags[3],d,4);
         if (d[4]==3 && d[5]==UPD1_ODOM_CONFIG && d[6]==0x47 && !d[7]) peers.seen[3]=us;
-        if (!peers.seen[3] || peers.diag.tags[3]!=io.odom_tag) peers.odom_link_at=0;
+        if (!peers.seen[3] || peers.diag.tags[3]!=io.odom_tag) good_since=0;
     } else {
         peers.odom_boot_at=0;
-        if (len!=8) { peers.odom_link_at=0; return; }
+        if (len!=8) { good_since=0; return; }
         uint64_t generation;
         memcpy(&generation,d,8);
         if (peers.diag.boots[3] && peers.diag.boots[3]!=generation) {
             peers.seen[3]=0; // wait for an IDENT from the new generation
-            peers.odom_link_at=0;
+            good_since=0;
             if (op.motor_power_enable || op.prepare_requested) failed=true;
         }
         peers.diag.boots[3]=generation;
@@ -75,12 +75,6 @@ bool CentralApp::odom_identity_ok(uint64_t us) const
     return io.odom_tag && peers.diag.tags[3]==io.odom_tag && peers.diag.boots[3] &&
            peers.seen[3] && us-peers.seen[3]<1000000 &&
            peers.odom_boot_at && us-peers.odom_boot_at<1000000;
-}
-
-bool CentralApp::odom_link_ok(uint64_t us) const
-{
-    return odom_identity_ok(us) && peers.odom_link_at && us-peers.odom_link_at<1000000 &&
-           odom_loss_boot!=peers.diag.boots[3];
 }
 
 uint8_t CentralApp::peer_mask(uint64_t us)
@@ -153,6 +147,7 @@ void CentralApp::service_host(uint64_t us,const Packet &p)
             fusion=CentralFusion{};
             in.degraded_flags=0;
         }
+        good_since=0;
         sample={};
         in.pose={};
         in.twist={};

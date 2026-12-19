@@ -19,7 +19,7 @@ float angle[3]={-17.23f,-179.91f,166.11f};
 uint64_t now=100000;
 uint32_t seq,requests,permissions,commits,nonzero;
 bool coil,estop,stuck,zero,reverse_yaw;
-bool send_counters=true;
+bool send_counters=true, omit_yaw=false;
 uint16_t odom_drops=0;
 bool pipe_mode;
 uint8_t signs;
@@ -109,7 +109,7 @@ void step() {
     app->can1_rx(now,0x6c4,id,8);
     app->can1_rx(now,0x6f4,reinterpret_cast<const uint8_t *>(&boots[3]),8);
     if (send_counters) {
-        const uint16_t counters[]={111,0,111,odom_drops};
+        const uint16_t counters[]={111,0,5,odom_drops};
         app->can1_rx(now,CAN1_ODOM_TX_DIAG,reinterpret_cast<const uint8_t *>(counters),8);
     }
     if (!(now%10000)) {
@@ -123,7 +123,7 @@ void step() {
             memcpy(w,wheels,6);
         }
         app->can1_rx(now,0x300,xy,8);
-        app->can1_rx(now,0x301,yaw,8);
+        if (!omit_yaw) app->can1_rx(now,0x301,yaw,8);
         app->can1_rx(now,0x303,imu,8);
         app->can1_rx(now,0x302,w,8);
     }
@@ -210,7 +210,7 @@ int main(int argc,char **argv) {
     if (argc==2 && !strcmp(argv[1],"--pipe")) return pipe_trial();
     assert(argc==1);
     send_counters=false;
-    assert(!select(MotorCheck) && !coil); // booted, no counter report
+    assert(select(MotorCheck) && !coil); // complete measurements suffice without 0x374
     send_counters=true;
     assert(!select(Ground));
     sample(); step(); mode(ARM); step(); assert(!op.start_accepted && !coil);
@@ -247,7 +247,7 @@ int main(int argc,char **argv) {
     assert(!coil && op.state==OperationState::Fault);
     estop=false;
     // Independent boots for failure tests. No clearing or resuming a failed run.
-    for (unsigned fault=0;fault<7;fault++) {
+    for (unsigned fault=0;fault<10;fault++) {
         CentralApp test(9,{read_usb,write_usb,can1,can3,[]{return true;},[](bool on){coil=on;},
                             []{return true;},[]{return !coil;},0x12345678,nullptr,0x1234,0x5678});
         app=&test;
@@ -259,17 +259,39 @@ int main(int argc,char **argv) {
             angle[i]=0;
             drive_init(&drives[i],{nullptr,reply,[](void*,int16_t,int16_t){return true;}},i+1,boots[i]);
         }
-        if (fault==6) {
-            // Field observation after central reboot. Good samples and
-            // even a later zero report cannot clear this sender's loss.
-            odom_drops=106;
-            assert(!select(MotorCheck) && !coil);
-            odom_drops=0;
-            assert(!select(MotorCheck) && !coil);
+        if (fault==6) odom_drops=106;
+        if (fault==7) {
+            motor_check();
+            omit_yaw=true; hold(2,false); omit_yaw=false;
+            hold(220,false);
+            assert(!select(Lifted)); // origin change invalidates the prior check
+            motor_check();
+            continue;
+        }
+        if (fault==8) {
+            assert(select(MotorCheck));
+            sample(); step(); sample(Connected|Neutral|Options); mode(ARM); step();
+            assert(op.prepare_requested && !coil);
+            // No complete group for >30 ms while PREPARE is outstanding.
+            now+=33000;
+            op=app->tick(now).op;
+            assert(op.state==OperationState::Fault && !coil);
+            now+=2000;
+            hold(230,false);
+            assert(op.state==OperationState::Fault && !coil);
             continue;
         }
         motor_check();
         assert(select(Lifted)); arm(); enable();
+        if (fault==9) {
+            hold(50); sample(); step(); step();
+            assert(coil && op.state==OperationState::Stopping);
+            omit_yaw=true; hold(2,false); omit_yaw=false;
+            assert(!coil && op.state==OperationState::Fault);
+            hold(230,false);
+            assert(!coil && op.state==OperationState::Fault);
+            continue;
+        }
         unsigned count=nonzero;
         if (fault==0) {
             stuck=true;
@@ -292,17 +314,13 @@ int main(int argc,char **argv) {
                 const uint8_t detail[]={0xc7,1,7,0x71,5,0,0,0};
                 test.can1_rx(now,CAN1_ODOM_TX_FAULT,detail,8);
             }
-            if (fault==5) {
-                send_counters=false;
-                hold(199,false);
-                assert(coil); // 995 ms since last counter report
-            }
-            step();
-            assert(!coil && op.state==OperationState::Fault && nonzero==count);
-            send_counters=true;
-            odom_drops=0;
-            hold(60,false);
-            assert(!coil && report.phase==Aborted && nonzero==count);
+            if (fault==5) send_counters=false;
+            hold(510);
+            assert(coil && op.state==OperationState::Running && nonzero>count);
+            omit_yaw=true; hold(2); omit_yaw=false;
+            assert(!coil && op.state==OperationState::Fault);
+            hold(230,false);
+            assert(!coil && op.state==OperationState::Fault && report.phase==Aborted);
         }
     }
     puts("zero-output motor check, tangent alignment, signed pulse, single start, release and estop OK");

@@ -1,4 +1,4 @@
-"""Package the three offline images, without publishing them as deployed."""
+"""Package the central candidate and check the deployed drive, without publishing them as deployed."""
 
 import json
 import subprocess
@@ -10,10 +10,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.firmware_v3.images import (
-    CENTRAL_R8,
+    CENTRAL_R9,
     DRIVE,
     LOADERS,
-    ODOM_100HZ_R4,
+    ODOM_100HZ_R3,
     RELEASES,
     check_image,
     digest,
@@ -26,8 +26,7 @@ def main():
     source = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     for name, role, stem in (
         (DRIVE, "drive", "drive_v3_can_g474"),
-        (ODOM_100HZ_R4, "odometry", "odom_v3_can_f405"),
-        (CENTRAL_R8, "central", "central_v3_g474"),
+        (CENTRAL_R9, "central", "central_v3_g474"),
     ):
         central = role == "central"
         build = ROOT / "firmware/build" / ("canonical-relay" if central else "canonical-can")
@@ -45,7 +44,7 @@ def main():
             "schema_version": 1,
             "release_id": name,
             "role": role,
-            "firmware_version": "3.0.0-ob.can." + {"central": "8", "odometry": "5", "drive": "4"}[role],
+            "firmware_version": "3.0.0-ob.can." + {"central": "9", "odometry": "5", "drive": "4"}[role],
             "hardware_profile": {
                 "central": "central-v2-stm32g474re",
                 "drive": "drive-custom-g474re-dual-bank-can-maintenance-v1",
@@ -71,7 +70,7 @@ def main():
         if role == "odometry":
             m.update(config_version=8, wheels_hz=100)
         if central:
-            peers = [read_image(release) for release in (DRIVE, ODOM_100HZ_R4)]
+            peers = [read_image(release) for release in (DRIVE, ODOM_100HZ_R3)]
             for peer in peers:
                 require(peer.tag.to_bytes(4, "little") in data, "mixed candidate images")
             m["required_peers"] = {peer.role: peer.release for peer in peers}

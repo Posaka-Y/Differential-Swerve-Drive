@@ -63,6 +63,13 @@ public:
         : CentralRtCore(boot, fb) { config_ = geometry; }
     // Bind after transport identity/HELLO validation, discard previous stream.
     bool bind_source(uint64_t boot, uint64_t token);
+    // While Off, invalidate pending neutral/ARM without resetting replay counters.
+    void reset_pose_origin() {
+        require_options_ = true;
+        input_.flags &= ~host::Neutral;
+        action_ = 0;
+        queue_.clear();
+    }
     bool ingest(const host::Packet &packet, uint64_t rx_us, uint64_t tx_us, host::Frame &reply);
     bool led_theme(uint64_t now_us) const {
         return led_.theme && now_us-led_rx_ < 600000;
@@ -93,6 +100,7 @@ private:
     can1_upper_goal_t goal_{};
     bool have_upper_ = false, upper_mode_ = false, still_ = false, r1_released_ = false;
     can1_upper_goal_t upper_hold(const UpperFeedback &) const;
+    bool require_options_ = false;
     uint32_t request_ = 0;
     uint8_t action_ = 0, mode_ = 0;
     void decelerate();

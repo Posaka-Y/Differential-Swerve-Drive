@@ -15,6 +15,7 @@ class Telemetry:
         self.led = None
         self.peers = None
         self.first_odom_fault = None
+        self.recovery = None
         self.first_tx_fault = None
         self.odom_link = None
         self.drive_link = None
@@ -44,6 +45,8 @@ class Telemetry:
             if self.first_tx_fault and self.first_tx_fault[1] != v[3]:
                 self.first_tx_fault = None
             self.peers = us, v
+        elif kind == link.ODOM_RECOVERY:
+            self.recovery = us, v[0]
         elif kind == link.ODOM_FAULT and self.first_odom_fault is None:
             self.first_odom_fault = (us, *v)
         elif kind == link.ODOM_LINK_DIAG:
@@ -70,6 +73,8 @@ class Telemetry:
             fields.update(odom_link_age_ms=(us-at)//1000, odom_tx_alst=arbitration,
                           odom_tx_errors=errors, odom_tx_retries=retries, odom_tx_drops=drops,
                           can1_rx_loss_events=rx_losses)
+        if self.recovery:
+            fields.update(odom_recovery_us=self.recovery[0], odom_recoveries=self.recovery[1])
         if self.first_odom_fault:
             names = ("at_us", "gap_us", "yaw_age_us", "imu_age_us", "cause", "yaw_seq",
                      "wheel_seq", "yaw_flags", "quality")

@@ -55,7 +55,7 @@ void CentralApp::read_host(uint64_t us)
             if (p.header.type==ROTATION_SETUP) {
                 RotationSetup setup{};
                 if (session_input || setup_blocked || rotation.selected() || !p.read(setup) ||
-                    !io.maintenance_ok || !io.maintenance_ok() || !odom_link_ok(us) ||
+                    !io.maintenance_ok || !io.maintenance_ok() || !odom_identity_ok(us) ||
                     can1_rx_loss_events || drive_link.rx_loss_events ||
                     !rotation.select(setup,us,boot,op,peers.diag,in)) {
                     setup_blocked=true;
@@ -124,10 +124,48 @@ void CentralApp::can3_rx(uint64_t us, uint16_t id, const void *data, uint8_t len
 
 void CentralApp::record_odom_fault(uint64_t us, uint8_t cause, uint8_t quality)
 {
+#ifdef DSD_CAN_RELAY
+    active_cause |= cause;
+    good_since=0;
+#endif
     if (first_odom_fault.cause) return;
     auto age=[us](uint64_t at){return at && us-at<UINT32_MAX ? uint32_t(us-at) : UINT32_MAX;};
     first_odom_fault={us,us-last_wheels,age(yaw_at),age(imu_at),cause,yaw_seq,wheel_seq,flags,quality};
 }
+
+#ifdef DSD_CAN_RELAY
+bool CentralApp::recovery_allowed(uint64_t us) const
+{
+    return active_cause && !(active_cause&~7u) && op.state==OperationState::Off &&
+           !op.prepare_requested && !op.motor_power_enable && io.maintenance_ok &&
+           io.maintenance_ok() && !(in.degraded_flags&CLOCK_DEGRADED) &&
+           (!io.clock_ok || io.clock_ok()) && odom_identity_ok(us);
+}
+
+void CentralApp::observe_recovery(uint64_t us, uint8_t previous, uint8_t quality)
+{
+    if (!recovery_allowed(us) || !sample.odom_valid || !sample.imu_valid ||
+        ((flags|quality)&CAN1_DEGRADED)) {
+        good_since=0;
+        return;
+    }
+    if (!good_since || uint8_t(wheel_seq-previous)!=1 || us-last_wheels>20000)
+        good_since=us;
+    if (us-good_since<1000000) return;
+
+    // The last qualifying group seeds the new origin. Keep the boot, control
+    // epoch, first fault and replay counters intact.
+    fusion=CentralFusion{};
+    core.reset_pose_origin();
+    if (rotation.selected()) setup_blocked=true;
+    rotation=RotationTrial{};
+    active_cause=0;
+    good_since=0;
+    recovery.time_us=us;
+    ++recovery.count;
+    if (connected) emit(ODOM_RECOVERY,++seq,recovery);
+}
+#endif
 
 void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len)
 {
@@ -147,12 +185,6 @@ void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len
     switch (id) {
     case CAN1_ODOM_TX_DIAG: {
         const auto &v=p.tx_diag;
-#ifdef DSD_CAN_RELAY
-        if (odom_identity_ok(us)) {
-            peers.odom_link_at=us;
-            if (v.drops) odom_loss_boot=peers.diag.boots[3];
-        }
-#endif
         if (connected) emit(ODOM_LINK_DIAG,++seq,OdomLinkDiag{
             us,v.arbitration_lost,v.tx_errors,v.retries,v.drops,can1_rx_loss_events});
         break;
@@ -161,9 +193,9 @@ void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len
     case CAN1_ODOM_TX_FAULT: {
         if (!odom_identity_ok(us)) break;
         const auto &v=p.tx_fault;
-        odom_loss_boot=peers.diag.boots[3];
-        if (first_tx_fault.odom_boot!=odom_loss_boot) {
-            first_tx_fault={us,odom_loss_boot,v.age_us,v.sequence,v.detail,v.tsr,v.esr,v.tec,v.rec};
+        const auto odom_boot=peers.diag.boots[3];
+        if (first_tx_fault.odom_boot!=odom_boot) {
+            first_tx_fault={us,odom_boot,v.age_us,v.sequence,v.detail,v.tsr,v.esr,v.tec,v.rec};
         }
         break;
     }
@@ -195,7 +227,13 @@ void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len
                 p.imu.gz_001dps==INT16_MIN) ? 0 : us;
         break;
     case CAN1_ODOM_WHEELS: {
-        if (last_wheels && (p.wheels.seq==wheel_seq || uint8_t(p.wheels.seq-wheel_seq)>=128)) break;
+        const auto previous=wheel_seq;
+        if (last_wheels && (p.wheels.seq==previous || uint8_t(p.wheels.seq-previous)>=128)) {
+#ifdef DSD_CAN_RELAY
+            good_since=0;
+#endif
+            break;
+        }
         wheel_seq=p.wheels.seq;
         constexpr unsigned good=CAN1_VALID|CAN1_BIAS_OK;
         sample.odom_valid=yaw_at>last_wheels && us-yaw_at<15000 && wheel_seq==yaw_seq &&
@@ -222,12 +260,17 @@ void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len
             sample.fk.vy_mps+=y/3;
             sample.fk.omega_rad_per_s+=(m.x_m*y-m.y_m*x)/(3*kProjectModuleRadiusM*kProjectModuleRadiusM);
         }
+        const uint8_t cause=(!sample.odom_valid ? 1:0) | (!sample.imu_valid ? 2:0) |
+            (last_wheels && us-last_wheels>30000 ? 4:0);
+        if (cause) record_odom_fault(us,cause,p.wheels.quality);
+#ifdef DSD_CAN_RELAY
+        if (active_cause) observe_recovery(us,previous,p.wheels.quality);
+#endif
         const auto &f=fusion.step(sample);
-        if (f.degraded_flags&ESTIMATOR_FATAL) {
-            const uint8_t cause=(!sample.odom_valid ? 1:0) | (!sample.imu_valid ? 2:0) |
-                (last_wheels && us-last_wheels>30000 ? 4:0);
-            record_odom_fault(us,cause ? cause:8,p.wheels.quality);
-        }
+        // A previously latched fusion returns fatal on every subsequent
+        // sample. Only a new unexplained fatal is a residual fault.
+        if ((f.degraded_flags&ESTIMATOR_FATAL) && !cause && !(in.degraded_flags&ESTIMATOR_FATAL))
+            record_odom_fault(us,8,p.wheels.quality);
         last_wheels=us;
         in.pose=f.pose;
         in.twist=f.twist;
@@ -302,10 +345,11 @@ void CentralApp::inputs(uint64_t us)
     }
     s.prepared_epoch=ready ? op.epoch : 0;
 #ifdef DSD_CAN_RELAY
+    if (good_since && !recovery_allowed(us)) good_since=0;
     peers.diag.time_us=us;
     peers.diag.matched=peer_mask(us);
     s.drives_ok &= (peers.diag.matched&7)==7;
-    s.odometry_ok &= (peers.diag.matched&8)!=0 && odom_link_ok(us);
+    s.odometry_ok &= (peers.diag.matched&8)!=0;
     if (rotation.selected()) {
         in.upper.valid=false;
         s.other_fault |= can1_rx_loss_events!=0 || drive_link.rx_loss_events!=0;
@@ -447,6 +491,8 @@ const RtOutput &CentralApp::tick(uint64_t us)
     if (connected && first_odom_fault.cause && ticks%200==3)
         emit(ODOM_FAULT,++seq,first_odom_fault);
 #ifdef DSD_CAN_RELAY
+    if (connected && !service.unit && recovery.count && ticks%20==5)
+        emit(ODOM_RECOVERY,++seq,recovery);
     if (connected && !service.unit && first_tx_fault.odom_boot &&
         first_tx_fault.odom_boot==peers.diag.boots[3] && ticks%50==4)
         emit(ODOM_TX_FAULT,++seq,first_tx_fault);

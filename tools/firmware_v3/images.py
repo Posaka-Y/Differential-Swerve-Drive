@@ -13,6 +13,7 @@ CENTRAL_R4 = "central-v3-can-relay-20261219-r4"
 CENTRAL_R5 = "central-v3-can-relay-20261219-r5"
 CENTRAL_R6 = "central-v3-can-relay-20261219-r6"
 CENTRAL_R7 = "central-v3-can-relay-20261219-r7"
+CENTRAL_R9 = "central-v3-can-relay-20261219-r9"
 CENTRAL_R8 = "central-v3-can-relay-20261219-r8"
 DRIVE = "drive-v3-can-20261219"
 ODOM_100HZ_R4 = "odom-v3-can-100hz-20261219-r4"
@@ -100,6 +101,7 @@ def read_image(name, root=RELEASES):
         CENTRAL_R5: ("central", "central_v3_g474.bin"),
         CENTRAL_R6: ("central", "central_v3_g474.bin"),
         CENTRAL_R7: ("central", "central_v3_g474.bin"),
+        CENTRAL_R9: ("central", "central_v3_g474.bin"),
         CENTRAL_R8: ("central", "central_v3_g474.bin"),
         DRIVE: ("drive", "drive_v3_can_g474.bin"),
         ODOM_100HZ_R4: ("odometry", "odom_v3_can_f405.bin"),

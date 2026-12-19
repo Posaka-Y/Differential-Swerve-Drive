@@ -227,7 +227,7 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     if (upper_mode_ || in.upper_hold_ack != hold_seq_ || r1_released_) a.r1 = false;
     r1_released_ = false;
     s.options_start = false;
-    s.arm_requested = action_ == ARM;
+    s.arm_requested = action_ == ARM && (!require_options_ || a.options);
     s.clear_fault = action_ == CLEAR_FAULT;
     s.stop_requested = s.stop_requested || action_ == STOP || (in.degraded_flags & ESTIMATOR_FATAL);
     const auto previous = out_.op.state;
@@ -241,6 +241,7 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     s.trajectory_enabled = mode_ == RUN_TRAJ;
     if (s.trajectory_enabled && (!active || !a.r1 || !a.axes_neutral)) s.stop_requested = true;
     out_.op = controller_.step(now/1000, s);
+    if (out_.op.start_accepted) require_options_ = false;
     const auto &op = out_.op;
     // Never move the chassis and the upper body together. Upper mode starts only in Ready with
     // a zero drive command and measured wheels plus odometry still for 100 ms; it ends on any

@@ -12,11 +12,18 @@ using namespace dsd;
 using namespace central;
 using namespace host;
 
+namespace dsd::central {
+// Force an internal fatal before an otherwise complete group. The default
+// fusion configuration does not normally exercise residual timeout.
+struct FusionFaultInjection {
+    static void fail(CentralApp &app) { app.fusion.step(FusionInput{}); }
+};
+}
 namespace {
 struct Message { uint8_t bus; uint16_t id; std::vector<uint8_t> data; };
 std::vector<Message> out;
 std::vector<uint8_t> input;
-bool pins_ok=true, tx_ready=true;
+bool pins_ok=true, tx_ready=true, crystal=true;
 uint64_t now=0;
 uint32_t simulated_tag=0x12345678;
 
@@ -38,7 +45,7 @@ CentralIO io() {
             [](uint16_t id,const uint8_t *p){return tx_ready && write(1,id,p,8);},
             [](uint16_t id,const void *p,uint8_t n){return tx_ready && write(3,id,p,n);},
             []{return true;}, [](bool enabled){assert(!enabled);},
-            []{return true;}, []{return pins_ok;}, simulated_tag,
+            []{return crystal;}, []{return pins_ok;}, simulated_tag,
             [](bool drive,uint16_t id,const uint8_t *p,uint8_t n) {
                 return tx_ready && write(drive ? 3 : 1,id,p,n);
             },0x11223344,0xaabbccdd};
@@ -71,7 +78,7 @@ void begin(CentralApp &app, MaintenanceRequest &r) {
     r.packet[4]=1;
     memcpy(r.packet+28,"UPD1",4);
 }
-void normal_samples(CentralApp &app,uint8_t sample,uint32_t drive_version=3,
+void normal_samples(CentralApp &app,uint32_t sample,uint32_t drive_version=3,
                     bool omit_hello2=false,bool omit_state2=false) {
     for (uint8_t i=1;i<=3;i++) {
         uint32_t h[8]={i,0,0x11223344,drive_version,DSD_ROBOT_CONSTANTS_HASH,uint32_t(i)|0x700,0,0};
@@ -217,6 +224,63 @@ void complete_measurement_groups() {
                 assert(packet.read(fault));
         assert(fault.cause==(missing==CAN1_IMU_COMPACT ? 2 : 1));
         assert(fault.gap_us==10000 && fault.wheel_seq==0);
+    }
+}
+
+void recovery_tests() {
+    for (int test=0;test<6;test++) {
+        CentralApp app(8,io());
+        hello(app);
+        uint32_t n=190;
+        auto group=[&](unsigned dt=10000) {
+            now+=dt;
+            normal_samples(app,++n);
+            const auto &r=app.tick(now);
+            assert(!r.op.start_accepted && !r.op.prepare_requested && !r.op.motor_power_enable);
+            return bool(r.state.degraded_flags&ESTIMATOR_FATAL);
+        };
+        assert(!group());
+        if (test==1) FusionFaultInjection::fail(app);
+        assert(group(test==1 ? 10000 : 33000));
+        const auto first=now;
+        // A 33 ms gap ends with a complete group. It is the first group
+        // of the new window. A skipped sequence at 20 ms restarts it.
+        for (int i=0;i<80;i++) assert(group());
+        if (test==2) { ++n; assert(group(20000)); }
+        if (test==3) { pins_ok=false; assert(group()); pins_ok=true; assert(group()); }
+        if (test==4) crystal=false;
+        if (test==5) assert(group(20001));
+        for (int i=0;i<(test==0 ? 19 : 99);i++) assert(group());
+        assert(group()==(test==1 || test==4));
+        crystal=true;
+        for (int i=0;i<10;i++) assert(group()==(test==1 || test==4));
+        OdomRecovery recovered{};
+        OdomFault fault{};
+        Decoder decoder;
+        Packet packet{};
+        for (auto &m:out) if (!m.bus) for (auto b:m.data) if (decoder.push(b,packet)) {
+            if (packet.header.type==ODOM_RECOVERY) assert(packet.read(recovered));
+            if (packet.header.type==ODOM_FAULT) assert(packet.read(fault));
+        }
+        assert(fault.time_us==first && fault.cause==(test==1 ? 8 : 4));
+        if (test==1 || test==4) assert(!recovered.count);
+        else assert(recovered.count==1 && recovered.time_us==now-100000);
+        if (test==0) {
+            auto input_step=[&](unsigned i,bool options,bool arm) {
+                TeleopInput a{i,0,uint16_t(Connected|Neutral|(options ? Options : 0)),0,0,0};
+                submit(app,TELEOP_INPUT,&a,sizeof a);
+                ModeReq req{ARM,i};
+                if (arm) submit(app,MODE_REQ,&req,sizeof req);
+                now+=5000;
+                normal_samples(app,++n);
+                return app.tick(now).op.start_accepted;
+            };
+            assert(!input_step(1,true,true));  // no new release
+            assert(!input_step(2,false,false));
+            assert(!input_step(3,false,true)); // ARM alone
+            assert(!input_step(4,false,false));
+            assert(input_step(5,true,true));
+        }
     }
 }
 
@@ -554,7 +618,7 @@ int main(int argc,char **argv)
 {
     if (argc==1) { tests(); service_isolation(); invalid_transfers(); service_gap();
                    odom_link_diagnostics(); drive_link_diagnostics();
-                   complete_measurement_groups(); first_tx_loss(); }
+                   complete_measurement_groups(); first_tx_loss(); recovery_tests(); }
     else if (argc==3 && !strcmp(argv[1],"--pipe")) {
         simulated_tag=uint32_t(strtoul(argv[2],nullptr,16));
         pipe_test();
