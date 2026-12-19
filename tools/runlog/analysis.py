@@ -21,7 +21,7 @@ def source(path):
             return path / name
     if path.suffix == ".mcap":
         return path
-    bags = sorted(path.glob("*.mcap"))
+    bags = sorted(path.glob("*.mcap")) or sorted(path.glob("bag/*.mcap"))
     if bags:
         return bags[0]
     raise ValueError("specify a trial directory or static JSONL file")
@@ -30,7 +30,16 @@ def source(path):
 def records(path):
     """Adapter contract: iterable of (host seconds, channel, scalar mapping)."""
     if path.suffix == ".mcap":
-        raise ValueError("MCAP adapter pending V3 recording")
+        try:
+            from mcap.exceptions import McapError
+
+            from simulation.twin.bag import scalar_records
+        except ImportError as exc:
+            raise ValueError("MCAP requires numpy, mcap, mcap-ros2-support") from exc
+        try:
+            return scalar_records(path)
+        except (McapError, EOFError, ValueError) as exc:
+            raise ValueError(f"MCAP read failed: {exc}") from exc
     return jsonl_records(path)
 
 

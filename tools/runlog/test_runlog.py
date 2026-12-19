@@ -160,6 +160,27 @@ class RunlogTest(unittest.TestCase):
         self.assertIn("MCAP", self.cli("summary", self.root, status=1))
         self.assertFalse((self.root / "summary.json").exists())
 
+    def test_mcap_scalar(self):
+        try:
+            from mcap_ros2.writer import Writer
+
+            __import__("numpy")
+        except ImportError:
+            self.skipTest("optional MCAP dependencies")
+        bag = self.root / "bag" / "test.mcap"
+        bag.parent.mkdir()
+        with Writer(str(bag)) as writer:
+            schema = writer.register_msgdef("std_msgs/msg/String", "string data")
+            writer.write_message(
+                "/trial/sample",
+                schema,
+                {"data": json.dumps({"phase": "out", "vx": 0.1})},
+                log_time=2_000_000_000,
+            )
+        [(t, channel, values)] = records(bag)
+        self.assertEqual((t, channel, values["cmd_twist_0"]), (2.0, "cmd", 0.1))
+        self.assertEqual(analyze(self.root)[0]["outcome"], "unknown")
+
     def test_incomplete(self):
         self.rows[5]["reason"] = "float profile completed"
         self.save()
