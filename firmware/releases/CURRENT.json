@@ -2,10 +2,15 @@
   "schema_version": 1,
   "roles": {
     "drive": {
-      "release_id": "drive-closed-0.3.0-dev.3",
-      "manifest": "drive-closed-0.3.0-dev.3/manifest.json",
-      "build_id": "189f01a4fb0c75c1e4b91b9515ca17fbc9de36ce5efe43b829ee8c36c764ce54",
-      "state": "validated: output-disabled shared bus"
+      "release_id": "drive-can-maintenance-dev16",
+      "manifest": "drive-can-maintenance-dev16/manifest.json",
+      "build_id": "cbc11e52d0de8a1557ee8f5baba79323d5909b38ee8e2d55c40266ecd33a75de",
+      "state": "Last recorded field version; not re-read on 2026-12-19. bench: ID1/2/3 updated via CAN, full readback and 100 zero cycles each verified, motor power off",
+      "units": [
+        1,
+        2,
+        3
+      ]
     },
     "central": {
       "release_id": "central-v3-led-20261219",
@@ -14,10 +19,10 @@
       "state": "flashed 2026-12-19; LED dev8.2 status and theme confirmed without motor power"
     },
     "odometry": {
-      "release_id": "odom-swing-0.1.0-dev.8",
-      "manifest": "odom-swing-0.1.0-dev.8/manifest.json",
-      "build_id": "4d28420730d3e8b1514ca372f63c275027fac223c6ade42d0b8a6eaf555997bf",
-      "state": "validated sensor bench: config5 continuous90deg sweeps1.0/1.25rad/s; not production position-control validation"
+      "release_id": "odom-can-dev14",
+      "manifest": "odom-can-dev14/manifest.json",
+      "build_id": "378cf82fce5f73b01d88adb5b69ad5e79667790a7876bc1117e2228f76e9cf3c",
+      "state": "Last recorded field version; not re-read on 2026-12-19. deployed 2026-12-18: boot 127, CAN update flash_verified crc32 6176ec3e, application_hello, identity config6 selftest0 IMU 0x47; static 0x304/0x314 streaming (gz SD 0.0134 deg/s), motion not yet"
     },
     "led": {
       "release_id": "led-can-xmas-dev8-2",
@@ -26,6 +31,6 @@
       "state": "deployed 2026-12-19 over central V2 WAV1; power-off on/off and reconnect checked with central V3"
     }
   },
-  "updated_utc": "2026-12-19T05:52:15.799524+00:00",
+  "updated_utc": "2026-12-19T06:05:14.345704+00:00",
   "scope": "Release index for this branch. For current field versions see the integration branch firmware/STATUS.md and individual deployment records. No automatic flash."
 }
