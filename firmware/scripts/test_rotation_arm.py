@@ -462,6 +462,29 @@ def failures():
     r.advance(500)
     assert not r.central.coil and r.state[7] == 0 and not (r.cmd_count or r.grants)
 
+    # A full WHEELS outage is detected by the 30 ms timer. Exercise the
+    # same event on the packaged binaries with the coil Off and energized.
+    for powered in (False, True):
+        r = power_trial() if powered else Rig()
+        if not powered:
+            r.advance(900)
+        assert r.central.coil == powered
+        r.sensor.tx_outcomes.extend([(0x302, ALST)] * 8)
+        r.advance(55)
+        assert not r.central.coil and r.state[10] & 0x8000
+        r.advance(900)
+        assert r.state[10] & 0x8000
+        r.advance(350)
+        fields = r.diag[1]
+        assert fields["odom_fault_cause"] == 4 and fields["odom_fault_gap_us"] > 30000
+        assert fields["odom_tx_drops"] == 4 and not r.central.coil
+        if powered:
+            assert r.state[7] == 5 and r.state[10] & 0x8000 and "odom_recoveries" not in fields
+        else:
+            assert r.state[7] == r.state[10] == r.epoch == 0 and fields["odom_recoveries"] == 1
+            assert fields["odom_recovery_us"] - fields["odom_fault_at_us"] >= 1000000
+        print("WHEELS gap, powered", powered, "recoveries", fields.get("odom_recoveries", 0))
+
     for fault in ("arbitration", "spi", "estop", "input"):
         r = power_trial()
         if fault == "arbitration":

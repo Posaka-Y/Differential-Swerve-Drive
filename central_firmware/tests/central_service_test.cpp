@@ -228,7 +228,7 @@ void complete_measurement_groups() {
 }
 
 void recovery_tests() {
-    for (int test=0;test<6;test++) {
+    for (int test=0;test<8;test++) {
         CentralApp app(8,io());
         hello(app);
         uint32_t n=190;
@@ -250,6 +250,20 @@ void recovery_tests() {
         if (test==3) { pins_ok=false; assert(group()); pins_ok=true; assert(group()); }
         if (test==4) crystal=false;
         if (test==5) assert(group(20001));
+        if (test==6) {
+            const uint8_t bad[8]={};
+            app.can1_rx(now+1,UPD1_ODOM_IDENT,bad,8);
+            assert(group());
+        }
+        if (test==7) {
+            uint8_t w[8]{};
+            w[6]=CAN1_VALID|CAN1_BIAS_OK;
+            w[7]=++n; // WHEELS only: no fresh XY, YAW or IMU
+            now+=10000;
+            app.can1_rx(now,CAN1_ODOM_WHEELS,w,8);
+            assert(app.tick(now).state.degraded_flags&ESTIMATOR_FATAL);
+            assert(group());
+        }
         for (int i=0;i<(test==0 ? 19 : 99);i++) assert(group());
         assert(group()==(test==1 || test==4));
         crystal=true;
