@@ -39,6 +39,9 @@ def recording(root, name):
         rows = [(t-zero, *[v[k] for k in fields]) for t, v in channels[key]
                 if -.1 <= t-zero <= stop-zero+.1 and
                 (key == "odom_pose" or (v["validity"] == 31 and not v["errors"]))]
+        # ODOM frames can share one host receive timestamp. Keep the latest frame.
+        if key == "odom_pose":
+            rows = [row for row, nxt in zip(rows, rows[1:]) if row[0] != nxt[0]] + rows[-1:]
         t, *values = np.array(rows).T
         if t[0] > 0 or t[-1] < ticks[-1]/1000 or np.max(np.diff(t)) > .06 or np.min(np.diff(t)) <= 0:
             raise ValueError(f"coverage {name} {key}")
