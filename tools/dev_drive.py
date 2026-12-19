@@ -90,6 +90,7 @@ class Session:
         self.seq = self.sample = self.boot = self.drops = 0
         self.decoder = link.Decoder()
         self.state = self.status = self.peer_mask = None
+        self.odometry = self.imu_odom_raw = None
         self.hello_at = -250
         self.last_rx = None
         self.released = False
@@ -110,6 +111,9 @@ class Session:
             elif packet.type == link.STATE_FAST and self.boot:
                 self.last_rx = now
                 self.state = values[7:11]
+                self.odometry = values[:7]  # central us, x, y, yaw, vx, vy, omega
+            elif packet.type == link.IMU_ODOM_RAW and self.boot:
+                self.imu_odom_raw = values
             elif packet.type == link.PEER_DIAG:
                 self.peer_mask = values[-1]
             elif packet.type == link.DRIVE_STATE:
@@ -191,6 +195,7 @@ def run(args):
                                 if previous != state or now >= next_log:
                                     next_log = now + 100
                                     print(json.dumps(dict(ms=now, state=state, drive=session.status,
+                                                          odometry=session.odometry, imu_odom_raw=session.imu_odom_raw,
                                                           input=reading, drops=session.decoder.drops,
                                                           missing=session.drops)), file=stream)
                                 if state != previous and state[0]:
