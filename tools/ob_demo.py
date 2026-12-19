@@ -12,6 +12,7 @@ from pathlib import Path
 from tools.dsd.report import evaluate, render
 from tools.dsd.source import acquire
 from tools.firmware_v3.images import CENTRAL, DRIVE, ODOM, read_image
+from tools.link import dsd_link as link
 from tools.linux.v3_preflight import find_dualsense
 from tools.upper_dm.transport import paths
 
@@ -144,7 +145,8 @@ def operate(args):
             return node
 
         monitor = add(MonitorApiNode(**options(host="127.0.0.1", port=args.api_port)))
-        add(UpperDm(**options(sdk_path=str(sdk), uid_dir=str(record), observe_only=not manual)))
+        upper = add(UpperDm(**options(sdk_path=str(sdk), uid_dir=str(record), observe_only=not manual)))
+        upper.ob_ready = False
         bridge = add(
             CentralBridge(
                 **options(
@@ -216,18 +218,22 @@ def operate(args):
                             )
                         )
                     )
-                    ready = True
+                    ready = bridge.ob_ready = upper.ob_ready = True
                     print(
                         "中立でOptions。R1で走行。停止後L1＋△で原点出し。L1でZ・R、□で開閉。○で停止。",
                         flush=True,
                     )
-                elif not snapshot["central"]["fresh"] or not snapshot["upper_dm"]["fresh"]:
+                elif (
+                    not snapshot["central"]["fresh"]
+                    or not snapshot["upper_dm"]["fresh"]
+                    or not snapshot["diagnostics"]["fresh"]
+                ):
                     raise RuntimeError("中央または上半身の監視が途絶しました")
                 elif snapshot["central"]["op_state"] == 5 or snapshot["upper_dm"].get("state") == "fault":
                     raise RuntimeError("異常停止。原因の確認が必要です")
         finally:
             if manual and ready:
-                bridge.send_mode(4)  # STOP on teardown, never send ARM from this supervisor
+                bridge.send_mode(link.STOP)
         return 1
 
 

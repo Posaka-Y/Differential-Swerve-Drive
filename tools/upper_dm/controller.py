@@ -64,6 +64,7 @@ class UpperController:
 
     def _reset(self):
         self.st = Status()
+        self.setup = None
         self.powered_at = None
         self.homing_step = 0
         self.step_started = 0.0
@@ -157,6 +158,9 @@ class UpperController:
             if st.state not in (OFF, SETTLING, ENABLING, FAULT):
                 self._quiet_motion()
             st.drive_ok = False
+            if st.state == ENABLING:
+                self.setup = None
+                st.state = SETTLING
             self.still_since = None
             return st
         if not i.powered:
@@ -180,11 +184,24 @@ class UpperController:
             return self._publish(i)
         if st.state == ENABLING:
             if not (i.ready and i.base_still):
+                self.setup = None
                 st.state = SETTLING
+                return self._publish(i)
+            if self.setup is None:
+                if self.c.ping() != TAG:
+                    raise RuntimeError("unexpected upper firmware tag")
+                self.setup = self.c.setup_steps()
+            for _ in range(3):
+                try:
+                    next(self.setup)
+                except StopIteration:
+                    break
+            else:
                 return self._publish(i)
             if self.c.ping() != TAG:
                 raise RuntimeError("unexpected upper firmware tag")
             self.c.enable()
+            self.setup = None
             self.mode = {"z": 2, "r": 2}
             st.state = IDLE
             self._zero_velocity()

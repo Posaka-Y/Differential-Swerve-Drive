@@ -6,6 +6,7 @@ export PYTHONPATH="$PWD:$PWD/ros2_ws/src/dsd_ros2:${PYTHONPATH:-}"
 export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
 export ROS_DOMAIN_ID="${DSD_OB_DOMAIN:-94}"
 if [[ ${1:-check} == sim ]]; then
+    export DSD_OB_TRACE=1
     cmake -S central_firmware -B central_firmware/build/host
     cmake --build central_firmware/build/host --target sil_bridge_cli -j4
     if [[ ! -f /opt/ros/jazzy/setup.bash ]]; then

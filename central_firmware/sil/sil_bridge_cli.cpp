@@ -1,5 +1,6 @@
 #include "control/central_rt_core.h"
 #include "control/central_led.h"
+#include "protocol/drive_v2.h"
 #include "swerve_plant.h"
 extern "C" {
 #include "upper_canonical_core.h"
@@ -133,6 +134,8 @@ struct Bridge {
         for (int i = 0; i < 3; ++i) {
             d.steer_deg[i] = plant.wheels[i].angle_deg;
             d.wheel_rpm[i] = plant.wheels[i].rpm;
+            d.state[i] = V2_CAL | V2_AMT | (rt.op.motor_power_enable ? V2_MOTORS : 0) |
+                         (rt.op.output_permitted ? V2_OUTPUT : 0);
         }
         emit(host::DRIVE_STATE, d);
         host::ImuOdomRaw raw{};

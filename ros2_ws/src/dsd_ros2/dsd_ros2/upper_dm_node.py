@@ -32,7 +32,6 @@ class UpperDm(Node):
         uid_dir = Path(self.declare_parameter("uid_dir", "").value).expanduser()
         clear = float(self.declare_parameter("z_clear_below_top_mm", 25.0).value)
         self.inspect = self.declare_parameter("observe_only", False).value
-        self.check_wheels = self.declare_parameter("require_drive_feedback", True).value
         if not math.isfinite(clear) or clear != 25:
             raise ValueError("OB requires the verified 25 mm clearance")
         uid = load_uid(uid_dir)
@@ -44,6 +43,7 @@ class UpperDm(Node):
         self.odom_at = self.wheel_at = 0
         self.prev_angles = None
         self.observed_off = False
+        self.ob_ready = not self.inspect
         self.idle = {}
         self.last_idle_at = None
         self.state_pub = self.create_publisher(cm.upper_state_ros_type(), "/state/upper", qos.QOS_STATE)
@@ -138,14 +138,13 @@ class UpperDm(Node):
         if not 0 <= ros_now - self.wheel_at < FRESH_NS:
             self.wheel_since = None
         still = self.still_since is not None and self.odom_at - self.still_since >= STILL_NS
-        if self.check_wheels:
-            still &= self.wheel_since is not None and self.wheel_at - self.wheel_since >= STILL_NS
+        still &= self.wheel_since is not None and self.wheel_at - self.wheel_since >= STILL_NS
 
-        if self.inspect and link_ok and op != 0:
+        if (self.inspect or not self.ob_ready) and link_ok and op != 0:
             raise RuntimeError("observation requires central Off")
         if not link_ok or op != READY or not still:
             self.goal = None
-        if not self.inspect:
+        if not self.inspect and self.ob_ready:
             if link_ok and op in POWERED and not self.observed_off:
                 raise RuntimeError("upper start requires a fresh idle inspection before power")
             st = self.ctl.step(Inputs(now, link_ok, op in POWERED, op == READY, still, self.goal))

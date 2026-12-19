@@ -140,13 +140,19 @@ class UpperClient:
         return dict(tag=f"{TAG:08x}", uid_ok=True, ms=ms, motor_rx=motor_rx,
                     limits=limit_flags(z_lim,r_lim), latency_ms=round(elapsed * 1000, 3))
 
-    def enable(self):
-        """Parameters, then Z/R/servo enable, as the 12/17 runner after power-up."""
+    def setup_steps(self):
+        """Yield after each parameter reply so the bridge can handle STOP during setup."""
         self.cache = {"z": {}, "r": {}}
-        self.apply("z", BASE_Z)
-        self.apply("r", BASE_R)
+        for axis, values in (("z", BASE_Z), ("r", BASE_R)):
+            for name, value in sorted(values.items(),key=lambda item:item[0]=="mode"):
+                self.apply(axis,{name:value})
+                yield
         for name, value in SERVO.items():
             self.set_param(b"SPAR", S_PARAMS, name, value)
+            yield
+
+    def enable(self):
+        """Enable Z/R/servo only after setup and another fresh Ready/standstill check."""
         for op in (b"ZENA", b"RENA"):
             w = self.ask(op, 0, timeout=0.6, retries=1)
             if w[0] != ACTIVE:

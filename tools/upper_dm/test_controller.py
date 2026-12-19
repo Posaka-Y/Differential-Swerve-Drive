@@ -32,6 +32,9 @@ class FakeUpper:
     def enable(self):
         self.enabled = True
 
+    def setup_steps(self):
+        return iter(())
+
     def apply(self, axis, values):
         if "mode" in values:
             self.mode[axis] = values["mode"]
@@ -168,6 +171,39 @@ if __name__ == "__main__":
 
 
 class SafetyTest(ControllerTest):
+    def test_setup_does_not_enable_after_permission_is_lost(self):
+        self.up.setup_steps = lambda: iter(range(50))
+        self.run_for(4.12)
+        self.assertFalse(self.up.enabled)
+        self.run_for(0.5, ready=False)
+        self.assertFalse(self.up.enabled)
+        self.run_for(0.1)
+        self.assertFalse(self.up.enabled)
+        self.run_for(0.5)
+        self.assertTrue(self.up.enabled)
+
+    def test_r_waits_for_high_z_and_stops_on_sag(self):
+        self.run_for(4.2)
+        self.assertTrue(self.up.enabled)
+        home = {"home": 1, "grip": 0, "z_fw": 0, "r_fw": 0}
+        initial_r = self.up.r
+        for _ in range(700):
+            st = self.run_for(DT, goal=home)
+            if self.c.homing_step == 3:
+                break
+            self.assertEqual(self.up.r, initial_r)
+        self.assertEqual(self.c.homing_step, 3)
+        self.assertAlmostEqual(self.up.z, Z_LIM[1]-25, delta=2.5)
+        st.tel["z_pos"] -= 15
+        self.assertEqual(self.run_for(DT,goal=home).state, FAULT)
+        self.assertEqual(self.up.r, initial_r)
+
+    def test_opposing_switches_fault(self):
+        self.run_for(4.2)
+        original = self.up.rzs
+        self.up.rzs = lambda *args: dict(original(*args), z_lim=3)
+        self.assertEqual(self.run_for(DT).state, FAULT)
+
     def test_link_loss_keeps_fault_and_blocks_drive(self):
         self.run_for(4.2)
         self.up.state = 4
@@ -228,3 +264,37 @@ class SafetyTest(ControllerTest):
             Z_LIM = old
         self.assertEqual(st.state, FAULT)
         self.assertIn("stroke", st.error)
+
+
+class ObservationTest(unittest.TestCase):
+    def test_all_limit_bit_permutations(self):
+        from tools.upper_dm.client import limit_flags
+        self.assertEqual([limit_flags(1, 0),limit_flags(2, 0),limit_flags(0, 1),limit_flags(0, 2)],
+                         [4, 1, 2, 8])
+        self.assertEqual({limit_flags(z,r) for z in range(4) for r in range(4)}, set(range(16)))
+
+    def test_read_only_probe_checks_identity_and_contacts(self):
+        import struct
+        from unittest.mock import Mock
+        from tools.upper_dm.client import UpperClient
+        uid=bytes(range(12))
+        client=UpperClient(None,uid)
+        replies={b"PING": (TAG,42,*struct.unpack("<3I",uid)), b"STAT": (43,0,0,0,0x180000),
+                 b"ZSTA": (2<<16,0,0,0,0), b"RSTA": (1<<16,0,0,0,0)}
+        client.ask=Mock(side_effect=lambda op,**kw:replies[op])
+        status=client.inspect_idle()
+        self.assertEqual(status["limits"],3)
+        self.assertEqual([c.args[0] for c in client.ask.call_args_list], list(replies))
+        replies[b"RSTA"]=(2,0,0,0,0)
+        with self.assertRaisesRegex(RuntimeError,"not idle"):client.inspect_idle()
+        replies[b"PING"]=(TAG,42,1,2,3)
+        with self.assertRaisesRegex(RuntimeError,"UID"):client.inspect_idle()
+
+    def test_j301_observation_rejects_all_outputs(self):
+        from tools.upper_dm.link import REQUEST
+        from tools.upper_dm.transport import J301
+        t=J301.__new__(J301)
+        t.uid,t.control=bytes(range(12)),False
+        for op in (b"ZENA",b"RENA",b"SENA",b"STOP",b"ZPAR",b"RZS1",b"RZS0",b"BOOT"):
+            with self.subTest(op=op),self.assertRaisesRegex(ValueError,"read-only"):
+                t.send(REQUEST.pack(op,1,0,t.uid+b"RZ01",b"UPD1"))

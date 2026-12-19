@@ -4,6 +4,7 @@ Central V3 SIL drives the base only (forward_upper_goal=false); the upper_dm nod
 simulated 6e8ee084 (tools.upper_dm.test_controller.FakeUpper) instead of the DM adapter.
 """
 
+import os
 import sys
 import unittest
 from unittest.mock import patch
@@ -23,14 +24,22 @@ from tools.upper_dm.test_controller import FakeUpper  # noqa: E402
 class UpperDmSil(base.ObDemoSil):
     def setUp(self):
         self.fake = FakeUpper()
+        self.phases = []
         self.enterContext(patch.object(upper_dm_node, "J301", lambda *args, **kwargs: _Bus()))
         self.enterContext(patch.object(upper_dm_node, "load_uid", lambda d: bytes(range(1, 13))))
         self.enterContext(patch.object(upper_dm_node, "UpperClient", lambda bus, uid: self.fake))
         orig_bridge, orig_teleop = CentralBridge.__init__, teleop.Teleop.__init__
 
         def bridge_init(node, **kw):
-            orig_bridge(node, parameter_overrides=[Parameter("stepped", value=True),
-                                                   Parameter("forward_upper_goal", value=False)])
+            orig_bridge(
+                node,
+                parameter_overrides=[
+                    Parameter("stepped", value=True),
+                    Parameter("forward_upper_goal", value=False),
+                    Parameter("ob_mode", value="manual"),
+                ],
+            )
+            node.ob_ready = True  # simulated preflight passed; still requires a new Options edge
 
         def teleop_init(node, **kw):
             orig_teleop(node, parameter_overrides=[Parameter("require_upper_drive_ok", value=True)])
@@ -39,13 +48,22 @@ class UpperDmSil(base.ObDemoSil):
         self.enterContext(patch.object(teleop.Teleop, "__init__", teleop_init))
         super().setUp()
         self.enterContext(patch.object(upper_dm_node.time, "monotonic", lambda: self.clock.ns / 1e9))
-        self.upper_node = upper_dm_node.UpperDm(parameter_overrides=[Parameter("require_drive_feedback", value=False)])
+        self.upper_node = upper_dm_node.UpperDm()
         self.upper_node.timer.cancel()
         self.upper_node.get_clock = lambda: self.clock
         self.addCleanup(self.upper_node.destroy_node)
         self.executor.add_node(self.upper_node)
-        self.until(lambda: all(p.get_subscription_count() for p in (
-            self.teleop.goal, self.upper_node.drive_ok, self.upper_node.joints, self.bridge.state)))
+        self.until(
+            lambda: all(
+                p.get_subscription_count()
+                for p in (
+                    self.teleop.goal,
+                    self.upper_node.drive_ok,
+                    self.upper_node.joints,
+                    self.bridge.state,
+                )
+            )
+        )
 
     def wired(self):
         return (self.bridge.odom, self.bridge.state, self.teleop.pad, self.teleop.mode)
@@ -57,6 +75,21 @@ class UpperDmSil(base.ObDemoSil):
                     self.teleop.poll()
                 self.drain()
                 self.upper_node.tick()
+                st = self.upper_node.ctl.st
+                phase = (
+                    upper_dm_node.HOMING_STEPS[self.upper_node.ctl.homing_step]
+                    if st.state == "homing"
+                    else st.state
+                )
+                if not self.phases or self.phases[-1] != phase:
+                    self.phases.append(phase)
+                    if os.environ.get("DSD_OB_TRACE"):
+                        from tools.ob_demo import PHASES, UPPER
+
+                        print(
+                            f"SIL  {self.ticks / 100:5.2f} s   上半身 {PHASES.get(phase, UPPER.get(phase, phase))}",
+                            flush=True,
+                        )
                 self.drain()
             n = len(self.odom)
             self.bridge.synchronize()
@@ -92,6 +125,20 @@ class UpperDmSil(base.ObDemoSil):
             if self.upper and self.upper[-1].homed:
                 break
         self.assertTrue(self.upper[-1].homed)
+        self.assertEqual(
+            [p for p in self.phases if p in upper_dm_node.HOMING_STEPS],
+            ["z_min", "z_max", "park_z", "r_min", "r_max"],
+        )
+        self.press(E.BTN_TL)
+        self.step(0.1)
+        self.press(E.BTN_TL, E.BTN_WEST)
+        self.step(0.8)
+        self.assertEqual(self.upper[-1].gripper_state, 2)
+        self.press(E.BTN_TL)
+        self.step(0.1)
+        self.press(E.BTN_TL, E.BTN_WEST)
+        self.step(0.6)
+        self.assertEqual(self.upper[-1].gripper_state, 1)
 
         # Release triangle, keep L1: right stick retracts R (Z is parked high).
         r0 = self.upper[-1].r_m
@@ -99,6 +146,13 @@ class UpperDmSil(base.ObDemoSil):
         self.step(0.6)
         self.assertLess(self.upper[-1].r_m, r0 - 0.01)
         self.assertFalse(self.upper_node.ctl.st.drive_ok)
+
+        # At low clearance, the held R target must not follow the Z stick down.
+        z0 = self.fake.z
+        self.press(E.BTN_TL, ABS_Y=255)
+        self.step(0.4)
+        self.assertGreaterEqual(self.fake.z, z0 - 5.1)
+        self.assertTrue(self.upper_node.ctl.st.guard)
 
         # L1 released, R1 + stick at once: no drive until neutral and the upper reports drive_ok.
         x0 = self.x()
@@ -110,6 +164,8 @@ class UpperDmSil(base.ObDemoSil):
         self.press(E.BTN_TR, ABS_Y=0)
         self.step(0.6)
         self.assertEqual(self.state()[0], RUNNING)
+        if os.environ.get("DSD_OB_TRACE"):
+            print("SIL  R1＋左スティック　走行、上半身保持", flush=True)
         self.assertGreater(self.x(), x0 + 0.02)
         self.assertEqual(self.upper_node.ctl.st.state, "hold")
         held = self.fake.r
@@ -125,6 +181,8 @@ class UpperDmSil(base.ObDemoSil):
         self.step(1.5)
         self.assertEqual(self.upper_node.ctl.st.state, "off")
         self.assertFalse(self.upper_node.ctl.st.homed)
+        if os.environ.get("DSD_OB_TRACE"):
+            print("SIL  ○　両系統停止、動力OFF", flush=True)
 
 
 class _Bus:

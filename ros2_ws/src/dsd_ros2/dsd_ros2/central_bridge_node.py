@@ -38,6 +38,7 @@ class CentralBridge(Node):
         self.ob_mode = self.declare_parameter("ob_mode", "off").value
         if self.ob_mode not in ("off", "inspect", "manual"):
             raise ValueError("invalid OB bridge mode")
+        self.ob_ready = False
         self.declare_parameter("led_christmas", False)
         self.led_seq = self.led_next_us = 0
         self.led_sent = False
@@ -114,7 +115,7 @@ class CentralBridge(Node):
             super().destroy_node()
 
     def send(self, kind, data):
-        if self.ob_mode == "inspect" and kind not in (link.HELLO, link.TIME_SYNC):
+        if (self.ob_mode == "inspect" or (self.ob_mode=="manual" and not self.ob_ready)) and kind not in (link.HELLO, link.TIME_SYNC):
             return
         if self.ob_mode == "manual" and kind == link.MODE_REQ and data[0] not in (
             link.ARM, link.RUN_TELEOP, link.STOP
