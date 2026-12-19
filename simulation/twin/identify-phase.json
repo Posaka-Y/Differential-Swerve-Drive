@@ -1,0 +1,19 @@
+{
+  "backend": "lab",
+  "population": 6,
+  "loss": "phase",
+  "lanes_per_candidate": 8,
+  "seed": 7,
+  "generations": 20,
+  "starts": 3,
+  "parameters": {
+    "torque_scale": {"fixed": true, "value": 1, "unit": "1"},
+    "wheel_armature": {"value": 0.001, "lo": 0.0001, "hi": 0.01, "scale": "log", "unit": "kg m²"}
+  },
+  "models": {
+    "baseline": {},
+    "static": {
+      "drive_static_nm": {"value": 0.1, "lo": 0.01, "hi": 1, "scale": "log", "unit": "Nm"}
+    }
+  }
+}

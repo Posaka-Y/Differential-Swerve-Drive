@@ -260,3 +260,32 @@ class TestIdentify(unittest.TestCase):
             self.assertEqual(p["status"], "unidentifiable")
             self.assertGreater(p["evidence"]["weak"], 0.5)
             np.testing.assert_allclose(p["evidence"]["delta_chi2"], 0, atol=1e-9)
+
+
+class TestDistribution(unittest.TestCase):
+    def test_grouping(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            run = path / "run.npz"
+            a = fixture()
+            np.savez(run, **a)
+
+            def backend(run, candidates, out):
+                for i, p in enumerate(candidates):
+                    delay = i % 2 + round(p["inertia_scale"]) - 1
+                    yield dict(a, odom_twist=np.roll(a["odom_twist"], delay, axis=0))
+
+            cfg = dict(
+                config(), loss="phase", features=["start51_ms"], lanes_per_candidate=2
+            )
+            s = ident.Search(run, cfg, path, backend, np.inf)
+            np.testing.assert_allclose(s.objective([[1 / 3], [2 / 3]]), [0.05, 0.25])
+            cfg["parameters"] = {}
+
+            def constant(run, candidates, out):
+                return [a] * len(candidates)
+
+            result = ident.identify(run, cfg, path / "fit", backend=constant)
+            self.assertEqual(result["loss"], 0)
+            summary = json.loads((path / "fit/model-0/score.json").read_text())
+            self.assertEqual(summary["back_distribution"], {"start51_ms": 0})

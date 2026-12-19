@@ -221,10 +221,32 @@ class Search:
     def __init__(self, run, cfg, out, backend, deadline):
         self.run, self.cfg, self.out = run, cfg, out
         self.backend, self.deadline = backend, deadline
-        self.obs = Observations(load(run), cfg)
+        self.phase = cfg.get("loss", "legacy") == "phase"
+        if cfg.get("loss", "legacy") not in ("legacy", "phase"):
+            raise ValueError("unknown loss")
+        self.replicates = cfg.get("lanes_per_candidate", 1)
+        if (
+            not isinstance(self.replicates, int)
+            or self.replicates < 1
+            or (not self.phase and self.replicates != 1)
+        ):
+            raise ValueError(
+                "multiple lanes require phase loss and positive integer count"
+            )
+        if self.phase:
+            self.target = score.features(load(run), "out")
+            self.keys = cfg.get("features", list(score.PHASE_LIMITS))
+            if not self.keys or not set(self.keys) <= score.PHASE_LIMITS.keys():
+                raise ValueError("invalid phase features")
+            if any(not np.isfinite(self.target[k]).all() for k in self.keys):
+                raise ValueError("missing outbound phase features")
+        else:
+            self.obs = Observations(load(run), cfg)
         self.spec = cfg["parameters"]
         self.names = [k for k, p in self.spec.items() if not p.get("fixed")]
         self.size = cfg.get("population", 48)
+        if cfg.get("backend") == "lab" and self.size * self.replicates > 48:
+            raise ValueError("population times lanes_per_candidate exceeds 48")
         self.rng = np.random.default_rng(cfg.get("seed", 4))
         self.index = 0
         if self.size < 4 or cfg.get("starts", 3) < 2 or cfg.get("generations", 20) < 1:
@@ -269,11 +291,28 @@ class Search:
             if time.monotonic() >= self.deadline:
                 raise TimeoutError
             results = []
-            for sim in self.simulate(candidates, path.with_suffix("")):
-                r = self.obs.residual(sim) if sim is not None else None
-                results.append(
-                    None if r is None else (r[0], r[1], [y.tolist() for y in r[2]])
-                )
+            expanded = [p.copy() for p in candidates for _ in range(self.replicates)]
+            sims = self.simulate(expanded, path.with_suffix(""))
+            if self.phase:
+                lanes = [
+                    score.features(a, "out") if a is not None else None for a in sims
+                ]
+                if len(lanes) != len(expanded):
+                    raise ValueError("backend returned wrong lane count")
+                for i in range(0, len(lanes), self.replicates):
+                    group = lanes[i : i + self.replicates]
+                    if None in group:
+                        results.append(None)
+                        continue
+                    terms = score.distribution_loss(self.target, group, self.keys)
+                    loss = sum(terms.values())
+                    results.append((loss, terms) if np.isfinite(loss) else None)
+            else:
+                for sim in sims:
+                    r = self.obs.residual(sim) if sim is not None else None
+                    results.append(
+                        None if r is None else (r[0], r[1], [y.tolist() for y in r[2]])
+                    )
             if len(results) != len(candidates):
                 raise ValueError("backend returned wrong lane count")
             save(
@@ -310,7 +349,7 @@ class Search:
         if not np.isfinite(loss):
             hint = (
                 f" Check simulated {self.obs.signal} and current support."
-                if self.obs.current
+                if not self.phase and self.obs.current
                 else ""
             )
             raise ValueError("no viable candidate." + hint)
@@ -333,8 +372,14 @@ class Search:
                 {"loss": l if np.isfinite(l) else None, "values": self.decode(u)}
                 for l, u in fits
             ],
-            "current_signal": self.obs.signal if self.obs.current else None,
         }
+        if self.phase:
+            # A distance between ensembles has no legacy chi-square calibration.
+            report.update(features=self.keys, lanes_per_candidate=self.replicates)
+            for k in self.names:
+                params[k].update(status="unidentifiable", evidence="phase ranking only")
+            return params, report
+        report["current_signal"] = self.obs.signal if self.obs.current else None
         if not n:
             return params, report
         lanes = self.batch([x] * min(4, self.size))
@@ -610,15 +655,36 @@ def identify(run, cfg, out, seconds=np.inf, backend=None):
         if not path.exists():
             if time.monotonic() >= deadline:
                 raise TimeoutError
-            sim = next(search.simulate([row["candidate"]], search.out / "validation"))
+            sims = search.simulate(
+                [row["candidate"]] * search.replicates, search.out / "validation"
+            )
+            sim = next(sims, None)
             summary = (
                 score.compare(load(run), sim)[0]
                 if sim is not None
                 else {"decision": "再生失敗"}
             )
+            if search.phase:
+                validation = [
+                    score.features(a, "back") if a is not None else None
+                    for a in [sim, *sims]
+                ]
+                if len(validation) != search.replicates:
+                    raise ValueError("backend returned wrong validation lane count")
+                summary["single_lane_index"] = 0
+                summary["back_distribution"] = (
+                    score.distribution_loss(
+                        score.features(load(run), "back"), validation, search.keys
+                    )
+                    if None not in validation
+                    else None
+                )
             save(path, score.clean(summary))
         result = json.loads(path.read_text())
         row.update({k: result.get(k) for k in ("decision", "back", "home_error_mm")})
+        row["phase_decision"] = result.get("phase_score", {}).get("decision")
+        if search.phase:
+            row["back_distribution"] = result.get("back_distribution")
     chosen = json.loads((searches[winner].out / "fit.json").read_text())
     save(out / "params.json", {k: chosen[k] for k in ("model", "parameters")})
     save(out / "comparison.json", {"selected": winner, "models": rows})
@@ -633,6 +699,7 @@ def identify(run, cfg, out, seconds=np.inf, backend=None):
                 *("back_" + k for k in score.LIMITS),
                 "home_error_mm",
                 "decision",
+                "phase_decision",
             ]
         )
         for row in rows:
@@ -645,6 +712,7 @@ def identify(run, cfg, out, seconds=np.inf, backend=None):
                     *((row["back"] or {}).get(k) for k in score.LIMITS),
                     row["home_error_mm"],
                     row["decision"],
+                    row["phase_decision"],
                 ]
             )
     return chosen

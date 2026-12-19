@@ -1,6 +1,7 @@
 """Same-clock comparison of V3 longitudinal cross cycles."""
 
 import argparse
+import itertools
 import json
 from pathlib import Path
 
@@ -116,6 +117,168 @@ def home(a, key="odom_pose"):
     return np.nanmedian(position(a, key)[(t > end + 1) & (t < end + 3)])
 
 
+# Frozen before scoring, see twin-lab-5.md. Each vector counts as one term.
+PHASE_LIMITS = {
+    "wheel_flow_rpm": 2.5,
+    "vx_flow_mm_s": 7.0,
+    "jitter_rpm": 0.5,
+    "band0_2_rpm": 0.5,
+    "band2_10_rpm": 0.5,
+    "band10_25_rpm": 0.5,
+    "start5_ms": 100.0,
+    "start51_ms": 100.0,
+    "stop_mm": 2.0,
+    "hold_mm": 0.1,
+    "breakaway_raw": 150.0,
+    "burst_raw": 350.0,
+    "cruise_raw": 100.0,
+}
+PAIR_LIMITS = {"mean_raw": 100.0, "half_difference_raw": 100.0}
+
+
+def drive_currents(a, name, start, end, hit):
+    """Sum signed per-wheel means. Never substitute commands for feedback."""
+    j = int(name == "back")
+    signs = np.array([1, -1, -1]) * (1 - 2 * j)
+
+    def mean(t, pair, lo, hi, minimum):
+        x = pair[(t >= lo) & (t < hi)]
+        d = (x[:, 0].astype(float) - x[:, 1]) / 2
+        return np.nanmean(d) if np.isfinite(d).sum() >= minimum else np.nan
+
+    cruise = []
+    for k in range(3):
+        if "motor_feedback_raw" in a:
+            m = a["motor_unit"] == k + 1
+            t, pair = a["motor_t"][m], a["motor_feedback_raw"][m]
+        elif "current" in a:
+            t, pair = a["drive_t"], a["current"][:, k]
+        else:
+            cruise.append(np.nan)
+            continue
+        cruise.append(
+            mean(t, pair, start + 1, end - 1, max(1, int((end - start - 2) * 35)))
+        )
+
+    if "burst_current" not in a:
+        return np.nan, np.full(14, np.nan), signs @ cruise
+    pairs = np.where(a["burst_valid"][j], a["burst_current"][j], np.nan)
+
+    def burst(lo, width):
+        return signs @ [
+            mean(t - start, p, lo, lo + width, int(width * 800))
+            for t, p in zip(a["burst_t"][j], pairs)
+        ]
+
+    return (
+        burst(hit - start - 0.02, 0.02),
+        np.array([burst(i * 0.05, 0.05) for i in range(14)]),
+        signs @ cruise,
+    )
+
+
+def features(a, name):
+    base, (t, w, o, v) = leg(a, name)
+    ids = np.flatnonzero(a["phase"] == name)
+    b, e = a["cmd_t"][[ids[0], ids[-1] + 1]]
+    direction = 1 if name == "out" else -1
+    moving = ids[direction * a["cmd_twist"][ids, 0] > 0]
+    onset = a["cmd_t"][moving[0]] if moving.size else np.nan
+
+    def first(level):
+        hits = o[(o >= onset) & (direction * v >= level)]
+        return hits[0] if hits.size else np.nan
+
+    def flow(times, x):
+        edges = np.searchsorted(times, b + 0.25 * np.arange(int((e - b) / 0.25) + 1))
+        minimum = 0.7 * 0.25 / np.median(np.diff(times)) if len(times) > 1 else np.inf
+        return np.array(
+            [
+                x[l:h].mean(axis=0)
+                if h - l >= minimum
+                else np.full(x.shape[1:], np.nan)
+                for l, h in itertools.pairwise(edges)
+            ]
+        )
+
+    cruise = w[(t >= b + 1) & (t < e - 1)]
+    bands = base["cruise_band_rms_rpm"] if base["fft_n"] >= 100 else [np.nan] * 3
+    ot = a["odom_t"]
+    rest = position(a)[(ot >= e + 1) & (ot < e + 3)]
+    hit = first(5)
+    before, burst, current = drive_currents(a, name, b, e, hit)
+    return {
+        "wheel_flow_rpm": flow(t, w),
+        "vx_flow_mm_s": flow(o, v),
+        "jitter_rpm": rms(cruise - cruise.mean(axis=0)) if len(cruise) else np.nan,
+        "band0_2_rpm": bands[0],
+        "band2_10_rpm": bands[1],
+        "band10_25_rpm": bands[2],
+        "start5_ms": (hit - onset) * 1000,
+        "start51_ms": (first(51) - onset) * 1000,
+        "stop_mm": base["stop_mm"],
+        "hold_mm": np.ptp(rest)
+        if len(rest) >= 0.8 * 2 / np.median(np.diff(ot))
+        else np.nan,
+        "breakaway_raw": before,
+        "burst_raw": burst,
+        "cruise_raw": current,
+    }
+
+
+def distance(x, y):
+    x, y = np.asarray(x), np.asarray(y)
+    if x.shape != y.shape or not x.size or not np.isfinite([x, y]).all():
+        return np.nan
+    return np.sqrt(np.mean((x - y) ** 2))
+
+
+def distribution_loss(real, lanes, keys=None):
+    """Empirical energy score per feature in tolerance units, including diagonal."""
+    if not lanes:
+        raise ValueError("empty ensemble")
+    terms = {}
+    for k in PHASE_LIMITS if keys is None else keys:
+        x = [a[k] for a in lanes]
+        data = np.mean([distance(v, real[k]) for v in x])
+        spread = (
+            sum(distance(v, u) for i, v in enumerate(x) for u in x[:i]) / len(x) ** 2
+        )
+        terms[k] = (data - spread) / PHASE_LIMITS[k]
+    return terms
+
+
+def phase_score(real, sim):
+    ratios = []
+
+    def check(r, s, limits):
+        errors = {k: distance(r[k], s[k]) for k in limits}
+        ratios.extend(errors[k] / limits[k] for k in limits)
+        return {"real": r, "sim": s, "errors": errors}
+
+    result = {"limits": PHASE_LIMITS | PAIR_LIMITS}
+    for name in ("out", "back"):
+        result[name] = check(features(real, name), features(sim, name), PHASE_LIMITS)
+
+    def pair(key):
+        x, y = (result[n][key]["cruise_raw"] for n in ("out", "back"))
+        return {"mean_raw": (x + y) / 2, "half_difference_raw": (x - y) / 2}
+
+    result["pair"] = check(pair("real"), pair("sim"), PAIR_LIMITS)
+    for name in ("out", "back"):
+        for key in ("real", "sim"):
+            row = result[name][key]
+            row["estimated_force_N"] = row["breakaway_raw"] * 0.006197
+    result["decision"] = (
+        "棄却"
+        if any(v > 1 for v in ratios)
+        else "合格"
+        if np.isfinite(ratios).all()
+        else "判定不能"
+    )
+    return result
+
+
 def compare(real, sim, repeat=None):
     result = {
         "limits": {**LIMITS, "home_error_mm": HOME_LIMIT},
@@ -165,6 +328,7 @@ def compare(real, sim, repeat=None):
         if np.isfinite(checks).all()
         else "判定不能"
     )
+    result["phase_score"] = phase_score(real, sim)
     return result, waves
 
 
@@ -199,11 +363,58 @@ def report(waves, summary):
 
 
 def clean(x):
+    if isinstance(x, np.ndarray):
+        return clean(x.tolist())
     if isinstance(x, dict):
         return {k: clean(v) for k, v in x.items()}
     if isinstance(x, list):
         return list(map(clean, x))
     return None if isinstance(x, float) and not np.isfinite(x) else x
+
+
+def rank_directory(real, directory):
+    """Rank individual lanes on outbound only, then report held-out ranks."""
+    rows = []
+    for path in sorted(directory.glob("*/run.npz")):
+        with np.load(path) as data:
+            summary, _ = compare(real, dict(data))
+        row = {
+            "lane": path.parent.name,
+            "legacy": summary["decision"],
+            "phase": summary["phase_score"]["decision"],
+        }
+        for name in ("out", "back"):
+            item = summary["phase_score"][name]
+            row[name] = sum(distribution_loss(item["real"], [item["sim"]]).values())
+            row[name + "_wheel_rmse_rpm"] = summary[name]["wheel_rmse_rpm"]
+        rows.append(row)
+    if not rows:
+        raise ValueError("no lanes")
+
+    def ranks(name, subset):
+        vals = np.array([r[name] for r in subset])
+        return np.array(
+            [
+                1 + np.sum(vals < x) + (np.sum(vals == x) - 1) / 2
+                if np.isfinite(x)
+                else np.nan
+                for x in vals
+            ]
+        )
+
+    for name in ("out", "back"):
+        for row, rank in zip(rows, ranks(name, rows)):
+            row[name + "_rank"] = rank
+    valid = [r for r in rows if np.isfinite([r["out"], r["back"]]).all()]
+    x, y = (ranks(name, valid) for name in ("out", "back"))
+    rows.sort(key=lambda r: r["out"] if np.isfinite(r["out"]) else np.inf)
+    return {
+        "n_complete": len(valid),
+        "srcc": np.corrcoef(x, y)[0, 1]
+        if len(x) > 1 and np.ptp(x) and np.ptp(y)
+        else None,
+        "rows": rows,
+    }
 
 
 def main():
@@ -224,7 +435,18 @@ def main():
         action="append",
         help="additional real/sim condition for between-run ranking",
     )
+    ap.add_argument(
+        "--rank", action="store_true", help="sim is a directory containing lane/run.npz"
+    )
     args = ap.parse_args()
+    if args.rank:
+        with np.load(args.real) as r:
+            table = rank_directory(dict(r), args.sim)
+        args.o.write_text(
+            json.dumps(clean(table), ensure_ascii=False, indent=2, allow_nan=False)
+            + "\n"
+        )
+        return
     with np.load(args.real) as r, np.load(args.sim) as s:
         result, waves = compare(dict(r), dict(s), args.repeat_rpm)
     if args.pair:
