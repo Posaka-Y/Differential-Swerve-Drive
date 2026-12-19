@@ -152,7 +152,13 @@ bool coordinate_twist(const CoordinatorConfig &config,
             reference_deg = 0.0f;
         }
 
+        const float previous = state->initialized[i]
+            ? state->last_steer_unwrapped_deg[i] : reference_deg;
+        const bool bounded = config.reversal == ReversalPolicy::Bounded;
+        const float step = 540.0f * 0.005f;
         if (speed <= config.zero_speed_epsilon_mps) {
+            if (bounded)
+                reference_deg = previous + fminf(step, fmaxf(-step, reference_deg - previous));
             target.steer_unwrapped_deg = reference_deg;
             target.wheel_rpm = 0.0f;
             target.steer_rate_deg_per_s = 0.0f;
@@ -200,6 +206,22 @@ bool coordinate_twist(const CoordinatorConfig &config,
         target.flipped = use_flipped;
         target.held_at_zero_speed = false;
 
+        // Retain the measured-speed interlock. If it blocks the shorter
+        // branch, brake this wheel without slewing down the long branch.
+        const float travel = use_flipped ? flipped_travel : normal_travel;
+        if (config.reversal != ReversalPolicy::Legacy &&
+            travel > 90.0f + 0.5f * config.flip_hysteresis_deg) {
+            target.steer_unwrapped_deg = previous;
+            target.steer_rate_deg_per_s = 0;
+            target.wheel_rpm = target.wheel_accel_rpm_per_s = 0;
+            target.held_at_zero_speed = true;
+        } else if (bounded) {
+            const float delta = target.steer_unwrapped_deg - previous;
+            if (absf(delta) > step) {
+                target.steer_unwrapped_deg = previous + copysignf(step, delta);
+                target.steer_rate_deg_per_s = copysignf(540.0f, delta);
+            }
+        }
         state->last_steer_unwrapped_deg[i] = target.steer_unwrapped_deg;
         state->flipped[i] = use_flipped;
         state->initialized[i] = true;
