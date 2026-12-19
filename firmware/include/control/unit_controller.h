@@ -1,6 +1,9 @@
 #pragma once
 
 #include <stdint.h>
+#if defined(DSD_SIL_REVERSAL_RELEASE)
+#include "control/reversal_release.h"
+#endif
 
 enum { UNIT_STEER_GAIN_KNOT_COUNT = 4 };
 
@@ -209,6 +212,12 @@ typedef struct {
      * rising edge for drive_onset_integral_clamp_current. */
     uint8_t drive_was_in_motion;
     uint32_t drive_onset_count;
+#if defined(DSD_SIL_REVERSAL_RELEASE)
+    reversal_release_t reversal;
+    /* One tick only. Set in SIL on a fresh normal reference and valid
+     * feedback, never during braking, outages, rejoin or output inhibit. */
+    uint8_t reversal_permitted;
+#endif
 } unit_controller_t;
 
 void unit_controller_init(unit_controller_t *controller,

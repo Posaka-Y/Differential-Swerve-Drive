@@ -324,6 +324,10 @@ void unit_controller_reset(unit_controller_t *controller)
     controller->combined_saturated = 0U;
     controller->drive_was_in_motion = 0U;
     controller->drive_onset_count = 0U;
+#if defined(DSD_SIL_REVERSAL_RELEASE)
+    reversal_clear(&controller->reversal);
+    controller->reversal_permitted = 0U;
+#endif
 }
 
 void unit_controller_update(unit_controller_t *controller,
@@ -624,7 +628,19 @@ void unit_controller_update(unit_controller_t *controller,
         angle_friction_boost = clampf(
             distance_from_edge / angle_friction_ramp_deg, 0.0f, 1.0f);
     }
+#ifdef DSD_SIL_STEER_FF_WIDTH
+    /* SIL B: one AMT22 count can straddle the desired angle. Replace the
+     * sign switch by an odd smoothstep in steer-mode rpm. Full breakaway
+     * assist and the original tapers are preserved beyond the band. */
+    const float width = DSD_SIL_STEER_FF_WIDTH;
+    const float t = width > 0.0f
+        ? clampf(absf(steer_mode_target) / width, 0.0f, 1.0f)
+        : (absf(steer_mode_target) > 0.01f ? 1.0f : 0.0f);
+    const float friction_weight = t * t * (3.0f - 2.0f * t);
+    if (friction_weight > 0.0f &&
+#else
     if (absf(steer_mode_target) > 0.01f &&
+#endif
         controller->config.steer_friction_ff_current > 0.0f &&
         wheel_friction_taper > 0.0f) {
         const float observer_friction_taper =
@@ -638,9 +654,25 @@ void unit_controller_update(unit_controller_t *controller,
             controller->config.steer_friction_ff_current * wheel_friction_taper *
             observer_friction_taper * (1.0f + angle_friction_boost *
                 controller->config.steer_position_friction_gain);
-        output->steer_mode_current += steer_mode_target > 0.0f
+        const float signed_ff = steer_mode_target > 0.0f
             ? friction_ff : -friction_ff;
+#ifdef DSD_SIL_STEER_FF_WIDTH
+        output->steer_mode_current += friction_weight * signed_ff;
+#else
+        output->steer_mode_current += signed_ff;
+#endif
     }
+#if defined(DSD_SIL_REVERSAL_RELEASE)
+    reversal_step(&controller->reversal,
+                  controller->reversal_permitted && !controller->combined_saturated &&
+                      !output->limiting_active && !output->steer_braking_active &&
+                      controller->target.steer_rate_ff_rpm == 0.0f,
+                  dt_s, output->wheel_rpm_command,
+                  controller->drive_mode_filtered_rpm * drive_ratio,
+                  controller->steer_mode_filtered_rpm * steer_ratio,
+                  output->angle_error_deg, &controller->drive_mode_integral);
+    controller->reversal_permitted = 0U;
+#endif
     output->drive_mode_current = pi_update_mode(
         drive_mode_target, controller->drive_mode_filtered_rpm,
         controller->config.drive_mode_kp, controller->config.drive_mode_ki,
