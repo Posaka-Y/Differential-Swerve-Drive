@@ -49,6 +49,13 @@ int main(void)
     missing=false;
     for (;tick<=1029;tick++) odom_tick(&a,tick*1000);
     assert(received[3].imu.gz_001dps!=INT16_MIN && received[3].imu.t_ms_low16==1029);
+    float before=a.gyro.pose.x_mm;
+    missing=true;
+    for (;tick<=1090;tick++) odom_tick(&a,tick*1000);
+    assert(a.gyro.pose.faults==ODOM_GYRO_GAP);
+    missing=false;
+    for (;tick<=1110;tick++) odom_tick(&a,tick*1000);
+    assert(a.recovered==1 && a.gyro.pose.x_mm>before && (received[2].wheels.quality&CAN1_VALID));
     noisy=true;
     tick=0;
     for (int i=0;i<4;i++) frames[i]=0;

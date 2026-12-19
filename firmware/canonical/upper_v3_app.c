@@ -42,7 +42,7 @@ bool upper_rx(upper_app_t *a, uint32_t ms, uint16_t id, const uint8_t *data, uin
         if (!p.goal.flags) a->core.home_held=false;
         return false;
     }
-    if (a->fresh && ms-a->received>=DSD_SAFETY_LIMITS_TELEOP_TIMEOUT_MS)
+    if (a->fresh && loss_stage(LOSS_UPPER_GOAL,ms-a->received)==LINK_STOP)
         inhibit(a,(upper_feedback_t){0});
     a->goal=p.goal;
     a->fresh=true;
@@ -53,11 +53,17 @@ bool upper_rx(upper_app_t *a, uint32_t ms, uint16_t id, const uint8_t *data, uin
 void upper_tick(upper_app_t *a, uint32_t ms, upper_feedback_t m, float vz, float vr, bool valid)
 {
     const uint8_t limits=m.limits;
-    if (!valid || !isfinite(vz) || !isfinite(vr) || (a->last && ms-a->last>5) ||
-        !a->fresh || ms-a->received>=DSD_SAFETY_LIMITS_TELEOP_TIMEOUT_MS ||
+    const bool measured=valid && isfinite(vz) && isfinite(vr);
+    const loss_stage_t fb=loss_sample(&a->feedback,LOSS_UPPER_FEEDBACK,ms,measured);
+    const loss_stage_t goal=loss_stage(LOSS_UPPER_GOAL,ms-a->received);
+    if (fb==LINK_STOP || (a->last && loss_stage(LOSS_UPPER_FEEDBACK,ms-a->last)==LINK_STOP) ||
+        !a->fresh || goal==LINK_STOP ||
         (a->core.homing && ms-a->homing_start>=45000) ||
         ((limits&5)==5) || ((limits&10)==10)) inhibit(a,m);
-    else if (ms%10==0) {
+    else if (!measured) {
+        if (fb==LINK_BRAKE) a->io.actuate(true,0,0,a->output.pulse_us);
+        return;
+    } else if (ms%10==0 && goal==LINK_OK) {
         bool was_homing=a->core.homing;
         a->output=upper_step(&a->core,&a->goal,m);
         if (!was_homing && a->core.homing) a->homing_start=ms;
@@ -77,6 +83,7 @@ void upper_tick(upper_app_t *a, uint32_t ms, upper_feedback_t m, float vz, float
                 if (a->core.phase==2 && (limits&UPPER_R_MIN)) tz=-z.vmax_mm_s;
             }
         }
+        if (goal==LINK_BRAKE) { mode=AXIS_SERVO_VEL; tz=tr=0; }
         float up=axis_servo_step(&z,&a->z,mode,tz,m.z_01mm*.1f,vz,
                                  ((limits&UPPER_Z_MIN)?1:0)|((limits&UPPER_Z_MAX)?2:0));
         float out=axis_servo_step(&r,&a->r,mode,tr,m.r_01mm*.1f,vr,

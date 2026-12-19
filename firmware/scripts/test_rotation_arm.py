@@ -237,18 +237,20 @@ class Sensor(Sender):
 
 class Rig:
     """Synchronous virtual time. Only the local operator and sensors are synthetic."""
-    def __init__(self, build=BUILD, relay=images.CENTRAL_R11, new_mask=7):
+    def __init__(self, build=BUILD, relay=images.CENTRAL_R11, new_mask=7, *, local=False):
         self.central = Central(build)
-        self.sensor = Sensor()
+        self.sensor = Sensor(CURRENT if local else OLD)
         self.origin = self.sensor.ticks // 48
-        drives = [images.read_image(images.DRIVE_R2 if new_mask & (1 << i) else images.DRIVE)
-                  for i in range(3)]
+        drives = ([SimpleNamespace(data=(CURRENT.parent / "drive_v3_can_g474.bin").read_bytes())]*3
+                  if local else [images.read_image(images.DRIVE_R2 if new_mask & (1 << i) else images.DRIVE)
+                  for i in range(3)])
         self.drives = [Drive(i + 1, a, drives[i].data) for i, a in enumerate((-17.2, -179.9, 165.4))]
         # Check all executable bytes, not just the simulated HELLO tags.
-        central = images.read_image(relay)
+        central = SimpleNamespace(data=(build / "central_v3_g474.bin").read_bytes()) if local else images.read_image(relay)
         assert bytes(self.central.u.mem_read(FLASH, len(central.data))) == central.data
         for board in [self.sensor, *self.drives]:
-            image = images.read_image(images.ODOM_100HZ_R3) if board.odom else drives[board.unit - 1]
+            sensor = SimpleNamespace(data=CURRENT.read_bytes()) if local else images.read_image(images.ODOM_100HZ_R3)
+            image = sensor if board.odom else drives[board.unit - 1]
             assert bytes(board.u.mem_read(board.base, len(image.data))) == image.data
         self.telemetry = Telemetry("serial")
         self.ms = self.seq = self.req = self.sample = 0

@@ -33,9 +33,10 @@ int main(void)
         if (i==10) m.limits=UPPER_Z_MAX;
         if (i==20) m.limits=UPPER_R_MIN;
         if (i==30) { m.limits|=UPPER_Z_MIN; m.z_01mm=-1560; m.r_01mm=-650; }
-        if (i==40 || i%100==0 || i==480)
+        if (i==40 || (i<=900 && i%20==0 && i>=40) || i==480)
             goal(&a,i,CAN1_ENABLE,i<480 ? CAN1_GRIP_OPEN : CAN1_GRIP_CLOSE);
-        upper_tick(&a,i,m,0,0,true);
+        upper_tick(&a,i,m,0,0,i!=11);
+        if (i==11) assert(active && a.feedback.failures==1);
         if (i==12) assert(r<0 && !pulse);
         if (i==24) assert(a.z.v_ref<0);
         if (i==40) assert(pulse==525 && !r && (observed.state.state_guard&UPPER_GUARD));

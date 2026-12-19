@@ -1,6 +1,7 @@
 #pragma once
 #include "upper_canonical_core.h"
 #include "axis_servo.h"
+#include "control/comm_loss.h"
 
 typedef struct {
     void (*actuate)(bool enabled, int16_t z_mNm, int16_t r_mA, uint16_t pulse_us);
@@ -13,6 +14,7 @@ typedef struct {
     upper_output_t output;
     can1_upper_goal_t goal;
     uint32_t received, last, homing_start, drops;
+    loss_watch_t feedback;
     bool fresh;
 } upper_app_t;
 

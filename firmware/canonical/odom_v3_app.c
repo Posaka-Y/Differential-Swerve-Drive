@@ -1,6 +1,7 @@
 #include "odom_v3_app.h"
 #include "generated/robot_constants.h"
 #include <math.h>
+#include <stdlib.h>
 
 static const float rad = .01745329252f;
 static const float mm_count = DSD_ODOMETRY_WHEEL_DIAMETER_M*3141.592654f/DSD_ODOMETRY_COUNTS_PER_REV;
@@ -36,12 +37,21 @@ void odom_tick(odom_app_t *a, uint64_t us)
     OdomQuality *q = &a->quality;
     odom_step(w,d,dt);
     int16_t raw[7];
-    if (a->io.imu(raw)) {
+    bool imu=a->io.imu(raw) && abs(raw[6])<32760;
+    loss_stage_t phase=loss_sample(&a->gyro_link,LOSS_GYRO,us/1000,imu);
+    if (imu) {
         const float gz = -raw[6]*(2000.f/32768)*rad;
         const float x = raw[1]/2048.f, y = raw[2]/2048.f, z = raw[3]/2048.f;
         odom_quality_step(q,us,w->yaw_rad,w->counts,gz,x*x+y*y+z*z,w->faults);
         const float corrected = gz-q->bias;
-        if (fabsf((float)raw[6])>=32760) p->faults |= ODOM_GYRO_INPUT;
+        // The lower-level integrator latches a gap. Resume its clock only
+        // for a clean rate, never erase a count jump, range or timing fault.
+        if (p->faults==ODOM_GYRO_GAP && isfinite(corrected) && fabsf(corrected)<=35 && !w->faults) {
+            p->faults=0;
+            a->gyro.ready=0;
+            a->gyro.pending_angle=0;
+            ++a->recovered;
+        }
         odom_gyro_sample(&a->gyro,us,corrected,q->bias_valid);
         // Keep sensor axes on CAN1. Base yaw is positive about the opposite axis.
         a->imu.imu.ax_mm_s2 = can1_sat16(lroundf(x*9806.65f));
@@ -52,7 +62,7 @@ void odom_tick(odom_app_t *a, uint64_t us)
     }
     unsigned still = odom_quality_stationary(q,w->counts);
     odom_gyro_wheels(&a->gyro,us,d,dt,w->faults,still);
-    bool valid = a->gyro.ready && !p->faults && us-q->last_us<10000;
+    bool valid = a->gyro.ready && !p->faults && phase==LINK_OK && us-q->last_us<10000;
     uint8_t flags = (valid?CAN1_VALID:0)|(q->bias_valid?CAN1_BIAS_OK:0)|
                     (still?CAN1_STATIONARY:0)|(q->inconsistent?CAN1_DEGRADED:0);
     // One bxCAN mailbox. Freeze pose pairs together, stagger the four IDs.
