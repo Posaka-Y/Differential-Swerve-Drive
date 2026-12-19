@@ -74,8 +74,11 @@ void Plant::apply(int i, double common, double diff)
 {
     auto &m = modules[i];
     auto &wheel = wheels[i];
-    const double a = advance(m.steer_current, common, m.steer_mode, steer[i]);
-    const double b = advance(m.drive_current, diff, m.drive_mode, drive[i])
+    Load steering = steer[i], rolling = drive[i];
+    steering.friction *= steer_friction;
+    rolling.friction *= drive_friction;
+    const double a = advance(m.steer_current, common, m.steer_mode, steering) / inertia;
+    const double b = advance(m.drive_current, diff, m.drive_mode, rolling) / inertia
                    - cross_inertia[i] * a / drive[i].inertia;
     wheel.angle_deg += (m.steer_mode + 0.5 * dt * a) * config.steer_ratio * 6 * dt;
     m.steer_mode += dt * a;

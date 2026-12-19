@@ -5,6 +5,7 @@
 #include <complex>
 #include <fstream>
 #include <iostream>
+#include <iomanip>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
@@ -195,8 +196,8 @@ class Link {
         send(TELEOP_INPUT,&pad,sizeof(pad),now);
     }
 public:
-    explicit Link(Controller controller)
-        : core(1,controller == Feedback ? CentralFbConfig{12,12,.5f,1} : CentralFbConfig{}) {}
+    explicit Link(Controller controller, float kp = 12)
+        : core(1,controller == Feedback ? CentralFbConfig{kp,12,.5f,1} : CentralFbConfig{}) {}
 
     void prepare(int lag_ms, const Wheels &wheels)
     {
@@ -326,15 +327,28 @@ struct Freeze {
     }
 };
 
-Budget run(Scenario scenario, Controller controller, Injection injection = {}, Freeze *fault = nullptr)
+struct Stress {
+    float kp;
+    int delay_ms, gap_ms;
+    double friction, inertia, cap;
+    int saturated_ms = 0;
+    Pose history[51]{};
+};
+
+Budget run(Scenario scenario, Controller controller, Injection injection = {}, Freeze *fault = nullptr, Stress *stress = nullptr)
 {
     const bool direct = controller != Baseline, v3 = controller >= Open;
     CoordinatorState state{};
-    Link link(controller);
+    Link link(controller, stress ? stress->kp : 12);
     RtOutput rt{};
     Pose estimate{}, corrected{}, nominal{};
     Plant plant(scenario.route == Eight ? 90 : 0, controller == Feedback ? WheelFF::Analytic :
                 v3 ? WheelFF::Off : WheelFF::Legacy);
+    if (stress) {
+        plant.drive_friction = plant.steer_friction = stress->friction;
+        plant.inertia = stress->inertia;
+        for (auto &m : plant.modules) m.unit.controller.config.current_limit *= stress->cap;
+    }
     if (v3) {
         link.prepare(scenario.lag_ms,plant.wheels);
         for (int k = -50; k < 0; k += 5)
@@ -396,7 +410,20 @@ Budget run(Scenario scenario, Controller controller, Injection injection = {}, F
         }
         integrate(commanded, targets);
         integrate(plant.pose, actual);
-        if (fault) fault->update(k+1,plant.pose,estimate);
+        if (stress) {
+            // Sensor sample-and-hold upstream of the ideal pose interface.
+            // No simulated transport watchdog or recovery policy.
+            const int ms = k+1, onset = int(duration(scenario.route)*500);
+            stress->history[ms%51] = plant.pose;
+            if (ms < onset || ms >= onset + stress->gap_ms)
+                estimate = stress->history[(ms+51-stress->delay_ms)%51];
+            for (const auto &m : plant.modules) {
+                if (m.unit.output.torque_scaling_active) {
+                    ++stress->saturated_ms;
+                    break;
+                }
+            }
+        } else if (fault) fault->update(k+1,plant.pose,estimate);
         else estimate = plant.pose;
         estimate.x += (injection.bias_mm + injection.noise_mm*noise())/1000;
         estimate.y += injection.noise_mm*noise()/1000;
@@ -447,10 +474,53 @@ void verify(Scenario scenario, Controller controller, const Budget &b)
             check(b.total.rms() < 20 && b.heading.rms() < 1.5, "closed-loop tracking");
     } else check(scenario.lag_ms ? b.timing.peak > 19 : b.timing.peak == 0, "timestamp error");
 }
+// One row per simulation. No file access, no interaction with the nightly runner.
+void stress_batch()
+{
+    int route;
+    while (std::cin >> route) {
+        Stress s{};
+        check((std::cin >> s.kp >> s.delay_ms >> s.gap_ms >> s.friction >> s.inertia >> s.cap)
+              && (route == Eight || route == Corner) && s.kp >= 2 && s.kp <= 12
+              && s.delay_ms >= 0 && s.delay_ms <= 50 && s.gap_ms >= 0 && s.gap_ms <= 200
+              && s.friction >= 1 && s.friction <= 2 && s.inertia >= 1 && s.inertia <= 2
+              && s.cap >= .4 && s.cap <= 1, "invalid stress case");
+        const auto b = run(scenarios[route], Feedback, {}, nullptr, &s);
+        std::cout << std::setprecision(12) << b.total.rms() << ' ' << b.total.peak << ' '
+                  << b.heading.peak << ' ' << s.saturated_ms << std::endl;
+    }
+    check(std::cin.eof(), "invalid route");
+}
+
+void replay()
+{
+    Plant plant(0);
+    check((std::cin >> plant.drive_friction) && plant.drive_friction >= 1
+          && plant.drive_friction <= 4, "invalid load");
+    for (int i = 0; i < 3; ++i) {
+        auto &w = plant.wheels[i];
+        check(bool(std::cin >> w.angle_deg >> w.rpm), "missing initial state");
+        plant.modules[i].drive_mode = w.rpm / DSD_DRIVE_DRIVE_RATIO;
+    }
+    double angle, rate, accel, rpm;
+    std::cout << std::setprecision(10);
+    for (int k = 0; ; ++k) {
+        std::cin >> std::ws;
+        if (std::cin.eof()) break;
+        for (int i = 0; i < 3; ++i) {
+            check(bool(std::cin >> angle >> rate >> accel >> rpm), "incomplete target");
+            const auto &w = plant.wheels[i];
+            if (k%20 == 0) std::cout << w.angle_deg << ' ' << w.rpm << (i == 2 ? '\n' : ' ');
+            plant.step(i, {angle, rpm}, rate, accel);
+        }
+    }
+}
 }  // namespace
 
 int main(int argc, char **argv) try
 {
+    if (argc == 2 && std::string(argv[1]) == "--stress") { stress_batch(); return 0; }
+    if (argc == 2 && std::string(argv[1]) == "--replay") { replay(); return 0; }
     const bool test = argc == 2 && std::string(argv[1]) == "--test";
     std::ofstream json;
     Injection injection{};
