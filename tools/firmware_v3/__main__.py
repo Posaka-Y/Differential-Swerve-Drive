@@ -1,0 +1,176 @@
+"""Verify offline by default. Hardware access requires explicit target and power isolation."""
+
+import argparse
+import fcntl
+import json
+import os
+import struct
+import sys
+import tempfile
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+
+from .client import Relay
+from .images import (
+    CENTRAL,
+    DRIVE,
+    LEGACY_DRIVE,
+    LEGACY_ODOM,
+    ODOM,
+    digest,
+    enrollment,
+    read_image,
+    require,
+)
+
+
+def reserve(root):
+    # Same persistent sequence range as the legacy JG1 subscriber on the mini PC.
+    path = root / ".local/firmware/config/canable-rc-subscription-counter"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        f.seek(0)
+        first = max(int(f.read() or 0) + 1, int(time.time()) + 100000)
+        end = first + 100000
+        require(end < 0xFFFFFFFF, "subscription counter exhausted")
+        f.seek(0)
+        f.truncate()
+        f.write(str(end))
+        f.flush()
+        os.fsync(f.fileno())
+    return first
+
+
+def audit(robot):
+    catalog = {name: read_image(name) for name in (CENTRAL, DRIVE, ODOM, LEGACY_DRIVE, LEGACY_ODOM)}
+    for child in (DRIVE, ODOM):
+        require(
+            struct.pack("<I", catalog[child].tag) in catalog[CENTRAL].data,
+            "central image does not contain the expected application tag",
+        )
+    for name, image in catalog.items():
+        print(f"OK {name} tag={image.tag:08x} bytes={len(image.data)} sha256={digest(image.data)[:12]}")
+    if robot:
+        uids = [enrollment(robot, i) for i in range(1, 5)]
+        require(len(set(uids)) == 4, "duplicate enrolled unit")
+        print("OK enrollments 1/2/3/4, respective loader and full archived readback")
+    return catalog
+
+
+def hardware(args, catalog):
+    import serial
+
+    root = args.robot_root
+    unit = args.unit
+    uid = enrollment(root, unit)
+    target = catalog[ODOM if unit == 4 else DRIVE]
+    old = catalog[LEGACY_ODOM if unit == 4 else LEGACY_DRIVE]
+    expected = old if args.expected == old.tag else target
+    if args.expected is not None:
+        require(expected.tag == args.expected, "expected tag not in the target's catalog")
+    if args.action in ("restore", "recover-legacy", "restore-faulted-odom"):
+        target = old
+    central = catalog[CENTRAL]
+    path = Path("/dev/dsd-central")
+    require(
+        path.resolve(strict=True).name.startswith("ttyACM"),
+        "missing or unexpected persistent central port",
+    )
+    if args.action != "identify":
+        require(
+            args.confirm_sha256 == digest(target.data), "confirm the complete target application SHA-256"
+        )
+    logs = root / ".local/firmware/deployments"
+    logs.mkdir(exist_ok=True, parents=True)
+    work = Path(tempfile.mkdtemp(prefix=f"v3-can-{unit}-", dir=logs))
+    print(work, flush=True)
+    with (work / "events.jsonl").open("x", buffering=1) as stream:
+
+        def log(phase, **extra):
+            row = dict(phase=phase, utc=datetime.now(UTC).isoformat(), **extra)
+            print(json.dumps(row), file=stream)
+            print(json.dumps(row), flush=True)
+
+        log(
+            "requested", action=args.action, unit=unit, release=target.release, sha256=digest(target.data)
+        )
+        # No controller, gamepad or ROS subscriptions. The MCU independently checks the coil pin.
+        with serial.Serial(str(path), 115200, timeout=0.002, write_timeout=0.1, exclusive=True) as port:
+            port.reset_input_buffer()
+            relay = Relay(port, unit, central.tag, reserve(root))
+            try:
+                relay.open()
+                log("central_ready", boot=relay.boot, tag=f"{central.tag:08x}", motor_en=0)
+                if args.action == "identify":
+                    result = relay.identify(expected)
+                    log("identity", unit=unit, tag=f"{result.tag:08x}", boot=result.boot)
+                else:
+                    source = None if args.action.startswith("recover-") else expected
+                    relay.install(
+                        target, uid, source, log, failed_imu=args.action == "restore-faulted-odom"
+                    )
+            except Exception as exc:
+                log("stopped", error=str(exc), retries=dict(relay.retries))
+                raise
+            finally:
+                relay.close()
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "action",
+        nargs="?",
+        default="verify",
+        choices=(
+            "verify",
+            "identify",
+            "install",
+            "restore",
+            "recover-v3",
+            "recover-legacy",
+            "restore-faulted-odom",
+        ),
+    )
+    parser.add_argument(
+        "--robot-root", type=Path, help="root containing the on-site .local/firmware records"
+    )
+    parser.add_argument("--unit", type=int, choices=range(1, 5))
+    parser.add_argument(
+        "--motor-power-off", action="store_true", help="on-site confirmation of physical isolation"
+    )
+    parser.add_argument(
+        "--expected", type=lambda s: int(s, 16), help="currently running application tag, hex"
+    )
+    parser.add_argument("--confirm-sha256", help="explicit target application digest for a write")
+    a = parser.parse_args(argv)
+    if a.action != "verify":
+        if a.action == "restore-faulted-odom" and a.unit != 4:
+            parser.error("IMU fault recovery requires --unit 4")
+        if not (a.unit and a.robot_root and a.motor_power_off):
+            parser.error("hardware access needs --unit, --robot-root and --motor-power-off")
+        if a.action.startswith("recover-"):
+            if a.expected is not None:
+                parser.error("recovery only handles a loader already waiting")
+        elif not a.expected:
+            parser.error("specify --expected for an application already running")
+        if a.action != "identify" and not a.confirm_sha256:
+            parser.error("each write needs its own --confirm-sha256")
+    elif any((a.unit, a.expected, a.confirm_sha256, a.motor_power_off)):
+        parser.error("offline verify only accepts --robot-root")
+    try:
+        catalog = audit(a.robot_root)
+        if a.action == "verify":
+            print("Offline only. No port opened.")
+        else:
+            hardware(a, catalog)
+    except (OSError, RuntimeError, ValueError, KeyError, ImportError) as exc:
+        print(f"STOP: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
