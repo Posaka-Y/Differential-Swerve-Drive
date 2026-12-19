@@ -130,9 +130,115 @@ def report(root, binary):
     return normal, (mean, cov, limits), train
 
 
+
+def compare(binary, normal, params, train):
+    mean, cov, limits = params
+    # Gaussian null with empirical cross-axis covariance, but no time correlation.
+    rng = np.random.default_rng(71220)
+    r = rng.multivariate_normal(mean, cov, size=180000)
+    wheels = rng.multivariate_normal(np.zeros(3), np.cov(np.vstack([f[2] for f in train]).T),
+                                     size=len(r))
+    iid = scores((np.zeros(len(r)), r, wheels), mean, cov)
+    iid[:, 0] = iid[:, 1]
+    print("iid 1h crossings", (iid > np.r_[1., limits[1:]]).sum(axis=0),
+          "C exact samples/h", len(r)*np.exp(-limits[3]/2))
+    # 10 injection times per axis per trial. Exclude already-high levels at onset.
+    for axis in range(3):
+        delays, correct, contaminated = [], [], np.zeros(len(limits), int)
+        for seg in normal:
+            for i in rng.choice(np.arange(20, len(seg)-20), 10, replace=False):
+                sample = seg[:i+17].copy()
+                sample[i:, 2+axis] += rng.choice([-.4, .4])
+                f = features(binary, sample)
+                active = scores(f, mean, cov) > limits
+                # Measure incremental sensitivity, separately from full-run false alarms.
+                contaminated += active[i-1]
+                edges = active[i:] & ~active[i-1:-1]
+                t = (sample[i:, 0]-sample[i, 0])*1000
+                dt = np.where(edges, t[:, None], np.inf).min(axis=0)
+                delays.append(np.where(active[i-1], np.inf, dt))
+                if np.isfinite(delays[-1][4]):
+                    k = i + np.argmax(edges[:, 4])
+                    v = f[2][k-1:k+1]
+                    held = np.where(v[0]*v[1] > 0, abs(v).min(axis=0), 0)
+                    correct.append(np.argmax(held) == axis)
+        print("J", 4+axis, "D top axis", sum(correct), "/", len(correct),
+              "already active", contaminated)
+        for label, dt in zip(LABEL, np.array(delays).T):
+            ok = dt[np.isfinite(dt)]
+            print(label, len(ok), np.round(np.percentile(ok, [0, 50, 95, 100]), 2) if len(ok) else "-")
+
+    # Single-axis noiseless step predictions at the original cadence.
+    for axis in range(3):
+        row = np.zeros((50, 9))
+        row[:, 0] = .02*np.arange(50)
+        row[:, 1] = row[:, 0]*1e6
+        row[20:, 2+axis] = .4
+        a = scores(features(binary, row), mean, cov) > limits
+        print("ideal J", 4+axis, np.where(a[20:], 20*np.arange(30)[:, None], np.inf).min(axis=0))
+    # A gap is not valid data, even when gyro and wheel values remain finite.
+    for gap in [30000, 30001]:
+        data = np.zeros((3, 9))
+        data[:, 1] = [0, gap, gap+10000]
+        try:
+            features(binary, data)
+        except ValueError as e:
+            if gap != 30001 or "fatal" not in str(e):
+                raise
+        else:
+            assert gap == 30000
+    print("30 ms boundary OK")
+
+
+def braking(root, binary):
+    """Counterfactual kinematic sensitivity, not a plant or a replayed brake."""
+    from itertools import product
+    from tools.localization.drive_fk_check import STEER_OFFSET_DEG, WHEEL_RADIUS_M
+
+    (seg,), _, start, channels = trial(root, FAULT[-1])
+    hit = seg[np.flatnonzero(features(binary, seg)[0])[0], 0]
+    t0, state = next((t-start, v) for t, v in reversed(channels["trajectory_fb"])
+                     if t-start < 12.05585)
+    tangent = complex(state["vx_ff"], state["vy_ff"])
+    tangent /= abs(tangent)
+    origin = complex(state["local_x_m"]-state["ref_x_m"],
+                     state["local_y_m"]-state["ref_y_m"])
+    # Use measured 3-wheel FK up to detection, last transmitted allocation afterwards.
+    def fk(t, kind):
+        v = []
+        for n, offset in enumerate(STEER_OFFSET_DEG, 1):
+            stamp, u = next((a-start, u) for a, u in reversed(channels[f"u{n}_{kind}"])
+                            if a-start <= t)
+            assert t-stamp < .030 and not u.get("errors", 0)
+            v.append(u["wheel_rpm"] * (2*np.pi*WHEEL_RADIUS_M/60)
+                     * np.exp(1j*np.deg2rad(u["steer_deg"]+offset)))
+        yaw = next(v["yaw_deg"] for a, v in reversed(channels["odom_pose"]) if a-start <= t)
+        zero = next(v["yaw_deg"] for a, v in reversed(channels["odom_pose"]) if a <= start)
+        return np.mean(v) * np.exp(1j*np.deg2rad(yaw-zero))
+
+    ts = np.linspace(t0, hit, 53)
+    path = origin + np.r_[0, np.cumsum([fk(t, "state") for t in ts[:-1]]*np.diff(ts))]
+    cmd = fk(hit, "cmd")
+    print("t0, hit, last cmd, pre-stop relative mm", t0, hit, cmd, path[-1]*1000/tangent)
+    # Flat, uniform deceleration bound. Effective mass ratio includes rolling inertia.
+    # Hold the last direction. No yaw growth or differential tire slip in this sweep.
+    out = []
+    for delay, mu, inertia, saturation in product((.010, .030, .050), (.2, .45, .8),
+                                                  (1., 1.3), (.5, 1.)):
+        a = min(mu*9.81, 4*saturation)/inertia
+        time = delay + abs(cmd)/a
+        reach = cmd*(delay+.5*abs(cmd)/a)
+        cross = abs((np.r_[path, path[-1]+reach]/tangent).imag).max()
+        out.append([delay, mu, inertia, saturation, time, abs(reach)*1000, cross*1000])
+    print("brake min/median/max", np.percentile(out, [0, 50, 100], axis=0))
+    print("nominal", next(x for x in out if x[:4] == [.010, .45, 1., 1.]))
+    return path/tangent, cmd/tangent, np.array(out)
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--binary", type=Path, default=Path("tmp/host/fusion_replay"))
     args = parser.parse_args()
     normal, params, train = report(args.root, args.binary)
+    compare(args.binary, normal, params, train)
+    braking(args.root, args.binary)
