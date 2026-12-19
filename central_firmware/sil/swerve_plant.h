@@ -20,6 +20,8 @@ struct Module {
 enum class WheelFF { Legacy, Off, Analytic };
 struct Plant {
     WheelFF ff;
+    // Passive load multipliers for offline sensitivity runs only.
+    double steer_friction = 1, drive_friction = 1, inertia = 1;
     Module modules[3]{};
     Wheels wheels{};
     Pose pose{};
