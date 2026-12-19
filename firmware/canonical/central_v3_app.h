@@ -57,6 +57,8 @@ private:
     void inputs(uint64_t);
     bool upper(const can1_upper_goal_t &);
     CentralLed led;
+    host::OdomFault first_odom_fault{};
+    void record_odom_fault(uint64_t us, uint8_t cause, uint8_t quality);
 #ifdef DSD_CAN_RELAY
     struct Service {
         uint64_t last=0, pending_since=0;

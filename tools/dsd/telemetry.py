@@ -14,6 +14,7 @@ class Telemetry:
         self.upper = None
         self.led = None
         self.peers = None
+        self.first_odom_fault = None
         self.residual = None
 
     def synchronize(self, sync, tx, central_rx, central_tx, rx):
@@ -34,9 +35,15 @@ class Telemetry:
             self.led = us, *v
         elif kind == link.PEER_DIAG:
             self.peers = us, v
+        elif kind == link.ODOM_FAULT and self.first_odom_fault is None:
+            self.first_odom_fault = (us, *v)
 
     def fields(self, us, sync):
         fields = dict(transport=self.transport)
+        if self.first_odom_fault:
+            names = ("at_us", "gap_us", "yaw_age_us", "imu_age_us", "cause", "yaw_seq",
+                     "wheel_seq", "yaw_flags", "quality")
+            fields.update(("odom_fault_"+k, v) for k, v in zip(names, self.first_odom_fault))
         if self.peers is not None:
             at, values = self.peers
             mask = values[-1] if 0 <= us-at < 250_000 else 0

@@ -77,6 +77,7 @@ class Board:
         self.erased, self.writes = [], []
         self.reset = self.wait = False
         self.imu_ok = True
+        self.previous_tx_failed = False
         self.u = u = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         u.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_M4)
         for address, size in [
@@ -165,7 +166,8 @@ class Board:
         elif self.odom and addr == CAN + 4:
             self.word(addr, self.word(CAN) & 1)
         elif self.odom and addr == CAN + 8:
-            self.word(addr, 7 << 26)
+            self.word(addr, (7 << 26) | (5 if self.previous_tx_failed else 0))
+            self.previous_tx_failed = False
         elif addr == 0xE000E018:
             self.word(addr, (self.word(addr) - 64) % 16000)
         elif addr == SPI + 8:
@@ -370,6 +372,17 @@ def field_cycle(unit):
             assert identity(b) == struct.pack("<IBBBB", tag, 3, 8, 0x47, 0)
             assert next(v for i, v in b.tx if i == 0x6F4) == struct.pack("<Q", boot + attempt)
             assert {0x300, 0x301, 0x302, 0x303} <= {i for i, _ in b.tx}
+            # On the tick after XY, simulate a prior RQCP0 + ALST0. The new YAW
+            # must still be queued now, with no retransmission of stale XY.
+            for _ in range(32):
+                if b.tx[-1][0] == 0x300:
+                    break
+                b.advance(1)
+            assert b.tx[-1][0] == 0x300
+            n=len(b.tx)
+            b.previous_tx_failed=True
+            b.advance(2)
+            assert b.tx[n][0] == 0x301
             # Omit one Classic CAN fragment. A broken group cannot cause a reset.
             for index, f in enumerate(fragments(request(b"BOOT", 0, UID))):
                 if index != 2:

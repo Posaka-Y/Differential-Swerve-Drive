@@ -67,7 +67,14 @@ int odom_hw_tx(uint16_t id,const uint8_t d[8]){
     uint32_t tsr=R(CAN+8);
     if(tsr&1){
         if(tsr&2)++odom_diag[7];
-        else{++odom_diag[8];R(CAN+8)=1;return 0;}
+        else{
+            ++odom_diag[8];
+#ifndef DSD_ODOM_CAN_APP
+            R(CAN+8)=1;return 0; /* legacy fragmented stream drops a partial block */
+#endif
+            /* On V3 this result belongs to the previous frame. Do not lose the new
+             * sample too. The bus-off and empty-mailbox checks below still apply. */
+        }
         R(CAN+8)=1;
     }
     odom_diag[10]=R(CAN+0x18);if(odom_diag[10]&4)return 0;

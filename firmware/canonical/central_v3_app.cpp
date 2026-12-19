@@ -95,6 +95,13 @@ void CentralApp::can3_rx(uint64_t us, uint16_t id, const void *data, uint8_t len
     }
 }
 
+void CentralApp::record_odom_fault(uint64_t us, uint8_t cause, uint8_t quality)
+{
+    if (first_odom_fault.cause) return;
+    auto age=[us](uint64_t at){return at && us-at<UINT32_MAX ? uint32_t(us-at) : UINT32_MAX;};
+    first_odom_fault={us,us-last_wheels,age(yaw_at),age(imu_at),cause,yaw_seq,wheel_seq,flags,quality};
+}
+
 void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len)
 {
     if ((id==0x686 || id==0x696 || id==0x6a6) && len==8) {  // STATUS / CHALLENGE / IDENT
@@ -146,7 +153,7 @@ void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len
                           p.wheels.j5_vel_mm_s!=INT16_MIN && p.wheels.j6_vel_mm_s!=INT16_MIN;
         sample.imu_valid=imu_at && us-imu_at<15000;
         if (!last_wheels && !(sample.odom_valid && sample.imu_valid)) break; // cold bias
-        sample.time_us=last_wheels=us;
+        sample.time_us=us;
         sample.j4=p.wheels.j4_vel_mm_s*.001f;
         sample.j5=p.wheels.j5_vel_mm_s*.001f;
         sample.j6=p.wheels.j6_vel_mm_s*.001f;
@@ -165,6 +172,12 @@ void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len
             sample.fk.omega_rad_per_s+=(m.x_m*y-m.y_m*x)/(3*kProjectModuleRadiusM*kProjectModuleRadiusM);
         }
         const auto &f=fusion.step(sample);
+        if (f.degraded_flags&ESTIMATOR_FATAL) {
+            const uint8_t cause=(!sample.odom_valid ? 1:0) | (!sample.imu_valid ? 2:0) |
+                (last_wheels && us-last_wheels>30000 ? 4:0);
+            record_odom_fault(us,cause ? cause:8,p.wheels.quality);
+        }
+        last_wheels=us;
         in.pose=f.pose;
         in.twist=f.twist;
         in.degraded_flags=f.degraded_flags;
@@ -192,7 +205,10 @@ void CentralApp::inputs(uint64_t us)
     if (us-upper_at>100000) in.upper.valid=false;  // UPPER_STATE is sent every 20 ms
     if (io.clock_ok && !io.clock_ok()) in.degraded_flags|=CLOCK_DEGRADED;
     else in.degraded_flags&=uint16_t(~CLOCK_DEGRADED);
-    if (last_wheels && us-last_wheels>30000) in.degraded_flags|=ESTIMATOR_FATAL;
+    if (last_wheels && us-last_wheels>30000) {
+        record_odom_fault(us,4,0);
+        in.degraded_flags|=ESTIMATOR_FATAL;
+    }
     s.odometry_ok=last_wheels && !(in.degraded_flags&ESTIMATOR_FATAL);
     s.drives_ok=s.motors_ready=true;
     bool ready=op.prepare_requested, quiet=op.state==OperationState::Stopping;
@@ -346,6 +362,8 @@ const RtOutput &CentralApp::tick(uint64_t us)
         emit(DRIVE_STATE,++seq,d);
     }
     if (connected && !(ticks%20)) emit(LED_DIAG,++seq,led.diagnostics(us));
+    if (connected && first_odom_fault.cause && ticks%200==3)
+        emit(ODOM_FAULT,++seq,first_odom_fault);
 #ifdef DSD_CAN_RELAY
     if (connected && !service.unit && ticks%20==1) emit(PEER_DIAG,++seq,peers.diag);
 #endif

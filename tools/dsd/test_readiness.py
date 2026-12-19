@@ -20,6 +20,16 @@ SIL = Path(__file__).resolve().parents[2] / "central_firmware/build/host/sil/sil
 
 
 class Logic(unittest.TestCase):
+    def test_first_odom_fault_survives_later_samples(self):
+        telemetry = Telemetry("serial")
+        first = (100000,40000,310,90,4,19,19,13,13)
+        telemetry.observe(link.ODOM_FAULT, *link.LAYOUT[link.ODOM_FAULT].unpack(
+            link.LAYOUT[link.ODOM_FAULT].pack(*first)))
+        telemetry.observe(link.ODOM_FAULT, 120000,10000,65535,0,1,19,21,0,13)
+        fields=telemetry.fields(120000,None)
+        self.assertEqual((fields["odom_fault_at_us"], fields["odom_fault_gap_us"], fields["odom_fault_cause"]),
+                         (100000,40000,4))
+
     def test_peer_identity_requires_fresh_complete_set(self):
         telemetry = Telemetry("serial")
         for mask, age, passed in ((15, 0, True), (7, 0, False), (15, 245000, False)):

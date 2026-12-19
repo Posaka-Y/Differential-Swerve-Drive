@@ -138,6 +138,7 @@ void service_gap() {
     assert(last_mask()==15);
     // An actual unplanned gap must stay latched even through maintenance.
     now+=40000;
+    const auto fault_time=now;
     normal_samples(app,45);
     assert(app.tick(now).state.degraded_flags&ESTIMATOR_FATAL);
     service(app,opening());
@@ -147,6 +148,21 @@ void service_gap() {
     now+=5000;
     normal_samples(app,46);
     assert(app.tick(now).state.degraded_flags&ESTIMATOR_FATAL);
+    Decoder decoder;
+    Packet p;
+    for (unsigned k=0;k<205;k++) {
+        now+=5000;
+        normal_samples(app,47+k);
+        app.tick(now);
+    }
+    for (auto &m:out) if (!m.bus)
+        for (auto b:m.data) if (decoder.push(b,p) && p.header.type==ODOM_FAULT) {
+            OdomFault fault{};
+            assert(p.read(fault) && fault.time_us==fault_time && fault.gap_us==40000);
+            assert(fault.cause==4 && fault.wheel_seq==45 && fault.yaw_seq==45);
+            return;
+        }
+    assert(false && "first fault missing after reconnect");
 }
 void expect_reply(const MaintenanceRequest &r,uint16_t id,const uint8_t *data) {
     assert(out.size()==1 && !out.front().bus);
