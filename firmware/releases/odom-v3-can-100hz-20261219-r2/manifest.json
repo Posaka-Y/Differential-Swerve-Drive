@@ -5,7 +5,7 @@
   "firmware_version": "3.0.0-ob.can.3",
   "hardware_profile": "odom-f405rg-v2-sector4",
   "purpose": "commissioning",
-  "state": "deployed 2026-12-19, config8 100 Hz r2. CRC and identity verified. Short observation passed for odometry, OB check incomplete.",
+  "state": "deployed 2026-12-19, config8 100 Hz r2, boot 131. Central recorded a YAW/WHEELS sequence mismatch. Loss path unconfirmed.",
   "source_commit": "ebd3d34ec560e7fd9b6e82d59ac2c261cba25805",
   "created_utc": "2026-12-19T07:21:55.275974+00:00",
   "build_recipe": "firmware/canonical/build_all_arm.sh --can-apps",
@@ -54,6 +54,26 @@
       "monitor_preflight_exit": 0,
       "ob_check_exit": 1,
       "stop_reason": "J301 RSTA timeout after about 2 s of observations, 15 s check incomplete"
+    },
+    "later_inspection": {
+      "central_boot": 12,
+      "odom_boot": 131,
+      "motor_en": 0,
+      "control_epoch": 0,
+      "first_odom_fault": {
+        "at_us": 217008802,
+        "gap_us": 10043,
+        "yaw_age_us": 12062,
+        "imu_age_us": 1032,
+        "cause": 1,
+        "yaw_seq": 25,
+        "wheel_seq": 26,
+        "yaw_flags": 13,
+        "quality": 13
+      },
+      "monitor_preflight_exit": 1,
+      "host_commit": "700b1f6",
+      "stop_reason": "central state 0x8000, OB check interrupted on monitor FAIL, no restart"
     }
   },
   "config_version": 8,

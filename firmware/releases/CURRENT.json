@@ -16,13 +16,13 @@
       "release_id": "central-v3-can-relay-20261219-r4",
       "manifest": "central-v3-can-relay-20261219-r4/manifest.json",
       "build_id": "45cc8479a763ac3fd6459a9f2ab3c0792db12cbf4758f8f7cfcddd44674dd206",
-      "state": "deployed 2026-12-19, Off. Boot 12 after one no-flash restart. No estimator fault in short observation. OB check stopped on J301 timeout."
+      "state": "deployed 2026-12-19. Boot 12, Off. Estimator fault 0x8000 at 217.009 s with YAW 25 and WHEELS 26. Motion on hold."
     },
     "odometry": {
       "release_id": "odom-v3-can-100hz-20261219-r2",
       "manifest": "odom-v3-can-100hz-20261219-r2/manifest.json",
       "build_id": "1d98346ffc71990a3eebe60eba4b9d17fb7273286c8634ac92f11d0471eb2fee",
-      "state": "deployed 2026-12-19, config8 100 Hz r2. CRC and identity verified. Short observation passed for odometry, OB check incomplete."
+      "state": "deployed 2026-12-19, config8 100 Hz r2, boot 131. Central recorded a YAW/WHEELS sequence mismatch. Loss path unconfirmed."
     },
     "led": {
       "release_id": "led-can-xmas-dev8-2",
@@ -31,6 +31,6 @@
       "state": "deployed 2026-12-19 over central V2 WAV1; power-off on/off and reconnect checked with central V3"
     }
   },
-  "updated_utc": "2026-12-19T07:33:13.889859+00:00",
+  "updated_utc": "2026-12-19T08:00:36.740222+00:00",
   "scope": "Release index for this branch. For current field versions see the integration branch firmware/STATUS.md and individual deployment records. No automatic flash."
 }

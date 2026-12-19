@@ -5,7 +5,7 @@
   "firmware_version": "3.0.0-ob.can.4",
   "hardware_profile": "central-v2-stm32g474re",
   "purpose": "commissioning",
-  "state": "deployed 2026-12-19, Off. Boot 12 after one no-flash restart. No estimator fault in short observation. OB check stopped on J301 timeout.",
+  "state": "deployed 2026-12-19. Boot 12, Off. Estimator fault 0x8000 at 217.009 s with YAW 25 and WHEELS 26. Motion on hold.",
   "source_commit": "ebd3d34ec560e7fd9b6e82d59ac2c261cba25805",
   "created_utc": "2026-12-19T07:21:55.276259+00:00",
   "build_recipe": "firmware/canonical/build_central_usb.sh <deps> --can-relay",
@@ -60,6 +60,26 @@
       "usb_dfu_leave_exit": 74,
       "reappeared_same_device": true,
       "application_rewritten": false
+    },
+    "later_inspection": {
+      "central_boot": 12,
+      "odom_boot": 131,
+      "motor_en": 0,
+      "control_epoch": 0,
+      "first_odom_fault": {
+        "at_us": 217008802,
+        "gap_us": 10043,
+        "yaw_age_us": 12062,
+        "imu_age_us": 1032,
+        "cause": 1,
+        "yaw_seq": 25,
+        "wheel_seq": 26,
+        "yaw_flags": 13,
+        "quality": 13
+      },
+      "monitor_preflight_exit": 1,
+      "host_commit": "700b1f6",
+      "stop_reason": "central state 0x8000, OB check interrupted on monitor FAIL, no restart"
     }
   },
   "replaces": "central-v3-can-relay-20261219-r3",
