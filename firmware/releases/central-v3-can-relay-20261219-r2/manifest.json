@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v3-can-relay-20261219-r2",
+  "role": "central",
+  "firmware_version": "3.0.0-ob.can.2",
+  "hardware_profile": "central-v2-stm32g474re",
+  "purpose": "commissioning",
+  "state": "offline candidate only; NOT flashed",
+  "source_commit": "654175ff6f29be96784d07c368ccb0273ea9e8ea",
+  "created_utc": "2026-12-19T06:34:15.744697+00:00",
+  "build_recipe": "firmware/canonical/build_central_usb.sh <deps> --can-relay",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "constants_hash": "cc9ba9fa",
+  "build_id": "4f65fe206ea8c3ca1c55b0c7f85249df3ebcf29e536d550d905b3e05b00918de",
+  "normalized_sha256": "7281d54377a33d3afead177378df968ac8de14b6ee186202b4f7dce755060779",
+  "embedded_build_tag": "7281d543",
+  "artifacts": {
+    "artifacts/central_v3_g474.bin": {
+      "sha256": "4f65fe206ea8c3ca1c55b0c7f85249df3ebcf29e536d550d905b3e05b00918de",
+      "bytes": 40008
+    }
+  },
+  "validation": {
+    "hardware_write": false,
+    "motor_power": false,
+    "motion_test": false
+  }
+}
