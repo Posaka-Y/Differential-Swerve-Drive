@@ -114,9 +114,57 @@ void queue_test()
     assert(!q.evaluate(100000,r));
 }
 
+// Inject at the policy boundary. Peripheral/codec injections are separate
+// tests. Every table entry must see exactly one miss at a nominal interval
+// without changing the real controller's state or target relative to a twin.
+static void single_misses()
+{
+    for (unsigned i=0; i<LOSS_COUNT; ++i) {
+        const auto route=static_cast<loss_route_t>(i);
+        for (State phase : {State::Off, State::Starting, State::Running, State::Stopping}) {
+            Rig r;
+            if (phase==State::Starting) {
+                r.pad(); r.tick(State::Off);
+                r.mode(ARM); r.tick(State::Off);
+                r.in.safety.prepared_epoch=1;
+                r.tick(phase);
+            } else if (phase!=State::Off) {
+                r.run();
+                if (phase==State::Stopping) { r.mode(STOP); r.tick(phase); }
+            }
+            Rig healthy=r;
+            loss_watch_t watch{};
+            const unsigned period=loss_limits[i].brake_ms/2;
+            for(unsigned n=1; n<=2; ++n) {
+                r.in.link=loss_sample(&watch,route,period*n,n==2);
+                const auto &a=r.tick(phase), &b=healthy.tick(phase);
+                assert(watch.failures==1 && a.op.reason==b.op.reason);
+                for (int j=0;j<3;++j) {
+                    const auto &x=a.allocation.modules[j], &y=b.allocation.modules[j];
+                    assert(x.steer_unwrapped_deg==y.steer_unwrapped_deg && x.wheel_rpm==y.wheel_rpm);
+                }
+            }
+        }
+    }
+}
+
 int main()
 {
     queue_test();
+    single_misses();
+    {
+        Rig r;
+        r.run();
+        TeleopInput late{500,150,Connected|R1,-1,0,0};
+        assert(!r.send(TELEOP_INPUT,&late,sizeof late));
+        late.age_ms=0;
+        assert(!r.send(TELEOP_INPUT,&late,sizeof late));
+        --late.sample_seq;
+        assert(!r.send(TELEOP_INPUT,&late,sizeof late));
+        assert(r.tick(State::Running).command.vx_mps>0);
+        for (int i=2;i<30;++i) r.tick(State::Running);
+        assert(r.tick(State::Stopping).op.reason==OperationReason::InputLost);
+    }
     {
         // DEV1, no odometer. A translation/yaw swap must respect the
         // requested .3 m/s at both endpoints of every CAN segment.

@@ -176,13 +176,14 @@ class CentralBridge(Node):
             seq, age, flags, *axes = layout.unpack(payload)
             now = time.time_ns()
             delay = (now - info["source_timestamp"]) // 10**6
-            ok = seq > self.sample and delay >= 0 and stage("OPERATOR", age + delay) != STOP
+            newer = seq > self.sample
+            self.sample = max(self.sample, seq)
+            ok = newer and delay >= 0 and stage("OPERATOR", age + delay) != STOP
             self.operator_link.sample(now // 10**6, ok)
             if not ok:
-                if seq > self.sample and (flags & link.CIRCLE or not flags & link.CONNECTED):
+                if newer and (flags & link.CIRCLE or not flags & link.CONNECTED):
                     self.send_mode(link.STOP)
                 return
-            self.sample = seq
             self.send(link.TELEOP_INPUT, layout.pack(seq, age+delay, flags, *axes))
 
     def twist(self, msg):

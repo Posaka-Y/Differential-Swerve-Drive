@@ -51,6 +51,13 @@ static void start(void)
 int main(void)
 {
     start();
+    // A single late packet may not extend the command lease or move the target.
+    trajectory.sequence=commit.sequence=3;
+    commit.time_us=6000;
+    drive_rx(&a,12,V2_TRAJECTORY+1,&trajectory,48);
+    drive_rx(&a,12,V2_COMMIT,&commit,24);
+    assert(a.committed_ms==1 && a.active.sequence==2 && a.missing==1);
+    start();
     sample.bus[0].tec=1;
     drive_tick(&a,2,sample);
     assert(a.permitted && a.policy[0].transient_tec_events==1 && fabsf(a.output.wheel_rpm_command-1)<1e-5f);
@@ -105,10 +112,19 @@ int main(void)
     sample.rpm1=sample.rpm2=0;
     drive_tick(&a,7,sample);
     assert(a.permitted && a.late_ticks==1);
-    for (int ms=8;ms<=27;++ms) {
+    sample.amt_ok=false;
+    drive_tick(&a,8,sample);
+    sample.amt_ok=true;
+    sample.steer_deg=12;
+    drive_tick(&a,9,sample); // one inconsistent return is still unknown
+    assert(a.permitted && a.amt.failures==3 && fabsf(a.angle)<.01f);
+    sample.steer_deg=0;
+    drive_tick(&a,10,sample);
+    assert(a.permitted && a.amt.good_ms==10);
+    for (int ms=11;ms<=30;++ms) {
         sample.amt_ok=false;
         drive_tick(&a,ms,sample);
-        if (ms==15) assert(a.braking && a.permitted);
+        if (ms==18) assert(a.braking && a.permitted);
     }
     assert(!a.permitted);
     sample.amt_ok=true;
@@ -142,6 +158,6 @@ int main(void)
     drive_tick(&a,7,sample);
     assert(a.controller.target.steer_rate_ff_rpm==0 && a.controller.target.steer_accel_ff_rpm_per_s==0);
     sample.steer_deg=121;
-    drive_tick(&a,2,sample);
-    assert(!a.permitted && !motor1 && !motor2);
+    drive_tick(&a,8,sample);
+    assert(!a.permitted && !motor1 && !motor2 && a.errors==1);
 }

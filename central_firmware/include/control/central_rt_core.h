@@ -106,7 +106,7 @@ private:
     bool recovering_ = false;
     uint32_t missed_chunks_ = 0, rejected_inputs_ = 0;
     bool require_options_ = false;
-    uint32_t request_ = 0;
+    uint32_t request_ = 0, input_seen_ = 0;
     uint8_t action_ = 0, mode_ = 0;
     void decelerate();
 };

@@ -93,7 +93,7 @@ bool CentralRtCore::bind_source(uint64_t boot, uint64_t token)
     led_ = {};
     out_.upper = {};
     have_upper_ = upper_mode_ = r1_released_ = false;
-    mode_ = action_ = request_ = 0;
+    mode_ = action_ = request_ = input_seen_ = 0;
     queue_.clear();
     return true;
 }
@@ -120,12 +120,16 @@ bool CentralRtCore::ingest(const Packet &p, uint64_t rx, uint64_t tx, Frame &rep
     }
     case TELEOP_INPUT: {
         TeleopInput sample;
-        if (!p.read(sample) || sample.sample_seq <= input_.sample_seq ||
-            !(fabsf(sample.vx)<1e8f && fabsf(sample.vy)<1e8f && fabsf(sample.omega)<1e8f)) return false;
+        if (!p.read(sample) || sample.sample_seq <= input_seen_ ||
+            !(fabsf(sample.vx)<1e8f && fabsf(sample.vy)<1e8f && fabsf(sample.omega)<1e8f)) {
+            ++rejected_inputs_;
+            return false;
+        }
+        input_seen_=sample.sample_seq; // an expired packet cannot later be replayed as fresh
         if (loss_stage(LOSS_OPERATOR,sample.age_ms)==LINK_STOP) {
             ++rejected_inputs_;
             if ((sample.flags & Circle) || !(sample.flags & Connected)) action_=STOP;
-            if (!(sample.flags & R1)) r1_released_=true;
+            if ((input_.flags & R1) && !(sample.flags & R1)) r1_released_=true;
             return false;
         }
         // Latch an R1 release: several samples may arrive within one 5 ms control step and the
