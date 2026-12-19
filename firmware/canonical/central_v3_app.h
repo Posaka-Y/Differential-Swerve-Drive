@@ -18,6 +18,8 @@ public:
     void can1_rx(uint64_t us, uint16_t id, const uint8_t *, uint8_t len);
     void can3_rx(uint64_t us, uint16_t id, const void *, uint8_t len);
     void poll_estop();
+    // Between ticks: read the host with the arrival time, so TIME_SYNC carries exact stamps.
+    void poll_host(uint64_t us) { read_host(us); }
     const RtOutput &tick(uint64_t us); // 200 Hz
 private:
     CentralIO io;

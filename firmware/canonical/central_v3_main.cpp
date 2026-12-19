@@ -72,13 +72,14 @@ int main()
     dsd_usb_init();
     static dsd::central::CentralApp app(boot,{usb_read,usb_write,can1,can3,estop_ok,coil});
     uint64_t us=0, next=0;
-    uint32_t previous=clock_millis();
+    uint32_t previous=clock_micros();
     for (;;) {
         app.poll_estop();
         dsd_usb_poll();
-        uint32_t now=clock_millis();
-        us+=uint64_t(now-previous)*1000;
+        uint32_t now=clock_micros();
+        us+=uint32_t(now-previous);
         previous=now;
+        app.poll_host(us);
         fdcan_frame_t f;
         for (int i=0;i<3;i++) {
             if (fdcan_receive(FDCAN_DRIVE_FD,&f) && !f.extended && !f.remote && f.fd && f.brs)
