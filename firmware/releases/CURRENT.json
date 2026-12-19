@@ -13,10 +13,10 @@
       ]
     },
     "central": {
-      "release_id": "central-v3-dev3-20261220",
-      "manifest": "central-v3-dev3-20261220/manifest.json",
-      "build_id": "46539565b84ad2bf34d0997e7ae4e1f3d8189e5bd631c016cdcfeecee11cde81",
-      "state": "deployed USB DFU boot 23, full readback and peer identity verified"
+      "release_id": "central-v3-dev4-20261220",
+      "manifest": "central-v3-dev4-20261220/manifest.json",
+      "build_id": "7ac79c662d12bd980e331095617d666dbbd86d036b8abcd46d8d4c2fd8d0bf38",
+      "state": "deployed 2026-12-20 JST USB DFU boot 24, full readback and peer identities verified, ground calibration pending"
     },
     "odometry": {
       "release_id": "odometry-v3-dev1-20261220",
@@ -31,6 +31,6 @@
       "state": "deployed 2026-12-19 over central V2 WAV1; power-off on/off and reconnect checked with central V3"
     }
   },
-  "updated_utc": "2026-12-19T17:58:08.539193+00:00",
-  "scope": "DEV3 central, DEV2 drives, DEV1 odometry. Local DEV controller uses right Y throttle, left X steering and right X spin."
+  "updated_utc": "2026-12-19T18:14:24.991102+00:00",
+  "scope": "DEV4 central, DEV2 drives, DEV1 odometry. Ground polarity calibration not yet run."
 }

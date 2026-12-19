@@ -2,16 +2,16 @@
 
 更新 2026-12-20（駆動DEV2配備）。以下は記録上の到達点。書込み前は [公開リリース台帳](releases/CURRENT.json)、個体の書込み履歴と実機の応答を照合する。[版管理](../docs/software/FIRMWARE_RELEASE_MANAGEMENT.md)
 
-取付角補正は中央DEV2から配備。旧版の極性プローブはDEV3未移植。[確認範囲](PROGRESS.md)
+取付角補正は中央DEV2から配備。極性プローブはDEV4で配備済み。[確認範囲](PROGRESS.md)
 
 **OB会の再開点**　[既存4版の照合と引き継ぎ](../docs/software/OB_DEMO_HANDOFF.md)を参照。上半身は12/17の `6e8ee084` が直近の実機収録版。下表の12/16以前の上半身記録にある版・サーボ極性は当時のもの。操作切替はSILで確認済み。実機は無励磁の準備段階。
 
 | 対象 | 検証済みの範囲と次の作業 |
 |---|---|
-| OB会用V3 CAN更新 | 2026-12-20 中央DEV3 `13e00560`、駆動DEV2、測位DEV1。接地30 rpmでID3の追従不足。現物の極性は未確認。自動校正は中央DEV4候補 `0e36a1e7` でARM模擬8通り合格、未配備。 |
+| OB会用V3 CAN更新 | 2026-12-20 中央DEV4 `0e36a1e7`、駆動DEV2、測位DEV1。出力OFF確認。接地校正は未実施。旧版でのID3追従不足は原因未確定。 |
 | 復旧用 | 旧中央r7と旧駆動は[復帰手順](../docs/software/V3_CAN_UPDATE.md#migration)用に保存。中央r8・r9、測位r4は未配備。 |
 | 上半身・Z試験 | **実機配備済み**: 統合駆動版 `upper_rzs_drive_f405` **`5c09dce8`**（12968 B, CRC32 `7209e63c`, 12/16 安全順自動キャリブ＋3 軸手動操作・かご持ち上げ 180 s 完走）。[記録](PROGRESS.md#2026-12-16-j601サーボ動作固定とr-z-サーボ統合駆動安全順自動キャリブかご持ち上げ成功)<br>**SysID 候補（ビルド＋ホスト検証済み・実機未書込み）**: `upper_rzs_drive_f405` **`ef74ca51`**（16660 B, CRC32 `0b2a1118`, FLASH 25.42%, RAM 100304 B / 76.53%, 作業ツリー `dsd-worktrees/can-maintenance`）。共通 `axis_servo.c`＋Mode 1/4＋96 KiB トレース（250 Hz Z / 1 kHz R）＋`TRDB`/`ZGET`/`RGET` を搭載。次は mini PC で書込み→SysID 収録。[記録](PROGRESS.md#2026-12-17-上半身zrモデル同定基盤の実装と簡素化レビュー候補ef74ca51未書込み) |
-| 中央G474 | DEV3 `13e00560` boot 23、USB DFU全域一致。 |
+| 中央G474 | DEV4 `0e36a1e7` boot 24、USB DFU全域一致。 |
 | 駆動G474 | DEV2 `ce1d4f43` boot 204・112・125。CRC32 ac81ce05。 |
 | F405オドメトリ | DEV1 `7bb9b4a6` boot 134。CRC32 5fd4277a。 |
 | LED F303K8 | **12/19、[dev8.2](releases/led-can-xmas-dev8-2/manifest.json) `a61706eb` をCAN配備**。CRC32 `589a04e6`、12段の更新バーとDMA完了96回、STATUS受理0→1→0、再接続後0、拒否0を確認。既定は通常表示。[ROS 2切替](../docs/software/MINIPC_FIRMWARE_HANDOFF.md#led-theme)。実際の色と明るさは別途目視。 |
