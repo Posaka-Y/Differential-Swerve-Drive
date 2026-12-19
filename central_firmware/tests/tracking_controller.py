@@ -321,9 +321,21 @@ def ablate():
             np.testing.assert_array_equal(simulate(mode, a, speed=.15), simulate('p', a, speed=.15))
 
 
+def challenge():
+    # Remove the arbitrary initial step and allow steering FF to schedule
+    # the angle loop. A repeatable win here would challenge the P-only choice.
+    for a in (6, 29.4):
+        for mode in ('p2', 'p', 'rate', 'predict'):
+            scores = np.array([simulate(mode, a, **(c | dict(blend=True, initial=0.,
+                                                             seed=c['seed']+100)))
+                               for c in cases()])
+            print(a, mode, 'median', np.median(scores, axis=0).round(3), 'primary sd',
+                  round(scores[:, 3].std(), 3), 'worst', scores.max(0).round(3))
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('test', choices=('identify', 'margins', 'shape', 'suite', 'ablate'))
+    parser.add_argument('test', choices=('identify', 'margins', 'shape', 'suite', 'ablate', 'challenge'))
     parser.add_argument('paths', nargs='*', type=Path)
     args = parser.parse_args()
     if args.test == 'identify':
@@ -336,6 +348,8 @@ if __name__ == '__main__':
                 shape(trial(path, kind), kind == 'relative')
     elif args.test == 'margins':
         margins()
+    elif args.test == 'challenge':
+        challenge()
     elif args.test == 'ablate':
         ablate()
     else:
