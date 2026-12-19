@@ -18,6 +18,17 @@ Reference path(int route, double t) {
     // Launch, then simultaneous steering and wheel reversal, then stop.
     double r=route==1 ? -1 : 1;
     if (t<.6) return {0,0,0,r*std::min(20.,100*t),t<.2 ? r*100 : 0};
+    if (route==3) {
+        // Held-out smooth excursion. Steering position, rate and acceleration
+        // join the hold continuously. Wheel velocity and slope do likewise.
+        double q=pi/1.8, x=q*(t-.6);
+        if (t<2.4) {
+            double h=sin(x), c=cos(x);
+            return {70*pow(h,4),280*q*h*h*h*c,280*q*q*(3*h*h*c*c-pow(h,4)),
+                    20+240*pow(h,3)*c,240*q*(3*h*h*c*c-pow(h,4))};
+        }
+        return {0,0,0,std::max(0.,20-100*(t-2.4)),t<2.6 ? -100. : 0.};
+    }
     double period=route==0 ? 1.5 : route==1 ? 1.2 : .8;
     double amp=route==0 ? 32 : route==1 ? 40 : 55;
     double q=2*pi/period, x=q*(t-.6);
@@ -48,9 +59,11 @@ void run(const std::string &name, int id, Fit p, int route, int seed,
     drive_io_t io{nullptr, [](void*,uint16_t,const void*,uint8_t){return true;},
                   [](void*,int16_t,int16_t){return true;}};
     bool steerOnly=name=="steer" || name=="fixed" || name=="cross" || name=="dob";
-    if (name=="V3" || name=="hold4") drive_init(&a,io,id,1);
+    bool retry=name=="boost" || name=="shape";
+    if (name=="V3" || name=="hold4" || retry) drive_init(&a,io,id,1);
     else drive_init_v2_tune(&a,io,id,1);
     auto &cfg=a.controller.config;
+    if (retry) cfg.drive_stuck_ki_multiplier=8;
     if (steerOnly || name=="noFF")
         cfg.drive_coulomb_ff_current=cfg.drive_viscous_ff_current_per_mode_rpm=0;
     if (steerOnly || name=="noBoost") cfg.drive_stuck_ki_multiplier=0;
@@ -97,6 +110,14 @@ void run(const std::string &name, int id, Fit p, int route, int seed,
         if (drop && k && rng()%100<5) {
             m.rpm1=samples[std::max(k-delay-1,0)%32].rpm1;
             m.rpm2=samples[std::max(k-delay-1,0)%32].rpm2;
+        }
+        if (name=="shape") {
+            // At 5 rpm of additional feedback, the former 4 -> 1 blend
+            // is fully engaged. Bound the extra correction to that budget.
+            double t=(k%5)*dt;
+            double ref=.001*(a.active.steer_mdeg+t*(a.active.steer_rate_mdeg_s+
+                                               .5*t*a.active.steer_accel_mdeg_s2));
+            cfg.moving_angle_kp_rpm_per_deg=1+3/(1+.6*abs(ref-m.steer_deg));
         }
         if (name=="cross")
             extra=p.cross*a.active.steer_accel_mdeg_s2/(6000*sr);

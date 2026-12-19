@@ -45,5 +45,9 @@ if sys.argv[1] == "dev":
     batch(variants, [(0, 17, 1, 1, 0, 0, 1)])
 if sys.argv[1] == "test":
     batch(variants, itertools.product((1, 2), (41, 73), (.5, 1, 2), (.5, 1, 2), (0, 3), (0, 1), (1,)))
+if sys.argv[1] == "retry":
+    batch(["V3", "boost", "shape"], itertools.product((1, 2), (41, 73), (.5, 1, 2), (.5, 1, 2), (0, 3), (0, 1), (1,)))
+if sys.argv[1] == "smooth":
+    batch(variants+["boost", "shape"], itertools.product((3,), (103, 107), (.5, 1, 2), (.5, 1, 2), (0, 3), (1,), (1,)))
 if sys.argv[1] == "counter":
-    batch(variants, itertools.product((1, 2), (97,), (.5, 1, 2), (.5, 1, 2), (0, 3), (1,), (0, -1)))
+    batch(variants+["boost", "shape"], itertools.product((1, 2), (97,), (.5, 1, 2), (.5, 1, 2), (0, 3), (1,), (0, -1)))
