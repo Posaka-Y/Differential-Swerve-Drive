@@ -54,6 +54,21 @@ class Manual:
                 self.due.setdefault(tick, []).append(i)
             self.drive = np.empty((len(f["drive"]), n, 3, 6), np.float32)
         self.vx = np.zeros(n)
+        self.applied = np.zeros((n, 3, 2))
+        self.alpha = 1 / (
+            1 + np.array([lane["params"]["lag_ms"] for lane in lanes])[:, None, None]
+        )
+        self.measured = np.empty(self.drive.shape[:-1] + (2,))
+        self.burst_ticks = np.concatenate(
+            [
+                20 * np.flatnonzero(self.direction == d)[0] + np.arange(-100, 805)
+                for d in (1, -1)
+            ]
+        )
+        if self.burst_ticks.min() < 0 or self.burst_ticks.max() > frames:
+            raise ValueError("incomplete launch windows")
+        self.burst_index = {tick: i for i, tick in enumerate(self.burst_ticks)}
+        self.burst = np.empty((len(self.burst_ticks), n, 3, 4))
 
     def step(self, tick, target, odom, feedback):
         if tick % 10000 == 0:
@@ -89,6 +104,15 @@ class Manual:
         length = len(self.history)
         self.history[tick % length] = self.raw[:, :, :2]
         self.current = self.history[(tick - self.delay) % length, self.indices]
+
+        # Mirror field_lab's current filter after transport, before torque conversion.
+        self.applied += self.alpha * (self.current - self.applied)
+        if tick in self.due:
+            self.measured[self.due[tick]] = self.applied
+        if tick in self.burst_index:
+            row = self.burst[self.burst_index[tick]]
+            row[:, :, :2] = self.raw[:, :, :2]
+            row[:, :, 2:] = self.applied
 
     def all_finished(self, tick):
         return False
@@ -154,6 +178,9 @@ def main():
             trace=trace,
             info=json.dumps(info),
             drive=manual.drive[:, order],
+            measured=manual.measured[:, order],
+            burst_ticks=manual.burst_ticks,
+            burst=manual.burst[:, order],
             odom=manual.pose[:, order],
             cmd=manual.cmd[:, order],
             failed=manual.failed[order],

@@ -70,6 +70,9 @@ class TestLab(unittest.TestCase):
                         trace=trace[None],
                         odom=pose,
                         drive=np.zeros((len(a["drive_t"]), 1, 3, 6)),
+                        measured=np.ones((len(a["drive_t"]), 1, 3, 2)),
+                        burst_ticks=np.r_[2900:3805, 14400:15305],
+                        burst=np.zeros((1810, 1, 3, 4)),
                         gyro_z_rad_s=np.zeros((1, n)),
                         cmd=schedule["vx"][:, None],
                     )
@@ -84,4 +87,44 @@ class TestLab(unittest.TestCase):
                 np.testing.assert_allclose(s["floor_pose"], s["odom_pose"], atol=1e-7)
                 np.testing.assert_allclose(s["odom_twist"][1:, 0], 0.1)
                 np.testing.assert_allclose(s["cmd_twist"], a["cmd_twist"])
-                self.assertTrue(np.isnan(s["current"]).all())
+                self.assertTrue((s["current"] == 1).all())
+                self.assertEqual(s["burst_current"].shape, (2, 3, 905, 2))
+                np.testing.assert_allclose(np.diff(s["burst_t"], axis=2), 0.001)
+
+    def test_signed_current(self):
+        from contextlib import ExitStack
+        from types import SimpleNamespace
+
+        from . import lab
+        from .test_replay import fixture
+
+        with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
+            root = Path(directory)
+            lane = lab.lane({"delay_ms": 2, "lag_ms": 3}, 0)
+            import twin_lab
+
+            a = fixture()
+            np.savez(root / "run.npz", **a)
+            (root / "run.json").write_text(
+                json.dumps(
+                    {
+                        "position_deg": [60, 300, 180],
+                        "front_local_deg": [-60, 60, 0],
+                        "wheel_sign": [1, -1, -1],
+                    }
+                )
+            )
+            lab.prepare(root / "run.npz", root, [lane], False, False, 4)
+            job = json.loads((root / "batch.json").read_text())
+            with patch.object(twin_lab, "job", job, create=True):
+                m = twin_lab.Manual(stack, [lane], root, 26000)
+                feedback = np.array([[[-60, 0, 0], [60, 0, 0], [0, 0, 0]]], np.float32)
+                odom = SimpleNamespace(pose=np.zeros((1, 3)))
+                for tick in range(3805):
+                    m.step(tick, None, odom, feedback)
+                self.assertFalse(m.failed.any())
+                x = m.burst[:905, 0, :, :2]
+                y = m.burst[:905, 0, :, 2:]
+                self.assertLess(x.min(), 0)
+                self.assertGreater(x.max(), 0)
+                np.testing.assert_allclose(y[2:], 0.75 * y[1:-1] + 0.25 * x[:-2])

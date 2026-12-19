@@ -203,6 +203,12 @@ def export(data, i, prepared):
         * 2
         * np.pi
     )
+    # Match the bag layout [out/back, ID, ms, motor]. The simulation
+    # clock is exact and referenced to the first host packet of each leg.
+    ticks = data["burst_ticks"].reshape(2, -1)[:, :905]
+    burst = data["burst"][:, i].reshape(2, -1, 3, 4).transpose(0, 2, 1, 3)[:, :, :905]
+    if burst.shape != (2, 3, 905, 4) or not np.isfinite(burst).all():
+        raise RuntimeError("invalid burst")
     quant = replay.quant
     out.update(
         steer_rad=quant(np.deg2rad(d[:, :, 0]) + noise["steer_rad"], 2 * np.pi / 4096)
@@ -212,7 +218,16 @@ def export(data, i, prepared):
         steer_cmd_rad=np.deg2rad(d[:, :, 4]) + turns,
         wheel_cmd_rad_s=d[:, :, 5] / replay.RPM,
         current_cmd_raw=d[:, :, 2:4],
-        current=np.full_like(d[:, :, 2:4], np.nan),
+        current=data["measured"][:, i],
+        burst_t=np.broadcast_to(
+            (a["cmd_t"][first] + ticks * 0.001)[:, None, :], burst.shape[:-1]
+        ),
+        burst_t_error_s=np.zeros(burst.shape[:-1]),
+        burst_ms=np.broadcast_to((ticks + 1045)[:, None, :], burst.shape[:-1]),
+        burst_cmd_raw=burst[:, :, :, :2],
+        burst_cmd_valid=np.isfinite(burst[:, :, :, :2]),
+        burst_valid=np.isfinite(burst[:, :, :, 2:]),
+        burst_current=burst[:, :, :, 2:],
     )
     o = ids["odom"]
     # F405 publishes world pose. Rotate its causal 10 ms difference into base_link.
@@ -331,6 +346,7 @@ def evaluate(
     results = [None] * len(candidates)
 
     def fail(i, error):
+        paths[i].unlink(missing_ok=True)
         paths[i].with_suffix(".json").write_text(
             json.dumps({"source": "sim", "model": "lab", "error": str(error)})
         )
@@ -358,6 +374,7 @@ def evaluate(
         return results
     try:
         prepared = prepare(run, root, lanes, short, closed, seed)
+        (root / "batch.npz").unlink(missing_ok=True)
         launch(root)
         with np.load(root / "batch.npz") as batch:
             data = dict(batch)
@@ -392,7 +409,10 @@ def evaluate(
         polarity_mask=1,
         gyro_frame="base_link",
         floor_t="odom_t",
-        unavailable=["cross", "scan", "current"],
+        unavailable=["cross", "scan"],
+        current_model="signed raw, delayed and filtered before torque conversion",
+        burst_window_ms=[-100, 805],
+        burst_reference="leg start, end exclusive",
         closed=closed,
         short=short,
         seed=seed,
