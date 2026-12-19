@@ -151,7 +151,15 @@ for _ in $(seq 50); do
 done
 tty=$(ls /sys/bus/usb/devices/"$path":1.0/tty 2>/dev/null | head -1)
 [[ -n $tty ]] || { echo "central did not re-enumerate as CDC at $path" >&2; exit 1; }
-model=$(udevadm info --query=property --name="/dev/$tty" | sed -n 's/^ID_MODEL=//p')
+# sysfs can expose the tty before udev has populated ID_MODEL and the persistent alias.
+model=
+for _ in $(seq 30); do
+    model=$(udevadm info --query=property --name="/dev/$tty" 2>/dev/null | sed -n 's/^ID_MODEL=//p') || model=
+    [[ -n $model ]] && break
+    sleep 0.1
+done
+[[ -n $model && $(usb_path "/dev/$tty") == "$path" ]] ||
+    { echo "CDC identity is missing or the USB path changed" >&2; exit 1; }
 echo "re-enumerated /dev/$tty: $model"
 [[ $mode == restore || $model == DSD_Central_V3 ]] || { echo "unexpected model after flashing" >&2; exit 1; }
 echo "done: $work (next: HELLO/constants check through the bridge)"
