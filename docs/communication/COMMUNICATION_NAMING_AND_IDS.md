@@ -1,6 +1,6 @@
 > 2026-11-18 config3 bench追加: CAN1標準0x364（0x360+unit4）はIMU_RAW/kind7/payload24byte、整数生値10Hz・診断optional50Hz。OD2 flags1/3で選択。詳細DATA_MODEL_V2.mdとschema。既存0x304/314/324/344/354の意味・IDは維持。
 
-2026-12-19　[中央V3整備](CENTRAL_HOST_BOUNDARY_V3.md)は既存のUPD1を使う。駆動HELLO 0x401〜403、保守要求0x411〜413、応答0x5D1〜5D3。測位は0x6B4/0x6D4、版0x6C4、起動番号0x6F4。LEDの[テーマ指令](LED_STATUS_V1.md)は0x646。各整備コマンドは動力OFF時のみ。
+2026-12-19　[中央V3整備](CENTRAL_HOST_BOUNDARY_V3.md)は既存のUPD1を使う。駆動HELLO 0x401〜403、保守要求0x411〜413、応答0x5D1〜5D3。測位は0x6B4/0x6D4、版0x6C4、起動番号0x6F4。LEDの[テーマ指令](LED_STATUS_V1.md)は0x646。各整備コマンドは動力OFF時のみ。測位の通常配信は0x300〜303、送信診断は0x374（中継r5・測位config8 r3から）。
 
 # 通信・命名・ID設計
 
