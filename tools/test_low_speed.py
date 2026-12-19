@@ -54,8 +54,11 @@ class ChassisTests(unittest.TestCase):
         self.assertEqual(result["first_reverse_rpm"], [10, -10, -6])
         self.assertAlmostEqual(result["max_steer_deg_s"][0], 100)
         self.assertIn("未測定", result["command_delta"])
+        old = [0] * 6 + status[:-1] + [1]
+        audit.observe(60000, old)  # OFF: left over from the last power-off
+        audit.powered = True
         with self.assertRaises(RuntimeError):
-            audit.observe(60000, [0] * 6 + status[:-1] + [1])
+            audit.observe(80000, old)
 
     def test_neutral_r1_limits_and_no_restart(self):
         op = Operator(Reversal(None, io.StringIO()))

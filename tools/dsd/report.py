@@ -126,10 +126,12 @@ def evaluate(snapshot, source, port=None, expected=None, inspection=None):
     check("steering", all(fresh(w) and type(a) in (float, int) and math.isfinite(a)
                           and (sil or (w.get("unit_state") or 0) & 36 == 36)
                           for w, a in zip(wheels, angles)), "3 finite angles" + ("" if sil else " + AMT/CAL"))
-    check("drive", all(w.get("fault_code") == 0 and w.get("unit_state") is not None
+    history = sum(w.get("fault_code") not in (0, None) for w in wheels) if state == 0 else 0
+    check("drive", all((w.get("fault_code") == 0 or history) and w.get("unit_state") is not None
                        and not (w["unit_state"] & 129)
                        and not w.get("can_tec") and not w.get("can_rec") for w in wheels)
-          and not number("bus_off"), "no fault/output/missing; zero CAN counters unverified")
+          and not number("bus_off"), "no fault/output/missing; zero CAN counters unverified"
+          + (f"; {history} drives keep errors from the last power-off, cleared at next start" if history else ""))
     limits = upper.get("limit_flags")
     check("upper", guard in (0, 2), f"state_guard={guard} require idle/ready without guard")
     check("limits", fresh(upper) and limits in range(16) and limits & 5 != 5 and limits & 10 != 10,

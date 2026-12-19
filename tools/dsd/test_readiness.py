@@ -167,7 +167,17 @@ class Logic(unittest.TestCase):
         self.snap["upper"]["limit_flags"] = 5
         self.snap["power"]["can_drops"] = 1
         self.assertEqual(self.failures(), {"motor_en", "constants", "sync", "ODOM/IMU", "ODOM valid",
-                                          "central FW", "state", "steering", "drive", "limits", "CAN drops"})
+                                          "central FW", "state", "steering", "limits", "CAN drops"})
+
+    def test_old_drive_error_only_passes_while_off(self):
+        for wheel in self.snap["wheels"]:
+            wheel["fault_code"] = 1
+        self.assertNotIn("drive", self.failures())
+        self.snap["wheels"][0]["unit_state"] = 37  # output bit
+        self.assertIn("drive", self.failures())
+        self.snap["wheels"][0]["unit_state"] = 36
+        self.snap["central"]["op_state"] = 2
+        self.assertIn("drive", self.failures())
 
     def results(self, window=None):
         report = evaluate(self.snap, "monitor", expected=23, inspection=window)

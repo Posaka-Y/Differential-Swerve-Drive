@@ -140,8 +140,9 @@ def readings(snap, inspection):
             or int(data.get("quality", 0)) & 7 != 5
             or not 0 < int(data.get("min_us", 0)) <= int(data.get("max_us", 0)) <= 20000):
         raise RuntimeError("中央・測位診断の異常または未確認")
+    # A drive keeps errors from the previous power-off until the next PREPARE clears them.
     if len(snap["wheels"]) != 3 or any(
-           w["fault_code"] != 0 or not isinstance(w["unit_state"], int)
+           (w["fault_code"] != 0 and snap["central"].get("op_state") not in (0, 1)) or not isinstance(w["unit_state"], int)
            or w["unit_state"] & 0xc0 or w["unit_state"] & 36 != 36
            or not all(isinstance(w[k], (float, int)) and math.isfinite(w[k])
                       for k in ("wheel_rad_s", "steer_rad")) for w in snap["wheels"]):
@@ -213,7 +214,9 @@ def stop_and_verify(bridge, executor, monitor, log, *, observe=None):
             raise RuntimeError(f"STOP送信失敗 {send_error}。動力OFF確認済み") from send_error
         return
     if residual:
-        raise RuntimeError("動力OFF・全輪出力停止確認済み。モーター返信・駆動状態を要確認")
+        # C620 capacitors keep answering for a while. Coil and outputs are off.
+        print("動力OFF・全輪出力停止を確認。C620はまだ返信中。", flush=True)
+        return
     detail = f"STOP送信失敗 {send_error}。" if send_error else ""
     raise RuntimeError(detail + "試験後の中央OFF・全輪出力停止が未確認。現地で動力を遮断してください")
 

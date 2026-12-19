@@ -46,6 +46,7 @@ class UsbReversal:
 
     def __init__(self):
         self.vx = 0.0
+        self.powered = False  # central READY or later; older drive errors are history
         self.yaw_used = False
         self.samples = []
         self.peak = [0.0] * 3
@@ -54,7 +55,7 @@ class UsbReversal:
 
     def observe(self, us, values):
         angles, rpm = values[:3], values[3:6]
-        if (not all(map(math.isfinite, values[:6])) or any(values[15:18])
+        if (not all(map(math.isfinite, values[:6])) or (self.powered and any(values[15:18]))
                 or any(s & 0xc0 or s & 36 != 36 for s in values[12:15])):
             raise RuntimeError("USB駆動異常")
         if self.samples:
@@ -222,6 +223,8 @@ def run(args, bridge, monitor, executor, log, out, pad, inspection, trial):
                     raise
                 result["stop_error"] = str(exc)
         if kind == link.STATE_FAST:
+            if isinstance(trial, UsbReversal):
+                trial.powered = values[6] >= 2
             speed = math.hypot(*values[3:5])
             result["max_speed"] = max(speed, result["max_speed"])
             if (
