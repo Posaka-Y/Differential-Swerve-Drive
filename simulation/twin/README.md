@@ -21,12 +21,12 @@
 | `current` | N,3,2 | モーターごとの符号付き電流 raw。未収録ならNaN |
 | `wheel_cmd_rad_s`, `steer_cmd_rad` | N,3 | 輪ごとの指令。未収録ならNaN |
 | `odom_t`, `odom_pose`, `odom_twist` | M / M,3 | 測定輪の推定（x, y, yaw）と車体速度 |
-| `imu_t`, `gyro_z`, `accel` | K / K,2 | 角速度 rad/s、加速度 m/s² |
-| `scan_t`, `scan` | S / S,1081 | 走査の開始時刻、距離 m。無効はNaN |
+| `imu_t`, `gyro_z`, `accel` | K / K,2 | 角速度 rad/s、加速度 m/s²。座標系は `run.json` の `gyro_frame`（`imu_link` は実機の /imu/data_raw のままで、Zが車体と逆） |
+| `scan_t`, `scan` | S / S,1081 | 先頭の点（−135°）の時刻、距離 m。点の間隔は17.361 µs。無効はNaN |
 | `cmd_t`, `cmd_twist`, `phase` | C / C,3 / C | 車体速度の指令、試験の段階 |
 | `cross_t`, `cross` | X / X,4 | 十字テープ（mm、度）。未検出はNaN |
 
-`run.json` は元bagのSHA-256、版（boot、tag、定数hash）、`source`（real / sim）、幾何、欠落区間、`unavailable`（未収録の信号）を持つ。全走行で電流が0のままなら未収録とみなす。
+`run.json` は元bagのSHA-256、版（boot、tag、定数hash）、`source`（real / sim）、幾何、`gyro_frame`、欠落区間、`unavailable`（未収録の信号）を持つ。全走行で電流が0のままなら未収録とみなす。
 
 ## `params.json`
 
