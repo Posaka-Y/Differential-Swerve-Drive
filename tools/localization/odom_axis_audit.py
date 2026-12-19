@@ -221,6 +221,12 @@ def main():
                                 for m in ("nominal", "gate")])
     for letter in ("a", "c"):
         print(letter, "gate mm/m", 1000*fit([r for r in runs if r.name[0] == letter], "gate"))
+    # Countercheck: only post-change hardware. Same leave-one-run-out fits.
+    post = [r for r in runs if r.name.startswith("c")]
+    for model in ("nominal", "gate"):
+        rows = np.array(score(post, model))
+        print("post only", model, "lateral / end / intermediate",
+              stats(rows[:, 1]), stats(rows[:, 3]), stats(rows[:, ::2]))
     for model in ("nominal", *runs[0].design):
         print(model, "moving midpoint", stats(np.vstack(score(runs, model, moving=True))))
         rows = score(runs, model)
