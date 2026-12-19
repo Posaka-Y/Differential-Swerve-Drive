@@ -16,7 +16,7 @@
 
 [中央r9](../../firmware/releases/central-v3-can-relay-20261219-r9/manifest.json) `83d0083c`、46,164 B、BIN SHA-256先頭 `cbf54f5026fb`。ソース `2253760`、ARM GCC 13.2.1で再生成一致。駆動 `3742ebea` と測位r3 `2106c41a` を要求する。中央r8は過去の送信破棄で運転を禁止し、測位r4は連続失敗の模擬で破棄106件を防げなかった。**両版は書込み対象外**。既存BINは比較用に保存。測位の新規リリースなし。
 
-- 次は中央r7・測位r3のまま、既存の無励磁監視APIに対し `python3 -m tools.dsd.record_power .local/firmware/tests/power.jsonl --api-port 18780` を別端末で実行する。出力は毎回新しいファイルを指定。記録側はGETのみ。Enterで「切断」「接続」を交互に記録し、文字入力で任意の印、qで終了する。
+- 次は中央r7・測位r3のまま、ブリッジと監視APIだけを起動したまま `python3 -m tools.dsd.record_power .local/firmware/tests/power.jsonl --api-port 8780` を別端末で実行する。起動は `ros2 run dsd_ros2 dsd_central_bridge --ros-args -p transport:=serial -p port:=/dev/dsd-central` と `ros2 run dsd_ros2 dsd_monitor_api`。`ob_demo.sh check` の監視APIは使わない。最初のFAILで終了し、異常の瞬間に記録が切れる。出力は毎回新しいファイルを指定。記録側はGETのみ。Enterで「切断」「接続」を交互に記録し、文字入力で任意の印、qで終了する。
 - 測位診断は約250 ms周期。各増分をAPIで観測した時刻で、最寄りの印の前後各1秒と印なしに分ける。比較不能は `?`。中央時刻・各boot・LED鮮度・初回異常を照合し、CAN波形・ロジック電源の実測と突き合わせる。24 V操作との因果は未確定。
 - 中央候補の配備と再起動は未実施。配備後の照合用 `check --candidate-r9 --verify-turn-handoff` は無励磁点検専用。通常の点検・運転対象と台帳は上表のまま。[判定と原点変更](../communication/CENTRAL_HOST_BOUNDARY_V3.md)
 

@@ -20,7 +20,7 @@ uint64_t now=100000;
 uint32_t seq,requests,permissions,commits,nonzero;
 bool coil,estop,stuck,zero,reverse_yaw;
 bool send_counters=true, omit_yaw=false;
-uint16_t odom_drops=0;
+uint16_t odom_drops=0, flags=0;
 bool pipe_mode;
 uint8_t signs;
 std::vector<uint8_t> bytes;
@@ -127,7 +127,9 @@ void step() {
         app->can1_rx(now,0x303,imu,8);
         app->can1_rx(now,0x302,w,8);
     }
-    op=app->tick(now).op;
+    const auto &r=app->tick(now);
+    op=r.op;
+    flags=r.state.degraded_flags;
 }
 bool select(uint8_t kind,uint8_t invert=0) {
     report={};
@@ -279,6 +281,7 @@ int main(int argc,char **argv) {
             now+=2000;
             hold(230,false);
             assert(op.state==OperationState::Fault && !coil);
+            assert(flags&ESTIMATOR_FATAL); // a fault during PREPARE never self-recovers
             continue;
         }
         motor_check();
@@ -290,6 +293,7 @@ int main(int argc,char **argv) {
             assert(!coil && op.state==OperationState::Fault);
             hold(230,false);
             assert(!coil && op.state==OperationState::Fault);
+            assert(flags&ESTIMATOR_FATAL); // nor one during Stopping, even with the coil now off
             continue;
         }
         unsigned count=nonzero;
@@ -321,6 +325,7 @@ int main(int argc,char **argv) {
             assert(!coil && op.state==OperationState::Fault);
             hold(230,false);
             assert(!coil && op.state==OperationState::Fault && report.phase==Aborted);
+            assert(flags&ESTIMATOR_FATAL); // nor one while driving
         }
     }
     puts("zero-output motor check, tangent alignment, signed pulse, single start, release and estop OK");

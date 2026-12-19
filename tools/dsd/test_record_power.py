@@ -25,6 +25,9 @@ class Recording(unittest.TestCase):
             self.assertEqual(totals["1 切断前"][key], 2)
             self.assertEqual(totals["2 接続後"][key], 3)
             self.assertEqual(totals["印なし"][key], 2)
+        steps = recorder.increments(rows)
+        self.assertEqual([t for t, _ in steps], [i/10 for i in range(5, 61, 5)])
+        self.assertTrue(all(v == 1 for _, change in steps for v in change.values()))
         rows[42]["odom_boot"] += 1
         self.assertIsNone(recorder.summarize(rows)["2 接続前"]["odom_tx_drops"])
 

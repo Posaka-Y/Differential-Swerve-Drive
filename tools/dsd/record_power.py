@@ -51,6 +51,17 @@ def summarize(rows):
     return totals
 
 
+def increments(rows):
+    """Every counter step with its time, so a late or forgotten mark loses nothing."""
+    steps = []
+    for a, b in zip(rows, rows[1:]):
+        change = {k: int(b[k])-int(a[k]) for k in COUNTERS
+                  if valid(a, k) and valid(b, k) and int(b[k]) != int(a[k])}
+        if change:
+            steps.append((b["t"], change))
+    return steps
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -86,6 +97,8 @@ def main():
     print(*COUNTERS)
     for label, values in summarize(rows).items():
         print(label, *(values[k] if values.get(k) is not None else "?" for k in COUNTERS))
+    for t, change in increments(rows):
+        print(f"{t:.3f} s 増分", *(f"{k}={v:+d}" for k, v in change.items()))
 
 
 if __name__ == "__main__":
