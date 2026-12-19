@@ -23,6 +23,7 @@ MAX_AGE_MS = {
     "central": 100,
     "drive": 100,
     "upper": 100,
+    "upper_dm": 150,
     "power": 1000,
     "localization": 250,
     "targets": 250,
@@ -183,12 +184,21 @@ class MonitorApiNode(Node):
             cm.tracked_array_ros_type(), "/perception/targets", self._targets, qos.QOS_EVENT
         )
         self.create_subscription(DiagnosticArray, "/diagnostics", self._diagnostics, qos.QOS_EVENT)
+        self.create_subscription(String, "/upper/ob_status", self._upper_dm, qos.QOS_STATE)
         self.server = make_server(self.store, host, port)
         self._thread = threading.Thread(target=self.server.serve_forever, args=(0.05,), daemon=True)
         self._thread.start()
 
     def _sample(self, name, data):
         self.store.update(name, data, data["stamp_ns"])
+
+    def _upper_dm(self, msg):
+        try:
+            sample=json.loads(msg.data)
+            if isinstance(sample,dict) and type(sample.get("stamp_ns")) is int:
+                self._sample("upper_dm",sample)
+        except (ValueError, TypeError):
+            return
 
     def _odom(self, msg):
         pose, twist = msg.pose.pose, msg.twist.twist

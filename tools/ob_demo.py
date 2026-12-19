@@ -1,0 +1,255 @@
+"""OB manual demo. Start in inspection mode unless the operator explicitly selects manual."""
+
+import argparse
+import json
+import secrets
+import sys
+import tempfile
+import time
+from contextlib import ExitStack
+from pathlib import Path
+
+from tools.dsd.report import evaluate, render
+from tools.dsd.source import acquire
+from tools.firmware_v3.images import CENTRAL, DRIVE, ODOM, read_image
+from tools.linux.v3_preflight import find_dualsense
+from tools.upper_dm.transport import paths
+
+PHASES = {
+    "z_min": "Z下限",
+    "z_max": "Z上限",
+    "park_z": "Z上限から25 mm下で保持",
+    "r_min": "R収納",
+    "r_max": "R伸展",
+}
+STATES = {0: "動力OFF", 1: "起動中", 2: "待機", 3: "走行", 4: "停止中", 5: "異常"}
+UPPER = {
+    "off": "停止",
+    "settling": "給電待ち",
+    "enabling": "準備中",
+    "idle": "原点未確定",
+    "hold": "保持",
+    "manual": "手動",
+    "fault": "異常",
+}
+# Isolate commands and state from other ROS sessions, including a bag or a simulator.
+TOPICS = (
+    "cmd/mode_req",
+    "cmd/upper_goal",
+    "cmd/teleop_input",
+    "odom",
+    "central/state",
+    "diagnostics",
+    "state/upper",
+    "state/drive",
+    "state/power",
+    "joint_states",
+    "upper/ob_status",
+    "upper/drive_ok",
+)
+
+
+def summary(snapshot):
+    upper = snapshot.get("upper_dm", {})
+    op = snapshot.get("central", {}).get("op_state")
+    phase = PHASES.get(upper.get("phase"), UPPER.get(upper.get("state"), "応答待ち"))
+    if upper.get("guard"):
+        phase += "（干渉防止中）"
+    return f"足回り {STATES.get(op, '応答待ち')}　上半身 {phase}　{upper.get('error', '')}".rstrip()
+
+
+def controller_ready():
+    from evdev import ecodes as e
+
+    dev = find_dualsense()
+    if dev is None:
+        raise RuntimeError("DualSenseが見つかりません")
+    try:
+        keys = dev.capabilities(absinfo=False)[e.EV_KEY]
+        if e.BTN_NORTH not in keys:
+            raise RuntimeError("DualSenseの△入力がありません")
+        if dev.active_keys():
+            raise RuntimeError("全ボタンを離して開始してください")
+        for axis in (e.ABS_X, e.ABS_Y, e.ABS_RX, e.ABS_RY, e.ABS_HAT0X, e.ABS_HAT0Y):
+            a = dev.absinfo(axis)
+            if a is None or a.max <= a.min or abs(1 - 2 * (a.value - a.min) / (a.max - a.min)) > 0.1:
+                raise RuntimeError("スティックと十字キーを中立に戻してください")
+    finally:
+        dev.close()
+
+
+def inspect(snapshot, central_tag, expected):
+    report = evaluate(snapshot, "monitor", "/dev/dsd-central", central_tag)
+    values = next(
+        (d["values"] for d in snapshot["diagnostics"].get("status", []) if d["name"] == "Central"), {}
+    )
+    dm = snapshot["upper_dm"]
+    tags = [values.get(f"{name}_tag") for name in ("drive1", "drive2", "drive3", "odom")]
+    extra = [
+        ("OB peers", tags == expected, " ".join(str(x) for x in tags)),
+        (
+            "J301",
+            bool(
+                dm.get("idle_verified")
+                and dm.get("fresh")
+                and dm.get("uid_ok")
+                and dm.get("latency_ms", 999) < 60
+            ),
+            f"tag={dm.get('tag')} limits={dm.get('limits')} readback={dm.get('latency_ms')} ms",
+        ),
+    ]
+    for name, ok, detail in extra:
+        report["checks"].append({"check": name, "result": "PASS" if ok else "FAIL", "detail": detail})
+    return report
+
+
+def operate(args):
+    import rclpy
+    from dsd_ros2.central_bridge_node import CentralBridge
+    from dsd_ros2.monitor_api_node import MonitorApiNode
+    from dsd_ros2.teleop_node import Teleop
+    from dsd_ros2.upper_dm_node import UpperDm
+    from rclpy.executors import SingleThreadedExecutor
+    from rclpy.parameter import Parameter
+
+    manual = args.mode == "manual"
+    sdk, record = paths(args.robot_root)
+    target = read_image(CENTRAL).tag
+    expected = [f"{read_image(DRIVE).tag:08x}"] * 3 + [f"{read_image(ODOM).tag:08x}"]
+    folder = args.robot_root / ".local/firmware/tests"
+    folder.mkdir(exist_ok=True, parents=True)
+    out = Path(tempfile.mkdtemp(dir=folder, prefix="ob-" + args.mode + "-"))
+    print(f"記録 {out}", flush=True)
+    prefix = "/ob_" + secrets.token_hex(6)
+    remaps = ["--ros-args"]
+    for key in TOPICS:
+        remaps += ["-r", f"/{key}:={prefix}/{key}"]
+
+    def options(**params):
+        return {
+            "cli_args": remaps,
+            "use_global_arguments": False,
+            "parameter_overrides": [Parameter(k, value=v) for k, v in params.items()],
+        }
+
+    controller_ready()
+    rclpy.init(args=[])
+    with ExitStack() as stack:
+        stack.callback(rclpy.try_shutdown)
+        executor = SingleThreadedExecutor()
+
+        def add(node):
+            stack.callback(node.destroy_node)
+            executor.add_node(node)
+            return node
+
+        monitor = add(MonitorApiNode(**options(host="127.0.0.1", port=args.api_port)))
+        add(UpperDm(**options(sdk_path=str(sdk), uid_dir=str(record), observe_only=not manual)))
+        bridge = add(
+            CentralBridge(
+                **options(
+                    transport="serial",
+                    port="/dev/dsd-central",
+                    forward_upper_goal=False,
+                    ob_mode="manual" if manual else "inspect",
+                )
+            )
+        )
+        stack.callback(executor.shutdown)
+        log = stack.enter_context((out / "samples.jsonl").open("x", buffering=1))
+        port = monitor.server.server_port
+        print(f"監視API 127.0.0.1:{port}　動力OFF点検中", flush=True)
+        start = time.monotonic()
+        next_log = start
+        ready = False
+        last_msg = None
+        checks = []
+        try:
+            while rclpy.ok():
+                executor.spin_once(timeout_sec=0.005)
+                now = time.monotonic()
+                if now < next_log:
+                    continue
+                next_log = now + 0.1
+                # Inspection is always via the monitor. Never fall back to a second USB owner.
+                _, snapshot = acquire(port, None)
+                print(json.dumps(snapshot, allow_nan=False, separators=(",", ":")), file=log)
+                line = summary(snapshot)
+                if line != last_msg:
+                    print(line, flush=True)
+                    last_msg = line
+                if not ready:
+                    if bridge.valid and bridge.build_id != target:
+                        raise RuntimeError("中央の版が一致しません")
+                    if snapshot["central"].get("op_state", 0) != 0:
+                        raise RuntimeError("中央が動力OFFではありません")
+                    if now - start >= 2.5:
+                        report = inspect(snapshot, target, expected)
+                        checks.append(report)
+                    if now - start < args.seconds:
+                        continue
+                    if not checks:
+                        raise RuntimeError("監視標本不足")
+                    # Never turn an earlier failure into PASS by waiting for a lucky sample.
+                    failed = {
+                        item["check"]: item
+                        for report in checks
+                        for item in report["checks"]
+                        if item["result"] == "FAIL"
+                    }
+                    report = checks[-1]
+                    report["checks"] = [failed.get(i["check"], i) for i in report["checks"]]
+                    (out / "preflight.json").write_text(
+                        json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+                    )
+                    print(render(report, "preflight"), flush=True)
+                    if failed:
+                        return 1
+                    if not manual:
+                        print("点検完了。動力・軸の操作なし。")
+                        return 0
+                    controller_ready()
+                    add(
+                        Teleop(
+                            **options(
+                                manual=True, require_upper_drive_ok=True, allow_wait_for_device=False
+                            )
+                        )
+                    )
+                    ready = True
+                    print(
+                        "中立でOptions。R1で走行。停止後L1＋△で原点出し。L1でZ・R、□で開閉。○で停止。",
+                        flush=True,
+                    )
+                elif not snapshot["central"]["fresh"] or not snapshot["upper_dm"]["fresh"]:
+                    raise RuntimeError("中央または上半身の監視が途絶しました")
+                elif snapshot["central"]["op_state"] == 5 or snapshot["upper_dm"].get("state") == "fault":
+                    raise RuntimeError("異常停止。原因の確認が必要です")
+        finally:
+            if manual and ready:
+                bridge.send_mode(4)  # STOP on teardown, never send ARM from this supervisor
+        return 1
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=["check", "manual"], nargs="?", default="check")
+    parser.add_argument(
+        "--robot-root", type=Path, default=Path.home() / "Desktop/Differential-Swerve-Drive"
+    )
+    parser.add_argument("--api-port", type=int, default=18780)
+    parser.add_argument("--seconds", type=float, default=8.0)
+    args = parser.parse_args(argv)
+    if not 4 <= args.seconds <= 180:
+        parser.error("--seconds must be in 4..180")
+    try:
+        return operate(args)
+    except KeyboardInterrupt:
+        return 130
+    except (OSError, ValueError, RuntimeError, TimeoutError) as exc:
+        print(f"停止　{exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -253,6 +253,7 @@ class WrapperTest(unittest.TestCase):
             "/odom": odom,
             "/central/state": UInt64MultiArray(data=[40, 2, 3, 5, now, 6]),
             "/diagnostics": diag,
+            "/upper/ob_status": String(data=json.dumps({"stamp_ns": now, "tag": "6e8ee084"})),
             "/state/drive": cm.encode_drive_state(
                 cm.DriveStateData(now, 40, [0.1] * 3, [2.0] * 3, [0.3] * 3, *([[0] * 3] * 4))
             ),

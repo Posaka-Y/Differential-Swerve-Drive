@@ -52,7 +52,15 @@ def evaluate(snapshot, source, port=None, expected=None):
             tec=w.get("can_tec") or None, rec=w.get("can_rec") or None)
     row("odom", raw_age, flags=number("quality") if not sil else None)
     guard = number("upper_guard_state") if fresh(upper) else None
+    dm = snapshot.get("upper_dm", {})
+    dm_seen = dm.get("age_ms") is not None
+    dm_ok = (fresh(dm,150) and dm.get("uid_ok") is True and dm.get("tag") == "6e8ee084"
+             and dm.get("state") == "off" and dm.get("idle_verified") is True
+             and fresh(upper) and dm.get("limits") == upper.get("limit_flags"))
+    if dm_seen:
+        guard = 0 if dm_ok else None
     row("upper", upper["age_ms"], limits=upper.get("limit_flags"),
+        fw=dm.get("tag") if dm_ok else None,
         state=guard & 127 if guard is not None else None,
         flags=guard & 128 if guard is not None else None)
     row("bridge", diag["age_ms"], flags=number("drops"), sync_us=residual,
@@ -75,7 +83,8 @@ def evaluate(snapshot, source, port=None, expected=None):
             matched &= good
             rows[i+1].update(boot=boot if good else None, fw=tag if good else None)
         check("node IDs", matched, f"drive 1..3 + odometry, matched mask={mask:#x}, age={age} ms")
-        check("upper ID", None, "verify upper separately on DM-USB2FDCAN")
+        check("upper ID", dm_ok if dm_seen else None,
+              "J301 tag, UID, idle and limit readback" if dm_seen else "verify upper separately on DM-USB2FDCAN")
     check("central FW", build == expected if build and expected else None,
           f"actual={build or '-'} expected={expected or '-'}")
     check("constants", match is True, f"central vs {CONSTANTS_HASH:#x}")

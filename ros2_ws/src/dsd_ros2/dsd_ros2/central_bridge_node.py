@@ -35,6 +35,9 @@ class CentralBridge(Node):
         self.clock_degraded = False
         self.seq = self.req = self.sample = self.epoch = self.boot = 0
         self.valid = False
+        self.ob_mode = self.declare_parameter("ob_mode", "off").value
+        if self.ob_mode not in ("off", "inspect", "manual"):
+            raise ValueError("invalid OB bridge mode")
         self.declare_parameter("led_christmas", False)
         self.led_seq = self.led_next_us = 0
         self.led_sent = False
@@ -56,12 +59,14 @@ class CentralBridge(Node):
                 self.get_clock().now().to_msg(), include_camera=publish_camera_tf
             )
         )
-        self.create_subscription(ByteMultiArray, "/cmd/trajectory_chunk", self.chunk, qos.QOS_CMD_STREAM)
-        self.create_subscription(ByteMultiArray, "/cmd/teleop_input", self.teleop, qos.QOS_CMD_STREAM)
-        self.create_subscription(TwistStamped, "/cmd/teleop_twist", self.twist, qos.QOS_CMD_STREAM)
-        self.create_subscription(UInt8MultiArray, "/cmd/mode_req", self.mode, qos.QOS_EVENT)
+        if self.ob_mode == "off":
+            self.create_subscription(ByteMultiArray, "/cmd/trajectory_chunk", self.chunk, qos.QOS_CMD_STREAM)
+            self.create_subscription(TwistStamped, "/cmd/teleop_twist", self.twist, qos.QOS_CMD_STREAM)
+        if self.ob_mode != "inspect":
+            self.create_subscription(ByteMultiArray, "/cmd/teleop_input", self.teleop, qos.QOS_CMD_STREAM)
+            self.create_subscription(UInt8MultiArray, "/cmd/mode_req", self.mode, qos.QOS_EVENT)
         # False when the upper body runs on its own USB-CAN link (upper_dm node).
-        self.forward_upper = self.declare_parameter("forward_upper_goal", True).value
+        self.forward_upper = self.declare_parameter("forward_upper_goal", True).value and self.ob_mode=="off"
         if self.forward_upper:
             self.create_subscription(Float32MultiArray, "/cmd/upper_goal", self.goal, qos.QOS_CMD_STREAM)
 
@@ -109,6 +114,12 @@ class CentralBridge(Node):
             super().destroy_node()
 
     def send(self, kind, data):
+        if self.ob_mode == "inspect" and kind not in (link.HELLO, link.TIME_SYNC):
+            return
+        if self.ob_mode == "manual" and kind == link.MODE_REQ and data[0] not in (
+            link.ARM, link.RUN_TELEOP, link.STOP
+        ):
+            return
         if (
             self.valid
             or kind in (link.HELLO, link.TIME_SYNC)

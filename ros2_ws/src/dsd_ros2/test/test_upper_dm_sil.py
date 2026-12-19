@@ -23,7 +23,7 @@ from tools.upper_dm.test_controller import FakeUpper  # noqa: E402
 class UpperDmSil(base.ObDemoSil):
     def setUp(self):
         self.fake = FakeUpper()
-        self.enterContext(patch.object(upper_dm_node, "Direct", lambda sdk: _Bus()))
+        self.enterContext(patch.object(upper_dm_node, "J301", lambda *args, **kwargs: _Bus()))
         self.enterContext(patch.object(upper_dm_node, "load_uid", lambda d: bytes(range(1, 13))))
         self.enterContext(patch.object(upper_dm_node, "UpperClient", lambda bus, uid: self.fake))
         orig_bridge, orig_teleop = CentralBridge.__init__, teleop.Teleop.__init__
@@ -39,7 +39,7 @@ class UpperDmSil(base.ObDemoSil):
         self.enterContext(patch.object(teleop.Teleop, "__init__", teleop_init))
         super().setUp()
         self.enterContext(patch.object(upper_dm_node.time, "monotonic", lambda: self.clock.ns / 1e9))
-        self.upper_node = upper_dm_node.UpperDm()
+        self.upper_node = upper_dm_node.UpperDm(parameter_overrides=[Parameter("require_drive_feedback", value=False)])
         self.upper_node.timer.cancel()
         self.upper_node.get_clock = lambda: self.clock
         self.addCleanup(self.upper_node.destroy_node)
@@ -83,7 +83,7 @@ class UpperDmSil(base.ObDemoSil):
         self.step(3.5)  # 4 s supply settle, then enable while stopped in Ready
         self.assertEqual(self.upper_node.ctl.st.state, "idle")
 
-        # L1 + triangle held: homing (12/17 order), aborted if released.
+        # L1 + triangle held: homing (12/16 order), aborted if released.
         self.press(E.BTN_TL)
         self.step(0.1)
         self.press(E.BTN_TL, E.BTN_NORTH)
@@ -93,11 +93,11 @@ class UpperDmSil(base.ObDemoSil):
                 break
         self.assertTrue(self.upper[-1].homed)
 
-        # Release triangle, keep L1: right stick extends R (Z is parked high).
+        # Release triangle, keep L1: right stick retracts R (Z is parked high).
         r0 = self.upper[-1].r_m
-        self.press(E.BTN_TL, ABS_RY=0)
+        self.press(E.BTN_TL, ABS_RY=255)
         self.step(0.6)
-        self.assertGreater(self.upper[-1].r_m, r0 + 0.01)
+        self.assertLess(self.upper[-1].r_m, r0 - 0.01)
         self.assertFalse(self.upper_node.ctl.st.drive_ok)
 
         # L1 released, R1 + stick at once: no drive until neutral and the upper reports drive_ok.

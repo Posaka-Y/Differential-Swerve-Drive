@@ -2,7 +2,7 @@
 
 from contextlib import suppress
 import math
-from time import monotonic
+from time import monotonic, time_ns
 
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
@@ -17,13 +17,13 @@ from tools.linux.v3_preflight import find_dualsense
 from . import frames, octets, qos, run
 
 
-HOME_HOLD_SAMPLES = 50  # L1 + triangle held for 1 s (20 ms samples) requests homing
+HOME_HOLD_NS = 1_000_000_000
 
 
 class TeleopMapper:
     def __init__(self, *, require_arm=False):
         self.require_arm = require_arm
-        self.home_held = 0
+        self.home_since = self.home_last = None
         self.seq = 0
         self.arm_ready = False
         self.toggle = True
@@ -46,28 +46,36 @@ class TeleopMapper:
         other_buttons=False,
         home=False,
         drive_ok=True,
+        now_ns=None,
     ):
         """Axes after deadband, before R1. Feedback is firmware Z/R/theta and grip."""
         self.seq += 1
         r_cmd = axes[1] if r_axis is None else r_axis
         neutral = not any(axes) and (r_axis is None or r_axis == 0.0)
-        released = neutral and not (options or circle or l1 or r1 or toggle or other_buttons)
+        released = neutral and not (options or circle or l1 or r1 or toggle or home or other_buttons)
         action = goal = None
         if circle or not connected:
             action = link.STOP
             self.require_arm = True
-        elif options and self.arm_ready and neutral and not (l1 or r1 or toggle or other_buttons):
+        elif options and self.arm_ready and neutral and not (l1 or r1 or home or toggle or other_buttons):
             action = link.ARM
             self.require_arm = False
         if l1 and not self.l1 and not self.require_arm:
             self.upper = stationary and feedback is not None
             self.grip = 0
-        if not l1 or not stationary or feedback is None or action == link.STOP:
+        if not l1 or r1 or not stationary or feedback is None or action == link.STOP:
             self.upper = False
-        self.home_held = self.home_held + 1 if self.upper and home else 0
+        # Do not count callbacks that have queued up, or let an interrupted hold resume.
+        if self.upper and home and neutral and not toggle:
+            now_ns = time_ns() if now_ns is None else now_ns
+            if self.home_last is None or not 0 <= now_ns-self.home_last < 60_000_000:
+                self.home_since = now_ns
+            self.home_last = now_ns
+        else:
+            self.home_since = self.home_last = None
         if self.upper:
             z, r, theta, grip = feedback
-            if self.home_held >= HOME_HOLD_SAMPLES:
+            if self.home_since is not None and now_ns-self.home_since >= HOME_HOLD_NS:
                 # Held L1 + triangle: homing request, renewed every sample while held.
                 goal = [z, r, theta, 0.0, 1.0]
             elif not home:
@@ -111,7 +119,7 @@ class Teleop(Node):
         self.create_subscription(Odometry, "/odom", self.odom, qos.QOS_STATE)
         self.create_subscription(JointState, "/joint_states", self.joints, qos.QOS_STATE)
         self.create_subscription(UInt64MultiArray, "/central/state", self.state, qos.QOS_STATE)
-        self.create_subscription(Bool, "/upper/drive_ok", self.upper_ok, qos.QOS_STATE)
+        self.create_subscription(Bool, "/upper/drive_ok", self.upper_ok, qos.QOS_CMD_STREAM)
         self.probe()
         if self.device is None:
             self.publish_sample(self.mapper.update(connected=False))
@@ -144,8 +152,10 @@ class Teleop(Node):
         elif msg.data[2] in (4, 5):
             self.requested = False
 
-    def upper_ok(self, msg):
-        self.upper_ok_at = self.get_clock().now().nanoseconds if msg.data else 0
+    def upper_ok(self, msg, info):
+        age = time_ns() - info["source_timestamp"]
+        self.upper_ok_at = (self.get_clock().now().nanoseconds-age
+                            if msg.data and 0 <= age < 150_000_000 else 0)
 
     def odom(self, msg):
         v = msg.twist.twist
@@ -218,6 +228,7 @@ class Teleop(Node):
         # Linux reports the DualSense D-pad as two hat axes, outside active_keys().
         dpad = any(hat_active(code) for code in (e.ABS_HAT0X, e.ABS_HAT0Y))
         return self.mapper.update(
+            now_ns=now,
             other_buttons=dpad or bool(keys - {e.BTN_START}),
             options=e.BTN_START in keys,
             circle=circle or e.BTN_EAST in keys,
@@ -225,7 +236,8 @@ class Teleop(Node):
             l1=e.BTN_TL in keys,
             toggle=e.BTN_WEST in keys,
             home=e.BTN_NORTH in keys,
-            drive_ok=not self.require_upper or 0 <= now - self.upper_ok_at < SAFETY_LIMITS["teleop_timeout_ms"] * 10**6,
+            drive_ok=not self.require_upper or (bool(self.upper_ok_at) and
+                        0 <= now - self.upper_ok_at < SAFETY_LIMITS["teleop_timeout_ms"] * 10**6),
             stationary=self.manual and fresh,
             feedback=self.feedback,
             axes=(axis(e.ABS_Y), axis(e.ABS_X), axis(e.ABS_RX)),

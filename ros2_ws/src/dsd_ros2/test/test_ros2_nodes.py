@@ -50,7 +50,9 @@ class TeleopTest(unittest.TestCase):
         self.assertEqual(v, [0.0] * 3)
         self.assertIsNone(goal)
         self.update()
-        upper = dict(l1=True, stationary=True, feedback=feedback, **moving)
+        self.assertIsNone(self.update(l1=True, stationary=True, feedback=feedback, **moving)[3])
+        self.update()
+        upper = dict(l1=True, stationary=True, feedback=feedback, axes=moving["axes"])
         self.assertEqual(self.update(**upper, toggle=True)[3], [101.0, 15.0, -180.0, 2.0, 0.0])
         self.assertEqual(self.update(**upper, toggle=True)[3][-2], 2.0)
         self.update(**upper)
@@ -67,6 +69,15 @@ class TeleopTest(unittest.TestCase):
         self.assertEqual(v, [0.0] * 3)
         self.assertIsNone(goal)
         self.assertIsNone(self.update(options=True)[0])
+
+    def test_homing_needs_a_continuous_neutral_second(self):
+        args=dict(l1=True,home=True,stationary=True,feedback=(100.,15.,0.,1))
+        for k in range(50):
+            self.assertIsNone(self.update(**args,now_ns=k*20_000_000)[3])
+        self.assertEqual(self.update(**args,now_ns=1_000_000_000)[3][-1],1.0)
+        self.assertIsNone(self.update(**args,now_ns=1_090_000_000)[3])
+        self.assertIsNone(self.update(**args,now_ns=1_110_000_000,axes=(1.,0.,0.))[3])
+        self.assertIsNone(self.update(**args,now_ns=1_130_000_000,r1=True)[3])
 
 
 class AdapterTest(unittest.TestCase):
