@@ -13,7 +13,7 @@ RUN = "cross-cycle-20261220-061605-c79d4f9d"
 HORIZONS = (1, 5, 20, 100)
 
 
-def commands(folder, expected_count=7060):
+def commands(folder, expected_count=7060, *, wide=False):
     decoder = Decoder()
     refs = {}
     for _, data in reads(next((folder / "bag").glob("*.mcap"))):
@@ -24,7 +24,7 @@ def commands(folder, expected_count=7060):
                 b, h = (56, 48) if kind == 0x91 else (32, 32)
                 if d[b - 3] and d[b - 2]:
                     seq = struct.unpack_from("<I", d, 16)[0]
-                    if seq > 65535 or seq in refs:
+                    if (not wide and seq > 65535) or seq in refs:
                         raise ValueError("ambiguous sequence")
                     refs[seq] = [
                         struct.unpack_from("<5i", d, b + i * h) for i in range(3)
@@ -39,11 +39,11 @@ def commands(folder, expected_count=7060):
     return refs
 
 
-def plateaus(a, refs, i, rpm=30, min_samples=2000):
+def plateaus(a, refs, i, rpm=30, min_samples=2000, *, signs=None):
     # Only first samples carry exact sequence information. Find both end anchors.
     heads = a[a[:, 2] == 0]
     target = np.array([refs[n][i] for n in heads[:, 1]])
-    for sign in (-1, 1) if i == 0 else (1, -1):
+    for sign in signs or ((-1, 1) if i == 0 else (1, -1)):
         # One acceleration LSB changes speed by 0.000005 rpm over 5 ms.
         # The complete command must still be identical throughout the plateau.
         idx = np.flatnonzero(

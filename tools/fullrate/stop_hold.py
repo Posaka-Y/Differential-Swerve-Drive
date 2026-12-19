@@ -36,7 +36,7 @@ def late_runs(b):
         yield h
 
 
-def holds(a, refs, i):
+def holds(a, refs, i, *, include_short_tail=False):
     heads = a[a[:, 2] == 0]
     mask = np.array([not any(refs[k][i][1:]) for k in heads[:, 1]])
     idx = np.flatnonzero(mask & (np.cumsum(~mask) > 0))
@@ -45,13 +45,48 @@ def holds(a, refs, i):
         if len(group) < 2 or group[0] == 0:
             continue
         lo, hi = heads[group[[0, -1]], 0]
-        if hi - lo < 800:
+        if hi - lo < 800 and not (include_short_tail and group[-1] == len(heads) - 1):
             continue
         first, last = heads[group[[0, -1]], 1]
         if any(refs[n][i] != refs[first][i] for n in range(first, last + 1)):
             raise ValueError("command within hold changed")
         count += 1
         yield count, a[(a[:, 0] >= lo) & (a[:, 0] < hi)]
+
+
+def event_details(b, tr):
+    s = (b[:, 7] + b[:, 8]) / 2
+    events = []
+    for h in late_runs(b):
+        k = h[0]
+        ms = int(b[k, 0])
+        r = tr[(tr[:, 0] >= ms - 200) & (tr[:, 0] <= ms - 30)]
+        if not len(r) or np.any(r[:, 9] != 7):
+            raise ValueError("diagnostic window invalid")
+        ff = (r[:, 1] + r[:, 2]) / 2 - r[:, 3:6].sum(axis=1)
+        jumps = np.flatnonzero(abs(np.diff(s)) > 300) + 1
+        delta = np.unwrap(
+            b[k - 30 : h[-1] + 1, 13:15].astype(float), period=8192, axis=0
+        )
+        events.append(
+            {
+                "ms": ms,
+                "after_zero_ms": int(k),
+                "fresh_streak_ms": len(h),
+                "pre_jumps": int(sum((jumps >= k - 500) & (jumps < k))),
+                "first_later_jump_ms": int(jumps[jumps >= k][0] - k)
+                if (jumps >= k).any()
+                else None,
+                "mean_ff": float(ff.mean()),
+                "mean_sp": float(r[:, 3].mean()),
+                "mean_si": float(r[:, 4].mean()),
+                "mean_di": float(r[:, 7].mean()),
+                "mean_motor_cmd": r[:, 1:3].mean(0).tolist(),
+                "angle_change_deg": ((delta[-1] - delta[0]) * 360 / 8192).tolist(),
+                "peak_rpm": float(max(abs(b[h, 11] - b[h, 12])) * 32 / 11 / 38),
+            }
+        )
+    return events
 
 
 def analyze(folder):
@@ -81,38 +116,7 @@ def analyze(folder):
         for n, b in holds(a, refs, i):
             s = (b[:, 7] + b[:, 8]) / 2
             t0 = b[0, 0]
-            events = []
-            for h in late_runs(b):
-                k = h[0]
-                ms = int(b[k, 0])
-                r = tr[(tr[:, 0] >= ms - 200) & (tr[:, 0] <= ms - 30)]
-                if not len(r) or np.any(r[:, 9] != 7):
-                    raise ValueError("diagnostic window invalid")
-                ff = (r[:, 1] + r[:, 2]) / 2 - r[:, 3:6].sum(axis=1)
-                jumps = np.flatnonzero(abs(np.diff(s)) > 300) + 1
-                delta = np.unwrap(
-                    b[k - 30 : h[-1] + 1, 13:15].astype(float), period=8192, axis=0
-                )
-                events.append(
-                    {
-                        "ms": ms,
-                        "after_zero_ms": int(k),
-                        "fresh_streak_ms": len(h),
-                        "pre_jumps": int(sum((jumps >= k - 500) & (jumps < k))),
-                        "first_later_jump_ms": int(jumps[jumps >= k][0] - k)
-                        if (jumps >= k).any()
-                        else None,
-                        "mean_ff": float(ff.mean()),
-                        "mean_sp": float(r[:, 3].mean()),
-                        "mean_si": float(r[:, 4].mean()),
-                        "mean_di": float(r[:, 7].mean()),
-                        "mean_motor_cmd": r[:, 1:3].mean(0).tolist(),
-                        "angle_change_deg": (
-                            (delta[-1] - delta[0]) * 360 / 8192
-                        ).tolist(),
-                        "peak_rpm": float(max(abs(b[h, 11] - b[h, 12])) * 32 / 11 / 38),
-                    }
-                )
+            events = event_details(b, tr)
             t = tr[(tr[:, 0] >= t0 + 600) & (tr[:, 0] <= b[-1, 0])]
             window = b[600:, 7:9]
             averages = np.lib.stride_tricks.sliding_window_view(

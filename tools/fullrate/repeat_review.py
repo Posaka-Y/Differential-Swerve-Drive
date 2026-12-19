@@ -51,6 +51,22 @@ def motor_starts(a, refs, i, diagnostics, *, guard_marker=False):
     return result
 
 
+def half_delay(leg, phase, yaw0, rpm):
+    t = np.array([r["t"] for r in leg])
+    if not np.all((np.diff(t) > 0) & (np.diff(t) < 0.1)):
+        raise ValueError("sample gap")
+    s = 1 if phase == "out" else -1
+    cmd = s * np.array([r["vx"] for r in leg])
+    pose = np.array([r["odometry"] for r in leg])
+    yaw = pose[:, 3] - yaw0
+    vx = s * (pose[:, 4] * np.cos(yaw) - pose[:, 5] * np.sin(yaw))
+    times = []
+    for v in [cmd, vx]:
+        idx = np.flatnonzero(v >= 0.5 * rpm * 2 * np.pi * DRIVE["wheel_radius_m"] / 60)
+        times.append(t[idx[0]] if len(idx) else None)
+    return None if None in times else float(1000 * (times[1] - times[0]))
+
+
 def review(folder):
     meta = json.loads((folder / "result.json").read_text())
     info = json.loads((folder / "fullrate.json").read_text())
@@ -115,27 +131,11 @@ def review(folder):
             ):
                 raise ValueError("inconsistent leg")
             yaw0 = next(r["odometry"][3] for r in rows if r["phase"] == "start")
-            t = np.array([r["t"] for r in leg])
-            if not np.all((np.diff(t) > 0) & (np.diff(t) < 0.1)):
-                raise ValueError("sample gap")
-            s = 1 if phase == "out" else -1
-            cmd = s * np.array([r["vx"] for r in leg])
-            pose = np.array([r["odometry"] for r in leg])
-            yaw = pose[:, 3] - yaw0
-            vx = s * (pose[:, 4] * np.cos(yaw) - pose[:, 5] * np.sin(yaw))
-            times = []
-            for v in [cmd, vx]:
-                idx = np.flatnonzero(
-                    v >= 0.5 * 30 * 2 * np.pi * DRIVE["wheel_radius_m"] / 60
-                )
-                times.append(t[idx[0]] if len(idx) else None)
             legs.append(
                 {
                     "round": index,
                     "leg": phase,
-                    "half_delay_ms": None
-                    if None in times
-                    else float(1000 * (times[1] - times[0])),
+                    "half_delay_ms": half_delay(leg, phase, yaw0, 30),
                     "stop": meta["rounds"][index - 1]["leg_stops"][phase],
                 }
             )
