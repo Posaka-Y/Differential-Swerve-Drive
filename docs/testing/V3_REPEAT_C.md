@@ -1,0 +1,67 @@
+# 30 rpm・1励磁3往復の反転評価　2026-12-20
+
+**準備段階。** 開発PCで駆動Cをクロスビルドし、mini PCではA/C別のホストを隔離配置して模擬試験済み。基板への書込み・給電・走行は未実施。現行の[配備台帳](../../firmware/releases/CURRENT.json)は維持。通常の1往復も残した。
+
+## 比較条件
+
+| 系統 | A（基準） | C（反転積分） |
+|---|---|---|
+| 駆動3局共通タグ | d7b726bd | edf788ff |
+| 中央 / 測位 | 91fa9b2e / 9e08a46f | 同左 |
+| mini PCの専用コピー | repeat-edf788ff/A | repeat-edf788ff/C |
+
+- 1試験ID・1励磁・1候補。上限30 rpm、0.8 m前進と同距離の自動後退を3回、計4.8 m。始点と折返し3回、帰着3回の計7地点でそれぞれ連続3秒静止を確認する。**途中の帰着2回は通電を保持し、静止成立後に次の前進が始まる。** 最後の出力OFFまで近づかない。現地Optionsは試験開始時に1回。準備完了後のR1保持、R1解放・○・本体非常停止、通信異常時の停止を引き継ぐ。中止した試験は再開しない。
+- 走行は[既存の経路と停止手段](ODOMETRY_CLOSED_TRIALS.md)を全区間事前確認した場合だけ。30 rpm単発版と同じf0d85fd系の寄せ（下限50 mm/s、係数2.5/s、惰行0.15 s、寄せ最長2 s）を固定。時間打切りフラグと静止失敗は区別する。停止から1.5 sを過ぎてなお静止条件を外れた場合や折返し位置差50 mm超で中止。各帰着時は最初のODOM基準から水平30 mm・方位2°をともに満たさない場合に中止。位置をゼロに戻して誤差を隠さない。LiDARは収録後の独立採点用。
+- [専用ホスト](../../tools/fullrate/repeat_host.py)が中央・測位・駆動タグ、起動番号とPEER_DIAG受信時刻を照合する。起動番号変化、タグ混在、運転中の0.5 s以上の版情報失効は停止処理へ。既存の制御用フィードバック期限は維持。開始待ちを含む既存180秒の全体期限も維持。実際の残り時間とログ空き容量を確認する。
+- 実機比較の単位は試験ID。最初の往路は初発進、後の5脚は反転。3往復を独立した3試験として扱わない。各脚の指令を出す前の積分、負方向指令面積、半速到達、寄せ時間打切り、停止中の片側再回転、帰着ずれを別々に比較する。
+
+## Cの範囲と未確認事項
+
+[駆動単体SIL](../../output/sim-review/drive-hold-sil-20261220/README.md)のCのみ。Bは無効。平坦・外力のない保持を仮定する。通常走行で確認した方向に対し、静止200 ms以上の後に逆方向の新しい指令を受けた時だけ、残った旧方向積分を最大4 raw/ms・最大200 msで解消する。保持中の積分を強制消去しない。候補専用の[生成器](../../tools/fullrate/build_reversal.py)はDEV6を再現した隔離コピーだけを変更。速度指令上限30.01 rpmの範囲で、センサー正常、古い指令・制動・再合流なし、操舵速度・加速度指令ゼロ等を確認して補正を許可する。制御周期抜け、再合流開始、AMT欠測や制動時には履歴を消す。通常の制御と保護は継続。30.01 rpmは補正を許す範囲であり、駆動ファーム全体の速度制限ではない。
+
+Cの駆動バイナリ単体はROSの試験名を識別しない。専用ホスト以外での運用を想定しない。実機未配備。CのSHA-256は `19f845a1c4bc6fc7fd0566757532d3687881a449935d34cfc9d4486a3a2f6599`。開発PCの firmware/build/reversal-d4xflyhh にcandidate.jsonと生成物を保持。初期試作のタグ2d3d7de7は再合流時の履歴消去が不十分だったため棄却。測位バイナリは基準版と同一、中央は変更なし。
+
+- [テスト方針](TEST_POLICY.md)に従い、実機変更前に[残っている回帰の確認](../../output/sim-review/drive-hold-sil-20261220/README.md)と実機での適用判断を別途行う。12/18測位再生の異常群は5/7で、未検出2本は車体逸脱とノード許可喪失。12/13・17の全件とStage 3は未確認。実機保持外力、負荷時の処理時間、旧ID2・ID3の微動再現、実際のログ容量と動作は未評価。
+- まずAで複数帰着・記録を検証する案。Cへ切替える場合は無励磁での版照合、全局更新・再照合、停止と極性の確認が別途必要。混在状態で動かさない。実機評価の開始操作・書込み許可をこの文書で与えない。
+
+## 記録
+
+1本のMCAP内の /trial/sample に variant、drive_tag、peer_boots、round_index、rounds を保存。result.json の rounds に各往復の開始・折返し・帰着窓、両脚のleg_stops、共通始点からの帰着時ODOMを保持。中止時には正常帰着済みの往復と、現在の脚の停止情報を区別する。全往復完走・OFF後に score.json で全体、round_scores.json で各回の直前帰着基準と共通始点基準の十字・LiDARを採点する。旧任意の発進窓集計は複数往復の評価に使わない。
+
+Cのみ0x5A1〜3の駆動診断busフィールドbit7を使用。前回の診断送信キュー投入後に1回でも積分補正があれば立てる。通信制御や許可条件はこのログに依存しない。復路だけでなく2・3回目の往路でも観測する。単発の回数をbitの個数から求めない。記録欠落や不発の場合、候補名だけで補正ありとはみなさない。
+
+## 再現（オフラインのみ）
+
+DEV6を再現可能なソース、Arm GNU 13.2.1と、隣接ツリーdev1-20261220の版照合済みROSソースが必要。生成先は新規フォルダ。最終行に表示された候補フォルダをC_TREEとする。
+
+```sh
+export ARM_TOOLCHAIN_BIN="$PWD/tmp/arm-toolchain/usr/bin"
+python3 -m tools.fullrate.build_reversal firmware/build/fullrate-qfw6nvo_
+uv run --no-project --with scipy --with mcap python -m tools.fullrate.reversal_sil "$C_TREE"
+python3 -m tools.fullrate.repeat_host ../dsd-worktrees/dev1-20261220 "$C_TREE" tmp/repeat-new
+DSD_TRIAL_SOURCE=../dsd-worktrees/dev1-20261220 uv run --no-project --with scipy --with mcap python -m unittest tools.fullrate.test_rpm_trials tools.fullrate.test_repeat_plan tools.fullrate.test_repeat_review
+```
+
+mini PCの基準ディレクトリは[単発と同じ](V3_RPM_TRIALS.md)。次は生成物の検証と模擬試験のみ。専用ディレクトリは通常起動時の検索パスに入れていない。
+
+```bash
+source /opt/ros/jazzy/setup.bash
+source trace-install/setup.bash
+export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST ROS_DOMAIN_ID=93
+d="$PWD/repeat-edf788ff"
+(cd "$d" && sha256sum -c --quiet SHA256SUMS)
+for v in A C; do
+  PYTHONPATH="$d/$v:$PWD/ros2_ws/src/dsd_ros2/test:$PWD:$HOME/Desktop/dsd-sync-20261216:$PYTHONPATH" python3 "$d/repeat_ros_check.py"
+done
+```
+
+開発PCのプラン・解析等6件合格。mini PCのROS模擬各6件合格。A/Cとも1世代3往復71.88秒（模擬時間）、途中R1解放、収録途絶、版不一致、版失効、帰着ずれを確認。カメラ・LiDARの採点関数は模擬。ARM用ソースのホスト試験で通常5反転、モーター更新欠落・AMT欠測・返信失効・再合流・周期抜けでの履歴失効、非常停止後の無効化を確認。専用許可処理を使った[30 rpm単体SIL](../../tools/fullrate/reversal_sil.py)は3負荷とも従来のCと6脚の集計一致。実機の1 kHz期限達成は未確認。
+
+実走後の解析は、mini PCの同じ基準ディレクトリからTRIALを1試験のフォルダに指定する。入力は1世代・完走OFF、全局連続記録。中止ログは個別に調査する。
+
+```bash
+d="$PWD/../fullrate-91fa9b2e"
+export PYTHONPATH="$PWD/repeat-edf788ff/postflight:$PWD/rpm-stop-9d88d0a/postflight:$d/deps:$d:$PWD:$HOME/Desktop/dsd-sync-20261216"
+python3 -m tools.fullrate.decode "$TRIAL"
+python3 -m tools.fullrate.repeat_review "$TRIAL" > "$TRIAL/repeat-review.json"
+```

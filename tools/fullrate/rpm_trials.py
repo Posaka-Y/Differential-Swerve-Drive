@@ -15,7 +15,7 @@ from types import SimpleNamespace
 from tools.constants.robot_constants import CONSTANTS_HASH, DRIVE
 
 RPMS = (15, 30, 45, 60)
-TAPE_HASH = "4129b78de8264a7623bdf9314b563d2b08597ef612eee2f0398734fc35038b3f"
+TAPE_HASH = "f6cded799fba0cac2703949569c4f9345638f9c0157b31414dc2b7f9875bb89b"
 SESSION_HASH = "e3c28ad82b18884ea7752d3d4c6723bd498c68e6319952e3e71335e7d3ae54d9"
 
 

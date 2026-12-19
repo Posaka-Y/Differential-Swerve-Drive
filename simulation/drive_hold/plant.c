@@ -71,7 +71,7 @@ int run_unit(int id, int count, const int32_t ref[][5], const double *noise, con
                             .calibrated = true,
                             .amt_ok = true,
                             .motors_ok = true};
-#ifdef DSD_SIL_REVERSAL_RELEASE
+#if defined(DSD_SIL_REVERSAL_RELEASE) && !defined(DSD_USE_APP_PERMIT)
         // Only these nominal, unloaded trials qualify. No external command path.
         a.controller.reversal_permitted = a.permitted && !a.local_stop && !a.braking && !a.rejoin &&
                                           !a.errors && ms - a.committed_ms < 5;

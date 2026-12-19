@@ -198,14 +198,14 @@ def compare(variants, logs):
     return records
 
 
-def repeated(variants):
+def repeated(variants, speeds=(15, 30, 45, 60)):
     """Three paired low-speed runs within one simulated permission session.
 
     Reference-only trapezoids, not a hardware runner. Inspect drift/integrator
     carryover without imposing a measured closed-loop chassis trajectory.
     """
     results = []
-    for rpm in (15, 30, 45, 60):
+    for rpm in speeds:
         slope = 0.25 * 60 / (2 * np.pi * DRIVE["wheel_radius_m"])
         ramp = rpm / slope
         length = 0.8 / (rpm * 2 * np.pi * DRIVE["wheel_radius_m"] / 60) + ramp

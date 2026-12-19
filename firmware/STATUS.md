@@ -2,6 +2,8 @@
 
 **試験・判定変更前に必読**　[試験を進めるための判断方針](../docs/testing/TEST_POLICY.md)。
 
+12/20 [反転積分C](../docs/testing/V3_REPEAT_C.md)は隔離ビルドedf788ff、未配備。専用3往復ホストはmini PCで模擬試験済み。実機の駆動3局はDEV6のまま。
+
 12/20 [駆動B・C単体SIL](../output/sim-review/drive-hold-sil-20261220/README.md)は開発PCのみ。反転時積分Cを追加検証する候補とし、既定は両方無効。実機はDEV6のまま。[4速度の後続試験](../docs/testing/V3_RPM_TRIALS.md)は完走、ID3とID2の保持挙動は調査継続。
 
 12/20 [全区間1 kHz評価](../docs/testing/V3_FULLRATE.md)。中央DEV9 91fa9b2e boot 34、駆動DEV6 d7b726bd boot 212/116/129、測位DEV2据置。帰着時ID2輪速で静止判定中止、出力OFF。下記は過去の記録。
