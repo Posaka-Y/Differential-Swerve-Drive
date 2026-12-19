@@ -106,6 +106,52 @@ uint8_t last_mask() {
         }
     return mask;
 }
+void odom_link_diagnostics() {
+    CentralApp app(8,io());
+    hello(app);
+    now+=10000;
+    normal_samples(app,25);
+    assert(!app.tick(now).state.degraded_flags);
+    out.clear();
+    app.can1_rx_lost();
+    app.can1_rx_lost();
+    const uint8_t diag[]={1,0,2,0,3,0,4,1};
+    app.can1_rx(now+1,CAN1_ODOM_TX_DIAG,diag,7);
+    assert(out.empty());
+    app.can1_rx(now+2,CAN1_ODOM_TX_DIAG,diag,8);
+    assert(out.size()==1 && !out[0].bus);
+    Decoder decoder;
+    Packet packet{};
+    OdomLinkDiag link{};
+    for (uint8_t b:out[0].data) if (decoder.push(b,packet)) {
+        assert(packet.header.type==ODOM_LINK_DIAG && packet.read(link));
+    }
+    assert(link.time_us==now+2 && link.arbitration_lost==1 && link.tx_errors==2);
+    assert(link.retries==3 && link.drops==260 && link.can1_rx_loss_events==2);
+
+    // Replay boot 12: fresh XY, IMU and WHEELS 26 but no YAW 26.
+    // Diagnostic traffic cannot stand in for a sample or reset the fault.
+    uint8_t data[8]{};
+    app.can1_rx(now+7000,CAN1_ODOM_XY,data,8);
+    app.can1_rx(now+9000,CAN1_IMU_COMPACT,data,8);
+    data[6]=13; data[7]=26;
+    now+=10043;
+    app.can1_rx(now,CAN1_ODOM_WHEELS,data,8);
+    assert(app.tick(now).state.degraded_flags&ESTIMATOR_FATAL);
+    for (int i=0;i<2;i++) {
+        now+=10000;
+        normal_samples(app,27+i);
+        assert(app.tick(now).state.degraded_flags&ESTIMATOR_FATAL);
+    }
+    for (auto &m:out) if (!m.bus)
+        for (auto b:m.data) if (decoder.push(b,packet) && packet.header.type==ODOM_FAULT) {
+            OdomFault fault{};
+            assert(packet.read(fault) && fault.cause==1 && fault.gap_us==10043);
+            assert(fault.yaw_seq==25 && fault.wheel_seq==26 && fault.quality==13);
+            return;
+        }
+    assert(false && "missing YAW must remain diagnosable");
+}
 void service_gap() {
     CentralApp app(8,io());
     hello(app);
@@ -406,7 +452,7 @@ void pipe_test() {
 
 int main(int argc,char **argv)
 {
-    if (argc==1) { tests(); service_isolation(); invalid_transfers(); service_gap(); }
+    if (argc==1) { tests(); service_isolation(); invalid_transfers(); service_gap(); odom_link_diagnostics(); }
     else if (argc==3 && !strcmp(argv[1],"--pipe")) {
         simulated_tag=uint32_t(strtoul(argv[2],nullptr,16));
         pipe_test();

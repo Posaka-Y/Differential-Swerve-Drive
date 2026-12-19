@@ -15,6 +15,7 @@ class Telemetry:
         self.led = None
         self.peers = None
         self.first_odom_fault = None
+        self.odom_link = None
         self.residual = None
 
     def synchronize(self, sync, tx, central_rx, central_tx, rx):
@@ -37,9 +38,16 @@ class Telemetry:
             self.peers = us, v
         elif kind == link.ODOM_FAULT and self.first_odom_fault is None:
             self.first_odom_fault = (us, *v)
+        elif kind == link.ODOM_LINK_DIAG:
+            self.odom_link = (us, *v)
 
     def fields(self, us, sync):
         fields = dict(transport=self.transport)
+        if self.odom_link and 0 <= us - self.odom_link[0] < 1_000_000:
+            at, arbitration, errors, retries, drops, rx_losses = self.odom_link
+            fields.update(odom_link_age_ms=(us-at)//1000, odom_tx_alst=arbitration,
+                          odom_tx_errors=errors, odom_tx_retries=retries, odom_tx_drops=drops,
+                          can1_rx_loss_events=rx_losses)
         if self.first_odom_fault:
             names = ("at_us", "gap_us", "yaw_age_us", "imu_age_us", "cause", "yaw_seq",
                      "wheel_seq", "yaw_flags", "quality")

@@ -9,6 +9,7 @@ STATE_FAST, DRIVE_STATE, IMU_ODOM_RAW, UPPER_STATE, POWER_DIAG, LED_DIAG = range
 CAN_MAINT, CAN_MAINT_RX = 0x20, 0x90
 PEER_DIAG = 0x86
 ODOM_FAULT = 0x87
+ODOM_LINK_DIAG = 0x88
 MAINT_OPEN, MAINT_KEEP, MAINT_IDENTIFY, MAINT_TRANSFER, MAINT_CLOSE = range(1, 6)
 MAINT_REQ, MAINT_EVENT = Struct("<QIIIBB32s"), Struct("<QIIHBB")
 ARM, RUN_TELEOP, RUN_TRAJ, STOP, CLEAR_FAULT = range(1, 6)
@@ -21,7 +22,8 @@ LAYOUT = {HELLO: Struct("<BIIQQ"), MODE_REQ: Struct("<BI"),
           STATE_FAST: Struct("<Q6f3BHI"), DRIVE_STATE: Struct("<Q6f6h13B"),
           IMU_ODOM_RAW: Struct("<Q12fH"), UPPER_STATE: Struct("<Q3f3B"),
           POWER_DIAG: Struct("<Q4f8I6B"), LED_THEME: Struct("<IB"), LED_DIAG: Struct("<QIHHHBBBB"),
-          PEER_DIAG: Struct("<5Q4IB"), ODOM_FAULT: Struct("<QQII5B")}
+          PEER_DIAG: Struct("<5Q4IB"), ODOM_FAULT: Struct("<QQII5B"),
+          ODOM_LINK_DIAG: Struct("<Q4HI")}
 Packet = namedtuple("Packet", "type seq payload flags")
 
 

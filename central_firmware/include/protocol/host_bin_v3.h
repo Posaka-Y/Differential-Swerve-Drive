@@ -10,7 +10,7 @@ enum Type : uint8_t {
     LED_THEME = 0x14,
     CAN_MAINT = 0x20,
     STATE_FAST = 0x80, DRIVE_STATE, IMU_ODOM_RAW, UPPER_STATE, POWER_DIAG, LED_DIAG,
-    PEER_DIAG = 0x86, ODOM_FAULT = 0x87, CAN_MAINT_RX = 0x90
+    PEER_DIAG = 0x86, ODOM_FAULT = 0x87, ODOM_LINK_DIAG = 0x88, CAN_MAINT_RX = 0x90
 };
 enum Action : uint8_t { ARM = 1, RUN_TELEOP, RUN_TRAJ, STOP, CLEAR_FAULT };
 enum Button { Connected = 1, R1 = 2, L1 = 4, Options = 8, Circle = 16, Neutral = 32 };
@@ -44,6 +44,12 @@ struct OdomFault {
     uint32_t yaw_age_us, imu_age_us;
     uint8_t cause, yaw_seq, wheel_seq, yaw_flags, quality;
 };
+struct OdomLinkDiag {
+    uint64_t time_us;
+    uint16_t arbitration_lost, tx_errors, retries, drops;
+    uint32_t can1_rx_loss_events;
+};
+static_assert(sizeof(OdomLinkDiag)==20, "odometry link diagnostic layout");
 struct PeerDiag {
     uint64_t time_us, boots[4];
     uint32_t tags[4];

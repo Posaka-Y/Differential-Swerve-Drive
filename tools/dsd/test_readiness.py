@@ -20,6 +20,17 @@ SIL = Path(__file__).resolve().parents[2] / "central_firmware/build/host/sil/sil
 
 
 class Logic(unittest.TestCase):
+    def test_odom_link_counters_are_distinct_from_aggregate_can_drops(self):
+        t = Telemetry("serial")
+        payload = bytes.fromhex("1027000000000000 0100 0200 0300 0401 02000000")
+        t.observe(link.ODOM_LINK_DIAG, *link.LAYOUT[link.ODOM_LINK_DIAG].unpack(payload))
+        fields = t.fields(11000, None)
+        self.assertEqual(fields, dict(transport="serial", odom_link_age_ms=1,
+                                      odom_tx_alst=1, odom_tx_errors=2, odom_tx_retries=3,
+                                      odom_tx_drops=260, can1_rx_loss_events=2))
+        self.assertEqual(t.fields(1010000, None), dict(transport="serial"))
+        self.assertEqual(t.fields(9999, None), dict(transport="serial"))
+
     def test_first_odom_fault_survives_later_samples(self):
         telemetry = Telemetry("serial")
         first = (100000,40000,310,90,4,19,19,13,13)

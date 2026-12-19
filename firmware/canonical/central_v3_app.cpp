@@ -118,6 +118,12 @@ void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len
     can1_payload_t p;
     if (!can1_decode(id,d,len,&p)) return;
     switch (id) {
+    case CAN1_ODOM_TX_DIAG: {
+        const auto &v=p.tx_diag;
+        if (connected) emit(ODOM_LINK_DIAG,++seq,OdomLinkDiag{
+            us,v.arbitration_lost,v.tx_errors,v.retries,v.drops,can1_rx_loss_events});
+        break;
+    }
     case CAN1_UPPER_STATE: {
         in.upper={true,p.state.z_01mm,p.state.r_01mm,p.state.theta_01deg,p.state.state_guard};
         upper_at=us;

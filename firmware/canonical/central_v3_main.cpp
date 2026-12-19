@@ -155,6 +155,12 @@ int main()
         us+=uint32_t(now-previous);
         previous=now;
         app.poll_host(us);
+        // Logical CAN1 is FDCAN3 on the central board. RF0L is a sticky
+        // event, so count observations, not individual discarded frames.
+        if (FDCAN3->IR&(1u<<2)) {
+            FDCAN3->IR=1u<<2;
+            app.can1_rx_lost();
+        }
         fdcan_frame_t f;
         for (int i=0;i<3;i++) {
             if (fdcan_receive(FDCAN_DRIVE_FD,&f) && !f.extended && !f.remote && f.fd && f.brs)
