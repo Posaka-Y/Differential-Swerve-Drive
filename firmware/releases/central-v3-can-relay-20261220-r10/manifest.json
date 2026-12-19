@@ -5,7 +5,7 @@
   "firmware_version": "3.0.0-ob.can.10",
   "hardware_profile": "central-v2-stm32g474re",
   "purpose": "commissioning",
-  "state": "offline candidate only; NOT flashed",
+  "state": "deployed 2026-12-20 JST via USB DFU; boot 18, 24 V disconnected; 180 s preflight pending",
   "source_commit": "db57a570de6fdadb0f9b4db3d883829085f673f5",
   "created_utc": "2026-12-19T15:57:09.188001+00:00",
   "build_recipe": "firmware/canonical/build_central_usb.sh <deps> --can-relay",
@@ -21,12 +21,32 @@
     }
   },
   "validation": {
-    "hardware_write": false,
+    "hardware_write": true,
     "motor_power": false,
-    "motion_test": false
+    "motion_test": false,
+    "previous_tag": "d5086c95",
+    "boot_before": 17,
+    "boot": 18,
+    "flash": "USB DFU, full readback matched",
+    "peer_boots": [
+      200,
+      108,
+      121,
+      133
+    ],
+    "via_r10_verified": true,
+    "monitor": {
+      "motor_en": 0,
+      "peer_mask": 15,
+      "sync_median_us": 295,
+      "odom_tx_drops_cumulative": 90,
+      "controller_connected": false,
+      "preflight_180s_performed": false
+    }
   },
   "required_peers": {
     "drive": "drive-v3-can-20261220-r2",
     "odometry": "odom-v3-can-100hz-20261219-r3"
-  }
+  },
+  "replaces": "central-v3-can-relay-20261219-r7"
 }
