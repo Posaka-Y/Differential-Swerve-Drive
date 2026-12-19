@@ -27,24 +27,27 @@ R_PARAMS = {
     "deadband_mm": 20, "deadband_vel": 21, "deadband_decay": 22,
 }
 S_PARAMS = {"slew": 0, "min_us": 1, "max_us": 2, "watchdog_ms": 3, "open_us": 4, "close_us": 5}
+# Axis watchdog: the node refreshes every 20 ms; a lost USB link or a dead node stops Z/R
+# within 250 ms instead of the runner's 1.5 s (firmware range 50-2000 ms).
+WATCHDOG_MS = 250
 # 12/17 session values (runner defaults: Z 2200 torque, R 3000 mA, 350 mm/s caps -> trimmed below).
 BASE_Z = {
     "mode": 2, "max_torque": 2200, "max_speed": 28000, "max_vel": 2500, "ff_up": 340,
     "kp_vel": 18, "ki_vel": 60, "kp_pos": 40, "kd": 200, "min_pos": -4000, "max_pos": 4000,
-    "watchdog": 1500, "limit_policy": 1, "slew": 14000, "coulomb": 200,
+    "watchdog": WATCHDOG_MS, "limit_policy": 1, "slew": 14000, "coulomb": 200,
     "accel": 1400, "coulomb_band": 0, "ka": 0, "coulomb_min": 20,
     "deadband_mm": 25, "deadband_vel": 50, "deadband_decay": 980,
 }
 BASE_R = {
     "mode": 2, "imax": 3000, "max_rpm": 11000, "vmax": 2500, "ff": 0,
     "kp_vel": 100, "ki_vel": 25, "kp_pos": 50, "min_pos": -4000, "max_pos": 4000,
-    "watchdog": 1500, "limit_policy": 1, "slew": 22000, "dir_sign": -1, "limit_swap": 0, "coulomb": 380,
+    "watchdog": WATCHDOG_MS, "limit_policy": 1, "slew": 22000, "dir_sign": -1, "limit_swap": 0, "coulomb": 380,
     "accel": 1500, "coulomb_band": 0, "ka": 0, "coulomb_min": 20,
     "deadband_mm": 25, "deadband_vel": 60, "deadband_decay": 950,
 }
 # J601 measured 12/17: 500 us closed, 1600 us open. RZS1 = servo "close" command slot.
-SERVO = {"min_us": 500, "max_us": 1600, "open_us": 1600, "close_us": 500, "slew": 25, "watchdog_ms": 2000}
-ACTIVE = 2  # axis state ACTIVE
+SERVO = {"min_us": 500, "max_us": 1600, "open_us": 1600, "close_us": 500, "slew": 25, "watchdog_ms": 500}
+ACTIVE, DONE, STOP_UNKNOWN = 2, 3, 5  # axis states
 
 
 def s16(u):
@@ -123,7 +126,8 @@ class UpperClient:
         """One RZS step. z/r in the active mode's units (vel: 0.1 mm/s, pos: 0.1 mm absolute)."""
         z16 = max(-32767, min(32767, round(z))) & 0xFFFF
         r16 = max(-32767, min(32767, round(r))) & 0xFFFF
-        w = self.ask(b"RZS1" if close else b"RZS0", z16 | (r16 << 16), timeout=0.2)
+        # No resend: a late retry would refresh the watchdog with a stale motion command.
+        w = self.ask(b"RZS1" if close else b"RZS0", z16 | (r16 << 16), timeout=0.2, retries=1)
         w0 = w[0]
         return {
             "z_state": w0 & 0xF, "r_state": (w0 >> 4) & 0xF, "s_state": (w0 >> 8) & 0xF,
@@ -133,4 +137,8 @@ class UpperClient:
         }
 
     def stop(self):
-        return self.ask(b"STOP", 0, timeout=0.5, retries=3)
+        """STOP disables Z, zeroes R current and releases the servo PWM (no holding torque)."""
+        w = self.ask(b"STOP", 0, timeout=0.5, retries=3)
+        if STOP_UNKNOWN in w[:3]:
+            raise RuntimeError(f"STOP not confirmed: z{w[0]} r{w[1]} s{w[2]}")
+        return w

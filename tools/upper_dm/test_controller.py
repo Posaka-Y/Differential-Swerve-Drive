@@ -3,7 +3,8 @@
 import unittest
 
 from tools.upper_dm.client import ACTIVE, TAG
-from tools.upper_dm.controller import FAULT, HOLD, IDLE, MANUAL, OFF, Inputs, UpperController
+from tools.upper_dm.controller import (FAULT, HOLD, HOMING, IDLE, MANUAL, OFF, SETTLING, Inputs,
+                                       UpperController)
 
 DT = 0.02
 Z_LIM, R_LIM = (100.0, 460.0), (50.0, 420.0)  # MCU mm at the switches
@@ -17,6 +18,8 @@ class FakeUpper:
         self.enabled = False
         self.state = ACTIVE
         self.calls = []
+        self.s_us = 500
+        self.z_sag = 0.0  # external load pulling Z down in velocity mode (mm/s)
 
     def ping(self):
         return TAG
@@ -30,10 +33,11 @@ class FakeUpper:
 
     def stop(self):
         self.calls.append("stop")
+        return (3, 3, 3, 0, 0)
 
-    def _axis(self, pos, cmd, mode, lim):
+    def _axis(self, pos, cmd, mode, lim, sag=0.0):
         if mode == 2:
-            v = cmd / 10.0
+            v = cmd / 10.0 - sag
         else:
             err = cmd / 10.0 - pos
             v = max(-50.0, min(50.0, err / DT))
@@ -42,12 +46,14 @@ class FakeUpper:
 
     def rzs(self, z, r, close):
         self.calls.append(("rzs", round(z), round(r), close))
-        self.z, zv = self._axis(self.z, z, self.mode["z"], Z_LIM)
+        self.z, zv = self._axis(self.z, z, self.mode["z"], Z_LIM, self.z_sag)
         self.r, rv = self._axis(self.r, r, self.mode["r"], R_LIM)
         zl = (1 if self.z <= Z_LIM[0] else 0) | (2 if self.z >= Z_LIM[1] else 0)
         rl = (1 if self.r <= R_LIM[0] else 0) | (2 if self.r >= R_LIM[1] else 0)
+        target = 500 if close else 1600  # 25 us per 10 ms slew
+        self.s_us += max(-50, min(50, target - self.s_us))
         return {"z_state": self.state, "r_state": ACTIVE, "s_state": ACTIVE, "z_lim": zl, "r_lim": rl,
-                "s_us": 500 if close else 1600, "z_pos": self.z, "r_pos": self.r, "z_vel": zv, "r_vel": rv}
+                "s_us": self.s_us, "z_pos": self.z, "r_pos": self.r, "z_vel": zv, "r_vel": rv}
 
 
 class ControllerTest(unittest.TestCase):
@@ -56,16 +62,16 @@ class ControllerTest(unittest.TestCase):
         self.c = UpperController(self.up, Z_LO, R_LO)
         self.t = 0.0
 
-    def run_for(self, seconds, powered=True, ready=True, still=True, goal=None):
+    def run_for(self, seconds, powered=True, ready=True, still=True, goal=None, link=True):
         st = None
         for _ in range(round(seconds / DT)):
             self.t += DT
             g = None if goal is None else dict(goal, t=self.t)
-            st = self.c.step(Inputs(self.t, powered, ready, still, g))
+            st = self.c.step(Inputs(self.t, link, powered, ready, still, g))
         return st
 
     def home(self):
-        self.run_for(1.2)
+        self.run_for(4.2)
         st = self.run_for(30, goal={"home": 1, "z_fw": 0, "r_fw": 0, "grip": 0})
         self.assertTrue(st.homed)
         self.assertEqual(st.state, HOLD)
@@ -75,7 +81,12 @@ class ControllerTest(unittest.TestCase):
         st = self.run_for(0.5, powered=False)
         self.assertEqual(st.state, OFF)
         self.assertTrue(st.drive_ok)
-        st = self.run_for(1.2)
+        st = self.run_for(1.0)
+        self.assertEqual(st.state, SETTLING)
+        self.assertFalse(st.drive_ok)  # powered but not enabled yet: no driving
+        st = self.run_for(3.2, ready=False)
+        self.assertEqual(st.state, SETTLING)  # enables only while stopped in Ready
+        st = self.run_for(0.2)
         self.assertEqual(st.state, IDLE)
         self.assertTrue(self.up.enabled and st.drive_ok)
         self.assertFalse(st.homed)
@@ -90,7 +101,7 @@ class ControllerTest(unittest.TestCase):
         self.assertTrue(st.drive_ok)
 
     def test_homing_needs_continuous_request(self):
-        self.run_for(1.2)
+        self.run_for(4.2)
         self.run_for(0.2, goal={"home": 1, "z_fw": 0, "r_fw": 0, "grip": 0})
         st = self.run_for(0.2)  # released
         self.assertEqual(st.state, IDLE)
@@ -101,16 +112,19 @@ class ControllerTest(unittest.TestCase):
     def test_manual_hold_and_drive_ok(self):
         st = self.home()
         z0 = st.z_fw
-        goal = {"home": 0, "z_fw": z0 - 40, "r_fw": st.r_fw, "grip": 2}
+        goal = {"home": 0, "z_fw": z0 - 40, "r_fw": st.r_fw, "grip": 0}
         st = self.run_for(0.4, goal=goal)
         self.assertEqual(st.state, MANUAL)
         self.assertFalse(st.drive_ok)
-        self.assertEqual(st.grip, 2)
-        st = self.run_for(0.02)  # goal stops: hold at once, drive only after 100 ms still
+        st = self.run_for(0.04, goal=dict(goal, grip=2))  # square pressed just before L1 release
+        st = self.run_for(0.08)  # goal stops: hold within 60 ms, drive only after the gripper and 100 ms still
         self.assertEqual(st.state, HOLD)
         self.assertFalse(st.drive_ok)
         st = self.run_for(0.3)
+        self.assertFalse(st.drive_ok)  # gripper still travelling (1100 us at 25 us/10 ms)
+        st = self.run_for(0.4)
         self.assertTrue(st.drive_ok)
+        self.assertEqual(st.grip, 2)
         z_hold = self.up.z
         st = self.run_for(0.5, ready=False, goal=dict(goal, z_fw=z0 - 100))
         self.assertEqual(st.state, HOLD)  # base driving / not Ready: goal ignored
@@ -136,7 +150,7 @@ class ControllerTest(unittest.TestCase):
         st = self.run_for(0.1, powered=False)
         self.assertEqual(st.state, OFF)
         self.assertFalse(st.homed)
-        self.run_for(1.2)
+        self.run_for(4.2)
         self.up.state = 4  # ABORTED
         st = self.run_for(0.1)
         self.assertEqual(st.state, FAULT)
@@ -146,3 +160,66 @@ class ControllerTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SafetyTest(ControllerTest):
+    def test_link_loss_keeps_fault_and_blocks_drive(self):
+        self.run_for(4.2)
+        self.up.state = 4
+        st = self.run_for(0.1)
+        self.assertEqual(st.state, FAULT)
+        self.up.state = ACTIVE
+        st = self.run_for(0.5, link=False, powered=False)  # state unknown, not "coil off"
+        self.assertEqual(st.state, FAULT)
+        self.assertFalse(st.drive_ok)
+        st = self.run_for(0.1)  # link back, still powered: still FAULT, no re-enable
+        self.assertEqual(st.state, FAULT)
+        st = self.run_for(0.1, powered=False)  # fresh coil-off report clears it
+        self.assertEqual(st.state, OFF)
+        self.assertTrue(st.drive_ok)
+
+    def test_link_loss_stops_motion(self):
+        st = self.home()
+        goal = {"home": 0, "z_fw": st.z_fw - 50, "r_fw": st.r_fw, "grip": 0}
+        self.run_for(0.2, goal=goal)
+        st = self.run_for(0.1, link=False, goal=goal)
+        self.assertEqual(st.state, HOLD)
+        self.assertFalse(st.drive_ok)
+
+    def test_homing_holds_z_while_r_moves(self):
+        self.run_for(4.2)
+        modes = []
+        for _ in range(1500):
+            self.t += DT
+            st = self.c.step(Inputs(self.t, link_ok=True, powered=True, ready=True, base_still=True,
+                                    goal={"t": self.t, "home": 1, "z_fw": 0, "r_fw": 0, "grip": 0}))
+            if st.state == HOMING and self.c.homing_step >= 4:
+                if self.up.z_sag:  # from the first R step on (after the step that parked Z)
+                    modes.append(self.up.mode["z"])
+                self.up.z_sag = 30.0  # a load pulls Z down; velocity mode would let it sink
+            if st.state != HOMING:
+                break
+        self.assertTrue(st.homed, st.error)
+        self.assertEqual(set(modes), {3})  # Z in position mode during R max / R park
+
+    def test_goal_expires_after_60ms(self):
+        st = self.home()
+        goal = {"home": 0, "z_fw": st.z_fw - 30, "r_fw": st.r_fw, "grip": 0}
+        self.run_for(0.2, goal=goal)
+        self.t += 0.08  # teleop stopped sending (L1 released)
+        st = self.c.step(Inputs(self.t, link_ok=True, powered=True, ready=True, base_still=True,
+                                goal=dict(goal, t=self.t - 0.08)))
+        self.assertEqual(st.state, HOLD)
+
+    def test_stuck_switch_faults(self):
+        self.run_for(4.2)
+        global Z_LIM
+        st = None
+        old = Z_LIM
+        try:
+            Z_LIM = (200.0, 460.0)  # lower switch triggers early: 260 mm stroke
+            st = self.run_for(30, goal={"home": 1, "z_fw": 0, "r_fw": 0, "grip": 0})
+        finally:
+            Z_LIM = old
+        self.assertEqual(st.state, FAULT)
+        self.assertIn("stroke", st.error)

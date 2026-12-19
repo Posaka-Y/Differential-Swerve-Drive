@@ -70,8 +70,17 @@ class UpperDmSil(base.ObDemoSil):
         self.press(E.BTN_START)
         self.step(0.04)
         self.press()
-        self.step(1.4)  # Ready, upper drivers enabled after 1 s of power
+        self.step(1.0)
         self.assertEqual(self.state()[0], READY)
+        self.assertEqual(self.upper_node.ctl.st.state, "settling")
+        x0 = self.x()
+        self.press(E.BTN_TR)
+        self.step(0.1)
+        self.press(E.BTN_TR, ABS_Y=0)
+        self.step(0.5)
+        self.assertAlmostEqual(self.x(), x0, places=3)  # no driving before the upper is enabled
+        self.press()
+        self.step(3.5)  # 4 s supply settle, then enable while stopped in Ready
         self.assertEqual(self.upper_node.ctl.st.state, "idle")
 
         # L1 + triangle held: homing (12/17 order), aborted if released.

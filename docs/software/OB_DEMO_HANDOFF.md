@@ -54,7 +54,7 @@ Arm GCC 13.2.1で再ビルド。駆動・中央・測位は各保存リリース
 | θ・吸引・LED・自動走行は対象外 | 上半身V3はZ・R・J601のみ駆動（θは目標を出さない）。routeは既定manual | 確認済 |
 | J601は500 µs閉・1600 µs開 | 定数 `CLOSE 500 / OPEN 1600` | 確認済 |
 
-**12/19 上半身はUSB-CANの別系統に変更**　Astraの再レビューで、中央経由の上半身排他には上半身ファーム側の適用確認が要ると判明し、上半身CANの統一は見送り。上半身はmini PCのDM-USB2FDCAN→J301で既存の `6e8ee084` を `upper_dm` ノードが動かす（`robot.launch.py use_upper_dm:=true upper_sdk:=… upper_uid_dir:=…`、どちらもGit外）。中央には上半身目標を送らない。原点出しはL1＋△の1秒長押し（押している間だけ進み、離すと中断）。排他はホスト側で、上半身が静止保持を100 ms報告するまでR1を中央へ出さない。SILは [test_upper_dm_sil.py](../../ros2_ws/src/dsd_ros2/test/test_upper_dm_sil.py)。実機は未試験。
+**12/19 上半身はUSB-CANの別系統に変更**　Astraの再レビューで、中央経由の上半身排他には上半身ファーム側の適用確認が要ると判明し、上半身CANの統一は見送り。上半身はmini PCのDM-USB2FDCAN→J301で既存の `6e8ee084` を `upper_dm` ノードが動かす（`robot.launch.py use_upper_dm:=true upper_sdk:=… upper_uid_dir:=…`、どちらもGit外）。中央には上半身目標を送らない。原点出しはL1＋△の1秒長押し（押している間だけ進み、離すと中断）。排他はホスト側で、上半身が静止保持を100 ms報告するまでR1を中央へ出さない。SILは [test_upper_dm_sil.py](../../ros2_ws/src/dsd_ros2/test/test_upper_dm_sil.py)。実機は未試験。Astraレビュー（12/19）反映後の動作: 中央状態が途絶しても上半身の状態は消さず走行も禁止し、FAULTは中央の「コイルOFF」受信でのみ解除。給電後4秒待ってから、Readyかつ静止中にだけ有効化（それまで走行不可）。原点出しのR移動中はZを位置保持。上半身の軸ウォッチドッグ250 ms・RZSの再送なし・目標の有効期限60 ms。グリッパーの開閉完了まで走行不可。`use_upper_dm` は `sim:=false` 必須。**STOP・異常・電源断ではZの保持トルクがないため、初回の通電試験は機械的な落下防止支持をつけて行う。**
 
 **未決定（ユーザー判断）**
 1. 上半身の原点出しを始める操作。V3の上半身は原点出し完了までZ・Rを動かさないが、DualSenseからの要求手段がない（SILでは `/cmd/upper_goal` で直接要求）。

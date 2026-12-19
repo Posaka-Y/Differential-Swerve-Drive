@@ -12,6 +12,7 @@ from pathlib import Path
 
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
+from rclpy.time import Time
 from sensor_msgs.msg import JointState
 from std_msgs.msg import Bool, Float32MultiArray, UInt64MultiArray
 
@@ -24,7 +25,8 @@ from . import contract_msgs as cm
 from . import frames, qos, run
 
 POWERED, READY = (1, 2, 3, 4), 2
-STILL_S = 0.1
+STILL_NS = 100_000_000
+FRESH_NS = 150_000_000  # teleop/central input timeout
 
 
 class UpperDm(Node):
@@ -40,6 +42,7 @@ class UpperDm(Node):
         self.state = None
         self.goal = None
         self.still_since = None
+        self.odom_at = 0
         self.state_pub = self.create_publisher(cm.upper_state_ros_type(), "/state/upper", qos.QOS_STATE)
         self.joints = self.create_publisher(JointState, "/joint_states", qos.QOS_STATE)
         self.drive_ok = self.create_publisher(Bool, "/upper/drive_ok", qos.QOS_STATE)
@@ -64,22 +67,30 @@ class UpperDm(Node):
                 self.goal = {"t": time.monotonic(), "z_fw": z, "r_fw": r, "grip": int(grip), "home": int(home)}
 
     def on_state(self, msg):
-        self.state = (time.monotonic(), int(msg.data[2]))
+        # data: [central us, epoch, op state, applied chunk, ROS ns of the sample, boot id]
+        self.state = (int(msg.data[4]), int(msg.data[2]))
 
     def on_odom(self, msg):
         v = msg.twist.twist
+        stamp = Time.from_msg(msg.header.stamp).nanoseconds
         still = math.hypot(v.linear.x, v.linear.y) < 0.01 and abs(v.angular.z) < 0.02
-        now = time.monotonic()
-        self.still_since = (self.still_since or now) if still else None
+        self.odom_at = stamp
+        self.still_since = (self.still_since or stamp) if still else None
 
     def tick(self):
         now = time.monotonic()
-        fresh = self.state is not None and now - self.state[0] < 0.15
-        op = self.state[1] if fresh else 0
-        still = self.still_since is not None and now - self.still_since >= STILL_S
-        st = self.ctl.step(Inputs(now, fresh and op in POWERED, op == READY, still, self.goal))
+        ros_now = self.get_clock().now().nanoseconds
+        # Freshness by the samples' own time stamps, not by when DDS delivered them.
+        link_ok = self.state is not None and 0 <= ros_now - self.state[0] < FRESH_NS
+        op = self.state[1] if link_ok else 0
+        odom_ok = 0 <= ros_now - self.odom_at < FRESH_NS
+        if not odom_ok:
+            self.still_since = None
+        still = odom_ok and self.still_since is not None and self.odom_at - self.still_since >= STILL_NS
+        st = self.ctl.step(Inputs(now, link_ok, op in POWERED, op == READY, still, self.goal))
         self.drive_ok.publish(Bool(data=bool(st.drive_ok)))
         stamp = self.get_clock().now()
+        # Unknown origins (unhomed, interrupted, FAULT) report the minimum, with homed=false.
         z_fw = st.z_fw if st.z_fw is not None else self.ctl.z_lo
         r_fw = st.r_fw if st.r_fw is not None else self.ctl.r_lo
         z_m, r_m, theta, grip = frames.upper_fw_to_si(z_fw, r_fw, 0.0, st.grip)

@@ -44,6 +44,9 @@ def robot(context):
     # Upper body on its own DM-USB2FDCAN link (2026-12-19): the central no longer gets upper
     # goals, and teleop withholds R1 until the upper_dm node reports drive_ok.
     upper_dm = arg("use_upper_dm") == "true"
+    if upper_dm and sim:
+        # The real upper adapter must never follow a simulated central's Ready/power state.
+        raise RuntimeError("use_upper_dm:=true requires sim:=false (real central)")
     actions = [
         node("central_bridge", transport="pipe" if sim else "serial", port=arg("port"),
              forward_upper_goal=not upper_dm),

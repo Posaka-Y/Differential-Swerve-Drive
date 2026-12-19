@@ -185,6 +185,8 @@ class Teleop(Node):
         from evdev import ecodes as e
 
         keys = set(self.device.active_keys())
+        if e.BTN_TL in keys:
+            self.upper_ok_at = 0  # any L1 activity voids drive_ok; a newer report is needed
         # Also catch short stop presses between snapshots.
         try:
             circle = any(

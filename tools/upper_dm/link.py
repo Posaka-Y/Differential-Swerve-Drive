@@ -53,8 +53,9 @@ def load_uid(folder):
     folder = Path(folder)
     record = json.loads((folder / "record.json").read_text())
     uid = (folder / "uid.bin").read_bytes()
-    if len(uid) != 12 or uid in (bytes(12), b"\xff" * 12) or record.get("uid") != uid.hex():
-        raise ValueError("wrong upper enrollment record or UID")
+    if (len(uid) != 12 or uid in (bytes(12), b"\xff" * 12) or record.get("uid") != uid.hex()
+            or record.get("phase") != "install_verified"):
+        raise ValueError("wrong upper enrollment record or UID (needs a verified installation)")
     return uid
 
 SDK_HASH = "bec4ca4421f5366c90fa11cc34f2f683ed71a6372e15c265e7e4b17e720607dd"
