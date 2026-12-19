@@ -5,7 +5,15 @@
 #include "protocol/can1_compact_v2b.h"
 
 namespace dsd { namespace central {
-struct CentralFbConfig { float kp_xy, kp_yaw, max_corr_v_mps, max_corr_omega_rad_s; };
+struct CentralFbConfig {
+    enum class Tracking { P, Predict, Rate };
+    float kp_xy, kp_yaw, max_corr_v_mps, max_corr_omega_rad_s;
+    Tracking tracking;
+    constexpr CentralFbConfig(float k=0, float yaw=0, float vmax=0, float wmax=0,
+                              Tracking mode=Tracking::P)
+        : kp_xy(k), kp_yaw(yaw), max_corr_v_mps(vmax), max_corr_omega_rad_s(wmax),
+          tracking(mode) {}
+};
 struct TrajectoryRef {
     Pose2d pose;
     Twist2d twist;
