@@ -151,3 +151,10 @@ option(DSD_BUILD_SIL "Build the benchmark using locally available RC and drive r
 if(DSD_BUILD_SIL)
     add_subdirectory(sil)
 endif()
+
+# CPU-only research comparison, built on explicit request.
+add_executable(swerve_coordination_study EXCLUDE_FROM_ALL tests/swerve_coordination_study.cpp)
+target_include_directories(swerve_coordination_study PRIVATE ${canonical})
+target_link_libraries(swerve_coordination_study PRIVATE differential_swerve_central_core canonical_drive)
+target_compile_features(swerve_coordination_study PRIVATE cxx_std_17)
+target_compile_options(swerve_coordination_study PRIVATE -O2 -Wall -Wextra -Wpedantic -Werror)
