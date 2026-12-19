@@ -1,5 +1,9 @@
 # mini PCへのファーム開発引継ぎ
 
+## 2026-12-19　OB会用のV3中継とCANアプリ
+
+`~/Desktop/dsd-sync-20261216` に候補と復旧用ファイルを配置し、`python3 -m tools.firmware_v3 verify --robot-root "$HOME/Desktop/Differential-Swerve-Drive"` で4個体の記録を照合済み。中継対応版は未配備。 [無励磁での更新順・復旧](V3_CAN_UPDATE.md) と [OB会の再開点](OB_DEMO_HANDOFF.md) を参照。現在は動力を入れない。
+
 <a id="led-theme"></a>
 ## 2026-12-19　LEDテーマの切替
 

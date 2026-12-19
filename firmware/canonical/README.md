@@ -9,6 +9,10 @@
 | `odom_v3_f405` | STM32F405RG | 1 kHz 測定輪＋ジャイロ積分・静止バイアス学習 | CAN1 (`Compact v2b`, 占有率 5.85%) |
 | `upper_v3_f405` | STM32F405RG | `upper_canonical_core`（安全順ホーミング・Z-R干渉ガード・J601 500/1600 µs）＋`axis_servo` | CAN1 (`Compact v2b`) |
 
+## 導入済みCANローダー用（2026-12-19）
+
+駆動・測位の配備候補は `bash firmware/canonical/build_all_arm.sh --can-apps`、中央V3中継版は `bash firmware/canonical/build_central_usb.sh "$DEPS" --can-relay`。後者は前者もビルドし、両タグを固定する。出力先はそれぞれ `firmware/build/canonical-can/` と `firmware/build/canonical-relay/`。[配布物・検証・手順](../../docs/software/V3_CAN_UPDATE.md)を参照。通常の駆動・測位の先頭配置BINは既存ローダーを上書きするため使用しない。
+
 ## オフライン検証・ビルド
 
 ```bash

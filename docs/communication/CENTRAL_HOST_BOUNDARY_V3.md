@@ -126,6 +126,18 @@ typedef struct __attribute__((packed)) {
 | `0x84 POWER_DIAG` | Central → Host | 10 Hz | INA228 2系統V/I、USB/CANドロップ数、各ノードFW版・稼働率 |
 | `0x85 LED_DIAG` | Central → Host | 10 Hz | 時刻µs u64、LEDタグ u32、session・確認済みSTATE連番・STATUS経過ms 各u16、表示ID・link flags・拒否数・要求テーマ 各u8。受信不明は表示255、経過65535、タグ不明は0。ホストはUSB診断停止分も含めSTATUSから500 msで受理表示を失効させる。詳細は[LED仕様](LED_STATUS_V1.md) |
 
+#### 2026-12-19　V3の任意ビルド `--can-relay`
+
+| type | 内容（LE） |
+|---|---|
+| 0x20 CAN_MAINT | Host→中央、54 B。central_boot u64、key・request・subscription 各u32、unit・op 各u8、UPD1 32 B。Open 1、Keep 2、Identify 3、Transfer 4、Close 5。 |
+| 0x90 CAN_MAINT_RX | 中央→Host、時刻µs u64、key・request u32、CAN ID u16、unit・長さ u8、data 0〜64 B。ID 0・長さ0はコイル解放確認を伴う応答。 |
+| 0x86 PEER_DIAG | 中央→Host、10 Hz、57 B。時刻µs u64、boot u64×4、tag u32×4、照合mask u8。順に駆動1〜3、測位。 |
+
+- HELLO成立、運転世代0、当該起動で操作入力なし、Off、クロック・停止回路正常、コイルODR/IDRともLowが前提。非ゼロkeyと宛先を固定し、requestは1から増加。Keepは200 ms、1,200 msで中継失効。異常・宛先変更・運転入力・終了後は再HELLO。整備中は推定に測位フレームを流さず、新たな有効ペアを待つ。既存の推定器異常は保持する。
+- 駆動ID 1〜3は標準FD+BRSの0x410+ID（PREPAREと共有、末尾UPD1）と0x5D0+ID、測位ID 4はClassicの0x6B4と0x6D4。測位は32 B＋CRC32下位3 Bを0xE0〜E4で分割する。旧版の識別購読JG1/OD2を除き、転送はINFO、BOOT、BEGN、DATA、DONE、RUN!のみに限定。各フレームの送信完了を確認し、端子異常やタイムアウト時はその送信スロットに取消要求を出す。送信済みフレームを取り消すことはできない。
+- 駆動HELLO 0x400+IDはboot、tag、版3、定数ハッシュ、ID、校正/AMT/休止、自己検査。測位は0x6C4にtag、版3、config7、WHO_AM_I、自己検査、0x6F4にboot u64。250 ms周期で1秒未満を要求。駆動STATEのboot、測位の新しい有効サンプルと合わせて照合する。[配信・復旧](../software/V3_CAN_UPDATE.md)
+
 ### 3.4 時刻つき軌道チャンク（`TRAJECTORY_CHUNK`）と FF 一本化
 - ホスト（`dsd_planner`）は、機体実現可能性モデル（各輪差動rpm包絡・操舵角加速度上限）を満たす軌道を生成し、**中央基準時刻 `t_start_us` 付きの多項式セグメント列**として送る。
 - 各セグメントは `(duration_us, x, vx, ax, jx, y, vy, ay, jy, yaw, omega, alpha)`（または基準点＋3次/5次係数）を持ち、50〜150 ms先まで重なりを持たせて送信する。

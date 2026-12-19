@@ -23,7 +23,12 @@
   "validation": {
     "hardware_write": false,
     "motor_power": false,
-    "motion_test": false
+    "motion_test": false,
+    "rebuilt_identical": true,
+    "host_ctest": "18/18 on both PCs",
+    "integration": "Python updater + native CentralApp + simulated CAN + emulated ARM loader/apps; all four targets, dropped DATA reply and rollback",
+    "mini_pc": "offline catalog and enrollment verification; no hardware write",
+    "arm_emulation": "legacy -> V3 -> V3 -> legacy; CRC, UID, boot journal and untouched bytes"
   },
   "application_only": true,
   "resident_loader_sha256": "0b08ab31b73927f07bb43960d77d7e9865684f228141cb296f2e71bc23af8543",
