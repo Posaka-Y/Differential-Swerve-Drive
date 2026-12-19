@@ -323,7 +323,7 @@ def main(argv=None):
     parser.add_argument("mode", choices=["check", "manual", *PROFILES, *LOW_SPEED], nargs="?", default="check")
     parser.add_argument("--base-authorized", action="store_true",
                         help="approval for this single chassis-only stage with upper power isolated")
-    parser.add_argument("--can3", help="base-lift only: passive CAN FD SocketCAN interface")
+    parser.add_argument("--can3", help="base-lift only: optional passive CAN FD SocketCAN interface")
     parser.add_argument("--rotation-authorized", action="store_true",
                         help="separate approval for this one supervised trial, upper power isolated")
     parser.add_argument("--verify-turn-handoff", action="store_true",
@@ -343,8 +343,8 @@ def main(argv=None):
         parser.error("--candidate-r10 requires check")
     if (args.mode in LOW_SPEED) != args.base_authorized:
         parser.error("base stages require --base-authorized for this stage only")
-    if (args.mode == "base-lift") != bool(args.can3):
-        parser.error("base-lift requires --can3 INTERFACE, only for this stage")
+    if args.can3 is not None and (args.mode != "base-lift" or not args.can3):
+        parser.error("--can3 INTERFACE applies to base-lift only")
     if (args.mode in PROFILES) != args.rotation_authorized:
         parser.error("rotation stages require --rotation-authorized, only for the approved stage")
     if args.mode == "turn-ground":

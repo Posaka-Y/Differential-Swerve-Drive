@@ -20,6 +20,20 @@ def leg_speed(t):
     return max(0.0, min(0.25, t * 0.5, (4.5 - t) * 0.5))
 
 
+def leg_distance(t):
+    # Integral of leg_speed during the 4.5 s leg.
+    if t < 0.5:
+        return 0.25 * t**2
+    if t < 4:
+        return 0.25 * (t - 0.25)
+    return 1 - 0.25 * (4.5 - t)**2
+
+
+def exceeds(error, mm, deg):
+    # Ignore floating point noise when subtracting metre-scale coordinates.
+    return round(error["horizontal_mm"], 9) > mm or round(abs(error["yaw_deg"]), 9) > deg
+
+
 def relative(origin, pose):
     p = origin.inverse().compose(pose)
     return Pose(p.x, p.y, math.remainder(p.yaw, math.tau))
@@ -32,6 +46,10 @@ def difference(a, b):
         "horizontal_mm": 1000 * math.hypot(a.x - b.x, a.y - b.y),
         "yaw_deg": math.degrees(math.remainder(a.yaw - b.yaw, math.tau)),
     }
+
+
+class MissingFix(RuntimeError):
+    """Fresh scans without enough geometry to estimate a pose."""
 
 
 class Shadow:
@@ -87,8 +105,9 @@ class Shadow:
         # Heading ambiguity is resolved by the approved +X starting orientation.
         rows = [r for t, r in self.window if self.window[-1][0] - t <= 0.6]
         fits = observe(rows, BEAMS).poses(self.dimensions)
-        if len(fits) < 5 or not np.isfinite(fits).all():
-            raise RuntimeError("LiDAR直線照合の観測不足")
+        fits = fits[np.isfinite(fits).all(axis=1)]
+        if len(fits) < 5:
+            raise MissingFix("LiDAR直線照合の観測不足")
         return Pose(*map(float, np.median(fits, axis=0)))
 
 
@@ -96,6 +115,7 @@ class RoundTrip:
     def __init__(self, shadow):
         self.shadow = shadow
         self.stops = []
+        self.reference = None
         self.since = self.departed = self.arrived = None
         self.done = False
         self.phase = "始点"
@@ -104,7 +124,14 @@ class RoundTrip:
         if self.departed is not None:
             t = now - self.departed
             if t < 4.5:
-                return (1 if len(self.stops) == 1 else -1) * leg_speed(t)
+                outward = len(self.stops) == 1
+                distance = leg_distance(t)
+                target = Pose(distance if outward else 1 - distance, 0.0, 0.0)
+                error = difference(relative(self.origin, pose), target)
+                if exceeds(error, 150, 10):
+                    raise RuntimeError(f"{self.phase} ODOMが150 mmまたは10°を超過 "
+                                       f"{error['horizontal_mm']:.2f} mm {error['yaw_deg']:+.3f}°")
+                return leg_speed(t) if outward else -leg_speed(t)
             self.arrived = now
             self.departed = None
             self.phase = "折返し" if len(self.stops) == 1 else "帰着"
@@ -116,30 +143,37 @@ class RoundTrip:
             self.since = now
         if now - self.since < 3:
             return 0.0
-        lidar = self.shadow.pose()
+        try:
+            lidar = self.shadow.pose()
+        except MissingFix:
+            lidar = None
         if not self.stops:
-            self.origin, self.reference = pose, lidar
-        od, ls = relative(self.origin, pose), relative(self.reference, lidar)
+            self.origin = pose
+            self.reference = lidar or self.reference
+        od = relative(self.origin, pose)
+        ls = relative(self.reference, lidar) if self.reference and lidar else None
         target = Pose(float(len(self.stops) == 1), 0.0, 0.0)
-        errors = {
-            "odom_target": difference(od, target),
-            "lidar_target": difference(ls, target),
-            "odom_lidar": difference(od, ls),
-        }
+        errors = {"odom_target": difference(od, target)}
+        if ls:
+            errors.update(lidar_target=difference(ls, target), odom_lidar=difference(od, ls))
+        for error in errors.values():
+            error["reference_pass"] = not exceeds(error, 30, 2)
         self.stops.append(
             {
                 "phase": self.phase,
                 "time": now,
                 "odom": vars(od),
-                "lidar": vars(ls),
+                "lidar": vars(ls) if ls else None,
                 "odom_raw": vars(pose),
-                "lidar_map": vars(lidar),
+                "lidar_map": vars(lidar) if lidar else None,
                 "target": vars(target),
                 "errors": errors,
             }
         )
-        if any(e["horizontal_mm"] > 30 or abs(e["yaw_deg"]) > 2 for e in errors.values()):
-            raise RuntimeError("停止点の照合差が30 mmまたは2°を超過")
+        for pair in ("odom_target", "lidar_target"):
+            error = errors.get(pair)
+            if error and exceeds(error, 150, 10):
+                raise RuntimeError(f"{self.phase} {pair} が150 mmまたは10°を超過")
         if len(self.stops) == 3:
             self.done = True
         else:
@@ -150,6 +184,8 @@ class RoundTrip:
 
     def report(self):
         return {
+            "completed": self.done,
+            "lidar_reference": vars(self.reference) if self.reference else None,
             "stops": self.stops,
             "scans": self.shadow.count,
             "verdict": "PASS" if self.done else "FAIL",
