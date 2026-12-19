@@ -3,6 +3,7 @@
 import io
 import struct
 import unittest
+import zlib
 from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
@@ -54,6 +55,23 @@ def opened_relay():
 
 
 class Checks(unittest.TestCase):
+    def test_legacy_pose_crc_and_generation(self):
+        peer = Peer(4)
+        peer.observe(0x6C4, struct.pack("<IBBBB", 0x378CF82F, 2, 6, 0x47, 0))
+
+        def block(boot):
+            raw = struct.pack("<BBHQIQII32x", 2, 1, 32, boot, 9, 1000, 1, 6)
+            return raw + struct.pack("<I", zlib.crc32(raw))
+
+        data = block(128)
+        peer.observe(0x304, data[:8])
+        peer.observe(0x304, data[:-1] + bytes([data[-1] ^ 1]))
+        self.assertIsNone(peer.result())
+        peer.observe(0x304, data)
+        self.assertEqual(peer.result().boot, 128)
+        with self.assertRaises(ValueError):
+            peer.observe(0x304, block(129))
+
     def test_recovery_wrong_loader_uid_stops_before_begin(self):
         port, relay = opened_relay()
         port.reply(uid=b"x" * 12)

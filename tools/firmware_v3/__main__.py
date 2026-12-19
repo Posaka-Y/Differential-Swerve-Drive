@@ -72,6 +72,8 @@ def hardware(args, catalog):
         require(expected.tag == args.expected, "expected tag not in the target's catalog")
     if args.action in ("restore", "recover-legacy", "restore-faulted-odom"):
         target = old
+    if args.action == "identify":
+        target = expected  # audit the queried release, never imply an upgrade
     central = catalog[CENTRAL]
     path = Path("/dev/dsd-central")
     require(
