@@ -2,13 +2,13 @@
 import argparse
 import csv
 import json
-import math
 from pathlib import Path
 from time import perf_counter
 
 import numpy as np
 
 from tools.localization.core import GridMatcher, Localizer, Odom, Pose, Scan
+from tools.localization.perimeter import PerimeterMatcher, ProjectedFusion
 from tools.localization.outer_frame_map import load_dimensions, observe
 
 SIZE = np.array(load_dimensions(Path("output/sim-review/outer-frame-20261213/map.json")))
@@ -89,15 +89,19 @@ def vector(p):
     return np.array([p.x, p.y, p.yaw])
 
 
-def replay(data, matcher, delay=0., drop=0., seed=0, shift=0.):
+def replay(data, matcher, delay=0., drop=0., seed=0, shift=0., fusion=None):
     stamps, poses, times, ranges, initial, start, ends, ref, cam = data
-    loc = Localizer(matcher, MOUNT)
+    loc = Localizer(matcher, MOUNT, fusion=fusion)
     rng = np.random.default_rng(seed)
     j = np.searchsorted(stamps, times[0] - .1)
     loc.initialize(Odom(stamps[j], (1, 1, 1), Pose(*poses[j])), Pose(*initial))
     elapsed, jumps, estimates = [], [], []
     accepted = partial = 0
-    for i, (t, r) in enumerate(zip(times, ranges)):
+    delivery = np.searchsorted(stamps, times + SPAN + max(delay, shift))
+    order = np.where(np.arange(len(times)) % 2, times + SPAN / 2,
+                     stamps[np.minimum(delivery, len(stamps) - 1)])
+    for i in np.argsort(order, kind="stable"):
+        t, r = times[i], ranges[i]
         # A delayed update must not affect a held-out estimate before delivery.
         if i % 2:
             mid = t + SPAN / 2
@@ -147,5 +151,5 @@ if __name__ == "__main__":
     for folder in args.folders:
         data = load(folder)
         print(folder.name, data[4], flush=True)
-        for name, matcher in [("odom", None), ("grid", grid())]:
-            print(name, json.dumps(replay(data, matcher)), flush=True)
+        for name, matcher in [("odom", None), ("grid", grid()), ("line", PerimeterMatcher(SIZE)), ("ekf", PerimeterMatcher(SIZE))]:
+            print(name, json.dumps(replay(data, matcher, fusion=ProjectedFusion() if name == "ekf" else None)), flush=True)
