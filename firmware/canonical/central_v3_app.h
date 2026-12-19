@@ -30,7 +30,11 @@ public:
     void can1_rx_lost(uint32_t count=1) { can1_rx_loss_events+=count; }
     void can3_rx_lost(uint32_t count=1) { drive_link.rx_loss_events+=count; }
     void can3_rx(uint64_t us, uint16_t id, const void *, uint8_t len);
-    void bus_off() { failed=true; io.coil(false); }
+    void bus_off(bool drive_bus) {
+        if (!drive_bus && in.safety.local_manual) return;
+        failed=true;
+        io.coil(false);
+    }
     void poll_estop();
     // Between ticks: read the host with the arrival time, so TIME_SYNC carries exact stamps.
     void poll_host(uint64_t us) { read_host(us); }

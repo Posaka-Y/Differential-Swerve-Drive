@@ -322,9 +322,9 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
             decelerate();
             // The allocation is already one step slower. Never extrapolate a
             // second braking step past zero or through a possible rejoin.
-            if (brake) for (auto &m:out_.allocation.modules) m.wheel_accel_rpm_per_s=0;
-        }
-        else {
+            if (brake || s.local_manual)
+                for (auto &m:out_.allocation.modules) m.wheel_accel_rpm_per_s=0;
+        } else {
             out_.derivative={};
             for (auto &m : out_.allocation.modules)
                 m.steer_rate_deg_per_s=m.wheel_accel_rpm_per_s=0;
@@ -333,6 +333,7 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     }
 
     const auto prior=out_.allocation;
+    float wheel_limit=0;
     TrajectoryRef next{};
     bool preview = false;
     if (s.trajectory_enabled) {
@@ -355,7 +356,17 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     } else if (op.track_operator) {
         auto &cmd = out_.command;
         const float x = input_.vx-cmd.vx_mps, y = input_.vy-cmd.vy_mps;
-        const float k = scale(hypotf(x,y),max_dv), w = limit(input_.omega-cmd.omega_rad_per_s,max_dw);
+        const float dw=input_.omega-cmd.omega_rad_per_s;
+        float k=scale(hypotf(x,y),max_dv), w=limit(dw,max_dw);
+        if (s.local_manual) {
+            // Interpolate along the line segment between the two bounded
+            // twists. Independent yaw and XY ramps could exceed the pad cap.
+            k=fminf(k,scale(fabsf(dw),max_dw));
+            w=k*dw;
+            const float before=hypotf(cmd.vx_mps,cmd.vy_mps)+kProjectModuleRadiusM*fabsf(cmd.omega_rad_per_s);
+            const float after=hypotf(input_.vx,input_.vy)+kProjectModuleRadiusM*fabsf(input_.omega);
+            wheel_limit=fmaxf(before,after)*60/(6.28318530718f*kProjectWheelRadiusM);
+        }
         out_.derivative = {k*x/dt, k*y/dt, w/dt};
         cmd = add(cmd, {k*x,k*y,w});
     }
@@ -363,6 +374,11 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     for (int i = 0; i < kDriveModuleCount; ++i) {
         auto &m = out_.allocation.modules[i];
         m.steer_rate_deg_per_s = limit(m.steer_rate_deg_per_s, 540.0f);
+        if (s.local_manual && op.track_operator) {
+            const float end=m.wheel_rpm + dt*m.wheel_accel_rpm_per_s;
+            if (fabsf(end)>wheel_limit)
+                m.wheel_accel_rpm_per_s=(limit(end,wheel_limit)-m.wheel_rpm)/dt;
+        }
     }
     if (preview) {
         CoordinatorState copy = ik_;

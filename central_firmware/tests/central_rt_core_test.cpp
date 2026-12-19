@@ -117,6 +117,26 @@ void queue_test()
 int main()
 {
     queue_test();
+    {
+        // DEV1, no odometer. A translation/yaw swap must respect the
+        // requested .3 m/s at both endpoints of every CAN segment.
+        Rig dev;
+        dev.in.safety.local_manual=true;
+        dev.in.safety.odometry_ok=false;
+        dev.in.degraded_flags=ESTIMATOR_FATAL;
+        dev.ready();
+        for (int i=0;i<180;i++) {
+            const bool spin=(i/45)%2;
+            TeleopInput u{uint32_t(dev.seq+1),0,Connected|R1,spin?0.f:.3f,0,spin?1.2f:0.f};
+            assert(dev.send(TELEOP_INPUT,&u,sizeof u));
+            for (const auto &m:dev.tick(State::Running).allocation.modules) {
+                for(float t:{0.f,.005f}) {
+                    const float rpm=m.wheel_rpm+t*m.wheel_accel_rpm_per_s;
+                    assert(std::abs(rpm)*6.2831853f*kProjectWheelRadiusM/60<=.30001f);
+                }
+            }
+        }
+    }
     for (unsigned delay : {20u,50u,100u}) {
         Rig paused;
         paused.ready();

@@ -192,6 +192,11 @@ static void control(drive_app_t *a, uint32_t ms, drive_sample_t m)
             ff=false;
         }
     }
+    // Check the applied reference too (held or slew-limited during an outage).
+    if (fabsf(steer-m.steer_deg)>120) {
+        inhibit(a,1);
+        return;
+    }
     a->history[slot].ms=ms;
     a->history[slot].steer=steer;
     a->history[slot].wheel=wheel;
@@ -223,7 +228,7 @@ void drive_tick(drive_app_t *a, uint32_t ms, drive_sample_t m)
     else if (a->angle_known && encoder!=LINK_STOP && m.motors_ok) {
         a->angle=m.steer_deg=predicted;
         m.amt_ok=true;
-    } else a->angle_known=false;
+    } else if (encoder==LINK_STOP || a->permitted) a->angle_known=false;
     const loss_stage_t tick=loss_stage(LOSS_DRIVE_TICK,elapsed);
     const loss_stage_t tx=loss_stage(LOSS_C620_TX,ms-a->current.good_ms);
     if (a->permitted) {
@@ -244,7 +249,9 @@ void drive_tick(drive_app_t *a, uint32_t ms, drive_sample_t m)
         bool sent=a->io.current(a->io.ctx,a->output.motor1_current,a->output.motor2_current);
         loss_sample(&a->current,LOSS_C620_TX,ms,sent);
     }
-    if (ms%5) return;
+    // During power-up there may be no rotor data yet. Skip the incomplete
+    // report until the next measurement, without claiming a valid angle.
+    if (ms%5 || (!measured && !m.motors_ok && a->angle_known && !a->permitted)) return;
     bool motors = m.motors_ok;
     bool amt = m.amt_ok && isfinite(m.steer_deg) && fabsf(m.steer_deg)<2100000;
     drive_v2_state_t state = {

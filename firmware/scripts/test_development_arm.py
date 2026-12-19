@@ -1,7 +1,7 @@
 """Actual development pad codec + local ARM images, no device or ROS."""
 import struct
 
-from test_rotation_arm import Rig, element, link
+from test_rotation_arm import CAN, GPIOC, Rig, element, link
 from tools.dev_drive import Session, CONSTANTS_HASH
 
 
@@ -9,6 +9,9 @@ class Manual(Rig):
     def __init__(self):
         super().__init__(local=True)
         self.central.rx.clear()
+        # PSR.BO on FDCAN3 (optional sensor bus) must not affect the three
+        # drives on FDCAN2, even with no other node acknowledging CAN1.
+        self.central.word(CAN + 0x800 + 0x44, 1 << 7)
         self.session = Session(.3)
         self.drop = False
         self.first_motion = None
@@ -42,8 +45,8 @@ class Manual(Rig):
             if ident in (0x10, 0x21, 0x230+d.unit, 0x410+d.unit, 0x430+d.unit):
                 d.rx.append(element(ident, data, True))
             if ident == 0x230+d.unit:
-                steer, _, _, wheel = struct.unpack_from("<4i", data, 24)
-                assert abs(wheel) <= 88150, wheel
+                steer, _, _, wheel, slope = struct.unpack_from("<5i", data, 24)
+                assert max(abs(wheel), abs(wheel + slope*.005)) <= 88150, (wheel, slope)
                 d.angle, d.rpm = steer*.001, wheel*.001
                 if wheel and self.first_motion is None:
                     self.first_motion = self.ms
@@ -74,9 +77,19 @@ def main():
     r.start_once()
     print("Motion at", r.first_motion, "ms, Options x1", flush=True)
     assert 3000 < r.first_motion < 15000
-    for reason in ("R1", "Circle", "operator", "commit"):
+    for reason in ("R1", "Circle", "operator", "commit", "estop", "drive bus off"):
         epoch = r.epoch
-        if reason == "commit":
+        if reason == "estop":
+            r.central.word(GPIOC + 16, 7)
+            r.advance(5)
+            assert not r.central.coil
+            r.central.word(GPIOC + 16, 4)
+        elif reason == "drive bus off":
+            r.central.word(CAN + 0x400 + 0x44, 1 << 7)
+            r.advance(5)
+            assert not r.central.coil
+            r.central.word(CAN + 0x400 + 0x44, 0)
+        elif reason == "commit":
             r.drop = True
             r.sample_pad(4, r1=True, x=1)
             r.drop = False
@@ -92,6 +105,7 @@ def main():
         print(reason, "latched, single-press restart OK", flush=True)
     r.sample_pad(20)
     assert not r.central.coil
+    r.central.word(CAN + 0x800 + 0x44, 0)
     r.send(link.HELLO, link.LAYOUT[link.HELLO].pack(0, 0, CONSTANTS_HASH, 0, 0))
     r.advance(20)
     r.send(link.CAN_MAINT, link.MAINT_REQ.pack(r.boot, 1, 1, 0, 1, link.MAINT_OPEN, bytes(32)))
