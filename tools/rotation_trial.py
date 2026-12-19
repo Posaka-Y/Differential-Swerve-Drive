@@ -58,17 +58,22 @@ def buttons(pad):
 
     keys = set(pad.active_keys())
     cancel = bool(keys - {e.BTN_START, e.BTN_TR})
-    try:
-        for event in pad.read():
-            if event.type == e.EV_SYN and event.code == e.SYN_DROPPED:
-                cancel = True
-            if event.type == e.EV_KEY and (
-                (event.code == e.BTN_TR and not event.value) or
-                (event.code not in (e.BTN_START, e.BTN_TR) and event.value)
-            ):
-                cancel = True
-    except BlockingIOError:
-        pass
+    # evdev may deliver more than one batch. Check every release and stop
+    # event, and bound the work so an input flood cannot stall the executor.
+    for _ in range(8):
+        try:
+            for event in pad.read():
+                if event.type == e.EV_SYN and event.code == e.SYN_DROPPED:
+                    raise RuntimeError("DualSense入力欠落 (SYN_DROPPED)")
+                if event.type == e.EV_KEY and (
+                    (event.code == e.BTN_TR and not event.value) or
+                    (event.code not in (e.BTN_START, e.BTN_TR) and event.value)
+                ):
+                    cancel = True
+        except BlockingIOError:
+            break
+    else:
+        raise RuntimeError("DualSense入力の滞留")
 
     def axis(code):
         data = pad.absinfo(code)

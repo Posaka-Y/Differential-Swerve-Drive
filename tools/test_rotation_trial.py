@@ -18,6 +18,28 @@ from tools.rotation_trial import Operator, WAIT, PREPARE, READY, ALIGN, SPIN, BR
 
 
 class RotationTest(unittest.TestCase):
+    def test_input_backlog_preserves_stop_release_and_dropped_events(self):
+        from tools.rotation_trial import buttons
+        e = SimpleNamespace(EV_SYN=0, SYN_DROPPED=3, EV_KEY=1, BTN_START=5, BTN_TR=6,
+                            ABS_X=7, ABS_Y=8, ABS_RX=9, ABS_RY=10, ABS_HAT0X=11, ABS_HAT0Y=12)
+        pad = Mock()
+        pad.active_keys.return_value = []
+        pad.absinfo.return_value = SimpleNamespace(min=0, max=255, value=128)
+        with patch.dict("sys.modules", evdev=SimpleNamespace(ecodes=e)):
+            noise = [SimpleNamespace(type=3, code=e.ABS_Y, value=125)] * 64
+            pad.read.side_effect = [noise, noise, BlockingIOError()]
+            self.assertFalse(any(buttons(pad).values()))
+            for code, value in ((e.BTN_TR, 0), (13, 1)):
+                pad.read.side_effect = [noise, [SimpleNamespace(type=e.EV_KEY, code=code, value=value)],
+                                        BlockingIOError()]
+                self.assertTrue(buttons(pad)["cancel"])
+            pad.read.side_effect = [noise, [SimpleNamespace(type=e.EV_SYN, code=e.SYN_DROPPED)]]
+            with self.assertRaisesRegex(RuntimeError, "SYN_DROPPED"):
+                buttons(pad)
+            pad.read.side_effect = [noise] * 8
+            with self.assertRaisesRegex(RuntimeError, "滞留"):
+                buttons(pad)
+
     def test_retained_pad_is_never_reopened_during_handoff(self):
         keys = SimpleNamespace(EV_KEY=1, BTN_NORTH=2, ABS_X=3, ABS_Y=4,
                                ABS_RX=5, ABS_RY=6, ABS_HAT0X=7, ABS_HAT0Y=8)

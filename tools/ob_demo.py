@@ -162,8 +162,7 @@ def operate(args):
         }
 
     with ExitStack() as stack:
-        pad = rotation_controller(stack) if rotation or verify_handoff else None
-        if pad is None:
+        if not (rotation or verify_handoff):
             controller_ready()
         rclpy.init(args=[])
         stack.callback(rclpy.try_shutdown)
@@ -177,6 +176,9 @@ def operate(args):
         monitor = add(MonitorApiNode(**options(host="127.0.0.1", port=args.api_port)))
         upper = add(UpperDm(**options(sdk_path=str(sdk), uid_dir=str(record), observe_only=not manual)))
         upper.ob_ready = False
+        # The J301 helper is built during startup. Open the gamepad only after
+        # that blocking step, otherwise ordinary stick noise can fill evdev.
+        pad = rotation_controller(stack) if rotation or verify_handoff else None
         bridge = add(
             CentralBridge(
                 **options(
@@ -193,12 +195,17 @@ def operate(args):
         print(f"監視API 127.0.0.1:{port}　動力OFF点検中", flush=True)
         start = time.monotonic()
         next_log = start
+        next_pad = start
         ready = False
         last_msg = None
         try:
             while rclpy.ok():
                 executor.spin_once(timeout_sec=0.005)
                 now = time.monotonic()
+                if pad is not None and not ready and now >= next_pad:
+                    next_pad = now + .020
+                    if any(buttons(pad).values()):
+                        raise RuntimeError("点検中の操作を検出。開始要求は受理しません")
                 if now < next_log:
                     continue
                 next_log = now + 0.1
@@ -210,8 +217,6 @@ def operate(args):
                     print(line, flush=True)
                     last_msg = line
                 if not ready:
-                    if pad is not None and any(buttons(pad).values()):
-                        raise RuntimeError("点検中の操作を検出。開始要求は受理しません")
                     if bridge.valid and bridge.build_id != target:
                         raise RuntimeError("中央の版が一致しません")
                     if snapshot["central"].get("op_state", 0) != 0:
