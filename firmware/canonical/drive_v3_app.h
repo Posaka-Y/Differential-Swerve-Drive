@@ -23,7 +23,8 @@ typedef struct {
     uint32_t prepared_ms, staged_ms, committed_ms, last_ms, samples, errors;
     loss_watch_t amt, current, motor[2];
     uint32_t commit_seen, source_us, rejected, missing, timeouts, late_ticks;
-    float angle;
+    float angle, steer_target;
+    struct { float steer, wheel; uint32_t ms; } history[5];
     bool angle_known, braking, rejoin, local_stop, motor_stale;
     float drive_accel_ff_gain;
     bool prepared, pending, committed, permitted, estop;

@@ -309,7 +309,12 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     }
     if (previous!=OperationState::Starting && (!op.track_operator || brake || gap_since_)) {
         if (op.track_operator) recovering_=true;
-        if (!op.track_operator || brake) decelerate();
+        if (!op.track_operator || brake) {
+            decelerate();
+            // The allocation is already one step slower. Never extrapolate a
+            // second braking step past zero or through a possible rejoin.
+            if (brake) for (auto &m:out_.allocation.modules) m.wheel_accel_rpm_per_s=0;
+        }
         else {
             out_.derivative={};
             for (auto &m : out_.allocation.modules)

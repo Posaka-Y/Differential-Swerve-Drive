@@ -37,6 +37,7 @@ static void inhibit(drive_app_t *a, uint32_t reason)
     a->braking=a->rejoin=a->local_stop=false;
     a->errors |= reason;
     a->prepared = a->permitted = a->pending = a->committed = false;
+    memset(a->history,0,sizeof a->history);
     unit_controller_reset(&a->controller);
     a->output = (unit_control_output_t){0};
 }
@@ -166,23 +167,39 @@ static void control(drive_app_t *a, uint32_t ms, drive_sample_t m)
     // Check the actual incoming reference above, before any recovery slew.
     bool ff=age<5;
     if (a->braking) {
-        steer=u->target.target_steer_deg;
+        steer=a->steer_target;
         const float prev=u->target.target_wheel_rpm;
         const float decel=.004f*60/(6.2831853f*DSD_DRIVE_WHEEL_RADIUS_M);
         wheel=copysignf(fmaxf(0,fabsf(prev)-decel),prev);
         ff=false;
         a->rejoin=true;
     } else if (a->rejoin) {
-        float ds=steer-u->target.target_steer_deg, dw=wheel-u->target.target_wheel_rpm;
-        steer=u->target.target_steer_deg+fminf(.54f,fmaxf(-.54f,ds));
+        float ds=steer-a->steer_target, dw=wheel-u->target.target_wheel_rpm;
+        steer=a->steer_target+fminf(.54f,fmaxf(-.54f,ds));
         wheel=u->target.target_wheel_rpm+fminf(2.f,fmaxf(-2.f,dw));
         a->rejoin=fabsf(ds)>.54f || fabsf(dw)>2.f;
         ff &= !a->rejoin;
     }
+    // Bound every 5 ms window, including the last interpolation step of
+    // one packet followed by the first recovery step of the next packet.
+    const unsigned slot=ms%5;
+    if (a->history[slot].ms+5==ms && a->history[slot].ms && !a->braking) {
+        const float ds=steer-a->history[slot].steer;
+        const float dw=wheel-a->history[slot].wheel;
+        if (fabsf(ds)>2.7f) { steer=a->history[slot].steer+copysignf(2.7f,ds); ff=false; }
+        if (fabsf(dw)>10.f && wheel!=0) {
+            wheel=a->history[slot].wheel+copysignf(10.f,dw);
+            ff=false;
+        }
+    }
+    a->history[slot].ms=ms;
+    a->history[slot].steer=steer;
+    a->history[slot].wheel=wheel;
     const float blend = fabsf(wheel) < 30.f ? fabsf(wheel) / 30.f : 1.f;
     u->config.drive_mode_kp = 90.f - 30.f * blend;
     u->config.drive_mode_ki = 100.f - 50.f * blend;
     unit_measurement_t measured = {m.steer_deg,m.rpm1/19.f,m.rpm2/19.f};
+    a->steer_target=steer;
     unit_controller_set_target(u,wheel,steer);
     unit_controller_set_steer_rate_ff_rpm(u,ff ? (r->steer_rate_mdeg_s+t*r->steer_accel_mdeg_s2)/6000 : 0);
     unit_controller_set_steer_accel_ff_rpm_per_s(u,ff ? r->steer_accel_mdeg_s2/6000.f : 0);

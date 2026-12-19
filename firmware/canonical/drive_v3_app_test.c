@@ -55,17 +55,17 @@ int main(void)
     drive_tick(&a,2,sample);
     assert(a.permitted && a.policy[0].transient_tec_events==1 && fabsf(a.output.wheel_rpm_command-1)<1e-5f);
     trajectory.sequence=commit.sequence=3;
-    trajectory.steer_mdeg=30000;
-    trajectory.wheel_rpm_milli=100000;
+    trajectory.steer_mdeg=2000;
+    trajectory.wheel_rpm_milli=5000;
     apply(3);
     drive_tick(&a,3,sample);
-    assert(fabsf(a.output.wheel_rpm_command-100)<.001f);
+    assert(fabsf(a.output.wheel_rpm_command-5)<.001f);
     for (int ms=4;ms<153;ms++) {
         drive_rx(&a,ms,V2_COMMIT,&commit,24);
         drive_tick(&a,ms,sample);
         assert(a.permitted);
-        if (ms==32) assert(fabsf(a.output.wheel_rpm_command-105)<.001f);
-        if (ms==33) assert(a.braking && a.output.wheel_rpm_command<105);
+        if (ms==32) assert(fabsf(a.output.wheel_rpm_command-10)<.001f);
+        if (ms==33) assert(a.braking && a.output.wheel_rpm_command<10);
     }
     assert(a.controller.drive_accel_ff_current==0 && !a.output.wheel_rpm_command);
     drive_tick(&a,153,sample);
