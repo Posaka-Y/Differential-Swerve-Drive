@@ -257,8 +257,9 @@ class CentralBridge(Node):
                         theta_rad=theta_rad,
                         limit_flags=int(limits),
                         gripper_state=grip_i,
-                        homed=bool(guard & 0x80),
-                        guard_active=bool(guard & 0x7F),
+                        # state_guard: low 7 bits IDLE 0 / HOMING 1 / READY 2, bit 7 Z-R guard.
+                        homed=(guard & 0x7F) == UPPER_READY,
+                        guard_active=bool(guard & UPPER_GUARD),
                     )
                 )
             )
@@ -293,6 +294,9 @@ class CentralBridge(Node):
                     )
                 )
             )
+
+
+UPPER_READY, UPPER_GUARD = 2, 0x80  # firmware/upper_body/upper_canonical_core.h
 
 
 def fresh(info, age=0):
