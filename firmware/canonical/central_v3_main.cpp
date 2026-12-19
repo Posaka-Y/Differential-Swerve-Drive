@@ -9,6 +9,7 @@ extern "C" {
 
 #if DSD_USE_TINYUSB
 extern "C" {
+void dsd_usb_early_boot();
 void dsd_usb_init();
 void dsd_usb_poll();
 size_t usb_read(uint8_t *, size_t);
@@ -57,6 +58,9 @@ static bool can3(uint16_t id, const void *data, uint8_t len)
 
 int main()
 {
+#if DSD_USE_TINYUSB
+    dsd_usb_early_boot(); // before clock_init: may jump to the ROM DFU loader
+#endif
     clock_init();
     board_io_init();
     coil(false);

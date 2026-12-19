@@ -5,6 +5,65 @@
 #include "tusb.h"
 #include "usb_serial.h"
 
+// USB DFU entry, same marker and conditions as the Central V2 monitor `reboot-dfu`:
+// the host opens the CDC port at 1200 bps (dfu touch) while the power coil (PC1) is released.
+// The marker survives the software reset; dsd_usb_early_boot() then jumps to the ROM DfuSe loader.
+enum { DFU_MARKER=0x6abe47d1u, DFU_TOUCH_BPS=1200 };
+#define REG(a) (*(volatile uint32_t *)(a))
+#define RCC_CSR REG(RCC_BASE+0x94)
+#define SCB_VTOR REG(0xE000ED08u)
+#define SCB_AIRCR REG(0xE000ED0Cu)
+#define SYSCFG_MEMRMP REG(0x40010000u)
+static volatile uint32_t dfu_request __attribute__((section(".noinit")));
+
+static void system_reset(void)
+{
+    __asm volatile("dsb":::"memory");
+    SCB_AIRCR=0x05FA0004u;
+    __asm volatile("dsb":::"memory");
+    for (;;) {}
+}
+
+__attribute__((naked, noreturn)) static void jump_to_rom(void)
+{
+    __asm volatile(
+        "ldr r0, =0x1fff0000\n"
+        "ldr r1, [r0, #0]\n"
+        "ldr r2, [r0, #4]\n"
+        "msr msp, r1\n"
+        "bx r2\n");
+}
+
+void dsd_usb_early_boot(void)
+{
+    // DfuSe leave/GO can start the app with the ROM's clocks and USB still running.
+    if (((RCC->CFGR>>2)&3u)!=1u || (RCC->APB1ENR1&(1u<<23))) {
+        dfu_request=0;
+        system_reset();
+    }
+    const int requested=(RCC_CSR&(1u<<28)) && dfu_request==DFU_MARKER; // SFTRSTF
+    dfu_request=0;
+    RCC_CSR|=1u<<23; // RMVF
+    if (requested) {
+        RCC->APB2ENR|=1u; // SYSCFGEN
+        (void)RCC->APB2ENR;
+        SYSCFG_MEMRMP=(SYSCFG_MEMRMP&~7u)|1u; // system flash at 0
+        SCB_VTOR=0x1FFF0000u;
+        __asm volatile("dsb\nisb":::"memory");
+        jump_to_rom();
+    }
+}
+
+void tud_cdc_line_coding_cb(uint8_t itf, cdc_line_coding_t const *coding)
+{
+    (void)itf;
+    if (coding->bit_rate!=DFU_TOUCH_BPS || (GPIOC->ODR&2u)) return; // coil energized: refuse
+    tud_disconnect();
+    clock_delay_ms(100);
+    dfu_request=DFU_MARKER;
+    system_reset();
+}
+
 void USB_HP_IRQHandler(void) { tud_int_handler(0); }
 void USB_LP_IRQHandler(void) { tud_int_handler(0); }
 void USBWakeUp_IRQHandler(void) { tud_int_handler(0); }

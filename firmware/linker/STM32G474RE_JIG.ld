@@ -17,6 +17,8 @@ SECTIONS {
  .data : { . = ALIGN(4); _sdata = .; *(.data*) . = ALIGN(4); _edata = .; } > RAM AT > FLASH
  .diagnostic (NOLOAD) : { . = ALIGN(4); _sbss = .; KEEP(*(.diagnostic)) } > RAM
  .bss (NOLOAD) : { *(.bss*) *(COMMON) . = ALIGN(4); _ebss = .; } > RAM
+ /* Survives a software reset and is never zeroed (central USB DFU request). */
+ .noinit (NOLOAD) : { . = ALIGN(4); KEEP(*(.noinit)) . = ALIGN(4); _enoinit = .; } > RAM
  /DISCARD/ : { *(.note.GNU-stack) *(.gnu_debuglink) }
 }
-ASSERT(_ebss+2048<=_estack,"RAM overflow")
+ASSERT(_enoinit+2048<=_estack,"RAM overflow")
