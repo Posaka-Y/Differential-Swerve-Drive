@@ -122,7 +122,7 @@ class SimPort:
 
 
 def imu_recovery():
-    central = images.read_image(images.CENTRAL_R5)
+    central = images.read_image(images.CENTRAL_R6)
     old = images.read_image(images.LEGACY_ODOM)
     new = images.read_image(images.ODOM_100HZ_R3)
     port = SimPort(4, central.tag)
@@ -150,7 +150,7 @@ def imu_recovery():
 
 
 def run(unit):
-    central = images.read_image(images.CENTRAL_R5)
+    central = images.read_image(images.CENTRAL_R6)
     previous = images.read_image(images.LEGACY_ODOM if unit == 4 else images.LEGACY_DRIVE)
     candidate = images.read_image(images.ODOM_100HZ_R3 if unit == 4 else images.DRIVE)
     assert struct.pack("<I", candidate.tag) in central.data
