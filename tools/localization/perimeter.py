@@ -1,4 +1,4 @@
-"""Experimental local registration in a centred, axis-aligned timber rectangle."""
+"""Local registration in a centred, axis-aligned timber rectangle."""
 import math
 
 import numpy as np
@@ -9,7 +9,8 @@ from tools.localization.core import Match, Pose, rotate
 class PerimeterMatcher:
     """Only use with a known starting pose. Rectangular scans cannot resolve a half turn."""
 
-    def __init__(self, dimensions):
+    def __init__(self, dimensions, *, check_start=False):
+        self.check_start = check_start
         self.half = np.asarray(dimensions, dtype=float) / 2
         if self.half.shape != (2,) or not np.isfinite(self.half).all() or min(self.half) <= 0:
             raise ValueError("expected positive inner length and width")
@@ -31,6 +32,10 @@ class PerimeterMatcher:
         target = boundary[row, axis]
         face = 2 * axis + (target > 0)
         eligible = (axis == 1) | (abs(target - origin[0]) <= 2.2)
+        if self.check_start:
+            # Check all faces in range, including distant ends. Do not let iterative
+            # alignment "walk" a wrong start into agreement on subsequent scans.
+            eligible[:] = True
         minimum = max(24, .60 * eligible.sum())
         delta = np.zeros(3)
         for iteration in range(12):
@@ -73,6 +78,11 @@ class PerimeterMatcher:
         rms = float(np.sqrt(np.mean(residual**2)))
         if rms > .018:
             return Match("low_overlap", count, rms, ratio)
+        if self.check_start:
+            expected = np.bincount(face, minlength=4)
+            if (np.any((expected >= 12) & (support < 12))
+                    or np.linalg.norm(delta[:2]) > .045 or abs(delta[2]) > math.radians(1)):
+                return Match("start_mismatch", count, rms, ratio)
         pose = Pose(*(origin + delta[:2]), prediction.yaw + delta[2])
         laser = pose.compose(mount)
         if any(np.any(np.abs([p.x, p.y]) >= self.half) for p in (pose, laser)):
@@ -82,6 +92,7 @@ class PerimeterMatcher:
         common = gain @ np.eye(4)[face[valid]]
         cov = max(rms, .010)**2 * (gain @ gain.T) + .005**2 * (common @ common.T)
         cov[-1, -1] += math.radians(.1)**2
+        self.check_start = False
         partial = len(axes) == 1
         return Match("accepted_partial" if partial else "accepted", count, rms, ratio,
                      Pose(*delta), tuple(basis[:2, 0]) if partial else None, cov)
