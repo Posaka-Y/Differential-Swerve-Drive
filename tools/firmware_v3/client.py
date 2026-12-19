@@ -206,10 +206,9 @@ class Relay:
                     not self.boot
                     and role == 1
                     and boot
-                    and not epoch
                     and tag == self.tag
                     and constants == CONSTANTS_HASH,
-                    "wrong central, build, boot or epoch",
+                    "wrong central, build or boot",
                 )
                 self.boot = boot
             elif packet.type == wire.STATE_FAST and self.boot:

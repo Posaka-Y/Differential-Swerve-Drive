@@ -1,4 +1,3 @@
-import hashlib
 import json
 import re
 import subprocess
@@ -14,10 +13,20 @@ class ConstantsTest(unittest.TestCase):
     def test_generated(self):
         subprocess.run([sys.executable, gen.__file__, "--check"], check=True)
         config = json.loads(gen.SOURCE.read_text())
-        canonical = json.dumps(config, sort_keys=True, separators=(",", ":")).encode()
-        self.assertEqual(rc.CONSTANTS_HASH, int.from_bytes(hashlib.sha256(canonical).digest()[:4], "big"))
+        self.assertEqual(rc.CONSTANTS_HASH, int(gen.compatible_profile(config), 16))
         for name, value in config.items():
             self.assertEqual(getattr(rc, name.upper()), value)
+
+    def test_control_compatibility(self):
+        config = json.loads(gen.SOURCE.read_text())
+        profile = gen.compatible_profile(config)
+        self.assertEqual(profile, "cc9ba9fa")
+        config["upper_body"]["j601"]["open_us"] += 50
+        config["odometry"]["lidar_link"]["xyz_m"][0] += 0.01
+        config["drive"]["flip_hysteresis_deg"] += 1
+        self.assertEqual(gen.compatible_profile(config), profile)
+        config["drive"]["wheel_radius_m"] += 0.001
+        self.assertNotEqual(gen.compatible_profile(config), profile)
 
     def test_invariants(self):
         for key in ("wheel_radius_m", "module_radius_m", "drive_ratio", "steer_ratio"):

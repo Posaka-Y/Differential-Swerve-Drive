@@ -60,7 +60,7 @@ void CentralApp::read_host(uint64_t us)
                     setup_blocked=true;
                     if (op.motor_power_enable || op.prepare_requested) failed=true;
                 } else {
-                    motion_seen=true;
+                    session_input=true;
                     emit(ROTATION_STATUS,++seq,rotation.status);
                 }
                 continue;
@@ -70,7 +70,7 @@ void CentralApp::read_host(uint64_t us)
                 if (p.header.type!=MODE_REQ || !p.read(req) || req.action!=STOP) continue;
             }
             if (rotation.selected() && !rotation.accept(p,us)) continue;
-            if (p.header.type!=TIME_SYNC && p.header.type!=LED_THEME) motion_seen=session_input=true;
+            if (p.header.type!=TIME_SYNC && p.header.type!=LED_THEME) session_input=true;
 #endif
             Frame reply;
             if (core.ingest(p,us,us,reply) && reply.size) io.usb_write(reply.bytes,reply.size);

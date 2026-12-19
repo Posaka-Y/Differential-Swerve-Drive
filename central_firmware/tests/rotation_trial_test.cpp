@@ -193,7 +193,7 @@ void motor_check() {
 // including a fresh power qualification before each independent lift.
 void startup(unsigned delay, uint8_t profile, Action action, bool deferred=true) {
     CentralApp test(9,{read_usb,write_usb,can1,can3,[]{return true;},[](bool on){coil=on;},
-                       []{return true;},[]{return !coil;},0x12345678,nullptr,0x1234,0x5678});
+                       []{return true;},[]{return !coil;},0x12345678,nullptr});
     app=&test;
     op={}; report={};
     zero=ordinary=false;
@@ -305,7 +305,7 @@ int pipe_trial() {
 int main(int argc,char **argv) {
     CentralApp central(9,{read_usb,write_usb,can1,can3,[]{return !estop;},[](bool on){coil=on;},
                           []{return true;},[]{return !coil && !estop;},0x12345678,
-                          nullptr,0x1234,0x5678});
+                          nullptr});
     app=&central;
     for (int i=0;i<3;i++)
         drive_init(&drives[i],{nullptr,reply,[](void *,int16_t a,int16_t b){
@@ -353,7 +353,7 @@ int main(int argc,char **argv) {
     // Independent boots for failure tests. No clearing or resuming a failed run.
     for (unsigned fault=0;fault<10;fault++) {
         CentralApp test(9,{read_usb,write_usb,can1,can3,[]{return true;},[](bool on){coil=on;},
-                            []{return true;},[]{return !coil;},0x12345678,nullptr,0x1234,0x5678});
+                            []{return true;},[]{return !coil;},0x12345678,nullptr});
         app=&test;
         op={};
         send_counters=true;

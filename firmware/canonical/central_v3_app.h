@@ -20,7 +20,6 @@ struct CentralIO {
     bool (*maintenance_ok)() = nullptr; // both coil ODR and pin low, stop loop and clock OK
     uint32_t build_tag = 0;
     bool (*maintenance_tx)(bool drive, uint16_t id, const uint8_t *data, uint8_t len) = nullptr;
-    uint32_t drive_tag=0, odom_tag=0;
 #endif
 };
 
@@ -84,7 +83,6 @@ private:
         uint8_t pose_part=0, pose[68]{};
         bool writing=false;
     } service;
-    bool motion_seen=false;
     RotationTrial rotation;
     bool setup_blocked=false, session_input=false;
     struct Peers {

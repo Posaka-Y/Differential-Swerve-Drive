@@ -91,11 +91,9 @@ build upper_v3_f405 STM32F405RG_BLINK upper_v3_{app,main}.c "${f405[@]}" "$compa
 fi
 usb=()
 if [[ ${1:-} == --can-relay ]]; then
-    # Build the diagnostic F405 for tests only. Pair the local test binaries without packaging them.
+    # Peers advertise protocol compatibility independently of their build.
     bash ./build_all_arm.sh --can-apps
-    drive_tag=$(cut -c1-8 ../build/canonical-can/drive_v3_can_g474.build_id)
-    odom_tag=$(cut -c1-8 ../build/canonical-can/odom_v3_can_f405.build_id)
-    flags+=(-DDSD_CAN_RELAY "-DDSD_FIELD_DRIVE_TAG=0x${drive_tag}U" "-DDSD_FIELD_ODOM_TAG=0x${odom_tag}U")
+    flags+=(-DDSD_CAN_RELAY)
     usb+=(central_v3_service.cpp ../src/protocol/upd1.c "$central"/src/control/rotation_trial.cpp)
 fi
 if [[ ${DSD_USE_TINYUSB:-0} == 1 ]]; then

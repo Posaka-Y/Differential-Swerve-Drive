@@ -320,13 +320,15 @@ class Checks(unittest.TestCase):
 
         port = FakePort()
         relay = Relay(port, 1, 123, 10)
-        for tag, boot, epoch in [(0, 8, 0), (123, 0, 0), (123, 8, 1)]:
+        for tag, boot, epoch in [(0, 8, 0), (123, 0, 0)]:
             port.raw = wire.encode(
                 wire.HELLO, 1, wire.LAYOUT[wire.HELLO].pack(1, tag, CONSTANTS_HASH, boot, epoch)
             )
             with self.assertRaises(ValueError):
                 relay.poll()
-        relay.boot = 8
+        port.raw = wire.encode(wire.HELLO, 1, wire.LAYOUT[wire.HELLO].pack(1, 123, CONSTANTS_HASH, 8, 1))
+        relay.poll()
+        self.assertEqual(relay.boot, 8)
         for state, motor, flags in [(0, 1, 0), (5, 0, 0), (0, 0, 0x4000)]:
             port.raw = wire.encode(
                 wire.STATE_FAST,

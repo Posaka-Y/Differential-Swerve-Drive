@@ -49,7 +49,7 @@ CentralIO io() {
             []{return crystal;}, []{return pins_ok;}, simulated_tag,
             [](bool drive,uint16_t id,const uint8_t *p,uint8_t n) {
                 return tx_ready && write(drive ? 3 : 1,id,p,n);
-            },0x11223344,0xaabbccdd};
+            }};
 }
 void submit(CentralApp &app, Type type, const void *p, size_t n) {
     out.clear();
@@ -82,7 +82,7 @@ void begin(CentralApp &app, MaintenanceRequest &r) {
 void normal_samples(CentralApp &app,uint32_t sample,uint32_t drive_version=3,
                     bool omit_hello2=false,bool omit_state2=false) {
     for (uint8_t i=1;i<=3;i++) {
-        uint32_t h[8]={i,0,0x11223344,drive_version,DSD_ROBOT_CONSTANTS_HASH,uint32_t(i)|0x700,0,0};
+        uint32_t h[8]={i,0,0x11223344u+i,drive_version,DSD_ROBOT_CONSTANTS_HASH,uint32_t(i)|0x700,0,0};
         if (i!=2 || !omit_hello2) app.can3_rx(now,0x400+i,h,sizeof h);
         drive_v2_state_t s{};
         s.node_boot=i;
@@ -555,7 +555,7 @@ void tests() {
     submit(app,TELEOP_INPUT,&neutral,sizeof neutral);
     hello(app);
     service(app,opening());
-    assert(out.empty()); // rebinding never clears a motion input seen this boot
+    assert(out.size()==1 && !out[0].bus); // new OFF-only maintenance binding
     CentralApp other(8,io());
     auto r=opening(4);
     begin(other,r);

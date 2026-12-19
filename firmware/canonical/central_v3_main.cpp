@@ -149,7 +149,7 @@ int main()
     dsd_usb_init();
     static dsd::central::CentralApp app(boot,{usb_read,usb_write,can1,can3,estop_ok,coil,clock_ok
 #ifdef DSD_CAN_RELAY
-        ,maintenance_ok,uintptr_t(&__v3_tag),maintenance_tx,DSD_FIELD_DRIVE_TAG,DSD_FIELD_ODOM_TAG
+        ,maintenance_ok,uintptr_t(&__v3_tag),maintenance_tx
 #endif
     });
     for (;;) {

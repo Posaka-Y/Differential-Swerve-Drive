@@ -166,7 +166,7 @@ def select_images(args, catalog):
 
 
 def hardware(args, catalog):
-    central = select_relay(args, catalog)
+    relay_tag = args.via_dev or select_relay(args, catalog).tag
     expected, target = select_images(args, catalog)
     import serial
 
@@ -195,10 +195,10 @@ def hardware(args, catalog):
         # No controller, gamepad or ROS subscriptions. The MCU independently checks the coil pin.
         with serial.Serial(str(path), 115200, timeout=0.002, write_timeout=0.1, exclusive=True) as port:
             port.reset_input_buffer()
-            relay = Relay(port, unit, central.tag, reserve(root))
+            relay = Relay(port, unit, relay_tag, reserve(root))
             try:
                 relay.open()
-                log("central_ready", boot=relay.boot, tag=f"{central.tag:08x}", motor_en=0)
+                log("central_ready", boot=relay.boot, tag=f"{relay_tag:08x}", motor_en=0)
                 if args.action == "identify":
                     result = relay.identify(expected)
                     log("identity", unit=unit, tag=f"{result.tag:08x}", boot=result.boot)
@@ -242,6 +242,8 @@ def main(argv=None):
     )
     parser.add_argument("--unit", type=int, choices=range(1, 5))
     relay = parser.add_mutually_exclusive_group()
+    relay.add_argument("--via-dev", type=lambda value: int(value, 16), metavar="TAG",
+                       help="installed development Central build tag (hex), while power is isolated")
     relay.add_argument("--via-r4", action="store_true", help="ID 4 r2 to r3 transition via the exact r4 relay")
     relay.add_argument("--via-r11", action="store_true", help="identify r11 peers only")
     relay.add_argument("--via-r10", action="store_true", help="identify r10 peers only")
@@ -254,6 +256,8 @@ def main(argv=None):
     )
     parser.add_argument("--confirm-sha256", help="explicit target application digest for a write")
     a = parser.parse_args(argv)
+    if a.via_dev is not None and not 0 < a.via_dev <= 0xffffffff:
+        parser.error("invalid development relay tag")
     if a.action != "verify":
         if a.action == "restore-faulted-odom" and a.unit != 4:
             parser.error("IMU fault recovery requires --unit 4")
@@ -266,7 +270,7 @@ def main(argv=None):
             parser.error("specify --expected for an application already running")
         if a.action != "identify" and not a.confirm_sha256:
             parser.error("each write needs its own --confirm-sha256")
-    elif any((a.unit, a.expected, a.confirm_sha256, a.motor_power_off, a.via_r4, a.via_r8, a.via_r10, a.via_r11)):
+    elif any((a.unit, a.expected, a.confirm_sha256, a.motor_power_off, a.via_r4, a.via_r8, a.via_r10, a.via_r11, a.via_dev)):
         parser.error("offline verify only accepts --robot-root")
     try:
         catalog = audit(a.robot_root)
