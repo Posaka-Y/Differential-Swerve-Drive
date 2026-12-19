@@ -126,6 +126,12 @@ typedef struct __attribute__((packed)) {
 | `0x84 POWER_DIAG` | Central → Host | 10 Hz | INA228 2系統V/I、USB/CANドロップ数、各ノードFW版・稼働率 |
 | `0x85 LED_DIAG` | Central → Host | 10 Hz | 時刻µs u64、LEDタグ u32、session・確認済みSTATE連番・STATUS経過ms 各u16、表示ID・link flags・拒否数・要求テーマ 各u8。受信不明は表示255、経過65535、タグ不明は0。ホストはUSB診断停止分も含めSTATUSから500 msで受理表示を失効させる。詳細は[LED仕様](LED_STATUS_V1.md) |
 
+#### 開発用ホスト DEV1
+
+既存HELLOのホスト側build_idが `0x31564544`（LEでDEV1）なら足回り専用。通常のTELEOP_INPUTで中立Options、R1、○を受ける。MODE_REQはSTOPだけ。上半身目標と自動軌道は採用しない。操作入力は45 msで減速、150 msで停止。駆動の正常COMMIT、適用確認、全輪送信は30/50 ms。チャンクの未被覆は30/150 ms。停止後はOptionsの新規押下。旧中央はDEV1のOptions単独では起動できない。
+
+運転中のビルドタグは記録用。駆動は通信版3、局番、互換プロファイル、自己検査、状態とのboot一致を使用。測位は通信版3、config8、WHO_AM_I、自己検査を使用。互換プロファイルはスキーマ、座標系、通信版、モジュール配置・半径、輪径、輪と舵の減速比から生成。現行の幾何には配備済み番号cc9ba9faを割当て、調整値や上半身・LiDARの変更を除外する。更新用の配布物と個体の照合は別に行う。
+
 #### 2026-12-19　V3の任意ビルド `--can-relay`
 
 | type | 内容（LE） |
@@ -134,7 +140,7 @@ typedef struct __attribute__((packed)) {
 | 0x90 CAN_MAINT_RX | 中央→Host、時刻µs u64、key・request u32、CAN ID u16、unit・長さ u8、dataは通常0〜64 B。中継r2以降のID 4・0x304に限り、14断片から復元した68 Bを転送する（同一連番・順序・20 ms未満・CRC32一致、最大10 Hz、ホストでもCRC照合）。ID 0・長さ0はコイル解放確認を伴う応答。 |
 | 0x86 PEER_DIAG | 中央→Host、10 Hz、57 B。時刻µs u64、boot u64×4、tag u32×4、照合mask u8。順に駆動1〜3、測位。 |
 
-- HELLO成立、運転世代0、当該起動で操作入力なし、Off、クロック・停止回路正常、コイルODR/IDRともLowが前提。非ゼロkeyと宛先を固定し、requestは1から増加。Keepは200 ms、1,200 msで中継失効。異常・宛先変更・運転入力・終了後は再HELLO。整備中は推定に測位フレームを流さず、新たな有効ペアを待つ。既存の推定器異常は保持する。
+- 新しい整備用HELLO成立、当該接続で操作入力なし、Off、クロック・停止回路正常、コイルODR/IDRともLowが前提。非ゼロkeyと宛先を固定し、requestは1から増加。Keepは200 ms、1,200 msで中継失効。異常・宛先変更・運転入力・終了後は再HELLO。整備中は推定に測位フレームを流さず、新たな有効ペアを待つ。既存の推定器異常は保持する。
 - 駆動ID 1〜3は標準FD+BRSの0x410+ID（PREPAREと共有、末尾UPD1）と0x5D0+ID、測位ID 4はClassicの0x6B4と0x6D4。測位は32 B＋CRC32下位3 Bを0xE0〜E4で分割する。旧版の識別購読JG1/OD2を除き、転送はINFO、BOOT、BEGN、DATA、DONE、RUN!のみに限定。各フレームの送信完了を確認し、端子異常やタイムアウト時はその送信スロットに取消要求を出す。送信済みフレームを取り消すことはできない。
 - 駆動HELLO 0x400+IDはboot、tag、版3、定数ハッシュ、ID、校正/AMT/休止、自己検査。測位は0x6C4にtag、版3、config8（旧版7）、WHO_AM_I、自己検査、0x6F4にboot u64。250 ms周期で1秒未満を要求。駆動STATEのboot、測位の新しい有効サンプルと合わせて照合する。[配信・復旧](../software/V3_CAN_UPDATE.md)
 
@@ -144,7 +150,7 @@ typedef struct __attribute__((packed)) {
 
 中央G474は論理CAN1（測位、FDCAN3のIRQ 88）と論理CAN3（駆動、FDCAN2のIRQ 86）のFIFO0を別々の割込みで読む。ハードウェアのFIFOは各3枠。各割込みでは最大3件を読み、取り出した時点の中央時刻と一緒に各系統の16枠のキューに入れる。アプリは割込み時刻で鮮度を判定し、10 ms以上滞留したものを破棄する。欠落の指標はRF0Lの検出回数・キュー満杯による破棄・期限切れ破棄の合計で、CAN上の全欠落数は分からない。[ST RM0440のFIFO](https://www.st.com/resource/en/reference_manual/rm0440-stm32g4-series-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=1972)・[割込みの割当て](https://www.st.com/resource/en/reference_manual/rm0440-stm32g4-series-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=2001)
 
-中央から10 Hzで `0x8a DRIVE_LINK_DIAG`（51 B）を送る。時刻µs u64、駆動側の受信消失指標u32、各輪の状態連番の抜け累計u32×3、正常なHELLOからの経過µs u32×3、状態からの経過µs u32×3、不一致理由u8×3。順番は各配列ともU1・U2・U3。未取得の経過はUINT32_MAX。不一致のビットは1がHELLO未取得／形式異常、2がHELLO期限切れ（1秒）、4がタグ相違、8が起動番号未確定／相違、16が状態期限切れ（共通期限表のSTATE）。連番の抜けだけで物理層や原因局を特定しない。
+中央から10 Hzで `0x8a DRIVE_LINK_DIAG`（51 B）を送る。時刻µs u64、駆動側の受信消失指標u32、各輪の状態連番の抜け累計u32×3、正常なHELLOからの経過µs u32×3、状態からの経過µs u32×3、不一致理由u8×3。順番は各配列ともU1・U2・U3。未取得の経過はUINT32_MAX。不一致のビットは1がHELLO未取得／形式異常、2がHELLO期限切れ（1秒）、4は旧版のタグ相違（現行は未使用）、8が起動番号未確定／相違、16が状態期限切れ（共通期限表のSTATE）。連番の抜けだけで物理層や原因局を特定しない。
 
 #### 2026-12-19　旋回試験の選択（実機の動力試験は未実施）
 

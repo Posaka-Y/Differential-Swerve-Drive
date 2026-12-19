@@ -1,5 +1,9 @@
 # OB会　中央V3経由の駆動・測位CAN更新
 
+現行開発版の運転手順は[10行シート](../testing/V3_FIRST_MOTION.md)。以下のr10/r11配備記録や旧試験CLIは各版当時のもの。DEV1では中央を先に対応させ、同じ通信版・幾何の駆動または測位を個別に更新できる。停止、動力隔離、運転ホスト終了後、`--via-dev` に設置中央のタグ（16進）を指定して別の整備接続を開く。照合・書込み用の個体、対象イメージ、ダイジェストの確認は従来どおり。開発版の配布物はこの変更に含まない。
+
+開発用の `identify` と `install` は `--via-dev`、`--expected`、`--unit` で中央タグ・現在の対象タグ・局番を指定する。対象の登録だけを参照する。`install` の入力は `--dev-bin` で指定したCANローダー用BINで、`--confirm-sha256` による全体照合、役割・配置・互換番号の照合がある。更新用の動力隔離条件は変わらない。運転ホストは更新後に起動し直す。中央の再起動は不要。
+
 2026-12-20。中央r10・駆動r2・測位r3を照合済み。24 V切断、無励磁。DualSense未接続で180秒点検は未実施。[実測結果](../../firmware/PROGRESS.md)
 
 | 対象 | 実機の起動番号 | 配備版 | BIN長 | BIN SHA-256先頭 |
@@ -110,7 +114,9 @@ cmake --build central_firmware/build/host -j2
 ctest --test-dir central_firmware/build/host --output-on-failure
 bash firmware/canonical/build_all_arm.sh --can-apps
 bash firmware/canonical/build_central_usb.sh "$DEPS" --can-relay
-python3 firmware/scripts/package_v3_can.py
+python3 firmware/scripts/test_loss_arm.py
+python3 firmware/scripts/test_development_arm.py
+python3 firmware/scripts/test_low_speed_handoff_ros.py
 python3 -m tools.firmware_v3 verify
 python3 -m unittest tools.firmware_v3.test_update tools.dsd.test_readiness tools.dsd.test_record_power tools.test_rotation_trial
 # r7のシンボルを旧ソースから復元。DEPSとARM_TOOLCHAIN_BINには絶対パスを指定。
@@ -122,6 +128,11 @@ python3 firmware/scripts/test_central_rx_arm.py
 python3 firmware/scripts/test_v3_can_arm.py
 python3 firmware/scripts/test_odom_tx_arm.py
 python3 firmware/scripts/test_v3_can_integration.py
+# r11の配布版を前提とする回帰と新しいDEV1を分ける。
+r11=$(mktemp -d firmware/build/r11.XXXXXXXX)
+git archive d3acec1 firmware/{canonical,include,linker,src,upper_body} central_firmware/{include,src} | tar xf - -C "$r11"
+bash "$r11/firmware/canonical/build_central_usb.sh" "$DEPS" --can-relay
+export DSD_R11_BUILD="$r11/firmware/build/canonical-relay"
 python3 firmware/scripts/test_odom_upgrade_arm.py --r7-build "$r7"
 python3 firmware/scripts/test_drive_upgrade_arm.py --r7-build "$r7"
 python3 firmware/scripts/test_rotation_arm.py

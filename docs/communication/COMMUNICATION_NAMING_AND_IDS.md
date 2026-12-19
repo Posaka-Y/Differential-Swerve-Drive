@@ -214,6 +214,8 @@ UNIT_ID2
 - `id` = unitId 1〜7。`0x100+0` のようなid=0はブロードキャスト用に予約。
 - ユニットは自分宛(下位3bit一致)、`ESTOP`、`TRAJECTORY_COMMIT`のみ受信するようFDCANフィルタを設定する。
 
+現行V3は[境界契約](CENTRAL_HOST_BOUNDARY_V3.md)と[共通期限表](../../firmware/include/control/loss_routes.def)を使う。下記の旧FDプロトコルとは別に、V3のCOMMITは0x021。未対応の連番は消費し、前区間終端を保持する。最終正常適用後30 msで舵固定減速、50 msで再開を禁止する。
+
 ## TRAJECTORY_FD / COMMIT payload
 
 `TRAJECTORY_FD`は32バイト。3ユニット分を先にpendingへ受信し、同じsequenceの

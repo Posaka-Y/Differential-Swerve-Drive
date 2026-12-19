@@ -88,7 +88,7 @@ wheel_ref(t) = wheel_start + wheel_accel*t
 
 単位は上表の倍率を復号してから計算します。中央は連続区間の参照値と微分を整合させ、局所制御の速度/電流制約を維持します。
 次COMMITが遅れた場合はt=Tでclampし終端位置/ホイール速度を保持、steer rate/accelとwheel accelのFFは0にします。
-この保持は指令timeoutまでの限定動作で、無期限外挿ではありません。
+V3では最終正常適用から30 msで舵角を保持したまま輪速を下げ、50 msで停止を確定します。未対応COMMITは数えて消費し、遅着軌道・再送・重複で保持期限を更新しません。
 制御開始時は実測steer角、wheel参照0、全微分0。停止へ切替える場合は合意済みのsteer目標保持を優先し、plannerに残っていた微分を0にします。
 将来jerkや区間終端条件を明示する場合は新しいtrajectory kind/capabilityを追加し、reservedを黙って再解釈しません。
 

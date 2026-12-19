@@ -11,9 +11,9 @@
 
 ## 導入済みCANローダー用（2026-12-19）
 
-現在のビルドは[未配備の中央r9と試験用測位コード](../../docs/software/V3_CAN_UPDATE.md#r9-offline)を生成する。実機の中央r7と測位r3は[台帳](../releases/CURRENT.json)で区別する。駆動アプリは同一。
+開発ビルドには[DEV1手動走行](../../docs/testing/V3_FIRST_MOTION.md)と通信欠落対策が入る。実機の配備版は[台帳](../releases/CURRENT.json)で区別する。
 
-駆動・測位の試験用ビルドは `bash firmware/canonical/build_all_arm.sh --can-apps`、中央V3中継版は `bash firmware/canonical/build_central_usb.sh "$DEPS" --can-relay`。後者は前者もビルドするが、中央の照合対象は配備済み駆動と測位r3に固定する。出力先はそれぞれ `firmware/build/canonical-can/` と `firmware/build/canonical-relay/`。[配布物・検証・手順](../../docs/software/V3_CAN_UPDATE.md)を参照。通常の駆動・測位の先頭配置BINは既存ローダーを上書きするため使用しない。
+駆動・測位の試験用ビルドは `bash firmware/canonical/build_all_arm.sh --can-apps`、中央V3中継版は `bash firmware/canonical/build_central_usb.sh "$DEPS" --can-relay`。後者は前者もビルドする。中央は[通信互換性と足回り幾何](../../docs/communication/CENTRAL_HOST_BOUNDARY_V3.md)を照合し、アプリのビルドタグは診断に使う。出力先はそれぞれ `firmware/build/canonical-can/` と `firmware/build/canonical-relay/`。[配布物・検証・手順](../../docs/software/V3_CAN_UPDATE.md)を参照。通常の駆動・測位の先頭配置BINは既存ローダーを上書きするため使用しない。
 
 ## オフライン検証・ビルド
 
