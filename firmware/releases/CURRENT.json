@@ -13,10 +13,10 @@
       ]
     },
     "central": {
-      "release_id": "central-v3-dev2-20261220",
-      "manifest": "central-v3-dev2-20261220/manifest.json",
-      "build_id": "9ba136fff273e8ffcfab479dddb4c256db872bbdc4814bf94e6fcc90ab5604a0",
-      "state": "deployed USB DFU boot 22, verified; ground trial dev-19ws5j8w stopped, polarity not confirmed"
+      "release_id": "central-v3-dev3-20261220",
+      "manifest": "central-v3-dev3-20261220/manifest.json",
+      "build_id": "46539565b84ad2bf34d0997e7ae4e1f3d8189e5bd631c016cdcfeecee11cde81",
+      "state": "deployed USB DFU boot 23, full readback and peer identity verified"
     },
     "odometry": {
       "release_id": "odometry-v3-dev1-20261220",
@@ -31,6 +31,6 @@
       "state": "deployed 2026-12-19 over central V2 WAV1; power-off on/off and reconnect checked with central V3"
     }
   },
-  "updated_utc": "2026-12-19T17:55:41.741556+00:00",
-  "scope": "DEV2 central and drives, DEV1 odometry. Ground test incomplete."
+  "updated_utc": "2026-12-19T17:58:08.539193+00:00",
+  "scope": "DEV3 central, DEV2 drives, DEV1 odometry. Local DEV controller uses right Y throttle, left X steering and right X spin."
 }

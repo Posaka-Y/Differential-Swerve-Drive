@@ -8,7 +8,7 @@
   "release_id": "central-v3-dev3-20261220",
   "firmware_version": "3.0.0-dev.3",
   "purpose": "commissioning",
-  "state": "offline verified",
+  "state": "deployed USB DFU boot 23, full readback and peer identity verified",
   "source_commit": "ba04c6172169bf7e0b7f52b6e1786bfc8370f000",
   "created_utc": "2026-12-19T17:57:22.563526+00:00",
   "build_id": "46539565b84ad2bf34d0997e7ae4e1f3d8189e5bd631c016cdcfeecee11cde81",
@@ -22,8 +22,14 @@
   },
   "validation": {
     "previous_tag": "876aab83",
-    "hardware_write": false,
-    "motion_test": false,
-    "application_crc32": "42d1af4b"
+    "hardware_write": true,
+    "motion_test": true,
+    "application_crc32": "42d1af4b",
+    "boot_before": 22,
+    "boot": 23,
+    "full_flash_readback_bytes": 524288,
+    "untouched_remainder_verified": true,
+    "reidentified": true,
+    "motion_result": "ground trial incomplete, ID3 tracking low, wheel polarity not verified"
   }
 }
