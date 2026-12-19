@@ -39,10 +39,13 @@ class Telemetry:
         if self.bus_off is not None:
             fields["bus_off"] = self.bus_off
         if self.led is not None:
-            at, tag, session, seq, display, flags, rejects, requested = self.led
+            at, tag, session, seq, age, display, flags, rejects, requested = self.led
             current = 0 <= us - at < 500_000
-            fresh = current and (flags & 9) == 9 and session != 0 and seq != 0
+            # Expire against the last CAN STATUS, including time spent without new USB LED_DIAG.
+            age += (us - at) // 1000
+            fresh = current and age < 500 and (flags & 9) == 9 and session != 0 and seq != 0
             fields.update(led_fresh=int(fresh), led_requested=requested if current else -1,
+                          led_age_ms=age if fresh else -1,
                           led_theme=int(bool(flags & 16)) if fresh else -1,
                           led_display=display if fresh else -1, led_seq=seq if fresh else 0,
                           led_rejects=rejects if fresh else -1,

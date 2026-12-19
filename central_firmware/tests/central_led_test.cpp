@@ -95,6 +95,7 @@ int main() {
     send(HELLO,Hello{}); advance(300);
     assert(tape.bound && tape.fresh && !tape.theme && !themes);
     assert(diag.build_tag==0xa61706eb && diag.display==15 && diag.link_flags==9);
+    assert(diag.status_age_ms==5);
     tx_full=true;
     send(LED_THEME,LedTheme{1,1}); advance(40);
     assert(!themes && !tape.theme);
@@ -127,7 +128,10 @@ int main() {
     advance(10);
     assert(tape.active==12 && tape.theme);
     silence=true;
-    advance(600);
+    advance(300);
+    assert(diag.status_age_ms>=205 && diag.status_age_ms<500);
+    advance(300);
+    assert(diag.status_age_ms==UINT16_MAX);
     assert(!diag.link_flags && !diag.build_tag && !diag.session && diag.display==255);
     advance(400);
     assert(!tape.theme && !tape.fresh && tape.active==12);

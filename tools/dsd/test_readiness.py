@@ -23,18 +23,19 @@ class Logic(unittest.TestCase):
     def test_led_ack_is_distinct_from_request_and_expires(self):
         telemetry = Telemetry("serial")
         self.assertNotIn("led_theme", telemetry.fields(0, None))
-        payload = bytes.fromhex("6400000000000000 eb0617a6 0700 2200 0f 09 00 01")
+        payload = bytes.fromhex("6400000000000000 eb0617a6 0700 2200 0000 0f 09 00 01")
         telemetry.observe(link.LED_DIAG, *link.LAYOUT[link.LED_DIAG].unpack(payload))
         fields = telemetry.fields(110, None)
         self.assertEqual(fields["led_tag"], "a61706eb")
         self.assertEqual((fields["led_requested"], fields["led_theme"]), (1, 0))
-        telemetry.observe(link.LED_DIAG, 200, 0xa61706eb, 7, 36, 12, 0x1b, 1, 1)
-        fields = telemetry.fields(500199, None)
+        telemetry.observe(link.LED_DIAG, 200, 0xa61706eb, 7, 36, 420, 12, 0x1b, 1, 1)
+        fields = telemetry.fields(80199, None)
+        self.assertEqual(fields["led_age_ms"], 499)
         self.assertEqual((fields["led_display"], fields["led_theme"]), (12, 1))
-        expired = telemetry.fields(500200, None)
+        expired = telemetry.fields(80200, None)
         self.assertEqual((expired["led_fresh"], expired["led_theme"], expired["led_tag"]),
                          (0, -1, "unknown"))
-        telemetry.observe(link.LED_DIAG, 510000, 0, 0, 0, 255, 0, 0, 1)
+        telemetry.observe(link.LED_DIAG, 510000, 0, 0, 0, 65535, 255, 0, 0, 1)
         self.assertEqual(telemetry.fields(510000, None)["led_theme"], -1)
 
     def setUp(self):

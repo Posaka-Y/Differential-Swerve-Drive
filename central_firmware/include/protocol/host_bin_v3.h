@@ -40,7 +40,7 @@ struct LedTheme { uint32_t seq; uint8_t theme; };
 struct LedDiag {
     uint64_t time_us;
     uint32_t build_tag;
-    uint16_t session, state_seq;
+    uint16_t session, state_seq, status_age_ms;
     uint8_t display, link_flags, rejects, requested;
 };
 struct StateFast {
@@ -70,7 +70,7 @@ struct PowerDiag {
 };
 #pragma pack(pop)
 static_assert(sizeof(Header) == 8 && sizeof(TrajectoryChunk) <= MaxPayload, "packet size");
-static_assert(sizeof(LedTheme) == 5 && sizeof(LedDiag) == 20, "LED wire layout");
+static_assert(sizeof(LedTheme) == 5 && sizeof(LedDiag) == 22, "LED wire layout");
 
 struct Packet {
     Header header;

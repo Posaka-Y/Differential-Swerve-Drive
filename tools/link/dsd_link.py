@@ -15,7 +15,7 @@ LAYOUT = {HELLO: Struct("<BIIQQ"), MODE_REQ: Struct("<BI"),
           TELEOP_INPUT: Struct("<IHH3f"), UPPER_GOAL: Struct("<3fBB"),
           STATE_FAST: Struct("<Q6f3BHI"), DRIVE_STATE: Struct("<Q6f6h13B"),
           IMU_ODOM_RAW: Struct("<Q12fH"), UPPER_STATE: Struct("<Q3f3B"),
-          POWER_DIAG: Struct("<Q4f8I6B"), LED_THEME: Struct("<IB"), LED_DIAG: Struct("<QIHHBBBB")}
+          POWER_DIAG: Struct("<Q4f8I6B"), LED_THEME: Struct("<IB"), LED_DIAG: Struct("<QIHHHBBBB")}
 Packet = namedtuple("Packet", "type seq payload flags")
 
 

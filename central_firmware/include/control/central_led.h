@@ -34,6 +34,7 @@ public:
         d.time_us=us;
         d.requested=link.theme;
         d.display=255;
+        d.status_age_ms=link.status_age_ms(ms);
         if (link.fresh(ms)) {
             d.build_tag=link.identity(ms);
             d.session=link.session();

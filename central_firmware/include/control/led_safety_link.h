@@ -70,6 +70,7 @@ public:
         }
     }
     bool fresh(uint32_t now) const {return stage==3 && status_seen && now-last_status<500;}
+    uint16_t status_age_ms(uint32_t now) const {return fresh(now) ? uint16_t(now-last_status) : UINT16_MAX;}
     uint16_t session() const {return uint16_t(nonce);}
     uint32_t identity(uint32_t now) const {return fresh(now) && now-ident_at<1500 ? build_tag : 0;}
 private:
