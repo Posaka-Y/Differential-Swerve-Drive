@@ -23,6 +23,8 @@
 | `odom_t`, `odom_pose`, `odom_twist` | M / M,3 | 測定輪の推定（x, y, yaw）と車体速度 |
 | `imu_t`, `gyro_z`, `accel` | K / K,2 | 角速度 rad/s、加速度 m/s²。座標系は `run.json` の `gyro_frame`（`imu_link` は実機の /imu/data_raw のままで、Zが車体と逆） |
 | `scan_t`, `scan` | S / S,1081 | 先頭の点（−135°）の時刻、距離 m。点の間隔は17.361 µs。無効はNaN |
+| `current_cmd_raw` | N,3,2 | シムのみ。駆動制御が出した電流指令 raw |
+| `floor_pose` | M,3 | シムのみ。`odom_t` での床上の真の姿勢 |
 | `cmd_t`, `cmd_twist`, `phase` | C / C,3 / C | 車体速度の指令、試験の段階 |
 | `cross_t`, `cross` | X / X,4 | 十字テープ（mm、度）。未検出はNaN |
 
@@ -43,4 +45,7 @@ ROSは不要。bagの読込みだけ `mcap` と `mcap-ros2-support` を使う（
 ```bash
 python -m simulation.twin.bag <試験フォルダー> -o .local/twin/<試験名>
 python -m simulation.twin.truth .local/twin/<試験名>/run.npz -o .local/twin/<試験名>
+cmake -S central_firmware -B tmp/host && cmake --build tmp/host -j4
+python -m simulation.twin.replay .local/twin/<試験名>/run.npz -o .local/twin/<試験名>/sim --closed
+python -m simulation.twin.score .local/twin/<試験名>/run.npz .local/twin/<試験名>/sim/run.npz -o score.json --html report.html
 ```

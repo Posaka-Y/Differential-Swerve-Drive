@@ -1,6 +1,7 @@
 # シミュレーション
 
 - [Blenderで走行と開幕4球を再生](isaac_sim/blender_replay/README.md) — 記録済みの姿勢とCADから、上映用動画と編集可能な3Dシーンを生成。
+- [実機rosbagからの同定（デジタルツイン）](twin/README.md) — 読込み、床の真値、同じ指令の再生と採点。
 - [Isaac Sim 実行ガイド](isaac_sim/README.md) — USD、足回り、ROS 2、Isaac Lab、上半身の操作。
 - [カメラとフィールド](isaac_sim/perception/README.md) — ボールとかごの配置、映像の作成、画像認識。
 
