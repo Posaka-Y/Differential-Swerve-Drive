@@ -78,15 +78,6 @@ void axis_servo_reset(axis_servo_state *s, float pos_mm);
 float axis_servo_step(const axis_servo_params *p, axis_servo_state *s, int32_t mode,
                       float target, float pos_mm, float vel_mm_s, uint32_t limit_bits);
 
-/* Explicit research alternatives. The standard entry point retains legacy behavior. */
-typedef enum {
-    AXIS_AW_DEFAULT, AXIS_AW_CONDITIONAL, AXIS_AW_TRACK, AXIS_AW_CONDITIONING,
-    AXIS_AW_TRACK_AMPLITUDE
-} axis_servo_aw;
-
-float axis_servo_step_aw(const axis_servo_params *p, axis_servo_state *s, int32_t mode,
-                      float target, float pos_mm, float vel_mm_s, uint32_t limit_bits, axis_servo_aw aw);
-
 #ifdef __cplusplus
 }
 #endif

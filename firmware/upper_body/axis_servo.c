@@ -40,8 +40,8 @@ static void profile_step(const axis_servo_params *p, axis_servo_state *s, float 
     }
 }
 
-float axis_servo_step_aw(const axis_servo_params *p, axis_servo_state *s, int32_t mode,
-                      float target, float pos_mm, float vel_mm_s, uint32_t limit_bits, axis_servo_aw aw)
+float axis_servo_step(const axis_servo_params *p, axis_servo_state *s, int32_t mode,
+                      float target, float pos_mm, float vel_mm_s, uint32_t limit_bits)
 {
     float dt = p->dt_s, omax = p->out_max;
     float desired;
@@ -120,7 +120,6 @@ float axis_servo_step_aw(const axis_servo_params *p, axis_servo_state *s, int32_
         }
 
         float v_err = v_ref - vel_mm_s;
-        float old_i = s->integral;
         float i_cand = s->integral + p->ki_vel * v_err * dt;
         float raw = ff + i_cand + p->kp_vel * v_err;
         if (hold) {
@@ -145,18 +144,6 @@ float axis_servo_step_aw(const axis_servo_params *p, axis_servo_state *s, int32_
             s->integral = i_cand;
             desired = raw;
         }
-        if (!hold && !limit_bits && aw != AXIS_AW_DEFAULT) {
-            float du = p->slew_per_s * dt;
-            float applied = clampf(desired, s->cmd - du, s->cmd + du);
-            if (aw == AXIS_AW_CONDITIONAL) {
-                if ((raw - applied) * v_err > 0.0f) s->integral = old_i;
-            } else if (p->kp_vel > 0.0f && p->ki_vel > 0.0f) {
-                float k = dt * p->ki_vel;
-                float gain = k / (p->kp_vel + (aw == AXIS_AW_CONDITIONING ? k : 0.0f));
-                float tracked = aw == AXIS_AW_TRACK_AMPLITUDE ? desired : applied;
-                s->integral = i_cand + gain * (tracked - raw);
-            }
-        }
     }
 
     float step = p->slew_per_s * dt;
@@ -178,10 +165,4 @@ float axis_servo_step_aw(const axis_servo_params *p, axis_servo_state *s, int32_
         }
     }
     return s->cmd;
-}
-
-float axis_servo_step(const axis_servo_params *p, axis_servo_state *s, int32_t mode,
-                      float target, float pos_mm, float vel_mm_s, uint32_t limit_bits)
-{
-    return axis_servo_step_aw(p, s, mode, target, pos_mm, vel_mm_s, limit_bits, AXIS_AW_DEFAULT);
 }
