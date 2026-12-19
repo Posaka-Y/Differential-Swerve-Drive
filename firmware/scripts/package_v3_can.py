@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.firmware_v3.images import (
-    CENTRAL_R10,
+    CENTRAL_R11,
     DRIVE_R2,
     LOADERS,
     ODOM_100HZ_R3,
@@ -26,7 +26,7 @@ def main():
     source = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     for name, role, stem in (
         (DRIVE_R2, "drive", "drive_v3_can_g474"),
-        (CENTRAL_R10, "central", "central_v3_g474"),
+        (CENTRAL_R11, "central", "central_v3_g474"),
     ):
         central = role == "central"
         build = ROOT / "firmware/build" / ("canonical-relay" if central else "canonical-can")
@@ -35,7 +35,7 @@ def main():
         tag = bid[:8]
         require(check_image(role, data, int(tag, 16)) == bid, "wrong normalized fingerprint")
         if role == "drive":
-            require(tag == "ce277259", "unexpected r10 drive tag")
+            require(tag == "ce277259", "unexpected r11 drive tag")
         folder = RELEASES / name
         if folder.exists():
             require(read_image(name).data == data, "new release ID required for changed bytes: " + name)
@@ -46,7 +46,7 @@ def main():
             "schema_version": 1,
             "release_id": name,
             "role": role,
-            "firmware_version": "3.0.0-ob.can." + {"central": "10", "drive": "2"}[role],
+            "firmware_version": "3.0.0-ob.can." + {"central": "11", "drive": "2"}[role],
             "hardware_profile": {
                 "central": "central-v2-stm32g474re",
                 "drive": "drive-custom-g474re-dual-bank-can-maintenance-v1",
