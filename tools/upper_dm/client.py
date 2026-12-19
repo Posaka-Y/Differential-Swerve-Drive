@@ -12,6 +12,7 @@ from queue import Empty
 from .link import REQUEST
 
 TAG = 0x6E8EE084
+IDLE_DEADLINE_S = 0.060
 Z_PARAMS = {
     "mode": 0, "max_torque": 1, "max_speed": 2, "max_vel": 3, "ff_up": 4,
     "kp_vel": 5, "ki_vel": 6, "kp_pos": 7, "kd": 8, "min_pos": 9, "max_pos": 10,
@@ -72,8 +73,8 @@ class UpperClient:
         self.bus, self.uid, self.clock, self.sleep = bus, uid, clock, sleep
         self.cache = {"z": {}, "r": {}}
 
-    def _recv(self):
-        while True:
+    def _recv(self, deadline):
+        while self.clock() < deadline:
             try:
                 data = self.bus.frames.get_nowait()
             except Empty:
@@ -83,19 +84,25 @@ class UpperClient:
             msg = self.bus.fragments.feed(data, self.clock())
             if msg is not None:
                 return msg
+        return None
 
-    def ask(self, op, arg=0, timeout=0.25, retries=2):
+    def ask(self, op, arg=0, timeout=0.25, retries=2, *, deadline=None):
         for _ in range(retries):
             nonce = secrets.randbelow(0xFFFFFFFF) + 1
+            if deadline is not None and self.clock() >= deadline:
+                break
             self.bus.send(REQUEST.pack(op, nonce, arg & 0xFFFFFFFF, self.uid + b"RZ01", b"UPD1"))
             header = struct.pack("<4sI4s", b"UMN1", nonce, op)
-            deadline = self.clock() + timeout
-            while self.clock() < deadline:
-                msg = self._recv()
+            end = self.clock() + timeout if deadline is None else deadline
+            while self.clock() < end:
+                msg = self._recv(end)
+                remaining = end - self.clock()
+                if remaining <= 0:
+                    break
                 if msg is not None and len(msg) >= 32 and msg[:12] == header:
                     return struct.unpack_from("<5I", msg, 12)
                 if msg is None:
-                    self.sleep(0.0005)
+                    self.sleep(min(remaining, 0.0005))
         raise TimeoutError(f"timeout waiting for {op.decode()}")
 
     def set_param(self, op, table, name, value):
@@ -112,22 +119,31 @@ class UpperClient:
                 self.set_param(op, table, name, int(value))
                 cache[name] = int(value)
 
-    def ping(self):
-        tag, _, *words = self.ask(b"PING", timeout=0.4)
+    def _ping_tag(self, reply):
+        tag, _, *words = reply
         if struct.pack("<3I", *words) != self.uid:
             raise RuntimeError("upper UID mismatch")
         return tag
 
+    def ping(self):
+        return self._ping_tag(self.ask(b"PING", timeout=0.4))
+
     def inspect_idle(self):
         """No parameter changes, enable, servo, motion, or STOP commands."""
         start = self.clock()
-        if self.ping() != TAG:
+
+        # One budget for all four reads. A missing PING must not block the ROS
+        # executor for the separate setup handshake's two 400 ms attempts.
+        def read(op):
+            return self.ask(op, retries=1, deadline=start + IDLE_DEADLINE_S)
+
+        if self._ping_tag(read(b"PING")) != TAG:
             raise RuntimeError("upper firmware mismatch")
-        ms, motor_rx, esr, overrun, switches = self.ask(b"STAT", timeout=.06, retries=1)
-        z = self.ask(b"ZSTA", timeout=.06, retries=1)[0]
-        r = self.ask(b"RSTA", timeout=.06, retries=1)[0]
+        ms, motor_rx, esr, overrun, switches = read(b"STAT")
+        z = read(b"ZSTA")[0]
+        r = read(b"RSTA")[0]
         elapsed = self.clock() - start
-        if elapsed >= .06:
+        if elapsed >= IDLE_DEADLINE_S:
             raise RuntimeError("upper status deadline exceeded")
         if (z & 255) not in (0, DONE) or (r & 255) not in (0, DONE):
             raise RuntimeError("upper axes not idle")
