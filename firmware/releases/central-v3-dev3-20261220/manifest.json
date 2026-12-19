@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "role": "central",
+  "hardware_profile": "central-v2-stm32g474re",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "build_recipe": "firmware/canonical/build_central_usb.sh <deps> --can-relay",
+  "constants_hash": "cc9ba9fa",
+  "release_id": "central-v3-dev3-20261220",
+  "firmware_version": "3.0.0-dev.3",
+  "purpose": "commissioning",
+  "state": "offline verified",
+  "source_commit": "ba04c6172169bf7e0b7f52b6e1786bfc8370f000",
+  "created_utc": "2026-12-19T17:57:22.563526+00:00",
+  "build_id": "46539565b84ad2bf34d0997e7ae4e1f3d8189e5bd631c016cdcfeecee11cde81",
+  "normalized_sha256": "13e005607d2a36559ebfe703670ffc7a8f8931faff8e5eab0628aa1609a911fb",
+  "embedded_build_tag": "13e00560",
+  "artifacts": {
+    "artifacts/central_v3_g474.bin": {
+      "bytes": 50040,
+      "sha256": "46539565b84ad2bf34d0997e7ae4e1f3d8189e5bd631c016cdcfeecee11cde81"
+    }
+  },
+  "validation": {
+    "previous_tag": "876aab83",
+    "hardware_write": false,
+    "motion_test": false,
+    "application_crc32": "42d1af4b"
+  }
+}
