@@ -3,6 +3,7 @@
 #include "platform/clock.h"
 #include "platform/stm32g4xx_min.h"
 #include "tusb.h"
+#include "usb_serial.h"
 
 void USB_HP_IRQHandler(void) { tud_int_handler(0); }
 void USB_LP_IRQHandler(void) { tud_int_handler(0); }
@@ -43,7 +44,7 @@ const uint8_t *tud_descriptor_device_cb(void)
         .bDeviceClass=TUSB_CLASS_MISC,.bDeviceSubClass=MISC_SUBCLASS_COMMON,
         .bDeviceProtocol=MISC_PROTOCOL_IAD,.bMaxPacketSize0=CFG_TUD_ENDPOINT0_SIZE,
         .idVendor=0xcafe,.idProduct=0x4001, // TinyUSB bench IDs only
-        .bcdDevice=0x0300,.bNumConfigurations=1
+        .bcdDevice=0x0300,.iManufacturer=0,.iProduct=1,.iSerialNumber=2,.bNumConfigurations=1
     };
     return (const uint8_t *)&device;
 }
@@ -57,7 +58,21 @@ const uint8_t *tud_descriptor_configuration_cb(uint8_t index)
 }
 const uint16_t *tud_descriptor_string_cb(uint8_t index, uint16_t lang)
 {
-    (void)index;
     (void)lang;
-    return NULL;
+    static uint16_t d[1+USB_SERIAL_CHARS];
+    static const char product[]="DSD Central V3";
+    if (index==0) {
+        d[0]=(TUSB_DESC_STRING<<8)|4;
+        d[1]=0x0409;
+    } else if (index==1) {
+        d[0]=(uint16_t)((TUSB_DESC_STRING<<8)|(2*sizeof product));
+        for (unsigned i=0; i+1<sizeof product; ++i) d[1+i]=(uint8_t)product[i];
+    } else if (index==2) {
+        const volatile uint32_t *uid=(const volatile uint32_t *)0x1FFF7590u; // RM0440 UID_BASE
+        const uint32_t words[3]={uid[0],uid[1],uid[2]};
+        usb_serial_descriptor(words,d);
+    } else {
+        return NULL;
+    }
+    return d;
 }
