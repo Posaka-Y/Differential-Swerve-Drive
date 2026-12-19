@@ -2,10 +2,10 @@
   "schema_version": 1,
   "roles": {
     "drive": {
-      "release_id": "drive-v3-dev5-128mhz-20261220",
-      "manifest": "drive-v3-dev5-128mhz-20261220/manifest.json",
-      "build_id": "b6101a9ea15b7728e3026546a6feb3e847181754e664a0eb2e36cd7386f1c68e",
-      "state": "128 MHz installed, 30 rpm out-and-back completed, output off",
+      "release_id": "drive-v3-dev6-fullrate-20261220",
+      "manifest": "drive-v3-dev6-fullrate-20261220/manifest.json",
+      "build_id": "d7b726bdd91c27661dd841aa1632ee3f4e1c293b51e9b9876cfc855122305ac8",
+      "state": "installed, motion aborted at home rest; investigate ID2 before another run",
       "units": [
         1,
         2,
@@ -13,10 +13,10 @@
       ]
     },
     "central": {
-      "release_id": "central-v3-dev8-128mhz-20261220",
-      "manifest": "central-v3-dev8-128mhz-20261220/manifest.json",
-      "build_id": "c467561a15a517aed1ba354b263e2c7255321da68668a5ce177a883493adccc0",
-      "state": "128 MHz installed, 30 rpm out-and-back completed, output off"
+      "release_id": "central-v3-dev9-fullrate-20261220",
+      "manifest": "central-v3-dev9-fullrate-20261220/manifest.json",
+      "build_id": "4fcba7345fe45d2d44fda3e92d116924f9eab60948eda02c814d0b6d39666446",
+      "state": "installed, motion aborted at home rest; investigate ID2 before another run"
     },
     "odometry": {
       "release_id": "odometry-v3-dev2-20261220",
@@ -31,6 +31,6 @@
       "state": "deployed 2026-12-19 over central V2 WAV1; power-off on/off and reconnect checked with central V3"
     }
   },
-  "updated_utc": "2026-12-19T21:06:21.910487+00:00",
+  "updated_utc": "2026-12-19T21:19:32.132338+00:00",
   "scope": "Release index for this branch. For current field versions see the integration branch firmware/STATUS.md and individual deployment records. No automatic flash."
 }

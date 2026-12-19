@@ -1,5 +1,9 @@
 # Firmware progress
 
+## 2026-12-20　1 kHz全区間記録とID2静止判定中止
+
+[実走](../docs/testing/V3_FULLRATE.md)。中央DEV8→DEV9 boot 33→34、512 KiB読戻し照合、駆動DEV5→DEV6 boot 211/115/128→212/116/129 CRC ecc3914e、書込みDATA再試行16/31/11。初回は収録要求拒否で開始前に終了。修正後の再試験では全局1 ms連続、帰着時ID2輪速5.665 rpmで不合格。出力OFF、再開なし。次は静止保持の電流と片側ローターの回転を解析する。
+
 ## 2026-12-20　中央・駆動128 MHzを採用し往復完了
 
 [実測](../docs/testing/V3_CLOCK128.md)。road128-e1e1d82c。駆動DEV4→DEV5 b6101a9e、CRC e825fe5e、ID順boot 210/114/127→211/115/128、書込みDATA再試行9/0/13。中央DEV7→DEV8 e1e1d82c boot 32→33、512 KiB読戻し一致。各局再照合済み。30 rpm往復で中央FIFOピーク401 B、出力OFF。LiDAR帰着変位14.8 mm。次は反復と全区間ログの検証。

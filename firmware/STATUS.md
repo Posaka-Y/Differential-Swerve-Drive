@@ -2,7 +2,7 @@
 
 **試験・判定変更前に必読**　[試験を進めるための判断方針](../docs/testing/TEST_POLICY.md)。
 
-12/20 [128 MHz実走](../docs/testing/V3_CLOCK128.md)後、中央DEV8 e1e1d82c boot 33、駆動DEV5 b6101a9e boot 211/115/128、測位DEV2据置。帰着・出力OFF。下記の旧配備情報は過去の記録。
+12/20 [全区間1 kHz評価](../docs/testing/V3_FULLRATE.md)。中央DEV9 91fa9b2e boot 34、駆動DEV6 d7b726bd boot 212/116/129、測位DEV2据置。帰着時ID2輪速で静止判定中止、出力OFF。下記は過去の記録。
 
 12/20 駆動の[停止時BUS表示修正](PROGRESS.md)は開発PCのみ。候補 `a0c5c159` は未配備。次は使用中の中央とのタグ照合と停止時のC620診断の実測。
 
