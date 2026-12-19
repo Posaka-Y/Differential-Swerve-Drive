@@ -34,34 +34,45 @@ bool CentralApp::service_allowed() const
 void CentralApp::drive_identity(uint64_t us,uint16_t id,const void *data,uint8_t len)
 {
     const unsigned i=id-UPD1_DRIVE_HELLO-1;
-    peers.seen[i]=0;
-    if (len!=32) return;
+    if (len!=32) { ++rejected; return; }
     const auto *p=static_cast<const uint8_t *>(data);
-    uint32_t version, profile;
-    memcpy(&peers.diag.boots[i],p,8);
-    memcpy(&peers.diag.tags[i],p+8,4);
+    uint64_t generation;
+    uint32_t tag, version, profile;
+    memcpy(&generation,p,8);
+    memcpy(&tag,p+8,4);
     memcpy(&version,p+12,4);
     memcpy(&profile,p+16,4);
     constexpr uint8_t zero[10]{};
-    if (version==3 && profile==DSD_ROBOT_CONSTANTS_HASH && p[20]==i+1 &&
-        !(p[21]&~7u) && !memcmp(p+22,zero,sizeof zero)) peers.seen[i]=us;
+    if (!generation || version!=3 || profile!=DSD_ROBOT_CONSTANTS_HASH || p[20]!=i+1 ||
+        (p[21]&~7u) || memcmp(p+22,zero,sizeof zero) || tag!=io.drive_tag) {
+        ++rejected;
+        return;
+    }
+    if (nodes[i].expected_boot && generation!=nodes[i].expected_boot) failed=true;
+    peers.diag.boots[i]=generation;
+    peers.diag.tags[i]=tag;
+    peers.seen[i]=us;
 }
 
 void CentralApp::odom_identity(uint64_t us,uint16_t id,const uint8_t *d,uint8_t len)
 {
+    if (len!=8) { ++rejected; good_since=0; return; }
     if (id==UPD1_ODOM_IDENT) {
-        peers.seen[3]=0;
-        if (len!=8) { good_since=0; return; }
-        memcpy(&peers.diag.tags[3],d,4);
-        if (d[4]==3 && d[5]==UPD1_ODOM_CONFIG && d[6]==0x47 && !d[7]) peers.seen[3]=us;
-        if (!peers.seen[3] || peers.diag.tags[3]!=io.odom_tag) good_since=0;
+        uint32_t tag;
+        memcpy(&tag,d,4);
+        if (d[4]!=3 || d[5]!=UPD1_ODOM_CONFIG || d[6]!=0x47 || d[7] || tag!=io.odom_tag) {
+            ++rejected;
+            good_since=0;
+            return;
+        }
+        peers.diag.tags[3]=tag;
+        peers.seen[3]=us;
     } else {
-        peers.odom_boot_at=0;
-        if (len!=8) { good_since=0; return; }
         uint64_t generation;
         memcpy(&generation,d,8);
+        if (!generation) { ++rejected; return; }
         if (peers.diag.boots[3] && peers.diag.boots[3]!=generation) {
-            peers.seen[3]=0; // wait for an IDENT from the new generation
+            peers.seen[3]=0;
             good_since=0;
             if (op.motor_power_enable || op.prepare_requested) failed=true;
         }
@@ -73,27 +84,28 @@ void CentralApp::odom_identity(uint64_t us,uint16_t id,const uint8_t *d,uint8_t 
 bool CentralApp::odom_identity_ok(uint64_t us) const
 {
     return io.odom_tag && peers.diag.tags[3]==io.odom_tag && peers.diag.boots[3] &&
-           peers.seen[3] && us-peers.seen[3]<1000000 &&
-           peers.odom_boot_at && us-peers.odom_boot_at<1000000;
+           peers.seen[3] && loss_stage(LOSS_IDENTITY,(us-peers.seen[3])/1000)!=LINK_STOP &&
+           peers.odom_boot_at && loss_stage(LOSS_IDENTITY,(us-peers.odom_boot_at)/1000)!=LINK_STOP;
 }
 
 uint8_t CentralApp::peer_mask(uint64_t us)
 {
     // IDENT and BOOT are sent every 250 ms. The ordinary state deadlines still apply.
-    auto fresh=[us](uint64_t at){return at && us-at<1000000;};
+    for (auto at:peers.seen) if (at) observe(LOSS_IDENTITY,us-at);
+    if (peers.odom_boot_at) observe(LOSS_IDENTITY,us-peers.odom_boot_at);
     auto age=[us](uint64_t at){return at && us-at<UINT32_MAX ? uint32_t(us-at) : UINT32_MAX;};
     drive_link.time_us=us;
     uint8_t mask=0;
     for (unsigned i=0;i<3;i++) {
         drive_link.hello_age_us[i]=age(peers.seen[i]);
         drive_link.state_age_us[i]=age(nodes[i].at);
-        drive_link.mismatch[i]=(!peers.seen[i] ? 1 : !fresh(peers.seen[i]) ? 2 : 0) |
+        drive_link.mismatch[i]=(!peers.seen[i] ? 1 : loss_stage(LOSS_IDENTITY,(us-peers.seen[i])/1000)==LINK_STOP ? 2 : 0) |
             (!io.drive_tag || peers.diag.tags[i]!=io.drive_tag ? 4 : 0) |
             (!peers.diag.boots[i] || peers.diag.boots[i]!=nodes[i].state.node_boot ? 8 : 0) |
-            (drive_link.state_age_us[i]>=30000 ? 16 : 0);
+            (loss_stage(LOSS_STATE,drive_link.state_age_us[i]/1000)==LINK_STOP ? 16 : 0);
         if (!drive_link.mismatch[i]) mask|=1u<<i;
     }
-    if (odom_identity_ok(us) && last_wheels && us-last_wheels<30000)
+    if (odom_identity_ok(us) && last_wheels && loss_stage(LOSS_ODOM_GROUP,(us-last_wheels)/1000)!=LINK_STOP)
         mask|=8;
     return mask;
 }
@@ -151,7 +163,7 @@ void CentralApp::service_host(uint64_t us,const Packet &p)
         sample={};
         in.pose={};
         in.twist={};
-        last_wheels=imu_at=xy_at=yaw_at=0;
+        group_at=last_wheels=imu_at=xy_at=yaw_at=0;
         yaw_seq=wheel_seq=flags=0;
         rest[0]=rest[1]=0;
         for (auto &n:nodes) n={};

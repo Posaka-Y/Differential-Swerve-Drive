@@ -366,7 +366,7 @@ int main(int argc,char **argv) {
         if (fault==6) odom_drops=106;
         if (fault==7) {
             motor_check();
-            omit_yaw=true; hold(2,false); omit_yaw=false;
+            omit_yaw=true; hold(32,false); omit_yaw=false;
             hold(220,false);
             assert(!select(Lifted)); // origin change invalidates the prior check
             motor_check();
@@ -376,8 +376,8 @@ int main(int argc,char **argv) {
             assert(select(MotorCheck));
             sample(); step(); sample(Connected|Neutral|Options); mode(ARM); step();
             assert(op.prepare_requested && !coil);
-            // No complete group for >30 ms while PREPARE is outstanding.
-            now+=33000;
+            // No complete group for >150 ms while PREPARE is outstanding.
+            now+=153000;
             op=app->tick(now).op;
             assert(op.state==OperationState::Fault && !coil);
             now+=2000;
@@ -392,10 +392,9 @@ int main(int argc,char **argv) {
             hold(50); sample(); step(); step();
             assert(coil && op.state==OperationState::Stopping);
             omit_yaw=true; hold(2,false); omit_yaw=false;
-            assert(!coil && op.state==OperationState::Fault);
+            assert(coil && op.state==OperationState::Stopping);
             hold(230,false);
-            assert(!coil && op.state==OperationState::Fault);
-            assert(flags&ESTIMATOR_FATAL); // nor one during Stopping, even with the coil now off
+            assert(!coil && op.state==OperationState::Off && !(flags&ESTIMATOR_FATAL));
             continue;
         }
         unsigned count=nonzero;
@@ -406,8 +405,9 @@ int main(int argc,char **argv) {
             stuck=false;
         } else if (fault==1) {
             test.can1_rx_lost();
+            sample(Connected|R1,.25f);
             step();
-            assert(!coil && op.state==OperationState::Fault && nonzero==count);
+            assert(coil && op.state==OperationState::Running && nonzero==count);
         } else if (fault==2) {
             hold(1000); done();
             assert(select(Ground,0)); arm(); enable();
@@ -424,6 +424,9 @@ int main(int argc,char **argv) {
             hold(510);
             assert(coil && op.state==OperationState::Running && nonzero>count);
             omit_yaw=true; hold(2); omit_yaw=false;
+            assert(coil && op.state==OperationState::Running);
+            hold(2);
+            omit_yaw=true; hold(32); omit_yaw=false;
             assert(!coil && op.state==OperationState::Fault);
             hold(230,false);
             assert(!coil && op.state==OperationState::Fault && report.phase==Aborted);

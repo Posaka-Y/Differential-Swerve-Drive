@@ -140,7 +140,7 @@ OperationState step()
         led_status_at=uint32_t(now/1000);
     }
     last_flags=out.state.degraded_flags;
-    if (fatal) assert(out.state.degraded_flags&ESTIMATOR_FATAL);
+
     return out.op.state;
 }
 void arm(unsigned expected)
@@ -243,11 +243,12 @@ int main()
     assert(!(led.flags&1) && !(led.flags&0x800));
     unsigned before=commits;
     reject=true;
-    assert(step()==OperationState::Fault && !coil && commits==before);
+    assert(step()==OperationState::Ready && coil && commits==before);
     reject=false;
     mask=0;
-    mode(CLEAR_FAULT); step();
-    arm(4);
+    assert(step()==OperationState::Ready && coil && commits==before+1);
     fatal=true;
-    assert(step()==OperationState::Fault && !coil);
+    assert(step()==OperationState::Ready && coil);
+    for (int i=0;i<31;++i) { neutral(); step(); }
+    assert(!coil && (last_flags&ESTIMATOR_FATAL));
 }

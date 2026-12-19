@@ -80,7 +80,13 @@ bool RotationTrial::accept(const Packet &p,uint64_t us)
             return true;
     } else if (p.header.type==TELEOP_INPUT) {
         TeleopInput t{};
-        if (p.read(t) && t.sample_seq>last_sample && t.age_ms<40 && us>=t.age_ms*1000u && !t.vx && !t.vy &&
+        if (!p.read(t) || t.sample_seq<=last_sample) { ++rejected; return false; }
+        if (loss_stage(LOSS_TRIAL,t.age_ms)!=LINK_OK || us<t.age_ms*1000u) {
+            ++rejected;
+            if ((t.flags&Circle) || !(t.flags&Connected) || (moving && !(t.flags&R1))) stop(Cancelled);
+            return false;
+        }
+        if (!t.vx && !t.vy &&
             (t.flags&Connected) && !(t.flags&~(Connected|Options|Neutral|R1)) &&
             ((t.omega==0 && (t.flags&Neutral)) ||
              (t.omega==max_omega && t.flags==(Connected|R1) && status.kind!=MotorCheck &&
@@ -116,8 +122,10 @@ void RotationTrial::check(uint64_t us,const OperationOutputs &op,const PeerDiag 
             if (!(fabsf(in.wheels[i].steer_unwrapped_deg-status.tangent_deg[i])<=2)) stop(SteerError);
     }
     if (status.phase==AwaitStart && us-selected_at>=60000000) stop(MissedDeadline);
+    const auto stage=loss_stage(LOSS_TRIAL,(us-input_at)/1000);
+    if (started_at && stage>in.link) in.link=stage;
     if (started_at && status.phase<Braking &&
-        (us-started_at>=15000000 || !input_at || us-input_at>=100000))
+        (us-started_at>=15000000 || !input_at || stage==LINK_STOP))
         stop(MissedDeadline);
     if (op.motor_power_enable) {
         if (!(hypotf(in.pose.x-origin.x,in.pose.y-origin.y)<.05f) ||
@@ -135,7 +143,7 @@ void RotationTrial::check(uint64_t us,const OperationOutputs &op,const PeerDiag 
                 !(fabsf(targets[i].steer_unwrapped_deg-wheel.steer_unwrapped_deg)<10)) stop(SteerError);
             if (status.phase==Spinning) {
                 if (fabsf(wheel.steer_unwrapped_deg-status.tangent_deg[i])>3) stop(SteerError);
-                if (speed< -5 || (us-spin_at>350000 && speed<5)) stop(WheelError);
+                if (speed< -5 || (!in.link && status.wheel_rpm>10 && us-spin_at>350000 && speed<5)) stop(WheelError);
             }
         }
         if (status.phase==Spinning && status.kind==Ground &&
@@ -192,7 +200,7 @@ void RotationTrial::apply(uint64_t us,const OperationOutputs &op,const RtInputs 
         moving=true;
         status.phase=Aligning;
     }
-    if (status.phase==Aligning) {
+    if (status.phase==Aligning && !in.link) {
         bool settled=true;
         for (unsigned i=0;i<3;i++) {
             float &a=targets[i].steer_unwrapped_deg;
@@ -208,7 +216,7 @@ void RotationTrial::apply(uint64_t us,const OperationOutputs &op,const RtInputs 
         finished=true;
         status.phase=Braking;
     }
-    status.wheel_rpm=status.phase==Spinning ? fminf(rpm,status.wheel_rpm+1) :
+    status.wheel_rpm=status.phase==Spinning && !in.link ? fminf(rpm,status.wheel_rpm+1) :
                                              fmaxf(0,status.wheel_rpm-1);
     for (unsigned i=0;i<3;i++) targets[i].wheel_rpm=status.wheel_rpm*sign(i,status.reverse_mask);
 }

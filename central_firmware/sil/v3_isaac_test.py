@@ -58,7 +58,7 @@ def delayed_stream(delay):
     assert ctx and lib.v3_sim_arm_and_seed(ctx, 0, steer)
     log = []
     raw, rpm = Currents(), Vec()
-    for ms in range(146):
+    for ms in range(296):
         sent = ms - delay
         if sent in (0, 20, 40):
             data = (F * 36)()
@@ -68,7 +68,7 @@ def delayed_stream(delay):
                 data[12 * i + 3] = 1
             assert lib.v3_sim_push_chunk(ctx, ms * 1000, sent // 20 + 1, sent * 1000 + 40500, data, 3)
         ok = lib.v3_sim_step_1ms(ctx, ms * 1000, 0, 0, 0, 0, 0, 0, steer, Vec(), Vec(), raw, rpm)
-        assert bool(ok) == (ms < 145)
+        assert bool(ok) == (ms < 295)
         log.append((tuple(raw), tuple(rpm)))
     lib.v3_sim_destroy(ctx)
     return log

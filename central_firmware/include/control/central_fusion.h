@@ -17,6 +17,7 @@ struct FusionInput {
     bool odom_valid, imu_valid;
     Twist2d fk;
     bool fk_valid;
+    bool missing_interval;
 };
 struct FusionOutput {
     Pose2d pose;

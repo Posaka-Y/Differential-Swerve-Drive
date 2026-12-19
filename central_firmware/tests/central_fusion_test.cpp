@@ -40,6 +40,8 @@ int main()
     }
     s.time_us += 20000;
     s.imu_valid = false;
+    assert(!(active.step(s).degraded_flags & ESTIMATOR_FATAL));
+    s.time_us+=130000;
     assert(active.step(s).degraded_flags & ESTIMATOR_FATAL);
     s.time_us += 20000;
     s.imu_valid = true;

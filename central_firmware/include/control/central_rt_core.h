@@ -1,5 +1,6 @@
 #pragma once
 #include "control/operation_controller.h"
+#include "control/comm_loss.h"
 #include "control/central_fusion.h"
 #include "protocol/host_bin_v3.h"
 #include "protocol/can1_compact_v2b.h"
@@ -35,6 +36,7 @@ struct UpperFeedback {
 };
 struct RtInputs {
     OperationInputs safety;
+    loss_stage_t link = LINK_OK;
     Pose2d pose{};
     Twist2d twist{};
     ModuleFeedback wheels[kDriveModuleCount]{};
@@ -100,6 +102,9 @@ private:
     can1_upper_goal_t goal_{};
     bool have_upper_ = false, upper_mode_ = false, still_ = false, r1_released_ = false;
     can1_upper_goal_t upper_hold(const UpperFeedback &) const;
+    uint64_t gap_since_ = 0;
+    bool recovering_ = false;
+    uint32_t missed_chunks_ = 0, rejected_inputs_ = 0;
     bool require_options_ = false;
     uint32_t request_ = 0;
     uint8_t action_ = 0, mode_ = 0;

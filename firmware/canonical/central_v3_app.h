@@ -31,12 +31,21 @@ public:
     void can1_rx_lost(uint32_t count=1) { can1_rx_loss_events+=count; }
     void can3_rx_lost(uint32_t count=1) { drive_link.rx_loss_events+=count; }
     void can3_rx(uint64_t us, uint16_t id, const void *, uint8_t len);
+    void bus_off() { failed=true; io.coil(false); }
     void poll_estop();
     // Between ticks: read the host with the arrival time, so TIME_SYNC carries exact stamps.
     void poll_host(uint64_t us) { read_host(us); }
     const RtOutput &tick(uint64_t us); // 200 Hz
 private:
     CentralIO io;
+    uint32_t odom_gaps=0, xy_gaps=0, rejected=0, late_ticks=0, tx_losses=0;
+    uint64_t group_at=0, tx_good=0, permit_since=0;
+    uint16_t imu_stamp=0, yaw_stamp=0;
+    bool starting_outputs=false;
+    void observe(loss_route_t r, uint64_t age_us) {
+        auto phase=loss_stage(r,age_us/1000);
+        if (phase>in.link) in.link=phase;
+    }
     uint64_t boot, token=0, last_wheels=0, imu_at=0, xy_at=0, yaw_at=0, last_tick=0, upper_at=0;
     CentralRtCore core;
     CentralFusion fusion;
@@ -46,7 +55,7 @@ private:
     struct Node {
         drive_v2_state_t state{};
         uint64_t at=0, expected_boot=0, pending_since=0;
-        bool ready=false;
+        bool ready=false, output=false;
     } nodes[3];
     FusionInput sample{};
     float rest[2]{};

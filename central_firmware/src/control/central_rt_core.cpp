@@ -122,6 +122,12 @@ bool CentralRtCore::ingest(const Packet &p, uint64_t rx, uint64_t tx, Frame &rep
         TeleopInput sample;
         if (!p.read(sample) || sample.sample_seq <= input_.sample_seq ||
             !(fabsf(sample.vx)<1e8f && fabsf(sample.vy)<1e8f && fabsf(sample.omega)<1e8f)) return false;
+        if (loss_stage(LOSS_OPERATOR,sample.age_ms)==LINK_STOP) {
+            ++rejected_inputs_;
+            if ((sample.flags & Circle) || !(sample.flags & Connected)) action_=STOP;
+            if (!(sample.flags & R1)) r1_released_=true;
+            return false;
+        }
         // Latch an R1 release: several samples may arrive within one 5 ms control step and the
         // controller must still see it (re-hold requires neutral sticks again).
         if ((input_.flags & R1) && !(sample.flags & R1)) r1_released_ = true;
@@ -239,7 +245,17 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     action_ = 0;
     s.teleop_enabled = mode_ == RUN_TELEOP;
     s.trajectory_enabled = mode_ == RUN_TRAJ;
-    if (s.trajectory_enabled && (!active || !a.r1 || !a.axes_neutral)) s.stop_requested = true;
+    if (s.trajectory_enabled && (!a.r1 || !a.axes_neutral)) s.stop_requested = true;
+    // An uncovered queue is a missing command, never replay an expired segment.
+    if (!s.trajectory_enabled) gap_since_=0;
+    if (s.trajectory_enabled && !active && !gap_since_) {
+        gap_since_=now;
+        ++missed_chunks_;
+    }
+    const auto gap=gap_since_ ? loss_stage(LOSS_CHUNK,(now-gap_since_)/1000) : LINK_OK;
+    if (gap==LINK_STOP || in.link==LINK_STOP) s.stop_requested=true;
+    if (active) gap_since_=0;
+    const bool brake=gap!=LINK_OK || in.link!=LINK_OK || loss_stage(LOSS_OPERATOR,age)!=LINK_OK;
     out_.op = controller_.step(now/1000, s);
     if (out_.op.start_accepted) require_options_ = false;
     const auto &op = out_.op;
@@ -283,17 +299,26 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
                   in.degraded_flags, out_.reference.chunk_seq};
     for (auto &acc : out_.steer_accel_dps2) acc = 0;
     if (!op.output_permitted) {
+        recovering_=false;
+        gap_since_=0;
         ik_ = {};
         out_.command = {};
         out_.derivative = {};
         out_.allocation = {};
         return out_;
     }
-    if (!op.track_operator && previous != OperationState::Starting) {
-        decelerate();
+    if (previous!=OperationState::Starting && (!op.track_operator || brake || gap_since_)) {
+        if (op.track_operator) recovering_=true;
+        if (!op.track_operator || brake) decelerate();
+        else {
+            out_.derivative={};
+            for (auto &m : out_.allocation.modules)
+                m.steer_rate_deg_per_s=m.wheel_accel_rpm_per_s=0;
+        }
         return out_;
     }
 
+    const auto prior=out_.allocation;
     TrajectoryRef next{};
     bool preview = false;
     if (s.trajectory_enabled) {
@@ -334,6 +359,22 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
             if (!m.held_at_zero_speed && !end.modules[i].held_at_zero_speed) {
                 const float end_rate = limit(end.modules[i].steer_rate_deg_per_s, 540.0f);
                 out_.steer_accel_dps2[i] = limit((end_rate - m.steer_rate_deg_per_s) / dt, 3600.0f);
+            }
+        }
+    }
+    if (recovering_) {
+        recovering_=false;
+        for (int i=0;i<kDriveModuleCount;++i) {
+            auto &m=out_.allocation.modules[i];
+            const auto &p=prior.modules[i];
+            const float ds=m.steer_unwrapped_deg-p.steer_unwrapped_deg;
+            const float dw=m.wheel_rpm-p.wheel_rpm;
+            if (fabsf(ds)>2.7f || fabsf(dw)>10.f) {
+                m.steer_unwrapped_deg=p.steer_unwrapped_deg+limit(ds,2.7f);
+                m.wheel_rpm=p.wheel_rpm+limit(dw,10.f);
+                m.steer_rate_deg_per_s=m.wheel_accel_rpm_per_s=out_.steer_accel_dps2[i]=0;
+                ik_.last_steer_unwrapped_deg[i]=m.steer_unwrapped_deg;
+                recovering_=true;
             }
         }
     }

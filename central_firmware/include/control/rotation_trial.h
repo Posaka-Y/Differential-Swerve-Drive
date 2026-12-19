@@ -26,7 +26,7 @@ private:
     Pose2d origin{};
     uint64_t selected_at=0, ready_at=0, started_at=0, aligned_at=0, spin_at=0, input_at=0;
     uint64_t validated_epoch=0, validated_peers[4]{};
-    uint32_t last_sample=0;
+    uint32_t last_sample=0, rejected=0;
     float validated_angles[3]{};
     uint8_t validated=0;
     bool options=false, pressed=false, requested=false, finished=false, moving=false;

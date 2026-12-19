@@ -153,6 +153,7 @@ int main()
 #endif
     });
     for (;;) {
+        if ((FDCAN2->PSR|FDCAN3->PSR)&(1u<<7)) app.bus_off();
         app.poll_estop();
         dsd_usb_poll();
         uint32_t now=clock_micros();

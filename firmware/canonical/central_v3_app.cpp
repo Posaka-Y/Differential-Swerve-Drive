@@ -56,7 +56,6 @@ void CentralApp::read_host(uint64_t us)
                 RotationSetup setup{};
                 if (session_input || setup_blocked || rotation.selected() || !p.read(setup) ||
                     !io.maintenance_ok || !io.maintenance_ok() || !odom_identity_ok(us) ||
-                    can1_rx_loss_events || drive_link.rx_loss_events ||
                     !rotation.select(setup,us,boot,op,peers.diag,in)) {
                     setup_blocked=true;
                     if (op.motor_power_enable || op.prepare_requested) failed=true;
@@ -96,17 +95,28 @@ void CentralApp::can3_rx(uint64_t us, uint16_t id, const void *data, uint8_t len
         auto &n=nodes[i];
         drive_v2_state_t s;
         memcpy(&s,data,len);
-        if (!s.node_boot || (s.node_boot==n.state.node_boot && !newer(s.sequence,n.state.sequence))) return;
+        if (!s.node_boot || (s.node_boot==n.state.node_boot && !newer(s.sequence,n.state.sequence))) {
+            ++rejected;
+            return;
+        }
+        if (n.expected_boot && s.node_boot!=n.expected_boot) { failed=true; return; }
+        if (op.motor_power_enable && (s.epoch!=op.epoch || s.central_boot!=boot)) {
+            ++rejected;
+            return;
+        }
+        if (running && (s.validity&32) && newer(s.applied_sequence,command)) { ++rejected; return; }
+        if (running && n.at && loss_stage(LOSS_STATE,(us-n.at)/1000)==LINK_STOP) failed=true;
         if (n.state.node_boot==s.node_boot)
             drive_link.sequence_gaps[i]+=s.sequence-n.state.sequence-1;
-        if (n.expected_boot && s.node_boot!=n.expected_boot) failed=true;
-        if (running && s.epoch==op.epoch && s.central_boot==boot && (s.validity&32)) {
-            if (newer(s.applied_sequence,command)) failed=true;
-            else if (s.applied_sequence==command) n.pending_since=0;
+        if (running && (s.validity&32)) {
+            if (n.pending_since && loss_stage(LOSS_APPLIED,(us-n.pending_since)/1000)==LINK_STOP)
+                failed=true;
+            if (s.flags&V2_OUTPUT) n.output=true;
+            if (s.applied_sequence==command) n.pending_since=0;
             else if (newer(s.applied_sequence,n.state.applied_sequence)) {
                 // Outstanding lease starts at first unconfirmed COMMIT, never at status RX.
                 uint32_t lag=command-s.applied_sequence;
-                if (lag>10) failed=true;
+                if (loss_stage(LOSS_APPLIED,lag*5u)==LINK_STOP) failed=true;
                 else n.pending_since=last_tick-(lag-1)*5000;
             }
         }
@@ -211,37 +221,56 @@ void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len
         xy_at=(p.xy.x_01mm==INT32_MIN || p.xy.y_01mm==INT32_MIN) ? 0 : us;
         break;
     case CAN1_ODOM_YAW:
+        if (group_at && (uint8_t(p.yaw.seq-wheel_seq)>=128 || p.yaw.seq==wheel_seq)) {
+            ++rejected;
+            break;
+        }
         yaw_seq=p.yaw.seq;
-        flags=xy_at>last_wheels && us-xy_at<10000 && p.yaw.yaw_mdeg!=INT32_MIN ? p.yaw.flags : 0;
+        yaw_stamp=p.yaw.t_ms_low16;
+        flags=p.yaw.yaw_mdeg!=INT32_MIN ? p.yaw.flags : 0;
         yaw_at=us;
         break;
     case CAN1_IMU_COMPACT:
-        if (flags&CAN1_STATIONARY) {
+        imu_stamp=p.imu.t_ms_low16;
+        if (p.imu.ax_mm_s2==INT16_MIN || p.imu.ay_mm_s2==INT16_MIN ||
+            p.imu.gz_001dps==INT16_MIN) { imu_at=0; break; }
+        if (yaw_at>group_at && (flags&CAN1_STATIONARY)) {
             rest[0]=p.imu.ax_mm_s2*.001f;
             rest[1]=p.imu.ay_mm_s2*.001f;
         }
         sample.accel[0]=p.imu.ax_mm_s2*.001f-rest[0];
         sample.accel[1]=p.imu.ay_mm_s2*.001f-rest[1];
         sample.gz=p.imu.gz_001dps*(rad*.01f);
-        imu_at=(p.imu.ax_mm_s2==INT16_MIN || p.imu.ay_mm_s2==INT16_MIN ||
-                p.imu.gz_001dps==INT16_MIN) ? 0 : us;
+        imu_at=us;
         break;
     case CAN1_ODOM_WHEELS: {
         const auto previous=wheel_seq;
-        if (last_wheels && (p.wheels.seq==previous || uint8_t(p.wheels.seq-previous)>=128)) {
+        if (group_at && (p.wheels.seq==previous || uint8_t(p.wheels.seq-previous)>=128)) {
 #ifdef DSD_CAN_RELAY
             good_since=0;
 #endif
+            ++rejected;
             break;
         }
+        if (group_at) odom_gaps+=uint8_t(p.wheels.seq-previous)-1;
         wheel_seq=p.wheels.seq;
         constexpr unsigned good=CAN1_VALID|CAN1_BIAS_OK;
-        sample.odom_valid=yaw_at>last_wheels && us-yaw_at<15000 && wheel_seq==yaw_seq &&
+        sample.odom_valid=yaw_at>group_at && us-yaw_at<7000 && wheel_seq==yaw_seq &&
                           (flags&p.wheels.quality&good)==good && p.wheels.j4_vel_mm_s!=INT16_MIN &&
                           p.wheels.j5_vel_mm_s!=INT16_MIN && p.wheels.j6_vel_mm_s!=INT16_MIN;
         // Never re-use a previous 100 Hz group's IMU after a lost frame.
-        sample.imu_valid=imu_at>last_wheels && us-imu_at<15000;
-        if (!last_wheels && !(sample.odom_valid && sample.imu_valid)) break; // cold bias
+        sample.imu_valid=imu_at>group_at && us-imu_at<7000 &&
+                         uint16_t(imu_stamp-yaw_stamp+2)<=6;
+        if (xy_at<=group_at || us-xy_at>=10000) ++xy_gaps;
+        group_at=us;
+        if (!sample.odom_valid || !sample.imu_valid) {
+            ++odom_gaps;
+#ifdef DSD_CAN_RELAY
+            good_since=0;
+#endif
+            break; // Neither advance the last-good clock nor feed a partial sample to fusion.
+        }
+        sample.missing_interval=last_wheels && us-last_wheels>=15000;
         sample.time_us=us;
         sample.j4=p.wheels.j4_vel_mm_s*.001f;
         sample.j5=p.wheels.j5_vel_mm_s*.001f;
@@ -260,8 +289,7 @@ void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len
             sample.fk.vy_mps+=y/3;
             sample.fk.omega_rad_per_s+=(m.x_m*y-m.y_m*x)/(3*kProjectModuleRadiusM*kProjectModuleRadiusM);
         }
-        const uint8_t cause=(!sample.odom_valid ? 1:0) | (!sample.imu_valid ? 2:0) |
-            (last_wheels && us-last_wheels>30000 ? 4:0);
+        const uint8_t cause=last_wheels && loss_stage(LOSS_ODOM_GROUP,(us-last_wheels)/1000)==LINK_STOP ? 4:0;
         if (cause) record_odom_fault(us,cause,p.wheels.quality);
 #ifdef DSD_CAN_RELAY
         if (active_cause) observe_recovery(us,previous,p.wheels.quality);
@@ -295,12 +323,19 @@ void CentralApp::inputs(uint64_t us)
     s.stop_requested=false;
     s.configuration_ok=connected && boot;
     s.estop_ok=!estop;
-    s.other_fault=failed || (last_tick && us-last_tick>10000);
+    in.link=LINK_OK;
+    if (last_tick) {
+        if (us-last_tick>10000) ++late_ticks;
+        observe(LOSS_CENTRAL_TICK,us-last_tick);
+    }
+    s.other_fault=failed || in.link==LINK_STOP;
+    if (op.output_permitted && tx_good) observe(LOSS_CAN3_TX,us-tx_good);
     last_tick=us;
     if (us-upper_at>100000) in.upper.valid=false;  // UPPER_STATE is sent every 20 ms
     if (io.clock_ok && !io.clock_ok()) in.degraded_flags|=CLOCK_DEGRADED;
     else in.degraded_flags&=uint16_t(~CLOCK_DEGRADED);
-    if (last_wheels && us-last_wheels>30000) {
+    if (last_wheels) observe(LOSS_ODOM_GROUP,us-last_wheels);
+    if (last_wheels && loss_stage(LOSS_ODOM_GROUP,(us-last_wheels)/1000)==LINK_STOP) {
         record_odom_fault(us,4,0);
         in.degraded_flags|=ESTIMATOR_FATAL;
     }
@@ -310,7 +345,8 @@ void CentralApp::inputs(uint64_t us)
     for (int i=0;i<3;i++) {
         auto &n=nodes[i];
         const auto &d=n.state;
-        bool valid=d.node_boot && us-n.at<30000 && (d.flags&V2_CAL) && (d.flags&V2_AMT) &&
+        if (n.at) observe(LOSS_STATE,us-n.at);
+        bool valid=d.node_boot && loss_stage(LOSS_STATE,(us-n.at)/1000)!=LINK_STOP && (d.flags&V2_CAL) && (d.flags&V2_AMT) &&
                    (d.validity&1) && d.steer_mdeg!=INT32_MIN;
         bool motors=(d.flags&V2_MOTORS)==V2_MOTORS && (d.validity&30)==30 &&
                     d.wheel_rpm_milli!=INT32_MIN && d.steer_rate_mdeg_s!=INT32_MIN;
@@ -327,9 +363,9 @@ void CentralApp::inputs(uint64_t us)
         if (op.motor_power_enable) {
             valid &= d.central_boot==boot && d.epoch==op.epoch && !d.errors && !(d.flags&V2_STOPPED);
             if (running) {
-                if (command>1) valid &= (d.flags&V2_OUTPUT) && (d.validity&32);
-                if (n.pending_since && us-n.pending_since>=DSD_SAFETY_LIMITS_COMMIT_LEASE_MS*1000u)
-                    valid=false;
+                if (n.output) valid &= (d.flags&V2_OUTPUT) && (d.validity&32);
+                if (d.flags&V2_MISSING) observe(LOSS_APPLIED,loss_limits[LOSS_APPLIED].brake_ms*1000u);
+                if (n.pending_since) observe(LOSS_APPLIED,us-n.pending_since);
             }
         }
         in.wheels[i]={d.steer_mdeg*.001f,motors ? d.wheel_rpm_milli*.001f : 0,valid};
@@ -343,7 +379,10 @@ void CentralApp::inputs(uint64_t us)
         quiet &= motors && us-n.at<10000 && fabsf(in.wheels[i].wheel_rpm)<=quiet_rpm &&
                  fabsf(float(d.steer_rate_mdeg_s))<6000;
     }
-    s.prepared_epoch=ready ? op.epoch : 0;
+    starting_outputs=op.output_permitted && command && !(nodes[0].output && nodes[1].output && nodes[2].output);
+    if (starting_outputs && us-permit_since>=loss_limits[LOSS_APPLIED].stop_ms*1000u) s.other_fault=true;
+    if (starting_outputs && in.link<LINK_BRAKE) in.link=LINK_BRAKE;
+    s.prepared_epoch=ready && in.link==LINK_OK ? op.epoch : 0;
 #ifdef DSD_CAN_RELAY
     if (good_since && !recovery_allowed(us)) good_since=0;
     peers.diag.time_us=us;
@@ -352,7 +391,7 @@ void CentralApp::inputs(uint64_t us)
     s.odometry_ok &= (peers.diag.matched&8)!=0;
     if (rotation.selected()) {
         in.upper.valid=false;
-        s.other_fault |= can1_rx_loss_events!=0 || drive_link.rx_loss_events!=0;
+
         rotation.check(us,op,peers.diag,in);
     }
 #endif
@@ -371,14 +410,16 @@ bool CentralApp::drive(uint64_t us, const RtOutput &rt)
     if (op.start_accepted) {
         ++request;
         command=0;
+        tx_good=0;
         for (auto &n:nodes) {
             n.expected_boot=n.state.node_boot;
-            n.ready=false;
+            n.ready=n.output=false;
             n.pending_since=0;
         }
         hello(++seq);
     }
     if (permit) {
+        if (!command) tx_good=permit_since=us;
         ++command;
         for (int i=0;i<3;i++) {
 #ifdef DSD_CAN_RELAY
@@ -395,15 +436,27 @@ bool CentralApp::drive(uint64_t us, const RtOutput &rt)
             t.steer_accel_mdeg_s2=milli(rt.steer_accel_dps2[i]);
             t.wheel_rpm_milli=milli(m.wheel_rpm);
             t.wheel_accel_rpm_milli_s=milli(m.wheel_accel_rpm_per_s);
+            if (starting_outputs) {
+                t.steer_mdeg=milli(in.wheels[i].steer_unwrapped_deg);
+                t.steer_rate_mdeg_s=t.steer_accel_mdeg_s2=t.wheel_rpm_milli=t.wheel_accel_rpm_milli_s=0;
+            }
             if (t.steer_mdeg==INT32_MIN || t.steer_rate_mdeg_s==INT32_MIN ||
                 t.steer_accel_mdeg_s2==INT32_MIN || t.wheel_rpm_milli==INT32_MIN ||
-                t.wheel_accel_rpm_milli_s==INT32_MIN || !io.can3(V2_TRAJECTORY+1+i,&t,sizeof t))
+                t.wheel_accel_rpm_milli_s==INT32_MIN)
                 return false;
+            if (!io.can3(V2_TRAJECTORY+1+i,&t,sizeof t)) {
+                ++tx_losses;
+                return io.estop_ok(); // skip COMMIT for the whole group
+            }
         }
         drive_v2_commit_t c{boot,op.epoch,command,uint32_t(us)};
-        if (!io.can3(V2_COMMIT,&c,sizeof c)) return false;
+        if (!io.can3(V2_COMMIT,&c,sizeof c)) {
+            ++tx_losses;
+            return io.estop_ok();
+        }
+        tx_good=us;
         for (auto &n:nodes) if (!n.pending_since) n.pending_since=us;
-        if (running) return true;
+        if (running && !starting_outputs) return true;
     }
     for (int i=0;i<3;i++) {
         auto &n=nodes[i];
@@ -414,7 +467,11 @@ bool CentralApp::drive(uint64_t us, const RtOutput &rt)
         // Keep expected_boot and the epoch checks throughout observation.
         if (op.prepare_requested || permit || !op.motor_power_enable || (check_only && n.ready)) {
             uint16_t id=(op.prepare_requested ? V2_PREPARE : V2_PERMISSION)+i+1;
-            if (!io.can3(id,&q,sizeof q)) return false;
+            if (!io.can3(id,&q,sizeof q)) {
+                ++tx_losses;
+                if (!io.estop_ok()) return false;
+                continue;
+            }
             if (!op.prepare_requested) {
                 n.ready=false;
                 if (!op.motor_power_enable) n.expected_boot=0;

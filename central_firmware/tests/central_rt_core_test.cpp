@@ -1,6 +1,7 @@
 #include "control/central_rt_core.h"
 #include <cassert>
 #include <cmath>
+#include <initializer_list>
 
 using namespace dsd::central;
 using namespace dsd::host;
@@ -116,6 +117,23 @@ void queue_test()
 int main()
 {
     queue_test();
+    for (unsigned delay : {20u,50u,100u}) {
+        Rig paused;
+        paused.ready();
+        auto c=chunk(1,paused.epoch,paused.now,.8f);
+        assert(paused.send(TRAJECTORY_CHUNK,&c,c.size()));
+        paused.mode(RUN_TRAJ);
+        for(unsigned i=0;i<12;++i) { paused.pad(); paused.tick(State::Running); }
+        for(unsigned i=0;i<delay;i+=5) {
+            auto &o=paused.tick(State::Running);
+            assert(!o.state.applied_chunk_seq);
+            if(i>=30) assert(o.command.vx_mps<.8f);
+        }
+        paused.pad();
+        c=chunk(2,paused.epoch,paused.now,2.f);
+        assert(paused.send(TRAJECTORY_CHUNK,&c,c.size()));
+        assert(paused.tick(State::Running).allocation.modules[0].wheel_rpm<246.f);
+    }
     {
         Rig t;
         LedTheme on{1,1}, invalid{2,2};
@@ -191,12 +209,13 @@ int main()
     for (size_t i = 0; i < state.size; ++i) r.decoder.push(state.bytes[i],p);
     StateFast fast;
     assert(p.header.type == STATE_FAST && p.read(fast) && fast.applied_chunk_seq == 1 && fast.motor_en);
-    for (int i = 1; i < 12; ++i) r.tick(State::Running);
+    for (int i = 1; i < 12; ++i) { r.pad(); r.tick(State::Running); }
     const float steer = o.allocation.modules[0].steer_unwrapped_deg;
     r.in.wheels[0].steer_unwrapped_deg = 33;
     float v = .4f;
-    for (int i = 0; i < 22; ++i) {
-        const auto &stop = r.tick(State::Stopping);
+    for (int i = 0; i < 31; ++i) {
+        r.pad();
+        const auto &stop = r.tick(i<30 ? State::Running : State::Stopping);
         assert(stop.command.vx_mps <= v && v-stop.command.vx_mps < .02001f);
         assert(stop.allocation.modules[0].steer_unwrapped_deg == steer);
         v = stop.command.vx_mps;

@@ -1,5 +1,6 @@
 #include "control/central_fusion.h"
 #include <math.h>
+#include "control/comm_loss.h"
 
 namespace dsd { namespace central {
 namespace {
@@ -92,9 +93,11 @@ const FusionOutput &CentralFusion::step(const FusionInput &in)
     if (flags & ESTIMATOR_FATAL) return out_;
     const auto &p = past(0);
     const float *a = in.accel;
+    if (size_ && (!in.imu_valid || !in.odom_valid) && in.time_us>p.time &&
+        loss_stage(LOSS_ODOM_GROUP,(in.time_us-p.time)/1000)!=LINK_STOP) return out_;
     if (!in.imu_valid || !in.odom_valid || !isfinite(in.gz) || !isfinite(a[0]) ||
         !isfinite(a[1]) || !isfinite(a[2]) || !isfinite(in.j4) || !isfinite(in.j5) ||
-        !isfinite(in.j6) || (size_ && (in.time_us <= p.time || in.time_us-p.time > 30000))) {
+        !isfinite(in.j6) || (size_ && (in.time_us <= p.time || loss_stage(LOSS_ODOM_GROUP,(in.time_us-p.time)/1000)==LINK_STOP))) {
         flags |= ESTIMATOR_FATAL;
         return out_;
     }
@@ -147,8 +150,13 @@ const FusionOutput &CentralFusion::step(const FusionInput &in)
     }
     if (!flags || !config_.allow_degraded_override) v = {vx,vy,w};
     v.omega_rad_per_s = w;
-    advance(out_.pose,v.vx_mps,v.vy_mps,out_.pose.yaw+.5f*w*dt,dt);
-    out_.pose.yaw += w*dt;
+    // WHEELS reports interval speeds, not counters. Interpolate only across
+    // missing intervals. Never feed the reconstructed speed back as a sample.
+    const float weight=in.missing_interval && size_>1 ? .5f : 0;
+    const float dw=w+weight*(p.omega-w);
+    advance(out_.pose,v.vx_mps+weight*(p.vx-v.vx_mps),v.vy_mps+weight*(p.vy-v.vy_mps),
+            out_.pose.yaw+.5f*dw*dt,dt);
+    out_.pose.yaw += dw*dt;
     return out_;
 }
 } }
