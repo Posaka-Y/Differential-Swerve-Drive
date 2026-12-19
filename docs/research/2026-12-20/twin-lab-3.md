@@ -13,3 +13,27 @@ fitted は往路4基準内、正規化幅の±10%で他係数を再最適化し�
 - [Bjelonicら PACE](https://arxiv.org/pdf/2509.06342) 式3–7、付録B。4096環境の関節位置MSEを48候補までの同期速度等に置換。浮上時 Jω̇=Ki−bω−F tanh(ω/ω₀)（関節SI、iは差動raw、KはNm/raw）。SILではモードrpmに変換済のJ/K、b/K、F/Kを使う。既知の負荷がある床で同じ対称性を仮定しない。
 - [Hansen](https://arxiv.org/pdf/0805.0231) 式1–7,14–17。線形/対数の単位区間で x=m+σN(0,C)、上位半数の対数重み、経路と選抜変位の外積でC更新。追加2評価のTPAを避け累積経路長でσを調整。手元のSciPyの差分進化は別方式、OptunaのCMA用cmaesもcmaも未導入なのでNumPy実装。
 - [Wielandら](https://arxiv.org/pdf/2102.05100) 式3,6,7。波形残差rに対し PLᵢ(u)=minₓᵢ₌ᵤ Σ(r/σ)²。局所感度だけでは片側に開いた谷を見落とす。有限予算の左右プローブと初期値間の散らばりを併記。
+
+## 実行と結果
+
+```sh
+cmake -S central_firmware -B tmp/host
+cmake --build tmp/host --target twin_replay -j4
+python -m unittest simulation.twin.test_identify simulation.twin.test_replay
+D=.local/twin/l3
+mkdir -p "$D"
+echo '{"backend":"sil","population":6,"generations":7,"starts":3,"seed":7,"parameters":{"inertia_scale":{"value":1,"lo":0.5,"hi":8,"scale":"log","unit":"1"}}}' > "$D/sil.json"
+python -m simulation.twin.identify "$R" --config "$D/sil.json" -o "$D/real" --seconds 600
+```
+
+R は12/20暫定 run.npz。同じ入力・設定・版・出力で再実行すると保存した世代の評価から乱数列とCを再構築する。上限はバッチ開始前に判定し、実行中の世代は完了させる。バックエンド変更時は新規出力にする。候補順と乱数状態は batch-*.json。モデルごとの fit.json は往路診断、selection.json は復路評価前の選択。comparison.csv と score.json は診断候補の成績。params.json の識別不能値は設定の事前値に戻すため診断候補と異なる。fitted は往路での条件付き識別性で、構造の採否は別途 decision を見る。
+
+- 合成V3 SIL、seed 7、6候補×7世代×3初期値。真値1.6、電流あり1.60233、欠測1.60381、欠測で遅れ項なし1.60381。各0/3が5%超。小標本で局所解の一般的な確率は不明。電流は理想追従として指令を観測に複写した合成専用条件。倍率4つを2倍にして全輪速配列一致、4つとも識別不能。独立なトルク尺度の校正なしには電流だけでも絶対値は決まらない。
+- 実機ログの再生（上記設定、CPU、床計算なし）。初期値別候補7.949、7.928、7.627。最小損失5.711、上側プロファイルが範囲外、往路基準超過のため慣性倍率を採用せず。静止＋レーン差のσは輪速0.135 rpm、vxは下限0.1 mm/s。輪速と遅れは予測範囲内。帰着実測+14.80、シム−16.20、差30.99 mmで棄却。
+
+|脚|輪時刻×3、測定点|輪RMSE / 最大 rpm|vx RMSE / 最大 mm/s|遅れ差 ms|停止距離差 mm|
+|---|---|---|---|---|---|
+|往|408×3、816|4.006 / 20.97|9.54 / 37.5|100.95|4.38|
+|復|408×3、815|5.435 / 24.62|16.53 / 78.5|375.40|0.41|
+
+Lab連携時は設定を simulation/twin/identify-current.json に変更。models は共通 parameters に上書きする辞書。例の範囲と100 rawは仮定。実測は往路に非ゼロの記録がある場合のみ有限点を採用。シム側は符号付き current が必要。current_cmd_raw しかない場合、理想追従を仮定する試験に限り current_signal にその名前を明示する。truth に truth.npz のパスを指定すれば往路巡航の床速度を追加（直進、中心±350 msの床位置差）。静止分散の下限は輪速0.1 rpm、速度0.1 mm/s、電流1 raw。感度は幅±2%の差分。プロファイルは往路候補の波形χ²を基準に、他係数の線形補償と短いCMA探索を併用した近似。系列相関、局所解、静止と走行中の雑音差に注意。48レーンの受渡し、構造順位逆転、再開は模擬裏方で確認。Lab本体、実測電流、接地係数の採否は未検証。
