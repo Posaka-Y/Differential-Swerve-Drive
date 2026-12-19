@@ -145,6 +145,92 @@ void service_gap() {
     normal_samples(app,46);
     assert(app.tick(now).state.degraded_flags&ESTIMATOR_FATAL);
 }
+void expect_reply(const MaintenanceRequest &r,uint16_t id,const uint8_t *data) {
+    assert(out.size()==1 && !out.front().bus);
+    Decoder decoder;
+    Packet packet{};
+    bool complete=false;
+    for (uint8_t b:out.front().data) complete=decoder.push(b,packet);
+    assert(complete && packet.header.type==CAN_MAINT_RX &&
+           packet.header.length==offsetof(MaintenanceEvent,data)+32);
+    MaintenanceEvent e{};
+    memcpy(&e,packet.data,packet.header.length);
+    assert(e.key==r.key && e.request==r.request && e.unit==r.unit && e.id==id &&
+           e.length==32 && !memcmp(e.data,data,32));
+}
+
+void service_isolation() {
+    CentralApp app(8,io());
+    hello(app);
+    for (unsigned id:{0u,5u,6u,255u}) {
+        service(app,opening(uint8_t(id)));
+        assert(out.empty());
+    }
+    auto r=opening(2);
+    begin(app,r);
+    service(app,r);
+    assert(out.size()==1 && out[0].bus==3 && out[0].id==0x412);
+    out.clear();
+    uint8_t reply[35]={'U','P','A','1',1,0,0,0,'I','N','F','O'};
+    upd1_wrap(reply);
+    // A shared bus can deliver other drives' replies, unrelated telemetry or a wrong DLC.
+    app.can3_rx(now,0x5d1,reply,32);
+    app.can3_rx(now,0x5d3,reply,32);
+    app.can3_rx(now,0x5d2,reply,16);
+    app.can3_rx(now,0x402,reply,32);
+    app.can1_rx(now,0x6c4,reply,8);
+    assert(out.empty());
+    app.can3_rx(now,0x5d2,reply,32);
+    expect_reply(r,0x5d2,reply);
+    r.op=MaintClose;
+    ++r.request;
+    service(app,r);
+    service(app,opening(4));
+    assert(out.empty()); // no reuse of the closed binding
+
+    r=opening(4);
+    ++r.key;
+    begin(app,r);
+    service(app,r);
+    for (int i=0;i<4;i++) app.poll_host(++now);
+    out.clear();
+    app.can3_rx(now,0x5d2,reply,32);
+    auto fragment=[&](unsigned i) {
+        uint8_t f[8]={uint8_t(0xe0+i)};
+        memcpy(f+1,reply+i*7,7);
+        app.can1_rx(now,0x6d4,f,8);
+    };
+    fragment(0);
+    now+=30001;
+    for (unsigned i=1;i<5;i++) fragment(i);
+    reply[34]^=1;
+    for (unsigned i=0;i<5;i++) fragment(i);
+    assert(out.empty()); // expired and bad-CRC replies are never exposed over USB
+    reply[34]^=1;
+    for (unsigned i=0;i<5;i++) fragment(i);
+    expect_reply(r,0x6d4,reply);
+}
+
+void invalid_transfers() {
+    struct BadOp { const char *name; uint32_t arg; };
+    const BadOp bad[]={{"BOOT",1},{"DATA",3},{"DATA",65536},{"BEGN",0x211},
+                       {"DONE",65537},{"RUN!",0},{"WAVE",0}};
+    for (uint8_t id:{1,4}) for (auto op:bad) {
+        CentralApp app(8,io());
+        auto r=opening(id);
+        begin(app,r);
+        memcpy(r.packet,op.name,4);
+        memcpy(r.packet+8,&op.arg,4);
+        service(app,r);
+        app.poll_host(++now);
+        assert(out.empty());
+        r.op=MaintKeep;
+        ++r.request;
+        service(app,r);
+        assert(out.empty()); // reject ends the maintenance session on both buses
+    }
+}
+
 void tests() {
     for (uint8_t id=1;id<=4;id++) {
         CentralApp app(8,io());
@@ -265,7 +351,7 @@ void pipe_test() {
 
 int main(int argc,char **argv)
 {
-    if (argc==1) { tests(); service_gap(); }
+    if (argc==1) { tests(); service_isolation(); invalid_transfers(); service_gap(); }
     else if (argc==3 && !strcmp(argv[1],"--pipe")) {
         simulated_tag=uint32_t(strtoul(argv[2],nullptr,16));
         pipe_test();

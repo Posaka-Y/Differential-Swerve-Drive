@@ -10,11 +10,88 @@ from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.link import dsd_link as wire
 
 from . import __main__ as cli
-from .client import Peer, Relay
-from .images import DRIVE, ODOM, check_image, read_image
+from .client import REPLY, REQUEST, Peer, Relay
+from .images import DRIVE, LEGACY_ODOM, ODOM, check_image, read_image
+
+
+class MemoryPort:
+    """Exchange encoded host-bin frames using a synthetic clock."""
+
+    def __init__(self):
+        self.now = 0.0
+        self.sent = []
+        self.raw = bytearray()
+
+    @property
+    def in_waiting(self):
+        return len(self.raw)
+
+    def write(self, data):
+        frame = wire.decode(data)
+        self.sent.append(wire.MAINT_REQ.unpack(frame.payload))
+        return len(data)
+
+    def read(self, n):
+        self.now += 0.01
+        result = bytes(self.raw[:n])
+        del self.raw[:n]
+        return result
+
+    def reply(self, *, key=11, request=2, unit=1, session=22, op=b"INFO", uid=bytes(range(12))):
+        ack = REPLY.pack(b"UPA1", session, op, 0, 1, uid)
+        header = wire.MAINT_EVENT.pack(123, key, request, 0x5D1, unit, len(ack))
+        self.raw.extend(wire.encode(wire.CAN_MAINT_RX, 1, header + ack))
+
+
+def opened_relay():
+    port = MemoryPort()
+    relay = Relay(port, 1, 123, 10, clock=lambda: port.now)
+    relay.active = True
+    relay.key, relay.request, relay.boot = 11, 1, 8
+    relay.keep_at = 0.2
+    relay.state_at = relay.heartbeat_at = 0.0
+    return port, relay
 
 
 class Checks(unittest.TestCase):
+    def test_recovery_wrong_loader_uid_stops_before_begin(self):
+        port, relay = opened_relay()
+        port.reply(uid=b"x" * 12)
+        with (
+            patch("tools.firmware_v3.client.nonce", return_value=22),
+            self.assertRaisesRegex(ValueError, "loader UID mismatch"),
+        ):
+            relay.install(read_image(DRIVE), bytes(range(12)), None, self.fail)
+        self.assertEqual([REQUEST.unpack(m[-1])[0] for m in port.sent], [b"INFO"])
+
+    def test_exchange_ignores_stale_request_other_nonce_and_wrong_opcode(self):
+        port, relay = opened_relay()
+        port.reply(request=1)
+        port.reply(session=21)
+        port.reply(op=b"DONE")
+        with self.assertRaisesRegex(TimeoutError, "INFO ACK timeout"):
+            relay.exchange(b"INFO", 22, bytes(range(12)), expected=1, waits=(0.05,))
+        port.reply(request=3)
+        relay.exchange(b"INFO", 22, bytes(range(12)), expected=1, waits=(0.05,))
+
+    def test_reply_wrong_relay_key_unit_or_future_request_stops_exchange(self):
+        for mismatch in ({"key": 10}, {"unit": 2}, {"request": 3}):
+            with self.subTest(mismatch=mismatch):
+                port, relay = opened_relay()
+                port.reply(**mismatch)
+                with self.assertRaisesRegex(ValueError, "wrong maintenance session"):
+                    relay.exchange(b"INFO", 22, bytes(range(12)), expected=1)
+                self.assertEqual(len(port.sent), 1)
+
+    def test_fault_recovery_wrong_source_or_target_never_sends(self):
+        old, new = read_image(LEGACY_ODOM), read_image(ODOM)
+        for source, target in ((old, new), (new, new), (None, old), (old, old)):
+            port, relay = opened_relay()
+            relay.unit = 4
+            with self.assertRaisesRegex(ValueError, "fault recovery requires"):
+                relay.install(target, bytes(range(12)), source, self.fail, failed_imu=True)
+            self.assertEqual(port.sent, [])
+
     def test_default_is_offline(self):
         with patch.object(cli, "hardware") as hw, redirect_stdout(io.StringIO()):
             self.assertEqual(cli.main([]), 0)
