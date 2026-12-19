@@ -1,5 +1,6 @@
 import ast
 import math
+import os
 import unittest
 from pathlib import Path
 from unittest.mock import Mock
@@ -100,7 +101,7 @@ class AdapterTest(unittest.TestCase):
         self.assertEqual([sample("axis_cycle", t)[0] for t in (3, 6, 9, 12)], [-1j, 0, -0.8, 0])
 
     def test_scan_to_map_shadow(self):
-        rclpy.init(domain_id=97)
+        rclpy.init(domain_id=int(os.environ.get("ROS_DOMAIN_ID", 97)))
         self.addCleanup(rclpy.try_shutdown)
         node = Localization()
         self.addCleanup(node.destroy_node)
