@@ -11,7 +11,7 @@ from pathlib import Path
 
 from tools.dsd.report import evaluate, render
 from tools.dsd.source import acquire
-from tools.firmware_v3.images import CENTRAL, CENTRAL_R7, DRIVE, ODOM, read_image
+from tools.firmware_v3.images import CENTRAL, CENTRAL_R7, CENTRAL_R8, DRIVE, ODOM, ODOM_100HZ_R4, read_image
 from tools.link import dsd_link as link
 from tools.linux.v3_preflight import find_dualsense
 from tools.upper_dm.transport import paths
@@ -143,8 +143,9 @@ def operate(args):
     if rotation and CENTRAL != CENTRAL_R7:
         raise RuntimeError("旋回試験版は実機の照合対象になっていません")
     sdk, record = paths(args.robot_root)
-    target = read_image(CENTRAL).tag
-    expected = [f"{read_image(DRIVE).tag:08x}"] * 3 + [f"{read_image(ODOM).tag:08x}"]
+    central, odom = (CENTRAL_R8, ODOM_100HZ_R4) if args.candidate_r8 else (CENTRAL, ODOM)
+    target = read_image(central).tag
+    expected = [f"{read_image(DRIVE).tag:08x}"] * 3 + [f"{read_image(odom).tag:08x}"]
     folder = args.robot_root / ".local/firmware/tests"
     folder.mkdir(exist_ok=True, parents=True)
     out = Path(tempfile.mkdtemp(dir=folder, prefix="ob-" + args.mode + "-"))
@@ -284,6 +285,8 @@ def main(argv=None):
                         help="separate approval for this one supervised trial, upper power isolated")
     parser.add_argument("--verify-turn-handoff", action="store_true",
                         help="check only: verify the retained input and post-inspection freshness without selecting a trial")
+    parser.add_argument("--candidate-r8", action="store_true",
+                        help="check only: require central r8, odometry r4 and the deployed drive tags")
     parser.add_argument("--wheel-signs", help="floor only: three observed local command signs, e.g. +-+")
     parser.add_argument(
         "--robot-root", type=Path, default=Path.home() / "Desktop/Differential-Swerve-Drive"
@@ -293,6 +296,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.verify_turn_handoff and args.mode != "check":
         parser.error("--verify-turn-handoff requires check")
+    if args.candidate_r8 and args.mode != "check":
+        parser.error("--candidate-r8 requires check")
     if (args.mode in PROFILES) != args.rotation_authorized:
         parser.error("rotation stages require --rotation-authorized, only for the approved stage")
     if args.mode == "turn-ground":

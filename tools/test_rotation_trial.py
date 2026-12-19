@@ -121,6 +121,7 @@ class RotationTest(unittest.TestCase):
 
     def test_cli_rejects_unapproved_or_ambiguous_stages(self):
         for args in (["turn-ground"], ["turn-lift"], ["turn-power"],
+                     ["manual", "--candidate-r8"], ["turn-power", "--rotation-authorized", "--candidate-r8"],
                      ["turn-power", "--rotation-authorized", "--verify-turn-handoff"],
                      ["manual", "--rotation-authorized"],
                      ["turn-ground", "--rotation-authorized"],

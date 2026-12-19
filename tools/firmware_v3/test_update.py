@@ -4,6 +4,7 @@ import io
 import struct
 import unittest
 import zlib
+from argparse import Namespace
 from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
@@ -56,12 +57,11 @@ def opened_relay():
 
 class Checks(unittest.TestCase):
     def test_r4_transition_is_explicit_and_restricted_to_odometry(self):
-        from argparse import Namespace
         with redirect_stdout(io.StringIO()):
             catalog = cli.audit(None)
         old = catalog[cli.ODOM_100HZ_R2].tag
         new = catalog[cli.ODOM].tag
-        args = Namespace(unit=4, via_r4=False, action="install", expected=old)
+        args = Namespace(unit=4, via_r4=False, via_r8=False, action="install", expected=old)
         self.assertEqual(cli.select_relay(args, catalog).release, cli.CENTRAL)
         args.via_r4 = True
         for op, tag in [("install", old), ("identify", old), ("identify", new)]:
@@ -72,6 +72,44 @@ class Checks(unittest.TestCase):
             args.unit, args.action, args.expected = unit, op, tag
             with self.assertRaisesRegex(ValueError, "via-r4"):
                 cli.select_relay(args, catalog)
+
+    def test_candidate_pair_is_explicit_and_preserves_deployed_defaults(self):
+        with redirect_stdout(io.StringIO()):
+            catalog = cli.audit(None)
+        r3, r4 = catalog[cli.ODOM_100HZ_R3], catalog[cli.ODOM_100HZ_R4]
+        self.assertEqual((cli.CENTRAL, cli.ODOM), (cli.CENTRAL_R7, cli.ODOM_100HZ_R3))
+        for relay, partner, wrong in [(cli.CENTRAL_R7, r3, r4), (cli.CENTRAL_R8, r4, r3)]:
+            self.assertIn(struct.pack("<I", partner.tag), catalog[relay].data)
+            self.assertNotIn(struct.pack("<I", wrong.tag), catalog[relay].data)
+        a = Namespace(unit=4, via_r4=False, via_r8=False, action="install-100hz-r4",
+                      expected=r3.tag, confirm_sha256=cli.digest(r4.data))
+        self.assertEqual(cli.select_relay(a, catalog).release, cli.CENTRAL_R7)
+        self.assertEqual(cli.select_images(a, catalog), (r3, r4))
+        for unit, tag, via_r4, via_r8 in [(1, r3.tag, False, False), (4, r4.tag, False, False),
+                                          (4, r3.tag, True, False), (4, r3.tag, False, True)]:
+            bad = Namespace(**dict(vars(a), unit=unit, expected=tag, via_r4=via_r4, via_r8=via_r8))
+            with self.assertRaises(ValueError):
+                cli.select_relay(bad, catalog)
+        a.action = "install"
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            cli.select_images(a, catalog)  # the default cannot select the candidate
+        a.action, a.expected = "restore-100hz-r3", r4.tag
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            cli.select_images(a, catalog)
+        a.confirm_sha256 = cli.digest(r3.data)
+        for via_r8, relay in [(False, cli.CENTRAL_R7), (True, cli.CENTRAL_R8)]:
+            a.via_r8 = via_r8
+            self.assertEqual(cli.select_relay(a, catalog).release, relay)
+            self.assertEqual(cli.select_images(a, catalog), (r4, r3))
+        a.action = "identify"
+        for unit in (1, 2, 3, 4):
+            peer = r4 if unit == 4 else catalog[DRIVE]
+            a.unit, a.expected = unit, peer.tag
+            self.assertEqual(cli.select_relay(a, catalog).release, cli.CENTRAL_R8)
+            self.assertEqual(cli.select_images(a, catalog), (peer, peer))
+        a.expected = r3.tag
+        with self.assertRaises(ValueError):
+            cli.select_relay(a, catalog)
 
     def test_legacy_pose_crc_and_generation(self):
         peer = Peer(4)
@@ -143,6 +181,9 @@ class Checks(unittest.TestCase):
             ["recover-v3", "--unit", "4", "--robot-root", "."],
             ["verify", "--motor-power-off"],
             ["verify", "--via-r4"],
+            ["verify", "--via-r8"],
+            ["install-100hz-r4", "--unit", "4", "--robot-root", ".", "--motor-power-off"],
+            ["restore-100hz-r3", "--unit", "4", "--robot-root", ".", "--expected", "aabbccdd"],
         ):
             with (
                 self.subTest(args=args),
