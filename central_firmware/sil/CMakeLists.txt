@@ -82,3 +82,9 @@ add_custom_target(check_drive_overnight
     DEPENDS drive_profile_test VERBATIM)
 add_test(NAME drive_overnight_test COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/drive_overnight_test.py $<TARGET_FILE:drive_profile_test>)
+
+add_library(twin_replay SHARED twin_replay.cpp)
+target_include_directories(twin_replay PRIVATE ../../firmware/canonical)
+target_link_libraries(twin_replay PRIVATE differential_swerve_central_core canonical_drive)
+target_compile_features(twin_replay PRIVATE cxx_std_17)
+target_compile_options(twin_replay PRIVATE -Wall -Wextra -Wpedantic -Werror)
