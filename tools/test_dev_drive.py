@@ -7,6 +7,11 @@ from tools.link import dsd_link as link
 
 
 class Chassis(unittest.TestCase):
+    def test_messages(self):
+        self.assertIn("中立でOptions", dev.message((0, 0, 0, 0), 7, True))
+        self.assertNotIn("Options", dev.message((3, 0, 1, 0), 15, True))
+        self.assertIn("応答待ち", dev.message(None, None, False))
+
     def test_speed(self):
         for speed in (.3, .8, 2):
             for axes in ((1, 1, -1), (1, 0, 0), (-.4, .9, .8), (0, 0, 1)):

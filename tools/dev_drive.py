@@ -9,10 +9,37 @@ import tempfile
 import time
 
 from tools.constants.robot_constants import CONSTANTS_HASH, DRIVE
+from tools.comm_loss import STOP, stage
 from tools.link import dsd_link as link
 from tools.linux.v3_preflight import find_dualsense
 
 INSPECT_MS = 3000
+STATES = ("動力OFF", "始動中", "準備完了", "走行中", "減速停止中", "異常停止")
+REASONS = ("", "○・R1解放・停止要求", "入力途絶", "再接続", "駆動応答", "測位", "非常停止",
+           "駆動または設定", "始動期限", "停止期限", "時計")
+
+
+def message(state, mask, connected):
+    if state is None:
+        return "中央の応答待ち"
+    op, reason, power, degraded = state
+    parts = [STATES[op] if op < len(STATES) else f"状態 {op}", f"動力指令 {power}"]
+    if reason:
+        parts.append(REASONS[reason] if reason < len(REASONS) else f"理由 {reason}")
+    if not connected:
+        parts.append("DualSenseの接続待ち")
+    if mask is None or mask & 7 != 7:
+        parts.append(f"駆動の照合待ち（マスク {mask}）")
+    elif not mask & 8 or degraded:
+        parts.append("測位なし・縮退")
+    if connected and mask is not None and mask & 7 == 7:
+        if op == 0:
+            parts.append("中立でOptions")
+        elif op == 2:
+            parts.append("中立でR1を保持して走行")
+        elif op == 3:
+            parts.append("○またはR1解放で停止")
+    return "　".join(parts)
 
 
 def max_speed():
@@ -93,9 +120,9 @@ class Session:
         return link.encode(kind, self.seq, link.LAYOUT[kind].pack(*values))
 
     def poll(self, now, reading):
-        if self.last_rx is not None and now - self.last_rx >= 150:
+        if self.last_rx is not None and stage("OPERATOR", now - self.last_rx) == STOP:
             self.boot = 0
-            self.state = None
+            self.state = self.status = self.peer_mask = None
             self.released = False
         if not self.boot:
             if now - self.hello_at >= 250:
@@ -167,8 +194,7 @@ def run(args):
                                                           input=reading, drops=session.decoder.drops,
                                                           missing=session.drops)), file=stream)
                                 if state != previous and state[0]:
-                                    print(f"中央 {state[1]}　接続マスク {state[2]}　パッド {state[3]}　"
-                                          "中立でOptions、R1で走行、○またはR1解放で停止", flush=True)
+                                    print(message(*state[1:]), flush=True)
                                 previous = state
                             time.sleep(.001)
                     finally:

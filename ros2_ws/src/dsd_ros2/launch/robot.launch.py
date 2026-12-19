@@ -49,8 +49,7 @@ def robot(context):
     planner["outer_frame_map"] = outer_map
     if not use_mission:
         planner["route"] = ParameterValue(route, value_type=str)
-    # Upper body on its own DM-USB2FDCAN link (2026-12-19): the central no longer gets upper
-    # goals, and teleop withholds R1 until the upper_dm node reports drive_ok.
+    # J301 owns upper motion and its interlocks. Its diagnostics do not gate R1.
     upper_dm = arg("use_upper_dm") == "true"
     if upper_dm and sim:
         # The real upper adapter must never follow a simulated central's Ready/power state.
@@ -88,7 +87,7 @@ def robot(context):
     if upper_dm:
         actions.append(node("upper_dm", sdk_path=arg("upper_sdk"), uid_dir=arg("upper_uid_dir")))
     if not sim or arg("gamepad") == "true":
-        actions.append(node("teleop", manual=not route and not use_mission, require_upper_drive_ok=upper_dm))
+        actions.append(node("teleop", manual=not route and not use_mission, require_upper_drive_ok=False))
     if arg("use_urg") == "true":
         usb = PathJoinSubstitution([FindPackageShare("urg_node2_nl"), "launch", "usb_view.launch.py"])
         actions.append(IncludeLaunchDescription(PythonLaunchDescriptionSource(usb)))
