@@ -69,7 +69,7 @@ add_library(drive_can_profile OBJECT ../../firmware/canonical/drive_v3_app.c
 target_include_directories(drive_can_profile PRIVATE ../include ../../firmware/include)
 target_compile_definitions(drive_can_profile PRIVATE DSD_DRIVE_CAN_APP
     unit_controller_bench_defaults=can_bench_defaults drive_init=can_init
-    drive_init_v2_tune=can_init_v2_tune drive_rx=can_rx drive_tick=can_tick drive_update_idle=can_idle)
+    drive_rx=can_rx drive_tick=can_tick drive_update_idle=can_idle)
 add_executable(drive_profile_test drive_profile_test.cpp $<TARGET_OBJECTS:drive_can_profile>)
 target_link_libraries(drive_profile_test PRIVATE differential_swerve_central_core canonical_drive)
 target_include_directories(drive_profile_test PRIVATE ../../firmware/canonical)

@@ -128,7 +128,8 @@ static float lowpass_update(float previous, float raw, float tau_s, float dt_s)
     return previous + alpha * (raw - previous);
 }
 
-/* PI rejects residual friction after feedforward. current_limit needs margin
+/* Friction is treated as a steady disturbance and rejected by the integral term
+ * alone; there is no feedforward. This requires current_limit to have margin
  * over the worst-case measured breakaway current for every mode/direction.
  *
  * The integral is clamped to +/-integral_limit independently of the output
@@ -220,11 +221,6 @@ void unit_controller_init(unit_controller_t *controller,
         config->drive_motion_threshold_rpm;
     controller->config.drive_onset_integral_clamp_current =
         config->drive_onset_integral_clamp_current;
-    controller->config.drive_mode_integral_limit = config->drive_mode_integral_limit;
-    controller->config.drive_coulomb_ff_current = config->drive_coulomb_ff_current;
-    controller->config.drive_coulomb_ff_softsign_mode_rpm = config->drive_coulomb_ff_softsign_mode_rpm;
-    controller->config.drive_viscous_ff_current_per_mode_rpm = config->drive_viscous_ff_current_per_mode_rpm;
-    controller->config.drive_stuck_ki_multiplier = config->drive_stuck_ki_multiplier;
     controller->target.target_wheel_rpm = 0.0f;
     controller->target.target_steer_deg = 0.0f;
     controller->target.steer_rate_ff_rpm = 0.0f;
@@ -550,7 +546,7 @@ void unit_controller_update(unit_controller_t *controller,
     /* Onset clamp: the instant the drive mode transitions stuck->moving
      * (rising edge), clamp the drive integral magnitude down before this
      * cycle's drive PI runs, so the breakaway charge (built up while stuck,
-     * up to the drive integral limit) cannot release as a full torque kick. Sign
+     * up to mode_integral_limit) cannot release as a full torque kick. Sign
      * is preserved; steer integral is untouched. Zero clamp value disables. */
     if (drive_in_motion && !controller->drive_was_in_motion &&
         controller->config.drive_onset_integral_clamp_current > 0.0f) {
@@ -645,26 +641,15 @@ void unit_controller_update(unit_controller_t *controller,
         output->steer_mode_current += steer_mode_target > 0.0f
             ? friction_ff : -friction_ff;
     }
-    const unit_controller_config_t *cfg = &controller->config;
-    const float drive_limit = cfg->drive_mode_integral_limit > 0.0f
-        ? clampf(cfg->drive_mode_integral_limit, 0, cfg->current_limit)
-        : cfg->mode_integral_limit;
-    const uint8_t stuck = !drive_in_motion && cfg->drive_stuck_ki_multiplier > 1 &&
-        absf(drive_mode_target) > cfg->drive_motion_threshold_rpm;
     output->drive_mode_current = pi_update_mode(
         drive_mode_target, controller->drive_mode_filtered_rpm,
-        cfg->drive_mode_kp, cfg->drive_mode_ki * (stuck ? cfg->drive_stuck_ki_multiplier : 1),
-        dt_s, cfg->current_limit, drive_limit,
+        controller->config.drive_mode_kp, controller->config.drive_mode_ki,
+        dt_s, controller->config.current_limit,
+        controller->config.mode_integral_limit,
         controller->combined_saturated,
         controller->config.drive_integral_floor_current, drive_in_motion,
         &controller->drive_mode_integral);
     output->drive_mode_current += controller->drive_accel_ff_current;
-    const float soft = cfg->drive_coulomb_ff_softsign_mode_rpm;
-    if (soft > 0.0f) {
-        output->drive_mode_current += cfg->drive_coulomb_ff_current *
-            (drive_mode_target / (absf(drive_mode_target) + soft));
-    }
-    output->drive_mode_current += cfg->drive_viscous_ff_current_per_mode_rpm * drive_mode_target;
     /* Kinetic-friction feedforward, added in the direction of actual motion
      * before mode-current combination and the current_limit clamp below.
      * Zero drive_kinetic_ff_current (default) makes this a no-op. */
@@ -716,8 +701,8 @@ void unit_controller_update(unit_controller_t *controller,
             controller->drive_mode_integral +
             controller->config.drive_mode_backcalc_gain *
             drive_saturation_residual * dt_s,
-            -drive_limit,
-            drive_limit);
+            -controller->config.mode_integral_limit,
+            controller->config.mode_integral_limit);
     }
     output->steer_backcalc_correction =
         controller->steer_mode_integral - previous_steer_integral;

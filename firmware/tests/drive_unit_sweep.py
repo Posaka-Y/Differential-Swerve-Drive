@@ -1,4 +1,4 @@
-"""Run from repo root after building central_firmware in firmware/build/host."""
+"""Reproduce the rejected experiment from its independent commit, outside release builds."""
 import itertools
 import json
 import subprocess
@@ -8,10 +8,29 @@ from pathlib import Path
 import numpy as np
 
 build = Path("firmware/build/host")
+build.mkdir(parents=True, exist_ok=True)
 exe = build / "drive_unit_sweep"
-subprocess.run(["c++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror",
-                "-Ifirmware/canonical", "-Ifirmware/include", "firmware/tests/drive_unit_sweep.cpp",
-                "-Wl,--wrap=unit_controller_update", str(build / "libcanonical_drive.a"), "-o", str(exe)], check=True)
+# Keep the rejected controller out of current firmware. Use the exact tested
+# drive sources and headers for both baseline and candidates.
+revision = "bd5cc3c0a96985294cd097404e185f6e3bed49dc"
+src = build / revision
+src.mkdir(exist_ok=True)
+files = ["firmware/canonical/drive_v3_app.c", "firmware/src/control/unit_controller.c",
+         "firmware/src/control/can_fault_policy.c", "firmware/src/config/unit_control_defaults.c",
+         "firmware/src/protocol/drive_v2.c", "firmware/src/protocol/sensor_codec.c"]
+archive = build / "drive-sources.tar"
+subprocess.run(["git", "archive", "-o", archive, revision, "firmware/include", "central_firmware/include",
+                "firmware/canonical/drive_v3_app.h", *files], check=True)
+subprocess.run(["tar", "-xf", archive, "-C", src], check=True)
+includes = [f"-I{src}/{d}" for d in ("firmware/canonical", "firmware/include", "central_firmware/include")]
+objects = []
+for file in files:
+    obj = src / (Path(file).name+".o")
+    subprocess.run(["cc", "-std=c11", *includes, "-c", src / file, "-o", obj], check=True)
+    objects.append(obj)
+subprocess.run(["c++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", *includes,
+                "firmware/tests/drive_unit_sweep.cpp", "-Wl,--wrap=unit_controller_update",
+                *objects, "-o", exe], check=True)
 axes = json.loads(Path("simulation/isaac_sim/float_calibration/parameters.json").read_text())["axes"]
 
 

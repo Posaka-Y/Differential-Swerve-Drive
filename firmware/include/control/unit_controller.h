@@ -36,7 +36,7 @@ typedef struct {
     float wheel_accel_rpm_per_s;
 
     /* Mode-coordinate PI gains (steer = common mode, drive = differential mode).
-     * After feedforward, current_limit must have
+     * Friction is rejected by the integral term alone; current_limit must have
      * margin over the worst-case measured breakaway current for this to work. */
     float steer_mode_kp;
     float steer_mode_ki;
@@ -112,14 +112,6 @@ typedef struct {
      * cannot release as a full torque kick. Zero disables (default,
      * unchanged behavior). */
     float drive_onset_integral_clamp_current;
-
-    /* Optional ground tune. Zero keeps the shared integral cap and disables
-     * both target friction FF and the stationary Ki boost. */
-    float drive_mode_integral_limit;
-    float drive_coulomb_ff_current;
-    float drive_coulomb_ff_softsign_mode_rpm;
-    float drive_viscous_ff_current_per_mode_rpm;
-    float drive_stuck_ki_multiplier;
 } unit_controller_config_t;
 
 typedef struct {

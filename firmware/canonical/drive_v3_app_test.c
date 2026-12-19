@@ -47,32 +47,6 @@ static void start(void)
 }
 int main(void)
 {
-    drive_init(&a,(drive_io_t){NULL,send,current},1,2);
-    assert(a.controller.config.moving_angle_kp_rpm_per_deg==1);
-    assert(a.controller.config.drive_coulomb_ff_current==0);
-    drive_init_v2_tune(&a,a.io,1,2);
-    unit_controller_t *u=&a.controller;
-    assert(u->config.mode_integral_limit==1200 && u->config.drive_mode_integral_limit==2400);
-    assert(u->config.angle_kp_rpm_per_deg==5.5f && u->config.moving_angle_kp_rpm_per_deg==4.9f);
-    assert(u->config.steer_position_friction_gain==0 && u->config.drive_integral_floor_current==0);
-    assert(u->steer_gain_knots[0].mode_kp==92);
-    for (int i=1;i<UNIT_STEER_GAIN_KNOT_COUNT;i++) {
-        const unit_steer_gain_knot_t *k=&u->steer_gain_knots[i];
-        assert(fabsf(k->mode_kp-128.8f)<.001f && k->brake_kp_multiplier==1.35f);
-        assert(k->accel_ff_gain==1 && k->decel_ff_gain==1 && k->mode_ki==50);
-    }
-    // 11 motor-mode rpm, wheel above 30 rpm. Ki=50 x 8 while stuck.
-    a.prepared=a.committed=a.permitted=true;
-    drive_tick(&a,0,sample);
-    a.active.wheel_rpm_milli=32000;
-    drive_tick(&a,1,sample);
-    assert(fabsf(u->drive_mode_integral-4.4f)<.001f);
-    assert(motor1==1084 && motor2==-motor1);
-    a.active.steer_mdeg=30000;
-    drive_tick(&a,2,sample);
-    assert(a.output.torque_scaling_active && motor1==4000);
-    drive_tick(&a,50,sample);
-    assert(!a.permitted && !motor1 && !motor2 && !u->drive_mode_integral);
     start();
     sample.bus[0].tec=1;
     drive_tick(&a,2,sample);
