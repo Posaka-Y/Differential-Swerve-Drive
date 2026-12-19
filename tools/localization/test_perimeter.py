@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 
 from tools.localization.core import Localizer, Odom, Pose, Scan
-from tools.localization.perimeter import PerimeterMatcher, ProjectedFusion
+from tools.localization.perimeter import CappedHalf, PerimeterMatcher, ProjectedFusion
 
 
 class TestPerimeter(unittest.TestCase):
@@ -56,3 +56,34 @@ class TestPerimeter(unittest.TestCase):
         self.assertIsNone(fusion.previous)
         loc.add_odom(sample(52, 2))
         self.assertEqual(loc.estimate(.52).status, "needs_initialization")
+
+    def test_half_turn_has_the_same_residual(self):
+        # Even perfect returns cannot select between the two seeds.
+        side = np.column_stack((np.linspace(-1., .8, 100), np.full(100, 1.8)))
+        walls = np.vstack((self.wall, side))
+        for seed in (Pose(2., .2, 0.), Pose(-2., -.2, np.pi)):
+            result = self.matcher.match(walls, seed, self.mount)
+            self.assertEqual(result.reason, "accepted")
+            self.assertLess(result.rms_m, 1e-12)
+
+    def test_stationary_parallel_panel_counterexample(self):
+        # A sustained, coherent foreground can pass the geometric tests.
+        # Record the limitation: a per-step bound cannot bound cumulative drift.
+        for fusion in (ProjectedFusion(), CappedHalf()):
+            initial = Pose(2., 0., 0.)
+            loc = Localizer(self.matcher, self.mount, fusion=fusion)
+            loc.initialize(Odom(0., (1, 1, 1), initial), initial)
+            a = np.linspace(-.7, .7, 101)
+            last = initial.x
+            for i in range(61):
+                t = i * .05
+                if i:
+                    loc.add_odom(Odom(t, (1, 1, 1), initial))
+                distance = .725 if i == 0 else .685
+                scan = Scan(t, a[0], a[1] - a[0], 0., .30, 7., distance / np.cos(a))
+                match = loc.match_scan(scan, t)
+                self.assertEqual(match.reason, "accepted_partial")
+                x = loc.estimate(t).map_T_base.x
+                self.assertLessEqual(abs(x - last), .008001)
+                last = x
+            self.assertGreater(x - initial.x, .039)
