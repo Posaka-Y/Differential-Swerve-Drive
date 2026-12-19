@@ -1,0 +1,37 @@
+# 実機rosbagからシムの係数を決める（デジタルツイン）
+
+流れは bag → 共通データ → 床に対する真値 → 係数の同定 → 同じ指令でシム再生 → 採点 → 次に走る経路の設計。シムの出力も同じ共通データにし、実機とシムを同じ採点器に通す。
+
+| 段 | ファイル | 入力 → 出力 |
+|---|---|---|
+| 1 読込み | `bag.py` | MCAP → `run.npz` + `run.json` |
+| 2 真値とセンサー誤差 | `truth.py` | `run.npz` → `truth.npz` + `sensors.json` |
+| 3 同定 | `identify.py`, `plant.py` | `run.npz`, `truth.npz` → `params.json` |
+| 4 再生と採点 | `replay.py`, `score.py` | `run.npz`, `params.json` → シムの `run.npz`、`score.json` |
+| 5 走行設計 | `design.py` | `params.json`、安全上限 → 次の走行の指令列 |
+
+## 共通データ `run.npz`
+
+時刻 `*_t` は秒（float64）。`(header.stamp − t0_ns)/1e9` とし、受信時刻 log_time は別に残す。中央の時計とセンサーの時計は収録側でROS時刻に換算済み。単位はSI、座標は base_link（x前、y左、反時計回り正）。欠測はNaNで、0で埋めない。
+
+| キー | 形 | 内容 |
+|---|---|---|
+| `drive_t`, `drive_us` | N | 駆動状態の時刻、中央の時刻 µs |
+| `steer_rad`, `wheel_rad_s` | N,3 | 実機の生の符号のまま。車体速度への換算は `run.json` の `wheel_sign`, `front_local_deg`, `position_deg` を使う |
+| `current` | N,3,2 | モーターごとの符号付き電流 raw。未収録ならNaN |
+| `wheel_cmd_rad_s`, `steer_cmd_rad` | N,3 | 輪ごとの指令。未収録ならNaN |
+| `odom_t`, `odom_pose`, `odom_twist` | M / M,3 | 測定輪の推定（x, y, yaw）と車体速度 |
+| `imu_t`, `gyro_z`, `accel` | K / K,2 | 角速度 rad/s、加速度 m/s² |
+| `scan_t`, `scan` | S / S,1081 | 走査の開始時刻、距離 m。無効はNaN |
+| `cmd_t`, `cmd_twist`, `phase` | C / C,3 / C | 車体速度の指令、試験の段階 |
+| `cross_t`, `cross` | X / X,4 | 十字テープ（mm、度）。未検出はNaN |
+
+`run.json` は元bagのSHA-256、版（boot、tag、定数hash）、`source`（real / sim）、幾何、欠落区間、`unavailable`（未収録の信号）を持つ。全走行で電流が0のままなら未収録とみなす。
+
+## `params.json`
+
+`{"model": 名前, "parameters": {名前: {"value","lo","hi","unit","status","evidence"}}}`。`status` は `fitted`（データが決めた）、`prior`（過去の同定や設計値）、`unidentifiable`（このデータでは決まらない）。決まらない係数を当てはめ値として出さない。
+
+## データの分け方
+
+`cross-cycle-20261220-034034` は往路（phase `out`）を同定、復路（`back`）を検証に使う。次に収録する走行は封印し、係数を固定した後に1回だけ採点する。
