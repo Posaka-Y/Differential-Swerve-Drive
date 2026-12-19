@@ -44,7 +44,7 @@ class Logic(unittest.TestCase):
     def test_diagnostics_are_advisory(self):
         self.fields.update(sync_us=1001, drops=12, can1_rx_loss_events=22)
         self.assertEqual(self.results()["sync"], "WARN")
-        self.assertNotIn("WARN", self.results().values())
+        self.assertNotIn("FAIL", self.results().values())
 
     def test_odom_link_counters_are_distinct_from_aggregate_can_drops(self):
         t = Telemetry("serial")
