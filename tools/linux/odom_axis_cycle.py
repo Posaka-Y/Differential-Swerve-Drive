@@ -17,6 +17,8 @@ from trajectory_follower import TrajectoryStop
 
 LEGS = (("right", 0., -1.), ("left", 0., 1.),
         ("back", -.8, 0.), ("front", .8, 0.))
+STRAIGHT_LEGS = (("front", .8, 0.), ("back", -.8, 0.))
+STRAIGHT_KIND = "outer_straight_v1"
 
 
 DISTANCE_M = 3.85
@@ -65,6 +67,20 @@ def plan():
         straight("outer-test-" + name, x, y, "measurement")[0]
         for name, x, y in LEGS
     ])
+
+
+def straight_plan():
+    legs = []
+    for name, x, y in STRAIGHT_LEGS:
+        leg = straight("outer-straight-" + name, x, y, "measurement")[0]
+        spec = leg["trajectory"]
+        # Give headroom under 85 rpm cap with upper body installed
+        spec["constraints"].update(v_max_mps=0.20, a_acc_mps2=0.25, a_dec_mps2=0.25)
+        spec["follower"].update(end_pos_tol_m=0.015)
+        t = path_planner.plan_from_dict(spec)
+        leg["steps"][1]["seconds"] = math.ceil(t.duration_s + 6.)
+        legs.append(leg)
+    return dict(kind=STRAIGHT_KIND, legs=legs)
 
 
 def _return_to_start(follower, origin, pose):
@@ -158,7 +174,9 @@ def _readers():
 
 def compile_cycle(raw, cap_rpm, grounded, *, readers=None):
     """Accept only the fixed, individually checked plans, once, in order."""
-    if cap_rpm == WHEEL_CAP_RPM:
+    if cap_rpm == WHEEL_CAP_RPM and raw.get("kind") == STRAIGHT_KIND:
+        expected, geometry = straight_plan(), STRAIGHT_LEGS
+    elif cap_rpm == WHEEL_CAP_RPM:
         expected, geometry = plan(), LEGS
     else:
         expected, geometry = speed_plan(cap_rpm), SPEED_LEGS
@@ -244,5 +262,12 @@ def install():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--speed-rpm", type=int, choices=SPEED_ACCEL)
-    rpm = parser.parse_args().speed_rpm
-    print(json.dumps(speed_plan(rpm) if rpm else plan(), indent=2))
+    parser.add_argument("--straight", action="store_true")
+    args = parser.parse_args()
+    if args.speed_rpm:
+        out = speed_plan(args.speed_rpm)
+    elif args.straight:
+        out = straight_plan()
+    else:
+        out = plan()
+    print(json.dumps(out, indent=2))
