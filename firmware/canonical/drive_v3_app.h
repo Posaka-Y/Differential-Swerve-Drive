@@ -25,6 +25,8 @@ typedef struct {
     uint32_t commit_seen, source_us, rejected, missing, timeouts, late_ticks;
     float angle, steer_target;
     struct { float steer, wheel; uint32_t ms; } history[5];
+    bool c620_recovering;
+    uint32_t c620_recoveries;
     bool angle_known, braking, rejoin, local_stop, motor_stale;
     float drive_accel_ff_gain;
     bool prepared, pending, committed, permitted, estop;

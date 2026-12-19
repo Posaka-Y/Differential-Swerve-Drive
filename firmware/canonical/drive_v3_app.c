@@ -101,7 +101,7 @@ void drive_rx(drive_app_t *a, uint32_t ms, uint16_t id, const void *data, uint8_
         memcpy(&q,data,len);
         if (q.node_boot != s->node_boot || q.request != s->request) { ++a->rejected; return; }
         if (!q.flags) inhibit(a,0);
-        else if (q.flags == 1 && !a->permitted && a->committed && ms-a->committed_ms < LEASE) {
+        else if (q.flags == 1 && !a->permitted && !a->c620_recovering && a->committed && ms-a->committed_ms < LEASE) {
             const drive_v2_trajectory_t *t = &a->active;
             if (!t->steer_rate_mdeg_s && !t->steer_accel_mdeg_s2 && !t->wheel_rpm_milli &&
                 !t->wheel_accel_rpm_milli_s) {
@@ -235,24 +235,40 @@ void drive_tick(drive_app_t *a, uint32_t ms, drive_sample_t m)
         timeout |= tick==LINK_STOP || tx==LINK_STOP;
         a->braking=encoder || tx || tick || a->motor_stale || loss_stage(LOSS_COMMIT,ms-a->committed_ms);
     }
+    // After contactor release, an unacknowledged zero can leave TEC high.
+    // Only enter recovery with no output permission and no rotor feedback.
+    // PREPARE can then power the receivers, but not enable motor current.
+    const bool high=m.bus[1].passive || m.bus[1].tec>=can_fault_defaults.tec_fault_threshold;
+    if (!high || m.bus[1].off || a->permitted) a->c620_recovering=false;
+    else if (!m.motors_ok && !a->c620_recovering) {
+        a->c620_recovering=true;
+        ++a->c620_recoveries;
+    }
     bool healthy=true;
-    for (unsigned i=0;i<2;i++)
-        if (can_fault_step(&a->policy[i],&can_fault_defaults,ms,m.bus[i].tec,m.bus[i].passive,
-                           m.bus[i].off,false)) healthy=false;
+    for (unsigned i=0;i<2;i++) {
+        bool fault=can_fault_step(&a->policy[i],&can_fault_defaults,ms,m.bus[i].tec,
+                                  m.bus[i].passive,m.bus[i].off,false);
+        if (fault && !(i==1 && a->c620_recovering)) healthy=false;
+    }
     if (!healthy || timeout) inhibit(a,!healthy ? BUS : TIMEOUT);
-    // History survives. Never restore permission or clear protection faults.
+    // Drop stale link history only in idle. Never restore a session here.
     if (!timeout && healthy && drive_update_idle(a) && measured && m.calibrated && !m.motors_ok)
-        a->errors &= ~TIMEOUT;
+        a->errors &= ~(TIMEOUT | BUS);
     a->last_ms = ms;
     if (a->permitted) control(a,ms,m);
-    if (a->permitted || m.motors_ok) {
+    // inhibit() sends the final zero immediately. Don't keep transmitting
+    // on cached feedback for the whole 20 ms receive grace period.
+    const bool fresh=m.motors_ok && ms-a->motor[0].good_ms<2 && ms-a->motor[1].good_ms<2;
+    if (a->permitted || (fresh && !m.bus[1].off)) {
         bool sent=a->io.current(a->io.ctx,a->output.motor1_current,a->output.motor2_current);
         loss_sample(&a->current,LOSS_C620_TX,ms,sent);
     }
     // During power-up there may be no rotor data yet. Skip the incomplete
     // report until the next measurement, without claiming a valid angle.
     if (ms%5 || (!measured && !m.motors_ok && a->angle_known && !a->permitted)) return;
-    bool motors = m.motors_ok;
+    // Keep real feedback visible to maintenance while idle. In PREPARE
+    // withhold motor readiness until zero transmissions restore the link.
+    bool motors = m.motors_ok && !(a->prepared && a->c620_recovering);
     bool amt = m.amt_ok && isfinite(m.steer_deg) && fabsf(m.steer_deg)<2100000;
     drive_v2_state_t state = {
         .central_boot=a->session.central_boot,.epoch=a->session.epoch,.node_boot=a->session.node_boot,

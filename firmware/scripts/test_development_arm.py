@@ -114,6 +114,29 @@ def main():
         print(reason, "latched, single-press restart OK", flush=True)
     r.sample_pad(20)
     assert not r.central.coil
+    # C620 TEC can remain high after the receivers lose power. The old
+    # firmware invalidated PREPARE every tick, so power could never return.
+    for d in r.drives:
+        d.word(CAN + 0x440, 128)
+        d.word(CAN + 0x444, 1 << 5)
+        d.currents.clear()
+    r.sample_pad(5)
+    assert not r.central.coil and not any(d.currents for d in r.drives)
+    r.sample_pad(options=True)
+    r.sample_pad(10)
+    assert r.central.coil and r.state[7] == 1, r.state
+    for d in r.drives:
+        assert d.currents and all(pair == (0, 0) for pair in d.currents)
+        d.word(CAN + 0x440, 0)
+        d.word(CAN + 0x444, 0)
+    r.sample_pad(4)
+    assert r.state[7] == 2
+    r.sample_pad(r1=True)
+    r.sample_pad(5, r1=True, x=1)
+    assert r.state[7] == 3
+    r.sample_pad(60)
+    assert not r.central.coil
+    print("C620 passive at power-off: zero-only recovery and restart OK", flush=True)
     r.central.word(CAN + 0x800 + 0x44, 0)
     r.send(link.HELLO, link.LAYOUT[link.HELLO].pack(0, 0, CONSTANTS_HASH, 0, 0))
     r.advance(20)

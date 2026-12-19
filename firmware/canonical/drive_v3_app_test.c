@@ -4,15 +4,19 @@
 #include <stddef.h>
 
 static bool drop_current;
+static unsigned current_count;
+static uint8_t state_flags;
 static int16_t motor1, motor2;
 static bool send(void *ctx, uint16_t id, const void *data, uint8_t len)
 {
     assert(!ctx && data && ((id==V2_STATE+1 && len==64) || (id==V2_READY+1 && len==48)));
+    if (id==V2_STATE+1) state_flags=((const uint8_t *)data)[56];
     return true;
 }
 static bool current(void *ctx, int16_t m1, int16_t m2)
 {
     assert(!ctx);
+    ++current_count;
     if (drop_current) return false;
     motor1=m1; motor2=m2;
     return true;
@@ -47,6 +51,66 @@ static void start(void)
     apply(1);
     drive_tick(&a,1,sample);
     assert(a.permitted && motor1>0 && motor2==-motor1);
+}
+static void restart_after_power_off(void)
+{
+    sample.steer_deg=0;
+    trajectory.steer_rate_mdeg_s=trajectory.steer_accel_mdeg_s2=0;
+    start();
+    unsigned before=current_count;
+    request.flags=0;
+    drive_rx(&a,2,V2_PERMISSION+1,&request,32);
+    assert(current_count==before+1 && !motor1 && !motor2);
+    // Last feedback still cached by the receiver for 20 ms.
+    for (unsigned t=2;t<20;t++) drive_tick(&a,t,sample);
+    assert(current_count==before+1 && !a.permitted);
+    sample.motors_ok=false;
+    sample.bus[1].tec=128;
+    sample.bus[1].passive=true;
+    a.errors=1<<11;
+    for (unsigned t=20;t<100;t++) drive_tick(&a,t,sample);
+    assert(!a.errors && a.c620_recoveries==1 && drive_update_idle(&a));
+    drive_rx(&a,100,V2_PREPARE+1,&request,32);
+    assert(!a.prepared); // stale epoch
+    request.epoch=trajectory.epoch=commit.epoch=2;
+    drive_rx(&a,101,V2_PREPARE+1,&request,32);
+    for (unsigned t=101;t<1800;t++) drive_tick(&a,t,sample);
+    assert(a.prepared && !a.permitted && !a.errors);
+    sample.motors_ok=true;
+    for (unsigned t=1800;t<=1840;t++) {
+        a.motor[0].good_ms=a.motor[1].good_ms=t;
+        drive_tick(&a,t,sample);
+        assert(!a.permitted && !motor1 && !motor2 && !(state_flags&V2_MOTORS));
+    }
+    assert(current_count==before+42);
+    trajectory.sequence=commit.sequence=1;
+    trajectory.wheel_accel_rpm_milli_s=0;
+    apply(1841);
+    request.flags=1;
+    drive_rx(&a,1841,V2_PERMISSION+1,&request,32);
+    assert(!a.permitted);
+    sample.bus[1].tec=0;
+    sample.bus[1].passive=false;
+    drive_tick(&a,1845,sample);
+    assert(!a.permitted && (state_flags&V2_MOTORS)==V2_MOTORS);
+    drive_rx(&a,1845,V2_PERMISSION+1,&request,32);
+    drive_tick(&a,1845,sample);
+    assert(a.permitted && !a.errors);
+    sample.bus[1].tec=96;
+    for (unsigned t=1846;t<=1866;t++) drive_tick(&a,t,sample);
+    assert(!a.permitted && a.errors==(1<<11) && !motor1 && !motor2);
+    sample.motors_ok=false;
+    sample.bus[1].off=true;
+    drive_tick(&a,1867,sample);
+    assert(a.errors==(1<<11) && !a.c620_recovering);
+    sample.bus[1].off=false;
+    sample.bus[1].tec=0;
+    sample.bus[0].tec=96;
+    for (unsigned t=1868;t<=1888;t++) drive_tick(&a,t,sample);
+    assert(a.errors==(1<<11) && !a.permitted);
+    sample.bus[0].tec=0;
+    drive_tick(&a,1889,sample);
+    assert(!a.errors && !a.permitted && !a.prepared);
 }
 int main(void)
 {
@@ -160,4 +224,5 @@ int main(void)
     sample.steer_deg=121;
     drive_tick(&a,8,sample);
     assert(!a.permitted && !motor1 && !motor2 && a.errors==1);
+    restart_after_power_off();
 }
