@@ -4,7 +4,9 @@
 
 中央r5以降と測位r3では監視APIのCentral診断に `odom_tx_alst`、`odom_tx_errors`、`odom_tx_retries`、`odom_tx_drops`、`can1_rx_loss_events` が加わる。[送受信診断](../communication/CENTRAL_HOST_BOUNDARY_V3.md)は測位4種と中央の受信FIFOを対象とする。全系統の `CAN drops` がSKIPのときに代用しない。
 
-中央r7は `drive link` で `can3_rx_loss_events`、各輪の `driveN_mismatch` と診断の鮮度を確認する。U2が照合から外れた場合、`drive2_hello_age_us`（1秒まで）と `drive2_state_age_us`（30 msまで）を分けて読む。`driveN_sequence_gaps` は各輪の状態連番の抜けであり、発生箇所の特定には別の情報が必要。
+中央r7以降は `drive link` で `can3_rx_loss_events`、各輪の `driveN_mismatch` と診断の鮮度を確認する。U2が照合から外れた場合、`drive2_hello_age_us`（1秒未満）と `drive2_state_age_us`（30 ms未満）を分けて読む。`driveN_sequence_gaps` は各輪の状態連番の抜けであり、発生箇所の特定には別の情報が必要。
+
+実機で下位局の版照合を受信した場合、駆動・測位の診断自体が欠けてもFAILになる。診断の経過には監視APIの標本経過を加え、駆動は250 ms未満、測位は1秒未満を要求する。測位の最終破棄や中央CAN1の受信消失は1件でもFAIL。未配備の中央r8では `odom_tx_fault_reason` でも停止する。新しい測位起動番号では前回の送信累計を流用せず、新規の報告を待つ。
 
 ```bash
 python3 -m tools.dsd status
