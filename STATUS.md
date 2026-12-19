@@ -6,7 +6,7 @@
 
 | 分野 | 現状と次の作業 |
 |---|---|
-| V3 駆動ログ | 12/20 [ID1無励磁評価](docs/testing/V3_DRIVE_COMPRESSION.md)。一階差分171 µs、RPM予測189 µs、各362件一致。DEV4復帰。次は実1 kHzローター値と受信位相を含めて分割率を評価。 |
+| V3 駆動ログ | 12/20 [ID1無励磁比較](docs/testing/V3_DRIVE_COMPRESSION.md)。一階差分16 MHz 171.13→128 MHz 39.79 µs。DEV4・16 MHz boot 210に復帰。実走負荷併用は未検証。 |
 | V3 USB帯域 | 12/20 [中央クロック比較](docs/testing/V3_LOG_COMPRESSION.md)。混合投入30.65→4.00%、最大周期5.949→5.111 ms。DEV7 boot 32復帰、OFF。実走負荷とクロック異常時は未検証。 |
 | V3 無励磁点検 | 12/20、開発PCで[通常点検](docs/software/OB_DEMO_HANDOFF.md)のDualSense依存を解除。mini PC未反映。12/19、実機は中央r7 boot 16・測位r3 boot 132。18 PASS・1 FAIL・3 SKIP。測位送信破棄累計106件で停止。動力24 V再切断、運転世代0、mini PCはOS停止要求受理・SSH切断。開発PCの[中央r8・測位r4](docs/software/V3_CAN_UPDATE.md#r8-offline)は未配備。[実測](firmware/PROGRESS.md)・[判定](docs/software/DSD_READINESS.md) |
 | 実機ログ要約 | [runlog](docs/software/RUN_LOG_FORMAT.md) で旧JSONLをオフライン集計。indexは破損試験を明記して後続を集計。12/18の照合済み。V3はMCAP実録待ち。 |

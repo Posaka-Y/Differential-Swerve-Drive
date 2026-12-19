@@ -1,5 +1,9 @@
 # Firmware progress
 
+## 2026-12-20　駆動ID1の128 MHz無励磁比較
+
+[drive128-8a2ecef1](../docs/testing/V3_DRIVE_COMPRESSION.md)。中央DEV7 boot 32。ID1 DEV4 boot 208→評価8a2ecef1 boot 209（CRC d61ed450、DATA再試行51）→DEV4 891ecca7 boot 210（CRC 88c6f20e、INFO再試行1、DATA再試行13）。各ローダー・再起動後タグ照合。16 MHzとの回収データ一致、一階差分平均39.79 µs、RPM予測44.40 µs。中央出力OFF、USB解放。実際の走行負荷との併用は未評価。
+
 ## 2026-12-20　中央の一時128 MHz比較
 
 [無励磁再生](../docs/testing/V3_LOG_COMPRESSION.md)。DEV7 boot 29→b417efd2 boot 30（16 MHz）→31（128 MHz）→DEV7 boot 32。各書込み512 KiB照合、元アプリと校正領域一致、OFF、USB解放。各条件23,000件一致。混合投入最大769→104 µs。運用版は16 MHzのまま。次は実負荷・クロック異常時の検証。

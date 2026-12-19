@@ -84,3 +84,17 @@ gcc -O2 -Wall -Werror -fsanitize=address,undefined -no-pie -I"$P/firmware/canoni
 ```
 
 評価版静的RAM 72,648 Bは2方式の後送用配列64,436 B込み。入力SHA-256 0d5a5d7075f21cf36ea5931486aa1df7181ad6e914119e92499040cb01bceebd。評価版BIN 48,824 B、SHA-256 12b7717a60a5d4e0906caa3dcc37656c70714a7bd54b3966b208b247eb310d3b。[書込みと復帰](../../firmware/PROGRESS.md)。
+
+## 12/20 駆動ID1の128 MHz比較
+
+試験 drive128-8a2ecef1。前節と同じ入力、ID1、計測区間。中央はDEV7 boot 32。24 V隔離中、駆動の通常走行入力・非ゼロ電流を拒否したまま、試験要求後にのみHSI16からPLL（M2 N32 R2）で128 MHzへ変更。Flash 4 WS、Range 1、移行中はFDCANをINITにし、APB1・2とSysTickを16 MHzに維持。50 ms経過後に計測開始。進捗ごとにCFGRとDWTサイクル差・µs差の比を確認。実際の基準はHSIで外部基準に対する絶対精度は未評価。[ST RM0440](https://www.st.com/resource/en/reference_manual/rm0440-stm32g4-series-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=278)
+
+[隔離ビルド](../../tools/log_competition/drive/board/clock128.py)は前節の16 MHz評価ディレクトリを引数に実行。元の評価BINを再ビルド照合して別ディレクトリを生成。ID1・中央boot 32・次回epoch 1限定、試験用タイムアウト110秒。運用版には適用しない。評価BIN 49,336 B、SHA-256 6151f54a164e9a89d39f7757e74c49951de0c8b9441bfa0b6d4fa6b417005c88。
+
+| 128 MHz | 符号化枠 平均 / 最大 µs | tick測定区間 平均 / 最大 µs | 開始間隔 µs |
+|---|---:|---:|---:|
+| 空計測 | 0.68 / 1 | 53.27 / 91 | 998〜1,002 |
+| 一階差分 | 39.79 / 41 | 62.54 / 96 | 998〜1,002 |
+| RPM予測 | 44.40 / 46 | 63.45 / 101 | 998〜1,002 |
+
+全54,300周期で計測中のms境界超過・周期飛び0。各3,620回、周回相違0、回収した各362件の復号一致。統計先頭144 Bを除いた2方式の回収データが16 MHzとバイト一致。中央ログ破棄0→0、再試行0→0、USB失敗累計22,941→22,941。空計測を引くと200 Hz換算の符号化時間割合は一階差分0.78%、RPM予測0.87%。入力は実測電流と補間ローター、無励磁のためC620実受信・走行中の演算負荷・CAN連続送信・発熱は未検証。ID1はDEV4へ復帰。
