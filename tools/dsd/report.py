@@ -83,6 +83,13 @@ def evaluate(snapshot, source, port=None, expected=None):
             matched &= good
             rows[i+1].update(boot=boot if good else None, fw=tag if good else None)
         check("node IDs", matched, f"drive 1..3 + odometry, matched mask={mask:#x}, age={age} ms")
+        if "drive_link_age_ms" in fields:
+            losses = number("can3_rx_loss_events")
+            link_age = number("drive_link_age_ms")
+            reasons = [number(f"drive{i}_mismatch") for i in (1, 2, 3)]
+            check("drive link", link_age is not None and 0 <= link_age + diag["age_ms"] < 250
+                  and losses == 0 and reasons == [0, 0, 0],
+                  f"central RX loss events={losses}, mismatch={reasons}")
         check("upper ID", dm_ok if dm_seen else None,
               "J301 tag, UID, idle and limit readback" if dm_seen else "verify upper separately on DM-USB2FDCAN")
     check("central FW", build == expected if build and expected else None,

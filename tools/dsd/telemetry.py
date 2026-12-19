@@ -16,6 +16,7 @@ class Telemetry:
         self.peers = None
         self.first_odom_fault = None
         self.odom_link = None
+        self.drive_link = None
         self.residual = None
 
     def synchronize(self, sync, tx, central_rx, central_tx, rx):
@@ -40,9 +41,20 @@ class Telemetry:
             self.first_odom_fault = (us, *v)
         elif kind == link.ODOM_LINK_DIAG:
             self.odom_link = (us, *v)
+        elif kind == link.DRIVE_LINK_DIAG:
+            self.drive_link = (us, *v)
 
     def fields(self, us, sync):
         fields = dict(transport=self.transport)
+        if self.drive_link and 0 <= us - self.drive_link[0] < 250_000:
+            at, losses, *items = self.drive_link
+            fields.update(drive_link_age_ms=(us-at)//1000, can3_rx_loss_events=losses)
+            for i in range(3):
+                name = f"drive{i+1}"
+                fields[name+"_sequence_gaps"] = items[i]
+                fields[name+"_hello_age_us"] = items[3+i]
+                fields[name+"_state_age_us"] = items[6+i]
+                fields[name+"_mismatch"] = items[9+i]
         if self.odom_link and 0 <= us - self.odom_link[0] < 1_000_000:
             at, arbitration, errors, retries, drops, rx_losses = self.odom_link
             fields.update(odom_link_age_ms=(us-at)//1000, odom_tx_alst=arbitration,

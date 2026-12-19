@@ -20,6 +20,25 @@ SIL = Path(__file__).resolve().parents[2] / "central_firmware/build/host/sil/sil
 
 
 class Logic(unittest.TestCase):
+    def test_drive_hello_and_state_are_identified_independently(self):
+        t = Telemetry("serial")
+        fmt = link.LAYOUT[link.DRIVE_LINK_DIAG]
+        self.assertEqual(fmt.size, 51)
+        self.fields.update(peer_mask=15, peer_age_ms=5)
+        for i in range(1, 4):
+            self.fields[f"drive{i}_tag"] = "3742ebea"
+            self.fields[f"drive{i}_boot"] = i
+        self.fields.update(odom_tag="2106c41a", odom_boot=4)
+        for reason, loss in [(0, 0), (2, 0), (16, 0), (0, 1)]:
+            msg = fmt.pack(1000, loss, 0, 3, 0, 1, 1000100, 3, 5, 30001, 7, 0, reason, 0)
+            t.observe(link.DRIVE_LINK_DIAG, *fmt.unpack(msg))
+            self.fields.update(t.fields(6000, None))
+            self.assertEqual(self.fields["drive2_sequence_gaps"], 3)
+            self.assertEqual(self.fields["drive2_hello_age_us"], 1000100)
+            self.assertEqual(self.fields["drive2_state_age_us"], 30001)
+            self.assertEqual("drive link" in self.failures(), bool(reason or loss))
+        self.assertNotIn("drive_link_age_ms", t.fields(251000, None))
+
     def test_ob_check_fails_immediately_and_waits_for_success(self):
         from tools.ob_demo import inspection_result
         report = {"checks": [{"check": "state", "result": "FAIL"}]}

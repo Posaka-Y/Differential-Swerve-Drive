@@ -11,7 +11,7 @@ from pathlib import Path
 
 from tools.dsd.report import evaluate, render
 from tools.dsd.source import acquire
-from tools.firmware_v3.images import CENTRAL, CENTRAL_R6, DRIVE, ODOM, read_image
+from tools.firmware_v3.images import CENTRAL, CENTRAL_R7, DRIVE, ODOM, read_image
 from tools.link import dsd_link as link
 from tools.linux.v3_preflight import find_dualsense
 from tools.upper_dm.transport import paths
@@ -127,7 +127,7 @@ def operate(args):
 
     manual = args.mode == "manual"
     rotation = args.mode in PROFILES
-    if rotation and CENTRAL != CENTRAL_R6:
+    if rotation and CENTRAL != CENTRAL_R7:
         raise RuntimeError("旋回試験版は実機の照合対象になっていません")
     sdk, record = paths(args.robot_root)
     target = read_image(CENTRAL).tag

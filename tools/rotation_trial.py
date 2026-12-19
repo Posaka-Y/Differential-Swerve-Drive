@@ -90,7 +90,9 @@ def readings(snap):
     data = next((d["values"] for d in snap["diagnostics"]["status"] if d["name"] == "Central"), {})
     if (snap["diagnostics"]["age_ms"] >= 250 or int(data.get("peer_mask", 0)) != 15
             or any(int(data.get(k, -1)) != 0 for k in
-                   ("drops", "degraded_flags", "bus_off", "can1_rx_loss_events", "odom_tx_drops"))
+                   ("drops", "degraded_flags", "bus_off", "can1_rx_loss_events", "odom_tx_drops",
+                    "can3_rx_loss_events", "drive1_mismatch", "drive2_mismatch", "drive3_mismatch"))
+            or int(data.get("drive_link_age_ms", 250)) + snap["diagnostics"]["age_ms"] >= 250
             or not 0 <= float(data.get("sync_us", -1)) <= 1000
             or int(data.get("sync_age_ms", 2000)) >= 2000
             or int(data.get("odom_link_age_ms", 1000)) >= 1000

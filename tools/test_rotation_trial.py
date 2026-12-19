@@ -76,6 +76,8 @@ class RotationTest(unittest.TestCase):
 
     def test_bad_or_missing_bus_diagnostics_stop(self):
         fields = dict(drops=0, degraded_flags=0, peer_mask=15, bus_off=0,
+                      drive_link_age_ms=5, can3_rx_loss_events=0, drive1_mismatch=0,
+                      drive2_mismatch=0, drive3_mismatch=0,
                       can1_rx_loss_events=0, odom_tx_drops=0, quality=13, sync_us=80,
                       sync_age_ms=500, odom_link_age_ms=50, min_us=9200, max_us=10500,
                       drive1_boot=2, drive2_boot=3, drive3_boot=4, odom_boot=5)
@@ -83,7 +85,8 @@ class RotationTest(unittest.TestCase):
                     diagnostics=dict(fresh=True, age_ms=9, status=[dict(name="Central", values=fields)]),
                     wheels=[dict(fault_code=0, unit_state=36, steer_rad=.1, wheel_rad_s=0)]*3)
         self.assertEqual(readings(snap)[1], (2, 3, 4, 5))
-        for key, value in (("can1_rx_loss_events", 1), ("odom_tx_drops", 1), ("degraded_flags", 32768),
+        for key, value in (("can1_rx_loss_events", 1), ("can3_rx_loss_events", 1), ("drive2_mismatch", 2),
+                           ("odom_tx_drops", 1), ("degraded_flags", 32768),
                            ("max_us", 20001), ("sync_us", 1001), ("peer_mask", 7)):
             old, fields[key] = fields[key], value
             with self.subTest(key=key), self.assertRaises(RuntimeError):
@@ -125,6 +128,8 @@ class WireTest(unittest.TestCase):
         self.sync = SimpleNamespace(central_us=lambda ns: ns//1000)
         self.clock = SimpleNamespace(monotonic=lambda: self.us*1e-6, monotonic_ns=lambda: self.us*1000)
         self.fields = dict(peer_mask=15, drops=0, quality=13, bus_off=0, can1_rx_loss_events=0,
+                           drive_link_age_ms=10, can3_rx_loss_events=0, drive1_mismatch=0,
+                           drive2_mismatch=0, drive3_mismatch=0,
                            odom_tx_drops=0, sync_us=20, sync_age_ms=1, odom_link_age_ms=50,
                            min_us=9800, max_us=10200, drive1_boot=101, drive2_boot=102,
                            drive3_boot=103, odom_boot=104)
