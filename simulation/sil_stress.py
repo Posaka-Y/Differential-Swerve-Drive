@@ -31,7 +31,23 @@ def experiment(query, route, method, seed):
         rows.append((max(point), point, kp, scores))
         return scores
 
-    if method in ("adaptive", "initial"):
+    if method == "faces":
+        run(np.zeros(5))
+        for axis in [np.ones(5), *(1-np.eye(5))]:
+            run(axis)
+            lo, hi = 0., 1.
+            for _ in range(5):
+                mid = (lo+hi)/2
+                if hits(run(mid*axis))[0]:
+                    hi = mid
+                else:
+                    lo = mid
+        while len(rows) < BUDGET:
+            best = min((d for d, _, _, a in rows if hits(a)[0]), default=1.)
+            x = np.ones(5)
+            x[rng.integers(5)] = rng.random()
+            run(x*best*rng.uniform(.85, 1.))
+    elif method in ("adaptive", "initial"):
         # Include all corners of interest and independent axes, then random rays.
         for x in [np.ones(5), *np.eye(5), *rng.random((18, 5))]:
             run(x)
@@ -79,6 +95,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sil", type=Path)
     parser.add_argument("--falsify", action="store_true")
+    parser.add_argument("--revision", action="store_true")
     args = parser.parse_args()
     with subprocess.Popen([args.sil, "--stress"], stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, text=True) as proc:
@@ -94,8 +111,9 @@ def main():
                 if args.falsify:
                     print(json.dumps([route, "grid", None, experiment(query, route, "grid", 0)]))
                     continue
-                for seed in ([0] if route == 1 else []) + list(range(11, 17)):
-                    for method in ("fixed", "random_gain", "tpe", "initial", "adaptive"):
+                seeds = range(21, 27) if args.revision else ([0] if route == 1 else []) + list(range(11, 17))
+                for seed in seeds:
+                    for method in ("fixed", "random_gain", "tpe", "initial", "faces" if args.revision else "adaptive"):
                         rows = experiment(query, route, method, seed)
                         print(json.dumps([route, method, seed, rows]), flush=True)
         finally:
