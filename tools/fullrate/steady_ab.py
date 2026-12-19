@@ -13,7 +13,7 @@ RUN = "cross-cycle-20261220-061605-c79d4f9d"
 HORIZONS = (1, 5, 20, 100)
 
 
-def commands(folder):
+def commands(folder, expected_count=7060):
     decoder = Decoder()
     refs = {}
     for _, data in reads(next((folder / "bag").glob("*.mcap"))):
@@ -29,17 +29,22 @@ def commands(folder):
                     refs[seq] = [
                         struct.unpack_from("<5i", d, b + i * h) for i in range(3)
                     ]
-    if decoder.drops or sorted(refs) != list(range(1, 7061)):
+    if (
+        not refs
+        or decoder.drops
+        or sorted(refs) != list(range(1, len(refs) + 1))
+        or (expected_count is not None and len(refs) != expected_count)
+    ):
         raise ValueError("incomplete command stream")
     return refs
 
 
-def plateaus(a, refs, i):
+def plateaus(a, refs, i, rpm=30, min_samples=2000):
     # Only first samples carry exact sequence information. Find both end anchors.
     heads = a[a[:, 2] == 0]
     target = np.array([refs[n][i] for n in heads[:, 1]])
     for sign in (-1, 1) if i == 0 else (1, -1):
-        idx = np.flatnonzero((target[:, 3] == sign * 30000) & (target[:, 4] == 0))
+        idx = np.flatnonzero((target[:, 3] == sign * rpm * 1000) & (target[:, 4] == 0))
         if len(idx) < 2 or not np.all(np.diff(idx) == 1):
             raise ValueError("ambiguous cruise")
         start, end = heads[idx[[0, -1]], 1]
@@ -49,7 +54,7 @@ def plateaus(a, refs, i):
             raise ValueError("reference changed")
         lo, hi = heads[idx[0], 0] + 500, heads[idx[-1], 0] - 500
         x = a[(a[:, 0] >= lo) & (a[:, 0] <= hi)]
-        if len(x) < 2000 or not np.all(np.diff(x[:, 0]) == 1):
+        if len(x) < min_samples or not np.all(np.diff(x[:, 0]) == 1):
             raise ValueError("short or discontinuous")
         x = x[np.all(x[:, 4:7] == 1, axis=1)]
 
