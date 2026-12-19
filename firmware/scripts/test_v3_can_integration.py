@@ -157,7 +157,15 @@ def run(unit):
     try:
         if unit == 4:
             prior = images.read_image(images.ODOM_50HZ)
-            steps = ((previous, prior), (prior, candidate), (candidate, prior), (prior, previous))
+            installed = images.read_image(images.ODOM_100HZ_R1)
+            steps = (
+                (previous, prior),
+                (prior, installed),
+                (installed, candidate),
+                (candidate, installed),
+                (installed, prior),
+                (prior, previous),
+            )
         else:
             steps = ((previous, candidate), (candidate, previous))
         for i, (source, target) in enumerate(steps):

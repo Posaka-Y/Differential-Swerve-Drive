@@ -45,7 +45,7 @@ def main():
             "schema_version": 1,
             "release_id": name,
             "role": role,
-            "firmware_version": "3.0.0-ob.can.3" if central else "3.0.0-ob.can.2",
+            "firmware_version": "3.0.0-ob.can.4" if central else "3.0.0-ob.can.3",
             "hardware_profile": {
                 "central": "central-v2-stm32g474re",
                 "drive": "drive-custom-g474re-dual-bank-can-maintenance-v1",
