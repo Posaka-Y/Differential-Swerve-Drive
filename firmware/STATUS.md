@@ -2,6 +2,8 @@
 
 **試験・判定変更前に必読**　[試験を進めるための判断方針](../docs/testing/TEST_POLICY.md)。
 
+12/20 07:51 [最新配備](../docs/testing/V3_REPEAT_C.md)。駆動3台DEV7 A 88922300、中央DEV9、測位DEV2。出力OFF。C bbd6fe80未配備。以下のDEV6・C旧版は更新前。
+
 12/20 [単発RPM対応候補88922300](../output/sim-review/rpm-spikes-20261220/README.md)は隔離ビルドのみ。実機はDEV6で始点静止中止。Cの反転補正とは別版。
 
 12/20 [反転積分C](../docs/testing/V3_REPEAT_C.md)は隔離ビルドedf788ff、未配備。専用3往復ホストはmini PCで模擬試験済み。実機の駆動3局はDEV6のまま。

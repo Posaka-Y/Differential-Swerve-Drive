@@ -12,15 +12,33 @@ from tools.fullrate.build_reversal import BASE, BIN, change, digest
 HERE = Path(__file__).resolve().parent
 
 
-def build(root, candidate, out):
+def build(root, candidate, out, guard_a=None):
     if out.exists():
         raise FileExistsError(out)
     info = json.loads((candidate / "candidate.json").read_text())
     binary = candidate / "firmware/build/canonical-can" / BIN
     tag = int(info["tag"], 16)
+    baseline = 0xD7B726BD
+    if bool(info.get("rpm_guard")) != (guard_a is not None):
+        raise ValueError("A and C must use the same RPM guard")
+    if guard_a is not None:
+        a = json.loads((guard_a / "guard.json").read_text())
+        ab = guard_a / "firmware/build/canonical-can" / BIN
+        baseline = int(a["tag"], 16)
+        if (
+            a["base"] != "d7b726bd"
+            or baseline != 0x88922300
+            or digest(ab) != a["sha256"]
+            or a["sha256"]
+            != "f5d90939b7090c05cf6634f54f95a6313404252d5d602eb20f287a916591a17c"
+            or int(ab.with_suffix(".build_id").read_text()[:8], 16) != baseline
+            or digest(guard_a / "firmware/include/control/c620_rpm_guard.h")
+            != digest(candidate / "firmware/include/control/c620_rpm_guard.h")
+        ):
+            raise ValueError("guarded baseline mismatch")
     if (
         not tag
-        or tag == 0xD7B726BD
+        or tag in (baseline, 0xD7B726BD)
         or digest(binary) != info["candidate_sha256"]
         or digest(BASE / "artifacts" / BIN) != info["base_sha256"]
         or int(binary.with_suffix(".build_id").read_text()[:8], 16) != tag
@@ -30,7 +48,7 @@ def build(root, candidate, out):
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         temp = Path(tmp)
         rpm_trials.build(root, temp / "single")
-        for variant, expected in [("A", 0xD7B726BD), ("C", tag)]:
+        for variant, expected in [("A", baseline), ("C", tag)]:
             dest = temp / "trials" / variant
             shutil.copytree(temp / "single/rpm30", dest)
             pkg = dest / "dsd_ros2"
@@ -126,6 +144,7 @@ VARIANT = "{variant}"''',
                 variant=variant,
                 expected_drive=f"{expected:08x}",
                 rounds=3,
+                rpm_guard=bool(info.get("rpm_guard")),
                 sha256={p.name: digest(p) for p in sorted(pkg.glob("*.py"))},
             )
             plan.write_text(json.dumps(meta, indent=2) + "\n")
@@ -136,5 +155,6 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     for name in ("root", "candidate", "out"):
         ap.add_argument(name, type=Path)
+    ap.add_argument("--guard-a", type=Path)
     args = ap.parse_args()
-    build(args.root, args.candidate, args.out)
+    build(args.root, args.candidate, args.out, args.guard_a)

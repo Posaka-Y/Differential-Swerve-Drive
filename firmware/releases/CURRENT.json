@@ -2,10 +2,10 @@
   "schema_version": 1,
   "roles": {
     "drive": {
-      "release_id": "drive-v3-dev6-fullrate-20261220",
-      "manifest": "drive-v3-dev6-fullrate-20261220/manifest.json",
-      "build_id": "d7b726bdd91c27661dd841aa1632ee3f4e1c293b51e9b9876cfc855122305ac8",
-      "state": "installed, motion aborted at home rest; investigate ID2 before another run",
+      "release_id": "drive-v3-dev7-guard-a-20261220",
+      "manifest": "drive-v3-dev7-guard-a-20261220/manifest.json",
+      "build_id": "88922300dd5bc5066a764283021c48d62bd0ceb22d4cf49a8f6f835632182f9a",
+      "state": "installed, motor power off, no motion test",
       "units": [
         1,
         2,
@@ -16,7 +16,7 @@
       "release_id": "central-v3-dev9-fullrate-20261220",
       "manifest": "central-v3-dev9-fullrate-20261220/manifest.json",
       "build_id": "4fcba7345fe45d2d44fda3e92d116924f9eab60948eda02c814d0b6d39666446",
-      "state": "installed, motion aborted at home rest; investigate ID2 before another run"
+      "state": "DEV9 unchanged; boot 34, motor_en=0 after drive guard A installation"
     },
     "odometry": {
       "release_id": "odometry-v3-dev2-20261220",
@@ -31,6 +31,6 @@
       "state": "deployed 2026-12-19 over central V2 WAV1; power-off on/off and reconnect checked with central V3"
     }
   },
-  "updated_utc": "2026-12-19T21:19:32.132338+00:00",
+  "updated_utc": "2026-12-19T22:52:32.431988+00:00",
   "scope": "Release index for this branch. For current field versions see the integration branch firmware/STATUS.md and individual deployment records. No automatic flash."
 }

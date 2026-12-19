@@ -10,25 +10,8 @@ from pathlib import Path
 from tools.fullrate.build_reversal import BASE, BIN, FW, change, digest
 
 
-def build(source):
-    work = Path(tempfile.mkdtemp(prefix="rpm-guard-", dir=FW / "build"))
-    for part in ("firmware", "central_firmware"):
-        shutil.copytree(
-            source / part, work / part, ignore=shutil.ignore_patterns("build")
-        )
-    fw = work / "firmware"
+def apply_guard(fw, *, with_release):
     app = fw / "canonical"
-    output = fw / "build/canonical-can"
-
-    def compile_arm():
-        subprocess.run(["bash", app / "build_all_arm.sh", "--can-apps"], check=True)
-
-    compile_arm()
-    base = json.loads((BASE / "manifest.json").read_text())
-    if digest(output / BIN) != base["artifacts"]["artifacts/" + BIN]["sha256"]:
-        raise ValueError("expected unmodified DEV6")
-    odom = output / "odom_v3_can_f405.bin"
-    previous = digest(odom)
     shutil.copyfile(
         FW / "include/control/c620_rpm_guard.h", fw / "include/control/c620_rpm_guard.h"
     )
@@ -42,14 +25,20 @@ static int16_t received_rpm[2];
 static bool rpm_event;
 static v3_drive_trace_t trace;""",
     )
-    change(
-        main,
-        "    trace.bus=((burst.missed",
-        "    trace.bus=(rpm_event ? 128u : 0u) | ((burst.missed",
-    )
-    change(
-        main, " ++trace.missed;\n}", " ++trace.missed;\n    else rpm_event=false;\n}"
-    )
+    if with_release:
+        # C keeps bit 7 for release. A records the guard event in this bit.
+        change(main, "static bool rpm_event;\n", "")
+    else:
+        change(
+            main,
+            "    trace.bus=((burst.missed",
+            "    trace.bus=(rpm_event ? 128u : 0u) | ((burst.missed",
+        )
+        change(
+            main,
+            " ++trace.missed;\n}",
+            " ++trace.missed;\n    else rpm_event=false;\n}",
+        )
     change(
         main,
         "values,m.rpm1,m.rpm2,angles,fresh,sent",
@@ -82,6 +71,36 @@ static v3_drive_trace_t trace;""",
             rpm_guard[1]=(c620_rpm_guard_t){0};
         }""",
     )
+
+    if with_release:
+        # An untrusted sample cannot qualify a reversal or continue an old one.
+        change(
+            main,
+            "} else rpm_event=true;",
+            "} else reversal_clear(&app.controller.reversal);",
+        )
+
+
+def build(source):
+    work = Path(tempfile.mkdtemp(prefix="rpm-guard-", dir=FW / "build"))
+    for part in ("firmware", "central_firmware"):
+        shutil.copytree(
+            source / part, work / part, ignore=shutil.ignore_patterns("build")
+        )
+    fw = work / "firmware"
+    app = fw / "canonical"
+    output = fw / "build/canonical-can"
+
+    def compile_arm():
+        subprocess.run(["bash", app / "build_all_arm.sh", "--can-apps"], check=True)
+
+    compile_arm()
+    base = json.loads((BASE / "manifest.json").read_text())
+    if digest(output / BIN) != base["artifacts"]["artifacts/" + BIN]["sha256"]:
+        raise ValueError("expected unmodified DEV6")
+    odom = output / "odom_v3_can_f405.bin"
+    previous = digest(odom)
+    apply_guard(fw, with_release=False)
     sources = [
         app / "drive_v3_app.c",
         fw / "src/control/unit_controller.c",
@@ -129,6 +148,7 @@ static v3_drive_trace_t trace;""",
     }
     (work / "guard.json").write_text(json.dumps(info, indent=2) + "\n")
     print(work, info)
+    return work
 
 
 if __name__ == "__main__":

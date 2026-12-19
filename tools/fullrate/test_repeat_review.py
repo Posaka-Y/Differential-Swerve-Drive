@@ -26,6 +26,9 @@ class RepeatReview(unittest.TestCase):
             all(x["pre_i_raw"] == -200 and x["opposed_raw_s"] == 20 for x in legs)
         )
         self.assertEqual([x["round"] for x in legs], [1, 1, 2, 2, 3, 3])
+        guarded = motor_starts(a, refs, 0, diag, guard_marker=True)
+        self.assertEqual([x["guard_observed"] for x in guarded], [False] + [True] * 5)
+        self.assertFalse(any(x["release_observed"] for x in guarded))
         with self.assertRaises(ValueError):
             motor_starts(a[:5000], refs, 0, diag)
         refs[70] = [(0, 0, 0, -30000, 0)]

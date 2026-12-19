@@ -25,7 +25,7 @@ def change(path, old, new):
     path.write_text(text.replace(old, new))
 
 
-def prepare(src):
+def prepare(src, *, rpm_guard=False):
     # This is a dedicated experimental build, never selected by the production recipe.
     dest = FW / "build"
     dest.mkdir(exist_ok=True)
@@ -111,6 +111,10 @@ def prepare(src):
         if (!app.permitted) released_since_trace=false;
         else if (app.controller.reversal.delta_raw!=0) released_since_trace=true;""",
     )
+    if rpm_guard:
+        from tools.fullrate.build_rpm_guard import apply_guard
+
+        apply_guard(work / "firmware", with_release=True)
     sources = [
         app / "drive_v3_app.c",
         work / "firmware/src/control/unit_controller.c",
@@ -119,10 +123,13 @@ def prepare(src):
         work / "firmware/src/protocol/sensor_codec.c",
         work / "firmware/src/protocol/drive_v2.c",
     ]
-    for test in (
+    tests = [
         app / "drive_v3_app_test.c",
         Path(__file__).with_name("reversal_check.c"),
-    ):
+    ]
+    if rpm_guard:
+        tests.append(Path(__file__).with_name("rpm_guard_test.c"))
+    for test in tests:
         binary = work / test.stem
         subprocess.run(
             [
@@ -152,6 +159,7 @@ def prepare(src):
     if digest(odom) != base_odom:
         raise ValueError("unexpected change to odometry firmware")
     info = {
+        "rpm_guard": rpm_guard,
         "purpose": "offline C trial candidate, not deployed",
         "base_sha256": stock,
         "candidate_sha256": digest(output / BIN),
@@ -167,4 +175,6 @@ def prepare(src):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("verified_fullrate_tree", type=Path)
-    prepare(parser.parse_args().verified_fullrate_tree)
+    parser.add_argument("--rpm-guard", action="store_true")
+    args = parser.parse_args()
+    prepare(args.verified_fullrate_tree, rpm_guard=args.rpm_guard)

@@ -13,7 +13,7 @@ from tools.fullrate.repeat_plan import COUNT
 from tools.fullrate.steady_ab import Decoder, commands, reads, records
 
 
-def motor_starts(a, refs, i, diagnostics):
+def motor_starts(a, refs, i, diagnostics, *, guard_marker=False):
     h = a[a[:, 2] == 0]
     goal = np.array([refs[n][i][3] for n in h[:, 1]]) * 0.001
     if not len(goal) or np.max(abs(goal)) > 30.01 or not np.all(np.diff(a[:, 0]) == 1):
@@ -44,7 +44,8 @@ def motor_starts(a, refs, i, diagnostics):
                 "drive_ms": at,
                 "pre_i_raw": float(sign * np.mean(before)),
                 "opposed_raw_s": float(np.maximum(0, -demand).sum() / 1000),
-                "release_observed": any(v[2] for v in after),
+                "release_observed": False if guard_marker else any(v[2] for v in after),
+                "guard_observed": any(v[2] for v in after) if guard_marker else None,
             }
         )
     return result
@@ -90,7 +91,11 @@ def review(folder):
         )
         if len(raw) != u["records"] or raw[0, 0] != u["first_ms"]:
             raise ValueError("mismatched CSV")
-        motors.append(motor_starts(raw, refs, i, diag[i]))
+        motors.append(
+            motor_starts(
+                raw, refs, i, diag[i], guard_marker=meta["drive_tag"] == 0x88922300
+            )
+        )
     with next((folder / "bag").glob("*.mcap")).open("rb") as f:
         rows = [
             json.loads(m.data[8:].rstrip(b"\0"))
