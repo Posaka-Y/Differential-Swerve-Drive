@@ -9,11 +9,15 @@ from pathlib import Path
 from tools.constants.robot_constants import CONSTANTS_HASH
 
 RELEASES = Path(__file__).resolve().parents[2] / "firmware/releases"
-CENTRAL = "central-v3-can-relay-20261219-r4"
+CENTRAL_R4 = "central-v3-can-relay-20261219-r4"
+CENTRAL_R5 = "central-v3-can-relay-20261219-r5"
 DRIVE = "drive-v3-can-20261219"
-ODOM = "odom-v3-can-100hz-20261219-r2"
+ODOM_100HZ_R3 = "odom-v3-can-100hz-20261219-r3"
+ODOM_100HZ_R2 = "odom-v3-can-100hz-20261219-r2"
 ODOM_100HZ_R1 = "odom-v3-can-100hz-20261219"
 ODOM_50HZ = "odom-v3-can-20261219"
+# Physical checks stay pinned to the deployed pair until a separate field update.
+CENTRAL, ODOM = CENTRAL_R4, ODOM_100HZ_R2
 LEGACY_DRIVE = "drive-can-maintenance-dev16"
 LEGACY_ODOM = "odom-can-dev14"
 # Only the application bytes may enter UPD1. Loader files are evidence for enrollment.
@@ -88,9 +92,11 @@ def check_image(role, data, tag, legacy=False):
 
 def read_image(name, root=RELEASES):
     profiles = {
-        CENTRAL: ("central", "central_v3_g474.bin"),
+        CENTRAL_R4: ("central", "central_v3_g474.bin"),
+        CENTRAL_R5: ("central", "central_v3_g474.bin"),
         DRIVE: ("drive", "drive_v3_can_g474.bin"),
-        ODOM: ("odometry", "odom_v3_can_f405.bin"),
+        ODOM_100HZ_R3: ("odometry", "odom_v3_can_f405.bin"),
+        ODOM_100HZ_R2: ("odometry", "odom_v3_can_f405.bin"),
         ODOM_100HZ_R1: ("odometry", "odom_v3_can_f405.bin"),
         ODOM_50HZ: ("odometry", "odom_v3_can_f405.bin"),
         LEGACY_DRIVE: ("drive", "drive_rc_g474.bin"),
