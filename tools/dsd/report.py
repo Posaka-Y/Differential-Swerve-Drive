@@ -97,6 +97,12 @@ def evaluate(snapshot, source, port=None, expected=None):
     drops = power.get("can_drops") if fresh(power, 1000) else None
     check("CAN drops", None if drops is None or (sil and not drops) else drops == 0,
           "SIL placeholder" if sil else f"counter={drops}" if drops is not None else "no POWER_DIAG")
+    if not sil and "odom_link_age_ms" in fields:
+        tx_drop, rx_lost = number("odom_tx_drops"), number("can1_rx_loss_events")
+        link_age = number("odom_link_age_ms")
+        check("ODOM link", link_age is not None and 0 <= link_age + diag["age_ms"] < 1000
+              and tx_drop == 0 and rx_lost == 0,
+              f"sensor TX drops={tx_drop}, central RX loss events={rx_lost}")
     lo, hi = number("min_us"), number("max_us")
     check("ODOM/IMU", raw_age is not None and 0 <= raw_age < 250 and lo is not None
           and 0 < lo <= hi <= 20000 and number("raw_finite") == 1,

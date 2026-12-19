@@ -108,6 +108,16 @@ class Logic(unittest.TestCase):
         self.assertEqual(self.failures(), {"motor_en", "constants", "sync", "ODOM/IMU", "ODOM valid",
                                           "central FW", "state", "steering", "drive", "limits", "CAN drops"})
 
+    def test_link_loss_is_not_hidden_by_later_good_samples(self):
+        self.fields.update(odom_link_age_ms=55, odom_tx_drops=0, can1_rx_loss_events=12)
+        self.assertEqual(self.failures(), {"ODOM link"})
+        self.fields["can1_rx_loss_events"] = 0
+        self.assertFalse(self.failures())
+        self.fields["odom_tx_drops"] = 1
+        self.assertEqual(self.failures(), {"ODOM link"})
+        self.fields.update(odom_tx_drops=0, odom_link_age_ms=999)
+        self.assertEqual(self.failures(), {"ODOM link"})
+
     def test_expired(self):
         self.snap["diagnostics"]["age_ms"] = 300
         self.assertTrue({"streams", "motor_en", "sync"} <= self.failures())
