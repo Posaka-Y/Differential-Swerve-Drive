@@ -5,7 +5,7 @@
   "firmware_version": "3.0.0-ob.can.8",
   "hardware_profile": "central-v2-stm32g474re",
   "purpose": "commissioning",
-  "state": "offline candidate only; NOT flashed",
+  "state": "書込み対象外。測位の過去の破棄を運転禁止にしていたため。後継は中央r9（測位r3用、未配備）。",
   "source_commit": "700481f8e13ef651755c8c6504987ab0764455e8",
   "created_utc": "2026-12-19T09:59:16.979928+00:00",
   "build_recipe": "firmware/canonical/build_central_usb.sh <deps> --can-relay",

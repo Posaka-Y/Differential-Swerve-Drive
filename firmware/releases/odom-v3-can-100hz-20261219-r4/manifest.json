@@ -5,7 +5,7 @@
   "firmware_version": "3.0.0-ob.can.5",
   "hardware_profile": "odom-f405rg-v2-sector4",
   "purpose": "commissioning",
-  "state": "offline candidate only; NOT flashed",
+  "state": "書込み対象外。連続失敗では再送拡張で破棄を防げない。配備r3を維持し、後継の測位リリースなし。",
   "source_commit": "700481f8e13ef651755c8c6504987ab0764455e8",
   "created_utc": "2026-12-19T09:59:16.979517+00:00",
   "build_recipe": "firmware/canonical/build_all_arm.sh --can-apps",
