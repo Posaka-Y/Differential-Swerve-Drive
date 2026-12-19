@@ -13,10 +13,10 @@
       ]
     },
     "central": {
-      "release_id": "central-v3-can-relay-20261219-r5",
-      "manifest": "central-v3-can-relay-20261219-r5/manifest.json",
-      "build_id": "91bd41896a7e7729a8172850096c6fffb34b32d73a0d8e455dab94dd011d017d",
-      "state": "deployed 2026-12-19. Boot 13, Off. Later inspection failed with estimator 0x8000, YAW 99 vs WHEELS 100 and 12 observed CAN1 RX loss events."
+      "release_id": "central-v3-can-relay-20261219-r6",
+      "manifest": "central-v3-can-relay-20261219-r6/manifest.json",
+      "build_id": "9d1ae692ff7860eb8b1efed6adddf2cdc26423d97965c3746d4ddd2851079437",
+      "state": "deployed 2026-12-19. Boot 14, Off. Continuous inspection stopped on drive 2 peer mismatch, mask 0x0d. No excitation."
     },
     "odometry": {
       "release_id": "odom-v3-can-100hz-20261219-r3",
@@ -31,6 +31,6 @@
       "state": "deployed 2026-12-19 over central V2 WAV1; power-off on/off and reconnect checked with central V3"
     }
   },
-  "updated_utc": "2026-12-19T08:05:10.560330+00:00",
+  "updated_utc": "2026-12-19T08:46:15.229010+00:00",
   "scope": "Release index for this branch. For current field versions see the integration branch firmware/STATUS.md and individual deployment records. No automatic flash."
 }

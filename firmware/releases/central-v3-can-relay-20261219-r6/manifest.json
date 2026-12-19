@@ -5,7 +5,7 @@
   "firmware_version": "3.0.0-ob.can.6",
   "hardware_profile": "central-v2-stm32g474re",
   "purpose": "commissioning",
-  "state": "offline candidate only; NOT flashed",
+  "state": "deployed 2026-12-19. Boot 14, Off. Continuous inspection stopped on drive 2 peer mismatch, mask 0x0d. No excitation.",
   "source_commit": "7011a373fd5aaedd661d8ed3841274031c290aaa",
   "created_utc": "2026-12-19T08:41:03.547120+00:00",
   "build_recipe": "firmware/canonical/build_central_usb.sh <deps> --can-relay",
@@ -21,14 +21,32 @@
     }
   },
   "validation": {
-    "hardware_write": false,
+    "hardware_write": true,
     "motor_power": false,
     "motion_test": false,
     "rebuilt_identical": true,
-    "offline": "Host tests with rotation control and actual drive app, G474 ARM ISR and vector test, loader and relay simulation, OB SIL."
+    "offline": "Host tests with rotation control and actual drive app, G474 ARM ISR and vector test, loader and relay simulation, OB SIL.",
+    "boot_before": 13,
+    "boot": 14,
+    "flash": "USB DFU, 44580 B plus four padding bytes. Previous application and DFU identity checked before writing. Full 512 KiB readback matched including retained boot journal and calibration.",
+    "control_epoch": 0,
+    "monitor_preflight_exit": 0,
+    "ob_check_exit": 1,
+    "ob_check_stop": "drive2 unknown, matched 0x0d",
+    "peer_mask_initial": 15,
+    "central_samples": 430,
+    "imu_odom_raw_observed_period_us": [
+      9786,
+      10197
+    ],
+    "can1_rx_loss_events": 0,
+    "odom_tx_drops": 0,
+    "j301_idle_polls": 1084
   },
   "expected_peer_tags": {
     "drive": "3742ebea",
     "odometry": "2106c41a"
-  }
+  },
+  "replaces": "central-v3-can-relay-20261219-r5",
+  "deployed_utc": "2026-12-19T08:43:25.043227+00:00"
 }
