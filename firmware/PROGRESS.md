@@ -15,6 +15,13 @@
 
 ---
 
+## 2026-12-19 中央を正本V3へ書込み（USB DFU）
+
+- 現地で動力隔離・コイル解放をユーザーが確認後、mini PCで `flash_central_dfu.sh` を実行。V2 `8506565f` の `reboot-dfu` でROM DFUへ入り、全512 KiBを退避（起動ジャーナル未使用0/128）。
+- 1回目は書込み・本体・残部とも一致したが、像の末尾4 Bが8の倍数でなく、ROMが最終ダブルワードの残り4 B（`0x844c`〜）に `d2000000` を書いた。スクリプトを0xFFで8 B境界に詰めるよう修正し、同じDFU中に再書込みして全域読戻し一致。V2への切断時に読込み例外で止まる不具合も修正。
+- 再起動後 `cafe:4001 DSD Central V3`、UID由来24桁シリアルで列挙。udevの `<CENTRAL_SERIAL>` をmini PCのGit外コピーだけで置換し `/dev/dsd-central` を作成。`v3_preflight --mode hardware` は3ポートPASS、残りはDualSense未接続と `urg_node2_nl` 未導入。
+- 未実施: HELLO・定数ハッシュ照合、ARM、通電、駆動・測位・上半身のV3書込み。V2へ戻すときは退避 `flash2/before.bin` を同じDFUで書く（V3から入るときは1200 bps touch）。記録 `firmware/releases/central-v3-usb-20261219/`、個体記録はmini PCの `.local/firmware/central-v3-20261219/`。
+
 ## 2026-12-19　OB会向け既存版のオフライン照合
 
 各ブランチの台帳と配備時点に差があるため、駆動 `cbc11e52`、中央 `8506565f`、測位 `378cf82f`、上半身 `6e8ee084` を各版のソースからArm GCC 13.2.1で再ビルドし、各保存BINと全バイト一致を確認。駆動は `7a05420`、上半身は `4e2da68` と保存差分で再現し、既存の `check_upper_rzs_drive` も通過。12/17のかご試験ではホストがJ601の開閉値を初期値から入れ替えている。[照合結果と次回の確認](../docs/software/OB_DEMO_HANDOFF.md)。実機読出し・書込み・通電なし。

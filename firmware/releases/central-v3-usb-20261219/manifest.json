@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v3-usb-20261219",
+  "firmware_version": "v3-usb-20261219",
+  "role": "central",
+  "purpose": "commissioning",
+  "hardware_profile": "central-v2-stm32g474re",
+  "created_utc": "2026-12-19T04:10:56.403214+00:00",
+  "state": "flashed 2026-12-19, USB enumeration and udev verified; no HELLO/ARM/power test yet",
+  "build_id": "8989c55b11b447510b0577cbdacfe71d027a9c2621fa4c89153f45c45ffbb2a7",
+  "source_commit": "bd633da",
+  "build_recipe": "firmware/canonical/build_central_usb.sh <deps> (TinyUSB 86ad6e56, cmsis_device_g4 f4ee3999, CMSIS_5 2b7495b8), arm-none-eabi-gcc 13.2.1",
+  "validation": {
+    "host": "CTest 16/16, ROS 2 52/52 incl. test_ob_demo_sil (PC and mini PC)",
+    "flash": "USB DFU via V2 reboot-dfu; full 512 KiB backup; image padded to 8 B; full readback matches image and untouched remainder",
+    "target": "enumerates cafe:4001 'DSD Central V3' with 24-digit UID serial; /dev/dsd-central via udev"
+  },
+  "replaces": {
+    "release": "central-v2 8506565f (OB demo verified)",
+    "restore": "full-flash backup kept outside Git on the mini PC"
+  },
+  "limits": [
+    "Drive, odometry and upper boards still run pre-V3 firmware; combined operation untested",
+    "USB DFU entry: open CDC at 1200 bps while the power coil is released"
+  ],
+  "artifacts": {
+    "artifacts/central_v3_g474.bin": {
+      "sha256": "8989c55b11b447510b0577cbdacfe71d027a9c2621fa4c89153f45c45ffbb2a7",
+      "bytes": 33868
+    }
+  }
+}

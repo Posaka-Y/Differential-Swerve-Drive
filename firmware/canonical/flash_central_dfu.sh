@@ -18,6 +18,12 @@ exec > >(tee "$work/flash.log") 2>&1
 size=$(stat -c %s "$image")
 (( size > 0 && size <= 0x7F000 )) || { echo "image size $size outside the application area" >&2; exit 1; }
 sha256sum "$image" | tee "$work/image.sha256"
+# The G474 programs 64-bit double words; pad with erased bytes so the ROM loader
+# does not fill the last word with stale buffer contents.
+python3 -c 'import sys; d=open(sys.argv[1],"rb").read(); open(sys.argv[2],"wb").write(d+b"\xff"*(-len(d)%8))' \
+    "$image" "$work/program.bin"
+image=$work/program.bin
+size=$(stat -c %s "$image")
 dfu() { dfu-util -a 0 -d 0483:df11 "$@"; }
 in_dfu() { dfu-util -l 2>/dev/null | grep -q '0483:df11'; }
 
@@ -32,7 +38,10 @@ if "Central_V2" in model:
         s.write(b"reboot-dfu\n")
         s.flush()
         time.sleep(0.5)
-        reply = s.read(200)
+        try:
+            reply = s.read(200)
+        except serial.SerialException:
+            reply = b""  # it already reset into the ROM loader
         if reply:
             sys.exit(f"V2 refused reboot-dfu (coil on?): {reply!r}")
 else:

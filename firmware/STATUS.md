@@ -1,13 +1,13 @@
 # ファームウェアの現在地
 
-更新 2026-12-19。以下は記録上の到達点。書込み前は [公開リリース台帳](releases/CURRENT.json)、個体の書込み履歴と実機の応答を照合する。[版管理](../docs/software/FIRMWARE_RELEASE_MANAGEMENT.md)
+更新 2026-12-19（中央V3書込み）。以下は記録上の到達点。書込み前は [公開リリース台帳](releases/CURRENT.json)、個体の書込み履歴と実機の応答を照合する。[版管理](../docs/software/FIRMWARE_RELEASE_MANAGEMENT.md)
 
 **OB会の再開点**　[既存4版の照合と引き継ぎ](../docs/software/OB_DEMO_HANDOFF.md)を参照。上半身は12/17の `6e8ee084` が直近の実機収録版。下表の12/16以前の上半身記録にある版・サーボ極性は当時のもの。操作切替は次回実装する。
 
 | 対象 | 検証済みの範囲と次の作業 |
 |---|---|
 | 上半身・Z試験 | **実機配備済み**: 統合駆動版 `upper_rzs_drive_f405` **`5c09dce8`**（12968 B, CRC32 `7209e63c`, 12/16 安全順自動キャリブ＋3 軸手動操作・かご持ち上げ 180 s 完走）。[記録](PROGRESS.md#2026-12-16-j601サーボ動作固定とr-z-サーボ統合駆動安全順自動キャリブかご持ち上げ成功)<br>**SysID 候補（ビルド＋ホスト検証済み・実機未書込み）**: `upper_rzs_drive_f405` **`ef74ca51`**（16660 B, CRC32 `0b2a1118`, FLASH 25.42%, RAM 100304 B / 76.53%, 作業ツリー `dsd-worktrees/can-maintenance`）。共通 `axis_servo.c`＋Mode 1/4＋96 KiB トレース（250 Hz Z / 1 kHz R）＋`TRDB`/`ZGET`/`RGET` を搭載。次は mini PC で書込み→SysID 収録。[記録](PROGRESS.md#2026-12-17-上半身zrモデル同定基盤の実装と簡素化レビュー候補ef74ca51未書込み) |
-| 中央V2 G474 | 12/13に12/11のIMU・I²C修正版へODOM・LED用中継と全ノード共通の更新表示を追加。8506565fをUSB DFUで導入。全域読戻し、電源監視2口と動力OFF復帰を確認。作業ブランチは `codex/g474-can-maintenance`。 |
+| 中央G474 | **12/19に正本V3 `central-v3-usb-20261219`（SHA-256 `8989c55b`、TinyUSB・UIDシリアル・1200 bps DFU入口）をUSB DFUで書込み**。全512 KiB退避・全域読戻し一致、`DSD Central V3` として列挙し `/dev/dsd-central` を確認。HELLO・ARM・通電は未試験。駆動・測位・上半身は旧版のままで組合せは未検証。V2 `8506565f` の全Flash退避はmini PCの `.local/firmware/central-v3-20261219/flash2/before.bin`。 |
 | 駆動G474 | 12/13に `codex/g474-can-maintenance` で3基にCANブート版 `cbc11e52` を導入。全域読戻し、原点保持、無励磁のゼロ指令各100周期を確認。以後は中央USB経由で更新。旧配置の汎用書込みを使わない。新版の走行は未評価。舵の位相・輪速追従とID3の停止要因は別途切り分ける。 |
 | F405オドメトリ | 12/18、配備記録はdev.14（`378cf82f`、config6、boot127）。dev.12の1 kHzジャイロ積分と20 ms平均配信を継続、dev.13は撤回。横輪J4の計数急減時も姿勢validity 63。次は機構修正後の低速評価とIMU不一致の記録。新しい判定は未配備。版履歴は `claude/odom-imu-1khz` の `10d99bc`。[走行結果](../output/sim-review/odom-recal-20261218/imu-odom.md) |
 | LED F303K8 | 12/13にdev7（cbd9aac1）をCANで配備。基板3灯に加えて機体テープを全5宛先の更新表示に使用。LED自身の再配信2回で青バー全12段、DMA、CRCと表示15復帰を確認。上記ブランチの `firmware/docs/CAN_UPDATE_WAVE.md` を参照。 |
