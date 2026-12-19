@@ -154,6 +154,7 @@ def detect_cross_tape(
     roi_y_frac: Tuple[float, float] = (0.05, 0.81),
     a_thresh: float = 16.0,
     col_step: int = 4,
+    tape_width_mm: float = 15.0,
 ) -> Dict[str, Any]:
     """Detect a pink tape running across the image (perpendicular to the main tape).
 
@@ -210,7 +211,7 @@ def detect_cross_tape(
         return empty
     m, b = np.polyfit(sl[inl, 0], sl[inl, 1], 1)
     # require the tape to span a good part of the width (a real cross tape, not a speck)
-    if float(np.ptp(sl[inl, 0])) * lens_h_mm < 60.0:
+    if float(np.ptp(sl[inl, 0])) * lens_h_mm < 4 * tape_width_mm:
         return empty
     return {
         "cross_detected": 1,
@@ -332,7 +333,8 @@ def cmd_record(args: argparse.Namespace) -> int:
                     lens_h_mm=locked_h,
                     a_thresh=args.a_thresh,
                 )
-                det.update(detect_cross_tape(frame, lens_h_mm=locked_h, a_thresh=args.a_thresh))
+                det.update(detect_cross_tape(frame, lens_h_mm=locked_h, a_thresh=args.a_thresh,
+                                             tape_width_mm=args.tape_width_mm))
                 row = {k: det[k] for k in CSV_FIELDS if k in det}
                 row["frame_idx"] = frame_idx
                 row["host_mono_s"] = f"{t_mono:.6f}"
