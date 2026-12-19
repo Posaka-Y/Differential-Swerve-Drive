@@ -1,5 +1,11 @@
 # mini PCへのファーム開発引継ぎ
 
+## 2026-12-20　ROS 2十字往復ホスト
+
+[実走結果](../testing/V3_CROSS_CYCLE.md#trial-050630)。既存の試験用 `~/Desktop/Differential-Swerve-Drive/.local/firmware/tests/ros2-checkout-AvI8mJbJ` で `cb21fad` の roundtrip_node.py、trial_recorder_node.py、test_roundtrip_ros.py の3ファイルを更新。旧版は同ディレクトリの `before-cb21fad/source.tar`。既存の同一起動中の校正設定を使用。通常ワークスペースやファームは変更していない。test_roundtrip_ros、test_bridge_sync、tools.test_trace_v3 計25件合格。
+
+試験用環境を再利用する場合は同ディレクトリで `source /opt/ros/jazzy/setup.bash`、`source trace-install/setup.bash`、`export PYTHONPATH="$PWD:$HOME/Desktop/dsd-sync-20261216:$PYTHONPATH" ROS_DOMAIN_ID=105 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`。起動は[往復手順](../testing/V3_CROSS_CYCLE.md)を参照。静止収録と実走記録は同ディレクトリの親に保存。
+
 ## 2026-12-20　接地校正成功と30 rpm直進
 
 中央DEV4でID1の追加反転を接地校正し、次の始動で再利用。30 rpmで前進約900 mm、左4.7 mm、方位+0.52°（中央推定）。後退は途中で終了、帰着未確認。動力指令OFF。

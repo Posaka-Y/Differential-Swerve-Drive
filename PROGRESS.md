@@ -1,5 +1,9 @@
 # Project progress
 
+## 2026-12-20　mini PCのROS往復ホスト更新・実走
+
+[実機記録](docs/testing/V3_CROSS_CYCLE.md#trial-050630)。cb21fadの往復・記録ノードとテストを既存試験環境へ反映。Jazzy 25件合格。静止確認後、中央DEV7・駆動DEV4・測位DEV2で往復完走。初回STOPは帰着完了、約140 ms後にOFF確認。中央推定の帰着差は前8.23 mm、右4.87 mm、方位+0.56°。比較配信の欠測は発生せず、欠測時の継続は模擬確認まで。ファーム書込みなし。
+
 ## 2026-12-20　ROS往復の記録判定を分離
 
 比較配信だけの欠測でSTOPが出るため、Options受理後は制御記録4系統で正常通知を更新する。比較用3系統の欠測区間と最初のホスト停止要求を結果に保存。独立レビュー後にLiDAR欠測中の直接監視99/100 ms境界を追加。開発PCのJazzyでdsd_ros2単独とdsd_msgs併用の両方をビルド。test_roundtrip_ros、test_bridge_sync、test_burst_mcap、tools.test_trace_v3、tools.test_comm_lossの計27件が両構成で合格。DDS、MCAP再読込、模擬入力での往復・中止・復帰を確認。ファームと期限値は変更なし。次はmini PCで両ノードを同時に更新して[静止収録](docs/testing/V3_CROSS_CYCLE.md)を確認する。実機走行は未実施。
