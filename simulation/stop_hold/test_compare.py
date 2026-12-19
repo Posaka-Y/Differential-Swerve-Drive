@@ -61,3 +61,17 @@ class StopHoldReplay(unittest.TestCase):
         self.assertLess(abs(r["E"][900, 2]), abs(r["A"][900, 2]))
         for y in r.values():
             self.assertEqual(metrics(y)["sat"], 0)
+
+    def test_timed_load_sign_and_ramp(self):
+        x = self.cases["075512-1-2"]
+        p, _ = scenario(x, "nominal")
+        noise = np.zeros(x["remaining_ms"])
+        base = simulate(self.libs, x, p, noise)
+        for mode, expected in [((100, 0), [100, -100]), ((0, -100), [-100, -100])]:
+            loaded = simulate(self.libs, x, p, noise, timed_load=(*mode, 300, 500))
+            for name, y in loaded.items():
+                np.testing.assert_array_equal(y[:301], base[name][:301])
+                np.testing.assert_array_equal(y[550, 16:18], np.array(expected) / 2)
+                np.testing.assert_array_equal(y[800, 16:18], expected)
+        step = simulate(self.libs, x, p, noise, timed_load=(0, 100, 300, 0))
+        np.testing.assert_array_equal(step["D"][300, 16:18], [100, 100])

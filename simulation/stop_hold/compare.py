@@ -29,7 +29,7 @@ def parameters(unit):
     return [690, 690, 0, 0, 0.284, 0, 0, 0, 0.8, 1.5, 0.25, 100, 10]
 
 
-def simulate(libs, case, p, noise):
+def simulate(libs, case, p, noise, *, timed_load=(0, 0, 0, 0)):
     obs = np.array(
         [
             case["target_deg"],
@@ -45,15 +45,15 @@ def simulate(libs, case, p, noise):
         raise ValueError("shape")
     runs = {}
     for key, fn in libs.items():
-        y = np.empty((len(noise), 12))
-        rc = fn(case["unit"], len(y), obs, np.array(p, dtype=float), noise, y)
+        y = np.empty((len(noise), 23))
+        rc = fn(case["unit"], len(y), obs, np.array([*p, *timed_load], dtype=float), noise, y)
         if rc or not np.isfinite(y).all():
             raise ValueError((case["trial"], case["unit"], case["hold"], key, rc))
         runs[key] = y
     if not np.array_equal(runs.pop("stock"), runs["A"]):
         raise AssertionError("default changed")
-    for key in VARIANTS:
-        if not np.array_equal(runs[key][:199], runs["A"][:199]):
+    for key, y in runs.items():
+        if not np.array_equal(y[:199], runs["A"][:199]):
             raise AssertionError("unexpected intervention before dwell")
     return runs
 

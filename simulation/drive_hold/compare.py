@@ -129,7 +129,7 @@ def simulate(variants, unit, ref, params, noise):
         raise ValueError("invalid simulation dimensions")
     runs = {}
     for key, fn in variants.items():
-        y = np.empty((n, 10))
+        y = np.empty((n, 16))
         rc = fn(
             unit,
             len(ref),
@@ -216,7 +216,7 @@ def compare(variants, logs):
     return records
 
 
-def repeated(variants, speeds=(15, 30, 45, 60)):
+def repeated(variants, speeds=(15, 30, 45, 60), *, seed=None, observe=None):
     """Three paired low-speed runs within one simulated permission session.
 
     Reference-only trapezoids, not a hardware runner. Inspect drift/integrator
@@ -237,11 +237,13 @@ def repeated(variants, speeds=(15, 30, 45, 60)):
         for backward in refs[1::2]:
             backward[:, 3:] *= -1
         ref = np.concatenate([leg[-600:], *refs])
-        noise = np.random.default_rng(rpm).normal(0, 0.016, len(ref) * 5)
+        noise = np.random.default_rng(rpm if seed is None else seed).normal(0, 0.016, len(ref) * 5)
         for label, p in PLANTS.items():
             runs = simulate(variants, 2, ref, p, noise)
             for name, y in runs.items():
                 segments = np.split(y[3000:], 6)
+                if observe is not None:
+                    observe(rpm, label, name, segments)
                 legs = []
                 for i, a in enumerate(segments):
                     sign = (-1) ** i

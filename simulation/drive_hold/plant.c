@@ -33,7 +33,7 @@ static double shaft(double w, double u, double inertia, double fs, double fc, do
 // Rows of ref are 5 ms V3 trajectory fields, without the network header.
 // Noise is an angle error in degrees, repeated exactly across all variants.
 int run_unit(int id, int count, const int32_t ref[][5], const double *noise, const double *p,
-             double out[][10]) {
+             double out[][16]) {
     const double step = 360. / 4096;
     double angle = ref[0][0] * .001 + p[6], w[2] = {0}, effort[2] = {0}, hist[2][5] = {{0}};
     drive_app_t a;
@@ -103,9 +103,19 @@ int run_unit(int id, int count, const int32_t ref[][5], const double *noise, con
 #endif
         v[8] = w[0];
         v[9] = w[1];
+        v[10] = o->steer_mode_integral;
+        v[11] = o->steer_mode_current_unsaturated;
+        v[12] = o->steer_mode_current_applied;
+        // Before shared scaling, remove the bounded steer PI and acceleration FF.
+        const double steer_pi = o->scheduled_steer_mode_kp *
+            (o->steer_mode_target_rpm - a.controller.steer_mode_filtered_rpm) + v[10];
+        const double limit = a.controller.config.current_limit;
+        v[13] = v[11] - o->steer_accel_ff_current -
+            fmax(-limit, fmin(limit, steer_pi));
         for (int j = 0; j < 2; j++) {
             double scale = 1 + (j ? -p[5] : p[5]);
             effort[j] += ((j ? o->motor2_current : o->motor1_current) - effort[j]) / p[4];
+            v[14 + j] = effort[j];
             w[j] = shaft(w[j], effort[j], p[0], p[1] * scale, p[2] * scale, p[3]);
             hist[j][ms % 5] = w[j];
         }

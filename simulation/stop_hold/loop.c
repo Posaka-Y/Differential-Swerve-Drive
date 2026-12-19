@@ -21,8 +21,9 @@ static bool current(void *ctx, int16_t m1, int16_t m2) {
 // obs: target angle, AMT angle, steer I, drive I, M1/M2 counts, M1/M2 command.
 // p: static limits, initial preload, modulation, phase, external drive, bias,
 //    relaxation time, inertia, kinetic ratio, stiffness, current lag in ticks.
+//    Then timed drive, timed steer, start tick, and ramp duration (zero = step).
 int run_hold(int id, int n, const double *obs, const double *p, const double *noise,
-             double y[][12]) {
+             double y[][23]) {
     drive_app_t a;
     drive_init(&a, (drive_io_t){NULL, frame, current}, id, 2);
     drive_v2_request_t req = {1, 1, 2, 1, 0};
@@ -108,13 +109,25 @@ int run_hold(int id, int n, const double *obs, const double *p, const double *no
         row[9] = (m[0].rpm - m[1].rpm) * 16. / 11;
         row[10] = !fresh;
         row[11] = o->torque_scaling_active;
+        row[12] = o->angle_error_deg;
+        row[13] = o->steer_mode_current_unsaturated;
+        row[14] = o->scheduled_steer_mode_kp *
+                  (o->steer_mode_target_rpm - a.controller.steer_mode_filtered_rpm);
+        row[15] = o->drive_mode_current;
+        double load = k < p[15] ? 0 : p[16] == 0 ? 1 : fmin(1., (k - p[15]) / p[16]);
         for (int j = 0; j < 2; j++) {
+            m[j].external_raw = (j ? -1 : 1) * (p[6] + load * p[13]) +
+                                a.controller.config.steer_motor_sign * load * p[14];
+            row[16 + j] = m[j].external_raw;
+            row[18 + j] = m[j].preload;
+            row[20 + j] = hold_shaft_limit(&m[j]);
             if (fabs(row[2 + j]) > 4000 || !isfinite(angle))
                 return 3;
             double prev = m[j].rpm;
             hist[j][k % 5] = .5 * (prev + hold_shaft_step(&m[j], row[2 + j]));
             angle += .003 * hist[j][k % 5] * 8 / 11;
         }
+        row[22] = m[1].current;
     }
     drive_rx(&a, n, V2_ESTOP, NULL, 0);
     return a.permitted || a.output.motor1_current || a.output.motor2_current ? 4 : 0;
