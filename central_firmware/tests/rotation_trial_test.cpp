@@ -21,7 +21,10 @@ uint32_t seq,requests,permissions,commits,nonzero;
 bool coil,estop,stuck,zero,reverse_yaw;
 bool send_counters=true, omit_yaw=false;
 uint16_t odom_drops=0, flags=0;
-bool pipe_mode;
+bool pipe_mode,ordinary,defer_prepare;
+drive_v2_request_t queued[3]{};
+unsigned delay_ms;
+uint64_t powered_at;
 uint8_t signs;
 std::vector<uint8_t> bytes;
 RotationStatus report{};
@@ -50,6 +53,11 @@ bool can1(uint16_t id,const uint8_t *p) {
     return true;
 }
 bool can3(uint16_t id,const void *data,uint8_t len) {
+    if (defer_prepare && id>V2_PREPARE && id<=V2_PREPARE+3) {
+        assert(!coil && len==sizeof(queued[0]));
+        memcpy(&queued[id-V2_PREPARE-1],data,len);
+        return true;
+    }
     if (id>V2_PERMISSION && id<=V2_PERMISSION+3) {
         drive_v2_request_t q{};
         memcpy(&q,data,len);
@@ -68,7 +76,7 @@ bool can3(uint16_t id,const void *data,uint8_t len) {
         if (t.wheel_rpm_milli) {
             ++nonzero;
             assert((t.wheel_rpm_milli<0)==bool(signs&(1u<<i)));
-            for (float v:angle) assert(fabsf(remainderf(v-90,180))<2);
+            if (!ordinary) for (float v:angle) assert(fabsf(remainderf(v-90,180))<2);
         }
         if (!stuck) assert(fabsf(t.steer_mdeg*.001f-angle[i])<.21f);
     }
@@ -88,8 +96,13 @@ void step() {
         now+=1000;
         for (unsigned i=0;i<3;i++) {
             auto &d=drives[i];
+            if (queued[i].request) {
+                drive_rx(&d,now/1000,V2_PREPARE+i+1,&queued[i],sizeof queued[i]);
+                queued[i]={};
+            }
             drive_sample_t m{};
-            m.motors_ok=coil;
+            constexpr unsigned lead[]={0,60,20};
+            m.motors_ok=coil && (now-powered_at)/1000+lead[i]>=delay_ms;
             m.amt_ok=m.calibrated=true;
             if (d.permitted) {
                 assert(!zero);
@@ -127,7 +140,9 @@ void step() {
         app->can1_rx(now,0x303,imu,8);
         app->can1_rx(now,0x302,w,8);
     }
+    const bool was_powered=coil;
     const auto &r=app->tick(now);
+    if (coil && !was_powered) powered_at=now;
     op=r.op;
     flags=r.state.degraded_flags;
 }
@@ -172,6 +187,93 @@ void motor_check() {
     assert(select(MotorCheck));
     arm(); hold(100,false); done();
     assert(commits==prior);
+}
+
+// Exercise the same CentralApp and drive_tick watchdogs as the stand,
+// including a fresh power qualification before each independent lift.
+void startup(unsigned delay, uint8_t profile, Action action, bool deferred=true) {
+    CentralApp test(9,{read_usb,write_usb,can1,can3,[]{return true;},[](bool on){coil=on;},
+                       []{return true;},[]{return !coil;},0x12345678,nullptr,0x1234,0x5678});
+    app=&test;
+    op={}; report={};
+    zero=ordinary=false;
+    delay_ms=0;
+    for (int i=0;i<3;i++) {
+        angle[i]=0;
+        drive_init(&drives[i],{nullptr,reply,[](void*,int16_t a,int16_t b){
+            assert(!zero || (!a && !b)); return true;
+        }},i+1,boots[i]);
+    }
+    if (profile==Lifted) motor_check();
+    if (profile) assert(select(profile));
+    else {
+        ordinary=true;
+        send(HELLO,Hello{});
+        hold(6,false);
+    }
+    // PREPARE is normally delivered on the next 1 ms drive tick.
+    // Also test simultaneous watchdogs with zero transport delay.
+    defer_prepare=deferred;
+    delay_ms=delay;
+    unsigned grants=permissions, sent=commits;
+    sample(); step(); sample(Connected|Neutral|Options); mode(ARM); step();
+    assert(op.start_accepted && op.prepare_requested && !coil);
+    const auto start=now, epoch=op.epoch;
+    assert(epoch==(profile==Lifted ? 2u : 1u));
+    for (int i=0;i<400;i++) {
+        if (i%4==0) sample();
+        step();
+        if (i==0) {
+            assert(coil && op.state==OperationState::Starting);
+            for (auto &d:drives) {
+                assert(d.session.epoch==epoch && d.session.central_boot==9);
+                assert(d.prepared==!zero && !d.permitted);
+            }
+        }
+        if (op.state==OperationState::Ready) break;
+        assert(permissions==grants && commits==sent);
+    }
+    if (delay>2000) {
+        assert(now-start==2000000 && !coil);
+        if (deferred || zero) {
+            assert(op.state==OperationState::Off && op.reason==OperationReason::StartTimeout);
+        } else {
+            assert(op.state==OperationState::Fault && op.reason==OperationReason::DriveLost);
+        }
+        hold(100,false);
+        assert(!coil && op.epoch==epoch && permissions==grants && commits==sent);
+        if (profile) assert(report.phase==Aborted);
+        return;
+    }
+    assert(coil && op.state==OperationState::Ready && now-start<2000000);
+    assert(now-powered_at>=delay*1000u);
+    hold(6,false);
+    if (zero) {
+        hold(100,false); done();
+        assert(permissions==grants && commits==sent);
+        return;
+    }
+    assert(permissions==grants+3 && commits>sent);
+    if (profile==Lifted) {
+        enable(); hold(1000); done();
+        return;
+    }
+    sample(Connected|Neutral|R1); step();
+    if (action==RUN_TRAJ) {
+        TrajectoryChunk c{};
+        c.chunk_seq=c.segment_count=1;
+        c.epoch=epoch; c.t0_us=now+5000;
+        c.segments[0].duration_us=60000;
+        c.segments[0].vx=.01f;
+        Frame f;
+        assert(encode(TRAJECTORY_CHUNK,++seq,&c,c.size(),f));
+        bytes.insert(bytes.end(),f.bytes,f.bytes+f.size);
+    }
+    mode(action); step();
+    if (action==RUN_TELEOP) { sample(Connected|R1,0,.01f); step(); }
+    assert(op.state==OperationState::Running && coil);
+    mode(STOP); step(); hold(60,false);
+    assert(!coil && op.state==OperationState::Off);
 }
 
 // The Python trial runner can supply the same host-bin packets as the ROS
@@ -328,5 +430,13 @@ int main(int argc,char **argv) {
             assert(flags&ESTIMATOR_FATAL); // nor one while driving
         }
     }
+    for (unsigned delay:{0,500,1000,1750,1900,2100}) {
+        startup(delay,MotorCheck,ARM);
+        startup(delay,Lifted,RUN_TELEOP);
+        startup(delay,0,RUN_TELEOP);
+        startup(delay,0,RUN_TRAJ);
+    }
+    startup(2100,Lifted,RUN_TELEOP,false);
+    startup(2100,MotorCheck,ARM,false);
     puts("zero-output motor check, tangent alignment, signed pulse, single start, release and estop OK");
 }
