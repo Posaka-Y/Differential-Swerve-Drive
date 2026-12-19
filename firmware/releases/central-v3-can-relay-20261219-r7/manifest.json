@@ -5,7 +5,7 @@
   "firmware_version": "3.0.0-ob.can.7",
   "hardware_profile": "central-v2-stm32g474re",
   "purpose": "commissioning",
-  "state": "offline candidate only; NOT flashed",
+  "state": "deployed 2026-12-19. Boot 15, Off. Four peers identified and both CAN reception paths reporting. No motor power or motion.",
   "source_commit": "6d1ca15b48cc7bf6cbfb000a2cca2fa08306f12b",
   "created_utc": "2026-12-19T08:50:23.552646+00:00",
   "build_recipe": "firmware/canonical/build_central_usb.sh <deps> --can-relay",
@@ -21,14 +21,28 @@
     }
   },
   "validation": {
-    "hardware_write": false,
+    "hardware_write": true,
     "motor_power": false,
     "motion_test": false,
     "rebuilt_identical": true,
-    "offline": "Host CTest, rotation wire test, ARM IRQ 86/88 ring and timestamp tests, four loader and relay simulations."
+    "offline": "Host CTest, rotation wire test, ARM IRQ 86/88 ring and timestamp tests, four loader and relay simulations.",
+    "boot_before": 14,
+    "boot": 15,
+    "flash": "USB DFU, 45076 B plus four padding bytes. Previous application and DFU identity verified before writing. Full 512 KiB readback matched with journal and calibration retained.",
+    "control_epoch": 0,
+    "monitor_preflight_exit": 0,
+    "peer_mask_initial": 15,
+    "peer_boots": [
+      198,
+      106,
+      119,
+      132
+    ]
   },
   "expected_peer_tags": {
     "drive": "3742ebea",
     "odometry": "2106c41a"
-  }
+  },
+  "replaces": "central-v3-can-relay-20261219-r6",
+  "deployed_utc": "2026-12-19T08:51:44.535150+00:00"
 }
