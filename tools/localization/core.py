@@ -315,8 +315,6 @@ class Localizer:
         self.last_scan = self.last_match = None
         if self.fusion is not None:
             self.fusion.reset()
-        if getattr(self.matcher, "guarded", False):
-            self.matcher.reset()
         self.partial = False
         self.map_T_odom = map_T_base.compose(sample.pose.inverse())
 
@@ -336,8 +334,6 @@ class Localizer:
             self.last_match = None
             if self.fusion is not None:
                 self.fusion.reset()
-            if getattr(self.matcher, "guarded", False):
-                self.matcher.reset()
             self.recovering_from_gap = gap
         self.last_odom = sample.stamp
         if sample.pose is None:

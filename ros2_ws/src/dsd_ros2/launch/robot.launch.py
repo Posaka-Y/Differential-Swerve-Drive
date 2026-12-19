@@ -39,8 +39,6 @@ def robot(context):
     use_mission = arg("use_mission") == "true"
     # Launch owns the RUN issuer and transport, even with a custom profile.
     planner = {"control_source": "mission" if use_mission else "standalone"}
-    matcher = arg("matcher")
-    planner["require_perimeter"] = matcher == "perimeter"
     if not use_mission:
         planner["route"] = ParameterValue(route, value_type=str)
     # Upper body on its own DM-USB2FDCAN link (2026-12-19): the central no longer gets upper
@@ -53,7 +51,7 @@ def robot(context):
         node("central_bridge", transport="pipe" if sim else "serial", port=arg("port"),
              forward_upper_goal=not upper_dm),
         node("planner", **planner),
-        node("localization", matcher=matcher),
+        node("localization"),
         node("lidar_detector"),
         node("world_model"),
     ]
@@ -124,7 +122,6 @@ def generate_launch_description():
     return LaunchDescription(
         flags
         + [
-            DeclareLaunchArgument("matcher", default_value="grid", choices=["grid", "perimeter"]),
             DeclareLaunchArgument("params_file", default_value=""),
             DeclareLaunchArgument("urdf_path", default_value=""),
             DeclareLaunchArgument("port", default_value="/dev/dsd-central"),

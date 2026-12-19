@@ -13,7 +13,6 @@ from std_msgs.msg import UInt64MultiArray
 from tf2_ros import TransformBroadcaster
 
 from tools.constants.robot_constants import ODOMETRY
-from tools.localization.perimeter import PerimeterMatcher
 from tools.localization.adapters import laser_scan
 from tools.localization.core import GridMatcher, Localizer, Odom, Pose
 
@@ -68,21 +67,6 @@ class Localization(Node):
             cm.localization_status_ros_type(), "/localization/status", qos.QOS_EVENT
         )
         self.core = Localizer(None, Pose(*ODOMETRY["lidar_link"]["xyz_m"][:2], 0.0))
-        matcher = self.declare_parameter("matcher", "grid").value
-        if matcher not in ("grid", "perimeter"):
-            raise ValueError("Expected grid or perimeter")
-        self.perimeter = matcher == "perimeter"
-        self.suspect = False
-        if self.perimeter:
-            if not all(n in self._parameter_overrides for n in names):
-                raise ValueError("Perimeter requires explicit init_x, init_y, init_yaw")
-            heading = self.declare_parameter("confirmed_heading_rad", float("nan")).value
-            if not math.isfinite(heading) or abs(math.remainder(heading - values[2], math.tau)) > .1:
-                raise ValueError("Independently confirm the start heading in map")
-            dims = [self.declare_parameter(n, 0.).value for n in ("length_m", "width_m")]
-            self.core.matcher = PerimeterMatcher(dims, guarded=True)
-            if any(abs(x) >= w / 2 for x, w in zip(values, dims)):
-                raise ValueError("Start outside perimeter")
         self.pending = None
         self.last_match_result = None
         self.create_subscription(UInt64MultiArray, "/central/state", self.central_state, qos.QOS_STATE)
@@ -96,9 +80,6 @@ class Localization(Node):
             self.boot_id = int(msg.data[5])
 
     def initialpose(self, msg):
-        if self.perimeter:
-            # A new session requires an independently confirmed seed.
-            return
         p, q = msg.pose.pose.position, msg.pose.pose.orientation
         norm = math.hypot(q.x, q.y, q.z, q.w)
         if (msg.header.frame_id != "map" or norm < 1e-9
@@ -112,8 +93,6 @@ class Localization(Node):
         self.pending = self.last_match_result = None
 
     def grid(self, msg):
-        if self.perimeter:
-            return
         info, p = msg.info, msg.info.origin
         if msg.header.frame_id != "map" or abs(p.orientation.w) < 0.999999:
             self.get_logger().error("Expected an axis-aligned grid in map")
@@ -161,11 +140,6 @@ class Localization(Node):
             self.last_match_result = None
         if self.pending and self.pending.end <= t:
             match = self.core.match_scan(self.pending, t)
-            if self.perimeter:
-                if match.reason.startswith("suspect_"):
-                    self.suspect = True
-                elif match.correction is not None:
-                    self.suspect = False
             if match.correction is not None:
                 self.last_match_result = match
             self.pending = None
@@ -180,7 +154,7 @@ class Localization(Node):
         cov_out = PoseWithCovarianceStamped()
         cov_out.header = out.header
         cov_out.pose.pose = out.pose
-        mode = cm.MODE_LOST if self.suspect else _status_mode(estimate.status)
+        mode = _status_mode(estimate.status)
         localized = mode in (cm.MODE_FULL, cm.MODE_PARTIAL_WALL)
         match = self.last_match_result if localized else None
         constrained_x, constrained_y = _set_xy_covariance(cov_out.pose.covariance, mode, match)

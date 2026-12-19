@@ -91,3 +91,59 @@ V2系の保存走行、版・受信時計・校正条件は研究6と同じ。�
 - 残り18/68は指令配信を中断。板・遮蔽・距離偏り各4本は700 ms以降に挿入、730 msで打切り。360 ms遅配4本は330 ms、60%欠落2本は7090 msで打切り。120 msは4本完走。中断時の位置を帰着と数えない。実際の車体停止や復帰走行は試していない。
 - 防御なし直線は58/68完走。板で推定の真値差最大41.47 mm、帰着47.96 mm。対向幅のみでも前板は同じ、距離+1%は4/4で検出。改作2は前板で4/4打切り、打切りまでの推定真値差最大.78 mm。箱1.72 mm、人1.73 mm（いずれも他の誤差込み）。追加の側板では全方式が観測不成立で1040 msに失効、打切りまで最大3.16 mm。板の影響と他の観測誤差を分離していない。
 - 指令受渡しの分解は4種のずれ、時計±15 ms、120 msの28組。無防御直線と従来plannerで指令点の補正移動最大9.24 mm、帰着中央値 / 最大3.25 / 5.84 mm、方位最大1.261°。改作2は.3334 mm、3.65 / 7.79 mm、.705°。この28組では防御ありなしで新受渡しの結果は同一。補正量の縮小は位置成績の改善を意味しない。境界時刻で座標変換は連続だが速度は切り替わり、既存の有限次数補間・通信欠落後の接続まで連続とは保証できない。
+
+## 6　反証、棄却と連携依頼
+
+**走行接続を棄却、現状維持。** 反証は、前板が走行開始700 ms後から10 mm/sで4秒かけて手前へ40 mm移る場合。移動に応じて許したずれを、同じ向きの板の移動でも使える。2経路×2ゲインで4/4とも拒否されず、無防御直線と同じ結果。推定真値差は最大40.745 mm、真の帰着XYは中央値41.36 / 母標準偏差1.50 / 最大44.66 mm、方位最大.706°。先の100 mm定義では誤固定0でも、10 mmの板条件には明白に不合格。一定の実測誤差を注入しただけでなく、別要因で同じ観測になる反例。単面を見ている間、板の法線移動と機体の並進をこのセンサー組で常に識別できるという根拠はない。
+
+矩形始点も同様。外部確認が正しい場合の90°・180°拒否、長方形での90°不整合を試験。誤った外部確認を与えると180°対称解は完全に一致した。確実な向き判定を枠だけに依存させない。
+
+改作2回後も方位、不要停止、板条件を満たさず、比較版はコミットに保存して本体の候補変更と専用試験を戻した。実機用の選択肢にはしない。例外は部分拘束の軸フラグをPython boolにする修正。NumPy法線を含む代替JSONの再現試験が修正前TypeError、修正後成功。比較版57件、復元後54件（専用4件を外し再現1件を追加）成功。無効な初期姿勢への警告4件は既存の負試験。中央・通信・既定方式・制限値は変更なし。実機未接続、GPUなし。
+
+### 再現
+
+作業ルートでbash。履歴2b1a6d7を一時展開する。比較版の再ビルド、専用4試験と反証4本の再一致を確認済み。ログ引数は許可済みディレクトリを絶対パスの配列 runs に限定。ROSは同一ホスト、domain 50、Jazzy Pythonのみ。
+
+~~~bash
+(
+set -euo pipefail
+mkdir -p tmp
+trial=$(mktemp -d tmp/perimeter.XXXXXX)
+git archive 2b1a6d7 central_firmware firmware/{src,include,canonical,tests,upper_body} \
+  config tools ros2_ws simulation/isaac_sim/run_ros2.sh \
+  output/sim-review/outer-frame-20261213/map.json | tar -x -C "$trial"
+export GIT_DIR="$(git rev-parse --absolute-git-dir)" GIT_WORK_TREE="$PWD/$trial"
+cd "$trial"
+export ROS_DOMAIN_ID=50 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST CUDA_VISIBLE_DEVICES=""
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+export PYTHONPATH="$PWD:$PWD/ros2_ws/src/dsd_ros2"
+testdir=ros2_ws/src/dsd_ros2/test
+cmake -S central_firmware -B host -DCMAKE_BUILD_TYPE=Release
+cmake --build host --target dsd_v3_sim -j2
+g++ -std=c++17 -O2 -shared -fPIC -Ifirmware/canonical -Icentral_firmware/include \
+  -Ifirmware/include "$testdir/perimeter_plant.cpp" \
+  host/lib{differential_swerve_central_core,canonical_drive}.a -o host/plant.so
+runner=(taskset -c 1 bash simulation/isaac_sim/run_ros2.sh --python)
+"${runner[@]}" "$testdir/perimeter_sil.py" host/plant.so
+"${runner[@]}" "$testdir/perimeter_sil.py" host/plant.so distance direction step yaw lag120 early late --modes legacy
+"${runner[@]}" "$testdir/perimeter_sil.py" host/plant.so side plate bias --modes line width guard
+"${runner[@]}" "$testdir/perimeter_sil.py" host/plant.so ramp --modes line guard
+"${runner[@]}" -m unittest ros2_ws.src.dsd_ros2.test.test_perimeter_mission
+if [[ -n ${runs[0]:-} ]]; then
+  "${runner[@]}" "$testdir/perimeter_replay.py" "${runs[@]}" --models odom grid line cap ekf guard
+fi
+)
+~~~
+
+SILの列はseed、XYゲイン、条件、方式、完走状態、経過ms、終了XY mm、終了方位°、途中XY mm、途中方位°、指令点の補正移動mm、推定真値差最大mm。lostの終了値は配信打切り時点。途中誤差は時刻同期した予定位置との差であり経路法線差とは異なる。既存回帰はルートで同じ環境変数を設定し、次を実行。
+
+~~~bash
+bash simulation/isaac_sim/run_ros2.sh --python -m unittest \
+  tools.localization.test_{localization,perimeter,outer_frame_map,lidar_deskew,v3_ros2_replay_harness} \
+  ros2_ws.src.dsd_ros2.test.test_{planner_mission_integration,localization_and_perception_fixes}
+~~~
+
+### 連携依頼
+
+- 次の仕様案はLocalizationStatusの拘束軸ごとの最終取得時刻、疑い理由、方式・地図世代の追加。plannerとmissionの双方で開始可否と中断を同じ組で決め、明示的な再開始まで保つ。通信変更は別途合意が必要。事前に独立確認した向きと、対向する2面または既知の非対称な固定物が見える領域を地図に記録する。単面での無期限継続は提案しない。
+- 最小実機試験案は既存の安全手順下で、方向確認済みの十字から横1 m往復、0.20 m/s、始点・中間・帰着各3秒静止、1回開始の連続収録。指令へは渡さず影再生のみ。手前へ10 mm/sで40 mm動く板を同一収録の再生時だけ合成し、正常時は2停止の別走査差10 mm・0.5°以内、帰着十字X差10 mm以内、不要棄却5%以下、板ありは偽変位10 mm以内または超過前の拒否を全て満たすこと。超過・再始動は不合格、基準欠測は保留。現比較版は反証不合格なので実機追従に進めない。

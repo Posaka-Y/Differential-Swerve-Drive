@@ -9,39 +9,10 @@ from tools.localization.core import Match, Pose, rotate
 class PerimeterMatcher:
     """Only use with a known starting pose. Rectangular scans cannot resolve a half turn."""
 
-    def __init__(self, dimensions, *, guarded=False):
-        self.guarded = guarded
-        self.reset()
+    def __init__(self, dimensions):
         self.half = np.asarray(dimensions, dtype=float) / 2
         if self.half.shape != (2,) or not np.isfinite(self.half).all() or min(self.half) <= 0:
             raise ValueError("expected positive inner length and width")
-
-    def reset(self):
-        self.last = None
-        self.blind = np.zeros(2)
-        self.carry = np.zeros(2)
-        self.debt = np.zeros(2)
-
-    def consistent(self, origin, delta, axes):
-        # A common drift allowance grows with travel while an axis is invisible.
-        # A series of small corrections at rest must still consume one budget.
-        travel = np.linalg.norm(origin - self.last) if self.last is not None else 0.
-        # The absolute innovation catches abrupt panels even after real slip in
-        # the opposite direction. The second test guards cumulative slow motion.
-        expected = .5 * self.carry
-        allowance = .04 * travel
-        remaining = np.sign(self.debt) * np.maximum(0., abs(self.debt) - allowance)
-        innovation = delta[:2] - expected
-        if (np.any(abs(innovation) > .026 + self.blind)
-                or np.any(abs(remaining + innovation) > .034 + self.blind)):
-            return False
-        self.debt = remaining + innovation
-        self.debt[self.blind > 0] = 0.
-        self.blind += allowance
-        self.blind[axes] = 0.
-        self.carry[axes] = delta[axes]
-        self.last = origin + .5 * delta[:2]
-        return True
 
     def match(self, points, prediction, mount):
         if len(points) < 24:
@@ -102,24 +73,10 @@ class PerimeterMatcher:
         rms = float(np.sqrt(np.mean(residual**2)))
         if rms > .018:
             return Match("low_overlap", count, rms, ratio)
-        if self.guarded:
-            # Compare independent faces before accepting a common translation.
-            # Include the competing plane even if trimmed in the final fit.
-            for a in axes:
-                distances = []
-                for side in (0, 1):
-                    mask = eligible & (face == 2*a + side) & (margin > .09) & (abs(r) < .09)
-                    if mask.sum() >= 12:
-                        distances.append(np.median(r[mask]))
-                if len(distances) == 2 and abs(distances[1] - distances[0]) > .026:
-                    return Match("suspect_width", count, rms, ratio)
         pose = Pose(*(origin + delta[:2]), prediction.yaw + delta[2])
         laser = pose.compose(mount)
         if any(np.any(np.abs([p.x, p.y]) >= self.half) for p in (pose, laser)):
             return Match("outside_free_space", count, rms, ratio)
-        if self.guarded and (abs(delta[2]) > math.radians(1)
-                             or not self.consistent(origin, delta, axes)):
-            return Match("suspect_innovation", count, rms, ratio)
         # Repeated beams on one board share a displacement. Never divide
         # that term by beam count. Units in the reduced basis are m and rad.
         common = gain @ np.eye(4)[face[valid]]

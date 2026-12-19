@@ -134,6 +134,18 @@ class NodeTest(unittest.TestCase):
                 self.assertAlmostEqual(cov[7 * axis], 0.01)
                 self.assertAlmostEqual(cov[7 * (1 - axis)], 0.25)
 
+    def test_numpy_wall_normal_status_is_json_serializable(self):
+        # PerimeterMatcher returns a tuple of NumPy scalars from the observable basis.
+        normal = tuple(np.eye(2)[1])
+        match = Match("accepted_partial", wall_normal_xy=normal)
+        mode = cm.MODE_PARTIAL_WALL
+        x, y = _set_xy_covariance([0.] * 36, mode, match)
+        status = cm.LocalizationStatusData(1, "map", mode, x, y, True, .005, 24, False)
+        with patch.object(cm, "HAS_DSD_MSGS", False):
+            decoded = cm.decode_localization_status(cm.encode_localization_status(status))
+        self.assertIs(decoded.constrained_x, False)
+        self.assertIs(decoded.constrained_y, True)
+
     def test_oblique_wall_keeps_tangent_uncertainty(self):
         cov = [0.0] * 36
         match = Match("accepted_partial", wall_normal_xy=(math.sqrt(0.5), math.sqrt(0.5)))
