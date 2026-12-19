@@ -70,8 +70,8 @@ void CentralApp::can3_rx(uint64_t us, uint16_t id, const void *data, uint8_t len
 
 void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len)
 {
-    if ((id==0x686 || id==0x696) && len==8) {  // LED status / challenge reply
-        led.receive(uint32_t(us/1000),id,d);
+    if ((id==0x686 || id==0x696 || id==0x6a6) && len==8) {  // STATUS / CHALLENGE / IDENT
+        led.link.receive(uint32_t(us/1000),id,d);
         return;
     }
     can1_payload_t p;
@@ -238,29 +238,6 @@ bool CentralApp::drive(uint64_t us, const RtOutput &rt)
     return true;
 }
 
-void CentralApp::led_poll(uint64_t us, const RtOutput &rt)
-{
-    using R=OperationReason;
-    const auto &o=rt.op;
-    const uint32_t ms=uint32_t(us/1000);
-    const bool stop=o.state==OperationState::Fault || !in.safety.estop_ok;
-    // Stop display latches on Fault/ESTOP and clears on the next accepted Options start.
-    led.observe(!stop,o.start_accepted,stop);
-    led.power_off=!o.motor_power_enable;
-    led.automatic=o.state==OperationState::Running && rt.reference.chunk_seq;
-    // A host reconnect while powered off is routine; only one that stopped a powered run warns.
-    if (o.reason!=R::SourceChanged) energized_change=false;
-    else if (led_was_powered) energized_change=true;
-    led_was_powered=o.motor_power_enable;
-    const bool abnormal=o.state==OperationState::Off &&
-        (o.reason==R::InputLost || o.reason==R::DriveLost || o.reason==R::SensorLost ||
-         o.reason==R::StartTimeout || o.reason==R::StopTimeout ||
-         (o.reason==R::SourceChanged && energized_change));
-    led.warning=rt.state.degraded_flags || abnormal;
-    LedSafetyLink::Frame f;
-    if (led.next(ms,f) && io.can1(f.id,f.data)) led.sent(ms,f);
-}
-
 bool CentralApp::upper(const can1_upper_goal_t &goal)
 {
     can1_payload_t p{};
@@ -308,7 +285,10 @@ const RtOutput &CentralApp::tick(uint64_t us)
         if ((changed || !(ticks%4) || (powered && !op.motor_power_enable)) && upper(rt.upper) &&
             !rt.upper_motion) in.upper_hold_ack=rt.upper_hold_seq;
     }
-    led_poll(us,rt);
+    const uint32_t ms=uint32_t(us/1000);
+    led.update(rt,in.safety.estop_ok,connected && core.led_theme(us));
+    LedSafetyLink::Frame f;
+    if (led.link.next(ms,f) && io.can1(f.id,f.data)) led.link.sent(ms,f);
     estop=false;
     if (connected && !(ticks%2)) emit(STATE_FAST,++seq,rt.state);
     if (connected && !(ticks%4)) {
@@ -322,6 +302,7 @@ const RtOutput &CentralApp::tick(uint64_t us)
         }
         emit(DRIVE_STATE,++seq,d);
     }
+    if (connected && !(ticks%20)) emit(LED_DIAG,++seq,led.diagnostics(us));
     ++ticks;
     return rt;
 }

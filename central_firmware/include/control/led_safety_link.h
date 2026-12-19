@@ -14,6 +14,10 @@ public:
     bool updating=false;
     uint8_t update_detail=255;
     bool power_off=false; // LED v1 dev.4+: OFF command, not contact feedback
+    bool theme=false; // default off, refreshed separately from the safety state
+    uint16_t confirmed_state=0;
+    uint8_t link_flags=0, rejects=0;
+    uint32_t build_tag=0;
     uint32_t received=0, reconnects=0;
     void observe(bool loop_ok, bool explicit_arm, bool central_stop=false) {
         if(!loop_ok||central_stop) estop_latched=true;
@@ -36,24 +40,43 @@ public:
             f.data[7]=updating ? update_detail : 0;
             return true;
         }
+        // Always service BIND and STATE first. A missed OFF retries while STATUS still says ON.
+        if(fresh(now) && theme_seq!=UINT16_MAX && (theme!=sent_theme ||
+           ((theme || (link_flags&16)) && now-theme_tx>=200))) {
+            f.id=0x646;put16(f.data,session());put16(f.data+2,theme_seq+1);
+            put32(f.data+4,theme);
+            return true;
+        }
         return false;
     }
     void sent(uint32_t now,const Frame &f) {
         if(f.id==0x626) {nonce=get32(f.data);open_at=now;stage=1;waiting=false;}
-        else if(f.id==0x636) {stage=3;sequence=0;last_status=now;status_seen=false;}
+        else if(f.id==0x636) {
+            stage=3;sequence=confirmed_state=theme_seq=0;last_status=now;
+            status_seen=sent_theme=false;link_flags=rejects=0;build_tag=0;
+        }
         else if(f.id==0x606) {sequence=get16(f.data+2);last_tx=now;sent_flags=get16(f.data+4);}
+        else if(f.id==0x646) {theme_seq=get16(f.data+2);theme_tx=now;sent_theme=f.data[4]!=0;}
     }
     void receive(uint32_t now,uint16_t id,const uint8_t *p) {
         if(id==0x696 && stage==1 && now-open_at<200 && get32(p)==nonce) {
             challenge=get32(p+4);stage=2;
         } else if(id==0x686 && stage==3 && p[0]==1 && get16(p+2)==uint16_t(nonce) &&
-                  get16(p+4)!=0 && get16(p+4)<=sequence && (p[6]&9)==9) {
+                  get16(p+4)>confirmed_state && get16(p+4)<=sequence && (p[6]&9)==9) {
             last_status=now;status_seen=true;active_display=p[1];++received;
+            confirmed_state=get16(p+4);link_flags=p[6];rejects=p[7];
+        } else if(id==0x6a6 && fresh(now) && get32(p+4)==0x02000100U) {
+            build_tag=get32(p);ident_at=now;
         }
     }
     bool fresh(uint32_t now) const {return stage==3 && status_seen && now-last_status<500;}
+    uint16_t session() const {return uint16_t(nonce);}
+    uint32_t identity(uint32_t now) const {return fresh(now) && now-ident_at<1500 ? build_tag : 0;}
 private:
     uint8_t stage=0;
+    uint16_t theme_seq=0;
+    uint32_t theme_tx=0,ident_at=0;
+    bool sent_theme=false;
     uint16_t sequence=0;
     uint32_t nonce=0,challenge=0,open_at=0,last_status=0,last_tx=0,wait_at=0,wait_ms=0;
     uint16_t sent_flags=0;

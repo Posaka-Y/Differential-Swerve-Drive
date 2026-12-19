@@ -116,6 +116,28 @@ void queue_test()
 int main()
 {
     queue_test();
+    {
+        Rig t;
+        LedTheme on{1,1}, invalid{2,2};
+        assert(!t.core.led_theme(0));
+        assert(!t.send(LED_THEME,&on,sizeof(on)-1));
+        assert(t.send(LED_THEME,&on,sizeof(on)));
+        t.now=599999;
+        assert(t.core.led_theme(t.now));
+        assert(!t.send(LED_THEME,&on,sizeof(on)));
+        assert(!t.send(LED_THEME,&invalid,sizeof(invalid)));
+        assert(!t.core.led_theme(600000));
+        assert(t.core.bind_source(7,2) && !t.core.led_theme(t.now));
+        assert(t.send(LED_THEME,&on,sizeof(on)));
+        t.run();
+        for (unsigned i=0;i<32;i++) {
+            ++on.seq;
+            assert(t.send(LED_THEME,&on,sizeof(on)));
+            const auto &out=t.core.step(t.now,t.in);
+            if (i==31) assert(out.op.state==State::Stopping && out.op.reason==OperationReason::InputLost);
+            t.now+=5000;
+        }
+    }
     Rig r;
     for (int i = 0; i < 10; ++i) {
         r.run();

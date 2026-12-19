@@ -90,6 +90,7 @@ bool CentralRtCore::bind_source(uint64_t boot, uint64_t token)
     source_ = boot;
     token_ = token;
     input_ = {};
+    led_ = {};
     out_.upper = {};
     have_upper_ = upper_mode_ = r1_released_ = false;
     mode_ = action_ = request_ = 0;
@@ -108,6 +109,15 @@ bool CentralRtCore::ingest(const Packet &p, uint64_t rx, uint64_t tx, Frame &rep
     }
     if (!token_) return false;
     switch (p.header.type) {
+    case LED_THEME: {
+        // Independent of motion input, mode requests and their watchdogs.
+        LedTheme request;
+        if (p.header.flags || !p.read(request) || request.seq <= led_.seq || request.theme > 1)
+            return false;
+        led_ = request;
+        led_rx_ = rx;
+        return true;
+    }
     case TELEOP_INPUT: {
         TeleopInput sample;
         if (!p.read(sample) || sample.sample_seq <= input_.sample_seq ||

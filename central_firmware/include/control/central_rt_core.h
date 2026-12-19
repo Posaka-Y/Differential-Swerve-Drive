@@ -64,6 +64,9 @@ public:
     // Bind after transport identity/HELLO validation, discard previous stream.
     bool bind_source(uint64_t boot, uint64_t token);
     bool ingest(const host::Packet &packet, uint64_t rx_us, uint64_t tx_us, host::Frame &reply);
+    bool led_theme(uint64_t now_us) const {
+        return led_.theme && now_us-led_rx_ < 600000;
+    }
     const RtOutput &step(uint64_t now_us, RtInputs in);
     bool emit_upper_state(uint16_t seq, uint64_t time_us, const can1_upper_state_t &s,
                           host::Frame &frame) const;
@@ -81,6 +84,8 @@ private:
     RtOutput out_{};
     TrajectoryChunkQueue queue_;
     host::TeleopInput input_{};
+    host::LedTheme led_{};
+    uint64_t led_rx_ = 0;
     uint64_t source_ = 0, token_ = 0, received_ = 0;
     uint64_t upper_rx_ = 0, still_since_ = 0;
     uint16_t upper_seq_ = 0;

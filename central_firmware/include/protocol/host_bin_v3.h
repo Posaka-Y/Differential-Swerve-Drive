@@ -7,7 +7,8 @@ namespace dsd { namespace host {
 constexpr size_t MaxPayload = 240, MaxFrame = 8 + MaxPayload + 2 + 2;
 enum Type : uint8_t {
     HELLO = 1, TIME_SYNC = 2, MODE_REQ = 0x10, TELEOP_INPUT, TRAJECTORY_CHUNK, UPPER_GOAL,
-    STATE_FAST = 0x80, DRIVE_STATE, IMU_ODOM_RAW, UPPER_STATE, POWER_DIAG
+    LED_THEME = 0x14,
+    STATE_FAST = 0x80, DRIVE_STATE, IMU_ODOM_RAW, UPPER_STATE, POWER_DIAG, LED_DIAG
 };
 enum Action : uint8_t { ARM = 1, RUN_TELEOP, RUN_TRAJ, STOP, CLEAR_FAULT };
 enum Button { Connected = 1, R1 = 2, L1 = 4, Options = 8, Circle = 16, Neutral = 32 };
@@ -35,6 +36,13 @@ struct TrajectoryChunk {
     size_t size() const { return offsetof(TrajectoryChunk, segments) + segment_count*sizeof(Segment); }
 };
 struct UpperGoal { float z_mm, r_mm, theta_deg; uint8_t gripper_cmd, homing_req; };
+struct LedTheme { uint32_t seq; uint8_t theme; };
+struct LedDiag {
+    uint64_t time_us;
+    uint32_t build_tag;
+    uint16_t session, state_seq;
+    uint8_t display, link_flags, rejects, requested;
+};
 struct StateFast {
     uint64_t central_time_us;
     float x_m, y_m, yaw_rad, vx, vy, omega;
@@ -62,6 +70,7 @@ struct PowerDiag {
 };
 #pragma pack(pop)
 static_assert(sizeof(Header) == 8 && sizeof(TrajectoryChunk) <= MaxPayload, "packet size");
+static_assert(sizeof(LedTheme) == 5 && sizeof(LedDiag) == 20, "LED wire layout");
 
 struct Packet {
     Header header;

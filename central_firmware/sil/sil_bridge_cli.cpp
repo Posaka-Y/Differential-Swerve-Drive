@@ -1,7 +1,9 @@
 #include "control/central_rt_core.h"
+#include "control/central_led.h"
 #include "swerve_plant.h"
 extern "C" {
 #include "upper_canonical_core.h"
+#include "led_status.h"
 }
 #include <chrono>
 #include <cmath>
@@ -21,6 +23,8 @@ struct Bridge {
     upper_core_t upper{};
     upper_feedback_t measured{0, 0, -1800, 0};
     host::Decoder decoder;
+    CentralLed led;
+    LedStatus tape{};
     uint64_t us = 0, token = 0;
     uint16_t seq = 0, still_ms = 0;
 
@@ -28,6 +32,7 @@ struct Bridge {
         auto &s = in.safety;
         s.estop_ok = s.configuration_ok = s.drives_ok = s.odometry_ok = s.motors_ready = true;
         upper_init(&upper, 0); // SIL-only clearance plane
+        led_init(&tape,0);
     }
     void write(const host::Frame &f) { std::fwrite(f.bytes, 1, f.size, stdout); }
     template<class T> void emit(host::Type type, const T &payload) {
@@ -55,6 +60,23 @@ struct Bridge {
         host::Frame reply;
         if (core.ingest(p, us, us, reply) && reply.size) write(reply);
     }
+    void tick_led() {
+        const uint32_t ms=uint32_t(us/1000);
+        led.update(rt,in.safety.estop_ok,core.led_theme(us));
+        LedSafetyLink::Frame f;
+        if (led.link.next(ms,f)) {
+            led.link.sent(ms,f);
+            if (led_receive(&tape,ms,1,f.id,f.data)==2) {
+                memcpy(f.data+4,&tape.challenge,4);
+                led.link.receive(ms,0x696,f.data);
+            }
+        }
+        led_tick(&tape,ms);
+        if (tape.bound && ms%100==0) {
+            led_status_bytes(&tape,f.data);
+            led.link.receive(ms,0x686,f.data);
+        }
+    }
     void tick() {
         if (us % 5000 == 0) {
             const auto &p = plant.pose;
@@ -69,6 +91,7 @@ struct Bridge {
             still_ms = quiet ? still_ms+5 : 0;
             in.safety.stop_confirmed = still_ms >= 100;
             rt = core.step(us, in);
+            tick_led();
             if (rt.op.epoch != in.safety.prepared_epoch) hello();
             in.safety.prepared_epoch = rt.op.epoch;
             if (us % 10000 == 0) telemetry();
@@ -121,6 +144,7 @@ struct Bridge {
             power.time_us = us;
             power.usb_drops = decoder.drops;
             emit(host::POWER_DIAG, power);
+            emit(host::LED_DIAG, led.diagnostics(us));
         }
     }
 };

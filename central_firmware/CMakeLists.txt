@@ -110,6 +110,17 @@ target_link_libraries(central_v3_app_test PRIVATE canonical_drive)
 # The deployed LED F303 dev7 status logic (c4996df) answers the central V3 LED master.
 target_sources(central_v3_app_test PRIVATE tests/led_dev7/led_status.c)
 target_include_directories(central_v3_app_test PRIVATE tests/led_dev7)
+# Exact led_status.c/.h from claude/led-xmas 69c0d42 (dev8.2). The checkout's
+# firmware/include also contains an older bench header, so prefer this directory.
+add_library(led_dev8 STATIC tests/led_dev8/led_status.c)
+target_include_directories(led_dev8 PUBLIC tests/led_dev8)
+target_compile_options(led_dev8 PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_executable(central_led_test tests/central_led_test.cpp ${canonical}/central_v3_app.cpp)
+target_include_directories(central_led_test PRIVATE ${canonical})
+target_link_libraries(central_led_test PRIVATE led_dev8 differential_swerve_central_core)
+target_compile_features(central_led_test PRIVATE cxx_std_17)
+target_compile_options(central_led_test PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
+add_test(NAME central_led_test COMMAND central_led_test)
 target_link_libraries(drive_v3_app_test PRIVATE canonical_drive)
 target_sources(odom_v3_app_test PRIVATE ../firmware/src/odometry.c
     ../firmware/src/odom_gyro.c ../firmware/src/odom_quality.c)
