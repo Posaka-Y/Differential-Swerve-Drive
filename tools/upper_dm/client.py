@@ -72,6 +72,8 @@ class UpperClient:
             raise ValueError("12-byte UID required")
         self.bus, self.uid, self.clock, self.sleep = bus, uid, clock, sleep
         self.cache = {"z": {}, "r": {}}
+        self.idle_polls = 0
+        self.idle_worst_ms = 0.0
 
     def _recv(self, deadline):
         while self.clock() < deadline:
@@ -91,6 +93,8 @@ class UpperClient:
             nonce = secrets.randbelow(0xFFFFFFFF) + 1
             if deadline is not None and self.clock() >= deadline:
                 break
+            # Never complete a partially received reply with a later request.
+            self.bus.fragments.reset()
             self.bus.send(REQUEST.pack(op, nonce, arg & 0xFFFFFFFF, self.uid + b"RZ01", b"UPD1"))
             header = struct.pack("<4sI4s", b"UMN1", nonce, op)
             end = self.clock() + timeout if deadline is None else deadline
@@ -103,7 +107,11 @@ class UpperClient:
                     return struct.unpack_from("<5I", msg, 12)
                 if msg is None:
                     self.sleep(min(remaining, 0.0005))
-        raise TimeoutError(f"timeout waiting for {op.decode()}")
+                else:
+                    self.bus.fragments.reject = "wrong request"
+        rx = self.bus.fragments
+        detail = rx.reject or f"parts={list(rx.parts)}"
+        raise TimeoutError(f"timeout waiting for {op.decode()} ({detail})")
 
     def set_param(self, op, table, name, value):
         w = self.ask(op, ((table[name] & 0xFFFF) << 16) | (int(value) & 0xFFFF), timeout=0.3)
@@ -153,8 +161,12 @@ class UpperClient:
         contacts = ((switches >> 8) | (switches >> 16)) >> 2
         if z_lim == 3 or r_lim == 3 or (contacts & 15) != (z_lim | (r_lim << 2)):
             raise RuntimeError("conflicting or changing Z/R contacts")
+        self.idle_polls += 1
+        self.idle_worst_ms = max(self.idle_worst_ms, elapsed * 1000)
         return dict(tag=f"{TAG:08x}", uid_ok=True, ms=ms, motor_rx=motor_rx,
-                    limits=limit_flags(z_lim,r_lim), latency_ms=round(elapsed * 1000, 3))
+                    limits=limit_flags(z_lim,r_lim), latency_ms=round(elapsed * 1000, 3),
+                    idle_polls=self.idle_polls, idle_worst_ms=round(self.idle_worst_ms, 3),
+                    reordered=self.bus.fragments.reordered)
 
     def setup_steps(self):
         """Yield after each parameter reply so the bridge can handle STOP during setup."""

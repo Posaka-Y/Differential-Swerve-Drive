@@ -23,29 +23,39 @@ def wrap(packet):
 
 
 class Fragments:
-    """Reassemble the 5 x 7-byte fragments (0xE0..0xE4) of one 32-byte reply."""
+    """One outstanding J301 reply. SDK callbacks may arrive out of CAN order."""
 
     def __init__(self):
-        self.pending = bytearray()
-        self.start = 0
+        self.reordered = 0
+        self.reset()
+
+    def reset(self):
+        self.parts = {}
+        self.start = None
+        self.reject = ""
 
     def feed(self, data, now):
         if len(data) != 8 or not 0xE0 <= data[0] <= 0xE4:
             return None
         part = data[0] - 0xE0
-        if not part:
+        if self.start is None:
             self.start = now
-            self.pending.clear()
-        if len(self.pending) != 7 * part or now - self.start > 0.1:
-            self.pending.clear()
+        if part in self.parts or not 0 <= now - self.start <= 0.1:
+            self.reject = "duplicate" if part in self.parts else "expired"
+            self.parts.clear()
+            self.start = None
             return None
-        self.pending.extend(data[1:])
-        if part == 4:
-            packet = bytes(self.pending)
-            self.pending.clear()
-            if wrap(packet[:32]) == packet:
-                return packet[:32]
-        return None
+        self.parts[part] = data[1:]
+        if len(self.parts) != 5:
+            return None
+        packet = b"".join(self.parts[i] for i in range(5))
+        reordered = tuple(self.parts) != (0, 1, 2, 3, 4)
+        self.reset()
+        if wrap(packet[:32]) != packet:
+            self.reject = "CRC"
+            return None
+        self.reordered += int(reordered)
+        return packet[:32]
 
 
 def load_uid(folder):

@@ -278,7 +278,7 @@ class ObservationTest(unittest.TestCase):
         from unittest.mock import Mock
         from tools.upper_dm.client import UpperClient
         uid=bytes(range(12))
-        client=UpperClient(None,uid)
+        client=UpperClient(Mock(fragments=Mock(reordered=0)),uid)
         replies={b"PING": (TAG,42,*struct.unpack("<3I",uid)), b"STAT": (43,0,0,0,0x180000),
                  b"ZSTA": (2<<16,0,0,0,0), b"RSTA": (1<<16,0,0,0,0)}
         client.ask=Mock(side_effect=lambda op,**kw:replies[op])
