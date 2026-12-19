@@ -17,6 +17,7 @@ from .images import (
     CENTRAL_R4,
     CENTRAL_R7,
     CENTRAL_R8,
+    CENTRAL_R9,
     DRIVE,
     LEGACY_DRIVE,
     LEGACY_ODOM,
@@ -54,12 +55,12 @@ def reserve(root):
 def audit(robot):
     catalog = {
         name: read_image(name)
-        for name in (CENTRAL_R7, CENTRAL_R4, CENTRAL_R8, DRIVE, ODOM_100HZ_R4,
+        for name in (CENTRAL_R7, CENTRAL_R4, CENTRAL_R8, CENTRAL_R9, DRIVE, ODOM_100HZ_R4,
                      ODOM_100HZ_R3, ODOM_100HZ_R2, ODOM_100HZ_R1,
                      ODOM_50HZ, LEGACY_DRIVE, LEGACY_ODOM)
     }
     for relay, odometry in ((CENTRAL_R7, ODOM_100HZ_R3), (CENTRAL_R4, ODOM_100HZ_R2),
-                            (CENTRAL_R8, ODOM_100HZ_R4)):
+                            (CENTRAL_R8, ODOM_100HZ_R4), (CENTRAL_R9, ODOM_100HZ_R3)):
         for child in (DRIVE, odometry):
             require(
                 struct.pack("<I", catalog[child].tag) in catalog[relay].data,

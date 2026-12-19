@@ -78,7 +78,8 @@ class Checks(unittest.TestCase):
             catalog = cli.audit(None)
         r3, r4 = catalog[cli.ODOM_100HZ_R3], catalog[cli.ODOM_100HZ_R4]
         self.assertEqual((cli.CENTRAL, cli.ODOM), (cli.CENTRAL_R7, cli.ODOM_100HZ_R3))
-        for relay, partner, wrong in [(cli.CENTRAL_R7, r3, r4), (cli.CENTRAL_R8, r4, r3)]:
+        for relay, partner, wrong in [(cli.CENTRAL_R7, r3, r4), (cli.CENTRAL_R8, r4, r3),
+                                      (cli.CENTRAL_R9, r3, r4)]:
             self.assertIn(struct.pack("<I", partner.tag), catalog[relay].data)
             self.assertNotIn(struct.pack("<I", wrong.tag), catalog[relay].data)
         a = Namespace(unit=4, via_r4=False, via_r8=False, action="install-100hz-r4",
