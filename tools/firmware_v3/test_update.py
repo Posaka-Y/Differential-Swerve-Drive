@@ -7,6 +7,7 @@ import zlib
 from argparse import Namespace
 from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
+from pathlib import Path
 
 from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.link import dsd_link as wire
@@ -250,8 +251,35 @@ class Checks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_image(other, img.data, img.tag)
 
+    def test_idle_timeout_does_not_block_update(self):
+        p = Peer(1)
+        p.observe(0x401, struct.pack("<QIIIBB10x", 9, 123, 3, CONSTANTS_HASH, 1, 7))
+        data = bytearray(64)
+        for seq in (1, 2):
+            struct.pack_into("<QI", data, 16, 9, seq)
+            struct.pack_into("<HHI", data, 56, 36 | 64, 1, 1 << 10)
+            p.observe(0x2B1, data)
+        self.assertEqual(p.result().tag, 123)
+        struct.pack_into("<HHI", data, 56, 37, 1, 1 << 10)
+        with self.assertRaises(ValueError):
+            p.observe(0x2B1, data)
+
+    def test_independent_development_target(self):
+        for unit, name in ((1, cli.DRIVE_R2), (4, cli.ODOM)):
+            released = read_image(name)
+            a = Namespace(unit=unit, via_dev=1, expected=0x1234, action="install", dev_bin=Path("fixture"),
+                          confirm_sha256=cli.digest(released.data))
+            with patch.object(Path, "read_bytes", return_value=released.data):
+                before, target = cli.select_images(a, {})
+                self.assertEqual((before.tag, target.tag), (0x1234, released.tag))
+                with self.assertRaises(ValueError):
+                    cli.local_application(5-unit, a.dev_bin)
+                a.confirm_sha256 = "wrong"
+                with self.assertRaises(ValueError):
+                    cli.select_images(a, {})
+
     def test_drive_output_and_version(self):
-        for flags in (0, 37, 44, 52, 100, 164):
+        for flags in (0, 37, 44, 52, 164):
             p = Peer(1)
             data = bytearray(64)
             struct.pack_into("<QI", data, 16, 9, 1)

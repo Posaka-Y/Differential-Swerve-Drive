@@ -30,6 +30,8 @@ from .images import (
     ODOM_100HZ_R2,
     ODOM_100HZ_R3,
     ODOM_100HZ_R4,
+    Image,
+    check_image,
     digest,
     enrollment,
     read_image,
@@ -121,8 +123,29 @@ def select_relay(args, catalog):
     return catalog[CENTRAL_R4]
 
 
+def local_application(unit, path):
+    role = "odometry" if unit == 4 else "drive"
+    data = path.read_bytes()
+    require(len(data) >= 544, "truncated V3 application")
+    tag, = struct.unpack_from("<I", data, 540)
+    check_image(role, data, tag)
+    return Image("dev-" + role, role, tag, data, False)
+
+
 def select_images(args, catalog):
     unit = args.unit
+    if getattr(args, "via_dev", None) and args.action in ("install", "identify"):
+        # Current V3 binary need not be published. Its actual tag, UID, role,
+        # geometry, idle state and boot are checked by the relay and loader.
+        require(0 < args.expected <= 0xffffffff, "expected a V3 application tag")
+        role = "odometry" if unit == 4 else "drive"
+        expected = Image("dev-" + role, role, args.expected, b"", False)
+        if args.action == "identify":
+            return expected, expected
+        require(args.dev_bin, "use --dev-bin for a development application")
+        target = local_application(unit, args.dev_bin)
+        require(args.confirm_sha256 == digest(target.data), "confirm the complete target application SHA-256")
+        return expected, target
     target = catalog[ODOM if unit == 4 else DRIVE]
     old = catalog[LEGACY_ODOM if unit == 4 else LEGACY_DRIVE]
     expected = old if args.expected == old.tag else target
@@ -190,7 +213,7 @@ def hardware(args, catalog):
             print(json.dumps(row), flush=True)
 
         log(
-            "requested", action=args.action, unit=unit, release=target.release, sha256=digest(target.data)
+            "requested", action=args.action, unit=unit, release=target.release, sha256=digest(target.data) if target.data else None
         )
         # No controller, gamepad or ROS subscriptions. The MCU independently checks the coil pin.
         with serial.Serial(str(path), 115200, timeout=0.002, write_timeout=0.1, exclusive=True) as port:
@@ -254,8 +277,11 @@ def main(argv=None):
     parser.add_argument(
         "--expected", type=lambda s: int(s, 16), help="currently running application tag, hex"
     )
+    parser.add_argument("--dev-bin", type=Path, help="verified V3 CAN application for install --via-dev")
     parser.add_argument("--confirm-sha256", help="explicit target application digest for a write")
     a = parser.parse_args(argv)
+    if a.dev_bin and not (a.via_dev and a.action == "install"):
+        parser.error("--dev-bin requires install --via-dev")
     if a.via_dev is not None and not 0 < a.via_dev <= 0xffffffff:
         parser.error("invalid development relay tag")
     if a.action != "verify":
@@ -273,7 +299,8 @@ def main(argv=None):
     elif any((a.unit, a.expected, a.confirm_sha256, a.motor_power_off, a.via_r4, a.via_r8, a.via_r10, a.via_r11, a.via_dev)):
         parser.error("offline verify only accepts --robot-root")
     try:
-        catalog = audit(a.robot_root)
+        # A single development target requires only its own enrollment.
+        catalog = {} if a.via_dev and a.action in ("install", "identify") else audit(a.robot_root)
         if a.action == "verify":
             print("Offline only. No port opened.")
         else:

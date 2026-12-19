@@ -10,6 +10,7 @@ sys.path.insert(0, str(ROOT))
 from test_v3_can_arm import UID, VTOR, Board
 
 from tools.firmware_v3 import images
+from tools.firmware_v3.__main__ import local_application
 from tools.firmware_v3.client import Relay
 
 
@@ -156,8 +157,9 @@ def run(unit):
     assert struct.pack("<I", candidate.tag) in central.data
     port = SimPort(unit, central.tag)
     try:
-        if unit != 4:
-            assert candidate.data == port.chip.app, "drive build differs from candidate"
+        filename = "odom_v3_can_f405.bin" if unit == 4 else "drive_v3_can_g474.bin"
+        local = local_application(unit, ROOT / "firmware/build/canonical-can" / filename)
+        assert local.data == port.chip.app
         if unit == 4:
             prior = images.read_image(images.ODOM_50HZ)
             first = images.read_image(images.ODOM_100HZ_R1)
@@ -168,6 +170,8 @@ def run(unit):
                 (prior, first),
                 (first, second),
                 (second, candidate),
+                (candidate, local),
+                (local, candidate),
                 (candidate, withdrawn),
                 (withdrawn, candidate),
                 (candidate, second),
@@ -176,7 +180,7 @@ def run(unit):
                 (prior, previous),
             )
         else:
-            steps = ((previous, candidate), (candidate, previous))
+            steps = ((previous, candidate), (candidate, local), (local, candidate), (candidate, previous))
         for i, (source, target) in enumerate(steps):
             relay = Relay(port, unit, central.tag, 1000 + i * 2000, clock=port.clock)
             events = []

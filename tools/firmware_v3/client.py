@@ -59,9 +59,11 @@ class Peer:
             elif ident == 0x2B0 + self.unit and len(data) == 64:
                 boot, seq = struct.unpack_from("<QI", data, 16)
                 flags, valid, errors = struct.unpack_from("<HHI", data, 56)
+                # r2 retains TIMEOUT after DISABLE until the next PREPARE.
+                # Inspect only: the HELLO must independently report idle.
                 require(
-                    boot and not (flags & 0xD9) and flags & 36 == 36 and valid & 1 and not errors,
-                    "drive output, motor feedback, AMT, calibration or fault",
+                    boot and not (flags & 0x99) and flags & 36 == 36 and valid & 1 and not (errors & ~(1 << 10)),
+                    "drive output, motor feedback, AMT, calibration or active fault",
                 )
                 require(not self.boot or self.boot == boot, "inconsistent drive boot")
                 self.boot = boot
