@@ -11,22 +11,14 @@
 `embedded_build_tag` はタグ欄をゼロにして求めたSHA-256の先頭8桁。書込みファイルの完全なハッシュは各manifestの `artifacts` と `SHA256SUMS` にある。実機版は[台帳](../../firmware/releases/CURRENT.json)とGit外の個体別記録を併用する。
 
 <a id="r8-offline"></a>
-## 未配備の候補　中央r8・測位r4
+<a id="r9-offline"></a>
+## 未配備の中央r9と配備版での調査
 
-2026-12-19。リリースのソースは `700481f`、配布物は `f8c928e`。現物は上表のまま。駆動3枚の再生成結果は配備BINと一致する。上半身・LED・原点・ローダーの変更はない。
+[中央r9](../../firmware/releases/central-v3-can-relay-20261219-r9/manifest.json) `83d0083c`、46,164 B、BIN SHA-256先頭 `cbf54f5026fb`。ソース `2253760`、ARM GCC 13.2.1で再生成一致。駆動 `3742ebea` と測位r3 `2106c41a` を要求する。中央r8は過去の送信破棄で運転を禁止し、測位r4は連続失敗の模擬で破棄106件を防げなかった。**両版は書込み対象外**。既存BINは比較用に保存。測位の新規リリースなし。
 
-| 対象 | タグ | BIN長 | BIN全体のSHA-256 |
-|---|---|---:|---|
-| [中央G474 中継r8](../../firmware/releases/central-v3-can-relay-20261219-r8/manifest.json) | `add36648` | 45,536 B | `3f2cfdda8bd026ac217b10c478ceddd91690079a7e52679b0eb78ecb25180d43` |
-| [測位F405 config8 r4](../../firmware/releases/odom-v3-can-100hz-20261219-r4/manifest.json) | `673182e2` | 15,524 B | `5c2b8e5f89b408802e4b707574688a4f1ecd48b12943103161a4d1c0fb95ddfb` |
-
-候補は[送信失敗の処理と初回診断](../communication/CENTRAL_HOST_BOUNDARY_V3.md)を変更した。実機で仲裁負けが集中した理由や駆動24 V切断との因果は未確定。ログは保全済み。測位のCAN配線とロジック給電を現地確認し、動力を物理切断したまま、書込み対象と再起動の許可を確認してから移行する。点検FAIL中に運転や異常解除へ進まない。
-
-1. mini PCの作業版を同期し、下記のファイル・個体記録の照合を行う。配備版のタグと起動状態を別に読む。異常の記録を保存する。
-2. 移行する場合は中央r7を使ってID 4だけを先に切り替える。専用の `install-100hz-r4` は送信元r7、現在の測位r3、更新先r4の組合せに固定。下記の個別引数とr4のBIN全体のSHA-256が必要。r7のまま測位r4を `identify` で確認できるが、通常運転の版はまだ一致しない。
-3. 測位の配信確認後に中央r8をUSB DFUの既存手順で照合・退避・更新し、全域読戻し、USBの再認識、タグと起動番号を確認する。r8では `identify --via-r8` で駆動3局と測位を個別照合。駆動の更新はしない。
-4. 整備接続を閉じ、`bash tools/linux/ob_demo.sh check --candidate-r8 --verify-turn-handoff --seconds 180` で無励磁確認する。候補指定は点検専用。通常の点検と運転の既定は中央r7・測位r3。台帳、運転対象の版、試験記録は現物の照合後に更新する。
-5. 復旧を別途行う場合、測位r4からr3への `restore-100hz-r3` にも現在版と戻し先の完全なハッシュの指定が必要。中央がr8のときだけ `--via-r8` を指定。通常運転には中央もr7との組合せに戻す。失敗時の自動再試行・自動復旧は行わない。
+- 次は中央r7・測位r3のまま、既存の無励磁監視APIに対し `python3 -m tools.dsd.record_power .local/firmware/tests/power.jsonl --api-port 18780` を別端末で実行する。出力は毎回新しいファイルを指定。記録側はGETのみ。Enterで「切断」「接続」を交互に記録し、文字入力で任意の印、qで終了する。
+- 測位診断は約250 ms周期。各増分をAPIで観測した時刻で、最寄りの印の前後各1秒と印なしに分ける。比較不能は `?`。中央時刻・各boot・LED鮮度・初回異常を照合し、CAN波形・ロジック電源の実測と突き合わせる。24 V操作との因果は未確定。
+- 中央候補の配備と再起動は未実施。配備後の照合用 `check --candidate-r9 --verify-turn-handoff` は無励磁点検専用。通常の点検・運転対象と台帳は上表のまま。[判定と原点変更](../communication/CENTRAL_HOST_BOUNDARY_V3.md)
 
 ## mini PCの再開後に行うファイル確認
 
@@ -38,7 +30,7 @@ ROBOT="$HOME/Desktop/Differential-Swerve-Drive"
 python3 -m tools.firmware_v3 verify --robot-root "$ROBOT"
 ```
 
-中央r4・r7、下位配備版2種、復旧用5種、初回導入記録4台分はmini PCで照合済み。個体記録はGit外で保持する。候補の中央r8・測位r4を加えた11版の照合は開発PCで実施。mini PCは停止中で、候補の同期と個体別照合は未実施。
+中央r4・r7、下位配備版2種、復旧用5種、初回導入記録4台分はmini PCで照合済み。個体記録はGit外で保持する。中央r9と保存版を含む12版の照合は開発PCで実施。mini PCは停止中で、候補の同期と個体別照合は未実施。
 
 ## 配備済みの中央r7・測位r3に対する手順
 
@@ -68,7 +60,7 @@ python3 -m tools.firmware_v3 verify --robot-root "$ROBOT"
 - 駆動は [V3用リンカ](../../firmware/linker/STM32G474RE_V3_CAN.ld) で `0x08040000` から64 KiB。dev16と同じ起動履歴2ページを使い、原点ページは保持する。更新時も既存ローダーと個体データを配信しない。共有バスでは自局の指令・更新だけを受ける。[ST RM0440](https://www.st.com/resource/en/reference_manual/rm0440-stm32g4-series-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=1982)
 - 測位は [V3用リンカ](../../firmware/linker/STM32F405RG_V3_CAN.ld) のsector 4、`0x08010000` から64 KiB。VTORも同じ位置へ移す。sector 11の起動履歴を保持する。[ST RM0090](https://www.st.com/resource/en/reference_manual/rm0090-stm32f405-415-stm32f407-417-stm32f427-437-and-stm32f429-439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=75)
 - 通常の `canonical-arm/drive_v3_g474.bin` と `odom_v3_f405.bin` はFlash先頭配置で、導入済みローダーと重なる。配布対象は上表の専用BINのみ。CRCとUIDは信頼した整備バスでの誤配信検出用。
-- ARM GCC 13.2.1で再生成して3候補とも一致。ホストCTest、実ローダーと新旧アプリのARM命令模擬、Python配信→C++中央→模擬CAN→実アプリ命令を確認。IDごとにDATA応答欠落、再送、再更新、旧版復帰を試験した。実機への配備結果は上記参照。物理電断、実走、Z保持は未確認。
+- 配備時の3版は当時のソースからARM GCC 13.2.1で再生成一致。ホストCTest、実ローダーと新旧アプリのARM命令模擬、Python配信→C++中央→模擬CAN→実アプリ命令を確認。IDごとにDATA応答欠落、再送、再更新、旧版復帰を試験した。実機への配備結果は上記参照。物理電断、実走、Z保持は未確認。
 
 ### 再現手順（開発PC）
 
@@ -90,4 +82,4 @@ python3 firmware/scripts/test_odom_upgrade_arm.py
 python3 firmware/scripts/test_rotation_arm.py
 ```
 
-現在のソースで生成する組合せは中央r8・測位r4。`test_odom_upgrade_arm.py` はr8経由の測位r4→r3を調べる。旧r7を同じツールチェーンで再現したディレクトリ（BINとsymbols）を `--r7-build` に指定すれば、配備BINとの完全一致を確認した上でr7経由のr3→r4も先に試験する。5枚のARM模擬からROS 2点検まで通すには[機器なしの再検証](../testing/V3_ROTATION_TRIAL.md)も参照する。
+現在のソースから収録する新候補は中央r9のみ。測位のビルド出力は診断用で配備r3と異なる。`test_odom_upgrade_arm.py` は仮想中央r9で保存版r4からr3への復旧経路を確認する。5枚のARM模擬からROS 2点検まで通すには[機器なしの再検証](../testing/V3_ROTATION_TRIAL.md)を参照する。
