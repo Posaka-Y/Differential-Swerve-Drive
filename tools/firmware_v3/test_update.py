@@ -55,6 +55,24 @@ def opened_relay():
 
 
 class Checks(unittest.TestCase):
+    def test_r4_transition_is_explicit_and_restricted_to_odometry(self):
+        from argparse import Namespace
+        with redirect_stdout(io.StringIO()):
+            catalog = cli.audit(None)
+        old = catalog[cli.ODOM_100HZ_R2].tag
+        new = catalog[cli.ODOM].tag
+        args = Namespace(unit=4, via_r4=False, action="install", expected=old)
+        self.assertEqual(cli.select_relay(args, catalog).release, cli.CENTRAL)
+        args.via_r4 = True
+        for op, tag in [("install", old), ("identify", old), ("identify", new)]:
+            args.action, args.expected = op, tag
+            self.assertEqual(cli.select_relay(args, catalog).release, cli.CENTRAL_R4)
+        for unit, op, tag in [(1, "install", old), (4, "restore", new), (4, "install", new),
+                              (4, "identify", 1), (4, "recover-v3", None)]:
+            args.unit, args.action, args.expected = unit, op, tag
+            with self.assertRaisesRegex(ValueError, "via-r4"):
+                cli.select_relay(args, catalog)
+
     def test_legacy_pose_crc_and_generation(self):
         peer = Peer(4)
         peer.observe(0x6C4, struct.pack("<IBBBB", 0x378CF82F, 2, 6, 0x47, 0))
@@ -124,6 +142,7 @@ class Checks(unittest.TestCase):
             ["restore-faulted-odom", "--unit", "1"],
             ["recover-v3", "--unit", "4", "--robot-root", "."],
             ["verify", "--motor-power-off"],
+            ["verify", "--via-r4"],
         ):
             with (
                 self.subTest(args=args),

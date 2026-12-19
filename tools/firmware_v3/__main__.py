@@ -14,12 +14,14 @@ from pathlib import Path
 from .client import Relay
 from .images import (
     CENTRAL,
+    CENTRAL_R4,
     DRIVE,
     LEGACY_DRIVE,
     LEGACY_ODOM,
     ODOM,
     ODOM_50HZ,
     ODOM_100HZ_R1,
+    ODOM_100HZ_R2,
     digest,
     enrollment,
     read_image,
@@ -48,13 +50,15 @@ def reserve(root):
 def audit(robot):
     catalog = {
         name: read_image(name)
-        for name in (CENTRAL, DRIVE, ODOM, ODOM_100HZ_R1, ODOM_50HZ, LEGACY_DRIVE, LEGACY_ODOM)
+        for name in (CENTRAL, CENTRAL_R4, DRIVE, ODOM, ODOM_100HZ_R2, ODOM_100HZ_R1,
+                     ODOM_50HZ, LEGACY_DRIVE, LEGACY_ODOM)
     }
-    for child in (DRIVE, ODOM):
-        require(
-            struct.pack("<I", catalog[child].tag) in catalog[CENTRAL].data,
-            "central image does not contain the expected application tag",
-        )
+    for relay, odometry in ((CENTRAL, ODOM), (CENTRAL_R4, ODOM_100HZ_R2)):
+        for child in (DRIVE, odometry):
+            require(
+                struct.pack("<I", catalog[child].tag) in catalog[relay].data,
+                "central image does not contain the expected application tag",
+            )
     for name, image in catalog.items():
         print(f"OK {name} tag={image.tag:08x} bytes={len(image.data)} sha256={digest(image.data)[:12]}")
     if robot:
@@ -64,17 +68,31 @@ def audit(robot):
     return catalog
 
 
+def select_relay(args, catalog):
+    if not args.via_r4:
+        return catalog[CENTRAL]
+    # Update the odometer first so the new central starts with its pinned
+    # sensor already streaming. Never auto-detect, downgrade or touch a drive.
+    previous = catalog[ODOM_100HZ_R2].tag
+    require(args.unit == 4 and (
+        (args.action == "identify" and args.expected in (previous, catalog[ODOM].tag))
+        or (args.action == "install" and args.expected == previous)
+    ), "--via-r4 only supports ID 4 r2 to r3 installation and identification")
+    return catalog[CENTRAL_R4]
+
+
 def hardware(args, catalog):
     import serial
 
     root = args.robot_root
     unit = args.unit
+    central = select_relay(args, catalog)
     uid = enrollment(root, unit)
     target = catalog[ODOM if unit == 4 else DRIVE]
     old = catalog[LEGACY_ODOM if unit == 4 else LEGACY_DRIVE]
     expected = old if args.expected == old.tag else target
     if unit == 4:
-        for release in (ODOM_50HZ, ODOM_100HZ_R1):
+        for release in (ODOM_50HZ, ODOM_100HZ_R1, ODOM_100HZ_R2):
             if args.expected == catalog[release].tag:
                 expected = catalog[release]
     if args.expected is not None:
@@ -82,14 +100,16 @@ def hardware(args, catalog):
     if args.action in ("restore", "recover-legacy", "restore-faulted-odom"):
         target = old
     if args.action == "restore-100hz-r1":
-        require(unit == 4 and expected.release == ODOM, "requires current config8 r2 on ID4")
+        require(unit == 4 and expected.release in (ODOM, ODOM_100HZ_R2), "requires config8 r2/r3 on ID4")
         target = catalog[ODOM_100HZ_R1]
+    if args.action == "restore-100hz-r2":
+        require(unit == 4 and expected.release == ODOM, "requires config8 r3 on ID4")
+        target = catalog[ODOM_100HZ_R2]
     if args.action == "restore-50hz":
-        require(unit == 4 and expected.release in (ODOM, ODOM_100HZ_R1), "requires config8 on ID4")
+        require(unit == 4 and expected.release in (ODOM, ODOM_100HZ_R2, ODOM_100HZ_R1), "requires config8 on ID4")
         target = catalog[ODOM_50HZ]
     if args.action == "identify":
         target = expected  # audit the queried release, never imply an upgrade
-    central = catalog[CENTRAL]
     path = Path("/dev/dsd-central")
     require(
         path.resolve(strict=True).name.startswith("ttyACM"),
@@ -151,12 +171,14 @@ def main(argv=None):
             "restore-faulted-odom",
             "restore-50hz",
             "restore-100hz-r1",
+            "restore-100hz-r2",
         ),
     )
     parser.add_argument(
         "--robot-root", type=Path, help="root containing the on-site .local/firmware records"
     )
     parser.add_argument("--unit", type=int, choices=range(1, 5))
+    parser.add_argument("--via-r4", action="store_true", help="ID 4 r2 to r3 transition via the exact r4 relay")
     parser.add_argument(
         "--motor-power-off", action="store_true", help="on-site confirmation of physical isolation"
     )
@@ -177,7 +199,7 @@ def main(argv=None):
             parser.error("specify --expected for an application already running")
         if a.action != "identify" and not a.confirm_sha256:
             parser.error("each write needs its own --confirm-sha256")
-    elif any((a.unit, a.expected, a.confirm_sha256, a.motor_power_off)):
+    elif any((a.unit, a.expected, a.confirm_sha256, a.motor_power_off, a.via_r4)):
         parser.error("offline verify only accepts --robot-root")
     try:
         catalog = audit(a.robot_root)
