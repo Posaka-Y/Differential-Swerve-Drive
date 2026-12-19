@@ -57,7 +57,8 @@ void dsd_usb_early_boot(void)
 void tud_cdc_line_coding_cb(uint8_t itf, cdc_line_coding_t const *coding)
 {
     (void)itf;
-    if (coding->bit_rate!=DFU_TOUCH_BPS || (GPIOC->ODR&2u)) return; // coil energized: refuse
+    // Refuse while the coil is commanded on or its pin still reads high (V2 checked the pin).
+    if (coding->bit_rate!=DFU_TOUCH_BPS || (GPIOC->ODR&2u) || (GPIOC->IDR&2u)) return;
     tud_disconnect();
     clock_delay_ms(100);
     dfu_request=DFU_MARKER;

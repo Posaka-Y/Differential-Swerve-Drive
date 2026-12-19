@@ -1,36 +1,71 @@
 #!/usr/bin/env bash
-# Write central_v3_g474.bin to the central G474 over USB DFU (mini PC only).
-# usage: flash_central_dfu.sh <port> <central_v3_g474.bin> <new work directory outside Git> [--yes]
-#   <port>  current CDC port of the central, e.g. /dev/serial/by-id/usb-cafe_Central_V2_CAN_FD_Monitor-if00
+# Write the central G474 over USB DFU (mini PC only).
+#
+# usage: flash_central_dfu.sh <port> <image.bin> <new work dir outside Git> --yes
+#        flash_central_dfu.sh --restore <port> <before.bin> <new work dir> --yes
+#        flash_central_dfu.sh --recover <usb path, e.g. 1-1.3> <image.bin> <new work dir> --yes
+#   <port>     current CDC port of the central (/dev/dsd-central or /dev/serial/by-id/...)
+#   --restore  write back a full-flash backup, application area only (boot journal kept)
+#   --recover  board already sitting in ROM DFU at that USB path (no CDC to start from)
+#
 # Preconditions (confirm on site before running): motor power isolated, coil released
 # (`motor_en=0`), no bridge or runner holding the port. Both entry paths refuse while the coil is on.
-# Steps: enter ROM DFU (V2 `reboot-dfu`, or V3 1200 bps touch) -> back up all 512 KiB ->
-# write the image at 0x08000000 -> read back all 512 KiB and compare -> leave DFU.
-# The backup (before.bin) restores the previous firmware with: dfu-util -a 0 -d 0483:df11 -s 0x08000000 -D before.bin
+# Steps: resolve the board's USB path -> enter ROM DFU (V2 `reboot-dfu` or V3 1200 bps touch) ->
+# use only the DFU device at that same path -> back up all 512 KiB -> check the boot journal ->
+# write the application area -> read back all 512 KiB and compare -> leave DFU -> wait for the
+# central CDC to re-enumerate at the same path.
+# The boot journal page (0x0807F000) and the calibration page are never written: boot IDs must
+# not be reused (docs/communication/OPERATION_AND_SIM_CONTRACT.md).
 set -euo pipefail
-port=${1:?port} image=$(realpath "${2:?image}") work=${3:?work directory}
+mode=write
+case ${1:-} in --restore|--recover) mode=${1#--}; shift ;; esac
+target=${1:?port or usb path} source=$(realpath "${2:?image}") work=${3:?work directory}
 [[ ${4:-} == --yes ]] || { echo "Confirm power isolation on site, then rerun with --yes" >&2; exit 2; }
 [[ -e $work ]] && { echo "refusing existing $work" >&2; exit 2; }
 command -v dfu-util >/dev/null || { echo "install dfu-util" >&2; exit 2; }
 mkdir -p "$work"
 work=$(realpath "$work")
 exec > >(tee "$work/flash.log") 2>&1
-size=$(stat -c %s "$image")
-(( size > 0 && size <= 0x7F000 )) || { echo "image size $size outside the application area" >&2; exit 1; }
-sha256sum "$image" | tee "$work/image.sha256"
-# The G474 programs 64-bit double words; pad with erased bytes so the ROM loader
-# does not fill the last word with stale buffer contents.
-python3 -c 'import sys; d=open(sys.argv[1],"rb").read(); open(sys.argv[2],"wb").write(d+b"\xff"*(-len(d)%8))' \
-    "$image" "$work/program.bin"
-image=$work/program.bin
-size=$(stat -c %s "$image")
-dfu() { dfu-util -a 0 -d 0483:df11 "$@"; }
-in_dfu() { dfu-util -l 2>/dev/null | grep -q '0483:df11'; }
+APP_END=$((0x7F000))  # BOOT journal and CALIB pages follow
 
-if ! in_dfu; then
-    model=$(udevadm info --query=property --name="$port" | sed -n 's/^ID_MODEL=//p')
-    echo "entering DFU from $model"
-    python3 - "$port" "$model" <<'EOF'
+usb_path() {  # sysfs USB port path ("1-1.3") of a tty
+    local dev
+    dev=$(udevadm info --query=path --name="$1") || return 1
+    sed -E 's#.*/([0-9]+-[0-9.]+)/[0-9]+-[0-9.]+:[0-9.]+/.*#\1#' <<<"$dev"
+}
+dfu_at() { dfu-util -l 2>/dev/null | grep '0483:df11' | grep -F "path=\"$1\"" | grep -q 'alt=0'; }
+any_dfu() { dfu-util -l 2>/dev/null | grep -q '0483:df11'; }
+
+# Image checks: application area only, a USB-capable central build, padded to double words.
+python3 - "$mode" "$source" "$work/program.bin" "$APP_END" <<'EOF'
+import sys
+mode, src, out, app_end = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
+d = open(src, "rb").read()
+if mode == "restore":
+    if len(d) != 512 * 1024:
+        sys.exit("restore expects a 512 KiB full-flash backup")
+    d = d[:app_end].rstrip(b"\xff")
+elif b"DSD Central V3" not in d:
+    sys.exit("image lacks the USB descriptor 'DSD Central V3' (built without TinyUSB?); refusing")
+if not 0 < len(d) <= app_end:
+    sys.exit(f"image size {len(d)} outside the application area")
+# The G474 programs 64-bit double words; pad with erased bytes.
+open(out, "wb").write(d + b"\xff" * (-len(d) % 8))
+EOF
+sha256sum "$source" "$work/program.bin" | tee "$work/image.sha256"
+image=$work/program.bin
+
+if [[ $mode == recover ]]; then
+    path=$target
+    dfu_at "$path" || { echo "no ROM DFU device at USB path $path" >&2; exit 1; }
+else
+    path=$(usb_path "$target") || { echo "cannot resolve $target" >&2; exit 1; }
+    [[ $path =~ ^[0-9]+-[0-9.]+$ ]] || { echo "unexpected USB path '$path' for $target" >&2; exit 1; }
+    # Never pick up some other board that already waits in DFU.
+    any_dfu && { echo "another device is already in DFU; disconnect it or use --recover" >&2; exit 1; }
+    model=$(udevadm info --query=property --name="$target" | sed -n 's/^ID_MODEL=//p')
+    echo "entering DFU from $model at USB path $path"
+    python3 - "$target" "$model" <<'EOF'
 import sys, time, serial
 port, model = sys.argv[1:]
 if "Central_V2" in model:
@@ -44,27 +79,35 @@ if "Central_V2" in model:
             reply = b""  # it already reset into the ROM loader
         if reply:
             sys.exit(f"V2 refused reboot-dfu (coil on?): {reply!r}")
-else:
+elif "DSD_Central_V3" in model:
     try:
         serial.Serial(port, 1200, exclusive=True).close()  # V3 dfu touch
     except serial.SerialException:
         pass  # the device may drop off the bus while closing
+else:
+    sys.exit(f"{port} is not a central ({model})")
 EOF
-    for _ in $(seq 50); do in_dfu && break; sleep 0.2; done
-    in_dfu || { echo "no DFU device: coil on, or the firmware has no USB DFU entry" >&2; exit 1; }
+    for _ in $(seq 50); do dfu_at "$path" && break; sleep 0.2; done
+    dfu_at "$path" || { echo "no DFU device at $path: coil on, or no USB DFU entry" >&2; exit 1; }
 fi
-dfu-util -l | grep '0483:df11' | tee "$work/dfu-target.txt"
+dfu() { dfu-util -a 0 -d 0483:df11 -p "$path" "$@"; }
+dfu-util -l 2>/dev/null | grep '0483:df11' | grep -F "path=\"$path\"" | tee "$work/dfu-target.txt"
 
 dfu -s 0x08000000:524288 -U "$work/before.bin" >"$work/backup.log"
 python3 - "$work/before.bin" <<'EOF'
 import sys
 b = open(sys.argv[1], "rb").read()
 assert len(b) == 512 * 1024, len(b)
-journal = b[0x7F000:0x7F800]
-used = sum(journal[i:i + 16] != b"\xff" * 16 for i in range(0, 2048, 16))
-print(f"boot journal records used: {used}/128")
-if used >= 127:
-    sys.exit("boot journal at 0x0807F000 is full; central V3 would not start. Erase that page first.")
+j = b[0x7F000:0x7F800]
+# Same rule as drive_jig_next_boot(): the next record follows the last non-erased one.
+used = [i for i in range(128) if j[16 * i:16 * i + 16] != b"\xff" * 16]
+free = 127 - (used[-1] if used else -1)
+print(f"boot journal: last record {used[-1] if used else '-'}, {free} boots left")
+if free <= 0:
+    sys.exit("boot journal full: central V3 would halt before USB starts. Do not erase it (boot IDs "
+             "would repeat); this needs a journal migration first.")
+if free < 16:
+    print("WARNING: fewer than 16 boots left in the journal")
 EOF
 sha256sum "$work/before.bin" | tee "$work/before.sha256"
 
@@ -74,9 +117,21 @@ python3 - "$image" "$work/before.bin" "$work/after.bin" <<'EOF'
 import sys
 image, before, after = (open(p, "rb").read() for p in sys.argv[1:])
 end = (len(image) + 2047) // 2048 * 2048  # DfuSe erases whole 2 KiB pages
-ok = after[:len(image)] == image and after[len(image):end] == b"\xff" * (end - len(image)) and after[end:] == before[end:]
+ok = after[:len(image)] == image and after[len(image):end] == b"\xff" * (end - len(image)) \
+    and after[end:] == before[end:]
 print("readback", "matches image and untouched remainder" if ok else "MISMATCH")
 sys.exit(0 if ok else 1)
 EOF
 dfu -s 0x08000000:leave >"$work/leave.log" 2>&1 || true  # the device leaves before answering
-echo "done: $work"
+for _ in $(seq 50); do
+    for tty in /sys/bus/usb/devices/"$path":1.0/tty/tty*; do
+        [[ -e $tty ]] && break 2
+    done
+    sleep 0.2
+done
+tty=$(ls /sys/bus/usb/devices/"$path":1.0/tty 2>/dev/null | head -1)
+[[ -n $tty ]] || { echo "central did not re-enumerate as CDC at $path" >&2; exit 1; }
+model=$(udevadm info --query=property --name="/dev/$tty" | sed -n 's/^ID_MODEL=//p')
+echo "re-enumerated /dev/$tty: $model"
+[[ $mode == restore || $model == DSD_Central_V3 ]] || { echo "unexpected model after flashing" >&2; exit 1; }
+echo "done: $work (next: HELLO/constants check through the bridge)"
