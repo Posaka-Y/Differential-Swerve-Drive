@@ -6,7 +6,7 @@
 
 | 対象 | 検証済みの範囲と次の作業 |
 |---|---|
-| OB会用V3 CAN更新 | 2026-12-20 中央DEV1 `b02d6f6b`、駆動3台DEV2 `ce1d4f43`、測位DEV1 `7bb9b4a6`。無励磁照合済み。次は浮上で停止後の再始動を確認。ID2の実方向は接地後の校正で再照合。 |
+| OB会用V3 CAN更新 | 2026-12-20 中央DEV1 `b02d6f6b`、駆動3台DEV2 `ce1d4f43`、測位DEV1 `7bb9b4a6`。浮上後の駆動異常表示ゼロ。停止期限・ID2実方向・2回目の始動は要確認。動力切断、接地走行なし。 |
 | 復旧用 | 旧中央r7と旧駆動は[復帰手順](../docs/software/V3_CAN_UPDATE.md#migration)用に保存。中央r8・r9、測位r4は未配備。 |
 | 上半身・Z試験 | **実機配備済み**: 統合駆動版 `upper_rzs_drive_f405` **`5c09dce8`**（12968 B, CRC32 `7209e63c`, 12/16 安全順自動キャリブ＋3 軸手動操作・かご持ち上げ 180 s 完走）。[記録](PROGRESS.md#2026-12-16-j601サーボ動作固定とr-z-サーボ統合駆動安全順自動キャリブかご持ち上げ成功)<br>**SysID 候補（ビルド＋ホスト検証済み・実機未書込み）**: `upper_rzs_drive_f405` **`ef74ca51`**（16660 B, CRC32 `0b2a1118`, FLASH 25.42%, RAM 100304 B / 76.53%, 作業ツリー `dsd-worktrees/can-maintenance`）。共通 `axis_servo.c`＋Mode 1/4＋96 KiB トレース（250 Hz Z / 1 kHz R）＋`TRDB`/`ZGET`/`RGET` を搭載。次は mini PC で書込み→SysID 収録。[記録](PROGRESS.md#2026-12-17-上半身zrモデル同定基盤の実装と簡素化レビュー候補ef74ca51未書込み) |
 | 中央G474 | DEV1 `b02d6f6b` boot 21、USB DFU全域一致。 |
