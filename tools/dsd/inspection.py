@@ -5,9 +5,9 @@ from statistics import median
 def sync_window(exchanges):
     """Pairs of (RTT, absolute pre-fit residual), in microseconds."""
     window = list(exchanges)[-10:]
-    cutoff = min(rtt for rtt, _ in window) + 500
-    selected = [error for rtt, error in window if rtt <= cutoff]
-    return dict(sync_us=median(selected), sync_count=len(selected),
+    selected = sorted(window, key=lambda pair: pair[0])[:5]
+    return dict(sync_us=median(error for _, error in selected), sync_count=len(selected),
+                sync_rtt_max_us=selected[-1][0],
                 sync_excluded=len(window)-len(selected),
                 sync_max_us=max(error for _, error in window),
                 sync_outliers=sum(error > 1000 for _, error in window))
