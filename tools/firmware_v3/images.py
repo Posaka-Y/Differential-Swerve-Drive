@@ -24,7 +24,7 @@ ODOM_100HZ_R3 = "odom-v3-can-100hz-20261219-r3"
 ODOM_100HZ_R2 = "odom-v3-can-100hz-20261219-r2"
 ODOM_100HZ_R1 = "odom-v3-can-100hz-20261219"
 ODOM_50HZ = "odom-v3-can-20261219"
-DEPLOYED = CENTRAL_R10, DRIVE_R2, ODOM_100HZ_R3
+DEPLOYED = CENTRAL_R11, DRIVE_R2, ODOM_100HZ_R3
 # Maintenance defaults remain pinned to the old relay for migration and recovery.
 CENTRAL, ODOM = CENTRAL_R7, ODOM_100HZ_R3
 LEGACY_DRIVE = "drive-can-maintenance-dev16"

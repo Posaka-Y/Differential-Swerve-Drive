@@ -5,7 +5,7 @@
   "firmware_version": "3.0.0-ob.can.11",
   "hardware_profile": "central-v2-stm32g474re",
   "purpose": "commissioning",
-  "state": "offline candidate only; NOT flashed",
+  "state": "deployed 2026-12-20 JST via USB DFU; boot 19, full readback matched, 24 V disconnected. Replaces r10 after the first MotorCheck hit the drive 2 s PREPARE limit (C620 replied after about 1.75 s); no wheel motion.",
   "source_commit": "481d8b3eb369f0a277a9b53fa34a47f2f32eee18",
   "created_utc": "2026-12-19T16:35:13.980677+00:00",
   "build_recipe": "firmware/canonical/build_central_usb.sh <deps> --can-relay",
@@ -21,9 +21,12 @@
     }
   },
   "validation": {
-    "hardware_write": false,
+    "hardware_write": true,
     "motor_power": false,
-    "motion_test": false
+    "motion_test": false,
+    "boot": 19,
+    "boot_before": 18,
+    "flash": "USB DFU, full readback matched"
   },
   "required_peers": {
     "drive": "drive-v3-can-20261220-r2",

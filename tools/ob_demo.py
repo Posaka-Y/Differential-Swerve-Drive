@@ -13,7 +13,7 @@ from tools.dsd.inspection import Inspection
 from tools.dsd.report import evaluate, render
 from tools.dsd.source import acquire
 from tools.firmware_v3.images import (
-    CENTRAL_R10, CENTRAL_R11, DEPLOYED, DRIVE_R2, ODOM_100HZ_R3, read_image,
+    CENTRAL_R11, DEPLOYED, DRIVE_R2, ODOM_100HZ_R3, read_image,
 )
 from tools.link import dsd_link as link
 from tools.linux.v3_preflight import find_dualsense
@@ -148,7 +148,7 @@ def firmware_set(mode, candidate_r11):
             raise ValueError("候補版は無励磁点検専用です")
         return CENTRAL_R11, DRIVE_R2, ODOM_100HZ_R3
     deployed = DEPLOYED
-    if (mode in PROFILES or mode in LOW_SPEED) and deployed != (CENTRAL_R10, DRIVE_R2, ODOM_100HZ_R3):
+    if (mode in PROFILES or mode in LOW_SPEED) and deployed != (CENTRAL_R11, DRIVE_R2, ODOM_100HZ_R3):
         raise RuntimeError("中央・駆動・測位の組合せが旋回試験の照合対象外です")
     return deployed
 

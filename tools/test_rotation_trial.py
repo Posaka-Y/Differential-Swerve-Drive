@@ -184,7 +184,7 @@ class RotationTest(unittest.TestCase):
         ledger = json.loads((images.RELEASES / "CURRENT.json").read_text())["roles"]
         current = tuple(ledger[k]["release_id"] for k in ("central", "drive", "odometry"))
         self.assertEqual(tuple(images.read_image(k).tag for k in current),
-                         (0x33bb37fb, 0xce277259, 0x2106c41a))
+                         (0x43881433, 0xce277259, 0x2106c41a))
         for mode in ("manual", "check"):
             self.assertEqual(ob_demo.firmware_set(mode, False), current)
         candidate = ob_demo.CENTRAL_R11, ob_demo.DRIVE_R2, ob_demo.ODOM_100HZ_R3
