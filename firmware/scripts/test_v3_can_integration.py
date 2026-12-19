@@ -122,9 +122,9 @@ class SimPort:
 
 
 def imu_recovery():
-    central = images.read_image(images.CENTRAL_R7)
+    central = images.read_image(images.CENTRAL_R8)
     old = images.read_image(images.LEGACY_ODOM)
-    new = images.read_image(images.ODOM_100HZ_R3)
+    new = images.read_image(images.ODOM_100HZ_R4)
     port = SimPort(4, central.tag)
     try:
         loader = Board(4)
@@ -150,9 +150,9 @@ def imu_recovery():
 
 
 def run(unit):
-    central = images.read_image(images.CENTRAL_R7)
+    central = images.read_image(images.CENTRAL_R8)
     previous = images.read_image(images.LEGACY_ODOM if unit == 4 else images.LEGACY_DRIVE)
-    candidate = images.read_image(images.ODOM_100HZ_R3 if unit == 4 else images.DRIVE)
+    candidate = images.read_image(images.ODOM_100HZ_R4 if unit == 4 else images.DRIVE)
     assert struct.pack("<I", candidate.tag) in central.data
     port = SimPort(unit, central.tag)
     try:
@@ -160,14 +160,17 @@ def run(unit):
         if unit == 4:
             prior = images.read_image(images.ODOM_50HZ)
             first = images.read_image(images.ODOM_100HZ_R1)
-            installed = images.read_image(images.ODOM_100HZ_R2)
+            second = images.read_image(images.ODOM_100HZ_R2)
+            installed = images.read_image(images.ODOM_100HZ_R3)
             steps = (
                 (previous, prior),
                 (prior, first),
-                (first, installed),
+                (first, second),
+                (second, installed),
                 (installed, candidate),
                 (candidate, installed),
-                (installed, first),
+                (installed, second),
+                (second, first),
                 (first, prior),
                 (prior, previous),
             )
