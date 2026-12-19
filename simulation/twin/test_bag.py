@@ -135,3 +135,163 @@ class TestBag(unittest.TestCase):
             with np.load(path.parent / "run.npz") as a:
                 self.assertTrue(np.isnan(a["current"]).all())
                 self.assertTrue(np.isnan(a["cmd_twist"][:, 1:]).all())
+
+    def test_burst(self):
+        from collections import defaultdict
+
+        from tools import trace_v3 as tr
+
+        from .bag import bursts, check_block, usb
+
+        index = tr.BurstLegIndex()
+        index.starts[1, "back"] = 200000
+        index.ticks = [(1, 200000, 65537, (65537,) * 3)]
+
+        def block(t):
+            return dict(
+                tr.current_block(
+                    0,
+                    1,
+                    tr.BLOCK.pack(t, 1, 65535 if t == 2**32 - 2 else 32767, *range(20)),
+                ),
+                boot=27,
+                epoch=1,
+                log=5,
+            )
+
+        b = block(2**32 - 2)
+        check_block(b)
+        with self.assertRaises(ValueError):
+            check_block(dict(b, samples=[]))
+        conflict = block(8)
+        conflict["samples"][0]["command1"] = 123
+        rows = {
+            "burst": [b, b, block(8), conflict],
+            "motor": [{"unit": 1, "ms": 0, "us": 206000}],
+        }
+        a = {}
+        bursts(a, {}, rows, index, lambda x: x / 1e6)
+        self.assertFalse(a["burst_valid"][0].any())
+        self.assertEqual(a["burst_valid"].sum(), 18)
+        self.assertAlmostEqual(a["burst_t"][1, 0, 102], 0.204)
+        self.assertAlmostEqual(a["burst_t_error_s"][1, 0, 102], 0.002)
+        self.assertTrue(np.isnan(a["burst_current"][1, 0, 105:111]).all())
+        errors = defaultdict(int)
+        usb([["rx", 1, "xy"], ["rx", 2, "03ff00"]], 0, {"rx": index.rx}, rows, errors)
+        self.assertEqual((errors["invalid_chunk"], index.rx.drops), (1, 1))
+
+
+# Optional CPU-only diagnostic for the DEV4 run. Compile the actual control()
+# with a host input adapter, bypassing CAN transport and safety state machines.
+ADAPTER = r"""
+#include "drive_v3_app.c"
+#include <stdio.h>
+int main(void) {
+    drive_app_t d;
+    drive_init(&d,(drive_io_t){0},1,1);
+    d.controller.profiled=1;
+    drive_v2_trajectory_t *r=&d.active;
+    drive_sample_t m={.amt_ok=true,.motors_ok=true,.calibrated=true};
+    unsigned age,ms=100;
+    while (scanf("%u%d%d%d%d%d%f%hd%hd",&age,&r->steer_mdeg,
+        &r->steer_rate_mdeg_s,&r->steer_accel_mdeg_s2,&r->wheel_rpm_milli,
+        &r->wheel_accel_rpm_milli_s,&m.steer_deg,&m.rpm1,&m.rpm2)==9) {
+        d.committed_ms=ms-age;
+        control(&d,ms++,m);
+        if (d.errors) return 1;
+        printf("%d %d\n",d.output.motor1_current,d.output.motor2_current);
+    }
+}
+"""
+
+
+def replay_inputs(a, leg, u):
+    from .bag import delta
+
+    ms = a["burst_ms"][leg, u]
+    origin = int(ms[0])
+    # Each block constrains the active command at its first sample. Place
+    # intervening transitions midway between the two observed block starts.
+    seq = a["burst_applied16"][leg, u, ::5]
+    assert np.isfinite(seq).all()
+    ix = np.flatnonzero(
+        (a["tick_committed"] != 0) & (abs(a["tick_t"] - a["burst_t"][leg, u, 0]) < 1.2)
+    )
+    ticks = {a["tick_command"][i] % 65536: i for i in ix}
+    idx = np.array([ticks[n] for n in seq])
+    j = np.arange(len(ms))
+    # Nearest block when a command is held, linear sequence between skipped IDs.
+    active = np.rint(np.interp(j, j[::5], idx)).astype(int)
+    age = j - np.maximum.accumulate(np.where(np.diff(active, prepend=-1) != 0, j, 0))
+
+    def interp(t, x):
+        local = delta(t.astype(np.int64), origin)
+        return np.interp(j, local, x)
+
+    motor = (a["motor_unit"] == u + 1) & (
+        abs(a["motor_t"] - a["burst_t"][leg, u, 0]) < 1.2
+    )
+    rpm = [
+        np.rint(interp(a["motor_ms"][motor], x)) for x in a["motor_rpm_raw"][motor].T
+    ]
+    full = ix[np.isfinite(a["tick_sample_us"][ix, u])]
+    angle = (
+        interp(a["tick_sample_us"][full, u] / 1000, a["tick_steer_mdeg"][full, u])
+        / 1000
+    )
+    fields = ("target_mdeg", "rate_mdeg_s", "accel_mdeg_s2", "rpm_milli", "rpm_milli_s")
+    return np.column_stack(
+        [age, *[a["tick_" + k][active, u] for k in fields], angle, *rpm]
+    )
+
+
+def replay_check(path):
+    import io
+    import subprocess
+
+    with tempfile.TemporaryDirectory() as tmp, np.load(path) as a:
+        exe = tmp + "/replay"
+        subprocess.run(
+            [
+                "cc",
+                "-DDSD_DRIVE_CAN_APP",
+                "-Ifirmware/canonical",
+                "-Ifirmware/include",
+                "-Icentral_firmware/include",
+                "-ffunction-sections",
+                "-Wl,--gc-sections",
+                "-x",
+                "c",
+                "-",
+                "firmware/src/config/unit_control_defaults.c",
+                "firmware/src/control/unit_controller.c",
+                "-lm",
+                "-o",
+                exe,
+            ],
+            input=ADAPTER,
+            text=True,
+            check=True,
+        )
+        for leg in range(2):
+            diffs = []
+            for u in range(3):
+                inputs = replay_inputs(a, leg, u)
+                buf = io.StringIO()
+                np.savetxt(buf, inputs, fmt=["%d"] * 6 + ["%.6f", "%d", "%d"])
+                result = subprocess.check_output([exe], input=buf.getvalue(), text=True)
+                diffs.append(
+                    np.loadtxt(io.StringIO(result)) - a["burst_cmd_raw"][leg, u]
+                )
+            for label, x in [
+                ("window", np.array(diffs)),
+                ("first400", np.array(diffs)[:, 100:500]),
+            ]:
+                d = abs(x[np.isfinite(x)])
+                print(leg, label, len(d), sum(d == 0), np.percentile(d, [50, 95, 100]))
+
+
+if __name__ == "__main__":
+    import sys
+
+    replay_check(sys.argv[1])

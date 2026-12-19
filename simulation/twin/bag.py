@@ -11,6 +11,7 @@ import numpy as np
 from mcap.reader import make_reader
 from mcap_ros2.decoder import DecoderFactory
 
+from tools import trace_v3 as trace
 from tools.constants.robot_constants import CONSTANTS_HASH
 
 CONFIG = Path(__file__).resolve().parents[2] / "config/robot_constants.json"
@@ -66,7 +67,282 @@ def joint_drive(d):
     return np.nan, [d.position[i] for i in (a, b, c)], rates
 
 
+def delta(ms, origin):
+    return (ms - origin + 2**31) % 2**32 - 2**31
+
+
+def usb(groups, log, decoders, rows, errors):
+    for item in groups:
+        try:
+            direction, _, raw = item
+            decoder = decoders[direction]
+            data = bytes.fromhex(raw)
+        except (ValueError, TypeError, KeyError):
+            errors["invalid_chunk"] += 1
+            continue
+        for outer in decoder.feed(data):
+            if direction != "rx":
+                continue
+            packets = trace.unpack_group(outer)
+            if not packets:
+                errors["invalid_group"] += 1
+            for packet in packets:
+                if packet.type not in (trace.TICK, trace.SHORT, trace.CAN):
+                    continue
+                v = trace.decode(packet)
+                if v is None:
+                    errors["invalid_trace"] += 1
+                elif v["kind"] in ("tick", "motor", "encoder"):
+                    rows[v["kind"]].append(dict(v, log=log))
+
+
+def check_block(v):
+    if not (
+        v["unit"] in (1, 2, 3)
+        and len(v["samples"]) == 5
+        and 0 <= v["first_ms"] < 2**32
+        and 0 <= v["first_applied16"] < 65536
+        and isinstance(v["trigger"], bool)
+    ):
+        raise ValueError
+    for k in ("boot", "epoch", "first_ms", "unit", "first_applied16"):
+        if type(v[k]) is not int:
+            raise ValueError
+    for i, s in enumerate(v["samples"]):
+        if s["ms"] != (v["first_ms"] + i) % 2**32:
+            raise ValueError
+        for key in ("command1", "command2", "feedback1", "feedback2"):
+            x = s[key]
+            if x is not None and (type(x) is not int or not -32768 <= x < 32768):
+                raise ValueError
+
+
+def bursts(a, m, rows, index, seconds):
+    # A command must precede its application. A motor sample must precede
+    # its CAN reception. Bound the local clock offset from both sides.
+    shape = (2, 3, 905)
+    cmd = a["burst_cmd_raw"] = np.full((*shape, 2), np.nan)
+    fb = a["burst_current"] = np.full_like(cmd, np.nan)
+    a["burst_log_ns"] = np.zeros(shape, np.int64)
+    for key in ("t", "t_error_s", "ms", "applied16", "delay_lo_s", "delay_hi_s"):
+        a["burst_" + key] = np.full(shape, np.nan)
+    stats = m["burst"] = trace.summarize_bursts(rows["burst"], index)
+    commands = defaultdict(list)
+    for epoch, us, num, _ in index.ticks:
+        if num is not None:
+            commands[epoch, num & 65535].append(us)
+    for unit in range(1, 4):
+        windows = stats[str(unit)]["windows"]
+        for leg, name in enumerate(("out", "back")):
+            matches = [w for w in windows if w["leg"] == name]
+            if len(matches) != 1:
+                continue
+            w = matches[0]
+            t = w["trigger_block_ms"]
+            marker = next(
+                b
+                for b in rows["burst"]
+                if b["unit"] == unit
+                and b["first_ms"] == t
+                and b["trigger"]
+                and index.leg(b) == name
+            )
+            epoch = marker["epoch"]
+            start = index.starts[epoch, name]
+            points = {}
+            for b in rows["burst"]:
+                if (b["unit"], b["epoch"], b["boot"]) != (unit, epoch, marker["boot"]):
+                    continue
+                for j, s in enumerate(b["samples"]):
+                    k = delta(s["ms"], t)
+                    if not -100 <= k < 805:
+                        continue
+                    point = (s, b["first_applied16"] if j == 0 else None, b["log"])
+                    if k not in points:
+                        points[k] = point
+                    elif points[k] and points[k][:2] != point[:2]:
+                        points[k] = None
+            loc = (leg, unit - 1)
+            anchors = {}
+            for k, point in points.items():
+                if point is None:
+                    continue
+                s, num, log = point
+                i = (*loc, k + 100)
+                cmd[i] = s["command1"], s["command2"]
+                fb[i] = s["feedback1"], s["feedback2"]
+                a["burst_ms"][i] = s["ms"]
+                a["burst_log_ns"][i] = log
+                if num is not None:
+                    a["burst_applied16"][i] = num
+                    hits = [
+                        us
+                        for us in commands[epoch, num]
+                        if abs(us - start - k * 1000) < 200000
+                    ]
+                    if len(hits) == 1:
+                        anchors[k] = hits[0] - k * 1000
+            bounds = list(anchors.values())
+            upper = [
+                v["us"] - delta(v["ms"], t) * 1000
+                for v in rows["motor"]
+                if v["unit"] == unit
+                and -100 <= delta(v["ms"], t) < 805
+                and abs(v["us"] - start) < 1200000
+            ]
+            if not bounds or not upper or min(upper) < max(bounds):
+                continue
+            lo, hi = max(bounds), min(upper)
+            mid = (hi + lo) / 2
+            valid = np.isfinite(a["burst_ms"][loc])
+            a["burst_t"][loc][valid] = seconds(mid + 1000 * np.arange(-100, 805)[valid])
+            a["burst_t_error_s"][loc][valid] = (hi - lo) / 2e6
+            # Changed sequence between consecutive block starts. Earliest
+            # application is the next local tick after the previous block start.
+            for k, offset in anchors.items():
+                if (
+                    k - 5 not in anchors
+                    or anchors[k - 5] + (k - 5) * 1000 >= offset + k * 1000
+                ):
+                    continue
+                i = (*loc, k + 100)
+                a["burst_delay_lo_s"][i] = max(0, lo - offset - 4000) / 1e6
+                a["burst_delay_hi_s"][i] = (hi - offset) / 1e6
+            w.update(
+                anchors=len(bounds),
+                clock_half_width_ms=(hi - lo) / 2000,
+                applied_age_ms=distribution((mid - np.array(bounds)) / 1000),
+            )
+    a["burst_cmd_valid"] = np.isfinite(cmd)
+    a["burst_valid"] = np.isfinite(fb)
+
+
+def extended(a, m, rows, index):
+    us = a["drive_us"]
+    if rows["current"]:
+        by_us = {d.central_time_us: (d, log) for d, log in rows["current"]}
+        a["current_log_ns"] = np.zeros(len(us), np.int64)
+        a["current_ms"] = np.full((len(us), 3), np.nan)
+        for i, u in enumerate(us):
+            if u in by_us:
+                d, log = by_us[u]
+                a["current_log_ns"][i] = log
+                a["current_ms"][i] = d.unit_ms
+                ok = (
+                    np.array(d.feedback_valid).reshape(3, 2)
+                    & np.array(d.unit_fresh)[:, None]
+                )
+                a["current"][i] = np.where(
+                    ok, np.array(d.feedback_raw).reshape(3, 2), np.nan
+                )
+        if not np.any(np.nan_to_num(a["current"])):
+            a["current"][:] = np.nan
+    if rows["power"]:
+        d, log = zip(*rows["power"])
+        a["power_log_ns"] = np.array(log)
+        a["power_t"] = (np.array([ns(p.header.stamp) for p in d]) - m["t0_ns"]) / 1e9
+        a["power_v"] = np.array([[p.battery_v, p.aux_v] for p in d])
+    if not len(us):
+        return
+    order = np.argsort(us)
+
+    def seconds(x):
+        # Interpolate the recorded central-to-ROS offset, including clock drift.
+        return x / 1e6 + np.interp(x, us[order], (a["drive_t"] - us / 1e6)[order])
+
+    for kind in ("motor", "encoder", "tick"):
+        data = sorted(rows[kind], key=lambda v: v["us"])
+        if not data:
+            continue
+
+        def col(key, data=data):
+            return np.array([v[key] for v in data])
+
+        a[kind + "_log_ns"] = col("log")
+        a[kind + "_us"] = col("us")
+        a[kind + "_t"] = seconds(col("us"))
+        if kind == "encoder":
+            a["encoder_count"] = np.stack([col(k) for k in ("j4", "j5", "j6")], 1)
+            a["encoder_ms16"] = col("ms16")
+        elif kind == "motor":
+            for key in ("unit", "ms", "applied", "flags"):
+                a["motor_" + key] = col(key)
+            for key in ("angle", "rpm", "command", "age"):
+                a["motor_" + key + "_raw"] = np.stack(
+                    [col(key + str(i)) for i in (1, 2)], 1
+                )
+            a["motor_feedback_raw"] = np.where(
+                ((col("flags")[:, None] & 2) != 0) & (a["motor_age_raw"] < 20),
+                np.stack([col("feedback1"), col("feedback2")], 1),
+                np.nan,
+            )
+            for axis in ("steer", "drive"):
+                a[axis + "_pi_ff_raw"] = np.stack(
+                    [col(axis + "_" + k) for k in ("p", "i", "accel_ff")], 1
+                )
+        else:
+            for key in ("epoch", "command", "committed", "permitted"):
+                a["tick_" + key] = col(key)
+            for key in (
+                "applied",
+                "target_mdeg",
+                "rpm_milli",
+                "rate_mdeg_s",
+                "accel_mdeg_s2",
+                "rpm_milli_s",
+                "steer_mdeg",
+                "measured_rpm_milli",
+                "sample_us",
+            ):
+                a["tick_" + key] = np.array(
+                    [[w.get(key, np.nan) for w in v["units"]] for v in data]
+                )
+            times = col("us")
+            ix = np.searchsorted(times, us, side="right") - 1
+            ok = (ix >= 0) & (us - times[ix] < 7500) & (col("committed")[ix] != 0)
+            for key, src, scale in (
+                ("wheel_cmd_rad_s", "rpm_milli", np.pi / 30000),
+                ("steer_cmd_rad", "target_mdeg", np.pi / 180000),
+            ):
+                raw = a["tick_" + src]
+                x = a["tick_" + key] = np.where(
+                    (col("committed")[:, None] != 0) & (raw != -(2**31)),
+                    raw * scale,
+                    np.nan,
+                )
+                a[key][ok] = x[ix[ok]]
+            # First central observation of each applied sequence, not CAN latency.
+            index.ticks = [
+                (
+                    v["epoch"],
+                    v["us"],
+                    v["command"] if v["committed"] else None,
+                    tuple(w["applied"] for w in v["units"]),
+                )
+                for v in data
+                if v["permitted"]
+            ]
+            sent = {}
+            seen = set()
+            delay = a["tick_delay_s"] = np.full((len(data), 3), np.nan)
+            for i, v in enumerate(data):
+                if not v["permitted"]:
+                    continue
+                if v["committed"]:
+                    sent[v["epoch"], v["command"]] = v["us"]
+                for j, w in enumerate(v["units"]):
+                    k = v["epoch"], w["applied"]
+                    if k in sent and (k, j) not in seen:
+                        delay[i, j] = (v["us"] - sent[k]) / 1e6
+                        seen.add((k, j))
+    if rows["burst"]:
+        bursts(a, m, rows, index, seconds)
+
+
 def decode(path):
+    index = trace.BurstLegIndex()
+    decoders = {k: trace.link.Decoder() for k in ("tx", "rx")}
+    errors = defaultdict(int)
     rows, received = defaultdict(list), []
     meta = {"boot": None, "tag": None, "polarity_mask": None}
     decoder = DecoderFactory()
@@ -100,6 +376,31 @@ def decode(path):
                     for kv in status.values:
                         if kv.key in versions | counters:
                             diag[kv.key].append(kv.value)
+                continue
+            if (
+                topic
+                in (
+                    "/trial/usb",
+                    "/state/current_burst",
+                    "/state/motor_currents",
+                    "/state/power",
+                )
+                and not sim
+            ):
+                try:
+                    d = decoder.decoder_for(channel.message_encoding, schema)(msg.data)
+                    if topic == "/trial/usb":
+                        usb(json.loads(d.data), log, decoders, rows, errors)
+                    elif topic == "/state/current_burst":
+                        v = json.loads(d.data)
+                        check_block(v)
+                        rows["burst"].append(dict(v, log=log))
+                    else:
+                        rows["power" if topic == "/state/power" else "current"].append(
+                            (d, log)
+                        )
+                except (ValueError, KeyError, TypeError, IndexError):
+                    errors[topic] += 1
                 continue
             if not key or (not sim and key in ("clock", "joint")):
                 continue
@@ -158,6 +459,8 @@ def decode(path):
                 if key == "cross":
                     data = (v.get("tape_mm_deg") or [np.nan] * 4,)
                 else:
+                    if "epoch" in v:
+                        index.sample(v)
                     for attr, field in (
                         ("boot", "boot"),
                         ("polarity_mask", "mask"),
@@ -202,6 +505,9 @@ def decode(path):
         rows["drive"] = rows["joint"]
     if not rows["cmd"]:
         rows["cmd"] = rows["velocity"]
+    rows["index"] = index
+    if rows["tick"] or errors or any(d.drops for d in decoders.values()):
+        meta["usb_drops"] = {**{k: d.drops for k, d in decoders.items()}, **errors}
     return rows, np.asarray(received), meta
 
 
@@ -384,6 +690,8 @@ def convert(path, out):
         a["clock_log_ns"] = np.array([r[1] for r in rows["clock"]])
         m["quality"]["clock"] = timing(a["clock_t"])
     traces(a)
+    if not sim:
+        extended(a, m, rows, rows["index"])
     m["unavailable"] = [
         k
         for k, x in a.items()
