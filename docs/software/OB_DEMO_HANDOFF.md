@@ -20,7 +20,9 @@ bash tools/linux/ob_demo.sh sim
 - `bash tools/linux/ob_demo.sh check` は動力隔離中の読取り専用点検。J301は任意。結果は[診断](DSD_READINESS.md)を参照。
 - `bash tools/linux/ob_demo.sh manual` はROS 2で上半身も扱う場合。J301は別の実行スレッドで処理し、応答異常を足回りの停止要求に転送しない。上半身の動作には引き続き静止確認を使う。既定点検3秒、記録は `.local/firmware/tests/ob-*/`。
 
-## DualSenseの操作
+## DualSenseの操作（上半身併用 manual）
+
+足回り専用 dev の割り当ては別。右上下で前後、左左右で舵角、右左右で旋回。
 
 | 操作 | 動作 |
 |---|---|

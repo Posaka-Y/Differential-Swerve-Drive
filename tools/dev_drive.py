@@ -48,10 +48,13 @@ def max_speed():
 
 def velocity(axes, limit):
     """Bound every module's speed even with simultaneous translation and yaw."""
-    x, y, turn = axes
-    radius = DRIVE["module_radius_m"]
-    scale = limit / max(1., math.hypot(x, y) + abs(turn))
-    return x * scale, y * scale, turn * scale / radius
+    # Old parallel controls: right Y is signed travel, left X sets
+    # the common direction. Right X requests a separate spin in place.
+    throttle, steer, turn = axes
+    if turn:
+        return 0., 0., turn * limit / DRIVE["module_radius_m"]
+    angle = steer * math.pi / 2
+    return throttle * limit * math.cos(angle), throttle * limit * math.sin(angle), 0.
 
 
 def controls(pad):
@@ -80,7 +83,7 @@ def controls(pad):
         value = 1. - 2. * (a.value-a.min)/(a.max-a.min)
         return value if abs(value) > .1 else 0.
 
-    axes = stick(e.ABS_Y), stick(e.ABS_X), stick(e.ABS_RX)
+    axes = stick(e.ABS_RY), stick(e.ABS_X), stick(e.ABS_RX)
     return e.BTN_START in keys, e.BTN_TR in keys and not release, circle or e.BTN_EAST in keys, axes
 
 
@@ -91,6 +94,8 @@ class Session:
         self.decoder = link.Decoder()
         self.state = self.status = self.peer_mask = None
         self.odometry = self.imu_odom_raw = None
+        self.spin = False
+        self.pending_since = None
         self.hello_at = -250
         self.last_rx = None
         self.released = False
@@ -123,6 +128,27 @@ class Session:
         self.seq = (self.seq + 1) & 65535
         return link.encode(kind, self.seq, link.LAYOUT[kind].pack(*values))
 
+    def select_axes(self, now, axes):
+        throttle, steer, turn = axes
+        # Same dominance, dwell and measured-speed interlock as canable_rc.
+        want = self.spin
+        if abs(steer) >= .3:
+            want = False
+        elif self.spin:
+            if abs(throttle) >= .3 and abs(throttle) >= 2 * abs(turn):
+                want = False
+        elif abs(turn) >= .3 and abs(turn) >= abs(throttle):
+            want = True
+        if want != self.spin:
+            if self.pending_since is None:
+                self.pending_since = now
+            if (now - self.pending_since < 150 or self.status is None or
+                    not all(abs(v) < 15 for v in self.status[4:7])):
+                return (0., 0., 0.)
+            self.spin = want
+        self.pending_since = None
+        return (0., 0., turn) if self.spin else (throttle, steer, 0.)
+
     def poll(self, now, reading):
         if self.last_rx is not None and stage("OPERATOR", now - self.last_rx) == STOP:
             self.boot = 0
@@ -134,6 +160,7 @@ class Session:
                 return self.frame(link.HELLO, 0, link.DEV_HOST, CONSTANTS_HASH, 0, 0)
             return b""
         if reading is None:
+            self.pending_since = None
             self.drops += 1
             self.released = False
             return b""  # let the real 150 ms input watchdog expire
@@ -153,7 +180,14 @@ class Session:
         if circle:
             self.released = False
         self.sample += 1
-        v = velocity(axes, self.speed) if r1 and not circle else (0.,)*3
+        if not r1 or circle:
+            self.spin = False
+            self.pending_since = None
+        selected = self.select_axes(now, axes) if r1 and not circle else (0.,)*3
+        v = velocity(selected, self.speed)
+        if selected[1] and not selected[0]:
+            # Zero twist: encode the requested heading without fake travel.
+            flags |= (451 + round(selected[1] * 450)) << 6
         return self.frame(link.TELEOP_INPUT, self.sample, 0, flags, *v)
 
 

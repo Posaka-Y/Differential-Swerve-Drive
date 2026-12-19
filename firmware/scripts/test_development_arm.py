@@ -81,7 +81,12 @@ def main():
     # Independent physical layout and measured 12/18 wheel-vector offsets.
     # Check the serialized drive commands, including any 180 degree flip.
     for x,y,turn in [(1,0,0),(-1,0,0),(0,1,0),(0,-1,0),(0,0,1),(0,0,-1),(1,0,0)]:
-        r.sample_pad(35, r1=True, x=x, y=y, turn=turn)
+        if y:
+            r.sample_pad(40, r1=True, y=y)
+            assert all(d.rpm == 0 for d in r.drives)
+            for d,front in zip(r.drives,(-60,60,0)):
+                assert abs(math.remainder(d.angle-front-90*y,180)) < .01
+        r.sample_pad(50, r1=True, x=x or abs(y), y=y, turn=turn)
         assert r.state[7] == 3
         for d,az,offset in zip(r.drives,(60,300,180),(-120,120,180)):
             angle=math.radians(d.angle+offset)

@@ -374,6 +374,25 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
         out_.derivative = {k*x/dt, k*y/dt, w/dt};
         cmd = add(cmd, {k*x,k*y,w});
     }
+    // DEV parallel steering at rest. Never put a nonzero velocity on
+    // the wire for this operation. Wait for the previous twist to ramp out.
+    const unsigned heading=input_.flags >> 6;
+    if (s.local_manual && op.track_operator && a.r1 && !brake &&
+        heading>=1 && heading<=901 && !input_.vx && !input_.vy && !input_.omega &&
+        !out_.command.vx_mps && !out_.command.vy_mps && !out_.command.omega_rad_per_s) {
+        const float desired=(int(heading)-451)*.2f;
+        for (int i=0;i<kDriveModuleCount;++i) {
+            auto &m=out_.allocation.modules[i];
+            const float prev=ik_.last_steer_unwrapped_deg[i];
+            const float delta=remainderf(desired-prev,180.f);
+            m={};
+            m.steer_unwrapped_deg=prev+limit(delta,2.7f);
+            m.held_at_zero_speed=true;
+            ik_.last_steer_unwrapped_deg[i]=m.steer_unwrapped_deg;
+            ik_.ramping[i]=false;
+        }
+        return out_;
+    }
     coordinate_twist(config_, out_.command, out_.derivative, in.wheels, &ik_, &out_.allocation);
     for (int i = 0; i < kDriveModuleCount; ++i) {
         auto &m = out_.allocation.modules[i];
