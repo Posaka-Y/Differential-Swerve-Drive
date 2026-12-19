@@ -19,7 +19,11 @@ from tools.linux.drive_polarity_probe import load_cache
 
 DISTANCE = 0.8
 SPEED = 30 * math.tau * DRIVE["wheel_radius_m"] / 60.0
-RAMP = SPEED / 0.25
+ACCEL = 0.25
+RAMP = SPEED / ACCEL
+COAST = 0.15  # seconds of travel measured after commanding zero on 2026-12-20
+CREEP = 0.03
+APPROACH = 2.0
 LEG = DISTANCE / SPEED + RAMP
 REST = 3.0
 
@@ -47,6 +51,7 @@ class Plan:
         self.phase = "start"
         self.origin = self.since = self.arrival = self.last = None
         self.windows = {}
+        self.leg_stops = {}
         self.target = 0.0
         self.done = False
 
@@ -68,11 +73,28 @@ class Plan:
             self.target = distance if direction > 0 else DISTANCE - distance
             if math.hypot(x - self.target, y) > 0.15:
                 raise RuntimeError("予定経路との偏差が150 mm超")
-            if elapsed < LEG:
-                # Correct longitudinal lag only. Never reverse inside a leg.
-                return direction * max(
-                    0.0, min(SPEED, v + 2 * direction * (self.target - x))
-                )
+            goal = DISTANCE if direction > 0 else 0.0
+            remaining = direction * (goal - x)
+            # Project body velocity onto the start frame's x axis.
+            angle = math.radians(yaw)
+            vx = pose[4] * math.cos(angle) - pose[5] * math.sin(angle)
+            left = remaining - COAST * max(0.0, direction * vx)
+            timeout = elapsed >= LEG + APPROACH
+            if left > 0 and not timeout:
+                if elapsed < LEG - RAMP:
+                    v += 2 * direction * (self.target - x)
+                else:
+                    v = max(CREEP, 2 * left)
+                limit = math.sqrt(2 * ACCEL * left) + CREEP
+                return direction * max(0.0, min(SPEED, v, limit))
+
+            # Transition once, even if the next velocity sample drops to zero.
+            self.leg_stops[self.phase] = {
+                "t": t,
+                "remaining_m": remaining,
+                "vx_m_s": vx,
+                "timeout": timeout and left > 0,
+            }
             self.phase = "turn" if direction > 0 else "home"
             self.arrival = t
             self.since = None
@@ -227,6 +249,7 @@ def execute(folder, check):
         "distance_m": DISTANCE,
         "speed_mps": SPEED,
         "windows": plan.windows,
+        "leg_stops": plan.leg_stops,
         "completed": False,
         "off": False,
     }

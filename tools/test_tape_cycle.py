@@ -1,3 +1,4 @@
+import math
 import unittest
 
 from tools.tape_cycle import DISTANCE, LEG, SPEED, Plan, profile
@@ -10,20 +11,103 @@ class TestCycle(unittest.TestCase):
             sum(profile(i * 0.001)[1] * 0.001 for i in range(10000)), 0.8, places=6
         )
 
-    def test_cycle(self):
+    def run_cycle(self, delay=0, coast=0.15, noise=0, yaw=0, tolerance=0.005):
         plan = Plan()
-        x = 0.0
-        v = 0.0
-        for i in range(1600):
-            v = plan.update(i * 0.02, [0, x, 0, 0, v, 0, 0], [v * 30 / SPEED] * 3)
-            self.assertLessEqual(abs(v), SPEED)
-            x += 0.02 * v
+        x = v = 0.0
+        angle = math.radians(yaw)
+        for i in range(1800):
+            t = i * 0.02
+            moving = plan.phase in ("out", "back")
+            heading = 0 if plan.phase == "start" else angle
+            measured = v + (-1) ** i * noise if moving else v
+            cmd = plan.update(
+                t, [0, x, 0, heading, measured, 0, 0], [v * 30 / SPEED] * 3
+            )
+            self.assertLessEqual(abs(cmd), SPEED)
+            if plan.phase in ("out", "back"):
+                self.assertGreaterEqual(cmd if plan.phase == "out" else -cmd, 0)
+                if t - plan.since < delay:
+                    cmd = 0
+            else:
+                self.assertEqual(cmd, 0)
+            if plan.phase == "back" and plan.since == t:
+                self.assertAlmostEqual(x, DISTANCE, delta=tolerance)
+            x += 0.02 * v * math.cos(heading)
+            v += (cmd - v) * 0.02 / coast
             if plan.done:
                 break
         self.assertTrue(plan.done)
-        self.assertAlmostEqual(x, 0.0, places=3)
         self.assertEqual(list(plan.windows), ["start", "turn", "home"])
-        self.assertEqual(v, 0.0)
+        self.assertEqual(list(plan.leg_stops), ["out", "back"])
+        for stop in plan.leg_stops.values():
+            self.assertFalse(stop["timeout"])
+        self.assertAlmostEqual(x, 0, delta=tolerance)
+
+    def test_cycle(self):
+        self.run_cycle(tolerance=0.003)
+
+    def test_variations(self):
+        for case in (
+            {"delay": 0.5},
+            {"delay": 1.0},
+            {"coast": 0.10},
+            {"coast": 0.20},
+            {"noise": 0.005},
+            {"noise": -0.005},
+            {"yaw": 3},
+            {"yaw": -3},
+        ):
+            with self.subTest(**case):
+                self.run_cycle(**case)
+
+    def test_timeout(self):
+        for remaining in (0.02, 0.051):
+            plan = Plan()
+            plan.origin = [0] * 7
+            plan.phase, plan.since = "out", 0
+            pose = [0, DISTANCE - remaining, 0, 0, 0, 0, 0]
+            for i in range(121):
+                t = LEG - 0.4 + i * 0.02
+                cmd = plan.update(t, pose, [0] * 3)
+                if i < 120:
+                    self.assertGreater(cmd, 0)
+            self.assertEqual(cmd, 0)
+            self.assertTrue(plan.leg_stops["out"]["timeout"])
+            self.assertEqual(plan.phase, "turn")
+            for i in range(1, 150):
+                self.assertEqual(plan.update(t + i * 0.02, pose, [0] * 3), 0)
+            if remaining > 0.05:
+                with self.assertRaisesRegex(RuntimeError, "50 mm"):
+                    plan.update(t + 3.01, pose, [0] * 3)
+            else:
+                plan.update(t + 3.01, pose, [0] * 3)
+                self.assertEqual(plan.phase, "back")
+
+    def test_timeout_still_deadline(self):
+        plan = Plan()
+        plan.origin = [0] * 7
+        plan.phase, plan.since = "back", 0
+        pose = [0, 0.02, 0, 0, -0.02, 0, 0]
+        for i in range(76):
+            self.assertEqual(plan.update(LEG + 2 + i * 0.02, pose, [0] * 3), 0)
+        with self.assertRaisesRegex(RuntimeError, "静止"):
+            plan.update(LEG + 3.52, pose, [0] * 3)
+
+    def test_stop_latched(self):
+        for remaining in (-0.001, 0.004):
+            plan = Plan()
+            plan.origin = [0] * 7
+            plan.phase, plan.since = "out", 0
+            pose = [0, DISTANCE - remaining, 0, math.radians(3), 0.03, -0.01, 0]
+            self.assertEqual(plan.update(LEG, pose, [0] * 3), 0)
+            self.assertAlmostEqual(
+                plan.leg_stops["out"]["vx_m_s"],
+                0.03 * math.cos(pose[3]) + 0.01 * math.sin(pose[3]),
+            )
+            self.assertEqual(
+                plan.update(LEG + 0.02, [0, 0.795, 0, 0, 0, 0, 0], [0] * 3), 0
+            )
+            self.assertEqual(plan.phase, "turn")
 
     def test_blocked(self):
         plan = Plan()
@@ -43,7 +127,7 @@ class SimulatedPort:
 
     def __init__(self):
         self.t = 0.0
-        self.x = self.v = 0.0
+        self.x = self.v = self.cmd = 0.0
         self.boot = 24
         self.epoch = 0
         self.ready = False
@@ -58,6 +142,7 @@ class SimulatedPort:
 
         self.t += 0.005
         self.x += self.v * 0.005
+        self.v += (self.cmd - self.v) * 0.005 / 0.15
         stamp = round(self.t * 1e6)
 
         def f(kind, *values):
@@ -79,7 +164,7 @@ class SimulatedPort:
                 self.v,
                 0,
                 0,
-                3 if self.v else 2 * power,
+                (3 if self.v else 2) * power,
                 0,
                 power,
                 0,
@@ -108,7 +193,7 @@ class SimulatedPort:
             if p.type == w.MODE_REQ:
                 self.ready = False
                 self.off = True
-                self.v = 0.0
+                self.cmd = 0.0
             if p.type == w.TELEOP_INPUT:
                 _, _, flags, v, _, _ = w.LAYOUT[p.type].unpack(p.payload)
                 if flags & w.OPTIONS:
@@ -118,7 +203,7 @@ class SimulatedPort:
                 if v:
                     assert self.ready and flags & w.R1
                     self.demand.append(v)
-                self.v = v
+                self.cmd = v
         return len(packet)
 
 
@@ -171,14 +256,20 @@ class CycleSession(unittest.TestCase):
             self.assertLessEqual(max(map(abs, p.demand)), SPEED + 0.000001)
             self.assertEqual(result["completed"], release > 30)
             if result["completed"]:
-                self.assertAlmostEqual(p.x, 0.0, places=3)
+                self.assertAlmostEqual(p.x, 0.0, delta=0.003)
                 self.assertLess(min(p.demand), 0)
+                self.assertEqual(list(result["leg_stops"]), ["out", "back"])
+                return result["leg_stops"]["out"]["t"]
             else:
                 self.assertIn("R1", result["error"])
                 self.assertGreater(min(p.demand), 0)
+                self.assertFalse(result["leg_stops"])
 
     def test_closed(self):
         self.simulate(90)
+
+    def test_release_before_stop(self):
+        self.simulate(self.simulate(90) - 0.02)
 
     def test_release_during_outbound(self):
         self.simulate(10)

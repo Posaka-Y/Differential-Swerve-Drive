@@ -234,6 +234,7 @@ class RoundTripBridge(CentralBridge):
                             "vx": v,
                             "x_ref": self.cycle.target if self.cycle else 0.0,
                             "windows": self.cycle.windows if self.cycle else {},
+                            "leg_stops": self.cycle.leg_stops if self.cycle else {},
                             "off": self.off_confirmed(now),
                             "error": self.error,
                             "first_stop": self.first_stop,
