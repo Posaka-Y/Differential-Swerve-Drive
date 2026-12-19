@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import json
 import math
 import struct
 import subprocess
@@ -12,6 +13,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from tools import ob_demo
+from tools.firmware_v3 import images
 from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.dsd.telemetry import Telemetry
 from tools.link import dsd_link as link
@@ -148,14 +150,19 @@ class RotationTest(unittest.TestCase):
                     operate.assert_not_called()
 
     def test_candidate_cannot_switch_the_operating_pair(self):
-        current = ob_demo.CENTRAL_R7, ob_demo.DRIVE, ob_demo.ODOM_100HZ_R3
+        ledger = json.loads((images.RELEASES / "CURRENT.json").read_text())["roles"]
+        current = tuple(ledger[k]["release_id"] for k in ("central", "drive", "odometry"))
+        self.assertEqual(tuple(images.read_image(k).tag for k in current),
+                         (0x33bb37fb, 0xce277259, 0x2106c41a))
+        for mode in ("manual", "check"):
+            self.assertEqual(ob_demo.firmware_set(mode, False), current)
         candidate = ob_demo.CENTRAL_R10, ob_demo.DRIVE_R2, ob_demo.ODOM_100HZ_R3
         self.assertEqual(ob_demo.firmware_set("check", True), candidate)
         for mode in ob_demo.PROFILES:
             self.assertEqual(ob_demo.firmware_set(mode, False), current)
             with self.assertRaises(ValueError):
                 ob_demo.firmware_set(mode, True)
-            with patch.object(ob_demo, "CENTRAL", candidate[0]), self.assertRaises(RuntimeError):
+            with patch.object(ob_demo, "DEPLOYED", (images.CENTRAL_R7, images.DRIVE, images.ODOM)), self.assertRaises(RuntimeError):
                 ob_demo.firmware_set(mode, False)
 
     def test_bad_or_missing_bus_diagnostics_stop(self):

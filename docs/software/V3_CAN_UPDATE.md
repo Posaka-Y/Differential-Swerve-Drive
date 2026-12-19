@@ -1,21 +1,21 @@
 # OB会　中央V3経由の駆動・測位CAN更新
 
-2026-12-19。**中央V3中継r7・測位config8 r3を配備済み。** r6・r7への更新対象は中央のみ。通常通信の版照合（0xf）を確認。実走未実施。[実測結果](../../firmware/PROGRESS.md)
+2026-12-20。中央r10・駆動r2・測位r3を照合済み。24 V切断、無励磁。DualSense未接続で180秒点検は未実施。[実測結果](../../firmware/PROGRESS.md)
 
 | 対象 | 実機の起動番号 | 配備版 | BIN長 | BIN SHA-256先頭 |
 |---|---|---|---:|---|
-| 中央G474 | 16 | [中継r7](../../firmware/releases/central-v3-can-relay-20261219-r7/manifest.json) `d5086c95` | 45,076 B | `4d89f8b18429` |
-| 駆動G474 ID 1〜3 | 198、106、119 | [V3共通アプリ](../../firmware/releases/drive-v3-can-20261219/manifest.json) `3742ebea` | 12,168 B | `028e312f64a5` |
-| 測位F405 ID 4 | 132 | [V3 config8 r3](../../firmware/releases/odom-v3-can-100hz-20261219-r3/manifest.json) `2106c41a` | 15,072 B | `a296b69fd494` |
+| 中央G474 | 18 | [中継r10](../../firmware/releases/central-v3-can-relay-20261220-r10/manifest.json) `33bb37fb` | 46,504 B | `5899b5e92643` |
+| 駆動G474 ID 1〜3 | 200、108、121 | [駆動r2](../../firmware/releases/drive-v3-can-20261220-r2/manifest.json) `ce277259` | 12,288 B | `98a8a1e52dfb` |
+| 測位F405 ID 4 | 133 | [V3 config8 r3](../../firmware/releases/odom-v3-can-100hz-20261219-r3/manifest.json) `2106c41a` | 15,072 B | `a296b69fd494` |
 
 `embedded_build_tag` はタグ欄をゼロにして求めたSHA-256の先頭8桁。書込みファイルの完全なハッシュは各manifestの `artifacts` と `SHA256SUMS` にある。実機版は[台帳](../../firmware/releases/CURRENT.json)とGit外の個体別記録を併用する。
 
 <a id="r8-offline"></a>
 <a id="r9-offline"></a>
 <a id="r10-offline"></a>
-## 書込み候補と配備版での調査
+## 配備版と受動記録
 
-2026-12-20。**どちらも未配備。** [初動手順1枚](../testing/V3_FIRST_MOTION.md)の順で判定する。実機への書込みや運転の承認は含まない。
+[初動手順](../testing/V3_FIRST_MOTION.md)で判定する。運転は未承認。
 
 | 候補 | タグ | BIN長 | BIN SHA-256 |
 |---|---|---:|---|
@@ -24,9 +24,9 @@
 
 駆動はV2実機の舵調整値。輪の摩擦先回しは未導入。中央はr9に舵反転のBounded制御（舵指令差は5 msごとに最大2.7°、待機解除後の輪速復帰は2000 rpm/s、5 msで最大10 rpm）を加え、駆動r2と測位r3だけを照合する。位置・方位追従ゲインはともに0。[中央r9](../../firmware/releases/central-v3-can-relay-20261219-r9/manifest.json) は未配備のままr10で置換え。r8は過去の送信破棄で運転禁止、測位r4は連続失敗の模擬で破棄106件を防げず、いずれも書込み対象外。測位は更新しない。
 
-- 中央r7・測位r3でブリッジと監視APIだけを起動し、 `python3 -m tools.dsd.record_power .local/firmware/tests/power.jsonl --api-port 8780` を別端末で実行する。起動は `ros2 run dsd_ros2 dsd_central_bridge --ros-args -p transport:=serial -p port:=/dev/dsd-central -p ob_mode:=inspect` と `ros2 run dsd_ros2 dsd_monitor_api`。`ob_demo.sh check` の監視APIは使わない。最初のFAILで終了し、異常の瞬間に記録が切れる。出力は毎回新しいファイルを指定。記録側はGETのみ。Enterで「切断」「接続」を交互に記録し、文字入力で任意の印、qで終了する。
+- 中央r10・測位r3でブリッジと監視APIだけを起動し、 `python3 -m tools.dsd.record_power .local/firmware/tests/power.jsonl --api-port 8780` を別端末で実行する。起動は `ros2 run dsd_ros2 dsd_central_bridge --ros-args -p transport:=serial -p port:=/dev/dsd-central -p ob_mode:=inspect` と `ros2 run dsd_ros2 dsd_monitor_api`。`ob_demo.sh check` の監視APIは使わない。最初のFAILで終了し、異常の瞬間に記録が切れる。出力は毎回新しいファイルを指定。記録側はGETのみ。Enterで「切断」「接続」を交互に記録し、文字入力で任意の印、qで終了する。
 - 測位診断は約250 ms周期。各増分をAPIで観測した時刻で、最寄りの印の前後各1秒と印なしに分ける。比較不能は `?`。中央時刻・各boot・LED鮮度・初回異常を照合し、CAN波形・ロジック電源の実測と突き合わせる。24 V操作との因果は未確定。
-- 中央候補の配備と再起動は未実施。配備後の照合用 `check --candidate-r10 --verify-turn-handoff` は無励磁点検専用。通常の点検・運転対象と台帳は冒頭の配備版のまま。[判定と原点変更](../communication/CENTRAL_HOST_BOUNDARY_V3.md)
+- 通常の点検・運転はこの3版を照合する。点検は `check --verify-turn-handoff --seconds 180`。[判定と原点変更](../communication/CENTRAL_HOST_BOUNDARY_V3.md)
 
 ## mini PCの再開後に行うファイル確認
 
@@ -38,10 +38,10 @@ ROBOT="$HOME/Desktop/Differential-Swerve-Drive"
 python3 -m tools.firmware_v3 verify --robot-root "$ROBOT"
 ```
 
-中央r4・r7、下位配備版2種、復旧用5種、初回導入記録4台分はmini PCで照合済み。個体記録はGit外で保持する。中央r10・駆動r2と保存版を含む14版の照合は開発PCで実施。mini PCは停止中で、候補の同期と個体別照合は未実施。
+中央r4・r7、下位配備版2種、復旧用5種、初回導入記録4台分はmini PCで照合済み。個体記録はGit外で保持する。中央r10・駆動r2と保存版を含む14版の照合は開発PCで実施。実機ではr10経由で4台を再識別済み。
 
 <a id="migration"></a>
-## r7経由で駆動3台を更新し、最後に中央をr10へ
+## 移行済み（再実施不要）　r7経由で駆動3台を更新し、最後に中央をr10へ
 
 1. 現地で動力24 Vの物理切断・コイル解放・停止回路・ロジック給電・対象個体を確認。ブリッジを含む全USB所有者を止め、上記の `verify` で14版と4台の個体記録を照合。中継には起動後の運転世代0、動力OFF、停止回路とクロック正常、コイル指令と端子ともLow、運転入力（STOPも含む）なしが必要。電池状態は別計測する。
 2. 以下は `python3 -m tools.firmware_v3 操作 --robot-root "$ROBOT" --unit 番号 --motor-power-off` に各引数を追加する。中央は既定でr7に固定。まず `identify --expected 3742ebea` をID 1、2、3、`identify --expected 2106c41a` をID 4へ個別に行う。各bootとタグ、駆動は連番進行・AMT・校正・出力とモーター返信なし、測位はIDENT・配信・IMUを確認。照合だけではリセットしない。
@@ -53,7 +53,7 @@ python3 -m tools.firmware_v3 verify --robot-root "$ROBOT"
 
 - 不一致、期限切れ、応答欠落が再送上限に達した場合はその場で終了。動力を隔離したままログを保存し、他のIDには進まない。復帰は原因確認とユーザーの明示承認後。自動継続・自動復帰なし。
 - 中央が既にr10なら先に同一個体へr7の配布BINを上記DFUで戻す。DFU中断時は同じUSB経路のROM DFU待機を確認できる場合だけ `--recover` でr7を指定。中央を識別できなければ中止。r7稼働中は中央を書き直さない。
-- r7で各IDの実際の状態を再照合。旧駆動のままなら書込み不要。新駆動のみ `restore-drive-r1 --expected ce277259 --confirm-sha256 旧駆動のBIN SHA-256全桁`。旧駆動は[配備版](../../firmware/releases/drive-v3-can-20261219/manifest.json) `028e312f64a536ee8b7818d2a091efaa5b80d1d63063aa8c9e3bc6b51d36426c`。汎用の `restore` はV2用なので使わない。
+- r7で各IDの実際の状態を再照合。旧駆動のままなら書込み不要。新駆動のみ `restore-drive-r1 --expected ce277259 --confirm-sha256 旧駆動のBIN SHA-256全桁`。旧駆動は[復旧版](../../firmware/releases/drive-v3-can-20261219/manifest.json) `028e312f64a536ee8b7818d2a091efaa5b80d1d63063aa8c9e3bc6b51d36426c`。汎用の `restore` はV2用なので使わない。
 - 駆動の書込み中断で常駐ローダー待機を確認した個体だけ、`recover-v3 --confirm-sha256 旧駆動のBIN SHA-256全桁`（`--expected` なし、BOOT送信なし、INFOと個体一致必須）。無応答だけで判定しない。復帰後も第2項と `bash tools/linux/ob_demo.sh check` で旧構成・OFF・`peer_mask=0xf` を再確認。運転は再開しない。
 
 ### r4からr5への移行記録と復旧

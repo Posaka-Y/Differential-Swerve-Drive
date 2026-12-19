@@ -1,6 +1,7 @@
 """Offline fixed-frame admission and continuation checks."""
 import json
 import math
+from pathlib import Path
 import unittest
 from unittest.mock import Mock
 
@@ -19,7 +20,7 @@ def params(**kw):
     return [Parameter(k, value=v) for k, v in kw.items()]
 
 
-MAP = "output/sim-review/outer-frame-20261213/map.json"
+MAP = str(Path(__file__).resolve().parents[4] / "output/sim-review/outer-frame-20261213/map.json")
 
 
 class PerimeterTests(unittest.TestCase):

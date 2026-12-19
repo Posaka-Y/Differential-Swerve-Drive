@@ -3,6 +3,7 @@
 import json
 import math
 import threading
+import os
 import unittest
 from http.client import HTTPConnection
 from unittest.mock import Mock
@@ -229,7 +230,7 @@ class MonitorTest(unittest.TestCase):
 class WrapperTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        rclpy.init(domain_id=97)
+        rclpy.init(domain_id=int(os.environ.get("ROS_DOMAIN_ID", 97)))
 
     @classmethod
     def tearDownClass(cls):

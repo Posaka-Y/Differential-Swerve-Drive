@@ -5,7 +5,7 @@
   "firmware_version": "3.0.0-ob.can.2",
   "hardware_profile": "drive-custom-g474re-dual-bank-can-maintenance-v1",
   "purpose": "commissioning",
-  "state": "offline candidate only; NOT flashed",
+  "state": "deployed 2026-12-20 JST via r7; IDs 1-3 CRC and re-identification verified, 24 V disconnected",
   "source_commit": "db57a570de6fdadb0f9b4db3d883829085f673f5",
   "created_utc": "2026-12-19T15:57:09.187676+00:00",
   "build_recipe": "firmware/canonical/build_all_arm.sh --can-apps",
@@ -21,11 +21,38 @@
     }
   },
   "validation": {
-    "hardware_write": false,
+    "hardware_write": true,
     "motor_power": false,
-    "motion_test": false
+    "motion_test": false,
+    "previous_tag": "3742ebea",
+    "application_crc32": "850455b1",
+    "reidentified": true,
+    "units": [
+      {
+        "unit": 1,
+        "boot_before": 199,
+        "boot": 200,
+        "data_retries": 5,
+        "deployed_utc": "2026-12-19T16:09:32Z"
+      },
+      {
+        "unit": 2,
+        "boot_before": 107,
+        "boot": 108,
+        "data_retries": 0,
+        "deployed_utc": "2026-12-19T16:09:40Z"
+      },
+      {
+        "unit": 3,
+        "boot_before": 120,
+        "boot": 121,
+        "data_retries": 6,
+        "deployed_utc": "2026-12-19T16:09:48Z"
+      }
+    ]
   },
   "application_only": true,
   "resident_loader_sha256": "0b08ab31b73927f07bb43960d77d7e9865684f228141cb296f2e71bc23af8543",
-  "application_base": "0x08040000"
+  "application_base": "0x08040000",
+  "replaces": "drive-v3-can-20261219"
 }

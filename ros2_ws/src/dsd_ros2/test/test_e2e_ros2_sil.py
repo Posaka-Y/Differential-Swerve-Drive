@@ -26,7 +26,7 @@ from tools.link import dsd_link as link
 class RosSil(unittest.TestCase):
     def test_figure8(self):
         os.environ["ROS_AUTOMATIC_DISCOVERY_RANGE"] = "LOCALHOST"
-        rclpy.init(domain_id=97)
+        rclpy.init(domain_id=int(os.environ.get("ROS_DOMAIN_ID", 97)))
         self.addCleanup(rclpy.try_shutdown)
         bridge = CentralBridge(parameter_overrides=[Parameter("stepped", value=True)])
         planner = Planner(parameter_overrides=[Parameter("route", value="figure8")])

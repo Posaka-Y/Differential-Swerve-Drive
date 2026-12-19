@@ -71,7 +71,7 @@ class Clock:
 class ObDemoSil(unittest.TestCase):
     def setUp(self):
         os.environ["ROS_AUTOMATIC_DISCOVERY_RANGE"] = "LOCALHOST"
-        rclpy.init(domain_id=96)
+        rclpy.init(domain_id=int(os.environ.get("ROS_DOMAIN_ID", 96)))
         self.addCleanup(rclpy.try_shutdown)
         self.enterContext(patch.dict(sys.modules, evdev=SimpleNamespace(ecodes=E)))
         self.pad = Pad()
