@@ -5,7 +5,7 @@
   "firmware_version": "3.0.0-ob.can.2",
   "hardware_profile": "central-v2-stm32g474re",
   "purpose": "commissioning",
-  "state": "deployed 2026-12-19; central only, read-only identification of four legacy peers verified without motor power",
+  "state": "central V3 relay r2, deployed 2026-12-19; updated drives 1..3 and odometry 4 over CAN, outputs disabled",
   "source_commit": "654175ff6f29be96784d07c368ccb0273ea9e8ea",
   "created_utc": "2026-12-19T06:34:15.744697+00:00",
   "build_recipe": "firmware/canonical/build_central_usb.sh <deps> --can-relay",
@@ -43,6 +43,20 @@
       "legacy_pose_crc": true,
       "peer_mask": 0,
       "peer_flash": false
+    },
+    "can_deployment": {
+      "drive_tag": "3742ebea",
+      "drive_boot": [
+        198,
+        106,
+        119
+      ],
+      "odom_tag": "b2dd32bf",
+      "odom_boot": 129,
+      "peer_mask": 15,
+      "matched_reports": 237,
+      "motor_en": 0,
+      "control_epoch": 0
     }
   },
   "deployed_utc": "2026-12-19T06:35:10.726551+00:00",
@@ -52,7 +66,7 @@
     "odometry": "b2dd32bf"
   },
   "limits": [
-    "Legacy peers still installed. No downstream application was written. No powered or motion tests.",
+    "No powered or motion tests. Preflight exit 1: ODOM/IMU period and separate upper link require attention.",
     "Upper body uses a separate USB-CAN adapter. Battery monitoring is not implemented."
   ]
 }

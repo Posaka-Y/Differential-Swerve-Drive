@@ -5,7 +5,7 @@
   "firmware_version": "3.0.0-ob.can.1",
   "hardware_profile": "odom-f405rg-v2-sector4",
   "purpose": "commissioning",
-  "state": "offline candidate only; NOT flashed",
+  "state": "deployed 2026-12-19 via central V3 relay r2; power isolated; application CRC, HELLO and runtime identity verified",
   "source_commit": "c0eda4bcc25e66dea1f5cdbcd650aa1f8370e742",
   "created_utc": "2026-12-19T06:11:09.135942+00:00",
   "build_recipe": "firmware/canonical/build_all_arm.sh --can-apps",
@@ -21,16 +21,44 @@
     }
   },
   "validation": {
-    "hardware_write": false,
+    "hardware_write": true,
     "motor_power": false,
     "motion_test": false,
     "rebuilt_identical": true,
     "host_ctest": "18/18 on both PCs",
     "integration": "Python updater + native CentralApp + simulated CAN + emulated ARM loader/apps; all four targets, dropped DATA reply and rollback",
     "mini_pc": "offline catalog and enrollment verification; no hardware write",
-    "arm_emulation": "legacy -> V3 -> V3 -> legacy; CRC, UID, boot journal and untouched bytes"
+    "arm_emulation": "legacy -> V3 -> V3 -> legacy; CRC, UID, boot journal and untouched bytes",
+    "central_tag": "7281d543",
+    "central_boot": 9,
+    "application_crc32": "bd968df5",
+    "full_flash_verified": false,
+    "loader_identity_checked": true,
+    "application_hello": true,
+    "additional_identity_reads_per_unit": 2,
+    "deployments": [
+      {
+        "unit": 4,
+        "boot_before": 128,
+        "boot_after": 129,
+        "data_retries": 131,
+        "application_hello_utc": "2026-12-19T06:40:16.121612+00:00"
+      }
+    ],
+    "monitor": "237/237 PEER_DIAG samples matched mask 0x0f, 238/238 motor_en=0; no motion tests",
+    "preflight": "Exit 1: ODOM/IMU reception interval >20 ms; upper/limits unavailable on the separate link",
+    "who_am_i": "47",
+    "selftest": 0,
+    "quality": 13,
+    "observed_raw_period_us": [
+      18360,
+      20569
+    ]
   },
   "application_only": true,
   "resident_loader_sha256": "209d835ed21190f8a0a52337da5264b3a155a10955dbb4203a5b359738619546",
-  "application_base": "0x08010000"
+  "application_base": "0x08010000",
+  "replaces": "odom-can-dev14",
+  "deployed_utc": "2026-12-19T06:40:16.121612+00:00",
+  "config_version": 7
 }
