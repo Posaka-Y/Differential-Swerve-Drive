@@ -20,6 +20,15 @@ SIL = Path(__file__).resolve().parents[2] / "central_firmware/build/host/sil/sil
 
 
 class Logic(unittest.TestCase):
+    def test_peer_identity_requires_fresh_complete_set(self):
+        telemetry = Telemetry("serial")
+        for mask, age, passed in ((15, 0, True), (7, 0, False), (15, 245000, False)):
+            telemetry.observe(link.PEER_DIAG, 300, 1, 2, 3, 4, 101, 101, 101, 102, mask)
+            self.fields.update(telemetry.fields(300 + age, None))
+            report = evaluate(self.snap, "monitor")
+            result = next(x["result"] for x in report["checks"] if x["check"] == "node IDs")
+            self.assertEqual(result, "PASS" if passed else "FAIL")
+
     def test_led_ack_is_distinct_from_request_and_expires(self):
         telemetry = Telemetry("serial")
         self.assertNotIn("led_theme", telemetry.fields(0, None))

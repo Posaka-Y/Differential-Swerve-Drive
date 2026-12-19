@@ -61,7 +61,21 @@ def evaluate(snapshot, source, port=None, expected=None):
     check("streams", fresh(c) and valid and fresh(upper) and all(map(fresh, wheels))
           and bool(c.get("boot_id")) and c.get("control_epoch") is not None,
           "central/drive aggregate/upper/diagnostics fresh + identity")
-    check("node IDs", None, "no individual heartbeat, build or hash for peers")
+    mask = number("peer_mask")
+    if mask is None:
+        check("node IDs", None, "no individual heartbeat, build or hash for peers")
+    else:
+        age = number("peer_age_ms")
+        current = age is not None and 0 <= age and age + diag["age_ms"] < 250
+        matched = current and mask == 15
+        for i, name in enumerate(("drive1", "drive2", "drive3", "odom")):
+            boot = number(name+"_boot")
+            tag = fields.get(name+"_tag")
+            good = bool(current and mask & (1 << i) and boot and tag and tag != "unknown")
+            matched &= good
+            rows[i+1].update(boot=boot if good else None, fw=tag if good else None)
+        check("node IDs", matched, f"drive 1..3 + odometry, matched mask={mask:#x}, age={age} ms")
+        check("upper ID", None, "verify upper separately on DM-USB2FDCAN")
     check("central FW", build == expected if build and expected else None,
           f"actual={build or '-'} expected={expected or '-'}")
     check("constants", match is True, f"central vs {CONSTANTS_HASH:#x}")

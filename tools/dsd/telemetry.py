@@ -13,6 +13,7 @@ class Telemetry:
         self.bus_off = None
         self.upper = None
         self.led = None
+        self.peers = None
         self.residual = None
 
     def synchronize(self, sync, tx, central_rx, central_tx, rx):
@@ -31,9 +32,19 @@ class Telemetry:
             self.bus_off = v[-1]
         elif kind == link.LED_DIAG:
             self.led = us, *v
+        elif kind == link.PEER_DIAG:
+            self.peers = us, v
 
     def fields(self, us, sync):
         fields = dict(transport=self.transport)
+        if self.peers is not None:
+            at, values = self.peers
+            mask = values[-1] if 0 <= us-at < 250_000 else 0
+            fields["peer_mask"] = mask
+            fields["peer_age_ms"] = (us-at)//1000
+            for i, name in enumerate(("drive1", "drive2", "drive3", "odom")):
+                fields[name+"_boot"] = values[i] if mask & (1 << i) else 0
+                fields[name+"_tag"] = f"{values[4+i]:08x}" if mask & (1 << i) else "unknown"
         if self.upper is not None:
             fields["upper_guard_state"] = self.upper
         if self.bus_off is not None:
