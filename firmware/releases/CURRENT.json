@@ -13,10 +13,10 @@
       ]
     },
     "central": {
-      "release_id": "central-v3-dev1-20261220",
-      "manifest": "central-v3-dev1-20261220/manifest.json",
-      "build_id": "7cfc891220b7c20b973d75ab3e77b3eea99943ab624ce3f1612c003fe98dcb96",
-      "state": "deployed 2026-12-20 JST, motor power isolated, reidentified, no motion"
+      "release_id": "central-v3-dev2-20261220",
+      "manifest": "central-v3-dev2-20261220/manifest.json",
+      "build_id": "9ba136fff273e8ffcfab479dddb4c256db872bbdc4814bf94e6fcc90ab5604a0",
+      "state": "deployed USB DFU boot 22, verified; ground trial dev-19ws5j8w stopped, polarity not confirmed"
     },
     "odometry": {
       "release_id": "odometry-v3-dev1-20261220",
@@ -31,6 +31,6 @@
       "state": "deployed 2026-12-19 over central V2 WAV1; power-off on/off and reconnect checked with central V3"
     }
   },
-  "updated_utc": "2026-12-19T17:41:03.241206+00:00",
-  "scope": "DEV1 central and odometry with DEV2 drives. Unpowered verification only for this combination."
+  "updated_utc": "2026-12-19T17:55:41.741556+00:00",
+  "scope": "DEV2 central and drives, DEV1 odometry. Ground test incomplete."
 }
