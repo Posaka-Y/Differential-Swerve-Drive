@@ -15,7 +15,7 @@ PYTHONPATH=.:ros2_ws/src/dsd_ros2 bash simulation/isaac_sim/run_ros2.sh --python
   -m unittest discover -s ros2_ws/src/dsd_ros2/test -v
 ```
 
-The test uses domain 97 and localhost DDS. To run individual nodes, replace the unittest command after `--python` with e.g. `-m dsd_ros2.central_bridge_node --ros-args -p transport:=pipe`. In `--stepped` SIL each TIME_SYNC advances 10 ms and replies after telemetry. The first exchange anchors ROS stamps. Normal pipe mode runs in real time. SIL uses ideal odometry from the asymmetric plant, initial steering 90°, ideal upper position feedback and simulated limit switches. Battery readings are placeholders and the IMU supplies yaw rate only.
+Tests use localhost DDS and respect ROS_DOMAIN_ID (defaults 96 or 97). To run individual nodes, replace the unittest command after `--python` with e.g. `-m dsd_ros2.central_bridge_node --ros-args -p transport:=pipe`. In `--stepped` SIL each TIME_SYNC advances 10 ms and replies after telemetry. The first exchange anchors ROS stamps. Normal pipe mode runs in real time. SIL uses ideal odometry from the asymmetric plant, initial steering 90°, ideal upper position feedback and simulated limit switches. Battery readings are placeholders and the IMU supplies yaw rate only.
 
 ## Mini PC from the repository root
 

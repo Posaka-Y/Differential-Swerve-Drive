@@ -36,9 +36,10 @@ class CentralBridge(Node):
         self.seq = self.req = self.sample = self.epoch = self.boot = 0
         self.valid = False
         self.ob_mode = self.declare_parameter("ob_mode", "off").value
-        if self.ob_mode not in ("off", "inspect", "manual", "rotation"):
+        if self.ob_mode not in ("off", "inspect", "manual", "rotation", "low_speed"):
             raise ValueError("invalid OB bridge mode")
         self.rotation_status = None
+        self.trial_observer = None
         self.ob_ready = False
         self.declare_parameter("led_christmas", False)
         self.led_seq = self.led_next_us = 0
@@ -116,14 +117,18 @@ class CentralBridge(Node):
             super().destroy_node()
 
     def send(self, kind, data):
-        waiting = self.ob_mode in ("manual", "rotation") and not self.ob_ready
+        waiting = self.ob_mode in ("manual", "rotation", "low_speed") and not self.ob_ready
         if (self.ob_mode == "inspect" or waiting) and kind not in (link.HELLO, link.TIME_SYNC):
+            return
+        if self.ob_mode == "low_speed" and kind not in (
+            link.HELLO, link.TIME_SYNC, link.TELEOP_INPUT, link.MODE_REQ
+        ):
             return
         if self.ob_mode == "rotation" and kind not in (
             link.HELLO, link.TIME_SYNC, link.ROTATION_SETUP, link.TELEOP_INPUT, link.MODE_REQ
         ):
             return
-        if self.ob_mode in ("manual", "rotation") and kind == link.MODE_REQ and data[0] not in (
+        if self.ob_mode in ("manual", "rotation", "low_speed") and kind == link.MODE_REQ and data[0] not in (
             link.ARM, link.RUN_TELEOP, link.STOP
         ):
             return
@@ -259,6 +264,8 @@ class CentralBridge(Node):
 
     def publish_frame(self, kind, us, *v):
         self.telemetry.observe(kind, us, *v)
+        if self.trial_observer is not None:
+            self.trial_observer(kind, us, v)
         ns = self.sync.host_ns(us) + self.ros_offset
         if kind == link.ROTATION_STATUS and self.ob_mode == "rotation":
             self.rotation_status = (us, *v)

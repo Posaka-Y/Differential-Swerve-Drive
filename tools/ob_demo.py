@@ -20,6 +20,7 @@ from tools.linux.v3_preflight import find_dualsense
 from tools.upper_dm.transport import paths
 from tools.rotation_trial import PROFILES, buttons, run_trial, trial_baseline
 
+LOW_SPEED = ("base-lift", "base-ground")
 PHASES = {
     "z_min": "Z下限",
     "z_max": "Z上限",
@@ -147,7 +148,7 @@ def firmware_set(mode, candidate_r10):
             raise ValueError("候補版は無励磁点検専用です")
         return CENTRAL_R10, DRIVE_R2, ODOM_100HZ_R3
     deployed = DEPLOYED
-    if mode in PROFILES and deployed != (CENTRAL_R10, DRIVE_R2, ODOM_100HZ_R3):
+    if (mode in PROFILES or mode in LOW_SPEED) and deployed != (CENTRAL_R10, DRIVE_R2, ODOM_100HZ_R3):
         raise RuntimeError("中央・駆動・測位の組合せが旋回試験の照合対象外です")
     return deployed
 
@@ -163,6 +164,7 @@ def operate(args):
 
     manual = args.mode == "manual"
     rotation = args.mode in PROFILES
+    base = args.mode in LOW_SPEED
     verify_handoff = args.mode == "check" and args.verify_turn_handoff
     central, drive, odom = firmware_set(args.mode, args.candidate_r10)
     sdk, record = paths(args.robot_root)
@@ -185,7 +187,7 @@ def operate(args):
         }
 
     with ExitStack() as stack:
-        if not (rotation or verify_handoff):
+        if not (rotation or base or verify_handoff):
             controller_ready()
         rclpy.init(args=[])
         stack.callback(rclpy.try_shutdown)
@@ -197,18 +199,24 @@ def operate(args):
             return node
 
         monitor = add(MonitorApiNode(**options(host="127.0.0.1", port=args.api_port)))
-        upper = add(UpperDm(**options(sdk_path=str(sdk), uid_dir=str(record), observe_only=not manual)))
-        upper.ob_ready = False
+        if base:
+            from tools import low_speed
+            idle = low_speed.idle_check(stack, monitor, sdk, record)
+            if args.mode == "base-ground":
+                trial = low_speed.setup(stack, monitor, args, out)
+        else:
+            upper = add(UpperDm(**options(sdk_path=str(sdk), uid_dir=str(record), observe_only=not manual)))
+            upper.ob_ready = False
         # The J301 helper is built during startup. Open the gamepad only after
         # that blocking step, otherwise ordinary stick noise can fill evdev.
-        pad = rotation_controller(stack) if rotation or verify_handoff else None
+        pad = rotation_controller(stack) if rotation or base or verify_handoff else None
         bridge = add(
             CentralBridge(
                 **options(
                     transport="serial",
                     port="/dev/dsd-central",
                     forward_upper_goal=False,
-                    ob_mode="rotation" if rotation else ("manual" if manual else "inspect"),
+                    ob_mode="low_speed" if base else "rotation" if rotation else ("manual" if manual else "inspect"),
                 )
             )
         )
@@ -255,14 +263,21 @@ def operate(args):
                     print(render(report, "preflight"), flush=True)
                     if failed:
                         return 1
-                    if rotation or verify_handoff:
+                    if rotation or base or verify_handoff:
                         # The J301 adapter has only been opened in observe mode.
                         # No upper callback or general teleop runs during the trial.
-                        executor.remove_node(upper)
+                        if base:
+                            idle.cancel()
+                            if args.mode == "base-lift":
+                                trial = low_speed.setup(stack, monitor, args, out)
+                        else:
+                            executor.remove_node(upper)
                         handoff_start = time.monotonic()
                         controller_ready(pad)
                         if any(buttons(pad, inspecting=True).values()):
                             raise RuntimeError("切替中の操作を検出。試験を開始しません")
+                        if base:
+                            return low_speed.run(args, bridge, monitor, executor, log, out, pad, inspection, trial)
                         if verify_handoff:
                             snap = monitor.store.snapshot()
                             trial_baseline(snap, inspection)
@@ -305,7 +320,10 @@ def operate(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["check", "manual", *PROFILES], nargs="?", default="check")
+    parser.add_argument("mode", choices=["check", "manual", *PROFILES, *LOW_SPEED], nargs="?", default="check")
+    parser.add_argument("--base-authorized", action="store_true",
+                        help="approval for this single chassis-only stage with upper power isolated")
+    parser.add_argument("--can3", help="base-lift only: passive CAN FD SocketCAN interface")
     parser.add_argument("--rotation-authorized", action="store_true",
                         help="separate approval for this one supervised trial, upper power isolated")
     parser.add_argument("--verify-turn-handoff", action="store_true",
@@ -323,6 +341,10 @@ def main(argv=None):
         parser.error("--verify-turn-handoff requires check")
     if args.candidate_r10 and args.mode != "check":
         parser.error("--candidate-r10 requires check")
+    if (args.mode in LOW_SPEED) != args.base_authorized:
+        parser.error("base stages require --base-authorized for this stage only")
+    if (args.mode == "base-lift") != bool(args.can3):
+        parser.error("base-lift requires --can3 INTERFACE, only for this stage")
     if (args.mode in PROFILES) != args.rotation_authorized:
         parser.error("rotation stages require --rotation-authorized, only for the approved stage")
     if args.mode == "turn-ground":
