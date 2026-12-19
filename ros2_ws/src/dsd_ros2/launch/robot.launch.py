@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import yaml
+
 from launch.actions import (
     DeclareLaunchArgument,
     ExecuteProcess,
@@ -40,7 +42,10 @@ def robot(context):
     # Launch owns the RUN issuer and transport, even with a custom profile.
     planner = {"control_source": "mission" if use_mission else "standalone"}
     # One map selection for both ends of the correction path.
-    outer_map = ParameterValue(arg("outer_frame_map"), value_type=str)
+    profile = yaml.safe_load(params_file.read_text()) or {}
+    localization = profile.get("dsd_localization", profile.get("/dsd_localization", {}))
+    path = arg("outer_frame_map") or localization.get("ros__parameters", {}).get("outer_frame_map", "")
+    outer_map = ParameterValue(str(Path(path).expanduser().resolve()) if path else "", value_type=str)
     planner["outer_frame_map"] = outer_map
     if not use_mission:
         planner["route"] = ParameterValue(route, value_type=str)

@@ -32,6 +32,13 @@ class PerimeterMatcher:
         target = boundary[row, axis]
         face = 2 * axis + (target > 0)
         eligible = (axis == 1) | (abs(target - origin[0]) <= 2.2)
+        # Distant ends can return points from behind the timber. Restore such a
+        # face only with broad support at the predicted range, before alignment.
+        if not eligible.all():
+            residual = laser[axis] + rays[row, axis] - target
+            near = np.bincount(face[abs(residual) < .045], minlength=4)
+            seen = np.bincount(face, minlength=4)
+            eligible |= (near >= np.maximum(24, .60 * seen))[face]
         if self.check_start:
             # Check all faces in range, including distant ends. Do not let iterative
             # alignment "walk" a wrong start into agreement on subsequent scans.

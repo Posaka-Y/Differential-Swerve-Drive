@@ -72,6 +72,17 @@ class PerimeterTests(unittest.TestCase):
             ns, "map", mode, True, mode == cm.MODE_FULL, True, .005, 100, False)))
         p.pair_pose(ns, "map", (complex(x), 0.))
 
+    def test_far_wall_with_and_without_support(self):
+        side = np.column_stack((np.linspace(-1., 1., 100), np.full(100, 2.)))
+        end = np.column_stack((np.full(100, 3.), np.linspace(-1., 1., 100)))
+        matcher = PerimeterMatcher((6., 4.))
+        for offset, reason in [(0., "accepted"), (.38, "accepted_partial")]:
+            points = np.vstack((side, end + [offset, 0]))
+            m = matcher.match(points, Pose(.02, .01, 0.), Pose(.275, 0., 0.))
+            self.assertEqual(m.reason, reason)
+            self.assertAlmostEqual(m.correction.y, -.01)
+            self.assertAlmostEqual(m.correction.x, 0. if offset else -.02)
+
     def test_partial_loss_recovery_and_stop(self):
         p = self.planner(control_source="mission")
         p.mission_update(0, 0, 1, 1, 2)
@@ -85,6 +96,9 @@ class PerimeterTests(unittest.TestCase):
         for i in range(2, 31):
             ns = 20000000*i + 1
             self.feed(p, ns, cm.MODE_LOST, .5)
+            if i == 20:
+                p.plan_goal(String(data=json.dumps(dict(boot_id=1, epoch=1, frame_id="map",
+                            waypoints=[dict(x=0, y=.5, yaw=0)]))))
             p.mission_update(i*20000, ns, 1, 1, 3)
             self.assertEqual(p.target, (-.04+0j, 0.))
         self.feed(p, 620000001, cm.MODE_FULL, -.03)
@@ -110,8 +124,9 @@ class PerimeterTests(unittest.TestCase):
                 self.feed(p, 2, cm.MODE_FULL)
                 p.mission_update(20000, 2, 1, 1, 3)
                 p.chunks.publish.assert_not_called()
+            self.doCleanups()
 
-    def test_relative_standalone_and_stale_odom(self):
+    def test_relative_standalone(self):
         p = self.planner(route="axis_cycle")
         p.mode = Mock()
         p.update(UInt64MultiArray(data=[1, 1, 1, 0, 1, 1]))
@@ -120,6 +135,8 @@ class PerimeterTests(unittest.TestCase):
         self.feed(p, 20000002, cm.MODE_PARTIAL_WALL, 2.04)
         p.update(UInt64MultiArray(data=[30000, 1, 2, 0, 20000002, 1]))
         self.assertLess(p.window.speed.real, 0.)
+
+    def test_stale_odom(self):
         p = self.planner(control_source="mission")
         p.mission_update(0, 0, 1, 1, 2)
         p.plan_goal(String(data=json.dumps(dict(boot_id=1, epoch=1, frame_id="odom",

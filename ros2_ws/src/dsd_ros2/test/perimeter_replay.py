@@ -2,6 +2,7 @@
 import argparse
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
@@ -43,7 +44,7 @@ def continuation(data, snapshots, p):
     stamps, poses, _, _, initial, start, ends, *_ = data
     index = 0
     loss = 0
-    p.chunks = type("Sink", (), {"publish": lambda msg: None})
+    p.chunks = SimpleNamespace(publish=lambda msg: None)
     goal = dict(boot_id=1, epoch=1, frame_id="map", stamp_ns=1_000_000_000,
                 waypoints=[dict(zip(("x", "y", "yaw"), initial))])
     p.mission_update(0, goal["stamp_ns"], 1, 1, 2)

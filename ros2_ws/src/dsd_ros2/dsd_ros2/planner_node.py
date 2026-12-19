@@ -281,7 +281,7 @@ class Planner(Node):
         self.window = self.map_transform = None
         self.samples = {}
         self.status_ns = -1
-        self.fix = False
+        self.fix = self.admitted = False
         if self.perimeter:
             self.create_subscription(cm.localization_status_ros_type(), "/localization/status",
                                      self.localization_status, qos.QOS_EVENT)
@@ -323,6 +323,9 @@ class Planner(Node):
             if type(s.stamp_ns) is not int or s.stamp_ns <= self.status_ns:
                 return
             self.status_ns = s.stamp_ns
+            if not all(type(v) is bool for v in (s.constrained_x, s.constrained_y, s.constrained_yaw)):
+                self.fix = False
+                return
             full = s.mode == cm.MODE_FULL and s.constrained_x and s.constrained_y
             partial = s.mode == cm.MODE_PARTIAL_WALL and (s.constrained_x != s.constrained_y)
             self.fix = (s.frame_id == "map" and (full or partial) and s.constrained_yaw
@@ -371,6 +374,7 @@ class Planner(Node):
 
     def cancel(self):
         self.goal = self.plan = None
+        self.admitted = False
         self.state = None  # require a fresh ARMED transition after STOP
         self.goal_ns = max(self.goal_ns, self.state_ns)
 
@@ -441,7 +445,7 @@ class Planner(Node):
         if correct and self.plan is not None and abs(ns - self.pose_ns) >= TIMEOUT_NS:
             self.cancel()
             return
-        if correct and self.plan is None and not self.fresh_map(ns):
+        if correct and not self.admitted and not self.fresh_map(ns):
             self.cancel()  # never start a stale goal when scans return
             return
         if not self.perimeter and frame == "map" and not self.fresh_map(ns):
@@ -468,6 +472,7 @@ class Planner(Node):
                     return
             if correct:
                 self.bind_path(self.transform)
+                self.admitted = True  # subsequent goals in this RUN may arrive during a dropout
             self.start_us, self.next_us = now + 60000, now
         if now < self.next_us:
             return

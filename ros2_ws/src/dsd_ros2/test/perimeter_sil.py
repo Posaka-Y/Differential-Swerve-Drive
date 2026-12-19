@@ -50,15 +50,21 @@ def scan(history, end, case, rng):
         d = (np.copysign(.5*SIZE[:, None], rays)-laser)/rays
         ranges = d.min(axis=0)
         if end > 700:
+            if case == "timber":
+                lo = (np.array([[2.95], [-.5]]) - laser) / rays
+                hi = (np.array([[3.04], [.5]]) - laser) / rays
             if case == "box":
                 lo = (np.array([[2.8], [.2]]) - laser) / rays
                 hi = (np.array([[3.2], [.6]]) - laser) / rays
+            if case in ("timber", "box"):
                 near, far = np.minimum(lo, hi).max(0), np.maximum(lo, hi).min(0)
                 ranges = np.where((near > 0) & (near <= far), np.minimum(ranges, near), ranges)
-            if case == "person":
-                rel = np.array([[3.], [.5*math.sin(end*.002)]]) - laser
+            if case in ("person", "ball"):
+                radius = .16 if case == "person" else .075
+                y = .5*math.sin(end*.002) if case == "person" else .25
+                rel = np.array([[3.], [y]]) - laser
                 proj = (rel*rays).sum(0)
-                sq = .16**2 - (rel*rel).sum(0) + proj**2
+                sq = radius**2 - (rel*rel).sum(0) + proj**2
                 near = proj - np.sqrt(np.maximum(0., sq))
                 ranges = np.where((sq >= 0) & (near > 0), np.minimum(ranges, near), ranges)
             if case == "occlude":
@@ -82,7 +88,7 @@ def params(**kw):
 def trial(lib, case, mode, gain, seed):
     # Same disturbance and scanner seed within a pair. Hold out an oblique return route.
     rng = np.random.default_rng(seed)
-    direction = 90 if seed == 101 else 115
+    direction = {101: 90, 202: 115}.get(seed, 75)
     target = np.exp(1j * math.radians(direction))
     on = mode != "odom"
     p = Planner(parameter_overrides=params(control_source="mission", outer_frame_map=MAP if on else ""))
@@ -139,6 +145,7 @@ def simulate(lib, plant, case, mode, rng, target, p, l):
             outward += max(0., delta[1])
             prev = truth[ms]
             bias = {"direction": [.03*outward, 0., 0.],
+                    "combined": [.012*distance, 0., .0035*distance],
                     "step": [.020*(ms >= 1750), 0., 0.],
                     "yaw": [0., 0., .007*distance]}.get(case, [.018*distance, 0., 0.])
             od = prev + bias
@@ -201,7 +208,7 @@ def simulate(lib, plant, case, mode, rng, target, p, l):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("lib")
-    parser.add_argument("cases", nargs="*")
+    parser.add_argument("cases", nargs="*", help="Default sweep or combined, timber, ball, bias, lag360")
     parser.add_argument("--seeds", nargs="+", type=int, default=[101, 202])
     parser.add_argument("--modes", nargs="+", choices=["odom", "line"], default=["odom", "line"])
     args = parser.parse_args()
