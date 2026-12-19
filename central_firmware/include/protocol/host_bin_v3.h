@@ -10,7 +10,7 @@ enum Type : uint8_t {
     LED_THEME = 0x14,
     CAN_MAINT = 0x20,
     STATE_FAST = 0x80, DRIVE_STATE, IMU_ODOM_RAW, UPPER_STATE, POWER_DIAG, LED_DIAG,
-    CAN_MAINT_RX = 0x90
+    PEER_DIAG = 0x86, CAN_MAINT_RX = 0x90
 };
 enum Action : uint8_t { ARM = 1, RUN_TELEOP, RUN_TRAJ, STOP, CLEAR_FAULT };
 enum Button { Connected = 1, R1 = 2, L1 = 4, Options = 8, Circle = 16, Neutral = 32 };
@@ -39,6 +39,11 @@ struct TrajectoryChunk {
 };
 struct UpperGoal { float z_mm, r_mm, theta_deg; uint8_t gripper_cmd, homing_req; };
 struct LedTheme { uint32_t seq; uint8_t theme; };
+struct PeerDiag {
+    uint64_t time_us, boots[4];
+    uint32_t tags[4];
+    uint8_t matched;  // bit 0..2 drive 1..3, bit 3 odometry
+};
 enum MaintenanceOp : uint8_t { MaintOpen=1, MaintKeep, MaintIdentify, MaintTransfer, MaintClose };
 struct MaintenanceRequest {
     uint64_t central_boot;

@@ -23,9 +23,6 @@ void CentralApp::hello(uint16_t n)
 
 void CentralApp::read_host(uint64_t us)
 {
-#ifdef DSD_CAN_RELAY
-    service_poll(us);
-#endif
     uint8_t bytes[2*MaxFrame];
     size_t count=io.usb_read(bytes,sizeof bytes);
     Packet p;
@@ -56,12 +53,19 @@ void CentralApp::read_host(uint64_t us)
             if (core.ingest(p,us,us,reply) && reply.size) io.usb_write(reply.bytes,reply.size);
         }
     }
+#ifdef DSD_CAN_RELAY
+    service_poll(us); // a queued CLOSE or unexpected command cancels unsent fragments first
+#endif
 }
 
 void CentralApp::can3_rx(uint64_t us, uint16_t id, const void *data, uint8_t len)
 {
 #ifdef DSD_CAN_RELAY
     if (service.unit) { service_rx(us,true,id,data,len); return; }
+    if (id>UPD1_DRIVE_HELLO && id<=UPD1_DRIVE_HELLO+3) {
+        drive_identity(us,id,data,len);
+        return;
+    }
 #endif
     if (id>V2_STATE && id<=V2_STATE+3 && len==sizeof(drive_v2_state_t)) {
         auto &n=nodes[id-V2_STATE-1];
@@ -99,6 +103,10 @@ void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len
     }
 #ifdef DSD_CAN_RELAY
     if (service.unit) { service_rx(us,false,id,d,len); return; }
+    if (id==UPD1_ODOM_BOOT || id==UPD1_ODOM_IDENT) {
+        odom_identity(us,id,d,len);
+        return;
+    }
 #endif
     can1_payload_t p;
     if (!can1_decode(id,d,len,&p)) return;
@@ -211,6 +219,12 @@ void CentralApp::inputs(uint64_t us)
                  fabsf(float(d.steer_rate_mdeg_s))<6000;
     }
     s.prepared_epoch=ready ? op.epoch : 0;
+#ifdef DSD_CAN_RELAY
+    peers.diag.time_us=us;
+    peers.diag.matched=peer_mask(us);
+    s.drives_ok &= (peers.diag.matched&7)==7;
+    s.odometry_ok &= (peers.diag.matched&8)!=0;
+#endif
     still=quiet ? still+5 : 0;
     s.stop_confirmed=still>=100;
 }
@@ -332,6 +346,9 @@ const RtOutput &CentralApp::tick(uint64_t us)
         emit(DRIVE_STATE,++seq,d);
     }
     if (connected && !(ticks%20)) emit(LED_DIAG,++seq,led.diagnostics(us));
+#ifdef DSD_CAN_RELAY
+    if (connected && !service.unit && ticks%20==1) emit(PEER_DIAG,++seq,peers.diag);
+#endif
     ++ticks;
     return rt;
 }

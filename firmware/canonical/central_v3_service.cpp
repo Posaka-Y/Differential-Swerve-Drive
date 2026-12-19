@@ -24,7 +24,61 @@ bool CentralApp::service_allowed() const
 {
     return connected && boot && !motion_seen && !estop && !failed && !running &&
            op.state==OperationState::Off && !op.epoch && !op.prepare_requested &&
-           !op.motor_power_enable && !op.output_permitted && io.maintenance_ok && io.maintenance_ok();
+           !op.motor_power_enable && !op.output_permitted && io.maintenance_ok && io.maintenance_tx &&
+           io.maintenance_ok();
+}
+
+void CentralApp::drive_identity(uint64_t us,uint16_t id,const void *data,uint8_t len)
+{
+    const unsigned i=id-UPD1_DRIVE_HELLO-1;
+    peers.seen[i]=0;
+    if (len!=32) return;
+    const auto *p=static_cast<const uint8_t *>(data);
+    uint32_t version, profile;
+    memcpy(&peers.diag.boots[i],p,8);
+    memcpy(&peers.diag.tags[i],p+8,4);
+    memcpy(&version,p+12,4);
+    memcpy(&profile,p+16,4);
+    constexpr uint8_t zero[10]{};
+    if (version==3 && profile==DSD_ROBOT_CONSTANTS_HASH && p[20]==i+1 &&
+        !(p[21]&~7u) && !memcmp(p+22,zero,sizeof zero)) peers.seen[i]=us;
+}
+
+void CentralApp::odom_identity(uint64_t us,uint16_t id,const uint8_t *d,uint8_t len)
+{
+    if (id==UPD1_ODOM_IDENT) {
+        peers.seen[3]=0;
+        if (len!=8) return;
+        memcpy(&peers.diag.tags[3],d,4);
+        if (d[4]==3 && d[5]==UPD1_ODOM_CONFIG && d[6]==0x47 && !d[7]) peers.seen[3]=us;
+    } else {
+        peers.odom_boot_at=0;
+        if (len!=8) return;
+        uint64_t generation;
+        memcpy(&generation,d,8);
+        if (peers.diag.boots[3] && peers.diag.boots[3]!=generation) {
+            peers.seen[3]=0; // wait for an IDENT from the new generation
+            if (op.motor_power_enable || op.prepare_requested) failed=true;
+        }
+        peers.diag.boots[3]=generation;
+        peers.odom_boot_at=us;
+    }
+}
+
+uint8_t CentralApp::peer_mask(uint64_t us) const
+{
+    // IDENT and BOOT are sent every 250 ms. The ordinary state deadlines still apply.
+    auto fresh=[us](uint64_t at){return at && us-at<1000000;};
+    uint8_t mask=0;
+    for (unsigned i=0;i<3;i++) {
+        if (io.drive_tag && peers.diag.tags[i]==io.drive_tag && fresh(peers.seen[i]) &&
+            peers.diag.boots[i] && peers.diag.boots[i]==nodes[i].state.node_boot &&
+            us-nodes[i].at<30000) mask|=1u<<i;
+    }
+    if (io.odom_tag && peers.diag.tags[3]==io.odom_tag && fresh(peers.seen[3]) &&
+        peers.diag.boots[3] && fresh(peers.odom_boot_at) && last_wheels && us-last_wheels<30000)
+        mask|=8;
+    return mask;
 }
 
 void CentralApp::service_end()
@@ -39,10 +93,11 @@ void CentralApp::service_poll(uint64_t us)
     if (us-service.last>=lease_us || !service_allowed()) { service_end(); return; }
     if (!service.part) return;
     if (us-service.pending_since>=20000) { service_end(); return; }
-    // Feed one fragment per main-loop pass. No waits inside the 200 Hz control loop.
+    // One TX-confirmed fragment per pass. Stop after an unresolved send.
     uint8_t frame[8]={uint8_t(0xdf+service.part)};
     memcpy(frame+1,service.tx+7*(service.part-1),7);
-    if (io.can1(UPD1_ODOM_REQUEST,frame) && ++service.part==6) service.part=0;
+    if (!io.maintenance_tx(false,UPD1_ODOM_REQUEST,frame,8)) { service_end(); return; }
+    if (++service.part==6) service.part=0;
 }
 
 void CentralApp::service_event(uint64_t us,uint16_t id,const void *data,uint8_t len)
@@ -69,6 +124,20 @@ void CentralApp::service_host(uint64_t us,const Packet &p)
     }
     if (!service.unit) {
         if (r.op!=MaintOpen || r.request!=1) return;
+        // An intentional telemetry pause is not a missing sample. Start a new estimator
+        // history while Off, before any control epoch. Never clear a real latched fault.
+        if (!(in.degraded_flags&ESTIMATOR_FATAL)) {
+            fusion=CentralFusion{};
+            in.degraded_flags=0;
+        }
+        sample={};
+        in.pose={};
+        in.twist={};
+        last_wheels=imu_at=xy_at=yaw_at=0;
+        yaw_seq=wheel_seq=flags=0;
+        rest[0]=rest[1]=0;
+        for (auto &n:nodes) n={};
+        peers={};
         service.key=r.key;
         service.unit=r.unit;
     } else if (r.unit!=service.unit || r.key!=service.key || r.op==MaintOpen ||
@@ -91,8 +160,8 @@ void CentralApp::service_host(uint64_t us,const Packet &p)
         memcpy(query+4,&r.subscription,4);
         if (r.unit==4) {
             memcpy(query,"OD2",3);
-            io.can1(UPD1_ODOM_REQUEST,query);
-        } else io.can3(0x6a0+r.unit,query,8);
+            if (!io.maintenance_tx(false,UPD1_ODOM_REQUEST,query,8)) service_end();
+        } else if (!io.maintenance_tx(true,0x6a0+r.unit,query,8)) service_end();
         return;
     }
     if (r.op!=MaintTransfer || !valid_request(r.packet)) { service_end(); return; }
@@ -104,7 +173,7 @@ void CentralApp::service_host(uint64_t us,const Packet &p)
         service.pending_since=us;
     } else {
         // No speculative retries. The host can repeat an idempotent step after a lost reply.
-        io.can3(UPD1_DRIVE_REQUEST+r.unit,r.packet,32);
+        if (!io.maintenance_tx(true,UPD1_DRIVE_REQUEST+r.unit,r.packet,32)) service_end();
     }
 }
 

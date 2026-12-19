@@ -74,6 +74,28 @@ static bool maintenance_ok()
 {
     return estop_ok() && clock_ok() && !((GPIOC->IDR | GPIOC->ODR)&2u);
 }
+
+// At most one service frame outstanding. Never cancel a normal LED or upper slot.
+static bool maintenance_tx(bool drive,uint16_t id,const uint8_t *data,uint8_t len)
+{
+    auto *can=drive ? FDCAN2 : FDCAN3;
+    if (!maintenance_ok() || (can->TXFQS & (1u<<21))) return false;
+    const uint32_t slot=1u<<((can->TXFQS>>16)&3);
+    fdcan_frame_t frame{};
+    frame.id=id;
+    frame.fd=frame.brs=drive;
+    frame.dlc=len;
+    memcpy(frame.data,data,len);
+    const uint32_t start=clock_micros();
+    if (!fdcan_send(drive ? FDCAN_DRIVE_FD : FDCAN_SENSOR_CLASSIC,&frame)) return false;
+    while (can->TXBRP&slot) {
+        if (!maintenance_ok() || clock_micros()-start>=1800) {
+            can->TXBCR=slot;
+            return false;
+        }
+    }
+    return (can->TXBTO&slot) && maintenance_ok();
+}
 #endif
 
 static bool can1(uint16_t id, const uint8_t *data)
@@ -121,7 +143,7 @@ int main()
     dsd_usb_init();
     static dsd::central::CentralApp app(boot,{usb_read,usb_write,can1,can3,estop_ok,coil,clock_ok
 #ifdef DSD_CAN_RELAY
-        ,maintenance_ok,uintptr_t(&__v3_tag)
+        ,maintenance_ok,uintptr_t(&__v3_tag),maintenance_tx,DSD_FIELD_DRIVE_TAG,DSD_FIELD_ODOM_TAG
 #endif
     });
     uint64_t us=0, next=0;

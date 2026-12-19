@@ -91,7 +91,11 @@ build upper_v3_f405 STM32F405RG_BLINK upper_v3_{app,main}.c "${f405[@]}" "$compa
 fi
 usb=()
 if [[ ${1:-} == --can-relay ]]; then
-    flags+=(-DDSD_CAN_RELAY)
+    # Pin admission to the two application binaries from this exact source tree.
+    bash ./build_all_arm.sh --can-apps
+    drive_tag=$(cut -c1-8 ../build/canonical-can/drive_v3_can_g474.build_id)
+    odom_tag=$(cut -c1-8 ../build/canonical-can/odom_v3_can_f405.build_id)
+    flags+=(-DDSD_CAN_RELAY "-DDSD_FIELD_DRIVE_TAG=0x${drive_tag}U" "-DDSD_FIELD_ODOM_TAG=0x${odom_tag}U")
     usb+=(central_v3_service.cpp ../src/protocol/upd1.c)
 fi
 if [[ ${DSD_USE_TINYUSB:-0} == 1 ]]; then

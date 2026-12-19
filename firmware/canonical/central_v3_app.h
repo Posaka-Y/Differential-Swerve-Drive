@@ -18,6 +18,8 @@ struct CentralIO {
 #ifdef DSD_CAN_RELAY
     bool (*maintenance_ok)() = nullptr; // both coil ODR and pin low, stop loop and clock OK
     uint32_t build_tag = 0;
+    bool (*maintenance_tx)(bool drive, uint16_t id, const uint8_t *data, uint8_t len) = nullptr;
+    uint32_t drive_tag=0, odom_tag=0;
 #endif
 };
 
@@ -64,6 +66,13 @@ private:
         bool writing=false;
     } service;
     bool motion_seen=false;
+    struct Peers {
+        host::PeerDiag diag{};
+        uint64_t seen[4]{}, odom_boot_at=0;
+    } peers;
+    void drive_identity(uint64_t,uint16_t,const void *,uint8_t);
+    void odom_identity(uint64_t,uint16_t,const uint8_t *,uint8_t);
+    uint8_t peer_mask(uint64_t) const;
     void service_end();
     bool service_allowed() const;
     void service_poll(uint64_t us);

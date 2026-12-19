@@ -35,7 +35,10 @@ CentralIO io() {
             [](uint16_t id,const uint8_t *p){return tx_ready && write(1,id,p,8);},
             [](uint16_t id,const void *p,uint8_t n){return tx_ready && write(3,id,p,n);},
             []{return true;}, [](bool enabled){assert(!enabled);},
-            []{return true;}, []{return pins_ok;}, simulated_tag};
+            []{return true;}, []{return pins_ok;}, simulated_tag,
+            [](bool drive,uint16_t id,const uint8_t *p,uint8_t n) {
+                return tx_ready && write(drive ? 3 : 1,id,p,n);
+            },0x11223344,0xaabbccdd};
 }
 void submit(CentralApp &app, Type type, const void *p, size_t n) {
     out.clear();
@@ -64,6 +67,83 @@ void begin(CentralApp &app, MaintenanceRequest &r) {
     memcpy(r.packet,"INFO",4);
     r.packet[4]=1;
     memcpy(r.packet+28,"UPD1",4);
+}
+void normal_samples(CentralApp &app,uint8_t sample,uint32_t drive_version=3) {
+    for (uint8_t i=1;i<=3;i++) {
+        uint32_t h[8]={i,0,0x11223344,drive_version,DSD_ROBOT_CONSTANTS_HASH,uint32_t(i)|0x700,0,0};
+        app.can3_rx(now,0x400+i,h,sizeof h);
+        drive_v2_state_t s{};
+        s.node_boot=i;
+        s.sequence=sample;
+        s.flags=V2_AMT|V2_CAL;
+        s.validity=1;
+        app.can3_rx(now,V2_STATE+i,&s,sizeof s);
+    }
+    const uint8_t ident[8]={0xdd,0xcc,0xbb,0xaa,3,7,0x47,0};
+    const uint8_t boot[8]={9};
+    app.can1_rx(now,0x6c4,ident,8);
+    app.can1_rx(now,0x6f4,boot,8);
+    uint8_t xy[8]{},yaw[8]{},imu[8]{},wheels[8]{};
+    yaw[6]=wheels[7]=sample;
+    yaw[7]=wheels[6]=CAN1_VALID|CAN1_BIAS_OK|CAN1_STATIONARY;
+    app.can1_rx(now,CAN1_ODOM_XY,xy,8);
+    app.can1_rx(now,CAN1_ODOM_YAW,yaw,8);
+    app.can1_rx(now,CAN1_IMU_COMPACT,imu,8);
+    app.can1_rx(now,CAN1_ODOM_WHEELS,wheels,8);
+}
+uint8_t last_mask() {
+    Decoder decoder;
+    Packet p;
+    uint8_t mask=255;
+    for (auto &m:out) if (!m.bus)
+        for (auto b:m.data) if (decoder.push(b,p) && p.header.type==PEER_DIAG) {
+            PeerDiag d{};
+            assert(p.read(d));
+            mask=d.matched;
+        }
+    return mask;
+}
+void service_gap() {
+    CentralApp app(8,io());
+    hello(app);
+    for (int i=0;i<4;i++) {
+        now+=5000;
+        normal_samples(app,i+1);
+        assert(!app.tick(now).state.degraded_flags);
+    }
+    assert(last_mask()==15);
+    auto req=opening(4);
+    service(app,req);
+    for (int i=0;i<25;i++) {
+        now+=5000;
+        assert(!app.tick(now).state.degraded_flags);
+    }
+    req.op=MaintClose; ++req.request;
+    service(app,req);
+    hello(app);
+    for (int i=0;i<20;i++) {
+        now+=5000;
+        normal_samples(app,i+5,2);
+        assert(!app.tick(now).state.degraded_flags);
+    }
+    assert(last_mask()==8); // legacy HELLO, even with shared drive STATE addresses
+    for (int i=0;i<20;i++) {
+        now+=5000;
+        normal_samples(app,i+25);
+        assert(!app.tick(now).state.degraded_flags);
+    }
+    assert(last_mask()==15);
+    // An actual unplanned gap must stay latched even through maintenance.
+    now+=40000;
+    normal_samples(app,45);
+    assert(app.tick(now).state.degraded_flags&ESTIMATOR_FATAL);
+    service(app,opening());
+    auto close=opening(); close.op=MaintClose; close.request=2;
+    service(app,close);
+    hello(app);
+    now+=5000;
+    normal_samples(app,46);
+    assert(app.tick(now).state.degraded_flags&ESTIMATOR_FATAL);
 }
 void tests() {
     for (uint8_t id=1;id<=4;id++) {
@@ -132,7 +212,21 @@ void tests() {
     other.poll_host(now+19999);
     tx_ready=true;
     other.poll_host(now+20000);
-    assert(out.empty()); // do not drain a stalled Classic CAN request after timeout
+    assert(out.empty()); // do not drain a stalled Classic CAN request after failure
+    for (int fault=0;fault<3;fault++) {
+        CentralApp c(8,io());
+        auto q=opening(4);
+        begin(c,q);
+        service(c,q);
+        assert(out.size()==1 && out[0].data[0]==0xe0);
+        out.clear();
+        if (!fault) { q.op=MaintClose; q.request++; service(c,q); }
+        if (fault==1) pins_ok=false;
+        c.poll_host(now+20000);
+        pins_ok=true;
+        c.poll_host(now+21000);
+        assert(out.empty());
+    }
 }
 
 // Synchronous packets on stdin/stdout. No serial, USB or CAN interface is opened.
@@ -171,7 +265,7 @@ void pipe_test() {
 
 int main(int argc,char **argv)
 {
-    if (argc==1) tests();
+    if (argc==1) { tests(); service_gap(); }
     else if (argc==3 && !strcmp(argv[1],"--pipe")) {
         simulated_tag=uint32_t(strtoul(argv[2],nullptr,16));
         pipe_test();
