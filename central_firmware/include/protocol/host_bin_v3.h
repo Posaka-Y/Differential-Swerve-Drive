@@ -56,7 +56,7 @@ struct MaintenanceEvent {
     uint32_t key, request;
     uint16_t id; // zero with zero length is a motor-off heartbeat
     uint8_t unit, length;
-    uint8_t data[64];
+    uint8_t data[68]; // up to 64 CAN bytes, or a complete legacy 0x304 block
     size_t size() const { return offsetof(MaintenanceEvent,data)+length; }
 };
 struct LedDiag {
@@ -93,7 +93,7 @@ struct PowerDiag {
 #pragma pack(pop)
 static_assert(sizeof(Header) == 8 && sizeof(TrajectoryChunk) <= MaxPayload, "packet size");
 static_assert(sizeof(LedTheme) == 5 && sizeof(LedDiag) == 22, "LED wire layout");
-static_assert(sizeof(MaintenanceRequest)==54 && sizeof(MaintenanceEvent)==84, "UPD1 USB layout");
+static_assert(sizeof(MaintenanceRequest)==54 && sizeof(MaintenanceEvent)==88, "UPD1 USB layout");
 
 struct Packet {
     Header header;

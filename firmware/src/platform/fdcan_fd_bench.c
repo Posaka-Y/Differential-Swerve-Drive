@@ -213,6 +213,15 @@ bool fdcan_receive(fdcan_bus_t bus, fdcan_frame_t *frame)
     frame->fd = (header1 & (1UL << 21)) != 0;
     frame->brs = (header1 & (1UL << 20)) != 0;
     frame->dlc = frame->fd ? lengths[dlc] : (dlc > 8 ? 8 : dlc);
+#ifdef DSD_CAN_RELAY
+    if (frame->dlc == 8) {
+        const uint32_t words[2] = {element[2], element[3]};
+        can->RXF0A = get_index;
+        __builtin_memcpy(frame->data, words, 8);
+        __builtin_memset(frame->data+8, 0, 56);
+        return true;
+    }
+#endif
     for (uint32_t i = 0; i < 64; ++i)
         frame->data[i] = i < frame->dlc ? (uint8_t)(element[2+i/4] >> (8*(i%4))) : 0;
 

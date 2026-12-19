@@ -63,6 +63,9 @@ private:
         uint32_t key=0, request=0;
         uint8_t unit=0, part=0, tx[35]{};
         upd1_rx_t rx{};
+        uint64_t pose_started=0, pose_sent=0;
+        uint16_t pose_sequence=0;
+        uint8_t pose_part=0, pose[68]{};
         bool writing=false;
     } service;
     bool motion_seen=false;
@@ -76,6 +79,7 @@ private:
     void service_end();
     bool service_allowed() const;
     void service_poll(uint64_t us);
+    void service_legacy_pose(uint64_t us,const uint8_t *frame);
     void service_host(uint64_t us,const host::Packet &);
     void service_rx(uint64_t us,bool drive_bus,uint16_t id,const void *data,uint8_t len);
     void service_event(uint64_t us,uint16_t id,const void *data,uint8_t len);

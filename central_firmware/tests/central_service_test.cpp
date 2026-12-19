@@ -1,5 +1,8 @@
 // Hardware-free V3 service tests. --pipe connects the host updater to simulated CAN boards.
 #include "central_v3_app.h"
+extern "C" {
+#include "sensor_codec.h"
+}
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
@@ -211,6 +214,41 @@ void service_isolation() {
     expect_reply(r,0x6d4,reply);
 }
 
+void legacy_pose() {
+    CentralApp app(8,io());
+    hello(app);
+    service(app,opening(4));
+    out.clear();
+    uint8_t raw[68]{},payload[32]{},data[8]{};
+    assert(sensor_block(raw,1,32,129,777,1,6,payload)==68);
+    auto push=[&](unsigned part,int fault) {
+        sensor_fragment(raw,68,part,777,data);
+        if (part==4 && fault==1) return;
+        if (part==4 && fault==2) data[0]^=1;
+        if (part==4 && fault==3) data[4]^=1;
+        if (part==4 && fault==4) now+=20000;
+        now+=140;
+        app.can1_rx(now,0x304,data,8);
+    };
+    for (int fault=1;fault<=4;fault++) {
+        for (unsigned part=0;part<14;part++) push(part,fault);
+        assert(out.empty());
+    }
+    for (unsigned part=0;part<14;part++) push(part,0);
+    assert(out.size()==1 && !out[0].bus);
+    Decoder d;
+    Packet pkt;
+    bool ok=false;
+    for (auto b:out[0].data) ok=d.push(b,pkt);
+    assert(ok && pkt.header.type==CAN_MAINT_RX);
+    MaintenanceEvent event{};
+    assert(pkt.read(event) && event.id==0x304 && event.length==68);
+    assert(!memcmp(event.data,raw,68));
+    for (unsigned part=0;part<14;part++) push(part,0);
+    assert(out.size()==1); // bounded USB rate
+    out.clear();
+}
+
 void invalid_transfers() {
     struct BadOp { const char *name; uint32_t arg; };
     const BadOp bad[]={{"BOOT",1},{"DATA",3},{"DATA",65536},{"BEGN",0x211},
@@ -232,6 +270,7 @@ void invalid_transfers() {
 }
 
 void tests() {
+    legacy_pose();
     for (uint8_t id=1;id<=4;id++) {
         CentralApp app(8,io());
         auto r=opening(id);

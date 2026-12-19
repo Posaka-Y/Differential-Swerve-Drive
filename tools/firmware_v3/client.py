@@ -39,9 +39,7 @@ class Peer:
         self.xy_ok = False
         self.yaw = self.imu = self.last_pair = None
         self.tag = self.boot = self.version = self.last_state = 0
-        self.history = bytearray()
         self.telemetry = set()
-        self.sequence = None
 
     def observe(self, ident, data):
         if self.unit != 4:
@@ -84,29 +82,16 @@ class Peer:
             (boot,) = struct.unpack("<Q", data)
             require(boot and (not self.boot or self.boot == boot), "odometry boot changed")
             self.boot = boot
-        elif ident == 0x304 and len(data) == 8:
-            # Legacy dev14 STATE carries a 64-bit generation inside a CRC32-protected block.
-            seq, part = struct.unpack_from("<HB", data)
-            if part == 0:
-                self.sequence = seq
-                self.history.clear()
-            if seq != self.sequence or part * 5 != len(self.history):
-                self.sequence = None
+        elif ident == 0x304 and len(data) == 68:
+            # The relay checked all 14 fragments. Verify the original CRC independently.
+            require(not self.failed_imu, "legacy STATE during V3 fault recovery")
+            if zlib.crc32(data[:64]) != int.from_bytes(data[64:], "little"):
                 return
-            self.history.extend(data[3:])
-            if part == 13:
-                self.sequence = None
-                raw = self.history[:68]
-                if zlib.crc32(raw[:64]) != int.from_bytes(raw[64:68], "little"):
-                    return
-                major, kind, length, boot, sample, _, _, config = struct.unpack_from("<BBHQIQII", raw)
-                require(
-                    (major, kind, length, config) == (2, 1, 32, 6) and sample & 65535 == seq and boot,
-                    "legacy odometry STATE",
-                )
-                require(not self.boot or self.boot == boot, "odometry changed boot")
-                self.boot = boot
-                self.telemetry.add(ident)
+            major, kind, length, boot, _, _, _, config = struct.unpack_from("<BBHQIQII", data)
+            require((major, kind, length, config) == (2, 1, 32, 6) and boot, "legacy odometry STATE")
+            require(not self.boot or self.boot == boot, "odometry changed boot")
+            self.boot = boot
+            self.telemetry.add(ident)
         elif 0x300 <= ident <= 0x303 and len(data) == 8:
             require(not self.failed_imu, "unexpected live telemetry in fault recovery")
             self.compact(ident, data)
@@ -234,7 +219,7 @@ class Relay:
                     and unit == self.unit
                     and 0 < req <= self.request
                     and len(p) == wire.MAINT_EVENT.size + n
-                    and n <= 64,
+                    and (n <= 64 or (unit == 4 and ident == 0x304 and n == 68)),
                     "wrong maintenance session or event",
                 )
                 if not ident:

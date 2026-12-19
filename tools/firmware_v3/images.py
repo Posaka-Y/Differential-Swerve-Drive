@@ -9,7 +9,7 @@ from pathlib import Path
 from tools.constants.robot_constants import CONSTANTS_HASH
 
 RELEASES = Path(__file__).resolve().parents[2] / "firmware/releases"
-CENTRAL = "central-v3-can-relay-20261219"
+CENTRAL = "central-v3-can-relay-20261219-r2"
 DRIVE = "drive-v3-can-20261219"
 ODOM = "odom-v3-can-20261219"
 LEGACY_DRIVE = "drive-can-maintenance-dev16"

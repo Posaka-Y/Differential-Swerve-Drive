@@ -1,5 +1,8 @@
 #include "central_v3_app.h"
 #include <string.h>
+extern "C" {
+#include "sensor_codec.h"
+}
 
 namespace dsd::central {
 using namespace host;
@@ -165,6 +168,7 @@ void CentralApp::service_host(uint64_t us,const Packet &p)
         return;
     }
     if (r.op!=MaintTransfer || !valid_request(r.packet)) { service_end(); return; }
+    service.pose_part=0;
     service.writing=true;
     if (r.unit==4) {
         memcpy(service.tx,r.packet,32);
@@ -175,6 +179,34 @@ void CentralApp::service_host(uint64_t us,const Packet &p)
         // No speculative retries. The host can repeat an idempotent step after a lost reply.
         if (!io.maintenance_tx(true,UPD1_DRIVE_REQUEST+r.unit,r.packet,32)) service_end();
     }
+}
+
+// dev14 sends 14 Classic frames in a burst. Encoding a USB packet per fragment
+// overruns the three-entry CAN FIFO. Reassemble in order and keep the block CRC.
+void CentralApp::service_legacy_pose(uint64_t us,const uint8_t *f)
+{
+    auto &s=service;
+    if (s.pose_sent && us-s.pose_sent<100000) return;
+    const uint16_t sample=uint16_t(f[0])|(uint16_t(f[1])<<8);
+    const uint8_t part=f[2];
+    if (!part) {
+        s.pose_part=0;
+        s.pose_sequence=sample;
+        s.pose_started=us;
+    }
+    if (part>=14 || part!=s.pose_part || sample!=s.pose_sequence || us-s.pose_started>=20000) {
+        s.pose_part=0;
+        return;
+    }
+    memcpy(s.pose+5*part,f+3,part==13 ? 3 : 5);
+    if (++s.pose_part!=14) return;
+    s.pose_part=0;
+    uint32_t crc;
+    memcpy(&crc,s.pose+64,4);
+    if (s.pose[0]!=2 || s.pose[1]!=1 || s.pose[2]!=32 || s.pose[3] ||
+        s.pose[12]!=f[0] || s.pose[13]!=f[1] || sensor_crc(s.pose,64)!=crc) return;
+    s.pose_sent=us;
+    service_event(us,0x304,s.pose,sizeof s.pose);
 }
 
 void CentralApp::service_rx(uint64_t us,bool drive_bus,uint16_t id,const void *data,uint8_t len)
@@ -189,8 +221,10 @@ void CentralApp::service_rx(uint64_t us,bool drive_bus,uint16_t id,const void *d
         if (id==UPD1_ODOM_REPLY) {
             if (upd1_fragment(&service.rx,static_cast<const uint8_t *>(data),us))
                 service_event(us,id,service.rx.bytes,32);
+        } else if (!service.writing && id==0x304) {
+            service_legacy_pose(us,static_cast<const uint8_t *>(data));
         } else if (!service.writing && (id==UPD1_ODOM_IDENT || id==UPD1_ODOM_BOOT ||
-                   id==0x304 || (id>=CAN1_ODOM_XY && id<=CAN1_IMU_COMPACT))) {
+                   (id>=CAN1_ODOM_XY && id<=CAN1_IMU_COMPACT))) {
             service_event(us,id,data,len);
         }
     }
