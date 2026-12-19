@@ -11,7 +11,7 @@ enum Type : uint8_t {
     CAN_MAINT = 0x20,
     STATE_FAST = 0x80, DRIVE_STATE, IMU_ODOM_RAW, UPPER_STATE, POWER_DIAG, LED_DIAG,
     PEER_DIAG = 0x86, ODOM_FAULT = 0x87, ODOM_LINK_DIAG = 0x88,
-    ROTATION_STATUS = 0x89, CAN_MAINT_RX = 0x90
+    ROTATION_STATUS = 0x89, DRIVE_LINK_DIAG = 0x8a, CAN_MAINT_RX = 0x90
 };
 enum Action : uint8_t { ARM = 1, RUN_TELEOP, RUN_TRAJ, STOP, CLEAR_FAULT };
 enum Button { Connected = 1, R1 = 2, L1 = 4, Options = 8, Circle = 16, Neutral = 32 };
@@ -71,6 +71,12 @@ struct PeerDiag {
     uint32_t tags[4];
     uint8_t matched;  // bit 0..2 drive 1..3, bit 3 odometry
 };
+struct DriveLinkDiag {
+    uint64_t time_us;
+    uint32_t rx_loss_events, sequence_gaps[3], hello_age_us[3], state_age_us[3];
+    uint8_t mismatch[3]; // bits: missing/invalid HELLO, old HELLO, tag, boot, old state
+};
+static_assert(sizeof(DriveLinkDiag)==51, "drive reception diagnostic layout");
 enum MaintenanceOp : uint8_t { MaintOpen=1, MaintKeep, MaintIdentify, MaintTransfer, MaintClose };
 struct MaintenanceRequest {
     uint64_t central_boot;

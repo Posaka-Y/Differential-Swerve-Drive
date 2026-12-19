@@ -55,7 +55,7 @@ void CentralApp::read_host(uint64_t us)
             if (p.header.type==ROTATION_SETUP) {
                 RotationSetup setup{};
                 if (session_input || setup_blocked || rotation.selected() || !p.read(setup) ||
-                    !io.maintenance_ok || !io.maintenance_ok() || can1_rx_loss_events ||
+                    !io.maintenance_ok || !io.maintenance_ok() || can1_rx_loss_events || drive_link.rx_loss_events ||
                     !rotation.select(setup,us,boot,op,peers.diag,in)) {
                     setup_blocked=true;
                     if (op.motor_power_enable || op.prepare_requested) failed=true;
@@ -91,10 +91,13 @@ void CentralApp::can3_rx(uint64_t us, uint16_t id, const void *data, uint8_t len
     }
 #endif
     if (id>V2_STATE && id<=V2_STATE+3 && len==sizeof(drive_v2_state_t)) {
-        auto &n=nodes[id-V2_STATE-1];
+        const unsigned i=id-V2_STATE-1;
+        auto &n=nodes[i];
         drive_v2_state_t s;
         memcpy(&s,data,len);
         if (!s.node_boot || (s.node_boot==n.state.node_boot && !newer(s.sequence,n.state.sequence))) return;
+        if (n.state.node_boot==s.node_boot)
+            drive_link.sequence_gaps[i]+=s.sequence-n.state.sequence-1;
         if (n.expected_boot && s.node_boot!=n.expected_boot) failed=true;
         if (running && s.epoch==op.epoch && s.central_boot==boot && (s.validity&32)) {
             if (newer(s.applied_sequence,command)) failed=true;
@@ -286,7 +289,7 @@ void CentralApp::inputs(uint64_t us)
     s.odometry_ok &= (peers.diag.matched&8)!=0;
     if (rotation.selected()) {
         in.upper.valid=false;
-        s.other_fault |= can1_rx_loss_events!=0;
+        s.other_fault |= can1_rx_loss_events!=0 || drive_link.rx_loss_events!=0;
         rotation.check(us,op,peers.diag,in);
     }
 #endif
@@ -426,6 +429,7 @@ const RtOutput &CentralApp::tick(uint64_t us)
         emit(ODOM_FAULT,++seq,first_odom_fault);
 #ifdef DSD_CAN_RELAY
     if (connected && !service.unit && ticks%20==1) emit(PEER_DIAG,++seq,peers.diag);
+    if (connected && !service.unit && ticks%20==1) emit(DRIVE_LINK_DIAG,++seq,drive_link);
     if (connected && rotation.selected() && ticks%4==2) emit(ROTATION_STATUS,++seq,rotation.status);
 #endif
     ++ticks;

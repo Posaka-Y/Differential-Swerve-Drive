@@ -71,16 +71,17 @@ void begin(CentralApp &app, MaintenanceRequest &r) {
     r.packet[4]=1;
     memcpy(r.packet+28,"UPD1",4);
 }
-void normal_samples(CentralApp &app,uint8_t sample,uint32_t drive_version=3) {
+void normal_samples(CentralApp &app,uint8_t sample,uint32_t drive_version=3,
+                    bool omit_hello2=false,bool omit_state2=false) {
     for (uint8_t i=1;i<=3;i++) {
         uint32_t h[8]={i,0,0x11223344,drive_version,DSD_ROBOT_CONSTANTS_HASH,uint32_t(i)|0x700,0,0};
-        app.can3_rx(now,0x400+i,h,sizeof h);
+        if (i!=2 || !omit_hello2) app.can3_rx(now,0x400+i,h,sizeof h);
         drive_v2_state_t s{};
         s.node_boot=i;
         s.sequence=sample;
         s.flags=V2_AMT|V2_CAL;
         s.validity=1;
-        app.can3_rx(now,V2_STATE+i,&s,sizeof s);
+        if (i!=2 || !omit_state2) app.can3_rx(now,V2_STATE+i,&s,sizeof s);
     }
     const uint8_t ident[8]={0xdd,0xcc,0xbb,0xaa,3,UPD1_ODOM_CONFIG,0x47,0};
     const uint8_t boot[8]={9};
@@ -105,6 +106,40 @@ uint8_t last_mask() {
             mask=d.matched;
         }
     return mask;
+}
+DriveLinkDiag latest_drive_link() {
+    Decoder decoder;
+    Packet packet;
+    DriveLinkDiag d{};
+    for (const auto &m:out) if (!m.bus)
+        for (uint8_t b:m.data) if (decoder.push(b,packet) && packet.header.type==DRIVE_LINK_DIAG)
+            assert(packet.read(d));
+    assert(d.time_us==now);
+    return d;
+}
+
+void drive_link_diagnostics() {
+    CentralApp app(8,io());
+    hello(app);
+    unsigned seq=0;
+    auto tick=[&](bool skip_id=false,bool skip_state=false) {
+        now+=5000;
+        normal_samples(app,++seq,3,skip_id,skip_state);
+        assert(!app.tick(now).op.motor_power_enable);
+    };
+    tick(); tick();
+    assert(last_mask()==15 && !latest_drive_link().mismatch[1]);
+    for (int i=0;i<200;i++) tick(true);
+    auto d=latest_drive_link();
+    assert(last_mask()==13 && d.hello_age_us[1]==1000000 && d.mismatch[1]==2 && !d.state_age_us[1]);
+    for (int i=0;i<20;i++) tick(false,i>=14);
+    d=latest_drive_link();
+    assert(last_mask()==13 && d.state_age_us[1]==30000 && d.mismatch[1]==16 && !d.hello_age_us[1]);
+    app.can3_rx_lost(2);
+    for (int i=0;i<20;i++) tick();
+    d=latest_drive_link();
+    assert(last_mask()==15 && !d.mismatch[1] && d.sequence_gaps[1]==6 && d.rx_loss_events==2);
+    assert(!d.sequence_gaps[0] && !d.sequence_gaps[2]);
 }
 void odom_link_diagnostics() {
     CentralApp app(8,io());
@@ -452,7 +487,8 @@ void pipe_test() {
 
 int main(int argc,char **argv)
 {
-    if (argc==1) { tests(); service_isolation(); invalid_transfers(); service_gap(); odom_link_diagnostics(); }
+    if (argc==1) { tests(); service_isolation(); invalid_transfers(); service_gap();
+                   odom_link_diagnostics(); drive_link_diagnostics(); }
     else if (argc==3 && !strcmp(argv[1],"--pipe")) {
         simulated_tag=uint32_t(strtoul(argv[2],nullptr,16));
         pipe_test();

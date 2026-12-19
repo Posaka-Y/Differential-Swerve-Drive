@@ -29,6 +29,7 @@ public:
     CentralApp(uint64_t boot, CentralIO io) : io(io), boot(boot), core(boot) {}
     void can1_rx(uint64_t us, uint16_t id, const uint8_t *, uint8_t len);
     void can1_rx_lost(uint32_t count=1) { can1_rx_loss_events+=count; }
+    void can3_rx_lost(uint32_t count=1) { drive_link.rx_loss_events+=count; }
     void can3_rx(uint64_t us, uint16_t id, const void *, uint8_t len);
     void poll_estop();
     // Between ticks: read the host with the arrival time, so TIME_SYNC carries exact stamps.
@@ -61,6 +62,7 @@ private:
     CentralLed led;
     host::OdomFault first_odom_fault{};
     uint32_t can1_rx_loss_events=0;
+    host::DriveLinkDiag drive_link{};
     void record_odom_fault(uint64_t us, uint8_t cause, uint8_t quality);
 #ifdef DSD_CAN_RELAY
     struct Service {
@@ -82,7 +84,7 @@ private:
     } peers;
     void drive_identity(uint64_t,uint16_t,const void *,uint8_t);
     void odom_identity(uint64_t,uint16_t,const uint8_t *,uint8_t);
-    uint8_t peer_mask(uint64_t) const;
+    uint8_t peer_mask(uint64_t);
     void service_end();
     bool service_allowed() const;
     void service_poll(uint64_t us);

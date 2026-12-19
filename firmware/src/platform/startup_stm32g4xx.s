@@ -38,10 +38,12 @@ g_pfnVectors:
     .word Default_Handler
     .endr
     .word USBWakeUp_IRQHandler
-    .rept 45
+    .rept 43
     .word Default_Handler
     .endr
-    /* STM32G474 FDCAN3 line 0 is interrupt 88. */
+    /* STM32G474 FDCAN2 and FDCAN3 line 0 are interrupts 86 and 88. */
+    .word FDCAN2_IT0_IRQHandler
+    .word Default_Handler
     .word FDCAN3_IT0_IRQHandler
     .rept 13
     .word Default_Handler
@@ -89,6 +91,8 @@ Default_Handler:
 .thumb_set USBWakeUp_IRQHandler,Default_Handler
 .weak FDCAN3_IT0_IRQHandler
 .thumb_set FDCAN3_IT0_IRQHandler,Default_Handler
+.weak FDCAN2_IT0_IRQHandler
+.thumb_set FDCAN2_IT0_IRQHandler,Default_Handler
 .weak SysTick_Handler
 
 .section .note.GNU-stack,"",%progbits

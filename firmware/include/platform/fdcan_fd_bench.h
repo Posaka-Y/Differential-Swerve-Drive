@@ -45,15 +45,16 @@ bool fdcan_send(fdcan_bus_t bus, const fdcan_frame_t *frame);
 bool fdcan_receive(fdcan_bus_t bus, fdcan_frame_t *frame);
 
 #ifdef DSD_CAN_RELAY
-/* Single producer (FDCAN3 IT0), single consumer (central loop). */
+/* One producer per bus (its IT0), single consumer (central loop). */
 typedef struct {
     uint32_t arrival_us;
     uint16_t id;
-    uint8_t data[8];
-} sensor_rx_t;
-void fdcan_sensor_start(void);
-bool fdcan_sensor_pop(uint32_t now_us, sensor_rx_t *sample);
-uint32_t fdcan_sensor_losses(void);
+    uint8_t dlc;
+    uint8_t data[64];
+} fdcan_rx_event_t;
+void fdcan_rx_start(void);
+bool fdcan_rx_pop(fdcan_bus_t bus,uint32_t now_us,fdcan_rx_event_t *event);
+uint32_t fdcan_rx_losses(fdcan_bus_t bus);
 #endif
 
 /* Raw PSR register for diagnostics (LEC[2:0], EP bit5, EW bit6, BO bit7). */

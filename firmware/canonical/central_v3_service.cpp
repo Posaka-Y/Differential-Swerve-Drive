@@ -68,15 +68,21 @@ void CentralApp::odom_identity(uint64_t us,uint16_t id,const uint8_t *d,uint8_t 
     }
 }
 
-uint8_t CentralApp::peer_mask(uint64_t us) const
+uint8_t CentralApp::peer_mask(uint64_t us)
 {
     // IDENT and BOOT are sent every 250 ms. The ordinary state deadlines still apply.
     auto fresh=[us](uint64_t at){return at && us-at<1000000;};
+    auto age=[us](uint64_t at){return at && us-at<UINT32_MAX ? uint32_t(us-at) : UINT32_MAX;};
+    drive_link.time_us=us;
     uint8_t mask=0;
     for (unsigned i=0;i<3;i++) {
-        if (io.drive_tag && peers.diag.tags[i]==io.drive_tag && fresh(peers.seen[i]) &&
-            peers.diag.boots[i] && peers.diag.boots[i]==nodes[i].state.node_boot &&
-            us-nodes[i].at<30000) mask|=1u<<i;
+        drive_link.hello_age_us[i]=age(peers.seen[i]);
+        drive_link.state_age_us[i]=age(nodes[i].at);
+        drive_link.mismatch[i]=(!peers.seen[i] ? 1 : !fresh(peers.seen[i]) ? 2 : 0) |
+            (!io.drive_tag || peers.diag.tags[i]!=io.drive_tag ? 4 : 0) |
+            (!peers.diag.boots[i] || peers.diag.boots[i]!=nodes[i].state.node_boot ? 8 : 0) |
+            (drive_link.state_age_us[i]>=30000 ? 16 : 0);
+        if (!drive_link.mismatch[i]) mask|=1u<<i;
     }
     if (io.odom_tag && peers.diag.tags[3]==io.odom_tag && fresh(peers.seen[3]) &&
         peers.diag.boots[3] && fresh(peers.odom_boot_at) && last_wheels && us-last_wheels<30000)

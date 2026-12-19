@@ -140,18 +140,18 @@ int main()
     uint64_t boot=drive_jig_next_boot();
     if (!boot || !fdcan_init(FDCAN_DRIVE_FD,FDCAN_MODE_NORMAL) ||
         !fdcan_init(FDCAN_SENSOR_CLASSIC,FDCAN_MODE_NORMAL)) for (;;) {}
+    uint64_t us=0, next=0;
+    uint32_t previous=clock_micros();
+#ifdef DSD_CAN_RELAY
+    fdcan_rx_start();
+    uint32_t previous_sensor_losses=0, previous_drive_losses=0;
+#endif
     dsd_usb_init();
     static dsd::central::CentralApp app(boot,{usb_read,usb_write,can1,can3,estop_ok,coil,clock_ok
 #ifdef DSD_CAN_RELAY
         ,maintenance_ok,uintptr_t(&__v3_tag),maintenance_tx,DSD_FIELD_DRIVE_TAG,DSD_FIELD_ODOM_TAG
 #endif
     });
-    uint64_t us=0, next=0;
-    uint32_t previous=clock_micros();
-#ifdef DSD_CAN_RELAY
-    fdcan_sensor_start();
-    uint32_t previous_losses=0;
-#endif
     for (;;) {
         app.poll_estop();
         dsd_usb_poll();
@@ -159,14 +159,30 @@ int main()
         us+=uint32_t(now-previous);
         previous=now;
 #ifdef DSD_CAN_RELAY
-        const uint32_t losses=fdcan_sensor_losses();
-        app.can1_rx_lost(losses-previous_losses);
-        previous_losses=losses;
-        sensor_rx_t sensor;
-        while (fdcan_sensor_pop(now,&sensor)) {
-            uint32_t age=now-sensor.arrival_us;
-            if (age>us || age>=10000) { app.can1_rx_lost(); continue; }
-            app.can1_rx(us-age,sensor.id,sensor.data,8);
+        const uint32_t sensor_losses=fdcan_rx_losses(FDCAN_SENSOR_CLASSIC);
+        const uint32_t drive_losses=fdcan_rx_losses(FDCAN_DRIVE_FD);
+        app.can1_rx_lost(sensor_losses-previous_sensor_losses);
+        app.can3_rx_lost(drive_losses-previous_drive_losses);
+        previous_sensor_losses=sensor_losses;
+        previous_drive_losses=drive_losses;
+        fdcan_rx_event_t event;
+        // Both queues are single-consumer. A queued frame keeps its ISR time,
+        // never the time when host processing or a COMMIT finally returns.
+        for (unsigned i=0;i<16;i++) {
+            bool busy=false;
+            if (fdcan_rx_pop(FDCAN_DRIVE_FD,now,&event)) {
+                busy=true;
+                const uint32_t age=now-event.arrival_us;
+                if (age>us || age>=10000) app.can3_rx_lost();
+                else app.can3_rx(us-age,event.id,event.data,event.dlc);
+            }
+            if (fdcan_rx_pop(FDCAN_SENSOR_CLASSIC,now,&event)) {
+                busy=true;
+                const uint32_t age=now-event.arrival_us;
+                if (age>us || age>=10000) app.can1_rx_lost();
+                else app.can1_rx(us-age,event.id,event.data,event.dlc);
+            }
+            if (!busy) break;
         }
 #else
         if (FDCAN3->IR&(1u<<2)) {
@@ -175,15 +191,15 @@ int main()
         }
 #endif
         app.poll_host(us);
+#ifndef DSD_CAN_RELAY
         fdcan_frame_t f;
         for (int i=0;i<3;i++) {
             if (fdcan_receive(FDCAN_DRIVE_FD,&f) && !f.extended && !f.remote && f.fd && f.brs)
                 app.can3_rx(us,f.id,f.data,f.dlc);
-#ifndef DSD_CAN_RELAY
             if (fdcan_receive(FDCAN_SENSOR_CLASSIC,&f) && !f.extended && !f.remote && !f.fd)
                 app.can1_rx(us,f.id,f.data,f.dlc);
-#endif
         }
+#endif
         if (us>=next) {
             next=us+5000;
             app.tick(us);
