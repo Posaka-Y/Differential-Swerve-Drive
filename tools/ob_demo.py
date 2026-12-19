@@ -104,6 +104,17 @@ def inspect(snapshot, central_tag, expected):
     return report
 
 
+def inspection_result(snapshot, central_tag, expected, elapsed, duration):
+    """After warm-up, end on the first failure. A pass needs the full window."""
+    if elapsed < 2.5:
+        return None
+    report = inspect(snapshot, central_tag, expected)
+    failed = any(item["result"] == "FAIL" for item in report["checks"])
+    if not failed and elapsed < duration:
+        return None
+    return report, failed
+
+
 def operate(args):
     import rclpy
     from dsd_ros2.central_bridge_node import CentralBridge
@@ -165,7 +176,6 @@ def operate(args):
         next_log = start
         ready = False
         last_msg = None
-        checks = []
         try:
             while rclpy.ok():
                 executor.spin_once(timeout_sec=0.005)
@@ -185,22 +195,10 @@ def operate(args):
                         raise RuntimeError("中央の版が一致しません")
                     if snapshot["central"].get("op_state", 0) != 0:
                         raise RuntimeError("中央が動力OFFではありません")
-                    if now - start >= 2.5:
-                        report = inspect(snapshot, target, expected)
-                        checks.append(report)
-                    if now - start < args.seconds:
+                    result = inspection_result(snapshot, target, expected, now - start, args.seconds)
+                    if result is None:
                         continue
-                    if not checks:
-                        raise RuntimeError("監視標本不足")
-                    # Never turn an earlier failure into PASS by waiting for a lucky sample.
-                    failed = {
-                        item["check"]: item
-                        for report in checks
-                        for item in report["checks"]
-                        if item["result"] == "FAIL"
-                    }
-                    report = checks[-1]
-                    report["checks"] = [failed.get(i["check"], i) for i in report["checks"]]
+                    report, failed = result
                     (out / "preflight.json").write_text(
                         json.dumps(report, ensure_ascii=False, indent=2) + "\n"
                     )

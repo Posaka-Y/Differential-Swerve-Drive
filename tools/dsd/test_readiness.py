@@ -20,6 +20,17 @@ SIL = Path(__file__).resolve().parents[2] / "central_firmware/build/host/sil/sil
 
 
 class Logic(unittest.TestCase):
+    def test_ob_check_fails_immediately_and_waits_for_success(self):
+        from tools.ob_demo import inspection_result
+        report = {"checks": [{"check": "state", "result": "FAIL"}]}
+        with patch("tools.ob_demo.inspect", return_value=report) as observe:
+            self.assertIsNone(inspection_result({}, 1, [], 2.4, 60))
+            observe.assert_not_called()
+            self.assertEqual(inspection_result({}, 1, [], 2.5, 60), (report, True))
+            report["checks"][0]["result"] = "PASS"
+            self.assertIsNone(inspection_result({}, 1, [], 59.9, 60))
+            self.assertEqual(inspection_result({}, 1, [], 60, 60), (report, False))
+
     def test_odom_link_counters_are_distinct_from_aggregate_can_drops(self):
         t = Telemetry("serial")
         payload = bytes.fromhex("1027000000000000 0100 0200 0300 0401 02000000")
