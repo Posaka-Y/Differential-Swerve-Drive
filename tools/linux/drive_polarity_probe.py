@@ -145,7 +145,8 @@ class PolarityProbeController:
         self._steer_settled = False
         self._max_abs_rpm = 0.0
         self.verify_result: Optional[Dict[str, Any]] = None
-        self.verify_omega = -PROBE_OMEGA_RAD_S
+        self.omega = PROBE_OMEGA_RAD_S
+        self.verify_omega = -self.omega
         self.inferred = False
         self.t_start: Optional[float] = None
 
@@ -166,9 +167,14 @@ class PolarityProbeController:
                 settled = False
             if abs(float(cmd_steer_rate.get(u, 0.0))) > PROBE_STEER_RATE_SETTLED_DPS:
                 settled = False
+        rate = float(getattr(pose, "yaw_rate_degps", float("nan"))) if pose is not None else float("nan")
+        self.observe_wheels(now, self._cmd, rpm, rate, settled)
+
+    def observe_wheels(self, now, cmd_rpm, rpm, rate, settled):
+        """One independent feedback sample in the same signed frame as the commands."""
+        self._cmd = cmd_rpm
         self._steer_settled = settled
         self._max_abs_rpm = max((abs(v) for v in rpm.values()), default=0.0)
-        rate = float(getattr(pose, "yaw_rate_degps", float("nan"))) if pose is not None else float("nan")
         if len(rpm) == len(self.units) and math.isfinite(rate):
             self._buf.append((now, rpm, rate))
             cut = now - 1.0
@@ -211,7 +217,7 @@ class PolarityProbeController:
         if not (armed and aligned):
             return None
         yaw = float(pose.yaw_deg) if (pose is not None and hasattr(pose, "yaw_deg")) else None
-        spin = (0.0, 0.0, PROBE_OMEGA_RAD_S)
+        spin = (0.0, 0.0, self.omega)
         stop = (0.0, 0.0, 0.0)
 
         if self.phase == "IDLE":
@@ -219,7 +225,7 @@ class PolarityProbeController:
                 self._fail("ODOM pose unavailable at probe start")
             self.start_yaw_deg = yaw
             self.t_start = now
-            self._emit({"event": "polarity_probe_start", "omega_rad_s": PROBE_OMEGA_RAD_S,
+            self._emit({"event": "polarity_probe_start", "omega_rad_s": self.omega,
                         "start_yaw_deg": round(yaw, 3), "trials": [list(t) for t in self.trials]})
             return self._start_trial(now)
 
@@ -229,7 +235,7 @@ class PolarityProbeController:
                     self._fail("steering did not settle on the tangent target")
                 return spin
             rpm, rates = self._window(now, FREE_WINDOW_S)
-            direction = judge_free_spin(rpm, self._cmd, rates, PROBE_OMEGA_RAD_S, units=self.units)
+            direction = judge_free_spin(rpm, self._cmd, rates, self.omega, units=self.units)
             trial = self.trials[self.trial_index]
             if direction is not None:
                 self.flipped_units = resolve_flips(trial, direction, self.units)
@@ -238,7 +244,7 @@ class PolarityProbeController:
                 self._emit({"event": "polarity_resolved", "flipped_units": self.flipped_units,
                             "trial": list(trial), "direction": direction})
                 # Verify by spinning back toward the start heading.
-                self.verify_omega = -PROBE_OMEGA_RAD_S if direction == "forward" else PROBE_OMEGA_RAD_S
+                self.verify_omega = -self.omega if direction == "forward" else self.omega
                 self._enter("VERIFY", now)
                 return (0.0, 0.0, self.verify_omega)
             if now - self._settled_at >= TRIAL_FIGHT_S:
@@ -255,7 +261,7 @@ class PolarityProbeController:
                         self._apply(flips)
                         self._emit({"event": "polarity_inferred", "flipped_units": flips, "odd_unit": odd,
                                     "crawl": "forward" if crawl_sign > 0 else "reverse"})
-                        self.verify_omega = -crawl_sign * PROBE_OMEGA_RAD_S
+                        self.verify_omega = -crawl_sign * self.omega
                         self.trial_index = 1
                         self._enter("VERIFY", now)
                         return (0.0, 0.0, self.verify_omega)
@@ -303,7 +309,7 @@ class PolarityProbeController:
             if err is None or abs(err) <= RETURN_TOL_DEG or now - self._phase_start > RETURN_MAX_S:
                 self._enter("SETTLE", now)
                 return stop
-            omega = max(-PROBE_OMEGA_RAD_S, min(PROBE_OMEGA_RAD_S, -RETURN_KP * math.radians(err)))
+            omega = max(-self.omega, min(self.omega, -RETURN_KP * math.radians(err)))
             if abs(omega) < RETURN_MIN_OMEGA:
                 omega = math.copysign(RETURN_MIN_OMEGA, omega)
             return (0.0, 0.0, omega)
@@ -331,7 +337,7 @@ class PolarityProbeController:
         self._apply(trial)
         self._emit({"event": "polarity_trial_start", "trial": list(trial), "index": self.trial_index})
         self._enter("TRIAL", now)
-        return (0.0, 0.0, PROBE_OMEGA_RAD_S)
+        return (0.0, 0.0, self.omega)
 
     def _infer(self, odd: Optional[int], rates: Sequence[float]) -> Optional[Tuple[List[int], float]]:
         """Flip set implied by a 2-vs-1 crawl, or None when the body did not move.

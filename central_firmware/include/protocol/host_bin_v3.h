@@ -7,12 +7,12 @@ namespace dsd { namespace host {
 constexpr size_t MaxPayload = 240, MaxFrame = 8 + MaxPayload + 2 + 2;
 enum Type : uint8_t {
     HELLO = 1, TIME_SYNC = 2, MODE_REQ = 0x10, TELEOP_INPUT, TRAJECTORY_CHUNK, UPPER_GOAL,
-    LED_THEME = 0x14, ROTATION_SETUP = 0x15,
+    LED_THEME = 0x14, ROTATION_SETUP = 0x15, POLARITY_SET = 0x16,
     CAN_MAINT = 0x20,
     STATE_FAST = 0x80, DRIVE_STATE, IMU_ODOM_RAW, UPPER_STATE, POWER_DIAG, LED_DIAG,
     PEER_DIAG = 0x86, ODOM_FAULT = 0x87, ODOM_LINK_DIAG = 0x88,
     ROTATION_STATUS = 0x89, DRIVE_LINK_DIAG = 0x8a, ODOM_TX_FAULT = 0x8b,
-    ODOM_RECOVERY = 0x8c, CAN_MAINT_RX = 0x90
+    ODOM_RECOVERY = 0x8c, POLARITY_ACK = 0x8d, CAN_MAINT_RX = 0x90
 };
 enum Action : uint8_t { ARM = 1, RUN_TELEOP, RUN_TRAJ, STOP, CLEAR_FAULT };
 enum Button { Connected = 1, R1 = 2, L1 = 4, Options = 8, Circle = 16, Neutral = 32 };
@@ -31,6 +31,7 @@ struct Hello {
 struct TimeSyncReq { uint64_t host_tx_ns; };
 struct TimeSyncResp { uint64_t host_tx_ns, central_rx_us, central_tx_us; };
 struct ModeReq { uint8_t action; uint32_t req_id; };
+struct Polarity { uint64_t boot, epoch, state_us; uint8_t mask; };
 struct TeleopInput { uint32_t sample_seq; uint16_t age_ms, flags; float vx, vy, omega; };
 // Odom frame, SI derivatives at segment start (not divided by factorials).
 struct Segment { uint32_t duration_us; float x, vx, ax, jx, y, vy, ay, jy, yaw, omega, alpha; };

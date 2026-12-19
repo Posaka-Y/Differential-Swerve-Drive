@@ -378,12 +378,16 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     // the wire for this operation. Wait for the previous twist to ramp out.
     const unsigned heading=input_.flags >> 6;
     if (s.local_manual && op.track_operator && a.r1 && !brake &&
-        heading>=1 && heading<=901 && !input_.vx && !input_.vy && !input_.omega &&
+        heading>=1 && heading<=902 && !input_.vx && !input_.vy && !input_.omega &&
         !out_.command.vx_mps && !out_.command.vy_mps && !out_.command.omega_rad_per_s) {
-        const float desired=(int(heading)-451)*.2f;
+
         for (int i=0;i<kDriveModuleCount;++i) {
             auto &m=out_.allocation.modules[i];
             const float prev=ik_.last_steer_unwrapped_deg[i];
+            // 902 aligns to the three tangents without commanding spin.
+            const auto &g=config_.modules[i];
+            const float desired=heading==902 ? 90.f+atan2f(g.y_m,g.x_m)*57.29577951f
+                                             : (int(heading)-451)*.2f;
             const float delta=remainderf(desired-prev,180.f);
             m={};
             m.steer_unwrapped_deg=prev+limit(delta,2.7f);

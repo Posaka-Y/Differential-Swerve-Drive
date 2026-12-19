@@ -8,6 +8,7 @@ DEV_HOST = int.from_bytes(b"DEV1", "little")
 MODE_REQ, TELEOP_INPUT, TRAJECTORY_CHUNK, UPPER_GOAL, LED_THEME = range(16, 21)
 STATE_FAST, DRIVE_STATE, IMU_ODOM_RAW, UPPER_STATE, POWER_DIAG, LED_DIAG = range(128, 134)
 CAN_MAINT, CAN_MAINT_RX = 0x20, 0x90
+POLARITY_SET, POLARITY_ACK = 0x16, 0x8D
 PEER_DIAG = 0x86
 ODOM_FAULT = 0x87
 ODOM_LINK_DIAG = 0x88
@@ -23,7 +24,8 @@ CONNECTED, R1, L1, OPTIONS, CIRCLE, NEUTRAL = 1, 2, 4, 8, 16, 32
 HEADER = Struct("<BBHHH")
 SYNC_REQ, SYNC_RESP = Struct("<Q"), Struct("<QQQ")
 CHUNK, SEGMENT = Struct("<IQQB"), Struct("<I11f")
-LAYOUT = {HELLO: Struct("<BIIQQ"), MODE_REQ: Struct("<BI"),
+LAYOUT = {POLARITY_SET: Struct("<QQQB"), POLARITY_ACK: Struct("<QQQB"),
+          HELLO: Struct("<BIIQQ"), MODE_REQ: Struct("<BI"),
           TELEOP_INPUT: Struct("<IHH3f"), UPPER_GOAL: Struct("<3fBB"),
           STATE_FAST: Struct("<Q6f3BHI"), DRIVE_STATE: Struct("<Q6f6h13B"),
           IMU_ODOM_RAW: Struct("<Q12fH"), UPPER_STATE: Struct("<Q3f3B"),

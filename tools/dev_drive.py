@@ -10,6 +10,7 @@ import time
 
 from tools.constants.robot_constants import CONSTANTS_HASH, DRIVE
 from tools.comm_loss import STOP, stage
+from tools.dev_polarity import Calibration
 from tools.link import dsd_link as link
 from tools.linux.v3_preflight import find_dualsense
 
@@ -88,7 +89,11 @@ def controls(pad):
 
 
 class Session:
-    def __init__(self, speed):
+    def __init__(self, speed, calibration=None):
+        self.calibration = calibration
+        self.peers = self.polarity_ack = None
+        self.drive_at = self.imu_at = -1000
+        self.tag = self.epoch = 0
         self.speed = speed
         self.seq = self.sample = self.boot = self.drops = 0
         self.decoder = link.Decoder()
@@ -107,10 +112,15 @@ class Session:
                 continue
             values = layout.unpack(packet.payload)
             if packet.type == link.HELLO:
-                role, tag, profile, boot, _ = values
+                role, tag, profile, boot, epoch = values
                 if role == 1 and profile == CONSTANTS_HASH and boot:
                     if self.boot != boot:
                         self.released = False
+                        self.peers = self.polarity_ack = self.state = self.status = None
+                        self.odometry = self.imu_odom_raw = self.peer_mask = None
+                        if self.calibration:
+                            self.calibration.reset()
+                    self.tag, self.epoch = tag, epoch
                     self.boot = boot
                     self.last_rx = now
             elif packet.type == link.STATE_FAST and self.boot:
@@ -119,14 +129,23 @@ class Session:
                 self.odometry = values[:7]  # central us, x, y, yaw, vx, vy, omega
             elif packet.type == link.IMU_ODOM_RAW and self.boot:
                 self.imu_odom_raw = values
+                self.imu_at = now
+            elif packet.type == link.POLARITY_ACK:
+                self.polarity_ack = values
             elif packet.type == link.PEER_DIAG:
+                self.peers = values
                 self.peer_mask = values[-1]
             elif packet.type == link.DRIVE_STATE:
                 self.status = values
+                self.drive_at = now
 
     def frame(self, kind, *values):
         self.seq = (self.seq + 1) & 65535
         return link.encode(kind, self.seq, link.LAYOUT[kind].pack(*values))
+
+    def teleop(self, flags, vx=0., vy=0., omega=0.):
+        self.sample += 1
+        return self.frame(link.TELEOP_INPUT, self.sample, 0, flags, vx, vy, omega)
 
     def select_axes(self, now, axes):
         throttle, steer, turn = axes
@@ -159,6 +178,10 @@ class Session:
                 self.hello_at = now
                 return self.frame(link.HELLO, 0, link.DEV_HOST, CONSTANTS_HASH, 0, 0)
             return b""
+        if self.calibration and now >= INSPECT_MS:
+            override = self.calibration.poll(self, now, reading)
+            if override is not None:
+                return override
         if reading is None:
             self.pending_since = None
             self.drops += 1
@@ -179,7 +202,6 @@ class Session:
         flags |= link.CIRCLE if circle else 0
         if circle:
             self.released = False
-        self.sample += 1
         if not r1 or circle:
             self.spin = False
             self.pending_since = None
@@ -188,7 +210,7 @@ class Session:
         if selected[1] and not selected[0]:
             # Zero twist: encode the requested heading without fake travel.
             flags |= (451 + round(selected[1] * 450)) << 6
-        return self.frame(link.TELEOP_INPUT, self.sample, 0, flags, *v)
+        return self.teleop(flags, *v)
 
 
 def run(args):
@@ -198,12 +220,25 @@ def run(args):
     folder.mkdir(exist_ok=True, parents=True)
     log = Path(tempfile.mkdtemp(dir=folder, prefix="dev-")) / "samples.jsonl"
     print(f"3秒点検中　上限 {args.speed:g} m/s　記録 {log}", flush=True)
+    if args.ground or args.calibrate:
+        print("接地校正：未校正時は中立R1保持で自動旋回します。○またはR1解放で中止。", flush=True)
     pad = None
     with log.open("x", buffering=1) as stream:
         while True:
             try:
                 with serial.Serial("/dev/dsd-central", 115200, timeout=0, write_timeout=.02, exclusive=True) as port:
-                    session = Session(args.speed)
+                    def event(data):
+                        print(json.dumps(dict(ms=now, **data), ensure_ascii=False), file=stream)
+                        if data["event"] == "calibration":
+                            labels = {"SYNC":"静止・符号照合中", "WAIT":"接地校正：全操作を離してから中立でR1を保持",
+                                      "ALIGN":"接線へ操舵", "RUN":"校正中。R1解放か○で中止",
+                                      "BRAKE":"停止確認中", "MANUAL":"手動操作へ"}
+                            print(labels[data["phase"]], "反転マスク", data["mask"], flush=True)
+                        elif data["event"] == "polarity_abort":
+                            print("校正中止", data["reason"], flush=True)
+
+                    calibration = Calibration(args.ground, args.calibrate, emit=event)
+                    session = Session(args.speed, calibration)
                     start = time.monotonic_ns()
                     next_poll = next_probe = next_log = 0
                     previous = None
@@ -232,7 +267,7 @@ def run(args):
                                                           odometry=session.odometry, imu_odom_raw=session.imu_odom_raw,
                                                           input=reading, drops=session.decoder.drops,
                                                           missing=session.drops)), file=stream)
-                                if state != previous and state[0]:
+                                if state != previous and state[0] and calibration.phase in ("OFF", "MANUAL"):
                                     print(message(*state[1:]), flush=True)
                                 previous = state
                             time.sleep(.001)
@@ -249,6 +284,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--speed", type=float, default=.3, help="maximum module speed in m/s")
     parser.add_argument("--robot-root", type=Path, default=Path.cwd())
+    parser.add_argument("--ground", action="store_true", help="接地時、未校正ならR1保持で極性を自動校正")
+    parser.add_argument("--calibrate", action="store_true", help="脱着後の接地再校正。保存結果を使わない")
     args = parser.parse_args(argv)
     if not math.isfinite(args.speed) or not 0 < args.speed <= max_speed():
         parser.error(f"speed must be in (0, {max_speed():.3f}] m/s")

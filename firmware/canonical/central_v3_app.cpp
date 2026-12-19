@@ -21,6 +21,25 @@ void CentralApp::hello(uint16_t n)
     emit(HELLO,n,h);
 }
 
+// RAM only. Never change the sign of a live target, including during braking.
+// A stale retry from an earlier power cycle cannot authorize a new mask.
+bool CentralApp::set_polarity(uint64_t us, const Polarity &q)
+{
+    if (!in.safety.local_manual || op.state!=OperationState::Ready || !zero_targets ||
+        !op.output_permitted || !op.input_fresh || estop || failed || !io.estop_ok() ||
+        q.boot!=boot || q.epoch!=op.epoch || q.mask>7 || q.state_us<=polarity_stamp ||
+        q.state_us>us || us-q.state_us>=100000) return false;
+    for (const auto &n:nodes) {
+        const auto &d=n.state;
+        if (us-n.at>=30000 || d.errors || d.central_boot!=boot || d.epoch!=op.epoch ||
+            (d.flags&(V2_MOTORS|V2_OUTPUT))!=(V2_MOTORS|V2_OUTPUT) ||
+            (d.validity&30)!=30 || fabsf(float(d.wheel_rpm_milli))>3000) return false;
+    }
+    polarity_stamp=q.state_us;
+    polarity_mask=q.mask;
+    return true;
+}
+
 void CentralApp::read_host(uint64_t us)
 {
     uint8_t bytes[2*MaxFrame];
@@ -55,6 +74,12 @@ void CentralApp::read_host(uint64_t us)
             in.safety.local_manual=h.build_id==DevHost;
             if (connected) hello(p.header.seq);
         } else if (connected) {
+            if (p.header.type==POLARITY_SET) {
+                Polarity q{};
+                if (p.read(q) && set_polarity(us,q)) emit(POLARITY_ACK,++seq,q);
+                else ++rejected;
+                continue;
+            }
             if (in.safety.local_manual && p.header.type!=TELEOP_INPUT && p.header.type!=TIME_SYNC) {
                 ModeReq req{};
                 if (p.header.type!=MODE_REQ || !p.read(req) || req.action!=STOP) continue;
@@ -289,7 +314,7 @@ void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len
             const auto &m=geometry.modules[i];
             const auto &s=nodes[i].state;
             sample.fk_valid &= us-nodes[i].at<30000 && (s.validity&5)==5;
-            const auto body=installed[i].to_body({s.steer_mdeg*.001f,s.wheel_rpm_milli*.001f,true});
+            const auto body=mount(i).to_body({s.steer_mdeg*.001f,s.wheel_rpm_milli*.001f,true});
             float v=body.wheel_rpm*m.wheel_radius_m*6*rad;
             float angle=body.steer_unwrapped_deg*rad;
             float x=v*cosf(angle), y=v*sinf(angle);
@@ -431,7 +456,7 @@ bool CentralApp::drive(uint64_t us, const RtOutput &rt)
         if (!command) tx_good=permit_since=us;
         ++command;
         for (int i=0;i<3;i++) {
-            auto m=installed[i].to_local(rt.allocation.modules[i]);
+            auto m=mount(i).to_local(rt.allocation.modules[i]);
 #ifdef DSD_CAN_RELAY
             if (rotation.selected()) m=rotation.target(i);
 #endif
@@ -517,9 +542,13 @@ const RtOutput &CentralApp::tick(uint64_t us)
     const bool powered=op.motor_power_enable;
     RtInputs body=in;
     for (int i=0;i<kDriveModuleCount;i++)
-        body.wheels[i]=installed[i].to_body(in.wheels[i]);
+        body.wheels[i]=mount(i).to_body(in.wheels[i]);
     const auto &rt=core.step(us,body);
     op=rt.op;
+    if (!op.motor_power_enable) polarity_mask=0;
+    zero_targets=op.state==OperationState::Ready;
+    for (const auto &m:rt.allocation.modules)
+        zero_targets &= m.wheel_rpm==0 && m.wheel_accel_rpm_per_s==0;
 #ifdef DSD_CAN_RELAY
     if (rotation.selected()) rotation.apply(us,op,in);
 #endif

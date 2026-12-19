@@ -24,7 +24,7 @@ class RotationTest(unittest.TestCase):
     def test_dev_pad_preserves_release_and_circle(self):
         from tools.dev_drive import controls
         e = SimpleNamespace(EV_SYN=0, SYN_DROPPED=3, EV_KEY=1, BTN_START=5, BTN_TR=6,
-                            ABS_X=7, ABS_Y=8, ABS_RX=9, BTN_EAST=10)
+                            ABS_X=7, ABS_Y=8, ABS_RX=9, BTN_EAST=10, ABS_RY=11)
         pad = Mock()
         pad.active_keys.return_value = [e.BTN_TR]
         pad.absinfo.return_value = SimpleNamespace(min=0, max=255, value=128)

@@ -53,6 +53,15 @@ private:
     uint64_t boot, token=0, last_wheels=0, imu_at=0, xy_at=0, yaw_at=0, last_tick=0, upper_at=0;
     const CoordinatorConfig geometry=installed_geometry();
     CentralRtCore core;
+    uint8_t polarity_mask=0;
+    uint64_t polarity_stamp=0;
+    bool zero_targets=false;
+    DriveInstallation mount(unsigned i) const {
+        DriveInstallation m=installed[i];
+        if (polarity_mask & (1u<<i)) m.wheel_sign=-m.wheel_sign;
+        return m;
+    }
+    bool set_polarity(uint64_t us, const host::Polarity &request);
     CentralFusion fusion;
     host::Decoder decoder;
     RtInputs in{};
