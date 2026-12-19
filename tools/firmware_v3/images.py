@@ -13,9 +13,9 @@ CENTRAL_R4 = "central-v3-can-relay-20261219-r4"
 CENTRAL_R5 = "central-v3-can-relay-20261219-r5"
 CENTRAL_R6 = "central-v3-can-relay-20261219-r6"
 CENTRAL_R7 = "central-v3-can-relay-20261219-r7"
+CENTRAL_R8 = "central-v3-can-relay-20261219-r8"
 CENTRAL_R9 = "central-v3-can-relay-20261219-r9"
 CENTRAL_R10 = "central-v3-can-relay-20261220-r10"
-CENTRAL_R8 = "central-v3-can-relay-20261219-r8"
 DRIVE = "drive-v3-can-20261219"
 DRIVE_R2 = "drive-v3-can-20261220-r2"
 ODOM_100HZ_R4 = "odom-v3-can-100hz-20261219-r4"
@@ -124,6 +124,9 @@ def read_image(name, root=RELEASES):
     raw = read_file(folder, m, file)
     tag = int(m["embedded_build_tag"], 16)
     fingerprint = check_image(role, raw, tag, legacy)
+    if name == CENTRAL_R10:
+        require(m["required_peers"] == {"drive": DRIVE_R2, "odometry": ODOM_100HZ_R3},
+                "wrong r10 peer manifest")
     if legacy:
         loader = read_file(folder, m, "drive_boot_g474.bin" if role == "drive" else "odom_boot_f405.bin")
         require(digest(loader) == LOADERS[role], "unexpected reference loader")
