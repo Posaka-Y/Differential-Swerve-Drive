@@ -5,7 +5,7 @@
   "firmware_version": "3.0.0-ob.can.4",
   "hardware_profile": "odom-f405rg-v2-sector4",
   "purpose": "commissioning",
-  "state": "offline candidate only; NOT flashed",
+  "state": "deployed 2026-12-19, config8 100 Hz r3. Application CRC, identity and boot 132 verified. No motion.",
   "source_commit": "5dbfd84979d34aa785992fe0e18f2197b18b4d5d",
   "created_utc": "2026-12-19T07:58:51.623312+00:00",
   "build_recipe": "firmware/canonical/build_all_arm.sh --can-apps",
@@ -21,15 +21,27 @@
     }
   },
   "validation": {
-    "hardware_write": false,
+    "hardware_write": true,
     "motor_power": false,
     "motion_test": false,
     "rebuilt_identical": true,
-    "offline": "Host CTest, ARM emulation, CAN integration including odometry config8 r2 to r3 and back. Unpowered hardware inspection pending."
+    "offline": "Host CTest, ARM emulation, CAN integration, config8 r2 to r3 and back. Reproducible application images.",
+    "boot_before": 131,
+    "boot_after": 132,
+    "hw_identity_verified": true,
+    "crc32": "f18adc71",
+    "application_hello": true,
+    "full_flash_verified": false,
+    "retries": {
+      "DATA": 123
+    },
+    "quality": 13
   },
   "config_version": 8,
   "wheels_hz": 100,
   "application_only": true,
   "resident_loader_sha256": "209d835ed21190f8a0a52337da5264b3a155a10955dbb4203a5b359738619546",
-  "application_base": "0x08010000"
+  "application_base": "0x08010000",
+  "replaces": "odom-v3-can-100hz-20261219-r2",
+  "deployed_utc": "2026-12-19T08:03:27.369478+00:00"
 }

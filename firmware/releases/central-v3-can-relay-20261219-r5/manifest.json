@@ -5,7 +5,7 @@
   "firmware_version": "3.0.0-ob.can.5",
   "hardware_profile": "central-v2-stm32g474re",
   "purpose": "commissioning",
-  "state": "offline candidate only; NOT flashed",
+  "state": "deployed 2026-12-19. Boot 13, motor Off. Four peers verified with odometry r3. No motion.",
   "source_commit": "5dbfd84979d34aa785992fe0e18f2197b18b4d5d",
   "created_utc": "2026-12-19T07:58:51.623709+00:00",
   "build_recipe": "firmware/canonical/build_central_usb.sh <deps> --can-relay",
@@ -21,14 +21,21 @@
     }
   },
   "validation": {
-    "hardware_write": false,
+    "hardware_write": true,
     "motor_power": false,
     "motion_test": false,
     "rebuilt_identical": true,
-    "offline": "Host CTest, ARM emulation, CAN integration including odometry config8 r2 to r3 and back. Unpowered hardware inspection pending."
+    "offline": "Host CTest, ARM emulation, CAN integration, config8 r2 to r3 and back. Reproducible application images.",
+    "boot_before": 12,
+    "boot": 13,
+    "flash": "USB DFU, 40532 B image plus four erased padding bytes. Full 512 KiB readback matched including retained boot journal and calibration.",
+    "peer_mask": 15,
+    "control_epoch": 0
   },
   "expected_peer_tags": {
     "drive": "3742ebea",
     "odometry": "2106c41a"
-  }
+  },
+  "replaces": "central-v3-can-relay-20261219-r4",
+  "deployed_utc": "2026-12-19T08:04:11.248570+00:00"
 }
