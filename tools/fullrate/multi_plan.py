@@ -40,8 +40,9 @@ class Hold:
                 raise RuntimeError("到着後に静止せず")
             if still:
                 self.anchor = pose
-            elif phase != "start":
-                return
+        # 到着直後の整定は従来どおり数えない。基準位置だけ最初の静止で固定する。
+        if phase != "start" and age <= SETTLE:
+            return
         dx = yaw = 0.0
         if self.anchor is not None:
             dx = math.dist(pose[1:3], self.anchor[1:3])

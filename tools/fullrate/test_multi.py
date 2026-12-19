@@ -25,14 +25,14 @@ class MultiTests(unittest.TestCase):
             ("方位", [(0.02, 0, 0, 0.009)]),
             ("並進", [(0.02, 0, 0, 0, 0.03)]),
             ("回数", [(i * 0.02, 4 if i % 2 else 0) for i in range(1, 8)]),
-            ("期限", [(9.51, 0)]),
+            ("期限", [(7.91, 0)]),
         ]:
             with self.subTest(reason=reason):
                 h = Hold(0)
 
                 def step(t, w, x=0, yaw=0, v=0, h=h):
                     h.observe(
-                        t,
+                        t + 1.6,  # 整定期間の後
                         (0, x, 0, yaw, v, 0, 0),
                         (0, w, 0),
                         abs(w) < 3 and v < 0.01,
@@ -40,7 +40,7 @@ class MultiTests(unittest.TestCase):
                         "home",
                     )
 
-                step(0, 0)
+                step(-0.6, 0)  # 整定中に最初の静止
                 with self.assertRaisesRegex(RuntimeError, reason):
                     for args in steps:
                         step(*args)
@@ -48,6 +48,15 @@ class MultiTests(unittest.TestCase):
         h.observe(0, (0,) * 7, (80, 0, 0), False, 3, "turn")
         with self.assertRaisesRegex(RuntimeError, "静止せず"):
             h.observe(1.51, (0,) * 7, (4, 0, 0), False, 3, "turn")
+
+    def test_settling(self):
+        # 065940: 整定中の4回の揺れは従来どおり継続。ずれの基準は最初の静止。
+        h = Hold(0)
+        for j in range(9):
+            h.observe(j * 0.02, (0,) * 7, (10 * (j % 2), 0, 0), not j % 2, 3, "home")
+        self.assertFalse(h.events)
+        with self.assertRaisesRegex(RuntimeError, "位置"):
+            h.observe(1.6, (0, 0.006, 0, 0, 0, 0, 0), (0, 0, 0), True, 3, "home")
 
     def test_single(self):
         h = Hold(0)

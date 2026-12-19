@@ -112,6 +112,7 @@ class Multi(unittest.TestCase):
                 and c.index == rt.COUNT
                 and c.phase == "home"
                 and c.part.since is not None
+                and t.now - c.part.arrival > 1.6
             )
             t.s.status[4] = 10 if i == 40 or last and not final else 0
             final = final or bool(last)
