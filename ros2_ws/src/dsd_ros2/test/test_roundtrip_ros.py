@@ -81,8 +81,9 @@ class TestTrial(unittest.TestCase):
         ):
             rt.RoundTripBridge.tick(n)
         if self.sent and self.sent[-1][0] == link.TELEOP_INPUT:
-            self.v = link.LAYOUT[link.TELEOP_INPUT].unpack(self.sent[-1][1])[3]
+            cmd = link.LAYOUT[link.TELEOP_INPUT].unpack(self.sent[-1][1])[3]
             self.x += self.v * 0.02
+            self.v += (cmd - self.v) * 0.02 / 0.15
 
     def recorder(self):
         return SimpleNamespace(
@@ -216,12 +217,13 @@ class TestTrial(unittest.TestCase):
                 break
         self.assertEqual(self.n.phase, "stopping")
         self.assertEqual(list(self.n.cycle.windows), ["start", "turn", "home"])
-        self.assertAlmostEqual(self.x, 0.0, places=3)
+        self.assertAlmostEqual(self.x, 0.0, delta=0.003)
         self.assertEqual(self.sent[-1], (link.MODE_REQ, link.STOP))
         self.s.state = (0, 1, 0, 0)
         self.step(False)
         self.assertEqual(self.n.phase, "complete")
         self.assertTrue(self.rows[-1]["off"])
+        self.assertEqual(list(self.rows[-1]["leg_stops"]), ["out", "back"])
 
     def test_loss_and_deadman(self):
         for cause in ("r1", "bag", "boot", "mask"):

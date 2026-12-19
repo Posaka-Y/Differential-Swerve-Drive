@@ -202,6 +202,7 @@ class TrialRecorder(Node):
             "completed": row["phase"] == "complete",
             "off": row["off"],
             "windows": row["windows"],
+            "leg_stops": row.get("leg_stops", {}),
             "error": row["error"],
             "first_stop": row.get("first_stop"),
             "comparison_gaps": self.comparison_gaps,
