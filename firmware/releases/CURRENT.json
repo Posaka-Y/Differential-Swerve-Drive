@@ -8,10 +8,10 @@
       "state": "validated: output-disabled shared bus"
     },
     "central": {
-      "release_id": "central-v3-usb-20261219",
-      "manifest": "central-v3-usb-20261219/manifest.json",
-      "build_id": "aac8c4ee87440767612a541a68fdfe0c656c5ac9fce90f0db7c1b501428c6564",
-      "state": "flashed 2026-12-19 (6th write, LED status); no ARM/power test yet"
+      "release_id": "central-v3-led-20261219",
+      "manifest": "central-v3-led-20261219/manifest.json",
+      "build_id": "7e8a5608f721403a5aa26ba43b482bdbc073ceda7420582aadb5997297e5a533",
+      "state": "flashed 2026-12-19; LED dev8.2 status and theme confirmed without motor power"
     },
     "odometry": {
       "release_id": "odom-swing-0.1.0-dev.8",
@@ -20,12 +20,12 @@
       "state": "validated sensor bench: config5 continuous90deg sweeps1.0/1.25rad/s; not production position-control validation"
     },
     "led": {
-      "release_id": "led-v1-0.1.0-dev.3",
-      "manifest": "led-v1-0.1.0-dev.3/manifest.json",
-      "build_id": "c75fd0b2c6bba61ef801440b1b4b41c1b2921d51d797d093cb6ad572768c41d9",
-      "state": "candidate"
+      "release_id": "led-can-xmas-dev8-2",
+      "manifest": "led-can-xmas-dev8-2/manifest.json",
+      "build_id": "a61706ebcedbca5ac7f7df279e660f493b618b3b2b87fac33f30682eac12e91b",
+      "state": "deployed 2026-12-19 over central V2 WAV1; power-off on/off and reconnect checked with central V3"
     }
   },
-  "updated_utc": "2026-12-19T05:36:04.123953+00:00",
-  "scope": "Latest recorded images; inspect validation/purpose before use. No automatic flash."
+  "updated_utc": "2026-12-19T05:52:15.799524+00:00",
+  "scope": "Release index for this branch. For current field versions see the integration branch firmware/STATUS.md and individual deployment records. No automatic flash."
 }
