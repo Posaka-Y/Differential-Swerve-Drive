@@ -12,6 +12,7 @@ class Telemetry:
         self.raw = deque(maxlen=10)
         self.bus_off = None
         self.upper = None
+        self.led = None
         self.residual = None
 
     def synchronize(self, sync, tx, central_rx, central_tx, rx):
@@ -28,6 +29,8 @@ class Telemetry:
             self.upper = v[-1]
         elif kind == link.DRIVE_STATE:
             self.bus_off = v[-1]
+        elif kind == link.LED_DIAG:
+            self.led = us, *v
 
     def fields(self, us, sync):
         fields = dict(transport=self.transport)
@@ -35,6 +38,15 @@ class Telemetry:
             fields["upper_guard_state"] = self.upper
         if self.bus_off is not None:
             fields["bus_off"] = self.bus_off
+        if self.led is not None:
+            at, tag, session, seq, display, flags, rejects, requested = self.led
+            current = 0 <= us - at < 500_000
+            fresh = current and (flags & 9) == 9 and session != 0 and seq != 0
+            fields.update(led_fresh=int(fresh), led_requested=requested if current else -1,
+                          led_theme=int(bool(flags & 16)) if fresh else -1,
+                          led_display=display if fresh else -1, led_seq=seq if fresh else 0,
+                          led_rejects=rejects if fresh else -1,
+                          led_tag=f"{tag:08x}" if fresh and tag else "unknown")
         if self.residual is not None:
             _, t, _ = sync.samples[-1]
             fields["sync_age_ms"] = int((time.monotonic_ns()/1000 - t)/1000)

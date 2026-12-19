@@ -35,6 +35,9 @@ class CentralBridge(Node):
         self.clock_degraded = False
         self.seq = self.req = self.sample = self.epoch = self.boot = 0
         self.valid = False
+        self.declare_parameter("led_christmas", False)
+        self.led_seq = self.led_next_us = 0
+        self.led_sent = False
         self.next_diag = 0
         self.power = {}
         self.wheels, self.last_drive, self.upper = [0.0] * 3, None, None
@@ -96,6 +99,8 @@ class CentralBridge(Node):
     def destroy_node(self):
         try:
             self.send_mode(link.STOP)
+            if self.led_sent:
+                self.send_led(False)
         finally:
             self.writer.close()
             if self.child:
@@ -115,6 +120,20 @@ class CentralBridge(Node):
     def send_mode(self, action):
         self.req += 1
         self.send(link.MODE_REQ, link.LAYOUT[link.MODE_REQ].pack(action, self.req))
+
+    def send_led(self, enabled):
+        if self.led_seq >= 0xFFFFFFFF:
+            return  # never reuse a sequence in this binding, let the lease expire
+        self.led_seq += 1
+        self.send(link.LED_THEME, link.LAYOUT[link.LED_THEME].pack(self.led_seq, int(enabled)))
+        self.led_sent = enabled
+
+    def refresh_led(self, us):
+        # Pace on Central time in both real-time and stepped SIL. No writes in default mode.
+        enabled = self.get_parameter("led_christmas").value
+        if enabled != self.led_sent or (enabled and us >= self.led_next_us):
+            self.send_led(enabled)
+            self.led_next_us = us + 200_000
 
     def mode(self, msg, info):
         if len(msg.data) == 1 and (msg.data[0] == link.STOP or fresh(info)):
@@ -192,6 +211,7 @@ class CentralBridge(Node):
         ns = self.sync.host_ns(us) + self.ros_offset
         stamp = Time(nanoseconds=ns).to_msg()
         if kind == link.STATE_FAST:
+            self.refresh_led(us)
             x, y, yaw, vx, vy, w, state, reason, motor, flags, applied = v
             degraded = bool(flags & CLOCK_DEGRADED)
             if degraded and not self.clock_degraded:

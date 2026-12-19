@@ -149,6 +149,25 @@ class ObDemoSil(unittest.TestCase):
         v = self.odom[-1].twist.twist
         return abs(complex(v.linear.x, v.linear.y)) < 0.01 and abs(v.angular.z) < 0.02
 
+    def test_led_christmas_off_on_off_without_motion_input(self):
+        def check(enabled):
+            fields = {v.key: v.value for v in self.diag[-1].status[0].values}
+            for key, value in dict(op_state=OFF, motor_en=0, led_fresh=1, led_display=15,
+                                   led_requested=int(enabled), led_theme=int(enabled),
+                                   led_rejects=0).items():
+                self.assertEqual(fields[key], str(value), key)
+
+        self.step(0.5, poll=False)
+        check(False)
+        self.assertEqual(self.bridge.led_seq, 0)
+        for enabled in (True, False):
+            result, = self.bridge.set_parameters([Parameter("led_christmas", value=enabled)])
+            self.assertTrue(result.successful)
+            self.step(1.5 if enabled else 0.5, poll=False)
+            check(enabled)
+        self.assertEqual(self.bridge.sample, 0)
+        self.assertEqual(self.bridge.req, 0)
+
     def test_ob_sequence(self):
         self.press()
         self.step(0.2)
