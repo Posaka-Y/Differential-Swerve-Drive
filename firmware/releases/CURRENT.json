@@ -2,10 +2,10 @@
   "schema_version": 1,
   "roles": {
     "drive": {
-      "release_id": "drive-v3-can-20261219",
-      "manifest": "drive-v3-can-20261219/manifest.json",
-      "build_id": "3742ebea74b139c0161502c03bd6b426420271da40a4b409d3261fe87feaeeca",
-      "state": "deployed 2026-12-19 via central V3 relay r2; power isolated; application CRC, HELLO and runtime identity verified",
+      "release_id": "drive-v3-dev5-128mhz-20261220",
+      "manifest": "drive-v3-dev5-128mhz-20261220/manifest.json",
+      "build_id": "b6101a9ea15b7728e3026546a6feb3e847181754e664a0eb2e36cd7386f1c68e",
+      "state": "128 MHz installed, 30 rpm out-and-back completed, output off",
       "units": [
         1,
         2,
@@ -13,16 +13,16 @@
       ]
     },
     "central": {
-      "release_id": "central-v3-can-relay-20261219-r7",
-      "manifest": "central-v3-can-relay-20261219-r7/manifest.json",
-      "build_id": "4d89f8b18429f04f443cab7a53d2704547880c77d37985e060c85ed7530a0e48",
-      "state": "deployed r7, Off. Boot 16 after one no-flash restart. Preflight failed on 106 cumulative odometry TX drops. No rotation."
+      "release_id": "central-v3-dev8-128mhz-20261220",
+      "manifest": "central-v3-dev8-128mhz-20261220/manifest.json",
+      "build_id": "c467561a15a517aed1ba354b263e2c7255321da68668a5ce177a883493adccc0",
+      "state": "128 MHz installed, 30 rpm out-and-back completed, output off"
     },
     "odometry": {
-      "release_id": "odom-v3-can-100hz-20261219-r3",
-      "manifest": "odom-v3-can-100hz-20261219-r3/manifest.json",
-      "build_id": "2106c41afb7a9aa305ca929b55485606fd99455d2cb361a5e20ce1a557159894",
-      "state": "deployed config8 r3, boot 132. Cumulative TX drops 106, unchanged across central restart. No rotation."
+      "release_id": "odometry-v3-dev2-20261220",
+      "manifest": "odometry-v3-dev2-20261220/manifest.json",
+      "build_id": "9e08a46f6a81db5d08175a96aa934d761251f382aca93ad2f9dd49d20a3699d9",
+      "state": "unchanged, tag 9e08a46f and boot 135 observed during 128 MHz inspection"
     },
     "led": {
       "release_id": "led-can-xmas-dev8-2",
@@ -31,6 +31,6 @@
       "state": "deployed 2026-12-19 over central V2 WAV1; power-off on/off and reconnect checked with central V3"
     }
   },
-  "updated_utc": "2026-12-19T09:24:58.842553+00:00",
+  "updated_utc": "2026-12-19T21:06:21.910487+00:00",
   "scope": "Release index for this branch. For current field versions see the integration branch firmware/STATUS.md and individual deployment records. No automatic flash."
 }

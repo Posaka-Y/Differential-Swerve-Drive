@@ -1,5 +1,9 @@
 # Firmware progress
 
+## 2026-12-20　中央・駆動128 MHzを採用し往復完了
+
+[実測](../docs/testing/V3_CLOCK128.md)。road128-e1e1d82c。駆動DEV4→DEV5 b6101a9e、CRC e825fe5e、ID順boot 210/114/127→211/115/128、書込みDATA再試行9/0/13。中央DEV7→DEV8 e1e1d82c boot 32→33、512 KiB読戻し一致。各局再照合済み。30 rpm往復で中央FIFOピーク401 B、出力OFF。LiDAR帰着変位14.8 mm。次は反復と全区間ログの検証。
+
 ## 2026-12-20　駆動ID1の128 MHz無励磁比較
 
 [drive128-8a2ecef1](../docs/testing/V3_DRIVE_COMPRESSION.md)。中央DEV7 boot 32。ID1 DEV4 boot 208→評価8a2ecef1 boot 209（CRC d61ed450、DATA再試行51）→DEV4 891ecca7 boot 210（CRC 88c6f20e、INFO再試行1、DATA再試行13）。各ローダー・再起動後タグ照合。16 MHzとの回収データ一致、一階差分平均39.79 µs、RPM予測44.40 µs。中央出力OFF、USB解放。実際の走行負荷との併用は未評価。

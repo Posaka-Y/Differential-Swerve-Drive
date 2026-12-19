@@ -6,10 +6,8 @@
 
 | 分野 | 現状と次の作業 |
 |---|---|
-| V3 駆動ログ | 12/20 [ID1無励磁比較](docs/testing/V3_DRIVE_COMPRESSION.md)。一階差分16 MHz 171.13→128 MHz 39.79 µs。DEV4・16 MHz boot 210に復帰。実走負荷併用は未検証。 |
-| V3 USB帯域 | 12/20 [中央クロック比較](docs/testing/V3_LOG_COMPRESSION.md)。混合投入30.65→4.00%、最大周期5.949→5.111 ms。DEV7 boot 32復帰、OFF。実走負荷とクロック異常時は未検証。 |
-| V3 無励磁点検 | 12/20、開発PCで[通常点検](docs/software/OB_DEMO_HANDOFF.md)のDualSense依存を解除。mini PC未反映。12/19、実機は中央r7 boot 16・測位r3 boot 132。18 PASS・1 FAIL・3 SKIP。測位送信破棄累計106件で停止。動力24 V再切断、運転世代0、mini PCはOS停止要求受理・SSH切断。開発PCの[中央r8・測位r4](docs/software/V3_CAN_UPDATE.md#r8-offline)は未配備。[実測](firmware/PROGRESS.md)・[判定](docs/software/DSD_READINESS.md) |
-| 実機ログ要約 | [runlog](docs/software/RUN_LOG_FORMAT.md) で旧JSONLをオフライン集計。indexは破損試験を明記して後続を集計。12/18の照合済み。V3はMCAP実録待ち。 |
+| V3 実機 | 12/20 [中央・駆動128 MHz往復](docs/testing/V3_CLOCK128.md)完走、出力OFF。中央DEV8、駆動DEV5、測位DEV2。ログ待ちピーク401 B、LiDAR帰着ずれ14.8 mm。次は反復で位置ばらつきを確認。 |
+| 関連資料 | [駆動圧縮比較](docs/testing/V3_DRIVE_COMPRESSION.md)・[中央圧縮比較](docs/testing/V3_LOG_COMPRESSION.md)・[無励磁点検](docs/software/DSD_READINESS.md)・[旧JSONL集計](docs/software/RUN_LOG_FORMAT.md) |
 | アーキテクチャ刷新・ROS 2ハイブリッド | 2026-12-19、**WP0〜WP6（正本4 STM32ターゲット ARMビルド＋ROS 2ハイブリッド層＋旧ファーム隔離＋肥大MD分割）までオフライン全完了**（`b338f86`→`53e1ec5`→`6de2e5c`→`6e5bb6f`→`9d027f8`、[境界契約書 v3](docs/communication/CENTRAL_HOST_BOUNDARY_V3.md)、[正本ファーム](firmware/canonical/README.md)、[ROS 2層](ros2_ws/README.md)）。全34検証合格（定数・通信8/8、CTest 14/14、Jazzy ROS 2実結合8/8、STM32 ARM 4/4ゼロヒープ）。Stage 1（10 ms遅延・8の字2 m/s）417.8→**7.7 mm RMS**、実ROS 2 DDS結合**4.7 mm RMS（停止込み10.8 mm）**、Stage 2（12/18実ログ）誤検知0/14・`h2r` 306.6 ms前検知・縮退差3.24 mm、CAN1占有率**5.85%**。その後mini PCでのcolconビルドと中央V3のUSB接続を確認。実走は未実施。 |
 | OB会デモ | [旋回試験](docs/testing/V3_ROTATION_TRIAL.md)は5枚のARM模擬で給電確認・台上・床上・異常停止を確認。実機は開始操作前に中止。現地の測位CANとロジック給電の点検、候補の反映と無励磁再点検が残る。3輪の原点は放射状。実極性・実回転は未確認。[手順](docs/software/OB_DEMO_HANDOFF.md) |
 | 床球・かごカメラ | 12/16、統合ファーム `5c09dce8` の既知 Z（`20..349 mm`・7 高さ）× ArUco 4 枚（108 コーナー）の同時同定で `ak_camera.py` に Z 連動床高（`H0=158.51 mm`、上限 `518.01 mm`）と傾き補正 `world_slopes()`（`f=1420.66 px`, `cx=1345.26`, `cy=781.34`, `tilt=(-0.313°, +0.851°)`）を追加。330 mm 昇降での床 XY ドリフトを `4.1〜4.8 mm → 0.63〜0.86 mm` へ圧縮（perception テスト 11 件全通過）。次は任意の Z 高さでの実かご上縁検出と R オフセット照合。[記録](PROGRESS.md#2026-12-16-zスイープ既知高さによるak-camera内部外部同時同定) |
