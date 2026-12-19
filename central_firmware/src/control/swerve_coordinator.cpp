@@ -219,8 +219,7 @@ bool coordinate_twist(const CoordinatorConfig &config,
             const float delta = target.steer_unwrapped_deg - previous;
             if (absf(delta) > step) {
                 target.steer_unwrapped_deg = previous + copysignf(step, delta);
-                if (delta * target.steer_rate_deg_per_s < 0)
-                    target.steer_rate_deg_per_s = 0;
+                target.steer_rate_deg_per_s = copysignf(540.0f, delta);
             }
         }
         state->last_steer_unwrapped_deg[i] = target.steer_unwrapped_deg;

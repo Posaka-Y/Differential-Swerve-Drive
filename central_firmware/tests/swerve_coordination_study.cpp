@@ -46,19 +46,47 @@ float option(const char *key, float fallback = 0) {
     const char *value = std::getenv(key);
     return value ? std::stof(value) : fallback;
 }
-enum Route { Eight, Spin, Stop, Circle };
+enum Route { Eight, Spin, Stop, Circle, Ellipse, Field };
 enum Policy { Base, Cosine, Common, Weighted, Speed, Both, Local, LocalSpeed };
 struct Sample {
     Z p, v, a;
     double yaw, w, alpha;
 };
 
+// Competition planner poses at 10 ms, in metres and continuous radians.
+// Interpolate sampled velocities just as for proportional translation/yaw.
+std::vector<Sample> field;
+void readField() {
+    double x, y, yaw;
+    while (scanf("%lf%lf%lf", &x, &y, &yaw) == 3)
+        field.push_back({{x, y}, {}, {}, yaw, 0, 0});
+    check(feof(stdin) && field.size() >= 3);
+    for (size_t i = 1; i + 1 < field.size(); ++i) {
+        field[i].v = (field[i + 1].p - field[i - 1].p) * 50.;
+        field[i].w = (field[i + 1].yaw - field[i - 1].yaw) * 50.;
+    }
+}
 struct Path {
     Route route;
     int side;
     double spin;
-    double duration() const { return route == Eight ? 1 + pi * 1.6 * sqrt(2.) : route == Spin ? 4 : route == Circle ? 1 + 1.6 * pi : 2; }
+    double duration() const {
+        if (route == Field) return (field.size() - 1) * .01;
+        if (route == Circle || route == Ellipse) return 1 + 1.6 * pi;
+        if (route == Eight) return 1 + pi * 1.6 * sqrt(2.);
+        return route == Spin ? 4 : 2;
+    }
     Sample at(double t, double s = 1) const {
+        if (route == Field) {
+            if (t >= duration()) return field.back();
+            const int i = std::max(0, int(floor(100 * t + 1e-8)));
+            auto b = field[i];
+            if (i + 1 < int(field.size())) {
+                b.a = (field[i + 1].v - b.v) * 100.;
+                b.alpha = (field[i + 1].w - b.w) * 100.;
+            }
+            return b;
+        }
         // Integrated half-cosine speed ramps of nominal length one second.
         auto ramp = [](double x) -> Vec {
             if (x <= 0)
@@ -69,6 +97,12 @@ struct Path {
         };
         auto up = ramp(t * s), down = route == Stop ? Vec{} : ramp(t * s - duration() + 1);
         double l = up[0] - down[0], v = (up[1] - down[1]) * s, a = (up[2] - down[2]) * s * s;
+        if (route == Ellipse) {
+            double q = l * 1.25;
+            Z d{1.6 * cos(q), side * sin(q)}, dd{-1.6 * sin(q), side * cos(q)};
+            return {{1.6 * sin(q), side * (1 - cos(q))}, d * (1.25 * v),
+                    d * (1.25 * a) + dd * (1.5625 * v * v), 0, 0, 0};
+        }
         if (route == Circle) {
             Z tangent = std::polar(1., side * l / 1.6 * 2);
             return {-J * (tangent - 1.) * (1.6 * side), 2 * v * tangent,
@@ -202,6 +236,7 @@ struct Path {
             b.alpha = (next.w - b.w) / .01;
             jerk = {};
         }
+        if (route == Field) jerk = {};
         return {us,
                 float(real(b.p)),
                 float(real(b.v)),
@@ -319,7 +354,7 @@ void run(Path path, Policy policy, Conditions p, int seed) {
     sim.core = CentralRtCore(boot, {kp, ky, .5f, 1}, config);
     Axis ax[3]{};
     float init[3];
-    auto start = path.at(.001);
+    auto start = path.at(path.route == Field ? .01 : .001);
     for (int i = 0; i < 3; ++i) {
         ax[i].angle = arg(start.v + J * arm(i) * start.w) * deg + p.initial * (i == 0   ? 1
                                                                                : i == 1 ? -.5
@@ -348,7 +383,10 @@ void run(Path path, Policy policy, Conditions p, int seed) {
     double duration = path.time.empty() ? path.duration() / s : path.time.back();
     int end = int(ceil(duration * 1000 / 5)) * 5;
     std::vector<Z> curve;
-    if (path.route == Eight)
+    if (path.route == Field)
+        for (const auto &b : field)
+            curve.push_back(b.p);
+    if (path.route == Eight || path.route == Ellipse)
         for (int i = 0; i <= 1000; ++i)
             curve.push_back(path.at(i * path.duration() / 1000).p);
     std::mt19937 rng(seed);
@@ -356,7 +394,9 @@ void run(Path path, Policy policy, Conditions p, int seed) {
     Vec g{1, 1, 1}, previous{}, lastAngle{};
     for (int i = 0; i < 3; ++i)
         lastAngle[i] = ax[i].angle;
-    int hard = 0, current = 0, trip = -1, errors = 0;
+    int hard = 0, current = 0, trip = -1, errors = 0, steerLimit = 0;
+    Vec lastInterpolated = lastAngle;
+    double jump1ms = 0;
     double jump = 0, error = 0, actualPeak = 0;
     double D = 0, L = 0, T = 0, yaw = 0, stop = 0, maxRate = 0, maxAccel = 0, peakMotor = 0;
     int sat = 0, limited = 0, finish = end;
@@ -433,11 +473,14 @@ void run(Path path, Policy policy, Conditions p, int seed) {
             auto &r = d.active;
             double steer = .001 * (r.steer_mdeg + t * (r.steer_rate_mdeg_s + .5 * t * r.steer_accel_mdeg_s2));
             error = std::max(error, fabs(steer - m.angle - front[i]));
+            jump1ms = std::max(jump1ms, fabs(steer - front[i] - lastInterpolated[i]));
+            lastInterpolated[i] = steer - front[i];
             if (!d.permitted) {
                 trip = ms;
                 errors = d.errors;
                 break;
             }
+            steerLimit += fabs(d.output.steer_rpm_command) >= 89.999;
             hard += d.output.limiting_active;
             current += d.output.torque_scaling_active;
             actualPeak = std::max(actualPeak, fabs(m.a) + fabs(m.b));
@@ -464,15 +507,18 @@ void run(Path path, Policy policy, Conditions p, int seed) {
         policy == Local && path.route == Spin) {
         check(peakMotor <= p.budget && maxRate <= 540 && maxAccel <= 3600 && sat == 0);
     }
-    if (trip >= 0)
-        D = L = T = stop = yaw = NAN, pos = NAN;
+    if (trip >= 0) {
+        D = L = T = stop = yaw = NAN;
+        pos = NAN;
+    }
     printf("%d,%d,%d,%.2f,%.4f,%.4f,%.4f,%.3f,%.3f,%d,%d,%.3f,%.2f,%.3f,%.3f,%.3f,%.3f,"
-           "%d,%d,%.4f,%.4f,%d,%d,%.2f,%d,%d,%.2f,%.2f,%d,%.2f,%.2f\n", path.route,
+           "%d,%d,%.4f,%.4f,%d,%d,%.2f,%d,%d,%.2f,%.2f,%d,%.2f,%.2f,%d,%.4f\n", path.route,
            seed, policy, p.budget, D * 1000, 1000 * sqrt(L / (finish + 200)),
            1000 * sqrt(T / (finish + 200)), finish * .001, stop * 1000, sat, limited, maxRate, maxAccel,
            peakMotor, path.side * path.spin, abs(pos - path.at(path.duration()).p) * 1000,
            (yaw - path.at(path.duration()).yaw) * deg, trip, errors, jump, error,
-           hard, current, actualPeak, int(config.reversal), profile, kp, ky, p.lag, p.load, p.wheelMass);
+           hard, current, actualPeak, int(config.reversal), profile, kp, ky, p.lag, p.load, p.wheelMass,
+           steerLimit, jump1ms);
 }
 } // namespace
 
@@ -490,12 +536,19 @@ int main(int argc, char **argv) {
 #ifndef STUDY_WRAP_PI
     check(!(profile & 2));
 #endif
-    const bool fresh = suite == "fresh";
-    check(fresh || suite == "main" || suite == "holdout" || suite == "challenge");
+    const bool blind = suite == "blind";
+    const bool fresh = suite == "fresh" || blind;
+    const bool competition = suite == "field";
+    if (competition) readField();
+    check(competition || fresh || suite == "main" || suite == "holdout" || suite == "challenge");
     puts("route,seed,policy,budget,D,L,T,time,stop,sat,motor,rate,accel,peak,spin,end_mm,yaw_deg,"
-         "trip,errors,jump,error,hard,current,actual,rev,v2,kp,ky,lag,load,mass");
-    for (int route = 0; route <= (fresh ? Circle : Stop); ++route)
-        for (int seed = fresh ? 25 : 0; seed <= (fresh ? 48 : 24); ++seed) {
+         "trip,errors,jump,error,hard,current,actual,rev,v2,kp,ky,lag,load,mass,steer_limit,jump_1ms");
+    const int lastRoute = competition ? Field : blind ? Ellipse : fresh ? Circle : Stop;
+    const int lastSeed = blind ? 80 : fresh ? 48 : competition ? 12 : 24;
+    const int policy = int(option("POLICY", competition ? 0 : -1));
+    check(policy >= -1 && policy <= LocalSpeed && (!competition || policy == 0));
+    for (int route = competition ? int(Field) : 0; route <= lastRoute; ++route)
+        for (int seed = blind ? 49 : fresh ? 25 : 0; seed <= lastSeed; ++seed) {
             if (suite == "main" && seed > 12)
                 continue;
             if (suite == "holdout" && (route != Spin || seed <= 12))
@@ -530,7 +583,12 @@ int main(int argc, char **argv) {
             p.wheelMass = option("MASS", 1);
             p.lag = int(option("LAG", p.lag));
             check(p.lag >= 0 && p.lag < 25 && p.wheelMass > 0 && p.load >= 0 && p.load <= 1);
-            int policy = int(option("POLICY", -1));
+            if (blind) {
+                spin = 4.65 + .1 * (seed % 6);
+                side = seed % 3 ? -1 : 1;
+            }
+            if (competition)
+                p.budget = cfg.planned_motor_rpm;
             for (int k = std::max(0, policy); k <= (policy < 0 ? int(LocalSpeed) : policy); ++k)
                 run({Route(route), side, spin, {}, {}}, Policy(k), p, seed);
         }
