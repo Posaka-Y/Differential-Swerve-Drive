@@ -15,7 +15,7 @@ from types import SimpleNamespace
 from tools.constants.robot_constants import CONSTANTS_HASH, DRIVE
 
 RPMS = (15, 30, 45, 60)
-TAPE_HASH = "cba3ba5e84dd65d263791cc46472eaf38d2b262396e8569698f320dc0c792ece"
+TAPE_HASH = "4129b78de8264a7623bdf9314b563d2b08597ef612eee2f0398734fc35038b3f"
 SESSION_HASH = "e3c28ad82b18884ea7752d3d4c6723bd498c68e6319952e3e71335e7d3ae54d9"
 
 
@@ -68,6 +68,8 @@ def preflight(plan):
         or max(peaks) != speed
         or min(peaks) != -speed
         or cycle.target != 0
+        or set(cycle.leg_stops) != {"out", "back"}
+        or any(stop["timeout"] for stop in cycle.leg_stops.values())
         or set(cycle.windows) != {"start", "turn", "home"}
     ):
         raise ValueError("Incomplete round trip")
@@ -91,6 +93,15 @@ def build(root, output):
     if output.exists():
         raise FileExistsError(output)
     package = root / "ros2_ws/src/dsd_ros2/dsd_ros2"
+    checked(root / "tools/dev_drive.py", SESSION_HASH)
+    checked(
+        package / "roundtrip_node.py",
+        "c1e6ef1eeb76e23fb4e972c4f2499f3043299dde272226737c7d3a234ebb0e1b",
+    )
+    checked(
+        package / "trial_recorder_node.py",
+        "19f1376dc3f989cb4d4c3d97e8e9a4b8a5fc1c815825890e4cdabffb0f8c76c4",
+    )
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         staging = Path(temp) / "plans"
@@ -130,6 +141,7 @@ def build(root, output):
                     "rpm_profile.py",
                     "roundtrip_node.py",
                     "central_bridge_node.py",
+                    "trial_recorder_node.py",
                 )
             }
             (dest / "plan.json").write_text(json.dumps(report, indent=2) + "\n")

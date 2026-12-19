@@ -47,6 +47,11 @@ class Trials(unittest.TestCase):
                     pkg = d / "dsd_ros2"
                     node = (pkg / "roundtrip_node.py").read_text()
                     self.assertIn("self.send(0x19,", node)
+                    self.assertIn("self.cycle.leg_stops", node)
+                    self.assertIn(
+                        'row.get("leg_stops", {})',
+                        (pkg / "trial_recorder_node.py").read_text(),
+                    )
                     self.assertIn(
                         "from .rpm_profile import SPEED, Plan, TRIAL_RPM", node
                     )

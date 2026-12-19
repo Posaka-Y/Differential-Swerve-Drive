@@ -4,7 +4,10 @@ import hashlib
 import sys
 
 p=Path(sys.argv[1])/'dsd_ros2/roundtrip_node.py'
-if hashlib.sha256(p.read_bytes()).hexdigest()!='fb5dbe8279ff3f9c72ca4953b0951317b1475447ef672dd2a7148181da84d56b':
+if hashlib.sha256(p.read_bytes()).hexdigest() not in {
+    'fb5dbe8279ff3f9c72ca4953b0951317b1475447ef672dd2a7148181da84d56b',
+    'c1e6ef1eeb76e23fb4e972c4f2499f3043299dde272226737c7d3a234ebb0e1b',
+}:
     raise ValueError('unexpected roundtrip source')
 s=p.read_text()
 assert s.count('self.send(STARTS,')==1

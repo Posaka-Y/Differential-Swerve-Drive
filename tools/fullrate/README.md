@@ -2,7 +2,7 @@
 
 [試験記録](../../docs/testing/V3_FULLRATE.md)。中央DEV9、駆動DEV6。走行には[判断方針](../../docs/testing/TEST_POLICY.md)と前回のROS 2往復環境を使う。次回の実走前にID2静止中の回転を調査する。旧0x18は発進窓、追加の0x19は全区間の収録予約。いずれも運転開始・給電を行わない。
 
-[15・30・45・60 rpmの試験準備と収録後の解析](../../docs/testing/V3_RPM_TRIALS.md)（オフライン予行まで）。
+[15・30・45・60 rpmの試験準備と収録後の解析](../../docs/testing/V3_RPM_TRIALS.md)（mini PC配備・模擬試験まで）。
 
 ## 読み出し
 
