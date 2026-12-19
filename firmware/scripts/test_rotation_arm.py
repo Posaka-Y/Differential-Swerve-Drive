@@ -237,7 +237,7 @@ class Sensor(Sender):
 
 class Rig:
     """Synchronous virtual time. Only the local operator and sensors are synthetic."""
-    def __init__(self, build=BUILD, relay=images.CENTRAL_R10, new_mask=7):
+    def __init__(self, build=BUILD, relay=images.CENTRAL_R11, new_mask=7):
         self.central = Central(build)
         self.sensor = Sensor()
         self.origin = self.sensor.ticks // 48
@@ -262,6 +262,7 @@ class Rig:
         self.phases = []
         self.state = self.drive = self.diag = None
         self.missing = set()
+        self.motor_delays = (50, 60, 70)
         self.armed = False
         self.send(link.HELLO, link.LAYOUT[link.HELLO].pack(0, 0, CONSTANTS_HASH, 0, 0))
 
@@ -333,7 +334,7 @@ class Rig:
         c = self.central
         c.set_time(self.ms)
         for d in self.drives:
-            respond = (self.coil_at is not None and self.ms - self.coil_at >= 40 + 10*d.unit
+            respond = (self.coil_at is not None and self.ms - self.coil_at >= self.motor_delays[d.unit-1]
                        and d.unit not in self.missing)
             d.advance_motors(respond)
             for ident, data in d.tx:

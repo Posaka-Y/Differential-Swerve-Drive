@@ -136,7 +136,7 @@ class RotationTest(unittest.TestCase):
 
     def test_cli_rejects_unapproved_or_ambiguous_stages(self):
         for args in (["turn-ground"], ["turn-lift"], ["turn-power"],
-                     ["manual", "--candidate-r10"], ["turn-power", "--rotation-authorized", "--candidate-r10"],
+                     ["manual", "--candidate-r11"], ["turn-power", "--rotation-authorized", "--candidate-r11"],
                      ["turn-power", "--rotation-authorized", "--verify-turn-handoff"],
                      ["manual", "--rotation-authorized"],
                      ["turn-ground", "--rotation-authorized"],
@@ -156,7 +156,7 @@ class RotationTest(unittest.TestCase):
                          (0x33bb37fb, 0xce277259, 0x2106c41a))
         for mode in ("manual", "check"):
             self.assertEqual(ob_demo.firmware_set(mode, False), current)
-        candidate = ob_demo.CENTRAL_R10, ob_demo.DRIVE_R2, ob_demo.ODOM_100HZ_R3
+        candidate = ob_demo.CENTRAL_R11, ob_demo.DRIVE_R2, ob_demo.ODOM_100HZ_R3
         self.assertEqual(ob_demo.firmware_set("check", True), candidate)
         for mode in ob_demo.PROFILES:
             self.assertEqual(ob_demo.firmware_set(mode, False), current)

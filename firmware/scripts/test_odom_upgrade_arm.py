@@ -1,7 +1,7 @@
 """Exercise the ID 4 migration with both MCUs in Unicorn, without hardware.
 
 Provide the prior r7 build directory (bin + symbols) to exercise the forward
-transition. The candidate-only check always exercises r10 identification and
+transition. The candidate-only check always exercises r11 identification and
 the explicit rollback to r3. No application bytes are taken from a device.
 """
 import argparse
@@ -104,7 +104,7 @@ def main():
         chip = transition(args.r7_build, r7, Sender(r3.data, []), r3, r4)
     else:
         chip = Sender(r4.data, [])
-    transition(BUILD, images.read_image(images.CENTRAL_R10), chip, r4, r3)
+    transition(BUILD, images.read_image(images.CENTRAL_R11), chip, r4, r3)
 
 
 if __name__ == "__main__":

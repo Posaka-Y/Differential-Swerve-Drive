@@ -16,7 +16,7 @@ from tools.firmware_v3.client import Relay
 def check_mask(build, relay, new_mask):
     rig = Rig(build, relay, new_mask)
     rig.advance(900)
-    matched = 8 | (new_mask if relay == images.CENTRAL_R10 else 7 ^ new_mask)
+    matched = 8 | (new_mask if relay == images.CENTRAL_R11 else 7 ^ new_mask)
     assert rig.valid and not rig.epoch and not rig.central.coil
     assert rig.telemetry.peers[1][-1] == matched, rig.telemetry.peers
     # Use exactly the same fresh operator input for matching and mismatching sets.
@@ -68,7 +68,7 @@ class InterruptedPort(ArmPort):
 
 
 def update(port, catalog, action, source, target):
-    args = SimpleNamespace(action=action, unit=port.unit, via_r4=False, via_r8=False, via_r10=False,
+    args = SimpleNamespace(action=action, unit=port.unit, via_r4=False, via_r8=False, via_r10=False, via_r11=False,
                            expected=source.tag if source else None, confirm_sha256=images.digest(target.data))
     central = cli.select_relay(args, catalog)
     expected, image = cli.select_images(args, catalog)
@@ -103,7 +103,7 @@ def round_trip(r7, catalog):
     chips = [existing(i, old) for i in range(1, 4)]
     for build, tag, action, source, target in (
         (r7, central, "install-drive-r2", old, new),
-        (BUILD, catalog[images.CENTRAL_R10], "identify", new, new),
+        (BUILD, catalog[images.CENTRAL_R11], "identify", new, new),
         (r7, central, "restore-drive-r1", new, old),
     ):
         port = ArmPort(build, tag, chips[0])
@@ -120,7 +120,7 @@ def round_trip(r7, catalog):
 
 
 def identify(port, catalog, image):
-    args = SimpleNamespace(action="identify", unit=port.unit, via_r10=True, expected=image.tag)
+    args = SimpleNamespace(action="identify", unit=port.unit, via_r10=False, via_r11=True, expected=image.tag)
     central = cli.select_relay(args, catalog)
     current, _ = cli.select_images(args, catalog)
     relay = Relay(port, port.unit, central.tag, 1000, clock=port.clock)
@@ -128,7 +128,7 @@ def identify(port, catalog, image):
     assert relay.identify(current).tag == image.tag
     relay.close()
     port.close()
-    print(f"r10 ID {port.unit} identified {image.tag:08x}, coil off")
+    print(f"r11 ID {port.unit} identified {image.tag:08x}, coil off")
 
 
 def transitions(r7, catalog):
@@ -175,7 +175,7 @@ def main():
     catalog = cli.audit(None)
     round_trip(r7, catalog)
     transitions(r7, catalog)
-    for build, relay in ((r7, images.CENTRAL_R7), (BUILD, images.CENTRAL_R10)):
+    for build, relay in ((r7, images.CENTRAL_R7), (BUILD, images.CENTRAL_R11)):
         for mask in range(8):
             check_mask(build, relay, mask)
 
