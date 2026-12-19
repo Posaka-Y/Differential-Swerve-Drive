@@ -1,7 +1,4 @@
 #include "platform/odom_f405.h"
-#ifdef DSD_ODOM_CAN_APP
-#include "protocol/can1_compact_v2b.h"
-#endif
 #define R(a) (*(volatile uint32_t *)(a))
 #define B(a) (*(volatile uint8_t *)(a))
 #define RCC 0x40023800U
@@ -72,13 +69,40 @@ int odom_hw_rx(uint16_t *id,uint8_t d[8]){
  * replay a previous slot, an identity announcement or a loader request. */
 enum {
     RQCP0=1U, TXOK0=2U, ALST0=4U, TERR0=8U, ABRQ0=1U<<7, TME0=1U<<26,
-    RETRY_BEFORE_US=350, CANCEL_AT_US=600
+    ERROR_RETRY_US=350, ARBITRATION_RETRY_US=440, CANCEL_AT_US=600
 };
 static struct {
     uint64_t started;
     uint32_t request;
-    bool sample, retried, cancelling;
+    uint8_t sequence, retries;
+    bool sample, saw_error, cancelling;
 } tx;
+static uint8_t sample_sequence;
+static can1_tx_fault_t first_drop;
+
+static void count_tx(unsigned index)
+{
+    if (odom_diag[index]!=UINT32_MAX) ++odom_diag[index];
+}
+
+static void drop(uint16_t id, uint8_t sequence, uint8_t retries, uint8_t reason, uint64_t age,
+                 uint32_t status, uint32_t esr)
+{
+    if (!first_drop.detail) {
+        first_drop=(can1_tx_fault_t){
+            age>UINT16_MAX ? UINT16_MAX : (uint16_t)age, sequence,
+            (uint8_t)((reason<<4)|(retries<<2)|(id-CAN1_ODOM_XY)),
+            (uint8_t)status, (uint8_t)esr, (uint8_t)(esr>>16), (uint8_t)(esr>>24)};
+    }
+    count_tx(ODOM_TX_DROP);
+}
+
+bool odom_hw_first_drop(can1_tx_fault_t *out)
+{
+    if (!first_drop.detail) return false;
+    *out=first_drop;
+    return true;
+}
 
 static void complete_tx(uint64_t now, bool may_retry)
 {
@@ -98,17 +122,30 @@ static void complete_tx(uint64_t now, bool may_retry)
     } else {
         ++odom_diag[8];
         if (tx.sample) {
-            if (status&ALST0) ++odom_diag[ODOM_TX_ALST];
-            if (status&TERR0) ++odom_diag[ODOM_TX_TERR];
-            if (may_retry && !tx.retried && !tx.cancelling && age<RETRY_BEFORE_US &&
-                (status&(ALST0|TERR0)) && (status&TME0) && !(R(CAN+0x18)&7)) {
+            if (status&ALST0) count_tx(ODOM_TX_ALST);
+            if (status&TERR0) {
+                count_tx(ODOM_TX_TERR);
+                tx.saw_error=true;
+            }
+            // Only pure arbitration losses get a second chance. Reserve at
+            // least 160 us before cancellation, always from the FIRST TXRQ.
+            uint32_t esr=R(CAN+0x18);
+            uint8_t reason;
+            if (tx.cancelling) reason=CAN1_TX_ABORT;
+            else if (!may_retry) reason=CAN1_TX_NEXT_SLOT;
+            else if (esr&7) reason=CAN1_TX_BUS_STATE;
+            else if (!(status&TME0)) reason=CAN1_TX_BUSY;
+            else if (!(status&(ALST0|TERR0))) reason=CAN1_TX_NO_RESULT;
+            else if (tx.retries>=(tx.saw_error ? 1 : 2)) reason=CAN1_TX_RETRY_LIMIT;
+            else if (age>=(tx.saw_error ? ERROR_RETRY_US : ARBITRATION_RETRY_US)) reason=CAN1_TX_LATE;
+            else {
                 /* Mailbox 0 is still ours. DLC and both data words are unchanged. */
-                ++odom_diag[ODOM_TX_RETRY];
-                tx.retried=true;
+                count_tx(ODOM_TX_RETRY);
+                ++tx.retries;
                 R(CAN+0x180)=tx.request;
                 return;
             }
-            ++odom_diag[ODOM_TX_DROP];
+            drop(tx.request>>21,tx.sequence,tx.retries,reason,age,status,esr);
         }
     }
     tx.request=0;
@@ -124,15 +161,20 @@ int odom_hw_tx(uint16_t id,const uint8_t d[8]){
 #ifdef DSD_ODOM_CAN_APP
     bool sample=id>=CAN1_ODOM_XY && id<=CAN1_IMU_COMPACT;
     if (tx.request) complete_tx(odom_hw_time(),false);
+    if (id==CAN1_ODOM_XY) ++sample_sequence;
     odom_diag[10]=R(CAN+0x18);
-    if (tx.request || (odom_diag[10]&4) || !(R(CAN+8)&TME0)) {
-        if (sample) ++odom_diag[ODOM_TX_DROP];
+    uint32_t status=R(CAN+8);
+    if (tx.request || (odom_diag[10]&4) || !(status&TME0)) {
+        if (sample) drop(id,sample_sequence,0,(odom_diag[10]&4) ? CAN1_TX_BUS_STATE : CAN1_TX_BUSY,
+                         0,status,odom_diag[10]);
         return 0;
     }
     tx.started=odom_hw_time();
     tx.request=((uint32_t)id<<21)|1;
     tx.sample=sample;
-    tx.retried=tx.cancelling=false;
+    tx.sequence=sample_sequence;
+    tx.retries=0;
+    tx.saw_error=tx.cancelling=false;
 #else
     uint32_t tsr=R(CAN+8);
     if(tsr&1){

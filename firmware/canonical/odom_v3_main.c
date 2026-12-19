@@ -4,6 +4,12 @@
 #include "platform/can_application.h"
 #include "protocol/upd1.h"
 #include "sensor_codec.h"
+
+static uint16_t wire_counter(unsigned index)
+{
+    const uint32_t count=odom_diag[index];
+    return count>UINT16_MAX ? UINT16_MAX : (uint16_t)count;
+}
 #endif
 
 int main(void)
@@ -16,7 +22,7 @@ int main(void)
     const unsigned selftest=odom_selftest() | odom_gyro_selftest() | odom_quality_selftest() |
                             sensor_codec_selftest() | !imu;
     upd1_rx_t packet={0};
-    uint64_t ident_at=0, boot_at=0;
+    uint64_t ident_at=0, boot_at=0, fault_at=0;
 #else
     if (!odom_hw_imu_init()) for (;;) {}
 #endif
@@ -46,10 +52,15 @@ int main(void)
         } else if ((selftest || slot==3) && now-boot_at>=250000) {
             sensor_put64(data,boot);
             if (odom_hw_tx(UPD1_ODOM_BOOT,data)) boot_at=now;
+        } else if (!selftest && slot==4 && (!fault_at || now-fault_at>=250000)) {
+            can1_payload_t diag;
+            if (odom_hw_first_drop(&diag.tx_fault) &&
+                can1_encode(CAN1_ODOM_TX_FAULT,&diag,data) &&
+                odom_hw_tx(CAN1_ODOM_TX_FAULT,data)) fault_at=now;
         } else if (!selftest && app.ticks%250==5) {
             can1_payload_t diag={.tx_diag={
-                (uint16_t)odom_diag[ODOM_TX_ALST], (uint16_t)odom_diag[ODOM_TX_TERR],
-                (uint16_t)odom_diag[ODOM_TX_RETRY], (uint16_t)odom_diag[ODOM_TX_DROP]}};
+                wire_counter(ODOM_TX_ALST), wire_counter(ODOM_TX_TERR),
+                wire_counter(ODOM_TX_RETRY), wire_counter(ODOM_TX_DROP)}};
             if (can1_encode(CAN1_ODOM_TX_DIAG,&diag,data))
                 odom_hw_tx(CAN1_ODOM_TX_DIAG,data);
         }
