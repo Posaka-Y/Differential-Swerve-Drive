@@ -2,10 +2,10 @@
   "schema_version": 1,
   "roles": {
     "drive": {
-      "release_id": "drive-v3-can-20261220-r2",
-      "manifest": "drive-v3-can-20261220-r2/manifest.json",
-      "build_id": "ce277259d4c303307fda5c5d220c61d8462e3cf12428ee72ed7b645a2ea0c538",
-      "state": "deployed 2026-12-20 JST via r7; IDs 1-3 CRC and re-identification verified, 24 V disconnected",
+      "release_id": "drive-v3-dev1-20261220",
+      "manifest": "drive-v3-dev1-20261220/manifest.json",
+      "build_id": "d4e75879323f6aaff181cb44ef848a7685a6b567bdc6a2bb1c9a9925583cd571",
+      "state": "deployed 2026-12-20 JST, motor power isolated, reidentified, no motion",
       "units": [
         1,
         2,
@@ -13,16 +13,16 @@
       ]
     },
     "central": {
-      "release_id": "central-v3-can-relay-20261220-r11",
-      "manifest": "central-v3-can-relay-20261220-r11/manifest.json",
-      "build_id": "5fd8f44cd849796db231116a00589a4642a42a677a46c98e580d61b319e59fc3",
-      "state": "deployed 2026-12-20 JST via USB DFU; boot 19, full readback matched, 24 V disconnected. Replaces r10 after the first MotorCheck hit the drive 2 s PREPARE limit (C620 replied after about 1.75 s); no wheel motion."
+      "release_id": "central-v3-dev1-20261220",
+      "manifest": "central-v3-dev1-20261220/manifest.json",
+      "build_id": "7cfc891220b7c20b973d75ab3e77b3eea99943ab624ce3f1612c003fe98dcb96",
+      "state": "deployed 2026-12-20 JST, motor power isolated, reidentified, no motion"
     },
     "odometry": {
-      "release_id": "odom-v3-can-100hz-20261219-r3",
-      "manifest": "odom-v3-can-100hz-20261219-r3/manifest.json",
-      "build_id": "2106c41afb7a9aa305ca929b55485606fd99455d2cb361a5e20ce1a557159894",
-      "state": "unchanged config8 r3, boot 133. Cumulative TX drops 90. No motion."
+      "release_id": "odometry-v3-dev1-20261220",
+      "manifest": "odometry-v3-dev1-20261220/manifest.json",
+      "build_id": "7bb9b4a621ade512e7b1f25b39b6e138995836aa557b96d8d0be551cafe9faea",
+      "state": "deployed 2026-12-20 JST, motor power isolated, reidentified, no motion"
     },
     "led": {
       "release_id": "led-can-xmas-dev8-2",
@@ -31,6 +31,6 @@
       "state": "deployed 2026-12-19 over central V2 WAV1; power-off on/off and reconnect checked with central V3"
     }
   },
-  "updated_utc": "2026-12-19T16:44:48+00:00",
-  "scope": "Release index for this branch. For current field versions see the integration branch firmware/STATUS.md and individual deployment records. No automatic flash."
+  "updated_utc": "2026-12-19T17:29:48.627152+00:00",
+  "scope": "DEV1 deployment, 2026-12-20 JST. Motion not tested."
 }

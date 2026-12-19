@@ -8,7 +8,7 @@
   "release_id": "drive-v3-dev1-20261220",
   "firmware_version": "3.0.0-dev.1",
   "purpose": "commissioning",
-  "state": "offline verified",
+  "state": "deployed 2026-12-20 JST, motor power isolated, reidentified, no motion",
   "source_commit": "1871e2f4245b496377329e43484aff8dbe1a72f1",
   "created_utc": "2026-12-19T17:26:59.008425+00:00",
   "build_id": "d4e75879323f6aaff181cb44ef848a7685a6b567bdc6a2bb1c9a9925583cd571",
@@ -22,8 +22,31 @@
   },
   "validation": {
     "previous_tag": "ce277259",
-    "hardware_write": false,
+    "hardware_write": true,
     "motion_test": false,
-    "application_crc32": "4f71116c"
+    "application_crc32": "4f71116c",
+    "motor_power": false,
+    "reidentified": true,
+    "units": [
+      {
+        "unit": 1,
+        "boot_before": 201,
+        "boot": 202,
+        "data_retries": 7
+      },
+      {
+        "unit": 2,
+        "boot_before": 109,
+        "boot": 110,
+        "data_retries": 0
+      },
+      {
+        "unit": 3,
+        "boot_before": 122,
+        "boot": 123,
+        "data_retries": 12
+      }
+    ],
+    "crc_verified": true
   }
 }

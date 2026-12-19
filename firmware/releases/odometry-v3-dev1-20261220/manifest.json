@@ -8,7 +8,7 @@
   "release_id": "odometry-v3-dev1-20261220",
   "firmware_version": "3.0.0-dev.1",
   "purpose": "commissioning",
-  "state": "offline verified",
+  "state": "deployed 2026-12-20 JST, motor power isolated, reidentified, no motion",
   "source_commit": "1871e2f4245b496377329e43484aff8dbe1a72f1",
   "created_utc": "2026-12-19T17:26:59.009312+00:00",
   "build_id": "7bb9b4a621ade512e7b1f25b39b6e138995836aa557b96d8d0be551cafe9faea",
@@ -22,8 +22,19 @@
   },
   "validation": {
     "previous_tag": "2106c41a",
-    "hardware_write": false,
+    "hardware_write": true,
     "motion_test": false,
-    "application_crc32": "5fd4277a"
+    "application_crc32": "5fd4277a",
+    "motor_power": false,
+    "reidentified": true,
+    "units": [
+      {
+        "unit": 4,
+        "boot_before": 133,
+        "boot": 134,
+        "data_retries": 0
+      }
+    ],
+    "crc_verified": true
   }
 }
