@@ -4,10 +4,8 @@ import json
 import math
 import secrets
 import time
-from contextlib import closing
 
 from tools.link import dsd_link as link
-from tools.linux.v3_preflight import find_dualsense
 
 PROFILES = {"turn-power": link.MOTOR_CHECK, "turn-lift": link.LIFTED, "turn-ground": link.GROUND}
 WAIT, PREPARE, READY, ALIGN, SPIN, BRAKE, DONE, ABORT = range(1, 9)
@@ -85,8 +83,10 @@ def buttons(pad):
 
 
 def readings(snap):
-    if not all(snap[k].get("fresh") for k in ("central", "drive", "odom", "diagnostics")):
-        raise RuntimeError("中央・駆動・測位の状態期限超過")
+    stale = [f"{k}={snap[k].get('age_ms')} ms" for k in ("central", "drive", "odom", "diagnostics")
+             if not snap[k].get("fresh")]
+    if stale:
+        raise RuntimeError("状態期限超過 " + ", ".join(stale))
     data = next((d["values"] for d in snap["diagnostics"]["status"] if d["name"] == "Central"), {})
     if (snap["diagnostics"]["age_ms"] >= 250 or int(data.get("peer_mask", 0)) != 15
             or any(int(data.get(k, -1)) != 0 for k in
@@ -115,13 +115,18 @@ def stop_and_verify(bridge, executor, monitor, log):
         bridge.send_mode(link.STOP)
     finally:
         bridge.ob_ready = False
-    previous = monitor.store.snapshot()["central"].get("central_time_us", 0)
+    # A stale snapshot has no clock. Never use zero as a substitute for the
+    # time of STOP: start the confirmation interval at the next fresh report.
+    previous = None
     end = time.monotonic() + 3
     while time.monotonic() < end:
         executor.spin_once(timeout_sec=.005)
         snap = monitor.store.snapshot()
         state, drive, diag = snap["central"], snap["drive"], snap["diagnostics"]
         if not (state["fresh"] and drive["fresh"] and diag["fresh"] and diag["age_ms"] < 150):
+            continue
+        if previous is None:
+            previous = state["central_time_us"]
             continue
         fields = next((d["values"] for d in diag["status"] if d["name"] == "Central"), {})
         if (state.get("central_time_us", 0) > previous + 150000
@@ -134,95 +139,98 @@ def stop_and_verify(bridge, executor, monitor, log):
     raise RuntimeError("試験後の中央OFF・全輪出力停止が未確認。現地で動力を遮断してください")
 
 
-def run_trial(args, bridge, monitor, executor, log, out):
+def trial_baseline(initial):
+    fields, peers = readings(initial)
+    if (fields.get("motor_en") != "0" or initial["central"]["op_state"] != 0 or
+            not all(w["unit_state"] == 36 for w in initial["wheels"])):
+        raise RuntimeError("試験開始条件が成立していません")
+    return peers
+
+
+def run_trial(args, bridge, monitor, executor, log, out, pad):
     """Called only after the full OFF preflight. Never auto-arm or repeat."""
     kind = PROFILES[args.mode]
     mask = sum(1 << i for i, ch in enumerate(args.wheel_signs or "") if ch == "-")
-    initial = monitor.store.snapshot()
-    fields, peers = readings(initial)
+    peers = trial_baseline(monitor.store.snapshot())
     boot, epoch = bridge.boot, bridge.epoch
-    if (not args.rotation_authorized or bridge.ob_mode != "rotation" or not bridge.valid or
-            fields.get("motor_en") != "0" or initial["central"]["op_state"] != 0 or
-            not all(w["unit_state"] == 36 for w in initial["wheels"])):
+    if not args.rotation_authorized or bridge.ob_mode != "rotation" or not bridge.valid:
         raise RuntimeError("試験開始条件が成立していません")
     nonce = secrets.randbelow(0xFFFFFFFF) + 1
     request = link.LAYOUT[link.ROTATION_SETUP].pack(boot, epoch, *peers, nonce, kind, mask)
     operator = Operator(kind)
-    pad = find_dualsense()
     if pad is None:
         raise RuntimeError("DualSense未接続")
-    with closing(pad):
-        start = next_poll = time.monotonic()
-        previous = 0
-        stage = 0
-        stopped = None
-        bridge.ob_ready = True
-        try:
-            bridge.send(link.ROTATION_SETUP, request)
-            while time.monotonic() - start < 76:
-                executor.spin_once(timeout_sec=.002)
-                now = time.monotonic()
-                if now < next_poll:
-                    continue
-                if now - next_poll >= .050:
-                    raise RuntimeError("操作処理の周期超過")
-                next_poll = now + .020
-                snap = monitor.store.snapshot()
-                diag, current = readings(snap)
-                state = snap["central"]
-                if (bridge.boot != boot or not bridge.valid or bridge.decoder.drops or current != peers
-                        or state["op_state"] == 5 or bridge.epoch not in (epoch, epoch + 1)):
-                    raise RuntimeError("試験中に個体・通信・状態が変化")
-                status = bridge.rotation_status
-                if not status:
-                    if now - start >= 1:
-                        raise RuntimeError("中央の試験受付なし")
-                    continue
-                stamp, token, mode, phase, signs, error, *targets = status
-                age = bridge.sync.central_us(time.monotonic_ns()) - stamp
-                if ((token, mode, signs) != (nonce, kind, mask) or not 0 <= age < 100000
-                        or stamp < previous or not 1 <= phase <= ABORT):
-                    raise RuntimeError("試験状態が古いか別セッションです")
-                previous = stamp
-                print(json.dumps(dict(snap, rotation=status), allow_nan=False, separators=(",", ":")),
-                      file=log)
-                if phase != stage:
-                    stage = phase
-                    print(PHASES[phase], flush=True)
-                    if phase == WAIT:
-                        print("全操作を離して中立からOptionsを1回。○で中止。", flush=True)
-                    if phase == READY and kind != link.MOTOR_CHECK:
-                        print("中立でR1を保持し、右スティックを左に倒したまま。解放で中止。", flush=True)
-                if error or phase == ABORT:
-                    raise RuntimeError(f"中央が試験を中止しました code={error}")
-                if phase == DONE:
-                    if (state["op_state"] == 0 and diag.get("motor_en") == "0" and
-                            bridge.epoch == epoch + 1 and operator.armed and
-                            all(w["unit_state"] == 36 for w in snap["wheels"])):
-                        result = dict(
-                            boot=boot, peers=peers, epoch=bridge.epoch, kind=kind,
-                            reverse_mask=mask, targets=targets, motor_en=0,
-                        )
-                        break
-                    stopped = stopped or now
-                    if now - stopped >= 3:
-                        raise RuntimeError("停止後の動力・モーター返信を要確認")
-                    continue
-                demand, action = operator.step(phase, **buttons(pad))
-                if demand:
-                    flags, omega = demand
-                    bridge.sample += 1
-                    elapsed_ms = int((time.monotonic() - now) * 1000)
-                    if elapsed_ms >= 40:
-                        raise RuntimeError("操作入力期限超過")
-                    bridge.send(link.TELEOP_INPUT, link.LAYOUT[link.TELEOP_INPUT].pack(
-                        bridge.sample, elapsed_ms, flags, 0.0, 0.0, omega))
-                if action:
-                    bridge.send_mode(action)
-            else:
-                raise TimeoutError("試験時間超過")
-        finally:
-            stop_and_verify(bridge, executor, monitor, log)
-        (out / "result.json").write_text(json.dumps(result, indent=2) + "\n")
-        print("試験終了。中央OFF・駆動3台出力なし。", flush=True)
-        return 0
+    start = next_poll = time.monotonic()
+    previous = 0
+    stage = 0
+    stopped = None
+    bridge.ob_ready = True
+    try:
+        bridge.send(link.ROTATION_SETUP, request)
+        while time.monotonic() - start < 76:
+            executor.spin_once(timeout_sec=.002)
+            now = time.monotonic()
+            if now < next_poll:
+                continue
+            if now - next_poll >= .050:
+                raise RuntimeError("操作処理の周期超過")
+            next_poll = now + .020
+            snap = monitor.store.snapshot()
+            diag, current = readings(snap)
+            state = snap["central"]
+            if (bridge.boot != boot or not bridge.valid or bridge.decoder.drops or current != peers
+                    or state["op_state"] == 5 or bridge.epoch not in (epoch, epoch + 1)):
+                raise RuntimeError("試験中に個体・通信・状態が変化")
+            status = bridge.rotation_status
+            if not status:
+                if now - start >= 1:
+                    raise RuntimeError("中央の試験受付なし")
+                continue
+            stamp, token, mode, phase, signs, error, *targets = status
+            age = bridge.sync.central_us(time.monotonic_ns()) - stamp
+            if ((token, mode, signs) != (nonce, kind, mask) or not 0 <= age < 100000
+                    or stamp < previous or not 1 <= phase <= ABORT):
+                raise RuntimeError("試験状態が古いか別セッションです")
+            previous = stamp
+            print(json.dumps(dict(snap, rotation=status), allow_nan=False, separators=(",", ":")),
+                  file=log)
+            if phase != stage:
+                stage = phase
+                print(PHASES[phase], flush=True)
+                if phase == WAIT:
+                    print("全操作を離して中立からOptionsを1回。○で中止。", flush=True)
+                if phase == READY and kind != link.MOTOR_CHECK:
+                    print("中立でR1を保持し、右スティックを左に倒したまま。解放で中止。", flush=True)
+            if error or phase == ABORT:
+                raise RuntimeError(f"中央が試験を中止しました code={error}")
+            if phase == DONE:
+                if (state["op_state"] == 0 and diag.get("motor_en") == "0" and
+                        bridge.epoch == epoch + 1 and operator.armed and
+                        all(w["unit_state"] == 36 for w in snap["wheels"])):
+                    result = dict(
+                        boot=boot, peers=peers, epoch=bridge.epoch, kind=kind,
+                        reverse_mask=mask, targets=targets, motor_en=0,
+                    )
+                    break
+                stopped = stopped or now
+                if now - stopped >= 3:
+                    raise RuntimeError("停止後の動力・モーター返信を要確認")
+                continue
+            demand, action = operator.step(phase, **buttons(pad))
+            if demand:
+                flags, omega = demand
+                bridge.sample += 1
+                elapsed_ms = int((time.monotonic() - now) * 1000)
+                if elapsed_ms >= 40:
+                    raise RuntimeError("操作入力期限超過")
+                bridge.send(link.TELEOP_INPUT, link.LAYOUT[link.TELEOP_INPUT].pack(
+                    bridge.sample, elapsed_ms, flags, 0.0, 0.0, omega))
+            if action:
+                bridge.send_mode(action)
+        else:
+            raise TimeoutError("試験時間超過")
+    finally:
+        stop_and_verify(bridge, executor, monitor, log)
+    (out / "result.json").write_text(json.dumps(result, indent=2) + "\n")
+    print("試験終了。中央OFF・駆動3台出力なし。", flush=True)
+    return 0

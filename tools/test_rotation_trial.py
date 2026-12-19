@@ -14,10 +14,45 @@ from unittest.mock import Mock, patch
 from tools import ob_demo
 from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.link import dsd_link as link
-from tools.rotation_trial import Operator, WAIT, PREPARE, READY, ALIGN, SPIN, BRAKE, readings, run_trial
+from tools.rotation_trial import Operator, WAIT, PREPARE, READY, ALIGN, SPIN, BRAKE, readings, run_trial, stop_and_verify
 
 
 class RotationTest(unittest.TestCase):
+    def test_retained_pad_is_never_reopened_during_handoff(self):
+        keys = SimpleNamespace(EV_KEY=1, BTN_NORTH=2, ABS_X=3, ABS_Y=4,
+                               ABS_RX=5, ABS_RY=6, ABS_HAT0X=7, ABS_HAT0Y=8)
+        pad = Mock()
+        pad.active_keys.return_value = []
+        pad.capabilities.return_value = {1: [2]}
+        pad.absinfo.return_value = SimpleNamespace(value=128, min=0, max=255)
+        with patch.dict("sys.modules", evdev=SimpleNamespace(ecodes=keys)), \
+                patch.object(ob_demo, "find_dualsense", return_value=pad) as probe, \
+                contextlib.ExitStack() as stack:
+            retained = ob_demo.rotation_controller(stack)
+            ob_demo.controller_ready(retained)
+            probe.assert_called_once()
+            pad.close.assert_not_called()
+            pad.active_keys.return_value = [2]
+            with self.assertRaises(RuntimeError):
+                ob_demo.controller_ready(retained)
+        pad.close.assert_called_once()
+
+    def test_stop_needs_new_off_interval_after_stale_snapshot(self):
+        bridge, executor = Mock(boot=15), Mock()
+        store = Mock()
+        def snap(us):
+            return dict(central=dict(fresh=True, central_time_us=us, op_state=0, boot_id=15),
+                        drive=dict(fresh=True, central_time_us=us), wheels=[dict(unit_state=36)]*3,
+                        diagnostics=dict(fresh=True, age_ms=2, status=[dict(name="Central", values=dict(motor_en="0"))]))
+        missing = snap(0)
+        missing["central"] = {"fresh": False}
+        store.snapshot.side_effect = [missing, snap(10000000), snap(10149999), snap(10160000)]
+        bridge.rotation_status = None
+        stop_and_verify(bridge, executor, SimpleNamespace(store=store), io.StringIO())
+        self.assertEqual(store.snapshot.call_count, 4)
+        bridge.send_mode.assert_called_once_with(link.STOP)
+        self.assertFalse(bridge.ob_ready)
+
     def armed(self, kind=link.LIFTED):
         operator = Operator(kind)
         self.assertEqual(operator.step(WAIT), ((link.CONNECTED | link.NEUTRAL, 0), None))
@@ -63,6 +98,7 @@ class RotationTest(unittest.TestCase):
 
     def test_cli_rejects_unapproved_or_ambiguous_stages(self):
         for args in (["turn-ground"], ["turn-lift"], ["turn-power"],
+                     ["turn-power", "--rotation-authorized", "--verify-turn-handoff"],
                      ["manual", "--rotation-authorized"],
                      ["turn-ground", "--rotation-authorized"],
                      ["turn-ground", "--rotation-authorized", "--wheel-signs=+xx"],
@@ -200,9 +236,8 @@ class WireTest(unittest.TestCase):
             args = SimpleNamespace(mode=mode, rotation_authorized=True,
                                    wheel_signs="-+-" if mode == "turn-ground" else None)
             with patch("tools.rotation_trial.time", self.clock), patch("tools.rotation_trial.buttons", buttons), \
-                    patch("tools.rotation_trial.find_dualsense", return_value=Mock()), \
                     tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(run_trial(args, self, self, self, io.StringIO(), Path(folder)), 0)
+                self.assertEqual(run_trial(args, self, self, self, io.StringIO(), Path(folder), Mock()), 0)
                 self.assertTrue((Path(folder)/"result.json").exists())
                 self.assertEqual(self.state, 0)
                 self.assertEqual(self.fields["motor_en"], "0")

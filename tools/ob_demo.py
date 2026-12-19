@@ -6,7 +6,7 @@ import secrets
 import sys
 import tempfile
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 from pathlib import Path
 
 from tools.dsd.report import evaluate, render
@@ -15,7 +15,7 @@ from tools.firmware_v3.images import CENTRAL, CENTRAL_R7, DRIVE, ODOM, read_imag
 from tools.link import dsd_link as link
 from tools.linux.v3_preflight import find_dualsense
 from tools.upper_dm.transport import paths
-from tools.rotation_trial import PROFILES, run_trial
+from tools.rotation_trial import PROFILES, buttons, run_trial, trial_baseline
 
 PHASES = {
     "z_min": "Z下限",
@@ -60,10 +60,10 @@ def summary(snapshot):
     return f"足回り {STATES.get(op, '応答待ち')}　上半身 {phase}　{upper.get('error', '')}".rstrip()
 
 
-def controller_ready():
+def controller_ready(device=None):
     from evdev import ecodes as e
 
-    dev = find_dualsense()
+    dev = find_dualsense() if device is None else device
     if dev is None:
         raise RuntimeError("DualSenseが見つかりません")
     try:
@@ -77,7 +77,19 @@ def controller_ready():
             if a is None or a.max <= a.min or abs(1 - 2 * (a.value - a.min) / (a.max - a.min)) > 0.1:
                 raise RuntimeError("スティックと十字キーを中立に戻してください")
     finally:
-        dev.close()
+        if device is None:
+            dev.close()
+
+
+def rotation_controller(stack):
+    # Device enumeration can block the single-thread executor for >100 ms.
+    # Keep one handle until STOP verification. Never bind to a replacement.
+    pad = find_dualsense()
+    if pad is None:
+        raise RuntimeError("DualSenseが見つかりません")
+    stack.enter_context(closing(pad))
+    controller_ready(pad)
+    return pad
 
 
 def inspect(snapshot, central_tag, expected):
@@ -127,6 +139,7 @@ def operate(args):
 
     manual = args.mode == "manual"
     rotation = args.mode in PROFILES
+    verify_handoff = args.mode == "check" and args.verify_turn_handoff
     if rotation and CENTRAL != CENTRAL_R7:
         raise RuntimeError("旋回試験版は実機の照合対象になっていません")
     sdk, record = paths(args.robot_root)
@@ -148,9 +161,11 @@ def operate(args):
             "parameter_overrides": [Parameter(k, value=v) for k, v in params.items()],
         }
 
-    controller_ready()
-    rclpy.init(args=[])
     with ExitStack() as stack:
+        pad = rotation_controller(stack) if rotation or verify_handoff else None
+        if pad is None:
+            controller_ready()
+        rclpy.init(args=[])
         stack.callback(rclpy.try_shutdown)
         executor = SingleThreadedExecutor()
 
@@ -195,6 +210,8 @@ def operate(args):
                     print(line, flush=True)
                     last_msg = line
                 if not ready:
+                    if pad is not None and any(buttons(pad).values()):
+                        raise RuntimeError("点検中の操作を検出。開始要求は受理しません")
                     if bridge.valid and bridge.build_id != target:
                         raise RuntimeError("中央の版が一致しません")
                     if snapshot["central"].get("op_state", 0) != 0:
@@ -209,12 +226,22 @@ def operate(args):
                     print(render(report, "preflight"), flush=True)
                     if failed:
                         return 1
-                    if rotation:
+                    if rotation or verify_handoff:
                         # The J301 adapter has only been opened in observe mode.
                         # No upper callback or general teleop runs during the trial.
                         executor.remove_node(upper)
-                        controller_ready()
-                        return run_trial(args, bridge, monitor, executor, log, out)
+                        handoff_start = time.monotonic()
+                        controller_ready(pad)
+                        if verify_handoff:
+                            snap = monitor.store.snapshot()
+                            trial_baseline(snap)
+                            ages = {k: snap[k]["age_ms"] for k in ("central", "drive", "odom", "diagnostics")}
+                            check = dict(elapsed_ms=round(1000 * (time.monotonic() - handoff_start), 3),
+                                         ages_ms=ages, mode=bridge.ob_mode)
+                            (out / "handoff.json").write_text(json.dumps(check, indent=2) + "\n")
+                            print("切替確認完了。試験選択・給電要求なし。", check, flush=True)
+                            return 0
+                        return run_trial(args, bridge, monitor, executor, log, out, pad)
                     if not manual:
                         print("点検完了。動力・軸の操作なし。")
                         return 0
@@ -250,6 +277,8 @@ def main(argv=None):
     parser.add_argument("mode", choices=["check", "manual", *PROFILES], nargs="?", default="check")
     parser.add_argument("--rotation-authorized", action="store_true",
                         help="separate approval for this one supervised trial, upper power isolated")
+    parser.add_argument("--verify-turn-handoff", action="store_true",
+                        help="check only: verify the retained input and post-inspection freshness without selecting a trial")
     parser.add_argument("--wheel-signs", help="floor only: three observed local command signs, e.g. +-+")
     parser.add_argument(
         "--robot-root", type=Path, default=Path.home() / "Desktop/Differential-Swerve-Drive"
@@ -257,6 +286,8 @@ def main(argv=None):
     parser.add_argument("--api-port", type=int, default=18780)
     parser.add_argument("--seconds", type=float, default=8.0)
     args = parser.parse_args(argv)
+    if args.verify_turn_handoff and args.mode != "check":
+        parser.error("--verify-turn-handoff requires check")
     if (args.mode in PROFILES) != args.rotation_authorized:
         parser.error("rotation stages require --rotation-authorized, only for the approved stage")
     if args.mode == "turn-ground":
