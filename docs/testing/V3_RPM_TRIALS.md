@@ -52,3 +52,18 @@ uv run --no-project --with scipy --with mcap python -m tools.fullrate.speed_spec
 [解析器](../../tools/fullrate/speed_spectrum.py)は中央の許可・COMMIT連番と各局のブロック先頭を照合。往復とも一定の舵角・指定輪速・加速度ゼロを要する。1秒Hann窓、50%重複、1 Hz刻み。短すぎる場合や指令が分断された場合は不足として扱う。完走・出力OFF・エラーは結果に併記し、解析成功と走行合否を区別する。
 
 各局・方向別に6 Hz以上の実測ピークと実ローター速度からの14・28次予測を照合。新着点だけの角度同期振幅1〜40次も確認する。前回と同じ冒頭追加1秒除外の最大次数は残り1000点未満なら未算出。15 rpmの28次と30 rpmの14次、30 rpmの28次と60 rpmの14次が重なるため、単一ピークの一致だけで結論を出さない。今回の実データでの再生確認は30 rpmの中止走に限定。
+
+## 12/20 06:39 無励磁点検と解析準備
+
+現地で24 V隔離・指令元停止を確認後、mini PCで ob-check-9m4lhsq9。常駐監視なしのため最初の既定API取得は終了1。点検専用の監視API 18780を使用し、10秒点検・中央版指定のAPI照合とも終了0。10秒集計は15 PASS・0 FAIL・5 SKIP。中央版は別照合でDEV9 91fa9b2e boot 34、駆動3台DEV6 d7b726bd boot 212/116/129、測位DEV2 9e08a46f boot 135。中央idle・motor_en=0、駆動CAN3損失と測位送信破棄・CAN1受信損失は観測窓で増分0。CAN1占有率、POWER_DIAG未取得による破棄、独立IMU valid、USBポート指定検査は未確認。終了時に前回と同じlibusbキャンセルまたはエラーの表示あり。原因未特定。終了後に中央USBの占有なし。
+
+4速度の配備ハッシュ、各上限とPlanの読込先、1 kHz復号用依存を確認。mini PCの rpm-stop-9d88d0a/postflight に解析コードを配置。7テストと旧30 rpm中止走の再生で6区間のピークが一致。下記は収録後の解析専用で、基準ディレクトリから別シェルで使用する。
+
+```bash
+d="$PWD/../fullrate-91fa9b2e"
+export PYTHONPATH="$PWD/rpm-stop-9d88d0a/postflight:$d/deps:$d:$PWD:$HOME/Desktop/dsd-sync-20261216"
+python3 -m tools.fullrate.decode "$TRIAL"
+python3 -m tools.fullrate.speed_spectrum "$TRIAL" --rpm "$RPM" > "$TRIAL/speed-spectrum.json"
+```
+
+前回のID2停止中、駆動時刻267290 msから20 msのM2平均指令−885 raw、返信−895 raw、回転−2 rpm。その60 ms後から20 msでは順に−89、−158、−160。M1は両窓で平均0 rpm。動き始めの前に保持電流があり、回転後は指令が弱まった。機械抵抗と制御の寄与は未分離。今回の無励磁確認は負荷時の再発確認を兼ねない。現地でID2の拘束・遊び、往復経路と停止余裕、周囲、上半身の隔離・支持、停止手段を確認し、試験の可否を判断する。今回は給電・走行なし。

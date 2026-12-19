@@ -14,6 +14,10 @@
 
 ---
 
+## 2026-12-20　4速度の無励磁点検と解析準備
+
+[点検記録](docs/testing/V3_RPM_TRIALS.md)。24 V隔離、ob-check-9m4lhsq9で10秒監視、15 PASS・0 FAIL・5 SKIPのうち中央版は別照合済み。終了時USB表示あり。4速度の読込みとmini PC上の解析7テスト・30 rpm再生を確認。ID2の静止保持時の回転は原因未確定。実走なし。
+
 ## 2026-12-20　mini PC往復試験の停止記録と4速度を更新
 
 [配備記録](docs/testing/V3_RPM_TRIALS.md)。9d88d0aを親版のあるclaude/dev1-20261220に47a3175として取り込み。mini PCは停止計画のみ更新済みでROSにleg_stopsが欠けていた。Jazzyビルド、既存1 kHz版とtrace-installの更新、4速度の配置を実施。計画11件とROS各13件、4速度で停止記録まで模擬確認。実走・ファーム変更なし。前回のID2静止異常は原因未確定。
