@@ -10,6 +10,9 @@ arm="$bin/arm-none-eabi"
 out=../build/canonical-arm
 case "${1:-}" in
     --can-apps) out=../build/canonical-can ;;
+    --can-relay)
+        [[ ${DSD_USE_TINYUSB:-0} == 1 ]] || { echo "use build_central_usb.sh <deps> --can-relay" >&2; exit 2; }
+        out=../build/canonical-relay ;;
     "") ;;
     *) echo "usage: $0 [--can-apps]" >&2; exit 2 ;;
 esac
@@ -47,7 +50,7 @@ build() {
     local link=("$arm-gcc" "${cpu[@]}" -T"../linker/$linker.ld" -nostdlib
         -Wl,--gc-sections,--fatal-warnings,-z,noexecstack -Wl,-Map="$out/$name.map"
         "${objects[@]}" "${libs[@]}" -Wl,--start-group -lm -lc -lgcc -Wl,--end-group -o "$out/$name.elf")
-    if [[ $linker == *_V3_CAN ]]; then
+    if [[ $linker == *_V3_CAN || ($name == central_v3_g474 && $out == ../build/canonical-relay) ]]; then
         # Hash with only the tag word zeroed. The second link fills the tag in both ELF and BIN.
         "${link[@]}" -Wl,--defsym=__v3_tag=0
         "$arm-objcopy" -O binary "$out/$name.elf" "$out/$name.bin"
@@ -77,6 +80,7 @@ if [[ ${1:-} == --can-apps ]]; then
         "${f405[@]}" "$compact" ../src/platform/odom_f405.c ../src/{odometry,odom_gyro,odom_quality}.c
     exit 0
 fi
+if [[ ${1:-} != --can-relay ]]; then
 build drive_v3_g474 STM32G474RE_JIG drive_v3_{app,main}.c "${g474[@]}" \
     ../src/platform/{amt22,calibration_flash}.c ../src/config/{steer_calibration,unit_control_defaults}.c \
     ../src/control/{unit_controller,can_fault_policy}.c
@@ -84,7 +88,12 @@ build odom_v3_f405 STM32F405RG_BLINK odom_v3_{app,main}.c "${f405[@]}" "$compact
     ../src/platform/odom_f405.c ../src/{odometry,odom_gyro,odom_quality}.c
 build upper_v3_f405 STM32F405RG_BLINK upper_v3_{app,main}.c "${f405[@]}" "$compact" \
     ../upper_body/{axis_servo,upper_canonical_core}.c
+fi
 usb=()
+if [[ ${1:-} == --can-relay ]]; then
+    flags+=(-DDSD_CAN_RELAY)
+    usb+=(central_v3_service.cpp ../src/protocol/upd1.c)
+fi
 if [[ ${DSD_USE_TINYUSB:-0} == 1 ]]; then
     flags+=(-DDSD_USE_TINYUSB=1 -isystem "${TINYUSB_INCLUDE:?}" -I"${TINYUSB_CONFIG_DIR:?}")
     usb+=(central_v3_usb.c "${TINYUSB_LIB:?}")

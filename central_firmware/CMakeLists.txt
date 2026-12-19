@@ -121,6 +121,15 @@ target_link_libraries(central_led_test PRIVATE led_dev8 differential_swerve_cent
 target_compile_features(central_led_test PRIVATE cxx_std_17)
 target_compile_options(central_led_test PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
 add_test(NAME central_led_test COMMAND central_led_test)
+# Same opt-in central V3 build as the maintenance image, with in-memory USB and CAN.
+add_executable(central_service_test tests/central_service_test.cpp ${canonical}/central_v3_app.cpp
+    ${canonical}/central_v3_service.cpp ../firmware/src/protocol/upd1.c ../firmware/src/protocol/sensor_codec.c)
+target_include_directories(central_service_test PRIVATE ${canonical})
+target_link_libraries(central_service_test PRIVATE differential_swerve_central_core)
+target_compile_features(central_service_test PRIVATE cxx_std_17)
+target_compile_definitions(central_service_test PRIVATE DSD_CAN_RELAY)
+target_compile_options(central_service_test PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
+add_test(NAME central_service_test COMMAND central_service_test)
 target_link_libraries(drive_v3_app_test PRIVATE canonical_drive)
 target_sources(odom_v3_app_test PRIVATE ../firmware/src/odometry.c
     ../firmware/src/odom_gyro.c ../firmware/src/odom_quality.c)

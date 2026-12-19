@@ -540,6 +540,7 @@ add_custom_target(canonical_arm
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     SOURCES canonical/build_all_arm.sh
         canonical/central_v3_app.cpp canonical/central_v3_main.cpp canonical/central_v3_usb.c canonical/central_v3_app_test.cpp
+        canonical/central_v3_service.cpp
         canonical/drive_v3_app.c canonical/drive_v3_main.c canonical/drive_v3_app_test.c
         canonical/odom_v3_app.c canonical/odom_v3_main.c canonical/odom_v3_app_test.c
         canonical/upper_v3_app.c canonical/upper_v3_main.c canonical/upper_v3_app_test.c)

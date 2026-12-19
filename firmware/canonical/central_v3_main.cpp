@@ -68,6 +68,13 @@ static bool clock_hse16()
 
 static bool estop_ok() { return (GPIOC->IDR&5)==4; } // PC0 EST_OK_N, PC2 USB fault_N
 static void coil(bool on) { GPIOC->BSRR=on && estop_ok() ? 2 : 2u<<16; }
+#ifdef DSD_CAN_RELAY
+extern "C" const uint8_t __v3_tag;
+static bool maintenance_ok()
+{
+    return estop_ok() && clock_ok() && !((GPIOC->IDR | GPIOC->ODR)&2u);
+}
+#endif
 
 static bool can1(uint16_t id, const uint8_t *data)
 {
@@ -112,7 +119,11 @@ int main()
     if (!boot || !fdcan_init(FDCAN_DRIVE_FD,FDCAN_MODE_NORMAL) ||
         !fdcan_init(FDCAN_SENSOR_CLASSIC,FDCAN_MODE_NORMAL)) for (;;) {}
     dsd_usb_init();
-    static dsd::central::CentralApp app(boot,{usb_read,usb_write,can1,can3,estop_ok,coil,clock_ok});
+    static dsd::central::CentralApp app(boot,{usb_read,usb_write,can1,can3,estop_ok,coil,clock_ok
+#ifdef DSD_CAN_RELAY
+        ,maintenance_ok,uintptr_t(&__v3_tag)
+#endif
+    });
     uint64_t us=0, next=0;
     uint32_t previous=clock_micros();
     for (;;) {

@@ -13,6 +13,9 @@ void CentralApp::hello(uint16_t n)
 {
     Hello h{};
     h.role=1;
+#ifdef DSD_CAN_RELAY
+    h.build_id=io.build_tag;
+#endif
     h.central_boot_id=boot;
     h.control_epoch=op.epoch;
     emit(HELLO,n,h);
@@ -20,11 +23,25 @@ void CentralApp::hello(uint16_t n)
 
 void CentralApp::read_host(uint64_t us)
 {
+#ifdef DSD_CAN_RELAY
+    service_poll(us);
+#endif
     uint8_t bytes[2*MaxFrame];
     size_t count=io.usb_read(bytes,sizeof bytes);
     Packet p;
     for (size_t i=0;i<count;i++) {
         if (!decoder.push(bytes[i],p) || p.header.flags) continue;
+#ifdef DSD_CAN_RELAY
+        if (p.header.type==CAN_MAINT) {
+            service_host(us,p);
+            continue;
+        }
+        // Never turn an in-flight maintenance session into a controller session.
+        if (service.unit) {
+            service_end();
+            continue;
+        }
+#endif
         if (p.header.type==HELLO) {
             Hello h;
             ++token;
@@ -32,6 +49,9 @@ void CentralApp::read_host(uint64_t us)
                       core.bind_source(token,token);
             if (connected) hello(p.header.seq);
         } else if (connected) {
+#ifdef DSD_CAN_RELAY
+            if (p.header.type!=TIME_SYNC && p.header.type!=LED_THEME) motion_seen=true;
+#endif
             Frame reply;
             if (core.ingest(p,us,us,reply) && reply.size) io.usb_write(reply.bytes,reply.size);
         }
@@ -40,6 +60,9 @@ void CentralApp::read_host(uint64_t us)
 
 void CentralApp::can3_rx(uint64_t us, uint16_t id, const void *data, uint8_t len)
 {
+#ifdef DSD_CAN_RELAY
+    if (service.unit) { service_rx(us,true,id,data,len); return; }
+#endif
     if (id>V2_STATE && id<=V2_STATE+3 && len==sizeof(drive_v2_state_t)) {
         auto &n=nodes[id-V2_STATE-1];
         drive_v2_state_t s;
@@ -74,6 +97,9 @@ void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len
         led.link.receive(uint32_t(us/1000),id,d);
         return;
     }
+#ifdef DSD_CAN_RELAY
+    if (service.unit) { service_rx(us,false,id,d,len); return; }
+#endif
     can1_payload_t p;
     if (!can1_decode(id,d,len,&p)) return;
     switch (id) {
@@ -287,6 +313,9 @@ const RtOutput &CentralApp::tick(uint64_t us)
     }
     const uint32_t ms=uint32_t(us/1000);
     led.update(rt,in.safety.estop_ok,connected && core.led_theme(us));
+#ifdef DSD_CAN_RELAY
+    led.link.updating=service.writing;
+#endif
     LedSafetyLink::Frame f;
     if (led.link.next(ms,f) && io.can1(f.id,f.data)) led.link.sent(ms,f);
     estop=false;

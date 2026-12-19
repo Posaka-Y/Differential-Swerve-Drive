@@ -2,6 +2,9 @@
 #include "control/central_rt_core.h"
 #include "control/central_led.h"
 #include "protocol/drive_v2.h"
+#ifdef DSD_CAN_RELAY
+#include "protocol/upd1.h"
+#endif
 
 namespace dsd::central {
 struct CentralIO {
@@ -12,6 +15,10 @@ struct CentralIO {
     bool (*estop_ok)();
     void (*coil)(bool);
     bool (*clock_ok)() = nullptr; // false after the crystal failed (CSS)
+#ifdef DSD_CAN_RELAY
+    bool (*maintenance_ok)() = nullptr; // both coil ODR and pin low, stop loop and clock OK
+    uint32_t build_tag = 0;
+#endif
 };
 
 class CentralApp {
@@ -48,6 +55,22 @@ private:
     void inputs(uint64_t);
     bool upper(const can1_upper_goal_t &);
     CentralLed led;
+#ifdef DSD_CAN_RELAY
+    struct Service {
+        uint64_t last=0, pending_since=0;
+        uint32_t key=0, request=0;
+        uint8_t unit=0, part=0, tx[35]{};
+        upd1_rx_t rx{};
+        bool writing=false;
+    } service;
+    bool motion_seen=false;
+    void service_end();
+    bool service_allowed() const;
+    void service_poll(uint64_t us);
+    void service_host(uint64_t us,const host::Packet &);
+    void service_rx(uint64_t us,bool drive_bus,uint16_t id,const void *data,uint8_t len);
+    void service_event(uint64_t us,uint16_t id,const void *data,uint8_t len);
+#endif
     can1_upper_goal_t sent_upper{};
     template<class T> void emit(host::Type type, uint16_t n, const T &v) {
         host::Frame f;

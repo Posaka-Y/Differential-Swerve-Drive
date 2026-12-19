@@ -8,7 +8,9 @@ constexpr size_t MaxPayload = 240, MaxFrame = 8 + MaxPayload + 2 + 2;
 enum Type : uint8_t {
     HELLO = 1, TIME_SYNC = 2, MODE_REQ = 0x10, TELEOP_INPUT, TRAJECTORY_CHUNK, UPPER_GOAL,
     LED_THEME = 0x14,
-    STATE_FAST = 0x80, DRIVE_STATE, IMU_ODOM_RAW, UPPER_STATE, POWER_DIAG, LED_DIAG
+    CAN_MAINT = 0x20,
+    STATE_FAST = 0x80, DRIVE_STATE, IMU_ODOM_RAW, UPPER_STATE, POWER_DIAG, LED_DIAG,
+    CAN_MAINT_RX = 0x90
 };
 enum Action : uint8_t { ARM = 1, RUN_TELEOP, RUN_TRAJ, STOP, CLEAR_FAULT };
 enum Button { Connected = 1, R1 = 2, L1 = 4, Options = 8, Circle = 16, Neutral = 32 };
@@ -37,6 +39,21 @@ struct TrajectoryChunk {
 };
 struct UpperGoal { float z_mm, r_mm, theta_deg; uint8_t gripper_cmd, homing_req; };
 struct LedTheme { uint32_t seq; uint8_t theme; };
+enum MaintenanceOp : uint8_t { MaintOpen=1, MaintKeep, MaintIdentify, MaintTransfer, MaintClose };
+struct MaintenanceRequest {
+    uint64_t central_boot;
+    uint32_t key, request, subscription;
+    uint8_t unit, op;
+    uint8_t packet[32];
+};
+struct MaintenanceEvent {
+    uint64_t time_us;
+    uint32_t key, request;
+    uint16_t id; // zero with zero length is a motor-off heartbeat
+    uint8_t unit, length;
+    uint8_t data[64];
+    size_t size() const { return offsetof(MaintenanceEvent,data)+length; }
+};
 struct LedDiag {
     uint64_t time_us;
     uint32_t build_tag;
@@ -71,6 +88,7 @@ struct PowerDiag {
 #pragma pack(pop)
 static_assert(sizeof(Header) == 8 && sizeof(TrajectoryChunk) <= MaxPayload, "packet size");
 static_assert(sizeof(LedTheme) == 5 && sizeof(LedDiag) == 22, "LED wire layout");
+static_assert(sizeof(MaintenanceRequest)==54 && sizeof(MaintenanceEvent)==84, "UPD1 USB layout");
 
 struct Packet {
     Header header;
