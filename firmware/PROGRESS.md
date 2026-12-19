@@ -1,5 +1,10 @@
 # Firmware progress
 
+## 2026-12-19 LED dev8.2　クリスマス表示の受信と更新試験
+
+- dev7 の再現後に作成した初版 `f09bb930` は描画試験を通ったが、bxCANの受信マスクが0x646を除外していた。実機へ書く前に撤回。アプリのフィルターを更新し、STATUS bit 4にテーマの受理を返す。 [仕様](../docs/communication/LED_STATUS_V1.md)
+- 修正ソース `69c0d42`、[配布版](releases/led-can-xmas-dev8-2/manifest.json) `a61706eb`、8128/8192 B。GCC 13.2.1。常駐ローダーとCCM更新プログラムはdev7と同一。ホスト試験、配信ツールのload_release、ARM実行 `python3 firmware/scripts/test-wave-arm.py firmware/build/led-dev8 --board led --led-theme` 合格。リセット、受信対象、テーマ切替、STATUS、DMA、更新中の非常停止表示と中断経路を確認。この時点は実機未書込み。次は中央V2経由のアプリ配信とV3からの応答確認。
+
 ## 2026-12-11 RC駆動イメージの実行時PARAM（dev15、未ビルド・未書込み）
 
 - `drive_rc.c`に26項目の上書き表を追加した（ステア角度/レートPI、加減速FF、制動Kp倍率、高速域Kp倍率、ステア/輪の速度・加速度上限、駆動FF各種、低速/高速ブレンドのKp/Ki、積分制限ほか）。

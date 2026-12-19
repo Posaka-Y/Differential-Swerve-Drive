@@ -4,7 +4,7 @@
   "role": "led",
   "hardware_profile": "led-f303k8-v1-page4",
   "purpose": "bench",
-  "state": "built and host-tested; not written",
+  "state": "withdrawn before flashing: bxCAN filter excludes 0x646; use led-can-xmas-dev8-2",
   "build_id": "f09bb930321e774ef0a9e3f1b08b78ee003f588c1f3146429cffa6d81be57b10",
   "embedded_build_tag": "f09bb930",
   "toolchain": "arm-none-eabi-gcc 13.2.1",
@@ -31,7 +31,7 @@
       "sha256": "ace8bb51ed02b8f967a186ad7cc8bf8bb0c395a99130c1275d68c0270e64fb05"
     }
   },
-  "source_commit": "(claude/led-xmas, on c4996df)",
+  "source_commit": "ba7010e7a47b42056df033cac6cffc7f332b88b7",
   "changes": [
     "0x646 theme frame (session, seq, theme 0/1); drops to normal after 1 s without refresh or on link loss",
     "theme 1 replaces only display 0 (ready dot) and power-off breathing 15 (not UNHOMED) with red/green drifting stripes and white twinkles; LED_LIMIT 64 kept",
