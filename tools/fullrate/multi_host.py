@@ -212,6 +212,12 @@ def build(root, guard, out):
         launch = stage / "multi.launch.py"
         shutil.copy(root / "ros2_ws/src/dsd_ros2/launch/roundtrip.launch.py", launch)
         change(launch, "cross-cycle-", "multi-a-")
+        # 記録はmulti_run.shが用意するメモリ上の場所へ。未設定なら起動しない。
+        change(
+            launch,
+            'folder = root / ".local/firmware/tests" / run_id',
+            'folder = Path(os.environ["DSD_RECORD_DIR"]) / run_id',
+        )
         change(
             launch,
             '    execute = arg("execute") == "true"',
@@ -231,7 +237,7 @@ def build(root, guard, out):
             raise ValueError(f"試験用ソース不一致 {source}")""",
         )
         compile(launch.read_text(), str(launch), "exec")
-        for file in ("multi_check.py", "multi_ros_check.py"):
+        for file in ("multi_check.py", "multi_ros_check.py", "multi_run.sh"):
             shutil.copy(HERE / file, stage)
         ob = stage / "ob_check.py"
         shutil.copy(HERE.parent / "ob_demo.py", ob)

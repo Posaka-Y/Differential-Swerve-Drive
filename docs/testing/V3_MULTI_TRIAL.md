@@ -31,7 +31,7 @@
 |車体速度|並進0.03 m/s以上|
 |連続静止の完了期限|到着（始点は保持開始）から規定保持＋1.5＋5秒を超過|
 
-**12/20 変更（ユーザー決定）**　初版の「同じ保持で4回目の逸脱で中止」を廃止し、回数は記録だけにした。ほかの条件は同じ。r2 として別フォルダに配置し、初版 multi-a-88922300 は残す。
+**12/20 変更（ユーザー決定）**　初版の「同じ保持で4回目の逸脱で中止」を廃止し、回数は記録だけにした。ほかの条件は同じ。さらに記録の途絶対策として、走行中は /dev/shm に記録し、終了後に [multi_run.sh](../../tools/fullrate/multi_run.sh) がSSDへ移して照合する（走行中にmini PCの電源が落ちると、その走行の記録は失われる）。記録途絶で止まる判定は不変。現行は r3。初版と r2 のフォルダは残す。
 
 ## 配置と照合
 
@@ -40,7 +40,7 @@
 ```bash
 S="$HOME/Desktop/dsd-worktrees/dev1-20261220"
 B="$HOME/Desktop/Differential-Swerve-Drive/firmware/build/rpm-guard-dqomjoqx"
-d=multi-a-88922300-r2
+d=multi-a-88922300-r3
 python3 -B -m tools.fullrate.multi_host "$S" "$B" "tmp/$d"
 base=Desktop/Differential-Swerve-Drive/.local/firmware/tests/ros2-checkout-AvI8mJbJ
 ssh "${MINIPC:?}" "mkdir '$base/$d'" && scp -r "tmp/$d/." "$MINIPC:$base/$d/"
@@ -53,7 +53,7 @@ set -e
 root="$HOME/Desktop/Differential-Swerve-Drive"
 sync="$HOME/Desktop/dsd-sync-20261216"
 cd "$root/.local/firmware/tests/ros2-checkout-AvI8mJbJ"
-d="$PWD/multi-a-88922300-r2"
+d="$PWD/multi-a-88922300-r3"
 (cd "$d" && sha256sum -c --quiet SHA256SUMS)
 source /opt/ros/jazzy/setup.bash
 source trace-install/setup.bash
@@ -77,17 +77,13 @@ done
 2. 上記に続き、無励磁のままセンサーだけを再読込確認する。点検時は配信元の停止や名前の変更で配信数0があり得る。比較3トピックはこの収録で、制御4トピックは走行用ホストの開始待ちで確認する。USBの全区間収録は復号で確認。
 
 ```bash
-fuser /dev/dsd-central && echo '所有者を確認' || true
-export DSD_MULTI=hold
-export PYTHONPATH="$d/$DSD_MULTI:$pp"
-ros2 launch "$d/multi.launch.py" execute:=false
+bash "$d/multi_run.sh" hold false
 ```
 
-3. 0.8 m往復全域と停止余裕、○と本体非常停止に手が届くことを確認。上記の選択を変える場合は DSD_MULTI と PYTHONPATH を共に設定し直す。配備SHAと起動時の実読込先・共通ソースSHAを照合する。床上走行が別途承認された場合にのみ動力を接続し、次を実行。画面のプリセットと往復数を確認して中立でOptionsを1回押す。
+3. 0.8 m往復全域と停止余裕、○と本体非常停止に手が届くことを確認。種類は最初の引数で選ぶ。配備SHAと起動時の実読込先・共通ソースSHAを照合する。床上走行が別途承認された場合にのみ動力を接続し、次を実行。画面のプリセットと往復数を確認して中立でOptionsを1回押す。
 
 ```bash
-(cd "$d" && sha256sum -c --quiet SHA256SUMS)
-ros2 launch "$d/multi.launch.py" execute:=true
+bash "$d/multi_run.sh" hold true   # hold / repeat30 / speeds / all
 ```
 
 4. 終了・中止時は静止、result.jsonのoff、中央・駆動出力無効を確認し24 Vを隔離。OFF未確認時は直ちに物理遮断。中止時はログを保存し、原因を調べる。自動再開・途中からの続行なし。戻すには専用シェルを閉じる。既存のrepeat-guard-88922300、通常install、ファームは変更しない。
@@ -139,3 +135,7 @@ uv run --no-project --with scipy --with mcap python -m tools.fullrate.multi_revi
 - 1 kHz集計は7停止中4停止で再回転9件（ID1 7件、ID2 1件、ID3 1件）、最大20.5 rpm。3往復目以降はID1が毎停止で再回転。ホスト計数は11件で、連続した動きを分けて数えた分と始点の分を含む。1本の試験内の保持は独立でない。
 - ID1の大きい3件（3往復目折返し・帰着、4往復目折返し）は、操舵P 206～287、操舵I 128～235、操舵摩擦補償 約200、駆動I 223～291 raw が同じモーターM1に同符号で加わり、M1指令754～990 raw で約74～84°（ローター角）動いた。前後して舵角は目標60°から最大約0.47°ずれ、行き過ぎて反対側でも止まる。駆動Iは全停止でおおむね200～320 rawで、再回転しなかった停止と大差ない。
 - 解釈：ID1の再回転は、舵角のずれを直そうとする操舵側の補正が溜まり、静止摩擦を越えて動く繰返し（操舵のスティックスリップ）が主。ID1の操舵側の摩擦・かみ合いが他局より大きいかは未確認。候補Dは操舵Iの増加だけを止め、P・摩擦補償は残るため、単独で足りるかは不明。
+
+## 12/20 08:52　hold 2本目、発進前に中止
+
+試験 multi-a-20261220-085207-1f3d91e6。機体を始点へ置き直し、無励磁点検（FAIL 0、起動番号は1本目と同じ）とセンサー確認に合格。始点保持の約4秒で「recorder heartbeat lost」により中止、出力OFF確認。前進指令なし。記録プロセスの受信が約1.9秒途切れ、終了直後のOS集計（PSI）で直近60秒の全体I/O停止が約1秒分あった。走行中の0.15秒超の途切れは同日18本で初。SSD応答の停止で同期書込みが待たされたと推定（SSD側の原因は未特定）。r3 でメモリ記録に変更。
