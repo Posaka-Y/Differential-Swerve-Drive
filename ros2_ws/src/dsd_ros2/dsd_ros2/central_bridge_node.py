@@ -192,6 +192,13 @@ class CentralBridge(Node):
                 )
 
     def synchronize(self):
+        inspecting = (
+            not self.stepped and self.telemetry.transport == "serial"
+            and self.ob_mode != "off" and not self.ob_ready
+        )
+        if inspecting:
+            # Retire an already queued batch before starting the time exchange.
+            self.read_frames()
         tx = time.monotonic_ns()
         self.send(link.TIME_SYNC, link.SYNC_REQ.pack(tx))
         if self.stepped:
@@ -199,27 +206,39 @@ class CentralBridge(Node):
                 if self.read_frames():
                     return
             raise TimeoutError("SIL time barrier")
-        if self.telemetry.transport == "serial" and self.ob_mode != "off" and not self.ob_ready:
-            # During the OFF inspection the same executor polls J301 and HTTP.
-            # Read the exchange here, before another callback can occupy it.
-            # Never add this wait to the control loop. Late data still goes
-            # through read_frames and the unchanged pre-update residual check.
-            end = tx + 2_000_000
+        if inspecting:
+            # Keep the single reader. Buffer *publication*, not timestamps:
+            # state/drive reports may precede the response in a separate read.
+            # Never introduce this wait into an active control session.
+            end = tx + 5_000_000
+            batches = []
             while (remaining := end - time.monotonic_ns()) > 0:
                 if not select.select([self.reader], [], [], remaining * 1e-9)[0]:
                     break
-                if self.read_frames():
+                rx_ns, packets = self._read_batch()
+                batches.append((rx_ns, packets))
+                if any(p.type == link.TIME_SYNC for p in packets):
                     break
+            # Preserve wire order. Slow replies are still evaluated at their
+            # actual receive time, including any read by the next timer tick.
+            for batch in batches:
+                self._publish_batch(*batch)
 
-    def read_frames(self):
-        if not select.select([self.reader], [], [], 0)[0]:
-            return False
+    def _read_batch(self):
         data = os.read(self.reader.fileno(), 4096)
         rx_ns = time.monotonic_ns()
         if not data:
             raise EOFError("Central disconnected")
+        return rx_ns, self.decoder.feed(data)
+
+    def read_frames(self):
+        if not select.select([self.reader], [], [], 0)[0]:
+            return False
+        return self._publish_batch(*self._read_batch())
+
+    def _publish_batch(self, rx_ns, packets):
         barrier = False
-        for p in self.decoder.feed(data):
+        for p in packets:
             if p.type == link.TIME_SYNC and len(p.payload) == link.SYNC_RESP.size:
                 if not self.stepped or not self.sync.samples:
                     # Decoding, publishing earlier packets, and the clock fit

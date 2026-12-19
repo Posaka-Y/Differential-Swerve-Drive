@@ -24,6 +24,8 @@ class BridgeTiming(unittest.TestCase):
             publish_frame=self.publish, get_clock=lambda: self,
         )
         self.n.read_frames = lambda: bridge.CentralBridge.read_frames(self.n)
+        self.n._read_batch = lambda: bridge.CentralBridge._read_batch(self.n)
+        self.n._publish_batch = lambda *args: bridge.CentralBridge._publish_batch(self.n, *args)
         self.n.telemetry.synchronize(self.n.sync, 1_000_000_000, 1_000_100, 1_000_100, 1_000_200_000)
         self.enterContext(patch.object(bridge, "time", SimpleNamespace(monotonic_ns=lambda: self.ns)))
 
@@ -50,10 +52,28 @@ class BridgeTiming(unittest.TestCase):
     def test_slow_transport_still_exceeds_the_limit(self):
         self.elapsed_ns = 3_000_000
         bridge.CentralBridge.synchronize(self.n)
-        self.assertEqual(len(self.n.sync.samples), 1)
-        self.assertTrue(self.n.read_frames())
         self.assertEqual(self.n.telemetry.residual, 1400)
         self.assertEqual(self.n.sync.samples[-1][0], 3000)
+
+    def test_split_reads_do_not_wait_for_publication(self):
+        first_size = len(link.encode(link.DRIVE_STATE, 3, bytes(link.LAYOUT[link.DRIVE_STATE].size)))
+        self.n._read_batch = self.read_split
+        self.first_size = first_size
+        bridge.CentralBridge.synchronize(self.n)
+        self.assertEqual(self.n.telemetry.residual, 0)
+        self.assertEqual(self.n.sync.samples[-1][0], 200)
+
+    def read_split(self):
+        data = self.n.reader.recv(self.first_size)
+        return self.ns, self.n.decoder.feed(data)
+
+    def test_late_reply_still_processed_by_timer(self):
+        self.elapsed_ns = 6_000_000
+        bridge.CentralBridge.synchronize(self.n)
+        self.assertEqual(len(self.n.sync.samples), 1)
+        self.assertTrue(self.n.read_frames())
+        self.assertEqual(self.n.telemetry.residual, 2900)
+        self.assertEqual(self.n.sync.samples[-1][0], 6000)
 
     def test_active_control_does_not_wait(self):
         self.n.ob_mode, self.n.ob_ready = "rotation", True
