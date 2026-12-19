@@ -1,15 +1,10 @@
-# mini PC only. Identify one device at a time by unplug/replug. Run in bash:
-# for dev in /dev/ttyACM* /dev/ttyUSB* /dev/video*; do
-#   [ -c "$dev" ] || continue
-#   echo "$dev"
-#   udevadm info --query=property --name="$dev" | grep -E '^(ID_SERIAL_SHORT|ID_VENDOR_ID|ID_MODEL_ID|ID_V4L_CAPABILITIES)='
-#   udevadm info --attribute-walk --name="$dev" | grep -E 'ATTR\{index\}|ATTRS\{(serial|idVendor|idProduct)\}'
-# done
-# In a local copy replace each <...> with the exact USB ATTRS{serial} value.
-# Require a unique, nonempty serial per device. If absent/duplicated, stop.
-# For OV4689 confirm the capture node with v4l2-ctl -d "$dev" --list-formats-ext
-# and replace <CAPTURE_INDEX> with that node's ATTR{index}, not its video number.
-# Do not commit populated rules. No permission changes.
-SUBSYSTEM=="tty", ATTRS{serial}=="<CENTRAL_SERIAL>", SYMLINK+="dsd-central"
-SUBSYSTEM=="tty", ATTRS{serial}=="<LIDAR_SERIAL>", SYMLINK+="dsd-lidar"
-SUBSYSTEM=="video4linux", ATTRS{serial}=="<CAMERA_SERIAL>", ATTR{index}=="<CAPTURE_INDEX>", ENV{ID_V4L_CAPABILITIES}=="*:capture:*", SYMLINK+="dsd-camera"
+# mini PC only. Copy to /etc/udev/rules.d/, then: sudo udevadm control --reload && sudo udevadm trigger
+# LiDAR and camera: the robot carries one of each model, so vendor/product identify them
+# (2026-12-19 decision; neither exposes a usable USB serial).
+# Central V3: iSerialNumber is the G474 96-bit UID (24 hex digits, firmware/canonical/usb_serial.h).
+# Read it after flashing with: udevadm info --query=property --name=/dev/ttyACMx | grep ID_SERIAL_SHORT
+# and replace <CENTRAL_SERIAL> in the local copy. Do not commit the populated serial.
+# ID_MM_DEVICE_IGNORE keeps ModemManager from probing the ports (a 1200 bps open is the central DFU touch).
+SUBSYSTEM=="tty", ATTRS{idVendor}=="cafe", ATTRS{idProduct}=="4001", ATTRS{serial}=="<CENTRAL_SERIAL>", SYMLINK+="dsd-central", ENV{ID_MM_DEVICE_IGNORE}="1"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="15d1", ATTRS{idProduct}=="0000", SYMLINK+="dsd-lidar", ENV{ID_MM_DEVICE_IGNORE}="1"
+SUBSYSTEM=="video4linux", ATTRS{idVendor}=="2bcf", ATTRS{idProduct}=="1258", ATTR{index}=="0", ENV{ID_V4L_CAPABILITIES}=="*:capture:*", SYMLINK+="dsd-camera"

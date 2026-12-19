@@ -23,7 +23,7 @@ python3 -m tools.constants.check_urdf_tf_contract
 ```
 
 - [ ] 正本URDFの原点・軸はIsaac Simと一致（差 `2e-15`、`python3 -m tools.constants.urdf_upper_alignment` で検証済み、θの90°補正不要）。不一致はFusion公称 `<limit>` とCAD接点由来の運転範囲の差のみ。実機確認が残るのはRオフセット実測とZスイープ床高差（`-7.14 mm`）の現地照合。原本URDFは変更しない。
-- [ ] [udevテンプレート](../../deploy/udev/99-dsd-v3.rules)をGit外のホームへコピーし、先頭のコマンドで1台ずつ実測して全欄を置換。重複・空欄なら配備しない。下記の後、無励磁でUSBを抜き差しし、3リンクの実体・利用権限・再起動後の対応を確認する。
+- [ ] [udevテンプレート](../../deploy/udev/99-dsd-v3.rules)をGit外のホームへコピー。LiDAR・カメラは型番で一意（12/19決定）。中央は正本V3書込み後にUID由来の `ID_SERIAL_SHORT` を実測して `<CENTRAL_SERIAL>` を置換。下記の後、無励磁でUSBを抜き差しし、3リンクの実体・利用権限・再起動後の対応を確認する。
 
 ```bash
 udevadm verify "$HOME/99-dsd-v3.rules" &&
