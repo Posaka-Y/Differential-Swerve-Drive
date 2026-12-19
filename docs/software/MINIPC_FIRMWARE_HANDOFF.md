@@ -1,6 +1,10 @@
 # mini PCへのファーム開発引継ぎ
 
-## 2026-12-19　OB会用のV3中継とCANアプリ
+## 2026-12-19　OBデモの現行入口
+
+`~/Desktop/dsd-sync-20261216` から `bash tools/linux/ob_demo.sh sim` で無接続のリハーサル。操作と点検は[OB会引継ぎ](OB_DEMO_HANDOFF.md)。実機は中央 `e74330c9` と測位 `aae4461e` を使用。受信周期と上半身確認は合格したが測位異常 `0x8000` を保持。ユーザー指示で追加修正版の書込みと異常解除はしない。
+
+## 2026-12-19　OB会用のV3中継とCANアプリ（r2時点）
 
 `~/Desktop/dsd-sync-20261216` に候補と復旧用ファイルを配置し、`python3 -m tools.firmware_v3 verify --robot-root "$HOME/Desktop/Differential-Swerve-Drive"` で4個体の記録を照合済み。中継r2 `7281d543` は中央に配備済み。下位も駆動3枚 `3742ebea` と測位 `b2dd32bf` に更新し、全局の照合に成功した。再書込みは不要。測位受信間隔と上半身の点検は未完了。 [無励磁での更新順・復旧](V3_CAN_UPDATE.md) と [OB会の再開点](OB_DEMO_HANDOFF.md) を参照。現在は動力を入れない。
 

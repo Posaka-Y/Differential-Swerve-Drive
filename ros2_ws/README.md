@@ -2,6 +2,10 @@
 
 One bridge owns USB or the SIL pipe. Central retains motion authority, trajectory tracking and the 150 ms input watchdog. The bridge uses the repository's Python modules directly. Keep the matching checkout on `PYTHONPATH` in every terminal.
 
+## OB manual demo
+
+From the repository root run `bash tools/linux/ob_demo.sh sim` for a complete simulated rehearsal. The default `bash tools/linux/ob_demo.sh` on the mini PC inspects the central and the separate J301 adapter with motor power isolated. Manual operation remains on hold due to the latched estimator fault. See the [operator guide](../docs/software/OB_DEMO_HANDOFF.md) for controls and limits.
+
 ## Offline test from the repository root
 
 ```bash

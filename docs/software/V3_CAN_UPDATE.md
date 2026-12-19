@@ -1,12 +1,12 @@
 # OB会　中央V3経由の駆動・測位CAN更新
 
-2026-12-19。**中央V3中継r2で駆動3枚と測位を更新済み。** 4台の個体・CRC・新起動番号、通常通信の版照合（0xf）を確認。無励磁点検は測位受信間隔と別系統の上半身で終了1。実走未実施。[実測結果](../../firmware/PROGRESS.md)
+2026-12-19。**中央V3中継r2で下位4局を更新後、中央r3・測位config8へ更新済み。** 4台の個体・CRC・新起動番号、通常通信の版照合（0xf）を確認。受信間隔と上半身は合格したが、後刻の点検は中央の推定器異常保持で終了1。実走未実施。[実測結果](../../firmware/PROGRESS.md)
 
 | 対象 | 実機の起動番号 | 配備版 | BIN長 | BIN SHA-256先頭 |
 |---|---|---|---:|---|
-| 中央G474 | 9（変更なし） | [中継r2](../../firmware/releases/central-v3-can-relay-20261219-r2/manifest.json) `7281d543` | 40,008 B | `4f65fe206ea8` |
+| 中央G474 | 10 | [中継r3](../../firmware/releases/central-v3-can-relay-20261219-r3/manifest.json) `e74330c9` | 40,008 B | `bf2d9d63b712` |
 | 駆動G474 ID 1〜3 | 198、106、119 | [V3共通アプリ](../../firmware/releases/drive-v3-can-20261219/manifest.json) `3742ebea` | 12,168 B | `028e312f64a5` |
-| 測位F405 ID 4 | 129 | [V3 config7](../../firmware/releases/odom-v3-can-20261219/manifest.json) `b2dd32bf` | 14,728 B | `90faf3cf148e` |
+| 測位F405 ID 4 | 130 | [V3 config8](../../firmware/releases/odom-v3-can-100hz-20261219/manifest.json) `aae4461e` | 14,716 B | `32aeb82753da` |
 
 `embedded_build_tag` はタグ欄をゼロにして求めたSHA-256の先頭8桁。書込みファイルの完全なハッシュは各manifestの `artifacts` と `SHA256SUMS` にある。実機版は[台帳](../../firmware/releases/CURRENT.json)とGit外の個体別記録を併用する。
 
@@ -20,19 +20,21 @@ ROBOT="$HOME/Desktop/Differential-Swerve-Drive"
 python3 -m tools.firmware_v3 verify --robot-root "$ROBOT"
 ```
 
-このオフライン照合は中央r2、下位配備版2種、復旧用2種、初回導入記録4台分に実行済み。個体記録はGit外で保持する。次の識別手順で実機からの応答を別途確認した。
+このオフライン照合は中央r2、下位配備版2種、復旧用3種、初回導入記録4台分に実行済み。個体記録はGit外で保持する。次の識別手順で実機からの応答を別途確認した。
 
 ## 将来の再配備時の手順（今回の更新は完了）
 
 1. モーター用24 Vの物理切断、コイル解放、停止回路、基板ロジックへの給電と対象個体を現地で確認する。走行・上半身ランナー、ROS 2ブリッジなど他のUSB所有者を止める。電池状態は別計測する。中央V3の電圧監視は未実装。
-2. 中央は既に中継r2のため再書込みは不要。再配備時のみ [USB DFU](../../firmware/canonical/flash_central_dfu.sh) で、manifestのBIN全体のハッシュ `4f65fe20…` と照合する。旧中継版 `11940922` は測位dev14の欠落により使用を終了した。
+2. 中央は既に中継r3のため再書込みは不要。再配備時のみ [USB DFU](../../firmware/canonical/flash_central_dfu.sh) で、manifestのBIN全体のハッシュ `bf2d9d63…` と照合する。旧中継版 `11940922` は測位dev14の欠落により使用を終了した。
 3. 操作ノードを起動する前に、上記の `verify` を再実行する。中継は起動後の運転世代0、動力OFF、停止回路とクロック正常、コイル指令と端子がともにLow、運転入力を一度も受けていないときだけ開く。STOPも運転入力に含む。中央の版と定数はツールがHELLOで照合する。旧中央はここで拒否する。
 4. `python3 -m tools.firmware_v3 identify` で駆動ID 1、2、3、測位ID 4を**1台ずつ**照合する。共通引数は `--robot-root "$ROBOT" --unit 番号 --motor-power-off --expected 現在のタグ`。駆動は同一起動世代のHELLO・連番の進行・AMT・校正・出力とモーター返信なし、測位はIDENT、起動世代、配信とIMUを確認する。識別だけではアプリをリセットしない。
 5. 対象が一致したものだけを `install` で更新する。上記の個別引数に `--confirm-sha256` と対象アプリの完全なSHA-256を加える。駆動は同じBINを使い、個体記録は各IDに対応させる。実機側は宛先とUID、ホストはローダーの応答とUIDを照合してから転送する。駆動は起動・C620受信後500 ms以内のBOOTを拒否する。ホストは旧版照合後も550 ms以上静穏を監視する。
 6. `flash_verified` のCRCと `application_hello` のタグ・新しい起動番号・実データを両方確認する。測位V3は起動直後のバイアス確定を待ち、XY・YAW・IMU・WHEELSの有効な組を2回以上確認する。ログは `$ROBOT/.local/firmware/deployments/v3-can-*/events.jsonl`。結果と配備台帳は実測後に更新する。
-7. 全4台を新タグで再照合した後、配信ツールを閉じ、単一ブリッジと監視APIに切り替える。`python3 -m tools.dsd preflight --expected-build 0x7281d543` で動力OFF・同期・版・測位・舵角を確認する。V3移行後は `peer_mask=0xf` を確認済み。上半身は別系統で確認する。**この手順ではARMしない。** [OB会の残作業](OB_DEMO_HANDOFF.md)に従う。
+7. 全4台を新タグで再照合した後、配信ツールを閉じ、単一ブリッジと監視APIに切り替える。`python3 -m tools.dsd preflight --expected-build 0xe74330c9` で動力OFF・同期・版・測位・舵角を確認する。V3移行後は `peer_mask=0xf` を確認済み。上半身は別系統で確認する。**この手順ではARMしない。** [OB会の残作業](OB_DEMO_HANDOFF.md)に従う。
 
 ### 中断と復帰
+
+測位config7への復帰は `restore-50hz` と保存版のハッシュを指定する。通常運転には中央側もconfig7に対応する中継r2が必要。未配備の試験用バイナリは使わない。
 
 - 指令混在、宛先・起動番号・UID・タグの不一致、期限切れ、異常はその場で止める。未照合の別個体への転送、走行の自動再開、自動ロールバックはしない。書込み中は状態表示13を使用する。ランプだけで成否を判定しない。
 - 旧版復帰は新アプリのタグを確認した上で `restore` と旧版アプリのSHA-256を指定する。常駐ローダー待機中なら、現在版を推測せず `recover-v3` または `recover-legacy` を明示する。この2操作はBOOTを送らずローダーのINFOとUID一致を要求する。全消去や汎用SWD書込みは行わない。
@@ -48,7 +50,7 @@ python3 -m tools.firmware_v3 verify --robot-root "$ROBOT"
 
 ### 再現手順（開発PC）
 
-リポジトリ直下で実行する。USB依存ソースは [ビルドスクリプト](../../firmware/canonical/build_central_usb.sh) の固定版、ARM模擬はUnicorn 2を使う。
+配備版の再現にはソース `f5538e8` を使う。後続の `eff1b94` は未配備の試験用で、ビルドのハッシュは異なる。USB依存ソースは [ビルドスクリプト](../../firmware/canonical/build_central_usb.sh) の固定版、ARM模擬はUnicorn 2を使う。
 
 ```bash
 cmake -S central_firmware -B central_firmware/build/host

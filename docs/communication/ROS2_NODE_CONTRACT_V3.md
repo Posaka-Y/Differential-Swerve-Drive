@@ -98,6 +98,10 @@ flowchart LR
 
 `/dsd_central_bridge` の動的なboolパラメーター `led_christmas` は既定false。実機とSILで同じ `host-bin/3` を使い、中央とLEDの双方で表示指示に期限を設ける。ROS 2の操作は[起動案内](../../ros2_ws/README.md)を参照。`/diagnostics` のCentral欄で `led_requested`（中央の要求）と `led_theme`（LEDの受理、未確認は−1）を区別する。`led_fresh`、`led_age_ms`、`led_seq`、`led_tag`、`led_display`、`led_rejects` も収録する。
 
+### OBデモの別系統接続
+
+[OB会手順](../software/OB_DEMO_HANDOFF.md)では、ブリッジと上半身ノードをローカルの同一セッションで起動する。点検時はコントローラーを指令元に登録しない。DM接続側が `/state/upper` と `/upper/ob_status` を発行し、監視側は実接点・個体照合を含む新しい両方の報告を確認する。後者のUIDは一致の真偽だけを扱う。`/upper/drive_ok` は最新1件のみを使う。デモ起動時は各トピックをセッション別にリマップする。
+
 ## 3. TF2 ツリー・座標・単位契約
 
 ### 3.1 TF2 ツリー（正本）
