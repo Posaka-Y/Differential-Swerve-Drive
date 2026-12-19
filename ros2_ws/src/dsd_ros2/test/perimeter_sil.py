@@ -48,8 +48,11 @@ def scan(history, end, case, rng):
         d = (np.copysign(.5*SIZE[:, None], rays)-laser)/rays
         ranges = d.min(axis=0)
         if end > 700:
-            if case == "plate":
-                ranges = np.where(d[0] < d[1], d[0]-.040/rays[0], ranges)
+            if case in ("plate", "ramp"):
+                depth = .04 if case == "plate" else min(.04, (end-700)*.00001)
+                ranges = np.where(d[0] < d[1], d[0]-depth/rays[0], ranges)
+            if case == "side":
+                ranges = np.where((d[1] < d[0]) & (rays[1] > 0), d[1]-.040/rays[1], ranges)
             if case == "box":
                 lo = (np.array([[2.8], [.2]]) - laser) / rays
                 hi = (np.array([[3.2], [.6]]) - laser) / rays
@@ -85,11 +88,13 @@ def trial(lib, case, mode, gain, seed):
     direction = 90 if seed == 101 else 115
     target = np.exp(1j * math.radians(direction))
     on = mode != "odom"
-    p = Planner(parameter_overrides=params(control_source="mission", require_perimeter=on))
+    p = Planner(parameter_overrides=params(control_source="mission", require_perimeter=on and mode != "legacy"))
     l = Localization(parameter_overrides=params(matcher="perimeter", length_m=float(SIZE[0]),
                      width_m=float(SIZE[1]), init_x=float(START[0]), init_y=0., init_yaw=0.,
                      confirmed_heading_rad=0.))
-    l.core.matcher.guarded = mode == "guard"
+    l.core.matcher.guarded = mode in ("guard", "width")
+    if mode == "width":
+        l.core.matcher.consistent = lambda *_: True
     plant = lib.plant_new(*gain, 1.3 if case == "friction" else 1.,
                           1.25 if case == "inertia" else 1., 95 if case == "cap" else 1400, direction)
     assert plant
@@ -106,7 +111,7 @@ def simulate(lib, plant, case, mode, rng, target, p, l):
     sink = lambda fn: SimpleNamespace(publish=fn)
     l.pub = sink(lambda _: None)
     l.pose_pub = sink(p.localization)
-    l.status_pub = sink(p.localization_status)
+    l.status_pub = sink(p.localization_status if p.guarded else lambda _: None)
     chunks = []
     pending = []
     preroll_us = 30000
@@ -155,6 +160,7 @@ def simulate(lib, plant, case, mode, rng, target, p, l):
                 fake = max(fake, math.hypot(est.x-START[0]-prev[0], est.y-prev[1]))
             if ms == 0:
                 p.plan_goal(String(data=json.dumps(goal)))
+            previous = p.transform if p.plan else None
             p.mission_update(now, ns, 1, 1, 3)
             if p.plan is None:
                 result = "refused" if not ms else "lost"
@@ -164,6 +170,10 @@ def simulate(lib, plant, case, mode, rng, target, p, l):
                 if not lib.plant_chunk(plant, now-preroll_us, raw, len(raw)):
                     result = "queue"
                     break
+                if previous and mode == "legacy":
+                    point = p.plan.sample((now+40000-p.start_us)*1e-6).position
+                    delta_p = [o + np.exp(1j*a)*point for o, a in (previous, p.transform)]
+                    jump = max(jump, abs(delta_p[0]-delta_p[1]))
                 if p.window:
                     t0 = p.window.start
                     q = p.window.pivot

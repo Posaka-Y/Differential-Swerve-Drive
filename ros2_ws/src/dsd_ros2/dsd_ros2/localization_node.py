@@ -162,7 +162,10 @@ class Localization(Node):
         if self.pending and self.pending.end <= t:
             match = self.core.match_scan(self.pending, t)
             if self.perimeter:
-                self.suspect = match.reason.startswith("suspect_")
+                if match.reason.startswith("suspect_"):
+                    self.suspect = True
+                elif match.correction is not None:
+                    self.suspect = False
             if match.correction is not None:
                 self.last_match_result = match
             self.pending = None

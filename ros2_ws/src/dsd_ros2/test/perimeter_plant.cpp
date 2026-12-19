@@ -1,7 +1,10 @@
 // CPU-only. Reuse the identified joint dynamics, signs and body FK of study 2.
 // No STUDY_WRAP_PI or controller/coordination overrides. Call the V3 bridge ABI.
 #define main unused_study_main
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wreturn-type"
 #include "../../../../central_firmware/tests/swerve_coordination_study.cpp"
+#pragma GCC diagnostic pop
 #undef main
 
 namespace {

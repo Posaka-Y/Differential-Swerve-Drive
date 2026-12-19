@@ -241,6 +241,11 @@ class MapWindow(WaypointTrajectory):
         offset, angle = corrected_transform(current, target, self.pivot, distance=.002, rotation=.002)
         self.speed = (offset + cmath.exp(1j * angle) * self.pivot - self.anchor) / .12
         self.rate = (angle - self.yaw) / .20
+        # Do not command steady motion to chase sub-mm scan noise.
+        if abs(self.speed) < .008:
+            self.speed = 0j
+        if abs(self.rate) < .005:
+            self.rate = 0.
 
     def at(self, t):
         dt = min(.06, max(0., t - self.start))

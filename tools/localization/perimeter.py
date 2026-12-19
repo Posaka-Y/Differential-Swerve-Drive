@@ -19,24 +19,27 @@ class PerimeterMatcher:
     def reset(self):
         self.last = None
         self.blind = np.zeros(2)
+        self.carry = np.zeros(2)
         self.debt = np.zeros(2)
 
     def consistent(self, origin, delta, axes):
         # A common drift allowance grows with travel while an axis is invisible.
         # A series of small corrections at rest must still consume one budget.
         travel = np.linalg.norm(origin - self.last) if self.last is not None else 0.
+        # The absolute innovation catches abrupt panels even after real slip in
+        # the opposite direction. The second test guards cumulative slow motion.
+        expected = .5 * self.carry
         allowance = .04 * travel
         remaining = np.sign(self.debt) * np.maximum(0., abs(self.debt) - allowance)
-        if np.any(abs(remaining + delta[:2]) > .026 + self.blind):
+        innovation = delta[:2] - expected
+        if (np.any(abs(innovation) > .026 + self.blind)
+                or np.any(abs(remaining + innovation) > .034 + self.blind)):
             return False
-        # Consume blind travel only on reacquisition; keep the unapplied half.
-        self.debt = remaining + .5 * delta[:2]
-        missing = np.ones(2, bool)
-        missing[axes] = False
-        self.blind[missing] += allowance
-        reacquired = (~missing) & (self.blind > 0)
-        self.debt[reacquired] = 0.
-        self.blind[reacquired] = np.maximum(0., .5 * abs(delta[:2][reacquired]) - .020)
+        self.debt = remaining + innovation
+        self.debt[self.blind > 0] = 0.
+        self.blind += allowance
+        self.blind[axes] = 0.
+        self.carry[axes] = delta[axes]
         self.last = origin + .5 * delta[:2]
         return True
 
