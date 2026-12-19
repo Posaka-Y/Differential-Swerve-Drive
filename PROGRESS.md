@@ -14,6 +14,12 @@
 
 ---
 
+## 2026-12-19　上半身をUSB-CAN別系統で動かす `upper_dm` ノード
+
+- 中央経由の上半身排他は上半身ファームの適用確認が要るため見送り、12/17ランナーの通信（DM-USB2FDCAN・RZS0/RZS1・ZPAR/RPAR/SPAR・ZENA/RENA/SENA）を `tools/upper_dm/` に自己完結で移植（SDKハッシュ照合、UIDはGit外の登録記録から）。制御ロジックは機器なしで試験できる純関数（給電後1 s待ち→有効化→原点出し→保持/手動、Z-Rの12/17間隔規則、静止100 msで `drive_ok`）。
+- ROS 2: `upper_dm` ノード（/cmd/upper_goal→RZS、/state/upper・上半身joint・/upper/drive_ok）、teleopにL1＋△1秒の原点出しと `require_upper_drive_ok`、ブリッジに `forward_upper_goal`、launchに `use_upper_dm`。SIL（中央V3 SIL＋模擬上半身）で原点出し・R操作・drive_ok待ちのR1・走行中の上半身不動・○停止での原点喪失を確認。ROS 2試験53件、制御ロジック6件通過。実機・通電は未試験。
+- 判断待ち: 原点出し順が12/16確定（Z下限が先）と12/17ランナー（R収納が先）で異なる。
+
 ## 2026-12-19　OB会デモのV3準備（SILまで）と中央V3のUSB書込み経路
 
 - 中央V3にTinyUSB有効ビルド手順（`build_central_usb.sh`、V2と同じTinyUSB・CMSIS固定版）、UID由来のUSBシリアル、1200 bps touchでのROM DFU入口（コイル解放中のみ）、DFU書込みスクリプト（全512 KiB退避・起動ジャーナル残量確認・全域照合）を追加。ARMビルドとmap・ベクタ位置まで確認、**実機未書込み**（V2 `8506565f` を置き換えるため現地の動力隔離確認待ち）。
