@@ -11,7 +11,7 @@ build = Path("firmware/build/host")
 exe = build / "drive_unit_sweep"
 subprocess.run(["c++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror",
                 "-Ifirmware/canonical", "-Ifirmware/include", "firmware/tests/drive_unit_sweep.cpp",
-                str(build / "libcanonical_drive.a"), "-o", str(exe)], check=True)
+                "-Wl,--wrap=unit_controller_update", str(build / "libcanonical_drive.a"), "-o", str(exe)], check=True)
 axes = json.loads(Path("simulation/isaac_sim/float_calibration/parameters.json").read_text())["axes"]
 
 
@@ -36,3 +36,11 @@ def batch(variants, conditions):
 
 if sys.argv[1] == "baseline":
     batch(["V3"], [(0, 17, 1, 1, 0, 0, 1)])
+
+variants = ["V3", "port", "steer", "wheel", "noFF", "noBoost", "fixed", "hold4", "cross", "dob"]
+if sys.argv[1] == "dev":
+    batch(variants, [(0, 17, 1, 1, 0, 0, 1)])
+if sys.argv[1] == "test":
+    batch(variants, itertools.product((1, 2), (41, 73), (.5, 1, 2), (.5, 1, 2), (0, 3), (0, 1), (1,)))
+if sys.argv[1] == "counter":
+    batch(variants, itertools.product((1, 2), (97,), (.5, 1, 2), (.5, 1, 2), (0, 3), (1,), (0, -1)))

@@ -32,12 +32,44 @@ Reference path(int route, double t) {
 
 int milli(double x) { return std::lround(1000*x); }
 
+// Test-only linker seam. Inject before the production PI and common limiter.
+static double extra;
+extern "C" void __real_unit_controller_update(unit_controller_t*,const unit_measurement_t*,
+                                               float,unit_control_output_t*);
+extern "C" void __wrap_unit_controller_update(unit_controller_t *u,const unit_measurement_t *m,
+                                               float dt_s,unit_control_output_t *out) {
+    u->drive_accel_ff_current+=float(extra);
+    __real_unit_controller_update(u,m,dt_s,out);
+}
+
 void run(const std::string &name, int id, Fit p, int route, int seed,
          double mass, double mu, int delay, bool drop, double coupling) {
     drive_app_t a{};
     drive_io_t io{nullptr, [](void*,uint16_t,const void*,uint8_t){return true;},
                   [](void*,int16_t,int16_t){return true;}};
-    drive_init(&a,io,id,1);
+    bool steerOnly=name=="steer" || name=="fixed" || name=="cross" || name=="dob";
+    if (name=="V3" || name=="hold4") drive_init(&a,io,id,1);
+    else drive_init_v2_tune(&a,io,id,1);
+    auto &cfg=a.controller.config;
+    if (steerOnly || name=="noFF")
+        cfg.drive_coulomb_ff_current=cfg.drive_viscous_ff_current_per_mode_rpm=0;
+    if (steerOnly || name=="noBoost") cfg.drive_stuck_ki_multiplier=0;
+    if (steerOnly) cfg.drive_integral_floor_current=200;
+    if (name=="wheel") {
+        drive_app_t base{};
+        drive_init(&base,io,id,1);
+        auto &c=base.controller.config;
+        c.drive_mode_integral_limit=cfg.drive_mode_integral_limit;
+        c.drive_integral_floor_current=cfg.drive_integral_floor_current;
+        c.drive_coulomb_ff_current=cfg.drive_coulomb_ff_current;
+        c.drive_coulomb_ff_softsign_mode_rpm=cfg.drive_coulomb_ff_softsign_mode_rpm;
+        c.drive_viscous_ff_current_per_mode_rpm=cfg.drive_viscous_ff_current_per_mode_rpm;
+        c.drive_stuck_ki_multiplier=cfg.drive_stuck_ki_multiplier;
+        a=base;
+    }
+    if (name=="fixed" || name=="hold4") cfg.moving_angle_kp_rpm_per_deg=cfg.angle_kp_rpm_per_deg;
+    double estimate=0,prevS=0,prevD=0,filtered=0;
+    extra=0;
     // Inject accepted intervals after handshake. Keep real guards and control.
     a.permitted=a.prepared=a.committed=true;
     drive_sample_t m{0,0,0,true,true,true,{}};
@@ -64,6 +96,19 @@ void run(const std::string &name, int id, Fit p, int route, int seed,
         if (drop && k && rng()%100<5) {
             m.rpm1=samples[std::max(k-delay-1,0)%32].rpm1;
             m.rpm2=samples[std::max(k-delay-1,0)%32].rpm2;
+        }
+        if (name=="cross")
+            extra=p.cross*a.active.steer_accel_mdeg_s2/(6000*sr);
+        if (name=="dob") {
+            // No access to plant state. Filter the last applied, rounded input.
+            double cs=(m.rpm1+m.rpm2)/38., cd=(m.rpm1-m.rpm2)/38.;
+            filtered+=(.5*(a.output.motor1_current-a.output.motor2_current)-filtered)/p.td;
+            double residual=filtered-(p.jd*(cd-prevD)+p.cross*(cs-prevS))/dt;
+            bool on=abs(cd)>5 && !a.controller.combined_saturated;
+            estimate=on ? std::clamp(estimate+(residual-estimate)/51.,-500.,500.) : 0;
+            extra=estimate;
+            prevS=cs;
+            prevD=cd;
         }
         drive_tick(&a,k+1,m);
         assert(a.permitted);
