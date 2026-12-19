@@ -70,3 +70,7 @@ output/firmware/
 exports/urdf/differential_swerve_description/
 output/urdf-viewer-2026-10-21/
 output/urdf-viewer-2026-10-28/
+
+# 必要な時だけ手動で取得する参考資料（hardware/README.md）
+/hardware/reference/candleLightFD/
+/hardware/reference/ARK_CANNODE/
