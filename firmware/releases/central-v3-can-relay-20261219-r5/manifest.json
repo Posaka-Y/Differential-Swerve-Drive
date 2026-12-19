@@ -5,7 +5,7 @@
   "firmware_version": "3.0.0-ob.can.5",
   "hardware_profile": "central-v2-stm32g474re",
   "purpose": "commissioning",
-  "state": "deployed 2026-12-19. Boot 13, motor Off. Four peers verified with odometry r3. No motion.",
+  "state": "deployed 2026-12-19. Boot 13, Off. Later inspection failed with estimator 0x8000, YAW 99 vs WHEELS 100 and 12 observed CAN1 RX loss events.",
   "source_commit": "5dbfd84979d34aa785992fe0e18f2197b18b4d5d",
   "created_utc": "2026-12-19T07:58:51.623709+00:00",
   "build_recipe": "firmware/canonical/build_central_usb.sh <deps> --can-relay",
@@ -60,6 +60,24 @@
       "odom_tx_retries": 0,
       "odom_tx_drops": 0,
       "can1_rx_loss_events": 0
+    },
+    "later_rotation_preflight": {
+      "exit": 1,
+      "motor_en": 0,
+      "control_epoch": 0,
+      "first_odom_fault": {
+        "at_us": 659008794,
+        "gap_us": 10044,
+        "yaw_age_us": 12059,
+        "imu_age_us": 1043,
+        "cause": 1,
+        "yaw_seq": 99,
+        "wheel_seq": 100,
+        "yaw_flags": 13,
+        "quality": 13
+      },
+      "odom_tx_drops": 0,
+      "can1_rx_loss_events": 12
     }
   },
   "expected_peer_tags": {

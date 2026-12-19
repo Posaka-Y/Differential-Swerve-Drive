@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v3-can-relay-20261219-r6",
+  "role": "central",
+  "firmware_version": "3.0.0-ob.can.6",
+  "hardware_profile": "central-v2-stm32g474re",
+  "purpose": "commissioning",
+  "state": "offline candidate only; NOT flashed",
+  "source_commit": "7011a373fd5aaedd661d8ed3841274031c290aaa",
+  "created_utc": "2026-12-19T08:41:03.547120+00:00",
+  "build_recipe": "firmware/canonical/build_central_usb.sh <deps> --can-relay",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "constants_hash": "cc9ba9fa",
+  "build_id": "9d1ae692ff7860eb8b1efed6adddf2cdc26423d97965c3746d4ddd2851079437",
+  "normalized_sha256": "e6b48e6371cfb3b24b0dfb982bac780502fab300d61b52bb45b3955f854fbacb",
+  "embedded_build_tag": "e6b48e63",
+  "artifacts": {
+    "artifacts/central_v3_g474.bin": {
+      "sha256": "9d1ae692ff7860eb8b1efed6adddf2cdc26423d97965c3746d4ddd2851079437",
+      "bytes": 44580
+    }
+  },
+  "validation": {
+    "hardware_write": false,
+    "motor_power": false,
+    "motion_test": false,
+    "rebuilt_identical": true,
+    "offline": "Host tests with rotation control and actual drive app, G474 ARM ISR and vector test, loader and relay simulation, OB SIL."
+  },
+  "expected_peer_tags": {
+    "drive": "3742ebea",
+    "odometry": "2106c41a"
+  }
+}
