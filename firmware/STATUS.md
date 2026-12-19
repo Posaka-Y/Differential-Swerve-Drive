@@ -1,12 +1,13 @@
 # ファームウェアの現在地
 
-更新 2026-12-19（中央V3書込み）。以下は記録上の到達点。書込み前は [公開リリース台帳](releases/CURRENT.json)、個体の書込み履歴と実機の応答を照合する。[版管理](../docs/software/FIRMWARE_RELEASE_MANAGEMENT.md)
+更新 2026-12-19（中央r8・測位r4のオフライン検証）。以下は記録上の到達点。書込み前は [公開リリース台帳](releases/CURRENT.json)、個体の書込み履歴と実機の応答を照合する。[版管理](../docs/software/FIRMWARE_RELEASE_MANAGEMENT.md)
 
 **OB会の再開点**　[既存4版の照合と引き継ぎ](../docs/software/OB_DEMO_HANDOFF.md)を参照。上半身は12/17の `6e8ee084` が直近の実機収録版。下表の12/16以前の上半身記録にある版・サーボ極性は当時のもの。操作切替はSILで確認済み。実機は無励磁の準備段階。
 
 | 対象 | 検証済みの範囲と次の作業 |
 |---|---|
-| OB会用V3 CAN更新 | 12/19、中央r7、測位r3を維持。先の180秒点検後、駆動24 Vの再切断と同時期に測位更新が32.403 ms空いた。再点検でODOM linkがFAIL。給電確認・旋回は保留。[記録](PROGRESS.md) |
+| OB会用V3 CAN更新 | 実機は中央r7、測位r3を維持。測位が32.403 ms途絶え、ODOM linkの再点検でFAIL。給電確認・旋回は保留。mini PCは停止要求受理・SSH切断。[実機記録](PROGRESS.md) |
+| 未配備の候補 | [中央r8](releases/central-v3-can-relay-20261219-r8/manifest.json) `add36648` と [測位r4](releases/odom-v3-can-100hz-20261219-r4/manifest.json) `673182e2`。駆動は配備版と同一。5枚のARM模擬、更新・復旧、ROS 2の静止再生まで。mini PC同期・実機照合・書込みなし。[再開手順](../docs/software/V3_CAN_UPDATE.md#r8-offline) |
 | 上半身・Z試験 | **実機配備済み**: 統合駆動版 `upper_rzs_drive_f405` **`5c09dce8`**（12968 B, CRC32 `7209e63c`, 12/16 安全順自動キャリブ＋3 軸手動操作・かご持ち上げ 180 s 完走）。[記録](PROGRESS.md#2026-12-16-j601サーボ動作固定とr-z-サーボ統合駆動安全順自動キャリブかご持ち上げ成功)<br>**SysID 候補（ビルド＋ホスト検証済み・実機未書込み）**: `upper_rzs_drive_f405` **`ef74ca51`**（16660 B, CRC32 `0b2a1118`, FLASH 25.42%, RAM 100304 B / 76.53%, 作業ツリー `dsd-worktrees/can-maintenance`）。共通 `axis_servo.c`＋Mode 1/4＋96 KiB トレース（250 Hz Z / 1 kHz R）＋`TRDB`/`ZGET`/`RGET` を搭載。次は mini PC で書込み→SysID 収録。[記録](PROGRESS.md#2026-12-17-上半身zrモデル同定基盤の実装と簡素化レビュー候補ef74ca51未書込み) |
 | 中央G474 | [中継r7](releases/central-v3-can-relay-20261219-r7/manifest.json) `d5086c95`、BIN先頭 `4d89f8b1`。boot 15の異常記録を保存し、書込みなしで1回再起動。boot 16で動力OFF・運転世代0。電池監視は未実装。 |
 | 駆動G474 | 12/19、[V3 CANアプリ](releases/drive-v3-can-20261219/manifest.json) `3742ebea` を3枚に配備。CRC32 `d62d0fb9`、ID1〜3のboot 198・106・119、AMT/CALあり、出力OFF。旋回に必要な実極性と動力投入時のU3モーター側の状態は未実測。 |
