@@ -101,6 +101,7 @@ def evaluate(snapshot, source, port=None, expected=None, inspection=None):
     check("sync", sync_ok(fields, diag["age_ms"]),
           f"{residual} us median (limit 1000), n={number('sync_count') or 0} (need 5), "
           f"age={number('sync_age_ms')} ms, excluded={number('sync_excluded')}, "
+          f"selected max RTT={fields.get('sync_rtt_max_us')} us, "
           f"max={fields.get('sync_max_us')} us, >1000 us={number('sync_outliers')}")
     check("CAN1 load", None, "no bus occupancy measurement")
     drops = power.get("can_drops") if fresh(power, 1000) else None

@@ -226,10 +226,21 @@ class Logic(unittest.TestCase):
             self.assertEqual(checks["ODOM link"], "FAIL" if change else "PASS")
             self.assertEqual(checks["drive link"], "PASS")
 
+    def test_one_fast_exchange_does_not_starve_sync(self):
+        window = sync_window([(100, 30)] + [(550, 30)]*3 + [(700, 30)]*5 + [(900, 365)])
+        self.fields.update(window)
+        self.assertNotIn("sync", self.failures())
+        self.assertEqual((window["sync_count"], window["sync_us"], window["sync_max_us"]), (5, 30, 365))
+
+    def test_sync_rejects_offset_on_fast_exchanges(self):
+        for slow_error in (30, 1500):
+            self.fields.update(sync_window([(900, slow_error)]*5 + [(500, 1500)]*5))
+            self.assertIn("sync", self.failures())
+
     def test_rtt_selection_and_residual_limits(self):
         window = sync_window([(100, 5000)] + [(100, 80)]*4 + [(600, 1000)] + [(601, 5000)]*5)
         self.assertEqual(window, dict(sync_count=5, sync_us=80, sync_excluded=5,
-                                      sync_outliers=5, sync_max_us=5000))
+                                      sync_outliers=5, sync_max_us=5000, sync_rtt_max_us=600))
         self.fields.update(window)
         self.assertNotIn("sync", self.failures())
         for k, v in (("sync_count", 4), ("sync_age_ms", 1992), ("sync_us", 1001)):
