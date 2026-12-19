@@ -28,6 +28,7 @@ int main(void)
 #ifdef DSD_ODOM_CAN_APP
         uint16_t id;
         uint8_t data[8];
+        odom_hw_tx_poll(now);
         if (odom_hw_rx(&id,data) && id==UPD1_ODOM_REQUEST &&
             upd1_fragment(&packet,data,now) && upd1_boot(packet.bytes,DSD_APP_UID))
             can_app_reset();
@@ -45,6 +46,12 @@ int main(void)
         } else if ((selftest || slot==3) && now-boot_at>=250000) {
             sensor_put64(data,boot);
             if (odom_hw_tx(UPD1_ODOM_BOOT,data)) boot_at=now;
+        } else if (!selftest && app.ticks%250==5) {
+            can1_payload_t diag={.tx_diag={
+                (uint16_t)odom_diag[ODOM_TX_ALST], (uint16_t)odom_diag[ODOM_TX_TERR],
+                (uint16_t)odom_diag[ODOM_TX_RETRY], (uint16_t)odom_diag[ODOM_TX_DROP]}};
+            if (can1_encode(CAN1_ODOM_TX_DIAG,&diag,data))
+                odom_hw_tx(CAN1_ODOM_TX_DIAG,data);
         }
         if (selftest) continue;
 #endif

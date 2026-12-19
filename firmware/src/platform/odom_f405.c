@@ -1,4 +1,7 @@
 #include "platform/odom_f405.h"
+#ifdef DSD_ODOM_CAN_APP
+#include "protocol/can1_compact_v2b.h"
+#endif
 #define R(a) (*(volatile uint32_t *)(a))
 #define B(a) (*(volatile uint8_t *)(a))
 #define RCC 0x40023800U
@@ -63,22 +66,86 @@ int odom_hw_rx(uint16_t *id,uint8_t d[8]){
     *id=(uint16_t)(a>>21);
     for(unsigned i=0;i<4;++i){d[i]=(uint8_t)(lo>>(8*i));d[i+4]=(uint8_t)(hi>>(8*i));}++odom_diag[6];return 1;
 }
+#ifdef DSD_ODOM_CAN_APP
+/* Keep bxCAN in one-shot mode. Poll between 1 kHz samples rather than waiting
+ * for the next sample to discover that a frame failed. Never block RX or
+ * replay a previous slot, an identity announcement or a loader request. */
+enum {
+    RQCP0=1U, TXOK0=2U, ALST0=4U, TERR0=8U, ABRQ0=1U<<7, TME0=1U<<26,
+    RETRY_BEFORE_US=350, CANCEL_AT_US=600
+};
+static struct {
+    uint64_t started;
+    uint32_t request;
+    bool sample, retried, cancelling;
+} tx;
+
+static void complete_tx(uint64_t now, bool may_retry)
+{
+    if (!tx.request) return;
+    uint32_t status=R(CAN+8);
+    uint64_t age=now-tx.started;
+    if (!(status&RQCP0)) {
+        if (!tx.cancelling && (age>=CANCEL_AT_US || (R(CAN+0x18)&4))) {
+            R(CAN+8)=ABRQ0;
+            tx.cancelling=true;
+        }
+        return;
+    }
+    R(CAN+8)=RQCP0;
+    if (status&TXOK0) {
+        ++odom_diag[7];
+    } else {
+        ++odom_diag[8];
+        if (tx.sample) {
+            if (status&ALST0) ++odom_diag[ODOM_TX_ALST];
+            if (status&TERR0) ++odom_diag[ODOM_TX_TERR];
+            if (may_retry && !tx.retried && !tx.cancelling && age<RETRY_BEFORE_US &&
+                (status&(ALST0|TERR0)) && (status&TME0) && !(R(CAN+0x18)&7)) {
+                /* Mailbox 0 is still ours. DLC and both data words are unchanged. */
+                ++odom_diag[ODOM_TX_RETRY];
+                tx.retried=true;
+                R(CAN+0x180)=tx.request;
+                return;
+            }
+            ++odom_diag[ODOM_TX_DROP];
+        }
+    }
+    tx.request=0;
+}
+
+void odom_hw_tx_poll(uint64_t now_us)
+{
+    complete_tx(now_us,true);
+}
+#endif
+
 int odom_hw_tx(uint16_t id,const uint8_t d[8]){
+#ifdef DSD_ODOM_CAN_APP
+    bool sample=id>=CAN1_ODOM_XY && id<=CAN1_IMU_COMPACT;
+    if (tx.request) complete_tx(odom_hw_time(),false);
+    odom_diag[10]=R(CAN+0x18);
+    if (tx.request || (odom_diag[10]&4) || !(R(CAN+8)&TME0)) {
+        if (sample) ++odom_diag[ODOM_TX_DROP];
+        return 0;
+    }
+    tx.started=odom_hw_time();
+    tx.request=((uint32_t)id<<21)|1;
+    tx.sample=sample;
+    tx.retried=tx.cancelling=false;
+#else
     uint32_t tsr=R(CAN+8);
     if(tsr&1){
         if(tsr&2)++odom_diag[7];
         else{
             ++odom_diag[8];
-#ifndef DSD_ODOM_CAN_APP
             R(CAN+8)=1;return 0; /* legacy fragmented stream drops a partial block */
-#endif
-            /* On V3 this result belongs to the previous frame. Do not lose the new
-             * sample too. The bus-off and empty-mailbox checks below still apply. */
         }
         R(CAN+8)=1;
     }
     odom_diag[10]=R(CAN+0x18);if(odom_diag[10]&4)return 0;
     if(!(R(CAN+8)&(1U<<26)))return 0;
+#endif
     uint32_t lo=0,hi=0;for(unsigned i=0;i<4;++i){lo|=(uint32_t)d[i]<<(8*i);hi|=(uint32_t)d[i+4]<<(8*i);}
     R(CAN+0x184)=8;R(CAN+0x188)=lo;R(CAN+0x18c)=hi;R(CAN+0x180)=((uint32_t)id<<21)|1;return 1;
 }

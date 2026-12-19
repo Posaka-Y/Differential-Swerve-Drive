@@ -13,7 +13,7 @@ int16_t can1_sat16(int32_t v)
 static bool known(uint16_t id)
 {
     return (id >= CAN1_ODOM_XY && id <= CAN1_IMU_COMPACT) ||
-           id == CAN1_UPPER_GOAL || id == CAN1_UPPER_STATE;
+           id == CAN1_ODOM_TX_DIAG || id == CAN1_UPPER_GOAL || id == CAN1_UPPER_STATE;
 }
 
 bool can1_encode(uint16_t id, const can1_payload_t *p, uint8_t data[8])

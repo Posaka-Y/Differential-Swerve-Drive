@@ -77,7 +77,9 @@ class Board:
         self.erased, self.writes = [], []
         self.reset = self.wait = False
         self.imu_ok = True
-        self.previous_tx_failed = False
+        self.tx_status = 0  # bxCAN mailbox 0: None while pending, RQCP/TXOK/ALST/TERR otherwise
+        self.tx_outcomes = deque()
+        self.tx_cancels = 0
         self.u = u = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         u.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_M4)
         for address, size in [
@@ -166,8 +168,7 @@ class Board:
         elif self.odom and addr == CAN + 4:
             self.word(addr, self.word(CAN) & 1)
         elif self.odom and addr == CAN + 8:
-            self.word(addr, (7 << 26) | (5 if self.previous_tx_failed else 0))
-            self.previous_tx_failed = False
+            self.word(addr, 6 << 26 if self.tx_status is None else (7 << 26) | self.tx_status)
         elif addr == 0xE000E018:
             self.word(addr, (self.word(addr) - 64) % 16000)
         elif addr == SPI + 8:
@@ -217,8 +218,18 @@ class Board:
             self.spi.clear()
         elif self.odom and addr == CAN + 12 and value == 32 or not self.odom and addr == CAN + 0x94:
             self.rx.popleft()
+        elif self.odom and addr == CAN + 8:
+            if value & 1:
+                self.tx_status = 0
+            if value & 128 and self.tx_status is None:
+                self.tx_cancels += 1
+                self.tx_status = 1
         elif self.odom and addr == CAN + 0x180:
             assert self.word(CAN + 0x184) == 8 and value & 0x1FFFFF == 1
+            assert self.tx_status is not None, "overwrote a pending frame"
+            self.tx_status = 3
+            if self.tx_outcomes and self.tx_outcomes[0][0] == value >> 21:
+                self.tx_status = self.tx_outcomes.popleft()[1]
             self.tx.append((value >> 21, bytes(u.mem_read(CAN + 0x188, 8))))
         elif not self.odom and addr == CAN + 0xCC:
             assert value == 1
@@ -328,6 +339,45 @@ class Board:
         assert self.send(request(b"RUN!", len(image), UID)) is None and self.reset
 
 
+def odom_tx_test(b):
+    # Run the real main loop between requests. One simulated DWT read costs 35 us.
+    # Lose the first YAW at arbitration, then fail the IMU twice, hold WHEELS
+    # until cancellation and lose an IDENT. Only current sensor frames can retry.
+    b.tx_outcomes.extend([(0x301, 5), (0x303, 9), (0x303, 9), (0x302, None), (0x6C4, 5)])
+    start = len(b.tx)
+    b.run(560)
+    sent = b.tx[start:]
+    i = next(n for n, (ident, _) in enumerate(sent) if ident == 0x301)
+    assert [j for j, _ in sent[i:i+5]] == [0x301, 0x301, 0x303, 0x303, 0x302]
+    assert sent[i] == sent[i+1] and sent[i+2] == sent[i+3]
+    assert b.tx_cancels == 1
+    # A stale failed XY must not be resubmitted on the following tick.
+    b.tx_outcomes.appendleft((0x300, None))
+    for _ in range(32):
+        b.advance(1)
+        if b.tx[-1][0] == 0x300 and b.tx_outcomes[0][0] != 0x300:
+            break
+    assert b.tx[-1][0] == 0x300 and b.tx_status is None
+    b.tx_status = 5  # RQCP0 + ALST0 first observed after advancing a whole ms
+    n = len(b.tx)
+    b.advance(2)
+    assert b.tx[n][0] == 0x301
+    b.advance(280)
+    assert not b.tx_outcomes
+    assert sum(ident == 0x6C4 for ident, _ in b.tx[start:]) == 1
+    diag = next(data for ident, data in reversed(b.tx) if ident == 0x374)
+    assert struct.unpack("<4H", diag) == (2, 2, 2, 3), diag
+    # A disconnected bus cannot accumulate work for a later reconnection.
+    b.word(CAN + 0x18, 4)  # BOFF
+    n = len(b.tx)
+    b.run(400)
+    assert len(b.tx) == n
+    b.word(CAN + 0x18, 0)
+    b.run(800)
+    assert len(b.tx) > n
+    assert len({data[7] for ident, data in b.tx[n:] if ident == 0x302}) >= 2
+
+
 def field_cycle(unit):
     b = Board(unit)
     boot = 128 if b.odom else 186
@@ -372,17 +422,7 @@ def field_cycle(unit):
             assert identity(b) == struct.pack("<IBBBB", tag, 3, 8, 0x47, 0)
             assert next(v for i, v in b.tx if i == 0x6F4) == struct.pack("<Q", boot + attempt)
             assert {0x300, 0x301, 0x302, 0x303} <= {i for i, _ in b.tx}
-            # On the tick after XY, simulate a prior RQCP0 + ALST0. The new YAW
-            # must still be queued now, with no retransmission of stale XY.
-            for _ in range(32):
-                if b.tx[-1][0] == 0x300:
-                    break
-                b.advance(1)
-            assert b.tx[-1][0] == 0x300
-            n=len(b.tx)
-            b.previous_tx_failed=True
-            b.advance(2)
-            assert b.tx[n][0] == 0x301
+            odom_tx_test(b)
             # Omit one Classic CAN fragment. A broken group cannot cause a reset.
             for index, f in enumerate(fragments(request(b"BOOT", 0, UID))):
                 if index != 2:

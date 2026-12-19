@@ -7,7 +7,7 @@ extern "C" {
 #endif
 enum {
     CAN1_ODOM_XY = 0x300, CAN1_ODOM_YAW, CAN1_ODOM_WHEELS, CAN1_IMU_COMPACT,
-    CAN1_UPPER_GOAL = 0x380, CAN1_UPPER_STATE
+    CAN1_ODOM_TX_DIAG = 0x374, CAN1_UPPER_GOAL = 0x380, CAN1_UPPER_STATE
 };
 enum { CAN1_VALID = 1, CAN1_DEGRADED = 2, CAN1_BIAS_OK = 4, CAN1_STATIONARY = 8 };
 enum { CAN1_ENABLE = 1, CAN1_HOME = 2, CAN1_ESTOP = 4 };
@@ -29,6 +29,7 @@ typedef union {
     struct { int32_t yaw_mdeg; uint16_t t_ms_low16; uint8_t seq, flags; } yaw;
     struct { int16_t j4_vel_mm_s, j5_vel_mm_s, j6_vel_mm_s; uint8_t quality, seq; } wheels;
     struct { int16_t ax_mm_s2, ay_mm_s2, gz_001dps; uint16_t t_ms_low16; } imu;
+    struct { uint16_t arbitration_lost, tx_errors, retries, drops; } tx_diag;
     can1_upper_goal_t goal;
     can1_upper_state_t state;
 } can1_payload_t;
