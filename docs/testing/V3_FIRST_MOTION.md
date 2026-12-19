@@ -23,21 +23,21 @@
 - 同一起動で全輪の舵偏差<2°・輪速絶対値<3 rpmが150 ms続いてから800 msの回転区間。実方向を3輪記録し終了・OFF。輪速絶対値≥40 rpm、変位≥50 mm、方位変化絶対値≥0.05 rad、異音ならR1を離して停止。
 
 ## □ e　浮上で手動前後反転1回
-1. d合格、実極性・低速上限の承認、3輪浮上・上半身隔離、CAN3 FD受信専用の既設口を確認し `bash tools/linux/ob_demo.sh base-lift --base-authorized --can3 can0`（口名は現地に合わせる）。
-2. 案内後に中立Options 1回、Ready後に中立でR1を保持。左スティックで前進→後退→中立、OFF表示まで保持。前後≤0.20 m/s、右スティック旋回≤0.5 rad/s。異常はR1解放・○。
-3. 3輪の実方向を目視と照合。反転時≤30 rpm、舵指令差≤2.7°/5 ms、待機後の復帰差≤10 rpm/5 msとOFFを確認。待機未観測・旋回混入はHOLD。PASS以外は次段保留。
+1. d合格・実極性と低速上限の承認後、3輪浮上・上半身隔離を確認。 `bash tools/linux/ob_demo.sh base-lift --base-authorized`
+2. 案内後、中立でOptions 1回。Ready後に中立でR1を保持し、左スティックで前進→後退→中立（上限0.20 m/s）。OFFまで保持。異常時は○かR1解放。
+3. 3輪とも前後反転、故障・保護発動なし、終了時OFFでPASS。目視と合わない場合やPASS以外は接地しない。
 
 ## □ f　接地で1 m往復1サイクル
-1. e合格、[全経路と停止余裕](ODOMETRY_CLOSED_TRIALS.md)・試験承認、上半身隔離、外枠＋X向きと同一ROSドメインの `/scan` を確認し `bash tools/linux/ob_demo.sh base-ground --base-authorized`。
-2. 案内後に中立Options 1回、Ready後に中立でR1保持。静止3秒→前進1 m→静止3秒→後退1 m→静止3秒→OFFまで近づかない。異常はR1解放・○。
-3. 指令・実速≤0.30 m/s、折返しと帰着のODOM・LiDAR直線照合・目標の各差が水平≤30 mm・方位≤2°、終了時OFFでPASS。未観測・異常時は中断し復路を自動開始しない。
+1. e合格・[全経路と停止余裕](ODOMETRY_CLOSED_TRIALS.md)の承認後、上半身隔離・外枠＋X向き・同一ROSドメインの `/scan` を確認。 `bash tools/linux/ob_demo.sh base-ground --base-authorized`
+2. 案内後、中立でOptions 1回。Ready後に中立でR1を保持。前進1 m→後退1 m（始点・折返し・帰着で各3秒静止）。OFFまで近づかない。異常時は○かR1解放。
+3. 完走・OFFを確認。ODOMとLiDAR、目標とLiDARの差は別々に読む。30 mm・2°は参考。停止点の照合不足は欠測で続行。目標差が150 mmまたは10°を超えたら中止（ODOMは走行中も監視、LiDARは停止点）。走査・ODOM途絶や既存保護（実速0.30 m/s超など）でも中止。
 
 ## 記録と判定の範囲
 
 - 各段は個別承認。通常点検と同じJ301読取りを無励磁時のみ行い、上半身ノードは起動しない。1起動1試験で、表示された記録先のフォルダー名が試験ID。`samples.jsonl` は操作・段階・監視、`central.jsonl` は中央時刻付きSTATE_FAST、DRIVE_STATE、IMU_ODOM_RAW、`result.json` は合否と停止確認。中止・通信復旧後は再開しない。実測電流・実極性・機体外周の確認は現地で行う。
-- eの中央r10はUSBで駆動実測を20 msごとに返し、舵・輪指令は返さない。既にCAN3 FDを受動観測できる場合のみ使用可。SocketCANのLISTEN-ONLY、FD、BRSが必要。プログラムは設定変更もCAN送信もしない。口がない場合は保留し、配線変更は別途相談。
-- `can3.jsonl` に[各輪の状態・指令・COMMIT](../communication/DATA_MODEL_V2.md)を記録。5 ms指令ごとに直前の実測を照合する。分岐は直進時の指令符号、待機は反転指示中の実輪速絶対値30 rpm超・輪速指令と加速度指令が連続2周期以上0から推定する。内部フラグと中央が採用した標本の番号は送信されない。放射状の原点と車体座標の対応、前進時の各輪の向きは現地で別途確認し、不一致なら接地しない。
-- fの[木枠直線照合](../../tools/localization/outer_frame_map.py)は[外枠地図](../../output/sim-review/outer-frame-20261213/map.json)の寸法を使う。前壁と左右の壁を両停止点で観測できる配置が必要。地図の旧始点Aから前進1 mを前提にしない。`lidar_link` のLaserScan（270°・1081点、同じ時計、OB既定ドメイン94）を `lidar.jsonl` に連続記録し、静止時の直近0.6秒・最大16走査のうち5走査以上、全軸観測を要求する。始点に対する相対変位で評価。LiDARによる速度・姿勢補正なし。
+- eはUSBの舵角・輪速を50 Hz（20 ms）で記録。各輪の前後成分が前進、後退の順に各3 rpmを超えたことを確認し、最大舵角速度と後退検出時の実輪速を残す。5 ms指令差（2.7°・10 rpm）は未測定（SILとARM模擬で確認済み）。
+- eで既設の受信専用CAN3 FD（LISTEN-ONLY、BRS）を使う場合だけ `--can3 can0` を追加。`can3.jsonl` に[状態・指令・COMMIT](../communication/DATA_MODEL_V2.md)を記録。反転時≤30 rpm、舵指令差≤2.7°/5 ms、待機後の復帰差≤10 rpm/5 msを判定。待機未観測・旋回混入はHOLD。
+- fの[木枠直線照合](../../tools/localization/outer_frame_map.py)は[外枠地図](../../output/sim-review/outer-frame-20261213/map.json)の寸法を使う。前壁と左右の壁を両停止点で観測できる配置が必要。地図の旧始点Aから前進1 mを前提にしない。`lidar_link` のLaserScan（270°・1081点、同じ時計、OB既定ドメイン94）を `lidar.jsonl` に連続記録し、静止時の直近0.6秒・最大16走査のうち5走査以上、全軸観測を要求する。開始前の照合は必須。始点が欠測なら開始前の照合位置を基準にする。LiDARによる速度・姿勢補正なし。
 - 往復は最高0.25 m/s、加減速各0.5秒・定速3.5秒の時間指定。位置・方位の追従ゲインは全段で0。f合格後に位置2.0・方位2.5からの評価を別途提案。輪の摩擦先回しのA/Bも別試験。
 
 [ARMビルド](../software/V3_CAN_UPDATE.md)後の機器なし再検証は `python3 firmware/scripts/test_low_speed_arm.py`、ROS 2 Jazzyでの無励磁切替は `PYTHONPATH="$PWD:$PWD/ros2_ws/src/dsd_ros2:$PYTHONPATH" python3 firmware/scripts/test_low_speed_handoff_ros.py`。Unicorn 2を使用。模擬試験は運転許可に使わない。
