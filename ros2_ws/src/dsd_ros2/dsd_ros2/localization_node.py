@@ -43,7 +43,7 @@ def _set_xy_covariance(cov, mode, match):
         cov[7] = normal * ny**2 + tangent * nx**2
         cov[1] = cov[6] = (normal - tangent) * nx * ny
         # Report both components when neither has twice the other's information.
-        return nx**2 >= ny**2 / 2, ny**2 >= nx**2 / 2
+        return bool(nx**2 >= ny**2 / 2), bool(ny**2 >= nx**2 / 2)
     cov[0] = cov[7] = 0.25
     return False, False
 

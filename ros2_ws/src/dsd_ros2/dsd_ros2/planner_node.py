@@ -239,8 +239,8 @@ class MapWindow(WaypointTrajectory):
         self.offset, self.yaw = current
         self.anchor = self.offset + cmath.exp(1j * self.yaw) * self.pivot
         offset, angle = corrected_transform(current, target, self.pivot, distance=.002, rotation=.002)
-        self.speed = (offset + cmath.exp(1j * angle) * self.pivot - self.anchor) / .06
-        self.rate = (angle - self.yaw) / .06
+        self.speed = (offset + cmath.exp(1j * angle) * self.pivot - self.anchor) / .12
+        self.rate = (angle - self.yaw) / .20
 
     def at(self, t):
         dt = min(.06, max(0., t - self.start))

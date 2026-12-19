@@ -11,9 +11,34 @@ class PerimeterMatcher:
 
     def __init__(self, dimensions, *, guarded=False):
         self.guarded = guarded
+        self.reset()
         self.half = np.asarray(dimensions, dtype=float) / 2
         if self.half.shape != (2,) or not np.isfinite(self.half).all() or min(self.half) <= 0:
             raise ValueError("expected positive inner length and width")
+
+    def reset(self):
+        self.last = None
+        self.blind = np.zeros(2)
+        self.debt = np.zeros(2)
+
+    def consistent(self, origin, delta, axes):
+        # A common drift allowance grows with travel while an axis is invisible.
+        # A series of small corrections at rest must still consume one budget.
+        travel = np.linalg.norm(origin - self.last) if self.last is not None else 0.
+        allowance = .04 * travel
+        remaining = np.sign(self.debt) * np.maximum(0., abs(self.debt) - allowance)
+        if np.any(abs(remaining + delta[:2]) > .026 + self.blind):
+            return False
+        # Consume blind travel only on reacquisition; keep the unapplied half.
+        self.debt = remaining + .5 * delta[:2]
+        missing = np.ones(2, bool)
+        missing[axes] = False
+        self.blind[missing] += allowance
+        reacquired = (~missing) & (self.blind > 0)
+        self.debt[reacquired] = 0.
+        self.blind[reacquired] = np.maximum(0., .5 * abs(delta[:2][reacquired]) - .020)
+        self.last = origin + .5 * delta[:2]
+        return True
 
     def match(self, points, prediction, mount):
         if len(points) < 24:
@@ -85,12 +110,13 @@ class PerimeterMatcher:
                         distances.append(np.median(r[mask]))
                 if len(distances) == 2 and abs(distances[1] - distances[0]) > .026:
                     return Match("suspect_width", count, rms, ratio)
-            if max(abs(delta[:2])) > .026 or abs(delta[2]) > math.radians(1):
-                return Match("suspect_innovation", count, rms, ratio)
         pose = Pose(*(origin + delta[:2]), prediction.yaw + delta[2])
         laser = pose.compose(mount)
         if any(np.any(np.abs([p.x, p.y]) >= self.half) for p in (pose, laser)):
             return Match("outside_free_space", count, rms, ratio)
+        if self.guarded and (abs(delta[2]) > math.radians(1)
+                             or not self.consistent(origin, delta, axes)):
+            return Match("suspect_innovation", count, rms, ratio)
         # Repeated beams on one board share a displacement. Never divide
         # that term by beam count. Units in the reduced basis are m and rad.
         common = gain @ np.eye(4)[face[valid]]
