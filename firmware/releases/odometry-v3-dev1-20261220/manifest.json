@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "role": "odometry",
+  "hardware_profile": "odom-f405rg-v2-sector4",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "build_recipe": "firmware/canonical/build_all_arm.sh --can-apps",
+  "constants_hash": "cc9ba9fa",
+  "release_id": "odometry-v3-dev1-20261220",
+  "firmware_version": "3.0.0-dev.1",
+  "purpose": "commissioning",
+  "state": "offline verified",
+  "source_commit": "1871e2f4245b496377329e43484aff8dbe1a72f1",
+  "created_utc": "2026-12-19T17:26:59.009312+00:00",
+  "build_id": "7bb9b4a621ade512e7b1f25b39b6e138995836aa557b96d8d0be551cafe9faea",
+  "normalized_sha256": "7bb9b4a621ade512e7b1f25b39b6e138995836aa557b96d8d0be551cafe9faea",
+  "embedded_build_tag": "7bb9b4a6",
+  "artifacts": {
+    "artifacts/odom_v3_can_f405.bin": {
+      "bytes": 15580,
+      "sha256": "4034ebe86682cacd8d67ecb626389c17ef0357ff6784ad35b7157abd3e7fb0da"
+    }
+  },
+  "validation": {
+    "previous_tag": "2106c41a",
+    "hardware_write": false,
+    "motion_test": false,
+    "application_crc32": "5fd4277a"
+  }
+}

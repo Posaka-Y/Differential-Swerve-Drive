@@ -13,10 +13,10 @@
       ]
     },
     "central": {
-      "release_id": "central-v3-can-relay-20261220-r10",
-      "manifest": "central-v3-can-relay-20261220-r10/manifest.json",
-      "build_id": "5899b5e926434064a58ba0f0fc0a4fe24d008a027a22ba5cfecc8d9040473406",
-      "state": "deployed 2026-12-20 JST via USB DFU; boot 18, 24 V disconnected; 180 s preflight pending"
+      "release_id": "central-v3-can-relay-20261220-r11",
+      "manifest": "central-v3-can-relay-20261220-r11/manifest.json",
+      "build_id": "5fd8f44cd849796db231116a00589a4642a42a677a46c98e580d61b319e59fc3",
+      "state": "deployed 2026-12-20 JST via USB DFU; boot 19, full readback matched, 24 V disconnected. Replaces r10 after the first MotorCheck hit the drive 2 s PREPARE limit (C620 replied after about 1.75 s); no wheel motion."
     },
     "odometry": {
       "release_id": "odom-v3-can-100hz-20261219-r3",
@@ -31,6 +31,6 @@
       "state": "deployed 2026-12-19 over central V2 WAV1; power-off on/off and reconnect checked with central V3"
     }
   },
-  "updated_utc": "2026-12-19T16:23:56.582877+00:00",
+  "updated_utc": "2026-12-19T16:44:48+00:00",
   "scope": "Release index for this branch. For current field versions see the integration branch firmware/STATUS.md and individual deployment records. No automatic flash."
 }
