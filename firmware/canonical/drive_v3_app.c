@@ -65,6 +65,7 @@ void drive_rx(drive_app_t *a, uint32_t ms, uint16_t id, const void *data, uint8_
             a->prepared = true;
             a->estop = false;
             a->errors = 0;
+            a->idle_c620_event = false;
             a->staged.sequence = a->active.sequence = 0;
         }
         if (a->prepared && !memcmp(s,&q,len)) {
@@ -146,14 +147,22 @@ static void control(drive_app_t *a, uint32_t ms, drive_sample_t m)
 void drive_tick(drive_app_t *a, uint32_t ms, drive_sample_t m)
 {
     bool timeout = a->prepared && expired(a,ms);
-    for (unsigned i=0;i<2;i++)
-        if (can_fault_step(&a->policy[i],&can_fault_defaults,ms,m.bus[i].tec,m.bus[i].passive,
-                           m.bus[i].off,timeout)) inhibit(a,timeout ? TIMEOUT : BUS);
+    // Classify before any inhibit: a trip during this tick is never an idle event.
+    const bool idle = drive_update_idle(a);
+    for (unsigned i=0;i<2;i++) {
+        if (!can_fault_step(&a->policy[i],&can_fault_defaults,ms,m.bus[i].tec,m.bus[i].passive,
+                            m.bus[i].off,timeout)) continue;
+        if (idle && i==1 && !m.bus[i].off) a->idle_c620_event = true;
+        else inhibit(a,timeout ? TIMEOUT : BUS);
+    }
     if (a->permitted && ms-a->last_ms>5) inhibit(a,TIMEOUT);
     a->last_ms = ms;
     if (a->permitted) control(a,ms,m);
-    if ((a->permitted || m.motors_ok) && !a->io.current(a->io.ctx,a->output.motor1_current,a->output.motor2_current))
-        inhibit(a,BUS);
+    if ((a->permitted || m.motors_ok) && !a->io.current(a->io.ctx,a->output.motor1_current,a->output.motor2_current)) {
+        // A zero-current refresh can lose its recipients when C620 power is cut.
+        if (idle) a->idle_c620_event = true;
+        else inhibit(a,BUS);
+    }
     if (ms%5) return;
     bool motors = m.motors_ok;
     bool amt = m.amt_ok && isfinite(m.steer_deg) && fabsf(m.steer_deg)<2100000;
@@ -167,9 +176,9 @@ void drive_tick(drive_app_t *a, uint32_t ms, drive_sample_t m)
         .flags=(amt?V2_AMT:0)|(m.calibrated?V2_CAL:0)|(motors?V2_MOTORS:0)|(a->permitted?V2_OUTPUT:0)|
             (a->estop?V2_STOPPED:0)|((a->errors&MISSING)?V2_MISSING:0)|
             (a->committed && ms-a->committed_ms<LEASE?V2_FRESH:0),
-        .validity=(amt?1:0)|(motors?30:0)|(a->committed?32:0),.errors=a->errors
+        .validity=(amt?1:0)|(motors?30:0)|(a->committed?32:0),.errors=a->errors | (a->idle_c620_event ? BUS : 0)
     };
     uint8_t data[64];
     drive_v2_encode_state(&state,data);
-    a->io.send(a->io.ctx,V2_STATE+a->id,data,sizeof data);
+    if (a->io.send(a->io.ctx,V2_STATE+a->id,data,sizeof data)) a->idle_c620_event = false;
 }

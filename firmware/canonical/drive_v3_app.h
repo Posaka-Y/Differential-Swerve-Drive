@@ -22,6 +22,7 @@ typedef struct {
     uint32_t prepared_ms, staged_ms, committed_ms, last_ms, samples, errors;
     float drive_accel_ff_gain;
     bool prepared, pending, committed, permitted, estop;
+    bool idle_c620_event; // report once in STATE, separate from latched faults
     can_fault_policy_t policy[2];
     unit_controller_t controller;
     unit_control_output_t output;

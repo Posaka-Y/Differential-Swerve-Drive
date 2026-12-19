@@ -120,6 +120,8 @@ controller_time_usは診断/相関用。時刻同期なしでノードの適用�
 
 status_flags: bit0 OUTPUT_PERMITTED、1 TARGET_FRESH、2 AMT_OK、3 MOTOR1_FEEDBACK_OK、4 MOTOR2_FEEDBACK_OK、5 CALIBRATED、6 ESTOP_LATCHED、7 TRAJECTORY_MISSING、残り0。
 validity: bit0〜4はoffset36〜52の各値、bit5はapplied sequenceが存在すること、残り0。
+2026-12-20 駆動候補のbit11。tick開始時に準備・許可・保留軌道・確定軌道が全て無効かつ両電流指令ゼロの場合のみ、C620へのゼロ電流送信失敗とC620側のTEC高止まり・パッシブを一時事象として扱う。次のSTATE送信キュー受理まで保持し、継続中は再報告する。新規PREPAREで旧世代の事象を破棄する。実際のバスオフ、中央側の通信異常、準備・運転中に立った異常の保持は変えない。STATEの配置と出力許可条件は不変。
+
 error_flagsは既存のERR_AMT22_TIMEOUTからERR_CONFIG_CRCまでbit0〜8を維持、bit9 TRAJECTORY_MISSING、bit10 LOCAL_COMMAND_TIMEOUT、bit11 LOCAL_BUS_OFF、bit12 MEASUREMENT_OVERFLOW、残り予約。
 通信成功だけでOUTPUT_PERMITTEDや計測validityを立てません。
 

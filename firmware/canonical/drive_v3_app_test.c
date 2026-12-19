@@ -4,16 +4,24 @@
 #include <stddef.h>
 
 static int16_t motor1, motor2;
+static bool reject_current, reject_state;
+static uint32_t reported;
+enum { BUS_ERROR = 1u<<11 };
 static bool send(void *ctx, uint16_t id, const void *data, uint8_t len)
 {
     assert(!ctx && data && ((id==V2_STATE+1 && len==64) || (id==V2_READY+1 && len==48)));
+    if (id==V2_STATE+1) {
+        if (reject_state) return false;
+        const uint8_t *b=data;
+        reported=b[60] | (uint32_t)b[61]<<8 | (uint32_t)b[62]<<16 | (uint32_t)b[63]<<24;
+    }
     return true;
 }
 static bool current(void *ctx, int16_t m1, int16_t m2)
 {
     assert(!ctx);
     motor1=m1; motor2=m2;
-    return true;
+    return !reject_current;
 }
 static drive_app_t a;
 static drive_sample_t sample={.calibrated=true,.amt_ok=true,.motors_ok=true};
@@ -45,8 +53,77 @@ static void start(void)
     drive_tick(&a,1,sample);
     assert(a.permitted && motor1>0 && motor2==-motor1);
 }
+static void test_idle_bus(void)
+{
+    start();
+    request.flags=0;
+    drive_rx(&a,2,V2_PERMISSION+1,&request,32);
+    assert(drive_update_idle(&a));
+    reject_current=true;
+    for (unsigned ms=2;ms<=5;ms++) drive_tick(&a,ms,sample);
+    assert(reported==BUS_ERROR && !motor1 && !motor2);
+    drive_sample_t idle=sample;
+    idle.motors_ok=false;
+    drive_tick(&a,10,idle);
+    assert(!reported && drive_update_idle(&a));
+    reject_current=false;
+    request.flags=1;
+    drive_rx(&a,11,V2_PERMISSION+1,&request,32);
+    assert(!a.permitted);
+
+    // A full TX queue must not swallow an idle event.
+    reject_current=reject_state=true;
+    drive_tick(&a,12,sample);
+    drive_tick(&a,15,idle);
+    assert(!reported);
+    reject_current=reject_state=false;
+    drive_tick(&a,20,idle);
+    assert(reported==BUS_ERROR);
+    drive_tick(&a,25,idle);
+    assert(!reported);
+
+    // Continuous C620 degradation stays visible until the bus recovers.
+    idle.bus[1].passive=true;
+    for (unsigned ms=26;ms<=50;ms++) drive_tick(&a,ms,idle);
+    assert(reported==BUS_ERROR);
+    idle.bus[1].passive=false;
+    drive_tick(&a,55,idle);
+    assert(!reported && drive_update_idle(&a));
+    idle.bus[1].off=true;
+    drive_tick(&a,56,idle);
+    idle.bus[1].off=false;
+    drive_tick(&a,60,idle);
+    assert(reported==BUS_ERROR);
+
+    // Preparation is already a live session, even before permission.
+    drive_init(&a,(drive_io_t){NULL,send,current},1,2);
+    request.flags=0;
+    drive_rx(&a,0,V2_PREPARE+1,&request,32);
+    assert(a.prepared && !a.permitted);
+    reject_current=true;
+    drive_tick(&a,1,sample);
+    reject_current=false;
+    drive_tick(&a,5,idle);
+    assert(reported==BUS_ERROR && drive_update_idle(&a));
+
+    start();
+    reject_current=true;
+    drive_tick(&a,2,sample);
+    reject_current=false;
+    drive_tick(&a,5,idle);
+    assert(reported==BUS_ERROR && drive_update_idle(&a));
+
+    start();
+    drive_rx(&a,2,V2_ESTOP,NULL,0);
+    idle.bus[0].tec=96;
+    for (unsigned ms=3;ms<=25;ms++) drive_tick(&a,ms,idle);
+    drive_tick(&a,30,sample);
+    assert(reported==BUS_ERROR && a.estop && drive_update_idle(&a));
+}
+
 int main(void)
 {
+    test_idle_bus();
     start();
     sample.bus[0].tec=1;
     drive_tick(&a,2,sample);
