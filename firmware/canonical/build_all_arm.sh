@@ -96,7 +96,7 @@ if [[ ${1:-} == --can-relay ]]; then
     drive_tag=$(cut -c1-8 ../build/canonical-can/drive_v3_can_g474.build_id)
     odom_tag=$(cut -c1-8 ../build/canonical-can/odom_v3_can_f405.build_id)
     flags+=(-DDSD_CAN_RELAY "-DDSD_FIELD_DRIVE_TAG=0x${drive_tag}U" "-DDSD_FIELD_ODOM_TAG=0x${odom_tag}U")
-    usb+=(central_v3_service.cpp ../src/protocol/upd1.c)
+    usb+=(central_v3_service.cpp ../src/protocol/upd1.c "$central"/src/control/rotation_trial.cpp)
 fi
 if [[ ${DSD_USE_TINYUSB:-0} == 1 ]]; then
     flags+=(-DDSD_USE_TINYUSB=1 -isystem "${TINYUSB_INCLUDE:?}" -I"${TINYUSB_CONFIG_DIR:?}")

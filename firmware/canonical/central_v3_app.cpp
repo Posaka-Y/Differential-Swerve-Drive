@@ -40,6 +40,11 @@ void CentralApp::read_host(uint64_t us)
         }
 #endif
         if (p.header.type==HELLO) {
+#ifdef DSD_CAN_RELAY
+            rotation.rebind(op);
+            setup_blocked=false;
+            session_input=false;
+#endif
             Hello h;
             ++token;
             connected=p.read(h) && !h.role && h.constants_hash==DSD_ROBOT_CONSTANTS_HASH &&
@@ -47,7 +52,25 @@ void CentralApp::read_host(uint64_t us)
             if (connected) hello(p.header.seq);
         } else if (connected) {
 #ifdef DSD_CAN_RELAY
-            if (p.header.type!=TIME_SYNC && p.header.type!=LED_THEME) motion_seen=true;
+            if (p.header.type==ROTATION_SETUP) {
+                RotationSetup setup{};
+                if (session_input || setup_blocked || rotation.selected() || !p.read(setup) ||
+                    !io.maintenance_ok || !io.maintenance_ok() || can1_rx_loss_events ||
+                    !rotation.select(setup,us,boot,op,peers.diag,in)) {
+                    setup_blocked=true;
+                    if (op.motor_power_enable || op.prepare_requested) failed=true;
+                } else {
+                    motion_seen=true;
+                    emit(ROTATION_STATUS,++seq,rotation.status);
+                }
+                continue;
+            }
+            if (setup_blocked && p.header.type!=TIME_SYNC) {
+                ModeReq req{};
+                if (p.header.type!=MODE_REQ || !p.read(req) || req.action!=STOP) continue;
+            }
+            if (rotation.selected() && !rotation.accept(p,us)) continue;
+            if (p.header.type!=TIME_SYNC && p.header.type!=LED_THEME) motion_seen=session_input=true;
 #endif
             Frame reply;
             if (core.ingest(p,us,us,reply) && reply.size) io.usb_write(reply.bytes,reply.size);
@@ -204,6 +227,7 @@ void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len
 void CentralApp::inputs(uint64_t us)
 {
     auto &s=in.safety;
+    s.stop_requested=false;
     s.configuration_ok=connected && boot;
     s.estop_ok=!estop;
     s.other_fault=failed || (last_tick && us-last_tick>10000);
@@ -225,6 +249,16 @@ void CentralApp::inputs(uint64_t us)
                    (d.validity&1) && d.steer_mdeg!=INT32_MIN;
         bool motors=(d.flags&V2_MOTORS)==V2_MOTORS && (d.validity&30)==30 &&
                     d.wheel_rpm_milli!=INT32_MIN && d.steer_rate_mdeg_s!=INT32_MIN;
+#ifdef DSD_CAN_RELAY
+        if (rotation.selected()) {
+            if (!op.motor_power_enable && !op.prepare_requested &&
+                rotation.status.phase==host::AwaitStart)
+                valid &= !(d.flags&(V2_MOTORS|V2_OUTPUT|V2_MISSING|V2_STOPPED)) && !d.errors;
+            if (!rotation.allow_output() && (d.flags&V2_OUTPUT)) valid=false;
+            if (op.output_permitted && motors && !rotation.allow_output())
+                valid &= fabsf(float(d.steer_rate_mdeg_s))<6000;
+        }
+#endif
         if (op.motor_power_enable) {
             valid &= d.central_boot==boot && d.epoch==op.epoch && !d.errors && !(d.flags&V2_STOPPED);
             if (running) {
@@ -237,7 +271,11 @@ void CentralApp::inputs(uint64_t us)
         s.drives_ok &= valid;
         s.motors_ready &= motors;
         ready &= n.ready && d.central_boot==boot && d.epoch==op.epoch && !d.errors;
-        quiet &= motors && us-n.at<10000 && fabsf(in.wheels[i].wheel_rpm)<=12 &&
+        float quiet_rpm=12;
+#ifdef DSD_CAN_RELAY
+        if (rotation.selected()) quiet_rpm=3;
+#endif
+        quiet &= motors && us-n.at<10000 && fabsf(in.wheels[i].wheel_rpm)<=quiet_rpm &&
                  fabsf(float(d.steer_rate_mdeg_s))<6000;
     }
     s.prepared_epoch=ready ? op.epoch : 0;
@@ -246,6 +284,11 @@ void CentralApp::inputs(uint64_t us)
     peers.diag.matched=peer_mask(us);
     s.drives_ok &= (peers.diag.matched&7)==7;
     s.odometry_ok &= (peers.diag.matched&8)!=0;
+    if (rotation.selected()) {
+        in.upper.valid=false;
+        s.other_fault |= can1_rx_loss_events!=0;
+        rotation.check(us,op,peers.diag,in);
+    }
 #endif
     still=quiet ? still+5 : 0;
     s.stop_confirmed=still>=100;
@@ -253,6 +296,10 @@ void CentralApp::inputs(uint64_t us)
 
 bool CentralApp::drive(uint64_t us, const RtOutput &rt)
 {
+    bool permit=op.output_permitted;
+#ifdef DSD_CAN_RELAY
+    permit &= rotation.allow_output();
+#endif
     if (op.start_accepted) {
         ++request;
         command=0;
@@ -263,10 +310,14 @@ bool CentralApp::drive(uint64_t us, const RtOutput &rt)
         }
         hello(++seq);
     }
-    if (op.output_permitted) {
+    if (permit) {
         ++command;
         for (int i=0;i<3;i++) {
+#ifdef DSD_CAN_RELAY
+            const auto &m=rotation.selected() ? rotation.target(i) : rt.allocation.modules[i];
+#else
             const auto &m=rt.allocation.modules[i];
+#endif
             drive_v2_trajectory_t t{boot,op.epoch,command,5000,0,0,0,0,0,0};
             auto milli=[](float v)->int32_t {
                 return fabsf(v)<2147483.f ? lroundf(v*1000) : INT32_MIN;
@@ -289,14 +340,14 @@ bool CentralApp::drive(uint64_t us, const RtOutput &rt)
     for (int i=0;i<3;i++) {
         auto &n=nodes[i];
         if (!n.expected_boot || (op.prepare_requested && n.ready)) continue;
-        drive_v2_request_t q{boot,op.epoch,n.expected_boot,request,uint32_t(op.output_permitted)};
-        if (op.prepare_requested || op.output_permitted || !op.motor_power_enable) {
+        drive_v2_request_t q{boot,op.epoch,n.expected_boot,request,uint32_t(permit)};
+        if (op.prepare_requested || permit || !op.motor_power_enable) {
             uint16_t id=(op.prepare_requested ? V2_PREPARE : V2_PERMISSION)+i+1;
             if (!io.can3(id,&q,sizeof q)) return false;
             if (!op.prepare_requested && !op.motor_power_enable) n.expected_boot=0;
         }
     }
-    running=op.output_permitted;
+    running=permit;
     return true;
 }
 
@@ -326,6 +377,9 @@ const RtOutput &CentralApp::tick(uint64_t us)
     const bool powered=op.motor_power_enable;
     const auto &rt=core.step(us,in);
     op=rt.op;
+#ifdef DSD_CAN_RELAY
+    if (rotation.selected()) rotation.apply(us,op,in);
+#endif
     io.coil(op.motor_power_enable && !estop);
     if (estop || !drive(us,rt)) {
         io.coil(false);
@@ -372,6 +426,7 @@ const RtOutput &CentralApp::tick(uint64_t us)
         emit(ODOM_FAULT,++seq,first_odom_fault);
 #ifdef DSD_CAN_RELAY
     if (connected && !service.unit && ticks%20==1) emit(PEER_DIAG,++seq,peers.diag);
+    if (connected && rotation.selected() && ticks%4==2) emit(ROTATION_STATUS,++seq,rotation.status);
 #endif
     ++ticks;
     return rt;

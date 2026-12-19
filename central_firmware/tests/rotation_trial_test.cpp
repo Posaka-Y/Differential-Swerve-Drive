@@ -1,0 +1,271 @@
+// The real CentralApp and three drive applications. Synthetic motor/encoder
+// feedback follows the last command. This checks the wire and interlocks,
+// not actual motor response, installed polarity or stopping distance.
+#include "central_v3_app.h"
+#include "drive_v3_app.h"
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include <vector>
+
+using namespace dsd;
+using namespace central;
+using namespace host;
+namespace {
+CentralApp *app;
+drive_app_t drives[3];
+drive_v2_trajectory_t target[3];
+float angle[3]={-17.23f,-179.91f,166.11f};
+uint64_t now=100000;
+uint32_t seq,requests,permissions,commits,nonzero;
+bool coil,estop,stuck,zero,reverse_yaw;
+bool pipe_mode;
+uint8_t signs;
+std::vector<uint8_t> bytes;
+RotationStatus report{};
+OperationOutputs op{};
+constexpr uint64_t boots[4]={101,102,103,104};
+
+template<class T> void send(Type type,const T &value) {
+    Frame f;
+    assert(encode(type,++seq,&value,sizeof value,f));
+    bytes.insert(bytes.end(),f.bytes,f.bytes+f.size);
+}
+size_t read_usb(uint8_t *out,size_t len) {
+    assert(bytes.size()<=len);
+    if (!bytes.empty()) memcpy(out,bytes.data(),bytes.size());
+    auto n=bytes.size(); bytes.clear(); return n;
+}
+bool write_usb(const uint8_t *data,size_t n) {
+    if (pipe_mode) assert(fwrite(data,1,n,stdout)==n);
+    Decoder d; Packet p;
+    for (size_t i=0;i<n;i++) if (d.push(data[i],p) && p.header.type==ROTATION_STATUS)
+        assert(p.read(report));
+    return true;
+}
+bool can1(uint16_t id,const uint8_t *p) {
+    if (id==CAN1_UPPER_GOAL) assert(!(p[7]&CAN1_ENABLE));
+    return true;
+}
+bool can3(uint16_t id,const void *data,uint8_t len) {
+    if (id>V2_PERMISSION && id<=V2_PERMISSION+3) {
+        drive_v2_request_t q{};
+        memcpy(&q,data,len);
+        if (q.flags) {
+            assert(coil && !zero);
+            ++permissions;
+        }
+    }
+    if (id==V2_COMMIT) { assert(!zero); ++commits; }
+    if (id>V2_TRAJECTORY && id<=V2_TRAJECTORY+3) {
+        assert(coil && !zero && len==48);
+        unsigned i=id-V2_TRAJECTORY-1;
+        auto &t=target[i];
+        memcpy(&t,data,len);
+        assert(std::abs(t.wheel_rpm_milli)<=18365);
+        if (t.wheel_rpm_milli) {
+            ++nonzero;
+            assert((t.wheel_rpm_milli<0)==bool(signs&(1u<<i)));
+            for (float v:angle) assert(fabsf(remainderf(v-90,180))<2);
+        }
+        if (!stuck) assert(fabsf(t.steer_mdeg*.001f-angle[i])<.21f);
+    }
+    for (auto &d:drives) drive_rx(&d,now/1000,id,data,len);
+    return true;
+}
+bool reply(void *,uint16_t id,const void *data,uint8_t n) {
+    app->can3_rx(now,id,data,n);
+    return true;
+}
+void sample(uint16_t flags=Connected|Neutral,float omega=0,float x=0) {
+    send(TELEOP_INPUT,TeleopInput{++requests,0,flags,x,0,omega});
+}
+void mode(Action a) { send(MODE_REQ,ModeReq{a,++requests}); }
+void step() {
+    for (unsigned j=0;j<5;j++) {
+        now+=1000;
+        for (unsigned i=0;i<3;i++) {
+            auto &d=drives[i];
+            drive_sample_t m{};
+            m.motors_ok=coil;
+            m.amt_ok=m.calibrated=true;
+            if (d.permitted) {
+                assert(!zero);
+                if (!stuck) angle[i]=target[i].steer_mdeg*.001f;
+                m.rpm1=std::lround(target[i].wheel_rpm_milli*.001f*19/DSD_DRIVE_DRIVE_RATIO);
+                m.rpm2=-m.rpm1;
+            }
+            m.steer_deg=angle[i];
+            drive_tick(&d,now/1000,m);
+        }
+    }
+    for (uint8_t i=1;i<=3;i++) {
+        uint32_t h[8]={100u+i,0,0x1234,3,DSD_ROBOT_CONSTANTS_HASH,uint32_t(i)|0x300,0,0};
+        app->can3_rx(now,0x400+i,h,32);
+    }
+    const uint8_t id[8]={0x78,0x56,0,0,3,8,0x47,0};
+    app->can1_rx(now,0x6c4,id,8);
+    app->can1_rx(now,0x6f4,reinterpret_cast<const uint8_t *>(&boots[3]),8);
+    if (!(now%10000)) {
+        const uint8_t n=uint8_t(now/10000);
+        uint8_t xy[8]{},yaw[8]{},imu[8]{},w[8]{};
+        yaw[6]=w[7]=n; yaw[7]=w[6]=13;
+        if (report.kind==Ground && drives[0].permitted && target[0].wheel_rpm_milli) {
+            const int16_t gz=reverse_yaw?1300:-1300;
+            memcpy(imu+4,&gz,2);
+            const int16_t wheels[3]={45,18,-18};
+            memcpy(w,wheels,6);
+        }
+        app->can1_rx(now,0x300,xy,8);
+        app->can1_rx(now,0x301,yaw,8);
+        app->can1_rx(now,0x303,imu,8);
+        app->can1_rx(now,0x302,w,8);
+    }
+    op=app->tick(now).op;
+}
+bool select(uint8_t kind,uint8_t invert=0) {
+    report={};
+    zero=kind==MotorCheck;
+    signs=invert;
+    send(HELLO,Hello{});
+    for (int i=0;i<5;i++) step();
+    RotationSetup cfg{9,op.epoch,{},++requests,kind,invert};
+    memcpy(cfg.peers,boots,sizeof boots);
+    send(ROTATION_SETUP,cfg); step();
+    return report.nonce==cfg.nonce;
+}
+void arm() {
+    sample(); step(); sample(Connected|Neutral|Options); mode(ARM); step();
+    assert(op.start_accepted && !coil);
+    for (int i=0;i<40;i++) { if (i%4==0) sample(); step(); }
+    assert(coil && op.state==OperationState::Ready && report.phase==AwaitHold);
+}
+void hold(unsigned ticks,bool run=true) {
+    for (unsigned i=0;i<ticks;i++) {
+        if (i%4==0) {
+            if (run) sample(Connected|R1,.25f); else sample();
+        }
+        step();
+    }
+}
+void enable() {
+    sample(); mode(RUN_TELEOP); step();
+    sample(Connected|Neutral|R1); step();
+}
+void done() {
+    assert(!coil && op.state==OperationState::Off && report.phase==Complete);
+    for (auto &d:drives) assert(!d.permitted);
+    unsigned before=nonzero;
+    sample(); step(); sample(Connected|Neutral|Options); mode(ARM); step();
+    assert(!coil && !op.start_accepted && nonzero==before);
+}
+void motor_check() {
+    unsigned prior=commits;
+    assert(select(MotorCheck));
+    arm(); hold(100,false); done();
+    assert(commits==prior);
+}
+
+// The Python trial runner can supply the same host-bin packets as the ROS
+// bridge. One request advances the test clock 5 ms. No real devices.
+int pipe_trial() {
+    pipe_mode=true;
+    uint16_t n;
+    while (fread(&n,2,1,stdin)==1) {
+        assert(n<=2*MaxFrame);
+        bytes.resize(n);
+        if (n) assert(fread(bytes.data(),1,n,stdin)==n);
+        Decoder d; Packet p;
+        for (auto b:bytes) if (d.push(b,p) && p.header.type==ROTATION_SETUP) {
+            RotationSetup s{};
+            assert(p.read(s));
+            zero=s.kind==MotorCheck;
+            signs=s.reverse_mask;
+        }
+        step();
+        // Zero-length COBS record marks the end of this clock step.
+        fputc(0,stdout);
+        fflush(stdout);
+    }
+    assert(!coil && !op.output_permitted);
+    return 0;
+}
+}
+
+int main(int argc,char **argv) {
+    CentralApp central(9,{read_usb,write_usb,can1,can3,[]{return !estop;},[](bool on){coil=on;},
+                          []{return true;},[]{return !coil && !estop;},0x12345678,
+                          nullptr,0x1234,0x5678});
+    app=&central;
+    for (int i=0;i<3;i++)
+        drive_init(&drives[i],{nullptr,reply,[](void *,int16_t a,int16_t b){
+            assert(!zero || (!a && !b)); return true;
+        }},i+1,boots[i]);
+    if (argc==2 && !strcmp(argv[1],"--pipe")) return pipe_trial();
+    assert(argc==1);
+    assert(!select(Ground));
+    sample(); step(); mode(ARM); step(); assert(!op.start_accepted && !coil);
+    assert(!select(Lifted));
+    motor_check();
+    assert(!permissions && !nonzero);
+    assert(select(Lifted));
+    sample(Connected|Options|Neutral); mode(ARM); step();
+    assert(!op.start_accepted && !coil);
+    motor_check();
+    assert(select(Lifted)); arm(); enable(); hold(1000); done();
+    assert(nonzero>0 && permissions==3);
+    assert(fabsf(angle[0]+90)<.001f && fabsf(angle[1]+90)<.001f && fabsf(angle[2]-90)<.001f);
+    unsigned before=nonzero;
+    angle[1]+=8;
+    assert(!select(Ground,5) && !coil);
+    angle[1]-=8;
+    assert(select(Ground,5)); arm(); enable(); hold(320); done();
+    assert(nonzero>before && !select(Ground,5));
+    motor_check(); assert(select(Lifted)); arm(); enable(); hold(50);
+    sample(); step(); hold(100,false);
+    assert(!coil && report.phase==Aborted && !select(Ground));
+    motor_check(); assert(select(Lifted)); arm(); enable(); hold(50);
+    for (int i=0;i<260;i++) step();  // input disappears
+    assert(!coil && report.phase==Aborted && report.error==RotationTrial::MissedDeadline);
+    motor_check(); assert(select(Lifted)); arm(); enable(); hold(8);
+    sample(Connected|R1,0,.1f); step(); hold(120,false);
+    assert(!coil && report.phase==Aborted && report.error==RotationTrial::InvalidCommand);
+    motor_check(); assert(select(Lifted)); arm(); enable(); hold(8);
+    send(UPPER_GOAL,UpperGoal{30,0,0,1,0}); step(); hold(120,false);
+    assert(!coil && report.phase==Aborted && report.error==RotationTrial::InvalidCommand);
+    motor_check(); assert(select(Lifted)); arm(); enable(); hold(50);
+    estop=true; step();
+    assert(!coil && op.state==OperationState::Fault);
+    estop=false;
+    // Independent boots for failure tests. No clearing or resuming a failed run.
+    for (unsigned fault=0;fault<3;fault++) {
+        CentralApp test(9,{read_usb,write_usb,can1,can3,[]{return true;},[](bool on){coil=on;},
+                            []{return true;},[]{return !coil;},0x12345678,nullptr,0x1234,0x5678});
+        app=&test;
+        op={};
+        for (unsigned i=0;i<3;i++) {
+            angle[i]=0;
+            drive_init(&drives[i],{nullptr,reply,[](void*,int16_t,int16_t){return true;}},i+1,boots[i]);
+        }
+        motor_check();
+        assert(select(Lifted)); arm(); enable();
+        unsigned count=nonzero;
+        if (fault==0) {
+            stuck=true;
+            hold(160);
+            assert(!coil && op.state==OperationState::Fault && nonzero==count);
+            stuck=false;
+        } else if (fault==1) {
+            test.can1_rx_lost();
+            step();
+            assert(!coil && op.state==OperationState::Fault && nonzero==count);
+        } else {
+            hold(1000); done();
+            assert(select(Ground,0)); arm(); enable();
+            reverse_yaw=true;
+            hold(400);
+            assert(!coil && report.phase==Aborted && report.error==RotationTrial::WrongYaw);
+        }
+    }
+    puts("zero-output motor check, tangent alignment, signed pulse, single start, release and estop OK");
+}

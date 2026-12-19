@@ -229,7 +229,7 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     s.options_start = false;
     s.arm_requested = action_ == ARM;
     s.clear_fault = action_ == CLEAR_FAULT;
-    s.stop_requested = action_ == STOP || (in.degraded_flags & ESTIMATOR_FATAL);
+    s.stop_requested = s.stop_requested || action_ == STOP || (in.degraded_flags & ESTIMATOR_FATAL);
     const auto previous = out_.op.state;
     out_.reference = {};
     const bool active = queue_.evaluate(now, out_.reference);

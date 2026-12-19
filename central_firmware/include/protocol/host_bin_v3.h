@@ -7,10 +7,11 @@ namespace dsd { namespace host {
 constexpr size_t MaxPayload = 240, MaxFrame = 8 + MaxPayload + 2 + 2;
 enum Type : uint8_t {
     HELLO = 1, TIME_SYNC = 2, MODE_REQ = 0x10, TELEOP_INPUT, TRAJECTORY_CHUNK, UPPER_GOAL,
-    LED_THEME = 0x14,
+    LED_THEME = 0x14, ROTATION_SETUP = 0x15,
     CAN_MAINT = 0x20,
     STATE_FAST = 0x80, DRIVE_STATE, IMU_ODOM_RAW, UPPER_STATE, POWER_DIAG, LED_DIAG,
-    PEER_DIAG = 0x86, ODOM_FAULT = 0x87, ODOM_LINK_DIAG = 0x88, CAN_MAINT_RX = 0x90
+    PEER_DIAG = 0x86, ODOM_FAULT = 0x87, ODOM_LINK_DIAG = 0x88,
+    ROTATION_STATUS = 0x89, CAN_MAINT_RX = 0x90
 };
 enum Action : uint8_t { ARM = 1, RUN_TELEOP, RUN_TRAJ, STOP, CLEAR_FAULT };
 enum Button { Connected = 1, R1 = 2, L1 = 4, Options = 8, Circle = 16, Neutral = 32 };
@@ -39,6 +40,21 @@ struct TrajectoryChunk {
 };
 struct UpperGoal { float z_mm, r_mm, theta_deg; uint8_t gripper_cmd, homing_req; };
 struct LedTheme { uint32_t seq; uint8_t theme; };
+enum RotationKind : uint8_t { MotorCheck=1, Lifted=2, Ground=3 };
+enum RotationPhase : uint8_t { AwaitStart=1, Preparing, AwaitHold, Aligning, Spinning,
+                               Braking, Complete, Aborted };
+struct RotationSetup {
+    uint64_t central_boot, epoch, peers[4]; // epoch before ARM, peer boots 1..4
+    uint32_t nonce;
+    uint8_t kind, reverse_mask;
+};
+struct RotationStatus {
+    uint64_t time_us;
+    uint32_t nonce;
+    uint8_t kind, phase, reverse_mask, error;
+    float tangent_deg[3], wheel_rpm;
+};
+static_assert(sizeof(RotationSetup)==54 && sizeof(RotationStatus)==32,"rotation trial wire layout");
 struct OdomFault {
     uint64_t time_us, gap_us;
     uint32_t yaw_age_us, imu_age_us;

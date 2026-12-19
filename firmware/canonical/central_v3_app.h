@@ -3,6 +3,7 @@
 #include "control/central_led.h"
 #include "protocol/drive_v2.h"
 #ifdef DSD_CAN_RELAY
+#include "control/rotation_trial.h"
 #include "protocol/upd1.h"
 #endif
 
@@ -73,6 +74,8 @@ private:
         bool writing=false;
     } service;
     bool motion_seen=false;
+    RotationTrial rotation;
+    bool setup_blocked=false, session_input=false;
     struct Peers {
         host::PeerDiag diag{};
         uint64_t seen[4]{}, odom_boot_at=0;

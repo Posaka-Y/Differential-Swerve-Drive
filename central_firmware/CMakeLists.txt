@@ -3,6 +3,7 @@ project(differential_swerve_central_core LANGUAGES C CXX)
 
 add_library(differential_swerve_central_core
     src/control/central_rt_core.cpp
+    src/control/rotation_trial.cpp
     src/control/central_fusion.cpp
     ../firmware/src/protocol/can1_compact_v2b.c
     src/protocol/host_bin_v3.cpp
@@ -130,6 +131,14 @@ target_compile_features(central_service_test PRIVATE cxx_std_17)
 target_compile_definitions(central_service_test PRIVATE DSD_CAN_RELAY)
 target_compile_options(central_service_test PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
 add_test(NAME central_service_test COMMAND central_service_test)
+add_executable(rotation_trial_test tests/rotation_trial_test.cpp
+    ${canonical}/central_v3_app.cpp ${canonical}/central_v3_service.cpp ../firmware/src/protocol/upd1.c)
+target_include_directories(rotation_trial_test PRIVATE ${canonical})
+target_link_libraries(rotation_trial_test PRIVATE differential_swerve_central_core canonical_drive)
+target_compile_features(rotation_trial_test PRIVATE cxx_std_17)
+target_compile_definitions(rotation_trial_test PRIVATE DSD_CAN_RELAY)
+target_compile_options(rotation_trial_test PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
+add_test(NAME rotation_trial_test COMMAND rotation_trial_test)
 target_link_libraries(drive_v3_app_test PRIVATE canonical_drive)
 target_sources(odom_v3_app_test PRIVATE ../firmware/src/odometry.c
     ../firmware/src/odom_gyro.c ../firmware/src/odom_quality.c)
