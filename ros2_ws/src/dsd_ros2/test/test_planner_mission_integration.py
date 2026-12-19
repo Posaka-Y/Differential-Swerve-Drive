@@ -53,8 +53,40 @@ class TrajectoryTest(unittest.TestCase):
         ]:
             self.assertLess(abs(derivative - (end - start) / 0.00002), 1e-7)
         values = link.SEGMENT.unpack_from(chunk(path, 3, 2, 1000000, 0), link.CHUNK.size)
-        for actual, expected in zip(values[-3:], ref[-3:]):
+        end = path.sample(1.02)
+        # Both velocities are linear over the segment and meet the next one.
+        for actual, expected in zip(
+            values[-3:], (ref.yaw, ref.omega, (end.omega - ref.omega) / 0.02)
+        ):
             self.assertAlmostEqual(actual, expected, places=6)
+        _, x, vx, ax, jx, y, vy, ay, jy, *_ = values
+        self.assertAlmostEqual(vx + 0.02 * ax, end.velocity.real, places=6)
+        self.assertAlmostEqual(vy + 0.02 * ay, end.velocity.imag, places=6)
+        self.assertEqual((jx, jy), (0, 0))
+        self.assertLess(abs(complex(x, y) + 0.02 * complex(vx, vy)
+                            + 0.0002 * complex(ax, ay) - end.position), 2e-5)
+
+    def test_turning_stop_does_not_spin_wheels(self):
+        # 1 m + 90 deg. Mixed polynomial orders used to demand 1750 deg/s here.
+        path = WaypointTrajectory([(0, 0, 0), (1, 1, math.pi / 2), (0, 0, 0)])
+        peak = 0.0
+        for phase in range(0, 20000, 1000):
+            for i in range(math.ceil(path.duration * 50) + 2):
+                raw = chunk(path, i + 1, 1, 40000 + 20000 * i, 60000 + phase)
+                _, _, vx, ax, jx, _, vy, ay, jy, psi, w, alpha = link.SEGMENT.unpack_from(
+                    raw, link.CHUNK.size
+                )
+                for t in (0, 0.005, 0.01, 0.015):
+                    v = complex(vx, vy) + t * complex(ax, ay) + t * t / 2 * complex(jx, jy)
+                    a, rate = complex(ax, ay) + t * complex(jx, jy), w + t * alpha
+                    turn = cmath.exp(1j * (psi + t * w + t * t / 2 * alpha))
+                    for m in DRIVE["modules"]:
+                        arm = complex(m["x_m"], m["y_m"]) * turn
+                        u = v + 1j * rate * arm
+                        if abs(u) > 0.001:
+                            du = a + (1j * alpha - rate**2) * arm
+                            peak = max(peak, abs(math.degrees((du / u).imag - rate)))
+        self.assertLess(peak, 200)
 
 
 class IntegrationTest(unittest.TestCase):

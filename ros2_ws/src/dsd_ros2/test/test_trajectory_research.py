@@ -112,4 +112,5 @@ class OfflineTests(unittest.TestCase):
                     self.tc.Timed(path)
             else:
                 route = self.tc.Timed(path)
-                self.assertGreater(wire(packets(route))[0], 1.0)
+                # Equal x/y and yaw order removes the former wire-only overspeed.
+                self.assertLess(wire(packets(route))[0], 1.05)

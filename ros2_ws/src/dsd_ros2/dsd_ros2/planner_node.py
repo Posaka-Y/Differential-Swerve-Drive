@@ -196,15 +196,21 @@ def chunk(route, seq, epoch, t0_us, start_us, origin=0j, yaw=0.0, *, hermite=Fal
     if isinstance(route, WaypointTrajectory):
         refs = [route.sample(t + i * h) for i in range(4)]
         knots = [(r.position, r.velocity) for r in refs]
-        angles = [(yaw + r.yaw, r.omega, r.alpha) for r in refs]
+        # Yaw has no jerk on the wire. While turning give x/y the same order, matching the
+        # velocities at both ends: unequal truncation spins the wheels near standstill.
+        turning = any(r.omega or r.alpha for r in refs)
+        angles = [(yaw + r.yaw, r.omega, (q.omega - r.omega) / h)
+                  for r, q in itertools.pairwise(refs)]
     else:
         knots = [sample(route, t + i * h, hermite=hermite) for i in range(4)]
-        angles = [(yaw, 0.0, 0.0)] * 3
+        angles, turning = [(yaw, 0.0, 0.0)] * 3, False
     segments = []
     for (p, v), (q, w) in itertools.pairwise(knots):
         mean = (q - p) / h
         a = axis * (6 * mean - 4 * v - 2 * w) / h
         j = axis * 6 * (v + w - 2 * mean) / h**2
+        if turning:
+            a, j = axis * (w - v) / h, 0j
         p, v = origin + axis * p, axis * v
         segments.append(
             (

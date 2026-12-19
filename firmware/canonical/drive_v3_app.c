@@ -15,7 +15,19 @@ void drive_init(drive_app_t *a, drive_io_t io, uint8_t id, uint64_t boot)
     cfg.steer_accel_rpm_per_s = 480.0f;
     cfg.mode_integral_limit = 2400.0f;
     cfg.drive_onset_integral_clamp_current = 1200.0f;
+    /* Steering tune of the same deployed drive_rc. Its wheel friction FF is not
+     * ported: compare that on the ground first (it overshoots with lifted wheels). */
+    cfg.angle_kp_rpm_per_deg = 5.5f;
+    cfg.moving_angle_kp_rpm_per_deg = 4.9f;
+    cfg.steer_mode_kp = 92.0f;
+    cfg.steer_brake_kp_multiplier = 1.35f;
+    cfg.steer_accel_ff_current_per_mode_rpm_per_s = 1.0f;
+    cfg.steer_decel_ff_current_per_mode_rpm_per_s = 1.0f;
+    cfg.steer_position_friction_gain = 0.0f; /* printed seam repaired */
     unit_controller_init(&a->controller, &cfg);
+    unit_controller_set_uniform_steer_brake_kp_schedule(&a->controller);
+    for (unsigned i = 1; i < UNIT_STEER_GAIN_KNOT_COUNT; ++i)
+        a->controller.steer_gain_knots[i].mode_kp *= 1.4f;
 }
 
 static void inhibit(drive_app_t *a, uint32_t reason)

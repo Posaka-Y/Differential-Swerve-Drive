@@ -541,7 +541,9 @@ int main(int argc, char **argv) {
     ModuleFeedback sample[] = {{0, 0, true}, {30, 0, true}, {-60, 0, true}};
     CoordinatorOutput out{};
     CoordinatorState ik{};
-    check(coordinate_twist(cfg, {2, 0, 0}, {}, sample, &ik, &out));
+    auto instant = cfg; // allocation check without the target slew of the default
+    instant.reversal = ReversalPolicy::Legacy;
+    check(coordinate_twist(instant, {2, 0, 0}, {}, sample, &ik, &out));
     auto ls = gains(Weighted, sample, out);
     check(fabs(2 * ls[0] - 1.55784) < .0001 && fabs(2 * ls[1] - 1.20219) < .0001 &&
           fabs(2 * ls[2] - .87918) < .0001);

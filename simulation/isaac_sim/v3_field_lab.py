@@ -103,7 +103,7 @@ class V3:
             g["kp_yaw"],
             g["max_corr_v"],
             g["max_corr_omega"],
-            g["drive_accel_ff_gain"],
+            g["drive_accel_ff_gain"] / 2.0,  # The ABI multiplies the board gain of 2.
             self.cap,
         )
         if not self.ctx:

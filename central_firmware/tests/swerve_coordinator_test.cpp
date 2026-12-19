@@ -54,6 +54,10 @@ void expect_near(float actual, float expected, float tolerance,
 CoordinatorConfig test_config()
 {
     CoordinatorConfig config = default_coordinator_config();
+    expect_true(config.reversal == dsd::central::ReversalPolicy::Bounded,
+                "robot and SIL default bounds steer target steps");
+    // The tests below jump between unrelated angles to check the kinematics alone.
+    config.reversal = dsd::central::ReversalPolicy::Legacy;
     expect_near(config.modules[0].x_m, -0.21650635f, 1e-5f,
                 "unit 1 project x");
     expect_near(config.modules[0].y_m, 0.125f, 1e-5f,

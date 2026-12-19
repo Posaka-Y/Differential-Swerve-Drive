@@ -71,6 +71,7 @@ CoordinatorConfig default_coordinator_config()
     config.zero_speed_epsilon_mps = DSD_DRIVE_ZERO_SPEED_EPSILON_MPS;
     config.flip_hysteresis_deg = DSD_DRIVE_FLIP_HYSTERESIS_DEG;
     config.flip_max_wheel_rpm = DSD_DRIVE_FLIP_MAX_WHEEL_RPM;
+    config.reversal = ReversalPolicy::Bounded;
     configure_project_geometry(&config, kProjectWheelRadiusM);
     return config;
 }
