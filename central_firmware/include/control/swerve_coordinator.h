@@ -36,6 +36,8 @@ struct ModuleFeedback {
     bool valid;
 };
 
+enum class ReversalPolicy { Legacy, Wait, Bounded };
+
 struct CoordinatorConfig {
     ModuleGeometry modules[kDriveModuleCount];
     float planned_motor_rpm;
@@ -44,6 +46,8 @@ struct CoordinatorConfig {
     float zero_speed_epsilon_mps;
     float flip_hysteresis_deg;
     float flip_max_wheel_rpm;
+    // Bounded assumes one committed allocation every 5 ms (preview on a copy).
+    ReversalPolicy reversal;
 };
 
 struct ModuleTarget {
@@ -90,7 +94,8 @@ void reset_coordinator_state(CoordinatorState *state);
 /* Converts one body-twist time slice into three mutually consistent module
  * targets. Returns false for invalid/missing geometry and leaves output in a
  * safe all-zero state. The common planned-envelope scale is applied equally
- * to all three modules so the requested chassis direction is preserved. */
+ * to all three modules. During reversal waiting or steering catch-up the
+ * affected wheels may deviate from the requested rigid body motion. */
 bool coordinate_twist(const CoordinatorConfig &config,
                       const Twist2d &twist,
                       const TwistDerivative2d &derivative,

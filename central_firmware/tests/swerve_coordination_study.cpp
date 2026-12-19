@@ -1,12 +1,32 @@
 // CPU experiment only. Reuse the V3 codec, ARM/permission handshake, and
-// commit path in the SIL TU so no policy switch enters production firmware.
+// commit path in the SIL TU. Drive gain overrides are confined to this test.
 #include "../sil/v3_isaac_bridge.cpp"
 #include <array>
+#include <cstdlib>
 #include <complex>
 #include <random>
 #include <stdexcept>
 #include <vector>
 #include <string>
+
+// Test-only V2 friction terms from 7a054209, before V3 current limiting.
+// The V3 app still performs every check and supplies its own acceleration FF.
+static int profile = 0;
+#ifdef STUDY_WRAP_PI
+extern "C" void __real_unit_controller_update(unit_controller_t *, const unit_measurement_t *,
+                                              float, unit_control_output_t *);
+extern "C" void __wrap_unit_controller_update(unit_controller_t *u, const unit_measurement_t *m,
+                                              float dt, unit_control_output_t *o) {
+    if (profile & 2) {
+        const float w = u->target.target_wheel_rpm / DSD_DRIVE_DRIVE_RATIO;
+        u->drive_accel_ff_current += 450 * w / (fabsf(w) + 3) + 6 * w;
+        if (fabsf(u->drive_mode_filtered_rpm) <= u->config.drive_motion_threshold_rpm &&
+            fabsf(w) > u->config.drive_motion_threshold_rpm)
+            u->config.drive_mode_ki *= 8; // drive_tick refreshes Ki every ms
+    }
+    __real_unit_controller_update(u, m, dt, o);
+}
+#endif
 
 namespace {
 using Z = std::complex<double>;
@@ -22,7 +42,11 @@ void check(bool ok) {
         throw std::runtime_error("coordination check");
 }
 
-enum Route { Eight, Spin, Stop };
+float option(const char *key, float fallback = 0) {
+    const char *value = std::getenv(key);
+    return value ? std::stof(value) : fallback;
+}
+enum Route { Eight, Spin, Stop, Circle };
 enum Policy { Base, Cosine, Common, Weighted, Speed, Both, Local, LocalSpeed };
 struct Sample {
     Z p, v, a;
@@ -33,7 +57,7 @@ struct Path {
     Route route;
     int side;
     double spin;
-    double duration() const { return route == Eight ? 1 + pi * 1.6 * sqrt(2.) : route == Spin ? 4 : 2; }
+    double duration() const { return route == Eight ? 1 + pi * 1.6 * sqrt(2.) : route == Spin ? 4 : route == Circle ? 1 + 1.6 * pi : 2; }
     Sample at(double t, double s = 1) const {
         // Integrated half-cosine speed ramps of nominal length one second.
         auto ramp = [](double x) -> Vec {
@@ -45,6 +69,11 @@ struct Path {
         };
         auto up = ramp(t * s), down = route == Stop ? Vec{} : ramp(t * s - duration() + 1);
         double l = up[0] - down[0], v = (up[1] - down[1]) * s, a = (up[2] - down[2]) * s * s;
+        if (route == Circle) {
+            Z tangent = std::polar(1., side * l / 1.6 * 2);
+            return {-J * (tangent - 1.) * (1.6 * side), 2 * v * tangent,
+                    (2 * a + J * (side * 2.5 * v * v)) * tangent, 0, 0, 0};
+        }
         if (route != Eight) {
             double k = route == Spin ? spin * side : 0;
             return {2 * l, 2 * v, 2 * a, k * l, k * v, k * a};
@@ -242,6 +271,7 @@ constexpr Load drive[] = {
 constexpr double cross[] = {-.645, -.443, .584};
 struct Conditions {
     int lag = 0, missing = 0;
+    double load = 0, wheelMass = 1;
     double friction = 1, inertia = 1, initial = 0;
     float budget = cfg.planned_motor_rpm;
 };
@@ -254,8 +284,13 @@ struct Axis {
                    (l.inertia * p.inertia);
         };
         double da = step(steer[i], common, .5 * (o.motor1_current + o.motor2_current), a);
-        double db = step(drive[i], diff, .5 * (o.motor1_current - o.motor2_current), b) -
-                    cross[i] * da / (drive[i].inertia * p.inertia);
+        auto wheel = drive[i];
+        // Interpolate to an independent ground-load stress point (1300 raw
+        // breakaway, 1800 at 100 wheel rpm). Not an identified contact model.
+        wheel.friction += p.load * (1300 - wheel.friction);
+        wheel.damping += p.load * (5 * cfg.drive_ratio - wheel.damping);
+        double db = (step(wheel, diff, .5 * (o.motor1_current - o.motor2_current), b) -
+                     cross[i] * da / (drive[i].inertia * p.inertia)) / p.wheelMass;
         angle += .006 * cfg.steer_ratio * (a + .0005 * da);
         a += .001 * da;
         b += .001 * db;
@@ -279,7 +314,9 @@ void run(Path path, Policy policy, Conditions p, int seed) {
     Sim sim(angles, {}, 1, 1400);
     auto config = cfg;
     config.planned_motor_rpm = p.budget;
-    sim.core = CentralRtCore(boot, {}, config);
+    config.reversal = ReversalPolicy(int(option("REV")));
+    const float kp = option("KP"), ky = option("KY");
+    sim.core = CentralRtCore(boot, {kp, ky, .5f, 1}, config);
     Axis ax[3]{};
     float init[3];
     auto start = path.at(.001);
@@ -290,6 +327,21 @@ void run(Path path, Policy policy, Conditions p, int seed) {
         init[i] = float(ax[i].angle + front[i]);
     }
     check(v3_sim_arm_and_seed(&sim, 0, init));
+    for (auto &d : sim.drive) {
+        auto &u = d.controller;
+        if (profile & 1) {
+            u.config.angle_kp_rpm_per_deg = 5.5f;
+            u.config.moving_angle_kp_rpm_per_deg = 4.9f;
+            u.config.steer_position_friction_gain = 0;
+            for (auto &k : u.steer_gain_knots) {
+                k.mode_kp = k.speed_rpm ? 92 * 1.4f : 92;
+                k.accel_ff_gain = k.decel_ff_gain = 1;
+                k.brake_kp_multiplier = 1.35f;
+            }
+        }
+        if (profile & 2)
+            u.config.drive_integral_floor_current = 0;
+    }
     double s = path.factor(policy, p.budget);
     if (policy >= Local && path.route == Spin)
         path.plan(p.budget, policy == Local);
@@ -301,7 +353,11 @@ void run(Path path, Policy policy, Conditions p, int seed) {
             curve.push_back(path.at(i * path.duration() / 1000).p);
     std::mt19937 rng(seed);
     std::vector<std::array<ModuleFeedback, 3>> history;
-    Vec g{1, 1, 1}, previous{};
+    Vec g{1, 1, 1}, previous{}, lastAngle{};
+    for (int i = 0; i < 3; ++i)
+        lastAngle[i] = ax[i].angle;
+    int hard = 0, current = 0, trip = -1, errors = 0;
+    double jump = 0, error = 0, actualPeak = 0;
     double D = 0, L = 0, T = 0, yaw = 0, stop = 0, maxRate = 0, maxAccel = 0, peakMotor = 0;
     int sat = 0, limited = 0, finish = end;
     int last = 0;
@@ -324,6 +380,7 @@ void run(Path path, Policy policy, Conditions p, int seed) {
                 last = ms;
                 std::copy_n(history[std::max(0, ms - p.lag)].begin(), 3, sim.in.wheels);
             }
+            sim.in.pose = {float(real(pos)), float(imag(pos)), float(yaw)};
             check(sim.pad(now));
             auto out = sim.core.step(now, sim.in);
             bool stopping = path.route == Stop && ms >= end;
@@ -338,6 +395,8 @@ void run(Path path, Policy policy, Conditions p, int seed) {
             bool clipped = out.allocation.limiting_active;
             for (int i = 0; i < 3; ++i) {
                 auto &m = out.allocation.modules[i];
+                jump = std::max(jump, fabs(m.steer_unwrapped_deg - lastAngle[i]));
+                lastAngle[i] = m.steer_unwrapped_deg;
                 m.wheel_rpm *= g[i];
                 m.wheel_accel_rpm_per_s *= g[i];
                 if (!stopping) {
@@ -370,10 +429,23 @@ void run(Path path, Policy policy, Conditions p, int seed) {
                         true,
                         true,
                         {}});
-            check(d.permitted);
+            double t = .001 * (ms % 5);
+            auto &r = d.active;
+            double steer = .001 * (r.steer_mdeg + t * (r.steer_rate_mdeg_s + .5 * t * r.steer_accel_mdeg_s2));
+            error = std::max(error, fabs(steer - m.angle - front[i]));
+            if (!d.permitted) {
+                trip = ms;
+                errors = d.errors;
+                break;
+            }
+            hard += d.output.limiting_active;
+            current += d.output.torque_scaling_active;
+            actualPeak = std::max(actualPeak, fabs(m.a) + fabs(m.b));
             m.apply(i, d.output, p);
             u[i] = std::polar(1., m.angle / deg) * (sign[i] * m.b * cfg.drive_ratio / rpm);
         }
+        if (trip >= 0)
+            break;
         auto motion = fit(u);
         for (int i = 0; i < 3; ++i)
             L += norm(u[i] - motion.wheel(i)) / 3;
@@ -381,18 +453,26 @@ void run(Path path, Policy policy, Conditions p, int seed) {
         pos += motion.v * std::polar(.001, yaw + motion.w * .0005);
         yaw += motion.w * .001;
         if (ms % 5 == 4)
-            D = std::max(D, normal(curve, pos));
+            D = std::max(D, path.route == Circle ? fabs(abs(pos - J * (path.side * 1.6)) - 1.6)
+                                                 : normal(curve, pos));
         if (ms >= end && path.route == Stop)
             stop = std::max(stop, abs(pos - brake));
     }
-    if (policy == Local && path.route == Spin) {
+    if (profile & 1)
+        check(sim.drive[0].controller.config.moving_angle_kp_rpm_per_deg == 4.9f);
+    if (kp == 0 && ky == 0 && !profile && config.reversal == ReversalPolicy::Legacy &&
+        policy == Local && path.route == Spin) {
         check(peakMotor <= p.budget && maxRate <= 540 && maxAccel <= 3600 && sat == 0);
     }
-    printf("%d,%d,%d,%.2f,%.4f,%.4f,%.4f,%.3f,%.3f,%d,%d,%.3f,%.2f,%.3f,%.3f,%.3f,%.3f\n", path.route,
+    if (trip >= 0)
+        D = L = T = stop = yaw = NAN, pos = NAN;
+    printf("%d,%d,%d,%.2f,%.4f,%.4f,%.4f,%.3f,%.3f,%d,%d,%.3f,%.2f,%.3f,%.3f,%.3f,%.3f,"
+           "%d,%d,%.4f,%.4f,%d,%d,%.2f,%d,%d,%.2f,%.2f,%d,%.2f,%.2f\n", path.route,
            seed, policy, p.budget, D * 1000, 1000 * sqrt(L / (finish + 200)),
            1000 * sqrt(T / (finish + 200)), finish * .001, stop * 1000, sat, limited, maxRate, maxAccel,
            peakMotor, path.side * path.spin, abs(pos - path.at(path.duration()).p) * 1000,
-           (yaw - path.at(path.duration()).yaw) * deg);
+           (yaw - path.at(path.duration()).yaw) * deg, trip, errors, jump, error,
+           hard, current, actualPeak, int(config.reversal), profile, kp, ky, p.lag, p.load, p.wheelMass);
 }
 } // namespace
 
@@ -405,10 +485,17 @@ int main(int argc, char **argv) {
     check(fabs(2 * ls[0] - 1.55784) < .0001 && fabs(2 * ls[1] - 1.20219) < .0001 &&
           fabs(2 * ls[2] - .87918) < .0001);
     const std::string suite = argc > 1 ? argv[1] : "main";
-    check(suite == "main" || suite == "holdout" || suite == "challenge");
-    puts("route,seed,policy,budget,D,L,T,time,stop,sat,motor,rate,accel,peak,spin,end_mm,yaw_deg");
-    for (int route = 0; route < 3; ++route)
-        for (int seed = 0; seed <= 24; ++seed) {
+    profile = int(option("V2"));
+    check(profile >= 0 && profile <= 3 && option("REV") >= 0 && option("REV") <= 2);
+#ifndef STUDY_WRAP_PI
+    check(!(profile & 2));
+#endif
+    const bool fresh = suite == "fresh";
+    check(fresh || suite == "main" || suite == "holdout" || suite == "challenge");
+    puts("route,seed,policy,budget,D,L,T,time,stop,sat,motor,rate,accel,peak,spin,end_mm,yaw_deg,"
+         "trip,errors,jump,error,hard,current,actual,rev,v2,kp,ky,lag,load,mass");
+    for (int route = 0; route <= (fresh ? Circle : Stop); ++route)
+        for (int seed = fresh ? 25 : 0; seed <= (fresh ? 48 : 24); ++seed) {
             if (suite == "main" && seed > 12)
                 continue;
             if (suite == "holdout" && (route != Spin || seed <= 12))
@@ -428,7 +515,7 @@ int main(int argc, char **argv) {
             }
             int side = seed ? -1 : 1;
             double spin = 5;
-            if (suite == "holdout") {
+            if (fresh || suite == "holdout") {
                 side = seed % 4 < 2 ? 1 : -1;
                 spin = seed % 4 == 1 || seed % 4 == 2 ? 4.9 : 5.1;
             }
@@ -437,7 +524,14 @@ int main(int argc, char **argv) {
                 p.initial = 75;
                 spin = 4.35;
             }
-            for (int k = 0; k <= LocalSpeed; ++k)
+            if (option("ROUTE", -1) >= 0 && route != int(option("ROUTE")))
+                continue;
+            p.load = option("LOAD");
+            p.wheelMass = option("MASS", 1);
+            p.lag = int(option("LAG", p.lag));
+            check(p.lag >= 0 && p.lag < 25 && p.wheelMass > 0 && p.load >= 0 && p.load <= 1);
+            int policy = int(option("POLICY", -1));
+            for (int k = std::max(0, policy); k <= (policy < 0 ? int(LocalSpeed) : policy); ++k)
                 run({Route(route), side, spin, {}, {}}, Policy(k), p, seed);
         }
 }
