@@ -192,26 +192,40 @@ class CentralBridge(Node):
                 )
 
     def synchronize(self):
-        self.send(link.TIME_SYNC, link.SYNC_REQ.pack(time.monotonic_ns()))
+        tx = time.monotonic_ns()
+        self.send(link.TIME_SYNC, link.SYNC_REQ.pack(tx))
         if self.stepped:
             while select.select([self.reader], [], [], 1)[0]:
                 if self.read_frames():
                     return
             raise TimeoutError("SIL time barrier")
+        if self.telemetry.transport == "serial" and self.ob_mode != "off" and not self.ob_ready:
+            # During the OFF inspection the same executor polls J301 and HTTP.
+            # Read the exchange here, before another callback can occupy it.
+            # Never add this wait to the control loop. Late data still goes
+            # through read_frames and the unchanged pre-update residual check.
+            end = tx + 2_000_000
+            while (remaining := end - time.monotonic_ns()) > 0:
+                if not select.select([self.reader], [], [], remaining * 1e-9)[0]:
+                    break
+                if self.read_frames():
+                    break
 
     def read_frames(self):
         if not select.select([self.reader], [], [], 0)[0]:
             return False
         data = os.read(self.reader.fileno(), 4096)
+        rx_ns = time.monotonic_ns()
         if not data:
             raise EOFError("Central disconnected")
         barrier = False
         for p in self.decoder.feed(data):
             if p.type == link.TIME_SYNC and len(p.payload) == link.SYNC_RESP.size:
                 if not self.stepped or not self.sync.samples:
-                    now = time.monotonic_ns()
-                    self.telemetry.synchronize(self.sync, *link.SYNC_RESP.unpack(p.payload), now)
-                    self.ros_offset = self.get_clock().now().nanoseconds - now
+                    # Decoding, publishing earlier packets, and the clock fit
+                    # are not part of the USB round trip.
+                    self.telemetry.synchronize(self.sync, *link.SYNC_RESP.unpack(p.payload), rx_ns)
+                    self.ros_offset = self.get_clock().now().nanoseconds - time.monotonic_ns()
                 barrier = True
             elif p.type in link.LAYOUT and len(p.payload) == link.LAYOUT[p.type].size:
                 values = link.LAYOUT[p.type].unpack(p.payload)

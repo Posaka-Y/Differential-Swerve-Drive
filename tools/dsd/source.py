@@ -60,6 +60,7 @@ def read_link(reader, writer, transport):
         if not select.select([reader], [], [], .01)[0]:
             continue
         data = os.read(reader.fileno(), 4096)
+        rx_ns = time.monotonic_ns()
         if not data:
             raise EOFError("central disconnected")
         for packet in decoder.feed(data):
@@ -67,7 +68,7 @@ def read_link(reader, writer, transport):
             if kind == link.TIME_SYNC and len(packet.payload) == link.SYNC_RESP.size:
                 exchange = link.SYNC_RESP.unpack(packet.payload)
                 if exchange[0] == tx:
-                    extra.synchronize(sync, *exchange, time.monotonic_ns())
+                    extra.synchronize(sync, *exchange, rx_ns)
             elif kind in link.LAYOUT and len(packet.payload) == link.LAYOUT[kind].size:
                 values = link.LAYOUT[kind].unpack(packet.payload)
                 if kind == link.HELLO:

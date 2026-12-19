@@ -89,7 +89,8 @@ class Telemetry:
                           led_rejects=rejects if fresh else -1,
                           led_tag=f"{tag:08x}" if fresh and tag else "unknown")
         if self.residual is not None:
-            _, t, _ = sync.samples[-1]
+            rtt, t, _ = sync.samples[-1]
+            fields["sync_rtt_us"] = round(rtt, 3)
             fields["sync_age_ms"] = int((time.monotonic_ns()/1000 - t)/1000)
             fields["sync_us"] = self.residual
         if self.raw:
