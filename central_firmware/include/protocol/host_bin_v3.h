@@ -11,7 +11,7 @@ enum Type : uint8_t {
     CAN_MAINT = 0x20,
     STATE_FAST = 0x80, DRIVE_STATE, IMU_ODOM_RAW, UPPER_STATE, POWER_DIAG, LED_DIAG,
     PEER_DIAG = 0x86, ODOM_FAULT = 0x87, ODOM_LINK_DIAG = 0x88,
-    ROTATION_STATUS = 0x89, DRIVE_LINK_DIAG = 0x8a, CAN_MAINT_RX = 0x90
+    ROTATION_STATUS = 0x89, DRIVE_LINK_DIAG = 0x8a, ODOM_TX_FAULT = 0x8b, CAN_MAINT_RX = 0x90
 };
 enum Action : uint8_t { ARM = 1, RUN_TELEOP, RUN_TRAJ, STOP, CLEAR_FAULT };
 enum Button { Connected = 1, R1 = 2, L1 = 4, Options = 8, Circle = 16, Neutral = 32 };
@@ -66,6 +66,12 @@ struct OdomLinkDiag {
     uint32_t can1_rx_loss_events;
 };
 static_assert(sizeof(OdomLinkDiag)==20, "odometry link diagnostic layout");
+struct OdomTxFault {
+    uint64_t first_rx_us, odom_boot;
+    uint16_t age_us;
+    uint8_t sequence, detail, tsr, esr, tec, rec;
+};
+static_assert(sizeof(OdomTxFault)==24, "first sensor TX loss layout");
 struct PeerDiag {
     uint64_t time_us, boots[4];
     uint32_t tags[4];

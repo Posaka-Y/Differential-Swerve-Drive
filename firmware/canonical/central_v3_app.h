@@ -80,8 +80,14 @@ private:
     bool setup_blocked=false, session_input=false;
     struct Peers {
         host::PeerDiag diag{};
-        uint64_t seen[4]{}, odom_boot_at=0;
+        uint64_t seen[4]{}, odom_boot_at=0, odom_link_at=0;
     } peers;
+    // Keep evidence through HELLO and read-only maintenance. A new sender
+    // generation needs its own IDENT, BOOT and counter report.
+    host::OdomTxFault first_tx_fault{};
+    uint64_t odom_loss_boot=0;
+    bool odom_identity_ok(uint64_t) const;
+    bool odom_link_ok(uint64_t) const;
     void drive_identity(uint64_t,uint16_t,const void *,uint8_t);
     void odom_identity(uint64_t,uint16_t,const uint8_t *,uint8_t);
     uint8_t peer_mask(uint64_t);

@@ -187,6 +187,71 @@ void odom_link_diagnostics() {
         }
     assert(false && "missing YAW must remain diagnosable");
 }
+void complete_measurement_groups() {
+    // Last group's IMU is only 10 ms old and its XY can be less than 10 ms
+    // old. Neither can be reused to complete a different WHEELS sequence.
+    for (uint16_t missing : {CAN1_ODOM_XY,CAN1_ODOM_YAW,CAN1_IMU_COMPACT}) {
+        CentralApp app(8,io());
+        hello(app);
+        now+=10000;
+        normal_samples(app,255);
+        assert(!app.tick(now).state.degraded_flags);
+        uint8_t xy[8]{},yaw[8]{},imu[8]{},wheels[8]{};
+        yaw[7]=wheels[6]=13;
+        if (missing!=CAN1_ODOM_XY) app.can1_rx(now+7000,CAN1_ODOM_XY,xy,8);
+        if (missing!=CAN1_ODOM_YAW) app.can1_rx(now+8000,CAN1_ODOM_YAW,yaw,8);
+        if (missing!=CAN1_IMU_COMPACT) app.can1_rx(now+9000,CAN1_IMU_COMPACT,imu,8);
+        now+=10000;
+        app.can1_rx(now,CAN1_ODOM_WHEELS,wheels,8);
+        assert(app.tick(now).state.degraded_flags&ESTIMATOR_FATAL);
+        for (int i=1;i<=2;i++) {
+            now+=10000;
+            normal_samples(app,i);
+            assert(app.tick(now).state.degraded_flags&ESTIMATOR_FATAL);
+        }
+        Decoder decoder;
+        Packet packet{};
+        OdomFault fault{};
+        for (auto &m:out) if (!m.bus)
+            for (auto b:m.data) if (decoder.push(b,packet) && packet.header.type==ODOM_FAULT)
+                assert(packet.read(fault));
+        assert(fault.cause==(missing==CAN1_IMU_COMPACT ? 2 : 1));
+        assert(fault.gap_us==10000 && fault.wheel_seq==0);
+    }
+}
+
+void first_tx_loss() {
+    CentralApp app(8,io());
+    hello(app);
+    now+=10000;
+    normal_samples(app,1);
+    const uint64_t first=now+11;
+    const uint8_t detail[]={0xc7,1,255,0x71,5,0x30,0x32,0x51};
+    app.can1_rx(first-1,CAN1_ODOM_TX_FAULT,detail,7);
+    app.can1_rx(first,CAN1_ODOM_TX_FAULT,detail,8);
+    // A later loss and a disconnected host must not overwrite the first.
+    const uint8_t later[]={0,0,1,0x20,0,4,0,0};
+    app.can1_rx(first+1,CAN1_ODOM_TX_FAULT,later,8);
+    hello(app);
+    for (int i=0;i<55;i++) {
+        now+=5000;
+        normal_samples(app,i+2);
+        app.tick(now);
+    }
+    Decoder decoder;
+    Packet packet{};
+    unsigned messages=0;
+    for (auto &m:out) if (!m.bus)
+        for (auto b:m.data) if (decoder.push(b,packet) && packet.header.type==ODOM_TX_FAULT) {
+            OdomTxFault fault{};
+            assert(packet.read(fault) && fault.first_rx_us==first && fault.odom_boot==9);
+            assert(fault.age_us==455 && fault.sequence==255 && fault.detail==0x71);
+            assert(fault.tsr==5 && fault.esr==0x30 && fault.tec==0x32 && fault.rec==0x51);
+            ++messages;
+        }
+    assert(messages==2);
+}
+
 void service_gap() {
     CentralApp app(8,io());
     hello(app);
@@ -488,7 +553,8 @@ void pipe_test() {
 int main(int argc,char **argv)
 {
     if (argc==1) { tests(); service_isolation(); invalid_transfers(); service_gap();
-                   odom_link_diagnostics(); drive_link_diagnostics(); }
+                   odom_link_diagnostics(); drive_link_diagnostics();
+                   complete_measurement_groups(); first_tx_loss(); }
     else if (argc==3 && !strcmp(argv[1],"--pipe")) {
         simulated_tag=uint32_t(strtoul(argv[2],nullptr,16));
         pipe_test();

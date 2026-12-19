@@ -55,7 +55,8 @@ void CentralApp::read_host(uint64_t us)
             if (p.header.type==ROTATION_SETUP) {
                 RotationSetup setup{};
                 if (session_input || setup_blocked || rotation.selected() || !p.read(setup) ||
-                    !io.maintenance_ok || !io.maintenance_ok() || can1_rx_loss_events || drive_link.rx_loss_events ||
+                    !io.maintenance_ok || !io.maintenance_ok() || !odom_link_ok(us) ||
+                    can1_rx_loss_events || drive_link.rx_loss_events ||
                     !rotation.select(setup,us,boot,op,peers.diag,in)) {
                     setup_blocked=true;
                     if (op.motor_power_enable || op.prepare_requested) failed=true;
@@ -146,10 +147,27 @@ void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len
     switch (id) {
     case CAN1_ODOM_TX_DIAG: {
         const auto &v=p.tx_diag;
+#ifdef DSD_CAN_RELAY
+        if (odom_identity_ok(us)) {
+            peers.odom_link_at=us;
+            if (v.drops) odom_loss_boot=peers.diag.boots[3];
+        }
+#endif
         if (connected) emit(ODOM_LINK_DIAG,++seq,OdomLinkDiag{
             us,v.arbitration_lost,v.tx_errors,v.retries,v.drops,can1_rx_loss_events});
         break;
     }
+#ifdef DSD_CAN_RELAY
+    case CAN1_ODOM_TX_FAULT: {
+        if (!odom_identity_ok(us)) break;
+        const auto &v=p.tx_fault;
+        odom_loss_boot=peers.diag.boots[3];
+        if (first_tx_fault.odom_boot!=odom_loss_boot) {
+            first_tx_fault={us,odom_loss_boot,v.age_us,v.sequence,v.detail,v.tsr,v.esr,v.tec,v.rec};
+        }
+        break;
+    }
+#endif
     case CAN1_UPPER_STATE: {
         in.upper={true,p.state.z_01mm,p.state.r_01mm,p.state.theta_01deg,p.state.state_guard};
         upper_at=us;
@@ -162,7 +180,7 @@ void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len
         break;
     case CAN1_ODOM_YAW:
         yaw_seq=p.yaw.seq;
-        flags=xy_at && us-xy_at<10000 && p.yaw.yaw_mdeg!=INT32_MIN ? p.yaw.flags : 0;
+        flags=xy_at>last_wheels && us-xy_at<10000 && p.yaw.yaw_mdeg!=INT32_MIN ? p.yaw.flags : 0;
         yaw_at=us;
         break;
     case CAN1_IMU_COMPACT:
@@ -180,10 +198,11 @@ void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len
         if (last_wheels && (p.wheels.seq==wheel_seq || uint8_t(p.wheels.seq-wheel_seq)>=128)) break;
         wheel_seq=p.wheels.seq;
         constexpr unsigned good=CAN1_VALID|CAN1_BIAS_OK;
-        sample.odom_valid=yaw_at && us-yaw_at<15000 && wheel_seq==yaw_seq &&
+        sample.odom_valid=yaw_at>last_wheels && us-yaw_at<15000 && wheel_seq==yaw_seq &&
                           (flags&p.wheels.quality&good)==good && p.wheels.j4_vel_mm_s!=INT16_MIN &&
                           p.wheels.j5_vel_mm_s!=INT16_MIN && p.wheels.j6_vel_mm_s!=INT16_MIN;
-        sample.imu_valid=imu_at && us-imu_at<15000;
+        // Never re-use a previous 100 Hz group's IMU after a lost frame.
+        sample.imu_valid=imu_at>last_wheels && us-imu_at<15000;
         if (!last_wheels && !(sample.odom_valid && sample.imu_valid)) break; // cold bias
         sample.time_us=us;
         sample.j4=p.wheels.j4_vel_mm_s*.001f;
@@ -286,7 +305,7 @@ void CentralApp::inputs(uint64_t us)
     peers.diag.time_us=us;
     peers.diag.matched=peer_mask(us);
     s.drives_ok &= (peers.diag.matched&7)==7;
-    s.odometry_ok &= (peers.diag.matched&8)!=0;
+    s.odometry_ok &= (peers.diag.matched&8)!=0 && odom_link_ok(us);
     if (rotation.selected()) {
         in.upper.valid=false;
         s.other_fault |= can1_rx_loss_events!=0 || drive_link.rx_loss_events!=0;
@@ -428,6 +447,9 @@ const RtOutput &CentralApp::tick(uint64_t us)
     if (connected && first_odom_fault.cause && ticks%200==3)
         emit(ODOM_FAULT,++seq,first_odom_fault);
 #ifdef DSD_CAN_RELAY
+    if (connected && !service.unit && first_tx_fault.odom_boot &&
+        first_tx_fault.odom_boot==peers.diag.boots[3] && ticks%50==4)
+        emit(ODOM_TX_FAULT,++seq,first_tx_fault);
     if (connected && !service.unit && ticks%20==1) emit(PEER_DIAG,++seq,peers.diag);
     if (connected && !service.unit && ticks%20==1) emit(DRIVE_LINK_DIAG,++seq,drive_link);
     if (connected && rotation.selected() && ticks%4==2) emit(ROTATION_STATUS,++seq,rotation.status);
