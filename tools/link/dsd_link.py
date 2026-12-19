@@ -12,6 +12,7 @@ ODOM_FAULT = 0x87
 ODOM_LINK_DIAG = 0x88
 ROTATION_SETUP, ROTATION_STATUS = 0x15, 0x89
 DRIVE_LINK_DIAG = 0x8A
+ODOM_TX_FAULT = 0x8B
 MOTOR_CHECK, LIFTED, GROUND = 1, 2, 3
 MAINT_OPEN, MAINT_KEEP, MAINT_IDENTIFY, MAINT_TRANSFER, MAINT_CLOSE = range(1, 6)
 MAINT_REQ, MAINT_EVENT = Struct("<QIIIBB32s"), Struct("<QIIHBB")
@@ -27,7 +28,8 @@ LAYOUT = {HELLO: Struct("<BIIQQ"), MODE_REQ: Struct("<BI"),
           POWER_DIAG: Struct("<Q4f8I6B"), LED_THEME: Struct("<IB"), LED_DIAG: Struct("<QIHHHBBBB"),
           PEER_DIAG: Struct("<5Q4IB"), ODOM_FAULT: Struct("<QQII5B"),
           ODOM_LINK_DIAG: Struct("<Q4HI"), ROTATION_SETUP: Struct("<6QIBB"),
-          ROTATION_STATUS: Struct("<QI4B4f"), DRIVE_LINK_DIAG: Struct("<Q10I3B")}
+          ROTATION_STATUS: Struct("<QI4B4f"), DRIVE_LINK_DIAG: Struct("<Q10I3B"),
+          ODOM_TX_FAULT: Struct("<QQH6B")}
 Packet = namedtuple("Packet", "type seq payload flags")
 
 

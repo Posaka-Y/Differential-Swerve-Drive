@@ -71,6 +71,37 @@ class Logic(unittest.TestCase):
         self.assertEqual((fields["odom_fault_at_us"], fields["odom_fault_gap_us"], fields["odom_fault_cause"]),
                          (100000,40000,4))
 
+    def test_first_sender_loss_is_per_boot_and_outlives_fresh_counters(self):
+        t = Telemetry("serial")
+        fmt = link.LAYOUT[link.ODOM_TX_FAULT]
+        self.assertEqual(fmt.size, 24)
+        t.observe(link.PEER_DIAG, 100, 1, 2, 3, 4, 101, 102, 103, 104, 15)
+        payload = fmt.pack(200, 4, 455, 255, 0x71, 5, 0x30, 50, 81)
+        t.observe(link.ODOM_TX_FAULT, *fmt.unpack(link.decode(link.encode(
+            link.ODOM_TX_FAULT, 17, payload)).payload))
+        t.observe(link.ODOM_TX_FAULT, 220, 4, 100, 0, 0x64, 5, 0, 0, 0)
+        t.observe(link.ODOM_LINK_DIAG, 250, 111, 0, 5, 0, 0)
+        self.fields.update(t.fields(300, None))
+        for key, expected in dict(rx_us=200, boot=4, age_us=455, seq=255, id=0x301,
+                                  retries=0, reason=7, tsr=5, esr=0x30, tec=50, rec=81).items():
+            self.assertEqual(self.fields["odom_tx_fault_" + key], expected)
+        self.assertIn("ODOM link", self.failures())
+        self.assertEqual(t.fields(1000250, None)["odom_tx_fault_reason"], 7)
+        t.observe(link.PEER_DIAG, 1000300, 1, 2, 3, 4, 101, 102, 103, 104, 15)
+        t.observe(link.ODOM_LINK_DIAG, 1000350, 111, 0, 5, 106, 0)
+        t.observe(link.PEER_DIAG, 1000400, 1, 2, 3, 5, 101, 102, 103, 104, 15)
+        current = t.fields(1000401, None)
+        self.assertNotIn("odom_tx_fault_reason", current)
+        self.assertNotIn("odom_link_age_ms", current)
+
+    def test_missing_diagnostics_cannot_skip_checks_on_a_relay(self):
+        self.fields.update(peer_mask=15, peer_age_ms=2)
+        self.assertTrue({"drive link", "ODOM link"} <= self.failures())
+        self.fields.update(odom_link_age_ms=-1, odom_tx_drops=0, can1_rx_loss_events=0)
+        self.assertIn("ODOM link", self.failures())
+        self.fields.update(odom_link_age_ms=0)
+        self.assertNotIn("ODOM link", self.failures())
+
     def test_peer_identity_requires_fresh_complete_set(self):
         telemetry = Telemetry("serial")
         for mask, age, passed in ((15, 0, True), (7, 0, False), (15, 245000, False)):

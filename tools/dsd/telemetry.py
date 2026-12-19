@@ -15,6 +15,7 @@ class Telemetry:
         self.led = None
         self.peers = None
         self.first_odom_fault = None
+        self.first_tx_fault = None
         self.odom_link = None
         self.drive_link = None
         self.residual = None
@@ -36,11 +37,20 @@ class Telemetry:
         elif kind == link.LED_DIAG:
             self.led = us, *v
         elif kind == link.PEER_DIAG:
+            if self.peers and self.peers[1][3] != v[3]:
+                # 0x88 has no boot field. Do not use the previous sender's
+                # counters during a BOOT change, even while they look fresh.
+                self.odom_link = None
+            if self.first_tx_fault and self.first_tx_fault[1] != v[3]:
+                self.first_tx_fault = None
             self.peers = us, v
         elif kind == link.ODOM_FAULT and self.first_odom_fault is None:
             self.first_odom_fault = (us, *v)
         elif kind == link.ODOM_LINK_DIAG:
             self.odom_link = (us, *v)
+        elif kind == link.ODOM_TX_FAULT and v[0]:
+            if not self.first_tx_fault or self.first_tx_fault[1] != v[0]:
+                self.first_tx_fault = (us, *v)
         elif kind == link.DRIVE_LINK_DIAG:
             self.drive_link = (us, *v)
 
@@ -64,6 +74,13 @@ class Telemetry:
             names = ("at_us", "gap_us", "yaw_age_us", "imu_age_us", "cause", "yaw_seq",
                      "wheel_seq", "yaw_flags", "quality")
             fields.update(("odom_fault_"+k, v) for k, v in zip(names, self.first_odom_fault))
+        if self.first_tx_fault and (not self.peers or self.peers[1][3] == self.first_tx_fault[1]):
+            at, boot, age, seq, detail, tsr, esr, tec, rec = self.first_tx_fault
+            fields.update(odom_tx_fault_rx_us=at, odom_tx_fault_boot=boot,
+                          odom_tx_fault_age_us=age, odom_tx_fault_seq=seq,
+                          odom_tx_fault_id=0x300 + (detail & 3), odom_tx_fault_retries=(detail >> 2) & 3,
+                          odom_tx_fault_reason=detail >> 4, odom_tx_fault_tsr=tsr,
+                          odom_tx_fault_esr=esr, odom_tx_fault_tec=tec, odom_tx_fault_rec=rec)
         if self.peers is not None:
             at, values = self.peers
             mask = values[-1] if 0 <= us-at < 250_000 else 0

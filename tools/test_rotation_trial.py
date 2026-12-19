@@ -13,6 +13,7 @@ from unittest.mock import Mock, patch
 
 from tools import ob_demo
 from tools.constants.robot_constants import CONSTANTS_HASH
+from tools.dsd.telemetry import Telemetry
 from tools.link import dsd_link as link
 from tools.rotation_trial import Operator, WAIT, PREPARE, READY, ALIGN, SPIN, BRAKE, readings, run_trial, stop_and_verify
 
@@ -134,6 +135,7 @@ class RotationTest(unittest.TestCase):
 
     def test_bad_or_missing_bus_diagnostics_stop(self):
         fields = dict(drops=0, degraded_flags=0, peer_mask=15, bus_off=0,
+                      peer_age_ms=5, raw_age_ms=5, raw_finite=1,
                       drive_link_age_ms=5, can3_rx_loss_events=0, drive1_mismatch=0,
                       drive2_mismatch=0, drive3_mismatch=0,
                       can1_rx_loss_events=0, odom_tx_drops=0, quality=13, sync_us=80,
@@ -145,11 +147,19 @@ class RotationTest(unittest.TestCase):
         self.assertEqual(readings(snap)[1], (2, 3, 4, 5))
         for key, value in (("can1_rx_loss_events", 1), ("can3_rx_loss_events", 1), ("drive2_mismatch", 2),
                            ("odom_tx_drops", 1), ("degraded_flags", 32768),
-                           ("max_us", 20001), ("sync_us", 1001), ("peer_mask", 7)):
+                           ("max_us", 20001), ("sync_us", 1001), ("peer_mask", 7),
+                           ("drive_link_age_ms", -1), ("drive_link_age_ms", 241),
+                           ("peer_age_ms", 241), ("sync_age_ms", 1991), ("odom_link_age_ms", 991),
+                           ("raw_age_ms", 241), ("raw_finite", 0), ("odom_boot", 0)):
             old, fields[key] = fields[key], value
             with self.subTest(key=key), self.assertRaises(RuntimeError):
                 readings(snap)
             fields[key] = old
+        for key in ("odom_tx_fault_reason", "odom_fault_cause"):
+            fields[key] = 1
+            with self.assertRaises(RuntimeError):
+                readings(snap)
+            del fields[key]
         fields.pop("can1_rx_loss_events")
         with self.assertRaises(RuntimeError):
             readings(snap)
@@ -185,12 +195,8 @@ class WireTest(unittest.TestCase):
         self.store = self
         self.sync = SimpleNamespace(central_us=lambda ns: ns//1000)
         self.clock = SimpleNamespace(monotonic=lambda: self.us*1e-6, monotonic_ns=lambda: self.us*1000)
-        self.fields = dict(peer_mask=15, drops=0, quality=13, bus_off=0, can1_rx_loss_events=0,
-                           drive_link_age_ms=10, can3_rx_loss_events=0, drive1_mismatch=0,
-                           drive2_mismatch=0, drive3_mismatch=0,
-                           odom_tx_drops=0, sync_us=20, sync_age_ms=1, odom_link_age_ms=50,
-                           min_us=9800, max_us=10200, drive1_boot=101, drive2_boot=102,
-                           drive3_boot=103, odom_boot=104)
+        self.telemetry = Telemetry("serial")
+        self.fields = dict(sync_us=20, sync_age_ms=1)
 
     def shutdown(self):
         self.proc.stdin.close()
@@ -220,6 +226,8 @@ class WireTest(unittest.TestCase):
                 if p.type == link.HELLO:
                     self.boot, self.epoch = v[3:]
                     self.valid = v[0] == 1
+                else:
+                    self.telemetry.observe(p.type, *v)
                 if p.type == link.STATE_FAST:
                     self.state = v[7]
                     self.fields.update(motor_en=str(v[9]), degraded_flags=v[10])
@@ -232,9 +240,11 @@ class WireTest(unittest.TestCase):
         self.us += 5000
 
     def snapshot(self):
-        return dict(central=dict(fresh=True, central_time_us=self.us, boot_id=self.boot, op_state=self.state),
+        diag = dict(self.fields, drops=self.decoder.drops, **self.telemetry.fields(self.us, None))
+        return dict(central=dict(fresh=True, central_time_us=self.us, boot_id=self.boot,
+                                 control_epoch=self.epoch, op_state=self.state),
                     drive=dict(fresh=True, central_time_us=self.us), odom=dict(fresh=True),
-                    diagnostics=dict(fresh=True, age_ms=10, status=[dict(name="Central", values=self.fields)]),
+                    diagnostics=dict(fresh=True, age_ms=10, status=[dict(name="Central", values=diag)]),
                     wheels=self.wheels)
 
     def test_operator_to_drives_and_back(self):

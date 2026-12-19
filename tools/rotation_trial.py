@@ -56,8 +56,7 @@ class Operator:
 def buttons(pad):
     from evdev import ecodes as e
 
-    keys = set(pad.active_keys())
-    cancel = bool(keys - {e.BTN_START, e.BTN_TR})
+    cancel = False
     # evdev may deliver more than one batch. Check every release and stop
     # event, and bound the work so an input flood cannot stall the executor.
     for _ in range(8):
@@ -74,6 +73,10 @@ def buttons(pad):
             break
     else:
         raise RuntimeError("DualSense入力の滞留")
+    # Drain first so a release during the read cannot become an Options
+    # press from a stale EVIOCGKEY snapshot.
+    keys = set(pad.active_keys())
+    cancel |= bool(keys - {e.BTN_START, e.BTN_TR})
 
     def axis(code):
         data = pad.absinfo(code)
@@ -93,24 +96,33 @@ def readings(snap):
     if stale:
         raise RuntimeError("状態期限超過 " + ", ".join(stale))
     data = next((d["values"] for d in snap["diagnostics"]["status"] if d["name"] == "Central"), {})
-    if (snap["diagnostics"]["age_ms"] >= 250 or int(data.get("peer_mask", 0)) != 15
+    diag_age = snap["diagnostics"]["age_ms"]
+
+    def recent(field, limit):
+        age = int(data.get(field, -1))
+        return 0 <= age and age + diag_age < limit
+
+    if (not 0 <= diag_age < 250 or int(data.get("peer_mask", 0)) != 15
             or any(int(data.get(k, -1)) != 0 for k in
                    ("drops", "degraded_flags", "bus_off", "can1_rx_loss_events", "odom_tx_drops",
                     "can3_rx_loss_events", "drive1_mismatch", "drive2_mismatch", "drive3_mismatch"))
-            or int(data.get("drive_link_age_ms", 250)) + snap["diagnostics"]["age_ms"] >= 250
+            or not recent("drive_link_age_ms", 250) or not recent("peer_age_ms", 250)
+            or not recent("raw_age_ms", 250) or int(data.get("raw_finite", 0)) != 1
             or not 0 <= float(data.get("sync_us", -1)) <= 1000
-            or int(data.get("sync_age_ms", 2000)) >= 2000
-            or int(data.get("odom_link_age_ms", 1000)) >= 1000
+            or not recent("sync_age_ms", 2000) or not recent("odom_link_age_ms", 1000)
+            or "odom_tx_fault_reason" in data or "odom_fault_cause" in data
             or int(data.get("quality", 0)) & 7 != 5
             or not 0 < int(data.get("min_us", 0)) <= int(data.get("max_us", 0)) <= 20000):
         raise RuntimeError("中央・測位診断の異常または未確認")
     if len(snap["wheels"]) != 3 or any(
            w["fault_code"] != 0 or not isinstance(w["unit_state"], int)
-           or w["unit_state"] & 0x80 or w["unit_state"] & 36 != 36
+           or w["unit_state"] & 0xc0 or w["unit_state"] & 36 != 36
            or not all(isinstance(w[k], (float, int)) and math.isfinite(w[k])
                       for k in ("wheel_rad_s", "steer_rad")) for w in snap["wheels"]):
         raise RuntimeError("駆動異常")
-    peers = tuple(int(data[k + "_boot"]) for k in ("drive1", "drive2", "drive3", "odom"))
+    peers = tuple(int(data.get(k + "_boot", 0)) for k in ("drive1", "drive2", "drive3", "odom"))
+    if any(boot <= 0 for boot in peers):
+        raise RuntimeError("下位基板の起動番号が未確認")
     return data, peers
 
 
@@ -156,9 +168,12 @@ def run_trial(args, bridge, monitor, executor, log, out, pad):
     """Called only after the full OFF preflight. Never auto-arm or repeat."""
     kind = PROFILES[args.mode]
     mask = sum(1 << i for i, ch in enumerate(args.wheel_signs or "") if ch == "-")
-    peers = trial_baseline(monitor.store.snapshot())
+    initial = monitor.store.snapshot()
+    peers = trial_baseline(initial)
     boot, epoch = bridge.boot, bridge.epoch
-    if not args.rotation_authorized or bridge.ob_mode != "rotation" or not bridge.valid:
+    if (not args.rotation_authorized or bridge.ob_mode != "rotation" or not bridge.valid
+            or bridge.decoder.drops or initial["central"].get("boot_id") != boot
+            or initial["central"].get("control_epoch") != epoch):
         raise RuntimeError("試験開始条件が成立していません")
     nonce = secrets.randbelow(0xFFFFFFFF) + 1
     request = link.LAYOUT[link.ROTATION_SETUP].pack(boot, epoch, *peers, nonce, kind, mask)
@@ -183,9 +198,12 @@ def run_trial(args, bridge, monitor, executor, log, out, pad):
             snap = monitor.store.snapshot()
             diag, current = readings(snap)
             state = snap["central"]
-            if (bridge.boot != boot or not bridge.valid or bridge.decoder.drops or current != peers
+            if (bridge.boot != boot or state.get("boot_id") != boot or not bridge.valid
+                    or bridge.decoder.drops or current != peers
                     or state["op_state"] == 5 or bridge.epoch not in (epoch, epoch + 1)):
                 raise RuntimeError("試験中に個体・通信・状態が変化")
+            if kind == link.MOTOR_CHECK and any(w["unit_state"] & 1 for w in snap["wheels"]):
+                raise RuntimeError("給電確認中に駆動出力を検出")
             status = bridge.rotation_status
             if not status:
                 if now - start >= 1:

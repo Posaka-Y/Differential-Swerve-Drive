@@ -83,11 +83,11 @@ def evaluate(snapshot, source, port=None, expected=None):
             matched &= good
             rows[i+1].update(boot=boot if good else None, fw=tag if good else None)
         check("node IDs", matched, f"drive 1..3 + odometry, matched mask={mask:#x}, age={age} ms")
-        if "drive_link_age_ms" in fields:
+        if not sil:
             losses = number("can3_rx_loss_events")
             link_age = number("drive_link_age_ms")
             reasons = [number(f"drive{i}_mismatch") for i in (1, 2, 3)]
-            check("drive link", link_age is not None and 0 <= link_age + diag["age_ms"] < 250
+            check("drive link", link_age is not None and 0 <= link_age and link_age + diag["age_ms"] < 250
                   and losses == 0 and reasons == [0, 0, 0],
                   f"central RX loss events={losses}, mismatch={reasons}")
         check("upper ID", dm_ok if dm_seen else None,
@@ -104,12 +104,16 @@ def evaluate(snapshot, source, port=None, expected=None):
     drops = power.get("can_drops") if fresh(power, 1000) else None
     check("CAN drops", None if drops is None or (sil and not drops) else drops == 0,
           "SIL placeholder" if sil else f"counter={drops}" if drops is not None else "no POWER_DIAG")
-    if not sil and "odom_link_age_ms" in fields:
+    if not sil and (mask is not None or "odom_link_age_ms" in fields or "odom_tx_fault_reason" in fields):
         tx_drop, rx_lost = number("odom_tx_drops"), number("can1_rx_loss_events")
         link_age = number("odom_link_age_ms")
-        check("ODOM link", link_age is not None and 0 <= link_age + diag["age_ms"] < 1000
-              and tx_drop == 0 and rx_lost == 0,
-              f"sensor TX drops={tx_drop}, central RX loss events={rx_lost}")
+        reason = number("odom_tx_fault_reason")
+        detail = f"sensor TX drops={tx_drop}, central RX loss events={rx_lost}, age={link_age} ms"
+        if reason is not None:
+            detail += (f", first TX reason={reason}, id={fields.get('odom_tx_fault_id')}"
+                       f", seq={fields.get('odom_tx_fault_seq')}, age={fields.get('odom_tx_fault_age_us')} us")
+        check("ODOM link", link_age is not None and 0 <= link_age and link_age + diag["age_ms"] < 1000
+              and tx_drop == 0 and rx_lost == 0 and reason is None, detail)
     lo, hi = number("min_us"), number("max_us")
     check("ODOM/IMU", raw_age is not None and 0 <= raw_age < 250 and lo is not None
           and 0 < lo <= hi <= 20000 and number("raw_finite") == 1,
