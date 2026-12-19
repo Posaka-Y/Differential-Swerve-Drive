@@ -11,10 +11,11 @@ from pathlib import Path
 
 from tools.dsd.report import evaluate, render
 from tools.dsd.source import acquire
-from tools.firmware_v3.images import CENTRAL, DRIVE, ODOM, read_image
+from tools.firmware_v3.images import CENTRAL, CENTRAL_R6, DRIVE, ODOM, read_image
 from tools.link import dsd_link as link
 from tools.linux.v3_preflight import find_dualsense
 from tools.upper_dm.transport import paths
+from tools.rotation_trial import PROFILES, run_trial
 
 PHASES = {
     "z_min": "Z下限",
@@ -125,6 +126,9 @@ def operate(args):
     from rclpy.parameter import Parameter
 
     manual = args.mode == "manual"
+    rotation = args.mode in PROFILES
+    if rotation and CENTRAL != CENTRAL_R6:
+        raise RuntimeError("旋回試験版は実機の照合対象になっていません")
     sdk, record = paths(args.robot_root)
     target = read_image(CENTRAL).tag
     expected = [f"{read_image(DRIVE).tag:08x}"] * 3 + [f"{read_image(ODOM).tag:08x}"]
@@ -164,7 +168,7 @@ def operate(args):
                     transport="serial",
                     port="/dev/dsd-central",
                     forward_upper_goal=False,
-                    ob_mode="manual" if manual else "inspect",
+                    ob_mode="rotation" if rotation else ("manual" if manual else "inspect"),
                 )
             )
         )
@@ -205,6 +209,12 @@ def operate(args):
                     print(render(report, "preflight"), flush=True)
                     if failed:
                         return 1
+                    if rotation:
+                        # The J301 adapter has only been opened in observe mode.
+                        # No upper callback or general teleop runs during the trial.
+                        executor.remove_node(upper)
+                        controller_ready()
+                        return run_trial(args, bridge, monitor, executor, log, out)
                     if not manual:
                         print("点検完了。動力・軸の操作なし。")
                         return 0
@@ -237,13 +247,23 @@ def operate(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["check", "manual"], nargs="?", default="check")
+    parser.add_argument("mode", choices=["check", "manual", *PROFILES], nargs="?", default="check")
+    parser.add_argument("--rotation-authorized", action="store_true",
+                        help="separate approval for this one supervised trial, upper power isolated")
+    parser.add_argument("--wheel-signs", help="floor only: three observed local command signs, e.g. +-+")
     parser.add_argument(
         "--robot-root", type=Path, default=Path.home() / "Desktop/Differential-Swerve-Drive"
     )
     parser.add_argument("--api-port", type=int, default=18780)
     parser.add_argument("--seconds", type=float, default=8.0)
     args = parser.parse_args(argv)
+    if (args.mode in PROFILES) != args.rotation_authorized:
+        parser.error("rotation stages require --rotation-authorized, only for the approved stage")
+    if args.mode == "turn-ground":
+        if not args.wheel_signs or len(args.wheel_signs)!=3 or set(args.wheel_signs)-set("+-"):
+            parser.error("turn-ground requires the three newly observed --wheel-signs")
+    elif args.wheel_signs is not None:
+        parser.error("--wheel-signs applies to turn-ground only")
     if not 4 <= args.seconds <= 180:
         parser.error("--seconds must be in 4..180")
     try:

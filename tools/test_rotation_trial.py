@@ -1,0 +1,204 @@
+"""No devices. Exercise the local operator and the exact host-bin/3 wire shapes."""
+
+import contextlib
+import io
+import math
+import struct
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from tools import ob_demo
+from tools.constants.robot_constants import CONSTANTS_HASH
+from tools.link import dsd_link as link
+from tools.rotation_trial import Operator, WAIT, PREPARE, READY, ALIGN, SPIN, BRAKE, readings, run_trial
+
+
+class RotationTest(unittest.TestCase):
+    def armed(self, kind=link.LIFTED):
+        operator = Operator(kind)
+        self.assertEqual(operator.step(WAIT), ((link.CONNECTED | link.NEUTRAL, 0), None))
+        self.assertEqual(operator.step(WAIT, options=True)[1], link.ARM)
+        self.assertIsNone(operator.step(PREPARE, options=True)[1])
+        self.assertIsNone(operator.step(PREPARE)[1])
+        return operator
+
+    def test_neutral_then_deadman_then_left(self):
+        operator = self.armed(link.GROUND)
+        self.assertEqual(operator.step(READY)[1], link.RUN_TELEOP)
+        self.assertEqual(operator.step(READY, r1=True), ((35, 0), None))
+        for phase in (READY, ALIGN, SPIN):
+            self.assertEqual(operator.step(phase, r1=True, left=True), ((3, .25), None))
+        self.assertEqual(operator.step(BRAKE), (None, None))
+
+    def test_held_start_and_second_press_rejected(self):
+        with self.assertRaises(RuntimeError):
+            Operator(link.MOTOR_CHECK).step(WAIT, options=True)
+        with self.assertRaises(RuntimeError):
+            self.armed().step(READY, options=True)
+
+    def test_direction_without_neutral_hold_rejected(self):
+        operator = self.armed()
+        operator.step(READY)
+        with self.assertRaises(RuntimeError):
+            operator.step(READY, r1=True, left=True)
+
+    def test_zero_stage_never_runs(self):
+        operator = self.armed(link.MOTOR_CHECK)
+        self.assertIsNone(operator.step(READY)[1])
+        with self.assertRaises(RuntimeError):
+            operator.step(READY, r1=True)
+
+    def test_release_and_extra_controls_abort(self):
+        for event in ({}, dict(r1=True), dict(cancel=True), dict(left=True), dict(options=True)):
+            operator = self.armed()
+            operator.step(READY)
+            operator.step(READY, r1=True)
+            operator.step(ALIGN, r1=True, left=True)
+            with self.subTest(event=event), self.assertRaises(RuntimeError):
+                operator.step(SPIN, **event)
+
+    def test_cli_rejects_unapproved_or_ambiguous_stages(self):
+        for args in (["turn-ground"], ["turn-lift"], ["turn-power"],
+                     ["manual", "--rotation-authorized"],
+                     ["turn-ground", "--rotation-authorized"],
+                     ["turn-ground", "--rotation-authorized", "--wheel-signs=+xx"],
+                     ["turn-power", "--rotation-authorized", "--wheel-signs=+++"]):
+            with self.subTest(args=args), patch.object(ob_demo, "operate") as operate, \
+                    contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                try:
+                    ob_demo.main(args)
+                finally:
+                    operate.assert_not_called()
+
+    def test_bad_or_missing_bus_diagnostics_stop(self):
+        fields = dict(drops=0, degraded_flags=0, peer_mask=15, bus_off=0,
+                      can1_rx_loss_events=0, odom_tx_drops=0, quality=13, sync_us=80,
+                      sync_age_ms=500, odom_link_age_ms=50, min_us=9200, max_us=10500,
+                      drive1_boot=2, drive2_boot=3, drive3_boot=4, odom_boot=5)
+        snap = dict(central=dict(fresh=True), drive=dict(fresh=True), odom=dict(fresh=True),
+                    diagnostics=dict(fresh=True, age_ms=9, status=[dict(name="Central", values=fields)]),
+                    wheels=[dict(fault_code=0, unit_state=36, steer_rad=.1, wheel_rad_s=0)]*3)
+        self.assertEqual(readings(snap)[1], (2, 3, 4, 5))
+        for key, value in (("can1_rx_loss_events", 1), ("odom_tx_drops", 1), ("degraded_flags", 32768),
+                           ("max_us", 20001), ("sync_us", 1001), ("peer_mask", 7)):
+            old, fields[key] = fields[key], value
+            with self.subTest(key=key), self.assertRaises(RuntimeError):
+                readings(snap)
+            fields[key] = old
+        fields.pop("can1_rx_loss_events")
+        with self.assertRaises(RuntimeError):
+            readings(snap)
+
+    def test_layouts(self):
+        for op, size, vals in (
+            (link.ROTATION_SETUP, 54, (12, 1, 10, 11, 12, 13, 29, 3, 5)),
+            (link.ROTATION_STATUS, 32, (100000, 29, 3, 4, 5, 0, -90., -90., 90., .25))
+        ):
+            raw = link.LAYOUT[op].pack(*vals)
+            self.assertEqual(len(raw), size)
+            self.assertEqual(link.LAYOUT[op].unpack(link.decode(link.encode(op, 73, raw)).payload), vals)
+
+
+EXE = Path(__file__).resolve().parents[1] / "central_firmware/build/host/rotation_trial_test"
+
+
+@unittest.skipUnless(EXE.exists(), "build the host rotation_trial_test first")
+class WireTest(unittest.TestCase):
+    """Connect the operator loop to the real central and drive application tests."""
+
+    def setUp(self):
+        self.proc = subprocess.Popen([str(EXE), "--pipe"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.addCleanup(self.shutdown)
+        self.pending = bytearray()
+        self.decoder = link.Decoder()
+        self.seq = self.sample = self.req = 0
+        self.us = 100000
+        self.boot = self.epoch = 0
+        self.valid = self.ob_ready = False
+        self.ob_mode = "rotation"
+        self.rotation_status = None
+        self.store = self
+        self.sync = SimpleNamespace(central_us=lambda ns: ns//1000)
+        self.clock = SimpleNamespace(monotonic=lambda: self.us*1e-6, monotonic_ns=lambda: self.us*1000)
+        self.fields = dict(peer_mask=15, drops=0, quality=13, bus_off=0, can1_rx_loss_events=0,
+                           odom_tx_drops=0, sync_us=20, sync_age_ms=1, odom_link_age_ms=50,
+                           min_us=9800, max_us=10200, drive1_boot=101, drive2_boot=102,
+                           drive3_boot=103, odom_boot=104)
+
+    def shutdown(self):
+        self.proc.stdin.close()
+        self.proc.stdout.close()
+        self.assertEqual(self.proc.wait(timeout=3), 0)
+
+    def send(self, kind, data):
+        self.assertTrue(self.ob_ready or kind == link.HELLO)
+        self.seq += 1
+        self.pending += link.encode(kind, self.seq, data)
+
+    def send_mode(self, action):
+        self.req += 1
+        self.send(link.MODE_REQ, link.LAYOUT[link.MODE_REQ].pack(action, self.req))
+
+    def spin_once(self, timeout_sec=0):
+        self.proc.stdin.write(struct.pack("<H", len(self.pending)) + self.pending)
+        self.proc.stdin.flush()
+        self.pending.clear()
+        while True:
+            data = self.proc.stdout.read(1)
+            self.assertTrue(data)
+            if data == b"\0" and not self.decoder.buf:
+                break
+            for p in self.decoder.feed(data):
+                v = link.LAYOUT[p.type].unpack(p.payload)
+                if p.type == link.HELLO:
+                    self.boot, self.epoch = v[3:]
+                    self.valid = v[0] == 1
+                if p.type == link.STATE_FAST:
+                    self.state = v[7]
+                    self.fields.update(motor_en=str(v[9]), degraded_flags=v[10])
+                if p.type == link.DRIVE_STATE:
+                    self.wheels = [dict(unit_state=v[13+i], fault_code=v[16+i],
+                                        steer_rad=math.radians(v[1+i]), wheel_rad_s=v[4+i]*math.pi/30)
+                                   for i in range(3)]
+                if p.type == link.ROTATION_STATUS:
+                    self.rotation_status = v
+        self.us += 5000
+
+    def snapshot(self):
+        return dict(central=dict(fresh=True, central_time_us=self.us, boot_id=self.boot, op_state=self.state),
+                    drive=dict(fresh=True, central_time_us=self.us), odom=dict(fresh=True),
+                    diagnostics=dict(fresh=True, age_ms=10, status=[dict(name="Central", values=self.fields)]),
+                    wheels=self.wheels)
+
+    def test_operator_to_drives_and_back(self):
+        for mode in ("turn-power", "turn-lift", "turn-ground"):
+            self.rotation_status = None
+            self.send(link.HELLO, link.LAYOUT[link.HELLO].pack(0, 0, CONSTANTS_HASH, 0, 0))
+            for _ in range(30):
+                self.spin_once()
+            stage_ticks = {}
+
+            def buttons(_):
+                phase = self.rotation_status[3]
+                count = stage_ticks.get(phase, 0)
+                stage_ticks[phase] = count + 1
+                if phase == WAIT:
+                    return dict(options=count == 5)
+                if mode != "turn-power" and phase in (READY, ALIGN, SPIN):
+                    return dict(r1=phase != READY or count > 2, left=phase != READY or count > 5)
+                return {}
+
+            args = SimpleNamespace(mode=mode, rotation_authorized=True,
+                                   wheel_signs="-+-" if mode == "turn-ground" else None)
+            with patch("tools.rotation_trial.time", self.clock), patch("tools.rotation_trial.buttons", buttons), \
+                    patch("tools.rotation_trial.find_dualsense", return_value=Mock()), \
+                    tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(run_trial(args, self, self, self, io.StringIO(), Path(folder)), 0)
+                self.assertTrue((Path(folder)/"result.json").exists())
+                self.assertEqual(self.state, 0)
+                self.assertEqual(self.fields["motor_en"], "0")
+                self.assertEqual(SPIN in stage_ticks, mode != "turn-power")

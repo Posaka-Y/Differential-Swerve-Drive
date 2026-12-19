@@ -36,8 +36,9 @@ class CentralBridge(Node):
         self.seq = self.req = self.sample = self.epoch = self.boot = 0
         self.valid = False
         self.ob_mode = self.declare_parameter("ob_mode", "off").value
-        if self.ob_mode not in ("off", "inspect", "manual"):
+        if self.ob_mode not in ("off", "inspect", "manual", "rotation"):
             raise ValueError("invalid OB bridge mode")
+        self.rotation_status = None
         self.ob_ready = False
         self.declare_parameter("led_christmas", False)
         self.led_seq = self.led_next_us = 0
@@ -63,7 +64,7 @@ class CentralBridge(Node):
         if self.ob_mode == "off":
             self.create_subscription(ByteMultiArray, "/cmd/trajectory_chunk", self.chunk, qos.QOS_CMD_STREAM)
             self.create_subscription(TwistStamped, "/cmd/teleop_twist", self.twist, qos.QOS_CMD_STREAM)
-        if self.ob_mode != "inspect":
+        if self.ob_mode in ("off", "manual"):
             self.create_subscription(ByteMultiArray, "/cmd/teleop_input", self.teleop, qos.QOS_CMD_STREAM)
             self.create_subscription(UInt8MultiArray, "/cmd/mode_req", self.mode, qos.QOS_EVENT)
         # False when the upper body runs on its own USB-CAN link (upper_dm node).
@@ -115,9 +116,14 @@ class CentralBridge(Node):
             super().destroy_node()
 
     def send(self, kind, data):
-        if (self.ob_mode == "inspect" or (self.ob_mode=="manual" and not self.ob_ready)) and kind not in (link.HELLO, link.TIME_SYNC):
+        waiting = self.ob_mode in ("manual", "rotation") and not self.ob_ready
+        if (self.ob_mode == "inspect" or waiting) and kind not in (link.HELLO, link.TIME_SYNC):
             return
-        if self.ob_mode == "manual" and kind == link.MODE_REQ and data[0] not in (
+        if self.ob_mode == "rotation" and kind not in (
+            link.HELLO, link.TIME_SYNC, link.ROTATION_SETUP, link.TELEOP_INPUT, link.MODE_REQ
+        ):
+            return
+        if self.ob_mode in ("manual", "rotation") and kind == link.MODE_REQ and data[0] not in (
             link.ARM, link.RUN_TELEOP, link.STOP
         ):
             return
@@ -221,6 +227,9 @@ class CentralBridge(Node):
     def publish_frame(self, kind, us, *v):
         self.telemetry.observe(kind, us, *v)
         ns = self.sync.host_ns(us) + self.ros_offset
+        if kind == link.ROTATION_STATUS and self.ob_mode == "rotation":
+            self.rotation_status = (us, *v)
+            return
         stamp = Time(nanoseconds=ns).to_msg()
         if kind == link.STATE_FAST:
             self.refresh_led(us)
