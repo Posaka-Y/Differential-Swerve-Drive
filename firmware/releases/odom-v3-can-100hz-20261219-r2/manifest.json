@@ -5,7 +5,7 @@
   "firmware_version": "3.0.0-ob.can.3",
   "hardware_profile": "odom-f405rg-v2-sector4",
   "purpose": "commissioning",
-  "state": "deployed 2026-12-19, config8 100 Hz r2. Application CRC and identity verified. Central already faulted before this update.",
+  "state": "deployed 2026-12-19, config8 100 Hz r2. CRC and identity verified. Short observation passed for odometry, OB check incomplete.",
   "source_commit": "ebd3d34ec560e7fd9b6e82d59ac2c261cba25805",
   "created_utc": "2026-12-19T07:21:55.275974+00:00",
   "build_recipe": "firmware/canonical/build_all_arm.sh --can-apps",
@@ -40,7 +40,21 @@
       8550,
       11125
     ],
-    "preflight": "exit 1, central state 0x8000. OB check stopped on J301 RSTA timeout. No fault clear or motion."
+    "preflight": "exit 1, central state 0x8000. OB check stopped on J301 RSTA timeout. No fault clear or motion.",
+    "after_central_restart": {
+      "central_boot": 12,
+      "odom_boot": 131,
+      "motor_en": 0,
+      "degraded_flags": 0,
+      "central_samples": 21,
+      "imu_odom_raw_observed_period_us": [
+        8518,
+        11081
+      ],
+      "monitor_preflight_exit": 0,
+      "ob_check_exit": 1,
+      "stop_reason": "J301 RSTA timeout after about 2 s of observations, 15 s check incomplete"
+    }
   },
   "config_version": 8,
   "wheels_hz": 100,

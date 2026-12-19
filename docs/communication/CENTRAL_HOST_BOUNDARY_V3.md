@@ -138,9 +138,9 @@ typedef struct __attribute__((packed)) {
 - 駆動ID 1〜3は標準FD+BRSの0x410+ID（PREPAREと共有、末尾UPD1）と0x5D0+ID、測位ID 4はClassicの0x6B4と0x6D4。測位は32 B＋CRC32下位3 Bを0xE0〜E4で分割する。旧版の識別購読JG1/OD2を除き、転送はINFO、BOOT、BEGN、DATA、DONE、RUN!のみに限定。各フレームの送信完了を確認し、端子異常やタイムアウト時はその送信スロットに取消要求を出す。送信済みフレームを取り消すことはできない。
 - 駆動HELLO 0x400+IDはboot、tag、版3、定数ハッシュ、ID、校正/AMT/休止、自己検査。測位は0x6C4にtag、版3、config8（旧版7）、WHO_AM_I、自己検査、0x6F4にboot u64。250 ms周期で1秒未満を要求。駆動STATEのboot、測位の新しい有効サンプルと合わせて照合する。[配信・復旧](../software/V3_CAN_UPDATE.md)
 
-#### 2026-12-19　初回の測位異常の記録（オフライン試験版のみ）
+#### 2026-12-19　初回の測位異常の記録（配備済みの中継r4以降）
 
-`0x87 ODOM_FAULT` は最初の異常の中央時刻・直前WHEELSからの経過µs（各u64）、YAW・IMUの経過µs（各u32、不明時UINT32_MAX）、原因・YAW連番・WHEELS連番・YAWフラグ・車輪quality（各u8）。原因は1=測位無効、2=IMU無効、4=30 ms超過、8=その他。再接続後も初回記録を送る。配備済みの中央r3はこの通知を持たない。
+`0x87 ODOM_FAULT` は最初の異常の中央時刻・直前WHEELSからの経過µs（各u64）、YAW・IMUの経過µs（各u32、不明時UINT32_MAX）、原因・YAW連番・WHEELS連番・YAWフラグ・車輪quality（各u8）。原因は1=測位無効、2=IMU無効、4=30 ms超過、8=その他。再接続後も初回記録を送る。中央r3以前はこの通知を持たない。YAWフラグは中央での判定値。XYが無効または10 ms以上古い場合や、YAW角が無効の場合にも0となる。
 
 ### 3.4 時刻つき軌道チャンク（`TRAJECTORY_CHUNK`）と FF 一本化
 - ホスト（`dsd_planner`）は、機体実現可能性モデル（各輪差動rpm包絡・操舵角加速度上限）を満たす軌道を生成し、**中央基準時刻 `t_start_us` 付きの多項式セグメント列**として送る。

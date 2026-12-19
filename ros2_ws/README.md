@@ -4,7 +4,7 @@ One bridge owns USB or the SIL pipe. Central retains motion authority, trajector
 
 ## OB manual demo
 
-From the repository root run `bash tools/linux/ob_demo.sh sim` for a complete simulated rehearsal. The default `bash tools/linux/ob_demo.sh` on the mini PC inspects the central and the separate J301 adapter with motor power isolated. Manual operation remains on hold due to the latched estimator fault. See the [operator guide](../docs/software/OB_DEMO_HANDOFF.md) for controls and limits.
+From the repository root run `bash tools/linux/ob_demo.sh sim` for a complete simulated rehearsal. The default `bash tools/linux/ob_demo.sh` on the mini PC inspects the central and the separate J301 adapter with motor power isolated. Manual operation remains on hold. The central reported no estimator fault during the short check after restart, but J301 timed out waiting for RSTA. See the [operator guide](../docs/software/OB_DEMO_HANDOFF.md) for controls and limits.
 
 ## Offline test from the repository root
 
