@@ -4,7 +4,7 @@
   "role": "led",
   "hardware_profile": "led-f303k8-v1-page4",
   "purpose": "bench",
-  "state": "built and host/ARM tested; not written",
+  "state": "deployed 2026-12-19 over central V2 WAV1; power-off on/off and reconnect checked with central V3",
   "build_id": "a61706ebcedbca5ac7f7df279e660f493b618b3b2b87fac33f30682eac12e91b",
   "embedded_build_tag": "a61706eb",
   "toolchain": "arm-none-eabi-gcc 13.2.1",
@@ -39,11 +39,39 @@
     "arm_emulation": "test-wave-arm.py --board led --led-theme PASS",
     "loader_identical_to": "led-can-tape-dev7",
     "worker_identical_to": "led-can-tape-dev7",
-    "hardware_write": false,
+    "hardware_write": true,
     "visual_test": false,
     "app_flash_limit": 8192,
     "app_flash_bytes": 8128,
-    "application_crc32": "589a04e6"
+    "application_crc32": "589a04e6",
+    "motor_power": false,
+    "full_flash_verified": false,
+    "motion_test": false,
+    "profile": 2,
+    "wave_updates": 1,
+    "dma_completions": [
+      96
+    ],
+    "bar_lengths": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+    ],
+    "dma_errors": 0,
+    "data_retries": 6,
+    "flash_wait_dma_observed": true,
+    "display_after": 15,
+    "application_hello": "a61706eb, sequence 13, fresh and bound; no dropped frames or overrun",
+    "central_v3": "7e8a5608, default 0, theme 1 for 20s, 0, reconnect 0. STATUS verified, no optical measurement."
   },
   "config_version": 2,
   "source_commit": "69c0d42b67d500cf2f144bcad8843a17d7a743b9",
@@ -53,5 +81,6 @@
     "theme 1 replaces only display 0 (ready dot) and power-off breathing 15 (not UNHOMED) with red/green drifting stripes and white twinkles; LED_LIMIT 64 kept",
     "every other display (ESTOP, faults, warnings, comm loss, updating, automatic, events) unchanged",
     "App bxCAN bank 1 accepts 0x646 and update 0x6B6 only. Theme requires fresh STATE. Measured battery bar and mixed power-off flags stay plain."
-  ]
+  ],
+  "deployed_utc": "2026-12-19T05:48:41.595520+00:00"
 }

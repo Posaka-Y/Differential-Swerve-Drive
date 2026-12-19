@@ -25,12 +25,12 @@
       "state": "deployed: boot 114, config5, two CAN updates with full readback and identity"
     },
     "led": {
-      "release_id": "led-can-tape-dev7",
-      "manifest": "led-can-tape-dev7/manifest.json",
-      "build_id": "cbd9aac17fc9811bed5cb8ba0cae26813a4f73bab7d1293551e109f05ad5df37",
-      "state": "deployed: two CCM updates with tape DMA, all twelve progress steps, CRC and display 15 verified"
+      "release_id": "led-can-xmas-dev8-2",
+      "manifest": "led-can-xmas-dev8-2/manifest.json",
+      "build_id": "a61706ebcedbca5ac7f7df279e660f493b618b3b2b87fac33f30682eac12e91b",
+      "state": "deployed 2026-12-19 over central V2 WAV1; power-off on/off and reconnect checked with central V3"
     }
   },
-  "updated_utc": "2026-12-13T07:24:43.838466+00:00",
-  "scope": "Latest recorded images; inspect validation/purpose before use. No automatic flash."
+  "updated_utc": "2026-12-19T05:52:15.799524+00:00",
+  "scope": "Release index for this branch. For current field versions see the integration branch firmware/STATUS.md and individual deployment records. No automatic flash."
 }
