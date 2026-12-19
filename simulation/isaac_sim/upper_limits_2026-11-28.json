@@ -44,6 +44,18 @@
     {"relative_to": "urdf", "path": "../meshes/r_link/catcher_fan_bracket_collision.stl", "sha256": "88b5b06f80f362e65f38e26dfb747ec5825ca057cc3eb5298a95d38df03b120e"},
     {"relative_to": "urdf", "path": "../meshes/r_link/catcher_pipe_collision.stl", "sha256": "dabbdc9de16aa5957284bf0065724f287dd3335f581750ad48da231f73bbb369"},
     {"relative_to": "urdf", "path": "../meshes/r_link/catcher_fan_collision.stl", "sha256": "7ec2394256a2e524785156009af3c140aeccfc525b67b9225c7551d35d1ba8f0"}
+  ], [
+    {"relative_to": "urdf", "path": "URDF.urdf", "sha256": "83017b6fd9b5cdac2f18cc14c2d0b7ebd201d29eb348489eb41f4d566dd3fcc1"},
+    {"relative_to": "usd", "path": "URDF/payloads/instances.usda", "sha256": "4a5dbeb5f905c2acb6c880a21d7d9610bee430f3d80a05f119773f386ddfa412"},
+    {"relative_to": "usd", "path": "URDF/payloads/geometries.usd", "sha256": "7576bb1d5eba0c292020801b9b5ec92a9325322c58c0ea0eb55d2bf40d588018"},
+    {"relative_to": "urdf", "path": "../meshes/battery_assy/lidar_housing_collision.stl", "sha256": "55067d63757afa2a1386b5b9b75540596f082dfc2af364251503d5d96e95d1b1"},
+    {"relative_to": "urdf", "path": "../meshes/battery_assy/lidar_mount_collision.stl", "sha256": "203ad3e23002f7bf37a57119c7969bad8d554a6cdcf4457e3ec60196b8472f1c"},
+    {"relative_to": "urdf", "path": "../meshes/battery_assy/lidar_pillar_left_collision.stl", "sha256": "9573b3053123f1a82466b4a0c970b8a735b9583b7465d51223fb704e5995042e"},
+    {"relative_to": "urdf", "path": "../meshes/battery_assy/lidar_pillar_right_collision.stl", "sha256": "fbe55d2f4ed179b724c30bced9d3d96781b08dd4e113e28ac5efaf0c34aa7469"},
+    {"relative_to": "usd", "path": "catcher_mount.usdc", "sha256": "843b7b26a82bb0235d6ddd4900a3dec0c5979bfcc41628777ded197d1096bf3e"},
+    {"relative_to": "urdf", "path": "../meshes/r_link/catcher_fan_bracket_collision.stl", "sha256": "88b5b06f80f362e65f38e26dfb747ec5825ca057cc3eb5298a95d38df03b120e"},
+    {"relative_to": "urdf", "path": "../meshes/r_link/catcher_pipe_collision.stl", "sha256": "dabbdc9de16aa5957284bf0065724f287dd3335f581750ad48da231f73bbb369"},
+    {"relative_to": "urdf", "path": "../meshes/r_link/catcher_fan_collision.stl", "sha256": "7ec2394256a2e524785156009af3c140aeccfc525b67b9225c7551d35d1ba8f0"}
   ]],
   "theta_soft_margin_deg": 1.0,
   "sim_limits_m": {

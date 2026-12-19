@@ -30,6 +30,7 @@ from control_cases import (
 from control_metrics import CRITERIA, metrics, paired, summarize
 from field_alignment import DATA, LIBRARIES, digest, load_field
 from field_lab import COLUMNS, PRE
+from lab_translation_odometry import gyro_stride
 from field_night import (
     HERE,
     BudgetReached,
@@ -80,6 +81,8 @@ def locked_contract(out, manifest, smoke):
     files.extend([HERE / name for name in ("control_cases.py", "control_metrics.py", "control_screen.py")])
     files.append(PHYSICS)
     upper = fixed_upper(manifest)
+    gyro_hz = manifest.get("gyro_hz", 50)
+    gyro_stride(gyro_hz)
     if upper is not None:
         from drive import DEFAULT_URDF
 
@@ -108,6 +111,9 @@ def locked_contract(out, manifest, smoke):
         "training": training_cases(),
         "search_fraction": SEARCH_FRACTION,
         "dt_s": 0.001,
+        "gyro_hz": gyro_hz,
+        "pose_hz": 100,
+        "gyro_source": "ideal body yaw rate, known zero bias, causal hold",
         "holdout_panels": MAX_PANELS,
         "holdout_sha256": hashlib.sha256(
             json.dumps([validation_cases(seed, i) for i in range(MAX_PANELS)], sort_keys=True).encode()
@@ -202,6 +208,11 @@ class Screen(Campaign):
         if self.summary.exists() and self.state["profile"] != "control_screen":
             raise ValueError("different study in this directory")
         self.state.update(profile="control_screen", task_id="curve_tracking")
+        hz = manifest.get("gyro_hz", 50)
+        gyro_stride(hz)
+        if self.summary.exists() and self.state.get("gyro_hz", 50) != hz:
+            raise ValueError("cannot change gyro_hz in a running study")
+        self.state["gyro_hz"] = hz
         self.state.setdefault("panels", 0)
         self.state.setdefault("decision", "unverified")
         self.upper = fixed_upper(manifest)
@@ -380,6 +391,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--gyro-hz", type=int, choices=(50, 1000), help="smoke only, default 50")
     parser.add_argument(
         "--fixed-upper",
         type=lambda t: [float(v) for v in t.split(",")],
@@ -389,6 +401,8 @@ def main():
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
     path = out / "run-manifest.json"
+    if args.gyro_hz is not None and not args.smoke:
+        parser.error("set gyro_hz in the night plan before freezing")
     if args.smoke and not path.exists():
         if out.name.startswith("straight-f405-"):
             parser.error("use a separate directory for the smoke test")
@@ -403,10 +417,13 @@ def main():
                 "started_at": now.isoformat(),
                 "deadline": (now + timedelta(minutes=20)).isoformat(),
                 "seed": 1215,
+                "gyro_hz": args.gyro_hz or 50,
             }
             | ({"fixed_upper_deg_mm": args.fixed_upper} if args.fixed_upper else {}),
         )
     m = read(path)
+    if args.gyro_hz is not None and args.gyro_hz != m.get("gyro_hz", 50):
+        parser.error("gyro_hz differs from the frozen smoke test")
     if (
         not m["enabled"]
         or m["task_id"] != "curve_tracking"

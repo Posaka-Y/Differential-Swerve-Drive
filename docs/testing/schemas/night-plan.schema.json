@@ -6,6 +6,7 @@
   "properties": {
     "schema_version": {"const": 1, "default": 1},
     "enabled": {"type": "boolean", "default": true},
+    "gyro_hz": {"type": "integer", "enum": [50, 1000], "description": "robust only, F405 gyro sampling rate, independent of the 100 Hz pose output"},
     "task_id": {"enum": ["straight_course", "high_rpm_f405", "curve_tracking"], "default": "straight_course"},
     "fixed_upper_deg_mm": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "number"}, "description": "robust only: upper body held rigid at [theta deg, Z mm, R mm, gripper mm], no payload"},
     "field_alignment_on": {"type": "string", "format": "date", "description": "JST midnight date of a single field replay and identification night"},
@@ -31,6 +32,10 @@
     }
   },
   "allOf": [
+    {
+      "if": {"required": ["gyro_hz"]},
+      "then": {"required": ["search_engine"], "properties": {"search_engine": {"const": "robust"}}}
+    },
     {
       "if": {"required": ["search_engine"], "properties": {"search_engine": {"const": "robust"}}},
       "then": {"required": ["task_id"], "properties": {"task_id": {"const": "curve_tracking"},

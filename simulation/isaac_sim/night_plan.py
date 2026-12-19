@@ -28,7 +28,8 @@ def read_plan(path, *, for_day=None):
 
 
 def validate_plan(fields):
-    if not isinstance(fields, dict) or set(fields) - (DEFAULT_PLAN.keys() | {"model_profile", "field_alignment_on", "fixed_upper_deg_mm"}):
+    extra = {"model_profile", "field_alignment_on", "fixed_upper_deg_mm", "gyro_hz"}
+    if not isinstance(fields, dict) or set(fields) - (DEFAULT_PLAN.keys() | extra):
         raise ValueError("Invalid night-plan.json fields")
     plan = {**DEFAULT_PLAN, **fields}
     if (type(plan["schema_version"]) is not int or plan["schema_version"] != 1
@@ -42,6 +43,9 @@ def validate_plan(fields):
             plan["task_id"] != "curve_tracking" or plan["follow_up_tasks"] or
             plan["fw_ver"] not in (None, "cbc11e52") or plan["model_ver"] not in (None, "nominal")):
         raise ValueError("robust requires the cbc11e52 curve controller experiment alone")
+    if "gyro_hz" in plan and (plan["search_engine"] != "robust" or type(plan["gyro_hz"]) is not int
+                              or plan["gyro_hz"] not in (50, 1000)):
+        raise ValueError("gyro_hz requires the robust screen and 50 or 1000 Hz")
     if "fixed_upper_deg_mm" in plan:
         pose = plan["fixed_upper_deg_mm"]
         # theta deg, Z mm, R mm, gripper mm. Only the robust control screen holds the upper body rigid.

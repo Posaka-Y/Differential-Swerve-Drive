@@ -57,6 +57,7 @@ def evidence(state):
         "status",
         "completed_trials",
         "completed_runs",
+        "gyro_hz",
         "axes",
         "rolling_hypothesis",
         "ablation",
@@ -236,6 +237,8 @@ def control_report(out, state, journal, diagnoses, cutoff):
         f"{phase}　{status}　{state.get('completed_runs', 0)}走、探索{state.get('completed_trials', 0)}候補。",
         upper_line(state.get("fixed_upper_deg_mm"))
         + "、駆動 cbc11e52、1 ms刻み。物理条件を共通にして制御設定を比較。実機の帰着精度は未検証。",
+        f"F405ジャイロ入力 {state.get('gyro_hz', 50)} Hz、姿勢配信100 Hz。模擬角速度を使用。"
+        + ("dev.14の積分周期に対応。20 ms平均は記録専用。" if state.get("gyro_hz") == 1000 else ""),
         "両直線で物理真値とF405の100 ms速度ピークが各2 m/s以上、整定、静止後の真値30 mm・2°以内を全て満たす走行を数える。",
     ]
     if state.get("error"):

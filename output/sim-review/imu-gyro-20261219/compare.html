@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>8の字の走行シム　F405ジャイロの入力周期</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light dark;--old:var(--chart-4,#b26612);--new:var(--chart-2,#148376);--line:var(--border,#899fa545);--text:var(--foreground,CanvasText);--dim:var(--muted-foreground,CanvasText)}
+body{font:15px/1.55 var(--font-sans,system-ui,sans-serif);font-variant-numeric:tabular-nums;color:var(--text);margin:0}
+main{max-width:820px;margin:0 auto}
+header,figure,figcaption{margin:0}
+header{font-weight:650;display:flex;align-items:center;flex-wrap:wrap;gap:5px 14px;padding:7px 0}
+header span{color:var(--dim);font-size:13px;font-weight:450}
+section{border-top:1px solid var(--line);padding:14px 0}
+h2{font-size:15px;line-height:1.4;margin:0 0 10px;font-weight:650}
+h2 small{color:var(--dim);font-size:12px;font-weight:450;margin-left:8px}
+.k{display:grid;grid-template-columns:54px minmax(40px,1fr) 105px;gap:13px;align-items:center;height:29px}
+.k span{font-size:14px}.k b{text-align:right}
+.k i{height:12px;background:var(--line);border-radius:0 3px 3px 0;display:block;overflow:hidden}
+.k i:before{content:"";display:block;width:var(--pct);height:12px;background:var(--old);border-radius:0 3px 3px 0}
+.k.new i:before{background:var(--new)}
+figcaption{font-size:13px;color:var(--dim);border-top:1px solid var(--line);padding-top:9px}
+@media(max-width:450px){.k{grid-template-columns:49px 1fr 82px;gap:7px}.k b{font-size:14px}h2 small{margin:0;display:block}}
+</style>
+<main>
+<header>8の字走行のシミュレーション<span>12/19　同じ条件・同じレーンの180組</span></header>
+<figure>
+<section>
+<h2>発進後2秒の方位誤差 <small>各走のRMSの中央値　小さい方が良い</small></h2>
+<div class="k"><span>50 Hz</span><i style="--pct:85.12%"></i><b>0.136°</b></div>
+<div class="k new"><span>1 kHz</span><i style="--pct:56.14%"></i><b>0.090°</b></div>
+</section>
+<section>
+<h2>速度・整定・帰着の全条件が成立 <small>180組中の走数</small></h2>
+<div class="k"><span>50 Hz</span><i style="--pct:26.11%"></i><b>47 / 180</b></div>
+<div class="k new"><span>1 kHz</span><i style="--pct:25%"></i><b>45 / 180</b></div>
+</section>
+<section>
+<h2>静止後の位置差 <small>両方で終端に到達した66組の中央値</small></h2>
+<div class="k"><span>50 Hz</span><i style="--pct:73.43%"></i><b>22.0 mm</b></div>
+<div class="k new"><span>1 kHz</span><i style="--pct:78.73%"></i><b>23.6 mm</b></div>
+</section>
+<figcaption>上半身固定、直線目標2 m/s。探索中の比較で、基準設定の反復を含む。位置差はシムの車体中心から出発点までの距離。</figcaption>
+</figure>
+</main>
+</html>

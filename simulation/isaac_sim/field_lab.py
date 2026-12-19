@@ -24,7 +24,7 @@ from drive import (
 from field_alignment import FRONT, LIBRARIES, PACKAGE, WHEEL_SIGNS, digest
 from ground_physx_replay import ChassisOnly
 from lab_batch import build_scene
-from lab_translation_odometry import TranslationOdometry
+from lab_translation_odometry import TranslationOdometry, gyro_stride
 from odom_roller_contact import JOINTS, prepare_contacts
 from steer_tune import SteeringControl
 
@@ -251,6 +251,17 @@ def check_stowed(art, poses, body):
     return [float(worst_position), float(worst_angle)]
 
 
+def gyro_diagnostics(samples):
+    """Body yaw, in rad/s. Full windows (t, t+20 ms] never feed the controller."""
+    windows = (samples.shape[1] - 1) // 20
+    means = samples[:, 1 : 1 + 20 * windows].reshape(len(samples), windows, 20).mean(axis=2)
+    return {
+        "gyro_z_rad_s": samples,
+        "gyro_z_mean_rad_s": means,
+        "gyro_mean_capture_us": np.arange(windows, dtype=np.int64) * 20000 + 10500,
+    }
+
+
 def run(job, root):
     import omni.physics.tensors
     import torch
@@ -260,6 +271,8 @@ def run(job, root):
 
     device = "cuda:0"
     lanes = job["lanes"]
+    gyro_hz = job.get("gyro_hz", 50)
+    stride = gyro_stride(gyro_hz)
     count = len(lanes)
     rig = job["rig"]
     if rig not in ("stock", "chassis", "rollers", "loaded_rollers", "stowed_rollers") or not 1 <= count <= 48:
@@ -384,7 +397,9 @@ def run(job, root):
     feedback = np.zeros((count, 3, 3), dtype=np.float32)
     load = slip = np.zeros((count, 3))
     efforts = np.zeros(tuple(pos.shape), dtype=np.float32)
-    info = {"geometry": geom[mapping].tolist(), "mass_kg": float(art.get_masses()[0].sum()), "order": order}
+    info = {"geometry": geom[mapping].tolist(), "mass_kg": float(art.get_masses()[0].sum()), "order": order,
+            "gyro_hz": gyro_hz}
+    gyro_samples = np.empty((count, frames + 1), dtype=np.float32) if gyro_hz == 1000 else None
     if any("chassis_load" in lane for lane in lanes):
         info["lane_mass_kg"] = art.get_masses().sum(1).cpu().numpy()[np.argsort(order)].tolist()
     if stowed:
@@ -393,7 +408,7 @@ def run(job, root):
     print("Ready", rig, count, info, flush=True)
     with ExitStack() as stack:
         control = SteeringControl(PACKAGE / "drive.so", geom[mapping], count, stack)
-        odom = TranslationOdometry(PACKAGE / "f405.so", art, list(range(count)), stack)
+        odom = TranslationOdometry(PACKAGE / "f405.so", art, list(range(count)), stack, gyro_hz=gyro_hz)
         limits = art.get_dof_max_velocities().clone()
         limits[:, steer], limits[:, wheel] = control.velocity_limits
         limits[:, passive] = 7500.0 / RPM_PER_RAD_S
@@ -406,9 +421,11 @@ def run(job, root):
         for tick in range(len(target)):
             q = art.get_dof_positions().cpu().numpy()
             vel = art.get_dof_velocities().cpu().numpy()
-            if tick % 20 == 0:
+            if tick % stride == 0:
                 gyro = art.get_root_velocities().cpu().numpy()[:, 5].copy()
             odom.update(q, gyro)
+            if gyro_samples is not None and tick >= PRE:
+                gyro_samples[:, tick - PRE] = odom.yaw_rate
             steer_deg = np.rad2deg(q[:, steer]) * signs + zeros + offset
             v = vel[:, wheel] * RPM_PER_RAD_S
             feedback[:, :, 0] = np.rint(steer_deg * 4096 / 360) * (360 / 4096)
@@ -461,7 +478,11 @@ def run(job, root):
         if closed:
             info["closed"] = [dict(closed.status[i], phase=closed.hosts[i].ref) for i in np.argsort(order)]
     info["failed"] = failed[np.argsort(order)].tolist()
-    return np.stack([relative_trace(output[:, i]) for i in np.argsort(order)]), info
+    indices = np.argsort(order)
+    extra = {}
+    if gyro_samples is not None:
+        extra = gyro_diagnostics(gyro_samples[indices, : tick - PRE + 1])
+    return np.stack([relative_trace(output[:, i]) for i in indices]), info, extra
 
 
 def main():
@@ -474,11 +495,11 @@ def main():
 
     app = AppLauncher(headless=True, device="cuda:0").app
     try:
-        result, info = run(job, args.batch.parent / "inputs")
-        if not np.isfinite(result).all():
+        result, info, extra = run(job, args.batch.parent / "inputs")
+        if not np.isfinite(result).all() or not all(np.isfinite(a).all() for a in extra.values()):
             raise ValueError("non-finite PhysX output")
         with args.batch.with_suffix(".partial").open("wb") as out:
-            np.savez_compressed(out, trace=result, meta=json.dumps(info))
+            np.savez_compressed(out, trace=result, meta=json.dumps(info), **extra)
         args.batch.with_suffix(".partial").replace(args.batch.with_suffix(".npz"))
         print("completed", result.shape, info["failed"], flush=True)
     except Exception:  # noqa: BLE001 - Kit may discard the traceback during shutdown.
