@@ -25,6 +25,31 @@ __attribute__((weak)) bool usb_write(const uint8_t *, size_t) { return false; }
 }
 #endif
 
+// System clock 16 MHz from the 8 MHz crystal Y201 (HSE -> PLL M1 N16 R8), the same frequency
+// as the reset HSI, so SysTick, FDCAN bit timing (PCLK1) and delays are unchanged; only the
+// time base gets crystal accuracy for host TIME_SYNC (HSI measured ~114 ppm off, sd ~340 us).
+// Without a crystal it stays on HSI. CSS falls back to HSI (also 16 MHz) if the crystal stops.
+static volatile bool hse_clock;
+extern "C" void NMI_Handler()
+{
+    volatile uint32_t &cifr=*(volatile uint32_t *)(RCC_BASE+0x1C), &cicr=*(volatile uint32_t *)(RCC_BASE+0x20);
+    if (cifr&(1u<<8)) { cicr=1u<<8; hse_clock=false; } // CSSF: hardware already switched to HSI
+}
+static bool clock_hse16()
+{
+    RCC->CR|=1u<<16;                                       // HSEON
+    for (uint32_t i=0; !(RCC->CR&(1u<<17)); ++i) if (i>200000) { RCC->CR&=~(1u<<16); return false; }
+    RCC->CR&=~(1u<<24);                                    // PLL off before configuring
+    while (RCC->CR&(1u<<25)) {}
+    RCC->PLLCFGR=3u | (0u<<4) | (16u<<8) | (1u<<24) | (3u<<25); // HSE, M=1, N=16, R enable, R=8
+    RCC->CR|=1u<<24;
+    for (uint32_t i=0; !(RCC->CR&(1u<<25)); ++i) if (i>200000) { RCC->CR&=~((1u<<24)|(1u<<16)); return false; }
+    RCC->CFGR=(RCC->CFGR&~3u)|3u;                          // SYSCLK = PLL (16 MHz, 0 wait states)
+    for (uint32_t i=0; ((RCC->CFGR>>2)&3u)!=3u; ++i) if (i>200000) { RCC->CFGR&=~3u; return false; }
+    RCC->CR|=1u<<19;                                       // CSSON
+    return true;
+}
+
 static bool estop_ok() { return (GPIOC->IDR&5)==4; } // PC0 EST_OK_N, PC2 USB fault_N
 static void coil(bool on) { GPIOC->BSRR=on && estop_ok() ? 2 : 2u<<16; }
 
@@ -62,6 +87,7 @@ int main()
     dsd_usb_early_boot(); // before clock_init: may jump to the ROM DFU loader
 #endif
     clock_init();
+    hse_clock=clock_hse16();
     board_io_init();
     coil(false);
     GPIOC->MODER=(GPIOC->MODER&~63u)|4u;
