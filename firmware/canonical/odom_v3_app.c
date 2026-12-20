@@ -10,7 +10,9 @@ void odom_app_init(odom_app_t *a, odom_io_t io, uint64_t us)
     *a = (odom_app_t){.io=io,.last=us,.window=us};
     odom_init(&a->wheels);
     odom_gyro_init(&a->gyro);
+    a->gyro.stale_us=10000U;
     odom_quality_init(&a->quality);
+    a->quality.last_us=us; /* start of the first sample interval */
     io.counts(a->previous);
 }
 
@@ -44,15 +46,19 @@ void odom_tick(odom_app_t *a, uint64_t us)
         if (fabsf((float)raw[6])>=32760) p->faults |= ODOM_GYRO_INPUT;
         odom_gyro_sample(&a->gyro,us,corrected,q->bias_valid);
         // Keep sensor axes on CAN1. Base yaw is positive about the opposite axis.
-        a->imu.imu.ax_mm_s2 = can1_sat16(lroundf(x*9806.65f));
-        a->imu.imu.ay_mm_s2 = can1_sat16(lroundf(y*9806.65f));
-        a->imu.imu.gz_001dps = can1_sat16(lroundf(-corrected*100/rad));
-        a->imu.imu.t_ms_low16 = us/1000;
-        a->imu_new = true;
+        // Planar delta angle, weighted by actual tick duration before quantization.
+        if (dt && dt<a->gyro.stale_us) {
+            a->gz_us+=corrected*dt;
+            a->imu_us+=dt;
+            a->sum_ax+=raw[1];
+            a->sum_ay+=raw[2];
+            ++a->imu_count;
+            a->imu.imu.t_ms_low16=us/1000;
+        }
     }
     unsigned still = odom_quality_stationary(q,w->counts);
     odom_gyro_wheels(&a->gyro,us,d,dt,w->faults,still);
-    bool valid = a->gyro.ready && !p->faults && us-q->last_us<10000;
+    bool valid = a->gyro.ready && !p->faults && us-q->last_us<a->gyro.stale_us;
     uint8_t flags = (valid?CAN1_VALID:0)|(q->bias_valid?CAN1_BIAS_OK:0)|
                     (still?CAN1_STATIONARY:0)|(q->inconsistent?CAN1_DEGRADED:0);
     // One bxCAN mailbox. Freeze pose pairs together, stagger the four IDs.
@@ -68,12 +74,18 @@ void odom_tick(odom_app_t *a, uint64_t us)
         break;
     case 8: send(a,CAN1_ODOM_YAW,&a->yaw); break;
     case 9:
-        // A new CAN frame does not imply a new SPI reading. Preserve the
-        // compact slot but never advertise the previous group's IMU as fresh.
-        if (!a->imu_new || !q->last_us || us-q->last_us>=10000)
-            a->imu.imu.gz_001dps=INT16_MIN;
+        if (a->imu_count && us-q->last_us<a->gyro.stale_us) {
+            float scale=9806.65f/(2048.f*a->imu_count);
+            a->imu.imu.ax_mm_s2=can1_sat16(lroundf(a->sum_ax*scale));
+            a->imu.imu.ay_mm_s2=can1_sat16(lroundf(a->sum_ay*scale));
+            a->imu.imu.gz_001dps=can1_sat16(lroundf(-a->gz_us/a->imu_us*100/rad));
+        } else {
+            a->imu.imu.ax_mm_s2=a->imu.imu.ay_mm_s2=a->imu.imu.gz_001dps=INT16_MIN;
+        }
         send(a,CAN1_IMU_COMPACT,&a->imu);
-        a->imu_new=false;
+        a->sum_ax=a->sum_ay=0;
+        a->gz_us=0;
+        a->imu_count=a->imu_us=0;
         break;
     case 0:
         // Config 8 closes each 10 ms window. A 20 ms sender left no budget for

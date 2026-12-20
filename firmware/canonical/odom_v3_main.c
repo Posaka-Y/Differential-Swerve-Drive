@@ -15,7 +15,7 @@ static uint16_t wire_counter(unsigned index)
 int main(void)
 {
     static odom_app_t app;
-    odom_hw_init();
+    odom_hw_init_compact();
 #ifdef DSD_ODOM_CAN_APP
     const uint64_t boot=odom_hw_boot();
     const bool imu=odom_hw_imu_init();
@@ -31,10 +31,10 @@ int main(void)
     odom_app_init(&app,(odom_io_t){odom_hw_counts,odom_hw_imu_read,odom_hw_tx},next);
     for (;;) {
         uint64_t now = odom_hw_time();
+        odom_hw_tx_poll(now);
 #ifdef DSD_ODOM_CAN_APP
         uint16_t id;
         uint8_t data[8];
-        odom_hw_tx_poll(now);
         if (odom_hw_rx(&id,data) && id==UPD1_ODOM_REQUEST &&
             upd1_fragment(&packet,data,now) && upd1_boot(packet.bytes,DSD_APP_UID))
             can_app_reset();

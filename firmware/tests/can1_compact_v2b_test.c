@@ -24,8 +24,9 @@ int main(void)
         fps += cases[i].hz;
     }
     assert(!can1_decode(CAN1_ODOM_XY, data, 7, &p) && !can1_encode(0x304, &p, data));
-    assert(can1_sat16(INT32_MIN) == INT16_MIN && can1_sat16(INT32_MAX) == INT16_MAX);
-    for (int i = INT16_MIN; i <= INT16_MAX; ++i) assert(can1_sat16(i) == i);
+    assert(can1_sat16(INT32_MIN) == INT16_MIN + 1 && can1_sat16(INT32_MAX) == INT16_MAX);
+    assert(can1_sat16(INT16_MIN) == -32767);
+    for (int i = INT16_MIN + 1; i <= INT16_MAX; ++i) assert(can1_sat16(i) == i);
     assert(fps * 130 <= 150000);
     printf("%u frames/s, %.2f%% at 1 Mbps\n", fps, fps * 130 / 10000.);
 }
