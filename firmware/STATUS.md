@@ -2,6 +2,8 @@
 
 **試験・判定変更前に必読**　[試験を進めるための判断方針](../docs/testing/TEST_POLICY.md)。
 
+12/21 [V3統合候補](../PROGRESS.md#v3-integration-20261221)は通常4本・CANアプリ2本・USBリレー1本のARMビルドとホスト試験に合格。書込みなし。実機は駆動A 88922300×3、中央91fa9b2e、測位DEV2のまま。J601極性は実機確認待ち。
+
 12/20 [D・E・F](../output/sim-review/stop-sil-20261220/README.md)はホストSIL限定。次の検証候補はD。配備はDEV7 Aのまま。
 
 12/20 07:55 [DEV7 A反復試験](../docs/testing/V3_REPEAT_C.md)中止。1往復のみ静止成立、2往復目帰着でID1の保持中に29 ms輪速超過。出力OFF。C未配備。

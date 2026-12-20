@@ -14,6 +14,28 @@
 
 ---
 
+<a id="v3-integration-20261221"></a>
+## 2026-12-21　V3の5系列をオフライン統合
+
+- 02a124fに駆動55a0c69、測位bf9b312、中央c1ae786、ROS 2 bdbe284、ログ・同定c26fe1dを順に統合（aac8e07）。中央の時計検証は無期限待ち2か所に上限がある共通run128へ移行。ARMオブジェクト名にパスを反映し、診断2本のmemset未解決はlibcリンクで解消。JSONLディレクトリもファイルと同じ規則で選択。
+- CTest 19、単体C 8、停止SIL・比較4、bagpack・SysID・runlog 18、Jazzy ROS 2 69、tools/dsd 20件合格。Isaac Sim Jazzyにlarkを追加して順次実行。再接続時は押下維持・中立復帰でOFF、新規OptionsでREADYを確認。初回の上半身切替不一致は再実行で再現せず、原因未確定。
+- 中央をクリーンビルド。8の字2 m/sの位置RMSはStage 1（10 msジッタ）417.811→4.415 mm、DDSとsil_bridge_cliで4.316 mm（停止込み4.257 mm）。実機のCAN負荷・欠落、測位・IMU有効性、USBはSIL対象外。書込み・配備なし。次は無励磁点検、J601極性は変更せず実機確認待ち。
+
+<details><summary>Arm GCC 13.2.1、7 ELFでヒープ確保シンボルなし。サイズはバイト単位</summary>
+
+```text
+mode/target text data bss ELF_bytes ELF_SHA256 BIN_SHA256
+arm/central_v3_g474 34236 536 5812 124288 355c0faed3d9da4c528f3ad11244ef9086e02dae1f4fc31e56af69ce86316407 edaea5c4678b0873102a4567997bb337074a6cb089e05e698fb14cd6b51821b3
+arm/drive_v3_g474 13336 0 708 32240 40a63082f6bc8a9946c0d19918e48dfe1ef9ab39153ab4fe0a786c54f70e8be1 96db8453aa145f545251ee135cb77625e301cbe4ca373ba3fb7e5135766e5b95
+arm/odom_v3_f405 12204 0 636 59020 59f7ae15aad83269fcc3478926e021f4b46f1271b6b7253914e0d5b3046fb2b8 ab05dba746dd10aaedfc70dde05d54fe06f5a8d43d543d928f285a186e6e64b5
+arm/upper_v3_f405 6556 296 472 36216 f3fe291b503a69a677be51947b16f5af4e0e60f114f822d4a27f5365031584e4 ce2ad56e74bfee0f7b24f452f773cf0c35fcc1173f357d84a531faee325644b8
+can/drive_v3_can_g474 15080 0 708 35104 6a7debd505a9070695e9a9c4affbe3b9dae90cbc5eba08bded4282ce4fc912d7 55321aa70f8d25aaa69f255016d4d6ccf001d996a783f7ea6508d6922e62ae2a
+can/odom_v3_can_f405 15904 0 636 65304 1f713df0c0364c7147387dc88bb2a8f47c82429bb1042e387e63479911ce66d3 623864bbceac1e436b5599115b44476bfbdf925a29b963dc3613c05b35154c8b
+relay/central_v3_g474 52784 560 12252 151316 5f782a48a5041099c71e41e7f6e496f398e2b1e040e234386e01e85cc6e6663b 9d785238fe2cef72b2c8e7762dc746e0c57b07eca3cc3448709e0ad832a84e9c
+```
+
+</details>
+
 ## 2026-12-20　hold実走ログの解析と次回の対策案
 
 [12件の追跡](output/sim-review/hold-trial-20261220/README.md)。ID1の10件のうち舵角が目標を越えたのは5件で、残り5件は戻り側の動き。到着時に残った舵角ずれ0.15～0.47°を追い続けることが起点。現行の角度不感帯0.3°は指令を弱めるだけで、追うのをやめない（コード確認）。次回の第一候補は「静止後は小さな舵角ずれを追わず、摩擦補償とIの増加も止める」停止中限定の不感帯。候補Dはその一部で、単独では戻り側の動きに効きにくい。静的な見積りで、閉ループの効果は未確認。機構要因は未点検のまま。実機は出力OFF、mini PC停止で終了（24 V隔離は現地確認待ち）。

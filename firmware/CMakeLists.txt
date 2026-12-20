@@ -210,7 +210,7 @@ target_link_options(unit_fd_diag_g474.elf PRIVATE ${MCU_FLAGS}
     -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32G474RETx_FLASH.ld
     -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage
     -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/unit_fd_diag_g474.map)
-target_link_libraries(unit_fd_diag_g474.elf PRIVATE gcc)
+target_link_libraries(unit_fd_diag_g474.elf PRIVATE c gcc)
 add_custom_command(TARGET unit_fd_diag_g474.elf POST_BUILD
     COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:unit_fd_diag_g474.elf> unit_fd_diag_g474.hex
     COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:unit_fd_diag_g474.elf> unit_fd_diag_g474.bin
@@ -305,7 +305,7 @@ target_link_options(unit_status_g474.elf PRIVATE ${MCU_FLAGS}
     -T${CMAKE_CURRENT_SOURCE_DIR}/linker/STM32G474RETx_FLASH.ld
     -nostdlib -Wl,--gc-sections -Wl,--print-memory-usage
     -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/unit_status_g474.map)
-target_link_libraries(unit_status_g474.elf PRIVATE gcc)
+target_link_libraries(unit_status_g474.elf PRIVATE c gcc)
 add_custom_command(TARGET unit_status_g474.elf POST_BUILD
     COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE_NAME:unit_status_g474.elf> unit_status_g474.hex
     COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE_NAME:unit_status_g474.elf> unit_status_g474.bin

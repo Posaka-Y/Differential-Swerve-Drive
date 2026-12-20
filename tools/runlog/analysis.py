@@ -29,6 +29,7 @@ def source(path):
 
 def records(path):
     """Adapter contract: iterable of (host seconds, channel, scalar mapping)."""
+    path = source(path)
     if path.suffix == ".mcap" or path.is_dir():
         from tools.bagpack.mcap_reader import read as read_bag
 

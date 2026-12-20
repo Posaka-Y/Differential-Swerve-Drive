@@ -154,6 +154,11 @@ class RunlogTest(unittest.TestCase):
         self.assertIn("outcome\taborted\tunknown", self.cli("compare", self.path, b))
         self.assertEqual(len(self.cli("compare", b, b).splitlines()), 1)
 
+    def test_records_trial_directory(self):
+        rows = list(records(self.path / "rc.jsonl"))
+        self.assertTrue(rows)
+        self.assertEqual(list(records(self.path)), rows)
+
     def test_static_empty(self):
         f = self.path / "static-test.jsonl"
         f.write_text(

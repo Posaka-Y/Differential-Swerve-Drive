@@ -32,11 +32,13 @@ f405=(../src/blink_f405/startup.s)
 compact=../src/protocol/can1_compact_v2b.c
 
 build() {
-    local name=$1 linker=$2 src obj
+    local name=$1 linker=$2 src obj key
     shift 2
     local objects=() compiler=()
     for src in "$@"; do
-        obj="$out/$name-$(basename "$src").o"
+        # Escape underscores first so directory separators stay unambiguous.
+        key=${src//_/_u}
+        obj="$out/$name-${key//\//_s}.o"
         case "$src" in
             *.cpp) compiler=("$arm-g++" -std=c++17 -fno-exceptions -fno-rtti -fno-threadsafe-statics) ;;
             *.c) compiler=("$arm-gcc" -std=c11) ;;

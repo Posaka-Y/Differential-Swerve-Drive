@@ -300,15 +300,15 @@ class ObDemoSil(unittest.TestCase):
         self.teleop.next_probe = 0.0
         self.step(0.6)
         self.assertEqual(self.state()[0], OFF)
-        # Current V3 design: after input loss or a disconnect only a fresh bridge session
-        # (new HELLO binding) can start again; a new Options press alone stays Off.
+        # A fresh neutral release in Off re-arms the edge on this connection.
         self.press()
         self.step(0.1)
+        self.assertEqual(self.state()[0], OFF)
         self.press(E.BTN_START)
         self.step(0.04)
         self.press()
         self.step(0.6)
-        self.assertEqual(self.state()[0], OFF)
+        self.assertEqual(self.state()[0], READY)
 
 
 if __name__ == "__main__":
