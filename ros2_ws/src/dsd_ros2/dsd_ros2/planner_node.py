@@ -1,4 +1,4 @@
-"""50 Hz feed-forward planner. All tracking and allocation belong to Central."""
+"""50 Hz feed-forward or MPC planner. All tracking and allocation belong to Central."""
 
 import cmath
 import itertools
@@ -10,11 +10,20 @@ from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.time import Time
 from std_msgs.msg import ByteMultiArray, String, UInt8MultiArray, UInt64MultiArray
+
 from tools.link import dsd_link as link
 
 from . import contract_msgs as cm
 from . import octets, qos, run
-from .trajectory import (DURATION, TIMEOUT_NS, WaypointTrajectory, angle_delta, finite, sample)
+from .mpc_planner import CircleObstacle, MpcConfig, MpcPlannerAdapter, MpcState
+from .trajectory import (
+    DURATION,
+    TIMEOUT_NS,
+    WaypointTrajectory,
+    angle_delta,
+    finite,
+    sample,
+)
 
 
 def waypoint_spec(goal):
@@ -84,6 +93,22 @@ class Planner(Node):
         self.control_source = self.declare_parameter("control_source", "standalone").value
         if self.control_source not in ("standalone", "mission"):
             raise ValueError(self.control_source)
+        self.planner_mode = self.declare_parameter("planner_mode", "feedforward").value
+        if self.planner_mode not in ("feedforward", "mpc"):
+            raise ValueError(self.planner_mode)
+        self.mpc = self.mpc_stats = self.steer = None
+        self.obstacles = ()
+        self.velocity, self.spin = 0j, 0.0
+        if self.planner_mode == "mpc":
+            from sensor_msgs.msg import JointState
+            self.mpc = MpcPlannerAdapter(MpcConfig(
+                horizon=self.declare_parameter("mpc_horizon", 20).value,
+                eta=self.declare_parameter("mpc_l1_margin", 0.95).value,
+                a_max=self.declare_parameter("mpc_max_accel_mps2", 9.0).value,
+                j_max=self.declare_parameter("mpc_max_jerk_mps3", 180.0).value,
+            ))
+            self.create_subscription(JointState, "/joint_states", self.joints, qos.QOS_STATE)
+            self.create_subscription(String, "/mpc/obstacles", self.circles, qos.QOS_EVENT)
         self.route = self.declare_parameter("route", "").value
         if self.route and self.route not in DURATION:
             raise ValueError(self.route)
@@ -112,6 +137,30 @@ class Planner(Node):
         self.create_subscription(Odometry, "/odom", self.odom, qos.QOS_STATE)
         self.create_subscription(UInt64MultiArray, "/central/state", self.update, qos.QOS_STATE)
 
+    def joints(self, msg):
+        values = dict(zip(msg.name, msg.position))
+        self.steer = tuple(values.get(f"steering_link_{i}") for i in (1, 2, 3))
+        if None in self.steer:
+            self.steer = None
+
+    def circles(self, msg):
+        try:
+            items = json.loads(msg.data)
+            if not isinstance(items, list):
+                raise TypeError
+            self.obstacles = tuple(CircleObstacle(**item) for item in items)
+        except (TypeError, ValueError, OverflowError, RecursionError):
+            self.get_logger().warning("Invalid obstacle list, retaining previous obstacles")
+
+    def make_chunk(self, *args):
+        if self.mpc is None:
+            return chunk(*args)
+        p, yaw = self.pose
+        m = MpcState(p.real, p.imag, yaw, self.velocity.real, self.velocity.imag, self.spin)
+        data = self.mpc.chunk(*args, m, self.obstacles, self.steer)
+        self.mpc_stats = self.mpc.stats
+        return data
+
     def odom(self, msg):
         p, q = msg.pose.pose.position, msg.pose.pose.orientation
         ns = Time.from_msg(msg.header.stamp).nanoseconds
@@ -120,6 +169,10 @@ class Planner(Node):
             if msg.header.frame_id != "odom" or not all(map(math.isfinite, (p.x, p.y, q.z, q.w))):
                 return
             self.pair_pose(ns, "odom", pose)
+        if self.mpc:
+            v = msg.twist.twist
+            self.velocity = complex(v.linear.x, v.linear.y) * cmath.exp(1j * pose[1])
+            self.spin = v.angular.z
         self.pose_ns, self.pose = ns, pose
 
     def health(self, msg):
@@ -156,6 +209,8 @@ class Planner(Node):
             self.map_ns = ns
 
     def cancel(self):
+        if self.mpc:
+            self.mpc.reset()
         self.goal = self.plan = None
         self.state = None  # require a fresh ARMED transition after STOP
         self.goal_ns = max(self.goal_ns, self.state_ns)
@@ -185,6 +240,8 @@ class Planner(Node):
                 spec = goal["route"]
                 if goal["frame_id"] != "odom" or (spec != "hold" and spec not in DURATION):
                     raise ValueError("unknown relative route")
+            if self.mpc:
+                self.mpc.reset()
             self.goal_ns = stamp
             self.goal = goal["frame_id"], spec
             self.plan = None
@@ -254,7 +311,7 @@ class Planner(Node):
             pivot = self.plan.sample((t0 - self.start_us) * 1e-6).position
             self.transform = corrected_transform(self.transform, self.map_transform, pivot)
         self.seq += 1
-        data = chunk(self.plan, self.seq, epoch, t0, self.start_us, *self.transform)
+        data = self.make_chunk(self.plan, self.seq, epoch, t0, self.start_us, *self.transform)
         self.chunks.publish(octets(data))
 
     def update(self, msg):
@@ -268,6 +325,8 @@ class Planner(Node):
             return
         if self.session != (boot, epoch):
             self.session = boot, epoch
+            if self.mpc:
+                self.mpc.reset()
             self.pending = state in (0, 1)
             self.active = False
         if state not in (2, 3):
@@ -288,7 +347,7 @@ class Planner(Node):
             self.mode.publish(UInt8MultiArray(data=[link.STOP]))
             return
         self.seq += 1
-        data = chunk(
+        data = self.make_chunk(
             self.route,
             self.seq,
             epoch,
