@@ -7,7 +7,7 @@ _Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ && sizeof(can1_payload_
 
 int16_t can1_sat16(int32_t v)
 {
-    return v > INT16_MAX ? INT16_MAX : v < INT16_MIN ? INT16_MIN : (int16_t)v;
+    return v > INT16_MAX ? INT16_MAX : v <= INT16_MIN ? INT16_MIN + 1 : (int16_t)v;
 }
 
 static bool known(uint16_t id)

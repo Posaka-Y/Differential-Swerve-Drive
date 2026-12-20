@@ -22,6 +22,8 @@ static void pin(uint32_t port,unsigned n,unsigned mode,unsigned af){
     uint32_t a=port+32+(n/8)*4;s=(n%8)*4;R(a)=(R(a)&~(15U<<s))|(af<<s);
 }
 uint64_t odom_hw_time(void){uint32_t c=R(0xe0001004U);ticks+=(uint32_t)(c-last_cycle);last_cycle=c;return ticks/48;}
+static bool compact;
+void odom_hw_init_compact(void){compact=true;odom_hw_init();}
 void odom_hw_init(void){
     R(0xe000ed88U)|=0xfU<<20;__asm volatile("dsb\nisb");
 #ifdef DSD_ODOM_CAN_APP
@@ -44,7 +46,9 @@ void odom_hw_init(void){
     R(RCC+0x20)|=7;R(RCC+0x20)&=~7U;
     for(unsigned i=0;i<3;++i){uint32_t t=timers[i];R(t+0x28)=0;R(t+0x2c)=65535;R(t+0x18)=0x3131;R(t+0x20)=0x11;R(t+8)=3;R(t+0x14)=1;R(t+0x24)=0;R(t)=1;}
     pin(GA,11,2,9);pin(GA,12,2,9);R(GA+12)=(R(GA+12)&~(3U<<22))|(1U<<22);
-    R(CAN)=(1U<<6)|(1U<<4)|1;if(!wait(CAN+4,1,1))fault(3);
+    if(compact) R(CAN)=(1U<<6)|1; /* ABOM, hardware retries until ABRQ0 */
+    else R(CAN)=(1U<<6)|(1U<<4)|1; /* legacy fragmented stream: one shot */
+    if(!wait(CAN+4,1,1))fault(3);
     R(CAN+0x1c)=0x00140002U;R(CAN+0x200)=(14U<<8)|1;
     R(CAN+0x21c)=0;R(CAN+0x204)=0;R(CAN+0x20c)=1;R(CAN+0x214)=0;
     R(CAN+0x240)=0x6b4U<<21;R(CAN+0x244)=0xffe00006U;
@@ -63,10 +67,8 @@ int odom_hw_rx(uint16_t *id,uint8_t d[8]){
     *id=(uint16_t)(a>>21);
     for(unsigned i=0;i<4;++i){d[i]=(uint8_t)(lo>>(8*i));d[i+4]=(uint8_t)(hi>>(8*i));}++odom_diag[6];return 1;
 }
-#ifdef DSD_ODOM_CAN_APP
-/* Keep bxCAN in one-shot mode. Poll between 1 kHz samples rather than waiting
- * for the next sample to discover that a frame failed. Never block RX or
- * replay a previous slot, an identity announcement or a loader request. */
+/* Poll both V3 builds between samples. Hardware retries are transparent:
+ * diagnostics count reported failures and explicit software retries only. */
 enum {
     RQCP0=1U, TXOK0=2U, ALST0=4U, TERR0=8U, ABRQ0=1U<<7, TME0=1U<<26,
     ERROR_RETRY_US=350, ARBITRATION_RETRY_US=440, CANCEL_AT_US=600
@@ -155,39 +157,38 @@ void odom_hw_tx_poll(uint64_t now_us)
 {
     complete_tx(now_us,true);
 }
-#endif
 
 int odom_hw_tx(uint16_t id,const uint8_t d[8]){
-#ifdef DSD_ODOM_CAN_APP
-    bool sample=id>=CAN1_ODOM_XY && id<=CAN1_IMU_COMPACT;
-    if (tx.request) complete_tx(odom_hw_time(),false);
-    if (id==CAN1_ODOM_XY) ++sample_sequence;
-    odom_diag[10]=R(CAN+0x18);
-    uint32_t status=R(CAN+8);
-    if (tx.request || (odom_diag[10]&4) || !(status&TME0)) {
-        if (sample) drop(id,sample_sequence,0,(odom_diag[10]&4) ? CAN1_TX_BUS_STATE : CAN1_TX_BUSY,
-                         0,status,odom_diag[10]);
-        return 0;
-    }
-    tx.started=odom_hw_time();
-    tx.request=((uint32_t)id<<21)|1;
-    tx.sample=sample;
-    tx.sequence=sample_sequence;
-    tx.retries=0;
-    tx.saw_error=tx.cancelling=false;
-#else
-    uint32_t tsr=R(CAN+8);
-    if(tsr&1){
-        if(tsr&2)++odom_diag[7];
-        else{
-            ++odom_diag[8];
-            R(CAN+8)=1;return 0; /* legacy fragmented stream drops a partial block */
+    if (compact) {
+        bool sample=id>=CAN1_ODOM_XY && id<=CAN1_IMU_COMPACT;
+        if (tx.request) complete_tx(odom_hw_time(),false);
+        if (id==CAN1_ODOM_XY) ++sample_sequence;
+        odom_diag[10]=R(CAN+0x18);
+        uint32_t status=R(CAN+8);
+        if (tx.request || (odom_diag[10]&4) || !(status&TME0)) {
+            if (sample) drop(id,sample_sequence,0,(odom_diag[10]&4) ? CAN1_TX_BUS_STATE : CAN1_TX_BUSY,
+                             0,status,odom_diag[10]);
+            return 0;
         }
-        R(CAN+8)=1;
+        tx.started=odom_hw_time();
+        tx.request=((uint32_t)id<<21)|1;
+        tx.sample=sample;
+        tx.sequence=sample_sequence;
+        tx.retries=0;
+        tx.saw_error=tx.cancelling=false;
+    } else {
+        uint32_t tsr=R(CAN+8);
+        if(tsr&1){
+            if(tsr&2)++odom_diag[7];
+            else{
+                ++odom_diag[8];
+                R(CAN+8)=1;return 0; /* legacy fragmented stream drops a partial block */
+            }
+            R(CAN+8)=1;
+        }
+        odom_diag[10]=R(CAN+0x18);if(odom_diag[10]&4)return 0;
+        if(!(R(CAN+8)&(1U<<26)))return 0;
     }
-    odom_diag[10]=R(CAN+0x18);if(odom_diag[10]&4)return 0;
-    if(!(R(CAN+8)&(1U<<26)))return 0;
-#endif
     uint32_t lo=0,hi=0;for(unsigned i=0;i<4;++i){lo|=(uint32_t)d[i]<<(8*i);hi|=(uint32_t)d[i+4]<<(8*i);}
     R(CAN+0x184)=8;R(CAN+0x188)=lo;R(CAN+0x18c)=hi;R(CAN+0x180)=((uint32_t)id<<21)|1;return 1;
 }

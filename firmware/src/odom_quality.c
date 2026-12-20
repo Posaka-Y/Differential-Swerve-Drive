@@ -11,7 +11,7 @@ void odom_quality_init(OdomQuality *s) {
 }
 static void reset_stationary(OdomQuality *s,const int64_t counts[3]) {
     for(unsigned i=0;i<3;++i)s->stationary_origin[i]=counts[i];
-    s->stationary_samples=0;s->bias_sum=0;s->bias_sum_sq=0;
+    s->stationary_samples=0;s->stationary_us=0;s->bias_mean=0;s->bias_m2=0;
 }
 unsigned odom_quality_stationary(OdomQuality *s,const int64_t counts[3]){
     if(!s->stationary_valid)return 0;
@@ -20,13 +20,16 @@ unsigned odom_quality_stationary(OdomQuality *s,const int64_t counts[3]){
 }
 void odom_quality_step(OdomQuality *s,uint64_t now,float yaw,
                        const int64_t counts[3],float gyro,float norm,uint32_t faults) {
-    if(!s->initialized) {
-        s->initialized=1;s->last_us=now;s->window_us=now;
+    unsigned first=!s->initialized;
+    if(first) {
+        s->initialized=1;s->window_us=now;
+        /* Replay may begin at an arbitrary clock offset. */
+        if(now-s->last_us>50000) s->last_us=now;
         s->wheel_yaw_start=yaw;s->gyro_previous=gyro;
         reset_stationary(s,counts);
     }
     uint64_t gap=now-s->last_us;
-    if(faults || !isfinite(gyro) || !isfinite(yaw) || gap>50000) {
+    if((!first && !gap) || faults || !isfinite(gyro) || !isfinite(yaw) || gap>50000) {
         s->residual_valid=0;s->inconsistent=0;s->bad_windows=0;
         s->stationary_valid=0;
         s->window_us=now;s->wheel_yaw_start=yaw;s->gyro_integral=0;
@@ -44,10 +47,16 @@ void odom_quality_step(OdomQuality *s,uint64_t now,float yaw,
         }
         if(!still){s->stationary_valid=0;reset_stationary(s,counts);}
         else {
-            s->bias_sum+=gyro;s->bias_sum_sq+=gyro*gyro;
-            if(++s->stationary_samples>=100) {
-                float mean=s->bias_sum/s->stationary_samples;
-                float variance=s->bias_sum_sq/s->stationary_samples-mean*mean;
+            /* Samples close intervals. At cold start infer the first period
+             * from the next timestamp, independent of the boot time. */
+            if(s->stationary_samples==1 && !s->stationary_us && s->last_us) s->stationary_us=gap;
+            s->stationary_us+=gap;
+            float delta=gyro-s->bias_mean;
+            s->bias_mean+=delta/++s->stationary_samples;
+            s->bias_m2+=delta*(gyro-s->bias_mean);
+            if(s->stationary_us>=2000000U && s->stationary_samples>=50) {
+                float mean=s->bias_mean;
+                float variance=s->bias_m2/s->stationary_samples;
                 if(variance<=BIAS_VARIANCE_MAX) {
                     /* Retain accepted bias history across movement; only the
                      * incomplete stationary window is discarded. Cap gives
@@ -61,7 +70,7 @@ void odom_quality_step(OdomQuality *s,uint64_t now,float yaw,
             }
         }
     }
-    s->gyro_integral+=0.5f*(s->gyro_previous+gyro)*(gap*0.000001f);
+    if(!first) s->gyro_integral+=0.5f*(s->gyro_previous+gyro)*(gap*0.000001f);
     s->last_us=now;s->gyro_previous=gyro;
     uint64_t elapsed=now-s->window_us;
     if(elapsed>=WINDOW_US) {
@@ -82,8 +91,14 @@ void odom_quality_step(OdomQuality *s,uint64_t now,float yaw,
 }
 uint32_t odom_quality_selftest(void) {
     OdomQuality s;int64_t counts[3]={0};uint32_t errors=0;
-    odom_quality_init(&s);
-    for(unsigned i=1;i<=100;++i)odom_quality_step(&s,i*20000U,0,counts,0.006f,1,0);
+    for(unsigned period=1000;period<=20000;period*=20) {
+        odom_quality_init(&s);
+        for(unsigned t=period;t<2000000;t+=period)
+            odom_quality_step(&s,t,0,counts,0.006f,1,0);
+        if(s.bias_valid)errors|=256;
+        odom_quality_step(&s,2000000,0,counts,0.006f,1,0);
+        if(!s.bias_valid || s.bias_windows!=1)errors|=512;
+    }
     if(!s.bias_valid||fabsf(s.bias-0.006f)>0.00001f||s.inconsistent)errors|=1;
     for(unsigned i=101;i<=105;++i)odom_quality_step(&s,i*20000U,0,counts,1.006f,1,0);
     if(s.inconsistent)errors|=2;
