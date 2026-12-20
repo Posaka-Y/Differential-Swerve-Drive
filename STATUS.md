@@ -6,7 +6,7 @@
 
 | 分野 | 現状と次の作業 |
 |---|---|
-| V3 オフライン統合 | 12/21、駆動・測位CAN1 v2b・中央・ROS 2試験層・ログ同定を統合。[検証記録](PROGRESS.md#v3-integration-20261221)。実機は従来の配備版のまま。J601極性は未変更・実機確認待ち。 |
+| V3 オフライン統合 | 12/21、Wave 3の中央制御・駆動観測器・電流収録とSysIDを統合。[オフライン検証](PROGRESS.md#wave3-20261221)済み。実機は従来の配備版のまま。J601極性は未変更・実機確認待ち。 |
 | 駆動制御の再開点 | 12/20、作業版 `0f66795`。実機は駆動A `88922300` ×3、中央 `91fa9b2e`。最終記録は出力OFF、24 V物理隔離の再確認は未取得。C `bbd6fe80` は未配備、D/E/Fはホスト限定、D＋Cは未実装。[Dの反証](output/sim-review/stop-d-20261220/README.md)で新規再回転なし、再発進遅れの一貫した偏りなし。ID3は未解消。D以降のSILは打ち切り、**実機優先**。次は現行Aの[複数条件・1励磁往復](docs/testing/V3_MULTI_TRIAL.md)（R1保持なし、mini PC配備済み）。hold は3本とも未完走・出力OFF（3往復、発進前、1往復目で中止）。走行した2本の再回転12件中10件がID1の操舵側。[解析](output/sim-review/hold-trial-20261220/README.md)済み、mini PC停止。次はID1の操舵の重さ・ガタを無励磁で点検し、問題なければ停止中限定の舵角不感帯（摩擦補償・I増加も停止）を実装・隔離ビルド。その後 hold → repeat30 → speeds → 8の字。[経緯](PROGRESS.md#drive-handoff-20261220)。 |
 | V3 実機 | 12/20 [単発RPM対策A・30 rpm](docs/testing/V3_REPEAT_C.md)は2往復目の帰着でID1静止不成立、出力OFF。3往復目なし。[保持60区間を比較](output/sim-review/stop-hold-20261220/README.md)。[D・E・FのSIL](output/sim-review/stop-sil-20261220/README.md)で条件付き再現。Dの低速発進は確認済み、ID3の再回転とモデルの過大予測は残る。C未配備。 |
 | 関連資料 | [駆動圧縮比較](docs/testing/V3_DRIVE_COMPRESSION.md)・[中央圧縮比較](docs/testing/V3_LOG_COMPRESSION.md)・[無励磁点検](docs/software/DSD_READINESS.md)・[旧JSONL集計](docs/software/RUN_LOG_FORMAT.md) |

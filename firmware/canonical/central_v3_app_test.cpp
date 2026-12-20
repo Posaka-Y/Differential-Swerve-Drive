@@ -335,12 +335,24 @@ int main()
     drives[0].errors=0;
     while (report.time_us!=now) step();
     for (int i=0;i<6;i++) assert(!report.currents[i]);
-    const uint8_t telemetry[3][16]={{0,64,0,192,1,2,3,4},{0,32,0,240},{255,127,0,128}};
-    for (int i=0;i<3;i++) central.can3_rx(now,0x2d1+i,telemetry[i],16);
+    // Exercise Drive's 12 ms TX slot, skipped by the normal 5 ms simulation steps.
+    const int16_t commands[]={16384,-16384,8192,-4096,32767,-32768};
+    drive_sample_t sample{};
+    sample.calibrated=sample.amt_ok=sample.motors_ok=true;
+    sample.actual_current[0]=123;
+    for (int i=0;i<3;i++) {
+        auto tx=drives[i];
+        assert(!tx.permitted);
+        tx.output.motor1_current=commands[2*i];
+        tx.output.motor2_current=commands[2*i+1];
+        drive_tick(&tx,now/20000*20+12,sample);
+    }
     for (int i=0;i<16;i++) step();
     const int expected[]={20000,-20000,10000,-5000,32767,-32767};
     for (int i=0;i<6;i++) assert(report.currents[i]==expected[i]);
-    central.can3_rx(now,0x2d1,telemetry[1],8);
+    drive_v2_current_t truncated{};
+    truncated.cmd_m1_raw=8192;  // A short frame must not refresh the expired command.
+    central.can3_rx(now,V2_CURRENT+1,&truncated,8);
     for (int i=0;i<4;i++) step();
     assert(report.time_us==now);
     for (int i=0;i<6;i++) assert(!report.currents[i]);

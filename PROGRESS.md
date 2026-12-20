@@ -14,6 +14,29 @@
 
 ---
 
+<a id="wave3-20261221"></a>
+## 2026-12-21　Wave 3のオフライン統合
+
+- df239f6に中央1b95d5b、駆動98f5f6a、収録・同定afe016eを順に統合（aee92f4）。CAN IDと長さの重複を解消し、駆動の12 ms枠から中央のDriveStateまで6系統の指令電流（mA）と期限切れを確認。
+- CTest 19、単体C 9、停止SIL・比較4、Jazzy 71、Readiness 20、bagpack・SysID・runlog 21件合格。Jazzyは初回にlarkが不足し、既存の依存を追加して全件再実行。
+- Stage 1の8の字2 m/s・10 msジッタで位置RMSは基準410.379、チャンクFB 4.415、PD＋cos 4.414 mm。J4異常200 msで監視のみ322.324、縮退6.662 mm。DDSの8の字は4.277259 mm、停止込み4.251698 mm。
+- ロータ観測器（振幅100 rpm、1 ms刻み）の2 / 46 / 92 Hzで遅れ0.012 / 1.907 / 2.112 ms、RMS誤差0.719 / 45.836 / 76.021 rpm。駆動ステップの90%到達は無効74→有効75 ms、ピーク99.93→101.14 rpm、保持464→403 ms。実機への書込みなし。次は無励磁点検。J601極性は未変更。
+
+<details><summary>Arm GCC 13.2.1、7 ELFともヒープ確保シンボルなし。サイズはバイト単位</summary>
+
+```text
+mode/target text data bss ELF_bytes BIN_bytes ELF_SHA256 BIN_SHA256
+arm/central_v3_g474 35404 536 5860 130928 35940 17b4c833b42e606466e6944e5ea419079f3ab4fc8eb2b95f3981e4d2fbc785a1 ee76f9521f710f204e4a31a33a77c25ffc4bd6b7338104a83d0694a5db7389c8
+arm/drive_v3_g474 15756 296 1112 59240 16052 833bcb05bdf25d7e60e730a3482ea1b1711dc4b6cd4f3168f2143dcd0444c67e a0bf3e7ebbcef605104616b9ed585c2591d9e3d240d5502ab232210262a07b53
+arm/odom_v3_f405 12204 0 636 59020 12204 59f7ae15aad83269fcc3478926e021f4b46f1271b6b7253914e0d5b3046fb2b8 ab05dba746dd10aaedfc70dde05d54fe06f5a8d43d543d928f285a186e6e64b5
+arm/upper_v3_f405 6556 296 472 36216 6876 f3fe291b503a69a677be51947b16f5af4e0e60f114f822d4a27f5365031584e4 ce2ad56e74bfee0f7b24f452f773cf0c35fcc1173f357d84a531faee325644b8
+can/drive_v3_can_g474 17516 296 1112 64412 17852 1ceab40fa9f8f27cd2e3b8c86fe6c54bb930b140d903474f009611465f58b94b 3a9284d375114ef2c4f2bff80673523b527e5bc7a2bd31dd63a0943d53b65fc8
+can/odom_v3_can_f405 15904 0 636 65304 16024 1f713df0c0364c7147387dc88bb2a8f47c82429bb1042e387e63479911ce66d3 623864bbceac1e436b5599115b44476bfbdf925a29b963dc3613c05b35154c8b
+relay/central_v3_g474 53884 560 12300 162084 54444 0aeab28af1d3b2a9e4a68c3602a5208e0e9b116b735b74d81674917ca3019b53 3aefa9c30c8da145ebb5bc76801c32f813e6a345f33fb9cf6125525a94dc755a
+```
+
+</details>
+
 <a id="v3-integration-20261221"></a>
 ## 2026-12-21　V3の5系列をオフライン統合
 

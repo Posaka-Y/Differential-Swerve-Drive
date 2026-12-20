@@ -8,10 +8,8 @@ namespace {
 bool newer(uint32_t n, uint32_t old) { return n!=old && n-old<0x80000000u; }
 constexpr float rad=.01745329252f;
 
-int16_t command_ma(const uint8_t *le)
+int16_t command_ma(int16_t raw)
 {
-    const int bits=le[0] | (int(le[1])<<8);
-    const int raw=bits>=0x8000 ? bits-0x10000 : bits;
     // C620: 16384 counts = 20 A. Round symmetrically before saturating.
     const int ma=(raw*20000+(raw<0 ? -8192 : 8192))/16384;
     return ma>32767 ? 32767 : ma<-32767 ? -32767 : ma;
@@ -131,11 +129,12 @@ void CentralApp::can3_rx(uint64_t us, uint16_t id, const void *data, uint8_t len
 #endif
     // Optional 16-byte Drive telemetry: two signed LE commands, then actual
     // currents, rotors and remote time. Freshness uses Central arrival time.
-    if (id>=0x2d1 && id<=0x2d3 && len==16) {
-        auto &n=nodes[id-0x2d1];
-        const auto *p=static_cast<const uint8_t *>(data);
-        n.current_ma[0]=command_ma(p);
-        n.current_ma[1]=command_ma(p+2);
+    if (id>V2_CURRENT && id<=V2_CURRENT+3 && len==sizeof(drive_v2_current_t)) {
+        auto &n=nodes[id-V2_CURRENT-1];
+        drive_v2_current_t frame;
+        memcpy(&frame,data,sizeof frame);
+        n.current_ma[0]=command_ma(frame.cmd_m1_raw);
+        n.current_ma[1]=command_ma(frame.cmd_m2_raw);
         n.current_at=us;
         n.current_seen=true;
         return;
