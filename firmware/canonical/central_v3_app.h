@@ -1,4 +1,6 @@
 #pragma once
+#include "control/drive_installation.h"
+#include "monitor/battery_measurement.h"
 #include "control/central_rt_core.h"
 #include "control/central_led.h"
 #include "protocol/drive_v2.h"
@@ -8,11 +10,36 @@
 #endif
 
 namespace dsd::central {
+struct StationaryBias {
+    float rest[2]{};
+    bool update(int16_t ax,int16_t ay,int16_t gz,bool stationary) {
+        if (ax==INT16_MIN || ay==INT16_MIN || gz==INT16_MIN) return false;
+        if (stationary) {
+            rest[0]=.9f*rest[0]+ax*.0001f;
+            rest[1]=.9f*rest[1]+ay*.0001f;
+        }
+        return true;
+    }
+};
+
+struct OdomDropWindow {
+    uint64_t boot=0, changed=0;
+    uint16_t drops=0;
+    void observe(uint64_t us,uint64_t generation,uint16_t value) {
+        if (boot!=generation) changed=0; // first count is history
+        else if (drops!=value) changed=us;
+        boot=generation;
+        drops=value;
+    }
+    bool healthy(uint64_t us,uint64_t generation) const {
+        return boot==generation && drops!=UINT16_MAX && (!changed || us-changed>=1000000);
+    }
+};
 struct CentralIO {
     size_t (*usb_read)(uint8_t *, size_t);
     bool (*usb_write)(const uint8_t *, size_t); // whole frame or drop
     bool (*can1)(uint16_t, const uint8_t *);
-    bool (*can3)(uint16_t, const void *, uint8_t); // true only after TX complete
+    bool (*can3)(uint16_t, const void *, uint8_t); // accepted for ordered transmission
     bool (*estop_ok)();
     void (*coil)(bool);
     bool (*clock_ok)() = nullptr; // false after the crystal failed (CSS)
@@ -22,11 +49,14 @@ struct CentralIO {
     bool (*maintenance_tx)(bool drive, uint16_t id, const uint8_t *data, uint8_t len) = nullptr;
     uint32_t drive_tag=0, odom_tag=0;
 #endif
+    void (*power)(uint32_t,host::PowerDiag &)=nullptr;
+    bool (*tx_complete)()=nullptr;
+    bool (*bus_off)()=nullptr;
 };
 
 class CentralApp {
 public:
-    CentralApp(uint64_t boot, CentralIO io) : io(io), boot(boot), core(boot) {}
+    CentralApp(uint64_t boot, CentralIO io) : io(io), boot(boot), core(boot,{},geometry) {}
     void can1_rx(uint64_t us, uint16_t id, const uint8_t *, uint8_t len);
     void can1_rx_lost(uint32_t count=1) { can1_rx_loss_events+=count; }
     void can3_rx_lost(uint32_t count=1) { drive_link.rx_loss_events+=count; }
@@ -38,7 +68,25 @@ public:
 private:
     CentralIO io;
     uint64_t boot, token=0, last_wheels=0, imu_at=0, xy_at=0, yaw_at=0, last_tick=0, upper_at=0;
+    const CoordinatorConfig geometry=installed_geometry();
     CentralRtCore core;
+    uint8_t polarity_mask=0;
+    uint64_t polarity_stamp=0;
+    bool zero_targets=false;
+    DriveInstallation mount(unsigned i) const {
+        DriveInstallation m=installed[i];
+        if (polarity_mask & (1u<<i)) m.wheel_sign=-m.wheel_sign;
+        return m;
+    }
+    bool set_polarity(uint64_t us, const host::Polarity &request);
+    host::OdomRecovery recovery{};
+    host::PowerDiag power{};
+    BatteryVoltageThreshold low{},critical{};
+    uint32_t tx_losses=0, usb_losses=0;
+    unsigned tx_bad=0;
+    bool tx_failed=false, enabling=false;
+    bool send_drive(uint16_t id,const void *p,uint8_t len);
+
     CentralFusion fusion;
     host::Decoder decoder;
     RtInputs in{};
@@ -49,7 +97,7 @@ private:
         bool ready=false;
     } nodes[3];
     FusionInput sample{};
-    float rest[2]{};
+    StationaryBias bias;
     uint16_t seq=0, still=0;
     uint32_t command=0, request=0, ticks=0;
     uint8_t yaw_seq=0, wheel_seq=0, flags=0;
@@ -85,7 +133,7 @@ private:
     // Keep evidence through HELLO and read-only maintenance. A new sender
     // generation needs its own IDENT, BOOT and counter report.
     host::OdomTxFault first_tx_fault{};
-    uint64_t odom_loss_boot=0;
+    OdomDropWindow losses;
     bool odom_identity_ok(uint64_t) const;
     bool odom_link_ok(uint64_t) const;
     void drive_identity(uint64_t,uint16_t,const void *,uint8_t);
@@ -102,7 +150,7 @@ private:
     can1_upper_goal_t sent_upper{};
     template<class T> void emit(host::Type type, uint16_t n, const T &v) {
         host::Frame f;
-        if (host::encode(type,n,&v,sizeof v,f)) io.usb_write(f.bytes,f.size);
+        if (host::encode(type,n,&v,sizeof v,f) && !io.usb_write(f.bytes,f.size)) ++usb_losses;
     }
 };
 }

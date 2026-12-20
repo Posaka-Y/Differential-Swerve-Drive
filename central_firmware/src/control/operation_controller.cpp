@@ -38,6 +38,19 @@ OperationOutputs OperationController::step(uint32_t now, const OperationInputs &
     if (have_sample_ && now - sample_at_ >= config_.input_timeout_ms) expired_ = true;
     const bool was_expired = expired_;
     bool new_sample = false;
+    // Timeout consumes the old edge. Only a newer neutral release in Off
+    // may establish a new edge on the same connection.
+    if (expired_) {
+        options_released_ = false;
+        if (token_ && in.input.source_boot == source_ && in.input.connection_token == token_ &&
+            in.input.sequence > sequence_) {
+            const bool released = in.input.connected && in.input.axes_neutral &&
+                !in.input.options && !in.input.circle && in.input.age_ms < config_.input_timeout_ms;
+            if (released && !preparing_ && (state_ == OperationState::Off ||
+                (state_ == OperationState::Fault && in.clear_fault))) expired_ = false;
+            else sequence_ = in.input.sequence; // consume samples received while stopping
+        }
+    }
     if (!expired_ && token_ && in.input.source_boot == source_ &&
         in.input.connection_token == token_ && in.input.sequence > sequence_) {
         sequence_ = in.input.sequence; sample_ = in.input; have_sample_ = true;
@@ -60,6 +73,9 @@ OperationOutputs OperationController::step(uint32_t now, const OperationInputs &
         fault = OperationReason::DriveLost;
 
     const bool blocked = fault != OperationReason::None;
+    // Stop semantics only, not certified safety functions. Hard faults
+    // remove power immediately (STO intent). Operator/input stops ramp to
+    // standstill then remove power (SS1). Ready holds with power (SS2 intent).
     if (blocked) {
         if (energized || preparing_ || state_ == OperationState::Fault ||
             !config_valid_ || !in.estop_ok) {
@@ -67,8 +83,12 @@ OperationOutputs OperationController::step(uint32_t now, const OperationInputs &
         }
         preparing_ = false; options_released_ = false; r1_ready_ = false;
     } else if (state_ == OperationState::Fault) {
-        if (in.clear_fault) state_ = OperationState::Off;
-        options_released_ = false;
+        if (in.clear_fault) {
+            state_ = OperationState::Off;
+            reason_ = OperationReason::None;
+        }
+        options_released_ = !in.options_start && in.clear_fault && fresh && sample_.axes_neutral &&
+                            !sample_.options && !sample_.circle;
         new_sample = false; // Recovery observation is not a start event.
     }
 

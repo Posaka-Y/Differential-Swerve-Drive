@@ -93,7 +93,7 @@ bool CentralRtCore::bind_source(uint64_t boot, uint64_t token)
     led_ = {};
     out_.upper = {};
     have_upper_ = upper_mode_ = r1_released_ = false;
-    mode_ = action_ = request_ = 0;
+    pending_ = mode_ = action_ = request_ = 0;
     queue_.clear();
     return true;
 }
@@ -135,7 +135,11 @@ bool CentralRtCore::ingest(const Packet &p, uint64_t rx, uint64_t tx, Frame &rep
         if (!p.read(req) || req.req_id <= request_ || req.action < ARM || req.action > CLEAR_FAULT)
             return false;
         request_ = req.req_id;
-        if (action_ && req.action != STOP) return false;
+        if (action_ && req.action != STOP) {
+            if (action_ != CLEAR_FAULT || pending_ || req.action == CLEAR_FAULT) return false;
+            pending_ = req.action;
+            return true;
+        }
         action_ = req.action;
         return true;
     }
@@ -211,7 +215,7 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     for (const auto &wheel : in.wheels)
         if (!wheel.valid || !isfinite(wheel.steer_unwrapped_deg) || !isfinite(wheel.wheel_rpm))
             s.drives_ok = false;
-    if (!isfinite(in.pose.x) || !isfinite(in.pose.y) || !isfinite(in.pose.yaw)) s.odometry_ok = false;
+    if ((in.degraded_flags & ESTIMATOR_FATAL) || !isfinite(in.pose.x) || !isfinite(in.pose.y) || !isfinite(in.pose.yaw)) s.odometry_ok = false;
     auto &a = s.input;
     a.source_boot = source_;
     a.connection_token = token_;
@@ -226,18 +230,19 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     // Drive and upper motion are exclusive: no R1 until the hold frame is confirmed sent.
     if (upper_mode_ || in.upper_hold_ack != hold_seq_ || r1_released_) a.r1 = false;
     r1_released_ = false;
-    s.options_start = false;
+    s.options_start = in.local_manual;
     s.arm_requested = action_ == ARM;
     s.clear_fault = action_ == CLEAR_FAULT;
-    s.stop_requested = s.stop_requested || action_ == STOP || (in.degraded_flags & ESTIMATOR_FATAL);
+    s.stop_requested = s.stop_requested || action_ == STOP;
     const auto previous = out_.op.state;
     out_.reference = {};
     const bool active = queue_.evaluate(now, out_.reference);
     if (previous == OperationState::Ready && !mode_ && a.axes_neutral) {
         if (action_ == RUN_TELEOP || (action_ == RUN_TRAJ && active && a.r1)) mode_ = action_;
     }
-    action_ = 0;
-    s.teleop_enabled = mode_ == RUN_TELEOP;
+    action_ = s.stop_requested || !s.odometry_ok ? 0 : pending_;
+    pending_ = 0;
+    s.teleop_enabled = in.local_manual || mode_ == RUN_TELEOP;
     s.trajectory_enabled = mode_ == RUN_TRAJ;
     if (s.trajectory_enabled && (!active || !a.r1 || !a.axes_neutral)) s.stop_requested = true;
     out_.op = controller_.step(now/1000, s);
@@ -305,7 +310,11 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
                           + kProjectModuleRadiusM*fabsf(r.twist.omega_rad_per_s);
         const float pos_err = hypotf(r.pose.x - in.pose.x, r.pose.y - in.pose.y);
         const float yaw_err = fabsf(atan2f(sinf(r.pose.yaw - in.pose.yaw), cosf(r.pose.yaw - in.pose.yaw)));
-        const float end_pull = (pos_err > 0.008f || yaw_err > 0.012f) ? 1.0f : 0.0f;
+        auto smoothstep = [](float u) {
+            u = fminf(1.f,fmaxf(0.f,u));
+            return u*u*(3-2*u);
+        };
+        const float end_pull = smoothstep(fmaxf((pos_err-.006f)/.004f,(yaw_err-.009f)/.006f));
         const float gain = fmaxf(end_pull, fminf(1.0f, speed/feedback_taper_mps));
         corr = {gain*corr.vx_mps, gain*corr.vy_mps, gain*corr.omega_rad_per_s};
         out_.command = add(r.twist, corr);
@@ -332,7 +341,9 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
             const auto &m = out_.allocation.modules[i];
             if (!m.held_at_zero_speed && !end.modules[i].held_at_zero_speed) {
                 const float end_rate = limit(end.modules[i].steer_rate_deg_per_s, 540.0f);
-                out_.steer_accel_dps2[i] = limit((end_rate - m.steer_rate_deg_per_s) / dt, 3600.0f);
+                const float rpm = fminf(fabsf(m.wheel_rpm),fabsf(end.modules[i].wheel_rpm));
+                const float v = rpm*config_.modules[i].wheel_radius_m*.104719755f;
+                out_.steer_accel_dps2[i] = v*v/(v*v+.04f*.04f)*limit((end_rate - m.steer_rate_deg_per_s) / dt, 3600.0f);
             }
         }
     }

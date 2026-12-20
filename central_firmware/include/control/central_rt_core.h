@@ -42,6 +42,7 @@ struct RtInputs {
     UpperFeedback upper{};
     // Echo of RtOutput::upper_hold_seq once a non-motion upper frame carrying it was sent.
     uint32_t upper_hold_ack = 0;
+    bool local_manual = false;
 };
 struct RtOutput {
     OperationOutputs op;
@@ -58,6 +59,7 @@ struct RtOutput {
 
 class CentralRtCore {
 public:
+    bool clearing() const { return action_ == host::CLEAR_FAULT; }
     explicit CentralRtCore(uint64_t boot, CentralFbConfig fb = {});
     CentralRtCore(uint64_t boot, CentralFbConfig fb, const CoordinatorConfig &geometry)
         : CentralRtCore(boot, fb) { config_ = geometry; }
@@ -94,7 +96,7 @@ private:
     bool have_upper_ = false, upper_mode_ = false, still_ = false, r1_released_ = false;
     can1_upper_goal_t upper_hold(const UpperFeedback &) const;
     uint32_t request_ = 0;
-    uint8_t action_ = 0, mode_ = 0;
+    uint8_t pending_ = 0, action_ = 0, mode_ = 0;
     void decelerate();
 };
 } }

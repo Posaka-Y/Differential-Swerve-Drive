@@ -90,6 +90,14 @@ void advance(unsigned duration) {
 }
 
 int main() {
+    LedSafetyLink link;
+    LedSafetyLink::Frame open;
+    memset(open.data,0xff,8);
+    assert(link.next(0,open) && open.id==0x626);
+    assert(!open.data[5] && !open.data[6] && !open.data[7]);
+    link.sent(0,open);
+    link.receive(1,0x696,open.data,7);
+    assert(!link.next(2,open));
     led_init(&tape,0);
     send(LED_THEME,LedTheme{1,1}); advance(5); // ignored until HELLO
     send(HELLO,Hello{}); advance(300);

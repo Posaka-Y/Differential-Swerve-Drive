@@ -193,8 +193,10 @@ bool coordinate_twist(const CoordinatorConfig &config,
         const float tangential_accel = (vx * ax + vy * ay) / speed;
         target.steer_unwrapped_deg = use_flipped ? flipped_deg : normal_deg;
         target.wheel_rpm = direction_sign * speed / circumference_m * 60.0f;
-        target.steer_rate_deg_per_s =
-            (vx * ay - vy * ax) / speed_squared * 180.0f / kPi;
+        // Damped azimuth inverse, bounded before sharing the motor budget.
+        constexpr float damping = .04f;
+        const float rate = (vx*ay-vy*ax)/(speed_squared+damping*damping)*180.f/kPi;
+        target.steer_rate_deg_per_s = fmaxf(-540.f,fminf(540.f,rate));
         target.wheel_accel_rpm_per_s =
             direction_sign * tangential_accel / circumference_m * 60.0f;
         target.flipped = use_flipped;

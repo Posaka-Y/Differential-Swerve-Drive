@@ -86,16 +86,40 @@ void CentralFusion::monitor()
     }
 }
 
+bool CentralFusion::heal()
+{
+    if (!(out_.degraded_flags & ESTIMATOR_FATAL) || healthy_ < 5) return false;
+    // Keep the published pose. Do not integrate across an unobserved interval.
+    size_ = good_ = healthy_ = bad_ = 0;
+    last_lat_ = 0;
+    out_.twist = {};
+    out_.degraded_flags = 0;
+    for (auto &r : out_.residuals) r = 0;
+    return true;
+}
+
 const FusionOutput &CentralFusion::step(const FusionInput &in)
 {
     auto &flags = out_.degraded_flags;
-    if (flags & ESTIMATOR_FATAL) return out_;
+    // DEM-style consecutive PREFAILED/PREPASSED runs. The gap deadline
+    // is independent of sample count and invalidates prior healing evidence.
+    if (size_ && in.time_us > observed_ && in.time_us-observed_ > 50000) gap();
+    const bool ordered = !size_ || in.time_us > observed_;
+    if (ordered) observed_ = in.time_us;
     const auto &p = past(0);
     const float *a = in.accel;
     if (!in.imu_valid || !in.odom_valid || !isfinite(in.gz) || !isfinite(a[0]) ||
         !isfinite(a[1]) || !isfinite(a[2]) || !isfinite(in.j4) || !isfinite(in.j5) ||
-        !isfinite(in.j6) || (size_ && (in.time_us <= p.time || in.time_us-p.time > 30000))) {
-        flags |= ESTIMATOR_FATAL;
+        !isfinite(in.j6) || !ordered) {
+        healthy_ = 0;
+        if (bad_ < 3) ++bad_;
+        if (bad_ == 3 || (size_ && observed_-p.time > 50000)) gap();
+        return out_;
+    }
+    bad_ = 0;
+    if (size_ && in.time_us-p.time > 50000 && !(flags & ESTIMATOR_FATAL)) gap();
+    if (flags & ESTIMATOR_FATAL) {
+        if (healthy_ < 5) ++healthy_;
         return out_;
     }
     const float w = in.gz*DSD_ODOMETRY_IMU_LINK_ROTATION_TO_BASE_2_2;

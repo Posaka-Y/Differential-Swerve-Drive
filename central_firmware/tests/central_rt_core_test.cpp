@@ -115,6 +115,37 @@ void queue_test()
 
 int main()
 {
+    Rig batch;
+    batch.in.safety.estop_ok=false;
+    batch.tick(State::Fault);
+    batch.in.safety.estop_ok=true;
+    batch.pad();
+    batch.mode(CLEAR_FAULT);
+    batch.mode(ARM);
+    assert(!batch.tick(State::Off).op.start_accepted);
+    assert(batch.tick(State::Off).op.start_accepted);
+    Rig cancel;
+    cancel.pad();
+    cancel.tick(State::Off);
+    cancel.mode(CLEAR_FAULT);
+    cancel.mode(ARM);
+    cancel.mode(STOP);
+    cancel.tick(State::Off);
+    assert(!cancel.tick(State::Off).op.start_accepted);
+    Rig teleop;
+    teleop.ready();
+    teleop.mode(CLEAR_FAULT);
+    teleop.mode(RUN_TELEOP);
+    teleop.tick(State::Ready);
+    teleop.tick(State::Ready);
+    teleop.pad(Connected|R1,1);
+    teleop.tick(State::Running);
+    Rig timeout;
+    timeout.run();
+    for (int i=1;i<30;i++) timeout.tick(State::Running);
+    timeout.tick(State::Stopping);
+    timeout.settle();
+    timeout.run();
     queue_test();
     {
         Rig t;
@@ -289,6 +320,9 @@ int main()
     upper_rig.pad(Connected|R1,1);
     assert(!upper_rig.tick(State::Running).upper_motion);
     upper_rig.in.degraded_flags = ESTIMATOR_FATAL;
-    assert(!upper_rig.tick(State::Stopping).upper.flags);
-    upper_rig.settle();
+    assert(!upper_rig.tick(State::Fault).upper.flags);
+    upper_rig.in.degraded_flags=0;
+    upper_rig.tick(State::Fault);
+    upper_rig.mode(CLEAR_FAULT);
+    upper_rig.tick(State::Off);
 }

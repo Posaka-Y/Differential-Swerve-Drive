@@ -39,7 +39,7 @@ bool RotationTrial::select(const RotationSetup &req,uint64_t us,uint64_t boot,
         float angle=in.wheels[i].steer_unwrapped_deg;
         // The jig zero is radial on each unit. Choose the closest local
         // tangent on the stand. Keep that exact branch for the floor test.
-        status.tangent_deg[i]=req.kind==Ground ? validated_angles[i] : 90+180*floorf(angle/180);
+        status.tangent_deg[i]=req.kind==Ground ? validated_angles[i] : 90+180*floorf((fabsf(angle)<2 ? 0.f : angle)/180);
         targets[i]={};
         targets[i].steer_unwrapped_deg=angle;
     }
@@ -48,7 +48,9 @@ bool RotationTrial::select(const RotationSetup &req,uint64_t us,uint64_t boot,
 
 void RotationTrial::stop(Error e)
 {
-    if (!status.error) status.error=e;
+    // A later hard fault must override an earlier controlled cancellation.
+    auto hard=[](unsigned v){ return v==WheelError || v==SteerError || v==ChangedPeer; };
+    if (!status.error || (hard(e) && !hard(status.error))) status.error=e;
     finished=false;
     status.phase=Braking;
     validated=0;
@@ -106,6 +108,7 @@ void RotationTrial::check(uint64_t us,const OperationOutputs &op,const PeerDiag 
         in.safety.stop_requested=true;
         return;
     }
+    const auto phase=status.phase;
     if (peers.matched!=15 || memcmp(setup.peers,peers.boots,sizeof setup.peers)) stop(ChangedPeer);
     if (in.degraded_flags || !in.safety.odometry_ok || !in.safety.drives_ok ||
         !in.safety.estop_ok || in.safety.other_fault) stop(Unhealthy);
@@ -133,7 +136,7 @@ void RotationTrial::check(uint64_t us,const OperationOutputs &op,const PeerDiag 
                 (status.kind==MotorCheck && fabsf(speed)>3)) stop(WheelError);
             if (op.output_permitted &&
                 !(fabsf(targets[i].steer_unwrapped_deg-wheel.steer_unwrapped_deg)<10)) stop(SteerError);
-            if (status.phase==Spinning) {
+            if (phase==Spinning) {
                 if (fabsf(wheel.steer_unwrapped_deg-status.tangent_deg[i])>3) stop(SteerError);
                 if (speed< -5 || (us-spin_at>350000 && speed<5)) stop(WheelError);
             }

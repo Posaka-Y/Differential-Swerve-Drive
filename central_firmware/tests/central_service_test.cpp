@@ -172,11 +172,11 @@ void odom_link_diagnostics() {
     data[6]=13; data[7]=26;
     now+=10043;
     app.can1_rx(now,CAN1_ODOM_WHEELS,data,8);
-    assert(app.tick(now).state.degraded_flags&ESTIMATOR_FATAL);
+    assert(!(app.tick(now).state.degraded_flags&ESTIMATOR_FATAL));
     for (int i=0;i<2;i++) {
         now+=10000;
         normal_samples(app,27+i);
-        assert(app.tick(now).state.degraded_flags&ESTIMATOR_FATAL);
+        assert(!(app.tick(now).state.degraded_flags&ESTIMATOR_FATAL));
     }
     for (auto &m:out) if (!m.bus)
         for (auto b:m.data) if (decoder.push(b,packet) && packet.header.type==ODOM_FAULT) {
@@ -203,11 +203,11 @@ void complete_measurement_groups() {
         if (missing!=CAN1_IMU_COMPACT) app.can1_rx(now+9000,CAN1_IMU_COMPACT,imu,8);
         now+=10000;
         app.can1_rx(now,CAN1_ODOM_WHEELS,wheels,8);
-        assert(app.tick(now).state.degraded_flags&ESTIMATOR_FATAL);
+        assert(!(app.tick(now).state.degraded_flags&ESTIMATOR_FATAL));
         for (int i=1;i<=2;i++) {
             now+=10000;
             normal_samples(app,i);
-            assert(app.tick(now).state.degraded_flags&ESTIMATOR_FATAL);
+            assert(!(app.tick(now).state.degraded_flags&ESTIMATOR_FATAL));
         }
         Decoder decoder;
         Packet packet{};
@@ -283,7 +283,7 @@ void service_gap() {
     }
     assert(last_mask()==15);
     // An actual unplanned gap must stay latched even through maintenance.
-    now+=40000;
+    now+=60000;
     const auto fault_time=now;
     normal_samples(app,45);
     assert(app.tick(now).state.degraded_flags&ESTIMATOR_FATAL);
@@ -301,10 +301,15 @@ void service_gap() {
         normal_samples(app,47+k);
         app.tick(now);
     }
+    OdomRecovery healed{};
+    for (auto &m:out) if (!m.bus)
+        for (auto b:m.data) if (decoder.push(b,p) && p.header.type==ODOM_RECOVERY)
+            assert(p.read(healed));
+    assert(healed.count==1 && healed.time_us==fault_time+25000);
     for (auto &m:out) if (!m.bus)
         for (auto b:m.data) if (decoder.push(b,p) && p.header.type==ODOM_FAULT) {
             OdomFault fault{};
-            assert(p.read(fault) && fault.time_us==fault_time && fault.gap_us==40000);
+            assert(p.read(fault) && fault.time_us==fault_time && fault.gap_us==60000);
             assert(fault.cause==4 && fault.wheel_seq==45 && fault.yaw_seq==45);
             return;
         }
