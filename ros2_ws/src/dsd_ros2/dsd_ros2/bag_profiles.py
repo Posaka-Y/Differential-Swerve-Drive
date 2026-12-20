@@ -15,6 +15,7 @@ CONTROL_TOPICS = (
     "/joint_states",
     "/central/state",
     "/state/drive",
+    "/sysid/telemetry",
     "/state/upper",
     "/state/power",
     "/localization/pose",

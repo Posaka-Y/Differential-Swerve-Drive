@@ -6,6 +6,8 @@ import math
 import struct
 import zipfile
 
+from tools.constants.robot_constants import DRIVE
+
 from .mcap_reader import read, sha
 
 
@@ -28,6 +30,29 @@ def table(out, name, fields, rows):
                 + h
                 + b"".join(struct.pack("<d", r.get(key, math.nan)) for r in rows),
             )
+
+
+def motor_rates(previous, data):
+    """Invert differential gearing using consecutive central samples before resampling."""
+    if not previous or "t_central_us" not in data or "t_central_us" not in previous:
+        return
+    dt = (data["t_central_us"] - previous["t_central_us"]) * 1e-6
+    if not 0 < dt <= 0.1:
+        return
+    angles = data.get("steer_rad", [])
+    last = previous.get("steer_rad", [])
+    wheels = data.get("wheel_rad_s", [])
+    if not len(angles) == len(last) == len(wheels) == 3:
+        return
+    steer = [
+        math.remainder(a - b, math.tau) / dt / DRIVE["steer_ratio"]
+        for a, b in zip(angles, last)
+    ]
+    drive = [w / DRIVE["drive_ratio"] for w in wheels]
+    for motor, sign in (("a", 1), ("b", -1)):
+        data.setdefault(
+            f"motor_{motor}_rad_s", [s + sign * d for s, d in zip(steer, drive)]
+        )
 
 
 def export(path, out, dt=0.005):
@@ -61,9 +86,15 @@ def export(path, out, dt=0.005):
         now = round(tick * dt, 9)
         while index < len(rows) and rows[index][0] <= now + 1e-10:
             t, k, d = rows[index]
+            if k == "/sysid/telemetry":
+                motor_rates(current(k)[1], d)
             latest[k] = (t, d)
             index += 1
         stamp, data = current("/state/drive")
+        sysid_t, telemetry = current("/sysid/telemetry")
+        if telemetry:
+            stamp = sysid_t
+            data = {**data, **telemetry}
         for i in range(3):
             row = {"t": now, "id": i + 1}
             if stamp is not None:
@@ -86,11 +117,14 @@ def export(path, out, dt=0.005):
                 for key in keys:
                     if key in d:
                         r[prefix + key] = d[key]
-        for topic in ("/odom", "/state/odom", "/central/state"):
+        for topic in ("/odom", "/state/odom", "/central/state", "/sysid/telemetry"):
             stamp, d = current(topic)
             for key in ("j4_m_s", "j5_m_s", "j6_m_s"):
-                if key in d:
+                if d.get(key) is not None:
                     r[key] = d[key]
+        if "imu_gyro_rad_s" not in r and telemetry.get("gyro_rad_s") is not None:
+            r["imu_t"] = sysid_t
+            r["imu_gyro_rad_s"] = telemetry["gyro_rad_s"]
         odom.append(r)
         if all("odom_" + k in r for k in ("x_m", "y_m", "yaw_rad")):
             rpm = [abs(x) * 30 / math.pi for x in data.get("wheel_rad_s", [])]

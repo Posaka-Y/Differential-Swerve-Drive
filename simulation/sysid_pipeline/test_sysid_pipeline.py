@@ -7,7 +7,7 @@ import zipfile
 from pathlib import Path
 
 from tools.bagpack.__main__ import main as bag
-from tools.bagpack.test_bagpack import synthetic
+from tools.bagpack.test_bagpack import synthetic, v3_bag
 
 from .__main__ import main
 from .profile_schema import validate
@@ -73,3 +73,38 @@ class Pipeline(unittest.TestCase):
         ]
         self.assertEqual(fit(rows, 0.7, 1, 1, 0.1), {})
         self.assertFalse(validate({"schema": "dsd-sim-model-profile/1", "drive": {}}))
+
+    def test_v3_chain(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "v3.mcap"
+            v3_bag(path)
+            check_v3(self, path, 8)
+
+
+def check_v3(case, path, places):
+    root = path.parent
+    dataset = root / "dataset"
+    out = root / "fit"
+    with contextlib.redirect_stdout(io.StringIO()):
+        case.assertEqual(bag(["digest", str(path), "--out", str(root)]), 0)
+        case.assertLessEqual((root / "digest.json").stat().st_size, 6144)
+        case.assertLessEqual((root / "digest.md").stat().st_size, 4096)
+        case.assertEqual(bag(["export-sysid", str(path), "--out", str(dataset)]), 0)
+        case.assertEqual(main(["fit", str(dataset), "--out", str(out)]), 0)
+        case.assertEqual(main(["validate", str(out)]), 0)
+    p = json.loads((out / "candidate_sim_profile.json").read_text())
+    case.assertIs(p["validated_on_holdout"], True)
+    # Pure rolling with viscous friction. Motor speed is wheel speed / (32/11).
+    for unit in range(1, 4):
+        for axis in ("wheel", "drive", "motor_a", "motor_b"):
+            fit = p["drive"][f"ID{unit}/{axis}"]
+            ratio = 1 if axis == "wheel" else 32 / 11
+            case.assertAlmostEqual(fit["J"], 0.025 * ratio, places=places)
+            case.assertAlmostEqual(fit["B"], 0.05 * ratio, places=places)
+            case.assertAlmostEqual(fit["Fc"], 0, places=places)
+    fits = p["odom"]["fits"]
+    for key, scale in zip(
+        ("j4_m_s", "j5_m_s", "j6_m_s", "imu_gyro_rad_s"), (1.1, 1, 1, 1.2)
+    ):
+        case.assertAlmostEqual(fits[key]["scale"], scale, places=places)
+    case.assertAlmostEqual(fits["imu_gyro_rad_s"]["bias"], 0.03, places=places)
