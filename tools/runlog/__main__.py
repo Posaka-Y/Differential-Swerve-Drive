@@ -108,6 +108,11 @@ def trials(root):
 
 
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] not in ("summary", "events", "window", "compare", "index"):
+        path = Path(argv[0])
+        if path.suffix == ".mcap" or any(path.glob("*.mcap")):
+            argv.insert(0, "summary")
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     for name in ("summary", "events", "window", "compare", "index"):
@@ -132,6 +137,23 @@ def main(argv=None):
     try:
         if not 1 <= getattr(a, "max_rows", 1) <= 500:
             raise ValueError("max-rows must be 1..500")
+        if a.path.suffix == ".mcap" or any(a.path.glob("*.mcap")):
+            from tools.bagpack import __main__ as bag
+
+            if a.action == "summary":
+                return bag.main(
+                    ["digest", str(a.path)] + (["--out", str(a.out)] if a.out else [])
+                )
+            if a.action == "events":
+                for event in bag.summarize(a.path)["events"][:a.max_rows]:
+                    print(json.dumps(event))
+            elif a.action == "window":
+                bag.window(a.path, a.t0, a.t1, a.channel, a.max_rows, cols=a.cols)
+            elif a.action == "compare":
+                bag.compare(a.path, a.other)
+            else:
+                return bag.main(["index", str(a.path)])
+            return 0
         if a.action == "summary":
             summary(a.path, a.out)
         elif a.action == "window":

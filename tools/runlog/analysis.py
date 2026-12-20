@@ -23,14 +23,16 @@ def source(path):
         return path
     bags = sorted(path.glob("*.mcap"))
     if bags:
-        return bags[0]
+        return path
     raise ValueError("specify a trial directory or static JSONL file")
 
 
 def records(path):
     """Adapter contract: iterable of (host seconds, channel, scalar mapping)."""
-    if path.suffix == ".mcap":
-        raise ValueError("MCAP adapter pending V3 recording")
+    if path.suffix == ".mcap" or path.is_dir():
+        from tools.bagpack.mcap_reader import read as read_bag
+
+        return iter(read_bag(path))
     return jsonl_records(path)
 
 
