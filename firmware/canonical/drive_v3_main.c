@@ -79,13 +79,14 @@ int main(void)
             if (f.extended || f.remote || f.fd || f.dlc!=8 ||
                 (f.id!=0x201 && f.id!=0x202)) continue;
             unsigned i=f.id-0x201;
-            app.rotor[i]=(uint16_t)f.data[0]<<8|f.data[1];
+            m.rotor[i]=(uint16_t)f.data[0]<<8|f.data[1];
             int16_t rpm=(uint16_t)f.data[2]<<8|f.data[3];
-            app.actual_current[i]=(uint16_t)f.data[4]<<8|f.data[5];
+            m.actual_current[i]=(uint16_t)f.data[4]<<8|f.data[5];
+            m.rotor_updated[i]=true;
             app.temperature[i]=f.data[6];
             // A later frame in this batch must not hide an unsafe sample.
             unsafe |= app.temperature[i]>=80 || rpm_guard_abs(rpm)>=10000;
-            if (!c620_rpm_accept(&guard[i],ms,app.rotor[i],rpm,
+            if (!c620_rpm_accept(&guard[i],ms,m.rotor[i],rpm,
                                  app.permitted && app.controller.profiled)) continue;
             if (i) m.rpm2=rpm; else m.rpm1=rpm;
             motor[i]=ms;
@@ -124,6 +125,7 @@ int main(void)
             m.bus[i].off=psr&(1<<7);
         }
         drive_tick(&app,ms,m);
+        m.rotor_updated[0]=m.rotor_updated[1]=false;
 #ifdef DSD_DRIVE_CAN_APP
         if (ms-last_info>=250 && ms%5!=0) {
             uint8_t hello[32]={0};
