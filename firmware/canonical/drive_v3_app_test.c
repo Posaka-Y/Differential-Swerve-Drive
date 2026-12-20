@@ -3,6 +3,11 @@
 #include "control/c620_rpm_guard.h"
 #include <math.h>
 #include <stddef.h>
+#include <string.h>
+#include <stdio.h>
+
+static unsigned frames;
+static drive_v2_current_t latest;
 
 static int16_t motor1, motor2;
 static bool reject_current, reject_state;
@@ -10,6 +15,13 @@ static uint32_t reported;
 enum { BUS_ERROR = 1u<<11 };
 static bool send(void *ctx, uint16_t id, const void *data, uint8_t len)
 {
+    if (id==V2_CURRENT+1) {
+        assert(len==16 && data);
+        memcpy(&latest,data,len);
+        assert(latest.time_us%20000==12000);
+        ++frames;
+        return false; /* diagnostics must never trip the drive */
+    }
     assert(!ctx && data && ((id==V2_STATE+1 && len==64) || (id==V2_READY+1 && len==48)));
     if (id==V2_STATE+1) {
         if (reject_state) return false;
@@ -161,6 +173,7 @@ static void test_quantized_stop(void)
     trajectory.sequence=commit.sequence=3;
     trajectory.wheel_accel_rpm_milli_s=0;
     drive_sample_t m=sample;
+    m.rotor_updated[0]=m.rotor_updated[1]=true;
     for (unsigned ms=2;ms<1002;ms++) {
         if (ms%5==2) {
             apply(ms);
@@ -251,8 +264,98 @@ static void test_recovery(void)
     assert(a.permitted);
 }
 
+static void test_current_and_observer(void)
+{
+    start();
+    drive_sample_t m=sample;
+    m.rotor_updated[0]=m.rotor_updated[1]=true;
+    m.actual_current[0]=-1234;
+    m.actual_current[1]=2345;
+    trajectory.wheel_rpm_milli=50000;
+    trajectory.wheel_accel_rpm_milli_s=0;
+    frames=0;
+    for (unsigned ms=2; ms<=101; ++ms) {
+        if (ms%5==2) {
+            trajectory.sequence=++commit.sequence;
+            apply(ms);
+        }
+        m.rotor[0]=(8190+ms*16)%8192;
+        m.rotor[1]=(8194-ms*16)%8192;
+        drive_tick(&a,ms,m);
+        assert(a.permitted && !a.errors);
+        if (ms%20==12) {
+            assert(latest.time_us==ms*1000 && latest.cmd_m1_raw==motor1 &&
+                   latest.cmd_m2_raw==motor2 && motor1>0 && motor2<0);
+            assert(latest.act_m1_raw==-1234 && latest.act_m2_raw==2345);
+            assert(latest.rotor1==m.rotor[0] && latest.rotor2==m.rotor[1]);
+        }
+    }
+    assert(frames==5 && a.samples==21);
+    assert(a.observer[0].omega_rad_s>10 && a.observer[1].omega_rad_s<-10);
+    assert(a.controller.dob_current[0]>0 && a.controller.dob_current[1]<0);
+    a.motor_stale=true;
+    drive_tick(&a,102,m);
+    assert(!a.observer[0].samples && !a.observer[1].samples);
+    a.motor_stale=false;
+    drive_tick(&a,103,m);
+    assert(a.observer[0].samples==1);
+    drive_rx(&a,104,V2_ESTOP,NULL,0);
+    assert(!a.observer[0].samples && !a.observer[1].samples);
+}
+
+/* Symmetric rotor plant with 6 ms RPM delay, 2 ms current delay and
+ * Coulomb friction. Encoder counts come from the current rotor position. */
+static void test_speed_step(bool enabled)
+{
+    start();
+    drive_sample_t m=sample;
+    m.rotor_updated[0]=m.rotor_updated[1]=true;
+    if (!enabled) {
+        a.controller.config.velocity_observer_blend=0;
+        a.controller.config.dob_gain=0;
+    }
+    double angle=0, rpm=0, history[6]={0}, effort[2]={0}, peak=0;
+    unsigned rise=0, held=0;
+    for (unsigned ms=2;ms<6002;ms++) {
+        if (ms%5==2) {
+            trajectory.sequence=++commit.sequence;
+            trajectory.wheel_accel_rpm_milli_s=0;
+            trajectory.wheel_rpm_milli=ms>=302 && ms<3302 ? 100000 : 0;
+            apply(ms);
+        }
+        m.rpm1=lround(history[ms%6]);
+        m.rpm2=-m.rpm1;
+        history[ms%6]=rpm*(3591./187);
+        m.rotor[0]=lround(angle*8192)&8191;
+        m.rotor[1]=(-m.rotor[0])&8191;
+        drive_tick(&a,ms,m);
+        assert(a.permitted && !a.errors && motor1==-motor2);
+        double u=effort[ms%2];
+        effort[ms%2]=motor1;
+        double next=rpm+.001*(u-2*rpm-copysign(190,rpm==0 ? u : rpm))/2.5;
+        if ((rpm==0 && fabs(u)<=420) || (rpm*next<0 && fabs(u)<=190)) next=0;
+        angle+=(rpm+next)*.5*(3591./187)/60000;
+        rpm=next;
+        double speed=rpm*32/11;
+        if (ms>=302 && ms<3302) {
+            peak=fmax(peak,speed);
+            if (!rise && speed>=90) rise=ms-302;
+        }
+        if (ms>=3302 && !held && a.controller.holding) held=ms-3302;
+        if (ms>=5502) {
+            assert(a.controller.holding && rpm==0);
+            assert(!a.observer[0].dist_current && !a.observer[1].dist_current);
+        }
+    }
+    printf("step enabled=%d rise90=%u ms peak=%.2f rpm hold=%u ms\n",enabled,rise,peak,held);
+    assert(rise && rise<2000 && peak<120 && held && held<2200);
+}
+
 int main(void)
 {
+    test_speed_step(false);
+    test_speed_step(true);
+    test_current_and_observer();
     test_hold();
     test_quantized_stop();
     test_feedback();

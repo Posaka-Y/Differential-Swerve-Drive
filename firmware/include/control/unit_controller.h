@@ -130,6 +130,8 @@ typedef struct {
     uint16_t hold_settle_ticks;
     float hold_enter_deg, hold_exit_deg;
     float steer_ff_width_rpm;
+    /* Optional rotor feedback. Omitted bench initializers disable both paths. */
+    float velocity_observer_blend, dob_gain, dob_max_current;
 } unit_controller_config_t;
 
 typedef struct {
@@ -225,6 +227,7 @@ typedef struct {
     /* Previous-cycle combined saturation; freezes both integrals for one cycle
      * (conditional integration against cross-mode windup). */
     uint8_t combined_saturated;
+    float dob_current[2]; /* Q-filtered raw motor currents */
     /* Previous-cycle drive_in_motion state, used to detect the stuck->moving
      * rising edge for drive_onset_integral_clamp_current. */
     uint8_t drive_was_in_motion;

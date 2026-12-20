@@ -29,6 +29,16 @@ void drive_init(drive_app_t *a, drive_io_t io, uint8_t id, uint64_t boot)
     cfg.hold_exit_deg = .70f;
     cfg.hold_settle_ticks = 180;
     cfg.steer_ff_width_rpm = .25f;
+    cfg.velocity_observer_blend = .5f;
+    cfg.dob_gain = .15f;
+    cfg.dob_max_current = 600;
+    for (unsigned i=0; i<2; ++i) {
+        /* Nominal reflected inertia 2e-5 kg m^2, pending identification. */
+        a->observer[i].b0 = .0156f / (819.2f * 2e-5f);
+        a->observer[i].omega_o = 6.2831853f * 70;
+        a->observer[i].tau_q = .015f;
+        a->observer[i].dob_max_current = cfg.dob_max_current;
+    }
     unit_controller_init(&a->controller, &cfg);
     unit_controller_set_uniform_steer_brake_kp_schedule(&a->controller);
     for (unsigned i = 1; i < UNIT_STEER_GAIN_KNOT_COUNT; ++i)
@@ -43,6 +53,7 @@ static void inhibit(drive_app_t *a, uint32_t reason)
     a->errors |= reason;
     a->prepared = a->permitted = a->pending = a->committed = false;
     unit_controller_reset(&a->controller);
+    for (unsigned i=0; i<2; ++i) rotor_observer_reset(&a->observer[i]);
     a->output = (unit_control_output_t){0};
 }
 
@@ -180,7 +191,31 @@ static void control(drive_app_t *a, uint32_t ms, drive_sample_t m, float dt)
     const float blend = fabsf(wheel) < 30.f ? fabsf(wheel) / 30.f : 1.f;
     u->config.drive_mode_kp = 30.f + 30.f * blend;
     u->config.drive_mode_ki = 20.f + 30.f * blend;
-    unit_measurement_t measured = {m.steer_deg,m.rpm1/rotor_ratio,m.rpm2/rotor_ratio};
+    float rpm[2] = {m.rpm1,m.rpm2};
+    const int16_t cmd[2] = {a->output.motor1_current,a->output.motor2_current};
+    for (unsigned i=0; i<2; ++i) {
+        rotor_observer_t *o = &a->observer[i];
+        u->dob_current[i] = 0;
+        if (!m.rotor_updated[i] || a->motor_stale || m.bus[1].off) {
+            rotor_observer_reset(o);
+            continue;
+        }
+        const float estimate = rotor_observer_step(o,m.rotor[i],cmd[i],dt);
+        /* Keep original RPM for safety checks, braking and stop settling.
+         * Reject ambiguous acquisition or implausible encoder jumps. */
+        if (o->samples < 2) continue;
+        if (fabsf(estimate-rpm[i]) > 500) {
+            rotor_observer_reset(o);
+            continue;
+        }
+        if (wheel == 0 || a->braking || u->holding || u->combined_saturated) {
+            o->dist_current = 0;
+            continue;
+        }
+        rpm[i] += u->config.velocity_observer_blend * (estimate-rpm[i]);
+        u->dob_current[i] = o->dist_current;
+    }
+    unit_measurement_t measured = {m.steer_deg,rpm[0]/rotor_ratio,rpm[1]/rotor_ratio};
     unit_controller_set_target(u,wheel,steer);
     unit_controller_set_steer_rate_ff_rpm(u,ff ? (r->steer_rate_mdeg_s+t*r->steer_accel_mdeg_s2)/6000 : 0);
     unit_controller_set_steer_accel_ff_rpm_per_s(u,ff ? r->steer_accel_mdeg_s2/6000.f : 0);
@@ -235,6 +270,14 @@ void drive_tick(drive_app_t *a, uint32_t ms, drive_sample_t m)
         // A zero-current refresh can lose its recipients when C620 power is cut.
         if (idle) a->idle_c620_event = true;
         else inhibit(a,DRIVE_ERR_BUS);
+    }
+    /* STATE occupies every fifth tick. Diagnostics are best effort. */
+    if (ms%20 == 12) {
+        const drive_v2_current_t frame = {
+            a->output.motor1_current, a->output.motor2_current,
+            m.actual_current[0], m.actual_current[1], m.rotor[0], m.rotor[1], ms*1000u
+        };
+        (void)a->io.send(a->io.ctx,V2_CURRENT+a->id,&frame,sizeof frame);
     }
     if (ms%5) return;
     bool motors = m.motors_ok && !(a->prepared && a->c620_recovering);

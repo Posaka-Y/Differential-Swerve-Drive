@@ -208,6 +208,9 @@ void unit_controller_init(unit_controller_t *controller,
         config->steer_schedule_filter_tau_s;
     controller->config.steer_observer_correction_tau_s =
         config->steer_observer_correction_tau_s;
+    controller->config.velocity_observer_blend = clampf(config->velocity_observer_blend, 0, 1);
+    controller->config.dob_gain = clampf(config->dob_gain, 0, 1);
+    controller->config.dob_max_current = clampf(config->dob_max_current, 0, config->current_limit);
     controller->config.current_limit = config->current_limit;
     controller->config.steer_motor_sign = config->steer_motor_sign;
     controller->config.steer_accel_ff_current_per_mode_rpm_per_s =
@@ -383,6 +386,7 @@ void unit_controller_reset(unit_controller_t *controller)
     controller->steer_schedule_rpm = 0.0f;
     controller->steer_saturation_duration_s = 0.0f;
     controller->steer_observer_initialized = 0U;
+    controller->dob_current[0] = controller->dob_current[1] = 0;
     controller->combined_saturated = 0U;
     controller->drive_was_in_motion = 0U;
     controller->drive_onset_count = 0U;
@@ -800,6 +804,20 @@ void unit_controller_update(unit_controller_t *controller,
             ff_sign * controller->config.drive_kinetic_ff_current;
     }
 
+    /* Drop both corrections if either would require torque scaling. */
+    if (cfg->dob_gain > 0 && !controller->holding && !controller->combined_saturated &&
+        drive_in_motion && controller->target.target_wheel_rpm != 0 &&
+        absf(output->steer_mode_current) + absf(output->drive_mode_current) < cfg->current_limit) {
+        const float limit = cfg->dob_max_current;
+        const float m1 = cfg->dob_gain * clampf(controller->dob_current[0], -limit, limit);
+        const float m2 = cfg->dob_gain * clampf(controller->dob_current[1], -limit, limit);
+        const float steer = output->steer_mode_current + .5f * (m1 + m2);
+        const float drive = output->drive_mode_current + .5f * (m1 - m2);
+        if (absf(steer) + absf(drive) <= cfg->current_limit) {
+            output->steer_mode_current = steer;
+            output->drive_mode_current = drive;
+        }
+    }
     output->steer_mode_current_unsaturated = output->steer_mode_current;
     const float drive_mode_current_unsaturated = output->drive_mode_current;
 

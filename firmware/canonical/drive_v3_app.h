@@ -1,5 +1,6 @@
 #pragma once
 #include "control/unit_controller.h"
+#include "control/rotor_observer.h"
 #include "control/can_fault_policy.h"
 #include "protocol/drive_v2.h"
 
@@ -20,11 +21,19 @@ typedef struct {
     int16_t rpm1, rpm2; // rotor rpm
     bool calibrated, amt_ok, motors_ok;
     struct { uint8_t tec; bool passive, off; } bus[2];
+#ifdef __cplusplus
+    uint16_t rotor[2]{};
+    int16_t actual_current[2]{};
+    bool rotor_updated[2]{};
+#else
+    uint16_t rotor[2];
+    int16_t actual_current[2];
+    bool rotor_updated[2];
+#endif
 } drive_sample_t;
 typedef struct {
     drive_io_t io;
-    uint16_t rotor[2];
-    int16_t actual_current[2];
+    rotor_observer_t observer[2];
     uint8_t temperature[2];
     bool motor_stale;
     uint8_t id;
