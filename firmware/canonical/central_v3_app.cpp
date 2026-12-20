@@ -7,6 +7,15 @@ using namespace host;
 namespace {
 bool newer(uint32_t n, uint32_t old) { return n!=old && n-old<0x80000000u; }
 constexpr float rad=.01745329252f;
+
+int16_t command_ma(const uint8_t *le)
+{
+    const int bits=le[0] | (int(le[1])<<8);
+    const int raw=bits>=0x8000 ? bits-0x10000 : bits;
+    // C620: 16384 counts = 20 A. Round symmetrically before saturating.
+    const int ma=(raw*20000+(raw<0 ? -8192 : 8192))/16384;
+    return ma>32767 ? 32767 : ma<-32767 ? -32767 : ma;
+}
 }
 
 void CentralApp::hello(uint16_t n)
@@ -120,6 +129,17 @@ void CentralApp::can3_rx(uint64_t us, uint16_t id, const void *data, uint8_t len
         return;
     }
 #endif
+    // Optional 16-byte Drive telemetry: two signed LE commands, then actual
+    // currents, rotors and remote time. Freshness uses Central arrival time.
+    if (id>=0x2d1 && id<=0x2d3 && len==16) {
+        auto &n=nodes[id-0x2d1];
+        const auto *p=static_cast<const uint8_t *>(data);
+        n.current_ma[0]=command_ma(p);
+        n.current_ma[1]=command_ma(p+2);
+        n.current_at=us;
+        n.current_seen=true;
+        return;
+    }
     if (id>V2_STATE && id<=V2_STATE+3 && len==sizeof(drive_v2_state_t)) {
         const unsigned i=id-V2_STATE-1;
         auto &n=nodes[i];
@@ -454,8 +474,11 @@ const RtOutput &CentralApp::tick(uint64_t us)
         if (io.power) io.power(us/1000,power);
         float v=0;
         for (float x:power.volts) if (isfinite(x) && x>0 && (!v || x<v)) v=x;
-        low.update(us/1000,lroundf(v*1000),21600);
-        critical.update(us/1000,lroundf(v*1000),21000);
+        const long mv=lroundf(v*1000);
+        // V2 bar spans 20.0 to 25.2 V, or 52 mV per percent.
+        led.link.battery_level=!v ? 255 : mv<=20000 ? 0 : mv>=25200 ? 100 : (mv-20000)/52;
+        low.update(us/1000,mv,21600);
+        critical.update(us/1000,mv,21000);
         led.link.battery_low=low.active;
         led.link.battery_critical=critical.active;
     }
@@ -483,7 +506,8 @@ const RtOutput &CentralApp::tick(uint64_t us)
     const bool valid=!estop && !bus_fault && drive(us,rt);
     if (missed || tx_failed) { ++tx_losses; ++tx_bad; }
     else tx_bad=0;
-    if (!valid || tx_bad>=3 || !io.estop_ok()) {
+    const bool loop_ok=in.safety.estop_ok && io.estop_ok();
+    if (!valid || tx_bad>=3 || !loop_ok) {
         io.coil(false);
         uint8_t stop[8]{};
         io.can3(V2_ESTOP,stop,sizeof stop);
@@ -504,7 +528,7 @@ const RtOutput &CentralApp::tick(uint64_t us)
             !rt.upper_motion) in.upper_hold_ack=rt.upper_hold_seq;
     }
     const uint32_t ms=uint32_t(us/1000);
-    led.update(rt,in.safety.estop_ok,connected && core.led_theme(us));
+    led.update(rt,loop_ok,connected && core.led_theme(us));
 #ifdef DSD_CAN_RELAY
     led.link.updating=service.writing;
 #endif
@@ -519,6 +543,10 @@ const RtOutput &CentralApp::tick(uint64_t us)
             d.steer_deg[i]=in.wheels[i].steer_unwrapped_deg;
             d.wheel_rpm[i]=in.wheels[i].wheel_rpm;
             d.state[i]=nodes[i].state.flags;
+            if (nodes[i].current_seen && us-nodes[i].current_at<100000) {
+                d.currents[2*i]=nodes[i].current_ma[0];
+                d.currents[2*i+1]=nodes[i].current_ma[1];
+            }
             // Highest set bit wins (9 missing, 10 timeout, 11 bus).
             uint32_t errors=nodes[i].state.errors;
             if (errors) {

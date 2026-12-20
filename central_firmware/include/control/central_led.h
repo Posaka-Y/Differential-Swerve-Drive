@@ -7,14 +7,14 @@ namespace dsd::central {
 class CentralLed {
 public:
     LedSafetyLink link;
+    bool show_power_off = true;
     CentralLed() { link.estop_latched=false; }
     void update(const RtOutput &rt, bool estop_ok, bool theme) {
         using R=OperationReason;
         const auto &o=rt.op;
-        const bool stop=o.state==OperationState::Fault || !estop_ok;
-        // Stop display latches on Fault/ESTOP and clears on the next accepted Options start.
-        link.observe(!stop,o.start_accepted,stop);
-        link.power_off=!o.motor_power_enable;
+        link.observe(estop_ok,o.start_accepted);
+        link.major_error=estop_ok && o.state==OperationState::Fault;
+        link.power_off=show_power_off && !o.motor_power_enable;
         link.automatic=o.state==OperationState::Running && rt.reference.chunk_seq;
         // A host reconnect while powered off is routine; only one that stopped a powered run warns.
         if (o.reason!=R::SourceChanged) energized_change=false;

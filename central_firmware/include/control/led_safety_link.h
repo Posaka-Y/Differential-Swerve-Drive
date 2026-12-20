@@ -10,6 +10,7 @@ public:
     uint8_t battery_level=255;
     bool battery_low=false, battery_critical=false;
     bool automatic=false; // Automatic test indication.
+    bool major_error=false;
     bool warning=false;   // Automatic test stopped abnormally.
     bool updating=false;
     uint8_t update_detail=255;
@@ -84,7 +85,7 @@ private:
     uint16_t sent_flags=0;
     bool waiting=false;
     uint16_t stateFlags() const {
-        return (estop_latched?1U:0U)|(battery_critical?0x4U:0U)|(warning?0x10U:0U)|
+        return (estop_latched?1U:0U)|(major_error?0x2U:0U)|(battery_critical?0x4U:0U)|(warning?0x10U:0U)|
                (battery_low?0x20U:0U)|(updating?0x40U:0U)|(automatic?0x400U:0U)|(power_off?0x800U:0U);
     }
     void reset(uint32_t now,uint32_t delay) {stage=0;status_seen=false;waiting=true;wait_at=now;wait_ms=delay;++reconnects;}

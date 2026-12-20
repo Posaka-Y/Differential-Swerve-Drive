@@ -4,6 +4,7 @@ extern "C" {
 }
 #include <cassert>
 #include <cstring>
+#include <cmath>
 
 using namespace dsd;
 using namespace central;
@@ -61,9 +62,14 @@ bool can1(uint16_t id, const uint8_t *data) {
     }
     return true;
 }
+float volts=NAN;
 CentralApp app(7,{read_usb,write_usb,can1,
     [](uint16_t id,const void *,uint8_t){assert(id==V2_ESTOP);return true;},
-    []{return !stop;},[](bool enable){assert(!enable);}});
+    []{return !stop;},[](bool enable){assert(!enable);},nullptr,
+    [](uint32_t,PowerDiag &d){ if (std::isfinite(volts)) {
+        d.volts[0]=26;
+        d.volts[1]=volts;
+    } }});
 
 template<class T> void send(Type type,const T &value) {
     assert(encode(type,++seq,&value,sizeof value,rx));
@@ -130,6 +136,19 @@ int main() {
     assert(tape.theme);
     send(HELLO,Hello{}); advance(100);
     assert(!tape.theme); // no opt-in inherited by a new host
+    assert(tape.battery==255);
+    volts=20; advance(150);
+    assert(tape.battery==0);
+    volts=22.6f; advance(150);
+    assert(tape.battery==50);
+    volts=25.2f; advance(150);
+    assert(tape.battery==100);
+    volts=NAN; advance(150);
+    assert(tape.battery==255);
+    CentralLed display;
+    display.show_power_off=false;
+    display.update(RtOutput{},true,false);
+    assert(!display.link.power_off);
     send(LED_THEME,LedTheme{1,1}); advance(100);
     assert(tape.theme);
     stop=true;

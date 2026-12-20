@@ -44,6 +44,7 @@ struct CoordinatorConfig {
     float zero_speed_epsilon_mps;
     float flip_hysteresis_deg;
     float flip_max_wheel_rpm;
+    bool cosine_compensation = true;
 };
 
 struct ModuleTarget {

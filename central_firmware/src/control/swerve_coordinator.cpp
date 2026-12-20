@@ -71,6 +71,7 @@ CoordinatorConfig default_coordinator_config()
     config.zero_speed_epsilon_mps = DSD_DRIVE_ZERO_SPEED_EPSILON_MPS;
     config.flip_hysteresis_deg = DSD_DRIVE_FLIP_HYSTERESIS_DEG;
     config.flip_max_wheel_rpm = DSD_DRIVE_FLIP_MAX_WHEEL_RPM;
+    config.cosine_compensation = true;
     configure_project_geometry(&config, kProjectWheelRadiusM);
     return config;
 }
@@ -201,6 +202,13 @@ bool coordinate_twist(const CoordinatorConfig &config,
             direction_sign * tangential_accel / circumference_m * 60.0f;
         target.flipped = use_flipped;
         target.held_at_zero_speed = false;
+        // Zero-speed holds already continued above. Project before sharing the motor budget.
+        if (config.cosine_compensation && feedback[i].valid) {
+            const float delta = remainderf(target.steer_unwrapped_deg - reference_deg, 360.f);
+            const float alignment = fmaxf(0.f, cosf(delta * kPi / 180.f));
+            target.wheel_rpm *= alignment;
+            target.wheel_accel_rpm_per_s *= alignment;
+        }
 
         state->last_steer_unwrapped_deg[i] = target.steer_unwrapped_deg;
         state->flipped[i] = use_flipped;

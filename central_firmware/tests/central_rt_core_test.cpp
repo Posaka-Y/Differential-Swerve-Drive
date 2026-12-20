@@ -26,7 +26,7 @@ struct Rig {
     Frame reply;
     uint64_t now = 0, epoch = 0;
     uint16_t seq = 0;
-    Rig() {
+    explicit Rig(CentralFbConfig fb = {}) : core(42,fb) {
         assert(core.bind_source(7,1));
         auto &s = in.safety;
         s.estop_ok = s.drives_ok = s.odometry_ok = s.configuration_ok = s.motors_ready = true;
@@ -115,6 +115,26 @@ void queue_test()
 
 int main()
 {
+    auto track = [](CentralFbConfig fb, float speed) {
+        Rig rig(fb);
+        rig.ready();
+        rig.in.twist = {.2f,.4f,-1.f};
+        auto c = chunk(1,rig.epoch,rig.now,speed);
+        assert(rig.send(TRAJECTORY_CHUNK,&c,c.size()));
+        rig.mode(RUN_TRAJ);
+        return rig.tick(State::Running).command;
+    };
+    const auto pd = track({1,1,1,1},.4f);
+    assert(std::abs(pd.vx_mps-.43f)<1e-6f && std::abs(pd.vy_mps+.06f)<1e-6f);
+    assert(std::abs(pd.omega_rad_per_s-.08f)<1e-6f);
+    const auto bounded = track({1,1,.02f,.03f},.4f);
+    assert(std::abs(std::hypot(bounded.vx_mps-.4f,bounded.vy_mps)-.02f)<1e-6f);
+    assert(bounded.omega_rad_per_s==.03f);
+    const auto open = track({0,0,1,1},.4f);
+    assert(open.vx_mps==.4f && !open.vy_mps && !open.omega_rad_per_s);
+    const auto rest = track({1,1,1,1},0);
+    assert(!rest.vx_mps && !rest.vy_mps && !rest.omega_rad_per_s);
+
     Rig batch;
     batch.in.safety.estop_ok=false;
     batch.tick(State::Fault);

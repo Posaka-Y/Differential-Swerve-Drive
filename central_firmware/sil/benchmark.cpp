@@ -105,12 +105,20 @@ Reference sample(Route route, double t)
             {float(acc.real()), float(acc.imag()), float(alpha)}};
 }
 
+// Preserve the original FF integration controls, which assume no projection.
+CoordinatorConfig unprojected_geometry()
+{
+    auto config = default_coordinator_config();
+    config.cosine_compensation = false;
+    return config;
+}
+
 // One 200 Hz frame per module: angle, angular rate, angular acceleration,
 // wheel rpm. A null bridge selects direct FF, which also supplies wheel slope.
 void allocate(Route route, double t, bool first, const Wheels &wheels, void *bridge,
               CoordinatorState &state, float frame[12], float wheel_accel[3])
 {
-    static const auto config = default_coordinator_config();
+    static const auto config = unprojected_geometry();
     const auto ref = sample(route, t);
     ModuleFeedback feedback[3];
     float raw[6];
@@ -195,8 +203,10 @@ class Link {
         send(TELEOP_INPUT,&pad,sizeof(pad),now);
     }
 public:
-    explicit Link(Controller controller)
-        : core(1,controller == Feedback ? CentralFbConfig{12,12,.5f,1} : CentralFbConfig{}) {}
+    Link(Controller controller, bool pd)
+        : core(1,controller != Feedback ? CentralFbConfig{} :
+                 pd ? CentralFbConfig{12,12,.5f,1} : CentralFbConfig{12,12,.5f,1,0,0},
+               pd ? default_coordinator_config() : unprojected_geometry()) {}
 
     void prepare(int lag_ms, const Wheels &wheels)
     {
@@ -326,11 +336,13 @@ struct Freeze {
     }
 };
 
-Budget run(Scenario scenario, Controller controller, Injection injection = {}, Freeze *fault = nullptr)
+Budget run(Scenario scenario, Controller controller, Injection injection = {}, Freeze *fault = nullptr, bool pd = false)
 {
     const bool direct = controller != Baseline, v3 = controller >= Open;
     CoordinatorState state{};
-    Link link(controller);
+    Link link(controller,pd);
+    Pose previous{};
+    FusionOutput measured{};
     RtOutput rt{};
     Pose estimate{}, corrected{}, nominal{};
     Plant plant(scenario.route == Eight ? 90 : 0, controller == Feedback ? WheelFF::Analytic :
@@ -366,7 +378,16 @@ Budget run(Scenario scenario, Controller controller, Injection injection = {}, F
                 offset.y = shift.imag();
             }
             if (v3) {
-                rt = link.step(scenario,k,lag,estimate,plant.wheels,fault ? &fault->output : nullptr);
+                // Stage 1 normally passes only pose. Estimate body velocity over
+                // the preceding control period for the additional PD scenarios.
+                if (pd) {
+                    const XY v = std::polar(200.,-estimate.yaw) *
+                                 XY(estimate.x-previous.x,estimate.y-previous.y);
+                    measured.twist = {float(v.real()),float(v.imag()),float(200*(estimate.yaw-previous.yaw))};
+                    previous = estimate;
+                }
+                rt = link.step(scenario,k,lag,estimate,plant.wheels,
+                               fault ? &fault->output : pd ? &measured : nullptr);
                 if (!rt.state.applied_chunk_seq && !injection.latency_ms && !injection.jitter_ms)
                     throw std::runtime_error("missing scheduled chunk");
                 for (int i = 0; i < 3; ++i) {
@@ -497,6 +518,11 @@ int main(int argc, char **argv) try
         }
     }
     if (arg == 1) {
+        for (auto scenario : scenarios) if (scenario.route == Eight) {
+            const auto pd = run(scenario,Feedback,{},nullptr,true);
+            pd.print(std::cout,scenario.name,"central_v3_pd_cos",false);
+            if (test) check(pd.total.rms() <= 5 && pd.heading.rms() < 1.5, "PD tracking");
+        }
         const Scenario fault{"figure8_2mps_j4_fault200ms",Eight,0};
         Freeze shadow(false), bridge(true);
         const auto raw = run(fault,Feedback,{},&shadow);

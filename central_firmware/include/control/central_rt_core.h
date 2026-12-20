@@ -5,7 +5,10 @@
 #include "protocol/can1_compact_v2b.h"
 
 namespace dsd { namespace central {
-struct CentralFbConfig { float kp_xy, kp_yaw, max_corr_v_mps, max_corr_omega_rad_s; };
+struct CentralFbConfig {
+    float kp_xy, kp_yaw, max_corr_v_mps, max_corr_omega_rad_s;
+    float kd_xy = .15f, kd_yaw = .08f;
+};
 struct TrajectoryRef {
     Pose2d pose;
     Twist2d twist;

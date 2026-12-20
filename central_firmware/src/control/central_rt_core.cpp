@@ -18,14 +18,20 @@ bool valid(const Segment &s)
     return s.duration_us != 0;
 }
 
-Twist2d correction(const CentralFbConfig &fb, Pose2d target, Pose2d measured)
+Twist2d correction(const CentralFbConfig &fb, const TrajectoryRef &r, const RtInputs &in)
 {
+    const auto &target = r.pose;
+    const auto &measured = in.pose;
     const float c = cosf(measured.yaw), s = sinf(measured.yaw);
     const float x = target.x-measured.x, y = target.y-measured.y;
-    const float k = fb.kp_xy * scale(fb.kp_xy*hypotf(x,y), fb.max_corr_v_mps);
+    const float kd = fb.kp_xy ? fb.kd_xy : 0.f;
+    const float vx = fb.kp_xy*(c*x+s*y) + kd*(r.twist.vx_mps-in.twist.vx_mps);
+    const float vy = fb.kp_xy*(c*y-s*x) + kd*(r.twist.vy_mps-in.twist.vy_mps);
+    const float k = scale(hypotf(vx,vy), fb.max_corr_v_mps);
     const float angle = target.yaw-measured.yaw;
-    return {k*(c*x+s*y), k*(c*y-s*x),
-            limit(fb.kp_yaw*atan2f(sinf(angle),cosf(angle)), fb.max_corr_omega_rad_s)};
+    const float omega = fb.kp_yaw ? fb.kp_yaw*atan2f(sinf(angle),cosf(angle))
+        + fb.kd_yaw*(r.twist.omega_rad_per_s-in.twist.omega_rad_per_s) : 0.f;
+    return {k*vx, k*vy, limit(omega, fb.max_corr_omega_rad_s)};
 }
 
 Twist2d add(Twist2d a, Twist2d b)
@@ -302,7 +308,7 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     bool preview = false;
     if (s.trajectory_enabled) {
         const auto &r = out_.reference;
-        auto corr = correction(fb_, r.pose, in.pose);
+        auto corr = correction(fb_, r, in);
         // Taper corrections into a planned stop only once inside the terminal
         // deadband so residual noise never chatters steering, while errors > 10 mm
         // still pull cleanly to the goal.

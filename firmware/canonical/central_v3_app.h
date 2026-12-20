@@ -94,6 +94,9 @@ private:
     struct Node {
         drive_v2_state_t state{};
         uint64_t at=0, expected_boot=0, pending_since=0;
+        uint64_t current_at=0;
+        int16_t current_ma[2]{};
+        bool current_seen=false;
         bool ready=false;
     } nodes[3];
     FusionInput sample{};

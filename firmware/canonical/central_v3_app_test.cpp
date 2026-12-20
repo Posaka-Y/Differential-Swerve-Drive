@@ -18,6 +18,7 @@ bool upper_received, coil, estop, fatal, synced, moving, reject, can1_fail, uppe
 uint64_t epoch;
 unsigned polarity_acks,power_reports;
 uint8_t reason;
+DriveState report{};
 bool negative_wheel;
 uint16_t last_flags;
 Frame rx{};
@@ -66,6 +67,7 @@ bool write_usb(const uint8_t *p, size_t n)
         } else if (q.header.type==DRIVE_STATE) {
             DriveState d{};
             assert(q.read(d));
+            report=d;
             reason=d.reason[0];
         }
         return true;
@@ -309,9 +311,11 @@ int main()
     assert(step()==OperationState::Ready && coil && commits==before);
     assert(step()==OperationState::Ready && coil && commits==before);
     assert(step()==OperationState::Fault && !coil && commits==before);
+    assert(led.active==10 && (led.flags&3)==2);
     reject=false;
     mask=0;
     mode(CLEAR_FAULT); step();
+    assert(!(led.flags&3) && led.active!=10);
     arm(4);
     fatal=true;
     assert(step()==OperationState::Ready && coil);
@@ -329,6 +333,17 @@ int main()
     for (int i=0;i<4;i++) step();
     assert(reason==11);
     drives[0].errors=0;
+    while (report.time_us!=now) step();
+    for (int i=0;i<6;i++) assert(!report.currents[i]);
+    const uint8_t telemetry[3][16]={{0,64,0,192,1,2,3,4},{0,32,0,240},{255,127,0,128}};
+    for (int i=0;i<3;i++) central.can3_rx(now,0x2d1+i,telemetry[i],16);
+    for (int i=0;i<16;i++) step();
+    const int expected[]={20000,-20000,10000,-5000,32767,-32767};
+    for (int i=0;i<6;i++) assert(report.currents[i]==expected[i]);
+    central.can3_rx(now,0x2d1,telemetry[1],8);
+    for (int i=0;i<4;i++) step();
+    assert(report.time_us==now);
+    for (int i=0;i<6;i++) assert(!report.currents[i]);
     Hello dev{};
     dev.build_id=DevHost;
     host_send(HELLO,dev); step();
