@@ -63,7 +63,7 @@ def robot(context):
         node("world_model"),
     ]
     if mode == "field":
-        actions.append(node("planner", **planner))
+        actions.append(node("planner", planner_mode=arg("planner_mode"), **planner))
     elif mode == "trial":
         config = Path(arg("trial_config") or Path(__file__).resolve().parents[1]
                       / "config/trials/hold.yaml").expanduser().resolve(strict=True)
@@ -150,6 +150,7 @@ def generate_launch_description():
             DeclareLaunchArgument("team_color", default_value="red", choices=["red", "blue"]),
             DeclareLaunchArgument("monitor_host", default_value="127.0.0.1"),
             DeclareLaunchArgument("monitor_port", default_value="8780"),
+            DeclareLaunchArgument("planner_mode", default_value="feedforward", choices=["feedforward", "mpc"]),
             DeclareLaunchArgument("bag_profile", default_value="off", choices=sorted(BAG_PROFILES)),
             DeclareLaunchArgument(
                 "route",
