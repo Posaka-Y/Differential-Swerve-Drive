@@ -1,5 +1,7 @@
 # ソフトウェア設計ガイド
 
+ブランチ作成・並列作業・統合・push は[Git運用ルール](GIT_WORKFLOW.md)に従う。
+
 端末を移して開発を続ける場合は[mini PC引継ぎ](MINIPC_FIRMWARE_HANDOFF.md)。検証済みHEX/BINは`firmware/releases/CURRENT.json`、個体Flash/生ログはGit外に保持する。
 
 Teensyの最初のUSB/CAN統合は[出力禁止モニター](../communication/TEENSY_USB_MONITOR_V1.md)。実機benchは駆動CAN3・ODOM CAN2、モーター電源LOW固定。USB入力診断と本番の走行許可を区別する。

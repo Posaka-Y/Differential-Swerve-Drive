@@ -16,12 +16,15 @@
 | mini PCへ引継ぎ・端末切替 | [mini PC引継ぎ](docs/software/MINIPC_FIRMWARE_HANDOFF.md) の該当節 |
 | 基板・配線・部品・KiCad | [基板案内](hardware/README.md)、[電気設計](docs/electrical/)、[電気・基板の確定事項](docs/decisions/ELECTRICAL_AND_PCB.md)、[調達BOM](docs/decisions/PROCUREMENT_AND_BOM.md)。KiCadのERC/DRC・部品選定は [.claudeの手順](.claude/skills/kicad-check/SKILL.md) |
 | シム・モデル同定・夜間比較 | [シミュレーション](simulation/README.md)、[比較資料](output/sim-review/README.md)。夜間試験なら [夜間手順](docs/testing/NIGHT_SIM_WORKFLOW.md) |
+| Git・ブランチ・並列作業・push | [Git運用ルール](docs/software/GIT_WORKFLOW.md) |
 | ソフトウェア全般・該当文書が不明 | [ソフトウェア設計](docs/software/README.md)、[文書索引](docs/PROJECT_DOCUMENT_INDEX.md) |
 
 [確定事項](docs/ARCHITECTURE_DECISIONS.md)（現行コア。電気・調達・旧試作は `docs/decisions/` へ分離済み）は作業の論点を検索して確認する。確定済みの判断は再議論せず、決定が追加・変更されたら同表に日付付きで記録する。[進捗ログ](PROGRESS.md) と [ファーム履歴](firmware/PROGRESS.md) は直近分のみ本体に置き、過去月分は `docs/archive/progress/`・`firmware/docs/archive/` へ分離済みのため、必要に応じて `rg` で検索する。
 
 ## 作業ルール
 
+- 正本は `claude/sync-20261216` に一本化する。ビルド時の正本ソースの文字列置換パッチは禁止。
+- 並列作業は独立worktreeとファイルの排他所有を徹底し、子の直接pushは禁止。統合担当だけが干渉・混入を確認して正本をpushし、マージ後に不要なworktreeと一時ブランチを削除する。
 - 実機の走行ログは[帰着まで1サイクル](docs/testing/ODOMETRY_CLOSED_TRIALS.md)が既定。経路全体を事前確認し、現地Options 1回で始点・中間静止・帰着を同一試験IDに連続収録する。途中の区間ごとに開始判断を求めない。中止・異常時は自動再開しない。
 - 操作は簡単にし、古い指令や通信復旧で自動再始動させない。操作負担・機能制限・部品や配線の変更はユーザーへ相談する。
 - Sim-to-Realでは制御core・状態機械・codecを共通化する。仕様策定・実装・ビルド・書込み・実機検証を区別する。試験・レビューの区切りごとに、共通ソース・設定・比較結果・mini PC引継ぎを作業ブランチへpushする。実機評価結果と書込み版は別途記録する。
