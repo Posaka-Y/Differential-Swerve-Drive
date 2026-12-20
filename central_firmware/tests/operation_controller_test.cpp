@@ -448,6 +448,12 @@ void test_input_timeout_boundary()
     o = r.send(pad_with(false, false, true, false), 1);
     EXPECT(!o.input_fresh && o.state == OperationState::Stopping);
 
+    r.in.stop_confirmed=true;
+    EXPECT(r.idle().state==OperationState::Off);
+    EXPECT(!r.send(pad_with(true,false,false,true)).start_accepted);
+    EXPECT(r.send(neutral_pad()).input_fresh);
+    EXPECT(r.send(pad_with(true,false,false,true)).start_accepted);
+
     // Without new samples: 149 ms idle is fine, 150 ms expires.
     Rig q;
     q.bind(1);

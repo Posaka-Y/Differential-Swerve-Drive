@@ -304,6 +304,15 @@ void test_jerk_limited_steer_trajectory()
 
 int main()
 {
+    CoordinatorState state{};
+    CoordinatorOutput out{};
+    ModuleFeedback wheels[3]={{0,0,true},{0,0,true},{0,0,true}};
+    expect_true(coordinate_twist(test_config(),{.002f,0,0},{1,4,0},wheels,&state,&out),"DLS solve");
+    const auto &m=out.modules[0];
+    expect_true(out.common_scale>.99f && m.wheel_rpm>.58f &&
+                m.wheel_accel_rpm_per_s>290 && fabsf(m.steer_rate_deg_per_s)<=540,"DLS budget");
+    printf("DLS scale %.6f rpm %.6f accel %.6f rate %.6f\n",out.common_scale,
+           m.wheel_rpm,m.wheel_accel_rpm_per_s,m.steer_rate_deg_per_s);
     test_missing_geometry_fails_safe();
     test_straight_and_zero_hold();
     test_pure_rotation();

@@ -1,6 +1,7 @@
 #include "central_v3_app.h"
 #include "drive_v3_app.h"
 #include <cassert>
+#include <cmath>
 #include <vector>
 extern "C" {
 #include "led_status.h"
@@ -15,6 +16,9 @@ uint16_t seq;
 uint32_t inputs, requests, commits, mask, states;
 bool upper_received, coil, estop, fatal, synced, moving, reject, can1_fail, upper_moving, clock_lost;
 uint64_t epoch;
+unsigned polarity_acks,power_reports;
+uint8_t reason;
+bool negative_wheel;
 uint16_t last_flags;
 Frame rx{};
 can1_payload_t latest{};
@@ -50,6 +54,20 @@ bool write_usb(const uint8_t *p, size_t n)
             assert(q.read(s) && s.z_mm==50 && s.gripper==CAN1_GRIP_OPEN);
             upper_received=true;
         } else if (q.header.type==STATE_FAST) ++states;
+        else if (q.header.type==POLARITY_ACK) {
+            Polarity ack{};
+            assert(q.read(ack) && ack.mask==1 && ack.epoch==epoch && ack.boot==9);
+            ++polarity_acks;
+        } else if (q.header.type==POWER_DIAG) {
+            PowerDiag diag{};
+            assert(q.read(diag) && diag.time_us==now && std::isnan(diag.volts[1]));
+            assert(diag.volts[0]==24 && diag.amps[0]==2);
+            ++power_reports;
+        } else if (q.header.type==DRIVE_STATE) {
+            DriveState d{};
+            assert(q.read(d));
+            reason=d.reason[0];
+        }
         return true;
     }
     return false;
@@ -86,6 +104,7 @@ bool can3(uint16_t id, const void *p, uint8_t len)
         const bool wheel=t.wheel_rpm_milli!=0 || t.wheel_accel_rpm_milli_s!=0;
         assert(!(wheel && upper_moving));  // never a drive frame while the upper goal moves
         moving|=wheel;
+        if (id==V2_TRAJECTORY+1 && t.wheel_rpm_milli<0) negative_wheel=true;
     } else if (id==V2_COMMIT) {
         assert(mask==7 && len==24);
         ++commits;
@@ -140,7 +159,7 @@ OperationState step()
         led_status_at=uint32_t(now/1000);
     }
     last_flags=out.state.degraded_flags;
-    if (fatal) assert(out.state.degraded_flags&ESTIMATOR_FATAL);
+
     return out.op.state;
 }
 void arm(unsigned expected)
@@ -157,8 +176,52 @@ void arm(unsigned expected)
 }
 int main()
 {
+    static_assert(sizeof(Polarity)==25 && sizeof(OdomRecovery)==12);
+    OdomDropWindow window{};
+    window.observe(100,8,106);
+    assert(window.healthy(100,8));
+    window.observe(200,8,107);
+    assert(!window.healthy(1000199,8) && window.healthy(1000200,8));
+    window.observe(1000300,8,UINT16_MAX);
+    assert(!window.healthy(3000300,8));
+    window.observe(3000400,9,0);
+    assert(!window.healthy(3000400,8) && window.healthy(3000400,9));
+    DriveInstallation radial{60,-60,-1};
+    ModuleTarget target{};
+    target.steer_unwrapped_deg=20;
+    target.wheel_rpm=12;
+    auto local=radial.to_local(target);
+    auto body=radial.to_body({local.steer_unwrapped_deg,local.wheel_rpm,true});
+    assert(local.steer_unwrapped_deg==-40 && local.wheel_rpm==-12);
+    assert(body.steer_unwrapped_deg==20 && body.wheel_rpm==12);
+    BatteryVoltageThreshold warning{};
+    warning.update(0,20999,21000);
+    warning.update(1999,20999,21000);
+    assert(!warning.active);
+    warning.update(2000,20999,21000);
+    assert(warning.active);
+    warning.update(2100,21299,21000);
+    assert(warning.active);
+    warning.update(2200,21300,21000);
+    assert(!warning.active);
+    StationaryBias bias{};
+    assert(bias.update(1000,-1000,0,true));
+    assert(!bias.update(INT16_MIN,2,3,true) && !bias.update(1,INT16_MIN,3,true));
+    assert(!bias.update(1,2,INT16_MIN,true));
+    assert(fabsf(bias.rest[0]-.1f)<1e-6f && fabsf(bias.rest[1]+.1f)<1e-6f);
+    battery::Raw raw{};
+    raw.read_ok=raw.config_stable=true;
+    raw.manufacturer=0x5449;
+    raw.device=0x2280;
+    raw.adc=0xf000;
+    raw.bus=122880u<<4;
+    raw.shunt=1280u<<4;
+    auto m=battery::decode(raw);
+    assert(m.valid && m.voltage_v==24 && m.current_a==2);
     CentralApp central(9,{read_usb,write_usb,can1,can3,[]{return !estop;},[](bool v){coil=v;},
-                          []{return !clock_lost;}});
+                          []{return !clock_lost;},[](uint32_t,PowerDiag &d){
+                              d.volts[0]=24; d.amps[0]=2;
+                          }});
     app=&central;
     for (int i=0;i<3;i++) drive_init(&drives[i],{nullptr,reply,[](void *,int16_t,int16_t){return true;}},i+1,i+10);
     Hello h{};
@@ -243,11 +306,42 @@ int main()
     assert(!(led.flags&1) && !(led.flags&0x800));
     unsigned before=commits;
     reject=true;
+    assert(step()==OperationState::Ready && coil && commits==before);
+    assert(step()==OperationState::Ready && coil && commits==before);
     assert(step()==OperationState::Fault && !coil && commits==before);
     reject=false;
     mask=0;
     mode(CLEAR_FAULT); step();
     arm(4);
     fatal=true;
+    assert(step()==OperationState::Ready && coil);
+    assert(step()==OperationState::Ready && coil);
     assert(step()==OperationState::Fault && !coil);
+    fatal=false;
+    mode(CLEAR_FAULT);
+    assert(step()==OperationState::Fault);
+    for (int n=0;n<22;n++) assert(step()==OperationState::Fault && !coil);
+    assert(last_flags&ESTIMATOR_FATAL);
+    mode(CLEAR_FAULT);
+    assert(step()==OperationState::Off && !coil && !(last_flags&ESTIMATOR_FATAL));
+    assert(power_reports>1);
+    drives[0].errors=1|(1u<<11);
+    for (int i=0;i<4;i++) step();
+    assert(reason==11);
+    drives[0].errors=0;
+    Hello dev{};
+    dev.build_id=DevHost;
+    host_send(HELLO,dev); step();
+    released(); step();
+    host_send(TELEOP_INPUT,TeleopInput{++inputs,0,Connected|Neutral|Options,0,0,0});
+    step();
+    for (int i=0;i<8;i++) { neutral(); step(); }
+    assert(coil);
+    Polarity q{9,epoch,now,1};
+    host_send(POLARITY_SET,q); step();
+    host_send(POLARITY_SET,q); step();
+    assert(polarity_acks==1);
+    negative_wheel=false;
+    host_send(TELEOP_INPUT,TeleopInput{++inputs,0,Connected|R1,.1f,0,0});
+    assert(step()==OperationState::Running && negative_wheel);
 }

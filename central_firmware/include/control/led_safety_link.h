@@ -30,7 +30,7 @@ public:
             if(waiting && now-wait_at<wait_ms)return false;
             if(nonce==UINT32_MAX)return false;
             uint32_t n=nonce+1;if(!(n&0xffff)) {if(n==UINT32_MAX)return false;++n;}
-            f.id=0x626;put32(f.data,n);f.data[4]=1;return true;
+            f=Frame{};f.id=0x626;put32(f.data,n);f.data[4]=1;return true;
         }
         if(stage==2) {f.id=0x636;put32(f.data,nonce);put32(f.data+4,challenge);return true;}
         if(stage==3 && (!sequence || stateFlags()!=sent_flags || now-last_tx>=50)) {
@@ -58,7 +58,8 @@ public:
         else if(f.id==0x606) {sequence=get16(f.data+2);last_tx=now;sent_flags=get16(f.data+4);}
         else if(f.id==0x646) {theme_seq=get16(f.data+2);theme_tx=now;sent_theme=f.data[4]!=0;}
     }
-    void receive(uint32_t now,uint16_t id,const uint8_t *p) {
+    void receive(uint32_t now,uint16_t id,const uint8_t *p,uint8_t dlc=8) {
+        if(!p || dlc!=8)return;
         if(id==0x696 && stage==1 && now-open_at<200 && get32(p)==nonce) {
             challenge=get32(p+4);stage=2;
         } else if(id==0x686 && stage==3 && p[0]==1 && get16(p+2)==uint16_t(nonce) &&

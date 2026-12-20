@@ -260,12 +260,13 @@ int main(int argc,char **argv) {
             drive_init(&drives[i],{nullptr,reply,[](void*,int16_t,int16_t){return true;}},i+1,boots[i]);
         }
         if (fault==6) {
-            // Field observation after central reboot. Good samples and
-            // even a later zero report cannot clear this sender's loss.
+            // Historical baseline is admissible. A new loss needs a quiet second.
             odom_drops=106;
+            assert(select(MotorCheck) && !coil);
+            odom_drops++;
             assert(!select(MotorCheck) && !coil);
-            odom_drops=0;
-            assert(!select(MotorCheck) && !coil);
+            hold(201,false);
+            assert(select(MotorCheck) && !coil);
             continue;
         }
         motor_check();
@@ -291,6 +292,9 @@ int main(int argc,char **argv) {
             if (fault==4) {
                 const uint8_t detail[]={0xc7,1,7,0x71,5,0,0,0};
                 test.can1_rx(now,CAN1_ODOM_TX_FAULT,detail,8);
+                step();
+                assert(coil); // periodic replay of historical first fault
+                odom_drops=1;
             }
             if (fault==5) {
                 send_counters=false;

@@ -25,13 +25,16 @@ struct FusionOutput {
     uint16_t degraded_flags;
 };
 
-// One sample per fresh wheel interval (50..200 Hz). Reset by constructing a
-// new instance after explicit recovery. No automatic restart after fatal.
+// One sample per fresh wheel interval (50..200 Hz). Hold the last estimate on transient loss. No automatic restart after fatal.
 class CentralFusion {
 public:
     explicit CentralFusion(FusionConfig config = {}) : config_(config) {}
     const FusionOutput &step(const FusionInput &in);
+    void gap() { out_.degraded_flags |= ESTIMATOR_FATAL; healthy_ = 0; }
+    bool heal();
 private:
+    unsigned bad_ = 0, healthy_ = 0;
+    uint64_t observed_ = 0;
     struct Sample {
         uint64_t time;
         float vx, vy, omega, ax, ay, pair;

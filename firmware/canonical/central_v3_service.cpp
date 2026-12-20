@@ -80,7 +80,7 @@ bool CentralApp::odom_identity_ok(uint64_t us) const
 bool CentralApp::odom_link_ok(uint64_t us) const
 {
     return odom_identity_ok(us) && peers.odom_link_at && us-peers.odom_link_at<1000000 &&
-           odom_loss_boot!=peers.diag.boots[3];
+           losses.healthy(us,peers.diag.boots[3]);
 }
 
 uint8_t CentralApp::peer_mask(uint64_t us)
@@ -152,13 +152,13 @@ void CentralApp::service_host(uint64_t us,const Packet &p)
         if (!(in.degraded_flags&ESTIMATOR_FATAL)) {
             fusion=CentralFusion{};
             in.degraded_flags=0;
-        }
+        } else fusion.gap(); // recovery evidence must be consecutive after service
         sample={};
         in.pose={};
         in.twist={};
         last_wheels=imu_at=xy_at=yaw_at=0;
         yaw_seq=wheel_seq=flags=0;
-        rest[0]=rest[1]=0;
+        bias={};
         for (auto &n:nodes) n={};
         peers={};
         service.key=r.key;

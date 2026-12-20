@@ -40,10 +40,23 @@ int main()
     }
     s.time_us += 20000;
     s.imu_valid = false;
-    assert(active.step(s).degraded_flags & ESTIMATOR_FATAL);
+    assert(!active.step(s).degraded_flags);
     s.time_us += 20000;
     s.imu_valid = true;
-    assert(active.step(s).degraded_flags & ESTIMATOR_FATAL);
+    assert(!active.step(s).degraded_flags);
+    s.imu_valid=false;
+    for (int n=1;n<=3;n++) {
+        s.time_us+=10000;
+        assert(bool(active.step(s).degraded_flags & ESTIMATOR_FATAL)==(n==3));
+    }
+    s.imu_valid=true;
+    for (int n=1;n<=5;n++) {
+        s.time_us+=10000;
+        assert(active.step(s).degraded_flags & ESTIMATOR_FATAL);
+        assert(active.heal()==(n==5));
+    }
+    s.time_us+=10000;
+    assert(!active.step(s).degraded_flags);
 
     // A still-frozen J4 must not be cleared as lateral speed crosses zero.
     CentralFusion reversal(cfg);
