@@ -5,15 +5,16 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import rclpy
+from dsd_ros2 import octets
+from dsd_ros2.bag_profiles import CONTROL_TOPICS
+from dsd_ros2.central_bridge_node import CLOCK_DEGRADED, CentralBridge
+from dsd_ros2.trial_runner_node import TrialRunner
 from geometry_msgs.msg import TwistStamped
 from launch import LaunchContext
 from rclpy.parameter import Parameter
 from rclpy.time import Time
 from std_msgs.msg import UInt64MultiArray
 
-from dsd_ros2 import octets
-from dsd_ros2.central_bridge_node import CentralBridge, CLOCK_DEGRADED
-from dsd_ros2.trial_runner_node import TrialRunner
 from tools.dsd.telemetry import Telemetry
 from tools.link import dsd_link as link
 
@@ -29,9 +30,9 @@ class Boundary(unittest.TestCase):
         fmt = link.LAYOUT[link.TELEOP_INPUT]
         msg = octets(fmt.pack(1, 70, 0, 0, 0, 0))
         with patch("dsd_ros2.central_bridge_node.time.time_ns", return_value=100_000_000):
-            CentralBridge.teleop(self.b, msg, dict(source_timestamp=40_000_000))
+            CentralBridge.teleop(self.b, msg, {"source_timestamp": 40_000_000})
             self.assertEqual(fmt.unpack(self.b.send.call_args.args[1])[1], 130)
-            CentralBridge.teleop(self.b, msg, dict(source_timestamp=20_000_000))
+            CentralBridge.teleop(self.b, msg, {"source_timestamp": 20_000_000})
             self.b.send_mode.assert_called_once_with(link.STOP)
         self.assertFalse(self.b.claim("twist"))
         self.b.send.assert_called_once()
@@ -89,7 +90,7 @@ class Runner(unittest.TestCase):
             try:
                 runner.mode, runner.status, runner.chunks = Mock(), Mock(), Mock()
                 runner.drive_fault = runner.central_fault = False
-                def step(us, state, x=0.):
+                def step(us, state, x=0., runner=runner):
                     runner.pose = complex(x), 0.
                     runner.drive_us = us
                     ns = runner.pose_ns = runner.diag_ns = runner.get_clock().now().nanoseconds
@@ -101,7 +102,11 @@ class Runner(unittest.TestCase):
                 self.assertEqual(runner.deviations, 1)
                 self.assertFalse(runner.done)
                 step(100000, 3, .6)
-                self.assertTrue(json.loads(runner.status.publish.call_args.args[0].data)["safety_fault"])
+                status = json.loads(runner.status.publish.call_args.args[0].data)
+                self.assertTrue(status["safety_fault"])
+                self.assertEqual(status["trial_config"], str(path))
+                self.assertEqual(status["tolerance_m"], runner.plan.tolerance)
+                self.assertIn("/trial/status", CONTROL_TOPICS)
                 step(120000, 0)
                 step(140000, 2)
                 self.assertEqual([list(c.args[0].data) for c in runner.mode.publish.call_args_list],

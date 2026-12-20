@@ -53,11 +53,20 @@ def compare(a, b):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
-    for name in ("digest", "window", "compare", "export-sysid", "index"):
+    for name in ("eval", "digest", "window", "compare", "export-sysid", "index"):
         p = sub.add_parser(name)
         p.add_argument("path", type=Path)
-        if name in ("digest", "export-sysid"):
+        if name in ("eval", "digest", "export-sysid"):
             p.add_argument("--out", type=Path)
+        if name == "eval":
+            p.add_argument("--spec", type=Path)
+            p.add_argument("--baseline", type=Path)
+            p.add_argument("--strict-exit", action="store_true")
+            group = p.add_mutually_exclusive_group()
+            group.add_argument(
+                "--with-sysid", dest="sysid", action="store_true", default=None
+            )
+            group.add_argument("--no-sysid", dest="sysid", action="store_false")
         if name == "compare":
             p.add_argument("other", type=Path)
         if name == "export-sysid":
@@ -71,6 +80,13 @@ def main(argv=None):
     a = parser.parse_args(argv)
     path = a.path
     try:
+        if a.action == "eval":
+            from .evaluate import evaluate
+
+            out = a.out or (path if path.is_dir() else path.parent / path.stem) / "eval"
+            report = evaluate(path, out, a.spec, a.baseline, a.sysid)
+            print(report["verdict"], out / "eval_report.md")
+            return int(a.strict_exit and report["verdict"] == "FAIL")
         if a.action == "digest":
             out = a.out or (path if path.is_dir() else path.parent / path.stem)
             write(path, out)

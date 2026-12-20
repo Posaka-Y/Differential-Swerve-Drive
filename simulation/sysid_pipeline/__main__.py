@@ -20,6 +20,19 @@ def read(path):
         ]
 
 
+def fit_dataset(root, kt=1, omega0=1, units_per_amp=819.2):
+    m = json.loads((root / "manifest.json").read_text())
+    if m["schema"] != "dsd-sysid-dataset/1":
+        raise ValueError("invalid dataset schema")
+    rows = read(root / "odom_sysid.csv")
+    cut = 0.7 * rows[-1]["t"]
+    drive = drive_fit.fit(
+        read(root / "drive_sysid.csv"), cut, kt, omega0, m["max_age_s"]
+    )
+    odom = odom_fit.fit(rows, cut, m["max_age_s"])
+    return schema.build(m, drive, odom, kt, omega0, units_per_amp, cut)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
@@ -39,16 +52,7 @@ def main(argv=None):
                 math.isfinite(x) and x > 0 for x in (a.kt, a.omega0, a.units_per_amp)
             ):
                 raise ValueError("positive finite parameters required")
-            m = json.loads((root / "manifest.json").read_text())
-            if m["schema"] != "dsd-sysid-dataset/1":
-                raise ValueError("invalid dataset schema")
-            rows = read(root / "odom_sysid.csv")
-            cut = 0.7 * rows[-1]["t"]
-            drive = drive_fit.fit(
-                read(root / "drive_sysid.csv"), cut, a.kt, a.omega0, m["max_age_s"]
-            )
-            odom = odom_fit.fit(rows, cut, m["max_age_s"])
-            profile = schema.build(m, drive, odom, a.kt, a.omega0, a.units_per_amp, cut)
+            profile = fit_dataset(root, a.kt, a.omega0, a.units_per_amp)
             name = "candidate_sim_profile.json"
         else:
             profile = json.loads(

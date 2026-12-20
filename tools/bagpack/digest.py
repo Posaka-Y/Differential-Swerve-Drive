@@ -30,8 +30,65 @@ def vector(v):
     return v if isinstance(v, list) else [v]
 
 
-def summarize(path):
-    rows = read(path)
+DROP_KEYS = (
+    "can_drops",
+    "tx_drops",
+    "odom_tx_drops",
+    "can1_rx_loss_events",
+    "can3_rx_loss_events",
+)
+
+
+def central_fields(d):
+    for status in d.get("status", []):
+        if status["name"] == "Central":
+            fields = status["values"]
+            result = {
+                "central_error": status["level"] == 2,
+                "stale": status["level"] == 3,
+            }
+            for key in (
+                *DROP_KEYS,
+                "bus_off",
+                "boot_id",
+                "odom_boot",
+                "odom_link_age_ms",
+                "op_state",
+                "degraded_flags",
+                "sync_us",
+                "battery_v",
+            ):
+                if key in fields and fields[key] != "None":
+                    result[key] = (
+                        float(fields[key])
+                        if key in ("sync_us", "battery_v")
+                        else int(fields[key])
+                    )
+            if "boot_id" in result:
+                result["central_boot_id"] = result["boot_id"]
+            return result
+    return {}
+
+
+def summarize(path, *, rows=None, full=False):
+    if rows is None:
+        rows = read(path)
+    evidence = {}
+    uncertain = False
+    dwell = False
+    odom_boot = None
+    anomalies = []
+    has_power_counter = any(
+        k == "/state/power" and "can_drops" in r for _, k, r in rows
+    )
+    bus_off = None
+    sync_peak = (0, None)
+    last_age = None
+
+    def anomaly(t, label):
+        if len(anomalies) < 3 and all(abs(t - at) >= 0.5 for at, _ in anomalies):
+            anomalies.append([t, label])
+
     times = defaultdict(list)
     values = defaultdict(list)
     events = []
@@ -62,17 +119,46 @@ def summarize(path):
         nonlocal first
         if first is None:
             first = [round(t, 6), c[:64]]
+        anomaly(t, c)
         faults[c[:48]] += 1
         event(t, c)
 
-    def peak(w, key, v):
+    peak_times = {}
+
+    def peak(w, key, v, t):
+        if key not in peak_times or abs(v) > peak_times[key][0]:
+            peak_times[key] = (abs(v), t)
         w[key] = round(max(w[key] or 0, abs(v)), 6)
 
     for t, k, d in rows:
         times[k].append(t)
+        if k == "/diagnostics":
+            d = {**d, **central_fields(d)}
+            # Central republishes the last POWER_DIAG counter.
+            if has_power_counter:
+                d.pop("can_drops", None)
+        if "bus_off" in d:
+            bus_off = max(bus_off or 0, *vector(d["bus_off"]))
+        if "odom_link_age_ms" in d:
+            last_age = d["odom_link_age_ms"]
+        if "unit_state" in d and not any(vector(d.get("fault_code", 0))):
+            d = {**d, "unit_fault": [bool(v & 128) for v in vector(d["unit_state"])]}
+        if "sync_us" in d:
+            d = {**d, "sync_residual_us": d["sync_us"]}
+        for sample in vector(d.get("sync_residual_us", [])):
+            if abs(sample) > sync_peak[0]:
+                sync_peak = (abs(sample), t)
+        if d.get("stale") or not 0 <= d.get("odom_link_age_ms", 0) < 1000:
+            uncertain = True
+        if "odom_boot" in d:
+            if odom_boot is not None and d["odom_boot"] != odom_boot:
+                uncertain = True
+                prev.pop(f"{k[:24]}:odom_tx_drops:1", None)
+            odom_boot = d["odom_boot"]
         observed.update(d)
         if "central_boot_id" in d and d["central_boot_id"] != boot:
             if boot is not None:
+                uncertain = True
                 event(t, "reboot")
                 prev.clear()
                 active.clear()
@@ -88,9 +174,12 @@ def summarize(path):
             if key in d:
                 tags[key] = str(d[key])[:48]
         if k == "/trial/status":
-            outcome = str(d.get("outcome", d.get("status", d.get("data", outcome))))[
-                :48
-            ]
+            dwell = d.get("dwell", False)
+            outcome = str(
+                d.get(
+                    "phase", d.get("outcome", d.get("status", d.get("data", outcome)))
+                )
+            )[:48]
             event(t, outcome)
         if k == "/diagnostics":
             for s in d.get("status", []):
@@ -99,7 +188,16 @@ def summarize(path):
                 for key, v in s.get("values", {}).items():
                     if key.startswith(("fw", "config")) and len(tags) < 8:
                         tags[key[:32]] = str(v)[:48]
-        for key in ("fault_reason", "fault_code", "fault", "op_state"):
+        for key in (
+            "fault_reason",
+            "fault_code",
+            "fault",
+            "op_state",
+            "central_error",
+            "bus_off",
+            "degraded_flags",
+            "unit_fault",
+        ):
             if key not in d:
                 continue
             for i, v in enumerate(vector(d[key])):
@@ -111,9 +209,18 @@ def summarize(path):
                 ):
                     fault(t, f"{k}#{i + 1} {key}={v}")
                 active[label] = v
-        for key in ("fault_count", "can_drops", "usb_drops", "boot_count"):
+        for key in ("fault_count", *DROP_KEYS, "usb_drops", "boot_count"):
             for i, v in enumerate(vector(d.get(key, []))):
                 name = f"{k[:24]}:{key}:{i + 1}"
+                if key in DROP_KEYS:
+                    record = evidence.setdefault(name, {"start": v, "first_s": t})
+                    record.update(end=v, last_s=t)
+                    if v < prev.get(name, 0) or v >= (
+                        65535 if key == "odom_tx_drops" else 4294967295
+                    ):
+                        uncertain = True
+                    if v > prev.get(name, v):
+                        anomaly(t, name)
                 entry = baseline.setdefault(name, {"history": 0, "new": 0})
                 if name not in prev or v < prev[name]:
                     entry["history"] += v
@@ -155,12 +262,13 @@ def summarize(path):
                 w = wheels[str(i + 1)]
                 cmds = d.get("cmd_rad_s", [])
                 if i < len(cmds):
-                    peak(w, "tracking_peak", x - cmds[i])
-                if d.get("hold", False) or (i < len(cmds) and cmds[i] == 0):
-                    peak(w, "hold_peak", x)
+                    peak(w, "tracking_peak", x - cmds[i], t)
+                if d.get("hold", dwell) or (i < len(cmds) and cmds[i] == 0):
+                    peak(w, "hold_peak", x, t)
                     w["rerotations"] = w["rerotations"] or 0
                     if moving.get(i) is False and abs(x) > 0.1:
                         w["rerotations"] += 1
+                        anomaly(t, f"ID{i + 1} rerotation")
                         event(t, f"ID{i + 1} rerotation")
                     moving[i] = abs(x) > 0.1
                 else:
@@ -247,6 +355,19 @@ def summarize(path):
         "bus": {"tec": maximum("can_tec"), "rec": maximum("can_rec")},
         "windows": windows,
     }
+    if full:
+        result.update(
+            peak_times=peak_times,
+            bus_off=bus_off,
+            sync_peak_s=sync_peak[1],
+            odom_link_age_ms=last_age,
+            evidence=evidence,
+            uncertain=uncertain,
+            boot=boot,
+            odom_boot=odom_boot,
+            anomalies=anomalies,
+        )
+        return result
     for group in (topics, windows, events, baseline, tags, result["faults"]):
         if len(group) > 64:
             result["truncated"] = True
