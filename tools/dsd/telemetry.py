@@ -10,7 +10,7 @@ class Telemetry:
     def __init__(self, transport):
         self.transport = transport
         self.raw = deque(maxlen=10)
-        self.bus_off = None
+        self.bus_off = self.reasons = None
         self.upper = None
         self.led = None
         self.peers = None
@@ -21,11 +21,8 @@ class Telemetry:
         self.residual = None
 
     def synchronize(self, sync, tx, central_rx, central_tx, rx):
-        # Compare against the previous estimate before fitting this exchange.
-        if sync.samples:
-            predicted = sync.central_us((tx + rx) // 2)
-            self.residual = abs(predicted - (central_rx + central_tx) / 2)
         sync.update(tx, central_rx, central_tx, rx)
+        self.residual = sync.residuals[-1][1] if sync.residuals else None
 
     def observe(self, kind, us, *v):
         if kind == link.IMU_ODOM_RAW:
@@ -34,6 +31,7 @@ class Telemetry:
             self.upper = v[-1]
         elif kind == link.DRIVE_STATE:
             self.bus_off = v[-1]
+            self.reasons = v[15:18]
         elif kind == link.LED_DIAG:
             self.led = us, *v
         elif kind == link.PEER_DIAG:
@@ -92,6 +90,7 @@ class Telemetry:
         if self.upper is not None:
             fields["upper_guard_state"] = self.upper
         if self.bus_off is not None:
+            fields.update({f"drive{i}_reason": r for i, r in enumerate(self.reasons, 1)})
             fields["bus_off"] = self.bus_off
         if self.led is not None:
             at, tag, session, seq, age, display, flags, rejects, requested = self.led
@@ -105,11 +104,12 @@ class Telemetry:
                           led_display=display if fresh else -1, led_seq=seq if fresh else 0,
                           led_rejects=rejects if fresh else -1,
                           led_tag=f"{tag:08x}" if fresh and tag else "unknown")
-        if self.residual is not None:
+        if sync and sync.samples and sync.residuals:
             rtt, t, _ = sync.samples[-1]
             fields["sync_rtt_us"] = round(rtt, 3)
             fields["sync_age_ms"] = int((time.monotonic_ns()/1000 - t)/1000)
-            fields["sync_us"] = self.residual
+            fields["sync_raw_us"] = self.residual
+            fields["sync_us"] = sync.filtered_residual_us
         if self.raw:
             fields.update(raw_age_ms=(us-self.raw[-1][0])//1000,
                           quality=self.raw[-1][1],

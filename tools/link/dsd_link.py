@@ -2,6 +2,11 @@
 from binascii import crc_hqx
 from collections import deque, namedtuple
 from struct import Struct
+from statistics import median
+
+DEV_HOST = int.from_bytes(b"DEV1", "little")
+POLARITY_SET, POLARITY_ACK = 0x16, 0x8D
+ODOM_RECOVERY = 0x8C
 
 HELLO, TIME_SYNC = 1, 2
 MODE_REQ, TELEOP_INPUT, TRAJECTORY_CHUNK, UPPER_GOAL, LED_THEME = range(16, 21)
@@ -21,7 +26,8 @@ CONNECTED, R1, L1, OPTIONS, CIRCLE, NEUTRAL = 1, 2, 4, 8, 16, 32
 HEADER = Struct("<BBHHH")
 SYNC_REQ, SYNC_RESP = Struct("<Q"), Struct("<QQQ")
 CHUNK, SEGMENT = Struct("<IQQB"), Struct("<I11f")
-LAYOUT = {HELLO: Struct("<BIIQQ"), MODE_REQ: Struct("<BI"),
+LAYOUT = {POLARITY_SET: Struct("<QQQB"), POLARITY_ACK: Struct("<QQQB"),
+          ODOM_RECOVERY: Struct("<QI"), HELLO: Struct("<BIIQQ"), MODE_REQ: Struct("<BI"),
           TELEOP_INPUT: Struct("<IHH3f"), UPPER_GOAL: Struct("<3fBB"),
           STATE_FAST: Struct("<Q6f3BHI"), DRIVE_STATE: Struct("<Q6f6h13B"),
           IMU_ODOM_RAW: Struct("<Q12fH"), UPPER_STATE: Struct("<Q3f3B"),
@@ -100,7 +106,13 @@ class TimeSyncEstimator:
     """Fit midpoint offset vs host time using low-RTT samples in a 3 min window."""
     def __init__(self):
         self.samples = deque(maxlen=180)
+        self.residuals = deque(maxlen=7)
         self.drift = 0.0
+
+    @property
+    def filtered_residual_us(self):
+        if self.residuals:
+            return median(error for _, error in sorted(reversed(self.residuals), key=lambda pair: pair[0])[:3])
 
     def update(self, host_tx_ns, central_rx_us, central_tx_us, host_rx_ns):
         rtt = (host_rx_ns-host_tx_ns)/1000 - (central_tx_us-central_rx_us)
@@ -109,6 +121,9 @@ class TimeSyncEstimator:
         x = (host_tx_ns + host_rx_ns)/2000
         if self.samples and x <= self.samples[-1][1]:
             raise ValueError("stale exchange")
+        if self.samples:
+            predicted = self.central_us((host_tx_ns + host_rx_ns) // 2)
+            self.residuals.append((rtt, abs(predicted - (central_rx_us + central_tx_us) / 2)))
         self.samples.append((rtt, x, (central_tx_us+central_rx_us)/2 - x))
         minimum = min(self.samples)[0]
         points = [(t, d) for lag, t, d in self.samples if lag <= minimum + 4000]

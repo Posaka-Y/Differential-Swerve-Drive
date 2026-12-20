@@ -94,6 +94,8 @@ class IntegrationTest(unittest.TestCase):
             pose.header.stamp = odom.header.stamp
             pose.pose.pose.position.x, heading = map_pose
             pose.pose.pose.orientation = rotation(heading)
+            self.planner.health(cm.encode_localization_status(cm.LocalizationStatusData(
+                self.ns, "map", cm.MODE_FULL, True, True, True, 0., 10, False)))
             self.planner.localization(pose)
         self.planner.odom(odom)
         self.mission._odom(odom)
@@ -153,6 +155,16 @@ class IntegrationTest(unittest.TestCase):
         self.assertEqual(self.planner.seq, seq)
         self.planner.plan_goal(String(data="null"))
         self.assertIsNone(self.planner.plan)
+
+    def test_unlocalized_map_never_applied(self):
+        self.start(frame_id="map", waypoints=[{"x": 10, "y": 1, "yaw": 0}])
+        self.planner.chunks.publish.reset_mock()  # initial odom hold precedes mission goal
+        self.planner.health(cm.encode_localization_status(cm.LocalizationStatusData(
+            self.ns, "map", cm.MODE_PARTIAL_WALL, True, False, True, 0., 10, False)))
+        with unittest.mock.patch.object(self.planner, "health"):
+            self.step(map_pose=(10., 0.))
+        self.assertIsNone(self.planner.map_transform)
+        self.planner.chunks.publish.assert_not_called()
 
     def test_map_transform_rate_and_expiry(self):
         self.start(frame_id="map", waypoints=[{"x": 10, "y": 1, "yaw": math.pi / 2}])

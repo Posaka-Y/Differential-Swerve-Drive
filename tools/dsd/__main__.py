@@ -1,6 +1,7 @@
 import argparse
 import json
 import sys
+import time
 from http.client import HTTPException
 
 from .report import evaluate, render
@@ -14,14 +15,24 @@ def main(argv=None):
     parser.add_argument("--api-port", type=int, default=8780)
     parser.add_argument("--port", help="allow exclusive standalone fallback if monitor refuses connection")
     parser.add_argument("--expected-build", type=lambda s: int(s, 0))
+    parser.add_argument("--stage", choices=["unpowered", "bench", "ground", "all"], default="all")
+    parser.add_argument("--no-upper", action="store_true")
     args = parser.parse_args(argv)
     try:
         source, snapshot = acquire(args.api_port, args.port)
-        report = evaluate(snapshot, source, args.port, args.expected_build)
+        previous = window = None
+        if source == "monitor":
+            previous = snapshot
+            start = time.monotonic()
+            time.sleep(1.05)
+            _, snapshot = acquire(args.api_port, None)
+            window = round((time.monotonic() - start) * 1000)
+        report = evaluate(snapshot, source, args.port, args.expected_build, args.stage,
+                          args.no_upper, previous, window)
         failed = any(c["result"] == "FAIL" for c in report["checks"])
         if args.json:
             key = "nodes" if args.command == "status" else "checks"
-            print(json.dumps(dict(schema=report["schema"], source=source, **{key: report[key]}),
+            print(json.dumps({k: v for k, v in report.items() if k == key or k not in ("nodes", "checks")},
                              allow_nan=False, separators=(",", ":")))
         else:
             print(render(report, args.command))

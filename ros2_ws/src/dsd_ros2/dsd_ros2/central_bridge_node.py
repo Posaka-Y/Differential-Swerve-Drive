@@ -13,7 +13,7 @@ from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.time import Time
 from sensor_msgs.msg import Imu, JointState
-from std_msgs.msg import ByteMultiArray, Float32MultiArray, UInt8MultiArray, UInt64MultiArray
+from std_msgs.msg import Bool, ByteMultiArray, Float32MultiArray, UInt8MultiArray, UInt64MultiArray
 from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
 
 from tools.constants.robot_constants import CONSTANTS_HASH, SAFETY_LIMITS
@@ -38,6 +38,14 @@ class CentralBridge(Node):
         self.ob_mode = self.declare_parameter("ob_mode", "off").value
         if self.ob_mode not in ("off", "inspect", "manual", "rotation"):
             raise ValueError("invalid OB bridge mode")
+        self.source = self.declare_parameter("control_source", "auto_exclusive").value
+        if self.source not in ("auto_exclusive", "teleop", "twist", "trial", "mission"):
+            raise ValueError("invalid control_source")
+        self.owner = None
+        self.upper_ok_ns = None
+        self.require_upper = self.declare_parameter("require_upper_drive_ok", False).value
+        if self.require_upper:
+            self.create_subscription(Bool, "/upper/drive_ok", self.upper_ok, qos.QOS_CMD_STREAM)
         self.rotation_status = None
         self.ob_ready = False
         self.declare_parameter("led_christmas", False)
@@ -69,7 +77,7 @@ class CentralBridge(Node):
             self.create_subscription(UInt8MultiArray, "/cmd/mode_req", self.mode, qos.QOS_EVENT)
         # False when the upper body runs on its own USB-CAN link (upper_dm node).
         self.forward_upper = self.declare_parameter("forward_upper_goal", True).value and self.ob_mode=="off"
-        if self.forward_upper:
+        if self.forward_upper and self.source != "trial":
             self.create_subscription(Float32MultiArray, "/cmd/upper_goal", self.goal, qos.QOS_CMD_STREAM)
 
         transport = self.declare_parameter("transport", "pipe").value
@@ -153,21 +161,44 @@ class CentralBridge(Node):
             self.send_led(enabled)
             self.led_next_us = us + 200_000
 
+    def upper_ok(self, msg, info):
+        self.upper_ok_ns = info["source_timestamp"] if msg.data and fresh(info) else None
+
+    def claim(self, source):
+        # Autonomous modes retain the physical pad heartbeat and STOP, but
+        # prohibit RUN_TELEOP. Never switch manual streams on timeout.
+        if self.source == "auto_exclusive":
+            self.owner = self.owner or source
+            return self.owner == source
+        return source == self.source or (source == "teleop" and self.source in ("trial", "mission"))
+
     def mode(self, msg, info):
+        if list(msg.data) == [link.RUN_TELEOP] and self.source in ("trial", "mission"):
+            return
+        if list(msg.data) == [link.RUN_TRAJ] and self.source in ("twist", "teleop"):
+            return
         if len(msg.data) == 1 and (msg.data[0] == link.STOP or fresh(info)):
             self.send_mode(msg.data[0])
 
     def chunk(self, msg):
+        if self.source in ("twist", "teleop"):
+            return
         if link.CHUNK.size <= len(msg.data) <= 240:
             self.send(link.TRAJECTORY_CHUNK, b"".join(msg.data))
 
     def teleop(self, msg, info):
         if len(msg.data) == link.LAYOUT[link.TELEOP_INPUT].size:
             payload = b"".join(msg.data)
-            seq, age, *_ = link.LAYOUT[link.TELEOP_INPUT].unpack(payload)
-            if not fresh(info, age):
-                self.send_mode(link.STOP)
+            seq, age, flags, *axes = link.LAYOUT[link.TELEOP_INPUT].unpack(payload)
+            delay = time.time_ns() - info["source_timestamp"]
+            age = min(65535, age + delay // 1_000_000)
+            if delay < 0 or age >= TIMEOUT:
+                if self.source != "twist" and self.owner != "twist":
+                    self.send_mode(link.STOP)
                 return
+            if not self.claim("teleop"):
+                return
+            payload = link.LAYOUT[link.TELEOP_INPUT].pack(seq, age, flags, *axes)
             self.sample = max(self.sample, seq)
             self.send(link.TELEOP_INPUT, payload)
 
@@ -178,6 +209,11 @@ class CentralBridge(Node):
         v = msg.twist
         axes = v.linear.x, v.linear.y, v.angular.z
         if not all(math.isfinite(a) and abs(a) < 1e8 for a in axes):
+            return
+        if self.require_upper and (self.upper_ok_ns is None or
+                                   not 0 <= time.time_ns() - self.upper_ok_ns < TIMEOUT * 10**6):
+            return
+        if not self.claim("twist"):
             return
         self.sample += 1
         flags = link.CONNECTED | link.R1 | (0 if any(axes) else link.NEUTRAL)
@@ -272,6 +308,7 @@ class CentralBridge(Node):
                 # Central fell back from its crystal to HSI: the fitted rate no longer holds.
                 self.get_logger().error("Central clock degraded (crystal lost); resetting time sync")
                 self.sync = link.TimeSyncEstimator()
+                self.telemetry.residual = None
             self.clock_degraded = degraded
             m = Odometry(child_frame_id="base_link")
             m.header.stamp, m.header.frame_id = stamp, "odom"
