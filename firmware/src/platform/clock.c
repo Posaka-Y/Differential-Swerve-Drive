@@ -31,11 +31,13 @@ uint32_t clock_micros(void)
     uint32_t ms, ticks, pending;
     do {
         ms = milliseconds;
+        const uint32_t before = *icsr & (1UL << 26);
         ticks = SYSTICK->VAL;
         pending = *icsr & (1UL << 26); /* PENDSTSET: reload happened, handler not run yet */
-    } while (ms != milliseconds);
+        if (before == pending && ticks && ms == milliseconds) break;
+    } while (1);
     const uint32_t load = SYSTICK->LOAD;
-    if (pending && ticks > load / 2U) ++ms;
+    if (pending) ++ms;
     return ms * 1000U + (load - ticks) / (HSI_CLOCK_HZ / 1000000U);
 }
 
@@ -50,15 +52,18 @@ void clock_delay_ms(uint32_t duration_ms)
 void clock_delay_us(uint32_t duration_us)
 {
     const uint32_t period_ticks = SYSTICK->LOAD + 1U;
-    const uint32_t required_ticks = duration_us * (HSI_CLOCK_HZ / 1000000U);
-    const uint32_t start = SYSTICK->VAL;
-    uint32_t elapsed = 0U;
-
-    /* Intended for sub-millisecond peripheral timing delays. */
-    while (elapsed < required_ticks) {
+    const uint32_t ticks_per_us = HSI_CLOCK_HZ / 1000000U;
+    uint32_t previous = SYSTICK->VAL;
+    uint32_t fraction = 0;
+    while (duration_us) {
         const uint32_t current = SYSTICK->VAL;
-        elapsed = start >= current ? start - current
-                                   : start + period_ticks - current;
+        fraction += previous >= current ? previous - current
+                                        : previous + period_ticks - current;
+        previous = current;
+        const uint32_t us = fraction / ticks_per_us;
+        if (us >= duration_us) break;
+        duration_us -= us;
+        fraction %= ticks_per_us;
     }
 }
 

@@ -126,6 +126,10 @@ typedef struct {
      * cannot release as a full torque kick. Zero disables (default,
      * unchanged behavior). */
     float drive_onset_integral_clamp_current;
+    /* Zero settle ticks disable the stationary hold for legacy profiles. */
+    uint16_t hold_settle_ticks;
+    float hold_enter_deg, hold_exit_deg;
+    float steer_ff_width_rpm;
 } unit_controller_config_t;
 
 typedef struct {
@@ -201,6 +205,8 @@ typedef struct {
 typedef struct {
     unit_controller_config_t config;
     unit_target_t target;
+    uint16_t quiet_ticks;
+    uint8_t holding;
     /* Central supplies an already profiled interval. Feed forward before
      * motor-current saturation so both modes share the same protection. */
     uint8_t profiled;

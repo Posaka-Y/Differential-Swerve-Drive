@@ -178,6 +178,10 @@ void unit_controller_init(unit_controller_t *controller,
     /* Field-by-field copy, not a struct assignment: this build is -nostdlib
      * and a whole-struct copy of this size gets lowered to a memcpy() call
      * with no libc to satisfy it. */
+    controller->config.hold_settle_ticks = config->hold_settle_ticks;
+    controller->config.hold_enter_deg = config->hold_enter_deg;
+    controller->config.hold_exit_deg = config->hold_exit_deg;
+    controller->config.steer_ff_width_rpm = config->steer_ff_width_rpm;
     controller->config.motor_max_rpm = config->motor_max_rpm;
     controller->config.steer_max_rpm = config->steer_max_rpm;
     controller->config.steer_min_rpm = config->steer_min_rpm;
@@ -370,6 +374,7 @@ void unit_controller_reset(unit_controller_t *controller)
     controller->drive_accel_ff_current = 0;
     controller->steer_rpm_state = 0.0f;
     controller->wheel_rpm_state = 0.0f;
+    controller->holding = controller->quiet_ticks = 0;
     controller->steer_mode_integral = 0.0f;
     controller->drive_mode_integral = 0.0f;
     controller->steer_mode_filtered_rpm = 0.0f;
@@ -454,6 +459,23 @@ void unit_controller_update(unit_controller_t *controller,
     output->angle_error_deg = shortest_angle_error(
         controller->target.target_steer_deg, measurement->steer_deg);
 
+    const unit_controller_config_t *cfg = &controller->config;
+    const float error = absf(output->angle_error_deg);
+    if (!cfg->hold_settle_ticks || controller->target.target_wheel_rpm != 0 ||
+        controller->target.steer_rate_ff_rpm != 0 ||
+        controller->target.steer_accel_ff_rpm_per_s != 0 ||
+        controller->drive_accel_ff_current != 0 || error > cfg->hold_exit_deg) {
+        controller->holding = controller->quiet_ticks = 0;
+    } else if (!controller->holding) {
+        if (error <= cfg->hold_enter_deg && dt_s > 0 && dt_s <= .005f &&
+            absf(raw_drive_mode_rpm * drive_ratio) < 3 &&
+            absf(raw_steer_mode_rpm * steer_ratio) < 3 &&
+            absf(controller->drive_mode_filtered_rpm * drive_ratio) < 3 &&
+            absf(observer_motor_axis_rpm) < 3 && !controller->combined_saturated) {
+            controller->holding = ++controller->quiet_ticks >= cfg->hold_settle_ticks;
+        } else controller->quiet_ticks = 0;
+    }
+
     /* Angle-P term (deadband applied), then the steer-rate feedforward is
      * added to the sum before the steer_min_rpm/steer_max_rpm clamps below
      * (docs/control/CENTRAL_COORDINATED_CONTROL.md "SET_TARGET_FF"):
@@ -493,6 +515,7 @@ void unit_controller_update(unit_controller_t *controller,
     } else {
         requested_steer_rpm = angle_kp * output->angle_error_deg;
     }
+    if (controller->holding) requested_steer_rpm = 0;
     requested_steer_rpm += controller->target.steer_rate_ff_rpm;
     if (requested_steer_rpm > 0.0f &&
         requested_steer_rpm < controller->config.steer_min_rpm) {
@@ -631,9 +654,11 @@ void unit_controller_update(unit_controller_t *controller,
               raw_steer_mode_rpm * steer_ratio,
               controller->drive_mode_filtered_rpm * drive_ratio,
               controller->steer_mode_filtered_rpm * steer_ratio);
-#if DSD_SIL_HOLD == 1
-    const float prior_i = controller->steer_mode_integral;
 #endif
+    const float prior_i = controller->steer_mode_integral;
+    int unwind = controller->holding;
+#if DSD_SIL_HOLD == 1
+    unwind |= controller->hold.active;
 #endif
     output->steer_mode_current = pi_update_mode(
         steer_mode_target, controller->steer_mode_filtered_rpm,
@@ -643,18 +668,16 @@ void unit_controller_update(unit_controller_t *controller,
         controller->combined_saturated,
         0.0f, 0U,
         &controller->steer_mode_integral);
-#if DSD_SIL_HOLD == 1
-    /* D: allow only unwinding, stopping at zero if the sign would flip. */
-    if (controller->hold.active) {
+    /* Hold: allow only unwinding, stopping at zero if the sign would flip. */
+    if (unwind) {
         controller->steer_mode_integral = clampf(controller->steer_mode_integral,
-            fminf(0.0f, prior_i), fmaxf(0.0f, prior_i));
+            prior_i < 0 ? prior_i : 0, prior_i > 0 ? prior_i : 0);
         output->steer_mode_current = clampf(
             scheduled_steer_gain.mode_kp *
                 (steer_mode_target - controller->steer_mode_filtered_rpm) +
                 controller->steer_mode_integral,
             -controller->config.current_limit, controller->config.current_limit);
     }
-#endif
     /* Two-degree-of-freedom acceleration feedforward: the PI still rejects
      * model/friction error, while predictable trajectory acceleration does
      * not have to wait for a velocity error. Gain=0 preserves old behavior. */
@@ -698,7 +721,8 @@ void unit_controller_update(unit_controller_t *controller,
     const float angle_friction_ramp_deg = 5.0f;
     float angle_friction_boost = 0.0f;
     const float friction_angle_deg = unit_normalize_angle_deg(measurement->steer_deg);
-    if (friction_angle_deg >= (float)ANGLE_FRICTION_BUMP_LOW_DEG &&
+    if (cfg->steer_position_friction_gain > 0 &&
+        friction_angle_deg >= (float)ANGLE_FRICTION_BUMP_LOW_DEG &&
         friction_angle_deg <= (float)ANGLE_FRICTION_BUMP_HIGH_DEG) {
         const float distance_from_low =
             friction_angle_deg - (float)ANGLE_FRICTION_BUMP_LOW_DEG;
@@ -714,14 +738,14 @@ void unit_controller_update(unit_controller_t *controller,
      * sign switch by an odd smoothstep in steer-mode rpm. Full breakaway
      * assist and the original tapers are preserved beyond the band. */
     const float width = DSD_SIL_STEER_FF_WIDTH;
-    const float t = width > 0.0f
-        ? clampf(absf(steer_mode_target) / width, 0.0f, 1.0f)
-        : (absf(steer_mode_target) > 0.01f ? 1.0f : 0.0f);
-    const float friction_weight = t * t * (3.0f - 2.0f * t);
-    if (friction_weight > 0.0f &&
 #else
-    if (absf(steer_mode_target) > 0.01f &&
+    const float width = cfg->steer_ff_width_rpm;
 #endif
+    /* Width zero preserves historical bench/SIL baselines. */
+    const float t = width > 0 ? clampf(absf(steer_mode_target)/width,0,1)
+                              : (absf(steer_mode_target) > .01f);
+    const float friction_weight = t*t*(3-2*t);
+    if (!controller->holding && friction_weight > 0 &&
         controller->config.steer_friction_ff_current > 0.0f &&
         wheel_friction_taper > 0.0f) {
         const float observer_friction_taper =
@@ -737,12 +761,10 @@ void unit_controller_update(unit_controller_t *controller,
                 controller->config.steer_position_friction_gain);
         const float signed_ff = steer_mode_target > 0.0f
             ? friction_ff : -friction_ff;
-#ifdef DSD_SIL_STEER_FF_WIDTH
-        output->steer_mode_current += friction_weight * signed_ff;
-#elif defined(DSD_SIL_HOLD) && DSD_SIL_HOLD == 2
-        output->steer_mode_current += controller->hold.ff_scale * signed_ff;
+#if DSD_SIL_HOLD == 2
+        output->steer_mode_current += controller->hold.ff_scale * friction_weight * signed_ff;
 #else
-        output->steer_mode_current += signed_ff;
+        output->steer_mode_current += friction_weight * signed_ff;
 #endif
     }
 #if defined(DSD_SIL_REVERSAL_RELEASE)
@@ -756,13 +778,16 @@ void unit_controller_update(unit_controller_t *controller,
                   output->angle_error_deg, &controller->drive_mode_integral);
     controller->reversal_permitted = 0U;
 #endif
+    /* Leak only near rest. Keep velocity feedback available under load. */
+    if (controller->holding && dt_s > 0 && absf(raw_drive_mode_rpm * drive_ratio) < 3)
+        controller->drive_mode_integral *= .45f / (.45f + dt_s);
     output->drive_mode_current = pi_update_mode(
         drive_mode_target, controller->drive_mode_filtered_rpm,
         controller->config.drive_mode_kp, controller->config.drive_mode_ki,
         dt_s, controller->config.current_limit,
         controller->config.mode_integral_limit,
-        controller->combined_saturated,
-        controller->config.drive_integral_floor_current, drive_in_motion,
+        controller->combined_saturated || controller->holding,
+        controller->config.drive_integral_floor_current, drive_in_motion && !controller->holding,
         &controller->drive_mode_integral);
     output->drive_mode_current += controller->drive_accel_ff_current;
     /* Kinetic-friction feedforward, added in the direction of actual motion
@@ -805,7 +830,7 @@ void unit_controller_update(unit_controller_t *controller,
      * zero gains reproduce the previous controller exactly. */
     const float previous_steer_integral = controller->steer_mode_integral;
     const float previous_drive_integral = controller->drive_mode_integral;
-    if (dt_s > 0.0f) {
+    if (dt_s > 0.0f && !controller->holding) {
         controller->steer_mode_integral = clampf(
             controller->steer_mode_integral +
             scheduled_steer_gain.backcalc_gain *

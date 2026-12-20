@@ -1,4 +1,6 @@
 #include "drive_v3_app.h"
+#include "control/c620_rpm_guard.h"
+#include "platform/run128.h"
 #include "platform/amt22.h"
 #include "platform/calibration_flash.h"
 #include "platform/clock.h"
@@ -26,7 +28,12 @@ static bool current(void *ctx, int16_t m1, int16_t m2)
 {
     (void)ctx;
     // Cancel any previous demand before the next current sample.
-    if (FDCAN2->TXBRP) FDCAN2->TXBCR=7;
+    if (FDCAN2->TXBRP) {
+        FDCAN2->TXBCR=7;
+        const uint32_t start = clock_micros();
+        while (FDCAN2->TXBRP)
+            if (clock_micros()-start >= 180) return false;
+    }
     fdcan_frame_t f = {.id=0x200,.dlc=8,.data={(uint16_t)m1>>8,m1,(uint16_t)m2>>8,m2}};
     return fdcan_send(FDCAN_BUS_C620,&f);
 }
@@ -44,12 +51,17 @@ int main(void)
     clock_delay_ms(10);
     uint8_t id = (~GPIOC->IDR>>6)&7;
     uint64_t boot = drive_jig_next_boot();
+    const bool fast_ready=run128(false);
+#ifndef DSD_DRIVE_CAN_APP
+    if (!fast_ready) for (;;) {}
+#endif
     if (id<1 || id>3 || !boot || !fdcan_init(FDCAN_BUS_CENTRAL,FDCAN_MODE_NORMAL) ||
         !fdcan_init(FDCAN_BUS_C620,FDCAN_MODE_NORMAL)) for (;;) {}
     drive_init(&app,(drive_io_t){NULL,send,current},id,boot);
 #ifdef DSD_DRIVE_CAN_APP
     if (!fdcan_filter_drive_v3(id)) for (;;) {}
     uint32_t selftest=drive_v2_selftest() | (sensor_codec_selftest()<<8);
+    if (!fast_ready) selftest |= 0x80000000u; // Preserve update access with output disabled.
     uint32_t last_info=0;
     drive_watchdog_start();
 #endif
@@ -57,20 +69,31 @@ int main(void)
     uint16_t previous = cal.zero_position_counts;
     int32_t angle = 0;
     uint32_t last = clock_millis(), motor[2]={0};
-    bool seen[2]={false};
+    bool seen[2]={false}, unsafe=false;
+    c620_rpm_guard_t guard[2]={0};
     for (;;) {
         uint32_t ms = clock_millis();
         fdcan_frame_t f;
-        if (fdcan_receive(FDCAN_BUS_C620,&f) && !f.extended && !f.remote && !f.fd &&
-            f.dlc==8 && (f.id==0x201 || f.id==0x202)) {
+        unsigned budget=8;
+        while (budget-- && fdcan_receive(FDCAN_BUS_C620,&f)) {
+            if (f.extended || f.remote || f.fd || f.dlc!=8 ||
+                (f.id!=0x201 && f.id!=0x202)) continue;
             unsigned i=f.id-0x201;
+            app.rotor[i]=(uint16_t)f.data[0]<<8|f.data[1];
             int16_t rpm=(uint16_t)f.data[2]<<8|f.data[3];
+            app.actual_current[i]=(uint16_t)f.data[4]<<8|f.data[5];
+            app.temperature[i]=f.data[6];
+            // A later frame in this batch must not hide an unsafe sample.
+            unsafe |= app.temperature[i]>=80 || rpm_guard_abs(rpm)>=10000;
+            if (!c620_rpm_accept(&guard[i],ms,app.rotor[i],rpm,
+                                 app.permitted && app.controller.profiled)) continue;
             if (i) m.rpm2=rpm; else m.rpm1=rpm;
             motor[i]=ms;
-            seen[i]=f.data[6]<80;
+            seen[i]=app.temperature[i]<80;
         }
-        if (fdcan_receive(FDCAN_BUS_CENTRAL,&f) && !f.extended && !f.remote &&
-            (f.id==V2_ESTOP || (f.fd && f.brs))) {
+        budget=8;
+        while (budget-- && fdcan_receive(FDCAN_BUS_CENTRAL,&f)) {
+            if (f.extended || f.remote || (f.id!=V2_ESTOP && !(f.fd && f.brs))) continue;
 #ifdef DSD_DRIVE_CAN_APP
             /* Same CAN ID as PREPARE. Consume every UPD1 packet here, even a rejected BOOT. */
             if (f.id==(uint32_t)UPD1_DRIVE_REQUEST+id && f.dlc==32 && !memcmp(f.data+28,"UPD1",4)) {
@@ -90,7 +113,9 @@ int main(void)
             previous=s.position;
             m.steer_deg=angle*(360.f/4096);
         }
-        m.motors_ok=seen[0] && seen[1] && ms-motor[0]<20 && ms-motor[1]<20;
+        m.motors_ok=!unsafe && seen[0] && seen[1] && ms-motor[0]<20 && ms-motor[1]<20;
+        unsafe=false;
+        app.motor_stale=ms-motor[0]>=8 || ms-motor[1]>=8;
         for (unsigned i=0;i<2;i++) {
             fdcan_registers_t *bus=i ? FDCAN2 : FDCAN1;
             uint32_t psr=bus->PSR;

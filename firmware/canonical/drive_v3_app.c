@@ -4,7 +4,8 @@
 #include <math.h>
 #include <string.h>
 
-enum { LEASE = DSD_SAFETY_LIMITS_COMMIT_LEASE_MS, MISSING = 1<<9, TIMEOUT = 1<<10, BUS = 1<<11 };
+enum { LEASE = DSD_SAFETY_LIMITS_COMMIT_LEASE_MS };
+static const float rotor_ratio = 3591.0f / 187.0f;
 
 void drive_init(drive_app_t *a, drive_io_t io, uint8_t id, uint64_t boot)
 {
@@ -15,12 +16,30 @@ void drive_init(drive_app_t *a, drive_io_t io, uint8_t id, uint64_t boot)
     cfg.steer_accel_rpm_per_s = 480.0f;
     cfg.mode_integral_limit = 2400.0f;
     cfg.drive_onset_integral_clamp_current = 1200.0f;
+    /* Steering tune of the same deployed drive_rc. Its wheel friction FF is not
+     * ported: compare that on the ground first (it overshoots with lifted wheels). */
+    cfg.angle_kp_rpm_per_deg = 5.5f;
+    cfg.moving_angle_kp_rpm_per_deg = 4.9f;
+    cfg.steer_mode_kp = 92.0f;
+    cfg.steer_brake_kp_multiplier = 1.35f;
+    cfg.steer_accel_ff_current_per_mode_rpm_per_s = 1.0f;
+    cfg.steer_decel_ff_current_per_mode_rpm_per_s = 1.0f;
+    cfg.steer_position_friction_gain = 0.0f; /* printed seam repaired */
+    cfg.hold_enter_deg = .35f;
+    cfg.hold_exit_deg = .70f;
+    cfg.hold_settle_ticks = 180;
+    cfg.steer_ff_width_rpm = .25f;
     unit_controller_init(&a->controller, &cfg);
+    unit_controller_set_uniform_steer_brake_kp_schedule(&a->controller);
+    for (unsigned i = 1; i < UNIT_STEER_GAIN_KNOT_COUNT; ++i)
+        a->controller.steer_gain_knots[i].mode_kp *= 1.4f;
 }
 
 static void inhibit(drive_app_t *a, uint32_t reason)
 {
     if (a->permitted) a->io.current(a->io.ctx,0,0);
+    a->braking = a->rejoin = a->local_stop = false;
+    unit_controller_set_target(&a->controller,0,0);
     a->errors |= reason;
     a->prepared = a->permitted = a->pending = a->committed = false;
     unit_controller_reset(&a->controller);
@@ -40,7 +59,11 @@ bool drive_update_idle(const drive_app_t *a)
 
 static bool expired(drive_app_t *a, uint32_t ms)
 {
-    return a->permitted ? ms-a->committed_ms >= LEASE : ms-a->prepared_ms >= 2000;
+    if (!a->permitted) return ms-a->prepared_ms >= 2000;
+    const uint32_t age = ms-a->committed_ms;
+    if (age >= LEASE) a->local_stop = true;
+    // No rejoin after lease expiry. Bound braking even with a stalled wheel.
+    return a->local_stop && (a->controller.target.target_wheel_rpm == 0 || age >= 650);
 }
 
 void drive_rx(drive_app_t *a, uint32_t ms, uint16_t id, const void *data, uint8_t len)
@@ -52,7 +75,7 @@ void drive_rx(drive_app_t *a, uint32_t ms, uint16_t id, const void *data, uint8_
         return;
     }
     // Check before accepting a late COMMIT, including after a missed tick.
-    if (a->prepared && expired(a,ms)) inhibit(a,TIMEOUT);
+    if (a->prepared && expired(a,ms)) inhibit(a,DRIVE_ERR_TIMEOUT);
     if (id == V2_PREPARE+a->id && len == sizeof(*s)) {
         drive_v2_request_t q;
         memcpy(&q,data,len);
@@ -81,11 +104,13 @@ void drive_rx(drive_app_t *a, uint32_t ms, uint16_t id, const void *data, uint8_
         memcpy(&q,data,len);
         if (q.node_boot != s->node_boot || q.request != s->request) return;
         if (!q.flags) inhibit(a,0);
-        else if (q.flags == 1 && !a->permitted && a->committed && ms-a->committed_ms < LEASE) {
+        else if (q.flags == 1 && !a->permitted && !a->c620_recovering && a->committed && ms-a->committed_ms < LEASE) {
             const drive_v2_trajectory_t *t = &a->active;
             if (!t->steer_rate_mdeg_s && !t->steer_accel_mdeg_s2 && !t->wheel_rpm_milli &&
                 !t->wheel_accel_rpm_milli_s) a->permitted = true;
         }
+    } else if (a->local_stop) {
+        return;
     } else if (id == V2_TRAJECTORY+a->id && len == sizeof a->staged) {
         drive_v2_trajectory_t t;
         memcpy(&t,data,len);
@@ -101,7 +126,7 @@ void drive_rx(drive_app_t *a, uint32_t ms, uint16_t id, const void *data, uint8_
         memcpy(&c,data,len);
         if (!newer(c.sequence,a->active.sequence)) return;
         if (!a->pending || c.sequence != a->staged.sequence || ms-a->staged_ms >= 20) {
-            inhibit(a,MISSING);
+            inhibit(a,DRIVE_ERR_MISSING);
             return;
         }
         a->active = a->staged;
@@ -111,72 +136,120 @@ void drive_rx(drive_app_t *a, uint32_t ms, uint16_t id, const void *data, uint8_
     }
 }
 
-static void control(drive_app_t *a, uint32_t ms, drive_sample_t m)
+static void control(drive_app_t *a, uint32_t ms, drive_sample_t m, float dt)
 {
     const drive_v2_trajectory_t *r = &a->active;
     const uint32_t age = ms-a->committed_ms;
     const float t = age < 5 ? age*.001f : .005f;
-    const float steer = (r->steer_mdeg+t*(r->steer_rate_mdeg_s+.5f*t*r->steer_accel_mdeg_s2))*.001f;
-    const float wheel = (r->wheel_rpm_milli+t*r->wheel_accel_rpm_milli_s)*.001f;
-    // First permitted interval must still be a measured, stationary hold.
-    if (!a->controller.profiled && (fabsf(steer-m.steer_deg)>.5f || wheel!=0 ||
-        fabsf((float)m.rpm1)>19 || fabsf((float)m.rpm2)>19)) {
-        inhibit(a,1);
-        return;
-    }
-    if (!m.amt_ok || !m.motors_ok || !m.calibrated || !isfinite(m.steer_deg) ||
-        fabsf(steer-m.steer_deg)>120 || fabsf(wheel)>1406 ||
-        fabsf((float)m.rpm1)>=10000 || fabsf((float)m.rpm2)>=10000) {
-        inhibit(a,1);
-        return;
-    }
+    float steer = (r->steer_mdeg+t*(r->steer_rate_mdeg_s+.5f*t*r->steer_accel_mdeg_s2))*.001f;
+    float wheel = (r->wheel_rpm_milli+t*r->wheel_accel_rpm_milli_s)*.001f;
     unit_controller_t *u = &a->controller;
+    uint32_t errors = 0;
+    if (!m.amt_ok || !isfinite(m.steer_deg)) errors |= DRIVE_ERR_AMT;
+    if (!m.motors_ok || (!u->profiled && a->motor_stale)) errors |= DRIVE_ERR_MOTORS;
+    if (!m.calibrated) errors |= DRIVE_ERR_CAL;
+    if (fabsf(steer-m.steer_deg)>120 || fabsf(wheel)>1406 ||
+        fabsf((float)m.rpm1)>=10000 || fabsf((float)m.rpm2)>=10000)
+        errors |= DRIVE_ERR_LIMITS;
+    if (!u->profiled && (fabsf(steer-m.steer_deg)>.5f || wheel!=0 ||
+        fabsf((float)m.rpm1)>rotor_ratio || fabsf((float)m.rpm2)>rotor_ratio ||
+        r->steer_rate_mdeg_s || r->steer_accel_mdeg_s2 || r->wheel_accel_rpm_milli_s))
+        errors |= DRIVE_ERR_INIT_MOTION;
+    if (errors) {
+        inhibit(a,errors);
+        return;
+    }
+    bool ff = age<5 && !a->braking;
+    if (a->braking) {
+        steer = u->profiled ? a->steer_target : m.steer_deg;
+        const float prev = u->target.target_wheel_rpm;
+        const float step = 4.f*dt*60/(6.2831853f*DSD_DRIVE_WHEEL_RADIUS_M);
+        wheel = copysignf(fmaxf(0,fabsf(prev)-step),prev);
+        a->rejoin = true;
+    } else if (a->rejoin) {
+        // DEV1 recovery slew. Never step back to cruise after braking.
+        const float ds = steer-a->steer_target;
+        const float dw = wheel-u->target.target_wheel_rpm;
+        const float s = 540.f*dt, w = 2000.f*dt;
+        steer = a->steer_target + fminf(s,fmaxf(-s,ds));
+        wheel = u->target.target_wheel_rpm + fminf(w,fmaxf(-w,dw));
+        a->rejoin = fabsf(ds)>s || fabsf(dw)>w;
+        ff = ff && !a->rejoin;
+    }
+    a->steer_target = steer;
     const float blend = fabsf(wheel) < 30.f ? fabsf(wheel) / 30.f : 1.f;
-    u->config.drive_mode_kp = 90.f - 30.f * blend;
-    u->config.drive_mode_ki = 100.f - 50.f * blend;
-    unit_measurement_t measured = {m.steer_deg,m.rpm1/19.f,m.rpm2/19.f};
+    u->config.drive_mode_kp = 30.f + 30.f * blend;
+    u->config.drive_mode_ki = 20.f + 30.f * blend;
+    unit_measurement_t measured = {m.steer_deg,m.rpm1/rotor_ratio,m.rpm2/rotor_ratio};
     unit_controller_set_target(u,wheel,steer);
-    unit_controller_set_steer_rate_ff_rpm(u,age<5 ? (r->steer_rate_mdeg_s+t*r->steer_accel_mdeg_s2)/6000 : 0);
-    unit_controller_set_steer_accel_ff_rpm_per_s(u,age<5 ? r->steer_accel_mdeg_s2/6000.f : 0);
+    unit_controller_set_steer_rate_ff_rpm(u,ff ? (r->steer_rate_mdeg_s+t*r->steer_accel_mdeg_s2)/6000 : 0);
+    unit_controller_set_steer_accel_ff_rpm_per_s(u,ff ? r->steer_accel_mdeg_s2/6000.f : 0);
     u->profiled = 1;
     // drive_rc dev16 gain in current units per motor-mode rpm/s.
-    u->drive_accel_ff_current = age<5 ? a->drive_accel_ff_gain*r->wheel_accel_rpm_milli_s*.001f/DSD_DRIVE_DRIVE_RATIO : 0;
-    unit_controller_update(u,&measured,.001f,&a->output);
+    u->drive_accel_ff_current = ff ? a->drive_accel_ff_gain*r->wheel_accel_rpm_milli_s*.001f/DSD_DRIVE_DRIVE_RATIO : 0;
+    unit_controller_update(u,&measured,dt,&a->output);
 }
 
 void drive_tick(drive_app_t *a, uint32_t ms, drive_sample_t m)
 {
     bool timeout = a->prepared && expired(a,ms);
+    const uint32_t elapsed = ms-a->last_ms;
+    const float dt = .001f * (elapsed>5 ? 5 : elapsed ? elapsed : 1);
+    const bool measured = m.amt_ok && isfinite(m.steer_deg);
+    const uint32_t gap = ms-a->angle_ms;
+    const float predicted = a->angle + (m.rpm1+m.rpm2)*(.003f/rotor_ratio*DSD_DRIVE_STEER_RATIO)*elapsed;
+    m.amt_ok = measured;
+    if (measured) {
+        if (a->permitted && a->angle_known && gap>elapsed && fabsf(predicted-m.steer_deg)>2.f)
+            m.amt_ok = false;
+        a->angle = m.steer_deg;
+        a->angle_known = true;
+        a->angle_ms = ms;
+    } else if (a->permitted && a->controller.profiled && a->angle_known && gap<=2 &&
+               m.motors_ok && !a->motor_stale) {
+        a->angle = m.steer_deg = predicted;
+        m.amt_ok = true;
+    } else a->angle_known = false;
+
     // Classify before any inhibit: a trip during this tick is never an idle event.
     const bool idle = drive_update_idle(a);
+    const bool high = m.bus[1].passive || m.bus[1].tec >= can_fault_defaults.tec_fault_threshold;
+    if (!high || m.bus[1].off || a->permitted) a->c620_recovering = false;
+    else if (idle && !m.motors_ok) a->c620_recovering = true;
     for (unsigned i=0;i<2;i++) {
         if (!can_fault_step(&a->policy[i],&can_fault_defaults,ms,m.bus[i].tec,m.bus[i].passive,
                             m.bus[i].off,timeout)) continue;
+        if (i==1 && a->c620_recovering && !timeout && !idle) continue;
         if (idle && i==1 && !m.bus[i].off) a->idle_c620_event = true;
-        else inhibit(a,timeout ? TIMEOUT : BUS);
+        else inhibit(a,timeout ? DRIVE_ERR_TIMEOUT : DRIVE_ERR_BUS);
     }
-    if (a->permitted && ms-a->last_ms>5) inhibit(a,TIMEOUT);
+    if (a->permitted && ms-a->last_ms>5) inhibit(a,DRIVE_ERR_TIMEOUT);
     a->last_ms = ms;
-    if (a->permitted) control(a,ms,m);
-    if ((a->permitted || m.motors_ok) && !a->io.current(a->io.ctx,a->output.motor1_current,a->output.motor2_current)) {
+    if (a->permitted) {
+        a->braking = a->local_stop || ms-a->committed_ms >= 30 || a->motor_stale;
+        control(a,ms,m,dt);
+    }
+    const bool refresh = m.motors_ok && !a->motor_stale && !m.bus[1].off;
+    if ((a->permitted || refresh) &&
+        !a->io.current(a->io.ctx,a->output.motor1_current,a->output.motor2_current)) {
         // A zero-current refresh can lose its recipients when C620 power is cut.
         if (idle) a->idle_c620_event = true;
-        else inhibit(a,BUS);
+        else inhibit(a,DRIVE_ERR_BUS);
     }
     if (ms%5) return;
-    bool motors = m.motors_ok;
+    bool motors = m.motors_ok && !(a->prepared && a->c620_recovering);
     bool amt = m.amt_ok && isfinite(m.steer_deg) && fabsf(m.steer_deg)<2100000;
     drive_v2_state_t state = {
         .central_boot=a->session.central_boot,.epoch=a->session.epoch,.node_boot=a->session.node_boot,
         .sequence=++a->samples,.time_us=ms*1000,.applied_sequence=a->active.sequence,
         .steer_mdeg=amt ? lroundf(m.steer_deg*1000) : INT32_MIN,
-        .steer_rate_mdeg_s=motors ? lroundf((m.rpm1+m.rpm2)*3000.f/19*DSD_DRIVE_STEER_RATIO) : INT32_MIN,
-        .wheel_rpm_milli=motors ? lroundf((m.rpm1-m.rpm2)*500.f/19*DSD_DRIVE_DRIVE_RATIO) : INT32_MIN,
+        .steer_rate_mdeg_s=motors ? lroundf((m.rpm1+m.rpm2)*3000.f/rotor_ratio*DSD_DRIVE_STEER_RATIO) : INT32_MIN,
+        .wheel_rpm_milli=motors ? lroundf((m.rpm1-m.rpm2)*500.f/rotor_ratio*DSD_DRIVE_DRIVE_RATIO) : INT32_MIN,
         .motor1_rpm_milli=motors ? m.rpm1*1000 : INT32_MIN,.motor2_rpm_milli=motors ? m.rpm2*1000 : INT32_MIN,
         .flags=(amt?V2_AMT:0)|(m.calibrated?V2_CAL:0)|(motors?V2_MOTORS:0)|(a->permitted?V2_OUTPUT:0)|
-            (a->estop?V2_STOPPED:0)|((a->errors&MISSING)?V2_MISSING:0)|
+            (a->estop?V2_STOPPED:0)|((a->braking || (a->errors&DRIVE_ERR_MISSING))?V2_MISSING:0)|
             (a->committed && ms-a->committed_ms<LEASE?V2_FRESH:0),
-        .validity=(amt?1:0)|(motors?30:0)|(a->committed?32:0),.errors=a->errors | (a->idle_c620_event ? BUS : 0)
+        .validity=(amt?1:0)|(motors?30:0)|(a->committed?32:0),.errors=a->errors | (a->idle_c620_event ? DRIVE_ERR_BUS : 0)
     };
     uint8_t data[64];
     drive_v2_encode_state(&state,data);

@@ -1,5 +1,6 @@
 #include "drive_v3_app.h"
 #include <assert.h>
+#include "control/c620_rpm_guard.h"
 #include <math.h>
 #include <stddef.h>
 
@@ -121,8 +122,141 @@ static void test_idle_bus(void)
     assert(reported==BUS_ERROR && a.estop && drive_update_idle(&a));
 }
 
+static void test_hold(void)
+{
+    start();
+    unit_controller_t *u=&a.controller;
+    unit_controller_reset(u);
+    u->profiled=1;
+    unit_controller_set_target(u,0,0);
+    unit_measurement_t m={.steer_deg=.1f};
+    u->drive_mode_integral=800;
+    for (int i=0;i<179;i++) unit_controller_update(u,&m,.001f,&a.output);
+    assert(!u->holding);
+    u->steer_mode_integral=50;
+    unit_controller_update(u,&m,.001f,&a.output);
+    assert(u->holding && a.output.steer_mode_target_rpm==0);
+    m.steer_deg=.6f;
+    m.motor1_rpm=m.motor2_rpm=-.1f;
+    for (int i=0;i<450;i++) unit_controller_update(u,&m,.001f,&a.output);
+    assert(u->holding && u->steer_mode_integral==50);
+    assert(u->drive_mode_integral>290 && u->drive_mode_integral<300);
+    m.motor1_rpm=m.motor2_rpm=.5f;
+    for (int i=0;i<20;i++) unit_controller_update(u,&m,.001f,&a.output);
+    assert(u->steer_mode_integral<50 && u->steer_mode_integral>0);
+    m.steer_deg=.71f;
+    unit_controller_update(u,&m,.001f,&a.output);
+    assert(!u->holding);
+    m=(unit_measurement_t){0};
+    for (int i=0;i<180;i++) unit_controller_update(u,&m,.001f,&a.output);
+    assert(u->holding);
+    unit_controller_set_steer_rate_ff_rpm(u,.01f);
+    unit_controller_update(u,&m,.001f,&a.output);
+    assert(!u->holding);
+}
+
+static void test_quantized_stop(void)
+{
+    start();
+    trajectory.sequence=commit.sequence=3;
+    trajectory.wheel_accel_rpm_milli_s=0;
+    drive_sample_t m=sample;
+    for (unsigned ms=2;ms<1002;ms++) {
+        if (ms%5==2) {
+            apply(ms);
+            trajectory.sequence=++commit.sequence;
+        }
+        m.steer_deg=(ms&1 ? 1.f : -1.f)*180.f/4096;
+        drive_tick(&a,ms,m);
+        assert(a.permitted && !a.errors);
+        if (ms>=181) {
+            assert(a.controller.holding && a.output.steer_mode_target_rpm==0);
+            assert(!motor1 && !motor2);
+        }
+    }
+    trajectory.wheel_rpm_milli=100000;
+    apply(1002);
+    drive_tick(&a,1002,sample);
+    assert(!a.controller.holding);
+    for (unsigned ms=1003;ms<=1040;ms++) drive_tick(&a,ms,sample);
+    assert(a.braking && !a.local_stop);
+    float before=a.output.wheel_rpm_command;
+    trajectory.sequence=++commit.sequence;
+    apply(1041);
+    drive_tick(&a,1041,sample);
+    assert(a.permitted && a.rejoin && !a.braking);
+    assert(fabsf(a.output.wheel_rpm_command-before-2.f)<.001f);
+}
+
+static void test_feedback(void)
+{
+    c620_rpm_guard_t g={0};
+    assert(c620_rpm_accept(&g,1,0,-5,true));
+    assert(!c620_rpm_accept(&g,2,8191,-254,true));
+    assert(c620_rpm_accept(&g,3,0,2,true));
+    assert(c620_rpm_accept(&g,4,35,254,true));
+    assert(c620_rpm_accept(&g,5,35,10000,true));
+    start();
+    drive_sample_t bad=sample;
+    bad.amt_ok=false;
+    bad.rpm1=bad.rpm2=100;
+    drive_tick(&a,2,bad);
+    drive_tick(&a,3,bad);
+    assert(a.permitted && fabsf(a.angle-.6f*187/3591*8/11*2)<1e-5f);
+    drive_tick(&a,4,sample);
+    assert(a.permitted);
+    for (int ms=5;ms<=7;ms++) drive_tick(&a,ms,bad);
+    assert(!a.permitted && a.errors==DRIVE_ERR_AMT);
+    start();
+    bad=sample;
+    bad.calibrated=bad.motors_ok=false;
+    drive_tick(&a,2,bad);
+    assert(a.errors==(DRIVE_ERR_CAL|DRIVE_ERR_MOTORS));
+    start();
+    bad=sample;
+    bad.rpm1=10000;
+    drive_tick(&a,2,bad);
+    assert(a.errors==DRIVE_ERR_LIMITS);
+    start();
+    bad=sample;
+    bad.rpm1=3591;
+    bad.rpm2=-3591;
+    drive_tick(&a,4,bad);
+    // 3 ms elapsed, 2 ms low-pass time constant, exact reduction.
+    assert(fabsf(a.controller.drive_mode_filtered_rpm-187*.6f)<.001f);
+}
+
+static void test_recovery(void)
+{
+    drive_init(&a,(drive_io_t){NULL,send,current},1,2);
+    drive_sample_t idle=sample;
+    idle.motors_ok=false;
+    idle.bus[1].tec=120;
+    drive_tick(&a,1,idle);
+    drive_tick(&a,22,idle);
+    assert(a.c620_recovering && !a.errors);
+    request.flags=0;
+    drive_rx(&a,23,V2_PREPARE+1,&request,32);
+    trajectory.sequence=commit.sequence=1;
+    trajectory.wheel_accel_rpm_milli_s=0;
+    apply(23);
+    idle.motors_ok=true;
+    drive_tick(&a,24,idle);
+    request.flags=1;
+    drive_rx(&a,24,V2_PERMISSION+1,&request,32);
+    assert(a.prepared && !a.permitted);
+    drive_tick(&a,25,sample);
+    assert(!a.c620_recovering && !a.permitted);
+    drive_rx(&a,26,V2_PERMISSION+1,&request,32);
+    assert(a.permitted);
+}
+
 int main(void)
 {
+    test_hold();
+    test_quantized_stop();
+    test_feedback();
+    test_recovery();
     test_idle_bus();
     start();
     sample.bus[0].tec=1;
@@ -139,11 +273,18 @@ int main(void)
         drive_tick(&a,ms,sample);
         assert(a.permitted);
     }
-    assert(a.controller.drive_accel_ff_current==0 && fabsf(a.output.wheel_rpm_command-105)<.001f);
+    assert(a.braking && a.controller.drive_accel_ff_current==0);
+    assert(a.output.wheel_rpm_command>0 && a.output.wheel_rpm_command<105);
     drive_tick(&a,53,sample);
-    assert(!a.permitted && !motor1 && !motor2 && (a.errors&(1<<10)));
+    assert(a.local_stop && a.permitted);
+    trajectory.sequence=commit.sequence=4;
+    apply(54);
+    assert(a.active.sequence==3);
+    unsigned stopped=54;
+    while (a.permitted && stopped<150) drive_tick(&a,stopped++,sample);
+    assert(stopped<150 && !motor1 && !motor2 && a.errors==DRIVE_ERR_TIMEOUT);
     request.flags=0;
-    drive_rx(&a,54,V2_PREPARE+1,&request,32);
+    drive_rx(&a,stopped,V2_PREPARE+1,&request,32);
     assert(!a.prepared);
     start();
     sample.bus[1].off=true;

@@ -212,23 +212,16 @@ bool fdcan_receive(fdcan_bus_t bus, fdcan_frame_t *frame)
     uint32_t dlc = (header1 >> 16) & 15U;
     frame->fd = (header1 & (1UL << 21)) != 0;
     frame->brs = (header1 & (1UL << 20)) != 0;
-    frame->dlc = frame->fd ? lengths[dlc] : (dlc > 8 ? 8 : dlc);
-#ifdef DSD_CAN_RELAY
-    if (frame->dlc >= 8) {
-        /* All lengths >=8 are word-aligned. Release the slot after one
-         * read per word, including 64-byte drive STATE messages. */
-        for (unsigned i=0;i<frame->dlc/4u;++i) {
-            const uint32_t data=element[2+i];
-            __builtin_memcpy(frame->data+4*i,&data,4);
-        }
+    if (!frame->fd && dlc > 8) {
         can->RXF0A = get_index;
-        __builtin_memset(frame->data+frame->dlc,0,64-frame->dlc);
-        return true;
+        return false;
     }
-#endif
-    for (uint32_t i = 0; i < 64; ++i)
-        frame->data[i] = i < frame->dlc ? (uint8_t)(element[2+i/4] >> (8*(i%4))) : 0;
-
+    frame->dlc = lengths[dlc];
+    for (unsigned i=0; i<frame->dlc; i+=4) {
+        const uint32_t word = element[2+i/4];
+        __builtin_memcpy(frame->data+i, &word, 4);
+    }
+    __builtin_memset(frame->data+frame->dlc, 0, 64-frame->dlc);
     can->RXF0A = get_index;
     return true;
 }
