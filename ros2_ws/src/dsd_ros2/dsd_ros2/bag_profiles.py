@@ -25,6 +25,8 @@ CONTROL_TOPICS = (
     "/perception/targets",
     "/diagnostics",
     "/cmd/mode_req",
+    "/trial/status",
+    "/cmd/trajectory_chunk",
     "/cmd/upper_goal",
 )
 

@@ -35,8 +35,12 @@ def robot(context):
     ).expanduser()
     if not params_file.is_file():
         raise FileNotFoundError(params_file)
+    mode = arg("mode")
     route = arg("route")
     use_mission = arg("use_mission") == "true"
+    if mode != "field" and (route or use_mission):
+        raise ValueError("route/use_mission require mode:=field")
+    source = ("mission" if route or use_mission else "auto_exclusive") if mode == "field" else mode
     # Launch owns the RUN issuer and transport, even with a custom profile.
     planner = {"control_source": "mission" if use_mission else "standalone"}
     if not use_mission:
@@ -44,17 +48,28 @@ def robot(context):
     # Upper body on its own DM-USB2FDCAN link (2026-12-19): the central no longer gets upper
     # goals, and teleop withholds R1 until the upper_dm node reports drive_ok.
     upper_dm = arg("use_upper_dm") == "true"
+    if upper_dm and mode == "inspect":
+        raise ValueError("inspect is read-only")
     if upper_dm and sim:
         # The real upper adapter must never follow a simulated central's Ready/power state.
         raise RuntimeError("use_upper_dm:=true requires sim:=false (real central)")
     actions = [
         node("central_bridge", transport="pipe" if sim else "serial", port=arg("port"),
-             forward_upper_goal=not upper_dm),
-        node("planner", **planner),
+             forward_upper_goal=not upper_dm, require_upper_drive_ok=upper_dm,
+             control_source="auto_exclusive" if mode == "inspect" else source,
+             ob_mode=ParameterValue("inspect" if mode == "inspect" else "off", value_type=str)),
         node("localization"),
         node("lidar_detector"),
         node("world_model"),
     ]
+    if mode == "field":
+        actions.append(node("planner", **planner))
+    elif mode == "trial":
+        config = Path(arg("trial_config") or Path(__file__).resolve().parents[1]
+                      / "config/trials/hold.yaml").expanduser().resolve(strict=True)
+        from dsd_ros2.trial_scenarios import load_scenario
+        load_scenario(config)
+        actions.append(node("trial", trial_config=str(config)))
     if use_mission:
         actions.append(
             node(
@@ -79,8 +94,8 @@ def robot(context):
         actions.append(node("monitor_api", host=arg("monitor_host"), port=int(arg("monitor_port"))))
     if upper_dm:
         actions.append(node("upper_dm", sdk_path=arg("upper_sdk"), uid_dir=arg("upper_uid_dir")))
-    if not sim or arg("gamepad") == "true":
-        actions.append(node("teleop", manual=not route and not use_mission, require_upper_drive_ok=upper_dm))
+    if mode != "inspect" and (not sim or arg("gamepad") == "true"):
+        actions.append(node("teleop", manual=mode != "trial" and not route and not use_mission, require_upper_drive_ok=upper_dm))
     if arg("use_urg") == "true":
         usb = PathJoinSubstitution([FindPackageShare("urg_node2_nl"), "launch", "usb_view.launch.py"])
         actions.append(IncludeLaunchDescription(PythonLaunchDescriptionSource(usb)))
@@ -122,6 +137,8 @@ def generate_launch_description():
     return LaunchDescription(
         flags
         + [
+            DeclareLaunchArgument("mode", default_value="field", choices=["field", "trial", "teleop", "inspect"]),
+            DeclareLaunchArgument("trial_config", default_value=""),
             DeclareLaunchArgument("params_file", default_value=""),
             DeclareLaunchArgument("urdf_path", default_value=""),
             DeclareLaunchArgument("port", default_value="/dev/dsd-central"),

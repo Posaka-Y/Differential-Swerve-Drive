@@ -52,8 +52,12 @@ def read_link(reader, writer, transport):
     start = time.monotonic()
     seq = 2
     tx = None
-    while time.monotonic() - start < 1.25:
-        if seq <= 3 and time.monotonic() - start >= seq-2:
+    previous = None
+    while time.monotonic() - start < 1.85:
+        if previous is None and time.monotonic() - start >= .75 and link.STATE_FAST in samples:
+            previous = snapshot(samples, extra, sync, decoder)
+            began = time.monotonic()
+        if seq <= 6 and time.monotonic() - start >= (seq-2)*.4:
             tx = time.monotonic_ns()
             writer.write(link.encode(link.TIME_SYNC, seq, link.SYNC_REQ.pack(tx)))
             seq += 1
@@ -84,11 +88,20 @@ def read_link(reader, writer, transport):
     if link.STATE_FAST not in samples:
         raise ValueError("no bound central state")
 
-    def age(kind):
+    result = snapshot(samples, extra, sync, decoder)
+    if previous:
+        result.update(previous=previous, window_ms=round((time.monotonic()-began)*1000))
+    return result
+
+
+def snapshot(samples, extra, sync, decoder):
+    _, build, digest, boot, epoch = samples[link.HELLO][1]
+
+    def age(kind, limit=100):
         if kind not in samples:
             return dict(fresh=False, age_ms=None)
         ms = int((time.monotonic()-samples[kind][0])*1000)
-        return dict(fresh=ms < 100, age_ms=ms)
+        return dict(fresh=ms < limit, age_ms=ms)
 
     us, *v = samples[link.STATE_FAST][1]
     central = dict(age(link.STATE_FAST), boot_id=boot, control_epoch=epoch, op_state=v[6])
@@ -103,8 +116,8 @@ def read_link(reader, writer, transport):
     upper = age(link.UPPER_STATE)
     if link.UPPER_STATE in samples:
         upper.update(limit_flags=samples[link.UPPER_STATE][1][-3])
-    power = age(link.POWER_DIAG)
+    power = age(link.POWER_DIAG, 1000)
     if link.POWER_DIAG in samples:
-        power.update(can_drops=samples[link.POWER_DIAG][1][6])
+        power.update(usb_drops=samples[link.POWER_DIAG][1][5], can_drops=samples[link.POWER_DIAG][1][6])
     diag = dict(age(link.STATE_FAST), status=[dict(name="Central", values=fields)])
     return dict(central=central, wheels=wheels, upper=upper, diagnostics=diag, power=power)
