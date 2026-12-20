@@ -3,7 +3,16 @@ name: run-log-review
 description: 走行ログ解析・試験の合否・中断原因・J4異常の確認に使う。
 ---
 
-リポジトリ直下で B に試験ディレクトリを指定。生JSONLは開かない。MCAPは未対応。
+リポジトリ直下で B に試験ディレクトリまたは MCAP を指定。まず [試験方針](../../../docs/testing/TEST_POLICY.md) に従い、履歴・新規増分・現在の状態・未確認を区別する。
+
+**V3 rosbag2 MCAP** は最初に次を実行する。
+```sh
+OUT=$(mktemp -d)
+python3 -m tools.bagpack eval "$B" --out "$OUT" && cat "$OUT/eval_report.md"
+```
+既知の試験 YAML があれば `--spec "$SPEC"`、比較対象があれば `--baseline "$A"` を追加。safety と quality を別々に読み、WARN 履歴のみを現在故障と扱わない。差は今回 − 前回。異常時だけ windows/ の該当 CSV を読む。SysID は holdout の候補評価で、実機への適用や再始動の許可には使わない。終了0は集計成功。UNKNOWN は未確認。
+
+**旧 JSONL** は試験ディレクトリを指定し、生JSONLは開かない。
 ```sh
 OUT=$(mktemp -d)
 python3 -m tools.runlog summary "$B" --out "$OUT" && cat "$OUT/summary.md"

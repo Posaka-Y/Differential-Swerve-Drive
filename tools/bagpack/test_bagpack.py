@@ -306,7 +306,7 @@ class Bag(unittest.TestCase):
         self.assertEqual(result["drive"]["1"]["rerotations"], 2)
 
 
-def v3_bag(path, telemetry=None, n=240):
+def v3_bag(path, telemetry=None, n=240, status=None):
     """50 Hz V3 CDR stream. Optionally use the real bridge to serialize telemetry."""
     magic = b"\x89MCAP0\r\n"
     channels = [
@@ -315,6 +315,8 @@ def v3_bag(path, telemetry=None, n=240):
         ("/localization/pose", "geometry_msgs/msg/PoseWithCovarianceStamped"),
         ("/state/drive", "dsd_msgs/msg/DriveState"),
     ]
+    if status:
+        channels.append(("/trial/status", "std_msgs/msg/String"))
     dt = 0.02
     x = y = yaw = w = 0.0
     with path.open("wb") as f:
@@ -364,6 +366,9 @@ def v3_bag(path, telemetry=None, n=240):
             pose = pack(
                 "7d", x, y, 0, 0, 0, math.sin(yaw / 2), math.cos(yaw / 2)
             ) + bytes(36 * 8)
+            if status:
+                payload = string(json.dumps(status(i)).encode() + b"\0")
+                f.write(record(5, pack("HIQQ", 5, i, t, t) + b"\0\1\0\0" + payload))
             for cid, payload in enumerate(
                 [
                     string(message.encode() + b"\0"),

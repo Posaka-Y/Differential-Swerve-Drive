@@ -55,10 +55,11 @@ def motor_rates(previous, data):
         )
 
 
-def export(path, out, dt=0.005):
+def export(path, out, dt=0.005, *, rows=None):
     if not math.isfinite(dt) or dt <= 0:
         raise ValueError("positive dt required")
-    rows = read(path)
+    if rows is None:
+        rows = read(path)
     out.mkdir(parents=True, exist_ok=True)
     drive = []
     odom = []

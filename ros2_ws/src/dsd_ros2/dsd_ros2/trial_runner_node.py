@@ -11,6 +11,7 @@ from rclpy.time import Time
 from std_msgs.msg import ByteMultiArray, String, UInt8MultiArray, UInt64MultiArray
 
 from tools.link import dsd_link as link
+
 from . import contract_msgs as cm
 from . import octets, qos, run
 from .planner_node import chunk
@@ -20,7 +21,8 @@ from .trial_scenarios import load_scenario
 class TrialRunner(Node):
     def __init__(self, **kwargs):
         super().__init__("dsd_trial", **kwargs)
-        self.plan = load_scenario(self.declare_parameter("trial_config", "").value)
+        self.trial_config = self.declare_parameter("trial_config", "").value
+        self.plan = load_scenario(self.trial_config)
         self.mode = self.create_publisher(UInt8MultiArray, "/cmd/mode_req", qos.QOS_EVENT)
         self.chunks = self.create_publisher(ByteMultiArray, "/cmd/trajectory_chunk", qos.QOS_CMD_STREAM)
         self.status = self.create_publisher(String, "/trial/status", qos.QOS_EVENT)
@@ -70,7 +72,10 @@ class TrialRunner(Node):
                     self.finish("central fault")
 
     def report(self, phase, reason=None):
-        result = dict(scenario=self.plan.name, session=self.session, phase=phase, reason=reason,
+        result = dict(scenario=self.plan.name, trial_config=self.trial_config,
+                      tolerance_m=self.plan.tolerance, tolerance_rad=self.plan.angle_tol,
+                      safety_m=self.plan.limit, safety_rad=self.plan.angle_limit,
+                      session=self.session, phase=phase, reason=reason,
                       deviations=self.deviations, seq=self.seq, **self.metrics)
         result["safety_fault"] = reason is not None and reason != "operator stop"
         result["quality_pass"] = self.deviations == 0

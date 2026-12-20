@@ -14,6 +14,12 @@
 
 ---
 
+## 2026-12-21 Wave 4 走行ログの一括評価
+
+V3 MCAP の合否・前回差・異常窓・同定を [bagpack eval](tools/bagpack/README.md) に統合。表示用 digest の省略で異常を落とさないよう判定を先に行う。試験ノードに設定パスと許容値を記録し、control に既存の /trial/status を使う。履歴と新規増分、安全と品質、候補モデルの検証を分離。
+
+合成 MCAP（50 Hz、240 標本）で完走 PASS・holdout 検証成功、CAN 累計 106 のみ WARN、新規増分と再回転・安全異常 FAIL を確認。bagpack・SysID・runlog 計29件、Jazzy 71件合格。ラッパーはオフライン評価と模擬 launch で確認。実機・配備版・J601 の変更なし。次は実収録の終了時処理とログの照合。
+
 <a id="wave3-20261221"></a>
 ## 2026-12-21　Wave 3のオフライン統合
 
