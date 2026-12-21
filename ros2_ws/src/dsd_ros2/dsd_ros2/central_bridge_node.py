@@ -518,6 +518,13 @@ class CentralBridge(Node):
                     self.valid = (
                         role == 1 and self.hash == CONSTANTS_HASH and bool(self.boot)
                     )
+                    # R4 accepts polarity writes but sends body angles straight
+                    # to radial-jig drives. Do not arm a probe on that geometry.
+                    if (self.valid and self.telemetry.transport == "serial"
+                            and (self.source == "probe" or self.use_cache)
+                            and self.build_id != 0xd0a0e25a):
+                        self.valid = False
+                        self.get_logger().error("Polarity requires the 10/2/6 radial Central build")
                     if self.valid and self.use_cache:
                         from .polarity_probe import load_cache
                         self.trial_mask = load_cache(self.boot)

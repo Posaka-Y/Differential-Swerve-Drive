@@ -16,7 +16,8 @@ judge_free_spin = ref.judge_free_spin
 resolve_flips = ref.resolve_flips
 OMEGA = ref.PROBE_OMEGA_RAD_S
 RPM = OMEGA * DRIVE["module_radius_m"] / DRIVE["wheel_radius_m"] * 60 / math.tau
-TANGENTS = tuple(math.atan2(m["x_m"], -m["y_m"]) for m in DRIVE["modules"])
+# Both USB and SIL DRIVE_STATE carry local radial-jig angles.
+TANGENTS = (math.pi / 2,) * 3
 DEFAULT_CACHE = "~/.local/state/dsd/polarity_cache.json"
 
 

@@ -193,6 +193,30 @@ int main()
     assert(!window.healthy(3000300,8));
     window.observe(3000400,9,0);
     assert(!window.healthy(3000400,8) && window.healthy(3000400,9));
+    // Independent physical oracle: IDs 1/2/3 at 10/2/6 o'clock, jig zero radial.
+    // Start from the unwrapped steering angles recorded before the R4 abort.
+    const auto geometry=installed_geometry();
+    const float azimuth[]={60,-60,180}, jig_start[]={-493.418f,-311.66f,46.23f};
+    ModuleFeedback measured[3]{};
+    for (int i=0;i<3;i++) {
+        measured[i]=installed[i].to_body({jig_start[i],0,true});
+        assert(fabsf(measured[i].steer_unwrapped_deg-jig_start[i]-azimuth[i])<.001f);
+        const auto &g=geometry.modules[i];
+        assert(fabsf(g.x_m-.25f*cosf(azimuth[i]*.01745329252f))<1e-6f);
+        assert(fabsf(g.y_m-.25f*sinf(azimuth[i]*.01745329252f))<1e-6f);
+    }
+    for (const Twist2d cmd : {Twist2d{.1f,0,0},Twist2d{0,.1f,0},Twist2d{0,0,.55f},Twist2d{0,0,-.55f}}) {
+        CoordinatorState state{};
+        CoordinatorOutput out{};
+        assert(coordinate_twist(geometry,cmd,{},measured,&state,&out));
+        for (int i=0;i<3;i++) {
+            const auto local=installed[i].to_local(out.modules[i]);
+            const float expected=cmd.omega_rad_per_s ? 90.f :
+                (cmd.vy_mps ? 90.f : 0.f)-azimuth[i];
+            assert(fabsf(remainderf(local.steer_unwrapped_deg-expected,180.f))<.01f);
+            assert(fabsf(local.steer_unwrapped_deg-jig_start[i])<101.f);
+        }
+    }
     DriveInstallation radial{60,-60,-1};
     ModuleTarget target{};
     target.steer_unwrapped_deg=20;

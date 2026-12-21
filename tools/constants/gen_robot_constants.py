@@ -85,6 +85,16 @@ def macros(key, value):
         yield f"#define {key} ({literal})"
 
 
+def installation(profile):
+    """Assembly geometry is Central-specific, separate from the CAN peer profile."""
+    hours = profile["clock_by_can_id"]
+    require(profile["frame"] == "base_link" and profile["jig_zero"] == "radial", "jig")
+    require(len(hours) == 3 and all(type(h) is int and 1 <= h <= 12 for h in hours)
+            and len(set(hours)) == 3 and len({h % 4 for h in hours}) == 1, "clock positions")
+    # Clockwise from forward vs REP-103 CCW. Wheel polarity remains uncalibrated.
+    return [float((-30 * h + 179) % 360 - 179) for h in hours]
+
+
 def generate(c):
     canonical = json.dumps(c, sort_keys=True, separators=(",", ":"), allow_nan=False)
     validate(c)
@@ -94,7 +104,13 @@ def generate(c):
               f"#define DSD_ROBOT_CONSTANTS_HASH UINT32_C(0x{digest})", *macros("DSD", c)]
     python = [f"# {notice}", f"CONSTANTS_HASH = 0x{digest}"]
     python.extend(f"{k.upper()} = {pformat(c[k], width=90)}" for k in sorted(c))
-    return {ROOT / "central_firmware/include/generated/robot_constants.h": "\n".join(header) + "\n",
+    angles = installation(json.loads(SOURCE.with_name("drive_installation.json").read_text()))
+    mount = [f"/* {notice} */", "#pragma once",
+             *macros("DSD_INSTALLED_AZIMUTH_DEG", angles)]
+    return {ROOT / "central_firmware/include/generated/drive_installation.h": "\n".join(mount) + "\n",
+            Path(__file__).with_name("drive_installation.py"):
+                f"# {notice}\nAZIMUTH_DEG = {tuple(angles)!r}\n",
+            ROOT / "central_firmware/include/generated/robot_constants.h": "\n".join(header) + "\n",
             Path(__file__).with_name("robot_constants.py"): "\n".join(python) + "\n"}
 
 

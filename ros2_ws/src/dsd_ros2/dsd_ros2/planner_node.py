@@ -11,6 +11,7 @@ from rclpy.node import Node
 from rclpy.time import Time
 from std_msgs.msg import ByteMultiArray, String, UInt8MultiArray, UInt64MultiArray
 
+from tools.constants.drive_installation import AZIMUTH_DEG
 from tools.link import dsd_link as link
 
 from . import contract_msgs as cm
@@ -142,6 +143,8 @@ class Planner(Node):
         self.steer = tuple(values.get(f"steering_link_{i}") for i in (1, 2, 3))
         if None in self.steer:
             self.steer = None
+        else:
+            self.steer = tuple(a + math.radians(offset) for a, offset in zip(self.steer, AZIMUTH_DEG))
 
     def circles(self, msg):
         try:

@@ -1,5 +1,6 @@
 #pragma once
 #include "control/swerve_coordinator.h"
+#include "generated/drive_installation.h"
 #include <math.h>
 
 namespace dsd::central {
@@ -21,30 +22,24 @@ struct DriveInstallation {
     }
 };
 
-#ifdef DSD_DRIVE_INSTALLATION_0_POSITION_DEG
+// Zero points radially along the module axis. A 180 degree ambiguity
+// changes wheel polarity only. Preserve unwrapped turns in both directions.
+constexpr DriveInstallation radial_mount(float azimuth) {
+    return {azimuth, -azimuth, 1.f};
+}
 constexpr DriveInstallation installed[kDriveModuleCount] = {
-    {DSD_DRIVE_INSTALLATION_0_POSITION_DEG, DSD_DRIVE_INSTALLATION_0_FRONT_LOCAL_DEG,
-     DSD_DRIVE_INSTALLATION_0_WHEEL_SIGN},
-    {DSD_DRIVE_INSTALLATION_1_POSITION_DEG, DSD_DRIVE_INSTALLATION_1_FRONT_LOCAL_DEG,
-     DSD_DRIVE_INSTALLATION_1_WHEEL_SIGN},
-    {DSD_DRIVE_INSTALLATION_2_POSITION_DEG, DSD_DRIVE_INSTALLATION_2_FRONT_LOCAL_DEG,
-     DSD_DRIVE_INSTALLATION_2_WHEEL_SIGN},
+    radial_mount(DSD_INSTALLED_AZIMUTH_DEG_0),
+    radial_mount(DSD_INSTALLED_AZIMUTH_DEG_1),
+    radial_mount(DSD_INSTALLED_AZIMUTH_DEG_2),
 };
-
-#else
-// Without an installation table the existing base_link convention is unchanged.
-constexpr DriveInstallation installed[3] = {{0,0,1},{0,0,1},{0,0,1}};
-#endif
 
 inline CoordinatorConfig installed_geometry() {
     auto config=default_coordinator_config();
-#ifdef DSD_DRIVE_INSTALLATION_0_POSITION_DEG
     for (int i=0;i<kDriveModuleCount;i++) {
         const float azimuth=installed[i].position_deg*.01745329252f;
         config.modules[i].x_m=kProjectModuleRadiusM*cosf(azimuth);
         config.modules[i].y_m=kProjectModuleRadiusM*sinf(azimuth);
     }
-#endif
     return config;
 }
 } // namespace dsd::central

@@ -7,6 +7,7 @@ from math import cos, hypot, isfinite, pi, sin
 from time import perf_counter
 from typing import NamedTuple
 
+from tools.constants.drive_installation import AZIMUTH_DEG
 from tools.constants.robot_constants import DRIVE
 from tools.link.dsd_link import trajectory_chunk
 
@@ -15,7 +16,8 @@ from .trajectory import Reference, angle_delta, sample
 H = 0.02
 D = H * H / 2
 E = H**3 / 6
-MODULES = tuple((m["x_m"], m["y_m"]) for m in DRIVE["modules"])
+MODULES = tuple((DRIVE["module_radius_m"] * cos(a*pi/180), DRIVE["module_radius_m"] * sin(a*pi/180))
+                for a in AZIMUTH_DEG)
 DR = 60 / (2 * pi * DRIVE["wheel_radius_m"] * DRIVE["drive_ratio"])
 SR = 30 / (pi * DRIVE["steer_ratio"])
 LIMIT = DRIVE["planned_motor_rpm"]

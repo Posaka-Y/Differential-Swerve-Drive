@@ -1,6 +1,5 @@
 import hashlib
 import json
-import re
 import subprocess
 import sys
 import unittest
@@ -41,6 +40,13 @@ class ConstantsTest(unittest.TestCase):
         self.assertEqual(rc.SAFETY_LIMITS, dict(teleop_timeout_ms=150, commit_lease_ms=50,
                                                 chunk_horizon_ms=[50, 150]))
 
+    def test_radial_installation(self):
+        from tools.constants.drive_installation import AZIMUTH_DEG
+        self.assertEqual(AZIMUTH_DEG, (60, -60, 180))
+        for bad in ([10, 10, 6], [10, 2, 5], [10, 2], [10, 2, 18]):
+            with self.assertRaises(ValueError):
+                gen.installation(dict(frame="base_link", jig_zero="radial", clock_by_can_id=bad))
+
     def test_geometry(self):
         header = (gen.ROOT / "central_firmware/include/control/swerve_coordinator.h").read_text()
         for field, macro, value in [
@@ -57,16 +63,14 @@ class ConstantsTest(unittest.TestCase):
     def test_odometry(self):
         source = (gen.ROOT / "firmware/src/odometry.c").read_text()
         o = rc.ODOMETRY
-        diameter, counts = re.search(r"mm_count=([\d.]+)f\*PI/([\d.]+)f", source).groups()
-        self.assertEqual(float(diameter), 1000 * o["wheel_diameter_m"])
-        self.assertEqual(float(counts), o["counts_per_rev"])
-        self.assertIn(f'transverse-{1000*o["j4"]["x_m"]}f*a', source)
-        self.assertIn(f'(right-left)/{1000*(o["j6"]["y_m"]-o["j5"]["y_m"])}f', source)
-        # Longitudinal encoders do not use their forward offset in odometry.c.
+        self.assertIn("mm_count=(1000.f*DSD_ODOMETRY_WHEEL_DIAMETER_M)*PI/DSD_ODOMETRY_COUNTS_PER_REV", source)
+        self.assertIn("lever_mm=1000.f*DSD_ODOMETRY_J4_X_M", source)
+        self.assertIn("track_mm=1000.f*(DSD_ODOMETRY_J6_Y_M-DSD_ODOMETRY_J5_Y_M)", source)
+        self.assertIn("transverse-lever_mm*a", source)
+        self.assertIn("(right-left)/track_mm", source)
         for index, name in enumerate(("transverse", "right", "left")):
-            wheel = o[f"j{index+4}"]
-            sign = "-" if wheel["count_sign"] == -1 else ""
-            self.assertIn(f"{name}={sign}d[{index}]*mm_count", source)
+            self.assertIn(f"{name}=DSD_ODOMETRY_J{index+4}_COUNT_SIGN*d[{index}]*mm_count", source)
+        # Longitudinal encoders do not use their forward offset in odometry.c.
         self.assertEqual(o["j5"]["x_m"], o["j6"]["x_m"])
         self.assertEqual(o["j6"]["x_m"], 0.193)
 

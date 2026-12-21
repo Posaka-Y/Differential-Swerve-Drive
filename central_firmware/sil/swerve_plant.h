@@ -33,6 +33,7 @@ private:
 
 // Equal-weight least squares for a ring centered on base_link.
 void integrate(Pose &pose, const Wheels &wheels);
+void integrate(Pose &pose, const Wheels &wheels, const dsd::central::CoordinatorConfig &geometry);
 void integrate(Pose &pose, double vx, double vy, double omega);
 
 }  // namespace sil

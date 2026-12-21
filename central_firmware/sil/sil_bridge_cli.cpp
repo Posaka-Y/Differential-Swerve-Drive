@@ -2,6 +2,7 @@
 #include "control/central_led.h"
 #include "protocol/drive_v2.h"
 #include "swerve_plant.h"
+#include "control/drive_installation.h"
 extern "C" {
 #include "upper_canonical_core.h"
 #include "led_status.h"
@@ -18,7 +19,8 @@ using namespace dsd;
 using namespace central;
 
 struct Bridge {
-    CentralRtCore core{1, {12,12,.5f,1}};
+    const CoordinatorConfig geometry = installed_geometry();
+    CentralRtCore core{1, {12,12,.5f,1}, geometry};
     sil::Plant plant{90, sil::WheelFF::Analytic};
     RtInputs in{};
     RtOutput rt{};
@@ -43,11 +45,12 @@ struct Bridge {
     void contact(sil::Wheels &w) const {
         const auto mask = reversed_mask ^ polarity_mask;
         if (!mask || mask == 7) return;
-        static const auto cfg = default_coordinator_config();
+        // The simulated motors and USB report jig angles. Ground contact
+        // and the rigid-body integrator operate in base_link.
         double tangent[3], sum = 0;
         for (int i=0; i<3; ++i) {
-            const auto &g = cfg.modules[i];
-            const auto angle = w[i].angle_deg / sil::deg;
+            const auto &g = geometry.modules[i];
+            const auto angle = (w[i].angle_deg + installed[i].position_deg) / sil::deg;
             const double dot = (g.x_m*std::sin(angle) - g.y_m*std::cos(angle))
                                / std::hypot(g.x_m,g.y_m);
             if (std::abs(dot) < 0.99) return;
@@ -136,7 +139,7 @@ struct Bridge {
             bool quiet = rt.op.state == OperationState::Stopping;
             for (int i = 0; i < 3; ++i) {
                 const auto w = measured_wheels[i];
-                in.wheels[i] = {float(w.angle_deg), float(sign(i)*w.rpm), true};
+                in.wheels[i] = installed[i].to_body({float(w.angle_deg), float(sign(i)*w.rpm), true});
                 quiet &= std::abs(w.rpm) <= 12 && std::abs(plant.modules[i].steer_mode*DSD_DRIVE_STEER_RATIO) < 1;
             }
             still_ms = quiet ? still_ms+5 : 0;
@@ -151,7 +154,7 @@ struct Bridge {
         const double t = (us%5000 + 500)*1e-6;
         sil::Wheels actual{};
         for (int i = 0; i < 3; ++i) {
-            const auto &m = rt.allocation.modules[i];
+            const auto m = installed[i].to_local(rt.allocation.modules[i]);
             const double a = rt.steer_accel_dps2[i], v = m.steer_rate_deg_per_s;
             const auto before = plant.wheels[i];
             if (!rt.op.output_permitted) plant.coast(i);
@@ -161,9 +164,10 @@ struct Bridge {
             actual[i] = {(before.angle_deg+after.angle_deg)/2, (before.rpm+after.rpm)/2};
         }
         contact(actual);
-        sil::integrate(plant.pose, actual);
+        for (int i=0; i<3; ++i) actual[i].angle_deg += installed[i].position_deg;
+        sil::integrate(plant.pose, actual, geometry);
         sil::Pose delta{};
-        sil::integrate(delta, actual);
+        sil::integrate(delta, actual, geometry);
         in.twist = {float(delta.x/sil::dt),float(delta.y/sil::dt),float(delta.yaw/sil::dt)};
         us += 1000;
     }

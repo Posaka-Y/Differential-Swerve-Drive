@@ -178,6 +178,17 @@ def test_abort(change):
     assert sample(p, 0.5) == 0 and p.request is None
 
 
+def test_ground_r4_body_angles_are_not_local_tangents():
+    assert TANGENTS == (math.pi/2,) * 3
+    probe = Probe()
+    sample(probe, 0)
+    probe.enter("TRIAL", 0)
+    for i in range(1, 104):
+        sample(probe, i*.02, state=3, rate=.55, rpm=(40,40,40),
+               steer=tuple(map(math.radians, (240, 0, 120))))
+    assert probe.phase == "ABORT" and "steering" in probe.reason
+
+
 def test_steering_timeout():
     p = Probe()
     p.enter("TRIAL", 0)

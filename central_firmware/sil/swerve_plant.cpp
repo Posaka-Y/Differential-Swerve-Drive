@@ -85,9 +85,14 @@ void Plant::apply(int i, double common, double diff)
 
 void integrate(Pose &pose, const Wheels &wheels)
 {
+    integrate(pose, wheels, config);
+}
+
+void integrate(Pose &pose, const Wheels &wheels, const dsd::central::CoordinatorConfig &geometry)
+{
     double vx = 0, vy = 0, moment = 0, radius2 = 0;
     for (int i = 0; i < 3; ++i) {
-        const auto &g = config.modules[i];
+        const auto &g = geometry.modules[i];
         const double v = wheels[i].rpm * 2 * pi * g.wheel_radius_m / 60;
         const double x = v * std::cos(wheels[i].angle_deg / deg);
         const double y = v * std::sin(wheels[i].angle_deg / deg);
