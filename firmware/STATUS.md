@@ -2,6 +2,8 @@
 
 **試験・判定変更前に必読**　[試験を進めるための判断方針](../docs/testing/TEST_POLICY.md)。
 
+12/21 **中央R5 `d0a0e25a` 配備**。10時・2時・6時の取付配置を反映。無励磁点検合格、実動未確認。次は台上で接線と回転方向を照合。[記録](PROGRESS.md#radial-r5-20261221)。以下は過去の記録。
+
 12/21 **中央R4 `fed8011a` 配備**。接地プローブは並進上限で中断、出力OFF。取付角変換の修正と台上確認が先。[記録](PROGRESS.md#probe-r4-20261221)。以下はR3以前の記録。
 
 12/21 **起動待ち修正版（中央R3 `9ad1b1b4` / 駆動R2 `f5cd6423` / 測位据置 `e081dc9c`）で台上浮上試験完了**（[記録](PROGRESS.md)・[台帳](releases/CURRENT.json)）。`turn-power` 合格（`ob-turn-power-omtqu5gg`/`kwgxaisr`、C620応答 `1.70..1.74 s`、自動OFF）。`mode:=teleop`（`bench-teleop-20261221-171232`、励磁 `80.77 s`、舵角344〜525°、±377 rpm、Ready 28窓）でFault 0・新規ドロップ全0・`>150 rpm`スパイク0・整定1 s後の`>5 rpm`再回転 `[0,0,0]`・`/sysid/telemetry` 10,581件取得・`motor_en=0`確認済み。床上試験・駆動輪の実極性・荷重下HOLDは未確認。以下は前回R2配備時の記録。
