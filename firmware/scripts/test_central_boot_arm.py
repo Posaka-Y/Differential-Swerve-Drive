@@ -241,7 +241,7 @@ def main():
         scan(FW / "build/canonical-can" / stem)
     data = CENTRAL.with_suffix(".bin").read_bytes()
     assert b"DSD Central V3" in data and all(struct.pack("<I", t) in data for t in (0x3b616b48, 0xe081dc9c))
-    release = FW / "releases/central-v3-can-relay-20261221-r8/artifacts/central_v3_g474.bin"
+    release = FW / "releases/central-v3-can-relay-20261221-r9/artifacts/central_v3_g474.bin"
     assert data == release.read_bytes()
     image = data.ljust(PRIMARY, b"\xff") + b"".join(map(record, range(1, 129))) + b"\xa5"*2048
     # Execute only the offline backup check from the DFU script.

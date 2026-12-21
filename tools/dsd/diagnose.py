@@ -156,6 +156,21 @@ def bounds(values):
     return [min(xs), max(xs)] if xs else None
 
 
+def motor_peaks(samples):
+    """Independent raw peaks, not simultaneous torque or a tracking ratio."""
+    units = {}
+    for row in samples:
+        unit = row["unit"]
+        key = (unit, row["drive_boot"])
+        peaks = units.setdefault(key, dict(unit=unit, boot=row["drive_boot"], count=0,
+                                          cmd=[0, 0], feedback=[0, 0]))
+        peaks["count"] += 1
+        for key, field in (("cmd", "command_raw"), ("feedback", "feedback_raw")):
+            for i in range(2):
+                peaks[key][i] = max(peaks[key][i], abs(row[field][i]))
+    return list(units.values())
+
+
 def bag(path):
     from tools.bagpack.digest import DROP_KEYS, read, summarize, vector
     rows = read(path)
@@ -193,7 +208,9 @@ def bag(path):
     if missing or causes or d["uncertain"]:
         actions.append("最初の異常時刻と収録トピックを照合")
     verdict = "FAULT(要電源確認)" if d["fault_count"] else "WARN" if actions else "OK"
-    return dict(schema=SCHEMA, source="mcap", verdict=verdict, missing=missing,
+    feedback = motor_peaks(sample for _, topic, data in rows if topic == "/sysid/telemetry"
+                           for sample in data.get("motor_feedback", []))
+    return dict(schema=SCHEMA, source="mcap", verdict=verdict, missing=missing, motor_peaks=feedback,
                 messages=d["messages"], first_fault=d.get("first_fault"), power=power,
                 drops=drops, drives=d.get("drive"), causes=causes,
                 actions=actions)
@@ -329,7 +346,9 @@ def diagnose_path(path):
             issue("完了未記録・途中終了", "ライブ状態で現在の動力・異常を確認")
     else:
         verdict = "WARN" if causes else "OK"
-    return dict(schema=SCHEMA, source="jsonl", verdict=verdict, origin=origin,
+    feedback = motor_peaks(sample for row in rows for batch in row.get("motor_frames", [])
+                           for sample in batch["samples"])
+    return dict(schema=SCHEMA, source="jsonl", verdict=verdict, origin=origin, motor_peaks=feedback,
                 kind=meta.get("result", {}).get("kind"), preflight="preflight" in meta,
                 wake_ms=wake, ready_ms=ready, first_fault_ms=first, timeline=timeline,
                 pre_fault=context if first is not None else [], drives=metrics, power=power,
@@ -355,6 +374,11 @@ def render_diagnosis(r):
         else:
             lines.append("MCAP {messages} msgs first={first_fault} missing={missing}".format(**r))
         lines.append("Drive {drives}\nPower {power}".format(**r))
+        if not r.get("motor_peaks"):
+            lines.append("C620電流返信の記録なし（Driveのpeak_aは指令絶対値和）")
+        for motor in r.get("motor_peaks", []):
+            lines.append("D{unit} boot={boot} C620 {count}点 全区間絶対最大raw M1/M2 "
+                         "指令{cmd} 返信{feedback}".format(**motor))
     lines.append(f"Δdrops {r['drops']}")
     if r["causes"]:
         lines.append(" → ".join(r["causes"]))

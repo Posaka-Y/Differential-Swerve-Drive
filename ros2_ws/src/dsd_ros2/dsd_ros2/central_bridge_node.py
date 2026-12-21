@@ -6,6 +6,7 @@ import os
 import select
 import subprocess
 import time
+from collections import deque
 from pathlib import Path
 
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
@@ -82,6 +83,8 @@ class CentralBridge(Node):
                 Bool, "/upper/drive_ok", self.upper_ok, qos.QOS_CMD_STREAM
             )
         self.rotation_status = None
+        self.motor_frames = deque(maxlen=64)
+        self.motor_feedback = None
         self.ob_ready = False
         self.declare_parameter("led_christmas", False)
         self.led_seq = self.led_next_us = 0
@@ -526,6 +529,8 @@ class CentralBridge(Node):
                 values = link.LAYOUT[p.type].unpack(p.payload)
                 if p.type == link.HELLO:
                     self.sysid_raw = None
+                    self.motor_feedback = None
+                    self.motor_frames.clear()
                     if values[3] != self.boot:
                         self.polarity_stamp = 0
                     self.fast_us = self.spin = self.spin_at = self.pad_at = 0
@@ -539,7 +544,7 @@ class CentralBridge(Node):
                     # to radial-jig drives. Do not arm a probe on that geometry.
                     if (self.valid and self.telemetry.transport == "serial"
                             and (self.source == "probe" or self.use_cache)
-                            and self.build_id not in (0xd0a0e25a, 0x2fa8eca1, 0xa8d969d0, 0x9be140b9)):
+                            and self.build_id not in (0xd0a0e25a, 0x2fa8eca1, 0xa8d969d0, 0x9be140b9, 0xf0672d46)):
                         self.valid = False
                         self.get_logger().error("Polarity requires the 10/2/6 radial Central build")
                     if self.valid and self.use_cache:
@@ -570,6 +575,13 @@ class CentralBridge(Node):
     def publish_frame(self, kind, us, *v):
         self.telemetry.observe(kind, us, *v)
         ns = self.sync.host_ns(us) + self.ros_offset
+        if kind == link.MOTOR_FEEDBACK:
+            samples = link.motor_feedback(us, v)
+            self.motor_feedback = (us, samples)
+            if samples and self.ob_mode == "rotation":
+                self.motor_frames.append(dict(t_central_us=us, epoch=self.epoch,
+                                              central_boot=self.boot, samples=samples))
+            return
         if kind == link.ROTATION_STATUS and self.ob_mode == "rotation":
             self.rotation_status = (us, *v)
             return
@@ -747,6 +759,10 @@ class CentralBridge(Node):
                 "current_b_cmd_a": ib,
                 "current_cmd_a": [(a - b) * 0.5 for a, b in zip(ia, ib)],
             }
+            if self.motor_feedback is not None:
+                if self.motor_feedback[0] == us:
+                    payload["motor_feedback"] = self.motor_feedback[1]
+                self.motor_feedback = None
             if self.sysid_raw is not None:
                 raw_us, speeds, gyro_z, _residual = self.sysid_raw
                 if 0 <= us - raw_us <= 100_000:

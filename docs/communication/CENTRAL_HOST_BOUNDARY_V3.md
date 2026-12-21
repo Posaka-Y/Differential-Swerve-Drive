@@ -122,7 +122,8 @@ typedef struct __attribute__((packed)) {
 | `0x13 UPPER_GOAL` | Host → Central | 20 Hz/イベント | 上半身目標（Z/R/θ位置・速度上限・グリッパー開閉・ホーミング要求） |
 | `0x14 LED_THEME` | Host → Central | 有効時5 Hz、変更時 | 独立したseq u32とtheme u8（0 通常、1 クリスマス）。HELLO成立後、連番は1始まりで単調増加。重複・不正値・予約フラグを拒否。更新から600 msまたは再結合で解除。走行、上半身、入力期限に影響しない |
 | `0x80 STATE_FAST` | Central → Host | 100 Hz | `central_time_us`、融合pose/twist（odom基準）、状態機械、`motor_en`、異常/縮退フラグ、適用中チャンクseq |
-| `0x81 DRIVE_STATE` | Central → Host | 50 Hz | 駆動3輪の舵角・輪速・電流・状態・異常理由・CANエラー統計（TEC/REC/Bus-Off） |
+| `0x81 DRIVE_STATE` | Central → Host | 50 Hz | 駆動3輪の舵角・輪速・指令電流（符号付きmA）・状態・異常理由・CANエラー統計（TEC/REC/Bus-Off） |
+| `0x8E MOTOR_FEEDBACK` | Central → Host | 最大50 Hz | R9で追加。新規CAN標本のある周期のみ。対応する0x81と中央時刻が同一。 |
 | `0x82 IMU_ODOM_RAW` | Central → Host | 50〜100 Hz | ODOM 3輪速度・IMU生加速度/角速度・品質フラグ・3者整合残差（影モード検証＆rosbag解析用） |
 | `0x83 UPPER_STATE` | Central → Host | 50 Hz | Z/R/θ実測・リミット・グリッパー・干渉ガード状態 |
 | `0x84 POWER_DIAG` | Central → Host | 10 Hz | INA228 2系統V/I、USB/CANドロップ数、各ノードFW版・稼働率 |
@@ -276,3 +277,10 @@ map
 - [ ] `config/robot_constants.json` 以外の直書き物理定数が増えていないか
 - [ ] 1つの構造課題に対し、対象外ファイルの無関係なリファクタや過剰抽象化が混ざっていないか
 - [ ] 削減後も Stage 1 / Stage 2 テストと ARM クロスビルドが全通過しているか
+
+
+### 2026-12-21 中央R9のモーター診断
+
+0x8EはLE 104 B。中央の送出基準時刻（µs、u64）に続き、ID順に32 B×3。各局は中央受信時刻µsと駆動boot（u64各1）、駆動時刻µs（u32、周回あり）、指令M1/M2とC620返信M1/M2（符号付きi16 raw）、ローターM1/M2（u16、8192カウント/回転）。boot=0は欠測。中央受信時に給電中で直近10 ms未満の同一世代STATEが両モーター有効、送出時に受信後30 ms未満のときのみ採用。V2_CURRENTには個別の新着ビットがなく、駆動が保持した直近の返信を含み得る。中央と駆動の時計を直接減算しない。追加通信量はUSBで最大5,800 B/s、CAN変更なし。
+
+ROSは同じ中央時刻の /sysid/telemetry に motor_feedback を加える。専用旋回試験では samples.jsonl の motor_frames に保存し、停止確認時にも残りを回収する。従来の motor_current_a と peak_a は2モーター分の指令絶対値和。診断の指令・返信の最大値は独立で、比を電流追従率として扱わない。過去のR8以前のログでは返信をゼロ扱いしない。

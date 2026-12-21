@@ -205,6 +205,16 @@ class Diagnosis(unittest.TestCase):
             self.assertEqual(r["verdict"], "FAULT(要電源確認)")
             self.assertEqual(r["actions"][0], "記録後の動力状態を現地確認")
 
+    def test_feedback_separate_from_command(self):
+        row = sample(0, 3, 5)
+        self.assertIn("電流返信の記録なし", render_diagnosis(diagnose_path(self.log([row]))))
+        row["motor_frames"] = [dict(samples=[dict(unit=3, drive_boot=135,
+            command_raw=[-11,12], feedback_raw=[8,-6])])]
+        report = diagnose_path(self.log([row]))
+        self.assertEqual(report["motor_peaks"], [dict(unit=3, boot=135, count=1,
+                                                    cmd=[11,12], feedback=[8,6])])
+        self.assertIn("指令[11, 12] 返信[8, 6]", render_diagnosis(report))
+
     def test_turn_lift(self):
         path = self.log([sample(0, 1, 2), sample(1800, 2, 3), sample(2200, 3, 5),
                          sample(2300, 4, 6), sample(2600, 0, 7)])

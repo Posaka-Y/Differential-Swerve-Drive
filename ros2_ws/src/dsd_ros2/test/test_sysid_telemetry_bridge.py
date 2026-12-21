@@ -1,5 +1,6 @@
 """Exercise the bridge packet path without a transport or device."""
 
+from collections import deque
 import json
 import math
 import tempfile
@@ -18,7 +19,8 @@ class SysidTelemetry(unittest.TestCase):
         self.node = Mock(
             child=None,
             ros_offset=0,
-            sysid_raw=None,
+            sysid_raw=None, motor_feedback=None, motor_frames=deque(maxlen=64),
+            ob_mode="rotation", boot=133, epoch=2,
             last_drive=None,
             wheels=[0.0] * 3,
             upper=None,
@@ -50,6 +52,26 @@ class SysidTelemetry(unittest.TestCase):
             *([0] * 13),
         )
         return json.loads(self.node.sysid_pub.publish.call_args.args[0].data)
+
+    def test_motor_samples_are_not_repeated_or_mixed(self):
+        from tools.rotation_trial import trial_record
+        a = [99990, 218, 32000, 10, -20, -30, 40, 0, 8191]
+        b = [99990, 0, 32000, 11, -21, -31, 41, 1, 2]
+        c = [99991, 135, 12000, -300, 400, -290, 411, 8188, 12]
+        self.packet(link.MOTOR_FEEDBACK, 100000, *a, *b, *c)
+        values = self.drive(100000)["motor_feedback"]
+        self.assertEqual([v["unit"] for v in values], [1, 3])
+        self.assertEqual(values[1]["feedback_raw"], [-290, 411])
+        self.assertEqual(values[1]["command_raw"], [-300, 400])
+        self.assertEqual(values[1]["rotor"], [8188, 12])
+        self.assertNotIn("motor_feedback", self.drive(120000))
+        self.packet(link.MOTOR_FEEDBACK, 120000, *a, *b, *c)
+        self.assertNotIn("motor_feedback", self.drive(140000))
+        frames = trial_record({}, self.node)["motor_frames"]
+        self.assertEqual([v["t_central_us"] for v in frames], [100000,120000])
+        self.assertEqual(frames[0]["samples"], values)
+        self.assertNotIn("motor_frames", trial_record({}, self.node))
+        self.assertFalse(link.motor_feedback(130000, a+b+c))
 
     def test_signed_and_fresh(self):
         self.assertIn("/sysid/telemetry", CONTROL_TOPICS)

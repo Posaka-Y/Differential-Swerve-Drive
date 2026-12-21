@@ -41,6 +41,17 @@ LAYOUT = {MOTOR_FEEDBACK: Struct("<Q" + "QQI4h2H"*3),
 Packet = namedtuple("Packet", "type seq payload flags")
 
 
+def motor_feedback(us, values):
+    """Decode 0x8e. Each row is one CAN sample, not a held DRIVE_STATE."""
+    result = []
+    for i in range(3):
+        rx, boot, tick, c1, c2, a1, a2, r1, r2 = values[9*i:9*i+9]
+        if boot and 0 <= us-rx < 30000 and max(r1, r2) < 8192:
+            result.append(dict(unit=i+1, drive_boot=boot, drive_us=tick, received_us=rx,
+                               command_raw=[c1, c2], feedback_raw=[a1, a2], rotor=[r1, r2]))
+    return result
+
+
 def trajectory_chunk(seq, epoch, t0_us, segments):
     if not 1 <= len(segments) <= 3:
         raise ValueError("expected 1..3 segments")

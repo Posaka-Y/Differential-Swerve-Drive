@@ -130,6 +130,10 @@ snapshot_timeはまとめた時刻であり、C620とAMTの同時サンプリン
 sample_sequenceは新しいsnapshotごとに進み、再送で進めません。受信freshnessはsample sequenceの進行と受信時刻で判定します。
 applied sequenceが同じでも停止保持中なら正常です。指令の適用進行監視とは別に扱います。
 
+### V3実装のV2_CURRENT（16 B、50 Hz）
+
+駆動R3は0x2D0+IDで [drive_v2_current_t](../../firmware/include/protocol/drive_v2.h) を送る。下記の旧設計64 BとはDLCが異なる。符号付き指令2値、C620電流返信2値、ローター角2値、駆動時刻。中央R9の[USB診断](CENTRAL_HOST_BOUNDARY_V3.md)はこの標本を使う。
+
 ### DRIVE_DIAG_V2（64byte、optional）
 
 offset0/8/16はcentral_boot/epoch/node_boot:uint64、24 sample_sequence:uint32、28 snapshot_time_us:uint32。

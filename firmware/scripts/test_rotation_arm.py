@@ -258,12 +258,12 @@ class Sensor(Sender):
 
 class Rig:
     """Synchronous virtual time. Only the local operator and sensors are synthetic."""
-    def __init__(self, build=BUILD, release=images.CENTRAL_20261221_R8, sensor_delay_ms=0):
+    def __init__(self, build=BUILD, release=images.CENTRAL_20261221_R9, sensor_delay_ms=0):
         self.central = Central(build)
         self.sensor = Sensor()
         assert 0 <= sensor_delay_ms < 5
         self.origin = self.sensor.ticks // 48 - 1000 * sensor_delay_ms
-        archived = None if release == images.CENTRAL_20261221_R8 else images.read_image(images.DRIVE_20261221_R2)
+        archived = None if release in (images.CENTRAL_20261221_R8, images.CENTRAL_20261221_R9) else images.read_image(images.DRIVE_20261221_R2)
         self.drives = [Drive(i + 1, a, archived) for i, a in enumerate((-17.2, -179.9, 165.4))]
         # Check all executable bytes, not just the simulated HELLO tags.
         central = images.read_image(release)
@@ -282,6 +282,7 @@ class Rig:
         self.boot = self.epoch = self.cmd_count = self.grants = self.turns = 0
         self.profile = None
         self.phases = []
+        self.motor_units = set()
         self.state = self.drive = self.diag = None
         self.missing = set()
         self.armed = False
@@ -342,6 +343,13 @@ class Rig:
             if not self.phases or self.phases[-1] != values[3]:
                 self.phases.append(values[3])
             self.rotation_status = values
+        elif kind == link.MOTOR_FEEDBACK:
+            for i in range(3):
+                rx, boot, drive_us, *_ = values[1+i*9:10+i*9]
+                if boot:
+                    assert 0 <= values[0]-rx < 30000
+                    assert drive_us%20000 == 12000
+                    self.motor_units.add(i+1)
         elif kind == link.STATE_FAST:
             last = self.state
             self.state = values
@@ -562,6 +570,7 @@ def main():
     stage(r, "turn-lift")
     assert r.epoch == 2 and r.phases == list(range(1, 8)) and r.grants == 3 and r.turns > 0
     assert abs(r.state[3]) < .001
+    assert r.motor_units == {1,2,3}
     turns = r.turns
     stage(r, "turn-ground", "-+-")
     assert r.epoch == 3 and r.phases == list(range(1, 8)) and r.grants == 6 and r.turns > turns

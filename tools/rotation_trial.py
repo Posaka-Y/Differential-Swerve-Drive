@@ -1,5 +1,6 @@
 """Local DualSense input for a single V3 commissioning stage. No serial or upper API."""
 
+from collections import deque
 import json
 import math
 import queue
@@ -143,6 +144,15 @@ def readings(snap):
     return data, peers
 
 
+def trial_record(snap, bridge):
+    record = dict(snap, rotation=bridge.rotation_status)
+    frames = getattr(bridge, "motor_frames", None)
+    if isinstance(frames, deque) and frames:
+        record["motor_frames"] = list(frames)
+        frames.clear()
+    return record
+
+
 def stop_and_verify(bridge, executor, monitor, log, *, unwinding=False):
     """Finish on a later, fresh OFF observation, including on cancellation."""
     try:
@@ -168,7 +178,7 @@ def stop_and_verify(bridge, executor, monitor, log, *, unwinding=False):
                 and state.get("op_state") in (0, 5) and fields.get("motor_en") == "0"
                 and state.get("boot_id") == bridge.boot and len(snap["wheels"]) == 3
                 and all(w["unit_state"] == 36 for w in snap["wheels"])):
-            log.write(json.dumps(dict(snap, rotation=bridge.rotation_status), allow_nan=False) + "\n")
+            log.write(json.dumps(trial_record(snap, bridge), allow_nan=False) + "\n")
             if state["op_state"] == 5:
                 faults = [w.get("fault_code") for w in snap["wheels"]]
                 detail = (f"中央Fault停止・動力OFF確認済み (motor_en=0, "
@@ -286,7 +296,7 @@ def _run_trial(args, bridge, monitor, executor, log, pad):
                     or stamp < previous or not 1 <= phase <= ABORT):
                 raise RuntimeError("試験状態が古いか別セッションです")
             previous = stamp
-            log.write(json.dumps(dict(snap, rotation=status), allow_nan=False, separators=(",", ":")) + "\n")
+            log.write(json.dumps(trial_record(snap, bridge), allow_nan=False, separators=(",", ":")) + "\n")
             if phase != stage:
                 stage = phase
                 print(PHASES[phase], flush=True)
