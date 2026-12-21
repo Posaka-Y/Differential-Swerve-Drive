@@ -1,6 +1,7 @@
 """No physical port is opened. Covers the CLI gates and application identity checks."""
 
 import io
+import json
 import struct
 import unittest
 import zlib
@@ -12,6 +13,7 @@ from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.link import dsd_link as wire
 
 from . import __main__ as cli
+from . import images
 from .client import REPLY, REQUEST, Peer, Relay
 from .images import DRIVE, LEGACY_ODOM, ODOM, check_image, read_image
 
@@ -53,6 +55,95 @@ def opened_relay():
     relay.keep_at = 0.2
     relay.state_at = relay.heartbeat_at = 0.0
     return port, relay
+
+
+class DatedChecks(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with redirect_stdout(io.StringIO()):
+            cls.catalog = cli.audit(None)
+
+    def test_frozen_wave3(self):
+        for name, size, sha, normalized in (
+            (cli.DRIVE_20261221, 17852,
+             "3a9284d375114ef2c4f2bff80673523b527e5bc7a2bd31dd63a0943d53b65fc8",
+             "ec29cbb6343a9634e52cef491c48995dfa06fb5727849e90c46de77467efc27e"),
+            (cli.ODOM_20261221, 16024,
+             "623864bbceac1e436b5599115b44476bfbdf925a29b963dc3613c05b35154c8b",
+             "e081dc9cbbabd0818b990efdf4939bad4180fbf9780977f54595417a408210a9"),
+            (cli.CENTRAL_20261221, 54444,
+             "3aefa9c30c8da145ebb5bc76801c32f813e6a345f33fb9cf6125525a94dc755a",
+             "5244fbe763ff4c5320fc1368c7f056e9623d49a9603145559d8d7f8f27b834b5"),
+        ):
+            image = self.catalog[name]
+            self.assertEqual((len(image.data), cli.digest(image.data)), (size, sha))
+            self.assertEqual(check_image(image.role, image.data, image.tag), normalized)
+
+    def test_transition_matrix(self):
+        c = self.catalog
+        for unit in range(1, 5):
+            old = c[cli.ODOM_DEV2 if unit == 4 else cli.DRIVE_DEV7_A]
+            new = c[cli.ODOM_20261221 if unit == 4 else cli.DRIVE_20261221]
+            other = c[cli.DRIVE_20261221 if unit == 4 else cli.ODOM_20261221]
+            for dev9 in (True, False):
+                relay = c[cli.CENTRAL_DEV9 if dev9 else cli.CENTRAL_20261221]
+                args = Namespace(unit=unit, via_dev9=dev9, via_20261221=not dev9,
+                                 via_r4=False, via_r8=False, action="identify")
+                for peer in (old, new, other):
+                    args.expected = peer.tag
+                    if peer == other or (peer == old and not dev9):
+                        self.assertRaises(ValueError, cli.select_relay, args, c)
+                    else:
+                        self.assertEqual(cli.select_relay(args, c), relay)
+                        self.assertEqual(cli.select_images(args, c), (peer, peer))
+                for action, source, target in (
+                    ("install-20261221", old, new),
+                    ("restore-20261220", new, old),
+                    ("recover-20261221", None, new),
+                ):
+                    with self.subTest(unit=unit, relay=relay.release, action=action):
+                        args.action = action
+                        args.expected = source.tag if source else None
+                        args.confirm_sha256 = cli.digest(target.data)
+                        self.assertEqual(cli.select_relay(args, c), relay)
+                        self.assertEqual(cli.select_images(args, c), (source, target))
+                        for bad in (None, args.confirm_sha256[:12], cli.digest(other.data)):
+                            args.confirm_sha256 = bad
+                            self.assertRaises(ValueError, cli.select_images, args, c)
+                        for tag in (None, old.tag, new.tag, other.tag, 1):
+                            if tag != (source.tag if source else None):
+                                args.expected = tag
+                                self.assertRaises(ValueError, cli.select_relay, args, c)
+                for args.action in ("install", "restore", "recover-v3", "restore-faulted-odom"):
+                    self.assertRaises(ValueError, cli.select_relay, args, c)
+
+    def test_explicit_relay_required(self):
+        for action in cli.DATED_ACTIONS:
+            for flag in ("default", "via_r4", "via_r8"):
+                args = Namespace(action=action, via_r4=flag == "via_r4", via_r8=flag == "via_r8")
+                for select in (cli.select_relay, cli.select_images):
+                    self.assertRaises(ValueError, select, args, self.catalog)
+        with redirect_stderr(io.StringIO()), patch.object(cli, "hardware") as hw:
+            for flag in ("--via-dev9", "--via-20261221"):
+                self.assertRaises(SystemExit, cli.main, ["verify", flag])
+                for other in ("--via-r4", "--via-r8", "--via-dev9"):
+                    if flag != other:
+                        self.assertRaises(SystemExit, cli.main, ["identify", flag, other])
+            hw.assert_not_called()
+
+    def test_loader_exception_is_dev2_only(self):
+        for name in (cli.ODOM_DEV2, cli.DRIVE_DEV7_A, cli.ODOM_20261221, cli.DRIVE_20261221):
+            manifest = json.loads((images.RELEASES / name / "manifest.json").read_text())
+            changes = {"constants_hash": "", "normalized_sha256": "", "build_id": ""}
+            if name == cli.ODOM_DEV2:
+                changes.update(hardware_profile="wrong")
+            else:
+                changes.update(application_only=False, resident_loader_sha256="wrong")
+            for key, value in changes.items():
+                with self.subTest(name=name, key=key), patch.object(
+                    images.json, "loads", return_value={**manifest, key: value}
+                ):
+                    self.assertRaises(ValueError, read_image, name)
 
 
 class Checks(unittest.TestCase):

@@ -20,6 +20,12 @@ ODOM_100HZ_R3 = "odom-v3-can-100hz-20261219-r3"
 ODOM_100HZ_R2 = "odom-v3-can-100hz-20261219-r2"
 ODOM_100HZ_R1 = "odom-v3-can-100hz-20261219"
 ODOM_50HZ = "odom-v3-can-20261219"
+CENTRAL_DEV9 = "central-v3-dev9-fullrate-20261220"
+DRIVE_DEV7_A = "drive-v3-dev7-guard-a-20261220"
+ODOM_DEV2 = "odometry-v3-dev2-20261220"
+CENTRAL_20261221 = "central-v3-can-relay-20261221"
+DRIVE_20261221 = "drive-v3-can-20261221"
+ODOM_20261221 = "odom-v3-can-20261221"
 # Deployed pair. Building or verifying a candidate never changes this choice.
 CENTRAL, ODOM = CENTRAL_R7, ODOM_100HZ_R3
 LEGACY_DRIVE = "drive-can-maintenance-dev16"
@@ -101,8 +107,14 @@ def read_image(name, root=RELEASES):
         CENTRAL_R6: ("central", "central_v3_g474.bin"),
         CENTRAL_R7: ("central", "central_v3_g474.bin"),
         CENTRAL_R8: ("central", "central_v3_g474.bin"),
+        CENTRAL_20261221: ("central", "central_v3_g474.bin"),
+        CENTRAL_DEV9: ("central", "central_v3_g474.bin"),
         DRIVE: ("drive", "drive_v3_can_g474.bin"),
+        DRIVE_20261221: ("drive", "drive_v3_can_g474.bin"),
+        DRIVE_DEV7_A: ("drive", "drive_v3_can_g474.bin"),
         ODOM_100HZ_R4: ("odometry", "odom_v3_can_f405.bin"),
+        ODOM_20261221: ("odometry", "odom_v3_can_f405.bin"),
+        ODOM_DEV2: ("odometry", "odom_v3_can_f405.bin"),
         ODOM_100HZ_R3: ("odometry", "odom_v3_can_f405.bin"),
         ODOM_100HZ_R2: ("odometry", "odom_v3_can_f405.bin"),
         ODOM_100HZ_R1: ("odometry", "odom_v3_can_f405.bin"),
@@ -126,7 +138,10 @@ def read_image(name, root=RELEASES):
             m["constants_hash"] == f"{CONSTANTS_HASH:08x}" and m["normalized_sha256"] == fingerprint,
             "manifest fingerprint",
         )
-        if role != "central":
+        if name == ODOM_DEV2:
+            # This deployed manifest predates the explicit loader fields.
+            require(m["hardware_profile"] == "odom-f405rg-v2-sector4", "wrong DEV2 profile")
+        elif role != "central":
             require(
                 m["application_only"] is True and m["resident_loader_sha256"] == LOADERS[role],
                 "wrong loader profile",

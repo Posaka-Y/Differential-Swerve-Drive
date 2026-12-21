@@ -1,5 +1,6 @@
 """Package the three offline images, without publishing them as deployed."""
 
+import argparse
 import json
 import subprocess
 import sys
@@ -10,10 +11,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.firmware_v3.images import (
-    CENTRAL_R8,
-    DRIVE,
+    CENTRAL_20261221,
+    DRIVE_20261221,
     LOADERS,
-    ODOM_100HZ_R4,
+    ODOM_20261221,
     RELEASES,
     check_image,
     digest,
@@ -23,14 +24,17 @@ from tools.firmware_v3.images import (
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--central-build", type=Path, default=ROOT / "firmware/build/canonical-relay")
+    args = parser.parse_args()
     source = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     for name, role, stem in (
-        (DRIVE, "drive", "drive_v3_can_g474"),
-        (ODOM_100HZ_R4, "odometry", "odom_v3_can_f405"),
-        (CENTRAL_R8, "central", "central_v3_g474"),
+        (DRIVE_20261221, "drive", "drive_v3_can_g474"),
+        (ODOM_20261221, "odometry", "odom_v3_can_f405"),
+        (CENTRAL_20261221, "central", "central_v3_g474"),
     ):
         central = role == "central"
-        build = ROOT / "firmware/build" / ("canonical-relay" if central else "canonical-can")
+        build = args.central_build if central else ROOT / "firmware/build/canonical-can"
         data = (build / (stem + ".bin")).read_bytes()
         bid = (build / (stem + ".build_id")).read_text().strip()
         tag = bid[:8]
@@ -45,7 +49,7 @@ def main():
             "schema_version": 1,
             "release_id": name,
             "role": role,
-            "firmware_version": "3.0.0-ob.can." + {"central": "8", "odometry": "5", "drive": "4"}[role],
+            "firmware_version": "3.0.0-v3.20261221",
             "hardware_profile": {
                 "central": "central-v2-stm32g474re",
                 "drive": "drive-custom-g474re-dual-bank-can-maintenance-v1",
@@ -71,7 +75,7 @@ def main():
         if role == "odometry":
             m.update(config_version=8, wheels_hz=100)
         if central:
-            peers = [read_image(release) for release in (DRIVE, ODOM_100HZ_R4)]
+            peers = [read_image(release) for release in (DRIVE_20261221, ODOM_20261221)]
             for peer in peers:
                 require(peer.tag.to_bytes(4, "little") in data, "mixed candidate images")
             m["required_peers"] = {peer.role: peer.release for peer in peers}

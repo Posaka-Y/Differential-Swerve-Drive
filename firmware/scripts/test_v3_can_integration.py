@@ -3,6 +3,7 @@
 import struct
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -16,12 +17,16 @@ from tools.firmware_v3.client import Relay
 class SimPort:
     """An in-process serial endpoint. The test binary uses stdin/stdout only."""
 
-    def __init__(self, unit, central_tag):
+    def __init__(self, unit, central_tag, initial=None):
         self.unit = unit
         self.us = 0
         self.received = bytearray()
         self.chip = Board(unit)
-        self.chip.start_app()
+        if initial:
+            self.chip.run()
+            assert self.chip.transfer(initial.data) == (0, zlib.crc32(initial.data))
+            self.chip = Board(unit, self.chip.flash())
+        self.start_app()
         self.in_loader = False
         self.drop_data = True
         self.p = subprocess.Popen(
@@ -33,6 +38,13 @@ class SimPort:
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
         )
+
+    def start_app(self):
+        self.chip.start_app()
+        self.app_us = self.us
+        self.app_ticks = self.chip.ticks
+        self.learning = False
+        self.ready = False
 
     def close(self):
         self.p.stdin.close()
@@ -86,7 +98,7 @@ class SimPort:
             if self.in_loader:
                 self.chip.run()
             else:
-                self.chip.start_app()
+                self.start_app()
         self.deliver()
 
     def deliver(self):
@@ -98,6 +110,9 @@ class SimPort:
                 self.drop_data = False
                 return
         for ident, payload in tx:
+            if b.odom and ident == 0x302:
+                self.learning |= not payload[6] & 4
+                self.ready |= payload[6] == 13  # valid, bias learned, stationary
             self._central(1 if b.odom else 3, ident, payload)
 
     def write(self, data):
@@ -112,7 +127,12 @@ class SimPort:
             self.chip.run(1)
         elif self.chip.odom:
             # The legacy fragmented stream polls the TX mailbox between samples.
-            self.chip.run(20)
+            deadline = self.app_ticks + (self.us - self.app_us) * 48
+            for _ in range(32):  # DWT advances at least 35 us per poll
+                if self.chip.ticks >= deadline:
+                    break
+                self.chip.run(1)
+            assert self.chip.ticks >= deadline
         else:
             self.chip.advance(1)
         self.deliver()
@@ -121,10 +141,10 @@ class SimPort:
         return data
 
 
-def imu_recovery():
-    central = images.read_image(images.CENTRAL_R8)
+def imu_recovery(candidate, relay_id):
+    central = images.read_image(relay_id)
     old = images.read_image(images.LEGACY_ODOM)
-    new = images.read_image(images.ODOM_100HZ_R4)
+    new = images.read_image(candidate)
     port = SimPort(4, central.tag)
     try:
         loader = Board(4)
@@ -132,7 +152,7 @@ def imu_recovery():
         assert loader.transfer(new.data)[0] == 0
         port.chip = Board(4, loader.flash())
         port.chip.imu_ok = False
-        port.chip.start_app()
+        port.start_app()
         relay = Relay(port, 4, central.tag, 1000, clock=port.clock)
         relay.open()
         try:
@@ -149,15 +169,30 @@ def imu_recovery():
         port.close()
 
 
-def run(unit):
-    central = images.read_image(images.CENTRAL_R8)
+class TracedRelay(Relay):
+    def send(self, op, *args, **kwargs):
+        if op == b"RUN!":
+            self.runs.append(self.clock())
+        return super().send(op, *args, **kwargs)
+
+
+def run(unit, relay_id=images.CENTRAL_R8):
+    dated = relay_id != images.CENTRAL_R8
+    central = images.read_image(relay_id)
     previous = images.read_image(images.LEGACY_ODOM if unit == 4 else images.LEGACY_DRIVE)
     candidate = images.read_image(images.ODOM_100HZ_R4 if unit == 4 else images.DRIVE)
-    assert struct.pack("<I", candidate.tag) in central.data
-    port = SimPort(unit, central.tag)
+    if dated:
+        previous = images.read_image(images.ODOM_DEV2 if unit == 4 else images.DRIVE_DEV7_A)
+        candidate = images.read_image(images.ODOM_20261221 if unit == 4 else images.DRIVE_20261221)
+    if relay_id != images.CENTRAL_DEV9:
+        assert struct.pack("<I", candidate.tag) in central.data
+    print(f"relay {central.tag:08x}, ID {unit}")
+    port = SimPort(unit, central.tag, previous if dated else None)
     try:
-        assert candidate.data == port.chip.app, "build differs from packaged candidate"
-        if unit == 4:
+        if dated:
+            assert candidate.data == port.chip.app, "build differs from packaged candidate"
+            steps = ((previous, candidate), (candidate, previous), (previous, candidate))
+        elif unit == 4:
             prior = images.read_image(images.ODOM_50HZ)
             first = images.read_image(images.ODOM_100HZ_R1)
             second = images.read_image(images.ODOM_100HZ_R2)
@@ -177,7 +212,8 @@ def run(unit):
         else:
             steps = ((previous, candidate), (candidate, previous))
         for i, (source, target) in enumerate(steps):
-            relay = Relay(port, unit, central.tag, 1000 + i * 2000, clock=port.clock)
+            relay = TracedRelay(port, unit, central.tag, 1000 + i * 2000, clock=port.clock)
+            relay.runs = []
             events = []
             relay.open()
             result = relay.install(
@@ -187,6 +223,13 @@ def run(unit):
             assert events == ["old_hello", "loader_verified", "flash_verified", "application_hello"]
             assert result.tag == target.tag and port.chip.word(VTOR) == port.chip.base
             assert port.chip.u.mem_read(port.chip.base, len(target.data)) == target.data
+            if target.release == images.ODOM_20261221:
+                elapsed = port.clock() - relay.runs[0]
+                print("ODOM RUN! offsets", [round(t-relay.runs[0], 3) for t in relay.runs],
+                      "ready", round(elapsed, 3))
+                assert port.learning and port.ready and len(relay.runs) == 2
+                assert 1750 <= round(1000 * (relay.runs[1] - relay.runs[0])) <= 1752
+                assert 2 <= elapsed < 8
             if not i:
                 assert relay.retries["DATA"] == 1
             print(
@@ -201,4 +244,7 @@ if __name__ == "__main__":
         raise RuntimeError("run without -O")
     for node in (1, 2, 3, 4):
         run(node)
-    imu_recovery()
+        run(node, images.CENTRAL_DEV9)
+        run(node, images.CENTRAL_20261221)
+    imu_recovery(images.ODOM_100HZ_R4, images.CENTRAL_R8)
+    imu_recovery(images.ODOM_20261221, images.CENTRAL_20261221)

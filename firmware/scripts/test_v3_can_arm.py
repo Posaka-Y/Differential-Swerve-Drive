@@ -28,6 +28,7 @@ from unicorn.arm_const import (
 
 ROOT = Path(__file__).resolve().parents[1]
 FLASH, RAM, CAN, SPI = 0x08000000, 0x20000000, 0x40006400, 0x40003C00
+RCC_G4 = 0x40021000
 RCC4, DWT, VTOR = 0x40023800, 0xE0001004, 0xE000ED08
 MAGIC = [b"DSDAPP01", b"DSDODM01"]
 UID = bytes(range(1, 13))  # synthetic
@@ -113,6 +114,14 @@ class Board:
         self.word(self.fc + (20 if self.odom else 32), 0x18AA20 if self.odom else 0x410000)
         u.mem_write(0x1FFF7A10 if self.odom else 0x1FFF7590, UID)
         self.word(0x48000810, ((~unit) & 7) << 6)
+        self.clock_ticks = 0
+        self.clock_samples = []
+        if not self.odom:
+            self.word(RCC_G4, 0x300)
+            self.word(RCC_G4 + 8, 5)
+            self.word(0x40007000, 0x200)
+            u.hook_add(UC_HOOK_MEM_READ, self.read, begin=RCC_G4, end=RCC_G4 + 8)
+            u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=DWT - 4, end=DWT - 4)
         for lo, hi in [
             (CAN, CAN + 0x7FF),
             (self.fc, self.fc + 0x40),
@@ -155,14 +164,20 @@ class Board:
                 self.wait = True
                 u.emu_stop()
         elif addr == DWT:
-            self.ticks += 48 * 35
+            if self.odom:
+                self.ticks += 48 * 35
+            elif len(self.clock_samples) < 2:
+                self.clock_samples.append(self.ticks)
             self.word(addr, self.ticks & 0xFFFFFFFF)
         elif addr == self.sr or (not self.odom and addr == self.fc + 24):
             self.word(addr, 0)
+        elif addr == RCC_G4:
+            v = self.word(addr)
+            self.word(addr, (v & ~0x2020000) | ((v & 0x1010000) << 1))
         elif addr == RCC4:
             v = self.word(addr)
             self.word(addr, (v & ~0x2020002) | ((v & 0x1010001) << 1))
-        elif addr == RCC4 + 8:
+        elif addr in (RCC4 + 8, RCC_G4 + 8):
             v = self.word(addr)
             self.word(addr, (v & ~12) | ((v & 3) << 2))
         elif self.odom and addr == CAN + 4:
@@ -187,7 +202,11 @@ class Board:
                 self.word(addr, 0xC0 if len(self.spi) == 1 else 0)
 
     def write(self, u, kind, addr, size, value, opaque):
-        if addr == 0xE000ED0C and value == 0x05FA0004:
+        if addr == DWT - 4 and value & 1 and not self.word(addr) & 1:
+            # Yield at CYCCNT enable to inject SysTick during run128's busy loops.
+            self.clock_ticks = 5
+            u.emu_stop()
+        elif addr == 0xE000ED0C and value == 0x05FA0004:
             self.reset = True
             u.emu_stop()
         elif addr == self.cr and value & 2 and value & (1 << 16):
@@ -248,6 +267,7 @@ class Board:
             self.ticks += n * 48000
         else:
             # Execute the image's actual SysTick ISR. Restore interrupted CPU registers.
+            self.ticks += n * 128000
             saved = self.u.context_save()
             for _ in range(n):
                 self.u.reg_write(UC_ARM_REG_LR, FLASH + 5)
@@ -260,7 +280,13 @@ class Board:
         self.polls = polls
         for _ in range(30):
             pc = self.u.reg_read(UC_ARM_REG_PC)
-            self.u.emu_start(pc | 1, 0, count=20000000)
+            stepping = self.clock_ticks > 0
+            self.u.emu_start(pc | 1, 0, count=1000 if stepping else 20000000)
+            if self.clock_ticks:
+                if stepping:
+                    self.time_ms(1)
+                    self.clock_ticks -= 1
+                continue
             if self.reset or self.wait:
                 return
             pc = self.u.reg_read(UC_ARM_REG_PC)
@@ -430,6 +456,8 @@ def field_cycle(unit):
             b.run()
             assert not b.reset
         else:
+            start, end = b.clock_samples
+            assert end - start == 512000 and b.word(RCC_G4 + 8) & 0x3fff == 0x360f
             assert identity(b) == struct.pack("<QIIIBB10x", boot + attempt, tag, 3, 0xCC9BA9FA, unit, 7)
             assert all(
                 (struct.unpack_from("<H", v, 56)[0] & 37) == 36 for i, v in b.tx if i == 0x2B0 + unit
