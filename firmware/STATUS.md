@@ -2,9 +2,9 @@
 
 **試験・判定変更前に必読**　[試験を進めるための判断方針](../docs/testing/TEST_POLICY.md)。
 
-12/21 **起動待ち修正版（中央R3 `9ad1b1b4` / 駆動R2 `f5cd6423` / 測位据置 `e081dc9c`）で台上浮上試験完了**（[記録](PROGRESS.md)・[台帳](releases/CURRENT.json)）。`turn-power` 合格（`ob-turn-power-omtqu5gg`/`kwgxaisr`、C620応答 `1.70..1.74 s`、自動OFF）。`mode:=teleop`（`bench-teleop-20261221-171232`、励磁 `80.77 s`、舵角344〜525°、±377 rpm、Ready 28窓）でFault 0・新規ドロップ全0・`>150 rpm`スパイク0・整定1 s後の`>5 rpm`再回転 `[0,0,0]`・`/sysid/telemetry` 10,581件取得・`motor_en=0`確認済み。床上試験・実極性・荷重下HOLD・J601極性は未確認。以下は前回R2配備時の記録。
+12/21 **起動待ち修正版（中央R3 `9ad1b1b4` / 駆動R2 `f5cd6423` / 測位据置 `e081dc9c`）で台上浮上試験完了**（[記録](PROGRESS.md)・[台帳](releases/CURRENT.json)）。`turn-power` 合格（`ob-turn-power-omtqu5gg`/`kwgxaisr`、C620応答 `1.70..1.74 s`、自動OFF）。`mode:=teleop`（`bench-teleop-20261221-171232`、励磁 `80.77 s`、舵角344〜525°、±377 rpm、Ready 28窓）でFault 0・新規ドロップ全0・`>150 rpm`スパイク0・整定1 s後の`>5 rpm`再回転 `[0,0,0]`・`/sysid/telemetry` 10,581件取得・`motor_en=0`確認済み。床上試験・駆動輪の実極性・荷重下HOLDは未確認。以下は前回R2配備時の記録。
 
-12/21 **統合V3を無励磁配備済み**（[記録](PROGRESS.md)・[台帳](releases/CURRENT.json)）。中央R2 **`28fc6e69`**（boot 129、未整列VFP修正＋2ページ循環ジャーナルへ移行）、駆動ID1〜3 **`ec29cbb6`**（boot 215/119/132、CRC32 `41c839f7`）、測位ID4 **`e081dc9c`**（boot 137、CRC32 `67366692`）、LED **`a61706eb`**（据置・稼働確認）、Upper **`6e8ee084`**（据置・J601極性は実機確認待ち）。`preflight --stage unpowered` PASS（`peer_mask=0xf`、`motor_en=0`、INA228 J511 23.084 V / 0.500 A、J512 23.035 V / 0.111 A、ODOM `tx_drops=0`・`errors=0`・`alst=0`・`RAW 9995..10006 us`、`sync=29.0 us`、`drive reasons=[0,0,0]`）。24 V遮断維持、動作・走行試験は未実施。mini PC作業ツリー `~/Desktop/dsd-v3-20261221`。
+12/21 **統合V3を無励磁配備済み**（[記録](PROGRESS.md)・[台帳](releases/CURRENT.json)）。中央R2 **`28fc6e69`**（boot 129、未整列VFP修正＋2ページ循環ジャーナルへ移行）、駆動ID1〜3 **`ec29cbb6`**（boot 215/119/132、CRC32 `41c839f7`）、測位ID4 **`e081dc9c`**（boot 137、CRC32 `67366692`）、LED **`a61706eb`**（据置・稼働確認）、Upper **`6e8ee084`**（据置・J601は下記の単体往復で確認済み）。`preflight --stage unpowered` PASS（`peer_mask=0xf`、`motor_en=0`、INA228 J511 23.084 V / 0.500 A、J512 23.035 V / 0.111 A、ODOM `tx_drops=0`・`errors=0`・`alst=0`・`RAW 9995..10006 us`、`sync=29.0 us`、`drive reasons=[0,0,0]`）。24 V遮断維持、動作・走行試験は未実施。mini PC作業ツリー `~/Desktop/dsd-v3-20261221`。
 
 12/21 [Wave 3統合候補](../PROGRESS.md#wave3-20261221)の以下は上記配備前の記録。
 
@@ -38,7 +38,7 @@
 | F405オドメトリ | [V3 config8 r3](releases/odom-v3-can-100hz-20261219-r3/manifest.json) `2106c41a`、boot 132、CRC `f18adc71`。仲裁負け111・送信エラー0・再送5・最終破棄106。中央再起動後も同じ累計で点検FAIL。J4正逆は未実測。 |
 | LED F303K8 | **12/19、[dev8.2](releases/led-can-xmas-dev8-2/manifest.json) `a61706eb` をCAN配備**。CRC32 `589a04e6`、12段の更新バーとDMA完了96回、STATUS受理0→1→0、再接続後0、拒否0を確認。既定は通常表示。[ROS 2切替](../docs/software/MINIPC_FIRMWARE_HANDOFF.md#led-theme)。実際の色と明るさは別途目視。 |
 | 上半身 F405 | 12/15に `codex/g474-can-maintenance` のCANブートと監視版 `9010512e` を導入。J301でアプリ更新2回と全域一致。6接点は押下High、θ・Rの両端が設計と逆。別電源でJ401のZとC610を確認。設定後に監視版へ復帰。Zは受信2／返信18で再給電後も一致。C610は1。θはZを切るとACKなし、設定未変更。**逆接修正後の一括給電でも約3.41秒で電流表示25.275 Aにより停止。原因負荷の切り分け待ち**。[実測記録](PROGRESS.md#2026-12-15-上半身f405のcan更新と動力試験中断) |
-| 上半身の出力 | J601はDS3225単体の小幅往復と復帰を確認。リンク接続時は未試験。J801のLEDはMCU側転送250組、目視で発光なし。原因未確定。[試験記録](PROGRESS.md#2026-12-15-上半身j801の低輝度ledテープ試験) |
+| 上半身の出力 | 12/21、[J601の単体往復](PROGRESS.md#j601-20261221)で閉500 µs・開1600 µsを目視確認。J801のLEDはMCU側転送250組、目視で発光なし。原因未確定。[試験記録](PROGRESS.md#2026-12-15-上半身j801の低輝度ledテープ試験) |
 | 吸引ESC | 機能別の検証／配備履歴は [ファーム履歴](PROGRESS.md) を検索する。基板の仕様と配線は [基板案内](../hardware/README.md)。 |
 
 端末移行は [mini PC引継ぎ](../docs/software/MINIPC_FIRMWARE_HANDOFF.md)、作業制約は [ファーム作業ルール](AGENTS.md)。
