@@ -351,8 +351,25 @@ static void test_speed_step(bool enabled)
     assert(rise && rise<2000 && peak<120 && held && held<2200);
 }
 
+static void test_unpermitted_timeout(void)
+{
+    drive_init(&a,(drive_io_t){NULL,send,current},1,2);
+    request.flags=0;
+    drive_rx(&a,0,V2_PREPARE+1,&request,32);
+    for (unsigned ms=0; ms<5000; ++ms) {
+        drive_tick(&a,ms,sample);
+        // Includes the delayed motor check at 2052 ms and the last safe tick.
+        assert(a.prepared && !a.permitted && !a.errors && !motor1 && !motor2);
+    }
+    drive_tick(&a,5000,sample);
+    assert(!a.prepared && !a.permitted && a.errors==DRIVE_ERR_TIMEOUT);
+    drive_tick(&a,5001,sample);
+    assert(a.errors==DRIVE_ERR_TIMEOUT && !motor1 && !motor2);
+}
+
 int main(void)
 {
+    test_unpermitted_timeout();
     test_speed_step(false);
     test_speed_step(true);
     test_current_and_observer();

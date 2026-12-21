@@ -70,7 +70,7 @@ bool drive_update_idle(const drive_app_t *a)
 
 static bool expired(drive_app_t *a, uint32_t ms)
 {
-    if (!a->permitted) return ms-a->prepared_ms >= 2000;
+    if (!a->permitted) return ms-a->prepared_ms >= 5000;
     const uint32_t age = ms-a->committed_ms;
     if (age >= LEASE) a->local_stop = true;
     // No rejoin after lease expiry. Bound braking even with a stalled wheel.

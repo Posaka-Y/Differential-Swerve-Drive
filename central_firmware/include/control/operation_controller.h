@@ -12,7 +12,7 @@ enum class OperationReason {
 // Host/SIL defaults only; an adapter must supply validated machine settings.
 struct OperationConfig {
     uint32_t input_timeout_ms = DSD_SAFETY_LIMITS_TELEOP_TIMEOUT_MS;
-    uint32_t startup_timeout_ms = 2000;
+    uint32_t startup_timeout_ms = 4000;
     uint32_t stopping_timeout_ms = 1000;
 };
 struct OperatorSample {

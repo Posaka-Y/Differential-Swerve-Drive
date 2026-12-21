@@ -16,7 +16,7 @@ CentralApp *app;
 drive_app_t drives[3];
 drive_v2_trajectory_t target[3];
 float angle[3]={-17.23f,-179.91f,166.11f};
-uint64_t now=100000;
+uint64_t now=100000, coil_since, motor_delay_us;
 uint32_t seq,requests,permissions,commits,nonzero;
 bool coil,estop,stuck,zero,reverse_yaw;
 bool send_counters=true;
@@ -83,13 +83,17 @@ void sample(uint16_t flags=Connected|Neutral,float omega=0,float x=0) {
     send(TELEOP_INPUT,TeleopInput{++requests,0,flags,x,0,omega});
 }
 void mode(Action a) { send(MODE_REQ,ModeReq{a,++requests}); }
+void set_coil(bool on) {
+    if (on && !coil) coil_since=now;
+    coil=on;
+}
 void step() {
     for (unsigned j=0;j<5;j++) {
         now+=1000;
         for (unsigned i=0;i<3;i++) {
             auto &d=drives[i];
             drive_sample_t m{};
-            m.motors_ok=coil;
+            m.motors_ok=coil && now-coil_since>=motor_delay_us;
             m.amt_ok=m.calibrated=true;
             if (d.permitted) {
                 assert(!zero);
@@ -143,7 +147,7 @@ bool select(uint8_t kind,uint8_t invert=0) {
 void arm() {
     sample(); step(); sample(Connected|Neutral|Options); mode(ARM); step();
     assert(op.start_accepted && !coil);
-    for (int i=0;i<40;i++) { if (i%4==0) sample(); step(); }
+    for (unsigned i=0;i<40+motor_delay_us/5000;i++) { if (i%4==0) sample(); step(); }
     assert(coil && op.state==OperationState::Ready && report.phase==AwaitHold);
 }
 void hold(unsigned ticks,bool run=true) {
@@ -199,7 +203,7 @@ int pipe_trial() {
 }
 
 int main(int argc,char **argv) {
-    CentralApp central(9,{read_usb,write_usb,can1,can3,[]{return !estop;},[](bool on){coil=on;},
+    CentralApp central(9,{read_usb,write_usb,can1,can3,[]{return !estop;},set_coil,
                           []{return true;},[]{return !coil && !estop;},0x12345678,
                           nullptr,0x1234,0x5678});
     app=&central;
@@ -215,7 +219,10 @@ int main(int argc,char **argv) {
     assert(!select(Ground));
     sample(); step(); mode(ARM); step(); assert(!op.start_accepted && !coil);
     assert(!select(Lifted));
+    motor_delay_us=1750000;
     motor_check();
+    for (auto &d:drives) assert(!(d.errors & DRIVE_ERR_TIMEOUT));
+    motor_delay_us=0;
     assert(!permissions && !nonzero);
     assert(select(Lifted));
     sample(Connected|Options|Neutral); mode(ARM); step();
@@ -248,7 +255,7 @@ int main(int argc,char **argv) {
     estop=false;
     // Independent boots for failure tests. No clearing or resuming a failed run.
     for (unsigned fault=0;fault<7;fault++) {
-        CentralApp test(9,{read_usb,write_usb,can1,can3,[]{return true;},[](bool on){coil=on;},
+        CentralApp test(9,{read_usb,write_usb,can1,can3,[]{return true;},set_coil,
                             []{return true;},[]{return !coil;},0x12345678,nullptr,0x1234,0x5678});
         app=&test;
         op={};
