@@ -1,5 +1,9 @@
 # Firmware progress
 
+## 2026-12-21　台上低速始動とSIL差の切り分け
+
+[実機3試験と再現手順](../output/sim-review/r5-onset-20261221/README.md)。同じ駆動R2でも手動の静止発進7回と接地R4は動き、専用回転試験は18.36 rpm・加速度欄0で未始動。旧SILはdev16を固定し、実機は55a0c69で低速PI変更。基準857b9edでR2のdrive_tickに既存の静止摩擦420 rawモデルを組み合わせると355 msまで未始動、旧SILは38〜40 msで5 rpmに到達。摩擦値は仮定。次は低速発進と停止保持を配備版で比較し、実電流と指令の違いを確認する。実機操作・制御変更なし。
+
 ## 2026-12-21　R5台上試験で接線整列後にWheelError
 
 `ob-turn-lift-r7wh2_tx`（ホスト `71d3aaa`、中央R5 boot 132 epoch 4、駆動R2）。開始基準+1762 ms Ready、+7109 ms Aligning、+7820 ms Spinning、+8300 msの停止確認でAborted・中央Fault、motor_en=0。3輪の最終状態36、0 rpm、駆動fault 0、CAN/USB/decoder新規ドロップ0。上半身は対象外。履歴保持のため解除・再始動なし。
