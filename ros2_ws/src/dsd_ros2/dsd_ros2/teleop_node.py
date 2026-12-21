@@ -230,10 +230,10 @@ class Teleop(Node):
         seq, age, flags, *axes = fmt.unpack(payload)
         now = self.get_clock().now().nanoseconds
         if action == link.ARM:
-            if self.multi_started or not self.multi_session or not self.device.check(True):
+            if self.multi_started or not self.multi_session:
                 raise RuntimeError(
                     f"stale or repeated Options (started={self.multi_started}, "
-                    f"session={self.multi_session}, press={getattr(self.device, 'press', None)})"
+                    f"session={self.multi_session})"
                 )
             self.device.started = self.multi_started = True
             self.multi_pressed_at = now
