@@ -168,7 +168,8 @@ class Pad:
                     raise RuntimeError("Options再押下")
                 self.press = ev.timestamp()
             if (
-                ev.type == e.EV_ABS
+                self.started
+                and ev.type == e.EV_ABS
                 and ev.code
                 in (
                     e.ABS_X,
@@ -185,7 +186,7 @@ class Pad:
         a = self.device.absinfo(code)
         if value is None:
             value = a.value
-        return abs(1.0 - 2.0 * (value - a.min) / (a.max - a.min)) > 0.1
+        return abs(1.0 - 2.0 * (value - a.min) / (a.max - a.min)) > 0.2
 
     def check(self, options, now=None):
         import time
@@ -199,5 +200,5 @@ class Pad:
         return not (
             options
             and not self.started
-            and not (self.press and 0 <= now - self.press < 0.04)
+            and not (self.press and 0 <= now - self.press < 0.15)
         )

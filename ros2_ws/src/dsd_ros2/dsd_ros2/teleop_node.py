@@ -207,7 +207,7 @@ class Teleop(Node):
             result = self.read_sample()
             if self.multi:
                 result = self.multi_sample(result)
-        except (OSError, RuntimeError):
+        except (OSError, RuntimeError) as exc:
             if self.multi_started:
                 self.multi_stopped = True
             self.publish_sample(self.mapper.update(connected=False))
@@ -215,8 +215,10 @@ class Teleop(Node):
             self.next_probe = monotonic() + 1.0
             self.feedback = None
             self.still_at = self.upper_at = 0
-            self.get_logger().warning("Multi trial stopped; no automatic restart" if self.multi_stopped
-                                      else "DualSense disconnected, waiting for neutral and a new Options press")
+            self.get_logger().warning(
+                f"Multi trial stopped ({exc}); no automatic restart" if self.multi_stopped
+                else f"DualSense input reset ({exc}), waiting for neutral and a new Options press"
+            )
             return
         self.publish_sample(result)
 
@@ -262,11 +264,11 @@ class Teleop(Node):
                     if ev.type == e.EV_KEY and ev.code == e.BTN_EAST and ev.value:
                         circle = True
                     if self.multi and (
-                        (ev.type == e.EV_KEY and ev.code != e.BTN_START and ev.value)
+                        (self.multi_started and ev.type == e.EV_KEY and ev.code != e.BTN_START and ev.value)
                         or (ev.type == e.EV_SYN and ev.code == e.SYN_DROPPED)
-                        or (ev.type == e.EV_ABS and ev.code in (e.ABS_HAT0X,e.ABS_HAT0Y) and ev.value)
+                        or (self.multi_started and ev.type == e.EV_ABS and ev.code in (e.ABS_HAT0X,e.ABS_HAT0Y) and ev.value)
                     ):
-                        raise RuntimeError("multi-trial input interrupted")
+                        raise RuntimeError(f"multi-trial input interrupted (type={ev.type}, code={ev.code}, val={ev.value})")
             except BlockingIOError:
                 break
             if not self.multi:
@@ -280,14 +282,14 @@ class Teleop(Node):
                 raise OSError("Invalid DualSense axis")
             value = 1.0 - 2.0 * (a.value - a.min) / (a.max - a.min)
             value = max(-1.0, min(1.0, value))
-            return value if abs(value) > 0.1 else 0.0
+            return value if abs(value) > 0.2 else 0.0
 
         def hat_active(code):
             a = self.device.absinfo(code)
             if a is None or a.max <= a.min:
                 return False
             value = 1.0 - 2.0 * (a.value - a.min) / (a.max - a.min)
-            return abs(max(-1.0, min(1.0, value))) > 0.1
+            return abs(max(-1.0, min(1.0, value))) > 0.2
 
         now = self.get_clock().now().nanoseconds
         fresh = all(
