@@ -213,7 +213,7 @@ def boot(image, number, accesses):
         assert word(can+0x90) & 127 == 0
 
     irq(2, [(0x2b1, bytes(16)+struct.pack("<QI", 1, 1)+bytes(36)), (0x2d1, bytes(16)),
-            (0x401, struct.pack("<QIIIBBHII", 1, 0xf5cd6423, 3, CONSTANTS_HASH, 1, 7, 0, 0, 0))])
+            (0x401, struct.pack("<QIIIBBHII", 1, 0x3b616b48, 3, CONSTANTS_HASH, 1, 7, 0, 0, 0))])
     ids = [0x300, 0x301, 0x302, 0x303, 0x374, 0x686]
     for group in (ids[:3], ids[3:]):
         irq(3, [(i, bytes(8)) for i in group])
@@ -240,8 +240,8 @@ def main():
     for stem in ("drive_v3_can_g474", "odom_v3_can_f405"):
         scan(FW / "build/canonical-can" / stem)
     data = CENTRAL.with_suffix(".bin").read_bytes()
-    assert b"DSD Central V3" in data and all(struct.pack("<I", t) in data for t in (0xf5cd6423, 0xe081dc9c))
-    release = FW / "releases/central-v3-can-relay-20261221-r7/artifacts/central_v3_g474.bin"
+    assert b"DSD Central V3" in data and all(struct.pack("<I", t) in data for t in (0x3b616b48, 0xe081dc9c))
+    release = FW / "releases/central-v3-can-relay-20261221-r8/artifacts/central_v3_g474.bin"
     assert data == release.read_bytes()
     image = data.ljust(PRIMARY, b"\xff") + b"".join(map(record, range(1, 129))) + b"\xa5"*2048
     # Execute only the offline backup check from the DFU script.

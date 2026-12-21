@@ -161,6 +161,25 @@ class DatedChecks(unittest.TestCase):
                 for args.action in ("install", "restore", "recover-v3", "restore-faulted-odom"):
                     self.assertRaises(ValueError, cli.select_relay, args, c)
 
+    def test_pi_transition(self):
+        c = dict(self.catalog)
+        old = c[cli.DRIVE_20261221_R2]
+        new = images.Image(cli.DRIVE_20261221_R3, "drive", 0x3b616b48, b"pi", False)
+        c[new.release] = new
+        c[cli.CENTRAL_20261221_R8] = object()
+        for unit in (1, 2, 3):
+            args = Namespace(unit=unit, via_20261221_r8=True, via_r4=False, via_r8=False,
+                             action=cli.R8_ACTIONS[0], expected=old.tag, confirm_sha256=cli.digest(new.data))
+            self.assertEqual(cli.select_images(args,c), (old,new))
+            args.expected = new.tag
+            self.assertRaises(ValueError, cli.select_images, args,c)
+            args.action = cli.R8_ACTIONS[1]
+            self.assertRaises(ValueError, cli.select_images, args,c)
+            args.confirm_sha256 = cli.digest(old.data)
+            self.assertEqual(cli.select_images(args,c), (new,old))
+            args.unit = 4
+            self.assertRaises(ValueError, cli.select_images, args,c)
+
     def test_r3_transitions(self):
         c = self.catalog
         old, new, odom = c[cli.DRIVE_20261221], c[cli.DRIVE_20261221_R2], c[cli.ODOM_20261221]

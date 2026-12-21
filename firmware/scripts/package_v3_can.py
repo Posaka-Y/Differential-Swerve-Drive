@@ -11,8 +11,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.firmware_v3.images import (
-    CENTRAL_20261221_R7,
-    DRIVE_20261221_R2,
+    CENTRAL_20261221_R8,
+    DRIVE_20261221_R3,
     LOADERS,
     ODOM_20261221,
     RELEASES,
@@ -29,9 +29,9 @@ def main():
     args = parser.parse_args()
     source = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     for name, role, stem, version in (
-        (DRIVE_20261221_R2, "drive", "drive_v3_can_g474", "20261221-r2"),
+        (DRIVE_20261221_R3, "drive", "drive_v3_can_g474", "20261221-r3"),
         (ODOM_20261221, "odometry", "odom_v3_can_f405", "20261221"),
-        (CENTRAL_20261221_R7, "central", "central_v3_g474", "20261221-r7"),
+        (CENTRAL_20261221_R8, "central", "central_v3_g474", "20261221-r8"),
     ):
         central = role == "central"
         build = args.central_build if central else ROOT / "firmware/build/canonical-can"
@@ -44,9 +44,10 @@ def main():
             # Release metadata is tracked. Rehydrate a local ARM artifact only
             # from a byte-for-byte matching build.
             target = folder / "artifacts" / (stem + ".bin")
-            if central and not target.exists():
+            if not target.exists():
                 manifest = json.loads((folder / "manifest.json").read_text())
-                require(digest(data) == manifest["build_id"], "central build differs from release")
+                require(digest(data) == manifest["artifacts"]["artifacts/" + stem + ".bin"]["sha256"],
+                        "build differs from release")
                 target.parent.mkdir(exist_ok=True)
                 target.write_bytes(data)
             require(read_image(name).data == data, "new release ID required for changed bytes: " + name)
@@ -83,7 +84,7 @@ def main():
         if role == "odometry":
             m.update(config_version=8, wheels_hz=100)
         if central:
-            peers = [read_image(release) for release in (DRIVE_20261221_R2, ODOM_20261221)]
+            peers = [read_image(release) for release in (DRIVE_20261221_R3, ODOM_20261221)]
             for peer in peers:
                 require(peer.tag.to_bytes(4, "little") in data, "mixed candidate images")
             m["required_peers"] = {peer.role: peer.release for peer in peers}

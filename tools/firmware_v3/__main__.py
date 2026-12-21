@@ -21,6 +21,8 @@ from .images import (
     CENTRAL_20261221_R2,
     CENTRAL_20261221_R3,
     DRIVE_20261221_R2,
+    DRIVE_20261221_R3,
+    CENTRAL_20261221_R8,
     DRIVE_20261221,
     ODOM_20261221,
     CENTRAL_R4,
@@ -92,6 +94,17 @@ def audit(robot):
     return catalog
 
 
+def audit_pi_pair(catalog):
+    # New artifacts are materialized locally from the release manifests.
+    central = read_image(CENTRAL_20261221_R8)
+    drive = read_image(DRIVE_20261221_R3)
+    for peer in (drive, catalog[ODOM_20261221]):
+        require(struct.pack("<I", peer.tag) in central.data, "wrong low-speed PI relay peer")
+    catalog.update({central.release: central, drive.release: drive})
+    print(f"OK PI pair Central={central.tag:08x} Drive={drive.tag:08x}")
+
+
+R8_ACTIONS = ("install-20261221-r3", "restore-20261221-r2", "recover-20261221-r3")
 R3_ACTIONS = ("install-20261221-r2", "restore-20261221-r1", "recover-20261221-r2")
 DATED_ACTIONS = ("install-20261221", "restore-20261220", "recover-20261221")
 
@@ -101,30 +114,35 @@ def dated_transition(args, catalog):
     candidate = getattr(args, "via_20261221", False)
     r2 = getattr(args, "via_20261221_r2", False)
     r3 = getattr(args, "via_20261221_r3", False)
-    if not (dev9 or candidate or r2 or r3):
-        require(args.action not in DATED_ACTIONS + R3_ACTIONS, "select a dated relay")
+    r8 = getattr(args, "via_20261221_r8", False)
+    if not (dev9 or candidate or r2 or r3 or r8):
+        require(args.action not in DATED_ACTIONS + R3_ACTIONS + R8_ACTIONS, "select a dated relay")
         return None
-    require(sum((dev9, candidate, r2, r3)) == 1 and not args.via_r4 and not args.via_r8, "conflicting relays")
-    if r3:
-        relay = catalog[CENTRAL_20261221_R3]
+    require(sum((dev9, candidate, r2, r3, r8)) == 1 and not args.via_r4 and not args.via_r8, "conflicting relays")
+    if r3 or r8:
+        relay = catalog[CENTRAL_20261221_R8 if r8 else CENTRAL_20261221_R3]
         if args.unit == 4:
             odom = catalog[ODOM_20261221]
-            require(args.action == "identify" and args.expected == odom.tag, "R3 only identifies Odom")
+            require(args.action == "identify" and args.expected == odom.tag, "relay only identifies Odom")
             return relay, odom, odom
         require(args.unit in (1, 2, 3), "invalid drive unit")
-        old, new = catalog[DRIVE_20261221], catalog[DRIVE_20261221_R2]
-        install, restore, recover = R3_ACTIONS
+        if r8:
+            old, new = catalog[DRIVE_20261221_R2], catalog[DRIVE_20261221_R3]
+            install, restore, recover = R8_ACTIONS
+        else:
+            old, new = catalog[DRIVE_20261221], catalog[DRIVE_20261221_R2]
+            install, restore, recover = R3_ACTIONS
     else:
         relay = catalog[CENTRAL_DEV9 if dev9 else CENTRAL_20261221_R2 if r2 else CENTRAL_20261221]
         old = catalog[ODOM_DEV2 if args.unit == 4 else DRIVE_DEV7_A]
         new = catalog[ODOM_20261221 if args.unit == 4 else DRIVE_20261221]
         install, restore, recover = DATED_ACTIONS
     if args.action == "reboot-drive":
-        peer = old if r3 and args.expected == old.tag else new
+        peer = old if (r3 or r8) and args.expected == old.tag else new
         require(args.unit in (1, 2, 3) and args.expected == peer.tag, "unexpected drive for reboot")
         return relay, peer, peer
     if args.action == "identify":
-        peer = old if (dev9 or r3) and args.expected == old.tag else new
+        peer = old if (dev9 or r3 or r8) and args.expected == old.tag else new
         require(args.expected == peer.tag, "unexpected peer for selected relay")
         return relay, peer, peer
     require(args.action in (install, restore, recover), "unsupported action for dated relay")
@@ -272,6 +290,7 @@ def main(argv=None):
         choices=(
             *DATED_ACTIONS,
             *R3_ACTIONS,
+            *R8_ACTIONS,
             "verify",
             "identify",
             "reboot-drive",
@@ -295,6 +314,7 @@ def main(argv=None):
     relay.add_argument("--via-dev9", action="store_true")
     relay.add_argument("--via-20261221", action="store_true")
     relay.add_argument("--via-20261221-r2", action="store_true")
+    relay.add_argument("--via-20261221-r8", action="store_true")
     relay.add_argument("--via-20261221-r3", action="store_true")
     relay.add_argument("--via-r4", action="store_true", help="ID 4 r2 to r3 transition via the exact r4 relay")
     relay.add_argument("--via-r8", action="store_true", help="identify r8 peers or restore ID 4 r3 via r8")
@@ -323,10 +343,12 @@ def main(argv=None):
                 parser.error("reboot-drive does not accept --confirm-sha256")
         elif a.action != "identify" and not a.confirm_sha256:
             parser.error("each write needs its own --confirm-sha256")
-    elif any((a.unit, a.expected, a.confirm_sha256, a.motor_power_off, a.via_r4, a.via_r8, a.via_dev9, a.via_20261221, a.via_20261221_r2, a.via_20261221_r3)):
+    elif any((a.unit, a.expected, a.confirm_sha256, a.motor_power_off, a.via_r4, a.via_r8, a.via_dev9, a.via_20261221, a.via_20261221_r2, a.via_20261221_r3, a.via_20261221_r8)):
         parser.error("offline verify only accepts --robot-root")
     try:
         catalog = audit(a.robot_root)
+        if a.via_20261221_r8:
+            audit_pi_pair(catalog)
         if a.action == "verify":
             print("Offline only. No port opened.")
         else:
