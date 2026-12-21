@@ -74,6 +74,9 @@ class DatedChecks(unittest.TestCase):
             (cli.CENTRAL_20261221, 54444,
              "3aefa9c30c8da145ebb5bc76801c32f813e6a345f33fb9cf6125525a94dc755a",
              "5244fbe763ff4c5320fc1368c7f056e9623d49a9603145559d8d7f8f27b834b5"),
+            (cli.CENTRAL_20261221_R2, 54760,
+             "2a9ee4bbc38602f04f39dc048e0c5da75ab30e8f373ce266f447ebcac5b3bbe2",
+             "28fc6e69223981463c4425ae1ec00d500aca055db10d74229300777f7c3c6477"),
         ):
             image = self.catalog[name]
             self.assertEqual((len(image.data), cli.digest(image.data)), (size, sha))
