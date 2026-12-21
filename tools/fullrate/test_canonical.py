@@ -1,0 +1,63 @@
+"""Full-rate USB spool and end-to-end integrity checks. No hardware."""
+import contextlib
+import io
+from pathlib import Path
+import struct
+import tempfile
+import unittest
+
+from tools.fullrate.capture import Capture
+from tools.fullrate.decode import analyze
+from tools.link import dsd_link as link
+from tools.firmware_v3 import __main__ as cli
+from tools.firmware_v3 import images
+from types import SimpleNamespace
+
+
+class Canonical(unittest.TestCase):
+    def test_roundtrip_and_loss(self):
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            folder = Path(tmp)
+            with capture_context(folder) as log:
+                for unit in range(1, 4):
+                    row = struct.pack("<BIHH6h2H7x", 129, 3, 1, 0x8403, 7, -8, 9, -10, 11, -12, 13, 14)
+                    for payload in (row, struct.pack("<6I", 240, 1, 3, 0, 0, 1)):
+                        raw = struct.pack("<QHB", 9000, 0x5e0 + unit, len(payload)) + payload
+                        log.feed(link.encode(link.TRACE_CAN, unit, raw))
+            self.assertTrue(analyze(folder))
+            self.assertIn("7,-8,9,-10,11,-12,13,14", (folder / "motor_3.csv").read_text())
+            with self.assertRaises(FileExistsError):
+                Capture(folder)
+            raw = folder / "fullrate.usb"
+            raw.write_bytes(raw.read_bytes()[:-1])
+            self.assertFalse(analyze(folder))
+
+    def test_relay_binding(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            c = cli.audit(None)
+        for release, tag in ((images.DRIVE_20261221_R4, 0x6c84ad27),
+                             (images.DRIVE_20261221_R3, 0x3b616b48)):
+            c[release] = images.Image(release, "drive", tag, release.encode(), False)
+        c[images.CENTRAL_20261221_R10] = object()
+        previous, target = c[images.DRIVE_20261221_R3], c[images.DRIVE_20261221_R4]
+        args = SimpleNamespace(via_20261221_r10=True, via_r4=False, via_r8=False,
+                               action=cli.R10_ACTIONS[0], expected=previous.tag,
+                               confirm_sha256=images.digest(target.data), unit=1)
+        self.assertEqual(cli.select_images(args, c), (previous, target))
+        args.unit = 4
+        self.assertRaises(ValueError, cli.select_images, args, c)
+        args.unit = 2
+        args.confirm_sha256 = images.digest(previous.data)
+        self.assertRaises(ValueError, cli.select_images, args, c)
+        args.action, args.expected = cli.R10_ACTIONS[1], target.tag
+        self.assertEqual(cli.select_images(args, c), (target, previous))
+
+
+@contextlib.contextmanager
+def capture_context(folder):
+    log = Capture(folder)
+    log.binding = (1, 2)
+    try:
+        yield log
+    finally:
+        log.close()

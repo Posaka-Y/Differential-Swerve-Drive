@@ -32,9 +32,11 @@ CENTRAL_20261221_R6 = "central-v3-can-relay-20261221-r6"
 CENTRAL_20261221_R7 = "central-v3-can-relay-20261221-r7"
 CENTRAL_20261221_R8 = "central-v3-can-relay-20261221-r8"
 CENTRAL_20261221_R9 = "central-v3-can-relay-20261221-r9"
+CENTRAL_20261221_R10 = "central-v3-can-relay-20261221-r10"
 DRIVE_20261221 = "drive-v3-can-20261221"
 DRIVE_20261221_R2 = "drive-v3-can-20261221-r2"
 DRIVE_20261221_R3 = "drive-v3-can-20261221-r3"
+DRIVE_20261221_R4 = "drive-v3-can-20261221-r4"
 ODOM_20261221 = "odom-v3-can-20261221"
 # Deployed pair. Building or verifying a candidate never changes this choice.
 CENTRAL, ODOM = CENTRAL_R7, ODOM_100HZ_R3
@@ -126,11 +128,13 @@ def read_image(name, root=RELEASES):
         CENTRAL_20261221_R7: ("central", "central_v3_g474.bin"),
         CENTRAL_20261221_R8: ("central", "central_v3_g474.bin"),
         CENTRAL_20261221_R9: ("central", "central_v3_g474.bin"),
+        CENTRAL_20261221_R10: ("central", "central_v3_g474.bin"),
         CENTRAL_DEV9: ("central", "central_v3_g474.bin"),
         DRIVE: ("drive", "drive_v3_can_g474.bin"),
         DRIVE_20261221: ("drive", "drive_v3_can_g474.bin"),
         DRIVE_20261221_R2: ("drive", "drive_v3_can_g474.bin"),
         DRIVE_20261221_R3: ("drive", "drive_v3_can_g474.bin"),
+        DRIVE_20261221_R4: ("drive", "drive_v3_can_g474.bin"),
         DRIVE_DEV7_A: ("drive", "drive_v3_can_g474.bin"),
         ODOM_100HZ_R4: ("odometry", "odom_v3_can_f405.bin"),
         ODOM_20261221: ("odometry", "odom_v3_can_f405.bin"),

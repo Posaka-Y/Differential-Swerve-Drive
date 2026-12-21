@@ -66,6 +66,9 @@ class Central:
         self.decoder = link.Decoder()
         for name in ("dsd_usb_early_boot", "dsd_usb_init", "drive_jig_next_boot", "usb_read", "usb_write"):
             u.hook_add(UC_HOOK_CODE, self.endpoint, name, begin=s[name], end=s[name])
+        if "usb_trace_write" in s:
+            addr = s["usb_trace_write"]
+            u.hook_add(UC_HOOK_CODE, self.endpoint, "usb_write", begin=addr, end=addr)
         u.hook_add(UC_HOOK_MEM_READ, self.clock, begin=RCC, end=RCC + 8)
         for addr in (GPIOC + 24, CAN + 0x4CC, CAN + 0x8CC, CAN + 0x494, CAN + 0x894):
             u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=addr, end=addr)
@@ -258,19 +261,22 @@ class Sensor(Sender):
 
 class Rig:
     """Synchronous virtual time. Only the local operator and sensors are synthetic."""
-    def __init__(self, build=BUILD, release=images.CENTRAL_20261221_R9, sensor_delay_ms=0):
+    def __init__(self, build=BUILD, release=images.CENTRAL_20261221_R10, sensor_delay_ms=0):
         self.central = Central(build)
         self.sensor = Sensor()
         assert 0 <= sensor_delay_ms < 5
         self.origin = self.sensor.ticks // 48 - 1000 * sensor_delay_ms
-        archived = None if release in (images.CENTRAL_20261221_R8, images.CENTRAL_20261221_R9) else images.read_image(images.DRIVE_20261221_R2)
+        archived = None
+        if release != images.CENTRAL_20261221_R10:
+            archived = images.read_image(images.DRIVE_20261221_R3 if release in (
+                images.CENTRAL_20261221_R8, images.CENTRAL_20261221_R9) else images.DRIVE_20261221_R2)
         self.drives = [Drive(i + 1, a, archived) for i, a in enumerate((-17.2, -179.9, 165.4))]
         # Check all executable bytes, not just the simulated HELLO tags.
         central = images.read_image(release)
         assert bytes(self.central.u.mem_read(FLASH, len(central.data))) == central.data
         for board in [self.sensor, *self.drives]:
             image = (images.read_image(images.ODOM_20261221) if board.odom
-                     else archived or images.read_image(images.DRIVE_20261221_R3))
+                     else archived or images.read_image(images.DRIVE_20261221_R4))
             assert bytes(board.u.mem_read(board.base, len(image.data))) == image.data
         self.telemetry = Telemetry("serial")
         self.ms = self.seq = self.req = self.sample = 0
@@ -322,7 +328,7 @@ class Rig:
             assert self.central.coil and self.profile != link.MOTOR_CHECK
             self.grants += 1
         for d in self.drives:
-            if ident in (0x10, 0x21, 0x230 + d.unit, 0x410 + d.unit, 0x430 + d.unit):
+            if ident in (0x10, 0x21, 0x5c0, 0x230 + d.unit, 0x410 + d.unit, 0x430 + d.unit):
                 d.rx.append(element(ident, data, True))
             if ident == 0x230 + d.unit:
                 steering, _, _, wheel = struct.unpack_from("<4i", data, 24)

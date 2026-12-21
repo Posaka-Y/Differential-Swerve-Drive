@@ -8,11 +8,11 @@ constexpr size_t MaxPayload = 240, MaxFrame = 8 + MaxPayload + 2 + 2;
 enum Type : uint8_t {
     HELLO = 1, TIME_SYNC = 2, MODE_REQ = 0x10, TELEOP_INPUT, TRAJECTORY_CHUNK, UPPER_GOAL,
     LED_THEME = 0x14, ROTATION_SETUP = 0x15, POLARITY_SET = 0x16,
-    CAN_MAINT = 0x20,
+    TRACE_FULL = 0x19, CAN_MAINT = 0x20,
     STATE_FAST = 0x80, DRIVE_STATE, IMU_ODOM_RAW, UPPER_STATE, POWER_DIAG, LED_DIAG,
     PEER_DIAG = 0x86, ODOM_FAULT = 0x87, ODOM_LINK_DIAG = 0x88,
     ROTATION_STATUS = 0x89, DRIVE_LINK_DIAG = 0x8a, ODOM_TX_FAULT = 0x8b,
-    ODOM_RECOVERY = 0x8c, POLARITY_ACK = 0x8d, MOTOR_FEEDBACK = 0x8e, CAN_MAINT_RX = 0x90
+    ODOM_RECOVERY = 0x8c, POLARITY_ACK = 0x8d, MOTOR_FEEDBACK = 0x8e, CAN_MAINT_RX = 0x90, TRACE_CAN = 0x92
 };
 enum Action : uint8_t { ARM = 1, RUN_TELEOP, RUN_TRAJ, STOP, CLEAR_FAULT };
 enum Button { Connected = 1, R1 = 2, L1 = 4, Options = 8, Circle = 16, Neutral = 32 };
@@ -20,6 +20,7 @@ enum Button { Connected = 1, R1 = 2, L1 = 4, Options = 8, Circle = 16, Neutral =
 // Wire layout for little-endian G474 and SIL. TIME_SYNC direction by length.
 static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ && sizeof(float) == 4, "wire ABI");
 #pragma pack(push, 1)
+struct FullRequest { uint64_t boot, epoch; };
 struct Header { uint8_t version, type; uint16_t seq, length, flags; };
 // Optional host build identifier. DEV1 selects local chassis-only teleoperation.
 constexpr uint32_t DevHost = 0x31564544;

@@ -14,6 +14,10 @@
 #include "platform/can_application.h"
 #include "protocol/upd1.h"
 #include "sensor_codec.h"
+#include "fullrate_drive.h"
+static DriveCapture capture;
+static int16_t raw_rpm[2], last_cmd[2];
+static bool enqueued;
 #endif
 
 static bool send(void *ctx, uint16_t id, const void *data, uint8_t len)
@@ -35,7 +39,13 @@ static bool current(void *ctx, int16_t m1, int16_t m2)
             if (clock_micros()-start >= 180) return false;
     }
     fdcan_frame_t f = {.id=0x200,.dlc=8,.data={(uint16_t)m1>>8,m1,(uint16_t)m2>>8,m2}};
-    return fdcan_send(FDCAN_BUS_C620,&f);
+    bool ok=fdcan_send(FDCAN_BUS_C620,&f);
+#ifdef DSD_DRIVE_CAN_APP
+    last_cmd[0]=m1;
+    last_cmd[1]=m2;
+    enqueued=ok;
+#endif
+    return ok;
 }
 
 int main(void)
@@ -81,6 +91,9 @@ int main(void)
             unsigned i=f.id-0x201;
             m.rotor[i]=(uint16_t)f.data[0]<<8|f.data[1];
             int16_t rpm=(uint16_t)f.data[2]<<8|f.data[3];
+#ifdef DSD_DRIVE_CAN_APP
+            raw_rpm[i]=rpm; // capture even a frame held back by the RPM guard
+#endif
             m.actual_current[i]=(uint16_t)f.data[4]<<8|f.data[5];
             m.rotor_updated[i]=true;
             app.temperature[i]=f.data[6];
@@ -96,6 +109,10 @@ int main(void)
         while (budget-- && fdcan_receive(FDCAN_BUS_CENTRAL,&f)) {
             if (f.extended || f.remote || (f.id!=V2_ESTOP && !(f.fd && f.brs))) continue;
 #ifdef DSD_DRIVE_CAN_APP
+            if (f.id==0x5c0) {
+                if (!selftest) capture_request(&capture,&app,f.data,f.dlc);
+                continue;
+            }
             /* Same CAN ID as PREPARE. Consume every UPD1 packet here, even a rejected BOOT. */
             if (f.id==(uint32_t)UPD1_DRIVE_REQUEST+id && f.dlc==32 && !memcmp(f.data+28,"UPD1",4)) {
                 if (upd1_boot(f.data,DSD_APP_UID) && drive_update_idle(&app) &&
@@ -124,7 +141,13 @@ int main(void)
             m.bus[i].passive=psr&(1<<5);
             m.bus[i].off=psr&(1<<7);
         }
+#ifdef DSD_DRIVE_CAN_APP
+        enqueued=false;
+#endif
         drive_tick(&app,ms,m);
+#ifdef DSD_DRIVE_CAN_APP
+        capture_tick(&capture,&app,ms,&m,raw_rpm,last_cmd,enqueued);
+#endif
         m.rotor_updated[0]=m.rotor_updated[1]=false;
 #ifdef DSD_DRIVE_CAN_APP
         if (ms-last_info>=250 && ms%5!=0) {
@@ -138,6 +161,13 @@ int main(void)
             sensor_put32(hello+24,selftest);
             if (send(NULL,UPD1_DRIVE_HELLO+id,hello,sizeof hello)) last_info=ms;
         }
+        // At most one best-effort frame; never wait behind control traffic.
+        unsigned slot=ms%5;
+        FullLog *log=&capture.log;
+        if ((log->used || log->ending || log->tail_size) && slot>=1 && slot<=3 &&
+            ms!=last_info && !FDCAN1->TXBRP &&
+            (slot==1u+id%3 || log->used>=2 || log->tail_size || log->ending))
+            full_poll(log,id,send);
         drive_watchdog_feed();
 #endif
     }

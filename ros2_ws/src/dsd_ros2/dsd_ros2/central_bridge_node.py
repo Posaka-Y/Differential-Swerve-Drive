@@ -156,6 +156,10 @@ class CentralBridge(Node):
             raise ValueError("cached polarity requires a serial trial")
         self.trial_mask = None
         self.telemetry = Telemetry(transport)
+        self.capture = None
+        folder = self.declare_parameter("fullrate_dir", "").value
+        if folder and (transport != "serial" or self.ob_mode == "inspect"):
+            raise ValueError("fullrate_dir requires a hardware recording session")
         self.stepped = self.declare_parameter("stepped", False).value
         self.child = None
         if transport == "pipe":
@@ -193,6 +197,9 @@ class CentralBridge(Node):
             )
         else:
             raise ValueError("expected pipe or non-stepped serial")
+        if folder:
+            from tools.fullrate.capture import Capture
+            self.capture = Capture(folder)
         self.send(link.HELLO, link.LAYOUT[link.HELLO].pack(0, 0, CONSTANTS_HASH, 0, 0))
         self.synchronize()
         if not self.stepped:
@@ -210,6 +217,8 @@ class CentralBridge(Node):
                 self.reader.close()
                 self.child.wait(timeout=2)
             super().destroy_node()
+            if getattr(self, "capture", None):
+                self.capture.close()
 
     def send(self, kind, data):
         waiting = self.ob_mode in ("manual", "rotation") and not self.ob_ready
@@ -222,6 +231,7 @@ class CentralBridge(Node):
             link.HELLO,
             link.TIME_SYNC,
             link.ROTATION_SETUP,
+            link.TRACE_FULL,
             link.TELEOP_INPUT,
             link.MODE_REQ,
         ):
@@ -502,6 +512,8 @@ class CentralBridge(Node):
     def _read_batch(self):
         data = os.read(self.reader.fileno(), 4096)
         rx_ns = time.monotonic_ns()
+        if getattr(self, "capture", None):
+            self.capture.feed(data)
         if not data:
             raise EOFError("Central disconnected")
         return rx_ns, self.decoder.feed(data)
@@ -544,7 +556,7 @@ class CentralBridge(Node):
                     # to radial-jig drives. Do not arm a probe on that geometry.
                     if (self.valid and self.telemetry.transport == "serial"
                             and (self.source == "probe" or self.use_cache)
-                            and self.build_id not in (0xd0a0e25a, 0x2fa8eca1, 0xa8d969d0, 0x9be140b9, 0xf0672d46)):
+                            and self.build_id not in (0xd0a0e25a, 0x2fa8eca1, 0xa8d969d0, 0x9be140b9, 0xf0672d46, 0x23bc4eee)):
                         self.valid = False
                         self.get_logger().error("Polarity requires the 10/2/6 radial Central build")
                     if self.valid and self.use_cache:
@@ -590,6 +602,14 @@ class CentralBridge(Node):
             self.refresh_led(us)
             x, y, yaw, vx, vy, w, state, reason, motor, flags, applied = v
             self.fast_us, self.fast_at = us, time.monotonic()
+            capture = getattr(self, "capture", None)
+            if (capture and capture.binding is None and self.valid and not motor and state == 0
+                    and (self.ob_mode == "off" or self.ob_ready)):
+                # One-shot reservation only. Never issue an ARM or repeat on reconnect.
+                if self.build_id != 0x23bc4eee:
+                    raise RuntimeError("full-rate capture requires compatible Central firmware")
+                capture.binding = (self.boot, self.epoch + 1)
+                self.send(link.TRACE_FULL, link.FULL_REQUEST.pack(*capture.binding))
             if not motor:
                 self.polarity_mask = self.polarity_epoch = 0
                 self.pending_polarity = None

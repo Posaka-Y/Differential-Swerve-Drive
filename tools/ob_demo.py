@@ -12,8 +12,8 @@ from pathlib import Path
 from tools.dsd.report import evaluate, render
 from tools.dsd.source import acquire
 from tools.firmware_v3.images import (
-    CENTRAL_20261221_R2, CENTRAL_20261221_R3, CENTRAL_20261221_R5, CENTRAL_20261221_R6, CENTRAL_20261221_R7, CENTRAL_20261221_R8, CENTRAL_20261221_R9,
-    DRIVE_20261221, DRIVE_20261221_R2, DRIVE_20261221_R3, ODOM_20261221,
+    CENTRAL_20261221_R2, CENTRAL_20261221_R3, CENTRAL_20261221_R5, CENTRAL_20261221_R6, CENTRAL_20261221_R7, CENTRAL_20261221_R8, CENTRAL_20261221_R9, CENTRAL_20261221_R10,
+    DRIVE_20261221, DRIVE_20261221_R2, DRIVE_20261221_R3, DRIVE_20261221_R4, ODOM_20261221,
     CENTRAL, CENTRAL_R7, CENTRAL_R8, DRIVE, ODOM, ODOM_100HZ_R3, ODOM_100HZ_R4, read_image,
 )
 from tools.link import dsd_link as link
@@ -155,9 +155,11 @@ def firmware_pair(mode, candidate_r8):
 
 
 def firmware_set(mode, candidate_r8=False, v3_20261221=False, v3_20261221_r3=False, v3_20261221_r5=False, v3_20261221_r6=False,
-                 v3_20261221_r7=False, v3_20261221_r8=False, v3_20261221_r9=False):
-    if sum((candidate_r8, v3_20261221, v3_20261221_r3, v3_20261221_r5, v3_20261221_r6, v3_20261221_r7, v3_20261221_r8, v3_20261221_r9)) > 1:
+                 v3_20261221_r7=False, v3_20261221_r8=False, v3_20261221_r9=False, v3_20261221_r10=False):
+    if sum((candidate_r8, v3_20261221, v3_20261221_r3, v3_20261221_r5, v3_20261221_r6, v3_20261221_r7, v3_20261221_r8, v3_20261221_r9, v3_20261221_r10)) > 1:
         raise ValueError("firmware options are mutually exclusive")
+    if v3_20261221_r10:
+        return CENTRAL_20261221_R10, DRIVE_20261221_R4, ODOM_20261221
     if v3_20261221_r9:
         return CENTRAL_20261221_R9, DRIVE_20261221_R3, ODOM_20261221
     if v3_20261221_r8:
@@ -188,7 +190,7 @@ def operate(args):
     rotation = args.mode in PROFILES
     verify_handoff = args.mode == "check" and args.verify_turn_handoff
     central, drive, odom = firmware_set(args.mode, args.candidate_r8, args.v3_20261221, args.v3_20261221_r3, args.v3_20261221_r5, args.v3_20261221_r6,
-                                         args.v3_20261221_r7, args.v3_20261221_r8, args.v3_20261221_r9)
+                                         args.v3_20261221_r7, args.v3_20261221_r8, args.v3_20261221_r9, args.v3_20261221_r10)
     target = read_image(central).tag
     expected = [f"{read_image(drive).tag:08x}"] * 3 + [f"{read_image(odom).tag:08x}"]
     folder = args.robot_root / ".local/firmware/tests"
@@ -232,7 +234,7 @@ def operate(args):
         bridge = add(
             CentralBridge(
                 **options(
-                    transport="serial",
+                    transport="serial", fullrate_dir=str(out) if args.fullrate else "",
                     port="/dev/dsd-central",
                     forward_upper_goal=False,
                     ob_mode="rotation" if rotation else ("manual" if manual else "inspect"),
@@ -354,6 +356,8 @@ def main(argv=None):
     versions = parser.add_mutually_exclusive_group()
     versions.add_argument("--candidate-r8", action="store_true",
                           help="check only: require central r8, odometry r4 and the deployed drive tags")
+    parser.add_argument("--fullrate", action="store_true", help="record 1 kHz raw USB to the trial directory")
+    versions.add_argument("--v3-20261221-r10", action="store_true")
     versions.add_argument("--v3-20261221-r9", action="store_true",
                           help="require central r9 with C620 telemetry and drive r3")
     versions.add_argument("--v3-20261221-r8", action="store_true",
@@ -377,6 +381,8 @@ def main(argv=None):
     parser.add_argument("--api-port", type=int, default=18780)
     parser.add_argument("--seconds", type=float, default=8.0)
     args = parser.parse_args(argv)
+    if args.fullrate and (not args.v3_20261221_r10 or args.mode not in ("turn-lift", "turn-ground", "manual")):
+        parser.error("--fullrate needs R10 and a motion profile")
     if args.no_upper and args.mode == "manual":
         parser.error("--no-upper is unavailable for manual")
     if args.verify_turn_handoff and args.mode != "check":

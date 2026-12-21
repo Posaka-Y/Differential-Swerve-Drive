@@ -136,3 +136,9 @@ const uint16_t *tud_descriptor_string_cb(uint8_t index, uint16_t lang)
     }
     return d;
 }
+
+// Leave endpoint headroom for an entire control/diagnostic burst.
+bool usb_trace_write(const uint8_t *p, size_t n)
+{
+    return tud_cdc_write_available()>=n+1024 && usb_write(p,n);
+}
