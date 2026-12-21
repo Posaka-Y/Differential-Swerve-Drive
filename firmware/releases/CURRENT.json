@@ -13,10 +13,10 @@
       ]
     },
     "central": {
-      "release_id": "central-v3-can-relay-20261221-r8",
-      "manifest": "central-v3-can-relay-20261221-r8/manifest.json",
-      "build_id": "5b387aed8b4fd876dfdd240dbfdb18d4df9648398f4ff7dd8e9094f7dcc8689e",
-      "state": "installed 2026-12-21 via USB automatic DFU; 512 KiB readback matched, boot 133 then 134 after operator reset; lifted WheelError, motor_en=0"
+      "release_id": "central-v3-can-relay-20261221-r9",
+      "manifest": "central-v3-can-relay-20261221-r9/manifest.json",
+      "build_id": "4e98d9fd2187fa2e946c6b66da7457e117c0ee251287cd2c51d3bf7160088328",
+      "state": "installed 2026-12-21 via automatic USB DFU; full readback matched; boot 135, motor_en=0, peer_mask=0xf, unpowered preflight and handoff PASS"
     },
     "odometry": {
       "release_id": "odom-v3-can-20261221",
