@@ -69,7 +69,27 @@ class Central:
         u.hook_add(UC_HOOK_MEM_READ, self.clock, begin=RCC, end=RCC + 8)
         for addr in (GPIOC + 24, CAN + 0x4CC, CAN + 0x8CC, CAN + 0x494, CAN + 0x894):
             u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=addr, end=addr)
+        # Same 128 MHz startup conditions as test_central_boot_arm.
+        u.mem_map(0xe0001000, 4096)
+        self.word(RCC, 0x300)
+        self.word(RCC + 8, 5)
+        self.word(RCC + 0x98, 2)
+        self.word(0x40007000, 0x200)
+        self.word(0x400068d8, 7)
+        self.word(0xE000E018, 15999)
+
+        def startup_clock(cpu, kind, addr, size, value, opaque):
+            if addr == 0xE000E018:
+                self.word(addr, 15999)
+            elif self.word(0xe0001000) & 1 and self.word(0xe0001004) < 1024000:
+                self.word(addr, self.word(addr) + (512000 if addr == 0xe0001004 else 1))
+
+        hooks = [u.hook_add(UC_HOOK_MEM_READ, startup_clock, begin=a, end=a)
+                 for a in (s["milliseconds"], 0xe0001004, 0xE000E018)]
         self.poll(s["main"])
+        for hook in hooks:
+            u.hook_del(hook)
+        self.origin_ms = self.word(s["milliseconds"])
         assert self.word(s["_ZL9hse_clock"]) & 1 and not self.coil
 
     def word(self, addr, value=None):
@@ -128,7 +148,7 @@ class Central:
             self.maintenance.append((ident, data))
 
     def set_time(self, ms):
-        self.word(self.sym["milliseconds"], ms)
+        self.word(self.sym["milliseconds"], self.origin_ms + ms)
         self.word(0xE000E018, 15999)
 
     def deliver(self, drive, ident, data):
@@ -236,16 +256,16 @@ class Sensor(Sender):
 
 class Rig:
     """Synchronous virtual time. Only the local operator and sensors are synthetic."""
-    def __init__(self):
-        self.central = Central()
+    def __init__(self, build=BUILD, release=images.CENTRAL_20261221_R6):
+        self.central = Central(build)
         self.sensor = Sensor()
         self.origin = self.sensor.ticks // 48
         self.drives = [Drive(i + 1, a) for i, a in enumerate((-17.2, -179.9, 165.4))]
         # Check all executable bytes, not just the simulated HELLO tags.
-        central = images.read_image(images.CENTRAL_R8)
+        central = images.read_image(release)
         assert bytes(self.central.u.mem_read(FLASH, len(central.data))) == central.data
         for board in [self.sensor, *self.drives]:
-            image = images.read_image(images.ODOM_100HZ_R4 if board.odom else images.DRIVE)
+            image = images.read_image(images.ODOM_20261221 if board.odom else images.DRIVE_20261221_R2)
             assert bytes(board.u.mem_read(board.base, len(image.data))) == image.data
         self.telemetry = Telemetry("serial")
         self.ms = self.seq = self.req = self.sample = 0
@@ -269,13 +289,17 @@ class Rig:
         return self.ms * 1000000
 
     def central_us(self, ns):
-        return ns // 1000 - 999  # initial SysTick VAL=0 at the first clock read
+        return ns // 1000
 
     def send(self, kind, data):
         if kind == link.ROTATION_SETUP:
             self.profile = link.LAYOUT[kind].unpack(data)[-2]
         self.seq += 1
         self.central.rx.extend(link.encode(kind, self.seq, data))
+
+    def send_rotation_arm(self, data):
+        self.send(link.TELEOP_INPUT, data)
+        self.send_mode(link.ARM)
 
     def send_mode(self, action):
         if action == link.ARM:
@@ -350,7 +374,13 @@ class Rig:
         for ident, data in s.tx:
             c.deliver(False, ident, data)
         s.tx.clear()
+        # poll_tx advances one queued frame per main-loop pass (up to seven).
         c.poll()
+        while c.tx and len(c.tx) < 8:
+            before = len(c.tx)
+            c.poll()
+            if len(c.tx) == before:
+                break
         assert not c.maintenance, "control issued an odometer maintenance command"
         assert not c.coil or self.armed
         if c.coil and self.coil_at is None:
@@ -419,9 +449,9 @@ def stage(rig, mode, signs=None, release=False):
     print(mode, "phases", rig.phases, "epoch", rig.epoch, "grants", rig.grants, "nonzero", rig.turns)
 
 
-def power_trial():
-    r = Rig()
-    r.advance(930)
+def power_trial(**kwargs):
+    r = Rig(**kwargs)
+    r.advance(3030)
     peers = trial.trial_baseline(r.snapshot())
     r.send(link.ROTATION_SETUP, link.LAYOUT[link.ROTATION_SETUP].pack(
         r.boot, r.epoch, *peers, 44, link.MOTOR_CHECK, 0))
@@ -441,7 +471,7 @@ def failures():
     # Give a single drive no C620 replies, then restore the replies after
     # timeout. An incomplete check cannot unlock Lifted or restart itself.
     r = Rig()
-    r.advance(900)
+    r.advance(3000)
     r.missing.add(2)
     try:
         stage(r, "turn-power")
@@ -454,6 +484,7 @@ def failures():
     r.advance(500)
     assert not r.central.coil and r.state[7] == 0 and not (r.cmd_count or r.grants)
 
+    late = {}
     for fault in ("arbitration", "spi", "estop", "input"):
         r = power_trial()
         if fault == "arbitration":
@@ -464,8 +495,27 @@ def failures():
             r.central.word(GPIOC + 16, 7)
         # For the other cases the injected fault must stop the coil long
         # before the 100 ms operator timeout. Loss of input brakes to rest.
-        r.advance(250 if fault == "input" else 35)
-        assert not r.central.coil and r.phases[-1] == trial.ABORT, (fault, r.phases, r.state)
+        # SPI DRDY loss takes up to 10 ms to age out, then the next
+        # 100 Hz group reports it. Fusion trips on the third bad group.
+        # Check both the injection bound and the first-invalid-group bound.
+        injected = r.ms
+        deadline = 250 if fault == "input" else 35
+        # Continue observing after a miss to report actual latency and
+        # exercise the remaining fault cases. Keep the original deadline.
+        limit = deadline + 20
+        while r.central.coil and r.ms-injected < limit:
+            r.advance(1)
+        off_ms = r.ms
+        if off_ms-injected > deadline:
+            late[fault] = (off_ms-injected, deadline)
+        assert not r.central.coil, (fault, r.phases, r.state)
+        # ROTATION_STATUS runs at 50 Hz, independently of the coil deadline.
+        for _ in range(20):
+            if r.phases[-1] == trial.ABORT:
+                break
+            r.advance(1)
+            assert not r.central.coil
+        assert r.phases[-1] == trial.ABORT, (fault, r.phases, r.state)
         r.sensor.data_ready = True
         r.central.word(GPIOC + 16, 4)
         r.advance(1200)
@@ -476,14 +526,22 @@ def failures():
             # The missing DRDY also ages the wheel quality out; losing only
             # the IMU frame on CAN leaves that quality bit intact.
             expected = 3 if fault == "spi" else 2
-            assert fields["odom_fault_cause"] == expected and fields["degraded_flags"] & 0x8000
+            assert fields["odom_fault_cause"] == expected
+            assert r.state[7:10] == (5, 5, 0)  # latched SensorLost, coil off
+            if fault == "spi":
+                assert fields["degraded_flags"] & 0x8000
+                assert 0 <= off_ms*1000-fields["odom_fault_at_us"] <= 35000
+            else:
+                # One dropped group is not three consecutive invalid samples.
+                assert not fields["degraded_flags"] & 0x8000
         if fault == "arbitration":
             assert fields["odom_tx_drops"] == 1 and fields["odom_tx_alst"] == 3
             assert fields["odom_tx_fault_id"] == 0x303 and fields["odom_tx_fault_reason"] == 6
             assert fields["odom_tx_fault_retries"] == 2 and fields["can1_rx_loss_events"] == 0
         else:
             assert fields["odom_tx_drops"] == 0 and "odom_tx_fault_reason" not in fields
-        print("Simulated", fault, "fault stopped without restart, output grants", r.grants)
+        print("Simulated", fault, "coil off after", off_ms-injected, "ms, no restart, grants", r.grants)
+    assert not late, ("coil off ms vs deadline", late)
 
 
 def main():
@@ -491,7 +549,7 @@ def main():
         raise RuntimeError("run without -O")
     r = Rig()
     r.sensor.tx_outcomes.extend([(0x301, ALST), (0x301, ALST)])
-    r.advance(900)
+    r.advance(3000)
     assert r.diag[1]["odom_tx_retries"] == 2 and r.diag[1]["odom_tx_drops"] == 0
     stage(r, "turn-power")
     assert r.epoch == 1 and r.phases == [1, 2, 3, 6, 7] and not (r.grants or r.cmd_count)

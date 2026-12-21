@@ -187,7 +187,9 @@ class Probe:
         if self.settled is None:
             self.settled = now
         elapsed = now - self.settled - ref.TRIAL_IGNORE_S
-        span = ref.VERIFY_SAMPLE_S if verify else ref.FREE_WINDOW_S
+        # Match forward/reverse observation time. Asymmetric pulses left a
+        # small residual that required another start below breakaway speed.
+        span = max(ref.VERIFY_SAMPLE_S, ref.FREE_WINDOW_S)
         if elapsed < 0:
             return omega
         self.samples.append((now, rpm, math.degrees(yaw_rate)))

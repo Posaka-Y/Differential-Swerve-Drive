@@ -25,7 +25,7 @@ export_core(7a0542097a6c1a9df0c2d1ec5524920e9a891a4d
 
 set(rc "${CMAKE_CURRENT_BINARY_DIR}/central_firmware")
 set(unit "${CMAKE_CURRENT_BINARY_DIR}/firmware")
-add_library(sil_plant STATIC swerve_plant.cpp
+add_library(sil_plant STATIC swerve_plant.cpp rigid_body.cpp
     ${rc}/src/control/canable_rc_bridge.cpp ${rc}/src/control/steer_trajectory.cpp
     ${rc}/src/control/yaw_feedback.cpp ${unit}/src/config/unit_control_defaults.c
     ${unit}/src/control/unit_controller.c ${unit}/src/control/drive_closed.c
@@ -44,11 +44,13 @@ foreach(line IN LISTS profile)
 endforeach()
 add_executable(swerve_sil benchmark.cpp error_budget.cpp)
 add_executable(sil_bridge_cli sil_bridge_cli.cpp ../../firmware/upper_body/upper_canonical_core.c)
-target_link_libraries(sil_bridge_cli PRIVATE led_dev8)
-target_compile_features(sil_bridge_cli PRIVATE cxx_std_17)
-target_include_directories(sil_bridge_cli PRIVATE ../../firmware/upper_body)
+# Do not mix the historical dev16 headers/PI symbols with the V3 firmware.
+target_link_libraries(swerve_sil PRIVATE sil_plant)
+target_sources(sil_bridge_cli PRIVATE rigid_body.cpp drive_plant.cpp)
+target_link_libraries(sil_bridge_cli PRIVATE led_dev8 differential_swerve_central_core canonical_drive)
+target_include_directories(sil_bridge_cli PRIVATE ../../firmware/upper_body ../../firmware/canonical)
 foreach(target IN ITEMS swerve_sil sil_bridge_cli)
-    target_link_libraries(${target} PRIVATE sil_plant)
+    target_compile_features(${target} PRIVATE cxx_std_17)
     target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endforeach()
 add_test(NAME swerve_sil_test COMMAND swerve_sil --test)
@@ -62,3 +64,14 @@ target_compile_options(dsd_v3_sim PRIVATE -Wall -Wextra -Wpedantic -Werror)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME v3_isaac_bridge_test COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/v3_isaac_test.py $<TARGET_FILE:dsd_v3_sim>)
+
+# A/B overrides exist only in this offline evaluation binary.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(drive_onset_sweep drive_onset_sweep.cpp drive_plant.cpp)
+    target_compile_features(drive_onset_sweep PRIVATE cxx_std_17)
+    target_compile_options(drive_onset_sweep PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
+    target_link_options(drive_onset_sweep PRIVATE -Wl,--wrap=unit_controller_update)
+    target_include_directories(drive_onset_sweep PRIVATE ../../firmware/canonical)
+    target_link_libraries(drive_onset_sweep PRIVATE canonical_drive)
+    add_test(NAME drive_onset_sweep COMMAND drive_onset_sweep)
+endif()

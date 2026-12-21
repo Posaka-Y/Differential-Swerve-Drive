@@ -539,7 +539,7 @@ class CentralBridge(Node):
                     # to radial-jig drives. Do not arm a probe on that geometry.
                     if (self.valid and self.telemetry.transport == "serial"
                             and (self.source == "probe" or self.use_cache)
-                            and self.build_id != 0xd0a0e25a):
+                            and self.build_id not in (0xd0a0e25a, 0x2fa8eca1)):
                         self.valid = False
                         self.get_logger().error("Polarity requires the 10/2/6 radial Central build")
                     if self.valid and self.use_cache:

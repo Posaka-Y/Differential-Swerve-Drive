@@ -37,6 +37,7 @@ def test_sil(mask):
         omega = 0.0
         sent = []
         acks = []
+        current_seen = False
         ack = None
         for n in range(1500):
             flags = link.CONNECTED | link.R1 | (0 if omega else link.NEUTRAL)
@@ -65,6 +66,7 @@ def test_sil(mask):
                         acks.append(vals)
                         ack = vals[-1]
                     if p.type == link.DRIVE_STATE:
+                        current_seen |= any(vals[6:12])
                         omega = probe.step(
                             us * 1e-6,
                             state,
@@ -72,7 +74,7 @@ def test_sil(mask):
                             (x, y, yaw),
                             rate,
                             tuple(map(math.radians, vals[1:4])),
-                            vals[4:7],
+                            tuple(-v if probe.mask & 1 << i else v for i, v in enumerate(vals[4:7])),
                             ack,
                         )
                         ack = None
@@ -89,6 +91,7 @@ def test_sil(mask):
             if probe.phase == "DONE":
                 break
         assert probe.phase == "DONE" and probe.verified and probe.mask == mask
+        assert current_seen
         assert acks == sent and acks[-1][-1] == mask
         assert abs(math.degrees(yaw - probe.origin[2])) <= 3
 

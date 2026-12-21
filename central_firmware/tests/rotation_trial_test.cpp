@@ -1,6 +1,6 @@
-// The real CentralApp and three drive applications. Synthetic motor/encoder
-// feedback follows the last command. This checks the wire and interlocks,
-// not actual motor response, installed polarity or stopping distance.
+// The wire fixture uses ideal feedback by default. --dynamic and --stall
+// close the loop through the V3 motor model instead of copying the target.
+#include "../sil/drive_plant.h"
 #include "central_v3_app.h"
 #include "drive_v3_app.h"
 #include <cassert>
@@ -21,7 +21,9 @@ uint32_t seq,requests,permissions,commits,nonzero;
 bool coil,estop,stuck,zero,reverse_yaw;
 bool send_counters=true;
 uint16_t odom_drops=0;
-bool pipe_mode;
+bool pipe_mode, dynamic_load;
+sil::MotorPlant plant[3];
+bool saw_accel, saw_fraction, saw_decel;
 uint8_t signs;
 std::vector<uint8_t> bytes;
 RotationStatus report{};
@@ -63,14 +65,27 @@ bool can3(uint16_t id,const void *data,uint8_t len) {
         assert(coil && !zero && len==48);
         unsigned i=id-V2_TRAJECTORY-1;
         auto &t=target[i];
+        const auto previous=t;
         memcpy(&t,data,len);
+        const int direction=signs&(1u<<i) ? -1 : 1;
+        const int slope=t.wheel_accel_rpm_milli_s*direction;
+        assert(std::abs(slope)<=200000);
+        const double endpoint=t.wheel_rpm_milli*direction+.005*slope;
+        assert(endpoint>=-.51 && endpoint<=18365);
+        if (previous.epoch==t.epoch) {
+            const double prior=previous.wheel_rpm_milli+.005*previous.wheel_accel_rpm_milli_s;
+            assert(std::abs(prior-t.wheel_rpm_milli)<1.01);
+        }
+        saw_accel |= slope==200000;
+        saw_fraction |= slope>0 && slope<200000;
+        saw_decel |= slope==-200000;
         assert(std::abs(t.wheel_rpm_milli)<=18365);
         if (t.wheel_rpm_milli) {
             ++nonzero;
             assert((t.wheel_rpm_milli<0)==bool(signs&(1u<<i)));
             for (float v:angle) assert(fabsf(remainderf(v-90,180))<2);
         }
-        if (!stuck) assert(fabsf(t.steer_mdeg*.001f-angle[i])<.21f);
+        if (!stuck && !dynamic_load) assert(fabsf(t.steer_mdeg*.001f-angle[i])<.21f);
     }
     for (auto &d:drives) drive_rx(&d,now/1000,id,data,len);
     return true;
@@ -92,6 +107,14 @@ void step() {
         now+=1000;
         for (unsigned i=0;i<3;i++) {
             auto &d=drives[i];
+            if (dynamic_load) {
+                auto m=plant[i].sample(now/1000);
+                m.motors_ok=coil;
+                drive_tick(&d,now/1000,m);
+                plant[i].advance(now/1000,d.output.motor1_current,d.output.motor2_current);
+                angle[i]=plant[i].steer_deg;
+                continue;
+            }
             drive_sample_t m{};
             m.motors_ok=coil && now-coil_since>=motor_delay_us;
             m.amt_ok=m.calibrated=true;
@@ -212,6 +235,25 @@ int main(int argc,char **argv) {
             assert(!zero || (!a && !b)); return true;
         }},i+1,boots[i]);
     if (argc==2 && !strcmp(argv[1],"--pipe")) return pipe_trial();
+    if (argc==2 && (!strcmp(argv[1],"--dynamic") || !strcmp(argv[1],"--stall"))) {
+        const bool stalled=!strcmp(argv[1],"--stall");
+        dynamic_load=true;
+        for (int i=0;i<3;i++) {
+            const double initial[]={-449.824, -432.598, 89.736};
+            angle[i]=plant[i].steer_deg=initial[i];
+            plant[i].stiction=stalled ? 500 : 420;
+        }
+        motor_check();
+        assert(select(Lifted)); arm(); enable(); hold(400);
+        assert(saw_accel && saw_fraction);
+        if (stalled) {
+            assert(!coil && report.phase==Aborted && report.error==RotationTrial::WheelError);
+        } else {
+            assert(saw_decel);
+            done();
+        }
+        return 0;
+    }
     assert(argc==1);
     send_counters=false;
     assert(!select(MotorCheck) && !coil); // booted, no counter report

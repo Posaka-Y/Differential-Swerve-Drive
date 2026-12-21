@@ -13,7 +13,7 @@ from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.link import dsd_link as wire
 
 from . import __main__ as cli
-from . import images
+from . import client, images
 from .client import REPLY, REQUEST, Peer, Relay
 from .images import DRIVE, LEGACY_ODOM, ODOM, check_image, read_image
 
@@ -296,7 +296,7 @@ class Checks(unittest.TestCase):
         port, relay = opened_relay()
         port.reply(uid=b"x" * 12)
         with (
-            patch("tools.firmware_v3.client.nonce", return_value=22),
+            patch.object(client, "nonce", return_value=22),
             self.assertRaisesRegex(ValueError, "loader UID mismatch"),
         ):
             relay.install(read_image(DRIVE), bytes(range(12)), None, self.fail)

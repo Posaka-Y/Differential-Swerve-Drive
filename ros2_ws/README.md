@@ -49,8 +49,12 @@ ros2 param set /dsd_central_bridge led_christmas false
 
 Default off. No ARM or gamepad input is needed. The bridge refreshes the request every 200 ms. Check `led_fresh=1`, a progressing `led_seq`, `led_requested` and `led_theme` in `/diagnostics`. The latter confirms the F303's setting. The underlying `led_display` still reports the base state. Warnings and events retain priority. See the [LED contract](../docs/communication/LED_STATUS_V1.md) and [field notes](../docs/software/MINIPC_FIRMWARE_HANDOFF.md#led-theme).
 
+## Drive model in pipe SIL
+
+The default `sil_bridge_cli` uses the canonical V3 drive library for all three wheels. Each simulated drive receives 5 ms CAN segments, calls `drive_tick` at 1 kHz and returns quantized speed and signed current commands. The simplified motor load includes static friction and delay. Ground contact is a tangent projection, so successful probes do not validate real traction. The historical dev16 controller remains in `swerve_sil` for comparison. See the [offline comparison](../output/sim-review/r6-onset-20261221/README.md).
+
 ## V3 wheel polarity
 
-Use `mode:=probe sim:=true sim_auto_run:=true` for a pipe-only rehearsal. Real probing requires a radial Central (20261221-r5, `d0a0e25a`), wheels on the ground, a clear area for rotation and a local stop. With `mode:=probe sim:=false`, arm at neutral with Options, then hold R1 at Ready. Release or Circle aborts. Watch `/state/polarity_probe` for DONE or ABORT. A fresh probe checks reverse rotation and returns toward the initial heading. Motion bounds are 45 degrees and 100 mm of measured translation. This does not calibrate steering origins.
+Use `mode:=probe sim:=true sim_auto_run:=true` for a pipe-only rehearsal. Real probing requires a radial Central (R5 `d0a0e25a` deployed, R6 `2fa8eca1` offline candidate), wheels on the ground, a clear area for rotation and a local stop. With `mode:=probe sim:=false`, arm at neutral with Options, then hold R1 at Ready. Release or Circle aborts. Watch `/state/polarity_probe` for DONE or ABORT. A fresh probe uses equal 350 ms forward and reverse observation windows, checks reverse rotation and returns toward the initial heading. Motion bounds are 45 degrees and 100 mm of measured translation. This does not calibrate steering origins.
 
 Power-off clears Central's mask. For the subsequent real trial specify `mode:=trial use_polarity_cache:=true`. The bridge checks both mini PC and Central boots, sends the mask at Ready and requires its matching ACK before RUN. Other modes and default trials do not apply this cache. A cached probe reports DONE after ACK without another spin. Remove the local `~/.local/state/dsd/polarity_cache.json` before retesting a changed installation. SIL never writes it.

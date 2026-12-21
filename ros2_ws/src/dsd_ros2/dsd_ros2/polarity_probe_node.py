@@ -203,9 +203,8 @@ class PolarityProbe(Node):
             self.core = Probe(cached, self.verify_cache)
             self.mode.publish(UInt8MultiArray(data=[link.RUN_TELEOP]))
         rpm = [v * 60 / math.tau for v in d.wheel_rad_s]
-        # USB DRIVE_STATE carries raw encoder signs; SIL already reports body feedback.
-        if not self.sim:
-            rpm = [-v if self.core.mask & 1 << i else v for i, v in enumerate(rpm)]
+        # Both transports carry raw encoder signs.
+        rpm = [-v if self.core.mask & 1 << i else v for i, v in enumerate(rpm)]
         w = self.core.step(
             d.central_time_us * 1e-6,
             self.op,

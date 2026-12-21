@@ -1,13 +1,14 @@
 #include "control/central_rt_core.h"
 #include "control/central_led.h"
 #include "protocol/drive_v2.h"
-#include "swerve_plant.h"
+#include "drive_plant.h"
 #include "control/drive_installation.h"
 extern "C" {
 #include "upper_canonical_core.h"
 #include "led_status.h"
 }
 #include <chrono>
+#include <stdexcept>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -21,7 +22,7 @@ using namespace central;
 struct Bridge {
     const CoordinatorConfig geometry = installed_geometry();
     CentralRtCore core{1, {12,12,.5f,1}, geometry};
-    sil::Plant plant{90, sil::WheelFF::Analytic};
+    sil::DrivePlant plant;
     RtInputs in{};
     RtOutput rt{};
     upper_core_t upper{};
@@ -36,6 +37,8 @@ struct Bridge {
     uint64_t polarity_stamp = 0;
     bool connected = false;
 
+    int correction(int i) const { return (polarity_mask & (1u << i)) ? -1 : 1; }
+    int mounting(int i) const { return (reversed_mask & (1u << i)) ? -1 : 1; }
     int sign(int i) const {
         return ((reversed_mask ^ polarity_mask) & (1u << i)) ? -1 : 1;
     }
@@ -43,6 +46,9 @@ struct Bridge {
     // wheels project those speeds onto the single rolling DOF. The mean
     // signed speed gives a 1/3 crawl; the odd encoder is dragged backwards.
     void contact(sil::Wheels &w) const {
+        // The drive itself always sees local rotor signs. Only contact
+        // converts simulated encoder speed to physical rolling direction.
+        for (int i=0;i<3;i++) w[i].rpm*=mounting(i);
         const auto mask = reversed_mask ^ polarity_mask;
         if (!mask || mask == 7) return;
         // The simulated motors and USB report jig angles. Ground contact
@@ -134,7 +140,11 @@ struct Bridge {
             in.pose = {float(p.x), float(p.y), float(p.yaw)};
             // Fresh measured stop, 100 ms dwell as in drive MOTION_SETTLED.
             sil::Wheels measured_wheels;
-            std::memcpy(measured_wheels,plant.wheels,sizeof(measured_wheels));
+            for (int i=0;i<3;i++) {
+                const auto &s=plant.state[i];
+                measured_wheels[i]=s.sequence ? sil::Wheel{s.steer_mdeg*.001,s.wheel_rpm_milli*.001}
+                                              : plant.wheels[i];
+            }
             contact(measured_wheels);
             bool quiet = rt.op.state == OperationState::Stopping;
             for (int i = 0; i < 3; ++i) {
@@ -148,20 +158,31 @@ struct Bridge {
             if (!rt.op.output_permitted || !rt.op.motor_power_enable) polarity_mask = 0;
             tick_led();
             if (rt.op.epoch != in.safety.prepared_epoch) hello();
-            in.safety.prepared_epoch = rt.op.epoch;
+            const uint32_t ms=us/1000;
+            if (rt.op.start_accepted) {
+                if (!plant.prepare(ms,rt.op.epoch)) throw std::runtime_error("SIL PREPARE");
+                in.safety.prepared_epoch=rt.op.epoch;
+            }
+            if (rt.op.output_permitted) {
+                ModuleTarget local[3]{};
+                for (int i=0;i<3;i++) {
+                    local[i]=installed[i].to_local(rt.allocation.modules[i]);
+                    local[i].wheel_rpm*=correction(i);
+                    local[i].wheel_accel_rpm_per_s*=correction(i);
+                }
+                if (!plant.commit(ms,local,rt.steer_accel_dps2))
+                    throw std::runtime_error("SIL COMMIT");
+            } else if (!rt.op.prepare_requested && !rt.op.motor_power_enable) {
+                plant.disable(ms);
+            }
             if (us % 10000 == 0) telemetry();
         }
-        const double t = (us%5000 + 500)*1e-6;
-        sil::Wheels actual{};
-        for (int i = 0; i < 3; ++i) {
-            const auto m = installed[i].to_local(rt.allocation.modules[i]);
-            const double a = rt.steer_accel_dps2[i], v = m.steer_rate_deg_per_s;
-            const auto before = plant.wheels[i];
-            if (!rt.op.output_permitted) plant.coast(i);
-            else plant.step(i, {m.steer_unwrapped_deg+t*(v+t*a/2), sign(i)*(m.wheel_rpm+t*m.wheel_accel_rpm_per_s)},
-                       v+t*a, a, std::lround(sign(i)*m.wheel_accel_rpm_per_s*1000));
-            const auto after = plant.wheels[i];
-            actual[i] = {(before.angle_deg+after.angle_deg)/2, (before.rpm+after.rpm)/2};
+        sil::Wheels actual;
+        std::memcpy(actual,plant.wheels,sizeof(actual));
+        if (!plant.tick(us/1000)) throw std::runtime_error("SIL Drive fault");
+        for (int i=0;i<3;i++) {
+            actual[i].angle_deg=(actual[i].angle_deg+plant.wheels[i].angle_deg)/2;
+            actual[i].rpm=(actual[i].rpm+plant.wheels[i].rpm)/2;
         }
         contact(actual);
         for (int i=0; i<3; ++i) actual[i].angle_deg += installed[i].position_deg;
@@ -189,7 +210,10 @@ struct Bridge {
         d.time_us = us;
         for (int i = 0; i < 3; ++i) {
             d.steer_deg[i] = plant.wheels[i].angle_deg;
-            d.wheel_rpm[i] = in.wheels[i].wheel_rpm;
+            d.wheel_rpm[i] = correction(i)*in.wheels[i].wheel_rpm;
+            const auto &out=plant.commands[i];
+            d.currents[2*i]=std::lround(out.cmd_m1_raw*20000./16384);
+            d.currents[2*i+1]=std::lround(out.cmd_m2_raw*20000./16384);
             d.state[i] = V2_CAL | V2_AMT | (rt.op.motor_power_enable ? V2_MOTORS : 0) |
                          (rt.op.output_permitted ? V2_OUTPUT : 0);
         }

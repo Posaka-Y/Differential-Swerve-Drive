@@ -12,7 +12,7 @@ from pathlib import Path
 from tools.dsd.report import evaluate, render
 from tools.dsd.source import acquire
 from tools.firmware_v3.images import (
-    CENTRAL_20261221_R2, CENTRAL_20261221_R3, CENTRAL_20261221_R5, DRIVE_20261221, DRIVE_20261221_R2, ODOM_20261221,
+    CENTRAL_20261221_R2, CENTRAL_20261221_R3, CENTRAL_20261221_R5, CENTRAL_20261221_R6, DRIVE_20261221, DRIVE_20261221_R2, ODOM_20261221,
     CENTRAL, CENTRAL_R7, CENTRAL_R8, DRIVE, ODOM, ODOM_100HZ_R3, ODOM_100HZ_R4, read_image,
 )
 from tools.link import dsd_link as link
@@ -153,9 +153,11 @@ def firmware_pair(mode, candidate_r8):
     return deployed
 
 
-def firmware_set(mode, candidate_r8=False, v3_20261221=False, v3_20261221_r3=False, v3_20261221_r5=False):
-    if sum((candidate_r8, v3_20261221, v3_20261221_r3, v3_20261221_r5)) > 1:
+def firmware_set(mode, candidate_r8=False, v3_20261221=False, v3_20261221_r3=False, v3_20261221_r5=False, v3_20261221_r6=False):
+    if sum((candidate_r8, v3_20261221, v3_20261221_r3, v3_20261221_r5, v3_20261221_r6)) > 1:
         raise ValueError("firmware options are mutually exclusive")
+    if v3_20261221_r6:
+        return CENTRAL_20261221_R6, DRIVE_20261221_R2, ODOM_20261221
     if v3_20261221_r5:
         return CENTRAL_20261221_R5, DRIVE_20261221_R2, ODOM_20261221
     if v3_20261221_r3:
@@ -177,7 +179,7 @@ def operate(args):
     manual = args.mode == "manual"
     rotation = args.mode in PROFILES
     verify_handoff = args.mode == "check" and args.verify_turn_handoff
-    central, drive, odom = firmware_set(args.mode, args.candidate_r8, args.v3_20261221, args.v3_20261221_r3, args.v3_20261221_r5)
+    central, drive, odom = firmware_set(args.mode, args.candidate_r8, args.v3_20261221, args.v3_20261221_r3, args.v3_20261221_r5, args.v3_20261221_r6)
     target = read_image(central).tag
     expected = [f"{read_image(drive).tag:08x}"] * 3 + [f"{read_image(odom).tag:08x}"]
     folder = args.robot_root / ".local/firmware/tests"
@@ -343,6 +345,8 @@ def main(argv=None):
     versions = parser.add_mutually_exclusive_group()
     versions.add_argument("--candidate-r8", action="store_true",
                           help="check only: require central r8, odometry r4 and the deployed drive tags")
+    versions.add_argument("--v3-20261221-r6", action="store_true",
+                          help="require radial central r6 with rotation acceleration, drive r2 and odometry")
     versions.add_argument("--v3-20261221-r5", action="store_true",
                           help="require radial central r5, drive r2 and odometry images")
     versions.add_argument("--v3-20261221-r3", action="store_true",

@@ -28,6 +28,7 @@ CENTRAL_20261221_R2 = "central-v3-can-relay-20261221-r2"
 CENTRAL_20261221_R3 = "central-v3-can-relay-20261221-r3"
 CENTRAL_20261221_R4 = "central-v3-can-relay-20261221-r4"
 CENTRAL_20261221_R5 = "central-v3-can-relay-20261221-r5"
+CENTRAL_20261221_R6 = "central-v3-can-relay-20261221-r6"
 DRIVE_20261221 = "drive-v3-can-20261221"
 DRIVE_20261221_R2 = "drive-v3-can-20261221-r2"
 ODOM_20261221 = "odom-v3-can-20261221"
@@ -117,6 +118,7 @@ def read_image(name, root=RELEASES):
         CENTRAL_20261221_R3: ("central", "central_v3_g474.bin"),
         CENTRAL_20261221_R4: ("central", "central_v3_g474.bin"),
         CENTRAL_20261221_R5: ("central", "central_v3_g474.bin"),
+        CENTRAL_20261221_R6: ("central", "central_v3_g474.bin"),
         CENTRAL_DEV9: ("central", "central_v3_g474.bin"),
         DRIVE: ("drive", "drive_v3_can_g474.bin"),
         DRIVE_20261221: ("drive", "drive_v3_can_g474.bin"),

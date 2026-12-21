@@ -2,7 +2,7 @@
 
 **試験・判定変更前に必読**　[試験を進めるための判断方針](../docs/testing/TEST_POLICY.md)。
 
-12/21 **中央R5 `d0a0e25a` 配備**。台上で接線整列後、低速回転時にWheelError（boot 132 epoch 4）。中央Fault・出力OFF、全輪静止。[低速始動の模擬再現](../output/sim-review/r5-onset-20261221/README.md)済み。次は配備版で発進と保持を比較。実極性未確定、接地再試験保留。[記録](PROGRESS.md)。以下は過去の記録。
+12/21 **中央R5 `d0a0e25a` 配備**。台上で接線整列後、低速回転時にWheelError（boot 132 epoch 4）。中央Fault・出力OFF、全輪静止。[低速始動の模擬再現](../output/sim-review/r5-onset-20261221/README.md)済み。[R6候補と低速PI比較](../output/sim-review/r6-onset-20261221/README.md)済み。ARMのSPI停止36 msが35 ms基準超過。R6未配備。実極性未確定、接地再試験保留。[記録](PROGRESS.md)。以下は過去の記録。
 
 12/21 **中央R4 `fed8011a` 配備**。接地プローブは並進上限で中断、出力OFF。取付角変換の修正と台上確認が先。[記録](PROGRESS.md#probe-r4-20261221)。以下はR3以前の記録。
 
