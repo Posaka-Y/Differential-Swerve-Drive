@@ -222,13 +222,14 @@ int main(void)
             ms!=last_info && !FDCAN1->TXBRP &&
             (slot==1u+id%3 || log->used>=2 || log->tail_size || log->ending))
             full_poll(log,id,send);
-        else if (ms!=last_info && !FDCAN1->TXBRP && slot && capture.burst.size) {
+        else if (ms!=last_info && !FDCAN1->TXBRP && slot>=1 && slot<=3 && capture.burst.size) {
             current_burst_t *b=&capture.burst;
             if (send(NULL,BURST_DATA+id,&b->fifo[b->head],sizeof(current_block_t))) {
                 b->head=(b->head+1)%BURST_QUEUE;
                 --b->size;
             }
-        } else if (slot==4 && (capture.capturing || capture.rpm_event)) {
+        } else if (slot==4 && (capture.rpm_event ||
+                   (capture.capturing && ms%20==4u+5u*(id-1u)))) {
             if (ms!=last_info && !FDCAN1->TXBRP) trace_drive(&app,&m,ms,motor,start,period);
             else if (capture.missed<UINT16_MAX) ++capture.missed;
         }

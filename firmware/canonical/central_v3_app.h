@@ -72,6 +72,7 @@ struct CentralIO {
     void (*power)(uint32_t,host::PowerDiag &)=nullptr;
     bool (*tx_complete)()=nullptr;
     bool (*bus_off)()=nullptr;
+    void (*power_detail)(uint32_t,uint32_t*)=nullptr;
 };
 
 class CentralApp {

@@ -184,7 +184,7 @@ int main()
 #ifdef DSD_CAN_RELAY
         ,maintenance_ok,uintptr_t(&__v3_tag),maintenance_tx,DSD_FIELD_DRIVE_TAG,DSD_FIELD_ODOM_TAG
 #endif
-        ,ina::snapshot,tx_complete,bus_off
+        ,ina::snapshot,tx_complete,bus_off,ina::detail
     });
     for (;;) {
         app.poll_estop();
@@ -245,7 +245,7 @@ int main()
             iwdg[0]=0xaaaa;
         }
 #if defined(DSD_CAN_RELAY) && DSD_USE_TINYUSB
-        app.poll_trace(us,usb_trace_write);
+        if (us+uint32_t(clock_micros()-now)+750<next) app.poll_trace(us,usb_trace_write);
 #endif
     }
 }

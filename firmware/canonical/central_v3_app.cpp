@@ -745,6 +745,15 @@ const RtOutput &CentralApp::tick(uint64_t us)
         struct { uint64_t us; uint32_t used,peak,drops,retries,usb,reserved; }
             stats{us,trace.queue.used,trace.queue.peak,trace.drops,trace.retries,usb_losses,0};
         emit(TRACE_STATUS,++seq,stats);
+        if (io.power_detail) {
+            struct { uint64_t stamp; uint32_t values[12]; } detail{us,{}};
+            io.power_detail(ms,detail.values);
+            for (unsigned i=0;i<2;i++) {
+                memcpy(&detail.values[6*i+4],&power.volts[i],4);
+                memcpy(&detail.values[6*i+5],&power.amps[i],4);
+            }
+            trace.push(TRACE_POWER,&detail,sizeof detail);
+        }
     }
 #endif
     ++ticks;

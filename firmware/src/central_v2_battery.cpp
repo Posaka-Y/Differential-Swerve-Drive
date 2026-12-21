@@ -33,6 +33,7 @@ struct Port {
     unsigned bytes_left = 0;
     uint32_t started = 0, attempted = 0, updated = 0;
     uint32_t values[Count] = {};
+    uint32_t good=0, bad=0, last_good=0;
     Measurement measurement;
     constexpr Port(I2C_TypeDef *peripheral, unsigned jack, uint8_t target)
         : bus(peripheral), connector(jack), address(target), measurement() {}
@@ -68,6 +69,8 @@ void finish(Port &port, uint32_t now)
     raw.shunt = values[Shunt];
     raw.bus = values[Bus];
     port.measurement=decode(raw);
+    if (port.measurement.valid) { ++port.good; port.last_good=now; }
+    else ++port.bad;
     port.updated=now;
     port.phase=Idle;
 }
@@ -92,6 +95,8 @@ void poll(Port &port, uint32_t now)
     }
     if (port.phase == Begin || (flags & faults) || now - port.started >= 5U) {
         configure(bus);
+        ++port.bad;
+        port.measurement.error=Error::i2c;
         port.measurement.valid = false;
         port.phase = Idle;
         return;
@@ -136,6 +141,16 @@ void init()
     for (auto &port : ports) {
         configure(port.bus);
         port.attempted = 0U - interval_ms;
+    }
+}
+
+void detail(uint32_t now,uint32_t *out) {
+    for (const auto &p:ports) {
+        *out++=static_cast<uint32_t>(p.measurement.error);
+        *out++=p.good;
+        *out++=p.bad;
+        *out++=p.good ? now-p.last_good : UINT32_MAX;
+        out+=2; // voltage and current come from the same snapshot as POWER_DIAG
     }
 }
 
