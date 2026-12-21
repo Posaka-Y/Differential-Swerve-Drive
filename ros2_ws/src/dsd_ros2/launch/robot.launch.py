@@ -42,8 +42,8 @@ def robot(context):
     if arg("capture_mode")=="burst" and not arg("fullrate_dir"):
         raise ValueError("burst requires fullrate_dir")
     cached = arg("use_polarity_cache") == "true" or (bool(multi) and not sim)
-    if cached and (sim or mode != "trial"):
-        raise ValueError("use_polarity_cache requires a hardware trial")
+    if cached and (sim or mode not in ("trial", "teleop")):
+        raise ValueError("use_polarity_cache requires a hardware trial or teleop")
     auto = arg("sim_auto_run") == "true"
     if auto and (not sim or mode != "probe" or arg("gamepad") == "true"):
         raise ValueError("sim_auto_run requires simulated probe without gamepad")

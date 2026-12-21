@@ -153,9 +153,10 @@ class CentralBridge(Node):
 
         transport = self.declare_parameter("transport", "pipe").value
         self.use_cache = self.declare_parameter("use_polarity_cache", False).value
-        if self.use_cache and (transport != "serial" or self.source != "trial" or self.ob_mode != "off"):
-            raise ValueError("cached polarity requires a serial trial")
+        if self.use_cache and (transport != "serial" or self.source not in ("trial", "teleop") or self.ob_mode != "off"):
+            raise ValueError("cached polarity requires a serial trial or teleop")
         self.trial_mask = None
+        self.pending_teleop_run = 0
         self.telemetry = Telemetry(transport)
         self.capture = None
         folder = self.declare_parameter("fullrate_dir", "").value
@@ -383,6 +384,10 @@ class CentralBridge(Node):
             if not self.epoch or self.polarity_epoch != self.epoch or self.polarity_mask != self.trial_mask:
                 self.get_logger().error("Trial stopped: no matching polarity ACK")
                 return self.send_mode(link.STOP)
+        if self.source == "teleop" and self.use_cache and list(msg.data) == [link.RUN_TELEOP]:
+            if not self.epoch or self.polarity_epoch != self.epoch or self.polarity_mask != self.trial_mask:
+                self.pending_teleop_run = self.epoch
+                return
         if self.source == "probe":
             if list(msg.data) == [link.STOP]:
                 return self.stop_probe()
@@ -580,6 +585,10 @@ class CentralBridge(Node):
                         boot, epoch, stamp, mask = values
                         self.pending_polarity = None
                         self.polarity_mask, self.polarity_epoch = mask, epoch
+                        if (self.source == "teleop" and self.use_cache
+                                and self.pending_teleop_run == epoch and mask == self.trial_mask):
+                            self.pending_teleop_run = 0
+                            self.send_mode(link.RUN_TELEOP)
                         payload = dict(
                             boot=boot,
                             epoch=epoch,
@@ -624,7 +633,7 @@ class CentralBridge(Node):
             if not motor:
                 self.polarity_mask = self.polarity_epoch = 0
                 self.pending_polarity = None
-            if self.source == "trial" and self.use_cache and state == 2 and motor:
+            if self.source in ("trial", "teleop") and self.use_cache and state == 2 and motor:
                 self.restore_trial_mask(us)
             if self.source == "probe" and state in (4, 5):
                 self.spin = self.spin_at = self.pad_at = 0
