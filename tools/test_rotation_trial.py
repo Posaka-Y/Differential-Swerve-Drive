@@ -236,6 +236,8 @@ class RotationTest(unittest.TestCase):
             self.assertEqual(ob_demo.firmware_set("check"), ("central", ob_demo.DRIVE, "odom"))
             pair.assert_called_once_with("check", False)
         for mode in ("check", "manual", *ob_demo.PROFILES):
+            self.assertEqual(ob_demo.firmware_set(mode, v3_20261221_r7=True),
+                             (ob_demo.CENTRAL_20261221_R7, ob_demo.DRIVE_20261221_R2, ob_demo.ODOM_20261221))
             self.assertEqual(ob_demo.firmware_set(mode, v3_20261221_r6=True),
                              (ob_demo.CENTRAL_20261221_R6, ob_demo.DRIVE_20261221_R2, ob_demo.ODOM_20261221))
             self.assertEqual(ob_demo.firmware_set(mode, v3_20261221_r3=True),

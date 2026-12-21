@@ -7,6 +7,8 @@ namespace sil {
 // threshold is a scenario input, not a measured property of all three wheels.
 struct MotorPlant {
     double steer_deg=90, steer_mode=0, drive_mode=0, stiction=420;
+    // Unit-specific load and shaft imbalance for the offline sensitivity sweep.
+    double inertia=2.5, damping=2, rolling=190, shaft_gain[2]={1,1};
     double turns[2]{}, history[6][2]{}, effort[2][2]{};
     drive_sample_t sample(unsigned ms);
     void advance(unsigned ms, int16_t m1, int16_t m2);

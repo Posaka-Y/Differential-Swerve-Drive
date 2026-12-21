@@ -151,7 +151,7 @@ def main():
         stack.enter_context(patch.object(ob_demo, "paths", return_value=(folder, folder)))
         stack.enter_context(patch("tools.dsd.report.tty_path", return_value=True))
         probe = stack.enter_context(patch.object(ob_demo, "find_dualsense", side_effect=find))
-        result = ob_demo.main(["check", "--verify-turn-handoff", "--v3-20261221-r6", "--seconds", str(seconds),
+        result = ob_demo.main(["check", "--verify-turn-handoff", "--v3-20261221-r7", "--seconds", str(seconds),
                                "--robot-root", str(folder), "--api-port", "0"])
         probe.assert_called_once()
         bus.__exit__.assert_called_once()

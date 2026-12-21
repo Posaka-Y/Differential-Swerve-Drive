@@ -256,10 +256,11 @@ class Sensor(Sender):
 
 class Rig:
     """Synchronous virtual time. Only the local operator and sensors are synthetic."""
-    def __init__(self, build=BUILD, release=images.CENTRAL_20261221_R6):
+    def __init__(self, build=BUILD, release=images.CENTRAL_20261221_R7, sensor_delay_ms=0):
         self.central = Central(build)
         self.sensor = Sensor()
-        self.origin = self.sensor.ticks // 48
+        assert 0 <= sensor_delay_ms < 5
+        self.origin = self.sensor.ticks // 48 - 1000 * sensor_delay_ms
         self.drives = [Drive(i + 1, a) for i, a in enumerate((-17.2, -179.9, 165.4))]
         # Check all executable bytes, not just the simulated HELLO tags.
         central = images.read_image(release)

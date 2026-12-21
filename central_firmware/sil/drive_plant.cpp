@@ -34,13 +34,14 @@ drive_sample_t MotorPlant::sample(unsigned ms) {
 void MotorPlant::advance(unsigned ms, int16_t m1, int16_t m2) {
     auto &delayed=effort[ms%2];
     const double common=delayed[0], diff=delayed[1];
-    delayed[0]=(m1+m2)*.5;
-    delayed[1]=(m1-m2)*.5;
+    const double a=m1*shaft_gain[0], b=m2*shaft_gain[1];
+    delayed[0]=(a+b)*.5;
+    delayed[1]=(a-b)*.5;
     // Smooth steering friction, separate wheel breakaway and rolling friction.
     const double steer=steer_mode+dt*(common-1.14*steer_mode-343*std::tanh(steer_mode))/2.889;
-    double drive=drive_mode+dt*(diff-2*drive_mode-std::copysign(190.,drive_mode==0 ? diff : drive_mode))/2.5;
+    double drive=drive_mode+dt*(diff-damping*drive_mode-std::copysign(rolling,drive_mode==0 ? diff : drive_mode))/inertia;
     if ((drive_mode==0 && std::abs(diff)<=stiction) ||
-        (drive_mode*drive<0 && std::abs(diff)<=190)) drive=0;
+        (drive_mode*drive<0 && std::abs(diff)<=rolling)) drive=0;
     const double ds=(steer_mode+steer)*.5*dt, dw=(drive_mode+drive)*.5*dt;
     steer_deg+=ds*6*DSD_DRIVE_STEER_RATIO;
     turns[0]+=(ds+dw)*rotor_ratio/60;
