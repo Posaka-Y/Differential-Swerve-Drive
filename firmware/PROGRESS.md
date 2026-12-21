@@ -10,7 +10,11 @@
   - ID2: boot `119 (errors=1024) → 120 → 121`、DATA再試行 `12`
   - ID3: boot `132 (errors=1024) → 133 → 134`、DATA再試行 `21`
 - **測位ID4 `e081dc9c`**（据置・全バイト一致確認）: 中央R3経由 `identify` で `boot=137` 一致。
-- **配備後無励磁検証**: `preflight --stage unpowered` 全PASS、`ob_demo check --v3-20261221-r3 --no-upper --verify-turn-handoff` 0 FAIL（`OB peers=f5cd6423×3 e081dc9c`, `sync=69.0 us`, `RAW 9996..10004 us`, `quality=13`, `drive reasons=[0,0,0]`, `can_drops=0`, 窓内 `usb_drops delta=0`）。`tools.dsd diagnose`・`explain`・`watch`（`ff69d6d`）も配備済み。次は24 V再投入後の台上 `turn-power` → `turn-lift`。
+- **配備後無励磁検証**: `preflight --stage unpowered` 全PASS、`ob_demo check --v3-20261221-r3 --no-upper --verify-turn-handoff` 0 FAIL（`OB peers=f5cd6423×3 e081dc9c`, `sync=69.0 us`, `RAW 9996..10004 us`, `quality=13`, `drive reasons=[0,0,0]`, `can_drops=0`, 窓内 `usb_drops delta=0`）。`tools.dsd diagnose`・`explain`・`watch`（`ff69d6d`）も配備済み。
+- **台上浮上試験（`--no-upper`、中央R3 `boot=130` / 駆動R2 `217/121/134` / 測位 `137`）**:
+  - 初回 `turn-power`（`ob-turn-power-omtqu5gg`）**PASS**: C620応答 D2 `+1702 ms` / D3 `+1722 ms` / D1 `+1742 ms` → Ready `+1742 ms` → 311 ms 保持 → `+2153 ms` Off・`Complete`・`motor_en=0`（`peak_rpm=[0.227,0,0]`, `Δdrops=0`）。
+  - `turn-lift` 1回目（`ob-turn-lift-0rnzmhfv`）は8秒開始期限（`code=3 MissedDeadline`）で正常停止（Ready 8.0 s 保持中も再回転なし）。再 `turn-power`（`kwgxaisr`）PASS 後の `turn-lift` 2回目（`e414_g72`）は3輪が `-90.0°` へ整列動作（D1 `-90.0°` 到達、D2 `-107.8°`、D3 `-32.1°`、最大 `2.75 A`）後、`ABS_RY` 10%超の操作中止で安全OFF（ハード異常なし）。
+  - `mode:=teleop` + `bag_profile:=control`（`bench-teleop-20261221-171232/rosbag2_2026_12_21-17_12_33`, 211.9 s, 励磁 `80.77 s`, 184,168 msg, 53 MB）: `fault_count=0`, `bus_off=0`, 新規ドロップ全0（CAN1/CAN3/ODOM TX/USB）、`sync_us` p50 `227` / p95 `336` / max `343 us`、`jitter_ms` p50 `0.072` / p95 `0.824 ms`、INA228 J511 `22.81..22.88 V (peak 2.64 A)`・J512 `22.76..22.88 V (peak 4.55 A)`。D1 舵角 `[-609.3,-84.6]°`（`524.6°`幅）・rpm `[-337.0,+302.7]`、D2 `[-451.3,-107.8]°`・rpm `[-313.1,+377.2]`、D3 `[-270.3,+91.1]°`・rpm `[-324.5,+369.1]`、全輪 `states=[36,60,63]`・`faults=[]`・`>150 rpm`スパイク `0`。終了時舵角 `-493.594/-313.594/+46.406°`（ちょうど `180°/360°` 差）。Ready 28窓の整定1.0 s後 `|wheel_rpm| > 5 rpm` 再回転 `[0,0,0]`。`/sysid/telemetry` 10,581/10,581件に `j4/j5/j6/gyro` 同期付き・符号付き電流 `ia/ib ∈ [-4.88,+4.88] A`。終了後 `motor_en=0` 確認済み。台上浮上のため床上追従・荷重下HOLD・実極性・J601極性は未確認。次は床上低速試験とJ511/J512配線・J601極性確認。
 
 ## 2026-12-21　統合V3（中央 28fc6e69 / 駆動 ec29cbb6 / 測位 e081dc9c）を無励磁配備
 
