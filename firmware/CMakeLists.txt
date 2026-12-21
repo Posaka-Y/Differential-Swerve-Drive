@@ -529,7 +529,8 @@ target_compile_options(upper_canonical PRIVATE ${MCU_FLAGS} -Wall -Wextra -Wpeda
 add_custom_target(canonical_can_apps
     COMMAND bash canonical/build_all_arm.sh --can-apps
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-    SOURCES canonical/build_all_arm.sh src/platform/drive_can_boot_journal.c
+    SOURCES canonical/build_all_arm.sh canonical/fullrate_codec.c canonical/fullrate_drive.h
+        src/platform/drive_can_boot_journal.c
         src/platform/can_application.c include/platform/can_application.h
         src/protocol/upd1.c include/protocol/upd1.h
         linker/STM32G474RE_V3_CAN.ld linker/STM32F405RG_V3_CAN.ld)

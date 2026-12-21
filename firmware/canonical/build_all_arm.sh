@@ -72,7 +72,7 @@ build() {
 if [[ ${1:-} == --can-apps ]]; then
     common=(../src/platform/can_application.c ../src/protocol/{upd1,sensor_codec}.c)
     flags+=(-DDSD_DRIVE_CAN_APP)
-    build drive_v3_can_g474 STM32G474RE_V3_CAN drive_v3_{app,main}.c "${common[@]}" \
+    build drive_v3_can_g474 STM32G474RE_V3_CAN drive_v3_{app,main}.c fullrate_codec.c "${common[@]}" \
         ../src/platform/{clock,gpio,drive_can_boot_journal,fdcan_fd_bench,system_stm32g4xx}.c \
         ../src/platform/startup_stm32g4xx.s ../src/protocol/drive_v2.c \
         ../src/platform/{amt22,calibration_flash}.c ../src/config/{steer_calibration,unit_control_defaults}.c \

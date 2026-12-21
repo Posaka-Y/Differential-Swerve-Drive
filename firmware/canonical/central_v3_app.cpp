@@ -67,6 +67,8 @@ void CentralApp::read_host(uint64_t us)
 #endif
         if (p.header.type==HELLO) {
 #ifdef DSD_CAN_RELAY
+            trace.requested=trace.active=0;
+            trace.head=trace.used=0;
             rotation.rebind(op);
             setup_blocked=false;
             session_input=false;
@@ -79,6 +81,16 @@ void CentralApp::read_host(uint64_t us)
             in.local_manual=connected && h.build_id==DevHost;
             if (connected) hello(p.header.seq);
         } else if (connected) {
+#ifdef DSD_CAN_RELAY
+            if (p.header.type==TRACE_FULL) {
+                alignas(8) FullRequest q{};
+                if (p.read(q) && q.boot==boot && q.epoch && q.epoch==op.epoch+1 &&
+                    op.state==OperationState::Off && !op.prepare_requested &&
+                    !op.motor_power_enable && !op.output_permitted && !setup_blocked &&
+                    !service.unit && io.estop_ok()) trace.requested=q.epoch;
+                continue; // A reservation never forwards a mode or motion request.
+            }
+#endif
             if (p.header.type==POLARITY_SET) {
 #ifdef DSD_CAN_RELAY
                 if (setup_blocked || rotation.selected()) continue;
@@ -122,10 +134,37 @@ void CentralApp::read_host(uint64_t us)
 #endif
 }
 
+#ifdef DSD_CAN_RELAY
+void CentralApp::poll_trace(bool (*write_low_priority)(const uint8_t *,size_t))
+{
+    if (!trace.used) return;
+    const auto &r=trace.queue[trace.head];
+    Frame f;
+    if (encode(TRACE_CAN,uint16_t(seq+1),r.bytes,r.length,f) &&
+        write_low_priority(f.bytes,f.size)) {
+        ++seq;
+        trace.head=(trace.head+1)%Trace::depth;
+        --trace.used;
+    }
+}
+#endif
+
 void CentralApp::can3_rx(uint64_t us, uint16_t id, const void *data, uint8_t len)
 {
 #ifdef DSD_CAN_RELAY
     if (service.unit) { service_rx(us,true,id,data,len); return; }
+    if ((id>=0x5e1 && id<=0x5e3 && (len==24 || len==32 || len==48 || len==64)) ||
+        (id>=0x5f1 && id<=0x5f3 && len==32)) {
+        if (!trace.active || trace.active!=op.epoch || !connected) return;
+        if (trace.used==Trace::depth) { ++usb_losses; return; }
+        auto &r=trace.queue[(trace.head+trace.used++)%Trace::depth];
+        memcpy(r.bytes,&us,8);
+        memcpy(r.bytes+8,&id,2);
+        r.bytes[10]=len;
+        memcpy(r.bytes+11,data,len);
+        r.length=11+len;
+        return;
+    }
     if (id>UPD1_DRIVE_HELLO && id<=UPD1_DRIVE_HELLO+3) {
         drive_identity(us,id,data,len);
         return;
@@ -528,6 +567,17 @@ const RtOutput &CentralApp::tick(uint64_t us)
     io.coil(op.motor_power_enable && !estop);
     tx_failed=false;
     const bool valid=!estop && !bus_fault && drive(us,rt);
+#ifdef DSD_CAN_RELAY
+    // Starting means PREPARE replies from all drives, still no output grant.
+    if (!powered && op.state==OperationState::Starting && trace.requested==op.epoch) {
+        trace.requested=0;
+        uint8_t wire[20];
+        memcpy(wire,&boot,8);
+        memcpy(wire+8,&op.epoch,8);
+        memcpy(wire+16,"FR01",4);
+        if (valid && io.can3(0x5c0,wire,sizeof wire)) trace.active=op.epoch;
+    }
+#endif
     if (missed || tx_failed) { ++tx_losses; ++tx_bad; }
     else tx_bad=0;
     const bool loop_ok=in.safety.estop_ok && io.estop_ok();

@@ -80,6 +80,9 @@ public:
     void can3_rx_lost(uint32_t count=1) { drive_link.rx_loss_events+=count; }
     void can3_rx(uint64_t us, uint16_t id, const void *, uint8_t len);
     void poll_estop();
+#ifdef DSD_CAN_RELAY
+    void poll_trace(bool (*write_low_priority)(const uint8_t *,size_t));
+#endif
     // Between ticks: read the host with the arrival time, so TIME_SYNC carries exact stamps.
     void poll_host(uint64_t us) { read_host(us); }
     const RtOutput &tick(uint64_t us); // 200 Hz
@@ -137,6 +140,13 @@ private:
     alignas(8) host::DriveLinkDiag drive_link{};
     void record_odom_fault(uint64_t us, uint8_t cause, uint8_t quality);
 #ifdef DSD_CAN_RELAY
+    struct Trace {
+        struct Record { uint8_t bytes[75], length; };
+        static constexpr unsigned depth=128;
+        Record queue[depth]{};
+        unsigned head=0, used=0;
+        uint64_t requested=0, active=0;
+    } trace;
     struct Service {
         uint64_t last=0, pending_since=0;
         uint32_t key=0, request=0;

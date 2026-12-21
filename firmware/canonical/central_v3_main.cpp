@@ -15,6 +15,7 @@ void dsd_usb_init();
 void dsd_usb_poll();
 size_t usb_read(uint8_t *, size_t);
 bool usb_write(const uint8_t *, size_t);
+bool usb_trace_write(const uint8_t *, size_t);
 }
 #else
 // No host present until a board transport overrides the weak hooks.
@@ -240,5 +241,8 @@ int main()
             app.tick(us);
             iwdg[0]=0xaaaa;
         }
+#if defined(DSD_CAN_RELAY) && DSD_USE_TINYUSB
+        app.poll_trace(usb_trace_write);
+#endif
     }
 }

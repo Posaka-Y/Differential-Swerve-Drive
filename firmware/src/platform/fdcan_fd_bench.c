@@ -327,7 +327,7 @@ bool fdcan_filter_drive_v3(uint8_t unit_id)
         {0x010U, 0x021U},
         {0x230U + unit_id, 0x410U + unit_id},
         {0x430U + unit_id, 0x680U + unit_id},
-        {0x6A0U + unit_id, 0x6A0U + unit_id},
+        {0x6A0U + unit_id, 0x5C0U},
     };
     for (uint32_t i = 0; i < 4; ++i)
         ram[i] = (1UL << 30) | (1UL << 27) | (pairs[i][0] << 16) | pairs[i][1];
