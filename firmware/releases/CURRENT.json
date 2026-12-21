@@ -13,10 +13,10 @@
       ]
     },
     "central": {
-      "release_id": "central-v3-can-relay-20261221-r3",
-      "manifest": "central-v3-can-relay-20261221-r3/manifest.json",
-      "build_id": "da1d1cb1bb5ff2c37b2c558c549794cb83acb0d8a490f54b697337e143bc105f",
-      "state": "installed 2026-12-21 via ROM DFU recover 1-1.3; boot 130 (alternate journal 126/128 free), motor_en=0, peer_mask=0xf, unpowered preflight and ob_demo handoff PASS, no motion test yet"
+      "release_id": "central-v3-can-relay-20261221-r4",
+      "manifest": "central-v3-can-relay-20261221-r4/manifest.json",
+      "build_id": "ac74c61119a163ee4b5c1320965e3b42a5017c77a85f6f61341cd6a6f095bb8e",
+      "state": "installed 2026-12-21 via USB automatic DFU; full readback matched, boot 131, motor_en=0, peer_mask=0xf, unpowered preflight PASS"
     },
     "odometry": {
       "release_id": "odom-v3-can-20261221",
