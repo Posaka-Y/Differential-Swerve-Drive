@@ -29,7 +29,7 @@ private:
     uint32_t last_sample=0;
     float validated_angles[3]{};
     uint8_t validated=0;
-    bool options=false, pressed=false, requested=false, finished=false, moving=false;
-    void stop(Error e);
+    bool options=false, pressed=false, requested=false, finished=false, moving=false, hard_fault=false;
+    void stop(Error e, bool hard=false);
 };
 }

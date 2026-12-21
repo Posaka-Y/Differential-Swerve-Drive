@@ -78,7 +78,18 @@ def main(argv=None):
         if args.path:
             output(diagnose_path(args.path), args.json)
             return 0
-        source, snapshot = acquire(args.api_port, args.port)
+        try:
+            source, snapshot = acquire(args.api_port, args.port)
+        except ValueError as exc:
+            if args.api_port == 8780 and not args.port and "monitor unavailable" in str(exc):
+                try:
+                    acquire(18780, None)
+                except Exception:
+                    raise exc from None
+                raise ValueError(
+                    "monitor unavailable on :8780 (ob_demo monitor is active on :18780; pass --api-port 18780)"
+                ) from None
+            raise
         previous = window = None
         if source == "monitor":
             previous = snapshot

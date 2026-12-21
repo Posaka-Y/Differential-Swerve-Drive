@@ -34,6 +34,7 @@ CENTRAL_20261221_R8 = "central-v3-can-relay-20261221-r8"
 CENTRAL_20261221_R9 = "central-v3-can-relay-20261221-r9"
 CENTRAL_20261221_R10 = "central-v3-can-relay-20261221-r10"
 CENTRAL_20261221_R11 = "central-v3-can-relay-20261221-r11"
+CENTRAL_20261221_R12 = "central-v3-can-relay-20261221-r12"
 DRIVE_20261221 = "drive-v3-can-20261221"
 DRIVE_20261221_R2 = "drive-v3-can-20261221-r2"
 DRIVE_20261221_R3 = "drive-v3-can-20261221-r3"
@@ -132,6 +133,7 @@ def read_image(name, root=RELEASES):
         CENTRAL_20261221_R9: ("central", "central_v3_g474.bin"),
         CENTRAL_20261221_R10: ("central", "central_v3_g474.bin"),
         CENTRAL_20261221_R11: ("central", "central_v3_g474.bin"),
+        CENTRAL_20261221_R12: ("central", "central_v3_g474.bin"),
         CENTRAL_DEV9: ("central", "central_v3_g474.bin"),
         DRIVE: ("drive", "drive_v3_can_g474.bin"),
         DRIVE_20261221: ("drive", "drive_v3_can_g474.bin"),
@@ -150,9 +152,19 @@ def read_image(name, root=RELEASES):
         LEGACY_DRIVE: ("drive", "drive_rc_g474.bin"),
         LEGACY_ODOM: ("odometry", "odom_can_f405.bin"),
     }
-    role, file = profiles[name]
+    role_files = {
+        "central": "central_v3_g474.bin",
+        "drive": "drive_v3_can_g474.bin",
+        "odometry": "odom_v3_can_f405.bin",
+    }
     folder = root / name
     m = json.loads((folder / "manifest.json").read_text())
+    if name in profiles:
+        role, file = profiles[name]
+    else:
+        role = m["role"]
+        require(role in role_files, f"unsupported release role: {role}")
+        file = role_files[role]
     require((m["release_id"], m["role"]) == (name, role), "release identity")
     legacy = name in (LEGACY_DRIVE, LEGACY_ODOM)
     raw = read_file(folder, m, file)
@@ -179,6 +191,53 @@ def read_image(name, root=RELEASES):
     else:
         require(m["build_id"] == (digest(raw) if role == "central" else fingerprint), "wrong build ID")
     return Image(name, role, tag, raw, legacy)
+
+
+def read_current_release_ids(root=RELEASES):
+    """Return deployed (central, drive, odometry) release IDs from CURRENT.json."""
+    index = json.loads((root / "CURRENT.json").read_text())
+    roles = index["roles"]
+    return (
+        roles["central"]["release_id"],
+        roles["drive"]["release_id"],
+        roles["odometry"]["release_id"],
+    )
+
+
+R10_TAG = 0x23bc4eee
+R11_TAG = 0xe70bf3c6
+PRE_FULLRATE = {
+    CENTRAL_R4, CENTRAL_R5, CENTRAL_R6, CENTRAL_R7, CENTRAL_R8, CENTRAL_DEV9,
+    CENTRAL_20261221, CENTRAL_20261221_R2, CENTRAL_20261221_R3, CENTRAL_20261221_R4,
+    CENTRAL_20261221_R5, CENTRAL_20261221_R6, CENTRAL_20261221_R7,
+    CENTRAL_20261221_R8, CENTRAL_20261221_R9,
+}
+
+
+def candidate_central(build=RELEASES.parent / "build/canonical-relay"):
+    data = (build / "central_v3_g474.bin").read_bytes()
+    symbols = (build / "central_v3_g474.symbols").read_text().splitlines()
+    tag, = (int(line.split()[0], 16) for line in symbols if line.endswith(" __v3_tag"))
+    require(any(line.endswith(" usb_trace_write") for line in symbols), "missing USB trace support")
+    check_image("central", data, tag)
+    return Image("local-candidate", "central", tag, data, False)
+
+
+def fullrate_tags():
+    tags = {R10_TAG, R11_TAG}
+    try:
+        central = read_current_release_ids()[0]
+        if central not in PRE_FULLRATE:
+            image = read_image(central)
+            if image.role == "central":
+                tags.add(image.tag)
+    except (OSError, ValueError, KeyError):
+        pass
+    try:
+        tags.add(candidate_central().tag)
+    except (OSError, ValueError):
+        pass
+    return tags
 
 
 def enrollment(robot, unit):

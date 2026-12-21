@@ -166,6 +166,7 @@ private:
     } service;
     bool motion_seen=false;
     RotationTrial rotation;
+    uint32_t rotation_can1_loss_base=0, rotation_can3_loss_base=0;
     bool setup_blocked=false, session_input=false;
     struct Peers {
         alignas(8) host::PeerDiag diag{};

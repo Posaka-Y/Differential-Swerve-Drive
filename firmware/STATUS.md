@@ -2,7 +2,7 @@
 
 **試験・判定変更前に必読**　[試験を進めるための判断方針](../docs/testing/TEST_POLICY.md)。
 
-12/21 中央R11 `e70bf3c6`・駆動R5 `c4144fb8` 配備済み。台上18.36 rpmでWheelError停止。最大輪速はID1/2/3順に25.68/1.06/15.68 rpm。中央OFF、24 V物理遮断は未確認。ID2始動の切り分けを優先。接地保留。[実機記録](PROGRESS.md)・[収録仕様](../docs/testing/V3_FULLRATE_CANONICAL.md)。以下は過去記録。
+12/21 中央R11 `e70bf3c6`・駆動R5 `c4144fb8` 配備済み。台上18.36 rpmでWheelError停止。最大輪速はID1/2/3順に25.68/1.06/15.68 rpm。中央OFF、24 V物理遮断は未確認。ID2始動の切り分けを優先。接地保留。測位 `e081dc9c` 据置。中央候補 `e3bad2f9` は未書込み。台上直接選択・Fault復帰・収録を開発PCで検証（CTest 25/25、Python 79合格・1スキップ、ROS 43/43、候補ARM 3/3）。非常停止後のR5停止保持は継続。[実機記録](PROGRESS.md)・[収録仕様](../docs/testing/V3_FULLRATE_CANONICAL.md)。以下は過去記録。
 
 12/21 **中央R10 `23bc4eee`、駆動R4 `6c84ad27` を無励磁配備**。[1 kHz収録](../docs/testing/V3_FULLRATE_CANONICAL.md)は仮想5枚で連続復号。初回点検で監視失効、別ドメイン20秒で合格。再給電なし。ID3始動と実機収録は未確認。以下は過去記録。
 

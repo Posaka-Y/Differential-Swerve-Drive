@@ -5,12 +5,22 @@ namespace dsd::central {
 using namespace host;
 namespace {
 constexpr float max_omega=.25f;
-constexpr float rpm=max_omega*DSD_DRIVE_MODULE_RADIUS_M*60/(6.28318530718f*DSD_DRIVE_WHEEL_RADIUS_M);
-constexpr uint64_t pulse_us=800000, align_us=4000000;
+constexpr float ground_rpm=max_omega*DSD_DRIVE_MODULE_RADIUS_M*60/(6.28318530718f*DSD_DRIVE_WHEEL_RADIUS_M);
+constexpr float lifted_rpm=2.f*ground_rpm;
+constexpr uint64_t ground_pulse_us=800000, lifted_pulse_us=1500000, align_us=6000000;
+constexpr uint64_t await_start_us=90000000, ready_wait_us=30000000, total_trial_us=45000000;
+constexpr uint64_t lifted_wheel_timeout_us=1200000, ground_wheel_timeout_us=700000;
 float sign(unsigned i,uint8_t mask) { return mask&(1u<<i) ? -1.f : 1.f; }
+float target_rpm(uint8_t kind) { return kind==Lifted ? lifted_rpm : ground_rpm; }
+float overspeed_rpm(uint8_t kind) { return kind==Lifted ? 80.f : 40.f; }
+float ramp_step_rpm(uint8_t kind) { return kind==Lifted ? 1.5f : 1.f; }
+uint64_t pulse_duration(uint8_t kind) { return kind==Lifted ? lifted_pulse_us : ground_pulse_us; }
+uint64_t wheel_timeout(uint8_t kind) { return kind==Lifted ? lifted_wheel_timeout_us : ground_wheel_timeout_us; }
+bool power_off(const OperationOutputs &op) {
+    return !op.motor_power_enable && !op.prepare_requested && !op.output_permitted;
+}
 bool idle(const OperationOutputs &op) {
-    return op.state==OperationState::Off && !op.motor_power_enable &&
-           !op.prepare_requested && !op.output_permitted;
+    return op.state==OperationState::Off && power_off(op);
 }
 }
 
@@ -23,7 +33,7 @@ bool RotationTrial::select(const RotationSetup &req,uint64_t us,uint64_t boot,
         peers.matched!=15 || memcmp(req.peers,peers.boots,sizeof req.peers) ||
         !in.safety.estop_ok || !in.safety.odometry_ok || !in.safety.drives_ok ||
         in.degraded_flags || in.safety.other_fault || in.safety.motors_ready) return false;
-    if (req.kind!=MotorCheck && (validated+1!=req.kind || validated_epoch!=op.epoch ||
+    if (req.kind==Ground && (validated!=Lifted || validated_epoch!=op.epoch ||
         memcmp(validated_peers,req.peers,sizeof validated_peers))) return false;
     for (unsigned i=0;i<3;i++) {
         const auto &w=in.wheels[i];
@@ -33,7 +43,7 @@ bool RotationTrial::select(const RotationSetup &req,uint64_t us,uint64_t boot,
     setup=req;
     selected_at=us;
     ready_at=started_at=aligned_at=spin_at=input_at=last_sample=0;
-    options=pressed=requested=finished=moving=false;
+    options=pressed=requested=finished=moving=hard_fault=false;
     status={us,req.nonce,req.kind,AwaitStart,req.reverse_mask,0,{},0};
     for (unsigned i=0;i<3;i++) {
         float angle=in.wheels[i].steer_unwrapped_deg;
@@ -46,11 +56,12 @@ bool RotationTrial::select(const RotationSetup &req,uint64_t us,uint64_t boot,
     return true;
 }
 
-void RotationTrial::stop(Error e)
+void RotationTrial::stop(Error e, bool hard)
 {
     // A later hard fault must override an earlier controlled cancellation.
-    auto hard=[](unsigned v){ return v==WheelError || v==SteerError || v==ChangedPeer; };
-    if (!status.error || (hard(e) && !hard(status.error))) status.error=e;
+    const bool is_hard=hard || e==SteerError || e==ChangedPeer;
+    if (!status.error || (is_hard && !hard_fault)) status.error=e;
+    hard_fault |= is_hard;
     finished=false;
     status.phase=Braking;
     validated=0;
@@ -59,7 +70,7 @@ void RotationTrial::stop(Error e)
 void RotationTrial::rebind(const OperationOutputs &op)
 {
     if (!selected()) return;
-    if (idle(op)) status={};
+    if (power_off(op)) status={};
     else stop(Cancelled);
 }
 
@@ -118,9 +129,9 @@ void RotationTrial::check(uint64_t us,const OperationOutputs &op,const PeerDiag 
         if (status.kind==Ground) for (unsigned i=0;i<3;i++)
             if (!(fabsf(in.wheels[i].steer_unwrapped_deg-status.tangent_deg[i])<=2)) stop(SteerError);
     }
-    if (status.phase==AwaitStart && us-selected_at>=60000000) stop(MissedDeadline);
+    if (status.phase==AwaitStart && us-selected_at>=await_start_us) stop(MissedDeadline);
     if (started_at && status.phase<Braking &&
-        (us-started_at>=15000000 || !input_at || us-input_at>=100000))
+        (us-started_at>=total_trial_us || !input_at || us-input_at>=100000))
         stop(MissedDeadline);
     if (op.motor_power_enable) {
         if (!(hypotf(in.pose.x-origin.x,in.pose.y-origin.y)<.05f) ||
@@ -128,27 +139,28 @@ void RotationTrial::check(uint64_t us,const OperationOutputs &op,const PeerDiag 
             !(fabsf(in.twist.omega_rad_per_s)<.55f))
             stop(Displacement);
         if (status.kind==Ground && in.pose.yaw-origin.yaw<-.025f) stop(WrongYaw);
-        if (op.state==State::Ready && ready_at && us-ready_at>=8000000) stop(MissedDeadline);
+        if (op.state==State::Ready && ready_at && us-ready_at>=ready_wait_us) stop(MissedDeadline);
         for (unsigned i=0;i<3;i++) {
             const auto &wheel=in.wheels[i];
             float speed=wheel.wheel_rpm*sign(i,status.reverse_mask);
-            if (!wheel.valid || !(fabsf(speed)<40) ||
-                (status.kind==MotorCheck && fabsf(speed)>3)) stop(WheelError);
+            if (!wheel.valid || !(fabsf(speed)<overspeed_rpm(status.kind)) ||
+                (status.kind==MotorCheck && fabsf(speed)>3)) stop(WheelError,true);
             if (op.output_permitted &&
-                !(fabsf(targets[i].steer_unwrapped_deg-wheel.steer_unwrapped_deg)<10)) stop(SteerError);
+                !(fabsf(targets[i].steer_unwrapped_deg-wheel.steer_unwrapped_deg)<10)) stop(SteerError,true);
             if (phase==Spinning) {
-                if (fabsf(wheel.steer_unwrapped_deg-status.tangent_deg[i])>3) stop(SteerError);
-                if (speed< -5 || (us-spin_at>350000 && speed<5)) stop(WheelError);
+                if (fabsf(wheel.steer_unwrapped_deg-status.tangent_deg[i])>3) stop(SteerError,true);
+                if (speed< -5) stop(WheelError,true);
+                else if (us-spin_at>wheel_timeout(status.kind) && speed<5)
+                    stop(WheelError,status.kind==Ground);
             }
         }
         if (status.phase==Spinning && status.kind==Ground &&
-            us-spin_at>400000 && in.pose.yaw-origin.yaw<.02f) stop(WrongYaw);
+            us-spin_at>550000 && in.pose.yaw-origin.yaw<.02f) stop(WrongYaw);
         if (status.phase==Aligning && us-aligned_at>=align_us) stop(MissedDeadline);
     }
     if (status.phase==Braking) {
         in.safety.stop_requested=true;
-        if (op.motor_power_enable &&
-            (status.error==WheelError || status.error==SteerError || status.error==ChangedPeer))
+        if (op.motor_power_enable && hard_fault)
             in.safety.other_fault=true;
     }
 }
@@ -207,14 +219,16 @@ void RotationTrial::apply(uint64_t us,const OperationOutputs &op,const RtInputs 
         else if (!spin_at) spin_at=us;
         else if (us-spin_at>=150000) { spin_at=us; status.phase=Spinning; }
     }
-    if (status.phase==Spinning && us-spin_at>=pulse_us) {
+    if (status.phase==Spinning && us-spin_at>=pulse_duration(status.kind)) {
         finished=true;
         status.phase=Braking;
     }
     // The drive interpolates from the beginning of each 5 ms segment.
     // Clamp the endpoint first, including the fractional last increment.
     const float begin=status.wheel_rpm;
-    const float end=status.phase==Spinning ? fminf(rpm,begin+1) : fmaxf(0,begin-1);
+    const float step_rpm=ramp_step_rpm(status.kind);
+    const float end=status.phase==Spinning ? fminf(target_rpm(status.kind),begin+step_rpm)
+                                           : fmaxf(0.f,begin-step_rpm);
     for (unsigned i=0;i<3;i++) {
         const float direction=sign(i,status.reverse_mask);
         targets[i].wheel_rpm=begin*direction;

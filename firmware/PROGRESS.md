@@ -1,5 +1,15 @@
 # Firmware progress
 
+## 2026-12-21　台上試験候補とホスト回帰（実機変更なし）
+
+実機は中央R11 `e70bf3c6`、駆動R5 `c4144fb8`、測位 `e081dc9c`。mini PC接続・書込み・台帳変更なし。ID2始動の切り分けと24 V物理遮断確認が残る。接地保留。
+
+[中央候補](../docs/testing/V3_ROTATION_TRIAL.md) `e3bad2f9` は未書込み。台上を直接選択でき、約36.73 rpm・1500 ms、低速未達は1200 ms超で制御停止。待ち時間延長、CAN受信欠落の試験開始値比較、出力OFF時の再接続で旧選択を解除。ホストは台帳タグを起動時に照合し、収録の版判定・診断理由・台上点検・入力の不感帯を更新。Fault解除はJ301を開かず、Fault・出力OFF中のみ再送。模擬切替で測位boot 0を基準に取る問題を確認し、4局がそろってから観測窓を開始した。
+
+- 開発PCでホストビルド、CTest 25/25、rotation_trial_test の dynamic・stall 2/2合格。Python 80件中79合格、ROS未導入環境の test_monitor 1件スキップ。同件を含むROS 2試験43/43合格。git diff --check 合格。
+- Unicorn候補3スクリプト合格。起動129・130・257で異常0。回転試験の競合・SPI途絶・非常停止・入力断でコイルOFFまで各21・26・1・181 ms、自動再始動なし。非常停止後HELLO→CLEAR_FAULT→OFF、新規セッションのMotorCheckはWAITを返し、その後R5のV2_STOPPEDで中止。ホストの開始条件は不成立で、再励磁は未検証。
+- full・burstのUSB/MCAP往復2/2合格。各850指令、tick破棄・欠落・エラー0、fullは各輪850一致、burstは2715行。候補ROS切替4秒は20合格・2未評価、HELLOとTIME_SYNCのみ送信。
+
 ## 2026-12-21　R11/R5配備、台上初回の1 kHz記録
 
 中央R10 boot 136で24 V遮断・出力OFF。自動DFUでR11 e70bf3c6、512 KiB読戻し一致、boot 137。駆動更新初回は正規化ハッシュ指定を事前拒否。BINのSHA-256を照合しR4→R5 c4144fb8、CRC32 50bc1dff、DATA再試行15/1/13、boot 220/124/137。測位e081dc9c boot 137据置。ob-check-hnk7y7qf 20秒設定、比較窓17.561秒、同期6 µs、通信欠落増分0。単独CLIは監視API未接続、OB内蔵点検・切替確認合格。CAN1占有率、独立IMU有効ビット、隔離中の上半身とリミットは未評価。

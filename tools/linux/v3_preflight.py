@@ -125,7 +125,7 @@ def diagnose(mode, ports=()):
         checks.append(dict(name=name, status=status, detail=detail))
 
     check("CONSTANTS_HASH", constants)
-    if mode != "central":
+    if mode not in ("central", "bench"):
         check("camera_calibration", camera)
         check("urdf_tf", urdf)
     if mode == "sim":
@@ -134,13 +134,17 @@ def diagnose(mode, ports=()):
                            detail=str(SIL.relative_to(ROOT))))
         check("ros2_ws", workspace)
     else:
-        required = ("/dev/dsd-central",) if mode == "central" else PORTS
+        required = ("/dev/dsd-central",) if mode in ("central", "bench") else PORTS
         for path in dict.fromkeys((*required, *ports)):
             check(path, port, path)
         if mode != "central":
             check("DualSense", dualsense)
         ros = shutil.which("ros2")
         checks.append(dict(name="ros2", status="PASS" if ros else "FAIL", detail=ros or "not on PATH"))
+        if mode == "bench":
+            for module in ("dsd_msgs.msg", "dsd_ros2.central_bridge_node", "dsd_ros2.teleop_node"):
+                check(module, command, [sys.executable, "-B", "-c", "import " + module], module)
+            return checks
         packages = ("dsd_msgs",) if mode == "central" else ("urg_node2_nl", "dsd_msgs", "rosbag2_storage_mcap")
         for package in packages:
             check(package, command, ["ros2", "pkg", "prefix", package], None)
@@ -149,8 +153,8 @@ def diagnose(mode, ports=()):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("sim", "hardware", "central"), default="sim",
-                        help="central checks the central USB/ROS environment only, not motion readiness")
+    parser.add_argument("--mode", choices=("sim", "hardware", "central", "bench"), default="sim",
+                        help="central: USB/ROS only. bench: USB, DualSense and ROS imports. Neither checks motion readiness")
     parser.add_argument("--port", action="append", default=[], help="additional hardware port (repeatable)")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)

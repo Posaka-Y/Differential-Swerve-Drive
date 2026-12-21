@@ -54,11 +54,12 @@ if __name__ == "__main__":
         raise RuntimeError("run without -O")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--r6-build", type=Path, help="compare the archived R6 ELF/BIN build")
+    parser.add_argument("--candidate", action="store_true", help="skip archived central byte comparison")
     parser.add_argument("--jobs", type=int, default=1)
     args = parser.parse_args()
     old = args.r6_build
     build = old or BUILD
-    release = images.CENTRAL_20261221_R6 if old else images.CENTRAL_20261221_R11
+    release = None if args.candidate else (images.CENTRAL_20261221_R6 if old else images.CENTRAL_20261221_R11)
     for duration in (8, 12, 16):
         measure(0, build, release, transient=duration)
     print("sensor_delay_ms,phase_ms,first_invalid_us,coil_off_ms,first_cause")

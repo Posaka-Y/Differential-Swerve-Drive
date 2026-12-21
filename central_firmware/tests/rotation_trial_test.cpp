@@ -69,17 +69,19 @@ bool can3(uint16_t id,const void *data,uint8_t len) {
         memcpy(&t,data,len);
         const int direction=signs&(1u<<i) ? -1 : 1;
         const int slope=t.wheel_accel_rpm_milli_s*direction;
-        assert(std::abs(slope)<=200000);
+        const int max_slope=report.kind==Lifted ? 300000 : 200000;
+        const int max_rpm=report.kind==Lifted ? 36730 : 18365;
+        assert(std::abs(slope)<=max_slope);
         const double endpoint=t.wheel_rpm_milli*direction+.005*slope;
-        assert(endpoint>=-.51 && endpoint<=18365);
+        assert(endpoint>=-.51 && endpoint<=max_rpm);
         if (previous.epoch==t.epoch) {
             const double prior=previous.wheel_rpm_milli+.005*previous.wheel_accel_rpm_milli_s;
             assert(std::abs(prior-t.wheel_rpm_milli)<1.01);
         }
-        saw_accel |= slope==200000;
-        saw_fraction |= slope>0 && slope<200000;
-        saw_decel |= slope==-200000;
-        assert(std::abs(t.wheel_rpm_milli)<=18365);
+        saw_accel |= slope==max_slope;
+        saw_fraction |= slope>0 && slope<max_slope;
+        saw_decel |= slope==-max_slope;
+        assert(std::abs(t.wheel_rpm_milli)<=max_rpm);
         if (t.wheel_rpm_milli) {
             ++nonzero;
             assert((t.wheel_rpm_milli<0)==bool(signs&(1u<<i)));
@@ -241,15 +243,16 @@ int main(int argc,char **argv) {
         for (int i=0;i<3;i++) {
             const double initial[]={-449.824, -432.598, 89.736};
             angle[i]=plant[i].steer_deg=initial[i];
-            // All loads in the R2 comparison must now start. A separately
-            // immobilized wheel must still trigger WheelError.
-            plant[i].stiction=(stalled && i==1) ? 5000 : 350+75*i;
+            // High realistic stiction (600..900 raw, matching R8/R11 bench units)
+            // must break away cleanly on Lifted. An immobilized wheel must abort
+            // with WheelError and power off without bricking Central into Fault.
+            plant[i].stiction=(stalled && i==1) ? 5000 : 600+150*i;
         }
-        motor_check();
-        assert(select(Lifted)); arm(); enable(); hold(400);
+        assert(select(Lifted)); arm(); enable(); hold(600);
         assert(saw_accel && saw_fraction);
         if (stalled) {
-            assert(!coil && report.phase==Aborted && report.error==RotationTrial::WheelError);
+            assert(!coil && op.state==OperationState::Off &&
+                   report.phase==Aborted && report.error==RotationTrial::WheelError);
         } else {
             assert(saw_decel);
             done();
@@ -262,7 +265,6 @@ int main(int argc,char **argv) {
     send_counters=true;
     assert(!select(Ground));
     sample(); step(); mode(ARM); step(); assert(!op.start_accepted && !coil);
-    assert(!select(Lifted));
     // A tick between Options and ARM consumes the edge while still Off.
     assert(select(MotorCheck));
     sample(); step(); sample(Connected|Neutral|Options); step();
@@ -275,11 +277,12 @@ int main(int argc,char **argv) {
     for (auto &d:drives) assert(!(d.errors & DRIVE_ERR_TIMEOUT));
     motor_delay_us=0;
     assert(!permissions && !nonzero);
+    // Lifted can be selected directly (even after a failed/cancelled attempt) without
+    // forcing a redundant MotorCheck, while Ground still strictly requires a passing Lifted.
     assert(select(Lifted));
     sample(Connected|Options|Neutral); mode(ARM); step();
     assert(!op.start_accepted && !coil);
-    motor_check();
-    assert(select(Lifted)); arm(); enable(); hold(1000); done();
+    assert(select(Lifted)); arm(); enable(); hold(1200); done();
     assert(nonzero>0 && permissions==3);
     assert(fabsf(angle[0]+90)<.001f && fabsf(angle[1]+90)<.001f && fabsf(angle[2]-90)<.001f);
     unsigned before=nonzero;
@@ -288,23 +291,31 @@ int main(int argc,char **argv) {
     angle[1]-=8;
     assert(select(Ground,5)); arm(); enable(); hold(320); done();
     assert(nonzero>before && !select(Ground,5));
-    motor_check(); assert(select(Lifted)); arm(); enable(); hold(50);
+    assert(select(Lifted)); arm(); enable(); hold(50);
     sample(); step(); hold(100,false);
     assert(!coil && report.phase==Aborted && !select(Ground));
-    motor_check(); assert(select(Lifted)); arm(); enable(); hold(50);
+    assert(select(Lifted)); arm(); enable(); hold(50);
     for (int i=0;i<260;i++) step();  // input disappears
     assert(!coil && report.phase==Aborted && report.error==RotationTrial::MissedDeadline);
-    motor_check(); assert(select(Lifted)); arm(); enable(); hold(8);
+    assert(select(Lifted)); arm(); enable(); hold(8);
     sample(Connected|R1,0,.1f); step(); hold(120,false);
     assert(!coil && report.phase==Aborted && report.error==RotationTrial::InvalidCommand);
-    motor_check(); assert(select(Lifted)); arm(); enable(); hold(8);
+    assert(select(Lifted)); arm(); enable(); hold(8);
     send(UPPER_GOAL,UpperGoal{30,0,0,1,0}); step(); hold(120,false);
     assert(!coil && report.phase==Aborted && report.error==RotationTrial::InvalidCommand);
-    motor_check(); assert(select(Lifted)); arm(); enable(); hold(50);
+    assert(select(Lifted)); arm(); enable(); hold(50);
     estop=true; step();
     assert(!coil && op.state==OperationState::Fault);
     estop=false;
-    // Independent boots for failure tests. No clearing or resuming a failed run.
+    // Clean CLEAR_FAULT recovery after HELLO: releases dead trial, transitions Fault -> Off
+    // without reboot or auto-restart, and permits a fresh commissioning stage.
+    send(HELLO,Hello{});
+    for (int i=0;i<5;i++) step();
+    assert(!coil && op.state==OperationState::Fault);
+    sample(); mode(CLEAR_FAULT); step();
+    assert(!coil && op.state==OperationState::Off);
+    assert(select(MotorCheck));
+    // Independent boots for failure tests.
     for (unsigned fault=0;fault<7;fault++) {
         CentralApp test(9,{read_usb,write_usb,can1,can3,[]{return true;},set_coil,
                             []{return true;},[]{return !coil;},0x12345678,nullptr,0x1234,0x5678});
@@ -318,8 +329,11 @@ int main(int argc,char **argv) {
             drive_init(&drives[i],{nullptr,reply,[](void*,int16_t,int16_t){return true;}},i+1,boots[i]);
         }
         if (fault==6) {
-            // Historical baseline is admissible. A new loss needs a quiet second.
+            // Historical baseline is admissible (including historical CAN RX losses).
+            // A new odom drop needs a quiet second.
             odom_drops=106;
+            test.can1_rx_lost();
+            test.can3_rx_lost();
             assert(select(MotorCheck) && !coil);
             odom_drops++;
             assert(!select(MotorCheck) && !coil);
@@ -340,7 +354,7 @@ int main(int argc,char **argv) {
             step();
             assert(!coil && op.state==OperationState::Fault && nonzero==count);
         } else if (fault==2) {
-            hold(1000); done();
+            hold(1200); done();
             assert(select(Ground,0)); arm(); enable();
             reverse_yaw=true;
             hold(400);

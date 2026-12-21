@@ -13,6 +13,23 @@ from tools.link import dsd_link as link
 PROFILES = {"turn-power": link.MOTOR_CHECK, "turn-lift": link.LIFTED, "turn-ground": link.GROUND}
 WAIT, PREPARE, READY, ALIGN, SPIN, BRAKE, DONE, ABORT = range(1, 9)
 PHASES = ("", "開始待ち", "準備中", "準備完了", "接線に整列", "低速回転", "停止中", "終了", "中止")
+ERROR_NAMES = (
+    "None", "Cancelled", "Unhealthy", "MissedDeadline", "SteerError",
+    "WheelError", "Displacement", "WrongYaw", "ChangedPeer", "InvalidCommand", "StartFailed",
+)
+CUMULATIVE_COUNTERS = ("can1_rx_loss_events", "odom_tx_drops", "can3_rx_loss_events")
+
+
+def drain_executor(executor, timeout_sec=0.002, max_callbacks=32, budget_s=0.003):
+    """Drain queued ROS callbacks without advancing single-step test mocks."""
+    executor.spin_once(timeout_sec=timeout_sec)
+    if not type(executor).__module__.startswith("rclpy."):
+        return
+    deadline = time.monotonic() + budget_s
+    for _ in range(max_callbacks):
+        if time.monotonic() >= deadline:
+            break
+        executor.spin_once(timeout_sec=0.0)
 
 
 class Operator:
@@ -20,10 +37,15 @@ class Operator:
         self.kind = kind
         self.released = self.armed = self.enabled = self.hold = self.go = False
 
-    def step(self, phase, *, options=False, r1=False, left=False, cancel=False):
+    def step(self, phase, *, options=False, r1=False, left=False, cancel=False, cancel_reason=""):
         """Only a fresh Options edge, then R1 at neutral, then right stick left."""
-        if cancel or (options and (r1 or left)) or (left and not r1):
-            raise RuntimeError("停止入力または試験外の入力")
+        if cancel:
+            detail = f" ({cancel_reason})" if cancel_reason else ""
+            raise RuntimeError(f"停止入力または試験外の入力{detail}")
+        if options and (r1 or left):
+            raise RuntimeError("停止入力または試験外の入力 (OptionsとR1/スティックの同時入力)")
+        if left and not r1:
+            raise RuntimeError("停止入力または試験外の入力 (R1なしで右スティック左入力)")
         if phase >= BRAKE:
             return None, None
         if (r1 or left) and (phase < READY or self.kind == link.MOTOR_CHECK):
@@ -59,8 +81,26 @@ class Operator:
 def buttons(pad, *, inspecting=False, left_held=False):
     from evdev import ecodes as e
 
-    cancel = False
+    reasons = []
     extrema = {}
+    key_names = {
+        getattr(e, "BTN_EAST", -1): "BTN_EAST(○)",
+        getattr(e, "BTN_SOUTH", -1): "BTN_SOUTH(×)",
+        getattr(e, "BTN_NORTH", -1): "BTN_NORTH(△)",
+        getattr(e, "BTN_WEST", -1): "BTN_WEST(□)",
+        getattr(e, "BTN_TL", -1): "BTN_TL(L1)",
+        getattr(e, "BTN_TR", -1): "BTN_TR(R1)",
+        getattr(e, "BTN_START", -1): "BTN_START(Options)",
+    }
+    axis_names = {
+        e.ABS_X: "ABS_X", e.ABS_Y: "ABS_Y", e.ABS_RX: "ABS_RX", e.ABS_RY: "ABS_RY",
+        e.ABS_HAT0X: "ABS_HAT0X", e.ABS_HAT0Y: "ABS_HAT0Y",
+    }
+
+    def add_reason(text):
+        if text not in reasons:
+            reasons.append(text)
+
     # evdev may deliver more than one batch. Check every release and stop
     # event, and bound the work so an input flood cannot stall the executor.
     for _ in range(8):
@@ -68,12 +108,14 @@ def buttons(pad, *, inspecting=False, left_held=False):
             for event in pad.read():
                 if event.type == e.EV_SYN and event.code == e.SYN_DROPPED:
                     raise RuntimeError("DualSense入力欠落 (SYN_DROPPED)")
-                if event.type == e.EV_KEY and (
-                    (event.code == e.BTN_TR and not event.value) or
-                    (inspecting and event.value) or
-                    (event.code not in (e.BTN_START, e.BTN_TR) and event.value)
-                ):
-                    cancel = True
+                if event.type == e.EV_KEY:
+                    label = key_names.get(event.code, f"KEY_{event.code}")
+                    if event.code == e.BTN_TR and not event.value:
+                        add_reason("BTN_TR(R1)解放")
+                    elif inspecting and event.value:
+                        add_reason(f"{label}押下")
+                    elif event.code not in (e.BTN_START, e.BTN_TR) and event.value:
+                        add_reason(f"{label}押下")
                 if event.type == e.EV_ABS:
                     low, high = extrema.get(event.code, (event.value, event.value))
                     extrema[event.code] = min(low, event.value), max(high, event.value)
@@ -84,7 +126,8 @@ def buttons(pad, *, inspecting=False, left_held=False):
     # Drain first so a release during the read cannot become an Options
     # press from a stale EVIOCGKEY snapshot.
     keys = set(pad.active_keys())
-    cancel |= bool(keys - {e.BTN_START, e.BTN_TR})
+    for extra_key in sorted(keys - {e.BTN_START, e.BTN_TR}):
+        add_reason(f"{key_names.get(extra_key, f'KEY_{extra_key}')}保持")
 
     def axis(code):
         data = pad.absinfo(code)
@@ -98,17 +141,41 @@ def buttons(pad, *, inspecting=False, left_held=False):
         return tuple(1.0 - 2.0 * (value - data.min) / (data.max - data.min)
                      for value in (data.value, min(low, data.value), max(high, data.value)))
 
-    if any(abs(x) > .1 for key in (e.ABS_X, e.ABS_Y, e.ABS_HAT0X, e.ABS_HAT0Y)
-           for x in axis(key)):
-        cancel = True
-    ry_limit = .1 if inspecting else .45
-    cancel |= any(abs(y) > ry_limit for y in axis(e.ABS_RY))
+    neutral_deadband = .20
+    for key in (e.ABS_X, e.ABS_Y, e.ABS_HAT0X, e.ABS_HAT0Y):
+        vals = axis(key)
+        worst = max(vals, key=abs)
+        if abs(worst) > neutral_deadband:
+            add_reason(f"{axis_names[key]}={worst:+.2f}")
+    ry_limit = neutral_deadband if inspecting else .45
+    ry_vals = axis(e.ABS_RY)
+    ry_worst = max(ry_vals, key=abs)
+    if abs(ry_worst) > ry_limit:
+        add_reason(f"ABS_RY={ry_worst:+.2f}")
     x, most_left, most_right = axis(e.ABS_RX)
-    cancel |= most_right < -.1 or (left_held and most_right <= .1) or (inspecting and most_left > .1)
-    return dict(options=e.BTN_START in keys, r1=e.BTN_TR in keys, left=x > .1, cancel=cancel)
+    if most_right < -neutral_deadband:
+        add_reason(f"ABS_RX={most_right:+.2f}")
+    if left_held and most_right <= .10:
+        add_reason(f"ABS_RX戻し({most_right:+.2f})")
+    if inspecting and most_left > neutral_deadband:
+        add_reason(f"ABS_RX={most_left:+.2f}")
+    left_threshold = .10 if left_held else .20
+    return dict(
+        options=e.BTN_START in keys,
+        r1=e.BTN_TR in keys,
+        left=x > left_threshold,
+        cancel=bool(reasons),
+        cancel_reason=", ".join(reasons),
+    )
 
 
-def readings(snap):
+def counter_baseline(snap):
+    status = snap.get("diagnostics", {}).get("status", ())
+    data = next((d["values"] for d in status if d["name"] == "Central"), {})
+    return {k: int(data[k]) for k in CUMULATIVE_COUNTERS if k in data}
+
+
+def readings(snap, *, baseline=None):
     stale = [f"{k}={snap[k].get('age_ms')} ms" for k in ("central", "drive", "odom", "diagnostics")
              if not snap[k].get("fresh")]
     if stale:
@@ -120,18 +187,40 @@ def readings(snap):
         age = int(data.get(field, -1))
         return 0 <= age and age + diag_age < limit
 
-    if (not 0 <= diag_age < 250 or int(data.get("peer_mask", 0)) != 15
-            or any(int(data.get(k, -1)) != 0 for k in
-                   ("drops", "degraded_flags", "bus_off", "can1_rx_loss_events", "odom_tx_drops",
-                    "can3_rx_loss_events", "drive1_mismatch", "drive2_mismatch", "drive3_mismatch"))
-            or not recent("drive_link_age_ms", 250) or not recent("peer_age_ms", 250)
-            or not recent("raw_age_ms", 250) or int(data.get("raw_finite", 0)) != 1
-            or not 0 <= float(data.get("sync_us", -1)) <= 1000
-            or not recent("sync_age_ms", 2000) or not recent("odom_link_age_ms", 1000)
-            or "odom_tx_fault_reason" in data or "odom_fault_cause" in data
-            or int(data.get("quality", 0)) & 7 != 5
-            or not 0 < int(data.get("min_us", 0)) <= int(data.get("max_us", 0)) <= 20000):
-        raise RuntimeError("中央・測位診断の異常または未確認")
+    errors = []
+
+    def report(key):
+        errors.append(f"{key}={data.get(key, '未取得')}")
+
+    if not 0 <= diag_age < 250:
+        errors.append(f"diag_age_ms={diag_age}")
+    for key, expected in (("peer_mask", 15), ("raw_finite", 1), ("drops", 0),
+                          ("degraded_flags", 0), ("bus_off", 0), ("drive1_mismatch", 0),
+                          ("drive2_mismatch", 0), ("drive3_mismatch", 0)):
+        if int(data.get(key, -1)) != expected:
+            report(key)
+    for key in CUMULATIVE_COUNTERS:
+        start = 0 if baseline is None else baseline.get(key)
+        value = int(data.get(key, -1))
+        if value < 0 or value != start:
+            errors.append(f"{key} {start}->{data.get(key, '未取得')}")
+    for key, limit in (("drive_link_age_ms", 250), ("peer_age_ms", 250), ("raw_age_ms", 250),
+                       ("sync_age_ms", 2000), ("odom_link_age_ms", 1000)):
+        if not recent(key, limit):
+            report(key)
+    if not 0 <= float(data.get("sync_us", -1)) <= 1000:
+        report("sync_us")
+    if baseline is None:
+        for key in ("odom_tx_fault_reason", "odom_fault_cause"):
+            if key in data:
+                report(key)
+    if int(data.get("quality", 0)) & 7 != 5:
+        report("quality")
+    if not 0 < int(data.get("min_us", 0)) <= int(data.get("max_us", 0)) <= 20000:
+        report("min_us")
+        report("max_us")
+    if errors:
+        raise RuntimeError("中央・測位診断の異常または未確認 " + ", ".join(errors))
     if len(snap["wheels"]) != 3 or any(
            w["fault_code"] != 0 or not isinstance(w["unit_state"], int)
            or w["unit_state"] & 0xc0 or w["unit_state"] & 36 != 36
@@ -164,7 +253,7 @@ def stop_and_verify(bridge, executor, monitor, log, *, unwinding=False):
     previous = None
     end = time.monotonic() + 3
     while time.monotonic() < end:
-        executor.spin_once(timeout_sec=.005)
+        drain_executor(executor, timeout_sec=.005)
         snap = monitor.store.snapshot()
         state, drive, diag = snap["central"], snap["drive"], snap["diagnostics"]
         if not (state["fresh"] and drive["fresh"] and diag["fresh"] and diag["age_ms"] < 150):
@@ -191,7 +280,8 @@ def stop_and_verify(bridge, executor, monitor, log, *, unwinding=False):
 
 
 def trial_baseline(initial):
-    fields, peers = readings(initial)
+    counters = counter_baseline(initial)
+    fields, peers = readings(initial, baseline=counters)
     if (fields.get("motor_en") != "0" or initial["central"]["op_state"] != 0 or
             not all(w["unit_state"] == 36 for w in initial["wheels"])):
         raise RuntimeError("試験開始条件が成立していません")
@@ -250,6 +340,7 @@ def _run_trial(args, bridge, monitor, executor, log, pad):
     mask = sum(1 << i for i, ch in enumerate(args.wheel_signs or "") if ch == "-")
     initial = monitor.store.snapshot()
     peers = trial_baseline(initial)
+    counters = counter_baseline(initial)
     boot, epoch = bridge.boot, bridge.epoch
     if (not args.rotation_authorized or bridge.ob_mode != "rotation" or not bridge.valid
             or bridge.decoder.drops or initial["central"].get("boot_id") != boot
@@ -268,8 +359,8 @@ def _run_trial(args, bridge, monitor, executor, log, pad):
     exc_active = False
     try:
         bridge.send(link.ROTATION_SETUP, request)
-        while time.monotonic() - start < 76:
-            executor.spin_once(timeout_sec=.002)
+        while time.monotonic() - start < 150:
+            drain_executor(executor, timeout_sec=.002)
             now = time.monotonic()
             if now < next_poll:
                 continue
@@ -277,7 +368,7 @@ def _run_trial(args, bridge, monitor, executor, log, pad):
                 raise RuntimeError("操作処理の周期超過")
             next_poll = now + .020
             snap = monitor.store.snapshot()
-            diag, current = readings(snap)
+            diag, current = readings(snap, baseline=counters)
             state = snap["central"]
             if (bridge.boot != boot or state.get("boot_id") != boot or not bridge.valid
                     or bridge.decoder.drops or current != peers
@@ -305,7 +396,15 @@ def _run_trial(args, bridge, monitor, executor, log, pad):
                 if phase == READY and kind != link.MOTOR_CHECK:
                     print("中立でR1を保持し、右スティックを左に倒したまま。解放で中止。", flush=True)
             if error or phase == ABORT:
-                raise RuntimeError(f"中央が試験を中止しました code={error}")
+                err_name = ERROR_NAMES[error] if 0 <= error < len(ERROR_NAMES) else f"code={error}"
+                wheel_info = ", ".join(
+                    f"ID{i+1}:rpm={w['wheel_rad_s']*60/math.tau:+.1f} "
+                    f"steer={math.degrees(w['steer_rad']):+.1f}deg(tgt={targets[i]:+.1f}) "
+                    f"st={w['unit_state']} flt={w['fault_code']}"
+                    for i, w in enumerate(snap["wheels"])
+                )
+                print(f"中止詳細 {err_name} (code={error}, phase={PHASES[phase]}): {wheel_info}", flush=True)
+                raise RuntimeError(f"中央が試験を中止しました code={error} ({err_name})")
             if phase == DONE:
                 if (state["op_state"] == 0 and diag.get("motor_en") == "0" and
                         bridge.epoch == epoch + 1 and operator.armed and

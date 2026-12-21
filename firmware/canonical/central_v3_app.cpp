@@ -120,11 +120,12 @@ void CentralApp::read_host(uint64_t us)
                 alignas(8) RotationSetup setup{};
                 if (session_input || setup_blocked || rotation.selected() || !p.read(setup) ||
                     !io.maintenance_ok || !io.maintenance_ok() || !odom_link_ok(us) ||
-                    can1_rx_loss_events || drive_link.rx_loss_events ||
                     !rotation.select(setup,us,boot,op,peers.diag,in)) {
                     setup_blocked=true;
                     if (op.motor_power_enable || op.prepare_requested) failed=true;
                 } else {
+                    rotation_can1_loss_base=can1_rx_loss_events;
+                    rotation_can3_loss_base=drive_link.rx_loss_events;
                     motion_seen=true;
                     emit(ROTATION_STATUS,++seq,rotation.status);
                 }
@@ -468,7 +469,8 @@ void CentralApp::inputs(uint64_t us)
     s.odometry_ok &= (peers.diag.matched&8)!=0 && odom_link_ok(us);
     if (rotation.selected()) {
         in.upper.valid=false;
-        s.other_fault |= can1_rx_loss_events!=0 || drive_link.rx_loss_events!=0;
+        s.other_fault |= can1_rx_loss_events!=rotation_can1_loss_base ||
+                         drive_link.rx_loss_events!=rotation_can3_loss_base;
         rotation.check(us,op,peers.diag,in);
     }
 #endif

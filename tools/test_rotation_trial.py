@@ -18,7 +18,10 @@ from tools import ob_demo
 from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.dsd.telemetry import Telemetry
 from tools.link import dsd_link as link
-from tools.rotation_trial import TrialLog, Operator, WAIT, PREPARE, READY, ALIGN, SPIN, BRAKE, readings, run_trial, stop_and_verify
+from tools.rotation_trial import (
+    TrialLog, Operator, WAIT, PREPARE, READY, ALIGN, SPIN, BRAKE,
+    counter_baseline, readings, run_trial, stop_and_verify,
+)
 
 
 class RotationTest(unittest.TestCase):
@@ -67,10 +70,19 @@ class RotationTest(unittest.TestCase):
             noise = [SimpleNamespace(type=3, code=e.ABS_Y, value=125)] * 64
             pad.read.side_effect = [noise, noise, BlockingIOError()]
             self.assertFalse(any(buttons(pad).values()))
-            for code, value in ((e.BTN_TR, 0), (13, 1)):
+            # Moderate resting stick drift (~0.14) must not falsely abort a trial.
+            pad.absinfo.side_effect = lambda code: SimpleNamespace(
+                min=0, max=255, value=146 if code == e.ABS_X else 128)
+            pad.read.side_effect = [BlockingIOError()]
+            self.assertFalse(any(buttons(pad).values()))
+            pad.absinfo.side_effect = None
+            pad.absinfo.return_value = SimpleNamespace(min=0, max=255, value=128)
+            for code, value, expected_label in ((e.BTN_TR, 0, "R1"), (13, 1, "KEY_13")):
                 pad.read.side_effect = [noise, [SimpleNamespace(type=e.EV_KEY, code=code, value=value)],
                                         BlockingIOError()]
-                self.assertTrue(buttons(pad)["cancel"])
+                state = buttons(pad)
+                self.assertTrue(state["cancel"])
+                self.assertIn(expected_label, state["cancel_reason"])
             pad.read.side_effect = [noise, [SimpleNamespace(type=e.EV_SYN, code=e.SYN_DROPPED)]]
             with self.assertRaisesRegex(RuntimeError, "SYN_DROPPED"):
                 buttons(pad)
@@ -81,7 +93,9 @@ class RotationTest(unittest.TestCase):
                                       (e.EV_ABS, e.ABS_X, 60)):
                 pad.read.side_effect = [[SimpleNamespace(type=kind, code=code, value=value)],
                                         BlockingIOError()]
-                self.assertTrue(buttons(pad, inspecting=True)["cancel"])
+                state = buttons(pad, inspecting=True)
+                self.assertTrue(state["cancel"])
+                self.assertTrue(state["cancel_reason"])
             pad.active_keys.return_value = [e.BTN_TR]
             pad.absinfo.side_effect = lambda code: SimpleNamespace(
                 min=0, max=255, value=40 if code == e.ABS_RX else 128)
@@ -138,6 +152,36 @@ class RotationTest(unittest.TestCase):
         self.assertEqual(store.snapshot.call_count, 4)
         bridge.send_mode.assert_called_once_with(link.STOP)
         self.assertFalse(bridge.ob_ready)
+
+    def test_clear_fault_retry_and_failures(self):
+        bridge, monitor = Mock(valid=True, build_id=0xe70bf3c6), Mock()
+        fields = {"motor_en": "0"}
+        c = dict(fresh=True, op_state=5)
+        monitor.store.snapshot.return_value = dict(central=c, diagnostics=dict(
+            fresh=True, status=[dict(name="Central", values=fields)]))
+
+        def run():
+            with patch.object(ob_demo, "drain_executor"), contextlib.redirect_stdout(io.StringIO()), \
+                    patch.object(ob_demo.time, "monotonic", side_effect=(i / 20 for i in range(200))):
+                return ob_demo.clear_fault(bridge, monitor, None, lambda: True, bridge.build_id,
+                                           ob_demo.CENTRAL_20261221_R11)
+
+        bridge.valid = False
+        with self.assertRaisesRegex(RuntimeError, "中央と通信できません"):
+            run()
+        bridge.send_mode.assert_not_called()
+        bridge.valid = True
+        fields["motor_en"] = "1"
+        with self.assertRaisesRegex(RuntimeError, "動力OFFではありません"):
+            run()
+        bridge.send_mode.assert_not_called()
+        fields["motor_en"] = "0"
+        with self.assertRaisesRegex(RuntimeError, "CLEAR_FAULT後も"):
+            run()
+        self.assertGreater(bridge.send_mode.call_count, 1)
+        self.assertTrue(all(call.args == (link.CLEAR_FAULT,) for call in bridge.send_mode.call_args_list))
+        bridge.send_mode.side_effect = lambda _: c.update(op_state=0)
+        self.assertEqual(run(), 0)
 
     def test_fault_off(self):
         bridge = Mock(boot=15, epoch=2, ob_mode="rotation", valid=True, rotation_status=None)
@@ -250,6 +294,14 @@ class RotationTest(unittest.TestCase):
                              (ob_demo.CENTRAL_20261221_R2, ob_demo.DRIVE_20261221, ob_demo.ODOM_20261221))
         with self.assertRaises(ValueError):
             ob_demo.firmware_set("check", candidate_r8=True, v3_20261221=True)
+        # --current dynamically tracks firmware/releases/CURRENT.json
+        cur = ob_demo.firmware_set("check", current=True)
+        self.assertEqual(len(cur), 3)
+        self.assertEqual(cur, ob_demo.read_current_release_ids())
+        with patch.object(ob_demo, "operate", return_value=0) as operate:
+            self.assertEqual(ob_demo.main(["clear-fault", "--current", "--no-upper"]), 0)
+            self.assertEqual(operate.call_args.args[0].mode, "clear-fault")
+            self.assertTrue(operate.call_args.args[0].current)
 
     def test_cli_r3(self):
         with patch.object(ob_demo, "operate", return_value=0) as operate, contextlib.redirect_stderr(io.StringIO()):
@@ -325,12 +377,12 @@ class RotationTest(unittest.TestCase):
         self.assertEqual(readings(snap)[1], (2, 3, 4, 5))
         for key, value in (("can1_rx_loss_events", 1), ("can3_rx_loss_events", 1), ("drive2_mismatch", 2),
                            ("odom_tx_drops", 1), ("degraded_flags", 32768),
-                           ("max_us", 20001), ("sync_us", 1001), ("peer_mask", 7),
+                           ("quality", 0), ("max_us", 20001), ("sync_us", 1001), ("peer_mask", 7),
                            ("drive_link_age_ms", -1), ("drive_link_age_ms", 241),
                            ("peer_age_ms", 241), ("sync_age_ms", 1991), ("odom_link_age_ms", 991),
                            ("raw_age_ms", 241), ("raw_finite", 0), ("odom_boot", 0)):
             old, fields[key] = fields[key], value
-            with self.subTest(key=key), self.assertRaises(RuntimeError):
+            with self.subTest(key=key), self.assertRaisesRegex(RuntimeError, key if key != "odom_boot" else "起動番号"):
                 readings(snap)
             fields[key] = old
         for key in ("odom_tx_fault_reason", "odom_fault_cause"):
@@ -338,6 +390,21 @@ class RotationTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 readings(snap)
             del fields[key]
+        # With an explicit trial baseline, historical cumulative counters and
+        # prior fault reasons are admissible; any new increment stops immediately.
+        fields["odom_tx_drops"] = 106
+        fields["can1_rx_loss_events"] = 3
+        fields["can3_rx_loss_events"] = 2
+        fields["odom_tx_fault_reason"] = 6
+        base = counter_baseline(snap)
+        self.assertEqual(readings(snap, baseline=base)[1], (2, 3, 4, 5))
+        for key in ("odom_tx_drops", "can1_rx_loss_events", "can3_rx_loss_events"):
+            fields[key] += 1
+            with self.subTest(delta_key=key), self.assertRaises(RuntimeError):
+                readings(snap, baseline=base)
+            fields[key] -= 1
+        fields["odom_tx_drops"] = fields["can1_rx_loss_events"] = fields["can3_rx_loss_events"] = 0
+        del fields["odom_tx_fault_reason"]
         fields.pop("can1_rx_loss_events")
         with self.assertRaises(RuntimeError):
             readings(snap)

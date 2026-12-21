@@ -2,22 +2,24 @@
 import contextlib
 import io
 import json
+import sys
 import tempfile
 from pathlib import Path
 
-from test_rotation_arm import Rig, link, stage
+from test_rotation_arm import Rig, images, link, stage
 from tools.fullrate.capture import Capture
 from tools.fullrate.decode import analyze
 
 
-def main(mode):
-    rig = Rig()
+def main(mode, candidate=False):
+    release = None if candidate else images.CENTRAL_20261221_R11
+    rig = Rig(release=release)
     rig.advance(3000)
     stage(rig, "turn-power")
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         capture = Capture(folder,mode)
-        capture.central_tag = "e70bf3c6"
+        capture.central_tag = f"{rig.central.sym['__v3_tag']:08x}" if candidate else "e70bf3c6"
         publish = rig.publish
         send = rig.send
         frames = []
@@ -90,5 +92,6 @@ def main(mode):
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("run without -O")
-    main("full")
-    main("burst")
+    candidate = "--candidate" in sys.argv
+    main("full", candidate=candidate)
+    main("burst", candidate=candidate)

@@ -21,3 +21,12 @@
 - Read `firmware/docs/BOARD_BRINGUP.md` before hardware tests or programming changes.
 - Read [STATUS.md](STATUS.md) for the firmware work in scope. Search [PROGRESS.md](PROGRESS.md) for the relevant build, board, symptom, or test date.
 - Treat CLI success as insufficient; verify target-side execution with an observable output or SRAM marker.
+
+## ARM emulation test policy
+
+Run Unicorn ARM emulation tests selectively by change scope—do not run the full suite on every iteration:
+
+- Host-only (Python / ROS 2) changes: skip ARM emulation tests.
+- Iterative firmware development: use host CTest / SIL first; run `test_central_boot_arm.py` and `test_rotation_arm.py` as the pre-flash safety gate.
+- `test_fullrate_arm.py`: run only when changing 1 kHz full-rate logging, FR01 format, or USB trace aggregation.
+- `test_imu_phase_arm.py` (50-phase sweep): run only when changing F405 odometry, IMU fault detection, or safety coil-off timing.

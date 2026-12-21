@@ -19,7 +19,7 @@ from unittest.mock import MagicMock, patch
 
 from evdev import ecodes as e
 
-from test_rotation_arm import Rig, link
+from test_rotation_arm import Rig, link, images
 from dsd_ros2 import upper_dm_node
 from tools import ob_demo
 from tools.upper_dm.test_controller import FakeUpper
@@ -31,8 +31,8 @@ class IdleUpper(FakeUpper):
         return dict(super().inspect_idle(), limits=4)
 
 
-def recording(seconds):
-    rig = Rig()
+def recording(seconds, candidate):
+    rig = Rig(release=None if candidate else images.CENTRAL_20261221_R11)
     frames = []
 
     def collect(packet):
@@ -121,10 +121,12 @@ def main():
         raise RuntimeError("run without -O")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seconds", type=int, default=4)
-    seconds = parser.parse_args().seconds
+    parser.add_argument("--candidate", action="store_true")
+    args = parser.parse_args()
+    seconds = args.seconds
     if not 4 <= seconds <= 180:
         parser.error("--seconds must be in 4..180")
-    frames = recording(seconds)
+    frames = recording(seconds, args.candidate)
     with ExitStack() as stack:
         folder = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         serial = Replay(frames)
@@ -151,7 +153,14 @@ def main():
         stack.enter_context(patch.object(ob_demo, "paths", return_value=(folder, folder)))
         stack.enter_context(patch("tools.dsd.report.tty_path", return_value=True))
         probe = stack.enter_context(patch.object(ob_demo, "find_dualsense", side_effect=find))
-        result = ob_demo.main(["check", "--verify-turn-handoff", "--v3-20261221-r11", "--seconds", str(seconds),
+        if args.candidate:
+            image = images.candidate_central()
+            stack.enter_context(patch.object(ob_demo, "firmware_set", return_value=(
+                image.release, images.DRIVE_20261221_R5, images.ODOM_20261221)))
+            stack.enter_context(patch.object(ob_demo, "read_image", side_effect=lambda name:
+                image if name == image.release else images.read_image(name)))
+        version = [] if args.candidate else ["--v3-20261221-r11"]
+        result = ob_demo.main(["check", "--verify-turn-handoff", *version, "--seconds", str(seconds),
                                "--robot-root", str(folder), "--api-port", "0"])
         probe.assert_called_once()
         bus.__exit__.assert_called_once()

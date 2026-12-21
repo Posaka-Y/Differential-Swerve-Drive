@@ -1,6 +1,7 @@
 """Full-rate USB spool and end-to-end integrity checks. No hardware."""
 import contextlib
 import io
+import json
 from pathlib import Path
 import struct
 import tempfile
@@ -27,12 +28,26 @@ class Canonical(unittest.TestCase):
                         raw = struct.pack("<QHB", 9000, 0x5e0 + unit, len(payload)) + payload
                         log.feed(link.encode(link.TRACE_CAN, unit, raw))
             self.assertTrue(analyze(folder))
+            metadata = folder / "fullrate_capture.json"
+            capture = json.loads(metadata.read_text())
+            for tag, complete in (("e70bf3c6", False), ("abcdef12", False), ("23bc4eee", True)):
+                metadata.write_text(json.dumps(dict(capture, central_tag=tag)))
+                self.assertEqual(analyze(folder), complete)  # No TRACE_STATUS in this fixture.
             self.assertIn("7,-8,9,-10,11,-12,13,14", (folder / "motor_3.csv").read_text())
             with self.assertRaises(FileExistsError):
                 Capture(folder)
             raw = folder / "fullrate.usb"
             raw.write_bytes(raw.read_bytes()[:-1])
             self.assertFalse(analyze(folder))
+
+    def test_current_and_candidate_tags(self):
+        with patch.object(images, "candidate_central", return_value=SimpleNamespace(tag=0xabcdef12)), \
+                patch.object(images, "read_current_release_ids") as current:
+            current.return_value = (images.CENTRAL_20261221_R9, "", "")
+            self.assertEqual(images.fullrate_tags(), {images.R10_TAG, images.R11_TAG, 0xabcdef12})
+            current.return_value = ("new-central", "", "")
+            with patch.object(images, "read_image", return_value=SimpleNamespace(role="central", tag=42)):
+                self.assertIn(42, images.fullrate_tags())
 
     def test_capture_defaults(self):
         with patch.object(ob_demo, "operate", return_value=0) as run:

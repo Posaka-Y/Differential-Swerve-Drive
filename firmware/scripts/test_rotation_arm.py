@@ -269,13 +269,14 @@ class Rig:
         archived = None
         if release == images.CENTRAL_20261221_R10:
             archived = images.read_image(images.DRIVE_20261221_R4)
-        elif release != images.CENTRAL_20261221_R11:
+        elif release is not None and release != images.CENTRAL_20261221_R11:
             archived = images.read_image(images.DRIVE_20261221_R3 if release in (
                 images.CENTRAL_20261221_R8, images.CENTRAL_20261221_R9) else images.DRIVE_20261221_R2)
         self.drives = [Drive(i + 1, a, archived) for i, a in enumerate((-17.2, -179.9, 165.4))]
         # Check all executable bytes, not just the simulated HELLO tags.
-        central = images.read_image(release)
-        assert bytes(self.central.u.mem_read(FLASH, len(central.data))) == central.data
+        if release is not None:
+            central = images.read_image(release)
+            assert bytes(self.central.u.mem_read(FLASH, len(central.data))) == central.data
         for board in [self.sensor, *self.drives]:
             image = (images.read_image(images.ODOM_20261221) if board.odom
                      else archived or images.read_image(images.DRIVE_20261221_R5))
@@ -334,7 +335,8 @@ class Rig:
                 d.rx.append(element(ident, data, True))
             if ident == 0x230 + d.unit:
                 steering, _, _, wheel = struct.unpack_from("<4i", data, 24)
-                assert abs(steering * .001 - d.angle) < .55 and abs(wheel) <= 18365
+                max_wheel = 36730 if self.profile == link.LIFTED else 18365
+                assert abs(steering * .001 - d.angle) < .55 and abs(wheel) <= max_wheel
                 d.angle, d.rpm = steering * .001, wheel * .001
                 self.turns += bool(wheel)
 
@@ -488,10 +490,10 @@ def power_trial(**kwargs):
     return r
 
 
-def failures():
+def failures(release=images.CENTRAL_20261221_R11):
     # Give a single drive no C620 replies, then restore the replies after
     # timeout. An incomplete check cannot unlock Lifted or restart itself.
-    r = Rig()
+    r = Rig(release=release)
     r.advance(3000)
     r.missing.add(2)
     try:
@@ -507,7 +509,7 @@ def failures():
 
     late = {}
     for fault in ("arbitration", "spi", "estop", "input"):
-        r = power_trial()
+        r = power_trial(release=release)
         if fault == "arbitration":
             r.sensor.tx_outcomes.extend([(0x303, ALST)] * 3)
         elif fault == "spi":
@@ -562,13 +564,36 @@ def failures():
         else:
             assert fields["odom_tx_drops"] == 0 and "odom_tx_fault_reason" not in fields
         print("Simulated", fault, "coil off after", off_ms-injected, "ms, no restart, grants", r.grants)
+        if fault == "estop":
+            # Verify explicit CLEAR_FAULT recovery after HELLO without hardware RESET.
+            assert r.state[7] == 5 and not r.central.coil
+            r.send(link.HELLO, link.LAYOUT[link.HELLO].pack(0, 0, CONSTANTS_HASH, 0, 0))
+            r.advance(60)
+            r.send_mode(link.CLEAR_FAULT)
+            r.advance(60)
+            assert r.state[7] == 0 and not r.central.coil and r.epoch == 1
+            if release is None:
+                # CLEAR_FAULT consumes the session. A new trial opens its own HELLO.
+                r.send(link.HELLO, link.LAYOUT[link.HELLO].pack(0, 0, CONSTANTS_HASH, 0, 0))
+                r.advance(60)
+                peers = tuple(int(r.diag[1][name + "_boot"]) for name in ("drive1", "drive2", "drive3", "odom"))
+                r.send(link.ROTATION_SETUP, link.LAYOUT[link.ROTATION_SETUP].pack(
+                    r.boot, r.epoch, *peers, 45, link.MOTOR_CHECK, 0))
+                r.advance(5)
+                assert r.rotation_status[1] == 45 and r.phases[-1] == trial.WAIT and not r.central.coil
+                # R5 still reports V2_STOPPED. Verify the independent guard after setup.
+                r.advance(40)
+                assert r.phases[-1] == trial.ABORT and not r.central.coil and r.epoch == 1
+                print("Fresh MotorCheck accepted, then blocked by stopped drives, no ARM")
+            print("Simulated estop -> HELLO -> CLEAR_FAULT -> Off OK (no hardware RESET)")
     assert not late, ("coil off ms vs deadline", late)
 
 
 def main():
     if not __debug__:
         raise RuntimeError("run without -O")
-    r = Rig()
+    release = None if "--candidate" in sys.argv else images.CENTRAL_20261221_R11
+    r = Rig(release=release)
     r.sensor.tx_outcomes.extend([(0x301, ALST), (0x301, ALST)])
     r.advance(3000)
     assert r.diag[1]["odom_tx_retries"] == 2 and r.diag[1]["odom_tx_drops"] == 0
@@ -587,8 +612,8 @@ def main():
     r.advance(400)
     assert not r.central.coil and r.epoch == 3 and r.state[7] == 0
     # Release the deadman in the middle of an actual simulated pulse.
-    # The stopped run cannot serve as proof for the ground stage.
-    stage(r, "turn-power")
+    # The stopped run cannot serve as proof for the ground stage, and turn-lift
+    # can be re-run directly without repeating turn-power.
     turns = r.turns
     stage(r, "turn-lift", release=True)
     assert r.phases[-3:] == [trial.SPIN, trial.BRAKE, trial.ABORT] and r.turns > turns
@@ -600,7 +625,7 @@ def main():
     else:
         raise AssertionError("aborted lift incorrectly qualified the ground stage")
     assert not r.central.coil and (r.turns, r.grants, r.epoch) == before
-    failures()
+    failures(release=release)
 
 
 if __name__ == "__main__":

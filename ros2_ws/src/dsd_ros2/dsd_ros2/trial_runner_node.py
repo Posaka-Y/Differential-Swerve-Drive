@@ -25,6 +25,17 @@ class TrialRunner(Node):
         self.trial_config = self.declare_parameter("trial_config", "").value
         self.multi = self.declare_parameter("multi_preset", "").value
         self.require_peers = self.declare_parameter("require_peers", True).value
+        if self.multi and self.require_peers:
+            self.expected_tags = {0x23bc4eee: ("6c84ad27", "e081dc9c"), 0xe70bf3c6: ("c4144fb8", "e081dc9c")}
+            try:
+                from tools.firmware_v3.images import read_current_release_ids, read_image
+                c_id, d_id, o_id = read_current_release_ids()
+                self.expected_tags[read_image(c_id).tag] = (
+                    f"{read_image(d_id).tag:08x}",
+                    f"{read_image(o_id).tag:08x}",
+                )
+            except (OSError, ValueError, KeyError):
+                pass
         self.peers = self.ready_at = None
         self.pad_at = 0
         self.plan = MultiTrial(self.multi) if self.multi else load_scenario(self.trial_config)
@@ -92,9 +103,8 @@ class TrialRunner(Node):
                     peers = tuple(int(fields.get(n+"_boot", 0)) for n in names)
                     valid = int(fields.get("peer_mask",0)) == 15 and all(peers)
                     tags = tuple(fields.get(n+"_tag") for n in names)
-                    expected = {0x23bc4eee: "6c84ad27", 0xe70bf3c6: "c4144fb8"}
-                    drive = expected.get(int(fields.get("build_id",0)))
-                    valid = valid and bool(drive) and tags == (drive,drive,drive,"e081dc9c")
+                    pair = self.expected_tags.get(int(fields.get("build_id",0)))
+                    valid = valid and bool(pair) and tags == (pair[0], pair[0], pair[0], pair[1])
                     if self.peers is None and valid:
                         self.peers = peers
                     self.central_fault |= not valid or self.peers != peers

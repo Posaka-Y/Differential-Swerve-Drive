@@ -77,6 +77,11 @@ class TraceTests(unittest.TestCase):
         self.assertRaises(ValueError,cli.select_images,args,cat)
 
     def test_capture_options(self):
+        for version in ("--v3-20261221-r9", "--v3-20261221-r10"):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                ob_demo.main(["turn-lift", "--rotation-authorized", version, "--fullrate", "--start-windows"])
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            ob_demo.main(["turn-lift", "--rotation-authorized", "--v3-20261221-r9", "--fullrate"])
         args=["turn-lift","--rotation-authorized","--v3-20261221-r11"]
         with patch.object(ob_demo,"operate",return_value=0) as run:
             self.assertEqual(ob_demo.main(args+["--start-windows"]),0)

@@ -95,6 +95,19 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual(run.call_args.args[0], ["ros2", "pkg", "prefix", "rosbag2_storage_mcap"])
         self.assertNotIn("sil_bridge_cli", rows)
 
+    def test_bench(self):
+        with patch.object(pf, "port", return_value=("PASS", "")) as port, \
+                patch.object(pf, "dualsense", return_value=("PASS", "")) as pad, \
+                patch.object(pf.shutil, "which", return_value="ros2"), \
+                patch.object(pf, "command", return_value=("PASS", "")) as command, redirect_stdout(io.StringIO()):
+            self.assertEqual(pf.main(["--mode", "bench"]), 0)
+            port.assert_called_once_with("/dev/dsd-central")
+            pad.assert_called_once_with()
+            self.assertEqual([call.args[0][-1] for call in command.call_args_list],
+                             ["import dsd_msgs.msg", "import dsd_ros2.central_bridge_node", "import dsd_ros2.teleop_node"])
+            command.return_value = ("FAIL", "missing module")
+            self.assertEqual(pf.main(["--mode", "bench"]), 1)
+
     def test_central_only(self):
         with patch.object(pf, "port", return_value=("PASS", "")) as port, \
                 patch.object(pf, "dualsense") as pad, patch.object(pf.shutil, "which", return_value="ros2"), \

@@ -126,7 +126,7 @@ def analyze(folder):
         return False
     if decoder.drops or decoder.buf or alignment["errors"] or alignment["missing"]:
         return False
-    if capture and capture.get("central_tag")=="e70bf3c6" and (not status or alignment["tick_drops"]):
+    if capture and capture.get("central_tag") not in (None, "23bc4eee") and (not status or alignment["tick_drops"]):
         return False
     if status and (any(q[3] for q in status) or not alignment["commands"]):
         return False

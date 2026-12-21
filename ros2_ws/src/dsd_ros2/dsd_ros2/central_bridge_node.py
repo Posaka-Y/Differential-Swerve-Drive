@@ -28,6 +28,7 @@ from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
 
 from tools.constants.robot_constants import CONSTANTS_HASH, SAFETY_LIMITS
 from tools.dsd.telemetry import Telemetry
+from tools.firmware_v3.images import R10_TAG, fullrate_tags
 from tools.link import dsd_link as link
 
 from . import contract_msgs as cm
@@ -46,7 +47,7 @@ class CentralBridge(Node):
         self.seq = self.req = self.sample = self.epoch = self.boot = 0
         self.valid = False
         self.ob_mode = self.declare_parameter("ob_mode", "off").value
-        if self.ob_mode not in ("off", "inspect", "manual", "rotation"):
+        if self.ob_mode not in ("off", "inspect", "manual", "rotation", "clear_fault"):
             raise ValueError("invalid OB bridge mode")
         self.source = self.declare_parameter("control_source", "auto_exclusive").value
         if self.source not in (
@@ -158,6 +159,7 @@ class CentralBridge(Node):
         self.telemetry = Telemetry(transport)
         self.capture = None
         folder = self.declare_parameter("fullrate_dir", "").value
+        self.fullrate_tags = fullrate_tags() if folder or self.source == "probe" or self.use_cache else set()
         if folder and (transport != "serial" or self.ob_mode == "inspect"):
             raise ValueError("fullrate_dir requires a hardware recording session")
         self.stepped = self.declare_parameter("stepped", False).value
@@ -227,6 +229,11 @@ class CentralBridge(Node):
             link.TIME_SYNC,
         ):
             return
+        if self.ob_mode == "clear_fault":
+            if kind not in (link.HELLO, link.TIME_SYNC, link.MODE_REQ):
+                return
+            if kind == link.MODE_REQ and data[0] not in (link.STOP, link.CLEAR_FAULT):
+                return
         if self.ob_mode == "rotation" and kind not in (
             link.HELLO,
             link.TIME_SYNC,
@@ -557,7 +564,8 @@ class CentralBridge(Node):
                     # to radial-jig drives. Do not arm a probe on that geometry.
                     if (self.valid and self.telemetry.transport == "serial"
                             and (self.source == "probe" or self.use_cache)
-                            and self.build_id not in (0xd0a0e25a, 0x2fa8eca1, 0xa8d969d0, 0x9be140b9, 0xf0672d46, 0x23bc4eee, 0xe70bf3c6)):
+                            and self.build_id not in self.fullrate_tags
+                            and self.build_id not in (0xd0a0e25a, 0x2fa8eca1, 0xa8d969d0, 0x9be140b9, 0xf0672d46)):
                         self.valid = False
                         self.get_logger().error("Polarity requires the 10/2/6 radial Central build")
                     if self.valid and self.use_cache:
@@ -607,7 +615,7 @@ class CentralBridge(Node):
             if (capture and capture.binding is None and self.valid and not motor and state == 0
                     and (self.ob_mode == "off" or self.ob_ready)):
                 # One-shot reservation only. Never issue an ARM or repeat on reconnect.
-                if self.build_id not in (0x23bc4eee,0xe70bf3c6) or (capture.mode=="burst" and self.build_id!=0xe70bf3c6):
+                if self.build_id not in self.fullrate_tags or (capture.mode == "burst" and self.build_id == R10_TAG):
                     raise RuntimeError("full-rate capture requires compatible Central firmware")
                 capture.central_tag = f"{self.build_id:08x}"
                 capture.binding = (self.boot, self.epoch + 1)
