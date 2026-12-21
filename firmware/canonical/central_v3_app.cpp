@@ -72,6 +72,7 @@ void CentralApp::read_host(uint64_t us)
             session_input=false;
 #endif
             alignas(8) Hello h;
+            for (auto &n:nodes) n.feedback_pending=false;
             ++token;
             connected=p.read(h) && !h.role && h.constants_hash==DSD_ROBOT_CONSTANTS_HASH &&
                       core.bind_source(token,token);
@@ -140,6 +141,19 @@ void CentralApp::can3_rx(uint64_t us, uint16_t id, const void *data, uint8_t len
         n.current_ma[1]=command_ma(frame.cmd_m2_raw);
         n.current_at=us;
         n.current_seen=true;
+        // CURRENT has no boot/epoch or C620 freshness bits. Require a
+        // matching, recent STATE from this powered session. Never promote
+        // old feedback to a fresh sample just because DRIVE_STATE repeats.
+        const auto &s=n.state;
+        if (connected && op.motor_power_enable && n.expected_boot &&
+            s.node_boot==n.expected_boot && s.central_boot==boot && s.epoch==op.epoch &&
+            us-n.at<10000 && (s.flags&V2_MOTORS)==V2_MOTORS && (s.validity&30)==30 &&
+            frame.rotor1<8192 && frame.rotor2<8192 &&
+            (s.node_boot!=n.feedback.drive_boot || frame.time_us!=n.feedback.drive_us)) {
+            n.feedback={us,s.node_boot,frame.time_us,{frame.cmd_m1_raw,frame.cmd_m2_raw},
+                        {frame.act_m1_raw,frame.act_m2_raw},{frame.rotor1,frame.rotor2}};
+            n.feedback_pending=true;
+        }
         return;
     }
     if (id>V2_STATE && id<=V2_STATE+3 && len==sizeof(drive_v2_state_t)) {
@@ -549,7 +563,17 @@ const RtOutput &CentralApp::tick(uint64_t us)
     if (connected && !(ticks%4)) {
         alignas(8) DriveState d{};
         d.time_us=us;
+        alignas(8) MotorFeedback motors{};
+        motors.time_us=us;
+        bool have_feedback=false;
         for (int i=0;i<3;i++) {
+            auto &n=nodes[i];
+            if (n.feedback_pending && n.state.node_boot==n.feedback.drive_boot &&
+                us-n.feedback.received_us<30000) {
+                motors.units[i]=n.feedback;
+                have_feedback=true;
+            }
+            n.feedback_pending=false;
             d.steer_deg[i]=in.wheels[i].steer_unwrapped_deg;
             d.wheel_rpm[i]=in.wheels[i].wheel_rpm;
             d.state[i]=nodes[i].state.flags;
@@ -565,6 +589,7 @@ const RtOutput &CentralApp::tick(uint64_t us)
                     if (errors&(1u<<bit)) d.reason[i]=bit;
             }
         }
+        if (have_feedback) emit(MOTOR_FEEDBACK,++seq,motors);
         emit(DRIVE_STATE,++seq,d);
     }
     if (connected && !(ticks%20)) {

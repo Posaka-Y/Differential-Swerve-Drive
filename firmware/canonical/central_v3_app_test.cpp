@@ -19,6 +19,8 @@ uint64_t epoch;
 unsigned polarity_acks,power_reports;
 uint8_t reason;
 DriveState report{};
+MotorFeedback motor_report{};
+unsigned motor_reports;
 bool negative_wheel, overspeed;
 uint16_t last_flags;
 Frame rx{};
@@ -64,6 +66,9 @@ bool write_usb(const uint8_t *p, size_t n)
             assert(q.read(diag) && diag.time_us==now && std::isnan(diag.volts[1]));
             assert(diag.volts[0]==24 && diag.amps[0]==2);
             ++power_reports;
+        } else if (q.header.type==MOTOR_FEEDBACK) {
+            assert(q.read(motor_report));
+            ++motor_reports;
         } else if (q.header.type==DRIVE_STATE) {
             DriveState d{};
             assert(q.read(d));
@@ -287,6 +292,24 @@ int main()
     assert(led.bound && led.fresh && (led.flags&0x800) && !(led.flags&1));  // power off, no stop
     arm(1);
     step();
+    const auto count=motor_reports;
+    const auto at=now;
+    drive_v2_current_t frame{108,-109,-117,118,0,8191,0xfffffff0};
+    central.can3_rx(now,V2_CURRENT+3,&frame,sizeof frame);
+    for (int i=0;i<4;i++) step();
+    assert(motor_reports==count+1 && !motor_report.units[0].drive_boot && !motor_report.units[1].drive_boot);
+    const auto &v=motor_report.units[2];
+    assert(v.drive_boot==drives[2].session.node_boot && v.received_us==at && v.drive_us==frame.time_us);
+    assert(v.command[0]==108 && v.command[1]==-109 && v.feedback[0]==-117 && v.feedback[1]==118);
+    assert(!v.rotor[0] && v.rotor[1]==8191);
+    central.can3_rx(now,V2_CURRENT+3,&frame,sizeof frame);
+    central.can3_rx(now,V2_CURRENT+1,&frame,8);
+    for (int i=0;i<4;i++) step();
+    assert(motor_reports==count+1);
+    frame.time_us+=20000;
+    central.can3_rx(now,V2_CURRENT+3,&frame,sizeof frame);
+    for (int i=0;i<4;i++) step();
+    assert(motor_reports==count+2 && motor_report.units[2].drive_us==frame.time_us);
     assert(!(led.flags&0x800));  // coil on
     // Homed upper body reports READY at 50 mm. Upper mode needs R1 released, a zero drive
     // command and 100 ms of stillness; one host frame per 5 ms tick, so alternate input/goal.

@@ -7,6 +7,7 @@ from statistics import median
 DEV_HOST = int.from_bytes(b"DEV1", "little")
 POLARITY_SET, POLARITY_ACK = 0x16, 0x8D
 ODOM_RECOVERY = 0x8C
+MOTOR_FEEDBACK = 0x8E
 
 HELLO, TIME_SYNC = 1, 2
 MODE_REQ, TELEOP_INPUT, TRAJECTORY_CHUNK, UPPER_GOAL, LED_THEME = range(16, 21)
@@ -26,7 +27,8 @@ CONNECTED, R1, L1, OPTIONS, CIRCLE, NEUTRAL = 1, 2, 4, 8, 16, 32
 HEADER = Struct("<BBHHH")
 SYNC_REQ, SYNC_RESP = Struct("<Q"), Struct("<QQQ")
 CHUNK, SEGMENT = Struct("<IQQB"), Struct("<I11f")
-LAYOUT = {POLARITY_SET: Struct("<QQQB"), POLARITY_ACK: Struct("<QQQB"),
+LAYOUT = {MOTOR_FEEDBACK: Struct("<Q" + "QQI4h2H"*3),
+          POLARITY_SET: Struct("<QQQB"), POLARITY_ACK: Struct("<QQQB"),
           ODOM_RECOVERY: Struct("<QI"), HELLO: Struct("<BIIQQ"), MODE_REQ: Struct("<BI"),
           TELEOP_INPUT: Struct("<IHH3f"), UPPER_GOAL: Struct("<3fBB"),
           STATE_FAST: Struct("<Q6f3BHI"), DRIVE_STATE: Struct("<Q6f6h13B"),

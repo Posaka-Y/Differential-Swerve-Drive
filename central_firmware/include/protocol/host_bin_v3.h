@@ -12,7 +12,7 @@ enum Type : uint8_t {
     STATE_FAST = 0x80, DRIVE_STATE, IMU_ODOM_RAW, UPPER_STATE, POWER_DIAG, LED_DIAG,
     PEER_DIAG = 0x86, ODOM_FAULT = 0x87, ODOM_LINK_DIAG = 0x88,
     ROTATION_STATUS = 0x89, DRIVE_LINK_DIAG = 0x8a, ODOM_TX_FAULT = 0x8b,
-    ODOM_RECOVERY = 0x8c, POLARITY_ACK = 0x8d, CAN_MAINT_RX = 0x90
+    ODOM_RECOVERY = 0x8c, POLARITY_ACK = 0x8d, MOTOR_FEEDBACK = 0x8e, CAN_MAINT_RX = 0x90
 };
 enum Action : uint8_t { ARM = 1, RUN_TELEOP, RUN_TRAJ, STOP, CLEAR_FAULT };
 enum Button { Connected = 1, R1 = 2, L1 = 4, Options = 8, Circle = 16, Neutral = 32 };
@@ -122,6 +122,16 @@ struct DriveState {
     int16_t currents[6];
     uint8_t state[3], reason[3], tec[3], rec[3], bus_off_mask;
 };
+// One entry per CAN ID. A zero boot marks an absent sample. The two
+// timestamps are in different clock domains. No C620 per-motor age on V2.
+struct MotorSample {
+    uint64_t received_us, drive_boot;
+    uint32_t drive_us;
+    int16_t command[2], feedback[2];
+    uint16_t rotor[2];
+};
+struct MotorFeedback { uint64_t time_us; MotorSample units[3]; };
+static_assert(sizeof(MotorFeedback)==104, "motor telemetry layout");
 struct ImuOdomRaw {
     uint64_t time_us;
     float wheel_mps[3], accel[3], gyro[3], residual[3];
