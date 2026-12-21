@@ -13,7 +13,21 @@ SECOND = 1_000_000_000
 
 
 def reads(path):
-    from mcap.reader import make_reader
+    try:
+        from mcap.reader import make_reader
+    except ImportError:
+        import rosbag2_py as rb
+        from rclpy.serialization import deserialize_message
+        from std_msgs.msg import String
+        reader = rb.SequentialReader()
+        reader.open(rb.StorageOptions(uri=str(path), storage_id="mcap"), rb.ConverterOptions("", ""))
+        reader.set_filter(rb.StorageFilter(topics=["/trial/usb"]))
+        while reader.has_next():
+            _, data, _ = reader.read_next()
+            for direction, ns, raw in json.loads(deserialize_message(data, String).data):
+                if direction == "rx":
+                    yield ns, bytes.fromhex(raw)
+        return
 
     with path.open("rb") as stream:
         for _, _, msg in make_reader(stream).iter_messages(topics=["/trial/usb"]):

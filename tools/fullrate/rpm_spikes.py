@@ -2,6 +2,7 @@
 
 import json
 import struct
+from tools.fullrate.decode import batches
 import sys
 from collections import Counter
 from pathlib import Path
@@ -28,7 +29,7 @@ def frames(folder):
     streams = [Stream() for _ in range(3)]
     diag = [{} for _ in streams]
     center = [{} for _ in streams]
-    for _, raw in reads(next((folder / "bag").glob("*.mcap"))):
+    for _, raw in batches(folder):
         for packet in decoder.feed(raw):
             for kind, d in records(packet):
                 if kind in (0x91, 0x95):

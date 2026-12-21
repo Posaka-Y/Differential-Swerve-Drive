@@ -55,7 +55,9 @@ The default `sil_bridge_cli` uses the canonical V3 drive library for all three w
 
 ## Motor recording
 
-See [canonical 1 kHz recording](../docs/testing/V3_FULLRATE_CANONICAL.md) for the R10/R4 raw USB sidecar and the unchanged 50 Hz diagnostics.
+See [canonical 1 kHz recording](../docs/testing/V3_FULLRATE_CANONICAL.md) for the R10/R4 raw USB sidecar, 50 Hz diagnostics, and R11/R5 command alignment and MCAP export.
+
+For the dedicated supervised multi-condition trial, use `mode:=trial` with `multi_preset:=hold|repeat30|speeds|all` (select one, omit trial_config). One fresh neutral Options starts the entire series. No physical R1 is required for this explicit profile. The robot resumes after each measured dwell. Circle, extra input or loss of the pad stops it. The existing manual and lifted-trial deadman controls are unchanged.
 
 ## V3 wheel polarity
 

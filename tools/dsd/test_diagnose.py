@@ -282,8 +282,8 @@ class Diagnosis(unittest.TestCase):
         self.assertIn("SteerError", r["causes"])
 
     def test_monitor_cli(self):
-        with patch("tools.dsd.watch.acquire", return_value=("monitor", sample())), \
-                patch("tools.dsd.__main__.acquire", return_value=("monitor", sample())), \
+        with patch(f"{__package__}.watch.acquire", return_value=("monitor", sample())), \
+                patch(f"{__package__}.__main__.acquire", return_value=("monitor", sample())), \
                 patch("time.sleep"):
             text = self.run_cli("watch", "--count", "2", "--no-clear")
             self.assertEqual(text.count("J511"), 2)

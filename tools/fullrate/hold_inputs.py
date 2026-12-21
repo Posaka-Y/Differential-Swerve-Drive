@@ -2,6 +2,7 @@
 
 import json
 import struct
+from tools.fullrate.decode import batches
 import sys
 from bisect import bisect_right
 from pathlib import Path
@@ -19,7 +20,7 @@ def _traces(folder, starts):
     decoder = Decoder()
     state = [[] for _ in starts]
     diag = [[] for _ in starts]
-    for _, packet in reads(next((folder / "bag").glob("*.mcap"))):
+    for _, packet in batches(folder):
         for outer in decoder.feed(packet):
             for kind, d in records(outer):
                 if kind == 0x91 and d[54]:

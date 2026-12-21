@@ -123,7 +123,11 @@ typedef struct __attribute__((packed)) {
 | `0x14 LED_THEME` | Host → Central | 有効時5 Hz、変更時 | 独立したseq u32とtheme u8（0 通常、1 クリスマス）。HELLO成立後、連番は1始まりで単調増加。重複・不正値・予約フラグを拒否。更新から600 msまたは再結合で解除。走行、上半身、入力期限に影響しない |
 | `0x80 STATE_FAST` | Central → Host | 100 Hz | `central_time_us`、融合pose/twist（odom基準）、状態機械、`motor_en`、異常/縮退フラグ、適用中チャンクseq |
 | `0x81 DRIVE_STATE` | Central → Host | 50 Hz | 駆動3輪の舵角・輪速・指令電流（符号付きmA）・状態・異常理由・CANエラー統計（TEC/REC/Bus-Off） |
+| `0x17 TRACE_ENABLE` / `0x18 TRACE_STARTS` | Host → Central | 1回 | R11。中央bootのみで詳細記録、boot・次epochで発進窓予約。給電しない。 |
 | `0x19 TRACE_FULL` | Host → Central | 1回 | OFFで中央boot・次epoch各LE u64を指定。運転開始なし。 |
+| `0x91 TRACE_TICK` / `0x95 TRACE_SHORT` | Central → Host | 計200 Hz | R11。詳細200 B、短縮128 B。制御出力・適用番号と実測を記録。 |
+| `0x93 TRACE_POWER` / `0x96 TRACE_STATUS` | Central → Host | 10 Hz | R11。INA状態と低優先USB FIFO統計。 |
+| `0x94 TRACE_GROUP` | Central → Host | 可変 | R11。最大240 B、種別・長さ・データの繰り返し。 |
 | `0x92 TRACE_CAN` | Central → Host | 可変 | R10。中央受信µs u64、標準CAN ID u16、長さu8、FR01データ。詳細は[正本収録](../testing/V3_FULLRATE_CANONICAL.md)。 |
 | `0x8E MOTOR_FEEDBACK` | Central → Host | 最大50 Hz | R9で追加。新規CAN標本のある周期のみ。対応する0x81と中央時刻が同一。 |
 | `0x82 IMU_ODOM_RAW` | Central → Host | 50〜100 Hz | ODOM 3輪速度・IMU生加速度/角速度・品質フラグ・3者整合残差（影モード検証＆rosbag解析用） |

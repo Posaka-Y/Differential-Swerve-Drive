@@ -2,6 +2,8 @@
 
 **試験・判定変更前に必読**　[試験を進めるための判断方針](../docs/testing/TEST_POLICY.md)。
 
+12/21 **中央R11・駆動R5は未配備候補**。[収録と複数条件試験の正本統合](../docs/testing/V3_FULLRATE_CANONICAL.md)・[模擬結果](../output/sim-review/r11-integration-20261221/README.md)。実機は以下のR10/R4。
+
 12/21 **中央R10 `23bc4eee`、駆動R4 `6c84ad27` を無励磁配備**。[1 kHz収録](../docs/testing/V3_FULLRATE_CANONICAL.md)は仮想5枚で連続復号。初回点検で監視失効、別ドメイン20秒で合格。再給電なし。ID3始動と実機収録は未確認。以下は過去記録。
 
 12/21 **中央R9 `f0672d46` のみ更新**。C620電流返信とローター角の記録を追加。boot 135、出力OFF、24 V遮断のまま無励磁点検合格。実機の信号収録は未実施。ID3の低速始動は未解決。[記録](PROGRESS.md)。以下は過去の記録。

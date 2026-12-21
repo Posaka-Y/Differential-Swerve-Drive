@@ -15,6 +15,7 @@ from tools.link import dsd_link as link
 from . import contract_msgs as cm
 from . import octets, qos, run
 from .planner_node import chunk
+from .multi_trial import MultiTrial
 from .trial_scenarios import load_scenario
 
 
@@ -22,7 +23,13 @@ class TrialRunner(Node):
     def __init__(self, **kwargs):
         super().__init__("dsd_trial", **kwargs)
         self.trial_config = self.declare_parameter("trial_config", "").value
-        self.plan = load_scenario(self.trial_config)
+        self.multi = self.declare_parameter("multi_preset", "").value
+        self.require_peers = self.declare_parameter("require_peers", True).value
+        self.peers = self.ready_at = None
+        self.pad_at = 0
+        self.plan = MultiTrial(self.multi) if self.multi else load_scenario(self.trial_config)
+        if self.multi:
+            self.create_subscription(ByteMultiArray, "/cmd/teleop_input", self.pad, qos.QOS_CMD_STREAM)
         self.mode = self.create_publisher(UInt8MultiArray, "/cmd/mode_req", qos.QOS_EVENT)
         self.chunks = self.create_publisher(ByteMultiArray, "/cmd/trajectory_chunk", qos.QOS_CMD_STREAM)
         self.status = self.create_publisher(String, "/trial/status", qos.QOS_EVENT)
@@ -39,12 +46,21 @@ class TrialRunner(Node):
         self.create_subscription(UInt8MultiArray, "/cmd/mode_req", self.on_mode, qos.QOS_EVENT)
         self.create_timer(0.025, self.watchdog)
 
+    def pad(self, msg, info):
+        if len(msg.data) != link.LAYOUT[link.TELEOP_INPUT].size:
+            return self.finish("invalid pad")
+        _, age, flags, *axes = link.LAYOUT[link.TELEOP_INPUT].unpack(b"".join(msg.data))
+        held = flags == (link.CONNECTED | link.NEUTRAL | link.R1) and not any(axes)
+        self.pad_at = info["source_timestamp"] - age*1000000 if held else 0
+        if self.start is not None and not held:
+            self.finish("operator stop")
+
     def on_mode(self, msg):
-        if list(msg.data) == [link.STOP] and self.start is not None:
+        if list(msg.data) == [link.STOP] and (self.start is not None or self.ready_at is not None):
             self.finish("operator stop")
 
     def watchdog(self):
-        if self.start is not None and not self.done and time.monotonic() - self.last > 0.15:
+        if (self.start is not None or self.ready_at is not None) and not self.done and time.monotonic() - self.last > 0.15:
             self.finish("central timeout")
 
     def odom(self, msg):
@@ -52,10 +68,13 @@ class TrialRunner(Node):
         if msg.header.frame_id == "odom" and all(map(math.isfinite, (p.x, p.y, q.z, q.w))):
             self.pose_ns = Time.from_msg(msg.header.stamp).nanoseconds
             self.pose = complex(p.x, p.y), 2 * math.atan2(q.z, q.w)
+            v = msg.twist.twist
+            self.twist = (v.linear.x, v.linear.y, v.angular.z)
 
     def drive(self, msg):
         data = msg if cm.HAS_DSD_MSGS else cm.DriveStateData(**json.loads(msg.data))
         self.drive_us = data.central_time_us
+        self.wheels = tuple(x*60/math.tau for x in data.wheel_rad_s)
         self.drive_fault = any(data.fault_code) or any(s & 128 for s in data.unit_state)
         if self.drive_fault and self.start is not None:
             self.finish("drive fault")
@@ -68,6 +87,17 @@ class TrialRunner(Node):
                 self.central_fault = (int.from_bytes(status.level, "little") >= 2
                                       or int(fields.get("degraded_flags", 0)) != 0
                                       or int(fields.get("bus_off", 0)) != 0)
+                if self.multi and self.require_peers:
+                    names = ("drive1","drive2","drive3","odom")
+                    peers = tuple(int(fields.get(n+"_boot", 0)) for n in names)
+                    valid = int(fields.get("peer_mask",0)) == 15 and all(peers)
+                    tags = tuple(fields.get(n+"_tag") for n in names)
+                    expected = {0x23bc4eee: "6c84ad27", 0xe70bf3c6: "c4144fb8"}
+                    drive = expected.get(int(fields.get("build_id",0)))
+                    valid = valid and bool(drive) and tags == (drive,drive,drive,"e081dc9c")
+                    if self.peers is None and valid:
+                        self.peers = peers
+                    self.central_fault |= not valid or self.peers != peers
                 if self.central_fault and self.start is not None:
                     self.finish("central fault")
 
@@ -79,6 +109,10 @@ class TrialRunner(Node):
                       deviations=self.deviations, seq=self.seq, **self.metrics)
         result["safety_fault"] = reason is not None and reason != "operator stop"
         result["quality_pass"] = self.deviations == 0
+        if self.multi and self.done:
+            result.update(windows=self.plan.windows, events=self.plan.events)
+            if not self.plan.done and self.plan.hold:
+                result["events"] = self.plan.events + self.plan.hold.events
         self.status.publish(String(data=json.dumps(result, allow_nan=False)))
 
     def finish(self, reason=None):
@@ -90,15 +124,17 @@ class TrialRunner(Node):
     def update(self, msg):
         if self.done:
             return
-        if self.start is not None and time.monotonic() - self.last > 0.15:
+        if (self.start is not None or self.ready_at is not None) and time.monotonic() - self.last > 0.15:
             return self.finish("central timeout")
         now, epoch, state, _, ns, boot = msg.data
         session = boot, epoch
         previous, self.previous = self.previous, state
+        if self.multi and self.start is None and self.ready_at is not None and state!=2:
+            return self.finish("session or state changed")
         if self.start is None and state in (0, 1):
             self.session = session
             return
-        if self.start is None and (previous not in (0, 1) or state != 2):
+        if self.start is None and self.ready_at is None and (previous not in (0, 1) or state != 2):
             return
         if session != self.session or not boot or state not in (2, 3) or previous == 3 and state != 3:
             return self.finish("session or state changed")
@@ -107,23 +143,41 @@ class TrialRunner(Node):
                 or abs(now-self.drive_us) > 100_000 or abs(ns-self.diag_ns) > 250_000_000
                 or abs(self.get_clock().now().nanoseconds-ns) >= 150_000_000):
             return self.finish("fault or stale feedback")
+        if self.multi:
+            self.last = time.monotonic()
+            if self.ready_at is None:
+                self.ready_at = now
+            if not 0 <= time.time_ns()-self.pad_at < 150_000_000:
+                if self.start is not None or now-self.ready_at >= 8_000_000:
+                    return self.finish("operator timeout")
+                return
         if self.start is None:
             self.origin, self.heading = self.pose
             self.start, self.next = now + 60_000, now
         self.last = time.monotonic()
         if now < self.next:
             return
+        if self.multi and now-self.next >= 80_000:
+            return self.finish("multi-trial update gap")
         self.next = now + 20_000
         if state == 2 and now > self.start + 50_000:
             return self.finish("RUN timeout")
         t = (now-self.start)*1e-6
         p, yaw = self.pose
-        self.metrics = self.plan.evaluate(t, (p-self.origin)*cmath.exp(-1j*self.heading), yaw-self.heading)
+        local = (p-self.origin)*cmath.exp(-1j*self.heading)
+        try:
+            if self.multi:
+                self.metrics = self.plan.observe(t, local, yaw-self.heading, self.twist, self.wheels)
+            else:
+                self.metrics = self.plan.evaluate(t, local, yaw-self.heading)
+        except (ValueError, RuntimeError) as error:
+            return self.finish(str(error))
         self.metrics["elapsed_s"] = t
         self.deviations += int(not self.metrics["quality_ok"])
         if self.metrics["safety_fault"]:
             return self.finish("tracking safety limit")
-        if t >= self.plan.duration:
+        complete = self.plan.done if self.multi else t >= self.plan.duration
+        if complete:
             return self.finish()
         self.seq += 1
         data = chunk(self.plan, self.seq, epoch, now+40_000, self.start, self.origin, self.heading)

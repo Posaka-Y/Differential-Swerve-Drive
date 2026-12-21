@@ -261,13 +261,15 @@ class Sensor(Sender):
 
 class Rig:
     """Synchronous virtual time. Only the local operator and sensors are synthetic."""
-    def __init__(self, build=BUILD, release=images.CENTRAL_20261221_R10, sensor_delay_ms=0):
+    def __init__(self, build=BUILD, release=images.CENTRAL_20261221_R11, sensor_delay_ms=0):
         self.central = Central(build)
         self.sensor = Sensor()
         assert 0 <= sensor_delay_ms < 5
         self.origin = self.sensor.ticks // 48 - 1000 * sensor_delay_ms
         archived = None
-        if release != images.CENTRAL_20261221_R10:
+        if release == images.CENTRAL_20261221_R10:
+            archived = images.read_image(images.DRIVE_20261221_R4)
+        elif release != images.CENTRAL_20261221_R11:
             archived = images.read_image(images.DRIVE_20261221_R3 if release in (
                 images.CENTRAL_20261221_R8, images.CENTRAL_20261221_R9) else images.DRIVE_20261221_R2)
         self.drives = [Drive(i + 1, a, archived) for i, a in enumerate((-17.2, -179.9, 165.4))]
@@ -276,7 +278,7 @@ class Rig:
         assert bytes(self.central.u.mem_read(FLASH, len(central.data))) == central.data
         for board in [self.sensor, *self.drives]:
             image = (images.read_image(images.ODOM_20261221) if board.odom
-                     else archived or images.read_image(images.DRIVE_20261221_R4))
+                     else archived or images.read_image(images.DRIVE_20261221_R5))
             assert bytes(board.u.mem_read(board.base, len(image.data))) == image.data
         self.telemetry = Telemetry("serial")
         self.ms = self.seq = self.req = self.sample = 0

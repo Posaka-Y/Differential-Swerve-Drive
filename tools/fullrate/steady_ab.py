@@ -2,6 +2,7 @@
 
 import json
 import struct
+from tools.fullrate.decode import batches
 import sys
 from pathlib import Path
 
@@ -16,7 +17,7 @@ HORIZONS = (1, 5, 20, 100)
 def commands(folder, expected_count=7060, *, wide=False):
     decoder = Decoder()
     refs = {}
-    for _, data in reads(next((folder / "bag").glob("*.mcap"))):
+    for _, data in batches(folder):
         for packet in decoder.feed(data):
             for kind, d in records(packet):
                 if kind not in (0x91, 0x95):

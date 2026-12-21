@@ -274,3 +274,5 @@ config4 ODOM_QUALITY bit4は輪に基づく静止成立（gyro yaw ZARUと連続
 ## 駆動R4の1 kHz収録（2026-12-21）
 
 CAN3 FD+BRSの0x5C0は中央boot・epoch各LE u64とASCII FR01の20 B。0x5E0＋IDは32/48/64 Bのブロックまたは24 Bの終端。0x5F0＋IDは32 Bの続き。[形式と条件](../testing/V3_FULLRATE_CANONICAL.md)。50 HzのV2_CURRENTと併用する。
+
+R11/R5の0x5C0はFR01のほか、発進窓用に同じboot・epochのみの16 Bも受理。0x5B0＋局IDは48 Bの5点発進窓、0x5A0＋局IDは64 Bの診断でbus bit7がRPM保留。詳細は[収録仕様](../testing/V3_FULLRATE_CANONICAL.md)。

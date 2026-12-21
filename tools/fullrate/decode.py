@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from tools.current_size import records
+from tools.fullrate.trace import Trace
 from tools.usb_margin import Decoder, reads
 from tools.log_competition.drive.board.check import inverse
 
@@ -80,7 +81,15 @@ def raw_batches(path):
             yield None, chunk
 
 
+def batches(folder):
+    raw = folder/"fullrate.usb"
+    if raw.exists():
+        return raw_batches(raw)
+    return reads(next((folder/"bag").glob("*.mcap")))
+
+
 def analyze(folder):
+    trace=Trace()
     streams=[Stream() for _ in range(3)]
     decoder=Decoder()
     status=[]
@@ -88,12 +97,10 @@ def analyze(folder):
     capture = None
     if (folder/"fullrate.usb").exists():
         capture = json.loads((folder/"fullrate_capture.json").read_text())
-        batches = raw_batches(folder/"fullrate.usb")
-    else:
-        batches = reads(next((folder/"bag").glob("*.mcap")))
-    for _,raw in batches:
+    for _,raw in batches(folder):
         for p in decoder.feed(raw):
             for kind,d in records(p):
+                trace.accept(kind,d)
                 if kind==0x96:status.append(struct.unpack('<Q6I',d))
                 if kind==0x8a:links.append(struct.unpack_from('<4I',d,8))
                 if kind!=0x92:continue
@@ -101,7 +108,12 @@ def analyze(folder):
                 if ident>>4 in (0x5e,0x5f) and 1<=ident%16<=3:
                     if n!=len(d)-11:raise ValueError('CAN length')
                     streams[ident%16-1].accept(ident>=0x5f0,d[11:],rx)
-    info=dict(capture=capture,decoder_errors=decoder.drops,first_status=status[:1],last_status=status[-1:],
+    alignment=trace.export(folder, streams, capture and capture["binding"])
+    with (folder/"usb_fifo.csv").open("w",newline="") as f:
+        w=csv.writer(f)
+        w.writerow("central_us queued_bytes peak_bytes dropped retries usb_failures reserved".split())
+        w.writerows(status)
+    info=dict(alignment=alignment,capture=capture,decoder_errors=decoder.drops,first_status=status[:1],last_status=status[-1:],
               links=links[:1]+links[-1:],units=[s.result() for s in streams])
     for unit,s in enumerate(streams,1):
         with (folder/f'motor_{unit}.csv').open('w',newline='') as f:
@@ -112,7 +124,15 @@ def analyze(folder):
     print(json.dumps(info,indent=2))
     if capture is not None and (capture["error"] or capture["dropped_batches"] or not capture["binding"]):
         return False
-    return not decoder.drops and all(s.result()['continuous'] for s in streams)
+    if decoder.drops or decoder.buf or alignment["errors"] or alignment["missing"]:
+        return False
+    if capture and capture.get("central_tag")=="e70bf3c6" and (not status or alignment["tick_drops"]):
+        return False
+    if status and (any(q[3] for q in status) or not alignment["commands"]):
+        return False
+    if (capture and capture.get("mode")=="burst") or (not capture and trace.bursts):
+        return all(any(r[0]==i and r[4] for r in trace.bursts) for i in range(1,4))
+    return all(s.result()['continuous'] for s in streams)
 
 
 if __name__=='__main__':

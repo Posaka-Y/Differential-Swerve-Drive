@@ -18,6 +18,7 @@ class Telemetry:
         self.first_tx_fault = None
         self.odom_link = None
         self.drive_link = None
+        self.trace_status = None
         self.residual = None
 
     def synchronize(self, sync, tx, central_rx, central_tx, rx):
@@ -49,11 +50,16 @@ class Telemetry:
         elif kind == link.ODOM_TX_FAULT and v[0]:
             if not self.first_tx_fault or self.first_tx_fault[1] != v[0]:
                 self.first_tx_fault = (us, *v)
+        elif kind == link.TRACE_STATUS:
+            self.trace_status = (us, *v)
         elif kind == link.DRIVE_LINK_DIAG:
             self.drive_link = (us, *v)
 
     def fields(self, us, sync):
         fields = dict(transport=self.transport)
+        if self.trace_status and 0 <= us-self.trace_status[0] < 250_000:
+            fields.update(zip(("trace_queue_bytes", "trace_peak_bytes", "trace_drops",
+                               "trace_retries", "trace_usb_failures"), self.trace_status[1:6]))
         if self.drive_link and 0 <= us - self.drive_link[0] < 250_000:
             at, losses, *items = self.drive_link
             fields.update(drive_link_age_ms=(us-at)//1000, can3_rx_loss_events=losses)

@@ -199,7 +199,7 @@ class CentralBridge(Node):
             raise ValueError("expected pipe or non-stepped serial")
         if folder:
             from tools.fullrate.capture import Capture
-            self.capture = Capture(folder)
+            self.capture = Capture(folder, self.declare_parameter("capture_mode", "full").value)
         self.send(link.HELLO, link.LAYOUT[link.HELLO].pack(0, 0, CONSTANTS_HASH, 0, 0))
         self.synchronize()
         if not self.stepped:
@@ -232,6 +232,7 @@ class CentralBridge(Node):
             link.TIME_SYNC,
             link.ROTATION_SETUP,
             link.TRACE_FULL,
+            link.TRACE_STARTS,
             link.TELEOP_INPUT,
             link.MODE_REQ,
         ):
@@ -513,7 +514,7 @@ class CentralBridge(Node):
         data = os.read(self.reader.fileno(), 4096)
         rx_ns = time.monotonic_ns()
         if getattr(self, "capture", None):
-            self.capture.feed(data)
+            self.capture.feed(data, rx_ns)
         if not data:
             raise EOFError("Central disconnected")
         return rx_ns, self.decoder.feed(data)
@@ -556,7 +557,7 @@ class CentralBridge(Node):
                     # to radial-jig drives. Do not arm a probe on that geometry.
                     if (self.valid and self.telemetry.transport == "serial"
                             and (self.source == "probe" or self.use_cache)
-                            and self.build_id not in (0xd0a0e25a, 0x2fa8eca1, 0xa8d969d0, 0x9be140b9, 0xf0672d46, 0x23bc4eee)):
+                            and self.build_id not in (0xd0a0e25a, 0x2fa8eca1, 0xa8d969d0, 0x9be140b9, 0xf0672d46, 0x23bc4eee, 0xe70bf3c6)):
                         self.valid = False
                         self.get_logger().error("Polarity requires the 10/2/6 radial Central build")
                     if self.valid and self.use_cache:
@@ -606,10 +607,12 @@ class CentralBridge(Node):
             if (capture and capture.binding is None and self.valid and not motor and state == 0
                     and (self.ob_mode == "off" or self.ob_ready)):
                 # One-shot reservation only. Never issue an ARM or repeat on reconnect.
-                if self.build_id != 0x23bc4eee:
+                if self.build_id not in (0x23bc4eee,0xe70bf3c6) or (capture.mode=="burst" and self.build_id!=0xe70bf3c6):
                     raise RuntimeError("full-rate capture requires compatible Central firmware")
+                capture.central_tag = f"{self.build_id:08x}"
                 capture.binding = (self.boot, self.epoch + 1)
-                self.send(link.TRACE_FULL, link.FULL_REQUEST.pack(*capture.binding))
+                self.send(link.TRACE_STARTS if capture.mode=="burst" else link.TRACE_FULL,
+                          link.FULL_REQUEST.pack(*capture.binding))
             if not motor:
                 self.polarity_mask = self.polarity_epoch = 0
                 self.pending_polarity = None

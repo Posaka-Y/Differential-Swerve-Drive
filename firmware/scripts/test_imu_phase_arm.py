@@ -58,7 +58,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     old = args.r6_build
     build = old or BUILD
-    release = images.CENTRAL_20261221_R6 if old else images.CENTRAL_20261221_R10
+    release = images.CENTRAL_20261221_R6 if old else images.CENTRAL_20261221_R11
     for duration in (8, 12, 16):
         measure(0, build, release, transient=duration)
     print("sensor_delay_ms,phase_ms,first_invalid_us,coil_off_ms,first_cause")

@@ -226,13 +226,16 @@ def run(unit, relay_id=images.CENTRAL_R8):
     if relay_id == images.CENTRAL_20261221_R10:
         previous = images.read_image(images.DRIVE_20261221_R3)
         candidate = images.read_image(images.DRIVE_20261221_R4)
+    if relay_id == images.CENTRAL_20261221_R11:
+        previous = images.read_image(images.DRIVE_20261221_R4)
+        candidate = images.read_image(images.DRIVE_20261221_R5)
     if relay_id != images.CENTRAL_DEV9:
         assert struct.pack("<I", candidate.tag) in central.data
     print(f"relay {central.tag:08x}, ID {unit}")
     port = SimPort(unit, central.tag, previous if dated else None)
     try:
         if dated:
-            if unit == 4 or relay_id == images.CENTRAL_20261221_R10:
+            if unit == 4 or relay_id == images.CENTRAL_20261221_R11:
                 assert candidate.data == port.chip.app, "build differs from packaged candidate"
             steps = ((previous, candidate), (candidate, previous), (previous, candidate))
         elif unit == 4:
@@ -295,5 +298,6 @@ if __name__ == "__main__":
             run(node, images.CENTRAL_20261221_R3)
             run(node, images.CENTRAL_20261221_R8)
             run(node, images.CENTRAL_20261221_R10)
+            run(node, images.CENTRAL_20261221_R11)
     imu_recovery(images.ODOM_100HZ_R4, images.CENTRAL_R8)
     imu_recovery(images.ODOM_20261221, images.CENTRAL_20261221)

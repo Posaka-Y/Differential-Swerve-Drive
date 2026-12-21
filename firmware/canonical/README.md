@@ -9,7 +9,7 @@
 | `odom_v3_f405` | STM32F405RG | 1 kHz 測定輪＋ジャイロ積分・静止バイアス学習 | CAN1 (`Compact v2b`, 占有率 5.85%) |
 | `upper_v3_f405` | STM32F405RG | `upper_canonical_core`（安全順ホーミング・Z-R干渉ガード・J601 500/1600 µs）＋`axis_servo` | CAN1 (`Compact v2b`) |
 
-[R10/R4の1 kHz記録](../../docs/testing/V3_FULLRATE_CANONICAL.md)は標準のCAN中継ビルドに含む。
+[R10/R4の1 kHz記録とR11/R5候補の追加記録](../../docs/testing/V3_FULLRATE_CANONICAL.md)は標準のCAN中継ビルドに含む。
 
 ## 導入済みCANローダー用（2026-12-19）
 

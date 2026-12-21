@@ -107,6 +107,14 @@ class Teleop(Node):
         self.allow_wait = self.declare_parameter("allow_wait_for_device", True).value
         self.mapper = TeleopMapper(require_arm=True)
         self.manual = self.declare_parameter("manual", True).value
+        self.multi = self.declare_parameter("multi_trial", False).value
+        self.multi_started = self.multi_stopped = self.multi_released = False
+        self.multi_session = None
+        self.multi_state = None
+        self.multi_seen_at = 0
+        self.multi_pressed_at = 0
+        if self.multi and self.manual:
+            raise ValueError("multi trial excludes manual operation")
         # With the upper_dm node, R1 passes only while /upper/drive_ok is fresh and true.
         self.require_upper = self.declare_parameter("require_upper_drive_ok", False).value
         self.upper_ok_at = 0
@@ -132,6 +140,9 @@ class Teleop(Node):
         self.next_probe = monotonic() + 1.0
         try:
             self.device = find_dualsense()
+            if self.multi and self.device is not None:
+                from tools.fullrate.multi_plan import Pad
+                self.device = Pad(self.device)
         except (OSError, ImportError) as exc:
             self.get_logger().warning(f"DualSense unavailable: {exc}", throttle_duration_sec=10.0)
 
@@ -146,6 +157,17 @@ class Teleop(Node):
         return super().destroy_node()
 
     def state(self, msg):
+        if self.multi:
+            _, epoch, state, _, ns, boot = msg.data
+            self.multi_seen_at = ns
+            self.multi_state = state
+            if not self.multi_started:
+                self.multi_session = (boot, epoch+1) if state == 0 and boot else None
+            elif (state in (4,5) or (state==0 and self.multi_released)
+                  or (state!=0 and (boot,epoch)!=self.multi_session)):
+                self.multi_stopped = True
+                self.publish_sample(self.mapper.update(connected=False))
+            return
         if self.requested and msg.data[2] == 2:
             self.mode.publish(UInt8MultiArray(data=[link.RUN_TELEOP]))
             self.requested = False
@@ -172,6 +194,8 @@ class Teleop(Node):
             self.upper_at = Time.from_msg(msg.header.stamp).nanoseconds
 
     def poll(self):
+        if self.multi_stopped:
+            return
         if self.device is None:
             if monotonic() < self.next_probe:
                 return
@@ -181,15 +205,48 @@ class Teleop(Node):
                 return
         try:
             result = self.read_sample()
-        except OSError:
+            if self.multi:
+                result = self.multi_sample(result)
+        except (OSError, RuntimeError):
+            if self.multi_started:
+                self.multi_stopped = True
             self.publish_sample(self.mapper.update(connected=False))
             self.close_device()
             self.next_probe = monotonic() + 1.0
             self.feedback = None
             self.still_at = self.upper_at = 0
-            self.get_logger().warning("DualSense disconnected, waiting for neutral and a new Options press")
+            self.get_logger().warning("Multi trial stopped; no automatic restart" if self.multi_stopped
+                                      else "DualSense disconnected, waiting for neutral and a new Options press")
             return
         self.publish_sample(result)
+
+    def multi_sample(self, result):
+        # Only this explicitly selected autonomous profile uses the V3
+        # trajectory-enable bit from a live neutral heartbeat (legacy multi).
+        payload, action, _ = result
+        fmt = link.LAYOUT[link.TELEOP_INPUT]
+        seq, age, flags, *axes = fmt.unpack(payload)
+        now = self.get_clock().now().nanoseconds
+        if action == link.ARM:
+            if self.multi_started or not self.multi_session or not self.device.check(True):
+                raise RuntimeError("stale or repeated Options")
+            self.device.started = self.multi_started = True
+            self.multi_pressed_at = now
+        if not self.multi_started:
+            return result
+        if (action == link.STOP or not flags & link.CONNECTED or not flags & link.NEUTRAL
+                or any(axes) or not 0 <= now-self.multi_seen_at < 150_000_000):
+            raise RuntimeError("multi trial input or state expired")
+        if self.multi_state == 0 and now-self.multi_pressed_at > 150_000_000:
+            raise RuntimeError("multi trial ARM not accepted")
+        enable = False
+        if self.multi_state in (2,3) and not flags & link.OPTIONS:
+            if self.require_upper and not 0 <= now-self.upper_ok_at < 150_000_000:
+                raise RuntimeError("upper guard")
+            enable = self.multi_released
+            self.multi_released = True
+        flags = link.CONNECTED | link.NEUTRAL | (link.R1 if enable else 0)
+        return fmt.pack(seq,age,flags,0.,0.,0.), action, None
 
     def read_sample(self):
         from evdev import ecodes as e
@@ -197,13 +254,25 @@ class Teleop(Node):
         keys = set(self.device.active_keys())
         if e.BTN_TL in keys:
             self.upper_ok_at = 0  # any L1 activity voids drive_ok; a newer report is needed
-        # Also catch short stop presses between snapshots.
-        try:
-            circle = any(
-                ev.type == e.EV_KEY and ev.code == e.BTN_EAST and ev.value for ev in self.device.read()
-            )
-        except BlockingIOError:
-            circle = False
+        # Drain queued events before accepting a start or continuing motion.
+        circle = False
+        for _ in range(8):
+            try:
+                for ev in self.device.read():
+                    if ev.type == e.EV_KEY and ev.code == e.BTN_EAST and ev.value:
+                        circle = True
+                    if self.multi and (
+                        (ev.type == e.EV_KEY and ev.code != e.BTN_START and ev.value)
+                        or (ev.type == e.EV_SYN and ev.code == e.SYN_DROPPED)
+                        or (ev.type == e.EV_ABS and ev.code in (e.ABS_HAT0X,e.ABS_HAT0Y) and ev.value)
+                    ):
+                        raise RuntimeError("multi-trial input interrupted")
+            except BlockingIOError:
+                break
+            if not self.multi:
+                break
+        else:
+            raise RuntimeError("input backlog")
 
         def axis(code):
             a = self.device.absinfo(code)
@@ -227,6 +296,8 @@ class Teleop(Node):
         )
         # Linux reports the DualSense D-pad as two hat axes, outside active_keys().
         dpad = any(hat_active(code) for code in (e.ABS_HAT0X, e.ABS_HAT0Y))
+        if self.multi_started and (dpad or keys - {e.BTN_START}):
+            raise RuntimeError("unexpected multi-trial input")
         return self.mapper.update(
             now_ns=now,
             other_buttons=dpad or bool(keys - {e.BTN_START}),

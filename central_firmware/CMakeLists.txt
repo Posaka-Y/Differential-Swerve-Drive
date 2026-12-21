@@ -161,3 +161,8 @@ add_executable(fullrate_codec_test ../tools/fullrate/test.c ${canonical}/fullrat
 target_compile_options(fullrate_codec_test PRIVATE -Wall -Wextra -Werror -UNDEBUG)
 add_test(NAME fullrate_codec_test COMMAND ${Python3_EXECUTABLE} -m tools.fullrate.test $<TARGET_FILE:fullrate_codec_test>)
 set_tests_properties(fullrate_codec_test PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/..")
+
+add_executable(trace_ring_test tests/trace_ring_test.cpp)
+target_include_directories(trace_ring_test PRIVATE ${canonical})
+target_compile_options(trace_ring_test PRIVATE -Wall -Wextra -Werror -UNDEBUG)
+add_test(NAME trace_ring_test COMMAND trace_ring_test)
