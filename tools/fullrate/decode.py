@@ -74,12 +74,24 @@ class Stream:
                     max_abs_rpm=[max((abs(r[j]) for r in a),default=None) for j in (11,12)])
 
 
+def raw_batches(path):
+    with path.open("rb") as f:
+        while chunk := f.read(4096):
+            yield None, chunk
+
+
 def analyze(folder):
     streams=[Stream() for _ in range(3)]
     decoder=Decoder()
     status=[]
     links=[]
-    for _,raw in reads(next((folder/'bag').glob('*.mcap'))):
+    capture = None
+    if (folder/"fullrate.usb").exists():
+        capture = json.loads((folder/"fullrate_capture.json").read_text())
+        batches = raw_batches(folder/"fullrate.usb")
+    else:
+        batches = reads(next((folder/"bag").glob("*.mcap")))
+    for _,raw in batches:
         for p in decoder.feed(raw):
             for kind,d in records(p):
                 if kind==0x96:status.append(struct.unpack('<Q6I',d))
@@ -89,7 +101,7 @@ def analyze(folder):
                 if ident>>4 in (0x5e,0x5f) and 1<=ident%16<=3:
                     if n!=len(d)-11:raise ValueError('CAN length')
                     streams[ident%16-1].accept(ident>=0x5f0,d[11:],rx)
-    info=dict(decoder_errors=decoder.drops,first_status=status[:1],last_status=status[-1:],
+    info=dict(capture=capture,decoder_errors=decoder.drops,first_status=status[:1],last_status=status[-1:],
               links=links[:1]+links[-1:],units=[s.result() for s in streams])
     for unit,s in enumerate(streams,1):
         with (folder/f'motor_{unit}.csv').open('w',newline='') as f:
@@ -98,6 +110,8 @@ def analyze(folder):
             w.writerows(s.rows)
     (folder/'fullrate.json').write_text(json.dumps(info,indent=2)+'\n')
     print(json.dumps(info,indent=2))
+    if capture is not None and (capture["error"] or capture["dropped_batches"] or not capture["binding"]):
+        return False
     return not decoder.drops and all(s.result()['continuous'] for s in streams)
 
 

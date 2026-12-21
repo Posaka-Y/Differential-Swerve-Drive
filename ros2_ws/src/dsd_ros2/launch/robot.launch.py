@@ -61,6 +61,7 @@ def robot(context):
         raise RuntimeError("use_upper_dm:=true requires sim:=false (real central)")
     actions = [
         node("central_bridge", transport="pipe" if sim else "serial", port=arg("port"),
+             fullrate_dir=ParameterValue(arg("fullrate_dir"), value_type=str),
              sim_auto_run=auto, use_polarity_cache=cached,
              forward_upper_goal=not upper_dm, require_upper_drive_ok=upper_dm,
              control_source="auto_exclusive" if mode == "inspect" else source,
@@ -149,6 +150,7 @@ def generate_launch_description():
         flags
         + [
             DeclareLaunchArgument("mode", default_value="field", choices=["field", "trial", "teleop", "inspect", "probe"]),
+            DeclareLaunchArgument("fullrate_dir", default_value=""),
             DeclareLaunchArgument("trial_config", default_value=""),
             DeclareLaunchArgument("params_file", default_value=""),
             DeclareLaunchArgument("urdf_path", default_value=""),
