@@ -68,7 +68,9 @@ void CentralApp::read_host(uint64_t us)
         if (p.header.type==HELLO) {
 #ifdef DSD_CAN_RELAY
             trace.requested=trace.active=0;
-            trace.head=trace.used=0;
+            trace.queue.clear();
+            trace.detail=trace.pending=trace.burst=false;
+            trace.drops=trace.retries=trace.late=0;
             rotation.rebind(op);
             setup_blocked=false;
             session_input=false;
@@ -82,12 +84,22 @@ void CentralApp::read_host(uint64_t us)
             if (connected) hello(p.header.seq);
         } else if (connected) {
 #ifdef DSD_CAN_RELAY
-            if (p.header.type==TRACE_FULL) {
+            if (p.header.type==TRACE_ENABLE) {
+                uint64_t expected=0;
+                if (p.read(expected) && expected==boot && op.state==OperationState::Off &&
+                    !op.prepare_requested && !op.motor_power_enable && !trace.active)
+                    trace.detail=true;
+                continue;
+            }
+            if (p.header.type==TRACE_FULL || p.header.type==TRACE_STARTS) {
                 alignas(8) FullRequest q{};
                 if (p.read(q) && q.boot==boot && q.epoch && q.epoch==op.epoch+1 &&
                     op.state==OperationState::Off && !op.prepare_requested &&
                     !op.motor_power_enable && !op.output_permitted && !setup_blocked &&
-                    !service.unit && io.estop_ok()) trace.requested=q.epoch;
+                    !service.unit && io.estop_ok() && !trace.requested && !trace.active) {
+                    trace.requested=q.epoch;
+                    trace.burst=p.header.type==TRACE_STARTS;
+                }
                 continue; // A reservation never forwards a mode or motion request.
             }
 #endif
@@ -135,17 +147,45 @@ void CentralApp::read_host(uint64_t us)
 }
 
 #ifdef DSD_CAN_RELAY
-void CentralApp::poll_trace(bool (*write_low_priority)(const uint8_t *,size_t))
+void CentralApp::trace_work(uint32_t duration)
 {
-    if (!trace.used) return;
-    const auto &r=trace.queue[trace.head];
-    Frame f;
-    if (encode(TRACE_CAN,uint16_t(seq+1),r.bytes,r.length,f) &&
-        write_low_priority(f.bytes,f.size)) {
-        ++seq;
-        trace.head=(trace.head+1)%Trace::depth;
-        --trace.used;
+    if (!trace.pending) return;
+    trace.pending=false;
+    auto &t=trace.tick;
+    t.work_us=duration;
+    if (!trace.active || ticks%4==1) {
+        trace.push(TRACE_TICK,&t,sizeof t);
+        return;
     }
+    alignas(8) v3_short_trace_t q{};
+    q.us=t.us; q.epoch=t.epoch; q.command=t.command;
+    q.period_us=t.period_us>65535 ? 65535 : t.period_us;
+    q.work_us=duration>65535 ? 65535 : duration;
+    q.trace_drops=t.trace_drops; q.staged=t.staged; q.committed=t.committed;
+    q.permitted=t.permitted; q.mask=t.mask;
+    for (int i=0;i<3;i++) {
+        const auto &w=t.wheel[i];
+        q.wheel[i]={w.steer_mdeg,w.rate_mdeg_s,w.accel_mdeg_s2,w.rpm_milli,w.rpm_milli_s,
+                    w.applied,w.measured_steer_mdeg,w.measured_rpm_milli};
+    }
+    trace.push(TRACE_SHORT,&q,sizeof q);
+}
+
+void CentralApp::poll_trace(uint64_t us, bool (*write_low_priority)(const uint8_t *,size_t))
+{
+    auto &q=trace.queue;
+    if (!q.used || (q.used<180 && us-trace.last_flush<2000)) return;
+    uint8_t raw[MaxPayload];
+    const unsigned n=q.peek(raw,sizeof raw,true);
+    if (!n) return;
+    const bool group=n>2u+raw[1];
+    Frame f;
+    if (encode(group ? TRACE_GROUP : Type(raw[0]),uint16_t(seq+1),
+               group ? raw : raw+2,group ? n : n-2,f) && write_low_priority(f.bytes,f.size)) {
+        ++seq;
+        q.consume(n);
+        trace.last_flush=us;
+    } else ++trace.retries;
 }
 #endif
 
@@ -154,15 +194,14 @@ void CentralApp::can3_rx(uint64_t us, uint16_t id, const void *data, uint8_t len
 #ifdef DSD_CAN_RELAY
     if (service.unit) { service_rx(us,true,id,data,len); return; }
     if ((id>=0x5e1 && id<=0x5e3 && (len==24 || len==32 || len==48 || len==64)) ||
-        (id>=0x5f1 && id<=0x5f3 && len==32)) {
+        (id>=0x5f1 && id<=0x5f3 && len==32) ||
+        (id>=0x5b1 && id<=0x5b3 && len==48) ||
+        (id>=0x5a1 && id<=0x5a3 && len==64)) {
         if (!trace.active || trace.active!=op.epoch || !connected) return;
-        if (trace.used==Trace::depth) { ++usb_losses; return; }
-        auto &r=trace.queue[(trace.head+trace.used++)%Trace::depth];
-        memcpy(r.bytes,&us,8);
-        memcpy(r.bytes+8,&id,2);
-        r.bytes[10]=len;
-        memcpy(r.bytes+11,data,len);
-        r.length=11+len;
+        alignas(8) v3_can_trace_t r;
+        r.us=us; r.id=id; r.dlc=len;
+        memcpy(r.data,data,len);
+        trace.push(TRACE_CAN,&r,11+len);
         return;
     }
     if (id>UPD1_DRIVE_HELLO && id<=UPD1_DRIVE_HELLO+3) {
@@ -487,9 +526,21 @@ bool CentralApp::drive(uint64_t us, const RtOutput &rt)
                 t.steer_accel_mdeg_s2==INT32_MIN || t.wheel_rpm_milli==INT32_MIN ||
                 t.wheel_accel_rpm_milli_s==INT32_MIN) return false;
             if (!send_drive(V2_TRAJECTORY+1+i,&t,sizeof t)) return true; // no partial COMMIT
+#ifdef DSD_CAN_RELAY
+            if (trace.pending) {
+                auto &w=trace.tick.wheel[i];
+                w.steer_mdeg=t.steer_mdeg; w.rate_mdeg_s=t.steer_rate_mdeg_s;
+                w.accel_mdeg_s2=t.steer_accel_mdeg_s2;
+                w.rpm_milli=t.wheel_rpm_milli; w.rpm_milli_s=t.wheel_accel_rpm_milli_s;
+                trace.tick.staged|=1u<<i;
+            }
+#endif
         }
         alignas(8) drive_v2_commit_t c{boot,op.epoch,command,uint32_t(us)};
         if (!send_drive(V2_COMMIT,&c,sizeof c)) return true;
+#ifdef DSD_CAN_RELAY
+        if (trace.pending) trace.tick.committed=1;
+#endif
         for (auto &n:nodes) if (!n.pending_since) n.pending_since=us;
         if (running) return true;
     }
@@ -550,6 +601,15 @@ const RtOutput &CentralApp::tick(uint64_t us)
     if (enabling && missed) running=false;
     enabling=false;
     failed |= bus_fault;
+#ifdef DSD_CAN_RELAY
+    trace.pending=connected && !service.unit && (trace.detail || (trace.active && trace.active==op.epoch));
+    if (trace.pending) {
+        trace.tick={};
+        trace.tick.us=us;
+        trace.tick.period_us=last_tick ? uint32_t(us-last_tick) : 0;
+        if (trace.tick.period_us>10000) ++trace.late;
+    }
+#endif
     inputs(us);
     in.safety.stop_requested |= critical.active;
     const bool powered=op.motor_power_enable;
@@ -575,7 +635,8 @@ const RtOutput &CentralApp::tick(uint64_t us)
         memcpy(wire,&boot,8);
         memcpy(wire+8,&op.epoch,8);
         memcpy(wire+16,"FR01",4);
-        if (valid && io.can3(0x5c0,wire,sizeof wire)) trace.active=op.epoch;
+        if (valid && io.can3(0x5c0,wire,trace.burst ? 16 : sizeof wire)) trace.active=op.epoch;
+        else ++trace.drops;
     }
 #endif
     if (missed || tx_failed) { ++tx_losses; ++tx_bad; }
@@ -664,6 +725,27 @@ const RtOutput &CentralApp::tick(uint64_t us)
     if (connected && !service.unit && ticks%20==1) emit(PEER_DIAG,++seq,peers.diag);
     if (connected && !service.unit && ticks%20==1) emit(DRIVE_LINK_DIAG,++seq,drive_link);
     if (connected && rotation.selected() && ticks%4==2) emit(ROTATION_STATUS,++seq,rotation.status);
+#endif
+#ifdef DSD_CAN_RELAY
+    if (trace.pending) {
+        auto &t=trace.tick;
+        t.epoch=op.epoch; t.command=command; t.trace_drops=trace.drops;
+        t.tx_losses=tx_losses; t.late_ticks=trace.late;
+        t.vx=rt.command.vx_mps; t.vy=rt.command.vy_mps; t.yaw_rate=rt.command.omega_rad_per_s;
+        t.permitted=op.output_permitted && rotation.allow_output(); t.mask=polarity_mask;
+        for (int i=0;i<3;i++) {
+            auto &w=t.wheel[i];
+            const auto &v=nodes[i].state;
+            w.sequence=v.sequence; w.applied=v.applied_sequence; w.sample_us=v.time_us; w.errors=v.errors;
+            w.measured_steer_mdeg=v.steer_mdeg; w.measured_rate_mdeg_s=v.steer_rate_mdeg_s;
+            w.measured_rpm_milli=v.wheel_rpm_milli;
+        }
+    }
+    if (connected && !service.unit && (trace.active || trace.detail || trace.drops) && !(ticks%20)) {
+        struct { uint64_t us; uint32_t used,peak,drops,retries,usb,reserved; }
+            stats{us,trace.queue.used,trace.queue.peak,trace.drops,trace.retries,usb_losses,0};
+        emit(TRACE_STATUS,++seq,stats);
+    }
 #endif
     ++ticks;
     return rt;

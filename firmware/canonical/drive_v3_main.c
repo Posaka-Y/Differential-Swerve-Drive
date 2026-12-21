@@ -48,6 +48,51 @@ static bool current(void *ctx, int16_t m1, int16_t m2)
     return ok;
 }
 
+#ifdef DSD_DRIVE_CAN_APP
+static int16_t raw_current(float value)
+{
+    return !isfinite(value) ? INT16_MIN : (int16_t)lroundf(fminf(32767,fmaxf(-32767,value)));
+}
+static uint16_t sat16(uint32_t v) { return v>65535 ? 65535 : (uint16_t)v; }
+static uint32_t cycles(void) { return *(volatile uint32_t *)0xe0001004; }
+
+static void trace_drive(const drive_app_t *a,const drive_sample_t *m,uint32_t ms,
+                        const uint32_t motor[2],uint32_t start,uint32_t period)
+{
+    v3_drive_trace_t t={0};
+    const unit_control_output_t *o=&a->output;
+    const unit_controller_t *c=&a->controller;
+    t.ms=ms; t.applied=a->active.sequence;
+    t.target_deg=c->target.target_steer_deg;
+    t.target_rpm=c->target.target_wheel_rpm;
+    t.bus=(capture.rpm_event ? 128u : 0u) | 64u |
+        ((capture.burst.missed || capture.log.missed) ? 16u : 0u) |
+        ((capture.burst.discontinuities || capture.log.gaps) ? 32u : 0u);
+    for (unsigned i=0;i<2;i++) {
+        t.demand[i]=last_cmd[i]; t.feedback[i]=m->actual_current[i];
+        t.rotor_angle[i]=m->rotor[i]; t.rotor_rpm[i]=raw_rpm[i];
+        t.temperature[i]=a->temperature[i];
+        t.age[i]=ms-motor[i]>255 ? 255 : ms-motor[i];
+        t.tec[i]=m->bus[i].tec;
+        t.rec[i]=((i ? FDCAN2 : FDCAN1)->ECR>>8)&127;
+        t.bus|=((m->bus[i].off?1:0)|(m->bus[i].passive?2:0))<<(2*i);
+    }
+    t.steer_p=raw_current(o->scheduled_steer_mode_kp*(o->steer_mode_target_rpm-c->steer_mode_filtered_rpm));
+    t.steer_i=raw_current(o->steer_mode_integral);
+    t.steer_accel_ff=raw_current(o->steer_accel_ff_current);
+    t.drive_p=raw_current(c->config.drive_mode_kp*(o->drive_mode_target_rpm-c->drive_mode_filtered_rpm));
+    t.drive_i=raw_current(o->drive_mode_integral);
+    t.drive_accel_ff=raw_current(c->drive_accel_ff_current);
+    t.flags=a->permitted | (m->motors_ok<<1) | (m->amt_ok<<2) | (a->braking<<3) |
+        (o->limiting_active<<4) | (o->torque_scaling_active<<5) |
+        (a->motor_stale<<6) | (a->c620_recovering<<7);
+    t.errors=(uint16_t)a->errors; t.missed=capture.missed; t.tx_fail=capture.failed;
+    t.period_us=sat16(period); t.work_us=sat16((cycles()-start)/128);
+    if (send(NULL,V3_DRIVE_TRACE+a->id,&t,sizeof t)) capture.rpm_event=false;
+    else if (capture.missed<UINT16_MAX) ++capture.missed;
+}
+#endif
+
 int main(void)
 {
     static drive_app_t app;
@@ -72,7 +117,7 @@ int main(void)
     if (!fdcan_filter_drive_v3(id)) for (;;) {}
     uint32_t selftest=drive_v2_selftest() | (sensor_codec_selftest()<<8);
     if (!fast_ready) selftest |= 0x80000000u; // Preserve update access with output disabled.
-    uint32_t last_info=0;
+    uint32_t last_info=0,previous_cycles=cycles();
     drive_watchdog_start();
 #endif
     drive_sample_t m = {.calibrated=cal.calibrated && !cal.crc_error};
@@ -100,7 +145,12 @@ int main(void)
             // A later frame in this batch must not hide an unsafe sample.
             unsafe |= app.temperature[i]>=80 || rpm_guard_abs(rpm)>=10000;
             if (!c620_rpm_accept(&guard[i],ms,m.rotor[i],rpm,
-                                 app.permitted && app.controller.profiled)) continue;
+                                 app.permitted && app.controller.profiled)) {
+#ifdef DSD_DRIVE_CAN_APP
+                if (capture.capturing) capture.rpm_event=true;
+#endif
+                continue;
+            }
             if (i) m.rpm2=rpm; else m.rpm1=rpm;
             motor[i]=ms;
             seen[i]=app.temperature[i]<80;
@@ -123,6 +173,10 @@ int main(void)
         }
         if (ms==last) continue;
         last=ms;
+#ifdef DSD_DRIVE_CAN_APP
+        const uint32_t start=cycles(),period=(start-previous_cycles)/128;
+        previous_cycles=start;
+#endif
         amt22_sample_t s;
         m.amt_ok=amt22_read(&s) && s.check_bits_ok;
         if (m.amt_ok) {
@@ -168,6 +222,16 @@ int main(void)
             ms!=last_info && !FDCAN1->TXBRP &&
             (slot==1u+id%3 || log->used>=2 || log->tail_size || log->ending))
             full_poll(log,id,send);
+        else if (ms!=last_info && !FDCAN1->TXBRP && slot && capture.burst.size) {
+            current_burst_t *b=&capture.burst;
+            if (send(NULL,BURST_DATA+id,&b->fifo[b->head],sizeof(current_block_t))) {
+                b->head=(b->head+1)%BURST_QUEUE;
+                --b->size;
+            }
+        } else if (slot==4 && (capture.capturing || capture.rpm_event)) {
+            if (ms!=last_info && !FDCAN1->TXBRP) trace_drive(&app,&m,ms,motor,start,period);
+            else if (capture.missed<UINT16_MAX) ++capture.missed;
+        }
         drive_watchdog_feed();
 #endif
     }

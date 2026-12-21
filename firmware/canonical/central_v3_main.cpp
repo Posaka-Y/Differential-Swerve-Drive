@@ -239,10 +239,13 @@ int main()
         if (us>=next) {
             next=us+5000;
             app.tick(us);
+#ifdef DSD_CAN_RELAY
+            app.trace_work(clock_micros()-now);
+#endif
             iwdg[0]=0xaaaa;
         }
 #if defined(DSD_CAN_RELAY) && DSD_USE_TINYUSB
-        app.poll_trace(usb_trace_write);
+        app.poll_trace(us,usb_trace_write);
 #endif
     }
 }

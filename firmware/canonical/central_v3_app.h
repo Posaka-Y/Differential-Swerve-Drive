@@ -7,6 +7,8 @@
 #ifdef DSD_CAN_RELAY
 #include "control/rotation_trial.h"
 #include "protocol/upd1.h"
+#include "protocol/v3_trace.h"
+#include "trace_ring.h"
 #endif
 
 namespace dsd::central {
@@ -81,7 +83,8 @@ public:
     void can3_rx(uint64_t us, uint16_t id, const void *, uint8_t len);
     void poll_estop();
 #ifdef DSD_CAN_RELAY
-    void poll_trace(bool (*write_low_priority)(const uint8_t *,size_t));
+    void trace_work(uint32_t duration);
+    void poll_trace(uint64_t us, bool (*write_low_priority)(const uint8_t *,size_t));
 #endif
     // Between ticks: read the host with the arrival time, so TIME_SYNC carries exact stamps.
     void poll_host(uint64_t us) { read_host(us); }
@@ -141,11 +144,14 @@ private:
     void record_odom_fault(uint64_t us, uint8_t cause, uint8_t quality);
 #ifdef DSD_CAN_RELAY
     struct Trace {
-        struct Record { uint8_t bytes[75], length; };
-        static constexpr unsigned depth=128;
-        Record queue[depth]{};
-        unsigned head=0, used=0;
-        uint64_t requested=0, active=0;
+        TraceRing<16384> queue{};
+        alignas(8) v3_tick_trace_t tick{};
+        uint64_t requested=0, active=0, last_flush=0;
+        uint32_t drops=0, retries=0, late=0;
+        bool detail=false, burst=false, pending=false;
+        void push(uint8_t type,const void *data,unsigned n) {
+            if (!queue.push(type,data,n)) ++drops;
+        }
     } trace;
     struct Service {
         uint64_t last=0, pending_since=0;
