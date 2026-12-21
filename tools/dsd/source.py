@@ -19,7 +19,7 @@ def tty_path(port):
         return False
 
 
-def acquire(api_port, port):
+def acquire(api_port, port, *, session=None):
     http = HTTPConnection("127.0.0.1", api_port, timeout=1)
     try:
         try:
@@ -29,6 +29,9 @@ def acquire(api_port, port):
                 raise ValueError("monitor unavailable; no standalone port specified") from None
             if not tty_path(port):
                 raise ValueError("standalone port must resolve to a tty")
+            if session is not None:
+                session.open(port)
+                return "direct", session.poll()
             import serial
             with serial.Serial(port, 115200, timeout=0, write_timeout=.1, exclusive=True) as usb:
                 return "direct", read_link(usb, usb, "serial")
@@ -45,6 +48,36 @@ def acquire(api_port, port):
 
 
 def read_link(reader, writer, transport):
+    return next(_stream(reader, writer, transport, .2))
+
+
+class LinkSession:
+    """One exclusive reader, with a warm-up window identical to read_link."""
+    def __init__(self, port=None, interval=.2):
+        self.port, self.interval = port, interval
+        self.usb = None
+
+    def __enter__(self):
+        if self.port:
+            self.open(self.port)
+        return self
+
+    def open(self, port):
+        if self.usb or not tty_path(port):
+            raise ValueError("expected unopened tty")
+        import serial
+        self.usb = serial.Serial(port, 115200, timeout=0, write_timeout=.1, exclusive=True)
+        self.frames = _stream(self.usb, self.usb, "serial", self.interval)
+
+    def poll(self):
+        return next(self.frames)
+
+    def __exit__(self, *exc):
+        if self.usb:
+            self.usb.close()
+
+
+def _stream(reader, writer, transport, interval):
     decoder, sync = link.Decoder(), link.TimeSyncEstimator()
     extra = Telemetry(transport)
     samples = {}
@@ -53,13 +86,25 @@ def read_link(reader, writer, transport):
     seq = 2
     tx = None
     previous = None
-    while time.monotonic() - start < 1.85:
+    deadline = start + 1.85
+    while True:
+        if time.monotonic() >= deadline:
+            if link.STATE_FAST not in samples:
+                raise ValueError("no bound central state")
+            result = snapshot(samples, extra, sync, decoder)
+            if previous:
+                result.update(previous=previous, window_ms=round((time.monotonic()-began)*1000))
+            previous, began = result.copy(), time.monotonic()
+            previous.pop("previous", None)
+            yield result
+            deadline = began + interval
+            continue
         if previous is None and time.monotonic() - start >= .75 and link.STATE_FAST in samples:
             previous = snapshot(samples, extra, sync, decoder)
             began = time.monotonic()
-        if seq <= 6 and time.monotonic() - start >= (seq-2)*.4:
+        if time.monotonic() - start >= (seq-2)*.4:
             tx = time.monotonic_ns()
-            writer.write(link.encode(link.TIME_SYNC, seq, link.SYNC_REQ.pack(tx)))
+            writer.write(link.encode(link.TIME_SYNC, seq & 0xffff, link.SYNC_REQ.pack(tx)))
             seq += 1
         if not select.select([reader], [], [], .01)[0]:
             continue
@@ -85,15 +130,6 @@ def read_link(reader, writer, transport):
                 if kind == link.HELLO or link.HELLO in samples:
                     samples[kind] = (time.monotonic(), values)
                     extra.observe(kind, *values)
-    if link.STATE_FAST not in samples:
-        raise ValueError("no bound central state")
-
-    result = snapshot(samples, extra, sync, decoder)
-    if previous:
-        result.update(previous=previous, window_ms=round((time.monotonic()-began)*1000))
-    return result
-
-
 def snapshot(samples, extra, sync, decoder):
     _, build, digest, boot, epoch = samples[link.HELLO][1]
 
@@ -111,13 +147,17 @@ def snapshot(samples, extra, sync, decoder):
     if link.DRIVE_STATE in samples:
         _, *d = samples[link.DRIVE_STATE][1]
         for i, wheel in enumerate(wheels):
-            wheel.update(steer_rad=math.radians(d[i]), unit_state=d[12+i], fault_code=d[15+i],
+            a, b = d[6+2*i]/1000, d[7+2*i]/1000
+            wheel.update(current_a_a=a, current_b_a=b, motor_current_a=abs(a)+abs(b),
+                         wheel_rad_s=d[3+i]*math.tau/60, steer_rad=math.radians(d[i]), unit_state=d[12+i], fault_code=d[15+i],
                          can_tec=d[18+i], can_rec=d[21+i])
     upper = age(link.UPPER_STATE)
     if link.UPPER_STATE in samples:
         upper.update(limit_flags=samples[link.UPPER_STATE][1][-3])
     power = age(link.POWER_DIAG, 1000)
     if link.POWER_DIAG in samples:
+        power.update(zip(("battery_v", "aux_v", "battery_a", "aux_a"),
+                         samples[link.POWER_DIAG][1][1:5]))
         power.update(usb_drops=samples[link.POWER_DIAG][1][5], can_drops=samples[link.POWER_DIAG][1][6])
     diag = dict(age(link.STATE_FAST), status=[dict(name="Central", values=fields)])
     return dict(central=central, wheels=wheels, upper=upper, diagnostics=diag, power=power)
