@@ -2,10 +2,10 @@
   "schema_version": 1,
   "roles": {
     "drive": {
-      "release_id": "drive-v3-dev7-guard-a-20261220",
-      "manifest": "drive-v3-dev7-guard-a-20261220/manifest.json",
-      "build_id": "88922300dd5bc5066a764283021c48d62bd0ceb22d4cf49a8f6f835632182f9a",
-      "state": "installed, 075512-2f4c38d4 aborted at second home rest (ID1), output off",
+      "release_id": "drive-v3-can-20261221",
+      "manifest": "drive-v3-can-20261221/manifest.json",
+      "build_id": "ec29cbb6343a9634e52cef491c48995dfa06fb5727849e90c46de77467efc27e",
+      "state": "installed 2026-12-21 via DEV9 CAN update, CRC32 41c839f7, boots 215/119/132; unpowered preflight PASS via Central R2, no motion test yet",
       "units": [
         1,
         2,
@@ -13,24 +13,24 @@
       ]
     },
     "central": {
-      "release_id": "central-v3-dev9-fullrate-20261220",
-      "manifest": "central-v3-dev9-fullrate-20261220/manifest.json",
-      "build_id": "4fcba7345fe45d2d44fda3e92d116924f9eab60948eda02c814d0b6d39666446",
-      "state": "DEV9 unchanged; boot 34, motor_en=0 after drive guard A installation"
+      "release_id": "central-v3-can-relay-20261221-r2",
+      "manifest": "central-v3-can-relay-20261221-r2/manifest.json",
+      "build_id": "2a9ee4bbc38602f04f39dc048e0c5da75ab30e8f373ce266f447ebcac5b3bbe2",
+      "state": "installed 2026-12-21 via ROM DFU recover; 2-page boot journal rolled over to boot 129, motor_en=0, peer_mask=0xf, unpowered preflight PASS, no motion test yet"
     },
     "odometry": {
-      "release_id": "odometry-v3-dev2-20261220",
-      "manifest": "odometry-v3-dev2-20261220/manifest.json",
-      "build_id": "9e08a46f6a81db5d08175a96aa934d761251f382aca93ad2f9dd49d20a3699d9",
-      "state": "unchanged, tag 9e08a46f and boot 135 observed during 128 MHz inspection"
+      "release_id": "odom-v3-can-20261221",
+      "manifest": "odom-v3-can-20261221/manifest.json",
+      "build_id": "e081dc9cbbabd0818b990efdf4939bad4180fbf9780977f54595417a408210a9",
+      "state": "installed 2026-12-21 via DEV9 CAN update, CRC32 67366692, boot 137; unpowered preflight PASS via Central R2 (tx_drops=0), no motion test yet"
     },
     "led": {
       "release_id": "led-can-xmas-dev8-2",
       "manifest": "led-can-xmas-dev8-2/manifest.json",
       "build_id": "a61706ebcedbca5ac7f7df279e660f493b618b3b2b87fac33f30682eac12e91b",
-      "state": "deployed 2026-12-19 over central V2 WAV1; power-off on/off and reconnect checked with central V3"
+      "state": "deployed 2026-12-19 over central V2 WAV1; identity a61706eb, session=1, display=15, rejects=0 verified with Central R2"
     }
   },
-  "updated_utc": "2026-12-19T22:58:22.178535+00:00",
+  "updated_utc": "2026-12-21T07:09:47+00:00",
   "scope": "Release index for this branch. For current field versions see the integration branch firmware/STATUS.md and individual deployment records. No automatic flash."
 }

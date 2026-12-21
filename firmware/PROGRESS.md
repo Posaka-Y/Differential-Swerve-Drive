@@ -1,5 +1,17 @@
 # Firmware progress
 
+## 2026-12-21　統合V3（中央 28fc6e69 / 駆動 ec29cbb6 / 測位 e081dc9c）を無励磁配備
+
+24 V動力物理遮断・USB専有なしを現地確認し、mini PC の新規 worktree `~/Desktop/dsd-v3-20261221`（ROS 2 Jazzy `--symlink-install` 構築済み、既存 `dsd-sync-20261216` 無変更）から更新。LED `a61706eb`・Upper `6e8ee084`・J601極性は据置。
+
+- **下位4局（DEV9 `91fa9b2e` boot 35 経由 CAN更新）**: 事前照合で4局一致（`verify --robot-root` 18版＋4個体記録 OK）。
+  - 駆動ID1: `88922300` boot 214 → `ec29cbb6` boot 215、CRC32 `41c839f7`、17,852 B、DATA再試行 22
+  - 駆動ID2: `88922300` boot 118 → `ec29cbb6` boot 119、CRC32 `41c839f7`、17,852 B、DATA再試行 41
+  - 駆動ID3: `88922300` boot 131 → `ec29cbb6` boot 132、CRC32 `41c839f7`、17,852 B、DATA再試行 20
+  - 測位ID4: `9e08a46f` boot 136 → `e081dc9c` boot 137、CRC32 `67366692`、16,024 B、再試行 0
+- **中央（初版 `5244fbe7` の不具合と R2 `28fc6e69` 復旧）**: 初版 `5244fbe7` は DFU 書込み・読戻し照合後に `CentralApp::power.volts`（`#pragma pack(1)` 奇数オフセット `0x6bd`）の未整列 `vldr` が実機 UsageFault→HardFault を起こし、IWDG 350 ms リセットを繰り返して旧 1 ページジャーナル（`0x0807F000`, 128/128）を使い切って停止（24 V遮断維持・退避完了）。`alignas(8)`＋`memcpy` 修正と Drive 同様の 2 ページ循環ジャーナル（`0x0807F000`＋`0x0807E800`）へ移行した R2（`594e432`, 54,760 B, SHA-256 `2a9ee4bbc386...`）を静的ELFスキャン（未整列 0 件）と Unicorn 2 厳密検証（boot 128→129→130→257）後に ROM DFU `--recover 1-1.3` で書込み。退避時 `primary: free=0/128` / `alternate: free=128/128` / `highest=128`、全域読戻し一致、`/dev/dsd-central -> ttyACM1`（`DSD_Central_V3`）再列挙完了。
+- **配備後無励磁検証（`motor_en=0`、ARM/動作なし）**: 中央R2 `28fc6e69` boot 129 経由で4局再識別一致（boot 215/119/132/137）。`preflight --stage unpowered` 全PASS、`stage=bench` も FAIL 0（`WARN CAN drops` の `usb_drops=15` は再接続前の履歴で区間 `delta=0`）。`peer_mask=0xf`、`sync=29.0 us`、`drive reasons=[0,0,0]`、`bus_off=0`、舵角 `-78.31° / -130.08° / -9.93°`、`AMT/CAL` あり、`ODOM quality=13`、`RAW 9995..10006 us`、`odom_tx_drops=0` / `errors=0` / `retries=0` / `alst=0`、`can1/can3_rx_loss_events=0`、`POWER_DIAG` INA228 J511 `23.084 V / 0.500 A`・J512 `23.035 V / 0.111 A`、`LED_DIAG` tag `a61706eb`・`session=1`・`display=15`・`rejects=0`。実走・動力投入は未実施。
+
 ## 2026-12-20　停止保持3候補を個別実装
 
 [停止保持SIL](../output/sim-review/stop-sil-20261220/README.md)。共通制御コアにD（操舵積分増勢の抑制）、E（摩擦FF低減）、F（駆動積分の保持量追従）をホスト限定で追加。通常ビルド変更なし。DでID1/2を抑制、ID3は残る。E/Fには新たな再回転例あり。保持の再現精度と低速発進を次に確認。書込み・実走なし。
