@@ -2,10 +2,10 @@
   "schema_version": 1,
   "roles": {
     "drive": {
-      "release_id": "drive-v3-can-20261221-r3",
-      "manifest": "drive-v3-can-20261221-r3/manifest.json",
-      "build_id": "3b616b487630be3e65224458ef54490ce7e2e2150bb87939c2d1779d234beba9",
-      "state": "installed 2026-12-21 via Central R8 UPD1, CRC32 5d52655a, boots 218/122/135; lifted ID3 underspeed twice; output off",
+      "release_id": "drive-v3-can-20261221-r4",
+      "manifest": "drive-v3-can-20261221-r4/manifest.json",
+      "build_id": "6c84ad277b0c67c2ca03d365a0dbb83f037e8b5c4e57b24617e0a04c3132d5f4",
+      "state": "installed 2026-12-21 via R10 CAN, CRC32 935ff530, boots 219/123/136; FR01 logging enabled by request, hardware motion untested",
       "units": [
         1,
         2,
@@ -13,10 +13,10 @@
       ]
     },
     "central": {
-      "release_id": "central-v3-can-relay-20261221-r9",
-      "manifest": "central-v3-can-relay-20261221-r9/manifest.json",
-      "build_id": "4e98d9fd2187fa2e946c6b66da7457e117c0ee251287cd2c51d3bf7160088328",
-      "state": "installed 2026-12-21 via automatic USB DFU; full readback matched; boot 135, motor_en=0, peer_mask=0xf, unpowered preflight and handoff PASS"
+      "release_id": "central-v3-can-relay-20261221-r10",
+      "manifest": "central-v3-can-relay-20261221-r10/manifest.json",
+      "build_id": "a59982bf571e8e8d846a3fc3295a37ec695d0f57adcb2268eb73a0d97578cd4b",
+      "state": "installed 2026-12-21 via USB automatic DFU; 512 KiB readback matched, boot 136; initial stale monitor, isolated 20 s OFF check PASS, motor_en=0; full-rate motion untested"
     },
     "odometry": {
       "release_id": "odom-v3-can-20261221",
