@@ -350,6 +350,10 @@ class WireTest(unittest.TestCase):
         self.seq += 1
         self.pending += link.encode(kind, self.seq, data)
 
+    def send_rotation_arm(self, data):
+        self.send(link.TELEOP_INPUT, data)
+        self.send_mode(link.ARM)
+
     def send_mode(self, action):
         self.req += 1
         self.send(link.MODE_REQ, link.LAYOUT[link.MODE_REQ].pack(action, self.req))

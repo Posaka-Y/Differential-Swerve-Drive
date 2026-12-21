@@ -269,8 +269,12 @@ def run_trial(args, bridge, monitor, executor, log, out, pad):
                 elapsed_ms = int((time.monotonic() - now) * 1000)
                 if elapsed_ms >= 40:
                     raise RuntimeError("操作入力期限超過")
-                bridge.send(link.TELEOP_INPUT, link.LAYOUT[link.TELEOP_INPUT].pack(
-                    bridge.sample, elapsed_ms, flags, 0.0, 0.0, omega))
+                payload = link.LAYOUT[link.TELEOP_INPUT].pack(
+                    bridge.sample, elapsed_ms, flags, 0.0, 0.0, omega)
+                if action == link.ARM:
+                    bridge.send_rotation_arm(payload)
+                    continue
+                bridge.send(link.TELEOP_INPUT, payload)
             if action:
                 bridge.send_mode(action)
         else:

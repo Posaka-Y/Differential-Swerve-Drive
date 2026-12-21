@@ -219,6 +219,13 @@ int main(int argc,char **argv) {
     assert(!select(Ground));
     sample(); step(); mode(ARM); step(); assert(!op.start_accepted && !coil);
     assert(!select(Lifted));
+    // A tick between Options and ARM consumes the edge while still Off.
+    assert(select(MotorCheck));
+    sample(); step(); sample(Connected|Neutral|Options); step();
+    mode(ARM); step();
+    assert(!op.start_accepted && !coil);
+    for (int i=0;i<5;i++) step();
+    assert(!op.start_accepted && !coil && report.error==RotationTrial::StartFailed);
     motor_delay_us=1750000;
     motor_check();
     for (auto &d:drives) assert(!(d.errors & DRIVE_ERR_TIMEOUT));

@@ -237,6 +237,23 @@ class CentralBridge(Node):
             self.seq = (self.seq + 1) & 65535
             self.writer.write(link.encode(kind, self.seq, data))
 
+    def send_rotation_arm(self, data):
+        # A separate write may let a 5 ms tick consume Options before ARM.
+        # Keep both wire frames in one USB-sized write. Never retry a start.
+        if self.ob_mode != "rotation" or not self.ob_ready or not self.valid:
+            raise RuntimeError("rotation bridge not ready")
+        seq, age, flags, *axes = link.LAYOUT[link.TELEOP_INPUT].unpack(data)
+        if (seq != self.sample or age >= 40 or any(axes)
+                or flags != (link.CONNECTED | link.NEUTRAL | link.OPTIONS)):
+            raise RuntimeError("invalid rotation start sample")
+        self.req += 1
+        request = link.LAYOUT[link.MODE_REQ].pack(link.ARM, self.req)
+        pair = (link.encode(link.TELEOP_INPUT, (self.seq + 1) & 65535, data)
+                + link.encode(link.MODE_REQ, (self.seq + 2) & 65535, request))
+        self.seq = (self.seq + 2) & 65535
+        if len(pair) > 64 or self.writer.write(pair) != len(pair):
+            raise RuntimeError("incomplete rotation start write")
+
     def send_mode(self, action):
         self.req += 1
         self.send(link.MODE_REQ, link.LAYOUT[link.MODE_REQ].pack(action, self.req))

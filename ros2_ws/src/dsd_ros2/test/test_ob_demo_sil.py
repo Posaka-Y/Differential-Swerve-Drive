@@ -313,3 +313,24 @@ class ObDemoSil(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_rotation_start_one_write():
+    from tools.link import dsd_link as link
+    bridge = SimpleNamespace(ob_mode="rotation", ob_ready=True, valid=True,
+                             seq=65535, sample=7, req=2, writer=Mock())
+    bridge.writer.write.side_effect = len
+    data = link.LAYOUT[link.TELEOP_INPUT].pack(
+        7, 0, link.CONNECTED | link.NEUTRAL | link.OPTIONS, 0, 0, 0)
+    CentralBridge.send_rotation_arm(bridge, data)
+    bridge.writer.write.assert_called_once()
+    wire = bridge.writer.write.call_args.args[0]
+    assert len(wire) == 49
+    first, second = link.Decoder().feed(wire)
+    assert (first.type, first.seq, first.payload) == (link.TELEOP_INPUT, 0, data)
+    assert (second.type, second.seq) == (link.MODE_REQ, 1)
+    assert link.LAYOUT[link.MODE_REQ].unpack(second.payload) == (link.ARM, 3)
+    bridge.writer.write.side_effect = lambda _: 32
+    with unittest.TestCase().assertRaises(RuntimeError):
+        CentralBridge.send_rotation_arm(bridge, data)
+    assert bridge.writer.write.call_count == 2
