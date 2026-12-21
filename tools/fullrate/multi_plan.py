@@ -155,11 +155,13 @@ class Pad:
         self.device = device
         self.started = False
         self.press = None
+        self.press_mono = None
 
     def __getattr__(self, name):
         return getattr(self.device, name)
 
     def read(self):
+        import time
         from evdev import ecodes as e
 
         for ev in self.device.read():
@@ -167,6 +169,7 @@ class Pad:
                 if self.started:
                     raise RuntimeError("Options再押下")
                 self.press = ev.timestamp()
+                self.press_mono = time.monotonic()
             if (
                 self.started
                 and ev.type == e.EV_ABS
@@ -190,15 +193,14 @@ class Pad:
 
     def check(self, options, now=None):
         import time
-
-        if now is None:
-            now = time.time()
         from evdev import ecodes as e
 
         if self.moved(e.ABS_Y):
             raise RuntimeError("unexpected stick input")
-        return not (
-            options
-            and not self.started
-            and not (self.press and 0 <= now - self.press < 0.15)
-        )
+        if not options or self.started:
+            return True
+        if now is not None:
+            return bool(self.press and 0 <= now - self.press < 0.04)
+        mono_ok = self.press_mono is not None and 0 <= time.monotonic() - self.press_mono < 0.25
+        wall_ok = self.press is not None and 0 <= time.time() - self.press < 0.25
+        return mono_ok or wall_ok

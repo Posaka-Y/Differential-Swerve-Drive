@@ -231,7 +231,10 @@ class Teleop(Node):
         now = self.get_clock().now().nanoseconds
         if action == link.ARM:
             if self.multi_started or not self.multi_session or not self.device.check(True):
-                raise RuntimeError("stale or repeated Options")
+                raise RuntimeError(
+                    f"stale or repeated Options (started={self.multi_started}, "
+                    f"session={self.multi_session}, press={getattr(self.device, 'press', None)})"
+                )
             self.device.started = self.multi_started = True
             self.multi_pressed_at = now
         if not self.multi_started:
