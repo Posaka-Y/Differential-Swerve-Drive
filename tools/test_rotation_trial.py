@@ -8,6 +8,7 @@ import math
 import struct
 import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,10 +18,37 @@ from tools import ob_demo
 from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.dsd.telemetry import Telemetry
 from tools.link import dsd_link as link
-from tools.rotation_trial import Operator, WAIT, PREPARE, READY, ALIGN, SPIN, BRAKE, readings, run_trial, stop_and_verify
+from tools.rotation_trial import TrialLog, Operator, WAIT, PREPARE, READY, ALIGN, SPIN, BRAKE, readings, run_trial, stop_and_verify
 
 
 class RotationTest(unittest.TestCase):
+    def test_stalled_disk_does_not_block_input_and_preserves_order(self):
+        entered, release = threading.Event(), threading.Event()
+        lines = []
+
+        def write(text):
+            entered.set()
+            if not release.wait(2):
+                raise TimeoutError("producer blocked on storage")
+            lines.append(text)
+
+        with TrialLog(SimpleNamespace(write=write)) as log:
+            log.write("start")
+            self.assertTrue(entered.wait(1))
+            try:
+                for i in range(128):
+                    log.write(str(i))
+                with self.assertRaisesRegex(RuntimeError, "滞留"):
+                    log.write("overflow")
+            finally:
+                release.set()
+        self.assertEqual(lines, ["start"] + list(map(str, range(128))))
+
+    def test_storage_error_prevents_success(self):
+        with self.assertRaisesRegex(RuntimeError, "書込み失敗"):
+            with TrialLog(Mock(write=Mock(side_effect=OSError("disk full")))) as log:
+                log.write("sample")
+
     def test_controller_scope(self):
         with patch.object(ob_demo, "controller_ready", side_effect=RuntimeError("missing pad")) as ready:
             ob_demo.check_initial_input("check")

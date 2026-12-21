@@ -2,7 +2,9 @@
 
 import json
 import math
+import queue
 import secrets
+import threading
 import time
 
 from tools.link import dsd_link as link
@@ -166,7 +168,7 @@ def stop_and_verify(bridge, executor, monitor, log, *, unwinding=False):
                 and state.get("op_state") in (0, 5) and fields.get("motor_en") == "0"
                 and state.get("boot_id") == bridge.boot and len(snap["wheels"]) == 3
                 and all(w["unit_state"] == 36 for w in snap["wheels"])):
-            print(json.dumps(dict(snap, rotation=bridge.rotation_status), allow_nan=False), file=log)
+            log.write(json.dumps(dict(snap, rotation=bridge.rotation_status), allow_nan=False) + "\n")
             if state["op_state"] == 5:
                 faults = [w.get("fault_code") for w in snap["wheels"]]
                 detail = (f"中央Fault停止・動力OFF確認済み (motor_en=0, "
@@ -186,7 +188,53 @@ def trial_baseline(initial):
     return peers
 
 
+class TrialLog:
+    """Keep disk stalls outside the 40 ms input budget, with bounded buffering."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.pending = queue.Queue(maxsize=128)
+        self.error = None
+        self.worker = threading.Thread(target=self._drain, name="rotation-log")
+
+    def _drain(self):
+        while (line := self.pending.get()) is not None:
+            if self.error is None:
+                try:
+                    self.stream.write(line)
+                except Exception as error:
+                    # Keep consuming so shutdown cannot deadlock on a full queue.
+                    self.error = error
+
+    def write(self, text):
+        if self.error is not None:
+            raise RuntimeError("試験ログ書込み失敗") from self.error
+        try:
+            self.pending.put_nowait(text)
+        except queue.Full as error:
+            raise RuntimeError("試験ログ書込み滞留") from error
+
+    def __enter__(self):
+        self.worker.start()
+        return self
+
+    def __exit__(self, kind, value, traceback):
+        # _run_trial sends STOP and verifies power-off before any blocking wait.
+        self.pending.put(None)
+        self.worker.join()
+        if self.error is not None and kind is None:
+            raise RuntimeError("試験ログ書込み失敗") from self.error
+
+
 def run_trial(args, bridge, monitor, executor, log, out, pad):
+    with TrialLog(log) as writer:
+        result = _run_trial(args, bridge, monitor, executor, writer, pad)
+    (out / "result.json").write_text(json.dumps(result, indent=2) + "\n")
+    print("試験終了。中央OFF・駆動3台出力なし。", flush=True)
+    return 0
+
+
+def _run_trial(args, bridge, monitor, executor, log, pad):
     """Called only after the full OFF preflight. Never auto-arm or repeat."""
     kind = PROFILES[args.mode]
     mask = sum(1 << i for i, ch in enumerate(args.wheel_signs or "") if ch == "-")
@@ -238,8 +286,7 @@ def run_trial(args, bridge, monitor, executor, log, out, pad):
                     or stamp < previous or not 1 <= phase <= ABORT):
                 raise RuntimeError("試験状態が古いか別セッションです")
             previous = stamp
-            print(json.dumps(dict(snap, rotation=status), allow_nan=False, separators=(",", ":")),
-                  file=log)
+            log.write(json.dumps(dict(snap, rotation=status), allow_nan=False, separators=(",", ":")) + "\n")
             if phase != stage:
                 stage = phase
                 print(PHASES[phase], flush=True)
@@ -268,7 +315,7 @@ def run_trial(args, bridge, monitor, executor, log, out, pad):
                 bridge.sample += 1
                 elapsed_ms = int((time.monotonic() - now) * 1000)
                 if elapsed_ms >= 40:
-                    raise RuntimeError("操作入力期限超過")
+                    raise RuntimeError(f"操作入力期限超過 ({elapsed_ms} ms, phase={phase})")
                 payload = link.LAYOUT[link.TELEOP_INPUT].pack(
                     bridge.sample, elapsed_ms, flags, 0.0, 0.0, omega)
                 if action == link.ARM:
@@ -284,6 +331,4 @@ def run_trial(args, bridge, monitor, executor, log, out, pad):
         raise
     finally:
         stop_and_verify(bridge, executor, monitor, log, unwinding=exc_active)
-    (out / "result.json").write_text(json.dumps(result, indent=2) + "\n")
-    print("試験終了。中央OFF・駆動3台出力なし。", flush=True)
-    return 0
+    return result
