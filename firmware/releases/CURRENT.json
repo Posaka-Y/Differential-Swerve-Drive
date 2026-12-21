@@ -2,10 +2,10 @@
   "schema_version": 1,
   "roles": {
     "drive": {
-      "release_id": "drive-v3-can-20261221-r4",
-      "manifest": "drive-v3-can-20261221-r4/manifest.json",
-      "build_id": "6c84ad277b0c67c2ca03d365a0dbb83f037e8b5c4e57b24617e0a04c3132d5f4",
-      "state": "installed 2026-12-21 via R10 CAN, CRC32 935ff530, boots 219/123/136; FR01 logging enabled by request, hardware motion untested",
+      "release_id": "drive-v3-can-20261221-r5",
+      "manifest": "drive-v3-can-20261221-r5/manifest.json",
+      "build_id": "c4144fb86c7fe1f209348ca57aa64b02a8d4e9d216de1735e4ba5192bf7bcd9b",
+      "state": "Installed via R11 CAN, CRC32 50bc1dff, boots 220/124/137. Lift recorded, ID2 slow start, drive faults 0/0/0.",
       "units": [
         1,
         2,
@@ -13,10 +13,10 @@
       ]
     },
     "central": {
-      "release_id": "central-v3-can-relay-20261221-r10",
-      "manifest": "central-v3-can-relay-20261221-r10/manifest.json",
-      "build_id": "a59982bf571e8e8d846a3fc3295a37ec695d0f57adcb2268eb73a0d97578cd4b",
-      "state": "installed 2026-12-21 via USB automatic DFU; 512 KiB readback matched, boot 136; initial stale monitor, isolated 20 s OFF check PASS, motor_en=0; full-rate motion untested"
+      "release_id": "central-v3-can-relay-20261221-r11",
+      "manifest": "central-v3-can-relay-20261221-r11/manifest.json",
+      "build_id": "9347fa6e0c617c4d4b6cc0388cb961382e033fcce27d1d0625c4128ccf6bb9f0",
+      "state": "Installed via USB DFU, 512 KiB readback matched, boot 137. OFF preflight passed. Lift stopped with WheelError, motor_en=0."
     },
     "odometry": {
       "release_id": "odom-v3-can-20261221",
@@ -31,6 +31,6 @@
       "state": "deployed 2026-12-19 over central V2 WAV1; identity a61706eb, session=1, display=15, rejects=0 verified with Central R2"
     }
   },
-  "updated_utc": "2026-12-21T08:01:00+00:00",
+  "updated_utc": "2026-12-21T10:59:58+00:00",
   "scope": "Release index for this branch. For current field versions see the integration branch firmware/STATUS.md and individual deployment records. No automatic flash."
 }
