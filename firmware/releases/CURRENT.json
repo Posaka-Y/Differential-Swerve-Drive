@@ -2,10 +2,10 @@
   "schema_version": 1,
   "roles": {
     "drive": {
-      "release_id": "drive-v3-can-20261221",
-      "manifest": "drive-v3-can-20261221/manifest.json",
-      "build_id": "ec29cbb6343a9634e52cef491c48995dfa06fb5727849e90c46de77467efc27e",
-      "state": "installed 2026-12-21 via DEV9 CAN update, CRC32 41c839f7, boots 215/119/132; unpowered preflight PASS via Central R2, no motion test yet",
+      "release_id": "drive-v3-can-20261221-r2",
+      "manifest": "drive-v3-can-20261221-r2/manifest.json",
+      "build_id": "f5cd64236eb4d78cdc9a4b9520964ead6c120340a0624f3d62a7bafd1cedfae4",
+      "state": "installed 2026-12-21 via Central R3 CAN reboot-drive + UPD1 update, CRC32 4da8f6f8, boots 217/121/134; unpowered preflight and ob_demo handoff PASS, no motion test yet",
       "units": [
         1,
         2,
@@ -13,10 +13,10 @@
       ]
     },
     "central": {
-      "release_id": "central-v3-can-relay-20261221-r2",
-      "manifest": "central-v3-can-relay-20261221-r2/manifest.json",
-      "build_id": "2a9ee4bbc38602f04f39dc048e0c5da75ab30e8f373ce266f447ebcac5b3bbe2",
-      "state": "installed 2026-12-21 via ROM DFU recover; 2-page boot journal rolled over to boot 129, motor_en=0, peer_mask=0xf, unpowered preflight PASS, no motion test yet"
+      "release_id": "central-v3-can-relay-20261221-r3",
+      "manifest": "central-v3-can-relay-20261221-r3/manifest.json",
+      "build_id": "da1d1cb1bb5ff2c37b2c558c549794cb83acb0d8a490f54b697337e143bc105f",
+      "state": "installed 2026-12-21 via ROM DFU recover 1-1.3; boot 130 (alternate journal 126/128 free), motor_en=0, peer_mask=0xf, unpowered preflight and ob_demo handoff PASS, no motion test yet"
     },
     "odometry": {
       "release_id": "odom-v3-can-20261221",
@@ -31,6 +31,6 @@
       "state": "deployed 2026-12-19 over central V2 WAV1; identity a61706eb, session=1, display=15, rejects=0 verified with Central R2"
     }
   },
-  "updated_utc": "2026-12-21T07:09:47+00:00",
+  "updated_utc": "2026-12-21T08:01:00+00:00",
   "scope": "Release index for this branch. For current field versions see the integration branch firmware/STATUS.md and individual deployment records. No automatic flash."
 }

@@ -2,7 +2,7 @@
 
 **試験・判定変更前に必読**　[試験を進めるための判断方針](../docs/testing/TEST_POLICY.md)。
 
-12/21 **起動待ち修正版は未配備**。中央R3 `9ad1b1b4`・駆動R2 `f5cd6423`・測位据置 `e081dc9c` で[オフライン検証](PROGRESS.md)完了。次は実機での版照合・更新と台上 turn-power の再評価。以下は従来版の配備時記録。
+12/21 **起動待ち修正版（中央R3 `9ad1b1b4` / 駆動R2 `f5cd6423` / 測位据置 `e081dc9c`）を無励磁配備済み**（[記録](PROGRESS.md)・[台帳](releases/CURRENT.json)）。中央R3（boot 130、始動期限4000 ms）、駆動ID1〜3 R2（`reboot-drive` で旧 `TIMEOUT` 解除後 CAN 更新、boot 217/121/134、CRC32 `4da8f6f8`、未許可期限5000 ms）、測位ID4 `e081dc9c`（boot 137、据置）。`preflight --stage unpowered` と `ob_demo check --v3-20261221-r3 --no-upper --verify-turn-handoff` ともに 0 FAIL（`peer_mask=0xf`、`OB peers=f5cd6423×3 e081dc9c`、`motor_en=0`、`sync=69.0 us`、`RAW 9996..10004 us`、`quality=13`、`drive reasons=[0,0,0]`、`can_drops=0`、窓内 `usb_drops delta=0`）。24 V遮断維持・再 `turn-power` 未実施。以下は前回R2配備時の記録。
 
 12/21 **統合V3を無励磁配備済み**（[記録](PROGRESS.md)・[台帳](releases/CURRENT.json)）。中央R2 **`28fc6e69`**（boot 129、未整列VFP修正＋2ページ循環ジャーナルへ移行）、駆動ID1〜3 **`ec29cbb6`**（boot 215/119/132、CRC32 `41c839f7`）、測位ID4 **`e081dc9c`**（boot 137、CRC32 `67366692`）、LED **`a61706eb`**（据置・稼働確認）、Upper **`6e8ee084`**（据置・J601極性は実機確認待ち）。`preflight --stage unpowered` PASS（`peer_mask=0xf`、`motor_en=0`、INA228 J511 23.084 V / 0.500 A、J512 23.035 V / 0.111 A、ODOM `tx_drops=0`・`errors=0`・`alst=0`・`RAW 9995..10006 us`、`sync=29.0 us`、`drive reasons=[0,0,0]`）。24 V遮断維持、動作・走行試験は未実施。mini PC作業ツリー `~/Desktop/dsd-v3-20261221`。
 

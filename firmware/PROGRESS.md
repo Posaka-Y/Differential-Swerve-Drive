@@ -1,10 +1,16 @@
 # Firmware progress
 
-## 2026-12-21　C620起動待ちの修正版（未配備）
+## 2026-12-21　C620起動待ち修正版（中央R3 `9ad1b1b4` / 駆動R2 `f5cd6423`）を無励磁配備
 
-台上 turn-power の報告では接触器投入から6台応答まで1.69〜1.73秒、Readyは+1752 ms。出力許可を出さない300 ms保持の完了より52 ms早く駆動3台の未許可期限が切れた。中央の始動期限を4000 ms、駆動の未許可期限を5000 msへ変更。ソース `7a0a6eb`、ARM GCC 13.2.1。中央R3 `9ad1b1b4` と駆動R2 `f5cd6423` を候補として保存。測位 `e081dc9c` は既存版と全バイト一致。
+台上 `turn-power`（`ob-turn-power-yusufg3k`）で接触器投入から6台 C620 応答まで 1.69〜1.73 s、Ready `+1752 ms` の実測を受け、中央の始動期限を `4000 ms`、駆動の未許可期限を `5000 ms` へ変更（ソース `7a0a6eb`、ARM GCC 13.2.1）。ホスト19件、駆動単体、3 ELFの未整列検査（0件）、Unicorn起動128→129→130→257（fault 0）、中央受信・測位送信・CAN更新と復元、`reboot-drive` 実ローダー統合試験に合格後、24 V動力物理遮断確認のもと配備。
 
-ホスト19件、駆動単体、3 ELFの未整列検査（0件）、Unicorn起動128→129→130→257（fault 0）、中央受信・測位送信・CAN更新と復元に合格。R3経由でID1〜3の `ec29cbb6` ↔ `f5cd6423` を模擬。実機書込み・再試験は未実施。
+- **中央R3 `9ad1b1b4`**（54,760 B, SHA-256 `da1d1cb1bb5ff2c37b2c558c549794cb83acb0d8a490f54b697337e143bc105f`）: ROM DFU `--recover 1-1.3` で書込み・512 KiB 読戻し一致（退避時 `primary: free=0/128`, `alternate: free=127/128`, `highest=129`）、`boot=130` で `/dev/ttyACM1` 再列挙。
+- **駆動ID1〜3 R2 `f5cd6423`**（17,852 B, CRC32 `4da8f6f8`）: 前回 `turn-power` でラッチした `errors=1024`（`DRIVE_ERR_TIMEOUT`）により初回更新は安全停止。新設 `tools.firmware_v3 reboot-drive`（UID認証 `BOOT` → 常駐ローダー1秒自動起動）で無通電解除後、中央R3経由で `ec29cbb6 → f5cd6423` へCAN更新。
+  - ID1: boot `215 (errors=1024) → 216 → 217`、DATA再試行 `9`
+  - ID2: boot `119 (errors=1024) → 120 → 121`、DATA再試行 `12`
+  - ID3: boot `132 (errors=1024) → 133 → 134`、DATA再試行 `21`
+- **測位ID4 `e081dc9c`**（据置・全バイト一致確認）: 中央R3経由 `identify` で `boot=137` 一致。
+- **配備後無励磁検証**: `preflight --stage unpowered` 全PASS、`ob_demo check --v3-20261221-r3 --no-upper --verify-turn-handoff` 0 FAIL（`OB peers=f5cd6423×3 e081dc9c`, `sync=69.0 us`, `RAW 9996..10004 us`, `quality=13`, `drive reasons=[0,0,0]`, `can_drops=0`, 窓内 `usb_drops delta=0`）。`tools.dsd diagnose`・`explain`・`watch`（`ff69d6d`）も配備済み。次は24 V再投入後の台上 `turn-power` → `turn-lift`。
 
 ## 2026-12-21　統合V3（中央 28fc6e69 / 駆動 ec29cbb6 / 測位 e081dc9c）を無励磁配備
 
