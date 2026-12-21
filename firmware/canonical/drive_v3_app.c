@@ -189,8 +189,9 @@ static void control(drive_app_t *a, uint32_t ms, drive_sample_t m, float dt)
     }
     a->steer_target = steer;
     const float blend = fabsf(wheel) < 30.f ? fabsf(wheel) / 30.f : 1.f;
-    u->config.drive_mode_kp = 30.f + 30.f * blend;
-    u->config.drive_mode_ki = 20.f + 30.f * blend;
+    // Restore the dev16 low-speed PI only. No friction FF or stuck-Ki boost.
+    u->config.drive_mode_kp = 90.f - 30.f * blend;
+    u->config.drive_mode_ki = 100.f - 50.f * blend;
     float rpm[2] = {m.rpm1,m.rpm2};
     const int16_t cmd[2] = {a->output.motor1_current,a->output.motor2_current};
     for (unsigned i=0; i<2; ++i) {

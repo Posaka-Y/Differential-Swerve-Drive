@@ -22,8 +22,12 @@ extern "C" void __wrap_unit_controller_update(unit_controller_t *u, const unit_m
     const float b=std::min(1.f,std::abs(wheel)/30);
     const float target=wheel/DSD_DRIVE_DRIVE_RATIO;
     auto &cfg=u->config;
-    if (changes&P) cfg.drive_mode_kp=90-30*b;
-    if (changes&I) cfg.drive_mode_ki=100-50*b;
+    // The PI case now runs the deployed-source schedule untouched.
+    // Reconstruct the R2 baseline for comparisons only.
+    assert(std::abs(cfg.drive_mode_kp-(90-30*b))<.001f);
+    assert(std::abs(cfg.drive_mode_ki-(100-50*b))<.001f);
+    if (!(changes&P)) cfg.drive_mode_kp=30+30*b;
+    if (!(changes&I)) cfg.drive_mode_ki=20+30*b;
     if (changes&Coulomb) u->drive_accel_ff_current+=450*target/(std::abs(target)+3);
     if (changes&Viscous) u->drive_accel_ff_current+=6*target;
     if (changes&Boost) {

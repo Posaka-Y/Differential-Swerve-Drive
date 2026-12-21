@@ -241,7 +241,9 @@ int main(int argc,char **argv) {
         for (int i=0;i<3;i++) {
             const double initial[]={-449.824, -432.598, 89.736};
             angle[i]=plant[i].steer_deg=initial[i];
-            plant[i].stiction=stalled ? 500 : 420;
+            // All loads in the R2 comparison must now start. A separately
+            // immobilized wheel must still trigger WheelError.
+            plant[i].stiction=(stalled && i==1) ? 5000 : 350+75*i;
         }
         motor_check();
         assert(select(Lifted)); arm(); enable(); hold(400);
