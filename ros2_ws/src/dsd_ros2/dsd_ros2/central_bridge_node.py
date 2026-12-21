@@ -19,6 +19,7 @@ from std_msgs.msg import (
     ByteMultiArray,
     Float32MultiArray,
     String,
+    UInt8,
     UInt8MultiArray,
     UInt64MultiArray,
 )
@@ -47,9 +48,31 @@ class CentralBridge(Node):
         if self.ob_mode not in ("off", "inspect", "manual", "rotation"):
             raise ValueError("invalid OB bridge mode")
         self.source = self.declare_parameter("control_source", "auto_exclusive").value
-        if self.source not in ("auto_exclusive", "teleop", "twist", "trial", "mission"):
+        if self.source not in (
+            "auto_exclusive",
+            "teleop",
+            "twist",
+            "trial",
+            "mission",
+            "probe",
+        ):
             raise ValueError("invalid control_source")
         self.owner = None
+        self.polarity_mask = self.polarity_epoch = self.polarity_stamp = 0
+        self.pending_polarity = None
+        self.fast_us = self.fast_at = self.pad_at = self.spin_at = 0
+        self.spin = 0.0
+        self.probe_stopped = False
+        self.polarity_ack = self.create_publisher(
+            String, "/state/polarity_ack", qos.QOS_EVENT
+        )
+        if self.source == "probe" and self.ob_mode == "off":
+            self.create_subscription(
+                UInt8, "/cmd/polarity_mask", self.polarity, qos.QOS_EVENT
+            )
+            self.create_subscription(
+                TwistStamped, "/cmd/probe_twist", self.probe_twist, qos.QOS_CMD_STREAM
+            )
         self.upper_ok_ns = None
         self.require_upper = self.declare_parameter(
             "require_upper_drive_ok", False
@@ -119,12 +142,16 @@ class CentralBridge(Node):
             self.declare_parameter("forward_upper_goal", True).value
             and self.ob_mode == "off"
         )
-        if self.forward_upper and self.source != "trial":
+        if self.forward_upper and self.source not in ("trial", "probe"):
             self.create_subscription(
                 Float32MultiArray, "/cmd/upper_goal", self.goal, qos.QOS_CMD_STREAM
             )
 
         transport = self.declare_parameter("transport", "pipe").value
+        self.use_cache = self.declare_parameter("use_polarity_cache", False).value
+        if self.use_cache and (transport != "serial" or self.source != "trial" or self.ob_mode != "off"):
+            raise ValueError("cached polarity requires a serial trial")
+        self.trial_mask = None
         self.telemetry = Telemetry(transport)
         self.stepped = self.declare_parameter("stepped", False).value
         self.child = None
@@ -133,8 +160,22 @@ class CentralBridge(Node):
             exe = self.declare_parameter(
                 "sil_path", str(root / "central_firmware/build/host/sil/sil_bridge_cli")
             ).value
+            if (
+                self.source == "probe"
+                and self.ob_mode == "off"
+                and self.declare_parameter("sim_auto_run", False).value
+            ):
+                self.create_subscription(
+                    ByteMultiArray,
+                    "/sim/probe_input",
+                    self.sim_input,
+                    qos.QOS_CMD_STREAM,
+                )
+            reversed_mask = self.declare_parameter("reversed_mask", 0).value
             self.child = subprocess.Popen(
-                [exe] + (["--stepped"] if self.stepped else []),
+                [exe]
+                + (["--stepped"] if self.stepped else [])
+                + (["--reversed-mask", str(reversed_mask)] if reversed_mask else []),
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 bufsize=0,
@@ -231,7 +272,87 @@ class CentralBridge(Node):
             source == "teleop" and self.source in ("trial", "mission")
         )
 
+    def stop_probe(self):
+        self.probe_stopped = True
+        self.spin = self.spin_at = self.pad_at = 0
+        self.pending_polarity = None
+        self.send_mode(link.STOP)
+
+    def held(self):
+        return (
+            not self.probe_stopped
+            and 0 <= time.time_ns() - self.pad_at < TIMEOUT * 10**6
+        )
+
+    def polarity(self, msg, info):
+        if (
+            self.valid
+            and self.held()
+            and fresh(info)
+            and msg.data <= 7
+            and not self.spin
+            and self.fast_us > self.polarity_stamp
+            and self.last_state[:2] == (2, 1)
+            and time.monotonic() - self.fast_at < 0.1
+            and self.pending_polarity is None
+        ):
+            self.polarity_stamp = self.fast_us
+            self.pending_polarity = (self.boot, self.epoch, self.fast_us, msg.data)
+            self.send(
+                link.POLARITY_SET,
+                link.LAYOUT[link.POLARITY_SET].pack(*self.pending_polarity),
+            )
+
+    def probe_twist(self, msg, info):
+        w = msg.twist.angular.z
+        if (
+            self.valid
+            and self.held()
+            and fresh(info)
+            and msg.header.frame_id == "base_link"
+            and abs(w) <= 0.55
+            and (
+                not w
+                or (
+                    self.polarity_epoch == self.epoch
+                    and self.epoch
+                    and self.pending_polarity is None
+                )
+            )
+        ):
+            self.spin, self.spin_at = w, info["source_timestamp"]
+
+    def sim_input(self, msg, info):
+        # Only a pipe bridge subscribes. Synthetic ARM never enters /cmd/mode_req.
+        if not fresh(info) or self.probe_stopped:
+            return
+        self.teleop(msg, info)
+        if self.sample == 5 and not self.probe_stopped:
+            self.send_mode(link.ARM)
+
+    def restore_trial_mask(self, us):
+        # One attempt per power epoch. Never queue a RUN for a late ACK.
+        if self.pending_polarity is not None or self.polarity_epoch == self.epoch:
+            return
+        if self.trial_mask is None:
+            self.send_mode(link.STOP)
+            return
+        self.pending_polarity = (self.boot, self.epoch, us, self.trial_mask)
+        self.send(link.POLARITY_SET, link.LAYOUT[link.POLARITY_SET].pack(*self.pending_polarity))
+
     def mode(self, msg, info):
+        if self.source == "trial" and self.use_cache and list(msg.data) == [link.RUN_TRAJ]:
+            if not self.epoch or self.polarity_epoch != self.epoch or self.polarity_mask != self.trial_mask:
+                self.get_logger().error("Trial stopped: no matching polarity ACK")
+                return self.send_mode(link.STOP)
+        if self.source == "probe":
+            if list(msg.data) == [link.STOP]:
+                return self.stop_probe()
+            if self.probe_stopped or list(msg.data) not in (
+                [link.ARM],
+                [link.RUN_TELEOP],
+            ):
+                return
         if list(msg.data) == [link.RUN_TELEOP] and self.source in ("trial", "mission"):
             return
         if list(msg.data) == [link.RUN_TRAJ] and self.source in ("twist", "teleop"):
@@ -240,7 +361,7 @@ class CentralBridge(Node):
             self.send_mode(msg.data[0])
 
     def chunk(self, msg):
-        if self.source in ("twist", "teleop"):
+        if self.source in ("twist", "teleop", "probe"):
             return
         if link.CHUNK.size <= len(msg.data) <= 240:
             self.send(link.TRAJECTORY_CHUNK, b"".join(msg.data))
@@ -249,13 +370,39 @@ class CentralBridge(Node):
         if len(msg.data) == link.LAYOUT[link.TELEOP_INPUT].size:
             payload = b"".join(msg.data)
             seq, age, flags, *axes = link.LAYOUT[link.TELEOP_INPUT].unpack(payload)
+            sample_at = info["source_timestamp"] - age * 10**6
             delay = time.time_ns() - info["source_timestamp"]
             age = min(65535, age + delay // 1_000_000)
             if delay < 0 or age >= TIMEOUT:
+                if self.source == "probe":
+                    return self.stop_probe()
                 if self.source != "twist" and self.owner != "twist":
                     self.send_mode(link.STOP)
                 return
-            if not self.claim("teleop"):
+            if self.source == "probe":
+                held = (
+                    flags & link.CONNECTED
+                    and flags & link.R1
+                    and not flags & (link.L1 | link.CIRCLE)
+                )
+                if self.probe_stopped:
+                    return
+                if flags & link.CIRCLE or (
+                    self.pad_at and (not held or not self.held())
+                ):
+                    return self.stop_probe()
+                self.pad_at = sample_at if held else 0
+                if (
+                    self.spin
+                    and not 0 <= time.time_ns() - self.spin_at < TIMEOUT * 10**6
+                ):
+                    return self.stop_probe()
+                axes = (0.0, 0.0, self.spin if held else 0.0)
+                if axes[2]:
+                    flags &= ~link.NEUTRAL
+                elif held:
+                    flags |= link.NEUTRAL
+            elif not self.claim("teleop"):
                 return
             payload = link.LAYOUT[link.TELEOP_INPUT].pack(seq, age, flags, *axes)
             self.sample = max(self.sample, seq)
@@ -362,12 +509,36 @@ class CentralBridge(Node):
                 values = link.LAYOUT[p.type].unpack(p.payload)
                 if p.type == link.HELLO:
                     self.sysid_raw = None
+                    if values[3] != self.boot:
+                        self.polarity_stamp = 0
+                    self.fast_us = self.spin = self.spin_at = self.pad_at = 0
+                    self.pending_polarity = None
+                    self.polarity_mask = self.polarity_epoch = 0
                     role, self.build_id, self.hash, self.boot, self.epoch = values
                     self.valid = (
                         role == 1 and self.hash == CONSTANTS_HASH and bool(self.boot)
                     )
+                    if self.valid and self.use_cache:
+                        from .polarity_probe import load_cache
+                        self.trial_mask = load_cache(self.boot)
+                        if self.trial_mask is None:
+                            self.get_logger().error("No polarity result for these boots")
                     if not self.valid:
                         self.get_logger().error("Central identity/constants mismatch")
+                elif self.valid and p.type == link.POLARITY_ACK:
+                    if values == self.pending_polarity:
+                        boot, epoch, stamp, mask = values
+                        self.pending_polarity = None
+                        self.polarity_mask, self.polarity_epoch = mask, epoch
+                        payload = dict(
+                            boot=boot,
+                            epoch=epoch,
+                            state_us=stamp,
+                            mask=mask,
+                            seq=p.seq,
+                            t_s=stamp * 1e-6,
+                        )
+                        self.polarity_ack.publish(String(data=json.dumps(payload)))
                 elif self.valid and self.sync.samples:
                     self.publish_frame(p.type, *values)
         return barrier
@@ -382,6 +553,15 @@ class CentralBridge(Node):
         if kind == link.STATE_FAST:
             self.refresh_led(us)
             x, y, yaw, vx, vy, w, state, reason, motor, flags, applied = v
+            self.fast_us, self.fast_at = us, time.monotonic()
+            if not motor:
+                self.polarity_mask = self.polarity_epoch = 0
+                self.pending_polarity = None
+            if self.source == "trial" and self.use_cache and state == 2 and motor:
+                self.restore_trial_mask(us)
+            if self.source == "probe" and state in (4, 5):
+                self.spin = self.spin_at = self.pad_at = 0
+                self.probe_stopped = True
             degraded = bool(flags & CLOCK_DEGRADED)
             if degraded and not self.clock_degraded:
                 # Central fell back from its crystal to HSI: the fitted rate no longer holds.
@@ -431,6 +611,8 @@ class CentralBridge(Node):
                     build_id=self.build_id,
                     boot_id=self.boot,
                     control_epoch=self.epoch,
+                    polarity_mask=self.polarity_mask,
+                    polarity_epoch=self.polarity_epoch,
                     **self.telemetry.fields(us, self.sync),
                     **self.power,
                 )

@@ -32,7 +32,7 @@ void CentralApp::hello(uint16_t n)
 // A stale retry from an earlier power cycle cannot authorize a new mask.
 bool CentralApp::set_polarity(uint64_t us, const Polarity &q)
 {
-    if (!in.local_manual || op.state!=OperationState::Ready || !zero_targets ||
+    if (op.state!=OperationState::Ready || !zero_targets ||
         !op.output_permitted || !op.input_fresh || estop || failed || !io.estop_ok() ||
         q.boot!=boot || q.epoch!=op.epoch || q.mask>7 || q.state_us<=polarity_stamp ||
         q.state_us>us || us-q.state_us>=100000) return false;
@@ -79,6 +79,9 @@ void CentralApp::read_host(uint64_t us)
             if (connected) hello(p.header.seq);
         } else if (connected) {
             if (p.header.type==POLARITY_SET) {
+#ifdef DSD_CAN_RELAY
+                if (setup_blocked || rotation.selected()) continue;
+#endif
                 alignas(8) Polarity q{};
                 if (p.read(q) && set_polarity(us,q)) emit(POLARITY_ACK,++seq,q);
                 continue;

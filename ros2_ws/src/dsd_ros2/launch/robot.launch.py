@@ -36,6 +36,12 @@ def robot(context):
     if not params_file.is_file():
         raise FileNotFoundError(params_file)
     mode = arg("mode")
+    cached = arg("use_polarity_cache") == "true"
+    if cached and (sim or mode != "trial"):
+        raise ValueError("use_polarity_cache requires a hardware trial")
+    auto = arg("sim_auto_run") == "true"
+    if auto and (not sim or mode != "probe" or arg("gamepad") == "true"):
+        raise ValueError("sim_auto_run requires simulated probe without gamepad")
     route = arg("route")
     use_mission = arg("use_mission") == "true"
     if mode != "field" and (route or use_mission):
@@ -55,6 +61,7 @@ def robot(context):
         raise RuntimeError("use_upper_dm:=true requires sim:=false (real central)")
     actions = [
         node("central_bridge", transport="pipe" if sim else "serial", port=arg("port"),
+             sim_auto_run=auto, use_polarity_cache=cached,
              forward_upper_goal=not upper_dm, require_upper_drive_ok=upper_dm,
              control_source="auto_exclusive" if mode == "inspect" else source,
              ob_mode=ParameterValue("inspect" if mode == "inspect" else "off", value_type=str)),
@@ -64,6 +71,8 @@ def robot(context):
     ]
     if mode == "field":
         actions.append(node("planner", planner_mode=arg("planner_mode"), **planner))
+    elif mode == "probe":
+        actions.append(node("polarity_probe", sim_auto_run=auto, simulated=sim))
     elif mode == "trial":
         config = Path(arg("trial_config") or Path(__file__).resolve().parents[1]
                       / "config/trials/hold.yaml").expanduser().resolve(strict=True)
@@ -95,7 +104,7 @@ def robot(context):
     if upper_dm:
         actions.append(node("upper_dm", sdk_path=arg("upper_sdk"), uid_dir=arg("upper_uid_dir")))
     if mode != "inspect" and (not sim or arg("gamepad") == "true"):
-        actions.append(node("teleop", manual=mode != "trial" and not route and not use_mission, require_upper_drive_ok=upper_dm))
+        actions.append(node("teleop", manual=mode not in ("trial", "probe") and not route and not use_mission, require_upper_drive_ok=upper_dm))
     if arg("use_urg") == "true":
         usb = PathJoinSubstitution([FindPackageShare("urg_node2_nl"), "launch", "usb_view.launch.py"])
         actions.append(IncludeLaunchDescription(PythonLaunchDescriptionSource(usb)))
@@ -123,6 +132,8 @@ def generate_launch_description():
         DeclareLaunchArgument(k, default_value=v, choices=["true", "false"])
         for k, v in [
             ("sim", "true"),
+            ("use_polarity_cache", "false"),
+            ("sim_auto_run", "false"),
             ("use_urg", "false"),
             ("use_camera", "false"),
             ("use_mission", "false"),
@@ -137,7 +148,7 @@ def generate_launch_description():
     return LaunchDescription(
         flags
         + [
-            DeclareLaunchArgument("mode", default_value="field", choices=["field", "trial", "teleop", "inspect"]),
+            DeclareLaunchArgument("mode", default_value="field", choices=["field", "trial", "teleop", "inspect", "probe"]),
             DeclareLaunchArgument("trial_config", default_value=""),
             DeclareLaunchArgument("params_file", default_value=""),
             DeclareLaunchArgument("urdf_path", default_value=""),
