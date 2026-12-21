@@ -1,5 +1,13 @@
 # Firmware progress
 
+## 2026-12-21　旧低速PI配備・台上2回ともID3の輪速不足
+
+ソース7853085、配布情報eaa409e。駆動は0〜30 rpmでKp 90→60、Ki 100→50を復元。摩擦FF・固着積分増幅は追加なし。中央はR7に駆動タグ反映。ホスト23件・Jazzy等170件、発進比較648区間の一致、ARMのSPI途絶50位相・仮想5枚の旋回・操作解放・異常停止、駆動3台のR2→R3→R2→R3のCAN模擬合格。
+
+24 V物理遮断、R5 boot 132のWheelError後の出力OFFを確認。中央R8 `9be140b9` はUSB自動DFUで512 KiB読戻し一致、boot 133。駆動3局 `f5cd6423` → `3b616b48`、CRC32 5d52655a、DATA再試行8/27/14、boot 218/122/135。測位e081dc9c boot 137据置。無励磁点検と切替確認ob-check-nokzqm5q合格。
+
+台上ob-turn-power-ls_ak8iv合格、ob-turn-lift-cprbt9t_中止。現地で24 V遮断・外部干渉なし確認、中央RESET後boot 134でob-check-oxi3k44s合格。再投入後ob-turn-power-4d7zw6n_は開始待ち時間切れ、出力なし。再開承認後ob-turn-power-m7o6cqvu合格、ob-turn-lift-qgiy7_9o中止。[比較](../output/sim-review/r8-id3-20261221/README.md)。最終epoch 2、中央Fault・motor_en=0、全輪状態36、異常コード0、0 rpm。再始動なし。終了後の24 V物理遮断は未確認。
+
 ## 2026-12-21　中央R7候補のIMU途絶判定と非対称負荷の再生
 
 [比較結果・再現方法](../output/sim-review/r7-imu-load-20261221/README.md)。12/19のARM試験で導入された35 msは100 msの操作入力期限より十分早い故障停止を確認する試験値。中央の3組連続判定導入後は注入位相により超過。R7は測位基板の明示する新着途絶を通信欠落と区別する。中央 `a8d969d0`（ソース `c28187e`、55,148 B）。駆動R2・測位は配備版と同一。ARM模擬50位相でR6は30〜43 ms、R7は21〜34 ms。CTest 23件、ROS 2・更新等169件、仮想5枚の旋回・異常停止とROS無励磁引継ぎ合格。旧PIは非対称負荷120区間で速度条件を満たした。定速誤差RMSは5.00 rpm残る。駆動候補はシム限定。実機操作・書込みなし。
