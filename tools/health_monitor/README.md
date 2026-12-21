@@ -2,19 +2,37 @@
 
 ロボットの正常性（CAN バス健全性・INA228 バッテリー電圧/電流・駆動 3 ユニットの電流/温度/エラー/鮮度・F405 ODOM/IMU）を **読み取り専用** でリアルタイム監視する軽量モニターです。アクチュエーター指令や電源 ON / Flash 書込みは一切送信しません。
 
-## すぐ起動する
+## Central V3 と ROS 2
+
+リポジトリ直下から起動します。IP は mini PC の機体 LAN アドレスに置き換えてください。
+
+```bash
+# スマホのブラウザーのみ
+python3 tools/health_monitor/app.py --headless --host 10.42.0.1 --port 8766 --v3-api
+# Pixel アプリとブラウザーを同時に使う
+python3 mobile/serve.py --ip 10.42.0.1 --central-v3-api --http-port 8766
+```
+
+- ブラウザーは `http://10.42.0.1:8766` を開きます。APK・CA は不要です。HTTP は平文で、同じ LAN の利用者が監視元を切り替えられます。信頼できる機体 LAN でのみ使用してください。
+- Pixel 5a の既存 APK v0.5.0 は起動時に表示される公開 CA をアプリに読み込み、`https://10.42.0.1:8765` に接続します。再ビルドは不要です。
+- `V3 API` は既定で `http://127.0.0.1:8780/api/v1/state` を 10 Hz で読みます。USB は開きません。API 停止時は更新中の `.local/firmware/tests/*/samples.jsonl` の最新値を表示し、API 復帰時に戻ります。電流は合計 I です。
+- 単体点検は `--v3-usb [PORT]`（pyserial 必須）。API が稼働中または USB が使用中なら API 監視へ移ります。直接接続時は HELLO と TIME_SYNC のみ送信し、M1/M2 を個別表示します。ROS 2 起動前に「USB解放」を押してください。
+- ログ選択から「再生」「追従」を選べます。CLI では `--log PATH --replay` が再生、`--log PATH` が追従です。
+- 自動起動は下記インストーラの `--mode v3-api` が既定です。`v3-usb`、`v2-usb`、`demo` も選べます。HTTPS は 8765、HTTP は 8766 で、`--http-port 0` で HTTP を無効化できます。
+
+## V2・デモ・ログ
 
 - **Ubuntu デスクトップ / アプリ一覧**: `Robot Monitor` アイコンをクリック（専用ウィンドウが即起動）
 - **コマンド**:
   ```bash
-  ./tools/health_monitor/start.sh            # Central V2 USB 自動探索（待機中も画面起動）
-  ./tools/health_monitor/start.sh --demo     # 機体未接続時のデモ波形＋異常テスト
-  ./tools/health_monitor/start.sh --log .local/.../file.jsonl --replay
+  bash tools/health_monitor/start.sh            # Central V2 USB 自動探索（待機中も画面起動）
+  bash tools/health_monitor/start.sh --demo     # 機体未接続時のデモ波形＋異常テスト
+  bash tools/health_monitor/start.sh --log .local/.../file.jsonl --replay
   ```
 
 ## テスト中の監視（USB 排他衝突の回避）
 
-- **待機・単体点検中**: `USB 自動` で `/dev/serial/by-id/*Central_V2*` に接続し、`both` + `battery`（1 Hz）を自動取得します。
+- **待機・単体点検中**: `V2 USB` で `/dev/serial/by-id/*Central_V2*` に接続し、`both` + `battery`（1 Hz）を自動取得します。
 - **走行テスト実行中**: `central_v2_rc.py` / `canable_rc.py` が USB を占有している間は自動で `.local/` 内の最新更新中 `.jsonl` へ追従切替し、テスト終了後に USB が空くと自動で Central V2 直接監視へ復帰します（画面上部から手動でログを選ぶことも可能です）。
 - **mini PC で電源投入と同時に自動起動（SSH 不要）**:
   mini PC 側で初回に 1 回だけインストーラを実行します（ログインなしでも電源投入だけで HTTPS 配信が自動起動します）。
@@ -28,5 +46,5 @@
   ```
 - **手動でヘッドレス起動する場合**:
   ```bash
-  ./tools/health_monitor/start.sh --headless --host 0.0.0.0 --port 8766
+  bash tools/health_monitor/start.sh --headless --host 0.0.0.0 --port 8766
   ```

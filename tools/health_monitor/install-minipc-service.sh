@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install (or uninstall) the boot-time Robot Health Monitor HTTPS server on mini PC.
 #
-# Usage on mini PC:
+# Usage on mini PC: [--mode v3-api|v3-usb|v2-usb|demo] [--http-port 8766|0]
 #   ./tools/health_monitor/install-minipc-service.sh                   # auto-detect LAN IP
 #   ./tools/health_monitor/install-minipc-service.sh --ip 10.42.0.1    # pin static AP IP
 #   ./tools/health_monitor/install-minipc-service.sh --uninstall
@@ -16,6 +16,8 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 IP="auto"
 IFACE=""
 PORT="8765"
+MODE=v3-api
+HTTP_PORT=8766
 DEMO=""
 UNINSTALL=0
 
@@ -24,6 +26,8 @@ while [[ $# -gt 0 ]]; do
         --ip) IP="$2"; shift 2 ;;
         --iface) IFACE="$2"; shift 2 ;;
         --port) PORT="$2"; shift 2 ;;
+        --mode) MODE="$2"; shift 2 ;;
+        --http-port) HTTP_PORT="$2"; shift 2 ;;
         --demo) DEMO="--demo"; shift ;;
         --uninstall) UNINSTALL=1; shift ;;
         -h|--help)
@@ -45,8 +49,10 @@ if [[ $UNINSTALL -eq 1 ]]; then
     exit 0
 fi
 
+case "$MODE" in v3-api|v3-usb|v2-usb|demo) ;; *) echo "Invalid mode" >&2; exit 2 ;; esac
+[[ "$HTTP_PORT" =~ ^[0-9]+$ ]] || exit 2
 mkdir -p "${UNIT_DIR}"
-EXEC_ARGS="--ip ${IP} --port ${PORT}"
+EXEC_ARGS="--ip ${IP} --port ${PORT} --mode ${MODE} --http-port ${HTTP_PORT}"
 [[ -n "${IFACE}" ]] && EXEC_ARGS="${EXEC_ARGS} --iface ${IFACE}"
 [[ -n "${DEMO}" ]] && EXEC_ARGS="${EXEC_ARGS} ${DEMO}"
 
@@ -69,7 +75,8 @@ WantedBy=default.target
 EOF
 
 systemctl --user daemon-reload
-systemctl --user enable --now "${SERVICE_NAME}"
+systemctl --user enable "${SERVICE_NAME}"
+systemctl --user restart "${SERVICE_NAME}"
 
 if command -v loginctl >/dev/null 2>&1; then
     if loginctl enable-linger "${USER}" 2>/dev/null; then

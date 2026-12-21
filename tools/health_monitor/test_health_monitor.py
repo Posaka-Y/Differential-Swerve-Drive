@@ -31,6 +31,17 @@ from telemetry import (  # noqa: E402
 )
 
 
+from unittest.mock import patch, Mock
+import os
+import socket
+import ssl
+import subprocess
+import tempfile
+from http.server import BaseHTTPRequestHandler
+from sources import MonitorApiSource,CentralV3UsbSource,CONSTANTS_HASH,link
+from mobile import serve
+
+
 class FakeClock:
     def __init__(self, start: float = 100.0):
         self.t = start
@@ -207,6 +218,331 @@ class TestHealthStoreAndServer(unittest.TestCase):
         # Active test log finder returns None or Path without error
         res = find_active_test_log(max_age_s=0.0)
         self.assertIsNone(res)
+
+
+def sample(**diag):
+    fields = dict(
+        op_state="0",
+        op_reason="0",
+        motor_en="0",
+        build_id="42",
+        peer_mask="15",
+        drive1_tag="abcdef01",
+        led_fresh="1",
+        quality="5",
+        min_us="9999",
+        max_us="10001",
+    )
+    fields.update(diag)
+    return dict(
+        source="dsd_ros2",
+        version=1,
+        status="streaming",
+        central=dict(fresh=True, age_ms=7, boot_id=3, control_epoch=4),
+        diagnostics=dict(fresh=True, status=[dict(name="Central", values=fields)]),
+        wheels=[
+            dict(
+                fresh=True,
+                age_ms=8,
+                steer_rad=0.1,
+                wheel_rad_s=1,
+                motor_current_a=3,
+                unit_state=24,
+                fault_code=0,
+                can_tec=0,
+                can_rec=0,
+            )
+            for _ in range(3)
+        ],
+        power=dict(fresh=True, battery_v=25.2, battery_a=2, aux_v=22.6, aux_a=0.5),
+        odom=dict(fresh=True, x_m=1, y_m=2, yaw_rad=0.1, vx_mps=0.2, vy_mps=0.3, omega_rad_s=0.4),
+    )
+
+
+class TestV3(unittest.TestCase):
+    def setUp(self):
+        self.clock = FakeClock()
+        self.store = HealthStore(self.clock)
+
+    def test_pixel_and_idle(self):
+        self.store.ingest_monitor_v1_snapshot(sample())
+        s = self.store.snapshot()
+        self.assertEqual((s["overall"], s["protocol"]), ("HEALTHY", "v3"))
+        self.assertEqual(s["central"]["build_tag"], "0000002a")
+        self.assertEqual(s["units"][0]["state"]["status_list"], ["M1_FB_OK", "M2_FB_OK"])
+        m = self.store.mobile_v1_snapshot()
+        json.dumps(m, allow_nan=False)
+        self.assertEqual((m["version"], m["mode"], m["status"]), (1, "monitor", "streaming"))
+        self.assertEqual(len(m["wheels"]), 3)
+        for w in m["wheels"]:
+            self.assertEqual(
+                (w["total_current_a"], w["peak_current_a"], w["m1_current_a"], w["m2_current_a"]),
+                (3, 3, None, None),
+            )
+        self.assertEqual(m["battery"]["soc_pct"], 50)
+        self.assertEqual(m["chassis"]["omega_rad_s"], 0.4)
+        c = m["health"]["central"]
+        self.assertEqual((c["op_state_name"], c["psr_state"], c["usb_fault_n"]), ("OFF", "OK", 1))
+        self.store.ingest_monitor_v1_snapshot(sample(degraded_flags="16384"))
+        self.assertEqual(self.store.mobile_v1_snapshot()["health"]["central"]["psr_state"], "WARNING")
+
+    def test_stale_and_held(self):
+        s = sample()
+        self.store.ingest_monitor_v1_snapshot(s)
+        for name in ("central", "power", "odom"):
+            s[name].update(fresh=False, age_ms=11)
+        s["wheels"][0]["fresh"] = False
+        self.store.ingest_monitor_v1_snapshot(s)
+        self.clock.t += 0.01
+        m = self.store.mobile_v1_snapshot()
+        self.assertEqual(m["status"], "stale")
+        for x in (m["chassis"], m["battery"], m["health"]["central"]):
+            self.assertFalse(x["fresh"])
+            self.assertEqual(x["age_ms"], 21)
+        self.assertFalse(m["wheels"][0]["fresh"])
+        s["power"].update(fresh=True, battery_v=float("nan"), aux_v=0)
+        self.store.ingest_monitor_v1_snapshot(s)
+        b = self.store.snapshot()["battery"]
+        self.assertEqual(b["ports"][0]["held"]["voltage_v"], 25.2)
+        self.assertEqual(b["last_valid_pct"], 50)
+        json.dumps(self.store.mobile_v1_snapshot(), allow_nan=False)
+
+    def test_samples_replay(self):
+        s = sample(
+            op_state="5",
+            op_reason="6",
+            bus_off="2",
+            peer_mask="7",
+            odom_tx_drops="2",
+            can3_rx_loss_events="1",
+            degraded_flags="1",
+            drive1_sequence_gaps="12",
+        )
+        s["wheels"][0].update(fault_code=10, can_rec=96)
+        s["power"]["battery_v"] = 21
+        with tempfile.TemporaryDirectory() as d, patch("sources.REPO_ROOT", Path(d)):
+            path = Path(d) / ".local/firmware/tests/demo/samples.jsonl"
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps(s) + "\n")
+            self.assertEqual(find_active_test_log(), path)
+            self.assertTrue(MonitorApiSource(self.store)._latest_log())
+            manager = SourceManager(self.store)
+            manager.start_log(path, replay=True)
+            try:
+                for _ in range(100):
+                    if self.store.snapshot()["overall"] == "FAULT":
+                        break
+                    time.sleep(0.01)
+                m = self.store.mobile_v1_snapshot()
+                self.assertEqual(m["mode"], "replay")
+                self.assertEqual(m["wheels"][0]["errors"], ["TIMEOUT"])
+                self.assertEqual(m["wheels"][0]["gaps"], 12)
+                self.assertEqual(m["health"]["central"]["psr_state"], "BUS_OFF")
+                self.assertEqual(m["health"]["central"]["estop_n"], 1)
+                self.assertTrue(
+                    set(
+                        "CENTRAL_FAULT ESTOP DEGRADED U1_FAULT U2_BUSOFF U1_CAN_ERR PEER_MISSING CAN_DROP ODOM_DROP BATT_CRITICAL".split()
+                    )
+                    <= {a["code"] for a in m["health"]["alerts"]}
+                )
+            finally:
+                manager.stop()
+
+    def test_direct_packets(self):
+        def feed(k, *v):
+            layout = link.LAYOUT[k]
+            self.store.ingest_v3_packet(k, layout.unpack(layout.pack(*v)))
+
+        feed(link.HELLO, 1, 42, CONSTANTS_HASH, 5, 6)
+        feed(link.STATE_FAST, 100, 1, 2, 3, 4, 5, 6, 3, 0, 1, 0, 42)
+        feed(link.DRIVE_STATE, 101, 10, 20, 30, 60, 120, 180, -250, 300, 400, 500, 600, 700, *([0] * 13))
+        feed(link.POWER_DIAG, 102, 24, 21.6, 1, 2, 0, 0, *range(12))
+        feed(link.PEER_DIAG, 103, 1, 2, 3, 4, 101, 102, 103, 104, 15)
+        feed(link.LED_DIAG, 104, 123, 1, 2, 3, 4, 9, 0, 0)
+        feed(link.DRIVE_LINK_DIAG, 105, *range(13))
+        feed(link.ODOM_LINK_DIAG, 106, 1, 2, 3, 4, 5)
+        feed(link.UPPER_STATE, 107, 1, 2, 3, 4, 5, 6)
+        for at in (110, 10110):
+            feed(link.IMU_ODOM_RAW, at, *([0] * 12), 5)
+        for k in (link.ODOM_FAULT, link.ODOM_TX_FAULT, link.ODOM_RECOVERY, link.ROTATION_STATUS):
+            self.store.ingest_v3_packet(k, link.LAYOUT[k].unpack(bytes(link.LAYOUT[k].size)))
+        s = self.store.snapshot()
+        self.assertEqual(s["central"]["led"]["tag"], "0000007b")
+        self.assertEqual(s["central"]["upper"]["limit_flags"], 4)
+        self.assertEqual(s["odom"]["min_us"], 10000)
+        self.assertEqual(s["battery"]["voltage_warning"], "low")
+        self.assertEqual(s["units"][0]["tag"], "00000065")
+        w = self.store.mobile_v1_snapshot()["wheels"][0]
+        self.assertEqual((w["m1_current_a"], w["m2_current_a"]), (-0.25, 0.3))
+
+    def test_tx_allowlist(self):
+        for role, digest, boot in [
+            (1, CONSTANTS_HASH, 3),
+            (0, CONSTANTS_HASH, 3),
+            (1, 0, 3),
+            (1, CONSTANTS_HASH, 0),
+        ]:
+            reader = CentralV3UsbSource(self.store)
+            usb = Mock()
+            reply = link.encode(link.HELLO, 1, link.LAYOUT[link.HELLO].pack(role, 42, digest, boot, 0))
+
+            def frames(n):
+                if usb.read.call_count == 2:
+                    reader.stop_event.set()
+                    return b""
+                return reply
+
+            usb.read.side_effect = frames
+            if role and digest and boot:
+                reader._read(usb, "mock")
+            else:
+                with self.assertRaises(ValueError):
+                    reader._read(usb, "mock")
+            packets = [link.decode(c.args[0]) for c in usb.write.call_args_list]
+            self.assertEqual(
+                [p.type for p in packets],
+                [link.HELLO, link.TIME_SYNC] if role and digest and boot else [link.HELLO],
+            )
+            self.assertEqual(link.LAYOUT[link.HELLO].unpack(packets[0].payload)[2], CONSTANTS_HASH)
+
+    def test_api_poll(self):
+        done = threading.Event()
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                if self.path == "/api/v1/state":
+                    self.wfile.write(json.dumps(sample()).encode())
+                    done.set()
+
+            def log_message(self, *args):
+                pass
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as srv:
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            src = MonitorApiSource(self.store, f"http://127.0.0.1:{srv.server_port}")
+            src.start()
+            try:
+                self.assertTrue(done.wait(2))
+                srv.shutdown()
+            finally:
+                src.stop()
+            self.assertEqual(self.store.mobile_v1_snapshot()["status"], "streaming")
+
+    def test_usb_defers_to_api_and_busy_fallback(self):
+        import errno
+        from unittest.mock import MagicMock
+
+        serial = Mock()
+        for active in (True, False):
+            reader = CentralV3UsbSource(self.store, "mock")
+            response = MagicMock()
+            response.__enter__.return_value.read.return_value = json.dumps({"ok": active})
+            serial.Serial.side_effect = OSError(errno.EBUSY, "busy")
+            with (
+                patch.dict(sys.modules, serial=serial),
+                patch("sources.urlopen", return_value=response),
+                patch.object(MonitorApiSource, "run") as fallback,
+            ):
+                reader.run()
+                fallback.assert_called_once()
+                self.assertEqual(serial.Serial.call_count, int(not active))
+
+    def test_battery_thresholds_and_loss(self):
+        for volts, pct, warning in [
+            (19, 0, "critical"),
+            (20, 0, "critical"),
+            (21, 19, "critical"),
+            (21.6, 30, "low"),
+            (25.2, 100, "normal"),
+            (26, 100, "normal"),
+        ]:
+            s = sample()
+            s["power"].update(aux_v=volts, battery_v=float("inf"))
+            self.store.ingest_monitor_v1_snapshot(s)
+            b = self.store.snapshot()["battery"]
+            self.assertEqual((b["led_voltage_pct"], b["voltage_warning"]), (pct, warning))
+        self.clock.t += 2
+        self.assertEqual(self.store.mobile_v1_snapshot()["status"], "stale")
+        self.assertFalse(self.store.mobile_v1_snapshot()["battery"]["fresh"])
+
+    def test_service_defaults(self):
+        import autostart_serve
+
+        with (
+            patch.object(autostart_serve, "wait_for_ip", return_value="127.0.0.1"),
+            patch.object(os, "execv") as run,
+        ):
+            autostart_serve.main([])
+            args = run.call_args.args[1]
+            self.assertEqual(args[-3:], ["--http-port", "8766", "--central-v3-api"])
+            autostart_serve.main(["--demo", "--http-port", "0"])
+            self.assertEqual(run.call_args.args[1][-3:], ["--http-port", "0", "--health-demo"])
+
+    def test_serve_cli(self):
+        for mode, flag in (("--central-v3-api", "--v3-api"), ("--central-v3", "--v3-usb")):
+            with (
+                patch.object(sys, "argv", ["serve", "--ip", "127.0.0.1", mode, "--http-port", "8766"]),
+                patch.object(serve, "credentials", return_value=("ca", "cert", "key")),
+                patch.object(os, "umask"),
+                patch.object(os, "execv", side_effect=SystemExit) as run,
+            ):
+                with self.assertRaises(SystemExit):
+                    serve.main()
+                args = run.call_args.args[1]
+                self.assertIn(flag, args)
+                self.assertIn("--headless", args)
+                self.assertEqual(args[args.index("--http-port") + 1], "8766")
+
+    def test_dual_server(self):
+        with tempfile.TemporaryDirectory() as d, socket.socket() as a, socket.socket() as b:
+            for sock in (a, b):
+                sock.bind(("127.0.0.1", 0))
+            tls, http = [str(sock.getsockname()[1]) for sock in (a, b)]
+            a.close()
+            b.close()
+            with subprocess.Popen(
+                [
+                    sys.executable,
+                    str(serve.HERE / "serve.py"),
+                    "--ip",
+                    "127.0.0.1",
+                    "--port",
+                    tls,
+                    "--http-port",
+                    http,
+                    "--health-demo",
+                ],
+                env=dict(os.environ, XDG_DATA_HOME=d),
+                stdout=subprocess.PIPE,
+            ) as proc:
+                try:
+                    base = "http://127.0.0.1:" + http
+                    for _ in range(100):
+                        try:
+                            with urlopen(base + "/healthz", timeout=0.5) as response:
+                                self.assertTrue(json.load(response)["ok"])
+                            break
+                        except OSError:
+                            time.sleep(0.05)
+                    context = ssl.create_default_context(
+                        cafile=str(Path(d) / "dsd-mobile/tls/DSD-monitor-CA.crt")
+                    )
+
+                    def pixel():
+                        with urlopen(
+                            "https://127.0.0.1:" + tls + "/api/v1/state", context=context, timeout=2
+                        ) as r:
+                            return json.load(r)
+
+                    self.assertEqual(pixel()["mode"], "replay")
+                    with urlopen(Request(base + "/api/source", data=b'{"mode":"idle"}')) as r:
+                        self.assertTrue(json.load(r)["ok"])
+                    self.assertEqual(pixel()["status"], "waiting")
+                finally:
+                    proc.send_signal(2)
+                    proc.wait(timeout=4)
 
 
 if __name__ == "__main__":

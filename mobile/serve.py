@@ -51,40 +51,102 @@ def credentials(directory, address):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ip", type=ipaddress.IPv4Address, required=True,
-                        help="IPv4 address assigned to the mini PC on the robot LAN")
+    parser.add_argument(
+        "--ip",
+        type=ipaddress.IPv4Address,
+        required=True,
+        help="IPv4 address assigned to the mini PC on the robot LAN",
+    )
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--http-port", type=int, default=0)
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--replay", type=Path)
     source.add_argument("--usb", metavar="DEVICE")
-    source.add_argument("--central-v2", nargs="?", const="", default=None, metavar="DEVICE",
-                        help="Stream Central V2 health (CAN, INA228 battery, drive diag, ODOM)")
-    source.add_argument("--health-log", type=Path, metavar="JSONL",
-                        help="Tail a live Central V2 / canable_rc .jsonl test log")
-    source.add_argument("--health-demo", action="store_true",
-                        help="Serve synthetic Robot Health Monitor demo telemetry over HTTPS")
+    source.add_argument("--central-v3-api", nargs="?", const="http://127.0.0.1:8780", metavar="URL")
+    source.add_argument("--central-v3", nargs="?", const="", metavar="DEVICE")
+    source.add_argument(
+        "--central-v2",
+        nargs="?",
+        const="",
+        default=None,
+        metavar="DEVICE",
+        help="Stream Central V2 health (CAN, INA228 battery, drive diag, ODOM)",
+    )
+    source.add_argument(
+        "--health-log", type=Path, metavar="JSONL", help="Tail a live Central V2 / canable_rc .jsonl test log"
+    )
+    source.add_argument(
+        "--health-demo",
+        action="store_true",
+        help="Serve synthetic Robot Health Monitor demo telemetry over HTTPS",
+    )
     args = parser.parse_args()
     if args.ip.is_unspecified or args.ip.is_multicast or not 1 <= args.port <= 65535:
         parser.error("Choose the IP of one local interface and a valid port.")
+    health = (
+        any(x is not None for x in (args.central_v3_api, args.central_v3, args.central_v2, args.health_log))
+        or args.health_demo
+    )
+    if args.http_port and (not health or not 1 <= args.http_port <= 65535 or args.http_port == args.port):
+        parser.error("--http-port needs a health source and a distinct valid port")
     os.umask(0o077)
     home = Path(os.getenv("XDG_DATA_HOME", Path.home() / ".local/share"))
     ca, cert, key = credentials(home / "dsd-mobile/tls", str(args.ip))
-    print(f"Pixel 接続先   https://{args.ip}:{args.port}\n"
-          f"Pixel に渡す公開証明書   {ca}", flush=True)
-    if args.central_v2 is not None or args.health_log is not None or args.health_demo:
+    print(f"Pixel 接続先   https://{args.ip}:{args.port}\nPixel に渡す公開証明書   {ca}", flush=True)
+    if health:
+        browser = f"http://{args.ip}:{args.http_port}" if args.http_port else f"https://{args.ip}:{args.port}"
+        print(f"スマートフォン Browser  {browser}", flush=True)
         health_app = HERE.parent / "tools/health_monitor/app.py"
-        extra = ["--demo"] if args.health_demo else (
-            ["--log", str(args.health_log)] if args.health_log else
-            (["--usb", args.central_v2] if args.central_v2 else ["--usb"])
+        if args.central_v3_api is not None:
+            extra = ["--v3-api", args.central_v3_api]
+        elif args.central_v3 is not None:
+            extra = ["--v3-usb", args.central_v3]
+        elif args.health_demo:
+            extra = ["--demo"]
+        elif args.health_log:
+            extra = ["--log", str(args.health_log)]
+        else:
+            extra = ["--v2-usb", args.central_v2]
+        os.execv(
+            sys.executable,
+            [
+                sys.executable,
+                str(health_app),
+                "--http-port",
+                str(args.http_port),
+                "--headless",
+                "--host",
+                str(args.ip),
+                "--port",
+                str(args.port),
+                "--cert",
+                str(cert),
+                "--key",
+                str(key),
+                *extra,
+            ],
         )
-        os.execv(sys.executable, [sys.executable, str(health_app), "--headless",
-                                  "--host", str(args.ip), "--port", str(args.port),
-                                  "--cert", str(cert), "--key", str(key), *extra])
-    source_args = ["--usb", args.usb] if args.usb else [
-        "--replay", str(args.replay or HERE / "android/assets/example.jsonl")]
-    os.execv(sys.executable, [sys.executable, str(HERE / "bridge.py"), "--bind", str(args.ip),
-                              "--port", str(args.port), "--cert", str(cert), "--key", str(key),
-                              *source_args])
+    source_args = (
+        ["--usb", args.usb]
+        if args.usb
+        else ["--replay", str(args.replay or HERE / "android/assets/example.jsonl")]
+    )
+    os.execv(
+        sys.executable,
+        [
+            sys.executable,
+            str(HERE / "bridge.py"),
+            "--bind",
+            str(args.ip),
+            "--port",
+            str(args.port),
+            "--cert",
+            str(cert),
+            "--key",
+            str(key),
+            *source_args,
+        ],
+    )
 
 
 if __name__ == "__main__":

@@ -1,6 +1,8 @@
-"""Telemetry data sources: Central V2 USB (read-only), live JSONL log tail/replay, and Demo."""
+"""Read-only Central V3 API and USB, V2 USB, JSONL replay and demo sources."""
 from __future__ import annotations
 
+from urllib.request import urlopen
+from http.client import HTTPException
 import errno
 import json
 import math
@@ -16,6 +18,13 @@ from telemetry import (
     STATE_STRUCT,
 )
 
+from tools.constants.robot_constants import CONSTANTS_HASH
+from tools.link import dsd_link as link
+
+V3_RX = {link.HELLO,link.STATE_FAST,link.DRIVE_STATE,link.IMU_ODOM_RAW,link.UPPER_STATE,
+         link.POWER_DIAG,link.LED_DIAG,link.PEER_DIAG,link.DRIVE_LINK_DIAG,link.ODOM_LINK_DIAG,
+         link.ODOM_FAULT,link.ODOM_TX_FAULT,link.ODOM_RECOVERY,link.ROTATION_STATUS}
+API_URL = "http://127.0.0.1:8780"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ODOM_BIN = struct.Struct("<BIHB8s")
 DRIVE_BIN = struct.Struct("<BIHB")
@@ -24,6 +33,8 @@ DRIVE_BIN = struct.Struct("<BIHB")
 def discover_serial_ports() -> list[dict]:
     """Find candidate Central V2 / Teensy USB CDC ports without touching unrelated devices."""
     found: list[dict] = []
+    if Path("/dev/dsd-central").exists():
+        found.append(dict(path="/dev/dsd-central",name="dsd-central",priority=-2,kind="central_v3"))
     by_id = Path("/dev/serial/by-id")
     if by_id.is_dir():
         for entry in sorted(by_id.iterdir()):
@@ -31,12 +42,12 @@ def discover_serial_ports() -> list[dict]:
             low = name.lower()
             if any(skip in low for skip in ("stlink", "st-link", "lg_electronics", "usb_controls")):
                 continue
-            priority = 0 if "central_v2" in low else 1 if ("teensy" in low or "stm32" in low) else 2
+            priority = -1 if "central_v3" in low else 0 if "central_v2" in low else 1 if ("teensy" in low or "stm32" in low) else 2
             found.append({
                 "path": str(entry),
                 "name": name,
                 "priority": priority,
-                "kind": "central_v2" if "central_v2" in low else "serial",
+                "kind": "central_v3" if priority==-1 else "central_v2" if "central_v2" in low else "serial",
             })
     found.sort(key=lambda x: (x["priority"], x["name"]))
     return found
@@ -133,14 +144,14 @@ class BaseSource:
         raise NotImplementedError
 
 
-def find_active_test_log(max_age_s: float = 30.0) -> Path | None:
+def find_active_test_log(max_age_s: float = 30.0, *, samples_only=False) -> Path | None:
     """Return the most recently modified non-lidar .jsonl updated within max_age_s."""
     local_dir = REPO_ROOT / ".local"
     if not local_dir.is_dir():
         return None
     now = time.time()
     best: tuple[float, Path] | None = None
-    for path in local_dir.rglob("*.jsonl"):
+    for path in local_dir.rglob("samples.jsonl" if samples_only else "*.jsonl"):
         if "lidar" in path.name.lower():
             continue
         try:
@@ -152,6 +163,156 @@ def find_active_test_log(max_age_s: float = 30.0) -> Path | None:
         if best is None or st.st_mtime > best[0]:
             best = (st.st_mtime, path)
     return best[1] if best else None
+
+
+class MonitorApiSource(BaseSource):
+    def __init__(self, store, url=API_URL):
+        super().__init__(store)
+        self.url = url.rstrip("/").removesuffix("/api/v1/state")
+        self.last_log = None
+
+    def _latest_log(self):
+        path = find_active_test_log(1.0, samples_only=True)
+        if not path:
+            return False
+        stat = path.stat()
+        marker = (path, stat.st_mtime_ns, stat.st_size)
+        if self.last_log != marker:
+            with path.open("rb") as stream:
+                stream.seek(max(0, stat.st_size - 262144))
+                lines = stream.read(262144).splitlines()
+            for line in reversed(lines):
+                try:
+                    obj = json.loads(line)
+                except ValueError:
+                    continue
+                if obj.get("source") == "dsd_ros2" and obj.get("version") == 1:
+                    # A newly discovered file can already be older than a drive sample.
+                    elapsed_ms = max(0, round((time.time() - stat.st_mtime) * 1000))
+                    for slot in [
+                        *obj.get("wheels", []),
+                        *(
+                            obj.get(k)
+                            for k in ("central", "power", "battery", "odom", "chassis", "upper", "upper_dm")
+                        ),
+                    ]:
+                        if slot and slot.get("fresh", True):
+                            slot["age_ms"] = (slot.get("age_ms") or 0) + elapsed_ms
+                    self.store.ingest_jsonl_record(obj)
+                    self.last_log = marker
+                    break
+            else:
+                return False
+        self.store.set_connection("v3_api", "streaming", str(path), "API offline")
+        return True
+
+    def run(self):
+        while not self.stop_event.is_set():
+            start = time.monotonic()
+            try:
+                with urlopen(self.url + "/api/v1/state", timeout=0.8) as response:
+                    snap = json.loads(response.read(1048576))
+                if snap.get("source") != "dsd_ros2" or snap.get("version") != 1:
+                    raise ValueError("expected dsd_ros2 v1")
+                if self.stop_event.is_set():
+                    return
+                self.store.ingest_monitor_v1_snapshot(snap)
+                self.store.set_connection("v3_api", snap.get("status", "streaming"), self.url)
+                self.last_log = None
+            except (OSError, HTTPException, ValueError, TypeError, KeyError, AttributeError) as exc:
+                if self.stop_event.is_set():
+                    return
+                try:
+                    if self._latest_log():
+                        continue
+                except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                    pass
+                self.store.set_connection("v3_api", "waiting", self.url, str(exc))
+            finally:
+                self.stop_event.wait(max(0, 0.1 - (time.monotonic() - start)))
+
+
+class CentralV3UsbSource(BaseSource):
+    def __init__(self, store, port=None, prefer_monitor_api=True):
+        super().__init__(store)
+        self.port = port
+        self.prefer_monitor_api = prefer_monitor_api
+
+    def _fallback(self):
+        source = MonitorApiSource(self.store)
+        source.stop_event = self.stop_event
+        source.run()
+
+    def run(self):
+        while not self.stop_event.is_set():
+            if self.prefer_monitor_api:
+                active = False
+                try:
+                    with urlopen(API_URL + "/healthz", timeout=0.8) as r:
+                        active = json.load(r).get("ok")
+                except (OSError, HTTPException, ValueError, AttributeError):
+                    pass
+                if active:
+                    return self._fallback()
+            port = self.port or next(
+                (p["path"] for p in discover_serial_ports() if p["kind"] == "central_v3"), None
+            )
+            if not port:
+                self.store.set_connection("v3_usb", "waiting", "Central V3")
+            elif not self.stop_event.is_set():
+                try:
+                    import serial
+
+                    with serial.Serial(port, 115200, timeout=0.005, write_timeout=0.2, exclusive=True) as usb:
+                        self._read(usb, port)
+                except (ImportError, OSError, ValueError) as exc:
+                    if (
+                        getattr(exc, "errno", None) in (errno.EBUSY, errno.EAGAIN, errno.EACCES)
+                        or "exclusive" in str(exc).lower()
+                    ):
+                        return self._fallback()
+                    self.store.set_connection("v3_usb", "error", port, str(exc))
+            self.stop_event.wait(1)
+
+    def _read(self, usb, port):
+        decoder = link.Decoder()
+        sync = link.TimeSyncEstimator()
+        seq = 1
+        usb.write(link.encode(link.HELLO, seq, link.LAYOUT[link.HELLO].pack(0, 0, CONSTANTS_HASH, 0, 0)))
+        start = time.monotonic()
+        next_sync = start
+        ready = False
+        while not self.stop_event.is_set():
+            now = time.monotonic()
+            if not ready and now - start > 2:
+                raise ValueError("HELLO timeout")
+            if ready and now >= next_sync:
+                seq = (seq + 1) & 65535
+                usb.write(link.encode(link.TIME_SYNC, seq, link.SYNC_REQ.pack(time.monotonic_ns())))
+                next_sync = now + 1
+            for packet in decoder.feed(usb.read(4096)):
+                kind = packet.type
+                if ready and kind == link.TIME_SYNC and len(packet.payload) == link.SYNC_RESP.size:
+                    try:
+                        sync.update(*link.SYNC_RESP.unpack(packet.payload), time.monotonic_ns())
+                    except ValueError:
+                        pass
+                    continue
+                layout = link.LAYOUT.get(kind)
+                if kind not in V3_RX or not layout or len(packet.payload) != layout.size:
+                    continue
+                values = layout.unpack(packet.payload)
+                if kind == link.HELLO:
+                    role, _, digest, boot, _ = values
+                    if role != 1 or not boot or digest != CONSTANTS_HASH:
+                        raise ValueError("invalid Central V3 HELLO")
+                    self.store.reset("v3_usb", port)
+                    self.store.set_connection("v3_usb", "streaming", port)
+                    ready = True
+                if ready:
+                    self.store.ingest_v3_packet(
+                        kind, values, decoder_drops=decoder.drops, sync_us=sync.filtered_residual_us
+                    )
 
 
 class CentralV2UsbSource(BaseSource):
@@ -171,7 +332,7 @@ class CentralV2UsbSource(BaseSource):
     def _resolve_port(self) -> str | None:
         if self.port:
             return self.port if Path(self.port).exists() else None
-        ports = discover_serial_ports()
+        ports = [p for p in discover_serial_ports() if p["kind"]!="central_v3"]
         return ports[0]["path"] if ports else None
 
     def _tail_while_busy(self, serial_mod, port: str, short: str) -> None:
@@ -327,7 +488,12 @@ class LogTailSource(BaseSource):
                         f.readline()  # discard partial line
                 batch_count = 0
                 while not self.stop_event.is_set():
+                    offset=f.tell()
                     line = f.readline()
+                    if not self.replay and line and not line.endswith("\n"):
+                        f.seek(offset)
+                        self.stop_event.wait(.05)
+                        continue
                     if not line:
                         if self.replay:
                             self.store.record_event("info", "LOG", f"再生完了: {label} (先頭からループ)")
@@ -427,6 +593,8 @@ class DemoSource(BaseSource):
                     ])
                     self.store.ingest_can_frame(0x2E0 + uid, health, is_fd=False, now=now)
 
+            with self.store.lock:
+                self.store.units[2]["state"].update(fault_code=10 if fault else 0,fault_name="TIMEOUT" if fault else None)
             # 10 Hz ODOM pose via genuine sensor-v2 fragmented frames
             if seq % 2 == 0:
                 odom_seq += 1
@@ -441,6 +609,10 @@ class DemoSource(BaseSource):
             if now - last_central >= 0.5:
                 last_central = now
                 self.store.ingest_central_status({
+                    "op_state":5 if fault else 3,"op_reason":4 if fault else 0,
+                    "peer_mask":15,"drive1_tag":"demo0001","drive2_tag":"demo0002","drive3_tag":"demo0003",
+                    "odom_tag":"demo0004","led_tag":"demo0005","build_id":0xdeadbeef,
+                    "quality":5,"min_us":9995,"max_us":10006,"odom_tx_drops":0,
                     "monitor": 2,
                     "port": "both",
                     "can_ready": 1,
@@ -462,7 +634,7 @@ class DemoSource(BaseSource):
                 base_v = 21350 if fault else int(24450 - (t % 120) * 1.5)
                 i_j511 = int((8.5 + 6.0 * abs(math.sin(t * 0.5))) * 1000)
                 i_j512 = int((7.8 + 5.5 * abs(math.sin(t * 0.5 + 0.3))) * 1000)
-                pct = 12 if fault else max(15, min(100, int((base_v - 21000) / (25200 - 21000) * 100)))
+                pct = (base_v - 20000) // 52
                 self.store.ingest_battery({
                     "battery_v": 1,
                     "ms": int(t * 1000),
@@ -504,7 +676,8 @@ class SourceManager:
 
     def __init__(self, store: HealthStore):
         self.store = store
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
+        self.api_url = API_URL
         self.current: BaseSource | None = None
 
     def stop(self) -> None:
@@ -513,29 +686,31 @@ class SourceManager:
                 self.current.stop()
                 self.current = None
 
-    def start_usb(self, port: str | None = None) -> None:
-        self.stop()
-        self.store.reset("usb", port or "Central V2 (自動検出)")
-        src = CentralV2UsbSource(self.store, port=port)
+    def _switch(self, mode, label, source):
         with self.lock:
-            self.current = src
-        src.start()
+            self.stop()
+            self.store.reset(mode, label)
+            self.current = source
+            if source:
+                source.start()
 
-    def start_log(self, path: str, replay: bool = False, speed: float = 1.0) -> None:
-        self.stop()
-        self.store.reset("log", Path(path).name)
-        src = LogTailSource(self.store, path=path, replay=replay, speed=speed)
-        with self.lock:
-            self.current = src
-        src.start()
+    def start_idle(self):
+        self._switch("idle", "未接続", None)
 
-    def start_demo(self) -> None:
-        self.stop()
-        self.store.reset("demo", "デモ波形")
-        src = DemoSource(self.store)
-        with self.lock:
-            self.current = src
-        src.start()
+    def start_v3_api(self, url=API_URL):
+        self._switch("v3_api", url, MonitorApiSource(self.store, url))
+
+    def start_v3_usb(self, port=None):
+        self._switch("v3_usb", port or "Central V3", CentralV3UsbSource(self.store, port))
+
+    def start_usb(self, port=None):
+        self._switch("usb", port or "Central V2", CentralV2UsbSource(self.store, port))
+
+    def start_log(self, path, replay=False, speed=1.0):
+        self._switch("log", Path(path).name, LogTailSource(self.store, path, replay, speed))
+
+    def start_demo(self):
+        self._switch("demo", "デモ波形", DemoSource(self.store))
 
     def set_demo_fault(self, enabled: bool) -> bool:
         with self.lock:

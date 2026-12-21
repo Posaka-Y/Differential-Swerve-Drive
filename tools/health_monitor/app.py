@@ -7,6 +7,7 @@ Examples:
   python3 tools/health_monitor/app.py --log path.jsonl --replay
   python3 tools/health_monitor/app.py --headless --host 0.0.0.0 --port 8766  # For mini PC / LAN
 """
+
 from __future__ import annotations
 
 import argparse
@@ -24,7 +25,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from sources import SourceManager, discover_recent_logs, discover_serial_ports  # noqa: E402
+from sources import API_URL, REPO_ROOT, SourceManager, discover_recent_logs, discover_serial_ports  # noqa: E402
 from telemetry import HealthStore  # noqa: E402
 
 INDEX_HTML = (HERE / "index.html").read_bytes()
@@ -44,19 +45,26 @@ def make_handler(store: HealthStore, manager: SourceManager):
             self.wfile.write(body)
 
         def do_GET(self):
-            if self.path in ("/", "/index.html"):
+            if self.path == "/healthz":
+                self._send(200, b'{"ok":true}')
+            elif self.path in ("/", "/index.html"):
                 self._send(200, INDEX_HTML, "text/html; charset=utf-8")
             elif self.path == "/api/state":
                 payload = json.dumps(store.snapshot(), ensure_ascii=False).encode("utf-8")
                 self._send(200, payload)
             elif self.path in ("/api/v1/state", "/state"):
-                payload = json.dumps(store.mobile_v1_snapshot(), ensure_ascii=False, allow_nan=False).encode("utf-8")
+                payload = json.dumps(store.mobile_v1_snapshot(), ensure_ascii=False, allow_nan=False).encode(
+                    "utf-8"
+                )
                 self._send(200, payload)
             elif self.path == "/api/sources":
-                payload = json.dumps({
-                    "ports": discover_serial_ports(),
-                    "logs": discover_recent_logs(),
-                }, ensure_ascii=False).encode("utf-8")
+                payload = json.dumps(
+                    {
+                        "ports": discover_serial_ports(),
+                        "logs": discover_recent_logs(),
+                    },
+                    ensure_ascii=False,
+                ).encode("utf-8")
                 self._send(200, payload)
             else:
                 self._send(404, b'{"error":"not found"}')
@@ -72,13 +80,36 @@ def make_handler(store: HealthStore, manager: SourceManager):
 
             if self.path == "/api/source":
                 mode = body.get("mode")
-                if mode == "usb":
+                port = body.get("port")
+                if port and port not in [
+                    p["path"]
+                    for p in discover_serial_ports()
+                    if (p["kind"] == "central_v3") == (mode == "v3_usb")
+                ]:
+                    self._send(400, b'{"error":"unknown port"}')
+                    return
+                if mode == "idle":
+                    manager.start_idle()
+                elif mode == "v3_api":
+                    manager.start_v3_api(manager.api_url)
+                elif mode == "v3_usb":
+                    manager.start_v3_usb(port)
+                elif mode in ("usb", "v2_usb"):
                     manager.start_usb(port=body.get("port"))
                 elif mode == "demo":
                     manager.start_demo()
                 elif mode == "log" and body.get("path"):
-                    manager.start_log(body["path"], replay=bool(body.get("replay", False)),
-                                      speed=float(body.get("speed", 1.0)))
+                    path = Path(body["path"]).resolve()
+                    if not (
+                        path.is_relative_to(REPO_ROOT / ".local")
+                        and path.suffix == ".jsonl"
+                        and path.is_file()
+                    ):
+                        self._send(400, b'{"error":"expected local JSONL log"}')
+                        return
+                    manager.start_log(
+                        str(path), replay=bool(body.get("replay", False)), speed=float(body.get("speed", 1.0))
+                    )
                 else:
                     self._send(400, b'{"error":"unsupported source"}')
                     return
@@ -107,14 +138,16 @@ def launch_desktop_window(start_server, url: str, manager: SourceManager) -> boo
     """Open a native Ubuntu window via Gtk3 + WebKit2 (same pattern as SimSync)."""
     try:
         import gi
+
         gi.require_version("Gtk", "3.0")
         gi.require_version("WebKit2", "4.1")
         from gi.repository import Gio, Gtk, WebKit2
     except Exception:
         return False
 
-    app = Gtk.Application(application_id="org.differentialswerve.HealthMonitor",
-                          flags=Gio.ApplicationFlags.FLAGS_NONE)
+    app = Gtk.Application(
+        application_id="org.differentialswerve.HealthMonitor", flags=Gio.ApplicationFlags.FLAGS_NONE
+    )
     server = None
 
     def activate(application):
@@ -157,23 +190,41 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Robot Health Monitor (read-only)")
     parser.add_argument("--host", default="127.0.0.1", help="Bind address (use 0.0.0.0 for LAN)")
     parser.add_argument("--port", type=int, default=8766, help="HTTP port (default 8766)")
-    parser.add_argument("--usb", nargs="?", const="", default=None,
-                        help="Connect to Central V2 USB (auto-detect if omitted)")
+    parser.add_argument("--http-port", type=int, default=0)
+    parser.add_argument("--v3-api", nargs="?", const=API_URL)
+    parser.add_argument("--v3-usb", nargs="?", const="")
+    parser.add_argument(
+        "--usb",
+        "--v2-usb",
+        nargs="?",
+        const="",
+        default=None,
+        help="Connect to Central V2 USB (auto-detect if omitted)",
+    )
     parser.add_argument("--log", help="Watch/replay a .jsonl test log")
     parser.add_argument("--replay", action="store_true", help="Replay --log from start")
     parser.add_argument("--demo", action="store_true", help="Start with synthetic demo waveform")
     parser.add_argument("--headless", action="store_true", help="Run HTTP server only (no window)")
-    parser.add_argument("--browser", action="store_true", help="Open default web browser instead of Gtk window")
+    parser.add_argument(
+        "--browser", action="store_true", help="Open default web browser instead of Gtk window"
+    )
     parser.add_argument("--cert", help="TLS certificate path for HTTPS (used with --key)")
     parser.add_argument("--key", help="TLS private key path for HTTPS (used with --cert)")
     args = parser.parse_args(argv)
     if bool(args.cert) != bool(args.key):
         parser.error("--cert and --key must be supplied together")
 
+    if args.http_port and (not args.cert or args.http_port == args.port or not 1 <= args.http_port <= 65535):
+        parser.error("--http-port requires TLS and a distinct valid port")
     store = HealthStore()
     manager = SourceManager(store)
 
-    if args.demo:
+    manager.api_url = args.v3_api or API_URL
+    if args.v3_api is not None:
+        manager.start_v3_api(manager.api_url)
+    elif args.v3_usb is not None:
+        manager.start_v3_usb(args.v3_usb)
+    elif args.demo:
         manager.start_demo()
     elif args.log:
         manager.start_log(args.log, replay=args.replay)
@@ -183,12 +234,30 @@ def main(argv: list[str] | None = None) -> int:
         # Default: auto-detect Central V2 USB; keeps watching in background if not plugged in yet
         manager.start_usb(port=None)
 
+    class Server(ThreadingHTTPServer):
+        companion = None
+
+        def server_close(self):
+            if self.companion:
+                self.companion.shutdown()
+                self.companion.server_close()
+                self.companion = None
+            super().server_close()
+
     def start_server():
-        srv = ThreadingHTTPServer((args.host, args.port), make_handler(store, manager))
-        if args.cert:
-            tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            tls.load_cert_chain(args.cert, args.key)
-            srv.socket = tls.wrap_socket(srv.socket, server_side=True)
+        srv = Server((args.host, args.port), make_handler(store, manager))
+        try:
+            if args.cert:
+                tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                tls.load_cert_chain(args.cert, args.key)
+                srv.socket = tls.wrap_socket(srv.socket, server_side=True)
+            if args.http_port:
+                srv.companion = ThreadingHTTPServer((args.host, args.http_port), make_handler(store, manager))
+                threading.Thread(target=srv.companion.serve_forever, daemon=True).start()
+        except Exception:
+            srv.server_close()
+            manager.stop()
+            raise
         return srv
 
     scheme = "https" if args.cert else "http"

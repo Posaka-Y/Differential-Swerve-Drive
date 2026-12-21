@@ -243,6 +243,25 @@
   }
   .ev-item.error { background: rgba(248,81,73,0.12); color: #ffb3b0; }
   .ev-item.warn { background: rgba(210,153,34,0.12); color: #f0c25c; }
+
+  #operation {display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px;background:var(--panel)}
+  #operation .chip {font-size:14px;font-weight:700;padding:5px 10px}
+  #peers {overflow-wrap:anywhere;color:var(--info)}
+  .card,.title-block,.metric {min-width:0;overflow-wrap:anywhere}
+  @media (max-width: 640px) {
+    .topbar {position:static;padding:10px}
+    .title-block {flex:1}
+    .controls {width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+    .controls button,.controls select {min-height:44px;padding:4px;font-size:13px;min-width:0}
+    #logSelect {grid-column:1 / -1;width:100%;max-width:100%}
+    .row-2,.row-3 {grid-template-columns:minmax(0,1fr)}
+    .grid {padding:8px}
+    .card {overflow-x:auto}
+    .card-hdr {flex-wrap:wrap}
+    .overall-badge {font-size:16px}
+    table {font-size:11px}
+    .ev-item {grid-template-columns:56px 76px 1fr}
+  }
 </style>
 </head>
 <body>
@@ -253,7 +272,10 @@
     <div id="sourceInfo" class="title-sub mono">connecting...</div>
   </div>
   <div class="controls">
-    <button id="btnUsb" title="Central V2 USB へ自動接続">USB 自動</button>
+    <button id="api">V3 API</button>
+    <button id="direct">V3 USB</button>
+    <button id="idle">USB解放</button>
+    <button id="btnUsb" title="Central V2 USB へ自動接続">V2 USB</button>
     <button id="btnDemo" title="オフライン表示確認用デモ波形">デモ</button>
     <button id="btnFault" class="danger" style="display:none" title="デモ異常注入トグル">異常テスト</button>
     <select id="logSelect" title="テスト中のライブログ追従・過去ログ再生">
@@ -265,6 +287,10 @@
     <button id="btnPause">一時停止</button>
   </div>
 </div>
+<section id="operation">
+  <span id="op" class="chip"></span><span id="reason" class="chip"></span>
+  <span id="enable" class="chip"></span><span id="peers" class="mono"></span>
+</section>
 <div id="alertStrip" class="alert-strip empty"></div>
 
 <div class="grid">
@@ -338,6 +364,7 @@
   <!-- Row 2: 3 Drive Units -->
   <div class="row-3" id="unitsRow"></div>
 
+  <section class="card mono" id="upper" style="display:none"></section>
   <!-- Row 3: ODOM/IMU & Event Log -->
   <div class="row-2">
     <div id="cardOdom" class="card">
@@ -345,6 +372,7 @@
         <span class="card-title">F405 オドメトリ・IMU (ID 4)</span>
         <span id="odomBadge" class="pill pill-idle">未受信</span>
       </div>
+      <div class="mono" id="raw"></div>
       <div class="metrics-2 mono">
         <div class="metric"><div class="lbl">位置 X / Y (mm)</div><div class="val" id="oXY">-- / --</div></div>
         <div class="metric"><div class="lbl">Yaw (°) / 角速度 (°/s)</div><div class="val" id="oYaw">-- / --</div></div>
@@ -469,7 +497,14 @@ function drawPowerChart(history) {
   ctx.fillText("緑: 電圧 (20-26V)  青: 合計電流 (0-40A)", 8, 13);
 }
 
+function escapeText(value) {
+  const el = document.createElement("span");
+  el.textContent = value;
+  return el.innerHTML.replaceAll('"','&quot;');
+}
 function render(data) {
+  $("api").classList.toggle("active", data.mode==="v3_api");
+  $("direct").classList.toggle("active", data.mode==="v3_usb");
   // Top bar
   const badge = $("overallBadge");
   badge.textContent = data.overall;
@@ -487,7 +522,7 @@ function render(data) {
   if (data.alerts && data.alerts.length) {
     strip.className = "alert-strip";
     strip.innerHTML = data.alerts.map(a =>
-      `<span class="alert-chip ${a.level}">${a.text}</span>`
+      `<span class="alert-chip ${a.level}">${escapeText(a.text)}</span>`
     ).join("");
   } else {
     strip.className = "alert-strip empty";
@@ -545,6 +580,20 @@ function render(data) {
     cBadge.className = "pill pill-ok"; cBadge.textContent = "OK";
   }
   const setChip = (id, text, cls) => { const e = $(id); e.textContent = text; e.className = "chip " + cls; };
+  const v3 = data.protocol !== "v2";
+  $("operation").style.display = v3 ? "flex" : "none";
+  setChip("op", c.fresh ? c.op_state_name : "STALE", c.op_state===5 ? "err" : c.fresh ? "on" : "");
+  setChip("reason", c.op_reason_name ?? "--", c.op_reason ? "warn" : "");
+  setChip("enable", "MOTOR_EN " + (c.fresh ? c.motor_en ?? "--" : "--"), c.fresh && c.motor_en ? "on" : "");
+  const p = c.peers || {};
+  $("peers").textContent = `Central ${c.build_tag ?? "--"} · mask ${c.peer_mask == null ? "--" : "0x"+c.peer_mask.toString(16)} · D1 ${p.drive1??"--"} / D2 ${p.drive2??"--"} / D3 ${p.drive3??"--"} / ODOM ${p.odom??"--"} / LED ${p.led??"--"} (${c.led?.fresh ? "OK":"STALE"}) · sync ${fmt(c.sync_us)} µs · USB/CAN drops ${c.usb_drops??"--"}/${c.can_drops??"--"}`;
+  const upper = [c.upper,c.upper_dm].filter(a=>a && (a.fresh || a.age_ms!=null));
+  $("upper").style.display = upper.length ? "flex" : "none";
+  $("upper").textContent = "Upper · " + upper.map(a => {
+    if (!a.fresh) return `STALE ${a.age_ms ?? "--"} ms`;
+    return Object.entries(a).filter(([key]) => !["stamp_ns","central_time_us","fresh"].includes(key))
+      .map(([key,value]) => key+" "+JSON.stringify(value)).join(" · ");
+  }).join(" / ");
   setChip("chMotor", `MOTOR_EN: ${c.motor_en === 1 ? "ON" : c.motor_en === 0 ? "OFF" : "--"}`, c.motor_en === 1 ? "on" : "");
   setChip("chEstop", `E-STOP: ${c.estop_n === 0 ? "解除" : c.estop_n === 1 ? "作動" : "--"}`, c.estop_n === 1 ? "err" : c.estop_n === 0 ? "on" : "");
   setChip("chCanReady", `CAN: ${c.can_ready === true ? "READY" : c.can_ready === false ? "NG" : "--"}`, c.can_ready ? "on" : "");
@@ -561,6 +610,7 @@ function render(data) {
 
   // CAN table + Drive unit cards
   const o = data.odom;
+  $("raw").textContent = v3 ? `Quality ${o.quality_list?.join(" ") || "--"} · RAW ${o.min_us??"--"}–${o.max_us??"--"} µs · TX drops ${o.odom_tx_drops??"--"}` : "";
   const rows = [];
   for (const u of data.units) {
     const uid = u.unit_id;
@@ -570,7 +620,7 @@ function render(data) {
       <td>${fmt(u.state_hz, 0)}</td>
       <td style="color:${u.state_gaps > 0 ? '#e3b341' : 'inherit'}">${u.state_gaps}</td>
       <td>${h ? `${h.central_tec} / ${h.central_rec}` : '-- / --'}</td>
-      <td>${h ? `${h.c620_tec} / ${h.c620_rec}` : '-- / --'}</td>
+      <td>${h?.c620_tec != null ? `${h.c620_tec} / ${h.c620_rec}` : '-- / --'}</td>
       <td style="color:${h && (h.central_busoff || h.c620_busoff) ? '#ff7b72' : 'inherit'}">${h ? `${h.central_busoff} / ${h.c620_busoff}` : '--'}</td>
     </tr>`);
 
@@ -585,7 +635,7 @@ function render(data) {
     const flagsEl = $(`u${uid}Flags`);
     const chips = [];
     if (u.state) {
-      for (const s of ["OUTPUT_PERMITTED", "AMT_OK", "M1_FB_OK", "M2_FB_OK", "CALIBRATED"]) {
+      for (const s of ["OUTPUT_PERMITTED", "TARGET_FRESH", "AMT_OK", "M1_FB_OK", "M2_FB_OK", "CALIBRATED"]) {
         const has = (u.state.status_list || []).includes(s);
         chips.push(`<span class="chip ${has ? 'on' : ''}">${s.replace('_OK','').replace('OUTPUT_','')}</span>`);
       }
@@ -595,6 +645,9 @@ function render(data) {
     } else {
       chips.push(`<span class="chip">STATE未受信</span>`);
     }
+    if (u.fault_name && !u.state?.error_list?.includes(u.fault_name)) chips.push(`<span class="chip err">${u.fault_name}</span>`);
+    if (u.bus_off) chips.push('<span class="chip err">BUS-OFF</span>');
+    if (u.mismatch) chips.push('<span class="chip err">MISMATCH</span>');
     flagsEl.innerHTML = chips.join("");
 
     const dg = u.diag;
@@ -604,7 +657,17 @@ function render(data) {
     $(`u${uid}VoltTemp`).innerHTML = `${voltStr} / <span style="color:${dg && dg.temp_c >= 75 ? '#ff7b72' : dg && dg.temp_c >= 60 ? '#e3b341' : 'inherit'}">${tempStr}</span>`;
     $(`u${uid}SteerWheel`).textContent = `${st ? fmt(st.steer_deg, 1) : '--'} ° / ${st ? fmt(st.wheel_rpm, 0) : '--'} rpm`;
 
-    const m1a = dg ? dg.m1_current_a : null;
+    const combined = dg && dg.m1_current_a == null && dg.m2_current_a == null && u.total_current_a != null;
+    const m1a = combined ? u.total_current_a : dg ? dg.m1_current_a : null;
+    $(`u${uid}M1Text`).parentElement.firstElementChild.textContent = combined ? "I 合計" : "M1";
+    $(`u${uid}M2Text`).parentElement.style.display = combined ? "none" : "grid";
+    if (v3 && h) {
+      const field = $(`u${uid}VoltTemp`);
+      field.previousElementSibling.textContent = "TEC / REC · gaps";
+      field.textContent = `${h.central_tec} / ${h.central_rec} · ${u.state_gaps}`;
+    } else {
+      $(`u${uid}VoltTemp`).previousElementSibling.textContent = "電圧 / 温度";
+    }
     const m2a = dg ? dg.m2_current_a : null;
     setCurrentBar($(`u${uid}M1Bar`), m1a);
     setCurrentBar($(`u${uid}M2Bar`), m2a);
@@ -640,7 +703,7 @@ function render(data) {
 
   // Events
   $("eventList").innerHTML = (data.events || []).map(ev =>
-    `<div class="ev-item ${ev.level}"><span>${ev.ts}</span><span>[${ev.category}]</span><span>${ev.message}</span></div>`
+    `<div class="ev-item ${ev.level}"><span>${ev.ts}</span><span>[${ev.category}]</span><span>${escapeText(ev.message)}</span></div>`
   ).join("");
 }
 
@@ -655,7 +718,7 @@ async function refreshDiscovery() {
     const sel = $("logSelect");
     const cur = sel.value;
     sel.innerHTML = `<option value="">ログを選択 (${info.logs.length}件)...</option>` +
-      info.logs.map(l => `<option value="${l.path}">${l.mtime} | ${l.label} (${l.size_kb}KB)</option>`).join("");
+      info.logs.map(l => `<option value="${escapeText(l.path)}">${l.mtime} | ${escapeText(l.label)} (${l.size_kb}KB)</option>`).join("");
     if (cur) sel.value = cur;
   } catch (e) {}
 }
@@ -676,6 +739,9 @@ buildUnitCards();
 refreshDiscovery();
 setInterval(refreshDiscovery, 10000);
 
+for (const [id,mode] of [["api","v3_api"],["direct","v3_usb"],["idle","idle"]]) {
+  $(id).onclick = () => postJson("/api/source", {mode});
+}
 $("btnUsb").onclick = () => postJson("/api/source", { mode: "usb" });
 $("btnDemo").onclick = () => { faultDemo = false; $("btnFault").classList.remove("active"); postJson("/api/source", { mode: "demo" }); };
 $("btnFault").onclick = () => { faultDemo = !faultDemo; $("btnFault").classList.toggle("active", faultDemo); postJson("/api/demo-fault", { enabled: faultDemo }); };

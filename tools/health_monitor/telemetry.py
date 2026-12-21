@@ -27,6 +27,63 @@ if str(_ODOM_DIR) not in sys.path:
 
 from sensor_v2 import Decoder as OdomDecoder  # noqa: E402
 
+sys.path.insert(0, str(_REPO_ROOT))
+from tools.dsd.telemetry import Telemetry
+from tools.link import dsd_link as link
+
+V3_OP_STATES = dict(enumerate("OFF STARTING READY RUNNING STOPPING FAULT".split()))
+V3_OP_REASONS = dict(
+    enumerate(
+        "NONE STOP_REQUESTED INPUT_LOST SOURCE_CHANGED DRIVE_LOST SENSOR_LOST ESTOP CONFIGURATION START_TIMEOUT STOP_TIMEOUT CLOCK_INVALID".split()
+    )
+)
+V3_DEGRADED_BITS = (
+    (0, "J4_INCONSISTENT"),
+    (1, "PAIR_INCONSISTENT"),
+    (14, "CLOCK_DEGRADED"),
+    (15, "ESTIMATOR_FATAL"),
+)
+V3_DRIVE_STATE_BITS = tuple(
+    enumerate(
+        "OUTPUT_PERMITTED TARGET_FRESH AMT_OK M1_FB_OK M2_FB_OK CALIBRATED ESTOP_LATCHED TRAJ_MISSING".split()
+    )
+)
+V3_DRIVE_FAULT_CODES = {
+    1: "INIT_MOTION_OR_AMT",
+    2: "MOTORS",
+    3: "CAL",
+    4: "LIMITS",
+    9: "MISSING",
+    10: "TIMEOUT",
+    11: "BUS",
+}
+V3_ODOM_QUALITY_BITS = tuple(enumerate("VALID DEGRADED BIAS_OK STATIONARY".split()))
+
+
+def finite(value):
+    if isinstance(value, dict):
+        return {k: finite(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [finite(v) for v in value]
+    return None if isinstance(value, float) and not math.isfinite(value) else value
+
+
+def diagnostic_value(key, value):
+    if not isinstance(value, str) or key.endswith("_tag"):
+        return value
+    try:
+        return int(value, 0)
+    except ValueError:
+        try:
+            return finite(float(value))
+        except ValueError:
+            return None
+
+
+def scaled(x, factor):
+    return None if x is None else x * factor
+
+
 INT32_MIN = -(2**31)
 INT16_MIN = -(2**15)
 C620_RAW_TO_AMP = 20.0 / 16384.0
@@ -237,11 +294,17 @@ class HealthStore:
 
     def __init__(self, clock=time.monotonic):
         self.clock = clock
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
         self.reset()
 
     def reset(self, mode: str = "idle", source_label: str = "未接続") -> None:
         with self.lock:
+            self.protocol = "demo" if mode=="demo" else "v3" if mode.startswith("v3") else "v2"
+            self.extra = Telemetry("usb")
+            self.latest_us = 0
+            self.link_fields = {}
+            self.v3 = {}
+            self.upstream = {}
             self.mode = mode
             self.source_label = source_label
             self.connection_state = "idle"
@@ -402,11 +465,209 @@ class HealthStore:
                         self.odom_rate.mark(ts)
                 self._maybe_sample_history_locked(ts)
 
+    def ingest_monitor_v1_snapshot(self, snap: dict):
+        now = self.clock()
+        snap = finite(snap)
+        diagnostics = snap.get("diagnostics") or {}
+        fields = {}
+        if diagnostics.get("fresh", True):
+            for item in diagnostics.get("status", []):
+                if item.get("name") == "Central":
+                    fields.update({k: diagnostic_value(k, v) for k, v in item["values"].items()})
+        with self.lock:
+            if "central" not in snap and "op_state" in fields:
+                snap["central"] = dict(fresh=True,age_ms=diagnostics.get("age_ms"))
+            self.v3 = fields
+            self._apply_v3(snap, now)
+
+    def _apply_v3(self, snap, now):
+        # API snapshots include explicit invalid slots. USB packets update only their own slot.
+        def stamp(key, data):
+            self.upstream[key] = data.get("fresh", True)
+            if not self.upstream[key] and data.get("age_ms") is None:
+                return None
+            return now - (data.get("age_ms") or 0) / 1000
+
+        if self.mode != "demo":
+            self.protocol = "v3"
+        f = self.v3
+        if "central" in snap:
+            c = snap["central"] or {}
+            self.central_at = stamp("central", c)
+            if self.upstream["central"]:
+                self.central_rx_rate.mark(now)
+            self.central = {k: v for k, v in c.items() if k not in ("fresh", "age_ms")}
+        for uid, w in enumerate(snap.get("wheels", [])[:3], 1):
+            u = self.units[uid]
+            ts = stamp(uid, w)
+            a = w.get("m1_current_a", w.get("current_a_a"))
+            b = w.get("m2_current_a", w.get("current_b_a"))
+            total = w.get("motor_current_a")
+            if total is None and a is not None and b is not None:
+                total = abs(a) + abs(b)
+            code = w.get("fault_code") or 0
+            fault = V3_DRIVE_FAULT_CODES.get(code, f"ERR_BIT_{code}") if code else None
+            state = w.get("unit_state") or 0
+            u.update(
+                state_at=ts,
+                diag_at=ts,
+                state=dict(
+                    steer_deg=scaled(w.get("steer_rad"), 180 / math.pi),
+                    wheel_rpm=scaled(w.get("wheel_rad_s"), 30 / math.pi),
+                    status_list=decode_flags(state, V3_DRIVE_STATE_BITS),
+                    error_flags=0,
+                    error_list=[fault] if fault else [],
+                    unit_state=state,
+                    fault_code=code,
+                    fault_name=fault,
+                ),
+                diag=dict(
+                    m1_current_a=a,
+                    m2_current_a=b,
+                    total_current_a=total,
+                    temp_c=None,
+                    bus_voltage_v=None,
+                    period_us=None,
+                ),
+                health=dict(
+                    central_tec=w.get("can_tec") or 0,
+                    central_rec=w.get("can_rec") or 0,
+                    c620_tec=None,
+                    c620_rec=None,
+                    central_busoff=False,
+                    c620_busoff=False,
+                ),
+            )
+            if self.upstream[uid]:
+                u["state_rate"].mark(now)
+                u["diag_rate"].mark(now)
+                u["peak_current_a"] = max(u["peak_current_a"], abs(total or 0))
+        if "odom" in snap or "chassis" in snap:
+            o = snap.get("odom") or snap.get("chassis") or {}
+            self.odom_pose_at = stamp("odom", o)
+            if self.upstream["odom"]:
+                self.odom_rate.mark(now)
+            self.odom_latest["0x304"] = dict(
+                value=dict(
+                    o,
+                    x_mm=scaled(o.get("x_m"), 1000),
+                    y_mm=scaled(o.get("y_m"), 1000),
+                    yaw_deg=scaled(o.get("yaw_rad"), 180 / math.pi),
+                    yaw_degps=scaled(o.get("omega_rad_s"), 180 / math.pi),
+                )
+            )
+        for key in ("upper", "upper_dm"):
+            if key in snap:
+                f[key] = snap[key]
+                self.upstream[key + "_at"] = stamp(key, snap[key] or {})
+        if "power" in snap or "battery" in snap:
+            p = snap.get("power") or snap.get("battery") or {}
+            ts = stamp("battery", p)
+            f.update({k: p[k] for k in ("usb_drops", "can_drops", "builds", "load_percent") if k in p})
+            ports = []
+            for name, v, i in (
+                ("J511", p.get("battery_v", p.get("voltage_v")), p.get("battery_a", p.get("current_a"))),
+                ("J512", p.get("aux_v"), p.get("aux_a")),
+            ):
+                valid = v is not None and v > 0
+                ports.append(
+                    dict(
+                        port=name,
+                        valid=valid,
+                        status="OK" if valid else "INVALID",
+                        voltage_mv=round(v * 1000) if valid else None,
+                        current_ma=round(i * 1000) if i is not None else None,
+                    )
+                )
+            mv = min((p["voltage_mv"] for p in ports if p["valid"]), default=None)
+            warning = (
+                None if mv is None else "critical" if mv <= 21000 else "low" if mv <= 21600 else "normal"
+            )
+            pct = None if mv is None else min(100, max(0, (mv - 20000) // 52))
+            data = dict(battery=ports, led_voltage_pct=pct, voltage_warning=warning)
+            if self.upstream["battery"]:
+                self.ingest_battery(data, ts)
+            else:
+                self.battery, self.battery_at = data, ts
+        self._maybe_sample_history_locked(now)
+
+    def ingest_v3_packet(
+        self,
+        kind: int,
+        values: tuple,
+        *,
+        rx_time: float | None = None,
+        decoder_drops: int = 0,
+        sync_us: float | None = None,
+    ):
+        now = self.clock() if rx_time is None else rx_time
+        with self.lock:
+            f = self.v3
+            f.update(drops=decoder_drops, sync_us=finite(sync_us))
+            snap = {}
+            if kind == link.HELLO:
+                _, f["build_id"], _, f["boot_id"], f["control_epoch"] = values
+            else:
+                us, *v = values
+                self.extra.observe(kind, us, *v)
+                if kind == link.STATE_FAST:
+                    snap["central"] = dict(
+                        central_time_us=us,
+                        op_state=v[6],
+                        op_reason=v[7],
+                        motor_en=v[8],
+                        degraded_flags=v[9],
+                        applied_chunk_seq=v[10],
+                    )
+                    snap["odom"] = dict(zip("x_m y_m yaw_rad vx_mps vy_mps omega_rad_s".split(), v))
+                elif kind == link.DRIVE_STATE:
+                    snap["wheels"] = [
+                        dict(
+                            steer_rad=math.radians(v[i]),
+                            wheel_rad_s=v[i + 3] * math.pi / 30,
+                            m1_current_a=v[6 + i * 2] / 1000,
+                            m2_current_a=v[7 + i * 2] / 1000,
+                            unit_state=v[12 + i],
+                            fault_code=v[15 + i],
+                            can_tec=v[18 + i],
+                            can_rec=v[21 + i],
+                        )
+                        for i in range(3)
+                    ]
+                elif kind == link.POWER_DIAG:
+                    snap["power"] = dict(
+                        battery_v=v[0],
+                        aux_v=v[1],
+                        battery_a=v[2],
+                        aux_a=v[3],
+                        usb_drops=v[4],
+                        can_drops=v[5],
+                        builds=v[6:12],
+                        load_percent=v[12:],
+                    )
+                elif kind == link.UPPER_STATE:
+                    snap["upper"] = dict(
+                        zip("z_mm r_mm theta_deg limit_flags gripper_state guard".split(), v)
+                    )
+                elif kind == link.IMU_ODOM_RAW:
+                    f["imu_raw"] = v[:-1]
+                elif kind == link.ODOM_RECOVERY:
+                    f["odom_recovery"] = values
+                elif kind == link.ROTATION_STATUS:
+                    f["rotation_status"] = values
+                # A buffered fault report can predate the latest live sample.
+                self.latest_us = max(self.latest_us, us)
+                self.link_fields = self.extra.fields(self.latest_us, None)
+            self._apply_v3(finite(snap), now)
+
     def ingest_jsonl_record(self, obj: dict, now: float | None = None) -> None:
         """Accept records from Central V2 JSON, canable_rc logs, or teensy_monitor logs."""
         if not isinstance(obj, dict):
             return
         ts = self.clock() if now is None else now
+
+        if obj.get("source")=="dsd_ros2" and obj.get("version")==1:
+            return self.ingest_monitor_v1_snapshot(obj)
 
         # Direct Central V2 status
         if obj.get("monitor") == 2:
@@ -491,10 +752,10 @@ class HealthStore:
         v1 = v2 = i1 = i2 = None
         if len(batt_ports) >= 1 and batt_ports[0].get("valid"):
             v1 = round(batt_ports[0]["voltage_mv"] / 1000.0, 2)
-            i1 = round(batt_ports[0]["current_ma"] / 1000.0, 2)
+            i1 = None if batt_ports[0]["current_ma"] is None else round(batt_ports[0]["current_ma"]/1000,2)
         if len(batt_ports) >= 2 and batt_ports[1].get("valid"):
             v2 = round(batt_ports[1]["voltage_mv"] / 1000.0, 2)
-            i2 = round(batt_ports[1]["current_ma"] / 1000.0, 2)
+            i2 = None if batt_ports[1]["current_ma"] is None else round(batt_ports[1]["current_ma"]/1000,2)
 
         u_cur = {}
         for uid in (1, 2, 3):
@@ -502,7 +763,7 @@ class HealthStore:
             if diag and self.units[uid]["diag_at"] and now - self.units[uid]["diag_at"] < 1.0:
                 c1 = abs(diag["m1_current_a"] or 0.0)
                 c2 = abs(diag["m2_current_a"] or 0.0)
-                u_cur[f"u{uid}_a"] = round(c1 + c2, 2)
+                u_cur[f"u{uid}_a"] = diag.get("total_current_a",round(c1 + c2, 2))
             else:
                 u_cur[f"u{uid}_a"] = None
 
@@ -529,8 +790,9 @@ class HealthStore:
             alerts: list[dict] = []  # {"level": "fault"|"warn", "code": str, "text": str}
 
             # Central status
+            live_v3 = self.protocol=="v3"
             c_age = None if self.central_at is None else round((now - self.central_at) * 1000)
-            c_fresh = c_age is not None and c_age < CENTRAL_STALE_S * 1000
+            c_fresh = self.upstream.get('central',True) and c_age is not None and c_age < (250 if live_v3 else CENTRAL_STALE_S * 1000)
             psr_dec = self.central.get("psr_decoded") or decode_fdcan_psr(None)
             central_out = {
                 "fresh": c_fresh,
@@ -564,7 +826,7 @@ class HealthStore:
 
             # Battery status
             b_age = None if self.battery_at is None else round((now - self.battery_at) * 1000)
-            b_fresh = b_age is not None and b_age < BATTERY_STALE_S * 1000
+            b_fresh = self.upstream.get('battery',True) and b_age is not None and b_age < (1000 if live_v3 else BATTERY_STALE_S * 1000)
             batt_ports_out = []
             latest_ports = {p.get("port"): p for p in self.battery.get("battery") or []}
             for name in sorted(self.battery_last_ports.keys() | latest_ports.keys(), key=str):
@@ -588,7 +850,7 @@ class HealthStore:
                     "address": p.get("address"),
                     "valid": bool(p.get("valid")),
                     "status": p.get("status", "UNKNOWN"),
-                    "age_ms": p.get("age_ms"),
+                    "age_ms": b_age if live_v3 else p.get("age_ms"),
                     "samples": p.get("samples", 0),
                     "errors": p.get("errors", 0),
                     "voltage_v": v_v,
@@ -617,9 +879,9 @@ class HealthStore:
             for uid in (1, 2, 3):
                 u = self.units[uid]
                 s_age = None if u["state_at"] is None else round((now - u["state_at"]) * 1000)
-                s_fresh = s_age is not None and s_age < DRIVE_STALE_S * 1000
+                s_fresh = self.upstream.get(uid,True) and s_age is not None and s_age < DRIVE_STALE_S * 1000
                 d_age = None if u["diag_at"] is None else round((now - u["diag_at"]) * 1000)
-                d_fresh = d_age is not None and d_age < 1000
+                d_fresh = self.upstream.get(uid,True) and d_age is not None and d_age < (250 if live_v3 else 1000)
                 if u["state_at"] is not None:
                     any_unit_seen = True
 
@@ -645,7 +907,7 @@ class HealthStore:
                     elif dg and dg.get("temp_c") is not None and dg["temp_c"] >= 60:
                         u_level = "warn"
                         alerts.append({"level": "warn", "code": f"U{uid}_WARM", "text": f"ID{uid} 高温注意 {dg['temp_c']}°C"})
-                    elif hl and (hl["central_tec"] >= 96 or hl["c620_tec"] >= 96):
+                    elif not live_v3 and hl and (hl["central_tec"] >= 96 or hl["c620_tec"] >= 96):
                         u_level = "warn"
                         alerts.append({"level": "warn", "code": f"U{uid}_TEC", "text": f"ID{uid} CANエラー増加 (TEC {hl['central_tec']}/{hl['c620_tec']})"})
                     else:
@@ -669,7 +931,7 @@ class HealthStore:
 
             # ODOM
             o_age = None if self.odom_pose_at is None else round((now - self.odom_pose_at) * 1000)
-            o_fresh = o_age is not None and o_age < ODOM_STALE_S * 1000
+            o_fresh = self.upstream.get('odom',True) and o_age is not None and o_age < (250 if live_v3 else ODOM_STALE_S * 1000)
             odom_sum = self.odom_decoder.summary()
             pose_rec = self.odom_latest.get("0x304")
             imu_rec = self.odom_latest.get("0x314")
@@ -698,6 +960,9 @@ class HealthStore:
                 "quality": qual_rec["value"] if qual_rec else None,
             }
 
+            if self.protocol in ("v3","demo"):
+                self._decorate_v3(central_out,units_out,odom_out,alerts,now)
+
             # Sync alert transitions into event log
             current_codes = {a["code"] for a in alerts}
             for a in alerts:
@@ -718,6 +983,7 @@ class HealthStore:
                 overall = "IDLE"
 
             return {
+                "protocol":self.protocol,
                 "app": "dsd-health-monitor",
                 "version": 1,
                 "overall": overall,
@@ -737,7 +1003,7 @@ class HealthStore:
 
     def mobile_v1_snapshot(self) -> dict:
         """Return a Pixel app (/api/v1/state) compatible payload with health extensions."""
-        snap = self.snapshot()
+        snap = finite(self.snapshot())
         wheels = []
         for u in snap["units"]:
             st = u["state"] or {}
@@ -755,6 +1021,9 @@ class HealthStore:
                 "level": u["level"],
                 "hz": u["state_hz"],
                 "gaps": u["state_gaps"],
+                "total_current_a": u.get("total_current_a") if u["diag_fresh"] else None,
+                "fault_code":u.get("fault_code"),
+                "fault_name":u.get("fault_name"),
                 "m1_current_a": dg.get("m1_current_a") if u["diag_fresh"] else None,
                 "m2_current_a": dg.get("m2_current_a") if u["diag_fresh"] else None,
                 "peak_current_a": u["peak_current_a"],
@@ -818,7 +1087,7 @@ class HealthStore:
             status = "source_error"
         elif not any(w["age_ms"] is not None for w in wheels) and not c["fresh"]:
             status = "waiting"
-        elif all(w["fresh"] for w in wheels):
+        elif all(w["fresh"] for w in wheels) and (snap["protocol"]!="v3" or c["fresh"]):
             status = "streaming"
         else:
             status = "stale"
@@ -827,6 +1096,7 @@ class HealthStore:
         return {
             "version": 1,
             "mode": mode,
+            "central_boot": c.get("boot_id"),
             "source": f"{snap['source_label']} ({snap['mode']})",
             "status": status,
             "wheels": wheels,
@@ -836,6 +1106,7 @@ class HealthStore:
                 "overall": snap["overall"],
                 "alerts": snap["alerts"],
                 "central": {
+                    **{k:c.get(k) for k in ("op_state","op_state_name","op_reason_name")},
                     "fresh": c["fresh"],
                     "age_ms": c["age_ms"],
                     "motor_en": c["motor_en"],
@@ -857,3 +1128,107 @@ class HealthStore:
                 "events": snap["events"][:15],
             },
         }
+
+    def _decorate_v3(self, c, units, odom, alerts, now):
+        def alert(code, text, level="warn"):
+            if not any(a["code"] == code for a in alerts):
+                alerts.append(dict(code=code, text=text, level=level))
+
+        f = {**self.link_fields, **self.v3, **self.central}
+        state = f.get("op_state")
+        reason = f.get("op_reason")
+        flags = f.get("degraded_flags") or 0
+        bus = f.get("bus_off") or 0
+        mask = f.get("peer_mask")
+        build = f.get("build_id")
+        peers = {key: f.get(key + "_tag") for key in ("drive1", "drive2", "drive3", "odom", "led")}
+        led = {k[4:]: v for k, v in f.items() if k.startswith("led_")}
+        for key in ("upper", "upper_dm"):
+            if f.get(key):
+                at = self.upstream.get(key + "_at")
+                age = round((now - at) * 1000) if at is not None else None
+                f[key] = dict(
+                    f[key],
+                    age_ms=age,
+                    fresh=self.upstream.get(key, False)
+                    and age is not None
+                    and age < (150 if key == "upper_dm" else 100),
+                )
+        if not c["fresh"]:
+            led["fresh"] = False
+        c.update({k: v for k, v in f.items() if k not in ("psr", "psr_decoded", "fresh", "age_ms")})
+        c.update(
+            op_state=state,
+            op_state_name=V3_OP_STATES.get(state, "UNKNOWN"),
+            op_reason=reason,
+            op_reason_name=V3_OP_REASONS.get(reason, "UNKNOWN"),
+            degraded_flags=flags,
+            degraded_list=decode_flags(flags, V3_DEGRADED_BITS),
+            build_tag=f"{build:08x}" if isinstance(build, int) else None,
+            peer_mask=mask,
+            peers=peers,
+            bus_off_mask=bus,
+            led=led,
+            estop_n=int(reason == 6),
+            usb_fault_n=int(c["fresh"]),
+            can_ready=c["fresh"] and not bus,
+            dropped=f.get("drops", c["dropped"]),
+        )
+        for key in "boot_id control_epoch sync_us usb_drops can_drops can3_rx_loss_events can1_rx_loss_events upper upper_dm".split():
+            c.setdefault(key, None)
+        c["psr"] = dict(
+            c["psr"], bo=bool(bus), ew=bool(flags), state="BUS_OFF" if bus else "WARNING" if flags else "OK"
+        )
+        quality = f.get("quality") or 0
+        odom.update(
+            {k: v for k, v in f.items() if k.startswith("odom_") or k in ("min_us", "max_us", "imu_raw")}
+        )
+        odom.update(quality=f.get("quality"), quality_list=decode_flags(quality, V3_ODOM_QUALITY_BITS))
+        if c["fresh"]:
+            if state == 5:
+                alert("CENTRAL_FAULT", c["op_reason_name"], "fault")
+            if reason == 6:
+                alert("ESTOP", "非常停止", "fault")
+            if flags:
+                alert("DEGRADED", ", ".join(c["degraded_list"]) or hex(flags))
+            if mask is not None and mask & 15 != 15:
+                alert("PEER_MISSING", f"Peer mask {mask:#x}")
+            if any(f.get(k) for k in ("can_drops", "can3_rx_loss_events", "can1_rx_loss_events")):
+                alert("CAN_DROP", "CAN 受信欠落")
+            if f.get("odom_tx_drops"):
+                alert("ODOM_DROP", "ODOM TX 欠落")
+        elif c["age_ms"] is not None:
+            alert("CENTRAL_STALE", "中央データ途絶")
+        for u in units:
+            uid = u["unit_id"]
+            name = f"drive{uid}"
+            st = u["state"] or {}
+            dg = u["diag"] or {}
+            h = u["health"] or {}
+            off = bool(bus & (1 << (uid - 1)))
+            u.update(
+                total_current_a=dg.get("total_current_a"),
+                fault_code=st.get("fault_code", 0),
+                fault_name=st.get("fault_name"),
+                tag=peers[name],
+                mismatch=f.get(name + "_mismatch"),
+                bus_off=off,
+                state_gaps=f.get(name + "_sequence_gaps", u["state_gaps"]),
+            )
+            if h:
+                u["health"] = dict(h, central_busoff=off)
+            if u["state_fresh"] and st.get("unit_state", 0) & 64:
+                c["estop_n"] = 1
+                alert("ESTOP", "非常停止", "fault")
+            if not u["state_fresh"]:
+                continue
+            if u["fault_code"]:
+                alert(f"U{uid}_FAULT", f"ID{uid} {u['fault_name']}", "fault")
+                u["level"] = "fault"
+            if off:
+                alert(f"U{uid}_BUSOFF", f"ID{uid} BUS-OFF", "fault")
+                u["level"] = "fault"
+            if h.get("central_tec") or h.get("central_rec"):
+                alert(f"U{uid}_CAN_ERR", f"ID{uid} CAN TEC/REC {h['central_tec']}/{h['central_rec']}")
+                if u["level"] == "ok":
+                    u["level"] = "warn"
