@@ -231,8 +231,8 @@ def main(argv: list[str] | None = None) -> int:
     elif args.usb is not None:
         manager.start_usb(port=args.usb or None)
     else:
-        # Default: auto-detect Central V2 USB; keeps watching in background if not plugged in yet
-        manager.start_usb(port=None)
+        # Default: poll V3 Monitor API without claiming USB exclusively
+        manager.start_v3_api(manager.api_url)
 
     class Server(ThreadingHTTPServer):
         companion = None

@@ -545,5 +545,22 @@ class TestV3(unittest.TestCase):
                     proc.wait(timeout=4)
 
 
+    def test_v3_fatal_degraded_and_odom_health_errors(self):
+        self.store.ingest_monitor_v1_snapshot(sample(degraded_flags="1"))
+        s = self.store.snapshot()
+        self.assertEqual(s["overall"], "WARN")
+        self.assertEqual([a["level"] for a in s["alerts"] if a["code"] == "DEGRADED"], ["warn"])
+
+        for flags in (0x4000, 0x8000):
+            self.store.ingest_monitor_v1_snapshot(sample(degraded_flags=str(flags)))
+            s = self.store.snapshot()
+            self.assertEqual(s["overall"], "FAULT")
+            self.assertEqual([a["level"] for a in s["alerts"] if a["code"] == "DEGRADED"], ["fault"])
+
+        self.store.ingest_monitor_v1_snapshot(sample(odom_tx_drops="2", can1_rx_loss_events="3"))
+        m = self.store.mobile_v1_snapshot()
+        self.assertEqual(m["health"]["odom_health"]["errors"], 5)
+
+
 if __name__ == "__main__":
     unittest.main()

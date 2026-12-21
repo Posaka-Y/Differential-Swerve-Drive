@@ -1082,7 +1082,11 @@ class HealthStore:
 
         c = snap["central"]
         odom_gaps = sum((o["gaps"] or {}).values())
-        odom_errs = sum((o["errors"] or {}).values())
+        odom_errs = (
+            sum((o["errors"] or {}).values())
+            + (o.get("odom_tx_drops") or 0)
+            + (c.get("can1_rx_loss_events") or 0)
+        )
         if snap["connection_state"] == "error":
             status = "source_error"
         elif not any(w["age_ms"] is not None for w in wheels) and not c["fresh"]:
@@ -1190,7 +1194,7 @@ class HealthStore:
             if reason == 6:
                 alert("ESTOP", "非常停止", "fault")
             if flags:
-                alert("DEGRADED", ", ".join(c["degraded_list"]) or hex(flags))
+                alert("DEGRADED", ", ".join(c["degraded_list"]) or hex(flags), "fault" if flags & 0xC000 else "warn")
             if mask is not None and mask & 15 != 15:
                 alert("PEER_MISSING", f"Peer mask {mask:#x}")
             if any(f.get(k) for k in ("can_drops", "can3_rx_loss_events", "can1_rx_loss_events")):

@@ -25,7 +25,7 @@ python3 mobile/serve.py --ip 10.42.0.1 --central-v3-api --http-port 8766
 - **Ubuntu デスクトップ / アプリ一覧**: `Robot Monitor` アイコンをクリック（専用ウィンドウが即起動）
 - **コマンド**:
   ```bash
-  bash tools/health_monitor/start.sh            # Central V2 USB 自動探索（待機中も画面起動）
+  bash tools/health_monitor/start.sh            # V3 API 待機（画面起動、USB 非占有。V2 は --v2-usb）
   bash tools/health_monitor/start.sh --demo     # 機体未接続時のデモ波形＋異常テスト
   bash tools/health_monitor/start.sh --log .local/.../file.jsonl --replay
   ```
