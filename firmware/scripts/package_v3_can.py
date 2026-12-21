@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.firmware_v3.images import (
-    CENTRAL_20261221_R3,
+    CENTRAL_20261221_R4,
     DRIVE_20261221_R2,
     LOADERS,
     ODOM_20261221,
@@ -31,7 +31,7 @@ def main():
     for name, role, stem, version in (
         (DRIVE_20261221_R2, "drive", "drive_v3_can_g474", "20261221-r2"),
         (ODOM_20261221, "odometry", "odom_v3_can_f405", "20261221"),
-        (CENTRAL_20261221_R3, "central", "central_v3_g474", "20261221-r3"),
+        (CENTRAL_20261221_R4, "central", "central_v3_g474", "20261221-r4"),
     ):
         central = role == "central"
         build = args.central_build if central else ROOT / "firmware/build/canonical-can"
@@ -41,6 +41,14 @@ def main():
         require(check_image(role, data, int(tag, 16)) == bid, "wrong normalized fingerprint")
         folder = RELEASES / name
         if folder.exists():
+            # Release metadata is tracked. Rehydrate a local ARM artifact only
+            # from a byte-for-byte matching build.
+            target = folder / "artifacts" / (stem + ".bin")
+            if central and not target.exists():
+                manifest = json.loads((folder / "manifest.json").read_text())
+                require(digest(data) == manifest["build_id"], "central build differs from release")
+                target.parent.mkdir(exist_ok=True)
+                target.write_bytes(data)
             require(read_image(name).data == data, "new release ID required for changed bytes: " + name)
             print("reproduced", name, tag, len(data))
             continue
