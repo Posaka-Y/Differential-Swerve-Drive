@@ -116,11 +116,12 @@ typedef struct __attribute__((packed)) {
 |---|---|---|---|
 | `0x01 HELLO` | 双方向 | 接続時 | 役割・FWビルドID・`constants_hash`・`central_boot_id`・`control_epoch` 照合 |
 | `0x02 TIME_SYNC_REQ / RESP` | 双方向 | 1 Hz | 4タイムスタンプ時刻同期 |
-| `0x10 MODE_REQ` | Host → Central | イベント | `ARM` / `RUN_TELEOP` / `RUN_TRAJ` / `STOP` / `CLEAR_FAULT`（エッジ要求のみ、押しっぱなし・再接続自動開始禁止） |
+| `0x10 MODE_REQ` | Host → Central | イベント | `ARM` / `RUN_TELEOP` / `RUN_TRAJ` / `STOP` / `CLEAR_FAULT` / `RUN_PROBE=6`（床上試験限定、Ready・中立から旋回のみ、静止後に有効な軌道とR1でRUN_TRAJへ移行可）（エッジ要求のみ、押しっぱなし・再接続自動開始禁止） |
 | `0x11 TELEOP_INPUT` | Host → Central | 50 Hz | 手動操作の最新サンプル（`sample_seq`, `connected`, `r1`, `l1`, `options`, `circle`, `neutral`, `vx`, `vy`, `omega`）。150 ms途絶で減速停止 |
 | `0x12 TRAJECTORY_CHUNK` | Host → Central | 20〜50 Hz | **時刻つき軌道チャンク**（中央時刻 `t0_us` 起点で50〜150 ms先までをカバーする2〜4区間多項式） |
 | `0x13 UPPER_GOAL` | Host → Central | 20 Hz/イベント | 上半身目標（Z/R/θ位置・速度上限・グリッパー開閉・ホーミング要求） |
 | `0x14 LED_THEME` | Host → Central | 有効時5 Hz、変更時 | 独立したseq u32とtheme u8（0 通常、1 クリスマス）。HELLO成立後、連番は1始まりで単調増加。重複・不正値・予約フラグを拒否。更新から600 msまたは再結合で解除。走行、上半身、入力期限に影響しない |
+| `0x16 POLARITY_SET` / `0x8d POLARITY_ACK` | Host ↔ Central | 静止時 | boot・epoch・state_us（各LE u64）とmask（u8、0〜7）。Readyで照合し、受理時は同じ組を返信。電源OFFで消失するため、床上試験では検証済みの値も毎回再送し、今回のACK後に試験原点を取得する。 |
 | `0x80 STATE_FAST` | Central → Host | 100 Hz | `central_time_us`、融合pose/twist（odom基準）、状態機械、`motor_en`、異常/縮退フラグ、適用中チャンクseq |
 | `0x81 DRIVE_STATE` | Central → Host | 50 Hz | 駆動3輪の舵角・輪速・指令電流（符号付きmA）・状態・異常理由・CANエラー統計（TEC/REC/Bus-Off） |
 | `0x17 TRACE_ENABLE` / `0x18 TRACE_STARTS` | Host → Central | 1回 | R11。中央bootのみで詳細記録、boot・次epochで発進窓予約。給電しない。 |

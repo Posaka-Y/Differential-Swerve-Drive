@@ -27,6 +27,9 @@ CONTROL_TOPICS = (
     "/diagnostics",
     "/cmd/mode_req",
     "/trial/status",
+    "/state/polarity_ack",
+    "/cmd/polarity_mask",
+    "/cmd/probe_twist",
     "/cmd/trajectory_chunk",
     "/cmd/upper_goal",
 )

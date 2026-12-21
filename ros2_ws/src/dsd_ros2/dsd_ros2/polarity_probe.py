@@ -1,11 +1,14 @@
 """One-shot V3 probe. Time is Central seconds, angles radians, wheel speeds rpm."""
 
+import hashlib
 import json
 import math
+import tempfile
 import time
 from pathlib import Path
 
-from tools.constants.robot_constants import DRIVE
+from tools.constants.robot_constants import CONSTANTS_HASH, DRIVE
+from tools.constants.drive_installation import AZIMUTH_DEG
 from tools.linux import drive_polarity_probe as ref
 
 # Share the field-tested decision thresholds and classifiers without its RC adapter.
@@ -25,12 +28,24 @@ def host_boot():
     return Path("/proc/sys/kernel/random/boot_id").read_text().strip()
 
 
+PROVENANCE = "v3-ground-reverse-settled-v1"
+
+
+def fingerprint():
+    config = [CONSTANTS_HASH, AZIMUTH_DEG, TANGENTS, DRIVE]
+    return hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
+
+
 def load_cache(boot, path=DEFAULT_CACHE):
     try:
         data = json.loads(Path(path).expanduser().read_text())
         mask = data["mask"]
         if (
-            type(data["central_boot_id"]) is int
+            data["verified"] is True
+            and data["provenance"] == PROVENANCE
+            and data["fingerprint"] == fingerprint()
+            and type(boot) is int and boot > 0 and bool(data["host_boot_id"])
+            and type(data["central_boot_id"]) is int
             and data["central_boot_id"] == boot
             and data["host_boot_id"] == host_boot()
             and type(mask) is int
@@ -42,14 +57,21 @@ def load_cache(boot, path=DEFAULT_CACHE):
     return None
 
 
-def save_cache(boot, mask, path=DEFAULT_CACHE):
+def save_cache(boot, probe, path=DEFAULT_CACHE):
+    if probe.phase != "DONE" or not probe.verified:
+        raise ValueError("probe did not verify and settle")
+    data = dict(host_boot_id=host_boot(), central_boot_id=boot, mask=probe.mask,
+                timestamp=time.time(), fingerprint=fingerprint(), verified=True,
+                provenance=PROVENANCE)
     path = Path(path).expanduser()
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(
-        json.dumps({"host_boot_id": host_boot(), "central_boot_id": boot, "mask": mask, "timestamp": time.time()})
-    )
-    tmp.replace(path)
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as tmp:
+        try:
+            json.dump(data, tmp)
+            tmp.close()
+            Path(tmp.name).replace(path)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
 
 
 def bits(units):
@@ -75,6 +97,7 @@ class Probe:
             "TRIAL" if cached is None else ("VERIFY" if verify_cache else "DONE")
         )
         self.inferred = self.verified = False
+        self.verify_omega = -OMEGA
         self.remaining = list(TRIAL_ORDER[1:])
         self.previous = None
 
@@ -130,10 +153,8 @@ class Probe:
             if dt > ref.BRAKE_MAX_S:
                 return self.abort("brake timeout")
             if still and dt >= ref.BRAKE_MIN_S:
-                if self.next_phase in ("RETURN", "REVERSE"):
-                    return self.enter(
-                        "VERIFY" if self.next_phase == "REVERSE" else "RETURN", now
-                    )
+                if self.next_phase == "RETURN":
+                    return self.enter("RETURN", now)
                 self.request = self.mask
                 self.enter("ACK", now)
             return 0.0
@@ -141,17 +162,10 @@ class Probe:
             if dt > 0.4:
                 return self.abort("POLARITY_ACK timeout")
             if ack == self.mask and still:
-                self.enter(
-                    "CENTER"
-                    if self.next_phase == "VERIFY" and err < -0.12
-                    else self.next_phase,
-                    now,
-                )
+                self.enter(self.next_phase, now)
             return 0.0
-        if self.phase in ("CENTER", "RETURN"):
+        if self.phase == "RETURN":
             if abs(math.degrees(err)) <= ref.RETURN_TOL_DEG:
-                if self.phase == "CENTER":
-                    return self.brake(now, self.mask, "REVERSE")
                 return self.enter("SETTLE", now)
             if dt > ref.RETURN_MAX_S:
                 return self.abort("return timeout")
@@ -166,7 +180,7 @@ class Probe:
             return 0.0
 
         verify = self.phase == "VERIFY"
-        omega = -OMEGA if verify else OMEGA
+        omega = self.verify_omega if verify else OMEGA
         if dt > (ref.VERIFY_MAX_S if verify else ref.TRIAL_ALIGN_TIMEOUT_S):
             return self.abort("verification or steering timeout")
         offsets = [math.remainder(a - t, math.tau) for a, t in zip(steer, TANGENTS)]
@@ -210,6 +224,8 @@ class Probe:
             if self.inferred:
                 return self.fallback(now)
             return self.abort("reverse verification failed")
+        # Reverse actual body rotation, including the all-reversed hypothesis.
+        self.verify_omega = -math.copysign(OMEGA, sum(rates))
         if direction:
             trial = [u for u in rows if self.mask & bits([u])]
             return self.brake(now, bits(resolve_flips(trial, direction)), "VERIFY")
@@ -225,3 +241,26 @@ class Probe:
                 self.inferred = True
                 return self.brake(now, guess, "VERIFY")
         return self.fallback(now)
+
+
+class GroundProbe(Probe):
+    """The final SET is distinct from all hypothesis and verification writes."""
+
+    def __init__(self, boot, path=DEFAULT_CACHE):
+        self.boot, self.path = boot, path
+        cached = load_cache(boot, path)
+        self.reused = cached is not None
+        super().__init__(cached)
+
+    def step(self, now, state, held, pose, yaw_rate, steer, rpm, ack=None):
+        rpm = tuple(-v if self.mask & (1 << i) else v for i, v in enumerate(rpm))
+        w = super().step(now, state, held, pose, yaw_rate, steer, rpm, ack)
+        if self.phase == "DONE" and self.verified and self.next_phase == "RETURN":
+            try:
+                save_cache(self.boot, self, self.path)
+            except (OSError, ValueError) as exc:
+                return self.abort(f"cache write failed: {exc}")
+            self.next_phase = "DONE"
+            self.request = self.mask
+            self.enter("ACK", now)
+        return w

@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class Boundary(unittest.TestCase):
     def setUp(self):
-        self.b = Mock(source="auto_exclusive", owner=None, require_upper=False, sample=0)
+        self.b = Mock(source="auto_exclusive", ground=False, owner=None, require_upper=False, sample=0)
         self.b.claim = lambda source: CentralBridge.claim(self.b, source)
 
     def test_delay_and_lock(self):

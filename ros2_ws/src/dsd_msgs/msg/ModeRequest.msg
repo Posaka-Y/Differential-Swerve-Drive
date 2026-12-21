@@ -4,6 +4,7 @@ uint8 ACTION_RUN_TELEOP=2
 uint8 ACTION_RUN_TRAJ=3
 uint8 ACTION_STOP=4
 uint8 ACTION_CLEAR_FAULT=5
+uint8 ACTION_RUN_PROBE=6
 uint8 action
 uint32 req_id
 string source_id

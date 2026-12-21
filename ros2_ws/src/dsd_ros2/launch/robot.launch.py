@@ -41,7 +41,8 @@ def robot(context):
         raise ValueError("multi_preset requires trial and no separate trial_config")
     if arg("capture_mode")=="burst" and not arg("fullrate_dir"):
         raise ValueError("burst requires fullrate_dir")
-    cached = arg("use_polarity_cache") == "true" or (bool(multi) and not sim)
+    ground = mode == "trial" and not sim
+    cached = arg("use_polarity_cache") == "true" or ground
     if cached and (sim or mode not in ("trial", "teleop")):
         raise ValueError("use_polarity_cache requires a hardware trial or teleop")
     auto = arg("sim_auto_run") == "true"
@@ -81,13 +82,13 @@ def robot(context):
     elif mode == "probe":
         actions.append(node("polarity_probe", sim_auto_run=auto, simulated=sim))
     elif multi:
-        actions.append(node("trial", multi_preset=multi, require_peers=not sim))
+        actions.append(node("trial", ground_trial=ground, multi_preset=multi, require_peers=not sim))
     elif mode == "trial":
         config = Path(arg("trial_config") or Path(__file__).resolve().parents[1]
                       / "config/trials/hold.yaml").expanduser().resolve(strict=True)
         from dsd_ros2.trial_scenarios import load_scenario
         load_scenario(config)
-        actions.append(node("trial", trial_config=str(config)))
+        actions.append(node("trial", ground_trial=ground, trial_config=str(config)))
     if use_mission:
         actions.append(
             node(
@@ -113,7 +114,7 @@ def robot(context):
     if upper_dm:
         actions.append(node("upper_dm", sdk_path=arg("upper_sdk"), uid_dir=arg("upper_uid_dir")))
     if mode != "inspect" and (not sim or arg("gamepad") == "true"):
-        actions.append(node("teleop", multi_trial=bool(multi), manual=mode not in ("trial", "probe") and not route and not use_mission, require_upper_drive_ok=upper_dm))
+        actions.append(node("teleop", multi_trial=ground or bool(multi), manual=mode not in ("trial", "probe") and not route and not use_mission, require_upper_drive_ok=upper_dm))
     if arg("use_urg") == "true":
         usb = PathJoinSubstitution([FindPackageShare("urg_node2_nl"), "launch", "usb_view.launch.py"])
         actions.append(IncludeLaunchDescription(PythonLaunchDescriptionSource(usb)))

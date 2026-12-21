@@ -222,9 +222,9 @@ class PolarityProbe(Node):
         if self.core.request is not None:
             self.request_us = self.us
             self.set_mask.publish(UInt8(data=self.core.request))
-        if self.core.phase == "DONE" and not self.sim:
+        if self.core.phase == "DONE" and self.core.verified and not self.sim:
             try:
-                save_cache(self.binding[0], self.core.mask, self.path)
+                save_cache(self.binding[0], self.core, self.path)
             except OSError as exc:
                 self.get_logger().warning(str(exc))
         self.report()

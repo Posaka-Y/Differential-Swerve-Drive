@@ -202,7 +202,7 @@ def test_steering_timeout():
 
 def test_cache(tmp_path):
     path = tmp_path / "cache.json"
-    save_cache(11, 5, path)
+    save_verified(11, 5, path)
     assert load_cache(12, path) is None
     p = Probe(load_cache(11, path))
     sample(p, 0, held=False)
@@ -287,7 +287,7 @@ def test_bridge_deadman_and_single_set():
 def test_host_reboot_invalidates_cache(tmp_path, monkeypatch):
     from dsd_ros2 import polarity_probe
     path = tmp_path / "cache.json"
-    save_cache(3, 7, path)
+    save_verified(3, 7, path)
     monkeypatch.setattr(polarity_probe, "host_boot", lambda: "another-boot")
     assert load_cache(3, path) is None
 
@@ -314,3 +314,28 @@ def test_trial_requires_current_ack(mask):
         b.polarity_epoch, b.polarity_mask = epoch, applied
         b.mode(run, {"source_timestamp": time.time_ns()})
         b.send_mode.assert_called_with(expected)
+
+
+def save_verified(boot, mask, path):
+    probe = Probe(mask)
+    probe.phase, probe.verified = "DONE", True
+    save_cache(boot, probe, path)
+
+
+def test_legacy_manual_and_mount(tmp_path, monkeypatch):
+    import json
+    from dsd_ros2 import polarity_probe as pol
+    path = tmp_path / "cache"
+    with pytest.raises(ValueError):
+        save_cache(1, Probe(3), path)
+    save_verified(1, 3, path)
+    data = json.loads(path.read_text())
+    for change in ({"verified": False}, {"verified": 1}, {"provenance": "manual"},
+                   {"fingerprint": "other"}, {"mask": True}):
+        path.write_text(json.dumps(data | change))
+        assert pol.GroundProbe(1, path).reused is False
+    path.write_text(json.dumps(dict(mask=3, host_boot_id=pol.host_boot(), central_boot_id=1)))
+    assert load_cache(1, path) is None
+    save_verified(1, 3, path)
+    monkeypatch.setattr(pol, "AZIMUTH_DEG", (0, 120, 240))
+    assert load_cache(1, path) is None

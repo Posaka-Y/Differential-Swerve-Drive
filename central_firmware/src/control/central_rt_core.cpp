@@ -138,7 +138,7 @@ bool CentralRtCore::ingest(const Packet &p, uint64_t rx, uint64_t tx, Frame &rep
     }
     case MODE_REQ: {
         ModeReq req;
-        if (!p.read(req) || req.req_id <= request_ || req.action < ARM || req.action > CLEAR_FAULT)
+        if (!p.read(req) || req.req_id <= request_ || req.action < ARM || req.action > RUN_PROBE)
             return false;
         request_ = req.req_id;
         if (action_ && req.action != STOP) {
@@ -243,12 +243,18 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     const auto previous = out_.op.state;
     out_.reference = {};
     const bool active = queue_.evaluate(now, out_.reference);
-    if (previous == OperationState::Ready && !mode_ && a.axes_neutral) {
-        if (action_ == RUN_TELEOP || (action_ == RUN_TRAJ && active && a.r1)) mode_ = action_;
+    if (previous == OperationState::Ready && a.axes_neutral) {
+        // Only the bounded ground probe may yield to a primed trajectory.
+        // Manual RC remains exclusive for the entire powered epoch.
+        if (!mode_ && (action_ == RUN_TELEOP || action_ == RUN_PROBE)) mode_ = action_;
+        if ((!mode_ || mode_ == RUN_PROBE) && action_ == RUN_TRAJ && active && a.r1)
+            mode_ = RUN_TRAJ;
     }
+    if (mode_ == RUN_PROBE && (input_.vx || input_.vy || fabsf(input_.omega) > .55f))
+        s.stop_requested = true;
     action_ = s.stop_requested || !s.odometry_ok ? 0 : pending_;
     pending_ = 0;
-    s.teleop_enabled = in.local_manual || mode_ == RUN_TELEOP;
+    s.teleop_enabled = in.local_manual || mode_ == RUN_TELEOP || mode_ == RUN_PROBE;
     s.trajectory_enabled = mode_ == RUN_TRAJ;
     if (s.trajectory_enabled && (!active || !a.r1 || !a.axes_neutral)) s.stop_requested = true;
     out_.op = controller_.step(now/1000, s);

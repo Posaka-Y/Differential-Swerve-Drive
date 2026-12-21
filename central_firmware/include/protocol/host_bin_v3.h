@@ -15,7 +15,7 @@ enum Type : uint8_t {
     ODOM_RECOVERY = 0x8c, POLARITY_ACK = 0x8d, MOTOR_FEEDBACK = 0x8e, CAN_MAINT_RX = 0x90, TRACE_TICK = 0x91, TRACE_CAN = 0x92, TRACE_POWER = 0x93,
     TRACE_GROUP = 0x94, TRACE_SHORT = 0x95, TRACE_STATUS = 0x96
 };
-enum Action : uint8_t { ARM = 1, RUN_TELEOP, RUN_TRAJ, STOP, CLEAR_FAULT };
+enum Action : uint8_t { ARM = 1, RUN_TELEOP, RUN_TRAJ, STOP, CLEAR_FAULT, RUN_PROBE };
 enum Button { Connected = 1, R1 = 2, L1 = 4, Options = 8, Circle = 16, Neutral = 32 };
 
 // Wire layout for little-endian G474 and SIL. TIME_SYNC direction by length.

@@ -40,6 +40,8 @@ TIMEOUT = SAFETY_LIMITS["teleop_timeout_ms"]
 
 
 class CentralBridge(Node):
+    ground = False
+
     def __init__(self, **kwargs):
         super().__init__("dsd_central_bridge", **kwargs)
         self.decoder, self.sync = link.Decoder(), link.TimeSyncEstimator()
@@ -64,11 +66,14 @@ class CentralBridge(Node):
         self.pending_polarity = None
         self.fast_us = self.fast_at = self.pad_at = self.spin_at = 0
         self.spin = 0.0
-        self.probe_stopped = False
+        self.probe_stopped = self.probing = False
+        self.ground_arm = None
         self.polarity_ack = self.create_publisher(
             String, "/state/polarity_ack", qos.QOS_EVENT
         )
-        if self.source == "probe" and self.ob_mode == "off":
+        transport = self.declare_parameter("transport", "pipe").value
+        self.ground = self.source == "trial" and transport == "serial"
+        if (self.source == "probe" or self.ground) and self.ob_mode == "off":
             self.create_subscription(
                 UInt8, "/cmd/polarity_mask", self.polarity, qos.QOS_EVENT
             )
@@ -151,8 +156,7 @@ class CentralBridge(Node):
                 Float32MultiArray, "/cmd/upper_goal", self.goal, qos.QOS_CMD_STREAM
             )
 
-        transport = self.declare_parameter("transport", "pipe").value
-        self.use_cache = self.declare_parameter("use_polarity_cache", False).value
+        self.use_cache = self.declare_parameter("use_polarity_cache", False).value or self.ground
         if self.use_cache and (transport != "serial" or self.source not in ("trial", "teleop") or self.ob_mode != "off"):
             raise ValueError("cached polarity requires a serial trial or teleop")
         self.trial_mask = None
@@ -343,6 +347,8 @@ class CentralBridge(Node):
             )
 
     def probe_twist(self, msg, info):
+        if self.ground and not self.probing:
+            return
         w = msg.twist.angular.z
         if (
             self.valid
@@ -382,11 +388,42 @@ class CentralBridge(Node):
         self.send(link.POLARITY_SET, link.LAYOUT[link.POLARITY_SET].pack(*self.pending_polarity))
 
     def mode(self, msg, info):
-        if self.source == "trial" and self.use_cache and list(msg.data) == [link.RUN_TRAJ]:
+        action = list(msg.data)
+        if action == [link.STOP]:
+            self.pending_teleop_run = 0
+        if action == [link.RUN_PROBE] and not self.ground:
+            return
+        if self.ground:
+            if action == [link.STOP]:
+                # A missing pad during launch may still be attached before ARM.
+                return self.stop_probe() if self.ground_arm else self.send_mode(link.STOP)
+            if self.probe_stopped or not fresh(info):
+                return
+            if action == [link.ARM]:
+                if self.ground_arm or not self.valid or not self.fast_us or self.last_state[0] != 0:
+                    return self.stop_probe()
+                self.ground_arm = self.boot, self.epoch + 1
+            elif action in ([link.RUN_PROBE], [link.RUN_TRAJ]):
+                if (self.ground_arm != (self.boot, self.epoch) or not self.held()
+                        or self.last_state[:2] != (2, 1) or self.pending_polarity or self.spin):
+                    return self.stop_probe()
+                if action == [link.RUN_PROBE]:
+                    if self.probing:
+                        return self.stop_probe()
+                    self.probing = True
+                else:
+                    from .polarity_probe import load_cache
+                    self.trial_mask = load_cache(self.boot)
+                    self.probing = False
+            else:
+                return
+        if self.source == "trial" and self.use_cache and action == [link.RUN_TRAJ]:
             if not self.epoch or self.polarity_epoch != self.epoch or self.polarity_mask != self.trial_mask:
                 self.get_logger().error("Trial stopped: no matching polarity ACK")
-                return self.send_mode(link.STOP)
-        if self.source == "teleop" and self.use_cache and list(msg.data) == [link.RUN_TELEOP]:
+                return self.stop_probe() if self.ground else self.send_mode(link.STOP)
+        if self.source == "teleop" and self.use_cache and action == [link.RUN_TELEOP]:
+            if not fresh(info):
+                return
             if not self.epoch or self.polarity_epoch != self.epoch or self.polarity_mask != self.trial_mask:
                 self.pending_teleop_run = self.epoch
                 return
@@ -419,20 +456,26 @@ class CentralBridge(Node):
             delay = time.time_ns() - info["source_timestamp"]
             age = min(65535, age + delay // 1_000_000)
             if delay < 0 or age >= TIMEOUT:
-                if self.source == "probe":
+                if self.source == "probe" or (self.ground and self.ground_arm):
                     return self.stop_probe()
                 if self.source != "twist" and self.owner != "twist":
                     self.send_mode(link.STOP)
                 return
-            if self.source == "probe":
+            if self.source == "probe" or self.ground:
                 held = (
                     flags & link.CONNECTED
                     and flags & link.R1
                     and not flags & (link.L1 | link.CIRCLE)
                 )
+                if self.ground:
+                    held = (self.ground_arm == (self.boot, self.epoch)
+                            and flags == link.CONNECTED | link.NEUTRAL | link.R1 and not any(axes))
+                    if self.ground_arm and (any(axes) or flags not in (
+                            link.CONNECTED | link.NEUTRAL, link.CONNECTED | link.NEUTRAL | link.R1)):
+                        return self.stop_probe()
                 if self.probe_stopped:
                     return
-                if flags & link.CIRCLE or (
+                if (flags & link.CIRCLE and not self.ground) or (
                     self.pad_at and (not held or not self.held())
                 ):
                     return self.stop_probe()
@@ -558,8 +601,12 @@ class CentralBridge(Node):
                     self.sysid_raw = None
                     self.motor_feedback = None
                     self.motor_frames.clear()
+                    if self.ground and self.ground_arm and (
+                            self.pad_at or tuple(values[3:]) != self.ground_arm):
+                        self.stop_probe()
                     if values[3] != self.boot:
                         self.polarity_stamp = 0
+                    self.pending_teleop_run = 0
                     self.fast_us = self.spin = self.spin_at = self.pad_at = 0
                     self.pending_polarity = None
                     self.polarity_mask = self.polarity_epoch = 0
@@ -575,7 +622,7 @@ class CentralBridge(Node):
                             and self.build_id not in (0xd0a0e25a, 0x2fa8eca1, 0xa8d969d0, 0x9be140b9, 0xf0672d46)):
                         self.valid = False
                         self.get_logger().error("Polarity requires the 10/2/6 radial Central build")
-                    if self.valid and self.use_cache:
+                    if self.valid and self.use_cache and not self.ground:
                         from .polarity_probe import load_cache
                         self.trial_mask = load_cache(self.boot)
                         if self.trial_mask is None:
@@ -633,9 +680,10 @@ class CentralBridge(Node):
                 self.send(link.TRACE_STARTS if capture.mode=="burst" else link.TRACE_FULL,
                           link.FULL_REQUEST.pack(*capture.binding))
             if not motor:
+                self.pending_teleop_run = 0
                 self.polarity_mask = self.polarity_epoch = 0
                 self.pending_polarity = None
-            if self.source in ("trial", "teleop") and self.use_cache and state == 2 and motor:
+            if self.source == "teleop" and self.use_cache and state == 2 and motor:
                 self.restore_trial_mask(us)
             if self.source == "probe" and state in (4, 5):
                 self.spin = self.spin_at = self.pad_at = 0
