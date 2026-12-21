@@ -2,6 +2,8 @@
 
 **試験・判定変更前に必読**　[試験を進めるための判断方針](../docs/testing/TEST_POLICY.md)。
 
+12/21 **中央R9 `f0672d46` のみ更新**。C620電流返信とローター角の記録を追加。boot 135、出力OFF、24 V遮断のまま無励磁点検合格。実機の信号収録は未実施。ID3の低速始動は未解決。[記録](PROGRESS.md)。以下は過去の記録。
+
 12/21 **中央R8・駆動R3配備**。旧低速PI台上試験2回でID3が始動せず。中央boot 134 epoch 2、Fault・出力OFF。次は実電流・ローター角の切り分け。接地保留。[記録](PROGRESS.md)・[比較](../output/sim-review/r8-id3-20261221/README.md)。以下は過去の記録。
 
 12/21 **中央R5 `d0a0e25a` 配備**。台上で接線整列後、低速回転時にWheelError（boot 132 epoch 4）。中央Fault・出力OFF、全輪静止。[低速始動の模擬再現](../output/sim-review/r5-onset-20261221/README.md)済み。[R6候補と低速PI比較](../output/sim-review/r6-onset-20261221/README.md)済み。[R7候補](../output/sim-review/r7-imu-load-20261221/README.md)でARM模擬SPI途絶21〜34 ms。未配備。次は旧PIの定速誤差と駆動候補の検証。実極性未確定、接地再試験保留。[記録](PROGRESS.md)。以下は過去の記録。
