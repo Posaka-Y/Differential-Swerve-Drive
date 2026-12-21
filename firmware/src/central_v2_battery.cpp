@@ -1,4 +1,5 @@
 // Included by the bare-metal Central target (fixed canonical source list).
+#include <string.h>
 #include "monitor/battery_measurement.h"
 #include "protocol/host_bin_v3.h"
 #include "platform/stm32g4xx_min.h"
@@ -141,8 +142,10 @@ void init()
 void snapshot(uint32_t now,dsd::host::PowerDiag &p)
 {
     for (int i=0;i<2;i++) if (fresh(ports[i],now)) {
-        p.volts[i]=ports[i].measurement.voltage_v;
-        p.amps[i]=ports[i].measurement.current_a;
+        float v=static_cast<float>(ports[i].measurement.voltage_v);
+        float a=static_cast<float>(ports[i].measurement.current_a);
+        memcpy(&p.volts[i],&v,sizeof v);
+        memcpy(&p.amps[i],&a,sizeof a);
     }
 }
 }

@@ -161,15 +161,16 @@ int main()
     GPIOC->MODER=(GPIOC->MODER&~63u)|4u;
     GPIOC->PUPDR=(GPIOC->PUPDR&~63u)|1u;
     uint64_t boot=drive_jig_next_boot();
+    if (!boot) for (;;) {}
     watchdog_start();
     hse_clock=run128(true);
     if (!clock_ok()) {
         // Only HSI16 with reset dividers is usable for diagnostics.
-        if ((RCC->CFGR&0x3fff)!=4) for (;;) {}
+        if ((RCC->CFGR&0x3ffc)!=4) for (;;) {}
         clock_init();
     }
     ina::init();
-    if (!boot || !fdcan_init(FDCAN_DRIVE_FD,FDCAN_MODE_NORMAL) ||
+    if (!fdcan_init(FDCAN_DRIVE_FD,FDCAN_MODE_NORMAL) ||
         !fdcan_init(FDCAN_SENSOR_CLASSIC,FDCAN_MODE_NORMAL)) for (;;) {}
     uint64_t us=0, next=0;
     uint32_t previous=clock_micros();

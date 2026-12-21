@@ -1,11 +1,13 @@
 ENTRY(Reset_Handler)
 MEMORY {
- FLASH (rx) : ORIGIN = 0x08000000, LENGTH = 508K
+ FLASH (rx) : ORIGIN = 0x08000000, LENGTH = 506K
+ BOOT_ALT (r) : ORIGIN = 0x0807E800, LENGTH = 2K
  BOOT (r) : ORIGIN = 0x0807F000, LENGTH = 2K
  CALIB (r) : ORIGIN = 0x0807F800, LENGTH = 2K
  RAM (xrw) : ORIGIN = 0x20000000, LENGTH = 96K
 }
 _estack = ORIGIN(RAM)+LENGTH(RAM);
+_boot_journal_alt = ORIGIN(BOOT_ALT);
 _boot_journal_start = ORIGIN(BOOT);
 _calibration_flash_start = ORIGIN(CALIB);
 SECTIONS {

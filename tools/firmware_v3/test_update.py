@@ -85,9 +85,11 @@ class DatedChecks(unittest.TestCase):
             old = c[cli.ODOM_DEV2 if unit == 4 else cli.DRIVE_DEV7_A]
             new = c[cli.ODOM_20261221 if unit == 4 else cli.DRIVE_20261221]
             other = c[cli.DRIVE_20261221 if unit == 4 else cli.ODOM_20261221]
-            for dev9 in (True, False):
-                relay = c[cli.CENTRAL_DEV9 if dev9 else cli.CENTRAL_20261221]
-                args = Namespace(unit=unit, via_dev9=dev9, via_20261221=not dev9,
+            for name in (cli.CENTRAL_DEV9, cli.CENTRAL_20261221, cli.CENTRAL_20261221_R2):
+                relay = c[name]
+                dev9 = name == cli.CENTRAL_DEV9
+                args = Namespace(unit=unit, via_dev9=dev9, via_20261221=name == cli.CENTRAL_20261221,
+                                 via_20261221_r2=name == cli.CENTRAL_20261221_R2,
                                  via_r4=False, via_r8=False, action="identify")
                 for peer in (old, new, other):
                     args.expected = peer.tag
@@ -124,9 +126,9 @@ class DatedChecks(unittest.TestCase):
                 for select in (cli.select_relay, cli.select_images):
                     self.assertRaises(ValueError, select, args, self.catalog)
         with redirect_stderr(io.StringIO()), patch.object(cli, "hardware") as hw:
-            for flag in ("--via-dev9", "--via-20261221"):
+            for flag in ("--via-dev9", "--via-20261221", "--via-20261221-r2"):
                 self.assertRaises(SystemExit, cli.main, ["verify", flag])
-                for other in ("--via-r4", "--via-r8", "--via-dev9"):
+                for other in ("--via-r4", "--via-r8", "--via-dev9", "--via-20261221"):
                     if flag != other:
                         self.assertRaises(SystemExit, cli.main, ["identify", flag, other])
             hw.assert_not_called()

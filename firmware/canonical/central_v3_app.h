@@ -79,8 +79,8 @@ private:
         return m;
     }
     bool set_polarity(uint64_t us, const host::Polarity &request);
-    host::OdomRecovery recovery{};
-    host::PowerDiag power{};
+    alignas(8) host::OdomRecovery recovery{};
+    alignas(8) host::PowerDiag power{};
     BatteryVoltageThreshold low{},critical{};
     uint32_t tx_losses=0, usb_losses=0;
     unsigned tx_bad=0;
@@ -111,9 +111,9 @@ private:
     void inputs(uint64_t);
     bool upper(const can1_upper_goal_t &);
     CentralLed led;
-    host::OdomFault first_odom_fault{};
+    alignas(8) host::OdomFault first_odom_fault{};
     uint32_t can1_rx_loss_events=0;
-    host::DriveLinkDiag drive_link{};
+    alignas(8) host::DriveLinkDiag drive_link{};
     void record_odom_fault(uint64_t us, uint8_t cause, uint8_t quality);
 #ifdef DSD_CAN_RELAY
     struct Service {
@@ -130,12 +130,12 @@ private:
     RotationTrial rotation;
     bool setup_blocked=false, session_input=false;
     struct Peers {
-        host::PeerDiag diag{};
+        alignas(8) host::PeerDiag diag{};
         uint64_t seen[4]{}, odom_boot_at=0, odom_link_at=0;
     } peers;
     // Keep evidence through HELLO and read-only maintenance. A new sender
     // generation needs its own IDENT, BOOT and counter report.
-    host::OdomTxFault first_tx_fault{};
+    alignas(8) host::OdomTxFault first_tx_fault{};
     OdomDropWindow losses;
     bool odom_identity_ok(uint64_t) const;
     bool odom_link_ok(uint64_t) const;

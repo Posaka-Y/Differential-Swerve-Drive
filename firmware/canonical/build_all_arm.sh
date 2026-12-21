@@ -26,7 +26,7 @@ if [[ -d "$bin/../include/newlib" ]]; then
     flags+=(-isystem "$bin/../include/newlib")
     libs+=(-L"$bin/../lib/arm-none-eabi/newlib/thumb/v7e-m+fp/hard")
 fi
-g474=(../src/platform/{clock,gpio,drive_jig_boot,fdcan_fd_bench,system_stm32g4xx}.c
+g474=(../src/platform/{clock,gpio,drive_can_boot_journal,fdcan_fd_bench,system_stm32g4xx}.c
       ../src/platform/startup_stm32g4xx.s ../src/protocol/{drive_v2,sensor_codec}.c)
 f405=(../src/blink_f405/startup.s)
 compact=../src/protocol/can1_compact_v2b.c

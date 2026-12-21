@@ -24,6 +24,7 @@ CENTRAL_DEV9 = "central-v3-dev9-fullrate-20261220"
 DRIVE_DEV7_A = "drive-v3-dev7-guard-a-20261220"
 ODOM_DEV2 = "odometry-v3-dev2-20261220"
 CENTRAL_20261221 = "central-v3-can-relay-20261221"
+CENTRAL_20261221_R2 = "central-v3-can-relay-20261221-r2"
 DRIVE_20261221 = "drive-v3-can-20261221"
 ODOM_20261221 = "odom-v3-can-20261221"
 # Deployed pair. Building or verifying a candidate never changes this choice.
@@ -72,7 +73,7 @@ def check_image(role, data, tag, legacy=False):
     drive = role == "drive"
     central = role == "central"
     base = 0x08000000 if central else (0x08040000 if drive else 0x08010000)
-    require(0x220 <= len(data) <= (0x7F000 if central else 65536), "image size outside application")
+    require(0x220 <= len(data) <= (0x7E800 if central else 65536), "image size outside application")
     sp, reset = struct.unpack_from("<II", data)
     require(sp == (0x20020000 if role == "odometry" else 0x20018000), "wrong initial stack")
     start = 0 if central else (0x210 if legacy else 0x220)
@@ -108,6 +109,7 @@ def read_image(name, root=RELEASES):
         CENTRAL_R7: ("central", "central_v3_g474.bin"),
         CENTRAL_R8: ("central", "central_v3_g474.bin"),
         CENTRAL_20261221: ("central", "central_v3_g474.bin"),
+        CENTRAL_20261221_R2: ("central", "central_v3_g474.bin"),
         CENTRAL_DEV9: ("central", "central_v3_g474.bin"),
         DRIVE: ("drive", "drive_v3_can_g474.bin"),
         DRIVE_20261221: ("drive", "drive_v3_can_g474.bin"),

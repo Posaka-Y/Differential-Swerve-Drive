@@ -18,7 +18,7 @@ int16_t command_ma(int16_t raw)
 
 void CentralApp::hello(uint16_t n)
 {
-    Hello h{};
+    alignas(8) Hello h{};
     h.role=1;
 #ifdef DSD_CAN_RELAY
     h.build_id=io.build_tag;
@@ -51,7 +51,7 @@ void CentralApp::read_host(uint64_t us)
 {
     uint8_t bytes[2*MaxFrame];
     size_t count=io.usb_read(bytes,sizeof bytes);
-    Packet p;
+    alignas(8) Packet p;
     for (size_t i=0;i<count;i++) {
         if (!decoder.push(bytes[i],p) || p.header.flags) continue;
 #ifdef DSD_CAN_RELAY
@@ -71,7 +71,7 @@ void CentralApp::read_host(uint64_t us)
             setup_blocked=false;
             session_input=false;
 #endif
-            Hello h;
+            alignas(8) Hello h;
             ++token;
             connected=p.read(h) && !h.role && h.constants_hash==DSD_ROBOT_CONSTANTS_HASH &&
                       core.bind_source(token,token);
@@ -79,17 +79,17 @@ void CentralApp::read_host(uint64_t us)
             if (connected) hello(p.header.seq);
         } else if (connected) {
             if (p.header.type==POLARITY_SET) {
-                Polarity q{};
+                alignas(8) Polarity q{};
                 if (p.read(q) && set_polarity(us,q)) emit(POLARITY_ACK,++seq,q);
                 continue;
             }
             if (in.local_manual && p.header.type!=TELEOP_INPUT && p.header.type!=TIME_SYNC) {
-                ModeReq req{};
+                alignas(8) ModeReq req{};
                 if (p.header.type!=MODE_REQ || !p.read(req) || (req.action!=STOP && req.action!=CLEAR_FAULT)) continue;
             }
 #ifdef DSD_CAN_RELAY
             if (p.header.type==ROTATION_SETUP) {
-                RotationSetup setup{};
+                alignas(8) RotationSetup setup{};
                 if (session_input || setup_blocked || rotation.selected() || !p.read(setup) ||
                     !io.maintenance_ok || !io.maintenance_ok() || !odom_link_ok(us) ||
                     can1_rx_loss_events || drive_link.rx_loss_events ||
@@ -103,13 +103,13 @@ void CentralApp::read_host(uint64_t us)
                 continue;
             }
             if (setup_blocked && p.header.type!=TIME_SYNC) {
-                ModeReq req{};
+                alignas(8) ModeReq req{};
                 if (p.header.type!=MODE_REQ || !p.read(req) || req.action!=STOP) continue;
             }
             if (rotation.selected() && !rotation.accept(p,us)) continue;
             if (p.header.type!=TIME_SYNC && p.header.type!=LED_THEME) motion_seen=session_input=true;
 #endif
-            Frame reply;
+            alignas(8) Frame reply;
             if (core.ingest(p,us,us,reply) && reply.size) io.usb_write(reply.bytes,reply.size);
         }
     }
@@ -131,7 +131,7 @@ void CentralApp::can3_rx(uint64_t us, uint16_t id, const void *data, uint8_t len
     // currents, rotors and remote time. Freshness uses Central arrival time.
     if (id>V2_CURRENT && id<=V2_CURRENT+3 && len==sizeof(drive_v2_current_t)) {
         auto &n=nodes[id-V2_CURRENT-1];
-        drive_v2_current_t frame;
+        alignas(8) drive_v2_current_t frame;
         memcpy(&frame,data,sizeof frame);
         n.current_ma[0]=command_ma(frame.cmd_m1_raw);
         n.current_ma[1]=command_ma(frame.cmd_m2_raw);
@@ -142,7 +142,7 @@ void CentralApp::can3_rx(uint64_t us, uint16_t id, const void *data, uint8_t len
     if (id>V2_STATE && id<=V2_STATE+3 && len==sizeof(drive_v2_state_t)) {
         const unsigned i=id-V2_STATE-1;
         auto &n=nodes[i];
-        drive_v2_state_t s;
+        alignas(8) drive_v2_state_t s;
         memcpy(&s,data,len);
         if (!s.node_boot || (s.node_boot==n.state.node_boot && !newer(s.sequence,n.state.sequence))) return;
         if (n.state.node_boot==s.node_boot)
@@ -162,7 +162,7 @@ void CentralApp::can3_rx(uint64_t us, uint16_t id, const void *data, uint8_t len
         n.at=us;
     } else if (id>V2_READY && id<=V2_READY+3 && len==sizeof(drive_v2_ready_t) && op.prepare_requested) {
         auto &n=nodes[id-V2_READY-1];
-        drive_v2_ready_t r;
+        alignas(8) drive_v2_ready_t r;
         memcpy(&r,data,len);
         auto &s=r.session;
         if (s.central_boot==boot && s.epoch==op.epoch && s.request==request &&
@@ -190,7 +190,7 @@ void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len
         return;
     }
 #endif
-    can1_payload_t p;
+    alignas(8) can1_payload_t p;
     if (!can1_decode(id,d,len,&p)) return;
     switch (id) {
     case CAN1_ODOM_TX_DIAG: {
@@ -219,7 +219,7 @@ void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len
     case CAN1_UPPER_STATE: {
         in.upper={true,p.state.z_01mm,p.state.r_01mm,p.state.theta_01deg,p.state.state_guard};
         upper_at=us;
-        Frame f;
+        alignas(8) Frame f;
         if (connected && core.emit_upper_state(++seq,us,p.state,f)) io.usb_write(f.bytes,f.size);
         break;
     }
@@ -281,7 +281,7 @@ void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len
         in.pose=f.pose;
         in.twist=f.twist;
         in.degraded_flags=f.degraded_flags;
-        ImuOdomRaw raw{};
+        alignas(8) ImuOdomRaw raw{};
         raw.time_us=us;
         raw.wheel_mps[0]=sample.j4; raw.wheel_mps[1]=sample.j5; raw.wheel_mps[2]=sample.j6;
         memcpy(raw.accel,sample.accel,sizeof raw.accel);
@@ -406,7 +406,7 @@ bool CentralApp::drive(uint64_t us, const RtOutput &rt)
 #ifdef DSD_CAN_RELAY
             if (rotation.selected()) m=rotation.target(i);
 #endif
-            drive_v2_trajectory_t t{boot,op.epoch,command,5000,0,0,0,0,0,0};
+            alignas(8) drive_v2_trajectory_t t{boot,op.epoch,command,5000,0,0,0,0,0,0};
             auto milli=[](float v)->int32_t {
                 return fabsf(v)<2147483.f ? lroundf(v*1000) : INT32_MIN;
             };
@@ -426,7 +426,7 @@ bool CentralApp::drive(uint64_t us, const RtOutput &rt)
                 t.wheel_accel_rpm_milli_s==INT32_MIN) return false;
             if (!send_drive(V2_TRAJECTORY+1+i,&t,sizeof t)) return true; // no partial COMMIT
         }
-        drive_v2_commit_t c{boot,op.epoch,command,uint32_t(us)};
+        alignas(8) drive_v2_commit_t c{boot,op.epoch,command,uint32_t(us)};
         if (!send_drive(V2_COMMIT,&c,sizeof c)) return true;
         for (auto &n:nodes) if (!n.pending_since) n.pending_since=us;
         if (running) return true;
@@ -434,7 +434,7 @@ bool CentralApp::drive(uint64_t us, const RtOutput &rt)
     for (int i=0;i<3;i++) {
         auto &n=nodes[i];
         if (!n.expected_boot || (op.prepare_requested && n.ready)) continue;
-        drive_v2_request_t q{boot,op.epoch,n.expected_boot,request,uint32_t(permit)};
+        alignas(8) drive_v2_request_t q{boot,op.epoch,n.expected_boot,request,uint32_t(permit)};
         if (op.prepare_requested || permit || !op.motor_power_enable) {
             uint16_t id=(op.prepare_requested ? V2_PREPARE : V2_PERMISSION)+i+1;
             if (!send_drive(id,&q,sizeof q)) return true;
@@ -447,7 +447,7 @@ bool CentralApp::drive(uint64_t us, const RtOutput &rt)
 
 bool CentralApp::upper(const can1_upper_goal_t &goal)
 {
-    can1_payload_t p{};
+    alignas(8) can1_payload_t p{};
     p.goal=goal;
     uint8_t data[8];
     if (!can1_encode(CAN1_UPPER_GOAL,&p,data) || !io.can1(CAN1_UPPER_GOAL,data)) return false;
@@ -472,7 +472,9 @@ const RtOutput &CentralApp::tick(uint64_t us)
         for (int i=0;i<2;i++) power.volts[i]=power.amps[i]=NAN;
         if (io.power) io.power(us/1000,power);
         float v=0;
-        for (float x:power.volts) if (isfinite(x) && x>0 && (!v || x<v)) v=x;
+        float volts[2];
+        memcpy(volts,power.volts,sizeof volts);
+        for (float x:volts) if (isfinite(x) && x>0 && (!v || x<v)) v=x;
         const long mv=lroundf(v*1000);
         // V2 bar spans 20.0 to 25.2 V, or 52 mV per percent.
         led.link.battery_level=!v ? 255 : mv<=20000 ? 0 : mv>=25200 ? 100 : (mv-20000)/52;
@@ -536,7 +538,7 @@ const RtOutput &CentralApp::tick(uint64_t us)
     estop=false;
     if (connected && !(ticks%2)) emit(STATE_FAST,++seq,rt.state);
     if (connected && !(ticks%4)) {
-        DriveState d{};
+        alignas(8) DriveState d{};
         d.time_us=us;
         for (int i=0;i<3;i++) {
             d.steer_deg[i]=in.wheels[i].steer_unwrapped_deg;

@@ -16,7 +16,7 @@
 # use only the DFU device at that same path -> back up all 512 KiB -> check the boot journal ->
 # write the application area -> read back all 512 KiB and compare -> leave DFU -> wait for the
 # central CDC to re-enumerate at the same path.
-# The boot journal page (0x0807F000) and the calibration page are never written: boot IDs must
+# Both journal pages (from 0x0807E800) and the calibration page are never written: boot IDs must
 # not be reused (docs/communication/OPERATION_AND_SIM_CONTRACT.md).
 set -euo pipefail
 mode=write
@@ -28,7 +28,7 @@ command -v dfu-util >/dev/null || { echo "install dfu-util" >&2; exit 2; }
 mkdir -p "$work"
 work=$(realpath "$work")
 exec > >(tee "$work/flash.log") 2>&1
-APP_END=$((0x7F000))  # BOOT journal and CALIB pages follow
+APP_END=$((0x7E800))  # BOOT journal and CALIB pages follow
 
 usb_path() {  # sysfs USB port path ("1-1.3") of a tty
     local dev
@@ -118,16 +118,23 @@ python3 - "$work/before.bin" <<'EOF'
 import sys
 b = open(sys.argv[1], "rb").read()
 assert len(b) == 512 * 1024, len(b)
-j = b[0x7F000:0x7F800]
-# Same rule as drive_jig_next_boot(): the next record follows the last non-erased one.
-used = [i for i in range(128) if j[16 * i:16 * i + 16] != b"\xff" * 16]
-free = 127 - (used[-1] if used else -1)
-print(f"boot journal: last record {used[-1] if used else '-'}, {free} boots left")
-if free <= 0:
-    sys.exit("boot journal full: central V3 would halt before USB starts. Do not erase it (boot IDs "
-             "would repeat); this needs a journal migration first.")
-if free < 16:
-    print("WARNING: fewer than 16 boots left in the journal")
+# Match drive_can_boot_journal.c. Torn writes consume slots but cannot advance the ID.
+import struct
+highest = 0
+for name, start in (("primary", 0x7F000), ("alternate", 0x7E800)):
+    used = 0
+    for i in range(128):
+        record = b[start + 16*i:start + 16*(i+1)]
+        if record == b"\xff" * 16:
+            continue
+        used = i + 1
+        value, inverse = struct.unpack("<QQ", record)
+        if value ^ inverse == 0xffffffffffffffff:
+            highest = max(highest, value)
+    print(f"{name}: free={128-used}/128")
+print(f"boot journal: highest={highest}")
+if highest == 0xffffffffffffffff:
+    sys.exit("boot ID exhausted")
 EOF
 sha256sum "$work/before.bin" | tee "$work/before.sha256"
 

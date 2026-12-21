@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.firmware_v3.images import (
-    CENTRAL_20261221,
+    CENTRAL_20261221_R2,
     DRIVE_20261221,
     LOADERS,
     ODOM_20261221,
@@ -31,7 +31,7 @@ def main():
     for name, role, stem in (
         (DRIVE_20261221, "drive", "drive_v3_can_g474"),
         (ODOM_20261221, "odometry", "odom_v3_can_f405"),
-        (CENTRAL_20261221, "central", "central_v3_g474"),
+        (CENTRAL_20261221_R2, "central", "central_v3_g474"),
     ):
         central = role == "central"
         build = args.central_build if central else ROOT / "firmware/build/canonical-can"
@@ -49,7 +49,7 @@ def main():
             "schema_version": 1,
             "release_id": name,
             "role": role,
-            "firmware_version": "3.0.0-v3.20261221",
+            "firmware_version": "3.0.0-v3.20261221-r2" if central else "3.0.0-v3.20261221",
             "hardware_profile": {
                 "central": "central-v2-stm32g474re",
                 "drive": "drive-custom-g474re-dual-bank-can-maintenance-v1",
