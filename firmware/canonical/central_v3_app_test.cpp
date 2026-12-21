@@ -19,7 +19,7 @@ uint64_t epoch;
 unsigned polarity_acks,power_reports;
 uint8_t reason;
 DriveState report{};
-bool negative_wheel;
+bool negative_wheel, overspeed;
 uint16_t last_flags;
 Frame rx{};
 can1_payload_t latest{};
@@ -117,7 +117,12 @@ bool can3(uint16_t id, const void *p, uint8_t len)
 }
 bool reply(void *, uint16_t id, const void *p, uint8_t len)
 {
-    app->can3_rx(now,id,p,len);
+    if (overspeed && id==V2_STATE+1 && len==sizeof(drive_v2_state_t)) {
+        drive_v2_state_t d;
+        memcpy(&d,p,len);
+        d.wheel_rpm_milli=3001;
+        app->can3_rx(now,id,&d,len);
+    } else app->can3_rx(now,id,p,len);
     return true;
 }
 
@@ -356,6 +361,56 @@ int main()
     for (int i=0;i<4;i++) step();
     assert(report.time_us==now);
     for (int i=0;i<6;i++) assert(!report.currents[i]);
+    Hello ros{};
+    ros.build_id=0;
+    host_send(HELLO,ros); step();
+    arm(epoch+1);
+    mode(RUN_TELEOP); step();
+    auto reject_set=[](Polarity q) {
+        const auto before=polarity_acks;
+        host_send(POLARITY_SET,q); step();
+        assert(before==polarity_acks);
+    };
+    reject_set({9,epoch,now-95000,1});
+    reject_set({9,epoch,now+5001,1});
+    reject_set({8,epoch,now,1});
+    reject_set({9,epoch+1,now,1});
+    reject_set({9,epoch,now,8});
+    overspeed=true;
+    for (int i=0;i<5;i++) { neutral(); step(); }
+    reject_set({9,epoch,now,1});
+    overspeed=false;
+    for (int i=0;i<5;i++) { neutral(); step(); }
+    Polarity q{9,epoch,now,1};
+    host_send(POLARITY_SET,q); step();
+    assert(polarity_acks==1);
+    reject_set(q);
+    auto run=[] {
+        negative_wheel=moving=false;
+        for (int i=0;i<20;i++) {
+            host_send(TELEOP_INPUT,TeleopInput{++inputs,0,Connected|R1,.1f,0,0});
+            assert(step()==OperationState::Running);
+        }
+        assert(moving);
+    };
+    run();
+    assert(negative_wheel);
+    reject_set({9,epoch,now,1});
+    moving=false;
+    neutral(); assert(step()==OperationState::Ready && moving);
+    reject_set({9,epoch,now,1}); // Ready but still ramping down
+    mode(STOP); step();
+    for (int i=0;i<150 && coil;i++) { released(); step(); }
+    assert(!coil);
+    arm(epoch+1);
+    mode(RUN_TELEOP); step();
+    run();
+    assert(!negative_wheel);
+
+    mode(STOP); step();
+    for (int i=0;i<150 && coil;i++) { released(); step(); }
+    assert(!coil);
+    // Keep the legacy local-manual handshake covered as well.
     Hello dev{};
     dev.build_id=DevHost;
     host_send(HELLO,dev); step();
@@ -364,10 +419,10 @@ int main()
     step();
     for (int i=0;i<8;i++) { neutral(); step(); }
     assert(coil);
-    Polarity q{9,epoch,now,1};
+    q={9,epoch,now,1};
     host_send(POLARITY_SET,q); step();
     host_send(POLARITY_SET,q); step();
-    assert(polarity_acks==1);
+    assert(polarity_acks==2);
     negative_wheel=false;
     host_send(TELEOP_INPUT,TeleopInput{++inputs,0,Connected|R1,.1f,0,0});
     assert(step()==OperationState::Running && negative_wheel);

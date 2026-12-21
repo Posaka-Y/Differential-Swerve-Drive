@@ -3,6 +3,7 @@ from setuptools import setup
 
 nodes = (
     "central_bridge",
+    "polarity_probe",
     "teleop",
     "planner",
     "localization",

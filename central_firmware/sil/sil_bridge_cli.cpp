@@ -9,6 +9,7 @@ extern "C" {
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <poll.h>
 #include <unistd.h>
 
@@ -29,6 +30,49 @@ struct Bridge {
     uint64_t us = 0, token = 0;
     uint16_t seq = 0, still_ms = 0;
 
+    unsigned reversed_mask = 0, polarity_mask = 0;
+    uint64_t polarity_stamp = 0;
+    bool connected = false;
+
+    int sign(int i) const {
+        return ((reversed_mask ^ polarity_mask) & (1u << i)) ? -1 : 1;
+    }
+    // Lifted motor dynamics supply no-load speeds. For conflicting tangent
+    // wheels project those speeds onto the single rolling DOF. The mean
+    // signed speed gives a 1/3 crawl; the odd encoder is dragged backwards.
+    void contact(sil::Wheels &w) const {
+        const auto mask = reversed_mask ^ polarity_mask;
+        if (!mask || mask == 7) return;
+        static const auto cfg = default_coordinator_config();
+        double tangent[3], sum = 0;
+        for (int i=0; i<3; ++i) {
+            const auto &g = cfg.modules[i];
+            const auto angle = w[i].angle_deg / sil::deg;
+            const double dot = (g.x_m*std::sin(angle) - g.y_m*std::cos(angle))
+                               / std::hypot(g.x_m,g.y_m);
+            if (std::abs(dot) < 0.99) return;
+            tangent[i] = std::copysign(1.,dot);
+            sum += tangent[i]*w[i].rpm;
+        }
+        for (int i=0; i<3; ++i) w[i].rpm = tangent[i]*sum/3;
+    }
+    void polarity(const host::Packet &p) {
+        host::Polarity q{};
+        if (!connected || !p.read(q) || rt.op.state != OperationState::Ready ||
+            !rt.op.output_permitted || !rt.op.motor_power_enable || !rt.op.input_fresh ||
+            !in.safety.estop_ok || in.safety.other_fault || !in.safety.drives_ok || !in.safety.motors_ready ||
+            q.boot != 1 || q.epoch != rt.op.epoch || q.mask > 7 ||
+            q.state_us <= polarity_stamp || q.state_us > us || us-q.state_us >= 100000) return;
+        for (int i=0; i<3; ++i) {
+            const auto &m = rt.allocation.modules[i];
+            if (m.wheel_rpm || m.wheel_accel_rpm_per_s || !in.wheels[i].valid ||
+                std::abs(in.wheels[i].wheel_rpm) > 3) return;
+        }
+        polarity_stamp = q.state_us;
+        polarity_mask = q.mask;
+        emit(host::POLARITY_ACK,q);
+    }
+
     Bridge() {
         auto &s = in.safety;
         s.estop_ok = s.configuration_ok = s.drives_ok = s.odometry_ok = s.motors_ready = true;
@@ -48,10 +92,13 @@ struct Bridge {
         emit(host::HELLO, h);
     }
     void receive(const host::Packet &p, bool stepped) {
+        if (p.header.flags) return;
+        if (p.header.type == host::POLARITY_SET) return polarity(p);
         if (p.header.type == host::HELLO) {
             host::Hello h;
-            if (p.read(h) && !h.role && h.constants_hash == DSD_ROBOT_CONSTANTS_HASH &&
-                core.bind_source(1, ++token)) hello();
+            connected = p.read(h) && !h.role && h.constants_hash == DSD_ROBOT_CONSTANTS_HASH &&
+                core.bind_source(1, ++token);
+            if (connected) hello();
             return;
         }
         // In lockstep a valid TIME_SYNC is also a 10 ms barrier. Its reply
@@ -83,15 +130,19 @@ struct Bridge {
             const auto &p = plant.pose;
             in.pose = {float(p.x), float(p.y), float(p.yaw)};
             // Fresh measured stop, 100 ms dwell as in drive MOTION_SETTLED.
+            sil::Wheels measured_wheels;
+            std::memcpy(measured_wheels,plant.wheels,sizeof(measured_wheels));
+            contact(measured_wheels);
             bool quiet = rt.op.state == OperationState::Stopping;
             for (int i = 0; i < 3; ++i) {
-                const auto w = plant.wheels[i];
-                in.wheels[i] = {float(w.angle_deg), float(w.rpm), true};
+                const auto w = measured_wheels[i];
+                in.wheels[i] = {float(w.angle_deg), float(sign(i)*w.rpm), true};
                 quiet &= std::abs(w.rpm) <= 12 && std::abs(plant.modules[i].steer_mode*DSD_DRIVE_STEER_RATIO) < 1;
             }
             still_ms = quiet ? still_ms+5 : 0;
             in.safety.stop_confirmed = still_ms >= 100;
             rt = core.step(us, in);
+            if (!rt.op.output_permitted || !rt.op.motor_power_enable) polarity_mask = 0;
             tick_led();
             if (rt.op.epoch != in.safety.prepared_epoch) hello();
             in.safety.prepared_epoch = rt.op.epoch;
@@ -104,11 +155,12 @@ struct Bridge {
             const double a = rt.steer_accel_dps2[i], v = m.steer_rate_deg_per_s;
             const auto before = plant.wheels[i];
             if (!rt.op.output_permitted) plant.coast(i);
-            else plant.step(i, {m.steer_unwrapped_deg+t*(v+t*a/2), m.wheel_rpm+t*m.wheel_accel_rpm_per_s},
-                       v+t*a, a, std::lround(m.wheel_accel_rpm_per_s*1000));
+            else plant.step(i, {m.steer_unwrapped_deg+t*(v+t*a/2), sign(i)*(m.wheel_rpm+t*m.wheel_accel_rpm_per_s)},
+                       v+t*a, a, std::lround(sign(i)*m.wheel_accel_rpm_per_s*1000));
             const auto after = plant.wheels[i];
             actual[i] = {(before.angle_deg+after.angle_deg)/2, (before.rpm+after.rpm)/2};
         }
+        contact(actual);
         sil::integrate(plant.pose, actual);
         sil::Pose delta{};
         sil::integrate(delta, actual);
@@ -133,7 +185,7 @@ struct Bridge {
         d.time_us = us;
         for (int i = 0; i < 3; ++i) {
             d.steer_deg[i] = plant.wheels[i].angle_deg;
-            d.wheel_rpm[i] = plant.wheels[i].rpm;
+            d.wheel_rpm[i] = in.wheels[i].wheel_rpm;
             d.state[i] = V2_CAL | V2_AMT | (rt.op.motor_power_enable ? V2_MOTORS : 0) |
                          (rt.op.output_permitted ? V2_OUTPUT : 0);
         }
@@ -154,9 +206,16 @@ struct Bridge {
 }
 
 int main(int argc, char **argv) {
-    const bool stepped = argc == 2 && !strcmp(argv[1], "--stepped");
-    if (argc != 1 && !stepped) return 2;
+    bool stepped = false, have_mask = false;
     Bridge b;
+    for (int i=1; i<argc; ++i) {
+        if (!strcmp(argv[i],"--stepped") && !stepped) stepped = true;
+        else if (!strcmp(argv[i],"--reversed-mask") && !have_mask && ++i<argc) {
+            if (strlen(argv[i]) != 1 || *argv[i] < '0' || *argv[i] > '7') return 2;
+            b.reversed_mask = *argv[i]-'0';
+            have_mask = true;
+        } else return 2;
+    }
     using namespace std::chrono;
     const auto start = steady_clock::now();
     pollfd fd{STDIN_FILENO, POLLIN, 0};
