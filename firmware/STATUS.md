@@ -2,6 +2,8 @@
 
 **試験・判定変更前に必読**　[試験を進めるための判断方針](../docs/testing/TEST_POLICY.md)。
 
+12/21 **中央R13 `a51f4fca`（boot 140）・駆動R5 `c4144fb8`・測位 `e081dc9c` 配備完了・自動極性キャリブ＋床上5往復＋USD地図フィールド35 m自己位置推定を達成**。中央IK操舵角レート制限（540°/s）により35.15 m（最大1.25 m/s・1.41 rad/s）の手動RCで全3輪 `fault=0`（ICR通過 `LIMITS` 落ち解消）。床上 `hold` は Options 1回で `mask=2` 自動判定・逆方向検証・キャッシュ保存・5往復（位置誤差16.7 mm）まで一発完走。Hokuyo＋USD `/map` 自己位置推定は `LOST=0`・`MODE_FULL` 残差中央値 `17.2 mm`。モニターのフィールド地図・軌跡表示も統合済み（`1347705a`）。[実機記録](PROGRESS.md)・[台帳](releases/CURRENT.json)。以下は過去記録。
+
 12/21 **中央R12 `e3bad2f9`（boot 139）・駆動R5 `c4144fb8`・測位 `e081dc9c` で台上 `turn-lift` 一発完走**（`ob-turn-lift-1lc0jlxf`、epoch 1）。全3輪が40〜100 msで始動（後半平均38.9/38.6/35.8 rpm、舵角残差≤0.70°）、1 kHz FR01連続7803/7797/7807点（欠落・エラー全0）、自動OFF（`motor_en=0`、異常0/0/0）。次は目視極性の記録と床上 `turn-ground` 確認。[実機記録](PROGRESS.md)・[旋回仕様](../docs/testing/V3_ROTATION_TRIAL.md)。以下は過去記録。
 
 12/21 中央R11 `e70bf3c6`・駆動R5 `c4144fb8` 配備済み。台上18.36 rpmでWheelError停止。最大輪速はID1/2/3順に25.68/1.06/15.68 rpm。中央OFF、24 V物理遮断は未確認。ID2始動の切り分けを優先。接地保留。測位 `e081dc9c` 据置。中央候補 `e3bad2f9` は未書込み。台上直接選択・Fault復帰・収録を開発PCで検証（CTest 25/25、Python 79合格・1スキップ、ROS 43/43、候補ARM 3/3）。非常停止後のR5停止保持は継続。[実機記録](PROGRESS.md)・[収録仕様](../docs/testing/V3_FULLRATE_CANONICAL.md)。以下は過去記録。

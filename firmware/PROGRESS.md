@@ -1,5 +1,13 @@
 # Firmware progress
 
+## 2026-12-21　中央R13配備・自動極性キャリブ＋床上5往復完走・USD地図＋Hokuyo実フィールド35 m自己位置推定
+
+- **中央R13（`a51f4fca`、58,672 B、SHA-256 `d9665f06...`、ソース `b2ae74f3`、配布 `b84b2d53`）を USB 自動 DFU で無励磁配備**（全域退避 `.local/firmware/deployments/central-r13-20261221-233441`、512 KiB 読戻し一致、`boot=140`、`CURRENT.json` 更新 `e034c9ef`）。駆動R5 `c4144fb8`・測位 `e081dc9c` はバイト一致で据置。
+  - 中央IK操舵角レート制限（最大 540°/s・2.7°/5 ms、ゼロ速度付近の直前角保持、`81d703de`）と、床上 `trial`/`multi_trial` 向け自動極性キャリブ（`RUN_PROBE=6`、`b2ae74f3`）を統合。無励磁点検 `ob-check-lbmqthvx`（中央FW一致・同期 `91.0 µs`・全リンク欠落0・`motor_en=0`、D2は前回ラッチ4のみで次回セッション開始時に自動クリア確認済み）。
+- **自動極性キャリブ＋床上 `hold` 5往復（`r13-hold-autoprobe-20261221-233921` / `rosbag2_2026_12_21-23_39_21`）**: 現地 **Options 1回のみ** で、その場旋回による **`mask=2`（ID2反転）自動検出** → 逆方向検証・方位復帰 → `verified: true`（`v3-ground-reverse-settled-v1`）キャッシュ保存＆`POLARITY_ACK` → 原点再設定 → 床上 `hold` 5往復（10区間・93.9秒） → 自動 `Off`（`motor_en=0`、全3輪 `fault=[0,0,0]`）まで連続完走。帰着誤差は 1→5往復で `12.2 / 1.7 / 10.4 / 14.7 / 16.7 mm`（30 mm枠内）、方位 `-1.05° → -2.28°`（5往復目末尾のみ2.00°枠を0.28°超過）。
+- **USD地図＋Hokuyo LiDAR フィールド自己位置推定（`r13-field-loc-20261221-234810` / `rosbag2_2026_12_21-23_48_17`）**: `kantou_haru_robocon_2027.usda` の角材16本から `/map`（解像度 15 mm）を配信、`urg_node2`（`/dev/dsd-lidar`, `frame_id:=lidar_link`, 16,521 scan）＋`dsd_localization`＋R13手動RC（検証済み `mask=2` 適用）で青ゾーンから **総走行距離 35.15 m**（`x=[3.00, 6.67] m, y=[0.71, 6.49] m`、最大並進 **1.249 m/s**、最大旋回 **1.405 rad/s**、最大輪速 `345/370/367 rpm`）を走行。**全3輪 `fault=0`（R13でICR通過 `LIMITS` 落ち完全解消）**、正常 `Off`（`motor_en=0`）。走行中の自己位置推定は `MODE_FULL 47.5% / PARTIAL 4.7% / ODOM_ONLY 47.8% / LOST 0%`、`MODE_FULL` 残差 **中央値 17.2 mm（95%点 21.6 mm、最大 25.8 mm）**、一致点数平均 171点（163〜215点）。
+- **ヘルスモニター可視化統合（`1347705a`）**: `dsd_monitor_api`（`/api/field`, `/api/map`, `/api/field/clear`）と `tools/health_monitor/index.html` にフィールド地図・軌跡・現在座標表示を追加（35テスト合格）。
+
 ## 2026-12-21　中央R12台上 `turn-lift` 一発完走・3輪始動と1 kHz全区間収録を確認
 
 `ob-turn-lift-1lc0jlxf`（中央R12 `e3bad2f9` boot 139 epoch 1、駆動R5 `c4144fb8` boot 221/125/138、測位 `e081dc9c` boot 138、`--current --no-upper --rotation-authorized`）。`turn-power` のやり直しなしで事前点検（窓 5.96 s、同期 10.0 µs、0 FAIL）から直接 `turn-lift` へ遷移し、接線整列（目標 `-90.0/-90.0/+90.0°`）→ 低速回転（目標 36.73 rpm、1.5 s）→ 減速停止 → 自動 OFF（`op_state=0`, `motor_en=0`, `unit_states=[36,36,36]`, `faults=[0,0,0]`, `rpms=[0,0,0]`）まで 1 回で完走。
