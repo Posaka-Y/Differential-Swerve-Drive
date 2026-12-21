@@ -262,6 +262,12 @@
     table {font-size:11px}
     .ev-item {grid-template-columns:56px 76px 1fr}
   }
+  #fieldPanel[hidden] {display:none}
+  #fieldBody {display:grid;grid-template-columns:minmax(0,480px) minmax(215px,320px);gap:22px;justify-content:center;align-items:center}
+  #fieldMap {display:block;width:100%;aspect-ratio:7/6.924;background:#0d131b}
+  #fieldStats .kv-row {padding:8px 0;border-bottom:1px solid var(--border)}
+  #fieldStats strong {font-size:16px;color:var(--text)}
+  @media(max-width:620px){#fieldBody {grid-template-columns:minmax(0,1fr);gap:8px}}
 </style>
 </head>
 <body>
@@ -365,6 +371,27 @@
   <div class="row-3" id="unitsRow"></div>
 
   <section class="card mono" id="upper" style="display:none"></section>
+  <section class="card" id="fieldPanel" hidden>
+    <div class="card-hdr">
+      <span class="card-title">Field Map · 走行軌跡</span>
+      <span class="pill pill-idle" id="fieldMode">未受信</span>
+      <button id="clearTrail" disabled>Clear Trail</button>
+    </div>
+    <div id="fieldBody">
+      <canvas id="fieldMap" aria-label="競技場の現在位置と走行軌跡"></canvas>
+      <div id="fieldStats">
+        <div id="fieldSource"></div>
+        <div class="kv-row">X (m)<strong class="mono" id="fieldX">--</strong></div>
+        <div class="kv-row">Y (m)<strong class="mono" id="fieldY">--</strong></div>
+        <div class="kv-row">Yaw (°)<strong class="mono" id="fieldYaw">--</strong></div>
+        <div class="kv-row">残差 (mm)<strong class="mono" id="fieldResidual">--</strong></div>
+        <div class="kv-row">一致点数<strong class="mono" id="fieldMatches">--</strong></div>
+        <p>7.000 × 6.924 m · 1 m グリッド<br>左下原点　+X →　+Y ↑</p>
+        <span style="color:#50e4c3">● 現在位置・軌跡</span>
+        <span id="fieldError" role="status" style="color:var(--fault)"></span>
+      </div>
+    </div>
+  </section>
   <!-- Row 3: ODOM/IMU & Event Log -->
   <div class="row-2">
     <div id="cardOdom" class="card">
@@ -502,7 +529,139 @@ function escapeText(value) {
   el.textContent = value;
   return el.innerHTML.replaceAll('"','&quot;');
 }
+let geometry, fieldRevision, fieldData, fieldBusy = false;
+
+function drawField() {
+  const canvas = $("fieldMap");
+  if (!canvas.clientWidth) return;
+  const pixels = Math.round(canvas.clientWidth * (window.devicePixelRatio || 1));
+  if (canvas.width !== pixels) {
+    canvas.width = pixels;
+    canvas.height = Math.round(pixels * 6.924 / 7);
+  }
+  const c = canvas.getContext("2d");
+  c.clearRect(0, 0, canvas.width, canvas.height);
+  if (!geometry) return;
+  const {width, height, zones, timber, grid} = geometry;
+  const scale = canvas.width / width;
+  c.save();
+  c.translate(0, canvas.height);
+  c.scale(scale, -scale);
+  c.fillStyle = "#263442";
+  for (let x=1; x<width; x++) c.fillRect(x, 0, .014, height);
+  for (let y=1; y<height; y++) c.fillRect(0, y, width, .014);
+  c.fillStyle = "#d5b381";
+  for (const [x,y,r,t] of timber) c.fillRect(x,y,r-x,t-y);
+  if (grid) {
+    c.save();
+    c.translate(grid.origin.x, grid.origin.y);
+    c.rotate(grid.origin.yaw_deg * Math.PI / 180);
+    c.scale(grid.resolution, grid.resolution);
+    c.fillStyle = "#dbe8faad";
+    for (const [x,y,n] of grid.runs) c.fillRect(x,y,n,1);
+    c.restore();
+  }
+  function label(text,x,y,color) {
+    c.save();
+    c.scale(1,-1);
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.font = "bold 0.19px sans-serif";
+    c.fillStyle = color;
+    c.fillText(text,x,-y);
+    c.restore();
+  }
+  for (const [name,[x,y,r,t]] of Object.entries(zones)) {
+    const color = name.startsWith("Red") ? "#ff818b" : "#69b5ff";
+    c.fillStyle = color + "55";
+    c.strokeStyle = color;
+    c.lineWidth = .025;
+    c.fillRect(x,y,r-x,t-y);
+    c.strokeRect(x,y,r-x,t-y);
+    label(name.endsWith("Base") ? "Base" : "Start",(x+r)/2,t+.17,color);
+  }
+  [1.5,3.462,5.424].forEach((y,i)=>label("BAY "+(i+1),3.5,y,"#90a1b5"));
+  c.strokeStyle = "#50e4c3";
+  c.lineWidth = .04;
+  c.lineJoin = "round";
+  c.beginPath();
+  for (const [x,y] of fieldData?.trajectory || []) c.lineTo(x,y);
+  c.stroke();
+  const pose = fieldData?.localization_pose;
+  if (pose) {
+    c.translate(pose.x,pose.y);
+    c.rotate(pose.yaw_deg * Math.PI / 180);
+    c.fillStyle = "#10594e";
+    c.beginPath();
+    c.arc(0,0,.25,0,2*Math.PI);
+    c.fill();
+    c.stroke();
+    c.fillStyle = "#fff";
+    c.beginPath();
+    c.moveTo(.36,0);
+    c.lineTo(-.12,.14);
+    c.lineTo(-.04,0);
+    c.lineTo(-.12,-.14);
+    c.closePath();
+    c.fill();
+  }
+  c.restore();
+}
+
+function showField(data) {
+  fieldData = data;
+  const p = data?.localization_pose, s = data?.localization_status;
+  const badge = $("fieldMode");
+  badge.textContent = ["ODOM_ONLY","PARTIAL","FULL","LOST"][s?.mode] ?? "未受信";
+  badge.className = "pill pill-" + (["warn","warn","ok","fault"][s?.mode] ?? "idle");
+  $("fieldSource").textContent = !data ? "Field API 未接続" :
+    (geometry.grid ? "競技場 + /map" : "競技場 · /map 待機中") + (p ? "" : " · 位置未受信");
+  $("fieldX").textContent = fmt(p?.x,3);
+  $("fieldY").textContent = fmt(p?.y,3);
+  $("fieldYaw").textContent = fmt(p?.yaw_deg);
+  $("fieldResidual").textContent = fmt(s?.residual_m == null ? null : s.residual_m*1000);
+  $("fieldMatches").textContent = s?.matched_points ?? "--";
+  $("clearTrail").disabled = !data?.trajectory.length;
+  drawField();
+}
+
+async function fieldRequest(path, method="GET") {
+  const response = await fetch(path,{method,signal:AbortSignal.timeout(1800)});
+  if (!response.ok) throw Error("Field API");
+  return response.json();
+}
+
+async function refreshField() {
+  if (fieldBusy) return;
+  fieldBusy = true;
+  try {
+    const data = await fieldRequest("/api/field");
+    if (!geometry || fieldRevision !== data.map_revision) {
+      geometry = await fieldRequest("/api/map");
+      fieldRevision = data.map_revision;
+    }
+    if (!paused) showField(data);
+  } catch {
+    showField(null);
+  } finally {
+    fieldBusy = false;
+  }
+}
+
+$("clearTrail").onclick = async () => {
+  $("fieldError").textContent = "";
+  try {
+    await fieldRequest("/api/field/clear","POST");
+    if (fieldData) showField({...fieldData,trajectory:[]});
+  } catch {
+    $("fieldError").textContent = "軌跡の消去に失敗";
+  }
+};
+new ResizeObserver(drawField).observe($("fieldMap"));
+
 function render(data) {
+  $("fieldPanel").hidden = data.mode !== "v3_api";
+  if (!$("fieldPanel").hidden) refreshField();
   $("api").classList.toggle("active", data.mode==="v3_api");
   $("direct").classList.toggle("active", data.mode==="v3_usb");
   // Top bar
@@ -729,6 +888,7 @@ async function poll() {
       const res = await fetch("/api/state");
       if (res.ok) render(await res.json());
     } catch (e) {
+      showField(null);
       $("sourceInfo").textContent = "サーバー通信エラー (再試行中...)";
     }
   }

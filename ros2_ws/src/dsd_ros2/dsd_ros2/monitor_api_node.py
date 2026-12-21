@@ -1,6 +1,8 @@
 """Read-only Pixel v1 telemetry with independent ROS subsystem freshness."""
 
+import hashlib
 import json
+from collections import deque
 import math
 import threading
 import time
@@ -9,7 +11,8 @@ from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from diagnostic_msgs.msg import DiagnosticArray
-from nav_msgs.msg import Odometry
+from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped
+from nav_msgs.msg import OccupancyGrid, Odometry
 from rclpy.node import Node
 from rclpy.time import Time
 from std_msgs.msg import String, UInt64MultiArray
@@ -44,6 +47,60 @@ def _clean(value):
     return value
 
 
+# XY extents in metres from kantou_haru_robocon_2027.usda, Floor / Timber / Tape.
+# Keep the installed monitor independent of the simulator and USD runtime.
+TIMBER = [
+    [0, .038, .038, 6.886], [6.962, .038, 7, 6.886],
+    [0, 0, 7, .038], [0, 6.886, 7, 6.924],
+]
+for bottom, low, high, top in ((1, 1.038, 1.962, 2), (2.962, 3, 3.924, 3.962),
+                               (4.924, 4.962, 5.886, 5.924)):
+    TIMBER.extend([
+        [1.962, bottom, 5.038, low], [1.962, high, 5.038, top],
+        [1.962, low, 2, high], [5, low, 5.038, high],
+    ])
+
+FIELD = dict(width=7, height=6.924, timber=TIMBER, zones={
+    "RedStart": [.038, 3.112, .738, 3.812], "RedBase": [1.612, 3.287, 1.962, 3.637],
+    "BlueStart": [6.262, 3.112, 6.962, 3.812], "BlueBase": [5.038, 3.287, 5.388, 3.637],
+})
+
+
+def _pose(pose):
+    q = pose.orientation
+    yaw = math.atan2(2 * (q.w*q.z + q.x*q.y), 1 - 2 * (q.y*q.y + q.z*q.z))
+    return dict(x=pose.position.x, y=pose.position.y, yaw_deg=math.degrees(yaw))
+
+
+def _map_cache(grid=None):
+    # Horizontal runs in cell coordinates. Apply origin and resolution in the viewer.
+    occupied = None
+    if grid is not None:
+        info = grid.info
+        width, height = info.width, info.height
+        origin = _pose(info.origin)
+        if (not width or not height or len(grid.data) != width * height
+                or not math.isfinite(info.resolution) or info.resolution <= 0
+                or not all(map(math.isfinite, origin.values()))):
+            return None
+        runs = []
+        for y in range(height):
+            start = None
+            for x, value in enumerate(grid.data[y*width:(y+1)*width]):
+                if value >= 50:
+                    if start is None:
+                        start = x
+                elif start is not None:
+                    runs.append([start, y, x-start])
+                    start = None
+            if start is not None:
+                runs.append([start, y, width-start])
+        occupied = dict(width=width, height=height, resolution=info.resolution,
+                        origin=origin, runs=runs)
+    body = json.dumps(dict(FIELD, grid=occupied), separators=(",", ":")).encode()
+    return hashlib.sha256(body).hexdigest(), body
+
+
 class MonitorStateStore:
     """Latest samples. The injected clock and source stamps share a time base."""
 
@@ -51,6 +108,57 @@ class MonitorStateStore:
         self._clock_ns = clock_ns
         self._lock = threading.Lock()
         self._samples = {}
+        self._poses = {}
+        self._trail = deque(maxlen=2000)
+        self._map = _map_cache()
+
+    def update_map(self, msg):
+        cached = _map_cache(msg)
+        if cached:
+            with self._lock:
+                self._map = cached
+
+    def map_bytes(self):
+        with self._lock:
+            return self._map[1]
+
+    def update_pose(self, name, pose, stamp):
+        point = _pose(pose)
+        if not all(map(math.isfinite, point.values())):
+            return
+        with self._lock:
+            self._poses[name] = stamp, point
+            if name != "localization_pose":
+                return
+            xy = [point["x"], point["y"]]
+            if self._trail and stamp < self._last_stamp:
+                self._trail.clear()
+            if (not self._trail or stamp - self._last_stamp >= 100_000_000
+                    or math.dist(xy, self._trail[-1]) >= .02):
+                self._trail.append(xy)
+                self._last_stamp = stamp
+
+    def clear_trail(self):
+        with self._lock:
+            self._trail.clear()
+
+    def field_snapshot(self):
+        with self._lock:
+            now = self._clock_ns()
+
+            def fresh(samples, key, limit="localization"):
+                stamp, value = samples.get(key, (now, None))
+                return value if 0 <= now - stamp < MAX_AGE_MS[limit] * 10**6 else None
+
+            status = fresh(self._samples, "localization")
+            odom = fresh(self._samples, "odom", "odom")
+            odom_pose = None
+            if odom and all(odom.get(k) is not None for k in ("x_m", "y_m", "yaw_rad")):
+                odom_pose = dict(x=odom["x_m"], y=odom["y_m"], yaw_deg=math.degrees(odom["yaw_rad"]))
+            return dict(map_revision=self._map[0], trajectory=list(self._trail),
+                        localization_pose=fresh(self._poses, "localization_pose"),
+                        shadow_pose=fresh(self._poses, "shadow_pose"),
+                        localization_status=status, odom_pose=odom_pose)
 
     def update(self, name, data, stamp_ns=None):
         if name not in MAX_AGE_MS:
@@ -115,7 +223,7 @@ def make_server(store, host="127.0.0.1", port=8780):
         def parse_request(self):
             if not super().parse_request():
                 return False
-            if self.command == "GET":
+            if self.command == "GET" or (self.command == "POST" and self.path == "/api/field/clear"):
                 return True
             self.send_response(405)
             self.send_header("Allow", "GET")
@@ -123,7 +231,15 @@ def make_server(store, host="127.0.0.1", port=8780):
             self.end_headers()
             return False
 
+        def do_POST(self):
+            store.clear_trail()
+            self._respond(b'{"ok":true}')
+
         def do_GET(self):
+            if self.path == "/api/map":
+                return self._respond(store.map_bytes())
+            if self.path == "/api/field":
+                return self._respond(json.dumps(store.field_snapshot(), allow_nan=False).encode())
             if self.path == "/api/v1/state":
                 payload = store.snapshot()
             elif self.path == "/healthz":
@@ -132,6 +248,9 @@ def make_server(store, host="127.0.0.1", port=8780):
                 self.send_error(404)
                 return
             body = json.dumps(payload, allow_nan=False, separators=(",", ":")).encode()
+            self._respond(body)
+
+        def _respond(self, body):
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Cache-Control", "no-store")
@@ -164,6 +283,15 @@ class MonitorApiNode(Node):
         host = self.declare_parameter("host", "127.0.0.1").value
         port = self.declare_parameter("port", 8780).value
         self.store = MonitorStateStore(lambda: self.get_clock().now().nanoseconds)
+        self.create_subscription(OccupancyGrid, "/map", self.store.update_map, qos.QOS_LATCHED)
+        self.create_subscription(
+            PoseWithCovarianceStamped, "/localization/pose",
+            lambda m: self.store.update_pose("localization_pose", m.pose.pose, _stamp(m)), qos.QOS_EVENT,
+        )
+        self.create_subscription(
+            PoseStamped, "/localization/shadow_pose",
+            lambda m: self.store.update_pose("shadow_pose", m.pose, _stamp(m)), qos.QOS_EVENT,
+        )
         self.create_subscription(Odometry, "/odom", self._odom, qos.QOS_STATE)
         self.create_subscription(UInt64MultiArray, "/central/state", self._central, qos.QOS_STATE)
         for name, msg_type in (

@@ -18,7 +18,7 @@ from pathlib import Path
 import ssl
 import sys
 import threading
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 import webbrowser
 
 HERE = Path(__file__).resolve().parent
@@ -44,7 +44,19 @@ def make_handler(store: HealthStore, manager: SourceManager):
             self.end_headers()
             self.wfile.write(body)
 
+        def _field_proxy(self):
+            base = manager.api_url.rstrip("/").removesuffix("/api/v1/state")
+            try:
+                with urlopen(Request(base + self.path, method=self.command), timeout=0.8) as response:
+                    payload = response.read()
+            except OSError:
+                self._send(503, b'{"error":"field unavailable"}')
+                return
+            self._send(200, payload)
+
         def do_GET(self):
+            if self.path in ("/api/field", "/api/map"):
+                return self._field_proxy()
             if self.path == "/healthz":
                 self._send(200, b'{"ok":true}')
             elif self.path in ("/", "/index.html"):
@@ -70,6 +82,8 @@ def make_handler(store: HealthStore, manager: SourceManager):
                 self._send(404, b'{"error":"not found"}')
 
         def do_POST(self):
+            if self.path == "/api/field/clear":
+                return self._field_proxy()
             length = int(self.headers.get("Content-Length", "0") or "0")
             raw = self.rfile.read(min(length, 16384)) if length > 0 else b"{}"
             try:

@@ -9,7 +9,8 @@ from unittest.mock import Mock
 
 import rclpy
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
-from nav_msgs.msg import Odometry
+from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped
+from nav_msgs.msg import OccupancyGrid, Odometry
 from rclpy.parameter import Parameter
 from rclpy.time import Time
 from std_msgs.msg import String, UInt8MultiArray, UInt64MultiArray
@@ -195,6 +196,65 @@ class MonitorTest(unittest.TestCase):
         self.store.update("central", {}, 10)
         self.assertFalse(self.store.snapshot()["central"]["fresh"])
 
+    def test_field_sampling_expiry_and_bound(self):
+        pose = PoseStamped().pose
+        pose.orientation.z = pose.orientation.w = math.sqrt(.5)
+        for stamp, x in [(0, 0.), (1, .01), (2, .03), (100_000_002, .031)]:
+            self.now = stamp
+            pose.position.x = x
+            self.store.update_pose("localization_pose", pose, stamp)
+        field = self.store.field_snapshot()
+        self.assertAlmostEqual(field["localization_pose"]["yaw_deg"], 90)
+        self.assertEqual(field["trajectory"], [[0, 0], [.03, 0], [.031, 0]])
+        self.now += 250_000_000
+        self.assertIsNone(self.store.field_snapshot()["localization_pose"])
+        for i in range(2001):
+            pose.position.x = float(i)
+            self.store.update_pose("localization_pose", pose, self.now + i)
+        trail = self.store.field_snapshot()["trajectory"]
+        self.assertEqual(len(trail), 2000)
+        self.assertEqual(trail[0], [1, 0])
+
+    def test_field_http_map_cache_and_clear(self):
+        self.store.update_pose("localization_pose", PoseStamped().pose, 0)
+        with make_server(self.store, port=0) as server:
+            thread = threading.Thread(target=server.serve_forever, args=(0.01,))
+            thread.start()
+
+            def request(path, method="GET"):
+                conn = HTTPConnection(*server.server_address, timeout=2)
+                try:
+                    conn.request(method, path)
+                    return json.load(conn.getresponse())
+                finally:
+                    conn.close()
+
+            try:
+                fallback = request("/api/map")
+                self.assertIsNone(fallback["grid"])
+                self.assertEqual(len(fallback["timber"]), 16)
+                self.assertEqual(len(fallback["zones"]), 4)
+                before = request("/api/field")
+                grid = OccupancyGrid()
+                grid.info.width, grid.info.height = 3, 2
+                grid.info.resolution = .05
+                grid.info.origin.position.x = -1.
+                grid.data = [-1, 100, 100, 70, 0, 0]
+                self.store.update_map(grid)
+                cached = self.store.map_bytes()
+                result = request("/api/map")["grid"]
+                self.assertIs(cached, self.store.map_bytes())
+                self.assertEqual(result["runs"], [[1, 0, 2], [0, 1, 1]])
+                self.assertEqual(result["origin"]["x"], -1)
+                self.assertTrue(request("/api/field/clear", "POST")["ok"])
+                after = request("/api/field")
+                self.assertNotEqual(before["map_revision"], after["map_revision"])
+                self.assertEqual(after["trajectory"], [])
+                self.assertEqual(before["localization_pose"], after["localization_pose"])
+            finally:
+                server.shutdown()
+                thread.join()
+
     def test_http_get_and_method_allowlist(self):
         self.store.update("central", {"boot_id": 22})
         with make_server(self.store, port=0) as server:
@@ -249,7 +309,12 @@ class WrapperTest(unittest.TestCase):
                 name="Central", level=DiagnosticStatus.WARN, values=[KeyValue(key="drops", value="1")]
             )
         ]
+        pose, shadow = PoseWithCovarianceStamped(), PoseStamped()
+        pose.header.stamp = shadow.header.stamp = odom.header.stamp
+        pose.pose.pose.position.x, shadow.pose.position.x = 1., 2.
         messages = {
+            "/localization/pose": pose,
+            "/localization/shadow_pose": shadow,
             "/odom": odom,
             "/central/state": UInt64MultiArray(data=[40, 2, 3, 5, now, 6]),
             "/diagnostics": diag,
@@ -272,6 +337,11 @@ class WrapperTest(unittest.TestCase):
             if sub.topic_name in messages:
                 sub.callback(messages.pop(sub.topic_name))
         self.assertFalse(messages)
+        field = node.store.field_snapshot()
+        self.assertEqual(field["trajectory"], [[1, 0]])
+        self.assertEqual(field["shadow_pose"]["x"], 2)
+        self.assertEqual(field["odom_pose"]["yaw_deg"], 0)
+        self.assertEqual(field["localization_status"]["mode"], cm.MODE_FULL)
         s = node.store.snapshot()
         self.assertTrue(all(s[name]["fresh"] for name in MAX_AGE_MS))
         self.assertEqual(s["chassis"]["vx_mps"], 1.5)

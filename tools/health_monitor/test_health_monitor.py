@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 import unittest
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 HERE = Path(__file__).resolve().parent
@@ -153,6 +154,36 @@ class TestHealthStoreAndServer(unittest.TestCase):
         codes = {a["code"] for a in snap2["alerts"]}
         self.assertIn("ESTOP", codes)
         self.assertIn("BATT_CRITICAL", codes)
+
+    def test_field_panel_and_v3_proxy(self):
+        store = HealthStore()
+        manager = SourceManager(store)
+        manager.api_url = "http://localhost:8780/api/v1/state"
+        with ThreadingHTTPServer(("127.0.0.1", 0), make_handler(store, manager)) as server:
+            thread = threading.Thread(target=server.serve_forever, args=(.01,))
+            thread.start()
+            base = f"http://127.0.0.1:{server.server_port}"
+            try:
+                with urlopen(base) as response:
+                    html = response.read()
+                    self.assertIn(b'<canvas id="fieldMap"', html)
+                    self.assertIn(b'Clear Trail', html)
+                with patch("app.urlopen") as upstream:
+                    upstream.return_value.__enter__.return_value.read.return_value = b'{"ok":true}'
+                    for path, method in (("/api/map", "GET"), ("/api/field", "GET"),
+                                         ("/api/field/clear", "POST")):
+                        with urlopen(Request(base + path, method=method)) as response:
+                            self.assertTrue(json.load(response)["ok"])
+                        req = upstream.call_args.args[0]
+                        self.assertEqual(req.full_url, "http://localhost:8780" + path)
+                        self.assertEqual(req.get_method(), method)
+                    upstream.side_effect = TimeoutError()
+                    with self.assertRaises(HTTPError) as error:
+                        urlopen(base + "/api/field")
+                    self.assertEqual(error.exception.code, 503)
+            finally:
+                server.shutdown()
+                thread.join()
 
     def test_http_api_demo_and_fault_toggle(self):
         store = HealthStore()
