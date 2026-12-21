@@ -26,14 +26,18 @@ class Identity:
     tag: int
     boot: int
     version: int
+    errors: int = 0
 
 
 class Peer:
     """Only accept the two known field protocols. Validate fresh telemetry separately from IDENT."""
 
-    def __init__(self, unit, *, failed_imu=False):
+    def __init__(self, unit, *, failed_imu=False, allow_latched_fault=False):
         self.unit = unit
         require(not failed_imu or unit == 4, "IMU recovery is only for the odometry board")
+        require(not allow_latched_fault or unit in (1, 2, 3), "drive recovery only")
+        self.allow_latched_fault = allow_latched_fault
+        self.errors = 0
         self.failed_imu = failed_imu
         self.config = None
         self.good_pairs = 0
@@ -50,7 +54,8 @@ class Peer:
                 )
                 require(boot and unit == self.unit and not (selftest or reserved or tail), "drive HELLO")
                 require(
-                    (version, profile, status) in ((2, 1, 0), (3, CONSTANTS_HASH, 7)),
+                    (version, profile, status) == (3, CONSTANTS_HASH, 7)
+                    or (not self.allow_latched_fault and (version, profile, status) == (2, 1, 0)),
                     "drive ID, calibration or idle flags",
                 )
                 require(not self.boot or self.boot == boot, "drive changed boot")
@@ -60,10 +65,12 @@ class Peer:
                 boot, seq = struct.unpack_from("<QI", data, 16)
                 flags, valid, errors = struct.unpack_from("<HHI", data, 56)
                 require(
-                    boot and not (flags & 0xD9) and flags & 36 == 36 and valid & 1 and not errors,
+                    boot and not (flags & 0xD9) and flags & 36 == 36 and valid & 1
+                    and (self.allow_latched_fault or not errors),
                     "drive output, motor feedback, AMT, calibration or fault",
                 )
                 require(not self.boot or self.boot == boot, "inconsistent drive boot")
+                self.errors = errors
                 self.boot = boot
                 if self.last_state and 0 < (seq - self.last_state) & 0xFFFFFFFF < 0x80000000:
                     self.telemetry.add(ident)
@@ -151,7 +158,7 @@ class Peer:
             )
         wanted = {0x2B0 + self.unit} if self.unit != 4 else {0x304}
         if wanted <= self.telemetry:
-            return Identity(self.tag, self.boot, self.version)
+            return Identity(self.tag, self.boot, self.version, self.errors)
         return None
 
 
@@ -256,11 +263,14 @@ class Relay:
             self.active = False
             self.command(wire.MAINT_CLOSE)
 
-    def identify(self, expected: Image, timeout=4.0, run=None, *, failed_imu=False, quiet=0.0):
+    def identify(
+        self, expected: Image, timeout=4.0, run=None, *, failed_imu=False, quiet=0.0,
+        allow_latched_fault=False,
+    ):
         self.check()
         self.events.clear()
         first = self.request + 1
-        peer = Peer(self.unit, failed_imu=failed_imu)
+        peer = Peer(self.unit, failed_imu=failed_imu, allow_latched_fault=allow_latched_fault)
         first_good = None
         previous_state = None
         end = self.clock() + timeout
@@ -337,6 +347,23 @@ class Relay:
         end = self.clock() + seconds
         while self.clock() < end:
             self.poll()
+
+    def reboot_drive(self, expected: Image, uid: bytes, log):
+        require(
+            self.unit in (1, 2, 3) and expected.role == "drive" and not expected.legacy
+            and len(uid) == 12,
+            "reboot requires a V3 drive and its enrolled UID",
+        )
+        old = self.identify(expected, quiet=0.55, allow_latched_fault=True)
+        log("old_hello", tag=f"{old.tag:08x}", boot=old.boot, errors=old.errors)
+        self.send(b"BOOT", nonce(), 0, uid)
+        log("boot_sent", unit=self.unit)
+        # Leave UPD1 idle to boot the verified app, which records its own boot journal.
+        self.wait(1.6)
+        new = self.identify(expected, timeout=8.0, quiet=0.2)
+        require(new.boot > old.boot, "boot counter did not advance")
+        log("rebooted", unit=self.unit, tag=f"{new.tag:08x}", old_boot=old.boot, new_boot=new.boot)
+        return new
 
     def install(self, image: Image, uid, current: Image | None, log, *, failed_imu=False):
         require(

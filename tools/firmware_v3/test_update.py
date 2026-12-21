@@ -63,6 +63,39 @@ class DatedChecks(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             cls.catalog = cli.audit(None)
 
+    def test_reboot_cli(self):
+        base = ["reboot-drive", "--unit", "1", "--robot-root", ".", "--motor-power-off"]
+        expected = ["--expected", "ec29cbb6"]
+        for args in (
+            base, base[:-1] + expected, base[:3] + base[5:] + expected,
+            [*base[:2], "4", *base[3:], *expected],
+            base + expected + ["--confirm-sha256", "0" * 64],
+        ):
+            with self.subTest(args=args), redirect_stderr(io.StringIO()), patch.object(cli, "hardware") as hw:
+                with self.assertRaises(SystemExit):
+                    cli.main(args)
+                hw.assert_not_called()
+
+        def select(args, catalog):
+            cli.select_relay(args, catalog)
+            current, target = cli.select_images(args, catalog)
+            self.assertEqual(current.tag, args.expected)
+            self.assertIs(current, target)
+
+        for via, allowed in (
+            ([], {"3742ebea"}),
+            (["--via-dev9"], {"ec29cbb6"}),
+            (["--via-20261221"], {"ec29cbb6"}),
+            (["--via-20261221-r2"], {"ec29cbb6"}),
+            (["--via-20261221-r3"], {"ec29cbb6", "f5cd6423"}),
+        ):
+            for tag in ("3742ebea", "ec29cbb6", "f5cd6423", "cbc11e52", "deadbeef",
+                        f"{self.catalog[images.DRIVE_DEV7_A].tag:08x}"):
+                with (self.subTest(via=via, tag=tag), redirect_stderr(io.StringIO()),
+                      patch.object(cli, "audit", return_value=self.catalog),
+                      patch.object(cli, "hardware", select)):
+                    self.assertEqual(cli.main(base + via + ["--expected", tag]), 0 if tag in allowed else 1)
+
     def test_frozen_wave3(self):
         for name, size, sha, normalized in (
             (cli.DRIVE_20261221_R2, 17852,
@@ -336,6 +369,63 @@ class Checks(unittest.TestCase):
             other = "drive" if name == ODOM else "odometry"
             with self.assertRaises(ValueError):
                 check_image(other, img.data, img.tag)
+
+    def test_drive_latched_fault(self):
+        def state(flags=36, valid=1, boot=9, seq=1):
+            return struct.pack("<16xQI28xHHI", boot, seq, flags, valid, 0x400)
+
+        def hello(status=7, test=0, version=3, profile=CONSTANTS_HASH):
+            return struct.pack("<QIIIBBHII", 9, 1, version, profile, 1, status, 0, test, 0)
+
+        with self.assertRaises(ValueError):
+            Peer(4, allow_latched_fault=True)
+        with self.assertRaises(ValueError):
+            Peer(1).observe(0x2B1, state())
+        peer = Peer(1, allow_latched_fault=True)
+        peer.observe(0x401, hello())
+        peer.observe(0x2B1, state())
+        peer.observe(0x2B1, state(seq=2))
+        self.assertEqual(peer.result().errors, 0x400)
+        for bad in (state(0), state(37), state(44), state(52), state(100), state(164),
+                    state(valid=0), state(boot=0)):
+            with self.assertRaises(ValueError):
+                peer.observe(0x2B1, bad)
+        for bad in (hello(3), hello(test=1), hello(profile=1), hello(0, version=2, profile=1)):
+            with self.assertRaises(ValueError):
+                peer.observe(0x401, bad)
+
+    def test_reboot_drive(self):
+        image = read_image(DRIVE)
+        uid = bytes(range(12))
+        for boot, errors, failure in ((10, 0, None), (9, 0, "counter"), (10, 0x400, "fault")):
+            port, relay = opened_relay()
+            events = {}
+
+            def poll():
+                port.now += 0.05
+                relay.state_at = relay.heartbeat_at = port.now
+                current, fault = (boot, errors) if "boot_sent" in events else (9, 0x400)
+                hello = struct.pack("<QIIIBB10x", current, image.tag, 3, CONSTANTS_HASH, 1, 7)
+                state = struct.pack("<16xQI28xHHI", current, round(port.now * 20), 36, 1, fault)
+                relay.events.extend([(relay.request, 0x401, hello), (relay.request, 0x2B1, state)])
+
+            def log(phase, **fields):
+                events[phase] = fields
+
+            with self.subTest(boot=boot, errors=errors), patch.object(relay, "poll", poll):
+                if failure:
+                    with self.assertRaisesRegex(ValueError, failure):
+                        relay.reboot_drive(image, uid, log)
+                    self.assertNotIn("rebooted", events)
+                else:
+                    result = relay.reboot_drive(image, uid, log)
+                    self.assertEqual((result.boot, result.errors), (10, 0))
+                    self.assertEqual(list(events), ["old_hello", "boot_sent", "rebooted"])
+                self.assertEqual(events["old_hello"]["errors"], 0x400)
+                [packet] = [row[-1] for row in port.sent if row[-2] == wire.MAINT_TRANSFER]
+                op, session, arg, payload, marker = REQUEST.unpack(packet)
+                self.assertTrue(session)
+                self.assertEqual((op, arg, payload, marker), (b"BOOT", 0, uid.ljust(16, b"\0"), b"UPD1"))
 
     def test_drive_output_and_version(self):
         for flags in (0, 37, 44, 52, 100, 164):

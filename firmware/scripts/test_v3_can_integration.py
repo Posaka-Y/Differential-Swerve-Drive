@@ -125,6 +125,9 @@ class SimPort:
         if self.in_loader:
             self.chip.time_ms(1)
             self.chip.run(1)
+            if self.chip.word(VTOR) == self.chip.base:
+                self.in_loader = False
+                self.auto_boot_us = self.us
         elif self.chip.odom:
             # The legacy fragmented stream polls the TX mailbox between samples.
             deadline = self.app_ticks + (self.us - self.app_us) * 48
@@ -176,6 +179,36 @@ class TracedRelay(Relay):
         return super().send(op, *args, **kwargs)
 
 
+def reboot_drive(port, relay, expected):
+    chip = port.chip
+    chip.advance(525)
+    boot = next(struct.unpack_from("<Q", d)[0] for i, d in chip.tx if i == 0x401)
+    # Let a PREPARE expire without ever granting motor permission.
+    chip.send(struct.pack("<QQQII", 1, 1, boot, 1, 0))
+    chip.advance(5100)
+    chip.tx.clear()
+    before = chip.flash()
+    writes = chip.writes.copy()
+    events = {}
+
+    def log(phase, **fields):
+        events[phase] = port.us, fields
+
+    result = relay.reboot_drive(expected, UID, log)
+    assert events["old_hello"][1] == dict(tag="ec29cbb6", boot=boot, errors=1 << 10)
+    elapsed = port.auto_boot_us - events["boot_sent"][0]
+    assert 0 < elapsed <= 1600000 and not relay.runs
+    assert result.tag == expected.tag and result.boot == boot + 1 and not result.errors
+    assert chip.reset and not chip.erased and chip.writes == writes
+    # Board checks VTOR on every write. Only the restarted app appends a boot record.
+    new = port.chip
+    start = writes[-1] + 4
+    assert not new.erased and new.writes == list(range(start, start + 16, 4))
+    assert new.start_image == before
+    print(f"ID 1: ec29cbb6 timeout cleared, boot {boot} -> {result.boot}, "
+          f"auto-boot {elapsed / 1000:g} ms, no erase, only 16-byte app boot journal written")
+
+
 def run(unit, relay_id=images.CENTRAL_R8):
     dated = relay_id != images.CENTRAL_R8
     central = images.read_image(relay_id)
@@ -220,6 +253,8 @@ def run(unit, relay_id=images.CENTRAL_R8):
             relay.runs = []
             events = []
             relay.open()
+            if not i and unit == 1 and relay_id == images.CENTRAL_20261221_R3:
+                reboot_drive(port, relay, source)
             result = relay.install(
                 target, UID, source, lambda phase, log=events, **kwargs: log.append(phase)
             )

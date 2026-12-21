@@ -119,6 +119,10 @@ def dated_transition(args, catalog):
         old = catalog[ODOM_DEV2 if args.unit == 4 else DRIVE_DEV7_A]
         new = catalog[ODOM_20261221 if args.unit == 4 else DRIVE_20261221]
         install, restore, recover = DATED_ACTIONS
+    if args.action == "reboot-drive":
+        peer = old if r3 and args.expected == old.tag else new
+        require(args.unit in (1, 2, 3) and args.expected == peer.tag, "unexpected drive for reboot")
+        return relay, peer, peer
     if args.action == "identify":
         peer = old if (dev9 or r3) and args.expected == old.tag else new
         require(args.expected == peer.tag, "unexpected peer for selected relay")
@@ -166,11 +170,14 @@ def select_images(args, catalog):
     transition = dated_transition(args, catalog)
     if transition:
         _, source, target = transition
-        if args.action != "identify":
+        if args.action not in ("identify", "reboot-drive"):
             require(args.confirm_sha256 == digest(target.data), "confirm the complete target application SHA-256")
         return source, target
     unit = args.unit
     target = catalog[ODOM if unit == 4 else DRIVE]
+    if args.action == "reboot-drive":
+        require(unit in (1, 2, 3) and args.expected == target.tag, "unexpected drive for reboot")
+        return target, target
     old = catalog[LEGACY_ODOM if unit == 4 else LEGACY_DRIVE]
     expected = old if args.expected == old.tag else target
     if unit == 4:
@@ -242,6 +249,8 @@ def hardware(args, catalog):
                 if args.action == "identify":
                     result = relay.identify(expected)
                     log("identity", unit=unit, tag=f"{result.tag:08x}", boot=result.boot)
+                elif args.action == "reboot-drive":
+                    relay.reboot_drive(expected, uid, log)
                 else:
                     source = None if args.action.startswith("recover-") else expected
                     relay.install(
@@ -265,6 +274,7 @@ def main(argv=None):
             *R3_ACTIONS,
             "verify",
             "identify",
+            "reboot-drive",
             "install",
             "install-100hz-r4",
             "restore",
@@ -306,7 +316,12 @@ def main(argv=None):
                 parser.error("recovery only handles a loader already waiting")
         elif not a.expected:
             parser.error("specify --expected for an application already running")
-        if a.action != "identify" and not a.confirm_sha256:
+        if a.action == "reboot-drive":
+            if a.unit not in (1, 2, 3):
+                parser.error("reboot-drive requires --unit 1, 2 or 3")
+            if a.confirm_sha256 is not None:
+                parser.error("reboot-drive does not accept --confirm-sha256")
+        elif a.action != "identify" and not a.confirm_sha256:
             parser.error("each write needs its own --confirm-sha256")
     elif any((a.unit, a.expected, a.confirm_sha256, a.motor_power_off, a.via_r4, a.via_r8, a.via_dev9, a.via_20261221, a.via_20261221_r2, a.via_20261221_r3)):
         parser.error("offline verify only accepts --robot-root")
