@@ -1,5 +1,11 @@
 # Firmware progress
 
+## 2026-12-21　中央R12無励磁配備・20秒無励磁点検一発合格
+
+24 V物理遮断を現地確認。中央R11 `e70bf3c6` boot 138（Off、`motor_en=0`）、駆動R5 `c4144fb8` boot 221/125/138、測位 `e081dc9c` boot 138 を直接読取りで照合。中央のみ USB 自動 DFU（`flash_central_dfu.sh`、全域退避 `.local/firmware/deployments/central-r12-20261221-2152`）で **R12 `e3bad2f9`**（58,408 B、SHA-256 `7d34baa1...`、ソース `d803969a`、配布 `9a9ad239`）を書込み、512 KiB 全域読戻し一致、`boot=139` で `/dev/ttyACM1` 再列挙を確認。駆動3台・測位は据置。
+
+`CURRENT.json` を R12 へ更新して mini PC 同期後、`bash tools/linux/ob_demo.sh check --current --no-upper --seconds 20`（`ob-check-u0kf_yxn`）を初回一発で完走（0 FAIL、比較窓 18,005 ms、同期 10.0 µs、RAW 9811..10193 µs、`quality=13`、`motor_en=0`、駆動異常 `0/0/0`、全通信・USB・ODOM 増分欠落 0、`usb_drops` 履歴 7374→7374 は WARN）。CAN1占有率・独立IMU有効ビット・隔離中の上半身とリミットは未評価。24 V 遮断維持、給電・回転試験未実施。次は台上条件確認と 24 V 投入後に直接 `turn-lift --current --no-upper --rotation-authorized` で 3 輪始動・実極性・1 kHz 収録を確認する。
+
 ## 2026-12-21　台上試験候補とホスト回帰（実機変更なし）
 
 実機は中央R11 `e70bf3c6`、駆動R5 `c4144fb8`、測位 `e081dc9c`。mini PC接続・書込み・台帳変更なし。ID2始動の切り分けと24 V物理遮断確認が残る。接地保留。
