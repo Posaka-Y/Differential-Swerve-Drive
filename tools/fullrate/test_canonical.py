@@ -6,6 +6,8 @@ import struct
 import tempfile
 import unittest
 
+from unittest.mock import patch
+from tools import ob_demo
 from tools.fullrate.capture import Capture
 from tools.fullrate.decode import analyze
 from tools.link import dsd_link as link
@@ -31,6 +33,17 @@ class Canonical(unittest.TestCase):
             raw = folder / "fullrate.usb"
             raw.write_bytes(raw.read_bytes()[:-1])
             self.assertFalse(analyze(folder))
+
+    def test_capture_defaults(self):
+        with patch.object(ob_demo, "operate", return_value=0) as run:
+            for mode, enabled in (("check", False), ("turn-power", False), ("turn-lift", True)):
+                args = [mode, "--v3-20261221-r10"]
+                if mode != "check":
+                    args.append("--rotation-authorized")
+                self.assertEqual(ob_demo.main(args), 0)
+                self.assertIs(run.call_args.args[0].fullrate, enabled)
+            self.assertEqual(ob_demo.main(args + ["--no-fullrate"]), 0)
+            self.assertFalse(run.call_args.args[0].fullrate)
 
     def test_relay_binding(self):
         with contextlib.redirect_stdout(io.StringIO()):

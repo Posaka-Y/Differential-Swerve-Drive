@@ -270,3 +270,7 @@ CAN1標準ID0x364=0x360+unit4、kind7、payload24byte。正本layoutはschemaの
 160bit/frame計画枠ではconfig2の46.88%へ整数10Hzを1.92%追加し約48.8%。診断50Hzは9.6%追加し約56.48%となるため共有バスの通常設定にしない。実CAN負荷/他ノード/再送は別途測定。kind7を知らない旧受信機は無視し、config3の融合poseをwheel-onlyと誤表示しない。
 
 config4 ODOM_QUALITY bit4は輪に基づく静止成立（gyro yaw ZARUと連続bias更新）。stationary_samplesは現在の100sample窓の進捗0..99。上記既存のconfig2/3動作とは設定版で区別する。ODOM_STATEのbit0..3とraw wireは同じ。
+
+## 駆動R4の1 kHz収録（2026-12-21）
+
+CAN3 FD+BRSの0x5C0は中央boot・epoch各LE u64とASCII FR01の20 B。0x5E0＋IDは32/48/64 Bのブロックまたは24 Bの終端。0x5F0＋IDは32 Bの続き。[形式と条件](../testing/V3_FULLRATE_CANONICAL.md)。50 HzのV2_CURRENTと併用する。

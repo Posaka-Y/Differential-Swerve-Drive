@@ -356,7 +356,8 @@ def main(argv=None):
     versions = parser.add_mutually_exclusive_group()
     versions.add_argument("--candidate-r8", action="store_true",
                           help="check only: require central r8, odometry r4 and the deployed drive tags")
-    parser.add_argument("--fullrate", action="store_true", help="record 1 kHz raw USB to the trial directory")
+    parser.add_argument("--fullrate", action=argparse.BooleanOptionalAction, default=None,
+                        help="1 kHz USB capture (default on for R10 turn-lift and turn-ground)")
     versions.add_argument("--v3-20261221-r10", action="store_true")
     versions.add_argument("--v3-20261221-r9", action="store_true",
                           help="require central r9 with C620 telemetry and drive r3")
@@ -381,6 +382,8 @@ def main(argv=None):
     parser.add_argument("--api-port", type=int, default=18780)
     parser.add_argument("--seconds", type=float, default=8.0)
     args = parser.parse_args(argv)
+    if args.fullrate is None:
+        args.fullrate = args.v3_20261221_r10 and args.mode in ("turn-lift", "turn-ground")
     if args.fullrate and (not args.v3_20261221_r10 or args.mode not in ("turn-lift", "turn-ground", "manual")):
         parser.error("--fullrate needs R10 and a motion profile")
     if args.no_upper and args.mode == "manual":

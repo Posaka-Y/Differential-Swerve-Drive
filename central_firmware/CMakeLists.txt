@@ -153,3 +153,11 @@ option(DSD_BUILD_SIL "Build the benchmark using locally available RC and drive r
 if(DSD_BUILD_SIL)
     add_subdirectory(sil)
 endif()
+
+
+# The exact encoder from the CAN image, checked against the host decoder.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_executable(fullrate_codec_test ../tools/fullrate/test.c ${canonical}/fullrate_codec.c)
+target_compile_options(fullrate_codec_test PRIVATE -Wall -Wextra -Werror -UNDEBUG)
+add_test(NAME fullrate_codec_test COMMAND ${Python3_EXECUTABLE} -m tools.fullrate.test $<TARGET_FILE:fullrate_codec_test>)
+set_tests_properties(fullrate_codec_test PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/..")
