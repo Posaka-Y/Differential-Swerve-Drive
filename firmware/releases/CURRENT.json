@@ -2,10 +2,10 @@
   "schema_version": 1,
   "roles": {
     "drive": {
-      "release_id": "drive-v3-can-20261221-r2",
-      "manifest": "drive-v3-can-20261221-r2/manifest.json",
-      "build_id": "f5cd64236eb4d78cdc9a4b9520964ead6c120340a0624f3d62a7bafd1cedfae4",
-      "state": "installed 2026-12-21 via Central R3 CAN reboot-drive + UPD1 update, CRC32 4da8f6f8, boots 217/121/134; unpowered preflight and ob_demo handoff PASS, no motion test yet",
+      "release_id": "drive-v3-can-20261221-r3",
+      "manifest": "drive-v3-can-20261221-r3/manifest.json",
+      "build_id": "3b616b487630be3e65224458ef54490ce7e2e2150bb87939c2d1779d234beba9",
+      "state": "installed 2026-12-21 via Central R8 UPD1, CRC32 5d52655a, boots 218/122/135; lifted ID3 underspeed twice; output off",
       "units": [
         1,
         2,
@@ -13,10 +13,10 @@
       ]
     },
     "central": {
-      "release_id": "central-v3-can-relay-20261221-r5",
-      "manifest": "central-v3-can-relay-20261221-r5/manifest.json",
-      "build_id": "a9bb01100816ef95470f8b8fb7109fbabe30fe9c57ef1062e41a290a355d0e46",
-      "state": "installed 2026-12-21 via automatic USB DFU; full readback matched, boot 132, motor_en=0, peer_mask=0xf, unpowered preflight PASS; radial 10/2/6 motion untested"
+      "release_id": "central-v3-can-relay-20261221-r8",
+      "manifest": "central-v3-can-relay-20261221-r8/manifest.json",
+      "build_id": "5b387aed8b4fd876dfdd240dbfdb18d4df9648398f4ff7dd8e9094f7dcc8689e",
+      "state": "installed 2026-12-21 via USB automatic DFU; 512 KiB readback matched, boot 133 then 134 after operator reset; lifted WheelError, motor_en=0"
     },
     "odometry": {
       "release_id": "odom-v3-can-20261221",
