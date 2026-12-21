@@ -211,8 +211,15 @@ void RotationTrial::apply(uint64_t us,const OperationOutputs &op,const RtInputs 
         finished=true;
         status.phase=Braking;
     }
-    status.wheel_rpm=status.phase==Spinning ? fminf(rpm,status.wheel_rpm+1) :
-                                             fmaxf(0,status.wheel_rpm-1);
-    for (unsigned i=0;i<3;i++) targets[i].wheel_rpm=status.wheel_rpm*sign(i,status.reverse_mask);
+    // The drive interpolates from the beginning of each 5 ms segment.
+    // Clamp the endpoint first, including the fractional last increment.
+    const float begin=status.wheel_rpm;
+    const float end=status.phase==Spinning ? fminf(rpm,begin+1) : fmaxf(0,begin-1);
+    for (unsigned i=0;i<3;i++) {
+        const float direction=sign(i,status.reverse_mask);
+        targets[i].wheel_rpm=begin*direction;
+        targets[i].wheel_accel_rpm_per_s=(end-begin)*200.f*direction;
+    }
+    status.wheel_rpm=end;
 }
 }
