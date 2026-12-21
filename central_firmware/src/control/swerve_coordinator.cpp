@@ -122,7 +122,8 @@ bool coordinate_twist(const CoordinatorConfig &config,
                       const TwistDerivative2d &derivative,
                       const ModuleFeedback feedback[kDriveModuleCount],
                       CoordinatorState *state,
-                      CoordinatorOutput *output)
+                      CoordinatorOutput *output,
+                      float interval_s)
 {
     if (feedback == 0 || state == 0 || output == 0) {
         return false;
@@ -153,14 +154,16 @@ bool coordinate_twist(const CoordinatorConfig &config,
             reference_deg = 0.0f;
         }
 
+        const float start = interval_s > 0 && state->initialized[i]
+            ? state->last_steer_unwrapped_deg[i] : reference_deg;
         if (speed <= config.zero_speed_epsilon_mps) {
-            target.steer_unwrapped_deg = reference_deg;
+            target.steer_unwrapped_deg = start;
             target.wheel_rpm = 0.0f;
             target.steer_rate_deg_per_s = 0.0f;
             target.wheel_accel_rpm_per_s = 0.0f;
             target.flipped = state->flipped[i];
             target.held_at_zero_speed = true;
-            state->last_steer_unwrapped_deg[i] = reference_deg;
+            state->last_steer_unwrapped_deg[i] = start;
             state->initialized[i] = true;
             continue;
         }
@@ -197,7 +200,7 @@ bool coordinate_twist(const CoordinatorConfig &config,
         // Damped azimuth inverse, bounded before sharing the motor budget.
         constexpr float damping = .04f;
         const float rate = (vx*ay-vy*ax)/(speed_squared+damping*damping)*180.f/kPi;
-        target.steer_rate_deg_per_s = fmaxf(-540.f,fminf(540.f,rate));
+        target.steer_rate_deg_per_s = fmaxf(-kMaxSteerDps,fminf(kMaxSteerDps,rate));
         target.wheel_accel_rpm_per_s =
             direction_sign * tangential_accel / circumference_m * 60.0f;
         target.flipped = use_flipped;
@@ -210,6 +213,19 @@ bool coordinate_twist(const CoordinatorConfig &config,
             target.wheel_accel_rpm_per_s *= alignment;
         }
 
+        if (interval_s > 0) {
+            // Keep cosine compensation referenced to the requested vector.
+            // While catching up, extrapolate only the remaining travel: Drive
+            // integrates this rate for up to one more interval after COMMIT.
+            const float delta = remainderf(target.steer_unwrapped_deg - start, 360.f);
+            const float step = kMaxSteerDps * interval_s;
+            const float travel = fmaxf(-step, fminf(step, delta));
+            target.steer_unwrapped_deg = start + travel;
+            if (delta != travel) {
+                target.steer_rate_deg_per_s = fmaxf(-kMaxSteerDps,
+                    fminf(kMaxSteerDps, (delta - travel) / interval_s));
+            }
+        }
         state->last_steer_unwrapped_deg[i] = target.steer_unwrapped_deg;
         state->flipped[i] = use_flipped;
         state->initialized[i] = true;

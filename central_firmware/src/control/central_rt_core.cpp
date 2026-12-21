@@ -334,22 +334,21 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
         out_.derivative = {k*x/dt, k*y/dt, w/dt};
         cmd = add(cmd, {k*x,k*y,w});
     }
-    coordinate_twist(config_, out_.command, out_.derivative, in.wheels, &ik_, &out_.allocation);
-    for (int i = 0; i < kDriveModuleCount; ++i) {
-        auto &m = out_.allocation.modules[i];
-        m.steer_rate_deg_per_s = limit(m.steer_rate_deg_per_s, 540.0f);
-    }
+    coordinate_twist(config_, out_.command, out_.derivative, in.wheels, &ik_, &out_.allocation, dt);
     if (preview) {
         CoordinatorState copy = ik_;
         CoordinatorOutput end;
-        coordinate_twist(config_, next.twist, next.derivative, in.wheels, &copy, &end);
+        coordinate_twist(config_, next.twist, next.derivative, in.wheels, &copy, &end, dt);
         for (int i = 0; i < kDriveModuleCount; ++i) {
             const auto &m = out_.allocation.modules[i];
             if (!m.held_at_zero_speed && !end.modules[i].held_at_zero_speed) {
-                const float end_rate = limit(end.modules[i].steer_rate_deg_per_s, 540.0f);
+                const float end_rate = end.modules[i].steer_rate_deg_per_s;
                 const float rpm = fminf(fabsf(m.wheel_rpm),fabsf(end.modules[i].wheel_rpm));
                 const float v = rpm*config_.modules[i].wheel_radius_m*.104719755f;
-                out_.steer_accel_dps2[i] = v*v/(v*v+.04f*.04f)*limit((end_rate - m.steer_rate_deg_per_s) / dt, 3600.0f);
+                // Bound the entire Drive interpolation, including the end rate.
+                const float rate = m.steer_rate_deg_per_s;
+                const float accel = v*v/(v*v+.04f*.04f)*limit((end_rate-rate)/dt, 3600.f);
+                out_.steer_accel_dps2[i] = (limit(rate+dt*accel, kMaxSteerDps)-rate)/dt;
             }
         }
     }
