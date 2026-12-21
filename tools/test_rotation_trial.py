@@ -1,6 +1,7 @@
 """No devices. Exercise the local operator and the exact host-bin/3 wire shapes."""
 
 import contextlib
+import copy
 import io
 import math
 import struct
@@ -143,6 +144,7 @@ class RotationTest(unittest.TestCase):
                      ["manual", "--candidate-r8"], ["turn-power", "--rotation-authorized", "--candidate-r8"],
                      ["turn-power", "--rotation-authorized", "--verify-turn-handoff"],
                      ["manual", "--rotation-authorized"],
+                     ["check", "--v3-20261221", "--candidate-r8"], ["manual", "--no-upper"],
                      ["turn-ground", "--rotation-authorized"],
                      ["turn-ground", "--rotation-authorized", "--wheel-signs=+xx"],
                      ["turn-power", "--rotation-authorized", "--wheel-signs=+++"]):
@@ -152,6 +154,57 @@ class RotationTest(unittest.TestCase):
                     ob_demo.main(args)
                 finally:
                     operate.assert_not_called()
+
+    def test_firmware_set(self):
+        with patch.object(ob_demo, "firmware_pair", return_value=("central", "odom")) as pair:
+            self.assertEqual(ob_demo.firmware_set("check"), ("central", ob_demo.DRIVE, "odom"))
+            pair.assert_called_once_with("check", False)
+        for mode in ("check", "manual", *ob_demo.PROFILES):
+            self.assertEqual(ob_demo.firmware_set(mode, v3_20261221=True),
+                             (ob_demo.CENTRAL_20261221_R2, ob_demo.DRIVE_20261221, ob_demo.ODOM_20261221))
+        with self.assertRaises(ValueError):
+            ob_demo.firmware_set("check", candidate_r8=True, v3_20261221=True)
+
+    def test_cli_isolated_v3(self):
+        for args in (["check"], ["turn-power", "--rotation-authorized"]):
+            with self.subTest(args=args), patch.object(ob_demo, "operate", return_value=0) as operate:
+                self.assertEqual(ob_demo.main([*args, "--v3-20261221", "--no-upper"]), 0)
+                options = operate.call_args.args[0]
+                self.assertTrue(options.v3_20261221)
+                self.assertTrue(options.no_upper)
+                self.assertEqual(options.mode, args[0])
+
+    @patch("tools.dsd.report.tty_path", lambda path: path == "/dev/dsd-central")
+    def test_isolated_inspection_window(self):
+        expected = ["3742ebea"] * 3 + ["2106c41a"]
+        fields = dict(motor_en="0", constants_hash=hex(CONSTANTS_HASH), build_id="23",
+                      drops="0", degraded_flags="0", sync_us="1000", sync_age_ms="100",
+                      raw_age_ms="10", min_us="10000", max_us="20000", quality="5",
+                      raw_finite="1", transport="serial")
+        for name, tag in zip(("drive1", "drive2", "drive3", "odom"), expected):
+            fields[name + "_tag"] = tag
+        fresh = dict(fresh=True, age_ms=8)
+        snap = dict(central=dict(fresh, boot_id=3, control_epoch=9, op_state=0),
+                    diagnostics=dict(fresh, status=[dict(name="Central", values=fields)]),
+                    wheels=[dict(fresh, unit_state=36, fault_code=0, steer_rad=0.) for _ in range(3)],
+                    power=dict(fresh, can_drops=0, usb_drops=15))
+        window = dict(no_upper=True, baseline=copy.deepcopy(snap), window_ms=3000)
+        self.assertIn("隔離(--no-upper)", ob_demo.summary(snap, no_upper=True))
+        report = ob_demo.inspect(snap, 23, expected, **window)
+        checks = {c["check"]: c for c in report["checks"]}
+        self.assertNotIn("J301", checks)
+        self.assertNotIn("FAIL", [c["result"] for c in checks.values()])
+        self.assertEqual(checks["CAN drops"]["result"], "WARN")
+        self.assertEqual(checks["CAN drops"]["window_delta"]["usb_drops"], 0)
+        for source, key, value, reason in (
+            (snap["power"], "usb_drops", 16, "CAN drops"),
+            (fields, "drive2_tag", "deadbeef", "OB peers"),
+            (fields, "quality", "7", "ODOM valid"),
+        ):
+            with self.subTest(reason=reason), patch.dict(source, {key: value}):
+                report, failed = ob_demo.inspection_result(snap, 23, expected, 5.5, 8, **window)
+                self.assertTrue(failed)
+                self.assertEqual([c["check"] for c in report["checks"] if c["result"] == "FAIL"], [reason])
 
     def test_candidate_cannot_switch_the_operating_pair(self):
         current = ob_demo.CENTRAL_R7, ob_demo.ODOM_100HZ_R3

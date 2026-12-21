@@ -12,6 +12,7 @@ from pathlib import Path
 from tools.dsd.report import evaluate, render
 from tools.dsd.source import acquire
 from tools.firmware_v3.images import (
+    CENTRAL_20261221_R2, DRIVE_20261221, ODOM_20261221,
     CENTRAL, CENTRAL_R7, CENTRAL_R8, DRIVE, ODOM, ODOM_100HZ_R3, ODOM_100HZ_R4, read_image,
 )
 from tools.link import dsd_link as link
@@ -42,6 +43,7 @@ TOPICS = (
     "cmd/upper_goal",
     "cmd/teleop_input",
     "odom",
+    "sysid/telemetry",
     "central/state",
     "diagnostics",
     "state/upper",
@@ -53,9 +55,11 @@ TOPICS = (
 )
 
 
-def summary(snapshot):
-    upper = snapshot.get("upper_dm", {})
+def summary(snapshot, no_upper=False):
     op = snapshot.get("central", {}).get("op_state")
+    if no_upper:
+        return f"足回り {STATES.get(op, '応答待ち')}　上半身 隔離(--no-upper)"
+    upper = snapshot.get("upper_dm", {})
     phase = PHASES.get(upper.get("phase"), UPPER.get(upper.get("state"), "応答待ち"))
     if upper.get("guard"):
         phase += "（干渉防止中）"
@@ -100,16 +104,17 @@ def check_initial_input(mode):
         controller_ready()
 
 
-def inspect(snapshot, central_tag, expected):
-    report = evaluate(snapshot, "monitor", "/dev/dsd-central", central_tag)
+def inspect(snapshot, central_tag, expected, *, no_upper=False, baseline=None, window_ms=None):
+    report = evaluate(snapshot, "monitor", "/dev/dsd-central", central_tag, stage="all",
+                      no_upper=no_upper, previous=baseline, window_ms=window_ms)
     values = next(
         (d["values"] for d in snapshot["diagnostics"].get("status", []) if d["name"] == "Central"), {}
     )
-    dm = snapshot["upper_dm"]
     tags = [values.get(f"{name}_tag") for name in ("drive1", "drive2", "drive3", "odom")]
-    extra = [
-        ("OB peers", tags == expected, " ".join(str(x) for x in tags)),
-        (
+    extra = [("OB peers", tags == expected, " ".join(str(x) for x in tags))]
+    if not no_upper:
+        dm = snapshot["upper_dm"]
+        extra.append((
             "J301",
             bool(
                 dm.get("idle_verified")
@@ -118,18 +123,19 @@ def inspect(snapshot, central_tag, expected):
                 and dm.get("latency_ms", 999) < 60
             ),
             f"tag={dm.get('tag')} limits={dm.get('limits')} readback={dm.get('latency_ms')} ms",
-        ),
-    ]
+        ))
     for name, ok, detail in extra:
         report["checks"].append({"check": name, "result": "PASS" if ok else "FAIL", "detail": detail})
     return report
 
 
-def inspection_result(snapshot, central_tag, expected, elapsed, duration):
+def inspection_result(snapshot, central_tag, expected, elapsed, duration, *,
+                      no_upper=False, baseline=None, window_ms=None):
     """After warm-up, end on the first failure. A pass needs the full window."""
     if elapsed < 2.5:
         return None
-    report = inspect(snapshot, central_tag, expected)
+    report = inspect(snapshot, central_tag, expected, no_upper=no_upper,
+                     baseline=baseline, window_ms=window_ms)
     failed = any(item["result"] == "FAIL" for item in report["checks"])
     if not failed and elapsed < duration:
         return None
@@ -147,22 +153,29 @@ def firmware_pair(mode, candidate_r8):
     return deployed
 
 
+def firmware_set(mode, candidate_r8=False, v3_20261221=False):
+    if candidate_r8 and v3_20261221:
+        raise ValueError("--candidate-r8 and --v3-20261221 are mutually exclusive")
+    if v3_20261221:
+        return CENTRAL_20261221_R2, DRIVE_20261221, ODOM_20261221
+    central, odom = firmware_pair(mode, candidate_r8)
+    return central, DRIVE, odom
+
+
 def operate(args):
     import rclpy
     from dsd_ros2.central_bridge_node import CentralBridge
     from dsd_ros2.monitor_api_node import MonitorApiNode
     from dsd_ros2.teleop_node import Teleop
-    from dsd_ros2.upper_dm_node import UpperDm
     from rclpy.executors import SingleThreadedExecutor
     from rclpy.parameter import Parameter
 
     manual = args.mode == "manual"
     rotation = args.mode in PROFILES
     verify_handoff = args.mode == "check" and args.verify_turn_handoff
-    central, odom = firmware_pair(args.mode, args.candidate_r8)
-    sdk, record = paths(args.robot_root)
+    central, drive, odom = firmware_set(args.mode, args.candidate_r8, args.v3_20261221)
     target = read_image(central).tag
-    expected = [f"{read_image(DRIVE).tag:08x}"] * 3 + [f"{read_image(odom).tag:08x}"]
+    expected = [f"{read_image(drive).tag:08x}"] * 3 + [f"{read_image(odom).tag:08x}"]
     folder = args.robot_root / ".local/firmware/tests"
     folder.mkdir(exist_ok=True, parents=True)
     out = Path(tempfile.mkdtemp(dir=folder, prefix="ob-" + args.mode + "-"))
@@ -191,8 +204,13 @@ def operate(args):
             return node
 
         monitor = add(MonitorApiNode(**options(host="127.0.0.1", port=args.api_port)))
-        upper = add(UpperDm(**options(sdk_path=str(sdk), uid_dir=str(record), observe_only=not manual)))
-        upper.ob_ready = False
+        upper = None
+        if not args.no_upper:
+            from dsd_ros2.upper_dm_node import UpperDm
+
+            sdk, record = paths(args.robot_root)
+            upper = add(UpperDm(**options(sdk_path=str(sdk), uid_dir=str(record), observe_only=not manual)))
+            upper.ob_ready = False
         # The J301 helper is built during startup. Open the gamepad only after
         # that blocking step, otherwise ordinary stick noise can fill evdev.
         pad = rotation_controller(stack) if rotation or verify_handoff else None
@@ -213,6 +231,7 @@ def operate(args):
         start = time.monotonic()
         next_log = start
         next_pad = start
+        baseline = baseline_at = None
         ready = False
         last_msg = None
         try:
@@ -229,7 +248,7 @@ def operate(args):
                 # Inspection is always via the monitor. Never fall back to a second USB owner.
                 _, snapshot = acquire(port, None)
                 print(json.dumps(snapshot, allow_nan=False, separators=(",", ":")), file=log)
-                line = summary(snapshot)
+                line = summary(snapshot, no_upper=args.no_upper)
                 if line != last_msg:
                     print(line, flush=True)
                     last_msg = line
@@ -238,7 +257,18 @@ def operate(args):
                         raise RuntimeError("中央の版が一致しません")
                     if snapshot["central"].get("op_state", 0) != 0:
                         raise RuntimeError("中央が動力OFFではありません")
-                    result = inspection_result(snapshot, target, expected, now - start, args.seconds)
+                    elapsed = now - start
+                    if elapsed >= 2.5 and baseline is None and all(
+                        snapshot.get(k, {}).get("fresh") is True for k in ("central", "diagnostics", "power")
+                    ):
+                        baseline, baseline_at = snapshot, now
+                    if elapsed < args.seconds and (baseline is None or now - baseline_at < 1.0):
+                        continue
+                    result = inspection_result(
+                        snapshot, target, expected, elapsed, args.seconds,
+                        no_upper=args.no_upper, baseline=baseline,
+                        window_ms=int(round((now - baseline_at) * 1000)) if baseline is not None else None,
+                    )
                     if result is None:
                         continue
                     report, failed = result
@@ -251,7 +281,8 @@ def operate(args):
                     if rotation or verify_handoff:
                         # The J301 adapter has only been opened in observe mode.
                         # No upper callback or general teleop runs during the trial.
-                        executor.remove_node(upper)
+                        if upper is not None:
+                            executor.remove_node(upper)
                         handoff_start = time.monotonic()
                         controller_ready(pad)
                         if any(buttons(pad, inspecting=True).values()):
@@ -284,11 +315,13 @@ def operate(args):
                     )
                 elif (
                     not snapshot["central"]["fresh"]
-                    or not snapshot["upper_dm"]["fresh"]
+                    or (upper is not None and not snapshot["upper_dm"]["fresh"])
                     or not snapshot["diagnostics"]["fresh"]
                 ):
                     raise RuntimeError("中央または上半身の監視が途絶しました")
-                elif snapshot["central"]["op_state"] == 5 or snapshot["upper_dm"].get("state") == "fault":
+                elif snapshot["central"]["op_state"] == 5 or (
+                    upper is not None and snapshot["upper_dm"].get("state") == "fault"
+                ):
                     raise RuntimeError("異常停止。原因の確認が必要です")
         finally:
             if manual and ready:
@@ -305,6 +338,10 @@ def main(argv=None):
                         help="check only: verify the retained input and post-inspection freshness without selecting a trial")
     parser.add_argument("--candidate-r8", action="store_true",
                         help="check only: require central r8, odometry r4 and the deployed drive tags")
+    parser.add_argument("--v3-20261221", action="store_true",
+                        help="require the 20261221 central r2, drive and odometry images")
+    parser.add_argument("--no-upper", action="store_true",
+                        help="check or rotation only: skip J301 with upper power isolated")
     parser.add_argument("--wheel-signs", help="floor only: three observed local command signs, e.g. +-+")
     parser.add_argument(
         "--robot-root", type=Path, default=Path.home() / "Desktop/Differential-Swerve-Drive"
@@ -312,6 +349,10 @@ def main(argv=None):
     parser.add_argument("--api-port", type=int, default=18780)
     parser.add_argument("--seconds", type=float, default=8.0)
     args = parser.parse_args(argv)
+    if args.candidate_r8 and args.v3_20261221:
+        parser.error("--candidate-r8 and --v3-20261221 are mutually exclusive")
+    if args.no_upper and args.mode == "manual":
+        parser.error("--no-upper is unavailable for manual")
     if args.verify_turn_handoff and args.mode != "check":
         parser.error("--verify-turn-handoff requires check")
     if args.candidate_r8 and args.mode != "check":
