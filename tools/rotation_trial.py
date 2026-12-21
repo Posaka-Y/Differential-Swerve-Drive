@@ -139,7 +139,7 @@ def readings(snap):
     return data, peers
 
 
-def stop_and_verify(bridge, executor, monitor, log):
+def stop_and_verify(bridge, executor, monitor, log, *, unwinding=False):
     """Finish on a later, fresh OFF observation, including on cancellation."""
     try:
         bridge.send_mode(link.STOP)
@@ -161,10 +161,17 @@ def stop_and_verify(bridge, executor, monitor, log):
         fields = next((d["values"] for d in diag["status"] if d["name"] == "Central"), {})
         if (state.get("central_time_us", 0) > previous + 150000
                 and drive.get("central_time_us", 0) > previous
-                and state.get("op_state") == 0 and fields.get("motor_en") == "0"
+                and state.get("op_state") in (0, 5) and fields.get("motor_en") == "0"
                 and state.get("boot_id") == bridge.boot and len(snap["wheels"]) == 3
                 and all(w["unit_state"] == 36 for w in snap["wheels"])):
             print(json.dumps(dict(snap, rotation=bridge.rotation_status), allow_nan=False), file=log)
+            if state["op_state"] == 5:
+                faults = [w.get("fault_code") for w in snap["wheels"]]
+                detail = (f"中央Fault停止・動力OFF確認済み (motor_en=0, "
+                          f"op_reason={fields.get('op_reason')}, drive_faults={faults})")
+                print(detail, flush=True)
+                if not unwinding:
+                    raise RuntimeError(detail)
             return
     raise RuntimeError("試験後の中央OFF・全輪出力停止が未確認。現地で動力を遮断してください")
 
@@ -198,6 +205,7 @@ def run_trial(args, bridge, monitor, executor, log, out, pad):
     stage = 0
     stopped = None
     bridge.ob_ready = True
+    exc_active = False
     try:
         bridge.send(link.ROTATION_SETUP, request)
         while time.monotonic() - start < 76:
@@ -265,8 +273,11 @@ def run_trial(args, bridge, monitor, executor, log, out, pad):
                 bridge.send_mode(action)
         else:
             raise TimeoutError("試験時間超過")
+    except BaseException:
+        exc_active = True
+        raise
     finally:
-        stop_and_verify(bridge, executor, monitor, log)
+        stop_and_verify(bridge, executor, monitor, log, unwinding=exc_active)
     (out / "result.json").write_text(json.dumps(result, indent=2) + "\n")
     print("試験終了。中央OFF・駆動3台出力なし。", flush=True)
     return 0

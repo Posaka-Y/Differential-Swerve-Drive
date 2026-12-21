@@ -3,6 +3,7 @@
 import contextlib
 import copy
 import io
+import json
 import math
 import struct
 import subprocess
@@ -96,6 +97,39 @@ class RotationTest(unittest.TestCase):
         bridge.send_mode.assert_called_once_with(link.STOP)
         self.assertFalse(bridge.ob_ready)
 
+    def test_fault_off(self):
+        bridge = Mock(boot=15, epoch=2, ob_mode="rotation", valid=True, rotation_status=None)
+        bridge.decoder.drops = 0
+        monitor, log, output = Mock(), io.StringIO(), io.StringIO()
+
+        def snap(us, motor="0", unit=36):
+            return dict(central=dict(fresh=True, central_time_us=us, op_state=5, boot_id=15),
+                        drive=dict(fresh=True, central_time_us=us),
+                        wheels=[dict(unit_state=unit, fault_code=i) for i in (1024, 0, 1024)],
+                        diagnostics=dict(fresh=True, age_ms=2, status=[
+                            dict(name="Central", values=dict(motor_en=motor, op_reason="7"))]))
+
+        monitor.store.snapshot.side_effect = [snap(1), snap(150002)]
+        with contextlib.redirect_stdout(output), self.assertRaisesRegex(RuntimeError, "動力OFF確認済み"):
+            stop_and_verify(bridge, Mock(), monitor, log)
+        self.assertIn("op_reason=7, drive_faults=[1024, 0, 1024]", output.getvalue())
+        self.assertEqual(json.loads(log.getvalue())["central"], snap(150002)["central"])
+
+        initial = dict(central=dict(boot_id=15, control_epoch=2))
+        monitor.store.snapshot.side_effect = [initial, snap(1), snap(150002)]
+        bridge.send.side_effect = ValueError("original trial error")
+        args = SimpleNamespace(mode="turn-power", rotation_authorized=True, wheel_signs=None)
+        with patch("tools.rotation_trial.trial_baseline", return_value=(1, 2, 3, 4)), \
+                contextlib.redirect_stdout(output), self.assertRaisesRegex(ValueError, "original trial error"):
+            run_trial(args, bridge, monitor, Mock(), log, None, Mock())
+        self.assertEqual(len(log.getvalue().splitlines()), 2)
+
+        for unsafe in (snap(150002, motor="1"), snap(150002, unit=60)):
+            monitor.store.snapshot.side_effect = [snap(1), unsafe]
+            with patch("tools.rotation_trial.time.monotonic", side_effect=[0, 0, 1, 4]), \
+                    self.assertRaisesRegex(RuntimeError, "未確認"):
+                stop_and_verify(bridge, Mock(), monitor, log, unwinding=True)
+
     def armed(self, kind=link.LIFTED):
         operator = Operator(kind)
         self.assertEqual(operator.step(WAIT), ((link.CONNECTED | link.NEUTRAL, 0), None))
@@ -160,10 +194,20 @@ class RotationTest(unittest.TestCase):
             self.assertEqual(ob_demo.firmware_set("check"), ("central", ob_demo.DRIVE, "odom"))
             pair.assert_called_once_with("check", False)
         for mode in ("check", "manual", *ob_demo.PROFILES):
+            self.assertEqual(ob_demo.firmware_set(mode, v3_20261221_r3=True),
+                             (ob_demo.CENTRAL_20261221_R3, ob_demo.DRIVE_20261221_R2, ob_demo.ODOM_20261221))
             self.assertEqual(ob_demo.firmware_set(mode, v3_20261221=True),
                              (ob_demo.CENTRAL_20261221_R2, ob_demo.DRIVE_20261221, ob_demo.ODOM_20261221))
         with self.assertRaises(ValueError):
             ob_demo.firmware_set("check", candidate_r8=True, v3_20261221=True)
+
+    def test_cli_r3(self):
+        with patch.object(ob_demo, "operate", return_value=0) as operate, contextlib.redirect_stderr(io.StringIO()):
+            for flag in ("--candidate-r8", "--v3-20261221"):
+                self.assertRaises(SystemExit, ob_demo.main, ["check", flag, "--v3-20261221-r3"])
+            operate.assert_not_called()
+            self.assertEqual(ob_demo.main(["turn-power", "--rotation-authorized", "--v3-20261221-r3"]), 0)
+            self.assertTrue(operate.call_args.args[0].v3_20261221_r3)
 
     def test_cli_isolated_v3(self):
         for args in (["check"], ["turn-power", "--rotation-authorized"]):

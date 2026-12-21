@@ -65,6 +65,12 @@ class DatedChecks(unittest.TestCase):
 
     def test_frozen_wave3(self):
         for name, size, sha, normalized in (
+            (cli.DRIVE_20261221_R2, 17852,
+             "02e897e0e00cbf950dcdc9d0a09574b97d91b374780962eb61b1e76dbd942c57",
+             "f5cd64236eb4d78cdc9a4b9520964ead6c120340a0624f3d62a7bafd1cedfae4"),
+            (cli.CENTRAL_20261221_R3, 54760,
+             "da1d1cb1bb5ff2c37b2c558c549794cb83acb0d8a490f54b697337e143bc105f",
+             "9ad1b1b4c20b9b36357a12ee23afb133aecd0658b22a43b7787f6344339a2125"),
             (cli.DRIVE_20261221, 17852,
              "3a9284d375114ef2c4f2bff80673523b527e5bc7a2bd31dd63a0943d53b65fc8",
              "ec29cbb6343a9634e52cef491c48995dfa06fb5727849e90c46de77467efc27e"),
@@ -122,14 +128,43 @@ class DatedChecks(unittest.TestCase):
                 for args.action in ("install", "restore", "recover-v3", "restore-faulted-odom"):
                     self.assertRaises(ValueError, cli.select_relay, args, c)
 
+    def test_r3_transitions(self):
+        c = self.catalog
+        old, new, odom = c[cli.DRIVE_20261221], c[cli.DRIVE_20261221_R2], c[cli.ODOM_20261221]
+        for unit in range(1, 5):
+            args = Namespace(unit=unit, via_20261221_r3=True, via_r4=False, via_r8=False, action="identify")
+            for peer in (old, new, odom, c[cli.DRIVE_DEV7_A]):
+                args.expected = peer.tag
+                if peer in ((odom,) if unit == 4 else (old, new)):
+                    self.assertEqual(cli.select_relay(args, c), c[cli.CENTRAL_20261221_R3])
+                    self.assertEqual(cli.select_images(args, c), (peer, peer))
+                else:
+                    self.assertRaises(ValueError, cli.select_images, args, c)
+            for action, source, target in (
+                ("install-20261221-r2", old, new),
+                ("restore-20261221-r1", new, old),
+                ("recover-20261221-r2", None, new),
+            ):
+                args.action = action
+                args.expected = source.tag if source else None
+                args.confirm_sha256 = cli.digest(target.data)
+                if unit == 4:
+                    self.assertRaises(ValueError, cli.select_images, args, c)
+                    continue
+                self.assertEqual(cli.select_images(args, c), (source, target))
+                args.confirm_sha256 = args.confirm_sha256[:12]
+                self.assertRaises(ValueError, cli.select_images, args, c)
+                args.expected = target.tag
+                self.assertRaises(ValueError, cli.select_relay, args, c)
+
     def test_explicit_relay_required(self):
-        for action in cli.DATED_ACTIONS:
+        for action in cli.DATED_ACTIONS + cli.R3_ACTIONS:
             for flag in ("default", "via_r4", "via_r8"):
                 args = Namespace(action=action, via_r4=flag == "via_r4", via_r8=flag == "via_r8")
                 for select in (cli.select_relay, cli.select_images):
                     self.assertRaises(ValueError, select, args, self.catalog)
         with redirect_stderr(io.StringIO()), patch.object(cli, "hardware") as hw:
-            for flag in ("--via-dev9", "--via-20261221", "--via-20261221-r2"):
+            for flag in ("--via-dev9", "--via-20261221", "--via-20261221-r2", "--via-20261221-r3"):
                 self.assertRaises(SystemExit, cli.main, ["verify", flag])
                 for other in ("--via-r4", "--via-r8", "--via-dev9", "--via-20261221"):
                     if flag != other:

@@ -19,6 +19,8 @@ from .images import (
     ODOM_DEV2,
     CENTRAL_20261221,
     CENTRAL_20261221_R2,
+    CENTRAL_20261221_R3,
+    DRIVE_20261221_R2,
     DRIVE_20261221,
     ODOM_20261221,
     CENTRAL_R4,
@@ -63,6 +65,7 @@ def audit(robot):
         name: read_image(name)
         for name in (CENTRAL_DEV9, DRIVE_DEV7_A, ODOM_DEV2,
                      CENTRAL_20261221, CENTRAL_20261221_R2, DRIVE_20261221, ODOM_20261221,
+                     CENTRAL_20261221_R3, DRIVE_20261221_R2,
                      CENTRAL_R7, CENTRAL_R4, CENTRAL_R8, DRIVE, ODOM_100HZ_R4,
                      ODOM_100HZ_R3, ODOM_100HZ_R2, ODOM_100HZ_R1,
                      ODOM_50HZ, LEGACY_DRIVE, LEGACY_ODOM)
@@ -71,6 +74,7 @@ def audit(robot):
         (CENTRAL_R7, DRIVE, ODOM_100HZ_R3),
         (CENTRAL_R4, DRIVE, ODOM_100HZ_R2),
         (CENTRAL_R8, DRIVE, ODOM_100HZ_R4),
+        (CENTRAL_20261221_R3, DRIVE_20261221_R2, ODOM_20261221),
         (CENTRAL_20261221, DRIVE_20261221, ODOM_20261221),
         (CENTRAL_20261221_R2, DRIVE_20261221, ODOM_20261221),
     ):
@@ -88,6 +92,7 @@ def audit(robot):
     return catalog
 
 
+R3_ACTIONS = ("install-20261221-r2", "restore-20261221-r1", "recover-20261221-r2")
 DATED_ACTIONS = ("install-20261221", "restore-20261220", "recover-20261221")
 
 
@@ -95,22 +100,34 @@ def dated_transition(args, catalog):
     dev9 = getattr(args, "via_dev9", False)
     candidate = getattr(args, "via_20261221", False)
     r2 = getattr(args, "via_20261221_r2", False)
-    if not (dev9 or candidate or r2):
-        require(args.action not in DATED_ACTIONS, "select --via-dev9, --via-20261221 or --via-20261221-r2")
+    r3 = getattr(args, "via_20261221_r3", False)
+    if not (dev9 or candidate or r2 or r3):
+        require(args.action not in DATED_ACTIONS + R3_ACTIONS, "select a dated relay")
         return None
-    require(sum((dev9, candidate, r2)) == 1 and not args.via_r4 and not args.via_r8, "conflicting relays")
-    relay = catalog[CENTRAL_DEV9 if dev9 else CENTRAL_20261221_R2 if r2 else CENTRAL_20261221]
-    old = catalog[ODOM_DEV2 if args.unit == 4 else DRIVE_DEV7_A]
-    new = catalog[ODOM_20261221 if args.unit == 4 else DRIVE_20261221]
+    require(sum((dev9, candidate, r2, r3)) == 1 and not args.via_r4 and not args.via_r8, "conflicting relays")
+    if r3:
+        relay = catalog[CENTRAL_20261221_R3]
+        if args.unit == 4:
+            odom = catalog[ODOM_20261221]
+            require(args.action == "identify" and args.expected == odom.tag, "R3 only identifies Odom")
+            return relay, odom, odom
+        require(args.unit in (1, 2, 3), "invalid drive unit")
+        old, new = catalog[DRIVE_20261221], catalog[DRIVE_20261221_R2]
+        install, restore, recover = R3_ACTIONS
+    else:
+        relay = catalog[CENTRAL_DEV9 if dev9 else CENTRAL_20261221_R2 if r2 else CENTRAL_20261221]
+        old = catalog[ODOM_DEV2 if args.unit == 4 else DRIVE_DEV7_A]
+        new = catalog[ODOM_20261221 if args.unit == 4 else DRIVE_20261221]
+        install, restore, recover = DATED_ACTIONS
     if args.action == "identify":
-        peer = old if dev9 and args.expected == old.tag else new
+        peer = old if (dev9 or r3) and args.expected == old.tag else new
         require(args.expected == peer.tag, "unexpected peer for selected relay")
         return relay, peer, peer
-    require(args.action in DATED_ACTIONS, "unsupported action for dated relay")
+    require(args.action in (install, restore, recover), "unsupported action for dated relay")
     source, target = {
-        "install-20261221": (old, new),
-        "restore-20261220": (new, old),
-        "recover-20261221": (None, new),
+        install: (old, new),
+        restore: (new, old),
+        recover: (None, new),
     }[args.action]
     require(args.expected == (source.tag if source else None), "wrong source for dated transition")
     return relay, source, target
@@ -245,6 +262,7 @@ def main(argv=None):
         default="verify",
         choices=(
             *DATED_ACTIONS,
+            *R3_ACTIONS,
             "verify",
             "identify",
             "install",
@@ -267,6 +285,7 @@ def main(argv=None):
     relay.add_argument("--via-dev9", action="store_true")
     relay.add_argument("--via-20261221", action="store_true")
     relay.add_argument("--via-20261221-r2", action="store_true")
+    relay.add_argument("--via-20261221-r3", action="store_true")
     relay.add_argument("--via-r4", action="store_true", help="ID 4 r2 to r3 transition via the exact r4 relay")
     relay.add_argument("--via-r8", action="store_true", help="identify r8 peers or restore ID 4 r3 via r8")
     parser.add_argument(
@@ -289,7 +308,7 @@ def main(argv=None):
             parser.error("specify --expected for an application already running")
         if a.action != "identify" and not a.confirm_sha256:
             parser.error("each write needs its own --confirm-sha256")
-    elif any((a.unit, a.expected, a.confirm_sha256, a.motor_power_off, a.via_r4, a.via_r8, a.via_dev9, a.via_20261221, a.via_20261221_r2)):
+    elif any((a.unit, a.expected, a.confirm_sha256, a.motor_power_off, a.via_r4, a.via_r8, a.via_dev9, a.via_20261221, a.via_20261221_r2, a.via_20261221_r3)):
         parser.error("offline verify only accepts --robot-root")
     try:
         catalog = audit(a.robot_root)
