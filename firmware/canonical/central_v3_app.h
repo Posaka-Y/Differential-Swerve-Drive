@@ -22,6 +22,24 @@ struct StationaryBias {
     }
 };
 
+// Config 8 sends an explicit all-INT16_MIN IMU frame when it has no
+// fresh sample. Do not count a missing CAN frame as a sensor declaration.
+struct ImuLoss {
+    uint64_t invalid_at=0;
+    uint8_t previous=0;
+    bool consecutive=false;
+
+    bool observe(uint64_t now, uint64_t last, uint8_t seq, bool invalid_quality) {
+        const bool missing=last && invalid_quality && invalid_at>last &&
+                           invalid_at<=now && now-invalid_at<15000;
+        const bool trip=missing && consecutive && uint8_t(seq-previous)==1;
+        previous=seq;
+        consecutive=missing;
+        invalid_at=0;
+        return trip;
+    }
+};
+
 struct OdomDropWindow {
     uint64_t boot=0, changed=0;
     uint16_t drops=0;
@@ -87,6 +105,7 @@ private:
     bool tx_failed=false, enabling=false;
     bool send_drive(uint16_t id,const void *p,uint8_t len);
 
+    ImuLoss imu_loss;
     CentralFusion fusion;
     host::Decoder decoder;
     RtInputs in{};

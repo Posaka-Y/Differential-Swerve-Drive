@@ -235,6 +235,8 @@ void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len
         yaw_at=us;
         break;
     case CAN1_IMU_COMPACT:
+        imu_loss.invalid_at=(p.imu.ax_mm_s2==INT16_MIN && p.imu.ay_mm_s2==INT16_MIN &&
+                             p.imu.gz_001dps==INT16_MIN) ? us : 0;
         if (!bias.update(p.imu.ax_mm_s2,p.imu.ay_mm_s2,p.imu.gz_001dps,
                          yaw_at>last_wheels && us-yaw_at<15000 && (flags&CAN1_STATIONARY))) {
             imu_at=0;
@@ -274,6 +276,10 @@ void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len
             sample.fk.vy_mps+=y/3;
             sample.fk.omega_rad_per_s+=(m.x_m*y-m.y_m*x)/(3*kProjectModuleRadiusM*kProjectModuleRadiusM);
         }
+        // Two adjacent explicit stale reports with invalid wheel quality
+        // already cover two 10 ms sensor windows. Keep generic CAN debounce.
+        if (imu_loss.observe(us,last_wheels,wheel_seq,!(p.wheels.quality&CAN1_VALID)))
+            fusion.gap();
         const auto &f=fusion.step(sample);
         if (!sample.imu_valid || !sample.odom_valid || (f.degraded_flags&ESTIMATOR_FATAL)) {
             const uint8_t cause=(!sample.odom_valid ? 1:0) | (!sample.imu_valid ? 2:0) |

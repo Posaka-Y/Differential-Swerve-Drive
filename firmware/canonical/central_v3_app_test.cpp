@@ -184,6 +184,26 @@ void arm(unsigned expected)
 int main()
 {
     static_assert(sizeof(Polarity)==25 && sizeof(OdomRecovery)==12);
+    ImuLoss loss{};
+    auto group=[&](unsigned n, bool sentinel, bool bad=true) {
+        const uint64_t t=10000ULL*(n+1);
+        loss.invalid_at=sentinel ? t-1000 : 0;
+        return loss.observe(t,t-10000,uint8_t(n),bad);
+    };
+    assert(!group(0,true));      // cold start
+    assert(!group(1,true));
+    assert(!group(2,false));     // missing packet breaks the sequence
+    assert(!group(3,true));
+    assert(!group(4,true,false)); // valid quality is not a double failure
+    assert(!group(5,true));
+    assert(!group(7,true));      // skipped group
+    assert(!group(7,true));      // duplicate
+    assert(!group(8,false,false));
+    assert(!group(9,true));
+    assert(group(10,true));
+    assert(!group(254,false,false));
+    assert(!group(255,true));
+    assert(group(256,true));     // sequence wraps
     OdomDropWindow window{};
     window.observe(100,8,106);
     assert(window.healthy(100,8));
