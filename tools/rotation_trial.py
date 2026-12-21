@@ -95,9 +95,11 @@ def buttons(pad, *, inspecting=False, left_held=False):
         return tuple(1.0 - 2.0 * (value - data.min) / (data.max - data.min)
                      for value in (data.value, min(low, data.value), max(high, data.value)))
 
-    if any(abs(x) > .1 for key in (e.ABS_X, e.ABS_Y, e.ABS_RY, e.ABS_HAT0X, e.ABS_HAT0Y)
+    if any(abs(x) > .1 for key in (e.ABS_X, e.ABS_Y, e.ABS_HAT0X, e.ABS_HAT0Y)
            for x in axis(key)):
         cancel = True
+    ry_limit = .1 if inspecting else .45
+    cancel |= any(abs(y) > ry_limit for y in axis(e.ABS_RY))
     x, most_left, most_right = axis(e.ABS_RX)
     cancel |= most_right < -.1 or (left_held and most_right <= .1) or (inspecting and most_left > .1)
     return dict(options=e.BTN_START in keys, r1=e.BTN_TR in keys, left=x > .1, cancel=cancel)

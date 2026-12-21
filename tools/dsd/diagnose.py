@@ -161,6 +161,7 @@ def bag(path):
     rows = read(path)
     d = summarize(path, rows=rows, full=True)
     causes, actions = [], []
+    routine_reasons = {}
     for _, topic, row in rows:
         if topic == "/diagnostics":
             row = fields({"diagnostics": row})
@@ -171,7 +172,9 @@ def bag(path):
                     continue
                 info = decode(kind, integer(value))
                 label = (f"D{i} " if kind == "drive_fault" else "Central ")+info["name"]
-                if label not in causes:
+                if kind == "op_reason" and integer(value) in (1, 3):
+                    routine_reasons[label] = info["action"]
+                elif label not in causes:
                     causes.append(label)
                     actions.append(info["action"])
     causes.extend(d["faults"])
@@ -182,6 +185,9 @@ def bag(path):
         causes.append("J511 <21.6V")
     if any(drops.values()):
         causes.append("drop増加")
+    if d["fault_count"] or causes or d.get("bus_off") or any(d.get("bus", {}).values()):
+        causes.extend(routine_reasons)
+        actions.extend(routine_reasons.values())
     topics = d.get("topics", {})
     missing = sorted({"/central/state", "/state/drive", "/state/power"} - set(topics))
     if missing or causes or d["uncertain"]:
@@ -216,6 +222,8 @@ def diagnose_path(path):
         origin = "ARM推定" if arm is not None else "先頭"
     zero = arm if arm is not None else timestamp(rows[0])
     timeline, context, causes, actions = [], [], [], []
+    started = arm is not None
+    completed = hard_fault = False
     wake, ready, first = [None]*3, None, None
     last = {}
     traces = [[], [], []]
@@ -236,6 +244,9 @@ def diagnose_path(path):
         ms = round((timestamp(s)-zero)/1000)
         op = s["central"].get("op_state")
         phase, error = rotation(s)
+        started |= phase is not None and phase >= 2
+        completed |= phase == 7
+        hard_fault |= op == 5 or error not in (0, 1, 3)
         failed = op == 5 or phase == 8 or bool(error)
         event("Central", name("op_state", op))
         if phase:
@@ -250,6 +261,7 @@ def diagnose_path(path):
         event("motor_en", integer(fields(s).get("motor_en")))
         online = []
         for i, w in enumerate(s.get("wheels", [])):
+            hard_fault |= bool(w.get("fault_code"))
             if w.get("fresh") is False:
                 continue
             traces[i].append(drive(w))
@@ -295,9 +307,26 @@ def diagnose_path(path):
             return max((abs(w[key]) for w in trace if w[key] is not None), default=None)
         metrics.append(dict(peak_rpm=peak("rpm"), peak_a=peak("amps"),
                             span_deg=round(span[1]-span[0], 3) if span else None))
+    final = rows[-1]
+    op = final["central"].get("op_state")
+    motor = integer(fields(final).get("motor_en", final["central"].get("motor_enabled")))
     if first is not None:
-        verdict = "FAULT(要電源確認)"
-        actions.insert(0, "記録後の動力状態を現地確認")
+        wheels = final.get("wheels", [])
+        ended_off = op == 0 and motor == 0 and len(wheels) == 3 and all(
+            w.get("fresh") is not False and w.get("unit_state") == 36 and w.get("fault_code") == 0
+            for w in wheels)
+        if ended_off:
+            verdict = "FAULT(動力OFF記録あり)" if hard_fault else "WARN(中止・動力OFF記録あり)"
+        else:
+            verdict = "FAULT(要電源確認)"
+            actions.insert(0, "記録後の動力状態を現地確認")
+    elif started and not completed and not meta.get("result"):
+        if motor == 1 or op in (1, 2, 3, 4):
+            verdict = "FAULT(要電源確認)"
+            issue("完了未記録・出力状態残存", "現地で動力遮断を確認")
+        else:
+            verdict = "WARN"
+            issue("完了未記録・途中終了", "ライブ状態で現在の動力・異常を確認")
     else:
         verdict = "WARN" if causes else "OK"
     return dict(schema=SCHEMA, source="jsonl", verdict=verdict, origin=origin,

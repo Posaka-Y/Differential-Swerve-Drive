@@ -62,6 +62,20 @@ class RotationTest(unittest.TestCase):
                                          for x in values], BlockingIOError()]
                 self.assertEqual(buttons(pad, left_held=True)["cancel"], cancelled)
 
+    def test_right_stick_vertical_tolerance(self):
+        from tools.rotation_trial import buttons
+        e = SimpleNamespace(BTN_START=5, BTN_TR=6, ABS_X=7, ABS_Y=8, ABS_RX=9,
+                            ABS_RY=10, ABS_HAT0X=11, ABS_HAT0Y=12)
+        pad = Mock()
+        pad.read.side_effect = BlockingIOError
+        with patch.dict("sys.modules", evdev=SimpleNamespace(ecodes=e)):
+            for inspecting, tilt, cancel in [(False, 35, False), (False, 60, True), (True, 35, True)]:
+                pad.active_keys.return_value = [] if inspecting else [e.BTN_TR]
+                axes = {e.ABS_RX: 0 if inspecting else -80, e.ABS_RY: tilt}
+                pad.absinfo.side_effect = lambda code: SimpleNamespace(min=-100, max=100,
+                                                                      value=axes.get(code, 0))
+                self.assertEqual(buttons(pad, inspecting=inspecting, left_held=not inspecting)["cancel"], cancel)
+
     def test_retained_pad_is_never_reopened_during_handoff(self):
         keys = SimpleNamespace(EV_KEY=1, BTN_NORTH=2, ABS_X=3, ABS_Y=4,
                                ABS_RX=5, ABS_RY=6, ABS_HAT0X=7, ABS_HAT0Y=8)

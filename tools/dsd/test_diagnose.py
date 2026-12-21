@@ -108,7 +108,38 @@ class Diagnosis(unittest.TestCase):
         serial.Serial.assert_called_once()
         usb.close.assert_called_once()
         kinds = [link.decode(c.args[0]).type for c in usb.write.call_args_list]
-        self.assertEqual(kinds, [link.HELLO]+[link.TIME_SYNC]*7)
+        self.assertEqual(kinds, [link.HELLO]+[link.TIME_SYNC]*8)
+
+    def test_first_stream_window(self):
+        def frame(kind, *values):
+            return link.encode(kind, 1, link.LAYOUT[kind].pack(*values))
+
+        def ready(*args):
+            nonlocal tick
+            tick += 1
+            self.assertLess(tick, 250)
+            return ([reader], [], [])
+
+        def read(*args):
+            us = tick * 10000
+            data = frame(link.STATE_FAST, us, *([0]*11))
+            if tick == 1:
+                data = frame(link.HELLO, 1, 2, source.CONSTANTS_HASH, 4, 5) + data
+            if diagnostics and tick >= 80 and tick % 10 == 0:
+                data += frame(link.POWER_DIAG, us, 24, 23, 2, 1, *range(14))
+            if diagnostics and tick in (95, 195):
+                data += frame(link.ODOM_LINK_DIAG, us, 0, 0, 0, tick // 100, 0)
+            return data
+
+        for diagnostics in (True, False):
+            tick, reader = 0, Mock()
+            with patch("time.monotonic", side_effect=lambda: tick / 100), \
+                    patch("select.select", side_effect=ready), patch("os.read", side_effect=read):
+                s = next(source._stream(reader, reader, "serial" if diagnostics else "pipe", .2))
+            self.assertIn(tick, (210, 211) if diagnostics else (240, 241))
+            self.assertGreaterEqual(s["window_ms"], 1150)
+            self.assertEqual(s["previous"]["power"].get("battery_v"), 24 if diagnostics else None)
+            self.assertEqual(diagnose_live(s)["drops"]["odom"], 1 if diagnostics else None)
 
     def test_live(self):
         for op in (0, 2):
@@ -148,6 +179,32 @@ class Diagnosis(unittest.TestCase):
         self.assertIn("D3 TIMEOUT", r["causes"])
         self.assertIn("PREPARE", render_diagnosis(r))
 
+    def test_incomplete_turn_power(self):
+        rows = [sample(0, 2, 3)]
+        r = diagnose_path(self.log(rows))
+        self.assertEqual(r["verdict"], "FAULT(要電源確認)")
+        self.assertIn("完了未記録・出力状態残存", r["causes"])
+        self.assertIn("現地で動力遮断を確認", r["actions"])
+        r = diagnose_path(self.log(rows + [sample(50)]))
+        self.assertEqual(r["verdict"], "WARN")
+        self.assertIn("完了未記録・途中終了", r["causes"])
+        self.assertIn("ライブ状態で現在の動力・異常を確認", r["actions"])
+
+    def test_abort_final_state(self):
+        for op, error, fault in [(4, 1, 0), (4, 3, 0), (5, 1, 0), (4, 1, 10), (4, 4, 0)]:
+            aborted = sample(50, op, 8, error)
+            aborted["wheels"][0]["fault_code"] = fault
+            final = sample(100)
+            rows = [sample(0, 1, 2), aborted, final]
+            r = diagnose_path(self.log(rows))
+            hard = op == 5 or fault or error == 4
+            self.assertEqual(r["verdict"], "FAULT(動力OFF記録あり)" if hard else "WARN(中止・動力OFF記録あり)")
+            self.assertNotIn("記録後の動力状態を現地確認", r["actions"])
+            final["wheels"][0]["fresh"] = False
+            r = diagnose_path(self.log(rows))
+            self.assertEqual(r["verdict"], "FAULT(要電源確認)")
+            self.assertEqual(r["actions"][0], "記録後の動力状態を現地確認")
+
     def test_turn_lift(self):
         path = self.log([sample(0, 1, 2), sample(1800, 2, 3), sample(2200, 3, 5),
                          sample(2300, 4, 6), sample(2600, 0, 7)])
@@ -173,6 +230,19 @@ class Diagnosis(unittest.TestCase):
             r = self.run_cli("diagnose", str(path), "--json")
             self.assertEqual(r["source"], "mcap")
             self.assertGreater(r["messages"], 0)
+
+    def test_teleop_reasons(self):
+        p = self.path / "teleop.mcap"
+        p.touch()
+        rows = [(0., "/central/state", {"op_reason": 1}), (.1, "/central/state", {"op_reason": 3}),
+                (.2, "/state/drive", {"fault_code": [0]*3}), (.3, "/state/power", {"battery_v": 24})]
+        with patch("tools.bagpack.digest.read", return_value=rows):
+            r = diagnose_path(p)
+            self.assertEqual((r["verdict"], r["causes"], r["actions"]), ("OK", [], []))
+            rows.append((.4, "/state/power", {"battery_v": 20}))
+            r = diagnose_path(p)
+            for reason in (1, 3):
+                self.assertIn("Central " + name("op_reason", reason), r["causes"])
 
     def test_partial_bag(self):
         p = self.path / "partial.mcap"

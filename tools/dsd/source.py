@@ -99,9 +99,12 @@ def _stream(reader, writer, transport, interval):
             yield result
             deadline = began + interval
             continue
-        if previous is None and time.monotonic() - start >= .75 and link.STATE_FAST in samples:
+        elapsed = time.monotonic() - start
+        if (previous is None and elapsed >= .75 and link.STATE_FAST in samples
+                and (elapsed >= 1.25 or (link.POWER_DIAG in samples and link.ODOM_LINK_DIAG in samples))):
             previous = snapshot(samples, extra, sync, decoder)
             began = time.monotonic()
+            deadline = began + 1.15
         if time.monotonic() - start >= (seq-2)*.4:
             tx = time.monotonic_ns()
             writer.write(link.encode(link.TIME_SYNC, seq & 0xffff, link.SYNC_REQ.pack(tx)))
