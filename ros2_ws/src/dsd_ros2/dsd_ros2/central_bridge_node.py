@@ -370,8 +370,10 @@ class CentralBridge(Node):
             self.send_mode(link.ARM)
 
     def restore_trial_mask(self, us):
-        # One attempt per power epoch. Never queue a RUN for a late ACK.
-        if self.pending_polarity is not None or self.polarity_epoch == self.epoch:
+        # Retry in Ready if the first attempt arrived before drives reported V2_OUTPUT.
+        if self.polarity_epoch == self.epoch:
+            return
+        if self.pending_polarity is not None and us - self.pending_polarity[2] < 50_000:
             return
         if self.trial_mask is None:
             self.send_mode(link.STOP)
