@@ -1,5 +1,13 @@
 # Firmware progress
 
+## 2026-12-21　中央R12台上 `turn-lift` 一発完走・3輪始動と1 kHz全区間収録を確認
+
+`ob-turn-lift-1lc0jlxf`（中央R12 `e3bad2f9` boot 139 epoch 1、駆動R5 `c4144fb8` boot 221/125/138、測位 `e081dc9c` boot 138、`--current --no-upper --rotation-authorized`）。`turn-power` のやり直しなしで事前点検（窓 5.96 s、同期 10.0 µs、0 FAIL）から直接 `turn-lift` へ遷移し、接線整列（目標 `-90.0/-90.0/+90.0°`）→ 低速回転（目標 36.73 rpm、1.5 s）→ 減速停止 → 自動 OFF（`op_state=0`, `motor_en=0`, `unit_states=[36,36,36]`, `faults=[0,0,0]`, `rpms=[0,0,0]`）まで 1 回で完走。
+
+- **3輪の始動・追従**：ID1 は ~40 ms で 5 rpm 超（最大 44.39 rpm、後半10点平均 38.91 rpm、舵角残差最大 0.53°）、ID2 は ~100 ms で 5 rpm 超（最大 43.63 rpm、後半平均 38.60 rpm、残差 0.70°）、ID3 は ~60 ms で 5 rpm 超（最大 42.11 rpm、後半平均 35.84 rpm、残差 0.70°）。以前の ID2/ID3 始動不全は 18.36 rpm に対する 350 ms 判定が静止摩擦突破より早すぎたためで、全 3 輪とも正常に始動することを確認。
+- **1 kHz FR01 収録**：3 台とも連続収録（7,803 / 7,797 / 7,807 点、1,561 / 1,560 / 1,562 ブロック）、`gap_events=0`、`bad=0`、`not_enqueued=0`、`tick_drops=0`、`missing=0`、`errors=0`、`dropped_batches=0`、中央 FIFO ピーク 459 B、`usb_drops` 窓内増分 0（606571→606571）。補助診断欠落 0/19/2。
+- 次は現地目視の 3 輪回転方向から `--wheel-signs` を確定し、床上 `turn-ground` へ進む。
+
 ## 2026-12-21　中央R12無励磁配備・20秒無励磁点検一発合格
 
 24 V物理遮断を現地確認。中央R11 `e70bf3c6` boot 138（Off、`motor_en=0`）、駆動R5 `c4144fb8` boot 221/125/138、測位 `e081dc9c` boot 138 を直接読取りで照合。中央のみ USB 自動 DFU（`flash_central_dfu.sh`、全域退避 `.local/firmware/deployments/central-r12-20261221-2152`）で **R12 `e3bad2f9`**（58,408 B、SHA-256 `7d34baa1...`、ソース `d803969a`、配布 `9a9ad239`）を書込み、512 KiB 全域読戻し一致、`boot=139` で `/dev/ttyACM1` 再列挙を確認。駆動3台・測位は据置。

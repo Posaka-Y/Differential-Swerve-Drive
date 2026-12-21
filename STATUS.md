@@ -6,7 +6,7 @@
 
 | 分野 | 現状と次の作業 |
 |---|---|
-| V3 実機配備・台上 | 12/21 **中央R12 `e3bad2f9`（boot 139）を無励磁配備**・512 KiB読戻し一致。駆動R5 `c4144fb8`（boot 221/125/138）・測位 `e081dc9c`（boot 138）据置。`ob-check-u0kf_yxn`（`--current --no-upper` 20秒、窓18.0 s、同期10 µs、増分欠落全0、出力OFF）初回一発合格。24 V物理遮断維持。次は台上直接 `turn-lift` で3輪始動・実極性・1 kHz収録を確認。接地保留。[記録](firmware/PROGRESS.md)・[台帳](firmware/releases/CURRENT.json) |
+| V3 実機配備・台上 | 12/21 **中央R12 `e3bad2f9`（boot 139）・駆動R5 `c4144fb8`・測位 `e081dc9c` で台上 `turn-lift` 一発完走**（`ob-turn-lift-1lc0jlxf`、epoch 1）。全3輪が40〜100 msで始動し目標36.73 rpmへ追従（後半平均38.9/38.6/35.8 rpm、舵角残差≤0.70°）、1 kHz FR01連続7803/7797/7807点（欠落・エラー全0）、自動OFF（`motor_en=0`、異常0/0/0）。次は目視極性の記録と床上 `turn-ground` 確認。[記録](firmware/PROGRESS.md)・[台帳](firmware/releases/CURRENT.json) |
 | 駆動制御の再開点 | 12/20、作業版 `0f66795`。実機は駆動A `88922300` ×3、中央 `91fa9b2e`。最終記録は出力OFF、24 V物理隔離の再確認は未取得。C `bbd6fe80` は未配備、D/E/Fはホスト限定、D＋Cは未実装。[Dの反証](output/sim-review/stop-d-20261220/README.md)で新規再回転なし、再発進遅れの一貫した偏りなし。ID3は未解消。D以降のSILは打ち切り、**実機優先**。次は現行Aの[複数条件・1励磁往復](docs/testing/V3_MULTI_TRIAL.md)（R1保持なし、mini PC配備済み）。hold は3本とも未完走・出力OFF（3往復、発進前、1往復目で中止）。走行した2本の再回転12件中10件がID1の操舵側。[解析](output/sim-review/hold-trial-20261220/README.md)済み、mini PC停止。次はID1の操舵の重さ・ガタを無励磁で点検し、問題なければ停止中限定の舵角不感帯（摩擦補償・I増加も停止）を実装・隔離ビルド。その後 hold → repeat30 → speeds → 8の字。[経緯](PROGRESS.md#drive-handoff-20261220)。 |
 | V3 実機 | 12/20 [単発RPM対策A・30 rpm](docs/testing/V3_REPEAT_C.md)は2往復目の帰着でID1静止不成立、出力OFF。3往復目なし。[保持60区間を比較](output/sim-review/stop-hold-20261220/README.md)。[D・E・FのSIL](output/sim-review/stop-sil-20261220/README.md)で条件付き再現。Dの低速発進は確認済み、ID3の再回転とモデルの過大予測は残る。C未配備。 |
 | 関連資料 | [駆動圧縮比較](docs/testing/V3_DRIVE_COMPRESSION.md)・[中央圧縮比較](docs/testing/V3_LOG_COMPRESSION.md)・[無励磁点検](docs/software/DSD_READINESS.md)・[旧JSONL集計](docs/software/RUN_LOG_FORMAT.md) |
