@@ -22,7 +22,7 @@ from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
 from rclpy.time import Time
 from dsd_ros2.polarity_probe import load_cache
 from dsd_ros2.trial_runner_node import TrialRunner
-from dsd_ros2.field_map_node import rectangles
+from dsd_ros2.field_map_node import field_grid, rectangles
 from dsd_ros2.trajectory import TrenchCycle
 from dsd_ros2.trial_scenarios import Scenario
 from tools.constants.control_gains import GAINS_HASH, GAINS
@@ -93,6 +93,10 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None):
         if not field and trace is not None:
             duration = r.plan.deadline if r.multi else r.plan.duration
         if field:
+            home = r.route_plan.home
+            _, walls = rectangles()
+            previous = home
+            margin = math.inf
             r.motion_state = Mock()
         for n in range(1500 + math.ceil(duration*100)):
             flags = link.CONNECTED | link.NEUTRAL | (link.R1 if state in (2, 3) else 0)
@@ -149,9 +153,14 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None):
                 pose = PoseWithCovarianceStamped()
                 pose.header.frame_id = "map"
                 pose.header.stamp = odom.header.stamp
-                pose.pose.pose.orientation = rotation(yaw)
-                pose.pose.pose.position.x = x + 2. + (.001 if r.start else 0.)
-                pose.pose.pose.position.y = y
+                # North in map at zero odometry yaw, with a small live correction.
+                current = home + 1j*complex(x, y)
+                margin = min(margin, clearance(previous, current, walls))
+                previous = current
+                assert not r.drive_fault
+                pose.pose.pose.orientation = rotation(yaw + math.pi/2)
+                pose.pose.pose.position.x = current.real + (.001 if r.start else 0.)
+                pose.pose.pose.position.y = current.imag
                 r.localization(pose)
                 r.health(cm.encode_localization_status(cm.LocalizationStatusData(
                     ns, "map", cm.MODE_FULL, True, True, True, 0., 10, False)))
@@ -170,7 +179,9 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None):
                 r.motion_state.publish.assert_not_called()
                 r.chunks.publish.assert_not_called()
             if field and r.done:
-                assert (us-r.start)*1e-6 >= duration
+                assert (us-r.start)*1e-6 >= r.route_duration
+                print(f"North SIL margin={margin*1000:.3f} mm")
+                assert margin >= .080
                 assert not decoder.drops and state == 3 and applied
                 assert abs(complex(x, y)) < .005
                 assert [list(c.args[0].data) for c in r.mode.publish.call_args_list] == [
@@ -181,7 +192,7 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None):
                 phases.add(r.probe.phase)
             if r.start is not None and not primed:
                 if field:
-                    assert (r.origin, r.yaw) == pytest.approx((0j, 0.))
+                    assert (r.origin, r.yaw) == pytest.approx((1j*home, -math.pi/2))
                 elif r.multi or r.plan.name != "trench_cycle":
                     assert (r.origin, r.heading) == r.pose
                 else:
@@ -190,7 +201,7 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None):
                 assert load_cache(b.boot) == mask
             if r.start and (r.started if field else r.sent) and state == 3 and applied:
                 if field:
-                    assert r.origin == pytest.approx(-.001+0j)
+                    assert r.origin == pytest.approx(1j*(home+.001))
 
                 assert r.probe.reused == reuse
                 if reuse:
@@ -407,10 +418,10 @@ def test_field_map_guard(runner, event):
     def frame(ms, mode, offset=0j, yaw=0.):
         ns = (1000+ms)*1_000_000
         r.pose_ns = ns
-        p = r.route_plan.sample((ms-60)/1000).position + offset
+        p = (r.route_plan.sample((ms-60)/1000).position-r.route_plan.home if ms else 0j) + offset
         r.pose = p, yaw
         r.pair_pose(ns, "odom", r.pose)
-        r.pair_pose(ns, "map", r.pose)
+        r.pair_pose(ns, "map", (p+r.route_plan.home, yaw))
         full = mode == cm.MODE_FULL
         r.health(cm.encode_localization_status(cm.LocalizationStatusData(
             ns, "map", mode, full, full, full, 0., 10, False)))
@@ -455,3 +466,95 @@ def test_field_map_guard(runner, event):
             assert Scenario("trench_cycle").evaluate(.02, r.pose[0], yaw)["safety_fault"]
             r.report.assert_called_once_with("aborted", "tracking safety limit")
     assert r.done and list(r.mode.publish.call_args.args[0].data) == [link.STOP]
+
+
+def field_tick(r, start, heading, ms=0, stale=None):
+    """Pair a stationary odom origin with an arbitrary field pose, then follow the plan."""
+    ns = (1000+ms)*1_000_000
+    axis = complex(math.cos(heading), math.sin(heading))
+    position = r.route_plan.sample((ms-60)/1000).position if ms else start
+    r.pose_ns = ns
+    r.pose = (position-start)/axis, 0.
+    r.pair_pose(ns, "odom", r.pose)
+    r.pair_pose(ns, "map", (position, heading))
+    r.health(cm.encode_localization_status(cm.LocalizationStatusData(
+        ns, "map", cm.MODE_FULL, True, True, True, 0., 10, False)))
+    if stale:
+        setattr(r, stale, 0)
+    r.plan_state(UInt64MultiArray(data=[ns//1000, 1, 3 if ms >= 60 else 2, 0, ns, 1]))
+
+
+@pytest.mark.parametrize("runner", [
+    dict(route="trench_cycle", planner_mode="feedforward", team=team) for team in ("blue", "red")
+], indirect=True)
+@pytest.mark.parametrize("degrees", [90, -90, 180, 0])
+@pytest.mark.parametrize("off_center", [False, True])
+def test_field_map_chunks(runner, degrees, off_center):
+    r = runner
+    heading = math.radians(degrees)
+    x = 6.32 if r.team == "blue" else .68
+    home = complex(x, 3.462)
+    start = complex(6.45 if r.team == "blue" else .55, 3.60) if off_center else home
+    low, high = complex(x, 2.481), complex(x, 4.443)
+    points = [start] + ([complex(x, 3.60)] if off_center else [])
+    points += [low, 3.5+2.481j, low, high, 3.5+4.443j, high, home]
+    field_tick(r, start, heading)
+    assert r.active and not r.done
+    assert r.route_duration == r.route_plan.duration
+    assert len(r.route_plan.starts) == len(points)-1
+    _, walls = rectangles()
+    for i, (a, b) in enumerate(zip(points, points[1:])):
+        assert clearance(a, b, walls) >= .080
+        t, h = r.route_plan.starts[i], r.route_plan.travel[i]
+        for fraction in (0, .5, 1):
+            # First segment starts 40 ms after the state timestamp.
+            ms = round(1000*(t+h*fraction))+20
+            field_tick(r, start, heading, ms)
+            assert not r.done
+            packet = b"".join(r.chunks.publish.call_args.args[0].data)
+            assert link.CHUNK.unpack_from(packet)[2] == (1000+ms+40)*1000
+            offset, angle = r.map_transform
+            inverse = complex(math.cos(angle), -math.sin(angle))
+            _, px, vx, _, _, py, vy, _, _, yaw, omega, alpha = link.SEGMENT.unpack_from(
+                packet, link.CHUNK.size)
+            assert (complex(px, py)-offset)*inverse == pytest.approx(a+(b-a)*fraction, abs=.0003)
+            assert math.remainder(yaw-angle-heading, math.tau) == pytest.approx(0., abs=1e-6)
+            assert omega == alpha == 0.
+            if fraction == .5:
+                assert complex(vx, vy)*inverse == pytest.approx((b-a)*1.875/h, abs=1e-6)
+
+
+@pytest.mark.parametrize("runner", [dict(route="trench_cycle", planner_mode="feedforward")], indirect=True)
+@pytest.mark.parametrize("start, stale", [
+    (6.75+3.46j, None), (3+3.46j, None), (6.32+4.4j, None),
+    (6.32+3.462j, "health_ns"), (6.32+3.462j, "map_ns"),
+])
+def test_field_reject_start(runner, start, stale):
+    runner.report = Mock()
+    field_tick(runner, start, math.pi/2, stale=stale)
+    assert runner.done and not runner.active and runner.start_us is None
+    runner.chunks.publish.assert_not_called()
+    runner.mode.publish.assert_called_once_with(UInt8MultiArray(data=[link.STOP]))
+    reason = "fresh full localization required" if stale else "start pose outside safe home zone"
+    runner.report.assert_called_once_with("aborted", reason)
+
+
+@pytest.mark.parametrize("team", ["blue", "red"])
+def test_field_occupied_cell_clearance(team):
+    grid = field_grid()
+    step = grid.info.resolution
+    cells = []
+    for index, value in enumerate(grid.data):
+        if value == 100:
+            row, col = divmod(index, grid.info.width)
+            x = grid.info.origin.position.x + col*step
+            y = grid.info.origin.position.y + row*step
+            cells.append((x, y, x+step, y+step))
+    home = TrenchCycle(team=team).home
+    # The whole start box, including every possible lateral approach.
+    assert clearance(home-.15-.90j, home+.15+.90j, cells) >= .080
+    plan = TrenchCycle(team=team, map_start=(home, math.pi/2))
+    # 15 mm cells extend beyond the USDA timber. The upper trench's
+    # y=3.962 face occupies cells up to y=3.975, leaving 4.443-3.975-.400.
+    margin = min(clearance(a, b, cells) for a, b in zip(plan.points, plan.points[1:]))
+    assert margin == pytest.approx(.068)

@@ -139,20 +139,27 @@ class WaypointTrajectory:
 
 
 class TrenchCycle:
-    """Home-relative, fixed yaw. Align base_link +X with field +X on both sides."""
+    """Fixed heading. Home-relative for trials, absolute map coordinates with map_start."""
 
     safety_m = .060
     safety_rad = math.radians(5)
 
-    def __init__(self, speed_m_s=0.5, team="blue", dwell_s=1.0):
+    def __init__(self, speed_m_s=0.5, team="blue", dwell_s=1.0, *, map_start=None):
         if finite(speed_m_s) not in (0.5, 1.0, 1.5) or team not in ("blue", "red"):
             raise ValueError("expected 0.5/1.0/1.5 m/s and blue/red")
         if finite(dwell_s) <= 0:
             raise ValueError("expected positive dwell")
         self.home = complex(6.32 if team == "blue" else 0.68, 3.462)
-        depth = 3.5 - self.home.real
-        self.points = (0j, -0.981j, depth-0.981j, -0.981j,
-                       0.981j, depth+0.981j, 0.981j, 0j)
+        lane = self.home.real
+        lower, upper = complex(lane, 2.481), complex(lane, 4.443)
+        start, self.heading = map_start if map_start is not None else (self.home, 0.)
+        points = [start]
+        if abs(start.real-lane) > 1e-9:
+            points.append(complex(lane, start.imag))
+        first_leg = len(points)-1
+        points.extend((lower, 3.5+2.481j, lower, upper, 3.5+4.443j, upper, self.home))
+        origin = self.home if map_start is None else 0j
+        self.points = tuple(p-origin for p in points)
         self.starts, self.travel = [], []
         self.duration = 0.
         for i, (a, b) in enumerate(zip(self.points, self.points[1:])):
@@ -160,20 +167,20 @@ class TrenchCycle:
             # Quintic smoothstep peaks at 15/8. Allow steering to reorient at corners.
             h = max(1.8, 1.875 * abs(b-a) / speed_m_s)
             self.travel.append(h)
-            self.duration += h + (dwell_s if i in (1, 4, 6) else 0.4)
+            self.duration += h + (dwell_s if i-first_leg in (1, 4, 6) else 0.4)
 
     def reference(self, t):
         i = max(0, bisect.bisect_right(self.starts, t) - 1)
         dt, h = t - self.starts[i], self.travel[i]
         a, b = self.points[i:i+2]
         if dt <= 0 or dt >= h:
-            ref = Reference(a if dt <= 0 else b, 0j, 0j, 0j, 0., 0., 0.)
+            ref = Reference(a if dt <= 0 else b, 0j, 0j, 0j, self.heading, 0., 0.)
         else:
             _, s, v = ramp(dt, h)
             u, d = dt/h, b-a
             acc = 60*u*(1-u)*(1-2*u)/h**2
             jerk = 60*(1-6*u*(1-u))/h**3
-            ref = Reference(a+d*s, d*v, d*acc, d*jerk, 0., 0., 0.)
+            ref = Reference(a+d*s, d*v, d*acc, d*jerk, self.heading, 0., 0.)
         return ref, i, None, dt >= h
 
     def sample(self, t):

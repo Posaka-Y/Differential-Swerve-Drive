@@ -83,12 +83,13 @@ class Planner(SessionNode):
         self.route_plan = self.route
         self.route_duration = DURATION.get(self.route)
         if self.route == "trench_cycle":
-            self.route_plan = TrenchCycle(self.declare_parameter("trench_speed", 0.5).value,
-                                          self.declare_parameter("team", "blue").value)
+            self.trench_speed = self.declare_parameter("trench_speed", 0.5).value
+            self.team = self.declare_parameter("team", "blue").value
+            self.route_plan = TrenchCycle(self.trench_speed, self.team)
             self.route_duration = self.route_plan.duration
         self.chunks = self.create_publisher(ByteMultiArray, "/cmd/trajectory_chunk", qos.QOS_CMD_STREAM)
         self.ground = self.declare_parameter("ground_trial", False).value
-        self.route_anchor = self.bridge_since_ns = None
+        self.tracking_frame = self.bridge_since_ns = None
         timeout = finite(self.declare_parameter("loc_bridge_timeout_s", 2.0).value)
         if timeout < 0:
             raise ValueError("negative localization bridge timeout")
@@ -181,7 +182,7 @@ class Planner(SessionNode):
             self.health_ns = status.stamp_ns
             self.localized = (status.frame_id == "map" and status.mode == cm.MODE_FULL
                               and status.constrained_x and status.constrained_y and status.constrained_yaw)
-            if self.route_anchor is not None:
+            if self.tracking_frame is not None:
                 if self.bridge_since_ns is not None and status.stamp_ns-self.bridge_since_ns > self.bridge_timeout_ns:
                     return self.finish("localization bridge timeout")
                 if not self.localized:
@@ -350,7 +351,24 @@ class Planner(SessionNode):
         if self.ground:
             self.pending = self.start_us is None
         if self.pending and state == 2 and self.pose and abs(ns - self.pose_ns) <= 20000000:
-            self.origin, self.yaw = self.survey if self.ground and self.route == "trench_cycle" else self.pose
+            if self.ground and self.route == "trench_cycle":
+                if (not self.localized or self.map_transform is None
+                        or abs(ns-self.health_ns) >= TIMEOUT_NS or abs(ns-self.map_ns) >= TIMEOUT_NS):
+                    return self.finish("fresh full localization required")
+                offset, angle = self.map_transform
+                p, yaw = self.pose
+                start = (p-offset)*cmath.exp(-1j*angle)
+                delta = start-self.route_plan.home
+                # USDA perimeter inner faces x=.038/6.962, timber x=1.962..5.038.
+                # This entire approach box leaves >=492 mm to the nearest face.
+                if not (abs(delta.real) <= .15 and abs(delta.imag) <= .90):
+                    return self.finish("start pose outside safe home zone")
+                self.route_plan = TrenchCycle(self.trench_speed, self.team,
+                                              map_start=(start, angle_delta(yaw-angle)))
+                self.route_duration = self.route_plan.duration
+                self.origin, self.yaw = self.tracking_frame = self.map_transform
+            else:
+                self.origin, self.yaw = self.pose
             self.start_us, self.next_us = now + 60000, now
             self.active, self.pending, self.started = True, False, False
         if not self.active or now < self.next_us:
@@ -366,8 +384,6 @@ class Planner(SessionNode):
             self.mode.publish(UInt8MultiArray(data=[link.STOP]))
             return
         if self.ground and self.route == "trench_cycle":
-            # This is a relative route. Anchor it once in map coordinates,
-            # then apply only changes in the healthy map-to-odom estimate.
             if abs(ns-self.health_ns) >= TIMEOUT_NS:
                 return self.finish("localization stale")
             if self.bridge_since_ns is not None:
@@ -376,14 +392,9 @@ class Planner(SessionNode):
                     return self.finish("localization bridge timeout")
             elif (self.localized and self.map_transform is not None
                     and abs(ns-self.map_ns) < TIMEOUT_NS):
-                offset, angle = self.map_transform
-                if self.route_anchor is None:
-                    self.route_anchor = ((self.origin-offset)*cmath.exp(-1j*angle), self.yaw-angle)
-                p, heading = self.route_anchor
-                target = offset + p*cmath.exp(1j*angle), heading+angle
-                self.tracking_frame = target
+                self.tracking_frame = self.map_transform
                 pivot = self.route_plan.sample((now+40000-self.start_us)*1e-6).position
-                self.origin, self.yaw = corrected_transform((self.origin, self.yaw), target, pivot)
+                self.origin, self.yaw = corrected_transform((self.origin, self.yaw), self.tracking_frame, pivot)
             else:
                 return self.finish("localization lost")
             # Compare at the measurement time against the unsmoothed map target.
