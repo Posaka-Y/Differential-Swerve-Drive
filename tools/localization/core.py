@@ -275,7 +275,10 @@ class Localizer:
     CORRECTION_GAIN = .5
     PARTIAL_GAIN = .5
 
-    def __init__(self, matcher, base_T_laser):
+    def __init__(self, matcher, base_T_laser, *, self_radius_m=0.):
+        if not math.isfinite(self_radius_m) or self_radius_m < 0:
+            raise ValueError("Invalid self mask radius")
+        self.self_radius_m = self_radius_m
         if not all(map(math.isfinite, (base_T_laser.x, base_T_laser.y, base_T_laser.yaw))):
             raise ValueError("Expected a finite base_T_laser")
         self.matcher = matcher
@@ -372,6 +375,11 @@ class Localizer:
         bearings = scan.angle_min + scan.angle_increment * indices
         endpoints = values[indices, None] * np.column_stack((np.cos(bearings), np.sin(bearings)))
         base_points = rotate(endpoints, self.mount.yaw) + (self.mount.x, self.mount.y)
+        # Mask in the instantaneous base frame before deskew. Keep original beam times.
+        if self.self_radius_m:
+            keep = np.sum(base_points**2, axis=1) >= self.self_radius_m**2
+            base_points = base_points[keep]
+            x, y, yaw = x[keep], y[keep], yaw[keep]
         odom_points = rotate(base_points, yaw) + np.column_stack((x, y))
         points = rotate(odom_points - (first.x, first.y), -first.yaw)
 

@@ -129,6 +129,21 @@ class LocalizationTest(unittest.TestCase):
         self.assertEqual(loc.estimate(.10).stamp, .07)
         self.assertEqual(loc.estimate(.18, predict_to_now=True).status, "odom_unavailable")
 
+    def test_self_mask_keeps_front_return_and_beam_time_without_mutating_scan(self):
+        class Recorder:
+            def match(self, points, prediction, mount):
+                self.points = points
+                return Match("recorded")
+
+        matcher = Recorder()
+        loc = Localizer(matcher, Pose(.275, 0., 0.), self_radius_m=.35)
+        loc.initialize(Odom(0., GENERATION, Pose(0., 0., 0.)), Pose(0., 0., 0.))
+        loc.add_odom(Odom(.02, GENERATION, Pose(.02, 0., 0.)))
+        scan = Scan(0., math.pi, -math.pi / 2, .01, .05, 6., np.full(3, .18))
+        loc.match_scan(scan, .02)
+        np.testing.assert_allclose(matcher.points, [[.475, 0.]], atol=1e-10)
+        np.testing.assert_array_equal(scan.ranges, [.18] * 3)
+
     def test_deskew_equivalent_wrapped_and_continuous_headings(self):
         # Capture the actual points handed to the matcher, including a first
         # beam halfway between the two odometry timestamps crossing pi.

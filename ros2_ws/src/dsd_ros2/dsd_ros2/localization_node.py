@@ -66,7 +66,9 @@ class Localization(Node):
         self.status_pub = self.create_publisher(
             cm.localization_status_ros_type(), "/localization/status", qos.QOS_EVENT
         )
-        self.core = Localizer(None, Pose(*ODOMETRY["lidar_link"]["xyz_m"][:2], 0.0))
+        # Chassis returns extend to 0.331 m from base_link on the lower platform.
+        self.core = Localizer(None, Pose(*ODOMETRY["lidar_link"]["xyz_m"][:2], 0.0),
+                              self_radius_m=0.35)
         self.pending = None
         self.last_match_result = None
         self.create_subscription(UInt64MultiArray, "/central/state", self.central_state, qos.QOS_STATE)
