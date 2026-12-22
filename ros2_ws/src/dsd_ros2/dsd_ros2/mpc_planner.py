@@ -694,6 +694,7 @@ class MpcPlannerAdapter:
             anchor = self._anchor(t0_us, measured)
             refs = []
             axis = cmath.exp(1j * yaw)
+            prev_yaw = anchor.yaw
             for k in range(self.mpc.config.horizon + 1):
                 t = (t0_us - start_us) * 1e-6 + k * H
                 if isinstance(route, str):
@@ -705,11 +706,13 @@ class MpcPlannerAdapter:
                 else:
                     p, v, a, _, heading, w, g = route.sample(t)
                 p, v, a = origin + axis * p, axis * v, axis * a
+                ref_yaw = prev_yaw + angle_delta(yaw + heading - prev_yaw)
+                prev_yaw = ref_yaw
                 refs.append(
                     MpcState(
                         p.real,
                         p.imag,
-                        yaw + heading,
+                        ref_yaw,
                         v.real,
                         v.imag,
                         w,
