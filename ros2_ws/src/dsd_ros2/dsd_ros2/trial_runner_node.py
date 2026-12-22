@@ -45,6 +45,12 @@ class TrialRunner(Node):
                 pass
         self.peers = self.ready_at = None
         self.pad_at = 0
+        route = self.declare_parameter("route", "").value
+        if route:
+            if route != "trench_cycle" or self.multi or self.trial_config:
+                raise ValueError("expected a single trench_cycle trial")
+            self.trial_config = dict(scenario=route, team=self.declare_parameter("team", "blue").value,
+                                     speed_m_s=self.declare_parameter("trench_speed", 0.5).value)
         self.plan = MultiTrial(self.multi) if self.multi else load_scenario(self.trial_config)
         self.ground = self.declare_parameter("ground_trial", False).value
         self.probe = self.ack = self.probe_us = self.approved = None
@@ -241,9 +247,15 @@ class TrialRunner(Node):
                     return self.finish("operator timeout")
                 return
         if self.start is None:
+            # Probe return yaw tolerance can rotate the far end into a timber wall.
+            # Preserve the surveyed field axes throughout trench calibration.
+            trench = not self.multi and self.plan.name == "trench_cycle"
+            if trench and self.probe is None:
+                self.origin, self.heading = self.pose
             if self.ground and not self.calibrate(now, state):
                 return
-            self.origin, self.heading = self.pose
+            if not trench:
+                self.origin, self.heading = self.pose
             self.start, self.next = now + 60_000, now
         self.last = time.monotonic()
         if now < self.next:

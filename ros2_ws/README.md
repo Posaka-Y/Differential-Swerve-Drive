@@ -29,7 +29,7 @@ source install/setup.bash
 ros2 launch dsd_ros2 robot.launch.py sim:=true bag_profile:=off
 ```
 
-- SIL needs the host build above. Add `gamepad:=true` for DualSense. The default route is manual. Selecting `route:=straight|figure8|axis_cycle` schedules one run per newly armed epoch. Only the offline test supplies synthetic deadman samples.
+- SIL needs the host build above. Add `gamepad:=true` for DualSense. The default route is manual. Selecting `route:=straight|figure8|axis_cycle|trench_cycle` schedules one run per newly armed epoch. Only the offline test supplies synthetic deadman samples.
 - Hardware requires matching host-bin/3 firmware and a verified persistent USB path. Set `sim:=false port:=/dev/serial/by-id/…`. HELLO role 0 requests binding. Central replies with role 1, matching constants hash and nonzero boot ID, and reports each new control epoch via HELLO. Check `/diagnostics` before operation. `/central/state` carries [Central µs, epoch, state, applied chunk, ROS ns, boot ID] from the odom sample.
 - Options edge while neutral requests ARM. Hold R1 from neutral for motion. Circle stops. L1 while stationary uses left stick up/left for +Z/+R and Cross for grip toggle after homing. Release and center before driving. Disconnect stops and requires a fresh bridge and controller session. Use only one input source. The alternative stamped `base_link` twist input represents asserted R1. Raw teleop and trajectory topics carry exact payloads without the wire envelope.
 - For `use_urg:=true`, source the mini PC's `urg_node2_nl` overlay with `usb_view.launch.py`. Set its serial YAML frame to `lidar_link` and use native inverted angles on best-effort `/scan`. Verify the provisional [mount](../docs/control/ROBOT_TRANSFORMS.md) on hardware. An axis-aligned transient-local `/map` initially aligned with odom enables scan matching. Without a map, shadow pose follows odom. Only `publish_tf:=true` on localization enables matched map TF.
@@ -53,6 +53,35 @@ Default off. No ARM or gamepad input is needed. The bridge refreshes the request
 
 The default `sil_bridge_cli` uses the canonical V3 drive library for all three wheels. Each simulated drive receives 5 ms CAN segments, calls `drive_tick` at 1 kHz and returns quantized speed and signed current commands. The simplified motor load includes static friction and delay. Ground contact is a tangent projection, so successful probes do not validate real traction. The historical dev16 controller remains in `swerve_sil` for comparison. See the [offline comparison](../output/sim-review/r6-onset-20261221/README.md).
 
+## Trench cycle
+
+For a simulated trial with a local gamepad, use the following launch arguments.
+
+```sh
+ros2 launch dsd_ros2 robot.launch.py sim:=true gamepad:=true mode:=trial \
+  route:=trench_cycle team:=blue trench_speed:=0.5 use_field_map:=true
+```
+
+Align base_link +X with field +X for both teams. The initial robot centre is
+(6.320, 3.462) m for blue or (0.680, 3.462) m for red. The route is relative
+to that pose. It follows the home aisle to y=2.481, enters to x=3.500,
+retraces to the aisle, repeats at y=4.443 and returns home. Each quintic
+leg ends at rest. Holds are 0.4 s at corners and 1 s at both trench endpoints
+and home. Peak speeds 0.5 (default), 1.0 and 1.5 m/s give cycles of 61.615,
+33.108 and 24.753 s excluding calibration. Only 0.5 and 1.0 have closed-loop
+SIL coverage. The nominal 81 mm clearance assumes a 400 mm radius and
+exact placement. Check the actual footprint and starting alignment separately.
+
+Use one neutral Options press in trial mode. Hardware trials use the ground
+polarity procedure below. The trench trial retains the pre-probe pose so
+residual probe rotation cannot redefine the field axes. Standalone
+`mode:=field` uses the same path with the existing planner controls.
+Omit `multi_preset`, `trial_config` and mission mode for this route.
+
+Optional `use_field_map:=true` publishes the checkout's static USDA timber
+map on latched `/map` at 15 mm resolution. This does not set the initial
+map-to-odom transform or provide obstacle avoidance.
+
 ## Motor recording
 
 See [canonical 1 kHz recording](../docs/testing/V3_FULLRATE_CANONICAL.md) for the R10/R4 raw USB sidecar, 50 Hz diagnostics, and R11/R5 command alignment and MCAP export.
@@ -65,4 +94,4 @@ Use `mode:=probe sim:=true sim_auto_run:=true` for a pipe-only rehearsal. Real p
 
 Hardware `mode:=trial` (including `multi_preset`) selects the supervised ground profile. Approve the rotation area and the whole route before pressing Options once at neutral. This profile uses the live neutral gamepad heartbeat without a physical R1 hold. Circle, another Options press, stick movement, lost feedback or a disconnected pad end the session. Relaunch after an abort. Manual RC and lifted trials never start this sequence.
 
-With no matching verified cache, the runner requests `RUN_PROBE=6`, checks the reverse spin, returns to the initial heading and waits for standstill. This requires a Central built with the new action. R12 lacks it and cannot complete a fresh automatic probe. After verification the runner stores the mask in `~/.local/state/dsd/polarity_cache.json`. Reuse requires the same host and Central boots, generated mounting geometry, robot constants and verification provenance. Remove the cache after a physical remount that leaves the configuration unchanged. Every trial reapplies the mask and waits for the current epoch's matching ACK before taking the main trial origin and priming the trajectory. The control MCAP includes probe commands, ACKs and `/trial/status`. The existing full-rate capture spans the same power epoch.
+With no matching verified cache, the runner requests `RUN_PROBE=6`, checks the reverse spin, returns to the initial heading and waits for standstill. This requires a Central built with the new action. R12 lacks it and cannot complete a fresh automatic probe. After verification the runner stores the mask in `~/.local/state/dsd/polarity_cache.json`. Reuse requires the same host and Central boots, generated mounting geometry, robot constants and verification provenance. Remove the cache after a physical remount that leaves the configuration unchanged. Every trial reapplies the mask and waits for the current epoch's matching ACK before priming the trajectory. Other trials take their origin after the ACK. The control MCAP includes probe commands, ACKs and `/trial/status`. The existing full-rate capture spans the same power epoch.

@@ -50,13 +50,18 @@ def robot(context):
         raise ValueError("sim_auto_run requires simulated probe without gamepad")
     route = arg("route")
     use_mission = arg("use_mission") == "true"
-    if mode != "field" and (route or use_mission):
+    trench = route == "trench_cycle"
+    if trench and (multi or arg("trial_config") or use_mission):
+        raise ValueError("trench_cycle must be the sole route")
+    if mode != "field" and (use_mission or (route and not (mode == "trial" and trench))):
         raise ValueError("route/use_mission require mode:=field")
     source = ("mission" if route or use_mission else "auto_exclusive") if mode == "field" else mode
     # Launch owns the RUN issuer and transport, even with a custom profile.
     planner = {"control_source": "mission" if use_mission else "standalone"}
     if not use_mission:
         planner["route"] = ParameterValue(route, value_type=str)
+        if trench:
+            planner.update(team=arg("team"), trench_speed=float(arg("trench_speed")))
     # Upper body on its own DM-USB2FDCAN link (2026-12-19): the central no longer gets upper
     # goals, and teleop withholds R1 until the upper_dm node reports drive_ok.
     upper_dm = arg("use_upper_dm") == "true"
@@ -77,12 +82,17 @@ def robot(context):
         node("lidar_detector"),
         node("world_model"),
     ]
+    if arg("use_field_map") == "true":
+        actions.append(node("field_map"))
     if mode == "field":
         actions.append(node("planner", planner_mode=arg("planner_mode"), **planner))
     elif mode == "probe":
         actions.append(node("polarity_probe", sim_auto_run=auto, simulated=sim))
     elif multi:
         actions.append(node("trial", ground_trial=ground, multi_preset=multi, require_peers=not sim))
+    elif trench:
+        actions.append(node("trial", ground_trial=ground, route=route, team=arg("team"),
+                            trench_speed=float(arg("trench_speed"))))
     elif mode == "trial":
         config = Path(arg("trial_config") or Path(__file__).resolve().parents[1]
                       / "config/trials/hold.yaml").expanduser().resolve(strict=True)
@@ -114,7 +124,7 @@ def robot(context):
     if upper_dm:
         actions.append(node("upper_dm", sdk_path=arg("upper_sdk"), uid_dir=arg("upper_uid_dir")))
     if mode != "inspect" and (not sim or arg("gamepad") == "true"):
-        actions.append(node("teleop", multi_trial=ground or bool(multi), manual=mode not in ("trial", "probe") and not route and not use_mission, require_upper_drive_ok=upper_dm))
+        actions.append(node("teleop", multi_trial=ground or bool(multi) or (mode == "trial" and trench), manual=mode not in ("trial", "probe") and not route and not use_mission, require_upper_drive_ok=upper_dm))
     if arg("use_urg") == "true":
         usb = PathJoinSubstitution([FindPackageShare("urg_node2_nl"), "launch", "usb_view.launch.py"])
         actions.append(IncludeLaunchDescription(PythonLaunchDescriptionSource(usb)))
@@ -171,6 +181,9 @@ def generate_launch_description():
             DeclareLaunchArgument("upper_uid_dir", default_value=""),
             DeclareLaunchArgument("camera_device", default_value="/dev/video0"),
             DeclareLaunchArgument("camera_mode", default_value="track", choices=["track", "calib"]),
+            DeclareLaunchArgument("team", default_value="blue", choices=["blue", "red"]),
+            DeclareLaunchArgument("trench_speed", default_value="0.5", choices=["0.5", "1.0", "1.5"]),
+            DeclareLaunchArgument("use_field_map", default_value="false", choices=["true", "false"]),
             DeclareLaunchArgument("team_color", default_value="red", choices=["red", "blue"]),
             DeclareLaunchArgument("monitor_host", default_value="127.0.0.1"),
             DeclareLaunchArgument("monitor_port", default_value="8780"),
@@ -179,7 +192,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "route",
                 default_value="",
-                choices=["", "straight", "figure8", "axis_cycle"],
+                choices=["", "straight", "figure8", "axis_cycle", "trench_cycle"],
             ),
             OpaqueFunction(function=robot),
         ]

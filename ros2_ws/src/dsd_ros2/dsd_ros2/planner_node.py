@@ -19,6 +19,7 @@ from . import octets, qos, run
 from .mpc_planner import CircleObstacle, MpcConfig, MpcPlannerAdapter, MpcState
 from .trajectory import (
     DURATION,
+    TrenchCycle,
     TIMEOUT_NS,
     WaypointTrajectory,
     angle_delta,
@@ -113,6 +114,12 @@ class Planner(Node):
         self.route = self.declare_parameter("route", "").value
         if self.route and self.route not in DURATION:
             raise ValueError(self.route)
+        self.route_plan = self.route
+        self.route_duration = DURATION.get(self.route)
+        if self.route == "trench_cycle":
+            self.route_plan = TrenchCycle(self.declare_parameter("trench_speed", 0.5).value,
+                                          self.declare_parameter("team", "blue").value)
+            self.route_duration = self.route_plan.duration
         self.chunks = self.create_publisher(ByteMultiArray, "/cmd/trajectory_chunk", qos.QOS_CMD_STREAM)
         if self.control_source == "mission":
             self.plan = self.goal = self.map_transform = None
@@ -344,14 +351,14 @@ class Planner(Node):
         self.next_us = now + 20000
         # Never retry RUN after a rejected edge, or play a route late.
         if (state == 2 and now > self.start_us + 50000) or now >= self.start_us + (
-            DURATION[self.route] + 0.2
+            self.route_duration + 0.2
         ) * 1e6:
             self.active = False
             self.mode.publish(UInt8MultiArray(data=[link.STOP]))
             return
         self.seq += 1
         data = self.make_chunk(
-            self.route,
+            self.route_plan,
             self.seq,
             epoch,
             now + 40000,

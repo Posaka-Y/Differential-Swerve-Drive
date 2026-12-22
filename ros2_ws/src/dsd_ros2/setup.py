@@ -6,6 +6,7 @@ nodes = (
     "polarity_probe",
     "teleop",
     "planner",
+    "field_map",
     "localization",
     "perception",
     "camera",

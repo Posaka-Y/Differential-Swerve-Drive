@@ -15,6 +15,9 @@ from dsd_ros2 import octets
 from dsd_ros2.central_bridge_node import CentralBridge
 from dsd_ros2.polarity_probe import load_cache
 from dsd_ros2.trial_runner_node import TrialRunner
+from dsd_ros2.field_map_node import rectangles
+from dsd_ros2.trajectory import TrenchCycle
+from dsd_ros2.trial_scenarios import Scenario
 from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.link import dsd_link as link
 
@@ -26,11 +29,13 @@ def fresh():
 
 
 @pytest.fixture
-def runner(tmp_path, monkeypatch):
+def runner(tmp_path, monkeypatch, request):
     monkeypatch.setenv("HOME", str(tmp_path))
     rclpy.init()
+    preset = getattr(request, "param", {"multi_preset": "hold"})
     r = TrialRunner(parameter_overrides=[
-        Parameter("ground_trial", value=True), Parameter("multi_preset", value="hold"),
+        Parameter("ground_trial", value=True),
+        *(Parameter(k, value=v) for k, v in preset.items()),
         Parameter("require_peers", value=False)])
     r.drive_fault = r.central_fault = False
     r.mode = Mock()
@@ -50,7 +55,7 @@ def test_ground_handoff(runner, mask):
     assert runner.probe.verify_omega * (3 - 2*mask.bit_count()) < 0
 
 
-def run_sil(r, mask, reuse):
+def run_sil(r, mask, reuse, trace=None):
     with subprocess.Popen([EXE, "--stepped", "--reversed-mask", str(mask)],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
         b = CentralBridge.__new__(CentralBridge)
@@ -77,7 +82,7 @@ def run_sil(r, mask, reuse):
         send(link.HELLO, link.LAYOUT[link.HELLO].pack(0, 0, CONSTANTS_HASH, 0, 0))
         decoder = link.Decoder()
         state = 0
-        for n in range(1500):
+        for n in range(1500 + (math.ceil(r.plan.duration*100) if trace is not None else 0)):
             flags = link.CONNECTED | link.NEUTRAL | (link.R1 if state in (2, 3) else 0)
             pad = octets(link.LAYOUT[link.TELEOP_INPUT].pack(n+1, 0, flags, 0, 0, 0))
             b.teleop(pad, fresh())
@@ -119,11 +124,22 @@ def run_sil(r, mask, reuse):
             ns = r.pose_ns = r.diag_ns = time.time_ns()
             primed = r.start is not None
             r.update(UInt64MultiArray(data=[us, b.epoch, state, applied, ns, b.boot]))
+            if trace is not None and r.start is not None:
+                trace.append(((us-r.start)*1e-6, r.pose[0], r.twist))
+                if r.done:
+                    assert json.loads(r.status.publish.call_args.args[0].data)["phase"] == "complete"
+                    assert not decoder.drops
+                    assert state == 3 and applied and r.sent
+                    assert list(r.mode.publish.call_args.args[0].data) == [link.STOP]
+                    return
             assert not r.done, r.status.publish.call_args
             if r.probe:
                 phases.add(r.probe.phase)
             if r.start is not None and not primed:
-                assert (r.origin, r.heading) == r.pose
+                if trace is None:
+                    assert (r.origin, r.heading) == r.pose
+                else:
+                    assert (r.origin, r.heading) == (0j, 0.)
                 assert acks == sent and acks[-1][-1] == mask
                 assert load_cache(b.boot) == mask
             if r.sent and state == 3 and applied:
@@ -134,7 +150,8 @@ def run_sil(r, mask, reuse):
                     assert {"VERIFY", "RETURN", "SETTLE", "DONE"} <= phases
                     assert sent[-1][2] > sent[-2][2]
                     assert abs(math.degrees(yaw-r.probe.origin[2])) <= 3
-                return
+                if trace is None:
+                    return
         pytest.fail(str(phases))
 
 
@@ -204,3 +221,56 @@ def test_lift_transport_blocks_probe():
     b.writer = Mock()
     b.send(link.MODE_REQ, link.LAYOUT[link.MODE_REQ].pack(link.RUN_PROBE, 1))
     b.writer.write.assert_not_called()
+
+
+RADIUS = 0.400  # provisional footprint from simulation/map_route/README.md
+
+
+def clearance(a, b, walls):
+    """Exact distance for axis-aligned legs. Conservative bounding box for SIL steps."""
+    return min(math.hypot(max(x-max(a.real, b.real), min(a.real, b.real)-r, 0),
+                          max(y-max(a.imag, b.imag), min(a.imag, b.imag)-t, 0))
+               for x, y, r, t in walls) - RADIUS
+
+
+@pytest.mark.parametrize("team", ["blue", "red"])
+def test_clearance(team):
+    _, walls = rectangles()
+    for speed in (0.5, 1., 1.5):
+        plan = TrenchCycle(speed, team)
+        trial = Scenario("trench_cycle", speed_m_s=speed, team=team)
+        points = [plan.home+p for p in plan.points]
+        assert points[2] == pytest.approx(3.5+2.481j)
+        assert points[5] == pytest.approx(3.5+4.443j)
+        assert points[0] == points[-1]
+        assert min(clearance(a, b, walls) for a, b in zip(points, points[1:])) == pytest.approx(.081)
+        for i, (start, h) in enumerate(zip(plan.starts, plan.travel)):
+            mid = start + h/2
+            assert abs(plan.sample(mid).velocity) <= speed + 1e-12
+            assert trial.sample(mid) == plan.sample(mid)
+            assert trial.sample(start+h+.2).position == plan.points[i+1]
+
+
+@pytest.mark.parametrize("runner", [
+    dict(route="trench_cycle", team=team, trench_speed=speed)
+    for team in ("blue", "red") for speed in (0.5, 1.0)
+], indirect=True)
+def test_ground_trench_cycle(runner):
+    trace = []
+    run_sil(runner, 0, False, trace)
+    _, walls = rectangles()
+    plan = runner.plan
+    home = plan.cycle.home
+    arrival = plan.duration - 1.
+    worst = settled = 0.
+    margin = math.inf
+    previous = home
+    for t, pos, (vx, vy, omega) in trace:
+        margin = min(margin, clearance(previous, home+pos, walls))
+        previous = home+pos
+        worst = max(worst, abs(pos-plan.sample(t).position))
+        if t >= arrival and (abs(pos) > .005 or math.hypot(vx, vy) > .005 or abs(omega) > .02):
+            settled = t-arrival+.01
+    print(f"{runner.trial_config} peak={worst*1000:.3f} mm margin={margin*1000:.3f} mm "
+          f"return={abs(pos)*1000:.3f} mm settle={settled:.3f} s")
+    assert t >= plan.duration and margin > 0 and worst < .081 and abs(pos) < .005 and settled < .8

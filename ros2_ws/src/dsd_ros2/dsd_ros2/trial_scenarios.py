@@ -2,7 +2,7 @@
 import math
 from pathlib import Path
 
-from .trajectory import DRIVE, DURATION, Reference, WaypointTrajectory, angle_delta, finite, sample
+from .trajectory import DRIVE, DURATION, Reference, TrenchCycle, WaypointTrajectory, angle_delta, finite, sample
 
 
 def positive(value):
@@ -22,7 +22,7 @@ def load_scenario(config):
 class Scenario:
     def __init__(self, scenario, distance_m=0.3, speed_mps=None, rpm=None, repeats=1,
                  dwell_s=1., stops_m=None, angle_rad=math.pi / 2, omega_rad_s=0.4,
-                 tolerance_m=0.03, safety_m=0.35, tolerance_rad=0.08, safety_rad=0.6):
+                 tolerance_m=0.03, safety_m=0.35, tolerance_rad=0.08, safety_rad=0.6, team="blue", speed_m_s=None):
         self.name = scenario
         self.tolerance, self.limit = positive(tolerance_m), positive(safety_m)
         self.angle_tol, self.angle_limit = positive(tolerance_rad), positive(safety_rad)
@@ -33,6 +33,15 @@ class Scenario:
         dwell = positive(dwell_s)
         self.legs = []
         self.duration = 0.
+        if scenario == "trench_cycle":
+            if rpm is not None or (speed_mps is not None and speed_m_s is not None):
+                raise ValueError("specify one trench speed in m/s")
+            speed = speed_m_s if speed_m_s is not None else speed_mps
+            self.cycle = TrenchCycle(0.5 if speed is None else speed, team, dwell)
+            self.duration = self.cycle.duration
+            return
+        if speed_m_s is not None:
+            raise ValueError("speed_m_s requires trench_cycle")
         if scenario == "figure8":
             self.duration = DURATION["figure8"] + dwell
             return
@@ -70,6 +79,8 @@ class Scenario:
                     start = end
 
     def reference(self, t):
+        if self.name == "trench_cycle":
+            return self.cycle.reference(t)
         if self.name == "figure8":
             p, v = sample("figure8", t)
             return Reference(p, v, 0j, 0j, 0., 0., 0.), 0, None, t >= DURATION["figure8"]

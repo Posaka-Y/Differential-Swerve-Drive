@@ -45,6 +45,9 @@ def eight(s):
 def sample(route, t):
     """Local position and velocity in metres and m/s, fixed yaw."""
     t = max(0.0, min(t, DURATION[route]))
+    if route == "trench_cycle":
+        r = _DEFAULT_TRENCH.sample(t)
+        return r.position, r.velocity
     if route == "axis_cycle":
         # right, left, back, front with a 0.5 s hold after each leg.
         points = (0j, -1j, 0j, -0.8 + 0j, 0j)
@@ -131,3 +134,46 @@ class WaypointTrajectory:
         q, end = self.points[i + 1]
         d, turn = q - p, end - yaw
         return Reference(p + d * s, d * v, d * a, d * j, yaw + turn * s, turn * v, turn * a)
+
+
+class TrenchCycle:
+    """Home-relative, fixed yaw. Align base_link +X with field +X on both sides."""
+
+    def __init__(self, speed_m_s=0.5, team="blue", dwell_s=1.0):
+        if finite(speed_m_s) not in (0.5, 1.0, 1.5) or team not in ("blue", "red"):
+            raise ValueError("expected 0.5/1.0/1.5 m/s and blue/red")
+        if finite(dwell_s) <= 0:
+            raise ValueError("expected positive dwell")
+        self.home = complex(6.32 if team == "blue" else 0.68, 3.462)
+        depth = 3.5 - self.home.real
+        self.points = (0j, -0.981j, depth-0.981j, -0.981j,
+                       0.981j, depth+0.981j, 0.981j, 0j)
+        self.starts, self.travel = [], []
+        self.duration = 0.
+        for i, (a, b) in enumerate(zip(self.points, self.points[1:])):
+            self.starts.append(self.duration)
+            # Quintic smoothstep peaks at 15/8. Allow steering to reorient at corners.
+            h = max(1.8, 1.875 * abs(b-a) / speed_m_s)
+            self.travel.append(h)
+            self.duration += h + (dwell_s if i in (1, 4, 6) else 0.4)
+
+    def reference(self, t):
+        i = max(0, bisect.bisect_right(self.starts, t) - 1)
+        dt, h = t - self.starts[i], self.travel[i]
+        a, b = self.points[i:i+2]
+        if dt <= 0 or dt >= h:
+            ref = Reference(a if dt <= 0 else b, 0j, 0j, 0j, 0., 0., 0.)
+        else:
+            _, s, v = ramp(dt, h)
+            u, d = dt/h, b-a
+            acc = 60*u*(1-u)*(1-2*u)/h**2
+            jerk = 60*(1-6*u*(1-u))/h**3
+            ref = Reference(a+d*s, d*v, d*acc, d*jerk, 0., 0., 0.)
+        return ref, i, None, dt >= h
+
+    def sample(self, t):
+        return self.reference(t)[0]
+
+
+_DEFAULT_TRENCH = TrenchCycle()
+DURATION["trench_cycle"] = _DEFAULT_TRENCH.duration
