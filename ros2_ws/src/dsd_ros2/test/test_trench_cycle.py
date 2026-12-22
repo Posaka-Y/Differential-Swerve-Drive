@@ -268,3 +268,17 @@ def test_return_home_invalid(start):
     from dsd_ros2.trajectory import ReturnHome
     with pytest.raises(ValueError):
         ReturnHome("blue", map_start=(start, 0.))
+
+
+def test_return_home_scan_one_revolution_then_hold():
+    import math
+    from dsd_ros2.trajectory import ReturnScan
+    scan = ReturnScan(6+1j, math.pi)
+    refs = [scan.sample(t*.01) for t in range(round(scan.duration*100)+1)]
+    assert all(r.position == 6+1j and r.velocity == 0j for r in refs)
+    assert all(0 <= r.omega < .75 for r in refs)
+    assert sum(r.omega*.01 for r in refs) == pytest.approx(math.tau)
+    assert refs[0].yaw == math.pi
+    for t in (scan.turn_s, scan.duration, scan.duration+1):
+        r = scan.sample(t)
+        assert (r.yaw, r.omega, r.alpha) == (3*math.pi, 0., 0.)

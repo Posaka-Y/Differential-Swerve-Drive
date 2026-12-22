@@ -195,6 +195,35 @@ class TrenchCycle:
         return self.reference(t)[0]
 
 
+class ReturnScan:
+    """One positive revolution, then hold until the planner binds a new map fix."""
+
+    turn_s = 16.0
+    timeout_s = 3.0
+
+    def __init__(self, start, heading):
+        self.points = (start,)
+        self.heading = heading
+        self.departure = None
+        self.leg = None
+        self.duration = self.turn_s + self.timeout_s
+
+    def depart(self, t, leg):
+        self.leg = leg
+        self.departure = t
+        self.duration = t + leg.duration
+
+    def sample(self, t):
+        if self.leg is not None and t >= self.departure:
+            return self.leg.sample(t-self.departure)
+        # Do not wrap the full turn to the shortest arc.
+        u = min(1., max(0., t/self.turn_s))
+        _, s, rate = ramp(u, 1.)
+        accel = 60*u*(1-u)*(1-2*u)/self.turn_s**2
+        return Reference(self.points[0], 0j, 0j, 0j, self.heading+math.tau*s,
+                         math.tau*rate/self.turn_s, math.tau*accel)
+
+
 class ReturnHome(TrenchCycle):
     """Absolute map legs with a full stop before changing direction."""
 

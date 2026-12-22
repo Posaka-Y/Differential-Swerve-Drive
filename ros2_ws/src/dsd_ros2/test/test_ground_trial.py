@@ -96,6 +96,7 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j, 
         if field:
             if departure:
                 initial, heading = departure
+                r.get_clock = Mock()  # Scan freshness uses the stepped simulation clock.
                 home = complex(6.612 if r.team == "blue" else .388, 3.462)
                 lost_modes = set()
             else:
@@ -148,6 +149,9 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j, 
                         r.receive_ack(String(data=json.dumps(dict(zip(
                             ("boot", "epoch", "state_us", "mask"), vals)))))
             ns = time.time_ns()
+            if departure:
+                ns = 1_000_000_000 + us*1000
+                r.get_clock.return_value.now.return_value = Time(nanoseconds=ns)
             odom = Odometry()
             odom.header.frame_id = "odom"
             odom.header.stamp = Time(nanoseconds=ns).to_msg()
@@ -224,6 +228,8 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j, 
                 assert margin >= required
                 assert not decoder.drops and state == 3 and applied
                 if departure:
+                    assert r.route_plan.leg is not None
+                    assert yaw-r.probe.origin[2] == pytest.approx(math.tau, abs=math.radians(3))
                     assert lost_modes == {cm.MODE_ODOM_ONLY, cm.MODE_LOST}
                 if drift:
                     assert peak < .035
@@ -264,7 +270,10 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j, 
                 else:
                     assert {"VERIFY", "RETURN", "SETTLE", "DONE"} <= phases
                     assert sent[-1][2] > sent[-2][2]
-                    assert abs(math.degrees(yaw-r.probe.origin[2])) <= 3
+                    expected = r.probe.origin[2]
+                    if departure:
+                        expected += r.route_plan.sample((us-r.start)*1e-6).yaw-r.route_plan.heading
+                    assert abs(math.degrees(yaw-expected)) <= 3
                 if field and r.mpc:
                     assert r.mpc_stats is not None
                     if r.route not in ("trench_smooth", "trench_four_smooth"):
@@ -823,7 +832,10 @@ def test_soft_map_ignored_fix(runner, jump, turn, block):
     dict(route="return_home", team=team, planner_mode="feedforward", use_map_localization=True)
     for team in ("blue", "red")
 ], indirect=True)
-@pytest.mark.parametrize("start,degrees", [(3.83+2.47j, -179.4), (3.60+4.44j, 180), (6+4j, 90)])
+@pytest.mark.parametrize("start,degrees", [
+    (3.83+2.47j, -179.4), (3.60+4.44j, 180), (6+4j, 90),
+    (6+.831j, 179.7), (6.012+6.032j, 176.5),
+])
 def test_return_home_sil(runner, start, degrees):
     run_sil(runner, 0, False, departure=(start, math.radians(degrees)))
 
@@ -853,3 +865,55 @@ def test_return_home_no_probe_without_fix(runner):
     runner.chunks.publish.assert_not_called()
     runner.velocity.publish.assert_not_called()
     runner.mode.publish.assert_called_once_with(UInt8MultiArray(data=[link.STOP]))
+
+
+@pytest.mark.parametrize("runner", [dict(route="return_home", planner_mode="feedforward")], indirect=True)
+@pytest.mark.parametrize("fix", ["fresh", "partial", "expired", "moving"])
+def test_return_home_scan_fix(runner, fix):
+    r = runner
+    r.report = Mock()
+    start = 6+1j
+    field_tick(r, start, math.pi)
+    scan = r.route_plan
+    r.twist = (0., 0., 0.)
+    r.pose = (ODOM_START, ODOM_YAW + math.tau)
+    # Feed a corrected position with unchanged odometry after the revolution.
+    updated = start + .015j
+
+    def observe(seconds, mode=cm.MODE_FULL):
+        now = r.start_us + round((scan.turn_s+seconds)*1e6)
+        ns = now*1000
+        r.pose_ns = ns
+        if mode is not None:
+            r.pair_pose(ns, "odom", r.pose)
+            r.pair_pose(ns, "map", (updated, math.pi))
+            full = mode == cm.MODE_FULL
+            r.health(cm.encode_localization_status(cm.LocalizationStatusData(
+                ns, "map", mode, full, full, full, 0., 10, False)))
+        r.plan_state(UInt64MultiArray(data=[now, 1, 3, 0, ns, 1]))
+
+    observe(0.)
+    observe(.30)
+    assert scan.leg is None and not r.done
+    if fix == "moving":
+        r.twist = (0., 0., .1)
+    mode = {"partial": cm.MODE_PARTIAL_WALL, "expired": None}.get(fix, cm.MODE_FULL)
+    observe(.42, mode)
+    if fix == "fresh":
+        assert scan.leg.points[0] == pytest.approx(updated)
+        assert scan.leg.home == 6.612+3.462j
+        assert scan.sample(scan.duration).yaw == pytest.approx(scan.heading+math.tau)
+        assert not r.done
+    else:
+        assert scan.leg is None
+        observe(scan.timeout_s, mode)
+        assert r.done and scan.leg is None
+        r.report.assert_called_once_with("aborted", "no fresh full localization after return scan")
+
+
+@pytest.mark.parametrize("runner", [dict(route="return_home", planner_mode="feedforward")], indirect=True)
+def test_return_home_no_spin_at_perimeter(runner):
+    runner.report = Mock()
+    field_tick(runner, 6.576+3.462j, math.pi)
+    runner.report.assert_called_once_with("aborted", "insufficient clearance for return scan")
+    runner.chunks.publish.assert_not_called()

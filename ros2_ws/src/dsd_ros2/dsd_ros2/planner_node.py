@@ -20,6 +20,7 @@ from .trajectory import (
     chunk,
     DURATION,
     ReturnHome,
+    ReturnScan,
     TrenchCycle,
     TRENCH_ROUTES,
     TIMEOUT_NS,
@@ -93,7 +94,8 @@ class Planner(SessionNode):
         self.returning = self.route == "return_home"
         if self.returning:
             self.team = self.declare_parameter("team", "blue").value
-            # FULL is mandatory only at departure. Never enable hard bridging.
+            # Require FULL before turning and again after settling.
+            self.scan_still_ns = None
             self.use_map_localization = False
         if self.route in TRENCH_ROUTES:
             self.start_yaw_deg = finite(self.declare_parameter("start_yaw_deg", 0.0).value)
@@ -357,13 +359,59 @@ class Planner(SessionNode):
         p, yaw = self.pose
         return (p-offset)*cmath.exp(-1j*angle), angle_delta(yaw-angle)
 
+    def scan_start(self, ns):
+        from .field_map_node import rectangles
+
+        start, heading = self.map_start(ns)
+        ReturnHome(self.team, map_start=(start, heading))  # Existing departure checks.
+        _, walls = rectangles()
+        for left, bottom, right, top in walls:
+            distance = math.hypot(max(left-start.real, start.real-right, 0.),
+                                  max(bottom-start.imag, start.imag-top, 0.))
+            if distance < .400 + TrenchCycle.safety_m:
+                raise ValueError("insufficient clearance for return scan")
+        return start, heading
+
+    def scan_update(self, now, ns):
+        from tools.localization.core import Localizer
+
+        scan = self.route_plan
+        elapsed = (now-self.start_us)*1e-6
+        if elapsed < scan.turn_s:
+            return
+        if elapsed >= scan.turn_s + scan.timeout_s:
+            return self.finish("no fresh full localization after return scan")
+        vx, vy, omega = self.twist
+        if not (math.hypot(vx, vy) <= .02 and abs(omega) <= .05):
+            self.scan_still_ns = None
+            return
+        if self.scan_still_ns is None:
+            self.scan_still_ns = ns
+        # Status can echo a previous match until its scan-age window expires.
+        if (not self.fresh_full(ns) or
+                self.map_ns-self.scan_still_ns <= Localizer.MAX_SCAN_AGE_S*1e9):
+            return
+        try:
+            start, heading = self.map_start(ns)
+            # Preserve the continuous yaw branch through the 2*pi crossing.
+            target = scan.heading + math.tau
+            heading = target + angle_delta(heading-target)
+            leg = ReturnHome(self.team, map_start=(start, heading))
+        except ValueError as exc:
+            return self.finish(str(exc))
+        self.origin, angle = self.map_transform
+        self.yaw += angle_delta(angle-self.yaw)
+        self.tracking_frame = self.origin, self.yaw
+        scan.depart(elapsed+.04, leg)
+        self.route_duration = scan.duration
+
     def update(self, msg):
         # Refuse an invalid departure before even starting the polarity probe.
         # Rebuild from the latest pose after the probe, before issuing chunks.
         if (self.returning and not self.done and self.approved and self.probe is None
                 and msg.data[2] == 2 and self.pose is not None):
             try:
-                ReturnHome(self.team, map_start=self.map_start(msg.data[4]))
+                self.scan_start(msg.data[4])
             except ValueError as exc:
                 return self.finish(str(exc))
         if self.ground:
@@ -395,9 +443,10 @@ class Planner(SessionNode):
                 p, yaw = self.pose
                 if self.returning or self.use_map_localization:
                     try:
-                        start, heading = self.map_start(ns)
                         if self.returning:
-                            self.route_plan = ReturnHome(self.team, map_start=(start, heading))
+                            self.route_plan = ReturnScan(*self.scan_start(ns))
+                        else:
+                            start, heading = self.map_start(ns)
                     except ValueError as exc:
                         return self.finish(str(exc))
                     offset, angle = self.map_transform
@@ -447,7 +496,8 @@ class Planner(SessionNode):
                     self.origin, self.yaw = corrected_transform((self.origin, self.yaw), self.tracking_frame, pivot)
                 else:
                     return self.finish("localization lost")
-            elif self.soft_map_correction and self.fresh_full(ns):
+            elif (self.soft_map_correction and self.fresh_full(ns)
+                  and (not self.returning or self.route_plan.leg is not None)):
                 pivot = self.route_plan.sample((now+40000-self.start_us)*1e-6).position
                 # In soft mode guard tracking against the frame actually sent to Central.
                 self.origin, self.yaw = self.tracking_frame = corrected_transform(
@@ -458,6 +508,11 @@ class Planner(SessionNode):
             if (abs(position-origin-ref.position*cmath.exp(1j*heading)) > TrenchCycle.safety_m
                     or abs(angle_delta(yaw-heading-ref.yaw)) > TrenchCycle.safety_rad):
                 return self.finish("tracking safety limit")
+            # Check the turn against its fixed odom pivot before switching frames.
+            if self.returning and self.route_plan.leg is None:
+                self.scan_update(now, ns)
+                if self.done:
+                    return
         self.seq += 1
         data = self.make_chunk(
             self.route_plan,
