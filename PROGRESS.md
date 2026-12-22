@@ -746,3 +746,6 @@ C610の周期通信中にZの受信2・返信18を再確認。Zの試験版は�
 
 ### 2026-12-22 230515 起動中断
 8c55add2、青1.0 m/s、trench_four_smooth_r15_20261222_230515_1ef311。MCAPとfullrate回収。中央R15 eee8800c boot145 epoch9、Readyから約20 msでFault（reason 7）、最後の出力OFF。RUNなし、軌道と極性SETは各0件。MCAP上は中央Faultの後にSTOP、aborted ground session lost、seq=0。帰還待機の対象外。pad.logに時刻なしのrclpy例外もあり、発生順未確定。走行プロセスとLiDARは終了、再始動・故障解除なし。
+
+### 2026-12-22 231045 新ホーム初回RUN
+8c55add2・R15 eee8800c boot145 epoch10。現地隔離確認後に前回のFaultを明示解除し、再点検後に青1.0 m/s。最初のFULL推定X6.49379に対して既知出発X6.452、41.8 mm東側。MCAP順に再生し22チャンク一致、23回目の未送信判定は軌道開始0.381秒後、補正前58.69→補正後60.68 mm、方位差−0.41°。西向き計画48.52 mm、ODOM33.81 mm、X方向の補正累積45.96 mm。fault・CAN新規drop・fullrate記録破棄0。自動切替で231130帰還専用の新規Options待機を確認。実装変更なし。
