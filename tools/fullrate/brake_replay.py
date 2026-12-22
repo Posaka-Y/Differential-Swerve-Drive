@@ -12,12 +12,7 @@ from tools.fullrate.usb_mcap import indexed
 from tools.link import dsd_link as link
 
 
-def inputs(folder, window_us, end_ms=None):
-    capture = folder / "fullrate"
-    meta = json.loads((capture / "fullrate_capture.json").read_text())
-    if meta["error"] or meta["dropped_batches"] or not meta["binding"]:
-        raise ValueError("incomplete capture")
-    _, epoch = meta["binding"]
+def read_chunks(folder, epoch):
     chunks = {}
     bag, = folder.glob("*/*.mcap")
     with bag.open("rb") as source:
@@ -36,6 +31,16 @@ def inputs(folder, window_us, end_ms=None):
                     or len(d)-16 != link.CHUNK.size + count*link.SEGMENT.size):
                 raise ValueError("invalid or ambiguous trajectory packet")
             chunks[seq] = d[16:]
+    return chunks
+
+
+def inputs(folder, window_us, end_ms=None):
+    capture = folder / "fullrate"
+    meta = json.loads((capture / "fullrate_capture.json").read_text())
+    if meta["error"] or meta["dropped_batches"] or not meta["binding"]:
+        raise ValueError("incomplete capture")
+    _, epoch = meta["binding"]
+    chunks = read_chunks(folder, epoch)
     decoder = link.Decoder()
     raw, states = [], []
     for _, data in indexed(capture):

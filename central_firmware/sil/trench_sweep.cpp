@@ -2,8 +2,10 @@
 // Input is a sequence of 3-segment host packets, exactly one every 20 ms.
 #include "brake_lead.h"
 #include "drive_plant.h"
+#include "identified_response.h"
 #include "control/drive_installation.h"
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
 #include <stdexcept>
 #include <vector>
@@ -12,12 +14,14 @@ using namespace dsd::central;
 using XY = std::complex<double>;
 using Chunk = dsd::host::TrajectoryChunk;
 
-static void trial(const std::vector<Chunk> &chunks, double inertia, unsigned phase, double lead, bool adaptive=false)
+static void trial(const std::vector<Chunk> &chunks, double inertia, unsigned phase, double lead, bool adaptive, const double *model)
 {
     sil::DrivePlant plant;
     plant.pose.yaw=chunks.front().segments[0].yaw;
-    for (auto &m : plant.modules) m.inertia = inertia;
-    if (!plant.prepare(0,1)) throw std::runtime_error("prepare");
+    if (!model) for (auto &m : plant.modules) m.inertia = inertia;
+    sil::IdentifiedResponse response;
+    if (model) response.reset(plant.wheels,model);
+    else if (!plant.prepare(0,1)) throw std::runtime_error("prepare");
     const auto geometry = installed_geometry();
     TrajectoryChunkQueue queue{};
     CoordinatorState ik{};
@@ -70,7 +74,8 @@ static void trial(const std::vector<Chunk> &chunks, double inertia, unsigned pha
                 target[i]={m.steer_unwrapped_deg,m.wheel_rpm};
             }
             float steer_accel[3]{};
-            if (!plant.commit(ms,local,steer_accel)) throw std::runtime_error("commit");
+            if (model) response.command(plant.wheels,local);
+            else if (!plant.commit(ms,local,steer_accel)) throw std::runtime_error("commit");
             sil::Pose step{};
             sil::integrate(step,target,geometry);
             XY allocated(step.x/sil::dt,step.y/sil::dt);
@@ -83,7 +88,8 @@ static void trial(const std::vector<Chunk> &chunks, double inertia, unsigned pha
             if (ref.twist.vx_mps*ref.derivative.ax_mps2+ref.twist.vy_mps*ref.derivative.ay_mps2<0)
                 braking=std::max(braking,error);
         }
-        if (!plant.tick(ms)) throw std::runtime_error("drive fault");
+        if (model) response.sample(ms,plant.wheels);
+        else if (!plant.tick(ms)) throw std::runtime_error("drive fault");
         sil::Wheels wheels{};
         for (int i=0;i<3;++i)
             wheels[i]={plant.wheels[i].angle_deg+installed[i].position_deg,plant.wheels[i].rpm};
@@ -97,8 +103,16 @@ static void trial(const std::vector<Chunk> &chunks, double inertia, unsigned pha
              <<std::sqrt(tracking/samples)<<' '<<first_limit<<' '<<adaptive<<' '<<phase<<' '<<timing*1000<<' '<<projected*1000<<'\n';
 }
 
-int main()
+int main(int argc, char **argv)
 {
+    double params[24];
+    if (argc!=1 && argc!=25) return 2;
+    const bool identified=argc==25;
+    if (identified) for (int i=0;i<24;++i) {
+        char *end=nullptr;
+        params[i]=std::strtod(argv[i+1],&end);
+        if (end==argv[i+1] || *end || !std::isfinite(params[i])) return 2;
+    }
     std::vector<Chunk> chunks;
     Chunk c{};
     while (std::cin.read(reinterpret_cast<char*>(&c),sizeof c)) {
@@ -107,8 +121,10 @@ int main()
     }
     if (std::cin.gcount() || chunks.empty()) return 2;
     std::cout<<"inertia lead_ms peak_mm end_mm yaw_deg speed_error brake_error alloc_rms track_rms limit_s adaptive phase_ms held_mm projected_mm\n";
-    for (double load : {2.5,5.,8.,12.}) for (unsigned phase : {0u,1u,4u}) {
-        for (double lead : {0.,.02,.04,.06,.1}) trial(chunks,load,phase,lead);
-        trial(chunks,load,phase,.1,true);
+    const std::vector<double> loads=identified ? std::vector<double>{0} : std::vector<double>{2.5,5.,8.,12.};
+    const double *model=identified ? params : nullptr;
+    for (double load : loads) for (unsigned phase : {0u,1u,4u}) {
+        for (double lead : {0.,.02,.04,.06,.1}) trial(chunks,load,phase,lead,false,model);
+        trial(chunks,load,phase,.1,true,model);
     }
 }

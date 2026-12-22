@@ -98,3 +98,9 @@ target_include_directories(trench_sweep PRIVATE ../../firmware/canonical)
 target_link_libraries(trench_sweep PRIVATE differential_swerve_central_core canonical_drive)
 add_test(NAME trench_sweep_test COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/test_trench_sweep.py $<TARGET_FILE:trench_sweep>)
+
+add_executable(response_test response_test.cpp)
+target_compile_features(response_test PRIVATE cxx_std_17)
+target_compile_options(response_test PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
+target_link_libraries(response_test PRIVATE differential_swerve_central_core)
+add_test(NAME response_test COMMAND response_test)

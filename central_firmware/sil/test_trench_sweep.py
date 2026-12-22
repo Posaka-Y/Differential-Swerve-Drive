@@ -16,6 +16,12 @@ def main():
         values = list(map(float, line.split()))
         assert values[2:9] == [0.] * 7 and values[9] == -1
     assert subprocess.run([sys.argv[1]], input=packet[:-1]).returncode == 2
+    params = ["0.18", "0.05", "0.12", "0", "0.03", "0.02", "0.05", "0.03"]*3
+    fitted = subprocess.run([sys.argv[1], *params], input=packet, capture_output=True, check=True)
+    fitted_rows = fitted.stdout.decode().splitlines()[1:]
+    assert len(fitted_rows) == 18
+    for line in fitted_rows:
+        assert list(map(float, line.split()))[2:9] == [0.] * 7
 
 
 if __name__ == "__main__":
