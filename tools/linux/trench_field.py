@@ -148,16 +148,31 @@ def process(cmd, folder, log):
         finally:
             # Signal only our own group. No next session until the bridge and bag are closed.
             try:
-                os.killpg(child.pid, signal.SIGINT)
+                # Non-interactive ros2 launch forwards SIGINT to each node.
+                # A second SIGINT can interrupt Capture.close during shutdown.
+                if cmd[:2] == ["ros2", "launch"]:
+                    child.send_signal(signal.SIGINT)
+                else:
+                    os.killpg(child.pid, signal.SIGINT)
             except ProcessLookupError:
                 pass
-            child.wait(timeout=15)
+            try:
+                child.wait(timeout=18)
+            except subprocess.TimeoutExpired:
+                os.killpg(child.pid, signal.SIGTERM)
+                child.wait(timeout=5)
+                raise RuntimeError("session shutdown timed out")
             try:
                 os.killpg(child.pid, 0)
             except ProcessLookupError:
                 pass
             else:
+                os.killpg(child.pid, signal.SIGTERM)
                 raise RuntimeError("session processes still present")
+            if cmd[:2] == ["ros2", "launch"]:
+                capture = folder / "fullrate" / "fullrate_capture.json"
+                if not capture.exists() or not any(folder.glob("rosbag*/metadata.yaml")):
+                    raise RuntimeError(f"recording did not close in {folder}")
 
 
 def inspect(folder, profile, label):
