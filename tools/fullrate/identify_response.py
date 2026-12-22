@@ -34,7 +34,7 @@ class Run:
     epoch: int
 
 
-def load(folder):
+def load(folder, *, tail_us=0):
     meta = json.loads((folder/"fullrate_capture.json").read_text())
     if (meta["central_tag"] != "eee8800c" or meta["mode"] != "full"
             or meta["error"] or meta["dropped_batches"] or not meta["binding"]):
@@ -80,10 +80,10 @@ def load(folder):
     if not moving.size or np.any(np.diff(raw[:, 0]) <= 0):
         raise ValueError("no motion or unordered sensor data")
     s = s[np.split(moving, np.flatnonzero(np.diff(moving) != 1)+1)[-1]]
-    a = a[(a[:, 0] >= s[0, 0]) & (a[:, 0] <= s[-1, 0])]
+    a = a[(a[:, 0] >= s[0, 0]) & (a[:, 0] <= s[-1, 0]+tail_us)]
     if len(a) < 2 or len(np.unique(a[:, 2])) != 1:
         raise ValueError("polarity changed during RUN")
-    if a[0, 0] != s[0, 0] or a[-1, 0] != s[-1, 0]:
+    if a[0, 0] != s[0, 0] or s[-1, 0] not in a[:, 0]:
         raise ValueError("missing boundary ticks")
     if (not np.all(np.diff(a[:, 1]) == 1) or np.any(np.abs(np.diff(a[:, 0])-5000) > 500)
             or np.any(np.diff(s[:, 0]) > 12000) or a[-1, 1] >= 65536):
