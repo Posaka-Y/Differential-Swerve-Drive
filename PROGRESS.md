@@ -14,6 +14,13 @@
 
 ---
 
+## 2026-12-22　4トレンチ連続進入退出デモ（`trench_four_smooth`）の実装と V3 SIL 検証
+
+- 既存の `TrenchSmooth`（2トレンチ、最新 `2b563a74` の減速・横加速度緩和版）を汎用化し、第3 (`y=2.481`) → 第4 (`y=0.519`) → 第2 (`y=4.443`) → 第1 (`y=6.405`) → ホームを C² 連続で進入退出する `TrenchFourSmooth`（`route:=trench_four_smooth`）を `ros2_ws/src/dsd_ros2/dsd_ros2/trajectory.py` と `launch/robot.launch.py` に追加した。`ReturnHome` も第1・第4トレンチ内からの安全な帰還に対応させた。
+- 所要時間は `0.5 m/s` 75.24 s、`1.0 m/s` 54.44 s、`1.5 m/s` 53.08 s（各トレンチ中央 `x=3.500 m` とホームで 1.0 s 停止）。
+- テスト：`test_trench_cycle.py` 42/42 PASS（全14木枠との 480 mm クリアランス・トレンチ内 0.80 m/s 制限・ホーム終端 0.20 m/s・C²連続性・Launch 配線・ReturnHome）、`test_ground_trial.py` の `test_ground_trench_four_smooth` 6/6 PASS（青/赤 × 0.5/1.0/1.5 m/s で V3 SIL 閉ループ完走、ピーク追従誤差 5.06〜5.51 mm、木枠余裕 80.23〜80.58 mm）。[経路・速度プロファイル図](output/sim-review/trench-four-smooth-20261222.png)。
+- 状態：実装済み・V3 SIL 検証済み（実機走行は未実施）。次は mini PC 側へ反映し、`trench_speed:=0.5` → `1.0` → `1.5` の順で実機確認する。
+
 ## 2026-12-21　turn-power の起動待ちと停止診断
 
 [起動待ち修正版](firmware/PROGRESS.md)を `--v3-20261221-r3`、更新経路を `--via-20261221-r3` で明示選択。中央Faultでも新鮮な同一bootの motor_en=0 と全輪36を確認した場合は停止記録・理由・各輪faultを残し、試験中の例外を維持する。通常終了時のFaultは異常として報告する。Python 54件（ROS 2 Jazzyのpipeと操作入力往復を含む）、20画像照合に合格。実機での再評価は未実施。

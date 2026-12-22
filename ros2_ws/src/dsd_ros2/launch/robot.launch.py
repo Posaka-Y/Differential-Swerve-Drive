@@ -51,7 +51,7 @@ def robot(context):
     auto = arg("sim_auto_run") == "true"
     if auto and (not sim or mode != "probe" or arg("gamepad") == "true"):
         raise ValueError("sim_auto_run requires simulated probe without gamepad")
-    trench = route in ("trench_cycle", "trench_smooth")
+    trench = route in ("trench_cycle", "trench_smooth", "trench_four_smooth")
     if (trench or route == "return_home") and (multi or arg("trial_config") or use_mission):
         raise ValueError("trench route must be the sole route")
     if mode != "field" and (use_mission or (route and not (mode == "trial" and trench))):
@@ -208,7 +208,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "route",
                 default_value="",
-                choices=["", "straight", "figure8", "axis_cycle", "trench_cycle", "trench_smooth", "return_home"],
+                choices=["", "straight", "figure8", "axis_cycle", "trench_cycle", "trench_smooth", "trench_four_smooth", "return_home"],
             ),
             OpaqueFunction(function=robot),
         ]

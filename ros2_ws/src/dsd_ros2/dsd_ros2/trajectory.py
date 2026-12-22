@@ -146,6 +146,7 @@ class TrenchCycle:
 
     safety_m = .060
     safety_rad = math.radians(5)
+    trench_ys = (2.481, 4.443)
 
     def __init__(self, speed_m_s=0.5, team="blue", dwell_s=1.0, *, map_start=None):
         if finite(speed_m_s) not in (0.5, 1.0, 1.5) or team not in ("blue", "red"):
@@ -155,16 +156,18 @@ class TrenchCycle:
         self.home = complex(6.612 if team == "blue" else 0.388, 3.462)
         self.lane = 6.00 if team == "blue" else 1.00
         lane = self.lane
-        lower, upper = complex(lane, 2.481), complex(lane, 4.443)
         start, self.heading = map_start if map_start is not None else (self.home, 0.)
         points = [start]
         if abs(start.real-lane) > 1e-9:
             points.append(complex(lane, start.imag))
-        first_leg = len(points)-1
-        points.extend((lower, 3.5+2.481j, lower, upper, 3.5+4.443j, upper,
-                       complex(lane, self.home.imag), self.home))
+        self._first_leg = first_leg = len(points)-1
+        for y in self.trench_ys:
+            mouth = complex(lane, y)
+            points.extend((mouth, complex(3.5, y), mouth))
+        points.extend((complex(lane, self.home.imag), self.home))
         origin = self.home if map_start is None else 0j
         self.points = tuple(p-origin for p in points)
+        stop_legs = {1 + 3 * k for k in range(len(self.trench_ys))} | {3 * len(self.trench_ys) + 1}
         self.starts, self.travel = [], []
         self.duration = 0.
         for i, (a, b) in enumerate(zip(self.points, self.points[1:])):
@@ -172,7 +175,7 @@ class TrenchCycle:
             # Quintic smoothstep peaks at 15/8. Allow steering to reorient at corners.
             h = max(1.8, 1.875 * abs(b-a) / speed_m_s)
             self.travel.append(h)
-            self.duration += h + (dwell_s if i-first_leg in (1, 4, 7) else 0.4)
+            self.duration += h + (dwell_s if i-first_leg in stop_legs else 0.4)
 
     def reference(self, t):
         i = max(0, bisect.bisect_right(self.starts, t) - 1)
@@ -208,7 +211,8 @@ class ReturnHome(TrenchCycle):
         across = start.real < 5.50 if team == "blue" else start.real > 1.50
         # Half a trench minus the provisional radius and tracking allowance.
         lateral = .481 - .400 - self.safety_m
-        if across and min(abs(y-c) for c in (2.481, 4.443)) > lateral:
+        trench_centers = (0.519, 2.481, 4.443, 6.405)
+        if across and min(abs(y-c) for c in trench_centers) > lateral:
             # From the opposite corridor a direct crossing can cut through
             # timber. Align there first. Never change Y inside a trench.
             opposite = 7.-lane
@@ -216,7 +220,7 @@ class ReturnHome(TrenchCycle):
                 raise ValueError("no clear trench exit")
             if start.real != opposite:
                 points.append(complex(opposite, y))
-            y = min((2.481, 4.443), key=lambda c: abs(y-c))
+            y = min(trench_centers, key=lambda c: abs(y-c))
             points.append(complex(opposite, y))
         if across or (abs(start.real-lane) > .02 and abs(y-self.home.imag) > .05):
             points.append(complex(lane, y))
@@ -331,19 +335,25 @@ class _SmoothLeg:
 
 
 class TrenchSmooth(TrenchCycle):
-    """Three continuous traversals with holds only at the trenches and home."""
+    """Continuous traversals with holds only at the trenches and home."""
 
     def __init__(self, speed_m_s=.5, team="blue", dwell_s=1., *, map_start=None):
         super().__init__(speed_m_s, team, dwell_s, map_start=map_start)
         self.legs = []
         self.starts, self.travel = [], []
         self.duration = 0.
-        outbound = self.points[:-6]
+        n = len(self.trench_ys)
+        first = self._first_leg
+        outbound = self.points[:first+3]
         # A very short lateral pullout would demand an arbitrarily tight turn.
         if len(outbound) == 4 and abs(outbound[1]-outbound[0]) < .15:
             outbound = (outbound[0], *outbound[2:])
-        for i, points in enumerate((outbound, self.points[-7:-3], self.points[-4:])):
-            leg = _SmoothLeg(points, speed_m_s, entering=i < 2, exiting=i > 0)
+        sequences = [outbound]
+        for k in range(n-1):
+            sequences.append(self.points[first+2+3*k:first+6+3*k])
+        sequences.append(self.points[-4:])
+        for i, points in enumerate(sequences):
+            leg = _SmoothLeg(points, speed_m_s, entering=i < n, exiting=i > 0)
             self.legs.append(leg)
             self.starts.append(self.duration)
             self.travel.append(leg.duration)
@@ -361,7 +371,17 @@ class TrenchSmooth(TrenchCycle):
         return ref, i, None, dt >= leg.duration
 
 
-TRENCH_ROUTES = {"trench_cycle": TrenchCycle, "trench_smooth": TrenchSmooth}
+class TrenchFourSmooth(TrenchSmooth):
+    """Continuous smooth entry/exit across all four trenches (3 -> 4 -> 2 -> 1 -> home)."""
+
+    trench_ys = (2.481, 0.519, 4.443, 6.405)
+
+
+TRENCH_ROUTES = {
+    "trench_cycle": TrenchCycle,
+    "trench_smooth": TrenchSmooth,
+    "trench_four_smooth": TrenchFourSmooth,
+}
 _DEFAULT_TRENCH = {name: cls() for name, cls in TRENCH_ROUTES.items()}
 DURATION.update({name: plan.duration for name, plan in _DEFAULT_TRENCH.items()})
 

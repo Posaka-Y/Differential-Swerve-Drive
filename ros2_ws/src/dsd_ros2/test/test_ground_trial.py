@@ -267,7 +267,7 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j, 
                     assert abs(math.degrees(yaw-r.probe.origin[2])) <= 3
                 if field and r.mpc:
                     assert r.mpc_stats is not None
-                    if r.route != "trench_smooth":
+                    if r.route not in ("trench_smooth", "trench_four_smooth"):
                         return
                 if not field and trace is None:
                     return
@@ -706,6 +706,15 @@ def test_field_occupied_cell_clearance(team):
     for mode in ("feedforward", "mpc") if speed < 1.5 or mode == "feedforward"
 ], indirect=True)
 def test_ground_trench_smooth(runner):
+    run_sil(runner, 0, False)
+
+
+@pytest.mark.parametrize("runner", [
+    dict(route="trench_four_smooth", team=team, trench_speed=speed, planner_mode="feedforward",
+         start_yaw_deg=180., use_map_localization=False)
+    for speed in (.5, 1., 1.5) for team in ("blue", "red")
+], indirect=True)
+def test_ground_trench_four_smooth(runner):
     run_sil(runner, 0, False)
 
 

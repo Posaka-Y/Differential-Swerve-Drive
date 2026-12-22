@@ -33,7 +33,7 @@ def test_map():
 
 
 @pytest.mark.parametrize("mode,issuer", [("field", "dsd_planner"), ("trial", "dsd_trial")])
-@pytest.mark.parametrize("route", ["trench_cycle", "trench_smooth", "return_home"])
+@pytest.mark.parametrize("route", ["trench_cycle", "trench_smooth", "trench_four_smooth", "return_home"])
 def test_launch(mode, issuer, route):
     launch = runpy.run_path(str(Path(__file__).resolve().parents[1] / "launch/robot.launch.py"))
     ctx = LaunchContext()
@@ -148,8 +148,60 @@ def test_smooth_profile(team, speed):
             assert abs(before.acceleration-after.acceleration) < 1e-6
 
 
+@pytest.mark.parametrize("team", ["blue", "red"])
+@pytest.mark.parametrize("speed", [.5, 1., 1.5])
+def test_four_smooth_profile(team, speed):
+    import math
+    from dsd_ros2.field_map_node import rectangles
+    from dsd_ros2.trajectory import TrenchFourSmooth
+    from dsd_ros2.trial_scenarios import Scenario
+
+    plan = TrenchFourSmooth(speed, team)
+    trial = Scenario("trench_four_smooth", speed_m_s=speed, team=team)
+    assert (trial.limit, trial.angle_limit) == (.060, math.radians(5))
+    assert len(plan.legs) == 5
+    _, walls = rectangles()
+    assert len(walls) == 16
+    timber = [w for w in walls if w[0] != 6.962 and w[2] != .038]
+    assert len(timber) == 14
+    stops = [3.5+2.481j, 3.5+0.519j, 3.5+4.443j, 3.5+6.405j, plan.home]
+    previous = plan.home
+    for t, h, stop in zip(plan.starts, plan.travel, stops, strict=True):
+        assert plan.sample(t+h+.5).position+plan.home == pytest.approx(stop)
+        assert plan.sample(t+h+.5) == trial.sample(t+h+.5)
+        for k in range(round(h/.002)+1):
+            ref = plan.sample(t+k*.002)
+            p = plan.home+ref.position
+            assert abs(p.real-3.5) <= 3.112+1e-12
+            left, right = sorted((previous.real, p.real))
+            bottom, top = sorted((previous.imag, p.imag))
+            for x, y, r, b in timber:
+                assert math.hypot(max(x-right, left-r, 0), max(y-top, bottom-b, 0)) >= .480
+            previous = p
+            v, a = ref.velocity, ref.acceleration
+            if 2.0 <= p.real <= 5.0:
+                assert abs(v) <= .80 + 1e-9
+            if stop == plan.home and abs(p-plan.home) <= .45:
+                assert abs(v) <= .21
+                assert abs(a) <= .5 + 1e-9
+            assert abs(v) <= speed and abs(a) <= 1.5
+            if 0 < k < round(h/.002):
+                assert abs(v) > 0
+                assert abs((a/v).imag) < math.radians(240)
+                assert abs((a/v).imag)*abs(v) <= 1.2
+                assert abs((a/v).real)*abs(v) <= 1.2
+        for k in range(round(h/.08)+1):
+            at = t+k*.08
+            before, after = plan.sample(at-1e-8), plan.sample(at+1e-8)
+            assert abs(before.position-after.position) < 4e-8
+            assert abs(before.velocity-after.velocity) < 4e-8
+            assert abs(before.acceleration-after.acceleration) < 1e-6
+
+
 @pytest.mark.parametrize("team,lane,x", [("blue", 6., 6.612), ("red", 1., .388)])
-@pytest.mark.parametrize("start,degrees", [(3.83+2.47j, -179.4), (3.60+4.44j, 180), (6+4j, 90)])
+@pytest.mark.parametrize("start,degrees", [
+    (3.83+2.47j, -179.4), (3.60+4.44j, 180), (3.60+0.52j, 180), (3.60+6.403j, 180), (6+4j, 90),
+])
 def test_return_home_profile(team, lane, x, start, degrees):
     import math
     from dsd_ros2.trajectory import ReturnHome
