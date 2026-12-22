@@ -242,6 +242,7 @@ def session(args, route, seed, prior=None):
         stack.callback(node.destroy_node)
         watch = Watch(node, route)
         launch = stack.enter_context(process(cmd, folder, "launch.log"))
+        monitor_start = time.monotonic()
 
         def wait(check, timeout):
             limit = time.monotonic() + timeout
@@ -252,7 +253,8 @@ def session(args, route, seed, prior=None):
 
         wait(
             lambda: (
-                watch.ready()
+                time.monotonic() - monitor_start >= 9.0
+                and watch.ready()
                 and (folder / "fullrate/fullrate.usb").exists()
                 and any(folder.glob("rosbag*/*.mcap"))
             ),
