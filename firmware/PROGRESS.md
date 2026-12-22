@@ -737,3 +737,6 @@ QF1611の40 kHz制動専用版に7,500 rpm設定を追加。2,000 rpm超は25 µ
 
 ### 2026-12-22 230515 中央R15の送信異常
 初回FaultのSTATE_FASTは中央10556770864 µs、state=5 reason=7 motor_en=0。直前20.03 msでReady、期間内tx_losses 8→11、late_ticks 0。CAN1/3受信消失とodom TX破棄は増分0、bus_off観測0。指令1〜4のstaged=7、committed=1（送信完了の保証なし）、4ではpermitted=0。tx_bad>=3による出力遮断と整合。送信完了待ち、個別送信失敗等の内訳は未確定。閾値・FW変更なし。
+
+### 2026-12-22 233056 駆動3番バス異常
+中央12140242390 µsでDriveLost、駆動3番DRIVE_ERR_BUS。直前の駆動3番診断−37.03 msで両系TEC/REC 0、−17.07 msでFDCAN1 TEC44 REC115、FDCAN2 TEC149 REC0・passive。1・2番の最後の診断は各0。全局FR01連続、記録内の未投入0、中央CAN1/3 RX loss増分0。駆動側判定はTEC96以上またはpassive 20 ms、bus-offや電流送信失敗も同じビットに集約。最終トリガーと物理原因は未確定。静止・動力隔離を現地確認後、3番の両CANと給電を点検するまで再始動しない。
