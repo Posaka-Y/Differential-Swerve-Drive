@@ -44,10 +44,26 @@ class Canonical(unittest.TestCase):
         with patch.object(images, "candidate_central", return_value=SimpleNamespace(tag=0xabcdef12)), \
                 patch.object(images, "read_current_release_ids") as current:
             current.return_value = (images.CENTRAL_20261221_R9, "", "")
-            self.assertEqual(images.fullrate_tags(), {images.R10_TAG, images.R11_TAG, 0xabcdef12})
+            self.assertEqual(images.fullrate_tags(), {images.R10_TAG, images.R11_TAG, 0xa51f4fca, 0xabcdef12})
             current.return_value = ("new-central", "", "")
             with patch.object(images, "read_image", return_value=SimpleNamespace(role="central", tag=42)):
                 self.assertIn(42, images.fullrate_tags())
+
+    def test_registered_central_without_bins(self):
+        names = ("central-v3-can-relay-20261222-r14", "drive-test", "odom-test")
+        with tempfile.TemporaryDirectory() as tmp, patch.object(images, "RELEASES", Path(tmp)), \
+                patch.object(images, "candidate_central", side_effect=FileNotFoundError):
+            roles = {}
+            for role, name, tag in zip(("central", "drive", "odometry"), names,
+                                       ("1234abcd", "c4144fb8", "e081dc9c")):
+                roles[role] = dict(release_id=name)
+                folder = Path(tmp) / name
+                folder.mkdir()
+                (folder / "manifest.json").write_text(json.dumps(dict(
+                    release_id=name, role=role, embedded_build_tag=tag)))
+            (Path(tmp) / "CURRENT.json").write_text(json.dumps(dict(roles=roles)))
+            self.assertIn(0x1234abcd, images.fullrate_tags())
+            self.assertEqual(images.expected_tags()[0x1234abcd], ("c4144fb8", "e081dc9c"))
 
     def test_capture_defaults(self):
         with patch.object(ob_demo, "operate", return_value=0) as run:

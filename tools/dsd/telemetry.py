@@ -3,6 +3,7 @@ import math
 import time
 from collections import deque
 
+from tools.constants.control_gains import GAINS, GAINS_HASH
 from tools.link import dsd_link as link
 
 
@@ -13,6 +14,7 @@ class Telemetry:
         self.bus_off = self.reasons = None
         self.upper = None
         self.led = None
+        self.control = None
         self.peers = None
         self.first_odom_fault = None
         self.first_tx_fault = None
@@ -33,6 +35,8 @@ class Telemetry:
         elif kind == link.DRIVE_STATE:
             self.bus_off = v[-1]
             self.reasons = v[15:18]
+        elif kind == link.CONTROL_DIAG:
+            self.control = us, *v
         elif kind == link.LED_DIAG:
             self.led = us, *v
         elif kind == link.PEER_DIAG:
@@ -56,7 +60,14 @@ class Telemetry:
             self.drive_link = (us, *v)
 
     def fields(self, us, sync):
-        fields = dict(transport=self.transport)
+        fields = dict(transport=self.transport, gains_status="unreported")
+        if self.control and 0 <= us-self.control[0] < 1_500_000:
+            _, tag, *values = self.control
+            layout = link.LAYOUT[link.CONTROL_DIAG]
+            expected = layout.unpack(layout.pack(0, GAINS_HASH, *GAINS.values()))
+            match = (tag, *values) == expected[1:]
+            fields.update(gains_status="match" if match else "mismatch", gains_hash=f"{tag:08x}")
+            fields.update(zip(GAINS, values))
         if self.trace_status and 0 <= us-self.trace_status[0] < 250_000:
             fields.update(zip(("trace_queue_bytes", "trace_peak_bytes", "trace_drops",
                                "trace_retries", "trace_usb_failures"), self.trace_status[1:6]))

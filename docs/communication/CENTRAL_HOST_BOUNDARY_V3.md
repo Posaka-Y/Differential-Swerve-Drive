@@ -131,6 +131,7 @@ typedef struct __attribute__((packed)) {
 | `0x94 TRACE_GROUP` | Central → Host | 可変 | R11。最大240 B、種別・長さ・データの繰り返し。 |
 | `0x92 TRACE_CAN` | Central → Host | 可変 | R10。中央受信µs u64、標準CAN ID u16、長さu8、FR01データ。詳細は[正本収録](../testing/V3_FULLRATE_CANONICAL.md)。 |
 | `0x8E MOTOR_FEEDBACK` | Central → Host | 最大50 Hz | R9で追加。新規CAN標本のある周期のみ。対応する0x81と中央時刻が同一。 |
+| `0x8F CONTROL_DIAG` | Central → Host | 2 Hz | R14から。LE 40 B（`<QI7f`）。time_us、gains_hash、kp_xy、kp_yaw、kd_xy、kd_yaw、max_corr_v_mps、max_corr_omega_rad_s、feedback_taper_mps の順。HELLOと既存フレームは変更なし。正本のハッシュと7値を照合し、1.5秒以上未受信または旧版は未報告。不一致・未報告は表示のみで始動判定には使わない。 |
 | `0x82 IMU_ODOM_RAW` | Central → Host | 50〜100 Hz | ODOM 3輪速度・IMU生加速度/角速度・品質フラグ・3者整合残差（影モード検証＆rosbag解析用） |
 | `0x83 UPPER_STATE` | Central → Host | 50 Hz | Z/R/θ実測・リミット・グリッパー・干渉ガード状態 |
 | `0x84 POWER_DIAG` | Central → Host | 10 Hz | INA228 2系統V/I、USB/CANドロップ数、各ノードFW版・稼働率 |

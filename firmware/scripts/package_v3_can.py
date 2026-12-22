@@ -11,7 +11,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.firmware_v3.images import (
-    CENTRAL_20261221_R12,
     DRIVE_20261221_R5,
     LOADERS,
     ODOM_20261221,
@@ -31,7 +30,7 @@ def main():
     for name, role, stem, version in (
         (DRIVE_20261221_R5, "drive", "drive_v3_can_g474", "20261221-r5"),
         (ODOM_20261221, "odometry", "odom_v3_can_f405", "20261221"),
-        (CENTRAL_20261221_R12, "central", "central_v3_g474", "20261221-r12"),
+        ("central-v3-can-relay-20261222-r14", "central", "central_v3_g474", "20261222-r14"),
     ):
         central = role == "central"
         build = args.central_build if central else ROOT / "firmware/build/canonical-can"

@@ -205,7 +205,7 @@ class Link {
 public:
     Link(Controller controller, bool pd)
         : core(1,controller != Feedback ? CentralFbConfig{} :
-                 pd ? CentralFbConfig{12,12,.5f,1} : CentralFbConfig{12,12,.5f,1,0,0},
+                 pd ? CentralFbConfig{12,12,.5f,1,.15f,.08f,.2f} : CentralFbConfig{12,12,.5f,1,0,0,.2f},
                pd ? default_coordinator_config() : unprojected_geometry()) {}
 
     void prepare(int lag_ms, const Wheels &wheels)

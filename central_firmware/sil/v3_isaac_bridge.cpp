@@ -87,11 +87,12 @@ struct Sim {
 } // namespace
 
 extern "C" {
-void *v3_sim_create(const float angles[3], float xy, float yaw, float v, float w, float ff, float cap) {
-    if (!angles || !(cap > 0 && cap <= 1400)) return nullptr;
-    for (float x : {xy, yaw, v, w, ff, angles[0], angles[1], angles[2]})
+void *v3_sim_create(const float angles[3], float xy, float yaw, float v, float w,
+                    float kd_xy, float kd_yaw, float taper, float ff, float cap) {
+    if (!angles || !(taper > 0) || !(cap > 0 && cap <= 1400)) return nullptr;
+    for (float x : {xy, yaw, v, w, kd_xy, kd_yaw, taper, ff, angles[0], angles[1], angles[2]})
         if (!std::isfinite(x)) return nullptr;
-    return new (std::nothrow) Sim(angles, {xy, yaw, v, w}, ff, cap);
+    return new (std::nothrow) Sim(angles, {xy, yaw, v, w, kd_xy, kd_yaw, taper}, ff, cap);
 }
 
 void v3_sim_destroy(void *ctx) { delete static_cast<Sim *>(ctx); }

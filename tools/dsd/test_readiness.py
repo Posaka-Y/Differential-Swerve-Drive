@@ -20,6 +20,20 @@ SIL = Path(__file__).resolve().parents[2] / "central_firmware/build/host/sil/sil
 
 
 class Logic(unittest.TestCase):
+    def test_control_diagnostic(self):
+        from tools.constants.control_gains import GAINS, GAINS_HASH
+        extra = Telemetry("serial")
+        self.assertEqual(extra.fields(0, None)["gains_status"], "unreported")
+        layout = link.LAYOUT[link.CONTROL_DIAG]
+        for tag, xy, status in [(GAINS_HASH, 4.5, "match"), (0, 4.5, "mismatch"),
+                                (GAINS_HASH, 0., "mismatch")]:
+            payload = layout.pack(100, tag, *dict(GAINS, kp_xy=xy).values())
+            extra.observe(link.CONTROL_DIAG, *layout.unpack(payload))
+            fields = extra.fields(101, None)
+            self.assertEqual(fields["gains_status"], status)
+            self.assertEqual(fields["kp_xy"], xy)
+        self.assertEqual(extra.fields(1500100, None)["gains_status"], "unreported")
+
     def test_drive_hello_and_state_are_identified_independently(self):
         t = Telemetry("serial")
         fmt = link.LAYOUT[link.DRIVE_LINK_DIAG]
@@ -55,11 +69,11 @@ class Logic(unittest.TestCase):
         payload = bytes.fromhex("1027000000000000 0100 0200 0300 0401 02000000")
         t.observe(link.ODOM_LINK_DIAG, *link.LAYOUT[link.ODOM_LINK_DIAG].unpack(payload))
         fields = t.fields(11000, None)
-        self.assertEqual(fields, dict(transport="serial", odom_link_age_ms=1,
+        self.assertEqual(fields, dict(transport="serial", gains_status="unreported", odom_link_age_ms=1,
                                       odom_tx_alst=1, odom_tx_errors=2, odom_tx_retries=3,
                                       odom_tx_drops=260, can1_rx_loss_events=2))
-        self.assertEqual(t.fields(1010000, None), dict(transport="serial"))
-        self.assertEqual(t.fields(9999, None), dict(transport="serial"))
+        self.assertEqual(t.fields(1010000, None), dict(transport="serial", gains_status="unreported"))
+        self.assertEqual(t.fields(9999, None), dict(transport="serial", gains_status="unreported"))
 
     def test_first_odom_fault_survives_later_samples(self):
         telemetry = Telemetry("serial")

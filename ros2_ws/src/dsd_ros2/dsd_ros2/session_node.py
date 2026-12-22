@@ -15,7 +15,7 @@ from tools.link import dsd_link as link
 from . import contract_msgs as cm
 from . import qos
 from .polarity_probe import PolaritySession
-from .bridge_policy import R13_TAG
+from tools.firmware_v3.images import expected_tags
 
 
 class SessionNode(Node):
@@ -24,21 +24,7 @@ class SessionNode(Node):
     def configure_session(self, ground, multi="", require_peers=False):
         self.ground, self.multi, self.require_peers = ground, multi, require_peers
         if self.multi and self.require_peers:
-            self.expected_tags = {R13_TAG: ("c4144fb8", "e081dc9c"), 0x23bc4eee: ("6c84ad27", "e081dc9c"), 0xe70bf3c6: ("c4144fb8", "e081dc9c")}
-            try:
-                from tools.firmware_v3.images import read_current_release_ids, read_image
-                c_id, d_id, o_id = read_current_release_ids()
-                self.expected_tags[read_image(c_id).tag] = (
-                    f"{read_image(d_id).tag:08x}",
-                    f"{read_image(o_id).tag:08x}",
-                )
-            except (OSError, ValueError, KeyError):
-                pass
-            try:
-                from tools.firmware_v3.images import candidate_central
-                self.expected_tags.setdefault(candidate_central().tag, ("c4144fb8", "e081dc9c"))
-            except (OSError, ValueError):
-                pass
+            self.expected_tags = expected_tags()
         self.peers = self.ready_at = None
         self.pad_at = 0
         self.probe = self.probe_us = self.approved = None

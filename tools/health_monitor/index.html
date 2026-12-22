@@ -296,6 +296,7 @@
 <section id="operation">
   <span id="op" class="chip"></span><span id="reason" class="chip"></span>
   <span id="enable" class="chip"></span><span id="peers" class="mono"></span>
+  <span id="control" class="mono"></span>
 </section>
 <div id="alertStrip" class="alert-strip empty"></div>
 
@@ -745,6 +746,11 @@ function render(data) {
   setChip("reason", c.op_reason_name ?? "--", c.op_reason ? "warn" : "");
   setChip("enable", "MOTOR_EN " + (c.fresh ? c.motor_en ?? "--" : "--"), c.fresh && c.motor_en ? "on" : "");
   const p = c.peers || {};
+  const gains = c.fresh && ({match:"正本と一致", mismatch:"正本と不一致"})[c.gains_status];
+  const keys = ["kp_xy","kp_yaw","kd_xy","kd_yaw","max_corr_v_mps","max_corr_omega_rad_s","feedback_taper_mps"];
+  $("control").textContent = gains
+    ? `軌道補正 ${gains} (${c.gains_hash}) · ` + keys.map(k => `${k}=${Number(Number(c[k]).toPrecision(7))}`).join(" · ")
+    : "軌道補正 未報告";
   $("peers").textContent = `Central ${c.build_tag ?? "--"} · mask ${c.peer_mask == null ? "--" : "0x"+c.peer_mask.toString(16)} · D1 ${p.drive1??"--"} / D2 ${p.drive2??"--"} / D3 ${p.drive3??"--"} / ODOM ${p.odom??"--"} / LED ${p.led??"--"} (${c.led?.fresh ? "OK":"STALE"}) · sync ${fmt(c.sync_us)} µs · USB/CAN drops ${c.usb_drops??"--"}/${c.can_drops??"--"}`;
   const upper = [c.upper,c.upper_dm].filter(a=>a && (a.fresh || a.age_ms!=null));
   $("upper").style.display = upper.length ? "flex" : "none";

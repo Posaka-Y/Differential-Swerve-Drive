@@ -1,4 +1,5 @@
 #pragma once
+#include "generated/control_gains.h"
 #include "control/operation_controller.h"
 #include "control/central_fusion.h"
 #include "protocol/host_bin_v3.h"
@@ -7,7 +8,11 @@
 namespace dsd { namespace central {
 struct CentralFbConfig {
     float kp_xy, kp_yaw, max_corr_v_mps, max_corr_omega_rad_s;
-    float kd_xy = .15f, kd_yaw = .08f;
+    float kd_xy, kd_yaw, feedback_taper_mps;
+};
+constexpr CentralFbConfig trajectory_feedback{
+    DSD_CONTROL_KP_XY, DSD_CONTROL_KP_YAW, DSD_CONTROL_MAX_CORR_V_MPS, DSD_CONTROL_MAX_CORR_OMEGA_RAD_S,
+    DSD_CONTROL_KD_XY, DSD_CONTROL_KD_YAW, DSD_CONTROL_FEEDBACK_TAPER_MPS
 };
 struct TrajectoryRef {
     Pose2d pose;
@@ -63,6 +68,10 @@ struct RtOutput {
 class CentralRtCore {
 public:
     bool clearing() const { return action_ == host::CLEAR_FAULT; }
+    host::ControlDiag control_diag(uint64_t us) const {
+        return {us, DSD_CONTROL_GAINS_HASH, fb_.kp_xy, fb_.kp_yaw, fb_.kd_xy, fb_.kd_yaw,
+                fb_.max_corr_v_mps, fb_.max_corr_omega_rad_s, fb_.feedback_taper_mps};
+    }
     explicit CentralRtCore(uint64_t boot, CentralFbConfig fb = {});
     CentralRtCore(uint64_t boot, CentralFbConfig fb, const CoordinatorConfig &geometry)
         : CentralRtCore(boot, fb) { config_ = geometry; }

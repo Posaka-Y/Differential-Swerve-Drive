@@ -26,12 +26,15 @@ from control_cases import (
     validation_cases,
 )
 from control_metrics import CRITERIA, lane_loss, metrics, summarize
-from drive import HERE
+from drive import HERE, REPO
 from field_lab import PRE
 from field_night import interrupted, prepare_inputs, save
 from simulation_process import run_simulation
 from v3_field_lab import LIB, START_US, data_root
 import v3_macro_review as macro_review
+
+sys.path.insert(0, str(REPO))
+from tools.constants.control_gains import GAINS
 
 SEED = 20261219
 UPPER = [-180, -156, -65, 0]
@@ -45,16 +48,19 @@ LEGACY = {
         "kd_end_s": 0.12,
     },
 }
-DEFAULT = {"kp_xy": 7.0, "kp_yaw": 6.0, "max_corr_v": 0.4, "max_corr_omega": 1.0, "drive_accel_ff_gain": 2.0}
+DEFAULT = dict(GAINS, drive_accel_ff_gain=2.0)
+DEFAULT["max_corr_v"] = DEFAULT.pop("max_corr_v_mps")
+DEFAULT["max_corr_omega"] = DEFAULT.pop("max_corr_omega_rad_s")
 
 
 def grid():
-    choices = {}
+    choices = {"v3_default": DEFAULT}
     for i, (xy, yaw, v, ff) in enumerate(
         itertools.product([7.0, 4.0, 10.0], [6.0, 4.0], [0.4, 0.7], [2.0, 1.0, 3.0])
     ):
-        name = f"v3_{i:02d}" if i else "v3_default"
-        choices[name] = DEFAULT | {"kp_xy": xy, "kp_yaw": yaw, "max_corr_v": v, "drive_accel_ff_gain": ff}
+        choices[f"v3_{i:02d}"] = DEFAULT | {
+            "kp_xy": xy, "kp_yaw": yaw, "max_corr_v": v, "drive_accel_ff_gain": ff
+        }
     return choices
 
 
@@ -201,7 +207,8 @@ def publish(args, state):
 
 def run(args):
     plan = prepare(args.output, args.data_root)
-    configs = LEGACY | grid()
+    candidates = grid()
+    configs = LEGACY | candidates
     state = {
         "status": "running",
         "criteria": CRITERIA,
@@ -246,17 +253,15 @@ def run(args):
             for i, group in enumerate(np.array_split(names, n_batches)):
                 execute("training", i, cases, {str(n): configs[n] for n in group})
             scores = state["summary"]["training"]
-            winners = sorted(grid(), key=lambda n: (scores[n]["hard_stops"], scores[n]["loss"], n))[:2]
+            winners = sorted(candidates, key=lambda n: (scores[n]["hard_stops"], scores[n]["loss"], n))[:2]
             state["selected"] = winners
             # Macro architecture audit (Option A + Structured Output) after Phase 1
             best_name = winners[0]
             best_score = scores[best_name]
-            search_space = {
-                "kp_xy": [4.0, 10.0],
-                "kp_yaw": [4.0, 6.0],
-                "max_corr_v": [0.4, 0.7],
-                "drive_accel_ff_gain": [1.0, 3.0],
-            }
+            search_space = {}
+            for key in ("kp_xy", "kp_yaw", "max_corr_v", "drive_accel_ff_gain"):
+                values = [choice[key] for choice in candidates.values()]
+                search_space[key] = [min(values), max(values)]
             ctx = macro_review.build_architecture_context(
                 arch_name="v3_central_rt_canonical",
                 search_space=search_space,

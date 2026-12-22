@@ -8,7 +8,7 @@ lib = ct.CDLL(sys.argv[1])
 F, P, T = ct.c_float, ct.c_void_p, ct.c_uint64
 Vec = F * 3
 Currents = ct.c_int16 * 6
-lib.v3_sim_create.argtypes = [Vec] + [F] * 6
+lib.v3_sim_create.argtypes = [Vec] + [F] * 9
 lib.v3_sim_create.restype = P
 lib.v3_sim_destroy.argtypes = [P]
 lib.v3_sim_destroy.restype = None
@@ -26,7 +26,7 @@ def check(vx, vy, omega):
         y = vy + omega * 0.25 * math.cos(math.radians(angle))
         steer[i] = (-60, 60, 0)[i] + math.degrees(math.atan2(y, x))
         expected.append((1, -1, -1)[i] * min(600, math.hypot(x, y) * 60 / (math.tau * 0.0325)))
-    ctx = lib.v3_sim_create(angles, 0, 0, 0, 0, 1, 600)
+    ctx = lib.v3_sim_create(angles, 0, 0, 0, 0, 0, 0, .2, 1, 600)
     assert ctx and lib.v3_sim_arm_and_seed(ctx, 0, steer)
     seg = (F * 12)(60000, 0, vx, 0, 0, 0, vy, 0, 0, 0, omega, 0)
     raw, rpm = Currents(), Vec()
@@ -53,7 +53,7 @@ check(3, 0, 0)
 
 def delayed_stream(delay):
     """Identical scheduled commands for two arrival times, then a genuine underrun."""
-    ctx = lib.v3_sim_create(Vec(60, 300, 180), 0, 0, 0, 0, 1, 600)
+    ctx = lib.v3_sim_create(Vec(60, 300, 180), 0, 0, 0, 0, 0, 0, .2, 1, 600)
     steer = Vec(-60, 60, 0)
     assert ctx and lib.v3_sim_arm_and_seed(ctx, 0, steer)
     log = []

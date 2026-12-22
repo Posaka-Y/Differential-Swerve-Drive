@@ -12,7 +12,7 @@ enum Type : uint8_t {
     STATE_FAST = 0x80, DRIVE_STATE, IMU_ODOM_RAW, UPPER_STATE, POWER_DIAG, LED_DIAG,
     PEER_DIAG = 0x86, ODOM_FAULT = 0x87, ODOM_LINK_DIAG = 0x88,
     ROTATION_STATUS = 0x89, DRIVE_LINK_DIAG = 0x8a, ODOM_TX_FAULT = 0x8b,
-    ODOM_RECOVERY = 0x8c, POLARITY_ACK = 0x8d, MOTOR_FEEDBACK = 0x8e, CAN_MAINT_RX = 0x90, TRACE_TICK = 0x91, TRACE_CAN = 0x92, TRACE_POWER = 0x93,
+    ODOM_RECOVERY = 0x8c, POLARITY_ACK = 0x8d, MOTOR_FEEDBACK = 0x8e, CONTROL_DIAG = 0x8f, CAN_MAINT_RX = 0x90, TRACE_TICK = 0x91, TRACE_CAN = 0x92, TRACE_POWER = 0x93,
     TRACE_GROUP = 0x94, TRACE_SHORT = 0x95, TRACE_STATUS = 0x96
 };
 enum Action : uint8_t { ARM = 1, RUN_TELEOP, RUN_TRAJ, STOP, CLEAR_FAULT, RUN_PROBE };
@@ -105,6 +105,12 @@ struct MaintenanceEvent {
     uint8_t data[68]; // up to 64 CAN bytes, or a complete legacy 0x304 block
     size_t size() const { return offsetof(MaintenanceEvent,data)+length; }
 };
+struct ControlDiag {
+    uint64_t time_us;
+    uint32_t gains_hash;
+    float kp_xy, kp_yaw, kd_xy, kd_yaw, max_corr_v_mps, max_corr_omega_rad_s, feedback_taper_mps;
+};
+static_assert(sizeof(ControlDiag) == 40, "control wire layout");
 struct LedDiag {
     uint64_t time_us;
     uint32_t build_tag;

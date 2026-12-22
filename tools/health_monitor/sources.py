@@ -22,7 +22,7 @@ from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.link import dsd_link as link
 
 V3_RX = {link.HELLO,link.STATE_FAST,link.DRIVE_STATE,link.IMU_ODOM_RAW,link.UPPER_STATE,
-         link.POWER_DIAG,link.LED_DIAG,link.PEER_DIAG,link.DRIVE_LINK_DIAG,link.ODOM_LINK_DIAG,
+         link.CONTROL_DIAG,link.POWER_DIAG,link.LED_DIAG,link.PEER_DIAG,link.DRIVE_LINK_DIAG,link.ODOM_LINK_DIAG,
          link.ODOM_FAULT,link.ODOM_TX_FAULT,link.ODOM_RECOVERY,link.ROTATION_STATUS}
 API_URL = "http://127.0.0.1:8780"
 REPO_ROOT = Path(__file__).resolve().parents[2]

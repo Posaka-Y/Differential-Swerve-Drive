@@ -379,6 +379,12 @@ class TestV3(unittest.TestCase):
             finally:
                 manager.stop()
 
+    def test_control_status_from_ros(self):
+        self.store.ingest_monitor_v1_snapshot(sample(gains_status="mismatch", gains_hash="0012abcd", kp_xy="4.5"))
+        central = self.store.snapshot()["central"]
+        self.assertEqual((central["gains_status"], central["gains_hash"], central["kp_xy"]),
+                         ("mismatch", "0012abcd", 4.5))
+
     def test_direct_packets(self):
         def feed(k, *v):
             layout = link.LAYOUT[k]
@@ -389,6 +395,10 @@ class TestV3(unittest.TestCase):
         feed(link.DRIVE_STATE, 101, 10, 20, 30, 60, 120, 180, -250, 300, 400, 500, 600, 700, *([0] * 13))
         feed(link.POWER_DIAG, 102, 24, 21.6, 1, 2, 0, 0, *range(12))
         feed(link.PEER_DIAG, 103, 1, 2, 3, 4, 101, 102, 103, 104, 15)
+        from tools.constants.control_gains import GAINS_HASH, GAINS
+        self.assertEqual(self.store.snapshot()["central"]["gains_status"], "unreported")
+        feed(link.CONTROL_DIAG, 104, GAINS_HASH, *GAINS.values())
+        self.assertEqual(self.store.snapshot()["central"]["gains_status"], "match")
         feed(link.LED_DIAG, 104, 123, 1, 2, 3, 4, 9, 0, 0)
         feed(link.DRIVE_LINK_DIAG, 105, *range(13))
         feed(link.ODOM_LINK_DIAG, 106, 1, 2, 3, 4, 5)

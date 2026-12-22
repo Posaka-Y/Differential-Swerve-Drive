@@ -5,7 +5,6 @@ namespace dsd { namespace central {
 using namespace host;
 namespace {
 constexpr float dt = .005f, max_dv = 4*dt, max_dw = 8*dt;
-constexpr float feedback_taper_mps = .2f;
 constexpr uint64_t horizon = DSD_SAFETY_LIMITS_CHUNK_HORIZON_MS_1*1000;
 float limit(float value, float bound) { return fmaxf(-bound, fminf(bound, value)); }
 float scale(float length, float bound) { return length > bound ? bound/length : 1; }
@@ -327,7 +326,7 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
             return u*u*(3-2*u);
         };
         const float end_pull = smoothstep(fmaxf((pos_err-.006f)/.004f,(yaw_err-.009f)/.006f));
-        const float gain = fmaxf(end_pull, fminf(1.0f, speed/feedback_taper_mps));
+        const float gain = fmaxf(end_pull, fminf(1.0f, fb_.feedback_taper_mps > 0 ? speed/fb_.feedback_taper_mps : 0.f));
         corr = {gain*corr.vx_mps, gain*corr.vy_mps, gain*corr.omega_rad_per_s};
         out_.command = add(r.twist, corr);
         out_.derivative = r.derivative;

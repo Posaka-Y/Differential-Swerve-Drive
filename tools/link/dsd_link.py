@@ -8,6 +8,7 @@ DEV_HOST = int.from_bytes(b"DEV1", "little")
 POLARITY_SET, POLARITY_ACK = 0x16, 0x8D
 ODOM_RECOVERY = 0x8C
 MOTOR_FEEDBACK = 0x8E
+CONTROL_DIAG = 0x8F
 TRACE_ENABLE, TRACE_STARTS, TRACE_FULL = 0x17, 0x18, 0x19
 TRACE_TICK, TRACE_CAN, TRACE_POWER, TRACE_GROUP, TRACE_SHORT, TRACE_STATUS = range(0x91,0x97)
 FULL_REQUEST = Struct("<QQ")
@@ -36,6 +37,7 @@ LAYOUT = {TRACE_STATUS: Struct("<Q6I"), MOTOR_FEEDBACK: Struct("<Q" + "QQI4h2H"*
           TELEOP_INPUT: Struct("<IHH3f"), UPPER_GOAL: Struct("<3fBB"),
           STATE_FAST: Struct("<Q6f3BHI"), DRIVE_STATE: Struct("<Q6f6h13B"),
           IMU_ODOM_RAW: Struct("<Q12fH"), UPPER_STATE: Struct("<Q3f3B"),
+          CONTROL_DIAG: Struct("<QI7f"),
           POWER_DIAG: Struct("<Q4f8I6B"), LED_THEME: Struct("<IB"), LED_DIAG: Struct("<QIHHHBBBB"),
           PEER_DIAG: Struct("<5Q4IB"), ODOM_FAULT: Struct("<QQII5B"),
           ODOM_LINK_DIAG: Struct("<Q4HI"), ROTATION_SETUP: Struct("<6QIBB"),

@@ -131,3 +131,5 @@ class RosSil(unittest.TestCase):
             [states[-1][k] for k in ("op_state", "motor_en", "op_reason", "drops")], ["0", "0", "1", "0"]
         )
         self.assertIn("battery_v", states[-1])
+        self.assertEqual(states[-1]["gains_status"], "match")
+        self.assertEqual(float(states[-1]["kp_xy"]), 4.5)

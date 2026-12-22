@@ -193,9 +193,9 @@ def read_image(name, root=RELEASES):
     return Image(name, role, tag, raw, legacy)
 
 
-def read_current_release_ids(root=RELEASES):
+def read_current_release_ids(root=None):
     """Return deployed (central, drive, odometry) release IDs from CURRENT.json."""
-    index = json.loads((root / "CURRENT.json").read_text())
+    index = json.loads(((root or RELEASES) / "CURRENT.json").read_text())
     roles = index["roles"]
     return (
         roles["central"]["release_id"],
@@ -223,14 +223,50 @@ def candidate_central(build=RELEASES.parent / "build/canonical-relay"):
     return Image("local-candidate", "central", tag, data, False)
 
 
+def release_tag(name, role):
+    """Identity for feedback only. Flash/update still requires a verified BIN."""
+    try:
+        image = read_image(name, RELEASES)
+    except FileNotFoundError:
+        manifest = json.loads((RELEASES / name / "manifest.json").read_text())
+        require((manifest["release_id"], manifest["role"]) == (name, role), "release identity")
+        tag = manifest["embedded_build_tag"]
+        require(isinstance(tag, str) and len(tag) == 8 and
+                all(c in "0123456789abcdefABCDEF" for c in tag), "embedded build tag")
+        return int(tag, 16)
+    require(image.role == role, "release role")
+    return image.tag
+
+
+# Preserve previously supported sessions even without a deployment index.
+KNOWN_PEERS = {
+    R10_TAG: ("6c84ad27", "e081dc9c"),
+    R11_TAG: ("c4144fb8", "e081dc9c"),
+    0xa51f4fca: ("c4144fb8", "e081dc9c"),
+}
+
+
+def expected_tags():
+    tags = KNOWN_PEERS.copy()
+    try:
+        central, drive, odom = read_current_release_ids()
+        tags[release_tag(central, "central")] = (
+            f"{release_tag(drive, 'drive'):08x}", f"{release_tag(odom, 'odometry'):08x}")
+    except (OSError, ValueError, KeyError):
+        pass
+    try:
+        tags.setdefault(candidate_central().tag, tags[R11_TAG])
+    except (OSError, ValueError):
+        pass
+    return tags
+
+
 def fullrate_tags():
-    tags = {R10_TAG, R11_TAG}
+    tags = set(KNOWN_PEERS)
     try:
         central = read_current_release_ids()[0]
         if central not in PRE_FULLRATE:
-            image = read_image(central)
-            if image.role == "central":
-                tags.add(image.tag)
+            tags.add(release_tag(central, "central"))
     except (OSError, ValueError, KeyError):
         pass
     try:

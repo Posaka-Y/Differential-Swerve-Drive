@@ -1,5 +1,6 @@
 """Real trial callbacks and standard stepped Central, no device or ROS traffic."""
 import json
+from itertools import groupby
 import math
 import subprocess
 import time
@@ -24,6 +25,7 @@ from dsd_ros2.trial_runner_node import TrialRunner
 from dsd_ros2.field_map_node import rectangles
 from dsd_ros2.trajectory import TrenchCycle
 from dsd_ros2.trial_scenarios import Scenario
+from tools.constants.control_gains import GAINS_HASH, GAINS
 from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.link import dsd_link as link
 
@@ -61,8 +63,8 @@ def test_ground_handoff(runner, mask):
     assert runner.probe.verify_omega * (3 - 2*mask.bit_count()) < 0
 
 
-def run_sil(r, mask, reuse, trace=None):
-    with subprocess.Popen([EXE, "--stepped", "--reversed-mask", str(mask)],
+def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None):
+    with subprocess.Popen([EXE, "--stepped", "--reversed-mask", str(mask), *options], stderr=diagnostics,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
         field = isinstance(r, Planner)
         b = BridgePolicy()
@@ -86,7 +88,10 @@ def run_sil(r, mask, reuse, trace=None):
         send(link.HELLO, link.LAYOUT[link.HELLO].pack(0, 0, CONSTANTS_HASH, 0, 0))
         decoder = link.Decoder()
         state = 0
-        duration = r.route_duration if field else r.plan.duration if trace is not None else 0
+        controls = []
+        duration = r.route_duration if field else 0
+        if not field and trace is not None:
+            duration = r.plan.deadline if r.multi else r.plan.duration
         if field:
             r.motion_state = Mock()
         for n in range(1500 + math.ceil(duration*100)):
@@ -110,6 +115,9 @@ def run_sil(r, mask, reuse, trace=None):
                         barrier = True
                         continue
                     vals = link.LAYOUT[kind].unpack(packet.payload)
+                    if kind == link.CONTROL_DIAG:
+                        controls.append(vals[0])
+                        assert vals[1] == GAINS_HASH and vals[2:] == pytest.approx(tuple(GAINS.values()))
                     if kind == link.HELLO:
                         b.bind(*vals[-2:])
                     if kind == link.STATE_FAST:
@@ -153,6 +161,7 @@ def run_sil(r, mask, reuse, trace=None):
                 trace.append(((us-r.start)*1e-6, r.pose[0], r.twist))
                 if r.done:
                     assert json.loads(r.status.publish.call_args.args[0].data)["phase"] == "complete"
+                    assert len(controls) > 1 and all(b-a == 500000 for a, b in zip(controls, controls[1:]))
                     assert not decoder.drops
                     assert state == 3 and applied and r.sent
                     assert list(r.mode.publish.call_args.args[0].data) == [link.STOP]
@@ -365,3 +374,23 @@ def test_field_hardware_launch(mission):
     assert "dsd_trial" not in nodes and "dsd_field_map" in nodes
     if mission:
         assert nodes["dsd_mission"]["ground_trial"]
+
+
+def test_hold_drift(runner, tmp_path):
+    log = tmp_path / "hold.txt"
+    with log.open("w") as stream:
+        run_sil(runner, 0, False, [], ("--curvature", "-0.24", "--lateral-slip", "-0.05",
+                                       "--trace-hold"), stream)
+    rows = [list(map(float, line.split())) for line in log.read_text().splitlines()]
+    windows = [list(group) for stop, group in groupby(rows, key=lambda row: row[1]) if stop]
+    windows = [w for w in windows if len(w) > 40][1:]  # omit the initial dwell
+    assert len(windows) == 10
+    lateral = max(abs(w[-1][2]) for w in windows)
+    yaw = max(abs(math.degrees(w[-1][3])) for w in windows)
+    commands = max(sum(row[4] for row in w)/len(w) for w in windows)
+    holding = min(sum(bool(int(row[5]) & bit) for row in w)/len(w)
+                  for w in windows for bit in (1, 2, 4))
+    swing = max(max(axis)-min(axis) for w in windows for axis in list(zip(*w))[6:])
+    print(f"{lateral=} {yaw=} {commands=} {holding=} {swing=}")
+    assert lateral <= .010 and yaw <= 1
+    assert commands < .01 and holding >= .9 and swing <= 2

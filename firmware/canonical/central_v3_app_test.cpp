@@ -31,6 +31,8 @@ std::vector<LedFrame> led_out;  // LED -> central, delivered after the tick (as 
 uint32_t led_status_at;
 drive_app_t drives[3];
 CentralApp *app;
+Twist2d correction{};
+uint64_t control_at = 0;
 size_t read_usb(uint8_t *p, size_t cap)
 {
     size_t n=rx.size;
@@ -61,6 +63,13 @@ bool write_usb(const uint8_t *p, size_t n)
             Polarity ack{};
             assert(q.read(ack) && ack.mask==1 && ack.epoch==epoch && ack.boot==9);
             ++polarity_acks;
+        } else if (q.header.type==CONTROL_DIAG) {
+            ControlDiag d{};
+            assert(q.read(d) && d.time_us==now && d.gains_hash==DSD_CONTROL_GAINS_HASH);
+            assert(d.kp_xy==4.5f && d.kp_yaw==3.5f && !d.kd_xy && !d.kd_yaw);
+            assert(d.max_corr_v_mps==.2f && d.max_corr_omega_rad_s==.6f && d.feedback_taper_mps==.05f);
+            assert(!control_at || now-control_at==500000);
+            control_at=now;
         } else if (q.header.type==POWER_DIAG) {
             PowerDiag diag{};
             assert(q.read(diag) && diag.time_us==now && std::isnan(diag.volts[1]));
@@ -171,6 +180,9 @@ OperationState step()
         led_status_at=uint32_t(now/1000);
     }
     last_flags=out.state.degraded_flags;
+    correction={out.command.vx_mps-out.reference.twist.vx_mps,
+                out.command.vy_mps-out.reference.twist.vy_mps,
+                out.command.omega_rad_per_s-out.reference.twist.omega_rad_per_s};
 
     return out.op.state;
 }
@@ -340,6 +352,7 @@ int main()
     neutral(); step();  // hold frame sent and acknowledged
     assert(!upper_moving && latest.goal.flags==CAN1_ENABLE && latest.goal.z_01mm==500 &&
            latest.goal.gripper_cmd==CAN1_GRIP_HOLD);
+    c.segments[0].y=.08f; c.segments[0].yaw=-.25f;
     c.chunk_seq=2; c.t0_us=now+10000;
     host_send(TRAJECTORY_CHUNK,c,c.size()); step();
     neutral(); step();
@@ -347,6 +360,8 @@ int main()
     assert(step()==OperationState::Running);
     for (int i=0;i<4 && !moving;i++) step();
     for (int i=0;i<12;i++) { if (!(i%5)) neutral(); step(); }
+    assert(control_at && correction.vy_mps>0 && correction.omega_rad_per_s==-.6f);
+    assert(std::abs(std::hypot(correction.vx_mps,correction.vy_mps)-.2f)<1e-5f);
     assert(led.flags&0x400);  // automatic: trajectory running
     assert(moving && commits>=3);
     host_send(UPPER_GOAL,UpperGoal{60,10,-180,CAN1_GRIP_OPEN,0});  // driving: held back

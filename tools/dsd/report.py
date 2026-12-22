@@ -1,6 +1,7 @@
 """Read-only checks on a monitor v1 snapshot."""
 import math
 from .source import tty_path
+from tools.constants.control_gains import GAINS
 from tools.constants.robot_constants import CONSTANTS_HASH
 
 
@@ -203,12 +204,15 @@ def evaluate(snapshot, source, port=None, expected=None, stage="all", no_upper=F
     else:
         check("USB", tty_path(port), "specified path resolves to tty")
     return dict(schema="dsd-readiness/1", source=source, stage=stage, boot_id=c.get("boot_id"), previous_boot=prior.get("boot_id"),
-                window_ms=window_ms, nodes=rows, checks=checks)
+                window_ms=window_ms, nodes=rows, checks=checks,
+                control={k: fields[k] for k in ("gains_status", "gains_hash", *GAINS) if k in fields})
 
 
 def render(report, command):
     lines = [f"{report['schema']} {command} via {report['source']} stage={report['stage']} boot={report['boot_id']} window_ms={report['window_ms']}"]
     if command == "status":
+        control = report.get("control", {})
+        lines.append("CONTROL " + (" ".join(f"{k}={v}" for k, v in control.items()) or "unreported"))
         keys = "node fw hash_ok boot epoch state motor flags reason limits age_ms tec rec sync_us".split()
         table = [keys] + [[str(row[k]) if row.get(k) is not None else "-" for k in keys]
                           for row in report["nodes"]]

@@ -52,15 +52,15 @@ int main()
         rig.mode(RUN_TRAJ);
         return rig.tick(State::Running).command;
     };
-    const auto pd = track({1,1,1,1},.4f);
+    const auto pd = track({1,1,1,1,.15f,.08f,.2f},.4f);
     assert(std::abs(pd.vx_mps-.43f)<1e-6f && std::abs(pd.vy_mps+.06f)<1e-6f);
     assert(std::abs(pd.omega_rad_per_s-.08f)<1e-6f);
-    const auto bounded = track({1,1,.02f,.03f},.4f);
+    const auto bounded = track({1,1,.02f,.03f,.15f,.08f,.2f},.4f);
     assert(std::abs(std::hypot(bounded.vx_mps-.4f,bounded.vy_mps)-.02f)<1e-6f);
     assert(bounded.omega_rad_per_s==.03f);
-    const auto open = track({0,0,1,1},.4f);
+    const auto open = track({0,0,1,1,.15f,.08f,.2f},.4f);
     assert(open.vx_mps==.4f && !open.vy_mps && !open.omega_rad_per_s);
-    const auto rest = track({1,1,1,1},0);
+    const auto rest = track({1,1,1,1,.15f,.08f,.2f},0);
     assert(!rest.vx_mps && !rest.vy_mps && !rest.omega_rad_per_s);
 
     Rig batch;

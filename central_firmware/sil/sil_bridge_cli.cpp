@@ -11,6 +11,7 @@ extern "C" {
 #include <stdexcept>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <poll.h>
 #include <unistd.h>
@@ -21,7 +22,9 @@ using namespace central;
 
 struct Bridge {
     const CoordinatorConfig geometry = installed_geometry();
-    CentralRtCore core{1, {12,12,.5f,1}, geometry};
+    CentralRtCore core{1, trajectory_feedback, geometry};
+    double curvature = 0, lateral = 0;
+    bool trace_hold = false;
     sil::DrivePlant plant;
     RtInputs in{};
     RtOutput rt{};
@@ -186,7 +189,30 @@ struct Bridge {
         }
         contact(actual);
         for (int i=0; i<3; ++i) actual[i].angle_deg += installed[i].position_deg;
+        const auto before = plant.pose;
         sil::integrate(plant.pose, actual, geometry);
+        if (rt.op.state == OperationState::Running && rt.reference.chunk_seq) {
+            const double c = std::cos(before.yaw), s = std::sin(before.yaw);
+            const double forward = (plant.pose.x-before.x)*c + (plant.pose.y-before.y)*s;
+            const double slip = std::abs(forward)*lateral;
+            plant.pose.x -= slip*s;
+            plant.pose.y += slip*c;
+            plant.pose.yaw += forward*curvature;
+            if (trace_hold && us%5000 == 0) {
+                const auto &r = rt.reference;
+                bool stop = !r.twist.vx_mps && !r.twist.vy_mps && !r.twist.omega_rad_per_s;
+                bool commanded = false;
+                unsigned holding = 0;
+                for (int i=0; i<3; ++i) {
+                    commanded |= rt.allocation.modules[i].wheel_rpm != 0;
+                    if (plant.drive[i].controller.holding) holding |= 1u << i;
+                }
+                std::fprintf(stderr, "%llu %d %g %g %d %u %g %g %g\n",
+                    (unsigned long long)us, stop, r.pose.y-in.pose.y, r.pose.yaw-in.pose.yaw,
+                    commanded, holding, plant.wheels[0].angle_deg, plant.wheels[1].angle_deg,
+                    plant.wheels[2].angle_deg);
+            }
+        }
         sil::Pose delta{};
         sil::integrate(delta, actual, geometry);
         in.twist = {float(delta.x/sil::dt),float(delta.y/sil::dt),float(delta.yaw/sil::dt)};
@@ -194,6 +220,7 @@ struct Bridge {
     }
     void telemetry() {
         emit(host::STATE_FAST, rt.state);
+        if (us%500000 == 0) emit(host::CONTROL_DIAG, core.control_diag(us));
         const auto out = upper_step(&upper, &rt.upper, measured);
         // The goal reached the upper body: acknowledge a hold frame, report its state.
         if (!rt.upper_motion) in.upper_hold_ack = rt.upper_hold_seq;
@@ -238,6 +265,13 @@ int main(int argc, char **argv) {
     Bridge b;
     for (int i=1; i<argc; ++i) {
         if (!strcmp(argv[i],"--stepped") && !stepped) stepped = true;
+        else if (!strcmp(argv[i],"--trace-hold")) b.trace_hold = true;
+        else if ((!strcmp(argv[i],"--curvature") || !strcmp(argv[i],"--lateral-slip")) && i+1<argc) {
+            double &value = !strcmp(argv[i],"--curvature") ? b.curvature : b.lateral;
+            char *end;
+            value = std::strtod(argv[++i], &end);
+            if (end == argv[i] || *end || !std::isfinite(value)) return 2;
+        }
         else if (!strcmp(argv[i],"--reversed-mask") && !have_mask && ++i<argc) {
             if (strlen(argv[i]) != 1 || *argv[i] < '0' || *argv[i] > '7') return 2;
             b.reversed_mask = *argv[i]-'0';

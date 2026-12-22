@@ -33,7 +33,7 @@ from tools.link import dsd_link as link
 
 from . import contract_msgs as cm
 from . import frames, qos, run
-from .bridge_policy import BridgePolicy, R13_TAG, TIMEOUT, fresh
+from .bridge_policy import BridgePolicy, TIMEOUT, fresh
 from .bridge_telemetry import BridgeTelemetry, CLOCK_DEGRADED as CLOCK_DEGRADED, JOINTS as JOINTS
 
 
@@ -143,7 +143,7 @@ class CentralBridge(BridgePolicy, BridgeTelemetry, Node):
         self.telemetry = Telemetry(transport)
         self.capture = None
         folder = self.declare_parameter("fullrate_dir", "").value
-        self.fullrate_tags = fullrate_tags() | {R13_TAG} if folder or self.source == "probe" or self.use_cache else set()
+        self.fullrate_tags = fullrate_tags() if folder or self.source == "probe" or self.use_cache else set()
         if folder and (transport != "serial" or self.ob_mode == "inspect"):
             raise ValueError("fullrate_dir requires a hardware recording session")
         self.stepped = self.declare_parameter("stepped", False).value
@@ -351,6 +351,7 @@ class CentralBridge(BridgePolicy, BridgeTelemetry, Node):
             elif p.type in link.LAYOUT and len(p.payload) == link.LAYOUT[p.type].size:
                 values = link.LAYOUT[p.type].unpack(p.payload)
                 if p.type == link.HELLO:
+                    self.telemetry.control = None
                     self.sysid_raw = None
                     self.motor_feedback = None
                     self.motor_frames.clear()

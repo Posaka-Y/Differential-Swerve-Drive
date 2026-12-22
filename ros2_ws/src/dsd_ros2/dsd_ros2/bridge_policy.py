@@ -5,7 +5,6 @@ from tools.constants.robot_constants import SAFETY_LIMITS
 from tools.link import dsd_link as link
 from .polarity_probe import PolaritySession, load_cache
 
-R13_TAG = 0xa51f4fca
 TIMEOUT = SAFETY_LIMITS["teleop_timeout_ms"]
 
 

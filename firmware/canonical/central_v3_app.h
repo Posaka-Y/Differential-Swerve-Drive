@@ -77,7 +77,7 @@ struct CentralIO {
 
 class CentralApp {
 public:
-    CentralApp(uint64_t boot, CentralIO io) : io(io), boot(boot), core(boot,{},geometry) {}
+    CentralApp(uint64_t boot, CentralIO io) : io(io), boot(boot), core(boot,trajectory_feedback,geometry) {}
     void can1_rx(uint64_t us, uint16_t id, const uint8_t *, uint8_t len);
     void can1_rx_lost(uint32_t count=1) { can1_rx_loss_events+=count; }
     void can3_rx_lost(uint32_t count=1) { drive_link.rx_loss_events+=count; }

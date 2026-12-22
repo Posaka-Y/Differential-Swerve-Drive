@@ -46,7 +46,7 @@ def data_root(root):
 def library():
     lib = ct.CDLL(str(LIB))
     p, t, f = ct.c_void_p, ct.c_uint64, ct.c_float
-    lib.v3_sim_create.argtypes = [Vec] + [f] * 6
+    lib.v3_sim_create.argtypes = [Vec] + [f] * 9
     lib.v3_sim_create.restype = p
     lib.v3_sim_destroy.argtypes = [p]
     lib.v3_sim_destroy.restype = None
@@ -103,6 +103,10 @@ class V3:
             g["kp_yaw"],
             g["max_corr_v"],
             g["max_corr_omega"],
+            # Archived lanes predate explicit derivative gains and taper.
+            g.get("kd_xy", .15),
+            g.get("kd_yaw", .08),
+            g.get("feedback_taper_mps", .2),
             g["drive_accel_ff_gain"],
             self.cap,
         )
@@ -125,7 +129,9 @@ class V3:
         dx, dy = (p.x_mm - o.x_mm) / 1000, (p.y_mm - o.y_mm) / 1000
         c, s = math.cos(math.radians(o.yaw_deg)), math.sin(math.radians(o.yaw_deg))
         pose = (c * dx + s * dy, c * dy - s * dx, math.radians(p.yaw_deg - o.yaw_deg))
-        self.twist = tuple((x - y) * 100 for x, y in zip(pose, self.pose))
+        vx, vy, omega = ((x - y) * 100 for x, y in zip(pose, self.pose))
+        c, s = math.cos(pose[2]), math.sin(pose[2])
+        self.twist = (c * vx + s * vy, c * vy - s * vx, omega)
         self.pose = pose
         reason = None
         if fault or not all(map(math.isfinite, (*pose, speed))):

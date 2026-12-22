@@ -69,7 +69,7 @@ def finite(value):
 
 
 def diagnostic_value(key, value):
-    if not isinstance(value, str) or key.endswith("_tag"):
+    if not isinstance(value, str) or key.endswith("_tag") or key in ("gains_status", "gains_hash"):
         return value
     try:
         return int(value, 0)
@@ -606,6 +606,10 @@ class HealthStore:
             f.update(drops=decoder_drops, sync_us=finite(sync_us))
             snap = {}
             if kind == link.HELLO:
+                if (f.get("build_id"), f.get("boot_id")) != (values[1], values[3]):
+                    self.latest_us = 0
+                    self.extra.control = None
+                    self.link_fields = {}
                 _, f["build_id"], _, f["boot_id"], f["control_epoch"] = values
             else:
                 us, *v = values

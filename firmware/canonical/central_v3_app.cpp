@@ -716,6 +716,7 @@ const RtOutput &CentralApp::tick(uint64_t us)
         power.can_drops=tx_losses+can1_rx_loss_events+drive_link.rx_loss_events;
         emit(POWER_DIAG,++seq,power);
     }
+    if (connected && ticks%100==7) emit(CONTROL_DIAG,++seq,core.control_diag(us));
     if (connected && recovery.count && ticks%20==5)
         emit(ODOM_RECOVERY,++seq,recovery);
     if (connected && first_odom_fault.cause && ticks%200==3)

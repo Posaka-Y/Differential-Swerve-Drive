@@ -107,7 +107,21 @@ def generate(c):
     angles = installation(json.loads(SOURCE.with_name("drive_installation.json").read_text()))
     mount = [f"/* {notice} */", "#pragma once",
              *macros("DSD_INSTALLED_AZIMUTH_DEG", angles)]
-    return {ROOT / "central_firmware/include/generated/drive_installation.h": "\n".join(mount) + "\n",
+    gains = json.loads(SOURCE.with_name("control_gains.json").read_text())
+    keys = "kp_xy kp_yaw kd_xy kd_yaw max_corr_v_mps max_corr_omega_rad_s feedback_taper_mps".split()
+    require(set(gains) == set(keys), "gain keys")
+    for key, value in gains.items():
+        require(type(value) in (float, int) and math.isfinite(value) and 0 <= value <= 3.4e38, key)
+    require(gains["feedback_taper_mps"] > 0, "feedback_taper_mps")
+    gains = {key: float(gains[key]) for key in keys}
+    encoded = json.dumps(gains, sort_keys=True, separators=(",", ":")).encode()
+    tag = hashlib.sha256(encoded).hexdigest()[:8]
+    control = [f"/* {notice} */", "#pragma once", "#include <stdint.h>",
+               f"#define DSD_CONTROL_GAINS_HASH UINT32_C(0x{tag})", *macros("DSD_CONTROL", gains)]
+    return {ROOT / "central_firmware/include/generated/control_gains.h": "\n".join(control) + "\n",
+            Path(__file__).with_name("control_gains.py"):
+                f"# {notice}\nGAINS_HASH = 0x{tag}\nGAINS = {pformat(gains, sort_dicts=False)}\n",
+            ROOT / "central_firmware/include/generated/drive_installation.h": "\n".join(mount) + "\n",
             Path(__file__).with_name("drive_installation.py"):
                 f"# {notice}\nAZIMUTH_DEG = {tuple(angles)!r}\n",
             ROOT / "central_firmware/include/generated/robot_constants.h": "\n".join(header) + "\n",
