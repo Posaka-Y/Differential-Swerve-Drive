@@ -1,4 +1,5 @@
 """Real trial callbacks and standard stepped Central, no device or ROS traffic."""
+import cmath
 import json
 from itertools import groupby
 import math
@@ -95,6 +96,7 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None):
         if field:
             home = r.route_plan.home
             _, walls = rectangles()
+            anchor, north = 0j, 1j
             previous = home
             margin = math.inf
             r.motion_state = Mock()
@@ -150,20 +152,21 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None):
             if n % 10 == 0:
                 r.diag(DiagnosticArray(header=odom.header, status=[DiagnosticStatus(name="Central")]))
             if field:
-                pose = PoseWithCovarianceStamped()
-                pose.header.frame_id = "map"
-                pose.header.stamp = odom.header.stamp
-                # North in map at zero odometry yaw, with a small live correction.
-                current = home + 1j*complex(x, y)
+                current = home + north*(complex(x, y)-anchor)
                 margin = min(margin, clearance(previous, current, walls))
                 previous = current
                 assert not r.drive_fault
-                pose.pose.pose.orientation = rotation(yaw + math.pi/2)
-                pose.pose.pose.position.x = current.real + (.001 if r.start else 0.)
-                pose.pose.pose.position.y = current.imag
-                r.localization(pose)
-                r.health(cm.encode_localization_status(cm.LocalizationStatusData(
-                    ns, "map", cm.MODE_FULL, True, True, True, 0., 10, False)))
+                if r.use_map_localization:
+                    pose = PoseWithCovarianceStamped()
+                    pose.header.frame_id = "map"
+                    pose.header.stamp = odom.header.stamp
+                    # North in map at zero odometry yaw, with a small live correction.
+                    pose.pose.pose.orientation = rotation(yaw + math.pi/2)
+                    pose.pose.pose.position.x = current.real + (.001 if r.start else 0.)
+                    pose.pose.pose.position.y = current.imag
+                    r.localization(pose)
+                    r.health(cm.encode_localization_status(cm.LocalizationStatusData(
+                        ns, "map", cm.MODE_FULL, True, True, True, 0., 10, False)))
             primed = r.start is not None
             r.update(UInt64MultiArray(data=[us, b.epoch, state, applied, ns, b.boot]))
             if trace is not None and r.start is not None:
@@ -191,7 +194,12 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None):
             if r.probe:
                 phases.add(r.probe.phase)
             if r.start is not None and not primed:
-                if field:
+                if field and not r.use_map_localization:
+                    # The known heading applies at ARMED, after any probe rotation.
+                    anchor = complex(x, y)
+                    north = 1j*cmath.exp(-1j*yaw)
+                    assert r.yaw == pytest.approx(yaw-math.pi/2)
+                elif field:
                     assert (r.origin, r.yaw) == pytest.approx((1j*home, -math.pi/2))
                 elif r.multi or r.plan.name != "trench_cycle":
                     assert (r.origin, r.heading) == r.pose
@@ -200,7 +208,7 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None):
                 assert acks == sent and acks[-1][-1] == mask
                 assert load_cache(b.boot) == mask
             if r.start and (r.started if field else r.sent) and state == 3 and applied:
-                if field:
+                if field and r.use_map_localization:
                     assert r.origin == pytest.approx(1j*(home+.001))
 
                 assert r.probe.reused == reuse
@@ -218,7 +226,15 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None):
         pytest.fail(str(phases))
 
 
-@pytest.mark.parametrize("runner", [dict(route="trench_cycle", planner_mode="feedforward")], indirect=True)
+@pytest.mark.parametrize("runner", [
+    dict(route="trench_cycle", planner_mode="feedforward", start_yaw_deg=90.0)
+], indirect=True)
+def test_field_odometry_sil(runner):
+    assert not runner.use_map_localization
+    run_sil(runner, 0, False)
+
+
+@pytest.mark.parametrize("runner", [dict(route="trench_cycle", planner_mode="feedforward", use_map_localization=True)], indirect=True)
 @pytest.mark.parametrize("mask", range(8))
 def test_field_localized_handoff(runner, mask):
     run_sil(runner, mask, False)
@@ -226,7 +242,8 @@ def test_field_localized_handoff(runner, mask):
 
 @pytest.mark.parametrize("runner", [
     dict(multi_preset="hold"), dict(multi_preset="repeat30"), dict(multi_preset="speeds"),
-    dict(route="trench_cycle"), dict(route="trench_cycle", planner_mode="mpc"),
+    dict(route="trench_cycle"), dict(route="trench_cycle", planner_mode="mpc", use_map_localization=True),
+    dict(route="trench_cycle", planner_mode="feedforward", start_yaw_deg=90.0),
 ], indirect=True)
 def test_ground_reuse(runner):
     from dsd_ros2.polarity_probe import Probe, save_cache
@@ -407,8 +424,8 @@ def test_hold_drift(runner, tmp_path):
     assert commands < .01 and holding >= .9 and swing <= 2
 
 
-@pytest.mark.parametrize("runner", [dict(route="trench_cycle", planner_mode="feedforward")], indirect=True)
-@pytest.mark.parametrize("event", ["odom", "partial", "timeout", "lost", "position", "yaw", "no_lock", "stale_odom"])
+@pytest.mark.parametrize("runner", [dict(route="trench_cycle", planner_mode="feedforward", use_map_localization=True)], indirect=True)
+@pytest.mark.parametrize("event", ["odom", "partial", "timeout", "lost", "position", "yaw", "no_lock", "stale_odom", "stale_status"])
 def test_field_map_guard(runner, event):
     r = runner
     r.session = (1, 1)
@@ -447,6 +464,10 @@ def test_field_map_guard(runner, event):
             frame(2080, mode)
             assert not r.done
             frame(2100, mode)
+        elif event == "stale_status":
+            r.pose_ns = 1_560_000_000
+            r.plan_state(UInt64MultiArray(data=[1_560_000, 1, 3, 0, r.pose_ns, 1]))
+            r.report.assert_called_once_with("aborted", "localization stale")
         elif event == "stale_odom":
             frame(80, cm.MODE_ODOM_ONLY)
             r.approved = r.session
@@ -468,37 +489,87 @@ def test_field_map_guard(runner, event):
     assert r.done and list(r.mode.publish.call_args.args[0].data) == [link.STOP]
 
 
-def field_tick(r, start, heading, ms=0, stale=None):
+ODOM_START, ODOM_YAW = .3-.7j, .42
+
+
+def field_tick(r, start, heading, ms=0, stale=None, mode=cm.MODE_FULL):
     """Pair a stationary odom origin with an arbitrary field pose, then follow the plan."""
     ns = (1000+ms)*1_000_000
-    axis = complex(math.cos(heading), math.sin(heading))
     position = r.route_plan.sample((ms-60)/1000).position if ms else start
     r.pose_ns = ns
-    r.pose = (position-start)/axis, 0.
+    r.pose = ODOM_START + (position-start)*cmath.exp(1j*(ODOM_YAW-heading)), ODOM_YAW
     r.pair_pose(ns, "odom", r.pose)
-    r.pair_pose(ns, "map", (position, heading))
-    r.health(cm.encode_localization_status(cm.LocalizationStatusData(
-        ns, "map", cm.MODE_FULL, True, True, True, 0., 10, False)))
+    if mode is not None:
+        full = mode == cm.MODE_FULL
+        r.pair_pose(ns, "map", (position if r.use_map_localization else position+1j*(1+ms/1000), heading))
+        r.health(cm.encode_localization_status(cm.LocalizationStatusData(
+            ns, "map", mode, full, full, full, 0., 10, False)))
     if stale:
         setattr(r, stale, 0)
     r.plan_state(UInt64MultiArray(data=[ns//1000, 1, 3 if ms >= 60 else 2, 0, ns, 1]))
 
 
 @pytest.mark.parametrize("runner", [
-    dict(route="trench_cycle", planner_mode="feedforward", team=team) for team in ("blue", "red")
+    dict(route="trench_cycle", planner_mode="feedforward", team=team,
+         use_map_localization=True) for team in ("blue", "red")
 ], indirect=True)
 @pytest.mark.parametrize("degrees", [90, -90, 180, 0])
 @pytest.mark.parametrize("off_center", [False, True])
 def test_field_map_chunks(runner, degrees, off_center):
-    r = runner
-    heading = math.radians(degrees)
+    check_field_chunks(runner, math.radians(degrees), off_center, cm.MODE_FULL)
+
+
+@pytest.mark.parametrize("runner", [
+    dict(route="trench_cycle", planner_mode="feedforward", team=team, start_yaw_deg=degrees)
+    for team in ("blue", "red") for degrees in (90., -90., 180., 0.)
+], indirect=True)
+@pytest.mark.parametrize("mode", [None, cm.MODE_ODOM_ONLY, cm.MODE_LOST, cm.MODE_PARTIAL_WALL, cm.MODE_FULL])
+def test_field_odometry_chunks(runner, mode):
+    assert not runner.use_map_localization
+    check_field_chunks(runner, math.radians(runner.start_yaw_deg), False, mode)
+
+
+@pytest.mark.parametrize("runner", [
+    dict(route="trench_cycle", planner_mode="feedforward", start_x_m=6.45, start_y_m=3.60)
+], indirect=True)
+def test_field_odometry_off_center(runner):
+    check_field_chunks(runner, 0., True, None)
+
+
+@pytest.mark.parametrize("runner", [
+    dict(route="trench_cycle", planner_mode="feedforward", start_x_m=6.471),
+    dict(route="trench_cycle", planner_mode="feedforward", start_y_m=2.561),
+], indirect=True)
+def test_field_odometry_reject_start(runner):
+    runner.report = Mock()
+    field_tick(runner, runner.known_start, 0., mode=None)
+    runner.report.assert_called_once_with("aborted", "start pose outside safe home zone")
+    runner.chunks.publish.assert_not_called()
+
+
+@pytest.mark.parametrize("runner", [
+    dict(route="trench_cycle", planner_mode="feedforward", start_x_m=6.47, start_y_m=4.362)
+], indirect=True)
+@pytest.mark.parametrize("dp,dyaw", [(.061, 0.), (0., math.radians(5.1))])
+def test_field_odometry_tracking_limit(runner, dp, dyaw):
+    runner.report = Mock()
+    field_tick(runner, runner.known_start, 0., mode=None)
+    assert runner.active
+    runner.pose = ODOM_START+dp, ODOM_YAW+dyaw
+    runner.pose_ns = 1_020_000_000
+    runner.plan_state(UInt64MultiArray(data=[1_020_000, 1, 2, 0, runner.pose_ns, 1]))
+    runner.report.assert_called_once_with("aborted", "tracking safety limit")
+    runner.mode.publish.assert_called_once_with(UInt8MultiArray(data=[link.STOP]))
+
+
+def check_field_chunks(r, heading, off_center, mode):
     x = 6.32 if r.team == "blue" else .68
     home = complex(x, 3.462)
     start = complex(6.45 if r.team == "blue" else .55, 3.60) if off_center else home
     low, high = complex(x, 2.481), complex(x, 4.443)
     points = [start] + ([complex(x, 3.60)] if off_center else [])
     points += [low, 3.5+2.481j, low, high, 3.5+4.443j, high, home]
-    field_tick(r, start, heading)
+    field_tick(r, start, heading, mode=mode)
     assert r.active and not r.done
     assert r.route_duration == r.route_plan.duration
     assert len(r.route_plan.starts) == len(points)-1
@@ -509,11 +580,15 @@ def test_field_map_chunks(runner, degrees, off_center):
         for fraction in (0, .5, 1):
             # First segment starts 40 ms after the state timestamp.
             ms = round(1000*(t+h*fraction))+20
-            field_tick(r, start, heading, ms)
+            # A conflicting full fix, followed by silence, must never shift the odometry anchor.
+            status = None if not r.use_map_localization and mode == cm.MODE_FULL and i else mode
+            field_tick(r, start, heading, ms, mode=status)
             assert not r.done
             packet = b"".join(r.chunks.publish.call_args.args[0].data)
             assert link.CHUNK.unpack_from(packet)[2] == (1000+ms+40)*1000
-            offset, angle = r.map_transform
+            angle = ODOM_YAW-heading
+            offset = ODOM_START-cmath.exp(1j*angle)*start
+            assert r.tracking_frame == pytest.approx((offset, math.remainder(angle, math.tau)))
             inverse = complex(math.cos(angle), -math.sin(angle))
             _, px, vx, _, _, py, vy, _, _, yaw, omega, alpha = link.SEGMENT.unpack_from(
                 packet, link.CHUNK.size)
@@ -524,7 +599,7 @@ def test_field_map_chunks(runner, degrees, off_center):
                 assert complex(vx, vy)*inverse == pytest.approx((b-a)*1.875/h, abs=1e-6)
 
 
-@pytest.mark.parametrize("runner", [dict(route="trench_cycle", planner_mode="feedforward")], indirect=True)
+@pytest.mark.parametrize("runner", [dict(route="trench_cycle", planner_mode="feedforward", use_map_localization=True)], indirect=True)
 @pytest.mark.parametrize("start, stale", [
     (6.75+3.46j, None), (3+3.46j, None), (6.32+4.4j, None),
     (6.32+3.462j, "health_ns"), (6.32+3.462j, "map_ns"),

@@ -44,3 +44,26 @@ def test_launch(mode, issuer):
     assert issuer in nodes and "dsd_field_map" not in nodes
     ctx.launch_configurations.update(use_field_map="true")
     assert "dsd_field_map" in [a.node_executable for a in launch["robot"](ctx)]
+
+
+@pytest.mark.parametrize("localized", [False, True])
+def test_field_start_parameters(localized):
+    from unittest.mock import patch
+
+    path = Path(__file__).resolve().parents[1] / "launch/robot.launch.py"
+    ctx = LaunchContext()
+    with patch("launch_ros.actions.Node") as node:
+        launch = runpy.run_path(str(path))
+        for action in launch["generate_launch_description"]().entities[:-1]:
+            action.execute(ctx)
+        ctx.launch_configurations.update(mode="field", sim="false", route="trench_cycle")
+        if localized:
+            ctx.launch_configurations.update(use_map_localization="true", start_yaw_deg="90",
+                                             start_x_m="6.4", start_y_m="3.6")
+        launch["robot"](ctx)
+    params, = [call.kwargs["parameters"][-1] for call in node.call_args_list
+               if call.kwargs["executable"] == "dsd_planner"]
+    assert params["use_map_localization"] is localized
+    assert params["start_yaw_deg"] == (90.0 if localized else 0.0)
+    if localized:
+        assert (params["start_x_m"], params["start_y_m"]) == (6.4, 3.6)

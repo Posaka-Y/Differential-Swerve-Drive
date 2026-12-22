@@ -62,7 +62,12 @@ def robot(context):
     if not use_mission:
         planner["route"] = ParameterValue(route, value_type=str)
         if trench:
-            planner.update(team=arg("team"), trench_speed=float(arg("trench_speed")))
+            planner.update(team=arg("team"), trench_speed=float(arg("trench_speed")),
+                           use_map_localization=arg("use_map_localization") == "true",
+                           start_yaw_deg=float(arg("start_yaw_deg")))
+            for key in ("start_x_m", "start_y_m"):
+                if arg(key):
+                    planner[key] = float(arg(key))
     # Upper body on its own DM-USB2FDCAN link (2026-12-19): the central no longer gets upper
     # goals, and teleop withholds R1 until the upper_dm node reports drive_ok.
     upper_dm = arg("use_upper_dm") == "true"
@@ -184,6 +189,11 @@ def generate_launch_description():
             DeclareLaunchArgument("camera_device", default_value="/dev/video0"),
             DeclareLaunchArgument("camera_mode", default_value="track", choices=["track", "calib"]),
             DeclareLaunchArgument("team", default_value="blue", choices=["blue", "red"]),
+            DeclareLaunchArgument("use_map_localization", default_value="false", choices=["true", "false"]),
+            DeclareLaunchArgument("start_yaw_deg", default_value="0.0",
+                                  description="Initial map heading in degrees (east 0, north 90)"),
+            DeclareLaunchArgument("start_x_m", default_value="", description="Map X, defaults to team home"),
+            DeclareLaunchArgument("start_y_m", default_value="", description="Map Y, defaults to team home"),
             DeclareLaunchArgument("trench_speed", default_value="0.5", choices=["0.5", "1.0", "1.5"]),
             DeclareLaunchArgument("use_field_map", default_value="false", choices=["true", "false"]),
             DeclareLaunchArgument("team_color", default_value="red", choices=["red", "blue"]),
