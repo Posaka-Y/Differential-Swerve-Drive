@@ -1,4 +1,5 @@
 #include "rt_test_rig.h"
+#include <initializer_list>
 
 TrajectoryChunk chunk(uint32_t seq, uint64_t epoch, uint64_t now, float vx)
 {
@@ -96,6 +97,15 @@ void stationary_hold_test()
 
 int main()
 {
+    RtInputs observed{};
+    observed.pose = {1, 2, 1.57079633f};
+    observed.twist = {1, 0, 0};
+    auto projected = pose_at_tick(observed, 10000, 20000);
+    assert(fabsf(projected.x-1)<1e-6f && fabsf(projected.y-2.01f)<1e-6f);
+    for (auto stamp : {0, 9000, 20000, 21000})
+        assert(pose_at_tick(observed, stamp, 20000).y==2);
+    observed.degraded_flags = J4_INCONSISTENT;
+    assert(pose_at_tick(observed, 10000, 20000).y==2);
     stationary_hold_test();
     auto track = [](CentralFbConfig fb, float speed) {
         Rig rig(fb);

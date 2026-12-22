@@ -17,7 +17,9 @@ bool valid(const Segment &s)
     return s.duration_us != 0;
 }
 
-Twist2d correction(const CentralFbConfig &fb, const TrajectoryRef &r, const RtInputs &in)
+} // namespace
+
+Twist2d trajectory_correction(const CentralFbConfig &fb, const TrajectoryRef &r, const RtInputs &in)
 {
     const auto &target = r.pose;
     const auto &measured = in.pose;
@@ -33,10 +35,23 @@ Twist2d correction(const CentralFbConfig &fb, const TrajectoryRef &r, const RtIn
     return {k*vx, k*vy, limit(omega, fb.max_corr_omega_rad_s)};
 }
 
+namespace {
 Twist2d add(Twist2d a, Twist2d b)
 {
     return {a.vx_mps+b.vx_mps, a.vy_mps+b.vy_mps, a.omega_rad_per_s+b.omega_rad_per_s};
 }
+}
+
+Pose2d pose_at_tick(const RtInputs &in, uint64_t sample_us, uint64_t now_us)
+{
+    if (!sample_us || sample_us >= now_us || now_us-sample_us > 10500 || in.degraded_flags)
+        return in.pose;
+    const float age = (now_us-sample_us)*1e-6f;
+    const float turn = age*in.twist.omega_rad_per_s;
+    const float mid = in.pose.yaw+.5f*turn;
+    const float c = cosf(mid), s = sinf(mid);
+    return {in.pose.x+age*(c*in.twist.vx_mps-s*in.twist.vy_mps),
+            in.pose.y+age*(s*in.twist.vx_mps+c*in.twist.vy_mps), in.pose.yaw+turn};
 }
 
 bool TrajectoryChunkQueue::push(const TrajectoryChunk &chunk, uint64_t now)
@@ -316,7 +331,7 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     bool preview = false;
     if (s.trajectory_enabled) {
         const auto &r = out_.reference;
-        auto corr = correction(fb_, r, in);
+        auto corr = trajectory_correction(fb_, r, in);
         // Taper corrections into a planned stop only once inside the terminal
         // deadband so residual noise never chatters steering, while errors > 10 mm
         // still pull cleanly to the goal.

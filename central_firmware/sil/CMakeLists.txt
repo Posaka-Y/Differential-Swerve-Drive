@@ -83,3 +83,10 @@ target_compile_options(steer_reversal_test PRIVATE -Wall -Wextra -Wpedantic -Wer
 target_include_directories(steer_reversal_test PRIVATE ../../firmware/canonical)
 target_link_libraries(steer_reversal_test PRIVATE differential_swerve_central_core canonical_drive)
 add_test(NAME steer_reversal_test COMMAND steer_reversal_test)
+
+add_executable(brake_replay brake_replay.cpp)
+target_link_libraries(brake_replay PRIVATE differential_swerve_central_core)
+target_compile_features(brake_replay PRIVATE cxx_std_17)
+target_compile_options(brake_replay PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_test(NAME brake_replay_test COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_brake_replay.py $<TARGET_FILE:brake_replay>)

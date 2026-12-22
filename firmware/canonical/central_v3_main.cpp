@@ -237,7 +237,7 @@ int main()
         }
 #endif
         if (us>=next) {
-            next=us+5000;
+            next=dsd::central::next_control_us(next,us);
             app.tick(us);
 #ifdef DSD_CAN_RELAY
             app.trace_work(clock_micros()-now);

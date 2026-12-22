@@ -201,6 +201,11 @@ void arm(unsigned expected)
 int main()
 {
     static_assert(sizeof(Polarity)==25 && sizeof(OdomRecovery)==12);
+    static_assert(next_control_us(0,12)==5012);
+    static_assert(next_control_us(5000,5012)==10000);
+    static_assert(next_control_us(5000,5250)==10000);
+    static_assert(next_control_us(5000,5251)==10251);
+    static_assert(next_control_us(5000,18400)==23400);
     ImuLoss loss{};
     auto group=[&](unsigned n, bool sentinel, bool bad=true) {
         const uint64_t t=10000ULL*(n+1);

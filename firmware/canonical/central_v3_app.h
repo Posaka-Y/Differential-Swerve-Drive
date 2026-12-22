@@ -12,6 +12,12 @@
 #endif
 
 namespace dsd::central {
+// Keep normal polling jitter from accumulating into the 200 Hz phase.
+// Rebase on a late tick instead of issuing back-to-back motor commands.
+constexpr uint64_t next_control_us(uint64_t due, uint64_t now) {
+    return (due && now-due <= 250 ? due : now) + 5000;
+}
+
 struct StationaryBias {
     float rest[2]{};
     bool update(int16_t ax,int16_t ay,int16_t gz,bool stationary) {

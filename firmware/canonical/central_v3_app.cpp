@@ -616,6 +616,8 @@ const RtOutput &CentralApp::tick(uint64_t us)
     in.safety.stop_requested |= critical.active;
     const bool powered=op.motor_power_enable;
     RtInputs body=in;
+    if (sample.odom_valid && sample.imu_valid && body.safety.odometry_ok)
+        body.pose=pose_at_tick(in,last_wheels,us);
     for (int i=0;i<3;i++) body.wheels[i]=mount(i).to_body(in.wheels[i]);
     const auto &rt=core.step(us,body);
     op=rt.op;

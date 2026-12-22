@@ -52,6 +52,13 @@ struct RtInputs {
     uint32_t upper_hold_ack = 0;
     bool local_manual = false;
 };
+// Advance a copy of the measured pose to the control timestamp. Never
+// feed this projection back into fusion or extend the sensor watchdog.
+Pose2d pose_at_tick(const RtInputs &in, uint64_t sample_us, uint64_t now_us);
+
+// Before the near-stop taper and stationary hold.
+Twist2d trajectory_correction(const CentralFbConfig &, const TrajectoryRef &, const RtInputs &);
+
 struct RtOutput {
     OperationOutputs op;
     TrajectoryRef reference;

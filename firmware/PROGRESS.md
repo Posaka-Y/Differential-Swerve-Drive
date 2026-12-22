@@ -727,3 +727,7 @@ QF1611の40 kHz制動専用版に7,500 rpm設定を追加。2,000 rpm超は25 µ
   - **Z 軸**：`effective_mass=30.71 kg`, `coulomb=11.54 N`, `viscous=108.48 N·s/m`、未学習ホールドアウト **位置 RMSE `0.57 mm` / 速度 RMSE `3.89 mm/s`（`gate_pass: true`）**。
   - **R 軸**：`effective_mass=6.06 kg`, `coulomb=3.69 N`, `viscous=0.0`、未学習ホールドアウト 位置 RMSE `6.26 mm` / 速度 RMSE `44.61 mm/s`（`gate_pass: false`、`upper_actuators.json` は未更新）。
 - **次回**：R 軸の残差要因分析および `basket_4` 引っかかり区間除外後の再同定を実施し、`upper_actuators.json` 反映可否を判断する。
+
+## 2026-12-22 中央の時刻補正候補 3d83f9c3
+
+205029の周期ずれを受け、200 Hzの期限を前回予定基準に変更。遅れ250 µs超では再基準化。正常な最新測定輪の経過が10.5 ms以下のときだけ、融合値のコピーを現在時刻へ等速度・中間方位で投影し、制御とSTATE_FASTに使用。積分状態、監視期限、閾値とゲインは不変。ARM GCC 13.2.1、中央BIN SHA256 299feff00ff49d2a627a9a710aaa2a6d38b82eedaa25ea919284eb70ca7aa983。Unicornのboot/rotation --candidate通過。実機書込みなし。次は全段回帰と実機での時刻分布確認。
