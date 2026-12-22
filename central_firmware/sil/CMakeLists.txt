@@ -112,3 +112,8 @@ foreach(name IN ITEMS contact_replay tire_contact_test)
     target_link_libraries(${name} PRIVATE differential_swerve_central_core)
 endforeach()
 add_test(NAME tire_contact_test COMMAND tire_contact_test)
+
+add_library(step3_plant SHARED step3_plant.cpp rigid_body.cpp)
+target_compile_features(step3_plant PRIVATE cxx_std_17)
+target_compile_options(step3_plant PRIVATE -Wall -Wextra -Wpedantic -Werror)
+target_link_libraries(step3_plant PRIVATE differential_swerve_central_core)
