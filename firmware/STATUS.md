@@ -2,6 +2,8 @@
 
 **試験・判定変更前に必読**　[試験を進めるための判断方針](../docs/testing/TEST_POLICY.md)。
 
+12/22 B20 8a5cfc23・B40 d8e81b2bは[比較候補](../output/sim-review/inset-home-20261222/README.md)。ARM模擬まで、未書込み。
+
 12/22 実機は[中央R15](releases/central-v3-can-relay-20261222-r15/manifest.json) eee8800c（boot145で照合）。時刻補正候補3d83f9c3はARMビルドと模擬起動・回転まで。未配備。減速先行はSILのみ。
 
 12/21 **中央R13 `a51f4fca`（boot 140）・駆動R5 `c4144fb8`・測位 `e081dc9c` 配備完了・自動極性キャリブ＋床上5往復＋USD地図フィールド35 m自己位置推定を達成**。中央IK操舵角レート制限（540°/s）により35.15 m（最大1.25 m/s・1.41 rad/s）の手動RCで全3輪 `fault=0`（ICR通過 `LIMITS` 落ち解消）。床上 `hold` は Options 1回で `mask=2` 自動判定・逆方向検証・キャッシュ保存・5往復（位置誤差16.7 mm）まで一発完走。Hokuyo＋USD `/map` 自己位置推定は `LOST=0`・`MODE_FULL` 残差中央値 `17.2 mm`。モニターのフィールド地図・軌跡表示も統合済み（`1347705a`）。[実機記録](PROGRESS.md)・[台帳](releases/CURRENT.json)。以下は過去記録。

@@ -731,3 +731,6 @@ QF1611の40 kHz制動専用版に7,500 rpm設定を追加。2,000 rpm超は25 µ
 ## 2026-12-22 中央の時刻補正候補 3d83f9c3
 
 205029の周期ずれを受け、200 Hzの期限を前回予定基準に変更。遅れ250 µs超では再基準化。正常な最新測定輪の経過が10.5 ms以下のときだけ、融合値のコピーを現在時刻へ等速度・中間方位で投影し、制御とSTATE_FASTに使用。積分状態、監視期限、閾値とゲインは不変。ARM GCC 13.2.1、中央BIN SHA256 299feff00ff49d2a627a9a710aaa2a6d38b82eedaa25ea919284eb70ca7aa983。Unicornのboot/rotation --candidate通過。実機書込みなし。次は全段回帰と実機での時刻分布確認。
+
+### 2026-12-22 軌道先読み20/40 msの候補
+80b9ffac。DSD_TRAJECTORY_PREVIEW_MS=20または40で中央CAN中継をビルド。B20 8a5cfc23、B40 d8e81b2b。双方Unicorn boot・rotation --candidate合格、CTest 30件。mini PCへ候補を隔離保存しSHA256照合。実機R15は未変更。12/13・17の旧ログの正解確認およびIsaac比較は未完了。
