@@ -190,16 +190,16 @@ class Probe:
             if not verify and within_tol:
                 return self.fallback(now)
             return self.abort("verification or steering timeout")
-        aligned = (
+        rate_settled = (
             previous
             and now > previous[0]
-            and within_tol
             and all(
                 abs(math.degrees(math.remainder(a - b, math.tau)))
                 <= ref.PROBE_STEER_RATE_SETTLED_DPS * (now - previous[0])
                 for a, b in zip(steer, previous[1])
             )
         )
+        aligned = within_tol and (self.settled is not None or bool(rate_settled))
         if not aligned or state != 3:
             self.samples.clear()
             self.settled = None
