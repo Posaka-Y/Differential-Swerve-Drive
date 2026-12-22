@@ -1,6 +1,7 @@
 """Synthetic checks need NumPy, SciPy and gcc only. No hardware access."""
 from dataclasses import replace
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -79,13 +80,21 @@ class RecoveryTest(unittest.TestCase):
             diag.split(train + [replace(extras[0], name="1_empty_other")])
 
 
-@unittest.skipUnless(diag.DATA.is_dir(), "local r_basic captures unavailable")
+REAL_DATA = Path(os.environ.get("DSD_UPPER_R_DATA", diag.DATA))
+
+
+@unittest.skipUnless(REAL_DATA.is_dir(), "local r_basic captures unavailable")
 class RealCaptureTest(unittest.TestCase):
     def test_frozen_baseline_and_improvement(self):
-        report = diag.diagnose(diag.DATA)
+        report = diag.diagnose(REAL_DATA)
         json.dumps(report, allow_nan=False)
         self.assertEqual(len(report["train"]), 18)
         self.assertEqual(report["holdout"], ["17_empty_r_step_3_10", "18_empty_r_step_50", "19_empty_r_step_150"])
+        clean = diag.diagnose(REAL_DATA, exclude_overflow=True)
+        self.assertEqual(clean["holdout"], report["holdout"])
+        self.assertLess(len(clean["train"]), len(report["train"]))
+        self.assertTrue(clean["candidate"]["gate_pass"])
+        self.assertFalse({int(n.split("_")[0]) for n in clean["train"]} & set(report["overflow_captures"]))
         b, c = report["baseline"], report["candidate"]
         self.assertAlmostEqual(b["pos_rmse_mm"], 6.256537701535794, places=5)
         self.assertAlmostEqual(b["vel_rmse_mm_s"], 44.61301917118082, places=5)

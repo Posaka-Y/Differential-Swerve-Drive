@@ -207,7 +207,7 @@ def score(segments, residuals):
     return result
 
 
-def diagnose(data_dir=DATA):
+def diagnose(data_dir=DATA, *, exclude_overflow=False):
     data_dir = Path(data_dir)
     captures = json.loads((data_dir / "run_manifest.json").read_text())["segments"]
     segments = sysid.load_sysid_dataset(data_dir)
@@ -219,6 +219,11 @@ def diagnose(data_dir=DATA):
         raise ValueError("Missing, duplicated or unexpected trace segment")
     overflow = [c["capture_index"] for c in captures if c.get("clock_sync", {}).get("overflow")]
     train, unseen = split(segments)
+    if exclude_overflow:
+        # Retain exactly the original scoring traces. Only change fitting inputs.
+        train = [s for s in train if int(s.name.split("_", 1)[0]) not in overflow]
+        if not train:
+            raise ValueError("No training captures without overflow")
     p = fit(train)
     baseline, candidate = [], []
     with tempfile.TemporaryDirectory() as tmp:

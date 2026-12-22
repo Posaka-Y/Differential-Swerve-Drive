@@ -2,10 +2,11 @@
 
 **試験・判定変更前に必読**　[試験を進めるための判断方針](docs/testing/TEST_POLICY.md)。
 
-更新 2026-12-21。作業の入口は [AGENTS.md](AGENTS.md)、詳しい資料は [文書索引](docs/PROJECT_DOCUMENT_INDEX.md)。
+更新 2026-12-23。作業の入口は [AGENTS.md](AGENTS.md)、詳しい資料は [文書索引](docs/PROJECT_DOCUMENT_INDEX.md)。
 
 | 分野 | 現状と次の作業 |
 |---|---|
+| ログ解析 | [共通入口](tools/review_log.py) にID・パスを指定。比較と上半身Rは[手順](.claude/skills/run-log-review/SKILL.md)参照。 |
 | 4トレンチ進入 | 12/22 [経路4案の比較](output/sim-review/trench-entry-20261222/README.md)。平面モデル1,152走を集計、V3 Isaac Lab夜間比較を開始。次は入口横ずれと中断を独立条件で確認。実機変更なし。 |
 | 4トレンチ測位評価 | 12/22 [STEP 3](output/sim-review/step3-control-20261222/README.md)。B20/B40の中央候補をビルド、ARM模擬・SIL確認。実機はR15、予測候補は未書込み。 |
 | 4トレンチ実機 | 12/22 233056中央DriveLost。静止・駆動電源隔離・駆動3番配線と給電点検済み。233358でも中央Fault4、駆動3 reason11保持。帰還は未実行。次は駆動3番バス異常の原因切り分け・復旧後に再点検。 |
@@ -16,7 +17,7 @@
 | アーキテクチャ刷新・ROS 2ハイブリッド | 2026-12-19、**WP0〜WP6（正本4 STM32ターゲット ARMビルド＋ROS 2ハイブリッド層＋旧ファーム隔離＋肥大MD分割）までオフライン全完了**（`b338f86`→`53e1ec5`→`6de2e5c`→`6e5bb6f`→`9d027f8`、[境界契約書 v3](docs/communication/CENTRAL_HOST_BOUNDARY_V3.md)、[正本ファーム](firmware/canonical/README.md)、[ROS 2層](ros2_ws/README.md)）。全34検証合格（定数・通信8/8、CTest 14/14、Jazzy ROS 2実結合8/8、STM32 ARM 4/4ゼロヒープ）。Stage 1（10 ms遅延・8の字2 m/s）417.8→**7.7 mm RMS**、実ROS 2 DDS結合**4.7 mm RMS（停止込み10.8 mm）**、Stage 2（12/18実ログ）誤検知0/14・`h2r` 306.6 ms前検知・縮退差3.24 mm、CAN1占有率**5.85%**。その後mini PCでのcolconビルドと中央V3のUSB接続を確認。実走は未実施。 |
 | OB会デモ | [旋回試験](docs/testing/V3_ROTATION_TRIAL.md)は5枚のARM模擬で給電確認・台上・床上・異常停止を確認。実機は開始操作前に中止。現地の測位CANとロジック給電の点検、候補の反映と無励磁再点検が残る。3輪の原点は放射状。実極性・実回転は未確認。[手順](docs/software/OB_DEMO_HANDOFF.md) |
 | 床球・かごカメラ | 12/16、統合ファーム `5c09dce8` の既知 Z（`20..349 mm`・7 高さ）× ArUco 4 枚（108 コーナー）の同時同定で `ak_camera.py` に Z 連動床高（`H0=158.51 mm`、上限 `518.01 mm`）と傾き補正 `world_slopes()`（`f=1420.66 px`, `cx=1345.26`, `cy=781.34`, `tilt=(-0.313°, +0.851°)`）を追加。330 mm 昇降での床 XY ドリフトを `4.1〜4.8 mm → 0.63〜0.86 mm` へ圧縮（perception テスト 11 件全通過）。次は任意の Z 高さでの実かご上縁検出と R オフセット照合。[記録](PROGRESS.md#2026-12-16-zスイープ既知高さによるak-camera内部外部同時同定) |
-| 上半身・Z試験 | 12/17、モデル同定基盤を実機投入。統合駆動 **`6e8ee084`**（16728 B, CRC32 `9af2ec22`, R CAN2 `TME1` 待ち・追いつき tick 保護・DM3519 `d[0]==2` フィルタ修正）を無通電 CAN 書込みし、空荷 `z-basic` 14 本・`r-basic` 20 本・`posture-z` 24 本・かご把持 `basket` Z 16 本の計 **74 キャプチャ** を収録完了（`--burst 64 --pace-us 1200` で高速回収、安全順ホーミング `Z_max→R_min→Z_min`、サーボ極性 `500 us=閉 / 1600 us=開` を実機確定）。オフライン 3 段階同定（[upper_sysid.py](simulation/isaac_sim/upper_sysid.py)）で **Z 軸は未学習ホールドアウト位置 RMSE `0.57 mm` / 速度 RMSE `3.89 mm/s` で PASS**（R 軸 `6.26 mm` / `44.61 mm/s` は要詳細解析、`upper_actuators.json` は未更新）。[記録](firmware/PROGRESS.md#2026-12-17-上半身zr実機sysid収録74本とz軸057mm同定合格) |
+| 上半身・Z試験 | 12/17、モデル同定基盤を実機投入。統合駆動 **`6e8ee084`**（16728 B, CRC32 `9af2ec22`, R CAN2 `TME1` 待ち・追いつき tick 保護・DM3519 `d[0]==2` フィルタ修正）を無通電 CAN 書込みし、空荷 `z-basic` 14 本・`r-basic` 20 本・`posture-z` 24 本・かご把持 `basket` Z 16 本の計 **74 キャプチャ** を収録完了（`--burst 64 --pace-us 1200` で高速回収、安全順ホーミング `Z_max→R_min→Z_min`、サーボ極性 `500 us=閉 / 1600 us=開` を実機確定）。オフライン 3 段階同定（[upper_sysid.py](simulation/isaac_sim/upper_sysid.py)）で **Z 軸は未学習ホールドアウト位置 RMSE `0.57 mm` / 速度 RMSE `3.89 mm/s` で PASS**（12/23に空荷R候補を[再評価](firmware/STATUS.md)、未学習3区間の位置1.39 mm・速度11.19 mm/s、`upper_actuators.json` は未更新）。[記録](firmware/PROGRESS.md#2026-12-17-上半身zr実機sysid収録74本とz軸057mm同定合格) |
 | 上半身・動力 | 12/16、θ（故障の申告あり）とLEDを外し、R・Zで励磁。R（C610 ID 1）・Z（DM ID 2、返信0x12）ともCANで応答。Zの＋方向は下（手で動かして確認）。電流の遮断は合計20 Aを2回、電圧は1.2 V低下で停止。上側リミット（J504／PC3）は手押し再試験で解放Low・押下Highを確認。先のHigh張り付きの原因は未特定。[再試験](firmware/PROGRESS.md#2026-12-16-z上限スイッチの再確認)上半身は位置監視版 `6621f1d0`。中央V2は給電1回ごとに書込みなしの再起動が必要。[実機記録](firmware/PROGRESS.md#2026-12-16-zのエンコーダー方向手で下へ動かす) |
 | 地図経路 | 実用目標は駆動輪が瞬間的に900 rpmに到達すること。維持時間は参考値。実機未確認。12/13に実測地図と大会USDで迂回・入口閉塞・逆経路と固定経路11条件の速度配分をオフライン確認。[経路シミュレーター](output/sim-review/map-route.html)。次は実測外形を反映し、基準と段階1の追従・停止余裕をシムで比較。実機未接続。 |
 | 8の字（上半身装着） | 12/18、0.8 m/s・t420。ばね換装後はh1rが完走、h2はU3のJOG_BUS、点検後のh2rはJ4の計数急減と追従差150.3 mmで中断。静止・出力OFFを確認しmini PCを停止。次は機構修正後、無励磁でJ4両方向とU3を確認し低速評価。[結果とファーム改善案](output/sim-review/odom-recal-20261218/imu-odom.md)・[12/17の比較](output/sim-review/fig8-upper-20261217/README.md) |
