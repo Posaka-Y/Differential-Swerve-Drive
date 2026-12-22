@@ -222,15 +222,17 @@ class GridMatcher:
         rms = float(np.sqrt(np.mean(residuals[inliers] ** 2)))
         singular = np.linalg.svd(jac[inliers], compute_uv=False)
         ratio = float(singular[-1] / singular[0]) if singular[0] > 0 else 0.
+        _, xy_strength, xy_axes = np.linalg.svd(jac[inliers, :2], full_matrices=False)
+        xy_ratio = float(xy_strength[1] / xy_strength[0]) if xy_strength[0] > 0 else 0.
         reason = "accepted"
         wall_normal = None
         delta = fit.x
-        if ratio < .08:
-            # In a straight corridor only translation normal to the wall and yaw are observable.
-            _, strength, axes = np.linalg.svd(jac[inliers, :2], full_matrices=False)
-            if strength[0] == 0 or strength[1] > .05 * strength[0]:
+        if ratio < .08 or xy_ratio < .32:
+            # In a straight corridor (or when along-wall returns are sparse) only
+            # translation normal to the wall and yaw are reliably observable.
+            if xy_strength[0] == 0 or (ratio < .08 and xy_strength[1] > .32 * xy_strength[0]):
                 return Match("weak_geometry", count, rms, ratio)
-            normal = axes[0]
+            normal = xy_axes[0]
             basis = np.array([[normal[0], 0.], [normal[1], 0.], [0., 1.]])
             reduced_bounds = bounds[[0, 2]]
             fit = least_squares(
