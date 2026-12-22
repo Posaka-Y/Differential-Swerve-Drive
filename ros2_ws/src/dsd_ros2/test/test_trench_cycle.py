@@ -33,12 +33,13 @@ def test_map():
 
 
 @pytest.mark.parametrize("mode,issuer", [("field", "dsd_planner"), ("trial", "dsd_trial")])
-def test_launch(mode, issuer):
+@pytest.mark.parametrize("route", ["trench_cycle", "trench_smooth"])
+def test_launch(mode, issuer, route):
     launch = runpy.run_path(str(Path(__file__).resolve().parents[1] / "launch/robot.launch.py"))
     ctx = LaunchContext()
     for action in launch["generate_launch_description"]().entities[:-1]:
         action.execute(ctx)
-    ctx.launch_configurations.update(mode=mode, sim="false", route="trench_cycle",
+    ctx.launch_configurations.update(mode=mode, sim="false", route=route,
                                      team="red", trench_speed="1.0")
     nodes = [a.node_executable for a in launch["robot"](ctx)]
     assert issuer in nodes and "dsd_field_map" not in nodes
@@ -85,3 +86,52 @@ def test_pullout_and_dwell(team, home, lane, on_lane):
     assert [p for p in points[1:] if p in stops] == stops
     for p, start, travel, end in zip(points[1:], plan.starts, plan.travel, ends, strict=True):
         assert end-start-travel == pytest.approx(1.7 if p in stops else .4)
+
+
+@pytest.mark.parametrize("team", ["blue", "red"])
+@pytest.mark.parametrize("speed", [.5, 1., 1.5])
+def test_smooth_profile(team, speed):
+    import math
+    from dsd_ros2.field_map_node import rectangles
+    from dsd_ros2.trajectory import TrenchCycle, TrenchSmooth
+    from dsd_ros2.trial_scenarios import Scenario
+
+    plan = TrenchSmooth(speed, team)
+    trial = Scenario("trench_smooth", speed_m_s=speed, team=team)
+    assert (trial.limit, trial.angle_limit) == (.060, math.radians(5))
+    assert plan.duration < .9*TrenchCycle(speed, team).duration
+    _, walls = rectangles()
+    assert len(walls) == 16
+    # The east/west perimeter is only 350 mm from the nominal home.
+    # Check those two walls separately, including on the return.
+    timber = [w for w in walls if w[0] != 6.962 and w[2] != .038]
+    assert len(timber) == 14
+    stops = [3.5+2.481j, 3.5+4.443j, plan.home]
+    previous = plan.home
+    for t, h, stop in zip(plan.starts, plan.travel, stops, strict=True):
+        assert plan.sample(t+h+.5).position+plan.home == pytest.approx(stop)
+        assert plan.sample(t+h+.5) == trial.sample(t+h+.5)
+        for k in range(round(h/.002)+1):
+            ref = plan.sample(t+k*.002)
+            p = plan.home+ref.position
+            assert abs(p.real-3.5) <= 3.112+1e-12
+            # Swept box between samples against the map rectangles.
+            left, right = sorted((previous.real, p.real))
+            bottom, top = sorted((previous.imag, p.imag))
+            for x, y, r, b in timber:
+                assert math.hypot(max(x-right, left-r, 0), max(y-top, bottom-b, 0)) >= .480
+            previous = p
+            v, a = ref.velocity, ref.acceleration
+            assert abs(v) <= speed and abs(a) <= 1.5
+            if 0 < k < round(h/.002):
+                assert abs(v) > 0
+                assert abs((a/v).imag) < math.radians(240)
+                assert abs((a/v).imag)*abs(v) <= 1.2
+                assert abs((a/v).real)*abs(v) <= 1.2
+        # Both sides of every polynomial join, including the holds.
+        for k in range(round(h/.08)+1):
+            at = t+k*.08
+            before, after = plan.sample(at-1e-8), plan.sample(at+1e-8)
+            assert abs(before.position-after.position) < 4e-8
+            assert abs(before.velocity-after.velocity) < 4e-8
+            assert abs(before.acceleration-after.acceleration) < 1e-6

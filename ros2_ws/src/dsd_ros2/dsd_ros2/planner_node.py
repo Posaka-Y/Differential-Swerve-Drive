@@ -20,6 +20,7 @@ from .trajectory import (
     chunk,
     DURATION,
     TrenchCycle,
+    TRENCH_ROUTES,
     TIMEOUT_NS,
     WaypointTrajectory,
     angle_delta,
@@ -83,13 +84,13 @@ class Planner(SessionNode):
         self.route_plan = self.route
         self.route_duration = DURATION.get(self.route)
         self.use_map_localization = self.declare_parameter("use_map_localization", False).value
-        if self.route == "trench_cycle":
+        if self.route in TRENCH_ROUTES:
             self.start_yaw_deg = finite(self.declare_parameter("start_yaw_deg", 0.0).value)
             x = self.declare_parameter("start_x_m", math.nan).value
             y = self.declare_parameter("start_y_m", math.nan).value
             self.trench_speed = self.declare_parameter("trench_speed", 0.5).value
             self.team = self.declare_parameter("team", "blue").value
-            self.route_plan = TrenchCycle(self.trench_speed, self.team)
+            self.route_plan = TRENCH_ROUTES[self.route](self.trench_speed, self.team)
             home = self.route_plan.home
             self.known_start = complex(home.real if math.isnan(x) else finite(x),
                                        home.imag if math.isnan(y) else finite(y))
@@ -358,7 +359,7 @@ class Planner(SessionNode):
         if self.ground:
             self.pending = self.start_us is None
         if self.pending and state == 2 and self.pose and abs(ns - self.pose_ns) <= 20000000:
-            if self.ground and self.route == "trench_cycle":
+            if self.ground and self.route in TRENCH_ROUTES:
                 p, yaw = self.pose
                 if self.use_map_localization:
                     if (not self.localized or self.map_transform is None
@@ -377,7 +378,7 @@ class Planner(SessionNode):
                 xmin, xmax = (5.85, 6.66) if self.team == "blue" else (.34, 1.15)
                 if not (xmin <= start.real <= xmax and 2.562 <= start.imag <= 4.362):
                     return self.finish("start pose outside safe home zone")
-                self.route_plan = TrenchCycle(self.trench_speed, self.team,
+                self.route_plan = TRENCH_ROUTES[self.route](self.trench_speed, self.team,
                                               map_start=(start, heading))
                 self.route_duration = self.route_plan.duration
                 self.origin, self.yaw = self.tracking_frame = (offset, angle)
@@ -397,7 +398,7 @@ class Planner(SessionNode):
                 return self.finish("RUN timeout" if state == 2 else None)
             self.mode.publish(UInt8MultiArray(data=[link.STOP]))
             return
-        if self.ground and self.route == "trench_cycle":
+        if self.ground and self.route in TRENCH_ROUTES:
             if self.use_map_localization:
                 if abs(ns-self.health_ns) >= TIMEOUT_NS:
                     return self.finish("localization stale")

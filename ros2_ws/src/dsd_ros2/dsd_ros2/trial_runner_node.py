@@ -7,7 +7,7 @@ from tools.link import dsd_link as link
 
 from . import octets, qos, run
 from .session_node import SessionNode
-from .trajectory import chunk
+from .trajectory import TRENCH_ROUTES, chunk
 from .multi_trial import MultiTrial
 from .trial_scenarios import load_scenario
 
@@ -20,8 +20,8 @@ class TrialRunner(SessionNode):
         self.require_peers = self.declare_parameter("require_peers", True).value
         route = self.declare_parameter("route", "").value
         if route:
-            if route != "trench_cycle" or self.multi or self.trial_config:
-                raise ValueError("expected a single trench_cycle trial")
+            if route not in TRENCH_ROUTES or self.multi or self.trial_config:
+                raise ValueError("expected a single trench trial")
             self.trial_config = dict(scenario=route, team=self.declare_parameter("team", "blue").value,
                                      speed_m_s=self.declare_parameter("trench_speed", 0.5).value)
         self.plan = MultiTrial(self.multi) if self.multi else load_scenario(self.trial_config)
@@ -53,7 +53,7 @@ class TrialRunner(SessionNode):
     def execute(self, msg):
         now, epoch, state, *_ = msg.data
         if not self.seq:
-            trench = not self.multi and self.plan.name == "trench_cycle"
+            trench = not self.multi and self.plan.name in TRENCH_ROUTES
             self.origin, self.heading = self.survey if trench else self.pose
         if now < self.next:
             return

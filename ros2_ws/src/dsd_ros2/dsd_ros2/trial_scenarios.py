@@ -2,7 +2,7 @@
 import math
 from pathlib import Path
 
-from .trajectory import DRIVE, DURATION, Reference, TrenchCycle, WaypointTrajectory, angle_delta, finite, sample
+from .trajectory import TRENCH_ROUTES, DRIVE, DURATION, Reference, TrenchCycle, WaypointTrajectory, angle_delta, finite, sample
 
 
 def positive(value):
@@ -26,7 +26,7 @@ class Scenario:
         self.name = scenario
         self.tolerance, self.limit = positive(tolerance_m), positive(safety_m)
         self.angle_tol, self.angle_limit = positive(tolerance_rad), positive(safety_rad)
-        if scenario == "trench_cycle":
+        if scenario in TRENCH_ROUTES:
             self.limit = min(self.limit, TrenchCycle.safety_m)
             self.angle_limit = min(self.angle_limit, TrenchCycle.safety_rad)
         if self.tolerance >= self.limit or self.angle_tol >= self.angle_limit:
@@ -36,15 +36,15 @@ class Scenario:
         dwell = positive(dwell_s)
         self.legs = []
         self.duration = 0.
-        if scenario == "trench_cycle":
+        if scenario in TRENCH_ROUTES:
             if rpm is not None or (speed_mps is not None and speed_m_s is not None):
                 raise ValueError("specify one trench speed in m/s")
             speed = speed_m_s if speed_m_s is not None else speed_mps
-            self.cycle = TrenchCycle(0.5 if speed is None else speed, team, dwell)
+            self.cycle = TRENCH_ROUTES[scenario](0.5 if speed is None else speed, team, dwell)
             self.duration = self.cycle.duration
             return
         if speed_m_s is not None:
-            raise ValueError("speed_m_s requires trench_cycle")
+            raise ValueError("speed_m_s requires a trench route")
         if scenario == "figure8":
             self.duration = DURATION["figure8"] + dwell
             return
@@ -82,7 +82,7 @@ class Scenario:
                     start = end
 
     def reference(self, t):
-        if self.name == "trench_cycle":
+        if self.name in TRENCH_ROUTES:
             return self.cycle.reference(t)
         if self.name == "figure8":
             p, v = sample("figure8", t)

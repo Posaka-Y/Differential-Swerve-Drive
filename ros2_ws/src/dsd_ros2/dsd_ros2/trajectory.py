@@ -47,8 +47,8 @@ def eight(s):
 def sample(route, t):
     """Local position and velocity in metres and m/s, fixed yaw."""
     t = max(0.0, min(t, DURATION[route]))
-    if route == "trench_cycle":
-        r = _DEFAULT_TRENCH.sample(t)
+    if route in TRENCH_ROUTES:
+        r = _DEFAULT_TRENCH[route].sample(t)
         return r.position, r.velocity
     if route == "axis_cycle":
         # right, left, back, front with a 0.5 s hold after each leg.
@@ -189,8 +189,123 @@ class TrenchCycle:
         return self.reference(t)[0]
 
 
-_DEFAULT_TRENCH = TrenchCycle()
-DURATION["trench_cycle"] = _DEFAULT_TRENCH.duration
+def _fillet_path(points):
+    """Sample straight lines and quartic Bézier turns with zero end curvature."""
+    yield points[0], 0.
+    for a, b, c in zip(points, points[1:], points[2:]):
+        incoming, outgoing = b-a, c-b
+        cut = min(.45, abs(incoming)/2, abs(outgoing)/2)
+        x, y = -incoming*cut/abs(incoming), outgoing*cut/abs(outgoing)
+        yield b+x, 0.
+        # Control points relative to b: x, .45x, 0, .45y, y.
+        for k in range(1, 81):
+            u = k/80
+            v = 1-u
+            p = b + x*v**3*(1+.8*u) + y*u**3*(1+.8*v)
+            d = -x*v*v*(2.2+3.2*u) + y*u*u*(2.2+3.2*v)
+            dd = x*v*(1.2+9.6*u) + y*u*(1.2+9.6*v)
+            yield p, abs((d.conjugate()*dd).imag)/abs(d)**3
+    yield points[-1], 0.
+
+
+class _SmoothLeg:
+    """Forward/backward squared-speed envelope, then a uniform cubic B-spline."""
+    step = .08
+    a_tan_max = 1.05
+    a_lat_max = 1.
+    rate_max = math.radians(240)
+
+    def __init__(self, points, speed, entering):
+        path, limit = [], []
+        for p, curvature in _fillet_path(points):
+            # Subdivide long straights so acceleration and braking can meet.
+            if path:
+                a = path[-1]
+                n = math.ceil(abs(p-a)/.012)
+                for k in range(1, n):
+                    path.append(a+(p-a)*(k/n))
+                    limit.append(speed**2)
+            path.append(p)
+            limit.append(min(speed**2, self.a_lat_max/curvature, (self.rate_max/curvature)**2)
+                         if curvature else speed**2)
+        # Only 1 mm of lateral error budget remains inside either trench.
+        # Limit the inbound straight after steering, retaining full exit speed.
+        if entering:
+            for i, p in enumerate(path):
+                if p.imag == points[-1].imag:
+                    limit[i] = min(limit[i], .95**2)
+        ds = [abs(b-a) for a, b in itertools.pairwise(path)]
+        limit[0] = limit[-1] = 0.
+        for i, distance in enumerate(ds):
+            limit[i+1] = min(limit[i+1], limit[i]+2*self.a_tan_max*distance)
+        for i in reversed(range(len(ds))):
+            limit[i] = min(limit[i], limit[i+1]+2*self.a_tan_max*ds[i])
+        speeds = list(map(math.sqrt, limit))
+        times = [0.]
+        for i, distance in enumerate(ds):
+            times.append(times[-1]+2*distance/(speeds[i]+speeds[i+1]))
+
+        # Resample constant-acceleration intervals. Tripled end controls give
+        # exactly zero velocity and acceleration at each dwell.
+        self.controls = [path[0]]*3
+        count = math.ceil(times[-1]/self.step)
+        for k in range(1, count):
+            t = k*times[-1]/count
+            i = bisect.bisect_right(times, t)-1
+            dt = t-times[i]
+            u = dt/(times[i+1]-times[i])
+            s = dt*(speeds[i]+.5*u*(speeds[i+1]-speeds[i]))
+            self.controls.append(path[i]+(path[i+1]-path[i])*(s/ds[i]))
+        self.controls.extend([path[-1]]*3)
+        self.duration = (count+2)*self.step
+
+    def sample(self, t, yaw):
+        h = self.step
+        i = min(int(t/h), len(self.controls)-4)
+        u = t/h-i
+        a, b, c, d = self.controls[i:i+4]
+        v, w, z = b-a, c-b, d-c
+        acc, jerk = w-v, z-2*w+v
+        vel = (v+w)/2
+        p = b+acc/6+u*(vel+u*(acc/2+u*jerk/6))
+        return Reference(p, (vel+u*(acc+u*jerk/2))/h, (acc+u*jerk)/h**2,
+                         jerk/h**3, yaw, 0., 0.)
+
+
+class TrenchSmooth(TrenchCycle):
+    """Three continuous traversals with holds only at the trenches and home."""
+
+    def __init__(self, speed_m_s=.5, team="blue", dwell_s=1., *, map_start=None):
+        super().__init__(speed_m_s, team, dwell_s, map_start=map_start)
+        self.legs = []
+        self.starts, self.travel = [], []
+        self.duration = 0.
+        outbound = self.points[:-6]
+        # A very short lateral pullout would demand an arbitrarily tight turn.
+        if len(outbound) == 4 and abs(outbound[1]-outbound[0]) < .15:
+            outbound = (outbound[0], *outbound[2:])
+        for i, points in enumerate((outbound, self.points[-7:-3], self.points[-4:])):
+            leg = _SmoothLeg(points, speed_m_s, entering=i < 2)
+            self.legs.append(leg)
+            self.starts.append(self.duration)
+            self.travel.append(leg.duration)
+            self.duration += leg.duration+dwell_s
+
+    def reference(self, t):
+        i = max(0, bisect.bisect_right(self.starts, t)-1)
+        dt = t-self.starts[i]
+        leg = self.legs[i]
+        if dt <= 0 or dt >= leg.duration:
+            p = leg.controls[0 if dt <= 0 else -1]
+            ref = Reference(p, 0j, 0j, 0j, self.heading, 0., 0.)
+        else:
+            ref = leg.sample(dt, self.heading)
+        return ref, i, None, dt >= leg.duration
+
+
+TRENCH_ROUTES = {"trench_cycle": TrenchCycle, "trench_smooth": TrenchSmooth}
+_DEFAULT_TRENCH = {name: cls() for name, cls in TRENCH_ROUTES.items()}
+DURATION.update({name: plan.duration for name, plan in _DEFAULT_TRENCH.items()})
 
 
 def chunk(route, seq, epoch, t0_us, start_us, origin=0j, yaw=0.0):

@@ -24,7 +24,7 @@ from rclpy.time import Time
 from dsd_ros2.polarity_probe import load_cache
 from dsd_ros2.trial_runner_node import TrialRunner
 from dsd_ros2.field_map_node import field_grid, rectangles
-from dsd_ros2.trajectory import TrenchCycle
+from dsd_ros2.trajectory import TRENCH_ROUTES, TrenchCycle
 from dsd_ros2.trial_scenarios import Scenario
 from tools.constants.control_gains import GAINS_HASH, GAINS
 from tools.constants.robot_constants import CONSTANTS_HASH
@@ -100,6 +100,7 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None):
             anchor, axis = 0j, cmath.exp(1j*heading)
             previous = home
             margin = math.inf
+            peak = 0.
             r.motion_state = Mock()
         for n in range(1500 + math.ceil(duration*100)):
             flags = link.CONNECTED | link.NEUTRAL | (link.R1 if state in (2, 3) else 0)
@@ -154,6 +155,8 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None):
                 r.diag(DiagnosticArray(header=odom.header, status=[DiagnosticStatus(name="Central")]))
             if field:
                 current = home + axis*(complex(x, y)-anchor)
+                if r.start is not None and not r.use_map_localization:
+                    peak = max(peak, abs(current-r.route_plan.sample((us-r.start)*1e-6).position))
                 margin = min(margin, clearance(previous, current, walls))
                 previous = current
                 assert not r.drive_fault
@@ -184,7 +187,9 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None):
                 r.chunks.publish.assert_not_called()
             if field and r.done:
                 assert (us-r.start)*1e-6 >= r.route_duration
-                print(f"SIL {r.start_yaw_deg=} {r.trench_speed=} timber margin={margin*1000:.3f} mm")
+                print(f"SIL {r.team=} {r.start_yaw_deg=} {r.trench_speed=} "
+                      f"peak={peak*1000:.3f} mm timber margin={margin*1000:.3f} mm")
+                assert peak < .060
                 assert margin >= .080
                 assert not decoder.drops and state == 3 and applied
                 assert abs(complex(x, y)) < .005
@@ -202,7 +207,7 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None):
                     assert r.yaw == pytest.approx(math.remainder(yaw-heading, math.tau))
                 elif field:
                     assert (r.origin, r.yaw) == pytest.approx((1j*home, -math.pi/2))
-                elif r.multi or r.plan.name != "trench_cycle":
+                elif r.multi or r.plan.name not in TRENCH_ROUTES:
                     assert (r.origin, r.heading) == r.pose
                 else:
                     assert (r.origin, r.heading) == (0j, 0.)
@@ -221,7 +226,8 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None):
                     assert abs(math.degrees(yaw-r.probe.origin[2])) <= 3
                 if field and r.mpc:
                     assert r.mpc_stats is not None
-                    return
+                    if r.route != "trench_smooth":
+                        return
                 if not field and trace is None:
                     return
         pytest.fail(str(phases))
@@ -650,3 +656,28 @@ def test_field_occupied_cell_clearance(team):
     # y=3.962 face occupies cells up to y=3.975, leaving 4.443-3.975-.400.
     margin = min(clearance(a, b, cells) for a, b in zip(plan.points[1:-2], plan.points[2:-1]))
     assert margin == pytest.approx(.068)
+
+
+@pytest.mark.parametrize("runner", [
+    dict(route="trench_smooth", team=team, trench_speed=speed, planner_mode=mode,
+         start_yaw_deg=yaw, use_map_localization=False)
+    for speed in (.5, 1., 1.5) for team in ("blue", "red") for yaw in (180., 90.)
+    for mode in ("feedforward", "mpc") if speed < 1.5 or mode == "feedforward"
+], indirect=True)
+def test_ground_trench_smooth(runner):
+    run_sil(runner, 0, False)
+
+
+@pytest.mark.parametrize("runner", [
+    dict(route="trench_smooth", planner_mode="feedforward", start_yaw_deg=yaw,
+         start_x_m=6.45, start_y_m=3.60, use_map_localization=localized)
+    for localized in (True, False) for yaw in (90., -90., 180., 0.)
+], indirect=True)
+def test_smooth_anchor(runner):
+    start = 6.45+3.60j
+    heading = math.radians(runner.start_yaw_deg)
+    field_tick(runner, start, heading, mode=cm.MODE_FULL if runner.use_map_localization else None)
+    assert runner.active
+    assert runner.route_plan.sample(0).position == pytest.approx(start)
+    assert math.remainder(runner.route_plan.heading-heading, math.tau) == pytest.approx(0.)
+    assert runner.route_plan.sample(runner.route_duration).position == runner.route_plan.home
