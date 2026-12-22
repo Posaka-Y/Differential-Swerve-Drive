@@ -67,3 +67,21 @@ def test_field_start_parameters(localized):
     assert params["start_yaw_deg"] == (90.0 if localized else 0.0)
     if localized:
         assert (params["start_x_m"], params["start_y_m"]) == (6.4, 3.6)
+
+
+@pytest.mark.parametrize("team,home,lane", [("blue", 6.612, 6.), ("red", .388, 1.)])
+@pytest.mark.parametrize("on_lane", [False, True])
+def test_pullout_and_dwell(team, home, lane, on_lane):
+    from dsd_ros2.trajectory import TrenchCycle
+
+    center = complex(lane, 3.462)
+    box = complex(home, 3.462)
+    plan = TrenchCycle(team=team, dwell_s=1.7, map_start=(center, 0.) if on_lane else None)
+    points = [p if on_lane else box+p for p in plan.points]
+    assert points[:2] == ([center, complex(lane, 2.481)] if on_lane else [box, center])
+    assert points[-2:] == [center, box]
+    ends = plan.starts[1:] + [plan.duration]
+    stops = [3.5+2.481j, 3.5+4.443j, box]
+    assert [p for p in points[1:] if p in stops] == stops
+    for p, start, travel, end in zip(points[1:], plan.starts, plan.travel, ends, strict=True):
+        assert end-start-travel == pytest.approx(1.7 if p in stops else .4)

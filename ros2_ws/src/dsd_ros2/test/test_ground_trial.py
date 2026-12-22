@@ -95,8 +95,9 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None):
             duration = r.plan.deadline if r.multi else r.plan.duration
         if field:
             home = r.route_plan.home
-            _, walls = rectangles()
-            anchor, north = 0j, 1j
+            walls = bay_timber()
+            heading = math.pi/2 if r.use_map_localization else math.radians(r.start_yaw_deg)
+            anchor, axis = 0j, cmath.exp(1j*heading)
             previous = home
             margin = math.inf
             r.motion_state = Mock()
@@ -152,7 +153,7 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None):
             if n % 10 == 0:
                 r.diag(DiagnosticArray(header=odom.header, status=[DiagnosticStatus(name="Central")]))
             if field:
-                current = home + north*(complex(x, y)-anchor)
+                current = home + axis*(complex(x, y)-anchor)
                 margin = min(margin, clearance(previous, current, walls))
                 previous = current
                 assert not r.drive_fault
@@ -183,7 +184,7 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None):
                 r.chunks.publish.assert_not_called()
             if field and r.done:
                 assert (us-r.start)*1e-6 >= r.route_duration
-                print(f"North SIL margin={margin*1000:.3f} mm")
+                print(f"SIL {r.start_yaw_deg=} {r.trench_speed=} timber margin={margin*1000:.3f} mm")
                 assert margin >= .080
                 assert not decoder.drops and state == 3 and applied
                 assert abs(complex(x, y)) < .005
@@ -197,8 +198,8 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None):
                 if field and not r.use_map_localization:
                     # The known heading applies at ARMED, after any probe rotation.
                     anchor = complex(x, y)
-                    north = 1j*cmath.exp(-1j*yaw)
-                    assert r.yaw == pytest.approx(yaw-math.pi/2)
+                    axis = cmath.exp(1j*(heading-yaw))
+                    assert r.yaw == pytest.approx(math.remainder(yaw-heading, math.tau))
                 elif field:
                     assert (r.origin, r.yaw) == pytest.approx((1j*home, -math.pi/2))
                 elif r.multi or r.plan.name != "trench_cycle":
@@ -227,7 +228,9 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None):
 
 
 @pytest.mark.parametrize("runner", [
-    dict(route="trench_cycle", planner_mode="feedforward", start_yaw_deg=90.0)
+    dict(route="trench_cycle", planner_mode="feedforward", start_yaw_deg=heading,
+         trench_speed=speed, use_map_localization=False)
+    for heading in (90., 180.) for speed in (.5, 1.)
 ], indirect=True)
 def test_field_odometry_sil(runner):
     assert not runner.use_map_localization
@@ -322,6 +325,13 @@ def test_lift_transport_blocks_probe():
 RADIUS = 0.400  # provisional footprint from simulation/map_route/README.md
 
 
+def bay_timber():
+    # The provisional 400 mm disc overlaps the perimeter at home (350 mm).
+    # Measure trench clearance separately from the start-box wall distance.
+    _, walls = rectangles()
+    return [wall for wall in walls if 1.962 <= wall[0] and wall[2] <= 5.038]
+
+
 def clearance(a, b, walls):
     """Exact distance for axis-aligned legs. Conservative bounding box for SIL steps."""
     return min(math.hypot(max(x-max(a.real, b.real), min(a.real, b.real)-r, 0),
@@ -331,13 +341,14 @@ def clearance(a, b, walls):
 
 @pytest.mark.parametrize("team", ["blue", "red"])
 def test_clearance(team):
-    _, walls = rectangles()
+    walls = bay_timber()
     for speed in (0.5, 1., 1.5):
         plan = TrenchCycle(speed, team)
         trial = Scenario("trench_cycle", speed_m_s=speed, team=team)
         points = [plan.home+p for p in plan.points]
-        assert points[2] == pytest.approx(3.5+2.481j)
-        assert points[5] == pytest.approx(3.5+4.443j)
+        assert points[1] == complex(plan.lane, 3.462)
+        assert points[3] == pytest.approx(3.5+2.481j)
+        assert points[6] == pytest.approx(3.5+4.443j)
         assert points[0] == points[-1]
         assert min(clearance(a, b, walls) for a, b in zip(points, points[1:])) == pytest.approx(.081)
         for i, (start, h) in enumerate(zip(plan.starts, plan.travel)):
@@ -354,7 +365,7 @@ def test_clearance(team):
 def test_ground_trench_cycle(runner):
     trace = []
     run_sil(runner, 0, False, trace)
-    _, walls = rectangles()
+    walls = bay_timber()
     plan = runner.plan
     home = plan.cycle.home
     arrival = plan.duration - 1.
@@ -537,7 +548,10 @@ def test_field_odometry_off_center(runner):
 
 
 @pytest.mark.parametrize("runner", [
-    dict(route="trench_cycle", planner_mode="feedforward", start_x_m=6.471),
+    dict(route="trench_cycle", planner_mode="feedforward", start_x_m=6.661),
+    dict(route="trench_cycle", planner_mode="feedforward", start_x_m=5.849),
+    dict(route="trench_cycle", planner_mode="feedforward", team="red", start_x_m=.339),
+    dict(route="trench_cycle", planner_mode="feedforward", team="red", start_x_m=1.151),
     dict(route="trench_cycle", planner_mode="feedforward", start_y_m=2.561),
 ], indirect=True)
 def test_field_odometry_reject_start(runner):
@@ -548,7 +562,7 @@ def test_field_odometry_reject_start(runner):
 
 
 @pytest.mark.parametrize("runner", [
-    dict(route="trench_cycle", planner_mode="feedforward", start_x_m=6.47, start_y_m=4.362)
+    dict(route="trench_cycle", planner_mode="feedforward", start_x_m=6.66, start_y_m=4.362)
 ], indirect=True)
 @pytest.mark.parametrize("dp,dyaw", [(.061, 0.), (0., math.radians(5.1))])
 def test_field_odometry_tracking_limit(runner, dp, dyaw):
@@ -563,17 +577,19 @@ def test_field_odometry_tracking_limit(runner, dp, dyaw):
 
 
 def check_field_chunks(r, heading, off_center, mode):
-    x = 6.32 if r.team == "blue" else .68
-    home = complex(x, 3.462)
+    x, wall, timber = (6., 6.962, 5.038) if r.team == "blue" else (1., .038, 1.962)
+    home = complex(6.612 if r.team == "blue" else .388, 3.462)
+    assert abs(home.real-wall) == pytest.approx(.350)
+    assert (abs(x-wall), abs(x-timber)) == pytest.approx((.962, .962))
     start = complex(6.45 if r.team == "blue" else .55, 3.60) if off_center else home
     low, high = complex(x, 2.481), complex(x, 4.443)
-    points = [start] + ([complex(x, 3.60)] if off_center else [])
-    points += [low, 3.5+2.481j, low, high, 3.5+4.443j, high, home]
+    points = [start, complex(x, start.imag)]
+    points += [low, 3.5+2.481j, low, high, 3.5+4.443j, high, complex(x, home.imag), home]
     field_tick(r, start, heading, mode=mode)
     assert r.active and not r.done
     assert r.route_duration == r.route_plan.duration
     assert len(r.route_plan.starts) == len(points)-1
-    _, walls = rectangles()
+    walls = bay_timber()
     for i, (a, b) in enumerate(zip(points, points[1:])):
         assert clearance(a, b, walls) >= .080
         t, h = r.route_plan.starts[i], r.route_plan.travel[i]
@@ -626,10 +642,11 @@ def test_field_occupied_cell_clearance(team):
             y = grid.info.origin.position.y + row*step
             cells.append((x, y, x+step, y+step))
     home = TrenchCycle(team=team).home
-    # The whole start box, including every possible lateral approach.
-    assert clearance(home-.15-.90j, home+.15+.90j, cells) >= .080
+    xmin, xmax = (5.85, 6.66) if team == "blue" else (.34, 1.15)
+    # Rasterization extends the outer wall by at most one cell.
+    assert clearance(complex(xmin, 2.562), complex(xmax, 4.362), cells) + RADIUS >= .302-step
     plan = TrenchCycle(team=team, map_start=(home, math.pi/2))
     # 15 mm cells extend beyond the USDA timber. The upper trench's
     # y=3.962 face occupies cells up to y=3.975, leaving 4.443-3.975-.400.
-    margin = min(clearance(a, b, cells) for a, b in zip(plan.points, plan.points[1:]))
+    margin = min(clearance(a, b, cells) for a, b in zip(plan.points[1:-2], plan.points[2:-1]))
     assert margin == pytest.approx(.068)

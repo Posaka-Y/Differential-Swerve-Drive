@@ -373,11 +373,9 @@ class Planner(SessionNode):
                     heading = angle_delta(math.radians(self.start_yaw_deg))
                     angle = angle_delta(yaw-heading)
                     offset = p-cmath.exp(1j*angle)*start
-                home = self.route_plan.home
-                # USDA perimeter inner faces x=.038/6.962, timber x=1.962..5.038.
-                # This entire approach box leaves >=492 mm to the nearest face.
-                if not (home.real-.15 <= start.real <= home.real+.15
-                        and home.imag-.90 <= start.imag <= home.imag+.90):
+                # Center coordinates, with 302 mm minimum distance to the outer wall.
+                xmin, xmax = (5.85, 6.66) if self.team == "blue" else (.34, 1.15)
+                if not (xmin <= start.real <= xmax and 2.562 <= start.imag <= 4.362):
                     return self.finish("start pose outside safe home zone")
                 self.route_plan = TrenchCycle(self.trench_speed, self.team,
                                               map_start=(start, heading))

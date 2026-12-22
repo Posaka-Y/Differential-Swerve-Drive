@@ -149,15 +149,17 @@ class TrenchCycle:
             raise ValueError("expected 0.5/1.0/1.5 m/s and blue/red")
         if finite(dwell_s) <= 0:
             raise ValueError("expected positive dwell")
-        self.home = complex(6.32 if team == "blue" else 0.68, 3.462)
-        lane = self.home.real
+        self.home = complex(6.612 if team == "blue" else 0.388, 3.462)
+        self.lane = 6.00 if team == "blue" else 1.00
+        lane = self.lane
         lower, upper = complex(lane, 2.481), complex(lane, 4.443)
         start, self.heading = map_start if map_start is not None else (self.home, 0.)
         points = [start]
         if abs(start.real-lane) > 1e-9:
             points.append(complex(lane, start.imag))
         first_leg = len(points)-1
-        points.extend((lower, 3.5+2.481j, lower, upper, 3.5+4.443j, upper, self.home))
+        points.extend((lower, 3.5+2.481j, lower, upper, 3.5+4.443j, upper,
+                       complex(lane, self.home.imag), self.home))
         origin = self.home if map_start is None else 0j
         self.points = tuple(p-origin for p in points)
         self.starts, self.travel = [], []
@@ -167,7 +169,7 @@ class TrenchCycle:
             # Quintic smoothstep peaks at 15/8. Allow steering to reorient at corners.
             h = max(1.8, 1.875 * abs(b-a) / speed_m_s)
             self.travel.append(h)
-            self.duration += h + (dwell_s if i-first_leg in (1, 4, 6) else 0.4)
+            self.duration += h + (dwell_s if i-first_leg in (1, 4, 7) else 0.4)
 
     def reference(self, t):
         i = max(0, bisect.bisect_right(self.starts, t) - 1)
