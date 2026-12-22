@@ -743,3 +743,6 @@ C610の周期通信中にZの受信2・返信18を再確認。Zの試験版は�
 
 ### 2026-12-22 4トレンチ試験用の新ホームと中断後待機
 222012で東壁に接触。希望50 mmの余裕を加えた帰着点、帰還前の1周と新しいFULL確認、中断と同じセッションを照合して帰還だけを待機する起動処理をmini PCに反映（8c55add2）。無励磁確認で二重SIGINTによる収録終了の中断とmonitor初期標本欠落を修正。230341でR15 boot145、出力OFF、同期87 µs、記録終了確認。実機走行とB候補の配備は別。[試験条件と手順](output/sim-review/inset-home-20261222/README.md)。
+
+### 2026-12-22 230515 起動中断
+8c55add2、青1.0 m/s、trench_four_smooth_r15_20261222_230515_1ef311。MCAPとfullrate回収。中央R15 eee8800c boot145 epoch9、Readyから約20 msでFault（reason 7）、最後の出力OFF。RUNなし、軌道と極性SETは各0件。MCAP上は中央Faultの後にSTOP、aborted ground session lost、seq=0。帰還待機の対象外。pad.logに時刻なしのrclpy例外もあり、発生順未確定。走行プロセスとLiDARは終了、再始動・故障解除なし。

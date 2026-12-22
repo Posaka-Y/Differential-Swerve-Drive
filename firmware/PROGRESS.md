@@ -734,3 +734,6 @@ QF1611の40 kHz制動専用版に7,500 rpm設定を追加。2,000 rpm超は25 µ
 
 ### 2026-12-22 軌道先読み20/40 msの候補
 80b9ffac。DSD_TRAJECTORY_PREVIEW_MS=20または40で中央CAN中継をビルド。B20 8a5cfc23、B40 d8e81b2b。双方Unicorn boot・rotation --candidate合格、CTest 30件。mini PCへ候補を隔離保存しSHA256照合。実機R15は未変更。12/13・17の旧ログの正解確認およびIsaac比較は未完了。
+
+### 2026-12-22 230515 中央R15の送信異常
+初回FaultのSTATE_FASTは中央10556770864 µs、state=5 reason=7 motor_en=0。直前20.03 msでReady、期間内tx_losses 8→11、late_ticks 0。CAN1/3受信消失とodom TX破棄は増分0、bus_off観測0。指令1〜4のstaged=7、committed=1（送信完了の保証なし）、4ではpermitted=0。tx_bad>=3による出力遮断と整合。送信完了待ち、個別送信失敗等の内訳は未確定。閾値・FW変更なし。
