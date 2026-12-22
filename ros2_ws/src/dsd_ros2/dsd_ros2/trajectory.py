@@ -302,13 +302,15 @@ class _SmoothLeg:
     step = .08
     a_tan_max = 1.05
     a_brake_max = .78
+    high_speed_brake_max = .95
+    high_speed_tan_max = 1.30
     a_lat_max = .85
     rate_max = math.radians(240)
 
     def __init__(self, points, speed, entering, exiting):
         high_speed = speed > 1.5
-        a_tan_max = 1.30 if high_speed else self.a_tan_max
-        a_brake_max = 0.95 if high_speed else self.a_brake_max
+        a_tan_max = self.high_speed_tan_max if high_speed else self.a_tan_max
+        a_brake_max = self.high_speed_brake_max if high_speed else self.a_brake_max
         a_lat_max = 0.95 if high_speed else self.a_lat_max
         trench_cap = 1.00 if high_speed else .80
         path, limit = [], []
@@ -379,6 +381,8 @@ class _SmoothLeg:
 class TrenchSmooth(TrenchCycle):
     """Continuous traversals with holds only at the trenches and home."""
 
+    leg_type = _SmoothLeg
+
     def __init__(self, speed_m_s=.5, team="blue", dwell_s=1., *, map_start=None, field_margin=False):
         super().__init__(speed_m_s, team, dwell_s, map_start=map_start, field_margin=field_margin)
         self.legs = []
@@ -395,7 +399,7 @@ class TrenchSmooth(TrenchCycle):
             sequences.append(self.points[first+2+3*k:first+6+3*k])
         sequences.append(self.points[-4:])
         for i, points in enumerate(sequences):
-            leg = _SmoothLeg(points, speed_m_s, entering=i < n, exiting=i > 0)
+            leg = self.leg_type(points, speed_m_s, entering=i < n, exiting=i > 0)
             self.legs.append(leg)
             self.starts.append(self.duration)
             self.travel.append(leg.duration)

@@ -99,6 +99,10 @@ def parameters(contact):
 @lru_cache(None)
 def route(team, speed, field_margin=False):
     plan = TrenchFourSmooth(speed, team, field_margin=field_margin)
+    return references(plan, team)
+
+
+def references(plan, team):
     yaw = math.pi if team == "blue" else 0.0
     axis = complex(math.cos(yaw), -math.sin(yaw))
     refs = []
@@ -112,10 +116,24 @@ def route(team, speed, field_margin=False):
     return plan.home, np.array(refs)
 
 
-def run(team, speed, field, mode, horizon, contact="contact", seed=17, field_margin=False):
+def run(
+    team,
+    speed,
+    field,
+    mode,
+    horizon,
+    contact="contact",
+    seed=17,
+    field_margin=False,
+    *,
+    plan=None,
+    observe=None,
+):
     if (mode, horizon) not in CASES:
         raise ValueError("unknown strategy")
-    home, ref = route(team, speed, field_margin)
+    home, ref = (
+        route(team, speed, field_margin) if plan is None else references(plan, team)
+    )
     n = len(ref) - 9
     history = np.zeros((n + 1, 9))
     history[0, 2] = ref[0, 2]
@@ -226,6 +244,8 @@ def run(team, speed, field, mode, horizon, contact="contact", seed=17, field_mar
     trace = np.asarray(records)
     path = history[: len(trace)]
     x, y = path[:, 0] + home.real, path[:, 1] + home.imag
+    if observe is not None:
+        observe(ref[: len(trace)], path, trace)
     gap = clearance(x, y, field)
     if not np.isfinite(path).all():
         raise ValueError("nonfinite state")
@@ -273,7 +293,11 @@ if __name__ == "__main__":
         action="store_true",
         help="weak braking and repeat noise seeds on blue 1.5",
     )
-    parser.add_argument("--field-margin", action="store_true", help="use the inset field home and A/B20/B40")
+    parser.add_argument(
+        "--field-margin",
+        action="store_true",
+        help="use the inset field home and A/B20/B40",
+    )
     args = parser.parse_args()
     with args.output.open("w") as f:
         writer = None
@@ -292,11 +316,15 @@ if __name__ == "__main__":
             ]
         for team, speed, field, c, seed in jobs:
             for mode, h in CASES:
-                if args.field_margin and (mode,h) not in (("A",0),("B",20),("B",40)):
+                if args.field_margin and (mode, h) not in (
+                    ("A", 0),
+                    ("B", 20),
+                    ("B", 40),
+                ):
                     continue
-                row = run(team, speed, field, mode, h, c, seed,args.field_margin)
+                row = run(team, speed, field, mode, h, c, seed, args.field_margin)
                 if args.field_margin:
-                    row["field_margin"]=True
+                    row["field_margin"] = True
                 if not writer:
                     writer = csv.DictWriter(f, list(row), lineterminator="\n")
                     writer.writeheader()
