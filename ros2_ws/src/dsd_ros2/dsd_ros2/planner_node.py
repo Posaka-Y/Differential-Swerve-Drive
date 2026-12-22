@@ -45,14 +45,18 @@ def waypoint_spec(goal):
     return xyz, speed, spin
 
 
-def corrected_transform(current, target, pivot):
+def corrected_transform(current, target, pivot, *, soft=False):
     """Limit the SE(2) correction at the commanded point, even far from map origin."""
     offset, yaw = current
     new_offset, new_yaw = target
     p = offset + cmath.exp(1j * yaw) * pivot
     delta = new_offset + cmath.exp(1j * new_yaw) * pivot - p
-    yaw += max(-0.03, min(0.03, angle_delta(new_yaw - yaw)))
-    p += delta * (0.02 / max(0.02, abs(delta)))
+    turn = angle_delta(new_yaw - yaw)
+    if soft and (abs(delta) > .35 or abs(turn) > .25):
+        return current
+    max_pos, max_yaw = (.004, .004) if soft else (.02, .03)
+    yaw += max(-max_yaw, min(max_yaw, turn))
+    p += delta * (max_pos / max(max_pos, abs(delta)))
     return p - cmath.exp(1j * yaw) * pivot, yaw
 
 
@@ -83,6 +87,7 @@ class Planner(SessionNode):
             raise ValueError(self.route)
         self.route_plan = self.route
         self.route_duration = DURATION.get(self.route)
+        self.soft_map_correction = self.declare_parameter("soft_map_correction", True).value
         self.use_map_localization = self.declare_parameter("use_map_localization", False).value
         if self.route in TRENCH_ROUTES:
             self.start_yaw_deg = finite(self.declare_parameter("start_yaw_deg", 0.0).value)
@@ -369,7 +374,7 @@ class Planner(SessionNode):
                     start = (p-offset)*cmath.exp(-1j*angle)
                     heading = angle_delta(yaw-angle)
                 else:
-                    # Anchor map coordinates once at ARMED, after the polarity probe.
+                    # Initialize map coordinates at ARMED, after the polarity probe.
                     start = self.known_start
                     heading = angle_delta(math.radians(self.start_yaw_deg))
                     angle = angle_delta(yaw-heading)
@@ -413,7 +418,12 @@ class Planner(SessionNode):
                     self.origin, self.yaw = corrected_transform((self.origin, self.yaw), self.tracking_frame, pivot)
                 else:
                     return self.finish("localization lost")
-            # Compare at the measurement time against the unsmoothed map target.
+            elif (self.soft_map_correction and self.localized and self.map_transform is not None
+                  and abs(ns-self.map_ns) < TIMEOUT_NS and abs(ns-self.health_ns) < TIMEOUT_NS):
+                pivot = self.route_plan.sample((now+40000-self.start_us)*1e-6).position
+                # In soft mode guard tracking against the frame actually sent to Central.
+                self.origin, self.yaw = self.tracking_frame = corrected_transform(
+                    (self.origin, self.yaw), self.map_transform, pivot, soft=True)
             origin, heading = self.tracking_frame
             ref = self.route_plan.sample((now-self.start_us)*1e-6 + (self.pose_ns-ns)*1e-9)
             position, yaw = self.pose

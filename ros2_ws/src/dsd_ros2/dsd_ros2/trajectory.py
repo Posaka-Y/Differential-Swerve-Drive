@@ -238,8 +238,18 @@ class _SmoothLeg:
         limit[0] = limit[-1] = 0.
         for i, distance in enumerate(ds):
             limit[i+1] = min(limit[i+1], limit[i]+2*self.a_tan_max*distance)
+        remaining = 0.
         for i in reversed(range(len(ds))):
-            limit[i] = min(limit[i], limit[i+1]+2*self.a_tan_max*ds[i])
+            remaining += ds[i]
+            # Brake before the home turn. Leave room for spline smoothing
+            # ahead of the final 0.65 m, including the stop at the wall.
+            braking = self.a_tan_max
+            if not entering:
+                if remaining <= .70:
+                    limit[i] = min(limit[i], .20**2)
+                if remaining <= 1.4:
+                    braking = .499  # Allow for spline interpolation at the turn.
+            limit[i] = min(limit[i], limit[i+1]+2*braking*ds[i])
         speeds = list(map(math.sqrt, limit))
         times = [0.]
         for i, distance in enumerate(ds):

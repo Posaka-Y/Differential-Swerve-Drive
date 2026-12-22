@@ -63,6 +63,7 @@ def robot(context):
         planner["route"] = ParameterValue(route, value_type=str)
         if trench:
             planner.update(team=arg("team"), trench_speed=float(arg("trench_speed")),
+                           soft_map_correction=arg("soft_map_correction") == "true",
                            use_map_localization=arg("use_map_localization") == "true",
                            start_yaw_deg=float(arg("start_yaw_deg")))
             for key in ("start_x_m", "start_y_m"):
@@ -189,6 +190,7 @@ def generate_launch_description():
             DeclareLaunchArgument("camera_device", default_value="/dev/video0"),
             DeclareLaunchArgument("camera_mode", default_value="track", choices=["track", "calib"]),
             DeclareLaunchArgument("team", default_value="blue", choices=["blue", "red"]),
+            DeclareLaunchArgument("soft_map_correction", default_value="true", choices=["true", "false"]),
             DeclareLaunchArgument("use_map_localization", default_value="false", choices=["true", "false"]),
             DeclareLaunchArgument("start_yaw_deg", default_value="0.0",
                                   description="Initial map heading in degrees (east 0, north 90)"),

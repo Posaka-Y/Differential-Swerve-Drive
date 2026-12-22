@@ -64,7 +64,7 @@ def test_ground_handoff(runner, mask):
     assert runner.probe.verify_omega * (3 - 2*mask.bit_count()) < 0
 
 
-def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None):
+def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j):
     with subprocess.Popen([EXE, "--stepped", "--reversed-mask", str(mask), *options], stderr=diagnostics,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
         field = isinstance(r, Planner)
@@ -154,12 +154,25 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None):
             if n % 10 == 0:
                 r.diag(DiagnosticArray(header=odom.header, status=[DiagnosticStatus(name="Central")]))
             if field:
-                current = home + axis*(complex(x, y)-anchor)
+                current = home + drift + axis*(complex(x, y)-anchor)
                 if r.start is not None and not r.use_map_localization:
-                    peak = max(peak, abs(current-r.route_plan.sample((us-r.start)*1e-6).position))
+                    ref = r.route_plan.sample((us-r.start)*1e-6).position
+                    commanded = r.origin + cmath.exp(1j*r.yaw)*ref
+                    peak = max(peak, abs(complex(x, y)-commanded))
                 margin = min(margin, clearance(previous, current, walls))
                 previous = current
                 assert not r.drive_fault
+                if drift:
+                    # Only the middle traversal has a map fix. The plant's
+                    # ideal odometry is expressed in a displaced field frame.
+                    elapsed = (us-r.start)*1e-6 if r.start else -1.
+                    full = r.route_plan.starts[1]+1 < elapsed < r.route_plan.starts[1]+2.5
+                    mode = cm.MODE_LOST if elapsed >= r.route_plan.starts[2] else cm.MODE_ODOM_ONLY
+                    if full:
+                        r.pair_pose(ns, "map", (current, yaw+cmath.phase(axis)))
+                        mode = cm.MODE_FULL
+                    r.health(cm.encode_localization_status(cm.LocalizationStatusData(
+                        ns, "map", mode, full, full, full, 0., 10, False)))
                 if r.use_map_localization:
                     pose = PoseWithCovarianceStamped()
                     pose.header.frame_id = "map"
@@ -192,7 +205,11 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None):
                 assert peak < .060
                 assert margin >= .080
                 assert not decoder.drops and state == 3 and applied
-                assert abs(complex(x, y)) < .005
+                if drift:
+                    print(f"physical home error={abs(current-home)*1000:.3f} mm")
+                    assert abs(current-home) < .010
+                else:
+                    assert abs(complex(x, y)) < .005
                 assert [list(c.args[0].data) for c in r.mode.publish.call_args_list] == [
                     *([] if reuse else [[link.RUN_PROBE]]), [link.RUN_TRAJ], [link.STOP]]
                 return
@@ -681,3 +698,80 @@ def test_smooth_anchor(runner):
     assert runner.route_plan.sample(0).position == pytest.approx(start)
     assert math.remainder(runner.route_plan.heading-heading, math.tau) == pytest.approx(0.)
     assert runner.route_plan.sample(runner.route_duration).position == runner.route_plan.home
+
+
+@pytest.mark.parametrize("runner", [
+    dict(route="trench_smooth", team="blue", trench_speed=speed, planner_mode="feedforward",
+         start_yaw_deg=180., use_map_localization=False, soft_map_correction=True)
+    for speed in (.5, 1.)
+], indirect=True)
+def test_soft_map_sil(runner):
+    run_sil(runner, 0, False, drift=-.100+0j)
+
+
+@pytest.mark.parametrize("runner", [
+    dict(route="trench_smooth", team="blue", trench_speed=1., planner_mode="feedforward",
+         start_yaw_deg=180., use_map_localization=False, soft_map_correction=True)
+], indirect=True)
+def test_soft_map_placement(runner):
+    r = runner
+    home = r.route_plan.home
+    field_tick(r, home, math.pi, mode=cm.MODE_ODOM_ONLY)
+    assert r.active and not r.done
+    plan = r.route_plan
+    true_start = home + complex(-.08, .06)
+    rotation_to_map = cmath.exp(1j*(math.pi+math.radians(1.5)-ODOM_YAW))
+    for ms in range(20, round(plan.duration*1000)+60, 20):
+        ns = (1000+ms)*1_000_000
+        t = (ms-60)/1000
+        offset, angle = r.tracking_frame
+        # Ideal tracking of the previous command, independent fixed map truth.
+        pos = offset + cmath.exp(1j*angle)*plan.sample(t).position
+        r.pose_ns, r.pose = ns, (pos, angle+math.pi)
+        physical = true_start + rotation_to_map*(pos-ODOM_START)
+        full = plan.starts[1]+1 < t < plan.starts[1]+2.5
+        mode = cm.MODE_LOST if t >= plan.starts[2] else cm.MODE_ODOM_ONLY
+        if full:
+            mode = cm.MODE_FULL
+            r.pair_pose(ns, "odom", r.pose)
+            r.pair_pose(ns, "map", (physical, r.pose[1]+cmath.phase(rotation_to_map)))
+        r.health(cm.encode_localization_status(cm.LocalizationStatusData(
+            ns, "map", mode, full, full, full, 0., 10, False)))
+        r.plan_state(UInt64MultiArray(data=[ns//1000, 1, 3 if ms >= 60 else 2, 0, ns, 1]))
+        assert not r.done and r.tracking_frame == (r.origin, r.yaw)
+        if full:
+            pivot = plan.sample(t+.04).position
+            shift = r.origin-offset + (cmath.exp(1j*r.yaw)-cmath.exp(1j*angle))*pivot
+            assert abs(shift) <= .004+1e-12 and abs(r.yaw-angle) <= .004+1e-12
+        else:
+            assert r.tracking_frame == (offset, angle)
+    assert abs(physical-home) < .010
+    assert abs(math.remainder(r.yaw+cmath.phase(rotation_to_map), math.tau)) < 1e-6
+
+
+@pytest.mark.parametrize("runner", [
+    dict(route=route, planner_mode="feedforward", start_yaw_deg=180.)
+    for route in ("trench_cycle", "trench_smooth")
+], indirect=True)
+@pytest.mark.parametrize("jump,turn,block", [
+    (1., 0., None), (0., .26, None), (.1, 0., "map_ns"),
+    (.1, 0., "health_ns"), (.1, 0., "disabled"),
+])
+def test_soft_map_ignored_fix(runner, jump, turn, block):
+    r = runner
+    home = r.route_plan.home
+    field_tick(r, home, math.pi, mode=cm.MODE_ODOM_ONLY)
+    initial = r.tracking_frame
+    ns = 1_020_000_000
+    r.pose_ns = ns
+    r.pair_pose(ns, "odom", r.pose)
+    r.pair_pose(ns, "map", (home+jump, math.pi+turn))
+    r.health(cm.encode_localization_status(cm.LocalizationStatusData(
+        ns, "map", cm.MODE_FULL, True, True, True, 0., 10, False)))
+    assert r.localized and r.map_transform is not None
+    if block == "disabled":
+        r.soft_map_correction = False
+    elif block:
+        setattr(r, block, 0)
+    r.plan_state(UInt64MultiArray(data=[ns//1000, 1, 2, 0, ns, 1]))
+    assert not r.done and (r.origin, r.yaw) == initial

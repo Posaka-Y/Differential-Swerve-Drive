@@ -64,6 +64,7 @@ def test_field_start_parameters(localized):
         launch["robot"](ctx)
     params, = [call.kwargs["parameters"][-1] for call in node.call_args_list
                if call.kwargs["executable"] == "dsd_planner"]
+    assert params["soft_map_correction"] is True
     assert params["use_map_localization"] is localized
     assert params["start_yaw_deg"] == (90.0 if localized else 0.0)
     if localized:
@@ -99,7 +100,8 @@ def test_smooth_profile(team, speed):
     plan = TrenchSmooth(speed, team)
     trial = Scenario("trench_smooth", speed_m_s=speed, team=team)
     assert (trial.limit, trial.angle_limit) == (.060, math.radians(5))
-    assert plan.duration < .9*TrenchCycle(speed, team).duration
+    # The fixed-speed docking interval costs proportionally more at 1.5 m/s.
+    assert plan.duration < (.95 if speed == 1.5 else .9)*TrenchCycle(speed, team).duration
     _, walls = rectangles()
     assert len(walls) == 16
     # The east/west perimeter is only 350 mm from the nominal home.
@@ -122,6 +124,9 @@ def test_smooth_profile(team, speed):
                 assert math.hypot(max(x-right, left-r, 0), max(y-top, bottom-b, 0)) >= .480
             previous = p
             v, a = ref.velocity, ref.acceleration
+            if stop == plan.home and abs(p-plan.home) <= .45:
+                assert abs(v) <= .21
+                assert abs(a) <= .5 + 1e-9
             assert abs(v) <= speed and abs(a) <= 1.5
             if 0 < k < round(h/.002):
                 assert abs(v) > 0
