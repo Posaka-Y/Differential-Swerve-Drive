@@ -113,6 +113,7 @@ class Match:
     rms_m: float | None = None
     geometry_ratio: float | None = None
     correction: Pose | None = None
+    wall_normal_xy: tuple[float, float] | None = None  # Observable direction in map.
 
 
 @dataclass(frozen=True)
@@ -222,6 +223,7 @@ class GridMatcher:
         singular = np.linalg.svd(jac[inliers], compute_uv=False)
         ratio = float(singular[-1] / singular[0]) if singular[0] > 0 else 0.
         reason = "accepted"
+        wall_normal = None
         delta = fit.x
         if ratio < .08:
             # In a straight corridor only translation normal to the wall and yaw are observable.
@@ -250,6 +252,7 @@ class GridMatcher:
             if np.any(np.abs(fit.x) >= .98 * reduced_bounds):
                 return Match("outside_local_fit", count, rms, ratio)
             reason = "accepted_partial"
+            wall_normal = tuple(map(float, normal))
         if (not fit.success or np.any(np.abs(delta) > .98 * bounds)
                 or math.hypot(*delta[:2]) > .22):
             return Match("outside_local_fit", count, rms, ratio)
@@ -258,7 +261,7 @@ class GridMatcher:
         laser = pose.compose(mount)
         if not self.is_free((pose.x, pose.y)) or not self.is_free((laser.x, laser.y)):
             return Match("outside_free_space", count, rms, ratio)
-        return Match(reason, count, rms, ratio, Pose(dx, dy, dyaw))
+        return Match(reason, count, rms, ratio, Pose(dx, dy, dyaw), wall_normal)
 
 
 class Localizer:

@@ -1,0 +1,20 @@
+(fp_lib_table 
+(version 7) 
+(lib 
+(name "DifferentialSwerve") 
+(type "KiCad") 
+(uri "${KIPRJMOD}/DifferentialSwerve.pretty") 
+(options "") 
+(descr "Differential Swerve custom footprints")) 
+(lib 
+(name "CentralParts") 
+(type "KiCad") 
+(uri "${KIPRJMOD}/CentralParts.pretty") 
+(options "") 
+(descr "Central project local model references")) 
+(lib 
+(name "Connector_AMASS") 
+(type "KiCad") 
+(uri "${KIPRJMOD}/Connector_AMASS.pretty") 
+(options "") 
+(descr "Central project local model references")))

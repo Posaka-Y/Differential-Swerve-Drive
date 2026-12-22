@@ -1,0 +1,11 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>C620 RPM再現誤差</title>
+<style>
+body{font:14px/1.45 var(--font-sans,sans-serif);max-width:790px;margin:0 auto;color:var(--foreground,#172f46)}strong{font-size:17px}section{display:grid;grid-template-columns:58px 1fr 52px;gap:2px 10px;align-items:center;margin:11px 0;font-variant-numeric:tabular-nums}i{height:9px;background:#8795a6}i.b{background:#cd852f}i.c{background:#119b8d}b{grid-row:span 3}span{text-align:right;font-size:12px}aside{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px}small{opacity:.8}aside i{display:inline-block;width:14px;margin-right:5px}
+</style><body><strong>角度からC620の返信RPMをどこまで再現できるか</strong>
+<aside><div><i></i>1 ms差分</div><div><i class="b"></i>5 ms差分</div><div><i class="c"></i>6点の直線近似</div></aside>
+<section></section>
+<small>左は車輪指令。棒はローター速度の再現誤差（RMSE、rpm）。小さいほどCANの返信に近い。</small>
+<script>
+const rows=[[22.79,5.79,5.65],[41.33,10.79,10.36],[60.12,16.08,14.89],[72.65,21.12,18.85]];
+document.querySelector('section').innerHTML=rows.map((row,j)=>'<b>'+15*(j+1)+' rpm</b>'+row.map((v,i)=>'<i class="'+'abc'[i]+'" style="width:'+v/75*100+'%"></i><span>'+v.toFixed(2)+'</span>').join('')).join('');
+</script></body></html>

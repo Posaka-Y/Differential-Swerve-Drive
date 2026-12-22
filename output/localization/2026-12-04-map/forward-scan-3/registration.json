@@ -1,0 +1,69 @@
+{
+  "source_run": "20261204-230930-grounded-KRnRPg",
+  "lidar_scans_recorded": 1774,
+  "odometry_pose_records": 5313,
+  "slope": 1.0000262618650113,
+  "receipt_fit_residual_p95_ms": 7.100876460026482,
+  "first_motion_host_s": 17726.117025825,
+  "completion_host_s": 17757.640902732,
+  "departure_pose_in_previous_map": [
+    2.63722760187883,
+    0.048761602877579975,
+    0.053991472000918216
+  ],
+  "departure_fit_rms_mm": 3.7013630314231754,
+  "matched_keyframes": 49,
+  "candidate_keyframes": 49,
+  "median_keyframe_fit_rms_mm": 6.147458099613338,
+  "stationary_anchor_checks": {
+    "before_turn": {
+      "reason": "ok",
+      "rms_mm": 8.400749504588642,
+      "pose": [
+        3.0980797611599216,
+        0.07449677938540496,
+        0.05861213513486315
+      ],
+      "returns_6_to_8m_in_front": 0,
+      "returns_in_front": 120,
+      "median_front_distance_m": 2.499
+    },
+    "after_turn": {
+      "reason": "ok",
+      "rms_mm": 9.574930951265284,
+      "pose": [
+        3.100164430752511,
+        0.08261901439240434,
+        6.559745689005901
+      ],
+      "returns_6_to_8m_in_front": 0,
+      "returns_in_front": 120,
+      "median_front_distance_m": 2.5105
+    }
+  },
+  "new_f405_forward_distance_m": 0.4653072640739665,
+  "new_f405_spin_deg": 371.61849531304927,
+  "front_region_m": {
+    "x": [
+      5.5,
+      7.0
+    ],
+    "y": [
+      -1.5,
+      1.5
+    ]
+  },
+  "front_region_coverage": {
+    "forward-scan-2": {
+      "occupied_cells": 481,
+      "observed_free_cells": 10546,
+      "region_cells": 20000
+    },
+    "forward-scan-3": {
+      "occupied_cells": 492,
+      "observed_free_cells": 10452,
+      "region_cells": 20000
+    }
+  },
+  "same_spot_before_after_turn_registration_mm": 8.38549633708064
+}

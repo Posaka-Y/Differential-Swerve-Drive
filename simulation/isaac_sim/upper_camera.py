@@ -8,11 +8,15 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+if __name__ == "__main__" and "--render-worker" in sys.argv:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from perception.ak_camera import FOCAL, SIZE, distort
+
 MODEL = "Waveshare OV4689 4MP USB Camera (A)"
 CAMERA_NAME = "OV4689_rgb"
-NATIVE_RESOLUTION = (2688, 1520)
+NATIVE_RESOLUTION = SIZE
 FOCAL_LENGTH_MM = 2.88
-DIAGONAL_FOV_DEG = 92.0
+DIAGONAL_FOV_DEG = math.degrees(2*math.atan(math.hypot(*SIZE)/(2*FOCAL)))
 
 
 CAMERA_TO_LINK_USD = (
@@ -72,6 +76,7 @@ def add_test_floor(stage):
 def render_preview(usd, output, frames, fps, divisor, test_floor):
     import imageio_ffmpeg
     from PIL import Image
+    import numpy as np
     from pxr import Usd
 
     stage = Usd.Stage.Open(str(usd))
@@ -106,11 +111,14 @@ def render_preview(usd, output, frames, fps, divisor, test_floor):
             writer.send(None)
             for i in range(frames):
                 with Image.open(work / f"frame-{i:05d}.png") as image:
-                    writer.send(image.convert("RGB").tobytes())
+                    rgb = distort(np.asarray(image.convert("RGB")))
+                    writer.send(rgb.tobytes())
+                    if i == 0:
+                        Image.fromarray(rgb).save(work / "sensor.png")
         finally:
             writer.close()
         temp_video.replace(output)
-        (work / "frame-00000.png").replace(output.with_suffix(".png"))
+        (work / "sensor.png").replace(output.with_suffix(".png"))
     return frames
 
 
@@ -127,6 +135,9 @@ def render_worker(plan_path):
         raise ValueError(f"Expected one {CAMERA_NAME} camera in the USD")
     scene.camera = cameras[0]
     scene.camera.data.dof.use_dof = False
+    # Reapply calibrated focal length even when replaying older nominal USD files.
+    scene.camera.data.sensor_fit = 'HORIZONTAL'
+    scene.camera.data.lens = scene.camera.data.sensor_width * FOCAL / SIZE[0]
     scene.render.resolution_x, scene.render.resolution_y = plan["resolution"]
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"

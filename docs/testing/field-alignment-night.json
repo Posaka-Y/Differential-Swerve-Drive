@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "enabled": true,
+  "task_id": "curve_tracking",
+  "duration_minutes": 360,
+  "model_ver": null,
+  "fw_ver": null,
+  "search_engine": "fixed",
+  "follow_up_tasks": [],
+  "field_alignment_on": "2026-12-14"
+}

@@ -1,0 +1,44 @@
+{
+  "odometry_pose_records": 8269,
+  "slope": 1.0000880944733306,
+  "receipt_fit_residual_p95_ms": 6.909178628120571,
+  "first_motion_host_s": 16734.385133953,
+  "completion_host_s": 16794.003283584,
+  "source_run": "20261204-225257-grounded-l8Ns7W",
+  "ray_endpoint_clearance_m": 0.025,
+  "lidar_scans_recorded": 2588,
+  "point_map_keyframes": 147,
+  "icp_refinement": {
+    "accepted": 88,
+    "fallback": 3,
+    "duplicate_skipped": 0
+  },
+  "mount_translation_m_cad": [
+    0.275,
+    0.0
+  ],
+  "scan_center_time_offset_ms_assumed": -12.5,
+  "resolution_m": 0.015,
+  "range_limit_m": 8.0,
+  "grid_width_height_cells": [
+    661,
+    429
+  ],
+  "occupied_cells": 2924,
+  "free_cells": 117288,
+  "unknown_cells": 163357,
+  "trajectory_start_to_finish_mm_deg": [
+    198.87318238141248,
+    243.03209115153808,
+    -48.815393910776606
+  ],
+  "start_scan_vs_finish_scan": {
+    "reason": "ok",
+    "point_to_plane_rms_mm": 16.53364155127437,
+    "correction_from_finish_odom_mm_deg": [
+      -25.878945218744537,
+      -19.730002665119066,
+      -0.810252093046114
+    ]
+  }
+}

@@ -16,6 +16,15 @@ hardware/
 
 ## 流用元(reference/)
 
+`candleLightFD/` と `ARK_CANNODE/` は2026-12-20にサブモジュールから外した（奥の部品ライブラリの取得先に届かず、作業ツリーを作るたびに約4分半待つため）。必要な時だけ、次で同じ版を取得する。取得物はGit管理外。
+
+```bash
+git clone https://github.com/linux-automation/candleLightFD hardware/reference/candleLightFD
+git -C hardware/reference/candleLightFD checkout 76479c447ac21fadaa089d196ed7bc3833aa87ec
+git clone https://github.com/ARK-Electronics/ARK_CANNODE hardware/reference/ARK_CANNODE
+git -C hardware/reference/ARK_CANNODE checkout 07032e30f97bbed5418d9fb1e8c005bc959a6ecd
+```
+
 | 参照 | 形式 | 流用するブロック | ライセンス |
 |---|---|---|---|
 | `candleLightFD/` ([linux-automation/candleLightFD](https://github.com/linux-automation/candleLightFD)) | **KiCadソース**(階層シート: MCU / PSU / transceiver) | CANトランシーバ周り(TJA1051T/3 + 100nF + 120Ω)→ `TCAN1051VDRQ1`に置換して `blocks/can_interface` の下敷きにする。階層シートの切り方・リリースフォルダ構成(製造データの出し方)も運用の手本になる | CERN-OHL v1.2(流用時はライセンス表記を維持) |

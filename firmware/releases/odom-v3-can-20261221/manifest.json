@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "release_id": "odom-v3-can-20261221",
+  "role": "odometry",
+  "firmware_version": "3.0.0-v3.20261221",
+  "hardware_profile": "odom-f405rg-v2-sector4",
+  "purpose": "commissioning",
+  "state": "offline candidate only; NOT flashed",
+  "source_commit": "b759f0a13f1f00e86a4dc6f09349f75796a4da97",
+  "created_utc": "2026-12-21T06:50:41.233320+00:00",
+  "build_recipe": "firmware/canonical/build_all_arm.sh --can-apps",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "constants_hash": "cc9ba9fa",
+  "build_id": "e081dc9cbbabd0818b990efdf4939bad4180fbf9780977f54595417a408210a9",
+  "normalized_sha256": "e081dc9cbbabd0818b990efdf4939bad4180fbf9780977f54595417a408210a9",
+  "embedded_build_tag": "e081dc9c",
+  "artifacts": {
+    "artifacts/odom_v3_can_f405.bin": {
+      "sha256": "623864bbceac1e436b5599115b44476bfbdf925a29b963dc3613c05b35154c8b",
+      "bytes": 16024
+    }
+  },
+  "validation": {
+    "hardware_write": false,
+    "motor_power": false,
+    "motion_test": false
+  },
+  "config_version": 8,
+  "wheels_hz": 100,
+  "application_only": true,
+  "resident_loader_sha256": "209d835ed21190f8a0a52337da5264b3a155a10955dbb4203a5b359738619546",
+  "application_base": "0x08010000"
+}

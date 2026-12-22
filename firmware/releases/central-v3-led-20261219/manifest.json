@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "role": "central",
+  "purpose": "commissioning",
+  "hardware_profile": "central-v2-stm32g474re",
+  "build_recipe": "firmware/canonical/build_central_usb.sh <deps> (TinyUSB 86ad6e56, cmsis_device_g4 f4ee3999, CMSIS_5 2b7495b8), arm-none-eabi-gcc 13.2.1",
+  "release_id": "central-v3-led-20261219",
+  "firmware_version": "v3-usb-20261219-led.1",
+  "created_utc": "2026-12-19T05:45:10.275510+00:00",
+  "state": "flashed 2026-12-19; LED dev8.2 status and theme confirmed without motor power",
+  "build_id": "7e8a5608f721403a5aa26ba43b482bdbc073ceda7420582aadb5997297e5a533",
+  "source_commit": "c67562e369bb07d1113db8bb8f57c6b5e4c3efb7",
+  "protocol": "host-bin/3 LED_THEME 0x14 + LED_DIAG 0x85; led-bench/1 THEME 0x646",
+  "compatible_led": {
+    "release": "led-can-xmas-dev8-2",
+    "embedded_build_tag": "a61706eb",
+    "default": "off",
+    "legacy": "dev7 normal status only"
+  },
+  "replaces": {
+    "release": "central-v3-usb-20261219",
+    "build_id": "aac8c4ee87440767612a541a68fdfe0c656c5ac9fce90f0db7c1b501428c6564"
+  },
+  "validation": {
+    "host": "CTest 17/17, ROS 2 55/55, readiness 7/7, Python link 3/3",
+    "hardware_write": true,
+    "motor_power": false,
+    "motion_test": false,
+    "flash": "V3 to V2 8506565f to this build. Same board and USB port, full 512 KiB readback after both writes, boot and calibration pages retained.",
+    "target": "boot_id 7, constants 0xcc9ba9fa, op_state=0, motor_en=0, control_epoch=0, degraded_flags=0, link drops=0, sync 0-824 us over 27 s",
+    "LED": "a61706eb STATUS display 15, progressing sequence 217..752. Theme 0/1/0 and reconnect 0, rejects=0.",
+    "review": "Astra P2 backup verified offline and LED freshness fixed to 500 ms end-to-end from last CAN status."
+  },
+  "limits": [
+    "Drive, odometry and upper boards still run pre-V3 firmware; combined operation untested",
+    "USB DFU entry: open CDC at 1200 bps while the power coil is released",
+    "Battery level unknown (255). LED STATUS shows theme acceptance, not an optical measurement.",
+    "Central HELLO build_id field is zero; verify the released image by full DFU readback."
+  ],
+  "artifacts": {
+    "artifacts/central_v3_g474.bin": {
+      "bytes": 36540,
+      "sha256": "7e8a5608f721403a5aa26ba43b482bdbc073ceda7420582aadb5997297e5a533"
+    }
+  },
+  "deployed_utc": "2026-12-19T05:49:11.328390+00:00"
+}

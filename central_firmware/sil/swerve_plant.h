@@ -1,0 +1,29 @@
+#pragma once
+
+#include "rigid_body.h"
+extern "C" {
+#include "control/drive_rc.h"
+}
+
+namespace sil {
+
+struct Module {
+    drive_closed_t unit;
+    double steer_current, drive_current, steer_mode, drive_mode;
+};
+
+enum class WheelFF { Legacy, Off, Analytic };
+struct Plant {
+    WheelFF ff;
+    Module modules[3]{};
+    Wheels wheels{};
+    Pose pose{};
+    explicit Plant(double start_angle, WheelFF ff = WheelFF::Legacy);
+    void coast(int i);
+    void step(int i, Wheel target, double rate_dps, double accel_dps2,
+              int32_t wheel_accel_rpm_milli_s = 0);
+private:
+    void apply(int i, double common, double diff);
+};
+
+}  // namespace sil

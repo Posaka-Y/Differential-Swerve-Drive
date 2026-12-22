@@ -1,0 +1,15 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2026-12-08 夜間シム試験</title><style>
+body{max-width:860px;margin:3rem auto;padding:0 1rem;font:16px/1.65 system-ui;color:#182b35}
+h1{font-size:1.75rem}h2{font-size:1.15rem;margin-top:1.8rem}small,i{display:block}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.5em;border-bottom:1px solid #ccd7dc}
+td:nth-child(2){width:16%}i{height:7px;margin:3px 0}.base{background:#91a5b1}.candidate{background:#28648a}
+.better{color:#146648}.worse{color:#a53023}a{color:#125680}</style>
+<h1>2026-12-08 夜間シム試験</h1><p>Isaac Lab CUDAのnominalモデルで120 rpm・3 mの前後進を比較。追加探索3候補は各12条件で対比較。</p>
+<p>探索合格なし</p>
+
+<h2>改善・悪化</h2><p>後退15°/mは横位置補正の25°/m比で平均ピーク横ずれが2.96 mm減ったが、最悪ペアでは30.99 mm増えた。全候補不合格。</p>
+<table><tr><th>条件・指標</th><th>基準／候補</th><th>実測値</th><th>差</th></tr><tr><td>探索 120 rpm・後退・25→15°/m<small>平均ピーク横ずれ</small></td><td><i class="base" style="width:100.0%"></i><i class="candidate" style="width:89.4%"></i></td><td>27.96 → 25.00 mm</td><td class="better">-2.96 mm</td></tr><tr><td>120 rpm・前進・方位＋横位置補正<small>平均ピーク横ずれ</small></td><td><i class="base" style="width:82.4%"></i><i class="candidate" style="width:100.0%"></i></td><td>25.61 → 31.09 mm</td><td class="worse">+5.47 mm</td></tr><tr><td>探索 120 rpm・後退・25→15°/m<small>平均横ずれRMS</small></td><td><i class="base" style="width:100.0%"></i><i class="candidate" style="width:90.1%"></i></td><td>16.80 → 15.14 mm</td><td class="better">-1.66 mm</td></tr><tr><td>120 rpm・前進・方位＋横位置補正<small>平均横ずれRMS</small></td><td><i class="base" style="width:80.4%"></i><i class="candidate" style="width:100.0%"></i></td><td>15.53 → 19.31 mm</td><td class="worse">+3.78 mm</td></tr><tr><td>120 rpm・前進・方位＋横位置補正<small>平均停止誤差</small></td><td><i class="base" style="width:100.0%"></i><i class="candidate" style="width:88.7%"></i></td><td>58.40 → 51.83 mm</td><td class="better">-6.58 mm</td></tr><tr><td>120 rpm・後退・コース方位補正<small>平均停止誤差</small></td><td><i class="base" style="width:98.0%"></i><i class="candidate" style="width:100.0%"></i></td><td>62.15 → 63.40 mm</td><td class="worse">+1.25 mm</td></tr><tr><td>探索 120 rpm・前進・0→20°/m<small>平均ピーク輪速</small></td><td><i class="base" style="width:99.9%"></i><i class="candidate" style="width:100.0%"></i></td><td>133.40 → 133.53 rpm</td><td class="worse">+0.13 rpm</td></tr><tr><td>探索 120 rpm・後退・0→15°/m<small>平均ピーク輪速</small></td><td><i class="base" style="width:96.2%"></i><i class="candidate" style="width:100.0%"></i></td><td>142.96 → 148.60 rpm</td><td class="worse">+5.64 rpm</td></tr></table>
+<small>各指標で差の最小・最大を掲載。棒の長さは行内で比較。全条件は詳細記録へ。</small>
+<h2>次に試すこと</h2><p>現行25/25を維持。未実施の前進15°/mを前進20°/mと同じ12条件・乱数で試し、同じ参照制御に対して判定する。</p>
+<p>試験状態 <code>completed</code>　Isaac Lab CUDA　<a href="evidence.md">AI向け詳細記録・元データ</a></p></html>

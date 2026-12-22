@@ -1,0 +1,5 @@
+(fp_lib_table
+	(version 7)
+	(lib (name "LEDNode") (type "KiCad") (uri "${KIPRJMOD}/LEDNode.pretty") (options "") (descr "LED node starter local parts"))
+	(lib (name "GitHub_QR") (type "KiCad") (uri "${KIPRJMOD}/LEDNode.pretty/GitHub_QR.pretty") (options "") (descr ""))
+)

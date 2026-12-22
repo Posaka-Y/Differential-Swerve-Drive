@@ -1,0 +1,11 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>4速度の往復比較</title>
+<style>
+body{font:14px/1.5 var(--font-sans,sans-serif);color:var(--foreground,#233747);margin:0 auto;max-width:810px}select{background:var(--background,white);color:inherit;font:inherit;padding:4px;border-radius:5px;border:1px solid var(--border,#adbac4)}header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}section{display:grid;grid-template-columns:58px 1fr 55px;gap:3px 10px;margin:10px 0;font-variant-numeric:tabular-nums}b{grid-row:span 2;align-self:center}span{text-align:right}i{display:block;height:12px;align-self:center;background:#219b97}i.back{background:#d18434;margin-bottom:5px}small{opacity:.85}aside{margin-top:8px}strong{font-size:16px}
+</style><body><header><strong>0.8 m 往復・各速度1走</strong><select id="metric" aria-label="比較指標"><option>14次＋28次の予測改善率（%）</option><option>半速到達の遅れ（秒）</option><option>最大位置遅れ（mm）</option><option>静止判定開始まで（秒）</option><option>停止判断後の移動（mm）</option></select></header>
+<aside id="labels"><strong style="color:#219b97">━</strong> 往路　<strong style="color:#d18434">━</strong> 復路</aside>
+<section id="bars"></section><small id="detail"></small>
+<script>
+const values=[[[18.2,-1.8],[31.6,1.1],[52.6,5.7],[33.3,7.3]],[[0.94,1.96],[0.42,1.10],[0.30,0.42],[0.278,0.30]],[[47.65,95.11],[43.44,105.51],[42.12,58.18],[41.33,49.48]],[[.34,.40],[.08,.32],[.44,.44],[1.24,.28]],[[2.04,3.95],[.91,5.68],[7.28,8.32],[8.03,7.00]]];
+const notes=['後半のRPM二乗誤差が前半平均の予測より減った割合。12系列の中央値。比較は隣接2組の中央値の高い方。','指令と測定輪速度がそれぞれ設定上限の半分に達した時刻の差。','各脚の予定位置に対して、測定輪が示した前後方向の最大の遅れ。','停止判断から最後の連続3秒静止が始まるまで。60 rpm折返しはID3の微動で計り直し。','停止判断時から静止区間平均までに測定輪が示した進行方向の変位。'];
+const metric=document.querySelector('select');function draw(){let k=metric.selectedIndex,rows=values[k],max=Math.max(...rows.flat());document.querySelector('#labels').innerHTML='<strong style="color:#219b97">━</strong> '+(k?'往路':'14次＋28次')+'　<strong style="color:#d18434">━</strong> '+(k?'復路':'隣接次数');document.querySelector('section').innerHTML=rows.map((row,j)=>'<b>'+15*(j+1)+' rpm</b>'+row.map((v,n)=>'<i class="'+(n?'back':'')+'" style="width:'+100*Math.max(0,v)/max+'%"></i><span>'+v.toFixed(k?2:1)+'</span>').join('')).join('');document.querySelector('small').textContent=notes[k]}metric.onchange=draw;draw()
+</script></body></html>

@@ -1,0 +1,31 @@
+C:\Users\posak\AppData\Local\Temp\central-gerber-deps\gerbonara\excellon.py:573: SyntaxWarning: C:\Users\posak\Desktop\Differential-Swerve-Drive\output\fabrication\central-board-2026-10-23\drill\central-board-NPTH.drl:12 "G90": G90 header statement found after end of header
+  warnings.warn(f'{self.filename}:{self.lineno} "{self.line}": {msg}', SyntaxWarning)
+C:\Users\posak\AppData\Local\Temp\central-gerber-deps\gerbonara\excellon.py:573: SyntaxWarning: C:\Users\posak\Desktop\Differential-Swerve-Drive\output\fabrication\central-board-2026-10-23\drill\central-board-PTH.drl:24 "G90": G90 header statement found after end of header
+  warnings.warn(f'{self.filename}:{self.lineno} "{self.line}": {msg}', SyntaxWarning)
+{
+  "parsed_gerber_layers": [
+    ".g1",
+    ".g2",
+    ".gbl",
+    ".gbo",
+    ".gbs",
+    ".gm1",
+    ".gtl",
+    ".gto",
+    ".gtp",
+    ".gts"
+  ],
+  "drill_counts": {
+    "central-board-NPTH": 4,
+    "central-board-PTH": 237
+  },
+  "outline_stroke_bounds_mm": [
+    52.45,
+    -130.05,
+    147.55,
+    -69.95
+  ],
+  "bottom_qr_decoded": [
+    "https://github.com/Posaka-Y/Differential-Swerve-Drive"
+  ]
+}

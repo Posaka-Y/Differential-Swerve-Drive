@@ -18,19 +18,19 @@ from types import SimpleNamespace
 import optuna
 
 from codex_loop import read_json
-from night_review_api import ask
+from night_review_api import DIAGNOSTIC_MODEL, REVIEW_MODEL, ask
 from lab_batch import (
-    COMMAND_SCALE_RANGE, DEFAULT_FRICTION_RANGE, DEFAULT_LIBRARY, DEFAULT_TORQUE_SCALE_RANGE,
+    COMMAND_SCALE_RANGE, DEFAULT_F405_LIBRARY, DEFAULT_FRICTION_RANGE, DEFAULT_LIBRARY, DEFAULT_TORQUE_SCALE_RANGE,
     METRES_PER_DEMAND_RPM_SECOND, RAMP_RATES, REPO, TRANSLATION_GAIN_LIMIT, build_cases,
 
 )
 from rl_optuna import DEFAULT_ASSET, write_json
+from simulation_process import run_simulation
 from straight_speed_ramp import RAMP_RATE_RPM_S
 
 HERE = Path(__file__).resolve().parent
 METRICS = ("tracking_rms", "stop_rms", "post_release_distance_m")
 TRANSLATION_ANGLES = (0, 90, 180, -90, 45, 135, -135, -45)
-DEFAULT_F405_LIBRARY = REPO / "tmp/isaac-sim-control-build/libdsd_sim_f405.so"
 MONITOR_SCHEMA = {
     "type": "object",
     "properties": {"status": {"type": "string", "enum": ["continue", "inspect", "plateau", "control_change"]},
@@ -57,18 +57,18 @@ def inputs(asset, library):
     return {str(path): digest(path) for path in sorted(paths)}
 
 
-def run_batch(directory, label, cases, config, timeout=240):
+def run_batch(directory, label, cases, config, timeout=240, *, managed_group=False):
     plan = directory / f"{label}-plan.json"
     output = directory / f"{label}-sim.json"
     write_json(plan, cases)
     with (directory / f"{label}.log").open("w") as log:
-        subprocess.run([
+        run_simulation([
             sys.executable, "-u", str(HERE / "lab_batch.py"), "--visualizer", "none",
             "--device", config["device"], "--usd", config["usd"], "--library", config["library"],
             "--duration", str(config["duration_s"]), "--stop", str(config["stop_s"]),
             "--cases", str(plan), "--output", str(output),
         ] + (["--f405-library", config["f405_library"]] if "f405_library" in config else []),
-            stdout=log, stderr=subprocess.STDOUT, check=True, timeout=timeout)
+            stdout=log, stderr=subprocess.STDOUT, timeout=timeout, managed_group=managed_group)
     result = read_json(output)["cases"]
     if len(result) != len(cases):
         raise ValueError(f"{label}: expected {len(cases)} simulation results")
@@ -154,7 +154,7 @@ def ramp_packet(config, trial, baseline, candidate, baseline_params=None):
 
 
 def monitor(directory, name, summary, *, plateau=False):
-    model = "gpt-6.2-astra" if plateau else "gpt-6.2-sol"
+    model = DIAGNOSTIC_MODEL if plateau else REVIEW_MODEL
     key = os.getenv("OPENAI_API_KEY")
     if key:
         try:

@@ -2,10 +2,10 @@
 #define ODOM_QUALITY_H
 #include <stdint.h>
 typedef struct {
-    uint64_t last_us, window_us;
+    uint64_t last_us, window_us, stationary_us;
     int64_t stationary_origin[3];
     float gyro_previous, gyro_integral, wheel_yaw_start;
-    float bias, residual, bias_sum, bias_sum_sq;
+    float bias, residual, bias_mean, bias_m2;
     uint32_t stationary_samples, bad_windows, bias_windows;
     unsigned initialized, bias_valid, residual_valid, inconsistent, stationary_valid;
 } OdomQuality;

@@ -65,12 +65,13 @@ float motor_budget_used(const CoordinatorConfig &config,
 CoordinatorConfig default_coordinator_config()
 {
     CoordinatorConfig config = {};
-    config.planned_motor_rpm = 469.0f * 0.90f;
-    config.drive_ratio = 32.0f / 11.0f;
-    config.steer_ratio = 8.0f / 11.0f;
-    config.zero_speed_epsilon_mps = 0.001f;
-    config.flip_hysteresis_deg = 10.0f;
-    config.flip_max_wheel_rpm = 30.0f;
+    config.planned_motor_rpm = DSD_DRIVE_PLANNED_MOTOR_RPM;
+    config.drive_ratio = DSD_DRIVE_DRIVE_RATIO;
+    config.steer_ratio = DSD_DRIVE_STEER_RATIO;
+    config.zero_speed_epsilon_mps = DSD_DRIVE_ZERO_SPEED_EPSILON_MPS;
+    config.flip_hysteresis_deg = DSD_DRIVE_FLIP_HYSTERESIS_DEG;
+    config.flip_max_wheel_rpm = DSD_DRIVE_FLIP_MAX_WHEEL_RPM;
+    config.cosine_compensation = true;
     configure_project_geometry(&config, kProjectWheelRadiusM);
     return config;
 }
@@ -97,9 +98,14 @@ bool configure_three_module_ring(CoordinatorConfig *config,
 bool configure_project_geometry(CoordinatorConfig *config,
                                 float wheel_radius_m)
 {
-    return configure_three_module_ring(config, kProjectModuleRadiusM,
-                                       wheel_radius_m,
-                                       kProjectUnit1PhaseDeg);
+    if (!config || !(wheel_radius_m > 0.0f)) return false;
+    config->modules[0] = {DSD_DRIVE_MODULES_0_X_M, DSD_DRIVE_MODULES_0_Y_M,
+                          wheel_radius_m * DSD_DRIVE_MODULES_0_RADIUS_SCALE};
+    config->modules[1] = {DSD_DRIVE_MODULES_1_X_M, DSD_DRIVE_MODULES_1_Y_M,
+                          wheel_radius_m * DSD_DRIVE_MODULES_1_RADIUS_SCALE};
+    config->modules[2] = {DSD_DRIVE_MODULES_2_X_M, DSD_DRIVE_MODULES_2_Y_M,
+                          wheel_radius_m * DSD_DRIVE_MODULES_2_RADIUS_SCALE};
+    return true;
 }
 
 void reset_coordinator_state(CoordinatorState *state)
@@ -116,7 +122,8 @@ bool coordinate_twist(const CoordinatorConfig &config,
                       const TwistDerivative2d &derivative,
                       const ModuleFeedback feedback[kDriveModuleCount],
                       CoordinatorState *state,
-                      CoordinatorOutput *output)
+                      CoordinatorOutput *output,
+                      float interval_s)
 {
     if (feedback == 0 || state == 0 || output == 0) {
         return false;
@@ -147,14 +154,16 @@ bool coordinate_twist(const CoordinatorConfig &config,
             reference_deg = 0.0f;
         }
 
+        const float start = interval_s > 0 && state->initialized[i]
+            ? state->last_steer_unwrapped_deg[i] : reference_deg;
         if (speed <= config.zero_speed_epsilon_mps) {
-            target.steer_unwrapped_deg = reference_deg;
+            target.steer_unwrapped_deg = start;
             target.wheel_rpm = 0.0f;
             target.steer_rate_deg_per_s = 0.0f;
             target.wheel_accel_rpm_per_s = 0.0f;
             target.flipped = state->flipped[i];
             target.held_at_zero_speed = true;
-            state->last_steer_unwrapped_deg[i] = reference_deg;
+            state->last_steer_unwrapped_deg[i] = start;
             state->initialized[i] = true;
             continue;
         }
@@ -188,13 +197,35 @@ bool coordinate_twist(const CoordinatorConfig &config,
         const float tangential_accel = (vx * ax + vy * ay) / speed;
         target.steer_unwrapped_deg = use_flipped ? flipped_deg : normal_deg;
         target.wheel_rpm = direction_sign * speed / circumference_m * 60.0f;
-        target.steer_rate_deg_per_s =
-            (vx * ay - vy * ax) / speed_squared * 180.0f / kPi;
+        // Damped azimuth inverse, bounded before sharing the motor budget.
+        constexpr float damping = .04f;
+        const float rate = (vx*ay-vy*ax)/(speed_squared+damping*damping)*180.f/kPi;
+        target.steer_rate_deg_per_s = fmaxf(-kMaxSteerDps,fminf(kMaxSteerDps,rate));
         target.wheel_accel_rpm_per_s =
             direction_sign * tangential_accel / circumference_m * 60.0f;
         target.flipped = use_flipped;
         target.held_at_zero_speed = false;
+        // Zero-speed holds already continued above. Project before sharing the motor budget.
+        if (config.cosine_compensation && feedback[i].valid) {
+            const float delta = remainderf(target.steer_unwrapped_deg - reference_deg, 360.f);
+            const float alignment = fmaxf(0.f, cosf(delta * kPi / 180.f));
+            target.wheel_rpm *= alignment;
+            target.wheel_accel_rpm_per_s *= alignment;
+        }
 
+        if (interval_s > 0) {
+            // Keep cosine compensation referenced to the requested vector.
+            // While catching up, extrapolate only the remaining travel: Drive
+            // integrates this rate for up to one more interval after COMMIT.
+            const float delta = remainderf(target.steer_unwrapped_deg - start, 360.f);
+            const float step = kMaxSteerDps * interval_s;
+            const float travel = fmaxf(-step, fminf(step, delta));
+            target.steer_unwrapped_deg = start + travel;
+            if (delta != travel) {
+                target.steer_rate_deg_per_s = fmaxf(-kMaxSteerDps,
+                    fminf(kMaxSteerDps, (delta - travel) / interval_s));
+            }
+        }
         state->last_steer_unwrapped_deg[i] = target.steer_unwrapped_deg;
         state->flipped[i] = use_flipped;
         state->initialized[i] = true;

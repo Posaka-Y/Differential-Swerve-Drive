@@ -25,7 +25,7 @@
         </geometry>
       </collision>
       <collision name="catcher_fan_bracket">
-        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <origin xyz="-0.003 0 0" rpy="0 0 0"/>
         <geometry>
           <mesh filename="package://URDF_description/meshes/r_link/catcher_fan_bracket_collision.stl" scale="1 1 1"/>
         </geometry>
@@ -37,12 +37,19 @@
         </geometry>
       </collision>
       <collision name="catcher_fan">
-        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <origin xyz="-0.003 0 0" rpy="0 0 0"/>
         <geometry>
           <mesh filename="package://URDF_description/meshes/r_link/catcher_fan_collision.stl" scale="1 1 1"/>
         </geometry>
       </collision>
     </link>
+    <link name="${prefix}vortex_catcher"/>
+    <joint name="${prefix}vortex_catcher_mount" type="fixed">
+      <parent link="${prefix}r_link_3"/>
+      <child link="${prefix}vortex_catcher"/>
+      <origin xyz="0.093 0 0.00925" rpy="0 0 0"/>
+    </joint>
+
 
   </xacro:macro>
 

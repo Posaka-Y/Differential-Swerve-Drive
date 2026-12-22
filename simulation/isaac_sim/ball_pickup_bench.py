@@ -6,6 +6,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from perception.ak_camera import distort
 from ball_pickup import Frame, PickupStopped, pickup
 from camp_deposit_bench import CatcherPlanner, RADIUS, RobotBounds, Field, RIM, HEIGHT
 from plan_arm_tip import Planner
@@ -122,7 +123,7 @@ class Bench(CatcherPlanner):
             uv = (round((w-1)/2-f*x/z), round((h-1)/2+f*y/z))
             cv2.circle(image, uv, round(-f*RADIUS/z),
                        (230,0,0) if self.color == 'red' else (0,0,230), -1)
-        return Frame(image, self.now, link)
+        return Frame(distort(image), self.now, link)
 
     def translate(self, delta):
         if abs(self.q[1]-self.search_z) > .001:

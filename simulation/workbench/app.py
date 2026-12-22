@@ -16,6 +16,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import motion_jobs
 import motion_series
+from loop_status import LoopStore, read_plan
+from task_registry import get_task
 
 PORT = 8746
 URL = f"http://127.0.0.1:{PORT}"
@@ -59,9 +61,21 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if self.headers.get("Host") != f"127.0.0.1:{PORT}":
+        if self.headers.get_all("Host") != [f"127.0.0.1:{PORT}"]:
             return self.send_error(403)
         route = urlsplit(self.path)
+        if route.path.startswith("/api/"):
+            return self.loop_get(route)
+        if route.path.startswith("/review/nightly/"):
+            match = re.fullmatch(r"/review/nightly/(\d{4}-\d{2}-\d{2})/(index\.html|evidence\.md|drift\.json)", route.path)
+            if not match:
+                return self.send_error(404)
+            root = (self.loop_store().root / "output/sim-review/nightly").resolve()
+            path = (root / match[1] / match[2]).resolve()
+            if not path.is_relative_to(root) or not path.is_file():
+                return self.send_error(404)
+            mime = {".html": "text/html", ".md": "text/plain", ".json": "application/json"}[path.suffix]
+            return self.reply(path.read_bytes(), mime + ";charset=utf-8")
         if route.path == "/state":
             try:
                 dataset = self.dataset()
@@ -90,7 +104,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(str(error).encode(), "text/plain;charset=utf-8", 422)
         elif self.path == "/motion/state":
             self.reply(json.dumps(motion_jobs.status(job_lock), ensure_ascii=False).encode(), "application/json")
-        elif route.path in ("/", "/motion/", "/motion/manual/", "/motion/guided.js", "/motion/index.html", "/motion/motion.js", "/motion/motion.css",
+        elif route.path in ("/", "/loop/", "/loop/index.html", "/loop/loop.js", "/loop/loop.css"):
+            name = route.path.removeprefix("/loop/") if route.path not in ("/", "/loop/") else "index.html"
+            mime = {".js": "text/javascript", ".css": "text/css", ".html": "text/html"}[Path(name).suffix]
+            self.reply((HERE / "loop" / name).read_bytes(), mime + ";charset=utf-8")
+        elif route.path in ("/motion/", "/motion/manual/", "/motion/guided.js", "/motion/index.html", "/motion/motion.js", "/motion/motion.css",
                             "/motion/review/", "/motion/review.js", "/motion/setup/"):
             name = route.path.removeprefix("/motion/")
             if name in ("review/", "setup/"):
@@ -115,7 +133,54 @@ class Handler(BaseHTTPRequestHandler):
     def dataset(self):
         return parse_qs(urlsplit(self.path).query).get("dataset", ["original"])[0]
 
+    def loop_store(self):
+        return LoopStore(STORE)
+
+    def json_reply(self, payload, status=200):
+        return self.reply(json.dumps(payload, ensure_ascii=False, allow_nan=False).encode(),
+                          "application/json;charset=utf-8", status)
+
+    def loop_get(self, route):
+        loop = self.loop_store()
+        try:
+            if route.path == "/api/tasks":
+                return self.json_reply({"tasks": loop.tasks()})
+            if route.path == "/api/night-plan":
+                return self.json_reply({"plan": read_plan(loop.plan_path), "next_freeze": loop.frozen()})
+            if route.path not in ("/api/loop", "/api/nights", "/api/model", "/api/prompt"):
+                return self.send_error(404)
+            query = parse_qs(route.query)
+            task = get_task(query.get("task", ["straight_course"])[0])
+            if route.path == "/api/prompt":
+                from loop_prompt import build_prompt
+                return self.json_reply(build_prompt(loop, task, query.get("kind", ["auto"])[0]))
+            if route.path == "/api/loop":
+                return self.json_reply(loop.overview(task))
+            if route.path == "/api/nights":
+                return self.json_reply({"nights": loop.nights(task)})
+            return self.json_reply(loop.model_state(task))
+        except (KeyError, OSError, ValueError, TypeError) as error:
+            return self.json_reply({"error": str(error)}, 422)
+
+    def loop_post(self):
+        if (self.path not in ("/api/night-plan", "/api/field-check") or self.headers.get_all("Host") != [URL[7:]]
+                or self.headers.get_all("Origin") != [URL] or self.headers.get_all("Transfer-Encoding")):
+            return self.send_error(403)
+        try:
+            lengths = self.headers.get_all("Content-Length") or []
+            if len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,4}", lengths[0]) or not 0 < int(lengths[0]) <= 4096:
+                raise ValueError("Send one JSON body of at most 4096 bytes")
+            payload = json.loads(self.rfile.read(int(lengths[0])))
+            if self.path == "/api/field-check":
+                from loop_field import save_field_check
+                return self.json_reply(save_field_check(self.loop_store(), payload))
+            return self.json_reply(self.loop_store().save_plan(payload))
+        except (KeyError, OSError, ValueError, TypeError) as error:
+            return self.json_reply({"error": str(error)}, 422)
+
     def do_POST(self):
+        if self.path.startswith("/api/"):
+            return self.loop_post()
         if self.path not in ("/experiment", "/import", "/straight/pull", "/straight/git", "/motion/start", "/motion/config", "/motion/simulate", "/motion/next", "/motion/propose", "/motion/nightly", "/motion/adopt-model", "/motion/discover") or self.headers.get("Origin") != URL or self.headers.get("Host") != URL[7:]:
             return self.send_error(403)
         if not job_lock.acquire(blocking=False):

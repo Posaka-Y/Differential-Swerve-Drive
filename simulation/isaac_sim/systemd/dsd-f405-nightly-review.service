@@ -1,9 +1,9 @@
 [Unit]
-Description=Review combined nightly F405 simulation metrics
+Description=Review nightly F405 Isaac Lab and Optuna results
 
 [Service]
 Type=oneshot
 EnvironmentFile=%h/.config/dsd-f405-nightly.conf
 EnvironmentFile=-%t/dsd-f405-review.env
 EnvironmentFile=-%h/.config/dsd-f405-review.env
-ExecStart=/usr/bin/python3 ${CAMPAIGN_SCRIPT} --review
+ExecStart=/usr/bin/systemd-inhibit --what=idle:sleep --mode=block --who=DSD --why=Overnight-PDCA /usr/bin/python3 ${CAMPAIGN_SCRIPT} --backend lab --review

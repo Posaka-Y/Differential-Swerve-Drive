@@ -237,9 +237,9 @@ void test_start_timeouts()
     OperationOutputs o = r.send(pad_with(true, false, false, true));
     EXPECT(o.start_accepted);
     // Keep input fresh while the drives never confirm the epoch.
-    for (int i = 0; i < 99; ++i) o = r.send(neutral_pad());
+    for (int i = 0; i < 199; ++i) o = r.send(neutral_pad());
     EXPECT(o.prepare_requested && o.state == OperationState::Off);
-    o = r.send(neutral_pad());               // 2000 ms after acceptance
+    o = r.send(neutral_pad());               // 4000 ms after acceptance
     EXPECT(o.state == OperationState::Off && !o.prepare_requested);
     EXPECT(o.reason == OperationReason::StartTimeout);
 
@@ -251,7 +251,7 @@ void test_start_timeouts()
     s.in.prepared_epoch = o.epoch;
     o = s.send(neutral_pad());
     EXPECT(o.state == OperationState::Starting);
-    for (int i = 0; i < 98; ++i) o = s.send(neutral_pad());
+    for (int i = 0; i < 198; ++i) o = s.send(neutral_pad());
     EXPECT(o.state == OperationState::Starting);
     o = s.send(neutral_pad());
     EXPECT(o.state == OperationState::Off && o.reason == OperationReason::StartTimeout);
@@ -447,6 +447,12 @@ void test_input_timeout_boundary()
     // Newer samples on the same token cannot revive it.
     o = r.send(pad_with(false, false, true, false), 1);
     EXPECT(!o.input_fresh && o.state == OperationState::Stopping);
+
+    r.in.stop_confirmed=true;
+    EXPECT(r.idle().state==OperationState::Off);
+    EXPECT(!r.send(pad_with(true,false,false,true)).start_accepted);
+    EXPECT(r.send(neutral_pad()).input_fresh);
+    EXPECT(r.send(pad_with(true,false,false,true)).start_accepted);
 
     // Without new samples: 149 ms idle is fine, 150 ms expires.
     Rig q;

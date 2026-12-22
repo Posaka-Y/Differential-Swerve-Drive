@@ -1,0 +1,4381 @@
+[
+  {
+    "motion": {
+      "trial": "cross-cycle-20261220-064212-ac0ee402",
+      "rpm": 15,
+      "max_sample_ms": 23.827809000067646,
+      "out": {
+        "dwell_resets": [
+          {
+            "after_stop_ms": 139.64870600102586,
+            "wheel_rpm": [
+              12.172000885009766,
+              0.0,
+              0.0
+            ],
+            "speed_mm_s": 4.000609378407269,
+            "yaw_rad_s": 0.0003490658418741077,
+            "drive_stamp_us": 1800245323
+          },
+          {
+            "after_stop_ms": 259.640184998716,
+            "wheel_rpm": [
+              7.502000331878662,
+              0.0,
+              0.0
+            ],
+            "speed_mm_s": 0.06981316983001307,
+            "yaw_rad_s": 0.0003490658418741077,
+            "drive_stamp_us": 1800365512
+          }
+        ],
+        "ms_to_first_5mm": 1100.063919002423,
+        "time_of_peak_lag_s": 1.3612761799995496,
+        "timeout": false,
+        "half_speed_lag_ms": 939.7963789997448,
+        "mean_cruise_odom_mm_s": 52.14679564317623,
+        "peak_lag_mm": 47.646915957591226,
+        "lag_at_nominal_end_mm": 12.170123873297856,
+        "braking_s": 0.72027584800162,
+        "time_after_nominal_end_s": 0.5055078649317399,
+        "predicted_coast_mm": 2.850885380167389,
+        "coast_to_rest_mm": 2.0396739884142034,
+        "remaining_at_rest_mm": 0.6770796994928219,
+        "rest_start_delay_ms": 339.6592069984763,
+        "rest_y_mm": 21.477663057947012,
+        "rest_heading_deg": 1.8467252354634032,
+        "max_abs_y_mm": 21.382217007104494,
+        "max_abs_yaw_deg": 1.8346206141337478
+      },
+      "back": {
+        "dwell_resets": [
+          {
+            "after_stop_ms": 360.3012080020562,
+            "wheel_rpm": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "speed_mm_s": 13.083949957634825,
+            "yaw_rad_s": 0.0003490658418741077,
+            "drive_stamp_us": 1821694773
+          }
+        ],
+        "ms_to_first_5mm": 1899.9805230014317,
+        "time_of_peak_lag_s": 2.4399181680018955,
+        "timeout": true,
+        "half_speed_lag_ms": 1960.0568270034273,
+        "mean_cruise_odom_mm_s": 48.35420300328603,
+        "peak_lag_mm": 95.11139440233762,
+        "lag_at_nominal_end_mm": 65.01276439961129,
+        "braking_s": 1.4199177349983074,
+        "time_after_nominal_end_s": 2.0050795479298062,
+        "predicted_coast_mm": 3.817301882272071,
+        "coast_to_rest_mm": 3.946330948699189,
+        "remaining_at_rest_mm": -0.12505016391633045,
+        "rest_start_delay_ms": 399.9963669994031,
+        "rest_y_mm": -3.6147036607502128,
+        "rest_heading_deg": 0.9352610717328346,
+        "max_abs_y_mm": 21.476326992611035,
+        "max_abs_yaw_deg": 1.8530076968228337
+      }
+    },
+    "motors": {
+      "1_out": {
+        "steer_cmd_std": 218.504,
+        "drive_cmd_std": 120.333,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 14227,
+        "last_above_3rpm_ms": 1833022,
+        "n": 14423,
+        "command_rms": [
+          432.319,
+          302.187
+        ],
+        "feedback_rms": [
+          385.701,
+          271.065
+        ],
+        "feedback_mean": [
+          314.83,
+          -235.86
+        ],
+        "lag_rmse_0_to_5ms": [
+          124.21,
+          120.439,
+          121.721,
+          124.911,
+          130.372,
+          137.666
+        ],
+        "peak_command": 1216,
+        "rpm_abs_max": [
+          324,
+          239
+        ],
+        "wheel_abs_max": 32.536,
+        "angle_range_deg": [
+          8535.41,
+          8541.87
+        ],
+        "angle_delta_deg": [
+          8535.41,
+          -8541.87
+        ],
+        "rpm_integral_deg": [
+          8356.815,
+          -8616.099
+        ]
+      },
+      "1_back": {
+        "steer_cmd_std": 174.196,
+        "drive_cmd_std": 110.148,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 14346,
+        "last_above_3rpm_ms": 1853552,
+        "n": 15227,
+        "command_rms": [
+          457.587,
+          381.273
+        ],
+        "feedback_rms": [
+          427.306,
+          363.455
+        ],
+        "feedback_mean": [
+          -391.67,
+          340.44
+        ],
+        "lag_rmse_0_to_5ms": [
+          115.086,
+          114.2,
+          119.585,
+          126.137,
+          134.278,
+          143.575
+        ],
+        "peak_command": 1150,
+        "rpm_abs_max": [
+          252,
+          234
+        ],
+        "wheel_abs_max": 29.321,
+        "angle_range_deg": [
+          8451.519,
+          8494.805
+        ],
+        "angle_delta_deg": [
+          -8451.519,
+          8494.805
+        ],
+        "rpm_integral_deg": [
+          -8540.973,
+          8308.098
+        ]
+      },
+      "1_last2s": {
+        "steer_cmd_std": 15.569,
+        "drive_cmd_std": 0.976,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 1992,
+        "command_rms": [
+          781.422,
+          85.122
+        ],
+        "feedback_rms": [
+          782.484,
+          93.666
+        ],
+        "feedback_mean": [
+          -779.57,
+          84.4
+        ],
+        "lag_rmse_0_to_5ms": [
+          53.473,
+          53.469,
+          53.466,
+          53.468,
+          53.478,
+          53.476
+        ],
+        "peak_command": 808,
+        "rpm_abs_max": [
+          5,
+          5
+        ],
+        "wheel_abs_max": 0.383,
+        "angle_range_deg": [
+          0.132,
+          0.22
+        ],
+        "angle_delta_deg": [
+          -0.088,
+          -0.176
+        ],
+        "rpm_integral_deg": [
+          -0.222,
+          -0.591
+        ]
+      },
+      "1_turn_ms": 1834232,
+      "1_turn_0_1250": {
+        "steer_cmd_std": 195.36,
+        "drive_cmd_std": 89.427,
+        "steer_cmd_steps_over_300": 1,
+        "above_3rpm_count": 178,
+        "last_above_3rpm_ms": 1834531,
+        "n": 1242,
+        "command_rms": [
+          233.983,
+          457.646
+        ],
+        "feedback_rms": [
+          233.122,
+          456.733
+        ],
+        "feedback_mean": [
+          96.47,
+          -403.75
+        ],
+        "lag_rmse_0_to_5ms": [
+          77.386,
+          76.7,
+          78.28,
+          76.828,
+          77.553,
+          79.543
+        ],
+        "peak_command": 866,
+        "rpm_abs_max": [
+          200,
+          183
+        ],
+        "wheel_abs_max": 15.311,
+        "angle_range_deg": [
+          72.07,
+          53.833
+        ],
+        "angle_delta_deg": [
+          70.972,
+          -52.339
+        ],
+        "rpm_integral_deg": [
+          67.242,
+          -54.657
+        ]
+      },
+      "1_turn_600_1250": {
+        "steer_cmd_std": 26.878,
+        "drive_cmd_std": 0.096,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 644,
+        "command_rms": [
+          67.264,
+          495.084
+        ],
+        "feedback_rms": [
+          91.2,
+          496.831
+        ],
+        "feedback_mean": [
+          63.31,
+          -491.46
+        ],
+        "lag_rmse_0_to_5ms": [
+          71.317,
+          71.515,
+          74.144,
+          72.782,
+          72.328,
+          74.037
+        ],
+        "peak_command": 567,
+        "rpm_abs_max": [
+          0,
+          0
+        ],
+        "wheel_abs_max": 0.0,
+        "angle_range_deg": [
+          0.0,
+          0.0
+        ],
+        "angle_delta_deg": [
+          0.0,
+          0.0
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          0.0
+        ]
+      },
+      "1_turn_1050_1250": {
+        "steer_cmd_std": 23.373,
+        "drive_cmd_std": 0.104,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 196,
+        "command_rms": [
+          61.148,
+          500.081
+        ],
+        "feedback_rms": [
+          102.243,
+          503.184
+        ],
+        "feedback_mean": [
+          58.52,
+          -497.19
+        ],
+        "lag_rmse_0_to_5ms": [
+          81.942,
+          82.18,
+          84.204,
+          83.438,
+          81.637,
+          83.073
+        ],
+        "peak_command": 567,
+        "rpm_abs_max": [
+          0,
+          0
+        ],
+        "wheel_abs_max": 0.0,
+        "angle_range_deg": [
+          0.0,
+          0.0
+        ],
+        "angle_delta_deg": [
+          0.0,
+          0.0
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          0.0
+        ]
+      },
+      "2_out": {
+        "steer_cmd_std": 165.282,
+        "drive_cmd_std": 115.674,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 14163,
+        "last_above_3rpm_ms": 1826128,
+        "n": 14420,
+        "command_rms": [
+          361.608,
+          471.03
+        ],
+        "feedback_rms": [
+          347.609,
+          447.17
+        ],
+        "feedback_mean": [
+          -323.1,
+          407.69
+        ],
+        "lag_rmse_0_to_5ms": [
+          106.953,
+          106.423,
+          112.939,
+          118.238,
+          125.182,
+          132.908
+        ],
+        "peak_command": 1290,
+        "rpm_abs_max": [
+          214,
+          240
+        ],
+        "wheel_abs_max": 28.632,
+        "angle_range_deg": [
+          8647.646,
+          8660.918
+        ],
+        "angle_delta_deg": [
+          -8647.646,
+          8660.918
+        ],
+        "rpm_integral_deg": [
+          -8635.587,
+          8447.379
+        ]
+      },
+      "2_back": {
+        "steer_cmd_std": 116.93,
+        "drive_cmd_std": 91.129,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 14298,
+        "last_above_3rpm_ms": 1846648,
+        "n": 15218,
+        "command_rms": [
+          305.954,
+          346.815
+        ],
+        "feedback_rms": [
+          297.925,
+          333.237
+        ],
+        "feedback_mean": [
+          279.26,
+          -302.14
+        ],
+        "lag_rmse_0_to_5ms": [
+          91.691,
+          91.836,
+          97.187,
+          100.915,
+          105.356,
+          110.234
+        ],
+        "peak_command": 1164,
+        "rpm_abs_max": [
+          198,
+          239
+        ],
+        "wheel_abs_max": 27.024,
+        "angle_range_deg": [
+          8434.38,
+          8714.355
+        ],
+        "angle_delta_deg": [
+          8434.38,
+          -8714.224
+        ],
+        "rpm_integral_deg": [
+          8162.571,
+          -8761.833
+        ]
+      },
+      "2_last2s": {
+        "steer_cmd_std": 31.681,
+        "drive_cmd_std": 1.805,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 1994,
+        "command_rms": [
+          32.809,
+          774.729
+        ],
+        "feedback_rms": [
+          63.895,
+          776.69
+        ],
+        "feedback_mean": [
+          6.65,
+          -772.95
+        ],
+        "lag_rmse_0_to_5ms": [
+          63.496,
+          63.574,
+          63.806,
+          63.849,
+          63.913,
+          63.757
+        ],
+        "peak_command": 852,
+        "rpm_abs_max": [
+          5,
+          5
+        ],
+        "wheel_abs_max": 0.383,
+        "angle_range_deg": [
+          0.483,
+          0.396
+        ],
+        "angle_delta_deg": [
+          -0.439,
+          -0.352
+        ],
+        "rpm_integral_deg": [
+          -1.698,
+          -1.332
+        ]
+      },
+      "2_turn_ms": 1827338,
+      "2_turn_0_1250": {
+        "steer_cmd_std": 14.796,
+        "drive_cmd_std": 3.982,
+        "steer_cmd_steps_over_300": 2,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 1245,
+        "command_rms": [
+          66.045,
+          701.702
+        ],
+        "feedback_rms": [
+          93.226,
+          703.694
+        ],
+        "feedback_mean": [
+          -64.58,
+          701.44
+        ],
+        "lag_rmse_0_to_5ms": [
+          63.046,
+          61.982,
+          62.868,
+          62.686,
+          63.171,
+          63.107
+        ],
+        "peak_command": 788,
+        "rpm_abs_max": [
+          8,
+          13
+        ],
+        "wheel_abs_max": 1.455,
+        "angle_range_deg": [
+          0.747,
+          0.615
+        ],
+        "angle_delta_deg": [
+          0.571,
+          -0.527
+        ],
+        "rpm_integral_deg": [
+          0.282,
+          -1.395
+        ]
+      },
+      "2_turn_600_1250": {
+        "steer_cmd_std": 4.479,
+        "drive_cmd_std": 0.102,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 646,
+        "command_rms": [
+          63.828,
+          701.301
+        ],
+        "feedback_rms": [
+          97.341,
+          703.652
+        ],
+        "feedback_mean": [
+          -62.09,
+          701.73
+        ],
+        "lag_rmse_0_to_5ms": [
+          64.731,
+          64.64,
+          64.742,
+          64.586,
+          64.583,
+          64.92
+        ],
+        "peak_command": 737,
+        "rpm_abs_max": [
+          0,
+          0
+        ],
+        "wheel_abs_max": 0.0,
+        "angle_range_deg": [
+          0.0,
+          0.0
+        ],
+        "angle_delta_deg": [
+          0.0,
+          0.0
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          0.0
+        ]
+      },
+      "2_turn_1050_1250": {
+        "steer_cmd_std": 0.231,
+        "drive_cmd_std": 0.114,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 198,
+        "command_rms": [
+          63.046,
+          701.899
+        ],
+        "feedback_rms": [
+          103.791,
+          701.864
+        ],
+        "feedback_mean": [
+          -63.46,
+          700.66
+        ],
+        "lag_rmse_0_to_5ms": [
+          65.358,
+          65.358,
+          65.359,
+          65.357,
+          65.354,
+          65.353
+        ],
+        "peak_command": 702,
+        "rpm_abs_max": [
+          0,
+          0
+        ],
+        "wheel_abs_max": 0.0,
+        "angle_range_deg": [
+          0.0,
+          0.0
+        ],
+        "angle_delta_deg": [
+          0.0,
+          0.0
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          0.0
+        ]
+      },
+      "3_out": {
+        "steer_cmd_std": 116.871,
+        "drive_cmd_std": 99.695,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 14210,
+        "last_above_3rpm_ms": 1822765,
+        "n": 14434,
+        "command_rms": [
+          353.896,
+          281.463
+        ],
+        "feedback_rms": [
+          326.589,
+          274.887
+        ],
+        "feedback_mean": [
+          -301.91,
+          255.68
+        ],
+        "lag_rmse_0_to_5ms": [
+          103.626,
+          103.383,
+          107.323,
+          112.485,
+          119.153,
+          126.654
+        ],
+        "peak_command": 1032,
+        "rpm_abs_max": [
+          229,
+          163
+        ],
+        "wheel_abs_max": 26.947,
+        "angle_range_deg": [
+          8592.935,
+          8564.634
+        ],
+        "angle_delta_deg": [
+          -8592.935,
+          8564.634
+        ],
+        "rpm_integral_deg": [
+          -8636.856,
+          8322.225
+        ]
+      },
+      "3_back": {
+        "steer_cmd_std": 122.025,
+        "drive_cmd_std": 98.385,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 14362,
+        "last_above_3rpm_ms": 1843295,
+        "n": 15246,
+        "command_rms": [
+          428.621,
+          327.906
+        ],
+        "feedback_rms": [
+          406.429,
+          325.329
+        ],
+        "feedback_mean": [
+          380.26,
+          -311.37
+        ],
+        "lag_rmse_0_to_5ms": [
+          97.311,
+          97.348,
+          101.646,
+          107.111,
+          114.582,
+          122.798
+        ],
+        "peak_command": 996,
+        "rpm_abs_max": [
+          236,
+          185
+        ],
+        "wheel_abs_max": 25.263,
+        "angle_range_deg": [
+          8462.725,
+          8522.007
+        ],
+        "angle_delta_deg": [
+          8462.725,
+          -8522.007
+        ],
+        "rpm_integral_deg": [
+          8241.717,
+          -8543.748
+        ]
+      },
+      "3_last2s": {
+        "steer_cmd_std": 6.701,
+        "drive_cmd_std": 0.0,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 1997,
+        "command_rms": [
+          512.832,
+          357.275
+        ],
+        "feedback_rms": [
+          515.594,
+          358.977
+        ],
+        "feedback_mean": [
+          512.76,
+          -356.74
+        ],
+        "lag_rmse_0_to_5ms": [
+          47.71,
+          47.726,
+          48.081,
+          47.978,
+          47.813,
+          47.718
+        ],
+        "peak_command": 569,
+        "rpm_abs_max": [
+          0,
+          0
+        ],
+        "wheel_abs_max": 0.0,
+        "angle_range_deg": [
+          0.0,
+          0.0
+        ],
+        "angle_delta_deg": [
+          0.0,
+          0.0
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          0.0
+        ]
+      },
+      "3_turn_ms": 1823975,
+      "3_turn_0_1250": {
+        "steer_cmd_std": 32.924,
+        "drive_cmd_std": 3.934,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 1246,
+        "command_rms": [
+          527.239,
+          95.544
+        ],
+        "feedback_rms": [
+          531.979,
+          109.345
+        ],
+        "feedback_mean": [
+          -526.84,
+          88.17
+        ],
+        "lag_rmse_0_to_5ms": [
+          69.065,
+          68.149,
+          69.944,
+          70.751,
+          70.325,
+          70.732
+        ],
+        "peak_command": 538,
+        "rpm_abs_max": [
+          5,
+          17
+        ],
+        "wheel_abs_max": 1.608,
+        "angle_range_deg": [
+          0.396,
+          0.835
+        ],
+        "angle_delta_deg": [
+          0.308,
+          -0.747
+        ],
+        "rpm_integral_deg": [
+          -0.006,
+          -1.497
+        ]
+      },
+      "3_turn_600_1250": {
+        "steer_cmd_std": 1.849,
+        "drive_cmd_std": 0.528,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 648,
+        "command_rms": [
+          533.887,
+          80.958
+        ],
+        "feedback_rms": [
+          542.414,
+          98.183
+        ],
+        "feedback_mean": [
+          -537.2,
+          77.38
+        ],
+        "lag_rmse_0_to_5ms": [
+          68.438,
+          68.443,
+          68.445,
+          68.446,
+          68.438,
+          68.426
+        ],
+        "peak_command": 537,
+        "rpm_abs_max": [
+          0,
+          3
+        ],
+        "wheel_abs_max": 0.23,
+        "angle_range_deg": [
+          0.0,
+          0.0
+        ],
+        "angle_delta_deg": [
+          0.0,
+          0.0
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          -0.09
+        ]
+      },
+      "3_turn_1050_1250": {
+        "steer_cmd_std": 1.189,
+        "drive_cmd_std": 0.877,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 199,
+        "command_rms": [
+          536.051,
+          79.04
+        ],
+        "feedback_rms": [
+          542.024,
+          92.568
+        ],
+        "feedback_mean": [
+          -537.24,
+          81.13
+        ],
+        "lag_rmse_0_to_5ms": [
+          59.619,
+          59.639,
+          59.655,
+          59.658,
+          59.631,
+          59.598
+        ],
+        "peak_command": 537,
+        "rpm_abs_max": [
+          0,
+          3
+        ],
+        "wheel_abs_max": 0.23,
+        "angle_range_deg": [
+          0.0,
+          0.0
+        ],
+        "angle_delta_deg": [
+          0.0,
+          0.0
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          -0.09
+        ]
+      }
+    },
+    "frequency": {
+      "1_out": {
+        "rotors": [
+          {
+            "(14, 28)": 0.16713036270815107,
+            "(13, 27)": -0.004519176756357268,
+            "(15, 29)": 0.001832406440795964,
+            "(7, 14, 28)": 0.14439033403015833
+          },
+          {
+            "(14, 28)": 0.44450127669854345,
+            "(13, 27)": -0.00281389264431553,
+            "(15, 29)": 0.007236860874005546,
+            "(7, 14, 28)": 0.5124495353434366
+          }
+        ],
+        "duration_s": 14.504,
+        "rpm_vs_angle_rms": 0.9503906931651889,
+        "band_coherence_phase": [
+          0.9785580709331083,
+          40.711957853922996
+        ],
+        "mean_wheel_rpm": 14.930457065795412,
+        "peak_hz": {
+          "wheel": 25,
+          "steer": 11,
+          "command": 25,
+          "feedback": 8,
+          "angle_speed": 25,
+          "m1": 11,
+          "m2": 12
+        }
+      },
+      "1_back": {
+        "rotors": [
+          {
+            "(14, 28)": 0.1411249504947023,
+            "(13, 27)": -0.029376554899594343,
+            "(15, 29)": -0.020004693943198815,
+            "(7, 14, 28)": 0.19212829430733003
+          },
+          {
+            "(14, 28)": -0.06384168035955007,
+            "(13, 27)": -0.06374568863805141,
+            "(15, 29)": -0.015712895659867554,
+            "(7, 14, 28)": 0.07605213364534491
+          }
+        ],
+        "duration_s": 15.304,
+        "rpm_vs_angle_rms": 0.946773479090244,
+        "band_coherence_phase": [
+          0.9883422372866051,
+          40.803147780913285
+        ],
+        "mean_wheel_rpm": -14.04691646428241,
+        "peak_hz": {
+          "wheel": 23,
+          "steer": 12,
+          "command": 23,
+          "feedback": 23,
+          "angle_speed": 23,
+          "m1": 23,
+          "m2": 23
+        }
+      },
+      "2_out": {
+        "rotors": [
+          {
+            "(14, 28)": 0.3160340341829907,
+            "(13, 27)": -0.007071146935164974,
+            "(15, 29)": -0.0015275548001212336,
+            "(7, 14, 28)": 0.2957536165634761
+          },
+          {
+            "(14, 28)": 0.25361185067568515,
+            "(13, 27)": -0.027231819974290694,
+            "(15, 29)": -0.013945103863813424,
+            "(7, 14, 28)": 0.25250517633523917
+          }
+        ],
+        "duration_s": 14.489,
+        "rpm_vs_angle_rms": 0.9377231631554167,
+        "band_coherence_phase": [
+          0.968278379400066,
+          42.485868393126445
+        ],
+        "mean_wheel_rpm": -15.042940676659178,
+        "peak_hz": {
+          "wheel": 25,
+          "steer": 9,
+          "command": 25,
+          "feedback": 25,
+          "angle_speed": 25,
+          "m1": 25,
+          "m2": 25
+        }
+      },
+      "2_back": {
+        "rotors": [
+          {
+            "(14, 28)": -0.13209950873887633,
+            "(13, 27)": -0.08019974410156339,
+            "(15, 29)": -0.15252756076859475,
+            "(7, 14, 28)": -0.14255572201014122
+          },
+          {
+            "(14, 28)": -0.07696614004133129,
+            "(13, 27)": -0.226880488821251,
+            "(15, 29)": -0.051851615468222256,
+            "(7, 14, 28)": -0.0987598956451623
+          }
+        ],
+        "duration_s": 15.294,
+        "rpm_vs_angle_rms": 0.9483587569187628,
+        "band_coherence_phase": [
+          0.9828259150731276,
+          40.651650426339415
+        ],
+        "mean_wheel_rpm": 14.118715598511598,
+        "peak_hz": {
+          "wheel": 23,
+          "steer": 24,
+          "command": 23,
+          "feedback": 23,
+          "angle_speed": 23,
+          "m1": 23,
+          "m2": 23
+        }
+      },
+      "3_out": {
+        "rotors": [
+          {
+            "(14, 28)": 0.7149917472068756,
+            "(13, 27)": -0.044493679349038695,
+            "(15, 29)": -0.0009379996432548054,
+            "(7, 14, 28)": 0.7401197290731039
+          },
+          {
+            "(14, 28)": 0.2820422363986206,
+            "(13, 27)": -0.13867553634807206,
+            "(15, 29)": -0.07551787509980734,
+            "(7, 14, 28)": 0.2916455168674039
+          }
+        ],
+        "duration_s": 14.499,
+        "rpm_vs_angle_rms": 0.9472091983366537,
+        "band_coherence_phase": [
+          0.9867588599741988,
+          41.85680486678161
+        ],
+        "mean_wheel_rpm": -14.923604366709338,
+        "peak_hz": {
+          "wheel": 49,
+          "steer": 25,
+          "command": 49,
+          "feedback": 20,
+          "angle_speed": 49,
+          "m1": 24,
+          "m2": 50
+        }
+      },
+      "3_back": {
+        "rotors": [
+          {
+            "(14, 28)": 0.19772728844841936,
+            "(13, 27)": -0.07718301463737753,
+            "(15, 29)": -0.04635366330941215,
+            "(7, 14, 28)": 0.19480048030687602
+          },
+          {
+            "(14, 28)": 0.09331738403890777,
+            "(13, 27)": -0.0820012594696038,
+            "(15, 29)": -0.08624525757923873,
+            "(7, 14, 28)": 0.06030680725905013
+          }
+        ],
+        "duration_s": 15.299,
+        "rpm_vs_angle_rms": 0.9472317861380716,
+        "band_coherence_phase": [
+          0.9855835660695492,
+          41.185467836334716
+        ],
+        "mean_wheel_rpm": 13.998152926779154,
+        "peak_hz": {
+          "wheel": 23,
+          "steer": 24,
+          "command": 23,
+          "feedback": 23,
+          "angle_speed": 23,
+          "m1": 23,
+          "m2": 46
+        }
+      }
+    },
+    "lidar_mm_deg": [
+      -0.5655116382366464,
+      -4.515059133519777,
+      0.939202707732437
+    ],
+    "return_mm": 4.550336514166998
+  },
+  {
+    "motion": {
+      "trial": "cross-cycle-20261220-064521-739093d9",
+      "rpm": 30,
+      "max_sample_ms": 23.699710000073537,
+      "out": {
+        "dwell_resets": [],
+        "ms_to_first_5mm": 600.1314770001045,
+        "time_of_peak_lag_s": 1.4397127209995233,
+        "timeout": false,
+        "half_speed_lag_ms": 420.306239000638,
+        "mean_cruise_odom_mm_s": 105.99528098754097,
+        "peak_lag_mm": 43.44066018587457,
+        "lag_at_nominal_end_mm": 9.981813973071407,
+        "braking_s": 1.6600049780026893,
+        "time_after_nominal_end_s": 1.2359763617418724,
+        "predicted_coast_mm": 1.7995842945218168,
+        "coast_to_rest_mm": 0.9054565094775979,
+        "remaining_at_rest_mm": 0.7095973193932403,
+        "rest_start_delay_ms": 79.99608199679642,
+        "rest_y_mm": 16.641930112405205,
+        "rest_heading_deg": 1.617800577603387,
+        "max_abs_y_mm": 16.662427632043503,
+        "max_abs_yaw_deg": 1.6105694919029965
+      },
+      "back": {
+        "dwell_resets": [],
+        "ms_to_first_5mm": 1120.0682230009988,
+        "time_of_peak_lag_s": 1.8415472170017892,
+        "timeout": true,
+        "half_speed_lag_ms": 1100.193759000831,
+        "mean_cruise_odom_mm_s": 97.48917074845502,
+        "peak_lag_mm": 105.51240940860518,
+        "lag_at_nominal_end_mm": 67.27763228729198,
+        "braking_s": 2.039971730999241,
+        "time_after_nominal_end_s": 2.016267752740045,
+        "predicted_coast_mm": 4.34414373348171,
+        "coast_to_rest_mm": 5.683619942513564,
+        "remaining_at_rest_mm": -1.1315538789437363,
+        "rest_start_delay_ms": 320.0252009992255,
+        "rest_y_mm": -5.4118523851676095,
+        "rest_heading_deg": 0.6538442384762574,
+        "max_abs_y_mm": 16.627986709730674,
+        "max_abs_yaw_deg": 1.6281051488233578
+      }
+    },
+    "motors": {
+      "1_out": {
+        "steer_cmd_std": 78.715,
+        "drive_cmd_std": 57.294,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 6487,
+        "last_above_3rpm_ms": 2013506,
+        "n": 6487,
+        "command_rms": [
+          332.218,
+          329.83
+        ],
+        "feedback_rms": [
+          326.401,
+          326.126
+        ],
+        "feedback_mean": [
+          316.17,
+          -317.55
+        ],
+        "lag_rmse_0_to_5ms": [
+          88.992,
+          85.926,
+          88.546,
+          95.794,
+          105.547,
+          115.407
+        ],
+        "peak_command": 609,
+        "rpm_abs_max": [
+          305,
+          283
+        ],
+        "wheel_abs_max": 42.871,
+        "angle_range_deg": [
+          7768.828,
+          7778.76
+        ],
+        "angle_delta_deg": [
+          7768.828,
+          -7778.76
+        ],
+        "rpm_integral_deg": [
+          7671.183,
+          -7787.043
+        ]
+      },
+      "1_back": {
+        "steer_cmd_std": 96.52,
+        "drive_cmd_std": 97.984,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 6808,
+        "last_above_3rpm_ms": 2026471,
+        "n": 6890,
+        "command_rms": [
+          472.161,
+          446.58
+        ],
+        "feedback_rms": [
+          465.352,
+          442.781
+        ],
+        "feedback_mean": [
+          -445.88,
+          429.8
+        ],
+        "lag_rmse_0_to_5ms": [
+          93.259,
+          91.039,
+          93.962,
+          100.591,
+          109.162,
+          117.342
+        ],
+        "peak_command": 1262,
+        "rpm_abs_max": [
+          300,
+          311
+        ],
+        "wheel_abs_max": 43.789,
+        "angle_range_deg": [
+          7679.839,
+          7747.954
+        ],
+        "angle_delta_deg": [
+          -7679.839,
+          7747.954
+        ],
+        "rpm_integral_deg": [
+          -7703.838,
+          7630.776
+        ]
+      },
+      "1_last2s": {
+        "steer_cmd_std": 19.525,
+        "drive_cmd_std": 0.892,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 1990,
+        "command_rms": [
+          827.698,
+          191.392
+        ],
+        "feedback_rms": [
+          828.198,
+          197.173
+        ],
+        "feedback_mean": [
+          -825.4,
+          189.76
+        ],
+        "lag_rmse_0_to_5ms": [
+          60.873,
+          60.126,
+          61.07,
+          61.116,
+          61.41,
+          61.191
+        ],
+        "peak_command": 856,
+        "rpm_abs_max": [
+          5,
+          5
+        ],
+        "wheel_abs_max": 0.383,
+        "angle_range_deg": [
+          0.176,
+          0.132
+        ],
+        "angle_delta_deg": [
+          -0.132,
+          -0.132
+        ],
+        "rpm_integral_deg": [
+          -0.39,
+          -0.288
+        ]
+      },
+      "1_turn_ms": 2015651,
+      "1_turn_0_1250": {
+        "steer_cmd_std": 16.526,
+        "drive_cmd_std": 13.547,
+        "steer_cmd_steps_over_300": 2,
+        "above_3rpm_count": 11,
+        "last_above_3rpm_ms": 2015708,
+        "n": 1246,
+        "command_rms": [
+          270.025,
+          630.416
+        ],
+        "feedback_rms": [
+          276.326,
+          630.223
+        ],
+        "feedback_mean": [
+          269.42,
+          -626.87
+        ],
+        "lag_rmse_0_to_5ms": [
+          63.501,
+          62.914,
+          63.427,
+          63.669,
+          63.547,
+          63.511
+        ],
+        "peak_command": 639,
+        "rpm_abs_max": [
+          60,
+          9
+        ],
+        "wheel_abs_max": 4.593,
+        "angle_range_deg": [
+          6.284,
+          0.967
+        ],
+        "angle_delta_deg": [
+          5.142,
+          -0.835
+        ],
+        "rpm_integral_deg": [
+          3.528,
+          -1.803
+        ]
+      },
+      "1_turn_600_1250": {
+        "steer_cmd_std": 0.846,
+        "drive_cmd_std": 0.247,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 647,
+        "command_rms": [
+          268.799,
+          633.622
+        ],
+        "feedback_rms": [
+          277.6,
+          633.289
+        ],
+        "feedback_mean": [
+          270.31,
+          -630.47
+        ],
+        "lag_rmse_0_to_5ms": [
+          61.712,
+          61.711,
+          61.714,
+          61.713,
+          61.709,
+          61.707
+        ],
+        "peak_command": 635,
+        "rpm_abs_max": [
+          0,
+          0
+        ],
+        "wheel_abs_max": 0.0,
+        "angle_range_deg": [
+          0.0,
+          0.0
+        ],
+        "angle_delta_deg": [
+          0.0,
+          0.0
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          0.0
+        ]
+      },
+      "1_turn_1050_1250": {
+        "steer_cmd_std": 0.346,
+        "drive_cmd_std": 0.249,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 199,
+        "command_rms": [
+          267.855,
+          634.603
+        ],
+        "feedback_rms": [
+          274.784,
+          632.598
+        ],
+        "feedback_mean": [
+          266.82,
+          -629.56
+        ],
+        "lag_rmse_0_to_5ms": [
+          63.954,
+          63.956,
+          63.958,
+          63.955,
+          63.95,
+          63.953
+        ],
+        "peak_command": 635,
+        "rpm_abs_max": [
+          0,
+          0
+        ],
+        "wheel_abs_max": 0.0,
+        "angle_range_deg": [
+          0.0,
+          0.0
+        ],
+        "angle_delta_deg": [
+          0.0,
+          0.0
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          0.0
+        ]
+      },
+      "2_out": {
+        "steer_cmd_std": 62.589,
+        "drive_cmd_std": 49.795,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 6490,
+        "last_above_3rpm_ms": 2006462,
+        "n": 6490,
+        "command_rms": [
+          252.873,
+          273.543
+        ],
+        "feedback_rms": [
+          253.229,
+          272.154
+        ],
+        "feedback_mean": [
+          -243.04,
+          258.24
+        ],
+        "lag_rmse_0_to_5ms": [
+          78.216,
+          76.873,
+          77.678,
+          79.627,
+          82.735,
+          86.123
+        ],
+        "peak_command": 658,
+        "rpm_abs_max": [
+          283,
+          272
+        ],
+        "wheel_abs_max": 39.885,
+        "angle_range_deg": [
+          7863.442,
+          7886.821
+        ],
+        "angle_delta_deg": [
+          -7863.442,
+          7886.821
+        ],
+        "rpm_integral_deg": [
+          -7788.936,
+          7747.191
+        ]
+      },
+      "2_back": {
+        "steer_cmd_std": 78.821,
+        "drive_cmd_std": 71.378,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 6789,
+        "last_above_3rpm_ms": 2019417,
+        "n": 6895,
+        "command_rms": [
+          318.412,
+          338.064
+        ],
+        "feedback_rms": [
+          318.093,
+          335.745
+        ],
+        "feedback_mean": [
+          304.9,
+          -314.45
+        ],
+        "lag_rmse_0_to_5ms": [
+          76.22,
+          76.156,
+          78.207,
+          81.037,
+          84.531,
+          88.214
+        ],
+        "peak_command": 993,
+        "rpm_abs_max": [
+          263,
+          358
+        ],
+        "wheel_abs_max": 37.665,
+        "angle_range_deg": [
+          7718.994,
+          8017.251
+        ],
+        "angle_delta_deg": [
+          7718.599,
+          -8017.251
+        ],
+        "rpm_integral_deg": [
+          7524.81,
+          -7997.805
+        ]
+      },
+      "2_last2s": {
+        "steer_cmd_std": 14.671,
+        "drive_cmd_std": 0.879,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 1985,
+        "command_rms": [
+          108.59,
+          696.213
+        ],
+        "feedback_rms": [
+          119.89,
+          699.765
+        ],
+        "feedback_mean": [
+          107.97,
+          -696.95
+        ],
+        "lag_rmse_0_to_5ms": [
+          57.675,
+          57.167,
+          58.268,
+          57.941,
+          57.708,
+          58.135
+        ],
+        "peak_command": 716,
+        "rpm_abs_max": [
+          5,
+          3
+        ],
+        "wheel_abs_max": 0.383,
+        "angle_range_deg": [
+          0.088,
+          0.088
+        ],
+        "angle_delta_deg": [
+          -0.088,
+          -0.044
+        ],
+        "rpm_integral_deg": [
+          -0.24,
+          -0.675
+        ]
+      },
+      "2_turn_ms": 2008607,
+      "2_turn_0_1250": {
+        "steer_cmd_std": 6.699,
+        "drive_cmd_std": 3.467,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 1240,
+        "command_rms": [
+          133.093,
+          652.89
+        ],
+        "feedback_rms": [
+          148.605,
+          653.686
+        ],
+        "feedback_mean": [
+          -134.89,
+          651.93
+        ],
+        "lag_rmse_0_to_5ms": [
+          55.502,
+          55.465,
+          55.504,
+          55.652,
+          55.542,
+          55.744
+        ],
+        "peak_command": 727,
+        "rpm_abs_max": [
+          8,
+          11
+        ],
+        "wheel_abs_max": 1.455,
+        "angle_range_deg": [
+          0.571,
+          0.571
+        ],
+        "angle_delta_deg": [
+          0.439,
+          -0.483
+        ],
+        "rpm_integral_deg": [
+          0.252,
+          -1.128
+        ]
+      },
+      "2_turn_600_1250": {
+        "steer_cmd_std": 0.872,
+        "drive_cmd_std": 0.111,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 646,
+        "command_rms": [
+          132.237,
+          652.714
+        ],
+        "feedback_rms": [
+          142.737,
+          652.323
+        ],
+        "feedback_mean": [
+          -130.21,
+          650.87
+        ],
+        "lag_rmse_0_to_5ms": [
+          51.714,
+          51.716,
+          51.716,
+          51.714,
+          51.715,
+          51.718
+        ],
+        "peak_command": 654,
+        "rpm_abs_max": [
+          0,
+          0
+        ],
+        "wheel_abs_max": 0.0,
+        "angle_range_deg": [
+          0.0,
+          0.0
+        ],
+        "angle_delta_deg": [
+          0.0,
+          0.0
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          0.0
+        ]
+      },
+      "2_turn_1050_1250": {
+        "steer_cmd_std": 0.427,
+        "drive_cmd_std": 0.119,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 199,
+        "command_rms": [
+          131.237,
+          653.704
+        ],
+        "feedback_rms": [
+          148.898,
+          651.47
+        ],
+        "feedback_mean": [
+          -134.95,
+          650.14
+        ],
+        "lag_rmse_0_to_5ms": [
+          53.529,
+          53.526,
+          53.527,
+          53.526,
+          53.527,
+          53.529
+        ],
+        "peak_command": 654,
+        "rpm_abs_max": [
+          0,
+          0
+        ],
+        "wheel_abs_max": 0.0,
+        "angle_range_deg": [
+          0.0,
+          0.0
+        ],
+        "angle_delta_deg": [
+          0.0,
+          0.0
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          0.0
+        ]
+      },
+      "3_out": {
+        "steer_cmd_std": 66.65,
+        "drive_cmd_std": 46.765,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 6502,
+        "last_above_3rpm_ms": 2003250,
+        "n": 6502,
+        "command_rms": [
+          314.339,
+          277.164
+        ],
+        "feedback_rms": [
+          308.139,
+          278.513
+        ],
+        "feedback_mean": [
+          -299.77,
+          269.61
+        ],
+        "lag_rmse_0_to_5ms": [
+          87.5,
+          84.89,
+          86.695,
+          92.183,
+          99.153,
+          105.448
+        ],
+        "peak_command": 540,
+        "rpm_abs_max": [
+          300,
+          253
+        ],
+        "wheel_abs_max": 40.038,
+        "angle_range_deg": [
+          7829.121,
+          7821.079
+        ],
+        "angle_delta_deg": [
+          -7829.121,
+          7821.079
+        ],
+        "rpm_integral_deg": [
+          -7807.458,
+          7658.115
+        ]
+      },
+      "3_back": {
+        "steer_cmd_std": 86.467,
+        "drive_cmd_std": 70.584,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 6757,
+        "last_above_3rpm_ms": 2016215,
+        "n": 6890,
+        "command_rms": [
+          342.545,
+          268.988
+        ],
+        "feedback_rms": [
+          335.572,
+          270.878
+        ],
+        "feedback_mean": [
+          314.29,
+          -257.66
+        ],
+        "lag_rmse_0_to_5ms": [
+          87.342,
+          83.692,
+          85.142,
+          91.277,
+          100.066,
+          108.937
+        ],
+        "peak_command": 960,
+        "rpm_abs_max": [
+          313,
+          258
+        ],
+        "wheel_abs_max": 39.579,
+        "angle_range_deg": [
+          7713.281,
+          7764.961
+        ],
+        "angle_delta_deg": [
+          7713.281,
+          -7764.961
+        ],
+        "rpm_integral_deg": [
+          7571.472,
+          -7724.418
+        ]
+      },
+      "3_last2s": {
+        "steer_cmd_std": 0.0,
+        "drive_cmd_std": 0.0,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 1993,
+        "command_rms": [
+          456.0,
+          367.0
+        ],
+        "feedback_rms": [
+          459.302,
+          376.288
+        ],
+        "feedback_mean": [
+          456.24,
+          -369.21
+        ],
+        "lag_rmse_0_to_5ms": [
+          63.592,
+          63.592,
+          63.592,
+          63.592,
+          63.592,
+          63.592
+        ],
+        "peak_command": 456,
+        "rpm_abs_max": [
+          0,
+          0
+        ],
+        "wheel_abs_max": 0.0,
+        "angle_range_deg": [
+          0.0,
+          0.0
+        ],
+        "angle_delta_deg": [
+          0.0,
+          0.0
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          0.0
+        ]
+      },
+      "3_turn_ms": 2005395,
+      "3_turn_0_1250": {
+        "steer_cmd_std": 4.424,
+        "drive_cmd_std": 3.055,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 1243,
+        "command_rms": [
+          696.728,
+          223.69
+        ],
+        "feedback_rms": [
+          702.756,
+          230.797
+        ],
+        "feedback_mean": [
+          -699.3,
+          224.91
+        ],
+        "lag_rmse_0_to_5ms": [
+          60.76,
+          60.767,
+          60.769,
+          60.782,
+          60.811,
+          60.824
+        ],
+        "peak_command": 715,
+        "rpm_abs_max": [
+          7,
+          11
+        ],
+        "wheel_abs_max": 1.301,
+        "angle_range_deg": [
+          0.527,
+          0.615
+        ],
+        "angle_delta_deg": [
+          0.352,
+          -0.571
+        ],
+        "rpm_integral_deg": [
+          0.174,
+          -1.2
+        ]
+      },
+      "3_turn_600_1250": {
+        "steer_cmd_std": 2.02,
+        "drive_cmd_std": 0.859,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 646,
+        "command_rms": [
+          699.615,
+          220.251
+        ],
+        "feedback_rms": [
+          705.426,
+          224.312
+        ],
+        "feedback_mean": [
+          -701.54,
+          218.51
+        ],
+        "lag_rmse_0_to_5ms": [
+          63.438,
+          63.441,
+          63.442,
+          63.446,
+          63.462,
+          63.458
+        ],
+        "peak_command": 703,
+        "rpm_abs_max": [
+          0,
+          5
+        ],
+        "wheel_abs_max": 0.383,
+        "angle_range_deg": [
+          0.0,
+          0.088
+        ],
+        "angle_delta_deg": [
+          0.0,
+          -0.044
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          -0.264
+        ]
+      },
+      "3_turn_1050_1250": {
+        "steer_cmd_std": 0.635,
+        "drive_cmd_std": 0.242,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 199,
+        "command_rms": [
+          701.845,
+          217.78
+        ],
+        "feedback_rms": [
+          705.882,
+          222.578
+        ],
+        "feedback_mean": [
+          -702.19,
+          214.64
+        ],
+        "lag_rmse_0_to_5ms": [
+          66.364,
+          66.366,
+          66.367,
+          66.365,
+          66.368,
+          66.373
+        ],
+        "peak_command": 703,
+        "rpm_abs_max": [
+          0,
+          0
+        ],
+        "wheel_abs_max": 0.0,
+        "angle_range_deg": [
+          0.0,
+          0.0
+        ],
+        "angle_delta_deg": [
+          0.0,
+          0.0
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "frequency": {
+      "1_out": {
+        "rotors": [
+          {
+            "(14, 28)": 0.5918386827349439,
+            "(13, 27)": 0.15235548375574393,
+            "(15, 29)": 0.0874945363280194,
+            "(7, 14, 28)": 0.5999552252037437
+          },
+          {
+            "(14, 28)": 0.5165822960896977,
+            "(13, 27)": 0.027808426358880478,
+            "(15, 29)": 0.039027155199525154,
+            "(7, 14, 28)": 0.7622308904802646
+          }
+        ],
+        "duration_s": 6.524,
+        "rpm_vs_angle_rms": 0.8267155283930536,
+        "band_coherence_phase": [
+          0.958802448868219,
+          81.47279966567423
+        ],
+        "mean_wheel_rpm": 30.227359268244744,
+        "peak_hz": {
+          "wheel": 47,
+          "steer": 95,
+          "command": 47,
+          "feedback": 47,
+          "angle_speed": 93,
+          "m1": 93,
+          "m2": 23
+        }
+      },
+      "1_back": {
+        "rotors": [
+          {
+            "(14, 28)": 0.26367584171297853,
+            "(13, 27)": 0.002036538149469913,
+            "(15, 29)": -0.00486274161666489,
+            "(7, 14, 28)": 0.2334075280727791
+          },
+          {
+            "(14, 28)": 0.273413227197013,
+            "(13, 27)": 0.013887210330594035,
+            "(15, 29)": 0.015027678805908384,
+            "(7, 14, 28)": 0.3210289740186695
+          }
+        ],
+        "duration_s": 6.919,
+        "rpm_vs_angle_rms": 0.8268256202987658,
+        "band_coherence_phase": [
+          0.9687360693716713,
+          78.11357476029431
+        ],
+        "mean_wheel_rpm": -28.275386201645702,
+        "peak_hz": {
+          "wheel": 91,
+          "steer": 93,
+          "command": 46,
+          "feedback": 14,
+          "angle_speed": 91,
+          "m1": 93,
+          "m2": 23
+        }
+      },
+      "2_out": {
+        "rotors": [
+          {
+            "(14, 28)": 0.35782959448832463,
+            "(13, 27)": 0.05201785359117428,
+            "(15, 29)": 0.026713009752990735,
+            "(7, 14, 28)": 0.3625326727030377
+          },
+          {
+            "(14, 28)": 0.6899748538261381,
+            "(13, 27)": 0.03080931850405455,
+            "(15, 29)": 0.007857143711519243,
+            "(7, 14, 28)": 0.7043969281093552
+          }
+        ],
+        "duration_s": 6.514,
+        "rpm_vs_angle_rms": 0.7645647612747187,
+        "band_coherence_phase": [
+          0.8914965221123903,
+          84.84711842398579
+        ],
+        "mean_wheel_rpm": -30.42648517069602,
+        "peak_hz": {
+          "wheel": 96,
+          "steer": 48,
+          "command": 6,
+          "feedback": 6,
+          "angle_speed": 96,
+          "m1": 94,
+          "m2": 47
+        }
+      },
+      "2_back": {
+        "rotors": [
+          {
+            "(14, 28)": 0.00826882153619879,
+            "(13, 27)": -0.07276386909970323,
+            "(15, 29)": -0.08678195720660886,
+            "(7, 14, 28)": -0.009759459676893067
+          },
+          {
+            "(14, 28)": 0.1488305033754188,
+            "(13, 27)": -0.21127733001654758,
+            "(15, 29)": -0.2078053893161489,
+            "(7, 14, 28)": 0.03765895441452993
+          }
+        ],
+        "duration_s": 6.914,
+        "rpm_vs_angle_rms": 0.7728152120983992,
+        "band_coherence_phase": [
+          0.8778424553908617,
+          80.0357349295552
+        ],
+        "mean_wheel_rpm": 28.64342648505978,
+        "peak_hz": {
+          "wheel": 46,
+          "steer": 47,
+          "command": 46,
+          "feedback": 7,
+          "angle_speed": 92,
+          "m1": 46,
+          "m2": 47
+        }
+      },
+      "3_out": {
+        "rotors": [
+          {
+            "(14, 28)": 0.8514409308346681,
+            "(13, 27)": 0.01680827800818241,
+            "(15, 29)": 0.004449746636713714,
+            "(7, 14, 28)": 0.8632685464824285
+          },
+          {
+            "(14, 28)": 0.7688316998203191,
+            "(13, 27)": 0.007194323033251071,
+            "(15, 29)": 0.0019248880039933747,
+            "(7, 14, 28)": 0.782446905793551
+          }
+        ],
+        "duration_s": 6.524,
+        "rpm_vs_angle_rms": 0.817783959338888,
+        "band_coherence_phase": [
+          0.9521575637672016,
+          83.51857055061944
+        ],
+        "mean_wheel_rpm": -30.24260221368873,
+        "peak_hz": {
+          "wheel": 94,
+          "steer": 94,
+          "command": 94,
+          "feedback": 47,
+          "angle_speed": 94,
+          "m1": 94,
+          "m2": 94
+        }
+      },
+      "3_back": {
+        "rotors": [
+          {
+            "(14, 28)": 0.08705863242807566,
+            "(13, 27)": -0.22911134697096025,
+            "(15, 29)": -0.18342046027755643,
+            "(7, 14, 28)": 0.10006082741839328
+          },
+          {
+            "(14, 28)": 0.12190333546576582,
+            "(13, 27)": -0.02685683746001577,
+            "(15, 29)": -0.09752377359933373,
+            "(7, 14, 28)": 0.1166354076972187
+          }
+        ],
+        "duration_s": 6.919,
+        "rpm_vs_angle_rms": 0.8163483864167339,
+        "band_coherence_phase": [
+          0.9569154088420209,
+          79.34564449939842
+        ],
+        "mean_wheel_rpm": 28.204418731860333,
+        "peak_hz": {
+          "wheel": 93,
+          "steer": 93,
+          "command": 46,
+          "feedback": 46,
+          "angle_speed": 94,
+          "m1": 93,
+          "m2": 92
+        }
+      }
+    },
+    "lidar_mm_deg": [
+      -1.4600438388012889,
+      -3.47283939566838,
+      0.5966314799235626
+    ],
+    "return_mm": 3.767272419049082
+  },
+  {
+    "motion": {
+      "trial": "cross-cycle-20261220-064806-ff484b26",
+      "rpm": 45,
+      "max_sample_ms": 23.699491001025308,
+      "out": {
+        "dwell_resets": [],
+        "ms_to_first_5mm": 540.1864420018683,
+        "time_of_peak_lag_s": 1.3400224880024325,
+        "timeout": false,
+        "half_speed_lag_ms": 299.7773020033492,
+        "mean_cruise_odom_mm_s": 159.60897485421583,
+        "peak_lag_mm": 42.12016394972276,
+        "lag_at_nominal_end_mm": 18.702376575345237,
+        "braking_s": 2.100150764999853,
+        "time_after_nominal_end_s": 1.483970745357115,
+        "predicted_coast_mm": 4.649559211971059,
+        "coast_to_rest_mm": 7.277422129046696,
+        "remaining_at_rest_mm": -3.4561187295034657,
+        "rest_start_delay_ms": 439.92952199914725,
+        "rest_y_mm": 15.568046160457802,
+        "rest_heading_deg": 1.4726340665496513,
+        "max_abs_y_mm": 15.382285336401235,
+        "max_abs_yaw_deg": 1.456998451387372
+      },
+      "back": {
+        "dwell_resets": [
+          {
+            "after_stop_ms": 420.08227100086515,
+            "wheel_rpm": [
+              -3.6750001907348633,
+              1.9140000343322754,
+              0.0
+            ],
+            "speed_mm_s": 0.5585053586401045,
+            "yaw_rad_s": -0.0027925267349928617,
+            "drive_stamp_us": 2155768221
+          }
+        ],
+        "ms_to_first_5mm": 620.0763630004076,
+        "time_of_peak_lag_s": 1.119932677000179,
+        "timeout": false,
+        "half_speed_lag_ms": 420.0221139981295,
+        "mean_cruise_odom_mm_s": 155.55072460601872,
+        "peak_lag_mm": 58.176336407664394,
+        "lag_at_nominal_end_mm": 23.58443927339518,
+        "braking_s": 2.259871538997686,
+        "time_after_nominal_end_s": 1.6437473743531568,
+        "predicted_coast_mm": 5.848415828953859,
+        "coast_to_rest_mm": 8.317401960105721,
+        "remaining_at_rest_mm": -3.0585708917278454,
+        "rest_start_delay_ms": 439.9977970024338,
+        "rest_y_mm": -4.780579638369156,
+        "rest_heading_deg": 0.3170561288354447,
+        "max_abs_y_mm": 15.61088774632815,
+        "max_abs_yaw_deg": 1.4795662501787403
+      }
+    },
+    "motors": {
+      "1_out": {
+        "steer_cmd_std": 74.686,
+        "drive_cmd_std": 52.887,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 3774,
+        "last_above_3rpm_ms": 2176213,
+        "n": 3774,
+        "command_rms": [
+          353.813,
+          356.46
+        ],
+        "feedback_rms": [
+          351.436,
+          352.847
+        ],
+        "feedback_mean": [
+          342.82,
+          -343.52
+        ],
+        "lag_rmse_0_to_5ms": [
+          84.217,
+          80.534,
+          86.8,
+          97.612,
+          107.256,
+          113.075
+        ],
+        "peak_command": 610,
+        "rpm_abs_max": [
+          395,
+          510
+        ],
+        "wheel_abs_max": 63.694,
+        "angle_range_deg": [
+          6808.184,
+          6806.47
+        ],
+        "angle_delta_deg": [
+          6808.184,
+          -6806.47
+        ],
+        "rpm_integral_deg": [
+          6738.054,
+          -6798.099
+        ]
+      },
+      "1_back": {
+        "steer_cmd_std": 77.444,
+        "drive_cmd_std": 50.198,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 3800,
+        "last_above_3rpm_ms": 2187003,
+        "n": 3800,
+        "command_rms": [
+          391.402,
+          382.065
+        ],
+        "feedback_rms": [
+          388.232,
+          378.353
+        ],
+        "feedback_mean": [
+          -380.6,
+          370.06
+        ],
+        "lag_rmse_0_to_5ms": [
+          87.393,
+          81.505,
+          85.179,
+          94.305,
+          103.798,
+          110.043
+        ],
+        "peak_command": 659,
+        "rpm_abs_max": [
+          398,
+          380
+        ],
+        "wheel_abs_max": 57.187,
+        "angle_range_deg": [
+          6709.746,
+          6704.824
+        ],
+        "angle_delta_deg": [
+          -6709.746,
+          6704.824
+        ],
+        "rpm_integral_deg": [
+          -6715.26,
+          6627.678
+        ]
+      },
+      "1_last2s": {
+        "steer_cmd_std": 17.549,
+        "drive_cmd_std": 0.948,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 1988,
+        "command_rms": [
+          766.023,
+          94.776
+        ],
+        "feedback_rms": [
+          767.261,
+          107.932
+        ],
+        "feedback_mean": [
+          -764.29,
+          92.81
+        ],
+        "lag_rmse_0_to_5ms": [
+          59.996,
+          60.104,
+          60.35,
+          60.408,
+          60.274,
+          60.402
+        ],
+        "peak_command": 794,
+        "rpm_abs_max": [
+          5,
+          5
+        ],
+        "wheel_abs_max": 0.383,
+        "angle_range_deg": [
+          0.088,
+          0.22
+        ],
+        "angle_delta_deg": [
+          -0.088,
+          -0.22
+        ],
+        "rpm_integral_deg": [
+          -0.294,
+          -0.504
+        ]
+      },
+      "1_turn_ms": 2178803,
+      "1_turn_0_1250": {
+        "steer_cmd_std": 195.52,
+        "drive_cmd_std": 122.732,
+        "steer_cmd_steps_over_300": 3,
+        "above_3rpm_count": 222,
+        "last_above_3rpm_ms": 2179211,
+        "n": 1246,
+        "command_rms": [
+          393.32,
+          522.374
+        ],
+        "feedback_rms": [
+          383.05,
+          520.718
+        ],
+        "feedback_mean": [
+          315.74,
+          -473.38
+        ],
+        "lag_rmse_0_to_5ms": [
+          81.419,
+          79.94,
+          81.038,
+          82.725,
+          85.196,
+          88.474
+        ],
+        "peak_command": 911,
+        "rpm_abs_max": [
+          213,
+          199
+        ],
+        "wheel_abs_max": 23.043,
+        "angle_range_deg": [
+          86.089,
+          94.966
+        ],
+        "angle_delta_deg": [
+          85.078,
+          -94.922
+        ],
+        "rpm_integral_deg": [
+          83.106,
+          -98.466
+        ]
+      },
+      "1_turn_600_1250": {
+        "steer_cmd_std": 1.256,
+        "drive_cmd_std": 0.715,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 648,
+        "command_rms": [
+          260.88,
+          614.88
+        ],
+        "feedback_rms": [
+          268.153,
+          620.141
+        ],
+        "feedback_mean": [
+          261.1,
+          -616.78
+        ],
+        "lag_rmse_0_to_5ms": [
+          62.661,
+          62.678,
+          62.698,
+          62.719,
+          62.735,
+          62.742
+        ],
+        "peak_command": 616,
+        "rpm_abs_max": [
+          5,
+          0
+        ],
+        "wheel_abs_max": 0.383,
+        "angle_range_deg": [
+          0.088,
+          0.0
+        ],
+        "angle_delta_deg": [
+          -0.088,
+          0.0
+        ],
+        "rpm_integral_deg": [
+          -0.12,
+          0.0
+        ]
+      },
+      "1_turn_1050_1250": {
+        "steer_cmd_std": 0.254,
+        "drive_cmd_std": 0.23,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 200,
+        "command_rms": [
+          259.74,
+          615.955
+        ],
+        "feedback_rms": [
+          258.391,
+          616.674
+        ],
+        "feedback_mean": [
+          251.25,
+          -612.89
+        ],
+        "lag_rmse_0_to_5ms": [
+          65.164,
+          65.163,
+          65.165,
+          65.165,
+          65.17,
+          65.171
+        ],
+        "peak_command": 616,
+        "rpm_abs_max": [
+          0,
+          0
+        ],
+        "wheel_abs_max": 0.0,
+        "angle_range_deg": [
+          0.0,
+          0.0
+        ],
+        "angle_delta_deg": [
+          0.0,
+          0.0
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          0.0
+        ]
+      },
+      "2_out": {
+        "steer_cmd_std": 59.884,
+        "drive_cmd_std": 50.111,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 3773,
+        "last_above_3rpm_ms": 2169045,
+        "n": 3773,
+        "command_rms": [
+          259.574,
+          274.671
+        ],
+        "feedback_rms": [
+          261.727,
+          273.592
+        ],
+        "feedback_mean": [
+          -251.25,
+          257.15
+        ],
+        "lag_rmse_0_to_5ms": [
+          73.135,
+          70.946,
+          72.536,
+          75.343,
+          78.307,
+          80.386
+        ],
+        "peak_command": 734,
+        "rpm_abs_max": [
+          383,
+          372
+        ],
+        "wheel_abs_max": 54.584,
+        "angle_range_deg": [
+          6890.625,
+          6897.261
+        ],
+        "angle_delta_deg": [
+          -6890.625,
+          6897.261
+        ],
+        "rpm_integral_deg": [
+          -6810.42,
+          6795.555
+        ]
+      },
+      "2_back": {
+        "steer_cmd_std": 49.029,
+        "drive_cmd_std": 35.749,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 3803,
+        "last_above_3rpm_ms": 2179825,
+        "n": 3803,
+        "command_rms": [
+          328.149,
+          322.022
+        ],
+        "feedback_rms": [
+          330.349,
+          323.89
+        ],
+        "feedback_mean": [
+          323.49,
+          -315.41
+        ],
+        "lag_rmse_0_to_5ms": [
+          71.478,
+          69.832,
+          72.747,
+          76.038,
+          79.428,
+          80.891
+        ],
+        "peak_command": 621,
+        "rpm_abs_max": [
+          359,
+          356
+        ],
+        "wheel_abs_max": 52.67,
+        "angle_range_deg": [
+          6759.932,
+          6788.54
+        ],
+        "angle_delta_deg": [
+          6759.932,
+          -6788.54
+        ],
+        "rpm_integral_deg": [
+          6613.512,
+          -6756.948
+        ]
+      },
+      "2_last2s": {
+        "steer_cmd_std": 201.805,
+        "drive_cmd_std": 1.645,
+        "steer_cmd_steps_over_300": 923,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 1990,
+        "command_rms": [
+          442.883,
+          380.708
+        ],
+        "feedback_rms": [
+          407.167,
+          339.054
+        ],
+        "feedback_mean": [
+          391.56,
+          -321.32
+        ],
+        "lag_rmse_0_to_5ms": [
+          193.644,
+          167.827,
+          206.535,
+          209.094,
+          209.78,
+          209.371
+        ],
+        "peak_command": 602,
+        "rpm_abs_max": [
+          5,
+          7
+        ],
+        "wheel_abs_max": 0.383,
+        "angle_range_deg": [
+          0.352,
+          0.439
+        ],
+        "angle_delta_deg": [
+          0.044,
+          -0.22
+        ],
+        "rpm_integral_deg": [
+          -1.851,
+          -2.142
+        ]
+      },
+      "2_turn_ms": 2171635,
+      "2_turn_0_1250": {
+        "steer_cmd_std": 110.632,
+        "drive_cmd_std": 64.322,
+        "steer_cmd_steps_over_300": 13,
+        "above_3rpm_count": 154,
+        "last_above_3rpm_ms": 2171915,
+        "n": 1245,
+        "command_rms": [
+          158.74,
+          607.077
+        ],
+        "feedback_rms": [
+          157.52,
+          603.688
+        ],
+        "feedback_mean": [
+          -118.54,
+          588.36
+        ],
+        "lag_rmse_0_to_5ms": [
+          76.526,
+          75.322,
+          76.798,
+          78.254,
+          80.41,
+          81.764
+        ],
+        "peak_command": 732,
+        "rpm_abs_max": [
+          132,
+          140
+        ],
+        "wheel_abs_max": 11.407,
+        "angle_range_deg": [
+          73.081,
+          5.889
+        ],
+        "angle_delta_deg": [
+          -72.949,
+          0.176
+        ],
+        "rpm_integral_deg": [
+          -74.559,
+          0.312
+        ]
+      },
+      "2_turn_600_1250": {
+        "steer_cmd_std": 11.243,
+        "drive_cmd_std": 0.693,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 649,
+        "command_rms": [
+          108.395,
+          639.694
+        ],
+        "feedback_rms": [
+          129.764,
+          640.408
+        ],
+        "feedback_mean": [
+          -108.41,
+          638.74
+        ],
+        "lag_rmse_0_to_5ms": [
+          60.577,
+          60.108,
+          60.459,
+          60.862,
+          60.525,
+          60.392
+        ],
+        "peak_command": 684,
+        "rpm_abs_max": [
+          0,
+          3
+        ],
+        "wheel_abs_max": 0.23,
+        "angle_range_deg": [
+          0.0,
+          0.132
+        ],
+        "angle_delta_deg": [
+          0.0,
+          0.088
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          -0.054
+        ]
+      },
+      "2_turn_1050_1250": {
+        "steer_cmd_std": 9.396,
+        "drive_cmd_std": 0.243,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 200,
+        "command_rms": [
+          107.812,
+          640.054
+        ],
+        "feedback_rms": [
+          126.042,
+          641.58
+        ],
+        "feedback_mean": [
+          -107.0,
+          639.96
+        ],
+        "lag_rmse_0_to_5ms": [
+          57.474,
+          56.06,
+          57.703,
+          57.229,
+          57.359,
+          58.025
+        ],
+        "peak_command": 675,
+        "rpm_abs_max": [
+          0,
+          0
+        ],
+        "wheel_abs_max": 0.0,
+        "angle_range_deg": [
+          0.0,
+          0.0
+        ],
+        "angle_delta_deg": [
+          0.0,
+          0.0
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          0.0
+        ]
+      },
+      "3_out": {
+        "steer_cmd_std": 55.902,
+        "drive_cmd_std": 41.238,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 3768,
+        "last_above_3rpm_ms": 2165940,
+        "n": 3768,
+        "command_rms": [
+          324.533,
+          294.697
+        ],
+        "feedback_rms": [
+          323.321,
+          297.596
+        ],
+        "feedback_mean": [
+          -315.18,
+          288.4
+        ],
+        "lag_rmse_0_to_5ms": [
+          79.363,
+          75.483,
+          80.284,
+          88.958,
+          95.873,
+          97.763
+        ],
+        "peak_command": 532,
+        "rpm_abs_max": [
+          388,
+          357
+        ],
+        "wheel_abs_max": 54.89,
+        "angle_range_deg": [
+          6853.843,
+          6854.722
+        ],
+        "angle_delta_deg": [
+          -6853.843,
+          6854.722
+        ],
+        "rpm_integral_deg": [
+          -6816.735,
+          6729.339
+        ]
+      },
+      "3_back": {
+        "steer_cmd_std": 56.053,
+        "drive_cmd_std": 43.322,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 3801,
+        "last_above_3rpm_ms": 2176730,
+        "n": 3801,
+        "command_rms": [
+          367.264,
+          312.904
+        ],
+        "feedback_rms": [
+          366.245,
+          316.213
+        ],
+        "feedback_mean": [
+          358.97,
+          -306.7
+        ],
+        "lag_rmse_0_to_5ms": [
+          79.745,
+          76.386,
+          83.148,
+          94.446,
+          103.616,
+          106.884
+        ],
+        "peak_command": 591,
+        "rpm_abs_max": [
+          385,
+          354
+        ],
+        "wheel_abs_max": 54.431,
+        "angle_range_deg": [
+          6745.43,
+          6729.39
+        ],
+        "angle_delta_deg": [
+          6745.43,
+          -6729.39
+        ],
+        "rpm_integral_deg": [
+          6642.597,
+          -6677.022
+        ]
+      },
+      "3_last2s": {
+        "steer_cmd_std": 0.388,
+        "drive_cmd_std": 0.388,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 1989,
+        "command_rms": [
+          486.0,
+          385.932
+        ],
+        "feedback_rms": [
+          489.575,
+          386.444
+        ],
+        "feedback_mean": [
+          486.83,
+          -384.44
+        ],
+        "lag_rmse_0_to_5ms": [
+          45.976,
+          45.975,
+          45.981,
+          45.983,
+          45.988,
+          45.985
+        ],
+        "peak_command": 486,
+        "rpm_abs_max": [
+          0,
+          5
+        ],
+        "wheel_abs_max": 0.383,
+        "angle_range_deg": [
+          0.0,
+          0.088
+        ],
+        "angle_delta_deg": [
+          0.0,
+          -0.044
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          -0.174
+        ]
+      },
+      "3_turn_ms": 2168530,
+      "3_turn_0_1250": {
+        "steer_cmd_std": 71.003,
+        "drive_cmd_std": 39.377,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 47,
+        "last_above_3rpm_ms": 2168623,
+        "n": 1247,
+        "command_rms": [
+          683.087,
+          220.94
+        ],
+        "feedback_rms": [
+          682.037,
+          227.679
+        ],
+        "feedback_mean": [
+          -674.05,
+          211.36
+        ],
+        "lag_rmse_0_to_5ms": [
+          71.746,
+          71.934,
+          72.526,
+          73.759,
+          75.065,
+          77.038
+        ],
+        "peak_command": 726,
+        "rpm_abs_max": [
+          116,
+          104
+        ],
+        "wheel_abs_max": 9.952,
+        "angle_range_deg": [
+          3.56,
+          25.84
+        ],
+        "angle_delta_deg": [
+          0.571,
+          25.093
+        ],
+        "rpm_integral_deg": [
+          -1.896,
+          23.466
+        ]
+      },
+      "3_turn_600_1250": {
+        "steer_cmd_std": 1.919,
+        "drive_cmd_std": 0.46,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 650,
+        "command_rms": [
+          695.218,
+          208.204
+        ],
+        "feedback_rms": [
+          700.602,
+          217.287
+        ],
+        "feedback_mean": [
+          -697.75,
+          207.34
+        ],
+        "lag_rmse_0_to_5ms": [
+          64.037,
+          64.034,
+          64.031,
+          64.031,
+          64.034,
+          64.037
+        ],
+        "peak_command": 698,
+        "rpm_abs_max": [
+          0,
+          3
+        ],
+        "wheel_abs_max": 0.23,
+        "angle_range_deg": [
+          0.0,
+          0.0
+        ],
+        "angle_delta_deg": [
+          0.0,
+          0.0
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          -0.072
+        ]
+      },
+      "3_turn_1050_1250": {
+        "steer_cmd_std": 0.57,
+        "drive_cmd_std": 0.242,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 200,
+        "command_rms": [
+          697.45,
+          205.926
+        ],
+        "feedback_rms": [
+          699.316,
+          216.237
+        ],
+        "feedback_mean": [
+          -696.3,
+          205.8
+        ],
+        "lag_rmse_0_to_5ms": [
+          66.116,
+          66.116,
+          66.115,
+          66.118,
+          66.117,
+          66.12
+        ],
+        "peak_command": 698,
+        "rpm_abs_max": [
+          0,
+          0
+        ],
+        "wheel_abs_max": 0.0,
+        "angle_range_deg": [
+          0.0,
+          0.0
+        ],
+        "angle_delta_deg": [
+          0.0,
+          0.0
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "frequency": {
+      "1_out": {
+        "rotors": [
+          {
+            "(14, 28)": 0.4440425513214845,
+            "(13, 27)": 0.2367884748741298,
+            "(15, 29)": 0.15239932549612722,
+            "(7, 14, 28)": 0.45133730753423373
+          },
+          {
+            "(14, 28)": 0.3717831165981552,
+            "(13, 27)": 0.03439026733744388,
+            "(15, 29)": 0.0616141540882279,
+            "(7, 14, 28)": 0.7012564807267603
+          }
+        ],
+        "duration_s": 3.794,
+        "rpm_vs_angle_rms": 0.6134689447251241,
+        "band_coherence_phase": [
+          0.8591024414396209,
+          123.49484190132686
+        ],
+        "mean_wheel_rpm": 45.50996410852694,
+        "peak_hz": {
+          "wheel": 139,
+          "steer": 35,
+          "command": 35,
+          "feedback": 35,
+          "angle_speed": 139,
+          "m1": 139,
+          "m2": 35
+        }
+      },
+      "1_back": {
+        "rotors": [
+          {
+            "(14, 28)": 0.5618627965199676,
+            "(13, 27)": 0.2091822195038231,
+            "(15, 29)": 0.07322823904444364,
+            "(7, 14, 28)": 0.570102479728436
+          },
+          {
+            "(14, 28)": 0.3607893938936694,
+            "(13, 27)": 0.041616440040203706,
+            "(15, 29)": 0.04992115144946341,
+            "(7, 14, 28)": 0.6557932423764838
+          }
+        ],
+        "duration_s": 3.819,
+        "rpm_vs_angle_rms": 0.6236888394522716,
+        "band_coherence_phase": [
+          0.901330080472646,
+          120.75511159362244
+        ],
+        "mean_wheel_rpm": -44.56680084843975,
+        "peak_hz": {
+          "wheel": 135,
+          "steer": 136,
+          "command": 34,
+          "feedback": 10,
+          "angle_speed": 136,
+          "m1": 135,
+          "m2": 34
+        }
+      },
+      "2_out": {
+        "rotors": [
+          {
+            "(14, 28)": 0.18811449284394233,
+            "(13, 27)": 0.07460877353167716,
+            "(15, 29)": 0.029765629137845306,
+            "(7, 14, 28)": 0.19487351204227743
+          },
+          {
+            "(14, 28)": 0.48972670196485435,
+            "(13, 27)": 0.07187632044743608,
+            "(15, 29)": 0.014773111976890685,
+            "(7, 14, 28)": 0.5057007292769753
+          }
+        ],
+        "duration_s": 3.789,
+        "rpm_vs_angle_rms": 0.5795374651880711,
+        "band_coherence_phase": [
+          0.7432416089800005,
+          119.72806485398378
+        ],
+        "mean_wheel_rpm": -45.80612980662987,
+        "peak_hz": {
+          "wheel": 142,
+          "steer": 8,
+          "command": 8,
+          "feedback": 8,
+          "angle_speed": 142,
+          "m1": 8,
+          "m2": 71
+        }
+      },
+      "2_back": {
+        "rotors": [
+          {
+            "(14, 28)": 0.28663446046692176,
+            "(13, 27)": 0.08719497055240322,
+            "(15, 29)": 0.04672886670081333,
+            "(7, 14, 28)": 0.2985492587516291
+          },
+          {
+            "(14, 28)": 0.5970950003947253,
+            "(13, 27)": 0.08078245351557478,
+            "(15, 29)": 0.013283221630296493,
+            "(7, 14, 28)": 0.6132663443096433
+          }
+        ],
+        "duration_s": 3.814,
+        "rpm_vs_angle_rms": 0.5937699913182817,
+        "band_coherence_phase": [
+          0.8345845938041726,
+          120.39895067382568
+        ],
+        "mean_wheel_rpm": 44.716995807438224,
+        "peak_hz": {
+          "wheel": 138,
+          "steer": 69,
+          "command": 6,
+          "feedback": 6,
+          "angle_speed": 137,
+          "m1": 6,
+          "m2": 69
+        }
+      },
+      "3_out": {
+        "rotors": [
+          {
+            "(14, 28)": 0.7728446226269198,
+            "(13, 27)": 0.02827404274182732,
+            "(15, 29)": 0.005195150522075198,
+            "(7, 14, 28)": 0.7917233287546271
+          },
+          {
+            "(14, 28)": 0.7490869519982855,
+            "(13, 27)": 0.009301958250840903,
+            "(15, 29)": -4.374252067007589e-05,
+            "(7, 14, 28)": 0.7621844958899768
+          }
+        ],
+        "duration_s": 3.794,
+        "rpm_vs_angle_rms": 0.6187795295008103,
+        "band_coherence_phase": [
+          0.8985907649785093,
+          119.97939793629968
+        ],
+        "mean_wheel_rpm": -45.54345945373329,
+        "peak_hz": {
+          "wheel": 140,
+          "steer": 141,
+          "command": 140,
+          "feedback": 70,
+          "angle_speed": 140,
+          "m1": 141,
+          "m2": 140
+        }
+      },
+      "3_back": {
+        "rotors": [
+          {
+            "(14, 28)": 0.7266294244509781,
+            "(13, 27)": 0.03853322558009031,
+            "(15, 29)": 0.012286935742607086,
+            "(7, 14, 28)": 0.7399184380989605
+          },
+          {
+            "(14, 28)": 0.7242170578471561,
+            "(13, 27)": 0.004302790636234066,
+            "(15, 29)": 0.0007224669151392193,
+            "(7, 14, 28)": 0.7414025976267307
+          }
+        ],
+        "duration_s": 3.819,
+        "rpm_vs_angle_rms": 0.632222133156933,
+        "band_coherence_phase": [
+          0.8993410929247788,
+          124.78299686196927
+        ],
+        "mean_wheel_rpm": 44.489824862090956,
+        "peak_hz": {
+          "wheel": 139,
+          "steer": 137,
+          "command": 11,
+          "feedback": 11,
+          "angle_speed": 137,
+          "m1": 139,
+          "m2": 137
+        }
+      }
+    },
+    "lidar_mm_deg": [
+      -3.407955203741755,
+      -1.7638432906665635,
+      0.3842715129439023
+    ],
+    "return_mm": 3.8373560982452433
+  },
+  {
+    "motion": {
+      "trial": "cross-cycle-20261220-065121-f8eeb033",
+      "rpm": 60,
+      "max_sample_ms": 23.78113899976597,
+      "out": {
+        "dwell_resets": [
+          {
+            "after_stop_ms": 1220.0104529983946,
+            "wheel_rpm": [
+              0.0,
+              0.0,
+              -3.6750001907348633
+            ],
+            "speed_mm_s": 0.06981316983001307,
+            "yaw_rad_s": 0.0003490658418741077,
+            "drive_stamp_us": 2347376995
+          }
+        ],
+        "ms_to_first_5mm": 540.009745000134,
+        "time_of_peak_lag_s": 1.000003953002306,
+        "timeout": false,
+        "half_speed_lag_ms": 277.92303699970944,
+        "mean_cruise_odom_mm_s": 214.6751820720014,
+        "peak_lag_mm": 41.325847295809915,
+        "lag_at_nominal_end_mm": 24.630281506154095,
+        "braking_s": 2.0999490020003577,
+        "time_after_nominal_end_s": 1.2655210594220925,
+        "predicted_coast_mm": 4.196571381214724,
+        "coast_to_rest_mm": 8.029486150559094,
+        "remaining_at_rest_mm": -3.880726577500826,
+        "rest_start_delay_ms": 1239.9999929984915,
+        "rest_y_mm": 17.85380969298206,
+        "rest_heading_deg": 1.462959932987104,
+        "max_abs_y_mm": 17.739208207643063,
+        "max_abs_yaw_deg": 1.439308261437039
+      },
+      "back": {
+        "dwell_resets": [],
+        "ms_to_first_5mm": 599.9612060004438,
+        "time_of_peak_lag_s": 0.95997386900126,
+        "timeout": false,
+        "half_speed_lag_ms": 300.0037199999497,
+        "mean_cruise_odom_mm_s": 208.9122090781242,
+        "peak_lag_mm": 49.479927044356444,
+        "lag_at_nominal_end_mm": 24.931549488235017,
+        "braking_s": 2.1999993650024408,
+        "time_after_nominal_end_s": 1.3654842534215212,
+        "predicted_coast_mm": 5.697835565350365,
+        "coast_to_rest_mm": 7.003457266035872,
+        "remaining_at_rest_mm": -1.4569718944710244,
+        "rest_start_delay_ms": 280.0142819978646,
+        "rest_y_mm": -1.3903712769808119,
+        "rest_heading_deg": 0.32034842674508474,
+        "max_abs_y_mm": 17.857037124212376,
+        "max_abs_yaw_deg": 1.4710797401349993
+      }
+    },
+    "motors": {
+      "1_out": {
+        "steer_cmd_std": 72.365,
+        "drive_cmd_std": 47.709,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 2349,
+        "last_above_3rpm_ms": 2378120,
+        "n": 2349,
+        "command_rms": [
+          359.287,
+          371.378
+        ],
+        "feedback_rms": [
+          357.918,
+          368.071
+        ],
+        "feedback_mean": [
+          349.46,
+          -359.19
+        ],
+        "lag_rmse_0_to_5ms": [
+          85.992,
+          80.597,
+          84.358,
+          93.402,
+          103.056,
+          110.437
+        ],
+        "peak_command": 580,
+        "rpm_abs_max": [
+          495,
+          490
+        ],
+        "wheel_abs_max": 72.88,
+        "angle_range_deg": [
+          5695.049,
+          5687.49
+        ],
+        "angle_delta_deg": [
+          5695.049,
+          -5687.49
+        ],
+        "rpm_integral_deg": [
+          5645.925,
+          -5672.895
+        ]
+      },
+      "1_back": {
+        "steer_cmd_std": 71.427,
+        "drive_cmd_std": 50.541,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 2360,
+        "last_above_3rpm_ms": 2388365,
+        "n": 2360,
+        "command_rms": [
+          366.031,
+          361.175
+        ],
+        "feedback_rms": [
+          367.793,
+          357.502
+        ],
+        "feedback_mean": [
+          -358.54,
+          348.61
+        ],
+        "lag_rmse_0_to_5ms": [
+          89.025,
+          83.546,
+          86.341,
+          93.435,
+          102.364,
+          111.266
+        ],
+        "peak_command": 597,
+        "rpm_abs_max": [
+          486,
+          477
+        ],
+        "wheel_abs_max": 70.813,
+        "angle_range_deg": [
+          5610.542,
+          5602.236
+        ],
+        "angle_delta_deg": [
+          -5610.542,
+          5602.236
+        ],
+        "rpm_integral_deg": [
+          -5606.394,
+          5543.604
+        ]
+      },
+      "1_last2s": {
+        "steer_cmd_std": 2.498,
+        "drive_cmd_std": 0.201,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 1992,
+        "command_rms": [
+          619.075,
+          132.157
+        ],
+        "feedback_rms": [
+          619.635,
+          142.104
+        ],
+        "feedback_mean": [
+          -616.01,
+          131.07
+        ],
+        "lag_rmse_0_to_5ms": [
+          61.214,
+          61.214,
+          61.213,
+          61.212,
+          61.212,
+          61.213
+        ],
+        "peak_command": 623,
+        "rpm_abs_max": [
+          0,
+          0
+        ],
+        "wheel_abs_max": 0.0,
+        "angle_range_deg": [
+          0.0,
+          0.0
+        ],
+        "angle_delta_deg": [
+          0.0,
+          0.0
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          0.0
+        ]
+      },
+      "1_turn_ms": 2380715,
+      "1_turn_0_1250": {
+        "steer_cmd_std": 152.488,
+        "drive_cmd_std": 89.961,
+        "steer_cmd_steps_over_300": 5,
+        "above_3rpm_count": 231,
+        "last_above_3rpm_ms": 2381223,
+        "n": 1242,
+        "command_rms": [
+          598.892,
+          206.75
+        ],
+        "feedback_rms": [
+          591.415,
+          196.113
+        ],
+        "feedback_mean": [
+          558.63,
+          -166.09
+        ],
+        "lag_rmse_0_to_5ms": [
+          82.397,
+          79.922,
+          79.886,
+          80.206,
+          81.084,
+          83.279
+        ],
+        "peak_command": 867,
+        "rpm_abs_max": [
+          177,
+          172
+        ],
+        "wheel_abs_max": 14.622,
+        "angle_range_deg": [
+          70.84,
+          74.487
+        ],
+        "angle_delta_deg": [
+          66.445,
+          -73.916
+        ],
+        "rpm_integral_deg": [
+          63.993,
+          -78.012
+        ]
+      },
+      "1_turn_600_1250": {
+        "steer_cmd_std": 1.409,
+        "drive_cmd_std": 1.381,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 646,
+        "command_rms": [
+          628.507,
+          153.033
+        ],
+        "feedback_rms": [
+          630.589,
+          160.307
+        ],
+        "feedback_mean": [
+          629.05,
+          -150.07
+        ],
+        "lag_rmse_0_to_5ms": [
+          50.776,
+          50.794,
+          50.792,
+          50.782,
+          50.77,
+          50.757
+        ],
+        "peak_command": 629,
+        "rpm_abs_max": [
+          0,
+          5
+        ],
+        "wheel_abs_max": 0.383,
+        "angle_range_deg": [
+          0.0,
+          0.22
+        ],
+        "angle_delta_deg": [
+          0.0,
+          -0.132
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          -0.42
+        ]
+      },
+      "1_turn_1050_1250": {
+        "steer_cmd_std": 0.654,
+        "drive_cmd_std": 0.764,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 197,
+        "command_rms": [
+          628.985,
+          152.788
+        ],
+        "feedback_rms": [
+          628.496,
+          160.16
+        ],
+        "feedback_mean": [
+          626.93,
+          -149.78
+        ],
+        "lag_rmse_0_to_5ms": [
+          51.186,
+          51.191,
+          51.192,
+          51.199,
+          51.2,
+          51.208
+        ],
+        "peak_command": 629,
+        "rpm_abs_max": [
+          0,
+          3
+        ],
+        "wheel_abs_max": 0.23,
+        "angle_range_deg": [
+          0.0,
+          0.0
+        ],
+        "angle_delta_deg": [
+          0.0,
+          0.0
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          -0.09
+        ]
+      },
+      "2_out": {
+        "steer_cmd_std": 65.309,
+        "drive_cmd_std": 56.348,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 2348,
+        "last_above_3rpm_ms": 2370795,
+        "n": 2348,
+        "command_rms": [
+          287.376,
+          294.18
+        ],
+        "feedback_rms": [
+          293.054,
+          296.626
+        ],
+        "feedback_mean": [
+          -282.57,
+          275.43
+        ],
+        "lag_rmse_0_to_5ms": [
+          74.953,
+          72.546,
+          74.876,
+          77.355,
+          81.113,
+          84.277
+        ],
+        "peak_command": 686,
+        "rpm_abs_max": [
+          484,
+          470
+        ],
+        "wheel_abs_max": 69.359,
+        "angle_range_deg": [
+          5752.31,
+          5768.921
+        ],
+        "angle_delta_deg": [
+          -5752.31,
+          5768.921
+        ],
+        "rpm_integral_deg": [
+          -5676.075,
+          5693.397
+        ]
+      },
+      "2_back": {
+        "steer_cmd_std": 43.546,
+        "drive_cmd_std": 35.128,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 2365,
+        "last_above_3rpm_ms": 2381035,
+        "n": 2365,
+        "command_rms": [
+          356.694,
+          353.567
+        ],
+        "feedback_rms": [
+          360.343,
+          356.933
+        ],
+        "feedback_mean": [
+          353.54,
+          -348.24
+        ],
+        "lag_rmse_0_to_5ms": [
+          71.345,
+          69.488,
+          70.925,
+          72.987,
+          76.037,
+          79.459
+        ],
+        "peak_command": 618,
+        "rpm_abs_max": [
+          460,
+          453
+        ],
+        "wheel_abs_max": 67.598,
+        "angle_range_deg": [
+          5659.409,
+          5678.613
+        ],
+        "angle_delta_deg": [
+          5659.409,
+          -5678.613
+        ],
+        "rpm_integral_deg": [
+          5545.917,
+          -5644.713
+        ]
+      },
+      "2_last2s": {
+        "steer_cmd_std": 63.831,
+        "drive_cmd_std": 2.863,
+        "steer_cmd_steps_over_300": 100,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 1988,
+        "command_rms": [
+          213.095,
+          589.615
+        ],
+        "feedback_rms": [
+          207.49,
+          589.273
+        ],
+        "feedback_mean": [
+          202.18,
+          -584.83
+        ],
+        "lag_rmse_0_to_5ms": [
+          78.476,
+          74.739,
+          85.463,
+          86.701,
+          85.515,
+          85.78
+        ],
+        "peak_command": 615,
+        "rpm_abs_max": [
+          7,
+          9
+        ],
+        "wheel_abs_max": 0.689,
+        "angle_range_deg": [
+          0.439,
+          0.308
+        ],
+        "angle_delta_deg": [
+          0.088,
+          0.088
+        ],
+        "rpm_integral_deg": [
+          -4.302,
+          -2.946
+        ]
+      },
+      "2_turn_ms": 2373390,
+      "2_turn_0_1250": {
+        "steer_cmd_std": 131.529,
+        "drive_cmd_std": 87.633,
+        "steer_cmd_steps_over_300": 35,
+        "above_3rpm_count": 413,
+        "last_above_3rpm_ms": 2373845,
+        "n": 1246,
+        "command_rms": [
+          403.531,
+          176.118
+        ],
+        "feedback_rms": [
+          400.337,
+          162.684
+        ],
+        "feedback_mean": [
+          -352.97,
+          136.91
+        ],
+        "lag_rmse_0_to_5ms": [
+          87.175,
+          82.467,
+          89.21,
+          90.815,
+          90.292,
+          90.582
+        ],
+        "peak_command": 576,
+        "rpm_abs_max": [
+          130,
+          190
+        ],
+        "wheel_abs_max": 13.627,
+        "angle_range_deg": [
+          74.443,
+          156.226
+        ],
+        "angle_delta_deg": [
+          -72.642,
+          154.38
+        ],
+        "rpm_integral_deg": [
+          -75.432,
+          150.693
+        ]
+      },
+      "2_turn_600_1250": {
+        "steer_cmd_std": 3.768,
+        "drive_cmd_std": 0.246,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 648,
+        "command_rms": [
+          485.112,
+          114.551
+        ],
+        "feedback_rms": [
+          491.85,
+          128.957
+        ],
+        "feedback_mean": [
+          -486.85,
+          115.69
+        ],
+        "lag_rmse_0_to_5ms": [
+          64.176,
+          63.957,
+          64.138,
+          64.033,
+          63.927,
+          64.238
+        ],
+        "peak_command": 509,
+        "rpm_abs_max": [
+          0,
+          0
+        ],
+        "wheel_abs_max": 0.0,
+        "angle_range_deg": [
+          0.0,
+          0.0
+        ],
+        "angle_delta_deg": [
+          0.0,
+          0.0
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          0.0
+        ]
+      },
+      "2_turn_1050_1250": {
+        "steer_cmd_std": 2.438,
+        "drive_cmd_std": 0.05,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 200,
+        "command_rms": [
+          485.246,
+          114.777
+        ],
+        "feedback_rms": [
+          501.285,
+          129.632
+        ],
+        "feedback_mean": [
+          -494.78,
+          114.74
+        ],
+        "lag_rmse_0_to_5ms": [
+          71.781,
+          71.855,
+          71.817,
+          71.794,
+          71.751,
+          72.008
+        ],
+        "peak_command": 509,
+        "rpm_abs_max": [
+          0,
+          0
+        ],
+        "wheel_abs_max": 0.0,
+        "angle_range_deg": [
+          0.0,
+          0.0
+        ],
+        "angle_delta_deg": [
+          0.0,
+          0.0
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          0.0
+        ]
+      },
+      "3_out": {
+        "steer_cmd_std": 46.676,
+        "drive_cmd_std": 32.27,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 2350,
+        "last_above_3rpm_ms": 2367828,
+        "n": 2350,
+        "command_rms": [
+          317.332,
+          286.967
+        ],
+        "feedback_rms": [
+          320.91,
+          289.143
+        ],
+        "feedback_mean": [
+          -312.48,
+          279.79
+        ],
+        "lag_rmse_0_to_5ms": [
+          76.288,
+          73.252,
+          75.846,
+          80.993,
+          85.585,
+          89.183
+        ],
+        "peak_command": 493,
+        "rpm_abs_max": [
+          471,
+          454
+        ],
+        "wheel_abs_max": 68.9,
+        "angle_range_deg": [
+          5733.809,
+          5735.566
+        ],
+        "angle_delta_deg": [
+          -5733.809,
+          5735.566
+        ],
+        "rpm_integral_deg": [
+          -5699.004,
+          5638.542
+        ]
+      },
+      "3_back": {
+        "steer_cmd_std": 45.732,
+        "drive_cmd_std": 37.203,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 2373,
+        "last_above_3rpm_ms": 2378073,
+        "n": 2373,
+        "command_rms": [
+          386.474,
+          332.558
+        ],
+        "feedback_rms": [
+          388.24,
+          335.688
+        ],
+        "feedback_mean": [
+          381.72,
+          -327.29
+        ],
+        "lag_rmse_0_to_5ms": [
+          75.231,
+          72.781,
+          76.947,
+          83.671,
+          88.49,
+          90.389
+        ],
+        "peak_command": 567,
+        "rpm_abs_max": [
+          472,
+          453
+        ],
+        "wheel_abs_max": 68.746,
+        "angle_range_deg": [
+          5651.807,
+          5641.04
+        ],
+        "angle_delta_deg": [
+          5651.807,
+          -5641.04
+        ],
+        "rpm_integral_deg": [
+          5574.579,
+          -5589.627
+        ]
+      },
+      "3_last2s": {
+        "steer_cmd_std": 0.0,
+        "drive_cmd_std": 0.0,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 0,
+        "last_above_3rpm_ms": null,
+        "n": 1995,
+        "command_rms": [
+          475.0,
+          382.0
+        ],
+        "feedback_rms": [
+          477.055,
+          384.818
+        ],
+        "feedback_mean": [
+          473.85,
+          -379.02
+        ],
+        "lag_rmse_0_to_5ms": [
+          61.24,
+          61.24,
+          61.24,
+          61.24,
+          61.24,
+          61.24
+        ],
+        "peak_command": 475,
+        "rpm_abs_max": [
+          0,
+          0
+        ],
+        "wheel_abs_max": 0.0,
+        "angle_range_deg": [
+          0.0,
+          0.0
+        ],
+        "angle_delta_deg": [
+          0.0,
+          0.0
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          0.0
+        ]
+      },
+      "3_turn_ms": 2370418,
+      "3_turn_0_1250": {
+        "steer_cmd_std": 136.499,
+        "drive_cmd_std": 90.5,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 249,
+        "last_above_3rpm_ms": 2371617,
+        "n": 1244,
+        "command_rms": [
+          470.471,
+          233.1
+        ],
+        "feedback_rms": [
+          470.017,
+          236.467
+        ],
+        "feedback_mean": [
+          -428.18,
+          198.85
+        ],
+        "lag_rmse_0_to_5ms": [
+          72.058,
+          71.542,
+          71.871,
+          73.329,
+          74.839,
+          75.863
+        ],
+        "peak_command": 798,
+        "rpm_abs_max": [
+          218,
+          113
+        ],
+        "wheel_abs_max": 16.689,
+        "angle_range_deg": [
+          84.551,
+          66.226
+        ],
+        "angle_delta_deg": [
+          -84.199,
+          66.006
+        ],
+        "rpm_integral_deg": [
+          -86.487,
+          62.358
+        ]
+      },
+      "3_turn_600_1250": {
+        "steer_cmd_std": 17.832,
+        "drive_cmd_std": 17.396,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 11,
+        "last_above_3rpm_ms": 2371617,
+        "n": 647,
+        "command_rms": [
+          382.848,
+          289.973
+        ],
+        "feedback_rms": [
+          384.253,
+          297.497
+        ],
+        "feedback_mean": [
+          -380.2,
+          289.28
+        ],
+        "lag_rmse_0_to_5ms": [
+          59.48,
+          59.48,
+          59.533,
+          59.648,
+          59.814,
+          60.049
+        ],
+        "peak_command": 386,
+        "rpm_abs_max": [
+          5,
+          52
+        ],
+        "wheel_abs_max": 3.981,
+        "angle_range_deg": [
+          0.132,
+          6.636
+        ],
+        "angle_delta_deg": [
+          0.0,
+          6.372
+        ],
+        "rpm_integral_deg": [
+          -0.186,
+          5.493
+        ]
+      },
+      "3_turn_1050_1250": {
+        "steer_cmd_std": 30.413,
+        "drive_cmd_std": 29.691,
+        "steer_cmd_steps_over_300": 0,
+        "above_3rpm_count": 11,
+        "last_above_3rpm_ms": 2371617,
+        "n": 199,
+        "command_rms": [
+          383.122,
+          277.637
+        ],
+        "feedback_rms": [
+          383.144,
+          285.794
+        ],
+        "feedback_mean": [
+          -378.49,
+          274.34
+        ],
+        "lag_rmse_0_to_5ms": [
+          61.364,
+          61.35,
+          61.537,
+          61.945,
+          62.549,
+          63.335
+        ],
+        "peak_command": 386,
+        "rpm_abs_max": [
+          0,
+          52
+        ],
+        "wheel_abs_max": 3.981,
+        "angle_range_deg": [
+          0.044,
+          6.636
+        ],
+        "angle_delta_deg": [
+          0.044,
+          6.416
+        ],
+        "rpm_integral_deg": [
+          0.0,
+          5.688
+        ]
+      }
+    },
+    "frequency": {
+      "1_out": {
+        "rotors": [
+          {
+            "(14, 28)": 0.2729586964308034,
+            "(13, 27)": 0.35535058950053944,
+            "(15, 29)": 0.18695438552307386,
+            "(7, 14, 28)": 0.2826558327438755
+          },
+          {
+            "(14, 28)": 0.23064504279710374,
+            "(13, 27)": 0.04381475960789938,
+            "(15, 29)": 0.06417738077966317,
+            "(7, 14, 28)": 0.6550783716242972
+          }
+        ],
+        "duration_s": 2.359,
+        "rpm_vs_angle_rms": 0.34876351931162053,
+        "band_coherence_phase": [
+          0.8103432478840048,
+          166.87734244638338
+        ],
+        "mean_wheel_rpm": 61.19384785135216,
+        "peak_hz": {
+          "wheel": 88,
+          "steer": 47,
+          "command": 47,
+          "feedback": 47,
+          "angle_speed": 189,
+          "m1": 88,
+          "m2": 47
+        }
+      },
+      "1_back": {
+        "rotors": [
+          {
+            "(14, 28)": 0.37201926164736854,
+            "(13, 27)": 0.3413949645259201,
+            "(15, 29)": 0.1329046768198867,
+            "(7, 14, 28)": 0.3854603203779954
+          },
+          {
+            "(14, 28)": 0.259493618326605,
+            "(13, 27)": 0.040888777633277695,
+            "(15, 29)": 0.06694158982806808,
+            "(7, 14, 28)": 0.6440185192291741
+          }
+        ],
+        "duration_s": 2.374,
+        "rpm_vs_angle_rms": 0.4071539754947296,
+        "band_coherence_phase": [
+          0.8498432818128443,
+          156.07817217924708
+        ],
+        "mean_wheel_rpm": -59.90208115832202,
+        "peak_hz": {
+          "wheel": 85,
+          "steer": 85,
+          "command": 85,
+          "feedback": 14,
+          "angle_speed": 183,
+          "m1": 85,
+          "m2": 45
+        }
+      },
+      "2_out": {
+        "rotors": [
+          {
+            "(14, 28)": 0.06486465638255234,
+            "(13, 27)": 0.06339824460011756,
+            "(15, 29)": 0.027062644964050975,
+            "(7, 14, 28)": 0.07087939058685044
+          },
+          {
+            "(14, 28)": 0.2945733595122243,
+            "(13, 27)": 0.0840156249753552,
+            "(15, 29)": 0.017793877734733066,
+            "(7, 14, 28)": 0.3203953848905403
+          }
+        ],
+        "duration_s": 2.354,
+        "rpm_vs_angle_rms": 0.3202005302013617,
+        "band_coherence_phase": [
+          0.7049014087996914,
+          174.10470905046697
+        ],
+        "mean_wheel_rpm": -61.59960649286767,
+        "peak_hz": {
+          "wheel": 7,
+          "steer": 90,
+          "command": 7,
+          "feedback": 7,
+          "angle_speed": 191,
+          "m1": 7,
+          "m2": 96
+        }
+      },
+      "2_back": {
+        "rotors": [
+          {
+            "(14, 28)": 0.17507308389919574,
+            "(13, 27)": 0.14045668104084763,
+            "(15, 29)": 0.07117885910997401,
+            "(7, 14, 28)": 0.1943997853060676
+          },
+          {
+            "(14, 28)": 0.4106156406227871,
+            "(13, 27)": 0.12023696383810056,
+            "(15, 29)": 0.022863499299313528,
+            "(7, 14, 28)": 0.4386409755165991
+          }
+        ],
+        "duration_s": 2.374,
+        "rpm_vs_angle_rms": 0.3768696344446922,
+        "band_coherence_phase": [
+          0.7762247052051366,
+          163.98555469956167
+        ],
+        "mean_wheel_rpm": 60.1200565939625,
+        "peak_hz": {
+          "wheel": 86,
+          "steer": 87,
+          "command": 6,
+          "feedback": 6,
+          "angle_speed": 186,
+          "m1": 86,
+          "m2": 93
+        }
+      },
+      "3_out": {
+        "rotors": [
+          {
+            "(14, 28)": 0.6012439927029603,
+            "(13, 27)": 0.06475333552362494,
+            "(15, 29)": 0.02078562305927556,
+            "(7, 14, 28)": 0.6358911437563264
+          },
+          {
+            "(14, 28)": 0.6656622455113951,
+            "(13, 27)": 0.015190942453735978,
+            "(15, 29)": 0.0038255166830452048,
+            "(7, 14, 28)": 0.6791931349245435
+          }
+        ],
+        "duration_s": 2.359,
+        "rpm_vs_angle_rms": 0.3563130556344486,
+        "band_coherence_phase": [
+          0.8150410796678849,
+          163.9465069529922
+        ],
+        "mean_wheel_rpm": -61.29769527676759,
+        "peak_hz": {
+          "wheel": 189,
+          "steer": 192,
+          "command": 48,
+          "feedback": 94,
+          "angle_speed": 189,
+          "m1": 192,
+          "m2": 95
+        }
+      },
+      "3_back": {
+        "rotors": [
+          {
+            "(14, 28)": 0.6081868788572522,
+            "(13, 27)": 0.08102311573438425,
+            "(15, 29)": 0.02909565110360235,
+            "(7, 14, 28)": 0.6371186240187349
+          },
+          {
+            "(14, 28)": 0.7065269336437272,
+            "(13, 27)": 0.012403843378556823,
+            "(15, 29)": 0.0025383807727300534,
+            "(7, 14, 28)": 0.7282706904078471
+          }
+        ],
+        "duration_s": 2.379,
+        "rpm_vs_angle_rms": 0.3908294448022468,
+        "band_coherence_phase": [
+          0.863962064193426,
+          170.82915593136943
+        ],
+        "mean_wheel_rpm": 59.85035729298024,
+        "peak_hz": {
+          "wheel": 92,
+          "steer": 183,
+          "command": 15,
+          "feedback": 15,
+          "angle_speed": 186,
+          "m1": 186,
+          "m2": 92
+        }
+      }
+    },
+    "lidar_mm_deg": [
+      -2.396194262344244,
+      -1.7210510999138133,
+      0.3119195407580262
+    ],
+    "return_mm": 2.950214200936268
+  }
+]

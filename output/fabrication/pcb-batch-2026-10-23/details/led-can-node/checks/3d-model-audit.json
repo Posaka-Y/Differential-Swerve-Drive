@@ -1,0 +1,239 @@
+{
+  "valid_model_files": 57,
+  "bare_solder_holes": "J401",
+  "simplified_envelopes": [
+    "J501",
+    "SW301"
+  ],
+  "fuse_model": "Littelfuse 451 family body; marking differs",
+  "models": [
+    {
+      "ref": "J501",
+      "model": "${KIPRJMOD}/LEDNode.3dshapes/FTSH10501LDVKP_envelope.wrl"
+    },
+    {
+      "ref": "R222",
+      "model": "${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603_1608Metric.step"
+    },
+    {
+      "ref": "R404",
+      "model": "${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603_1608Metric.step"
+    },
+    {
+      "ref": "F101",
+      "model": "${KIPRJMOD}/LEDNode.3dshapes/Littelfuse_451_family.stp"
+    },
+    {
+      "ref": "C207",
+      "model": "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0603_1608Metric.step"
+    },
+    {
+      "ref": "U301",
+      "model": "${KICAD10_3DMODEL_DIR}/Package_SO.3dshapes/SOIC-8_3.9x4.9mm_P1.27mm.step"
+    },
+    {
+      "ref": "D301",
+      "model": "${KICAD10_3DMODEL_DIR}/Package_TO_SOT_SMD.3dshapes/SOT-23.step"
+    },
+    {
+      "ref": "C103",
+      "model": "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0603_1608Metric.step"
+    },
+    {
+      "ref": "C211",
+      "model": "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0603_1608Metric.step"
+    },
+    {
+      "ref": "C205",
+      "model": "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0603_1608Metric.step"
+    },
+    {
+      "ref": "C112",
+      "model": "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0805_2012Metric.step"
+    },
+    {
+      "ref": "FB201",
+      "model": "${KICAD10_3DMODEL_DIR}/Inductor_SMD.3dshapes/L_0603_1608Metric.step"
+    },
+    {
+      "ref": "R221",
+      "model": "${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603_1608Metric.step"
+    },
+    {
+      "ref": "C206",
+      "model": "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0603_1608Metric.step"
+    },
+    {
+      "ref": "C101",
+      "model": "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_1210_3225Metric.step"
+    },
+    {
+      "ref": "C114",
+      "model": "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0805_2012Metric.step"
+    },
+    {
+      "ref": "C106",
+      "model": "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_1210_3225Metric.step"
+    },
+    {
+      "ref": "R401",
+      "model": "${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603_1608Metric.step"
+    },
+    {
+      "ref": "C302",
+      "model": "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0603_1608Metric.step"
+    },
+    {
+      "ref": "R402",
+      "model": "${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603_1608Metric.step"
+    },
+    {
+      "ref": "D401",
+      "model": "${KICAD10_3DMODEL_DIR}/Diode_SMD.3dshapes/D_SOD-323.step"
+    },
+    {
+      "ref": "C204",
+      "model": "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0603_1608Metric.step"
+    },
+    {
+      "ref": "R406",
+      "model": "${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603_1608Metric.step"
+    },
+    {
+      "ref": "C203",
+      "model": "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0603_1608Metric.step"
+    },
+    {
+      "ref": "R102",
+      "model": "${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603_1608Metric.step"
+    },
+    {
+      "ref": "R405",
+      "model": "${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603_1608Metric.step"
+    },
+    {
+      "ref": "D223",
+      "model": "${KICAD10_3DMODEL_DIR}/LED_SMD.3dshapes/LED_0603_1608Metric.step"
+    },
+    {
+      "ref": "SW301",
+      "model": "${KIPRJMOD}/LEDNode.3dshapes/JS102011SCQN_envelope.wrl"
+    },
+    {
+      "ref": "C113",
+      "model": "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0603_1608Metric.step"
+    },
+    {
+      "ref": "L101",
+      "model": "${KICAD10_3DMODEL_DIR}/Inductor_SMD.3dshapes/L_Bourns_SRN6045TA.step"
+    },
+    {
+      "ref": "R101",
+      "model": "${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603_1608Metric.step"
+    },
+    {
+      "ref": "C104",
+      "model": "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_1210_3225Metric.step"
+    },
+    {
+      "ref": "J502",
+      "model": "${KICAD10_3DMODEL_DIR}/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x03_P2.54mm_Vertical.step"
+    },
+    {
+      "ref": "C401",
+      "model": "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0603_1608Metric.step"
+    },
+    {
+      "ref": "C201",
+      "model": "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0603_1608Metric.step"
+    },
+    {
+      "ref": "U201",
+      "model": "${KICAD10_3DMODEL_DIR}/Package_QFP.3dshapes/LQFP-32_7x7mm_P0.8mm.step"
+    },
+    {
+      "ref": "U401",
+      "model": "${KICAD10_3DMODEL_DIR}/Package_TO_SOT_SMD.3dshapes/SOT-353_SC-70-5.step"
+    },
+    {
+      "ref": "C210",
+      "model": "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0805_2012Metric.step"
+    },
+    {
+      "ref": "U102",
+      "model": "${KICAD10_3DMODEL_DIR}/Package_TO_SOT_SMD.3dshapes/SOT-223.step"
+    },
+    {
+      "ref": "Q401",
+      "model": "${KICAD10_3DMODEL_DIR}/Package_TO_SOT_SMD.3dshapes/SOT-23.step"
+    },
+    {
+      "ref": "R223",
+      "model": "${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603_1608Metric.step"
+    },
+    {
+      "ref": "C111",
+      "model": "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0603_1608Metric.step"
+    },
+    {
+      "ref": "C301",
+      "model": "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0603_1608Metric.step"
+    },
+    {
+      "ref": "Y201",
+      "model": "${KICAD10_3DMODEL_DIR}/Crystal.3dshapes/Crystal_SMD_3225-4Pin_3.2x2.5mm.step"
+    },
+    {
+      "ref": "R201",
+      "model": "${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603_1608Metric.step"
+    },
+    {
+      "ref": "R403",
+      "model": "${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603_1608Metric.step"
+    },
+    {
+      "ref": "C105",
+      "model": "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0603_1608Metric.step"
+    },
+    {
+      "ref": "D221",
+      "model": "${KICAD10_3DMODEL_DIR}/LED_SMD.3dshapes/LED_0603_1608Metric.step"
+    },
+    {
+      "ref": "R301",
+      "model": "${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603_1608Metric.step"
+    },
+    {
+      "ref": "U101",
+      "model": "${KICAD10_3DMODEL_DIR}/Package_TO_SOT_SMD.3dshapes/SOT-23-6.step"
+    },
+    {
+      "ref": "J301",
+      "model": "${KICAD10_3DMODEL_DIR}/Connector_JST.3dshapes/JST_GH_SM03B-GHS-TB_1x03-1MP_P1.25mm_Horizontal.step"
+    },
+    {
+      "ref": "C102",
+      "model": "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_1210_3225Metric.step"
+    },
+    {
+      "ref": "D102",
+      "model": "${KICAD10_3DMODEL_DIR}/Diode_SMD.3dshapes/D_SMB.step"
+    },
+    {
+      "ref": "D222",
+      "model": "${KICAD10_3DMODEL_DIR}/LED_SMD.3dshapes/LED_0603_1608Metric.step"
+    },
+    {
+      "ref": "D101",
+      "model": "${KICAD10_3DMODEL_DIR}/Diode_SMD.3dshapes/D_SOD-123F.step"
+    },
+    {
+      "ref": "R202",
+      "model": "${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603_1608Metric.step"
+    },
+    {
+      "ref": "J101",
+      "model": "${KIPRJMOD}/LEDNode.3dshapes/XT30PW-M.stp"
+    }
+  ]
+}

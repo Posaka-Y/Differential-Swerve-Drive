@@ -1,0 +1,1 @@
+2026-10-23: XT30PW-M value/MPN/3D synchronized; valid local QR footprint marked board-only; local variants normalized with KiCad footprint serialization. Copper/pads/placement unchanged. Seven 0.7mm user labels retained (target 0.8mm); independent review classified them non-blocking. ERC/unconnected/parity zero. Manufacturer silkscreen limits still apply. No bench test.

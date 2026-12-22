@@ -136,9 +136,30 @@ void test_straight_and_zero_hold()
     }
 }
 
+void test_cosine()
+{
+    auto config = default_coordinator_config();
+    const float angles[] = {0,60,90,120,420};
+    const float scales[] = {1,.5f,0,0,.5f};
+    for (int j=0;j<5;++j) {
+        CoordinatorState state{};
+        CoordinatorOutput output{};
+        ModuleFeedback feedback[kDriveModuleCount]{};
+        feedback[0] = {angles[j],config.flip_max_wheel_rpm+1,true};
+        expect_true(coordinate_twist(config,{1,0,0},{2,0,0},feedback,&state,&output),
+                    "projection IK");
+        const auto &raw = output.modules[1]; // absent feedback
+        const auto &m = output.modules[0];
+        expect_true(!m.flipped && raw.wheel_rpm>0, "moving wheel locks flip");
+        expect_near(m.wheel_rpm,raw.wheel_rpm*scales[j],1e-4f,"projected speed");
+        expect_near(m.wheel_accel_rpm_per_s,raw.wheel_accel_rpm_per_s*scales[j],1e-4f,"projected FF");
+    }
+}
+
 void test_pure_rotation()
 {
     CoordinatorConfig config = test_config();
+    config.cosine_compensation = false; // compare geometric magnitudes
     CoordinatorState state;
     reset_coordinator_state(&state);
     ModuleFeedback feedback[kDriveModuleCount];
@@ -191,8 +212,8 @@ void test_flip_and_moving_lockout()
                 "moving flip-lockout calculation should succeed");
     expect_true(!output.modules[0].flipped,
                 "flip choice must not change above low-speed threshold");
-    expect_true(output.modules[0].wheel_rpm > 0.0f,
-                "moving lockout must preserve wheel sign choice");
+    expect_true(output.modules[0].wheel_rpm == 0.0f,
+                "moving lockout suppresses reverse projection");
 }
 
 void test_common_desaturation()
@@ -304,8 +325,18 @@ void test_jerk_limited_steer_trajectory()
 
 int main()
 {
+    CoordinatorState state{};
+    CoordinatorOutput out{};
+    ModuleFeedback wheels[3]={{0,0,true},{0,0,true},{0,0,true}};
+    expect_true(coordinate_twist(test_config(),{.002f,0,0},{1,4,0},wheels,&state,&out),"DLS solve");
+    const auto &m=out.modules[0];
+    expect_true(out.common_scale>.99f && m.wheel_rpm>.58f &&
+                m.wheel_accel_rpm_per_s>290 && fabsf(m.steer_rate_deg_per_s)<=540,"DLS budget");
+    printf("DLS scale %.6f rpm %.6f accel %.6f rate %.6f\n",out.common_scale,
+           m.wheel_rpm,m.wheel_accel_rpm_per_s,m.steer_rate_deg_per_s);
     test_missing_geometry_fails_safe();
     test_straight_and_zero_hold();
+    test_cosine();
     test_pure_rotation();
     test_flip_and_moving_lockout();
     test_common_desaturation();

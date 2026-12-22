@@ -1,6 +1,7 @@
 #include "odom_gyro.h"
 #include "odom_quality.h"
 #include <stdio.h>
+#include <assert.h>
 #include <math.h>
 #include <inttypes.h>
 
@@ -68,6 +69,21 @@ static int bias_history(void){
     return !q.stationary_valid||fabsf(q.bias-(.006f+.001f/15))>.000001f;
 }
 int main(int argc,char **argv){
+    OdomGyro g;
+    odom_gyro_init(&g);
+    g.stale_us=10000;
+    odom_gyro_sample(&g,1000,1,1);
+    odom_gyro_sample(&g,10999,1,1);
+    assert(!g.pose.faults);
+    odom_gyro_sample(&g,20999,1,1);
+    assert(g.pose.faults==ODOM_GYRO_GAP);
+    odom_gyro_reset_gap(&g);
+    assert(!g.ready && !g.pending_angle && !g.pose.faults);
+    odom_gyro_sample(&g,30000,1,1);
+    assert(g.ready && g.integrated_us==30000);
+    odom_gyro_sample(&g,31000,NAN,1);
+    odom_gyro_reset_gap(&g);
+    assert(g.pose.faults==ODOM_GYRO_INPUT);
     uint32_t a=odom_gyro_selftest(),b=odom_selftest(),c=odom_quality_selftest();int traj=trajectory(),rest=stationary_drift();
     printf("{\"gyro_selftest\":%u,\"wheel_selftest\":%u,\"quality_selftest\":%u,\"trajectory\":%d,\"stationary_drift\":%d}\n",a,b,c,traj,rest);
     int far=distant_origin();printf("{\"distant_origin\":%d}\n",far);

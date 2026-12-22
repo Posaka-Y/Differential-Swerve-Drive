@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "release_id": "odom-v3-can-100hz-20261219-r2",
+  "role": "odometry",
+  "firmware_version": "3.0.0-ob.can.3",
+  "hardware_profile": "odom-f405rg-v2-sector4",
+  "purpose": "commissioning",
+  "state": "deployed 2026-12-19, config8 100 Hz r2, boot 131. Central recorded a YAW/WHEELS sequence mismatch. Loss path unconfirmed.",
+  "source_commit": "ebd3d34ec560e7fd9b6e82d59ac2c261cba25805",
+  "created_utc": "2026-12-19T07:21:55.275974+00:00",
+  "build_recipe": "firmware/canonical/build_all_arm.sh --can-apps",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "constants_hash": "cc9ba9fa",
+  "build_id": "1d98346ffc71990a3eebe60eba4b9d17fb7273286c8634ac92f11d0471eb2fee",
+  "normalized_sha256": "1d98346ffc71990a3eebe60eba4b9d17fb7273286c8634ac92f11d0471eb2fee",
+  "embedded_build_tag": "1d98346f",
+  "artifacts": {
+    "artifacts/odom_v3_can_f405.bin": {
+      "sha256": "9626ded8a68f165290f81a9c8e0b131d153aaf2d8ef0fad0d248e7633e91d68a",
+      "bytes": 14716
+    }
+  },
+  "validation": {
+    "hardware_write": true,
+    "motor_power": false,
+    "motion_test": false,
+    "rebuilt_identical": true,
+    "offline": "Host CTest, ARM emulation and CAN integration including config8 r1 to r2 and back.",
+    "boot_before": 130,
+    "boot_after": 131,
+    "hw_identity_verified": true,
+    "crc32": "ccaf1f7e",
+    "application_hello": true,
+    "full_flash_verified": false,
+    "retries": {
+      "DATA": 133
+    },
+    "quality": 13,
+    "imu_odom_raw_observed_period_us": [
+      8550,
+      11125
+    ],
+    "preflight": "exit 1, central state 0x8000. OB check stopped on J301 RSTA timeout. No fault clear or motion.",
+    "after_central_restart": {
+      "central_boot": 12,
+      "odom_boot": 131,
+      "motor_en": 0,
+      "degraded_flags": 0,
+      "central_samples": 21,
+      "imu_odom_raw_observed_period_us": [
+        8518,
+        11081
+      ],
+      "monitor_preflight_exit": 0,
+      "ob_check_exit": 1,
+      "stop_reason": "J301 RSTA timeout after about 2 s of observations, 15 s check incomplete"
+    },
+    "later_inspection": {
+      "central_boot": 12,
+      "odom_boot": 131,
+      "motor_en": 0,
+      "control_epoch": 0,
+      "first_odom_fault": {
+        "at_us": 217008802,
+        "gap_us": 10043,
+        "yaw_age_us": 12062,
+        "imu_age_us": 1032,
+        "cause": 1,
+        "yaw_seq": 25,
+        "wheel_seq": 26,
+        "yaw_flags": 13,
+        "quality": 13
+      },
+      "monitor_preflight_exit": 1,
+      "host_commit": "700b1f6",
+      "stop_reason": "central state 0x8000, OB check interrupted on monitor FAIL, no restart"
+    }
+  },
+  "config_version": 8,
+  "wheels_hz": 100,
+  "application_only": true,
+  "resident_loader_sha256": "209d835ed21190f8a0a52337da5264b3a155a10955dbb4203a5b359738619546",
+  "application_base": "0x08010000",
+  "replaces": "odom-v3-can-100hz-20261219",
+  "deployed_utc": "2026-12-19T07:23:46.939195+00:00"
+}

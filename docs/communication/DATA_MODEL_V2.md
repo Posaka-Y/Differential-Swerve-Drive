@@ -120,6 +120,8 @@ controller_time_usは診断/相関用。時刻同期なしでノードの適用�
 
 status_flags: bit0 OUTPUT_PERMITTED、1 TARGET_FRESH、2 AMT_OK、3 MOTOR1_FEEDBACK_OK、4 MOTOR2_FEEDBACK_OK、5 CALIBRATED、6 ESTOP_LATCHED、7 TRAJECTORY_MISSING、残り0。
 validity: bit0〜4はoffset36〜52の各値、bit5はapplied sequenceが存在すること、残り0。
+2026-12-20 駆動候補のbit11。tick開始時に準備・許可・保留軌道・確定軌道が全て無効かつ両電流指令ゼロの場合のみ、C620へのゼロ電流送信失敗とC620側のTEC高止まり・パッシブを一時事象として扱う。次のSTATE送信キュー受理まで保持し、継続中は再報告する。新規PREPAREで旧世代の事象を破棄する。実際のバスオフ、中央側の通信異常、準備・運転中に立った異常の保持は変えない。STATEの配置と出力許可条件は不変。
+
 error_flagsは既存のERR_AMT22_TIMEOUTからERR_CONFIG_CRCまでbit0〜8を維持、bit9 TRAJECTORY_MISSING、bit10 LOCAL_COMMAND_TIMEOUT、bit11 LOCAL_BUS_OFF、bit12 MEASUREMENT_OVERFLOW、残り予約。
 通信成功だけでOUTPUT_PERMITTEDや計測validityを立てません。
 
@@ -127,6 +129,10 @@ snapshot_timeはまとめた時刻であり、C620とAMTの同時サンプリン
 各測定値は自身のage条件を満たす場合だけvalid。source ageはDIAGへ載せます。
 sample_sequenceは新しいsnapshotごとに進み、再送で進めません。受信freshnessはsample sequenceの進行と受信時刻で判定します。
 applied sequenceが同じでも停止保持中なら正常です。指令の適用進行監視とは別に扱います。
+
+### V3実装のV2_CURRENT（16 B、50 Hz）
+
+駆動R3は0x2D0+IDで [drive_v2_current_t](../../firmware/include/protocol/drive_v2.h) を送る。下記の旧設計64 BとはDLCが異なる。符号付き指令2値、C620電流返信2値、ローター角2値、駆動時刻。中央R9の[USB診断](CENTRAL_HOST_BOUNDARY_V3.md)はこの標本を使う。
 
 ### DRIVE_DIAG_V2（64byte、optional）
 
@@ -264,3 +270,9 @@ CAN1標準ID0x364=0x360+unit4、kind7、payload24byte。正本layoutはschemaの
 160bit/frame計画枠ではconfig2の46.88%へ整数10Hzを1.92%追加し約48.8%。診断50Hzは9.6%追加し約56.48%となるため共有バスの通常設定にしない。実CAN負荷/他ノード/再送は別途測定。kind7を知らない旧受信機は無視し、config3の融合poseをwheel-onlyと誤表示しない。
 
 config4 ODOM_QUALITY bit4は輪に基づく静止成立（gyro yaw ZARUと連続bias更新）。stationary_samplesは現在の100sample窓の進捗0..99。上記既存のconfig2/3動作とは設定版で区別する。ODOM_STATEのbit0..3とraw wireは同じ。
+
+## 駆動R4の1 kHz収録（2026-12-21）
+
+CAN3 FD+BRSの0x5C0は中央boot・epoch各LE u64とASCII FR01の20 B。0x5E0＋IDは32/48/64 Bのブロックまたは24 Bの終端。0x5F0＋IDは32 Bの続き。[形式と条件](../testing/V3_FULLRATE_CANONICAL.md)。50 HzのV2_CURRENTと併用する。
+
+R11/R5の0x5C0はFR01のほか、発進窓用に同じboot・epochのみの16 Bも受理。0x5B0＋局IDは48 Bの5点発進窓、0x5A0＋局IDは64 Bの診断でbus bit7がRPM保留。詳細は[収録仕様](../testing/V3_FULLRATE_CANONICAL.md)。

@@ -95,6 +95,13 @@ void amt22_init(void)
                 SPI_CR1_SSM | SPI_CR1_SSI | SPI_CR1_SPE;
 }
 
+static void drain_rx(void)
+{
+    for (unsigned i=0; i<4 && (SPI3->SR & SPI_SR_RXNE); ++i)
+        (void)*(volatile uint8_t *)&SPI3->DR;
+    (void)SPI3->SR; // DR then SR clears overrun
+}
+
 bool amt22_read(amt22_sample_t *sample)
 {
     if (sample == 0) {
@@ -103,15 +110,23 @@ bool amt22_read(amt22_sample_t *sample)
 
     uint8_t high = 0U;
     uint8_t low = 0U;
+    static uint32_t released;
+    static bool used;
+    // One extra microsecond covers timestamp truncation.
+    while (used && clock_micros()-released < 41U) {}
+    drain_rx();
     chip_select(true);
     clock_delay_us(3U);
     const bool high_ok = spi_transfer(0x00U, &high);
-    clock_delay_us(3U);
-    const bool low_ok = spi_transfer(0x00U, &low);
-    clock_delay_us(3U);
+    if (high_ok) clock_delay_us(3U);
+    const bool low_ok = high_ok && spi_transfer(0x00U, &low);
+    if (low_ok) clock_delay_us(3U);
     chip_select(false);
 
-    if (!high_ok || !low_ok) {
+    released = clock_micros();
+    used = true;
+    if (!low_ok) {
+        drain_rx();
         sample->raw = 0U;
         sample->position = 0U;
         sample->check_bits_ok = false;

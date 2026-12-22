@@ -1,0 +1,9 @@
+{
+  "scope": "Frozen output copy only; live KiCad untouched",
+  "removed_identical_duplicate_QR": true,
+  "regenerated_QR_with_4_module_quiet_zone": true,
+  "QR_library_id": "CentralParts:GitHub_QR_BackSilk",
+  "GPIO_legend": "3.3V LOGIC",
+  "power_outputs": 4,
+  "physical_components_pads_and_copper_match_previous_release": true
+}

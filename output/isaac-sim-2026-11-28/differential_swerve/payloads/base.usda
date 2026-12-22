@@ -1,0 +1,711 @@
+#usda 1.0
+(
+    customLayerData = {
+        string creator = "URDF USD Converter v0.3.2"
+    }
+    defaultPrim = "differential_swerve"
+    doc = """Generated from Composed Stage of root layer /home/posaka/Desktop/Differential-Swerve-Drive/output/isaac-sim-2026-11-28/differential_swerve/payloads/base.usd
+"""
+    endTimeCode = 1000000
+    kilogramsPerUnit = 1
+    metersPerUnit = 1
+    startTimeCode = 0
+    subLayers = [
+        @./robot.usda@
+    ]
+    upAxis = "Z"
+)
+
+def Xform "differential_swerve" (
+    prepend apiSchemas = ["GeomModelAPI"]
+    assetInfo = {
+        string name = "differential_swerve"
+    }
+    kind = "component"
+)
+{
+    float3[] extentsHint = [(-0.65344644, -0.58266675, -0.094814315), (0.23541734, 0.3388465, 0.05179003), (3.4028235e38, 3.4028235e38, 3.4028235e38), (-3.4028235e38, -3.4028235e38, -3.4028235e38), (3.4028235e38, 3.4028235e38, 3.4028235e38), (-3.4028235e38, -3.4028235e38, -3.4028235e38), (-0.46128178, -0.5906613, -0.10862199), (0.14183639, 0.24695459, 0.021985363)]
+
+    def Scope "Materials"
+    {
+    }
+
+    def Scope "Geometry"
+    {
+        def Xform "base_link"
+        {
+            def Xform "base_link" (
+                instanceable = true
+                prepend references = @./instances.usda@</Instances/base_link>
+            )
+            {
+                quatd xformOp:orient = (0.3535534739, 0.3535533547, 0.6123723388, 0.6123725176)
+                double3 xformOp:scale = (1, 1, 1)
+                double3 xformOp:translate = (0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
+
+            def Xform "steering_link_steering_link"
+            {
+                quatf xformOp:orient = (1.7320511e-7, 1, 0, 0)
+                float3 xformOp:scale = (1, 1, 1)
+                double3 xformOp:translate = (-0.395827, -0.228531, -0.054772)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def Xform "steering_link_steering_link" (
+                    instanceable = true
+                    prepend references = @./instances.usda@</Instances/steering_link_steering_link>
+                )
+                {
+                    quatd xformOp:orient = (0.6171357632, -0.6171355247, 0.3451717794, -0.3451718986)
+                    double3 xformOp:scale = (1, 1, 1)
+                    double3 xformOp:translate = (0, 0, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def Xform "tn__1_wheel_link_" (
+                    displayName = "1_wheel_link"
+                )
+                {
+                    quatf xformOp:orient = (0.555065, -0.5550648, -0.43806723, 0.43806738)
+                    float3 xformOp:scale = (1, 1, 1)
+                    double3 xformOp:translate = (-0.02629, 0.006256, 0.000035)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                    def Xform "tn__1_wheel_link_" (
+                        displayName = "1_wheel_link"
+                        instanceable = true
+                        prepend references = @./instances.usda@</Instances/tn__1_wheel_link_>
+                    )
+                    {
+                        quatd xformOp:orient = (0.7036610246, 0.06972322613, -0.7036607862, 0.06972320378)
+                        double3 xformOp:scale = (1, 1, 1)
+                        double3 xformOp:translate = (0, 0, -0.029)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+
+                    def Xform "tn__1_wheel_link_collision_" (
+                        displayName = "1_wheel_link_collision"
+                        instanceable = true
+                        prepend references = @./instances.usda@</Instances/tn__1_wheel_link_collision_>
+                    )
+                    {
+                        quatd xformOp:orient = (0.7036610246, 0.06972322613, -0.7036607862, 0.06972320378)
+                        double3 xformOp:scale = (0.009999999776, 0.009999999776, 0.009999999776)
+                        double3 xformOp:translate = (0, 0, -0.029)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+                }
+
+                def Xform "main_bevel_1_link"
+                {
+                    quatf xformOp:orient = (-1.7320511e-7, 1, 0, 0)
+                    float3 xformOp:scale = (1, 1, 1)
+                    double3 xformOp:translate = (-0.00003, -0.000018, -0.017394)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                    def Xform "main_bevel_1_link" (
+                        instanceable = true
+                        prepend references = @./instances.usda@</Instances/main_bevel_1_link>
+                    )
+                    {
+                        quatd xformOp:orient = (0.692704916, -0.6927047372, -0.1419859827, 0.1419860423)
+                        double3 xformOp:scale = (1, 1, 1)
+                        double3 xformOp:translate = (0, 0, 0)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+
+                    def Xform "main_bevel_1_link_collision" (
+                        instanceable = true
+                        prepend references = @./instances.usda@</Instances/main_bevel_1_link_collision>
+                    )
+                    {
+                        quatd xformOp:orient = (0.692704916, -0.6927047372, -0.1419859827, 0.1419860423)
+                        double3 xformOp:scale = (0.009999999776, 0.009999999776, 0.009999999776)
+                        double3 xformOp:translate = (0, 0, 0)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+                }
+
+                def Xform "main_bevel_2_link_3"
+                {
+                    quatf xformOp:orient = (1, 0, 0, 0)
+                    float3 xformOp:scale = (1, 1, 1)
+                    double3 xformOp:translate = (-0.00003, -0.000018, 0.017464)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                    def Xform "main_bevel_2_link_3" (
+                        instanceable = true
+                        prepend references = @./instances.usda@</Instances/main_bevel_1_link_1>
+                    )
+                    {
+                        quatd xformOp:orient = (0.701883018, -0.7018827796, 0.08579277992, -0.08579280972)
+                        double3 xformOp:scale = (1, 1, 1)
+                        double3 xformOp:translate = (0, 0, 0)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+
+                    def Xform "main_bevel_2_link_3_collision" (
+                        instanceable = true
+                        prepend references = @./instances.usda@</Instances/main_bevel_1_link_collision>
+                    )
+                    {
+                        quatd xformOp:orient = (0.701883018, -0.7018827796, 0.08579277992, -0.08579280972)
+                        double3 xformOp:scale = (0.009999999776, 0.009999999776, 0.009999999776)
+                        double3 xformOp:translate = (0, 0, 0)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+                }
+
+                def Xform "steering_link_steering_link_collision" (
+                    instanceable = true
+                    prepend references = @./instances.usda@</Instances/steering_link_steering_link_collision>
+                )
+                {
+                    quatd xformOp:orient = (0.6171357632, -0.6171355247, 0.3451717794, -0.3451718986)
+                    double3 xformOp:scale = (0.009999999776, 0.009999999776, 0.009999999776)
+                    double3 xformOp:translate = (0, 0, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+            }
+
+            def Xform "steering_link_steering_link_2"
+            {
+                quatf xformOp:orient = (1.7320511e-7, 1, 0, 0)
+                float3 xformOp:scale = (1, 1, 1)
+                double3 xformOp:translate = (0.071778, -0.228531, -0.054772)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def Xform "steering_link_steering_link_2" (
+                    instanceable = true
+                    prepend references = @./instances.usda@</Instances/steering_link_steering_link_1>
+                )
+                {
+                    quatd xformOp:orient = (0.5279073119, -0.5279071331, -0.4704400897, 0.4704402685)
+                    double3 xformOp:scale = (1, 1, 1)
+                    double3 xformOp:translate = (0, 0, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def Xform "tn__1_wheel_link_2_" (
+                    displayName = "1_wheel_link_2"
+                )
+                {
+                    quatf xformOp:orient = (0.66775244, 0.6677522, 0.23260875, 0.23260882)
+                    float3 xformOp:scale = (1, 1, 1)
+                    double3 xformOp:translate = (0.01681, -0.02116, 0.000035)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                    def Xform "tn__1_wheel_link_2_" (
+                        displayName = "1_wheel_link_2"
+                        instanceable = true
+                        prepend references = @./instances.usda@</Instances/tn__1_wheel_link__1>
+                    )
+                    {
+                        quatd xformOp:orient = (0.06972310692, -0.7036610246, -0.06972308457, -0.7036607862)
+                        double3 xformOp:scale = (1, 1, 1)
+                        double3 xformOp:translate = (0, 0, -0.029)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+
+                    def Xform "tn__1_wheel_link_2_collision_" (
+                        displayName = "1_wheel_link_2_collision"
+                        instanceable = true
+                        prepend references = @./instances.usda@</Instances/tn__1_wheel_link_collision_>
+                    )
+                    {
+                        quatd xformOp:orient = (0.06972310692, -0.7036610246, -0.06972308457, -0.7036607862)
+                        double3 xformOp:scale = (0.009999999776, 0.009999999776, 0.009999999776)
+                        double3 xformOp:translate = (0, 0, -0.029)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+                }
+
+                def Xform "main_bevel_1_link_2"
+                {
+                    quatf xformOp:orient = (-1.7320511e-7, 1, 0, 0)
+                    float3 xformOp:scale = (1, 1, 1)
+                    double3 xformOp:translate = (0.000035, -0.000004, -0.017394)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                    def Xform "main_bevel_1_link_2" (
+                        instanceable = true
+                        prepend references = @./instances.usda@</Instances/main_bevel_1_link_2>
+                    )
+                    {
+                        quatd xformOp:orient = (0.2326087207, -0.2326086462, -0.6677522659, 0.6677524447)
+                        double3 xformOp:scale = (1, 1, 1)
+                        double3 xformOp:translate = (0, 0, 0)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+
+                    def Xform "main_bevel_1_link_2_collision" (
+                        instanceable = true
+                        prepend references = @./instances.usda@</Instances/main_bevel_1_link_collision>
+                    )
+                    {
+                        quatd xformOp:orient = (0.2326087207, -0.2326086462, -0.6677522659, 0.6677524447)
+                        double3 xformOp:scale = (0.009999999776, 0.009999999776, 0.009999999776)
+                        double3 xformOp:translate = (0, 0, 0)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+                }
+
+                def Xform "main_bevel_2_link_2"
+                {
+                    quatf xformOp:orient = (1, 0, 0, 0)
+                    float3 xformOp:scale = (1, 1, 1)
+                    double3 xformOp:translate = (0.000035, -0.000004, 0.017464)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                    def Xform "main_bevel_2_link_2" (
+                        instanceable = true
+                        prepend references = @./instances.usda@</Instances/main_bevel_1_link_3>
+                    )
+                    {
+                        quatd xformOp:orient = (0.3104681671, -0.3104680777, -0.6353026032, 0.6353028417)
+                        double3 xformOp:scale = (1, 1, 1)
+                        double3 xformOp:translate = (0, 0, 0)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+
+                    def Xform "main_bevel_2_link_2_collision" (
+                        instanceable = true
+                        prepend references = @./instances.usda@</Instances/main_bevel_1_link_collision>
+                    )
+                    {
+                        quatd xformOp:orient = (0.3104681671, -0.3104680777, -0.6353026032, 0.6353028417)
+                        double3 xformOp:scale = (0.009999999776, 0.009999999776, 0.009999999776)
+                        double3 xformOp:translate = (0, 0, 0)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+                }
+
+                def Xform "steering_link_steering_link_2_collision" (
+                    instanceable = true
+                    prepend references = @./instances.usda@</Instances/steering_link_steering_link_collision>
+                )
+                {
+                    quatd xformOp:orient = (0.5279073119, -0.5279071331, -0.4704400897, 0.4704402685)
+                    double3 xformOp:scale = (0.009999999776, 0.009999999776, 0.009999999776)
+                    double3 xformOp:translate = (0, 0, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+            }
+
+            def Xform "steering_link_steering_link_3"
+            {
+                quatf xformOp:orient = (1.7320511e-7, 1, 0, 0)
+                float3 xformOp:scale = (1, 1, 1)
+                double3 xformOp:translate = (-0.162025, 0.176427, -0.054772)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def Xform "steering_link_steering_link_3" (
+                    instanceable = true
+                    prepend references = @./instances.usda@</Instances/steering_link_steering_link_2>
+                )
+                {
+                    quatd xformOp:orient = (0.7071068883, -0.7071066499, 0, 0)
+                    double3 xformOp:scale = (1, 1, 1)
+                    double3 xformOp:translate = (0, 0, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def Xform "tn__1_wheel_link_3_" (
+                    displayName = "1_wheel_link_3"
+                )
+                {
+                    quatf xformOp:orient = (0.6532816, 0.6532814, -0.27059796, -0.27059805)
+                    float3 xformOp:scale = (1, 1, 1)
+                    double3 xformOp:translate = (-0.019092, -0.019127, 0.000035)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                    def Xform "tn__1_wheel_link_3_" (
+                        displayName = "1_wheel_link_3"
+                        instanceable = true
+                        prepend references = @./instances.usda@</Instances/tn__1_wheel_link__2>
+                    )
+                    {
+                        quatd xformOp:orient = (0.06972310692, -0.7036610246, -0.06972308457, -0.7036607862)
+                        double3 xformOp:scale = (1, 1, 1)
+                        double3 xformOp:translate = (0, 0, -0.029)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+
+                    def Xform "tn__1_wheel_link_3_collision_" (
+                        displayName = "1_wheel_link_3_collision"
+                        instanceable = true
+                        prepend references = @./instances.usda@</Instances/tn__1_wheel_link_collision_>
+                    )
+                    {
+                        quatd xformOp:orient = (0.06972310692, -0.7036610246, -0.06972308457, -0.7036607862)
+                        double3 xformOp:scale = (0.009999999776, 0.009999999776, 0.009999999776)
+                        double3 xformOp:translate = (0, 0, -0.029)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+                }
+
+                def Xform "main_bevel_1_link_3"
+                {
+                    quatf xformOp:orient = (-1.7320511e-7, 1, 0, 0)
+                    float3 xformOp:scale = (1, 1, 1)
+                    double3 xformOp:translate = (0, -0.000035, -0.017394)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                    def Xform "main_bevel_1_link_3" (
+                        instanceable = true
+                        prepend references = @./instances.usda@</Instances/main_bevel_1_link_4>
+                    )
+                    {
+                        quatd xformOp:orient = (0.2705982625, -0.2705981731, 0.6532813311, -0.6532815099)
+                        double3 xformOp:scale = (1, 1, 1)
+                        double3 xformOp:translate = (0, 0, 0)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+
+                    def Xform "main_bevel_1_link_3_collision" (
+                        instanceable = true
+                        prepend references = @./instances.usda@</Instances/main_bevel_1_link_collision>
+                    )
+                    {
+                        quatd xformOp:orient = (0.2705982625, -0.2705981731, 0.6532813311, -0.6532815099)
+                        double3 xformOp:scale = (0.009999999776, 0.009999999776, 0.009999999776)
+                        double3 xformOp:translate = (0, 0, 0)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+                }
+
+                def Xform "main_bevel_2_link"
+                {
+                    quatf xformOp:orient = (1, 0, 0, 0)
+                    float3 xformOp:scale = (1, 1, 1)
+                    double3 xformOp:translate = (0, -0.000035, 0.017464)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                    def Xform "main_bevel_2_link" (
+                        instanceable = true
+                        prepend references = @./instances.usda@</Instances/main_bevel_1_link_5>
+                    )
+                    {
+                        quatd xformOp:orient = (0.6544560194, -0.654455781, -0.2677451074, 0.2677451968)
+                        double3 xformOp:scale = (1, 1, 1)
+                        double3 xformOp:translate = (0, 0, 0)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+
+                    def Xform "main_bevel_2_link_collision" (
+                        instanceable = true
+                        prepend references = @./instances.usda@</Instances/main_bevel_1_link_collision>
+                    )
+                    {
+                        quatd xformOp:orient = (0.6544560194, -0.654455781, -0.2677451074, 0.2677451968)
+                        double3 xformOp:scale = (0.009999999776, 0.009999999776, 0.009999999776)
+                        double3 xformOp:translate = (0, 0, 0)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+                }
+
+                def Xform "steering_link_steering_link_3_collision" (
+                    instanceable = true
+                    prepend references = @./instances.usda@</Instances/steering_link_steering_link_collision>
+                )
+                {
+                    quatd xformOp:orient = (0.7071068883, -0.7071066499, 0, 0)
+                    double3 xformOp:scale = (0.009999999776, 0.009999999776, 0.009999999776)
+                    double3 xformOp:translate = (0, 0, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+            }
+
+            def Xform "omni_wheel_link_omni_wheel_link"
+            {
+                quatf xformOp:orient = (0.5000002, -0.5, -0.49999985, 0.5)
+                float3 xformOp:scale = (1, 1, 1)
+                double3 xformOp:translate = (-0.257625, -0.28639, -0.061)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def Xform "omni_wheel_link_omni_wheel_link" (
+                    instanceable = true
+                    prepend references = @./instances.usda@</Instances/omni_wheel_link_omni_wheel_link>
+                )
+                {
+                    quatd xformOp:orient = (0.07571429759, 0, 0, -0.9971295595)
+                    double3 xformOp:scale = (1, 1, 1)
+                    double3 xformOp:translate = (0, 0, -0.0156)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def Xform "omni_wheel_link_omni_wheel_link_collision" (
+                    instanceable = true
+                    prepend references = @./instances.usda@</Instances/omni_wheel_link_omni_wheel_link_collision>
+                )
+                {
+                    quatd xformOp:orient = (0.07571429759, 0, 0, -0.9971295595)
+                    double3 xformOp:scale = (0.009999999776, 0.009999999776, 0.009999999776)
+                    double3 xformOp:translate = (0, 0, -0.0156)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+            }
+
+            def Xform "omni_wheel_link_omni_wheel_link_2"
+            {
+                quatf xformOp:orient = (0.5000002, 0.5, 0.49999985, 0.5)
+                float3 xformOp:scale = (1, 1, 1)
+                double3 xformOp:translate = (-0.066425, -0.286391, -0.061)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def Xform "omni_wheel_link_omni_wheel_link_2" (
+                    instanceable = true
+                    prepend references = @./instances.usda@</Instances/omni_wheel_link_omni_wheel_link_1>
+                )
+                {
+                    quatd xformOp:orient = (0.9971295595, 0, 0, 0.07571420819)
+                    double3 xformOp:scale = (1, 1, 1)
+                    double3 xformOp:translate = (0, 0, -0.0156)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def Xform "omni_wheel_link_omni_wheel_link_2_collision" (
+                    instanceable = true
+                    prepend references = @./instances.usda@</Instances/omni_wheel_link_omni_wheel_link_collision>
+                )
+                {
+                    quatd xformOp:orient = (0.9971295595, 0, 0, 0.07571420819)
+                    double3 xformOp:scale = (0.009999999776, 0.009999999776, 0.009999999776)
+                    double3 xformOp:translate = (0, 0, -0.0156)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+            }
+
+            def Xform "omni_wheel_link_omni_wheel_link_3"
+            {
+                quatf xformOp:orient = (0.7071069, 0.70710665, 0, 0)
+                float3 xformOp:scale = (1, 1, 1)
+                double3 xformOp:translate = (-0.162025, -0.309145, -0.061)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def Xform "omni_wheel_link_omni_wheel_link_3" (
+                    instanceable = true
+                    prepend references = @./instances.usda@</Instances/omni_wheel_link_omni_wheel_link_2>
+                )
+                {
+                    quatd xformOp:orient = (0.9971295595, 0, 0, 0.07571420819)
+                    double3 xformOp:scale = (1, 1, 1)
+                    double3 xformOp:translate = (0, 0, -0.0156)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def Xform "omni_wheel_link_omni_wheel_link_3_collision" (
+                    instanceable = true
+                    prepend references = @./instances.usda@</Instances/omni_wheel_link_omni_wheel_link_collision>
+                )
+                {
+                    quatd xformOp:orient = (0.9971295595, 0, 0, 0.07571420819)
+                    double3 xformOp:scale = (0.009999999776, 0.009999999776, 0.009999999776)
+                    double3 xformOp:translate = (0, 0, -0.0156)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+            }
+
+            def Xform "top_gear_link_1"
+            {
+                quatf xformOp:orient = (1, 0, 0, 0)
+                float3 xformOp:scale = (1, 1, 1)
+                double3 xformOp:translate = (-0.008768, -0.210895, -0.04661)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def Xform "top_gear_link_1" (
+                    instanceable = true
+                    prepend references = @./instances.usda@</Instances/top_gear_link_1>
+                )
+                {
+                    quatd xformOp:orient = (0.6202588677, 0.6202586293, 0.3395276964, 0.3395277858)
+                    double3 xformOp:scale = (1, 1, 1)
+                    double3 xformOp:translate = (0, 0, 0.001)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def Xform "top_gear_link_1_collision" (
+                    instanceable = true
+                    prepend references = @./instances.usda@</Instances/top_gear_link_1_collision>
+                )
+                {
+                    quatd xformOp:orient = (0.6202588677, 0.6202586293, 0.3395276964, 0.3395277858)
+                    double3 xformOp:scale = (0.009999999776, 0.009999999776, 0.009999999776)
+                    double3 xformOp:translate = (0, 0, 0.001)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+            }
+
+            def Xform "top_gear_link_1_2"
+            {
+                quatf xformOp:orient = (1, 0, 0, 0)
+                float3 xformOp:scale = (1, 1, 1)
+                double3 xformOp:translate = (-0.340281, -0.167594, -0.04661)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def Xform "top_gear_link_1_2" (
+                    instanceable = true
+                    prepend references = @./instances.usda@</Instances/top_gear_link_1_1>
+                )
+                {
+                    quatd xformOp:orient = (0.4304593205, 0.4304591715, -0.5609855056, -0.5609856844)
+                    double3 xformOp:scale = (1, 1, 1)
+                    double3 xformOp:translate = (0, 0, 0.001)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def Xform "top_gear_link_1_2_collision" (
+                    instanceable = true
+                    prepend references = @./instances.usda@</Instances/top_gear_link_1_2_collision>
+                )
+                {
+                    quatd xformOp:orient = (0.4304593205, 0.4304591715, -0.5609855056, -0.5609856844)
+                    double3 xformOp:scale = (0.009999999776, 0.009999999776, 0.009999999776)
+                    double3 xformOp:translate = (0, 0, 0.001)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+            }
+
+            def Xform "top_gear_link_1_3"
+            {
+                quatf xformOp:orient = (1, 0, 0, 0)
+                float3 xformOp:scale = (1, 1, 1)
+                double3 xformOp:translate = (-0.137025, 0.097854, -0.04661)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def Xform "top_gear_link_1_3" (
+                    instanceable = true
+                    prepend references = @./instances.usda@</Instances/top_gear_link_1_2>
+                )
+                {
+                    quatd xformOp:orient = (0.2705982625, 0.2705981731, 0.6532813311, 0.6532815099)
+                    double3 xformOp:scale = (1, 1, 1)
+                    double3 xformOp:translate = (0, 0, 0.001)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def Xform "top_gear_link_1_3_collision" (
+                    instanceable = true
+                    prepend references = @./instances.usda@</Instances/top_gear_link_1_3_collision>
+                )
+                {
+                    quatd xformOp:orient = (0.2705982625, 0.2705981731, 0.6532813311, 0.6532815099)
+                    double3 xformOp:scale = (0.009999999776, 0.009999999776, 0.009999999776)
+                    double3 xformOp:translate = (0, 0, 0.001)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+            }
+
+            def Xform "bottom_gear_link_7"
+            {
+                quatf xformOp:orient = (1.7320511e-7, 1, 0, 0)
+                float3 xformOp:scale = (1, 1, 1)
+                double3 xformOp:translate = (-0.315281, -0.210895, -0.03411)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def Xform "bottom_gear_link_7" (
+                    instanceable = true
+                    prepend references = @./instances.usda@</Instances/bottom_gear_link_7>
+                )
+                {
+                    quatd xformOp:orient = (0.5452011824, -0.5452010632, 0.4502840042, -0.4502841532)
+                    double3 xformOp:scale = (1, 1, 1)
+                    double3 xformOp:translate = (0, 0, 0.038)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def Xform "bottom_gear_link_7_collision" (
+                    instanceable = true
+                    prepend references = @./instances.usda@</Instances/bottom_gear_link_7_collision>
+                )
+                {
+                    quatd xformOp:orient = (0.5452011824, -0.5452010632, 0.4502840042, -0.4502841532)
+                    double3 xformOp:scale = (0.009999999776, 0.009999999776, 0.009999999776)
+                    double3 xformOp:translate = (0, 0, 0.038)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+            }
+
+            def Xform "bottom_gear_link_7_2"
+            {
+                quatf xformOp:orient = (1, 0, 0, 0)
+                float3 xformOp:scale = (1, 1, 1)
+                double3 xformOp:translate = (0.016232, -0.167594, -0.03461)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def Xform "bottom_gear_link_7_2" (
+                    instanceable = true
+                    prepend references = @./instances.usda@</Instances/bottom_gear_link_7_1>
+                )
+                {
+                    quatd xformOp:orient = (0.6973001957, 0.6972999573, 0.1173567027, 0.1173567399)
+                    double3 xformOp:scale = (1, 1, 1)
+                    double3 xformOp:translate = (0, 0, -0.038)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def Xform "bottom_gear_link_7_2_collision" (
+                    instanceable = true
+                    prepend references = @./instances.usda@</Instances/bottom_gear_link_7_collision>
+                )
+                {
+                    quatd xformOp:orient = (0.6973001957, 0.6972999573, 0.1173567027, 0.1173567399)
+                    double3 xformOp:scale = (0.009999999776, 0.009999999776, 0.009999999776)
+                    double3 xformOp:translate = (0, 0, -0.038)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+            }
+
+            def Xform "bottom_gear_link_7_3"
+            {
+                quatf xformOp:orient = (1, 0, 0, 0)
+                float3 xformOp:scale = (1, 1, 1)
+                double3 xformOp:translate = (-0.187025, 0.097854, -0.03461)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def Xform "bottom_gear_link_7_3" (
+                    instanceable = true
+                    prepend references = @./instances.usda@</Instances/bottom_gear_link_7_2>
+                )
+                {
+                    quatd xformOp:orient = (0.2470162213, 0.2470161319, 0.6625578403, 0.6625580192)
+                    double3 xformOp:scale = (1, 1, 1)
+                    double3 xformOp:translate = (0, 0, -0.038)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def Xform "bottom_gear_link_7_3_collision" (
+                    instanceable = true
+                    prepend references = @./instances.usda@</Instances/bottom_gear_link_7_collision>
+                )
+                {
+                    quatd xformOp:orient = (0.2470162213, 0.2470161319, 0.6625578403, 0.6625580192)
+                    double3 xformOp:scale = (0.009999999776, 0.009999999776, 0.009999999776)
+                    double3 xformOp:translate = (0, 0, -0.038)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+            }
+
+            def Xform "base_link_collision" (
+                instanceable = true
+                prepend references = @./instances.usda@</Instances/base_link_collision>
+            )
+            {
+                quatd xformOp:orient = (0.3535534739, 0.3535533547, 0.6123723388, 0.6123725176)
+                double3 xformOp:scale = (0.009999999776, 0.009999999776, 0.009999999776)
+                double3 xformOp:translate = (0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
+        }
+    }
+
+    def Scope "Physics"
+    {
+    }
+
+    def Scope "VisualMaterials"
+    {
+    }
+}
+

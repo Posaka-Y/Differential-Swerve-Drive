@@ -1,0 +1,106 @@
+{
+  "meter-stations-candidate": {
+    "real-run-29FtUN": {
+      "before": {
+        "total": 10,
+        "accepted": 10,
+        "reasons": {
+          "ok": 10
+        },
+        "rms_median_mm": 10.136802135802434
+      },
+      "after": {
+        "total": 81,
+        "accepted": 81,
+        "reasons": {
+          "ok": 81
+        },
+        "rms_median_mm": 3.7190777283894363
+      },
+      "travel_and_turns": {
+        "total": 0,
+        "accepted": 0,
+        "reasons": {},
+        "rms_median_mm": null
+      },
+      "apparent_turn_shift_mm": 13.462658828030149
+    },
+    "real-run-mfl7qF": {
+      "before": {
+        "total": 11,
+        "accepted": 11,
+        "reasons": {
+          "ok": 11
+        },
+        "rms_median_mm": 10.128954578878709
+      },
+      "after": {
+        "total": 80,
+        "accepted": 80,
+        "reasons": {
+          "ok": 80
+        },
+        "rms_median_mm": 4.2011972995369575
+      },
+      "travel_and_turns": {
+        "total": 0,
+        "accepted": 0,
+        "reasons": {},
+        "rms_median_mm": null
+      },
+      "apparent_turn_shift_mm": 16.501830450188358
+    }
+  },
+  "marker-survey-25rpm": {
+    "real-run-29FtUN": {
+      "before": {
+        "total": 10,
+        "accepted": 10,
+        "reasons": {
+          "ok": 10
+        },
+        "rms_median_mm": 12.032073635435259
+      },
+      "after": {
+        "total": 81,
+        "accepted": 81,
+        "reasons": {
+          "ok": 81
+        },
+        "rms_median_mm": 4.256650163297589
+      },
+      "travel_and_turns": {
+        "total": 0,
+        "accepted": 0,
+        "reasons": {},
+        "rms_median_mm": null
+      },
+      "apparent_turn_shift_mm": 12.804059944382033
+    },
+    "real-run-mfl7qF": {
+      "before": {
+        "total": 11,
+        "accepted": 11,
+        "reasons": {
+          "ok": 11
+        },
+        "rms_median_mm": 11.45057590529404
+      },
+      "after": {
+        "total": 80,
+        "accepted": 80,
+        "reasons": {
+          "ok": 80
+        },
+        "rms_median_mm": 3.8917471864373185
+      },
+      "travel_and_turns": {
+        "total": 0,
+        "accepted": 0,
+        "reasons": {},
+        "rms_median_mm": null
+      },
+      "apparent_turn_shift_mm": 15.228242343269304
+    }
+  }
+}

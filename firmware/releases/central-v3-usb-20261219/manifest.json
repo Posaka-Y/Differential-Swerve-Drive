@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v3-usb-20261219",
+  "firmware_version": "v3-usb-20261219",
+  "role": "central",
+  "purpose": "commissioning",
+  "hardware_profile": "central-v2-stm32g474re",
+  "created_utc": "2026-12-19T04:10:56.403214+00:00",
+  "state": "flashed 2026-12-19 (6th write, LED status); no ARM/power test yet",
+  "build_id": "aac8c4ee87440767612a541a68fdfe0c656c5ac9fce90f0db7c1b501428c6564",
+  "source_commit": "037a6bc",
+  "build_recipe": "firmware/canonical/build_central_usb.sh <deps> (TinyUSB 86ad6e56, cmsis_device_g4 f4ee3999, CMSIS_5 2b7495b8), arm-none-eabi-gcc 13.2.1",
+  "validation": {
+    "host": "CTest 16/16 incl. upper/drive interlock, ROS 2 52/52 incl. test_ob_demo_sil",
+    "flash": "V3 USB DFU entry (1200 bps touch) on the board; DFU device pinned by USB path; journal kept; full readback matches",
+    "target": "DSD Central V3; HELLO, constants 0xcc9ba9fa, op_state 0, motor_en 0, boot_id 4; HSE clock: drift 6.8 ppm, TIME_SYNC residual 0-526 us over 72 s"
+  },
+  "replaces": {
+    "release": "central-v2 8506565f (OB demo verified)",
+    "restore": "full-flash backup kept outside Git on the mini PC"
+  },
+  "limits": [
+    "Drive, odometry and upper boards still run pre-V3 firmware; combined operation untested",
+    "USB DFU entry: open CDC at 1200 bps while the power coil is released",
+    "LED F303 status via led-bench/1 on CAN1 (LED dev7 unchanged); battery level not measured (255)"
+  ],
+  "artifacts": {
+    "artifacts/central_v3_g474.bin": {
+      "sha256": "aac8c4ee87440767612a541a68fdfe0c656c5ac9fce90f0db7c1b501428c6564",
+      "bytes": 35872
+    }
+  },
+  "previous_build_ids": [
+    "8989c55b11b447510b0577cbdacfe71d027a9c2621fa4c89153f45c45ffbb2a7",
+    "f88d6e47a237d4ad9ae4cf58e8f44944f9aa5f28e6f52d7395a9fe2bcd93cad2",
+    "0d2573c358651a8afe148df8b00efbffed8ff09153f4ff32d527926d5909de93",
+    "9deae312d1680a7d83c3fc81a655ebca744db49b0137cf0302d3a306ca0a0cb5",
+    "fb53544efd4054b49bae312a663af67f275655834725ef586e207f894e746d7e"
+  ]
+}

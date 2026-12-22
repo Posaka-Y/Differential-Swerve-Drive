@@ -1,0 +1,90 @@
+"""Offline wire, wrap, export and loss checks for the standard capture."""
+import contextlib
+import io
+import struct
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from tools import ob_demo
+from tools.current_size import records
+from tools.fullrate.capture import Capture
+from tools.fullrate.trace import command, unwrap
+from tools.fullrate.usb_mcap import export, indexed
+from tools.link import dsd_link as link
+from tools.usb_margin import reads
+
+
+class TraceTests(unittest.TestCase):
+    def test_tick_layout(self):
+        for kind, size, stride in ((0x91,200,48),(0x95,128,32)):
+            data=bytearray(size)
+            base=size-3*stride
+            struct.pack_into("<QQI",data,0,555,8,65536)
+            struct.pack_into("4B",data,base-4,7,1,1,2)
+            for i in range(3):
+                offset=base+stride*i
+                struct.pack_into("<5i",data,offset,i,-2,3,-4,5)
+                struct.pack_into("<I",data,offset+(24 if kind==0x91 else 20),65535)
+            outer=link.Packet(link.TRACE_GROUP,1,bytes([kind,size])+data,0)
+            row=command(*next(records(outer)))
+            self.assertEqual(row[:4],(555,8,65536,2))
+            self.assertEqual(row[4][2],(2,-2,3,-4,5,65535))
+            data[base-4]=3
+            with self.assertRaises(ValueError):
+                command(kind,data)
+        self.assertEqual(unwrap(65535,0),65536)
+        self.assertEqual(unwrap(131073,1),131073)
+        with self.assertRaises(ValueError):
+            unwrap(90,89)
+
+    def test_mcap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)
+            data=[(1000,b"\x00abc"),(2000,b"def"),(40_000_000,b"end")]
+            c=Capture(p)
+            c.binding=(3,5)
+            for ns,b in data:
+                c.feed(b,ns)
+            c.close()
+            self.assertEqual(list(indexed(p)),data)
+            self.assertEqual(list(reads(export(p))),data)
+            with self.assertRaises(FileExistsError):
+                export(p)
+            (p/"fullrate.usb").write_bytes(b"cut")
+            with self.assertRaises(ValueError):
+                list(indexed(p))
+
+    def test_dated_images_and_rollback(self):
+        from types import SimpleNamespace
+        from tools.firmware_v3 import __main__ as cli, images
+        old=images.Image(cli.DRIVE_20261221_R4,"drive",0x6c84ad27,b"old",False)
+        new=images.Image(cli.DRIVE_20261221_R5,"drive",0xc4144fb8,b"new",False)
+        cat={old.release:old,new.release:new,cli.CENTRAL_20261221_R11:object(),
+             cli.ODOM_20261221:object()}
+        args=SimpleNamespace(unit=1,via_20261221_r11=True,via_r4=False,via_r8=False,
+                             expected=old.tag,action=cli.R11_ACTIONS[0],
+                             confirm_sha256=images.digest(new.data))
+        self.assertEqual(cli.select_images(args,cat),(old,new))
+        args.expected=new.tag
+        self.assertRaises(ValueError,cli.select_images,args,cat)
+        args.action=cli.R11_ACTIONS[1]
+        self.assertRaises(ValueError,cli.select_images,args,cat)
+        args.confirm_sha256=images.digest(old.data)
+        self.assertEqual(cli.select_images(args,cat),(new,old))
+        args.unit=4
+        self.assertRaises(ValueError,cli.select_images,args,cat)
+
+    def test_capture_options(self):
+        for version in ("--v3-20261221-r9", "--v3-20261221-r10"):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                ob_demo.main(["turn-lift", "--rotation-authorized", version, "--fullrate", "--start-windows"])
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            ob_demo.main(["turn-lift", "--rotation-authorized", "--v3-20261221-r9", "--fullrate"])
+        args=["turn-lift","--rotation-authorized","--v3-20261221-r11"]
+        with patch.object(ob_demo,"operate",return_value=0) as run:
+            self.assertEqual(ob_demo.main(args+["--start-windows"]),0)
+            self.assertTrue(run.call_args.args[0].start_windows)
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                ob_demo.main(args+["--start-windows","--no-fullrate"])

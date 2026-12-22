@@ -1,0 +1,31 @@
+C:\Users\posak\AppData\Local\Temp\central-gerber-deps\gerbonara\excellon.py:573: SyntaxWarning: C:\Users\posak\Desktop\Differential-Swerve-Drive\output\fabrication\pcb-batch-2026-10-23\details\led-can-node\drill\led-can-node-NPTH.drl:10 "G90": G90 header statement found after end of header
+  warnings.warn(f'{self.filename}:{self.lineno} "{self.line}": {msg}', SyntaxWarning)
+C:\Users\posak\AppData\Local\Temp\central-gerber-deps\gerbonara\excellon.py:573: SyntaxWarning: C:\Users\posak\Desktop\Differential-Swerve-Drive\output\fabrication\pcb-batch-2026-10-23\details\led-can-node\drill\led-can-node-PTH.drl:18 "G90": G90 header statement found after end of header
+  warnings.warn(f'{self.filename}:{self.lineno} "{self.line}": {msg}', SyntaxWarning)
+{
+  "parsed_gerber_layers": [
+    ".g1",
+    ".g2",
+    ".gbl",
+    ".gbo",
+    ".gbs",
+    ".gm1",
+    ".gtl",
+    ".gto",
+    ".gtp",
+    ".gts"
+  ],
+  "drill_counts": {
+    "led-can-node-NPTH": 0,
+    "led-can-node-PTH": 84
+  },
+  "outline_stroke_bounds_mm": [
+    74.975,
+    -115.025,
+    125.025,
+    -84.975
+  ],
+  "bottom_qr_decoded": [
+    "https://github.com/Posaka-Y/Differential-Swerve-Drive.git"
+  ]
+}
