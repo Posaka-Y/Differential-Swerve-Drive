@@ -13,10 +13,10 @@
       ]
     },
     "central": {
-      "release_id": "central-v3-can-relay-20261221-r13",
-      "manifest": "central-v3-can-relay-20261221-r13/manifest.json",
-      "build_id": "d9665f06d4961fe8f28bfcb751269b74961ca895ba99b0d5f53ad6c8d8a932f2",
-      "state": "Installed via USB DFU, 512 KiB readback matched, boot 140, Off, motor_en=0 (24 V isolated)."
+      "release_id": "central-v3-can-relay-20261222-r14",
+      "manifest": "central-v3-can-relay-20261222-r14/manifest.json",
+      "build_id": "57a5c27702c6a33b1b16c6a80785e9ad0656079fd44aae3023b00a7b3f3da9ec",
+      "state": "Installed via USB DFU, 512 KiB readback matched, boot 143, Off, motor_en=0 (24 V isolated)."
     },
     "odometry": {
       "release_id": "odom-v3-can-20261221",
