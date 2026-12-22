@@ -149,7 +149,9 @@ class MissionNode(Node):
         self.goal_pub = self.create_publisher(String, "/mission/plan_goal", qos.QOS_EVENT)
         self.state_pub = self.create_publisher(String, "/mission/state", qos.QOS_EVENT)
         self.mode_pub = self.create_publisher(UInt8MultiArray, "/cmd/mode_req", qos.QOS_EVENT)
-        self.create_subscription(UInt64MultiArray, "/central/state", self._central, qos.QOS_STATE)
+        ground = self.declare_parameter("ground_trial", False).value
+        state_topic = "/session/motion_state" if ground else "/central/state"
+        self.create_subscription(UInt64MultiArray, state_topic, self._central, qos.QOS_STATE)
         self.create_subscription(UInt8MultiArray, "/cmd/mode_req", self._mode, qos.QOS_EVENT)
         self.create_subscription(String, "/mission/event", self._event, qos.QOS_EVENT)
         self.create_subscription(Odometry, "/odom", self._odom, qos.QOS_STATE)

@@ -45,7 +45,7 @@ def test_sil(mask):
             if n == 2:
                 send(link.MODE_REQ, link.ARM, 1)
             if n == 10:
-                send(link.MODE_REQ, link.RUN_TELEOP, 2)
+                send(link.MODE_REQ, link.RUN_PROBE, 2)
             send(link.TIME_SYNC, n)
             child.stdin.flush()
             barrier = False
@@ -238,14 +238,14 @@ def test_bridge_deadman_and_single_set():
     from unittest.mock import Mock
 
     from dsd_ros2 import octets
-    from dsd_ros2.central_bridge_node import CentralBridge
+    from dsd_ros2.bridge_policy import BridgePolicy
     from geometry_msgs.msg import TwistStamped
     from std_msgs.msg import UInt8
 
-    b = CentralBridge.__new__(CentralBridge)
+    b = BridgePolicy()
     b.send = Mock()
     b.send_mode = Mock()
-    b.source = "probe"
+    b.configure_policy("probe")
     b.boot, b.epoch, b.fast_us, b.fast_at = 3, 2, 10000, time.monotonic()
     b.last_state = (2, 1, 0)
     b.valid = True
@@ -293,27 +293,43 @@ def test_host_reboot_invalidates_cache(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("mask", range(8))
-def test_trial_requires_current_ack(mask):
-    pytest.importorskip("rclpy")
+def test_teleop_restore_retry(mask, tmp_path, monkeypatch):
     import time
     from unittest.mock import Mock
-    from dsd_ros2.central_bridge_node import CentralBridge
-    from std_msgs.msg import UInt8MultiArray
+    from types import SimpleNamespace
+    from dsd_ros2.bridge_policy import BridgePolicy
+    from dsd_ros2.polarity_probe import DEFAULT_CACHE
 
-    b = CentralBridge.__new__(CentralBridge)
-    b.source, b.use_cache = "trial", True
-    b.send, b.send_mode, b.get_logger = Mock(), Mock(), Mock()
-    b.boot, b.epoch, b.trial_mask = 8, 3, mask
-    b.pending_polarity = None
-    b.polarity_epoch, b.polarity_mask = 0, 0
-    b.restore_trial_mask(100)
-    b.restore_trial_mask(120)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    save_verified(8, mask, DEFAULT_CACHE)
+    b = BridgePolicy()
+    b.configure_policy("teleop", cached=True)
+    b.send, b.send_mode = Mock(), Mock()
+    b.valid, b.boot, b.epoch, b.fast_us = True, 8, 2, 10
+    b.last_state = (0, 0)
+    def mode(action):
+        b.mode(SimpleNamespace(data=[action]), {"source_timestamp": time.time_ns()})
+    b.ready(50)
+    b.send.assert_not_called()
+    mode(link.ARM)
+    b.epoch, b.last_state, b.fast_at, b.pad_at = 3, (2, 1), time.monotonic(), time.time_ns()
+    b.ready(100)
+    b.ready(120)
     b.send.assert_called_once_with(link.POLARITY_SET, link.LAYOUT[link.POLARITY_SET].pack(8, 3, 100, mask))
-    run = UInt8MultiArray(data=[link.RUN_TRAJ])
-    for epoch, applied, expected in [(2, mask, link.STOP), (3, mask ^ 1, link.STOP), (3, mask, link.RUN_TRAJ)]:
-        b.polarity_epoch, b.polarity_mask = epoch, applied
-        b.mode(run, {"source_timestamp": time.time_ns()})
-        b.send_mode.assert_called_with(expected)
+    mode(link.RUN_TELEOP)
+    b.ready(50100)
+    assert b.send.call_count == 2
+    assert not b.acknowledge((8, 3, 100, mask))
+    assert not b.acknowledge((8, 2, 50100, mask))
+    assert not b.acknowledge((8, 3, 50100, mask ^ 1))
+    b.send_mode.assert_called_once_with(link.ARM)
+    assert b.acknowledge((8, 3, 50100, mask))
+    assert [c.args[0] for c in b.send_mode.call_args_list] == [link.ARM, link.RUN_TELEOP]
+    mode(link.STOP)
+    b.ready(100100)
+    mode(link.RUN_TELEOP)
+    assert not b.acknowledge((8, 3, 50100, mask))
+    b.send_mode.assert_called_with(link.STOP)
 
 
 def save_verified(boot, mask, path):
@@ -333,9 +349,89 @@ def test_legacy_manual_and_mount(tmp_path, monkeypatch):
     for change in ({"verified": False}, {"verified": 1}, {"provenance": "manual"},
                    {"fingerprint": "other"}, {"mask": True}):
         path.write_text(json.dumps(data | change))
-        assert pol.GroundProbe(1, path).reused is False
+        assert pol.PolaritySession((1, 2), path).reused is False
     path.write_text(json.dumps(dict(mask=3, host_boot_id=pol.host_boot(), central_boot_id=1)))
     assert load_cache(1, path) is None
     save_verified(1, 3, path)
     monkeypatch.setattr(pol, "AZIMUTH_DEG", (0, 120, 240))
     assert load_cache(1, path) is None
+
+
+@pytest.mark.parametrize("event", ["retry", "stop", "disconnect", "manual_cache"])
+def test_cached_manual_sil(tmp_path, monkeypatch, event):
+    """Drop an ACK on the real V3 wire. A delayed reply cannot undo a stop."""
+    import time
+    from types import SimpleNamespace
+    from dsd_ros2.bridge_policy import BridgePolicy
+    from dsd_ros2.polarity_probe import DEFAULT_CACHE
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    save_verified(1, 3, DEFAULT_CACHE)
+    if event == "manual_cache":
+        Path(DEFAULT_CACHE).expanduser().write_text('{"mask":3}')
+    policy = BridgePolicy()
+    policy.configure_policy("teleop", cached=True)
+    policy.valid = True
+    modes, replies = [], []
+    seq = 0
+    with subprocess.Popen([EXE, "--stepped", "--reversed-mask", "3"],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
+        def send(kind, payload):
+            nonlocal seq
+            if kind == link.MODE_REQ:
+                modes.append(payload[0])
+            seq += 1
+            child.stdin.write(link.encode(kind, seq, payload))
+
+        def mode(action):
+            policy.mode(SimpleNamespace(data=[action]), {"source_timestamp": time.time_ns()})
+
+        policy.send = send
+        send(link.HELLO, link.LAYOUT[link.HELLO].pack(0, 0, CONSTANTS_HASH, 0, 0))
+        decoder = link.Decoder()
+        requested = False
+        for n in range(40):
+            flags = link.CONNECTED | link.NEUTRAL
+            if event == "disconnect" and replies:
+                flags = 0
+            data = link.LAYOUT[link.TELEOP_INPUT].pack(n+1, 0, flags, 0, 0, 0)
+            policy.teleop(SimpleNamespace(data=[bytes([v]) for v in data]), {"source_timestamp": time.time_ns()})
+            if n == 3:
+                mode(link.ARM)
+            send(link.TIME_SYNC, link.SYNC_REQ.pack(n))
+            child.stdin.flush()
+            barrier = False
+            while not barrier:
+                data = child.stdout.read1(4096)
+                assert data
+                for packet in decoder.feed(data):
+                    if packet.type == link.TIME_SYNC:
+                        barrier = True
+                        continue
+                    vals = link.LAYOUT[packet.type].unpack(packet.payload)
+                    if packet.type == link.HELLO:
+                        policy.bind(*vals[-2:])
+                    elif packet.type == link.STATE_FAST:
+                        us, x, y, yaw, _, _, _, state, _, motor, bits, _ = vals
+                        assert (x, y, yaw) == (0., 0., 0.)
+                        policy.observe_state(us, state, motor, bits)
+                        if state == 2 and not requested:
+                            requested = True
+                            mode(link.RUN_TELEOP)
+                    elif packet.type == link.POLARITY_ACK:
+                        replies.append(vals)
+                        assert vals[-1] == 3
+                        if event == "stop":
+                            mode(link.STOP)
+                        if len(replies) == 2:
+                            assert event == "retry" and policy.acknowledge(vals)
+        assert requested
+        if event == "retry":
+            assert len(replies) == 2
+            assert modes == [link.ARM, link.RUN_TELEOP]
+        else:
+            assert modes[0] == link.ARM and set(modes[1:]) == {link.STOP}
+            if event == "manual_cache":
+                assert not replies
+            else:
+                assert not policy.acknowledge(replies[0])

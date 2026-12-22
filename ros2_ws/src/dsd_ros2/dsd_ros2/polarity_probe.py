@@ -243,24 +243,56 @@ class Probe:
         return self.fallback(now)
 
 
-class GroundProbe(Probe):
-    """The final SET is distinct from all hypothesis and verification writes."""
+class PolaritySession(Probe):
+    """One boot/epoch. Raw encoder input, bound ACKs and a separate final SET."""
 
-    def __init__(self, boot, path=DEFAULT_CACHE):
-        self.boot, self.path = boot, path
-        cached = load_cache(boot, path)
-        self.reused = cached is not None
-        super().__init__(cached)
+    def __init__(self, binding, path=DEFAULT_CACHE, *, verify_cache=False, restore_only=False):
+        self.binding, self.path = binding, path
+        cached = load_cache(binding[0], path) if path else None
+        self.reused = cached is not None and not verify_cache
+        self.ack = self.request_us = None
+        super().__init__(cached, verify_cache)
+        if restore_only and not self.reused:
+            self.abort("no verified polarity for these boots")
 
-    def step(self, now, state, held, pose, yaw_rate, steer, rpm, ack=None):
+    def accept(self, boot, epoch, state_us, mask):
+        if (self.phase == "ACK" and self.request_us is not None
+                and all(type(x) is int for x in (boot, epoch, state_us, mask))
+                and (boot, epoch) == self.binding and state_us >= self.request_us
+                and mask == self.mask):
+            self.ack = mask
+
+    def receive(self, payload):
+        try:
+            q = json.loads(payload)
+            self.accept(q["boot"], q["epoch"], q["state_us"], q["mask"])
+        except (ValueError, KeyError, TypeError):
+            pass
+
+    def restore(self, us):
+        """Ready-only cache path. Never issue a rotation or retry RUN."""
+        if not self.reused or self.phase in ("DONE", "ABORT"):
+            return
+        if self.ack == self.mask:
+            self.phase = "DONE"
+        elif self.request_us is None or us - self.request_us >= 50_000:
+            self.phase, self.request_us = "ACK", us
+            return self.mask
+
+    def advance(self, us, drive_us, state, pose, yaw_rate, steer, rpm):
+        now = drive_us * 1e-6
         rpm = tuple(-v if self.mask & (1 << i) else v for i, v in enumerate(rpm))
-        w = super().step(now, state, held, pose, yaw_rate, steer, rpm, ack)
+        w = super().step(now, state, True, pose, yaw_rate, steer, rpm, self.ack)
+        self.ack = None
         if self.phase == "DONE" and self.verified and self.next_phase == "RETURN":
-            try:
-                save_cache(self.boot, self, self.path)
-            except (OSError, ValueError) as exc:
-                return self.abort(f"cache write failed: {exc}")
+            if self.path:
+                try:
+                    save_cache(self.binding[0], self, self.path)
+                except (OSError, ValueError) as exc:
+                    return self.abort(f"cache write failed: {exc}")
             self.next_phase = "DONE"
             self.request = self.mask
             self.enter("ACK", now)
+        if self.request is not None:
+            self.request_us = us
         return w

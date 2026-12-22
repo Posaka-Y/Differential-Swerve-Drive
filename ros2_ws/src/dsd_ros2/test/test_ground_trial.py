@@ -12,7 +12,13 @@ from rclpy.parameter import Parameter
 from std_msgs.msg import String, UInt8MultiArray, UInt64MultiArray
 
 from dsd_ros2 import octets
-from dsd_ros2.central_bridge_node import CentralBridge
+from dsd_ros2.bridge_policy import BridgePolicy
+from dsd_ros2.planner_node import Planner
+from dsd_ros2 import contract_msgs as cm, rotation
+from geometry_msgs.msg import PoseWithCovarianceStamped
+from nav_msgs.msg import Odometry
+from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
+from rclpy.time import Time
 from dsd_ros2.polarity_probe import load_cache
 from dsd_ros2.trial_runner_node import TrialRunner
 from dsd_ros2.field_map_node import rectangles
@@ -33,11 +39,11 @@ def runner(tmp_path, monkeypatch, request):
     monkeypatch.setenv("HOME", str(tmp_path))
     rclpy.init()
     preset = getattr(request, "param", {"multi_preset": "hold"})
-    r = TrialRunner(parameter_overrides=[
+    node = Planner if "planner_mode" in preset else TrialRunner
+    r = node(parameter_overrides=[
         Parameter("ground_trial", value=True),
         *(Parameter(k, value=v) for k, v in preset.items()),
         Parameter("require_peers", value=False)])
-    r.drive_fault = r.central_fault = False
     r.mode = Mock()
     r.chunks = Mock()
     r.status = Mock()
@@ -58,13 +64,11 @@ def test_ground_handoff(runner, mask):
 def run_sil(r, mask, reuse, trace=None):
     with subprocess.Popen([EXE, "--stepped", "--reversed-mask", str(mask)],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
-        b = CentralBridge.__new__(CentralBridge)
-        b.source, b.ground, b.use_cache, b.valid = "trial", True, True, True
-        b.ground_arm = None
-        b.probe_stopped = b.probing = False
-        b.spin = b.pad_at = b.req = b.polarity_stamp = b.polarity_epoch = 0
-        b.pending_polarity = None
-        b.boot = b.epoch = b.sample = seq = 0
+        field = isinstance(r, Planner)
+        b = BridgePolicy()
+        b.configure_policy("mission" if field else "trial", ground=True)
+        b.valid = True
+        seq = 0
         sent, acks, phases = [], [], set()
 
         def send(kind, payload):
@@ -82,7 +86,10 @@ def run_sil(r, mask, reuse, trace=None):
         send(link.HELLO, link.LAYOUT[link.HELLO].pack(0, 0, CONSTANTS_HASH, 0, 0))
         decoder = link.Decoder()
         state = 0
-        for n in range(1500 + (math.ceil(r.plan.duration*100) if trace is not None else 0)):
+        duration = r.route_duration if field else r.plan.duration if trace is not None else 0
+        if field:
+            r.motion_state = Mock()
+        for n in range(1500 + math.ceil(duration*100)):
             flags = link.CONNECTED | link.NEUTRAL | (link.R1 if state in (2, 3) else 0)
             pad = octets(link.LAYOUT[link.TELEOP_INPUT].pack(n+1, 0, flags, 0, 0, 0))
             b.teleop(pad, fresh())
@@ -104,24 +111,42 @@ def run_sil(r, mask, reuse, trace=None):
                         continue
                     vals = link.LAYOUT[kind].unpack(packet.payload)
                     if kind == link.HELLO:
-                        b.boot, b.epoch = vals[-2:]
+                        b.bind(*vals[-2:])
                     if kind == link.STATE_FAST:
                         us, x, y, yaw, vx, vy, rate, state, _, motor, _, applied = vals
-                        b.fast_us, b.fast_at = us, time.monotonic()
-                        b.last_state = state, motor, 0
-                        r.pose, r.twist = (complex(x, y), yaw), (vx, vy, rate)
+                        b.observe_state(us, state, motor, 0)
                     if kind == link.DRIVE_STATE:
-                        r.drive_us = vals[0]
-                        r.steer = tuple(map(math.radians, vals[1:4]))
-                        r.wheels = vals[4:7]
+                        r.drive(cm.encode_drive_state(cm.DriveStateData(
+                            time.time_ns(), vals[0], list(map(math.radians, vals[1:4])),
+                            [v*math.tau/60 for v in vals[4:7]], [0.]*3, list(vals[13:16]),
+                            list(vals[16:19]), list(vals[19:22]), list(vals[22:25]))))
                     if kind == link.POLARITY_ACK:
                         assert vals == b.pending_polarity
-                        b.pending_polarity = None
-                        b.polarity_epoch, b.polarity_mask = vals[1], vals[3]
+                        assert b.acknowledge(vals)
                         acks.append(vals)
                         r.receive_ack(String(data=json.dumps(dict(zip(
                             ("boot", "epoch", "state_us", "mask"), vals)))))
-            ns = r.pose_ns = r.diag_ns = time.time_ns()
+            ns = time.time_ns()
+            odom = Odometry()
+            odom.header.frame_id = "odom"
+            odom.header.stamp = Time(nanoseconds=ns).to_msg()
+            odom.pose.pose.position.x, odom.pose.pose.position.y = x, y
+            odom.pose.pose.orientation = rotation(yaw)
+            odom.twist.twist.linear.x, odom.twist.twist.linear.y = vx, vy
+            odom.twist.twist.angular.z = rate
+            r.odom(odom)
+            if n % 10 == 0:
+                r.diag(DiagnosticArray(header=odom.header, status=[DiagnosticStatus(name="Central")]))
+            if field:
+                pose = PoseWithCovarianceStamped()
+                pose.header.frame_id = "map"
+                pose.header.stamp = odom.header.stamp
+                pose.pose.pose.orientation = rotation(yaw)
+                pose.pose.pose.position.x = x + 2. + (.001 if r.start else 0.)
+                pose.pose.pose.position.y = y
+                r.localization(pose)
+                r.health(cm.encode_localization_status(cm.LocalizationStatusData(
+                    ns, "map", cm.MODE_FULL, True, True, True, 0., 10, False)))
             primed = r.start is not None
             r.update(UInt64MultiArray(data=[us, b.epoch, state, applied, ns, b.boot]))
             if trace is not None and r.start is not None:
@@ -132,17 +157,32 @@ def run_sil(r, mask, reuse, trace=None):
                     assert state == 3 and applied and r.sent
                     assert list(r.mode.publish.call_args.args[0].data) == [link.STOP]
                     return
+            if field and not r.start:
+                r.motion_state.publish.assert_not_called()
+                r.chunks.publish.assert_not_called()
+            if field and r.done:
+                assert (us-r.start)*1e-6 >= duration
+                assert not decoder.drops and state == 3 and applied
+                assert abs(complex(x, y)) < .005
+                assert [list(c.args[0].data) for c in r.mode.publish.call_args_list] == [
+                    *([] if reuse else [[link.RUN_PROBE]]), [link.RUN_TRAJ], [link.STOP]]
+                return
             assert not r.done, r.status.publish.call_args
             if r.probe:
                 phases.add(r.probe.phase)
             if r.start is not None and not primed:
-                if trace is None:
+                if field:
+                    assert (r.origin, r.yaw) == pytest.approx((0j, 0.))
+                elif r.multi or r.plan.name != "trench_cycle":
                     assert (r.origin, r.heading) == r.pose
                 else:
                     assert (r.origin, r.heading) == (0j, 0.)
                 assert acks == sent and acks[-1][-1] == mask
                 assert load_cache(b.boot) == mask
-            if r.sent and state == 3 and applied:
+            if r.start and (r.started if field else r.sent) and state == 3 and applied:
+                if field:
+                    assert r.origin == pytest.approx(-.001+0j)
+
                 assert r.probe.reused == reuse
                 if reuse:
                     assert len(sent) == 1 and not r.velocity.publish.called
@@ -150,16 +190,36 @@ def run_sil(r, mask, reuse, trace=None):
                     assert {"VERIFY", "RETURN", "SETTLE", "DONE"} <= phases
                     assert sent[-1][2] > sent[-2][2]
                     assert abs(math.degrees(yaw-r.probe.origin[2])) <= 3
-                if trace is None:
+                if field and r.mpc:
+                    assert r.mpc_stats is not None
+                    return
+                if not field and trace is None:
                     return
         pytest.fail(str(phases))
 
 
+@pytest.mark.parametrize("runner", [dict(route="trench_cycle", planner_mode="feedforward")], indirect=True)
+@pytest.mark.parametrize("mask", range(8))
+def test_field_localized_handoff(runner, mask):
+    run_sil(runner, mask, False)
+
+
+@pytest.mark.parametrize("runner", [
+    dict(multi_preset="hold"), dict(multi_preset="repeat30"), dict(multi_preset="speeds"),
+    dict(route="trench_cycle"), dict(route="trench_cycle", planner_mode="mpc"),
+], indirect=True)
+def test_ground_reuse(runner):
+    from dsd_ros2.polarity_probe import Probe, save_cache
+    probe = Probe(5)
+    probe.phase, probe.verified = "DONE", True
+    save_cache(1, probe)
+    run_sil(runner, 5, True)
+
+
+@pytest.mark.parametrize("runner", [dict(trial_config=str(
+    Path(__file__).resolve().parents[1] / "config/trials/hold.yaml"))], indirect=True)
 def test_reuse_single_trial(runner):
     from dsd_ros2.polarity_probe import Probe, save_cache
-    from dsd_ros2.trial_scenarios import load_scenario
-    runner.multi = ""
-    runner.plan = load_scenario({"scenario": "hold", "stops_m": [0, .15]})
     probe = Probe(3)
     probe.phase, probe.verified = "DONE", True
     save_cache(1, probe)
@@ -169,6 +229,7 @@ def test_reuse_single_trial(runner):
 @pytest.mark.parametrize("event", ["disconnect", "stick", "circle", "options", "timeout", "reboot"])
 def test_no_resume(runner, event):
     r = runner
+    r.drive_fault = r.central_fault = False
     def state(op, boot=1):
         ns = r.pose_ns = r.diag_ns = time.time_ns()
         r.drive_us = 100_000
@@ -200,8 +261,8 @@ def test_no_resume(runner, event):
 
 @pytest.mark.parametrize("source", ["teleop", "auto_exclusive", "mission", "probe"])
 def test_non_ground_rejects_probe(source):
-    b = CentralBridge.__new__(CentralBridge)
-    b.source = source
+    b = BridgePolicy()
+    b.configure_policy(source)
     b.send_mode = Mock()
     b.mode(UInt8MultiArray(data=[link.RUN_PROBE]), fresh())
     b.send_mode.assert_not_called()
@@ -216,11 +277,9 @@ def test_ready_without_options_stops(runner):
 
 
 def test_lift_transport_blocks_probe():
-    b = CentralBridge.__new__(CentralBridge)
+    b = BridgePolicy()
     b.ob_mode, b.ob_ready, b.valid = "rotation", True, True
-    b.writer = Mock()
-    b.send(link.MODE_REQ, link.LAYOUT[link.MODE_REQ].pack(link.RUN_PROBE, 1))
-    b.writer.write.assert_not_called()
+    assert not b.allows(link.MODE_REQ, link.LAYOUT[link.MODE_REQ].pack(link.RUN_PROBE, 1))
 
 
 RADIUS = 0.400  # provisional footprint from simulation/map_route/README.md
@@ -274,3 +333,35 @@ def test_ground_trench_cycle(runner):
     print(f"{runner.trial_config} peak={worst*1000:.3f} mm margin={margin*1000:.3f} mm "
           f"return={abs(pos)*1000:.3f} mm settle={settled:.3f} s")
     assert t >= plan.duration and margin > 0 and worst < .081 and abs(pos) < .005 and settled < .8
+
+
+@pytest.mark.parametrize("mission", [True, False])
+def test_field_hardware_launch(mission):
+    import runpy
+    from launch import LaunchContext
+    from unittest.mock import patch
+
+    path = Path(__file__).resolve().parents[1] / "launch/robot.launch.py"
+    launch = runpy.run_path(str(path))
+    ctx = LaunchContext()
+    for action in launch["generate_launch_description"]().entities[:-1]:
+        action.execute(ctx)
+    ctx.launch_configurations.update(mode="field", sim="false", use_field_map="true",
+                                     planner_mode="mpc", bag_profile="off",
+                                     route="" if mission else "trench_cycle",
+                                     use_mission="true" if mission else "false")
+    nodes = {}
+
+    def record(executable, parameters, **kwargs):
+        nodes[executable] = parameters[-1]
+
+    with patch("launch_ros.actions.Node", record):
+        runpy.run_path(str(path))["robot"](ctx)
+    assert nodes["dsd_central_bridge"]["control_source"] == "mission"
+    assert nodes["dsd_central_bridge"]["use_polarity_cache"]
+    assert nodes["dsd_planner"]["ground_trial"]
+    assert nodes["dsd_planner"]["planner_mode"] == "mpc"
+    assert nodes["dsd_teleop"]["multi_trial"] and not nodes["dsd_teleop"]["manual"]
+    assert "dsd_trial" not in nodes and "dsd_field_map" in nodes
+    if mission:
+        assert nodes["dsd_mission"]["ground_trial"]

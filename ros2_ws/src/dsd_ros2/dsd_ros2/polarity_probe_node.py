@@ -20,7 +20,7 @@ from tools.link import dsd_link as link
 
 from . import contract_msgs as cm
 from . import octets, qos, run
-from .polarity_probe import DEFAULT_CACHE, Probe, load_cache, save_cache
+from .polarity_probe import DEFAULT_CACHE, PolaritySession, Probe
 
 TIMEOUT = SAFETY_LIMITS["teleop_timeout_ms"] * 0.001
 
@@ -153,22 +153,8 @@ class PolarityProbe(Node):
         )
 
     def receive_ack(self, msg):
-        if self.core.phase != "ACK":
-            return
-        try:
-            q = json.loads(msg.data)
-            if not all(
-                type(q[k]) is int for k in ("boot", "epoch", "state_us", "mask")
-            ):
-                return
-        except (ValueError, KeyError, TypeError):
-            return
-        if (
-            (q["boot"], q["epoch"]) == self.binding
-            and q["state_us"] >= self.request_us
-            and q["mask"] == self.core.mask
-        ):
-            self.ack = q["mask"]
+        if isinstance(self.core, PolaritySession):
+            self.core.receive(msg.data)
 
     def state(self, msg, info):
         self.us, epoch, self.op, _, _, boot = msg.data
@@ -199,34 +185,18 @@ class PolarityProbe(Node):
             if self.op != 2:
                 return
             self.binding = self.identity
-            cached = None if self.sim else load_cache(self.binding[0], self.path)
-            self.core = Probe(cached, self.verify_cache)
-            self.mode.publish(UInt8MultiArray(data=[link.RUN_TELEOP]))
+            self.core = PolaritySession(self.binding, None if self.sim else self.path,
+                                        verify_cache=self.verify_cache)
+            if not self.core.reused:
+                self.mode.publish(UInt8MultiArray(data=[link.RUN_PROBE]))
         rpm = [v * 60 / math.tau for v in d.wheel_rad_s]
-        # Both transports carry raw encoder signs.
-        rpm = [-v if self.core.mask & 1 << i else v for i, v in enumerate(rpm)]
-        w = self.core.step(
-            d.central_time_us * 1e-6,
-            self.op,
-            True,
-            self.pose,
-            self.rate,
-            d.steer_rad,
-            rpm,
-            self.ack,
-        )
-        self.ack = None
+        w = self.core.advance(self.us, d.central_time_us, self.op, self.pose,
+                              self.rate, d.steer_rad, rpm)
         if self.core.phase == "ABORT":
             return self.abort(self.core.reason)
         self.command(w)
         if self.core.request is not None:
-            self.request_us = self.us
             self.set_mask.publish(UInt8(data=self.core.request))
-        if self.core.phase == "DONE" and self.core.verified and not self.sim:
-            try:
-                save_cache(self.binding[0], self.core, self.path)
-            except OSError as exc:
-                self.get_logger().warning(str(exc))
         self.report()
 
 

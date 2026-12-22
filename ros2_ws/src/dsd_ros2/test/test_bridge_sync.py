@@ -24,8 +24,8 @@ class BridgeTiming(unittest.TestCase):
             publish_frame=self.publish, get_clock=lambda: self,
         )
         self.n.read_frames = lambda: bridge.CentralBridge.read_frames(self.n)
-        self.n._read_batch = lambda: bridge.CentralBridge._read_batch(self.n)
-        self.n._publish_batch = lambda *args: bridge.CentralBridge._publish_batch(self.n, *args)
+        self.n.read_batch = lambda: bridge.CentralBridge.read_batch(self.n)
+        self.n.publish_batch = lambda *args: bridge.CentralBridge.publish_batch(self.n, *args)
         self.n.telemetry.synchronize(self.n.sync, 1_000_000_000, 1_000_100, 1_000_100, 1_000_200_000)
         self.enterContext(patch.object(bridge, "time", SimpleNamespace(monotonic_ns=lambda: self.ns)))
 
@@ -57,7 +57,7 @@ class BridgeTiming(unittest.TestCase):
 
     def test_split_reads_do_not_wait_for_publication(self):
         first_size = len(link.encode(link.DRIVE_STATE, 3, bytes(link.LAYOUT[link.DRIVE_STATE].size)))
-        self.n._read_batch = self.read_split
+        self.n.read_batch = self.read_split
         self.first_size = first_size
         bridge.CentralBridge.synchronize(self.n)
         self.assertEqual(self.n.telemetry.residual, 0)

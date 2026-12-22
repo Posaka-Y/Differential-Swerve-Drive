@@ -41,15 +41,16 @@ def robot(context):
         raise ValueError("multi_preset requires trial and no separate trial_config")
     if arg("capture_mode")=="burst" and not arg("fullrate_dir"):
         raise ValueError("burst requires fullrate_dir")
-    ground = mode == "trial" and not sim
+    route = arg("route")
+    use_mission = arg("use_mission") == "true"
+    autonomous = mode == "trial" or (mode == "field" and (bool(route) or use_mission))
+    ground = autonomous and not sim
     cached = arg("use_polarity_cache") == "true" or ground
-    if cached and (sim or mode not in ("trial", "teleop")):
+    if cached and not ground and (sim or mode != "teleop"):
         raise ValueError("use_polarity_cache requires a hardware trial or teleop")
     auto = arg("sim_auto_run") == "true"
     if auto and (not sim or mode != "probe" or arg("gamepad") == "true"):
         raise ValueError("sim_auto_run requires simulated probe without gamepad")
-    route = arg("route")
-    use_mission = arg("use_mission") == "true"
     trench = route == "trench_cycle"
     if trench and (multi or arg("trial_config") or use_mission):
         raise ValueError("trench_cycle must be the sole route")
@@ -85,7 +86,7 @@ def robot(context):
     if arg("use_field_map") == "true":
         actions.append(node("field_map"))
     if mode == "field":
-        actions.append(node("planner", planner_mode=arg("planner_mode"), **planner))
+        actions.append(node("planner", ground_trial=ground, planner_mode=arg("planner_mode"), **planner))
     elif mode == "probe":
         actions.append(node("polarity_probe", sim_auto_run=auto, simulated=sim))
     elif multi:
@@ -103,6 +104,7 @@ def robot(context):
         actions.append(
             node(
                 "mission",
+                ground_trial=ground,
                 team_color=arg("team_color"),
                 **({"route": route} if route else {}),
             )

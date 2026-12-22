@@ -2,6 +2,13 @@
 
 One bridge owns USB or the SIL pipe. Central retains motion authority, trajectory tracking and the 150 ms input watchdog. The bridge uses the repository's Python modules directly. Keep the matching checkout on `PYTHONPATH` in every terminal.
 
+## Host layers
+
+1. **Transport** — `CentralBridge` owns USB or pipe framing, time sync and 1 kHz capture. `bridge_telemetry.py` publishes the existing topics. Command payloads retain their `ByteMultiArray` layout.
+2. **Session** — `bridge_policy.py` arbitrates command sources, OB restrictions and current-epoch ACKs. `PolaritySession` handles verified cache loading, spin verification, return and final SET. `SessionNode` binds field and trial motion to the local ARM, neutral heartbeat and fresh feedback.
+3. **Motion** — `trajectory.py` supplies routes and `chunk()`. Planner runs feed-forward or MPC. Hardware mission mode sees Ready on `/session/motion_state` only after calibration and retains its existing fresh mission start event.
+4. **Evaluation** — TrialRunner sequences scenarios and multi-trials, evaluates hold windows and tracking quality, and publishes `/trial/status`.
+
 ## OB manual demo
 
 From the repository root run `bash tools/linux/ob_demo.sh sim` for a simulated rehearsal. The default `bash tools/linux/ob_demo.sh` on the mini PC inspects the central and the separate J301 adapter with motor power isolated. A later inspection after the 180-second test failed on 106 cumulative odometry transmit drops. Motor power remains disconnected. No physical motion was tested. See the [operator guide](../docs/software/OB_DEMO_HANDOFF.md) and [rotation trial](../docs/testing/V3_ROTATION_TRIAL.md).
@@ -72,10 +79,13 @@ and home. Peak speeds 0.5 (default), 1.0 and 1.5 m/s give cycles of 61.615,
 SIL coverage. The nominal 81 mm clearance assumes a 400 mm radius and
 exact placement. Check the actual footprint and starting alignment separately.
 
-Use one neutral Options press in trial mode. Hardware trials use the ground
-polarity procedure below. The trench trial retains the pre-probe pose so
-residual probe rotation cannot redefine the field axes. Standalone
-`mode:=field` uses the same path with the existing planner controls.
+For hardware `mode:=field route:=trench_cycle use_field_map:=true` and
+`mode:=trial route:=trench_cycle`, one neutral Options press starts the
+ground procedure and route. Both preserve the pre-probe pose. Field mode
+anchors the relative path using the first healthy, timestamp-matched
+`/localization/pose`, status and odometry estimate. Planner applies bounded
+`corrected_transform` updates at the commanded point. It uses odometry
+until a full estimate is available and stops if that estimate is lost.
 Omit `multi_preset`, `trial_config` and mission mode for this route.
 
 Optional `use_field_map:=true` publishes the checkout's static USDA timber
@@ -92,6 +102,12 @@ For the dedicated supervised multi-condition trial, use `mode:=trial` with `mult
 
 Use `mode:=probe sim:=true sim_auto_run:=true` for a pipe-only rehearsal. Real probing requires a radial Central, wheels on the ground, a clear area for rotation and a local stop. With `mode:=probe sim:=false`, arm at neutral with Options, then hold R1 at Ready. Release or Circle aborts. Watch `/state/polarity_probe` for DONE or ABORT. A fresh probe uses equal 350 ms forward and reverse observation windows, checks reverse rotation and returns toward the initial heading. Motion bounds are 45 degrees and 100 mm of measured translation. This does not calibrate steering origins.
 
-Hardware `mode:=trial` (including `multi_preset`) selects the supervised ground profile. Approve the rotation area and the whole route before pressing Options once at neutral. This profile uses the live neutral gamepad heartbeat without a physical R1 hold. Circle, another Options press, stick movement, lost feedback or a disconnected pad end the session. Relaunch after an abort. Manual RC and lifted trials never start this sequence.
+Hardware `mode:=trial` (including `multi_preset`) or `mode:=field` with a route or `use_mission:=true` selects the supervised ground profile. Approve the rotation area and the whole route before pressing Options once at neutral. This profile uses the live neutral gamepad heartbeat without a physical R1 hold. Circle, another Options press, stick movement, lost feedback or a disconnected pad end the session. Relaunch after an abort. Manual RC and lifted trials never start this sequence.
 
-With no matching verified cache, the runner requests `RUN_PROBE=6`, checks the reverse spin, returns to the initial heading and waits for standstill. This requires a Central built with the new action. R12 lacks it and cannot complete a fresh automatic probe. After verification the runner stores the mask in `~/.local/state/dsd/polarity_cache.json`. Reuse requires the same host and Central boots, generated mounting geometry, robot constants and verification provenance. Remove the cache after a physical remount that leaves the configuration unchanged. Every trial reapplies the mask and waits for the current epoch's matching ACK before priming the trajectory. Other trials take their origin after the ACK. The control MCAP includes probe commands, ACKs and `/trial/status`. The existing full-rate capture spans the same power epoch.
+With no matching verified cache, the session requests `RUN_PROBE=6`, checks the reverse spin, returns to the initial heading and waits for standstill. This requires a Central built with the new action. R12 lacks it and cannot complete a fresh automatic probe. After verification the session stores the mask in `~/.local/state/dsd/polarity_cache.json`. Reuse requires the same host and Central boots, generated mounting geometry, robot constants and verification provenance. Remove the cache after a physical remount that leaves the configuration unchanged. Every ground session reapplies the mask and waits for the current epoch's matching ACK before priming the trajectory. Other trials take their origin after the ACK. The control MCAP includes probe commands, ACKs and `/trial/status`. The existing full-rate capture spans the same power epoch.
+
+
+Hardware `mode:=teleop use_polarity_cache:=true` only restores a verified
+mask after local ARM. In powered Ready it retries SET every 50 ms for up
+to 400 ms. RUN_TELEOP requires a matching ACK. Missing or stale cache,
+disconnect or STOP cannot trigger rotation or automatic restart.

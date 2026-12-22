@@ -1,10 +1,12 @@
 """ROS-independent motion primitives shared by planner and trial scenarios."""
 import bisect
 import cmath
+import itertools
 import math
 from typing import NamedTuple
 
 from tools.constants.robot_constants import DRIVE, SAFETY_LIMITS
+from tools.link import dsd_link as link
 
 # Smooth cross20, same arc-length geometry and quintic speed law as benchmark.cpp.
 R = 0.8
@@ -177,3 +179,37 @@ class TrenchCycle:
 
 _DEFAULT_TRENCH = TrenchCycle()
 DURATION["trench_cycle"] = _DEFAULT_TRENCH.duration
+
+
+def chunk(route, seq, epoch, t0_us, start_us, origin=0j, yaw=0.0):
+    h = 0.020
+    axis = cmath.exp(1j * yaw)
+    t = (t0_us - start_us) * 1e-6
+    if not isinstance(route, str):
+        refs = [route.sample(t + i * h) for i in range(4)]
+        knots = [(r.position, r.velocity) for r in refs]
+        angles = [(yaw + r.yaw, r.omega, r.alpha) for r in refs]
+    else:
+        knots = [sample(route, t + i * h) for i in range(4)]
+        angles = [(yaw, 0.0, 0.0)] * 3
+    segments = []
+    for (p, v), (q, w) in itertools.pairwise(knots):
+        mean = (q - p) / h
+        a = axis * (6 * mean - 4 * v - 2 * w) / h
+        j = axis * 6 * (v + w - 2 * mean) / h**2
+        p, v = origin + axis * p, axis * v
+        segments.append(
+            (
+                20000,
+                p.real,
+                v.real,
+                a.real,
+                j.real,
+                p.imag,
+                v.imag,
+                a.imag,
+                j.imag,
+                *angles[len(segments)],
+            )
+        )
+    return link.trajectory_chunk(seq, epoch, t0_us, segments)

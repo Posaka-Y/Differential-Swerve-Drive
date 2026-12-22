@@ -9,8 +9,8 @@ import time
 from collections import deque
 from pathlib import Path
 
-from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
-from geometry_msgs.msg import TwistStamped, Vector3
+from diagnostic_msgs.msg import DiagnosticArray
+from geometry_msgs.msg import TwistStamped
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.time import Time
@@ -26,53 +26,37 @@ from std_msgs.msg import (
 )
 from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
 
-from tools.constants.robot_constants import CONSTANTS_HASH, SAFETY_LIMITS
+from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.dsd.telemetry import Telemetry
-from tools.firmware_v3.images import R10_TAG, fullrate_tags
+from tools.firmware_v3.images import fullrate_tags
 from tools.link import dsd_link as link
 
 from . import contract_msgs as cm
-from . import frames, qos, rotation, run, transform
-
-JOINTS = [f"{kind}_link_{n}" for kind in ("steering", "wheel") for n in range(1, 4)]
-JOINTS += ["z_link", "r_link", "link", "gripper_link"]
-TIMEOUT = SAFETY_LIMITS["teleop_timeout_ms"]
+from . import frames, qos, run
+from .bridge_policy import BridgePolicy, R13_TAG, TIMEOUT, fresh
+from .bridge_telemetry import BridgeTelemetry, CLOCK_DEGRADED as CLOCK_DEGRADED, JOINTS as JOINTS
 
 
-class CentralBridge(Node):
-    ground = False
+class CentralBridge(BridgePolicy, BridgeTelemetry, Node):
 
     def __init__(self, **kwargs):
         super().__init__("dsd_central_bridge", **kwargs)
         self.decoder, self.sync = link.Decoder(), link.TimeSyncEstimator()
         self.clock_degraded = False
-        self.seq = self.req = self.sample = self.epoch = self.boot = 0
-        self.valid = False
+        self.seq = 0
         self.ob_mode = self.declare_parameter("ob_mode", "off").value
         if self.ob_mode not in ("off", "inspect", "manual", "rotation", "clear_fault"):
             raise ValueError("invalid OB bridge mode")
-        self.source = self.declare_parameter("control_source", "auto_exclusive").value
-        if self.source not in (
-            "auto_exclusive",
-            "teleop",
-            "twist",
-            "trial",
-            "mission",
-            "probe",
-        ):
-            raise ValueError("invalid control_source")
-        self.owner = None
-        self.polarity_mask = self.polarity_epoch = self.polarity_stamp = 0
-        self.pending_polarity = None
-        self.fast_us = self.fast_at = self.pad_at = self.spin_at = 0
-        self.spin = 0.0
-        self.probe_stopped = self.probing = False
-        self.ground_arm = None
+        source = self.declare_parameter("control_source", "auto_exclusive").value
+        transport = self.declare_parameter("transport", "pipe").value
+        cached = self.declare_parameter("use_polarity_cache", False).value
+        ground = transport == "serial" and (source == "trial" or (source == "mission" and cached))
+        if cached and (transport != "serial" or source not in ("trial", "mission", "teleop") or self.ob_mode != "off"):
+            raise ValueError("cached polarity requires a hardware ground or teleop session")
+        self.configure_policy(source, ground, cached)
         self.polarity_ack = self.create_publisher(
             String, "/state/polarity_ack", qos.QOS_EVENT
         )
-        transport = self.declare_parameter("transport", "pipe").value
-        self.ground = self.source == "trial" and transport == "serial"
         if (self.source == "probe" or self.ground) and self.ob_mode == "off":
             self.create_subscription(
                 UInt8, "/cmd/polarity_mask", self.polarity, qos.QOS_EVENT
@@ -156,15 +140,10 @@ class CentralBridge(Node):
                 Float32MultiArray, "/cmd/upper_goal", self.goal, qos.QOS_CMD_STREAM
             )
 
-        self.use_cache = self.declare_parameter("use_polarity_cache", False).value or self.ground
-        if self.use_cache and (transport != "serial" or self.source not in ("trial", "teleop") or self.ob_mode != "off"):
-            raise ValueError("cached polarity requires a serial trial or teleop")
-        self.trial_mask = None
-        self.pending_teleop_run = 0
         self.telemetry = Telemetry(transport)
         self.capture = None
         folder = self.declare_parameter("fullrate_dir", "").value
-        self.fullrate_tags = fullrate_tags() if folder or self.source == "probe" or self.use_cache else set()
+        self.fullrate_tags = fullrate_tags() | {R13_TAG} if folder or self.source == "probe" or self.use_cache else set()
         if folder and (transport != "serial" or self.ob_mode == "inspect"):
             raise ValueError("fullrate_dir requires a hardware recording session")
         self.stepped = self.declare_parameter("stepped", False).value
@@ -228,38 +207,7 @@ class CentralBridge(Node):
                 self.capture.close()
 
     def send(self, kind, data):
-        waiting = self.ob_mode in ("manual", "rotation") and not self.ob_ready
-        if (self.ob_mode == "inspect" or waiting) and kind not in (
-            link.HELLO,
-            link.TIME_SYNC,
-        ):
-            return
-        if self.ob_mode == "clear_fault":
-            if kind not in (link.HELLO, link.TIME_SYNC, link.MODE_REQ):
-                return
-            if kind == link.MODE_REQ and data[0] not in (link.STOP, link.CLEAR_FAULT):
-                return
-        if self.ob_mode == "rotation" and kind not in (
-            link.HELLO,
-            link.TIME_SYNC,
-            link.ROTATION_SETUP,
-            link.TRACE_FULL,
-            link.TRACE_STARTS,
-            link.TELEOP_INPUT,
-            link.MODE_REQ,
-        ):
-            return
-        if (
-            self.ob_mode in ("manual", "rotation")
-            and kind == link.MODE_REQ
-            and data[0] not in (link.ARM, link.RUN_TELEOP, link.STOP)
-        ):
-            return
-        if (
-            self.valid
-            or kind in (link.HELLO, link.TIME_SYNC)
-            or (kind == link.MODE_REQ and data[0] == link.STOP)
-        ):
+        if self.allows(kind, data):
             self.seq = (self.seq + 1) & 65535
             self.writer.write(link.encode(kind, self.seq, data))
 
@@ -279,10 +227,6 @@ class CentralBridge(Node):
         self.seq = (self.seq + 2) & 65535
         if len(pair) > 64 or self.writer.write(pair) != len(pair):
             raise RuntimeError("incomplete rotation start write")
-
-    def send_mode(self, action):
-        self.req += 1
-        self.send(link.MODE_REQ, link.LAYOUT[link.MODE_REQ].pack(action, self.req))
 
     def send_led(self, enabled):
         if self.led_seq >= 0xFFFFFFFF:
@@ -304,197 +248,6 @@ class CentralBridge(Node):
         self.upper_ok_ns = (
             info["source_timestamp"] if msg.data and fresh(info) else None
         )
-
-    def claim(self, source):
-        # Autonomous modes retain the physical pad heartbeat and STOP, but
-        # prohibit RUN_TELEOP. Never switch manual streams on timeout.
-        if self.source == "auto_exclusive":
-            self.owner = self.owner or source
-            return self.owner == source
-        return source == self.source or (
-            source == "teleop" and self.source in ("trial", "mission")
-        )
-
-    def stop_probe(self):
-        self.probe_stopped = True
-        self.spin = self.spin_at = self.pad_at = 0
-        self.pending_polarity = None
-        self.send_mode(link.STOP)
-
-    def held(self):
-        return (
-            not self.probe_stopped
-            and 0 <= time.time_ns() - self.pad_at < TIMEOUT * 10**6
-        )
-
-    def polarity(self, msg, info):
-        if (
-            self.valid
-            and self.held()
-            and fresh(info)
-            and msg.data <= 7
-            and not self.spin
-            and self.fast_us > self.polarity_stamp
-            and self.last_state[:2] == (2, 1)
-            and time.monotonic() - self.fast_at < 0.1
-            and self.pending_polarity is None
-        ):
-            self.polarity_stamp = self.fast_us
-            self.pending_polarity = (self.boot, self.epoch, self.fast_us, msg.data)
-            self.send(
-                link.POLARITY_SET,
-                link.LAYOUT[link.POLARITY_SET].pack(*self.pending_polarity),
-            )
-
-    def probe_twist(self, msg, info):
-        if self.ground and not self.probing:
-            return
-        w = msg.twist.angular.z
-        if (
-            self.valid
-            and self.held()
-            and fresh(info)
-            and msg.header.frame_id == "base_link"
-            and abs(w) <= 0.55
-            and (
-                not w
-                or (
-                    self.polarity_epoch == self.epoch
-                    and self.epoch
-                    and self.pending_polarity is None
-                )
-            )
-        ):
-            self.spin, self.spin_at = w, info["source_timestamp"]
-
-    def sim_input(self, msg, info):
-        # Only a pipe bridge subscribes. Synthetic ARM never enters /cmd/mode_req.
-        if not fresh(info) or self.probe_stopped:
-            return
-        self.teleop(msg, info)
-        if self.sample == 5 and not self.probe_stopped:
-            self.send_mode(link.ARM)
-
-    def restore_trial_mask(self, us):
-        # Retry in Ready if the first attempt arrived before drives reported V2_OUTPUT.
-        if self.polarity_epoch == self.epoch:
-            return
-        if self.pending_polarity is not None and us - self.pending_polarity[2] < 50_000:
-            return
-        if self.trial_mask is None:
-            self.send_mode(link.STOP)
-            return
-        self.pending_polarity = (self.boot, self.epoch, us, self.trial_mask)
-        self.send(link.POLARITY_SET, link.LAYOUT[link.POLARITY_SET].pack(*self.pending_polarity))
-
-    def mode(self, msg, info):
-        action = list(msg.data)
-        if action == [link.STOP]:
-            self.pending_teleop_run = 0
-        if action == [link.RUN_PROBE] and not self.ground:
-            return
-        if self.ground:
-            if action == [link.STOP]:
-                # A missing pad during launch may still be attached before ARM.
-                return self.stop_probe() if self.ground_arm else self.send_mode(link.STOP)
-            if self.probe_stopped or not fresh(info):
-                return
-            if action == [link.ARM]:
-                if self.ground_arm or not self.valid or not self.fast_us or self.last_state[0] != 0:
-                    return self.stop_probe()
-                self.ground_arm = self.boot, self.epoch + 1
-            elif action in ([link.RUN_PROBE], [link.RUN_TRAJ]):
-                if (self.ground_arm != (self.boot, self.epoch) or not self.held()
-                        or self.last_state[:2] != (2, 1) or self.pending_polarity or self.spin):
-                    return self.stop_probe()
-                if action == [link.RUN_PROBE]:
-                    if self.probing:
-                        return self.stop_probe()
-                    self.probing = True
-                else:
-                    from .polarity_probe import load_cache
-                    self.trial_mask = load_cache(self.boot)
-                    self.probing = False
-            else:
-                return
-        if self.source == "trial" and self.use_cache and action == [link.RUN_TRAJ]:
-            if not self.epoch or self.polarity_epoch != self.epoch or self.polarity_mask != self.trial_mask:
-                self.get_logger().error("Trial stopped: no matching polarity ACK")
-                return self.stop_probe() if self.ground else self.send_mode(link.STOP)
-        if self.source == "teleop" and self.use_cache and action == [link.RUN_TELEOP]:
-            if not fresh(info):
-                return
-            if not self.epoch or self.polarity_epoch != self.epoch or self.polarity_mask != self.trial_mask:
-                self.pending_teleop_run = self.epoch
-                return
-        if self.source == "probe":
-            if list(msg.data) == [link.STOP]:
-                return self.stop_probe()
-            if self.probe_stopped or list(msg.data) not in (
-                [link.ARM],
-                [link.RUN_TELEOP],
-            ):
-                return
-        if list(msg.data) == [link.RUN_TELEOP] and self.source in ("trial", "mission"):
-            return
-        if list(msg.data) == [link.RUN_TRAJ] and self.source in ("twist", "teleop"):
-            return
-        if len(msg.data) == 1 and (msg.data[0] == link.STOP or fresh(info)):
-            self.send_mode(msg.data[0])
-
-    def chunk(self, msg):
-        if self.source in ("twist", "teleop", "probe"):
-            return
-        if link.CHUNK.size <= len(msg.data) <= 240:
-            self.send(link.TRAJECTORY_CHUNK, b"".join(msg.data))
-
-    def teleop(self, msg, info):
-        if len(msg.data) == link.LAYOUT[link.TELEOP_INPUT].size:
-            payload = b"".join(msg.data)
-            seq, age, flags, *axes = link.LAYOUT[link.TELEOP_INPUT].unpack(payload)
-            sample_at = info["source_timestamp"] - age * 10**6
-            delay = time.time_ns() - info["source_timestamp"]
-            age = min(65535, age + delay // 1_000_000)
-            if delay < 0 or age >= TIMEOUT:
-                if self.source == "probe" or (self.ground and self.ground_arm):
-                    return self.stop_probe()
-                if self.source != "twist" and self.owner != "twist":
-                    self.send_mode(link.STOP)
-                return
-            if self.source == "probe" or self.ground:
-                held = (
-                    flags & link.CONNECTED
-                    and flags & link.R1
-                    and not flags & (link.L1 | link.CIRCLE)
-                )
-                if self.ground:
-                    held = (self.ground_arm == (self.boot, self.epoch)
-                            and flags == link.CONNECTED | link.NEUTRAL | link.R1 and not any(axes))
-                    if self.ground_arm and (any(axes) or flags not in (
-                            link.CONNECTED | link.NEUTRAL, link.CONNECTED | link.NEUTRAL | link.R1)):
-                        return self.stop_probe()
-                if self.probe_stopped:
-                    return
-                if (flags & link.CIRCLE and not self.ground) or (
-                    self.pad_at and (not held or not self.held())
-                ):
-                    return self.stop_probe()
-                self.pad_at = sample_at if held else 0
-                if (
-                    self.spin
-                    and not 0 <= time.time_ns() - self.spin_at < TIMEOUT * 10**6
-                ):
-                    return self.stop_probe()
-                axes = (0.0, 0.0, self.spin if held else 0.0)
-                if axes[2]:
-                    flags &= ~link.NEUTRAL
-                elif held:
-                    flags |= link.NEUTRAL
-            elif not self.claim("teleop"):
-                return
-            payload = link.LAYOUT[link.TELEOP_INPUT].pack(seq, age, flags, *axes)
-            self.sample = max(self.sample, seq)
-            self.send(link.TELEOP_INPUT, payload)
 
     def twist(self, msg):
         age = (
@@ -558,16 +311,16 @@ class CentralBridge(Node):
             while (remaining := end - time.monotonic_ns()) > 0:
                 if not select.select([self.reader], [], [], remaining * 1e-9)[0]:
                     break
-                rx_ns, packets = self._read_batch()
+                rx_ns, packets = self.read_batch()
                 batches.append((rx_ns, packets))
                 if any(p.type == link.TIME_SYNC for p in packets):
                     break
             # Preserve wire order. Slow replies are still evaluated at their
             # actual receive time, including any read by the next timer tick.
             for batch in batches:
-                self._publish_batch(*batch)
+                self.publish_batch(*batch)
 
-    def _read_batch(self):
+    def read_batch(self):
         data = os.read(self.reader.fileno(), 4096)
         rx_ns = time.monotonic_ns()
         if getattr(self, "capture", None):
@@ -579,9 +332,9 @@ class CentralBridge(Node):
     def read_frames(self):
         if not select.select([self.reader], [], [], 0)[0]:
             return False
-        return self._publish_batch(*self._read_batch())
+        return self.publish_batch(*self.read_batch())
 
-    def _publish_batch(self, rx_ns, packets):
+    def publish_batch(self, rx_ns, packets):
         barrier = False
         for p in packets:
             if p.type == link.TIME_SYNC and len(p.payload) == link.SYNC_RESP.size:
@@ -601,16 +354,8 @@ class CentralBridge(Node):
                     self.sysid_raw = None
                     self.motor_feedback = None
                     self.motor_frames.clear()
-                    if self.ground and self.ground_arm and (
-                            self.pad_at or tuple(values[3:]) != self.ground_arm):
-                        self.stop_probe()
-                    if values[3] != self.boot:
-                        self.polarity_stamp = 0
-                    self.pending_teleop_run = 0
-                    self.fast_us = self.spin = self.spin_at = self.pad_at = 0
-                    self.pending_polarity = None
-                    self.polarity_mask = self.polarity_epoch = 0
-                    role, self.build_id, self.hash, self.boot, self.epoch = values
+                    role, self.build_id, self.hash, boot, epoch = values
+                    self.bind(boot, epoch)
                     self.valid = (
                         role == 1 and self.hash == CONSTANTS_HASH and bool(self.boot)
                     )
@@ -622,22 +367,11 @@ class CentralBridge(Node):
                             and self.build_id not in (0xd0a0e25a, 0x2fa8eca1, 0xa8d969d0, 0x9be140b9, 0xf0672d46)):
                         self.valid = False
                         self.get_logger().error("Polarity requires the 10/2/6 radial Central build")
-                    if self.valid and self.use_cache and not self.ground:
-                        from .polarity_probe import load_cache
-                        self.trial_mask = load_cache(self.boot)
-                        if self.trial_mask is None:
-                            self.get_logger().error("No polarity result for these boots")
                     if not self.valid:
                         self.get_logger().error("Central identity/constants mismatch")
                 elif self.valid and p.type == link.POLARITY_ACK:
-                    if values == self.pending_polarity:
+                    if self.acknowledge(values):
                         boot, epoch, stamp, mask = values
-                        self.pending_polarity = None
-                        self.polarity_mask, self.polarity_epoch = mask, epoch
-                        if (self.source == "teleop" and self.use_cache
-                                and self.pending_teleop_run == epoch and mask == self.trial_mask):
-                            self.pending_teleop_run = 0
-                            self.send_mode(link.RUN_TELEOP)
                         payload = dict(
                             boot=boot,
                             epoch=epoch,
@@ -650,225 +384,6 @@ class CentralBridge(Node):
                 elif self.valid and self.sync.samples:
                     self.publish_frame(p.type, *values)
         return barrier
-
-    def publish_frame(self, kind, us, *v):
-        self.telemetry.observe(kind, us, *v)
-        ns = self.sync.host_ns(us) + self.ros_offset
-        if kind == link.MOTOR_FEEDBACK:
-            samples = link.motor_feedback(us, v)
-            self.motor_feedback = (us, samples)
-            if samples and self.ob_mode == "rotation":
-                self.motor_frames.append(dict(t_central_us=us, epoch=self.epoch,
-                                              central_boot=self.boot, samples=samples))
-            return
-        if kind == link.ROTATION_STATUS and self.ob_mode == "rotation":
-            self.rotation_status = (us, *v)
-            return
-        stamp = Time(nanoseconds=ns).to_msg()
-        if kind == link.STATE_FAST:
-            self.refresh_led(us)
-            x, y, yaw, vx, vy, w, state, reason, motor, flags, applied = v
-            self.fast_us, self.fast_at = us, time.monotonic()
-            capture = getattr(self, "capture", None)
-            if (capture and capture.binding is None and self.valid and not motor and state == 0
-                    and (self.ob_mode == "off" or self.ob_ready)):
-                # One-shot reservation only. Never issue an ARM or repeat on reconnect.
-                if self.build_id not in self.fullrate_tags or (capture.mode == "burst" and self.build_id == R10_TAG):
-                    raise RuntimeError("full-rate capture requires compatible Central firmware")
-                capture.central_tag = f"{self.build_id:08x}"
-                capture.binding = (self.boot, self.epoch + 1)
-                self.send(link.TRACE_STARTS if capture.mode=="burst" else link.TRACE_FULL,
-                          link.FULL_REQUEST.pack(*capture.binding))
-            if not motor:
-                self.pending_teleop_run = 0
-                self.polarity_mask = self.polarity_epoch = 0
-                self.pending_polarity = None
-            if self.source == "teleop" and self.use_cache and state == 2 and motor:
-                self.restore_trial_mask(us)
-            if self.source == "probe" and state in (4, 5):
-                self.spin = self.spin_at = self.pad_at = 0
-                self.probe_stopped = True
-            degraded = bool(flags & CLOCK_DEGRADED)
-            if degraded and not self.clock_degraded:
-                # Central fell back from its crystal to HSI: the fitted rate no longer holds.
-                self.get_logger().error(
-                    "Central clock degraded (crystal lost); resetting time sync"
-                )
-                self.sync = link.TimeSyncEstimator()
-                self.telemetry.residual = None
-            self.clock_degraded = degraded
-            m = Odometry(child_frame_id="base_link")
-            m.header.stamp, m.header.frame_id = stamp, "odom"
-            m.pose.pose.position.x, m.pose.pose.position.y = x, y
-            m.pose.pose.orientation = rotation(yaw)
-            m.twist.twist.linear.x, m.twist.twist.linear.y, m.twist.twist.angular.z = (
-                vx,
-                vy,
-                w,
-            )
-            self.odom.publish(m)
-            self.tf.sendTransform(
-                transform(
-                    stamp, "odom", "base_link", (x, y, 0.0), m.pose.pose.orientation
-                )
-            )
-            self.state.publish(
-                UInt64MultiArray(data=[us, self.epoch, state, applied, ns, self.boot])
-            )
-            if us >= self.next_diag or getattr(self, "last_state", None) != (
-                state,
-                motor,
-                flags,
-            ):
-                self.next_diag = us + 100000
-                self.last_state = (state, motor, flags)
-                status = DiagnosticStatus(
-                    name="Central",
-                    hardware_id=str(self.boot),
-                    level=DiagnosticStatus.ERROR if state == 5 else DiagnosticStatus.OK,
-                )
-                fields = dict(
-                    op_state=state,
-                    op_reason=reason,
-                    motor_en=motor,
-                    degraded_flags=flags,
-                    constants_hash=hex(self.hash),
-                    drops=self.decoder.drops,
-                    build_id=self.build_id,
-                    boot_id=self.boot,
-                    control_epoch=self.epoch,
-                    polarity_mask=self.polarity_mask,
-                    polarity_epoch=self.polarity_epoch,
-                    **self.telemetry.fields(us, self.sync),
-                    **self.power,
-                )
-                status.values = [
-                    KeyValue(key=k, value=str(value)) for k, value in fields.items()
-                ]
-                self.diag.publish(DiagnosticArray(header=m.header, status=[status]))
-        elif kind == link.POWER_DIAG:
-            self.power = dict(
-                zip(
-                    (
-                        "battery_v",
-                        "aux_v",
-                        "battery_a",
-                        "aux_a",
-                        "usb_drops",
-                        "can_drops",
-                    ),
-                    v,
-                )
-            )
-            self.power_state_pub.publish(
-                cm.encode_power_state(
-                    cm.PowerStateData(
-                        stamp_ns=ns,
-                        central_time_us=us,
-                        battery_v=float(v[0]),
-                        aux_v=float(v[1]),
-                        battery_a=float(v[2]),
-                        aux_a=float(v[3]),
-                        usb_drops=int(v[4]),
-                        can_drops=int(v[5]),
-                    )
-                )
-            )
-        elif kind == link.IMU_ODOM_RAW:
-            self.sysid_raw = (us, v[:3], v[8], v[9:12])
-            m = Imu()
-            m.header.stamp, m.header.frame_id = stamp, "imu_link"
-            m.orientation_covariance[0] = -1.0
-            if self.child:
-                m.linear_acceleration_covariance[0] = -1.0  # no SIL accelerometer
-            m.linear_acceleration = Vector3(x=v[3], y=v[4], z=v[5])
-            m.angular_velocity = Vector3(x=v[6], y=v[7], z=v[8])
-            self.imu.publish(m)
-        elif (
-            kind == link.UPPER_STATE and self.forward_upper
-        ):  # else upper_dm owns /state/upper
-            z_mm, r_mm, theta_deg, limits, grip, guard = v
-            z_m, r_m, theta_rad, grip_i = frames.upper_fw_to_si(
-                z_mm, r_mm, theta_deg, grip
-            )
-            self.upper = frames.upper_si_to_urdf_joints(z_m, r_m, theta_rad, grip_i)
-            self.upper_state_pub.publish(
-                cm.encode_upper_state(
-                    cm.UpperStateData(
-                        stamp_ns=ns,
-                        central_time_us=us,
-                        z_m=z_m,
-                        r_m=r_m,
-                        theta_rad=theta_rad,
-                        limit_flags=int(limits),
-                        gripper_state=grip_i,
-                        # state_guard: low 7 bits IDLE 0 / HOMING 1 / READY 2, bit 7 Z-R guard.
-                        homed=(guard & 0x7F) == UPPER_READY,
-                        guard_active=bool(guard & UPPER_GUARD),
-                    )
-                )
-            )
-        elif kind == link.DRIVE_STATE:
-            dt = (us - (self.last_drive if self.last_drive is not None else us)) * 1e-6
-            self.last_drive = us
-            rates = [rpm * math.tau / 60 for rpm in v[3:6]]
-            self.wheels = [a + b * dt for a, b in zip(self.wheels, rates)]
-            steer_rad = list(map(math.radians, v[:3]))
-            drive_pos = steer_rad + self.wheels
-            m = JointState(
-                name=JOINTS if self.upper else JOINTS[:6],
-                position=drive_pos + (self.upper if self.upper else []),
-            )
-            m.header.stamp = stamp
-            self.joints.publish(m)
-            currents = [
-                (abs(v[6 + 2 * i]) + abs(v[7 + 2 * i])) * 1e-3 for i in range(3)
-            ]
-            self.drive_state_pub.publish(
-                cm.encode_drive_state(
-                    cm.DriveStateData(
-                        stamp_ns=ns,
-                        central_time_us=us,
-                        steer_rad=steer_rad,
-                        wheel_rad_s=rates,
-                        motor_current_a=currents,
-                        unit_state=list(map(int, v[12:15])),
-                        fault_code=list(map(int, v[15:18])),
-                        can_tec=list(map(int, v[18:21])),
-                        can_rec=list(map(int, v[21:24])),
-                    )
-                )
-            )
-            ia = [x * 1e-3 for x in v[6:12:2]]
-            ib = [x * 1e-3 for x in v[7:12:2]]
-            payload = {
-                "t_central_us": us,
-                "steer_rad": steer_rad,
-                "wheel_rad_s": rates,
-                "current_a_cmd_a": ia,
-                "current_b_cmd_a": ib,
-                "current_cmd_a": [(a - b) * 0.5 for a, b in zip(ia, ib)],
-            }
-            if self.motor_feedback is not None:
-                if self.motor_feedback[0] == us:
-                    payload["motor_feedback"] = self.motor_feedback[1]
-                self.motor_feedback = None
-            if self.sysid_raw is not None:
-                raw_us, speeds, gyro_z, _residual = self.sysid_raw
-                if 0 <= us - raw_us <= 100_000:
-                    payload.update(zip(("j4_m_s", "j5_m_s", "j6_m_s"), speeds))
-                    payload["gyro_rad_s"] = gyro_z
-            self.sysid_pub.publish(
-                String(data=json.dumps(payload, separators=(",", ":")))
-            )
-
-
-CLOCK_DEGRADED = 0x4000  # central_fusion.h FusionFlag
-UPPER_READY, UPPER_GUARD = 2, 0x80  # firmware/upper_body/upper_canonical_core.h
-
-
-def fresh(info, age=0):
-    return 0 <= time.time_ns() - info["source_timestamp"] < (TIMEOUT - age) * 10**6
 
 
 def main():

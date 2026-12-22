@@ -1,13 +1,11 @@
 """50 Hz feed-forward or MPC planner. All tracking and allocation belong to Central."""
 
 import cmath
-import itertools
 import json
 import math
 
 from geometry_msgs.msg import PoseWithCovarianceStamped
 from nav_msgs.msg import Odometry
-from rclpy.node import Node
 from rclpy.time import Time
 from std_msgs.msg import ByteMultiArray, String, UInt8MultiArray, UInt64MultiArray
 
@@ -16,15 +14,17 @@ from tools.link import dsd_link as link
 
 from . import contract_msgs as cm
 from . import octets, qos, run
+from .session_node import SessionNode
 from .mpc_planner import CircleObstacle, MpcConfig, MpcPlannerAdapter, MpcState
 from .trajectory import (
+    chunk,
     DURATION,
     TrenchCycle,
     TIMEOUT_NS,
     WaypointTrajectory,
     angle_delta,
     finite,
-    sample,
+    sample as sample,
 )
 
 
@@ -55,41 +55,7 @@ def corrected_transform(current, target, pivot):
     return p - cmath.exp(1j * yaw) * pivot, yaw
 
 
-def chunk(route, seq, epoch, t0_us, start_us, origin=0j, yaw=0.0):
-    h = 0.020
-    axis = cmath.exp(1j * yaw)
-    t = (t0_us - start_us) * 1e-6
-    if not isinstance(route, str):
-        refs = [route.sample(t + i * h) for i in range(4)]
-        knots = [(r.position, r.velocity) for r in refs]
-        angles = [(yaw + r.yaw, r.omega, r.alpha) for r in refs]
-    else:
-        knots = [sample(route, t + i * h) for i in range(4)]
-        angles = [(yaw, 0.0, 0.0)] * 3
-    segments = []
-    for (p, v), (q, w) in itertools.pairwise(knots):
-        mean = (q - p) / h
-        a = axis * (6 * mean - 4 * v - 2 * w) / h
-        j = axis * 6 * (v + w - 2 * mean) / h**2
-        p, v = origin + axis * p, axis * v
-        segments.append(
-            (
-                20000,
-                p.real,
-                v.real,
-                a.real,
-                j.real,
-                p.imag,
-                v.imag,
-                a.imag,
-                j.imag,
-                *angles[len(segments)],
-            )
-        )
-    return link.trajectory_chunk(seq, epoch, t0_us, segments)
-
-
-class Planner(Node):
+class Planner(SessionNode):
     def __init__(self, **kwargs):
         super().__init__("dsd_planner", **kwargs)
         self.control_source = self.declare_parameter("control_source", "standalone").value
@@ -100,7 +66,7 @@ class Planner(Node):
             raise ValueError(self.planner_mode)
         self.mpc = self.mpc_stats = self.steer = None
         self.obstacles = ()
-        self.velocity, self.spin = 0j, 0.0
+        self.body_velocity, self.spin = 0j, 0.0
         if self.planner_mode == "mpc":
             from sensor_msgs.msg import JointState
             self.mpc = MpcPlannerAdapter(MpcConfig(
@@ -121,7 +87,9 @@ class Planner(Node):
                                           self.declare_parameter("team", "blue").value)
             self.route_duration = self.route_plan.duration
         self.chunks = self.create_publisher(ByteMultiArray, "/cmd/trajectory_chunk", qos.QOS_CMD_STREAM)
-        if self.control_source == "mission":
+        self.ground = self.declare_parameter("ground_trial", False).value
+        self.route_anchor = None
+        if self.control_source == "mission" or self.ground:
             self.plan = self.goal = self.map_transform = None
             self.samples = {}
             self.health_ns = -1
@@ -130,20 +98,35 @@ class Planner(Node):
                                      self.health, qos.QOS_EVENT)
             self.state = None
             self.state_ns = self.goal_ns = -1
-            self.create_subscription(String, "/mission/plan_goal", self.plan_goal, qos.QOS_EVENT)
-            self.create_subscription(UInt8MultiArray, "/cmd/mode_req", self.mode_request, qos.QOS_EVENT)
             self.create_subscription(
                 PoseWithCovarianceStamped,
                 "/localization/pose",
                 self.localization,
                 qos.QOS_EVENT,
             )
-        else:
-            self.mode = self.create_publisher(UInt8MultiArray, "/cmd/mode_req", qos.QOS_EVENT)
+        if self.control_source == "mission":
+            self.create_subscription(String, "/mission/plan_goal", self.plan_goal, qos.QOS_EVENT)
+            self.create_subscription(UInt8MultiArray, "/cmd/mode_req", self.mode_request, qos.QOS_EVENT)
         self.pose = self.session = self.start_us = None
         self.seq = self.last_us = 0
-        self.create_subscription(Odometry, "/odom", self.odom, qos.QOS_STATE)
-        self.create_subscription(UInt64MultiArray, "/central/state", self.update, qos.QOS_STATE)
+        if self.ground:
+            self.configure_session(True)
+            self.active = False
+            self.motion_state = self.create_publisher(UInt64MultiArray, "/session/motion_state", qos.QOS_STATE)
+        else:
+            if self.control_source != "mission":
+                self.mode = self.create_publisher(UInt8MultiArray, "/cmd/mode_req", qos.QOS_EVENT)
+            self.create_subscription(Odometry, "/odom", self.odom, qos.QOS_STATE)
+            self.create_subscription(UInt64MultiArray, "/central/state", self.update, qos.QOS_STATE)
+
+    def report(self, phase, reason=None):
+        if reason:
+            self.get_logger().warning(reason)
+
+    def execute(self, msg):
+        self.plan_state(msg)
+        if not self.done:
+            self.motion_state.publish(msg)
 
     def joints(self, msg):
         values = dict(zip(msg.name, msg.position))
@@ -166,7 +149,7 @@ class Planner(Node):
         if self.mpc is None:
             return chunk(*args)
         p, yaw = self.pose
-        m = MpcState(p.real, p.imag, yaw, self.velocity.real, self.velocity.imag, self.spin)
+        m = MpcState(p.real, p.imag, yaw, self.body_velocity.real, self.body_velocity.imag, self.spin)
         data = self.mpc.chunk(*args, m, self.obstacles, self.steer)
         self.mpc_stats = self.mpc.stats
         return data
@@ -175,13 +158,16 @@ class Planner(Node):
         p, q = msg.pose.pose.position, msg.pose.pose.orientation
         ns = Time.from_msg(msg.header.stamp).nanoseconds
         pose = complex(p.x, p.y), 2 * math.atan2(q.z, q.w)
-        if self.control_source == "mission":
+        if self.control_source == "mission" or self.ground:
             if msg.header.frame_id != "odom" or not all(map(math.isfinite, (p.x, p.y, q.z, q.w))):
                 return
             self.pair_pose(ns, "odom", pose)
+        if self.ground:
+            v = msg.twist.twist
+            self.twist = v.linear.x, v.linear.y, v.angular.z
         if self.mpc:
             v = msg.twist.twist
-            self.velocity = complex(v.linear.x, v.linear.y) * cmath.exp(1j * pose[1])
+            self.body_velocity = complex(v.linear.x, v.linear.y) * cmath.exp(1j * pose[1])
             self.spin = v.angular.z
         self.pose_ns, self.pose = ns, pose
 
@@ -325,6 +311,11 @@ class Planner(Node):
         self.chunks.publish(octets(data))
 
     def update(self, msg):
+        if self.ground:
+            return super().update(msg)
+        self.plan_state(msg)
+
+    def plan_state(self, msg):
         # Same STATE_FAST sample as /odom, with exact Central clock and epoch.
         now, epoch, state, _, ns, boot = msg.data
         self.last_us = now
@@ -342,8 +333,10 @@ class Planner(Node):
         if state not in (2, 3):
             self.active = False
             return
+        if self.ground:
+            self.pending = self.start_us is None
         if self.pending and state == 2 and self.pose and abs(ns - self.pose_ns) <= 20000000:
-            self.origin, self.yaw = self.pose
+            self.origin, self.yaw = self.survey if self.ground and self.route == "trench_cycle" else self.pose
             self.start_us, self.next_us = now + 60000, now
             self.active, self.pending, self.started = True, False, False
         if not self.active or now < self.next_us:
@@ -354,8 +347,24 @@ class Planner(Node):
             self.route_duration + 0.2
         ) * 1e6:
             self.active = False
+            if self.ground:
+                return self.finish("RUN timeout" if state == 2 else None)
             self.mode.publish(UInt8MultiArray(data=[link.STOP]))
             return
+        if self.ground and self.route == "trench_cycle":
+            # This is a relative route. Anchor it once in map coordinates,
+            # then apply only changes in the healthy map-to-odom estimate.
+            if (self.localized and self.map_transform is not None
+                    and abs(ns-self.map_ns) < TIMEOUT_NS and abs(ns-self.health_ns) < TIMEOUT_NS):
+                offset, angle = self.map_transform
+                if self.route_anchor is None:
+                    self.route_anchor = ((self.origin-offset)*cmath.exp(-1j*angle), self.yaw-angle)
+                p, heading = self.route_anchor
+                target = offset + p*cmath.exp(1j*angle), heading+angle
+                pivot = self.route_plan.sample((now+40000-self.start_us)*1e-6).position
+                self.origin, self.yaw = corrected_transform((self.origin, self.yaw), target, pivot)
+            elif self.route_anchor is not None:
+                return self.finish("localization lost")
         self.seq += 1
         data = self.make_chunk(
             self.route_plan,
