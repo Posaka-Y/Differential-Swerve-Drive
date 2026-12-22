@@ -19,6 +19,7 @@ from .mpc_planner import CircleObstacle, MpcConfig, MpcPlannerAdapter, MpcState
 from .trajectory import (
     chunk,
     DURATION,
+    ReturnHome,
     TrenchCycle,
     TRENCH_ROUTES,
     TIMEOUT_NS,
@@ -54,7 +55,7 @@ def corrected_transform(current, target, pivot, *, soft=False):
     turn = angle_delta(new_yaw - yaw)
     if soft and (abs(delta) > .35 or abs(turn) > .25):
         return current
-    max_pos, max_yaw = (.004, .004) if soft else (.02, .03)
+    max_pos, max_yaw = (.002, .002) if soft else (.02, .03)
     yaw += max(-max_yaw, min(max_yaw, turn))
     p += delta * (max_pos / max(max_pos, abs(delta)))
     return p - cmath.exp(1j * yaw) * pivot, yaw
@@ -89,6 +90,11 @@ class Planner(SessionNode):
         self.route_duration = DURATION.get(self.route)
         self.soft_map_correction = self.declare_parameter("soft_map_correction", True).value
         self.use_map_localization = self.declare_parameter("use_map_localization", False).value
+        self.returning = self.route == "return_home"
+        if self.returning:
+            self.team = self.declare_parameter("team", "blue").value
+            # FULL is mandatory only at departure. Never enable hard bridging.
+            self.use_map_localization = False
         if self.route in TRENCH_ROUTES:
             self.start_yaw_deg = finite(self.declare_parameter("start_yaw_deg", 0.0).value)
             x = self.declare_parameter("start_x_m", math.nan).value
@@ -102,6 +108,8 @@ class Planner(SessionNode):
             self.route_duration = self.route_plan.duration
         self.chunks = self.create_publisher(ByteMultiArray, "/cmd/trajectory_chunk", qos.QOS_CMD_STREAM)
         self.ground = self.declare_parameter("ground_trial", False).value
+        if self.returning and (not self.ground or self.control_source != "standalone"):
+            raise ValueError("return_home requires a ground field session")
         self.tracking_frame = self.bridge_since_ns = None
         timeout = finite(self.declare_parameter("loc_bridge_timeout_s", 2.0).value)
         if timeout < 0:
@@ -262,7 +270,7 @@ class Planner(SessionNode):
                 spec = waypoint_spec(goal)
             else:
                 spec = goal["route"]
-                if goal["frame_id"] != "odom" or (spec != "hold" and spec not in DURATION):
+                if spec == "return_home" or goal["frame_id"] != "odom" or (spec != "hold" and spec not in DURATION):
                     raise ValueError("unknown relative route")
             if self.mpc:
                 self.mpc.reset()
@@ -338,7 +346,26 @@ class Planner(SessionNode):
         data = self.make_chunk(self.plan, self.seq, epoch, t0, self.start_us, *self.transform)
         self.chunks.publish(octets(data))
 
+    def fresh_full(self, ns):
+        return (self.localized and self.map_transform is not None
+                and abs(ns-self.health_ns) < TIMEOUT_NS and abs(ns-self.map_ns) < TIMEOUT_NS)
+
+    def map_start(self, ns):
+        if not self.fresh_full(ns):
+            raise ValueError("fresh full localization required")
+        offset, angle = self.map_transform
+        p, yaw = self.pose
+        return (p-offset)*cmath.exp(-1j*angle), angle_delta(yaw-angle)
+
     def update(self, msg):
+        # Refuse an invalid departure before even starting the polarity probe.
+        # Rebuild from the latest pose after the probe, before issuing chunks.
+        if (self.returning and not self.done and self.approved and self.probe is None
+                and msg.data[2] == 2 and self.pose is not None):
+            try:
+                ReturnHome(self.team, map_start=self.map_start(msg.data[4]))
+            except ValueError as exc:
+                return self.finish(str(exc))
         if self.ground:
             return super().update(msg)
         self.plan_state(msg)
@@ -364,27 +391,29 @@ class Planner(SessionNode):
         if self.ground:
             self.pending = self.start_us is None
         if self.pending and state == 2 and self.pose and abs(ns - self.pose_ns) <= 20000000:
-            if self.ground and self.route in TRENCH_ROUTES:
+            if self.ground and (self.returning or self.route in TRENCH_ROUTES):
                 p, yaw = self.pose
-                if self.use_map_localization:
-                    if (not self.localized or self.map_transform is None
-                            or abs(ns-self.health_ns) >= TIMEOUT_NS or abs(ns-self.map_ns) >= TIMEOUT_NS):
-                        return self.finish("fresh full localization required")
+                if self.returning or self.use_map_localization:
+                    try:
+                        start, heading = self.map_start(ns)
+                        if self.returning:
+                            self.route_plan = ReturnHome(self.team, map_start=(start, heading))
+                    except ValueError as exc:
+                        return self.finish(str(exc))
                     offset, angle = self.map_transform
-                    start = (p-offset)*cmath.exp(-1j*angle)
-                    heading = angle_delta(yaw-angle)
                 else:
                     # Initialize map coordinates at ARMED, after the polarity probe.
                     start = self.known_start
                     heading = angle_delta(math.radians(self.start_yaw_deg))
                     angle = angle_delta(yaw-heading)
                     offset = p-cmath.exp(1j*angle)*start
-                # Center coordinates, with 302 mm minimum distance to the outer wall.
-                xmin, xmax = (5.85, 6.66) if self.team == "blue" else (.34, 1.15)
-                if not (xmin <= start.real <= xmax and 2.562 <= start.imag <= 4.362):
-                    return self.finish("start pose outside safe home zone")
-                self.route_plan = TRENCH_ROUTES[self.route](self.trench_speed, self.team,
-                                              map_start=(start, heading))
+                if not self.returning:
+                    # Center coordinates, with 302 mm minimum distance to the outer wall.
+                    xmin, xmax = (5.85, 6.66) if self.team == "blue" else (.34, 1.15)
+                    if not (xmin <= start.real <= xmax and 2.562 <= start.imag <= 4.362):
+                        return self.finish("start pose outside safe home zone")
+                    self.route_plan = TRENCH_ROUTES[self.route](self.trench_speed, self.team,
+                                                  map_start=(start, heading))
                 self.route_duration = self.route_plan.duration
                 self.origin, self.yaw = self.tracking_frame = (offset, angle)
             else:
@@ -403,7 +432,7 @@ class Planner(SessionNode):
                 return self.finish("RUN timeout" if state == 2 else None)
             self.mode.publish(UInt8MultiArray(data=[link.STOP]))
             return
-        if self.ground and self.route in TRENCH_ROUTES:
+        if self.ground and (self.returning or self.route in TRENCH_ROUTES):
             if self.use_map_localization:
                 if abs(ns-self.health_ns) >= TIMEOUT_NS:
                     return self.finish("localization stale")
@@ -418,8 +447,7 @@ class Planner(SessionNode):
                     self.origin, self.yaw = corrected_transform((self.origin, self.yaw), self.tracking_frame, pivot)
                 else:
                     return self.finish("localization lost")
-            elif (self.soft_map_correction and self.localized and self.map_transform is not None
-                  and abs(ns-self.map_ns) < TIMEOUT_NS and abs(ns-self.health_ns) < TIMEOUT_NS):
+            elif self.soft_map_correction and self.fresh_full(ns):
                 pivot = self.route_plan.sample((now+40000-self.start_us)*1e-6).position
                 # In soft mode guard tracking against the frame actually sent to Central.
                 self.origin, self.yaw = self.tracking_frame = corrected_transform(

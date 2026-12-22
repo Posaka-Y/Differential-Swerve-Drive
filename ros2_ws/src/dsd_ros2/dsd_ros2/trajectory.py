@@ -14,7 +14,7 @@ GAP = 4.25 - 2 * R
 ARC = R * (math.pi - math.acos(2 * R / GAP))
 LINE = math.sqrt(GAP**2 - 4 * R**2)
 HALF = 2 * ARC + LINE
-DURATION = {"figure8": HALF + 1.25, "straight": 4.0, "axis_cycle": 12.0}
+DURATION = {"figure8": HALF + 1.25, "straight": 4.0, "axis_cycle": 12.0, "return_home": 60.0}
 
 
 def ramp(t, duration):
@@ -47,6 +47,9 @@ def eight(s):
 def sample(route, t):
     """Local position and velocity in metres and m/s, fixed yaw."""
     t = max(0.0, min(t, DURATION[route]))
+    if route == "return_home":
+        # Without a localized plan the only valid relative reference is rest.
+        return 0j, 0j
     if route in TRENCH_ROUTES:
         r = _DEFAULT_TRENCH[route].sample(t)
         return r.position, r.velocity
@@ -189,6 +192,51 @@ class TrenchCycle:
         return self.reference(t)[0]
 
 
+class ReturnHome(TrenchCycle):
+    """Absolute map legs with a full stop before changing direction."""
+
+    def __init__(self, team, *, map_start):
+        start, self.heading = map_start
+        if team not in ("blue", "red"):
+            raise ValueError("invalid team")
+        if not (.30 <= start.real <= 6.70 and .40 <= start.imag <= 6.52):
+            raise ValueError("start pose outside field interior")
+        self.home = complex(6.612 if team == "blue" else .388, 3.462)
+        self.lane = lane = 6. if team == "blue" else 1.
+        points = [start]
+        y = start.imag
+        across = start.real < 5.50 if team == "blue" else start.real > 1.50
+        # Half a trench minus the provisional radius and tracking allowance.
+        lateral = .481 - .400 - self.safety_m
+        if across and min(abs(y-c) for c in (2.481, 4.443)) > lateral:
+            # From the opposite corridor a direct crossing can cut through
+            # timber. Align there first. Never change Y inside a trench.
+            opposite = 7.-lane
+            if (start.real > 1.50 if team == "blue" else start.real < 5.50):
+                raise ValueError("no clear trench exit")
+            if start.real != opposite:
+                points.append(complex(opposite, y))
+            y = min((2.481, 4.443), key=lambda c: abs(y-c))
+            points.append(complex(opposite, y))
+        if across or (abs(start.real-lane) > .02 and abs(y-self.home.imag) > .05):
+            points.append(complex(lane, y))
+        if abs(y-self.home.imag) > .02:
+            points.append(complex(lane, self.home.imag))
+        points.append(self.home)
+        self.points = tuple(points)
+        self.starts, self.travel = [], []
+        self.duration = 0.
+        for i, (a, b) in enumerate(itertools.pairwise(points)):
+            final = i == len(points)-2
+            # Quintic peak acceleration is 10/sqrt(3) * distance / h².
+            distance = abs(b-a)
+            speed = .20 if final or abs(a-self.home) <= .65 else .35
+            h = max(1.875*distance/speed, math.sqrt(12*distance))
+            self.starts.append(self.duration)
+            self.travel.append(h)
+            self.duration += h + (1. if final else .4)
+
+
 def _fillet_path(points):
     """Sample straight lines and quartic Bézier turns with zero end curvature."""
     yield points[0], 0.
@@ -215,7 +263,7 @@ class _SmoothLeg:
     a_lat_max = 1.
     rate_max = math.radians(240)
 
-    def __init__(self, points, speed, entering):
+    def __init__(self, points, speed, entering, exiting):
         path, limit = [], []
         for p, curvature in _fillet_path(points):
             # Subdivide long straights so acceleration and braking can meet.
@@ -228,12 +276,11 @@ class _SmoothLeg:
             path.append(p)
             limit.append(min(speed**2, self.a_lat_max/curvature, (self.rate_max/curvature)**2)
                          if curvature else speed**2)
-        # Only 1 mm of lateral error budget remains inside either trench.
-        # Limit the inbound straight after steering, retaining full exit speed.
-        if entering:
-            for i, p in enumerate(path):
-                if p.imag == points[-1].imag:
-                    limit[i] = min(limit[i], .95**2)
+        # Reserve tracking margin for map slew on both trench straights.
+        for i, p in enumerate(path):
+            if ((entering and p.imag == points[-1].imag)
+                    or (exiting and p.imag == points[0].imag)):
+                limit[i] = min(limit[i], .80**2)
         ds = [abs(b-a) for a, b in itertools.pairwise(path)]
         limit[0] = limit[-1] = 0.
         for i, distance in enumerate(ds):
@@ -295,7 +342,7 @@ class TrenchSmooth(TrenchCycle):
         if len(outbound) == 4 and abs(outbound[1]-outbound[0]) < .15:
             outbound = (outbound[0], *outbound[2:])
         for i, points in enumerate((outbound, self.points[-7:-3], self.points[-4:])):
-            leg = _SmoothLeg(points, speed_m_s, entering=i < 2)
+            leg = _SmoothLeg(points, speed_m_s, entering=i < 2, exiting=i > 0)
             self.legs.append(leg)
             self.starts.append(self.duration)
             self.travel.append(leg.duration)

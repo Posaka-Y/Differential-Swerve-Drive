@@ -33,7 +33,7 @@ def test_map():
 
 
 @pytest.mark.parametrize("mode,issuer", [("field", "dsd_planner"), ("trial", "dsd_trial")])
-@pytest.mark.parametrize("route", ["trench_cycle", "trench_smooth"])
+@pytest.mark.parametrize("route", ["trench_cycle", "trench_smooth", "return_home"])
 def test_launch(mode, issuer, route):
     launch = runpy.run_path(str(Path(__file__).resolve().parents[1] / "launch/robot.launch.py"))
     ctx = LaunchContext()
@@ -41,6 +41,10 @@ def test_launch(mode, issuer, route):
         action.execute(ctx)
     ctx.launch_configurations.update(mode=mode, sim="false", route=route,
                                      team="red", trench_speed="1.0")
+    if route == "return_home" and mode == "trial":
+        with pytest.raises(ValueError, match="field"):
+            launch["robot"](ctx)
+        return
     nodes = [a.node_executable for a in launch["robot"](ctx)]
     assert issuer in nodes and "dsd_field_map" not in nodes
     ctx.launch_configurations.update(use_field_map="true")
@@ -100,8 +104,8 @@ def test_smooth_profile(team, speed):
     plan = TrenchSmooth(speed, team)
     trial = Scenario("trench_smooth", speed_m_s=speed, team=team)
     assert (trial.limit, trial.angle_limit) == (.060, math.radians(5))
-    # The fixed-speed docking interval costs proportionally more at 1.5 m/s.
-    assert plan.duration < (.95 if speed == 1.5 else .9)*TrenchCycle(speed, team).duration
+    # The 0.80 m/s cap dominates at 1.5 m/s. Bound the full cycle to 28 s.
+    assert plan.duration < (28. if speed == 1.5 else .9*TrenchCycle(speed, team).duration)
     _, walls = rectangles()
     assert len(walls) == 16
     # The east/west perimeter is only 350 mm from the nominal home.
@@ -124,6 +128,8 @@ def test_smooth_profile(team, speed):
                 assert math.hypot(max(x-right, left-r, 0), max(y-top, bottom-b, 0)) >= .480
             previous = p
             v, a = ref.velocity, ref.acceleration
+            if 2.0 <= p.real <= 5.0:
+                assert abs(v) <= .80 + 1e-9
             if stop == plan.home and abs(p-plan.home) <= .45:
                 assert abs(v) <= .21
                 assert abs(a) <= .5 + 1e-9
@@ -140,3 +146,45 @@ def test_smooth_profile(team, speed):
             assert abs(before.position-after.position) < 4e-8
             assert abs(before.velocity-after.velocity) < 4e-8
             assert abs(before.acceleration-after.acceleration) < 1e-6
+
+
+@pytest.mark.parametrize("team,lane,x", [("blue", 6., 6.612), ("red", 1., .388)])
+@pytest.mark.parametrize("start,degrees", [(3.83+2.47j, -179.4), (3.60+4.44j, 180), (6+4j, 90)])
+def test_return_home_profile(team, lane, x, start, degrees):
+    import math
+    from dsd_ros2.trajectory import ReturnHome
+    from dsd_ros2.field_map_node import rectangles
+
+    heading = math.radians(degrees)
+    plan = ReturnHome(team, map_start=(start, heading))
+    home = complex(x, 3.462)
+    assert plan.points[0] == start and plan.points[-2:] == (complex(lane, 3.462), home)
+    if start.real < 5:
+        assert plan.points[1] == complex(lane, start.imag)
+    _, walls = rectangles()
+    assert len(walls) == 16
+    for a, b in zip(plan.points, plan.points[1:]):
+        assert a.real == b.real or a.imag == b.imag
+        for left, bottom, right, top in walls:
+            gap = math.hypot(max(left-max(a.real, b.real), min(a.real, b.real)-right, 0),
+                             max(bottom-max(a.imag, b.imag), min(a.imag, b.imag)-top, 0))
+            # Center distance. Perimeter at home is 350 mm. South and
+            # north departures have 470 and 478 mm respectively.
+            minimum = .350 if left == 6.962 or right == .038 else .480
+            if a == start and start.real < 5:
+                minimum = min(minimum, .470 if degrees < 0 else .478)
+            assert gap >= minimum-1e-12
+    for i in range(math.ceil(plan.duration*100)):
+        t = i*.01
+        ref = plan.sample(t)
+        assert ref.yaw == heading and abs(ref.acceleration) <= .5
+        assert abs(ref.velocity) <= (.20 if t >= plan.starts[-1] else .35) + 1e-12
+    assert plan.duration-plan.starts[-1]-plan.travel[-1] == pytest.approx(1.)
+    assert plan.sample(plan.duration-.99).position == home
+
+
+@pytest.mark.parametrize("start", [.29+3j, 6.71+3j, 6+.39j, 6+6.53j, 3.5+3.46j])
+def test_return_home_invalid(start):
+    from dsd_ros2.trajectory import ReturnHome
+    with pytest.raises(ValueError):
+        ReturnHome("blue", map_start=(start, 0.))

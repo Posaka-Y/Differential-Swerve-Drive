@@ -64,7 +64,7 @@ def test_ground_handoff(runner, mask):
     assert runner.probe.verify_omega * (3 - 2*mask.bit_count()) < 0
 
 
-def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j):
+def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j, departure=None):
     with subprocess.Popen([EXE, "--stepped", "--reversed-mask", str(mask), *options], stderr=diagnostics,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
         field = isinstance(r, Planner)
@@ -94,11 +94,16 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j):
         if not field and trace is not None:
             duration = r.plan.deadline if r.multi else r.plan.duration
         if field:
-            home = r.route_plan.home
+            if departure:
+                initial, heading = departure
+                home = complex(6.612 if r.team == "blue" else .388, 3.462)
+                lost_modes = set()
+            else:
+                initial = home = r.route_plan.home
+                heading = math.pi/2 if r.use_map_localization else math.radians(r.start_yaw_deg)
             walls = bay_timber()
-            heading = math.pi/2 if r.use_map_localization else math.radians(r.start_yaw_deg)
             anchor, axis = 0j, cmath.exp(1j*heading)
-            previous = home
+            previous = initial
             margin = math.inf
             peak = 0.
             r.motion_state = Mock()
@@ -154,7 +159,7 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j):
             if n % 10 == 0:
                 r.diag(DiagnosticArray(header=odom.header, status=[DiagnosticStatus(name="Central")]))
             if field:
-                current = home + drift + axis*(complex(x, y)-anchor)
+                current = initial + drift + axis*(complex(x, y)-anchor)
                 if r.start is not None and not r.use_map_localization:
                     ref = r.route_plan.sample((us-r.start)*1e-6).position
                     commanded = r.origin + cmath.exp(1j*r.yaw)*ref
@@ -162,6 +167,17 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j):
                 margin = min(margin, clearance(previous, current, walls))
                 previous = current
                 assert not r.drive_fault
+                if departure:
+                    distance = abs(current-home)
+                    mode = (cm.MODE_FULL if distance > .55 else
+                            cm.MODE_ODOM_ONLY if distance > .30 else cm.MODE_LOST)
+                    full = mode == cm.MODE_FULL
+                    if full:
+                        r.pair_pose(ns, "map", (current, yaw+heading))
+                    else:
+                        lost_modes.add(mode)
+                    r.health(cm.encode_localization_status(cm.LocalizationStatusData(
+                        ns, "map", mode, full, full, full, 0., 10, False)))
                 if drift:
                     # Only the middle traversal has a map fix. The plant's
                     # ideal odometry is expressed in a displaced field frame.
@@ -200,14 +216,20 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j):
                 r.chunks.publish.assert_not_called()
             if field and r.done:
                 assert (us-r.start)*1e-6 >= r.route_duration
-                print(f"SIL {r.team=} {r.start_yaw_deg=} {r.trench_speed=} "
+                print(f"SIL {r.team=} {heading=} {departure=} "
                       f"peak={peak*1000:.3f} mm timber margin={margin*1000:.3f} mm")
                 assert peak < .060
-                assert margin >= .080
+                # Off-center departures already have only 70/78 mm at rest.
+                required = min(.080, clearance(initial, initial, walls)-.0001) if departure else .080
+                assert margin >= required
                 assert not decoder.drops and state == 3 and applied
+                if departure:
+                    assert lost_modes == {cm.MODE_ODOM_ONLY, cm.MODE_LOST}
                 if drift:
+                    assert peak < .035
+                if drift or departure:
                     print(f"physical home error={abs(current-home)*1000:.3f} mm")
-                    assert abs(current-home) < .010
+                    assert abs(current-home) < .005
                 else:
                     assert abs(complex(x, y)) < .005
                 assert [list(c.args[0].data) for c in r.mode.publish.call_args_list] == [
@@ -217,7 +239,9 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j):
             if r.probe:
                 phases.add(r.probe.phase)
             if r.start is not None and not primed:
-                if field and not r.use_map_localization:
+                if departure:
+                    assert r.route_plan.points[0] == pytest.approx(current)
+                elif field and not r.use_map_localization:
                     # The known heading applies at ARMED, after any probe rotation.
                     anchor = complex(x, y)
                     axis = cmath.exp(1j*(heading-yaw))
@@ -535,7 +559,7 @@ def field_tick(r, start, heading, ms=0, stale=None, mode=cm.MODE_FULL):
     r.pair_pose(ns, "odom", r.pose)
     if mode is not None:
         full = mode == cm.MODE_FULL
-        r.pair_pose(ns, "map", (position if r.use_map_localization else position+1j*(1+ms/1000), heading))
+        r.pair_pose(ns, "map", (position if r.use_map_localization or r.returning else position+1j*(1+ms/1000), heading))
         r.health(cm.encode_localization_status(cm.LocalizationStatusData(
             ns, "map", mode, full, full, full, 0., 10, False)))
     if stale:
@@ -742,7 +766,7 @@ def test_soft_map_placement(runner):
         if full:
             pivot = plan.sample(t+.04).position
             shift = r.origin-offset + (cmath.exp(1j*r.yaw)-cmath.exp(1j*angle))*pivot
-            assert abs(shift) <= .004+1e-12 and abs(r.yaw-angle) <= .004+1e-12
+            assert abs(shift) <= .002+1e-12 and abs(r.yaw-angle) <= .002+1e-12
         else:
             assert r.tracking_frame == (offset, angle)
     assert abs(physical-home) < .010
@@ -775,3 +799,39 @@ def test_soft_map_ignored_fix(runner, jump, turn, block):
         setattr(r, block, 0)
     r.plan_state(UInt64MultiArray(data=[ns//1000, 1, 2, 0, ns, 1]))
     assert not r.done and (r.origin, r.yaw) == initial
+
+
+@pytest.mark.parametrize("runner", [
+    dict(route="return_home", team=team, planner_mode="feedforward", use_map_localization=True)
+    for team in ("blue", "red")
+], indirect=True)
+@pytest.mark.parametrize("start,degrees", [(3.83+2.47j, -179.4), (3.60+4.44j, 180), (6+4j, 90)])
+def test_return_home_sil(runner, start, degrees):
+    run_sil(runner, 0, False, departure=(start, math.radians(degrees)))
+
+
+@pytest.mark.parametrize("runner", [dict(route="return_home", planner_mode="feedforward")], indirect=True)
+@pytest.mark.parametrize("mode,stale", [
+    (None, None), (cm.MODE_ODOM_ONLY, None), (cm.MODE_LOST, None),
+    (cm.MODE_FULL, "map_ns"), (cm.MODE_FULL, "health_ns"),
+])
+def test_return_home_reject(runner, mode, stale):
+    runner.report = Mock()
+    field_tick(runner, 3.83+2.47j, math.pi, mode=mode, stale=stale)
+    runner.report.assert_called_once_with("aborted", "fresh full localization required")
+    runner.chunks.publish.assert_not_called()
+    runner.mode.publish.assert_called_once_with(UInt8MultiArray(data=[link.STOP]))
+
+
+@pytest.mark.parametrize("runner", [dict(route="return_home", planner_mode="feedforward")], indirect=True)
+def test_return_home_no_probe_without_fix(runner):
+    ns = time.time_ns()
+    runner.pose_ns, runner.pose = ns, (0j, 0.)
+    runner.report = Mock()
+    runner.update(UInt64MultiArray(data=[10000, 1, 0, 0, ns, 1]))
+    runner.on_mode(UInt8MultiArray(data=[link.ARM]))
+    runner.update(UInt64MultiArray(data=[20000, 2, 2, 0, ns, 1]))
+    runner.report.assert_called_once_with("aborted", "fresh full localization required")
+    runner.chunks.publish.assert_not_called()
+    runner.velocity.publish.assert_not_called()
+    runner.mode.publish.assert_called_once_with(UInt8MultiArray(data=[link.STOP]))
