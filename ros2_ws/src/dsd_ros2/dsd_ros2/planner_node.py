@@ -93,6 +93,8 @@ class Planner(SessionNode):
         self.use_map_localization = self.declare_parameter("use_map_localization", False).value
         self.returning = self.route == "return_home"
         self.field_margin = self.declare_parameter("field_margin", False).value
+        # Anchor once after the probe. Keep the existing soft updates in motion.
+        self.measured_departure = self.field_margin and self.route == "trench_four_smooth"
         self.result_pub = self.create_publisher(String, "/trial/status", qos.QOS_EVENT) if (
             self.returning or self.route == "trench_four_smooth") else None
         if self.returning:
@@ -448,7 +450,7 @@ class Planner(SessionNode):
         if self.pending and state == 2 and self.pose and abs(ns - self.pose_ns) <= 20000000:
             if self.ground and (self.returning or self.route in TRENCH_ROUTES):
                 p, yaw = self.pose
-                if self.returning or self.use_map_localization:
+                if self.returning or self.use_map_localization or self.measured_departure:
                     try:
                         if self.returning:
                             self.route_plan = ReturnScan(*self.scan_start(ns))
@@ -464,6 +466,10 @@ class Planner(SessionNode):
                     angle = angle_delta(yaw-heading)
                     offset = p-cmath.exp(1j*angle)*start
                 if not self.returning:
+                    if self.measured_departure:
+                        self.get_logger().info(
+                            f"Measured departure {start}, yaw={math.degrees(heading):.3f} deg; "
+                            f"fixed home {self.route_plan.home}")
                     # Center coordinates, with 302 mm minimum distance to the outer wall.
                     xmin, xmax = (5.85, 6.66) if self.team == "blue" else (.34, 1.15)
                     if not (xmin <= start.real <= xmax and 2.562 <= start.imag <= 4.362):

@@ -101,7 +101,8 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j, 
                 home = field_home(r.team) if r.field_margin else complex(6.612 if r.team == "blue" else .388, 3.462)
                 lost_modes = set()
             else:
-                initial = home = r.route_plan.home
+                home = r.route_plan.home
+                initial = 6.493785694467013+3.4632624415748663j if r.measured_departure else home
                 heading = math.pi/2 if r.use_map_localization else math.radians(r.start_yaw_deg)
             walls = bay_timber()
             anchor, axis = 0j, cmath.exp(1j*heading)
@@ -185,6 +186,13 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j, 
                         lost_modes.add(mode)
                     r.health(cm.encode_localization_status(cm.LocalizationStatusData(
                         ns, "map", mode, full, full, full, 0., 10, False)))
+                if r.measured_departure:
+                    full = not r.start or us-r.start < 500000
+                    if full:
+                        r.pair_pose(ns, "map", (current, yaw+heading))
+                    r.health(cm.encode_localization_status(cm.LocalizationStatusData(
+                        ns, "map", cm.MODE_FULL if full else cm.MODE_PARTIAL_WALL,
+                        full, True, True, .01, 100, False)))
                 if drift:
                     # Only the middle traversal has a map fix. The plant's
                     # ideal odometry is expressed in a displaced field frame.
@@ -236,7 +244,7 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j, 
                     assert lost_modes == {cm.MODE_ODOM_ONLY, cm.MODE_LOST}
                 if drift:
                     assert peak < .035
-                if drift or departure:
+                if drift or departure or r.measured_departure:
                     print(f"physical home error={abs(current-home)*1000:.3f} mm")
                     assert abs(current-home) < .005
                 else:
@@ -248,7 +256,7 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j, 
             if r.probe:
                 phases.add(r.probe.phase)
             if r.start is not None and not primed:
-                if departure:
+                if departure or (field and r.measured_departure):
                     assert r.route_plan.points[0] == pytest.approx(current)
                 elif field and not r.use_map_localization:
                     # The known heading applies at ARMED, after any probe rotation.
@@ -571,7 +579,7 @@ def field_tick(r, start, heading, ms=0, stale=None, mode=cm.MODE_FULL):
     r.pair_pose(ns, "odom", r.pose)
     if mode is not None:
         full = mode == cm.MODE_FULL
-        r.pair_pose(ns, "map", (position if r.use_map_localization or r.returning else position+1j*(1+ms/1000), heading))
+        r.pair_pose(ns, "map", (position if r.use_map_localization or r.returning or r.measured_departure else position+1j*(1+ms/1000), heading))
         r.health(cm.encode_localization_status(cm.LocalizationStatusData(
             ns, "map", mode, full, full, full, 0., 10, False)))
     if stale:
@@ -994,3 +1002,29 @@ def test_field_margin_return_gate(monkeypatch):
     assert w.ready() and w.fix()==pytest.approx((6.,.83,180.))
     state(now,0,146)
     assert not w.ready()
+
+@pytest.mark.parametrize("runner", [dict(route="trench_four_smooth", planner_mode="feedforward",
+                                          field_margin=True, team="blue")], indirect=True)
+@pytest.mark.parametrize("start,angle", [(6.493785694467013+3.4632624415748663j,179.70485537),
+                                         (6.404587417091664+3.465067342492524j,179.41718586)])
+def test_field_margin_bind_once(runner,start,angle):
+    heading=math.radians(angle)
+    field_tick(runner,start,heading)
+    plan=runner.route_plan
+    assert plan.sample(0).position == pytest.approx(start)
+    assert plan.sample(0).yaw == pytest.approx(heading)
+    assert plan.sample(plan.duration).position == pytest.approx(6.452+3.462j)
+    assert runner.origin+start*cmath.exp(1j*runner.yaw) == pytest.approx(ODOM_START)
+    field_tick(runner,start,heading,100,mode=cm.MODE_PARTIAL_WALL)
+    assert not runner.done and runner.route_plan is plan
+
+
+@pytest.mark.parametrize("runner", [dict(route="trench_four_smooth", planner_mode="feedforward",
+                                          field_margin=True, team="blue")], indirect=True)
+@pytest.mark.parametrize("mode,stale", [(cm.MODE_FULL,"map_ns"),(cm.MODE_ODOM_ONLY,None),
+                                         (cm.MODE_PARTIAL_WALL,None)])
+def test_field_margin_no_assumed_departure(runner,mode,stale):
+    field_tick(runner,6.45+3.462j,math.pi,stale=stale,mode=mode)
+    assert runner.done
+    runner.chunks.publish.assert_not_called()
+    assert list(runner.mode.publish.call_args.args[0].data)==[link.STOP]
