@@ -19,6 +19,7 @@ from .mpc_planner import CircleObstacle, MpcConfig, MpcPlannerAdapter, MpcState
 from .trajectory import (
     chunk,
     DURATION,
+    FieldBrakeFour,
     ReturnHome,
     ReturnScan,
     TrenchCycle,
@@ -108,7 +109,11 @@ class Planner(SessionNode):
             y = self.declare_parameter("start_y_m", math.nan).value
             self.trench_speed = self.declare_parameter("trench_speed", 0.5).value
             self.team = self.declare_parameter("team", "blue").value
-            self.route_plan = TRENCH_ROUTES[self.route](self.trench_speed, self.team, field_margin=self.field_margin)
+            self.trench_plan = TRENCH_ROUTES[self.route]
+            if self.measured_departure and self.trench_speed == 2.0:
+                self.trench_plan = FieldBrakeFour
+                self.get_logger().info("FieldBrakeFour: 2.0 m/s cap, accel 0.95, brake 0.65 m/s^2")
+            self.route_plan = self.trench_plan(self.trench_speed, self.team, field_margin=self.field_margin)
             home = self.route_plan.home
             self.known_start = complex(home.real if math.isnan(x) else finite(x),
                                        home.imag if math.isnan(y) else finite(y))
@@ -474,7 +479,7 @@ class Planner(SessionNode):
                     xmin, xmax = (5.85, 6.66) if self.team == "blue" else (.34, 1.15)
                     if not (xmin <= start.real <= xmax and 2.562 <= start.imag <= 4.362):
                         return self.finish("start pose outside safe home zone")
-                    self.route_plan = TRENCH_ROUTES[self.route](self.trench_speed, self.team,
+                    self.route_plan = self.trench_plan(self.trench_speed, self.team,
                                                   map_start=(start, heading), field_margin=self.field_margin)
                 self.route_duration = self.route_plan.duration
                 self.origin, self.yaw = self.tracking_frame = (offset, angle)

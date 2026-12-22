@@ -1028,3 +1028,15 @@ def test_field_margin_no_assumed_departure(runner,mode,stale):
     assert runner.done
     runner.chunks.publish.assert_not_called()
     assert list(runner.mode.publish.call_args.args[0].data)==[link.STOP]
+
+
+@pytest.mark.parametrize("runner", [dict(route="trench_four_smooth", team="blue",
+    trench_speed=2., planner_mode="feedforward", field_margin=True, start_yaw_deg=180.)], indirect=True)
+def test_field_margin_brake_candidate(runner):
+    from dsd_ros2.trajectory import FieldBrakeFour
+    assert isinstance(runner.route_plan, FieldBrakeFour)
+    assert runner.route_plan.duration == pytest.approx(50.44)
+    run_sil(runner, 0, False)
+    assert isinstance(runner.route_plan, FieldBrakeFour)
+    assert runner.route_plan.leg_type.high_speed_brake_max == .65
+    assert runner.route_plan.leg_type.high_speed_tan_max == .95

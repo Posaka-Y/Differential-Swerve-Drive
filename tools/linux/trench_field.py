@@ -349,7 +349,7 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", choices=TAGS, required=True)
-    parser.add_argument("--speed", choices=["0.5", "1.0", "1.5"], required=True)
+    parser.add_argument("--speed", choices=["0.5", "1.0", "1.5", "2.0"], required=True)
     parser.add_argument("--logs", type=Path, required=True)
     parser.add_argument(
         "--check-only",
@@ -357,6 +357,8 @@ def main():
         help="inspect recording and pose without starting teleop",
     )
     args = parser.parse_args()
+    if args.speed == "2.0" and args.profile != "r15":
+        parser.error("2.0 m/s field brake comparison requires r15")
     args.logs = args.logs.resolve()
     if os.environ.get("ROS_AUTOMATIC_DISCOVERY_RANGE") != "LOCALHOST":
         parser.error("use ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST")

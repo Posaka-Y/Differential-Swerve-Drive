@@ -423,6 +423,16 @@ class TrenchFourSmooth(TrenchSmooth):
     trench_ys = (2.481, 0.519, 4.443, 6.405)
 
 
+class _FieldBrakeLeg(_SmoothLeg):
+    high_speed_tan_max = .95
+    high_speed_brake_max = .65
+
+
+class FieldBrakeFour(TrenchFourSmooth):
+    """Inset-home 2 m/s cap with the 231832 replay envelope."""
+    leg_type = _FieldBrakeLeg
+
+
 TRENCH_ROUTES = {
     "trench_cycle": TrenchCycle,
     "trench_smooth": TrenchSmooth,
