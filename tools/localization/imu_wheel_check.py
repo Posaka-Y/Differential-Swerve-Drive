@@ -25,7 +25,7 @@ class Stream:
                 | (np.diff(self.receipt) > .100 + 1e-9))
 
 
-def load_signals(path):
+def load_signals(path, *, revision=6):
     """Reject invalid or mixed sensor data. Keep gaps visible in the replay."""
     data = {key: [] for key in ("0x304", "0x314", "0x344")}
     events, generation = [], set()
@@ -55,8 +55,8 @@ def load_signals(path):
                 if len(x) != 3 or any(type(n) is not int for n in x):
                     raise ValueError("expected signed J4/J5/J6 counts")
             data[key].append((r["capture_us"], r["received_monotonic_s"], r["sequence"], x))
-    if len(generation) != 1 or next(iter(generation))[2] != 6:
-        raise ValueError("expected one config 6 generation")
+    if revision not in (5, 6) or len(generation) != 1 or next(iter(generation))[2] != revision:
+        raise ValueError(f"expected one config {revision} generation")
     signals = []
     for key, rows in data.items():
         if len(rows) < 2:
@@ -100,6 +100,7 @@ def align(imu, counts, reference):
     """Compare velocities at the IMU, 236 mm forward. Body X forward, Y left.
 
     Config 6 timestamps the IMU at the centre of its averaging interval.
+    For config 5 interpolate point samples at their reported capture times.
     Use the midpoint of each encoder interval and wait for BOTH bracketing
     IMU samples. A missing interval invalidates any window spanning it.
     """

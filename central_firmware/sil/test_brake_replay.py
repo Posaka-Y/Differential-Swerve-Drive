@@ -24,7 +24,7 @@ def scores(accel):
     result = trial(accel)
     result.check_returncode()
     rows = [list(map(float, line.split())) for line in result.stdout.splitlines()[1:]]
-    assert len(rows) == 21
+    assert len(rows) == 24
     return rows
 
 
@@ -36,4 +36,6 @@ if __name__ == "__main__":
     assert constant[1][4:] == constant[5][4:]  # No lead at constant speed.
     brake = scores(-.5)
     assert brake[5][4] > brake[1][4]  # Lead on an already perfect stop would undershoot.
+    # No lead when the measured speed is below the reference.
+    assert brake[7][4] < brake[5][4]
     assert trial(0., -1).returncode == 2

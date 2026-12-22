@@ -90,3 +90,11 @@ target_compile_features(brake_replay PRIVATE cxx_std_17)
 target_compile_options(brake_replay PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME brake_replay_test COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/test_brake_replay.py $<TARGET_FILE:brake_replay>)
+
+add_executable(trench_sweep trench_sweep.cpp drive_plant.cpp rigid_body.cpp)
+target_compile_features(trench_sweep PRIVATE cxx_std_17)
+target_compile_options(trench_sweep PRIVATE -Wall -Wextra -Wpedantic -Werror)
+target_include_directories(trench_sweep PRIVATE ../../firmware/canonical)
+target_link_libraries(trench_sweep PRIVATE differential_swerve_central_core canonical_drive)
+add_test(NAME trench_sweep_test COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_trench_sweep.py $<TARGET_FILE:trench_sweep>)

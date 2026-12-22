@@ -18,12 +18,15 @@ LOGS = Path("/home/posaka/Desktop/Differential-Swerve-Drive/.local/firmware/test
 REVIEW = ROOT / "output/sim-review/odom-recal-20261218/imu-odom.json"
 
 
-def replay(binary, path, info):
-    pose, imu, counts, events = check.load_signals(path)
+def replay(binary, path, info, *, revision=6):
+    pose, imu, counts, events = check.load_signals(path, revision=revision)
     start = profile_start(events)
-    end, = [e["t"] for e in events if e["event"] == "manual_end"]
+    ends = [e["t"] for e in events if e["event"] == "manual_end"]
+    if start is None or len(ends) != 1 or ends[0] <= start:
+        raise ValueError("no bounded motion interval")
+    end = ends[0]
     ref, origin = check.rest_reference(pose, imu, start)
-    # Reuse the config 6 capture/receipt alignment and gap checks only.
+    # Align on the sensor clock and keep receipt times for detection latency.
     c = check.align(imu, counts, ref)
     m = np.column_stack([np.interp(c.time, imu.capture, x) for x in imu.values.T]) - ref
     scale = np.pi * ODOM["wheel_diameter_m"] / ODOM["counts_per_rev"]
@@ -33,6 +36,8 @@ def replay(binary, path, info):
     active = (c.ready >= start) & (c.ready <= end)
     indices = np.flatnonzero(active & c.valid)
     # Never infer motion across lost samples. Restart diagnostic windows after a gap.
+    if len(indices) < 2:
+        raise ValueError("insufficient valid input")
     outputs = []
     for segment in np.split(indices, np.flatnonzero(np.diff(indices) > 1) + 1):
         buf = io.StringIO()

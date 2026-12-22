@@ -1,6 +1,6 @@
 // Local sensitivity around a recorded moving trajectory. The nominal response
 // is measured, only the change in command passes through a first-order model.
-#include "control/central_rt_core.h"
+#include "brake_lead.h"
 #include <algorithm>
 #include <cmath>
 #include <complex>
@@ -15,21 +15,17 @@ struct Row {
     TrajectoryRef ref{};
 };
 
-static XY command(const Row &row, const RtInputs &in, float kd, float lead)
+static XY command(const Row &row, const RtInputs &in, float kd, float lead, bool adaptive=false)
 {
     const auto &r = row.ref;
     auto fb = trajectory_feedback;
     fb.kd_xy = kd;
     auto c = trajectory_correction(fb, r, in);
-    XY v(r.twist.vx_mps, r.twist.vy_mps);
-    XY a(r.derivative.ax_mps2, r.derivative.ay_mps2);
-    // Offline only. Project acceleration along travel, never amplify lateral acceleration.
-    double dot = (a*conj(v)).real();
-    if (dot < 0) v *= 1 - std::min(double(lead)*-dot/std::norm(v), .2);
+    const auto v = sil::brake_velocity(r,lead,adaptive ? &in.twist : nullptr);
     return (v+XY(c.vx_mps,c.vy_mps))*std::polar(1.,double(in.pose.yaw));
 }
 
-static void replay(const std::vector<Row> &rows, double tau, bool align, float kd, float lead)
+static void replay(const std::vector<Row> &rows, double tau, bool align, float kd, float lead, bool adaptive=false)
 {
     XY dx{}, dv{};
     double peak = 0, last = 0, speed = 0;
@@ -46,7 +42,7 @@ static void replay(const std::vector<Row> &rows, double tau, bool align, float k
         peak = std::max(peak,last);
         speed = std::max(speed,std::abs(std::hypot(in.twist.vx_mps,in.twist.vy_mps)
                                       -double(std::hypot(r.ref.twist.vx_mps,r.ref.twist.vy_mps))));
-        auto u = command(r,in,kd,lead)-command(r,r.measured,trajectory_feedback.kd_xy,0);
+        auto u = command(r,in,kd,lead,adaptive)-command(r,r.measured,trajectory_feedback.kd_xy,0);
         // Integrate to the following notice, using the actual inter-notice duration.
         if (i+1 < rows.size()) {
             double dt = (rows[i+1].tick-r.tick)*1e-6;
@@ -56,7 +52,7 @@ static void replay(const std::vector<Row> &rows, double tau, bool align, float k
         }
     }
     std::cout << tau << ' ' << align << ' ' << kd << ' ' << lead << ' '
-              << peak*1000 << ' ' << last*1000 << ' ' << speed << '\n';
+              << peak*1000 << ' ' << last*1000 << ' ' << speed << ' ' << adaptive << '\n';
 }
 
 int main()
@@ -77,11 +73,12 @@ int main()
         rows.push_back(r);
     }
     if (rows.size()<30) return 3;
-    std::cout << "tau_s aligned kd_xy brake_lead_s peak_mm end_mm peak_speed_error_mps\n";
+    std::cout << "tau_s aligned kd_xy brake_lead_s peak_mm end_mm peak_speed_error_mps adaptive\n";
     for (double tau : {.09,.13,.17}) {
         replay(rows,tau,false,trajectory_feedback.kd_xy,0);
         replay(rows,tau,true,trajectory_feedback.kd_xy,0);
         for (float kd : {.15f,.30f}) replay(rows,tau,true,kd,0);
         for (float lead : {.06f,.10f,.14f}) replay(rows,tau,true,trajectory_feedback.kd_xy,lead);
+        replay(rows,tau,true,trajectory_feedback.kd_xy,.1f,true);
     }
 }

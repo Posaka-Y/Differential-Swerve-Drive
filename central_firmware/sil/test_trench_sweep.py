@@ -1,0 +1,22 @@
+"""Short deterministic Stage 1 regression, no devices or external logs."""
+from pathlib import Path
+import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tools.link.dsd_link import trajectory_chunk
+
+
+def main():
+    packet = trajectory_chunk(1, 1, 0, [(20000, *([0.] * 11))] * 3)
+    run = subprocess.run([sys.argv[1]], input=packet, capture_output=True, check=True)
+    rows = run.stdout.decode().splitlines()[1:]
+    assert len(rows) == 72
+    for line in rows:
+        values = list(map(float, line.split()))
+        assert values[2:9] == [0.] * 7 and values[9] == -1
+    assert subprocess.run([sys.argv[1]], input=packet[:-1]).returncode == 2
+
+
+if __name__ == "__main__":
+    main()
