@@ -41,8 +41,62 @@ void queue_test()
     assert(!q.evaluate(100000,r));
 }
 
+void stationary_hold_test()
+{
+    Rig rig(trajectory_feedback);
+    rig.ready();
+    rig.mode(RUN_TRAJ);
+    uint32_t seq = 0;
+    auto step = [&](float speed = 0.f) -> const RtOutput & {
+        rig.pad();
+        auto c = chunk(++seq,rig.epoch,rig.now,speed);
+        assert(rig.send(TRAJECTORY_CHUNK,&c,c.size()));
+        return rig.tick(State::Running);
+    };
+    // R14 floor stop. A simple static-friction threshold separates a
+    // commanded restart from actual displacement in this 5 s window.
+    float x = .0046f;
+    for (int i = 0; i < 1000; ++i) {
+        // Include a brief measurement excursion into the hysteresis band.
+        rig.in.pose.x = x + (i >= 500 && i < 520 ? .005f : 0.f);
+        const auto &o = step();
+        for (const auto &m : o.allocation.modules)
+            assert(m.wheel_rpm == 0 && m.held_at_zero_speed);
+        const auto &v = o.command;
+        assert(!v.vx_mps && !v.vy_mps && !v.omega_rad_per_s);
+        if (std::abs(v.vx_mps) > .005f) x += .005f*v.vx_mps;
+    }
+    assert(x == .0046f);
+    rig.in.pose.x = .012f;
+    assert(!step().command.vx_mps);
+    rig.in.pose.x = .013f;
+    for (int i = 0; i < 300; ++i) {
+        const float vx = step().command.vx_mps;
+        assert(vx <= 0);
+        rig.in.pose.x += .005f*vx;
+    }
+    assert(rig.in.pose.x > 0 && rig.in.pose.x < .007f);
+    rig.in.pose.x = .0046f;
+    rig.in.twist.vx_mps = .021f;
+    step();
+    rig.in.pose.x = .009f;
+    assert(step().command.vx_mps < 0);  // not yet settled
+    rig.in.twist = {};
+    rig.in.pose.x = .0046f;
+    step();
+    rig.in.pose.yaw = .016f;
+    assert(!step().command.omega_rad_per_s);
+    rig.in.pose.yaw = .018f;
+    assert(step().command.omega_rad_per_s < 0);
+    rig.in.pose.yaw = 0;
+    step();
+    rig.in.pose.x = .009f;
+    assert(step(.1f).command.vx_mps < .1f);
+}
+
 int main()
 {
+    stationary_hold_test();
     auto track = [](CentralFbConfig fb, float speed) {
         Rig rig(fb);
         rig.ready();

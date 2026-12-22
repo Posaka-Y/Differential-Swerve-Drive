@@ -394,3 +394,64 @@ def test_hold_drift(runner, tmp_path):
     print(f"{lateral=} {yaw=} {commands=} {holding=} {swing=}")
     assert lateral <= .010 and yaw <= 1
     assert commands < .01 and holding >= .9 and swing <= 2
+
+
+@pytest.mark.parametrize("runner", [dict(route="trench_cycle", planner_mode="feedforward")], indirect=True)
+@pytest.mark.parametrize("event", ["odom", "partial", "timeout", "lost", "position", "yaw", "no_lock", "stale_odom"])
+def test_field_map_guard(runner, event):
+    r = runner
+    r.session = (1, 1)
+    r.survey = (0j, 0.)
+    r.report = Mock()
+
+    def frame(ms, mode, offset=0j, yaw=0.):
+        ns = (1000+ms)*1_000_000
+        r.pose_ns = ns
+        p = r.route_plan.sample((ms-60)/1000).position + offset
+        r.pose = p, yaw
+        r.pair_pose(ns, "odom", r.pose)
+        r.pair_pose(ns, "map", r.pose)
+        full = mode == cm.MODE_FULL
+        r.health(cm.encode_localization_status(cm.LocalizationStatusData(
+            ns, "map", mode, full, full, full, 0., 10, False)))
+        if not r.done:
+            r.plan_state(UInt64MultiArray(data=[ns//1000, 1, 3 if ms >= 60 else 2, 0, ns, 1]))
+
+    frame(0, cm.MODE_ODOM_ONLY if event == "no_lock" else cm.MODE_FULL)
+    if event != "no_lock":
+        for ms in (20, 40, 60):
+            frame(ms, cm.MODE_FULL)
+        assert not r.done and r.started
+        if event in ("odom", "partial", "timeout"):
+            mode = cm.MODE_PARTIAL_WALL if event == "partial" else cm.MODE_ODOM_ONLY
+            length = 2000 if event == "timeout" else 1000
+            for ms in range(80, 80+length, 20):
+                frame(ms, mode)
+                assert not r.done
+            if event != "timeout":
+                frame(1080, cm.MODE_FULL)
+                assert not r.done and r.bridge_since_ns is None
+                assert r.chunks.publish.call_count == 55
+                return
+            frame(2080, mode)
+            assert not r.done
+            frame(2100, mode)
+        elif event == "stale_odom":
+            frame(80, cm.MODE_ODOM_ONLY)
+            r.approved = r.session
+            r.probe = Mock(phase="DONE")
+            r.start, r.previous, r.last = r.start_us, 3, time.monotonic()
+            r.drive_fault = r.central_fault = False
+            r.drive_us = 1_140_000
+            r.diag_ns = r.pad_at = time.time_ns()
+            r.pose_ns = r.diag_ns - 60_000_000
+            r.update(UInt64MultiArray(data=[r.drive_us, 1, 3, 0, r.diag_ns, 1]))
+            r.report.assert_called_once_with("aborted", "fault or stale feedback")
+        elif event == "lost":
+            frame(80, cm.MODE_LOST)
+        else:
+            offset, yaw = (.061+0j, 0.) if event == "position" else (0j, math.radians(5.1))
+            frame(80, cm.MODE_FULL, offset, yaw)
+            assert Scenario("trench_cycle").evaluate(.02, r.pose[0], yaw)["safety_fault"]
+            r.report.assert_called_once_with("aborted", "tracking safety limit")
+    assert r.done and list(r.mode.publish.call_args.args[0].data) == [link.STOP]

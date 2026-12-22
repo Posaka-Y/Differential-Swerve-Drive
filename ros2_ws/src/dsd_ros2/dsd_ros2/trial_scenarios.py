@@ -26,6 +26,9 @@ class Scenario:
         self.name = scenario
         self.tolerance, self.limit = positive(tolerance_m), positive(safety_m)
         self.angle_tol, self.angle_limit = positive(tolerance_rad), positive(safety_rad)
+        if scenario == "trench_cycle":
+            self.limit = min(self.limit, TrenchCycle.safety_m)
+            self.angle_limit = min(self.angle_limit, TrenchCycle.safety_rad)
         if self.tolerance >= self.limit or self.angle_tol >= self.angle_limit:
             raise ValueError("quality tolerance must be below safety limit")
         if type(repeats) is not int or not 1 <= repeats <= 100:

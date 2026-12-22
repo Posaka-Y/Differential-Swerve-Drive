@@ -99,6 +99,7 @@ bool CentralRtCore::bind_source(uint64_t boot, uint64_t token)
     out_.upper = {};
     have_upper_ = upper_mode_ = r1_released_ = false;
     pending_ = mode_ = action_ = request_ = 0;
+    stationary_hold_ = false;
     queue_.clear();
     return true;
 }
@@ -291,6 +292,8 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
         mode_ = 0;
         queue_.clear();
     }
+    if (!op.track_operator || !s.trajectory_enabled || op.start_accepted)
+        stationary_hold_ = false;
     if (!op.track_operator || !s.trajectory_enabled) out_.reference = {};
     const auto &v = in.twist;
     out_.state = {now, in.pose.x, in.pose.y, in.pose.yaw, v.vx_mps, v.vy_mps, v.omega_rad_per_s,
@@ -317,16 +320,26 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
         // Taper corrections into a planned stop only once inside the terminal
         // deadband so residual noise never chatters steering, while errors > 10 mm
         // still pull cleanly to the goal.
-        const float speed = hypotf(r.twist.vx_mps,r.twist.vy_mps)
+        const float linear = hypotf(r.twist.vx_mps,r.twist.vy_mps);
+        const float speed = linear
                           + kProjectModuleRadiusM*fabsf(r.twist.omega_rad_per_s);
         const float pos_err = hypotf(r.pose.x - in.pose.x, r.pose.y - in.pose.y);
         const float yaw_err = fabsf(atan2f(sinf(r.pose.yaw - in.pose.yaw), cosf(r.pose.yaw - in.pose.yaw)));
+        // Once settled, ignore small excursions across the taper boundary.
+        constexpr float deg = 0.01745329252f;
+        if (linear >= .001f || fabsf(r.twist.omega_rad_per_s) >= .001f ||
+            pos_err > .012f || yaw_err > deg) {
+            stationary_hold_ = false;
+        } else if (pos_err <= .006f && yaw_err <= .5f*deg &&
+                   hypotf(v.vx_mps,v.vy_mps) <= .02f && fabsf(v.omega_rad_per_s) <= .05f) {
+            stationary_hold_ = true;
+        }
         auto smoothstep = [](float u) {
             u = fminf(1.f,fmaxf(0.f,u));
             return u*u*(3-2*u);
         };
         const float end_pull = smoothstep(fmaxf((pos_err-.006f)/.004f,(yaw_err-.009f)/.006f));
-        const float gain = fmaxf(end_pull, fminf(1.0f, fb_.feedback_taper_mps > 0 ? speed/fb_.feedback_taper_mps : 0.f));
+        const float gain = stationary_hold_ ? 0.f : fmaxf(end_pull, fminf(1.0f, fb_.feedback_taper_mps > 0 ? speed/fb_.feedback_taper_mps : 0.f));
         corr = {gain*corr.vx_mps, gain*corr.vy_mps, gain*corr.omega_rad_per_s};
         out_.command = add(r.twist, corr);
         out_.derivative = r.derivative;

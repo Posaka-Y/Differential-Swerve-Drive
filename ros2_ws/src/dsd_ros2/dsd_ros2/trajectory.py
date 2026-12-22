@@ -141,6 +141,9 @@ class WaypointTrajectory:
 class TrenchCycle:
     """Home-relative, fixed yaw. Align base_link +X with field +X on both sides."""
 
+    safety_m = .060
+    safety_rad = math.radians(5)
+
     def __init__(self, speed_m_s=0.5, team="blue", dwell_s=1.0):
         if finite(speed_m_s) not in (0.5, 1.0, 1.5) or team not in ("blue", "red"):
             raise ValueError("expected 0.5/1.0/1.5 m/s and blue/red")

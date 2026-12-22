@@ -105,6 +105,7 @@ private:
     uint16_t upper_seq_ = 0;
     uint32_t hold_seq_ = 0;
     can1_upper_goal_t goal_{};
+    bool stationary_hold_ = false;
     bool have_upper_ = false, upper_mode_ = false, still_ = false, r1_released_ = false;
     can1_upper_goal_t upper_hold(const UpperFeedback &) const;
     uint32_t request_ = 0;
