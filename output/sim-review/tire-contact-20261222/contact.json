@@ -1,0 +1,9 @@
+{
+  "mass_kg": 12.114279,
+  "izz_kg_m2": 0.473544,
+  "mu": 0.45,
+  "longitudinal": 6,
+  "lateral": 6,
+  "low_speed_mps": 0.30,
+  "brake_scale": 1.0
+}

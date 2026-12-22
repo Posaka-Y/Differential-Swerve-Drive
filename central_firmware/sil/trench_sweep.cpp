@@ -2,6 +2,7 @@
 // Input is a sequence of 3-segment host packets, exactly one every 20 ms.
 #include "brake_lead.h"
 #include "drive_plant.h"
+#include "tire_contact.h"
 #include "identified_response.h"
 #include "control/drive_installation.h"
 #include <cmath>
@@ -14,8 +15,11 @@ using namespace dsd::central;
 using XY = std::complex<double>;
 using Chunk = dsd::host::TrajectoryChunk;
 
-static void trial(const std::vector<Chunk> &chunks, double inertia, unsigned phase, double lead, bool adaptive, const double *model)
+static void trial(const std::vector<Chunk> &chunks, double inertia, unsigned phase, double lead, bool adaptive, const double *model, const sil::TireConfig *contact)
 {
+    sil::Chassis chassis;
+    XY rolling{};
+    double contact_error=0;
     sil::DrivePlant plant;
     plant.pose.yaw=chunks.front().segments[0].yaw;
     if (!model) for (auto &m : plant.modules) m.inertia = inertia;
@@ -81,7 +85,8 @@ static void trial(const std::vector<Chunk> &chunks, double inertia, unsigned pha
             XY allocated(step.x/sil::dt,step.y/sil::dt);
             XY measured(actual.vx_mps,actual.vy_mps);
             allocation+=std::norm(allocated-XY(cmd.vx_mps,cmd.vy_mps));
-            tracking+=std::norm(measured-allocated);
+            tracking+=std::norm((contact ? rolling : measured)-allocated);
+            contact_error+=std::norm(measured-rolling);
             ++samples;
             double error=std::abs(std::abs(measured)-std::hypot(ref.twist.vx_mps,ref.twist.vy_mps));
             speed=std::max(speed,error);
@@ -93,26 +98,38 @@ static void trial(const std::vector<Chunk> &chunks, double inertia, unsigned pha
         sil::Wheels wheels{};
         for (int i=0;i<3;++i)
             wheels[i]={plant.wheels[i].angle_deg+installed[i].position_deg,plant.wheels[i].rpm};
-        sil::integrate(plant.pose,wheels,geometry);
+        if (!contact) sil::integrate(plant.pose,wheels,geometry);
         sil::Pose delta{};
         sil::integrate(delta,wheels,geometry);
-        actual={float(delta.x/sil::dt),float(delta.y/sil::dt),float(delta.yaw/sil::dt)};
+        rolling=XY(delta.x,delta.y)/sil::dt;
+        if (contact) {
+            chassis.step(plant.pose,wheels,geometry,*contact);
+            actual={float(chassis.vx),float(chassis.vy),float(chassis.omega)};
+        } else actual={float(delta.x/sil::dt),float(delta.y/sil::dt),float(delta.yaw/sil::dt)};
     }
     std::cout<<inertia<<' '<<lead*1000<<' '<<peak*1000<<' '<<end*1000<<' '<<yaw<<' '
              <<speed<<' '<<braking<<' '<<std::sqrt(allocation/samples)<<' '
-             <<std::sqrt(tracking/samples)<<' '<<first_limit<<' '<<adaptive<<' '<<phase<<' '<<timing*1000<<' '<<projected*1000<<'\n';
+             <<std::sqrt(tracking/samples)<<' '<<first_limit<<' '<<adaptive<<' '<<phase<<' '<<timing*1000<<' '<<projected*1000;
+    if (contact) std::cout<<' '<<std::sqrt(contact_error/samples)<<' '<<chassis.max_slip<<' '<<chassis.limited;
+    std::cout<<'\n';
 }
 
 int main(int argc, char **argv)
 {
-    double params[24];
-    if (argc!=1 && argc!=25) return 2;
-    const bool identified=argc==25;
-    if (identified) for (int i=0;i<24;++i) {
+    double params[31];
+    if (argc!=1 && argc!=25 && argc!=32) return 2;
+    const bool identified=argc>=25;
+    if (identified) for (int i=0;i<argc-1;++i) {
         char *end=nullptr;
         params[i]=std::strtod(argv[i+1],&end);
         if (end==argv[i+1] || *end || !std::isfinite(params[i])) return 2;
     }
+    sil::TireConfig cfg;
+    if (argc==32) {
+        cfg={params[24],params[25],params[26],params[27],params[28],params[29],params[30]};
+        try { cfg.validate(); } catch (const std::invalid_argument &) { return 2; }
+    }
+    const auto *contact=argc==32 ? &cfg : nullptr;
     std::vector<Chunk> chunks;
     Chunk c{};
     while (std::cin.read(reinterpret_cast<char*>(&c),sizeof c)) {
@@ -120,11 +137,13 @@ int main(int argc, char **argv)
         chunks.push_back(c);
     }
     if (std::cin.gcount() || chunks.empty()) return 2;
-    std::cout<<"inertia lead_ms peak_mm end_mm yaw_deg speed_error brake_error alloc_rms track_rms limit_s adaptive phase_ms held_mm projected_mm\n";
+    std::cout<<"inertia lead_ms peak_mm end_mm yaw_deg speed_error brake_error alloc_rms track_rms limit_s adaptive phase_ms held_mm projected_mm";
+    if (contact) std::cout<<" contact_rms max_slip_mps limited_wheel_ms";
+    std::cout<<'\n';
     const std::vector<double> loads=identified ? std::vector<double>{0} : std::vector<double>{2.5,5.,8.,12.};
     const double *model=identified ? params : nullptr;
     for (double load : loads) for (unsigned phase : {0u,1u,4u}) {
-        for (double lead : {0.,.02,.04,.06,.1}) trial(chunks,load,phase,lead,false,model);
-        trial(chunks,load,phase,.1,true,model);
+        for (double lead : {0.,.02,.04,.06,.1}) trial(chunks,load,phase,lead,false,model,contact);
+        trial(chunks,load,phase,.1,true,model,contact);
     }
 }

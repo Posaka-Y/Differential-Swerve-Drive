@@ -19,6 +19,13 @@ def main():
     params = ["0.18", "0.05", "0.12", "0", "0.03", "0.02", "0.05", "0.03"]*3
     fitted = subprocess.run([sys.argv[1], *params], input=packet, capture_output=True, check=True)
     fitted_rows = fitted.stdout.decode().splitlines()[1:]
+    contact = ["12.114279", ".473544", ".45", "6", "6", ".3", "1"]
+    tire = subprocess.run([sys.argv[1], *params, *contact], input=packet, capture_output=True, check=True)
+    tire_rows = tire.stdout.decode().splitlines()[1:]
+    assert len(tire_rows)==18
+    for line in tire_rows:
+        assert list(map(float, line.split()))[14:] == [0.] * 3
+    assert subprocess.run([sys.argv[1], *params, *contact[:-1], "0"], input=packet).returncode == 2
     assert len(fitted_rows) == 18
     for line in fitted_rows:
         assert list(map(float, line.split()))[2:9] == [0.] * 7
