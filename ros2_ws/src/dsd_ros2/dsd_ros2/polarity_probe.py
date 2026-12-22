@@ -181,17 +181,23 @@ class Probe:
 
         verify = self.phase == "VERIFY"
         omega = self.verify_omega if verify else OMEGA
-        if dt > (ref.VERIFY_MAX_S if verify else ref.TRIAL_ALIGN_TIMEOUT_S):
-            return self.abort("verification or steering timeout")
         offsets = [math.remainder(a - t, math.tau) for a, t in zip(steer, TANGENTS)]
+        within_tol = all(
+            abs(math.degrees(math.remainder(d, math.pi))) <= ref.PROBE_STEER_TOL_DEG
+            for d in offsets
+        )
+        if dt > (ref.VERIFY_MAX_S if verify else ref.TRIAL_ALIGN_TIMEOUT_S):
+            if not verify and within_tol:
+                return self.fallback(now)
+            return self.abort("verification or steering timeout")
         aligned = (
             previous
             and now > previous[0]
+            and within_tol
             and all(
-                abs(math.degrees(math.remainder(d, math.pi))) <= ref.PROBE_STEER_TOL_DEG
-                and abs(math.degrees(math.remainder(a - b, math.tau)))
+                abs(math.degrees(math.remainder(a - b, math.tau)))
                 <= ref.PROBE_STEER_RATE_SETTLED_DPS * (now - previous[0])
-                for d, a, b in zip(offsets, steer, previous[1])
+                for a, b in zip(steer, previous[1])
             )
         )
         if not aligned or state != 3:
