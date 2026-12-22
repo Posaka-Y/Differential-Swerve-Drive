@@ -260,7 +260,8 @@ class _SmoothLeg:
     """Forward/backward squared-speed envelope, then a uniform cubic B-spline."""
     step = .08
     a_tan_max = 1.05
-    a_lat_max = 1.
+    a_brake_max = .78
+    a_lat_max = .85
     rate_max = math.radians(240)
 
     def __init__(self, points, speed, entering, exiting):
@@ -290,7 +291,7 @@ class _SmoothLeg:
             remaining += ds[i]
             # Brake before the home turn. Leave room for spline smoothing
             # ahead of the final 0.65 m, including the stop at the wall.
-            braking = self.a_tan_max
+            braking = self.a_brake_max
             if not entering:
                 if remaining <= .70:
                     limit[i] = min(limit[i], .20**2)

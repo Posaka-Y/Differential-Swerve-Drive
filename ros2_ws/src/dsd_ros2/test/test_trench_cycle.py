@@ -104,8 +104,8 @@ def test_smooth_profile(team, speed):
     plan = TrenchSmooth(speed, team)
     trial = Scenario("trench_smooth", speed_m_s=speed, team=team)
     assert (trial.limit, trial.angle_limit) == (.060, math.radians(5))
-    # The 0.80 m/s cap dominates at 1.5 m/s. Bound the full cycle to 28 s.
-    assert plan.duration < (28. if speed == 1.5 else .9*TrenchCycle(speed, team).duration)
+    # The 0.80 m/s trench cap and gentle braking dominate at 1.5 m/s. Bound the full cycle to 29 s.
+    assert plan.duration < (29. if speed == 1.5 else .9*TrenchCycle(speed, team).duration)
     _, walls = rectangles()
     assert len(walls) == 16
     # The east/west perimeter is only 350 mm from the nominal home.
