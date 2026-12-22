@@ -75,3 +75,14 @@ def delayed_stream(delay):
 
 
 assert delayed_stream(7) == delayed_stream(20)
+
+lib.v3_sim_configure_feedback.argtypes = [P, ct.c_uint, ct.c_uint]
+for horizon in (0, 20, 40):
+    ctx = lib.v3_sim_create(Vec(60, 300, 180), 0, 0, 0, 0, 0, 0, .2, 2, 600)
+    assert ctx
+    assert not lib.v3_sim_configure_feedback(ctx, 10, 0)
+    assert not lib.v3_sim_configure_feedback(ctx, horizon, 30)
+    assert lib.v3_sim_configure_feedback(ctx, horizon, 10)
+    assert lib.v3_sim_arm_and_seed(ctx, 0, Vec(-60, 60, 0))
+    assert not lib.v3_sim_configure_feedback(ctx, 0, 0)
+    lib.v3_sim_destroy(ctx)

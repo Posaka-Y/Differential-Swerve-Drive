@@ -30,7 +30,8 @@ struct Sim {
     float ff, cap;
     uint64_t epoch = 0;
     uint32_t sequence = 0, packet = 0;
-    bool sampled = false;
+    bool sampled = false, project_pose = false;
+    unsigned lag_ms = 0;
     Sim(const float *angles, CentralFbConfig fb, float gain, float limit)
         : core(boot, fb, geometry(angles)), ff(gain), cap(limit) {}
 
@@ -93,6 +94,15 @@ void *v3_sim_create(const float angles[3], float xy, float yaw, float v, float w
     for (float x : {xy, yaw, v, w, kd_xy, kd_yaw, taper, ff, angles[0], angles[1], angles[2]})
         if (!std::isfinite(x)) return nullptr;
     return new (std::nothrow) Sim(angles, {xy, yaw, v, w, kd_xy, kd_yaw, taper}, ff, cap);
+}
+
+int v3_sim_configure_feedback(void *ctx, unsigned preview_ms, unsigned lag_ms) {
+    if (!ctx || lag_ms > 20 || lag_ms % 10) return 0;
+    auto &s = *static_cast<Sim *>(ctx);
+    if (!s.core.set_preview_ms(preview_ms)) return 0;
+    s.project_pose = true;
+    s.lag_ms = lag_ms;
+    return 1;
 }
 
 void v3_sim_destroy(void *ctx) { delete static_cast<Sim *>(ctx); }
@@ -175,6 +185,10 @@ int v3_sim_step_1ms(void *ctx, uint64_t now, float x, float y, float yaw, float 
     if (now % 5000 == 0) {
         s.in.pose = {x, y, yaw};
         s.in.twist = {vx, vy, w};
+        if (s.project_pose) {
+            const auto age = std::min<uint64_t>(now-preroll, (now-preroll)%10000 + s.lag_ms*1000);
+            s.in.pose = pose_at_tick(s.in, now-age, now);
+        }
         if (!s.sampled) {
             for (int i = 0; i < 3; ++i)
                 s.in.wheels[i] = {steer[i]-front[i], sign[i]*(a[i]-b[i])*DSD_DRIVE_DRIVE_RATIO/38, true};

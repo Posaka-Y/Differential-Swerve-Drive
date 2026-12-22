@@ -48,6 +48,7 @@ def library():
     p, t, f = ct.c_void_p, ct.c_uint64, ct.c_float
     lib.v3_sim_create.argtypes = [Vec] + [f] * 9
     lib.v3_sim_create.restype = p
+    lib.v3_sim_configure_feedback.argtypes = [p, ct.c_uint, ct.c_uint]
     lib.v3_sim_destroy.argtypes = [p]
     lib.v3_sim_destroy.restype = None
     lib.v3_sim_arm_and_seed.argtypes = [p, t, Vec]
@@ -113,6 +114,15 @@ class V3:
         if not self.ctx:
             raise ValueError("invalid V3 configuration")
         stack.callback(lib.v3_sim_destroy, self.ctx)
+        if "trench" in lane:
+            from trench_night_plan import LocalPlan
+            self.plan = LocalPlan(lane)
+            self.cfg = dict(self.cfg, max_pos_err_m=.060, max_yaw_err_deg=5.,
+                            end_pos_tol_m=.030, end_yaw_tol_deg=2.)
+            self.spec = dict(spec, max_travel_m=6., max_yaw_deg=5.,
+                             steps=[{}, {"seconds": self.plan.duration_s + 2.5}])
+            if not lib.v3_sim_configure_feedback(self.ctx, lane["preview_ms"], lane.get("pose_lag_ms", 0)):
+                raise ValueError("invalid preview")
         self.raw, self.cmd = Raw(), Vec()
         self.status = {"reason": "running", "motion_s": 0.0, "arm": lane["setting"]}
         self.ref = []
@@ -275,8 +285,11 @@ def main():
     parser.add_argument("--data-root", type=Path)
     args = parser.parse_args()
     job = json.loads(args.batch.read_text())
-    if job.get("gyro_hz") != 1000 or not job.get("closed") or job["rig"] != "stowed_rollers":
-        raise ValueError("expected closed-loop stowed_rollers with 1 kHz gyro")
+    trench = any("trench" in lane for lane in job["lanes"])
+    if trench and not all("trench" in l and l["arch"] == "v3" for l in job["lanes"]):
+        raise ValueError("expected V3 trench lanes")
+    if job.get("gyro_hz") != 1000 or not job.get("closed") or job["rig"] != ("rollers" if trench else "stowed_rollers"):
+        raise ValueError("expected matching closed-loop rig with 1 kHz gyro")
     root = args.data_root or (Path(job["data_root"]) if job.get("data_root") else None)
     package = data_root(root) / "night-inputs"
     mixed = None
@@ -296,6 +309,13 @@ def main():
             return raw
 
     odom = field_lab.TranslationOdometry if hasattr(field_lab, "gyro_stride") else Gyro1k
+    if trench:
+        class CurrentOdometry(odom):
+            def __init__(self, library, *args, **kwargs):
+                super().__init__(args_batch / "build/libdsd_sim_f405.so", *args, **kwargs)
+
+        args_batch = args.batch.parent
+        odom = CurrentOdometry
     with (
         patch.object(sys, "argv", [sys.argv[0], str(args.batch)]),
         patch.object(field_lab, "PACKAGE", package),
