@@ -141,6 +141,14 @@ class WaypointTrajectory:
         return Reference(p + d * s, d * v, d * a, d * j, yaw + turn * s, turn * v, turn * a)
 
 
+def field_home(team):
+    # Reserve 50 mm outside the provisional chassis radius and the tracking guard.
+    inset = .038 + .400 + TrenchCycle.safety_m + .050
+    if team not in ("blue", "red"):
+        raise ValueError("invalid team")
+    return complex(7.-inset if team == "blue" else inset, 3.462)
+
+
 class TrenchCycle:
     """Fixed heading. Home-relative for trials, absolute map coordinates with map_start."""
 
@@ -148,12 +156,12 @@ class TrenchCycle:
     safety_rad = math.radians(5)
     trench_ys = (2.481, 4.443)
 
-    def __init__(self, speed_m_s=0.5, team="blue", dwell_s=1.0, *, map_start=None):
+    def __init__(self, speed_m_s=0.5, team="blue", dwell_s=1.0, *, map_start=None, field_margin=False):
         if finite(speed_m_s) not in (0.5, 1.0, 1.5, 2.0) or team not in ("blue", "red"):
             raise ValueError("expected 0.5/1.0/1.5/2.0 m/s and blue/red")
         if finite(dwell_s) <= 0:
             raise ValueError("expected positive dwell")
-        self.home = complex(6.612 if team == "blue" else 0.388, 3.462)
+        self.home = field_home(team) if field_margin else complex(6.612 if team == "blue" else 0.388, 3.462)
         self.lane = 6.00 if team == "blue" else 1.00
         lane = self.lane
         start, self.heading = map_start if map_start is not None else (self.home, 0.)
@@ -227,13 +235,13 @@ class ReturnScan:
 class ReturnHome(TrenchCycle):
     """Absolute map legs with a full stop before changing direction."""
 
-    def __init__(self, team, *, map_start):
+    def __init__(self, team, *, map_start, field_margin=False):
         start, self.heading = map_start
         if team not in ("blue", "red"):
             raise ValueError("invalid team")
         if not (.30 <= start.real <= 6.70 and .40 <= start.imag <= 6.52):
             raise ValueError("start pose outside field interior")
-        self.home = complex(6.612 if team == "blue" else .388, 3.462)
+        self.home = field_home(team) if field_margin else complex(6.612 if team == "blue" else .388, 3.462)
         self.lane = lane = 6. if team == "blue" else 1.
         points = [start]
         y = start.imag
@@ -371,8 +379,8 @@ class _SmoothLeg:
 class TrenchSmooth(TrenchCycle):
     """Continuous traversals with holds only at the trenches and home."""
 
-    def __init__(self, speed_m_s=.5, team="blue", dwell_s=1., *, map_start=None):
-        super().__init__(speed_m_s, team, dwell_s, map_start=map_start)
+    def __init__(self, speed_m_s=.5, team="blue", dwell_s=1., *, map_start=None, field_margin=False):
+        super().__init__(speed_m_s, team, dwell_s, map_start=map_start, field_margin=field_margin)
         self.legs = []
         self.starts, self.travel = [], []
         self.duration = 0.

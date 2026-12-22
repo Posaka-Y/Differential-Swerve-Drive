@@ -92,6 +92,9 @@ class Planner(SessionNode):
         self.soft_map_correction = self.declare_parameter("soft_map_correction", True).value
         self.use_map_localization = self.declare_parameter("use_map_localization", False).value
         self.returning = self.route == "return_home"
+        self.field_margin = self.declare_parameter("field_margin", False).value
+        self.result_pub = self.create_publisher(String, "/trial/status", qos.QOS_EVENT) if (
+            self.returning or self.route == "trench_four_smooth") else None
         if self.returning:
             self.team = self.declare_parameter("team", "blue").value
             # Require FULL before turning and again after settling.
@@ -103,7 +106,7 @@ class Planner(SessionNode):
             y = self.declare_parameter("start_y_m", math.nan).value
             self.trench_speed = self.declare_parameter("trench_speed", 0.5).value
             self.team = self.declare_parameter("team", "blue").value
-            self.route_plan = TRENCH_ROUTES[self.route](self.trench_speed, self.team)
+            self.route_plan = TRENCH_ROUTES[self.route](self.trench_speed, self.team, field_margin=self.field_margin)
             home = self.route_plan.home
             self.known_start = complex(home.real if math.isnan(x) else finite(x),
                                        home.imag if math.isnan(y) else finite(y))
@@ -148,6 +151,10 @@ class Planner(SessionNode):
             self.create_subscription(UInt64MultiArray, "/central/state", self.update, qos.QOS_STATE)
 
     def report(self, phase, reason=None):
+        if self.result_pub and phase in ("aborted", "complete"):
+            self.result_pub.publish(String(data=json.dumps(dict(
+                scenario=self.route, phase=phase, reason=reason, session=self.session,
+                seq=self.seq, team=self.team, field_margin=self.field_margin))))
         if reason:
             self.get_logger().warning(reason)
 
@@ -363,7 +370,7 @@ class Planner(SessionNode):
         from .field_map_node import rectangles
 
         start, heading = self.map_start(ns)
-        ReturnHome(self.team, map_start=(start, heading))  # Existing departure checks.
+        ReturnHome(self.team, map_start=(start, heading), field_margin=self.field_margin)  # Existing departure checks.
         _, walls = rectangles()
         for left, bottom, right, top in walls:
             distance = math.hypot(max(left-start.real, start.real-right, 0.),
@@ -396,7 +403,7 @@ class Planner(SessionNode):
             # Preserve the continuous yaw branch through the 2*pi crossing.
             target = scan.heading + math.tau
             heading = target + angle_delta(heading-target)
-            leg = ReturnHome(self.team, map_start=(start, heading))
+            leg = ReturnHome(self.team, map_start=(start, heading), field_margin=self.field_margin)
         except ValueError as exc:
             return self.finish(str(exc))
         self.origin, angle = self.map_transform
@@ -462,7 +469,7 @@ class Planner(SessionNode):
                     if not (xmin <= start.real <= xmax and 2.562 <= start.imag <= 4.362):
                         return self.finish("start pose outside safe home zone")
                     self.route_plan = TRENCH_ROUTES[self.route](self.trench_speed, self.team,
-                                                  map_start=(start, heading))
+                                                  map_start=(start, heading), field_margin=self.field_margin)
                 self.route_duration = self.route_plan.duration
                 self.origin, self.yaw = self.tracking_frame = (offset, angle)
             else:

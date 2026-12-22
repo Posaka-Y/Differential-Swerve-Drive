@@ -97,8 +97,8 @@ def parameters(contact):
 
 
 @lru_cache(None)
-def route(team, speed):
-    plan = TrenchFourSmooth(speed, team)
+def route(team, speed, field_margin=False):
+    plan = TrenchFourSmooth(speed, team, field_margin=field_margin)
     yaw = math.pi if team == "blue" else 0.0
     axis = complex(math.cos(yaw), -math.sin(yaw))
     refs = []
@@ -112,10 +112,10 @@ def route(team, speed):
     return plan.home, np.array(refs)
 
 
-def run(team, speed, field, mode, horizon, contact="contact", seed=17):
+def run(team, speed, field, mode, horizon, contact="contact", seed=17, field_margin=False):
     if (mode, horizon) not in CASES:
         raise ValueError("unknown strategy")
-    home, ref = route(team, speed)
+    home, ref = route(team, speed, field_margin)
     n = len(ref) - 9
     history = np.zeros((n + 1, 9))
     history[0, 2] = ref[0, 2]
@@ -273,6 +273,7 @@ if __name__ == "__main__":
         action="store_true",
         help="weak braking and repeat noise seeds on blue 1.5",
     )
+    parser.add_argument("--field-margin", action="store_true", help="use the inset field home and A/B20/B40")
     args = parser.parse_args()
     with args.output.open("w") as f:
         writer = None
@@ -291,7 +292,11 @@ if __name__ == "__main__":
             ]
         for team, speed, field, c, seed in jobs:
             for mode, h in CASES:
-                row = run(team, speed, field, mode, h, c, seed)
+                if args.field_margin and (mode,h) not in (("A",0),("B",20),("B",40)):
+                    continue
+                row = run(team, speed, field, mode, h, c, seed,args.field_margin)
+                if args.field_margin:
+                    row["field_margin"]=True
                 if not writer:
                     writer = csv.DictWriter(f, list(row), lineterminator="\n")
                     writer.writeheader()

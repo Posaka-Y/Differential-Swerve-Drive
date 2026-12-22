@@ -81,8 +81,20 @@ def robot(context):
         # The real upper adapter must never follow a simulated central's Ready/power state.
         raise RuntimeError("use_upper_dm:=true requires sim:=false (real central)")
     localization = {}
+    margin = mode == "field" and route in ("trench_four_smooth", "return_home")
+    if margin:
+        from dsd_ros2.trajectory import field_home
+        planner["field_margin"] = True
+    if route == "return_home" and (arg("start_x_m") or arg("start_y_m")):
+        if not (arg("start_x_m") and arg("start_y_m")):
+            raise ValueError("return_home needs both starting coordinates")
+        localization.update(init_x=float(arg("start_x_m")), init_y=float(arg("start_y_m")),
+                            init_yaw=math.radians(float(arg("start_yaw_deg"))))
+
     if trench and arg("use_field_map") == "true":
         default_x = 6.612 if arg("team") == "blue" else 0.388
+        if margin:
+            default_x = field_home(arg("team")).real
         localization.update(
             init_x=float(arg("start_x_m")) if arg("start_x_m") else default_x,
             init_y=float(arg("start_y_m")) if arg("start_y_m") else 3.462,
@@ -142,7 +154,7 @@ def robot(context):
         actions.append(node("monitor_api", host=arg("monitor_host"), port=int(arg("monitor_port"))))
     if upper_dm:
         actions.append(node("upper_dm", sdk_path=arg("upper_sdk"), uid_dir=arg("upper_uid_dir")))
-    if mode != "inspect" and (not sim or arg("gamepad") == "true"):
+    if mode != "inspect" and arg("external_pad") != "true" and (not sim or arg("gamepad") == "true"):
         actions.append(node("teleop", multi_trial=ground or bool(multi) or (mode == "trial" and trench), manual=mode not in ("trial", "probe") and not route and not use_mission, require_upper_drive_ok=upper_dm))
     if arg("use_urg") == "true":
         usb = PathJoinSubstitution([FindPackageShare("urg_node2_nl"), "launch", "usb_view.launch.py"])
@@ -180,6 +192,7 @@ def generate_launch_description():
             ("use_rsp", "false"),
             ("use_monitor_api", "false"),
             ("gamepad", "false"),
+            ("external_pad", "false"),
             ("record_bag", "false"),
             ("use_upper_dm", "false"),
         ]

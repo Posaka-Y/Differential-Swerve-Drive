@@ -97,7 +97,8 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j, 
             if departure:
                 initial, heading = departure
                 r.get_clock = Mock()  # Scan freshness uses the stepped simulation clock.
-                home = complex(6.612 if r.team == "blue" else .388, 3.462)
+                from dsd_ros2.trajectory import field_home
+                home = field_home(r.team) if r.field_margin else complex(6.612 if r.team == "blue" else .388, 3.462)
                 lost_modes = set()
             else:
                 initial = home = r.route_plan.home
@@ -168,6 +169,8 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j, 
                     ref = r.route_plan.sample((us-r.start)*1e-6).position
                     commanded = r.origin + cmath.exp(1j*r.yaw)*ref
                     peak = max(peak, abs(complex(x, y)-commanded))
+                if r.field_margin:
+                    assert .488 <= current.real <= 6.512
                 margin = min(margin, clearance(previous, current, walls))
                 previous = current
                 assert not r.drive_fault
@@ -917,3 +920,77 @@ def test_return_home_no_spin_at_perimeter(runner):
     field_tick(runner, 6.576+3.462j, math.pi)
     runner.report.assert_called_once_with("aborted", "insufficient clearance for return scan")
     runner.chunks.publish.assert_not_called()
+
+@pytest.mark.parametrize("runner", [
+    dict(route="trench_four_smooth", team="blue", trench_speed=speed,
+         planner_mode="feedforward", field_margin=True, start_yaw_deg=180.)
+    for speed in (1.,1.5)
+], indirect=True)
+@pytest.mark.parametrize("preview", [0,20,40])
+def test_field_margin_four(runner, preview):
+    run_sil(runner, 0, False, options=("--preview-ms",str(preview)) if preview else ())
+
+
+@pytest.mark.parametrize("runner", [
+    dict(route="return_home", team="blue", planner_mode="feedforward", field_margin=True)
+], indirect=True)
+@pytest.mark.parametrize("preview", [0,20,40])
+def test_field_margin_return(runner, preview):
+    run_sil(runner, 0, False, departure=(6+.831j, math.radians(179.7)),
+            options=("--preview-ms",str(preview)) if preview else ())
+
+
+@pytest.mark.parametrize("runner", [dict(route="trench_four_smooth", planner_mode="feedforward",
+                                          field_margin=True, team="blue")], indirect=True)
+def test_field_margin_abort_event(runner):
+    from tools.linux.trench_field import return_requested
+    runner.result_pub = Mock()
+    runner.session = (145, 7)
+    runner.seq = 12
+    runner.finish("tracking safety limit")
+    runner.finish("operator stop")
+    runner.result_pub.publish.assert_called_once()
+    event = json.loads(runner.result_pub.publish.call_args.args[0].data)
+    assert return_requested(event, (145,7))
+    assert not return_requested(event, (145,8))
+    assert not return_requested(event, (146,7))
+    assert not return_requested(dict(event, phase="complete"), (145,7))
+    assert not return_requested(dict(event, scenario="return_home"), (145,7))
+    assert not return_requested(dict(event, seq=0), (145,7))
+    assert not return_requested(event, None)
+    assert list(runner.mode.publish.call_args.args[0].data) == [link.STOP]
+
+
+def test_field_margin_return_gate(monkeypatch):
+    from tools.linux.trench_field import Watch
+    from types import SimpleNamespace
+    callbacks = {}
+    node = Mock()
+    node.create_subscription.side_effect = lambda typ, name, fn, qos: callbacks.update({name: fn})
+    w = Watch(node, "trench_four_smooth")
+    now = 2_000_000_000
+    monkeypatch.setattr(time, "time_ns", lambda: now)
+
+    def state(stamp, state, boot=145):
+        w.state(SimpleNamespace(data=[0, 7, state, 1, stamp, boot]))
+
+    state(now-900_000_000,3)
+    state(now-700_000_000,4)
+    assert not w.ready()
+    state(now-600_000_000,0)
+    state(now,0)
+    assert not w.ready()
+    for i in range(12):
+        ns = now - (11-i)*10_000_000
+        callbacks["/localization/status"](cm.encode_localization_status(cm.LocalizationStatusData(
+            ns, "map", cm.MODE_FULL, True, True, True, .01, 100, False)))
+        msg=PoseWithCovarianceStamped()
+        msg.header.frame_id="map"
+        msg.header.stamp=Time(nanoseconds=ns).to_msg()
+        msg.pose.pose.position.x=6.
+        msg.pose.pose.position.y=.83
+        msg.pose.pose.orientation=rotation(math.pi)
+        callbacks["/localization/pose"](msg)
+    assert w.ready() and w.fix()==pytest.approx((6.,.83,180.))
+    state(now,0,146)
+    assert not w.ready()

@@ -83,7 +83,13 @@ struct CentralIO {
 
 class CentralApp {
 public:
-    CentralApp(uint64_t boot, CentralIO io) : io(io), boot(boot), core(boot,trajectory_feedback,geometry) {}
+    CentralApp(uint64_t boot, CentralIO io) : io(io), boot(boot), core(boot,trajectory_feedback,geometry) {
+#ifdef DSD_TRAJECTORY_PREVIEW_MS
+        constexpr unsigned horizon=DSD_TRAJECTORY_PREVIEW_MS;
+        static_assert(horizon==20 || horizon==40);
+        core.set_preview_ms(horizon);
+#endif
+    }
     void can1_rx(uint64_t us, uint16_t id, const uint8_t *, uint8_t len);
     void can1_rx_lost(uint32_t count=1) { can1_rx_loss_events+=count; }
     void can3_rx_lost(uint32_t count=1) { drive_link.rx_loss_events+=count; }

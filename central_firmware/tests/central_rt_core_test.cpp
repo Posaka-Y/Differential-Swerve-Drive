@@ -95,8 +95,29 @@ void stationary_hold_test()
     assert(step(.1f).command.vx_mps < .1f);
 }
 
+void preview_test(unsigned ms, unsigned duration)
+{
+    Rig rig(trajectory_feedback, ms);
+    assert(!rig.core.set_preview_ms(40));
+    rig.ready();
+    rig.mode(RUN_TRAJ);
+    rig.pad();
+    auto c = chunk(1,rig.epoch,rig.now,.5f);
+    c.segments[0].duration_us=duration;
+    rig.in.twist.vx_mps=.4f;
+    assert(rig.send(TRAJECTORY_CHUNK,&c,c.size()));
+    const auto &out=rig.tick(State::Running);
+    const auto expected=.5f+(duration>ms*1000 ? .1f*ms*.001f*trajectory_feedback.kp_xy : 0.f);
+    assert(fabsf(out.command.vx_mps-expected)<1e-5f);
+    assert(out.reference.pose.x==0 && out.reference.twist.vx_mps==.5f);
+}
+
 int main()
 {
+    preview_test(0,60000);
+    preview_test(20,60000);
+    preview_test(40,60000);
+    preview_test(40,40000);
     RtInputs observed{};
     observed.pose = {1, 2, 1.57079633f};
     observed.twist = {1, 0, 0};

@@ -74,6 +74,12 @@ struct RtOutput {
 
 class CentralRtCore {
 public:
+    // Select only before a host binds. A session cannot change its horizon.
+    bool set_preview_ms(unsigned ms) {
+        if (source_ || (ms!=0 && ms!=20 && ms!=40)) return false;
+        preview_us_=ms*1000;
+        return true;
+    }
     bool clearing() const { return action_ == host::CLEAR_FAULT; }
     host::ControlDiag control_diag(uint64_t us) const {
         return {us, DSD_CONTROL_GAINS_HASH, fb_.kp_xy, fb_.kp_yaw, fb_.kd_xy, fb_.kd_yaw,
@@ -100,6 +106,7 @@ public:
 private:
     OperationController controller_;
     CentralFbConfig fb_;
+    unsigned preview_us_=0;
     CoordinatorConfig config_ = default_coordinator_config();
     CoordinatorState ik_{};
     RtOutput out_{};

@@ -243,6 +243,9 @@ KNOWN_PEERS = {
     R10_TAG: ("6c84ad27", "e081dc9c"),
     R11_TAG: ("c4144fb8", "e081dc9c"),
     0xa51f4fca: ("c4144fb8", "e081dc9c"),
+    # Fullrate-compatible preview candidates, not deployed release IDs.
+    0x8a5cfc23: ("c4144fb8", "e081dc9c"),
+    0xd8e81b2b: ("c4144fb8", "e081dc9c"),
 }
 
 

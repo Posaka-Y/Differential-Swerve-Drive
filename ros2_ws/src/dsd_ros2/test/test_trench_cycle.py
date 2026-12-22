@@ -75,7 +75,7 @@ def test_field_start_parameters(localized):
         assert (params["start_x_m"], params["start_y_m"]) == (6.4, 3.6)
 
 
-@pytest.mark.parametrize("team,expected_x,yaw_deg", [("blue", 6.612, 180.0), ("red", 0.388, 0.0)])
+@pytest.mark.parametrize("team,expected_x,yaw_deg", [("blue", 6.452, 180.0), ("red", 0.548, 0.0)])
 def test_field_map_localization_init(team, expected_x, yaw_deg):
     import math
     from unittest.mock import patch
@@ -282,3 +282,14 @@ def test_return_home_scan_one_revolution_then_hold():
     for t in (scan.turn_s, scan.duration, scan.duration+1):
         r = scan.sample(t)
         assert (r.yaw, r.omega, r.alpha) == (3*math.pi, 0., 0.)
+
+
+@pytest.mark.parametrize("team,x", [("blue", 6.452), ("red", .548)])
+def test_field_margin_shared_endpoint(team, x):
+    from dsd_ros2.trajectory import ReturnHome, TrenchFourSmooth, field_home
+    home=field_home(team)
+    assert home.real == pytest.approx(x)
+    assert min(x-.038,6.962-x)-.400-.060 == pytest.approx(.050)
+    for route in [ReturnHome(team,map_start=(6+.831j,3.14),field_margin=True),
+                  TrenchFourSmooth(1.5,team,map_start=(home,3.14),field_margin=True)]:
+        assert route.sample(route.duration).position == pytest.approx(home)

@@ -265,6 +265,11 @@ int main(int argc, char **argv) {
     Bridge b;
     for (int i=1; i<argc; ++i) {
         if (!strcmp(argv[i],"--stepped") && !stepped) stepped = true;
+        else if (!strcmp(argv[i],"--preview-ms") && i+1<argc) {
+            ++i;
+            if (strcmp(argv[i],"20") && strcmp(argv[i],"40")) return 2;
+            if (!b.core.set_preview_ms(unsigned(std::atoi(argv[i])))) return 2;
+        }
         else if (!strcmp(argv[i],"--trace-hold")) b.trace_hold = true;
         else if ((!strcmp(argv[i],"--curvature") || !strcmp(argv[i],"--lateral-slip")) && i+1<argc) {
             double &value = !strcmp(argv[i],"--curvature") ? b.curvature : b.lateral;

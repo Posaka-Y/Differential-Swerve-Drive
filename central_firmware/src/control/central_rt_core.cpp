@@ -331,7 +331,22 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     bool preview = false;
     if (s.trajectory_enabled) {
         const auto &r = out_.reference;
+        // Only forecast moving, fixed-heading translations. Keep live FF, hold,
+        // watchdog and reported applied sequence on the current reference.
         auto corr = trajectory_correction(fb_, r, in);
+        TrajectoryRef future{};
+        if (preview_us_ && !in.degraded_flags && !r.twist.omega_rad_per_s &&
+            hypotf(r.twist.vx_mps,r.twist.vy_mps) >= .001f &&
+            queue_.evaluate(now+preview_us_,future) && !future.twist.omega_rad_per_s &&
+            future.pose.yaw==r.pose.yaw) {
+            const float h=preview_us_*1e-6f;
+            const float c=cosf(in.pose.yaw), s=sinf(in.pose.yaw);
+            RtInputs predicted=in;
+            predicted.pose.x+=h*(c*v.vx_mps-s*v.vy_mps);
+            predicted.pose.y+=h*(s*v.vx_mps+c*v.vy_mps);
+            predicted.pose.yaw+=h*v.omega_rad_per_s;
+            corr=trajectory_correction(fb_,future,predicted);
+        }
         // Taper corrections into a planned stop only once inside the terminal
         // deadband so residual noise never chatters steering, while errors > 10 mm
         // still pull cleanly to the goal.
