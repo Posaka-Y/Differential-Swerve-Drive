@@ -1,3 +1,4 @@
+import math
 from pathlib import Path
 
 from launch.actions import (
@@ -79,6 +80,14 @@ def robot(context):
     if upper_dm and sim:
         # The real upper adapter must never follow a simulated central's Ready/power state.
         raise RuntimeError("use_upper_dm:=true requires sim:=false (real central)")
+    localization = {}
+    if trench and arg("use_field_map") == "true":
+        default_x = 6.612 if arg("team") == "blue" else 0.388
+        localization.update(
+            init_x=float(arg("start_x_m")) if arg("start_x_m") else default_x,
+            init_y=float(arg("start_y_m")) if arg("start_y_m") else 3.462,
+            init_yaw=math.radians(float(arg("start_yaw_deg"))),
+        )
     actions = [
         node("central_bridge", transport="pipe" if sim else "serial", port=arg("port"),
              capture_mode=arg("capture_mode"),
@@ -87,7 +96,7 @@ def robot(context):
              forward_upper_goal=not upper_dm, require_upper_drive_ok=upper_dm,
              control_source="auto_exclusive" if mode == "inspect" else source,
              ob_mode=ParameterValue("inspect" if mode == "inspect" else "off", value_type=str)),
-        node("localization"),
+        node("localization", **localization),
         node("lidar_detector"),
         node("world_model"),
     ]
@@ -198,7 +207,7 @@ def generate_launch_description():
                                   description="Initial map heading in degrees (east 0, north 90)"),
             DeclareLaunchArgument("start_x_m", default_value="", description="Map X, defaults to team home"),
             DeclareLaunchArgument("start_y_m", default_value="", description="Map Y, defaults to team home"),
-            DeclareLaunchArgument("trench_speed", default_value="0.5", choices=["0.5", "1.0", "1.5"]),
+            DeclareLaunchArgument("trench_speed", default_value="0.5", choices=["0.5", "1.0", "1.5", "2.0"]),
             DeclareLaunchArgument("use_field_map", default_value="false", choices=["true", "false"]),
             DeclareLaunchArgument("team_color", default_value="red", choices=["red", "blue"]),
             DeclareLaunchArgument("monitor_host", default_value="127.0.0.1"),

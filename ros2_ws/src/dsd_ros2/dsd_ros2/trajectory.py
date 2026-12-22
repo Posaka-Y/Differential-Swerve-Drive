@@ -149,8 +149,8 @@ class TrenchCycle:
     trench_ys = (2.481, 4.443)
 
     def __init__(self, speed_m_s=0.5, team="blue", dwell_s=1.0, *, map_start=None):
-        if finite(speed_m_s) not in (0.5, 1.0, 1.5) or team not in ("blue", "red"):
-            raise ValueError("expected 0.5/1.0/1.5 m/s and blue/red")
+        if finite(speed_m_s) not in (0.5, 1.0, 1.5, 2.0) or team not in ("blue", "red"):
+            raise ValueError("expected 0.5/1.0/1.5/2.0 m/s and blue/red")
         if finite(dwell_s) <= 0:
             raise ValueError("expected positive dwell")
         self.home = complex(6.612 if team == "blue" else 0.388, 3.462)
@@ -269,6 +269,11 @@ class _SmoothLeg:
     rate_max = math.radians(240)
 
     def __init__(self, points, speed, entering, exiting):
+        high_speed = speed > 1.5
+        a_tan_max = 1.30 if high_speed else self.a_tan_max
+        a_brake_max = 0.95 if high_speed else self.a_brake_max
+        a_lat_max = 0.95 if high_speed else self.a_lat_max
+        trench_cap = 1.00 if high_speed else .80
         path, limit = [], []
         for p, curvature in _fillet_path(points):
             # Subdivide long straights so acceleration and braking can meet.
@@ -279,23 +284,23 @@ class _SmoothLeg:
                     path.append(a+(p-a)*(k/n))
                     limit.append(speed**2)
             path.append(p)
-            limit.append(min(speed**2, self.a_lat_max/curvature, (self.rate_max/curvature)**2)
+            limit.append(min(speed**2, a_lat_max/curvature, (self.rate_max/curvature)**2)
                          if curvature else speed**2)
         # Reserve tracking margin for map slew on both trench straights.
         for i, p in enumerate(path):
             if ((entering and p.imag == points[-1].imag)
                     or (exiting and p.imag == points[0].imag)):
-                limit[i] = min(limit[i], .80**2)
+                limit[i] = min(limit[i], trench_cap**2)
         ds = [abs(b-a) for a, b in itertools.pairwise(path)]
         limit[0] = limit[-1] = 0.
         for i, distance in enumerate(ds):
-            limit[i+1] = min(limit[i+1], limit[i]+2*self.a_tan_max*distance)
+            limit[i+1] = min(limit[i+1], limit[i]+2*a_tan_max*distance)
         remaining = 0.
         for i in reversed(range(len(ds))):
             remaining += ds[i]
             # Brake before the home turn. Leave room for spline smoothing
             # ahead of the final 0.65 m, including the stop at the wall.
-            braking = self.a_brake_max
+            braking = a_brake_max
             if not entering:
                 if remaining <= .70:
                     limit[i] = min(limit[i], .20**2)

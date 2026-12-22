@@ -712,10 +712,19 @@ def test_ground_trench_smooth(runner):
 @pytest.mark.parametrize("runner", [
     dict(route="trench_four_smooth", team=team, trench_speed=speed, planner_mode="feedforward",
          start_yaw_deg=180., use_map_localization=False)
-    for speed in (.5, 1., 1.5) for team in ("blue", "red")
+    for speed in (.5, 1., 1.5, 2.) for team in ("blue", "red")
 ], indirect=True)
 def test_ground_trench_four_smooth(runner):
     run_sil(runner, 0, False)
+
+
+@pytest.mark.parametrize("runner", [
+    dict(route="trench_four_smooth", team="blue", trench_speed=speed, planner_mode="feedforward",
+         start_yaw_deg=180., use_map_localization=False, soft_map_correction=True)
+    for speed in (1.5, 2.)
+], indirect=True)
+def test_four_smooth_soft_map_sil(runner):
+    run_sil(runner, 0, False, drift=-.100+0j)
 
 
 @pytest.mark.parametrize("runner", [

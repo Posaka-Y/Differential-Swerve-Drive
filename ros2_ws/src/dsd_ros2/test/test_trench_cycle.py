@@ -75,6 +75,30 @@ def test_field_start_parameters(localized):
         assert (params["start_x_m"], params["start_y_m"]) == (6.4, 3.6)
 
 
+@pytest.mark.parametrize("team,expected_x,yaw_deg", [("blue", 6.612, 180.0), ("red", 0.388, 0.0)])
+def test_field_map_localization_init(team, expected_x, yaw_deg):
+    import math
+    from unittest.mock import patch
+
+    path = Path(__file__).resolve().parents[1] / "launch/robot.launch.py"
+    ctx = LaunchContext()
+    with patch("launch_ros.actions.Node") as node:
+        launch = runpy.run_path(str(path))
+        for action in launch["generate_launch_description"]().entities[:-1]:
+            action.execute(ctx)
+        ctx.launch_configurations.update(
+            mode="field", sim="false", route="trench_four_smooth",
+            team=team, trench_speed="2.0", start_yaw_deg=str(yaw_deg),
+            use_field_map="true",
+        )
+        launch["robot"](ctx)
+    loc_params, = [call.kwargs["parameters"][-1] for call in node.call_args_list
+                   if call.kwargs["executable"] == "dsd_localization"]
+    assert loc_params["init_x"] == pytest.approx(expected_x)
+    assert loc_params["init_y"] == pytest.approx(3.462)
+    assert loc_params["init_yaw"] == pytest.approx(math.radians(yaw_deg))
+
+
 @pytest.mark.parametrize("team,home,lane", [("blue", 6.612, 6.), ("red", .388, 1.)])
 @pytest.mark.parametrize("on_lane", [False, True])
 def test_pullout_and_dwell(team, home, lane, on_lane):
@@ -149,7 +173,7 @@ def test_smooth_profile(team, speed):
 
 
 @pytest.mark.parametrize("team", ["blue", "red"])
-@pytest.mark.parametrize("speed", [.5, 1., 1.5])
+@pytest.mark.parametrize("speed", [.5, 1., 1.5, 2.])
 def test_four_smooth_profile(team, speed):
     import math
     from dsd_ros2.field_map_node import rectangles
@@ -166,6 +190,10 @@ def test_four_smooth_profile(team, speed):
     assert len(timber) == 14
     stops = [3.5+2.481j, 3.5+0.519j, 3.5+4.443j, 3.5+6.405j, plan.home]
     previous = plan.home
+    trench_cap = 1.00 if speed > 1.5 else .80
+    accel_cap = 2.0 if speed > 1.5 else 1.5
+    lat_cap = 1.6 if speed > 1.5 else 1.2
+    tan_cap = 1.6 if speed > 1.5 else 1.2
     for t, h, stop in zip(plan.starts, plan.travel, stops, strict=True):
         assert plan.sample(t+h+.5).position+plan.home == pytest.approx(stop)
         assert plan.sample(t+h+.5) == trial.sample(t+h+.5)
@@ -180,16 +208,16 @@ def test_four_smooth_profile(team, speed):
             previous = p
             v, a = ref.velocity, ref.acceleration
             if 2.0 <= p.real <= 5.0:
-                assert abs(v) <= .80 + 1e-9
+                assert abs(v) <= trench_cap + 1e-9
             if stop == plan.home and abs(p-plan.home) <= .45:
                 assert abs(v) <= .21
                 assert abs(a) <= .5 + 1e-9
-            assert abs(v) <= speed and abs(a) <= 1.5
+            assert abs(v) <= speed and abs(a) <= accel_cap
             if 0 < k < round(h/.002):
                 assert abs(v) > 0
                 assert abs((a/v).imag) < math.radians(240)
-                assert abs((a/v).imag)*abs(v) <= 1.2
-                assert abs((a/v).real)*abs(v) <= 1.2
+                assert abs((a/v).imag)*abs(v) <= lat_cap
+                assert abs((a/v).real)*abs(v) <= tan_cap
         for k in range(round(h/.08)+1):
             at = t+k*.08
             before, after = plan.sample(at-1e-8), plan.sample(at+1e-8)

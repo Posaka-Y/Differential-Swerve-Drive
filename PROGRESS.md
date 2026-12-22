@@ -19,7 +19,8 @@
 - 既存の `TrenchSmooth`（2トレンチ、最新 `2b563a74` の減速・横加速度緩和版）を汎用化し、第3 (`y=2.481`) → 第4 (`y=0.519`) → 第2 (`y=4.443`) → 第1 (`y=6.405`) → ホームを C² 連続で進入退出する `TrenchFourSmooth`（`route:=trench_four_smooth`）を `ros2_ws/src/dsd_ros2/dsd_ros2/trajectory.py` と `launch/robot.launch.py` に追加した。`ReturnHome` も第1・第4トレンチ内からの安全な帰還に対応させた。
 - 所要時間は `0.5 m/s` 75.24 s、`1.0 m/s` 54.44 s、`1.5 m/s` 53.08 s（各トレンチ中央 `x=3.500 m` とホームで 1.0 s 停止）。
 - テスト：`test_trench_cycle.py` 42/42 PASS（全14木枠との 480 mm クリアランス・トレンチ内 0.80 m/s 制限・ホーム終端 0.20 m/s・C²連続性・Launch 配線・ReturnHome）、`test_ground_trial.py` の `test_ground_trench_four_smooth` 6/6 PASS（青/赤 × 0.5/1.0/1.5 m/s で V3 SIL 閉ループ完走、ピーク追従誤差 5.06〜5.51 mm、木枠余裕 80.23〜80.58 mm）。[経路・速度プロファイル図](output/sim-review/trench-four-smooth-20261222.png)。
-- 状態：実装済み・V3 SIL 検証済み（実機走行は未実施）。次は mini PC 側へ反映し、`trench_speed:=0.5` → `1.0` → `1.5` の順で実機確認する。
+- 状態：実装済み・V3 SIL 検証済み。mini PC へ配備し、実機 `1.0 m/s`（青側）で **2本連続完走（Fault 0、2,732 chunks / 54.64 s、2本目は 1 kHz fullrate 欠落 0）** を達成（`.local/logs/trench_four_smooth_1p0_20261222_191853`, `192819`）。
+- **LiDAR 初期姿勢自動連携＋`2.0 m/s` 高速モード追加**：実走ログ解析で `robot.launch.py` から `dsd_localization` へ `init_x/init_y/init_yaw` が未接続だったことを特定・修正。実機ログ `192819` の走行区間（59.7 s）を初期姿勢 `(6.612, 3.462, π)` でオフラインリプレイし、994 走査採用・照合残差 p50 **10.12 mm**（p95 12.13 mm）・帰着差 **2.0 mm** を確認。あわせて `trench_speed:=2.0`（`a_tan=1.30, a_brake=0.95, a_lat=0.95`, トレンチ内 `1.00 m/s`, 4トレンチ **47.64 s**）を追加し、`test_trench_cycle.py` 46/46 PASS、`test_ground_trial.py` の 4トレンチ＋ソフト地図補正（−100 mm ドリフト注入、帰着誤差 **0.78 mm**）10/10 PASS。[LiDARリプレイ・2.0 m/s比較図](output/sim-review/trench-four-lidar-and-2mps-20261222.png)。次は実機で LiDAR 補正 ON の `1.5 m/s` → `2.0 m/s` を検証する。
 
 ## 2026-12-21　turn-power の起動待ちと停止診断
 
