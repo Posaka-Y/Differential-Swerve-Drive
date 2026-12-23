@@ -2,7 +2,7 @@
 
 **試験・判定変更前に必読**　[試験を進めるための判断方針](../docs/testing/TEST_POLICY.md)。
 
-12/23 [駆動R6 df06af88＋中央yaw6r6 6c341bc2](../output/sim-review/ff-window-20261223/README.md)は未書込み。現行yaw6＋R5維持。配備判断後は無励磁照合、台上反転・保持、青1.0で230051と比較。
+12/23 [駆動R6 df06af88＋中央yaw6r6 6c341bc2](../output/sim-review/ff-window-20261223/README.md)を配備（駆動boot 226/130/143、中央boot 151）。台上手動と青1.0の1周（232836）を故障なしで完了。標準2.0は保留。復旧は中央yaw6を先、駆動R5を後。
 
 12/23 上半身の実機系はDM-USB2FDCAN→J301、直近照合版 `6e8ee084`。中央CAN向けupper_v3とは別系統。[操作・原点順](../docs/software/OB_DEMO_HANDOFF.md)はZ下限→上限→25 mm下で保持→R収納→伸展。閉500 µs、開1600 µs。空荷Rのモデル候補は未学習3区間で位置RMSE 1.386 mm、速度11.189 mm/s。次は荷重時の検証。設定・配備は据置。
 
