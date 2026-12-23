@@ -32,3 +32,11 @@ cmake --build "$OUT/build" --target dsd_sim_f405
 "$ISAAC_PYTHON" simulation/isaac_sim/trench_night.py "$OUT" "$UNTIL"
 python3 -m tools.fullrate.trench_entry_panel "$OUT/timber.csv"
 ```
+
+## 12/23 朝の結果
+
+06:00 JSTの時間上限でholdout-2.0-40-1がTimeoutExpired。36/48バッチ保存、探索552走・独立評価624走。保存した1,176走は4入口通過、settled、休止異常なし。未保存の試行は母数外。2.0 m/s独立評価は40 ms・各案12走のみで、先読み比較は未成立。
+
+[再集計](isaac.csv) は `python -m tools.fullrate.trench_isaac_review tmp/trench-night` で保存済みNPZから生成。真値が入口Xを越えた最初の10 ms標本で、車体と測位の横ずれ絶対値を比較。negative_gapは走行中に公称木枠（東西外枠除外）と半径400 mmの円が幾何的に重なる走数。物理衝突は模擬していない。
+
+1.5 m/s独立評価（12条件×4配置、左右反転含む）の現行経路・先読みなしでは、入口の真値横ずれ中央値が第3→4→2→1の順で11.87、32.12、58.89、83.29 mm。測位側は2.11、1.92、2.19、1.79 mm。36/48走で余裕が負。各走の最大横ずれ中央値は現行83.29、整列位置変更86.55、早期減速85.26、両方87.23 mm。全変更で所要時間も増加。20/40 ms先読みも現行経路で改善せず。採用は保留。次は実機と同じ地図補正を入れ、同一条件で測位のずれと木枠余裕を比較する。
