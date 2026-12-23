@@ -16,7 +16,7 @@
       "release_id": "central-v3-can-relay-20261223-yaw6",
       "manifest": "central-v3-can-relay-20261223-yaw6/manifest.json",
       "build_id": "7d89975f213b979e70a91ac9e5108b53ad27cad386d44eae3047ceb561edf827",
-      "state": "Installed 2026-12-23 via USB DFU, 512 KiB readback matched, boot 149, unpowered preflight no FAIL. Not yet driven; rollback FF40 165e5bc5."
+      "state": "Installed 2026-12-23 via USB DFU, 512 KiB readback matched, boot 149, unpowered preflight no FAIL. First drive 230051 completed at 1.0 m/s; rollback FF40 165e5bc5."
     },
     "odometry": {
       "release_id": "odom-v3-can-20261221",
