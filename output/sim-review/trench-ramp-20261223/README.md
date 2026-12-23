@@ -31,3 +31,15 @@ Isaac Labの選別では全条件で4往復・帰着整定、異常なし、補�
 python3 simulation/isaac_sim/trench_ramp_review.py tmp/ramp-1223
 OPENBLAS_NUM_THREADS=1 ~/projects/IsaacLab-6.1/.venv/bin/python simulation/isaac_sim/trench_ramp_planar.py
 ```
+
+## 11:59 舵角の折り返し調査
+
+4ef46546の探索48走と独立評価120走（hold-15-0まで）で、firmware_stopは3走。全件で停止を挟む10 msの実測舵角に約720°の飛びがあった。[時刻照合と入力の単独再現](steer-events.csv)。同一走の停止後16.37秒に生じた別軸の飛びは停止件数に含めない。進行中のhold-15-1はこの集計の対象外。
+
+[シムの測定処理](../../../simulation/isaac_sim/field_lab.py#L429)は関節位置から直接ゼロ点・符号と4096分解能を適用している。USD軸と初期位置を逆算すると、例として3番の符号反映後の関節角は358.870°から−359.812°へ不連続に移る。駆動入力は312.100°から−406.582°へ変化。中央への20 ms保持入力と[駆動への1 ms入力](../../../central_firmware/sil/v3_isaac_bridge.cpp#L201)は同じ非連続の測定値を使う。[実機](../../../firmware/canonical/drive_v3_main.c#L183)はAMT22の連続する有効標本のカウント差を積算するため、この入力生成過程が異なる。
+
+ブリッジの30 ms先行を除いて停止時刻と局番号を照合。1 msログの実測と目標（COMMIT値）を使い、同じホスト版に静止目標・ローター速度ゼロで入力した。直接入力では3件ともDRIVE_ERR_LIMITS（16）、前後のカウント差から巻数を復元した場合は目標との差の絶対値0.50、0.96、6.41°で全て許可を維持。10 ms保存波形と停止時点での要因切り分けであり、全走の再試験ではない。
+
+次の変更候補はシムの1 msサンプルで各局の初期角を保存し、AMT22相当の差分を積算して中央と駆動へ共通に渡すこと。駆動側の120°保護は維持する。既存試験の停止結果は変更せず、追従限界停止と実機233056のCAN異常は別件とする。
+
+再集計は開発PCで `~/projects/IsaacLab-6.1/.venv/bin/python simulation/isaac_sim/trench_steer_review.py tmp/ramp-1223`。標準エラーに出る31 msのinhibitは単独再現の結果。

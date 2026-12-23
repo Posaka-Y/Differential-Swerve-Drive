@@ -1,0 +1,5 @@
+batch,lane,case,module,stop_s,before_deg,after_deg,joint_before_deg,joint_after_deg,jump_deg,encoder_delta_deg,jump_end_s,inhibit_steer,inhibit_target,raw_error,continuous_error,status,raw_permitted,accumulated_permitted
+hold-15-0,0,b2-0-L,3,34.579,312.1,-406.582,358.87,-359.812,-718.682,1.318,34.58,-406.76,312.28,-719.04,0.96,at_stop,False,True
+hold-15-0,5,b2-1-L,1,16.272,-368.35,346.377,-359.368,355.358,714.727,-5.273,16.28,350.6,-375.81,726.41,6.41,at_stop,False,True
+hold-15-0,5,b2-1-L,2,16.272,-283.799,433.477,-357.737,359.539,717.275,-2.725,16.37,,,,,other,,
+hold-15-0,22,b2-5-L,3,31.975,312.627,-406.055,359.317,-359.365,-718.682,1.318,31.98,-406.67,312.83,-719.5,0.5,at_stop,False,True

@@ -788,3 +788,6 @@ f08b6d06、[52走の集計](output/sim-review/trench-lidar-20261223/README.md)�
 
 ### 2026-12-23 青側の毎回補給ルート
 トレンチ間を直行するデモから競技用往復を分離。--supplyで最初はX=6.452 mから進入し、全4退出でX=6.400 m、Y=3.462 mに帰着。[平面モデル32走](output/sim-review/trench-supply-20261223/README.md)で停止末尾最大誤差4.31 mm。26テストと48レーン設定生成を確認。既存GPU比較を継続、補給版GPU試験と球の干渉評価は未実施。
+
+### 2026-12-23 11:59 Isaac Lab舵角の不連続
+4ef46546の保存168走で3件のfirmware_stopを照合。[停止時の入力再現](output/sim-review/trench-ramp-20261223/README.md)で、ローター速度ゼロでも生の関節角を渡した場合に限り3件ともDRIVE_ERR_LIMITS。実機相当の巻数復元で許可維持。関連CTest 3件合格。今回は診断のみで、試験中の入力・駆動保護・実機は変更なし。
