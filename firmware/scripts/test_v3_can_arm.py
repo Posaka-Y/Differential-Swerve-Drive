@@ -500,8 +500,8 @@ def field_cycle(unit):
 
 
 def drive_roundtrip(unit):
-    """Real R5 -> local CAN application -> R5 via the resident loader."""
-    folder = ROOT / "releases/drive-v3-can-20261221-r5"
+    """Real R6 -> local CAN application -> R6 via the resident loader."""
+    folder = ROOT / "releases/drive-v3-can-20261223-r6"
     key = "artifacts/drive_v3_can_g474.bin"
     old = (folder / key).read_bytes()
     manifest = json.loads((folder / "manifest.json").read_text())
@@ -523,7 +523,7 @@ def drive_roundtrip(unit):
         if boot < 188:
             assert b.send(request(b"BOOT", 0, UID)) is None and b.reset
             b = Board(unit, b.flash())
-    print(f"ID {unit}: R5 -> candidate -> R5 OK")
+    print(f"ID {unit}: R6 -> candidate -> R6 OK")
 
 
 def failures(unit):

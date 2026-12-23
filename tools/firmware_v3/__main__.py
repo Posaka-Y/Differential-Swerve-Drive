@@ -15,7 +15,7 @@ from .client import Relay
 from .images import (
     CENTRAL,
     CENTRAL_DEV9,
-    CENTRAL_YAW6, CENTRAL_YAW6_R6, DRIVE_R6,
+    CENTRAL_YAW6, CENTRAL_YAW6_R6, CENTRAL_YAW6_R7, DRIVE_R6, DRIVE_R7,
     DRIVE_DEV7_A,
     ODOM_DEV2,
     CENTRAL_20261221,
@@ -117,9 +117,10 @@ def audit_fullrate_pair(catalog, r11=False):
     print(f"OK full-rate pair Central={central.tag:08x} Drive={drive.tag:08x}")
 
 
-def audit_yaw6_pair(catalog):
+def audit_yaw6_pair(catalog, *, r7=False):
     old, new, yaw6, candidate = (read_image(name) for name in (
-        DRIVE_20261221_R5, DRIVE_R6, CENTRAL_YAW6, CENTRAL_YAW6_R6))
+        (DRIVE_R6, DRIVE_R7, CENTRAL_YAW6_R6, CENTRAL_YAW6_R7) if r7 else
+        (DRIVE_20261221_R5, DRIVE_R6, CENTRAL_YAW6, CENTRAL_YAW6_R6)))
     # Reject any central change beyond the two tag words.
     expected = yaw6.data
     for before, after in ((yaw6, candidate), (old, new)):
@@ -131,6 +132,7 @@ def audit_yaw6_pair(catalog):
     catalog.update({x.release: x for x in (old, new, yaw6, candidate)})
 
 
+YAW6R6_ACTIONS = ("install-yaw6r6-r7", "restore-yaw6r6-r6", "recover-yaw6r6-r7")
 YAW6_ACTIONS = ("install-yaw6-r6", "restore-yaw6-r5", "recover-yaw6-r6")
 R11_ACTIONS = ("install-20261221-r5", "restore-20261221-r4", "recover-20261221-r5")
 R10_ACTIONS = ("install-20261221-r4", "restore-20261221-r3", "recover-20261221-r4")
@@ -147,20 +149,24 @@ def dated_transition(args, catalog):
     r8 = getattr(args, "via_20261221_r8", False)
     r11 = getattr(args, "via_20261221_r11", False)
     r10 = getattr(args, "via_20261221_r10", False)
+    yaw6r6 = getattr(args, "via_yaw6r6", False)
     yaw6 = getattr(args, "via_yaw6", False)
-    if not (dev9 or candidate or r2 or r3 or r8 or r10 or r11 or yaw6):
-        require(args.action not in DATED_ACTIONS + R3_ACTIONS + R8_ACTIONS + R10_ACTIONS + R11_ACTIONS + YAW6_ACTIONS, "select a dated relay")
+    if not (dev9 or candidate or r2 or r3 or r8 or r10 or r11 or yaw6 or yaw6r6):
+        require(args.action not in DATED_ACTIONS + R3_ACTIONS + R8_ACTIONS + R10_ACTIONS + R11_ACTIONS + YAW6_ACTIONS + YAW6R6_ACTIONS, "select a dated relay")
         return None
-    require(sum((dev9, candidate, r2, r3, r8, r10, r11, yaw6)) == 1 and not args.via_r4 and not args.via_r8, "conflicting relays")
-    if r3 or r8 or r10 or r11 or yaw6:
-        relay = catalog[CENTRAL_YAW6 if yaw6 else CENTRAL_20261221_R11 if r11 else CENTRAL_20261221_R10 if r10 else
+    require(sum((dev9, candidate, r2, r3, r8, r10, r11, yaw6, yaw6r6)) == 1 and not args.via_r4 and not args.via_r8, "conflicting relays")
+    if r3 or r8 or r10 or r11 or yaw6 or yaw6r6:
+        relay = catalog[CENTRAL_YAW6_R6 if yaw6r6 else CENTRAL_YAW6 if yaw6 else CENTRAL_20261221_R11 if r11 else CENTRAL_20261221_R10 if r10 else
                         CENTRAL_20261221_R8 if r8 else CENTRAL_20261221_R3]
         if args.unit == 4:
             odom = catalog[ODOM_20261221]
             require(args.action == "identify" and args.expected == odom.tag, "relay only identifies Odom")
             return relay, odom, odom
         require(args.unit in (1, 2, 3), "invalid drive unit")
-        if yaw6:
+        if yaw6r6:
+            old, new = catalog[DRIVE_R6], catalog[DRIVE_R7]
+            install, restore, recover = YAW6R6_ACTIONS
+        elif yaw6:
             old, new = catalog[DRIVE_20261221_R5], catalog[DRIVE_R6]
             install, restore, recover = YAW6_ACTIONS
         elif r11:
@@ -181,11 +187,11 @@ def dated_transition(args, catalog):
         new = catalog[ODOM_20261221 if args.unit == 4 else DRIVE_20261221]
         install, restore, recover = DATED_ACTIONS
     if args.action == "reboot-drive":
-        peer = old if (r3 or r8 or r10 or r11 or yaw6) and args.expected == old.tag else new
+        peer = old if (r3 or r8 or r10 or r11 or yaw6 or yaw6r6) and args.expected == old.tag else new
         require(args.unit in (1, 2, 3) and args.expected == peer.tag, "unexpected drive for reboot")
         return relay, peer, peer
     if args.action == "identify":
-        peer = old if (dev9 or r3 or r8 or r10 or r11 or yaw6) and args.expected == old.tag else new
+        peer = old if (dev9 or r3 or r8 or r10 or r11 or yaw6 or yaw6r6) and args.expected == old.tag else new
         require(args.expected == peer.tag, "unexpected peer for selected relay")
         return relay, peer, peer
     require(args.action in (install, restore, recover), "unsupported action for dated relay")
@@ -337,6 +343,7 @@ def main(argv=None):
             *R10_ACTIONS,
             *R11_ACTIONS,
             *YAW6_ACTIONS,
+            *YAW6R6_ACTIONS,
             "verify",
             "identify",
             "reboot-drive",
@@ -357,6 +364,7 @@ def main(argv=None):
     )
     parser.add_argument("--unit", type=int, choices=range(1, 5))
     relay = parser.add_mutually_exclusive_group()
+    relay.add_argument("--via-yaw6r6", action="store_true")
     relay.add_argument("--via-yaw6", action="store_true")
     relay.add_argument("--via-dev9", action="store_true")
     relay.add_argument("--via-20261221", action="store_true")
@@ -392,12 +400,12 @@ def main(argv=None):
                 parser.error("reboot-drive does not accept --confirm-sha256")
         elif a.action != "identify" and not a.confirm_sha256:
             parser.error("each write needs its own --confirm-sha256")
-    elif any((a.unit, a.expected, a.confirm_sha256, a.motor_power_off, a.via_r4, a.via_r8, a.via_dev9, a.via_20261221, a.via_20261221_r2, a.via_20261221_r3, a.via_20261221_r8, a.via_20261221_r10, a.via_20261221_r11, a.via_yaw6)):
+    elif any((a.unit, a.expected, a.confirm_sha256, a.motor_power_off, a.via_r4, a.via_r8, a.via_dev9, a.via_20261221, a.via_20261221_r2, a.via_20261221_r3, a.via_20261221_r8, a.via_20261221_r10, a.via_20261221_r11, a.via_yaw6, a.via_yaw6r6)):
         parser.error("offline verify only accepts --robot-root")
     try:
         catalog = audit(a.robot_root)
-        if a.via_yaw6:
-            audit_yaw6_pair(catalog)
+        if a.via_yaw6 or a.via_yaw6r6:
+            audit_yaw6_pair(catalog, r7=a.via_yaw6r6)
         if a.via_20261221_r10 or a.via_20261221_r11:
             audit_fullrate_pair(catalog, a.via_20261221_r11)
         if a.via_20261221_r8:

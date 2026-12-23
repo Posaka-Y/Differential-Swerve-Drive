@@ -42,6 +42,8 @@ DRIVE_20261221_R4 = "drive-v3-can-20261221-r4"
 CENTRAL_YAW6 = "central-v3-can-relay-20261223-yaw6"
 CENTRAL_YAW6_R6 = "central-v3-can-relay-20261223-yaw6r6"
 DRIVE_R6 = "drive-v3-can-20261223-r6"
+CENTRAL_YAW6_R7 = "central-v3-can-relay-20261224-yaw6r7"
+DRIVE_R7 = "drive-v3-can-20261224-r7"
 DRIVE_20261221_R5 = "drive-v3-can-20261221-r5"
 ODOM_20261221 = "odom-v3-can-20261221"
 # Deployed pair. Building or verifying a candidate never changes this choice.
@@ -250,6 +252,7 @@ KNOWN_PEERS = {
     0x8a5cfc23: ("c4144fb8", "e081dc9c"),
     0xd907aa09: ("c4144fb8", "e081dc9c"),
     0x6c341bc2: ("df06af88", "e081dc9c"),
+    0x9af64f34: ("487973be", "e081dc9c"),
     0x165e5bc5: ("c4144fb8", "e081dc9c"),
     0xd8e81b2b: ("c4144fb8", "e081dc9c"),
 }

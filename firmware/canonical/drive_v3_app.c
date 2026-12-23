@@ -9,7 +9,7 @@ static const float rotor_ratio = 3591.0f / 187.0f;
 
 void drive_init(drive_app_t *a, drive_io_t io, uint8_t id, uint64_t boot)
 {
-    *a = (drive_app_t){.io=io, .id=id, .session.node_boot=boot, .drive_accel_ff_gain=2.0f};
+    *a = (drive_app_t){.io=io, .id=id, .session.node_boot=boot, .drive_accel_ff_gain=4.0f};
     unit_controller_config_t cfg = unit_controller_bench_defaults;
     /* Match deployed ground drive_rc (cbc11e52) mechanical/braking headroom. */
     cfg.steer_max_rpm = 90.0f;

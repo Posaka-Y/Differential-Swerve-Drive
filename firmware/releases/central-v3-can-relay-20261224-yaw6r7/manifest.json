@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v3-can-relay-20261224-yaw6r7",
+  "role": "central",
+  "firmware_version": "3.0.0-v3.20261224-yaw6r7",
+  "hardware_profile": "central-v2-stm32g474re",
+  "purpose": "commissioning",
+  "state": "candidate",
+  "source_commit": "7ca2c0edc7f584aa84cb6d033ff65138d0794137",
+  "created_utc": "2026-12-23T16:11:03.285048+00:00",
+  "build_recipe": "bash firmware/canonical/build_all_arm.sh --can-apps && DSD_YAW6=1 DSD_TRAJECTORY_LEAD_MS=40 DSD_TRAJECTORY_PREVIEW_MS=40 bash firmware/canonical/build_central_usb.sh \"$DEPS\" --can-relay",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "constants_hash": "cc9ba9fa",
+  "build_id": "0869b215d6b63243fead3e0e5684810942a1a428095d3cf0b5447b3e65e06074",
+  "normalized_sha256": "9af64f34afb812cf681c6188a46eb5e5a63205c25daac28ae5a46f9a9e49faec",
+  "embedded_build_tag": "9af64f34",
+  "artifacts": {
+    "artifacts/central_v3_g474.bin": {
+      "sha256": "0869b215d6b63243fead3e0e5684810942a1a428095d3cf0b5447b3e65e06074",
+      "bytes": 61372
+    }
+  },
+  "validation": {
+    "hardware_write": false,
+    "motor_power": false,
+    "motion_test": false,
+    "evidence": "../../../output/sim-review/ff4-20261224/README.md",
+    "ctest_passed": 30,
+    "host_pytest_passed": 153,
+    "host_pytest_skipped": 6,
+    "ros2_passed": 282,
+    "unicorn_candidate": [
+      "R6 to R7 and back on IDs 1-3",
+      "boot and rotation",
+      "mixed drive rejection in both directions",
+      "yaw6r6 relay interrupted install and rollback recovery on ID 1"
+    ],
+    "limitations": "Offline only. Larger expiry current steps and unloaded overshoot. Confirm polarity after central reboot before lifted teleop."
+  },
+  "required_peers": {
+    "drive": "drive-v3-can-20261224-r7",
+    "odometry": "odom-v3-can-20261221"
+  },
+  "rollback_release": "central-v3-can-relay-20261223-yaw6r6",
+  "source_dirty": false,
+  "protocols": [
+    "host-bin/3",
+    "CAN3 FD v2",
+    "CAN1 Compact v2b"
+  ],
+  "dependency_pins": "../../canonical/build_central_usb.sh"
+}

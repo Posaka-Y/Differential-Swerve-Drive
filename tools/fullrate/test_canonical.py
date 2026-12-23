@@ -45,7 +45,7 @@ class Canonical(unittest.TestCase):
                 patch.object(images, "read_current_release_ids") as current:
             current.return_value = (images.CENTRAL_20261221_R9, "", "")
             self.assertEqual(images.fullrate_tags(), {images.R10_TAG, images.R11_TAG, 0xa51f4fca, 0xabcdef12,
-                                                       0x8a5cfc23, 0xd8e81b2b, 0x165e5bc5, 0xd907aa09, 0x6c341bc2})
+                                                       0x8a5cfc23, 0xd8e81b2b, 0x165e5bc5, 0xd907aa09, 0x6c341bc2, 0x9af64f34})
             current.return_value = ("new-central", "", "")
             with patch.object(images, "read_image", return_value=SimpleNamespace(role="central", tag=42)):
                 self.assertIn(42, images.fullrate_tags())

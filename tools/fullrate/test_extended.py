@@ -77,27 +77,36 @@ class TraceTests(unittest.TestCase):
         self.assertRaises(ValueError,cli.select_images,args,cat)
 
     def test_yaw6_relay_and_rollback(self):
+        from tools.firmware_v3 import __main__ as cli
+        for r7, actions, flag, tags in (
+            (False, cli.YAW6_ACTIONS, "via_yaw6", (0xd907aa09, 0x6c341bc2, 0xc4144fb8, 0xdf06af88)),
+            (True, cli.YAW6R6_ACTIONS, "via_yaw6r6", (0x6c341bc2, 0x9af64f34, 0xdf06af88, 0x487973be)),
+        ):
+            with self.subTest(relay=flag):
+                self.check_relay_pair(r7, actions, flag, tags)
+
+    def check_relay_pair(self, r7, actions, flag, tags):
         from types import SimpleNamespace
         from tools.firmware_v3 import __main__ as cli, images
         cat = {images.ODOM_20261221: images.read_image(images.ODOM_20261221)}
-        cli.audit_yaw6_pair(cat)
-        old, new = cat[images.DRIVE_20261221_R5], cat[images.DRIVE_R6]
-        original = cat[images.CENTRAL_YAW6]
-        candidate = cat[images.CENTRAL_YAW6_R6]
-        self.assertEqual((original.tag, candidate.tag, old.tag, new.tag),
-                         (0xd907aa09, 0x6c341bc2, 0xc4144fb8, 0xdf06af88))
+        cli.audit_yaw6_pair(cat, r7=r7)
+        old, new = (cat[images.DRIVE_R6], cat[images.DRIVE_R7]) if r7 else (
+            cat[images.DRIVE_20261221_R5], cat[images.DRIVE_R6])
+        original = cat[images.CENTRAL_YAW6_R6 if r7 else images.CENTRAL_YAW6]
+        candidate = cat[images.CENTRAL_YAW6_R7 if r7 else images.CENTRAL_YAW6_R6]
+        self.assertEqual((original.tag, candidate.tag, old.tag, new.tag), tags)
         self.assertEqual([i for i, (a, b) in enumerate(zip(original.data, candidate.data)) if a != b],
                          [*range(59436, 59440), *range(59444, 59448)])
-        self.assertEqual(images.expected_tags()[cat[images.CENTRAL_YAW6_R6].tag],
+        self.assertEqual(images.expected_tags()[candidate.tag],
                          (f"{new.tag:08x}", "e081dc9c"))
-        for action, source, target in zip(cli.YAW6_ACTIONS, (old, new, None), (new, old, new)):
-            args = SimpleNamespace(unit=1, via_yaw6=True, via_r4=False, via_r8=False,
+        for action, source, target in zip(actions, (old, new, None), (new, old, new)):
+            args = SimpleNamespace(unit=1, via_r4=False, via_r8=False,
                                    expected=source.tag if source else None, action=action,
-                                   confirm_sha256=images.digest(target.data))
-            self.assertEqual(cli.select_relay(args, cat), cat[images.CENTRAL_YAW6])
+                                   confirm_sha256=images.digest(target.data), **{flag: True})
+            self.assertEqual(cli.select_relay(args, cat), original)
             self.assertEqual(cli.select_images(args, cat), (source, target))
             for key, value in (("unit", 4), ("expected", target.tag),
-                               ("confirm_sha256", "invalid"), ("via_yaw6", False)):
+                               ("confirm_sha256", "invalid"), (flag, False)):
                 bad = SimpleNamespace(**{**vars(args), key: value})
                 self.assertRaises(ValueError, cli.select_images, bad, cat)
 
