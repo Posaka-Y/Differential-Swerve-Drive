@@ -98,6 +98,7 @@ class V3:
         self.lib = lib
         g = lane["tune"]
         self.cap = self.plan.constraints.wheel_max_rpm
+        self.lidar = None
         self.ctx = lib.v3_sim_create(
             Vec(*MODULES),
             g["kp_xy"],
@@ -117,6 +118,9 @@ class V3:
         if "trench" in lane:
             from trench_night_plan import LocalPlan
             self.plan = LocalPlan(lane)
+            if lane.get("lidar"):
+                from trench_lidar import LaserFeedback
+                self.lidar = LaserFeedback(self.plan, lane)
             self.cfg = dict(self.cfg, max_pos_err_m=.060, max_yaw_err_deg=5.,
                             end_pos_tol_m=.030, end_yaw_tol_deg=2.)
             self.spec = dict(spec, max_travel_m=6., max_yaw_deg=5.,
@@ -143,6 +147,8 @@ class V3:
         c, s = math.cos(pose[2]), math.sin(pose[2])
         self.twist = (c * vx + s * vy, c * vy - s * vx, omega)
         self.pose = pose
+        if self.lidar is not None:
+            self.lidar.update(tick, pose, self.status)
         reason = None
         if fault or not all(map(math.isfinite, (*pose, speed))):
             reason = "odom_fault"
@@ -234,9 +240,15 @@ class MixedRun:
                 spec = controller_spec(plan, REFERENCE, lane["mirrored"])
                 self.hosts[i] = self.v3[i] = V3(stack, lib, lane, spec)
         self.status = [h.status for h in self.hosts]
+        self.lasers = {i: h.lidar for i, h in self.v3.items() if h.lidar is not None}
 
     def step(self, tick, target, odom, feedback):
         if tick % 10 == 0:
+            if self.lasers:
+                raw = odom.art.get_root_transforms().cpu().numpy().astype(float)
+                headings = field_lab.yaw(raw)
+                for i, laser in self.lasers.items():
+                    laser.sense(tick, raw[i, 0], raw[i, 1], headings[i])
             speeds = odom.speeds_mps()
             self.poses.appendleft((odom.pose.copy(), speeds))
         if tick % 20 == 0:
@@ -313,6 +325,7 @@ def main():
         class CurrentOdometry(odom):
             def __init__(self, library, *args, **kwargs):
                 super().__init__(args_batch / "build/libdsd_sim_f405.so", *args, **kwargs)
+                self.art = args[0]
 
         args_batch = args.batch.parent
         odom = CurrentOdometry

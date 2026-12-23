@@ -1,4 +1,6 @@
 """Four-trench screening variants. Changes stay local to the simulation."""
+import cmath
+import math
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -31,11 +33,15 @@ class LocalPlan:
     def __init__(self, lane):
         self.plan = route(**lane["trench"])
         self.duration_s = self.plan.duration
+        self.frame = (0j, 0.)
         self.sign = 1 if lane["mirrored"] else -1
 
     def sample(self, t):
         r = self.plan.sample(t)
         # Blue starts facing west. Stress cases can reflect about the body X axis.
-        return SimpleNamespace(x_m=-r.position.real, y_m=self.sign*r.position.imag,
-                               vx_mps=-r.velocity.real, vy_mps=self.sign*r.velocity.imag,
-                               yaw_deg=0., omega_rad_s=0., alpha_rad_s2=0.)
+        offset, yaw = self.frame
+        axis = cmath.exp(1j*yaw)
+        p = offset + axis*complex(-r.position.real, self.sign*r.position.imag)
+        v = axis*complex(-r.velocity.real, self.sign*r.velocity.imag)
+        return SimpleNamespace(x_m=p.real, y_m=p.imag, vx_mps=v.real, vy_mps=v.imag,
+                               yaw_deg=math.degrees(yaw), omega_rad_s=0., alpha_rad_s2=0.)

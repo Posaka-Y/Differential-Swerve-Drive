@@ -74,6 +74,21 @@ WHEEL_LIMIT = math.tau * DRIVE["wheel_radius_m"] * DRIVE["drive_ratio"] * DRIVE[
 TIMEOUT_NS = SAFETY_LIMITS["teleop_timeout_ms"] * 10**6
 
 
+def corrected_transform(current, target, pivot, *, soft=False):
+    """Limit the SE(2) correction at the commanded point, even far from map origin."""
+    offset, yaw = current
+    new_offset, new_yaw = target
+    p = offset + cmath.exp(1j * yaw) * pivot
+    delta = new_offset + cmath.exp(1j * new_yaw) * pivot - p
+    turn = angle_delta(new_yaw - yaw)
+    if soft and (abs(delta) > .35 or abs(turn) > .25):
+        return current
+    max_pos, max_yaw = (.002, .002) if soft else (.02, .03)
+    yaw += max(-max_yaw, min(max_yaw, turn))
+    p += delta * (max_pos / max(max_pos, abs(delta)))
+    return p - cmath.exp(1j * yaw) * pivot, yaw
+
+
 def angle_delta(angle):
     return math.remainder(angle, math.tau)
 
