@@ -342,6 +342,29 @@ sil::WheelLoad *load_create(const double *q, const double *angle) {
     delete b;
     return nullptr;
 }
+// Fixed command replay only. Integrate the COM, keeping the wheel coordinates relative to it.
+int load_mass(sil::WheelLoad *b, double mass, double izz, double x, double y) {
+    if (!b || !std::isfinite(mass) || !std::isfinite(izz) || !(mass>0 && izz>0)) return 0;
+    const float angles[]={60,-60,180};
+    auto cfg=geometry(angles);
+    auto tire=b->tire;
+    tire.mass=mass;
+    tire.izz=izz;
+    for (int i=0;i<3;i++) {
+        auto &g=cfg.modules[i];
+        const double ratio=1+2*(x*g.x_m+y*g.y_m)/(g.x_m*g.x_m+g.y_m*g.y_m);
+        if (!(ratio>0 && ratio<3)) return 0;
+        tire.normal_ratio[i]=ratio;
+        g.x_m-=x;
+        g.y_m-=y;
+    }
+    try { tire.validate(); }
+    catch (const std::invalid_argument &) { return 0; }
+    b->geometry=cfg;
+    b->tire=tire;
+    return 1;
+}
+
 void load_destroy(sil::WheelLoad *b) { delete b; }
 
 int load_replay(sil::WheelLoad *b, int count, const double *commands, double *out) {

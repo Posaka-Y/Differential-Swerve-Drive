@@ -157,13 +157,17 @@ def model(q, angles):
     return lib, plant
 
 
-def replay(q, cmd):
+def replay(q, cmd, mass_properties=None):
     x = np.ascontiguousarray(cmd[:, :, :5], float)
     if x.shape != (len(x), 3, 5) or not len(x):
         raise ValueError("invalid replay shape")
     lib, plant = model(q, cmd[0, :, 0])
     y = np.empty((5 * len(x), 3, 17))
     try:
+        if mass_properties is not None:
+            lib.load_mass.argtypes = [ct.c_void_p] + [ct.c_double] * 4
+            if not lib.load_mass(plant, *mass_properties):
+                raise ValueError("invalid loaded chassis")
         count = lib.load_replay(plant, len(x), x.ctypes.data, y.ctypes.data)
         if count != len(x):
             raise RuntimeError(("drive inhibit", count))

@@ -88,7 +88,7 @@ for horizon in (0, 20, 40):
     lib.v3_sim_destroy(ctx)
 
 
-def load_ramp(gain, mu):
+def load_ramp(gain, mu, loaded=False):
     """Straight aligned start, continuous acceleration FF, then full stop."""
     lib.load_create.argtypes = [P, P]
     lib.load_create.restype = P
@@ -99,6 +99,10 @@ def load_ramp(gain, mu):
     angles = (ct.c_double * 3)(-60, 60, 0)
     plant = lib.load_create(params, angles)
     assert plant
+    if loaded:
+        lib.load_mass.argtypes = [P] + [ct.c_double] * 4
+        assert not lib.load_mass(plant, 18.516652, .739814, .5, 0)
+        assert lib.load_mass(plant, 18.516652, .739814, -.000285, -.031002)
     n = 400
     commands = (ct.c_double * (n * 15))()
     out = ((ct.c_double * 17) * 3 * (5 * n))()
@@ -120,3 +124,4 @@ def load_ramp(gain, mu):
 
 
 assert 0 < load_ramp(2, .45) < load_ramp(4, .45) < load_ramp(4, 0)
+assert load_ramp(2, .45, loaded=True) != load_ramp(2, .45)
