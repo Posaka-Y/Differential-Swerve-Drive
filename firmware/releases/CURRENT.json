@@ -13,10 +13,10 @@
       ]
     },
     "central": {
-      "release_id": "central-v3-can-relay-20261223-ff40",
-      "manifest": "central-v3-can-relay-20261223-ff40/manifest.json",
-      "build_id": "9c5ffd71293748336b4d87a9bfe1c46afd9e1c312cacca59e7bd832dc5bd7e8d",
-      "state": "Installed 2026-12-23 via USB DFU, 512 KiB readback matched, boot 148, unpowered preflight no FAIL. First drive 223157 completed at 1.0 m/s; rollback B40 d8e81b2b."
+      "release_id": "central-v3-can-relay-20261223-yaw6",
+      "manifest": "central-v3-can-relay-20261223-yaw6/manifest.json",
+      "build_id": "7d89975f213b979e70a91ac9e5108b53ad27cad386d44eae3047ceb561edf827",
+      "state": "Installed 2026-12-23 via USB DFU, 512 KiB readback matched, boot 149, unpowered preflight no FAIL. First drive 230051 completed at 1.0 m/s; rollback FF40 165e5bc5."
     },
     "odometry": {
       "release_id": "odom-v3-can-20261221",
@@ -31,6 +31,6 @@
       "state": "deployed 2026-12-19 over central V2 WAV1; identity a61706eb, session=1, display=15, rejects=0 verified with Central R2"
     }
   },
-  "updated_utc": "2026-12-23T13:29:56.410303+00:00",
+  "updated_utc": "2026-12-23T13:59:47.006441+00:00",
   "scope": "Release index for this branch. For current field versions see the integration branch firmware/STATUS.md and individual deployment records. No automatic flash."
 }
