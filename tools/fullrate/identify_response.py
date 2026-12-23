@@ -36,7 +36,7 @@ class Run:
 
 def load(folder, *, tail_us=0, require_motors=True):
     meta = json.loads((folder/"fullrate_capture.json").read_text())
-    if (meta["central_tag"] != "eee8800c" or meta["mode"] != "full"
+    if (meta["central_tag"] not in ("eee8800c", "d8e81b2b") or meta["mode"] != "full"
             or meta["error"] or meta["dropped_batches"] or not meta["binding"]):
         raise ValueError(f"invalid capture: {folder}")
     decoder = link.Decoder()

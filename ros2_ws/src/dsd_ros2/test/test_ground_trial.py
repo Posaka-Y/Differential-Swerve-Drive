@@ -666,6 +666,18 @@ def test_field_odometry_tracking_limit(runner, dp, dyaw):
     runner.mode.publish.assert_called_once_with(UInt8MultiArray(data=[link.STOP]))
 
 
+@pytest.mark.parametrize("runner", [
+    dict(route="trench_cycle", planner_mode="feedforward", start_x_m=6.66, start_y_m=4.362)
+], indirect=True)
+def test_field_chunks_keep_period_with_early_state(runner):
+    runner.report = Mock()
+    # STATE_FAST slightly under 10 ms: every second sample must still carry a chunk.
+    for ms in (0, 10, 19, 29, 38, 48, 57):
+        field_tick(runner, runner.known_start, 0., ms, mode=None)
+    assert runner.active
+    assert runner.chunks.publish.call_count == 4
+
+
 def check_field_chunks(r, heading, off_center, mode):
     x, wall, timber = (6., 6.962, 5.038) if r.team == "blue" else (1., .038, 1.962)
     home = complex(6.612 if r.team == "blue" else .388, 3.462)

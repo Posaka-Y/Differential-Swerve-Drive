@@ -6,7 +6,7 @@ from std_msgs.msg import ByteMultiArray, String, UInt8MultiArray
 from tools.link import dsd_link as link
 
 from . import octets, qos, run
-from .session_node import SessionNode
+from .session_node import STATE_JITTER_US, SessionNode
 from .trajectory import TRENCH_ROUTES, chunk
 from .multi_trial import MultiTrial
 from .trial_scenarios import load_scenario
@@ -55,7 +55,7 @@ class TrialRunner(SessionNode):
         if not self.seq:
             trench = not self.multi and self.plan.name in TRENCH_ROUTES
             self.origin, self.heading = self.survey if trench else self.pose
-        if now < self.next:
+        if now + STATE_JITTER_US < self.next:
             return
         if self.multi and now-self.next >= 80_000:
             return self.finish("multi-trial update gap")

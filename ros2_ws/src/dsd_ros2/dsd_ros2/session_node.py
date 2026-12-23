@@ -17,6 +17,9 @@ from . import qos
 from .polarity_probe import PolaritySession
 from tools.firmware_v3.images import expected_tags
 
+# STATE_FAST is nominally 10 ms. Early samples must not turn a 20 ms chunk period into 30 ms.
+STATE_JITTER_US = 2000
+
 
 class SessionNode(Node):
     """Call execute only after the approved session has fresh, safe feedback."""

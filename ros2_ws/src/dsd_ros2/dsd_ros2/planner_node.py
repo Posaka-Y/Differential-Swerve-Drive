@@ -15,7 +15,7 @@ from tools.link import dsd_link as link
 
 from . import contract_msgs as cm
 from . import octets, qos, run
-from .session_node import SessionNode
+from .session_node import STATE_JITTER_US, SessionNode
 from .mpc_planner import CircleObstacle, MpcConfig, MpcPlannerAdapter, MpcState
 from .trajectory import (
     chunk,
@@ -353,7 +353,7 @@ class Planner(SessionNode):
                     self.cancel()
                     return
             self.start_us, self.next_us = now + 60000, now
-        if now < self.next_us:
+        if now + STATE_JITTER_US < self.next_us:
             return
         self.next_us = now + 20000
         t0 = now + 40000
@@ -504,7 +504,7 @@ class Planner(SessionNode):
                 self.home_still_us = None
             elif self.home_still_us is None:
                 self.home_still_us = now
-        if not self.active or now < self.next_us:
+        if not self.active or now + STATE_JITTER_US < self.next_us:
             return
         self.next_us = now + 20000
         # Never retry RUN after a rejected edge, or play a route late.

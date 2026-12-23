@@ -16,7 +16,7 @@
       "release_id": "central-v3-can-relay-20261223-b40",
       "manifest": "central-v3-can-relay-20261223-b40/manifest.json",
       "build_id": "e98ff4a3ae3768370a0ceb981e2d87fc9603fb59ccffbef27fa3c68709051d5d",
-      "state": "Installed 2026-12-23 via USB DFU, 512 KiB readback matched, boot 147, unpowered preflight no FAIL. Not yet driven; rollback R15 eee8800c."
+      "state": "Installed 2026-12-23 via USB DFU, 512 KiB readback matched, boot 147, unpowered preflight no FAIL. First drive 215255 completed at 1.0 m/s; rollback R15 eee8800c."
     },
     "odometry": {
       "release_id": "odom-v3-can-20261221",
