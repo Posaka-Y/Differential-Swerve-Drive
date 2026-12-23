@@ -151,6 +151,7 @@ target_sources(upper_v3_app_test PRIVATE ../firmware/upper_body/upper_canonical_
 # same immutable sources as the ground trials, without the Isaac runtime.
 option(DSD_BUILD_SIL "Build the benchmark using locally available RC and drive revisions" ON)
 if(DSD_BUILD_SIL)
+    target_compile_definitions(differential_swerve_central_core PUBLIC DSD_SIL_LOAD_SWEEP)
     add_subdirectory(sil)
 endif()
 

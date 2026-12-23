@@ -29,7 +29,7 @@ struct Chassis {
     double max_slip=0;
     unsigned limited=0;
     void step(Pose &pose, const Wheels &wheels, const dsd::central::CoordinatorConfig &geometry,
-              const TireConfig &cfg) {
+              const TireConfig &cfg, double *traction=nullptr, double *slips=nullptr) {
         const double normal=cfg.mass*9.81/3;
         double fx=0,fy=0,moment=0;
         for (int i=0;i<3;++i) {
@@ -46,6 +46,8 @@ struct Chassis {
             const double demand=std::hypot(u,v);
             if (demand>cfg.mu) ++limited;
             const double scale=demand>cfg.mu ? normal*cfg.mu/demand : normal;
+            if (traction) traction[i]=u*scale;
+            if (slips) slips[i]=slip;
             const double xforce=(c*u-s*v)*scale, yforce=(s*u+c*v)*scale;
             fx+=xforce;
             fy+=yforce;

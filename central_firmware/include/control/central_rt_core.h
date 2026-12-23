@@ -86,7 +86,11 @@ public:
         return true;
     }
     bool set_lead_ms(unsigned ms, bool map_feedback=false) {
-        if (source_ || (ms!=0 && ms!=20 && ms!=40 && ms!=60 && ms!=80)) return false;
+        bool valid = ms==0 || ms==20 || ms==40 || ms==60 || ms==80;
+#if defined(DSD_SIL_LOAD_SWEEP)
+        valid = valid || ms==30; // Offline load sensitivity only.
+#endif
+        if (source_ || !valid) return false;
         lead_us_=ms*1000;
         map_feedback_=map_feedback;
         return true;

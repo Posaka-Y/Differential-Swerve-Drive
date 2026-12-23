@@ -332,3 +332,55 @@ extern "C" int planar_tick(Planar *b, void *ctx, uint64_t now, const double *u, 
     for (int j=0;j<4;j++) y[14+j]=s.core.reference_at(now+preroll+20000*(j+1),r);
     return 1;
 }
+
+#include "wheel_load.h"
+extern "C" {
+sil::WheelLoad *load_create(const double *q, const double *angle) {
+    const float angles[]={60,-60,180};
+    auto *b=new sil::WheelLoad(geometry(angles),q,angle);
+    if (b->start()) return b;
+    delete b;
+    return nullptr;
+}
+void load_destroy(sil::WheelLoad *b) { delete b; }
+
+int load_replay(sil::WheelLoad *b, int count, const double *commands, double *out) {
+    for (int i=0;i<count;i++)
+        if (!b->step(1+5*i,commands+15*i,out+15*i*sil::WheelLoad::columns)) return i;
+    return count;
+}
+
+int load_tick(sil::WheelLoad *b, void *ctx, uint64_t us, const double *u, double *y, double *out) {
+    auto &s=*static_cast<Sim *>(ctx);
+    float steer[3], wheel[3];
+    for (int i=0;i<3;i++) {
+        const auto &m=b->p.modules[i];
+        steer[i]=m.steer_deg;
+        wheel[i]=m.drive_mode*DSD_DRIVE_DRIVE_RATIO;
+    }
+    v3_sim_wheel_sample(ctx,steer,wheel);
+    const auto now=us+preroll;
+    s.in.pose={float(u[0]),float(u[1]),float(u[2])};
+    s.in.twist={float(u[3]),float(u[4]),float(u[5])};
+    s.in.pose=pose_at_tick(s.in,now-us%10000,now);
+    if (!s.pad(now)) return 0;
+    const auto &rt=s.core.step(now,s.in);
+    if (rt.op.state!=OperationState::Running || !s.commit(now,rt)) return 0;
+    double commands[15];
+    for (int i=0;i<3;i++) {
+        const auto &t=s.drive[i].active;
+        const double x[]={t.steer_mdeg*.001,t.steer_rate_mdeg_s*.001,t.steer_accel_mdeg_s2*.001,
+                          t.wheel_rpm_milli*.001,t.wheel_accel_rpm_milli_s*.001};
+        std::copy_n(x,5,commands+5*i);
+    }
+    if (!b->step(1+us/1000,commands,out)) return 0;
+    y[0]=b->p.pose.x; y[1]=b->p.pose.y; y[2]=b->p.pose.yaw;
+    y[3]=b->body.vx; y[4]=b->body.vy; y[5]=b->body.omega;
+    TrajectoryRef r{};
+    if (!s.core.reference_at(now,r)) return 0;
+    y[9]=r.pose.x; y[10]=r.pose.y; y[11]=r.pose.yaw;
+    y[12]=s.in.pose.x; y[13]=s.in.pose.y;
+    y[18]=s.core.using_lead();
+    return 1;
+}
+}

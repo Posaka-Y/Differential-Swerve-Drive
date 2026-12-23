@@ -1,4 +1,5 @@
 #include "drive_v3_app.h"
+#include "generated/robot_constants.h"
 #include <assert.h>
 #include "control/c620_rpm_guard.h"
 #include <math.h>
@@ -367,8 +368,71 @@ static void test_unpermitted_timeout(void)
     assert(a.errors==DRIVE_ERR_TIMEOUT && !motor1 && !motor2);
 }
 
+static void test_ff_boundaries(void)
+{
+    const float gains[]={2,2.5f,3,4,5};
+    for (unsigned g=0;g<sizeof gains/sizeof gains[0];g++) {
+        start();
+        a.drive_accel_ff_gain=gains[g];
+        for (unsigned ms=2;ms<=6;ms++) {
+            drive_tick(&a,ms,sample);
+            float expected=ms<6 ? gains[g]*1000.f/DSD_DRIVE_DRIVE_RATIO : 0;
+            assert(fabsf(a.controller.drive_accel_ff_current-expected)<.01f);
+        }
+        // Exercise both axes before the 30 ms brake and the non-rejoining lease.
+        trajectory.sequence=commit.sequence=3;
+        trajectory.wheel_rpm_milli=150000;
+        trajectory.steer_mdeg=30000;
+        apply(7);
+        unsigned saturated=0;
+        for (unsigned ms=7;ms<=57;ms++) {
+            drive_tick(&a,ms,sample);
+            assert(a.permitted && a.braking==(ms>=37) && a.local_stop==(ms>=57));
+            if (ms>=12) assert(!a.controller.drive_accel_ff_current);
+            assert(motor1>=-4000 && motor1<=4000 && motor2>=-4000 && motor2<=4000);
+            saturated+=a.output.torque_scaling_active;
+        }
+        assert(saturated);
+        trajectory.sequence=commit.sequence=4;
+        apply(58);
+        assert(a.active.sequence==3);
+        for (unsigned ms=58;ms<=250;ms++) drive_tick(&a,ms,sample);
+        assert(a.errors==DRIVE_ERR_TIMEOUT && !motor1 && !motor2 && !a.permitted);
+        apply(251);
+        drive_tick(&a,251,sample);
+        assert(!a.permitted && !motor1 && !motor2);
+
+        start();
+        a.drive_accel_ff_gain=gains[g];
+        a.motor_stale=true;
+        drive_tick(&a,2,sample);
+        assert(a.braking && !a.controller.drive_accel_ff_current);
+        a.motor_stale=false;
+        drive_sample_t missing=sample;
+        missing.motors_ok=false;
+        drive_tick(&a,3,missing);
+        assert(!a.permitted && (a.errors&DRIVE_ERR_MOTORS));
+        drive_tick(&a,4,sample);
+        assert(!a.permitted && !motor1 && !motor2);
+
+        start();
+        a.drive_accel_ff_gain=gains[g];
+        trajectory.wheel_accel_rpm_milli_s=0;
+        for (unsigned ms=2;ms<=230;ms++) {
+            if (ms%5==2) {
+                trajectory.sequence=++commit.sequence;
+                apply(ms);
+            }
+            drive_tick(&a,ms,sample);
+            assert(a.permitted && !a.controller.drive_accel_ff_current);
+        }
+        assert(a.controller.holding && !motor1 && !motor2);
+    }
+}
+
 int main(void)
 {
+    test_ff_boundaries();
     test_unpermitted_timeout();
     test_speed_step(false);
     test_speed_step(true);

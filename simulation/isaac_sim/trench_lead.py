@@ -34,7 +34,7 @@ class Blue:
         return r._replace(position=-r.position, velocity=-r.velocity, yaw=0.0)
 
 
-def trial(case, *, branch=None, tuning="base", stress=1.0):
+def trial(case, load=None, *, branch=None, tuning="base", stress=1.0):
     route, profile, lag, drop, rx = case
     a, b, cap = ROUTES["standard" if route in ("holdout", "gentle") else route]
     lane = {
@@ -79,7 +79,7 @@ def trial(case, *, branch=None, tuning="base", stress=1.0):
     p = parameters("contact")
     for i in range(3):
         p[8 * i + 1] += lag * 0.001
-    plant = lib.planar_create(p, 1.028)
+    plant = lib.planar_create(p, 1.028) if load is None else load.plant
     gains = json.loads(Path("config/control_gains.json").read_text())
     if tuning == "kp6":
         gains["kp_yaw"] = gains["yaw6_kp_yaw"]
@@ -162,7 +162,8 @@ def trial(case, *, branch=None, tuning="base", stress=1.0):
                     3,
                 ):
                     raise ValueError(("packet", ms))
-            if not lib.planar_tick(plant, ctx, ms * 1000, u, y):
+            tick = lib.planar_tick if load is None else load.tick
+            if not tick(plant, ctx, ms * 1000, u, y):
                 raise ValueError(("tick", ms))
             if ms < 40:
                 continue
@@ -191,7 +192,8 @@ def trial(case, *, branch=None, tuning="base", stress=1.0):
             )
     finally:
         lib.v3_sim_destroy(ctx)
-        lib.planar_destroy(plant)
+        if load is None:
+            lib.planar_destroy(plant)
     z = np.array(trace)
     if not np.isfinite(z).all():
         raise ValueError("nonfinite trace")
@@ -235,6 +237,8 @@ def trial(case, *, branch=None, tuning="base", stress=1.0):
             clipped=int((rate >= 539.99).sum()),
         )
     )
+    if load is not None:
+        load.summarize(z, stops)
     return dict(
         **extra,
         rx=rx,

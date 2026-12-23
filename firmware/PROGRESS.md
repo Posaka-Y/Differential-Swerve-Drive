@@ -1,5 +1,9 @@
 # Firmware progress
 
+## 2026-12-23　R5加速度FFのオフライン評価
+
+[駆動R5の接地負荷と加速度FF](../output/sim-review/wheel-load-20261223/README.md)。失効・合成飽和・制動・保持・再接続の回帰追加。既設0x5C0をARM試験の受信集合に反映。CTest 30件とUnicorn CAN・boot・rotation合格、c4144fb8＋165e5bc5をバイト一致で再現。振動の実測照合まで2.0維持、書込みなし。
+
 ## 2026-12-23　中央B40候補（未書込み）
 
 132c1d1cで[候補](releases/central-v3-can-relay-20261223-b40/manifest.json)を再現（d8e81b2b、59,640 B）。R15復旧BINは603e67fdの再ビルドと一致。先読みのほか周期・測位時刻補正あり。CTest 30件、Unicorn boot・rotation合格。[比較と次の無励磁照合手順](../output/sim-review/b40-20261223/README.md)。実機台帳は維持。

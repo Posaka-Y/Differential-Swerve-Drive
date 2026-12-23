@@ -86,3 +86,37 @@ for horizon in (0, 20, 40):
     assert lib.v3_sim_arm_and_seed(ctx, 0, Vec(-60, 60, 0))
     assert not lib.v3_sim_configure_feedback(ctx, 0, 0)
     lib.v3_sim_destroy(ctx)
+
+
+def load_ramp(gain, mu):
+    """Straight aligned start, one expired tick per packet, then full stop."""
+    lib.load_create.argtypes = [P, P]
+    lib.load_create.restype = P
+    lib.load_replay.argtypes = [P, ct.c_int, P, P]
+    lib.load_destroy.argtypes = [P]
+    lib.load_destroy.restype = None
+    params = (ct.c_double * 11)(gain, 9.6, 2.5, 440, .3, 1.6, 3, 20, mu, 0, 1)
+    angles = (ct.c_double * 3)(-60, 60, 0)
+    plant = lib.load_create(params, angles)
+    assert plant
+    n = 400
+    commands = (ct.c_double * (n * 15))()
+    out = ((ct.c_double * 17) * 3 * (5 * n))()
+    try:
+        for j in range(n):
+            for i, sign in enumerate((1, -1, -1)):
+                k = 15 * j + 5 * i
+                commands[k] = angles[i]
+                commands[k + 3] = sign * max(0, min(j, 200 - j))
+                commands[k + 4] = sign * (200 if j < 100 else -200 if j < 200 else 0)
+        assert lib.load_replay(plant, n, commands, out) == n
+        for i in range(3):
+            assert abs(out[6][i][6]) > 100 and out[7][i][6] == 0
+            assert out[-1][i][13] and out[-1][i][2] == 0
+            assert all(abs(row[i][k]) <= 4000 for row in out for k in (7, 8))
+        return out[400][0][2]
+    finally:
+        lib.load_destroy(plant)
+
+
+assert 0 < load_ramp(2, .45) < load_ramp(4, .45) < load_ramp(4, 0)

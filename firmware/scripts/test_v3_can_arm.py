@@ -477,6 +477,7 @@ def field_cycle(unit):
                 0x430 + unit,
                 0x680 + unit,
                 0x6A0 + unit,
+                0x5C0,  # R5 full-rate capture request
             }
             p = struct.pack("<QQQII", 1, 1, boot + attempt, 1, 0)
             assert b.send(p) is None and any(i == 0x420 + unit for i, _ in b.tx)

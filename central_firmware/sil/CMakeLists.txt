@@ -56,7 +56,7 @@ endforeach()
 add_test(NAME swerve_sil_test COMMAND swerve_sil --test)
 
 set_target_properties(differential_swerve_central_core canonical_drive PROPERTIES POSITION_INDEPENDENT_CODE ON)
-add_library(dsd_v3_sim SHARED v3_isaac_bridge.cpp)
+add_library(dsd_v3_sim SHARED v3_isaac_bridge.cpp drive_plant.cpp)
 target_include_directories(dsd_v3_sim PRIVATE ../../firmware/canonical)
 target_link_libraries(dsd_v3_sim PRIVATE differential_swerve_central_core canonical_drive)
 target_compile_features(dsd_v3_sim PRIVATE cxx_std_17)
