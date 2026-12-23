@@ -7,6 +7,7 @@
 | 分野 | 現状と次の作業 |
 |---|---|
 | ログ解析 | [共通入口](tools/review_log.py) にID・パスを指定。比較と上半身Rは[手順](.claude/skills/run-log-review/SKILL.md)参照。 |
+| 補給往復 | 12/23 [青側X=6.400、Y=3.462 mに毎回帰着](output/sim-review/trench-supply-20261223/README.md)。平面32走、Isaac Labは設定生成まで。 |
 | 4トレンチ進入 | 12/22 [経路4案の比較](output/sim-review/trench-entry-20261222/README.md)。Isaac Lab 1,176走保存。測位と真値が乖離、経路変更は保留。12/23 [実機共通の地図補正比較](output/sim-review/trench-lidar-20261223/README.md)終了。上限2.0 m/s補正ONは12走で最小隙間64.47 mm。[加減速と進入退出上限](output/sim-review/trench-ramp-20261223/README.md)は平面モデル32走を集計。Isaac Labの選別・木枠15 mm移動での独立評価を開始。実機変更なし。 |
 | 4トレンチ測位評価 | 12/22 [STEP 3](output/sim-review/step3-control-20261222/README.md)。B20/B40の中央候補をビルド、ARM模擬・SIL確認。実機はR15、予測候補は未書込み。 |
 | 4トレンチ実機 | 12/22 233056中央DriveLost。静止・駆動電源隔離・駆動3番配線と給電点検済み。233358でも中央Fault4、駆動3 reason11保持。帰還は未実行。次は駆動3番バス異常の原因切り分け・復旧後に再点検。 |

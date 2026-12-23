@@ -37,8 +37,21 @@ def metrics(a, lane, stop, failed):
         row[key] = None
         if i < len(crossings):
             j = crossings[i]
-            if plan.starts[i] <= a[j, 0] <= plan.starts[i]+plan.travel[i]+.05:
+            leg = plan.entry_legs[i] if hasattr(plan, "entry_legs") else i
+            if plan.starts[leg] <= a[j, 0] <= plan.starts[leg]+plan.travel[leg]+.05:
                 row[key] = round((y[j]-center-(shift/2 if i < 2 else 0))*1000, 2)
+    if hasattr(plan, "station"):
+        # Measure the actual centre at the end of each one-second loading dwell.
+        # Use trajectory phase, not wall time (includes the command lead).
+        phase = np.asarray(stop["phase"])[:, 1]
+        for name, leg in zip((3, 4, 2, 1), plan.entry_legs, strict=True):
+            arrival = plan.starts[leg+1]+plan.travel[leg+1]
+            at = np.flatnonzero((phase >= arrival+.90) & (phase < arrival+1.))
+            row[f"return{name}_mm"] = row[f"cycle{name}_s"] = None
+            if len(at) and phase[-1] >= arrival+.99:
+                err = np.hypot(x[at]-plan.station.real, y[at]-plan.station.imag)
+                row[f"return{name}_mm"] = round(err.max()*1000, 2)
+                row[f"cycle{name}_s"] = round(arrival+1.-plan.starts[leg], 3)
     return row
 
 

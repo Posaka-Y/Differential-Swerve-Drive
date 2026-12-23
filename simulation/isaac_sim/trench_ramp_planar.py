@@ -1,4 +1,5 @@
 """Fast cross-check with the identified wheel response and planar tire model."""
+import argparse
 import cmath
 import csv
 import ctypes as ct
@@ -16,9 +17,9 @@ from tools.fullrate.step3_control import TICK, library, parameters
 
 
 def trial(case):
-    config, shift = case
+    config, shift, supply = case
     a, b, cap = config
-    lane = dict(trench=dict(speed=2., accel=a, brake=b, cap=cap), mirrored=False,
+    lane = dict(trench=dict(speed=2., accel=a, brake=b, cap=cap, supply=supply), mirrored=False,
                 timber_shift_m=shift, seed=20261223)
     plan = LocalPlan(lane)
     laser = LaserFeedback(plan, lane)
@@ -75,7 +76,15 @@ def trial(case):
                        np.maximum(0., np.maximum(lo-z, z-hi))).min()
               for l,lo,r,hi in laser.boxes)-.4
     p = passage(data) if reason == "complete" else None
-    return dict(accel=a, brake=b, cap=cap, shift_mm=shift*1000, result=reason,
+    returns = {}
+    if supply:
+        for n, j in zip((3,4,2,1), plan.plan.entry_legs, strict=True):
+            end = plan.plan.starts[j+1]+plan.plan.travel[j+1]+1.
+            idx = (data[:,0] >= end-.1) & (data[:,0] < end)
+            distance = np.hypot(x[idx]-plan.plan.station.real, z[idx]-plan.plan.station.imag)
+            returns[f"return{n}_mm"] = (round(distance.max()*1000, 2)
+                                        if len(distance) and data[-1,0] >= end-.01 else None)
+    return dict(**returns, accel=a, brake=b, cap=cap, shift_mm=shift*1000, result=reason,
                 plan_s=round(plan.duration_s, 2), guard_mm=round(guard*1000, 2),
                 true_mm=round(peak*1000, 2), yaw_deg=round(math.degrees(angle), 3),
                 gap_mm=round(gap*1000, 2), updates=status["updates"],
@@ -85,9 +94,12 @@ def trial(case):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--supply", action="store_true")
+    args = parser.parse_args()
     with ProcessPoolExecutor(8) as pool:
         writer = None
-        for row in pool.map(trial, [(cfg, shift) for shift in (0., .015) for cfg in GRID]):
+        for row in pool.map(trial, [(cfg, shift, args.supply) for shift in (0., .015) for cfg in GRID]):
             if writer is None:
                 writer = csv.DictWriter(sys.stdout, fieldnames=row, lineterminator="\n")
                 writer.writeheader()

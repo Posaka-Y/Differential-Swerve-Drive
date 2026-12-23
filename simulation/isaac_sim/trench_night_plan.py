@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ros2_ws/src/dsd_ro
 from dsd_ros2.trajectory import FieldBrakeFour
 
 
-def route(speed, offset=0., brake_scale=1., accel=None, brake=None, cap=None):
+def route(speed, offset=0., brake_scale=1., accel=None, brake=None, cap=None, supply=False):
     if accel is not None or brake is not None or cap is not None:
         if (speed != 2. or offset or brake_scale != 1. or accel is None or brake is None
                 or cap is None or not 1. <= cap <= 1.5 or not .95 <= accel <= 1.30 or not .65 <= brake <= .95):
@@ -34,7 +34,37 @@ def route(speed, offset=0., brake_scale=1., accel=None, brake=None, cap=None):
     class Plan(FieldBrakeFour):
         leg_type = Leg
 
-    return Plan(speed, "blue", field_margin=True)
+    if not supply:
+        return Plan(speed, "blue", field_margin=True)
+    if offset or brake_scale != 1.:
+        raise ValueError("supply cycles require the unshifted lane")
+
+    class SupplyPlan(Plan):
+        """Start at the existing inset pose. Stop at the supply point after each exit."""
+        def __init__(self):
+            super().__init__(speed, "blue", field_margin=True)
+            self.station = complex(6.400, 3.462)
+            self.legs, self.starts, self.travel = [], [], []
+            self.duration = 0.
+            self.entry_legs = []
+            waypoints = [self.home]
+            for y in self.trench_ys:
+                turn = complex(self.lane, self.station.imag)
+                mouth = complex(self.lane, y)
+                front = complex(3.5, y)
+                self.entry_legs.append(len(self.legs))
+                for entering, end in ((True, (turn, mouth, front)),
+                                      (False, (mouth, turn, self.station))):
+                    points = tuple(p-self.home for p in (waypoints[-1], *end))
+                    leg = Leg(points, speed, entering=entering, exiting=not entering)
+                    self.starts.append(self.duration)
+                    self.legs.append(leg)
+                    self.travel.append(leg.duration)
+                    self.duration += leg.duration + 1.
+                    waypoints.extend(end)
+            self.points = tuple(p-self.home for p in waypoints)
+
+    return SupplyPlan()
 
 
 class LocalPlan:
