@@ -13,6 +13,7 @@ struct TireConfig {
     double longitudinal=6, lateral=6; // force / normal load per unit slip
     double low_speed=.30; // m/s, regularizes slip near rest
     double brake_scale=1; // sensitivity only, opposing the local travel direction
+    double normal_ratio[3]={1,1,1}; // static reaction relative to equal share
     void validate() const {
         for (double x : {mass,izz,mu,longitudinal,lateral,low_speed,brake_scale})
             if (!std::isfinite(x) || x<=0) throw std::invalid_argument("invalid tire parameters");
@@ -30,9 +31,10 @@ struct Chassis {
     unsigned limited=0;
     void step(Pose &pose, const Wheels &wheels, const dsd::central::CoordinatorConfig &geometry,
               const TireConfig &cfg, double *traction=nullptr, double *slips=nullptr) {
-        const double normal=cfg.mass*9.81/3;
+        const double mean_normal=cfg.mass*9.81/3;
         double fx=0,fy=0,moment=0;
         for (int i=0;i<3;++i) {
+            const double normal=mean_normal*cfg.normal_ratio[i];
             const auto &g=geometry.modules[i];
             const double angle=wheels[i].angle_deg/deg, c=std::cos(angle), s=std::sin(angle);
             const double x=vx-omega*g.y_m, y=vy+omega*g.x_m;
