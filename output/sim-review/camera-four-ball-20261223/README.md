@@ -1,6 +1,6 @@
 # 手先カメラで位置を直す開幕4球投入（2026-12-23）
 
-[再生動画](camera-four-ball.mp4)（等倍、赤側）。[冒頭8秒を省いた版](camera-four-ball-from8s.mp4)。補正量が最大だった試行32を再生。[高速化した4球投入](../fast-four-ball-20261223/README.md)に、球ごとのカメラ補正を加えた。
+[再生動画](camera-four-ball.mp4)（等倍、赤側）。[冒頭8秒を省いた版](camera-four-ball-from8s.mp4)。[機体とカメラ映像だけの版](robot-and-camera.mp4)（文字なし、全フレームに球の中心検出を表示）。補正量が最大だった試行32を再生。[高速化した4球投入](../fast-four-ball-20261223/README.md)に、球ごとのカメラ補正を加えた。
 
 ## 結果
 

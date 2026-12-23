@@ -2,6 +2,8 @@
 
   eye     WORK RUN TRIALS LIBRARY TRIAL   render the camera picture and draw the detection
   encode  WORK OUTPUT                     combine with WORK/frames from fast_opening.py render
+  detect  WORK RUN LIBRARY FROM_S         camera picture with every detection in every frame
+  pair    WORK OUTPUT FROM_S              robot and camera side by side, no text
 """
 import json
 import sys
@@ -117,10 +119,72 @@ def encode(work, output, check=()):
     print(output, total, "frames")
 
 
+def detect(work, run, library, begin):
+    """The detector runs on every frame. It assumes floor balls, so a held ball is not looked for."""
+    import cv2
+    import camera_four_ball as cam
+    import fast_four_ball as fast
+    from perception.ak_camera import world_slopes
+    robot = fast.Robot(library)
+    rows = [json.loads(x) for x in (run/"trace.jsonl").open()]
+    times = np.array([r["t_s"] for r in rows])
+    y, x = np.indices(cam.SIZE[::-1], dtype=float)
+    slopes = world_slopes(np.stack((x, y), axis=-1), 2)
+    rays = np.dstack((slopes, np.ones(slopes.shape[:2])))
+    rays /= np.linalg.norm(rays, axis=2, keepdims=True)
+    out = work/"detect"
+    out.mkdir()
+    camera = cam.Eye(work, 1)
+    try:
+        for f in range(round(begin*FPS)+1, round((LEAD+times[-1]+TAIL)*FPS)+1):
+            t = float(np.clip((f-1)/FPS-LEAD, times[0], times[-1]))
+            row = rows[min(int(np.searchsorted(times, t)), len(rows)-1)]
+            pose = np.array(row["pose"])
+            rgb, path = camera.shoot(robot, pose, row["balls"])
+            path.unlink()
+            view = rgb[:, :, ::-1].copy()
+            height = cam.lens_pose(robot, pose)[0][2]
+            for center, _ in camera.detect(rgb, height):
+                axis = np.array([*center, 1.])/np.linalg.norm([*center, 1.])
+                rho = np.arcsin(robot.radius*axis[2]/(height-robot.radius))
+                outline = (rays @ axis > np.cos(rho)).astype(np.uint8)
+                cv2.drawContours(view, cv2.findContours(outline, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], -1, (120, 255, 90), 4, cv2.LINE_AA)
+                v, u = np.unravel_index(np.argmin(np.sum((slopes-center)**2, axis=2)), slopes.shape[:2])
+                if outline[v, u]:
+                    cv2.drawMarker(view, (int(u), int(v)), (255, 255, 255), cv2.MARKER_CROSS, 36, 4, cv2.LINE_AA)
+            cv2.imwrite(str(out/f"f{f:04d}.png"), view)
+    finally:
+        camera.close()
+
+
+def pair(work, output, begin):
+    import subprocess
+    import imageio_ffmpeg
+    from PIL import Image
+    files = sorted((work/"detect").glob("f*.png"))
+    files = [p for p in files if int(p.stem[1:]) > round(begin*FPS)]
+    cmd = [imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "2688x760",
+           "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-crf", "19", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(output)]
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE) as p:
+        for path in files:
+            image = Image.new("RGB", (2688, 760))
+            image.paste(Image.open(work/"frames"/path.name).convert("RGB").resize((1344, 760)), (0, 0))
+            image.paste(Image.open(path), (1344, 0))
+            p.stdin.write(image.tobytes())
+        p.stdin.close()
+    if p.returncode:
+        raise RuntimeError("ffmpeg failed")
+    print(output, len(files), "frames")
+
+
 if __name__ == "__main__":
     command, work, *rest = sys.argv[1:]
     work = Path(work).resolve()
     if command == "eye":
         eye(work, Path(rest[0]), Path(rest[1]), Path(rest[2]), int(rest[3]))
+    elif command == "detect":
+        detect(work, Path(rest[0]), Path(rest[1]), float(rest[2]))
+    elif command == "pair":
+        pair(work, Path(rest[0]), float(rest[1]))
     else:
         encode(work, Path(rest[0]), [int(v) for v in rest[1:]])
