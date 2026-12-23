@@ -18,7 +18,7 @@ from tools.fullrate.identify_response import (
     reference_at,
 )
 
-IDS = ["231608", "215255", "220140", "213856", "233056", "220807"]
+IDS = ["231608", "215255", "220140", "213856", "233056", "220807", "231832"]
 
 
 def derivatives(state, chunks):
@@ -112,7 +112,7 @@ def analyse(name, run, chunks):
         row["odom_wheel"] = np.vdot(wc, odom[settled]).real / np.vdot(wc, wc).real
     row["project_mm"] = (
         np.median(age[active] * abs(v[active]))
-        if name in ("231608", "213856", "233056")
+        if name in ("231608", "213856", "233056", "231832")
         else 0.0
     )
     row["yaw_span_deg"] = np.degrees(np.ptp(s[:, 3]))
@@ -150,7 +150,9 @@ def analyse(name, run, chunks):
                 )
     time = (ts - min(link.CHUNK.unpack_from(d)[2] for d in chunks.values())) / 1e6
     window = (
-        active if name not in ("213856", "233056") else (time >= 11) & (time <= 12.5)
+        active
+        if name not in ("213856", "233056", "231832")
+        else (time >= 11) & (time <= 12.5)
     )
     row.update(
         lo=err.real[window].min(),

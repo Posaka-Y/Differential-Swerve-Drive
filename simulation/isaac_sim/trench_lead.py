@@ -9,7 +9,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
-from dsd_ros2.trajectory import TrenchFourSmooth, chunk
+from dsd_ros2.trajectory import GentleFour, TrenchFourSmooth, chunk
 from trench_lidar import LaserFeedback
 from trench_night_plan import LocalPlan
 from v3_field_lab import Vec, library
@@ -36,15 +36,20 @@ class Blue:
 
 def trial(case):
     route, profile, lag, drop, rx = case
-    a, b, cap = ROUTES[route]
+    a, b, cap = ROUTES["standard" if route in ("holdout", "gentle") else route]
     lane = {
         "trench": {"speed": 2.0, "accel": a, "brake": b, "cap": cap},
         "mirrored": False,
         "seed": 20261223,
     }
     plan = LocalPlan(lane)
-    if route == "slow":
-        plan.plan = TrenchFourSmooth(1.0, "blue", field_margin=True)
+    if route in ("slow", "holdout", "gentle"):
+        if route == "gentle":
+            plan.plan = GentleFour(2.0, "blue", field_margin=True)
+        else:
+            plan.plan = TrenchFourSmooth(
+                1.0 if route == "slow" else 1.5, "blue", field_margin=True
+            )
         plan.duration_s = plan.plan.duration
     blue = Blue(plan.plan)
     laser = LaserFeedback(plan, lane)
@@ -169,7 +174,7 @@ def trial(case):
     )
     stops = np.array(plan.plan.starts) + plan.plan.travel
     rest = t[:, None] - stops
-    window = (t >= 11) & (t <= 12.5) if route != "slow" else v > 0.3
+    window = (t >= 11) & (t <= 12.5) if route not in ("slow", "gentle") else v > 0.3
     moving = v > 0.3
 
     def mm(x):
@@ -234,6 +239,7 @@ if __name__ == "__main__":
         for p in ("b40", "both40")
         for rx in (5, 25)
     ]
+    cases += [("holdout", "r15", 25, False, 5), ("gentle", "b40", 25, False, 5)]
     with ProcessPoolExecutor(10) as pool:
         for i, row in enumerate(pool.map(trial, cases)):
             if not i:
