@@ -330,14 +330,14 @@ def restart(a, stops):
     return count
 
 
-def route_trial(case, plant_type=Loaded):
+def route_trial(case, plant_type=Loaded, tuning="base"):
     from trench_lead import trial
 
     route, lead, gain, scenario = case
     q = params(gain, scenario)
     b = plant_type(q)
     try:
-        r = trial((route, lead, 0, False, 5), b)
+        r = trial((route, lead, 0, False, 5), b, tuning=tuning)
         return dict(
             route=route,
             lead=lead,

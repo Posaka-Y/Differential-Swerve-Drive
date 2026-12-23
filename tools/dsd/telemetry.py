@@ -64,7 +64,7 @@ class Telemetry:
         if self.control and 0 <= us-self.control[0] < 1_500_000:
             _, tag, *values = self.control
             layout = link.LAYOUT[link.CONTROL_DIAG]
-            profile = (YAW6_HASH, YAW6) if build == 0xd907aa09 else (GAINS_HASH, GAINS)
+            profile = (YAW6_HASH, YAW6) if build in (0xd907aa09, 0x6c341bc2) else (GAINS_HASH, GAINS)
             expected = layout.unpack(layout.pack(0, profile[0], *profile[1].values()))
             match = (tag, *values) == expected[1:]
             fields.update(gains_status="match" if match else "mismatch", gains_hash=f"{tag:08x}")

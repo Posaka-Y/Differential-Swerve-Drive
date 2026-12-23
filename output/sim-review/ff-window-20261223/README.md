@@ -1,6 +1,40 @@
-# 駆動R6のFF有効齢と中央FF40R6　2026-12-23
+# 駆動R6のFF有効齢と中央yaw6r6　2026-12-23
 
-**未書込み。実機は記録上FF40＋R5。** 候補はFFだけを齢7 ms未満で有効にする。中央の周期、走行係数2.0、舵P 92ほか全ゲイン、4000上限、保持、監視、30 ms制動・50 ms再参加禁止・650 ms遮断、120°保護、IWDGを維持。実機・mini PCに接続していない。
+**未書込み。実機は記録上yaw6＋R5。** 候補はFFだけを齢7 ms未満で有効にする。中央の周期、走行係数2.0、舵P 92ほか全ゲイン、4000上限、保持、監視、30 ms制動・50 ms再参加禁止・650 ms遮断、120°保護、IWDGを維持。実機・mini PCに接続していない。
+
+## 現行yaw6での比較と配備判断
+
+**床上での効果は未確認。** 12/23の実機記録は中央yaw6 d907aa09（方位P 6.0、先読み・先行40 ms、boot149）＋駆動R5。旧中央FF40向けR6候補と専用更新経路は撤回。以下のyaw6r6だけをR6と組み合わせる。
+
+[閉ループ36条件](yaw_routes.csv)。青4トレンチ、同じ初期角・seed・仮想測位・負荷。5はR5、7はR6。表は初適用齢1、5 ms周期、μ0.45。電流は各軸の半和の11点移動平均残差。舵差は目標との差の絶対値、行き過ぎは50 ms前から1°以上動いた目標極値に対して、その後50 ms内に進行方向へ越えた量。近接した次指令を含む。
+
+|yaw6 R5→R6|舵指令 / 応答の短周期 RMS raw|舵差p95 °|行き過ぎp95 °|合成飽和 局ms|輪速遅れ ms|位置差最大 mm|
+|---|---|---|---|---|---|---|
+|1.0|398→124 / 189→89|1.158→1.274|1.36→1.51|889→1043|121→116|26.43→26.36|
+|2.0 内1.00|406→99 / 188→71|0.797→0.672|2.78→2.42|1074→805|118→113|31.42→29.95|
+|2.0 内1.20|404→75 / 184→53|0.728→0.614|1.57→1.50|569→378|118→112|32.14→30.66|
+
+1.0の舵差増分は+0.115°、飽和は+154局ms（+17%）。FF40の+0.122°、+158局msより増幅せず、R6の飽和絶対量はFF40より30局ms増加。4/6 ms交互でも978→1157局ms、行き過ぎ1.43→1.67°。全3経路の舵指令ピークは4000のまま。保持窓の保持率は1.0で0→0%、標準で76.5→80%、内1.20で80→80%。内1.20は整列を含む再交差が4→6軸。μ0.08の標準で位置612→594 mm、滑りp95 0.509 m/sのまま、追従不成立。
+
+### 舵FFの切り分け
+
+[230051指令固定](yaw_fixed.csv)では中央の再計画を除外。splitは走行FFだけ延長、rate5は舵速度FFだけ従来の期限。いずれもホスト専用で配布物なし。R5とR6は走行係数2.0。
+
+|条件|期限 ms（走行/舵速度/舵加速度）|舵指令 RMS raw|行き過ぎp95 °|合成飽和 局ms|閉ループ1.0の舵差p95 ° / 飽和 局ms|
+|---|---|---:|---:|---:|---|
+|R5|5/5/5|405|4.753|2108|1.158 / 889|
+|split|7/5/5|405|4.752|2103|1.255 / 1089|
+|rate5|7/5/7|475|4.645|2750|1.276 / 1239|
+|R6|7/7/7|153|5.529|1859|1.274 / 1043|
+
+固定時は舵速度FFだけ延長するrate5→R6で+0.884°。舵FFを両方戻すと行き過ぎ増加は消えるが短周期改善も消える。FF40の実走指令固定223157（4.62→5.39°）と増分はほぼ同じ。走行間で初期姿勢と指令も異なるためPの単独効果とは言えない。閉ループの舵差・飽和増は走行FFだけでも発生し、舵速度FF単独には帰せない。高速での改善だけを根拠に配備可とは判断しない。台上で行き過ぎ・再回転が増える場合は現行維持。代替は有効時間を保ちながら舵速度FFの大きさを調整する案で、未実装・未評価。
+
+### 230051の再現誤差
+
+12/23 青1.0、boot149 epoch1、完走54.31秒。共通レビューWARN、起動履歴あり、新規drops・fault 0、USB欠落報告0。現時点で読めたyaw6ログはこの1走。中央時刻と局msを対応させ、先行試験と同じ抽出条件を使用。実測と比べる模型は実走指令固定のR5。
+
+- [局別](yaw_validation.csv) の中央値で舵指令短周期425→408 raw（−17）、実電流188→198 raw（+10）、輪速遅れ129→122 ms、輪速短周期2.24→0.035 rpm。合成飽和率1.56→1.28%（実測は診断標本、模型は全tick）。[舵角報告と同じ5 ms標本](yaw_excursion.csv) は3 ms報告遅れを仮定。3局合算舵差p95 2.115→1.912°、行き過ぎ4.084→3.935°。R6予測は1.622°、4.723°。上の1 kHz局内指標と混ぜない。閉ループの位置差最大26.43 mmは記録33.21 mmより6.78 mm小さい。
+- [静止5区間](yaw_stops.csv) では実測8/15、全模型4/15。実測最大13.33 rpmに対してR5模型5.99 rpm。静止後の再回転不変や実機の振動低減は保証できない。
 
 ## 周期試験と選択
 
@@ -35,7 +69,7 @@
 
 絶対加速度150 rpm/s超、両軸fresh、前後2 ms非飽和など179,289局ms。診断8,387点で一致したゼロ1,654、誤検出67、見逃し55。9局走中央値の説明率は同時83.3%、2 msずらすと4.9%、5 msで17.6%。検出閾値35/50/65%で76/83/80%。**選別区間の舵指令では失効が主因と推定**。残り約17%に制御応答、ガタ、観測器、量子化、検出誤差等が混在。個別割合は識別不能。実電流では約62%が未説明。選別範囲は全走の舵指令短周期エネルギーの約42%だけで、全走の主因や機械振動の低減率は断定できない。時刻の一致は直接計数でも因果証明でもない。
 
-## 負荷モデル
+## 参考　FF40とB40の負荷モデル
 
 [全48条件](routes.csv)。前回と同じ青4トレンチ・内寄せ帰着、seed 20261223、仮想LiDAR、位置尺度1.006、受信+5 ms、中央200 Hz・駆動1 kHz。μ0.45、初齢1・5 ms間隔。標準2.0は加減速0.95/0.65、内側1.00または1.20。B40は予測40・先行0、FF40は40/40。位置は100 Hz監視相当最大、飽和は合成比例縮小の局ms。R5→R6。
 
@@ -55,34 +89,34 @@
 
 ## 配布物と復旧
 
-ソース 2b29bc8e、ARM GCC 13.2.1、定数 cc9ba9fa。測位は全組 e081dc9c。中央のBIN 61,372 BはFF40と比較し0始まり59436の自己タグと59444の駆動タグだけが異なる。両4 Bを除き完全一致をホスト試験で検査。中央制御・ゲインはFF40のまま。yaw6は含まない。
+駆動ソース 2b29bc8e、中央ソース bbac2b06、ARM GCC 13.2.1、定数 cc9ba9fa。測位は全組 e081dc9c。中央のBIN 61,372 Bはyaw6と比較し0始まり59436の自己タグと59444の駆動タグだけが異なる。両4 Bを除き完全一致をホスト試験で検査。中央制御・ゲインはyaw6のまま。方位P 6.0を維持。
 
 |用途|中央|駆動3局|運転時の版照合|
 |---|---|---|---|
-|候補 ff40r6|[7265851a](../../../firmware/releases/central-v3-can-relay-20261223-ff40r6/manifest.json)|[df06af88](../../../firmware/releases/drive-v3-can-20261223-r6/manifest.json)|一致|
-|現行・復旧 ff40|[165e5bc5](../../../firmware/releases/central-v3-can-relay-20261223-ff40/manifest.json)|[c4144fb8](../../../firmware/releases/drive-v3-can-20261221-r5/manifest.json)|一致|
+|候補 yaw6r6|[6c341bc2](../../../firmware/releases/central-v3-can-relay-20261223-yaw6r6/manifest.json)|[df06af88](../../../firmware/releases/drive-v3-can-20261223-r6/manifest.json)|一致|
+|現行・復旧 yaw6|[d907aa09](../../../firmware/releases/central-v3-can-relay-20261223-yaw6/manifest.json)|[c4144fb8](../../../firmware/releases/drive-v3-can-20261221-r5/manifest.json)|一致|
 |比較専用 b40|d8e81b2b|c4144fb8|R6はシムだけ|
-|更新途中|FF40またはFF40R6|許可版以外が1局以上|不一致、運転不可|
+|更新途中|yaw6またはyaw6r6|許可版以外が1局以上|不一致、運転不可|
 
 |BIN|SHA-256|
 |---|---|
 |R6|d2771e4d17001600e6a93fbca8f9d390de7083001b1d190a7b5a425eb941cfe8|
-|FF40R6|cbffd2738993b026a3eed09326421cf802b4389b798621e7a405df57466ebffe|
+|yaw6r6|257bc58f3371b67dcccdddef0c1c45ff4c94368284183920c4c021162f7e979e|
 |R5|7bf03cf311e4ea9b6e5c5611d21381db205f214bfdda38300d9d5d82b5327b33|
-|FF40|9c5ffd71293748336b4d87a9bfe1c46afd9e1c312cacca59e7bd832dc5bd7e8d|
+|yaw6|7d89975f213b979e70a91ac9e5108b53ad27cad386d44eae3047ceb561edf827|
 
 以下は別途配備を決めた場合の手順。今回の台帳・実機変更なし。
 
 1. 動力物理隔離、指令元停止、コイルOFF、中央は起動後運転なし・epoch 0の保守状態。各保存BINをSHA256SUMSで検証し、中央と各局のタグ・個体台帳・boot・定数・鮮度を照合する。
-2. **駆動を先に**。現行中央FF40を中継に、tools.firmware_v3 の install-ff40-r6 と --via-ff40、各 --unit 1〜3、--expected c4144fb8、--confirm-sha256 にR6全桁、現地 --robot-root と --motor-power-off。CAN UPD1でアプリだけ1局ずつ更新し、各回の新bootとIDENTを確認。電断等でローダー待機が確認できた局だけ recover-ff40-r6（expectedなし）で同版を完了。自動再試行で走行に移らない。
-3. 途中は該当局のmismatch bit 4、peer_mask欠落、drives_ok不成立。保守中継は一致を要しないがOFF・無運転等の条件が必要。全局更新後、[中央DFU](../../../firmware/canonical/flash_central_dfu.sh)でFF40R6のSHAをDSD_EXPECT_SHA256に指定。旧FlashをGit外へ退避、アプリ読戻し、起動台帳・校正保持、新HELLO・全局一致（mask 15）を確認。書込み履歴と実機版台帳は読戻し後に記録する。
-4. **復旧は中央FF40を先に**同じDFU手順で戻す。既にFF40なら省略。FF40経由でR6局だけ restore-ff40-r5、--expected df06af88、R5の全SHAを指定し各局のc4144fb8を照合。ローダー待機時は前項の復旧でR6を確定してから戻す。最後にFF40＋R5×3＋測位の全局一致とOFFを再確認。復旧・通信再開で再始動させない。
+2. **駆動を先に**。現行中央yaw6を中継に、tools.firmware_v3 の install-yaw6-r6 と --via-yaw6、各 --unit 1〜3、--expected c4144fb8、--confirm-sha256 にR6全桁、現地 --robot-root と --motor-power-off。CAN UPD1でアプリだけ1局ずつ更新し、各回の新bootとIDENTを確認。電断等でローダー待機が確認できた局だけ recover-yaw6-r6（expectedなし）で同版を完了。自動再試行で走行に移らない。
+3. 途中は該当局のmismatch bit 4、peer_mask欠落、drives_ok不成立。保守中継は一致を要しないがOFF・無運転等の条件が必要。全局更新後、[中央DFU](../../../firmware/canonical/flash_central_dfu.sh)でyaw6r6のSHAをDSD_EXPECT_SHA256に指定。旧FlashをGit外へ退避、アプリ読戻し、起動台帳・校正保持、新HELLO・全局一致（mask 15）を確認。書込み履歴と実機版台帳は読戻し後に記録する。
+4. **復旧は中央yaw6を先に**同じDFU手順で戻す。既にyaw6なら省略。yaw6経由でR6局だけ restore-yaw6-r5、--expected df06af88、R5の全SHAを指定し各局のc4144fb8を照合。ローダー待機時は前項の復旧でR6を確定してから戻す。最後にyaw6＋R5×3＋測位の全局一致とOFFを再確認。復旧・通信再開で再始動させない。
 
 ## 最小確認と判定
 
 - 無励磁で上記版照合、出力なし、boot、診断鮮度、累計の開始値と増分。過去のdropsと新規異常を分ける。
 - 台上は固定・可動範囲・停止手段確認後、給電のみ→低速加減速、反転、ゼロ保持、手離し停止を1系列。両軸角差分と報告rpm、指令・実電流、舵行き過ぎを照合する。
-- 床上は既存の監視と停止条件を維持。測位、経路全体、周囲と停止手段を確認し青1.0を現地Options 1回で帰着まで。FF40 223157に対し同じRUN・局別で舵指令/実電流短周期RMS（中央値421/188 raw）、再回転7/15、舵差p95 2.03〜2.18°を比較。改善はRMS低下と再回転・舵差非悪化を併せて判断。飽和・行き過ぎ悪化時も高速化保留。次に標準2.0を行う場合は223812の439/195 raw、4/15、1.93〜2.14°が基準。単走の差は再現性を保証しない。
+- 床上は既存の監視と停止条件を維持。測位、経路全体、周囲と停止手段を確認し青1.0を現地Options 1回で帰着まで。yaw6 230051の舵指令/実電流短周期RMS局中央値425/188 raw、再回転8/15、舵差p95局別1.994/2.142/2.193°、報告角の行き過ぎp95 4.084°が基準。RMS低下と再回転・舵差の非悪化を併せて判断し、飽和・行き過ぎ増加なら高速化を保留。単走から新しい監視閾値は定めない。
 - 意図しない回転、持続振動、危険な滑り、制御通信断、非常停止・既存保護作動で即中止。対象の原因と停止状態を確認し、明示操作まで再始動しない。
 
 ## 再現と試験
@@ -104,6 +138,15 @@ c++ $(find "$d/ff7/CMakeFiles/drive_v3_app_test.dir" -name drive_v3_app_test.c.o
 export PYTHONPATH=.:ros2_ws/src/dsd_ros2:simulation/isaac_sim OPENBLAS_NUM_THREADS=1
 uv run --with numpy --with scipy --with mcap --with pyyaml python simulation/isaac_sim/wheel_load.py extract "$LOGS"
 uv run --with numpy --with scipy --with mcap --with pyyaml python simulation/isaac_sim/ff_window.py
+for spec in split:DSD_SIL_STEER_R5 rate5:DSD_SIL_RATE_R5; do
+    build="$d/ff${spec%:*}"
+    cmake -S central_firmware -B "$build" -DCMAKE_C_FLAGS="-O2 -D${spec#*:}" -DCMAKE_CXX_FLAGS=-O2
+    cmake --build "$build" --target dsd_v3_sim -j8
+done
+uv run --with numpy --with scipy --with mcap --with pyyaml python -c 'import wheel_load as w,sys; w.extract("230051",w.Path(sys.argv[1]))' "$LOGS"
+uv run --with numpy --with scipy --with mcap --with pyyaml python simulation/isaac_sim/ff_window.py --yaw6 230051
 ```
 
 CTest 30/30（齢4〜10、停止直前、反転、保持、起動、制動、復帰・リース、650 msを含む）。PowerShell build.ps1 Debug成功。ホストpytestはtools/firmware_v3、tools/fullrate、tools/linux、tools/dsd/test_readiness.pyで153合格・6 skip。旧Linux試験の補助は3b3f870dのtools/linux、RC bridgeはad76bab7から隔離ビルド。Jazzyでtest_ground_trial.py 279合格。Unicornのtest_v3_can_arm.pyでID1〜3各R5→R6→R5と中断復旧、test_central_boot_arm.py・test_rotation_arm.pyの--candidateでboot、版混在拒否、旋回・異常停止を確認。CPU実時間、実CAN仲裁、実負荷・物理停止、Isaac実機相当走行は未確認。
+
+[test_yaw6_drive_arm.py](../../../firmware/scripts/test_yaw6_drive_arm.py)にf18140aaから再ビルドしたyaw6のcanonical-relayディレクトリを指定。保存BIN一致を検査し、仮想USB→yaw6中央ARM→CAN→駆動1番ARMでR5→R6→R5、32 B転送後の中断・再起動→R6復旧→R5、DATA応答喪失と再送、コイルOFFを確認。旧中央と新中央の双方で駆動が1局違うとpeer_mask=14、ARM前に拒否。

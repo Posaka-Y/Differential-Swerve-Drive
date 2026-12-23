@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 OUTBOUND = "trench_four_smooth"
 RETURN = "return_home"
-TAGS = {"r15": "eee8800c", "b20": "8a5cfc23", "b40": "d8e81b2b", "ff40": "165e5bc5", "yaw6": "d907aa09", "ff40r6": "7265851a"}
+TAGS = {"r15": "eee8800c", "b20": "8a5cfc23", "b40": "d8e81b2b", "ff40": "165e5bc5", "yaw6": "d907aa09", "yaw6r6": "6c341bc2"}
 
 
 def return_requested(event, session):
@@ -362,8 +362,8 @@ def main():
         help="inspect recording and pose without starting teleop",
     )
     args = parser.parse_args()
-    if args.speed == "2.0" and args.profile not in ("r15", "b40", "ff40", "yaw6", "ff40r6"):
-        parser.error("2.0 m/s field brake comparison requires r15, b40, ff40, ff40r6 or yaw6")
+    if args.speed == "2.0" and args.profile not in ("r15", "b40", "ff40", "yaw6", "yaw6r6"):
+        parser.error("2.0 m/s field brake comparison requires r15, b40, ff40, yaw6r6 or yaw6")
     try:
         parse_trench_caps(args.caps, corridor=args.corridor, enabled=args.speed == "2.0")
     except ValueError as exc:

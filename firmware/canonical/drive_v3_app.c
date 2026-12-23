@@ -220,8 +220,18 @@ static void control(drive_app_t *a, uint32_t ms, drive_sample_t m, float dt)
     }
     unit_measurement_t measured = {m.steer_deg,rpm[0]/rotor_ratio,rpm[1]/rotor_ratio};
     unit_controller_set_target(u,wheel,steer);
-    unit_controller_set_steer_rate_ff_rpm(u,ff ? (r->steer_rate_mdeg_s+t*r->steer_accel_mdeg_s2)/6000 : 0);
-    unit_controller_set_steer_accel_ff_rpm_per_s(u,ff ? r->steer_accel_mdeg_s2/6000.f : 0);
+    bool rate_ff = ff, accel_ff = ff;
+#if defined(DSD_SIL_STEER_R5) || defined(DSD_SIL_RATE_R5)
+#ifdef __arm__
+#error "R5 steering ablation is host-only"
+#endif
+    rate_ff = ff && age < 5;
+#ifdef DSD_SIL_STEER_R5
+    accel_ff = rate_ff;
+#endif
+#endif
+    unit_controller_set_steer_rate_ff_rpm(u,rate_ff ? (r->steer_rate_mdeg_s+t*r->steer_accel_mdeg_s2)/6000 : 0);
+    unit_controller_set_steer_accel_ff_rpm_per_s(u,accel_ff ? r->steer_accel_mdeg_s2/6000.f : 0);
     u->profiled = 1;
     // drive_rc dev16 gain in current units per motor-mode rpm/s.
     u->drive_accel_ff_current = ff ? a->drive_accel_ff_gain*r->wheel_accel_rpm_milli_s*.001f/DSD_DRIVE_DRIVE_RATIO : 0;

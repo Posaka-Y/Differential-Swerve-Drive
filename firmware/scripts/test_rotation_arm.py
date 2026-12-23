@@ -267,7 +267,9 @@ class Rig:
         assert 0 <= sensor_delay_ms < 5
         self.origin = self.sensor.ticks // 48 - 1000 * sensor_delay_ms
         archived = None
-        if release == images.CENTRAL_20261221_R10:
+        if release == images.CENTRAL_YAW6:
+            archived = images.read_image(images.DRIVE_20261221_R5)
+        elif release == images.CENTRAL_20261221_R10:
             archived = images.read_image(images.DRIVE_20261221_R4)
         elif release is not None and release != images.CENTRAL_20261221_R11:
             archived = images.read_image(images.DRIVE_20261221_R3 if release in (
@@ -278,7 +280,7 @@ class Rig:
             central = images.read_image(release)
             assert bytes(self.central.u.mem_read(FLASH, len(central.data))) == central.data
         drive_release = images.DRIVE_20261221_R5
-        if release is None and self.central.sym["__v3_tag"] == 0x7265851a:
+        if release is None and self.central.sym["__v3_tag"] == 0x6c341bc2:
             drive_release = images.DRIVE_R6
         for board in [self.sensor, *self.drives]:
             image = (images.read_image(images.ODOM_20261221) if board.odom
@@ -592,24 +594,27 @@ def failures(release=images.CENTRAL_20261221_R11):
     assert not late, ("coil off ms vs deadline", late)
 
 
+def check_mixed(mixed, wrong_drive):
+    mixed.drives[0] = Drive(1, -17.2, images.read_image(wrong_drive))
+    mixed.advance(3000)
+    assert mixed.diag[1]["peer_mask"] == 14 and mixed.diag[1]["drive1_mismatch"] == 4
+    try:
+        stage(mixed, "turn-power")
+    except RuntimeError as error:
+        assert "peer_mask=14" in str(error)
+    else:
+        raise AssertionError("accepted mixed R5/R6")
+    assert not (mixed.central.coil or mixed.armed or mixed.cmd_count or mixed.grants)
+    print("Mixed R5/R6 blocked before ARM")
+
+
 def main():
     if not __debug__:
         raise RuntimeError("run without -O")
     release = None if "--candidate" in sys.argv else images.CENTRAL_20261221_R11
     r = Rig(release=release)
-    if release is None and r.central.sym["__v3_tag"] == 0x7265851a:
-        mixed = Rig(release=None)
-        mixed.drives[0] = Drive(1, -17.2, images.read_image(images.DRIVE_20261221_R5))
-        mixed.advance(3000)
-        assert mixed.diag[1]["peer_mask"] == 14 and mixed.diag[1]["drive1_mismatch"] == 4
-        try:
-            stage(mixed, "turn-power")
-        except RuntimeError as error:
-            assert "peer_mask=14" in str(error)
-        else:
-            raise AssertionError("accepted mixed R5/R6")
-        assert not (mixed.central.coil or mixed.armed or mixed.cmd_count or mixed.grants)
-        print("Mixed R5/R6 blocked before ARM")
+    if release is None and r.central.sym["__v3_tag"] == 0x6c341bc2:
+        check_mixed(Rig(release=None), images.DRIVE_20261221_R5)
     r.sensor.tx_outcomes.extend([(0x301, ALST), (0x301, ALST)])
     r.advance(3000)
     assert r.diag[1]["odom_tx_retries"] == 2 and r.diag[1]["odom_tx_drops"] == 0

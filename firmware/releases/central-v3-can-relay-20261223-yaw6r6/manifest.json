@@ -1,22 +1,22 @@
 {
   "schema_version": 1,
-  "release_id": "central-v3-can-relay-20261223-ff40r6",
+  "release_id": "central-v3-can-relay-20261223-yaw6r6",
   "role": "central",
-  "firmware_version": "3.0.0-v3.20261223-ff40r6",
+  "firmware_version": "3.0.0-v3.20261223-yaw6r6",
   "hardware_profile": "central-v2-stm32g474re",
   "purpose": "commissioning",
   "state": "candidate",
-  "source_commit": "2b29bc8ea39c4fcbb2538d57083732f8672203b6",
-  "created_utc": "2026-12-23T14:00:33.623160+00:00",
-  "build_recipe": "bash firmware/canonical/build_all_arm.sh --can-apps && DSD_TRAJECTORY_LEAD_MS=40 DSD_TRAJECTORY_PREVIEW_MS=40 bash firmware/canonical/build_central_usb.sh \"$DEPS\" --can-relay",
+  "source_commit": "bbac2b06bdc086f5fb91a9e8962edb683144950f",
+  "created_utc": "2026-12-23T14:11:16.908792+00:00",
+  "build_recipe": "bash firmware/canonical/build_all_arm.sh --can-apps && DSD_YAW6=1 DSD_TRAJECTORY_LEAD_MS=40 DSD_TRAJECTORY_PREVIEW_MS=40 bash firmware/canonical/build_central_usb.sh \"$DEPS\" --can-relay",
   "toolchain": "arm-none-eabi-gcc 13.2.1",
   "constants_hash": "cc9ba9fa",
-  "build_id": "cbffd2738993b026a3eed09326421cf802b4389b798621e7a405df57466ebffe",
-  "normalized_sha256": "7265851afa79d160ea516e520e4a7050e6a3e8e513fa91d8c05fed872f081299",
-  "embedded_build_tag": "7265851a",
+  "build_id": "257bc58f3371b67dcccdddef0c1c45ff4c94368284183920c4c021162f7e979e",
+  "normalized_sha256": "6c341bc2fc044bcf8f199fd4503ca68e5e9aeb407f694cc9ab750629a9ee2270",
+  "embedded_build_tag": "6c341bc2",
   "artifacts": {
     "artifacts/central_v3_g474.bin": {
-      "sha256": "cbffd2738993b026a3eed09326421cf802b4389b798621e7a405df57466ebffe",
+      "sha256": "257bc58f3371b67dcccdddef0c1c45ff4c94368284183920c4c021162f7e979e",
       "bytes": 61372
     }
   },
@@ -33,7 +33,8 @@
       "V3 CAN roundtrip and recovery",
       "boot",
       "rotation",
-      "mixed drive rejection"
+      "mixed drive rejection",
+      "yaw6 ARM relay install, interrupted DATA, loader recovery and rollback"
     ],
     "limitations": "Offline only. Steering overshoot and stopped shaft motion need hardware validation."
   },
@@ -41,7 +42,7 @@
     "drive": "drive-v3-can-20261223-r6",
     "odometry": "odom-v3-can-20261221"
   },
-  "rollback_release": "central-v3-can-relay-20261223-ff40",
+  "rollback_release": "central-v3-can-relay-20261223-yaw6",
   "source_dirty": false,
   "protocols": [
     "host-bin/3",

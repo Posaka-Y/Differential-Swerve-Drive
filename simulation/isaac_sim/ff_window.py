@@ -17,25 +17,32 @@ def select(age):
     v3_field_lab.LIB = Path(f"firmware/build/ff{age}/sil/libdsd_v3_sim.so")
 
 
-def extra(y):
-    cmd = y[:, :, 7:9].mean(axis=2)
-    cur = y[:, :, 9:11].mean(axis=2)
-    # Signed excursion past a local target extremum during the next 50 ms.
-    angle = y[::5, :, 3] + np.round(y[::5, :, 16] * 4096 / 360) * 360 / 4096
+def excursions(angle, measured, stride):
+    """Motion beyond a local target extremum over the following 50 ms."""
     peaks = []
     for i, x in enumerate(angle.T):
         for j in np.flatnonzero(np.diff(np.sign(np.diff(x)))) + 1:
             if abs(x[j] - x[max(0, j - 10)]) < 1:
                 continue
             sign = np.sign(x[j] - x[j - 1])
-            peaks.append(max(0, (sign * (y[5 * j : 5 * j + 50, i, 16] - x[j])).max()))
+            window = measured[stride * j : stride * (j + 10), i]
+            peaks.append(max(0, (sign * (window - x[j])).max()))
+    return np.percentile(peaks, 95), max(peaks)
+
+
+def extra(y):
+    cmd = y[:, :, 7:9].mean(axis=2)
+    cur = y[:, :, 9:11].mean(axis=2)
+    # Signed excursion past a local target extremum during the next 50 ms.
+    angle = y[::5, :, 3] + np.round(y[::5, :, 16] * 4096 / 360) * 360 / 4096
+    p95, peak = excursions(angle, y[:, :, 16], 5)
     return dict(
         steer_peak=abs(cmd).max(),
         actual_hp=w.hp(cur),
         actual_peak=abs(cur).max(),
         hp_peak=abs(cmd - uniform_filter1d(cmd, 11, axis=0)).max(),
-        over95=np.percentile(peaks, 95),
-        over_max=max(peaks),
+        over95=p95,
+        over_max=peak,
         steer_max=abs(y[:, :, 3]).max(),
     )
 
@@ -49,7 +56,11 @@ class Trace(w.Loaded):
 def route(args):
     age, route, profile, scenario = args
     select(age)
-    return dict(expiry=age, **w.route_trial((route, profile, 2, scenario), Trace))
+    yaw6 = profile == "yaw6"
+    case = (route, "both40" if yaw6 else profile, 2, scenario)
+    row = w.route_trial(case, Trace, "kp6" if yaw6 else "base")
+    row["lead"] = profile
+    return dict(expiry=age, **row)
 
 
 def fixed(args):
@@ -195,10 +206,79 @@ def timing():
                 )
 
 
+def yaw_comparison(names):
+    variants = (5, "split", "rate5", 7)
+    cases = [
+        (a, r, "yaw6", s)
+        for a in variants
+        for r in ("slow", "standard", "cap")
+        for s in ("base", "jitter", "slick")
+    ]
+    with ProcessPoolExecutor(8) as pool:
+        w.save("yaw_routes", list(pool.map(route, cases)))
+    w.GAINS = (2,)
+    rows, stops, validation = [], [], []
+    for name in names:
+        with np.load(w.CACHE / f"{name}.npz") as f:
+            cmd = f["wheels"]
+        for a in variants:
+            select(a)
+            for row in w.stops_trial(name):
+                if a == 5 or row["source"] == "load":
+                    stops.append(
+                        dict(expiry=a if row["source"] == "load" else 0, **row)
+                    )
+            y = w.replay(w.BASE, cmd)
+            # Match the same reported-angle sample times used by validation().
+            sample = y[np.maximum(0, np.arange(len(cmd)) * 5 - 3), :, 16]
+            obs = cmd[:, :, 6]
+            for source, measured in (("log", obs), ("load", sample)):
+                if source == "log" and a != 5:
+                    continue
+                over, peak = excursions(cmd[:, :, 0], measured, 1)
+                rows.append(
+                    dict(
+                        run=name,
+                        expiry=a if source == "load" else 0,
+                        over95=over,
+                        over_max=peak,
+                        err95=np.percentile(abs(cmd[:, :, 0] - measured), 95),
+                    )
+                )
+            for row in w.validation(name, w.BASE):
+                if row["source"] == "log" and a != 5:
+                    continue
+                u = row["unit"] - 1
+                if row["source"] == "log":
+                    tc, _, m, _ = list(w.real(name))[u]
+                    keep = (
+                        (m[:, 0] >= 0)
+                        & (m[:, 0] < tc[-1])
+                        & (m[:, 3:5].min(axis=1) > 0)
+                    )
+                    current = m[keep, 7:9]
+                else:
+                    current = y[:, u, 9:11]
+                validation.append(
+                    dict(
+                        expiry=a if row["source"] == "load" else 0,
+                        actual_hp=w.hp(current.mean(axis=1)),
+                        **row,
+                    )
+                )
+    w.save("yaw_validation", validation)
+    w.save("yaw_excursion", rows)
+    w.save("yaw_fixed", [fixed((a, n)) for n in names for a in variants])
+    w.save("yaw_stops", stops)
+
+
 if __name__ == "__main__":
     import sys
 
     w.OUT.mkdir(parents=True, exist_ok=True)
+    if sys.argv[1:2] == ["--yaw6"]:
+        yaw_comparison(sys.argv[2:])
+        sys.exit()
     w.save("timing", list(timing()))
     w.save("signals", [row for n in RUNS for row in signals(n)])
     if "--signals-only" not in sys.argv:
