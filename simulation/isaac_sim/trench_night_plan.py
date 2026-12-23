@@ -10,12 +10,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ros2_ws/src/dsd_ro
 from dsd_ros2.trajectory import FieldBrakeFour
 
 
-def route(speed, offset=0., brake_scale=1.):
+def route(speed, offset=0., brake_scale=1., accel=None, brake=None, cap=None):
+    if accel is not None or brake is not None or cap is not None:
+        if (speed != 2. or offset or brake_scale != 1. or accel is None or brake is None
+                or cap is None or not 1. <= cap <= 1.5 or not .95 <= accel <= 1.30 or not .65 <= brake <= .95):
+            raise ValueError("invalid ramp comparison")
     if speed not in (1.5, 2.) or offset not in (0., .08) or brake_scale not in (1., .85):
         raise ValueError("unsupported comparison")
 
     class Leg(FieldBrakeFour.leg_type):
         def __init__(self, points, speed, entering, exiting):
+            if accel is not None:
+                self.high_speed_trench_cap = cap
+                self.high_speed_tan_max = accel
+                self.high_speed_brake_max = brake
             if entering:
                 self.high_speed_brake_max *= brake_scale
                 self.a_brake_max *= brake_scale

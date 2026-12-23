@@ -166,6 +166,9 @@ class V3:
         r = self.plan.sample(phase)
         err = math.hypot(r.x_m - pose[0], r.y_m - pose[1])
         yaw = abs(math.remainder(r.yaw_deg - math.degrees(pose[2]), 360))
+        if self.lidar is not None:
+            self.status["guard_mm"] = max(self.status.get("guard_mm", 0.), err*1000)
+            self.status["guard_deg"] = max(self.status.get("guard_deg", 0.), yaw)
         cfg = self.cfg
         self.ref.append([t, phase])
         if not reason:

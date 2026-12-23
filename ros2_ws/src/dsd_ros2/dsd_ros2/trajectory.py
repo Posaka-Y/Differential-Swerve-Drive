@@ -319,6 +319,7 @@ class _SmoothLeg:
     a_brake_max = .78
     high_speed_brake_max = .95
     high_speed_tan_max = 1.30
+    high_speed_trench_cap = 1.00
     a_lat_max = .85
     rate_max = math.radians(240)
 
@@ -327,7 +328,7 @@ class _SmoothLeg:
         a_tan_max = self.high_speed_tan_max if high_speed else self.a_tan_max
         a_brake_max = self.high_speed_brake_max if high_speed else self.a_brake_max
         a_lat_max = 0.95 if high_speed else self.a_lat_max
-        trench_cap = 1.00 if high_speed else .80
+        trench_cap = self.high_speed_trench_cap if high_speed else .80
         path, limit = [], []
         for p, curvature in _fillet_path(points):
             # Subdivide long straights so acceleration and braking can meet.

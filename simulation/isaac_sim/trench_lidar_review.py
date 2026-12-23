@@ -6,12 +6,12 @@ from pathlib import Path
 
 import numpy as np
 
-from trench_night_plan import FieldBrakeFour
+from trench_night_plan import route
 from trench_lidar import BOX, TIMBER_BOXES
 
 
 def metrics(a, lane, stop, failed):
-    plan = FieldBrakeFour(lane["trench"]["speed"], "blue", field_margin=True)
+    plan = route(**lane["trench"])
     a = a[:len(stop["phase"])]
     x, y = plan.home.real-a[:, 1]/1000, plan.home.imag-a[:, 2]/1000
     crossings = np.flatnonzero((x[:-1] > 5.038) & (x[1:] <= 5.038))+1
