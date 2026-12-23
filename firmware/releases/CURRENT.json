@@ -2,10 +2,10 @@
   "schema_version": 1,
   "roles": {
     "drive": {
-      "release_id": "drive-v3-can-20261221-r5",
-      "manifest": "drive-v3-can-20261221-r5/manifest.json",
-      "build_id": "c4144fb86c7fe1f209348ca57aa64b02a8d4e9d216de1735e4ba5192bf7bcd9b",
-      "state": "Installed via R11 CAN, CRC32 50bc1dff, boots 220/124/137. Lift recorded, ID2 slow start, drive faults 0/0/0.",
+      "release_id": "drive-v3-can-20261223-r6",
+      "manifest": "drive-v3-can-20261223-r6/manifest.json",
+      "build_id": "df06af884151fdc1c40dc70cc68bac52aa76bd252f69fb857940f4afda8250ec",
+      "state": "Installed 2026-12-23 via yaw6 CAN relay, CRC32 4b89a324, boots 226/130/143, unpowered preflight no FAIL. Not yet powered or driven; rollback R5 c4144fb8 (restore central yaw6 first).",
       "units": [
         1,
         2,
@@ -13,10 +13,10 @@
       ]
     },
     "central": {
-      "release_id": "central-v3-can-relay-20261223-yaw6",
-      "manifest": "central-v3-can-relay-20261223-yaw6/manifest.json",
-      "build_id": "7d89975f213b979e70a91ac9e5108b53ad27cad386d44eae3047ceb561edf827",
-      "state": "Installed 2026-12-23 via USB DFU, 512 KiB readback matched, boot 149, unpowered preflight no FAIL. First drive 230051 completed at 1.0 m/s; rollback FF40 165e5bc5."
+      "release_id": "central-v3-can-relay-20261223-yaw6r6",
+      "manifest": "central-v3-can-relay-20261223-yaw6r6/manifest.json",
+      "build_id": "257bc58f3371b67dcccdddef0c1c45ff4c94368284183920c4c021162f7e979e",
+      "state": "Installed 2026-12-23 via USB DFU, 512 KiB readback matched, boot 151, unpowered preflight no FAIL. Not yet driven; rollback yaw6 d907aa09."
     },
     "odometry": {
       "release_id": "odom-v3-can-20261221",
