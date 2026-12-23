@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v3-can-relay-20261223-ff40r6",
+  "role": "central",
+  "firmware_version": "3.0.0-v3.20261223-ff40r6",
+  "hardware_profile": "central-v2-stm32g474re",
+  "purpose": "commissioning",
+  "state": "candidate",
+  "source_commit": "2b29bc8ea39c4fcbb2538d57083732f8672203b6",
+  "created_utc": "2026-12-23T14:00:33.623160+00:00",
+  "build_recipe": "bash firmware/canonical/build_all_arm.sh --can-apps && DSD_TRAJECTORY_LEAD_MS=40 DSD_TRAJECTORY_PREVIEW_MS=40 bash firmware/canonical/build_central_usb.sh \"$DEPS\" --can-relay",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "constants_hash": "cc9ba9fa",
+  "build_id": "cbffd2738993b026a3eed09326421cf802b4389b798621e7a405df57466ebffe",
+  "normalized_sha256": "7265851afa79d160ea516e520e4a7050e6a3e8e513fa91d8c05fed872f081299",
+  "embedded_build_tag": "7265851a",
+  "artifacts": {
+    "artifacts/central_v3_g474.bin": {
+      "sha256": "cbffd2738993b026a3eed09326421cf802b4389b798621e7a405df57466ebffe",
+      "bytes": 61372
+    }
+  },
+  "validation": {
+    "hardware_write": false,
+    "motor_power": false,
+    "motion_test": false,
+    "evidence": "../../../output/sim-review/ff-window-20261223/README.md",
+    "ctest_passed": 30,
+    "host_pytest_passed": 153,
+    "host_pytest_skipped": 6,
+    "ros2_passed": 279,
+    "unicorn_candidate": [
+      "V3 CAN roundtrip and recovery",
+      "boot",
+      "rotation",
+      "mixed drive rejection"
+    ],
+    "limitations": "Offline only. Steering overshoot and stopped shaft motion need hardware validation."
+  },
+  "required_peers": {
+    "drive": "drive-v3-can-20261223-r6",
+    "odometry": "odom-v3-can-20261221"
+  },
+  "rollback_release": "central-v3-can-relay-20261223-ff40",
+  "source_dirty": false,
+  "protocols": [
+    "host-bin/3",
+    "CAN3 FD v2",
+    "CAN1 Compact v2b"
+  ],
+  "dependency_pins": "../../canonical/build_central_usb.sh"
+}

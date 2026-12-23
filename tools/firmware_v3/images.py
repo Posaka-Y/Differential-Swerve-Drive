@@ -39,6 +39,9 @@ DRIVE_20261221 = "drive-v3-can-20261221"
 DRIVE_20261221_R2 = "drive-v3-can-20261221-r2"
 DRIVE_20261221_R3 = "drive-v3-can-20261221-r3"
 DRIVE_20261221_R4 = "drive-v3-can-20261221-r4"
+CENTRAL_FF40 = "central-v3-can-relay-20261223-ff40"
+CENTRAL_FF40_R6 = "central-v3-can-relay-20261223-ff40r6"
+DRIVE_R6 = "drive-v3-can-20261223-r6"
 DRIVE_20261221_R5 = "drive-v3-can-20261221-r5"
 ODOM_20261221 = "odom-v3-can-20261221"
 # Deployed pair. Building or verifying a candidate never changes this choice.
@@ -246,6 +249,7 @@ KNOWN_PEERS = {
     # Fullrate-compatible preview candidates, not deployed release IDs.
     0x8a5cfc23: ("c4144fb8", "e081dc9c"),
     0xd907aa09: ("c4144fb8", "e081dc9c"),
+    0x7265851a: ("df06af88", "e081dc9c"),
     0x165e5bc5: ("c4144fb8", "e081dc9c"),
     0xd8e81b2b: ("c4144fb8", "e081dc9c"),
 }

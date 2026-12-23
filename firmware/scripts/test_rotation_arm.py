@@ -277,9 +277,12 @@ class Rig:
         if release is not None:
             central = images.read_image(release)
             assert bytes(self.central.u.mem_read(FLASH, len(central.data))) == central.data
+        drive_release = images.DRIVE_20261221_R5
+        if release is None and self.central.sym["__v3_tag"] == 0x7265851a:
+            drive_release = images.DRIVE_R6
         for board in [self.sensor, *self.drives]:
             image = (images.read_image(images.ODOM_20261221) if board.odom
-                     else archived or images.read_image(images.DRIVE_20261221_R5))
+                     else archived or images.read_image(drive_release))
             assert bytes(board.u.mem_read(board.base, len(image.data))) == image.data
         self.telemetry = Telemetry("serial")
         self.ms = self.seq = self.req = self.sample = 0
@@ -594,6 +597,19 @@ def main():
         raise RuntimeError("run without -O")
     release = None if "--candidate" in sys.argv else images.CENTRAL_20261221_R11
     r = Rig(release=release)
+    if release is None and r.central.sym["__v3_tag"] == 0x7265851a:
+        mixed = Rig(release=None)
+        mixed.drives[0] = Drive(1, -17.2, images.read_image(images.DRIVE_20261221_R5))
+        mixed.advance(3000)
+        assert mixed.diag[1]["peer_mask"] == 14 and mixed.diag[1]["drive1_mismatch"] == 4
+        try:
+            stage(mixed, "turn-power")
+        except RuntimeError as error:
+            assert "peer_mask=14" in str(error)
+        else:
+            raise AssertionError("accepted mixed R5/R6")
+        assert not (mixed.central.coil or mixed.armed or mixed.cmd_count or mixed.grants)
+        print("Mixed R5/R6 blocked before ARM")
     r.sensor.tx_outcomes.extend([(0x301, ALST), (0x301, ALST)])
     r.advance(3000)
     assert r.diag[1]["odom_tx_retries"] == 2 and r.diag[1]["odom_tx_drops"] == 0

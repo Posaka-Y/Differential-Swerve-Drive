@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "release_id": "drive-v3-can-20261223-r6",
+  "role": "drive",
+  "firmware_version": "3.0.0-v3.20261223-r6",
+  "hardware_profile": "drive-custom-g474re-dual-bank-can-maintenance-v1",
+  "purpose": "commissioning",
+  "state": "offline candidate only; NOT flashed",
+  "source_commit": "2b29bc8ea39c4fcbb2538d57083732f8672203b6",
+  "created_utc": "2026-12-23T14:00:33.621919+00:00",
+  "build_recipe": "firmware/canonical/build_all_arm.sh --can-apps",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "constants_hash": "cc9ba9fa",
+  "build_id": "df06af884151fdc1c40dc70cc68bac52aa76bd252f69fb857940f4afda8250ec",
+  "normalized_sha256": "df06af884151fdc1c40dc70cc68bac52aa76bd252f69fb857940f4afda8250ec",
+  "embedded_build_tag": "df06af88",
+  "artifacts": {
+    "artifacts/drive_v3_can_g474.bin": {
+      "sha256": "d2771e4d17001600e6a93fbca8f9d390de7083001b1d190a7b5a425eb941cfe8",
+      "bytes": 21204
+    }
+  },
+  "validation": {
+    "hardware_write": false,
+    "motor_power": false,
+    "motion_test": false,
+    "evidence": "../../../output/sim-review/ff-window-20261223/README.md",
+    "ctest_passed": 30,
+    "host_pytest_passed": 153,
+    "host_pytest_skipped": 6,
+    "ros2_passed": 279,
+    "unicorn_candidate": [
+      "V3 CAN roundtrip and recovery",
+      "boot",
+      "rotation",
+      "mixed drive rejection"
+    ],
+    "limitations": "Offline only. Steering overshoot and stopped shaft motion need hardware validation."
+  },
+  "application_only": true,
+  "resident_loader_sha256": "0b08ab31b73927f07bb43960d77d7e9865684f228141cb296f2e71bc23af8543",
+  "application_base": "0x08040000",
+  "source_dirty": false,
+  "rollback_release": "drive-v3-can-20261221-r5"
+}

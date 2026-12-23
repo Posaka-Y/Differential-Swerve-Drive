@@ -23,6 +23,13 @@ ALT, PRIMARY, CALIB = 0x7e800, 0x7f000, 0x7f800
 EMPTY = b"\xff" * 2048
 
 
+def drive_tag():
+    if "--candidate" in sys.argv:
+        data = (FW / "build/canonical-can/drive_v3_can_g474.bin").read_bytes()
+        return struct.unpack_from("<I", data, 0x21c)[0]
+    return 0xc4144fb8
+
+
 def scan(stem):
     directory = os.environ.get("ARM_TOOLCHAIN_BIN")
     if not directory:
@@ -213,7 +220,7 @@ def boot(image, number, accesses):
         assert word(can+0x90) & 127 == 0
 
     irq(2, [(0x2b1, bytes(16)+struct.pack("<QI", 1, 1)+bytes(36)), (0x2d1, bytes(16)),
-            (0x401, struct.pack("<QIIIBBHII", 1, 0xc4144fb8, 3, CONSTANTS_HASH, 1, 7, 0, 0, 0))])
+            (0x401, struct.pack("<QIIIBBHII", 1, drive_tag(), 3, CONSTANTS_HASH, 1, 7, 0, 0, 0))])
     ids = [0x300, 0x301, 0x302, 0x303, 0x374, 0x686]
     for group in (ids[:3], ids[3:]):
         irq(3, [(i, bytes(8)) for i in group])
@@ -240,7 +247,7 @@ def main():
     for stem in ("drive_v3_can_g474", "odom_v3_can_f405"):
         scan(FW / "build/canonical-can" / stem)
     data = CENTRAL.with_suffix(".bin").read_bytes()
-    assert b"DSD Central V3" in data and all(struct.pack("<I", t) in data for t in (0xc4144fb8, 0xe081dc9c))
+    assert b"DSD Central V3" in data and all(struct.pack("<I", t) in data for t in (drive_tag(), 0xe081dc9c))
     if "--candidate" not in sys.argv:
         release = FW / "releases/central-v3-can-relay-20261221-r11/artifacts/central_v3_g474.bin"
         assert data == release.read_bytes()

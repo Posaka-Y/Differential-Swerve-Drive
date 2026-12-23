@@ -1,5 +1,9 @@
 # Firmware progress
 
+## 2026-12-23　駆動R6と中央FF40R6の未書込み候補
+
+[周期・実測・負荷比較と復旧手順](../output/sim-review/ff-window-20261223/README.md)。初齢1で6 tickを覆う最短の齢7 ms未満にFFだけ変更。FF40標準の模型で舵指令短周期405→96 raw、留保走の再回転16→19件（実測29）。ソース2b29bc8e、駆動df06af88、中央7265851a。CTest 30、ホスト153、ROS 2地上試験279、ARM更新往復・boot・旋回合格。実機はFF40＋R5。次は配備判断、台上停止と青1.0の舵行き過ぎ・再回転を確認。
+
 ## 2026-12-23　R5加速度FFのオフライン評価
 
 [駆動R5の接地負荷と加速度FF](../output/sim-review/wheel-load-20261223/README.md)。失効・合成飽和・制動・保持・再接続の回帰追加。既設0x5C0をARM試験の受信集合に反映。CTest 30件とUnicorn CAN・boot・rotation合格、c4144fb8＋165e5bc5をバイト一致で再現。振動の実測照合まで2.0維持、書込みなし。

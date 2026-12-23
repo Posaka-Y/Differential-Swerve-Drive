@@ -457,8 +457,86 @@ static void test_ff_endpoints(void)
     }
 }
 
-int main(void)
+static void test_brake_deadline(void)
 {
+    start();
+    trajectory.sequence=++commit.sequence;
+    trajectory.wheel_rpm_milli=1300000;
+    trajectory.wheel_accel_rpm_milli_s=0;
+    apply(2);
+    for (unsigned age=0;age<650;age++) {
+        drive_tick(&a,age+2,sample);
+        assert(a.permitted && a.controller.target.target_wheel_rpm>0);
+        assert(a.braking==(age>=30) && a.local_stop==(age>=50));
+    }
+    drive_tick(&a,652,sample);
+    assert(!a.permitted && !motor1 && !motor2 && a.errors==DRIVE_ERR_TIMEOUT);
+}
+
+static unsigned packet_period(unsigned schedule, unsigned j)
+{
+    if (schedule<3) return 4+schedule;
+    if (schedule==3) return 4+2*(j%2);
+    if (schedule==4) return j==49 ? 10 : 5;
+    // 5 ms +/- 100 ppm, starting a quarter tick after a clock edge.
+    const unsigned scaled=schedule==5 ? 10001 : 9999;
+    return ((j+1)*scaled+500)/2000-(j*scaled+500)/2000;
+}
+
+static void test_packet_timing(unsigned expiry)
+{
+    // Constant 200 rpm/s segment repeated with fixed feedback. Count actual
+    // motor command steps separately from the FF-only discontinuities.
+    const char *names[]={"4","5","6","4/6","miss","fast","slow"};
+    puts("expiry,first,schedule,ticks,expired,ff_steps,motor_steps_gt100,peak_step");
+    for (unsigned first=0;first<=1;first++) {
+        for (unsigned k=0;k<7;k++) {
+            start();
+            trajectory.wheel_accel_rpm_milli_s=200000;
+            unsigned n=k>=5 ? 10000 : 100;
+            unsigned ms=2, zero=0, edges=0, steps=0, peak=0;
+            int previous=0, initial=0;
+            bool valid=true;
+            for (unsigned j=0;j<n;j++) {
+                unsigned period=packet_period(k,j);
+                trajectory.sequence=++commit.sequence;
+                apply(ms-first);
+                for (unsigned i=0;i<period;i++,ms++) {
+                    drive_tick(&a,ms,sample);
+                    bool active=a.controller.drive_accel_ff_current!=0;
+                    assert(a.permitted && active==(first+i<expiry));
+                    zero+=!active;
+                    edges+=active!=valid;
+                    valid=active;
+                    if (ms==2) initial=motor1;
+                    else {
+                        unsigned delta=(unsigned)fabsf((float)(motor1-previous));
+                        steps+=delta>100;
+                        if (delta>peak) peak=delta;
+                    }
+                    previous=motor1;
+                }
+            }
+            // Include the next packet's rising edge, without resetting PI.
+            trajectory.sequence=++commit.sequence;
+            apply(ms-first);
+            drive_tick(&a,ms,sample);
+            assert(a.controller.drive_accel_ff_current>0 && initial>0);
+            unsigned delta=(unsigned)fabsf((float)(motor1-previous));
+            printf("%u,%u,%s,%u,%u,%u,%u,%u\n",expiry,first,names[k],ms-2,
+                   zero,edges+!valid,steps+(delta>100),delta>peak ? delta : peak);
+        }
+    }
+}
+
+int main(int argc, char **argv)
+{
+    if (argc==2 && !strcmp(argv[1],"--r5")) {
+        test_packet_timing(5);
+        return 0;
+    }
+    test_packet_timing(7);
+    test_brake_deadline();
     test_ff_endpoints();
     test_ff_boundaries();
     test_unpermitted_timeout();

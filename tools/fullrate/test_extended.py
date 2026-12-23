@@ -76,6 +76,25 @@ class TraceTests(unittest.TestCase):
         args.unit=4
         self.assertRaises(ValueError,cli.select_images,args,cat)
 
+    def test_ff40_relay_and_rollback(self):
+        from types import SimpleNamespace
+        from tools.firmware_v3 import __main__ as cli, images
+        cat = {images.ODOM_20261221: images.read_image(images.ODOM_20261221)}
+        cli.audit_ff_pair(cat)
+        old, new = cat[images.DRIVE_20261221_R5], cat[images.DRIVE_R6]
+        self.assertEqual(images.expected_tags()[cat[images.CENTRAL_FF40_R6].tag],
+                         (f"{new.tag:08x}", "e081dc9c"))
+        for action, source, target in zip(cli.FF_ACTIONS, (old, new, None), (new, old, new)):
+            args = SimpleNamespace(unit=1, via_ff40=True, via_r4=False, via_r8=False,
+                                   expected=source.tag if source else None, action=action,
+                                   confirm_sha256=images.digest(target.data))
+            self.assertEqual(cli.select_relay(args, cat), cat[images.CENTRAL_FF40])
+            self.assertEqual(cli.select_images(args, cat), (source, target))
+            for key, value in (("unit", 4), ("expected", target.tag),
+                               ("confirm_sha256", "invalid"), ("via_ff40", False)):
+                bad = SimpleNamespace(**{**vars(args), key: value})
+                self.assertRaises(ValueError, cli.select_images, bad, cat)
+
     def test_capture_options(self):
         for version in ("--v3-20261221-r9", "--v3-20261221-r10"):
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):

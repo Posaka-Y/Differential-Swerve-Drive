@@ -499,6 +499,33 @@ def field_cycle(unit):
     print(f"ID {unit}: legacy -> V3 -> V3 -> legacy, UID, boot, reserved pages and telemetry OK")
 
 
+def drive_roundtrip(unit):
+    """Real R5 -> local CAN application -> R5 via the resident loader."""
+    folder = ROOT / "releases/drive-v3-can-20261221-r5"
+    key = "artifacts/drive_v3_can_g474.bin"
+    old = (folder / key).read_bytes()
+    manifest = json.loads((folder / "manifest.json").read_text())
+    assert hashlib.sha256(old).hexdigest() == manifest["artifacts"][key]["sha256"]
+    seed = Board(unit)
+    seed.u.mem_write(seed.base, old.ljust(65536, b"\xff"))
+    seed.u.mem_write(seed.meta, seed.record(old))
+    b = Board(unit, seed.flash())
+    for boot, image in enumerate((old, seed.app, old), 186):
+        if boot > 186:
+            b.run()
+            assert b.transfer(image) == (0, zlib.crc32(image))
+            b.verify_flash(image)
+            b = Board(unit, b.flash())
+        b.start_app()
+        b.advance(525)
+        ident = next(v for i, v in reversed(b.tx) if i == 0x400 + unit)
+        assert struct.unpack_from("<QI", ident) == (boot, struct.unpack_from("<I", image, 0x21c)[0])
+        if boot < 188:
+            assert b.send(request(b"BOOT", 0, UID)) is None and b.reset
+            b = Board(unit, b.flash())
+    print(f"ID {unit}: R5 -> candidate -> R5 OK")
+
+
 def failures(unit):
     b = Board(unit)
     b.run()
@@ -539,5 +566,7 @@ if __name__ == "__main__":
         raise RuntimeError("run without -O")
     for target in (1, 2, 3, 4):
         field_cycle(target)
+        if target <= 3:
+            drive_roundtrip(target)
     failures(1)
     failures(4)

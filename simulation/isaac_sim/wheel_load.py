@@ -66,30 +66,36 @@ def real(name):
             yield f["time"], f["wheels"][:, u], f[f"a{u}"], f[f"d{u}"]
 
 
+def expiry_signal(tc, w, a):
+    t = a[:, 0]
+    cmd = (a[:, 5] - a[:, 6]) / 2
+    # Local minima aligned to the sign of the FF, tested against TRACE.
+    acc = np.interp(t - 3, tc, w[:, 4])
+    peak = np.max(abs(a[:, 5:7]), axis=1)
+    use = (
+        (t > 10)
+        & (t < tc[-1] - 10)
+        & (abs(acc) > 150)
+        & (maximum_filter1d(peak, 5) < 3999)
+        & (a[:, 3:5].min(axis=1) > 0)
+    )
+    signed = cmd * np.sign(acc)
+    dip = np.zeros(len(cmd))
+    for width in range(1, 4):
+        edge = np.minimum(
+            np.roll(signed, 1) - signed,
+            np.roll(signed, -width) - np.roll(signed, 1 - width),
+        )
+        for offset in range(width):
+            dip = np.maximum(dip, np.roll(edge, offset))
+    score = dip / np.maximum(1, abs(acc) * 2 / R)
+    return use, dip, score
+
+
 def expiry(name):
     for u, (tc, w, a, d) in enumerate(real(name)):
         t = a[:, 0]
-        cmd = (a[:, 5] - a[:, 6]) / 2
-        # Local minima aligned to the sign of the FF, tested against TRACE.
-        acc = np.interp(t - 3, tc, w[:, 4])
-        peak = np.max(abs(a[:, 5:7]), axis=1)
-        use = (
-            (t > 10)
-            & (t < tc[-1] - 10)
-            & (abs(acc) > 150)
-            & (maximum_filter1d(peak, 5) < 3999)
-            & (a[:, 3:5].min(axis=1) > 0)
-        )
-        signed = cmd * np.sign(acc)
-        dip = np.zeros(len(cmd))
-        for width in range(1, 4):
-            edge = np.minimum(
-                np.roll(signed, 1) - signed,
-                np.roll(signed, -width) - np.roll(signed, 1 - width),
-            )
-            for offset in range(width):
-                dip = np.maximum(dip, np.roll(edge, offset))
-        score = dip / np.maximum(1, abs(acc) * 2 / R)
+        use, dip, score = expiry_signal(tc, w, a)
         idx = d[:, 0].astype(int)
         ix = idx[use[idx]]
         zero = d[use[idx], 5] == 0
@@ -324,12 +330,12 @@ def restart(a, stops):
     return count
 
 
-def route_trial(case):
+def route_trial(case, plant_type=Loaded):
     from trench_lead import trial
 
     route, lead, gain, scenario = case
     q = params(gain, scenario)
-    b = Loaded(q)
+    b = plant_type(q)
     try:
         r = trial((route, lead, 0, False, 5), b)
         return dict(
