@@ -109,6 +109,10 @@ def main(out, *, supply=False):
     order = rank(screen)
     picks = [BASE] + [GRID[i] for i in order if i][:3]
     print("screen", order, "finalists", picks, flush=True)
+    validate(out, picks, supply=supply)
+
+
+def validate(out, picks, *, supply=False):
     hold = [c for c in validation_cases(20261223, 2) if not c["mirrored"]]
     rows = []
     for mm in (0, 15):
@@ -136,10 +140,17 @@ if __name__ == "__main__":
     parser.add_argument("out", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--replay", type=Path, help="repeat a completed 4-finalist panel")
+    mode.add_argument("--finalists", nargs=3, metavar="ACCEL,BRAKE,CAP",
+                      help="validate three listed GRID settings beside BASE without screening")
     mode.add_argument("--supply", action="store_true",
                         help="return to blue (6.400, 3.462) after each trench")
     args = parser.parse_args()
     if args.replay:
         replay(args.out.resolve(), args.replay)
+    elif args.finalists:
+        picks = [BASE] + [tuple(map(float, v.split(","))) for v in args.finalists]
+        if len(set(picks)) != 4 or not set(picks) <= set(GRID):
+            parser.error("choose three distinct GRID settings other than BASE")
+        validate(args.out.resolve(), picks)
     else:
         main(args.out.resolve(), supply=args.supply)
