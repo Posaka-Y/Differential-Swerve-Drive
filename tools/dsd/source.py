@@ -144,7 +144,7 @@ def snapshot(samples, extra, sync, decoder):
 
     us, *v = samples[link.STATE_FAST][1]
     central = dict(age(link.STATE_FAST), boot_id=boot, control_epoch=epoch, op_state=v[6])
-    fields = dict(extra.fields(us, sync), build_id=build, constants_hash=hex(digest),
+    fields = dict(extra.fields(us, sync, build), build_id=build, constants_hash=hex(digest),
                   motor_en=v[8], degraded_flags=v[9], op_reason=v[7], drops=decoder.drops)
     wheels = [age(link.DRIVE_STATE) for _ in range(3)]
     if link.DRIVE_STATE in samples:

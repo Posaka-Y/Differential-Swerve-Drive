@@ -60,3 +60,17 @@ class Identification(unittest.TestCase):
         self.assertAlmostEqual(reference_at([21100, 7], chunks), 2.001)
         with self.assertRaises(ValueError):
             reference_at([60100, 7], chunks)
+
+    def test_radial_yaw_budget(self):
+        from tools.fullrate.trench_yaw import angular, RPM_TO_MPS, DRIVE
+        signs = np.array([1, -1, 1])
+        rpm = signs*DRIVE["module_radius_m"]/RPM_TO_MPS
+        self.assertAlmostEqual(angular(rpm, np.full(3, 90.), signs).sum(), 1.)
+        self.assertAlmostEqual(angular(rpm, np.array([-60., 60., -180.]), signs).sum(), 0.)
+
+    def test_reject_turning_packet(self):
+        from tools.fullrate.trench_yaw import heading
+        fixed = (20000, *([0.]*8), 3., 0., 0.)
+        self.assertEqual(heading(trajectory_chunk(1, 1, 0, [fixed]*3)), 3.)
+        with self.assertRaises(ValueError):
+            heading(trajectory_chunk(1, 1, 0, [fixed, (*fixed[:-2], .01, 0.)]))

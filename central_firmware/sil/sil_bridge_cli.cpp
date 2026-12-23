@@ -22,7 +22,8 @@ using namespace central;
 
 struct Bridge {
     const CoordinatorConfig geometry = installed_geometry();
-    CentralRtCore core{1, trajectory_feedback, geometry};
+    CentralRtCore core;
+    uint32_t gains_hash;
     double curvature = 0, lateral = 0;
     bool trace_hold = false;
     sil::DrivePlant plant;
@@ -85,7 +86,9 @@ struct Bridge {
         emit(host::POLARITY_ACK,q);
     }
 
-    Bridge() {
+    explicit Bridge(bool yaw6)
+        : core(1, yaw6 ? yaw6_feedback : trajectory_feedback, geometry),
+          gains_hash(yaw6 ? DSD_YAW6_GAINS_HASH : DSD_CONTROL_GAINS_HASH) {
         auto &s = in.safety;
         s.estop_ok = s.configuration_ok = s.drives_ok = s.odometry_ok = s.motors_ready = true;
         upper_init(&upper, 0); // SIL-only clearance plane
@@ -220,7 +223,7 @@ struct Bridge {
     }
     void telemetry() {
         emit(host::STATE_FAST, rt.state);
-        if (us%500000 == 0) emit(host::CONTROL_DIAG, core.control_diag(us));
+        if (us%500000 == 0) emit(host::CONTROL_DIAG, core.control_diag(us,gains_hash));
         const auto out = upper_step(&upper, &rt.upper, measured);
         // The goal reached the upper body: acknowledge a hold frame, report its state.
         if (!rt.upper_motion) in.upper_hold_ack = rt.upper_hold_seq;
@@ -262,7 +265,9 @@ struct Bridge {
 
 int main(int argc, char **argv) {
     bool stepped = false, have_mask = false;
-    Bridge b;
+    bool yaw6 = false;
+    for (int i=1; i<argc; ++i) yaw6 |= !strcmp(argv[i],"--yaw6");
+    Bridge b(yaw6);
     for (int i=1; i<argc; ++i) {
         if (!strcmp(argv[i],"--stepped") && !stepped) stepped = true;
         else if (!strcmp(argv[i],"--preview-ms") && i+1<argc) {
@@ -270,7 +275,7 @@ int main(int argc, char **argv) {
             if (strcmp(argv[i],"20") && strcmp(argv[i],"40")) return 2;
             if (!b.core.set_preview_ms(unsigned(std::atoi(argv[i])))) return 2;
         }
-        else if (!strcmp(argv[i],"--ff40")) {
+        else if (!strcmp(argv[i],"--ff40") || !strcmp(argv[i],"--yaw6")) {
             if (!b.core.set_preview_ms(40) || !b.core.set_lead_ms(40,true)) return 2;
         }
         else if (!strcmp(argv[i],"--trace-hold")) b.trace_hold = true;

@@ -34,6 +34,14 @@ class Logic(unittest.TestCase):
             self.assertEqual(fields["kp_xy"], xy)
         self.assertEqual(extra.fields(1500100, None)["gains_status"], "unreported")
 
+    def test_yaw6_diagnostic_is_build_specific(self):
+        from tools.constants.control_gains import YAW6, YAW6_HASH
+        extra = Telemetry("serial")
+        layout = link.LAYOUT[link.CONTROL_DIAG]
+        extra.observe(link.CONTROL_DIAG, *layout.unpack(layout.pack(100, YAW6_HASH, *YAW6.values())))
+        self.assertEqual(extra.fields(101, None, 0xd907aa09)["gains_status"], "match")
+        self.assertEqual(extra.fields(101, None, 0x165e5bc5)["gains_status"], "mismatch")
+
     def test_drive_hello_and_state_are_identified_independently(self):
         t = Telemetry("serial")
         fmt = link.LAYOUT[link.DRIVE_LINK_DIAG]

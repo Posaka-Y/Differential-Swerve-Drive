@@ -7,3 +7,5 @@ GAINS = {'kp_xy': 4.5,
  'max_corr_v_mps': 0.2,
  'max_corr_omega_rad_s': 0.6,
  'feedback_taper_mps': 0.05}
+YAW6_HASH = 0x2d730ec0
+YAW6 = dict(GAINS, kp_yaw=6.0)

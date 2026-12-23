@@ -3,7 +3,7 @@ import math
 import time
 from collections import deque
 
-from tools.constants.control_gains import GAINS, GAINS_HASH
+from tools.constants.control_gains import GAINS, GAINS_HASH, YAW6, YAW6_HASH
 from tools.link import dsd_link as link
 
 
@@ -59,12 +59,13 @@ class Telemetry:
         elif kind == link.DRIVE_LINK_DIAG:
             self.drive_link = (us, *v)
 
-    def fields(self, us, sync):
+    def fields(self, us, sync, build=None):
         fields = dict(transport=self.transport, gains_status="unreported")
         if self.control and 0 <= us-self.control[0] < 1_500_000:
             _, tag, *values = self.control
             layout = link.LAYOUT[link.CONTROL_DIAG]
-            expected = layout.unpack(layout.pack(0, GAINS_HASH, *GAINS.values()))
+            profile = (YAW6_HASH, YAW6) if build == 0xd907aa09 else (GAINS_HASH, GAINS)
+            expected = layout.unpack(layout.pack(0, profile[0], *profile[1].values()))
             match = (tag, *values) == expected[1:]
             fields.update(gains_status="match" if match else "mismatch", gains_hash=f"{tag:08x}")
             fields.update(zip(GAINS, values))

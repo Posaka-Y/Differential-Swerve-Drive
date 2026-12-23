@@ -232,6 +232,7 @@ struct Planar {
     sil::Wheels wheels{};
     CoordinatorConfig config;
     double gain;
+    double residual_scale=0, unit1_scale=1;
     float rate[3]{};
 };
 }
@@ -250,6 +251,31 @@ extern "C" void *planar_create(const double *p, double gain) {
     } catch (...) { return nullptr; }
 }
 extern "C" void planar_destroy(Planar *b) { delete b; }
+
+// Optional offline residual fit. Module 2 indexes the steering branch,
+// not necessarily the physical source of the disturbance.
+extern "C" void planar_directional(Planar *b, const double *p, const float *seed,
+                                   double residual_scale, double unit1_scale) {
+    b->residual_scale=residual_scale;
+    b->unit1_scale=unit1_scale;
+    for (int i=0;i<3;i++) b->wheels[i].angle_deg=seed[i];
+    b->response.reset(b->wheels,p);
+}
+
+static void directional_residual(Planar *b, sil::Wheels &w) {
+    const double a=w[1].angle_deg/sil::deg, c=std::cos(a), s=std::sin(a);
+    const double scale=sil::pi*b->config.modules[1].wheel_radius_m/30;
+    const double m=w[1].rpm*scale/b->gain*b->residual_scale;
+    const double yaw=m*(-.017667-.049094*c+.068341*(c*c-s*s)+.068866*s-.010107*2*c*s);
+    const double cross=m*(-.000121+.012671*c-.001876*(c*c-s*s)+.018429*s-.002440*2*c*s);
+    for (int i=0;i<3;i++) {
+        const auto &g=b->config.modules[i];
+        const double angle=w[i].angle_deg/sil::deg;
+        const double x=w[i].rpm*scale*std::cos(angle)-s*cross-g.y_m*yaw;
+        const double y=w[i].rpm*scale*std::sin(angle)+c*cross+g.x_m*yaw;
+        w[i]={std::atan2(y,x)*sil::deg,std::hypot(x,y)/scale};
+    }
+}
 
 extern "C" int planar_tick(Planar *b, void *ctx, uint64_t now, const double *u, double *y) {
     auto &s = *static_cast<Sim *>(ctx);
@@ -288,6 +314,10 @@ extern "C" int planar_tick(Planar *b, void *ctx, uint64_t now, const double *u, 
             const auto &w=b->wheels[i];
             b->rate[i]=(w.angle_deg-steer[i])*1000;
             actual[i]={w.angle_deg-front[i],w.rpm*sign[i]*b->gain};
+        }
+        if (b->residual_scale) {
+            actual[0].rpm*=b->unit1_scale;
+            directional_residual(b,actual);
         }
         c.step(b->pose,actual,b->config,b->tires);
     }

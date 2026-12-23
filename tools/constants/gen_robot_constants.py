@@ -108,6 +108,8 @@ def generate(c):
     mount = [f"/* {notice} */", "#pragma once",
              *macros("DSD_INSTALLED_AZIMUTH_DEG", angles)]
     gains = json.loads(SOURCE.with_name("control_gains.json").read_text())
+    yaw6 = gains.pop("yaw6_kp_yaw")
+    require(yaw6 == 6.0, "yaw6_kp_yaw")
     keys = "kp_xy kp_yaw kd_xy kd_yaw max_corr_v_mps max_corr_omega_rad_s feedback_taper_mps".split()
     require(set(gains) == set(keys), "gain keys")
     for key, value in gains.items():
@@ -116,11 +118,16 @@ def generate(c):
     gains = {key: float(gains[key]) for key in keys}
     encoded = json.dumps(gains, sort_keys=True, separators=(",", ":")).encode()
     tag = hashlib.sha256(encoded).hexdigest()[:8]
+    variant = dict(gains, kp_yaw=yaw6)
+    yaw_tag = hashlib.sha256(json.dumps(variant, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:8]
     control = [f"/* {notice} */", "#pragma once", "#include <stdint.h>",
-               f"#define DSD_CONTROL_GAINS_HASH UINT32_C(0x{tag})", *macros("DSD_CONTROL", gains)]
+               f"#define DSD_CONTROL_GAINS_HASH UINT32_C(0x{tag})", *macros("DSD_CONTROL", gains),
+               f"#define DSD_YAW6_GAINS_HASH UINT32_C(0x{yaw_tag})",
+               *macros("DSD_YAW6", {"kp_yaw": yaw6})]
     return {ROOT / "central_firmware/include/generated/control_gains.h": "\n".join(control) + "\n",
             Path(__file__).with_name("control_gains.py"):
-                f"# {notice}\nGAINS_HASH = 0x{tag}\nGAINS = {pformat(gains, sort_dicts=False)}\n",
+                f"# {notice}\nGAINS_HASH = 0x{tag}\nGAINS = {pformat(gains, sort_dicts=False)}\n"
+                f"YAW6_HASH = 0x{yaw_tag}\nYAW6 = dict(GAINS, kp_yaw={yaw6})\n",
             ROOT / "central_firmware/include/generated/drive_installation.h": "\n".join(mount) + "\n",
             Path(__file__).with_name("drive_installation.py"):
                 f"# {notice}\nAZIMUTH_DEG = {tuple(angles)!r}\n",

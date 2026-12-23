@@ -34,7 +34,7 @@ class Blue:
         return r._replace(position=-r.position, velocity=-r.velocity, yaw=0.0)
 
 
-def trial(case):
+def trial(case, *, branch=None, tuning="base", stress=1.0):
     route, profile, lag, drop, rx = case
     a, b, cap = ROUTES["standard" if route in ("holdout", "gentle") else route]
     lane = {
@@ -43,6 +43,20 @@ def trial(case):
         "seed": 20261223,
     }
     plan = LocalPlan(lane)
+    if tuning == "corner":
+        from dsd_ros2.trajectory import FieldBrakeFour
+
+        class Corner(FieldBrakeFour.leg_type):
+            rate_max = math.radians(150)
+
+        class CornerPlan(FieldBrakeFour):
+            leg_type = Corner
+
+        Corner.high_speed_trench_cap = cap
+        Corner.high_speed_tan_max = a
+        Corner.high_speed_brake_max = b
+        plan.plan = CornerPlan(2.0, "blue", field_margin=True)
+        plan.duration_s = plan.plan.duration
     if route in ("slow", "holdout", "gentle"):
         if route == "gentle":
             plan.plan = GentleFour(2.0, "blue", field_margin=True)
@@ -67,6 +81,12 @@ def trial(case):
         p[8 * i + 1] += lag * 0.001
     plant = lib.planar_create(p, 1.028)
     gains = json.loads(Path("config/control_gains.json").read_text())
+    if tuning == "kp6":
+        gains["kp_yaw"] = gains["yaw6_kp_yaw"]
+    elif tuning == "kp5":
+        gains["kp_yaw"] = 5.0
+    if tuning == "kd":
+        gains["kd_yaw"] = 0.15
     ctx = lib.v3_sim_create(
         Vec(60, -60, 180),
         gains["kp_xy"],
@@ -94,7 +114,21 @@ def trial(case):
             ctx, 40 if fb else 0, 0
         ):
             raise ValueError("feedback")
-        if not lib.v3_sim_arm_and_seed(ctx, 0, Vec(90, 90, 270)):
+        seed = Vec(90, 90, 270)
+        if branch is not None:
+            seed = Vec(300, 240 if branch else 60, 180)
+            lib.planar_directional.argtypes = [
+                ptr,
+                arr,
+                ct.POINTER(ct.c_float),
+                ct.c_double,
+                ct.c_double,
+            ]
+            lib.planar_directional.restype = None
+            lib.planar_directional(
+                plant, p, seed, stress, 1 / 1.018 if tuning == "unit1" else 1.0
+            )
+        if not lib.v3_sim_arm_and_seed(ctx, 0, seed):
             raise ValueError("arm")
         for ms in range(0, math.ceil(1000 * plan.duration_s) + 40, 5):
             t = max(0, ms - 40) * 0.001
@@ -150,6 +184,7 @@ def trial(case):
                     abs(y[2] - plan.frame[1]),
                     *y[6:9],
                     *y[14:19],
+                    u[2] - y[11],
                     (r.acceleration * r.velocity.conjugate()).real
                     / max(1e-9, abs(r.velocity)),
                 ]
@@ -181,7 +216,27 @@ def trial(case):
         return round(x * 1000, 2)
 
     flat = moving & (abs(z[:, -1]) < 0.08)
+    extra = (
+        {}
+        if branch is None
+        else dict(
+            branch=branch,
+            tuning=tuning,
+            stress=stress,
+            yaw_min=round(math.degrees(z[:, 17].min()), 3),
+            yaw_max=round(math.degrees(z[:, 17].max()), 3),
+            yaw_time=round(t[np.argmax(abs(z[:, 17]))], 3),
+            yaw_hold=round(
+                math.degrees(
+                    abs(z[((rest >= 0.5) & (rest < 1)).any(axis=1), 17]).max()
+                ),
+                3,
+            ),
+            clipped=int((rate >= 539.99).sum()),
+        )
+    )
     return dict(
+        **extra,
         rx=rx,
         flat=mm(np.median(e[flat])),
         sat=int((current >= 4000).sum()),

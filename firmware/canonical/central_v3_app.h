@@ -83,7 +83,15 @@ struct CentralIO {
 
 class CentralApp {
 public:
-    CentralApp(uint64_t boot, CentralIO io) : io(io), boot(boot), core(boot,trajectory_feedback,geometry) {
+#if DSD_YAW6
+    static_assert(DSD_TRAJECTORY_LEAD_MS==40 && DSD_TRAJECTORY_PREVIEW_MS==40);
+    static constexpr auto feedback = yaw6_feedback;
+    static constexpr auto gains_hash = DSD_YAW6_GAINS_HASH;
+#else
+    static constexpr auto feedback = trajectory_feedback;
+    static constexpr auto gains_hash = DSD_CONTROL_GAINS_HASH;
+#endif
+    CentralApp(uint64_t boot, CentralIO io) : io(io), boot(boot), core(boot,feedback,geometry) {
 #ifdef DSD_TRAJECTORY_PREVIEW_MS
         constexpr unsigned horizon=DSD_TRAJECTORY_PREVIEW_MS;
         static_assert(horizon==20 || horizon==40);

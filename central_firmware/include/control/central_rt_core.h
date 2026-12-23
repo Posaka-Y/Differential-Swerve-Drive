@@ -14,6 +14,10 @@ constexpr CentralFbConfig trajectory_feedback{
     DSD_CONTROL_KP_XY, DSD_CONTROL_KP_YAW, DSD_CONTROL_MAX_CORR_V_MPS, DSD_CONTROL_MAX_CORR_OMEGA_RAD_S,
     DSD_CONTROL_KD_XY, DSD_CONTROL_KD_YAW, DSD_CONTROL_FEEDBACK_TAPER_MPS
 };
+constexpr CentralFbConfig yaw6_feedback{
+    DSD_CONTROL_KP_XY, DSD_YAW6_KP_YAW, DSD_CONTROL_MAX_CORR_V_MPS, DSD_CONTROL_MAX_CORR_OMEGA_RAD_S,
+    DSD_CONTROL_KD_XY, DSD_CONTROL_KD_YAW, DSD_CONTROL_FEEDBACK_TAPER_MPS
+};
 struct TrajectoryRef {
     Pose2d pose;
     Twist2d twist;
@@ -89,8 +93,8 @@ public:
     }
     bool using_lead() const { return using_lead_; }
     bool clearing() const { return action_ == host::CLEAR_FAULT; }
-    host::ControlDiag control_diag(uint64_t us) const {
-        return {us, DSD_CONTROL_GAINS_HASH, fb_.kp_xy, fb_.kp_yaw, fb_.kd_xy, fb_.kd_yaw,
+    host::ControlDiag control_diag(uint64_t us, uint32_t hash=DSD_CONTROL_GAINS_HASH) const {
+        return {us, hash, fb_.kp_xy, fb_.kp_yaw, fb_.kd_xy, fb_.kd_yaw,
                 fb_.max_corr_v_mps, fb_.max_corr_omega_rad_s, fb_.feedback_taper_mps};
     }
     explicit CentralRtCore(uint64_t boot, CentralFbConfig fb = {});

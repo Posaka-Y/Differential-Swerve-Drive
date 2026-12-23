@@ -1,6 +1,7 @@
 {
   "kp_xy": 4.5,
   "kp_yaw": 3.5,
+  "yaw6_kp_yaw": 6.0,
   "kd_xy": 0.0,
   "kd_yaw": 0.0,
   "max_corr_v_mps": 0.20,

@@ -661,7 +661,7 @@ class HealthStore:
                     f["rotation_status"] = values
                 # A buffered fault report can predate the latest live sample.
                 self.latest_us = max(self.latest_us, us)
-                self.link_fields = self.extra.fields(self.latest_us, None)
+                self.link_fields = self.extra.fields(self.latest_us, None, f.get("build_id"))
             self._apply_v3(finite(snap), now)
 
     def ingest_jsonl_record(self, obj: dict, now: float | None = None) -> None:

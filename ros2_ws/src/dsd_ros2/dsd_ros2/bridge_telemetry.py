@@ -98,7 +98,7 @@ class BridgeTelemetry:
                     control_epoch=self.epoch,
                     polarity_mask=self.polarity_mask,
                     polarity_epoch=self.polarity_epoch,
-                    **self.telemetry.fields(us, self.sync),
+                    **self.telemetry.fields(us, self.sync, self.build_id),
                     **self.power,
                 )
                 status.values = [

@@ -245,6 +245,7 @@ KNOWN_PEERS = {
     0xa51f4fca: ("c4144fb8", "e081dc9c"),
     # Fullrate-compatible preview candidates, not deployed release IDs.
     0x8a5cfc23: ("c4144fb8", "e081dc9c"),
+    0xd907aa09: ("c4144fb8", "e081dc9c"),
     0x165e5bc5: ("c4144fb8", "e081dc9c"),
     0xd8e81b2b: ("c4144fb8", "e081dc9c"),
 }
