@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "release_id": "drive-v3-can-20261224-r7",
+  "role": "drive",
+  "firmware_version": "3.0.0-v3.20261224-r7",
+  "hardware_profile": "drive-custom-g474re-dual-bank-can-maintenance-v1",
+  "purpose": "commissioning",
+  "state": "offline candidate only; NOT flashed",
+  "source_commit": "7ca2c0edc7f584aa84cb6d033ff65138d0794137",
+  "created_utc": "2026-12-23T16:11:03.283863+00:00",
+  "build_recipe": "firmware/canonical/build_all_arm.sh --can-apps",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "constants_hash": "cc9ba9fa",
+  "build_id": "487973be4be9f8a48c9b3883a1c80e72d69a3f0ec42ef36639e6e0607a2d579d",
+  "normalized_sha256": "487973be4be9f8a48c9b3883a1c80e72d69a3f0ec42ef36639e6e0607a2d579d",
+  "embedded_build_tag": "487973be",
+  "artifacts": {
+    "artifacts/drive_v3_can_g474.bin": {
+      "sha256": "ba4af60beeb404ac434ca6d61d4fc4a6ede5ddd066d78351ee29ef27f39783c3",
+      "bytes": 21204
+    }
+  },
+  "validation": {
+    "hardware_write": false,
+    "motor_power": false,
+    "motion_test": false,
+    "evidence": "../../../output/sim-review/ff4-20261224/README.md",
+    "ctest_passed": 30,
+    "host_pytest_passed": 153,
+    "host_pytest_skipped": 6,
+    "ros2_passed": 282,
+    "unicorn_candidate": [
+      "R6 to R7 and back on IDs 1-3",
+      "boot and rotation",
+      "mixed drive rejection in both directions",
+      "yaw6r6 relay interrupted install and rollback recovery on ID 1"
+    ],
+    "limitations": "Offline only. Larger expiry current steps and unloaded overshoot. Confirm polarity after central reboot before lifted teleop."
+  },
+  "application_only": true,
+  "resident_loader_sha256": "0b08ab31b73927f07bb43960d77d7e9865684f228141cb296f2e71bc23af8543",
+  "application_base": "0x08040000",
+  "source_dirty": false,
+  "rollback_release": "drive-v3-can-20261223-r6"
+}

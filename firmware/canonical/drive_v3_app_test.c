@@ -531,6 +531,27 @@ static void test_packet_timing(unsigned expiry)
 
 int main(int argc, char **argv)
 {
+    if (argc==2 && !strcmp(argv[1],"--ff-probe")) {
+        puts("gain,accel,age,ff,motor1,motor2,braking,local_stop,permitted");
+        for (int sign=-1;sign<=1;sign+=2) {
+            start();
+            trajectory.sequence=++commit.sequence;
+            trajectory.wheel_accel_rpm_milli_s=sign*200000;
+            apply(2);
+            for (unsigned age=0;age<=650;age++) {
+                drive_tick(&a,age+2,sample);
+                if (age<7) {
+                    float expected=a.drive_accel_ff_gain*sign*200.f/DSD_DRIVE_DRIVE_RATIO;
+                    assert(fabsf(a.controller.drive_accel_ff_current-expected)<.01f);
+                }
+                if (age==6 || age==7 || age==30 || age==50 || age==650)
+                    printf("%.1f,%d,%u,%.3f,%d,%d,%d,%d,%d\n",a.drive_accel_ff_gain,
+                           sign*200,age,a.controller.drive_accel_ff_current,motor1,motor2,
+                           a.braking,a.local_stop,a.permitted);
+            }
+        }
+        return 0;
+    }
     if (argc==2 && !strcmp(argv[1],"--r5")) {
         test_packet_timing(5);
         return 0;
