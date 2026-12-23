@@ -34,7 +34,7 @@ class Run:
     epoch: int
 
 
-def load(folder, *, tail_us=0):
+def load(folder, *, tail_us=0, require_motors=True):
     meta = json.loads((folder/"fullrate_capture.json").read_text())
     if (meta["central_tag"] != "eee8800c" or meta["mode"] != "full"
             or meta["error"] or meta["dropped_batches"] or not meta["binding"]):
@@ -70,7 +70,8 @@ def load(folder, *, tail_us=0):
                                                         92+48*i if full else 56+32*i)
                         row.extend((*ref, angle, rpm))
                     ticks.append(row)
-    if decoder.drops or any(not m.result()["continuous"] or m.result()["not_enqueued"] for m in motors):
+    valid = [r["continuous"] and not r["not_enqueued"] for r in (m.result() for m in motors)]
+    if decoder.drops or (require_motors and not all(valid)):
         raise ValueError("incomplete motor telemetry")
     if not ticks or not states or len(raw) < 2:
         raise ValueError("missing control or odometry records")
@@ -92,7 +93,8 @@ def load(folder, *, tail_us=0):
     w[:, :, [0, 1, 2, 3, 4, 6, 7]] *= .001
     if np.any(abs(w[:, :, 6:]) > 10000) or np.any(w[:, :, 5] >= a[:, 1, None]):
         raise ValueError("invalid angle, RPM or applied sequence")
-    return Run(a[:, 0], a[:, 1], w, int(a[-1, 2]), s, raw, [np.asarray(m.rows) for m in motors], epoch)
+    telemetry = [np.asarray(m.rows) if ok else None for m, ok in zip(motors, valid)]
+    return Run(a[:, 0], a[:, 1], w, int(a[-1, 2]), s, raw, telemetry, epoch)
 
 
 def lowpass(x, tau, delay):
@@ -139,16 +141,23 @@ def forward(rpm, angle, mask):
     return np.mean(rpm*signs*RPM_TO_MPS*np.exp(1j*np.radians(angle+AZIMUTH_DEG)), axis=1)
 
 
-def motor_scores(run, unit, prediction):
+def motor_heads(run, unit):
     # Only the first row of each FR01 block carries an exact applied sequence.
     a = run.motors[unit]
     keep = ((a[:, 2] == 0) & (a[:, 5] == 1) & (a[:, 6] == 1)
             & (a[:, 1] >= run.seq[0]) & (a[:, 1] <= run.seq[-1]))
     heads = a[keep]
     idx = np.searchsorted(run.seq, heads[:, 1])
-    if not len(idx) or not np.array_equal(run.seq[idx], heads[:, 1]):
+    if not np.array_equal(run.seq[idx], heads[:, 1]):
         raise ValueError("unmatched applied sequence")
     rpm = (heads[:, 11]-heads[:, 12])*DRIVE["drive_ratio"]/(2*ROTOR_RATIO)
+    return idx, rpm
+
+
+def motor_scores(run, unit, prediction):
+    idx, rpm = motor_heads(run, unit)
+    if not len(idx):
+        raise ValueError("unmatched applied sequence")
     return dict(fresh_heads=len(idx), command_rpm=rms(run.wheels[idx, unit, 3]-rpm),
                 predicted_rpm=rms(prediction[idx]-rpm))
 
