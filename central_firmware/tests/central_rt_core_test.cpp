@@ -42,9 +42,9 @@ void queue_test()
     assert(!q.evaluate(100000,r));
 }
 
-void stationary_hold_test()
+void stationary_hold_test(unsigned lead=0)
 {
-    Rig rig(trajectory_feedback);
+    Rig rig(trajectory_feedback,lead,lead);
     rig.ready();
     rig.mode(RUN_TRAJ);
     uint32_t seq = 0;
@@ -112,8 +112,96 @@ void preview_test(unsigned ms, unsigned duration)
     assert(out.reference.pose.x==0 && out.reference.twist.vx_mps==.5f);
 }
 
+void lead_test()
+{
+    CentralRtCore unbound(7);
+    assert(!unbound.set_lead_ms(39));
+    Rig rig({},40,40);
+    assert(!rig.core.set_lead_ms(0));
+    rig.ready();
+    rig.mode(RUN_TRAJ);
+    rig.pad();
+    auto a=chunk(1,rig.epoch,rig.now,.5f);
+    a.segments[0].ax=1;
+    auto b=chunk(2,rig.epoch,rig.now+20000,.52f);
+    b.segments[0].duration_us=100000;
+    b.segments[0].x=.0112f;
+    b.segments[0].ax=1;
+    b.segments[0].yaw=.001f;
+    assert(rig.send(TRAJECTORY_CHUNK,&a,a.size()));
+    assert(rig.send(TRAJECTORY_CHUNK,&b,b.size()));
+    assert(rig.tick(State::Running).command.vx_mps==.5f);
+    assert(!rig.core.using_lead());
+    for (int i=1;i<=8;i++) {
+        rig.pad();
+        const auto &o=rig.tick(State::Running);
+        assert(rig.core.using_lead());
+        assert(o.reference.chunk_seq==(i<4 ? 1u : 2u));
+        assert(o.state.applied_chunk_seq==o.reference.chunk_seq);
+        assert(fabsf(o.command.vx_mps-o.reference.twist.vx_mps-fminf(.04f,i*.008f))<1e-5f);
+    }
+    rig.in.degraded_flags=J4_INCONSISTENT;
+    for (int i=0;i<6;i++) {
+        rig.pad();
+        const auto &o=rig.tick(State::Running);
+        assert(!rig.core.using_lead());
+        assert(fabsf(o.command.vx_mps-o.reference.twist.vx_mps-fmaxf(0,.032f-i*.008f))<1e-5f);
+    }
+    rig.in.degraded_flags=0;
+    rig.pad();
+    rig.tick(State::Running);
+    assert(rig.core.using_lead());
+    rig.pad();
+    const auto &last=rig.tick(State::Running); // end is exclusive
+    assert(!rig.core.using_lead());
+    assert(fabsf(last.command.vx_mps-last.reference.twist.vx_mps)<1e-5f);
+    rig.mode(STOP);
+    rig.tick(State::Stopping);
+    assert(!rig.core.using_lead());
+
+    for (int i=0;i<6;i++) {
+        TrajectoryChunkQueue q;
+        auto c=b;
+        auto &p=c.segments[0];
+        if (i==0) p.x+=.01f;
+        if (i==1) p.yaw+=.01f;
+        if (i==2) p.vx+=.02f;
+        if (i==3) p.ax+=.2f;
+        if (i==4) p.alpha=.1f;
+        if (i==5) a.segments[0].duration_us=19999;
+        assert(q.push(a,a.t0_us) && q.push(c,a.t0_us));
+        assert(!q.continuous_translation(a.t0_us,a.t0_us+40000));
+    }
+}
+
+void lead_derivative_test()
+{
+    Rig rig({},40,40);
+    rig.ready();
+    rig.mode(RUN_TRAJ);
+    auto c=chunk(1,rig.epoch,rig.now,.5f);
+    c.segments[0].duration_us=120000;
+    c.segments[0].jx=4;
+    assert(rig.send(TRAJECTORY_CHUNK,&c,c.size()));
+    for (int i=0;i<=6;i++) {
+        rig.pad();
+        const auto &o=rig.tick(State::Running);
+        const float t=.005f*i+(i ? .04f : 0);
+        assert(fabsf(o.command.vx_mps-(.5f+2*t*t))<1e-5f);
+        assert(fabsf(o.derivative.ax_mps2-4*t)<1e-5f);
+        assert(fabsf(o.reference.derivative.ax_mps2-.02f*i)<1e-5f);
+    }
+    rig.pad(Connected|Neutral);
+    const auto &o=rig.tick(State::Stopping);
+    assert(!rig.core.using_lead() && !o.state.applied_chunk_seq);
+    assert(o.command.vx_mps<.5f);
+}
+
 int main()
 {
+    lead_derivative_test();
+    lead_test();
+    stationary_hold_test(40);
     preview_test(0,60000);
     preview_test(20,60000);
     preview_test(40,60000);

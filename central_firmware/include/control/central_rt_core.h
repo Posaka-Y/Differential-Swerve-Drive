@@ -25,6 +25,7 @@ class TrajectoryChunkQueue {
 public:
     bool push(const host::TrajectoryChunk &chunk, uint64_t now_us);
     bool evaluate(uint64_t now_us, TrajectoryRef &ref) const;
+    bool continuous_translation(uint64_t from, uint64_t to) const;
     void clear() { head_ = count_ = latest_ = 0; }
 private:
     struct Entry { uint64_t start, end; host::Segment segment; uint32_t seq; };
@@ -80,6 +81,13 @@ public:
         preview_us_=ms*1000;
         return true;
     }
+    bool set_lead_ms(unsigned ms, bool map_feedback=false) {
+        if (source_ || (ms!=0 && ms!=20 && ms!=40 && ms!=60 && ms!=80)) return false;
+        lead_us_=ms*1000;
+        map_feedback_=map_feedback;
+        return true;
+    }
+    bool using_lead() const { return using_lead_; }
     bool clearing() const { return action_ == host::CLEAR_FAULT; }
     host::ControlDiag control_diag(uint64_t us) const {
         return {us, DSD_CONTROL_GAINS_HASH, fb_.kp_xy, fb_.kp_yaw, fb_.kd_xy, fb_.kd_yaw,
@@ -106,7 +114,10 @@ public:
 private:
     OperationController controller_;
     CentralFbConfig fb_;
-    unsigned preview_us_=0;
+    unsigned preview_us_=0, lead_us_=0;
+    bool map_feedback_=false, using_lead_=false;
+    Twist2d lead_delta_{}, fb_delta_{};
+    TwistDerivative2d lead_acc_{};
     CoordinatorConfig config_ = default_coordinator_config();
     CoordinatorState ik_{};
     RtOutput out_{};

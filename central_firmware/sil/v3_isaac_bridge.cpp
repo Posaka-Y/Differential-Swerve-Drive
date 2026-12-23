@@ -105,6 +105,10 @@ int v3_sim_configure_feedback(void *ctx, unsigned preview_ms, unsigned lag_ms) {
     return 1;
 }
 
+int v3_sim_configure_lead(void *ctx, unsigned ms, int map_feedback) {
+    return ctx && static_cast<Sim *>(ctx)->core.set_lead_ms(ms,map_feedback);
+}
+
 void v3_sim_destroy(void *ctx) { delete static_cast<Sim *>(ctx); }
 
 int v3_sim_arm_and_seed(void *ctx, uint64_t now, const float steer[3]) {
@@ -213,4 +217,88 @@ int v3_sim_step_1ms(void *ctx, uint64_t now, float x, float y, float yaw, float 
     }
     return 1;
 }
+}
+
+// Planar bench uses exactly the same transport, operation and Drive path.
+// Its identified response replaces the motor plant. Currents are diagnostic only.
+#include "identified_response.h"
+#include "tire_contact.h"
+namespace {
+struct Planar {
+    sil::IdentifiedResponse response;
+    sil::Chassis chassis;
+    sil::TireConfig tires;
+    sil::Pose pose{};
+    sil::Wheels wheels{};
+    CoordinatorConfig config;
+    double gain;
+    float rate[3]{};
+};
+}
+
+extern "C" void *planar_create(const double *p, double gain) {
+    try {
+        Planar b{};
+        const float angles[] = {60, -60, 180};
+        b.config = geometry(angles);
+        b.gain = gain;
+        for (int i=0;i<3;i++) b.wheels[i].angle_deg = i==2 ? 270 : 90;
+        b.response.reset(b.wheels,p);
+        b.tires = {p[24],p[25],p[26],p[27],p[28],p[29],p[30]};
+        b.tires.validate();
+        return new Planar(b);
+    } catch (...) { return nullptr; }
+}
+extern "C" void planar_destroy(Planar *b) { delete b; }
+
+extern "C" int planar_tick(Planar *b, void *ctx, uint64_t now, const double *u, double *y) {
+    auto &s = *static_cast<Sim *>(ctx);
+    auto &c = b->chassis;
+    float steer[3], a[3], d[3], cmd[3];
+    int16_t currents[6];
+    double peak=0, rate=0, acc=0;
+    for (unsigned ms=0;ms<5;ms++) {
+        for (int i=0;i<3;i++) {
+            const auto &w=b->wheels[i];
+            steer[i]=w.angle_deg;
+            const double v=w.rpm/DSD_DRIVE_DRIVE_RATIO;
+            const double sv=b->rate[i]/6/DSD_DRIVE_STEER_RATIO;
+            a[i]=19*(sv+v);
+            d[i]=19*(sv-v);
+        }
+        if (!v3_sim_step_1ms(ctx,now+ms*1000,u[0],u[1],u[2],u[3],u[4],u[5],
+                            steer,a,d,currents,cmd)) return 0;
+        for (auto x:currents) peak=std::max(peak,std::abs(double(x)));
+        if (!ms) {
+            ModuleTarget m[3]{};
+            for (int i=0;i<3;i++) {
+                const auto &t=s.drive[i].active;
+                m[i].steer_unwrapped_deg=t.steer_mdeg*.001f;
+                m[i].steer_rate_deg_per_s=t.steer_rate_mdeg_s*.001f;
+                m[i].wheel_rpm=t.wheel_rpm_milli*.001f;
+                m[i].wheel_accel_rpm_per_s=t.wheel_accel_rpm_milli_s*.001f;
+                rate=std::max(rate,std::abs(t.steer_rate_mdeg_s*.001));
+                acc=std::max(acc,std::abs(t.steer_accel_mdeg_s2*.001));
+            }
+            b->response.command(b->wheels,m);
+        }
+        sil::Wheels actual{};
+        b->response.sample(ms,b->wheels);
+        for (int i=0;i<3;i++) {
+            const auto &w=b->wheels[i];
+            b->rate[i]=(w.angle_deg-steer[i])*1000;
+            actual[i]={w.angle_deg-front[i],w.rpm*sign[i]*b->gain};
+        }
+        c.step(b->pose,actual,b->config,b->tires);
+    }
+    y[0]=b->pose.x; y[1]=b->pose.y; y[2]=b->pose.yaw;
+    y[3]=c.vx; y[4]=c.vy; y[5]=c.omega;
+    y[6]=peak; y[7]=rate; y[8]=acc;
+    TrajectoryRef r{};
+    if (!s.core.reference_at(now+preroll,r)) return 0;
+    y[9]=r.pose.x; y[10]=r.pose.y; y[11]=r.pose.yaw;
+    y[12]=s.in.pose.x; y[13]=s.in.pose.y;
+    y[18]=s.core.using_lead();
+    for (int j=0;j<4;j++) y[14+j]=s.core.reference_at(now+preroll+20000*(j+1),r);
+    return 1;
 }

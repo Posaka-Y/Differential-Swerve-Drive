@@ -88,6 +88,10 @@ public:
         constexpr unsigned horizon=DSD_TRAJECTORY_PREVIEW_MS;
         static_assert(horizon==20 || horizon==40);
         core.set_preview_ms(horizon);
+#ifdef DSD_TRAJECTORY_LEAD_MS
+        static_assert(DSD_TRAJECTORY_LEAD_MS==40 && horizon==40);
+        core.set_lead_ms(DSD_TRAJECTORY_LEAD_MS,true);
+#endif
 #endif
     }
     void can1_rx(uint64_t us, uint16_t id, const uint8_t *, uint8_t len);

@@ -9,6 +9,13 @@ constexpr uint64_t horizon = DSD_SAFETY_LIMITS_CHUNK_HORIZON_MS_1*1000;
 float limit(float value, float bound) { return fmaxf(-bound, fminf(bound, value)); }
 float scale(float length, float bound) { return length > bound ? bound/length : 1; }
 
+void slew(float &x, float &y, float tx, float ty, float bound)
+{
+    const float k=scale(hypotf(tx-x,ty-y),bound);
+    x+=k*(tx-x);
+    y+=k*(ty-y);
+}
+
 bool valid(const Segment &s)
 {
     // Reject non-finite values and prevent overflow of the IK products.
@@ -98,6 +105,35 @@ bool TrajectoryChunkQueue::evaluate(uint64_t now, TrajectoryRef &ref) const
         ref.derivative = {c*ax+s*ay+w*ref.twist.vy_mps, c*ay-s*ax-w*ref.twist.vx_mps, p.alpha};
         ref.chunk_seq = e.seq;
         return true;
+    }
+    return false;
+}
+
+// Check every seam, including a gap or rotation wholly inside the lookahead.
+// A soft map update moves the pivot by <=2 mm and turns by <=2 mrad.
+bool TrajectoryChunkQueue::continuous_translation(uint64_t from, uint64_t to) const
+{
+    uint64_t cursor=from;
+    for (unsigned i=0; i<count_; ++i) {
+        const auto &e=entries_[index(i)];
+        if (e.end<=cursor) continue;
+        const auto &p=e.segment;
+        if (e.start>cursor || p.omega || p.alpha) return false;
+        const float t=(e.end-e.start)*1e-6f;
+        if (hypotf(p.ax,p.ay)>3.f || hypotf(p.ax+t*p.jx,p.ay+t*p.jy)>3.f) return false;
+        if (cursor!=from) {
+            TrajectoryRef prev{};
+            if (!evaluate(cursor-1,prev) || fabsf(p.yaw-prev.pose.yaw)>.0021f ||
+                hypotf(p.x-prev.pose.x,p.y-prev.pose.y)>.0025f) return false;
+            const float c=cosf(p.yaw), s=sinf(p.yaw);
+            if (hypotf(p.vx,p.vy)<.001f ||
+                hypotf(c*p.ax+s*p.ay-prev.derivative.ax_mps2,
+                       c*p.ay-s*p.ax-prev.derivative.ay_mps2)>.1f ||
+                hypotf(c*p.vx+s*p.vy-prev.twist.vx_mps,
+                       c*p.vy-s*p.vx-prev.twist.vy_mps)>.005f) return false;
+        }
+        if (e.end>to) return true;
+        cursor=e.end;
     }
     return false;
 }
@@ -310,6 +346,12 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     if (!op.track_operator || !s.trajectory_enabled || op.start_accepted)
         stationary_hold_ = false;
     if (!op.track_operator || !s.trajectory_enabled) out_.reference = {};
+    using_lead_=false;
+    if (!op.track_operator || !s.trajectory_enabled || previous!=OperationState::Running) {
+        lead_delta_={};
+        lead_acc_={};
+        fb_delta_={};
+    }
     const auto &v = in.twist;
     out_.state = {now, in.pose.x, in.pose.y, in.pose.yaw, v.vx_mps, v.vy_mps, v.omega_rad_per_s,
                   uint8_t(op.state), uint8_t(op.reason), uint8_t(op.motor_power_enable),
@@ -331,14 +373,17 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
     bool preview = false;
     if (s.trajectory_enabled) {
         const auto &r = out_.reference;
-        // Only forecast moving, fixed-heading translations. Keep live FF, hold,
-        // watchdog and reported applied sequence on the current reference.
+        // Keep hold, watchdog and reported applied sequence on the live reference.
         auto corr = trajectory_correction(fb_, r, in);
+        const auto live_corr=corr;
         TrajectoryRef future{};
-        if (preview_us_ && !in.degraded_flags && !r.twist.omega_rad_per_s &&
+        const bool forecast=preview_us_ && (!lead_us_ || previous==OperationState::Running) &&
+            !in.degraded_flags && !r.twist.omega_rad_per_s &&
             hypotf(r.twist.vx_mps,r.twist.vy_mps) >= .001f &&
             queue_.evaluate(now+preview_us_,future) && !future.twist.omega_rad_per_s &&
-            future.pose.yaw==r.pose.yaw) {
+            (map_feedback_ ? queue_.continuous_translation(now,now+preview_us_) :
+                             future.pose.yaw==r.pose.yaw);
+        if (forecast) {
             const float h=preview_us_*1e-6f;
             const float c=cosf(in.pose.yaw), s=sinf(in.pose.yaw);
             RtInputs predicted=in;
@@ -351,6 +396,17 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
         // deadband so residual noise never chatters steering, while errors > 10 mm
         // still pull cleanly to the goal.
         const float linear = hypotf(r.twist.vx_mps,r.twist.vy_mps);
+        if (map_feedback_ && lead_us_) {
+            // Limit only the preview increment, never the live feedback or STOP.
+            slew(fb_delta_.vx_mps,fb_delta_.vy_mps,corr.vx_mps-live_corr.vx_mps,
+                 corr.vy_mps-live_corr.vy_mps,.004f);
+            fb_delta_.omega_rad_per_s+=limit(corr.omega_rad_per_s-live_corr.omega_rad_per_s
+                                             -fb_delta_.omega_rad_per_s,.004f);
+            if (linear<.001f || r.twist.omega_rad_per_s) fb_delta_={};
+            corr=add(live_corr,fb_delta_);
+            const float k=scale(hypotf(corr.vx_mps,corr.vy_mps),fb_.max_corr_v_mps);
+            corr={k*corr.vx_mps,k*corr.vy_mps,limit(corr.omega_rad_per_s,fb_.max_corr_omega_rad_s)};
+        }
         const float speed = linear
                           + kProjectModuleRadiusM*fabsf(r.twist.omega_rad_per_s);
         const float pos_err = hypotf(r.pose.x - in.pose.x, r.pose.y - in.pose.y);
@@ -375,6 +431,43 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
         out_.derivative = r.derivative;
         preview = queue_.evaluate(now+5000, next);
         next.twist = add(next.twist, corr);
+        if (lead_us_) {
+            // FF is independent of the feedback horizon. In particular, do not
+            // add the two horizons or advance the correction a second time.
+            Twist2d delta{};
+            TwistDerivative2d acc{};
+            const auto &a=r.derivative;
+            if (previous==OperationState::Running && !in.degraded_flags && linear>.05f &&
+                ((forecast && map_feedback_ && preview_us_==lead_us_) ||
+                 (queue_.evaluate(now+lead_us_,future) &&
+                  queue_.continuous_translation(now,now+lead_us_)))) {
+                const auto &f=future.twist;
+                const auto &b=future.derivative;
+                const float x=f.vx_mps-r.twist.vx_mps, y=f.vy_mps-r.twist.vy_mps;
+                if (hypotf(x,y)<=2.5f*lead_us_*1e-6f && hypotf(b.ax_mps2,b.ay_mps2)<=3.f &&
+                    f.vx_mps*r.twist.vx_mps+f.vy_mps*r.twist.vy_mps>0) {
+                    const float k=smoothstep((linear-.05f)/.15f);
+                    delta={k*x,k*y,0};
+                    acc={k*(b.ax_mps2-a.ax_mps2),k*(b.ay_mps2-a.ay_mps2),0};
+                    using_lead_=true;
+                }
+            }
+            // Slew the offset back to zero on loss. Never extrapolate a
+            // missing packet, carry an offset into hold, or filter STOP.
+            slew(lead_delta_.vx_mps,lead_delta_.vy_mps,delta.vx_mps,delta.vy_mps,.008f);
+            slew(lead_acc_.ax_mps2,lead_acc_.ay_mps2,acc.ax_mps2,acc.ay_mps2,.2f);
+            if (linear<=.001f || r.twist.omega_rad_per_s) {
+                lead_delta_={};
+                lead_acc_={};
+            }
+            out_.command=add(out_.command,lead_delta_);
+            out_.derivative.ax_mps2+=lead_acc_.ax_mps2;
+            out_.derivative.ay_mps2+=lead_acc_.ay_mps2;
+            // Use the same offset over the 5 ms Drive interpolation interval.
+            next.twist=add(next.twist,lead_delta_);
+            next.derivative.ax_mps2+=lead_acc_.ax_mps2;
+            next.derivative.ay_mps2+=lead_acc_.ay_mps2;
+        }
     } else if (op.track_operator) {
         auto &cmd = out_.command;
         const float x = input_.vx-cmd.vx_mps, y = input_.vy-cmd.vy_mps;

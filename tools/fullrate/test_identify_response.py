@@ -8,6 +8,19 @@ from tools.link.dsd_link import trajectory_chunk
 
 
 class Identification(unittest.TestCase):
+    def test_register_command_gain_and_age(self):
+        from tools.fullrate.trench_delay import register
+
+        t = np.arange(500)*5000
+        cmd = np.exp(1j*(t*1e-6)**2)
+        stamps = t[40:-20:2]
+        raw = 1.034*np.interp(stamps-127000, t, cmd)
+        for age in (0, 5000):
+            loss, lag, gain = register(t, cmd, stamps+age, raw)
+            self.assertAlmostEqual(loss, 0.)
+            self.assertEqual(lag, 127+age//1000)
+            self.assertAlmostEqual(gain, 1.034)
+
     def test_two_poles_fractional_delay(self):
         # Same fractional step and nonzero initial offset as response_test.cpp.
         tau = DT/np.log(2.)

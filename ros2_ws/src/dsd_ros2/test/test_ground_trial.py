@@ -1070,12 +1070,12 @@ def test_field_margin_no_assumed_departure(runner,mode,stale):
 
 @pytest.mark.parametrize("runner", [dict(route="trench_four_smooth", team="blue",
     trench_speed=2., planner_mode="feedforward", field_margin=True, start_yaw_deg=180.)], indirect=True)
-@pytest.mark.parametrize("preview", [0, 40])
+@pytest.mark.parametrize("preview", [0, 40, "ff40"])
 def test_field_margin_brake_candidate(runner, preview):
     from dsd_ros2.trajectory import FieldBrakeFour
     assert isinstance(runner.route_plan, FieldBrakeFour)
     assert runner.route_plan.duration == pytest.approx(50.44)
-    run_sil(runner, 0, False, options=("--preview-ms", "40") if preview else ())
+    run_sil(runner, 0, False, options=("--ff40",) if preview == "ff40" else ("--preview-ms", "40") if preview else ())
     assert isinstance(runner.route_plan, FieldBrakeFour)
     assert runner.route_plan.leg_type.high_speed_brake_max == .65
     assert runner.route_plan.leg_type.high_speed_tan_max == .95
@@ -1095,11 +1095,11 @@ FIELD_CAPS = dict(route="trench_four_smooth", team="blue", trench_speed=2.,
     (dict(FIELD_CAPS, trench_caps="1.00,1.20"), "moving", 1, "lap home not stationary for 2 s"),
     (dict(FIELD_CAPS, trench_caps="1.00,1.20,1.20"), "circle", 2, "operator stop"),
 ], indirect=["runner"])
-@pytest.mark.parametrize("preview", [0, 40])
+@pytest.mark.parametrize("preview", [0, 40, "ff40"])
 def test_laps_sil(runner, interrupt, count, reason, preview):
     from tools.linux.trench_field import return_requested
     runner.result_pub = Mock()
-    run_sil(runner, 2, False, interrupt=interrupt, options=("--preview-ms", "40") if preview else ())
+    run_sil(runner, 2, False, interrupt=interrupt, options=("--ff40",) if preview == "ff40" else ("--preview-ms", "40") if preview else ())
     *events, result = [json.loads(c.args[0].data) for c in runner.result_pub.publish.call_args_list]
     assert len(events) == count
     for i, event in enumerate(events):
@@ -1126,7 +1126,7 @@ def test_default_cap_chunks(runner):
         assert runner.make_chunk(runner.route_plan, *args) == chunk(old, *args)
 
 
-@pytest.mark.parametrize("profile", ["r15", "b40", "b20"])
+@pytest.mark.parametrize("profile", ["r15", "b40", "b20", "ff40"])
 @pytest.mark.parametrize("corridor", ["standard", "gentle"])
 def test_field_brake_profiles(monkeypatch, tmp_path, profile, corridor):
     from tools.linux import trench_field as field

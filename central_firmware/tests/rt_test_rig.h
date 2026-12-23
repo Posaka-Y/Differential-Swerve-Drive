@@ -15,8 +15,9 @@ struct Rig {
     Frame reply;
     uint64_t now = 0, epoch = 0;
     uint16_t seq = 0;
-    explicit Rig(CentralFbConfig fb = {}, unsigned preview_ms = 0) : core(42,fb) {
+    explicit Rig(CentralFbConfig fb = {}, unsigned preview_ms = 0, unsigned lead_ms = 0) : core(42,fb) {
         assert(core.set_preview_ms(preview_ms));
+        assert(core.set_lead_ms(lead_ms, lead_ms!=0));
         assert(core.bind_source(7,1));
         auto &s = in.safety;
         s.estop_ok = s.drives_ok = s.odometry_ok = s.configuration_ok = s.motors_ready = true;

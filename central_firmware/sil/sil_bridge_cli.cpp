@@ -270,6 +270,9 @@ int main(int argc, char **argv) {
             if (strcmp(argv[i],"20") && strcmp(argv[i],"40")) return 2;
             if (!b.core.set_preview_ms(unsigned(std::atoi(argv[i])))) return 2;
         }
+        else if (!strcmp(argv[i],"--ff40")) {
+            if (!b.core.set_preview_ms(40) || !b.core.set_lead_ms(40,true)) return 2;
+        }
         else if (!strcmp(argv[i],"--trace-hold")) b.trace_hold = true;
         else if ((!strcmp(argv[i],"--curvature") || !strcmp(argv[i],"--lateral-slip")) && i+1<argc) {
             double &value = !strcmp(argv[i],"--curvature") ? b.curvature : b.lateral;

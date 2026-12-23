@@ -49,6 +49,7 @@ def library():
     lib.v3_sim_create.argtypes = [Vec] + [f] * 9
     lib.v3_sim_create.restype = p
     lib.v3_sim_configure_feedback.argtypes = [p, ct.c_uint, ct.c_uint]
+    lib.v3_sim_configure_lead.argtypes = [p, ct.c_uint, ct.c_int]
     lib.v3_sim_destroy.argtypes = [p]
     lib.v3_sim_destroy.restype = None
     lib.v3_sim_arm_and_seed.argtypes = [p, t, Vec]
@@ -125,6 +126,8 @@ class V3:
                             end_pos_tol_m=.030, end_yaw_tol_deg=2.)
             self.spec = dict(spec, max_travel_m=6., max_yaw_deg=5.,
                              steps=[{}, {"seconds": self.plan.duration_s + 2.5}])
+            if not lib.v3_sim_configure_lead(self.ctx, lane.get("lead_ms", 0), lane.get("map_feedback", False)):
+                raise ValueError("invalid lead")
             if not lib.v3_sim_configure_feedback(self.ctx, lane["preview_ms"], lane.get("pose_lag_ms", 0)):
                 raise ValueError("invalid preview")
         self.raw, self.cmd = Raw(), Vec()

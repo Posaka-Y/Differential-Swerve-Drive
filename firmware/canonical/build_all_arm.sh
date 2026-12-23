@@ -98,6 +98,12 @@ if [[ ${1:-} == --can-relay ]]; then
         20|40) flags+=("-DDSD_TRAJECTORY_PREVIEW_MS=${DSD_TRAJECTORY_PREVIEW_MS}") ;;
         *) echo "expected preview 0, 20 or 40 ms" >&2; exit 2 ;;
     esac
+    case "${DSD_TRAJECTORY_LEAD_MS:-0}" in
+        0) ;;
+        40) [[ ${DSD_TRAJECTORY_PREVIEW_MS:-0} == 40 ]] || { echo "lead requires 40 ms feedback" >&2; exit 2; }
+            flags+=(-DDSD_TRAJECTORY_LEAD_MS=40) ;;
+        *) echo "expected lead 0 or 40 ms" >&2; exit 2 ;;
+    esac
     # Pin admission to the two application binaries from this exact source tree.
     bash ./build_all_arm.sh --can-apps
     drive_tag=$(cut -c1-8 ../build/canonical-can/drive_v3_can_g474.build_id)
