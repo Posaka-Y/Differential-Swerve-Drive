@@ -34,7 +34,10 @@ class Blue:
         return r._replace(position=-r.position, velocity=-r.velocity, yaw=0.0)
 
 
-def trial(case, load=None, *, branch=None, tuning="base", stress=1.0):
+def trial(
+    case, load=None, *, branch=None, tuning="base", stress=1.0,
+    initial=(90, 90, 270), accel_scale=1.0,
+):
     route, profile, lag, drop, rx = case
     a, b, cap = ROUTES["standard" if route in ("holdout", "gentle") else route]
     lane = {
@@ -64,6 +67,21 @@ def trial(case, load=None, *, branch=None, tuning="base", stress=1.0):
             plan.plan = TrenchFourSmooth(
                 1.0 if route == "slow" else 1.5, "blue", field_margin=True
             )
+        plan.duration_s = plan.plan.duration
+    if accel_scale != 1.0:
+        from dsd_ros2.trajectory import FieldBrakeFour
+
+        # Keep brake, segment cap, lateral acceleration and waypoints fixed.
+        class ReducedLeg(FieldBrakeFour.leg_type):
+            a_tan_max = TrenchFourSmooth.leg_type.a_tan_max * accel_scale
+            high_speed_tan_max = a * accel_scale
+            high_speed_brake_max = b
+            high_speed_trench_cap = cap
+
+        class ReducedPlan(TrenchFourSmooth):
+            leg_type = ReducedLeg
+
+        plan.plan = ReducedPlan(1.0 if route == "slow" else 2.0, "blue", field_margin=True)
         plan.duration_s = plan.plan.duration
     blue = Blue(plan.plan)
     laser = LaserFeedback(plan, lane)
@@ -114,7 +132,7 @@ def trial(case, load=None, *, branch=None, tuning="base", stress=1.0):
             ctx, 40 if fb else 0, 0
         ):
             raise ValueError("feedback")
-        seed = Vec(90, 90, 270)
+        seed = Vec(*initial)
         if branch is not None:
             seed = Vec(300, 240 if branch else 60, 180)
             lib.planar_directional.argtypes = [
@@ -171,6 +189,8 @@ def trial(case, load=None, *, branch=None, tuning="base", stress=1.0):
             g = plan.sample(t)
             guard = abs(complex(*u[:2]) - complex(g.x_m, g.y_m))
             delta = complex(*y[12:14]) - complex(*y[9:11])
+            if load is not None and hasattr(load, "position_samples"):
+                load.position_samples.append(abs(delta))
             along = delta * (-r.velocity).conjugate() / max(1e-9, abs(r.velocity))
             trace.append(
                 [
