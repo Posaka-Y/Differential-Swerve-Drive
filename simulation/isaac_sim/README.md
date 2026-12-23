@@ -498,7 +498,7 @@ cmake --build tmp/upper-path/host --target upper_arm_path
 
 試験ディレクトリには新規パスを指定する。`summary.json` に収納の判定とCAD照合数、`trace.jsonl` に球・かご・計画姿勢の20 msごとの記録を保存する。上面図の映像はログ再生。走行・アームの追従誤差、車輪の接地、吸着力の余裕は別の試験で測る。
 
-動作を重ねた高速版は `fast_four_ball.py`。[結果と再実行手順](../../output/sim-review/fast-four-ball-20261223/README.md)。
+動作を重ねた高速版は `fast_four_ball.py`。[結果と再実行手順](../../output/sim-review/fast-four-ball-20261223/README.md)。手先カメラの補正を加えた版は `camera_four_ball.py`。[結果と再実行手順](../../output/sim-review/camera-four-ball-20261223/README.md)。
 
 ### 上半身F405と共有する先端経路生成
 

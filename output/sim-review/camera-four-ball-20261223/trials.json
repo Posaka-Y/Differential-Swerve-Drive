@@ -1,0 +1,44 @@
+{
+ "trials": 40,
+ "camera": {
+  "sequences_good": 40,
+  "picks": 160,
+  "picks_within_5mm": 160,
+  "miss_median_mm": 0.6727590077186762,
+  "miss_max_mm": 2.8801404319327846,
+  "stops": [],
+  "contacts": 0,
+  "deposit_max_mm": 96.48333654646807,
+  "last_release_s": [
+   22.82159841658631,
+   22.88402734430703
+  ],
+  "correction_mm": [
+   0.4077763970433366,
+   23.292560872528565
+  ],
+  "spare_s": [
+   0.07577933094224676,
+   0.27753081212601316
+  ],
+  "before_contact_s": [
+   0.2987846862223158,
+   0.5027692862472257
+  ],
+  "detect_ms_max": 5.138133012223989
+ },
+ "blind": {
+  "sequences_good": 0,
+  "picks": 160,
+  "picks_within_5mm": 20,
+  "miss_median_mm": 11.012661752231459,
+  "miss_max_mm": 23.289152428666032,
+  "stops": [],
+  "contacts": 0,
+  "deposit_max_mm": 96.48333654646807,
+  "last_release_s": [
+   22.849924936428426,
+   22.849924936428426
+  ]
+ }
+}

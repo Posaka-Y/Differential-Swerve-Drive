@@ -269,9 +269,38 @@ def stow(robot, near):
     return best[1]
 
 
-def make_plan(robot, supplies):
+def fetch_moves(line, t, dock, arm, delays):
+    """Base and arm to a ball. Returns the end of each group: base/theta/r, z."""
+    base, slide, lower = delays
+    side = max(line.move(X, dock[0], t+base), line.move(YAW, dock[2], t+base), line.move(Y, dock[1], t+base+slide),
+               line.move(THETA, arm[0], t), line.move(R, arm[2], t))
+    return side, line.move(Z, arm[1], t+lower)
+
+
+def carry_moves(line, t, dock, arm, delays):
+    """Lift and swing over the camp. The base may shift to another stop meanwhile."""
+    at = t+delays[0]
+    return max(line.move(Z, arm[1], t), line.move(THETA, arm[0], at), line.move(R, arm[2], at),
+               *(line.move(axis, dock[axis], at) for axis in (X, Y, YAW)))
+
+
+def drop_point(robot, dock, offset):
+    """Release point: offset from the camp centre toward the robot."""
+    side = dock[:2]-robot.camp[:2]
+    return robot.camp[:2]+side/np.linalg.norm(side)*offset
+
+
+def last_descent():
+    """Time from VERTICAL_M above the pickup height to its end."""
+    v, _, d = LIMITS["z"]
+    return (VERTICAL_M - v*v/(2*d))/v + v/d
+
+
+def make_plan(robot, supplies, react=0., stops=DOCKS, drops=None):
+    """react: time kept between arrival over the ball and the last descent, for a camera correction.
+    drops: ball whose stop is used for the release, when it differs from the pickup stop."""
     supplies = {k: np.asarray(v, dtype=float) for k, v in supplies.items()}
-    docks = {k: np.array([v[0], v[1], math.radians(v[2])]) for k, v in DOCKS.items()}
+    docks = {k: np.array([v[0], v[1], math.radians(v[2])]) for k, v in stops.items()}
     first = robot.solve(docks[TARGETS[0]], supplies[TARGETS[0]], robot.z_floor, -1.6)
     home = stow(robot, first[0])
     line = Timeline([START[0], START[1], math.radians(START[2]), *home])
@@ -290,11 +319,11 @@ def make_plan(robot, supplies):
         dock, ball = docks[name], supplies[name]
         theta, z, r = robot.solve(dock, ball, robot.z_floor, line.last[THETA])
 
-        def fetch(trial, base, slide, lower, t=t):
-            ends = [trial.move(X, dock[0], t+base), trial.move(YAW, dock[2], t+base),
-                    trial.move(Y, dock[1], t+base+slide),
-                    trial.move(THETA, theta, t), trial.move(R, r, t), trial.move(Z, z, t+lower)]
-            return max(ends)
+        def fetch(trial, *delays, t=t, arm=(theta, z, r)):
+            side, end = fetch_moves(trial, t, dock, arm, delays)
+            if react and end-last_descent() < side+react:
+                raise ValueError("no time for the camera correction")
+            return max(side, end)
         lower = np.arange(0, 3.5 if index == 0 else 2.2, .05)
         if np.allclose(dock, line.last[:3]):
             grid = [(0., 0., w) for w in lower]
@@ -306,12 +335,13 @@ def make_plan(robot, supplies):
         t += CATCH_S
         events.append(dict(t=t, kind="catch", ball=name))
         gone.add(name)
-        offset = docks[name][:2] - robot.camp[:2]
-        site = robot.camp[:2] + offset/np.linalg.norm(offset)*DOCKS[name][3]
+        other = (drops or {}).get(name, name)
+        dock = docks[other]
+        site = drop_point(robot, dock, stops[other][3])
         theta, z, r = robot.solve(dock, site, robot.z_top, line.last[THETA])
 
-        def carry(trial, swing, t=t):
-            return max(trial.move(Z, z, t), trial.move(THETA, theta, t+swing), trial.move(R, r, t+swing))
+        def carry(trial, *delays, t=t, dock=dock, arm=(theta, z, r)):
+            return carry_moves(trial, t, dock, arm, delays)
         line, t, used = shortest(robot, line, t, carry, rest(), True, None,
                                  [(s,) for s in np.arange(0, 1.6, .03)])
         delays_used[f"carry_{name}"] = used
@@ -375,7 +405,19 @@ def load(path):
     return line, data["events"], data
 
 
-def simulate(library, line, events, output):
+def calm_contacts(stage):
+    """Remove energy that PhysX adds when it resolves overlap. Seen before: a 30 g ball (0.10 J) threw the
+    0.75 kg camp 117 mm up (0.86 J), and the resting camp jumped with no ball arriving.
+    A recovery limit on the camp itself makes it creep over the floor, so only the balls get one."""
+    from pxr import PhysxSchema
+    for name in ("Baskets/RedCamp", *(f"Supplies/Red{i:02d}" for i in range(1, 16))):
+        body = PhysxSchema.PhysxRigidBodyAPI.Apply(stage.GetPrimAtPath("/World/Field/"+name))
+        body.CreateSolverVelocityIterationCountAttr(4)
+        if name.startswith("Supplies"):
+            body.CreateMaxDepenetrationVelocityAttr(.2)
+
+
+def simulate(library, line, events, output, supplies=None):
     from drive import start_app
     app = start_app(cpu_threads=4)              # must precede any pxr import
     report = dict(success=False, releases=[])
@@ -388,6 +430,12 @@ def simulate(library, line, events, output):
         from opening_four_ball import RED, make_stage
         robot = Robot(library)
         stage = make_stage()
+        for name, xyz in (supplies or {}).items():
+            from pxr import Gf, UsdGeom
+            prim = stage.GetPrimAtPath(f"/World/Field/Supplies/{name}")
+            op = next(o for o in UsdGeom.Xformable(prim).GetOrderedXformOps() if o.GetOpName() == "xformOp:translate")
+            op.Set(type(op.Get())(*map(float, xyz)))
+        calm_contacts(stage)
         cache = UsdUtils.StageCache.Get()
         cache_id = cache.Insert(stage)
         engine = get_physx_simulation_interface()
@@ -447,6 +495,7 @@ def simulate(library, line, events, output):
                                       stored=[n for n, _ in stored],
                                       balls={k: v.get_transforms()[0, :3].tolist() for k, v in physics.balls.items()},
                                       basket=basket.tolist()))
+            report["basket_peak_lift_mm"] = 1000*max(f["basket"][2] for f in trace)
             report["basket_shift_mm"] = 1000*float(np.linalg.norm(physics.basket_pose()[:3]-camp0))
             keep = [n for n in RED if n not in PUSHED and n not in TARGETS]
             report["untouched_shift_mm"] = {k: round(1000*max(float(np.linalg.norm(
