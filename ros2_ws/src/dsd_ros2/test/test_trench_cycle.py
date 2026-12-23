@@ -296,7 +296,8 @@ def test_field_margin_shared_endpoint(team, x):
 
 
 @pytest.mark.parametrize("caps", ["1.00", "1.20", "1.00,1.20,1.20"])
-def test_launch_caps_string(caps):
+@pytest.mark.parametrize("corridor", ["standard", "gentle"])
+def test_launch_caps_string(caps, corridor):
     from dsd_ros2.planner_node import Planner
     from launch.utilities import perform_substitutions
 
@@ -305,7 +306,7 @@ def test_launch_caps_string(caps):
     for action in launch["generate_launch_description"]().entities[:-1]:
         action.execute(ctx)
     ctx.launch_configurations.update(mode="field", sim="false", route="trench_four_smooth",
-                                     team="blue", trench_speed="2.0", trench_caps=caps)
+                                     team="blue", trench_speed="2.0", trench_caps=caps, trench_corridor=corridor)
     planner = next(a for a in launch["robot"](ctx) if a.node_executable == "dsd_planner")
     # Let launch_ros write its actual YAML, then have rclpy parse both parameter files.
     planner._perform_substitutions(ctx)
@@ -315,6 +316,7 @@ def test_launch_caps_string(caps):
         node = Planner(cli_args=args)
         try:
             assert node.get_parameter("trench_caps").value == caps
+            assert node.gentle == (corridor == "gentle")
             assert node.caps == tuple(map(float, caps.split(",")))
         finally:
             node.destroy_node()
@@ -356,3 +358,30 @@ def test_cap_profile_and_lap_join():
             assert abs(ref.velocity) < 1e-8 and abs(ref.acceleration) < 1e-6
             assert ref.yaw == math.pi
     assert FieldBrakeFour(2., field_margin=True).duration == pytest.approx(50.44)
+
+
+@pytest.mark.parametrize("cap", [1., 1.2])
+def test_gentle_limits(cap):
+    from dsd_ros2.trajectory import FieldLaps, field_home
+
+    start = 6.4096493773686465+3.4641874572929074j
+    plan = FieldLaps((cap,), (start, -3.127), gentle=True)
+    samples = [plan.sample(k*.002) for k in range(round(plan.duration/.002))]
+    assert samples[0].position == pytest.approx(start)
+    assert samples[-1].position == pytest.approx(field_home("blue"))
+    assert max(abs(r.velocity.imag) for r in samples) <= 1.2
+    assert max(abs(r.jerk) for r in samples) < 3.
+    inside = max(abs(r.velocity) for r in samples if r.position.real <= 5.)
+    assert cap-.04 < inside <= cap
+    remaining = 0.
+    for r in reversed(samples):
+        remaining += abs(r.velocity)*.002
+        if remaining > .65:
+            break
+        assert abs(r.velocity) <= .20
+
+
+def test_corridor_rejected_outside_field():
+    from dsd_ros2.trajectory import parse_trench_caps
+    with pytest.raises(ValueError, match="corridor"):
+        parse_trench_caps("1.00", enabled=False, corridor="gentle")

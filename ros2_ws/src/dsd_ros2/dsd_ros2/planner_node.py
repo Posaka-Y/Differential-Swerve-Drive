@@ -22,6 +22,7 @@ from .trajectory import (
     corrected_transform,
     DURATION,
     FieldBrakeFour,
+    GentleFour,
     FieldLaps,
     parse_trench_caps,
     ReturnHome,
@@ -102,14 +103,16 @@ class Planner(SessionNode):
             y = self.declare_parameter("start_y_m", math.nan).value
             self.trench_speed = self.declare_parameter("trench_speed", 0.5).value
             self.team = self.declare_parameter("team", "blue").value
-        self.caps = parse_trench_caps(caps, enabled=self.measured_departure and self.ground
+        corridor = self.declare_parameter("trench_corridor", "standard").value
+        self.gentle = corridor == "gentle"
+        self.caps = parse_trench_caps(caps, corridor=corridor, enabled=self.measured_departure and self.ground
                                       and self.control_source == "standalone"
                                       and self.trench_speed == 2.0 and self.team == "blue")
         if self.route in TRENCH_ROUTES:
             self.trench_plan = TRENCH_ROUTES[self.route]
             if self.measured_departure and self.trench_speed == 2.0:
-                self.trench_plan = FieldBrakeFour
-                self.get_logger().info(f"FieldBrakeFour: 2.0 m/s, accel 0.95, brake 0.65 m/s^2, trench_caps={caps}")
+                self.trench_plan = GentleFour if self.gentle else FieldBrakeFour
+                self.get_logger().info(f"FieldBrakeFour: 2.0 m/s, corridor={corridor}, trench_caps={caps}")
             self.route_plan = self.build_trench()
             home = self.route_plan.home
             self.known_start = complex(home.real if math.isnan(x) else finite(x),
@@ -155,7 +158,7 @@ class Planner(SessionNode):
 
     def build_trench(self, map_start=None):
         if self.caps != (1.,):
-            return FieldLaps(self.caps, map_start)
+            return FieldLaps(self.caps, map_start, gentle=self.gentle)
         return self.trench_plan(self.trench_speed, self.team, map_start=map_start,
                                 field_margin=self.field_margin)
 

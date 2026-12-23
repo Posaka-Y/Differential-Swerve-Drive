@@ -1087,6 +1087,7 @@ FIELD_CAPS = dict(route="trench_four_smooth", team="blue", trench_speed=2.,
 
 @pytest.mark.parametrize("runner,interrupt,count,reason", [
     (dict(FIELD_CAPS, trench_caps="1.00,1.20,1.20"), None, 3, None),
+    (dict(FIELD_CAPS, trench_caps="1.00,1.20,1.20", trench_corridor="gentle"), None, 3, None),
     (dict(FIELD_CAPS, trench_caps="1.00,1.00,1.00,1.00,1.00"), None, 5, None),
     (dict(FIELD_CAPS, trench_caps="1.00,1.20,1.20"), "lost", 1, "fresh full localization required"),
     (dict(FIELD_CAPS, trench_caps="1.00,1.20"), "offset", 1, "lap home safety limit"),
@@ -1126,13 +1127,15 @@ def test_default_cap_chunks(runner):
 
 
 @pytest.mark.parametrize("profile", ["r15", "b40", "b20"])
-def test_field_brake_profiles(monkeypatch, tmp_path, profile):
+@pytest.mark.parametrize("corridor", ["standard", "gentle"])
+def test_field_brake_profiles(monkeypatch, tmp_path, profile, corridor):
     from tools.linux import trench_field as field
 
     monkeypatch.setenv("ROS_AUTOMATIC_DISCOVERY_RANGE", "LOCALHOST")
     monkeypatch.setenv("ROS_DOMAIN_ID", "96")
     monkeypatch.setattr("sys.argv", ["trench_field", "--profile", profile, "--speed", "2.0",
-                                     "--caps", "1.20", "--logs", str(tmp_path), "--check-only"])
+                                     "--caps", "1.20", "--logs", str(tmp_path), "--check-only"]
+                                    + (["--corridor", corridor] if corridor == "gentle" else []))
     monkeypatch.setattr(rclpy, "init", Mock())
     monkeypatch.setattr(rclpy, "try_shutdown", Mock())
     monkeypatch.setattr(field, "session", Mock(return_value=None))
@@ -1145,3 +1148,12 @@ def test_field_brake_profiles(monkeypatch, tmp_path, profile):
         field.main()
         field.session.assert_called_once()
         assert field.session.call_args.args[0].profile == profile
+        assert field.session.call_args.args[0].corridor == corridor
+
+
+@pytest.mark.parametrize("runner", [dict(FIELD_CAPS, trench_corridor="gentle")], indirect=True)
+@pytest.mark.parametrize("preview", [0, 40])
+def test_gentle_single(runner, preview):
+    from dsd_ros2.trajectory import GentleFour
+    run_sil(runner, 0, False, options=("--preview-ms", "40") if preview else ())
+    assert isinstance(runner.route_plan, GentleFour)

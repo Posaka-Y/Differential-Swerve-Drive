@@ -84,8 +84,10 @@ def robot(context):
     margin = mode == "field" and route in ("trench_four_smooth", "return_home")
     from dsd_ros2.trajectory import field_home, parse_trench_caps
     caps = arg("trench_caps")
-    parse_trench_caps(caps, enabled=ground and margin and trench and arg("team") == "blue"
+    corridor = arg("trench_corridor")
+    parse_trench_caps(caps, corridor=corridor, enabled=ground and margin and trench and arg("team") == "blue"
                       and arg("trench_speed") == "2.0")
+    planner["trench_corridor"] = ParameterValue(corridor, value_type=str)
     planner["trench_caps"] = ParameterValue(caps, value_type=str)
     if margin:
         planner["field_margin"] = True
@@ -224,6 +226,7 @@ def generate_launch_description():
                                   description="Initial map heading in degrees (east 0, north 90)"),
             DeclareLaunchArgument("start_x_m", default_value="", description="Map X, defaults to team home"),
             DeclareLaunchArgument("start_y_m", default_value="", description="Map Y, defaults to team home"),
+            DeclareLaunchArgument("trench_corridor", default_value="standard", choices=["standard", "gentle"]),
             DeclareLaunchArgument("trench_caps", default_value="1.00"),
             DeclareLaunchArgument("trench_speed", default_value="0.5", choices=["0.5", "1.0", "1.5", "2.0"]),
             DeclareLaunchArgument("use_field_map", default_value="false", choices=["true", "false"]),

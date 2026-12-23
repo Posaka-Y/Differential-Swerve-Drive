@@ -315,6 +315,7 @@ def _fillet_path(points):
 class _SmoothLeg:
     """Forward/backward squared-speed envelope, then a uniform cubic B-spline."""
     step = .08
+    corridor = None
     a_tan_max = 1.05
     a_brake_max = .78
     high_speed_brake_max = .95
@@ -328,6 +329,8 @@ class _SmoothLeg:
         a_tan_max = self.high_speed_tan_max if high_speed else self.a_tan_max
         a_brake_max = self.high_speed_brake_max if high_speed else self.a_brake_max
         a_lat_max = 0.95 if high_speed else self.a_lat_max
+        if self.corridor:
+            ns_cap, ns_accel, ns_brake, a_lat_max, window = self.corridor
         trench_cap = self.high_speed_trench_cap if high_speed else .80
         path, limit = [], []
         for p, curvature in _fillet_path(points):
@@ -347,20 +350,29 @@ class _SmoothLeg:
                     or (exiting and p.imag == points[0].imag)):
                 limit[i] = min(limit[i], trench_cap**2)
         ds = [abs(b-a) for a, b in itertools.pairwise(path)]
+        if self.corridor:
+            # Classify by tangent so this works in both home-relative and map frames.
+            north_south = [abs((b-a).imag) > abs((b-a).real)
+                           for a, b in itertools.pairwise(path)]
+            for i, ns in enumerate(north_south):
+                if ns:
+                    limit[i] = min(limit[i], ns_cap**2)
         limit[0] = limit[-1] = 0.
         for i, distance in enumerate(ds):
-            limit[i+1] = min(limit[i+1], limit[i]+2*a_tan_max*distance)
+            accel = ns_accel if self.corridor and north_south[i] else a_tan_max
+            limit[i+1] = min(limit[i+1], limit[i]+2*accel*distance)
         remaining = 0.
+        slow_distance = .74 if self.corridor else .70
         for i in reversed(range(len(ds))):
             remaining += ds[i]
             # Brake before the home turn. Leave room for spline smoothing
             # ahead of the final 0.65 m, including the stop at the wall.
-            braking = a_brake_max
+            braking = ns_brake if self.corridor and north_south[i] else a_brake_max
             if not entering:
-                if remaining <= .70:
+                if remaining <= slow_distance:
                     limit[i] = min(limit[i], .20**2)
                 if remaining <= 1.4:
-                    braking = .499  # Allow for spline interpolation at the turn.
+                    braking = min(braking, .499)  # Allow for spline interpolation at the turn.
             limit[i] = min(limit[i], limit[i+1]+2*braking*ds[i])
         speeds = list(map(math.sqrt, limit))
         times = [0.]
@@ -379,6 +391,13 @@ class _SmoothLeg:
             s = dt*(speeds[i]+.5*u*(speeds[i+1]-speeds[i]))
             self.controls.append(path[i]+(path[i+1]-path[i])*(s/ds[i]))
         self.controls.extend([path[-1]]*3)
+        if self.corridor and window > 1:
+            # Convolve with a boxcar, extending the stationary ends so that
+            # the first and last three controls remain identical.
+            pad = window-1
+            c = [path[0]]*pad + self.controls + [path[-1]]*pad
+            self.controls = [sum(c[i:i+window])/window for i in range(len(c)-pad)]
+            count += pad
         self.duration = (count+2)*self.step
 
     def sample(self, t, yaw):
@@ -457,7 +476,28 @@ class _Cap120Four(FieldBrakeFour):
     leg_type = _Cap120Leg
 
 
-def parse_trench_caps(value, *, enabled):
+class _GentleLeg(_FieldBrakeLeg):
+    high_speed_tan_max = .75
+    high_speed_brake_max = .60
+    # NS speed, acceleration, braking, lateral acceleration, smoothing samples.
+    corridor = (1.20, .75, .60, .70, 7)
+
+
+class GentleFour(FieldBrakeFour):
+    leg_type = _GentleLeg
+
+
+class _Gentle120Leg(_GentleLeg):
+    high_speed_trench_cap = 1.20
+
+
+class _Gentle120Four(GentleFour):
+    leg_type = _Gentle120Leg
+
+
+def parse_trench_caps(value, *, enabled, corridor="standard"):
+    if corridor not in ("standard", "gentle") or (corridor == "gentle" and not enabled):
+        raise ValueError("gentle corridor requires blue ground field trench_four_smooth at 2.0 m/s")
     caps = value.split(",")
     if len(caps) > 5 or any(c not in ("1.00", "1.20") for c in caps):
         raise ValueError("trench_caps requires 1–5 comma-separated values of 1.00 or 1.20")
@@ -471,7 +511,7 @@ class FieldLaps:
 
     home_rest_us = 2_500_000
 
-    def __init__(self, caps, map_start):
+    def __init__(self, caps, map_start, *, gentle=False):
         self.laps, self.starts = [], []
         self.duration = 0.
         for cap in caps:
@@ -481,7 +521,10 @@ class FieldLaps:
                 self.duration += self.home_rest_us*1e-6 - 1.
                 if map_start is not None:
                     map_start = self.home, self.heading
-            cls = FieldBrakeFour if cap == 1. else _Cap120Four
+            if gentle:
+                cls = GentleFour if cap == 1. else _Gentle120Four
+            else:
+                cls = FieldBrakeFour if cap == 1. else _Cap120Four
             lap = cls(2., "blue", map_start=map_start, field_margin=True)
             self.home, self.heading = lap.home, lap.heading
             self.starts.append(self.duration)

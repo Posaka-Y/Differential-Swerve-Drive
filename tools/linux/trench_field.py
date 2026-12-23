@@ -225,6 +225,7 @@ def session(args, route, seed, prior=None):
         "route:=" + route,
         "trench_speed:=" + args.speed,
         "trench_caps:=" + caps,
+        "trench_corridor:=" + (args.corridor if route == OUTBOUND else "standard"),
         "use_field_map:=true",
         "soft_map_correction:=true",
         "external_pad:=true",
@@ -352,6 +353,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", choices=TAGS, required=True)
     parser.add_argument("--speed", choices=["0.5", "1.0", "1.5", "2.0"], required=True)
+    parser.add_argument("--corridor", choices=["standard", "gentle"], default="standard")
     parser.add_argument("--caps", default="1.00", help="1–5 laps, e.g. 1.00,1.20,1.20")
     parser.add_argument("--logs", type=Path, required=True)
     parser.add_argument(
@@ -363,7 +365,7 @@ def main():
     if args.speed == "2.0" and args.profile not in ("r15", "b40"):
         parser.error("2.0 m/s field brake comparison requires r15 or b40")
     try:
-        parse_trench_caps(args.caps, enabled=args.speed == "2.0")
+        parse_trench_caps(args.caps, corridor=args.corridor, enabled=args.speed == "2.0")
     except ValueError as exc:
         parser.error(str(exc))
     args.logs = args.logs.resolve()

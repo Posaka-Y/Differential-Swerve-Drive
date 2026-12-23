@@ -16,13 +16,19 @@ from trench_ramp import GRID, passage
 from tools.fullrate.step3_control import TICK, library, parameters
 
 
-def trial(case, profile=None, speed=2.):
+def trial(case, profile=None, speed=2., *, gentle=False):
     config, shift, supply = case
     a, b, cap = config
     route = dict(speed=speed, accel=a, brake=b, cap=cap, supply=supply) if speed == 2. else dict(speed=speed)
     lane = dict(trench=route, mirrored=False,
                 timber_shift_m=shift, seed=20261223)
     plan = LocalPlan(lane)
+    if gentle:
+        from dsd_ros2.trajectory import FieldLaps
+        if supply or speed != 2. or (a, b) != (.95, .65) or cap not in (1., 1.2):
+            raise ValueError("expected standard field case")
+        plan.plan = FieldLaps((cap,), None, gentle=True).laps[0]
+        plan.duration_s = plan.plan.duration
     laser = LaserFeedback(plan, lane)
     status = {}
     used = south_used = 0
