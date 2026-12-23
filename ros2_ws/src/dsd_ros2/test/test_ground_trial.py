@@ -25,6 +25,7 @@ from dsd_ros2.polarity_probe import load_cache
 from dsd_ros2.trial_runner_node import TrialRunner
 from dsd_ros2.field_map_node import field_grid, rectangles
 from dsd_ros2.trajectory import TRENCH_ROUTES, TrenchCycle
+from dsd_ros2.session_node import SessionNode
 from dsd_ros2.trial_scenarios import Scenario
 from tools.constants.control_gains import GAINS_HASH, GAINS
 from tools.constants.robot_constants import CONSTANTS_HASH
@@ -676,6 +677,56 @@ def test_field_chunks_keep_period_with_early_state(runner):
         field_tick(runner, runner.known_start, 0., ms, mode=None)
     assert runner.active
     assert runner.chunks.publish.call_count == 4
+
+
+@pytest.mark.parametrize("runner", [
+    dict(route="trench_cycle", planner_mode="feedforward", start_x_m=6.66, start_y_m=4.362)
+], indirect=True)
+@pytest.mark.parametrize("events,stop_ms", [
+    ([(0, 1), (10, 0)], None),               # 224238: one sample, then clear
+    ([(0, 1), (20, 0)], None),
+    ([(0, 1)], 30),                          # no further diagnostics needed
+    ([(0, 1), (10, 0), (60, 1)], 60),        # comes back within 100 ms
+    ([(0, 1), (10, 0), (150, 1), (160, 0)], None),
+    ([(0, 2)], 0), ([(0, 3)], 0), ([(0, 0x8000)], 0), ([(0, 0x4000)], 0),
+    ([(0, 1), (10, 3)], 10),
+    ([(0, 0, 2)], 0),                        # ERROR level
+])
+def test_j4_mismatch_hold(runner, events, stop_ms):
+    from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
+    r = runner
+    r.probe = None
+    r.execute = Mock()
+    r.drive_fault = r.central_fault = False
+    r.approved = r.session = (1, 1)
+    r.previous = 3
+    r.start = r.ready_at = 1
+    base = r.get_clock().now().nanoseconds-100_000_000
+    stopped = None
+    r.report = Mock()
+    for ms in range(0, 200, 10):
+        ns = base+ms*1_000_000
+        for at, flags, *level in events:
+            if at == ms:
+                m = DiagnosticArray()
+                m.header.stamp.sec, m.header.stamp.nanosec = divmod(ns, 10**9)
+                m.status = [DiagnosticStatus(name="Central", level=bytes([level[0] if level else 0]),
+                                             values=[KeyValue(key="degraded_flags", value=str(flags))])]
+                r.diag(m)
+        r.approved, r.probe = (1, 1), None
+        r.pose_ns = r.diag_ns = ns
+        r.drive_us = ns//1000
+        r.pad_at = time.time_ns()
+        r.last = time.monotonic()
+        if not r.done:
+            # State 2 keeps the ground gate happy without a polarity probe.
+            r.previous = 2
+            SessionNode.update(r, UInt64MultiArray(data=[ns//1000, 1, 2, 0, ns, 1]))
+        if r.done and stopped is None:
+            stopped = ms
+    assert stopped == stop_ms
+    if stop_ms is not None:
+        r.report.assert_called_once_with("aborted", "central fault")
 
 
 def check_field_chunks(r, heading, off_center, mode):

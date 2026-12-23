@@ -19,6 +19,11 @@ from tools.firmware_v3.images import expected_tags
 
 # STATE_FAST is nominally 10 ms. Early samples must not turn a 20 ms chunk period into 30 ms.
 STATE_JITTER_US = 2000
+# Central's J4/IMU consistency bit can appear for one 10 ms sample during hard acceleration.
+# In a ground RUN, stop once it has lasted this long, or when it comes back within the window.
+J4_INCONSISTENT = 1
+J4_HOLD_NS = 30_000_000
+J4_REPEAT_NS = 100_000_000
 
 
 class SessionNode(Node):
@@ -42,6 +47,7 @@ class SessionNode(Node):
         self.done = False
         self.pose_ns = self.drive_us = self.diag_ns = None
         self.drive_fault = self.central_fault = True
+        self.j4_since = self.j4_last = None
         self.create_subscription(Odometry, "/odom", self.odom, qos.QOS_STATE)
         self.create_subscription(cm.drive_state_ros_type(), "/state/drive", self.drive, qos.QOS_STATE)
         self.create_subscription(DiagnosticArray, "/diagnostics", self.diag, qos.QOS_EVENT)
@@ -128,8 +134,11 @@ class SessionNode(Node):
             if status.name == "Central":
                 self.diag_ns = Time.from_msg(msg.header.stamp).nanoseconds
                 fields = {kv.key: kv.value for kv in status.values}
+                flags = int(fields.get("degraded_flags", 0))
+                if self.j4_transient(flags):
+                    flags = 0
                 self.central_fault = (int.from_bytes(status.level, "little") >= 2
-                                      or int(fields.get("degraded_flags", 0)) != 0
+                                      or flags != 0
                                       or int(fields.get("bus_off", 0)) != 0)
                 if self.multi and self.require_peers:
                     names = ("drive1","drive2","drive3","odom")
@@ -143,6 +152,22 @@ class SessionNode(Node):
                     self.central_fault |= not valid or self.peers != peers
                 if self.central_fault and (self.start is not None or self.probe):
                     self.finish("central fault")
+
+    def j4_transient(self, flags):
+        """True while an isolated J4 bit may still clear. Every other bit stops at once."""
+        ns, since = self.diag_ns, self.j4_since
+        if flags != J4_INCONSISTENT:
+            if since is not None:
+                self.get_logger().warning(f"J4/IMU mismatch cleared after {(ns-since)/1e6:.0f} ms")
+                self.j4_since, self.j4_last = None, ns
+            return False
+        if not self.ground or self.start is None or self.probe and self.probe.phase != "DONE":
+            return False
+        if since is None:
+            if self.j4_last is not None and ns-self.j4_last < J4_REPEAT_NS:
+                return False
+            self.j4_since = since = ns
+        return ns-since < J4_HOLD_NS
 
     def finish(self, reason=None):
         if not self.done:
@@ -180,6 +205,8 @@ class SessionNode(Node):
             return
         if session != self.session or not boot or state not in (2, 3) or (previous == 3 and state != 3 and self.start is not None):
             return self.finish("session or state changed")
+        if self.j4_since is not None and ns-self.j4_since >= J4_HOLD_NS:
+            return self.finish("central fault")
         if (self.drive_fault or self.central_fault or None in (self.pose_ns, self.drive_us, self.diag_ns)
                 or abs(ns-self.pose_ns) > 50_000_000
                 or abs(now-self.drive_us) > 100_000 or abs(ns-self.diag_ns) > 250_000_000
