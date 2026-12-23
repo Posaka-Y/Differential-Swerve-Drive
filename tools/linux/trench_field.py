@@ -360,8 +360,8 @@ def main():
         help="inspect recording and pose without starting teleop",
     )
     args = parser.parse_args()
-    if args.speed == "2.0" and args.profile != "r15":
-        parser.error("2.0 m/s field brake comparison requires r15")
+    if args.speed == "2.0" and args.profile not in ("r15", "b40"):
+        parser.error("2.0 m/s field brake comparison requires r15 or b40")
     try:
         parse_trench_caps(args.caps, enabled=args.speed == "2.0")
     except ValueError as exc:

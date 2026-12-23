@@ -1058,11 +1058,12 @@ def test_field_margin_no_assumed_departure(runner,mode,stale):
 
 @pytest.mark.parametrize("runner", [dict(route="trench_four_smooth", team="blue",
     trench_speed=2., planner_mode="feedforward", field_margin=True, start_yaw_deg=180.)], indirect=True)
-def test_field_margin_brake_candidate(runner):
+@pytest.mark.parametrize("preview", [0, 40])
+def test_field_margin_brake_candidate(runner, preview):
     from dsd_ros2.trajectory import FieldBrakeFour
     assert isinstance(runner.route_plan, FieldBrakeFour)
     assert runner.route_plan.duration == pytest.approx(50.44)
-    run_sil(runner, 0, False)
+    run_sil(runner, 0, False, options=("--preview-ms", "40") if preview else ())
     assert isinstance(runner.route_plan, FieldBrakeFour)
     assert runner.route_plan.leg_type.high_speed_brake_max == .65
     assert runner.route_plan.leg_type.high_speed_tan_max == .95
@@ -1081,10 +1082,11 @@ FIELD_CAPS = dict(route="trench_four_smooth", team="blue", trench_speed=2.,
     (dict(FIELD_CAPS, trench_caps="1.00,1.20"), "moving", 1, "lap home not stationary for 2 s"),
     (dict(FIELD_CAPS, trench_caps="1.00,1.20,1.20"), "circle", 2, "operator stop"),
 ], indirect=["runner"])
-def test_laps_sil(runner, interrupt, count, reason):
+@pytest.mark.parametrize("preview", [0, 40])
+def test_laps_sil(runner, interrupt, count, reason, preview):
     from tools.linux.trench_field import return_requested
     runner.result_pub = Mock()
-    run_sil(runner, 2, False, interrupt=interrupt)
+    run_sil(runner, 2, False, interrupt=interrupt, options=("--preview-ms", "40") if preview else ())
     *events, result = [json.loads(c.args[0].data) for c in runner.result_pub.publish.call_args_list]
     assert len(events) == count
     for i, event in enumerate(events):
@@ -1109,3 +1111,25 @@ def test_default_cap_chunks(runner):
     for i in range(round(old.duration*50)+10):
         args = i+1, 1, runner.start_us-20000+i*20000, runner.start_us, runner.origin, runner.yaw
         assert runner.make_chunk(runner.route_plan, *args) == chunk(old, *args)
+
+
+@pytest.mark.parametrize("profile", ["r15", "b40", "b20"])
+def test_field_brake_profiles(monkeypatch, tmp_path, profile):
+    from tools.linux import trench_field as field
+
+    monkeypatch.setenv("ROS_AUTOMATIC_DISCOVERY_RANGE", "LOCALHOST")
+    monkeypatch.setenv("ROS_DOMAIN_ID", "96")
+    monkeypatch.setattr("sys.argv", ["trench_field", "--profile", profile, "--speed", "2.0",
+                                     "--caps", "1.20", "--logs", str(tmp_path), "--check-only"])
+    monkeypatch.setattr(rclpy, "init", Mock())
+    monkeypatch.setattr(rclpy, "try_shutdown", Mock())
+    monkeypatch.setattr(field, "session", Mock(return_value=None))
+    if profile == "b20":
+        with pytest.raises(SystemExit) as exc:
+            field.main()
+        assert exc.value.code == 2
+        field.session.assert_not_called()
+    else:
+        field.main()
+        field.session.assert_called_once()
+        assert field.session.call_args.args[0].profile == profile

@@ -16,14 +16,16 @@ from trench_ramp import GRID, passage
 from tools.fullrate.step3_control import TICK, library, parameters
 
 
-def trial(case):
+def trial(case, profile=None, speed=2.):
     config, shift, supply = case
     a, b, cap = config
-    lane = dict(trench=dict(speed=2., accel=a, brake=b, cap=cap, supply=supply), mirrored=False,
+    route = dict(speed=speed, accel=a, brake=b, cap=cap, supply=supply) if speed == 2. else dict(speed=speed)
+    lane = dict(trench=route, mirrored=False,
                 timber_shift_m=shift, seed=20261223)
     plan = LocalPlan(lane)
     laser = LaserFeedback(plan, lane)
     status = {}
+    used = south_used = 0
     lib = library()
     handle = lib.step3_create(parameters("contact"), 0.)
     if not handle:
@@ -31,6 +33,7 @@ def trial(case):
     pending = deque([plan.frame]*8)
     u, y = (ct.c_double*15)(), (ct.c_double*9)()
     trace = []
+    south, stops, holds, cross = [], [], [], []
     peak = guard = angle = 0.
     reason = "complete"
     try:
@@ -59,11 +62,37 @@ def trial(case):
             if max(guard, peak) > .060 or angle > math.radians(5):
                 reason = "limit"
                 break
-            predicted = measured + (k%2)*TICK*velocity*cmath.exp(1j*heading)
+            age = 0. if profile == "r15" else (k%2)*TICK
+            world_v = velocity*cmath.exp(1j*heading)
+            current = measured + age*world_v
             v, acc = -r.velocity, -r.acceleration
-            u[:] = (predicted.real, predicted.imag, heading+(k%2)*TICK*omega,
+            if profile:
+                if 11 <= t <= 12.5:
+                    south.append(((current-target)*v.conjugate()).real/abs(v))
+                if (plan.plan.home-pos).real <= 5.038:
+                    cross.append(abs((pos+r.position).imag))
+                for start, travel in zip(plan.plan.starts, plan.plan.travel):
+                    rest = t-start-travel
+                    if -1e-9 <= rest < TICK-1e-9:
+                        stops.append(err)
+                    if .5 <= rest < 1.:
+                        holds.append(err)
+            # As in the Central core, leave current FF and stationary references alone.
+            # A 60 ms chunk starts every 20 ms with 40 ms lead. At the
+            # send boundary, the newest chunk may still be in transit.
+            frame = pending[3] if profile == "b40_lag" else pending[-1]
+            eligible = (profile in ("b40", "b40_lag") and abs(v) >= .001
+                        and np.float32(frame[1]) == np.float32(yaw))
+            h = .04 if eligible else 0.
+            future = plan.plan.sample(t+h) if h else r
+            if h:
+                used += 1
+                south_used += 11 <= t <= 12.5
+                target = frame[0]-cmath.exp(1j*yaw)*future.position
+            predicted = current + h*world_v
+            u[:] = (predicted.real, predicted.imag, heading+(age+h)*omega,
                     velocity.real, velocity.imag, omega, target.real, target.imag, yaw,
-                    v.real, v.imag, v.real, v.imag, acc.real, acc.imag)
+                    -future.velocity.real, -future.velocity.imag, v.real, v.imag, acc.real, acc.imag)
             if not lib.step3_tick(handle, u, y):
                 raise RuntimeError("allocation failed")
     finally:
@@ -76,6 +105,15 @@ def trial(case):
                        np.maximum(0., np.maximum(lo-z, z-hi))).min()
               for l,lo,r,hi in laser.boxes)-.4
     p = passage(data) if reason == "complete" else None
+    if profile:
+        def mm(value):
+            return round(value*1000, 2) if value is not None else None
+        return dict(profile=profile, speed=speed, cap=cap, result=reason,
+                    south_min=mm(min(south, default=None)), south_max=mm(max(south, default=None)),
+                    guard=mm(guard), peak=mm(peak), yaw_deg=round(math.degrees(angle), 3),
+                    stop=mm(max(stops, default=None)), hold=mm(max(holds, default=None)),
+                    cross=mm(max(cross, default=None)), gap=mm(gap),
+                    home=mm(abs(pos)) if reason == "complete" else None, preview_ticks=used, south_ticks=south_used)
     returns = {}
     if supply:
         for n, j in zip((3,4,2,1), plan.plan.entry_legs, strict=True):
@@ -93,13 +131,24 @@ def trial(case):
                 inside_s=round(sum(p[2]), 3) if p else None)
 
 
+def paired(case):
+    profile, speed, cap = case
+    return trial(((.95, .65, cap), 0., False), profile, speed)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--supply", action="store_true")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--supply", action="store_true")
+    group.add_argument("--preview", action="store_true")
     args = parser.parse_args()
     with ProcessPoolExecutor(8) as pool:
         writer = None
-        for row in pool.map(trial, [(cfg, shift, args.supply) for shift in (0., .015) for cfg in GRID]):
+        cases = [(cfg, shift, args.supply) for shift in (0., .015) for cfg in GRID]
+        if args.preview:
+            cases = [(p, s, c) for p in ("r15", "b0", "b40", "b40_lag")
+                     for s, c in ((2., 1.), (2., 1.2), (1.5, .8))]
+        for row in pool.map(paired if args.preview else trial, cases):
             if writer is None:
                 writer = csv.DictWriter(sys.stdout, fieldnames=row, lineterminator="\n")
                 writer.writeheader()

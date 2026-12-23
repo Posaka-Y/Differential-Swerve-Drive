@@ -14,6 +14,10 @@
 
 ---
 
+## 2026-12-23　中央B40の配備準備
+
+213856の南下停止を受け[青4トレンチ比較](output/sim-review/b40-20261223/README.md)。平面12走完走、ROS対象29件合格で2.0 m/sの選択にB40を追加。R15相当の行き過ぎは実測より約24 mm小さく、地図補正中の先読み適用頻度と実機効果は未確認。次は無励磁で版照合。
+
 ## 2026-12-22　4トレンチ連続進入退出デモ（`trench_four_smooth`）の実装と V3 SIL 検証
 
 - 既存の `TrenchSmooth`（2トレンチ、最新 `2b563a74` の減速・横加速度緩和版）を汎用化し、第3 (`y=2.481`) → 第4 (`y=0.519`) → 第2 (`y=4.443`) → 第1 (`y=6.405`) → ホームを C² 連続で進入退出する `TrenchFourSmooth`（`route:=trench_four_smooth`）を `ros2_ws/src/dsd_ros2/dsd_ros2/trajectory.py` と `launch/robot.launch.py` に追加した。`ReturnHome` も第1・第4トレンチ内からの安全な帰還に対応させた。

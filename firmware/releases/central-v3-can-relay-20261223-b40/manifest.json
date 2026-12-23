@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v3-can-relay-20261223-b40",
+  "role": "central",
+  "firmware_version": "3.0.0-v3.20261223-b40",
+  "hardware_profile": "central-v2-stm32g474re",
+  "purpose": "commissioning",
+  "state": "candidate",
+  "source_commit": "132c1d1cc32dce8368c99e6931b66ebe315c6952",
+  "created_utc": "2026-12-23T12:47:42.758303+00:00",
+  "build_recipe": "DSD_TRAJECTORY_PREVIEW_MS=40 bash firmware/canonical/build_central_usb.sh \"$DEPS\" --can-relay",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "constants_hash": "cc9ba9fa",
+  "build_id": "e98ff4a3ae3768370a0ceb981e2d87fc9603fb59ccffbef27fa3c68709051d5d",
+  "normalized_sha256": "d8e81b2bde673c0e75f3df95edf60ba52465c1a5b4d9b16bbc7688419f402bb1",
+  "embedded_build_tag": "d8e81b2b",
+  "artifacts": {
+    "artifacts/central_v3_g474.bin": {
+      "sha256": "e98ff4a3ae3768370a0ceb981e2d87fc9603fb59ccffbef27fa3c68709051d5d",
+      "bytes": 59640
+    }
+  },
+  "validation": {
+    "hardware_write": false,
+    "motor_power": false,
+    "motion_test": false,
+    "ctest_passed": 30,
+    "unicorn_candidate": [
+      "boot",
+      "rotation"
+    ],
+    "evidence": "../../../output/sim-review/b40-20261223/README.md",
+    "limitations": "Planar SIL underestimates southbound overshoot. Preview depends on queued yaw equality."
+  },
+  "required_peers": {
+    "drive": "drive-v3-can-20261221-r5",
+    "odometry": "odom-v3-can-20261221"
+  },
+  "rollback_release": "central-v3-can-relay-20261222-r15",
+  "source_dirty": false,
+  "protocols": [
+    "host-bin/3",
+    "CAN3 FD v2",
+    "CAN1 Compact v2b"
+  ],
+  "dependency_pins": "../../canonical/build_central_usb.sh"
+}
