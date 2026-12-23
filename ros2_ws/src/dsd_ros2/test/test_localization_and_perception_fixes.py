@@ -16,6 +16,7 @@ from dsd_ros2 import camera_detector_node as camera, contract_msgs as cm, frames
 from dsd_ros2 import world_model_node as world
 from dsd_ros2.localization_node import Localization, _set_xy_covariance
 from tools.constants import camera_calibration
+from tools.constants import urdf_upper_alignment as alignment
 from tools.localization.core import GridMatcher, Match, Scan
 
 
@@ -163,20 +164,22 @@ class NodeTest(unittest.TestCase):
         batch = cm.decode_detected_array(node.pub.publish.call_args.args[0])
         self.assertEqual([o.kind for o in batch.objects], [cm.KIND_BALL, cm.KIND_BASKET])
         for obj in batch.objects:
-            depth = camera_calibration.camera_height_m(node.cfg, 0.25) - obj.z
-            xy = complex(0.15 + 0.1 * depth, -0.2 * depth) * complex(math.cos(-3), math.sin(-3))
-            self.assertAlmostEqual(obj.x, xy.real, places=6)
-            self.assertAlmostEqual(obj.y, xy.imag, places=6)
+            # Midway: z_link 0.25, r_link 0.24 - 0.15, link -3. Image up points to link + 180 deg.
+            depth = camera_calibration.camera_height_m(node.cfg, 0.25 + 0.157242) - obj.z
+            lens = complex(-0.125723 - 0.09, -0.0015)
+            xy = (lens - complex(0.1 * depth, -0.2 * depth)) * complex(math.cos(-3), math.sin(-3))
+            self.assertAlmostEqual(obj.x, xy.real, places=5)
+            self.assertAlmostEqual(obj.y, xy.imag, places=5)
 
-    def test_zero_reference_and_verified_mount(self):
-        cfg = camera_calibration.load()
-        self.assertEqual(camera.camera_pose_in_base(cfg, 0.0, 0.0), ((0.0, 0.0), 0.0))
-        cad = cfg["extrinsics"]["mount_to_parent_cad"]
-        cad["r_offset_verified"] = True
-        cad["xyz_m"] = [0.03, 0.01, -0.05]
-        xy, yaw = camera.camera_pose_in_base(cfg, 0.2, math.pi / 2)
-        np.testing.assert_allclose(xy, (0.01, 0.25))
-        self.assertEqual(yaw, math.pi / 2)
+    def test_lens_pose_matches_the_urdf_chain(self):
+        for q_r in (-0.065, 0.1, 0.305):
+            for theta in (-6.2, -math.pi, -1.7):
+                chain = alignment.urdf_fk_r_link_3(alignment.URDF, theta, 0.1, q_r) @ alignment.camera_mount()
+                xy, up = camera.camera_pose_in_base(q_r, theta)
+                np.testing.assert_allclose(xy, chain[:2, 3], atol=1e-5)
+                # REP-103 camera_link: +X is the view direction, +Z is image up.
+                np.testing.assert_allclose((math.cos(up), math.sin(up)), chain[:2, 2], atol=1e-5)
+                self.assertLess(chain[2, 0], -0.999)
 
 
 def balls(stamp, *xs, frame="odom"):

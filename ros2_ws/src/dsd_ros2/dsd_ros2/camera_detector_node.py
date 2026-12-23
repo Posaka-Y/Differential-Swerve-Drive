@@ -13,10 +13,11 @@ from rclpy.time import Time
 from sensor_msgs.msg import CameraInfo, Image, JointState
 
 from tools.constants import camera_calibration as cam_cal
+from tools.constants import urdf_upper_alignment as alignment
 from tools.localization.lidar_objects import BALL_D, BASKET_D
 
 from . import contract_msgs as cm
-from . import frames, qos, run
+from . import qos, run
 
 BALL_CENTER_Z_M = BALL_D / 2.0
 BASKET_RIM_Z_M = 0.330
@@ -30,18 +31,25 @@ def _perception():
     return ak_camera, circle_detector
 
 
-def camera_pose_in_base(cfg: dict, r_m: float, theta_rad: float) -> tuple[tuple[float, float], float]:
-    """Planar lens pose at exposure. Keep the zero reference until R is verified."""
-    cad = cfg["extrinsics"]["mount_to_parent_cad"]
-    forward, left = r_m, 0.0
-    if cad["r_offset_verified"]:
-        # At theta=0 the URDF r_link_3 axes point down, right and back.
-        # The vertical component is already covered by the Z-sweep calibration.
-        _, right, back = cad["xyz_m"]
-        forward -= back
-        left -= right
+@lru_cache(maxsize=1)
+def _lens_at_zero() -> tuple[float, float]:
+    """Lens XY in base_link at link = r_link = 0, from the URDF chain and CAD mount [m]."""
+    lens = alignment.urdf_fk_r_link_3(alignment.URDF, 0.0, 0.0, 0.0) @ alignment.camera_mount()
+    return float(lens[0, 3]), float(lens[1, 3])
+
+
+def camera_pose_in_base(q_r_m: float, theta_rad: float) -> tuple[tuple[float, float], float]:
+    """Lens XY and heading of image up, from the URDF r_link and link positions.
+
+    The arm extends toward theta + 180 deg and the suction nozzle is at the top of
+    the image, so image up points the same way. Rotate here, not in the image: the
+    lens centre and tilt were calibrated in the original image orientation.
+    The CAD position along R is still to be measured (r_offset_verified).
+    """
+    x0, y0 = _lens_at_zero()
+    x, y = x0 - q_r_m, y0
     c, s = math.cos(theta_rad), math.sin(theta_rad)
-    return (c * forward - s * left, s * forward + c * left), theta_rad
+    return (c * x - s * y, s * x + c * y), theta_rad + math.pi
 
 
 def image_to_rgb(msg: Image) -> np.ndarray:
@@ -81,7 +89,7 @@ def project_pixel_to_plane_xy(
 
 
 class JointHeightHistory:
-    """Lookup historical Z/R/theta state at an image capture timestamp."""
+    """Lookup Z travel above J503, URDF r_link and link positions at an image timestamp."""
 
     def __init__(self, maxlen: int = 300):
         self.samples: deque[tuple[int, float, float, float]] = deque(maxlen=maxlen)
@@ -203,17 +211,16 @@ class CameraDetector(Node):
 
     def _on_joints(self, msg: JointState) -> None:
         p = dict(zip(msg.name, msg.position))
-        if all(k in p for k in ("z_link", "r_link", "link", "gripper_link")):
-            z_m, r_m, theta_rad, _ = frames.upper_urdf_joints_to_si(
-                p["z_link"], p["r_link"], p["link"], p["gripper_link"]
-            )
-            self.joints.add(Time.from_msg(msg.header.stamp).nanoseconds, z_m, r_m, theta_rad)
+        if all(k in p for k in ("z_link", "r_link", "link")):
+            # The lens height was calibrated against travel from the lower switch, not z_link.
+            self.joints.add(Time.from_msg(msg.header.stamp).nanoseconds,
+                            p["z_link"] - alignment.J503, p["r_link"], p["link"])
 
     def _on_image(self, msg: Image) -> None:
         stamp_ns = Time.from_msg(msg.header.stamp).nanoseconds
         state = self.joints.lookup(stamp_ns)
         z_m, r_m, theta_rad = state if state is not None else (self.default_z_m, 0.0, 0.0)
-        cam_xy, cam_yaw = camera_pose_in_base(self.cfg, r_m, theta_rad)
+        cam_xy, cam_yaw = camera_pose_in_base(r_m, theta_rad)
         rgb = image_to_rgb(msg)
         detections = detect_rgb_objects(
             self.cfg,
