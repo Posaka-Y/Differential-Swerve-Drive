@@ -170,7 +170,9 @@ static void control(drive_app_t *a, uint32_t ms, drive_sample_t m, float dt)
         inhibit(a,errors);
         return;
     }
-    bool ff = age<5 && !a->braking;
+    // First tick may be age 1, with up to 6 ticks between commands.
+    // Hold endpoint derivatives only. Interpolation above still ends at 5 ms.
+    bool ff = age < 7 && !a->braking;
     if (a->braking) {
         steer = u->profiled ? a->steer_target : m.steer_deg;
         const float prev = u->target.target_wheel_rpm;

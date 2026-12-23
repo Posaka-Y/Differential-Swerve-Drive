@@ -89,7 +89,7 @@ for horizon in (0, 20, 40):
 
 
 def load_ramp(gain, mu):
-    """Straight aligned start, one expired tick per packet, then full stop."""
+    """Straight aligned start, continuous acceleration FF, then full stop."""
     lib.load_create.argtypes = [P, P]
     lib.load_create.restype = P
     lib.load_replay.argtypes = [P, ct.c_int, P, P]
@@ -111,7 +111,7 @@ def load_ramp(gain, mu):
                 commands[k + 4] = sign * (200 if j < 100 else -200 if j < 200 else 0)
         assert lib.load_replay(plant, n, commands, out) == n
         for i in range(3):
-            assert abs(out[6][i][6]) > 100 and out[7][i][6] == 0
+            assert all(abs(row[i][6]) > 100 for row in out[3:1003])
             assert out[-1][i][13] and out[-1][i][2] == 0
             assert all(abs(row[i][k]) <= 4000 for row in out for k in (7, 8))
         return out[400][0][2]

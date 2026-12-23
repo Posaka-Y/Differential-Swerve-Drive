@@ -55,6 +55,7 @@ static void start(void)
     request.flags=0;
     drive_rx(&a,0,V2_PREPARE+1,&request,32);
     trajectory.sequence=commit.sequence=1;
+    trajectory.steer_rate_mdeg_s=trajectory.steer_accel_mdeg_s2=0;
     trajectory.steer_mdeg=trajectory.wheel_rpm_milli=trajectory.wheel_accel_rpm_milli_s=0;
     apply(0);
     request.flags=1;
@@ -196,9 +197,10 @@ static void test_quantized_stop(void)
     assert(a.braking && !a.local_stop);
     float before=a.output.wheel_rpm_command;
     trajectory.sequence=++commit.sequence;
+    trajectory.wheel_accel_rpm_milli_s=200000;
     apply(1041);
     drive_tick(&a,1041,sample);
-    assert(a.permitted && a.rejoin && !a.braking);
+    assert(a.permitted && a.rejoin && !a.braking && !a.controller.drive_accel_ff_current);
     assert(fabsf(a.output.wheel_rpm_command-before-2.f)<.001f);
 }
 
@@ -376,7 +378,7 @@ static void test_ff_boundaries(void)
         a.drive_accel_ff_gain=gains[g];
         for (unsigned ms=2;ms<=6;ms++) {
             drive_tick(&a,ms,sample);
-            float expected=ms<6 ? gains[g]*1000.f/DSD_DRIVE_DRIVE_RATIO : 0;
+            float expected=gains[g]*1000.f/DSD_DRIVE_DRIVE_RATIO;
             assert(fabsf(a.controller.drive_accel_ff_current-expected)<.01f);
         }
         // Exercise both axes before the 30 ms brake and the non-rejoining lease.
@@ -388,7 +390,7 @@ static void test_ff_boundaries(void)
         for (unsigned ms=7;ms<=57;ms++) {
             drive_tick(&a,ms,sample);
             assert(a.permitted && a.braking==(ms>=37) && a.local_stop==(ms>=57));
-            if (ms>=12) assert(!a.controller.drive_accel_ff_current);
+            if (ms>=14) assert(!a.controller.drive_accel_ff_current);
             assert(motor1>=-4000 && motor1<=4000 && motor2>=-4000 && motor2<=4000);
             saturated+=a.output.torque_scaling_active;
         }
@@ -430,8 +432,34 @@ static void test_ff_boundaries(void)
     }
 }
 
+static void test_ff_endpoints(void)
+{
+    // Missing packet while coming to a stop. Acceleration can persist for
+    // two ticks but must never extrapolate past zero or survive braking.
+    for (unsigned stale=0;stale<2;stale++) {
+        start();
+        trajectory.sequence=++commit.sequence;
+        trajectory.wheel_rpm_milli=1000;
+        trajectory.wheel_accel_rpm_milli_s=-200000;
+        trajectory.steer_rate_mdeg_s=3000;
+        trajectory.steer_accel_mdeg_s2=-600000;
+        apply(2);
+        for (unsigned age=0;age<=9;age++) {
+            a.motor_stale=stale && age>=5;
+            drive_tick(&a,2+age,sample);
+            if (age<5) continue;
+            assert(a.permitted && a.braking==stale);
+            if (!stale) assert(fabsf(a.controller.target.target_wheel_rpm)<1e-5f);
+            assert(fabsf(a.controller.target.steer_rate_ff_rpm)<1e-5f);
+            assert((a.controller.drive_accel_ff_current<0)==(!stale && age<7));
+            assert((a.controller.target.steer_accel_ff_rpm_per_s<0)==(!stale && age<7));
+        }
+    }
+}
+
 int main(void)
 {
+    test_ff_endpoints();
     test_ff_boundaries();
     test_unpermitted_timeout();
     test_speed_step(false);
@@ -500,9 +528,32 @@ int main(void)
     drive_tick(&a,4,sample);
     assert(fabsf(a.controller.target.target_steer_deg-.2412f)<1e-5f);
     assert(fabsf(a.controller.target.steer_rate_ff_rpm-20.2f)<1e-5f);
-    drive_tick(&a,7,sample);
-    assert(a.controller.target.steer_rate_ff_rpm==0 && a.controller.target.steer_accel_ff_rpm_per_s==0);
+    // One packet missing. At ages 5 and 6 hold the 5 ms endpoint,
+    // including its derivative. At age 7 all three FF terms expire.
+    for (unsigned age=3;age<=10;age++) {
+        drive_tick(&a,2+age,sample);
+        const float t=fminf(age,5)*.001f;
+        assert(fabsf(a.steer_target-t*(120+300*t))<1e-5f);
+        assert(fabsf(a.controller.target.target_wheel_rpm-t*1000)<1e-5f);
+        assert(fabsf(a.controller.target.steer_rate_ff_rpm-(age<7 ? 20+100*t : 0))<1e-5f);
+        assert(a.controller.target.steer_accel_ff_rpm_per_s==(age<7 ? 100 : 0));
+        assert((a.controller.drive_accel_ff_current>0)==(age<7));
+    }
+    trajectory.sequence=++commit.sequence;
+    trajectory.wheel_accel_rpm_milli_s=-1000000;
+    trajectory.steer_rate_mdeg_s=-120000;
+    trajectory.steer_accel_mdeg_s2=-600000;
+    apply(13);
+    drive_tick(&a,13,sample);
+    assert(a.controller.drive_accel_ff_current<0 && a.controller.target.steer_rate_ff_rpm<0);
+    trajectory.sequence=++commit.sequence;
+    trajectory.wheel_accel_rpm_milli_s=0;
+    trajectory.steer_rate_mdeg_s=trajectory.steer_accel_mdeg_s2=0;
+    apply(14);
+    drive_tick(&a,14,sample);
+    assert(!a.controller.drive_accel_ff_current && !a.controller.target.steer_rate_ff_rpm &&
+           !a.controller.target.steer_accel_ff_rpm_per_s);
     sample.steer_deg=121;
-    drive_tick(&a,2,sample);
+    drive_tick(&a,15,sample);
     assert(!a.permitted && !motor1 && !motor2);
 }
