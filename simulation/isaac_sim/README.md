@@ -498,6 +498,8 @@ cmake --build tmp/upper-path/host --target upper_arm_path
 
 試験ディレクトリには新規パスを指定する。`summary.json` に収納の判定とCAD照合数、`trace.jsonl` に球・かご・計画姿勢の20 msごとの記録を保存する。上面図の映像はログ再生。走行・アームの追従誤差、車輪の接地、吸着力の余裕は別の試験で測る。
 
+動作を重ねた高速版は `fast_four_ball.py`。[結果と再実行手順](../../output/sim-review/fast-four-ball-20261223/README.md)。
+
 ### 上半身F405と共有する先端経路生成
 
 車体の `base_link` 座標でグリッパーリンク原点の XYZ [m] を指定する。現在の開度を保持し、直接経路、次いで Z 上限を経由する経路を調べる。退避経路は関節空間で上昇・旋回と伸縮・下降の3区間になる。区間は全軸が同じ割合で補間される前提。C API の `arm_segment_duration` と `arm_segment_sample` で、軸速度・加速度上限から各区間の時間と時刻ごとの指令を求める。各経由点で指令速度はゼロになる。

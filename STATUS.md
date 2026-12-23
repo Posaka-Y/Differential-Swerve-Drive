@@ -28,6 +28,6 @@
 | ファーム・基板 | 駆動・中央V2・F405の配備や検証範囲は [ファームの現状](firmware/STATUS.md)。基板の正本は [電気設計](docs/electrical/) と [基板案内](hardware/README.md)。 |
 | OB会上映 | 12/19、[本編88.4秒・30秒版と説明メモ](output/sim-review/ob-20261219/README.md)を作成。走行は1 kHz版8の字と48走の並列比較、競技は11/30の開幕4球。フルHD・字幕付き・無音。実機の達成値と区別する。 |
 | Sim-to-Real | 12/19、上半身装着・2 m/sの8の字。[50 Hzでの288走](output/sim-review/nightly/2026-12-19-50hz/evidence.md)を保全し、0時18分に[実機dev.14相当の1 kHz入力](docs/testing/NIGHT_SIM_WORKFLOW.md#gyro-20261219)で別集計を開始。姿勢は100 Hz。[同条件180組](output/sim-review/imu-gyro-20261219/README.md)では発進後2秒の方位誤差が低下。全条件成立の増加は確認できず。次は1 kHzで未使用条件を採点。候補の自動反映なし。 |
-| 競技シーケンス | 測位は既設LiDAR・固定木枠とF405を使い、設置と投入はフィールド固定座標で計画する。上半身を含む離脱・投入余裕は荷重をかけて実測する。[設計判断](docs/ARCHITECTURE_DECISIONS.md#確定事項) |
+| 競技シーケンス | 測位は既設LiDAR・固定木枠とF405を使い、設置と投入はフィールド固定座標で計画する。上半身を含む離脱・投入余裕は荷重をかけて実測する。[設計判断](docs/ARCHITECTURE_DECISIONS.md#確定事項) 開幕4球は12/23に[高速化案](output/sim-review/fast-four-ball-20261223/README.md)をPhysXで確認（赤側、4球目22.0秒、展開寸法内）。追従誤差は未評価。次は上半身のZ・R 35 mm/s上限の引き上げとθの実速度の確認。 |
 
 過去の条件・試行・結果は [進捗ログ](PROGRESS.md) と [ファーム履歴](firmware/PROGRESS.md) を検索する。現在地が変わったら該当行を更新する。
