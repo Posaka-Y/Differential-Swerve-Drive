@@ -82,8 +82,12 @@ def robot(context):
         raise RuntimeError("use_upper_dm:=true requires sim:=false (real central)")
     localization = {}
     margin = mode == "field" and route in ("trench_four_smooth", "return_home")
+    from dsd_ros2.trajectory import field_home, parse_trench_caps
+    caps = arg("trench_caps")
+    parse_trench_caps(caps, enabled=ground and margin and trench and arg("team") == "blue"
+                      and arg("trench_speed") == "2.0")
+    planner["trench_caps"] = ParameterValue(caps, value_type=str)
     if margin:
-        from dsd_ros2.trajectory import field_home
         planner["field_margin"] = True
     if route == "return_home" and (arg("start_x_m") or arg("start_y_m")):
         if not (arg("start_x_m") and arg("start_y_m")):
@@ -220,6 +224,7 @@ def generate_launch_description():
                                   description="Initial map heading in degrees (east 0, north 90)"),
             DeclareLaunchArgument("start_x_m", default_value="", description="Map X, defaults to team home"),
             DeclareLaunchArgument("start_y_m", default_value="", description="Map Y, defaults to team home"),
+            DeclareLaunchArgument("trench_caps", default_value="1.00"),
             DeclareLaunchArgument("trench_speed", default_value="0.5", choices=["0.5", "1.0", "1.5", "2.0"]),
             DeclareLaunchArgument("use_field_map", default_value="false", choices=["true", "false"]),
             DeclareLaunchArgument("team_color", default_value="red", choices=["red", "blue"]),

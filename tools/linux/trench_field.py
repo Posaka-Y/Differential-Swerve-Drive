@@ -213,6 +213,7 @@ def session(args, route, seed, prior=None):
     )
     folder.mkdir(parents=True, exist_ok=False)
     x, y, yaw = seed
+    caps = args.caps if route == OUTBOUND else "1.00"
     cmd = [
         "ros2",
         "launch",
@@ -223,6 +224,7 @@ def session(args, route, seed, prior=None):
         "team:=blue",
         "route:=" + route,
         "trench_speed:=" + args.speed,
+        "trench_caps:=" + caps,
         "use_field_map:=true",
         "soft_map_correction:=true",
         "external_pad:=true",
@@ -233,9 +235,9 @@ def session(args, route, seed, prior=None):
         f"start_y_m:={y}",
         f"start_yaw_deg:={yaw}",
     ]
-    print("Preparing", folder, flush=True)
+    print("Preparing", folder, "trench_caps=" + caps, flush=True)
     (folder / "session.json").write_text(
-        json.dumps({"cmd": cmd, "expected": TAGS[args.profile], "prior": prior})
+        json.dumps({"cmd": cmd, "trench_caps": caps, "expected": TAGS[args.profile], "prior": prior})
     )
     with ExitStack() as stack:
         node = rclpy.create_node("trench_session_watch")
@@ -320,7 +322,7 @@ def session(args, route, seed, prior=None):
             watch.fix(),
             flush=True,
         )
-        wait(lambda: watch.result is not None or pad.poll() is not None, 300)
+        wait(lambda: watch.result is not None or pad.poll() is not None, 300 + 60*caps.count(","))
         if not watch.result:
             raise RuntimeError("pad exited")
         print(watch.result, flush=True)
@@ -345,11 +347,12 @@ def session(args, route, seed, prior=None):
 
 def main():
     import rclpy
-    from dsd_ros2.trajectory import field_home
+    from dsd_ros2.trajectory import field_home, parse_trench_caps
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", choices=TAGS, required=True)
     parser.add_argument("--speed", choices=["0.5", "1.0", "1.5", "2.0"], required=True)
+    parser.add_argument("--caps", default="1.00", help="1–5 laps, e.g. 1.00,1.20,1.20")
     parser.add_argument("--logs", type=Path, required=True)
     parser.add_argument(
         "--check-only",
@@ -359,6 +362,10 @@ def main():
     args = parser.parse_args()
     if args.speed == "2.0" and args.profile != "r15":
         parser.error("2.0 m/s field brake comparison requires r15")
+    try:
+        parse_trench_caps(args.caps, enabled=args.speed == "2.0")
+    except ValueError as exc:
+        parser.error(str(exc))
     args.logs = args.logs.resolve()
     if os.environ.get("ROS_AUTOMATIC_DISCOVERY_RANGE") != "LOCALHOST":
         parser.error("use ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST")

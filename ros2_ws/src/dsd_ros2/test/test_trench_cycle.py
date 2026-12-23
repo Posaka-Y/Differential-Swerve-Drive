@@ -293,3 +293,66 @@ def test_field_margin_shared_endpoint(team, x):
     for route in [ReturnHome(team,map_start=(6+.831j,3.14),field_margin=True),
                   TrenchFourSmooth(1.5,team,map_start=(home,3.14),field_margin=True)]:
         assert route.sample(route.duration).position == pytest.approx(home)
+
+
+@pytest.mark.parametrize("caps", ["1.00", "1.20", "1.00,1.20,1.20"])
+def test_launch_caps_string(caps):
+    from dsd_ros2.planner_node import Planner
+    from launch.utilities import perform_substitutions
+
+    launch = runpy.run_path(str(Path(__file__).resolve().parents[1] / "launch/robot.launch.py"))
+    ctx = LaunchContext()
+    for action in launch["generate_launch_description"]().entities[:-1]:
+        action.execute(ctx)
+    ctx.launch_configurations.update(mode="field", sim="false", route="trench_four_smooth",
+                                     team="blue", trench_speed="2.0", trench_caps=caps)
+    planner = next(a for a in launch["robot"](ctx) if a.node_executable == "dsd_planner")
+    # Let launch_ros write its actual YAML, then have rclpy parse both parameter files.
+    planner._perform_substitutions(ctx)
+    args = [perform_substitutions(ctx, arg) for arg in planner.cmd[1:]]
+    rclpy.init()
+    try:
+        node = Planner(cli_args=args)
+        try:
+            assert node.get_parameter("trench_caps").value == caps
+            assert node.caps == tuple(map(float, caps.split(",")))
+        finally:
+            node.destroy_node()
+    finally:
+        rclpy.try_shutdown()
+
+
+@pytest.mark.parametrize("overrides", [
+    {"trench_caps": s} for s in ("", "1", "1.2", "1.35", "1.00,", "1.00,"*5+"1.00")
+] + [dict(team="red"), dict(trench_speed="1.5"), dict(route="trench_cycle"),
+     dict(mode="trial"), dict(route="return_home")])
+def test_reject_caps(overrides):
+    launch = runpy.run_path(str(Path(__file__).resolve().parents[1] / "launch/robot.launch.py"))
+    ctx = LaunchContext()
+    for action in launch["generate_launch_description"]().entities[:-1]:
+        action.execute(ctx)
+    ctx.launch_configurations.update(mode="field", sim="false", route="trench_four_smooth",
+                                     team="blue", trench_speed="2.0", trench_caps="1.20")
+    ctx.launch_configurations.update(overrides)
+    with pytest.raises(ValueError, match="trench_caps"):
+        launch["robot"](ctx)
+
+
+def test_cap_profile_and_lap_join():
+    import math
+    from dsd_ros2.trajectory import FieldBrakeFour, FieldLaps, field_home
+
+    home = field_home("blue")
+    plan = FieldLaps((1., 1.2, 1.2), (home, math.pi))
+    assert plan.duration == pytest.approx(151.76)
+    for lap, cap in zip(plan.laps, (1., 1.2, 1.2), strict=True):
+        samples = (lap.sample(k*.002) for k in range(round(lap.duration/.002)))
+        peak = max(abs(r.velocity) for r in samples if r.position.real <= 5.)
+        assert cap-.01 < peak <= cap+1e-9
+    for t in plan.starts[1:]:
+        for dt in (-2.09, -1., -1e-8, 0., 1e-8):
+            ref = plan.sample(t+dt)
+            assert ref.position == pytest.approx(home)
+            assert abs(ref.velocity) < 1e-8 and abs(ref.acceleration) < 1e-6
+            assert ref.yaw == math.pi
+    assert FieldBrakeFour(2., field_margin=True).duration == pytest.approx(50.44)

@@ -1,5 +1,6 @@
 """50 Hz feed-forward or MPC planner. All tracking and allocation belong to Central."""
 
+import bisect
 import cmath
 import json
 import math
@@ -21,6 +22,8 @@ from .trajectory import (
     corrected_transform,
     DURATION,
     FieldBrakeFour,
+    FieldLaps,
+    parse_trench_caps,
     ReturnHome,
     ReturnScan,
     TrenchCycle,
@@ -84,6 +87,10 @@ class Planner(SessionNode):
         self.measured_departure = self.field_margin and self.route == "trench_four_smooth"
         self.result_pub = self.create_publisher(String, "/trial/status", qos.QOS_EVENT) if (
             self.returning or self.route == "trench_four_smooth") else None
+        self.ground = self.declare_parameter("ground_trial", False).value
+        caps = self.declare_parameter("trench_caps", "1.00").value
+        self.lap = 0
+        self.home_still_us = None
         if self.returning:
             self.team = self.declare_parameter("team", "blue").value
             # Require FULL before turning and again after settling.
@@ -95,17 +102,20 @@ class Planner(SessionNode):
             y = self.declare_parameter("start_y_m", math.nan).value
             self.trench_speed = self.declare_parameter("trench_speed", 0.5).value
             self.team = self.declare_parameter("team", "blue").value
+        self.caps = parse_trench_caps(caps, enabled=self.measured_departure and self.ground
+                                      and self.control_source == "standalone"
+                                      and self.trench_speed == 2.0 and self.team == "blue")
+        if self.route in TRENCH_ROUTES:
             self.trench_plan = TRENCH_ROUTES[self.route]
             if self.measured_departure and self.trench_speed == 2.0:
                 self.trench_plan = FieldBrakeFour
-                self.get_logger().info("FieldBrakeFour: 2.0 m/s cap, accel 0.95, brake 0.65 m/s^2")
-            self.route_plan = self.trench_plan(self.trench_speed, self.team, field_margin=self.field_margin)
+                self.get_logger().info(f"FieldBrakeFour: 2.0 m/s, accel 0.95, brake 0.65 m/s^2, trench_caps={caps}")
+            self.route_plan = self.build_trench()
             home = self.route_plan.home
             self.known_start = complex(home.real if math.isnan(x) else finite(x),
                                        home.imag if math.isnan(y) else finite(y))
             self.route_duration = self.route_plan.duration
         self.chunks = self.create_publisher(ByteMultiArray, "/cmd/trajectory_chunk", qos.QOS_CMD_STREAM)
-        self.ground = self.declare_parameter("ground_trial", False).value
         if self.returning and (not self.ground or self.control_source != "standalone"):
             raise ValueError("return_home requires a ground field session")
         self.tracking_frame = self.bridge_since_ns = None
@@ -143,11 +153,17 @@ class Planner(SessionNode):
             self.create_subscription(Odometry, "/odom", self.odom, qos.QOS_STATE)
             self.create_subscription(UInt64MultiArray, "/central/state", self.update, qos.QOS_STATE)
 
-    def report(self, phase, reason=None):
-        if self.result_pub and phase in ("aborted", "complete"):
+    def build_trench(self, map_start=None):
+        if self.caps != (1.,):
+            return FieldLaps(self.caps, map_start)
+        return self.trench_plan(self.trench_speed, self.team, map_start=map_start,
+                                field_margin=self.field_margin)
+
+    def report(self, phase, reason=None, **details):
+        if self.result_pub and phase in ("aborted", "complete", "lap_start"):
             self.result_pub.publish(String(data=json.dumps(dict(
                 scenario=self.route, phase=phase, reason=reason, session=self.session,
-                seq=self.seq, team=self.team, field_margin=self.field_margin))))
+                seq=self.seq, team=self.team, field_margin=self.field_margin, **details))))
         if reason:
             self.get_logger().warning(reason)
 
@@ -418,6 +434,14 @@ class Planner(SessionNode):
             return super().update(msg)
         self.plan_state(msg)
 
+    def check_lap_home(self, now, ns):
+        point, angle = self.map_start(ns)
+        if (abs(point-self.route_plan.home) > TrenchCycle.safety_m
+                or abs(angle_delta(angle-self.route_plan.heading)) > TrenchCycle.safety_rad):
+            raise ValueError("lap home safety limit")
+        if self.home_still_us is None or now-self.home_still_us < 2_000_000:
+            raise ValueError("lap home not stationary for 2 s")
+
     def plan_state(self, msg):
         # Same STATE_FAST sample as /odom, with exact Central clock and epoch.
         now, epoch, state, _, ns, boot = msg.data
@@ -465,14 +489,21 @@ class Planner(SessionNode):
                     xmin, xmax = (5.85, 6.66) if self.team == "blue" else (.34, 1.15)
                     if not (xmin <= start.real <= xmax and 2.562 <= start.imag <= 4.362):
                         return self.finish("start pose outside safe home zone")
-                    self.route_plan = self.trench_plan(self.trench_speed, self.team,
-                                                  map_start=(start, heading), field_margin=self.field_margin)
+                    self.route_plan = self.build_trench((start, heading))
                 self.route_duration = self.route_plan.duration
                 self.origin, self.yaw = self.tracking_frame = (offset, angle)
             else:
                 self.origin, self.yaw = self.pose
             self.start_us, self.next_us = now + 60000, now
             self.active, self.pending, self.started = True, False, False
+        if self.active and isinstance(self.route_plan, FieldLaps) and 0 < self.lap < len(self.caps):
+            # Observe every STATE_FAST, using the multi-trial rest thresholds.
+            arrival = self.start_us + self.route_plan.starts_us[self.lap] - self.route_plan.home_rest_us
+            if (now < arrival or not (math.hypot(*self.twist[:2]) < .01 and abs(self.twist[2]) < .02
+                                      and max(map(abs, self.wheels)) < 3)):
+                self.home_still_us = None
+            elif self.home_still_us is None:
+                self.home_still_us = now
         if not self.active or now < self.next_us:
             return
         self.next_us = now + 20000
@@ -517,17 +548,34 @@ class Planner(SessionNode):
                 self.scan_update(now, ns)
                 if self.done:
                     return
+        plan, start_us, index = self.route_plan, self.start_us, 0
+        if isinstance(plan, FieldLaps):
+            # Never expose an unapproved lap to chunk generation, including MPC.
+            index = bisect.bisect_right(plan.starts_us, now-start_us+100_000)-1
+            start_us += plan.starts_us[index]
+            if index > self.lap:
+                return self.finish("missed lap start")
+            if index and index == self.lap:
+                try:
+                    self.check_lap_home(now, ns)
+                except ValueError as exc:
+                    return self.finish(str(exc))
+            plan = plan.laps[index]
         self.seq += 1
         data = self.make_chunk(
-            self.route_plan,
+            plan,
             self.seq,
             epoch,
             now + 40000,
-            self.start_us,
+            start_us,
             self.origin,
             self.yaw,
         )
         self.chunks.publish(octets(data))
+        if (self.measured_departure and self.trench_speed == 2. and self.team == "blue"
+                and now >= start_us and self.lap == index):
+            self.lap += 1
+            self.report("lap_start", lap=self.lap, cap=self.caps[index], start_us=start_us)
         if not self.started and now >= self.start_us - 20000:
             self.mode.publish(UInt8MultiArray(data=[link.RUN_TRAJ]))
             self.started = True

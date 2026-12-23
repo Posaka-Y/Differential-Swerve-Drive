@@ -449,6 +449,51 @@ class FieldBrakeFour(TrenchFourSmooth):
     leg_type = _FieldBrakeLeg
 
 
+class _Cap120Leg(_FieldBrakeLeg):
+    high_speed_trench_cap = 1.20
+
+
+class _Cap120Four(FieldBrakeFour):
+    leg_type = _Cap120Leg
+
+
+def parse_trench_caps(value, *, enabled):
+    caps = value.split(",")
+    if len(caps) > 5 or any(c not in ("1.00", "1.20") for c in caps):
+        raise ValueError("trench_caps requires 1–5 comma-separated values of 1.00 or 1.20")
+    if value != "1.00" and not enabled:
+        raise ValueError("custom trench_caps require blue ground field trench_four_smooth at 2.0 m/s")
+    return tuple(map(float, caps))
+
+
+class FieldLaps:
+    """One measured departure, then fixed home and heading in the same map frame."""
+
+    home_rest_us = 2_500_000
+
+    def __init__(self, caps, map_start):
+        self.laps, self.starts = [], []
+        self.duration = 0.
+        for cap in caps:
+            if self.laps:
+                # Includes 1 s at home already. Allow 0.4 s to settle,
+                # 2 s measured rest and 0.1 s chunk lookahead.
+                self.duration += self.home_rest_us*1e-6 - 1.
+                if map_start is not None:
+                    map_start = self.home, self.heading
+            cls = FieldBrakeFour if cap == 1. else _Cap120Four
+            lap = cls(2., "blue", map_start=map_start, field_margin=True)
+            self.home, self.heading = lap.home, lap.heading
+            self.starts.append(self.duration)
+            self.laps.append(lap)
+            self.duration += lap.duration
+        self.starts_us = [round(t*1e6) for t in self.starts]
+
+    def sample(self, t):
+        i = max(0, bisect.bisect_right(self.starts, t)-1)
+        return self.laps[i].sample(t-self.starts[i])
+
+
 TRENCH_ROUTES = {
     "trench_cycle": TrenchCycle,
     "trench_smooth": TrenchSmooth,

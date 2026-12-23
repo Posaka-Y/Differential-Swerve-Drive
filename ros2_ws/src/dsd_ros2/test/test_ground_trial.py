@@ -64,7 +64,7 @@ def test_ground_handoff(runner, mask):
     assert runner.probe.verify_omega * (3 - 2*mask.bit_count()) < 0
 
 
-def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j, departure=None):
+def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j, departure=None, interrupt=None):
     with subprocess.Popen([EXE, "--stepped", "--reversed-mask", str(mask), *options], stderr=diagnostics,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
         field = isinstance(r, Planner)
@@ -77,7 +77,7 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j, 
         def send(kind, payload):
             nonlocal seq
             seq += 1
-            child.stdin.write(link.encode(kind, seq, payload))
+            child.stdin.write(link.encode(kind, seq & 0xffff, payload))
             if kind == link.POLARITY_SET:
                 sent.append(link.LAYOUT[kind].unpack(payload))
 
@@ -112,6 +112,8 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j, 
             r.motion_state = Mock()
         for n in range(1500 + math.ceil(duration*100)):
             flags = link.CONNECTED | link.NEUTRAL | (link.R1 if state in (2, 3) else 0)
+            if interrupt == "circle" and r.lap == 2 and us-r.start_us > 60_000_000:
+                flags |= link.CIRCLE
             pad = octets(link.LAYOUT[link.TELEOP_INPUT].pack(n+1, 0, flags, 0, 0, 0))
             b.teleop(pad, fresh())
             r.pad(pad, fresh())
@@ -161,6 +163,8 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j, 
             odom.pose.pose.orientation = rotation(yaw)
             odom.twist.twist.linear.x, odom.twist.twist.linear.y = vx, vy
             odom.twist.twist.angular.z = rate
+            if interrupt == "moving" and r.start and us-r.start > 51_000_000:
+                odom.twist.twist.linear.x = .03
             r.odom(odom)
             if n % 10 == 0:
                 r.diag(DiagnosticArray(header=odom.header, status=[DiagnosticStatus(name="Central")]))
@@ -188,8 +192,16 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j, 
                         ns, "map", mode, full, full, full, 0., 10, False)))
                 if r.measured_departure:
                     full = not r.start or us-r.start < 500000
+                    if len(r.caps) > 1:
+                        full = interrupt != "lost" or not r.start or us-r.start < 50_000_000
                     if full:
-                        r.pair_pose(ns, "map", (current, yaw+heading))
+                        p, angle = current, yaw+heading
+                        if r.start and us-r.start > 51_800_000:
+                            if interrupt == "offset":
+                                p += .07
+                            if interrupt == "turn":
+                                angle += math.radians(6)
+                        r.pair_pose(ns, "map", (p, angle))
                     r.health(cm.encode_localization_status(cm.LocalizationStatusData(
                         ns, "map", cm.MODE_FULL if full else cm.MODE_PARTIAL_WALL,
                         full, True, True, .01, 100, False)))
@@ -229,13 +241,24 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j, 
             if field and not r.start:
                 r.motion_state.publish.assert_not_called()
                 r.chunks.publish.assert_not_called()
+            if field and r.start and len(r.caps) > 1 and n % 100 == 0:
+                # Bound mock history during the long runs, like the live streams.
+                r.motion_state.reset_mock()
+                r.chunks.reset_mock()
             if field and r.done:
+                if interrupt:
+                    assert list(r.mode.publish.call_args.args[0].data) == [link.STOP]
+                    return
                 assert (us-r.start)*1e-6 >= r.route_duration
                 print(f"SIL {r.team=} {heading=} {departure=} "
                       f"peak={peak*1000:.3f} mm timber margin={margin*1000:.3f} mm")
                 assert peak < .060
                 # Off-center departures already have only 70/78 mm at rest.
                 required = min(.080, clearance(initial, initial, walls)-.0001) if departure else .080
+                # The 1.20 candidate has a separate 50 mm timber criterion
+                # (trench-ramp-20261223). Retain 80 mm for all baseline runs.
+                if r.measured_departure and 1.2 in r.caps:
+                    required = .050
                 assert margin >= required
                 assert not decoder.drops and state == 3 and applied
                 if departure:
@@ -257,7 +280,7 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j, 
                 phases.add(r.probe.phase)
             if r.start is not None and not primed:
                 if departure or (field and r.measured_departure):
-                    assert r.route_plan.points[0] == pytest.approx(current)
+                    assert r.route_plan.sample(0).position == pytest.approx(current)
                 elif field and not r.use_map_localization:
                     # The known heading applies at ARMED, after any probe rotation.
                     anchor = complex(x, y)
@@ -983,6 +1006,9 @@ def test_field_margin_return_gate(monkeypatch):
         w.state(SimpleNamespace(data=[0, 7, state, 1, stamp, boot]))
 
     state(now-900_000_000,3)
+    callbacks["/trial/status"](String(data=json.dumps(dict(
+        scenario=w.route, session=w.session, phase="lap_start", lap=2))))
+    assert w.result is None
     state(now-700_000_000,4)
     assert not w.ready()
     state(now-600_000_000,0)
@@ -1040,3 +1066,46 @@ def test_field_margin_brake_candidate(runner):
     assert isinstance(runner.route_plan, FieldBrakeFour)
     assert runner.route_plan.leg_type.high_speed_brake_max == .65
     assert runner.route_plan.leg_type.high_speed_tan_max == .95
+
+
+FIELD_CAPS = dict(route="trench_four_smooth", team="blue", trench_speed=2.,
+                  planner_mode="feedforward", field_margin=True, start_yaw_deg=180.)
+
+
+@pytest.mark.parametrize("runner,interrupt,count,reason", [
+    (dict(FIELD_CAPS, trench_caps="1.00,1.20,1.20"), None, 3, None),
+    (dict(FIELD_CAPS, trench_caps="1.00,1.00,1.00,1.00,1.00"), None, 5, None),
+    (dict(FIELD_CAPS, trench_caps="1.00,1.20,1.20"), "lost", 1, "fresh full localization required"),
+    (dict(FIELD_CAPS, trench_caps="1.00,1.20"), "offset", 1, "lap home safety limit"),
+    (dict(FIELD_CAPS, trench_caps="1.00,1.20"), "turn", 1, "lap home safety limit"),
+    (dict(FIELD_CAPS, trench_caps="1.00,1.20"), "moving", 1, "lap home not stationary for 2 s"),
+    (dict(FIELD_CAPS, trench_caps="1.00,1.20,1.20"), "circle", 2, "operator stop"),
+], indirect=["runner"])
+def test_laps_sil(runner, interrupt, count, reason):
+    from tools.linux.trench_field import return_requested
+    runner.result_pub = Mock()
+    run_sil(runner, 2, False, interrupt=interrupt)
+    *events, result = [json.loads(c.args[0].data) for c in runner.result_pub.publish.call_args_list]
+    assert len(events) == count
+    for i, event in enumerate(events):
+        assert event["phase"] == "lap_start" and event["lap"] == i+1
+        assert event["cap"] == runner.caps[i]
+        assert event["start_us"] == runner.start_us + round(runner.route_plan.starts[i]*1e6)
+        assert not return_requested(event, runner.session)
+    assert result["phase"] == ("aborted" if reason else "complete")
+    assert result["reason"] == reason
+    assert return_requested(result, runner.session) == bool(reason)
+    assert [list(c.args[0].data) for c in runner.mode.publish.call_args_list] == [
+        [link.RUN_PROBE], [link.RUN_TRAJ], [link.STOP]]
+
+
+@pytest.mark.parametrize("runner", [dict(FIELD_CAPS, trench_caps="1.00")], indirect=True)
+def test_default_cap_chunks(runner):
+    from dsd_ros2.trajectory import FieldBrakeFour, chunk
+    start = 6.493785694467013+3.4632624415748663j
+    field_tick(runner, start, math.pi)
+    old = FieldBrakeFour(2., "blue", field_margin=True, map_start=runner.map_start(runner.pose_ns))
+    assert runner.route_duration == old.duration
+    for i in range(round(old.duration*50)+10):
+        args = i+1, 1, runner.start_us-20000+i*20000, runner.start_us, runner.origin, runner.yaw
+        assert runner.make_chunk(runner.route_plan, *args) == chunk(old, *args)
