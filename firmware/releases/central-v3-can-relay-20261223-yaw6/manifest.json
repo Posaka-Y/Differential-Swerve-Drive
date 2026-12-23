@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v3-can-relay-20261223-yaw6",
+  "role": "central",
+  "firmware_version": "3.0.0-v3.20261223-yaw6",
+  "hardware_profile": "central-v2-stm32g474re",
+  "purpose": "commissioning",
+  "state": "candidate",
+  "source_commit": "99378790fdf8b739f44565eb23b6c542bf8ba296",
+  "created_utc": "2026-12-23T13:51:30.712805+00:00",
+  "build_recipe": "DSD_YAW6=1 DSD_TRAJECTORY_LEAD_MS=40 DSD_TRAJECTORY_PREVIEW_MS=40 bash firmware/canonical/build_central_usb.sh \"$DEPS\" --can-relay",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "constants_hash": "cc9ba9fa",
+  "build_id": "7d89975f213b979e70a91ac9e5108b53ad27cad386d44eae3047ceb561edf827",
+  "normalized_sha256": "d907aa09aa71e0a8e09b8bcc77ecefa2abc6838e55d3aebd094652b3950eaaea",
+  "embedded_build_tag": "d907aa09",
+  "artifacts": {
+    "artifacts/central_v3_g474.bin": {
+      "sha256": "7d89975f213b979e70a91ac9e5108b53ad27cad386d44eae3047ceb561edf827",
+      "bytes": 61372
+    }
+  },
+  "validation": {
+    "hardware_write": false,
+    "motor_power": false,
+    "motion_test": false,
+    "ctest_passed": 30,
+    "unicorn_candidate": [
+      "boot",
+      "rotation"
+    ],
+    "evidence": "../../../output/sim-review/yaw6-20261223/README.md",
+    "limitations": "Directional planar residual model only. Heading and lateral peaks are underestimated. No hardware timing, powered or field tests.",
+    "ros2_passed": 58
+  },
+  "required_peers": {
+    "drive": "drive-v3-can-20261221-r5",
+    "odometry": "odom-v3-can-20261221"
+  },
+  "rollback_release": "central-v3-can-relay-20261223-ff40",
+  "source_dirty": false,
+  "protocols": [
+    "host-bin/3",
+    "CAN3 FD v2",
+    "CAN1 Compact v2b"
+  ],
+  "dependency_pins": "../../canonical/build_central_usb.sh"
+}
