@@ -4,6 +4,8 @@
 
 12/23 上半身の実機系はDM-USB2FDCAN→J301、直近照合版 `6e8ee084`。中央CAN向けupper_v3とは別系統。[操作・原点順](../docs/software/OB_DEMO_HANDOFF.md)はZ下限→上限→25 mm下で保持→R収納→伸展。閉500 µs、開1600 µs。空荷Rのモデル候補は未学習3区間で位置RMSE 1.386 mm、速度11.189 mm/s。次は荷重時の検証。設定・配備は据置。
 
+12/23 [中央FF40 165e5bc5](../output/sim-review/ff40-20261223/README.md)は未書込み。標準2.0の平面SILで監視相当37.79 mm、実機はB40。配備判断後の初走案は標準1.0で1周帰着。
+
 12/23 [中央B40 d8e81b2b](../output/sim-review/b40-20261223/README.md)を無励磁配備（boot147、読戻し一致）。215255で1.0 m/sを1周完走。復旧先はR15 eee8800c。実機南下の行き過ぎは平面SILで過小評価。
 
 12/22 B20 8a5cfc23・B40 d8e81b2bは[比較候補](../output/sim-review/inset-home-20261222/README.md)。B20は未書込み、B40は12/23に配備。

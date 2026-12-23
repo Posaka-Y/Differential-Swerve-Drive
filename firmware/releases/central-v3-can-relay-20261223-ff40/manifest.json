@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v3-can-relay-20261223-ff40",
+  "role": "central",
+  "firmware_version": "3.0.0-v3.20261223-ff40",
+  "hardware_profile": "central-v2-stm32g474re",
+  "purpose": "commissioning",
+  "state": "candidate",
+  "source_commit": "9ff2350f8ab8989f6b84172bc834facb63fb27f3",
+  "created_utc": "2026-12-23T13:23:38.514739+00:00",
+  "build_recipe": "DSD_TRAJECTORY_LEAD_MS=40 DSD_TRAJECTORY_PREVIEW_MS=40 bash firmware/canonical/build_central_usb.sh \"$DEPS\" --can-relay",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "constants_hash": "cc9ba9fa",
+  "build_id": "9c5ffd71293748336b4d87a9bfe1c46afd9e1c312cacca59e7bd832dc5bd7e8d",
+  "normalized_sha256": "165e5bc5a9e7e030ff032b18f3db1a69c5d411b64091ac16f8552c0df55d7c0b",
+  "embedded_build_tag": "165e5bc5",
+  "artifacts": {
+    "artifacts/central_v3_g474.bin": {
+      "sha256": "9c5ffd71293748336b4d87a9bfe1c46afd9e1c312cacca59e7bd832dc5bd7e8d",
+      "bytes": 61372
+    }
+  },
+  "validation": {
+    "hardware_write": false,
+    "motor_power": false,
+    "motion_test": false,
+    "ctest_passed": 30,
+    "unicorn_candidate": [
+      "boot",
+      "rotation"
+    ],
+    "evidence": "../../../output/sim-review/ff40-20261223/README.md",
+    "limitations": "Planar SIL only. Holdout overshoot and lateral error remain imperfect. No on-device timing, motor power or field validation.",
+    "ros2_passed": 45
+  },
+  "required_peers": {
+    "drive": "drive-v3-can-20261221-r5",
+    "odometry": "odom-v3-can-20261221"
+  },
+  "rollback_release": "central-v3-can-relay-20261223-b40",
+  "source_dirty": false,
+  "protocols": [
+    "host-bin/3",
+    "CAN3 FD v2",
+    "CAN1 Compact v2b"
+  ],
+  "dependency_pins": "../../canonical/build_central_usb.sh"
+}
