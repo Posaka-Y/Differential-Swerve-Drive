@@ -342,7 +342,20 @@ sil::WheelLoad *load_create(const double *q, const double *angle) {
     delete b;
     return nullptr;
 }
-// Fixed command replay only. Integrate the COM, keeping the wheel coordinates relative to it.
+// Integrate the COM. Closed-loop callers must transform pose and twist back to base_link.
+int load_steer_ff(sil::WheelLoad *b, double scale) {
+    if (!b || !(scale>=.8 && scale<=1)) return 0;
+    for (auto &d : b->p.drive) {
+        d.controller.config.steer_accel_ff_current_per_mode_rpm_per_s=scale;
+        d.controller.config.steer_decel_ff_current_per_mode_rpm_per_s=scale;
+        for (auto &k : d.controller.steer_gain_knots) {
+            k.accel_ff_gain=scale;
+            k.decel_ff_gain=scale;
+        }
+    }
+    return 1;
+}
+
 int load_mass(sil::WheelLoad *b, double mass, double izz, double x, double y) {
     if (!b || !std::isfinite(mass) || !std::isfinite(izz) || !(mass>0 && izz>0)) return 0;
     const float angles[]={60,-60,180};
@@ -397,6 +410,10 @@ int load_tick(sil::WheelLoad *b, void *ctx, uint64_t us, const double *u, double
         std::copy_n(x,5,commands+5*i);
     }
     if (!b->step(1+us/1000,commands,out)) return 0;
+    y[6]=1;
+    for (int i=0;i<3;i++)
+        for (int k=1;k<5;k++)
+            if (commands[5*i+k]!=0) y[6]=0;
     y[0]=b->p.pose.x; y[1]=b->p.pose.y; y[2]=b->p.pose.yaw;
     y[3]=b->body.vx; y[4]=b->body.vy; y[5]=b->body.omega;
     TrajectoryRef r{};
