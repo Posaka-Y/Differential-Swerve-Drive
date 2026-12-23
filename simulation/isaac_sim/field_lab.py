@@ -78,6 +78,27 @@ COLUMNS = [
 ]
 
 
+class SteeringEncoder:
+    """Per-lane AMT22 readings, with the signed count delta of drive_v3_main.c."""
+    def __init__(self):
+        self.previous = None
+
+    def sample(self, degrees):
+        if not np.isfinite(degrees).all():
+            raise ValueError("nonfinite steering sample")
+        counts = np.rint(degrees * 4096 / 360).astype(np.int64)
+        if self.previous is None:
+            # The bench starts with an already calibrated, signed steering pose.
+            self.angle = counts.copy()
+            self.wraps = np.zeros_like(counts)
+        else:
+            delta = counts - self.previous
+            self.wraps += np.abs(delta) > 2048
+            self.angle += (delta + 2048) % 4096 - 2048
+        self.previous = counts
+        return self.angle * (360 / 4096)
+
+
 def verify_libraries():
     for name, expected in LIBRARIES.items():
         if digest(PACKAGE / name) != expected:
@@ -418,6 +439,8 @@ def run(job, root):
             from field_follow import FeedbackRun
 
             closed = FeedbackRun(stack, lanes, root, frames)
+        v3_mask = np.array([lane.get("arch") == "v3" for lane in lanes])[:, None]
+        encoder = SteeringEncoder() if v3_mask.any() else None
         for tick in range(len(target)):
             q = art.get_dof_positions().cpu().numpy()
             vel = art.get_dof_velocities().cpu().numpy()
@@ -428,7 +451,12 @@ def run(job, root):
                 gyro_samples[:, tick - PRE] = odom.yaw_rate
             steer_deg = np.rad2deg(q[:, steer]) * signs + zeros + offset
             v = vel[:, wheel] * RPM_PER_RAD_S
-            feedback[:, :, 0] = np.rint(steer_deg * 4096 / 360) * (360 / 4096)
+            # Sample before the central CAN hold and the drive's live 1 ms read.
+            if encoder is not None:
+                feedback[:, :, 0] = encoder.sample(steer_deg)
+            if encoder is None or not v3_mask.all():
+                legacy = np.rint(steer_deg * 4096 / 360) * (360 / 4096)
+                np.copyto(feedback[:, :, 0], legacy, where=~v3_mask, casting="unsafe")
             sv = vel[:, steer] * signs * RPM_PER_RAD_S / STEER_RATIO
             a, b = np.rint(19 * (sv + v / DRIVE_RATIO)), np.rint(19 * (sv - v / DRIVE_RATIO))
             feedback[:, :, 1] = (a + b) * STEER_RATIO / 38
@@ -472,6 +500,8 @@ def run(job, root):
             if closed and closed.all_finished(tick - PRE):
                 output = output[: (tick - PRE) // 10 + 1]
                 break
+        if encoder is not None:
+            info["steer_wraps"] = np.where(v3_mask, encoder.wraps, 0)[np.argsort(order)].tolist()
         failed |= odom.fault
         if stowed:
             info["fixed_upper_final_mm_deg"] = check_stowed(art, poses[order], body)

@@ -791,3 +791,6 @@ f08b6d06、[52走の集計](output/sim-review/trench-lidar-20261223/README.md)�
 
 ### 2026-12-23 11:59 Isaac Lab舵角の不連続
 4ef46546の保存168走で3件のfirmware_stopを照合。[停止時の入力再現](output/sim-review/trench-ramp-20261223/README.md)で、ローター速度ゼロでも生の関節角を渡した場合に限り3件ともDRIVE_ERR_LIMITS。実機相当の巻数復元で許可維持。関連CTest 3件合格。今回は診断のみで、試験中の入力・駆動保護・実機は変更なし。
+
+### 2026-12-23 12:25 シム舵角の差分積算と再走
+修正前の全240走で[10件の不連続停止](output/sim-review/trench-ramp-20261223/README.md)を確認。V3シムの測定入力を1 ms差分積算にし、実機側には変更なし。29テスト合格、10件の停止入力で単独確認。trench-ramp-encoderで全9バッチを同じ設定から再走開始。trench-supply-encoderはその終了を待って補給往復を開始する。

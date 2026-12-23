@@ -27,10 +27,15 @@ def batch(out, label, cases, configs, shift, seed, rotation=0, *, supply=False):
         a, b, cap = settings[lane["setting"]]
         lane.update(arch="v3", preview_ms=0, lidar=True, seed=seed, rotation=rotation,
                     timber_shift_m=shift, trench=dict(speed=2., accel=a, brake=b, cap=cap, supply=supply))
-    path = out/f"{label}.json"
     horizon = max(route(**lane["trench"]).duration for lane in lanes) + 6.
     job = dict(rig="rollers", gyro_hz=1000, closed=True, duration_s=int(np.ceil(horizon)) if supply else 56,
                lanes=lanes, data_root=str(data_root(None)))
+    return execute(out, label, job)
+
+
+def execute(out, label, job):
+    path = out/f"{label}.json"
+    lanes = job["lanes"]
     with path.open("x") as f:
         json.dump(job, f)
     env = dict(os.environ, OMNI_KIT_ACCEPT_EULA="YES", ACCEPT_EULA="Y", OPENBLAS_NUM_THREADS="1")
@@ -114,10 +119,27 @@ def main(out, *, supply=False):
     print("holdout", ranking, flush=True)
 
 
+def replay(out, source):
+    """Repeat the same candidates and lane slots, including failed runs."""
+    rows = []
+    for label in ["hold-15-0", "hold-15-1", "hold-15-2", "hold-15-3", "screen",
+                  "hold-0-0", "hold-0-1", "hold-0-2", "hold-0-3"]:
+        job = json.loads((source/f"{label}.json").read_text())
+        batch_rows = execute(out, label, job)
+        if label.startswith("hold-"):
+            rows.extend(batch_rows)
+    (out/"ranking.json").write_text(json.dumps([GRID[k] for k in rank(rows)]))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
-    parser.add_argument("--supply", action="store_true",
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--replay", type=Path, help="repeat a completed 4-finalist panel")
+    mode.add_argument("--supply", action="store_true",
                         help="return to blue (6.400, 3.462) after each trench")
     args = parser.parse_args()
-    main(args.out.resolve(), supply=args.supply)
+    if args.replay:
+        replay(args.out.resolve(), args.replay)
+    else:
+        main(args.out.resolve(), supply=args.supply)
