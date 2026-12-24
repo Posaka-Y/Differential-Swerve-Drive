@@ -36,7 +36,7 @@ class Blue:
 
 def trial(
     case, load=None, *, branch=None, tuning="base", stress=1.0,
-    initial=(90, 90, 270), accel_scale=1.0,
+    initial=(90, 90, 270), accel_scale=1.0, experiment=None,
 ):
     route, profile, lag, drop, rx = case
     a, b, cap = ROUTES["standard" if route in ("holdout", "gentle") else route]
@@ -85,6 +85,8 @@ def trial(
         plan.duration_s = plan.plan.duration
     blue = Blue(plan.plan)
     laser = LaserFeedback(plan, lane)
+    if experiment is not None:
+        experiment.setup(laser)
     status = {}
     lib = library()
     ptr = ct.c_void_p
@@ -105,6 +107,8 @@ def trial(
         gains["kp_yaw"] = 5.0
     if tuning == "kd":
         gains["kd_yaw"] = 0.15
+    if experiment is not None:
+        gains["kp_yaw"] = experiment.kp_yaw
     ctx = lib.v3_sim_create(
         Vec(60, -60, 180),
         gains["kp_xy"],
@@ -148,13 +152,21 @@ def trial(
             )
         if not lib.v3_sim_arm_and_seed(ctx, 0, seed):
             raise ValueError("arm")
-        for ms in range(0, math.ceil(1000 * plan.duration_s) + 40, 5):
+        duration = plan.duration_s
+        if experiment is not None and experiment.seconds is not None:
+            duration = min(duration, experiment.seconds + .001)
+        for ms in range(0, math.ceil(1000 * duration) + 40, 5):
             t = max(0, ms - 40) * 0.001
+            if experiment is not None:
+                experiment.transform(ms, y)
             pos = complex(y[0], y[1])
             if ms % 10 == 0:
                 u[:] = [1.006 * y[0], 1.006 * y[1], y[2], *y[3:6]]
                 laser.sense(ms, pos.real, pos.imag, y[2] + math.pi / 2)
-                laser.update(ms, u[:3], status)
+                if experiment is None:
+                    laser.update(ms, u[:3], status)
+                else:
+                    experiment.feedback(ms, u, laser, status)
             if ms % 20 == 0 and not (drop and ms == 11760):
                 packet = chunk(
                     blue, ms // 20 + 1, 1, (ms + 40) * 1000, 40000, *plan.frame
@@ -259,6 +271,8 @@ def trial(
     )
     if load is not None:
         load.summarize(z, stops)
+    if experiment is not None:
+        return dict(guard=1000 * guard[::2].max(), updates=status["updates"])
     return dict(
         **extra,
         rx=rx,

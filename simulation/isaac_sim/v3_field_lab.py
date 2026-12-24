@@ -85,6 +85,12 @@ def chunk(plan, sent_ms):
 
 class V3:
     def __init__(self, stack, lib, lane, spec):
+        self.night = lane.get("night_gains")
+        if self.night:
+            self.samples = []
+            self.steering = deque(maxlen=4)
+            lib.v3_lab_gains.argtypes = [ct.c_void_p, ct.c_float, ct.c_float]
+            lib.v3_lab_errors.argtypes = [ct.c_void_p, ct.c_uint64, ct.POINTER(ct.c_double)]
         self.spec = spec
         tr = spec["trajectory"]
         self.plan = plan_from_dict(tr)
@@ -202,6 +208,10 @@ class V3:
         steer = Vec(*state[:, 0])
         if not tick and not lib.v3_sim_arm_and_seed(ctx, 0, steer):
             raise RuntimeError("V3 arm failed")
+        if self.night:
+            if not tick and not lib.v3_lab_gains(ctx, *self.night):
+                raise ValueError("Lab gains")
+            self.steering.append(state[:, 0].copy())
         if tick % 20 == 0:
             lib.v3_sim_wheel_sample(ctx, Vec(*held[:, 0]), Vec(*held[:, 2]))
             self.packets.append((tick, chunk(self.plan, tick)))
@@ -219,6 +229,15 @@ class V3:
                 self.status.update(reason="firmware_stop", motion_s=tick / 1000)
             else:
                 self.status["rest_fault"] = "firmware_stop"
+        elif self.night and tick >= 45 and tick % 5 == 0 and tick <= self.plan.duration_s*1000+40:
+            err = (ct.c_double * 5)()
+            if not lib.v3_lab_errors(ctx, tick*1000, err):
+                raise ValueError("applied reference")
+            self.samples.append([*err[:2], *abs(np.array(err[2:])-self.steering[0])])
+            if tick % 100 == 0 or tick+5 > self.plan.duration_s*1000+40:
+                a = np.asarray(self.samples)
+                self.status.update(yaw=float(a[1::2,0].max()), position=float(a[1::2,1].max()),
+                                   steer95=float(np.median(np.percentile(a[:,2:],95,axis=0))))
 
 
 LegacyRun = field_follow.FeedbackRun
@@ -306,7 +325,11 @@ def main():
     trench = any("trench" in lane for lane in job["lanes"])
     if trench and not all("trench" in l and l["arch"] == "v3" for l in job["lanes"]):
         raise ValueError("expected V3 trench lanes")
-    if job.get("gyro_hz") != 1000 or not job.get("closed") or job["rig"] != ("rollers" if trench else "stowed_rollers"):
+    night = trench and all(l.get("night_gains") for l in job["lanes"])
+    if night:
+        global LIB
+        LIB = REPO / "tmp/r6.so"
+    if job.get("gyro_hz") != 1000 or not job.get("closed") or job["rig"] != ("rollers" if trench and not night else "stowed_rollers"):
         raise ValueError("expected matching closed-loop rig with 1 kHz gyro")
     root = args.data_root or (Path(job["data_root"]) if job.get("data_root") else None)
     package = data_root(root) / "night-inputs"

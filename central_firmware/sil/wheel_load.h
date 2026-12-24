@@ -11,6 +11,8 @@ struct WheelLoad {
     TireConfig tire;
     dsd::central::CoordinatorConfig geometry;
     double gain, reflected, steer_inertia, steer_drag, steer_friction, imbalance;
+    // Optional host-only sensitivity parameters. Zero leaves the original load intact.
+    double play=0, slack[3]{}, toe[3]{}, radius_error[3]{}, volts=0, free_rpm=0;
     unsigned age;
     bool lifted;
     static constexpr double front[3]={-60,60,0}, polarity[3]={1,-1,-1};
@@ -62,7 +64,7 @@ struct WheelLoad {
             double load[3]{}, slip[3]{};
             for (int i=0;i<3;i++) {
                 const auto &m=p.modules[i];
-                w[i]={m.steer_deg-front[i],m.drive_mode*DSD_DRIVE_DRIVE_RATIO*polarity[i]*radius_scale};
+                w[i]={m.steer_deg-front[i]+toe[i],m.drive_mode*DSD_DRIVE_DRIVE_RATIO*polarity[i]*radius_scale*(1+radius_error[i])};
             }
             if (!lifted) body.step(p.pose,w,geometry,tire,load,slip);
             for (int i=0;i<3;i++,out+=columns) {
@@ -76,8 +78,14 @@ struct WheelLoad {
                 const auto &c=d.controller;
                 auto &delayed=m.effort[0];
                 const double a=delayed[0], b=delayed[1];
-                delayed[0]=.5*(a+o.motor1_current);
-                delayed[1]=.5*(b+o.motor2_current);
+                auto available=[&](double demand, double speed) {
+                    if (!free_rpm || speed*demand<=0) return demand;
+                    // Linear back-EMF envelope, normalized to 24 V; no extra braking torque.
+                    double limit=4000.*std::max(0.,volts/24.-std::abs(speed)/free_rpm);
+                    return std::clamp(demand,-limit,limit);
+                };
+                delayed[0]=.5*(a+available(o.motor1_current,sample.rpm1));
+                delayed[1]=.5*(b+available(o.motor2_current,sample.rpm2));
                 const double row[columns]={command[i*5+3],command[i*5+4],
                     (sample.rpm1-sample.rpm2)*DSD_DRIVE_DRIVE_RATIO/(2*rotor),
                     command[i*5]-sample.steer_deg,
@@ -98,7 +106,9 @@ struct WheelLoad {
                 double steer=m.steer_mode+dt*((a+b)*.5-steer_drag*m.steer_mode-
                     steer_friction*std::tanh(m.steer_mode))/steer_inertia;
                 double ds=(m.steer_mode+steer)*dt*.5, dw=(m.drive_mode+next)*dt*.5;
-                m.steer_deg+=ds*6*DSD_DRIVE_STEER_RATIO;
+                const double travel=slack[i]+ds*6*DSD_DRIVE_STEER_RATIO;
+                slack[i]=std::clamp(travel,-play,play);
+                m.steer_deg+=travel-slack[i];
                 m.turns[0]+=(ds+dw)*rotor/60;
                 m.turns[1]+=(ds-dw)*rotor/60;
                 m.steer_mode=steer;
