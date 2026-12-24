@@ -289,7 +289,9 @@ class PolaritySession(Probe):
         now = drive_us * 1e-6
         rpm = tuple(-v if self.mask & (1 << i) else v for i, v in enumerate(rpm))
         w = super().step(now, state, True, pose, yaw_rate, steer, rpm, self.ack)
-        self.ack = None
+        # Central acknowledges each SET once. Keep it while the wheels settle.
+        if self.phase != "ACK" or self.request is not None:
+            self.ack = None
         if self.phase == "DONE" and self.verified and self.next_phase == "RETURN":
             if self.path:
                 try:

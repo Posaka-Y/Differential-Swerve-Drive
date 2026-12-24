@@ -435,3 +435,34 @@ def test_cached_manual_sil(tmp_path, monkeypatch, event):
                 assert not replies
             else:
                 assert not policy.acknowledge(replies[0])
+
+
+@pytest.mark.parametrize("settles", [True, False])
+def test_ack_waits_for_still_wheels(settles):
+    """Field 181307: the only ACK landed at 3.11 rpm, 70 ms before the wheels stopped."""
+    import dsd_ros2.polarity_probe as pol
+    probe = pol.PolaritySession((152, 2), None)
+    us, rpm = 1_000_000, (0., 0., 0.)
+
+    def advance():
+        nonlocal us
+        us += 20_000
+        probe.advance(us, us, 2, (0., 0., 0.), 0., (0., 0., 0.), rpm)
+
+    while probe.request is None:
+        advance()
+    probe.accept(152, 1, us, probe.mask)  # Another epoch never counts.
+    assert probe.ack is None
+    probe.accept(152, 2, us, probe.mask)
+    rpm = (.53, 0., 3.11)
+    for _ in range(4):
+        advance()
+        assert probe.phase == "ACK"
+    if settles:
+        rpm = (0., 0., 0.)
+        advance()
+        assert probe.phase == "TRIAL" and probe.ack is None
+    else:
+        for _ in range(20):
+            advance()
+        assert (probe.phase, probe.reason) == ("ABORT", "POLARITY_ACK timeout")
