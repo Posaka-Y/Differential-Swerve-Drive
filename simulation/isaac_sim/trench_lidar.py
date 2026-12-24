@@ -96,7 +96,7 @@ class LaserFeedback:
         estimate = self.core.estimate(odom.stamp)
         if estimate.status != "localized":
             return
-        goal = self.core.map_T_odom.inverse().compose(self.home)
+        goal = self.core.map_T_odom.inverse().compose(getattr(self, "goal_home", self.home))
         target = complex(goal.x, goal.y), goal.yaw
         pivot = -self.plan.plan.sample(tick/1000).position
         self.plan.frame = corrected_transform(self.plan.frame, target, pivot, soft=True)

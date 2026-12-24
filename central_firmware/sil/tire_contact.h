@@ -10,6 +10,7 @@ namespace sil {
 // the identified servo response, so reflected motor inertia is not added again.
 struct TireConfig {
     double mass=12.114279, izz=.473544, mu=.45;
+    double relaxation_s=0; // optional lateral force build-up, before friction circle
     double longitudinal=6, lateral=6; // force / normal load per unit slip
     double low_speed=.30; // m/s, regularizes slip near rest
     double brake_scale=1; // sensitivity only, opposing the local travel direction
@@ -27,6 +28,7 @@ struct TireConfig {
 
 struct Chassis {
     double vx=0, vy=0, omega=0; // body axes
+    double lateral_state[3]{};
     double max_slip=0;
     unsigned limited=0;
     void step(Pose &pose, const Wheels &wheels, const dsd::central::CoordinatorConfig &geometry,
@@ -44,7 +46,12 @@ struct Chassis {
             const double slip=rim-along;
             max_slip=std::max(max_slip,std::abs(slip));
             const double stiffness=cfg.longitudinal*(along*slip<0 ? cfg.brake_scale : 1.);
-            const double u=stiffness*slip/speed, v=-cfg.lateral*across/speed;
+            const double u=stiffness*slip/speed;
+            double v=-cfg.lateral*across/speed;
+            if (cfg.relaxation_s>0) {
+                lateral_state[i]+=dt/(dt+cfg.relaxation_s)*(v-lateral_state[i]);
+                v=lateral_state[i];
+            }
             const double demand=std::hypot(u,v);
             if (demand>cfg.mu) ++limited;
             const double scale=demand>cfg.mu ? normal*cfg.mu/demand : normal;

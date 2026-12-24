@@ -109,6 +109,30 @@ int v3_sim_configure_lead(void *ctx, unsigned ms, int map_feedback) {
     return ctx && static_cast<Sim *>(ctx)->core.set_lead_ms(ms,map_feedback);
 }
 
+// Opt-in Lab controls after arming. Match the WheelLoad gain knots.
+int v3_lab_gains(void *ctx, float steer_ff, float steer_p) {
+    if (!ctx || !(steer_ff>=.8f && steer_ff<=1 && steer_p>=.8f && steer_p<=1.2f)) return 0;
+    for (auto &d : static_cast<Sim *>(ctx)->drive) {
+        d.controller.config.steer_accel_ff_current_per_mode_rpm_per_s=steer_ff;
+        d.controller.config.steer_decel_ff_current_per_mode_rpm_per_s=steer_ff;
+        for (auto &k : d.controller.steer_gain_knots) {
+            k.accel_ff_gain=k.decel_ff_gain=steer_ff;
+            k.mode_kp*=steer_p;
+        }
+    }
+    return 1;
+}
+
+int v3_lab_errors(void *ctx, uint64_t us, double *errors) {
+    auto &s=*static_cast<Sim *>(ctx);
+    TrajectoryRef r{};
+    if (!s.core.reference_at(us+preroll,r)) return 0;
+    errors[0]=std::abs(std::remainder(s.in.pose.yaw-r.pose.yaw,2*M_PI))*180/M_PI;
+    errors[1]=1000*std::hypot(s.in.pose.x-r.pose.x,s.in.pose.y-r.pose.y);
+    for (int i=0;i<3;++i) errors[i+2]=s.drive[i].active.steer_mdeg*.001;
+    return 1;
+}
+
 void v3_sim_destroy(void *ctx) { delete static_cast<Sim *>(ctx); }
 
 int v3_sim_arm_and_seed(void *ctx, uint64_t now, const float steer[3]) {
@@ -353,6 +377,23 @@ int load_steer_ff(sil::WheelLoad *b, double scale) {
             k.decel_ff_gain=scale;
         }
     }
+    return 1;
+}
+
+int load_sensitivity(sil::WheelLoad *b, const double *q) {
+    if (!b || !q || !(q[12]>=.8 && q[12]<=1.2)) return 0;
+    b->play=q[0];
+    b->steer_friction*=q[1];
+    b->tire.lateral=q[2];
+    b->tire.relaxation_s=q[3];
+    for (int i=0;i<3;++i) {
+        b->toe[i]=q[4+i];
+        b->radius_error[i]=q[7+i];
+        for (auto &k : b->p.drive[i].controller.steer_gain_knots) k.mode_kp*=q[12];
+    }
+    b->volts=q[10];
+    b->free_rpm=q[11];
+    try { b->tire.validate(); } catch (const std::invalid_argument &) { return 0; }
     return 1;
 }
 
