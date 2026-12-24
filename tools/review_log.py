@@ -8,6 +8,7 @@ import hashlib
 import json
 import re
 import subprocess
+import struct
 import sys
 import tempfile
 from pathlib import Path
@@ -78,13 +79,22 @@ def upper(folder, out):
               "モデル判定", row["gate_pass"])
 
 
-def capture(folder, session):
+def capture(folder, session, out=None):
     path = folder / "fullrate/fullrate_capture.json"
     if not path.exists():
         return "fullrate メタデータなし"
     meta = json.loads(path.read_text())
     if not session or meta.get("binding") != session:
         return "fullrate 照合保留（boot/epoch 不一致または不明）"
+    if out is not None and (path.parent / "fullrate.index").exists():
+        from tools.fullrate.tx_windows import packets, report as tx_report
+        try:
+            table = tx_report(packets(path.parent), session)
+            if table:
+                (out / "tx_windows.txt").write_text(table)
+                print("送信・停止窓", out / "tx_windows.txt")
+        except (OSError, ValueError, struct.error) as exc:
+            print("送信窓は照合保留", exc)
     return (f"中央 {meta.get('central_tag')} boot/epoch {session} "
             f"USB dropped_batches={meta.get('dropped_batches')} error={meta.get('error')}")
 
@@ -108,7 +118,7 @@ def main():
         folder = path.parent if path.is_file() else path
         if (folder / "metadata.yaml").exists():
             folder = folder.parent
-        note = capture(folder, report.get("session"))
+        note = capture(folder, report.get("session"), out)
         (out / "capture.txt").write_text(note+"\n")
         print(note)
         print((out / "eval_report.md").read_text())

@@ -45,6 +45,8 @@ bool fdcan_send(fdcan_bus_t bus, const fdcan_frame_t *frame);
 bool fdcan_receive(fdcan_bus_t bus, fdcan_frame_t *frame);
 
 #ifdef DSD_CAN_RELAY
+bool fdcan_send_guarded(fdcan_bus_t bus, const fdcan_frame_t *frame,
+                        bool (*allowed)(void), uint32_t *slot);
 /* One producer per bus (its IT0), single consumer (central loop). */
 typedef struct {
     uint32_t arrival_us;

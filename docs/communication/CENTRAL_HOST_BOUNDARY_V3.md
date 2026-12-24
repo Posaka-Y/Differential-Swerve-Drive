@@ -129,6 +129,7 @@ typedef struct __attribute__((packed)) {
 | `0x91 TRACE_TICK` / `0x95 TRACE_SHORT` | Central → Host | 計200 Hz | R11。詳細200 B、短縮128 B。制御出力・適用番号と実測を記録。 |
 | `0x93 TRACE_POWER` / `0x96 TRACE_STATUS` | Central → Host | 10 Hz | R11。INA状態と低優先USB FIFO統計。 |
 | `0x94 TRACE_GROUP` | Central → Host | 可変 | R11。最大240 B、種別・長さ・データの繰り返し。 |
+| `0x97 TRACE_TX` | Central → Host | 失敗時・成功最大更新時 | yaw6r6tx。記録専用、単独またはTRACE_GROUP内の60 B。CAN3の送信結果。 |
 | `0x92 TRACE_CAN` | Central → Host | 可変 | R10。中央受信µs u64、標準CAN ID u16、長さu8、FR01データ。詳細は[正本収録](../testing/V3_FULLRATE_CANONICAL.md)。 |
 | `0x8E MOTOR_FEEDBACK` | Central → Host | 最大50 Hz | R9で追加。新規CAN標本のある周期のみ。対応する0x81と中央時刻が同一。 |
 | `0x8F CONTROL_DIAG` | Central → Host | 2 Hz | R14から。LE 40 B（`<QI7f`）。time_us、gains_hash、kp_xy、kp_yaw、kd_xy、kd_yaw、max_corr_v_mps、max_corr_omega_rad_s、feedback_taper_mps の順。HELLOと既存フレームは変更なし。正本のハッシュと7値を照合し、1.5秒以上未受信または旧版は未報告。不一致・未報告は表示のみで始動判定には使わない。 |
@@ -292,3 +293,9 @@ map
 0x8EはLE 104 B。中央の送出基準時刻（µs、u64）に続き、ID順に32 B×3。各局は中央受信時刻µsと駆動boot（u64各1）、駆動時刻µs（u32、周回あり）、指令M1/M2とC620返信M1/M2（符号付きi16 raw）、ローターM1/M2（u16、8192カウント/回転）。boot=0は欠測。中央受信時に給電中で直近10 ms未満の同一世代STATEが両モーター有効、送出時に受信後30 ms未満のときのみ採用。V2_CURRENTには個別の新着ビットがなく、駆動が保持した直近の返信を含み得る。中央と駆動の時計を直接減算しない。追加通信量はUSBで最大5,800 B/s、CAN変更なし。
 
 ROSは同じ中央時刻の /sysid/telemetry に motor_feedback を加える。専用旋回試験では samples.jsonl の motor_frames に保存し、停止確認時にも残りを回収する。従来の motor_current_a と peak_a は2モーター分の指令絶対値和。診断の指令・返信の最大値は独立で、比を電流追従率として扱わない。過去のR8以前のログでは返信をゼロ扱いしない。
+
+### CAN3 送信診断 0x97（2026-12-24 未配備候補）
+
+詳細・全周期・発進窓の記録中、既存の低優先FIFOへ追加する。LE `<Q4IH4B2x7I`。中央判定時刻µs (u64)、指令番号（軌道なしは0）、先頭受付からの経過µs、先頭受付→初回を含む最大poll間隔µs、HELLO以降の記録中の成功最大µs（各u32）、標準ID (u16)、理由・1始まりの枚目・枚数・slotビットマスク（各u8）、予約2 B、TXBRP/TXBTO/TXBCF/TXFQS/PSR/ECR/TXBAR（各u32、成功時0）。同期投入拒否では拒否分までを枚数とする。
+
+理由0は成功最大更新、1は3 msで保留または後続未送信、2は保留解除後BTOなし、3は投入不可、4は非常停止、5はbus-off、6は最終BTO確認時に3 ms以上、7は次tickに残存。6でも失敗判定を維持。値は順次読出しで同時標本ではない。PSRのLEC等は先行読出しで更新され得る。USB欠落・FIFO破棄時には全件性を保証しない。既存の0x91/95のstaged・committedはソフトウェア受付を示す。

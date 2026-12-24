@@ -138,7 +138,17 @@ bool fdcan_init(fdcan_bus_t bus, fdcan_mode_t mode)
     return true;
 }
 
+#ifdef DSD_CAN_RELAY
 bool fdcan_send(fdcan_bus_t bus, const fdcan_frame_t *frame)
+{
+    return fdcan_send_guarded(bus,frame,0,0);
+}
+
+bool fdcan_send_guarded(fdcan_bus_t bus, const fdcan_frame_t *frame,
+                        bool (*allowed)(void), uint32_t *slot)
+#else
+bool fdcan_send(fdcan_bus_t bus, const fdcan_frame_t *frame)
+#endif
 {
 #ifdef DRIVE_JIG_MONITOR
     if (bus != FDCAN_BUS_CENTRAL) return false; /* RX-only C620 boundary. */
@@ -183,6 +193,11 @@ bool fdcan_send(fdcan_bus_t bus, const fdcan_frame_t *frame)
         element[2+i] = word;
     }
 
+#ifdef DSD_CAN_RELAY
+    // Copying the payload may be interrupted. Recheck just before TXBAR.
+    if (allowed && !allowed()) return false;
+    if (slot) *slot = 1UL << put_index;
+#endif
     can->TXBAR = 1UL << put_index;
     return true;
 }

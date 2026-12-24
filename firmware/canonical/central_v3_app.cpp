@@ -70,7 +70,7 @@ void CentralApp::read_host(uint64_t us)
             trace.requested=trace.active=0;
             trace.queue.clear();
             trace.detail=trace.pending=trace.burst=false;
-            trace.drops=trace.retries=trace.late=0;
+            trace.drops=trace.retries=trace.late=trace.tx_peak=0;
             rotation.rebind(op);
             setup_blocked=false;
             session_input=false;
@@ -148,6 +148,17 @@ void CentralApp::read_host(uint64_t us)
 }
 
 #ifdef DSD_CAN_RELAY
+void CentralApp::trace_tx(v3_tx_trace_t &r)
+{
+    if (!connected || service.unit || !(trace.detail || trace.active)) return;
+    if (!r.reason) {
+        if (r.elapsed<=trace.tx_peak) return;
+        trace.tx_peak=r.elapsed;
+    }
+    r.peak=trace.tx_peak;
+    trace.push(TRACE_TX,&r,sizeof r);
+}
+
 void CentralApp::trace_work(uint32_t duration)
 {
     if (!trace.pending) return;
@@ -666,6 +677,8 @@ const RtOutput &CentralApp::tick(uint64_t us)
         if ((changed || !(ticks%4) || (powered && !op.motor_power_enable)) && upper(rt.upper) &&
             !rt.upper_motion) in.upper_hold_ack=rt.upper_hold_seq;
     }
+    // Start only after the safety decision, before LED and USB serialization.
+    if (io.poll_tx) io.poll_tx();
     const uint32_t ms=uint32_t(us/1000);
     led.update(rt,loop_ok,connected && core.led_theme(us));
 #ifdef DSD_CAN_RELAY

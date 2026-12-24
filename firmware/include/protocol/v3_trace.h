@@ -46,8 +46,17 @@ typedef struct {
         int32_t measured_steer_mdeg, measured_rpm_milli;
     } wheel[3];
 } v3_short_trace_t;
+typedef struct {
+    uint64_t us;
+    uint32_t command, elapsed, gap, peak;
+    uint16_t id;
+    uint8_t reason, frame, count, slot;
+    uint16_t reserved;
+    uint32_t brp, bto, bcf, fqs, psr, ecr, bar;
+} v3_tx_trace_t;
 #pragma pack(pop)
 #ifdef __cplusplus
+static_assert(sizeof(v3_tx_trace_t)==60,"CAN3 trace layout");
 static_assert(sizeof(v3_drive_trace_t)==64 && sizeof(v3_tick_trace_t)==200 && sizeof(v3_short_trace_t)==128,"trace layout");
 #else
 _Static_assert(sizeof(v3_drive_trace_t)==64,"trace layout");

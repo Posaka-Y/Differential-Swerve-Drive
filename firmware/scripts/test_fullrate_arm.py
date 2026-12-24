@@ -26,7 +26,7 @@ def main(mode, candidate=False):
 
         def record(packet):
             capture.feed(link.encode(packet.type, packet.seq, packet.payload, packet.flags))
-            if packet.type in (link.TRACE_CAN, link.TRACE_POWER, link.TRACE_GROUP, link.TRACE_TICK, link.TRACE_SHORT, link.TRACE_STATUS):
+            if packet.type in (link.TRACE_TX, link.TRACE_CAN, link.TRACE_POWER, link.TRACE_GROUP, link.TRACE_TICK, link.TRACE_SHORT, link.TRACE_STATUS):
                 frames.append(packet)
             else:
                 publish(packet)

@@ -8,7 +8,7 @@ from pathlib import Path
 from tools.link.dsd_link import Decoder
 
 FIFO = 49152
-TRACE = {0x91, 0x92, 0x94, 0x95}
+TRACE = {0x91, 0x92, 0x94, 0x95, 0x97}
 SECOND = 1_000_000_000
 
 

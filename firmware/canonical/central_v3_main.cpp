@@ -67,6 +67,7 @@ static bool maintenance_ok()
 static bool maintenance_tx(bool drive,uint16_t id,const uint8_t *data,uint8_t len)
 {
     auto *can=drive ? FDCAN2 : FDCAN3;
+    if (drive && (can->TXBAR || can->TXBRP)) return false;
     if (!maintenance_ok() || (can->TXFQS & (1u<<21))) return false;
     const uint32_t slot=1u<<((can->TXFQS>>16)&3);
     fdcan_frame_t frame{};
@@ -76,7 +77,7 @@ static bool maintenance_tx(bool drive,uint16_t id,const uint8_t *data,uint8_t le
     memcpy(frame.data,data,len);
     const uint32_t start=clock_micros();
     if (!fdcan_send(drive ? FDCAN_DRIVE_FD : FDCAN_SENSOR_CLASSIC,&frame)) return false;
-    while (can->TXBRP&slot) {
+    while ((can->TXBAR&slot) || (can->TXBRP&slot)) {
         if (!maintenance_ok() || clock_micros()-start>=1800) {
             can->TXBCR=slot;
             return false;
@@ -100,7 +101,7 @@ static bool can1(uint16_t id, const uint8_t *data)
 static struct {
     fdcan_frame_t frames[7];
     unsigned next,count;
-    uint32_t slot,started;
+    uint32_t slot,started,last,gap,command;
     bool failed;
 } tx;
 static bool bus_off() { return FDCAN2->PSR&(1u<<7); }
@@ -109,40 +110,113 @@ static void abort_batch()
     if (tx.slot) FDCAN2->TXBCR=tx.slot;
     tx.next=tx.count=tx.slot=0;
 }
+enum TxReason { Peak, Deadline, Unsent, Enqueue, Estop, BusOff, LateComplete, NextTick };
+#ifdef DSD_CAN_RELAY
+static dsd::central::CentralApp *controller;
+static uint64_t time_base;
+static uint32_t clock_base;
+#endif
+
+static void finish_tx(TxReason reason,uint32_t now,uint32_t psr,uint16_t rejected=0)
+{
+#ifdef DSD_CAN_RELAY
+    alignas(8) v3_tx_trace_t r{};
+    r.us=time_base+uint32_t(now-clock_base);
+    r.command=tx.command;
+    r.elapsed=now-tx.started;
+    r.gap=tx.gap;
+    r.id=rejected ? rejected : tx.frames[tx.next].id;
+    r.reason=reason;
+    r.frame=rejected ? tx.count+1 : tx.next+1;
+    r.count=tx.count+bool(rejected);
+    r.slot=tx.slot;
+    if (reason) {
+        r.brp=FDCAN2->TXBRP;
+        r.bto=FDCAN2->TXBTO;
+        r.bcf=FDCAN2->TXBCF;
+        r.fqs=FDCAN2->TXFQS;
+        r.psr=psr;
+        r.ecr=FDCAN2->ECR;
+        r.bar=FDCAN2->TXBAR;
+    }
+#else
+    (void)now;
+    (void)psr;
+#endif
+    if (reason==Peak || reason==LateComplete || reason==Unsent) tx.slot=0;
+    if (reason && !rejected) tx.failed=true;
+    abort_batch();
+#ifdef DSD_CAN_RELAY
+    controller->trace_tx(r);
+#endif
+}
+#ifdef DSD_CAN_RELAY
+static bool tx_allowed()
+{
+    return (estop_ok() || tx.frames[0].id==V2_ESTOP) && !bus_off() &&
+           clock_micros()-tx.started<3000;
+}
+#endif
 static void poll_tx()
 {
     if (!tx.count) return;
-    if (bus_off() || (!estop_ok() && tx.frames[0].id!=V2_ESTOP) ||
-        clock_micros()-tx.started>=3000) {
-        abort_batch();
-        tx.failed=true;
-        return;
-    }
+    const uint32_t now=clock_micros(), psr=FDCAN2->PSR;
+    if (now-tx.last>tx.gap) tx.gap=now-tx.last;
+    tx.last=now;
+    if (psr&(1u<<7)) return finish_tx(BusOff,now,psr);
+    if (!estop_ok() && tx.frames[0].id!=V2_ESTOP) return finish_tx(Estop,now,psr);
+    const bool expired=now-tx.started>=3000;
     if (tx.slot) {
-        if (FDCAN2->TXBRP&tx.slot) return;
-        if (!(FDCAN2->TXBTO&tx.slot)) {
-            abort_batch();
-            tx.failed=true;
+        // RM0440 44.4.28-32: a scan can delay BAR -> BRP. Do not use
+        // a completion from the previous request while either is pending.
+        if ((FDCAN2->TXBAR&tx.slot) || (FDCAN2->TXBRP&tx.slot)) {
+            if (expired) finish_tx(Deadline,now,psr);
             return;
         }
+        if (!(FDCAN2->TXBTO&tx.slot)) return finish_tx(Unsent,now,psr);
+        // BTO proves delivery but has no timestamp. Preserve the watchdog.
+        if (tx.next+1==tx.count) {
+            return finish_tx(expired ? LateComplete : Peak,now,psr);
+        }
         tx.slot=0;
-        if (++tx.next==tx.count) { tx.next=tx.count=0; return; }
+        ++tx.next;
+        if (expired) return finish_tx(Deadline,now,psr);
     }
+    if (expired) return finish_tx(Enqueue,now,psr);
+    // A previous cancellation is asynchronous. Do not queue behind it.
+    if (FDCAN2->TXBAR || FDCAN2->TXBRP) return;
+#ifdef DSD_CAN_RELAY
+    fdcan_send_guarded(FDCAN_DRIVE_FD,&tx.frames[tx.next],tx_allowed,&tx.slot);
+#else
     const uint32_t slot=1u<<((FDCAN2->TXFQS>>16)&3);
     if (fdcan_send(FDCAN_DRIVE_FD,&tx.frames[tx.next])) tx.slot=slot;
+#endif
 }
 static bool tx_complete()
 {
-    const bool ok=!tx.failed && !tx.count;
-    abort_batch();
+    if (tx.count) {
+        const uint32_t now=clock_micros();
+        if (now-tx.last>tx.gap) tx.gap=now-tx.last;
+        finish_tx(NextTick,now,FDCAN2->PSR);
+    }
+    const bool ok=!tx.failed;
     tx.failed=false;
     return ok;
 }
 static bool can3(uint16_t id,const void *data,uint8_t len)
 {
     if (id==V2_ESTOP) abort_batch();
-    if (tx.count>=7 || len>64 || bus_off()) return false;
-    if (!tx.count) tx.started=clock_micros();
+    if (!tx.count) {
+        tx.started=tx.last=clock_micros();
+        tx.gap=tx.command=0;
+        if (id==V2_TRAJECTORY+1 && len==sizeof(drive_v2_trajectory_t))
+            memcpy(&tx.command,static_cast<const uint8_t *>(data)+16,4);
+    }
+    const uint32_t psr=FDCAN2->PSR;
+    if (tx.count>=7 || len>64 || (psr&(1u<<7))) {
+        finish_tx(psr&(1u<<7) ? BusOff : Enqueue,clock_micros(),psr,id);
+        return false;
+    }
     auto &f=tx.frames[tx.count++];
     f.id=id;
     f.dlc=len;
@@ -184,8 +258,12 @@ int main()
 #ifdef DSD_CAN_RELAY
         ,maintenance_ok,uintptr_t(&__v3_tag),maintenance_tx,DSD_FIELD_DRIVE_TAG,DSD_FIELD_ODOM_TAG
 #endif
-        ,ina::snapshot,tx_complete,bus_off,ina::detail
+        ,ina::snapshot,tx_complete,bus_off,ina::detail,poll_tx
     });
+#ifdef DSD_CAN_RELAY
+    controller=&app;
+    clock_base=previous;
+#endif
     for (;;) {
         app.poll_estop();
         poll_tx();
@@ -195,6 +273,7 @@ int main()
         us+=uint32_t(now-previous);
         previous=now;
 #ifdef DSD_CAN_RELAY
+        clock_base=now; time_base=us;
         const uint32_t sensor_losses=fdcan_rx_losses(FDCAN_SENSOR_CLASSIC);
         const uint32_t drive_losses=fdcan_rx_losses(FDCAN_DRIVE_FD);
         app.can1_rx_lost(sensor_losses-previous_sensor_losses);
@@ -226,6 +305,7 @@ int main()
             app.can1_rx_lost();
         }
 #endif
+        poll_tx();
         app.poll_host(us);
 #ifndef DSD_CAN_RELAY
         fdcan_frame_t f;
@@ -245,6 +325,7 @@ int main()
             iwdg[0]=0xaaaa;
         }
 #if defined(DSD_CAN_RELAY) && DSD_USE_TINYUSB
+        poll_tx();
         if (us+uint32_t(clock_micros()-now)+750<next) app.poll_trace(us,usb_trace_write);
 #endif
     }

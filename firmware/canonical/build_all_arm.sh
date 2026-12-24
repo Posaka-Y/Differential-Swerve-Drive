@@ -113,6 +113,17 @@ if [[ ${1:-} == --can-relay ]]; then
     # Pin admission to the two application binaries from this exact source tree.
     bash ./build_all_arm.sh --can-apps
     drive_tag=$(cut -c1-8 ../build/canonical-can/drive_v3_can_g474.build_id)
+    if [[ ${DSD_DRIVE_R6:-0} == 1 ]]; then
+        # Keep canonical-can ELF/BIN paired. Pin relay admission to the archived image.
+        drive_tag=$(python3 - <<'PYTHON'
+import hashlib, pathlib, struct
+data = pathlib.Path("../releases/drive-v3-can-20261223-r6/artifacts/drive_v3_can_g474.bin").read_bytes()
+if hashlib.sha256(data).hexdigest() != "d2771e4d17001600e6a93fbca8f9d390de7083001b1d190a7b5a425eb941cfe8":
+    raise SystemExit("drive R6 SHA mismatch")
+print("%08x" % struct.unpack_from("<I", data, 0x21c)[0])
+PYTHON
+)
+    fi
     odom_tag=$(cut -c1-8 ../build/canonical-can/odom_v3_can_f405.build_id)
     flags+=(-DDSD_CAN_RELAY "-DDSD_FIELD_DRIVE_TAG=0x${drive_tag}U" "-DDSD_FIELD_ODOM_TAG=0x${odom_tag}U")
     usb+=(central_v3_service.cpp ../src/protocol/upd1.c "$central"/src/control/rotation_trial.cpp)

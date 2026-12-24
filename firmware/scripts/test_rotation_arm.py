@@ -69,6 +69,13 @@ class Central:
         if "usb_trace_write" in s:
             addr = s["usb_trace_write"]
             u.hook_add(UC_HOOK_CODE, self.endpoint, "usb_write", begin=addr, end=addr)
+        self.delay_add = False
+
+        def read_bar(cpu, kind, addr, size, value, opaque):
+            if not self.delay_add:
+                self.word(addr, 0)  # immediate acceptance unless a scan is injected
+        u.hook_add(UC_HOOK_MEM_READ, read_bar, begin=CAN+0x4CC, end=CAN+0x4CC)
+        u.hook_add(UC_HOOK_MEM_READ, read_bar, begin=CAN+0x8CC, end=CAN+0x8CC)
         u.hook_add(UC_HOOK_MEM_READ, self.clock, begin=RCC, end=RCC + 8)
         for addr in (GPIOC + 24, CAN + 0x4CC, CAN + 0x8CC, CAN + 0x494, CAN + 0x894):
             u.hook_add(UC_HOOK_MEM_WRITE, self.write, begin=addr, end=addr)
@@ -267,7 +274,8 @@ class Rig:
         assert 0 <= sensor_delay_ms < 5
         self.origin = self.sensor.ticks // 48 - 1000 * sensor_delay_ms
         archived = None
-        if release == images.CENTRAL_YAW6_R6:
+        if release in (images.CENTRAL_YAW6_R6, images.CENTRAL_YAW6_R6_TX) or (
+                release is None and self.central.sym["__v3_tag"] in (0x6c341bc2, 0x5d8efb4a)):
             archived = images.read_image(images.DRIVE_R6)
         elif release == images.CENTRAL_YAW6:
             archived = images.read_image(images.DRIVE_20261221_R5)
@@ -617,7 +625,7 @@ def main():
         raise RuntimeError("run without -O")
     release = None if "--candidate" in sys.argv else images.CENTRAL_20261221_R11
     r = Rig(release=release)
-    if release is None and r.central.sym["__v3_tag"] == 0x6c341bc2:
+    if release is None and r.central.sym["__v3_tag"] in (0x6c341bc2, 0x5d8efb4a):
         check_mixed(Rig(release=None), images.DRIVE_20261221_R5)
     if release is None and r.central.sym["__v3_tag"] == 0x9af64f34:
         check_mixed(Rig(release=None), images.DRIVE_R6)

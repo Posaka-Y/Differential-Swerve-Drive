@@ -79,6 +79,7 @@ struct CentralIO {
     bool (*tx_complete)()=nullptr;
     bool (*bus_off)()=nullptr;
     void (*power_detail)(uint32_t,uint32_t*)=nullptr;
+    void (*poll_tx)()=nullptr;
 };
 
 class CentralApp {
@@ -108,6 +109,7 @@ public:
     void can3_rx(uint64_t us, uint16_t id, const void *, uint8_t len);
     void poll_estop();
 #ifdef DSD_CAN_RELAY
+    void trace_tx(v3_tx_trace_t &);
     void trace_work(uint32_t duration);
     void poll_trace(uint64_t us, bool (*write_low_priority)(const uint8_t *,size_t));
 #endif
@@ -172,7 +174,7 @@ private:
         TraceRing<16384> queue{};
         alignas(8) v3_tick_trace_t tick{};
         uint64_t requested=0, active=0, last_flush=0;
-        uint32_t drops=0, retries=0, late=0;
+        uint32_t drops=0, retries=0, late=0, tx_peak=0;
         bool detail=false, burst=false, pending=false;
         void push(uint8_t type,const void *data,unsigned n) {
             if (!queue.push(type,data,n)) ++drops;

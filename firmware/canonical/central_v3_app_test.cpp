@@ -14,6 +14,7 @@ namespace {
 uint64_t now;
 uint16_t seq;
 uint32_t inputs, requests, commits, mask, states;
+bool missed_completion;
 bool upper_received, coil, estop, fatal, synced, moving, reject, can1_fail, upper_moving, clock_lost;
 uint64_t epoch;
 unsigned polarity_acks,power_reports;
@@ -294,7 +295,7 @@ int main()
     CentralApp central(9,{read_usb,write_usb,can1,can3,[]{return !estop;},[](bool v){coil=v;},
                           []{return !clock_lost;},[](uint32_t,PowerDiag &d){
                               d.volts[0]=24; d.amps[0]=2;
-                          }});
+                          },[]{return !missed_completion;}});
     app=&central;
     for (int i=0;i<3;i++) drive_init(&drives[i],{nullptr,reply,[](void *,int16_t,int16_t){return true;}},i+1,i+10);
     Hello h{};
@@ -513,4 +514,14 @@ int main()
     negative_wheel=false;
     host_send(TELEOP_INPUT,TeleopInput{++inputs,0,Connected|R1,.1f,0,0});
     assert(step()==OperationState::Running && negative_wheel);
+    // An isolated completion loss clears on success. Three consecutive
+    // asynchronous misses must drop the coil, even if enqueue always works.
+    missed_completion=true;
+    assert(step()==OperationState::Running && coil);
+    missed_completion=false;
+    assert(step()==OperationState::Running && coil);
+    missed_completion=true;
+    assert(step()==OperationState::Running && coil);
+    assert(step()==OperationState::Running && coil);
+    assert(step()==OperationState::Fault && !coil);
 }

@@ -1178,7 +1178,7 @@ def test_default_cap_chunks(runner):
         assert runner.make_chunk(runner.route_plan, *args) == chunk(old, *args)
 
 
-@pytest.mark.parametrize("profile", ["r15", "b40", "b20", "ff40", "yaw6", "yaw6r6", "yaw6r7"])
+@pytest.mark.parametrize("profile", ["r15", "b40", "b20", "ff40", "yaw6", "yaw6r6", "yaw6r6tx", "yaw6r7"])
 @pytest.mark.parametrize("corridor", ["standard", "gentle"])
 def test_field_brake_profiles(monkeypatch, tmp_path, profile, corridor):
     from tools.linux import trench_field as field

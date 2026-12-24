@@ -37,6 +37,7 @@ def unwrap(previous, low):
 
 class Trace:
     def __init__(self):
+        self.tx = []
         self.commands = {}
         self.epoch = None
         self.events = []
@@ -54,7 +55,9 @@ class Trace:
                 if self.boot is not None and self.boot != boot:
                     raise ValueError("split logs by central boot")
                 self.boot = boot
-        if kind in (link.TRACE_TICK, link.TRACE_SHORT):
+        if kind == link.TRACE_TX:
+            self.tx.append(link.LAYOUT[kind].unpack(data))
+        elif kind in (link.TRACE_TICK, link.TRACE_SHORT):
             row = command(kind, data)
             full = kind == link.TRACE_TICK
             base = 56 if full else 32
@@ -93,6 +96,12 @@ class Trace:
             raise ValueError("central boot differs from capture")
         if binding and self.epoch is not None and binding[1] != self.epoch:
             raise ValueError("command epoch differs from capture")
+        if self.tx:
+            with (folder/"can3_tx.csv").open("w", newline="") as f:
+                w = csv.writer(f)
+                w.writerow(("us command elapsed_us gap_us peak_us id reason frame count slot "
+                            "TXBRP TXBTO TXBCF TXFQS PSR ECR TXBAR").split())
+                w.writerows(self.tx)
         missing = max(self.commands, default=0) - len(self.commands)
         matches = [0]*3
         with (folder/"applied.csv").open("w", newline="") as f:
