@@ -466,3 +466,27 @@ def test_ack_waits_for_still_wheels(settles):
         for _ in range(20):
             advance()
         assert (probe.phase, probe.reason) == ("ABORT", "POLARITY_ACK timeout")
+
+
+def test_brake_rebound_delays_set():
+    """Field 184446: wheel 2 read 2.05 rpm, then rebounded to 10.8 and Central refused SET."""
+    import dsd_ros2.polarity_probe as pol
+    probe = pol.PolaritySession((153, 2), None)
+    us = 1_000_000
+    tail = [11.59, 2.05, 5.68, 10.83, 5.45, 4.32, 4.77, 2.12, 4.32, 9.24, 1.29, .53, 4.77, 2.12,
+            -.91, -.15]
+    wheel = [30.]*14 + tail + [0.]*20  # 20 ms reports; the first slow one is past 0.3 s.
+    for i, rpm in enumerate(wheel):
+        us += 20_000
+        probe.advance(us, us, 2, (0., 0., 0.), 0., (0., 0., 0.), (0., rpm, 0.))
+        if probe.request is not None:
+            break
+    assert probe.phase == "ACK" and all(abs(v) <= 3 for v in wheel[i-5:i+1])
+    assert i >= 14+len(tail)-1
+
+    moving = pol.PolaritySession((153, 2), None)
+    for i in range(80):
+        us += 20_000
+        moving.advance(us, us, 2, (0., 0., 0.), 0., (0., 0., 0.), (0., 5. if i % 4 else 0., 0.))
+        assert moving.request is None
+    assert (moving.phase, moving.reason) == ("ABORT", "brake timeout")

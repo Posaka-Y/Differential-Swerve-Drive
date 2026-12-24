@@ -29,6 +29,7 @@ def host_boot():
 
 
 PROVENANCE = "v3-ground-reverse-settled-v1"
+STILL_HOLD_S = 0.1  # One slow sample is not a stop. Central refuses SET above 3 rpm.
 
 
 def fingerprint():
@@ -104,7 +105,7 @@ class Probe:
     def enter(self, phase, now):
         self.phase, self.started = phase, now
         self.samples = []
-        self.settled = None
+        self.settled = self.still_since = None
         return 0.0
 
     def abort(self, reason):
@@ -152,7 +153,11 @@ class Probe:
         if self.phase == "BRAKE":
             if dt > ref.BRAKE_MAX_S:
                 return self.abort("brake timeout")
-            if still and dt >= ref.BRAKE_MIN_S:
+            if not still:
+                self.still_since = None
+            elif self.still_since is None:
+                self.still_since = now
+            if still and dt >= ref.BRAKE_MIN_S and now - self.still_since >= STILL_HOLD_S:
                 if self.next_phase == "RETURN":
                     return self.enter("RETURN", now)
                 self.request = self.mask
