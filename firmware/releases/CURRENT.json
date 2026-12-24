@@ -13,10 +13,10 @@
       ]
     },
     "central": {
-      "release_id": "central-v3-can-relay-20261223-yaw6r6",
-      "manifest": "central-v3-can-relay-20261223-yaw6r6/manifest.json",
-      "build_id": "257bc58f3371b67dcccdddef0c1c45ff4c94368284183920c4c021162f7e979e",
-      "state": "Installed 2026-12-23 via USB DFU, 512 KiB readback matched, boot 151, unpowered preflight no FAIL. One 1.0 m/s floor lap (232836) completed with drive R6; rollback yaw6 d907aa09."
+      "release_id": "central-v3-can-relay-20261224-yaw6r6tx",
+      "manifest": "central-v3-can-relay-20261224-yaw6r6tx/manifest.json",
+      "build_id": "2f24a2722191de155f9ce0e7fc98180534f326ad510f995f9177f6442bbd86f4",
+      "state": "Installed 2026-12-24 via USB DFU, 512 KiB readback matched. Not driven yet; rollback yaw6r6 6c341bc2."
     },
     "odometry": {
       "release_id": "odom-v3-can-20261221",
