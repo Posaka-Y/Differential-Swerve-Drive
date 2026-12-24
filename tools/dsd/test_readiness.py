@@ -41,6 +41,7 @@ class Logic(unittest.TestCase):
         extra.observe(link.CONTROL_DIAG, *layout.unpack(layout.pack(100, YAW6_HASH, *YAW6.values())))
         self.assertEqual(extra.fields(101, None, 0x6c341bc2)["gains_status"], "match")
         self.assertEqual(extra.fields(101, None, 0x5d8efb4a)["gains_status"], "match")
+        self.assertEqual(extra.fields(101, None, 0x7f64ec67)["gains_status"], "match")
         self.assertEqual(extra.fields(101, None, 0x9af64f34)["gains_status"], "match")
         self.assertEqual(extra.fields(101, None, 0xd907aa09)["gains_status"], "match")
         self.assertEqual(extra.fields(101, None, 0x165e5bc5)["gains_status"], "mismatch")

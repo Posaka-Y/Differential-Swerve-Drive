@@ -25,7 +25,7 @@ EMPTY = b"\xff" * 2048
 
 def drive_tag():
     if "--candidate" in sys.argv:
-        if CENTRAL.with_suffix(".build_id").read_text().strip()[:8] == "5d8efb4a":
+        if CENTRAL.with_suffix(".build_id").read_text().strip()[:8] in ("5d8efb4a", "7f64ec67"):
             from tools.firmware_v3 import images
             return images.read_image(images.DRIVE_R6).tag
         data = (FW / "build/canonical-can/drive_v3_can_g474.bin").read_bytes()
