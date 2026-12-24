@@ -2,6 +2,8 @@
 
 **試験・判定変更前に必読**　[試験を進めるための判断方針](../docs/testing/TEST_POLICY.md)。
 
+12/24 [中央yaw6r6tx 5d8efb4a](releases/central-v3-can-relay-20261224-yaw6r6tx/manifest.json) はCAN3送信診断の**未書込み**候補。駆動R6固定。180603の失敗分岐は未確定。次は[台上でReady直後の0x97と成功最大時間を確認](PROGRESS.md)。
+
 12/23 [駆動R6 df06af88＋中央yaw6r6 6c341bc2](../output/sim-review/ff-window-20261223/README.md)を配備（駆動boot 226/130/143、中央boot 151）。台上手動と青1.0の1周（232836）を故障なしで完了。標準2.0は保留。復旧は中央yaw6を先、駆動R5を後。
 
 12/24 [駆動R7 487973be＋中央yaw6r7 9af64f34](../output/sim-review/ff4-20261224/README.md)は**未書込み**の比較候補。走行加速度FFだけ2.0→4.0。正本ソースの既定ビルドはR7になっているため、実機搭載のR6は保存済みリリースを使う。

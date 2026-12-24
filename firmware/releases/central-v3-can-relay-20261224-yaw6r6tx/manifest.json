@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v3-can-relay-20261224-yaw6r6tx",
+  "role": "central",
+  "firmware_version": "3.0.0-v3.20261224-yaw6r6tx",
+  "hardware_profile": "central-v2-stm32g474re",
+  "purpose": "commissioning",
+  "state": "candidate",
+  "source_commit": "d2600c5afa395b016cb92b8abd3ffc40dae02d1e",
+  "created_utc": "2026-12-24T09:35:29.004451+00:00",
+  "build_recipe": "DSD_DRIVE_R6=1 DSD_YAW6=1 DSD_TRAJECTORY_LEAD_MS=40 DSD_TRAJECTORY_PREVIEW_MS=40 bash firmware/canonical/build_central_usb.sh \"$DEPS\" --can-relay",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "constants_hash": "cc9ba9fa",
+  "build_id": "2f24a2722191de155f9ce0e7fc98180534f326ad510f995f9177f6442bbd86f4",
+  "normalized_sha256": "5d8efb4a3bc6cb4da78819f8f69deddbb9802a1de2eb8c1da836ef1e692e44f2",
+  "embedded_build_tag": "5d8efb4a",
+  "artifacts": {
+    "artifacts/central_v3_g474.bin": {
+      "sha256": "2f24a2722191de155f9ce0e7fc98180534f326ad510f995f9177f6442bbd86f4",
+      "bytes": 61920
+    }
+  },
+  "validation": {
+    "hardware_write": false,
+    "motor_power": false,
+    "motion_test": false,
+    "evidence": "../../PROGRESS.md",
+    "ctest_passed": 30,
+    "limitations": "Offline only. CAN arbitration, USB load and timing require validation on hardware.",
+    "host_pytest_passed": 129,
+    "host_pytest_skipped": 4,
+    "ros2_ground_trial_passed": 283,
+    "unicorn_candidate": [
+      "V3 CAN loader roundtrip and recovery",
+      "central boot --candidate",
+      "central RX IRQ and queue",
+      "central TX pending, stale completion, cancellation, deadline, estop and bus-off",
+      "rotation --candidate and mixed drive rejection",
+      "fullrate --candidate full/burst",
+      "yaw6r6 and yaw6r6tx relay R6 to R7 and rollback, interruption and loader recovery"
+    ]
+  },
+  "required_peers": {
+    "drive": "drive-v3-can-20261223-r6",
+    "odometry": "odom-v3-can-20261221"
+  },
+  "rollback_release": "central-v3-can-relay-20261223-yaw6r6",
+  "source_dirty": false,
+  "protocols": [
+    "host-bin/3",
+    "CAN3 FD v2",
+    "CAN1 Compact v2b"
+  ],
+  "dependency_pins": "../../canonical/build_central_usb.sh"
+}

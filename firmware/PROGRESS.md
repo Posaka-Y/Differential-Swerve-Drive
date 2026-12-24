@@ -1,5 +1,26 @@
 # Firmware progress
 
+## 2026-12-24　中央CAN3送信診断 yaw6r6tx（未書込み）
+
+**判定**　180603は中央の連続送信失敗判定による遮断と整合。具体的な失敗分岐は未確定。181938では100 ms周期の処理と送信調停の重なりが有力な調査対象。旧版には送信完了時刻もpoll間隔もなく、両走の原因が同一とは言えない。
+
+**観測**　中央6c341bc2 boot152＋駆動df06af88＋測位e081dc9c。各IDを `uv run tools/review_log.py ID` に指定し、照合済みfullrateの `tx_windows.txt` で比較。旧版では指令・適用・周期・workは5 ms、flags・tx_lossesは20 ms標本。Readyは最初のSTATE_FAST Ready標本。USB dropped_batchesとTRACE_STATUS再試行は各走0。
+
+- epoch1 180603はReadyから0/5.018/9.999 msの指令1/2/3でwork 194/123/397 µs。9.999 msで3局flags 3f、累計0→2、20.010 msで適用3/3/3・Fault 5/7、30.010 msで累計3。2つの増分窓の先頭にTRACE_POWERなし。最初の指令から約10 msの間にTRACE_CANは1枚。全408 tickの周期4981〜5018 µs、work最大510 µs。
+- epoch2 181307は増分0、1122 tickの周期4981〜5022 µs、work最大631 µs。極性ACK待ち中止は別件。
+- epoch3 181938は累計3→10。Readyから6.55/6.85/7.75/25.85/26.65/30.19/39.05 sに増分を観測。直前の詳細tickは30.19 sの1件を除き電源・LED診断・TRACE_STATUS/POWERが重なるtick（5窓に1回の位相が7窓中6回、work 835〜895 µs）。増分窓のTRACE_CAN受信は順に15/20/15/17/17/17/15枚。全12366 tickの周期4852〜5146 µs、work最大921 µs。これだけでは20 ms内のどのバッチが遅れたかは決まらない。
+
+**時間見積り**　論理CAN3はFDCAN2。APB1 16 MHz、NBTP 16 tq、DBTP 8 tqで標準ID、FD+BRS 1/2 Mbit/s。調停・ACK・IFS等約30 bitと速い側の制御・CRC等約37 bitを仮定し、動的スタッフ・再送・ソフト待ちを除き約49＋4×DLCバイト数 µs。通常は0x231〜233各48 B→0x021 24 Bで4枚168 B、約0.87 ms。初回と許可再試行は0x431〜433各32 Bもあり7枚264 B、約1.40 ms。スタッフを保守的に全体に25%加えても単独約1.09/1.75 ms。これは期限保証ではない。
+
+- 上り0x2b1〜3は各64 B/5 msで計約0.92 ms、0x2d1〜3は各16 B/20 msで計約0.34 ms。全周期0x5e1〜3は主に48/64 B、分割0x5f1〜3は32 B、0x5a1〜3は各64 B/20 msまたはイベント。例として64 B×3の全周期＋64 B診断1枚だけで約1.22 ms。軌道・COMMITはこれらより優先だが、送信開始済み1枚を追い越せず、次の投入が遅れると各隙間で上りが先行可能。許可はSTATE・CURRENT・0x401〜3の識別より低優先。全上りを一律に加算するのも不適切。
+- 旧版は先頭受付後、上半身（変化時または4 tickごと）、LED（状態変化または50 ms等）、USB出力、trace_work、低優先traceのCRC/COBS・CDC flush後に初回poll。ループ内はINA 2ポートの非同期状態遷移（100 ms開始、5 msは打切りで待機なし）、tud_task、最大16組の受信、ホスト最大2フレーム分の読取り。workはUSB poll後からtick末までで、trace符号化やtick間の待ちを含まない。保守用の最大1800 µs待ちは通常走行経路外。
+
+**根拠と変更**　[ST RM0440 Rev 9 §44.4.27〜32](https://www.st.com/resource/en/reference_manual/rm0440-stm32g4-series-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=2008) と [DAR](https://www.st.com/resource/en/reference_manual/rm0440-stm32g4-series-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=1958)。中央はDAR=0、駆動も中央向けはDARをクリアし調停負け時に自動再送。FIFO満杯TFQFと投入位置TFQPIを使用。TXBCRは中止要求であり送信完了と競合し得る。BTO/BCFは次の同slotへの新規要求で消える。BRP中の再要求は無視され、scan中はBARの処理が遅れ得る。古いBTOで進む合成条件は旧BINで再現、実機での発生は未確認。
+
+- [候補5d8efb4a](releases/central-v3-can-relay-20261224-yaw6r6tx/manifest.json) は安全判断後、LED・USB出力前に先頭を投入し、受信処理後とtrace送出前にもpoll。BAR/BRP保留中の完了採用と後続投入を防止。TXBAR直前も期限・非常停止・bus-offを再確認。最終BTOが3 ms以後に見えても送信時刻を証明できず失敗扱い。3回連続遮断、軌道3枚完了後のCOMMIT、yaw6・LEAD/PREVIEW 40 msを維持。低優先[0x97](../docs/communication/CENTRAL_HOST_BOUNDARY_V3.md)は記録中の失敗と成功最大更新のみ各60 B。通常の駆動ビルドはR7のまま、DSD_DRIVE_R6=1は保存R6のSHA照合後に中央許可タグを選択。
+- オフラインでbuild.ps1、CTest 30/30、Unicorn CAN・起動・受信・送信境界2999/3000 µs・途中中止・rotation・full/burst・旧yaw6r6と候補経由のR6↔R7中断復旧を確認。全周期では850指令すべて3局と一致。詳細件数はmanifest。実時間、実配線、再送、診断による負荷の増減は未検証。
+- 次は台上で保存R6・測位版を照合し、固定・停止手段を確認して全周期記録でReady、許可、停止、再始動なし、成功最大・失敗理由・USB破棄・周期を確認。床上は経路と周囲、停止手段、測位を別に確認し、同じ青1.0閉路で181938と比較。異常時は自動再開しない。実機・mini PC操作なし。
+
 ## 2026-12-24　181938 R6の2本目（青1.0、完走）と中央CAN送信損失の増加
 
 - 54.35秒で完走、fault 0。232836（A1）対181938（A2）：位置最大33.91/34.49 mm、方位最大2.583/2.667°、輪速遅れの局別中央値125/126 ms（局別差は最大2 ms）、舵差p95 2.07〜2.19/1.70〜1.89°、飽和0.93〜1.48/1.10〜1.23%。初期舵・出発姿勢に差があり、A1の上半身姿勢は未記録。
