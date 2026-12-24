@@ -129,7 +129,7 @@ typedef struct __attribute__((packed)) {
 | `0x91 TRACE_TICK` / `0x95 TRACE_SHORT` | Central → Host | 計200 Hz | R11。詳細200 B、短縮128 B。制御出力・適用番号と実測を記録。 |
 | `0x93 TRACE_POWER` / `0x96 TRACE_STATUS` | Central → Host | 10 Hz | R11。INA状態と低優先USB FIFO統計。 |
 | `0x94 TRACE_GROUP` | Central → Host | 可変 | R11。最大240 B、種別・長さ・データの繰り返し。 |
-| `0x97 TRACE_TX` | Central → Host | 失敗時・成功最大更新時 | yaw6r6tx。記録専用、単独またはTRACE_GROUP内の60 B。CAN3の送信結果。 |
+| `0x97 TRACE_TX` | Central → Host | 失敗時・成功最大更新時 | yaw6r6tx以降。記録専用、単独またはTRACE_GROUP内の60 B。CAN3の送信結果。 |
 | `0x92 TRACE_CAN` | Central → Host | 可変 | R10。中央受信µs u64、標準CAN ID u16、長さu8、FR01データ。詳細は[正本収録](../testing/V3_FULLRATE_CANONICAL.md)。 |
 | `0x8E MOTOR_FEEDBACK` | Central → Host | 最大50 Hz | R9で追加。新規CAN標本のある周期のみ。対応する0x81と中央時刻が同一。 |
 | `0x8F CONTROL_DIAG` | Central → Host | 2 Hz | R14から。LE 40 B（`<QI7f`）。time_us、gains_hash、kp_xy、kp_yaw、kd_xy、kd_yaw、max_corr_v_mps、max_corr_omega_rad_s、feedback_taper_mps の順。HELLOと既存フレームは変更なし。正本のハッシュと7値を照合し、1.5秒以上未受信または旧版は未報告。不一致・未報告は表示のみで始動判定には使わない。 |
@@ -294,8 +294,17 @@ map
 
 ROSは同じ中央時刻の /sysid/telemetry に motor_feedback を加える。専用旋回試験では samples.jsonl の motor_frames に保存し、停止確認時にも残りを回収する。従来の motor_current_a と peak_a は2モーター分の指令絶対値和。診断の指令・返信の最大値は独立で、比を電流追従率として扱わない。過去のR8以前のログでは返信をゼロ扱いしない。
 
-### CAN3 送信診断 0x97（2026-12-24 未配備候補）
+### CAN3 送信診断 0x97（2026-12-24）
 
 詳細・全周期・発進窓の記録中、既存の低優先FIFOへ追加する。LE `<Q4IH4B2x7I`。中央判定時刻µs (u64)、指令番号（軌道なしは0）、先頭受付からの経過µs、先頭受付→初回を含む最大poll間隔µs、HELLO以降の記録中の成功最大µs（各u32）、標準ID (u16)、理由・1始まりの枚目・枚数・slotビットマスク（各u8）、予約2 B、TXBRP/TXBTO/TXBCF/TXFQS/PSR/ECR/TXBAR（各u32、成功時0）。同期投入拒否では拒否分までを枚数とする。
 
 理由0は成功最大更新、1は3 msで保留または後続未送信、2は保留解除後BTOなし、3は投入不可、4は非常停止、5はbus-off、6は最終BTO確認時に3 ms以上、7は次tickに残存。6でも失敗判定を維持。値は順次読出しで同時標本ではない。PSRのLEC等は先行読出しで更新され得る。USB欠落・FIFO破棄時には全件性を保証しない。既存の0x91/95のstaged・committedはソフトウェア受付を示す。
+
+
+#### yaw6r6fifo の送信順と診断
+
+[RM0440 Rev 9 pp.1973–1975](https://www.st.com/resource/en/reference_manual/rm0440-stm32g4-series-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=1974) の Tx FIFO と Transmit cancellation、[§44.4.26–32](https://www.st.com/resource/en/reference_manual/rm0440-stm32g4-series-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=2007) に従う。中央FDCAN2のTFQM=0、空き3枠を確認し、TFQPIから循環順に軌道0x231〜233をコピーする。非常停止・bus-off・3 msを再確認し、一度のTXBAR=7で要求する。FIFO先頭が調停に参加し、他局の送信中は割り込めない。調停負けでも自動再送（DAR=0）で先頭を維持する。全枠のBAR消去（scan待ち解消）→BRP消去→BTO全ビット成立を確認して初めて、優先度の高いCOMMIT 0x021を単独で要求する。その完了後、許可があれば0x431〜433を同様にまとめる。PREPARE等は従来どおり単発。
+
+RMはFIFOでの個別取消しを想定せず、先頭以外の取消しだけではget index・空き数は進まない。中止時は未投入分を捨て、組のBAR・BRPに残る全枠へTXBCRを要求する。BARからBRPへの遅延に備え再pollし、BAR・BRP・BCRが消えるまで次の要求を出さない。ESTOPは通常組を破棄し空き次第先に送る。送信開始済みの1枚は取り消せない場合があり、成功時はBTOとBCFが両方立ち得る。中止済みの組はその場合も再開しない。BTO・BCFは次の同枠のBARでクリアされる。BCF単独は成功でも取消し完了の待ち条件でもない。
+
+0x97の配置は不変。slotは従来の単一ビットに加え3枚同時要求で0x07。枚目・IDは組内の先頭からBAR・BRP残存またはBTO未成立の最初、全完了なら組の最終。要求前は次の先頭とslot=0。レジスタ採取との時間差があり、pendingはBARとBRPの論理和をslotでマスクした参考値。成功最大だけの記録から全周期の分位点は復元できない。

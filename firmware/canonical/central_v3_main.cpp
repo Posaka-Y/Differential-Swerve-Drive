@@ -55,6 +55,7 @@ extern "C" void NMI_Handler()
 }
 
 static bool estop_ok() { return clock_ok() && (GPIOC->IDR&5)==4; } // PC0 EST_OK_N, PC2 USB fault_N
+static uint32_t cancelling;
 static void coil(bool on) { GPIOC->BSRR=on && clock_ok() && estop_ok() ? 2 : 2u<<16; }
 #ifdef DSD_CAN_RELAY
 extern "C" const uint8_t __v3_tag;
@@ -67,7 +68,7 @@ static bool maintenance_ok()
 static bool maintenance_tx(bool drive,uint16_t id,const uint8_t *data,uint8_t len)
 {
     auto *can=drive ? FDCAN2 : FDCAN3;
-    if (drive && (can->TXBAR || can->TXBRP)) return false;
+    if (drive && (cancelling || can->TXBAR || can->TXBRP || can->TXBCR)) return false;
     if (!maintenance_ok() || (can->TXFQS & (1u<<21))) return false;
     const uint32_t slot=1u<<((can->TXFQS>>16)&3);
     fdcan_frame_t frame{};
@@ -100,14 +101,25 @@ static bool can1(uint16_t id, const uint8_t *data)
 // or survive its failed completion. Nothing waits in the control loop.
 static struct {
     fdcan_frame_t frames[7];
-    unsigned next,count;
+    unsigned next,count,width,first;
     uint32_t slot,started,last,gap,command;
     bool failed;
 } tx;
 static bool bus_off() { return FDCAN2->PSR&(1u<<7); }
+// A cancellation can race a delayed BAR. Keep draining even between batches.
+static bool draining()
+{
+    if (!cancelling) return false;
+    const uint32_t bar=FDCAN2->TXBAR;
+    const uint32_t pending=(bar | FDCAN2->TXBRP) & cancelling;
+    if (pending) FDCAN2->TXBCR=pending;
+    else if (!(FDCAN2->TXBCR & cancelling)) cancelling=0;
+    return cancelling!=0;
+}
 static void abort_batch()
 {
-    if (tx.slot) FDCAN2->TXBCR=tx.slot;
+    cancelling |= tx.slot;
+    draining();
     tx.next=tx.count=tx.slot=0;
 }
 enum TxReason { Peak, Deadline, Unsent, Enqueue, Estop, BusOff, LateComplete, NextTick };
@@ -125,9 +137,15 @@ static void finish_tx(TxReason reason,uint32_t now,uint32_t psr,uint16_t rejecte
     r.command=tx.command;
     r.elapsed=now-tx.started;
     r.gap=tx.gap;
-    r.id=rejected ? rejected : tx.frames[tx.next].id;
+    unsigned index=tx.next;
+    if (tx.slot && tx.width>1) {
+        const uint32_t bar=FDCAN2->TXBAR, brp=FDCAN2->TXBRP, bto=FDCAN2->TXBTO;
+        while (index+1<tx.next+tx.width &&
+               !((bar | brp | ~bto) & (1u<<((tx.first+index-tx.next)%3)))) ++index;
+    }
+    r.id=rejected ? rejected : tx.frames[index].id;
     r.reason=reason;
-    r.frame=rejected ? tx.count+1 : tx.next+1;
+    r.frame=rejected ? tx.count+1 : index+1;
     r.count=tx.count+bool(rejected);
     r.slot=tx.slot;
     if (reason) {
@@ -151,14 +169,19 @@ static void finish_tx(TxReason reason,uint32_t now,uint32_t psr,uint16_t rejecte
 #endif
 }
 #ifdef DSD_CAN_RELAY
+static TxReason blocked;
 static bool tx_allowed()
 {
-    return (estop_ok() || tx.frames[0].id==V2_ESTOP) && !bus_off() &&
-           clock_micros()-tx.started<3000;
+    if (!estop_ok() && tx.frames[0].id!=V2_ESTOP) blocked=Estop;
+    else if (bus_off()) blocked=BusOff;
+    else if (clock_micros()-tx.started>=3000) blocked=Enqueue;
+    else return true;
+    return false;
 }
 #endif
 static void poll_tx()
 {
+    const bool busy=draining();
     if (!tx.count) return;
     const uint32_t now=clock_micros(), psr=FDCAN2->PSR;
     if (now-tx.last>tx.gap) tx.gap=now-tx.last;
@@ -173,20 +196,28 @@ static void poll_tx()
             if (expired) finish_tx(Deadline,now,psr);
             return;
         }
-        if (!(FDCAN2->TXBTO&tx.slot)) return finish_tx(Unsent,now,psr);
+        if ((FDCAN2->TXBTO&tx.slot)!=tx.slot) return finish_tx(Unsent,now,psr);
         // BTO proves delivery but has no timestamp. Preserve the watchdog.
-        if (tx.next+1==tx.count) {
-            return finish_tx(expired ? LateComplete : Peak,now,psr);
+        if (tx.next+tx.width==tx.count) {
+            const uint32_t at=clock_micros();
+            return finish_tx(at-tx.started>=3000 ? LateComplete : Peak,at,psr);
         }
         tx.slot=0;
-        ++tx.next;
+        tx.next+=tx.width;
         if (expired) return finish_tx(Deadline,now,psr);
     }
     if (expired) return finish_tx(Enqueue,now,psr);
     // A previous cancellation is asynchronous. Do not queue behind it.
-    if (FDCAN2->TXBAR || FDCAN2->TXBRP) return;
+    if (busy || FDCAN2->TXBAR || FDCAN2->TXBRP || FDCAN2->TXBCR) return;
+    tx.width=1;
 #ifdef DSD_CAN_RELAY
-    fdcan_send_guarded(FDCAN_DRIVE_FD,&tx.frames[tx.next],tx_allowed,&tx.slot);
+    const auto *f=&tx.frames[tx.next];
+    if (tx.next+3<=tx.count && (f->id==V2_TRAJECTORY+1 || f->id==V2_PERMISSION+1) &&
+        f[1].id==f->id+1 && f[2].id==f->id+2) tx.width=3;
+    tx.first=(FDCAN2->TXFQS>>16)&3;
+    blocked=Peak;
+    if (!fdcan_send_guarded(FDCAN_DRIVE_FD,f,tx.width,tx_allowed,&tx.slot) && blocked!=Peak)
+        finish_tx(blocked,clock_micros(),FDCAN2->PSR);
 #else
     const uint32_t slot=1u<<((FDCAN2->TXFQS>>16)&3);
     if (fdcan_send(FDCAN_DRIVE_FD,&tx.frames[tx.next])) tx.slot=slot;

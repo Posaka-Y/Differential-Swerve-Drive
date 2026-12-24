@@ -514,9 +514,10 @@ int main()
     negative_wheel=false;
     host_send(TELEOP_INPUT,TeleopInput{++inputs,0,Connected|R1,.1f,0,0});
     assert(step()==OperationState::Running && negative_wheel);
-    // An isolated completion loss clears on success. Three consecutive
+    // Two consecutive completion losses clear on success. Three consecutive
     // asynchronous misses must drop the coil, even if enqueue always works.
     missed_completion=true;
+    assert(step()==OperationState::Running && coil);
     assert(step()==OperationState::Running && coil);
     missed_completion=false;
     assert(step()==OperationState::Running && coil);

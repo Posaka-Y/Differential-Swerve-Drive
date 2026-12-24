@@ -15,6 +15,7 @@ def pairing(build):
     for relay, old, new in (
         (images.CENTRAL_YAW6_R6, images.DRIVE_R6, images.DRIVE_R7),
         (images.CENTRAL_YAW6_R6_TX, images.DRIVE_R6, images.DRIVE_R7),
+        (images.CENTRAL_YAW6_R6_FIFO, images.DRIVE_R6, images.DRIVE_R7),
         (images.CENTRAL_YAW6, images.DRIVE_20261221_R5, images.DRIVE_R6),
     ):
         central = images.read_image(relay)

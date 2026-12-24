@@ -70,6 +70,8 @@ class Central:
             addr = s["usb_trace_write"]
             u.hook_add(UC_HOOK_CODE, self.endpoint, "usb_write", begin=addr, end=addr)
         self.delay_add = False
+        self.word(CAN+0x4c4, 3)  # empty drive TX FIFO
+        self.adds = []
 
         def read_bar(cpu, kind, addr, size, value, opaque):
             if not self.delay_add:
@@ -143,19 +145,25 @@ class Central:
         if addr & 255 == 0x94:
             self.word(addr - 4, 0)
             return
-        assert value == 1
-        self.word(addr + 8, 1)  # TXBTO, no pending TX
-        buf = MSGRAM + block * 0x350 + 158 * 4
-        ident, header = self.word(buf) >> 18, self.word(buf + 4)
-        n = LENGTHS[(header >> 16) & 15]
-        data = bytes(u.mem_read(buf + 8, n))
+        first = (self.word(addr - 8) >> 16) & 3
+        count = value.bit_count()
+        assert value == sum(1 << ((first+i) % 3) for i in range(count))
+        self.word(addr + 8, self.word(addr + 8) | value)
         if block == 1:
-            assert (header & 0x300000) == 0x300000
-            self.tx.append((ident, data))
-        elif ident == 0x380:
-            assert not data[7] & 1, "upper actuator enabled"
-        elif ident == 0x6B4:
-            self.maintenance.append((ident, data))
+            self.adds.append(value)
+            self.word(addr - 8, 3 | (((first+count) % 3) << 16))
+        for i in range(count):
+            buf = MSGRAM + block * 0x350 + 158 * 4 + ((first+i) % 3)*72
+            ident, header = self.word(buf) >> 18, self.word(buf + 4)
+            n = LENGTHS[(header >> 16) & 15]
+            data = bytes(u.mem_read(buf + 8, n))
+            if block == 1:
+                assert (header & 0x300000) == 0x300000
+                self.tx.append((ident, data))
+            elif ident == 0x380:
+                assert not data[7] & 1, "upper actuator enabled"
+            elif ident == 0x6B4:
+                self.maintenance.append((ident, data))
 
     def set_time(self, ms):
         self.word(self.sym["milliseconds"], self.origin_ms + ms)
@@ -274,8 +282,8 @@ class Rig:
         assert 0 <= sensor_delay_ms < 5
         self.origin = self.sensor.ticks // 48 - 1000 * sensor_delay_ms
         archived = None
-        if release in (images.CENTRAL_YAW6_R6, images.CENTRAL_YAW6_R6_TX) or (
-                release is None and self.central.sym["__v3_tag"] in (0x6c341bc2, 0x5d8efb4a)):
+        if release in (images.CENTRAL_YAW6_R6, images.CENTRAL_YAW6_R6_TX, images.CENTRAL_YAW6_R6_FIFO) or (
+                release is None and self.central.sym["__v3_tag"] in (0x6c341bc2, 0x5d8efb4a, 0x7f64ec67)):
             archived = images.read_image(images.DRIVE_R6)
         elif release == images.CENTRAL_YAW6:
             archived = images.read_image(images.DRIVE_20261221_R5)
@@ -414,7 +422,7 @@ class Rig:
         for ident, data in s.tx:
             c.deliver(False, ident, data)
         s.tx.clear()
-        # poll_tx advances one queued frame per main-loop pass (up to seven).
+        # Drain single frames and FIFO groups at the same virtual time.
         c.poll()
         while c.tx and len(c.tx) < 8:
             before = len(c.tx)
@@ -625,7 +633,7 @@ def main():
         raise RuntimeError("run without -O")
     release = None if "--candidate" in sys.argv else images.CENTRAL_20261221_R11
     r = Rig(release=release)
-    if release is None and r.central.sym["__v3_tag"] in (0x6c341bc2, 0x5d8efb4a):
+    if release is None and r.central.sym["__v3_tag"] in (0x6c341bc2, 0x5d8efb4a, 0x7f64ec67):
         check_mixed(Rig(release=None), images.DRIVE_20261221_R5)
     if release is None and r.central.sym["__v3_tag"] == 0x9af64f34:
         check_mixed(Rig(release=None), images.DRIVE_R6)

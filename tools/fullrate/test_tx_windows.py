@@ -41,3 +41,9 @@ class Windows(unittest.TestCase):
         self.assertEqual(trace.tx[0][1:4], (42, 3000, 580))
         text = report([tick(10000, 42), *records(group)], [9, 7])
         self.assertIn("@13000 cmd=42 late-complete 7/7 id=433 elapsed=3000 gap=580 peak=2700", text)
+
+    def test_fifo_masks(self):
+        data = link.LAYOUT[link.TRACE_TX].pack(13000, 42, 3000, 450, 2700, 0x232, 1, 2, 4, 7,
+                                              2, 1, 0, 0, 0, 0, 4)
+        text = report([tick(10000, 42), (link.TRACE_TX, data)], [9, 7])
+        self.assertIn("pending=0x6 bto=0x1 bcf=0x0", text)

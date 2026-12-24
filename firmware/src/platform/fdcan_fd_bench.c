@@ -141,11 +141,10 @@ bool fdcan_init(fdcan_bus_t bus, fdcan_mode_t mode)
 #ifdef DSD_CAN_RELAY
 bool fdcan_send(fdcan_bus_t bus, const fdcan_frame_t *frame)
 {
-    return fdcan_send_guarded(bus,frame,0,0);
+    return fdcan_send_guarded(bus,frame,1,0,0);
 }
 
-bool fdcan_send_guarded(fdcan_bus_t bus, const fdcan_frame_t *frame,
-                        bool (*allowed)(void), uint32_t *slot)
+static bool write_tx_element(fdcan_bus_t bus, const fdcan_frame_t *frame, uint32_t put_index)
 #else
 bool fdcan_send(fdcan_bus_t bus, const fdcan_frame_t *frame)
 #endif
@@ -154,8 +153,6 @@ bool fdcan_send(fdcan_bus_t bus, const fdcan_frame_t *frame)
     if (bus != FDCAN_BUS_CENTRAL) return false; /* RX-only C620 boundary. */
 #endif
     const fdcan_hw_t *hw = &fdcan_hw[bus];
-    fdcan_registers_t *can = hw->regs;
-
     static const uint8_t lengths[16] = {0,1,2,3,4,5,6,7,8,12,16,20,24,32,48,64};
     uint32_t encoded = 0;
     while (encoded < 16 && lengths[encoded] != frame->dlc) ++encoded;
@@ -164,11 +161,11 @@ bool fdcan_send(fdcan_bus_t bus, const fdcan_frame_t *frame)
         (frame->brs && !frame->fd)) {
         return false;
     }
-    if ((can->TXFQS & (1UL << 21)) != 0U) { /* TFQF: FIFO full */
-        return false;
-    }
-
+#ifndef DSD_CAN_RELAY
+    fdcan_registers_t *can = hw->regs;
+    if (can->TXFQS & (1UL << 21)) return false;
     const uint32_t put_index = (can->TXFQS >> 16) & 3UL;
+#endif
     volatile uint32_t *element = msgram_base(hw) + MSGRAM_TXBUF_OFFSET_WORDS +
                                  put_index * MSGRAM_ELEMENT_WORDS;
 
@@ -193,14 +190,36 @@ bool fdcan_send(fdcan_bus_t bus, const fdcan_frame_t *frame)
         element[2+i] = word;
     }
 
-#ifdef DSD_CAN_RELAY
-    // Copying the payload may be interrupted. Recheck just before TXBAR.
-    if (allowed && !allowed()) return false;
-    if (slot) *slot = 1UL << put_index;
-#endif
+#ifndef DSD_CAN_RELAY
     can->TXBAR = 1UL << put_index;
+#endif
     return true;
 }
+
+#ifdef DSD_CAN_RELAY
+bool fdcan_send_guarded(fdcan_bus_t bus, const fdcan_frame_t *frames, unsigned count,
+                        bool (*allowed)(void), uint32_t *slot)
+{
+    const fdcan_hw_t *hw = &fdcan_hw[bus];
+    fdcan_registers_t *can = hw->regs;
+    // RM0440 Rev 9 p.1974: consecutive elements from TFQPI, one add request.
+    const uint32_t status = can->TXFQS;
+    uint32_t put_index = (status >> 16) & 3U;
+    if (!count || count > 3 || put_index >= 3 || (status & (1UL << 21)) ||
+        (count > 1 && ((status & 7U) < count || (can->TXBC & (1UL << 24))))) return false;
+    uint32_t mask = 0;
+    for (unsigned n = 0; n < count; ++n) {
+        if (!write_tx_element(bus,frames+n,put_index)) return false;
+        mask |= 1UL << put_index;
+        put_index = (put_index + 1) % 3;
+    }
+    // An interrupt during any copy must leave the entire group unrequested.
+    if (allowed && !allowed()) return false;
+    can->TXBAR = mask;
+    if (slot) *slot = mask;
+    return true;
+}
+#endif
 
 bool fdcan_receive(fdcan_bus_t bus, fdcan_frame_t *frame)
 {

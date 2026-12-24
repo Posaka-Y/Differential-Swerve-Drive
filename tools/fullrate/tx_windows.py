@@ -88,7 +88,9 @@ def report(stream, binding):
         details.setdefault(i, []).append(
             f"@{stamp} cmd={cmd} {reason} {index}/{count} id={ident:03x} "
             f"elapsed={elapsed} gap={gap} peak={high} slot={slot:x} "
-            + "/".join(f"{v:08x}" for v in regs))
+            + "/".join(f"{v:08x}" for v in regs)
+            + (f" pending=0x{slot & (regs[0] | regs[6]):x} bto=0x{slot & regs[1]:x}"
+               f" bcf=0x{slot & regs[2]:x}" if slot.bit_count() > 1 else ""))
 
     def count(start, end):
         return bisect_right(arrivals, end)-bisect_right(arrivals, start)
