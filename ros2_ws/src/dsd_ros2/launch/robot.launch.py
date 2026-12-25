@@ -161,7 +161,7 @@ def robot(context):
     if upper_dm:
         actions.append(node("upper_dm", sdk_path=arg("upper_sdk"), uid_dir=arg("upper_uid_dir")))
     if mode != "inspect" and arg("external_pad") != "true" and (not sim or arg("gamepad") == "true"):
-        actions.append(node("teleop", multi_trial=ground or bool(multi) or (mode == "trial" and trench), manual=mode not in ("trial", "probe") and not route and not use_mission, require_upper_drive_ok=upper_dm))
+        actions.append(node("teleop", multi_trial=ground or bool(multi) or (mode == "trial" and trench), manual=mode not in ("trial", "probe") and not route and not use_mission, require_upper_drive_ok=upper_dm, max_v_mps=float(arg("teleop_max_v_mps")), max_omega_rad_s=float(arg("teleop_max_omega_rad_s"))))
     if arg("use_urg") == "true":
         usb = PathJoinSubstitution([FindPackageShare("urg_node2_nl"), "launch", "usb_view.launch.py"])
         actions.append(IncludeLaunchDescription(PythonLaunchDescriptionSource(usb)))
@@ -210,6 +210,8 @@ def generate_launch_description():
             DeclareLaunchArgument("multi_preset", default_value="", choices=["","hold","repeat30","speeds","all"]),
             DeclareLaunchArgument("capture_mode", default_value="full", choices=["full","burst"]),
             DeclareLaunchArgument("fullrate_dir", default_value=""),
+            DeclareLaunchArgument("teleop_max_v_mps", default_value="1.0"),
+            DeclareLaunchArgument("teleop_max_omega_rad_s", default_value="1.0"),
             DeclareLaunchArgument("trial_config", default_value=""),
             DeclareLaunchArgument("params_file", default_value=""),
             DeclareLaunchArgument("urdf_path", default_value=""),

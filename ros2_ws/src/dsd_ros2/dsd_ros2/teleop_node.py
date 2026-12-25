@@ -107,6 +107,8 @@ class Teleop(Node):
         self.allow_wait = self.declare_parameter("allow_wait_for_device", True).value
         self.mapper = TeleopMapper(require_arm=True)
         self.manual = self.declare_parameter("manual", True).value
+        self.max_v_mps = float(self.declare_parameter("max_v_mps", 1.0).value)
+        self.max_omega_rad_s = float(self.declare_parameter("max_omega_rad_s", 1.0).value)
         self.multi = self.declare_parameter("multi_trial", False).value
         self.multi_started = self.multi_stopped = self.multi_released = False
         self.multi_session = None
@@ -316,7 +318,11 @@ class Teleop(Node):
                         0 <= now - self.upper_ok_at < SAFETY_LIMITS["teleop_timeout_ms"] * 10**6),
             stationary=self.manual and fresh,
             feedback=self.feedback,
-            axes=(axis(e.ABS_Y), axis(e.ABS_X), axis(e.ABS_RX)),
+            axes=(
+                axis(e.ABS_Y) * self.max_v_mps,
+                axis(e.ABS_X) * self.max_v_mps,
+                axis(e.ABS_RX) * self.max_omega_rad_s,
+            ),
             r_axis=axis(e.ABS_RY),
         )
 
