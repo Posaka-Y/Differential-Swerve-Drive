@@ -85,9 +85,10 @@ class Planner(SessionNode):
         self.returning = self.route == "return_home"
         self.field_margin = self.declare_parameter("field_margin", False).value
         # Anchor once after the probe. Keep the existing soft updates in motion.
-        self.measured_departure = self.field_margin and self.route == "trench_four_smooth"
+        four_trenches = self.route in ("trench_four_smooth", "trench_four_fast")
+        self.measured_departure = self.field_margin and four_trenches
         self.result_pub = self.create_publisher(String, "/trial/status", qos.QOS_EVENT) if (
-            self.returning or self.route == "trench_four_smooth") else None
+            self.returning or four_trenches) else None
         self.ground = self.declare_parameter("ground_trial", False).value
         caps = self.declare_parameter("trench_caps", "1.00").value
         self.lap = 0
@@ -101,7 +102,10 @@ class Planner(SessionNode):
             self.start_yaw_deg = finite(self.declare_parameter("start_yaw_deg", 0.0).value)
             x = self.declare_parameter("start_x_m", math.nan).value
             y = self.declare_parameter("start_y_m", math.nan).value
-            self.trench_speed = self.declare_parameter("trench_speed", 0.5).value
+            speeds = TRENCH_ROUTES[self.route].allowed_speeds
+            self.trench_speed = self.declare_parameter("trench_speed", speeds[0]).value
+            if self.trench_speed not in speeds:
+                raise ValueError(f"invalid trench_speed for {self.route}")
             self.team = self.declare_parameter("team", "blue").value
         corridor = self.declare_parameter("trench_corridor", "standard").value
         self.gentle = corridor == "gentle"

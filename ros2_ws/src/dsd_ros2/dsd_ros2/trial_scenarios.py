@@ -40,7 +40,8 @@ class Scenario:
             if rpm is not None or (speed_mps is not None and speed_m_s is not None):
                 raise ValueError("specify one trench speed in m/s")
             speed = speed_m_s if speed_m_s is not None else speed_mps
-            self.cycle = TRENCH_ROUTES[scenario](0.5 if speed is None else speed, team, dwell)
+            route = TRENCH_ROUTES[scenario]
+            self.cycle = route(route.allowed_speeds[0] if speed is None else speed, team, dwell)
             self.duration = self.cycle.duration
             return
         if speed_m_s is not None:

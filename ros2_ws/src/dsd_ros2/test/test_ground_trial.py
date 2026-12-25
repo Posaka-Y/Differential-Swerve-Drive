@@ -104,6 +104,8 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j, 
             else:
                 home = r.route_plan.home
                 initial = 6.493785694467013+3.4632624415748663j if r.measured_departure else home
+                if r.route == "trench_four_fast":
+                    initial = home
                 heading = math.pi/2 if r.use_map_localization else math.radians(r.start_yaw_deg)
             walls = bay_timber()
             anchor, axis = 0j, cmath.exp(1j*heading)
@@ -259,6 +261,10 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j, 
                 required = min(.080, clearance(initial, initial, walls)-.0001) if departure else .080
                 # The 1.20 candidate has a separate 50 mm timber criterion
                 # (trench-ramp-20261223). Retain 80 mm for all baseline runs.
+                # G3Y: check the tracking guard as residual clearance in this
+                # stepped plant. The 75 mm design bound is on the ideal path.
+                if r.route == "trench_four_fast":
+                    required = TrenchCycle.safety_m
                 if r.measured_departure and 1.2 in r.caps:
                     required = .050
                 assert margin >= required
@@ -1209,3 +1215,13 @@ def test_gentle_single(runner, preview):
     from dsd_ros2.trajectory import GentleFour
     run_sil(runner, 0, False, options=("--preview-ms", "40") if preview else ())
     assert isinstance(runner.route_plan, GentleFour)
+
+
+@pytest.mark.parametrize("runner", [
+    dict(route="trench_four_fast", team=team, trench_speed=3., planner_mode="feedforward",
+         field_margin=True, start_yaw_deg=180.)
+    for team in ("blue", "red")
+], indirect=True)
+def test_ground_trench_four_fast(runner):
+    assert runner.measured_departure
+    run_sil(runner, 0, False, options=("--yaw6",))

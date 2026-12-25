@@ -167,13 +167,14 @@ def field_home(team):
 class TrenchCycle:
     """Fixed heading. Home-relative for trials, absolute map coordinates with map_start."""
 
+    allowed_speeds = (.5, 1., 1.5, 2.)
     safety_m = .060
     safety_rad = math.radians(5)
     trench_ys = (2.481, 4.443)
 
     def __init__(self, speed_m_s=0.5, team="blue", dwell_s=1.0, *, map_start=None, field_margin=False):
-        if finite(speed_m_s) not in (0.5, 1.0, 1.5, 2.0) or team not in ("blue", "red"):
-            raise ValueError("expected 0.5/1.0/1.5/2.0 m/s and blue/red")
+        if finite(speed_m_s) not in self.allowed_speeds or team not in ("blue", "red"):
+            raise ValueError(f"expected {self.allowed_speeds} m/s and blue/red")
         if finite(dwell_s) <= 0:
             raise ValueError("expected positive dwell")
         self.home = field_home(team) if field_margin else complex(6.612 if team == "blue" else 0.388, 3.462)
@@ -332,23 +333,8 @@ class _SmoothLeg:
         if self.corridor:
             ns_cap, ns_accel, ns_brake, a_lat_max, window = self.corridor
         trench_cap = self.high_speed_trench_cap if high_speed else .80
-        path, limit = [], []
-        for p, curvature in _fillet_path(points):
-            # Subdivide long straights so acceleration and braking can meet.
-            if path:
-                a = path[-1]
-                n = math.ceil(abs(p-a)/.012)
-                for k in range(1, n):
-                    path.append(a+(p-a)*(k/n))
-                    limit.append(speed**2)
-            path.append(p)
-            limit.append(min(speed**2, a_lat_max/curvature, (self.rate_max/curvature)**2)
-                         if curvature else speed**2)
-        # Reserve tracking margin for map slew on both trench straights.
-        for i, p in enumerate(path):
-            if ((entering and p.imag == points[-1].imag)
-                    or (exiting and p.imag == points[0].imag)):
-                limit[i] = min(limit[i], trench_cap**2)
+        path, limit = self._sample_path(points, _fillet_path(points), speed, a_lat_max,
+                                        trench_cap, entering, exiting)
         ds = [abs(b-a) for a, b in itertools.pairwise(path)]
         if self.corridor:
             # Classify by tangent so this works in both home-relative and map frames.
@@ -357,7 +343,6 @@ class _SmoothLeg:
             for i, ns in enumerate(north_south):
                 if ns:
                     limit[i] = min(limit[i], ns_cap**2)
-        limit[0] = limit[-1] = 0.
         for i, distance in enumerate(ds):
             accel = ns_accel if self.corridor and north_south[i] else a_tan_max
             limit[i+1] = min(limit[i+1], limit[i]+2*accel*distance)
@@ -374,6 +359,30 @@ class _SmoothLeg:
                 if remaining <= 1.4:
                     braking = min(braking, .499)  # Allow for spline interpolation at the turn.
             limit[i] = min(limit[i], limit[i+1]+2*braking*ds[i])
+        self._spline(path, limit, ds, window if self.corridor else 1)
+
+    def _sample_path(self, points, geometry, speed, a_lat_max, trench_cap, entering, exiting):
+        path, limit = [], []
+        for p, curvature in geometry:
+            # Subdivide long straights so acceleration and braking can meet.
+            if path:
+                a = path[-1]
+                n = math.ceil(abs(p-a)/.012)
+                for k in range(1, n):
+                    path.append(a+(p-a)*(k/n))
+                    limit.append(speed**2)
+            path.append(p)
+            limit.append(min(speed**2, a_lat_max/curvature, (self.rate_max/curvature)**2)
+                         if curvature else speed**2)
+        # Reserve tracking margin for map slew on both trench straights.
+        for i, p in enumerate(path):
+            if ((entering and p.imag == points[-1].imag)
+                    or (exiting and p.imag == points[0].imag)):
+                limit[i] = min(limit[i], trench_cap**2)
+        limit[0] = limit[-1] = 0.
+        return path, limit
+
+    def _spline(self, path, limit, ds, window=1, *, fit_step=False):
         speeds = list(map(math.sqrt, limit))
         times = [0.]
         for i, distance in enumerate(ds):
@@ -383,6 +392,8 @@ class _SmoothLeg:
         # exactly zero velocity and acceleration at each dwell.
         self.controls = [path[0]]*3
         count = math.ceil(times[-1]/self.step)
+        if fit_step:
+            self.step = times[-1]/count
         for k in range(1, count):
             t = k*times[-1]/count
             i = bisect.bisect_right(times, t)-1
@@ -391,7 +402,7 @@ class _SmoothLeg:
             s = dt*(speeds[i]+.5*u*(speeds[i+1]-speeds[i]))
             self.controls.append(path[i]+(path[i+1]-path[i])*(s/ds[i]))
         self.controls.extend([path[-1]]*3)
-        if self.corridor and window > 1:
+        if window > 1:
             # Convolve with a boxcar, extending the stationary ends so that
             # the first and last three controls remain identical.
             pad = window-1
@@ -456,6 +467,67 @@ class TrenchFourSmooth(TrenchSmooth):
     """Continuous smooth entry/exit across all four trenches (3 -> 4 -> 2 -> 1 -> home)."""
 
     trench_ys = (2.481, 0.519, 4.443, 6.405)
+
+
+def _ramped_turns(points, max_cut):
+    """Integrate a quarter turn with linear curvature ramps over each outer 16%."""
+    intervals = 320
+    ramp = .16*intervals
+    q = [min(1., k/ramp, (intervals-k)/ramp) for k in range(intervals+1)]
+    scale = math.pi/(2*sum(q))
+    theta = itertools.accumulate(((a+b)*scale/2 for a, b in itertools.pairwise(q)), initial=0.)
+    tangent = [cmath.exp(1j*t) for t in theta]
+    delta = [(a+b)/2 for a, b in itertools.pairwise(tangent)]
+    yield points[0], 0.
+    for a, b, c in zip(points, points[1:], points[2:]):
+        incoming, outgoing = b-a, c-b
+        cut = min(max_cut, abs(incoming)/2, abs(outgoing)/2)
+        incoming, outgoing = incoming/abs(incoming), outgoing/abs(outgoing)
+        ds = cut/sum(delta).real
+        p = b-cut*incoming
+        yield p, 0.
+        for d, curvature in zip(delta[:-1], q[1:-1]):
+            p += ds*(d.real*incoming+d.imag*outgoing)
+            yield p, curvature*scale/ds
+        yield b+cut*outgoing, 0.
+    yield points[-1], 0.
+
+
+class _FastLeg(_SmoothLeg):
+    def __init__(self, points, speed, entering, exiting):
+        long_leg = entering and exiting and abs(points[2]-points[1]) > 5.
+        geometry = _ramped_turns(points, .32 if long_leg else .95)
+        path, limit = self._sample_path(points, geometry, speed, 1.3, 1.5, entering, exiting)
+        delta = [b-a for a, b in itertools.pairwise(path)]
+        ds = list(map(abs, delta))
+        ns = [abs(d.imag) > abs(d.real) for d in delta]
+        for i, distance in enumerate(ds):
+            accel = (2.2 if limit[i] < 2.2**2 else 1.8) if ns[i] else 1.3
+            limit[i+1] = min(limit[i+1], limit[i]+2*accel*distance)
+        remaining = 0.
+        for i in reversed(range(len(ds))):
+            remaining += ds[i]
+            brake = (2.2 if limit[i+1] < 2.0**2 else 1.2) if ns[i] else 1.3
+            if not entering and remaining <= 1.4:
+                brake = .499
+                if remaining <= .74:
+                    limit[i] = min(limit[i], .20**2)
+            limit[i] = min(limit[i], limit[i+1]+2*brake*ds[i])
+        self.step = .02 if long_leg else .08
+        self._spline(path, limit, ds, fit_step=True)
+
+
+class TrenchFourFast(TrenchFourSmooth):
+    """G3Y-18-12-22. Always use the inset field home, including relative trials."""
+
+    allowed_speeds = (3.,)
+    trench_ys = (2.481, .519, 6.405, 4.443)
+    leg_type = _FastLeg
+
+    def __init__(self, speed_m_s=3., team="blue", dwell_s=1., *, map_start=None, field_margin=True):
+        if dwell_s != 1.:
+            raise ValueError("trench_four_fast requires 1 s holds")
+        super().__init__(speed_m_s, team, dwell_s, map_start=map_start, field_margin=True)
 
 
 class _FieldBrakeLeg(_SmoothLeg):
@@ -541,6 +613,7 @@ TRENCH_ROUTES = {
     "trench_cycle": TrenchCycle,
     "trench_smooth": TrenchSmooth,
     "trench_four_smooth": TrenchFourSmooth,
+    "trench_four_fast": TrenchFourFast,
 }
 _DEFAULT_TRENCH = {name: cls() for name, cls in TRENCH_ROUTES.items()}
 DURATION.update({name: plan.duration for name, plan in _DEFAULT_TRENCH.items()})

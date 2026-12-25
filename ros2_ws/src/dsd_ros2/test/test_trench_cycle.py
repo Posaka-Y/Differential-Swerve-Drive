@@ -385,3 +385,84 @@ def test_corridor_rejected_outside_field():
     from dsd_ros2.trajectory import parse_trench_caps
     with pytest.raises(ValueError, match="corridor"):
         parse_trench_caps("1.00", enabled=False, corridor="gentle")
+
+
+@pytest.mark.parametrize("team", ["blue", "red"])
+def test_four_fast_profile(team):
+    import math
+    from dsd_ros2.field_map_node import rectangles
+    from dsd_ros2.trajectory import TrenchFourFast, field_home
+    from dsd_ros2.trial_scenarios import Scenario
+
+    home = field_home(team)
+    plan = TrenchFourFast(team=team, map_start=(home, 0.))
+    trial = Scenario("trench_four_fast", team=team, speed_m_s=3.)
+    assert plan.duration == pytest.approx(38.46335, abs=.00001)
+    assert trial.duration == pytest.approx(plan.duration)
+    timber = [w for w in rectangles()[1] if w[0] != 6.962 and w[2] != .038]
+    assert len(timber) == 14
+    stops = [3.5+2.481j, 3.5+.519j, 3.5+6.405j, 3.5+4.443j, home]
+    ends = [*plan.starts[1:], plan.duration]
+    for i, (leg, start, end, stop) in enumerate(zip(plan.legs, plan.starts, ends, stops, strict=True)):
+        assert end-start-leg.duration == pytest.approx(1.)
+        assert leg.step <= (.02 if i == 2 else .08)
+        for t in (end-1., end-.5, end):
+            ref = plan.sample(t)
+            assert ref.position == pytest.approx(stop)
+            assert abs(ref.velocity) < 1e-10 and abs(ref.acceleration) < 1e-10
+            assert trial.sample(t).position+home == pytest.approx(stop)
+        for k in range(len(leg.controls)-2):
+            t = start+k*leg.step
+            a, b = plan.sample(t-1e-9), plan.sample(t+1e-9)
+            assert abs(a.position-b.position) < 1e-8
+            assert abs(a.velocity-b.velocity) < 1e-8
+            assert abs(a.acceleration-b.acceleration) < 1e-6
+        # Bound each quarter span by the convex hull of its cubic Bézier
+        # controls, including between samples near the timber corners.
+        h = leg.step/4
+        for k in range(4*(len(leg.controls)-3)):
+            a, b = plan.sample(start+k*h), plan.sample(start+(k+1)*h)
+            controls = (a.position, a.position+a.velocity*h/3,
+                        b.position-b.velocity*h/3, b.position)
+            xs = [p.real for p in controls]
+            ys = [p.imag for p in controls]
+            for x, y, r, b in timber:
+                dx = max(x-max(xs), min(xs)-r, 0.)
+                dy = max(y-max(ys), min(ys)-b, 0.)
+                assert math.hypot(dx, dy) >= .400+.075
+
+    peak_ticks = []
+    for tick in range(math.ceil(plan.duration/.005)):
+        ref = plan.sample(tick*.005)
+        speed = abs(ref.velocity)
+        assert speed <= 3.+1e-9
+        if 2. <= ref.position.real <= 5.:
+            assert speed <= 1.5+1e-9
+        if speed >= 3.-1e-9:
+            assert ref.position.real == pytest.approx(plan.lane)
+            assert ref.velocity.imag > 0
+            peak_ticks.append(tick)
+    assert peak_ticks == list(range(3421, 3433))
+
+
+@pytest.mark.parametrize("team", ["blue", "red"])
+@pytest.mark.parametrize("mode,issuer", [("field", "dsd_planner"), ("trial", "dsd_trial")])
+def test_launch_fast(team, mode, issuer):
+    from unittest.mock import patch
+
+    ctx = LaunchContext()
+    with patch("launch_ros.actions.Node") as node:
+        launch = runpy.run_path(str(Path(__file__).resolve().parents[1] / "launch/robot.launch.py"))
+        for action in launch["generate_launch_description"]().entities[:-1]:
+            action.execute(ctx)
+        ctx.launch_configurations.update(mode=mode, route="trench_four_fast", team=team,
+                                         sim="true", trench_speed="3.0")
+        launch["robot"](ctx)
+        params, = [c.kwargs["parameters"][-1] for c in node.call_args_list
+                   if c.kwargs["executable"] == issuer]
+        assert params["team"] == team and params["trench_speed"] == 3.
+        if mode == "field":
+            assert params["field_margin"]
+        ctx.launch_configurations.update(route="trench_four_smooth")
+        with pytest.raises(ValueError, match="trench_speed"):
+            launch["robot"](ctx)

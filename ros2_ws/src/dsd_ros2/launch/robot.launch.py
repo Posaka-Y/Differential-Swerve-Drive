@@ -52,7 +52,10 @@ def robot(context):
     auto = arg("sim_auto_run") == "true"
     if auto and (not sim or mode != "probe" or arg("gamepad") == "true"):
         raise ValueError("sim_auto_run requires simulated probe without gamepad")
-    trench = route in ("trench_cycle", "trench_smooth", "trench_four_smooth")
+    from dsd_ros2.trajectory import TRENCH_ROUTES, field_home, parse_trench_caps
+    trench = route in TRENCH_ROUTES
+    if trench and float(arg("trench_speed")) not in TRENCH_ROUTES[route].allowed_speeds:
+        raise ValueError(f"invalid trench_speed for {route}")
     if (trench or route == "return_home") and (multi or arg("trial_config") or use_mission):
         raise ValueError("trench route must be the sole route")
     if mode != "field" and (use_mission or (route and not (mode == "trial" and trench))):
@@ -81,8 +84,7 @@ def robot(context):
         # The real upper adapter must never follow a simulated central's Ready/power state.
         raise RuntimeError("use_upper_dm:=true requires sim:=false (real central)")
     localization = {}
-    margin = mode == "field" and route in ("trench_four_smooth", "return_home")
-    from dsd_ros2.trajectory import field_home, parse_trench_caps
+    margin = mode == "field" and route in ("trench_four_smooth", "trench_four_fast", "return_home")
     caps = arg("trench_caps")
     corridor = arg("trench_corridor")
     parse_trench_caps(caps, corridor=corridor, enabled=ground and margin and trench and arg("team") == "blue"
@@ -230,7 +232,7 @@ def generate_launch_description():
             DeclareLaunchArgument("start_y_m", default_value="", description="Map Y, defaults to team home"),
             DeclareLaunchArgument("trench_corridor", default_value="standard", choices=["standard", "gentle"]),
             DeclareLaunchArgument("trench_caps", default_value="1.00"),
-            DeclareLaunchArgument("trench_speed", default_value="0.5", choices=["0.5", "1.0", "1.5", "2.0"]),
+            DeclareLaunchArgument("trench_speed", default_value="0.5", choices=["0.5", "1.0", "1.5", "2.0", "3.0"]),
             DeclareLaunchArgument("use_field_map", default_value="false", choices=["true", "false"]),
             DeclareLaunchArgument("team_color", default_value="red", choices=["red", "blue"]),
             DeclareLaunchArgument("monitor_host", default_value="127.0.0.1"),
@@ -240,7 +242,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "route",
                 default_value="",
-                choices=["", "straight", "figure8", "axis_cycle", "trench_cycle", "trench_smooth", "trench_four_smooth", "return_home"],
+                choices=["", "straight", "figure8", "axis_cycle", "trench_cycle", "trench_smooth", "trench_four_smooth", "trench_four_fast", "return_home"],
             ),
             OpaqueFunction(function=robot),
         ]
