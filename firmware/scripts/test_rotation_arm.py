@@ -33,7 +33,7 @@ from tools.firmware_v3 import images
 from tools.link import dsd_link as link
 
 BUILD = ROOT / "firmware/build/canonical-relay"
-R7_CENTRAL_TAGS = (0x9af64f34, 0x7eb7cb37, 0x34fda41c, 0x96a79b99)
+R7_CENTRAL_TAGS = (0x9af64f34, 0x7eb7cb37, 0x34fda41c, 0x96a79b99, 0xf8d8338b)
 RCC, GPIOC, MSGRAM = 0x40021000, 0x48000800, 0x4000A400
 LENGTHS = [*range(9), 12, 16, 20, 24, 32, 48, 64]
 

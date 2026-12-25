@@ -9,9 +9,9 @@ namespace {
 constexpr auto bridged = J4_INCONSISTENT | J4_BRIDGED;
 
 struct Run {
-    CentralFusion fusion{FusionConfig::j4_bridge()};
+    CentralFusion fusion;
     FusionInput s{};
-    Run() {
+    explicit Run(FusionConfig cfg = FusionConfig::j4_bridge()) : fusion(cfg) {
         s.odom_valid = s.imu_valid = s.fk_valid = true;
         s.j5 = s.j6 = 1;
         s.fk = {1,.6f,0};
@@ -77,12 +77,45 @@ void guarded_bridge()
     for (float j : {.6f,0.f,.6f}) assert(chatter.step(j).degraded_flags == bridged);
     assert(chatter.step(0).degraded_flags & ESTIMATOR_FATAL);
 
+    for (int i=0; i<32; ++i)
+        assert(chatter.step(i%2 ? .6f : 0).degraded_flags & ESTIMATOR_FATAL);
+
+    // 30 ms dropout, 30 ms contact, 40 ms dropout. No zero flag or
+    // position jump between bounces, then ordinary three-sample recovery.
+    Run twice;
+    twice.drop();
+    for (float j : {0.f,.6f,.6f,.6f,0.f,0.f,0.f,0.f,.6f,.6f}) {
+        const auto &o = twice.step(j);
+        assert(o.degraded_flags == bridged);
+        assert(std::abs(o.pose.y-(twice.s.time_us-10000)*.6e-6f) < 1e-5f);
+    }
+    assert(!twice.step(.6f).degraded_flags);
+    for (int i=0; i<20; ++i) assert(!twice.step(.6f).degraded_flags);
+
+    // The second bounce cannot buy another 300 ms, even with a longer
+    // configured limit. Nonzero values keep the frozen-wheel guard separate.
+    auto cfg = FusionConfig::j4_bridge();
+    cfg.max_degraded_ms = 500;
+    Run budget(cfg);
+    budget.drop();
+    for (int i=1; i<=30; ++i)
+        assert(budget.step(i <= 3 ? .6f : .1f).degraded_flags == bridged);
+    assert(budget.step(.1f).degraded_flags & ESTIMATOR_FATAL);
+
+    // The span is measured in time, independent of sensor rate.
+    Run fast;
+    fast.drop();
+    for (int i=0; i<=10; ++i) {
+        fast.s.time_us -= 5000; // 200 Hz
+        assert(fast.step(.6f).degraded_flags == (i < 10 ? bridged : 0));
+    }
+
     Run repeat;
     repeat.drop();
-    for (int i=0; i<3; ++i) repeat.step(.6f);
+    for (int i=0; i<5; ++i) assert(repeat.step(.6f).degraded_flags == bridged);
     assert(!repeat.step(.6f).degraded_flags);
     repeat.step(0);
-    assert(repeat.step(0).degraded_flags & ESTIMATOR_FATAL);
+    assert(repeat.step(0).degraded_flags == (ESTIMATOR_FATAL | J4_INCONSISTENT));
 
     Run impact;
     impact.drop();
@@ -92,7 +125,7 @@ void guarded_bridge()
     impact.s.accel[0] = impact.s.accel[1] = 0;
     for (int i=0; i<20; ++i) {
         const auto &o = impact.step(.6f);
-        assert(o.degraded_flags == (i < 2 ? bridged : 0));
+        assert(o.degraded_flags == (i < 5 ? bridged : 0));
         assert(o.twist.vx_mps == 1 && std::abs(o.twist.vy_mps-.6f) < 1e-5f);
     }
 
@@ -106,6 +139,18 @@ void guarded_bridge()
     fk.drop();
     fk.s.fk.vy_mps = -.6f;
     assert(fk.step(0).degraded_flags & ESTIMATOR_FATAL);
+    for (bool imu : {true,false}) {
+        Run stale;
+        stale.drop();
+        for (int i=0; i<3; ++i) assert(stale.step(.6f).degraded_flags == bridged);
+        stale.s.fk_valid = false;
+        stale.s.imu_valid = imu;
+        assert(stale.step(.6f).degraded_flags & ESTIMATOR_FATAL);
+    }
+    Run mismatch;
+    mismatch.drop();
+    mismatch.s.fk.vy_mps += .161f;
+    assert(mismatch.step(.6f).degraded_flags & ESTIMATOR_FATAL);
     Run missing;
     missing.s.fk_valid = false;
     missing.step(0);

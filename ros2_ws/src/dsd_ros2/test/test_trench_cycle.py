@@ -397,15 +397,20 @@ def test_four_fast_profile(team):
     home = field_home(team)
     plan = TrenchFourFast(team=team, map_start=(home, 0.))
     trial = Scenario("trench_four_fast", team=team, speed_m_s=3.)
-    assert plan.duration == pytest.approx(44.49245, abs=.00001)
+    assert plan.duration == pytest.approx(43.10223, abs=.00001)
     assert trial.duration == pytest.approx(plan.duration)
+    slower = TrenchFourFast(2., team=team, map_start=(home, 0.))
+    assert slower.duration == pytest.approx(44.67270, abs=.00001)
     timber = [w for w in rectangles()[1] if w[0] != 6.962 and w[2] != .038]
     assert len(timber) == 14
     stops = [3.5+2.481j, 3.5+.519j, 3.5+6.405j, 3.5+4.443j, home]
     ends = [*plan.starts[1:], plan.duration]
     for i, (leg, start, end, stop) in enumerate(zip(plan.legs, plan.starts, ends, stops, strict=True)):
         assert end-start-leg.duration == pytest.approx(1.)
-        assert leg.step <= (.02 if i == 2 else .08)
+        assert leg.step <= (.01 if i == 2 else .08)
+        if i != 2:
+            assert leg.controls == slower.legs[i].controls
+            assert leg.step == slower.legs[i].step
         for t in (end-1., end-.5, end):
             ref = plan.sample(t)
             assert ref.position == pytest.approx(stop)
@@ -431,18 +436,27 @@ def test_four_fast_profile(team):
                 dy = max(y-max(ys), min(ys)-b, 0.)
                 assert math.hypot(dx, dy) >= .400+.075
 
-    peak = 0.
+    top_ticks = []
+    trench_peaks = [0., 0.]  # Exiting trench 4 and entering trench 1.
     for tick in range(math.ceil(plan.duration/.005)):
-        ref = plan.sample(tick*.005)
+        ref, leg_index, _, _ = plan.reference(tick*.005)
         speed = abs(ref.velocity)
         assert speed <= 3.+1e-9
         if 2. <= ref.position.real <= 5.:
-            assert speed <= 1.2+1e-9
+            if leg_index == 2:
+                direction = int(ref.position.imag > home.imag)
+                trench_peaks[direction] = max(trench_peaks[direction], speed)
+            else:
+                assert speed <= 1.2+1e-9
         if speed >= 2.5:
+            assert leg_index == 2
             assert ref.position.real == pytest.approx(plan.lane)
             assert ref.velocity.imag > 0
-            peak = max(peak, speed)
-    assert peak == pytest.approx(2.590325, abs=1e-5)
+        if speed >= 3.-1e-9:
+            top_ticks.append(tick)
+    assert len(top_ticks) >= 4
+    assert any(tick % 4 == 0 for tick in top_ticks)  # A 20 ms trajectory knot reaches 3 m/s.
+    assert trench_peaks == pytest.approx([1.6, 1.6], abs=1e-9)
 
 
 @pytest.mark.parametrize("team", ["blue", "red"])

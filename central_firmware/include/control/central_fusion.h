@@ -55,7 +55,7 @@ private:
     FusionConfig config_;
     FusionOutput out_{};
     float last_lat_ = 0;
-    uint64_t since_ = 0;
+    uint64_t since_ = 0, agreement_since_ = 0;
     uint64_t recovered_ = 0, frozen_since_ = 0;
     unsigned rebounds_ = 0, rejected_ = 0;
     void monitor(bool running);

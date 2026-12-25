@@ -40,3 +40,35 @@ python3 -m tools.fullrate.j4_replay --waveform .local/logs/*_200330_e30d25
 ```
 
 ホストCTest 30件、ROS 2 Jazzyのdsd_ros2 515件とサブテスト19件が合格。ARM時間・メモリ、実走中の制御応答、駆動輪の同時滑り、他の段差と正常走での誤検出、機構状態は未検証。リリース作成・配備なし。
+
+## H10J4B の2段跳ね対応（12/25、未配備）
+
+[候補 f8d8338b](../../../firmware/releases/central-v3-can-relay-20261225-yaw6r7fifo-h10j4b/manifest.json)は初回の接地で3標本以上、かつ最初の一致から50 ms以上連続で一致するまで補償を続ける。1回の再跳ね後は従来の3標本で復帰する。両方に50 msを要求すると200330で再び不一致となり、+70 msで停止したため。2度目の途切れ、復帰後100 ms未満の再検出、補償中のFK失効・予測との差0.16 m/s超は停止。300 msの期限は初回検出から更新しない。ホストの0x0001と0x0005の扱いは維持。
+
+青の trench_four_fast、駆動R7、測位 e081dc9c。最初の異常を含む軌道RUN全体を300 msの助走付きで再生した。差は0x0005の全標本での絶対値。補償前の予測差は補償後の差を0.75で割って算出した。
+
+| 試験 | 収録中央・boot/epoch | 補償時間 ms | 予測−FK 最大 m/s | 補償後−FK 最大 / RMS m/s | 結果 |
+|---|---|---:|---:|---:|---|
+| 205914 | 96a79b99・162/4 | 60.003まで | 0.034228 | 0.025671 / 0.013471 | 旧停止点で補償中 |
+| 203917 | 96a79b99・162/3 | 59.999、60.001 | 0.022238、0.016034 | 0.016679 / 0.008007、0.012025 / 0.006693 | 2回とも復帰 |
+| 203537 | 96a79b99・162/2 | 69.999 | 0.027371 | 0.020528 / 0.012383 | 復帰 |
+| 195733 | 34fda41c・161/5 | 69.994 | 0.015899 | 0.011925 / 0.006395 | 復帰 |
+| 200330 | 34fda41c・161/7 | 60.001 | 0.046749 | 0.035062 / 0.020768 | 復帰 |
+
+205914（新3.0 m/s）の収録約90.140〜90.200 sで、旧版は0x0005が3標本、0が3標本、次に0x8001。候補は7標本連続0x0005。最終標本の中央時刻1,923,753,337 µsでJ4 −1.383、FK −2.604203、補償後 −2.616538 m/s。実走は中断。旧停止後は残差が更新されず駆動出力も変わるため、同じ入力での復帰や完走は未確認。合成入力の30 ms欠損、30 ms接地、40 ms再欠損では再接地後3標本で復帰した。
+
+USBのHELLO、対象epochのtick、極性ACKを照合。結果ファイルがない3本は起動設定の期待タグとも照合。203537は極性確認後の最後のACKを採用。205914の停止直後のtickは極性が0に戻るため、停止を生じた標本に限り直前の極性2で両側の生RPMを変換した。記録ノルムとの照合許容差は単精度演算差を考慮し再生時のみ2×10⁻⁶ m/s。復元できない点はFK無効として入力し、全補償標本のFKを照合できた。収録版のSTATE_FASTフラグは全件一致、横残差の最大再現差は3×10⁻⁷ m/s未満。
+
+```sh
+b=firmware/build/h10j4b
+cmake -S central_firmware -B "$b/host"
+cmake --build "$b/host" -j4
+ctest --test-dir "$b/host" --output-on-failure
+mkdir -p "$b/reference"
+git archive ac2211e0 central_firmware/include central_firmware/src/control/central_fusion.cpp central_firmware/sil/fusion_replay.cpp | tar -x -C "$b/reference"
+ref="$b/reference/central_firmware"
+c++ -std=c++17 -I"$ref/include" -Ifirmware/include "$ref/src/control/central_fusion.cpp" "$ref/sil/fusion_replay.cpp" -o "$b/reference/fusion_replay"
+python3 -m tools.fullrate.j4_replay --events --binary "$b/host/fusion_replay" --reference "$b/reference/fusion_replay" .local/logs/*_{205914,203917,203537,195733,200330}_*
+```
+
+CTest 30件、firmware_v3 26件、ROS 2選択60件合格。Unicornで起動、RX、CAN3 TX FIFO、回転、R6混在拒否、fullrate full・burstのMCAP往復を確認。fullは3台各4,250標本、850指令一致。追加の tools/fullrate 一括試験は56件合格、3件スキップ、既存の test_nominal_and_deformed が1件失敗。青1.5 m/sのStep3公称条件は変更前後とも1.295 s、60.240 mmで estimate_limit。実機書込み・実走なし。

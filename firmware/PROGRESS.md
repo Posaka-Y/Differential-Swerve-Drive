@@ -1,5 +1,19 @@
 # Firmware progress
 
+## 2026-12-25　中央H10J4（`96a79b99`）の実機配備と `trench_four_fast` 2.0 / 2.6 m/s 完走・3.0 m/s 2段跳ね確認
+
+24 V物理遮断の現地確認後、mini PC（`~/Desktop/dsd-v3-20261221`）から USB DFU（`flash_central_dfu.sh`、512 KiB 全域退避 `.local/firmware/deployments/central-yaw6r7fifo-h10j4-20261225-2029`）で [中央H10J4 `96a79b99`](releases/central-v3-can-relay-20261225-yaw6r7fifo-h10j4/manifest.json) を書込み、読戻し一致・`/dev/ttyACM1` 再列挙・無励磁点検 PASS（boot 162, epoch 0）を確認。駆動R7 `487973be`（boots 232/136/149）・測位 `e081dc9c`（boot 145）は据置、ROS 2 の `session_node.py`・`trajectory.py` を同期。
+
+| 試験ID | 条件 | 結果 | J4補償（`0x0005`） | 主指標 |
+|---|---|---|---|---|
+| `203000` | fast 2.0 m/s | 出発前中断 | 未到達（0回） | boot変更に伴う極性プローブの400 ms単発SETTLE判定でU2が一瞬6.29 rpm（10 ms後2.50 rpm） |
+| `203537` | fast 2.0 m/s | **44.88 s 完走** | 1回（`vy=-2.01 m/s`, 30 ms, 再発0） | 実測最高2.17 m/s（612 rpm）、最大位置差45.06 mm、推定木枠最小51.87 mm、帰着3.34 mm、ARM最大884 µs、CAN/USB異常0 |
+| `203917` | fast 2.6 m/s | **44.72 s 完走** | 2回（`vy=-2.02/-2.40 m/s`, 20/30 ms, FK差≤0.0156 m/s, 再発0） | 実測最高**2.675 m/s（745.8 rpm）**、最大位置差44.70 mm、推定木枠最小**21.78 mm**（第3トレンチ）、帰着2.39 mm、ARM最大889 µs（補償中599 µs）、CAN/USB異常0 |
+| `205914` | 新fast 3.0 m/s（4→1トレンチ内1.6 m/s） | 北行19.34 sで中断 | 1回目30 ms復帰→**30 ms後に2段跳ね再発**で `0x8001` 停止 | 最高2.568 m/s（767 rpm）、適用位置差最大55.32 mm、ARM最大891 µs、CAN/駆動/電源異常0 |
+
+- **確認できたこと**：H10 の10 mm 停止保持で30°級発振は全走で非再現。J4補償（`0x0005`）は実機 2.0〜2.4 m/s 域の単発バウンドを 20〜30 ms で滑らかに橋渡しし、旧 H10 で中断した100 ms監視窓エコー再発を完全に抑止した（C++再生と `2.4×10⁻⁷ m/s` 一致）。
+- **残課題**：① `205914` の 2 段跳ね（30 ms 補償→30 ms 接地→再バウンド）を累積 300 ms 予算・FK 0.16 m/s 制限維持のまま吸収する改善（H10J4B 実装中）、② 第3トレンチの推定木枠余裕 21.78 mm と地図偏りの確認、③ `/trial/status` 欠落による `trench_field.py` 自動終了待ちの切り分け。
+
 ## 2026-12-25　J4横速度補償を加えた中央H10J4（未配備）
 
 [195733・200330のJ4不一致](../output/sim-review/j4-bridge-20261225/README.md)に対し、[H10J4](releases/central-v3-can-relay-20261225-yaw6r7fifo-h10j4/manifest.json)は軌道RUN中にIMUと駆動3輪FKでJ4横速度を一時補償する。H10のyaw6、先読み・プレビュー各40 ms、CAN3 TX FIFO、停止保持開始10 mmを維持。駆動R7 `487973be`、測位 `e081dc9c` と組み合わせ、中央だけを[H10](releases/central-v3-can-relay-20261225-yaw6r7fifo-h10/manifest.json)へ戻せる。

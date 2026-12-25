@@ -496,29 +496,50 @@ def _ramped_turns(points, max_cut):
 class _FastLeg(_SmoothLeg):
     def __init__(self, points, speed, entering, exiting):
         long_leg = entering and exiting and abs(points[2]-points[1]) > 5.
-        geometry = _ramped_turns(points, .32 if long_leg else .95)
-        path, limit = self._sample_path(points, geometry, speed, 1.0, 1.2, entering, exiting)
+        # Only 4 -> 1 has enough room for 3 m/s. Keep both passes through
+        # trench 3 and the entire 2 m/s profile on the original envelope.
+        fast = long_leg and speed == 3.
+        if fast:
+            cut, self.step = .21, .01
+            east_west, trench_cap = 1.19, 1.6
+        else:
+            cut, self.step = (.32, .02) if long_leg else (.95, .08)
+            east_west, trench_cap = .8, 1.2
+        geometry = _ramped_turns(points, cut)
+        path, limit = self._sample_path(points, geometry, speed, 1.0, trench_cap, entering, exiting)
         delta = [b-a for a, b in itertools.pairwise(path)]
         ds = list(map(abs, delta))
         ns = [abs(d.imag) > abs(d.real) for d in delta]
         for i, distance in enumerate(ds):
-            accel = (1.4 if limit[i] < 2.0**2 else 1.0) if ns[i] else .8
+            accel = east_west
+            if ns[i]:
+                accel = 2.1 if fast else (1.4 if limit[i] < 2.0**2 else 1.0)
             limit[i+1] = min(limit[i+1], limit[i]+2*accel*distance)
         remaining = 0.
         for i in reversed(range(len(ds))):
             remaining += ds[i]
-            brake = (1.4 if limit[i+1] < 2.0**2 else 1.0) if ns[i] else .8
+            brake = east_west
+            if ns[i] and fast:
+                # Ease off between 2.75 and 2.45 m/s while the drive catches
+                # up with the change from acceleration to braking.
+                if limit[i+1] >= 2.75**2:
+                    brake = 1.4
+                elif limit[i+1] >= 2.45**2:
+                    brake = .5
+                else:
+                    brake = 2.3
+            elif ns[i]:
+                brake = 1.4 if limit[i+1] < 2.0**2 else 1.0
             if not entering and remaining <= 1.4:
                 brake = .499
                 if remaining <= .74:
                     limit[i] = min(limit[i], .20**2)
             limit[i] = min(limit[i], limit[i+1]+2*brake*ds[i])
-        self.step = .02 if long_leg else .08
         self._spline(path, limit, ds, fit_step=True)
 
 
 class TrenchFourFast(TrenchFourSmooth):
-    """Reduced acceleration on the G3Y route. Always use the inset field home, including relative trials."""
+    """G3Y with a fast northbound straight and inset home, including relative trials."""
 
     allowed_speeds = (2., 3.)
     trench_ys = (2.481, .519, 6.405, 4.443)

@@ -2,7 +2,7 @@
 
 **試験・判定変更前に必読**　[試験を進めるための判断方針](../docs/testing/TEST_POLICY.md)。
 
-12/25 [中央H10J4 `96a79b99`](releases/central-v3-can-relay-20261225-yaw6r7fifo-h10j4/manifest.json) は未配備。駆動R7・測位 `e081dc9c`、CAN3 TX FIFO、停止保持開始10 mmにJ4横速度補償を追加し、[オフライン検証](PROGRESS.md)済み。ロールバック先は[中央H10 `34fda41c`](releases/central-v3-can-relay-20261225-yaw6r7fifo-h10/manifest.json)。[配備台帳](releases/CURRENT.json)は中央yaw6r6fifo＋駆動R6の記録のまま。実機の現在版と補償効果は今回未確認。
+12/25 **[中央H10J4 `96a79b99`](releases/central-v3-can-relay-20261225-yaw6r7fifo-h10j4/manifest.json)（boot 162）＋駆動R7 `487973be`（boots 232/136/149）＋測位 `e081dc9c`（boot 145）を実機配備・検証済み**。H10（停止保持開始10 mm）に軌道RUN中のJ4横速度補償（IMU＋駆動3輪FK、`0x0005`）を追加。`trench_four_fast` 2.0 m/s（203537、44.88秒、補償1回30 ms）と 2.6 m/s（203917、44.72秒、実測2.675 m/s・745.8 rpm、補償2回20/30 ms、ARM最大889 µs、CAN/USB異常0）を完走。新3.0 m/s案（205914）は北行2.57 m/sでJ4の2段跳ね（復帰30 ms後の再バウンド）により100 ms再発判定で `ESTIMATOR_FATAL` 停止。2段跳ね対応版（H10J4B）をビルド中。ロールバック先は[中央H10 `34fda41c`](releases/central-v3-can-relay-20261225-yaw6r7fifo-h10/manifest.json)。[配備台帳](releases/CURRENT.json)はR6復旧時点の記録のまま（標準採用判断は第3トレンチ木枠余裕21.78 mm確認後に実施）。
 
 12/23 [駆動R6 df06af88＋中央yaw6r6 6c341bc2](../output/sim-review/ff-window-20261223/README.md)を配備（駆動boot 226/130/143、中央boot 151）。台上手動と青1.0の1周（232836）を故障なしで完了。標準2.0は保留。復旧は中央yaw6を先、駆動R5を後。
 

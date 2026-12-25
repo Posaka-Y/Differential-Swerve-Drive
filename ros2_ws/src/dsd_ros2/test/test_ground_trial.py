@@ -1199,7 +1199,7 @@ def test_default_cap_chunks(runner):
 
 @pytest.mark.parametrize("profile", [
     "r15", "b40", "b20", "ff40", "yaw6", "yaw6r6", "yaw6r6tx", "yaw6r6fifo",
-    "yaw6r7", "yaw6r7fifo", "yaw6r7fifo_h10", "yaw6r7fifo_h10j4",
+    "yaw6r7", "yaw6r7fifo", "yaw6r7fifo_h10", "yaw6r7fifo_h10j4", "yaw6r7fifo_h10j4b",
 ])
 @pytest.mark.parametrize("corridor", ["standard", "gentle"])
 def test_field_brake_profiles(monkeypatch, tmp_path, profile, corridor):
@@ -1226,7 +1226,10 @@ def test_field_brake_profiles(monkeypatch, tmp_path, profile, corridor):
         assert field.session.call_args.args[1] == "trench_four_smooth"
 
 
-@pytest.mark.parametrize("profile,tag", [("yaw6r7fifo_h10", "34fda41c"), ("yaw6r7fifo_h10j4", "96a79b99")])
+@pytest.mark.parametrize("profile,tag", [
+    ("yaw6r7fifo_h10", "34fda41c"), ("yaw6r7fifo_h10j4", "96a79b99"),
+    ("yaw6r7fifo_h10j4b", "f8d8338b"),
+])
 def test_field_fast_profile(monkeypatch, tmp_path, profile, tag):
     from tools.linux import trench_field as field
 

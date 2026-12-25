@@ -150,9 +150,13 @@ const FusionOutput &CentralFusion::step(const FusionInput &in, bool running)
     if (size_ && in.time_us > observed_ && in.time_us-observed_ > 50000) gap();
     const bool ordered = !size_ || in.time_us > observed_;
     if (ordered) observed_ = in.time_us;
+    const auto &fk = in.fk;
+    const bool blend = in.fk_valid && isfinite(fk.vx_mps) && isfinite(fk.vy_mps)
+                    && isfinite(fk.omega_rad_per_s);
     // Invalid samples and FK loss must never extend an existing deadline.
+    const uint32_t limit_ms = config_.max_degraded_ms < 300 ? config_.max_degraded_ms : 300;
     if ((flags & J4_BRIDGED) && !(flags & ESTIMATOR_FATAL) &&
-        observed_-since_ > uint64_t(config_.max_degraded_ms)*1000) {
+        (!blend || observed_-since_ > uint64_t(limit_ms)*1000)) {
         gap();
         return out_;
     }
@@ -193,9 +197,6 @@ const FusionOutput &CentralFusion::step(const FusionInput &in, bool running)
         s.dy = .5f*dt*(p.ay+s.ay)-(w-p.omega)*rx;
     }
     if (size_ < capacity) ++size_;
-    const auto &fk = in.fk;
-    const bool blend = in.fk_valid && isfinite(fk.vx_mps) && isfinite(fk.vy_mps)
-                    && isfinite(fk.omega_rad_per_s);
     out_.residuals[2] = blend ? hypotf(vx-fk.vx_mps,vy-fk.vy_mps) : 0;
     if (blend) s.fk_y = fk.vy_mps;
     // A counter already frozen at launch can miss the delta-v threshold
@@ -203,7 +204,7 @@ const FusionOutput &CentralFusion::step(const FusionInput &in, bool running)
     if (config_.guarded_j4 && running && blend && in.j4 == 0 &&
         fabsf(s.fk_y+DSD_ODOMETRY_J4_X_M*w) > .16f) {
         if (!frozen_since_) frozen_since_ = s.time;
-        if (s.time-frozen_since_ > uint64_t(config_.max_degraded_ms)*1000) {
+        if (s.time-frozen_since_ > uint64_t(limit_ms)*1000) {
             flags |= J4_INCONSISTENT;
             gap();
             return out_;
@@ -229,8 +230,13 @@ const FusionOutput &CentralFusion::step(const FusionInput &in, bool running)
                 gap();
                 return out_;
             }
+            // A brief landing can agree for several samples before a second
+            // bounce. Keep 0x0005 and the original deadline throughout.
+            // After the one allowed interruption, use the original 3 samples:
+            // another interruption or early recurrence is fatal either way.
+            if (agree && !good_) agreement_since_ = s.time;
             good_ = agree ? good_+1 : 0;
-            if (good_ >= 3) {
+            if (good_ >= 3 && (rebounds_ || s.time-agreement_since_ >= 50000)) {
                 recovered_ = s.time;
                 flags = good_ = 0;
                 last_lat_ = out_.residuals[0] = 0;

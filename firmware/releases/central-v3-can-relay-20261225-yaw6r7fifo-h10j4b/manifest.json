@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v3-can-relay-20261225-yaw6r7fifo-h10j4b",
+  "role": "central",
+  "firmware_version": "3.0.0-v3.20261225-yaw6r7fifo-h10j4b",
+  "hardware_profile": "central-v2-stm32g474re",
+  "purpose": "commissioning",
+  "state": "candidate",
+  "source_commit": "ac2211e0cc6d74e440db062af1287b2a0df2c6bf",
+  "created_utc": "2026-12-25T12:13:59.356663+00:00",
+  "build_recipe": "DSD_YAW6=1 DSD_TRAJECTORY_LEAD_MS=40 DSD_TRAJECTORY_PREVIEW_MS=40 bash firmware/canonical/build_central_usb.sh \"$DEPS\" --can-relay",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "constants_hash": "cc9ba9fa",
+  "build_id": "6cf571004d705111da1ed850885d16393529f9201b2b07678065bfeba4ceacbc",
+  "normalized_sha256": "f8d8338b5195439aa1e65e623bd6a6e5017bd10c86ec8b632be558a3fe1b4c83",
+  "embedded_build_tag": "f8d8338b",
+  "artifacts": {
+    "artifacts/central_v3_g474.bin": {
+      "sha256": "6cf571004d705111da1ed850885d16393529f9201b2b07678065bfeba4ceacbc",
+      "bytes": 63552
+    }
+  },
+  "validation": {
+    "hardware_write": false,
+    "motor_power": false,
+    "motion_test": false,
+    "evidence": "../../../output/sim-review/j4-bridge-20261225/README.md",
+    "limitations": "Offline only. Physical J4 bounce, CAN arbitration, USB load, timing and stopping performance are unverified. Trial 205914 ends at the recorded fatal trigger with the candidate bridge still active. Recovery beyond that input is unknown.",
+    "unicorn_candidate": [
+      "central boot and RX IRQ queues",
+      "CAN3 TX FIFO, partial cancellation, timing boundary, estop and bus-off",
+      "rotation and mixed R6 rejection",
+      "fullrate full and burst with MCAP round trip"
+    ],
+    "heap_symbols": false,
+    "ctest_passed": 30,
+    "host_unittest_passed": {
+      "firmware_v3": 26
+    },
+    "ros2_ground_trial_selected_passed": 54,
+    "ros2_trench_cycle_selected_passed": 6,
+    "j4_replay_trials": [
+      "195733",
+      "200330",
+      "203537",
+      "203917",
+      "205914"
+    ]
+  },
+  "required_peers": {
+    "drive": "drive-v3-can-20261224-r7",
+    "odometry": "odom-v3-can-20261221"
+  },
+  "rollback_release": "central-v3-can-relay-20261225-yaw6r7fifo-h10j4",
+  "source_dirty": true,
+  "protocols": [
+    "host-bin/3",
+    "CAN3 FD v2",
+    "CAN1 Compact v2b"
+  ],
+  "dependency_pins": "../../canonical/build_central_usb.sh",
+  "source_diff_sha256": "7908e2addd3170b54728a337b9ce8fc3689487ae03c19bbbec72a02a6763e137",
+  "changes": "Retains yaw6, 40 ms lead/preview, CAN3 TX FIFO and 10 mm hold entry. Require 50 ms of agreement before initial J4 recovery, or three agreeing samples after the single allowed rebound. Preserve one 300 ms deadline, 0.16 m/s FK guard and 100 ms recurrence stop. Requires ROS 2 support for 0x0005."
+}

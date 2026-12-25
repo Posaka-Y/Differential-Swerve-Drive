@@ -48,6 +48,7 @@ CENTRAL_YAW6_R7 = "central-v3-can-relay-20261224-yaw6r7"
 CENTRAL_YAW6_R7_FIFO = "central-v3-can-relay-20261225-yaw6r7fifo"
 CENTRAL_YAW6_R7_FIFO_H10 = "central-v3-can-relay-20261225-yaw6r7fifo-h10"
 CENTRAL_YAW6_R7_FIFO_H10J4 = "central-v3-can-relay-20261225-yaw6r7fifo-h10j4"
+CENTRAL_YAW6_R7_FIFO_H10J4B = "central-v3-can-relay-20261225-yaw6r7fifo-h10j4b"
 DRIVE_R7 = "drive-v3-can-20261224-r7"
 DRIVE_20261221_R5 = "drive-v3-can-20261221-r5"
 ODOM_20261221 = "odom-v3-can-20261221"
@@ -263,6 +264,7 @@ KNOWN_PEERS = {
     0x7eb7cb37: ("487973be", "e081dc9c"),
     0x34fda41c: ("487973be", "e081dc9c"),
     0x96a79b99: ("487973be", "e081dc9c"),
+    0xf8d8338b: ("487973be", "e081dc9c"),
     0x165e5bc5: ("c4144fb8", "e081dc9c"),
     0xd8e81b2b: ("c4144fb8", "e081dc9c"),
 }
