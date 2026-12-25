@@ -1,6 +1,6 @@
 #include "config/unit_control_defaults.h"
 
-/* Unchanged, bench-validated main.c defaults from 2026-07-31. */
+/* Shared defaults based on the 2026-07-31 bench configuration. */
 const unit_controller_config_t unit_controller_bench_defaults = {
         .motor_max_rpm = 469.0f,
         /* Rescaled x4 on 2026-07-08 when STEER_RATIO was corrected 2/11->8/11
@@ -58,10 +58,9 @@ const unit_controller_config_t unit_controller_bench_defaults = {
          * predictor, AMT22 angle corrects drift over 50ms. The estimated rate
          * schedules friction FF; angle feedback and settled checks stay raw. */
         .steer_observer_correction_tau_s = 0.050f,
-        /* Raised 2000->4000 (~4.9A, M3508 rated 10A continuous) with user
-         * approval 2026-07-08; acceleration peaks reach ~3700 with temps
-         * steady at 29C on the bench. SET_CONFIG ceiling is 6000. */
-        .current_limit = 4000.0f,
+        /* R8 candidate: 6000 raw (~7.32 A per motor), up from 4000.
+         * The July bench measurements above apply to the previous limit. */
+        .current_limit = 6000.0f,
         .steer_motor_sign = 1.0f,
         /* Measured inertial FF gain at the adopted high-acceleration profile;
          * reduces braking overshoot without reaching the current clamp. */

@@ -2,11 +2,13 @@
 
 **試験・判定変更前に必読**　[試験を進めるための判断方針](../docs/testing/TEST_POLICY.md)。
 
-12/25 **[中央H10J4 `96a79b99`](releases/central-v3-can-relay-20261225-yaw6r7fifo-h10j4/manifest.json)（boot 162）＋駆動R7 `487973be`（boots 232/136/149）＋測位 `e081dc9c`（boot 145）を実機配備・検証済み**。H10（停止保持開始10 mm）に軌道RUN中のJ4横速度補償（IMU＋駆動3輪FK、`0x0005`）を追加。`trench_four_fast` 2.0 m/s（203537、44.88秒、補償1回30 ms）と 2.6 m/s（203917、44.72秒、実測2.675 m/s・745.8 rpm、補償2回20/30 ms、ARM最大889 µs、CAN/USB異常0）を完走。新3.0 m/s案（205914）は北行2.57 m/sでJ4の2段跳ね（復帰30 ms後の再バウンド）により100 ms再発判定で `ESTIMATOR_FATAL` 停止。2段跳ね対応版（H10J4B）をビルド中。ロールバック先は[中央H10 `34fda41c`](releases/central-v3-can-relay-20261225-yaw6r7fifo-h10/manifest.json)。[配備台帳](releases/CURRENT.json)はR6復旧時点の記録のまま（標準採用判断は第3トレンチ木枠余裕21.78 mm確認後に実施）。
+12/25 **[駆動R8 `980fce1c`（6000 raw、boots 233/137/150）＋中央H10J4B-R8 `53ebb5b6`（boot 165）＋測位 `e081dc9c`（boot 145）を実機配備・検証済み](../output/sim-review/r8-20261225/README.md)**。電流上限6000 raw、FF 4.0、停止保持10 mm、2段跳ね対応J4補償。3.0 m/s試行（214052）で実電流最大5408/4907/5033 raw・直前500 ms飽和ゼロ・CAN/ARM/J4異常ゼロを確認（ΔX −40.6＋ΔY −45.4＝60.9 mmで停止）。8192 raw（10 A）SIL比較と `polarity_probe.py` SETTLE修正も完了（mini PC反映・全ログ回収・シャットダウン済み）。復旧先は中央H10J4B `f8d8338b`＋駆動R7 `487973be`。[更新・復旧例](../docs/software/V3_CAN_UPDATE.md#drive-r8-h10j4b)
+
+12/25 **[中央H10J4 `96a79b99`](releases/central-v3-can-relay-20261225-yaw6r7fifo-h10j4/manifest.json)（boot 162）＋駆動R7 `487973be`（boots 232/136/149）＋測位 `e081dc9c`（boot 145）を実機配備・検証済み**。H10（停止保持開始10 mm）に軌道RUN中のJ4横速度補償（IMU＋駆動3輪FK、`0x0005`）を追加。`trench_four_fast` 2.0 m/s（203537、44.88秒、補償1回30 ms）と 2.6 m/s（203917、44.72秒、実測2.675 m/s・745.8 rpm、補償2回20/30 ms、ARM最大889 µs、CAN/USB異常0）を完走。新3.0 m/s案（205914）は北行2.57 m/sでJ4の2段跳ね（復帰30 ms後の再バウンド）により100 ms再発判定で `ESTIMATOR_FATAL` 停止。2段跳ね対応版（H10J4B、駆動R7用）はビルド済み。ロールバック先は[中央H10 `34fda41c`](releases/central-v3-can-relay-20261225-yaw6r7fifo-h10/manifest.json)。[配備台帳](releases/CURRENT.json)はR6復旧時点の記録のまま（標準採用判断は第3トレンチ木枠余裕21.78 mm確認後に実施）。
 
 12/23 [駆動R6 df06af88＋中央yaw6r6 6c341bc2](../output/sim-review/ff-window-20261223/README.md)を配備（駆動boot 226/130/143、中央boot 151）。台上手動と青1.0の1周（232836）を故障なしで完了。標準2.0は保留。復旧は中央yaw6を先、駆動R5を後。
 
-12/24 [駆動R7 487973be＋中央yaw6r7 9af64f34](../output/sim-review/ff4-20261224/README.md)は**未書込み**の比較候補。走行加速度FFだけ2.0→4.0。正本ソースの既定ビルドはR7になっているため、実機搭載のR6は保存済みリリースを使う。
+12/24 [駆動R7 487973be＋中央yaw6r7 9af64f34](../output/sim-review/ff4-20261224/README.md)は**未書込み**の比較候補。走行加速度FFだけ2.0→4.0。現在の既定ビルドはR8。R6・R7の復旧には各保存済みリリースを使う。
 
 12/23 上半身の実機系はDM-USB2FDCAN→J301、直近照合版 `6e8ee084`。中央CAN向けupper_v3とは別系統。[操作・原点順](../docs/software/OB_DEMO_HANDOFF.md)はZ下限→上限→25 mm下で保持→R収納→伸展。閉500 µs、開1600 µs。空荷Rのモデル候補は未学習3区間で位置RMSE 1.386 mm、速度11.189 mm/s。次は荷重時の検証。設定・配備は据置。
 

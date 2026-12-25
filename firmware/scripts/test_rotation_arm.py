@@ -286,6 +286,8 @@ class Rig:
         if release in (images.CENTRAL_YAW6_R6, images.CENTRAL_YAW6_R6_TX, images.CENTRAL_YAW6_R6_FIFO) or (
                 release is None and self.central.sym["__v3_tag"] in (0x6c341bc2, 0x5d8efb4a, 0x7f64ec67)):
             archived = images.read_image(images.DRIVE_R6)
+        elif release == images.CENTRAL_YAW6_R7_FIFO_H10J4B:
+            archived = images.read_image(images.DRIVE_R7)
         elif release == images.CENTRAL_YAW6:
             archived = images.read_image(images.DRIVE_20261221_R5)
         elif release == images.CENTRAL_20261221_R10:
@@ -303,6 +305,10 @@ class Rig:
             drive_release = images.DRIVE_R6
         elif release is None and self.central.sym["__v3_tag"] in R7_CENTRAL_TAGS:
             drive_release = images.DRIVE_R7
+        elif release is None and self.central.sym["__v3_tag"] == 0x53ebb5b6:
+            drive_release = images.DRIVE_R8
+            assert (build / "central_v3_g474.bin").read_bytes() == images.read_image(
+                images.CENTRAL_YAW6_R8_FIFO_H10J4B).data
         for board in [self.sensor, *self.drives]:
             image = (images.read_image(images.ODOM_20261221) if board.odom
                      else archived or images.read_image(drive_release))
@@ -638,6 +644,8 @@ def main():
         check_mixed(Rig(release=None), images.DRIVE_20261221_R5)
     if release is None and r.central.sym["__v3_tag"] in R7_CENTRAL_TAGS:
         check_mixed(Rig(release=None), images.DRIVE_R6)
+    if release is None and r.central.sym["__v3_tag"] == 0x53ebb5b6:
+        check_mixed(Rig(release=None), images.DRIVE_R7)
     r.sensor.tx_outcomes.extend([(0x301, ALST), (0x301, ALST)])
     r.advance(3000)
     assert r.diag[1]["odom_tx_retries"] == 2 and r.diag[1]["odom_tx_drops"] == 0

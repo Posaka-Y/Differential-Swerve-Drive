@@ -2,6 +2,32 @@
 
 **試験・判定変更前に必読**　[試験を進めるための判断方針](../testing/TEST_POLICY.md)。
 
+<a id="drive-r8-h10j4b"></a>
+## 2026-12-25　駆動 R8 と中央 H10J4B-R8（未書込み）
+
+[比較・検証範囲](../../output/sim-review/r8-20261225/README.md)。以下は作業例で実行していない。既存の V3 環境へ転送する差分は [駆動 R8](../../firmware/releases/drive-v3-can-20261225-r8/manifest.json)・[中央 H10J4B-R8](../../firmware/releases/central-v3-can-relay-20261225-yaw6r8fifo-h10j4b/manifest.json) の各フォルダ全体、`tools/firmware_v3/{images.py,__main__.py}` と `tools/linux/trench_field.py`。現地に [駆動 R7](../../firmware/releases/drive-v3-can-20261224-r7/manifest.json)・[中央 H10J4B](../../firmware/releases/central-v3-can-relay-20261225-yaw6r7fifo-h10j4b/manifest.json) の両フォルダも保持する。測位 `e081dc9c` は変更しない。
+
+24 V 物理遮断、コイル OFF、ポート解放と個体記録を現地確認し、中央が `f8d8338b` のときに限り CAN 中継を使用する。`ROBOT` は個体記録のあるルート。例は ID 1、ID 2・3 も 1 台ずつ結果を確認する。各局で現行タグを照合し、失敗時は次局へ進まない。
+
+```bash
+args=(--robot-root "${ROBOT:?}" --unit 1 --motor-power-off --via-yaw6r7fifo-h10j4b)
+python3 -m tools.firmware_v3 identify "${args[@]}" --expected 487973be
+python3 -m tools.firmware_v3 install-yaw6r7-r8 "${args[@]}" --expected 487973be \
+  --confirm-sha256 97fc9f7b68888730540fabdbf621a3c11f0927c8fe7b6f79220e6db442d3597e
+python3 -m tools.firmware_v3 identify "${args[@]}" --expected 980fce1c
+```
+
+3 局の一致後、中央を [USB DFU](../../firmware/canonical/flash_central_dfu.sh) で `53ebb5b6` へ変更。全域読戻し・再列挙・無励磁点検で中央、駆動、測位の版を照合する。対応プロファイルは `yaw6r8fifo_h10j4b`。
+
+**復旧時**は中央を先に `f8d8338b` へ戻す。同じ中継引数で R8 の局のみ次を実行し、駆動 3 局の `487973be` と旧プロファイル `yaw6r7fifo_h10j4b` を照合する。
+
+```bash
+python3 -m tools.firmware_v3 restore-yaw6r7-r7 "${args[@]}" --expected 980fce1c \
+  --confirm-sha256 ba4af60beeb404ac434ca6d61d4fc4a6ede5ddd066d78351ee29ef27f39783c3
+```
+
+中断して常駐ローダー待機を確認した局だけ、同じ中継で `recover-yaw6r7-r8` に R8 の完全な SHA-256 を指定し、`--expected` を省く。復旧中断でも一度 R8 に戻して照合後、R7 復旧を行う。自動再開しない。
+
 12/20の[駆動候補](../../firmware/canonical/README.md)は未配備。以下の保存版と再ビルド版では駆動タグ・中央の照合対象が異なる。保存版の再現には修正前の `cc91019` を使う。
 
 2026-12-19。**中央V3中継r7・測位config8 r3を配備済み。** r6・r7への更新対象は中央のみ。通常通信の版照合（0xf）を確認。実走未実施。[実測結果](../../firmware/PROGRESS.md)

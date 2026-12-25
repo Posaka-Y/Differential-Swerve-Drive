@@ -100,6 +100,12 @@ For the dedicated supervised multi-condition trial, use `mode:=trial` with `mult
 
 ## V3 wheel polarity
 
+After the return turn, the probe commands zero for at least 400 ms. It then
+requires 100 ms of consecutive Ready reports with all three wheel speeds at
+or below 3 rpm in magnitude. A speed rebound restarts only the 100 ms hold.
+Loss of Ready or a heading error over 3 degrees after the initial wait aborts
+the probe, as does reaching 1.2 s from the start of settling without success.
+
 Use `mode:=probe sim:=true sim_auto_run:=true` for a pipe-only rehearsal. Real probing requires a radial Central, wheels on the ground, a clear area for rotation and a local stop. With `mode:=probe sim:=false`, arm at neutral with Options, then hold R1 at Ready. Release or Circle aborts. Watch `/state/polarity_probe` for DONE or ABORT. A fresh probe uses equal 350 ms forward and reverse observation windows, checks reverse rotation and returns toward the initial heading. Motion bounds are 45 degrees and 100 mm of measured translation. This does not calibrate steering origins.
 
 Hardware `mode:=trial` (including `multi_preset`) or `mode:=field` with a route or `use_mission:=true` selects the supervised ground profile. Approve the rotation area and the whole route before pressing Options once at neutral. This profile uses the live neutral gamepad heartbeat without a physical R1 hold. Circle, another Options press, stick movement, lost feedback or a disconnected pad end the session. Relaunch after an abort. Manual RC and lifted trials never start this sequence.

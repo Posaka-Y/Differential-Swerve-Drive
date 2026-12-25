@@ -1,5 +1,12 @@
 # Firmware progress
 
+## 2026-12-25　駆動 R8（6000 raw）＋中央 H10J4B-R8 実機配備・3.0 m/s 切り分け・極性 SETTLE 修正
+
+- **H10J4B（`f8d8338b`）実機確認**：初回復帰50 ms連続整合・通算300 ms予算維持で2段跳ね対応を配備（boot 163）。`212217`（新3.0 m/s案）では北行加速2.1 m/s²中に駆動3番A側が4000 rawに35/100標本飽和し、60 mm超過停止（RUN中 `degraded_flags=0`、CAN異常0）。
+- **駆動 R8（`980fce1c`・6000 raw）＋中央 H10J4B-R8（`53ebb5b6`）配備**：R7 の FF 4.0 を維持して上限だけ 4000→6000 raw（約7.32 A）に変更し、[SIL・ARM・CAN模擬検証](../output/sim-review/r8-20261225/README.md)（上限到達 258→146 ms、8192 raw で 126 ms）を通過。24 V物理遮断下で駆動1〜3をCAN更新（boots 233/137/150）、中央をUSB DFU書込み（boot 165）、無励磁点検PASS。
+- **`214052`（R8 6000 raw・新3.0 m/s案）**：実電流最大 5408/4907/5033 raw、停止直前500 msは全台飽和ゼロ、CAN/ARM（最大895 µs）/J4異常ゼロを確認。RUN 19.08 s（`v=1.94 m/s`）で第4トレンチ出口横ずれ `ΔX=-40.6 mm` と北行加速2.1 m/s²の全輪48〜61 rpm遅れ `ΔY=-45.4 mm` の合成60.9 mmで停止し、3.0 m/sの律速を電流飽和から追従遅れ・横ずれへ切り分け。
+- **極性プローブ SETTLE 修正**：`203000`・`211920` で400 ms単発判定がU2一時回転（6.29 / 7.27 rpm）と重なって誤中断した問題を、[polarity_probe.py](../ros2_ws/src/dsd_ros2/dsd_ros2/polarity_probe.py) で「400 ms以降に全3輪 ≤ 3 rpmを100 ms連続（上限1.2 s）」へ改善（極性56件・ROS 2全536件PASS、mini PCへ同期済み）。全ログ回収後にmini PCをシャットダウン済み。
+
 ## 2026-12-25　中央H10J4（`96a79b99`）の実機配備と `trench_four_fast` 2.0 / 2.6 m/s 完走・3.0 m/s 2段跳ね確認
 
 24 V物理遮断の現地確認後、mini PC（`~/Desktop/dsd-v3-20261221`）から USB DFU（`flash_central_dfu.sh`、512 KiB 全域退避 `.local/firmware/deployments/central-yaw6r7fifo-h10j4-20261225-2029`）で [中央H10J4 `96a79b99`](releases/central-v3-can-relay-20261225-yaw6r7fifo-h10j4/manifest.json) を書込み、読戻し一致・`/dev/ttyACM1` 再列挙・無励磁点検 PASS（boot 162, epoch 0）を確認。駆動R7 `487973be`（boots 232/136/149）・測位 `e081dc9c`（boot 145）は据置、ROS 2 の `session_node.py`・`trajectory.py` を同期。

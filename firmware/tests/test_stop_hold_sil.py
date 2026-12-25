@@ -32,7 +32,7 @@ static void tick(int sign,int permit,float raw1,float raw2,float dt) {
     c.hold_permitted=permit;
     unit_controller_update(&c,&m,dt,&o);
     assert(!c.hold_permitted);
-    assert(fabsf((float)o.motor1_current)<=4000 && fabsf((float)o.motor2_current)<=4000);
+    assert(fabsf((float)o.motor1_current)<=c.config.current_limit && fabsf((float)o.motor2_current)<=c.config.current_limit);
 }
 
 static void arm(int sign) {

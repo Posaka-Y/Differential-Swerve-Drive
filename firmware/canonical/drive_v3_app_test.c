@@ -375,6 +375,7 @@ static void test_ff_boundaries(void)
     const float gains[]={2,2.5f,3,4,5};
     for (unsigned g=0;g<sizeof gains/sizeof gains[0];g++) {
         start();
+        assert(a.drive_accel_ff_gain==4.0f);
         a.drive_accel_ff_gain=gains[g];
         for (unsigned ms=2;ms<=6;ms++) {
             drive_tick(&a,ms,sample);
@@ -386,15 +387,19 @@ static void test_ff_boundaries(void)
         trajectory.wheel_rpm_milli=150000;
         trajectory.steer_mdeg=30000;
         apply(7);
+        const int limit=6000;
+        assert(a.controller.config.current_limit==limit);
         unsigned saturated=0;
+        bool reached_limit=false;
         for (unsigned ms=7;ms<=57;ms++) {
             drive_tick(&a,ms,sample);
             assert(a.permitted && a.braking==(ms>=37) && a.local_stop==(ms>=57));
             if (ms>=14) assert(!a.controller.drive_accel_ff_current);
-            assert(motor1>=-4000 && motor1<=4000 && motor2>=-4000 && motor2<=4000);
+            assert(motor1>=-limit && motor1<=limit && motor2>=-limit && motor2<=limit);
             saturated+=a.output.torque_scaling_active;
+            reached_limit |= motor1==limit || motor1==-limit || motor2==limit || motor2==-limit;
         }
-        assert(saturated);
+        assert(saturated && reached_limit);
         trajectory.sequence=commit.sequence=4;
         apply(58);
         assert(a.active.sequence==3);

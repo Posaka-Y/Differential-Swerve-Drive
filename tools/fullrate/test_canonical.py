@@ -48,7 +48,7 @@ class Canonical(unittest.TestCase):
                 images.R10_TAG, images.R11_TAG, 0xa51f4fca, 0xabcdef12,
                 0x8a5cfc23, 0xd8e81b2b, 0x165e5bc5, 0xd907aa09,
                 0x6c341bc2, 0x5d8efb4a, 0x7f64ec67, 0x9af64f34,
-                0x7eb7cb37, 0x34fda41c, 0x96a79b99, 0xf8d8338b,
+                0x7eb7cb37, 0x34fda41c, 0x96a79b99, 0xf8d8338b, 0x53ebb5b6,
             })
             current.return_value = ("new-central", "", "")
             with patch.object(images, "read_image", return_value=SimpleNamespace(role="central", tag=42)):

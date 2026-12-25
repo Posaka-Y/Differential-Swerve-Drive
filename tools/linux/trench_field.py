@@ -26,11 +26,12 @@ TAGS = {
     "yaw6": "d907aa09", "yaw6r6": "6c341bc2", "yaw6r6tx": "5d8efb4a",
     "yaw6r6fifo": "7f64ec67", "yaw6r7": "9af64f34", "yaw6r7fifo": "7eb7cb37",
     "yaw6r7fifo_h10": "34fda41c", "yaw6r7fifo_h10j4": "96a79b99",
-    "yaw6r7fifo_h10j4b": "f8d8338b",
+    "yaw6r7fifo_h10j4b": "f8d8338b", "yaw6r8fifo_h10j4b": "53ebb5b6",
 }
 BRAKE_PROFILES = (
     "r15", "b40", "ff40", "yaw6", "yaw6r6", "yaw6r6tx", "yaw6r6fifo",
     "yaw6r7", "yaw6r7fifo", "yaw6r7fifo_h10", "yaw6r7fifo_h10j4", "yaw6r7fifo_h10j4b",
+    "yaw6r8fifo_h10j4b",
 )
 
 

@@ -3,7 +3,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from dsd_ros2.polarity_probe import TANGENTS, Probe, infer, load_cache, save_cache
+from dsd_ros2.polarity_probe import TANGENTS, PolaritySession, Probe, infer, load_cache, save_cache
 
 from tools.constants.robot_constants import CONSTANTS_HASH
 from tools.link import dsd_link as link
@@ -490,3 +490,55 @@ def test_brake_rebound_delays_set():
         moving.advance(us, us, 2, (0., 0., 0.), 0., (0., 0., 0.), (0., 5. if i % 4 else 0., 0.))
         assert moving.request is None
     assert (moving.phase, moving.reason) == ("ABORT", "brake timeout")
+
+
+@pytest.mark.parametrize("start_ms, duration_ms, peak", [
+    (385, 25, 6.287),  # 203000
+    (400, 40, 7.272),  # 211920
+    (475, 25, -6.287),  # Rebound during the hold resets the clock.
+])
+def test_settle_rebound_delays_final_set(tmp_path, start_ms, duration_ms, peak):
+    path = tmp_path / "cache"
+    p = PolaritySession((162, 1), path)
+    p.mask, p.verified, p.next_phase = 2, True, "RETURN"
+    p.origin = (0., 0., 0.)
+    p.enter("RETURN", 0.)
+    pose = (.0045, 0., math.radians(.82))
+    end_ms = start_ms + duration_ms
+    for ms in range(0, end_ms + 111, 5):
+        rpm = peak if start_ms <= ms < end_ms else 0.
+        us = ms * 1000
+        assert p.advance(us, us, 2, pose, 0., TANGENTS, (0., rpm, 0.)) == 0
+        if p.request is not None:
+            break
+        assert p.phase == "SETTLE" and not path.exists()
+    assert end_ms + 100 <= ms <= end_ms + 105
+    assert (p.phase, p.request, load_cache(162, path)) == ("ACK", 2, 2)
+    p.accept(162, 1, us, 2)
+    p.advance(us + 5000, us + 5000, 2, pose, 0., TANGENTS, (0., 0., 0.))
+    assert p.phase == "DONE" and p.request is None
+
+
+@pytest.mark.parametrize("period_ms", [20, 80])
+def test_settle_timeout_with_sustained_or_intermittent_motion(period_ms):
+    p = Probe()
+    sample(p, 0)
+    p.enter("SETTLE", 0)
+    for ms in range(0, 1240, 20):
+        rpm = -3.01 if ms % period_ms == 0 else 0.
+        assert sample(p, ms / 1000, rpm=(0., 0., rpm)) == 0
+        assert p.request is None
+        if p.phase == "ABORT":
+            break
+        assert p.phase == "SETTLE"
+    assert 1200 <= ms <= 1220 and p.reason == "settle timeout"
+    assert sample(p, 1.5) == 0 and p.phase == "ABORT"
+
+
+@pytest.mark.parametrize("rpm", [0., 6.287])
+def test_settle_rejects_yaw_residual_even_while_waiting(rpm):
+    p = Probe()
+    sample(p, 0)
+    p.enter("SETTLE", 0)
+    sample(p, .4, rpm=(0., rpm, 0.), pose=(0., 0., math.radians(-3.01)))
+    assert (p.phase, p.reason, p.request) == ("ABORT", "return residual", None)

@@ -210,13 +210,14 @@ class DatedChecks(unittest.TestCase):
                 self.assertRaises(ValueError, cli.select_relay, args, c)
 
     def test_explicit_relay_required(self):
-        for action in cli.DATED_ACTIONS + cli.R3_ACTIONS:
+        for action in cli.ALL_DATED_ACTIONS:
             for flag in ("default", "via_r4", "via_r8"):
                 args = Namespace(action=action, via_r4=flag == "via_r4", via_r8=flag == "via_r8")
                 for select in (cli.select_relay, cli.select_images):
                     self.assertRaises(ValueError, select, args, self.catalog)
         with redirect_stderr(io.StringIO()), patch.object(cli, "hardware") as hw:
-            for flag in ("--via-dev9", "--via-20261221", "--via-20261221-r2", "--via-20261221-r3"):
+            for flag in ("--via-dev9", "--via-20261221", "--via-20261221-r2", "--via-20261221-r3",
+                         "--via-yaw6r7fifo-h10j4b"):
                 self.assertRaises(SystemExit, cli.main, ["verify", flag])
                 for other in ("--via-r4", "--via-r8", "--via-dev9", "--via-20261221"):
                     if flag != other:
@@ -382,6 +383,62 @@ class Checks(unittest.TestCase):
 
     def test_h10j4b_release_and_rollback(self):
         self.check_j4_release(images.CENTRAL_YAW6_R7_FIFO_H10J4B, images.CENTRAL_YAW6_R7_FIFO_H10J4)
+
+    def test_h10j4b_r8_release(self):
+        catalog = {images.ODOM_20261221: read_image(images.ODOM_20261221)}
+        cli.audit_yaw6_pair(catalog, r8=True)
+        central = catalog[images.CENTRAL_YAW6_R8_FIFO_H10J4B]
+        drive = catalog[images.DRIVE_R8]
+        self.assertIn(central.tag, images.fullrate_tags())
+        self.assertEqual(images.expected_tags()[central.tag], ("980fce1c", "e081dc9c"))
+        for image, rollback in ((central, images.CENTRAL_YAW6_R7_FIFO_H10J4B), (drive, images.DRIVE_R7)):
+            manifest = json.loads((images.RELEASES / image.release / "manifest.json").read_text())
+            self.assertEqual(manifest["rollback_release"], rollback)
+            artifact, = manifest["artifacts"].values()
+            self.assertEqual(artifact["crc32"], f"{zlib.crc32(image.data):08x}")
+            if image == central:
+                self.assertEqual(manifest["required_peers"], {
+                    "drive": images.DRIVE_R8, "odometry": images.ODOM_20261221,
+                })
+        # Compare the entire application including the defaults table.
+        expected = bytearray(catalog[images.DRIVE_R7].data)
+        struct.pack_into("<I", expected, 0x21c, drive.tag)
+        self.assertEqual(struct.unpack_from("<f", expected, 20780)[0], 4000)
+        struct.pack_into("<f", expected, 20780, 6000)
+        self.assertEqual(drive.data, expected)
+
+    def test_h10j4b_r8_can_actions(self):
+        catalog = {images.ODOM_20261221: read_image(images.ODOM_20261221)}
+        cli.audit_yaw6_pair(catalog, r8=True)
+        relay = catalog[images.CENTRAL_YAW6_R7_FIFO_H10J4B]
+        old, new = catalog[images.DRIVE_R7], catalog[images.DRIVE_R8]
+        for unit in (1, 2, 3):
+            for action, source, target in zip(cli.YAW6R7_ACTIONS, (old, new, None), (new, old, new)):
+                with self.subTest(unit=unit, action=action):
+                    args = Namespace(unit=unit, action=action, via_yaw6r7fifo_h10j4b=True,
+                                     via_r4=False, via_r8=False, expected=source.tag if source else None,
+                                     confirm_sha256=images.digest(target.data))
+                    self.assertEqual(cli.select_relay(args, catalog), relay)
+                    self.assertEqual(cli.select_images(args, catalog), (source, target))
+                    for key, value in (("unit", 4), ("expected", target.tag), ("via_r8", True),
+                                       ("confirm_sha256", "bad"), ("via_yaw6r7fifo_h10j4b", False)):
+                        bad = Namespace(**{**vars(args), key: value})
+                        self.assertRaises(ValueError, cli.select_images, bad, catalog)
+
+    def test_h10j4b_r8_cli(self):
+        old, new = read_image(images.DRIVE_R7), read_image(images.DRIVE_R8)
+        for action, source, target in zip(cli.YAW6R7_ACTIONS, (old, new, None), (new, old, new)):
+            argv = [action, "--via-yaw6r7fifo-h10j4b", "--unit", "2", "--robot-root", ".",
+                    "--motor-power-off", "--confirm-sha256", images.digest(target.data)]
+            if source:
+                argv.extend(["--expected", f"{source.tag:08x}"])
+            with patch.object(cli, "hardware") as hw, patch.object(cli, "audit", return_value={
+                images.ODOM_20261221: read_image(images.ODOM_20261221),
+            }):
+                self.assertEqual(cli.main(argv), 0)
+                hw.assert_called_once()
+                self.assertEqual(cli.select_relay(*hw.call_args.args).tag, 0xf8d8338b)
+                self.assertEqual(cli.select_images(*hw.call_args.args), (source, target))
 
     def check_j4_release(self, name, rollback):
         manifest = json.loads((images.RELEASES / name / "manifest.json").read_text())

@@ -84,7 +84,7 @@ static void simulate(const char *name, int threshold, int direction) {
     }
     printf("%s,%d,%d,%d,%.3f,%.3f,%.0f,%d,%.3f,%.3f\n",name,threshold,direction,
            first,minimum,peak,max_current,settled,restart,late);
-    assert(max_current<=4000);
+    assert(max_current<=plant.drive[0].controller.config.current_limit);
     assert(settled>=0 && late<5 && restart<5);
     if (threshold==420 && !changes) {
         if (accel) assert(minimum>=5 && peak<40);
@@ -157,7 +157,7 @@ static void asymmetric(const char *name, std::array<int,3> thresholds, int weak,
                 if (t>=1895) late=std::max(late,fastest);
             }
         }
-        assert(amps<=4000 && std::isfinite(peak));
+        assert(amps<=plant.drive[0].controller.config.current_limit && std::isfinite(peak));
         assert(plateau_samples==3*89);
         if (changes==(P|I)) {
             assert(tracking && min_rpm>=5);

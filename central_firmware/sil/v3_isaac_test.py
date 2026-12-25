@@ -117,7 +117,7 @@ def load_ramp(gain, mu, loaded=False):
         for i in range(3):
             assert all(abs(row[i][6]) > 100 for row in out[3:1003])
             assert out[-1][i][13] and out[-1][i][2] == 0
-            assert all(abs(row[i][k]) <= 4000 for row in out for k in (7, 8))
+            assert all(abs(row[i][k]) <= 6000 for row in out for k in (7, 8))
         return out[400][0][2]
     finally:
         lib.load_destroy(plant)

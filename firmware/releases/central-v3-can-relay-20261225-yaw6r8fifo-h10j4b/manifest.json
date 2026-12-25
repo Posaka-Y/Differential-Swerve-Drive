@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v3-can-relay-20261225-yaw6r8fifo-h10j4b",
+  "role": "central",
+  "firmware_version": "3.0.0-v3.20261225-yaw6r8fifo-h10j4b",
+  "hardware_profile": "central-v2-stm32g474re",
+  "purpose": "commissioning",
+  "state": "candidate",
+  "source_commit": "69029f77d8c28d1217ab99333b4b2eee16ece77f",
+  "created_utc": "2026-12-25T12:31:15.987472+00:00",
+  "build_recipe": "DSD_YAW6=1 DSD_TRAJECTORY_LEAD_MS=40 DSD_TRAJECTORY_PREVIEW_MS=40 bash firmware/canonical/build_central_usb.sh \"$DEPS\" --can-relay",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "constants_hash": "cc9ba9fa",
+  "build_id": "2584d9e5be05af883de31acc818cdded748300a4df38d01bfaaa37913d590120",
+  "normalized_sha256": "53ebb5b6cf0ededf877248116f88337e21cdbc7f53f69c8852ef795656860494",
+  "embedded_build_tag": "53ebb5b6",
+  "artifacts": {
+    "artifacts/central_v3_g474.bin": {
+      "sha256": "2584d9e5be05af883de31acc818cdded748300a4df38d01bfaaa37913d590120",
+      "bytes": 63552,
+      "crc32": "184e0946"
+    }
+  },
+  "validation": {
+    "hardware_write": false,
+    "motor_power": false,
+    "motion_test": false,
+    "heap_symbols": false,
+    "ctest_passed": 30,
+    "evidence": "../../../output/sim-review/r8-20261225/README.md",
+    "limitations": "Offline only. Motor current, thermal response, CAN timing, stopping and clearance on hardware are unverified.",
+    "host_unittest_passed": {
+      "firmware_v3": 29
+    },
+    "ros2_field_profiles_passed": 32,
+    "unicorn_candidate": [
+      "central boot, RX IRQ queues and CAN3 TX FIFO",
+      "rotation and mixed R7/R8 rejection in both directions",
+      "fullrate full and burst",
+      "H10J4B relay R7 -> R8 -> R7 on IDs 1-3, interrupted install and rollback recovery on ID 1"
+    ]
+  },
+  "required_peers": {
+    "drive": "drive-v3-can-20261225-r8",
+    "odometry": "odom-v3-can-20261221"
+  },
+  "rollback_release": "central-v3-can-relay-20261225-yaw6r7fifo-h10j4b",
+  "source_dirty": true,
+  "protocols": [
+    "host-bin/3",
+    "CAN3 FD v2",
+    "CAN1 Compact v2b"
+  ],
+  "dependency_pins": "../../canonical/build_central_usb.sh",
+  "source_diff_sha256": "35b760469e428eeddc709b1d783ffa10ece7ef051fd86f424a4fd746224a93e5",
+  "changes": "H10J4B with only the allowed drive tag changed to R8. Retains CAN3 TX FIFO, 10 mm hold, J4 rebound bridge, yaw6, 40 ms lead/preview and odometry e081dc9c.",
+  "source_diff_paths": [
+    "firmware/src/config/unit_control_defaults.c"
+  ]
+}

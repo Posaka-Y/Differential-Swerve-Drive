@@ -1,4 +1,4 @@
-"""Offline yaw6/yaw6r6 USB relay and G474 application/loader on Unicorn. No devices."""
+"""Offline yaw6 family USB relay and G474 application/loader on Unicorn. No devices."""
 import argparse
 from pathlib import Path
 
@@ -13,6 +13,7 @@ from tools.firmware_v3.client import Relay
 def pairing(build):
     data = (build / "central_v3_g474.bin").read_bytes()
     for relay, old, new in (
+        (images.CENTRAL_YAW6_R7_FIFO_H10J4B, images.DRIVE_R7, images.DRIVE_R8),
         (images.CENTRAL_YAW6_R6, images.DRIVE_R6, images.DRIVE_R7),
         (images.CENTRAL_YAW6_R6_TX, images.DRIVE_R6, images.DRIVE_R7),
         (images.CENTRAL_YAW6_R6_FIFO, images.DRIVE_R6, images.DRIVE_R7),
@@ -87,26 +88,29 @@ def transition(build, chip, source, target, interrupt=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("build", type=Path, help="original yaw6 or yaw6r6 build with symbols")
+    parser.add_argument("build", type=Path, help="original yaw6 family build with symbols")
     build = parser.parse_args().build
     central, old, new = pairing(build)
     check_mixed(Rig(build=build, release=central.release), new.release)
-    seed = Board(1)
-    seed.u.mem_write(seed.base, old.data.ljust(65536, b"\xff"))
-    seed.u.mem_write(seed.meta, seed.record(old.data))
-    chip = transition(build, Board(1, seed.flash()), old, new)
-    chip = transition(build, chip, new, old)
-    chip = transition(build, chip, old, new, interrupt=True)
-    chip = transition(build, chip, None, new)
-    chip = transition(build, chip, new, old)
-    # A failed rollback also resumes through the candidate-only recovery path.
-    chip = transition(build, chip, old, new)
-    chip = transition(build, chip, new, old, interrupt=True)
-    chip = transition(build, chip, None, new)
-    chip = transition(build, chip, new, old)
-    assert chip.flash()[:0x40000] == seed.flash()[:0x40000]
-    assert chip.flash()[0x7f800:] == seed.flash()[0x7f800:]
-    print(central.release, old.release, new.release, "roundtrip, both interruptions recovered, coil off")
+    for unit in (1, 2, 3):
+        seed = Board(unit)
+        seed.u.mem_write(seed.base, old.data.ljust(65536, b"\xff"))
+        seed.u.mem_write(seed.meta, seed.record(old.data))
+        chip = transition(build, Board(unit, seed.flash()), old, new)
+        chip = transition(build, chip, new, old)
+        if unit == 1:
+            chip = transition(build, chip, old, new, interrupt=True)
+            chip = transition(build, chip, None, new)
+            chip = transition(build, chip, new, old)
+            # A failed rollback also resumes through the candidate-only recovery path.
+            chip = transition(build, chip, old, new)
+            chip = transition(build, chip, new, old, interrupt=True)
+            chip = transition(build, chip, None, new)
+            chip = transition(build, chip, new, old)
+        assert chip.flash()[:0x40000] == seed.flash()[:0x40000]
+        assert chip.flash()[0x7f800:] == seed.flash()[0x7f800:]
+    print(central.release, old.release, new.release,
+          "IDs 1-3 roundtrip, ID 1 both interruptions recovered, coil off")
 
 
 if __name__ == "__main__":

@@ -116,6 +116,13 @@ class Probe:
         self.mask, self.next_phase = mask, phase
         return self.enter("BRAKE", now)
 
+    def still_held(self, now, still):
+        if not still:
+            self.still_since = None
+        elif self.still_since is None:
+            self.still_since = now
+        return self.still_since is not None and now - self.still_since >= STILL_HOLD_S
+
     def fallback(self, now):
         self.inferred = False
         if not self.remaining:
@@ -153,11 +160,7 @@ class Probe:
         if self.phase == "BRAKE":
             if dt > ref.BRAKE_MAX_S:
                 return self.abort("brake timeout")
-            if not still:
-                self.still_since = None
-            elif self.still_since is None:
-                self.still_since = now
-            if still and dt >= ref.BRAKE_MIN_S and now - self.still_since >= STILL_HOLD_S:
+            if self.still_held(now, still) and dt >= ref.BRAKE_MIN_S:
                 if self.next_phase == "RETURN":
                     return self.enter("RETURN", now)
                 self.request = self.mask
@@ -178,10 +181,16 @@ class Probe:
                 min(OMEGA, max(ref.RETURN_MIN_OMEGA, ref.RETURN_KP * abs(err))), err
             )
         if self.phase == "SETTLE":
-            if dt >= ref.SETTLE_S:
-                if not still or abs(math.degrees(err)) > ref.SETTLE_YAW_TOL_DEG:
-                    return self.abort("return residual")
-                self.enter("DONE", now)
+            # A wheel can rebound at 400 ms. Start a fresh hold after the
+            # minimum wait, within the same total time budget as BRAKE.
+            if dt < ref.SETTLE_S:
+                return 0.0
+            if state != 2 or abs(math.degrees(err)) > ref.SETTLE_YAW_TOL_DEG:
+                return self.abort("return residual")
+            if dt >= ref.BRAKE_MAX_S:
+                return self.abort("settle timeout")
+            if self.still_held(now, still):
+                return self.enter("DONE", now)
             return 0.0
 
         verify = self.phase == "VERIFY"
