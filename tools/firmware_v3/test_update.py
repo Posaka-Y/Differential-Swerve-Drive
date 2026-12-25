@@ -377,6 +377,18 @@ class Checks(unittest.TestCase):
                     cli.main(args)
                 hw.assert_not_called()
 
+    def test_h10j4_release_and_rollback(self):
+        name = images.CENTRAL_YAW6_R7_FIFO_H10J4
+        manifest = json.loads((images.RELEASES / name / "manifest.json").read_text())
+        self.assertEqual(manifest["rollback_release"], images.CENTRAL_YAW6_R7_FIFO_H10)
+        self.assertEqual(manifest["required_peers"], {
+            "drive": images.DRIVE_R7, "odometry": images.ODOM_20261221,
+        })
+        for release in (name, manifest["rollback_release"]):
+            tag = read_image(release).tag
+            self.assertEqual(images.expected_tags()[tag], ("487973be", "e081dc9c"))
+            self.assertIn(tag, images.fullrate_tags())
+
     def test_image_slot_role_and_tag(self):
         for name in (DRIVE, ODOM):
             img = read_image(name)

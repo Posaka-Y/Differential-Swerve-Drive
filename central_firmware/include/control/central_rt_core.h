@@ -96,6 +96,7 @@ public:
         return true;
     }
     bool using_lead() const { return using_lead_; }
+    bool running_trajectory() const { return mode_ == host::RUN_TRAJ && out_.op.state == OperationState::Running; }
     bool clearing() const { return action_ == host::CLEAR_FAULT; }
     host::ControlDiag control_diag(uint64_t us, uint32_t hash=DSD_CONTROL_GAINS_HASH) const {
         return {us, hash, fb_.kp_xy, fb_.kp_yaw, fb_.kd_xy, fb_.kd_yaw,

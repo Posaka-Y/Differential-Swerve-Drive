@@ -54,6 +54,16 @@ void stationary_hold_test(unsigned lead=0)
         assert(rig.send(TRAJECTORY_CHUNK,&c,c.size()));
         return rig.tick(State::Running);
     };
+    for (float error : {.008f, .010f}) {
+        rig.in.pose.x = .011f;
+        assert(step().command.vx_mps < 0);
+        rig.in.pose.x = error;
+        assert(!step().command.vx_mps);
+        rig.in.pose.x = .012f;
+        assert(!step().command.vx_mps);
+        rig.in.pose.x = .0121f;
+        assert(step().command.vx_mps < 0);
+    }
     // R14 floor stop. A simple static-friction threshold separates a
     // commanded restart from actual displacement in this 5 s window.
     float x = .0046f;
@@ -76,8 +86,8 @@ void stationary_hold_test(unsigned lead=0)
         assert(vx <= 0);
         rig.in.pose.x += .005f*vx;
     }
-    assert(rig.in.pose.x > 0 && rig.in.pose.x < .007f);
-    rig.in.pose.x = .0046f;
+    assert(rig.in.pose.x > 0 && rig.in.pose.x <= .010f);
+    rig.in.pose.x = .013f;  // release before testing the entry speed limit
     rig.in.twist.vx_mps = .021f;
     step();
     rig.in.pose.x = .009f;

@@ -154,7 +154,7 @@ void sensor(uint16_t id,can1_payload_t &p)
     assert(can1_encode(id,&p,wire));
     app->can1_rx(now,id,wire,8);
 }
-OperationState step()
+OperationState step(int16_t j4_mm_s=0)
 {
     now+=5000;
     drive_sample_t m{};
@@ -167,7 +167,7 @@ OperationState step()
         p.yaw.seq=now/5000;
         p.yaw.flags=fatal ? 0 : CAN1_VALID|CAN1_BIAS_OK;
         sensor(CAN1_ODOM_YAW,p);
-        p.wheels={0,0,0,p.yaw.flags,p.yaw.seq};
+        p.wheels={j4_mm_s,0,0,p.yaw.flags,p.yaw.seq};
         sensor(CAN1_ODOM_WHEELS,p);
     }
     auto &out=app->tick(now);
@@ -365,18 +365,25 @@ int main()
     mode(RUN_TRAJ);
     assert(step()==OperationState::Running);
     for (int i=0;i<4 && !moving;i++) step();
-    for (int i=0;i<12;i++) { if (!(i%5)) neutral(); step(); }
+    // Two bad wheel intervals during RUN_TRAJ. The real adapter must opt in,
+    // supply valid three-drive FK and retain the explicit bridge indication.
+    for (int i=0;i<12;i++) {
+        if (!(i%5)) neutral();
+        step(i<8 ? 600 : 1);
+    }
+    assert(last_flags==(J4_INCONSISTENT|J4_BRIDGED));
     assert(control_at && correction.vy_mps>0 && correction.omega_rad_per_s==-.6f);
     assert(std::abs(std::hypot(correction.vx_mps,correction.vy_mps)-.2f)<1e-5f);
     assert(led.flags&0x400);  // automatic: trajectory running
     assert(moving && commits>=3);
     host_send(UPPER_GOAL,UpperGoal{60,10,-180,CAN1_GRIP_OPEN,0});  // driving: held back
-    for (int i=0;i<4;i++) { sensor(CAN1_UPPER_STATE,upper); step(); }
+    for (int i=0;i<4;i++) { sensor(CAN1_UPPER_STATE,upper); step(1); }
     assert(!upper_moving && latest.goal.z_01mm==500);  // still holding
     clock_lost=true;  // crystal failed: reported in STATE_FAST degraded flags
-    step();
+    step(1);
     assert(last_flags&CLOCK_DEGRADED);
-    for (int i=0;i<12;i++) { if (!(i%5)) neutral(); step(); }
+    for (int i=0;i<12;i++) { if (!(i%5)) neutral(); step(1); }
+    assert(last_flags==CLOCK_DEGRADED);
     assert(led.flags&0x10);  // LED warning
     clock_lost=false;
     step();

@@ -19,15 +19,25 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 OUTBOUND = "trench_four_smooth"
+FAST = "trench_four_fast"
 RETURN = "return_home"
-TAGS = {"r15": "eee8800c", "b20": "8a5cfc23", "b40": "d8e81b2b", "ff40": "165e5bc5", "yaw6": "d907aa09", "yaw6r6": "6c341bc2", "yaw6r6tx": "5d8efb4a", "yaw6r6fifo": "7f64ec67", "yaw6r7": "9af64f34", "yaw6r7fifo": "7eb7cb37"}
+TAGS = {
+    "r15": "eee8800c", "b20": "8a5cfc23", "b40": "d8e81b2b", "ff40": "165e5bc5",
+    "yaw6": "d907aa09", "yaw6r6": "6c341bc2", "yaw6r6tx": "5d8efb4a",
+    "yaw6r6fifo": "7f64ec67", "yaw6r7": "9af64f34", "yaw6r7fifo": "7eb7cb37",
+    "yaw6r7fifo_h10": "34fda41c", "yaw6r7fifo_h10j4": "96a79b99",
+}
+BRAKE_PROFILES = (
+    "r15", "b40", "ff40", "yaw6", "yaw6r6", "yaw6r6tx", "yaw6r6fifo",
+    "yaw6r7", "yaw6r7fifo", "yaw6r7fifo_h10", "yaw6r7fifo_h10j4",
+)
 
 
-def return_requested(event, session):
+def return_requested(event, session, outbound=OUTBOUND):
     return bool(
         session
         and event.get("session") == list(session)
-        and event.get("scenario") == OUTBOUND
+        and event.get("scenario") == outbound
         and event.get("team") == "blue"
         and event.get("field_margin") is True
         and event.get("phase") == "aborted"
@@ -213,7 +223,7 @@ def session(args, route, seed, prior=None):
     )
     folder.mkdir(parents=True, exist_ok=False)
     x, y, yaw = seed
-    caps = args.caps if route == OUTBOUND else "1.00"
+    caps = args.caps if route != RETURN else "1.00"
     cmd = [
         "ros2",
         "launch",
@@ -225,7 +235,7 @@ def session(args, route, seed, prior=None):
         "route:=" + route,
         "trench_speed:=" + args.speed,
         "trench_caps:=" + caps,
-        "trench_corridor:=" + (args.corridor if route == OUTBOUND else "standard"),
+        "trench_corridor:=" + (args.corridor if route != RETURN else "standard"),
         "use_field_map:=true",
         "soft_map_correction:=true",
         "external_pad:=true",
@@ -328,7 +338,7 @@ def session(args, route, seed, prior=None):
             raise RuntimeError("pad exited")
         print(watch.result, flush=True)
         (folder / "result.json").write_text(json.dumps(watch.result))
-        if not return_requested(watch.result, watch.running):
+        if not return_requested(watch.result, watch.running, args.outbound):
             wait(
                 lambda: (
                     watch.off_at is not None
@@ -352,7 +362,10 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", choices=TAGS, required=True)
-    parser.add_argument("--speed", choices=["0.5", "1.0", "1.5", "2.0"], required=True)
+    parser.add_argument("--speed", choices=["0.5", "1.0", "1.5", "2.0", "3.0"], required=True,
+                        help="3.0 selects trench_four_fast, lower speeds use trench_four_smooth")
+    parser.add_argument("--route", choices=[OUTBOUND, FAST], default=None,
+                        help="override outbound route (default: fast for 3.0, smooth otherwise)")
     parser.add_argument("--corridor", choices=["standard", "gentle"], default="standard")
     parser.add_argument("--caps", default="1.00", help="1–5 laps, e.g. 1.00,1.20,1.20")
     parser.add_argument("--logs", type=Path, required=True)
@@ -362,10 +375,11 @@ def main():
         help="inspect recording and pose without starting teleop",
     )
     args = parser.parse_args()
-    if args.speed == "2.0" and args.profile not in ("r15", "b40", "ff40", "yaw6", "yaw6r6", "yaw6r6tx", "yaw6r6fifo", "yaw6r7", "yaw6r7fifo"):
-        parser.error("2.0 m/s field brake comparison requires r15, b40, ff40, yaw6r7fifo, yaw6r7, yaw6r6fifo, yaw6r6tx, yaw6r6 or yaw6")
+    args.outbound = args.route or (FAST if args.speed == "3.0" else OUTBOUND)
+    if args.speed == "2.0" and args.profile not in BRAKE_PROFILES:
+        parser.error("2.0 m/s field brake comparison requires one of " + ", ".join(BRAKE_PROFILES))
     try:
-        parse_trench_caps(args.caps, corridor=args.corridor, enabled=args.speed == "2.0")
+        parse_trench_caps(args.caps, corridor=args.corridor, enabled=args.speed == "2.0" and args.outbound == OUTBOUND)
     except ValueError as exc:
         parser.error(str(exc))
     args.logs = args.logs.resolve()
@@ -376,7 +390,7 @@ def main():
     rclpy.init()
     try:
         home = field_home("blue")
-        recovery = session(args, OUTBOUND, (home.real, home.imag, 180.0))
+        recovery = session(args, args.outbound, (home.real, home.imag, 180.0))
         if recovery is not None:
             session(args, RETURN, *recovery)
     finally:

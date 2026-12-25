@@ -29,7 +29,27 @@ void CentralFusion::predict(const Sample &p, const Sample &s)
     v.vy_mps = (y-h*x)/(1+h*h);
 }
 
-void CentralFusion::monitor()
+// Keep the independent J5/J6 estimate and pair monitor intact. Replace only
+// contaminated lateral endpoints so they cannot echo at the other window edge.
+bool CentralFusion::bridge_lateral(const Sample &p, Sample &s)
+{
+    auto &v = out_.twist;
+    const float accel = .5f*s.dt*(p.ay+s.ay);
+    float vy = v.vy_mps+s.dy-.5f*s.dt*(p.omega*p.vx+s.omega*s.vx);
+    // A single impact enters two trapezoids. Reject an implausible impulse
+    // only when FK also contradicts it. Keep the angular lever-arm correction.
+    if (fabsf(accel) > .09f && fabsf(vy-s.fk_y) > .09f) {
+        if (++rejected_ > 2) return false; // at most one spike, spanning two intervals
+        vy -= accel;
+        s.dy -= accel; // the same impulse must not survive in the monitor window
+    }
+    if (!isfinite(s.fk_y) || fabsf(s.fk_y-vy) > .16f) return false;
+    v.vx_mps = s.vx;
+    s.vy = v.vy_mps = vy+.25f*(s.fk_y-vy);
+    return true;
+}
+
+void CentralFusion::monitor(bool running)
 {
     const auto &s = past(0);
     float lat = 0, pair = 0, dv = 0;
@@ -64,8 +84,23 @@ void CentralFusion::monitor()
         out_.degraded_flags = flags;
         return;
     }
-    if (out_.degraded_flags || !flags) return;
-    out_.degraded_flags = flags;
+    if (config_.guarded_j4) {
+        if (out_.degraded_flags & J4_BRIDGED) {
+            if (flags & PAIR_INCONSISTENT) out_.degraded_flags |= PAIR_INCONSISTENT | ESTIMATOR_FATAL;
+            return;
+        }
+        out_.degraded_flags = flags;
+        if (!running || flags != J4_INCONSISTENT) return;
+        if (recovered_ && s.time-recovered_ < 100000) {
+            gap();
+            return;
+        }
+        out_.degraded_flags |= J4_BRIDGED;
+        rejected_ = rebounds_ = good_ = 0;
+    } else {
+        if (out_.degraded_flags || !flags) return;
+        out_.degraded_flags = flags;
+    }
     since_ = s.time;
     // Reconstruct velocity from before the detection delay. Correct only
     // increments already published, then integrate the current one in step().
@@ -78,12 +113,20 @@ void CentralFusion::monitor()
     v.vy_mps = past(anchor).vy;
     float yaw = out_.pose.yaw;
     for (unsigned i = 1; i < anchor; ++i) yaw -= past(i).omega*past(i).dt;
+    Pose2d corrected = out_.pose;
     for (unsigned i = anchor; i > 1; --i) {
-        const auto &p = past(i-1);
-        predict(past(i),p);
-        advance(out_.pose,v.vx_mps-p.vx,v.vy_mps-p.vy,yaw+.5f*p.omega*p.dt,p.dt);
+        auto &p = past(i-1);
+        const float raw_y = p.vy;
+        if (config_.guarded_j4) {
+            if (!bridge_lateral(past(i),p)) {
+                gap();
+                return;
+            }
+        } else predict(past(i),p);
+        advance(corrected,v.vx_mps-p.vx,v.vy_mps-raw_y,yaw+.5f*p.omega*p.dt,p.dt);
         yaw += p.omega*p.dt;
     }
+    out_.pose = corrected;
 }
 
 bool CentralFusion::heal()
@@ -91,6 +134,7 @@ bool CentralFusion::heal()
     if (!(out_.degraded_flags & ESTIMATOR_FATAL) || healthy_ < 5) return false;
     // Keep the published pose. Do not integrate across an unobserved interval.
     size_ = good_ = healthy_ = bad_ = 0;
+    recovered_ = frozen_since_ = 0;
     last_lat_ = 0;
     out_.twist = {};
     out_.degraded_flags = 0;
@@ -98,7 +142,7 @@ bool CentralFusion::heal()
     return true;
 }
 
-const FusionOutput &CentralFusion::step(const FusionInput &in)
+const FusionOutput &CentralFusion::step(const FusionInput &in, bool running)
 {
     auto &flags = out_.degraded_flags;
     // DEM-style consecutive PREFAILED/PREPASSED runs. The gap deadline
@@ -106,12 +150,18 @@ const FusionOutput &CentralFusion::step(const FusionInput &in)
     if (size_ && in.time_us > observed_ && in.time_us-observed_ > 50000) gap();
     const bool ordered = !size_ || in.time_us > observed_;
     if (ordered) observed_ = in.time_us;
+    // Invalid samples and FK loss must never extend an existing deadline.
+    if ((flags & J4_BRIDGED) && !(flags & ESTIMATOR_FATAL) &&
+        observed_-since_ > uint64_t(config_.max_degraded_ms)*1000) {
+        gap();
+        return out_;
+    }
     const auto &p = past(0);
     const float *a = in.accel;
     if (!in.imu_valid || !in.odom_valid || !isfinite(in.gz) || !isfinite(a[0]) ||
         !isfinite(a[1]) || !isfinite(a[2]) || !isfinite(in.j4) || !isfinite(in.j5) ||
         !isfinite(in.j6) || !ordered) {
-        healthy_ = 0;
+        good_ = healthy_ = 0;
         if (bad_ < 3) ++bad_;
         if (bad_ == 3 || (size_ && observed_-p.time > 50000)) gap();
         return out_;
@@ -137,7 +187,7 @@ const FusionOutput &CentralFusion::step(const FusionInput &in)
     head_ = (head_+1)%capacity;
     auto &s = history_[head_];
     s = {in.time_us,vx,vy,w,ax+w*w*rx,ay+w*w*ry,
-         in.j5-in.j6-span*w,dt,0,0};
+         in.j5-in.j6-span*w,NAN,dt,0,0};
     if (size_) {
         s.dx = .5f*dt*(p.ax+s.ax)+(w-p.omega)*ry;
         s.dy = .5f*dt*(p.ay+s.ay)-(w-p.omega)*rx;
@@ -147,29 +197,63 @@ const FusionOutput &CentralFusion::step(const FusionInput &in)
     const bool blend = in.fk_valid && isfinite(fk.vx_mps) && isfinite(fk.vy_mps)
                     && isfinite(fk.omega_rad_per_s);
     out_.residuals[2] = blend ? hypotf(vx-fk.vx_mps,vy-fk.vy_mps) : 0;
-    monitor();
+    if (blend) s.fk_y = fk.vy_mps;
+    // A counter already frozen at launch can miss the delta-v threshold
+    // throughout a slow ramp. Compare at the wheel, including the yaw lever.
+    if (config_.guarded_j4 && running && blend && in.j4 == 0 &&
+        fabsf(s.fk_y+DSD_ODOMETRY_J4_X_M*w) > .16f) {
+        if (!frozen_since_) frozen_since_ = s.time;
+        if (s.time-frozen_since_ > uint64_t(config_.max_degraded_ms)*1000) {
+            flags |= J4_INCONSISTENT;
+            gap();
+            return out_;
+        }
+    } else frozen_since_ = 0;
+    monitor(running);
+    if (flags & ESTIMATOR_FATAL) return out_;
     auto &v = out_.twist;
-    if (flags && config_.allow_degraded_override) {
-        if (s.time-since_ > uint64_t(config_.max_degraded_ms)*1000) {
+    const bool bridging = config_.guarded_j4 ? (flags & J4_BRIDGED) != 0
+                                            : flags && config_.allow_degraded_override;
+    if (bridging) {
+        if (!config_.guarded_j4 && s.time-since_ > uint64_t(config_.max_degraded_ms)*1000) {
             flags |= ESTIMATOR_FATAL;
             return out_;
         }
-        predict(p,s);
-        if (blend) {
-            v.vx_mps += .25f*(fk.vx_mps-v.vx_mps);
-            v.vy_mps += .25f*(fk.vy_mps-v.vy_mps);
-        }
-        // A frozen counter can agree briefly at a velocity reversal.
-        const bool rolling = !(flags & J4_INCONSISTENT) || in.j4 != 0;
-        const bool agree = rolling && hypotf(vx-v.vx_mps,vy-v.vy_mps) < .09f && fabsf(s.pair) < .12f;
-        good_ = agree ? good_+1 : 0;
-        if (good_ >= 2) {
-            flags = good_ = 0;
-            size_ = 1;
-            s.dt = last_lat_ = out_.residuals[0] = out_.residuals[1] = 0;
+        if (config_.guarded_j4) {
+            if (!bridge_lateral(p,s)) {
+                gap();
+                return out_;
+            }
+            const bool agree = in.j4 != 0 && fabsf(vy-v.vy_mps) < .09f && fabsf(s.pair) < .12f;
+            if (!agree && good_ && ++rebounds_ > 1) {
+                gap();
+                return out_;
+            }
+            good_ = agree ? good_+1 : 0;
+            if (good_ >= 3) {
+                recovered_ = s.time;
+                flags = good_ = 0;
+                last_lat_ = out_.residuals[0] = 0;
+                s.vy = vy;
+            }
+        } else {
+            predict(p,s);
+            if (blend) {
+                v.vx_mps += .25f*(fk.vx_mps-v.vx_mps);
+                v.vy_mps += .25f*(fk.vy_mps-v.vy_mps);
+            }
+            // A frozen counter can agree briefly at a velocity reversal.
+            const bool rolling = !(flags & J4_INCONSISTENT) || in.j4 != 0;
+            const bool agree = rolling && hypotf(vx-v.vx_mps,vy-v.vy_mps) < .09f && fabsf(s.pair) < .12f;
+            good_ = agree ? good_+1 : 0;
+            if (good_ >= 2) {
+                flags = good_ = 0;
+                size_ = 1;
+                s.dt = last_lat_ = out_.residuals[0] = out_.residuals[1] = 0;
+            }
         }
     }
-    if (!flags || !config_.allow_degraded_override) v = {vx,vy,w};
+    if (!flags || !bridging) v = {vx,vy,w};
     v.omega_rad_per_s = w;
     advance(out_.pose,v.vx_mps,v.vy_mps,out_.pose.yaw+.5f*w*dt,dt);
     out_.pose.yaw += w*dt;

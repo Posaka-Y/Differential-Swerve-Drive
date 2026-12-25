@@ -397,7 +397,7 @@ def test_four_fast_profile(team):
     home = field_home(team)
     plan = TrenchFourFast(team=team, map_start=(home, 0.))
     trial = Scenario("trench_four_fast", team=team, speed_m_s=3.)
-    assert plan.duration == pytest.approx(38.46335, abs=.00001)
+    assert plan.duration == pytest.approx(44.49245, abs=.00001)
     assert trial.duration == pytest.approx(plan.duration)
     timber = [w for w in rectangles()[1] if w[0] != 6.962 and w[2] != .038]
     assert len(timber) == 14
@@ -431,18 +431,18 @@ def test_four_fast_profile(team):
                 dy = max(y-max(ys), min(ys)-b, 0.)
                 assert math.hypot(dx, dy) >= .400+.075
 
-    peak_ticks = []
+    peak = 0.
     for tick in range(math.ceil(plan.duration/.005)):
         ref = plan.sample(tick*.005)
         speed = abs(ref.velocity)
         assert speed <= 3.+1e-9
         if 2. <= ref.position.real <= 5.:
-            assert speed <= 1.5+1e-9
-        if speed >= 3.-1e-9:
+            assert speed <= 1.2+1e-9
+        if speed >= 2.5:
             assert ref.position.real == pytest.approx(plan.lane)
             assert ref.velocity.imag > 0
-            peak_ticks.append(tick)
-    assert peak_ticks == list(range(3421, 3433))
+            peak = max(peak, speed)
+    assert peak == pytest.approx(2.590325, abs=1e-5)
 
 
 @pytest.mark.parametrize("team", ["blue", "red"])

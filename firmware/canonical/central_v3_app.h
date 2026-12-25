@@ -139,7 +139,7 @@ private:
     bool send_drive(uint16_t id,const void *p,uint8_t len);
 
     ImuLoss imu_loss;
-    CentralFusion fusion;
+    CentralFusion fusion{FusionConfig::j4_bridge()};
     host::Decoder decoder;
     RtInputs in{};
     OperationOutputs op{};

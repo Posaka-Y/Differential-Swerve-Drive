@@ -497,17 +497,17 @@ class _FastLeg(_SmoothLeg):
     def __init__(self, points, speed, entering, exiting):
         long_leg = entering and exiting and abs(points[2]-points[1]) > 5.
         geometry = _ramped_turns(points, .32 if long_leg else .95)
-        path, limit = self._sample_path(points, geometry, speed, 1.3, 1.5, entering, exiting)
+        path, limit = self._sample_path(points, geometry, speed, 1.0, 1.2, entering, exiting)
         delta = [b-a for a, b in itertools.pairwise(path)]
         ds = list(map(abs, delta))
         ns = [abs(d.imag) > abs(d.real) for d in delta]
         for i, distance in enumerate(ds):
-            accel = (2.2 if limit[i] < 2.2**2 else 1.8) if ns[i] else 1.3
+            accel = (1.4 if limit[i] < 2.0**2 else 1.0) if ns[i] else .8
             limit[i+1] = min(limit[i+1], limit[i]+2*accel*distance)
         remaining = 0.
         for i in reversed(range(len(ds))):
             remaining += ds[i]
-            brake = (2.2 if limit[i+1] < 2.0**2 else 1.2) if ns[i] else 1.3
+            brake = (1.4 if limit[i+1] < 2.0**2 else 1.0) if ns[i] else .8
             if not entering and remaining <= 1.4:
                 brake = .499
                 if remaining <= .74:
@@ -518,9 +518,9 @@ class _FastLeg(_SmoothLeg):
 
 
 class TrenchFourFast(TrenchFourSmooth):
-    """G3Y-18-12-22. Always use the inset field home, including relative trials."""
+    """Reduced acceleration on the G3Y route. Always use the inset field home, including relative trials."""
 
-    allowed_speeds = (3.,)
+    allowed_speeds = (2., 3.)
     trench_ys = (2.481, .519, 6.405, 4.443)
     leg_type = _FastLeg
 

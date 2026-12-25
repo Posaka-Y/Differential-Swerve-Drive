@@ -261,10 +261,9 @@ def run_sil(r, mask, reuse, trace=None, options=(), diagnostics=None, drift=0j, 
                 required = min(.080, clearance(initial, initial, walls)-.0001) if departure else .080
                 # The 1.20 candidate has a separate 50 mm timber criterion
                 # (trench-ramp-20261223). Retain 80 mm for all baseline runs.
-                # G3Y: check the tracking guard as residual clearance in this
-                # stepped plant. The 75 mm design bound is on the ideal path.
                 if r.route == "trench_four_fast":
-                    required = TrenchCycle.safety_m
+                    assert peak <= .045
+                    required = .075
                 if r.measured_departure and 1.2 in r.caps:
                     required = .050
                 assert margin >= required
@@ -698,6 +697,14 @@ def test_field_chunks_keep_period_with_early_state(runner):
     ([(0, 2)], 0), ([(0, 3)], 0), ([(0, 0x8000)], 0), ([(0, 0x4000)], 0),
     ([(0, 1), (10, 3)], 10),
     ([(0, 0, 2)], 0),                        # ERROR level
+    ([(0, 5), (30, 0)], None),                # 195733
+    ([(0, 5), (60, 0)], None),                # 200330
+    ([(0, 5), (100, 5), (200, 5), (230, 0)], None),
+    ([(0, 5)], 300),                           # no clear, even without new diagnostics
+    ([(0, 5), (60, 0), (140, 5)], 140),
+    ([(0, 5), (10, 1)], 10), ([(0, 1), (10, 5)], 10),
+    ([(0, 4)], 0), ([(0, 7)], 0), ([(0, 0x8005)], 0),
+    ([(0, 5, 2)], 0), ([(0, 5, 0, 2)], 0),
 ])
 def test_j4_mismatch_hold(runner, events, stop_ms):
     from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
@@ -711,14 +718,16 @@ def test_j4_mismatch_hold(runner, events, stop_ms):
     base = r.get_clock().now().nanoseconds-100_000_000
     stopped = None
     r.report = Mock()
-    for ms in range(0, 200, 10):
+    for ms in range(0, 330, 10):
         ns = base+ms*1_000_000
+        r.get_clock = Mock(return_value=Mock(now=lambda: Time(nanoseconds=ns)))
         for at, flags, *level in events:
             if at == ms:
                 m = DiagnosticArray()
                 m.header.stamp.sec, m.header.stamp.nanosec = divmod(ns, 10**9)
                 m.status = [DiagnosticStatus(name="Central", level=bytes([level[0] if level else 0]),
-                                             values=[KeyValue(key="degraded_flags", value=str(flags))])]
+                                             values=[KeyValue(key="degraded_flags", value=str(flags)),
+                                                     KeyValue(key="op_state", value=str(level[1] if len(level)>1 else 3))])]
                 r.diag(m)
         r.approved, r.probe = (1, 1), None
         r.pose_ns = r.diag_ns = ns
@@ -1053,6 +1062,10 @@ def test_field_margin_abort_event(runner):
     runner.result_pub.publish.assert_called_once()
     event = json.loads(runner.result_pub.publish.call_args.args[0].data)
     assert return_requested(event, (145,7))
+    fast = dict(event, scenario="trench_four_fast")
+    assert return_requested(fast, (145,7), "trench_four_fast")
+    assert not return_requested(fast, (145,7))
+    assert not return_requested(event, (145,7), "trench_four_fast")
     assert not return_requested(event, (145,8))
     assert not return_requested(event, (146,7))
     assert not return_requested(dict(event, phase="complete"), (145,7))
@@ -1184,7 +1197,10 @@ def test_default_cap_chunks(runner):
         assert runner.make_chunk(runner.route_plan, *args) == chunk(old, *args)
 
 
-@pytest.mark.parametrize("profile", ["r15", "b40", "b20", "ff40", "yaw6", "yaw6r6", "yaw6r6tx", "yaw6r6fifo", "yaw6r7"])
+@pytest.mark.parametrize("profile", [
+    "r15", "b40", "b20", "ff40", "yaw6", "yaw6r6", "yaw6r6tx", "yaw6r6fifo",
+    "yaw6r7", "yaw6r7fifo", "yaw6r7fifo_h10", "yaw6r7fifo_h10j4",
+])
 @pytest.mark.parametrize("corridor", ["standard", "gentle"])
 def test_field_brake_profiles(monkeypatch, tmp_path, profile, corridor):
     from tools.linux import trench_field as field
@@ -1207,6 +1223,24 @@ def test_field_brake_profiles(monkeypatch, tmp_path, profile, corridor):
         field.session.assert_called_once()
         assert field.session.call_args.args[0].profile == profile
         assert field.session.call_args.args[0].corridor == corridor
+        assert field.session.call_args.args[1] == "trench_four_smooth"
+
+
+@pytest.mark.parametrize("profile,tag", [("yaw6r7fifo_h10", "34fda41c"), ("yaw6r7fifo_h10j4", "96a79b99")])
+def test_field_fast_profile(monkeypatch, tmp_path, profile, tag):
+    from tools.linux import trench_field as field
+
+    monkeypatch.setenv("ROS_AUTOMATIC_DISCOVERY_RANGE", "LOCALHOST")
+    monkeypatch.setenv("ROS_DOMAIN_ID", "96")
+    monkeypatch.setattr("sys.argv", ["trench_field", "--profile", profile, "--speed", "3.0",
+                                     "--logs", str(tmp_path), "--check-only"])
+    monkeypatch.setattr(rclpy, "init", Mock())
+    monkeypatch.setattr(rclpy, "try_shutdown", Mock())
+    monkeypatch.setattr(field, "session", Mock(return_value=None))
+    field.main()
+    field.session.assert_called_once()
+    assert field.TAGS[field.session.call_args.args[0].profile] == tag
+    assert field.session.call_args.args[1] == "trench_four_fast"
 
 
 @pytest.mark.parametrize("runner", [dict(FIELD_CAPS, trench_corridor="gentle")], indirect=True)

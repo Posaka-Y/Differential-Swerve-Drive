@@ -416,7 +416,7 @@ const RtOutput &CentralRtCore::step(uint64_t now, RtInputs in)
         if (linear >= .001f || fabsf(r.twist.omega_rad_per_s) >= .001f ||
             pos_err > .012f || yaw_err > deg) {
             stationary_hold_ = false;
-        } else if (pos_err <= .006f && yaw_err <= .5f*deg &&
+        } else if (pos_err <= .010f && yaw_err <= .5f*deg &&
                    hypotf(v.vx_mps,v.vy_mps) <= .02f && fabsf(v.omega_rad_per_s) <= .05f) {
             stationary_hold_ = true;
         }

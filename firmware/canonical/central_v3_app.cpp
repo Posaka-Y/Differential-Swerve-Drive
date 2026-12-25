@@ -384,7 +384,7 @@ void CentralApp::can1_rx(uint64_t us, uint16_t id, const uint8_t *d, uint8_t len
         // already cover two 10 ms sensor windows. Keep generic CAN debounce.
         if (imu_loss.observe(us,last_wheels,wheel_seq,!(p.wheels.quality&CAN1_VALID)))
             fusion.gap();
-        const auto &f=fusion.step(sample);
+        const auto &f=fusion.step(sample,core.running_trajectory());
         if (!sample.imu_valid || !sample.odom_valid || (f.degraded_flags&ESTIMATOR_FATAL)) {
             const uint8_t cause=(!sample.odom_valid ? 1:0) | (!sample.imu_valid ? 2:0) |
                 (last_wheels && us-last_wheels>50000 ? 4:0);

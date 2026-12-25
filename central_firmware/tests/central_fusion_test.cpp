@@ -1,11 +1,131 @@
 #include "control/central_fusion.h"
 #include <cassert>
 #include <cmath>
+#include <initializer_list>
 
 using namespace dsd::central;
 
+namespace {
+constexpr auto bridged = J4_INCONSISTENT | J4_BRIDGED;
+
+struct Run {
+    CentralFusion fusion{FusionConfig::j4_bridge()};
+    FusionInput s{};
+    Run() {
+        s.odom_valid = s.imu_valid = s.fk_valid = true;
+        s.j5 = s.j6 = 1;
+        s.fk = {1,.6f,0};
+        for (int i = 0; i < 25; ++i) step(.6f);
+    }
+    const FusionOutput &step(float j4, bool running = true) {
+        s.time_us += 10000;
+        s.j4 = j4;
+        return fusion.step(s,running);
+    }
+    void drop() {
+        assert(!step(0).degraded_flags);
+        assert(step(0).degraded_flags == bridged);
+    }
+};
+
+void guarded_bridge()
+{
+    // A 10 ms deficit or 200 ms lift, then one short opposite landing impulse.
+    for (int duration : {1,20}) {
+        Run r;
+        for (int i = 0; i < duration; ++i) r.step(0);
+        assert(r.step(.6f).degraded_flags == bridged);
+        assert(r.step(.95f).degraded_flags == bridged);
+        for (int i = 1; i <= 20; ++i) {
+            const auto &o = r.step(.6f);
+            assert(o.degraded_flags == (i < 3 ? bridged : 0));
+            assert(std::abs(o.twist.vy_mps-.6f) < 1e-5f);
+            assert(std::abs(o.pose.y-(r.s.time_us-10000)*.6e-6f) < 1e-5f);
+        }
+    }
+    Run lost;
+    lost.drop();
+    for (int i=1; i<30; ++i) assert(lost.step(0).degraded_flags == bridged);
+    assert(lost.step(0).degraded_flags & ESTIMATOR_FATAL);
+    assert(lost.step(.6f).degraded_flags & ESTIMATOR_FATAL);
+
+    Run deadline;
+    deadline.drop();
+    for (int i=1; i<=30; ++i) assert(deadline.step(.1f).degraded_flags == bridged);
+    deadline.s.imu_valid = false; // no grace from an invalid sample at expiry
+    assert(deadline.step(.1f).degraded_flags & ESTIMATOR_FATAL);
+
+    CentralFusion slow(FusionConfig::j4_bridge());
+    FusionInput zero{};
+    zero.odom_valid = zero.imu_valid = zero.fk_valid = true;
+    zero.accel[0] = 1.f;
+    for (int i=1; i<=60; ++i) {
+        zero.time_us = i*10000;
+        zero.fk.vy_mps = i*.01f;
+        const auto &o = slow.step(zero);
+        if (i == 60) assert(o.degraded_flags & ESTIMATOR_FATAL);
+    }
+
+    Run wire;
+    wire.drop();
+    wire.s.odom_valid = false;
+    for (int i=1; i<=3; ++i)
+        assert(bool(wire.step(0).degraded_flags & ESTIMATOR_FATAL) == (i==3));
+
+    Run chatter;
+    chatter.drop();
+    for (float j : {.6f,0.f,.6f}) assert(chatter.step(j).degraded_flags == bridged);
+    assert(chatter.step(0).degraded_flags & ESTIMATOR_FATAL);
+
+    Run repeat;
+    repeat.drop();
+    for (int i=0; i<3; ++i) repeat.step(.6f);
+    assert(!repeat.step(.6f).degraded_flags);
+    repeat.step(0);
+    assert(repeat.step(0).degraded_flags & ESTIMATOR_FATAL);
+
+    Run impact;
+    impact.drop();
+    impact.s.accel[0] = 32; // IMU X is lateral in base_link
+    impact.s.accel[1] = -32;
+    impact.step(0);
+    impact.s.accel[0] = impact.s.accel[1] = 0;
+    for (int i=0; i<20; ++i) {
+        const auto &o = impact.step(.6f);
+        assert(o.degraded_flags == (i < 2 ? bridged : 0));
+        assert(o.twist.vx_mps == 1 && std::abs(o.twist.vy_mps-.6f) < 1e-5f);
+    }
+
+    Run broken_imu;
+    broken_imu.drop();
+    broken_imu.s.accel[0] = 32;
+    for (int i=0; i<2; ++i) broken_imu.step(0);
+    assert(broken_imu.step(0).degraded_flags & ESTIMATOR_FATAL);
+
+    Run fk;
+    fk.drop();
+    fk.s.fk.vy_mps = -.6f;
+    assert(fk.step(0).degraded_flags & ESTIMATOR_FATAL);
+    Run missing;
+    missing.s.fk_valid = false;
+    missing.step(0);
+    assert(missing.step(0).degraded_flags & ESTIMATOR_FATAL);
+
+    Run pair;
+    pair.drop();
+    pair.s.j5 = 0;
+    for (int i=0; i<3; ++i) pair.step(0);
+    const auto flags = pair.step(0).degraded_flags;
+    assert((flags & PAIR_INCONSISTENT) && (flags & ESTIMATOR_FATAL));
+    Run probe;
+    probe.step(0, false);
+    assert(probe.step(0, false).degraded_flags == J4_INCONSISTENT);
+}
+}
+
 int main()
 {
+    guarded_bridge();
     FusionConfig cfg;
     cfg.allow_degraded_override = true;
     FusionInput s{};

@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v3-can-relay-20261225-yaw6r7fifo-h10j4",
+  "role": "central",
+  "firmware_version": "3.0.0-v3.20261225-yaw6r7fifo-h10j4",
+  "hardware_profile": "central-v2-stm32g474re",
+  "purpose": "commissioning",
+  "state": "candidate",
+  "source_commit": "97f6bb153dc4d957dfd33a8248a6f3158611900a",
+  "created_utc": "2026-12-25T11:26:02.939287+00:00",
+  "build_recipe": "DSD_YAW6=1 DSD_TRAJECTORY_LEAD_MS=40 DSD_TRAJECTORY_PREVIEW_MS=40 bash firmware/canonical/build_central_usb.sh \"$DEPS\" --can-relay",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "constants_hash": "cc9ba9fa",
+  "build_id": "2a81efca813f29a32ed3e689f5bda68825f79287a0ebb5549d6871595eeca1d3",
+  "normalized_sha256": "96a79b99b921508502e395be7ace32a2416677f45e80e3115709c1d5998ec53e",
+  "embedded_build_tag": "96a79b99",
+  "artifacts": {
+    "artifacts/central_v3_g474.bin": {
+      "sha256": "2a81efca813f29a32ed3e689f5bda68825f79287a0ebb5549d6871595eeca1d3",
+      "bytes": 63252
+    }
+  },
+  "validation": {
+    "hardware_write": false,
+    "motor_power": false,
+    "motion_test": false,
+    "evidence": "../../PROGRESS.md",
+    "limitations": "Offline only. Physical J4 bounce, CAN arbitration, USB load, timing and stopping performance are unverified.",
+    "unicorn_candidate": [
+      "central boot and RX IRQ queues",
+      "CAN3 TX FIFO, partial cancellation, timing boundary, estop and bus-off",
+      "rotation and mixed R6 rejection",
+      "fullrate full and burst with MCAP round trip"
+    ],
+    "heap_symbols": false,
+    "ctest_passed": 30,
+    "host_unittest_passed": {
+      "firmware_v3": 25
+    },
+    "ros2_ground_trial_selected_passed": 52,
+    "ros2_trench_cycle_selected_passed": 6
+  },
+  "required_peers": {
+    "drive": "drive-v3-can-20261224-r7",
+    "odometry": "odom-v3-can-20261221"
+  },
+  "rollback_release": "central-v3-can-relay-20261225-yaw6r7fifo-h10",
+  "source_dirty": true,
+  "protocols": [
+    "host-bin/3",
+    "CAN3 FD v2",
+    "CAN1 Compact v2b"
+  ],
+  "dependency_pins": "../../canonical/build_central_usb.sh",
+  "source_diff_sha256": "8fcce3358f1e9cfa604ce16f006106a350429c5218aa5e9cec45995bcd8d4581",
+  "changes": "Retains yaw6, 40 ms lead/preview, CAN3 TX FIFO and 10 mm hold entry. Guarded J4 lateral bridge using IMU and three-drive FK during trajectory RUN. Requires matching ROS 2 session_node.py for flag 0x0005."
+}

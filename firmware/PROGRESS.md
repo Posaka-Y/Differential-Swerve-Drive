@@ -1,5 +1,21 @@
 # Firmware progress
 
+## 2026-12-25　J4横速度補償を加えた中央H10J4（未配備）
+
+[195733・200330のJ4不一致](../output/sim-review/j4-bridge-20261225/README.md)に対し、[H10J4](releases/central-v3-can-relay-20261225-yaw6r7fifo-h10j4/manifest.json)は軌道RUN中にIMUと駆動3輪FKでJ4横速度を一時補償する。H10のyaw6、先読み・プレビュー各40 ms、CAN3 TX FIFO、停止保持開始10 mmを維持。駆動R7 `487973be`、測位 `e081dc9c` と組み合わせ、中央だけを[H10](releases/central-v3-can-relay-20261225-yaw6r7fifo-h10/manifest.json)へ戻せる。
+
+正本の `build_central_usb.sh --can-relay` をmanifest記載の設定で実行。親コミット `97f6bb15` からのARMソース差分をローカルの `firmware/build/h10j4/arm-source.patch` に保存。タグ `96a79b99`、63,252 B、BINと正規化SHA-256を照合し、ヒープ確保シンボルなし。Unicornの候補版で起動・RX・TX FIFO・回転・R6混在拒否・fullrate（fullとburstのMCAP往復）合格。fullは3台各4,250標本、850指令すべて一致。CTest 30件、firmware_v3 25件、ROS 2のJ4判定・経路選択・起動など選択58件合格。
+
+mini PCには候補のBIN・manifest・SHA256SUMS、`tools/firmware_v3/images.py`、`tools/linux/trench_field.py`、ROS 2の `session_node.py`（RUN中のフラグ0x0005に最大300 ms）と `trajectory.py` を揃える。`yaw6r7fifo_h10j4` は速度3.0でfast、2.0でsmoothが既定。転送・実機書込み・実走なし。実機での処理時間とJ4補償効果は未確認。
+
+## 2026-12-25　R7 FIFOの停止保持開始10 mm（未書込み）
+
+112542の停止中発振に対し、[中央H10](releases/central-v3-can-relay-20261225-yaw6r7fifo-h10/manifest.json)は保持開始だけ6→10 mm。解除12 mm超・1°超、走行制御は維持。駆動R7と測位e081dc9cを要求。復旧先は中央yaw6r6fifoと駆動R6の組。
+
+CTest 30件（8・10 mmで開始、12 mm維持、12.1 mm解除）、firmware_v3 24件、sysid_runner 16件、ROS 2のfast・中止通知3件合格。Unicorn候補版で起動・RX・TX FIFO・回転・R6混在拒否・fullrate両方式合格。BIN照合済み、ヒープ確保シンボルなし。trench_fieldのyaw6r7fifo_h10で速度3.0のみfastを選択。実機の停止時舵目標と発振は未確認。
+
+[青4トレンチの評価手順](../output/sim-review/trench-3mps-relaxed-20261225/README.md)で経路をROS 2のTrenchFourFastに固定。FF=4、yaw6、先読み・プレビュー40 ms。6→10 mmで木枠最小76.046→76.051 mm、最大位置差は真値53.901→53.900 mm、中央適用58.881→58.876 mm。通常追従は両版で合格。最高3.083 m/s、動力断の外挿は両版とも−400 mmで接触予測。実機走行の採用判断は保留。
+
 ## 2026-12-25　駆動3番点検後のFIFO検証・階層SysID収録・R7比較とR6復旧
 
 **帰省前の配備**　比較後に24 Vを物理遮断し、[中央yaw6r6fifo](releases/central-v3-can-relay-20261224-yaw6r6fifo/manifest.json)（埋込みタグ `7f64ec67`、build ID先頭 `9fae974b`、boot 159）と駆動1〜3のR6（`df06af88`、CRC32 `4b89a324`、boots 230/134/147）へ復旧。測位は `e081dc9c`、boot 144。復旧後は無励磁床上点検で全項目PASS（sync 40.0 µs、can_drops=0、usb_drops=0）。標準2.0 m/sは保留。
