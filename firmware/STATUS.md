@@ -2,7 +2,7 @@
 
 **試験・判定変更前に必読**　[試験を進めるための判断方針](../docs/testing/TEST_POLICY.md)。
 
-12/24 配備済みは[中央yaw6r6tx 5d8efb4a](releases/central-v3-can-relay-20261224-yaw6r6tx/manifest.json)＋駆動R6 df06af88。184927・185235は中央送信失敗0件。185235の駆動3番BUS異常は別途点検。[中央yaw6r6fifo 7f64ec67](releases/central-v3-can-relay-20261224-yaw6r6fifo/manifest.json)は未書込み。次は[台上でFIFO取消し・0x97・上り鮮度を確認](PROGRESS.md)。
+12/24 配備済みは[中央yaw6r6tx 5d8efb4a](releases/central-v3-can-relay-20261224-yaw6r6tx/manifest.json)＋駆動R6 df06af88。184927・185235は中央送信失敗0件。185235の駆動3番BUS異常は別途点検。[中央yaw6r6fifo 7f64ec67](releases/central-v3-can-relay-20261224-yaw6r6fifo/manifest.json)と[駆動R7用yaw6r7fifo 7eb7cb37](releases/central-v3-can-relay-20261225-yaw6r7fifo/manifest.json)は未書込み。次は[台上でFIFO取消し・0x97・上り鮮度を確認](PROGRESS.md)。
 
 12/23 [駆動R6 df06af88＋中央yaw6r6 6c341bc2](../output/sim-review/ff-window-20261223/README.md)を配備（駆動boot 226/130/143、中央boot 151）。台上手動と青1.0の1周（232836）を故障なしで完了。標準2.0は保留。復旧は中央yaw6を先、駆動R5を後。
 

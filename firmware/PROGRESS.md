@@ -1,5 +1,42 @@
 # Firmware progress
 
+## 2026-12-25　駆動3番点検後のFIFO検証・階層SysID収録・R7比較とR6復旧
+
+**帰省前の配備**　比較後に24 Vを物理遮断し、[中央yaw6r6fifo](releases/central-v3-can-relay-20261224-yaw6r6fifo/manifest.json)（埋込みタグ `7f64ec67`、build ID先頭 `9fae974b`、boot 159）と駆動1〜3のR6（`df06af88`、CRC32 `4b89a324`、boots 230/134/147）へ復旧。測位は `e081dc9c`、boot 144。復旧後は無励磁床上点検で全項目PASS（sync 40.0 µs、can_drops=0、usb_drops=0）。標準2.0 m/sは保留。
+
+### 駆動3番点検後のR6
+
+24 Vを物理遮断し、中央yaw6r6fifoをUSB DFUで書込み。512 KiBの読戻し一致、boot 155。無励磁台上点検は全項目PASS。
+
+- 台上 `ob-turn-lift-vieyxedf` 完走。駆動1〜3は中央側・C620側ともTEC/REC/bus/errors/tx_failが全て0。前日のyaw6r6txに比べ、7枚の送信時間は2.066→2.025 ms、poll最大は0.234→0.160 ms。USB欠落0。
+- 青4トレンチ閉路 `trench_four_smooth_yaw6r6fifo_20261225_104945_22b3e8` は1.0 m/sで54.25秒完走。位置差最大32.52 mm、方位差最大2.797°、輪速遅れ中央値124 ms。送信損失0、通常4枚は最大2.147 msで、3 ms期限の余裕は最小0.853 ms（前日0.435 msの約2倍）。poll最大354 µs、USB欠落0。駆動3番は2,793標本でTEC/REC/bus/errors/tx_failが全て0。
+
+### 帰省中の階層同定用データ
+
+[新規実装した収録ツール](../tools/sysid_runner.py)で1 kHzデータを収録し、全4層をローカルに回収。全て `dropped_batches=0`。点数は3輪それぞれの連続標本数の範囲。
+
+| 層・試験ID | 条件と結果 | polarity_mask | 連続点数 |
+|---|---|---|---|
+| 1 `sysid-bench-layer1-2kjz6b6z` | 台上空転40秒。舵角ステップ7種、輪速ステップ±30〜±240 rpm、ランプを完走 | 0（各輪独立） | 39,719〜39,758 |
+| 2 `sysid-ground-steer-layer2-zppn2hz3` | 床上接地で舵角±5°〜±90°、30秒完走 | 0 | 33,487〜33,515 |
+| 3 `sysid-ground-spin-layer3-hmx4pn3l` | 検証済み極性キャッシュの復元を実装後、床上その場360°正逆旋回を18.1秒で完走 | 2（boot 155、epoch 9） | 20,442〜20,465 |
+| 4 `sysid-ground-linear-layer4-q90k517c` | 床上X/Y各1 m往復。X往復とY往路を終え、Y復路途中で測位 `quality=7 (DEGRADED)` を検知し安全停止。15.8秒分を収録 | 2（epoch 10） | 15,794〜15,809 |
+
+### R7（走行FF係数4.0）の実機比較
+
+yaw6r6fifo経由で駆動1〜3をR7（`487973be`、CRC32 `d7abc5ab`、boots 229/133/146）へ更新し、中央yaw6r7（`9af64f34`、boot 157）を配備。
+
+- 台上 `ob-turn-lift-xvo5ox9p` はID1の無負荷接線−90°付近で約7 Hzの舵制御振動が発生し、6秒の整列期限切れ。走行FF出力0、CAN異常0。
+- 青1.0 m/s `trench_four_smooth_yaw6r7_20261225_111506_891e3b` は54.31秒完走。上記R6に対して輪速遅れ中央値は124→95 ms（予測123→96 msと整合）、位置差最大は32.52→26.42 mm、方位差最大は2.797→2.225°。駆動1〜3のCAN異常0。
+- [中央yaw6r7fifo](releases/central-v3-can-relay-20261225-yaw6r7fifo/manifest.json)（`7eb7cb37`、boot 158、R6 FIFO版との差は8 B）を作成・配備。同じ青1.0 m/sの `trench_four_smooth_yaw6r7fifo_20261225_112542_23c085` を完走。輪速遅れ中央値98 ms、位置差最大27.98 mm、0x97最大1.865 ms（失敗0）、駆動1〜3のCAN異常0。
+- **後半3回の停止中に舵目標自体が最大30°変動し、強い発振を確認。** ID1〜3の舵角RMSは1.93〜2.85°、操舵電流ピークは3,092〜3,299 raw。標準2.0 m/sへの移行を保留し、冒頭の構成へ戻した。
+
+## 2026-12-25　中央yaw6r7fifo（未書込み）
+
+[候補7eb7cb37](releases/central-v3-can-relay-20261225-yaw6r7fifo/manifest.json) は6b32ba3eの正本をGCC 13.2.1、YAW6、LEAD/PREVIEW各40 ms、R6固定解除でビルド。既存のホスト等の未コミット変更あり。yaw6r6fifoからの差は自己タグ（0xec14）と駆動許可（0xec1c、df06af88→487973be）の各4バイトのみ。測位e081dc9c、復旧先yaw6r7。
+
+SHA256SUMS・peer照合合格、ヒープ確保シンボルなし。firmware_v3 24件、sysid_runner 16件合格。Unicornの候補照合にR7 FIFOを追加し、起動・RX・TX FIFO・回転・R6混在拒否・full/burstのMCAP往復を確認。sysid_runnerのR6 FIFO固定判定は変更なし。実機のCAN・USB負荷とタイミングは未検証。
+
 ## 2026-12-25　夜間シム：方位差・舵差の再現は不合格（実機変更なし）
 
 - **結果**　[報告](../output/sim-review/night-20261225/README.md)。0:00開始、段階1の不合格により0:41に計画どおり終了。7,590走、例外・欠測0。誤差比は最良0.741（合格0.5以下）。留保184927・185235は未開封、段階2〜4（Isaac Labと制御探索を含む）は未実行。

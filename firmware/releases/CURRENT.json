@@ -5,7 +5,7 @@
       "release_id": "drive-v3-can-20261223-r6",
       "manifest": "drive-v3-can-20261223-r6/manifest.json",
       "build_id": "df06af884151fdc1c40dc70cc68bac52aa76bd252f69fb857940f4afda8250ec",
-      "state": "Installed 2026-12-23 via yaw6 CAN relay, CRC32 4b89a324, boots 226/130/143, unpowered preflight no FAIL. Lifted teleop and one 1.0 m/s floor lap (232836) completed without fault; standard 2.0 not yet driven; rollback R5 c4144fb8 (restore central yaw6 first).",
+      "state": "Restored 2026-12-25 after R7 comparison, CRC32 4b89a324, boots 230/134/147 for units 1/2/3. Unpowered floor preflight PASS. Standard 2.0 m/s on hold.",
       "units": [
         1,
         2,
@@ -13,16 +13,16 @@
       ]
     },
     "central": {
-      "release_id": "central-v3-can-relay-20261224-yaw6r6tx",
-      "manifest": "central-v3-can-relay-20261224-yaw6r6tx/manifest.json",
-      "build_id": "2f24a2722191de155f9ce0e7fc98180534f326ad510f995f9177f6442bbd86f4",
-      "state": "Installed 2026-12-24 via USB DFU, 512 KiB readback matched. Boot 153, lifted turn and one 1.0 m/s lap (184927) completed with 0 send losses; standard 2.0 (185235) stopped on drive 3 BUS; rollback yaw6r6 6c341bc2."
+      "release_id": "central-v3-can-relay-20261224-yaw6r6fifo",
+      "manifest": "central-v3-can-relay-20261224-yaw6r6fifo/manifest.json",
+      "build_id": "9fae974bd19001ce39e4e7c5db3db7e8a3ac74b71e60843187d6f7e2a468fdfc",
+      "state": "Restored 2026-12-25 after R7 comparison, embedded tag 7f64ec67, boot 159. Unpowered floor preflight PASS, sync 40.0 us, can_drops=0, usb_drops=0. Lifted turn and 1.0 m/s lap (104945) completed earlier on boot 155."
     },
     "odometry": {
       "release_id": "odom-v3-can-20261221",
       "manifest": "odom-v3-can-20261221/manifest.json",
       "build_id": "e081dc9cbbabd0818b990efdf4939bad4180fbf9780977f54595417a408210a9",
-      "state": "installed 2026-12-21 via DEV9 CAN update, CRC32 67366692, boot 137; unpowered preflight PASS via Central R2 (tx_drops=0), no motion test yet"
+      "state": "Installed 2026-12-21 via DEV9 CAN update, CRC32 67366692, boot 144 confirmed 2026-12-25. Unpowered floor preflight PASS."
     },
     "led": {
       "release_id": "led-can-xmas-dev8-2",
@@ -31,6 +31,6 @@
       "state": "deployed 2026-12-19 over central V2 WAV1; identity a61706eb, session=1, display=15, rejects=0 verified with Central R2"
     }
   },
-  "updated_utc": "2026-12-23T13:59:47.006441+00:00",
+  "updated_utc": "2026-12-25T02:52:19.315195+00:00",
   "scope": "Release index for this branch. For current field versions see the integration branch firmware/STATUS.md and individual deployment records. No automatic flash."
 }

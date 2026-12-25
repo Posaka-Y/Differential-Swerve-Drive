@@ -14,6 +14,7 @@ def fresh(info, age=0):
 
 class BridgePolicy:
     ground = False
+    sysid = False
 
     def configure_policy(self, source, ground=False, cached=False):
         self.source, self.ground, self.use_cache = source, ground, cached or ground
@@ -80,6 +81,15 @@ class BridgePolicy:
                 return False
             if kind == link.MODE_REQ and data[0] not in (link.STOP, link.CLEAR_FAULT):
                 return False
+        if self.ob_mode == "rotation" and kind == link.POLARITY_SET:
+            # Only the supervised SysID runner may restore a verified mask.
+            return (
+                self.sysid and self.valid and self.last_state == (2, 1, 0)
+                and 0 < self.fast_us and 0 <= time.monotonic() - self.fast_at < .1
+                and self.pending_polarity is not None
+                and self.pending_polarity == (self.boot, self.epoch, self.fast_us, load_cache(self.boot))
+                and data == link.LAYOUT[kind].pack(*self.pending_polarity)
+            )
         if self.ob_mode == "rotation" and kind not in (
             link.HELLO,
             link.TIME_SYNC,

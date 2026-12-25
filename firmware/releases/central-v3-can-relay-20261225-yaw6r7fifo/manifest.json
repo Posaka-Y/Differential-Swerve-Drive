@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v3-can-relay-20261225-yaw6r7fifo",
+  "role": "central",
+  "firmware_version": "3.0.0-v3.20261225-yaw6r7fifo",
+  "hardware_profile": "central-v2-stm32g474re",
+  "purpose": "commissioning",
+  "state": "candidate",
+  "source_commit": "6b32ba3e43da88aa341b0064a38da669d021aa21",
+  "created_utc": "2026-12-25T02:22:08.000029+00:00",
+  "build_recipe": "DSD_YAW6=1 DSD_TRAJECTORY_LEAD_MS=40 DSD_TRAJECTORY_PREVIEW_MS=40 bash firmware/canonical/build_central_usb.sh \"$DEPS\" --can-relay",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "constants_hash": "cc9ba9fa",
+  "build_id": "5eae5a6f9f314d4b3c3707660b627ca96e1061b95d922b30c3a6056edf9b8a8e",
+  "normalized_sha256": "7eb7cb3776ffbede99ab3008ceedd259d94467d841fa37af306e87a5833cca72",
+  "embedded_build_tag": "7eb7cb37",
+  "artifacts": {
+    "artifacts/central_v3_g474.bin": {
+      "sha256": "5eae5a6f9f314d4b3c3707660b627ca96e1061b95d922b30c3a6056edf9b8a8e",
+      "bytes": 62376
+    }
+  },
+  "validation": {
+    "hardware_write": false,
+    "motor_power": false,
+    "motion_test": false,
+    "evidence": "../../PROGRESS.md",
+    "limitations": "Offline only. CAN arbitration, USB load and timing require validation on hardware.",
+    "host_unittest_passed": {
+      "firmware_v3": 24,
+      "sysid_runner": 16
+    },
+    "unicorn_candidate": [
+      "central boot and RX IRQ queues",
+      "CAN3 TX FIFO, partial cancellation, timing boundary, estop and bus-off",
+      "rotation and mixed R6 rejection",
+      "fullrate full and burst with MCAP round trip"
+    ],
+    "heap_symbols": false
+  },
+  "required_peers": {
+    "drive": "drive-v3-can-20261224-r7",
+    "odometry": "odom-v3-can-20261221"
+  },
+  "rollback_release": "central-v3-can-relay-20261224-yaw6r7",
+  "source_dirty": true,
+  "protocols": [
+    "host-bin/3",
+    "CAN3 FD v2",
+    "CAN1 Compact v2b"
+  ],
+  "dependency_pins": "../../canonical/build_central_usb.sh"
+}
