@@ -78,7 +78,7 @@ class Operator:
         return (flags | (0 if left else link.NEUTRAL), .25 if left else 0.0), action
 
 
-def buttons(pad, *, inspecting=False, left_held=False):
+def buttons(pad, *, inspecting=False, left_held=False, neutral_only=False):
     from evdev import ecodes as e
 
     reasons = []
@@ -147,7 +147,7 @@ def buttons(pad, *, inspecting=False, left_held=False):
         worst = max(vals, key=abs)
         if abs(worst) > neutral_deadband:
             add_reason(f"{axis_names[key]}={worst:+.2f}")
-    ry_limit = neutral_deadband if inspecting else .45
+    ry_limit = neutral_deadband if inspecting or neutral_only else .45
     ry_vals = axis(e.ABS_RY)
     ry_worst = max(ry_vals, key=abs)
     if abs(ry_worst) > ry_limit:
@@ -157,7 +157,7 @@ def buttons(pad, *, inspecting=False, left_held=False):
         add_reason(f"ABS_RX={most_right:+.2f}")
     if left_held and most_right <= .10:
         add_reason(f"ABS_RX戻し({most_right:+.2f})")
-    if inspecting and most_left > neutral_deadband:
+    if (inspecting or neutral_only) and most_left > neutral_deadband:
         add_reason(f"ABS_RX={most_left:+.2f}")
     left_threshold = .10 if left_held else .20
     return dict(

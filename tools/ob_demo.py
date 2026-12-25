@@ -234,6 +234,14 @@ def clear_fault(bridge, monitor, executor, ok, target, central):
 
 
 def operate(args):
+    images = firmware_set(args.mode, args.candidate_r8, args.v3_20261221, args.v3_20261221_r3, args.v3_20261221_r5, args.v3_20261221_r6,
+                                         args.v3_20261221_r7, args.v3_20261221_r8, args.v3_20261221_r9, args.v3_20261221_r10, args.v3_20261221_r11,
+                                         current=getattr(args, "current", False))
+    return operate_session(args, images)
+
+
+def operate_session(args, images, *, trial=run_trial, out=None):
+    """Shared exclusive bridge and OFF inspection. Trial runs only after handoff."""
     import rclpy
     from dsd_ros2.central_bridge_node import CentralBridge
     from dsd_ros2.monitor_api_node import MonitorApiNode
@@ -243,16 +251,13 @@ def operate(args):
 
     manual = args.mode == "manual"
     clearing = args.mode == "clear-fault"
-    rotation = args.mode in PROFILES
+    rotation = args.mode in PROFILES or args.mode == "sysid"
     verify_handoff = args.mode == "check" and args.verify_turn_handoff
-    central, drive, odom = firmware_set(args.mode, args.candidate_r8, args.v3_20261221, args.v3_20261221_r3, args.v3_20261221_r5, args.v3_20261221_r6,
-                                         args.v3_20261221_r7, args.v3_20261221_r8, args.v3_20261221_r9, args.v3_20261221_r10, args.v3_20261221_r11,
-                                         current=getattr(args, "current", False))
+    central, drive, odom = images
     inspect_stage = getattr(args, "stage", None) or "all"
     target = read_image(central).tag
     expected = [f"{read_image(drive).tag:08x}"] * 3 + [f"{read_image(odom).tag:08x}"]
-    out = None
-    if not clearing:
+    if not clearing and out is None:
         folder = args.robot_root / ".local/firmware/tests"
         folder.mkdir(exist_ok=True, parents=True)
         out = Path(tempfile.mkdtemp(dir=folder, prefix="ob-" + args.mode + "-"))
@@ -386,7 +391,7 @@ def operate(args):
                             (out / "handoff.json").write_text(json.dumps(check, indent=2) + "\n")
                             print("切替確認完了。試験選択・給電要求なし。", check, flush=True)
                             return 0
-                        return run_trial(args, bridge, monitor, executor, log, out, pad)
+                        return trial(args, bridge, monitor, executor, log, out, pad)
                     if not manual:
                         print("点検完了。動力・軸の操作なし。")
                         return 0
