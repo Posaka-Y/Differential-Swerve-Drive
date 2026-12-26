@@ -4,134 +4,170 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>相手機の観察 | SWERVE TRACE</title>
+<title>作戦盤・相手機の観察 | SWERVE TRACE</title>
 <style>
-:root{color-scheme:dark;--bg:#0c151c;--ink:#f2f6fa;--sub:#bdc9d3;--line:#84929f;--key:#192630;--mint:#62e7c5;--warn:#ffcc59;--red:#ff897b;--blue:#94c9ff;--grey:#abb7c7;--pad:clamp(12px,1.35vw,26px);font:16px/1.35 "Noto Sans CJK JP","Yu Gothic",system-ui,sans-serif}
+:root{
+ color-scheme:dark;
+ --bg:#0c151c;--ink:#f1f6fa;--sub:#a6b9c8;--line:#354856;--key:#192a36;--mint:#67e4c2;
+ --warn:#ffcc62;--red:#ff897d;--blue:#90c4ff;--grey:#adbbcb;
+ --pad:clamp(12px,2vw,34px);--tag:clamp(78px,10.5vw,138px);--gap:clamp(4px,1vh,11px);
+ --piece:clamp(41px,min(10.6dvh,12vw),84px);
+ font:16px/1.35 "Noto Sans CJK JP","Yu Gothic",system-ui,sans-serif;
+}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body,h1,h2,p{margin:0}
 body{background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums}
-main{padding:max(env(safe-area-inset-top),4px) max(env(safe-area-inset-right),var(--pad)) max(env(safe-area-inset-bottom),4px) max(env(safe-area-inset-left),var(--pad));margin:auto;max-width:2000px;display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
-button{font:inherit;line-height:1.15;color:inherit;font-weight:700;cursor:pointer;min-width:0;min-height:44px;background:var(--key);border:clamp(1px,.12vw,2px) solid var(--line);border-radius:clamp(7px,1vw,18px);padding:.28em .72em;touch-action:manipulation;white-space:nowrap;transition:border-color .08s}
+main{display:flex;flex-direction:column;margin:auto;max-width:1580px;min-height:100vh;min-height:100dvh;
+ padding:max(4px,env(safe-area-inset-top)) max(var(--pad),env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(var(--pad),env(safe-area-inset-left))}
+button{font:inherit;color:inherit;line-height:1.25;font-weight:650;cursor:pointer;min-width:0;min-height:44px;background:var(--key);border:1px solid #465e6c;border-radius:10px;padding:.45em .88em;touch-action:manipulation}
 button:disabled{opacity:.45;cursor:default}
-button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:1px}
 @media(hover:hover){button:hover:not(:disabled){border-color:var(--mint)}}
-button:active:not(:disabled){transform:translateY(1px)}
-button svg{width:1.15em;height:1.15em;vertical-align:-.18em;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:2.4;margin-right:.35em}
-header,footer,.bar,.actions,.heading,.pair,.status,.title{display:flex;align-items:center}
-header,footer,.status,.heading{justify-content:space-between}
-header{gap:1em;min-height:10.3vh;padding:clamp(4px,1.1vh,14px) 0 clamp(6px,1.4vh,20px);font-size:clamp(16px,2.04vw,38px);border-bottom:2px solid var(--line)}
-.title{gap:clamp(12px,2.7vw,54px)}
-.brand{font:italic 900 clamp(16px,2.23vw,42px) Arial,sans-serif;letter-spacing:-.025em;border-right:2px solid var(--ink);padding:.12em 2.55vw .12em .5vw}
+button:not(.piece):active:not(:disabled){background:#2b4856}
+button svg{width:1.2em;height:1.2em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+header,.title,.bar,footer,.heading,.status,.chip{display:flex;align-items:center}
+header,.heading,footer{justify-content:space-between}
+header{gap:8px;padding:clamp(2px,1.4vh,16px) 0;font-size:clamp(14px,1.22vw,21px)}
+.title{gap:clamp(10px,1.7vw,32px)}
+.brand{font:italic 900 clamp(17px,1.85vw,29px) Arial,sans-serif;letter-spacing:-.03em}
 .brand b{color:var(--mint)}
-h1,#match{font-size:1em;white-space:nowrap;font-weight:750}
-.bar{gap:2.2vw;font-size:.81em}
-.bar button{background:none;border-color:#c8d3db;font-size:1.04em}
-#storage{color:var(--sub);font-weight:650}
+h1{font-size:1.08em;letter-spacing:.04em}
+#match{color:var(--sub);font-size:.93em}
+.bar{gap:clamp(6px,1vw,16px)}
+#storage{color:var(--sub);font-size:.79em}
 #storage.warn{color:var(--warn)}
-#board{display:grid;grid-template-rows:repeat(4,1fr);flex:1}
-.lane{display:grid;grid-template-columns:9.75% repeat(7,minmax(0,1fr));align-items:center;gap:clamp(5px,.8vw,18px);padding:clamp(5px,2.5vh,29px) 0;border-bottom:1px solid var(--line)}
-.lane:last-of-type{border-bottom:2px solid var(--line)}
-.lane h2{font-size:clamp(20px,3.27vw,62px);font-family:Arial,sans-serif;font-weight:800;line-height:1;padding-left:.6vw;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
-.lane time,.lane small{font:600 clamp(11px,1.6vw,30px)/1.15 Arial,"Noto Sans CJK JP",sans-serif;white-space:nowrap}
-.lane time{color:var(--ink)}
-.lane small{font-size:clamp(10px,1.05vw,19px);color:var(--warn)}
-.lane h2:has(small:not([hidden])){font-size:clamp(18px,2.38vw,45px);gap:2px}
-.lane h2:has(small:not([hidden])) time{font-size:clamp(10px,1.36vw,25px)}
-.key{align-self:stretch;padding:.3em .1em;font-size:clamp(15px,2.14vw,40px);min-height:48px}
-.key[aria-pressed=true]{color:#081414;background:var(--active);border-color:transparent}
-.key[aria-pressed=true]::after{content:"";display:inline-block;margin-left:.44em;width:.61em;height:.31em;transform:translateY(-.21em) rotate(-45deg);border:solid currentColor;border-width:0 0 .14em .14em}
-footer{gap:10px;padding:clamp(6px,2.7vh,30px) 0;font-size:clamp(14px,1.94vw,36px)}
-.pair{gap:clamp(6px,1.2vw,24px)}
-footer button{min-height:max(44px,8.5vh);padding:.35em 1.06em;border-color:#adbdc9;background:#15212b}
-.status{min-height:max(34px,8.2vh);border-top:1px solid var(--line);font-size:clamp(13px,1.8vw,34px);padding:4px .4vw 0;gap:10px}
-#last{display:flex;align-items:center;gap:.65em;font-weight:700}
-#last::before{content:"";width:.9em;height:.9em;flex:none;border-radius:50%;background:var(--mint)}
-.status span{font-size:.86em;color:var(--sub);white-space:nowrap}
-dialog{padding:18px;background:#101d26;color:var(--ink);border:1px solid var(--line);border-radius:16px;max-width:min(96vw,720px);width:100%;max-height:96dvh}
-dialog::backdrop{background:#03080bd9}
-.heading{gap:10px;margin-bottom:12px}
-.heading h2{font-size:clamp(18px,3vw,24px)}
+.chip{justify-content:center;gap:.45em;white-space:nowrap;background:transparent}
+#more{padding:0;width:44px;background:transparent}
+#more svg{width:26px;fill:currentColor;stroke:none}
+#intent[aria-pressed=true]{color:var(--warn);border-color:var(--warn);border-style:dashed}
+#options{display:flex;gap:8px;align-items:stretch}
+#suggest,#self{display:flex;align-items:center;gap:clamp(8px,1.3vw,24px);min-height:52px;padding:.55em .9em;font-size:clamp(14px,1.35vw,24px)}
+#suggest{--accent:var(--mint);flex:1;color:var(--accent);border-color:#32594e;background:#112923;text-align:left}
+#suggest[data-state="check"]{--accent:var(--blue);background:#122638;border-color:#334f6b}
+#suggest[data-state="wait"]{--accent:var(--warn);background:#29231a;border-color:#685933}
+#suggest[data-state="urgent"]{--accent:var(--red);background:#381f23;border-color:#965050}
+#suggest strong{font-size:1.4em;line-height:1.15;white-space:nowrap}
+#suggest .kicker{font-size:.92em}
+#suggest .detail{display:flex;gap:.65em;align-items:center;color:var(--ink);font-size:.95em}
+#estimate,#other{color:var(--sub);white-space:nowrap;font-size:.91em;font-weight:500}
+#other{margin-left:auto}
+#self{background:transparent;gap:.55em;text-align:left;white-space:nowrap;line-height:1.4}
+#self small{display:block;color:var(--sub);font-size:.83em;font-weight:550}
+#self .chevron{color:var(--sub);font-size:1.38em}
+#legends{display:flex;align-items:center;color:var(--sub);font-size:clamp(12px,1.18vw,19px);font-weight:600;min-height:clamp(32px,5.5vh,56px)}
+#legends>span{width:var(--tag);text-align:center;font-size:.9em}
+#zones{position:relative;flex:1;height:1.6em}
+#zones span{position:absolute;top:50%;transform:translate(-50%,-50%);white-space:nowrap;text-align:center}
+#zones b{font-weight:650}
+#zones small{font-size:.93em;margin-left:.5em}
+#zones .red{left:12%;color:var(--red)}
+#zones .middle{left:50%;color:var(--sub)}
+#zones .blue{left:88%;color:var(--blue)}
+#board{display:grid;grid-template-rows:repeat(4,minmax(50px,1fr));gap:var(--gap);flex:1}
+.lane{display:grid;position:relative;grid-template-columns:var(--tag) minmax(0,1fr);align-items:stretch}
+.lane h2{display:flex;align-items:stretch;min-height:0;font-size:inherit;padding-right:clamp(4px,1vw,16px)}
+.tag{--tag-color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;gap:2px;text-align:center;line-height:1.14;padding:3px 0;min-width:0;width:100%;background:#14212b;border-color:#263844}
+.tag b{font:750 clamp(20px,2.1vw,34px)/1 Arial,system-ui;letter-spacing:.01em;color:var(--tag-color)}
+.tag b::after{content:"›";font-size:.72em;color:var(--sub);padding-left:.23em;vertical-align:.07em}
+.tag .phase,.tag .basket,.tag time,.tag small{font-size:clamp(11px,1.04vw,17px);font-weight:600;color:var(--sub);white-space:nowrap}
+.tag small{color:var(--warn);font-size:clamp(10px,.92vw,14px)}
+.tag .basket:empty,.tag time,.tag .basket{display:none}
+.lane[data-pick="ready"] .tag{--tag-color:var(--mint);border-color:#459984}
+.lane[data-pick="check"] .tag{--tag-color:var(--blue);border-color:#537fa5}
+.lane[data-intent="true"] .tag{--tag-color:var(--warn);border-color:var(--warn);border-style:dashed;border-width:2px}
+.track{
+ position:relative;isolation:isolate;min-height:0;user-select:none;-webkit-user-select:none;touch-action:pan-y;
+ background-color:#122c30;
+ background-image:linear-gradient(90deg,#bb545943 0 24%,transparent 24% 76%,#4676c54d 76% 100%),
+  linear-gradient(90deg,#d4fbee08 1px,transparent 1px),linear-gradient(0deg,#d4fbee08 1px,transparent 1px);
+ background-size:auto,clamp(18px,2vw,36px) clamp(18px,2vw,36px),clamp(18px,2vw,36px) clamp(18px,2vw,36px);
+ border-radius:clamp(10px,1.1vw,17px);box-shadow:inset 0 0 0 1px #769d9e51;
+}
+.track::before{content:"";position:absolute;inset:0 24%;border-inline:1px solid #bbdcd44d}
+.track::after{content:"";position:absolute;top:50%;left:12%;right:12%;border-top:1px dashed #a1d5c742;z-index:-1}
+.lane[data-pick="ready"] .track{box-shadow:inset 0 0 0 1.5px #56dcb7a6}
+.dock,.piece{position:absolute;top:50%;left:var(--x);transform:translate(-50%,-50%);border-radius:50%}
+.dock{width:calc(var(--piece)*.74);aspect-ratio:1;border:1.5px dashed currentColor;color:#83b4a9;opacity:.65;pointer-events:none}
+.dock[data-index="0"]{color:var(--red)}
+.dock[data-index="2"]{color:var(--blue)}
+.dock::after{content:"";position:absolute;inset:43%;background:currentColor;border-radius:50%}
+.track[data-target="0"] .dock[data-index="0"],.track[data-target="1"] .dock[data-index="1"],.track[data-target="2"] .dock[data-index="2"]{
+ width:calc(var(--piece)*1.14);opacity:1;border-style:solid;border-width:2px;background:#eafffa15
+}
+.track[data-target="0"] .dock[data-index="0"]{color:#ff968e}
+.track[data-target="1"] .dock[data-index="1"]{color:var(--mint)}
+.track[data-target="2"] .dock[data-index="2"]{color:#99cfff}
+.piece{
+ --tint:#a0bbb9;--face:#263e43;display:grid;place-items:center;padding:0;cursor:grab;touch-action:none;
+ width:max(48px,var(--piece));height:min(100%,max(48px,var(--piece)));min-height:0;color:var(--tint);
+ background:transparent;border:0;outline-offset:2px;z-index:2;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
+}
+.piece *{pointer-events:none}
+.puck{display:grid;place-items:center;width:var(--piece);height:var(--piece);
+ border:2px solid var(--tint);border-radius:50%;background:linear-gradient(#ffffff28,#ffffff00 80%),var(--face);
+ box-shadow:inset 0 0 0 2px #0f1e224a,0 2px 1px #061318aa,0 4px 10px #07101a55;position:relative}
+.piece svg{width:81%;height:81%;overflow:visible}
+.piece[data-front="0"] .puck{border-style:dashed;color:#e0eeef}
+.piece[data-front="1"]{--tint:#abf6dd;--face:#125645}
+.piece[data-front="2"],.piece[data-front="3"]{--tint:#ffaca5;--face:#883f42}
+.piece[data-dock="2"]{--tint:#acd6ff;--face:#2f568e}
+.piece[data-front="4"]{--tint:#ffdc92;--face:#6d5127}
+.piece .flag{position:absolute;right:-10%;bottom:-5%;font:750 clamp(11px,1.1vw,17px)/1.35 system-ui;
+ min-width:1.38em;color:#13232e;background:var(--tint);padding:0 .16em;border-radius:6px;box-shadow:0 0 0 1px #17252e}
+.piece .flag:empty{display:none}
+.piece::before,.piece::after{position:absolute;content:"";width:clamp(5px,.6vw,10px);height:clamp(5px,.6vw,10px);top:50%;border:solid #a5c4c0aa;border-width:2px 2px 0 0}
+.piece::before{left:-20%;transform:translateY(-50%) rotate(-135deg)}
+.piece::after{right:-20%;transform:translateY(-50%) rotate(45deg)}
+.piece[data-dock="0"]::before,.piece[data-dock="2"]::after,.track.moving .piece::after,.track.moving .piece::before{display:none}
+.track.moving{z-index:4;box-shadow:inset 0 0 0 2px #ecf6e4aa}
+.track.moving .piece{cursor:grabbing}
+.track.moving .puck{transform:scale(1.05);box-shadow:0 5px 14px #02080c99}
+.track.moving .flag{display:none}
+.track.moving[data-target="0"]{box-shadow:inset 0 0 0 2px var(--red)}
+.track.moving[data-target="1"]{box-shadow:inset 0 0 0 2px var(--mint)}
+.track.moving[data-target="2"]{box-shadow:inset 0 0 0 2px var(--blue)}
+.track.moving[data-target="0"] .puck{border-color:var(--red)}
+.track.moving[data-target="1"] .puck{border-color:var(--mint)}
+.track.moving[data-target="2"] .puck{border-color:var(--blue)}
+.shiftNote{position:absolute;top:50%;transform:translateY(-50%);left:26%;font-size:clamp(11px,1vw,15px);font-weight:700;color:var(--warn);pointer-events:none}
+.shiftNote:empty,.moving .shiftNote{display:none}
+.keys{display:none}
+#board.showKeys .track{display:none}
+#board.showKeys .keys{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:clamp(4px,.62vw,10px)}
+#board.showKeys .lane{padding-block:2px}
+#board.showKeys{margin-top:6px}
+#board.showKeys .phase{display:none}
+#board.showKeys .tag time,#board.showKeys .tag .basket:not(:empty){display:block}
+#board.showKeys .tag:has(.basket:not(:empty)) time{display:none}
+#board:not(.showKeys) .tag small{display:none}
+.key,.phaseButton{font-size:clamp(14px,1.55vw,26px);padding:.25em .08em;white-space:nowrap}
+.key[aria-pressed=true],.phaseButton[aria-pressed=true]{color:#0c151c;background:var(--active);border-color:transparent}
+.key[aria-pressed=true]::after,.phaseButton[aria-pressed=true]::after{content:"✓";font-size:.89em;padding-left:.17em}
+footer{gap:8px;padding:clamp(5px,1.45vh,20px) 0;font-size:clamp(14px,1.24vw,20px)}
+footer button{background:var(--key)}
+.status{flex:1;min-width:0;justify-content:center;font-size:.97em;text-align:center;font-weight:500;color:var(--sub)}
+#last,#movingLabel{overflow-wrap:anywhere}
+#movingLabel{font-weight:700;color:var(--mint)}
+#hint{font-size:.95em;color:var(--sub)}
+dialog{padding:18px;background:#101d26;color:var(--ink);border:1px solid var(--line);border-radius:16px;max-width:min(95vw,580px);width:100%;max-height:95vh;max-height:95dvh}
+dialog::backdrop{background:#03080bd2}
+.heading{gap:10px;margin-bottom:14px}
+.heading h2{font-size:clamp(18px,2.4vw,24px)}
 .heading button{font-size:14px}
-#content{display:grid;gap:10px}
+#content{display:grid;gap:10px;min-width:0}
 #content p{color:var(--sub);font-size:14px}
-.choices{display:grid;gap:8px;grid-template-columns:repeat(4,1fr)}
-.choices button{min-height:50px}
-.choices button[aria-pressed=true],button.strong{background:var(--mint);color:#0c1916;border-color:var(--mint)}
+.choices{display:grid;gap:8px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.choices button{min-height:50px;padding:.3em}
+.choices:not(.phaseGrid) button[aria-pressed=true],button.strong{background:var(--mint);color:#0c1916;border-color:var(--mint)}
 #list{list-style:none;padding:0;margin:0;overflow:auto;max-height:53dvh}
-#list li{display:flex;gap:10px;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid #44525d;font-weight:600}
-#list button{font-size:14px}
+#list li{display:flex;gap:10px;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid #44525d;font-weight:600}
+#list button{font-size:14px;white-space:nowrap}
 #list small{display:block;color:var(--sub);white-space:nowrap;font-size:12px}
 #list .withdrawn{color:var(--sub);text-decoration:line-through}
-#new{background:none}
+#new{background:transparent;margin-top:8px}
 #notice:empty{display:none}
-#notice{position:fixed;inset:auto 50% 12px auto;transform:translateX(50%);background:var(--ink);color:var(--bg);font-weight:700;padding:8px 14px;border-radius:8px;pointer-events:none;max-width:95vw;white-space:nowrap}
-@media(max-height:520px) and (min-width:580px){
- .lane{padding:4px 0}header{padding:1px 0 4px}footer{padding:5px 0}.status{min-height:28px}.key{min-height:44px}
- header button,footer button{min-height:40px}
- .lane h2{gap:2px}.lane small{font-size:10px}
-}
-@media(max-width:800px){.brand{font-size:15px}.key{font-size:14px}.lane h2{font-size:22px}.key[aria-pressed=true]::after{margin-left:.24em}.lane time{font-size:11px}}
-@media(max-width:680px) and (min-height:521px),(max-width:579px){
- main{--pad:10px}
- .brand{display:none}header{min-height:0;gap:4px;padding:3px 0 7px;font-size:17px}
- .bar{gap:6px;font-size:12px}.bar button{padding:6px 9px}
- .title{gap:8px} #storage:not(.warn){display:none}
- .lane{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:1fr 1fr;gap:6px;padding:8px 0}
- .lane h2{padding:0;align-items:center;font-size:20px;gap:2px}.lane time,.lane small{font-size:10px}
- .key{font-size:15px;min-height:48px}
- footer{gap:6px;padding:10px 0;display:grid;grid-template-columns:1fr 1fr}
- .pair{display:contents}footer button{font-size:15px;min-height:45px;padding:6px 4px}
- .status{flex-wrap:wrap;align-content:center;font-size:14px;gap:3px;min-height:48px}
- .status span{font-size:11px}.choices{grid-template-columns:repeat(2,1fr)}
- .choices button{min-height:47px}
-}
-@media(max-width:375px){.key{font-size:13px}.title{font-size:15px}.lane{padding:6px 0;gap:5px}.bar{font-size:11px}.status{font-size:13px}}
-@media(max-height:357px) and (min-width:580px){
- main{padding-top:0;padding-bottom:1px}
- .lane{padding:2px 0}.lane h2{font-size:20px}.lane small{font-size:10px}
- .status{min-height:23px;padding-top:0}header{padding:1px 0 2px}footer{padding:3px 0}
-}
-@media(max-width:680px) and (min-width:580px) and (max-height:520px){
- .brand{display:none}.lane{grid-template-columns:62px repeat(7,minmax(0,1fr));gap:4px}.key{font-size:13px}.lane h2{padding:0}
-}
-@media(max-width:375px) and (max-height:680px){
- .lane{padding:4px 0}.key{min-height:44px}footer{padding:7px 0}.status{min-height:40px}
-}
-@media(max-height:520px),(max-width:680px){
- .lane h2:has(small:not([hidden])){font-size:18px;gap:1px}
- .lane h2:has(small:not([hidden])) time,.lane small{font-size:10px}
-}
-@media(min-width:1200px){
- .brand{padding-right:2.8vw}.title{gap:2.8vw}.bar button{padding:.36em .8em}
- .pair button{padding-inline:1.14em}footer{padding:2.6vh 0}.status{min-height:8.7vh}
-}
-@media(prefers-reduced-motion:reduce){button{transition:none}}
-/* Keep the seven phase keys stationary as the recommendation changes. */
-#options{display:flex;gap:8px;align-items:stretch;margin:clamp(6px,1vh,12px) 0 0}
-#suggest,#self{display:flex;align-items:center;gap:clamp(6px,1.2vw,24px);min-height:48px;padding:.4em .8em;border-radius:9px;font-size:clamp(14px,1.55vw,28px)}
-#suggest{flex:1;min-width:0;color:var(--mint);border:1px solid #375b58;background:#112725;text-align:left}
-#suggest[data-state="check"]{color:var(--blue);background:#132636;border-color:#3a5875}
-#suggest[data-state="wait"]{color:var(--warn);background:#29231a;border-color:#685933}
-#suggest[data-state="urgent"]{color:var(--red);background:#381f23;border-color:#965050}
-#suggest strong{font-size:1.28em;letter-spacing:.01em}
-#suggest .detail{display:flex;gap:.65em;align-items:center;color:var(--ink);font-size:.94em}
-#estimate{color:var(--sub);font-weight:500}
-#other{margin-left:auto;color:var(--sub);font-size:.9em}
-#self{background:transparent;border-color:#8597aa;gap:.5em}
-#self small{display:block;color:var(--sub);font-size:.8em;font-weight:600}
-#self span{text-align:left;line-height:1.25}
-#self .chevron{color:var(--sub);font-size:1.35em}
-.lane h2{padding-left:0;line-height:1.06;font-size:inherit;height:100%}
-.lane h2 .tag{padding:2px 0 2px .5vw;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:2px;border:0;line-height:1.05;width:100%;height:100%;background:none;border-radius:7px;font-size:clamp(20px,2.58vw,48px);font-family:Arial,"Noto Sans CJK JP",sans-serif}
-.tag b::after{content:"›";font-size:.65em;margin-left:.28em;color:var(--sub)}
-.tag .basket{display:block;font-size:clamp(10px,1.11vw,22px);font-weight:650;color:var(--sub)}
-.tag .basket:empty{display:none}
-.tag .basket[data-pos="2"]{color:var(--red)}.tag .basket[data-pos="3"]{color:var(--mint)}
-.lane[data-pick="ready"] .tag b{color:var(--mint)}
-.lane[data-pick="check"] .tag b{color:var(--blue)}
-.lane .tag time{font-size:clamp(11px,1.27vw,24px)}
-.lane .tag:has(.basket:not(:empty)) time{display:none}
-.lane h2 .tag:hover{background:#192630}
+#notice{position:fixed;inset:auto 50% 10px auto;transform:translateX(50%);background:var(--ink);color:var(--bg);font-weight:700;padding:8px 14px;border-radius:8px;pointer-events:none;width:max-content;max-width:94vw;text-align:center}
 #selfForm{display:grid;gap:11px}
 #selfForm label{display:grid;grid-template-columns:1fr 1.35fr;align-items:center;gap:6px;min-width:0;font-weight:650}
 #selfForm input:not([type=checkbox]),#selfForm select{min-width:0;width:100%;padding:7px 9px;border-radius:7px;border:1px solid var(--line);background:var(--key);color:var(--ink);font:inherit;min-height:43px}
@@ -143,99 +179,176 @@ dialog::backdrop{background:#03080bd9}
 #strategy .laneReason:first-child{border-top:1px solid #394855}
 #strategy .laneReason.pick{color:var(--mint);font-weight:700}
 #adviceNote{color:var(--sub);font-size:14px;line-height:1.5}
-#content .situations{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.situations button:last-child{grid-column:1/-1}
-#intent[aria-pressed=true]{color:var(--warn);border-color:var(--warn);border-style:dashed}
-.lane[data-intent="true"] .tag{position:relative}
-.lane[data-intent="true"] .tag::before{content:"";position:absolute;inset:0;pointer-events:none;border:2px dashed var(--warn);border-radius:7px}
-.lane[data-intent="true"] .tag b{color:var(--warn)}
-.lane[data-intent="true"] .tag b::after{color:var(--warn)}
+#content .situations{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.situations button{font-size:clamp(14px,2.3vw,17px)}
+.situations [data-end]::before{content:attr(data-end);display:block;font-size:.82em;line-height:1.6}
+.situations button:nth-child(1):not([aria-pressed=true]){color:var(--red)}
+.situations button:nth-child(3):not([aria-pressed=true]){color:var(--blue)}
 .choices.intentGrid{grid-template-columns:repeat(4,minmax(0,1fr))}
-.intentGrid button{font-size:20px;padding:8px 0}
-.choices.intentGrid button[aria-pressed=true]{background:#342b19;color:var(--warn);border:2px dashed var(--warn)}
+.intentGrid button{font-size:20px}
+.choices.intentGrid button[aria-pressed=true],#content .aimChoice[aria-pressed=true]{background:#342b19;color:var(--warn);border:2px dashed var(--warn)}
 #panel.intentPanel{max-width:min(96vw,510px)}
-@media(min-width:681px) and (min-height:521px){
- .lane{padding:clamp(6px,1.52vh,19px) 0}
- header{min-height:8.6vh}.status{min-height:6.45vh}
- footer{padding:clamp(6px,2vh,22px) 0}
- .bar{gap:1.15vw}.title{gap:1.7vw}
- .lane h2:has(small:not([hidden])) .tag{font-size:clamp(18px,2.1vw,40px)}
+#content .phaseGrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.phaseButton{font-size:clamp(14px,1.7vw,19px)}
+#panel .phaseGrid .aimChoice{font-size:14px;color:var(--warn);border-style:dashed}
+#content .situations{grid-template-columns:repeat(2,minmax(0,1fr))}
+.situations button:last-child{grid-column:1/-1}
+#close{white-space:nowrap}
+@media(max-width:1060px){
+ #storage:not(.warn){display:none}
+ #suggest,#self{font-size:14px;gap:10px}
 }
-@media(max-width:1080px){#storage:not(.warn){display:none}}
-@media(max-height:520px) and (min-width:580px){
- main{padding-top:1px;padding-bottom:1px}
- header{padding:1px 0 3px;min-height:0}.bar{gap:6px}footer{padding:3px 0}.lane{padding:3px 0}
- #options{margin:4px 0 0;gap:6px}
- #suggest,#self{font-size:14px;min-height:41px;padding:3px 9px}
- .lane h2 .tag{font-size:20px;gap:1px;min-height:40px;padding:1px 0 1px 3px}
- .lane h2:has(small:not([hidden])) .tag{font-size:17px}
- .lane .tag time,.lane .tag .basket,.lane small{font-size:10px}
- .status{min-height:23px;padding-top:1px}
+@media(max-width:740px){
+ #suggest .kicker,.brand{display:none}
+ .key{font-size:13px}
+ #suggest,#self{gap:6px;font-size:13px}
+ .title,.bar{gap:7px}
+ .chip{padding-inline:.65em}
 }
-@media(max-height:359px) and (min-width:580px){
- header button,footer button{min-height:35px}
- .lane{padding:1px 0}.lane h2 .tag{min-height:37px}
- #options{margin-top:2px}
- #suggest,#self{min-height:38px;font-size:13px;padding-block:1px}
- .key{min-height:43px}
+@media(max-height:520px){
+ :root{--pad:clamp(9px,1.6vw,20px);--gap:4px;--tag:clamp(70px,10vw,102px)}
+ main{padding-block:1px}
+ header{padding:2px 0 5px;font-size:14px}
+ header button,footer button{min-height:40px}
+ #more{width:42px}
+ #options{gap:6px}
+ #suggest,#self{font-size:14px;min-height:42px;padding:3px 9px}
+ #self small{font-size:11px}
+ #legends{min-height:25px;font-size:12px}
+ .tag{padding:1px 0}.tag b{font-size:19px}
+ .tag .phase,.tag .basket,.tag time{font-size:11px}
+ .tag small{font-size:10px}
+ .lane h2{padding-right:6px}
+ #board{grid-template-rows:repeat(4,minmax(48px,1fr))}
+ #board.showKeys .lane{padding:0}
+ #board.showKeys .tag:has(small:not([hidden])) b{font-size:16px}
+ #board.showKeys .tag{gap:1px}
+ footer{padding:5px 0 2px}
+ dialog{padding:14px}
+ .heading{margin-bottom:9px}
 }
-@media(max-width:740px){.bar{gap:5px}#suggest .kicker{display:none}}
-@media(max-width:680px) and (min-height:521px),(max-width:579px){
- .title{gap:6px}.bar button{padding-inline:8px}
- #options{gap:5px;margin-top:6px}
- #suggest,#self{padding:5px 7px;min-height:58px;font-size:13px}
- #suggest{display:grid;grid-template-columns:1fr auto;gap:2px 4px}
- #suggest strong{font-size:16px}
+@media(max-height:362px){
+ :root{--gap:3px;--piece:39px}
+ #board{grid-template-rows:repeat(4,minmax(45px,1fr))}
+ header{padding-block:1px 3px}
+ header button,footer button{min-height:36px}
+ #legends{min-height:22px;font-size:11px}
+ #suggest,#self{min-height:38px;padding:1px 7px;font-size:13px}
+ footer{padding:3px 0 1px}
+ .piece{height:44px}
+ .tag small{font-size:9px}
+}
+@media(max-width:680px) and (max-height:520px){
+ #suggest,#self{font-size:12px;gap:5px;padding-inline:6px}
+ #self small{font-size:10px}
+ #last,#hint{font-size:12px}
+ #board.showKeys .keys{gap:3px}
+ .key[aria-pressed=true]::after{display:none}
+}
+@media(max-width:680px) and (min-height:521px),(max-width:499px){
+ :root{--tag:clamp(62px,18vw,90px);--pad:clamp(9px,3vw,18px);--gap:clamp(4px,1vh,9px);
+  --piece:clamp(39px,min(10dvh,13.8vw),72px)}
+ header{gap:5px;padding:5px 0 10px;font-size:14px}
+ header button{font-size:13px}#intent svg{display:none}
+ .title{gap:6px}
+ #storage.warn{font-size:11px}
+ header:has(.warn) #match{display:none}
+ #options{gap:5px}
+ #suggest,#self{padding:6px 8px;min-height:60px;font-size:13px}
+ #suggest{display:grid;grid-template-columns:1fr auto;gap:3px 5px}
+ #suggest strong{font-size:17px}
  #other{font-size:12px;grid-column:2;grid-row:1}
- #suggest .detail{grid-column:1/-1;font-size:12px;gap:4px;flex-wrap:wrap}
+ #suggest .detail{grid-column:1/-1;font-size:12px;gap:6px;flex-wrap:wrap}
  #estimate{font-size:11px}
  #self{gap:3px;font-size:12px}#self small{font-size:10px;margin-top:4px}
- .lane h2 .tag{padding:0;gap:1px;font-size:19px;align-items:center}
- .lane h2:has(small:not([hidden])) .tag{font-size:17px}
- .lane .tag time{font-size:10px}
- .lane{padding:5px 0;gap:5px}
- footer{padding:6px 0}
- #storage.warn{font-size:10px;position:fixed;top:0;right:7px}
+ #legends{font-size:12px;min-height:54px}
+ #legends>span{font-size:11px}
+ #zones small{display:block;font-size:11px;margin:2px 0 0;color:var(--sub)}
+ .lane h2{padding-right:6px}
+ .tag{gap:5px}.tag b{font-size:23px}
+ .tag .phase{font-size:12px}
+ .tag small{font-size:10px}
+ .shiftNote{top:100%;left:50%;transform:translate(-50%,calc(-100% - 4px));font-size:10px;white-space:nowrap}
+ .piece .flag{font-size:12px}
+ .status{font-size:13px;min-height:28px;line-height:1.35}
+ footer{padding:7px 0 4px;display:grid;grid-template-columns:1fr 1fr;gap:5px 9px}
+ .status{grid-column:1/-1;grid-row:1}
+ #board.showKeys{grid-template-rows:repeat(4,minmax(90px,1fr))}
+ #board.showKeys .lane{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:1fr 1fr;gap:4px;padding:0}
+ #board.showKeys .keys{display:contents}
+ #board.showKeys .tag{gap:0}
+ #board.showKeys .tag b{font-size:17px}
+ #board.showKeys .key{min-height:42px;font-size:14px}
+ #board.showKeys .lane h2{padding-right:0}
+ .choices{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ #panel .phaseGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #panel{padding:14px}
+ .phaseButton{font-size:16px}
+ .choices button{min-height:50px}
 }
-@media(max-width:360px){
- #suggest,#self{padding-inline:5px}.bar button{padding-inline:5px;font-size:11px}
- #suggest .detail{font-size:11px}#self .chevron{display:none}
- .lane{gap:3px;padding:3px 0}
- .lane .key{min-height:43px}
- footer button{min-height:41px}
- .status{min-height:38px}
+@media(max-width:365px){
+ .title{gap:5px}#match{font-size:12px}header{font-size:13px;padding-block:3px 6px}
+ #more{width:38px}
+ #intent{font-size:12px}
+ #suggest,#self{font-size:12px;padding:4px 6px}
+ #suggest strong{font-size:15px}
+ #suggest .detail,#other{font-size:11px}
+ #self .chevron{display:none}
+ #legends{min-height:45px}
+ #board.showKeys .key{font-size:13px}
+ #board.showKeys .tag .basket{font-size:10px}
+ .status{font-size:12px}#hint{font-size:11px}
 }
-@media (max-width:370px),(max-width:680px) and (max-height:365px){
- main{padding-top:0;padding-bottom:1px}
- header{min-height:0;padding:2px 0 4px}
- .lane h2 .tag{padding:0;font-size:17px}
- .lane .tag small{font-size:9px}
- .lane{padding:2px 0;gap:3px}
- .status{min-height:33px;padding-top:1px}
- .status span{display:none}
- #options{margin-top:3px}
- #suggest,#self{min-height:49px}
- footer{padding-block:4px}
- #storage.warn{position:static;font-size:10px}
+/* The monitor reserves a separate return bar above the board. Keep undo
+   reachable in that shorter viewport without shrinking the four lane targets. */
+@media(min-width:500px) and (max-height:336px) {
+ main{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:43px 22px 1fr 44px;column-gap:6px}
+ header{grid-area:1/2;padding:0}header .title,#intent svg{display:none}
+ #options{grid-area:1/1;align-items:center}
+ #legends,#board,footer{grid-column:1/-1}
+ #board.showKeys{grid-row:2/4}
+ #suggest,#self{height:40px;min-height:36px;font-size:12px}
+ #self small{font-size:10px}#suggest .kicker{display:none}
+ .bar button{font-size:12px;min-height:40px}
+ footer{padding:2px 0}
+ footer button{min-height:40px}
 }
-@media(max-width:680px) and (min-width:580px) and (max-height:365px){
- #suggest,#self{min-height:36px;font-size:13px}
- #other{font-size:11px}#self{padding-inline:4px}
- .status{min-height:22px}.bar button,footer button{min-height:35px}
- .lane{padding-block:1px}
+@media(min-width:500px) and (max-height:300px){
+ main{grid-template-rows:36px 18px 1fr 36px;padding-block:0}
+ #legends{min-height:18px}
+ #board{gap:2px;grid-template-rows:repeat(4,minmax(44px,1fr))}
+ .tag,footer button,.bar button,#suggest,#self{min-height:34px}
+ #suggest,#self{height:35px}
+ footer{padding:1px 0}
 }
-@media(max-width:370px){
- header{gap:3px}.title{gap:4px}h1,#match{font-size:14px}
- #intent,#new{min-height:38px}
- header:has(.warn) h1{display:none}
+@media(min-width:500px) and (max-width:599px) and (max-height:336px){
+ #other,#self .chevron{display:none}
+ #suggest{gap:4px;padding:2px 5px}
+ #suggest strong{font-size:14px}
+ #suggest .detail{display:grid;gap:0;font-size:11px}
+ #self{padding-inline:3px;font-size:11px}
 }
+@media(max-width:499px) and (max-height:530px){
+ :root{--piece:39px}
+ #board:not(.showKeys){grid-template-rows:repeat(4,minmax(48px,1fr))}
+ .shiftNote{left:27%;top:50%;transform:translate(-10%,-50%);white-space:normal;max-width:16%;line-height:1.2}
+}
+@supports (width:1cqh){
+ .track{container-type:size}
+ .track>.piece,.track>.dock{--piece:clamp(36px,min(84cqh,18cqw),84px)}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <main>
 <header>
- <div class="title"><span class="brand">SWERVE <b>TRACE</b></span><h1>相手機の観察</h1><span id="match"></span></div>
- <div class="bar"><span id="storage">端末内のみ</span><button id="intent" aria-pressed="false" aria-haspopup="dialog">相手の狙い</button><button id="new">新しい試合</button></div>
+ <div class="title"><span class="brand">SWERVE <b>TRACE</b></span><h1>作戦盤</h1><span id="match"></span></div>
+ <div class="bar">
+  <span id="storage">端末内のみ</span>
+  <button id="intent" class="chip" aria-pressed="false" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg><span id="intentText">相手の狙い</span></button>
+  <button id="more" class="chip" aria-label="メニュー" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+ </div>
 </header>
 <div id="options">
  <button id="suggest" aria-label="提案の理由と各列の状況" aria-haspopup="dialog">
@@ -244,15 +357,20 @@ dialog::backdrop{background:#03080bd9}
  </button>
  <button id="self" aria-label="自機設定" aria-haspopup="dialog"><span><b id="setupName"></b><small id="timeAndCredit"></small></span><b class="chevron">›</b></button>
 </div>
+<div id="legends">
+ <span>相手の動き</span>
+ <div id="zones">
+  <span class="red"><b>赤陣</b><small id="leftScore"></small></span>
+  <span class="middle"><b>中央</b></span>
+  <span class="blue"><b>青陣</b><small id="rightScore"></small></span>
+ </div>
+</div>
 <div id="board"></div>
 <footer>
- <div class="pair">
- <button id="undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 3 11l6 6M4 11h10a5 5 0 0 1 0 10H6"/></svg>直前を取消</button>
- <button id="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 3 7M3 5v6h6M12 7v5l4 2"/></svg>履歴・訂正</button>
- </div>
- <div class="pair"><button id="offset">かごずれ</button><button id="failure">作業失敗</button></div>
+ <button class="chip" id="undo" aria-label="直前を取消"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 3 11l6 6M4 11h10a5 5 0 0 1 0 10H6"/></svg>戻す</button>
+ <div class="status"><span id="hint">かごを横にスワイプ　·　T番号で相手の動き</span><span id="last" role="status"></span><span id="movingLabel" role="status" hidden></span></div>
+ <button class="chip" id="history" aria-label="履歴・訂正"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 3 7M3 5v6h6M12 7v5l4 2"/></svg>履歴</button>
 </footer>
-<div class="status"><b id="last" role="status"></b><span>手入力のみ・機体操作なし</span></div>
 </main>
 <dialog id="panel" aria-labelledby="caption">
  <div class="heading"><h2 id="caption"></h2><button id="close">閉じる</button></div>
@@ -275,6 +393,13 @@ const liftSeconds=[[22,18,12,15],[8,11,20,24],[11,8,16,20],[20,16,8,11],[24,20,1
 const earlyLift=[[19,16,9,13],[6,9,17,21],[9,6,14,17],[17,14,6,9],[21,17,9,6]];
 const checkSeconds=9,exitAgeMs=15000,intentAgeMs=10000;
 const positions=["未確認","中央","相手得点","自分得点","途中"];
+// Physical locations stay put even if the team selector was wrong. Read
+// older, team-relative "自分得点"/"相手得点" entries exactly as recorded.
+const ends=["赤陣","青陣"];
+function frontAtEnd(end,side){return end===side?2:3}
+function frontLabel(front,side){
+ return front===2?ends[side]:front===3?ends[1-side]:positions[front];
+}
 const locations=["開幕後","T1前","T2前","T3前","T4前","T1内","T2内","T3内","T4内"];
 const defaultSetup=()=>({side:0,place:0,credits:-1,seconds:-1,end:0});
 function setupFrom(text){
@@ -290,14 +415,19 @@ function remaining(s,now){
 function observations(notes){
  const lanes=Array.from({length:4},()=>({phase:null,at:0,front:0,shift:""}));
  let setup=defaultSetup(),intent=null;
+ for(let j=notes.length-1;j>=0;j--){
+  if(notes[j].kind==="自機設定"){setup=setupFrom(notes[j].detail)||defaultSetup();break}
+ }
  for(const n of notes){
-  if(n.kind==="自機設定"){setup=setupFrom(n.detail)||defaultSetup();continue}
   if(n.kind==="狙ってる"){intent=n;continue}
   if(n.kind==="狙い解除"){intent=null;continue}
   if(!n.lane)continue;
   const l=lanes[n.lane-1];
   if(n.kind==="かごずれ")l.shift=n.detail==="定位置"?"":n.detail;
-  else if(n.kind==="かご位置")l.front=positions.indexOf(n.detail);
+  else if(n.kind==="かご位置"){
+   const end=ends.indexOf(n.detail);
+   l.front=end<0?positions.indexOf(n.detail):frontAtEnd(end,setup.side);
+  }
   else if(kinds.includes(n.kind)){
     if(n.kind==="進入"||n.kind==="搭載"||intent?.lane===n.lane)intent=null;
     l.phase=n.kind;l.at=n.at;
@@ -377,7 +507,7 @@ function valid(d){
   Number.isFinite(n.at)&&Number.isInteger(n.lane)&&n.lane>=0&&n.lane<=4&&typeof n.withdrawn==="boolean"&&
   (n.lane>0&&kinds.includes(n.kind)||n.kind==="かごずれ"&&n.lane>0&&shifts.includes(n.detail)||
    n.kind==="狙ってる"&&n.lane>0||n.kind==="狙い解除"&&n.lane===0||
-   n.kind==="かご位置"&&n.lane>0&&positions.includes(n.detail)||n.kind==="自機設定"&&n.lane===0&&setupFrom(n.detail)||
+   n.kind==="かご位置"&&n.lane>0&&(positions.includes(n.detail)||ends.includes(n.detail))||n.kind==="自機設定"&&n.lane===0&&setupFrom(n.detail)||
    n.kind==="失敗"&&n.lane===0&&tasks.includes(n.detail)))&&d.next===d.notes.length+1;
 }
 function unavailable(){
@@ -423,20 +553,173 @@ function time(at){
 function button(caption,fn){
  const b=document.createElement("button");b.textContent=caption;b.type="button";b.onclick=fn;return b;
 }
+// A fast second tap can otherwise hit an entirely different button where
+// the sheet just appeared. Keep deliberate taps elsewhere and keyboard access.
+let previousTap;
+document.addEventListener("click",e=>{
+ if(!e.detail)return;
+ const b=e.target.closest("button");
+ if(!b)return;
+ const old=previousTap,now=performance.now();
+ const changed=old&&(old.modal!==panel.open||(old.modal&&!old.node.isConnected));
+ if(changed&&now-old.at<280&&Math.hypot(e.clientX-old.x,e.clientY-old.y)<=14){
+  e.preventDefault();e.stopImmediatePropagation();return;
+ }
+ previousTap={at:now,x:e.clientX,y:e.clientY,modal:panel.open,node:b};
+},true);
+// BEGIN BASKET INPUT
+// The court does not mirror when the operator changes teams. The scoring
+// team is the team opposite the physical end containing the whole basket.
+function dockFor(front,side){
+ if(front===2)return side?2:0;
+ if(front===3)return side?0:2;
+ return 1;
+}
+function frontFor(dock,side){
+ return dock===1?1:frontAtEnd(dock/2,side);
+}
+const dockX=dock=>.12+.38*dock;
+// Distances are screen CSS px (dp in the native board). Speed is irrelevant.
+// A full crossing must reach the far zone, with a dead band beyond centre.
+function landing(start,dx,dy,width){
+ const pitch=.38*width,d=Math.abs(dx),dir=Math.sign(dx);
+ const threshold=Math.min(88,Math.max(38,pitch*.52));
+ if(width<=0||d<threshold||d<1.7*Math.abs(dy))return -1;
+ if(start===1)return start+dir;
+ if((start===0&&dir<0)||(start===2&&dir>0))return -1;
+ if(d<=pitch*1.38)return 1;
+ return d>=pitch*1.64?2-start:-1;
+}
+function deviated(dx,dy,height,localY){
+ return localY<0||localY>=height||Math.abs(dy)>Math.min(46,height*.55)||
+   (Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx));
+}
+// END BASKET INPUT
+
+const basketDrawing='<span class="puck" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M8 14 13 37Q24 42 35 37L40 14" fill="currentColor" fill-opacity=".10" stroke-width="2.6"/><path d="m15 17 2.8 20M24 18v20m9-21-2.8 20M11 24q13 5 26 0M12 31q12 5 24 0" stroke-width="1.9"/><ellipse cx="24" cy="13" rx="17" ry="5.5" stroke-width="3"/><path d="M12 12q9-4 22-1" opacity=".48" stroke-width="1.4"/></svg><span class="flag"></span></span>';
+let detailed=false,gesture=null;
+function setPiece(row,l,side){
+ const dock=dockFor(l.front,side);
+ row.piece.dataset.front=l.front;
+ row.piece.dataset.dock=dock;
+ row.piece.style.setProperty("--x",(dockX(dock)*100)+"%");
+ row.piece.querySelector(".flag").textContent=l.front===0?"?":l.front===4?"途中":"";
+ row.piece.setAttribute("aria-label","T"+row.lane+" かご位置");
+ row.piece.setAttribute("aria-description",positions[l.front]+"。タップで位置を選択、横にスワイプで移動");
+ row.piece.title="T"+row.lane+"　"+positions[l.front];
+ row.marker.textContent=l.shift?"ずれ "+l.shift:"";
+}
+function finishGesture(g){
+ if(gesture!==g)return;
+ gesture=null;
+ const {row}=g;
+ row.track.classList.remove("moving");delete row.track.dataset.target;
+ row.piece.style.setProperty("--x",dockX(g.start)*100+"%");
+ if(row.piece.hasPointerCapture(g.id))row.piece.releasePointerCapture(g.id);
+ el("movingLabel").hidden=true;el("last").hidden=false;el("hint").hidden=!!state.last;
+}
+function cancelGesture(){
+ if(gesture)finishGesture(gesture);
+}
+function moveGesture(e){
+ const g=gesture;
+ if(!g||g.id!==e.pointerId)return;
+ const {rect,row}=g;
+ // A coalesced move can cross a lane and return between two repaints.
+ for(const sample of e.getCoalescedEvents?.()||[]){
+   const x=sample.clientX-g.x,y=sample.clientY-g.y;
+   if(deviated(x,y,rect.height,sample.clientY-rect.top)){cancelGesture();return}
+   if(Math.hypot(x,y)>7)g.moved=true;
+ }
+ const dx=e.clientX-g.x,dy=e.clientY-g.y;
+ if(deviated(dx,dy,rect.height,e.clientY-rect.top)){cancelGesture();return}
+ if(Math.hypot(dx,dy)>7)g.moved=true;
+ if(!g.moved)return;
+ const x=Math.max(.12,Math.min(.88,dockX(g.start)+dx/rect.width));
+ row.track.classList.add("moving");
+ row.piece.style.setProperty("--x",100*x+"%");
+ g.dest=e.clientX>=rect.left&&e.clientX<rect.right?landing(g.start,dx,dy,rect.width):-1;
+ row.track.dataset.target=g.dest;
+ el("last").hidden=true;el("hint").hidden=true;el("movingLabel").hidden=false;
+ el("movingLabel").textContent="T"+row.lane+"　"+(g.dest<0?"離すと元に戻る":"離して記録　"+positions[frontFor(g.dest,g.side)]);
+}
+function bindPiece(row){
+ const b=row.piece;
+ let tap=false;
+ b.oncontextmenu=e=>e.preventDefault();
+ b.onpointerdown=e=>{
+  tap=false;
+  if(e.button!==0||!e.isPrimary||gesture||detailed||panel.open)return;
+  const rect=row.track.getBoundingClientRect();
+  const side=state.setup.side;
+  b.setPointerCapture(e.pointerId);
+  gesture={row,rect,id:e.pointerId,x:e.clientX,y:e.clientY,start:dockFor(state.lanes[row.lane-1].front,side),
+    side,match:db.match,moved:false,dest:-1,snapshot:JSON.stringify(db)};
+ };
+ b.onpointermove=moveGesture;
+ b.onpointerup=e=>{
+   moveGesture(e);
+   const g=gesture;
+   if(!g||e.pointerId!==g.id)return;
+   finishGesture(g);
+   if(!g.moved){tap=true;return}
+   if(g.dest<0)return;
+   record(row.lane,"かご位置",frontLabel(frontFor(g.dest,g.side),g.side),g.match,g.snapshot);
+ };
+ b.onlostpointercapture=b.onpointercancel=e=>{if(gesture?.id===e.pointerId)cancelGesture()};
+ b.onclick=e=>{
+  const open=tap||e.detail===0;
+  tap=false;
+  if(open&&!gesture&&!panel.open)frontPanel(row.lane);
+ };
+}
+document.addEventListener("pointerdown",e=>{
+ if(gesture&&e.pointerId!==gesture.id){cancelGesture();e.preventDefault()}
+},true);
+document.addEventListener("keydown",e=>{if(e.key==="Escape")cancelGesture()});
+for(const type of ["blur","resize","pagehide"])window.addEventListener(type,cancelGesture);
+document.addEventListener("visibilitychange",cancelGesture);
+
 const rows=[1,2,3,4].map(lane=>{
  const box=document.createElement("section");box.className="lane";box.setAttribute("aria-label","第"+lane+"トレンチ");
- const h=document.createElement("h2"),tag=button("",()=>frontPanel(lane));
- tag.className="tag";tag.setAttribute("aria-label","T"+lane+" かご位置");tag.setAttribute("aria-haspopup","dialog");
+ const h=document.createElement("h2"),tag=button("",()=>detailed?frontPanel(lane):phasePanel(lane));
+ tag.className="tag";tag.setAttribute("aria-haspopup","dialog");
  const name=document.createElement("b");name.textContent="T"+lane;
+ const phase=document.createElement("span");phase.className="phase";
  const clock=document.createElement("time"),shift=document.createElement("small"),front=document.createElement("span");
- front.className="basket";tag.append(name,clock,front,shift);h.append(tag);box.append(h);
+ front.className="basket";tag.append(name,phase,clock,front,shift);h.append(tag);box.append(h);
+ const track=document.createElement("div");track.className="track";
+ for(let i=0;i<3;i++){
+  const dock=document.createElement("i");dock.className="dock";dock.dataset.index=i;
+  dock.style.setProperty("--x",100*dockX(i)+"%");track.append(dock);
+ }
+ const marker=document.createElement("span");marker.className="shiftNote";
+ const piece=document.createElement("button");
+ piece.type="button";piece.className="piece";piece.innerHTML=basketDrawing;piece.setAttribute("aria-haspopup","dialog");
+ track.append(marker,piece);box.append(track);
+ const actions=document.createElement("div");actions.className="keys";box.append(actions);
  const keys=kinds.map((kind,i)=>{
   const b=button(kind,()=>record(lane,kind,"",db.match));
   b.className="key";b.setAttribute("aria-label","第"+lane+"トレンチ "+kind);b.style.setProperty("--active","var("+colors[i]+")");
-  box.append(b);return b;
+  actions.append(b);return b;
  });
- el("board").append(box);return {lane,keys,clock,shift,tag,front};
+ const row={lane,keys,clock,shift,tag,front,phase,track,piece,marker};
+ bindPiece(row);el("board").append(box);return row;
 });
+function phasePanel(id){
+ const m=db.match,l=state.lanes[id-1];
+ show("T"+id+"　相手の動き");
+ const options=grid(kinds,kind=>record(id,kind,"",m));
+ options.classList.add("phaseGrid");
+ [...options.children].forEach((b,i)=>{
+   b.className="phaseButton";b.style.setProperty("--active","var("+colors[i]+")");
+   b.setAttribute("aria-pressed",String(l.phase===kinds[i]));
+ });
+ const aiming=predicted(state,Date.now())===id;
+ const aim=button(aiming?"狙い解除":"狙ってる",()=>record(aiming?0:id,aiming?"狙い解除":"狙ってる","",m));
+ aim.className="aimChoice";aim.setAttribute("aria-pressed",String(aiming));options.append(aim);
+ if(l.phase)hint("直近　"+time(l.at)+"　"+l.phase);
+}
 function active(){return db.notes.filter(n=>n.match===db.match&&!n.withdrawn)}
 let state,decided,openAdvice=false;
 const poseName=s=>(s.side?"青":"赤")+"・"+locations[s.place];
@@ -451,7 +734,7 @@ function refreshAdvice(now=Date.now()){
  update("other",d.ranked.length>1?"次点 T"+d.ranked[1].id:"");
  update("setupName",poseName(s));update("timeAndCredit",rights(s)+"・"+fmtTime(d.rem));
  const aim=predicted(state,now);
- update("intent",aim?"狙い T"+aim:"相手の狙い");
+ update("intentText",aim?"狙い T"+aim:"相手の狙い");
  el("intent").setAttribute("aria-pressed",String(!!aim));
  if(state.last?.kind==="狙ってる"){
    update("last",time(state.last.at)+"　"+label(state.last)+(aim?"（予想）":"（予想終了）"));
@@ -470,32 +753,49 @@ function refreshAdvice(now=Date.now()){
  if(panel.open&&openAdvice)renderReasons();
 }
 function draw(){
+ cancelGesture();
  const notes=active(),last=notes.at(-1);
  state=observations(notes);
  state.last=last;
+ el("legends").hidden=detailed;
+ el("board").classList.toggle("showKeys",detailed);
+ el("leftScore").textContent=positions[frontFor(0,state.setup.side)];
+ el("rightScore").textContent=positions[frontFor(2,state.setup.side)];
+ el("hint").hidden=!!last;
+ el("hint").textContent=detailed?"T番号でかご位置　·　メニューで盤面に戻る":"かごを横にスワイプ　·　T番号で相手の動き";
  el("match").textContent="試合 "+db.match;
- el("last").textContent=last?time(last.at)+"　"+label(last):"観察を入力";
+ el("last").textContent=last?time(last.at)+"　"+label(last):"";
  el("undo").disabled=!last;
  for(const row of rows){
   const l=state.lanes[row.lane-1];
   row.keys.forEach((b,i)=>b.setAttribute("aria-pressed",String(kinds[i]===l.phase)));
+  row.tag.setAttribute("aria-label","T"+row.lane+(detailed?" かご位置":" 相手の動き"));
+  row.phase.textContent=l.phase||"未入力";
+  row.phase.style.color=l.phase?"var("+colors[kinds.indexOf(l.phase)]+")":"var(--sub)";
+  row.tag.setAttribute("aria-description",detailed?positions[l.front]:row.phase.textContent);
+  setPiece(row,l,state.setup.side);
   row.clock.textContent=l.phase?time(l.at):"未入力";
   row.shift.hidden=!l.shift;
   row.shift.textContent=l.shift?"ずれ "+l.shift:"";
   row.front.textContent=l.front?positions[l.front]:"";
   row.front.dataset.pos=l.front;
-  row.tag.title="T"+row.lane+"　かご位置 "+positions[l.front]+"　"+row.clock.textContent;
+  row.tag.title="T"+row.lane+"　"+(detailed?"かご位置 "+positions[l.front]:"相手の動き "+row.phase.textContent)+"　"+row.clock.textContent;
  }
  refreshAdvice();
 }
 function frontPanel(id){
  const m=db.match;show("T"+id+"　かご位置");
- hint("縁までヘッド内に入り、設置した側が離れたら得点を選択。退出だけでは得点は確定しません。");
- const current=state.lanes[id-1].front;
- const gridBox=grid(["中央","相手得点","自分得点","途中","未確認"],v=>record(id,"かご位置",v,m));
+ const current=state.lanes[id-1].front,side=state.setup.side;
+ const ordered=[frontFor(0,side),1,frontFor(2,side),4,0];
+ const gridBox=grid(ordered.map(i=>positions[i]),(_,i)=>record(id,"かご位置",frontLabel(ordered[i],side),m));
  gridBox.className="choices situations";
- for(const b of gridBox.children)b.setAttribute("aria-pressed",String(b.textContent===positions[current]));
- hint("相手得点は自陣ヘッド、自分得点は相手側ヘッド。「途中」は再測定まで候補外です。搭載権は自機設定で更新します。");
+ [...gridBox.children].forEach((b,i)=>{
+   b.setAttribute("aria-label",b.textContent);
+   b.setAttribute("aria-pressed",String(ordered[i]===current));
+   if(i===0||i===2)b.dataset.end=ends[i/2];
+ });
+ gridBox.append(button("かごずれ",()=>offsetPanel(id,m)));
+ hint("両端は縁までヘッド内に入り、設置した側が離れたら選択。移動中は「途中」。");
 }
 function renderReasons(){
  const d=decided;
@@ -508,7 +808,7 @@ function renderReasons(){
  el("adviceNote").textContent=urgent?
   "持上げは終了時の搭載狙い。接触だけでは相手点は外れません。時間勝負は好条件での目安。実機の保持力は未確認です。":
   predicted(state,Date.now())?"黄色の点線は相手の狙い。候補には残し、競合しそうな列の順位を下げます。":
-  "T番号でかご位置を入力。退出から15秒で再確認。ずれがあれば計測などで約9秒を加算。";
+  "盤面のかごを横に動かして位置を記録。退出から15秒で再確認。ずれは約9秒追加。";
 }
 el("suggest").onclick=()=>{
  show("次のトレンチ");openAdvice=true;
@@ -555,17 +855,19 @@ function ready(match){
  if(db.match===match)return true;
  if(panel.open)panel.close();draw();announce("試合が切り替わりました");return false;
 }
-function record(lane,kind,detail,m){
+function record(lane,kind,detail,m,snapshot){
  if(!ready(m))return;
+ if(snapshot!==undefined&&snapshot!==JSON.stringify(db)){draw();announce("別の入力がありました。位置を再確認");return}
  const at=Date.now(),prev=db.notes.at(-1);
  if(prev?.match===m&&!prev.withdrawn&&prev.kind===kind&&prev.lane===lane&&prev.detail===detail&&at>=prev.at&&at-prev.at<350)return;
  db.notes.push({id:db.next++,match:m,at,lane,kind,detail,withdrawn:false,source:"manual"});
  save();if(panel.open)panel.close();
 }
 function show(title){
+ cancelGesture();
  openAdvice=false;
  panel.classList.remove("intentPanel");
- el("caption").textContent=title;content.replaceChildren();if(!panel.open)panel.showModal();
+ el("caption").textContent=title;content.replaceChildren();if(!panel.open)panel.showModal();panel.scrollTop=0;
 }
 function grid(items,fn){
  const div=document.createElement("div");div.className="choices";
@@ -611,21 +913,31 @@ el("intent").onclick=()=>{
    clear.id="clearIntent";content.append(clear);
  }
 };
-el("failure").onclick=()=>{
- const m=db.match;show("作業失敗");hint("相手が失敗した作業を記録します。各列の状態は変わりません。");
- grid(tasks,v=>record(0,"失敗",v,m));
-};
-el("offset").onclick=()=>{
- const m=db.match;show("かごずれ");hint("フロントのある列を選択。進入・退出の記録はそのまま残ります。");
- grid(["T1","T2","T3","T4"],(_,i)=>{
-  show("T"+(i+1)+"　かごずれ");hint("手前は自陣側、奥は相手側。位置を見直したときは「定位置」を選択。");
-  grid(shifts,v=>record(i+1,"かごずれ",v,m));
- });
-};
-el("new").onclick=()=>{
- const m=db.match;show("新しい試合");hint("試合 "+m+" の観察記録を残し、4列を未入力に戻します。");
+function offsetPanel(id,m){
+ show("T"+id+"　かごずれ");
+ grid(shifts,v=>record(id,"かごずれ",v,m));
+ hint("手前は自陣側、奥は相手側。戻ったら「定位置」を選択。");
+}
+function newGame(){
+ const m=db.match;show("新しい試合");hint("試合 "+m+" の記録を残し、盤面と自機設定を初期化します。");
  content.append(button("現在の試合に戻る",()=>panel.close()));
  const b=button("試合 "+(m+1)+" を開始",()=>{if(ready(m)){db.match++;save();panel.close();}});b.className="strong";content.append(b);
+}
+el("more").onclick=()=>{
+ const m=db.match;
+ show("メニュー");
+ content.append(button(detailed?"盤面に戻る":"一覧入力",()=>{
+  detailed=!detailed;panel.close();draw();
+ }));
+ content.append(button("かごずれ",()=>{
+  show("かごずれ");hint("フロントのある列を選択。進入・退出の記録はそのまま残ります。");
+  grid(["T1","T2","T3","T4"],(_,i)=>offsetPanel(i+1,m));
+ }));
+ content.append(button("作業失敗",()=>{
+  show("作業失敗");grid(tasks,v=>record(0,"失敗",v,m));
+  hint("相手が失敗した作業を記録します。各列の状態は変わりません。");
+ }));
+ const fresh=button("新しい試合",newGame);fresh.id="new";content.append(fresh);
 };
 el("close").onclick=()=>panel.close();
 window.addEventListener("storage",e=>{if(e.key===key||e.key==null){

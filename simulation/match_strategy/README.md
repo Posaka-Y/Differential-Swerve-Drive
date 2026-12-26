@@ -182,6 +182,15 @@ node tools/health_monitor/test_lane_advisor.cjs
 ```
 
 数値を意図して更新する場合は集計と両方の実装を照合する。候補の時間表を[ブラウザー版](../../tools/health_monitor/opponent.html)と[Android版](../../mobile/android/src/org/dsd/monitor/LaneAdvisor.java)に内蔵し、通信と切り離す。ブラウザーの定数は集計ファイルとテストで一致を検査する。Androidとの照合は[モバイルのテスト](../../mobile/README.md#開発)を使う。
+### かごの駒と手入力
+
+```bash
+node simulation/match_strategy/check-baskets.cjs output/sim-review/match-20261226/opponent.html
+node tools/health_monitor/test_basket_input.cjs
+```
+
+[タッチ操作試験](check-baskets.cjs)はChromiumのタッチイベントを使い、開始位置、解放、横断、取りやめ、連打、2本指、誤った列、キーボード選択、赤青の訂正、履歴の復元を確認する。第2引数を追加すると画面の保存先を指定できる。[JVMとの照合](../../mobile/README.md#開発)では同じ28,800通りの変位と中断判定を通す。
+
 ### 作戦提案の対戦試験
 
 ```bash

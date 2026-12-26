@@ -10,9 +10,11 @@ final class OpponentBoard {
     static final String POSITION = "かご位置・", SELF = "自機設定";
     static final String AIM = "狙ってる", CLEAR_AIM = "狙い解除";
     static final String[] BASKETS = {"未確認","中央","相手得点","自分得点","途中"};
+    static final String[] ENDS = {"赤陣","青陣"};
     static final String[] PLACES = {"開幕後","T1前","T2前","T3前","T4前","T1内","T2内","T3内","T4内"};
     final String[] phase = new String[4], offset = new String[4];
     final int[] front = new int[4];
+    private final int[] fixedEnd = {-1,-1,-1,-1};
     private final boolean[] known = new boolean[4];
     Setup setup = new Setup();
     private boolean foundSetup;
@@ -35,6 +37,7 @@ final class OpponentBoard {
         if (SELF.equals(kind)) {
             if (!foundSetup) {
                 setup = Setup.decode(subject);
+                for(int i=0;i<4;i++)if(fixedEnd[i]>=0)front[i]=fixedEnd[i]==setup.side?2:3;
                 foundSetup = true;
             }
             return;
@@ -52,6 +55,10 @@ final class OpponentBoard {
             if ("進入".equals(kind)||"搭載".equals(kind)) foundIntent=true;
             if (!known[i] && (kind.startsWith(POSITION) || "搭載".equals(kind) || "不明".equals(kind))) {
                 known[i] = true;
+                for(int j=0;j<ENDS.length;j++)if(kind.equals(POSITION+ENDS[j])){
+                    fixedEnd[i]=j;
+                    front[i]=j==setup.side?2:3;
+                }
                 for (int k=1; k<BASKETS.length; k++) if (kind.equals(POSITION+BASKETS[k])) front[i]=k;
             }
             if (kind.startsWith(SHIFT)) {
@@ -67,6 +74,10 @@ final class OpponentBoard {
             }
             return;
         }
+    }
+
+    String frontLabel(int value){
+        return value==2?ENDS[setup.side]:value==3?ENDS[1-setup.side]:BASKETS[value];
     }
 
     int predicted(long now) {

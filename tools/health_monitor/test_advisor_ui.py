@@ -11,6 +11,10 @@ HERE = Path(__file__).resolve().parent
 
 class AdvisoryUI(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "requires node")
+    def test_basket_input(self):
+        subprocess.run(["node", str(HERE / "test_basket_input.cjs")], check=True, timeout=25)
+
+    @unittest.skipUnless(shutil.which("node"), "requires node")
     def test_strategy(self):
         subprocess.run(["node", str(HERE / "test_lane_advisor.cjs")], check=True, timeout=25)
         public = HERE.parents[1] / "output/sim-review/match-20261226"

@@ -14,6 +14,7 @@ import android.graphics.drawable.RippleDrawable;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
 import android.widget.ArrayAdapter;
@@ -40,6 +41,13 @@ final class OpponentNotes extends SQLiteOpenHelper {
     private final SimpleDateFormat time=new SimpleDateFormat("HH:mm:ss",Locale.JAPAN);
     private final TextView[] names=new TextView[4], clocks=new TextView[4], shifts=new TextView[4];
     private final LinearLayout[] tags=new LinearLayout[4];
+    private final BasketTrack[] tracks=new BasketTrack[4];
+    private LinearLayout legend;
+    private TextView redGoal,blueGoal;
+    private boolean detailed;
+    private String preview;
+    private final BasketSwipe.TapGuard tapGuard=new BasketSwipe.TapGuard();
+    private int nextLayer;
     private int shownAim=-1;
     private final Button[][] keys=new Button[4][PHASES.length];
     private TextView title, latest;
@@ -88,6 +96,22 @@ final class OpponentNotes extends SQLiteOpenHelper {
     }
     private int dp(int n) {
         return Math.round(n*activity.getResources().getDisplayMetrics().density);
+    }
+    private Dialog guardedDialog(int theme) {
+        final int layer=++nextLayer;
+        final float unit=activity.getResources().getDisplayMetrics().density;
+        return new Dialog(activity,theme) {
+            private boolean ignore;
+            @Override public boolean dispatchTouchEvent(MotionEvent e) {
+                int action=e.getActionMasked();
+                if(action==MotionEvent.ACTION_DOWN)
+                    ignore=tapGuard.blocks(layer,e.getEventTime(),e.getRawX()/unit,e.getRawY()/unit);
+                if(ignore)return true;
+                if(action==MotionEvent.ACTION_UP)
+                    tapGuard.released(layer,e.getEventTime(),e.getRawX()/unit,e.getRawY()/unit);
+                return super.dispatchTouchEvent(e);
+            }
+        };
     }
     private LinearLayout row(LinearLayout parent,int height) {
         return row(parent,height,0f);
@@ -151,26 +175,46 @@ final class OpponentNotes extends SQLiteOpenHelper {
             }
         }else tile.setText(desc);
         if(panel==null) return;
-        title.setText("相手機の観察　試合 "+match());
-        latest.setText(state.lastId<0?desc:time.format(new Date(state.lastTime))+"　"+desc);
+        title.setText((detailed?"一覧入力":"作戦盤")+"　試合 "+match());
+        legend.setVisibility(detailed?View.GONE:View.VISIBLE);
+        redGoal.setText("赤陣　"+BASKETS[BasketSwipe.front(0,state.setup.side)]);
+        blueGoal.setText("青陣　"+BASKETS[BasketSwipe.front(2,state.setup.side)]);
         undo.setEnabled(state.lastId>=0);
         undo.setAlpha(undo.isEnabled()?1f:.45f);
         for(int i=0;i<4;i++) {
-            clocks[i].setText(state.front[i]>0?BASKETS[state.front[i]]:
-                    state.phase[i]==null?"未入力":time.format(new Date(state.at[i])));
-            clocks[i].setTextColor(state.front[i]==2?COLORS[0]:state.front[i]==3?COLORS[5]:INK);
+            tracks[i].setState(state.front[i],state.setup.side,state.offset[i]);
+            tracks[i].setVisibility(detailed?View.GONE:View.VISIBLE);
+            if(detailed){
+                clocks[i].setText(state.front[i]>0?BASKETS[state.front[i]]:
+                        state.phase[i]==null?"未入力":time.format(new Date(state.at[i])));
+                clocks[i].setTextColor(state.front[i]==2?COLORS[0]:state.front[i]==3?COLORS[5]:INK);
+            } else {
+                clocks[i].setText(state.phase[i]==null?"未入力":state.phase[i]);
+                clocks[i].setTextColor(0xffa6b9c8);
+            }
             String shift=state.offset[i];
             shifts[i].setText(shift==null||"定位置".equals(shift)?"":"ずれ "+shift);
-            shifts[i].setVisibility(shifts[i].length()>0?View.VISIBLE:View.GONE);
+            shifts[i].setVisibility(detailed&&shifts[i].length()>0?View.VISIBLE:View.GONE);
             for(int k=0;k<PHASES.length;k++) {
                 boolean active=PHASES[k].equals(state.phase[i]);
                 Button b=keys[i][k];
+                b.setVisibility(detailed?View.VISIBLE:View.GONE);
+                if(active&&!detailed)clocks[i].setTextColor(COLORS[k]);
                 b.setText(PHASES[k]+(active?" ✓":""));
                 b.setContentDescription(AREAS[i]+" "+PHASES[k]+(active?" 選択中":""));
                 if(active!=b.isSelected()) paint(b,active?COLORS[k]:KEY,active);
             }
         }
         updateAdvice();
+    }
+    private void updateLast() {
+        if(preview!=null){latest.setText(preview);return;}
+        if(state.lastId<0) {
+            latest.setText(detailed?"T番号でかご位置　·　メニューで盤面に戻る":"かごを横にスワイプ　·　T番号で相手の動き");
+            return;
+        }
+        String tail=AIM.equals(state.lastKind)?(shownAim==0?"（予想終了）":"（予想）"):"";
+        latest.setText(time.format(new Date(state.lastTime))+"　"+describe(state.lastKind,state.lastSubject)+tail);
     }
     private void updateAdvice() {
         long now=System.currentTimeMillis();
@@ -184,15 +228,15 @@ final class OpponentNotes extends SQLiteOpenHelper {
             for(int i=0;i<4;i++){
                 GradientDrawable mark=new GradientDrawable();
                 mark.setCornerRadius(dp(6));
+                mark.setColor(0xff14212b);
                 if(i+1==aim)mark.setStroke(dp(2),COLORS[2],dp(5),dp(3));
+                else mark.setStroke(dp(1),0xff314653);
                 tags[i].setBackground(mark);
-                tags[i].setContentDescription("T"+(i+1)+" かご位置"+(i+1==aim?" 相手の狙い予想":""));
+                tags[i].setContentDescription("T"+(i+1)+(detailed?" かご位置":" 相手の動き")+
+                        (i+1==aim?" 相手の狙い予想":""));
             }
         }
-        if(AIM.equals(state.lastKind)) {
-            String label=describe(state.lastKind,state.lastSubject)+(aim==0?"（予想終了）":"（予想）");
-            latest.setText(time.format(new Date(state.lastTime))+"　"+label);
-        }
+        updateLast();
         proposal.setText(a.caption());
         int color=a.mode.contains("退出優先")?COLORS[0]:a.ranked.isEmpty()?COLORS[2]:
                 a.ranked.get(0).check?COLORS[4]:a.ranked.get(0).tier>0?COLORS[2]:COLORS[5];
@@ -206,7 +250,7 @@ final class OpponentNotes extends SQLiteOpenHelper {
             for(LaneAdvisor.Choice c:a.ranked)if(c.label.equals("持上げ"))late=true;
             if(late)msg.append("\n\n持上げは終了時の搭載狙い。接触だけでは相手点は外れません。時間勝負は好条件での目安。実機の保持力は未確認。");
             else if(aim>0)msg.append("\n\n黄色の点線は相手の狙い。候補には残し、競合しそうな列の順位を下げます。");
-            else msg.append("\n\nT番号でかご位置を入力。退出から15秒で再確認。ずれは約9秒追加。");
+            else msg.append("\n\n盤面のかごを横に動かすと位置を記録。退出から15秒で再確認。ずれは約9秒追加。");
             msg.append("\n権? は搭載権が未入力。時間はシム目安。進入可否は目視で確認。");
             details.setMessage(msg);
         }
@@ -249,12 +293,15 @@ final class OpponentNotes extends SQLiteOpenHelper {
     }
     void open() {
         if(panel!=null) return;
-        Dialog d=new Dialog(activity,android.R.style.Theme_Material_NoActionBar);
+        detailed=false;
+        preview=null;
+        Dialog d=guardedDialog(android.R.style.Theme_Material_NoActionBar);
         d.setTitle("相手機の観察");
         Window window=d.getWindow();
         window.setStatusBarColor(BG);
         window.setNavigationBarColor(BG);
         ScrollView sc=new ScrollView(activity);
+        sc.setMotionEventSplittingEnabled(false);
         sc.setFillViewport(true);
         sc.setBackgroundColor(BG);
         if(android.os.Build.VERSION.SDK_INT>=35) sc.setOnApplyWindowInsetsListener((v,insets)->{
@@ -263,57 +310,82 @@ final class OpponentNotes extends SQLiteOpenHelper {
             return insets;
         });
         LinearLayout body=new LinearLayout(activity);
+        body.setMotionEventSplittingEnabled(false);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(10),0,dp(10),0);
         sc.addView(body);
-        LinearLayout header=row(body,44);
+        LinearLayout header=row(body,42);
         title=text(header,18,"",0,3f);
         title.setAutoSizeTextTypeUniformWithConfiguration(12,19,1,TypedValue.COMPLEX_UNIT_SP);
         shownAim=-1;
         intentKey=key(header,"相手の狙い",v->chooseIntent());
-        key(header,"新しい試合",v->nextMatch());
+        key(header,"メニュー",v->menu());
         key(header,"閉じる",v->d.dismiss());
-        LinearLayout choices=row(body,46);
+        LinearLayout choices=row(body,44);
         proposal=key(choices,"",v->explain());
         ((LinearLayout.LayoutParams)proposal.getLayoutParams()).weight=2.8f;
         setupKey=key(choices,"自機設定",v->settings());
+        legend=row(body,24);
+        TextView left=text(legend,11,"相手の動き",76,0);
+        left.setGravity(Gravity.CENTER);
+        redGoal=text(legend,12,"",0,1f);
+        TextView middle=text(legend,12,"中央",0,2.16f);
+        blueGoal=text(legend,12,"",0,1f);
+        redGoal.setTextColor(COLORS[0]);blueGoal.setTextColor(COLORS[4]);
+        for(TextView label:new TextView[]{redGoal,middle,blueGoal}) {
+            label.setGravity(Gravity.CENTER);
+            label.setAutoSizeTextTypeUniformWithConfiguration(10,14,1,TypedValue.COMPLEX_UNIT_SP);
+        }
         for(int j=0;j<4;j++) {
             final int i=j;
             LinearLayout lane=row(body,48,1f);
+            lane.setMotionEventSplittingEnabled(false);
             LinearLayout name=new LinearLayout(activity);
             tags[i]=name;
-            name.setPadding(dp(5),0,0,0);
             name.setOrientation(LinearLayout.VERTICAL);
-            lane.addView(name,new LinearLayout.LayoutParams(dp(72),-1));
+            LinearLayout.LayoutParams labelParams=new LinearLayout.LayoutParams(dp(72),-1);
+            labelParams.setMargins(0,dp(2),dp(4),dp(2));
+            lane.addView(name,labelParams);
             name.setGravity(Gravity.CENTER_VERTICAL);
-            name.setOnClickListener(v->front(i));
-            name.setContentDescription("T"+(i+1)+" かご位置");
-            names[i]=text(name,16,"T"+(i+1)+" ›",72,0);
-            clocks[i]=text(name,10,"",72,0);
+            name.setOnClickListener(v->{if(detailed)front(i);else phases(i);});
+            names[i]=text(name,18,"T"+(i+1)+" ›",72,0);
+            clocks[i]=text(name,11,"",72,0);
             shifts[i]=text(name,10,"",72,0);
-            for(TextView v:new TextView[]{names[i],clocks[i],shifts[i]})v.setIncludeFontPadding(false);
+            for(TextView v:new TextView[]{names[i],clocks[i],shifts[i]}){
+                v.setIncludeFontPadding(false);v.setGravity(Gravity.CENTER);
+            }
             shifts[i].setAutoSizeTextTypeUniformWithConfiguration(8,10,1,TypedValue.COMPLEX_UNIT_SP);
             shifts[i].setTextColor(COLORS[2]);
+            tracks[i]=new BasketTrack(activity,i+1,new BasketTrack.Listener(){
+                @Override public void preview(String text){
+                    preview=text;
+                    if(panel!=null)updateLast();
+                }
+                @Override public void placed(int front){
+                    if(panel==d&&!detailed)record(POSITION+state.frontLabel(front),AREAS[i]);
+                }
+            });
+            LinearLayout.LayoutParams trackParams=new LinearLayout.LayoutParams(0,-1,1f);
+            trackParams.setMargins(0,dp(2),0,dp(2));
+            lane.addView(tracks[i],trackParams);
+            tracks[i].setOnClickListener(v->front(i));
             for(int k=0;k<PHASES.length;k++){
                 final String kind=PHASES[k];
                 keys[i][k]=key(lane,kind,v->record(kind,AREAS[i]));
             }
         }
-        LinearLayout actions=row(body,46);
-        undo=key(actions,"直前を取消",v->{
+        LinearLayout actions=row(body,44);
+        undo=key(actions,"戻す",v->{
             if(state.lastId<0)return;
             String label=describe(state.lastKind,state.lastSubject);
             change(state.lastId,match(),true);
             Toast.makeText(activity,"取消　"+label,Toast.LENGTH_SHORT).show();
         });
-        key(actions,"履歴・訂正",v->history());
-        key(actions,"かごずれ",v->offset());
-        key(actions,"作業失敗",v->new AlertDialog.Builder(activity).setTitle("相手が失敗した作業")
-                .setItems(TASKS,(q,k)->record("失敗",TASKS[k])).setNegativeButton("戻る",null).show());
-        LinearLayout footer=row(body,22);
-        latest=text(footer,13,"",0,2f);
-        latest.setAutoSizeTextTypeUniformWithConfiguration(10,14,1,TypedValue.COMPLEX_UNIT_SP);
-        text(footer,11,"端末内の手入力・機体操作なし",174,0).setGravity(Gravity.END);
+        undo.setContentDescription("直前を取消");
+        latest=text(actions,13,"",0,4.2f);
+        latest.setGravity(Gravity.CENTER);
+        latest.setAutoSizeTextTypeUniformWithConfiguration(10,16,1,TypedValue.COMPLEX_UNIT_SP);
+        key(actions,"履歴",v->history()).setContentDescription("履歴・訂正");
         d.setContentView(sc);
         d.setOnDismissListener(q->{proposal.removeCallbacks(tick);panel=null;});
         panel=d;
@@ -321,12 +393,71 @@ final class OpponentNotes extends SQLiteOpenHelper {
         d.show();
         proposal.postDelayed(tick,500);
     }
+    private void menu() {
+        String[] actions={detailed?"盤面に戻る":"一覧入力","かごずれ","作業失敗","新しい試合"};
+        new AlertDialog.Builder(activity).setTitle("メニュー").setItems(actions,(d,k)->{
+            if(k==0){detailed=!detailed;shownAim=-1;refresh();}
+            else if(k==1)offset();
+            else if(k==2)new AlertDialog.Builder(activity).setTitle("相手が失敗した作業")
+                    .setItems(TASKS,(q,n)->record("失敗",TASKS[n])).setNegativeButton("戻る",null).show();
+            else nextMatch();
+        }).setNegativeButton("閉じる",null).show();
+    }
+    private LinearLayout laneDialog(Dialog d,int i,String purpose) {
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        String heading="T"+(i+1)+"　"+purpose;
+        d.setTitle(heading);
+        LinearLayout box=new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(10),dp(10),dp(10),dp(10));
+        box.setBackgroundColor(BG);
+        LinearLayout bar=row(box,44);
+        text(bar,16,heading,0,2f);
+        key(bar,"閉じる",v->d.dismiss());
+        return box;
+    }
+    private void showLaneDialog(Dialog d,LinearLayout box) {
+        d.setContentView(box);
+        d.show();
+        d.getWindow().setLayout(Math.min(dp(550),activity.getResources().getDisplayMetrics().widthPixels-dp(20)),-2);
+    }
+    private void phases(int i) {
+        Dialog d=guardedDialog(android.R.style.Theme_Material_Dialog_Alert);
+        LinearLayout box=laneDialog(d,i,"相手の動き");
+        LinearLayout line=null;
+        for(int j=0;j<PHASES.length;j++){
+            if(j%4==0)line=row(box,56);
+            final String phase=PHASES[j];
+            boolean active=phase.equals(state.phase[i]);
+            Button b=key(line,phase+(active?" ✓":""),v->{record(phase,AREAS[i]);d.dismiss();});
+            if(active)paint(b,COLORS[j],true);
+        }
+        boolean aimed=state.predicted(System.currentTimeMillis())==i+1;
+        key(line,aimed?"狙い解除":"狙ってる",v->{
+            record(aimed?CLEAR_AIM:AIM,aimed?"":AREAS[i]);d.dismiss();
+        }).setTextColor(COLORS[2]);
+        showLaneDialog(d,box);
+    }
     private void front(int i) {
-        new AlertDialog.Builder(activity).setTitle("T"+(i+1)+"　かご位置")
-                .setSingleChoiceItems(BASKETS,state.front[i],(d,k)->{
-                    record(POSITION+BASKETS[k],AREAS[i]);
-                    d.dismiss();
-                }).setNegativeButton("閉じる",null).show();
+        Dialog d=guardedDialog(android.R.style.Theme_Material_Dialog_Alert);
+        LinearLayout box=laneDialog(d,i,"かご位置");
+        LinearLayout locations=row(box,58),other=row(box,52);
+        int side=state.setup.side;
+        int[] order={BasketSwipe.front(0,side),1,BasketSwipe.front(2,side),4,0};
+        for(int n=0;n<order.length;n++){
+            int k=order[n];
+            String label=(n==0?"赤陣 · ":n==2?"青陣 · ":"")+BASKETS[k];
+            Button b=key(n<3?locations:other,label,v->{
+                record(POSITION+state.frontLabel(k),AREAS[i]);
+                d.dismiss();
+            });
+            if(state.front[i]==k)paint(b,COLORS[5],true);
+            else if(n==0||n==2)b.setTextColor(n==0?COLORS[0]:COLORS[4]);
+        }
+        key(other,"かごずれ",v->{d.dismiss();offset(i);});
+        TextView help=text(row(box,34),12,"両端は得点を確認したら選択。移動中は「途中」。",0,1f);
+        help.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,TypedValue.COMPLEX_UNIT_SP);
+        showLaneDialog(d,box);
     }
     private Spinner select(LinearLayout parent,String label,String[] values,int selected) {
         LinearLayout bar=row(parent,50);
@@ -380,11 +511,13 @@ final class OpponentNotes extends SQLiteOpenHelper {
     }
     private void offset() {
         new AlertDialog.Builder(activity).setTitle("かごずれ · 列を選択")
-                .setItems(AREAS,(d,i)->new AlertDialog.Builder(activity)
-                    .setTitle(AREAS[i]+" · 手前は自陣側、奥は相手側")
-                    .setItems(OFFSETS,(q,j)->record(SHIFT+OFFSETS[j],AREAS[i]))
-                    .setNegativeButton("戻る",null).show())
+                .setItems(AREAS,(d,i)->offset(i))
                 .setNegativeButton("閉じる",null).show();
+    }
+    private void offset(int i) {
+        new AlertDialog.Builder(activity).setTitle(AREAS[i]+" · 手前は自陣側、奥は相手側")
+                .setItems(OFFSETS,(q,j)->record(SHIFT+OFFSETS[j],AREAS[i]))
+                .setNegativeButton("戻る",null).show();
     }
     private void history() {
         long matchId=match();

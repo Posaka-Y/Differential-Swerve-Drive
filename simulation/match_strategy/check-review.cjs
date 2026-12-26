@@ -10,12 +10,50 @@ if (!report) throw Error("node check-review.cjs <index.html> [screenshot-directo
 async function checkOpponent(page, report, width) {
   const board = path.join(path.dirname(path.resolve(report)), "opponent.html");
   await page.goto(pathToFileURL(board).href);
-  const press = name => page.getByRole("button", {name, exact:true}).click({timeout:3000});
+  let lastClick;
+  const click = async name => {
+    const control=page.getByRole("button", {name, exact:true});
+    await control.scrollIntoViewIfNeeded({timeout:3000});
+    const b=await control.boundingBox(),x=b.x+b.width/2,y=b.y+b.height/2;
+    // Distinct intended choices can occupy the same location on successive
+    // sheets. The separate touch test exercises actual double taps there.
+    const delay=lastClick&&Math.hypot(lastClick.x-x,lastClick.y-y)<16?300:0;
+    await control.click({timeout:3000,delay});lastClick={x,y};
+  };
+  const press = async name => {
+    if(["かごずれ","作業失敗","新しい試合","盤面に戻る","一覧入力"].includes(name))await click("メニュー");
+    await click(name);
+  };
   const phases = () => page.locator(".key[aria-pressed=true]").allTextContents();
-  assert.equal(await page.locator(".key").count(),28);
+  assert.equal(await page.locator(".key:visible").count(),0);
+  assert.equal(await page.locator(".piece:visible").count(),4);
   assert.deepEqual(await phases(),[]);
   const target = () => page.locator("#target").textContent();
   assert.equal(await target(),"T3 確認");
+  await press("T2 相手の動き");await press("退出");
+  assert.equal(await page.locator(".phase").nth(1).textContent(),"退出");
+  const piece=page.locator(".piece").nth(1);
+  const rail=await page.locator(".track").nth(1).boundingBox();
+  const {x,y,width:w,height:h}=await piece.boundingBox();
+  const drag=async(dx,dy)=>{
+    await page.mouse.move(x+w/2,y+h/2);
+    await page.mouse.down();
+    await page.mouse.move(x+w/2+dx,y+h/2+dy,{steps:5});
+    await page.mouse.up();
+  };
+  for(const [dx,dy] of [[15,0],[-.38*rail.width,rail.height]]){
+    await drag(dx,dy);
+    assert.equal(await piece.getAttribute("data-front"),"0");
+    assert.equal(await page.locator("#panel").isVisible(),false);
+  }
+  await drag(-.38*rail.width,0);
+  assert.equal(await target(),"T2 奪還");
+  await page.reload();
+  assert.equal(await piece.getAttribute("data-dock"),"0");
+  await press("直前を取消");
+  assert.equal(await piece.getAttribute("data-front"),"0");
+  await press("直前を取消");
+  assert.deepEqual(await phases(),[]);
   await press("相手の狙い"); await press("T3");
   assert.equal(await target(),"T4 確認");
   assert.equal(await page.locator(".lane[data-intent=true]").count(),1);
@@ -27,6 +65,8 @@ async function checkOpponent(page, report, width) {
   assert.equal(await page.locator(".lane[data-intent=true]").count(),0);
   await press("直前を取消");
   assert.equal(await page.locator("#intent").textContent(),"狙い T1");
+  await press("一覧入力");
+  assert.equal(await page.locator(".key:visible").count(),28);
   await press("第2トレンチ 搭載");
   assert.equal(await page.locator("#intent").textContent(),"相手の狙い");
   await press("作業失敗"); await press("フロント搭載");
@@ -43,7 +83,7 @@ async function checkOpponent(page, report, width) {
   await page.reload();
   assert.deepEqual(await phases(),["退出中"]);
   await press("新しい試合"); await press("現在の試合に戻る");
-  await press("第2トレンチ 退出");
+  await press("T2 相手の動き"); await press("退出");
   assert.deepEqual(await phases(),["退出"]);
   assert.equal(await target(),"T2 確認");
   await press("かごずれ"); await press("T2"); await press("定位置");
@@ -56,7 +96,12 @@ async function checkOpponent(page, report, width) {
   await setup.nth(2).selectOption("2");
   await page.locator("#selfForm input[type=number]").fill("21");
   await press("設定を反映");
+  // Physical red end stays in place when correcting the team.
+  assert.equal(await piece.getAttribute("data-dock"),"0");
+  assert.equal(await piece.getAttribute("data-front"),"3");
+  await press("T2 かご位置"); await press("相手得点");
   assert.equal(await target(),"T2 奪還");
+  assert.equal(await piece.getAttribute("data-dock"),"2");
   assert.equal(await page.locator("#estimate").textContent(),"約20秒");
   await press("かごずれ"); await press("T2"); await press("方向不明");
   assert.equal(await target(),"見送り");
@@ -73,7 +118,7 @@ async function checkOpponent(page, report, width) {
   assert.match(await page.locator("#basis").textContent(),/時間勝負/);
   await press("自機設定"); await page.locator("#selfForm input[type=number]").fill("6"); await press("設定を反映");
   assert.equal(await target(),"見送り");
-  await press("第2トレンチ 搭載");
+  await press("T2 相手の動き"); await press("搭載");
   await press("自機設定"); await setup.nth(1).selectOption("6"); await press("設定を反映");
   assert.equal(await target(),"T2 退出優先");
   await page.reload();
@@ -81,7 +126,7 @@ async function checkOpponent(page, report, width) {
   await press("新しい試合"); await press("試合 2 を開始");
   assert.deepEqual(await phases(),[]);
   assert.equal(await target(),"T3 確認");
-  await press("第3トレンチ 進入");
+  await press("T3 相手の動き");await press("進入");
   // Some browsers isolate local files from persistent storage on reload.
   await page.evaluate(() => localStorage.removeItem("swerve.opponent.v1"));
   await page.reload();

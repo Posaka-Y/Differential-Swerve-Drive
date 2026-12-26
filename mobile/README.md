@@ -12,7 +12,7 @@ python3 mobile/serve.py --ip 10.42.0.1 --central-v3-api --http-port 8766
 
 ブラウザーでは `http://10.42.0.1:8766` を開きます。APK と CA は不要です。HTTP は平文で監視元の切替も可能です。不要なら `--http-port` を省略します。
 
-Pixel 5a では、表示された `DSD-monitor-CA.crt` をアプリ内で読み込み、`https://10.42.0.1:8765` に接続します。監視には既存 v0.5.0 と同じ `GET /api/v1/state` を使います。観察から次の列の候補を出すには [v0.7.0 の開発用APK](../output/mobile/dsd-monitor.apk) を使います。ROS 2 の合算電流はブラウザーで確認できます。
+Pixel 5a では、表示された `DSD-monitor-CA.crt` をアプリ内で読み込み、`https://10.42.0.1:8765` に接続します。監視には既存 v0.5.0 と同じ `GET /api/v1/state` を使います。観察から次の列の候補を出すには [v0.8.0 の開発用APK](../output/mobile/dsd-monitor.apk) を使います。ROS 2 の合算電流はブラウザーで確認できます。
 
 `--central-v3-api [URL]` は既定で `http://127.0.0.1:8780` を参照し、USB を開きません。単体点検には `--central-v3 [DEVICE]`、オフライン確認には `--health-demo` を指定できます。[監視元と自動起動の詳細](../tools/health_monitor/README.md)
 
@@ -60,13 +60,13 @@ Androidが「インターネット接続なし」と表示しても機体Wi-Fi�
 
 ### 相手機の観察
 
-「相手機の観察」を開き、T1〜T4の行で **進入・搭載・接地・手離れ・退出中・退出・不明** を1タップする。1列につき最新の観察と入力時刻を表示する。見えなくなったときは「不明」を使う。「直前を取消」で戻し、「履歴・訂正」から個別の取消・復元ができる。
+「相手機の観察」を開くと作戦盤になる。[操作例](../output/sim-review/match-20261226/basket-swipe.gif)
 
-「かごずれ」から列と方向を記録する。第1側と第4側はフィールドの列番号、手前は自陣側、奥は相手側。直ったら「定位置」を選ぶ。ずれや「作業失敗」を記録しても、各列の相手の状態は変わらない。
-
-進入前に相手が向かいそうな列は右上「相手の狙い」で1列だけ記録する。T番号に黄色の点線が出る。10秒後または進入・搭載を記録した時点で解除される。予想だけで区画を占有扱いにはしない。
-
-上段に次の候補、理由、所要時間、次点を表示する。T番号でかごの現在位置を、右上の自陣名で自機位置、残り搭載権、残り秒を更新する。「権?」は未入力。候補を押すと他の列を見送る理由も分かる。[判断の例と時間の目安](../output/sim-review/match-20261226/advisor.md)
+- かごの駒を同じ列で左右にスワイプする。赤陣は左、青陣は右。両端は得点を確認した場合に使う。指を離す前なら元へ戻せる。空いた床、短い滑り、別の列に移る操作ではかごの位置は変わらない。
+- 「？」は位置未確認。駒をタップして中央・途中・未確認やかごずれを選べる。ずれは第1側／第4側／手前／奥などを別に記録する。手前は自陣側。直ったら「定位置」。
+- T番号を押して相手の進入・搭載・接地・手離れ・退出中・退出・不明を選ぶ。狙っている段階では「相手の狙い」に1列を入力する。予想は黄色の点線で、10秒または進入・搭載で解除する。
+- 「戻す」で直前を取り消す。「履歴」で時刻を確認し、取消と復元ができる。「メニュー」から作業失敗、新しい試合、従来の一覧入力を使える。新しい試合の開始には確認が必要。
+- 次の候補を押して他の列を見送る理由を確認する。自陣名から自機位置・残り搭載権・時間を更新する。「権?」は未入力。かごを動かしてもこれらの値は変わらない。[判断の例と時間の目安](../output/sim-review/match-20261226/advisor.md)
 
 終盤に「持上げ」が出るのは相手の退出・得点、搭載権と残り時間を確認でき、未解決のずれがない場合。「時間勝負」は好条件での見積もり。提案や予想は自機の進入許可を発行しない。
 
@@ -78,12 +78,14 @@ Androidのソース・ビルドは `mobile/android/`、ログとUSBの変換は 
 
 APKの再ビルドは `mobile/android/build.sh --setup`。Linux x86_64で必要なツールをユーザーキャッシュへ取得する。2回目からは `mobile/android/build.sh` で更新できる。mini PCの変換処理の回帰試験は `python3 -m unittest mobile.test_bridge`。
 
-観察記録の互換性と訂正のテストにはJDKを使う。末尾はNode.jsでブラウザーとAndroidの判定を12,000盤面で照合する。
+観察記録の互換性と訂正のテストにはJDKを使う。Node.jsでブラウザーとAndroidの判定を12,000盤面と28,800通りの操作で照合する。
 
 ~~~bash
 classes=$(mktemp -d)
-javac --release 8 -encoding UTF-8 -d "$classes" mobile/android/src/org/dsd/monitor/{OpponentBoard,LaneAdvisor}.java mobile/android/test/org/dsd/monitor/{OpponentBoardTest,LaneAdvisorTest}.java
+javac --release 8 -encoding UTF-8 -d "$classes" mobile/android/src/org/dsd/monitor/{OpponentBoard,LaneAdvisor,BasketSwipe}.java mobile/android/test/org/dsd/monitor/{OpponentBoardTest,LaneAdvisorTest,BasketSwipeTest}.java
 java -ea -cp "$classes" org.dsd.monitor.OpponentBoardTest
 java -ea -cp "$classes" org.dsd.monitor.LaneAdvisorTest
+java -ea -cp "$classes" org.dsd.monitor.BasketSwipeTest
+node tools/health_monitor/test_basket_input.cjs "$classes"
 node tools/health_monitor/test_lane_advisor.cjs "$classes"
 ~~~
