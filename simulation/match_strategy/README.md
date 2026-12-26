@@ -152,6 +152,14 @@ node "$S/check-review.cjs" "$OUT/index.html" "$W/screenshots"
 "$P" -m unittest tools.localization.test_lidar_mesh_basket
 ```
 
+ROS 2のテストだけがスキップされるときは、Jazzyを読み込んだ環境で `ros2_ws/src/dsd_ros2` をPythonの検索先に追加する。今回の検証ではIsaac SimのPython 3.12環境と同梱Jazzyを利用した。次の設定はこのテストに限って使う。
+
+```bash
+R=$("$P" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"] + "/isaacsim/exts/isaacsim.ros2.core/jazzy")')
+ROS_DISTRO=jazzy AMENT_PREFIX_PATH="$R" LD_LIBRARY_PATH="$R/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+  PYTHONPATH="$PWD:$PWD/ros2_ws/src/dsd_ros2:$R/rclpy" "$P" -m unittest -v tools.localization.test_lidar_mesh_basket
+```
+
 - [displaced.py](displaced.py) は観測中心から縁に正対する車体の向きを解き、弧の内部極値を含めてトレンチ境界を検査する。真値を使うのは評価側。[offset_study.py](offset_study.py) が赤青全列の格子を生成する。格子の横ずれはフィールドの+Yが第1側。前後は相手側が正。CAD、PhysXとキャンプ試験は自陣が西になる座標を用いる。
 - [offset_cad.py](offset_cad.py) は低い部分の事前判定と腕・車体の区間検査、`--watch` は観測姿勢への移動を比較する。[loaded_front.py](loaded_front.py) の `--displaced` で12種の位置と推定誤差を追加。基準の中央設置は引数なしのまま。[offset_replay.py](offset_replay.py) は同じ処理から球と車体を同期した動画用の時系列を生成する。
 - [offset_scan.py](offset_scan.py) は木枠と網の合成走査による10条件の対照。集計の `settled` は3走査一致、`isolated` は前景検査を追加。`all` は幾何余裕5 mmに仮の位置誤差5 mmを足した判定。`isolated_sensitivity` の `radial_bound_mm=10` は誤差10 mmを加算した主比較で、`proxy["5"]` が把持の仮条件に合う件数。`_static` は測定後の移動誤差だけをゼロにする。
