@@ -16,7 +16,7 @@ async function check() {
     if (screenshots) await mkdir(screenshots, { recursive: true });
     const expected = [
       [60,35],[35,60],[100,0],[0,100],[110,0],[0,110],[110,0],[55,0],
-      [60,55],[35,60],[50,60],[70,35],[35,60],[10,85],[35,30],[95,0]
+      [60,55],[35,60],[50,60],[70,35],[35,60],[10,85],[35,30],[95,0],[10,55],[35,30]
     ];
     for (const width of [1340, 760, 390, 320]) {
       const page = await browser.newPage({viewport:{width,height:width > 820 ? 910 : 844}});
@@ -38,7 +38,7 @@ async function check() {
       const before = await get("now");
       await click("swap");
       assert.equal(await get("now"),before);
-      assert.equal(await locator("scenario").inputValue(),"1");
+      assert.equal(await locator("scenario").inputValue(),"17");
       await click("swap");
       await click("play");
       await page.waitForTimeout(250);
@@ -54,7 +54,7 @@ async function check() {
         await page.locator("#jumps button").first().click({timeout:3000});
         assert.ok(await page.locator("#events button:visible").count()>0);
       }
-      for (const [id,count] of Object.entries({limits:12,opponents:8,strategies:10,races:10,measured:10})) {
+      for (const [id,count] of Object.entries({encounter:10,encounterFast:10,limits:12,opponents:8,strategies:10,races:10,measured:10})) {
         await click(id);
         assert.equal(await page.locator("#compare .bar").count(),count);
         await fits();
@@ -73,7 +73,7 @@ async function check() {
       }
       await fits();
       assert.deepEqual(errors, []);
-      console.log("OK",width,"px",expected.length,"cases, 5 comparisons, 6 drills");
+      console.log("OK",width,"px",expected.length,"cases, 7 comparisons, 6 drills");
       await page.close();
     }
   } finally { await browser.close(); }

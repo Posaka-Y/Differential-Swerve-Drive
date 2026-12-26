@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -203,6 +204,25 @@ def examples(j, counter):
         "1本目にだけ球を入れ、残り3本を設置に集中。100点案と同時刻で比較できる。",
     )
     pair(2, 15)
+    match(
+        "青が退出を待たず奪還",
+        waiting,
+        190,
+        98.7,
+        "青が自陣ヘッド側から再搭載。赤は退出中。接地と相手の動作が分かる理想条件で、近接時の干渉は未評価。",
+        seed,
+        tuple(replace(r, retake_when="ground") for r in RIVALS),
+    )
+    match(
+        "同じ試合・双方とも退出待ち",
+        waiting,
+        190,
+        98.7,
+        "青が赤の退出完了を待つ場合。前の例と同じ相手・外乱。",
+        seed,
+        RIVALS,
+    )
+    pair(16, 17)
     return round_data(cases)
 
 
@@ -264,7 +284,7 @@ def checks(work):
     }
 
 
-def report(run, work, out, rates, counter):
+def report(run, work, out, rates, counter, encounter):
     out.mkdir(exist_ok=True, parents=True)
     study = read(run / "summary.json")
     deeper = read(run / "depth.json")
@@ -273,8 +293,6 @@ def report(run, work, out, rates, counter):
     challenge = read(counter / "summary.json")
     if study["holdout"]["chosen"]["metrics"]["n"] != 1000:
         raise ValueError("the case study uses exactly 1000 matched seeds")
-    import hashlib
-
     if study["course_hash"] != hashlib.sha256((HERE / "course.json").read_bytes()).hexdigest():
         raise ValueError("course changed since tournament")
     selected = Policy(**study["winner"])
@@ -331,14 +349,16 @@ def report(run, work, out, rates, counter):
         },
         **evidence,
     )
+    record["encounter"] = read(encounter / "summary.json")
     write(out / "results.json", record)
-    write_page(out, study, record["cap35"], challenge, evidence["gate"])
+    write_page(out, study, record["cap35"], challenge, evidence["gate"], record["encounter"])
 
 
-def write_page(out, study, cap, challenge, gate):
+def write_page(out, study, cap, challenge, gate, encounter):
     # Keep this file portable: no dependency on a local server, network or raw recordings.
     data = {
         "cap": cap,
+        "encounter": {k: v["matched"] for k, v in encounter.items()},
         "cases": examples(study, challenge),
         "drills": gate["drills"],
         "series": {
@@ -369,5 +389,6 @@ if __name__ == "__main__":
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--counter", type=Path, required=True)
     parser.add_argument("--rates", type=Path, required=True)
+    parser.add_argument("--encounter", type=Path, required=True)
     args = parser.parse_args()
-    report(args.run, args.work, args.out, args.rates, args.counter)
+    report(args.run, args.work, args.out, args.rates, args.counter, args.encounter)

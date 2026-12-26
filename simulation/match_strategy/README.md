@@ -19,11 +19,12 @@ python3 -m simulation.match_strategy.calibrated --out "$W/rates" --workers 6
 python3 -m simulation.match_strategy.counter --run "$W/fast" --rates "$W/rates" --out "$W/final" --workers 6
 python3 -m simulation.match_strategy.gate --study "$W/final" --out "$W/gate.json" --workers 6
 python3 -m simulation.match_strategy.points --study "$W/final" --out "$W/points.json" --workers 6
+python3 -m simulation.match_strategy.encounter --study "$W/final" --out "$W/encounter" --workers 6
 ```
 
 - [rules.py](rules.py) が得点・同点・搭載権・両軍の球の所在を管理する。試合終了は180秒かポゼッション。得点は各時点の状態から計算する。相手の奪還後も中の球の色は保存する。
 - [engine.py](engine.py) が両陣営の動作を1つの時計で進める。完了していない動作は時間切れで打ち切り、相手の搭載通知で当該列からの退出を割り込ませる。初期球、滑り、遮蔽、落球などの乱数列を役割・事象ごとに独立化。同じ比較内で、同じ役割の同種の何回目かの乱数をそろえた。時間ごとに同じ外乱が起きる保証はない。
-- [planner.py](planner.py) では各陣営を自陣が西になる座標で計画する。青は180°回転。自分が取れる20点、奪還で相手から外れる点、残っている自色球の点、競合と残り時間を見て列を選ぶ。相手の将来経路や乱数は参照しない。現在のフロント状態と相手の占有は観測できると仮定。先回りは進入前に自陣入口外で待機し、相手が抜けるまで搭載動作へ進まない。
+- [planner.py](planner.py) では各陣営を自陣が西になる座標で計画する。青は180°回転。自分が取れる20点、奪還で相手から外れる点、残っている自色球の点、競合と残り時間を見て列を選ぶ。相手の将来経路や乱数は参照しない。現在のフロント状態と相手の占有は観測できると仮定。先回りは自陣入口外で待機する。旧比較は退出完了を待つ。新比較では接地、把持解除、退出開始、退出完了を別の手掛かりとして扱う。
 - [geometry.py](geometry.py) は木枠高さまでの機体投影を使い、3°以下の区間ごとに両端の凸包と回転の弦差で掃引の余裕を下から評価する。軸時刻の圧縮誤差と合成した横ずれ・ヨー誤差を差し引く。全試合での球や対戦相手との接触を完全判定するものではない。
 
 ### どの比較を見るか
@@ -36,8 +37,11 @@ python3 -m simulation.match_strategy.points --study "$W/final" --out "$W/points.
 | [counter](counter.py) | 球列の両端での回収と入口外での待機を追加。各速度で探索、同速帯8相手、別速度帯8相手、選抜案自身と比較 | 高速4210000と12/17条件4310000で各30案×480。各先頭に1万・2万・3万を足した独立区間で各1,000。単独外乱4410000 |
 | [gate](gate.py) | 入口到着・自色球保持・搭載権1回からの完了時間。自陣奪還は相手の1球入り。相手は退出済み | 4510000より6条件×1,000。両者同じ作戦の確認は4610000より各1万 |
 | [points](points.py) | 最初の何本に追加球を入れるかを比較。単独練習と対戦での差を確認 | 4710000から各1,000。別の対戦は4810000、4910000、5010000から各1,000 |
+| [encounter](encounter.py) | 相手も早期奪還・先回りを使う場合の再探索 | 高速5300000、12/17条件5400000。各360案×384、+1万で上位12案×1,152、+2万と+3万で各1,000、+4万で直接対戦各2,000 |
 
-比較条件を変えて再探索する際は、評価用の未使用seedも変更する。選抜指標は（勝ち＋0.5×審判判定）÷試合数。順位の同値は平均得点差、停止数、名称の順。最後の結果は `$W/final/summary.json` の `recorded.paired` と `fast.paired`。2D再生は上記試行をseedから再生成する。絞り込み後も複数案を確認しているため、近い順位に優劣の断定はできない。
+[観測条件と新比較](../../output/sim-review/match-20261226/sensing.md)を参照。旧8相手と同じ乱数の感度比較は4220000・4320000から各1,000。新探索は8戦型×4種類の奪還開始条件×2種類の入口外待機の64相手。追加時間は自陣にあるフロントを狙い入口で再確認する時間。実機での搭載認識率や接触時の判定は模擬していない。
+
+比較条件を変えて再探索する際は、評価用の未使用seedも変更する。選抜指標は（勝ち＋0.5×審判判定）÷試合数。順位の同値は平均得点差、停止数、名称の順。退出待ちの対照は `$W/final/summary.json`、追加の奪還比較は `$W/encounter/summary.json`。2D再生は上記試行をseedから再生成する。絞り込み後も複数案を確認しているため、近い順位に優劣の断定はできない。
 
 ## 試行32と物理試験
 
@@ -106,8 +110,11 @@ cmp "$S/recorded.json" "$W/recorded.json"
 
 ```bash
 OUT="$W/review"
-python3 -m simulation.match_strategy.report --work "$W" --run "$W/fast" --rates "$W/rates" --counter "$W/final" --out "$OUT"
-cp output/sim-review/match-20261226/README.md "$OUT/"
+mkdir -p "$OUT"
+"$P" -m simulation.match_strategy.sightlines --trace "$W/short-blue/trace.jsonl" --library "$LIB" \
+  --out "$OUT/sightlines.json" --html "$OUT/sightlines.html"
+python3 -m simulation.match_strategy.report --work "$W" --run "$W/fast" --rates "$W/rates" --counter "$W/final" --encounter "$W/encounter" --out "$OUT"
+cp output/sim-review/match-20261226/{README.md,sensing.md} "$OUT/"
 node "$S/check-review.cjs" "$OUT/index.html" "$W/screenshots"
 node "$S/render.cjs" "$W/standard-red" "$OUT/possession-red.mp4"
 node "$S/render.cjs" "$W/short-red" "$OUT/possession-short-red.mp4"

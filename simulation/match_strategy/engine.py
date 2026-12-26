@@ -378,12 +378,15 @@ class Agent:
                 raise AssertionError("waiting position must be outside the opponent's lane")
             self.mark("staging", lane=i)
             until = self.game.now + p.stage_wait
-            while self.other.in_lane == i and self.game.now < until:
+            while self.other.in_lane == i and not p.can_approach(self.board, s, i) and self.game.now < until:
                 yield self.wait("outside", min(0.25, until - self.game.now), i)
-            if self.other.in_lane == i:
+            if self.other.in_lane == i and not p.can_approach(self.board, s, i):
                 self.mark("staging_timeout", lane=i)
                 self.blocked.add(i)
                 return
+        if p.confirmation_s and f.inside(1 - s):
+            # Exogenous time cost only. It supplies no estimate of lift/exit.
+            yield self.wait("confirm_head", p.confirmation_s, i)
         yield from self.verify_full(i)
         if self.draw.hit("stuck", self.noise.stuck):
             self.mark("stuck", lane=i)
@@ -394,11 +397,7 @@ class Agent:
             self.mark("reroute", lane=i)
             return
         f = self.board.fronts[i]
-        if (
-            f.holder is not None
-            or f.inside(s)
-            or (self.other.in_lane == i and (f.inside(1 - s) or self.other.in_head))
-        ):
+        if not p.can_approach(self.board, s, i):
             self.mark("gate_busy", lane=i)
             return
         retake = f.inside(1 - s)
@@ -408,13 +407,12 @@ class Agent:
             self.blocked.add(i)
             self.mark("unknown_dock", lane=i)
             return
-        if retake and not p.retake:
-            self.mark("gate_busy", lane=i)
-            return
         me.in_lane = i
         # Own-head recapture: stay upstream of the mouth and lift first.
         correction = 0.0
         if retake:
+            if self.other.in_lane == i:
+                self.mark("early_approach", lane=i)
             home = rotate(s, f.pos)
             correction = math.hypot(home[0] - 2.162, home[1] - g["y"])
             dt, path = travel([self.pose, g["retake_grasp"]])
@@ -440,6 +438,22 @@ class Agent:
             self.blocked.add(i)
             yield from self.retreat(i, True)
             return
+        if retake and self.other.in_lane == i:
+            # Q&A R2-605 allows simultaneous contact with a grounded front.
+            # Never lift through their grip or an ongoing supply transfer.
+            rival = self.game.players[1 - s]
+            while self.other.in_lane == i:
+                if rival.action is None:
+                    raise Stopped("lane_not_clear")
+                if 1 - s not in f.contacts and rival.action.name not in (
+                    "over_front",
+                    "front_settle",
+                    "retract_front",
+                ):
+                    break
+                yield self.wait("wait_release", 0.1, i)
+            if self.other.in_lane == i:
+                self.mark("early_lift", lane=i)
         self.board.lift(s, i)
         self.mark("retake" if retake else "lift", lane=i)
         if self.other.in_lane == i:
@@ -447,7 +461,7 @@ class Agent:
         yield self.wait("raise", steps["lift_front"] * p.pace, i)
         if self.other.in_lane == i:
             rival = self.game.players[1 - s]
-            if not rival.action or rival.action.name != "yield":
+            if not rival.action or rival.action.name not in ("yield", "exit"):
                 raise Stopped("lane_not_clear")
             yield self.wait("let_exit", max(0.001, rival.action.end - self.game.now + 0.01), i)
         if self.other.in_lane == i:
@@ -467,6 +481,7 @@ class Agent:
             raise Stopped("trench_limit")
         yield self.wait("lower", steps["lower_front"] * p.pace, i)
         self.board.land(s, i, landed)
+        self.mark("grounded", lane=i)
         yield self.wait("release_grip", steps["release_rim"] * p.pace, i)
         f.contacts.remove(s)
         if f.awarded(s):
@@ -650,6 +665,7 @@ class Match:
             raise AssertionError("non-progressing decision loop")
         a.at = self.now
         p.action = a
+        p.me.withdrawing = a.name in ("exit", "yield")
 
     def close(self, p):
         a = p.action
@@ -672,10 +688,11 @@ class Match:
                 }
             )
         p.action = None
+        p.me.withdrawing = False
 
     def displace(self, side, i):
         p = self.players[side]
-        if p.action is None:
+        if p.action is None or p.action.name in ("exit", "yield"):
             return
         self.close(p)
         self.advance(p, interrupt=True)

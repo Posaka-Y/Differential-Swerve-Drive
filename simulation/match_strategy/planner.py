@@ -151,6 +151,10 @@ class Policy:
     near: bool = False  # take R12 and R08 at the ends of the column
     stage_wait: float = 0.0  # approach only our outside gate while a rival is carrying
     recorded: str = ""  # direction-specific Z timing, or "" for the original profile
+    # Decision cues are supplied by the simulated referee. No sensor is
+    # assumed able to recognize them autonomously. "exit" retains the comparison.
+    retake_when: str = "exit"
+    confirmation_s: float = 0.0
 
     @property
     def factors(self):
@@ -180,8 +184,31 @@ class Policy:
             or not 0 < self.pace <= 3
             or not 0 <= self.wait <= 60
             or not 0 <= self.stage_wait <= 20
+            or self.retake_when not in {"exit", "withdraw", "release", "ground"}
+            or not 0 <= self.confirmation_s <= 20
         ):
             raise ValueError("invalid policy")
+
+    def can_approach(self, board, side, i):
+        """Permission in the event model to approach from one's own head only.
+
+        R2.3.5 bars entry throughout the opposing lift. R2.3.7 exempts
+        our own head after landing. Waiting for the entire exit is a policy.
+        """
+        front, other = board.fronts[i], board.teams[1 - side]
+        if front.holder is not None or front.inside(side):
+            return False
+        if not front.inside(1 - side):
+            return not (other.in_lane == i and other.in_head)
+        if not self.retake:
+            return False
+        if other.in_lane != i:
+            return True
+        if self.retake_when == "ground":
+            return True
+        if self.retake_when == "release":
+            return 1 - side not in front.contacts
+        return self.retake_when == "withdraw" and other.withdrawing
 
     def choose(self, board, side, pose, remaining, blocked):
         """Observe only the present board; no opponent ETA, noise seed or future action."""
@@ -198,12 +225,14 @@ class Policy:
             reclaim = inbound or f.inside(1 - side)
             if reclaim and not self.retake:
                 continue
-            if other.in_lane == i and (reclaim or other.in_head) and not (self.stage_wait and reclaim):
+            if not (self.stage_wait and reclaim) and not self.can_approach(board, side, i):
                 continue
             g = lane(side, i)
             drive = transit(pose, tuple(g["stage"]), self.blend)[0]
             place, _ = estimates(g, reclaim, self.turn, self.slow, self.factors)
             cost = (drive + place + self.rim_delay) * self.pace
+            if reclaim:
+                cost += self.confirmation_s
             rank = order.index(4 - i if side else i + 1)
             swing = 20 + 5 * f.count(side) + (20 + 5 * f.count(1 - side) if reclaim else 0)
             if self.priority == "endgame":
@@ -246,10 +275,20 @@ class Policy:
             # Spend time on the extra 5 only when it does not displace
             # another likely 20 or when it completes a possession bid.
             second = (28 if me.credit > 1 else 0) * self.pace
-            load = (
-                remaining >= cost + (pick_time + extra + 6) * self.pace + second
-                or sum(f.awarded(side) and f.count(side) > 0 for f in board.fronts) == 3
-            )
+            final = sum(f.awarded(side) and f.count(side) > 0 for f in board.fronts) == 3
+            load = remaining >= cost + (pick_time + extra + 6) * self.pace + (0 if final else second)
+            if final and me.held is None:
+                # The last D is optional. Budget its actual detour and exit,
+                # so it cannot displace a reachable C at the deadline.
+                n = next((k for k in self.supplies if k in me.floor), None)
+                if n is None:
+                    return i, False
+                stop = column_pose(n, self.near and not any(k in me.floor for k in SUPPLIES))
+                via = transit(pose, stop, self.blend)[0] + transit(stop, tuple(g["stage"]), self.blend)[0]
+                detour = via - transit(pose, tuple(g["stage"]), self.blend)[0]
+                steps, _ = timing(g, self.turn, self.slow, self.factors)
+                finish = steps["stow_arm"] * self.pace + trapezoid(0.15)
+                load = remaining >= cost + (pick_time + detour + extra) * self.pace + finish
         if self.load == "decide":
             # Keep a possession attempt alive until its schedule slips or the
             # opponent has made a contested placement. Switch to point swings.

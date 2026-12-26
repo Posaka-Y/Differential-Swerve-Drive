@@ -25,6 +25,7 @@ class Team:
     fouls: int = 0
     in_lane: int | None = None
     in_head: bool = False
+    withdrawing: bool = False
 
     @property
     def credit(self):

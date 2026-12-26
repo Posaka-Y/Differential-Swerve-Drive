@@ -124,6 +124,7 @@ p{margin:9px 0 0}
 <header><span class="brand">SWERVE <em>TRACE</em></span><small>関東春ロボコン 2027　/　戦略シム　12.26</small></header>
 <div class="intro"><h1>180秒、どのフロントを狙うか</h1>
 <label>試合を選択<select id="scenario"></select></label></div>
+<p class="mode" style="margin-bottom:12px">相手の搭載・接地・退出はシム内部の正解を使用。実機の自動判定は未実装。<a href="sightlines.html">入口から何が見えるか</a></p>
 <div class="panel">
 <div class="board">
 <div class="map"><canvas id="field" aria-label="赤と青の機体、床球、4本のトレンチとフロントの位置"></canvas></div>
@@ -144,7 +145,7 @@ p{margin:9px 0 0}
 </div>
 <p id="note"></p>
 <div id="jumps" class="jump"></div>
-<div class="videos"><a href="points-red.mp4">100点案の3D動画</a><a href="possession-short-red.mp4">4本を取り切る3D動画</a><a href="possession-red.mp4">短縮前の動画</a></div>
+<div class="videos"><a href="sensing.md">判定の限界と追試</a><a href="points-red.mp4">100点案の3D動画</a><a href="possession-short-red.mp4">4本を取り切る3D動画</a><a href="possession-red.mp4">短縮前の動画</a></div>
 <section id="decision">
 <h2>残り時間で何が間に合うか</h2>
 <div class="panel chart">
@@ -159,7 +160,7 @@ p{margin:9px 0 0}
 </div>
 </section>
 <section id="data"><h2>同じ外乱で作戦を比較</h2>
-<nav aria-label="比較の条件"><button id="measured" aria-pressed="true">12/17のZ速度</button><button id="races" aria-pressed="false">相手が高速</button><button id="opponents" aria-pressed="false">相手別</button><button id="strategies" aria-pressed="false">両者高速</button><button id="limits" aria-pressed="false">35 mm/s相当</button></nav>
+<nav aria-label="比較の条件"><button id="encounter" aria-pressed="true">奪還の条件・12/17</button><button id="encounterFast" aria-pressed="false">奪還の条件・高速</button><button id="measured" aria-pressed="false">旧条件・12/17</button><button id="races" aria-pressed="false">相手が高速</button><button id="opponents" aria-pressed="false">相手別</button><button id="strategies" aria-pressed="false">旧条件・高速</button><button id="limits" aria-pressed="false">35 mm/s相当</button></nav>
 <div class="panel chart">
 <div class="flags"><span>勝ち</span><span>審判判定に残る同点</span><span>負け</span></div>
 <div id="compare" class="comp"></div>
@@ -173,12 +174,12 @@ p{margin:9px 0 0}
 "use strict";
 const data=/*RECORDS*/;
 const $=id=>document.getElementById(id);
-const labels={outside:"入口外で待機",let_exit:"相手の退出を待つ",push_north:"北へ押し分け",push_south:"南へ押し分け",fetch:"補給球へ接近",deposit:"キャンプへ投入",camp_settle:"収納確認",camp_stow:"腕を収納",supply_approach:"補給へ",pickup:"床球を回収",to_gate:"入口へ",presteer:"舵合わせ",enter:"進入",home_grasp:"奪還位置へ",rim_localize:"縁を再計測",observe_rim:"縁を確認",pregrasp:"把持準備",grip:"縁を把持",raise:"持ち上げ",transport:"フロント搬送",lower:"設置",release_grip:"把持を解除",stow:"腕を収納",dock:"投入位置へ",over_front:"吸着口を合わせる",front_settle:"収納確認",retract_front:"腕を退避",exit:"退出",clear_head:"ヘッド離脱",yield:"相手優先で退出",wait_lane:"空き待ち",wait_full:"測位の再取得",color_wait:"色の再確認",rescan:"再捕捉",repick:"再回収",reload_drive:"追加球を搬送",reload_place:"追加で収納",back_to_camp:"キャンプに戻る",resume_arm:"回収姿勢へ",open_grip:"再把持の準備",progress_check:"進路を再確認",delay:"時間調整",watch:"相手を観測",reserve:"終盤まで待機",recenter:"位置を修正"};
-const names={staging:"入口の外で待機",staging_timeout:"別の列に切替",long_route:"従来の回収位置に変更",banked:"キャンプ収納",caught:"回収成功",dropped:"球が落下",occluded:"遮蔽で未確認",recovered_ball:"再回収成功",skip_ball:"回収を見送り",deflected:"球の位置ずれ",camp_miss:"収納失敗",lift:"フロントを搭載",retake:"相手から奪還開始",placed:"設置・把持解除",filled:"球を収納",left_trench:"退出",forced_exit:"相手の搭載で退出優先",full_gap:"FULL途切れ",full_recovered:"FULL再取得",full_lost:"測位回復せず",stopped:"停止・再開なし",missed_rim:"把持失敗",stuck:"進路閉塞",reroute:"進路変更",outside_head:"完全進入せず",front_miss:"フロント収納失敗",clear_head:"全条件を確認",gate_busy:"相手が進入中",wood_bound:"木枠余裕なし",trench_limit:"設置位置を棄却",target:"目標選択",out_of_reach:"再捕捉範囲外",clearance_brake:"余裕を再確認",unknown_dock:"位置を再計画できず",near_wall:"木枠接近"};
+const labels={confirm_head:"自陣側を再確認",wait_release:"把持解除・投入完了待ち",outside:"入口外で待機",let_exit:"相手の退出を待つ",push_north:"北へ押し分け",push_south:"南へ押し分け",fetch:"補給球へ接近",deposit:"キャンプへ投入",camp_settle:"収納確認",camp_stow:"腕を収納",supply_approach:"補給へ",pickup:"床球を回収",to_gate:"入口へ",presteer:"舵合わせ",enter:"進入",home_grasp:"奪還位置へ",rim_localize:"縁を再計測",observe_rim:"縁を確認",pregrasp:"把持準備",grip:"縁を把持",raise:"持ち上げ",transport:"フロント搬送",lower:"設置",release_grip:"把持を解除",stow:"腕を収納",dock:"投入位置へ",over_front:"吸着口を合わせる",front_settle:"収納確認",retract_front:"腕を退避",exit:"退出",clear_head:"ヘッド離脱",yield:"相手優先で退出",wait_lane:"空き待ち",wait_full:"測位の再取得",color_wait:"色の再確認",rescan:"再捕捉",repick:"再回収",reload_drive:"追加球を搬送",reload_place:"追加で収納",back_to_camp:"キャンプに戻る",resume_arm:"回収姿勢へ",open_grip:"再把持の準備",progress_check:"進路を再確認",delay:"時間調整",watch:"相手を観測",reserve:"終盤まで待機",recenter:"位置を修正"};
+const names={grounded:"接地",early_approach:"自陣ヘッドで奪還準備",early_lift:"相手の退出完了前に搭載",staging:"入口の外で待機",staging_timeout:"別の列に切替",long_route:"従来の回収位置に変更",banked:"キャンプ収納",caught:"回収成功",dropped:"球が落下",occluded:"遮蔽で未確認",recovered_ball:"再回収成功",skip_ball:"回収を見送り",deflected:"球の位置ずれ",camp_miss:"収納失敗",lift:"フロントを搭載",retake:"相手から奪還開始",placed:"設置・把持解除",filled:"球を収納",left_trench:"退出",forced_exit:"相手の搭載で退出優先",full_gap:"FULL途切れ",full_recovered:"FULL再取得",full_lost:"測位回復せず",stopped:"停止・再開なし",missed_rim:"把持失敗",stuck:"進路閉塞",reroute:"進路変更",outside_head:"完全進入せず",front_miss:"フロント収納失敗",clear_head:"全条件を確認",gate_busy:"相手が進入中",wood_bound:"木枠余裕なし",trench_limit:"設置位置を棄却",target:"目標選択",out_of_reach:"再捕捉範囲外",clearance_brake:"余裕を再確認",unknown_dock:"位置を再計画できず",near_wall:"木枠接近"};
 const rivals={"1_close_bare":"1球・近い順","2_swing_clock":"2球・奪還型","3_swing_bare":"3球・奪還優先","4_fixed_all":"4球・固定順","3_endgame_clock":"3球・終盤に切替","4_endgame_bare":"4球・設置優先","4_swing_opportunistic":"4球・近い球だけ","2_fixed_all":"2球・固定順",idle:"単独",four_fill:"4球・固定順",three_center:"3球・近い順",two_counter:"2球・奪還型",one_rush:"1球で速攻",fast_fill:"高速・毎回投入",fast_counter:"高速・奪還型",bank_more:"追加補給型",opportunist:"近い球だけ拾う型"};
 const patterns={selected:"選抜案・入口で先回り",original:"従来経路・先回りなし",endplants:"短縮経路・先回りなし",direct:"4本の順番を固定し毎回投入",fixed_order:"得点差を使わず列を固定",no_reload:"5球目以降の再補給なし",no_d:"フロントに球を入れない",always_d:"毎回投入を狙う",no_recovery:"再捕捉なし・測位待ち短縮",no_retake:"奪還しない"};
 const colors=["#ff8278","#7fb8ff"],teal="#60e6c6";
-let test,clock=0,running=false,then=0,lastRows="",mode="measured",animation=0;
+let test,clock=0,running=false,then=0,lastRows="",mode="encounter",animation=0;
 const pick=$("scenario"),slider=$("seek"),cv=$("field"),ctx=cv.getContext("2d");
 data.cases.forEach((item,i)=>pick.add(new Option(item.row.label,String(i))));
 const format=t=>String(Math.floor(t/60)).padStart(2,"0")+":"+String(Math.floor(t%60)).padStart(2,"0")+"."+Math.floor(t*10)%10;
@@ -295,10 +296,12 @@ function choose(keep=null){
  $("caseId").textContent=(test.row.seed==null?label:label+"　/　比較側 "+(test.row.side?"青":"赤")+"　/　相手 "+rivals[test.row.opponent]+"　/　seed "+test.row.seed);
  $("jumps").replaceChildren();
  for(const [t,s,kind,i]of test.events){
-  if((s!==test.row.side || !["staging","filled","placed","retake","full_lost","forced_exit","clear_head"].includes(kind)) ||
-    (kind==="placed"&&test.row.result==="P"))continue;
+  const opposingEvent=["early_approach","early_lift"].includes(kind);
+  if(s!==test.row.side && !opposingEvent)continue;
+  if(!opposingEvent && !["staging","filled","placed","retake","full_lost","forced_exit","clear_head"].includes(kind))continue;
+  if(kind==="placed"&&test.row.result==="P")continue;
   const el=document.createElement("button");
-  el.textContent=t.toFixed(1)+"秒　"+(i!=null?"T"+(i+1)+" ":"")+names[kind];
+  el.textContent=t.toFixed(1)+"秒　"+(s!==test.row.side?(s?"青 ":"赤 "):"")+(i!=null?"T"+(i+1)+" ":"")+names[kind];
   el.onclick=()=>jump(t);$("jumps").append(el);
  }
  $("note").textContent=test.row.note;
@@ -321,7 +324,10 @@ function compare(key){
  mode=key;
  for(const k of tabs)$(k).setAttribute("aria-pressed",String(k===mode));
  const results=key==="strategies"?data.series.fast.paired:key==="races"?data.series.recorded.other:data.series.recorded.paired;
- const list=key==="limits"?Object.entries(data.cap).map(([k,v])=>[k[0]+"球先行・"+({clock:"残り時間で切替",all:"毎回投入",bare:"設置のみ"})[k.split("_")[1]],v.metrics]):
+ const isNew=key==="encounter"||key==="encounterFast";
+ const arms=data.encounter[key==="encounter"?"recorded":"fast"];
+ const triggers={exit_both:"完全退出待ち",rival_only:"相手だけ接地後",ground_both:"双方とも接地後",release_both:"双方とも把持解除後",withdraw_both:"双方とも退出開始後"};
+ const list=isNew?Object.entries(triggers).flatMap(([id,label])=>[[label+"・時間判断",arms[id].clock],[label+"・設置のみ",arms[id].bare]]):key==="limits"?Object.entries(data.cap).map(([k,v])=>[k[0]+"球先行・"+({clock:"残り時間で切替",all:"毎回投入",bare:"設置のみ"})[k.split("_")[1]],v.metrics]):
  key==="opponents"?Object.entries(data.rivals).map(([k,m])=>[rivals[k],m]):
  Object.entries(patterns).map(([id,title])=>[title,results[id]]);
  $("compare").replaceChildren();
@@ -335,10 +341,11 @@ function compare(key){
    el.append(head,bar);$("compare").append(el);
  }
  const detail={measured:"12/17のZ実測から時間を伸ばした条件。両端の短縮回収と、入口の外で最大16秒待つ奪還案を選抜。",races:"自分は12/17のZ速度。相手は高速条件の8作戦に入れ替えた別試験。",strategies:"両者とも高速。選抜案は従来の回収経路と、入口の外で最大16秒待つ奪還を併用。",opponents:"12/17のZ速度で先回りを使った場合の対戦相手別の内訳。1種類あたり124〜126試合。",limits:"両者ともV3ソースのZ・R速度に制限。θが動くと仮定した感度比較。先回りは未使用。"};
- $("subline").textContent=detail[key]+(key==="opponents"?"":" 各1,000試合、赤青500ずつ。")+ " 相手の分布・外乱は仮定。";
+ const msg=isNew?"各1,000試合。自分の追加球を残り時間で決める場合と、入れない場合を同じ乱数で比較。接地後も相手の把持中や投入中は持ち上げず、退出するまで横搬送しない。相手の近接・接触は未評価。":"旧比較は双方とも完全退出を待つ設定。";
+ $("subline").textContent=isNew?msg:msg+detail[key]+(key==="opponents"?"":" 各1,000試合、赤青500ずつ。")+ " 相手の分布・外乱は仮定。";
  if(key==="measured"||key==="strategies"){const m=data.self_play[key==="measured"?"recorded":"fast"]; $("subline").textContent+=` 同じ選抜案同士で別の1万試合を行うと、${m.wins.toLocaleString("ja-JP")}勝、${m.losses.toLocaleString("ja-JP")}敗、${m.judge.toLocaleString("ja-JP")}試合が審判判定。`}
 }
-const tabs=["measured","races","strategies","opponents","limits"];
+const tabs=["encounter","encounterFast","measured","races","strategies","opponents","limits"];
 function chances(){
  const sec=+$("seconds").value;
  const ant=!!+$("target").value;
@@ -358,7 +365,7 @@ function chances(){
 }
 $("seconds").oninput=chances;$("profile").onchange=chances;$("target").onchange=chances;
 for(const k of tabs)$(k).onclick=()=>compare(k);
-choose();compare(mode);chances();
+pick.value="16";choose();compare(mode);chances();
 </script>
 </body>
 </html>
