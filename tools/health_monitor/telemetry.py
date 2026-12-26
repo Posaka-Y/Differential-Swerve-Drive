@@ -29,6 +29,9 @@ from sensor_v2 import Decoder as OdomDecoder  # noqa: E402
 
 sys.path.insert(0, str(_REPO_ROOT))
 from tools.dsd.telemetry import Telemetry
+from tools.health_monitor.blocker_diagnosis import diagnose
+from tools.health_monitor.flight import Flight
+from tools.health_monitor.records import normalize, drive_slots
 from tools.link import dsd_link as link
 
 V3_OP_STATES = dict(enumerate("OFF STARTING READY RUNNING STOPPING FAULT".split()))
@@ -297,9 +300,16 @@ class HealthStore:
         self.lock = threading.RLock()
         self.reset()
 
+    def now(self):
+        return self.clock() if self.playhead is None else self.playhead
+
     def reset(self, mode: str = "idle", source_label: str = "未接続") -> None:
         with self.lock:
             self.protocol = "demo" if mode=="demo" else "v3" if mode.startswith("v3") else "v2"
+            self.playhead = None
+            self.replay = None
+            self.flight = Flight()
+            self.diag_at = None
             self.extra = Telemetry("usb")
             self.latest_us = 0
             self.link_fields = {}
@@ -309,7 +319,7 @@ class HealthStore:
             self.source_label = source_label
             self.connection_state = "idle"
             self.connection_detail = ""
-            self.started_at = self.clock()
+            self.started_at = self.now()
 
             self.central: dict = {}
             self.central_at: float | None = None
@@ -366,8 +376,8 @@ class HealthStore:
 
     def _record_event_locked(self, level: str, category: str, message: str) -> None:
         self.events.appendleft({
-            "ts": time.strftime("%H:%M:%S"),
-            "mono": round(self.clock() - self.started_at, 2),
+            "ts": time.strftime("%H:%M:%S") if self.playhead is None else f"+{self.playhead:.3f}",
+            "mono": round(self.now() - self.started_at, 2),
             "level": level,
             "category": category,
             "message": message,
@@ -378,7 +388,7 @@ class HealthStore:
             self._record_event_locked(level, category, message)
 
     def ingest_central_status(self, data: dict, now: float | None = None) -> None:
-        ts = self.clock() if now is None else now
+        ts = self.now() if now is None else now
         with self.lock:
             self.central = dict(data)
             self.central["psr_decoded"] = decode_fdcan_psr(data.get("psr"))
@@ -386,7 +396,7 @@ class HealthStore:
             self._maybe_sample_history_locked(ts)
 
     def ingest_battery(self, data: dict, now: float | None = None) -> None:
-        ts = self.clock() if now is None else now
+        ts = self.now() if now is None else now
         with self.lock:
             self.battery = dict(data)
             self.battery_at = ts
@@ -400,7 +410,7 @@ class HealthStore:
 
     def ingest_can_frame(self, arb_id: int, data: bytes, is_fd: bool = False,
                          now: float | None = None, rx_ms: int | None = None) -> None:
-        ts = self.clock() if now is None else now
+        ts = self.now() if now is None else now
         with self.lock:
             self.central_rx_rate.mark(ts)
 
@@ -465,9 +475,11 @@ class HealthStore:
                         self.odom_rate.mark(ts)
                 self._maybe_sample_history_locked(ts)
 
-    def ingest_monitor_v1_snapshot(self, snap: dict):
-        now = self.clock()
+    def ingest_monitor_v1_snapshot(self, snap: dict, now=None, *, partial=False):
+        now = self.now() if now is None else now
         snap = finite(snap)
+        if "drive" in snap and "wheels" not in snap:
+            snap["wheels"] = drive_slots(snap["drive"] or {})
         diagnostics = snap.get("diagnostics") or {}
         fields = {}
         if diagnostics.get("fresh", True):
@@ -475,9 +487,13 @@ class HealthStore:
                 if item.get("name") == "Central":
                     fields.update({k: diagnostic_value(k, v) for k, v in item["values"].items()})
         with self.lock:
-            if "central" not in snap and "op_state" in fields:
-                snap["central"] = dict(fresh=True,age_ms=diagnostics.get("age_ms"))
-            self.v3 = fields
+            if "central" not in snap and "op_state" in fields and (not partial or not self.central):
+                snap["central"] = dict(fresh=True, age_ms=diagnostics.get("age_ms"))
+            if not partial or "diagnostics" in snap:
+                if partial:
+                    fields.update({k: self.v3[k] for k in ("upper", "upper_dm") if k in self.v3})
+                self.v3 = fields
+                self.diag_at = now - (diagnostics.get("age_ms") or 0) / 1000
             self._apply_v3(snap, now)
 
     def _apply_v3(self, snap, now):
@@ -497,6 +513,7 @@ class HealthStore:
             if self.upstream["central"]:
                 self.central_rx_rate.mark(now)
             self.central = {k: v for k, v in c.items() if k not in ("fresh", "age_ms")}
+        self.flight.observe(snap, {**self.link_fields, **f, **self.central}, now)
         for uid, w in enumerate(snap.get("wheels", [])[:3], 1):
             u = self.units[uid]
             ts = stamp(uid, w)
@@ -517,7 +534,7 @@ class HealthStore:
                     status_list=decode_flags(state, V3_DRIVE_STATE_BITS),
                     error_flags=0,
                     error_list=[fault] if fault else [],
-                    unit_state=state,
+                    unit_state=w.get("unit_state"),
                     fault_code=code,
                     fault_name=fault,
                 ),
@@ -600,7 +617,7 @@ class HealthStore:
         decoder_drops: int = 0,
         sync_us: float | None = None,
     ):
-        now = self.clock() if rx_time is None else rx_time
+        now = self.now() if rx_time is None else rx_time
         with self.lock:
             f = self.v3
             f.update(drops=decoder_drops, sync_us=finite(sync_us))
@@ -625,6 +642,7 @@ class HealthStore:
                     )
                     snap["odom"] = dict(zip("x_m y_m yaw_rad vx_mps vy_mps omega_rad_s".split(), v))
                 elif kind == link.DRIVE_STATE:
+                    snap["drive"] = dict(central_time_us=us)
                     snap["wheels"] = [
                         dict(
                             steer_rad=math.radians(v[i]),
@@ -651,10 +669,21 @@ class HealthStore:
                     )
                 elif kind == link.UPPER_STATE:
                     snap["upper"] = dict(
-                        zip("z_mm r_mm theta_deg limit_flags gripper_state guard".split(), v)
+                        z_m=v[0] / 1000,
+                        r_m=v[1] / 1000,
+                        theta_rad=math.radians(v[2]),
+                        limit_flags=v[3],
+                        gripper_state=v[4],
+                        homed=(v[5] & 127) == 2,
+                        guard_active=bool(v[5] & 128),
+                        z_mm=v[0],
+                        r_mm=v[1],
+                        theta_deg=v[2],
                     )
                 elif kind == link.IMU_ODOM_RAW:
                     f["imu_raw"] = v[:-1]
+                    if v[-1] & 5 == 5:
+                        snap["sysid"] = dict(t_central_us=us, j4_m_s=v[0], j5_m_s=v[1], j6_m_s=v[2])
                 elif kind == link.ODOM_RECOVERY:
                     f["odom_recovery"] = values
                 elif kind == link.ROTATION_STATUS:
@@ -668,10 +697,11 @@ class HealthStore:
         """Accept records from Central V2 JSON, canable_rc logs, or teensy_monitor logs."""
         if not isinstance(obj, dict):
             return
-        ts = self.clock() if now is None else now
+        ts = self.now() if now is None else now
 
-        if obj.get("source")=="dsd_ros2" and obj.get("version")==1:
-            return self.ingest_monitor_v1_snapshot(obj)
+        snap = normalize(obj)
+        if snap:
+            return self.ingest_monitor_v1_snapshot(snap, ts, partial=obj.get("source")!="dsd_ros2")
 
         # Direct Central V2 status
         if obj.get("monitor") == 2:
@@ -788,9 +818,9 @@ class HealthStore:
                 u["state_gaps"] = 0
             self._record_event_locked("info", "USER", "ピーク電流・欠落カウンタをリセット")
 
-    def snapshot(self) -> dict:
-        now = self.clock()
+    def snapshot(self, *, indexing=False) -> dict:
         with self.lock:
+            now = self.now()
             alerts: list[dict] = []  # {"level": "fault"|"warn", "code": str, "text": str}
 
             # Central status
@@ -986,8 +1016,19 @@ class HealthStore:
             else:
                 overall = "IDLE"
 
+            flight = self.flight.view(now, central_out, indexing=indexing)
+            if self.protocol == "v2" and odom_out.get("pose"):
+                p = odom_out["pose"]
+                x, y, yaw = [p.get(k) for k in ("x_mm", "y_mm", "yaw_deg")]
+                if all(isinstance(v, (int, float)) and math.isfinite(v) for v in (x, y, yaw)):
+                    flight["poses"]["raw_pose"] = dict(
+                        fresh=o_fresh, age_ms=o_age, pose=[x / 1000, y / 1000, math.radians(yaw)]
+                    )
             return {
-                "protocol":self.protocol,
+                "flight": flight,
+                "diagnosis": diagnose(central_out, units_out, flight),
+                "replay": self.replay,
+                "protocol": self.protocol,
                 "app": "dsd-health-monitor",
                 "version": 1,
                 "overall": overall,
@@ -1142,7 +1183,17 @@ class HealthStore:
             if not any(a["code"] == code for a in alerts):
                 alerts.append(dict(code=code, text=text, level=level))
 
-        f = {**self.link_fields, **self.v3, **self.central}
+        diag = self.v3
+        # Do not pair an earlier ROS DiagnosticArray with a newer central session.
+        if self.diag_at is not None and (
+            now - self.diag_at >= 0.25
+            or any(
+                self.central.get(key) is not None and diag.get(key) not in (None, self.central[key])
+                for key in ("boot_id", "control_epoch", "op_state")
+            )
+        ):
+            diag = {key: self.v3.get(key) for key in ("upper", "upper_dm")}
+        f = {**self.link_fields, **diag, **self.central}
         state = f.get("op_state")
         reason = f.get("op_reason")
         flags = f.get("degraded_flags") or 0
@@ -1177,7 +1228,7 @@ class HealthStore:
             peers=peers,
             bus_off_mask=bus,
             led=led,
-            estop_n=int(reason == 6),
+            estop_n=int(reason == 6 or f.get("estop_n")==1),
             usb_fault_n=int(c["fresh"]),
             can_ready=c["fresh"] and not bus,
             dropped=f.get("drops", c["dropped"]),
@@ -1215,7 +1266,12 @@ class HealthStore:
             h = u["health"] or {}
             off = bool(bus & (1 << (uid - 1)))
             u.update(
-                total_current_a=dg.get("total_current_a"),
+                total_current_a=dg.get(
+                    "total_current_a",
+                    abs(dg["m1_current_a"]) + abs(dg["m2_current_a"])
+                    if dg.get("m1_current_a") is not None and dg.get("m2_current_a") is not None
+                    else None,
+                ),
                 fault_code=st.get("fault_code", 0),
                 fault_name=st.get("fault_name"),
                 tag=peers[name],
@@ -1225,7 +1281,7 @@ class HealthStore:
             )
             if h:
                 u["health"] = dict(h, central_busoff=off)
-            if u["state_fresh"] and st.get("unit_state", 0) & 64:
+            if u["state_fresh"] and (st.get("unit_state") or 0) & 64:
                 c["estop_n"] = 1
                 alert("ESTOP", "非常停止", "fault")
             if not u["state_fresh"]:

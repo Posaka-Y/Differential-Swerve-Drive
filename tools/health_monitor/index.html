@@ -268,6 +268,54 @@
   #fieldStats .kv-row {padding:8px 0;border-bottom:1px solid var(--border)}
   #fieldStats strong {font-size:16px;color:var(--text)}
   @media(max-width:620px){#fieldBody {grid-template-columns:minmax(0,1fr);gap:8px}}
+  [hidden] {display:none!important}
+  #whyLine {display:flex;align-items:baseline;gap:7px 15px;flex-wrap:wrap;padding:10px 15px;background:#102332;
+    border-left:4px solid #4adad0;font-size:14px;font-weight:600}
+  #whyLine span {display:flex;align-items:baseline;gap:7px;overflow-wrap:anywhere}
+  #whyLine small {color:#94adc0;font-size:11px;white-space:nowrap}
+  #whyLine.alarm {border-color:#ff7973;background:#321d24}
+  #whyLine.wait {border-color:#e9b34b;background:#282419}
+  #whyLine.alarm #whyReason {color:#ff9d92}
+  #whyLine.wait #whyReason {color:#ffd47f}
+  #recorder {padding:0;overflow:hidden;border-color:#344355}
+  .recHeader,.recControls,.recOptions {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .recHeader {padding:10px 12px 0}
+  .recHeader strong {margin-right:auto;letter-spacing:.05em}
+  .recHeader small,#timeText {color:#8cb1cd}
+  #recMain {display:grid;grid-template-columns:minmax(0,1fr) minmax(310px,31%);background:#0a111d;border-block:1px solid #263747}
+  .scene {position:relative;min-width:0}
+  #perspective {display:block;width:100%;height:clamp(345px,45vh,600px);touch-action:none;cursor:grab}
+  #perspective:active {cursor:grabbing}
+  #cameraNote {position:absolute;left:12px;bottom:8px;font-size:11px;color:#b2c5d5;pointer-events:none;background:#09111ad9;padding:2px 6px}
+  #badges {position:absolute;left:10px;top:9px;display:flex;flex-wrap:wrap;gap:4px;pointer-events:none}
+  #badges span {background:#0b1421eb;border:1px solid #2c4157;border-radius:4px;padding:3px 6px;font-size:11px}
+  #inspector {padding:12px;background:#141e2a;border-left:1px solid #303e50;min-width:0;overflow-wrap:anywhere}
+  #inspector h3 {margin:0 0 6px;font-size:12px;color:#96adc3;letter-spacing:.07em}
+  #inspector hr {border:0;border-top:1px solid #304153;margin:10px 0}
+  #blockers {max-height:135px;overflow:auto;margin:4px 0;padding:0;list-style:none}
+  #blockers li {padding:6px 0;border-bottom:1px solid #26384b;color:#ffd080}
+  #blockers small {display:block;color:#b5c7d8}
+  #inspector p {margin:4px 0;color:#bbcee0;font-size:12px;white-space:pre-line}
+  #moduleReadings {font-size:12px;line-height:1.8}
+  #scrub {padding:0 12px 8px}
+  .recControls {font-size:12px}
+  .recControls select {max-width:100%}
+  #markerList {flex:1;min-width:140px}
+  #seek {width:100%;margin:0;accent-color:#4ad6c4;cursor:pointer}
+  #ticks {height:10px;position:relative;margin:3px 7px 0;background:#10161e}
+  #ticks i {position:absolute;bottom:0;width:2px;height:6px;background:#6faff6}
+  #ticks .anomaly {height:10px;background:#ff766d;z-index:1}
+  #recError {color:#ff9386}
+  #inspectionNotes {color:#b6bfc8!important}
+  @media(max-width:880px) {
+    #recMain {grid-template-columns:minmax(0,1fr)}
+    #inspector {border-left:0;border-top:1px solid #304153}
+    #whyLine {display:grid;grid-template-columns:1fr 1fr;gap:5px}
+    #whyLine span:nth-child(n+3) {grid-column:1/-1}
+    #perspective {height:350px}
+    .recHeader small {display:none}
+    #scrub button {min-height:36px}
+  }
 </style>
 </head>
 <body>
@@ -293,6 +341,12 @@
     <button id="btnPause">一時停止</button>
   </div>
 </div>
+<section id="whyLine" aria-live="polite">
+  <span><small>要求</small><b id="whyRequest">—</b></span>
+  <span><small>いまの段階</small><b id="whyStage">接続待ち</b></span>
+  <span><small>進めない理由</small><b id="whyReason">—</b></span>
+  <span><small>再開の条件</small><b id="whyResume">—</b></span>
+</section>
 <section id="operation">
   <span id="op" class="chip"></span><span id="reason" class="chip"></span>
   <span id="enable" class="chip"></span><span id="peers" class="mono"></span>
@@ -301,6 +355,45 @@
 <div id="alertStrip" class="alert-strip empty"></div>
 
 <div class="grid">
+  <section class="card" id="recorder">
+    <div class="recHeader">
+      <strong>3D フライトレコーダー <small>　関東春ロボコン 2027</small></strong>
+      <span id="recError" role="status"></span>
+      <div class="recOptions">
+        <button id="follow" class="active">機体追従</button><button id="wide">全景</button>
+        <button id="closer" aria-label="拡大">＋</button><button id="farther" aria-label="縮小">−</button>
+        <label><input type="checkbox" id="cloud" checked>走査</label>
+        <label><input type="checkbox" id="ghost" checked>比較</label>
+      </div>
+    </div>
+    <div id="scrub" hidden>
+      <div class="recControls">
+        <button id="play">再生</button><b class="mono" id="timeText"></b>
+        <select id="speed" aria-label="再生速度"><option>0.25</option><option>0.5</option><option selected>1</option><option>2</option><option>4</option></select>倍
+        <button id="prevIncident">前の異常</button><button id="nextIncident">次の異常</button>
+        <button id="nextState">次の遷移</button>
+        <label><input type="checkbox" id="autoPause">異常で停止</label>
+        <select id="markerList" aria-label="異常・状態遷移"></select>
+      </div>
+      <div id="ticks"></div><input id="seek" type="range" min="0" max="1" step="any" aria-label="記録の再生位置">
+    </div>
+    <div id="recMain">
+      <div class="scene">
+        <canvas id="perspective" aria-label="機体の姿勢と木枠フィールド。矢印キーで視点を回転" tabindex="0"></canvas>
+        <div id="badges" class="mono"></div><span id="cameraNote"></span>
+      </div>
+      <aside id="inspector">
+        <h3>停止条件・待機理由 <span id="blockCount"></span></h3>
+        <ul id="blockers"></ul>
+        <p id="inspectionNotes"></p>
+        <hr><h3>Options ・ 入力履歴</h3>
+        <p id="padText"></p><p id="lastEdge"></p>
+        <hr><h3>駆動実測 ・ 電流指令合計</h3>
+        <div id="moduleReadings" class="mono"></div>
+        <p id="armText"></p><p>サスペンション上下動は未計測。灰色は参考形状。</p>
+      </aside>
+    </div>
+  </section>
   <!-- Row 1: Power/Battery & Central/CAN Health -->
   <div class="row-2">
     <div id="cardPower" class="card">
@@ -338,7 +431,7 @@
 
     <div id="cardCan" class="card">
       <div class="card-hdr">
-        <span class="card-title">CAN バス健全性・中央基板 V2</span>
+        <span class="card-title">CAN バス健全性・中央基板</span>
         <span id="canBadge" class="pill pill-idle">未受信</span>
       </div>
       <div class="chips" id="centralChips">
@@ -424,6 +517,7 @@
   </div>
 </div>
 
+<script src="/flight.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 let paused = false;
@@ -660,7 +754,9 @@ $("clearTrail").onclick = async () => {
 };
 new ResizeObserver(drawField).observe($("fieldMap"));
 
+const recorder = mountRecorder($,postJson);
 function render(data) {
+  recorder.render(data, data.mode==="v3_api" ? fieldData : null);
   $("fieldPanel").hidden = data.mode !== "v3_api";
   if (!$("fieldPanel").hidden) refreshField();
   $("api").classList.toggle("active", data.mode==="v3_api");
@@ -784,7 +880,7 @@ function render(data) {
       <td>ID ${uid}</td>
       <td>${fmt(u.state_hz, 0)}</td>
       <td style="color:${u.state_gaps > 0 ? '#e3b341' : 'inherit'}">${u.state_gaps}</td>
-      <td>${h ? `${h.central_tec} / ${h.central_rec}` : '-- / --'}</td>
+      <td>${h ? `${fmt(h.central_tec,0)} / ${fmt(h.central_rec,0)}` : '-- / --'}</td>
       <td>${h?.c620_tec != null ? `${h.c620_tec} / ${h.c620_rec}` : '-- / --'}</td>
       <td style="color:${h && (h.central_busoff || h.c620_busoff) ? '#ff7b72' : 'inherit'}">${h ? `${h.central_busoff} / ${h.c620_busoff}` : '--'}</td>
     </tr>`);
@@ -805,12 +901,12 @@ function render(data) {
         chips.push(`<span class="chip ${has ? 'on' : ''}">${s.replace('_OK','').replace('OUTPUT_','')}</span>`);
       }
       for (const e of (u.state.error_list || [])) {
-        chips.push(`<span class="chip err">${e}</span>`);
+        chips.push(`<span class="chip err">${escapeText(e)}</span>`);
       }
     } else {
       chips.push(`<span class="chip">STATE未受信</span>`);
     }
-    if (u.fault_name && !u.state?.error_list?.includes(u.fault_name)) chips.push(`<span class="chip err">${u.fault_name}</span>`);
+    if (u.fault_name && !u.state?.error_list?.includes(u.fault_name)) chips.push(`<span class="chip err">${escapeText(u.fault_name)}</span>`);
     if (u.bus_off) chips.push('<span class="chip err">BUS-OFF</span>');
     if (u.mismatch) chips.push('<span class="chip err">MISMATCH</span>');
     flagsEl.innerHTML = chips.join("");
@@ -873,7 +969,13 @@ function render(data) {
 }
 
 async function postJson(url, body={}) {
-  await fetch(url, { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body) });
+  const response = await fetch(url, { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body) });
+  if (!response.ok) {
+    $("recError").textContent = "操作できません（HTTP "+response.status+"）";
+    return;
+  }
+  $("recError").textContent = "";
+  return response.json();
 }
 
 async function refreshDiscovery() {
@@ -885,20 +987,24 @@ async function refreshDiscovery() {
     sel.innerHTML = `<option value="">ログを選択 (${info.logs.length}件)...</option>` +
       info.logs.map(l => `<option value="${escapeText(l.path)}">${l.mtime} | ${escapeText(l.label)} (${l.size_kb}KB)</option>`).join("");
     if (cur) sel.value = cur;
+    sel.onchange = () => { $("btnTail").disabled = sel.value.endsWith(".mcap"); };
+    sel.onchange();
   } catch (e) {}
 }
 
 async function poll() {
   if (!paused) {
     try {
-      const res = await fetch("/api/state");
-      if (res.ok) render(await res.json());
+      const res = await fetch("/api/state",{signal:AbortSignal.timeout(3000)});
+      if (!res.ok) throw Error("state");
+      if (!paused) render(await res.json());
     } catch (e) {
+      recorder.disconnect();
       showField(null);
       $("sourceInfo").textContent = "サーバー通信エラー (再試行中...)";
     }
   }
-  setTimeout(poll, 200);
+  setTimeout(poll, recorder.interval());
 }
 
 buildUnitCards();
@@ -911,10 +1017,10 @@ for (const [id,mode] of [["api","v3_api"],["direct","v3_usb"],["idle","idle"]]) 
 $("btnUsb").onclick = () => postJson("/api/source", { mode: "usb" });
 $("btnDemo").onclick = () => { faultDemo = false; $("btnFault").classList.remove("active"); postJson("/api/source", { mode: "demo" }); };
 $("btnFault").onclick = () => { faultDemo = !faultDemo; $("btnFault").classList.toggle("active", faultDemo); postJson("/api/demo-fault", { enabled: faultDemo }); };
-$("btnReplay").onclick = () => { const p = $("logSelect").value; if (p) postJson("/api/source", { mode: "log", path: p, replay: true }); };
+$("btnReplay").onclick = () => { const p = $("logSelect").value; if (p) { if (paused) $("btnPause").click(); postJson("/api/source", { mode: "log", path: p, replay: true }); } };
 $("btnTail").onclick = () => { const p = $("logSelect").value; if (p) postJson("/api/source", { mode: "log", path: p, replay: false }); };
 $("btnResetPeak").onclick = () => postJson("/api/reset-peaks");
-$("btnPause").onclick = () => { paused = !paused; $("btnPause").classList.toggle("active", paused); $("btnPause").textContent = paused ? "再開" : "一時停止"; };
+$("btnPause").onclick = () => { if (recorder.replaying()) return recorder.toggle(); paused = !paused; recorder.freeze(paused); $("btnPause").classList.toggle("active", paused); $("btnPause").textContent = paused ? "再開" : "一時停止"; };
 
 poll();
 </script>
