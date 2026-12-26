@@ -3,55 +3,55 @@
   "opening_z_m": 2.843128,
   "total_z_m": 7.445382,
   "total_r_m": 3.350301,
-  "speed_floor_mm_s": 228.101,
+  "speed_floor_mm_s": 228.114,
   "warped": [
     {
       "speed": 35,
-      "opening": 100.033,
-      "total": 416.78
+      "opening": 100.035,
+      "total": 416.782
     },
     {
       "speed": 100,
-      "opening": 43.81,
-      "total": 231.631
+      "opening": 43.812,
+      "total": 231.633
     },
     {
       "speed": 150,
-      "opening": 33.999,
-      "total": 200.016
+      "opening": 34.001,
+      "total": 200.018
     },
     {
       "speed": 200,
-      "opening": 29.277,
-      "total": 185.122
+      "opening": 29.279,
+      "total": 185.124
     },
     {
       "speed": 220,
-      "opening": 28.036,
-      "total": 181.313
+      "opening": 28.038,
+      "total": 181.315
     },
     {
       "speed": 230,
-      "opening": 27.507,
-      "total": 179.71
+      "opening": 27.509,
+      "total": 179.712
     },
     {
       "speed": 250,
-      "opening": 26.591,
-      "total": 177.0
+      "opening": 26.593,
+      "total": 177.002
     },
     {
       "speed": 300,
-      "opening": 24.92,
-      "total": 172.495
+      "opening": 24.922,
+      "total": 172.497
     },
     {
       "speed": 350,
-      "opening": 23.82,
-      "total": 170.042
+      "opening": 23.822,
+      "total": 170.044
     }
   ],
-  "theta15_s": 174.369,
+  "theta15_s": 174.371,
   "factors35": {
     "push_north": 1.0,
     "push_south": 1.0,

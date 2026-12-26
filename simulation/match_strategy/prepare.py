@@ -166,7 +166,8 @@ def reduce_path(rows, tolerance=0.00025):
 def opening(trace):
     """Replay one measured-clock PhysX case; do not infer duration from the movie."""
     from camera_four_ball import Shifted
-    from fast_four_ball import Timeline
+    from fast_four_ball import FALL_S, Timeline
+    from four_ball_physx import DT
 
     summary = json.loads((trace.parent / "summary.json").read_text())
     if not summary["success"] or tuple(summary["stored"]) != TARGETS:
@@ -181,7 +182,12 @@ def opening(trace):
             frame = json.loads(raw)
     if tuple(frame["stored"]) != TARGETS or frame["t_s"] < summary["last_release_s"] + 0.6:
         raise ValueError("Missing stable storage after release")
-    seconds = frame["t_s"]
+    # Full replay switches to the next action on a physics tick, which can
+    # follow the last 20 ms sample from the original standalone recording.
+    last_release = max(e["t"] for e in case["events"] if e["kind"] == "release")
+    seconds = round(round((last_release + FALL_S) / DT) * DT, 6)
+    if not 0 <= seconds - frame["t_s"] < 0.020001:
+        raise ValueError("Camera trace does not include the last sample period")
     phases = []
     previous = 0.0
 
@@ -322,9 +328,7 @@ def build(trace, library):
         "accel": A_MAX,
         "walls": [np.round([*lo[:2], *hi[:2]], 6).tolist() for lo, hi in field.walls[:16]],
         "plants": {
-            str(int(k[3:])): v[:2].round(6).tolist()
-            for k, v in field.supplies.items()
-            if k.startswith("Red")
+            str(int(k[3:])): v[:2].round(6).tolist() for k, v in field.supplies.items() if k.startswith("Red")
         },
         "lanes": [],
     }

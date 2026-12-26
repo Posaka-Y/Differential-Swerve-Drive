@@ -133,7 +133,12 @@ def main():
         "n": len(runs),
         "success": sum(r["possession"] for r in runs),
         "fastest": runs[0],
-        "preferred": next(r for r in runs if r["order"][0] == 3),
+        "replayed": next(
+            r
+            for r in runs
+            if r["order"] == goal.order and r["balls"] == goal.supplies and r["turn"] == goal.turn
+        ),
+        "tied_fastest": sum(round(r["seconds"], 6) == round(runs[0]["seconds"], 6) for r in runs),
         "slowest": runs[-1],
         "best_fixed_first": [next(r for r in runs if r["order"][0] == n) for n in range(1, 5)],
         "best_straight": next(r for r in runs if not r["turn"]),

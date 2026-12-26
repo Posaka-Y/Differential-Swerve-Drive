@@ -31,7 +31,7 @@ def intervals(trace):
             a, b = last["t_s"], row["t_s"]
             if not 0 < b - a <= 0.020001:
                 raise ValueError("trace gap")
-            d = [abs(row["pose"][i] - last["pose"][i]) for i in (4, 5, 3)]
+            d = [row["pose"][i] - last["pose"][i] for i in (4, 5, 3)]
             points = [a] + [s for s in split if a < s < b] + [b]
             for left, right in pairwise(points):
                 name = row.get("phase", "fall")
@@ -49,7 +49,9 @@ def intervals(trace):
 
 
 def warp(samples, zr_mm_s, theta):
-    return sum(max(dt, z * 1000 / zr_mm_s, r * 1000 / zr_mm_s, a / theta) for dt, z, r, a in samples)
+    return sum(
+        max(dt, abs(z) * 1000 / zr_mm_s, abs(r) * 1000 / zr_mm_s, abs(a) / theta) for dt, z, r, a in samples
+    )
 
 
 def analyze(trace):
@@ -78,9 +80,9 @@ def analyze(trace):
             hi = mid
     return {
         "trajectory": trace.name,
-        "opening_z_m": round(sum(x[1] for x in start), 6),
-        "total_z_m": round(sum(x[1] for x in all_steps), 6),
-        "total_r_m": round(sum(x[2] for x in all_steps), 6),
+        "opening_z_m": round(sum(abs(x[1]) for x in start), 6),
+        "total_z_m": round(sum(abs(x[1]) for x in all_steps), 6),
+        "total_r_m": round(sum(abs(x[2]) for x in all_steps), 6),
         "speed_floor_mm_s": round(hi, 3),
         "warped": results,
         "theta15_s": round(warp(all_steps, 350, 1.5), 3),

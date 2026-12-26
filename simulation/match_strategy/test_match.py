@@ -188,7 +188,7 @@ class Trials(unittest.TestCase):
             result = g.play()
             self.assertTrue(result["early"])
             self.assertEqual(result["winner"], s)
-            self.assertAlmostEqual(result["time"], 170.0064, places=3)
+            self.assertAlmostEqual(result["time"], 170.0084, places=3)
             self.assertEqual(result["players"][s]["points"], 110)
             releases = [round(e["t"], 3) for e in g.events if e["kind"] == "camp_release"]
             self.assertEqual(releases, [11.65, 15.432, 19.194, 22.822])

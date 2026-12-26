@@ -30,7 +30,6 @@ from .geometry import (
 )
 from .planner import (
     BEFORE,
-    CAP,
     LOAD_TIME,
     PUSH,
     SETS,
@@ -123,7 +122,11 @@ class Action:
         return self.at + self.duration
 
     def fraction(self, now):
-        return min(1.0, max(0.0, (now - self.at) / self.duration))
+        # Subtracting a large start time can otherwise give 0.99999999999999
+        # on completion. A completed move must land on the actual waypoint.
+        if now >= self.end:
+            return 1.0
+        return max(0.0, (now - self.at) / self.duration)
 
 
 class YieldTrench(Exception):
@@ -181,11 +184,11 @@ class Agent:
         self.game.note(self.side, kind, **details)
 
     def wait(self, name, seconds, i=None, ball=None, **notes):
-        if self.policy.cap35:
+        if self.policy.factors:
             if name in ("repick", "pickup"):
-                seconds *= CAP["pickup"]
+                seconds *= self.policy.factors["pickup"]
             elif name in ("camp_stow", "resume_arm", "reload_place"):
-                seconds *= CAP["camp_stow"]
+                seconds *= self.policy.factors["camp_stow"]
         return Action(name, seconds, still(self.pose), i, ball, notes=notes)
 
     def motion(self, name, duration, path, i=None, ball=None, *, align=False, offset=0.0):
@@ -214,8 +217,8 @@ class Agent:
             raise Stopped("wood_bound")
         if i is not None and reserve < 0.020:
             self.mark("near_wall", lane=i)
-        if self.policy.cap35 and name in ("fetch", "deposit"):
-            duration *= CAP[name + str(ball)]
+        if self.policy.factors and name in ("fetch", "deposit"):
+            duration *= self.policy.factors[name + str(ball)]
         yield Action(name, duration * self.delay * self.policy.pace, path, i, ball, miss=reserve)
 
     def move_to(self, name, goal, i=None, ball=None):
@@ -327,7 +330,12 @@ class Agent:
         if ball is None:
             return False
         self.seen.add(ball)
-        yield from self.move_to("supply_approach", column_pose(ball), ball=ball)
+        # The short pickup assumes all four adjacent opening plants are clear.
+        # A missed ball invalidates that geometry. Use the long approach.
+        near = self.policy.near and not any(n in self.me.floor for n in SUPPLIES)
+        if self.policy.near and not near:
+            self.mark("long_route", ball=ball)
+        yield from self.move_to("supply_approach", column_pose(ball, near), ball=ball)
         return (yield from self.acquire(ball, LOAD_TIME))
 
     def refill_credit(self):
@@ -363,6 +371,19 @@ class Agent:
         if load and me.held is None:
             yield from self.pickup_extra()
         yield from self.move_to("to_gate", g["stage"], i)
+        f = self.board.fronts[i]
+        if p.stage_wait and self.other.in_lane == i and (f.holder == 1 - s or f.inside(1 - s)):
+            bound = max(x for x, _ in transform(self.pose, STOWED))
+            if bound >= g["mouth"] or me.in_lane is not None:
+                raise AssertionError("waiting position must be outside the opponent's lane")
+            self.mark("staging", lane=i)
+            until = self.game.now + p.stage_wait
+            while self.other.in_lane == i and self.game.now < until:
+                yield self.wait("outside", min(0.25, until - self.game.now), i)
+            if self.other.in_lane == i:
+                self.mark("staging_timeout", lane=i)
+                self.blocked.add(i)
+                return
         yield from self.verify_full(i)
         if self.draw.hit("stuck", self.noise.stuck):
             self.mark("stuck", lane=i)
@@ -403,7 +424,7 @@ class Agent:
             yield self.wait("presteer", g["presteer"] * p.pace, i)
             yield from self.motion("enter", g["entry_s"], g["entry"], i)
         yield from self.verify_full(i)
-        steps, pre = timing(g, p.turn, p.slow, p.cap35)
+        steps, pre = timing(g, p.turn, p.slow, p.factors)
         if p.rim_delay:
             yield self.wait("observe_rim", p.rim_delay, i)
         yield self.wait("pregrasp", pre * p.pace, i)
@@ -614,9 +635,7 @@ class Match:
                     }
                     for s, t in enumerate(self.board.teams)
                 ],
-                "fronts": [
-                    {"p": f.pos, "held": f.holder, "balls": list(f.balls)} for f in self.board.fronts
-                ],
+                "fronts": [{"p": f.pos, "held": f.holder, "balls": list(f.balls)} for f in self.board.fronts],
             }
         )
 

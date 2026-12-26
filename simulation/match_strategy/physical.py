@@ -18,8 +18,8 @@ from pathlib import Path
 import numpy as np
 
 from .engine import CLEAN, Match
-from .geometry import COURSE, OPENING, STOWED, lane, rotate, transform
-from .planner import BASE, column_pose
+from .geometry import COURSE, STOWED, lane, rotate, transform
+from .planner import BASE, PROFILES, Policy
 from .rules import END
 
 HERE = Path(__file__).resolve().parent
@@ -31,6 +31,12 @@ from camera_four_ball import Shifted
 from four_ball_physx import DT
 
 BID = replace(BASE, name="possession", turn=True, order=(3, 1, 2, 4), supplies=(12, 13, 8, 14, 15))
+SHORT = replace(BID, name="near", near=True)
+# A single-robot check ends after the fourth retreat. There is no opponent
+# to retake from, so the conditional fifth bank is left out of this replay.
+SCORE = Policy(
+    "points", 4, "endgame", "clock", True, 2, near=True, supplies=BID.supplies, recorded="recorded"
+)
 ARM_PHASE = {
     "grip": "close_on_rim",
     "raise": "lift_front",
@@ -80,7 +86,8 @@ def joints(robot, action, side, q, times):
     stowed = np.array(lane(side, 0)["arm_routes"]["pregrasp"][0][:3])
     catch = None
     if name == "pickup":
-        x, y, a = column_pose(action["ball"])
+        x, y, a = rotate(side, action["path"][0][1:])
+        a = math.remainder(a, 360)
         dock = np.array([x, y, math.radians(a)])
         ball = robot.field.supplies[f"Red{action['ball']:02d}"]
         floor = robot.solve(dock, ball, robot.z_floor, stowed[0])
@@ -88,7 +95,9 @@ def joints(robot, action, side, q, times):
         _, end = fast.fetch_moves(plan, 0, dock, floor, (0, 0, 0.20))
         catch = end + fast.CATCH_S
         finish = fast.carry_moves(plan, catch, dock, stowed, (0.65,))
-        if not math.isclose(finish, action["duration"], abs_tol=0.001):
+        # End-plant routes can finish slightly earlier. Keep the same slot
+        # as the original pickup and hold at rest for its last 30-65 ms.
+        if not -0.001 <= action["duration"] - finish <= 0.066:
             raise ValueError("pickup duration mismatch")
         return plan.sample(times)[:, 3:], int(np.searchsorted(times, catch))
     if name == "camp_stow":
@@ -114,18 +123,81 @@ def joints(robot, action, side, q, times):
     return out, catch
 
 
+def clock_map(times, angles, profile, loaded=False):
+    """Stretch the shared time base at the maximum per-axis speed, never speed up."""
+    if times[0] != 0 or len(times) != len(angles):
+        raise ValueError("invalid sample grid")
+    prefix = "loaded_" if loaded else ""
+    a, z, r = np.diff(angles, axis=0).T
+    dt = np.maximum.reduce(
+        (
+            np.diff(times),
+            np.abs(a) / profile["theta_rad_s"],
+            z * 1000 / profile[prefix + "up_mm_s"],
+            -z * 1000 / profile[prefix + "down_mm_s"],
+            np.abs(r) * 1000 / profile["r_mm_s"],
+        )
+    )
+    return np.r_[0.0, np.cumsum(dt)]
+
+
+class SlowerOpening:
+    """Apply the rate envelope to the complete concurrent opening, including events."""
+
+    def __init__(self, source, events, profile):
+        self.start = source.start
+        end = max(e["t"] for e in events) + fast.FALL_S
+        times = np.arange(0, end + DT, DT)
+        self.pose = source.sample(times)
+        self.clock = clock_map(times, self.pose[:, 3:], profile)
+        self.events = [{**e, "t": float(np.interp(e["t"], times, self.clock))} for e in events]
+
+    def sample(self, t, lag=(0.0, 0.0, 0.0)):
+        if any(lag):
+            raise ValueError("lag and time dilation must be evaluated separately")
+        return np.column_stack([np.interp(t, self.clock, v) for v in self.pose.T])
+
+
+def trajectory(robot, action, side, q, policy):
+    name = action["name"]
+    if policy.recorded and (name in ARM_PHASE or name in ("pickup", "camp_stow")):
+        # Recreate the original F405 interpolation, then stretch the pose grid
+        # without changing geometry. Recheck times independently of the 20 ms
+        # factors used in the strategy tournament.
+        dt = action["duration"] / policy.factors[name]
+        t0 = np.minimum(np.arange(math.ceil(dt / DT - 1e-7) + 1) * DT, dt)
+        angles, grip = joints(robot, {**action, "duration": dt}, side, q, t0)
+        clock = clock_map(t0, angles, PROFILES[policy.recorded], name in ("raise", "lower"))
+        t = np.arange(1, math.ceil(clock[-1] / DT - 1e-7) + 1) * DT
+        arm = np.column_stack([np.interp(t, clock, col) for col in angles.T])
+        if grip is not None:
+            grip = int(np.searchsorted(t, clock[grip]))
+        if any(
+            np.linalg.norm(np.subtract(a[1:], b[1:])) > 1e-6 for a, b in itertools.pairwise(action["path"])
+        ):
+            raise ValueError("expected stationary arm action")
+        return drive_sample(action, t), arm, grip, t
+    n = math.ceil(action["duration"] / DT - 1e-7)
+    times = np.minimum(np.arange(1, n + 1) * DT, action["duration"])
+    arm, capture = joints(robot, action, side, q, times)
+    return drive_sample(action, times), arm, capture, times
+
+
 def world_point(p, blue):
     return np.array(fast.opposite(p) if blue else p)
 
 
-def follow(physics, tensor, robot, last, trace, blue):
+def follow(physics, tensor, robot, last, trace, blue, policy=BID):
     from camp_deposit_bench import yaw_matrix
 
     side = int(blue)
-    game = Match(BID, None, 0, side, CLEAN, True)
+    game = Match(policy, None, 0, side, CLEAN, True)
     expected = game.play()
-    if not expected["early"] or expected["winner"] != side:
-        raise RuntimeError("No clean-field possession plan before timeout")
+    points_run = bool(policy.recorded)
+    if (not expected["early"] and not points_run) or expected["winner"] != side:
+        raise RuntimeError("No completed plan")
+    if points_run and expected["players"][side]["abcd"] != [5, 5, 80, 10]:
+        raise RuntimeError("Expected four released fronts with two extra supplies")
     fronts = [tensor.create_rigid_body_view(f"/World/Field/Baskets/Front{j + 1}") for j in range(4)]
     if any(f.count != 1 for f in fronts):
         raise RuntimeError("front missing")
@@ -133,8 +205,12 @@ def follow(physics, tensor, robot, last, trace, blue):
     target_balls = {}
     events = []
     carried = None
-    start = OPENING["seconds"]
+    start = trace[-1]["t_s"]
     moves = game.moves[side]
+    planned_start = next(k["end"] for k in moves if k["name"] == "camp_settle")
+    if abs(start - planned_start) > 0.05:
+        raise ValueError("Opening does not meet planned handoff")
+    placements = []
     previous = rotate(side, [last[0], last[1], math.degrees(last[2])])
     peak = 0.0
     steps = 0
@@ -142,7 +218,7 @@ def follow(physics, tensor, robot, last, trace, blue):
     inside = True
     peak_stored_offset = 0.0
     for action in moves:
-        if action["end"] <= start + 1e-6:
+        if action["end"] <= planned_start + 1e-6:
             continue
         name, i = action["name"], action["i"]
         first = action["path"][0][1:]
@@ -152,10 +228,8 @@ def follow(physics, tensor, robot, last, trace, blue):
         ):
             raise RuntimeError(f"discontinuous {name} {previous} => {first}")
         previous = action["path"][-1][1:]
-        n = math.ceil(action["duration"] / DT - 1e-7)
-        times = np.minimum(np.arange(1, n + 1) * DT, action["duration"])
-        body = drive_sample(action, times)
-        arm, capture = joints(robot, action, side, q, times)
+        body, arm, capture, times = trajectory(robot, action, side, q, policy)
+        n = len(times)
         q = arm[-1].copy()
         if name == "raise":
             f = fronts[i].get_transforms()[0].copy()
@@ -236,6 +310,8 @@ def follow(physics, tensor, robot, last, trace, blue):
                 )
         if name == "lower":
             carried = None
+        if name == "release_grip":
+            placements.append({"front": i + 1, "release_s": round(start + steps * DT, 3)})
         if name == "front_settle":
             events[-1]["confirmed_s"] = start + steps * DT
             print(f"Stored in front {i + 1} at {start + steps * DT:.3f}s", flush=True)
@@ -245,15 +321,21 @@ def follow(physics, tensor, robot, last, trace, blue):
         center = view.get_transforms()[0]
         x, y = rotate(side, center[:2])
         gaps.append(min(x - g["head"][0], g["head"][1] - x, y - g["min_y"], g["max_y"] - y) - physics.rim)
-        inside &= i in target_balls and physics.inside(target_balls[i], center)
+        if i in target_balls:
+            inside &= physics.inside(target_balls[i], center)
+    inside &= len(target_balls) == (2 if points_run else 4) and len({x["front"] for x in placements}) == 4
     x, y, yaw = rotate(side, previous)
     back = max(a for a, b in transform((x, y, yaw), STOWED))
     retreat = lane(side, 0)["head"][0] - back
     t = start + steps * DT
     return {
         "success": bool(t < END and inside and min(gaps) > 0 and retreat > 0),
+        "route": policy.name,
         "time_s": t,
-        "expected_s": expected["time"],
+        "expected_s": moves[-1]["end"],
+        "opening_s": start,
+        "placements": placements,
+        "target_points": expected["players"][side]["points"],
         "front_margin_mm": [float(x * 1000) for x in gaps],
         "exit_mm": retreat * 1000,
         "stored": events,
@@ -271,22 +353,34 @@ def main():
     ap.add_argument("--blue", action="store_true")
     ap.add_argument("--output", type=Path, required=True)
     ap.add_argument("--original-floor", action="store_true")
+    ap.add_argument("--near", action="store_true", help="take R12/R08 from the trench side")
+    ap.add_argument("--points", action="store_true", help="12/17 Z speed sensitivity, two extra supplies")
     args = ap.parse_args()
+    if args.points and args.near:
+        ap.error("--points already uses the short approach")
     trial = json.loads((HERE / "fixtures/trials.json").read_text())[0]["replay"]
     line = fast.Timeline(trial["start"])
     line.moves = trial["moves"]
     balls = {k: v for k, v in trial["balls"].items() if k not in fast.PUSHED}
     fast.MARGIN = np.zeros(3)  # same audit convention as camera_four_ball run
     args.output.mkdir(parents=True)
+    from functools import partial
+
+    motion = Shifted(line, trial["errors"])
+    policy = SCORE if args.points else SHORT if args.near else BID
+    events = trial["events"]
+    if args.points:
+        motion = SlowerOpening(motion, events, PROFILES[policy.recorded])
+        events = motion.events
     fast.simulate(
         args.library,
-        Shifted(line, trial["errors"]),
-        trial["events"],
+        motion,
+        events,
         args.output,
         balls,
         blue=args.blue,
         plane=not args.original_floor,
-        after_opening=follow,
+        after_opening=partial(follow, policy=policy),
     )
 
 

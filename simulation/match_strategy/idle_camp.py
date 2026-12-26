@@ -34,9 +34,7 @@ def measure(plane):
         engine.simulate(DT, 0.0)
         engine.fetch_results()
         tensor = create_simulation_view("numpy", stage_id=cid.ToLongInt())
-        cams = [
-            tensor.create_rigid_body_view(f"/World/Field/Baskets/{side}Camp") for side in ("Red", "Blue")
-        ]
+        cams = [tensor.create_rigid_body_view(f"/World/Field/Baskets/{side}Camp") for side in ("Red", "Blue")]
         samples = []
         for i in range(1, round(13.0 / DT) + 1):
             engine.simulate(DT, i * DT)

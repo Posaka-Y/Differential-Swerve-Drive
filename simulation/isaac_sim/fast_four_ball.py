@@ -636,7 +636,8 @@ def simulate(library, line, events, output, supplies=None, *, blue=False, plane=
                 for name, at in stored:
                     if t > at + 0.6 and not physics.inside(name, basket):
                         raise RuntimeError(f"{names[name]} is outside the camp at {t:.2f} s")
-                if i % 10 == 0:
+                # A time-stretched opening may end between 20 ms samples.
+                if i % 10 == 0 or (after_opening is not None and i == len(poses)):
                     actual = pose.tolist()
                     if blue:
                         actual = opposite(actual)

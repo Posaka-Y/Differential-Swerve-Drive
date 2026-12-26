@@ -61,9 +61,7 @@ class Front:
     def in_trench(self, pos):
         g = LANES[self.i]
         x, y = pos
-        return (
-            g["mouth"] + RIM <= x <= WIDTH - g["mouth"] - RIM and g["min_y"] + RIM <= y <= g["max_y"] - RIM
-        )
+        return g["mouth"] + RIM <= x <= WIDTH - g["mouth"] - RIM and g["min_y"] + RIM <= y <= g["max_y"] - RIM
 
     def inside(self, side):
         """Opponent's head zone, whole projection including the rim."""

@@ -1,0 +1,117 @@
+# 春ロボ2027の対戦シミュレーター
+
+[作戦帳](../../output/sim-review/match-20261226/README.md)　/　[比較画面](../../output/sim-review/match-20261226/index.html)　/　[条件と結果](../../output/sim-review/match-20261226/results.json)
+
+実機へは接続しない。試合の意思決定はPython標準ライブラリで再現できる。経路の再生成と球・かごの接触試験には別途Isaac Simと上半身のホストライブラリを使う。以下はリポジトリのルートから実行する。
+
+## 対戦部分を再現する
+
+Python 3.10以降。出力先には新しいディレクトリを使う。CPUの並列数は `--workers` で調整できる。
+
+```bash
+mkdir -p tmp
+W=$(mktemp -d -p tmp match.XXXXXXXX)
+S=simulation/match_strategy
+python3 -m unittest discover -s "$S" -t .
+python3 -m simulation.match_strategy.experiment --out "$W/fast" --workers 6
+python3 -m simulation.match_strategy.depth --run "$W/fast" --workers 6
+python3 -m simulation.match_strategy.calibrated --out "$W/rates" --workers 6
+python3 -m simulation.match_strategy.counter --run "$W/fast" --rates "$W/rates" --out "$W/final" --workers 6
+python3 -m simulation.match_strategy.gate --study "$W/final" --out "$W/gate.json" --workers 6
+python3 -m simulation.match_strategy.points --study "$W/final" --out "$W/points.json" --workers 6
+```
+
+- [rules.py](rules.py) が得点・同点・搭載権・両軍の球の所在を管理する。試合終了は180秒かポゼッション。得点は各時点の状態から計算する。相手の奪還後も中の球の色は保存する。
+- [engine.py](engine.py) が両陣営の動作を1つの時計で進める。完了していない動作は時間切れで打ち切り、相手の搭載通知で当該列からの退出を割り込ませる。初期球、滑り、遮蔽、落球などの乱数列を役割・事象ごとに独立化。同じ比較内で、同じ役割の同種の何回目かの乱数をそろえた。時間ごとに同じ外乱が起きる保証はない。
+- [planner.py](planner.py) では各陣営を自陣が西になる座標で計画する。青は180°回転。自分が取れる20点、奪還で相手から外れる点、残っている自色球の点、競合と残り時間を見て列を選ぶ。相手の将来経路や乱数は参照しない。現在のフロント状態と相手の占有は観測できると仮定。先回りは進入前に自陣入口外で待機し、相手が抜けるまで搭載動作へ進まない。
+- [geometry.py](geometry.py) は木枠高さまでの機体投影を使い、3°以下の区間ごとに両端の凸包と回転の弦差で掃引の余裕を下から評価する。軸時刻の圧縮誤差と合成した横ずれ・ヨー誤差を差し引く。全試合での球や対戦相手との接触を完全判定するものではない。
+
+### どの比較を見るか
+
+| プログラム | 検証対象 | seedの先頭と試行数 |
+|---|---|---|
+| [experiment](experiment.py) | 高速条件。開幕数、列選択、追加球、再補給を探索し上位6系統の再試行・待機を絞る | 2410000で360案×96、2510000で108案×240、固定後2610000で各1,000。別の相手2710000 |
+| [depth](depth.py) | 追加4球の順列と全4列、投入時旋回の有無を無外乱で比較。35 mm/s感度、総当たり、単独試走も実施 | 無外乱5,760案、3110000で12案×480、3210000で各1,000、3310000で8×8×192、3410000で各1,000 |
+| [calibrated](calibrated.py) | 12/17のZ速度で再探索 | 3510000で288案×96、3610000で72案×240、3710000・3810000・3910000で各1,000、姿勢と速度感度4010000 |
+| [counter](counter.py) | 球列の両端での回収と入口外での待機を追加。各速度で探索、同速帯8相手、別速度帯8相手、選抜案自身と比較 | 高速4210000と12/17条件4310000で各30案×480。各先頭に1万・2万・3万を足した独立区間で各1,000。単独外乱4410000 |
+| [gate](gate.py) | 入口到着・自色球保持・搭載権1回からの完了時間。自陣奪還は相手の1球入り。相手は退出済み | 4510000より6条件×1,000。両者同じ作戦の確認は4610000より各1万 |
+| [points](points.py) | 最初の何本に追加球を入れるかを比較。単独練習と対戦での差を確認 | 4710000から各1,000。別の対戦は4810000、4910000、5010000から各1,000 |
+
+比較条件を変えて再探索する際は、評価用の未使用seedも変更する。選抜指標は（勝ち＋0.5×審判判定）÷試合数。順位の同値は平均得点差、停止数、名称の順。最後の結果は `$W/final/summary.json` の `recorded.paired` と `fast.paired`。2D再生は上記試行をseedから再生成する。絞り込み後も複数案を確認しているため、近い順位に優劣の断定はできない。
+
+## 試行32と物理試験
+
+[Isaac Sim環境](../isaac_sim/README.md)、CMake、Cコンパイラが必要。12/23の `af397931`・`c764c686` を含む `8e3ed792` から高速開幕、補正とテストを取り込み、[補正済み試行32](fixtures/trials.json)の再生に必要な数値だけを残した。ファイル内の添字は0。入力は対戦用作戦の前段。赤で画像から推定済みの補正量を青でも回転して使用している。
+
+```bash
+P="$HOME/isaacsim-env/bin/python"
+I=simulation/isaac_sim
+export OPENBLAS_NUM_THREADS=1
+export PYTHONPATH="$PWD:$PWD/$I:$PWD/simulation/workbench"
+cmake -S "$I" -B "$W/host" -DCMAKE_BUILD_TYPE=Release
+cmake --build "$W/host" --target upper_arm_path
+LIB="$PWD/$W/host/libupper_arm_path.so"
+
+run_opening() {
+  local trial_name="$1"
+  shift
+  "$P" "$I/camera_four_ball.py" run --library "$LIB" --work "$S/fixtures" --trial 0 --output "$W/$trial_name" "$@"
+}
+run_opening red32
+run_opening blue32 --blue
+run_opening red-plane --plane
+run_opening blue-plane --blue --plane
+"$P" -m simulation.match_strategy.idle_camp --out "$W/idle.json"
+```
+
+元の箱床の青 `blue32` はこの環境で異常終了し、`summary.json` にBlue08の脱落が残った。負の対照として保存する。床形状やエンジン版に依存するので、他のエラーを想定済みの失敗として読み飛ばさない。平面接触ではZ=0、材質・かご質量・動的な物体を維持。通し動作は標準で平面を使う。開幕単体の既定床は変更していない。
+
+```bash
+for team in red blue; do
+  side=()
+  if [ "$team" = blue ]; then side=(--blue); fi
+  "$P" -m simulation.match_strategy.physical --library "$LIB" --output "$W/standard-$team" "${side[@]}"
+  "$P" -m simulation.match_strategy.physical --library "$LIB" --output "$W/short-$team" --near "${side[@]}"
+  "$P" -m simulation.match_strategy.physical --library "$LIB" --output "$W/points-$team" --points "${side[@]}"
+done
+"$P" -m simulation.match_strategy.loaded_front --library "$LIB" --out "$W/loaded.json"
+"$P" -m simulation.match_strategy.audit --library "$LIB" --opening "$W/red32/trace.jsonl" \
+  --red "$W/standard-red/trace.jsonl" --blue "$W/standard-blue/trace.jsonl" \
+  --short-red "$W/short-red/trace.jsonl" --short-blue "$W/short-blue/trace.jsonl" \
+  --points-red "$W/points-red/trace.jsonl" --points-blue "$W/points-blue/trace.jsonl" --out "$W/audit.json"
+```
+
+[physical.py](physical.py) は試合モデルの時刻、F405の経路補間、台形速度の走行を同じステージに連結。各動作の終端は2 ms単位に切り上げる。最初の押し分けは簡易衝突体、その後は機体・腕・保持を拘束。解放した物体はPhysX。床球を吸着する際は目標中心とのずれ5 mm以内を検査する。負荷による滑りや吸着・把持の成否は判定していない。
+
+[loaded_front.py](loaded_front.py) は相手球入りのフロントを再設置する別試験。球は自由、かごは姿勢拘束。 [audit.py](audit.py) では追加球までの移動区間のCAD包絡、2地点での静止回収、元のメッシュから計算した最大寸法と関節のサンプル間の干渉を別途検査する。全対戦をPhysXで再計算したものではない。
+
+## 小さな入力データを照合する
+
+```bash
+"$P" -m simulation.match_strategy.prepare --library "$LIB" --trace "$W/red32/trace.jsonl" --output "$W/course.json"
+cmp "$S/course.json" "$W/course.json"
+python3 -m simulation.match_strategy.speed "$W/standard-red/trace.jsonl" --out "$W/zr35.json"
+cmp "$S/zr35.json" "$W/zr35.json"
+# 最後の2行だけ、ローカルの12/17同定データが別途必要
+python3 -m simulation.match_strategy.evidence --data .local/firmware/tests/2026-12-17_upper-sysid \
+  --trace "$W/standard-red/trace.jsonl" --out "$W/recorded.json"
+cmp "$S/recorded.json" "$W/recorded.json"
+```
+
+- [course.json](course.json) はUSD、URDF、F405の `arm_path.c` から[生成](prepare.py)。前提のハッシュ、形状、各トレンチの姿勢列と時間、前後の接続姿勢を格納。環境差で比較が一致しなければ、元のステージ・フレーム列・エンジン版を確認する。
+- [speed.py](speed.py) と [evidence.py](evidence.py) は同じ姿勢列を保ち、各区間を元の時間と軸ごとの必要秒数の最大値まで伸ばす。ZはURDF座標で上りが正。12/17試行は定速指令に達してから300 msを外し、同じ収録でリミットに触れた以降のデータを使わない。R収納は同等の定速データが足りない。加速度、吸着の失敗、荷重依存の追従、軸間遅れはこの時間伸長のモデル外。
+- 対戦モデルは記録から作った動作単位の係数で見積もる。追加球回収と退避の一部は代表動作の係数を流用。100点の物理再生は2 msの入力から改めて時刻を算出。通し再生の得点案は相手なしで最後の退出まで。試合中の条件付き再補給は対戦モデルだけで評価した。
+
+## 比較画面と動画
+
+```bash
+OUT="$W/review"
+python3 -m simulation.match_strategy.report --work "$W" --run "$W/fast" --rates "$W/rates" --counter "$W/final" --out "$OUT"
+cp output/sim-review/match-20261226/README.md "$OUT/"
+node "$S/check-review.cjs" "$OUT/index.html" "$W/screenshots"
+node "$S/render.cjs" "$W/standard-red" "$OUT/possession-red.mp4"
+node "$S/render.cjs" "$W/short-red" "$OUT/possession-short-red.mp4"
+node "$S/render.cjs" "$W/points-red" "$OUT/points-red.mp4"
+```
+
+HTMLの生成と利用はオフライン。Node.js、Playwright、Chromiumは描画検査と動画化時のみ必要。録画にはWebGLとH.264対応のFFmpegも使う。既存の実行ファイルを使う場合は `CHROMIUM_PATH` と `FFMPEG` を指定する。出力済みの動画は上書きしない。画面はチームの座標と離散イベントを補間し、球の移動は状態変化で表示する。動画は[SWERVE TRACEの軽量CAD](../../tools/health_monitor/README.md)を用い、車輪の回転とグリッパー開度は参考表示。実測ログや実機の運転許可を表すものではない。

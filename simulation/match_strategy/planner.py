@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from .geometry import COLUMN, COURSE, MID, OPENING, lane, trapezoid, travel
+from .geometry import COLUMN, COURSE, LANES, MID, OPENING, lane, trapezoid, travel
 
 SUPPLIES = (4, 9, 10, 11)
 SETS = {n: [a for a in OPENING["actions"] if a["ball"] == n] for n in SUPPLIES}
@@ -18,7 +18,16 @@ EXTRAS = (12, 13, 14, 15, 8)
 LOAD_TIME = COURSE["refill"]["12"]["seconds"]
 
 
-def column_pose(number):
+# Camera case 32 leaves the column's south end free. Only the two end
+# plants admit a useful short approach with all remaining obstacles present.
+NEAR = {12: (1.255, 3.090, 95.0), 8: (1.460, 4.200, -90.0)}
+ANCHOR = {NEAR[12]: tuple(LANES[2]["stage"]), NEAR[8]: tuple(LANES[1]["stage"])}
+LAST_DROP = tuple(SETS[11][-1]["path"][-1][1:])
+
+
+def column_pose(number, near=False):
+    if near and number in NEAR:
+        return NEAR[number]
     return tuple(COURSE["refill"][str(number)]["pose"])
 
 
@@ -27,6 +36,13 @@ def connect(a, b, blend=True):
     a, b = tuple(a), tuple(b)
     if math.dist(a, b) < 1e-3:
         return [a]
+    if a == LAST_DROP and b == NEAR[12]:
+        return [a, b]
+    if a in ANCHOR or b in ANCHOR:
+        # Connect locally via the certified gate, crossing the middle of the
+        # field only through the original unobstructed corridor.
+        path = connect(ANCHOR.get(a, a), ANCHOR.get(b, b), blend)
+        return ([a] if a in ANCHOR else []) + path + ([b] if b in ANCHOR else [])
     src_side = a[1] > MID
     dst_side = b[1] > MID
     bend_a = 4.443 if src_side else 2.481
@@ -35,7 +51,7 @@ def connect(a, b, blend=True):
     # The .56 m corridor is on the start side of the stationary supplies.
     # Keep x=1.462 between adjacent trenches on the same half of the field.
     if a[0] > 1 and b[0] > 1 and src_side == dst_side:
-        if a[2] != b[2]:
+        if abs(math.remainder(a[2] - b[2], 360)) > 1e-6:
             path.extend([(1.462, bend_a, a[2]), (1.462, bend_a, b[2])])
     else:
         # Start and end each spin in a gap between plants. On the blended
@@ -64,10 +80,11 @@ def transit(a, b, blend=True):
 
 
 CAP = json.loads(Path(__file__).with_name("zr35.json").read_text())["factors35"]
+PROFILES = json.loads(Path(__file__).with_name("recorded.json").read_text())["cases"]
 
 
-def timing(g, turn, slow, cap35=False):
-    if cap35:
+def timing(g, turn, slow, factors=None):
+    if factors:
         steps = g["fast_turn"].copy()
         for phase, key in (
             ("close_on_rim", "grip"),
@@ -78,8 +95,8 @@ def timing(g, turn, slow, cap35=False):
             ("catcher_over_front", "over_front"),
             ("stow_arm", "retract_front"),
         ):
-            steps[phase] *= CAP[key]
-        return steps, g["fast_pre"] * CAP["pregrasp"]
+            steps[phase] *= factors[key]
+        return steps, g["fast_pre"] * factors["pregrasp"]
 
     if not slow:
         return g["fast_turn" if turn else "fast_steps"], g["fast_pre"]
@@ -89,8 +106,8 @@ def timing(g, turn, slow, cap35=False):
     return slow_steps, g["pregrasp"]
 
 
-def estimates(g, retake, turn, slow=False, cap35=False):
-    steps, pre = timing(g, turn, slow, cap35)
+def estimates(g, retake, turn, slow=False, factors=None):
+    steps, pre = timing(g, turn, slow, factors)
     approach = g["retake_in"] if retake else g["entry_s"] + g["presteer"]
     carry = g["retake_carry"] if retake else steps["carry_to_head_zone"]
     place = (
@@ -131,9 +148,23 @@ class Policy:
     order: tuple = ()
     supplies: tuple = EXTRAS
 
+    near: bool = False  # take R12 and R08 at the ends of the column
+    stage_wait: float = 0.0  # approach only our outside gate while a rival is carrying
+    recorded: str = ""  # direction-specific Z timing, or "" for the original profile
+
+    @property
+    def factors(self):
+        if self.cap35:
+            return CAP
+        return PROFILES[self.recorded]["factors"] if self.recorded else None
+
     def __post_init__(self):
-        if self.cap35 and (not self.turn or self.slow or self.pace != 1.0):
-            raise ValueError("35 mm/s timing requires the audited turning path and unit pace")
+        if self.near and (self.bank != 4 or self.supplies[0] != 12):
+            raise ValueError("near approach requires the four-ball opening and R12 first")
+        if self.recorded and (self.cap35 or self.recorded not in PROFILES):
+            raise ValueError("unknown or overlapping timing profiles")
+        if (self.cap35 or self.recorded) and (not self.turn or self.slow or self.pace != 1.0):
+            raise ValueError("retiming requires the audited turning path and unit pace")
         if (self.order and sorted(self.order) != [1, 2, 3, 4]) or sorted(self.supplies) != sorted(EXTRAS):
             raise ValueError("lane and supply order must be permutations")
         if (
@@ -148,6 +179,7 @@ class Policy:
             or not 0 <= self.rim_delay <= 15
             or not 0 < self.pace <= 3
             or not 0 <= self.wait <= 60
+            or not 0 <= self.stage_wait <= 20
         ):
             raise ValueError("invalid policy")
 
@@ -157,29 +189,33 @@ class Policy:
         candidates = []
         order = self.order or [self.first] + [k for k in (3, 2, 4, 1) if k != self.first]
         for i, f in enumerate(board.fronts):
-            if i in blocked or f.holder is not None or f.inside(side):
+            # A visible lift is a cue to move to our own *outside* gate.
+            # It never authorizes entry. The approach can be wasted if the
+            # opponent fails to score or does not clear before our timeout.
+            inbound = bool(self.stage_wait and self.retake and f.holder == 1 - side)
+            if i in blocked or (not inbound and (f.holder is not None or f.inside(side))):
                 continue
-            reclaim = f.inside(1 - side)
+            reclaim = inbound or f.inside(1 - side)
             if reclaim and not self.retake:
                 continue
-            if other.in_lane == i and (reclaim or other.in_head):
+            if other.in_lane == i and (reclaim or other.in_head) and not (self.stage_wait and reclaim):
                 continue
             g = lane(side, i)
             drive = transit(pose, tuple(g["stage"]), self.blend)[0]
-            place, _ = estimates(g, reclaim, self.turn, self.slow, self.cap35)
+            place, _ = estimates(g, reclaim, self.turn, self.slow, self.factors)
             cost = (drive + place + self.rim_delay) * self.pace
             rank = order.index(4 - i if side else i + 1)
             swing = 20 + 5 * f.count(side) + (20 + 5 * f.count(1 - side) if reclaim else 0)
             if self.priority == "endgame":
                 # Forecast points that can still change before the buzzer.
                 # A successful lift erases C+D earlier than our own release.
-                steps, _ = timing(g, self.turn, self.slow, self.cap35)
+                steps, _ = timing(g, self.turn, self.slow, self.factors)
                 after_lift = (
                     steps["lift_front"] + g["retake_carry"] + steps["lower_front"] + steps["release_rim"]
                 ) * self.pace
                 denial = (20 + 5 * f.count(1 - side)) if reclaim and cost - after_lift < remaining else 0
                 placing = (20 + 5 * f.count(side)) if cost < remaining else 0
-                risk = 10 if other.in_lane == i else 0
+                risk = 10 if other.in_lane == i and not (self.stage_wait and reclaim) else 0
                 key = (-(denial + placing - risk) / (cost + 1), cost, rank)
             elif self.priority == "fixed":
                 key = (rank,)
@@ -195,8 +231,14 @@ class Policy:
             return None
         _, i, cost = min(candidates)
         g = lane(side, i)
-        _, extra = estimates(g, board.fronts[i].inside(1 - side), self.turn, self.slow, self.cap35)
-        pick_time = LOAD_TIME * (CAP["pickup"] if self.cap35 else 1.0)
+        _, extra = estimates(
+            g,
+            board.fronts[i].inside(1 - side) or board.fronts[i].holder == 1 - side,
+            self.turn,
+            self.slow,
+            self.factors,
+        )
+        pick_time = LOAD_TIME * (self.factors["pickup"] if self.factors else 1.0)
         load = self.load == "all"
         if self.load == "last":
             load = me.credit == 1 and remaining > cost + (pick_time + extra + 6) * self.pace
@@ -223,7 +265,7 @@ class Policy:
             # Spend a pickup only when an actual route detour fits the budget.
             n = next((k for k in self.supplies if k in me.floor), None)
             if n is not None:
-                stop = column_pose(n)
+                stop = column_pose(n, self.near)
                 direct = transit(pose, tuple(g["stage"]), self.blend)[0]
                 detour = (
                     transit(pose, stop, self.blend)[0]

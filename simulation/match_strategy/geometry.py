@@ -163,6 +163,8 @@ def travel(poses):
 
 
 def sample(path, f):
+    if f >= 1.0:
+        return tuple(path[-1][1:])
     if f <= 0:
         return tuple(path[0][1:])
     for a, b in itertools.pairwise(path):
