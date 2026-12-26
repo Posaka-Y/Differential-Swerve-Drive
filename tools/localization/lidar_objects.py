@@ -259,7 +259,7 @@ def fit_mesh_rim(angles, depth, radius_prior=BASKET_D / 2):
             break
     err = np.hypot(cx - x, cy - y) - radius
     support = (x < cx) & (err < .012) & (err > -.012 - spread * .009)
-    if (not .095 <= radius <= RCAP or support.sum() < max(8, .28 * len(x))
+    if (not .095 <= radius <= RCAP or support.sum() < max(8, (.50 - .22 * spread) * len(x))
             or np.ptp(y[support]) < 1.3 * radius):
         return None
     # Fully resolved clean solid arcs need no angular quantization prior.

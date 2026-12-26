@@ -857,6 +857,27 @@ class ReplayTests(unittest.TestCase):
             t.seek(self.store, at)
             self.assertEqual(self.store.snapshot()["diagnosis"]["blockers"][0]["code"], primary)
 
+    def test_usb_hello_then_state_fast_preserves_preparing_after_reason(self):
+        for prev_reason in (1, 8):
+            now = [100.0]
+            store = HealthStore(clock=lambda: now[0])
+
+            def feed(k, *vals, rx_time):
+                now[0] = rx_time
+                layout = link.LAYOUT[k]
+                store.ingest_v3_packet(k, layout.unpack(layout.pack(*vals)), rx_time=rx_time)
+
+            # Previous stop/timeout left a non-zero op_reason in OFF.
+            # HELLO layout: (proto, build_id, constants_hash, boot_id, control_epoch)
+            feed(link.HELLO, 1, 42, 0, 10, 1, rx_time=100.0)
+            feed(link.STATE_FAST, 100, 0, 0, 0, 0, 0, 0, 0, prev_reason, 0, 0, 1, rx_time=100.0)
+            # Accepted start sends HELLO (new epoch) before STATE_FAST clears op_reason.
+            feed(link.HELLO, 1, 42, 0, 10, 2, rx_time=100.2)
+            feed(link.STATE_FAST, 105, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, rx_time=100.5)
+            snap = store.snapshot()
+            self.assertTrue(snap["flight"]["preparing"], f"prev_reason={prev_reason}")
+            self.assertEqual(snap["diagnosis"]["blockers"][0]["code"], "PREPARING")
+
 
 if __name__ == "__main__":
     unittest.main()

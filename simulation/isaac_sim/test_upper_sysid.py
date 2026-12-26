@@ -499,6 +499,8 @@ REAL_DATA = Path(os.environ.get("UPPER_SYSID_CAPTURES", sysid.REPO / ".local/fir
 @unittest.skipUnless(REAL_DATA.is_dir(), "local 12/17 SysID captures unavailable")
 class TestRealUpperSysId(unittest.TestCase):
     def test_candidate_actuators_holdout(self):
+        if str(sysid.REPO) not in sys.path:
+            sys.path.insert(0, str(sysid.REPO))
         from tools import upper_sysid_r_diagnosis as diag
 
         spec = json.loads((HERE / "upper_actuators_candidate_20261226.json").read_text())

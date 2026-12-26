@@ -237,7 +237,7 @@ class Flight:
                 # does not prove that an ARM has just been accepted.
                 self.preparing_since = now if epoch > self.epoch and fields.get("op_state") == 0 else None
             self.epoch = epoch
-        if fields.get("op_state") not in (None, 0) or fields.get("op_reason"):
+        if c and (fields.get("op_state") not in (None, 0) or fields.get("op_reason")):
             self.preparing_since = None
         if fields.get("odom_link_age_ms") is not None:
             self.link_boot = self.boot

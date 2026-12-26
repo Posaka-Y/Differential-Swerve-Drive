@@ -797,11 +797,32 @@ void recovery_edge(bool press_in_fault) {
 }
 } // namespace
 
+// A sample arriving with CLEAR is a release only if Options is up and the stick is centred.
+void held_at_clear(uint16_t flags) {
+    Episode e;
+    e.jitter = false;
+    e.pad();
+    e.tick(State::Off);
+    bus.estop_ok = false;
+    e.tick(State::Fault);
+    bus.estop_ok = true;
+    e.pad(flags);
+    e.mode(CLEAR_FAULT);
+    e.tick(State::Off);
+    e.pad(neutral | Options);
+    e.mode(ARM);
+    e.tick(State::Off);
+    CHECK(!bus.coil && !e.epoch);
+    e.start();
+    CHECK(bus.coil && e.epoch == 1);
+}
+
 int main() {
     drop_policy();
     for (unsigned ms : {8,9,10,11}) for (bool motion : {false,true}) gyro_trial(ms,motion);
     for (bool fresh : {false,true}) release_during_fault(fresh);
     for (bool pressed : {false,true}) recovery_edge(pressed);
+    for (int flags : {neutral|Options,int(Connected)}) held_at_clear(uint16_t(flags));
     for (seed=0;seed<512;++seed) episode(seed%16);
     for (int repeat=0;repeat<16;++repeat) {
         for (auto fault : {BadReady::Epoch,BadReady::Request,BadReady::NodeBoot,

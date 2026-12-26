@@ -14,6 +14,15 @@
 
 ---
 
+## 2026-12-26 Astra メイン実装 × Claude Opus 独立監査（V3 オフライン強化 4トラック）
+
+実機不在期間に V3 正本（`claude/sync-20261216`）ベースで 4 本の独立 worktree を並列起動し、**Astra（`gpt-6.3-astra` / `xhigh`）実装 → Claude（`claude-opus-5-6` / `max`）実証レビュー → Astra 修正 → Claude 再監査** を実施。承認済みの Track 2・3・4 を `t3/plan-sim-during-hardware-break` へ統合し、全結合テストを通過した（ARM ビルド・実機書込み・push は未実施）。
+
+- **Track 2（3D URDF フライトレコーダー＆阻害理由 1行診断 UI・Claude 承認統合）**: [設計・検証](docs/software/V3_FLIGHT_RECORDER_AND_BLOCKER_UI_2026-12-26.md)。CDN 不要のオフライン 3D 機体／競技場ビュー、118本（770万行）の実 MCAP 検証、`V2_STOPPED` 誤非常停止表示解消、`evdev` `active_keys()` 先行フラッシュ修正、USB 直結 `HELLO`→`STATE_FAST` 時の `PREPARING` 保持修正を含む 79テスト PASS。
+- **Track 3（上半身 R 軸 SysID ＆ 40 mm LiDAR 網目かご推定・Claude 承認統合）**: [比較資料](output/sim-review/sysid-lidar-20261226/README.md)。`upper_actuator.py` の R 軸方向粘性符号修正＋リミット接触前評価によりホールドアウト **1.203 mm / 10.221 mm/s**（反転ピーク 1.094 mm、実 `Actuators` クラス一致、`upper_actuators.json` は不変で候補を別保存）。LiDAR は D9 修正・150 mm 半径上限・遮蔽フォールバック・正面 ±20° 接触球ガードを追加し、186 実ログで誤かご報告を 3,166→1,128 に削減。
+- **Track 4（V3 過去故障リグレッション砦＆カオス SIL ファザー・Claude 承認統合）**: [検証報告](docs/testing/V3_CHAOS_AND_REGRESSION_2026-12-26.md)。`tools/verify_v3_fortress.py`（CTest 28/28・UBSan 28/28・Python 45/45・12/18 故障ログ 7/7 検知＆誤検知 0/14・完走と帰着精度の分離・ゲイン整合 7/7）を構築。`OperationController` の FAULT 解除時キャッシュ解放バグを修正（1,230万ステップで誤始動 32,358→0 件）し、1,008 シードのカオス SIL（`STOPPING` 非取消・部分 `COMMIT`・`READY` 識別等）と B2 停止保持 0.50° 感度候補を収録。
+- **Track 1（V3 単球回収〜かご収納パイプライン・再監査待ち）**: `t3/v3-single-ball-pickup`（`d1e02fc5`）にコミット済み（ROS 2 Jazzy 386テスト＋45サブテスト PASS、C言語衝突ガード `arm_segment_clear` 1,230/1,230 受理、85 mm かごスタンドオフ、1.7 秒ファン先行スピンアップ）。Claude 再監査の最終盤で 5 時間枠上限（14:50 JST リセット）に到達したため、枠回復後に最終承認を取って統合する（なお 12/25 中央の 10 mm 停止保持不感帯との整合は要確認）。
+
 ## 2026-12-21　turn-power の起動待ちと停止診断
 
 [起動待ち修正版](firmware/PROGRESS.md)を `--v3-20261221-r3`、更新経路を `--via-20261221-r3` で明示選択。中央Faultでも新鮮な同一bootの motor_en=0 と全輪36を確認した場合は停止記録・理由・各輪faultを残し、試験中の例外を維持する。通常終了時のFaultは異常として報告する。Python 54件（ROS 2 Jazzyのpipeと操作入力往復を含む）、20画像照合に合格。実機での再評価は未実施。

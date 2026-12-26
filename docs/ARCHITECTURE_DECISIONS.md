@@ -12,6 +12,7 @@
 
 | 論点 | 決定 |
 |---|---|
+| FAULT 解除後の Options 解放確認 | 2026-12-26。`OperationController` は `FAULT` 解除時に過去の中立解放キャッシュを引き継がず、`CLEAR_FAULT` 以降の新規中立解放を観測するまで `PREPARE` を受理しない（[運転・通信ライフサイクル](communication/OPERATION_AND_SIM_CONTRACT.md)準拠）。次期ビルドから適用し、配備済み R15 バイナリは build ID で固定維持。[検証報告](testing/V3_CHAOS_AND_REGRESSION_2026-12-26.md) |
 | V3 軌道追従の補正 | 2026-12-22。位置・方位の補正は中央200 Hzで行い、値は [control_gains.json](../config/control_gains.json) を実機・SIL・夜間既定の唯一の出所とする。初期値はV2実機実績の4.5/3.5、上限0.20 m/s・0.60 rad/s、D項0、低速の弱め幅0.05 m/s。機体定数ハッシュとは分け、実値は `CONTROL_DIAG` で記録する（不一致でも始動は止めない）。[経緯](../firmware/PROGRESS.md) |
 | V3 起動待ち | 2026-12-21。中央の始動期限を4秒、駆動のPREPARE後の未許可期限を5秒とする。C620応答後に出力許可を出さず300 ms保持するMOTOR_CHECKを含め、中央が先に停止判断できるようにする。許可後の監視期限は維持。 |
 | 中央・駆動クロック | 2026-12-20 ユーザー決定。中央と駆動3台のCPUに128 MHzを採用。APBとSysTickは16 MHz、制御周期・通信レートは維持。[実走](testing/V3_CLOCK128.md) |
