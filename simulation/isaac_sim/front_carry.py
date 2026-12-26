@@ -167,7 +167,8 @@ class Leg:
                     estimate_s=duration)
 
 
-def plan(guard, frame, entry, number, held, head_fraction=0.5, steps=None, lateral_m=0.0):
+def plan(guard, frame, entry, number, held, head_fraction=0.5, steps=None, lateral_m=0.0,
+         *, prefer_turn=False):
     if entry.get("status") != "ready":
         raise ValueError("The trench entry plan is not ready")
     leg = Leg(guard, frame, entry, number, held)
@@ -212,9 +213,9 @@ def plan(guard, frame, entry, number, held, head_fraction=0.5, steps=None, later
     steps.append(leg.arm(place, to_stow, None, 0.0, camps_after, "stow_with_supply"))
     q_carry = np.asarray(to_stow[-1])
     failures = []
-    # First every bearing reached without turning, then the turning candidates.
+    # The strategy comparison also evaluates a turning dock. Keep the default order.
     order = []
-    for turning in (False, True):
+    for turning in (prefer_turn, not prefer_turn):
         for beta in DROP_BEARINGS_DEG:
             straight = round(math.remainder(beta - place[2], 360.0), 6)
             phis = [p for p in DROP_LOCAL_DEG if p != straight] if turning else [straight]
@@ -308,6 +309,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--head-lateral-m", type=float, default=0.0,
                         help="place the front this far across the trench (+Y) from its lane")
+    parser.add_argument("--prefer-turn", action="store_true", help="Try rotating to deposit before the straight docks")
     args = parser.parse_args()
     if not 0.0 <= args.head_fraction <= 1.0:
         parser.error("--head-fraction must be in [0, 1]")
@@ -318,7 +320,7 @@ def main():
     steps = []
     try:
         result = plan(guard, frame, entry, args.trench, held, args.head_fraction, steps,
-                      args.head_lateral_m)
+                      args.head_lateral_m, prefer_turn=args.prefer_turn)
     except (RuntimeError, ValueError) as err:
         # Keep the verified legs before the failure for review and animation.
         result = dict(status="rejected", front=f"Front{args.trench}", reason=str(err), steps=steps)

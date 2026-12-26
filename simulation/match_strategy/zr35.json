@@ -1,0 +1,88 @@
+{
+  "trajectory": "trace.jsonl",
+  "opening_z_m": 2.843128,
+  "total_z_m": 7.445382,
+  "total_r_m": 3.350301,
+  "speed_floor_mm_s": 228.101,
+  "warped": [
+    {
+      "speed": 35,
+      "opening": 100.033,
+      "total": 416.78
+    },
+    {
+      "speed": 100,
+      "opening": 43.81,
+      "total": 231.631
+    },
+    {
+      "speed": 150,
+      "opening": 33.999,
+      "total": 200.016
+    },
+    {
+      "speed": 200,
+      "opening": 29.277,
+      "total": 185.122
+    },
+    {
+      "speed": 220,
+      "opening": 28.036,
+      "total": 181.313
+    },
+    {
+      "speed": 230,
+      "opening": 27.507,
+      "total": 179.71
+    },
+    {
+      "speed": 250,
+      "opening": 26.591,
+      "total": 177.0
+    },
+    {
+      "speed": 300,
+      "opening": 24.92,
+      "total": 172.495
+    },
+    {
+      "speed": 350,
+      "opening": 23.82,
+      "total": 170.042
+    }
+  ],
+  "theta15_s": 174.369,
+  "factors35": {
+    "push_north": 1.0,
+    "push_south": 1.0,
+    "fetch4": 3.941279,
+    "deposit4": 5.7936291,
+    "fetch9": 6.1292662,
+    "deposit9": 5.7374795,
+    "fetch10": 6.1440866,
+    "deposit10": 5.7945711,
+    "fetch11": 6.7880736,
+    "deposit11": 5.7486469,
+    "fall": 1.0,
+    "camp_stow": 5.7654193,
+    "supply_approach": 1.0,
+    "pickup": 7.1623175,
+    "to_gate": 1.0,
+    "presteer": 1.0,
+    "enter": 1.0,
+    "observe_rim": 1.0,
+    "pregrasp": 6.5720095,
+    "grip": 3.3212176,
+    "raise": 1.3068932,
+    "transport": 1.0,
+    "lower": 1.3069869,
+    "release_grip": 3.3213265,
+    "stow": 6.5723135,
+    "dock": 1.0,
+    "over_front": 5.5963158,
+    "front_settle": 1.0,
+    "retract_front": 5.5963156,
+    "exit": 1.0,
+    "clear_head": 1.0
+  }
+}

@@ -17,12 +17,12 @@ DEFAULT_REMOVED = ("Red02", "Red03", "Red04", "Red06", "Red07", "Red08", "Red09"
 
 
 class FieldPhysics:
-    def __init__(self, engine, tensor, ball_names):
+    def __init__(self, engine, tensor, ball_names, *, camp="RedCamp"):
         from camp_deposit_bench import HEIGHT, MARGIN, RADIUS, RIM
 
         self.height, self.margin, self.radius, self.rim = HEIGHT, MARGIN, RADIUS, RIM
         self.engine = engine
-        self.basket = tensor.create_rigid_body_view("/World/Field/Baskets/RedCamp")
+        self.basket = tensor.create_rigid_body_view(f"/World/Field/Baskets/{camp}")
         self.balls = {name: tensor.create_rigid_body_view(f"/World/Field/Supplies/{name}") for name in ball_names}
         if self.basket.count != 1 or any(view.count != 1 for view in self.balls.values()):
             raise RuntimeError("The native field must contain one basket and the four target balls")
