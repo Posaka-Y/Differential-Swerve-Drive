@@ -95,6 +95,13 @@ void *v3_sim_create(const float angles[3], float xy, float yaw, float v, float w
     return new (std::nothrow) Sim(angles, {xy, yaw, v, w, kd_xy, kd_yaw, taper}, ff, cap);
 }
 
+// Host-only readback of the live configuration, including the ABI argument mapping.
+uint32_t v3_sim_control_diag(void *ctx, host::ControlDiag *diag) {
+    if (!ctx || !diag) return 0;
+    *diag = static_cast<Sim *>(ctx)->core.control_diag(0);
+    return DSD_ROBOT_CONSTANTS_HASH;
+}
+
 void v3_sim_destroy(void *ctx) { delete static_cast<Sim *>(ctx); }
 
 int v3_sim_arm_and_seed(void *ctx, uint64_t now, const float steer[3]) {

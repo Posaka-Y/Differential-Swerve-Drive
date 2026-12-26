@@ -128,6 +128,33 @@ def compare(path, current):
     return result
 
 
+def completion(last, scenario, outcome, mismatch, spec):
+    """Preserve the recorded phase. A terminal MultiTrial home check follows dwell."""
+    if mismatch or not scenario:
+        return None, None
+    complete = outcome in ("complete", "completed", "PASS")
+    if scenario == "multi":
+        from tools.fullrate.multi_plan import PRESETS
+
+        count = sum(c.count for c in PRESETS.get(last.get("preset"), ()))
+        if (outcome == "aborted" and last.get("reason") == "home outside 30 mm / 2 degrees"
+                and count and last.get("round_index") == count and last.get("leg") == 2 * count - 1
+                and last.get("segment") == "home" and last.get("dwell") is True):
+            return True, False
+        if not complete or last.get("segment") != "home":
+            return complete, None
+        limits = .030, math.radians(2)
+    else:
+        if not complete:
+            return False, None
+        limits = tuple(spec.get(key, last.get(key, default)) for key, default in
+                       (("tolerance_m", .03), ("tolerance_rad", .08)))
+    errors = last.get("error_m"), last.get("error_rad")
+    if not all(type(x) in (int, float) and math.isfinite(x) for x in errors):
+        return True, None
+    return True, all(abs(x) <= limit for x, limit in zip(errors, limits))
+
+
 def analyse(path, spec):
     rows = read(path)
     d = digest.summarize(path, rows=rows, full=True)
@@ -192,11 +219,14 @@ def analyse(path, spec):
         v["history"] for name, v in d["counters"].items() if ":boot_count:" not in name
     )
     check(safety, "boot_history", history, warning=True)
-    check(
-        quality,
-        "incomplete",
-        int(d["outcome"] not in ("complete", "completed", "PASS")),
+    mismatch = any(
+        r.get("scenario", scenario) != scenario
+        or r.get("session") != last.get("session")
+        for _, r in statuses
     )
+    completed, accurate = completion(last, scenario, d["outcome"], mismatch, spec)
+    check(quality, "incomplete", int(not completed))
+    check(quality, "return_error", None if accurate is None else int(not accurate))
     peak(
         quality,
         "deviations",
@@ -234,11 +264,6 @@ def analyse(path, spec):
             check(quality, name, m[name], spec[name])
             if quality[name]["status"] == "FAIL":
                 events.append((d["peak_times"][name][1], name))
-    mismatch = any(
-        r.get("scenario", scenario) != scenario
-        or r.get("session") != last.get("session")
-        for _, r in statuses
-    )
     if any(v["status"] == "FAIL" for v in safety.values()):
         verdict = "FAIL"
     elif not scenario or mismatch or quality["incomplete"]["value"]:
@@ -261,6 +286,8 @@ def analyse(path, spec):
         "scenario": scenario,
         "session": last.get("session"),
         "phase": d["outcome"],
+        "run_completed": completed,
+        "return_accuracy_passed": accurate,
         "reason": last.get("reason"),
         "verdict": verdict,
         "safety": safety,
@@ -315,6 +342,8 @@ def markdown(r):
         f"# {r['scenario']} — {r['verdict']}",
         f"Phase {r['phase']} · {r['duration_s']} s"
         + (f" · {r['reason']}" if r["reason"] else ""),
+        "",
+        f"run_completed = {r['run_completed']} · return_accuracy_passed = {r['return_accuracy_passed']}",
         "",
         "Group | Check | Value | Max | Result",
         "---|---|---:|---:|---",

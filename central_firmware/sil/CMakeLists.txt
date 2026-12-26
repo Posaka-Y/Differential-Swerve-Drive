@@ -83,3 +83,32 @@ target_compile_options(steer_reversal_test PRIVATE -Wall -Wextra -Wpedantic -Wer
 target_include_directories(steer_reversal_test PRIVATE ../../firmware/canonical)
 target_link_libraries(steer_reversal_test PRIVATE differential_swerve_central_core canonical_drive)
 add_test(NAME steer_reversal_test COMMAND steer_reversal_test)
+
+# Exercise the relay build's real peer/epoch and 30 ms watchdogs on an in-memory bus.
+add_executable(central_chaos_fuzzer_test ../tests/central_chaos_fuzzer_test.cpp
+    ../../firmware/canonical/central_v3_app.cpp ../../firmware/canonical/central_v3_service.cpp
+    ../../firmware/src/protocol/upd1.c ../../firmware/canonical/odom_v3_app.c
+    ../../firmware/src/odometry.c ../../firmware/src/odom_gyro.c ../../firmware/src/odom_quality.c)
+target_include_directories(central_chaos_fuzzer_test PRIVATE ../../firmware/canonical)
+target_link_libraries(central_chaos_fuzzer_test PRIVATE differential_swerve_central_core canonical_drive)
+target_compile_features(central_chaos_fuzzer_test PRIVATE cxx_std_17)
+target_compile_definitions(central_chaos_fuzzer_test PRIVATE DSD_CAN_RELAY)
+target_compile_options(central_chaos_fuzzer_test PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
+add_test(NAME central_chaos_fuzzer_test COMMAND central_chaos_fuzzer_test)
+
+add_executable(stationary_hold_sweep stationary_hold_sweep.cpp drive_plant.cpp)
+target_include_directories(stationary_hold_sweep PRIVATE ../../firmware/canonical)
+target_link_libraries(stationary_hold_sweep PRIVATE canonical_drive)
+target_compile_features(stationary_hold_sweep PRIVATE cxx_std_17)
+target_compile_options(stationary_hold_sweep PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
+add_test(NAME stationary_hold_sweep COMMAND stationary_hold_sweep --compare)
+
+# The legacy comparison plant exports its own drive symbols. Never resolve the
+# V3 bridge against that archive, even if all the target names still exist.
+foreach(bridge IN ITEMS sil_bridge_cli dsd_v3_sim)
+    get_target_property(links ${bridge} LINK_LIBRARIES)
+    if(NOT "canonical_drive" IN_LIST links OR NOT "differential_swerve_central_core" IN_LIST links
+       OR "sil_plant" IN_LIST links)
+        message(FATAL_ERROR "${bridge} must link the canonical V3 core and drive: ${links}")
+    endif()
+endforeach()

@@ -14,6 +14,7 @@ tools/linux/run_trial_eval.sh --sim --spec "$SPEC" --baseline review/eval_report
 
 - 単体 MCAP、分割 bag、bag が一つだけ入った試験フォルダに対応。`--spec`（PyYAML）省略時は /trial/status の scenario と許容値を使用。既定の出力先は入力ディレクトリ配下の eval/、単体ファイルなら拡張子を除いたパス配下の eval/。eval_report.json と .md は各 6 KiB 以内。truncated は詳細省略。異常時は windows/event_N.csv に ±0.5 秒を間引いて最大3件保存する。
 - safety は safety_fault、異常遷移、bus_off、CAN・TX 破棄増分、電源 critical、位置・角度の安全限界。電源は power_critical、voltage_warning=critical、電圧喪失（0 V 以下）を確認。運用上の低電圧閾値は未確定。オフライン専用 YAML で critical_battery_v 以下を指定できる。quality は完走、逸脱・保持再回転ゼロ、同期絶対値 p95 ≤ 1000 µs、追従中と dwell 中の位置・角度ピーク。Scenario と同じ tolerance_m/rad（0.03 m、0.08 rad）と safety_m/rad（0.35 m、0.6 rad）を使う。オフライン専用の tracking_peak、hold_peak は輪速 rad/s の上限。
+- `run_completed`（全行程の完了）と `return_accuracy_passed`（終点の精度）を別々に出す。multi は最終 home の 30 mm・2°、通常試験は終点の tolerance_m/rad で採点する。旧 multi の `home outside 30 mm / 2 degrees` は、既知プリセットの最終往復・最終 leg・home 静止中がそろう場合だけ完走・精度不合格とする。途中中止・終点計測なしは帰着精度 null。元の phase、理由、safety_fault は保存する。
 - 新規安全異常や完走時の品質違反は FAIL。完走記録なし・試験混在は INCOMPLETE。履歴のみ、再起動・飽和・失効等で増分不明は WARN。欠測項目は UNKNOWN、PASS は観測範囲内の評価。実機の運転許可には使わない。[試験方針](../../docs/testing/TEST_POLICY.md)参照。終了0は生成成功、引数不正は2、形式・入出力エラーは1。`--strict-exit` で FAIL も1。
 - `--baseline` は MCAP、digest.json、eval_report.json。双方にある指標の B（今回）− A（前回）を比較し、減少を IMPROVED、増加を REGRESSED、同値を UNCHANGED と表示。diagnostics/report.json または result.json があれば停止コードと取得可能な単発 RPM 異常の推定を併記する。
 - SysID は自動（`--with-sysid` で有効、`--no-sysid` で無効）。対象信号がなければ skipped。sysid/ にデータセットと候補を作り、後半30%での駆動軸ごとの最大 RMSE・最小 R² と validated_on_holdout を表示する。試験合否とは独立。

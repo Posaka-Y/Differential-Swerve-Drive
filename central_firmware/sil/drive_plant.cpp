@@ -38,7 +38,9 @@ void MotorPlant::advance(unsigned ms, int16_t m1, int16_t m2) {
     delayed[0]=(a+b)*.5;
     delayed[1]=(a-b)*.5;
     // Smooth steering friction, separate wheel breakaway and rolling friction.
-    const double steer=steer_mode+dt*(common-1.14*steer_mode-343*std::tanh(steer_mode))/2.889;
+    const double torque=common+steer_load;
+    const double steer=(steer_mode==0 && std::abs(torque)<=steer_breakaway) ? 0 :
+        steer_mode+dt*(torque-1.14*steer_mode-343*std::tanh(steer_mode))/2.889;
     double drive=drive_mode+dt*(diff-damping*drive_mode-std::copysign(rolling,drive_mode==0 ? diff : drive_mode))/inertia;
     if ((drive_mode==0 && std::abs(diff)<=stiction) ||
         (drive_mode*drive<0 && std::abs(diff)<=rolling)) drive=0;

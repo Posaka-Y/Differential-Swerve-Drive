@@ -221,3 +221,34 @@ class Evaluation(unittest.TestCase):
             self.assertEqual(r["verdict"], verdict)
             self.assertEqual(r["metrics"]["sync_us"], 120)
             self.assertIn("skipped", r["sysid"]["status"])
+
+    def test_final_home_is_independent_of_tracking_and_completion(self):
+        from math import radians
+
+        status = dict(scenario="multi", preset="hold", phase="aborted", segment="home",
+                      reason="home outside 30 mm / 2 degrees", round_index=5, leg=9,
+                      dwell=True, safety_fault=True, error_m=.01675, error_rad=radians(2.28),
+                      deviations=0, quality_pass=True)
+        path = self.root / "home.jsonl"
+
+        def report(**changes):
+            row = dict(t=0, topic="/trial/status", data=status | changes)
+            path.write_text(json.dumps(row) + "\n")
+            return evaluate(path, self.out, sysid=False)
+
+        r = report()
+        self.assertEqual((r["phase"], r["verdict"]), ("aborted", "FAIL"))
+        self.assertTrue(r["run_completed"])
+        self.assertFalse(r["return_accuracy_passed"])
+        self.assertEqual(r["safety"]["safety_fault"]["status"], "FAIL")
+        for reason in ("operator stop", "tracking safety limit", "保持期限超過"):
+            self.assertFalse(report(reason=reason)["run_completed"])
+        early = report(round_index=4, leg=7)
+        self.assertFalse(early["run_completed"])
+        self.assertIsNone(early["return_accuracy_passed"])
+        status.update(phase="complete", safety_fault=False, reason=None)
+        self.assertEqual(report()["verdict"], "FAIL")
+        self.assertTrue(report(error_m=.03, error_rad=-radians(2))["return_accuracy_passed"])
+        self.assertFalse(report(error_m=.0301, error_rad=0.)["return_accuracy_passed"])
+        del status["error_rad"]
+        self.assertIsNone(report()["return_accuracy_passed"])

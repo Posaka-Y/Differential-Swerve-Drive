@@ -87,7 +87,8 @@ OperationOutputs OperationController::step(uint32_t now, const OperationInputs &
             state_ = OperationState::Off;
             reason_ = OperationReason::None;
         }
-        options_released_ = !in.options_start && in.clear_fault && fresh && sample_.axes_neutral &&
+        options_released_ = (!config_.require_release_on_clear || new_sample) &&
+                            !in.options_start && in.clear_fault && fresh && sample_.axes_neutral &&
                             !sample_.options && !sample_.circle;
         new_sample = false; // Recovery observation is not a start event.
     }
