@@ -1,4 +1,4 @@
-# V3 フライトレコーダーと「なぜ動かないか」の表示
+# SWERVE TRACE — V3 の走行再生と停止理由の確認
 
 2026-12-26。比較元 `c6c686e4`。対象は [Robot Health Monitor](../../tools/health_monitor/README.md) と既存の走行記録。実機の運転許可、停止判定、押下の受理、ログ収録プロファイルは変更していない。モニターから再始動・異常解除・再送はできない。判定の扱いは[試験方針](../testing/TEST_POLICY.md)に従う。
 
@@ -13,11 +13,24 @@ python3 tools/health_monitor/app.py --headless --log "$BAG" --replay
 python3 tools/health_monitor/app.py --headless --log "$TRIAL/samples.jsonl" --replay
 ```
 
-- 上端の「要求 ｜ いまの段階 ｜ 進めない理由 ｜ 再開の条件」に優先度の高い一件が出る。右の一覧で各局・他系統・保持状態と証拠を読む。たとえば「回収 ｜ 走行 / RUN_ROUTE ｜ カメラの色が未受信 ｜ カメラノード起動と自色設定を確認」。表示が空でも運転許可や物理静止の証明にはならない。
-- 「ログを選択」には `.local/` 内の最近の MCAP と JSONL を表示する。「再生」で索引作成後に先頭から進む。JSONL の「追従」は更新中のファイル用。CLI の `$BAG` は単一の MCAP ファイルを指す。過去ログの再生中は現在のロボットの状態を表示しない。
-- スライダーを動かすとその時刻で停止する。青は状態遷移、赤は異常の出現。「前の異常」「次の異常」「次の遷移」または一覧から選び、「異常で停止」を選ぶと次の異常で自動停止する。再生速度は画面で 0.25〜4 倍。終端で停止し、再生ボタンで先頭に戻る。ライブ中の一時停止は画面だけを止める。
-- 3D 画面ではドラッグまたは矢印キーで回転、ホイールまたは＋−で拡縮する。「機体追従」と「全景」を切り替え、「走査」「比較」で重ね描きを選ぶ。デモには合成した腕・走査点・測定輪比較があり、「異常テスト」で U2 の異常を確認できる。
-- 標準の V3 API は USB を開かない。個別 USB 点検、既存の 2D Field Map、Pixel v1、HTTPS と HTTP の同時配信、電源・CAN・駆動・イベントの表示も従来通り利用できる。
+- 上端の「要求 ｜ 現在 ｜ 進めない理由 ｜ 再開条件」に優先度の高い一件が出る。「診断」で各局・他系統・保持状態の根拠を、「入力」で Options の観測履歴を読む。阻害理由が出ていなくても運転許可や物理静止を意味しない。
+- 左上のフォルダーを開き、試験名・日付・ID で `.local/` 内の MCAP と JSONL を検索する。新しい順に最大 100 件。「先頭から再生」で索引を作成して再生する。「追従」は更新中の JSONL 用。過去のリプレイと現在の観測を混同しないよう、右上に監視元を表示する。
+- 3D 画面ではドラッグまたは矢印キーで回転し、ホイール・ピンチ・＋−で拡縮する。「機体追従」「俯瞰」「全景」と、右下の視点リセットを使う。地図を押すと全景になる。LiDAR、軌跡、比較の表示は個別に切り替えられる。U1〜U3 のボタンは CAD 上で各局の位置と電流指令を示す。もう一度押すと解除する。
+- 「CAD」と「簡易」は同じ記録時刻を使う。WebGL 2 が使えない端末、GLB の読込失敗、描画コンテキストの消失時は簡易表示に戻る。CAD の読込中も再生と診断を使える。
+- スライダーを動かすとその時刻で止まる。再生の隣のボタンか、スライダー上の左右キーで 100 ms ずつ前後に移動する。緑のひし形は状態遷移、赤は異常の出現。「前の異常」「次の異常」「次の遷移」または一覧から選ぶ。マーカーが重なる場合は一覧で各時刻に移動できる。「異常で停止」を選ぶと次の異常で自動停止する。再生は 0.1〜8 倍。終端で停止し、再生ボタンで先頭に戻る。
+- 「接続設定」に V3 API・USB・USB解放・デモを集約した。ライブ中の一時停止は画面だけを止める。電源・CAN・駆動・イベント・従来の 2D Field Map は下にスクロールして確認する。標準の V3 API は USB を開かない。デモでは合成した腕・走査点・測定輪の比較と異常テストを確認できる。
+- ローカルと VPN の 2 アドレスだけに同一の画面を出すには、上のコマンドに `--host 127.0.0.1 --also-host "$VPN_IPV4" --port 8776` を付ける。追加アドレスは主アドレスと同じプロトコルで、既存の HTTPS 併用オプション `--http-port` とは排他。アクセス可能な全端末でログ選択と再生位置を共有する。
+
+### CAD の更新
+
+通常の起動に Node.js、npm、外部 CDN は不要。[GLB](../../tools/health_monitor/static/robot.glb) と [Three.js・Meshopt デコーダー](../../tools/health_monitor/static/three-loader.min.mjs) を同梱している。[ライセンス](../../tools/health_monitor/static/LICENSES.txt)。モデルを差し替える場合だけ、Git LFS の車体メッシュ、Node.js、npm、uv を開発 PC に用意し、次を実行してサーバーを再起動する。
+
+```sh
+(cd tools/health_monitor/model_build && npm ci --ignore-scripts && npm run build)
+python3 -m unittest discover -s tools/health_monitor
+```
+
+[変換スクリプト](../../tools/health_monitor/model_build/build_model.py) は [URDF](../../exports/urdf/URDF_description/urdf/URDF.urdf) の visual が参照する Fusion DAE 29 個だけを読む。リンクの階層、原点、軸、visual の姿勢と色を保ち、材質ごとに面を削減する。陰影の焼き込みは同じ剛体の内側に限る。表示用の形状は衝突判定・クリアランス計測には使わない。変換元 447,506,713 バイト、5,847,568 三角形から、2,944,252 バイト、描画時 262,628 三角形にした。開発 PC の HTTP gzip 転送で GLB 本体は 1,848,904 バイト。端末ごとの速度は転送と描画の両方に依存する。
 
 ### Options の調べ方
 
@@ -61,21 +74,24 @@ python3 tools/health_monitor/app.py --headless --v3-api --observe-ros --observe-
 - [replay.py](../../tools/health_monitor/replay.py) は既存の [bagpack 読取器](../../tools/bagpack/mcap_reader.py) を使い、対象外の画像・USBトレース等を除く。非圧縮 MCAP と JSONL は Python 標準ライブラリで動く。Zstd または LZ4 圧縮済みの MCAP にはそれぞれ `zstandard` または `lz4` を事前に用意する。実行中に外部配信元へアクセスしない。
 - MCAP の log_time または JSONL の記録時刻を先頭からの秒に変換し、2 秒間隔の状態保存と二分探索で巻き戻す。時刻のない行は 20 ms 刻みの参考値とし、画面に補完ありと表示する。停止中は age・入力履歴・回転角も止まる。対象データと索引はメモリーに保持するため長時間記録はファイル単位で開く。走査は表示時に展開する。
 - 電源断などで MCAP 末尾が欠けた場合、復号済みの区間があれば `truncated: true` と「末尾欠損」を表示して再生する。途中で切れたチャンクの内部や、末尾以降の状態は不明。復号済みの行がない場合、ヘッダー不正、未対応の圧縮形式はエラーとして扱う。
-- [flight.py](../../tools/health_monitor/flight.py) と [flight.js](../../tools/health_monitor/flight.js) は Canvas の透視投影でリンクを簡略描画する。機構の基準点は [URDF](../../exports/urdf/URDF_description/urdf/URDF.urdf) の固定変換・回転軸・直動軸を合成し、CAD の −Y 前方を走行系 +X に変換。外装メッシュ、板厚、カップ形状等は模式図。接地中心高 33.8 mm は[設計参照値](../control/ROBOT_TRANSFORMS.md)。**サスペンションの上下動は未計測**。
-- [機体定数](../../config/robot_constants.json)の車輪半径 32.5 mm、モジュール半径 250 mm を使う。実装上の局配置は [取付設定](../../config/drive_installation.json) から生成した CAN ID 順 +60°、−60°、180°。中央の [to_body](../../central_firmware/include/control/drive_installation.h) と同じくローカル舵角に方位を足す。回転は wheel_link の記録または輪速積分を用い、判明した mask の符号を反映。電流は原則 M1/M2 指令の絶対値和。返信実測やローター角を意味しない。
-- 上半身は [現行 V3 の SI 変換](../../ros2_ws/src/dsd_ros2/dsd_ros2/frames.py) に合わせて qZ = z_m、qR = sum(r_limits) − r_m、qθ = theta_rad。開は −60 mm、閉は 0 mm。DM の θ = 0 は通常域 −358.6〜−91.4° 外の代用値。腕を灰色の参考形状にして「θ 未計測」と表示し、Z と R は残す。状態が欠測・失効した腕は非表示。
+- [flight.py](../../tools/health_monitor/flight.py) と [flight.js](../../tools/health_monitor/flight.js) が表示用の姿勢を決める。[cad.mjs](../../tools/health_monitor/cad.mjs) はメートル・Z 上向きで、CAD の −Y 前方を走行系 +X に合わせる。接地中心高 33.8 mm は[設計参照値](../control/ROBOT_TRANSFORMS.md)。簡易表示は Canvas の透視投影。
+- CAD は操舵軸の取付方位から、CAN ID 順に CAD の 2、1、3 番を対応付ける。車軸と鉛直方向の外積で転がり方向を求め、操舵軸の符号を補正する。CAD の操舵軸半径は約 270 mm。簡易表示と比較線は従来通り[機体定数](../../config/robot_constants.json)の公称半径 250 mm、車輪半径 32.5 mm を使う。制御に使う定数は変えていない。
+- [取付設定](../../config/drive_installation.json) 由来の方位 +60°、−60°、180°を各局の舵角に加え、記録または積分した輪の回転角に既知の極性を反映する。歯車は減速比に基づく参考表示。測定輪は J4/J5/J6 の速度があるときのみ 50 ms 以内の連続標本を積分する。**サスペンション上下動は未計測**で平面上の公称姿勢を使用する。電流は原則 M1/M2 指令の絶対値和。
+- 連続再生中の地図姿勢・車輪・CAD 上半身は、同じ記録・起動世代・極性で、記録間隔 250 ms 以内かつ移動量 0.5 m 以下の表示標本間を最大 100 ms で補間する。数値は最新の標本。停止とシークは指定時刻の標本をそのまま描く。
+- 上半身は [V3 の SI 変換](../../ros2_ws/src/dsd_ros2/dsd_ros2/frames.py) に合わせて qZ = z_m、qR = sum(r_limits) − r_m、qθ = theta_rad。開は −60 mm、閉は 0 mm。DM の θ = 0 は通常域外の代用値で、灰色の参考形状に「θ 未計測」と表示し Z と R は残す。ライブや上半身の記録があるログで状態が欠落・失効した腕は非表示。**上半身標本が全編にない記録**に限り、CAD で「上半身はCAD参考姿勢」を表示する。固定姿勢は θ = −355°、qZ = 0、qR = 125 mm、指の変位 0。チェックを外すと消える。計測値は空欄のままで、診断にも使わない。
 - 水色は中央融合 `/odom`、黄は `/sysid/telemetry` の J4/J5/J6 速度だけを積分した比較。ω = (J5−J6)/(y6−y5)、vy = J4−x4ω。初回と 50 ms 超の欠測後は有効な中央姿勢を初期値にする。紫は同じ odom 座標の独立した F405 生姿勢があるときだけ描く。追加記録として `/odom/wheel_only` と `/odom/f405_raw` または JSONL の `wheel_pose` と `raw_pose`（x_m, y_m, yaw_rad）を読める。標準の V3 raw は独立した pose を含まない。`/localization/shadow_pose` は地図推定の別配信なので測定輪扱いしない。
-- FULL かつ地図姿勢があれば木枠上に配置し、比較姿勢は中央との相対変換で地図に重ねる。欠測時は仮原点と明記する。[既存地図](../../ros2_ws/src/dsd_ros2/dsd_ros2/monitor_api_node.py)と同じ 7.000 × 6.924 m、木枠 16 本。走査点は反転取付行列と前方 275 mm のオフセットを適用し最大 360 ビームに間引く。表示時の姿勢による概略の重畳で、走査中の運動は補償しない。
+- 新鮮な地図姿勢と FULL があれば木枠上に配置する。再生時だけ、新鮮な PARTIAL の記録座標も参考表示し、未拘束軸を明記する。軌跡の緑は FULL、黄は PARTIAL。ライブの FULL 条件、出発判定には影響しない。比較姿勢は中央との相対変換で重ねる。地図の欠測時は仮原点と明記する。[既存地図](../../ros2_ws/src/dsd_ros2/dsd_ros2/monitor_api_node.py)と同じ 7.000 × 6.924 m、木枠 16 本。走査点は反転取付行列と前方 275 mm のオフセットを適用し最大 360 ビームに間引く。表示時の姿勢による概略の重畳で、走査中の運動は補償しない。
 
 ## HTTP と回帰試験
 
 | 操作 | 内容 |
 |---|---|
 | GET /api/state | 既存情報に diagnosis（banner、blockers、notes、input）、flight（poses、arm、scan、spin 等）、replay を追加 |
-| GET /api/model | 取付角・寸法・地図・URDF の有無 |
+| GET /api/model | 取付角・寸法・地図・URDF の有無・表示用の機体定数 |
+| GET /api/sources?q= | 試験名、日付、ID などをパスの部分一致で絞る。共有先を指す `.local` 自体のリンクを解決し、その外へ出るリンクを除外する |
 | POST /api/source | `{"mode":"log","path":"…","replay":true}`。HTTP からの選択は解決後のパスがリポジトリの .local 配下にある通常ファイルに限る |
 | GET /api/replay | 再生中は時刻・長さ・速度・markers、索引未作成時や他の入力元では null |
-| POST /api/replay | `{"action":"seek","time_s":3.25}`、`{"action":"jump","kind":"anomaly","previous":true}`、kind は state も可。play、pause、speed（speed 0.1〜8）、pause_on_anomaly（enabled 真偽値）。不正値は 400、対象なしは 409 |
+| POST /api/replay | `{"action":"seek","time_s":3.25}`、`{"action":"jump","kind":"anomaly","previous":true}`、kind は state も可。play、pause、speed（speed 0.1〜8）、pause_on_anomaly（enabled 真偽値）。ブラウザーは記録の id も付ける。不正値は 400、対象なしまたは記録の切替後に届いた古い id は 409 |
 
 ```sh
 python3 -m unittest discover -s tools/health_monitor
@@ -83,6 +99,7 @@ python3 -m unittest discover -s tools/trial_diagnostics
 # mcap モジュールと既存の DEV9 記録 3 走がある場合
 DSD_DIAGNOSTIC_LOGS=.local/firmware/tests python3 -m unittest discover -s tools/trial_diagnostics
 node --check tools/health_monitor/flight.js
+node --check tools/health_monitor/cad.mjs
 ```
 
 2026-12-26 の開発 PC で、模擬 CDR・JSONL、12/20 の試験形式、12/21 の R13 MCAP（自動極性確認とフィールド）を読み取り専用で照合。ブラウザーは Chromium の 1260 px と 390 px でデモ・異常・シークを確認。既存の任意統合テストは、`b297bcf2` 以降の復号器が DEV9 の非ゼロ起動累計で終了 1 を返すため、各記録の先頭・末尾の同一累計と終了 1、復号エラー 0、3 局の連続性、従来の診断結果を個別に検証する。復号器の合否は変えていない。mini PC 配備、実機の給電・操作、ROS 2 購読と evdev の実機結合は未実施。
@@ -90,3 +107,12 @@ node --check tools/health_monitor/flight.js
 ### 2026-12-26 レビュー後の再確認
 
 比較元 `d795d280`。開発 PC でモニター 63 件と試験診断 15 件（実記録を使う任意試験を含む）が通過した。ローカルの MCAP 86 件、対象 6,124,623 行で索引作成と終端・中間・先頭への移動を確認。診断を評価した標本では、駆動の保持だけを根拠にした非常停止の表示、既知の中央 FAULT よりホスト中止が先に出る例はなかった。`b2e931` の最後の SET から約 1.4 ms 後に同一世代・マスクの ACK があり、中止理由を ACK 観測済みの区分で表示した。末尾欠損、入力イベントの消失、ROS 標本異常、ブラウザー切断は模擬入力で検証した。実機側の停止動作や物理接点の検証は行っていない。
+
+
+### 2026-12-26 CAD 表示と再生画面の確認
+
+比較元 `3c77dbca`、実装 `74bed6ff`、HTTP キャッシュ対応 `d16d2978`、名称・ロゴ `d4555869`。モニター 69 件と試験診断 15 件が通過した。開発 PC で同梱の GLB を標準起動から読み、再ビルド後のモデル、ライブラリ、ライセンスの SHA-256 が一致した。GLB の操舵軸・車軸、全関節、腕 15 姿勢の基準点を [オフライン試験](../../tools/health_monitor/test_cad.py) で照合した。
+
+- 実 MCAP 86 本の対象 6,124,623 行を索引化し、中間、終端、0.1 秒、先頭、中間の計 430 回シーク。1 回目と 2 回目の中間で `flight` が一致した。上半身を含む実記録はこの集合にない。上半身の表示更新には模擬入力、途中失効の検証には合成 JSONL を使った。
+- Chromium の 1586 × 992 と 390 × 844 で 12/24 トレンチ実走 `5bcfb8` を確認。記録 `b2e931` への切替、100 ms 送り、異常移動・自動一時停止、CAD と簡易表示、各視点、各局選択、WebGL 無効・コンテキスト消失と監視通信断を確認した。回線を切る試験は開発用ブラウザーの状態取得だけを遮断している。
+- 開発 PC の RTX 5070 Ti、1440 × 900、等速再生中の短い区間で毎秒約 52〜54 回描画した。HTTP の観測標本取得と描画周期は異なる。端末やネットワークの性能保証はしていない。mini PC、スマホ実機、実機の新しい動作試験は未実施。

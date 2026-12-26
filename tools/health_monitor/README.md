@@ -1,13 +1,21 @@
-# Robot Health Monitor
+# SWERVE TRACE
 
-ロボットの正常性（CAN バス健全性・INA228 バッテリー電圧/電流・駆動 3 ユニットの電流/温度/エラー/鮮度・F405 ODOM/IMU）を **読み取り専用** でリアルタイム監視する軽量モニターです。アクチュエーター指令や電源 ON / Flash 書込みは一切送信しません。
+SWERVE TRACE（スワーブトレース）はロボットの正常性（CAN バス健全性・INA228 バッテリー電圧/電流・駆動 3 ユニットの電流/温度/エラー/鮮度・F405 ODOM/IMU）を **読み取り専用** でリアルタイム監視する軽量モニターです。アクチュエーター指令や電源 ON / Flash 書込みは一切送信しません。
 
 ## V3 の停止理由と 3D 記録再生
 
-[フライトレコーダーの操作・判定根拠・対応形式](../../docs/software/V3_FLIGHT_RECORDER_AND_BLOCKER_UI_2026-12-26.md)。上端の1行と入力履歴で状態を確認できます。3D・タイムラインはオフラインで使えます。MCAP は単一ファイルを選び、JSONL は再生または追従を選びます。
+[SWERVE TRACE の操作・判定根拠・対応形式](../../docs/software/V3_FLIGHT_RECORDER_AND_BLOCKER_UI_2026-12-26.md)。上端で要求・現在の段階・停止理由・再開条件を確認し、右側（スマホは再生バーの下）の「診断」「入力」で根拠を追えます。電源・CAN・駆動・イベントの詳細は下にスクロールします。
+
+- フォルダーから試験名、日付、ID を検索します。単一 MCAP を選んで「先頭から再生」を押します。JSONL は再生と追従を選べます。
+- 「機体追従」「俯瞰」「全景」を切り替え、ドラッグで回転、ピンチかホイールで拡縮します。U1〜U3 のボタンで対応する駆動ユニットを確認できます。軌跡の緑は FULL、黄は記録中の PARTIAL です。
+- 上半身の記録が全編にないときは CAD の参考姿勢を表示します。チェックを外すと非表示になります。「簡易」は従来の模式図です。WebGL 2 がない場合も切り替わります。
+- 時刻を選ぶと一時停止します。再生ボタン横の前後送りは 100 ms 刻みです。異常・遷移の目印が重なった場合は下の一覧から選びます。
+- 同梱の [GLB](static/robot.glb) とローカルの Three.js で動きます。通常の起動に Node.js や CDN は不要です。[CAD 再生成手順](../../docs/software/V3_FLIGHT_RECORDER_AND_BLOCKER_UI_2026-12-26.md#cad-の更新)と[ライセンス](static/LICENSES.txt)を参照してください。
 
 ```sh
 python3 tools/health_monitor/app.py --headless --log "$BAG" --replay
+# 同じ記録をローカルと指定した VPN アドレスだけで共有する場合
+python3 tools/health_monitor/app.py --headless --port 8776 --also-host "$VPN_IPV4" --log "$BAG" --replay
 ```
 
 標準 API にない入力・走査の追加観測は同じ mini PC の V3 API 監視時に `--observe-ros` と `--observe-pad` で有効にします。自動往復では `--input-profile multi` で物理 R1 が不要なことを開始前から表示できます。これらは表示専用です。
@@ -27,7 +35,7 @@ python3 mobile/serve.py --ip 10.42.0.1 --central-v3-api --http-port 8766
 - Pixel 5a の既存 APK v0.5.0 は起動時に表示される公開 CA をアプリに読み込み、`https://10.42.0.1:8765` に接続します。再ビルドは不要です。
 - `V3 API` は既定で `http://127.0.0.1:8780/api/v1/state` を 10 Hz で読みます。USB は開きません。API 停止時は更新中の `.local/firmware/tests/*/samples.jsonl` の最新値を表示し、API 復帰時に戻ります。電流は合計 I です。
 - 単体点検は `--v3-usb [PORT]`（pyserial 必須）。API が稼働中または USB が使用中なら API 監視へ移ります。直接接続時は HELLO と TIME_SYNC のみ送信し、M1/M2 を個別表示します。ROS 2 起動前に「USB解放」を押してください。
-- ログ選択から「再生」「追従」を選べます。CLI では `--log PATH --replay` が再生、`--log PATH` が追従です。
+- ログ選択から「先頭から再生」「追従」を選べます。CLI では `--log PATH --replay` が再生、`--log PATH` が追従です。
 - 自動起動は下記インストーラの `--mode v3-api` が既定です。`v3-usb`、`v2-usb`、`demo` も選べます。HTTPS は 8765、HTTP は 8766 で、`--http-port 0` で HTTP を無効化できます。
 
 ## V2・デモ・ログ
