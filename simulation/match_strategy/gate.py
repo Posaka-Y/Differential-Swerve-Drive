@@ -18,16 +18,18 @@ from .geometry import lane, rotate
 from .planner import Policy
 
 
-def drill(policy, retake, side, seed, noise):
+def drill(policy, retake, side, seed, noise, *, index=None, start=None, held=True, raised=False):
+    """Default to the historical loaded gate drill. Optional indices are field-fixed."""
     game = Match(policy, None, seed, side, noise, trace=True)
     actor = game.players[side]
     me, other = actor.me, actor.other
-    i = 1 if side else 2
+    i = (1 if side else 2) if index is None else index
     g = lane(side, i)
-    actor.pose = tuple(g["stage"])
+    actor.pose = tuple(g["stage"]) if start is None else tuple(start)
     me.catch(4)
     me.bank()
-    me.catch(12)
+    if held:
+        me.catch(12)
     if retake:
         other.catch(4)
         other.bank()
@@ -63,7 +65,18 @@ def drill(policy, retake, side, seed, noise):
     actor.process = run()
     game.play()
     times = {e["kind"]: e["t"] for e in game.events if e["s"] == side}
-    return [times.get("retake" if retake else "lift"), times.get("placed"), times.get("filled")]
+    lift = times.get("retake" if retake else "lift")
+    if raised:
+        # Do not count initial lip contact, or even a lift command cut off by the buzzer.
+        lift = next(
+            (
+                m["end"]
+                for m in game.moves[side]
+                if m["name"] == "raise" and m["end"] - m["t"] >= m["duration"] - 1e-8
+            ),
+            None,
+        )
+    return [lift, times.get("placed"), times.get("filled")]
 
 
 def time_curve(values):

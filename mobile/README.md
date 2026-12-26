@@ -12,7 +12,7 @@ python3 mobile/serve.py --ip 10.42.0.1 --central-v3-api --http-port 8766
 
 ブラウザーでは `http://10.42.0.1:8766` を開きます。APK と CA は不要です。HTTP は平文で監視元の切替も可能です。不要なら `--http-port` を省略します。
 
-Pixel 5a では、表示された `DSD-monitor-CA.crt` をアプリ内で読み込み、`https://10.42.0.1:8765` に接続します。監視には既存 v0.5.0 と同じ `GET /api/v1/state` を使います。相手の観察を1タップで入力するには [v0.6.0 の開発用APK](../output/mobile/dsd-monitor.apk) を使います。ROS 2 の合算電流はブラウザーで確認できます。
+Pixel 5a では、表示された `DSD-monitor-CA.crt` をアプリ内で読み込み、`https://10.42.0.1:8765` に接続します。監視には既存 v0.5.0 と同じ `GET /api/v1/state` を使います。観察から次の列の候補を出すには [v0.7.0 の開発用APK](../output/mobile/dsd-monitor.apk) を使います。ROS 2 の合算電流はブラウザーで確認できます。
 
 `--central-v3-api [URL]` は既定で `http://127.0.0.1:8780` を参照し、USB を開きません。単体点検には `--central-v3 [DEVICE]`、オフライン確認には `--health-demo` を指定できます。[監視元と自動起動の詳細](../tools/health_monitor/README.md)
 
@@ -64,6 +64,12 @@ Androidが「インターネット接続なし」と表示しても機体Wi-Fi�
 
 「かごずれ」から列と方向を記録する。第1側と第4側はフィールドの列番号、手前は自陣側、奥は相手側。直ったら「定位置」を選ぶ。ずれや「作業失敗」を記録しても、各列の相手の状態は変わらない。
 
+進入前に相手が向かいそうな列は右上「相手の狙い」で1列だけ記録する。T番号に黄色の点線が出る。10秒後または進入・搭載を記録した時点で解除される。予想だけで区画を占有扱いにはしない。
+
+上段に次の候補、理由、所要時間、次点を表示する。T番号でかごの現在位置を、右上の自陣名で自機位置、残り搭載権、残り秒を更新する。「権?」は未入力。候補を押すと他の列を見送る理由も分かる。[判断の例と時間の目安](../output/sim-review/match-20261226/advisor.md)
+
+終盤に「持上げ」が出るのは相手の退出・得点、搭載権と残り時間を確認でき、未解決のずれがない場合。「時間勝負」は好条件での見積もり。提案や予想は自機の進入許可を発行しない。
+
 端末内の試合メモはWi-Fi切断やアプリ再起動後にも残る。切替時だけ「新しい試合」を押し、確認する。従来の観察履歴を引き継ぐ。機体には送信せず、[ブラウザー版](../output/sim-review/match-20261226/opponent.html)とも同期しない。
 
 ## 開発
@@ -72,10 +78,12 @@ Androidのソース・ビルドは `mobile/android/`、ログとUSBの変換は 
 
 APKの再ビルドは `mobile/android/build.sh --setup`。Linux x86_64で必要なツールをユーザーキャッシュへ取得する。2回目からは `mobile/android/build.sh` で更新できる。mini PCの変換処理の回帰試験は `python3 -m unittest mobile.test_bridge`。
 
-観察記録の互換性と訂正のテストにはJDKを使う。
+観察記録の互換性と訂正のテストにはJDKを使う。末尾はNode.jsでブラウザーとAndroidの判定を12,000盤面で照合する。
 
 ~~~bash
 classes=$(mktemp -d)
-javac --release 8 -encoding UTF-8 -d "$classes" mobile/android/src/org/dsd/monitor/OpponentBoard.java mobile/android/test/org/dsd/monitor/OpponentBoardTest.java
+javac --release 8 -encoding UTF-8 -d "$classes" mobile/android/src/org/dsd/monitor/{OpponentBoard,LaneAdvisor}.java mobile/android/test/org/dsd/monitor/{OpponentBoardTest,LaneAdvisorTest}.java
 java -ea -cp "$classes" org.dsd.monitor.OpponentBoardTest
+java -ea -cp "$classes" org.dsd.monitor.LaneAdvisorTest
+node tools/health_monitor/test_lane_advisor.cjs "$classes"
 ~~~

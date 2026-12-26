@@ -1,0 +1,586 @@
+{
+  "recorded": {
+    "seed": 7310000,
+    "results": {
+      "advisor": {
+        "n": 1152,
+        "wins": 561,
+        "losses": 430,
+        "judge": 161,
+        "margin": 4.392,
+        "utility": 0.556858,
+        "possession": 0,
+        "stopped": 140,
+        "early_approach": 0,
+        "early_lift": 0,
+        "forced_exit": 5,
+        "full_lost": 115
+      },
+      "place_only": {
+        "n": 1152,
+        "wins": 496,
+        "losses": 521,
+        "judge": 135,
+        "margin": 1.298,
+        "utility": 0.489149,
+        "possession": 0,
+        "stopped": 137,
+        "early_approach": 0,
+        "early_lift": 0,
+        "forced_exit": 5,
+        "full_lost": 112
+      },
+      "lift80": {
+        "n": 1152,
+        "wins": 538,
+        "losses": 464,
+        "judge": 150,
+        "margin": 3.32,
+        "utility": 0.532118,
+        "possession": 0,
+        "stopped": 140,
+        "early_approach": 0,
+        "early_lift": 0,
+        "forced_exit": 5,
+        "full_lost": 115
+      },
+      "short": {
+        "n": 1152,
+        "wins": 427,
+        "losses": 575,
+        "judge": 150,
+        "margin": -2.183,
+        "utility": 0.435764,
+        "possession": 0,
+        "stopped": 144,
+        "early_approach": 0,
+        "early_lift": 0,
+        "forced_exit": 6,
+        "full_lost": 118
+      },
+      "fixed": {
+        "n": 1152,
+        "wins": 453,
+        "losses": 438,
+        "judge": 261,
+        "margin": 1.975,
+        "utility": 0.50651,
+        "possession": 0,
+        "stopped": 140,
+        "early_approach": 0,
+        "early_lift": 0,
+        "forced_exit": 31,
+        "full_lost": 114
+      },
+      "no_clock": {
+        "n": 1152,
+        "wins": 570,
+        "losses": 418,
+        "judge": 164,
+        "margin": 4.87,
+        "utility": 0.565972,
+        "possession": 0,
+        "stopped": 141,
+        "early_approach": 0,
+        "early_lift": 0,
+        "forced_exit": 5,
+        "full_lost": 116
+      }
+    },
+    "advisor_minus": {
+      "place_only": {
+        "delta": 6.771,
+        "ci95": [
+          5.444,
+          8.097
+        ],
+        "better": 102,
+        "worse": 0,
+        "same": 1050
+      },
+      "lift80": {
+        "delta": 2.474,
+        "ci95": [
+          1.666,
+          3.282
+        ],
+        "better": 39,
+        "worse": 0,
+        "same": 1113
+      },
+      "short": {
+        "delta": 12.109,
+        "ci95": [
+          10.054,
+          14.165
+        ],
+        "better": 252,
+        "worse": 51,
+        "same": 849
+      },
+      "fixed": {
+        "delta": 5.035,
+        "ci95": [
+          3.595,
+          6.475
+        ],
+        "better": 141,
+        "worse": 34,
+        "same": 977
+      },
+      "no_clock": {
+        "delta": -0.911,
+        "ci95": [
+          -1.382,
+          -0.441
+        ],
+        "better": 0,
+        "worse": 16,
+        "same": 1136
+      }
+    },
+    "conservative_advisor_minus": {
+      "place_only": {
+        "delta": 6.554,
+        "ci95": [
+          5.249,
+          7.859
+        ],
+        "better": 99,
+        "worse": 0,
+        "same": 1053
+      },
+      "lift80": {
+        "delta": 2.431,
+        "ci95": [
+          1.626,
+          3.235
+        ],
+        "better": 38,
+        "worse": 0,
+        "same": 1114
+      },
+      "short": {
+        "delta": 12.023,
+        "ci95": [
+          9.962,
+          14.083
+        ],
+        "better": 253,
+        "worse": 52,
+        "same": 847
+      },
+      "fixed": {
+        "delta": 5.035,
+        "ci95": [
+          3.61,
+          6.46
+        ],
+        "better": 137,
+        "worse": 32,
+        "same": 983
+      },
+      "no_clock": {
+        "delta": -0.217,
+        "ci95": [
+          -0.407,
+          -0.027
+        ],
+        "better": 0,
+        "worse": 5,
+        "same": 1147
+      }
+    },
+    "conservative_outcomes": {
+      "advisor": {
+        "W": 569,
+        "J": 156,
+        "L": 427
+      },
+      "place_only": {
+        "W": 507,
+        "J": 129,
+        "L": 516
+      },
+      "lift80": {
+        "W": 546,
+        "J": 146,
+        "L": 460
+      },
+      "short": {
+        "J": 153,
+        "W": 432,
+        "L": 567
+      },
+      "fixed": {
+        "J": 264,
+        "W": 457,
+        "L": 431
+      },
+      "no_clock": {
+        "W": 570,
+        "J": 159,
+        "L": 423
+      }
+    },
+    "changed_endings": {
+      "better deadline:transport": 56,
+      "better deadline:lower": 10,
+      "better deadline:release_grip": 20,
+      "better deadline:raise": 4,
+      "better deadline:stow": 4,
+      "better deadline:exit": 4,
+      "better deadline:wait_full": 4
+    },
+    "examples": [
+      [
+        7310010,
+        0,
+        "L",
+        "J",
+        "deadline:transport"
+      ],
+      [
+        7310023,
+        1,
+        "L",
+        "W",
+        "deadline:transport"
+      ],
+      [
+        7310043,
+        1,
+        "L",
+        "J",
+        "deadline:lower"
+      ],
+      [
+        7310046,
+        0,
+        "J",
+        "W",
+        "deadline:release_grip"
+      ],
+      [
+        7310051,
+        1,
+        "L",
+        "W",
+        "deadline:transport"
+      ],
+      [
+        7310052,
+        0,
+        "L",
+        "W",
+        "deadline:release_grip"
+      ],
+      [
+        7310054,
+        0,
+        "L",
+        "W",
+        "deadline:release_grip"
+      ],
+      [
+        7310055,
+        1,
+        "L",
+        "W",
+        "deadline:transport"
+      ]
+    ]
+  },
+  "alternate": {
+    "seed": 7410000,
+    "results": {
+      "advisor": {
+        "n": 1152,
+        "wins": 653,
+        "losses": 325,
+        "judge": 174,
+        "margin": 9.223,
+        "utility": 0.642361,
+        "possession": 0,
+        "stopped": 166,
+        "early_approach": 0,
+        "early_lift": 0,
+        "forced_exit": 14,
+        "full_lost": 129
+      },
+      "place_only": {
+        "n": 1152,
+        "wins": 601,
+        "losses": 400,
+        "judge": 151,
+        "margin": 6.645,
+        "utility": 0.58724,
+        "possession": 0,
+        "stopped": 162,
+        "early_approach": 0,
+        "early_lift": 0,
+        "forced_exit": 14,
+        "full_lost": 126
+      },
+      "lift80": {
+        "n": 1152,
+        "wins": 638,
+        "losses": 356,
+        "judge": 158,
+        "margin": 8.32,
+        "utility": 0.622396,
+        "possession": 0,
+        "stopped": 165,
+        "early_approach": 0,
+        "early_lift": 0,
+        "forced_exit": 14,
+        "full_lost": 128
+      },
+      "short": {
+        "n": 1152,
+        "wins": 527,
+        "losses": 452,
+        "judge": 173,
+        "margin": 4.896,
+        "utility": 0.532552,
+        "possession": 0,
+        "stopped": 170,
+        "early_approach": 0,
+        "early_lift": 0,
+        "forced_exit": 13,
+        "full_lost": 134
+      },
+      "fixed": {
+        "n": 1152,
+        "wins": 585,
+        "losses": 340,
+        "judge": 227,
+        "margin": 7.37,
+        "utility": 0.606337,
+        "possession": 0,
+        "stopped": 164,
+        "early_approach": 0,
+        "early_lift": 0,
+        "forced_exit": 19,
+        "full_lost": 127
+      },
+      "no_clock": {
+        "n": 1152,
+        "wins": 657,
+        "losses": 314,
+        "judge": 181,
+        "margin": 9.397,
+        "utility": 0.648872,
+        "possession": 0,
+        "stopped": 167,
+        "early_approach": 0,
+        "early_lift": 0,
+        "forced_exit": 14,
+        "full_lost": 130
+      }
+    },
+    "advisor_minus": {
+      "place_only": {
+        "delta": 5.512,
+        "ci95": [
+          4.3,
+          6.725
+        ],
+        "better": 82,
+        "worse": 0,
+        "same": 1070
+      },
+      "lift80": {
+        "delta": 1.997,
+        "ci95": [
+          1.284,
+          2.709
+        ],
+        "better": 33,
+        "worse": 0,
+        "same": 1119
+      },
+      "short": {
+        "delta": 10.981,
+        "ci95": [
+          8.648,
+          13.314
+        ],
+        "better": 259,
+        "worse": 110,
+        "same": 783
+      },
+      "fixed": {
+        "delta": 3.602,
+        "ci95": [
+          2.146,
+          5.059
+        ],
+        "better": 122,
+        "worse": 45,
+        "same": 985
+      },
+      "no_clock": {
+        "delta": -0.651,
+        "ci95": [
+          -1.02,
+          -0.282
+        ],
+        "better": 0,
+        "worse": 13,
+        "same": 1139
+      }
+    },
+    "conservative_advisor_minus": {
+      "place_only": {
+        "delta": 5.252,
+        "ci95": [
+          4.059,
+          6.444
+        ],
+        "better": 77,
+        "worse": 0,
+        "same": 1075
+      },
+      "lift80": {
+        "delta": 1.997,
+        "ci95": [
+          1.284,
+          2.709
+        ],
+        "better": 33,
+        "worse": 0,
+        "same": 1119
+      },
+      "short": {
+        "delta": 10.938,
+        "ci95": [
+          8.63,
+          13.245
+        ],
+        "better": 254,
+        "worse": 107,
+        "same": 791
+      },
+      "fixed": {
+        "delta": 3.559,
+        "ci95": [
+          2.124,
+          4.994
+        ],
+        "better": 119,
+        "worse": 45,
+        "same": 988
+      },
+      "no_clock": {
+        "delta": -0.26,
+        "ci95": [
+          -0.468,
+          -0.052
+        ],
+        "better": 0,
+        "worse": 6,
+        "same": 1146
+      }
+    },
+    "conservative_outcomes": {
+      "advisor": {
+        "L": 331,
+        "J": 166,
+        "W": 655
+      },
+      "place_only": {
+        "L": 404,
+        "W": 607,
+        "J": 141
+      },
+      "lift80": {
+        "L": 362,
+        "W": 640,
+        "J": 150
+      },
+      "short": {
+        "L": 453,
+        "W": 525,
+        "J": 174
+      },
+      "fixed": {
+        "L": 343,
+        "J": 224,
+        "W": 585
+      },
+      "no_clock": {
+        "L": 326,
+        "J": 170,
+        "W": 656
+      }
+    },
+    "changed_endings": {
+      "better deadline:transport": 49,
+      "better deadline:wait_full": 3,
+      "better deadline:release_grip": 14,
+      "better deadline:stow": 5,
+      "better deadline:lower": 6,
+      "better deadline:exit": 4,
+      "better trench_limit": 1
+    },
+    "examples": [
+      [
+        7410001,
+        1,
+        "L",
+        "J",
+        "deadline:transport"
+      ],
+      [
+        7410002,
+        0,
+        "J",
+        "W",
+        "deadline:transport"
+      ],
+      [
+        7410016,
+        0,
+        "L",
+        "W",
+        "deadline:wait_full"
+      ],
+      [
+        7410017,
+        1,
+        "L",
+        "W",
+        "deadline:transport"
+      ],
+      [
+        7410029,
+        1,
+        "L",
+        "W",
+        "deadline:release_grip"
+      ],
+      [
+        7410044,
+        0,
+        "L",
+        "J",
+        "deadline:release_grip"
+      ],
+      [
+        7410074,
+        0,
+        "L",
+        "W",
+        "deadline:stow"
+      ],
+      [
+        7410075,
+        1,
+        "L",
+        "W",
+        "deadline:transport"
+      ]
+    ]
+  }
+}

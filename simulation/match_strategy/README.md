@@ -114,7 +114,7 @@ mkdir -p "$OUT"
 "$P" -m simulation.match_strategy.sightlines --trace "$W/short-blue/trace.jsonl" --library "$LIB" \
   --out "$OUT/sightlines.json" --html "$OUT/sightlines.html"
 python3 -m simulation.match_strategy.report --work "$W" --run "$W/fast" --rates "$W/rates" --counter "$W/final" --encounter "$W/encounter" --out "$OUT"
-cp output/sim-review/match-20261226/{README.md,sensing.md,offsets.md} "$OUT/"
+cp output/sim-review/match-20261226/{README.md,sensing.md,offsets.md,advisor.md} "$OUT/"
 node "$S/render.cjs" "$W/standard-red" "$OUT/possession-red.mp4"
 node "$S/render.cjs" "$W/short-red" "$OUT/possession-short-red.mp4"
 node "$S/render.cjs" "$W/points-red" "$OUT/points-red.mp4"
@@ -166,3 +166,30 @@ ROS_DISTRO=jazzy AMENT_PREFIX_PATH="$R" LD_LIBRARY_PATH="$R/lib${LD_LIBRARY_PATH
 - [offset_cargo_scan.py](offset_cargo_scan.py) は連続一様な2,000配置ごとに4つの球配置を同じ乱数で比較。開発と独立評価のseedを分ける。`_clear` が前景検査あり。床球で遮られた場合は測定結果だけを数え、経路は評価しない。
 - [offset_camp.py](offset_camp.py) は1試行ごとにKitを起動し、開幕指令を固定したまま自陣キャンプを移動。収納数とCAD判定を別記し、不成立の試行も報告する。[camp_margin.py](camp_margin.py) は静的な位置誤差の正方形全体に対する余裕を調べる。
 - [offset_report.py](offset_report.py) で詳細格子を埋め込んだHTMLと数値集計を生成する。観察画面は [report.py](report.py) がSWERVE TRACEの単一ファイルを複製する。判定や表示は本番ROSノードや対戦エンジンの入力を変更しない。
+
+## 次のトレンチの提案
+
+[作戦提案の根拠](../../output/sim-review/match-20261226/advisor.md)
+
+### 所要時間の表
+
+[advisor.py](advisor.py) は [gate.py](gate.py) の開始位置、対象列、吸着口の有無を指定できるようにして使う。従来の呼出しは引き続き入口からの球保持試験。準備済みの `W`、`P`、`LIB`、`OUT`、`S` を使う。
+
+```bash
+python3 -m simulation.match_strategy.advisor --out "$OUT/advisor-times.json" --workers 6
+cmp "$OUT/advisor-times.json" output/sim-review/match-20261226/advisor-times.json
+node tools/health_monitor/test_lane_advisor.cjs
+```
+
+数値を意図して更新する場合は集計と両方の実装を照合する。候補の時間表を[ブラウザー版](../../tools/health_monitor/opponent.html)と[Android版](../../mobile/android/src/org/dsd/monitor/LaneAdvisor.java)に内蔵し、通信と切り離す。ブラウザーの定数は集計ファイルとテストで一致を検査する。Androidとの照合は[モバイルのテスト](../../mobile/README.md#開発)を使う。
+### 作戦提案の対戦試験
+
+```bash
+python3 -m simulation.match_strategy.advisor_games --workers 6 --out "$OUT/advisor-games.json"
+python3 -m simulation.match_strategy.advisor_games --intent --workers 6 --out "$OUT/advisor-intent.json" --chart
+node "$S/check-review.cjs" "$OUT/index.html" "$W/screenshots"
+```
+
+- [advisor_table.cjs](advisor_table.cjs) は観察画面から純粋な候補選択処理を読み、候補外・中央・相手得点の3状態×4列、起点5つ、残り0〜180秒の選択表を作る。確定した盤面の比較なので、両者の現在の位置関係、退出と得点は正解を与える。未知の列への案内はこの表に入れず、別のUI試験で検査する。
+- [advisor_games.py](advisor_games.py) は同じシナリオで選択表だけを交換して180秒戦を比較する。上昇未完了での時間切れや搭載時の停止を搭載前に戻す感度評価は終了後だけに適用する。`--intent` では相手の入口への移動中に人工的な1列の予想を渡し、予想の対象を除外した条件とも比較する。`--chart` は同じ出力先の2つのJSONから[比較画面](../../output/sim-review/match-20261226/advisor-results.html)を作る。
+- [所要時間と結果の読み方](../../output/sim-review/match-20261226/advisor.md)。実機の行動を予約したり、実機から手入力を自動補完したりする機能は持たない。

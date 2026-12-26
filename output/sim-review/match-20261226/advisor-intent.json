@@ -1,0 +1,250 @@
+{
+  "recorded": {
+    "seed": 7510000,
+    "results": {
+      "advisor": {
+        "n": 1152,
+        "wins": 553,
+        "losses": 442,
+        "judge": 157,
+        "margin": 4.227,
+        "utility": 0.548177,
+        "possession": 0,
+        "stopped": 152,
+        "early_approach": 0,
+        "early_lift": 0,
+        "forced_exit": 8,
+        "full_lost": 125
+      },
+      "penalty/correct": {
+        "n": 1152,
+        "wins": 553,
+        "losses": 442,
+        "judge": 157,
+        "margin": 4.193,
+        "utility": 0.548177,
+        "possession": 0,
+        "stopped": 152,
+        "early_approach": 0,
+        "early_lift": 0,
+        "forced_exit": 5,
+        "full_lost": 125
+      },
+      "penalty/wrong": {
+        "n": 1152,
+        "wins": 561,
+        "losses": 439,
+        "judge": 152,
+        "margin": 4.505,
+        "utility": 0.552951,
+        "possession": 0,
+        "stopped": 152,
+        "early_approach": 0,
+        "early_lift": 0,
+        "forced_exit": 12,
+        "full_lost": 125
+      },
+      "exclude/correct": {
+        "n": 1152,
+        "wins": 553,
+        "losses": 442,
+        "judge": 157,
+        "margin": 4.258,
+        "utility": 0.548177,
+        "possession": 0,
+        "stopped": 152,
+        "early_approach": 0,
+        "early_lift": 0,
+        "forced_exit": 3,
+        "full_lost": 125
+      },
+      "exclude/wrong": {
+        "n": 1152,
+        "wins": 538,
+        "losses": 479,
+        "judge": 135,
+        "margin": 3.39,
+        "utility": 0.525608,
+        "possession": 0,
+        "stopped": 152,
+        "early_approach": 0,
+        "early_lift": 0,
+        "forced_exit": 12,
+        "full_lost": 125
+      }
+    },
+    "changed_match_count": {
+      "advisor": 0,
+      "penalty/correct": 3,
+      "penalty/wrong": 82,
+      "exclude/correct": 8,
+      "exclude/wrong": 189
+    },
+    "versus_no_intent": {
+      "penalty/correct": {
+        "delta": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "better": 0,
+        "worse": 0,
+        "same": 1152
+      },
+      "penalty/wrong": {
+        "delta": 0.477,
+        "ci95": [
+          -0.208,
+          1.163
+        ],
+        "better": 15,
+        "worse": 8,
+        "same": 1129
+      },
+      "exclude/correct": {
+        "delta": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "better": 0,
+        "worse": 0,
+        "same": 1152
+      },
+      "exclude/wrong": {
+        "delta": -2.257,
+        "ci95": [
+          -3.365,
+          -1.148
+        ],
+        "better": 20,
+        "worse": 59,
+        "same": 1073
+      }
+    }
+  },
+  "alternate": {
+    "seed": 7610000,
+    "results": {
+      "advisor": {
+        "n": 1152,
+        "wins": 651,
+        "losses": 327,
+        "judge": 174,
+        "margin": 9.345,
+        "utility": 0.640625,
+        "possession": 0,
+        "stopped": 146,
+        "early_approach": 0,
+        "early_lift": 0,
+        "forced_exit": 14,
+        "full_lost": 112
+      },
+      "penalty/correct": {
+        "n": 1152,
+        "wins": 648,
+        "losses": 327,
+        "judge": 177,
+        "margin": 9.314,
+        "utility": 0.639323,
+        "possession": 0,
+        "stopped": 146,
+        "early_approach": 0,
+        "early_lift": 0,
+        "forced_exit": 11,
+        "full_lost": 112
+      },
+      "penalty/wrong": {
+        "n": 1152,
+        "wins": 652,
+        "losses": 329,
+        "judge": 171,
+        "margin": 9.184,
+        "utility": 0.640191,
+        "possession": 0,
+        "stopped": 146,
+        "early_approach": 0,
+        "early_lift": 0,
+        "forced_exit": 16,
+        "full_lost": 112
+      },
+      "exclude/correct": {
+        "n": 1152,
+        "wins": 651,
+        "losses": 324,
+        "judge": 177,
+        "margin": 9.605,
+        "utility": 0.641927,
+        "possession": 0,
+        "stopped": 145,
+        "early_approach": 0,
+        "early_lift": 0,
+        "forced_exit": 1,
+        "full_lost": 111
+      },
+      "exclude/wrong": {
+        "n": 1152,
+        "wins": 635,
+        "losses": 351,
+        "judge": 166,
+        "margin": 8.39,
+        "utility": 0.623264,
+        "possession": 0,
+        "stopped": 146,
+        "early_approach": 0,
+        "early_lift": 0,
+        "forced_exit": 19,
+        "full_lost": 112
+      }
+    },
+    "changed_match_count": {
+      "advisor": 0,
+      "penalty/correct": 7,
+      "penalty/wrong": 67,
+      "exclude/correct": 35,
+      "exclude/wrong": 191
+    },
+    "versus_no_intent": {
+      "penalty/correct": {
+        "delta": -0.13,
+        "ci95": [
+          -0.277,
+          0.017
+        ],
+        "better": 0,
+        "worse": 3,
+        "same": 1149
+      },
+      "penalty/wrong": {
+        "delta": -0.043,
+        "ci95": [
+          -0.394,
+          0.307
+        ],
+        "better": 3,
+        "worse": 5,
+        "same": 1144
+      },
+      "exclude/correct": {
+        "delta": 0.13,
+        "ci95": [
+          -0.278,
+          0.538
+        ],
+        "better": 4,
+        "worse": 4,
+        "same": 1144
+      },
+      "exclude/wrong": {
+        "delta": -1.736,
+        "ci95": [
+          -2.623,
+          -0.849
+        ],
+        "better": 17,
+        "worse": 45,
+        "same": 1090
+      }
+    }
+  }
+}

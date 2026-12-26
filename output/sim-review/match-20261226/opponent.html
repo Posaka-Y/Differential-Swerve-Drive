@@ -106,14 +106,144 @@ dialog::backdrop{background:#03080bd9}
  .pair button{padding-inline:1.14em}footer{padding:2.6vh 0}.status{min-height:8.7vh}
 }
 @media(prefers-reduced-motion:reduce){button{transition:none}}
+/* Keep the seven phase keys stationary as the recommendation changes. */
+#options{display:flex;gap:8px;align-items:stretch;margin:clamp(6px,1vh,12px) 0 0}
+#suggest,#self{display:flex;align-items:center;gap:clamp(6px,1.2vw,24px);min-height:48px;padding:.4em .8em;border-radius:9px;font-size:clamp(14px,1.55vw,28px)}
+#suggest{flex:1;min-width:0;color:var(--mint);border:1px solid #375b58;background:#112725;text-align:left}
+#suggest[data-state="check"]{color:var(--blue);background:#132636;border-color:#3a5875}
+#suggest[data-state="wait"]{color:var(--warn);background:#29231a;border-color:#685933}
+#suggest[data-state="urgent"]{color:var(--red);background:#381f23;border-color:#965050}
+#suggest strong{font-size:1.28em;letter-spacing:.01em}
+#suggest .detail{display:flex;gap:.65em;align-items:center;color:var(--ink);font-size:.94em}
+#estimate{color:var(--sub);font-weight:500}
+#other{margin-left:auto;color:var(--sub);font-size:.9em}
+#self{background:transparent;border-color:#8597aa;gap:.5em}
+#self small{display:block;color:var(--sub);font-size:.8em;font-weight:600}
+#self span{text-align:left;line-height:1.25}
+#self .chevron{color:var(--sub);font-size:1.35em}
+.lane h2{padding-left:0;line-height:1.06;font-size:inherit;height:100%}
+.lane h2 .tag{padding:2px 0 2px .5vw;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:2px;border:0;line-height:1.05;width:100%;height:100%;background:none;border-radius:7px;font-size:clamp(20px,2.58vw,48px);font-family:Arial,"Noto Sans CJK JP",sans-serif}
+.tag b::after{content:"›";font-size:.65em;margin-left:.28em;color:var(--sub)}
+.tag .basket{display:block;font-size:clamp(10px,1.11vw,22px);font-weight:650;color:var(--sub)}
+.tag .basket:empty{display:none}
+.tag .basket[data-pos="2"]{color:var(--red)}.tag .basket[data-pos="3"]{color:var(--mint)}
+.lane[data-pick="ready"] .tag b{color:var(--mint)}
+.lane[data-pick="check"] .tag b{color:var(--blue)}
+.lane .tag time{font-size:clamp(11px,1.27vw,24px)}
+.lane .tag:has(.basket:not(:empty)) time{display:none}
+.lane h2 .tag:hover{background:#192630}
+#selfForm{display:grid;gap:11px}
+#selfForm label{display:grid;grid-template-columns:1fr 1.35fr;align-items:center;gap:6px;min-width:0;font-weight:650}
+#selfForm input:not([type=checkbox]),#selfForm select{min-width:0;width:100%;padding:7px 9px;border-radius:7px;border:1px solid var(--line);background:var(--key);color:var(--ink);font:inherit;min-height:43px}
+#selfForm input[type=checkbox]{margin:0;width:22px;height:22px;accent-color:var(--mint)}
+#selfForm label.clock{display:flex;justify-content:flex-end;gap:8px;min-height:38px}
+#selfForm .clockbar{display:flex;gap:8px;justify-content:flex-end}
+#selfForm .clockbar button{font-size:14px}
+#strategy .laneReason{padding:9px 0;border-bottom:1px solid #394855}
+#strategy .laneReason:first-child{border-top:1px solid #394855}
+#strategy .laneReason.pick{color:var(--mint);font-weight:700}
+#adviceNote{color:var(--sub);font-size:14px;line-height:1.5}
+#content .situations{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.situations button:last-child{grid-column:1/-1}
+#intent[aria-pressed=true]{color:var(--warn);border-color:var(--warn);border-style:dashed}
+.lane[data-intent="true"] .tag{position:relative}
+.lane[data-intent="true"] .tag::before{content:"";position:absolute;inset:0;pointer-events:none;border:2px dashed var(--warn);border-radius:7px}
+.lane[data-intent="true"] .tag b{color:var(--warn)}
+.lane[data-intent="true"] .tag b::after{color:var(--warn)}
+.choices.intentGrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.intentGrid button{font-size:20px;padding:8px 0}
+.choices.intentGrid button[aria-pressed=true]{background:#342b19;color:var(--warn);border:2px dashed var(--warn)}
+#panel.intentPanel{max-width:min(96vw,510px)}
+@media(min-width:681px) and (min-height:521px){
+ .lane{padding:clamp(6px,1.52vh,19px) 0}
+ header{min-height:8.6vh}.status{min-height:6.45vh}
+ footer{padding:clamp(6px,2vh,22px) 0}
+ .bar{gap:1.15vw}.title{gap:1.7vw}
+ .lane h2:has(small:not([hidden])) .tag{font-size:clamp(18px,2.1vw,40px)}
+}
+@media(max-width:1080px){#storage:not(.warn){display:none}}
+@media(max-height:520px) and (min-width:580px){
+ main{padding-top:1px;padding-bottom:1px}
+ header{padding:1px 0 3px;min-height:0}.bar{gap:6px}footer{padding:3px 0}.lane{padding:3px 0}
+ #options{margin:4px 0 0;gap:6px}
+ #suggest,#self{font-size:14px;min-height:41px;padding:3px 9px}
+ .lane h2 .tag{font-size:20px;gap:1px;min-height:40px;padding:1px 0 1px 3px}
+ .lane h2:has(small:not([hidden])) .tag{font-size:17px}
+ .lane .tag time,.lane .tag .basket,.lane small{font-size:10px}
+ .status{min-height:23px;padding-top:1px}
+}
+@media(max-height:359px) and (min-width:580px){
+ header button,footer button{min-height:35px}
+ .lane{padding:1px 0}.lane h2 .tag{min-height:37px}
+ #options{margin-top:2px}
+ #suggest,#self{min-height:38px;font-size:13px;padding-block:1px}
+ .key{min-height:43px}
+}
+@media(max-width:740px){.bar{gap:5px}#suggest .kicker{display:none}}
+@media(max-width:680px) and (min-height:521px),(max-width:579px){
+ .title{gap:6px}.bar button{padding-inline:8px}
+ #options{gap:5px;margin-top:6px}
+ #suggest,#self{padding:5px 7px;min-height:58px;font-size:13px}
+ #suggest{display:grid;grid-template-columns:1fr auto;gap:2px 4px}
+ #suggest strong{font-size:16px}
+ #other{font-size:12px;grid-column:2;grid-row:1}
+ #suggest .detail{grid-column:1/-1;font-size:12px;gap:4px;flex-wrap:wrap}
+ #estimate{font-size:11px}
+ #self{gap:3px;font-size:12px}#self small{font-size:10px;margin-top:4px}
+ .lane h2 .tag{padding:0;gap:1px;font-size:19px;align-items:center}
+ .lane h2:has(small:not([hidden])) .tag{font-size:17px}
+ .lane .tag time{font-size:10px}
+ .lane{padding:5px 0;gap:5px}
+ footer{padding:6px 0}
+ #storage.warn{font-size:10px;position:fixed;top:0;right:7px}
+}
+@media(max-width:360px){
+ #suggest,#self{padding-inline:5px}.bar button{padding-inline:5px;font-size:11px}
+ #suggest .detail{font-size:11px}#self .chevron{display:none}
+ .lane{gap:3px;padding:3px 0}
+ .lane .key{min-height:43px}
+ footer button{min-height:41px}
+ .status{min-height:38px}
+}
+@media (max-width:370px),(max-width:680px) and (max-height:365px){
+ main{padding-top:0;padding-bottom:1px}
+ header{min-height:0;padding:2px 0 4px}
+ .lane h2 .tag{padding:0;font-size:17px}
+ .lane .tag small{font-size:9px}
+ .lane{padding:2px 0;gap:3px}
+ .status{min-height:33px;padding-top:1px}
+ .status span{display:none}
+ #options{margin-top:3px}
+ #suggest,#self{min-height:49px}
+ footer{padding-block:4px}
+ #storage.warn{position:static;font-size:10px}
+}
+@media(max-width:680px) and (min-width:580px) and (max-height:365px){
+ #suggest,#self{min-height:36px;font-size:13px}
+ #other{font-size:11px}#self{padding-inline:4px}
+ .status{min-height:22px}.bar button,footer button{min-height:35px}
+ .lane{padding-block:1px}
+}
+@media(max-width:370px){
+ header{gap:3px}.title{gap:4px}h1,#match{font-size:14px}
+ #intent,#new{min-height:38px}
+ header:has(.warn) h1{display:none}
+}
 </style>
 </head>
 <body>
 <main>
 <header>
  <div class="title"><span class="brand">SWERVE <b>TRACE</b></span><h1>相手機の観察</h1><span id="match"></span></div>
- <div class="bar"><span id="storage">端末内のみ</span><button id="new">新しい試合</button></div>
+ <div class="bar"><span id="storage">端末内のみ</span><button id="intent" aria-pressed="false" aria-haspopup="dialog">相手の狙い</button><button id="new">新しい試合</button></div>
 </header>
+<div id="options">
+ <button id="suggest" aria-label="提案の理由と各列の状況" aria-haspopup="dialog">
+  <span class="kicker">次の候補</span><strong id="target" role="status"></strong>
+  <span class="detail"><span id="basis"></span><span id="estimate"></span></span><span id="other"></span>
+ </button>
+ <button id="self" aria-label="自機設定" aria-haspopup="dialog"><span><b id="setupName"></b><small id="timeAndCredit"></small></span><b class="chevron">›</b></button>
+</div>
 <div id="board"></div>
 <footer>
  <div class="pair">
@@ -136,6 +266,106 @@ const kinds=["進入","搭載","接地","手離れ","退出中","退出","不明
 const colors=["--red","--red","--warn","--warn","--blue","--mint","--grey"];
 const shifts=["第1側","第4側","手前","奥","方向不明","定位置"];
 const tasks=["球回収","球の投入","フロント搭載","その他・内容不明"];
+// BEGIN ADVISOR
+// Standalone operator suggestions. No sensor, command or network interface.
+// Seconds from simulation/match_strategy/advisor.py, in red-local order.
+const gateSeconds=[[[32,28,22,25],[18,21,30,33],[21,18,26,30],[30,26,18,21],[33,30,21,18]],
+ [[30,27,20,24],[16,20,28,32],[20,16,25,28],[28,25,16,20],[32,28,20,16]]];
+const liftSeconds=[[22,18,12,15],[8,11,20,24],[11,8,16,20],[20,16,8,11],[24,20,11,8]];
+const earlyLift=[[19,16,9,13],[6,9,17,21],[9,6,14,17],[17,14,6,9],[21,17,9,6]];
+const checkSeconds=9,exitAgeMs=15000,intentAgeMs=10000;
+const positions=["未確認","中央","相手得点","自分得点","途中"];
+const locations=["開幕後","T1前","T2前","T3前","T4前","T1内","T2内","T3内","T4内"];
+const defaultSetup=()=>({side:0,place:0,credits:-1,seconds:-1,end:0});
+function setupFrom(text){
+ if(typeof text!=="string"||!/^\d,\d,-?\d{1,2},-?\d{1,3},\d{1,16}$/.test(text))return null;
+ const [side,place,credits,seconds,end]=text.split(",").map(Number);
+ return side<=1&&place<=8&&credits>=-1&&credits<=15&&seconds>=-1&&seconds<=180&&
+  Number.isSafeInteger(end)&&(!end||seconds>0)?{side,place,credits,seconds,end}:null;
+}
+function setupText(s){return [s.side,s.place,s.credits,s.seconds,s.end].join(",")}
+function remaining(s,now){
+ return s.end?Math.max(0,Math.min(s.seconds,Math.ceil((s.end-now)/1000))):s.seconds;
+}
+function observations(notes){
+ const lanes=Array.from({length:4},()=>({phase:null,at:0,front:0,shift:""}));
+ let setup=defaultSetup(),intent=null;
+ for(const n of notes){
+  if(n.kind==="自機設定"){setup=setupFrom(n.detail)||defaultSetup();continue}
+  if(n.kind==="狙ってる"){intent=n;continue}
+  if(n.kind==="狙い解除"){intent=null;continue}
+  if(!n.lane)continue;
+  const l=lanes[n.lane-1];
+  if(n.kind==="かごずれ")l.shift=n.detail==="定位置"?"":n.detail;
+  else if(n.kind==="かご位置")l.front=positions.indexOf(n.detail);
+  else if(kinds.includes(n.kind)){
+    if(n.kind==="進入"||n.kind==="搭載"||intent?.lane===n.lane)intent=null;
+    l.phase=n.kind;l.at=n.at;
+    // A lift (or lost observation) voids the previous location. Never
+    // infer a scored placement from an exit, a release, or a failure.
+    if(n.kind==="搭載"||n.kind==="不明")l.front=0;
+  }
+ }
+ return {setup,lanes,intent};
+}
+function predicted(state,now){
+ const n=state.intent;
+ return n&&now>=n.at&&now-n.at<intentAgeMs?n.lane:0;
+}
+function suggest(state,now){
+ const {setup:s,lanes}=state,rem=remaining(s,now);
+ const aim=predicted(state,now);
+ const ranked=[],explain=[];
+ const done=(mode,reason)=>({mode,reason,ranked:[],explain,rem});
+ if(rem===0)return done("時間終了","次の列の提案を終了");
+ if(s.place>4){
+   const id=s.place-4;
+   if(lanes[id-1].phase==="搭載")return done("T"+id+" 退出優先","同じ列で相手が搭載中");
+   return done("T"+id+" 作業中","退出したら自機位置を更新");
+ }
+ if(s.credits===0)return done("権利なし","キャンプへの追加収納を検討");
+ let late=0,ours=0,creditCheck=false;
+ const localStart=s.side&&s.place?5-s.place:s.place;
+ for(let i=0;i<4;i++){
+  const l=lanes[i],id=i+1,target=s.side?3-i:i;
+  const factor=aim===id?3:4; // soft 25% discount, no change to eligibility, points or time
+  const skip=t=>explain.push("T"+id+"　"+t+(aim===id?"　競合予想":""));
+  if(l.phase&&l.phase!=="退出"){skip(l.phase==="不明"?"相手を再確認":l.phase+"・退出待ち");continue}
+  if(l.front===3){ours++;skip("自分の得点済み");continue}
+  if(l.front===4){skip("途中置き・実位置を再計測");continue}
+  const fresh=l.phase==="退出"&&now>=l.at&&now-l.at<=exitAgeMs;
+  const take=l.front===2,known=l.front===1||take;
+  const seconds=gateSeconds[+take][localStart][target]+(l.shift?checkSeconds:0);
+  if(rem>=0&&seconds>rem){
+    // R2.8-611. Ground contact alone changes nothing. Budget an entire
+    // lift and a full extra displayed second, with an explicit remaining credit.
+    const raised=liftSeconds[localStart][target],early=earlyLift[localStart][target];
+    if(take&&fresh&&!l.shift&&rem>early){
+      if(s.credits<1){creditCheck=true;skip("残り搭載権を確認");continue}
+      const tight=rem<=raised,reason=tight?"時間勝負・好条件のみ":"終了時の搭載狙い";
+      ranked.push({id,seconds:tight?early:raised,reason,label:"持上げ",check:false,tier:tight?2:1,weight:factor,order:[3,1,0,2][target]});
+      skip("持上げ"+(tight?"好条件"+early+"秒／":"")+"目安"+raised+"秒・設置"+seconds+"秒");
+    }else{
+      late++;skip("時間不足・目安"+seconds+"秒");
+    }
+    continue;
+  }
+  const check=!fresh||!known||!!l.shift;
+  const tier=fresh?(check?3:0):4;
+  const reason=!fresh?(l.phase?"退出を再確認":"相手の有無を確認"):l.shift?"かごを再計測":!known?"かごの位置を確認":take?"相手得点・点差40点分":"中央のかご・20点";
+  const label=check?"確認":take?"奪還":"設置";
+  const line=reason+(l.shift&&!fresh?"・ずれ有":"")+"　約"+seconds+"秒";
+  skip(line);
+  ranked.push({id,seconds,reason,label,check,tier,weight:(take?2:1)*factor,order:[3,1,0,2][target]});
+ }
+ ranked.sort((a,b)=>a.tier-b.tier||b.weight*(a.seconds+1)-a.weight*(b.seconds+1)||a.order-b.order);
+ if(!ranked.length)return ours===4?done("4列確保","自色球と離脱状況を確認"):
+   creditCheck?done("権利確認","残り搭載権を入力"):
+   late?done("見送り","空き候補の所要時間が残りを超過"):done("保留","退出・不明・途中置きを確認");
+ const t=ranked[0];
+ return {mode:"T"+t.id+" "+t.label,reason:t.reason,ranked,explain,rem};
+}
+// END ADVISOR
 const key="swerve.opponent.v1";
 const localFile=location.protocol==="file:";
 const tabKey=key+".tab"+(localFile?location.pathname:"");
@@ -145,7 +375,10 @@ function valid(d){
  return d?.version===1 && Number.isSafeInteger(d.match) && d.match>=1 && Number.isSafeInteger(d.next) && d.next>0 &&
   Array.isArray(d.notes) && d.notes.every((n,i)=>n?.id===i+1&&Number.isSafeInteger(n.match)&&n.match>=1&&n.match<=d.match&&
   Number.isFinite(n.at)&&Number.isInteger(n.lane)&&n.lane>=0&&n.lane<=4&&typeof n.withdrawn==="boolean"&&
-  (n.lane>0&&kinds.includes(n.kind)||n.kind==="かごずれ"&&n.lane>0&&shifts.includes(n.detail)||n.kind==="失敗"&&tasks.includes(n.detail)))&&d.next===d.notes.length+1;
+  (n.lane>0&&kinds.includes(n.kind)||n.kind==="かごずれ"&&n.lane>0&&shifts.includes(n.detail)||
+   n.kind==="狙ってる"&&n.lane>0||n.kind==="狙い解除"&&n.lane===0||
+   n.kind==="かご位置"&&n.lane>0&&positions.includes(n.detail)||n.kind==="自機設定"&&n.lane===0&&setupFrom(n.detail)||
+   n.kind==="失敗"&&n.lane===0&&tasks.includes(n.detail)))&&d.next===d.notes.length+1;
 }
 function unavailable(){
  storageAvailable=false;el("storage").textContent="一時記録";el("storage").className="warn";
@@ -178,6 +411,9 @@ function announce(text){
  el("notice").textContent=text;clearTimeout(timer);timer=setTimeout(()=>{el("notice").textContent=""},1600);
 }
 function label(n){
+ if(n.kind==="自機設定"){
+   const s=setupFrom(n.detail);return poseName(s)+"　"+rights(s)+"　"+fmtTime(s.seconds);
+ }
  return (n.lane?"T"+n.lane+"　":"")+n.kind+(n.detail?"・"+n.detail:"");
 }
 function time(at){
@@ -189,31 +425,131 @@ function button(caption,fn){
 }
 const rows=[1,2,3,4].map(lane=>{
  const box=document.createElement("section");box.className="lane";box.setAttribute("aria-label","第"+lane+"トレンチ");
- const tag=document.createElement("h2");tag.textContent="T"+lane;
- const clock=document.createElement("time"),shift=document.createElement("small");
- tag.append(clock,shift);box.append(tag);
+ const h=document.createElement("h2"),tag=button("",()=>frontPanel(lane));
+ tag.className="tag";tag.setAttribute("aria-label","T"+lane+" かご位置");tag.setAttribute("aria-haspopup","dialog");
+ const name=document.createElement("b");name.textContent="T"+lane;
+ const clock=document.createElement("time"),shift=document.createElement("small"),front=document.createElement("span");
+ front.className="basket";tag.append(name,clock,front,shift);h.append(tag);box.append(h);
  const keys=kinds.map((kind,i)=>{
   const b=button(kind,()=>record(lane,kind,"",db.match));
   b.className="key";b.setAttribute("aria-label","第"+lane+"トレンチ "+kind);b.style.setProperty("--active","var("+colors[i]+")");
   box.append(b);return b;
  });
- el("board").append(box);return {lane,keys,clock,shift};
+ el("board").append(box);return {lane,keys,clock,shift,tag,front};
 });
 function active(){return db.notes.filter(n=>n.match===db.match&&!n.withdrawn)}
+let state,decided,openAdvice=false;
+const poseName=s=>(s.side?"青":"赤")+"・"+locations[s.place];
+const rights=s=>"権"+(s.credits<0?"?":s.credits);
+const fmtTime=t=>t<0?"時間未設定":Math.floor(t/60)+":"+String(t%60).padStart(2,"0");
+function refreshAdvice(now=Date.now()){
+ const d=decided=suggest(state,now),s=state.setup,main=d.ranked[0];
+ const style=main?(main.check?"check":main.tier?"wait":"ready"):d.mode.includes("退出優先")?"urgent":"wait";
+ const update=(id,v)=>{if(el(id).textContent!==v)el(id).textContent=v};
+ update("target",d.mode);update("basis",d.reason);
+ update("estimate",main?"約"+main.seconds+"秒":"");
+ update("other",d.ranked.length>1?"次点 T"+d.ranked[1].id:"");
+ update("setupName",poseName(s));update("timeAndCredit",rights(s)+"・"+fmtTime(d.rem));
+ const aim=predicted(state,now);
+ update("intent",aim?"狙い T"+aim:"相手の狙い");
+ el("intent").setAttribute("aria-pressed",String(!!aim));
+ if(state.last?.kind==="狙ってる"){
+   update("last",time(state.last.at)+"　"+label(state.last)+(aim?"（予想）":"（予想終了）"));
+ }
+ el("suggest").dataset.state=style;
+ for(const row of rows){
+   const group=row.tag.closest("section");
+   group.dataset.pick=main?.id===row.lane?style:"";
+   group.dataset.intent=String(aim===row.lane);
+   group.setAttribute("aria-label","第"+row.lane+"トレンチ"+(aim===row.lane?"・相手の狙い予想":""));
+ }
+ if(panel.open&&panel.classList.contains("intentPanel")&&!aim){
+   for(const b of content.querySelectorAll("[aria-pressed=true]"))b.setAttribute("aria-pressed","false");
+   el("clearIntent")?.remove();
+ }
+ if(panel.open&&openAdvice)renderReasons();
+}
 function draw(){
  const notes=active(),last=notes.at(-1);
+ state=observations(notes);
+ state.last=last;
  el("match").textContent="試合 "+db.match;
  el("last").textContent=last?time(last.at)+"　"+label(last):"観察を入力";
  el("undo").disabled=!last;
  for(const row of rows){
-  const obs=notes.filter(n=>n.lane===row.lane),phase=obs.filter(n=>kinds.includes(n.kind)).at(-1);
-  const move=obs.filter(n=>n.kind==="かごずれ").at(-1);
-  row.keys.forEach((b,i)=>b.setAttribute("aria-pressed",String(kinds[i]===phase?.kind)));
-  row.clock.textContent=phase?time(phase.at):"未入力";
-  row.shift.hidden=!move||move.detail==="定位置";
-  row.shift.textContent=row.shift.hidden?"":"ずれ "+move.detail;
+  const l=state.lanes[row.lane-1];
+  row.keys.forEach((b,i)=>b.setAttribute("aria-pressed",String(kinds[i]===l.phase)));
+  row.clock.textContent=l.phase?time(l.at):"未入力";
+  row.shift.hidden=!l.shift;
+  row.shift.textContent=l.shift?"ずれ "+l.shift:"";
+  row.front.textContent=l.front?positions[l.front]:"";
+  row.front.dataset.pos=l.front;
+  row.tag.title="T"+row.lane+"　かご位置 "+positions[l.front]+"　"+row.clock.textContent;
  }
+ refreshAdvice();
 }
+function frontPanel(id){
+ const m=db.match;show("T"+id+"　かご位置");
+ hint("縁までヘッド内に入り、設置した側が離れたら得点を選択。退出だけでは得点は確定しません。");
+ const current=state.lanes[id-1].front;
+ const gridBox=grid(["中央","相手得点","自分得点","途中","未確認"],v=>record(id,"かご位置",v,m));
+ gridBox.className="choices situations";
+ for(const b of gridBox.children)b.setAttribute("aria-pressed",String(b.textContent===positions[current]));
+ hint("相手得点は自陣ヘッド、自分得点は相手側ヘッド。「途中」は再測定まで候補外です。搭載権は自機設定で更新します。");
+}
+function renderReasons(){
+ const d=decided;
+ el("adviceNow").textContent=d.mode+"　"+d.reason;
+ const list=el("strategy");list.replaceChildren();
+ for(const [i,line] of d.explain.entries()){
+  const row=document.createElement("div");row.className="laneReason"+(d.ranked[0]?.id===i+1?" pick":"");row.textContent=line;list.append(row)
+ }
+ const urgent=d.ranked.some(v=>v.label==="持上げ");
+ el("adviceNote").textContent=urgent?
+  "持上げは終了時の搭載狙い。接触だけでは相手点は外れません。時間勝負は好条件での目安。実機の保持力は未確認です。":
+  predicted(state,Date.now())?"黄色の点線は相手の狙い。候補には残し、競合しそうな列の順位を下げます。":
+  "T番号でかご位置を入力。退出から15秒で再確認。ずれがあれば計測などで約9秒を加算。";
+}
+el("suggest").onclick=()=>{
+ show("次のトレンチ");openAdvice=true;
+ const heading=document.createElement("b"),list=document.createElement("div"),note=document.createElement("p");
+ heading.id="adviceNow";list.id="strategy";note.id="adviceNote";content.append(heading,list,note);renderReasons();
+ hint("権? は搭載権が未入力。時間はシム目安です。進入可否は目視で確認。");
+ content.append(button("自機設定を開く",selfPanel));
+};
+function selfPanel(){
+ const m=db.match,s=state.setup;show("自機設定");
+ const f=document.createElement("div");f.id="selfForm";content.append(f);
+ function field(name,tag,values,value){
+   const l=document.createElement("label");l.textContent=name;const input=document.createElement(tag);
+   if(values)for(const [k,v] of values.entries())input.add(new Option(v,k));
+   input.value=value;l.append(input);f.append(l);return input;
+ }
+ const side=field("自陣","select",["赤","青"],s.side),where=field("自機位置","select",locations,s.place);
+ const credit=field("残り搭載権","select",["未入力",...Array.from({length:16},(_,i)=>i+"回")],s.credits+1);
+ const initial=remaining(s,Date.now());
+ const left=field("残り秒","input",null,initial<0?"":initial);
+ left.type="number";left.min=0;left.max=180;left.inputMode="numeric";left.placeholder="未設定";
+ const run=field("秒数を減らす","input",null,"");run.type="checkbox";run.checked=!!s.end&&initial>0;run.parentElement.classList.add("clock");
+ let changed=false;left.oninput=()=>changed=true;
+ const clockbar=document.createElement("div");clockbar.className="clockbar";
+ clockbar.append(button("3分にセット",()=>{left.value=180;run.checked=true;changed=true}),button("時計を解除",()=>{left.value="";run.checked=false;changed=true}));f.append(clockbar);
+ hint("「前」は入口の外、「内」は作業中。搭載権は残り回数を手入力します。時間は保存時から計測し、空欄なら順位に使いません。");
+ const saveSetup=button("設定を反映",()=>{
+   if(!left.checkValidity()){left.reportValidity();return}
+   const now=Date.now(),v=changed?(left.value===""?-1:+left.value):remaining(s,now);
+   const keep=!changed&&s.end&&run.checked&&v>0;
+   const settings={side:+side.value,place:+where.value,credits:+credit.value-1,
+     seconds:keep?s.seconds:v,end:keep?s.end:run.checked&&v>0?now+v*1000:0};
+   if(setupText(settings)===setupText(s)){panel.close();return}
+   record(0,"自機設定",setupText(settings),m);
+ });
+ saveSetup.className="strong";content.append(saveSetup);
+}
+el("self").onclick=selfPanel;
+panel.addEventListener("close",()=>{openAdvice=false});
+setInterval(()=>{if(!document.hidden&&state)refreshAdvice()},500);
+document.addEventListener("visibilitychange",()=>{if(state&&!document.hidden)refreshAdvice()});
 function ready(match){
  read();
  if(db.match===match)return true;
@@ -227,6 +563,8 @@ function record(lane,kind,detail,m){
  save();if(panel.open)panel.close();
 }
 function show(title){
+ openAdvice=false;
+ panel.classList.remove("intentPanel");
  el("caption").textContent=title;content.replaceChildren();if(!panel.open)panel.showModal();
 }
 function grid(items,fn){
@@ -261,6 +599,18 @@ function historyPanel(){
  }));
 }
 el("history").onclick=historyPanel;
+el("intent").onclick=()=>{
+ const m=db.match,aim=predicted(state,Date.now());
+ show("相手が狙ってる列");panel.classList.add("intentPanel");
+ const choices=grid(["T1","T2","T3","T4"],(_,i)=>record(i+1,"狙ってる","",m));
+ choices.classList.add("intentGrid");
+ for(let i=0;i<4;i++)choices.children[i].setAttribute("aria-pressed",String(i+1===aim));
+ hint("予想は1列だけ。10秒後か進入・搭載の入力で解除。");
+ if(aim){
+   const clear=button("狙いを解除",()=>record(0,"狙い解除","",m));
+   clear.id="clearIntent";content.append(clear);
+ }
+};
 el("failure").onclick=()=>{
  const m=db.match;show("作業失敗");hint("相手が失敗した作業を記録します。各列の状態は変わりません。");
  grid(tasks,v=>record(0,"失敗",v,m));
