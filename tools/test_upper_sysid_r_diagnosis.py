@@ -1,6 +1,7 @@
 """Synthetic checks need NumPy, SciPy and gcc only. No hardware access."""
 from dataclasses import replace
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -78,13 +79,91 @@ class RecoveryTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             diag.split(train + [replace(extras[0], name="1_empty_other")])
 
+    def test_explicit_capture_id_overrides_names_and_guards_reversal(self):
+        train = list(synthetic_train())
+        a = replace(train[0], capture_id="05")
+        unseen = replace(train[0], capture_id="17", kind="holdout", name="17_empty_holdout")
+        reversal = replace(a, kind="reversal", name="16_empty_reversal")
+        with self.assertRaises(ValueError):
+            diag.split([a, unseen, reversal])
+        with self.assertRaises(ValueError):
+            diag.split([a, replace(unseen, capture_id="05")])
+        with self.assertRaises(ValueError):
+            diag.select_model(None, [a, unseen])
 
-@unittest.skipUnless(diag.DATA.is_dir(), "local r_basic captures unavailable")
+    def test_contact_cuts_off_later_segments_and_precedes_smoothing(self):
+        a, b = list(synthetic_train())
+        poisoned = a.cmd_out.copy()
+        poisoned[1000:] = np.nan
+        impact = replace(a, lim=np.where(a.t >= 1., 2, 0), cmd_out=poisoned)
+        after = replace(a, name="1_empty_post", cmd_out=np.full_like(a.t, np.nan))
+        kept, counts = diag.pre_contact([impact, after, b])
+        self.assertEqual(len(kept), 2)
+        self.assertEqual(len(kept[0].t), 1000)
+        self.assertEqual(counts[after.name]["pre_contact"], 0)
+        self.assertEqual(diag.fit([impact, after, b]), diag.fit(kept))
+
+    def test_standalone_linear_path_agrees_with_shared_stage3(self):
+        t = np.arange(1200) * .001
+        z = np.zeros_like(t)
+        s = segment("17_empty_step", "position_step", t, z + 120., z, z,
+                    np.where((t > .1) & (t < .6), 170., 120.))
+        p = diag.CURRENT
+        plant = dict(effective_mass_kg=p.effective_mass_kg, coulomb_friction_n=p.coulomb_n,
+                     bias_n=p.bias_n, viscous_drag_extend_n_s_m=p.extend_drag_n_s_m,
+                     viscous_drag_retract_n_s_m=p.retract_drag_n_s_m,
+                     travel_per_rpm_distance=p.travel_per_rpm_distance)
+        act = dict(model_type=diag.sysid.R_MODEL, tau_lag_s=p.tau_s)
+        with tempfile.TemporaryDirectory() as tmp:
+            core = diag.sysid.CServoCore(Path(tmp))
+            reference = diag.sysid.simulate_stage3_closed_loop(core, s, plant, act)
+            for key, values in zip(("pos_mm", "vel_mm_s", "cmd_out"), diag.replay(core, s, p)):
+                np.testing.assert_allclose(values, reference[key], atol=1e-9)
+
+    def test_onset_rejects_spikes_and_counts_misses(self):
+        t = np.arange(200) / 1000.
+        q = np.zeros_like(t)
+        v = np.where(t >= .065, 10., 0.)
+        v[51:53] = 20.
+        s = segment("17_empty_step", "position_step", t, q, v, q, (t >= .05).astype(float))
+        predicted = np.where(t >= .075, 10., 0.)
+        err = np.column_stack((q, predicted - v))
+        result = diag.timing([s], [err])
+        self.assertAlmostEqual(result["onset_mae_ms"], 10.)
+        self.assertAlmostEqual(result["onsets"][0]["measured_ms"], 15.)
+        missed = diag.timing([s], [np.column_stack((q, -v))])
+        self.assertIsNone(missed["onset_mae_ms"])
+        self.assertEqual(missed["missed"], 1)
+        target = np.where(t >= .12, -1., s.target)
+        err[100, 0], err[150, 0] = 20., -4.
+        result = diag.timing([replace(s, kind="reversal", target=target)], [err])
+        self.assertEqual(result["reversal_peaks_mm"], [4.])
+
+    def test_candidate_is_separate_and_replayable(self):
+        baseline = json.loads((diag.sysid.HERE / "upper_actuators.json").read_text())
+        spec = json.loads(diag.CANDIDATE.read_text())
+        for key in ("theta", "z", "gripper"):
+            self.assertEqual(baseline[key], spec[key])
+        self.assertNotIn("upper_end_drag", spec["r"])
+        self.assertNotEqual(baseline["r"], spec["r"])
+        self.assertEqual(diag.candidate_spec(diag.from_spec(spec)), spec)
+        self.assertEqual(diag.from_spec(diag.candidate_spec(TRUTH)), TRUTH)
+
+
+REAL_DATA = Path(os.environ.get("UPPER_R_CAPTURES", diag.DATA))
+
+
+@unittest.skipUnless(REAL_DATA.is_dir(), "local r_basic captures unavailable")
 class RealCaptureTest(unittest.TestCase):
     def test_frozen_baseline_and_improvement(self):
-        report = diag.diagnose(diag.DATA)
+        report = diag.diagnose(REAL_DATA)
         json.dumps(report, allow_nan=False)
-        self.assertEqual(len(report["train"]), 18)
+        self.assertEqual(len(report["train"]), 17)
+        self.assertTrue(report["improved"])
+        self.assertEqual(report["sample_counts"]["00_empty_r_static_hold_100"]["pre_contact"], 0)
+        for key, n in (("00", 330), ("11", 1536), ("12", 1214)):
+            self.assertEqual(report["selected_cv"]["per_capture"][key]["samples"], n)
+        self.assertEqual(len(report["selected_cv"]["per_capture"]), 16)
         self.assertEqual(report["holdout"], ["17_empty_r_step_3_10", "18_empty_r_step_50", "19_empty_r_step_150"])
         b, c = report["baseline"], report["candidate"]
         self.assertAlmostEqual(b["pos_rmse_mm"], 6.256537701535794, places=5)
@@ -92,7 +171,25 @@ class RealCaptureTest(unittest.TestCase):
         self.assertFalse(b["gate_pass"])
         self.assertTrue(c["gate_pass"])
         self.assertFalse(c["bounds"])
-        self.assertEqual(len(b["per_trial"]), 22)
+        self.assertEqual(len(report["cross_validation"]), 48)
+        self.assertEqual(report["overflow_captures"], [3, 4, 13])
+        self.assertEqual(report["reversal"], ["16_empty_r_reversal"])
+        self.assertEqual(len(c["onsets"]), 8)
+        self.assertEqual(c["missed"], 0)
+        self.assertEqual(len(c["reversal_peaks_mm"]), 4)
+        self.assertLess(c["reversal_peak_mm"], b["reversal_peak_mm"])
+        spec = diag.from_spec(json.loads(diag.CANDIDATE.read_text()))
+        for key, value in c["parameters"].items():
+            self.assertAlmostEqual(value, getattr(spec, key), places=6)
+        for key in ("pos_rmse_mm", "vel_rmse_mm_s"):
+            self.assertLess(c[key], report["current"][key])
+        self.assertEqual(len(b["per_trial"]), 21)
+        for key in ("04", "05", "06"):
+            self.assertLess(c["per_capture"][key]["pos_rmse_mm"],
+                            report["current"]["per_capture"][key]["pos_rmse_mm"])
+        self.assertLess(c["reversal_peak_mm"], report["current"]["reversal_peak_mm"])
+        for key in ("pos_rmse_mm", "vel_rmse_mm_s", "reversal_peak_mm", "onset_mae_ms"):
+            self.assertAlmostEqual(c[key], report["actuators"][key], places=6)
         for key in ("pos_rmse_mm", "vel_rmse_mm_s"):
             self.assertLess(c[key], .5 * b[key])
             for name in report["holdout"]:

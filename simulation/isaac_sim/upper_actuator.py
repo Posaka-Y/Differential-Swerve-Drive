@@ -36,6 +36,16 @@ class Actuators:
         self.has_directional_drag = any("viscous_drag_extend" in s or "viscous_drag_retract" in s for s in data)
         self.drag_extend = np.array([s.get("viscous_drag_extend", s["viscous_drag"]) for s in data], dtype=float)
         self.drag_retract = np.array([s.get("viscous_drag_retract", s["viscous_drag"]) for s in data], dtype=float)
+        # Only R reverses sign between the controller and the URDF. The
+        # optional knee speeds and transition width are joint speeds (m/s).
+        r = specs["r"]
+        self.r_bias = float(r.get("bias_n", 0.))
+        self.r_friction_width = float(r.get("friction_width_m_s", .002))
+        self.r_knees = tuple(float(r.get("drag_knee_" + direction + "_m_s", 0.))
+                             for direction in ("extend", "retract"))
+        if (not np.isfinite([self.r_bias, self.r_friction_width, *self.r_knees]).all()
+                or self.r_friction_width <= 0 or min(self.r_knees) < 0):
+            raise ValueError("Invalid R resistance parameters")
         self.armature = np.array([float(spec.get("armature", 0.0)) for spec in data], dtype=float)
         self.coulomb_friction = np.array([float(spec.get("coulomb_friction_n", 0.0)) for spec in data])
         self.static_friction = np.array([
@@ -91,11 +101,21 @@ class Actuators:
         f_c = self.coulomb_friction + extra_coulomb
         f_s = self.static_friction + extra_coulomb
         stribeck = f_c + (f_s - f_c) * np.exp(-np.square(velocity / self.stiction_velocity))
-        friction = stribeck * np.tanh(velocity / 0.002)
+        slip = velocity / .002
+        slip[2] = velocity[2] / self.r_friction_width
+        friction = stribeck * np.tanh(slip)
         # Legacy benches can rescale self.drag between runs.
         drag = self.drag
         if self.has_directional_drag:
-            drag = np.where(velocity >= 0, self.drag_extend, self.drag_retract)
+            extending = velocity >= 0
+            extending[2] = velocity[2] <= 0
+            drag = np.where(extending, self.drag_extend, self.drag_retract)
+        knee = self.r_knees[0 if velocity[2] <= 0 else 1]
+        if knee:
+            drag = drag.copy()
+            drag[2] /= math.hypot(1., velocity[2] / knee)
+        # bias_n is positive in the SysID extension coordinate.
+        extra_up[2] -= self.r_bias
         return drag * velocity + friction + extra_up
 
     def effort(self, q, velocity, target, gravity):
