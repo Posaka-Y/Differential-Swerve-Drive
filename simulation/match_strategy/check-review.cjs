@@ -7,6 +7,71 @@ const { mkdir } = require("node:fs/promises");
 const [report, screenshots] = process.argv.slice(2);
 if (!report) throw Error("node check-review.cjs <index.html> [screenshot-directory]");
 
+async function checkOpponent(page, report, width) {
+  const board = path.join(path.dirname(path.resolve(report)), "opponent.html");
+  await page.goto(pathToFileURL(board).href);
+  const press = name => page.getByRole("button", {name, exact:true}).click({timeout:3000});
+  const phases = () => page.locator(".key[aria-pressed=true]").allTextContents();
+  assert.equal(await page.locator(".key").count(),28);
+  assert.deepEqual(await phases(),[]);
+  await press("第2トレンチ 搭載");
+  await press("作業失敗"); await press("フロント搭載");
+  await press("かごずれ"); await press("T2"); await press("第4側");
+  assert.deepEqual(await phases(),["搭載"]);
+  assert.equal(await page.locator(".lane small").nth(1).textContent(),"ずれ 第4側");
+  await press("第2トレンチ 接地"); await press("第2トレンチ 手離れ");
+  await press("第2トレンチ 退出中");
+  await press("直前を取消");
+  assert.deepEqual(await phases(),["手離れ"]);
+  await press("履歴・訂正"); await press("復元"); await press("閉じる");
+  await page.reload();
+  assert.deepEqual(await phases(),["退出中"]);
+  await press("新しい試合"); await press("現在の試合に戻る");
+  await press("第2トレンチ 退出");
+  assert.deepEqual(await phases(),["退出"]);
+  await press("新しい試合"); await press("試合 2 を開始");
+  assert.deepEqual(await phases(),[]);
+  await press("第3トレンチ 進入");
+  // Some browsers isolate local files from persistent storage on reload.
+  await page.evaluate(() => localStorage.removeItem("swerve.opponent.v1"));
+  await page.reload();
+  assert.equal(await page.locator("#storage").textContent(),"一時記録");
+  assert.deepEqual(await phases(),["進入"]);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+}
+
+async function checkOffsets(page, report, width) {
+  const diagram = path.join(path.dirname(path.resolve(report)), "offsets.html");
+  await page.goto(pathToFileURL(diagram).href);
+  const element = id => page.locator("#"+id);
+  const text = id => element(id).textContent();
+  const pick = (key, value) => page.locator('[data-'+key+'="'+value+'"]').click({timeout:3000});
+  assert.match(await text("verdict"),/経路候補/);
+  assert.equal(await text("gap"),"33.5 mm");
+  assert.equal(await text("angle"),"27.4°");
+  assert.equal(await text("extra"),"+1.6 秒");
+  await pick("method",1); assert.match(await text("verdict"),/木枠余裕不足/);
+  await pick("method",0); assert.match(await text("verdict"),/把持条件外/);
+  assert.equal(await text("extra"),"—");
+  await pick("method",2);
+  await element("along").selectOption("-45");
+  assert.match(await text("verdict"),/余裕不足/);
+  await element("tolerance").selectOption("2");
+  for(let i=0;i<3;i++) await element("across").press("ArrowRight");
+  assert.match(await text("amount"),/325/);
+  assert.match(await text("verdict"),/経路候補/);
+  assert.equal(await text("gap"),"7.5 mm");
+  await pick("side",1); await pick("lane",4);
+  await element("along").selectOption("2600");
+  await element("across").press("Home");
+  assert.match(await text("verdict"),/余裕不足/);
+  assert.match(await text("amount"),/第4側/);
+  for(let i=0;i<2;i++) await element("across").press("ArrowRight");
+  assert.match(await text("verdict"),/青・第4.*経路候補.*途中置き/);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+}
+
+
 async function check() {
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH || undefined,
@@ -72,6 +137,8 @@ async function check() {
         }
       }
       await fits();
+      await checkOpponent(page,report,width);
+      await checkOffsets(page,report,width);
       assert.deepEqual(errors, []);
       console.log("OK",width,"px",expected.length,"cases, 7 comparisons, 6 drills");
       await page.close();

@@ -155,6 +155,18 @@ class RaycastTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             sim.raycast({}, .13, 0., 0., 0., np.random.default_rng(5), sim.Optics(height=.08))
 
+    def test_multiple_balls_share_a_sweep(self):
+        model = sim.Optics(bias=0., range_noise_m=0., spot_sigma_m=0., spot_sigma_rad=0.)
+        def scan(items):
+            return sim.raycast(items, .12, .3, 0., 0., np.random.default_rng(41), model)[0]
+
+        a, b, c = (1.12, .17), (1.27, 0.), (1.48, 0.)
+        one = scan({"ball": a})
+        np.testing.assert_array_equal(one, scan([("ball", a)]))
+        merged = scan([("ball", a), ("ball", b), ("ball", c)])
+        np.testing.assert_array_equal(merged, np.minimum(one, scan({"ball": b})))
+        self.assertLess(merged[540], scan({"ball": c})[540])
+
     def test_mixed_pixels_and_motion_without_background(self):
         scene = {"basket": (1.3, .5), "ball": (1.1, -.35)}
         raw, _, hits = sim.raycast(scene, .13, .3, 1.5, 1.2, np.random.default_rng(123))

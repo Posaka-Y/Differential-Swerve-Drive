@@ -114,11 +114,47 @@ mkdir -p "$OUT"
 "$P" -m simulation.match_strategy.sightlines --trace "$W/short-blue/trace.jsonl" --library "$LIB" \
   --out "$OUT/sightlines.json" --html "$OUT/sightlines.html"
 python3 -m simulation.match_strategy.report --work "$W" --run "$W/fast" --rates "$W/rates" --counter "$W/final" --encounter "$W/encounter" --out "$OUT"
-cp output/sim-review/match-20261226/{README.md,sensing.md} "$OUT/"
-node "$S/check-review.cjs" "$OUT/index.html" "$W/screenshots"
+cp output/sim-review/match-20261226/{README.md,sensing.md,offsets.md} "$OUT/"
 node "$S/render.cjs" "$W/standard-red" "$OUT/possession-red.mp4"
 node "$S/render.cjs" "$W/short-red" "$OUT/possession-short-red.mp4"
 node "$S/render.cjs" "$W/points-red" "$OUT/points-red.mp4"
 ```
 
 HTMLの生成と利用はオフライン。Node.js、Playwright、Chromiumは描画検査と動画化時のみ必要。録画にはWebGLとH.264対応のFFmpegも使う。既存の実行ファイルを使う場合は `CHROMIUM_PATH` と `FFMPEG` を指定する。出力済みの動画は上書きしない。画面はチームの座標と離散イベントを補間し、球の移動は状態変化で表示する。動画は[SWERVE TRACEの軽量CAD](../../tools/health_monitor/README.md)を用い、車輪の回転とグリッパー開度は参考表示。実測ログや実機の運転許可を表すものではない。
+
+## ずらされたかごの試験
+
+[かごずれの結果と試験条件](../../output/sim-review/match-20261226/offsets.md)　/　[経路を比較](../../output/sim-review/match-20261226/offsets.html)　/　[観察用GUI](../../tools/health_monitor/opponent.html)
+
+上記の平面床の開幕と比較画面に続けて実行する。`W`、`P`、`LIB`、`S`、`PYTHONPATH`、`OUT` は前節のものを使う。格子の計算だけならPython標準ライブラリで動く。合成走査はNumPy、SciPyを含む環境で実行する。かご配置を変える試験では、新しい作業先を使う。
+
+```bash
+D="$W/offset"
+mkdir -p "$D"
+python3 -m simulation.match_strategy.offset_study --out "$D/grid.json"
+"$P" -m simulation.match_strategy.offset_cad --red "$W/red-plane/trace.jsonl" --blue "$W/blue-plane/trace.jsonl" --library "$LIB" --output "$D/cad.json"
+"$P" -m simulation.match_strategy.offset_cad --red "$W/red-plane/trace.jsonl" --blue "$W/blue-plane/trace.jsonl" --library "$LIB" --watch --output "$D/observation.json"
+"$P" -m simulation.match_strategy.loaded_front --displaced --library "$LIB" --out "$D/shifted.json"
+"$P" -m simulation.match_strategy.offset_scan --out "$D/scan-guarded" --workers 6
+"$P" -m simulation.match_strategy.offset_cargo_scan --out "$D/check-blind" --seed 6510000 --workers 8
+"$P" -m simulation.match_strategy.offset_cargo_scan --out "$D/cargo-blind" --seed 6610000 --workers 8
+for side in 0 1; do
+  "$P" -m simulation.match_strategy.offset_camp --library "$LIB" --side "$side" --out "$D/camp-$side"
+done
+for c in 0 5; do
+  "$P" -m simulation.match_strategy.camp_margin --library "$LIB" --centre-mm "$c" "$c" --out "$D/camp-$c-envelope.json"
+done
+"$P" -m simulation.match_strategy.offset_replay --library "$LIB" --out "$D/replay"
+python3 -m simulation.match_strategy.offset_report --work "$D" --out "$OUT"
+node "$S/render.cjs" "$D/replay" "$OUT/offset-red.mp4"
+node "$S/check-review.cjs" "$OUT/index.html" "$W/screenshots"
+"$P" -m unittest discover -s "$S" -t .
+"$P" -m unittest tools.localization.test_lidar_mesh_basket
+```
+
+- [displaced.py](displaced.py) は観測中心から縁に正対する車体の向きを解き、弧の内部極値を含めてトレンチ境界を検査する。真値を使うのは評価側。[offset_study.py](offset_study.py) が赤青全列の格子を生成する。格子の横ずれはフィールドの+Yが第1側。前後は相手側が正。CAD、PhysXとキャンプ試験は自陣が西になる座標を用いる。
+- [offset_cad.py](offset_cad.py) は低い部分の事前判定と腕・車体の区間検査、`--watch` は観測姿勢への移動を比較する。[loaded_front.py](loaded_front.py) の `--displaced` で12種の位置と推定誤差を追加。基準の中央設置は引数なしのまま。[offset_replay.py](offset_replay.py) は同じ処理から球と車体を同期した動画用の時系列を生成する。
+- [offset_scan.py](offset_scan.py) は木枠と網の合成走査による10条件の対照。集計の `settled` は3走査一致、`isolated` は前景検査を追加。`all` は幾何余裕5 mmに仮の位置誤差5 mmを足した判定。`isolated_sensitivity` の `radial_bound_mm=10` は誤差10 mmを加算した主比較で、`proxy["5"]` が把持の仮条件に合う件数。`_static` は測定後の移動誤差だけをゼロにする。
+- [offset_cargo_scan.py](offset_cargo_scan.py) は連続一様な2,000配置ごとに4つの球配置を同じ乱数で比較。開発と独立評価のseedを分ける。`_clear` が前景検査あり。床球で遮られた場合は測定結果だけを数え、経路は評価しない。
+- [offset_camp.py](offset_camp.py) は1試行ごとにKitを起動し、開幕指令を固定したまま自陣キャンプを移動。収納数とCAD判定を別記し、不成立の試行も報告する。[camp_margin.py](camp_margin.py) は静的な位置誤差の正方形全体に対する余裕を調べる。
+- [offset_report.py](offset_report.py) で詳細格子を埋め込んだHTMLと数値集計を生成する。観察画面は [report.py](report.py) がSWERVE TRACEの単一ファイルを複製する。判定や表示は本番ROSノードや対戦エンジンの入力を変更しない。

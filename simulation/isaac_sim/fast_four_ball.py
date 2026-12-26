@@ -526,7 +526,8 @@ def plane_contact(stage):
     UsdShade.MaterialBindingAPI.Apply(prim).Bind(material, materialPurpose="physics")
 
 
-def simulate(library, line, events, output, supplies=None, *, blue=False, plane=False, after_opening=None):
+def simulate(library, line, events, output, supplies=None, *, blue=False, plane=False, after_opening=None,
+             camp_offset=None):
     from drive import start_app
 
     app = start_app(cpu_threads=4)  # must precede any pxr import
@@ -546,6 +547,19 @@ def simulate(library, line, events, output, supplies=None, *, blue=False, plane=
             report["floor"] = "plane"
         names = {k: blue_name(k) if blue else k for k in RED}
         camp = "BlueCamp" if blue else "RedCamp"
+        if camp_offset is not None:
+            # Setup perturbation only. Keep the prerecorded field-frame
+            # commands and all ball starts unchanged, including on blue.
+            delta = np.asarray(camp_offset, dtype=float)
+            if delta.shape != (2,) or not np.isfinite(delta).all() or (
+                np.max(np.abs(delta)) + robot.rim > 0.175 + 1e-8
+            ):
+                raise ValueError("Camp must start entirely in the base")
+            robot.camp[:2] += delta  # CAD checks in the team's local frame
+            position = opposite(robot.camp) if blue else robot.camp
+            attr = stage.GetPrimAtPath(f"/World/Field/Baskets/{camp}").GetAttribute("xformOp:translate")
+            attr.Set(type(attr.Get())(*map(float, position)))
+            report["camp_offset_mm"] = (delta * 1000).tolist()
         if blue:
             mover = stage.GetPrimAtPath("/World/Pusher")
             mover.GetAttribute("xformOp:translate").Set(Gf.Vec3d(*opposite(line.start[:2]), 0.0))
@@ -591,6 +605,8 @@ def simulate(library, line, events, output, supplies=None, *, blue=False, plane=
             for _ in range(round(1 / DT)):
                 physics.step()
             camp0 = physics.basket_pose()[:3].copy()
+            if camp_offset is not None:
+                report["initial_error_mm"] = float(1000 * np.linalg.norm(camp0[:2] - position[:2]))
             initial = {k: v.get_transforms()[0, :3].copy() for k, v in physics.balls.items()}
             push_end = next(e["t"] for e in events if e["kind"] == "push_end")
             queue = [e for e in events if e["kind"] in ("catch", "release")]

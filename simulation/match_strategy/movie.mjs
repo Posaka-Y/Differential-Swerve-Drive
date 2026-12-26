@@ -47,7 +47,7 @@ function basket(){
  group.add(new T.LineSegments(wire,new T.LineDashedMaterial({color:0xc1d0dc,transparent:true,opacity:.6,dashSize:1,gapSize:0})));
  return group;
 }
-function setup(course,stage){
+export function setup(course,stage,isolate=false){
  const camera=new T.PerspectiveCamera(40,stage.width/stage.height,.035,35);
  camera.up.set(0,0,1);
  const scene=new T.Scene(),renderer=new T.WebGLRenderer({canvas:stage,antialias:true});
@@ -85,6 +85,12 @@ function setup(course,stage){
    }
  }
  const fronts=course.lanes.map((g,i)=>{const b=basket();b.position.set(3.5,g.y,0);scene.add(b);return b});
+ if(isolate) {
+   fronts.slice(1).forEach(f=>f.visible=false);
+   const own=supply(0xe42830),rival=supply(0x2466f8);
+   scene.add(own,rival);
+   return {camera,scene,renderer,sun,front:fronts[0],own,rival};
+ }
  const camp=basket(),other=basket();other.position.set(5.213,3.462,0);scene.add(camp,other);
  const balls=Object.keys(course.plants).map(()=>supply(0xe42830));
  balls.forEach((v,i)=>{

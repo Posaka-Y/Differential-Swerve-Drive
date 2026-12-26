@@ -9,6 +9,7 @@ const summary=JSON.parse(fs.readFileSync(path.join(run,"summary.json")));
 if(!summary.success||!summary.continuation?.success)throw Error("Expected a successful full-stage replay");
 const files={
  "movie.mjs":path.join(__dirname,"movie.mjs"),
+ "offset_movie.mjs":path.join(__dirname,"offset_movie.mjs"),
  "cad.mjs":path.join(monitor,"cad.mjs"),
  "static/three-loader.min.mjs":path.join(monitor,"static/three-loader.min.mjs"),
  "static/robot.glb":path.join(monitor,"static/robot.glb"),
@@ -34,10 +35,11 @@ async function runMovie(){
    return file?r.fulfill({path:file,contentType:file.endsWith(".mjs")?"text/javascript":"application/octet-stream"}):r.abort();
  });
  await page.goto("http://offline.invalid/");
- await page.evaluate(async()=>{window.draw=await (await import("/movie.mjs")).init()});
+ const offset=summary.continuation.route==="offset";
+ await page.evaluate(async src=>{window.draw=await (await import(src)).init()},offset?"/offset_movie.mjs":"/movie.mjs");
  const draw=async t=>Buffer.from(await page.evaluate(t=>draw(t),t),"base64");
  if(mode==="stills"){
-  for(const at of [.1,9.9,21.1,35,43,48.5,53.6,67,95,120.5,170.042])
+  for(const at of offset?[0,3.6,4.8,5.55,8.4,13,15.2,17.2]:[.1,9.9,21.1,35,43,48.5,53.6,67,95,120.5,170.042])
    fs.writeFileSync(path.join(out,"test-"+at+".jpg"),await draw(at));
   return;
  }

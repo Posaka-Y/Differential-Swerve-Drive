@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>相手機の観察 | SWERVE TRACE</title>
+<style>
+:root{color-scheme:dark;--bg:#0c151c;--ink:#f2f6fa;--sub:#bdc9d3;--line:#84929f;--key:#192630;--mint:#62e7c5;--warn:#ffcc59;--red:#ff897b;--blue:#94c9ff;--grey:#abb7c7;--pad:clamp(12px,1.35vw,26px);font:16px/1.35 "Noto Sans CJK JP","Yu Gothic",system-ui,sans-serif}
+*{box-sizing:border-box}
+body,h1,h2,p{margin:0}
+body{background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums}
+main{padding:max(env(safe-area-inset-top),4px) max(env(safe-area-inset-right),var(--pad)) max(env(safe-area-inset-bottom),4px) max(env(safe-area-inset-left),var(--pad));margin:auto;max-width:2000px;display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
+button{font:inherit;line-height:1.15;color:inherit;font-weight:700;cursor:pointer;min-width:0;min-height:44px;background:var(--key);border:clamp(1px,.12vw,2px) solid var(--line);border-radius:clamp(7px,1vw,18px);padding:.28em .72em;touch-action:manipulation;white-space:nowrap;transition:border-color .08s}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+@media(hover:hover){button:hover:not(:disabled){border-color:var(--mint)}}
+button:active:not(:disabled){transform:translateY(1px)}
+button svg{width:1.15em;height:1.15em;vertical-align:-.18em;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:2.4;margin-right:.35em}
+header,footer,.bar,.actions,.heading,.pair,.status,.title{display:flex;align-items:center}
+header,footer,.status,.heading{justify-content:space-between}
+header{gap:1em;min-height:10.3vh;padding:clamp(4px,1.1vh,14px) 0 clamp(6px,1.4vh,20px);font-size:clamp(16px,2.04vw,38px);border-bottom:2px solid var(--line)}
+.title{gap:clamp(12px,2.7vw,54px)}
+.brand{font:italic 900 clamp(16px,2.23vw,42px) Arial,sans-serif;letter-spacing:-.025em;border-right:2px solid var(--ink);padding:.12em 2.55vw .12em .5vw}
+.brand b{color:var(--mint)}
+h1,#match{font-size:1em;white-space:nowrap;font-weight:750}
+.bar{gap:2.2vw;font-size:.81em}
+.bar button{background:none;border-color:#c8d3db;font-size:1.04em}
+#storage{color:var(--sub);font-weight:650}
+#storage.warn{color:var(--warn)}
+#board{display:grid;grid-template-rows:repeat(4,1fr);flex:1}
+.lane{display:grid;grid-template-columns:9.75% repeat(7,minmax(0,1fr));align-items:center;gap:clamp(5px,.8vw,18px);padding:clamp(5px,2.5vh,29px) 0;border-bottom:1px solid var(--line)}
+.lane:last-of-type{border-bottom:2px solid var(--line)}
+.lane h2{font-size:clamp(20px,3.27vw,62px);font-family:Arial,sans-serif;font-weight:800;line-height:1;padding-left:.6vw;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.lane time,.lane small{font:600 clamp(11px,1.6vw,30px)/1.15 Arial,"Noto Sans CJK JP",sans-serif;white-space:nowrap}
+.lane time{color:var(--ink)}
+.lane small{font-size:clamp(10px,1.05vw,19px);color:var(--warn)}
+.lane h2:has(small:not([hidden])){font-size:clamp(18px,2.38vw,45px);gap:2px}
+.lane h2:has(small:not([hidden])) time{font-size:clamp(10px,1.36vw,25px)}
+.key{align-self:stretch;padding:.3em .1em;font-size:clamp(15px,2.14vw,40px);min-height:48px}
+.key[aria-pressed=true]{color:#081414;background:var(--active);border-color:transparent}
+.key[aria-pressed=true]::after{content:"";display:inline-block;margin-left:.44em;width:.61em;height:.31em;transform:translateY(-.21em) rotate(-45deg);border:solid currentColor;border-width:0 0 .14em .14em}
+footer{gap:10px;padding:clamp(6px,2.7vh,30px) 0;font-size:clamp(14px,1.94vw,36px)}
+.pair{gap:clamp(6px,1.2vw,24px)}
+footer button{min-height:max(44px,8.5vh);padding:.35em 1.06em;border-color:#adbdc9;background:#15212b}
+.status{min-height:max(34px,8.2vh);border-top:1px solid var(--line);font-size:clamp(13px,1.8vw,34px);padding:4px .4vw 0;gap:10px}
+#last{display:flex;align-items:center;gap:.65em;font-weight:700}
+#last::before{content:"";width:.9em;height:.9em;flex:none;border-radius:50%;background:var(--mint)}
+.status span{font-size:.86em;color:var(--sub);white-space:nowrap}
+dialog{padding:18px;background:#101d26;color:var(--ink);border:1px solid var(--line);border-radius:16px;max-width:min(96vw,720px);width:100%;max-height:96dvh}
+dialog::backdrop{background:#03080bd9}
+.heading{gap:10px;margin-bottom:12px}
+.heading h2{font-size:clamp(18px,3vw,24px)}
+.heading button{font-size:14px}
+#content{display:grid;gap:10px}
+#content p{color:var(--sub);font-size:14px}
+.choices{display:grid;gap:8px;grid-template-columns:repeat(4,1fr)}
+.choices button{min-height:50px}
+.choices button[aria-pressed=true],button.strong{background:var(--mint);color:#0c1916;border-color:var(--mint)}
+#list{list-style:none;padding:0;margin:0;overflow:auto;max-height:53dvh}
+#list li{display:flex;gap:10px;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid #44525d;font-weight:600}
+#list button{font-size:14px}
+#list small{display:block;color:var(--sub);white-space:nowrap;font-size:12px}
+#list .withdrawn{color:var(--sub);text-decoration:line-through}
+#new{background:none}
+#notice:empty{display:none}
+#notice{position:fixed;inset:auto 50% 12px auto;transform:translateX(50%);background:var(--ink);color:var(--bg);font-weight:700;padding:8px 14px;border-radius:8px;pointer-events:none;max-width:95vw;white-space:nowrap}
+@media(max-height:520px) and (min-width:580px){
+ .lane{padding:4px 0}header{padding:1px 0 4px}footer{padding:5px 0}.status{min-height:28px}.key{min-height:44px}
+ header button,footer button{min-height:40px}
+ .lane h2{gap:2px}.lane small{font-size:10px}
+}
+@media(max-width:800px){.brand{font-size:15px}.key{font-size:14px}.lane h2{font-size:22px}.key[aria-pressed=true]::after{margin-left:.24em}.lane time{font-size:11px}}
+@media(max-width:680px) and (min-height:521px),(max-width:579px){
+ main{--pad:10px}
+ .brand{display:none}header{min-height:0;gap:4px;padding:3px 0 7px;font-size:17px}
+ .bar{gap:6px;font-size:12px}.bar button{padding:6px 9px}
+ .title{gap:8px} #storage:not(.warn){display:none}
+ .lane{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:1fr 1fr;gap:6px;padding:8px 0}
+ .lane h2{padding:0;align-items:center;font-size:20px;gap:2px}.lane time,.lane small{font-size:10px}
+ .key{font-size:15px;min-height:48px}
+ footer{gap:6px;padding:10px 0;display:grid;grid-template-columns:1fr 1fr}
+ .pair{display:contents}footer button{font-size:15px;min-height:45px;padding:6px 4px}
+ .status{flex-wrap:wrap;align-content:center;font-size:14px;gap:3px;min-height:48px}
+ .status span{font-size:11px}.choices{grid-template-columns:repeat(2,1fr)}
+ .choices button{min-height:47px}
+}
+@media(max-width:375px){.key{font-size:13px}.title{font-size:15px}.lane{padding:6px 0;gap:5px}.bar{font-size:11px}.status{font-size:13px}}
+@media(max-height:357px) and (min-width:580px){
+ main{padding-top:0;padding-bottom:1px}
+ .lane{padding:2px 0}.lane h2{font-size:20px}.lane small{font-size:10px}
+ .status{min-height:23px;padding-top:0}header{padding:1px 0 2px}footer{padding:3px 0}
+}
+@media(max-width:680px) and (min-width:580px) and (max-height:520px){
+ .brand{display:none}.lane{grid-template-columns:62px repeat(7,minmax(0,1fr));gap:4px}.key{font-size:13px}.lane h2{padding:0}
+}
+@media(max-width:375px) and (max-height:680px){
+ .lane{padding:4px 0}.key{min-height:44px}footer{padding:7px 0}.status{min-height:40px}
+}
+@media(max-height:520px),(max-width:680px){
+ .lane h2:has(small:not([hidden])){font-size:18px;gap:1px}
+ .lane h2:has(small:not([hidden])) time,.lane small{font-size:10px}
+}
+@media(min-width:1200px){
+ .brand{padding-right:2.8vw}.title{gap:2.8vw}.bar button{padding:.36em .8em}
+ .pair button{padding-inline:1.14em}footer{padding:2.6vh 0}.status{min-height:8.7vh}
+}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div class="title"><span class="brand">SWERVE <b>TRACE</b></span><h1>相手機の観察</h1><span id="match"></span></div>
+ <div class="bar"><span id="storage">端末内のみ</span><button id="new">新しい試合</button></div>
+</header>
+<div id="board"></div>
+<footer>
+ <div class="pair">
+ <button id="undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 3 11l6 6M4 11h10a5 5 0 0 1 0 10H6"/></svg>直前を取消</button>
+ <button id="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 3 7M3 5v6h6M12 7v5l4 2"/></svg>履歴・訂正</button>
+ </div>
+ <div class="pair"><button id="offset">かごずれ</button><button id="failure">作業失敗</button></div>
+</footer>
+<div class="status"><b id="last" role="status"></b><span>手入力のみ・機体操作なし</span></div>
+</main>
+<dialog id="panel" aria-labelledby="caption">
+ <div class="heading"><h2 id="caption"></h2><button id="close">閉じる</button></div>
+ <div id="content"></div>
+</dialog>
+<div id="notice" role="status"></div>
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+const kinds=["進入","搭載","接地","手離れ","退出中","退出","不明"];
+const colors=["--red","--red","--warn","--warn","--blue","--mint","--grey"];
+const shifts=["第1側","第4側","手前","奥","方向不明","定位置"];
+const tasks=["球回収","球の投入","フロント搭載","その他・内容不明"];
+const key="swerve.opponent.v1";
+const localFile=location.protocol==="file:";
+const tabKey=key+".tab"+(localFile?location.pathname:"");
+let db={version:1,match:1,next:1,notes:[]},storageAvailable=true,timer;
+const panel=el("panel"),content=el("content");
+function valid(d){
+ return d?.version===1 && Number.isSafeInteger(d.match) && d.match>=1 && Number.isSafeInteger(d.next) && d.next>0 &&
+  Array.isArray(d.notes) && d.notes.every((n,i)=>n?.id===i+1&&Number.isSafeInteger(n.match)&&n.match>=1&&n.match<=d.match&&
+  Number.isFinite(n.at)&&Number.isInteger(n.lane)&&n.lane>=0&&n.lane<=4&&typeof n.withdrawn==="boolean"&&
+  (n.lane>0&&kinds.includes(n.kind)||n.kind==="かごずれ"&&n.lane>0&&shifts.includes(n.detail)||n.kind==="失敗"&&tasks.includes(n.detail)))&&d.next===d.notes.length+1;
+}
+function unavailable(){
+ storageAvailable=false;el("storage").textContent="一時記録";el("storage").className="warn";
+}
+function read(restore=false){
+ if(!storageAvailable)return;
+ let raw;
+ try{
+  raw=localStorage.getItem(key);
+  if(raw!==null){
+   const d=JSON.parse(raw);if(!valid(d))throw Error("invalid record");
+   db=d;return;
+  }
+ }catch{unavailable();}
+ // A file: URL may lose its storage area on reload. Restore only in
+ // this tab, never by posting observations to the telemetry service.
+ if(restore&&(localFile||!storageAvailable))try{
+  const d=JSON.parse(sessionStorage.getItem(tabKey));
+  if(valid(d)){db=d;unavailable();return;}
+ }catch{}
+ if(storageAvailable)db={version:1,match:1,next:1,notes:[]};
+}
+function save(){
+ const raw=JSON.stringify(db);
+ if(storageAvailable)try{localStorage.setItem(key,raw)}catch{unavailable()}
+ if(localFile||!storageAvailable)try{sessionStorage.setItem(tabKey,raw)}catch{}
+ draw();
+}
+function announce(text){
+ el("notice").textContent=text;clearTimeout(timer);timer=setTimeout(()=>{el("notice").textContent=""},1600);
+}
+function label(n){
+ return (n.lane?"T"+n.lane+"　":"")+n.kind+(n.detail?"・"+n.detail:"");
+}
+function time(at){
+ const t=new Date(at);
+ return [t.getHours(),t.getMinutes(),t.getSeconds()].map(v=>String(v).padStart(2,"0")).join(":");
+}
+function button(caption,fn){
+ const b=document.createElement("button");b.textContent=caption;b.type="button";b.onclick=fn;return b;
+}
+const rows=[1,2,3,4].map(lane=>{
+ const box=document.createElement("section");box.className="lane";box.setAttribute("aria-label","第"+lane+"トレンチ");
+ const tag=document.createElement("h2");tag.textContent="T"+lane;
+ const clock=document.createElement("time"),shift=document.createElement("small");
+ tag.append(clock,shift);box.append(tag);
+ const keys=kinds.map((kind,i)=>{
+  const b=button(kind,()=>record(lane,kind,"",db.match));
+  b.className="key";b.setAttribute("aria-label","第"+lane+"トレンチ "+kind);b.style.setProperty("--active","var("+colors[i]+")");
+  box.append(b);return b;
+ });
+ el("board").append(box);return {lane,keys,clock,shift};
+});
+function active(){return db.notes.filter(n=>n.match===db.match&&!n.withdrawn)}
+function draw(){
+ const notes=active(),last=notes.at(-1);
+ el("match").textContent="試合 "+db.match;
+ el("last").textContent=last?time(last.at)+"　"+label(last):"観察を入力";
+ el("undo").disabled=!last;
+ for(const row of rows){
+  const obs=notes.filter(n=>n.lane===row.lane),phase=obs.filter(n=>kinds.includes(n.kind)).at(-1);
+  const move=obs.filter(n=>n.kind==="かごずれ").at(-1);
+  row.keys.forEach((b,i)=>b.setAttribute("aria-pressed",String(kinds[i]===phase?.kind)));
+  row.clock.textContent=phase?time(phase.at):"未入力";
+  row.shift.hidden=!move||move.detail==="定位置";
+  row.shift.textContent=row.shift.hidden?"":"ずれ "+move.detail;
+ }
+}
+function ready(match){
+ read();
+ if(db.match===match)return true;
+ if(panel.open)panel.close();draw();announce("試合が切り替わりました");return false;
+}
+function record(lane,kind,detail,m){
+ if(!ready(m))return;
+ const at=Date.now(),prev=db.notes.at(-1);
+ if(prev?.match===m&&!prev.withdrawn&&prev.kind===kind&&prev.lane===lane&&prev.detail===detail&&at>=prev.at&&at-prev.at<350)return;
+ db.notes.push({id:db.next++,match:m,at,lane,kind,detail,withdrawn:false,source:"manual"});
+ save();if(panel.open)panel.close();
+}
+function show(title){
+ el("caption").textContent=title;content.replaceChildren();if(!panel.open)panel.showModal();
+}
+function grid(items,fn){
+ const div=document.createElement("div");div.className="choices";
+ items.forEach((text,i)=>div.append(button(text,()=>fn(text,i))));content.append(div);return div;
+}
+function hint(text){const p=document.createElement("p");p.textContent=text;content.append(p)}
+function change(id,m,withdrawn){
+ if(!ready(m))return;
+ const row=db.notes.find(n=>n.id===id&&n.match===m);if(!row||row.withdrawn===withdrawn)return;
+ row.withdrawn=withdrawn;row.corrected_at=Date.now();save();
+}
+el("undo").onclick=()=>{
+ const n=active().at(-1);if(!n)return;
+ change(n.id,n.match,true);announce("取消　"+label(n));
+};
+function historyPanel(){
+ const m=db.match;show("履歴・訂正　試合 "+m);
+ const entries=db.notes.filter(n=>n.match===m).reverse();
+ if(!entries.length)hint("この試合の観察記録はありません");
+ const list=document.createElement("ul");list.id="list";
+ for(const n of entries){
+  const li=document.createElement("li"),desc=document.createElement("div"),stamp=document.createElement("small");
+  stamp.textContent=time(n.at)+(n.withdrawn?"　取消済み":"");desc.append(stamp);
+  const text=document.createElement("span");text.textContent=label(n);if(n.withdrawn)text.className="withdrawn";desc.append(text);
+  li.append(desc,button(n.withdrawn?"復元":"取消",()=>{change(n.id,m,!n.withdrawn);if(panel.open)historyPanel()}));list.append(li);
+ }
+ content.append(list);
+ if(db.notes.length)content.append(button("全試合を保存（JSON）",()=>{
+  const url=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:"application/json"}));
+  const link=document.createElement("a");link.href=url;link.download="opponent-"+Date.now()+".json";link.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+ }));
+}
+el("history").onclick=historyPanel;
+el("failure").onclick=()=>{
+ const m=db.match;show("作業失敗");hint("相手が失敗した作業を記録します。各列の状態は変わりません。");
+ grid(tasks,v=>record(0,"失敗",v,m));
+};
+el("offset").onclick=()=>{
+ const m=db.match;show("かごずれ");hint("フロントのある列を選択。進入・退出の記録はそのまま残ります。");
+ grid(["T1","T2","T3","T4"],(_,i)=>{
+  show("T"+(i+1)+"　かごずれ");hint("手前は自陣側、奥は相手側。位置を見直したときは「定位置」を選択。");
+  grid(shifts,v=>record(i+1,"かごずれ",v,m));
+ });
+};
+el("new").onclick=()=>{
+ const m=db.match;show("新しい試合");hint("試合 "+m+" の観察記録を残し、4列を未入力に戻します。");
+ content.append(button("現在の試合に戻る",()=>panel.close()));
+ const b=button("試合 "+(m+1)+" を開始",()=>{if(ready(m)){db.match++;save();panel.close();}});b.className="strong";content.append(b);
+};
+el("close").onclick=()=>panel.close();
+window.addEventListener("storage",e=>{if(e.key===key||e.key==null){
+ if(e.newValue==null)try{sessionStorage.removeItem(tabKey)}catch{}
+ read();draw();if(panel.open)panel.close();
+}});
+window.addEventListener("pageshow",()=>{read();draw()});
+read(true);draw();
+</script>
+</body>
+</html>

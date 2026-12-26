@@ -55,7 +55,11 @@ def _wire_returns(x, y, ux, uy, radius, phase, optics):
 
 
 def raycast(targets, radius, phase, speed, yaw_rate, rng, optics=Optics()):
-    """Sweep in first-beam base coordinates. Return raw ranges, empty wall and counts."""
+    """Sweep in first-beam base coordinates. Return raw ranges, empty wall and counts.
+
+    Accept a mapping for a single object of each type or an iterable of
+    (kind, xy) pairs when several balls share the same mesh or sightline.
+    """
     if (not 0. < optics.height < objects.BALL_D or optics.bias <= -1.
             or not 0. < optics.wire_diameter <= optics.wire_pitch < radius
             or not 0. <= optics.mix <= 1.):
@@ -85,7 +89,7 @@ def raycast(targets, radius, phase, speed, yaw_rate, rng, optics=Optics()):
     py = oy[:, None] + ux[:, None] * z * optics.spot_sigma_m
     depth = np.broadcast_to(wall[:, None], sx.shape).copy()
     labels = np.zeros_like(depth, dtype=np.uint8)  # wall, front, rear, ball
-    for kind, (cx, cy) in targets.items():
+    for kind, (cx, cy) in (targets.items() if hasattr(targets, "items") else targets):
         if kind not in KINDS:
             raise ValueError(kind)
         r = radius if kind == "basket" else math.sqrt(optics.height * (objects.BALL_D - optics.height))

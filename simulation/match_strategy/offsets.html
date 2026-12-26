@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>フロントのずれと回収経路 | SWERVE TRACE</title>
+<style>
+body{margin:0}
+#offset{
+ --ink:var(--foreground,#142c35);--sub:var(--muted-foreground,#425765);
+ --edge:var(--border,#c6d0d7);--grab:var(--chart-1,#2364ae);--pivot:var(--chart-2,#087d6b);
+ --wood:var(--chart-3,#ad7031);--stop:var(--destructive,#b33131);
+ color:var(--ink);font:14px/1.5 var(--font-sans,system-ui);max-width:830px;margin:auto;font-variant-numeric:tabular-nums
+}
+#offset *{box-sizing:border-box}
+#offset .row,#offset .group,#offset .legend{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#offset .row{justify-content:space-between;margin:9px 0}
+#offset button,#offset select{font:inherit;border:1px solid var(--edge);background:transparent;color:inherit;border-radius:var(--radius,6px);padding:6px 12px;min-height:37px}
+#offset select{max-width:100%}
+#offset option{color:var(--foreground,#12232b);background:var(--background,#fff)}
+#offset button[aria-pressed=true]{background:var(--secondary,#e5eef5);border-color:var(--sub);color:var(--secondary-foreground,#163943);font-weight:650}
+#offset output{font-size:17px;font-weight:650}
+#offset .rangeLine{margin:12px 0 0;display:flex;align-items:center;gap:10px}
+#offset input{accent-color:var(--grab);width:100%;margin:0;height:28px}
+#offset .rangeLine span{white-space:nowrap;color:var(--sub);font-size:12px}
+#offset svg{width:100%;display:block}
+#offset .methods{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#offset .methods button{white-space:normal;padding:9px 3px}
+#offset .methods span{display:block;font-size:12px;margin-top:2px}
+#offset .legend{gap:5px 15px;color:var(--sub);font-size:12px}
+#offset .legend span{display:inline-flex;align-items:center;gap:6px}
+#offset i{display:inline-block;width:10px;height:10px;border-radius:2px}
+#offset .tip{color:var(--sub);font-size:12px}
+#offset .data{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 10px}
+#offset .data span{font-size:12px;color:var(--sub)}
+#offset .data b{display:block;font-size:19px}
+#offset #verdict{margin:12px 0 4px}
+#offset .status{border-bottom:1px solid var(--edge);padding-bottom:9px}
+#offset .group b{font-size:15px}
+@media(max-width:540px){
+ #offset .group{gap:5px}#offset button,#offset select{font-size:13px;padding:5px 9px}
+ #offset .methods b{font-size:13px}#offset .methods{gap:5px}#offset .data b{font-size:16px}
+ #offset .legend{gap:4px 11px}#offset .data span{font-size:11px}
+ #offset .data{gap:4px}#offset .rangeLine{gap:5px}
+}
+@media(pointer:coarse){#offset button,#offset select{min-height:44px}}
+</style></head>
+<body>
+<main id="offset">
+<div class="row">
+ <div class="group" role="group" aria-label="自陣"><button data-side="0">赤</button><button data-side="1">青</button></div>
+ <div class="group" role="group" aria-label="トレンチ"><button data-lane="1">T1</button><button data-lane="2">T2</button><button data-lane="3">T3</button><button data-lane="4">T4</button></div>
+</div>
+<div class="row"><label>前後 <select id="along" aria-label="ヘッド中央からの前後のずれ"></select></label>
+ <label>誤差の見込み <select id="tolerance" aria-label="位置誤差の見込み"><option value="2">0 mm</option><option value="3">5 mm</option><option value="4" selected>10 mm</option></select></label></div>
+<div class="row"><label for="across">横ずれ</label><output for="across" id="amount"></output></div>
+<div class="rangeLine"><span>第4側</span><input type="range" id="across" min="0" step="1" aria-label="横方向のずれ"><span>第1側</span></div>
+<svg viewBox="0 0 734 246" id="drawing" role="img" aria-label="トレンチ上面から見た車体、把持位置、かごの目標と木枠"></svg>
+<div class="legend"><span><i style="background:var(--grab)"></i>車体と腕</span><span><i style="border:2px solid var(--ink);border-radius:50%"></i>かご</span><span><i style="background:var(--pivot)"></i>持ち上げ後の経路</span><span><i style="background:var(--wood)"></i>木枠</span></div>
+<div class="data">
+ <div><span>車体の角度差</span><b id="angle"></b></div>
+ <div><span>かごの最小余裕</span><b id="gap"></b></div>
+ <div><span>走行・旋回の時間差</span><b id="extra"></b></div>
+</div>
+<div class="methods" role="group" aria-label="回収方法">
+ <button data-method="0"><b>中央固定</b><span></span></button>
+ <button data-method="1"><b>車体を横寄せ</b><span></span></button>
+ <button data-method="2"><b>斜め把持</b><span></span></button>
+</div>
+<div class="status" aria-live="polite"><div id="verdict"></div><div class="tip" id="why"></div></div>
+<p class="tip">機体の向きはCAD基準。誤差の見込みはかごの経路に必要な余裕に加算。把持の仮条件は縁の半径方向5 mm・角度5°以内。時間差は中央配置と比べた走行・旋回分。測り直しの時間と相手の動きは含まない。</p>
+</main>
+<script>
+(()=>{
+ const d=/*STUDY*/null;
+ const root=document.getElementById("offset"),$=id=>root.querySelector("#"+id);
+ const $x=$("along"),$y=$("across"),$err=$("tolerance");
+ let side=0,lane=1,method=2;
+ for(const x of d.xs)$x.add(new Option(x===0?"中央":(x<0?"手前 ":"奥 ")+Math.abs(x)+" mm",x));
+ $x.value=0;$y.max=d.ys.length-1;$y.value=d.ys.indexOf(300);
+ const labels=["経路候補","把持条件外","木枠余裕不足","余裕不足","経路外","不完全進入"];
+ const fmt=x=>Math.abs(x)<.05?"0":x.toFixed(1);
+ const line=(x,y,u,v,c,w=2,dash="")=>'<line x1="'+x+'" y1="'+y+'" x2="'+u+'" y2="'+v+'" stroke="'+c+'" stroke-width="'+w+'" stroke-dasharray="'+dash+'"/>';
+ const poly=ps=>ps.map(v=>v.join(",")).join(" ");
+ function draw(){
+   const dx=+$x.value,dy=d.ys[+$y.value],r=d.results[[side,lane,dx,dy].join(",")],bind=+$err.value;
+   const code=r.slice(0,3).map(v=>v[bind-2]);
+   const gap=r[method][4],extra=r[method][3]-d.base;
+   $("amount").textContent=(dy>0?"第1側 ":dy<0?"第4側 ":"")+Math.abs(dy)+" mm";
+   $("across").setAttribute("aria-valuetext",$("amount").textContent);
+   for(const b of root.querySelectorAll("button")){
+    const a=b.dataset;
+    const picked=a.side!=null?+a.side===side:a.lane!=null?+a.lane===lane:+a.method===method;
+    b.setAttribute("aria-pressed",String(picked));
+    if(a.method!=null)b.querySelector("span").textContent=labels[code[+a.method]];
+   }
+   const sign=side?-1:1,unit=157,axis=d.lanes[lane-1],goal=7-d.origin;
+   const X=u=>side?734-(u-.72)*unit:(u-.72)*unit,Y=v=>123-v*unit*sign;
+   const angle=method===2?r[3]*Math.PI/180:0,c=Math.cos(angle),s=Math.sin(angle);
+   const obj=[d.origin+dx/1000,sign*dy/1000];
+   const guessed=method===0?[d.origin,0]:obj;
+   const front=[guessed[0]-d.radius*c,guessed[1]-d.radius*s];
+   const base=[guessed[0]-d.vx*c+d.vy*s,guessed[1]-d.vx*s-d.vy*c];
+   const yaw=angle-Math.PI/2;
+   const low=d.low.map(([x,y])=>[X(base[0]+x*Math.cos(yaw)-y*Math.sin(yaw)),Y(base[1]+x*Math.sin(yaw)+y*Math.cos(yaw))]);
+   let art="";
+   for(const [left,bottom,right,top] of d.walls){
+     const opposite=side?7-right:left;
+     art+='<rect x="'+Math.min(X(opposite),X(opposite+right-left))+'" y="'+(123-(top-axis)*unit)+'" width="'+(right-left)*unit+'" height="'+(top-bottom)*unit+'" fill="var(--wood)"/>';
+   }
+   for(const at of [d.origin,goal]){
+    art+='<rect x="'+(X(at)-.2*unit)+'" y="'+(123-.481*unit)+'" width="'+(.4*unit)+'" height="'+(.962*unit)+'" fill="var(--grab)" opacity=".075"/>';
+    for(const u of [-.2,.2])art+=line(X(at+u),123-.481*unit,X(at+u),123+.481*unit,"var(--sub)",1.5,"5 4");
+   }
+   art+=line(X(.75),123,X(5.3),123,"var(--edge)",1.7,"5 5");
+   const path=[[X(obj[0]),Y(obj[1])]];
+   if(method===2){
+     for(let j=1;j<=36;j++){
+        const phi=angle*(1-j/36),a=Math.cos(phi),b=Math.sin(phi);
+        path.push([X(base[0]+d.vx*a-d.vy*b),Y(base[1]+d.vx*b+d.vy*a)]);
+     }
+   }else if(method===1)path.push([X(obj[0]),Y(0)]);
+   const endX=X(goal+obj[0]-guessed[0]),endY=Y(obj[1]-guessed[1]);
+   path.push([endX,endY]);
+   if(!code[method]){
+     art+='<polyline points="'+poly(path)+'" fill="none" stroke="var(--pivot)" stroke-width="4" stroke-dasharray="8 5"/>';
+     art+='<circle cx="'+endX+'" cy="'+endY+'" r="'+d.radius*unit+'" fill="var(--pivot)" opacity=".26"/>';
+   }
+   art+='<polygon points="'+poly(low)+'" fill="var(--grab)" fill-opacity=".34" stroke="var(--grab)" stroke-width="2"/>';
+   art+=line(X(base[0]),Y(base[1]),X(front[0]),Y(front[1]),"var(--grab)",8);
+   art+='<circle cx="'+X(obj[0])+'" cy="'+Y(obj[1])+'" r="'+d.radius*unit+'" fill="none" stroke="var(--ink)" stroke-width="4"/>';
+   art+='<circle cx="'+X(front[0])+'" cy="'+Y(front[1])+'" r="5" fill="var(--grab)"/>';
+   $("drawing").innerHTML=art;
+   $("angle").textContent=fmt(Math.abs(angle)*180/Math.PI)+"°";
+   $("gap").textContent=code[method]===1?"—":fmt(gap)+" mm";
+   $("extra").textContent=code[method]?"—":(extra>=.05?"+":"")+fmt(extra)+" 秒";
+   const note=["持ち上げてから中央に戻し、相手側ヘッドへ運ぶ。","元の中心を狙った場合、縁とのずれが把持の仮条件を超える。","車体が外壁または内側の木枠に近すぎる。","かごの縁から境界までの余裕が見込み誤差と5 mmの合計を下回る。","再計測が必要。","相手側ヘッドに収まらない。"];
+   $("verdict").textContent=(side?"青":"赤")+"・第"+lane+"　"+labels[code[method]]+"　"+(dx>52.5?"途中置き":"自陣ヘッド内");
+   $("why").textContent=note[code[method]];
+ }
+ for(const b of root.querySelectorAll("button"))b.onclick=()=>{
+  const a=b.dataset;
+  if(a.side!=null)side=+a.side;if(a.lane!=null)lane=+a.lane;if(a.method!=null)method=+a.method;draw();
+ };
+ $x.onchange=$err.onchange=$y.oninput=draw;draw();
+})();
+</script>
+</body>
+</html>

@@ -380,6 +380,9 @@ def write_page(out, study, cap, challenge, gate, encounter):
         "<", "\\u003c"
     )
     (out / "index.html").write_text(source.replace("/*RECORDS*/", payload))
+    # Keep the manual operator board available from a file:// review, too.
+    board = HERE.parents[1] / "tools/health_monitor/opponent.html"
+    (out / "opponent.html").write_bytes(board.read_bytes())
 
 
 if __name__ == "__main__":
