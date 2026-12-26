@@ -1,4 +1,4 @@
-/* Local Canvas 2D perspective renderer. Metres, REP-103, Z up. */
+/* Offline recorder, common camera and 2D perspective fallback. Metres, REP-103, Z up. */
 "use strict";
 const FlightMath = (() => {
   const turn = ([x,y,z=0], [a,b,yaw]) =>
@@ -7,15 +7,22 @@ const FlightMath = (() => {
     const [x,y] = turn([pose[0]-odom[0],pose[1]-odom[1]],[0,0,-odom[2]]);
     return [...turn([x,y],world).slice(0,2),world[2]+pose[2]-odom[2]];
   }
-  function project(target,az,el,d,w,h) {
+  function project(target,az,el,d,w,h,focal) {
     const ca=Math.cos(az), sa=Math.sin(az), ce=Math.cos(el), se=Math.sin(el);
     return ([x,y,z])=>{
       x-=target[0]; y-=target[1]; z-=target[2];
-      const along=ca*x+sa*y, depth=d+ce*along-se*z, f=Math.min(h*1.15,w*.92)/Math.max(.03,depth);
-      return [w/2+(sa*x-ca*y)*f,h*.54-(se*along+ce*z)*f,depth];
+      const along=ca*x+sa*y, depth=d+ce*along-se*z, f=(focal??Math.min(h*1.15,w*.92))/Math.max(.03,depth);
+      return [w/2+(sa*x-ca*y)*f,h*(focal ? .5 : .54)-(se*along+ce*z)*f,depth];
     };
   }
-  return {turn,relative,project};
+  // Interpolate across the angle wrap nearest the expected displacement. A
+  // rolling tire may complete several turns between two browser snapshots.
+  function angleBetween(from,to,t,expected=0) {
+    const tau=2*Math.PI;
+    const turns=Math.round((expected-(to-from))/tau);
+    return from+t*(to-from+turns*tau);
+  }
+  return {turn,relative,project,angleBetween};
 })();
 if (typeof module!=="undefined") module.exports=FlightMath;
 
@@ -23,14 +30,17 @@ function mountRecorder($,post) {
   const {turn,relative,project}=FlightMath, pi=Math.PI;
   const canvas=$("perspective"), ctx=canvas.getContext("2d");
   const teal="#56e1cf", amber="#ffc269", purple="#d5a1ff", gray="#92a7bc", red="#ff847d";
-  let model, data, field, frozen=false, drag, wide=false, dirty=true, seen=0;
-  let az=1.03, el=.56, dist=1.19, loadedId=null, seekBusy=false, nextSeek=null;
-  let timeline;
-  const fmt=(x,n=1)=>Number.isFinite(x)?x.toFixed(n):"—";
+  let model, data, field, frozen=false, wide=false, dirty=true, seen=0;
+  let view="follow", az, el, dist, loadedId=null, seekBusy=false, nextSeek=null;
+  let timeline, cad, loading=false, wantCad=true, lost=false, transition;
+  let pinnedUnit=null, hoveredUnit=null;
+  const surface=$("viewport"), gpu=$("cadView");
+  const fmt=(x,n=1)=>Number.isFinite(x)?(Math.abs(x)<.5*10**-n?0:x).toFixed(n):"—";
   const flag=x=>x==null?"?":x?"ON":"OFF";
   const age=x=>x==null?"未観測":x+" ms";
   const clamp=(x,l,h)=>Math.min(h,Math.max(l,x));
-  const text=(id,v)=>{$(id).textContent=v;};
+  const text=(id,v)=>{if($(id).textContent!==v)$(id).textContent=v;};
+  const dot=(name,level)=>{$(name).className="dot "+level;};
   const add=(a,b)=>a.map((x,i)=>x+b[i]);
   const axis=(a,b)=>a.map((x,i)=>x*b);
   const unit=(a,b)=>{const d=b.map((x,i)=>x-a[i]);return axis(d,1/(Math.hypot(...d)||1));};
@@ -40,50 +50,212 @@ function mountRecorder($,post) {
     const row=document.createElement("span");
     row.style.color=color; row.textContent=label; $("badges").append(row);
   };
-  fetch("/api/model").then(r=>r.json()).then(m=>{model=m;dirty=true;})
-    .catch(()=>text("recError","機体定数を取得できません"));
-  new ResizeObserver(()=>{dirty=true;}).observe(canvas);
-  const zoom=k=>{dist=clamp(dist*k,.55,24);dirty=true;};
+  const pressed=(id,yes)=>$(id).setAttribute("aria-pressed",String(yes));
+  function displayModel() {
+    const active=!!(cad && wantCad && !lost && data);
+    gpu.hidden=!active;
+    canvas.hidden=active;
+    pressed("cad",active);
+    pressed("simple",!active);
+    $("referenceOption").hidden=!(active && timeline?.has_upper===false);
+    dirty=true;
+  }
+  function unavailable() {
+    wantCad=false;
+    displayModel();
+    text("cadStatus","CAD 読込不可 · 簡易表示");
+  }
+  async function loadCad() {
+    if(!model || loading || cad || !wantCad)return;
+    loading=true;
+    text("cadStatus","CAD 読込中…");
+    try {
+      const {createCad}=await import("/cad.mjs");
+      cad=await createCad(gpu,model);
+      text("cadStatus","");
+      displayModel();
+    } catch {
+      if(wantCad)unavailable();
+    } finally {loading=false;}
+  }
+  $("cad").onclick=()=>{
+    wantCad=true;
+    text("cadStatus",lost?"WebGL の復旧待ち":"");
+    displayModel();
+    loadCad();
+  };
+  $("simple").onclick=()=>{wantCad=false;text("cadStatus","");displayModel();};
+  gpu.addEventListener("webglcontextlost",e=>{
+    e.preventDefault();lost=true;displayModel();
+    if(wantCad)text("cadStatus","WebGL の復旧待ち · 簡易表示中");
+  });
+  gpu.addEventListener("webglcontextrestored",()=>{
+    lost=false;displayModel();text("cadStatus","");
+  });
+  fetch("/api/model").then(r=>{if(!r.ok)throw Error("model");return r.json();}).then(m=>{
+    model=m;
+    text("fieldSize",m.field.width.toFixed(3)+" × "+m.field.height.toFixed(3)+" m");
+    dirty=true;
+    loadCad();
+  }).catch(()=>text("recError","機体定数を取得できません"));
+  new ResizeObserver(()=>{dirty=true;}).observe(surface);
+  const zoom=k=>{dist=clamp(dist*k,.66,45);dirty=true;};
   $("closer").onclick=()=>zoom(.8);
   $("farther").onclick=()=>zoom(1.25);
-  for (const id of ["wide","follow"]) $(id).onclick=()=>{
-    wide=id==="wide";
-    az=wide?pi/2:1.03; el=wide?1.27:.56; dist=wide?11.4:1.19;
-    $("wide").classList.toggle("active",wide); $("follow").classList.toggle("active",!wide);
+  const views=["follow","above","wide"];
+  function setView(id) {
+    view=id;wide=id==="wide";
+    az=id==="follow" ? .24 : pi/2;
+    el=id==="follow" ? .305 : pi/2-.001;
+    dist=wide?19:id==="above"?2.55:2.10;
+    views.forEach(v=>pressed(v,v===id));
     dirty=true;
+  }
+  setView("follow");
+  for (const id of views) $(id).onclick=()=>setView(id);
+  $("resetView").onclick=()=>setView(view);
+  $("miniWide").onclick=()=>{setView("wide");surface.scrollIntoView({block:"nearest"});};
+  for (const id of ["ghost","cloud","trail","showReference"]) $(id).onchange=()=>{dirty=true;};
+  const orbit=(x,y)=>{az+=x;el=clamp(el+y,.10,pi/2-.001);dirty=true;};
+  const fingers=new Map();
+  const gap=([a,b])=>Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+  surface.onwheel=e=>{e.preventDefault();zoom(Math.exp(.001*e.deltaY));};
+  surface.ondblclick=()=>setView(view);
+  surface.onpointerdown=e=>{
+    if(e.button!==0)return;
+    fingers.set(e.pointerId,e);
+    surface.setPointerCapture(e.pointerId);
   };
-  for (const id of ["ghost","cloud"]) $(id).onchange=()=>{dirty=true;};
-  canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(.001*e.deltaY));};
-  canvas.onpointerdown=e=>{drag=e;canvas.setPointerCapture(e.pointerId);};
-  canvas.onlostpointercapture=()=>{drag=null;};
-  const orbit=(x,y)=>{az+=x;el=clamp(el+y,.12,1.55);dirty=true;};
-  canvas.onpointermove=e=>{
-    if (drag && e.pointerId===drag.pointerId) {
-      orbit((drag.clientX-e.clientX)*.009,(e.clientY-drag.clientY)*.009);drag=e;
-    }
+  surface.onlostpointercapture=surface.onpointercancel=surface.onpointerup=e=>fingers.delete(e.pointerId);
+  surface.onpointermove=e=>{
+    const prev=fingers.get(e.pointerId);
+    if(!prev)return;
+    const before=[...fingers.values()];
+    fingers.set(e.pointerId,e);
+    if(fingers.size===1)orbit((prev.clientX-e.clientX)*.009,(e.clientY-prev.clientY)*.009);
+    if(fingers.size===2)zoom(Math.max(1,gap(before))/Math.max(1,gap([...fingers.values()])));
   };
-  canvas.onkeydown=e=>{
+  surface.onkeydown=e=>{
     const d={ArrowLeft:[-.1,0],ArrowRight:[.1,0],ArrowDown:[0,-.1],ArrowUp:[0,.1]}[e.key];
     if (d) {e.preventDefault();orbit(...d);}
+    if(["+","=","-"].includes(e.key)) {e.preventDefault();zoom(e.key==="-"?1.25:.8);}
   };
 
+  // Resolve all frames once, including the exact same polarity and freshness
+  // for the GLB, comparison overlays, fallback and instrument panel.
+  function observations() {
+    const f=data.flight, p=f.poses;
+    const odom=p.odom.fresh?p.odom.pose:null;
+    const live=field?.localization_pose;
+    const map=f.map_display?p.map_pose.pose:live && f.localization.full?[live.x,live.y,live.yaw_deg*pi/180]:null;
+    const localized=!!map, partial=f.map_display==="partial";
+    const home=[model.field.width/2,model.field.height/2,0];
+    const local=odom||(p.raw_pose.fresh?p.raw_pose.pose:null);
+    const pose=localized?map:local?[home[0]+local[0],home[1]+local[1],local[2]]:home;
+    const trail=localized && $("trail").checked ? field?.trajectory||f.trail : [];
+    const partialTrail=new Set(field?.trajectory?[]:f.partial_trail);
+    const scan=f.scan.fresh && $("cloud").checked ? f.scan.points||[] : [];
+    const ghosts=[p.wheel_pose,p.raw_pose].map(v=>
+      odom && $("ghost").checked && v.fresh && v.pose ? relative(v.pose,odom,pose) : null);
+    return {odom,home,local,pose,localized,partial,trail,partialTrail,scan,ghosts};
+  }
   function draw(now) {
-    const w=canvas.clientWidth,h=canvas.clientHeight;
-    if (!w || !h) return;
-    const scale=Math.min(2,window.devicePixelRatio||1);
+    const w=surface.clientWidth,h=surface.clientHeight;
+    if(!w || !h)return;
+    const state=observations(),{localized,local,pose,home}=state;
+    const scale=Math.min(2,window.devicePixelRatio||1,Math.sqrt(2200000/(w*h)));
+    const f=data.flight, upper=f.arm?data.central.upper:null;
+    const reference=!gpu.hidden && timeline?.has_upper===false && $("showReference").checked;
+    const tall=!!upper || reference;
+    const focal=Math.min(h*2.28,w*1.95);
+    const fit = Math.max(model.field.width/Math.max(w-76,1),model.field.height/Math.max(h-124,1));
+    const distance=wide ? dist/19*focal*fit : dist;
+    const elapsed=frozen||timeline?0:clamp((now-seen)/1000,0,.15);
+    const wheels=model.modules.map((m,i)=>{
+      const u=data.units[i], s=u.state;
+      const valid=u.state_fresh && Number.isFinite(s?.steer_deg);
+      const angle=m.azimuth+(valid?s.steer_deg*pi/180:0);
+      const sign=data.central.polarity_mask&(1<<i)?-1:1;
+      const rate=valid && Number.isFinite(s?.wheel_rpm)?s.wheel_rpm*pi/30:0;
+      const spin=valid?sign*((f.spin[i]||0)+rate*elapsed):0;
+      return {angle,spin,valid};
+    });
+    const frame={...state,w,h,scale,focal,az,el,dist:distance,wide,wheels,upper,reference,rollerSpin:f.roller_spin};
+    if(transition) {
+      const t=clamp((now-seen)/transition.duration,0,1);
+      if(t<1)interpolate(frame,t);
+      else transition=null;
+    }
+    frame.target=wide?home:[frame.pose[0],frame.pose[1],view==="above" ? 0 : tall ? .27 : .073];
+    if(!gpu.hidden && cad) {
+      try {cad.draw(frame);}
+      catch {unavailable();}
+    }
+    if(gpu.hidden)drawSimple(frame);
+    drawGizmo(frame);
+    drawMap(frame);
+    const notes=[];
+    if(!localized)notes.push(local?"地図未整合 · 仮原点":"姿勢未受信 · 参考配置");
+    if(state.partial) {
+      const axes=["x","y","yaw"].filter(k=>f.localization["constrained_"+k]===false);
+      notes.push("部分測位"+(axes.length?" · "+axes.join("/").toUpperCase()+" 未拘束":""));
+    }
+    if(upper?.theta_rad===0)notes.push("θ 未計測");
+    text("cameraNote",notes.join(" ／ "));
+    $("cameraNote").classList.toggle("partial",state.partial);
+    text("poseFrame",state.partial?"MAP · PARTIAL":localized?"MAP · FULL":local?state.odom?"ODOM":"F405":"未測位");
+    dot("poseDot",state.partial?"warn":localized?"ok":local?"warn":"");
+    const displayed=localized?pose:local;
+    text("posX",fmt(displayed?.[0],3));text("posY",fmt(displayed?.[1],3));
+    text("posYaw",fmt(displayed?.[2],3));
+    text("posDeg",displayed?"("+fmt(displayed[2]*180/pi,2)+"°)":"");
+  }
+
+  function interpolate(frame,t) {
+    const prev=transition.data, old=prev.flight;
+    const a=transition.pose, b=frame.pose;
+    const between=FlightMath.angleBetween;
+    frame.pose=[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1]),between(a[2],b[2],t)];
+    frame.ghosts=frame.ghosts.map(g=>g?relative(g,b,frame.pose):null);
+    frame.wheels.forEach((w,i)=>{
+      const unit=prev.units[i], last=unit.state;
+      if(!w.valid || !unit.state_fresh || !Number.isFinite(last?.steer_deg))return;
+      w.angle=between(model.modules[i].azimuth+last.steer_deg*pi/180,w.angle,t);
+      const sign=prev.central.polarity_mask&(1<<i)?-1:1;
+      const expected=sign*(last.wheel_rpm||0)*pi/30*transition.dt;
+      w.spin=between(sign*(old.spin[i]||0),w.spin,t,expected);
+    });
+    if(frame.upper && old.arm && old.arm.theta_measured && data.flight.arm.theta_measured) {
+      frame.upper={...frame.upper};
+      for(const key of ["theta_rad","z_m","r_m"]) {
+        const from=prev.central.upper[key];
+        frame.upper[key]=from+t*(frame.upper[key]-from);
+      }
+    }
+  }
+
+  // Only interpolate consecutive playback samples. A pause, seek, source
+  // change, boot change or loss of map registration snaps to the exact data.
+  function playbackTransition(s,now) {
+    const a=data?.replay, b=s.replay;
+    if(!model || !a?.playing || !b?.playing || a.id!==b.id ||
+        data.central.boot_id!==s.central.boot_id || data.central.polarity_mask!==s.central.polarity_mask ||
+        !data.flight.map_display || !s.flight.map_display)return null;
+    const dt=b.time_s-a.time_s;
+    const pose=data.flight.poses.map_pose.pose, to=s.flight.poses.map_pose.pose;
+    if(dt<=0 || dt>.25 || Math.hypot(to[0]-pose[0],to[1]-pose[1])>.5)return null;
+    return {data,pose,dt,duration:clamp(now-seen,16,100)};
+  }
+
+  function drawSimple(frame) {
+    const {w,h,scale,target,dist,pose:body,localized,local,odom,trail,scan,ghosts,wheels}=frame;
+    const f=data.flight;
     if(canvas.width!==Math.round(w*scale)||canvas.height!==Math.round(h*scale)) {
       canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
     }
     ctx.setTransform(scale,0,0,scale,0,0);
     ctx.clearRect(0,0,w,h);
-    const f=data.flight,p=f.poses, odom=p.odom.fresh?p.odom.pose:null;
-    const live=field?.localization_pose;
-    const map=p.map_pose.fresh?p.map_pose.pose:live?[live.x,live.y,live.yaw_deg*pi/180]:null;
-    const localized=map && f.localization.full;
-    const home=[model.field.width/2,model.field.height/2,0];
-    const local=odom||(p.raw_pose.fresh?p.raw_pose.pose:null);
-    const body=localized?map:local?[home[0]+local[0],home[1]+local[1],local[2]]:home;
-    const projection=project(wide?home:[body[0],body[1],.19],az,el,dist,w,h);
+    const projection=project(target,az,el,dist,w,h,frame.focal);
     function path(pts,fill,stroke,width=1) {
       ctx.beginPath();
       pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
@@ -157,14 +329,13 @@ function mountRecorder($,post) {
       }
     }
     flush();
-    const trajectory=field?.trajectory||f.trail;
-    if (localized && trajectory?.length) {
-      const trail=trajectory.map(([x,y])=>projection([x,y,.005])).filter(pt=>pt[2]>.03);
-      path(trail,null,"#54e7d586",2);
+    for(let i=1;i<trail.length;i++) {
+      const partial=frame.partialTrail.has(i)||frame.partialTrail.has(i-1);
+      line([...trail[i-1],.005],[...trail[i],.005],partial?amber:teal,2);
     }
-    if(f.scan.fresh && $("cloud").checked){
+    if(scan.length){
       ctx.fillStyle="#85caff";
-      for(const [x,y] of f.scan.points||[]) {
+      for(const [x,y] of scan) {
         const [u,v,d]=projection(pos(x,y,model.base_z+model.lidar[2]));
         if(d>.03)ctx.fillRect(u-1,v-1,2.5,2.5);
       }
@@ -181,26 +352,16 @@ function mountRecorder($,post) {
       line(g(0,0,.12),g(.32,0,.12),color,2);
       ctx.setLineDash([]);
     }
-    if(odom && $("ghost").checked) {
-      for(const [v,color] of [[p.wheel_pose,amber],[p.raw_pose,purple]]) {
-        if(v.fresh&&v.pose)ghost(relative(v.pose,odom,body),color);
-      }
-    }
+    ghosts.forEach((g,i)=>{if(g)ghost(g,i?purple:amber);});
     const status=data.central;
     const accent=local||localized?teal:gray;
     const vertices=mods.map(m=>pos(m.x,m.y,.083));
     const shadow=ring(36,t=>projection(pos(.29*Math.cos(t),.29*Math.sin(t),.001)));
     path(shadow,"#04121d80",null);
     for(let i=0;i<3;i++){
-      const m=mods[i],u=data.units[i],st=u.state;
-      const valid=u.state_fresh&&Number.isFinite(st?.steer_deg);
-      const a=m.azimuth+(valid?st.steer_deg*pi/180:0);
+      const m=mods[i],u=data.units[i],{valid,angle:a,spin}=wheels[i];
       const radius=model.radius, color=!valid?gray:u.level==="fault"?red:teal;
       const wheel=(x,y,z)=>turn(turn([x,y,z],[m.x,m.y,a]),body);
-      const sign=status.polarity_mask&(1<<i)?-1:1;
-      const rate=valid&&Number.isFinite(st.wheel_rpm)?st.wheel_rpm*pi/30:0;
-      const dt=timeline?(timeline.playing?timeline.speed:0):1;
-      const spin=sign*((f.spin[i]||0)+rate*(frozen?0:Math.min(.2,(now-seen)/1000)*dt));
       tube(wheel(0,-.021,radius),wheel(0,.021,radius),radius,color,"#0b1117",16,spin);
       pipe(wheel(0,0,.063),wheel(0,0,.093),.046,color,"#314963");
       for(const side of [-1,1]) pipe(wheel(0,side*.025,radius),wheel(0,side*.025,.07),.006,"#b8ccdd","#5d7488");
@@ -255,22 +416,157 @@ function mountRecorder($,post) {
       label(pos(1.56*m.x,1.56*m.y,.072),"U"+(i+1)+" "+fmt(value)+"A"+(u.level==="fault"?" !":""),
         u.level==="fault"?red:u.state_fresh?teal:gray);
     });
-    else label(pos(0,0,.42),localized?"MAP":odom?"ODOM":"未測位",accent);
-    text("cameraNote",(localized?"map · FULL":local?"地図未整合 · 中央を仮原点":"姿勢未受信 · 参考配置")+
-      "　ドラッグで回転 / ＋− で拡縮");
+    else label(pos(0,0,.42),frame.partial?"PARTIAL":localized?"MAP":odom?"ODOM":"未測位",frame.partial?amber:accent);
+  }
+
+  function drawMap({pose,localized,trail,scale,partial,partialTrail}) {
+    const cv=$("miniMap");
+    const size=Math.round(cv.clientWidth*scale);
+    if(!size)return;
+    const {width,height,timber,zones}=model.field;
+    const unit=size/width;
+    if(cv.width!==size) {cv.width=size;cv.height=Math.round(height*unit);}
+    const c=cv.getContext("2d");
+    c.setTransform(unit,0,0,-unit,0,cv.height);
+    c.clearRect(0,0,width,height);
+    c.fillStyle="#a0afbc";
+    for(const [x,y,r,t] of timber)c.fillRect(x,y,Math.max(1.25*scale/unit,r-x),Math.max(1.25*scale/unit,t-y));
+    for(const [key,[x,y,r,t]] of Object.entries(zones)){
+      c.fillStyle=key.startsWith("Red")?"#e06066":"#588ced";
+      c.fillRect(x,y,r-x,t-y);
+    }
+    if(!localized)return;
+    c.lineWidth=1.6*scale/unit;
+    c.lineCap="round";
+    for(let i=1;i<trail.length;i++){
+      c.strokeStyle=partialTrail.has(i)||partialTrail.has(i-1)?amber:teal;
+      c.beginPath();
+      c.moveTo(...trail[i-1]);c.lineTo(...trail[i]);c.stroke();
+    }
+    c.translate(pose[0],pose[1]);
+    c.rotate(pose[2]);
+    c.beginPath();
+    c.moveTo(.48,0);
+    c.lineTo(-.32,.32);
+    c.lineTo(-.16,0);
+    c.lineTo(-.32,-.32);
+    c.closePath();
+    c.fillStyle=partial?amber:teal;
+    c.strokeStyle="#0b161d";
+    c.lineWidth=1.3*scale/unit;
+    c.stroke();c.fill();
+  }
+
+  function drawGizmo({w,h,scale,focal,dist,target,pose,localized,partial}) {
+    const cv=$("gizmo"),c=cv.getContext("2d");
+    if(cv.width!==Math.round(w*scale)||cv.height!==Math.round(h*scale)){
+      cv.width=Math.round(w*scale);cv.height=Math.round(h*scale);
+    }
+    c.setTransform(scale,0,0,scale,0,0);
+    c.clearRect(0,0,w,h);
+    const len=w<540?24:33;
+    const x=2*len,y=h-(w<540?80:96);
+    const sin=Math.sin(az),cos=Math.cos(az),up=Math.sin(el);
+    c.font="600 12px sans-serif";
+    c.lineWidth=2.3;
+    c.textAlign="center";c.textBaseline="middle";
+    for(const [label,color,dx,dy] of [["X",red,sin,-up*cos],["Y","#89dc88",-cos,-up*sin],["Z","#62aeff",0,-Math.cos(el)]]){
+      if(Math.hypot(dx,dy)<.20)continue;
+      c.save();
+      c.translate(x,y);
+      c.rotate(Math.atan2(dy,dx));
+      const r=len*Math.hypot(dx,dy);
+      c.strokeStyle=c.fillStyle=color;
+      c.beginPath();c.moveTo(0,0);c.lineTo(r,0);c.stroke();
+      c.beginPath();c.moveTo(r+5,0);c.lineTo(r-2,-3);c.lineTo(r-2,3);c.fill();
+      c.restore();
+      c.fillStyle="#e9f2fa";
+      const offset=len+14/Math.hypot(dx,dy);
+      c.fillText(label,x+dx*offset,y+dy*offset);
+    }
+    c.beginPath();c.fillStyle="#e9f2fa";c.arc(x,y,3,0,pi*2);c.fill();
+    if(wide && localized) {
+      const projection=project(target,az,el,dist,w,h,focal);
+      const [u,v]=projection([pose[0],pose[1],.1]);
+      const [a,b]=projection(turn([.35,0,.1],pose));
+      const radius=Math.max(13,.38*focal/dist);
+      c.save();
+      c.translate(u,v);
+      c.rotate(Math.atan2(b-v,a-u));
+      c.strokeStyle=c.fillStyle=partial?amber:teal;
+      c.lineWidth=1.7;
+      c.beginPath();c.arc(0,0,radius,0,pi*2);c.stroke();
+      c.beginPath();c.moveTo(radius+8,0);c.lineTo(radius-1,5);c.lineTo(radius-1,-5);c.fill();
+      c.restore();
+    }
+    const index=hoveredUnit??pinnedUnit;
+    if(index!=null && !gpu.hidden && !wide) {
+      const unit=data.units[index], [px,py]=cad.pivots[index];
+      const projection=project(target,az,el,dist,w,h,focal);
+      const [u,v,depth]=projection(turn([px,py,.10],pose));
+      if(depth>.03 && u>0 && v>0 && u<w && v<h) {
+        const color=unit.level==="fault"?red:unit.state_fresh?teal:gray;
+        const label="U"+unit.unit_id+"   "+fmt(unit.diag_fresh?unit.total_current_a:null,2)+" A";
+        const x=clamp(u+(u>w/2?60:-60),60,w-60),y=clamp(v-54,76,h-80);
+        c.strokeStyle=c.fillStyle=color;
+        c.lineWidth=1.7;
+        c.beginPath();c.arc(u,v,5,0,pi*2);c.fill();
+        c.beginPath();c.moveTo(u,v);c.lineTo(x,y);c.stroke();
+        c.fillStyle="#08121ef5";c.fillRect(x-49,y-13,98,26);
+        c.fillStyle=color;c.fillText(label,x,y);
+      }
+    }
+    // Scale at the centre of the viewing volume (screen-parallel segment).
+    if(w>=620){
+      const size=wide?1:.1, span=focal*size/dist;
+      if(span>30 && span<170) {
+        const a=28,b=h*.61;
+        c.strokeStyle="#d3e0ec";c.lineWidth=1;
+        c.beginPath();c.moveTo(a,b-5);c.lineTo(a,b+5);c.moveTo(a,b);c.lineTo(a+span,b);
+        c.moveTo(a+span,b-5);c.lineTo(a+span,b+5);c.stroke();
+        c.fillText(wide?"1 m":"100 mm",a+span/2,b-14);
+      }
+    }
   }
 
   let previousFrame=0;
   function animate(t) {
-    if (model && data && (dirty || (t-previousFrame>=30 && !frozen && t-seen<220 && (!timeline||timeline.playing)))) {
-      draw(t);dirty=false;previousFrame=t;
+    if(model && data && (dirty || (t-previousFrame>=15 && !frozen && (transition ||
+        (!timeline && t-seen<155 && data.units.some(u=>u.state_fresh && u.state?.wheel_rpm)))))){
+      dirty=false;
+      draw(t);
+      previousFrame=t;
     }
     requestAnimationFrame(animate);
   }
   requestAnimationFrame(animate);
+
+  const tabs=["telemetry","diagnosis","input"];
+  function selectTab(name) {
+    for(const key of tabs){
+      const button=$(key+"Tab");
+      button.setAttribute("aria-selected",String(name===key));
+      button.tabIndex=name===key?0:-1;
+      $(key+"Panel").hidden=name!==key;
+    }
+    $("inspector").scrollTop=0;
+    dirty=true;
+  }
+  tabs.forEach((key,i)=>{
+    const button=$(key+"Tab");
+    button.onclick=()=>selectTab(key);
+    button.onkeydown=e=>{
+      if(!["ArrowRight","ArrowLeft"].includes(e.key))return;
+      e.preventDefault();
+      const name=tabs[(i+(e.key==="ArrowRight"?1:2))%3];
+      selectTab(name);$(name+"Tab").focus();
+    };
+  });
+
   async function control(action,extra={}) {
-    const r=await post("/api/replay",{action,...extra});
-    if (r) timeline=r;
+    if(!timeline)return;
+    const r=await post("/api/replay",{action,id:timeline.id,...extra});
+    if(r && timeline?.id===r.id)timeline=r;
   }
   const toggle=()=>control(timeline?.playing?"pause":"play");
   $("play").onclick=toggle;
@@ -279,62 +575,166 @@ function mountRecorder($,post) {
   $("prevIncident").onclick=()=>control("jump",{kind:"anomaly",previous:true});
   $("nextIncident").onclick=()=>control("jump",{kind:"anomaly"});
   $("nextState").onclick=()=>control("jump",{kind:"state"});
-  $("markerList").onchange=e=>{if(e.target.value!=="")control("seek",{time_s:+e.target.value});};
-  $("seek").oninput=async e=>{
-    nextSeek=+e.target.value;
+  $("markerList").onchange=e=>{
+    if(e.target.value!=="")control("seek",{time_s:+e.target.value});
+    e.target.value="";
+  };
+  async function seek(time) {
+    nextSeek=time;
     if(seekBusy)return;
     seekBusy=true;
     try {
-      while(nextSeek!=null){
+      while(nextSeek!=null && timeline){
         const time_s=nextSeek;nextSeek=null;
         await control("seek",{time_s});
       }
     } finally {seekBusy=false;}
+  }
+  $("seek").oninput=e=>{
+    const time=+e.target.value;
+    showTime(time,timeline.duration_s);
+    seek(time);
   };
+  $("prevFrame").onclick=()=>seek(timeline.time_s-.1);
+  $("nextFrame").onclick=()=>seek(timeline.time_s+.1);
+  $("seek").onkeydown=e=>{
+    if(!timeline||!["ArrowLeft","ArrowRight"].includes(e.key))return;
+    e.preventDefault();
+    seek(timeline.time_s+(e.key==="ArrowRight" ? .1 : -.1));
+  };
+  const timecode=(s,precise=true)=>{
+    const ms=Math.round(s*1000);
+    const pad=n=>String(n).padStart(2,"0");
+    return pad(Math.floor(ms/60000))+":"+pad(Math.floor(ms/1000)%60)+
+      (precise?"."+String(ms%1000).padStart(3,"0"):"");
+  };
+  function showTime(t,duration) {
+    text("timeText",timecode(t)+" / "+timecode(duration));
+    $("seek").style.setProperty("--played",100*t/(duration||1)+"%");
+    $("seek").setAttribute("aria-valuetext",timecode(t));
+  }
+  function ruler() {
+    const el=$("ruler"),d=timeline?.duration_s;
+    el.replaceChildren();
+    if(!d || !el.clientWidth)return;
+    const target=d/Math.max(2,Math.floor(el.clientWidth/72));
+    const step=[.1,.2,.5,1,2,5,10,15,20,30,60,120,300,600,900,1800,3600].find(t=>t>=target)||target;
+    function mark(t) {
+      const label=document.createElement("span");
+      label.style.left=100*t/d+"%";
+      label.textContent=step<1?fmt(t,1)+"s":timecode(t,false);
+      el.append(label);
+    }
+    for(let t=0;t<d-target*.75;t+=step)mark(t);
+    mark(d);
+  }
+  new ResizeObserver(ruler).observe($("ruler"));
+  function clearMarkers() {
+    loadedId=null;
+    $("markerList").replaceChildren();
+    $("ticks").replaceChildren();
+    $("ruler").replaceChildren();
+    for(const id of ["prevIncident","nextIncident","nextState","markerList"])$(id).disabled=true;
+  }
   async function scrub(r) {
     $("scrub").hidden=!r;
-    if(!r){loadedId=null;return;}
-    $("play").textContent=r.playing?"一時停止":"再生";
+    $("btnPause").hidden=!!r;
+    if(!r){
+      if(loadedId)clearMarkers();
+      return;
+    }
+    const label=r.playing?"一時停止":"再生";
+    $("play").setAttribute("aria-label",label);
+    $("play").title=label;
+    $("play").firstElementChild.firstElementChild.setAttribute("href",r.playing?"#pauseIcon":"#playIcon");
     $("btnPause").textContent=r.playing?"一時停止":"再開";
-    text("timeText",fmt(r.time_s,3)+" / "+fmt(r.duration_s,2)+" s"+(r.estimated?"（時刻補完あり）":"")+
-      (r.truncated?"（末尾欠損・一部再生）":""));
+    text("timeWarning",(r.estimated?"時刻補完あり　":"")+(r.truncated?"末尾欠損・一部再生":""));
     $("seek").max=r.duration_s||1;
-    if(!seekBusy)$("seek").value=r.time_s;
+    if(!seekBusy){
+      $("seek").value=r.time_s;
+      showTime(r.time_s,r.duration_s);
+    }
     $("speed").value=String(r.speed);
     $("autoPause").checked=r.pause_on_anomaly;
     if(loadedId===r.id)return;
+    clearMarkers();
     loadedId=r.id;
+    ruler();
     const meta=await (await fetch("/api/replay")).json();
-    if(!meta || meta.id!==loadedId)return;
-    $("markerList").replaceChildren(new Option("遷移・異常 "+meta.markers.length+" 件",""));
-    $("ticks").replaceChildren();
+    if(!meta || meta.id!==r.id || meta.id!==loadedId)return;
+    const list=$("markerList");
+    list.add(new Option("遷移・異常 "+meta.markers.length+" 件",""));
+    list.disabled=!meta.markers.length;
+    $("prevIncident").disabled=$("nextIncident").disabled=!meta.markers.some(m=>m.kind==="anomaly");
+    $("nextState").disabled=!meta.markers.some(m=>m.kind==="state");
     for(const m of meta.markers){
-      const a=m.kind==="anomaly"?"異常":"遷移";
-      const caption=fmt(m.time_s,3)+" s　"+a+"　"+m.label;
-      $("markerList").add(new Option(caption,String(m.time_s)));
-      const tick=document.createElement("i");
+      const kind=m.kind==="anomaly"?"異常":"遷移";
+      const caption=timecode(m.time_s)+"　"+kind+"　"+m.label;
+      list.add(new Option(caption,String(m.time_s)));
+      const tick=document.createElement("button");
       tick.title=caption;tick.className=m.kind;
+      tick.setAttribute("aria-label",caption);
       tick.style.left=100*m.time_s/(r.duration_s||1)+"%";
-      tick.onclick=()=>control("seek",{time_s:m.time_s});
+      tick.onclick=()=>seek(m.time_s);
       $("ticks").append(tick);
     }
   }
-
+  // Keep the same buttons across polls so focus and touch gestures survive playback.
+  const unitRows=[];
+  function unitRow(index) {
+    const row=document.createElement("tr");
+    const cell=()=>{const td=document.createElement("td");row.append(td);return td;};
+    const label=cell(),button=document.createElement("button"),marker=document.createElement("i");
+    const fault=document.createElement("small");
+    button.title="U"+(index+1)+" の位置を機体に表示";
+    button.textContent="U"+(index+1);
+    button.prepend(marker);
+    button.setAttribute("aria-pressed","false");
+    button.onclick=()=>{
+      pinnedUnit=pinnedUnit===index?null:index;
+      unitRows.forEach((u,i)=>u.button.setAttribute("aria-pressed",String(pinnedUnit===i)));
+      if(pinnedUnit!==null) {
+        if(wide)setView("follow");
+        surface.scrollIntoView({block:"nearest"});
+      }
+      hoveredUnit=null;dirty=true;
+    };
+    row.onpointerenter=e=>{if(e.pointerType==="mouse"){hoveredUnit=index;dirty=true;}};
+    row.onpointerleave=()=>{hoveredUnit=null;dirty=true;};
+    label.append(button,fault);
+    $("moduleReadings").append(row);
+    return {button,marker,fault,steer:cell(),rpm:cell(),current:cell()};
+  }
   function render(s,live) {
+    // A control response can precede the corresponding telemetry snapshot.
+    // Compare to the last *drawn* snapshot, never to the acknowledged cursor.
+    const previous=data?.replay;
+    if(previous?.id!==s.replay?.id || data?.mode!==s.mode) {
+      pinnedUnit=hoveredUnit=nextSeek=null;
+      unitRows.forEach(u=>u.button.setAttribute("aria-pressed","false"));
+    }
+    const changed=!s.replay || previous?.id!==s.replay.id || previous?.time_s!==s.replay.time_s ||
+      previous?.playing!==s.replay.playing || document.body.classList.contains("sourceLost");
     document.body.classList.remove("sourceLost");
-    data=s;field=live;seen=performance.now();dirty=true;
+    const now=performance.now();
+    transition=playbackTransition(s,now);
+    data=s;field=live;seen=now;
     if(timeline && !s.replay)text("btnPause","一時停止");
     timeline=s.replay;
+    if(changed || (cad && gpu.hidden && wantCad && !lost)) displayModel();
+    header(s);
     scrub(timeline).catch(()=>{loadedId=null;});
     const d=s.diagnosis,f=s.flight,pad=d.input;
     for(const k of ["Request","Stage","Reason","Resume"])text("why"+k,d[k.toLowerCase()]);
     $("whyLine").className=d.blockers.length?(d.blockers[0].priority<=20?"alarm":"wait"):"";
-    text("blockCount",d.blockers.length+" 件");
+    text("blockCount","("+d.blockers.length+")");
+    $("blockCount").classList.toggle("urgent",d.blockers[0]?.priority<=20);
     const list=$("blockers"),offset=list.scrollTop;
     list.replaceChildren();
     for(const b of d.blockers){
       const item=document.createElement("li"),sub=document.createElement("small");
       item.textContent=b.reason;
+      if(b.priority<=20)item.className="urgent";
       sub.textContent=b.source+" · "+b.code+(b.evidence!=null?" ("+b.evidence+")":"")+"　"+b.resume;
       item.append(sub);list.append(item);
     }
@@ -355,36 +755,70 @@ function mountRecorder($,post) {
     pill("地図 "+(["ODOM","PARTIAL","FULL","LOST"][f.localization.mode]||"—")+" "+age(f.localization.age_ms),
       f.localization.full?teal:gray);
     pill("LiDAR "+(f.scan.fresh?(f.scan.points?.length||0)+"点 ":"")+age(f.scan.age_ms),f.scan.fresh?"#8dcaff":gray);
-    $("moduleReadings").replaceChildren();
-    for(const u of s.units){
-      const row=document.createElement("div"),st=u.state;
-      row.style.color=u.level==="fault"?red:u.state_fresh?teal:gray;
-      row.textContent="U"+u.unit_id+"　"+(u.state_fresh?fmt(st.steer_deg)+"°　"+fmt(st.wheel_rpm,0)+" rpm　"+
-        fmt(u.diag_fresh?u.total_current_a:null)+" A　"+(u.fault_history?"履歴 ":"")+(u.fault_name||""):"未受信／失効");
-      $("moduleReadings").append(row);
+    dot("driveDot",s.units.some(u=>u.level==="fault")?"fault":s.units.every(u=>u.state_fresh)?"ok":"");
+    for(const [i,u] of s.units.entries()){
+      const row=unitRows[i]??=unitRow(i), st=u.state_fresh?u.state:null;
+      row.marker.className="dot "+(u.state_fresh?u.level:"");
+      row.fault.textContent=u.fault_name?(u.fault_history?" 履歴 ":" ")+u.fault_name:"";
+      row.steer.textContent=fmt(st?.steer_deg);
+      row.rpm.textContent=fmt(st?.wheel_rpm,0);
+      row.current.textContent=fmt(u.diag_fresh?u.total_current_a:null,2);
     }
     const a=s.central.upper;
     const theta=f.arm?.theta_measured?fmt(a.theta_rad*180/pi)+"°":"未計測";
+    const grip=["不明","閉","開"][a?.gripper_state]||"不明";
+    text("readTheta",f.arm?theta:"—");
+    text("readZ",f.arm?fmt(a.z_m*1000)+" mm":"—");
+    text("readR",f.arm?fmt(a.r_m*1000)+" mm":"—");
+    text("readGrip",f.arm?grip:"—");
+    dot("armDot",f.arm?.theta_measured?"ok":f.arm?"warn":"");
     $("armText").style.color=f.arm?.theta_measured?"":gray;
-    text("armText",f.arm?"θ "+theta+"　Z "+fmt(a.z_m*1000)+" / R "+fmt(a.r_m*1000)+" mm　グリッパー "+
-      (["不明","閉","開"][a.gripper_state]||"不明"):"上半身の姿勢未取得");
+    text("armText",f.arm?(f.arm.theta_measured?"":"θ 未計測 · 灰色は参考姿勢"):
+      timeline?.has_upper===false?"この記録に上半身の実測値はありません":"上半身の姿勢未取得");
+  }
+
+  function header(s) {
+    const log=s.replay, name=log?.session||"";
+    const match=name.match(/^(.+?)_([0-9]{4})([0-9]{2})([0-9]{2})_([0-9]{2})([0-9]{2})([0-9]{2})(?:_|$)/);
+    const file=log?.file||s.source_label||"";
+    text("recordingName",match?match[1]:file||"ログを選択");
+    $("chooseLog").title=[name,file,"ログを選択"].filter(Boolean).join(" / ");
+    text("recordingDate",match?match[3]+"/"+match[4]+"　"+match[5]+":"+match[6]+":"+match[7]:"");
+    const type=s.mode==="log" && file.includes(".")?file.split(".").pop().toUpperCase():"";
+    text("fileType",type);
+    $("fileType").hidden=!type;
+    const status={indexing:"索引作成中",error:"読込エラー",connecting:"接続中",disconnected:"切断"};
+    const mode={demo:"デモ",v3_api:"V3 API",v3_usb:"V3 USB",usb:"V2 USB",idle:"待機",log:"追従"};
+    text("feedLabel",log?"リプレイ":frozen?"表示停止":status[s.connection_state]||mode[s.mode]||"待機");
+    dot("feedDot",s.connection_state==="error"?"fault":log||s.connection_state==="connected"?"ok":"warn");
+    $("feed").title=s.connection_detail||s.connection_state||"";
+    text("sourceError",s.connection_state==="error"?s.connection_detail||"監視元の読込エラー":"");
   }
   function disconnect() {
-    data=field=timeline=loadedId=nextSeek=null;
+    data=field=timeline=nextSeek=transition=null;
+    unitRows.length=0;
+    clearMarkers();
+    displayModel();
     ctx.clearRect(0,0,canvas.width,canvas.height);
+    for(const id of ["gizmo","miniMap"]){
+      const cv=$(id);
+      cv.getContext("2d").clearRect(0,0,cv.width,cv.height);
+    }
     document.body.classList.add("sourceLost");
     $("scrub").hidden=true;
     $("whyLine").className="alarm";
     $("overallBadge").className="overall-badge overall-IDLE";
     text("overallBadge","通信途絶");
+    text("feedLabel","通信途絶");dot("feedDot","fault");
     text("btnPause","一時停止");
     text("whyRequest","—");
     text("whyStage","状態不明");
     text("whyReason","監視通信が途絶");
     text("whyResume","最新データを確認");
     for(const id of ["blockCount","blockers","inspectionNotes","badges","padText","lastEdge","armText",
-      "moduleReadings","cameraNote","op","reason","enable","peers","control","alertStrip","markerList","ticks"])
+      "moduleReadings","cameraNote","op","reason","enable","peers","control","alertStrip","sourceError",
+      "readTheta","readZ","readR","readGrip","posX","posY","posYaw","posDeg","poseFrame","timeText"])
       $(id).replaceChildren();
   }
-  return {render,interval:()=>timeline?80:200,freeze:v=>{frozen=v;},replaying:()=>!!timeline,toggle,disconnect};
+  return {render,interval:()=>timeline?.playing?80:200,freeze:v=>{frozen=v;},replaying:()=>!!timeline,toggle,disconnect};
 }

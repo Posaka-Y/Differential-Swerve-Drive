@@ -102,6 +102,7 @@ class Timeline:
         self.markers = []
         self.checkpoints = []
         self.estimated = 0
+        self.has_upper = False
         self.truncated = missing_trailer(self.path)
         last = None
         for t, row in records(self.path, stop, truncated=self.truncated):
@@ -142,6 +143,8 @@ class Timeline:
                 self.checkpoints.append((t, i, saved_state(work)))
             work.playhead = t
             work.ingest_jsonl_record(row)
+            if work.v3.get("upper"):
+                self.has_upper = True
             # Catch short transitions even between periodic snapshots.
             f = work.flight
             trial = f.slots.get("trial", (None, {}))[1]
@@ -315,6 +318,10 @@ class ReplaySource:
         if self.cursor >= self.timeline.duration:
             self.playing = False
         self.store.replay = {
+            "file": self.path.name,
+            "session": (self.path.parent.parent.name if self.path.parent.name.startswith("rosbag2_")
+                        else self.path.parent.name),
+            "has_upper": self.timeline.has_upper,
             "time_s": self.cursor,
             "duration_s": self.timeline.duration,
             "playing": self.playing,
@@ -333,6 +340,8 @@ class ReplaySource:
                 return None
             if body is None:
                 return dict(self.store.replay, markers=self.timeline.markers)
+            if "id" in body and body["id"] != self.recording_id:
+                return None  # A delayed scrub from another recording must not move the new cursor.
             action = body.get("action")
             t = self.cursor
             if action == "seek":

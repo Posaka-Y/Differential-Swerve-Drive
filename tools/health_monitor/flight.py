@@ -40,6 +40,10 @@ def model():
     return {
         "field": field,
         "radius": DRIVE["wheel_radius_m"],
+        "steer_ratio": DRIVE["steer_ratio"],
+        "roller_radius": ODOMETRY["wheel_diameter_m"] / 2,
+        "r_sum": sum(UPPER_BODY["urdf_limits"]["r_m"]),
+        "gripper_open": UPPER_BODY["gripper_open_m"],
         "base_z": BASE_Z,
         "modules": [
             {
@@ -147,6 +151,18 @@ def wheel_step(pose, speeds, dt):
     return [x + dt * (c * vx - s * vy), y + dt * (s * vx + c * vy), angle + w * dt]
 
 
+def map_display(pose, loc, replaying):
+    """A recorded PARTIAL pose is useful for drawing, never for granting FULL."""
+    if not (pose["fresh"] and loc["fresh"] and pose.get("frame_id", "map") == "map"
+            and loc.get("frame_id", "map") == "map"):
+        return None
+    if loc.get("mode") in (2, "FULL") and all(loc.get("constrained_" + k, True) for k in ("x", "y", "yaw")):
+        return "full"
+    if replaying and loc.get("mode") in (1, "PARTIAL"):
+        return "partial"
+    return None
+
+
 @lru_cache(maxsize=2)
 def _display_scan(payload):
     from tools.health_monitor.records import cdr
@@ -170,6 +186,7 @@ class Flight:
         self.battery_latched = False
         self.previous_raw = self.drops = self.drop_at = None
         self.spin = [0.0, 0.0, 0.0]
+        self.roller_spin = [0.0, 0.0, 0.0]
         self.drive_at = None
         self.probe_pending = False
         self.request = None
@@ -207,6 +224,9 @@ class Flight:
         if dt is not None and dt <= 0:
             return
         self.previous_raw = stamp
+        if dt is not None and dt <= 0.05:
+            for i, speed in enumerate(speeds):
+                self.roller_spin[i] = (self.roller_spin[i] + 2 * speed * dt / ODOMETRY["wheel_diameter_m"]) % math.tau
         if dt is not None and dt <= 0.05 and "wheel_pose" in self.slots:
             p = wheel_step(self.slots["wheel_pose"][1]["pose"], speeds, dt)
         else:
@@ -216,7 +236,7 @@ class Flight:
             p = start["pose"]
         self.put("wheel_pose", {"pose": p, "derived": True}, now)
 
-    def observe(self, snap, fields, now):
+    def observe(self, snap, fields, now, *, replaying=False):
         c = snap.get("central") or {}
         boot = c.get("boot_id", fields.get("boot_id"))
         epoch = c.get("control_epoch", fields.get("control_epoch"))
@@ -295,6 +315,7 @@ class Flight:
                     key,
                     {
                         "pose": p if numbers(*p) else None,
+                        "frame_id": v.get("frame_id", "map" if key == "map_pose" else "odom"),
                         "age_ms": v.get("age_ms"),
                         "fresh": v.get("fresh", True) and v.get("valid", True) and numbers(*p),
                     },
@@ -303,16 +324,12 @@ class Flight:
         if "map_pose" in snap:
             pose = self.get("map_pose", now)
             loc = self.get("localization", now, 350)
-            if (
-                pose["fresh"]
-                and loc["fresh"]
-                and loc.get("mode") == 2
-                and (self.last_trail is None or now - self.last_trail >= 0.1)
-            ):
+            quality = map_display(pose, loc, replaying)
+            if quality and (self.last_trail is None or now - self.last_trail >= 0.1):
                 point = pose["pose"][:2]
-                if self.trail and math.dist(point, self.trail[-1]) > 0.5:
+                if self.trail and (math.dist(point, self.trail[-1][0]) > 0.5 or now - self.last_trail > .35):
                     self.trail.clear()
-                self.trail.append(point)
+                self.trail.append((point, quality))
                 self.last_trail = now
         if "sysid" in snap:
             v = snap["sysid"]
@@ -329,7 +346,7 @@ class Flight:
         if "spin" in snap:
             self.spin = snap["spin"]
 
-    def view(self, now, c, *, indexing=False):
+    def view(self, now, c, *, indexing=False, replaying=False):
         loc = self.get("localization", now, 350)
         loc["full"] = (
             loc["fresh"]
@@ -394,12 +411,15 @@ class Flight:
             "poses": poses,
             "arm": arm,
             "spin": self.spin.copy(),
+            "roller_spin": self.roller_spin.copy(),
             "scan": scan,
             "input": pad,
             "request": self.request,
             "localization": loc,
             "profile": self.profile,
-            "trail": [] if indexing else list(self.trail),
+            "map_display": map_display(poses["map_pose"], loc, replaying),
+            "trail": [] if indexing else [point for point, _ in self.trail],
+            "partial_trail": [] if indexing else [i for i, (_, q) in enumerate(self.trail) if q == "partial"],
             "trial": self.slots.get("trial", (None, {}))[1],
             "mission": mission,
             "drop_window": self.drop_at is not None and now - self.drop_at < 1,

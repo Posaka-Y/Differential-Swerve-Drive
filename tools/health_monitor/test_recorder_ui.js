@@ -7,7 +7,10 @@ const vm = require("node:vm");
 function element() {
   const classes = new Set();
   return {
-    style: {}, children: [], textContent: "", html: null,
+    style: {setProperty(k,v) { this[k]=v; }}, children: [], textContent: "", html: null,
+    firstElementChild: {firstElementChild:{setAttribute() {}}},
+    addEventListener() {},
+    setAttribute(name, value) { this[name]=value; },
     classList: {
       add: name => classes.add(name), remove: name => classes.delete(name),
       contains: name => classes.has(name), toggle() {},
@@ -18,6 +21,7 @@ function element() {
     },
     set innerHTML(v) { this.html = v; },
     append(child) { this.children.push(child); },
+    prepend(child) { this.children.unshift(child); },
     replaceChildren(...children) { this.children = children; this.textContent = ""; this.html = null; },
     getContext() { return {clearRect() {}, fillText() {}}; },
     parentElement: {style:{}, firstElementChild:{}}, previousElementSibling:{},
@@ -41,7 +45,12 @@ vm.runInContext(fs.readFileSync("flight.js","utf8"),context);
 vm.runInContext(html.split("<script>")[1].split("</script>")[0],context);
 vm.runInContext("render(sample)",context);
 
-assert.match(get("timeText").textContent,/末尾欠損/);
+assert.match(get("timeWarning").textContent,/末尾欠損/);
+assert.match(get("timeText").textContent,/00:01.000 \/ 00:02.000/);
+assert.equal(get("seek").style["--played"],"50%");
+assert.equal(get("readZ").textContent,"100.0 mm");
+assert.equal(get("readTheta").textContent,"未計測");
+assert.equal(get("moduleReadings").children.length,3);
 assert.match(get("armText").textContent,/θ 未計測/);
 assert.match(get("upper").textContent,/theta_rad 未計測/);
 assert.equal(get("armText").style.color,"#92a7bc");
@@ -59,6 +68,9 @@ assert.equal(get("badges").children.length,0);
 assert.equal(get("padText").textContent,"");
 assert.equal(get("op").textContent,"");
 assert.equal(get("scrub").hidden,true);
+assert.equal(get("cadView").hidden,true);
+assert.equal(get("readZ").textContent,"");
+assert.equal(get("posX").textContent,"");
 assert.ok(document.body.classList.contains("sourceLost"));
 vm.runInContext("render(sample)",context);
 assert.equal(get("whyStage").textContent,"FAULT");

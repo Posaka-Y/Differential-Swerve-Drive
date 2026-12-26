@@ -12,13 +12,17 @@ from __future__ import annotations
 
 import argparse
 import errno
+import gzip
+import hashlib
 import json
 import ssl
 import sys
 import threading
 import webbrowser
+from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs
 from urllib.request import Request, urlopen
 
 HERE = Path(__file__).resolve().parent
@@ -37,6 +41,23 @@ from telemetry import HealthStore, finite
 from tools.health_monitor.flight import model
 
 INDEX_HTML = (HERE / "index.html").read_bytes()
+ASSETS = {
+    "/flight.js": "text/javascript; charset=utf-8",
+    "/recorder.css": "text/css; charset=utf-8",
+    "/cad.mjs": "text/javascript; charset=utf-8",
+    "/static/three-loader.min.mjs": "text/javascript; charset=utf-8",
+    "/static/robot.glb": "model/gltf-binary",
+    "/static/LICENSES.txt": "text/plain; charset=utf-8",
+}
+
+
+@lru_cache(maxsize=len(ASSETS) * 2)
+def asset(route, compressed):
+    """Only serve bundled assets. Neither local recordings nor arbitrary paths are static files."""
+    body = (HERE / route[1:]).read_bytes()
+    if compressed:
+        body = gzip.compress(body, compresslevel=5, mtime=0)
+    return body, '"' + hashlib.sha256(body).hexdigest() + '"'
 
 
 def make_handler(store: HealthStore, manager: SourceManager):
@@ -48,9 +69,35 @@ def make_handler(store: HealthStore, manager: SourceManager):
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Cache-Control", "no-store")
+            if len(body) > 2048 and self._gzip():
+                self.send_header("Content-Encoding", "gzip")
+                body = gzip.compress(body, compresslevel=1)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+
+        def _gzip(self):
+            return "gzip" in self.headers.get("Accept-Encoding", "").lower().replace(" ", "").split(",")
+
+        def _asset(self, route):
+            compressed = self._gzip()
+            try:
+                body, etag = asset(route, compressed)
+            except OSError:
+                return self._send(404, b'{"error":"asset unavailable"}')
+            cached = self.headers.get("If-None-Match") == etag
+            self.send_response(304 if cached else 200)
+            self.send_header("Cache-Control", "private, no-cache")
+            self.send_header("ETag", etag)
+            self.send_header("Vary", "Accept-Encoding")
+            if not cached:
+                self.send_header("Content-Type", ASSETS[route])
+                self.send_header("Content-Length", str(len(body)))
+                if compressed:
+                    self.send_header("Content-Encoding", "gzip")
+            self.end_headers()
+            if not cached:
+                self.wfile.write(body)
 
         def _field_proxy(self):
             base = manager.api_url.rstrip("/").removesuffix("/api/v1/state")
@@ -63,14 +110,15 @@ def make_handler(store: HealthStore, manager: SourceManager):
             self._send(200, payload)
 
         def do_GET(self):
+            route, _, query = self.path.partition("?")
+            if route in ASSETS:
+                return self._asset(route)
             if self.path in ("/api/field", "/api/map"):
                 return self._field_proxy()
             if self.path == "/healthz":
                 self._send(200, b'{"ok":true}')
-            elif self.path in ("/", "/index.html"):
+            elif route in ("/", "/index.html"):
                 self._send(200, INDEX_HTML, "text/html; charset=utf-8")
-            elif self.path == "/flight.js":
-                self._send(200, (HERE / "flight.js").read_bytes(), "text/javascript; charset=utf-8")
             elif self.path == "/api/model":
                 self._send(200, json.dumps(model()).encode())
             elif self.path == "/api/replay":
@@ -85,11 +133,11 @@ def make_handler(store: HealthStore, manager: SourceManager):
                     "utf-8"
                 )
                 self._send(200, payload)
-            elif self.path == "/api/sources":
+            elif route == "/api/sources":
                 payload = json.dumps(
                     {
                         "ports": discover_serial_ports(),
-                        "logs": discover_recent_logs(),
+                        "logs": discover_recent_logs(limit=100, query=parse_qs(query).get("q", [""])[0]),
                     },
                     ensure_ascii=False,
                 ).encode("utf-8")
@@ -142,12 +190,13 @@ def make_handler(store: HealthStore, manager: SourceManager):
                 elif mode == "log" and isinstance(body.get("path"), str):
                     try:
                         path = Path(body["path"]).resolve()
+                        log_root = (REPO_ROOT / ".local").resolve()
                     except (OSError, RuntimeError, ValueError):
                         return self._send(400, b'{"error":"invalid path"}')
                     speed = body.get("speed", 1.0)
                     replay = body.get("replay", path.suffix == ".mcap")
                     if not (
-                        path.is_relative_to(REPO_ROOT / ".local")
+                        path.is_relative_to(log_root)
                         and (path.suffix == ".jsonl" or path.suffix == ".mcap" and replay is True)
                         and type(speed) in (int, float)
                         and 0.1 <= speed <= 8
@@ -235,6 +284,7 @@ def launch_desktop_window(start_server, url: str, manager: SourceManager) -> boo
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Robot Health Monitor (read-only)")
     parser.add_argument("--host", default="127.0.0.1", help="Bind address (use 0.0.0.0 for LAN)")
+    parser.add_argument("--also-host", help="Serve the same recorder on a second interface, e.g. a VPN IPv4")
     parser.add_argument("--port", type=int, default=8766, help="HTTP port (default 8766)")
     parser.add_argument("--http-port", type=int, default=0)
     parser.add_argument("--v3-api", nargs="?", const=API_URL)
@@ -274,6 +324,8 @@ def main(argv: list[str] | None = None) -> int:
     if bool(args.cert) != bool(args.key):
         parser.error("--cert and --key must be supplied together")
 
+    if args.also_host and args.http_port:
+        parser.error("--also-host and --http-port both request a second listener")
     if args.http_port and (not args.cert or args.http_port == args.port or not 1 <= args.http_port <= 65535):
         parser.error("--http-port requires TLS and a distinct valid port")
     store = HealthStore()
@@ -318,9 +370,17 @@ def main(argv: list[str] | None = None) -> int:
                 tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
                 tls.load_cert_chain(args.cert, args.key)
                 srv.socket = tls.wrap_socket(srv.socket, server_side=True)
-            if args.http_port:
-                srv.companion = ThreadingHTTPServer((args.host, args.http_port), make_handler(store, manager))
-                threading.Thread(target=srv.companion.serve_forever, daemon=True).start()
+            if args.http_port or args.also_host:
+                address = (args.also_host or args.host, args.http_port or args.port)
+                other = ThreadingHTTPServer(address, make_handler(store, manager))
+                try:
+                    if args.also_host and args.cert:
+                        other.socket = tls.wrap_socket(other.socket, server_side=True)
+                    threading.Thread(target=other.serve_forever, daemon=True).start()
+                except Exception:
+                    other.server_close()
+                    raise
+                srv.companion = other
         except Exception:
             srv.server_close()
             manager.stop()

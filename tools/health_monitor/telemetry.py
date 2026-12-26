@@ -534,7 +534,7 @@ class HealthStore:
             if self.upstream["central"]:
                 self.central_rx_rate.mark(now)
             self.central = {k: v for k, v in c.items() if k not in ("fresh", "age_ms")}
-        self.flight.observe(snap, self._current_v3_fields(now), now)
+        self.flight.observe(snap, self._current_v3_fields(now), now, replaying=self.playhead is not None)
         for uid, w in enumerate(snap.get("wheels", [])[:3], 1):
             u = self.units[uid]
             ts = stamp(uid, w)
@@ -1040,7 +1040,7 @@ class HealthStore:
             else:
                 overall = "IDLE"
 
-            flight = self.flight.view(now, central_out, indexing=indexing)
+            flight = self.flight.view(now, central_out, indexing=indexing, replaying=self.playhead is not None)
             if self.protocol == "v2" and odom_out.get("pose"):
                 p = odom_out["pose"]
                 x, y, yaw = [p.get(k) for k in ("x_mm", "y_mm", "yaw_deg")]

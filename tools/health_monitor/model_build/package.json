@@ -1,0 +1,16 @@
+{
+  "name": "dsd-recorder-cad-build",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Offline recorder asset build tools only. No Node requirement on the robot.",
+  "scripts": {
+    "vendor": "esbuild vendor.mjs --bundle --format=esm --target=es2020 --supported:template-literal=false --minify --legal-comments=none --outfile=../static/three-loader.min.mjs && cat node_modules/three/LICENSE node_modules/meshoptimizer/LICENSE.md > ../static/LICENSES.txt",
+    "build": "npm run vendor && uv run build_model.py"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.4",
+    "gltfpack": "1.0.0",
+    "meshoptimizer": "1.0.0",
+    "three": "0.184.0"
+  }
+}

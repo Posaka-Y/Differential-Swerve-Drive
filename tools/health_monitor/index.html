@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Robot Health Monitor — Differential Swerve Drive</title>
+<title>フライトレコーダー | Differential Swerve Drive</title>
+<link rel="icon" href="data:,">
 <style>
   :root {
     --bg: #0d1117;
@@ -33,19 +34,6 @@
   }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 
-  /* Top bar */
-  .topbar {
-    position: sticky;
-    top: 0;
-    z-index: 20;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 14px;
-    background: #11161d;
-    border-bottom: 1px solid var(--border);
-  }
   .overall-badge {
     font-weight: 800;
     font-size: 14px;
@@ -62,9 +50,6 @@
   @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.65; } }
 
   .title-block { display: flex; flex-direction: column; }
-  .title-main { font-weight: 700; font-size: 14px; }
-  .title-sub { color: var(--muted); font-size: 11px; }
-
   .controls {
     margin-left: auto;
     display: flex;
@@ -249,11 +234,6 @@
   #peers {overflow-wrap:anywhere;color:var(--info)}
   .card,.title-block,.metric {min-width:0;overflow-wrap:anywhere}
   @media (max-width: 640px) {
-    .topbar {position:static;padding:10px}
-    .title-block {flex:1}
-    .controls {width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
-    .controls button,.controls select {min-height:44px;padding:4px;font-size:13px;min-width:0}
-    #logSelect {grid-column:1 / -1;width:100%;max-width:100%}
     .row-2,.row-3 {grid-template-columns:minmax(0,1fr)}
     .grid {padding:8px}
     .card {overflow-x:auto}
@@ -268,132 +248,186 @@
   #fieldStats .kv-row {padding:8px 0;border-bottom:1px solid var(--border)}
   #fieldStats strong {font-size:16px;color:var(--text)}
   @media(max-width:620px){#fieldBody {grid-template-columns:minmax(0,1fr);gap:8px}}
-  [hidden] {display:none!important}
-  .sourceLost .grid > :not(#recorder), .sourceLost #operation, .sourceLost #alertStrip {display:none!important}
-  #whyLine {display:flex;align-items:baseline;gap:7px 15px;flex-wrap:wrap;padding:10px 15px;background:#102332;
-    border-left:4px solid #4adad0;font-size:14px;font-weight:600}
-  #whyLine span {display:flex;align-items:baseline;gap:7px;overflow-wrap:anywhere}
-  #whyLine small {color:#94adc0;font-size:11px;white-space:nowrap}
-  #whyLine.alarm {border-color:#ff7973;background:#321d24}
-  #whyLine.wait {border-color:#e9b34b;background:#282419}
-  #whyLine.alarm #whyReason {color:#ff9d92}
-  #whyLine.wait #whyReason {color:#ffd47f}
-  #recorder {padding:0;overflow:hidden;border-color:#344355}
-  .recHeader,.recControls,.recOptions {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-  .recHeader {padding:10px 12px 0}
-  .recHeader strong {margin-right:auto;letter-spacing:.05em}
-  .recHeader small,#timeText {color:#8cb1cd}
-  #recMain {display:grid;grid-template-columns:minmax(0,1fr) minmax(310px,31%);background:#0a111d;border-block:1px solid #263747}
-  .scene {position:relative;min-width:0}
-  #perspective {display:block;width:100%;height:clamp(345px,45vh,600px);touch-action:none;cursor:grab}
-  #perspective:active {cursor:grabbing}
-  #cameraNote {position:absolute;left:12px;bottom:8px;font-size:11px;color:#b2c5d5;pointer-events:none;background:#09111ad9;padding:2px 6px}
-  #badges {position:absolute;left:10px;top:9px;display:flex;flex-wrap:wrap;gap:4px;pointer-events:none}
-  #badges span {background:#0b1421eb;border:1px solid #2c4157;border-radius:4px;padding:3px 6px;font-size:11px}
-  #inspector {padding:12px;background:#141e2a;border-left:1px solid #303e50;min-width:0;overflow-wrap:anywhere}
-  #inspector h3 {margin:0 0 6px;font-size:12px;color:#96adc3;letter-spacing:.07em}
-  #inspector hr {border:0;border-top:1px solid #304153;margin:10px 0}
-  #blockers {max-height:135px;overflow:auto;margin:4px 0;padding:0;list-style:none}
-  #blockers li {padding:6px 0;border-bottom:1px solid #26384b;color:#ffd080}
-  #blockers small {display:block;color:#b5c7d8}
-  #inspector p {margin:4px 0;color:#bbcee0;font-size:12px;white-space:pre-line}
-  #moduleReadings {font-size:12px;line-height:1.8}
-  #scrub {padding:0 12px 8px}
-  .recControls {font-size:12px}
-  .recControls select {max-width:100%}
-  #markerList {flex:1;min-width:140px}
-  #seek {width:100%;margin:0;accent-color:#4ad6c4;cursor:pointer}
-  #ticks {height:10px;position:relative;margin:3px 7px 0;background:#10161e}
-  #ticks i {position:absolute;bottom:0;width:2px;height:6px;background:#6faff6}
-  #ticks .anomaly {height:10px;background:#ff766d;z-index:1}
-  #recError {color:#ff9386}
-  #inspectionNotes {color:#b6bfc8!important}
-  @media(max-width:880px) {
-    #recMain {grid-template-columns:minmax(0,1fr)}
-    #inspector {border-left:0;border-top:1px solid #304153}
-    #whyLine {display:grid;grid-template-columns:1fr 1fr;gap:5px}
-    #whyLine span:nth-child(n+3) {grid-column:1/-1}
-    #perspective {height:350px}
-    .recHeader small {display:none}
-    #scrub button {min-height:36px}
-  }
+  [hidden] { display:none!important }
 </style>
+<link rel="stylesheet" href="/recorder.css">
 </head>
 <body>
-<div class="topbar">
-  <div id="overallBadge" class="overall-badge overall-IDLE">IDLE</div>
-  <div class="title-block">
-    <div class="title-main">Robot Health Monitor</div>
-    <div id="sourceInfo" class="title-sub mono">connecting...</div>
-  </div>
+<svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M2 6a2 2 0 0 1 2-2h6l3 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 5h4m4 0h10M3 12h10m4 0h4M3 19h3m4 0h11"/><circle cx="9" cy="5" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="19" r="2"/></symbol>
+  <symbol id="crosshair" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 1v4m11 7h-4M12 23v-4M1 12h4"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="frame" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+  <symbol id="cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><path d="m10 2-.5 2.5-2 .9L5 4 2.8 7l1.7 2-.6 2L2 11.5v2.8l2.3.5.9 1.7L4 19l2.6 1.9 2-1.5 2 .6.5 2h3l.5-2.5 2-.9L19 20l2.2-3-1.7-2 .6-2 1.9-.5V9.7l-2.3-.5-.9-1.7L20 5l-2.6-1.9-2 1.5-2-.6-.5-2z"/></symbol>
+  <symbol id="arm" viewBox="0 0 24 24"><circle cx="6" cy="18" r="3"/><circle cx="13" cy="7" r="3"/><path d="M6 15l5-6m-2 8 5-7m2-4h4l2 3m-6-1 2 4 3 .5M2 22h10"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M3 12h18M12 3v18"/></symbol>
+  <symbol id="minus" viewBox="0 0 24 24"><path d="M3 12h18"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M5 8h14l-7 9z"/></symbol>
+  <symbol id="playIcon" viewBox="0 0 24 24"><path d="M6 3v18l15-9z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="pauseIcon" viewBox="0 0 24 24"><path d="M5 4h5v16H5zM14 4h5v16h-5z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="skip" viewBox="0 0 24 24"><path d="M3 4v16l13-8zm14 0h3v16h-3z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="scanIcon" viewBox="0 0 24 24"><path d="M3 7h.1M8 4h.1M4 16h.1M12 12h.1M16 4h.1M10 20h.1M21 9h.1M19 18h.1" stroke-width="2.6"/></symbol>
+  <symbol id="routeIcon" viewBox="0 0 24 24"><path d="M1 17q8 3 11-5t11-5"/></symbol>
+  <symbol id="compareIcon" viewBox="0 0 24 24"><path d="M1 12h22" stroke-dasharray="4 4" stroke-width="2.3"/></symbol>
+</svg>
+<div id="workspace">
+  <header class="topbar">
+    <h1><svg><use href="#cube"/></svg>フライトレコーダー</h1>
+    <button id="chooseLog" aria-haspopup="dialog" title="ログを選択">
+      <svg><use href="#folder"/></svg><span id="recordingName">ログを選択</span><svg><use href="#down"/></svg>
+    </button>
+    <span id="recordingDate"></span>
+    <span id="fileType" hidden></span>
+    <span id="feed"><i class="dot" id="feedDot"></i><span id="feedLabel">接続待ち</span></span>
+    <button id="btnPause">一時停止</button>
+    <button id="settings" aria-label="接続設定" aria-haspopup="dialog"><svg><use href="#sliders"/></svg><span>接続設定</span></button>
+  </header>
+  <section id="whyLine" aria-live="polite">
+    <span><small>要求</small><b id="whyRequest">—</b></span>
+    <span><small>現在</small><b id="whyStage">接続待ち</b></span>
+    <span><small>進めない理由</small><b id="whyReason">—</b></span>
+    <span><small>再開条件</small><b id="whyResume">—</b></span>
+  </section>
+  <div id="recError" role="status"></div>
+  <div id="sourceError" role="status"></div>
+  <div id="alertStrip" class="alert-strip empty"></div>
+  <main id="recorder">
+    <section class="scene" aria-label="3D ビュー">
+      <div id="viewport" role="group" tabindex="0" aria-label="機体の姿勢と木枠フィールド。ドラッグか矢印キーで回転、ホイールかピンチで拡縮">
+        <canvas id="cadView" hidden></canvas>
+        <canvas id="perspective"></canvas>
+        <canvas id="gizmo" aria-hidden="true"></canvas>
+      </div>
+      <div class="viewTools">
+        <div class="segments" role="group" aria-label="視点">
+          <button id="follow" aria-pressed="true"><svg><use href="#crosshair"/></svg>機体追従</button>
+          <button id="above" aria-pressed="false"><svg><use href="#cube"/></svg>俯瞰</button>
+          <button id="wide" aria-pressed="false"><svg><use href="#frame"/></svg>全景</button>
+        </div>
+        <div class="segments" role="group" aria-label="機体モデル">
+          <button id="cad" aria-pressed="false">CAD</button>
+          <button id="simple" aria-pressed="true">簡易</button>
+        </div>
+      </div>
+      <div id="sceneNotes">
+        <span id="cadStatus" role="status"></span><span id="cameraNote"></span>
+        <label id="referenceOption" hidden><input id="showReference" type="checkbox" checked>上半身はCAD参考姿勢</label>
+      </div>
+      <div class="zoomTools">
+        <div class="segments">
+          <button id="closer" aria-label="拡大"><svg><use href="#plus"/></svg></button>
+          <button id="farther" aria-label="縮小"><svg><use href="#minus"/></svg></button>
+        </div>
+        <button id="resetView" aria-label="視点をリセット" title="視点をリセット"><svg><use href="#crosshair"/></svg></button>
+      </div>
+      <div class="layers">
+        <label><input type="checkbox" id="cloud" checked><svg><use href="#scanIcon"/></svg>LiDAR</label>
+        <label><input type="checkbox" id="trail" checked><svg><use href="#routeIcon"/></svg>軌跡</label>
+        <label><input type="checkbox" id="ghost"><svg><use href="#compareIcon"/></svg>比較</label>
+      </div>
+    </section>
+
+    <aside id="inspector" aria-label="記録の詳細">
+      <nav role="tablist" aria-label="詳細の切り替え">
+        <button role="tab" id="telemetryTab" aria-selected="true" aria-controls="telemetryPanel">テレメトリ</button>
+        <button role="tab" id="diagnosisTab" aria-selected="false" aria-controls="diagnosisPanel" tabindex="-1">診断 <span id="blockCount"></span></button>
+        <button role="tab" id="inputTab" aria-selected="false" aria-controls="inputPanel" tabindex="-1">入力</button>
+      </nav>
+      <div id="telemetryPanel" role="tabpanel" aria-labelledby="telemetryTab">
+        <h3><svg><use href="#crosshair"/></svg>機体姿勢<span id="poseFrame"></span><i class="dot" id="poseDot"></i></h3>
+        <div class="poseReadout">
+          <dl>
+            <div><dt>X</dt><dd><b id="posX">—</b> m</dd></div>
+            <div><dt>Y</dt><dd><b id="posY">—</b> m</dd></div>
+            <div><dt>Yaw</dt><dd><b id="posYaw">—</b> rad<br><small id="posDeg"></small></dd></div>
+          </dl>
+          <button id="miniWide" title="全景に切り替え" aria-label="地図を全景で見る">
+            <canvas id="miniMap"></canvas><small id="fieldSize"></small>
+          </button>
+        </div>
+        <h3><svg><use href="#cog"/></svg>駆動ユニット<i class="dot" id="driveDot"></i></h3>
+        <table aria-label="駆動実測と電流指令合計">
+          <thead><tr><th>ID</th><th>舵角 [°]</th><th>輪速 [rpm]</th><th title="モーター電流指令の絶対値和">指令 [A]</th></tr></thead>
+          <tbody id="moduleReadings"></tbody>
+        </table>
+        <h3><svg><use href="#arm"/></svg>上半身<i class="dot" id="armDot"></i></h3>
+        <div id="upperReadings">
+          <div><small>旋回 θ</small><b id="readTheta">—</b></div>
+          <div><small>昇降 Z</small><b id="readZ">—</b></div>
+          <div><small>伸縮 R</small><b id="readR">—</b></div>
+          <div><small>グリッパー</small><b id="readGrip">—</b></div>
+        </div>
+        <p id="armText"></p>
+        <div id="badges"></div>
+      </div>
+      <div id="diagnosisPanel" role="tabpanel" aria-labelledby="diagnosisTab" hidden>
+        <h3>停止条件・待機理由</h3><ul id="blockers"></ul>
+        <p id="inspectionNotes"></p>
+        <p>電流は原則 M1 / M2 指令の絶対値和。歯車は減速比による参考表示。サスペンションの上下動は未計測。</p>
+      </div>
+      <div id="inputPanel" role="tabpanel" aria-labelledby="inputTab" hidden>
+        <h3>Options・入力履歴</h3>
+        <p id="padText"></p><p id="lastEdge"></p>
+      </div>
+    </aside>
+
+    <section id="scrub" aria-label="記録再生" hidden>
+      <div class="transport">
+        <button id="play" aria-label="再生"><svg><use href="#playIcon"/></svg></button>
+        <button id="prevFrame" aria-label="100ミリ秒戻る" title="100 ms 戻る"><svg class="back"><use href="#skip"/></svg></button>
+        <button id="nextFrame" aria-label="100ミリ秒進む" title="100 ms 進む"><svg><use href="#skip"/></svg></button>
+        <b id="timeText"></b>
+        <select id="speed" aria-label="再生速度">
+          <option value="0.1">0.1×</option><option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+          <option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option>
+        </select>
+      </div>
+      <div class="jumps">
+        <button id="prevIncident"><svg class="back"><use href="#playIcon"/></svg>前の異常</button>
+        <button id="nextIncident">次の異常<svg><use href="#playIcon"/></svg></button>
+        <button id="nextState">次の遷移<svg><use href="#skip"/></svg></button>
+        <label><input type="checkbox" id="autoPause">異常で停止</label>
+      </div>
+      <div id="timeRail">
+        <input id="seek" type="range" min="0" max="1" step="any" aria-label="記録の再生位置">
+        <div id="ticks"></div><div id="ruler" aria-hidden="true"></div>
+      </div>
+      <div id="timelineMeta"><span id="timeWarning"></span><select id="markerList" aria-label="異常・状態遷移"></select></div>
+    </section>
+  </main>
+</div>
+<dialog id="logDialog" aria-labelledby="logTitle">
+  <form method="dialog">
+    <h2 id="logTitle"><svg><use href="#folder"/></svg>ログを選択</h2>
+    <button aria-label="閉じる"><svg><use href="#close"/></svg></button>
+  </form>
+  <input type="search" id="logQuery" aria-label="記録を検索" placeholder="試験名・日付・ID で検索" autocomplete="off" autofocus>
+  <select id="logSelect" aria-label="記録ファイル" size="8"></select>
+  <p id="logDetail"></p>
+  <div class="actions"><button id="btnTail" disabled>追従</button><button id="btnReplay" disabled>先頭から再生</button></div>
+</dialog>
+<dialog id="sourceDialog" aria-labelledby="settingsTitle">
+  <form method="dialog">
+    <h2 id="settingsTitle"><svg><use href="#sliders"/></svg>接続設定</h2>
+    <button aria-label="閉じる"><svg><use href="#close"/></svg></button>
+  </form>
+  <p id="sourceInfo" class="mono">接続待ち</p>
   <div class="controls">
-    <button id="api">V3 API</button>
-    <button id="direct">V3 USB</button>
-    <button id="idle">USB解放</button>
-    <button id="btnUsb" title="Central V2 USB へ自動接続">V2 USB</button>
+    <button id="api">V3 API</button><button id="direct">V3 USB</button>
+    <button id="idle">USB解放</button><button id="btnUsb" title="Central V2 USB へ自動接続">V2 USB</button>
     <button id="btnDemo" title="オフライン表示確認用デモ波形">デモ</button>
     <button id="btnFault" class="danger" style="display:none" title="デモ異常注入トグル">異常テスト</button>
-    <select id="logSelect" title="テスト中のライブログ追従・過去ログ再生">
-      <option value="">ログを選択...</option>
-    </select>
-    <button id="btnReplay" title="選択ログを先頭から再生">再生</button>
-    <button id="btnTail" title="選択ログをリアルタイム追従">追従</button>
-    <button id="btnResetPeak">ピーク初期化</button>
-    <button id="btnPause">一時停止</button>
   </div>
-</div>
-<section id="whyLine" aria-live="polite">
-  <span><small>要求</small><b id="whyRequest">—</b></span>
-  <span><small>いまの段階</small><b id="whyStage">接続待ち</b></span>
-  <span><small>進めない理由</small><b id="whyReason">—</b></span>
-  <span><small>再開の条件</small><b id="whyResume">—</b></span>
-</section>
-<section id="operation">
-  <span id="op" class="chip"></span><span id="reason" class="chip"></span>
-  <span id="enable" class="chip"></span><span id="peers" class="mono"></span>
-  <span id="control" class="mono"></span>
-</section>
-<div id="alertStrip" class="alert-strip empty"></div>
-
+  <p>同じサーバーの全端末で監視元と再生位置を共有します。</p>
+</dialog>
 <div class="grid">
-  <section class="card" id="recorder">
-    <div class="recHeader">
-      <strong>3D フライトレコーダー <small>　関東春ロボコン 2027</small></strong>
-      <span id="recError" role="status"></span>
-      <div class="recOptions">
-        <button id="follow" class="active">機体追従</button><button id="wide">全景</button>
-        <button id="closer" aria-label="拡大">＋</button><button id="farther" aria-label="縮小">−</button>
-        <label><input type="checkbox" id="cloud" checked>走査</label>
-        <label><input type="checkbox" id="ghost" checked>比較</label>
-      </div>
-    </div>
-    <div id="scrub" hidden>
-      <div class="recControls">
-        <button id="play">再生</button><b class="mono" id="timeText"></b>
-        <select id="speed" aria-label="再生速度"><option>0.25</option><option>0.5</option><option selected>1</option><option>2</option><option>4</option></select>倍
-        <button id="prevIncident">前の異常</button><button id="nextIncident">次の異常</button>
-        <button id="nextState">次の遷移</button>
-        <label><input type="checkbox" id="autoPause">異常で停止</label>
-        <select id="markerList" aria-label="異常・状態遷移"></select>
-      </div>
-      <div id="ticks"></div><input id="seek" type="range" min="0" max="1" step="any" aria-label="記録の再生位置">
-    </div>
-    <div id="recMain">
-      <div class="scene">
-        <canvas id="perspective" aria-label="機体の姿勢と木枠フィールド。矢印キーで視点を回転" tabindex="0"></canvas>
-        <div id="badges" class="mono"></div><span id="cameraNote"></span>
-      </div>
-      <aside id="inspector">
-        <h3>停止条件・待機理由 <span id="blockCount"></span></h3>
-        <ul id="blockers"></ul>
-        <p id="inspectionNotes"></p>
-        <hr><h3>Options ・ 入力履歴</h3>
-        <p id="padText"></p><p id="lastEdge"></p>
-        <hr><h3>駆動実測 ・ 電流指令合計</h3>
-        <div id="moduleReadings" class="mono"></div>
-        <p id="armText"></p><p>サスペンション上下動は未計測。灰色は参考形状。</p>
-      </aside>
-    </div>
+  <div class="healthHeader"><h2>Robot Health Monitor</h2><span id="overallBadge" class="overall-badge overall-IDLE">IDLE</span><button id="btnResetPeak">ピーク初期化</button></div>
+  <section id="operation">
+    <span id="op" class="chip"></span><span id="reason" class="chip"></span>
+    <span id="enable" class="chip"></span><span id="peers" class="mono"></span>
+    <span id="control" class="mono"></span>
   </section>
   <!-- Row 1: Power/Battery & Central/CAN Health -->
   <div class="row-2">
@@ -971,27 +1005,68 @@ function render(data) {
 }
 
 async function postJson(url, body={}) {
-  const response = await fetch(url, { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body) });
-  if (!response.ok) {
-    $("recError").textContent = "操作できません（HTTP "+response.status+"）";
-    return;
+  try {
+    const response = await fetch(url, { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body) });
+    if (!response.ok) {
+      $("recError").textContent = "操作できません（HTTP "+response.status+"）";
+      return;
+    }
+    $("recError").textContent = "";
+    return await response.json();
+  } catch {
+    $("recError").textContent = "サーバーとの通信に失敗しました";
   }
-  $("recError").textContent = "";
-  return response.json();
 }
 
+let discoveryId=0, discoveryTimer;
+function selectLog() {
+  const sel=$("logSelect");
+  $("btnReplay").disabled=!sel.value;
+  $("btnTail").disabled=!sel.value || sel.value.endsWith(".mcap");
+  $("logDetail").textContent=sel.value?sel.selectedOptions[0].title:"該当するログがありません";
+}
 async function refreshDiscovery() {
+  const id=++discoveryId, sel=$("logSelect");
   try {
-    const res = await fetch("/api/sources");
-    const info = await res.json();
-    const sel = $("logSelect");
-    const cur = sel.value;
-    sel.innerHTML = `<option value="">ログを選択 (${info.logs.length}件)...</option>` +
-      info.logs.map(l => `<option value="${escapeText(l.path)}">${l.mtime} | ${escapeText(l.label)} (${l.size_kb}KB)</option>`).join("");
-    if (cur) sel.value = cur;
-    sel.onchange = () => { $("btnTail").disabled = sel.value.endsWith(".mcap"); };
-    sel.onchange();
-  } catch (e) {}
+    const res=await fetch("/api/sources?q="+encodeURIComponent($("logQuery").value));
+    if(!res.ok)throw Error("sources");
+    const {logs}=await res.json();
+    if(id!==discoveryId)return;
+    const before=sel.value;
+    sel.replaceChildren();
+    for(const l of logs) {
+      const name=l.label.replace(/^\.local\/(?:logs\/)?/,"").replace(/\/rosbag2_[^/]+\/[^/]+\.mcap$/,"");
+      const option=new Option((l.path.endsWith(".mcap")?"MCAP":"JSONL")+"　"+name,l.path);
+      option.title=l.mtime+"　"+l.size_kb+" KB　"+l.label;
+      sel.add(option);
+    }
+    if(logs.length)sel.value=logs.some(l=>l.path===before)?before:logs[0].path;
+    selectLog();
+  } catch {
+    if(id!==discoveryId)return;
+    sel.replaceChildren();selectLog();
+    $("logDetail").textContent="ログ一覧を取得できません";
+  }
+}
+$("chooseLog").onclick=()=>{
+  $("logDialog").showModal();
+  $("logQuery").select();
+  refreshDiscovery();
+};
+$("logQuery").oninput=()=>{
+  discoveryId++;
+  $("btnReplay").disabled=$("btnTail").disabled=true;
+  clearTimeout(discoveryTimer);
+  discoveryTimer=setTimeout(refreshDiscovery,180);
+};
+$("logSelect").onchange=selectLog;
+$("logSelect").ondblclick=()=>$("btnReplay").click();
+$("settings").onclick=()=>$("sourceDialog").showModal();
+async function changeSource(body) {
+  if(await postJson("/api/source",body)){
+    if(paused)$("btnPause").click();
+    for(const id of ["logDialog","sourceDialog"])if($(id).open)$(id).close();
+  }
 }
 
 async function poll() {
@@ -1010,17 +1085,19 @@ async function poll() {
 }
 
 buildUnitCards();
-refreshDiscovery();
-setInterval(refreshDiscovery, 10000);
 
 for (const [id,mode] of [["api","v3_api"],["direct","v3_usb"],["idle","idle"]]) {
-  $(id).onclick = () => postJson("/api/source", {mode});
+  $(id).onclick = () => changeSource({mode});
 }
-$("btnUsb").onclick = () => postJson("/api/source", { mode: "usb" });
-$("btnDemo").onclick = () => { faultDemo = false; $("btnFault").classList.remove("active"); postJson("/api/source", { mode: "demo" }); };
+$("btnUsb").onclick = () => changeSource({mode:"usb"});
+$("btnDemo").onclick = () => { faultDemo = false; $("btnFault").classList.remove("active"); changeSource({mode:"demo"}); };
 $("btnFault").onclick = () => { faultDemo = !faultDemo; $("btnFault").classList.toggle("active", faultDemo); postJson("/api/demo-fault", { enabled: faultDemo }); };
-$("btnReplay").onclick = () => { const p = $("logSelect").value; if (p) { if (paused) $("btnPause").click(); postJson("/api/source", { mode: "log", path: p, replay: true }); } };
-$("btnTail").onclick = () => { const p = $("logSelect").value; if (p) postJson("/api/source", { mode: "log", path: p, replay: false }); };
+for(const id of ["btnReplay","btnTail"]) {
+  $(id).onclick=()=>{
+    const path=$("logSelect").value;
+    if(path)changeSource({mode:"log",path,replay:id==="btnReplay"});
+  };
+}
 $("btnResetPeak").onclick = () => postJson("/api/reset-peaks");
 $("btnPause").onclick = () => { if (recorder.replaying()) return recorder.toggle(); paused = !paused; recorder.freeze(paused); $("btnPause").classList.toggle("active", paused); $("btnPause").textContent = paused ? "再開" : "一時停止"; };
 

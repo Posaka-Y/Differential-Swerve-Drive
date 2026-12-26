@@ -57,23 +57,29 @@ def discover_serial_ports() -> list[dict]:
     return found
 
 
-def discover_recent_logs(limit: int = 15) -> list[dict]:
+def discover_recent_logs(limit: int = 15, query: str = "") -> list[dict]:
     """Locate recent MCAP and JSONL test logs under .local/ for quick replay or live tail."""
     local_dir = REPO_ROOT / ".local"
     if not local_dir.is_dir():
         return []
+    # A worktree can share the real .local directory, but a link *inside*
+    # that directory must still not escape it.
+    root = local_dir.resolve()
+    query = query.strip().casefold()
     candidates: list[tuple[float, Path]] = []
     for path in local_dir.rglob("*"):
-        if path.suffix not in (".jsonl", ".mcap") or not path.resolve().is_relative_to(local_dir):
+        if path.suffix not in (".jsonl", ".mcap") or query not in str(path.relative_to(local_dir)).casefold():
             continue
         if "lidar" in path.name.lower() and path.suffix == ".jsonl":
             continue
         try:
+            if not path.resolve().is_relative_to(root) or not path.is_file():
+                continue
             st = path.stat()
             if st.st_size == 0:
                 continue
             candidates.append((st.st_mtime, path))
-        except OSError:
+        except (OSError, RuntimeError):
             continue
     candidates.sort(key=lambda x: x[0], reverse=True)
     result = []

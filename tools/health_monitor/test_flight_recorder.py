@@ -553,6 +553,8 @@ assert.deepEqual(p([1,2,0]),[400,216,3]);
 assert(p([2,2,0])[0]>400 && p([1,2,1])[1]<216);
 const [x,y,t]=m.relative([1,3,Math.PI/2],[1,2,Math.PI/2],[4,6,0]);
 assert(Math.abs(x-5)<1e-10 && Math.abs(y-6)<1e-10 && t===0);
+assert(Math.abs(m.angleBetween(Math.PI-.1,-Math.PI+.1,.5)-Math.PI)<1e-10);
+assert(Math.abs(m.angleBetween(0,0,.5,-4*Math.PI)+2*Math.PI)<1e-10);
 """,
             ],
             cwd=HERE,
@@ -736,6 +738,9 @@ class ReplayTests(unittest.TestCase):
                         break
                     time.sleep(0.01)
                 self.assertGreater(len(call("/api/replay")["markers"]), 1)
+                with self.assertRaises(HTTPError) as stale:
+                    call("/api/replay", {"action":"seek", "time_s":0, "id":"different-recording"})
+                self.assertEqual(stale.exception.code, 409)
                 for action, params in [
                     ("pause", {}),
                     ("speed", {"speed": 0.5}),
@@ -860,9 +865,9 @@ class ReplayTests(unittest.TestCase):
     def test_usb_hello_then_state_fast_preserves_preparing_after_reason(self):
         for prev_reason in (1, 8):
             now = [100.0]
-            store = HealthStore(clock=lambda: now[0])
+            store = HealthStore(clock=lambda now=now: now[0])
 
-            def feed(k, *vals, rx_time):
+            def feed(k, *vals, rx_time, now=now, store=store):
                 now[0] = rx_time
                 layout = link.LAYOUT[k]
                 store.ingest_v3_packet(k, layout.unpack(layout.pack(*vals)), rx_time=rx_time)
