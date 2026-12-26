@@ -37,8 +37,10 @@ svg {width:1.35em;height:1.35em;flex:none;fill:none;stroke:currentColor;stroke-w
 #workspace {height:100vh;height:100svh;min-height:615px;display:flex;flex-direction:column;font-size:var(--body-size)}
 .topbar {display:flex;gap:clamp(12px,1.55vw,26px);align-items:center;padding:10px var(--gutter);border-bottom:1px solid var(--rule)}
 .topbar h1,.topbar button,#feed {display:flex;align-items:center;gap:12px}
-.topbar h1 {font-size:clamp(18px,1.5vw,24px);line-height:1.2;letter-spacing:.018em;margin:0;white-space:nowrap}
-.topbar h1 svg {color:var(--accent);width:1.5em;height:1.5em;stroke-width:1.5}
+.topbar h1 {font:900 clamp(17px,1.36vw,23px)/1.2 "Arial Black","DejaVu Sans",system-ui,sans-serif;letter-spacing:.015em;margin:0;white-space:nowrap}
+.topbar h1 img {width:1.75em;height:auto;flex:none}
+.topbar h1 span {transform:skew(-11deg);letter-spacing:-.015em}
+.topbar h1 em {color:var(--accent);font-style:normal}
 .topbar h1::after,#settings::before {content:"";height:26px;border-right:1px solid var(--rim);margin:0 .5vw}
 #chooseLog {width:clamp(180px,26vw,510px);height:var(--control);justify-content:space-between;padding:0 12px;flex-shrink:1}
 #recordingName {text-align:left;overflow:hidden;text-overflow:ellipsis;flex:1}
@@ -244,7 +246,7 @@ dialog .actions {justify-content:flex-end}
 @media (max-width:540px) {
   :root {--gutter:9px;--control:34px}
   .topbar {gap:5px 8px;padding:5px 12px 8px}
-  .topbar h1 {font-size:clamp(15px,4.45vw,18px)}
+  .topbar h1 {font-size:clamp(14px,4.05vw,18px)}
   #feed {font-size:12px}
   #settings {min-width:30px}
   #whyLine {padding:6px 12px;font-size:11.5px;line-height:1.45}
@@ -280,7 +282,7 @@ dialog .actions {justify-content:flex-end}
   .transport button:not(#play) {width:23px}
   .jumps label {border:0;padding:0}
   #play {height:36px;width:36px}
-  .topbar h1 {font-size:14px;gap:5px}
+  .topbar h1 {font-size:clamp(12px,3.9vw,15px);gap:6px}
   #referenceOption {gap:3px;padding-inline:3px;font-size:10px}
 }
 @media (prefers-reduced-motion:reduce) {.overall-FAULT {animation:none}}

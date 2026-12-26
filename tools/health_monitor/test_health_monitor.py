@@ -201,7 +201,11 @@ class TestHealthStoreAndServer(unittest.TestCase):
             base = f"http://127.0.0.1:{port}"
             with urlopen(base + "/") as r:
                 self.assertEqual(r.status, 200)
-                self.assertIn(b"Robot Health Monitor", r.read())
+                html = r.read()
+                self.assertIn(b"Robot Health Monitor", html)
+                self.assertIn(b"<title>SWERVE TRACE |", html)
+                self.assertIn(b"SWERVE <em>TRACE</em>", html)
+                self.assertIn(b"/static/swerve-trace.svg", html)
 
             req = Request(base + "/api/source", data=b'{"mode":"demo"}',
                           headers={"Content-Type": "application/json"}, method="POST")

@@ -47,6 +47,7 @@ ASSETS = {
     "/cad.mjs": "text/javascript; charset=utf-8",
     "/static/three-loader.min.mjs": "text/javascript; charset=utf-8",
     "/static/robot.glb": "model/gltf-binary",
+    "/static/swerve-trace.svg": "image/svg+xml",
     "/static/LICENSES.txt": "text/plain; charset=utf-8",
 }
 
@@ -269,7 +270,7 @@ def launch_desktop_window(start_server, url: str, manager: SourceManager) -> boo
             if server is not None:
                 threading.Thread(target=server.serve_forever, daemon=True).start()
 
-        win = Gtk.ApplicationWindow(application=application, title="Robot Health Monitor")
+        win = Gtk.ApplicationWindow(application=application, title="SWERVE TRACE")
         win.set_default_size(1260, 820)
         win.set_icon_name("utilities-system-monitor")
         view = WebKit2.WebView()
@@ -289,7 +290,7 @@ def launch_desktop_window(start_server, url: str, manager: SourceManager) -> boo
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Robot Health Monitor (read-only)")
+    parser = argparse.ArgumentParser(description="SWERVE TRACE — Robot Health Monitor (read-only)")
     parser.add_argument("--host", default="127.0.0.1", help="Bind address (use 0.0.0.0 for LAN)")
     parser.add_argument("--also-host", help="Serve the same recorder on a second interface, e.g. a VPN IPv4")
     parser.add_argument("--port", type=int, default=8766, help="HTTP port (default 8766)")
@@ -400,7 +401,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.headless:
         srv = start_server()
-        print(f"Robot Health Monitor listening on {url} (bind {args.host}:{args.port})", flush=True)
+        print(f"SWERVE TRACE listening on {url} (bind {args.host}:{args.port})", flush=True)
         try:
             srv.serve_forever()
         except KeyboardInterrupt:
@@ -423,7 +424,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         raise
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    print(f"Robot Health Monitor: {url}", flush=True)
+    print(f"SWERVE TRACE: {url}", flush=True)
     webbrowser.open(url)
     try:
         threading.Event().wait()
