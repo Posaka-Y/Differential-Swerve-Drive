@@ -62,6 +62,12 @@ def asset(route, compressed):
 
 def make_handler(store: HealthStore, manager: SourceManager):
     class Handler(BaseHTTPRequestHandler):
+        # Chromium does not send If-None-Match for HTTP/1.0-only responses.
+        # Keep HTTP/1.1 connections reusable for polls but bound idle readers.
+        protocol_version = "HTTP/1.1"
+        timeout = 10
+        disable_nagle_algorithm = True
+
         def log_message(self, fmt, *args):
             return
 
@@ -156,6 +162,7 @@ def make_handler(store: HealthStore, manager: SourceManager):
                 if not isinstance(body, dict):
                     raise TypeError("expected a JSON object")
             except (TypeError, ValueError):
+                self.close_connection = True
                 self._send(400, b'{"error":"invalid json"}')
                 return
 

@@ -146,6 +146,7 @@ class CadTests(unittest.TestCase):
                             headers={"Accept-Encoding": "gzip"},
                         )
                     ) as r:
+                        self.assertEqual(r.version, 11)  # ETag revalidation in Chromium
                         self.assertEqual(
                             r.getheader("Content-Type"), "model/gltf-binary"
                         )
