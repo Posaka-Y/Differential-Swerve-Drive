@@ -30,6 +30,7 @@ from tools.localization.scan_map import scan_frames  # noqa: E402
 
 BALL_D = 0.065
 BASKET_D = 0.295
+RCAP = .150  # 147.5 mm top rim with 2.5 mm fit tolerance
 
 
 def load(folder: Path):
@@ -117,6 +118,77 @@ def _mesh_groups(ranges, foreground):
             yield c
 
 
+def _occluded(ranges, i, step, margin=.03):
+    """A nearer neighbour or a continuing surface invalidates a silhouette edge."""
+    idx = [j for j in (i + step, i + 2 * step) if 0 <= j < len(ranges)]
+    outside = ranges[idx]
+    return bool(np.any(np.isfinite(outside) & (outside < ranges[i] + margin)))
+
+
+def _separate_arc(rays, ranges, group):
+    """A depth jump can also expose a ball just *behind* a clean basket edge."""
+    jumps = np.flatnonzero(abs(np.diff(ranges[group])) >= .05)
+    if len(jumps) != 1:
+        return False
+    parts = np.split(group, jumps+1)
+    rim, other = sorted(parts, key=len, reverse=True)
+    if len(other) < 4 or len(rim) < 9:
+        return False
+    x = ranges[rim] * np.cos(rays[rim])
+    y = ranges[rim] * np.sin(rays[rim])
+    if np.hypot(x[0]-x[-1], y[0]-y[-1]) < .15:
+        return False
+    cx, cy, radius, rms = fit_circle(x, y)
+    return .095 <= radius <= RCAP and rms < .003 and math.hypot(cx, cy) > np.median(ranges[rim])
+
+
+def _edge_ball(rays, ranges, group, radius):
+    """Separate a convex ball arc at either end of an otherwise joined rim.
+
+    A touching sphere may have no depth jump at the junction. Test the outer
+    3/4 diameter, then grow support inward up to the first off-circle return.
+    """
+    if len(group) < 14 or not .15 < abs(rays[group[-1]] - rays[group[0]]) * np.min(ranges[group]) < .45:
+        return None
+    for edge in (group, group[::-1]):
+        d = ranges[edge]
+        span = abs(rays[edge] - rays[edge[0]]) * d[0]
+        n = int(np.searchsorted(span, 1.5*radius))
+        if n < 5 or n >= len(group) - 8 or np.any(abs(np.diff(edge[:n])) > 1):
+            continue
+        near = np.argmin(d[:n])
+        if not .4*radius < span[near] < 1.25*radius or d[0] - d[near] < .004:
+            continue
+        x, y = d * np.cos(rays[edge]), d * np.sin(rays[edge])
+        cx, cy, r, rms = fit_circle(x[:n], y[:n])
+        if abs(r-radius) > .007 or rms > .002 or math.hypot(cx, cy) < np.median(d[:n]):
+            continue
+        err = abs(np.hypot(x - cx, y - cy) - r)
+        rejected = np.flatnonzero(err > max(.0005, 3*rms))
+        stop = int(rejected[0]) if rejected.size else len(group)
+        if stop >= n and span[stop-1] <= 2.15*radius:
+            return edge[:stop]
+    return None
+
+
+def _merge_rim(results, fragments, group, item, rays, ranges):
+    """Join split arcs from the same scan if their free centers agree."""
+    for j, (idx, previous) in enumerate(fragments):
+        prior = results[idx]
+        if math.hypot(prior["cx"]-item["cx"], prior["cy"]-item["cy"]) > .025:
+            continue
+        both = np.r_[previous, group]
+        d, a = ranges[both], rays[both]
+        x, y, radius, rms = fit_circle(d*np.cos(a), d*np.sin(a))
+        if .09 <= radius <= RCAP and rms < .012 and math.hypot(x, y) > np.median(d):
+            results[idx] = dict(_object("basket", x, y, radius, rms, a, d),
+                                estimator="free_arc", fallback_reason="split_rim")
+            fragments[j] = (idx, both)
+            return True
+    fragments.append((len(results), group))
+    return False
+
+
 def fit_mesh_rim(angles, depth, radius_prior=BASKET_D / 2):
     """Robust near rim in laser coordinates. Return None on weak support.
 
@@ -187,15 +259,16 @@ def fit_mesh_rim(angles, depth, radius_prior=BASKET_D / 2):
             break
     err = np.hypot(cx - x, cy - y) - radius
     support = (x < cx) & (err < .012) & (err > -.012 - spread * .009)
-    if (not .095 <= radius <= .165 or support.sum() < max(8, .28 * len(x))
+    if (not .095 <= radius <= RCAP or support.sum() < max(8, .28 * len(x))
             or np.ptp(y[support]) < 1.3 * radius):
         return None
     # Fully resolved clean solid arcs need no angular quantization prior.
-    if support.all() and abs(err).max() < .003:
+    if support.all():
         qx, qy, rad, rms = fit_circle(x, y)
-        if rms < .0002 and .095 <= rad <= .165:
-            cx, cy, radius = qx, qy, rad
-            err = np.hypot(x-cx, y-cy) - radius
+        if .095 <= rad <= RCAP and (rms < .0002 or (rms < .003 and abs(rad-radius) > .008)):
+            return dict(_object("basket", qx*math.cos(theta) - qy*math.sin(theta),
+                                qx*math.sin(theta) + qy*math.cos(theta), rad, rms, angles, depth),
+                        estimator="free_arc", fallback_reason="resolved_arc")
     # A flat wall also has a silhouette. Demand curvature on both sides.
     if (np.sum((y < -.5 * radius) & support) < 2
             or np.sum((y > .5 * radius) & support) < 2
@@ -208,7 +281,8 @@ def fit_mesh_rim(angles, depth, radius_prior=BASKET_D / 2):
     if line_variance <= rms**2:
         return None
     c, s = math.cos(theta), math.sin(theta)
-    return _object("basket", cx*c - cy*s, cx*s + cy*c, radius, rms, angles[support], depth[support])
+    return dict(_object("basket", cx*c - cy*s, cx*s + cy*c, radius, rms, angles[support], depth[support]),
+                estimator="mesh_rim", fallback_reason=None)
 
 
 def detect(rays, scene, bg, margin=0.03, mount=(0.275, 0.0), *, mesh=True,
@@ -231,12 +305,30 @@ def detect(rays, scene, bg, margin=0.03, mount=(0.275, 0.0), *, mesh=True,
         fg = (np.isfinite(rays) & np.isfinite(ranges) & (ranges > MIN_RANGE)
               & (~np.isfinite(bg) | (ranges < bg - margin)))
         first = len(results)
+        occluded = np.zeros_like(fg)
         if mesh:
             for group in _mesh_groups(ranges, fg):
+                if (_occluded(ranges, group[0], -1) or _occluded(ranges, group[-1], 1)
+                        or _separate_arc(rays, ranges, group)):
+                    # Keep the complete original cluster for the free arc fit.
+                    occluded[group] = True
+                    continue
+                ball = _edge_ball(rays, ranges, group, ball_radius)
+                if ball is not None:
+                    a, d = rays[ball], ranges[ball]
+                    k = np.argmin(d)
+                    cx, cy, rms = fit_center_fixed(d*np.cos(a), d*np.sin(a), ball_radius,
+                                                    (d[k]+ball_radius)*math.cos(a[k]),
+                                                    (d[k]+ball_radius)*math.sin(a[k]))
+                    results.append(_object("ball", cx, cy, ball_radius, rms, a, d))
+                    occluded[group] = True
+                    fg[ball] = False
+                    continue
                 item = fit_mesh_rim(rays[group], ranges[group], radius_prior)
                 if item is not None:
                     results.append(item)
-                    fg[group[0]:group[-1]+1] = False
+                    fg[group] = False
+        fragments = []
         for c in clusters(rays, ranges, fg):
             # drop mixed edge pixels (beam split between object and background)
             near = float(np.min(ranges[c]))
@@ -252,16 +344,26 @@ def detect(rays, scene, bg, margin=0.03, mount=(0.275, 0.0), *, mesh=True,
             if math.hypot(cx, cy) < float(np.median(ranges[c])):
                 continue
             chord = math.hypot(x[-1] - x[0], y[-1] - y[0])
-            if 0.03 <= chord <= 0.075 and R < 0.09:
-                # small arc: fix the ball section radius, fit the center only
-                d0 = float(np.median(ranges[c])) + ball_radius
-                b0 = float(np.median(rays[c]))
-                cx, cy, rms = fit_center_fixed(x, y, ball_radius, d0 * math.cos(b0), d0 * math.sin(b0))
+            partial_ball = (occluded[c].any() and .012 <= chord < .03
+                            and abs(R - ball_radius) < .004 and rms < .001)
+            if (0.03 <= chord <= 0.075 and R < 0.09) or partial_ball:
+                # On a partial arc the median ray no longer points at the center.
+                if not partial_ball:
+                    d0 = float(np.median(ranges[c])) + ball_radius
+                    b0 = float(np.median(rays[c]))
+                    cx, cy = d0 * math.cos(b0), d0 * math.sin(b0)
+                cx, cy, rms = fit_center_fixed(x, y, ball_radius, cx, cy)
                 R, kind = ball_radius, "ball"
             else:
                 plausible = not mesh or (len(c) >= 9 and chord >= .1 and rms < .012)
-                kind = "basket" if plausible and 0.09 <= R <= 0.19 else "other"
-            results.append(_object(kind, cx, cy, R, rms, rays[c], ranges[c]))
+                kind = "basket" if plausible and 0.09 <= R <= (RCAP if mesh else .19) else "other"
+            item = _object(kind, cx, cy, R, rms, rays[c], ranges[c])
+            if kind == "basket":
+                if mesh and _merge_rim(results, fragments, c, item, rays, ranges):
+                    continue
+                item.update(estimator="free_arc", fallback_reason=(
+                    "occluded" if occluded[c].any() else "weak_rim" if mesh else None))
+            results.append(item)
         finite = rays[np.isfinite(rays)]
         results[first:] = sorted(results[first:], key=lambda item: item["bearing"],
                                  reverse=bool(len(finite) > 1 and finite[-1] < finite[0]))

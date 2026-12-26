@@ -54,6 +54,64 @@ class StaticTest(unittest.TestCase):
                 self.assertGreater(item.support_count, 8)
                 self.assertGreater(item.confidence, 0.)
 
+    rays = sim.START + sim.STEP * np.arange(sim.N)
+
+    def circle(self, x, y, radius):
+        along = x*np.cos(self.rays) + y*np.sin(self.rays)
+        disc = radius**2 - (x*np.sin(self.rays) - y*np.cos(self.rays))**2
+        return np.where((along > 0.) & (disc >= 0.), along-np.sqrt(abs(disc)), np.nan)
+
+    def check_scene(self, raw, distance, ball=None):
+        items = objects.detect(self.rays, [raw], np.full_like(raw, np.nan))
+        baskets = [d for d in items if d["kind"] == "basket"]
+        self.assertEqual(len(baskets), 1)
+        rim = baskets[0]
+        self.assertLessEqual(rim["R"], .150)
+        self.assertLess(math.dist((rim["cx"], rim["cy"]), (distance, 0.)), .003)
+        if ball is not None:
+            balls = [d for d in items if d["kind"] == "ball"]
+            self.assertEqual(len(balls), 1)
+            self.assertLess(math.dist((balls[0]["cx"], balls[0]["cy"]), ball), .003)
+        return rim
+
+    def test_foreground_ball_occludes_zero_two_or_five_beams(self):
+        for distance in (1., 1.4):
+            basket = self.circle(distance, 0., .121)
+            edge = self.rays[np.isfinite(basket)][-1]
+            for hidden in (0, 2, 5):
+                for side in (-1, 1):
+                    with self.subTest(distance=distance, hidden=hidden, side=side):
+                        angle = side*(edge + (.5-hidden)*sim.STEP + math.asin(.032/.6))
+                        center = (.6*math.cos(angle), .6*math.sin(angle))
+                        ball = self.circle(*center, .032)
+                        self.assertEqual(np.count_nonzero(ball < basket), hidden)
+                        rim = self.check_scene(np.fmin(basket, ball), distance, center)
+                        self.assertEqual(rim["fallback_reason"], "occluded")
+
+    def test_partial_rim_foreground_and_no_return(self):
+        for distance, blocker in ((1.2, .60), (.60, .4)):
+            for middle in (True, False):
+                for depth in (blocker, np.nan):
+                    raw = self.circle(distance, 0., .121)
+                    indices = np.flatnonzero(np.isfinite(raw))
+                    n = round(len(indices)*.10)
+                    start = (len(indices)-n)//2 if middle else 0
+                    raw[indices[start:start+n]] = depth
+                    self.check_scene(raw, distance)
+        self.assertFalse(objects._occluded(np.array([np.nan, np.nan, .9]), 2, -1))
+        self.assertTrue(objects._occluded(np.array([.6, np.nan, .9]), 2, -1))
+
+    def test_touching_ball_on_either_side_keeps_both_objects(self):
+        for radius in (.121, .1475):
+            for distance in (.60, 1., 1.4):
+                basket = self.circle(distance, 0., radius)
+                for degrees in (-120, -90, -60, 60, 90, 120):
+                    with self.subTest(r=radius, d=distance, angle=degrees):
+                        angle = math.radians(degrees)
+                        center = (distance - (radius+.032)*math.cos(angle), (radius+.032)*math.sin(angle))
+                        scan = np.fmin(basket, self.circle(*center, .032))
+                        self.check_scene(scan, distance, center)
+
     def test_empty_invalid_wall_and_range_gate(self):
         a = np.linspace(-.125, .125, 60)
         wall = 1 / np.cos(a)
@@ -111,6 +169,15 @@ class RaycastTest(unittest.TestCase):
             self.assertLess(math.dist((obj["cx"], obj["cy"]), scene[kind]), .010)
             self.assertGreater(math.dist((peer["cx"], peer["cy"]), scene[kind]), .012)
 
+    def test_mild_optics_and_default_scale(self):
+        report = sim.benchmark(261228, 256, optics_override=sim.Optics(mix=.044), scene1=True)
+        self.assertEqual(report["source"], "simulation")
+        self.assertAlmostEqual(report["behind_20mm_pct"], 2.3, delta=.25)
+        modes = {r["mode"]: r for r in report["rows"]}
+        self.assertEqual(modes["mesh"]["range_bias_correction"], 0.)
+        self.assertEqual(modes["corrected"]["range_bias_correction"], .02)
+        self.assertLess(modes["corrected"]["basket"]["rms_mm"], 11.)
+
     def test_paired_benchmark_and_prior(self):
         self.assertEqual(sim.benchmark(19, 2), sim.benchmark(19, 2))
         report = sim.benchmark(26, 24)
@@ -120,7 +187,7 @@ class RaycastTest(unittest.TestCase):
             if row["mode"] != "corrected":
                 continue
             self.assertGreaterEqual(row["basket"]["matches"], 22)
-            self.assertLess(row["basket"]["rms_mm"], 12.)
+            self.assertLess(row["basket"]["rms_mm"], 5.)
             self.assertLess(row["ball"]["rms_mm"], 2.5)
             self.assertGreaterEqual(row["ball"]["matches"], 23)
         paired = sim.sensitivity(29, 32)

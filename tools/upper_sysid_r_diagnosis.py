@@ -8,11 +8,12 @@ the candidate. --review writes plots/metrics, --export-candidate writes a
 separate dated actuator spec. Neither changes nominal parameters or captures.
 """
 import argparse
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import hashlib
 import json
 import math
 from pathlib import Path
+import sys
 import tempfile
 
 import numpy as np
@@ -67,7 +68,30 @@ class Model:
     retract_drag_n_s_m: float
     tau_s: float
     travel_per_rpm_distance: float
-    delay_ms: int = 0
+    extend_knee_m_s: float = 0.
+    retract_knee_m_s: float = 0.
+    friction_width_m_s: float = .002
+
+
+# Published calibrations are fixed comparators, never inputs to the fit.
+CURRENT = Model(9.895556157675886, 4.000249706485004, -.0693600039775423, 10.566068244656922,
+                5.619232483385892, .0036151298647576747, 1.015999327337243)
+R_LINK_KG = 1.998070
+
+
+def pre_contact(segments):
+    """Stop each acquisition at its first switch, even across segment boundaries."""
+    stopped, free, counts = set(), [], {}
+    for s in segments:
+        key = capture(s)
+        hits = np.flatnonzero(s.lim != 0)
+        end = 0 if key in stopped else int(hits[0]) if hits.size else len(s.t)
+        if end < len(s.t):
+            stopped.add(key)
+        counts[s.name] = dict(capture=key, recorded=len(s.t), pre_contact=end)
+        if end:
+            free.append(replace(s, **{k: v[:end] for k, v in vars(s).items() if isinstance(v, np.ndarray)}))
+    return free, counts
 
 
 def _motion(s):
@@ -86,33 +110,26 @@ def _motion(s):
                                 smooth(s.meas_effort_si) * 1000., q))
 
 
-def fit(train, min_speed=6., delay_ms=0, weighting="uniform"):
+def fit(train, extend_knee=0., retract_knee=0., width=.002):
     """Profile one lumped pole. Solve the linear force balance for each tau.
 
     F = M dv/dt + Fc sign(v) + bias + B_direction v, in the RPM velocity
-    coordinate. A separate encoder/RPM distance ratio is learned from motion.
-    An optional integer command delay is fixed before fitting the pole. The
-    two are confounded at this sample rate. Neither measures bus resistance.
+    coordinate. Saturate drag smoothly at B times the directional knee.
+    Zero knee selects the original linear drag law.
     """
     if not train or any(s.kind not in TRAIN or s.axis != "r" or s.payload != "empty" for s in train):
         raise ValueError("Only empty R training segments may enter fit")
-    data = []
-    for s in train:
-        dt, keep, rows = _motion(s)
-        if delay_ms:
-            grid = np.arange(len(s.t))
-            rows[3] = np.interp(grid - delay_ms * .001 / dt, grid, rows[3])
-        data.append((dt, keep & (np.abs(rows[0]) > min_speed), rows))
+    train, _ = pre_contact(train)
+    data = [_motion(s) for s in train]
     v, a, dq, *_ = np.hstack([rows[:, k] for _, k, rows in data])
+    speed = v * .001
+    knee = np.where(v >= 0, extend_knee, retract_knee)
+    drag = speed / np.hypot(1., np.divide(speed, knee, where=knee > 0, out=np.zeros_like(speed)))
     design = np.column_stack((a * .001, np.sign(v), np.ones_like(v),
-                              np.maximum(v, 0.) * .001, np.minimum(v, 0.) * .001))
+                              np.maximum(drag, 0.), np.minimum(drag, 0.)))
     if len(v) < design.shape[1] or np.linalg.matrix_rank(design) < design.shape[1]:
         raise ValueError("Need both directions and varied speeds and accelerations")
-    # Fit the distance scale independently of acceleration-related phase offset.
     scale = np.linalg.lstsq(np.column_stack((v, a)), dq, rcond=None)[0][0]
-    weight = {"uniform": np.ones_like(v), "fast": np.sqrt(abs(v)),
-              "slow": 1. + 10. / (abs(v) + 1.), "accel": 1. + np.minimum(abs(a) / 1000., 3.)}[weighting]
-    design = design * weight[:, None]
     inverse = np.linalg.pinv(design)
 
     def solve(tau):
@@ -122,7 +139,7 @@ def fit(train, min_speed=6., delay_ms=0, weighting="uniform"):
             alpha = dt / (tau + dt)
             lagged, _ = lfilter([alpha], [1., alpha - 1.], u, zi=[(1. - alpha) * u[0]])
             force.append(lagged[keep] * (.001 * N_PER_A))
-        y = np.concatenate(force) * weight
+        y = np.concatenate(force)
         params = inverse @ y
         return float(np.mean((design @ params - y) ** 2)), params
 
@@ -132,67 +149,137 @@ def fit(train, min_speed=6., delay_ms=0, weighting="uniform"):
     if (not result.success or not np.isfinite([*params, scale, result.x]).all()
             or min(scale, params[0], params[1] - abs(params[2]), *params[3:]) <= 0):
         raise ValueError("Nonphysical fit or lag search failure")
-    return Model(*map(float, params), float(result.x), float(scale), delay_ms)
+    return Model(*map(float, params), float(result.x), float(scale), extend_knee, retract_knee, width)
 
 
-def replay(core, s, p):
-    """Same initialization, target hold and tick subdivision as stage 3."""
-    plant = dict(effective_mass_kg=p.effective_mass_kg, coulomb_friction_n=p.coulomb_n,
-                 bias_n=p.bias_n, viscous_drag_extend_n_s_m=p.extend_drag_n_s_m,
-                 viscous_drag_retract_n_s_m=p.retract_drag_n_s_m,
-                 travel_per_rpm_distance=p.travel_per_rpm_distance)
-    act = dict(model_type=sysid.R_MODEL, tau_lag_s=p.tau_s, delay_s=p.delay_ms * .001)
-    r = sysid.simulate_stage3_closed_loop(core, s, plant, act)
-    return r["pos_mm"], r["vel_mm_s"], r["cmd_out"]
+def replay(core, s, p, actuators=None):
+    """Replay the 1 kHz C controller in extension-positive coordinates.
+
+    The standalone path uses the rotor-speed coordinate. The independent
+    Actuators path integrates the URDF mass and calls resistance in URDF SI.
+    In both cases speed feedback is quantized to one rotor rpm.
+    """
+    params = core.make(s.params, s.params["min_mm"] - s.origin_mm, s.params["max_mm"] - s.origin_mm)
+    state = core.State()
+    core.reset(state, s.pos_mm[0])
+    state.cmd, state.integral, state.ref_mm = s.cmd_out[0], s.integral[0], s.ref_pos_mm[0]
+    q = float(s.pos_mm[0]) * .001
+    v = float(s.vel_mm_s[0]) * .001
+    current = state.cmd * .001
+    scale = p.travel_per_rpm_distance
+    stroke = s.stroke_mm * .001
+    pos, vel, cmd = np.empty((3, len(s.t)))
+    pos[0], vel[0], cmd[0] = s.pos_mm[0], s.vel_mm_s[0], state.cmd
+    if actuators is not None:
+        joint_q, joint_v = np.zeros(3), np.zeros(3)
+        joint_mass = float(actuators.armature[2]) + R_LINK_KG
+        force_per_amp = sysid.R_KT_NM_PER_A * actuators.efficiency[2] / actuators.travel[2]
+    for i, interval in enumerate(np.diff(s.t)):
+        ticks = max(1, round(interval / .001))
+        dt = float(interval / ticks)
+        mode, target = int(s.mode[i]), float(s.target[i])
+        for _ in range(ticks):
+            lim = int(q <= .0003) | (2 if q >= stroke - .0003 else 0)
+            rpm_v = round(v * 1000. / RPM_UNIT) * RPM_UNIT
+            u = core.step(params, state, mode, target, q * 1000., rpm_v, lim)
+            current += dt / (p.tau_s + dt) * (.001 * u - current)
+            if actuators is None:
+                drag = p.extend_drag_n_s_m if v >= 0 else p.retract_drag_n_s_m
+                knee = p.extend_knee_m_s if v >= 0 else p.retract_knee_m_s
+                if knee:
+                    drag /= math.hypot(1., v / knee)
+                resistance = p.coulomb_n * math.tanh(v / p.friction_width_m_s) + p.bias_n + drag*v
+                accel = (current * N_PER_A - resistance) / p.effective_mass_kg
+            else:
+                joint_q[2], joint_v[2] = .306336 - q, -v * scale
+                resistance = actuators.resistance(joint_q, joint_v)[2]
+                accel = float((current * force_per_amp + resistance) / joint_mass) / scale
+            v += dt * accel
+            q += dt * v * scale
+            if q < 0. or q > stroke:
+                q, v = min(stroke, max(0., q)), 0.
+        pos[i+1], vel[i+1], cmd[i+1] = q*1000., v*1000., state.cmd
+    return pos, vel, cmd
+
+
+def capture_errors(segments, residuals):
+    grouped = {}
+    for s, e in zip(segments, residuals):
+        grouped.setdefault(capture(s), []).append(e)
+    return {key: rmse(np.vstack(group)) for key, group in grouped.items()}
 
 
 def select_model(core, train):
-    """Four folds by acquisition, never splitting adjacent segments of one run."""
+    """Fit each fold on pre-contact data only. Weight each acquisition equally."""
     if not train or any(s.kind not in TRAIN for s in train):
         raise ValueError("Training captures only")
+    train, _ = pre_contact(train)
     folds = [int(capture(s)) % 4 for s in train]
     if len(set(folds)) != 4:
         raise ValueError("Need training data in all four capture folds")
     trials = []
-    settings = [(v, d, "uniform") for v in (6, 12, 25, 40) for d in range(4)]
-    settings += [(6, 0, w) for w in ("fast", "slow", "accel")]
-    for speed, delay, weight in settings:
-        errors = []
-        for k in range(4):
-            p = fit([s for s, f in zip(train, folds) if f != k], speed, delay, weight)
-            for s, f in zip(train, folds):
-                if f == k:
-                    q, v, _ = replay(core, s, p)
-                    errors.append(np.sqrt(np.mean(np.square([q - s.pos_mm, v - s.vel_mm_s]), axis=1)))
-        pos, vel = np.mean(errors, axis=0)
-        trials.append(dict(min_speed=speed, delay_ms=delay, weighting=weight,
-                           pos_rmse_mm=float(pos), vel_rmse_mm_s=float(vel),
-                           loss=float(pos / 6 + vel / 35)))
+    # Profile knees separately since steady drag flattens earlier in retraction.
+    settings = [(0., 0.)] + [(e, r) for e in (.2, .25, .3, .4, .5, .6)
+                              for r in (.1, .15, .2, .25) if r <= e]
+    for extend, retract in settings:
+        models = [fit([s for s, fold in zip(train, folds) if fold != k], extend, retract)
+                  for k in range(4)]
+        for width in (.001, .002):
+            errors = []
+            for s, fold in zip(train, folds):
+                model = replace(models[fold], friction_width_m_s=width)
+                q, v, _ = replay(core, s, model)
+                errors.append(np.column_stack((q - s.pos_mm, v - s.vel_mm_s)))
+            records = capture_errors(train, errors)
+            pos = float(np.mean([r["pos_rmse_mm"] for r in records.values()]))
+            vel = float(np.mean([r["vel_rmse_mm_s"] for r in records.values()]))
+            trials.append(dict(extend_knee=extend, retract_knee=retract, width=width,
+                               pos_rmse_mm=pos, vel_rmse_mm_s=vel, loss=pos/6 + vel/35,
+                               per_capture=records))
     best = min(trials, key=lambda r: r["loss"])
-    return fit(train, best["min_speed"], best["delay_ms"], best["weighting"]), trials
+    for row in trials:
+        linear = row["extend_knee"] == row["retract_knee"] == 0. and row["width"] == .002
+        if row is not best and not linear:
+            del row["per_capture"]
+    return fit(train, best["extend_knee"], best["retract_knee"], best["width"]), trials
 
 
 def candidate_spec(p):
-    """Full nominal spec with an isolated R replacement, including replay-only fields."""
+    """Convert d(position)/dt = scale * RPM velocity to physical joint units."""
     spec = json.loads((sysid.HERE / "upper_actuators.json").read_text())
     r = spec["r"]
-    # The identified Coulomb term already incorporates the mean cable load.
     r.pop("upper_end_drag", None)
-    r.update(model_type=sysid.R_MODEL, armature=max(0., p.effective_mass_kg - 1.998070),
-             effective_mass_kg=p.effective_mass_kg, bias_n=p.bias_n,
-             viscous_drag=(p.extend_drag_n_s_m + p.retract_drag_n_s_m) / 2,
-             viscous_drag_extend=p.extend_drag_n_s_m, viscous_drag_retract=p.retract_drag_n_s_m,
+    scale = p.travel_per_rpm_distance
+    r.update(model_type="saturating_command_equivalent",
+             armature=p.effective_mass_kg / scale - R_LINK_KG, bias_n=p.bias_n,
+             viscous_drag=(p.extend_drag_n_s_m + p.retract_drag_n_s_m) / (2*scale),
+             viscous_drag_extend=p.extend_drag_n_s_m / scale,
+             viscous_drag_retract=p.retract_drag_n_s_m / scale,
+             drag_knee_extend_m_s=p.extend_knee_m_s * scale,
+             drag_knee_retract_m_s=p.retract_knee_m_s * scale,
+             friction_width_m_s=p.friction_width_m_s * scale,
              coulomb_friction_n=p.coulomb_n, static_friction_n=p.coulomb_n,
-             travel_per_rpm_distance=p.travel_per_rpm_distance, tau_lag_s=p.tau_s,
-             delay_s=p.delay_ms / 1000.)
+             travel_per_rpm_distance=scale, tau_lag_s=p.tau_s)
     return spec
 
 
 def from_spec(spec):
     r = spec["r"]
-    return Model(r["effective_mass_kg"], r["coulomb_friction_n"], r["bias_n"],
-                 r["viscous_drag_extend"], r["viscous_drag_retract"], r["tau_lag_s"],
-                 r["travel_per_rpm_distance"], round(r["delay_s"] * 1000))
+    scale = r["travel_per_rpm_distance"]
+    return Model((r["armature"] + R_LINK_KG) * scale, r["coulomb_friction_n"], r["bias_n"],
+                 r["viscous_drag_extend"] * scale, r["viscous_drag_retract"] * scale, r["tau_lag_s"],
+                 scale, r["drag_knee_extend_m_s"] / scale, r["drag_knee_retract_m_s"] / scale,
+                 r["friction_width_m_s"] / scale)
+
+
+def load_actuators(spec):
+    # The Isaac Sim scripts use sibling imports when run directly.
+    sys.path.insert(0, str(sysid.HERE))
+    try:
+        from upper_actuator import Actuators
+    finally:
+        sys.path.pop(0)
+    return Actuators(spec, 1.)
 
 
 def evidence(train):
@@ -248,6 +335,7 @@ def score(segments, residuals):
     result = {key: float(np.mean([r[key] for r in hold])) for key in ("pos_rmse_mm", "vel_rmse_mm_s")}
     result["gate_pass"] = result["pos_rmse_mm"] <= 6. and result["vel_rmse_mm_s"] <= 35.
     result["per_trial"] = per_trial
+    result["per_capture"] = capture_errors(segments, residuals)
     for label, kinds in (("train", TRAIN), ("holdout", HOLDOUT)):
         pairs = [(s, e) for s, e in zip(segments, residuals) if s.kind in kinds]
         v = np.concatenate([s.vel_mm_s for s, _ in pairs])
@@ -332,7 +420,8 @@ def plot_review(out, segments, residuals):
     for ax, (i, s) in zip(axes.flat, panels):
         name = s.name.split("_empty_r_")[-1].replace("_", " ").replace("3 10", "3 / 10")
         ax.set_title(name.capitalize() + (" mm" if name.startswith("step") else " (diagnostic)"), loc="left")
-        for (key, errors), color in zip(residuals.items(), ("#b85123", "#7786ac", "#00736a")):
+        for key, color in (("baseline", "#b85123"), ("current", "#7786ac"), ("candidate", "#00736a")):
+            errors = residuals[key]
             ax.plot(s.t, errors[i][:, 0], label=key, color=color, linewidth=1.35)
         ax.grid(alpha=.2)
         ax.set(xlabel="MCU time (s)", ylabel="Position error (mm)")
@@ -356,32 +445,40 @@ def diagnose(data_dir=DATA, review=None):
     if any(not np.isfinite(s.t).all() or np.any(np.diff(s.t) <= 0) for s in segments):
         raise ValueError("Invalid MCU clock")
     overflow = [c["capture_index"] for c in captures if c.get("clock_sync", {}).get("overflow")]
+    split(segments)  # Reject mixed roles before any truncation.
+    segments, counts = pre_contact(segments)
     train, unseen = split(segments)
-    residuals = dict(baseline=[], current=[], candidate=[])
+    residuals = dict(baseline=[], current=[], linear_refit=[], candidate=[], actuators=[])
     with tempfile.TemporaryDirectory() as tmp:
         core = sysid.CServoCore(Path(tmp))
-        current = fit(train)
+        refit = fit(train)
         selected, cv = select_model(core, train)
         # Score the same parameters a consumer gets from the serialized file.
-        candidate = from_spec(json.loads(json.dumps(candidate_spec(selected), allow_nan=False)))
+        spec = json.loads(json.dumps(candidate_spec(selected), allow_nan=False))
+        actuators = load_actuators(spec)
+        candidate = from_spec(spec)
         for s in segments:
             b = sysid.simulate_stage3_closed_loop(core, s, BASE_PLANT, BASE_ACT)
             residuals["baseline"].append(np.column_stack((b["pos_mm"] - s.pos_mm, b["vel_mm_s"] - s.vel_mm_s)))
-            for key, p in (("current", current), ("candidate", candidate)):
-                pos, vel, _ = replay(core, s, p)
+            for key, p in (("current", CURRENT), ("linear_refit", refit),
+                           ("candidate", selected), ("actuators", candidate)):
+                pos, vel, _ = replay(core, s, p, actuators if key == "actuators" else None)
                 residuals[key].append(np.column_stack((pos - s.pos_mm, vel - s.vel_mm_s)))
     report = dict(core_sha256_12=core.sha, overflow_captures=overflow,
-                  captures=len(captures), trace_set_sha256=hashlib.sha256(b"".join(digests)).hexdigest(),
+                  captures=len(captures), sample_counts=counts,
+                  trace_set_sha256=hashlib.sha256(b"".join(digests)).hexdigest(),
                   train=[s.name for s in train], holdout=[s.name for s in unseen],
                   reversal=[s.name for s in segments if s.kind == "reversal"],
-                  training_evidence=evidence(train), force_checks=force_checks(train, current),
+                  training_evidence=evidence(train), force_checks=force_checks(train, refit),
                   cross_validation=cv, selected_cv=min(cv, key=lambda r: r["loss"]))
     for name, errors in residuals.items():
         report[name] = dict(**score(segments, errors), **timing(segments, errors))
     report["baseline"].update(plant=BASE_PLANT, actuator=BASE_ACT,
                               bounds=["viscous_drag_n_s_m", "r_eff_ohm", "tau_lag_s"],
                               delay_grid_s=[0., .001])
-    for key, p in (("current", current), ("candidate", candidate)):
+    report["improved"] = all(report[k][metric] < report["current"][metric]
+                             for k in ("candidate", "actuators") for metric in ("pos_rmse_mm", "vel_rmse_mm_s"))
+    for key, p in (("current", CURRENT), ("linear_refit", refit), ("candidate", selected)):
         report[key].update(parameters=asdict(p),
                            bounds=[] if 1e-6 < p.tau_s < .040 - 1e-6 else ["tau_s"],
                            omitted=["r_eff_ohm", "k_e_v_per_krpm"])
@@ -401,6 +498,8 @@ def main():
     args = parser.parse_args()
     report = diagnose(args.data_dir, args.review)
     if args.export_candidate:
+        if not report["improved"]:
+            parser.error("Frozen model not beaten on both holdout metrics. Candidate not exported.")
         spec = candidate_spec(Model(**report["candidate"]["parameters"]))
         CANDIDATE.write_text(json.dumps(spec, indent=2, allow_nan=False) + "\n")
     if args.json:
@@ -410,9 +509,10 @@ def main():
     print(f"R closed loop | core {report['core_sha256_12']} | {len(report['train'])} train | "
           f"{len(report['holdout'])} unseen | mean trial RMSE")
     print("model          mm    mm/s   gate   active bounds")
-    for label, r in (("baseline", b), ("current", report["current"]), ("candidate", c)):
+    for label in ("baseline", "current", "linear_refit", "candidate", "actuators"):
+        r = report[label]
         print(f"{label:10} {r['pos_rmse_mm']:6.3f} {r['vel_rmse_mm_s']:7.3f}   "
-              f"{'PASS' if r['gate_pass'] else 'FAIL'}   {', '.join(r['bounds']) or 'none'}")
+              f"{'PASS' if r['gate_pass'] else 'FAIL'}   {', '.join(r.get('bounds', [])) or 'none'}")
     print("Onset and peak position error after reversal")
     for label in ("baseline", "current", "candidate"):
         record = report[label]
@@ -435,7 +535,7 @@ def main():
     print("Train current RMSE (mA), one change per run:",
           ", ".join(f"{k}={v:.2f}" for k, v in e["stage2_pooled_rmse_ma"].items()))
     print("Command-equivalent fit:", ", ".join(f"{k}={v:.6g}" for k, v in c["parameters"].items()))
-    print("Baseline delay 0 of {0, 1} ms. Candidate profiles integer delay and omits bus clipping.")
+    print("The pre-contact fit uses one lumped pole and directional drag knees.")
     print("Speed-dependent losses and feedback filtering are hypotheses. No independent load sensor.")
     if report["overflow_captures"]:
         print("Manifest overflow flags (recorded samples retained):", report["overflow_captures"])

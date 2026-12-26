@@ -121,8 +121,19 @@ def raycast(targets, radius, phase, speed, yaw_rate, rng, optics=Optics()):
                   mixed=int(np.sum((labels == 1).any(axis=1) & (labels == 2).any(axis=1))),
                   holes=int(np.sum((labels == 2).any(axis=1) & ~(labels == 1).any(axis=1))),
                   edge=int(np.sum((labels == 0).any(axis=1) & (labels != 0).any(axis=1))))
-    raw = raw * (1. + optics.bias) + rng.normal(0., optics.range_noise_m, N)
-    return np.round(raw, 3), np.round(wall * (1. + optics.bias), 3), counts
+    raw = np.round(raw * (1. + optics.bias) + rng.normal(0., optics.range_noise_m, N), 3)
+    bg = np.round(wall * (1. + optics.bias), 3)
+    if "basket" in targets:
+        # Truth-only optical statistic, never passed to the detector. Count
+        # center rays intersecting the geometric rim with a foreground return.
+        cx, cy = targets["basket"]
+        along = (cx - ox)*ux + (cy - oy)*uy
+        disc = radius**2 - ((cx - ox)*uy - (cy - oy)*ux)**2
+        front = along - np.sqrt(np.maximum(disc, 0.))
+        valid = (along > radius) & (disc >= 0.) & (raw < bg - .03) & ~(labels == 3).any(axis=1)
+        counts["rim_beams"] = int(valid.sum())
+        counts["behind_20mm"] = int(np.count_nonzero(valid & (raw/(1.+optics.bias) > front+.020)))
+    return raw, bg, counts
 
 
 def estimate(scan, bg, speed, yaw, mode, prior=objects.BASKET_D / 2):
@@ -132,7 +143,7 @@ def estimate(scan, bg, speed, yaw, mode, prior=objects.BASKET_D / 2):
         mesh=not mode.startswith("legacy"), radius_prior=prior)
 
 
-def benchmark(seed=26, trials=48):
+def benchmark(seed=26, trials=48, *, optics_override=None, scene1=False):
     """Pair all estimators on the same scans. Count unmatched detections too."""
     rng = np.random.default_rng(seed)
     cases = []
@@ -142,10 +153,15 @@ def benchmark(seed=26, trials=48):
                      basket=(rng.uniform(1.18, 1.95), side*rng.uniform(.29, .64)))
         radius = rng.uniform(.121, .1475)
         optics = Optics(wire_pitch=rng.uniform(.009, .016), mix=rng.uniform(.05, .20))
-        cases.append((scene, radius, rng.uniform(0, math.tau), optics))
+        phase = rng.uniform(0, math.tau)
+        if scene1:
+            # Approximate December static placement in the robot frame.
+            scene = dict(ball=(1.2335, -.0061), basket=(1.258, -.415))
+            radius, phase = .121, math.tau*j/trials
+        cases.append((scene, radius, phase, optics_override or optics))
     rows, counts = [], {}
     pairs = {mode: [] for mode in ("legacy", "legacy_corrected", "raw_corrected", "mesh")}
-    for speed in (0., .2, .8, 1.5):
+    for speed in ((0.,) if scene1 else (0., .2, .8, 1.5)):
         modes = ("legacy", "legacy_corrected", "raw", "raw_corrected", "mesh", "corrected")
         errors = {m: {k: [] for k in KINDS} for m in modes}
         extra = {m: dict.fromkeys(KINDS, 0) for m in modes}
@@ -170,7 +186,8 @@ def benchmark(seed=26, trials=48):
                 if mode in basket_error and "corrected" in basket_error:
                     paired.append([basket_error[mode], basket_error["corrected"]])
         for mode in modes:
-            row = dict(speed_m_s=speed, mode=mode)
+            row = dict(speed_m_s=speed, mode=mode,
+                       range_bias_correction=.02 if mode.endswith("corrected") else 0.)
             for kind in KINDS:
                 e = errors[mode][kind]
                 row[kind] = dict(matches=len(e), unmatched=extra[mode][kind],
@@ -183,8 +200,11 @@ def benchmark(seed=26, trials=48):
             a, b = np.sqrt(np.mean(np.square(data), axis=0))
             paired_rms[mode] = dict(pairs=len(data), comparator_mm=round(float(a), 3),
                                     corrected_mm=round(float(b), 3))
-    return dict(seed=seed, trials_per_speed=trials, nominal=asdict(Optics()), counts=counts, rows=rows,
-                paired_basket_rms=paired_rms)
+    return dict(source="simulation", seed=seed, trials_per_speed=trials,
+                geometry="scene1" if scene1 else "varied", nominal=asdict(optics_override or Optics()),
+                optics_varied=optics_override is None, counts=counts,
+                behind_20mm_pct=round(100*counts["behind_20mm"]/counts["rim_beams"], 3),
+                rows=rows, paired_basket_rms=paired_rms)
 
 
 def sensitivity(seed, trials):
@@ -222,7 +242,7 @@ def real_replay(local):
             raise FileNotFoundError(f"Read-only replay requires level scans for {folder.name}")
     rays, scans = objects.load(scene)
     bg = np.full_like(rays, np.nan)
-    report = dict(scans=len(scans), static={}, drive={})
+    report = dict(source="hardware_replay", scans=len(scans), static={}, drive={})
     for label, options in (("legacy", dict(mesh=False)), ("prior_121", dict(radius_prior=.121)),
                             ("prior_147_5", dict(radius_prior=.1475))):
         results = objects.detect(rays, scans, bg, **options)
@@ -299,7 +319,7 @@ def plot_review(folder, report):
 
     fig = Figure(figsize=(12, 6.5), layout="constrained")
     ax, bar = fig.subplots(1, 2, gridspec_kw={"width_ratios": [1, 1.25]})
-    fig.suptitle("Low LiDAR   /   39.8 mm plane     •     0.25° inverted sweep", weight="bold")
+    fig.suptitle("LiDAR simulation   /   mixed-pixel stress test     •     39.8 mm plane", weight="bold")
     scene = dict(basket=(1.6, .4))
     r = .135
     scan, bg, _ = raycast(scene, r, .22, 0., 0., np.random.default_rng(827))
@@ -318,7 +338,7 @@ def plot_review(folder, report):
            title="One static basket, scale corrected")
     ax.legend(loc="lower center", bbox_to_anchor=(.5, -0.37), ncol=2, fontsize=9)
     colors = ("#b85123", "#7786ac", "#00736a")
-    for index, (mode, name) in enumerate((("legacy", "Original"), ("legacy_corrected", "Original + scale"),
+    for index, (mode, name) in enumerate((("legacy", "Free arc"), ("legacy_corrected", "Free arc + scale"),
                                           ("corrected", "Mesh + scale"))):
         rows = [row for row in report["rows"] if row["mode"] == mode]
         values = [row["basket"]["rms_mm"] for row in rows]
@@ -349,6 +369,11 @@ def main():
         return
     report = benchmark(args.seed, args.trials)
     report["sensitivity"] = sensitivity(args.seed + 1, args.trials)
+    # Tune the single mixing coefficient to the reviewer's ~2.3% tail at
+    # the static placement. Keep it frozen when varying speed and distance.
+    mild = Optics(mix=.044)
+    report["scene1_optics"] = benchmark(args.seed + 2, 256, optics_override=mild, scene1=True)
+    report["mild_optics"] = benchmark(args.seed, args.trials, optics_override=mild)
     if args.local:
         report["real"] = real_replay(args.local)
     encoded = json.dumps(report, indent=2, allow_nan=False)

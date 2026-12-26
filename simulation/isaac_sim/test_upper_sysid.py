@@ -4,6 +4,7 @@
 import csv
 from dataclasses import replace
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -448,6 +449,20 @@ class TestUpperSysId(unittest.TestCase):
             for key in ("pos_mm", "vel_mm_s", "cmd_out"):
                 np.testing.assert_array_equal(pred[key], ref[key])
 
+    def test_candidate_joint_direction_and_saturation(self):
+        spec = json.loads((HERE / "upper_actuators_candidate_20261226.json").read_text())
+        model = Actuators(spec, 1.)
+        r = spec["r"]
+        for velocity, direction in ((-.25, "extend"), (.25, "retract")):
+            drag = r["viscous_drag_" + direction]
+            knee = r["drag_knee_" + direction + "_m_s"]
+            expected = (drag*velocity / np.hypot(1., velocity/knee)
+                        + np.sign(velocity) * r["coulomb_friction_n"] - r["bias_n"])
+            self.assertAlmostEqual(model.resistance(np.zeros(3), np.array([0., 0., velocity]))[2], expected)
+        for key, bad in (("drag_knee_extend_m_s", -.1), ("friction_width_m_s", 0.), ("bias_n", np.nan)):
+            with self.assertRaises(ValueError):
+                Actuators({**spec, "r": {**r, key: bad}}, 1.)
+
     def test_directional_resistance(self):
         specs = json.loads((HERE / "upper_actuators.json").read_text())
         base = Actuators(specs, 1.)
@@ -462,7 +477,7 @@ class TestUpperSysId(unittest.TestCase):
             for v in (.12, 0., -.12):
                 velocity = np.array([v, -v, v])
                 drag = base.drag.copy()
-                key = "viscous_drag_extend" if v >= 0 else "viscous_drag_retract"
+                key = "viscous_drag_extend" if v <= 0 else "viscous_drag_retract"
                 drag[2] = r.get(key, r["viscous_drag"])
                 friction = base.coulomb_friction + (base.static_friction - base.coulomb_friction) * np.exp(
                     -np.square(velocity / base.stiction_velocity))
@@ -478,11 +493,28 @@ class TestUpperSysId(unittest.TestCase):
                     Actuators({**specs, "r": {**specs["r"], key: invalid}}, 1.)
 
 
-REAL_DATA = sysid.REPO / ".local/firmware/tests/2026-12-17_upper-sysid"
+REAL_DATA = Path(os.environ.get("UPPER_SYSID_CAPTURES", sysid.REPO / ".local/firmware/tests/2026-12-17_upper-sysid"))
 
 
 @unittest.skipUnless(REAL_DATA.is_dir(), "local 12/17 SysID captures unavailable")
 class TestRealUpperSysId(unittest.TestCase):
+    def test_candidate_actuators_holdout(self):
+        from tools import upper_sysid_r_diagnosis as diag
+
+        spec = json.loads((HERE / "upper_actuators_candidate_20261226.json").read_text())
+        model = Actuators(spec, 1.)
+        parameters = diag.from_spec(spec)
+        segments, _ = diag.pre_contact(sysid.load_sysid_dataset(REAL_DATA / "r_basic"))
+        _, unseen = diag.split(segments)
+        self.assertEqual([s.capture_id for s in unseen], ["17", "18", "19"])
+        errors = []
+        with tempfile.TemporaryDirectory() as tmp:
+            core = sysid.CServoCore(Path(tmp))
+            for s in unseen:
+                q, v, _ = diag.replay(core, s, parameters, model)
+                errors.append(np.sqrt(np.mean(np.square([q - s.pos_mm, v - s.vel_mm_s]), axis=1)))
+        np.testing.assert_allclose(np.mean(errors, axis=0), [1.203, 10.221], atol=.005)
+
     def test_all_74_captures(self):
         segments = []
         for index, name in enumerate(("z_basic_5", "r_basic", "posture_z_2", "posture_z_rem", "basket_4")):
