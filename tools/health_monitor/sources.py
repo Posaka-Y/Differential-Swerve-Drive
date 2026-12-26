@@ -1,26 +1,26 @@
 """Read-only Central V3 API and USB, V2 USB, JSONL replay and demo sources."""
 from __future__ import annotations
 
-from urllib.request import urlopen
-from http.client import HTTPException
 import errno
 import json
 import math
-from pathlib import Path
 import struct
 import threading
 import time
 import zlib
+from http.client import HTTPException
+from pathlib import Path
+from urllib.request import urlopen
 
 from telemetry import (
     DIAG_STRUCT,
-    HealthStore,
     STATE_STRUCT,
+    HealthStore,
 )
 
-from replay import ReplaySource
-from tools.health_monitor.observers import start_taps
 from tools.constants.robot_constants import CONSTANTS_HASH
+from tools.health_monitor.observers import start_taps
+from tools.health_monitor.replay import ReplaySource
 from tools.link import dsd_link as link
 
 V3_RX = {link.HELLO,link.STATE_FAST,link.DRIVE_STATE,link.IMU_ODOM_RAW,link.UPPER_STATE,
@@ -36,7 +36,9 @@ def discover_serial_ports() -> list[dict]:
     """Find candidate Central V2 / Teensy USB CDC ports without touching unrelated devices."""
     found: list[dict] = []
     if Path("/dev/dsd-central").exists():
-        found.append(dict(path="/dev/dsd-central",name="dsd-central",priority=-2,kind="central_v3"))
+        found.append(
+            {"path": "/dev/dsd-central", "name": "dsd-central", "priority": -2, "kind": "central_v3"}
+        )
     by_id = Path("/dev/serial/by-id")
     if by_id.is_dir():
         for entry in sorted(by_id.iterdir()):
@@ -628,26 +630,26 @@ class DemoSource(BaseSource):
             with self.store.lock:
                 f = self.store.flight
                 pose = [1.22 + 0.52 * math.sin(0.5 * t), 3.46 + 0.36 * math.sin(t), math.radians(yaw_deg)]
-                f.put("odom", dict(pose=pose), now)
-                f.put("map_pose", dict(pose=pose), now)
-                f.put("localization", dict(mode=2), now)
+                f.put("odom", {"pose": pose}, now)
+                f.put("map_pose", {"pose": pose}, now)
+                f.put("localization", {"mode": 2}, now)
                 f.put(
                     "wheel_pose",
-                    dict(pose=[pose[0] - 0.06, pose[1] + 0.05, pose[2] + 0.1], derived=True),
+                    {"pose": [pose[0] - 0.06, pose[1] + 0.05, pose[2] + 0.1], "derived": True},
                     now,
                 )
                 f.put(
-                    "scan", dict(points=[[0.94 + 0.02 * math.sin(i), i / 50] for i in range(-32, 33)]), now
+                    "scan", {"points": [[0.94 + 0.02 * math.sin(i), i / 50] for i in range(-32, 33)]}, now
                 )
                 f.spin = [(a + math.pi * wheel_rpm / 30 * 0.05) % math.tau for a in f.spin]
                 f.request = "デモ"
-                self.store.v3["upper"] = dict(
-                    z_m=0.02 + 0.12 * math.sin(0.5 * t),
-                    r_m=0.1 + 0.13 * math.cos(0.7 * t),
-                    theta_rad=-3.6 + 0.7 * math.sin(0.4 * t),
-                    gripper_state=1 + int(t / 3) % 2,
-                    homed=True,
-                )
+                self.store.v3["upper"] = {
+                    "z_m": 0.02 + 0.12 * math.sin(0.5 * t),
+                    "r_m": 0.1 + 0.13 * math.cos(0.7 * t),
+                    "theta_rad": -3.6 + 0.7 * math.sin(0.4 * t),
+                    "gripper_state": 1 + int(t / 3) % 2,
+                    "homed": True,
+                }
                 self.store.upstream.update(upper=True, upper_at=now)
             self.stop_event.wait(0.05)
 

@@ -12,22 +12,29 @@ from __future__ import annotations
 
 import argparse
 import errno
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
-from pathlib import Path
 import ssl
 import sys
 import threading
-from urllib.request import Request, urlopen
 import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.request import Request, urlopen
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from sources import API_URL, REPO_ROOT, SourceManager, discover_recent_logs, discover_serial_ports  # noqa: E402
+from sources import (
+    API_URL,
+    REPO_ROOT,
+    SourceManager,
+    discover_recent_logs,
+    discover_serial_ports,
+)
+from telemetry import HealthStore, finite
+
 from tools.health_monitor.flight import model
-from telemetry import HealthStore, finite  # noqa: E402
 
 INDEX_HTML = (HERE / "index.html").read_bytes()
 
@@ -99,8 +106,8 @@ def make_handler(store: HealthStore, manager: SourceManager):
                     raise ValueError()
                 body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
                 if not isinstance(body, dict):
-                    raise ValueError()
-            except ValueError:
+                    raise TypeError("expected a JSON object")
+            except (TypeError, ValueError):
                 self._send(400, b'{"error":"invalid json"}')
                 return
 
@@ -181,7 +188,7 @@ def launch_desktop_window(start_server, url: str, manager: SourceManager) -> boo
         gi.require_version("Gtk", "3.0")
         gi.require_version("WebKit2", "4.1")
         from gi.repository import Gio, Gtk, WebKit2
-    except Exception:
+    except Exception:  # noqa: BLE001 - broken optional GTK bindings must allow browser fallback
         return False
 
     app = Gtk.Application(

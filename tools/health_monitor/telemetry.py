@@ -12,32 +12,44 @@ Never emits actuator or Flash commands.
 """
 from __future__ import annotations
 
-from collections import deque
 import math
-from pathlib import Path
 import struct
 import sys
 import threading
 import time
+from collections import deque
+from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _ODOM_DIR = _REPO_ROOT / "tools" / "odom"
 if str(_ODOM_DIR) not in sys.path:
     sys.path.insert(0, str(_ODOM_DIR))
 
-from sensor_v2 import Decoder as OdomDecoder  # noqa: E402
+from sensor_v2 import Decoder as OdomDecoder
 
 sys.path.insert(0, str(_REPO_ROOT))
 from tools.dsd.telemetry import Telemetry
 from tools.health_monitor.blocker_diagnosis import diagnose
 from tools.health_monitor.flight import Flight
-from tools.health_monitor.records import normalize, drive_slots
+from tools.health_monitor.records import drive_slots, normalize
 from tools.link import dsd_link as link
 
-V3_OP_STATES = dict(enumerate("OFF STARTING READY RUNNING STOPPING FAULT".split()))
+V3_OP_STATES = dict(enumerate(["OFF", "STARTING", "READY", "RUNNING", "STOPPING", "FAULT"]))
 V3_OP_REASONS = dict(
     enumerate(
-        "NONE STOP_REQUESTED INPUT_LOST SOURCE_CHANGED DRIVE_LOST SENSOR_LOST ESTOP CONFIGURATION START_TIMEOUT STOP_TIMEOUT CLOCK_INVALID".split()
+        [
+            "NONE",
+            "STOP_REQUESTED",
+            "INPUT_LOST",
+            "SOURCE_CHANGED",
+            "DRIVE_LOST",
+            "SENSOR_LOST",
+            "ESTOP",
+            "CONFIGURATION",
+            "START_TIMEOUT",
+            "STOP_TIMEOUT",
+            "CLOCK_INVALID",
+        ]
     )
 )
 V3_DEGRADED_BITS = (
@@ -48,7 +60,16 @@ V3_DEGRADED_BITS = (
 )
 V3_DRIVE_STATE_BITS = tuple(
     enumerate(
-        "OUTPUT_PERMITTED TARGET_FRESH AMT_OK M1_FB_OK M2_FB_OK CALIBRATED ESTOP_LATCHED TRAJ_MISSING".split()
+        [
+            "OUTPUT_PERMITTED",
+            "TARGET_FRESH",
+            "AMT_OK",
+            "M1_FB_OK",
+            "M2_FB_OK",
+            "CALIBRATED",
+            "ESTOP_LATCHED",
+            "TRAJ_MISSING",
+        ]
     )
 )
 V3_DRIVE_FAULT_CODES = {
@@ -60,7 +81,7 @@ V3_DRIVE_FAULT_CODES = {
     10: "TIMEOUT",
     11: "BUS",
 }
-V3_ODOM_QUALITY_BITS = tuple(enumerate("VALID DEGRADED BIAS_OK STATIONARY".split()))
+V3_ODOM_QUALITY_BITS = tuple(enumerate(["VALID", "DEGRADED", "BIAS_OK", "STATIONARY"]))
 
 
 def finite(value):
@@ -488,7 +509,7 @@ class HealthStore:
                     fields.update({k: diagnostic_value(k, v) for k, v in item["values"].items()})
         with self.lock:
             if "central" not in snap and "op_state" in fields and (not partial or not self.central):
-                snap["central"] = dict(fresh=True, age_ms=diagnostics.get("age_ms"))
+                snap["central"] = {"fresh": True, "age_ms": diagnostics.get("age_ms")}
             if not partial or "diagnostics" in snap:
                 if partial:
                     fields.update({k: self.v3[k] for k in ("upper", "upper_dm") if k in self.v3})
@@ -528,32 +549,32 @@ class HealthStore:
             u.update(
                 state_at=ts,
                 diag_at=ts,
-                state=dict(
-                    steer_deg=scaled(w.get("steer_rad"), 180 / math.pi),
-                    wheel_rpm=scaled(w.get("wheel_rad_s"), 30 / math.pi),
-                    status_list=decode_flags(state, V3_DRIVE_STATE_BITS),
-                    error_flags=0,
-                    error_list=[fault] if fault else [],
-                    unit_state=w.get("unit_state"),
-                    fault_code=code,
-                    fault_name=fault,
-                ),
-                diag=dict(
-                    m1_current_a=a,
-                    m2_current_a=b,
-                    total_current_a=total,
-                    temp_c=None,
-                    bus_voltage_v=None,
-                    period_us=None,
-                ),
-                health=dict(
-                    central_tec=w.get("can_tec") or 0,
-                    central_rec=w.get("can_rec") or 0,
-                    c620_tec=None,
-                    c620_rec=None,
-                    central_busoff=False,
-                    c620_busoff=False,
-                ),
+                state={
+                    "steer_deg": scaled(w.get("steer_rad"), 180 / math.pi),
+                    "wheel_rpm": scaled(w.get("wheel_rad_s"), 30 / math.pi),
+                    "status_list": decode_flags(state, V3_DRIVE_STATE_BITS),
+                    "error_flags": 0,
+                    "error_list": [fault] if fault else [],
+                    "unit_state": w.get("unit_state"),
+                    "fault_code": code,
+                    "fault_name": fault,
+                },
+                diag={
+                    "m1_current_a": a,
+                    "m2_current_a": b,
+                    "total_current_a": total,
+                    "temp_c": None,
+                    "bus_voltage_v": None,
+                    "period_us": None,
+                },
+                health={
+                    "central_tec": w.get("can_tec") or 0,
+                    "central_rec": w.get("can_rec") or 0,
+                    "c620_tec": None,
+                    "c620_rec": None,
+                    "central_busoff": False,
+                    "c620_busoff": False,
+                },
             )
             if self.upstream[uid]:
                 u["state_rate"].mark(now)
@@ -564,15 +585,15 @@ class HealthStore:
             self.odom_pose_at = stamp("odom", o)
             if self.upstream["odom"]:
                 self.odom_rate.mark(now)
-            self.odom_latest["0x304"] = dict(
-                value=dict(
+            self.odom_latest["0x304"] = {
+                "value": dict(
                     o,
                     x_mm=scaled(o.get("x_m"), 1000),
                     y_mm=scaled(o.get("y_m"), 1000),
                     yaw_deg=scaled(o.get("yaw_rad"), 180 / math.pi),
                     yaw_degps=scaled(o.get("omega_rad_s"), 180 / math.pi),
                 )
-            )
+            }
         for key in ("upper", "upper_dm"):
             if key in snap:
                 f[key] = snap[key]
@@ -588,20 +609,20 @@ class HealthStore:
             ):
                 valid = v is not None and v > 0
                 ports.append(
-                    dict(
-                        port=name,
-                        valid=valid,
-                        status="OK" if valid else "INVALID",
-                        voltage_mv=math.floor(v * 1000 + 0.5) if valid else None,
-                        current_ma=round(i * 1000) if i is not None else None,
-                    )
+                    {
+                        "port": name,
+                        "valid": valid,
+                        "status": "OK" if valid else "INVALID",
+                        "voltage_mv": math.floor(v * 1000 + 0.5) if valid else None,
+                        "current_ma": round(i * 1000) if i is not None else None,
+                    }
                 )
             mv = min((p["voltage_mv"] for p in ports if p["valid"]), default=None)
             warning = (
                 None if mv is None else "critical" if mv <= 21000 else "low" if mv <= 21600 else "normal"
             )
             pct = None if mv is None else min(100, max(0, (mv - 20000) // 52))
-            data = dict(battery=ports, led_voltage_pct=pct, voltage_warning=warning)
+            data = {"battery": ports, "led_voltage_pct": pct, "voltage_warning": warning}
             if self.upstream["battery"]:
                 us = p.get("central_time_us")
                 self.flight.battery(mv, us // 1000 if us is not None else round(ts * 1000))
@@ -634,59 +655,59 @@ class HealthStore:
                 us, *v = values
                 self.extra.observe(kind, us, *v)
                 if kind == link.STATE_FAST:
-                    snap["central"] = dict(
-                        central_time_us=us,
-                        op_state=v[6],
-                        op_reason=v[7],
-                        motor_en=v[8],
-                        degraded_flags=v[9],
-                        applied_chunk_seq=v[10],
-                    )
-                    snap["odom"] = dict(zip("x_m y_m yaw_rad vx_mps vy_mps omega_rad_s".split(), v))
+                    snap["central"] = {
+                        "central_time_us": us,
+                        "op_state": v[6],
+                        "op_reason": v[7],
+                        "motor_en": v[8],
+                        "degraded_flags": v[9],
+                        "applied_chunk_seq": v[10],
+                    }
+                    snap["odom"] = dict(zip(["x_m", "y_m", "yaw_rad", "vx_mps", "vy_mps", "omega_rad_s"], v))
                 elif kind == link.DRIVE_STATE:
-                    snap["drive"] = dict(central_time_us=us)
+                    snap["drive"] = {"central_time_us": us}
                     snap["wheels"] = [
-                        dict(
-                            steer_rad=math.radians(v[i]),
-                            wheel_rad_s=v[i + 3] * math.pi / 30,
-                            m1_current_a=v[6 + i * 2] / 1000,
-                            m2_current_a=v[7 + i * 2] / 1000,
-                            unit_state=v[12 + i],
-                            fault_code=v[15 + i],
-                            can_tec=v[18 + i],
-                            can_rec=v[21 + i],
-                        )
+                        {
+                            "steer_rad": math.radians(v[i]),
+                            "wheel_rad_s": v[i + 3] * math.pi / 30,
+                            "m1_current_a": v[6 + i * 2] / 1000,
+                            "m2_current_a": v[7 + i * 2] / 1000,
+                            "unit_state": v[12 + i],
+                            "fault_code": v[15 + i],
+                            "can_tec": v[18 + i],
+                            "can_rec": v[21 + i],
+                        }
                         for i in range(3)
                     ]
                 elif kind == link.POWER_DIAG:
-                    snap["power"] = dict(
-                        central_time_us=us,
-                        battery_v=v[0],
-                        aux_v=v[1],
-                        battery_a=v[2],
-                        aux_a=v[3],
-                        usb_drops=v[4],
-                        can_drops=v[5],
-                        builds=v[6:12],
-                        load_percent=v[12:],
-                    )
+                    snap["power"] = {
+                        "central_time_us": us,
+                        "battery_v": v[0],
+                        "aux_v": v[1],
+                        "battery_a": v[2],
+                        "aux_a": v[3],
+                        "usb_drops": v[4],
+                        "can_drops": v[5],
+                        "builds": v[6:12],
+                        "load_percent": v[12:],
+                    }
                 elif kind == link.UPPER_STATE:
-                    snap["upper"] = dict(
-                        z_m=v[0] / 1000,
-                        r_m=v[1] / 1000,
-                        theta_rad=math.radians(v[2]),
-                        limit_flags=v[3],
-                        gripper_state=v[4],
-                        homed=(v[5] & 127) == 2,
-                        guard_active=bool(v[5] & 128),
-                        z_mm=v[0],
-                        r_mm=v[1],
-                        theta_deg=v[2],
-                    )
+                    snap["upper"] = {
+                        "z_m": v[0] / 1000,
+                        "r_m": v[1] / 1000,
+                        "theta_rad": math.radians(v[2]),
+                        "limit_flags": v[3],
+                        "gripper_state": v[4],
+                        "homed": (v[5] & 127) == 2,
+                        "guard_active": bool(v[5] & 128),
+                        "z_mm": v[0],
+                        "r_mm": v[1],
+                        "theta_deg": v[2],
+                    }
                 elif kind == link.IMU_ODOM_RAW:
                     f["imu_raw"] = v[:-1]
                     if v[-1] & 5 == 5:
-                        snap["sysid"] = dict(t_central_us=us, j4_m_s=v[0], j5_m_s=v[1], j6_m_s=v[2])
+                        snap["sysid"] = {"t_central_us": us, "j4_m_s": v[0], "j5_m_s": v[1], "j6_m_s": v[2]}
                 elif kind == link.ODOM_RECOVERY:
                     f["odom_recovery"] = values
                 elif kind == link.ROTATION_STATUS:
@@ -1024,9 +1045,11 @@ class HealthStore:
                 p = odom_out["pose"]
                 x, y, yaw = [p.get(k) for k in ("x_mm", "y_mm", "yaw_deg")]
                 if all(isinstance(v, (int, float)) and math.isfinite(v) for v in (x, y, yaw)):
-                    flight["poses"]["raw_pose"] = dict(
-                        fresh=o_fresh, age_ms=o_age, pose=[x / 1000, y / 1000, math.radians(yaw)]
-                    )
+                    flight["poses"]["raw_pose"] = {
+                        "fresh": o_fresh,
+                        "age_ms": o_age,
+                        "pose": [x / 1000, y / 1000, math.radians(yaw)],
+                    }
             return {
                 "flight": flight,
                 "diagnosis": diagnose(central_out, units_out, flight),
@@ -1197,7 +1220,7 @@ class HealthStore:
     def _decorate_v3(self, c, units, odom, alerts, now):
         def alert(code, text, level="warn"):
             if not any(a["code"] == code for a in alerts):
-                alerts.append(dict(code=code, text=text, level=level))
+                alerts.append({"code": code, "text": text, "level": level})
 
         f = self._current_v3_fields(now)
         state = f.get("op_state")
@@ -1239,7 +1262,17 @@ class HealthStore:
             can_ready=c["fresh"] and not bus,
             dropped=f.get("drops", c["dropped"]),
         )
-        for key in "boot_id control_epoch sync_us usb_drops can_drops can3_rx_loss_events can1_rx_loss_events upper upper_dm".split():
+        for key in [
+            "boot_id",
+            "control_epoch",
+            "sync_us",
+            "usb_drops",
+            "can_drops",
+            "can3_rx_loss_events",
+            "can1_rx_loss_events",
+            "upper",
+            "upper_dm",
+        ]:
             c.setdefault(key, None)
         c["psr"] = dict(
             c["psr"], bo=bool(bus), ew=bool(flags), state="BUS_OFF" if bus else "WARNING" if flags else "OK"
