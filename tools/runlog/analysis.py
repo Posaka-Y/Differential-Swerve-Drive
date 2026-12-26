@@ -197,6 +197,35 @@ def replay(src, start, end, result, emit):
         )
 
 
+def host_reason(reason):
+    return next(
+        (
+            s
+            for s in (
+                "float profile completed",
+                "Node permission lost",
+                "Drive unit output permission lost",
+                "Drive feedback lost during operator session",
+                "axis leg did not settle",
+                "No 2.5 second stationary ODOM start window",
+                "grounded body left bounds",
+                "trajectory follower: position error",
+            )
+            if reason.startswith(s)
+        ),
+        "other_stop",
+    )
+
+
+def bus_faults(ready, start):
+    prev = None
+    for t, v in ready:
+        status = v["status"]
+        if t >= start and status != prev and status >> 8 & 255 == 8:
+            yield t, prev, status
+        prev = status
+
+
 def analyze(path):
     src, start, events, c = read(path)
     folder = src.parent
@@ -319,23 +348,7 @@ def analyze(path):
         )
 
     if finish:
-        code = next(
-            (
-                s
-                for s in (
-                    "float profile completed",
-                    "Node permission lost",
-                    "Drive unit output permission lost",
-                    "Drive feedback lost during operator session",
-                    "axis leg did not settle",
-                    "No 2.5 second stationary ODOM start window",
-                    "grounded body left bounds",
-                    "trajectory follower: position error",
-                )
-                if reason.startswith(s)
-            ),
-            "other_stop",
-        )
+        code = host_reason(reason)
         emit(end, "host", code)
     match = re.search(r"position error ([\d.]+) mm", reason)
     segments = []
@@ -432,12 +445,8 @@ def analyze(path):
             if tec and tec != prev:
                 emit(t, unit, "TEC_initial" if prev is None else "TEC_max", value=tec)
             prev = tec
-        prev = None
-        for t, v in c[unit + "_ready"]:
-            status = v["status"]
-            if t >= start and status != prev and status >> 8 & 255 == 8:
-                emit(t, unit, "JOG_BUS", before=prev, status=status)
-            prev = status
+        for t, prev, status in bus_faults(c[unit + "_ready"], start):
+            emit(t, unit, "JOG_BUS", before=prev, status=status)
         cmds = {v["seq"]: (t, v) for t, v in c[unit + "_cmd"] if start <= t <= end}
         proxy = []
         rpm = []

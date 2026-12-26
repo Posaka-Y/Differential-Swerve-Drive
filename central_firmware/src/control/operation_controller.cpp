@@ -87,8 +87,10 @@ OperationOutputs OperationController::step(uint32_t now, const OperationInputs &
             state_ = OperationState::Off;
             reason_ = OperationReason::None;
         }
-        options_released_ = !in.options_start && in.clear_fault && fresh && sample_.axes_neutral &&
-                            !sample_.options && !sample_.circle;
+        // Only a new neutral release at clearance can arm the next V3 edge.
+        // A cached sample from before or during Fault cannot cross the boundary.
+        options_released_ = !in.options_start && in.clear_fault && new_sample && fresh &&
+                            sample_.axes_neutral && !sample_.options && !sample_.circle;
         new_sample = false; // Recovery observation is not a start event.
     }
 
