@@ -32,6 +32,7 @@ function mountRecorder($,post) {
   const teal="#56e1cf", amber="#ffc269", purple="#d5a1ff", gray="#92a7bc", red="#ff847d";
   let model, data, field, frozen=false, wide=false, dirty=true, seen=0;
   let view="follow", az, el, dist, loadedId=null, seekBusy=false, nextSeek=null;
+  let inFlightSeek=null;
   let timeline, cad, loading=false, wantCad=true, lost=false, transition;
   let pinnedUnit=null, hoveredUnit=null;
   const surface=$("viewport"), gpu=$("cadView");
@@ -180,7 +181,7 @@ function mountRecorder($,post) {
     const elapsed=frozen||timeline?0:clamp((now-seen)/1000,0,.15);
     const wheels=model.modules.map((m,i)=>{
       const u=data.units[i], s=u.state;
-      const valid=u.state_fresh && Number.isFinite(s?.steer_deg);
+      const valid=!!u.state_fresh && Number.isFinite(s?.steer_deg);
       const angle=m.azimuth+(valid?s.steer_deg*pi/180:0);
       const sign=data.central.polarity_mask&(1<<i)?-1:1;
       const rate=valid && Number.isFinite(s?.wheel_rpm)?s.wheel_rpm*pi/30:0;
@@ -209,6 +210,8 @@ function mountRecorder($,post) {
       notes.push("部分測位"+(axes.length?" · "+axes.join("/").toUpperCase()+" 未拘束":""));
     }
     if(upper?.theta_rad===0)notes.push("θ 未計測");
+    const missing=wheels.flatMap((wheel,i)=>wheel.valid?[]:["U"+(i+1)]);
+    if(missing.length)notes.push(missing.join("/")+" 舵角未取得 · 灰色は参考向き");
     text("cameraNote",notes.join(" ／ "));
     $("cameraNote").classList.toggle("partial",state.partial);
     text("poseFrame",state.partial?"部分測位":localized?"全方向測位":local?state.odom?"ODOM":"F405":"未測位");
@@ -639,7 +642,7 @@ function mountRecorder($,post) {
         e.target.closest("button,input,select,summary,#viewport") || e.altKey || e.ctrlKey || e.metaKey)return;
     if(e.code==="Space" && !e.repeat){e.preventDefault();toggle();}
     if(e.key==="ArrowLeft"||e.key==="ArrowRight"){
-      e.preventDefault();seek(timeline.time_s+(e.key==="ArrowLeft"?-1:1)*(e.shiftKey?1:.1));
+      e.preventDefault();stepBy((e.key==="ArrowLeft"?-1:1)*(e.shiftKey?1:.1));
     }
   });
 
@@ -656,20 +659,24 @@ function mountRecorder($,post) {
   $("nextIncident").onclick=()=>control("jump",{kind:"anomaly"});
   $("nextState").onclick=()=>control("jump",{kind:"state"});
   $("markerList").onchange=e=>{
-    if(e.target.value!=="")control("seek",{time_s:+e.target.value});
+    if(e.target.value!=="")seek(+e.target.value);
     $("events").open=false;
     e.target.value="";
   };
   async function seek(time) {
-    nextSeek=time;
+    if(!timeline)return;
+    nextSeek=clamp(time,0,timeline.duration_s);
     if(seekBusy)return;
     seekBusy=true;
     try {
       while(nextSeek!=null && timeline){
-        const time_s=nextSeek;nextSeek=null;
-        await control("seek",{time_s});
+        inFlightSeek=nextSeek;nextSeek=null;
+        await control("seek",{time_s:inFlightSeek});
       }
-    } finally {seekBusy=false;}
+    } finally {seekBusy=false;inFlightSeek=null;}
+  }
+  function stepBy(delta) {
+    if(timeline)return seek((nextSeek??inFlightSeek??timeline.time_s)+delta);
   }
   $("seek").oninput=e=>{
     if(!timeline)return;
@@ -680,12 +687,12 @@ function mountRecorder($,post) {
     $("seek").setAttribute("aria-valuetext",timecode(time));
     seek(time);
   };
-  $("prevFrame").onclick=()=>seek(timeline.time_s-.1);
-  $("nextFrame").onclick=()=>seek(timeline.time_s+.1);
+  $("prevFrame").onclick=()=>stepBy(-.1);
+  $("nextFrame").onclick=()=>stepBy(.1);
   $("seek").onkeydown=e=>{
     if(!timeline||!["ArrowLeft","ArrowRight"].includes(e.key))return;
     e.preventDefault();
-    seek(timeline.time_s+(e.key==="ArrowRight" ? .1 : -.1));
+    stepBy(e.key==="ArrowRight" ? .1 : -.1);
   };
   const timecode=(s,precise=true)=>{
     const ms=Math.round(s*1000);
@@ -805,7 +812,7 @@ function mountRecorder($,post) {
     // Compare to the last *drawn* snapshot, never to the acknowledged cursor.
     const previous=data?.replay;
     if(previous?.id!==s.replay?.id || data?.mode!==s.mode) {
-      pinnedUnit=hoveredUnit=nextSeek=null;
+      pinnedUnit=hoveredUnit=nextSeek=inFlightSeek=null;
       unitRows.forEach(u=>u.button.setAttribute("aria-pressed","false"));
     }
     const changed=!s.replay || previous?.id!==s.replay.id || previous?.time_s!==s.replay.time_s ||
@@ -896,7 +903,7 @@ function mountRecorder($,post) {
     text("sourceError",s.connection_state==="error"?s.connection_detail||"監視元の読込エラー":"");
   }
   function disconnect() {
-    data=field=timeline=nextSeek=transition=null;
+    data=field=timeline=nextSeek=inFlightSeek=transition=null;
     unitRows.length=0;
     clearMarkers();
     displayModel();

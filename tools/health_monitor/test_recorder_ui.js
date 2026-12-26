@@ -82,3 +82,33 @@ assert.ok(document.body.classList.contains("sourceLost"));
 vm.runInContext("render(sample)",context);
 assert.equal(get("whyStage").textContent,"FAULT");
 assert.ok(!document.body.classList.contains("sourceLost"));
+
+// Hold the first POST in flight so all following inputs precede the reply.
+async function queuedSteps() {
+  const sent=[],continuations=[];
+  context.fetch=(_url,options)=>{
+    const body=JSON.parse(options.body);
+    sent.push(body.time_s);
+    return new Promise(resolve=>{
+      continuations.push(()=>resolve({ok:true,json:async()=>({...context.sample.replay,id:body.id,time_s:body.time_s})}));
+    });
+  };
+  const first=get("nextFrame").onclick();
+  get("nextFrame").onclick();
+  get("seek").onkeydown({key:"ArrowRight",preventDefault(){}});
+  assert.equal(sent.length,1);
+  continuations.shift()();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(Math.abs(sent[1]-1.3)<1e-8);
+  continuations.shift()();
+  await first;
+  const backward=get("prevFrame").onclick();
+  assert.ok(Math.abs(sent[2]-1.2)<1e-8);
+  for(let i=0;i<17;i++)get("prevFrame").onclick();
+  continuations.shift()();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(sent[3],0);
+  continuations.shift()();
+  await backward;
+}
+queuedSteps().catch(e=>{console.error(e);process.exitCode=1;});

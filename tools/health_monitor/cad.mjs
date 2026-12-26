@@ -42,6 +42,7 @@ export async function loadRobot(buffer, model) {
     if (!j) throw Error("Missing URDF joint " + name);
     return j;
   };
+  const missingDrive = new T.MeshStandardMaterial({color: 0x8998a8, roughness: .62, metalness: .2});
   const modules = model.modules.map(({azimuth}) => {
     // Match CAN ID by mount azimuth. The CAD numbering is 2,1,3 in CAN order.
     const id = [1,2,3].find(i => {
@@ -54,7 +55,10 @@ export async function loadRobot(buffer, model) {
     if (Math.abs(axle.z) > .001 || Math.abs(steer.direction.z) < .999) throw Error("Unexpected drive axes");
     // A positive spin rolls along axle × up.
     const zero = Math.atan2(-axle.x, axle.y), sign = Math.sign(steer.direction.z);
-    return {id, steer, wheel, update({angle, spin}) {
+    const driveMeshes = [];
+    steer.node.traverse(node => { if (node.isMesh) driveMeshes.push([node, node.material]); });
+    return {id, steer, wheel, update({angle, spin, valid=true}) {
+      for (const [node, original] of driveMeshes) node.material = valid ? original : missingDrive;
       const phi = angle - zero;
       steer.move(sign * phi);
       wheel.move(spin);

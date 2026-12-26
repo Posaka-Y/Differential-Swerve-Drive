@@ -28,6 +28,18 @@ assert.equal(meshes,29);
 assert.ok(faces > 100000 && faces < 400000);
 assert.deepEqual(rig.modules.map(m=>m.id),[2,1,3]);
 const wheels = model.modules.map(({azimuth},i)=>({angle:azimuth+i*.8,spin:1.42*(i+1)}));
+const surfaces = rig.modules.map(({steer}) => {
+  const items = [];
+  steer.node.traverse(node=>{if(node.isMesh)items.push([node,node.material]);});
+  assert.ok(items.length>0);
+  return items;
+});
+rig.update(wheels.map((w,i)=>({...w,valid:i!==1})),null,false);
+for (const [i,items] of surfaces.entries()) {
+  for (const [mesh,material] of items) assert.equal(mesh.material===material,i!==1);
+}
+rig.update(wheels,null,false);
+for(const [mesh,material] of surfaces[1])assert.equal(mesh.material,material);
 const landmarks={pivot:"link",carriage:"z_link",slider:"r_link",cup:"vortex_catcher_mount",jaw:"gripper_link"};
 for(const {upper,expected} of poses) {
   rig.update(wheels,upper,false,[.12,.23,.34]);
