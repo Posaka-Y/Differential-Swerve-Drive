@@ -164,11 +164,28 @@ class Flight:
         self.pad = InputLatch()
         self.physical = InputLatch()
         self.ack_since = self.pending_mask = None
+        self.ack_seen = False
+        self.preparing_since = self.link_boot = None
+        self.low_since_ms = None
+        self.battery_latched = False
         self.previous_raw = self.drops = self.drop_at = None
         self.spin = [0.0, 0.0, 0.0]
         self.drive_at = None
         self.probe_pending = False
         self.request = None
+
+    def battery(self, mv, time_ms):
+        """Mirror Central's BatteryVoltageThreshold on fresh POWER_DIAG samples only."""
+        if not mv or mv >= 21300:
+            self.battery_latched = False
+            self.low_since_ms = None
+        elif not self.battery_latched:
+            if mv > 21000:
+                self.low_since_ms = None
+            elif self.low_since_ms is None or time_ms < self.low_since_ms:
+                self.low_since_ms = time_ms
+            elif time_ms - self.low_since_ms >= 2000:
+                self.battery_latched = True
 
     def put(self, key, value, now):
         self.slots[key] = (now - (value.get("age_ms") or 0) / 1000, value)
@@ -215,7 +232,15 @@ class Flight:
                 self.slots.pop("mission", None)
                 self.slots.pop("goal", None)
                 self.probe_pending = False
+                self.ack_seen = False
+                # OFF can span PREPARE. An already nonzero epoch at first sight
+                # does not prove that an ARM has just been accepted.
+                self.preparing_since = now if epoch > self.epoch and fields.get("op_state") == 0 else None
             self.epoch = epoch
+        if fields.get("op_state") not in (None, 0) or fields.get("op_reason"):
+            self.preparing_since = None
+        if fields.get("odom_link_age_ms") is not None:
+            self.link_boot = self.boot
         drops, generation = fields.get("odom_tx_drops"), fields.get("odom_boot")
         if drops is not None and generation:
             if self.drops and self.drops[0] == generation:
@@ -234,10 +259,14 @@ class Flight:
                 self.slots.pop("trial", None)
             if action in (1, 4, 6):
                 self.probe_pending = action == 6
+            if action in (1, 6):
+                self.ack_seen = False
+                self.pending_mask = self.ack_since = None
         if snap.get("polarity_set") is not None:
             self.probe_pending = True
             if self.pending_mask != snap["polarity_set"]:
                 self.pending_mask, self.ack_since = snap["polarity_set"], now
+                self.ack_seen = False
         ack = snap.get("polarity_ack") or {}
         if (
             ack
@@ -248,6 +277,9 @@ class Flight:
             == (self.boot, self.epoch, self.pending_mask)
         ):
             self.probe_pending = False
+            # Probe.advance consumes ACK for one tick, even if not yet still.
+            # Preserve the observation through ABORT/STOP until the next SET.
+            self.ack_seen = True
         if (snap.get("trial") or {}).get("polarity_phase") in ("DONE", "ABORT"):
             self.probe_pending = False
         if not self.probe_pending:
@@ -313,6 +345,8 @@ class Flight:
             z, r, theta = upper.get("z_m"), upper.get("r_m"), upper.get("theta_rad")
             if numbers(z, r, theta):
                 arm = arm_points(theta, z, r, upper.get("gripper_state"))
+                # The DM bridge publishes zero as a placeholder outside the CAD range.
+                arm["theta_measured"] = theta != 0
         poses = {
             k: self.get(k, now, 250 if k == "map_pose" else 100)
             for k in ("map_pose", "odom", "wheel_pose", "raw_pose")
@@ -334,8 +368,10 @@ class Flight:
                 except (ValueError, KeyError, OverflowError):
                     scan.update(fresh=False, error="LaserScan形式不正")
         pad = self.pad.view(now)
-        if self.physical.at is not None:
-            physical = self.physical.view(now)
+        physical = self.physical.view(now)
+        physical_live = physical.get("connected") and 0 <= physical["age_ms"] < INPUT_MS
+        use_physical = physical["observed"] and (physical_live or not pad["observed"])
+        if use_physical:
             physical.update(
                 arm_age_ms=pad["arm_age_ms"],
                 r1=pad.get("r1"),
@@ -367,7 +403,17 @@ class Flight:
             "trial": self.slots.get("trial", (None, {}))[1],
             "mission": mission,
             "drop_window": self.drop_at is not None and now - self.drop_at < 1,
+            "odom_link_lost": bool(
+                self.boot
+                and self.link_boot == self.boot
+                and c.get("odom_link_age_ms") is None
+                and (c.get("peer_mask") or 0) & 8
+            ),
+            "preparing": self.preparing_since is not None and 0 <= now - self.preparing_since < 4,
+            "battery_latched": self.battery_latched,
+            "physical_lost": physical["observed"] and not use_physical,
             "probe_pending": self.probe_pending,
+            "ack_seen": self.ack_seen,
             "ack_timeout": self.ack_since is not None and now - self.ack_since > 0.4,
             "color_received": camera.get("color_received") if camera["fresh"] else None,
             "imu_valid": imu.get("valid") if imu["fresh"] else None,

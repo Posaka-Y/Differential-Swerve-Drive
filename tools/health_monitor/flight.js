@@ -225,20 +225,28 @@ function mountRecorder($,post) {
       for (const dx of [-.094,-.032])box(pos(dx,side*.072,.136),.011,.056,.003,body[2],"#9eb2c6","#546a7c");
     }
     if (f.arm) {
+      const measured=f.arm.theta_measured;
+      const armPipe=(a,b,r,color,shade)=>pipe(a,b,r,measured?color:gray,measured?shade:"#46515d");
       const local=k=>turn(f.arm[k],body);
       const pivot=local("pivot"),car=local("carriage"),slide=local("slider"),cup=local("cup"),jaw=local("jaw");
       const top=add(pivot,[0,0,.505]);
       const rail=unit(slide,jaw);
-      for(const d of [-.024,.024])pipe(add(pivot,axis(rail,d)),add(top,axis(rail,d)),.011,"#b4cadc","#4f6c84");
-      pipe(car,slide,.016,"#8bb1ca","#394d65");
-      pipe(slide,add(jaw,[0,0,.017]),.014,"#c3d7e2","#496379");
-      pipe(slide,cup,.01,"#e8a84c","#865c35");
-      pipe(cup,add(cup,[0,0,.034]),.043,"#ffbd58","#b57029");
+      for(const d of [-.024,.024])armPipe(add(pivot,axis(rail,d)),add(top,axis(rail,d)),.011,"#b4cadc","#4f6c84");
+      armPipe(car,slide,.016,"#8bb1ca","#394d65");
+      armPipe(slide,add(jaw,[0,0,.017]),.014,"#c3d7e2","#496379");
+      armPipe(slide,cup,.01,"#e8a84c","#865c35");
+      armPipe(cup,add(cup,[0,0,.034]),.043,"#ffbd58","#b57029");
       if([1,2].includes(status.upper?.gripper_state))
-        pipe(jaw,add(jaw,[0,0,-.085]),.014,"#cc9df6","#7548a4");
+        armPipe(jaw,add(jaw,[0,0,-.085]),.014,"#cc9df6","#7548a4");
       const fixed=add(slide,axis(rail,.595));
-      pipe(fixed,add(fixed,[0,0,-.1]),.012,"#cc9df6","#7548a4");
-      if(!wide){flush();label(add(cup,[0,0,.08]),"VC",amber);label(add(jaw,[0,0,.055]),"GRIP",purple);}
+      armPipe(fixed,add(fixed,[0,0,-.1]),.012,"#cc9df6","#7548a4");
+      if(!wide){
+        flush();
+        if (measured) {
+          label(add(cup,[0,0,.08]),"VC",amber);
+          label(add(jaw,[0,0,.055]),"GRIP",purple);
+        } else label(top,"θ 未計測",gray);
+      }
     }
     flush();
     if (!wide) mods.forEach((m,i)=>{
@@ -288,7 +296,8 @@ function mountRecorder($,post) {
     if(!r){loadedId=null;return;}
     $("play").textContent=r.playing?"一時停止":"再生";
     $("btnPause").textContent=r.playing?"一時停止":"再開";
-    text("timeText",fmt(r.time_s,3)+" / "+fmt(r.duration_s,2)+" s"+(r.estimated?"（時刻補完あり）":""));
+    text("timeText",fmt(r.time_s,3)+" / "+fmt(r.duration_s,2)+" s"+(r.estimated?"（時刻補完あり）":"")+
+      (r.truncated?"（末尾欠損・一部再生）":""));
     $("seek").max=r.duration_s||1;
     if(!seekBusy)$("seek").value=r.time_s;
     $("speed").value=String(r.speed);
@@ -312,6 +321,7 @@ function mountRecorder($,post) {
   }
 
   function render(s,live) {
+    document.body.classList.remove("sourceLost");
     data=s;field=live;seen=performance.now();dirty=true;
     if(timeline && !s.replay)text("btnPause","一時停止");
     timeline=s.replay;
@@ -350,13 +360,31 @@ function mountRecorder($,post) {
       const row=document.createElement("div"),st=u.state;
       row.style.color=u.level==="fault"?red:u.state_fresh?teal:gray;
       row.textContent="U"+u.unit_id+"　"+(u.state_fresh?fmt(st.steer_deg)+"°　"+fmt(st.wheel_rpm,0)+" rpm　"+
-        fmt(u.diag_fresh?u.total_current_a:null)+" A　"+(u.fault_name||""):"未受信／失効");
+        fmt(u.diag_fresh?u.total_current_a:null)+" A　"+(u.fault_history?"履歴 ":"")+(u.fault_name||""):"未受信／失効");
       $("moduleReadings").append(row);
     }
     const a=s.central.upper;
-    text("armText",f.arm?"θ "+fmt(a.theta_rad*180/pi)+"°　Z "+fmt(a.z_m*1000)+" / R "+fmt(a.r_m*1000)+" mm　グリッパー "+
+    const theta=f.arm?.theta_measured?fmt(a.theta_rad*180/pi)+"°":"未計測";
+    $("armText").style.color=f.arm?.theta_measured?"":gray;
+    text("armText",f.arm?"θ "+theta+"　Z "+fmt(a.z_m*1000)+" / R "+fmt(a.r_m*1000)+" mm　グリッパー "+
       (["不明","閉","開"][a.gripper_state]||"不明"):"上半身の姿勢未取得");
   }
-  return {render,interval:()=>timeline?80:200,freeze:v=>{frozen=v;},replaying:()=>!!timeline,toggle,
-    disconnect:()=>{data=null;ctx.clearRect(0,0,canvas.width,canvas.height);text("whyReason","監視通信が途絶");text("whyResume","最新データを確認");}};
+  function disconnect() {
+    data=field=timeline=loadedId=nextSeek=null;
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    document.body.classList.add("sourceLost");
+    $("scrub").hidden=true;
+    $("whyLine").className="alarm";
+    $("overallBadge").className="overall-badge overall-IDLE";
+    text("overallBadge","通信途絶");
+    text("btnPause","一時停止");
+    text("whyRequest","—");
+    text("whyStage","状態不明");
+    text("whyReason","監視通信が途絶");
+    text("whyResume","最新データを確認");
+    for(const id of ["blockCount","blockers","inspectionNotes","badges","padText","lastEdge","armText",
+      "moduleReadings","cameraNote","op","reason","enable","peers","control","alertStrip","markerList","ticks"])
+      $(id).replaceChildren();
+  }
+  return {render,interval:()=>timeline?80:200,freeze:v=>{frozen=v;},replaying:()=>!!timeline,toggle,disconnect};
 }

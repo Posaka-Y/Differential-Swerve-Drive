@@ -513,7 +513,7 @@ class HealthStore:
             if self.upstream["central"]:
                 self.central_rx_rate.mark(now)
             self.central = {k: v for k, v in c.items() if k not in ("fresh", "age_ms")}
-        self.flight.observe(snap, {**self.link_fields, **f, **self.central}, now)
+        self.flight.observe(snap, self._current_v3_fields(now), now)
         for uid, w in enumerate(snap.get("wheels", [])[:3], 1):
             u = self.units[uid]
             ts = stamp(uid, w)
@@ -592,7 +592,7 @@ class HealthStore:
                         port=name,
                         valid=valid,
                         status="OK" if valid else "INVALID",
-                        voltage_mv=round(v * 1000) if valid else None,
+                        voltage_mv=math.floor(v * 1000 + 0.5) if valid else None,
                         current_ma=round(i * 1000) if i is not None else None,
                     )
                 )
@@ -603,6 +603,8 @@ class HealthStore:
             pct = None if mv is None else min(100, max(0, (mv - 20000) // 52))
             data = dict(battery=ports, led_voltage_pct=pct, voltage_warning=warning)
             if self.upstream["battery"]:
+                us = p.get("central_time_us")
+                self.flight.battery(mv, us // 1000 if us is not None else round(ts * 1000))
                 self.ingest_battery(data, ts)
             else:
                 self.battery, self.battery_at = data, ts
@@ -658,6 +660,7 @@ class HealthStore:
                     ]
                 elif kind == link.POWER_DIAG:
                     snap["power"] = dict(
+                        central_time_us=us,
                         battery_v=v[0],
                         aux_v=v[1],
                         battery_a=v[2],
@@ -1178,11 +1181,7 @@ class HealthStore:
             },
         }
 
-    def _decorate_v3(self, c, units, odom, alerts, now):
-        def alert(code, text, level="warn"):
-            if not any(a["code"] == code for a in alerts):
-                alerts.append(dict(code=code, text=text, level=level))
-
+    def _current_v3_fields(self, now):
         diag = self.v3
         # Do not pair an earlier ROS DiagnosticArray with a newer central session.
         if self.diag_at is not None and (
@@ -1193,7 +1192,14 @@ class HealthStore:
             )
         ):
             diag = {key: self.v3.get(key) for key in ("upper", "upper_dm")}
-        f = {**self.link_fields, **diag, **self.central}
+        return {**self.link_fields, **diag, **self.central}
+
+    def _decorate_v3(self, c, units, odom, alerts, now):
+        def alert(code, text, level="warn"):
+            if not any(a["code"] == code for a in alerts):
+                alerts.append(dict(code=code, text=text, level=level))
+
+        f = self._current_v3_fields(now)
         state = f.get("op_state")
         reason = f.get("op_reason")
         flags = f.get("degraded_flags") or 0
@@ -1281,12 +1287,14 @@ class HealthStore:
             )
             if h:
                 u["health"] = dict(h, central_busoff=off)
-            if u["state_fresh"] and (st.get("unit_state") or 0) & 64:
-                c["estop_n"] = 1
-                alert("ESTOP", "非常停止", "fault")
             if not u["state_fresh"]:
                 continue
-            if u["fault_code"]:
+            # V2_ESTOP is also sent for internal halts. Its latch is not a
+            # measurement of the emergency contact. PREPARE clears old errors.
+            if (st.get("unit_state") or 0) & 64 and c["fresh"] and state in (1, 2, 3, 4):
+                alert(f"U{uid}_STOPPED", f"ID{uid} 停止保持")
+            u["fault_history"] = bool(c["fresh"] and state == 0 and u["fault_code"])
+            if u["fault_code"] and not u["fault_history"]:
                 alert(f"U{uid}_FAULT", f"ID{uid} {u['fault_name']}", "fault")
                 u["level"] = "fault"
             if off:

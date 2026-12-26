@@ -2,13 +2,14 @@
 
 import json
 import math
+import struct
 import threading
 import time
 from bisect import bisect_right
 from copy import deepcopy
 from pathlib import Path
 
-from tools.bagpack.mcap_reader import raw
+from tools.bagpack.mcap_reader import MAGIC, raw
 from tools.health_monitor.records import TOPICS, decode_topic
 from tools.health_monitor.telemetry import HealthStore
 
@@ -36,10 +37,33 @@ def timestamp(row):
     return None
 
 
-def records(path, stop):
+def missing_trailer(path):
+    if path.suffix.lower() != ".mcap":
+        return False
+    with path.open("rb") as stream:
+        if stream.seek(0, 2) < 2 * len(MAGIC):
+            return True
+        stream.seek(-len(MAGIC), 2)
+        return stream.read() != MAGIC
+
+
+def _mcap_messages(path, truncated):
+    # Only recover a short final record/header from an unfinished file. Keep
+    # payload decoding outside this guard so schema/codec errors stay visible.
+    try:
+        yield from raw(path, "pure")
+    except ValueError as exc:
+        if not truncated or str(exc) != "truncated MCAP record":
+            raise
+    except struct.error as exc:
+        if not truncated or "requires a buffer of 9 bytes" not in str(exc):
+            raise
+
+
+def records(path, stop, *, truncated=False):
     if path.suffix.lower() == ".mcap":
         # Filter compressed images, TF and USB traces *before* decoding.
-        for stamp, topic, name, encoding, payload in raw(path, "pure"):
+        for stamp, topic, name, encoding, payload in _mcap_messages(path, truncated):
             if stop.is_set():
                 return
             if topic in TOPICS:
@@ -78,8 +102,9 @@ class Timeline:
         self.markers = []
         self.checkpoints = []
         self.estimated = 0
+        self.truncated = missing_trailer(self.path)
         last = None
-        for t, row in records(self.path, stop):
+        for t, row in records(self.path, stop, truncated=self.truncated):
             if t is None:
                 self.estimated += 1
                 if last is not None:
@@ -104,7 +129,8 @@ class Timeline:
         work = HealthStore()
         work.reset("log", self.path.name)
         work.started_at = work.playhead = 0.0
-        work.set_connection("log", "connected", self.path.name, "記録再生")
+        detail = "記録再生（MCAP末尾欠損・復号済み区間のみ）" if self.truncated else "記録再生"
+        work.set_connection("log", "connected", self.path.name, detail)
         last_sig = last_stage = None
         last_codes = set()
         sampled = -1
@@ -124,6 +150,7 @@ class Timeline:
                 work.central.get("op_reason"),
                 work.central.get("motor_en"),
                 work.central.get("estop_n"),
+                f.preparing_since,
                 work.v3.get("op_reason"),
                 work.v3.get("bus_off"),
                 tuple(
@@ -175,6 +202,7 @@ class Timeline:
                 trial.get("polarity_phase"),
                 f.slots.get("mission", (None, {}))[1].get("state"),
                 f.request,
+                "PREPARING" if s["flight"]["preparing"] else None,
             )
             if last_stage and last_stage[0] == 1 and stage[0] == 2:
                 ready_at = t
@@ -188,7 +216,7 @@ class Timeline:
                 b["code"]: b["reason"]
                 for b in diag["blockers"]
                 if b["priority"] < 45
-                and b["code"] not in ("CENTRAL_STALE", "STOPPING", "STOP_REQUESTED")
+                and b["code"] not in ("CENTRAL_STALE", "STOPPING", "STOP_REQUESTED", "PREPARING")
                 and not (s["central"].get("op_state") == 1 and b["code"].endswith("_MOTORS"))
             }
             issues.update(
@@ -293,6 +321,7 @@ class ReplaySource:
             "speed": self.speed,
             "pause_on_anomaly": self.pause_on,
             "estimated": self.timeline.estimated,
+            "truncated": self.timeline.truncated,
             "count": len(self.timeline.times),
             "marker_count": len(self.timeline.markers),
             "id": self.recording_id,

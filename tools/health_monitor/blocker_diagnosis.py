@@ -11,17 +11,21 @@ REASONS = {
     3: ("SOURCE_CHANGED", "操作元が変更された", "単一の操作元と新しい接続を確認"),
     4: ("DRIVE_LOST", "中央が駆動異常を検出", "3局のSTATE・版・起動番号を確認"),
     5: ("SENSOR_LOST", "中央が測位異常を検出", "F405の組受信・IMU・診断を確認"),
-    6: ("ESTOP", "非常停止", "安全確保後に非常停止回路と停止保持の解除を確認"),
-    7: ("CONFIGURATION", "設定・通信または中央内部異常", "接続・版・CAN・制御周期を確認"),
+    6: ("ESTOP", "非常停止系統の遮断", "安全確保後に非常停止回路・USB fault_N・中央時計を確認"),
+    7: (
+        "CONFIGURATION",
+        "設定・通信または中央内部異常",
+        "CAN3送信失敗・Bus-Off、駆動指令、版と制御周期を確認",
+    ),
     8: ("START_TIMEOUT", "始動期限超過", "PREPARE・3局の応答・中立を確認"),
     9: ("STOP_TIMEOUT", "停止確認期限超過", "出力OFFと物理静止を別々に確認"),
     10: ("CLOCK_INVALID", "中央時計が無効", "中央の時計と同期を点検"),
 }
 DRIVE = {
     1: ("始動時の動き／AMT", "静止と舵角センサーを確認"),
-    2: ("モーター応答異常", "M1/M2のC620応答を確認"),
+    2: ("モーター応答異常", "C620応答期限切れ・温度80 °C以上・ローター絶対値10000 rpm以上を確認"),
     3: ("未校正", "校正と原点を照合"),
-    4: ("保護限界", "電流・温度・速度と負荷を点検"),
+    4: ("指令・回転の限界超過", "絶対値で舵角偏差120°超・輪速指令1406 rpm超・ローター10000 rpm以上を確認"),
     9: ("軌道欠落", "TRAJECTORYとCOMMITの受信順を確認"),
     10: ("指令期限超過", "COMMITの進行と駆動周期を確認"),
     11: ("CAN異常", "CANのBus-Off・TECと送信結果を確認"),
@@ -183,11 +187,22 @@ def diagnose(c, units, flight):
     if active and (c.get("bus_off_mask") or c["psr"]["bo"]):
         add(2, "BUS_OFF", "CAN Bus-Off", "送受信系統と再接続後の状態を点検", evidence=c.get("bus_off_mask"))
     if active:
+        if flight["battery_latched"]:
+            add(
+                5,
+                "BATTERY_CRITICAL",
+                "低電圧による停止保持（推定）",
+                "電池と両系統の電圧を確認。解除は21.3 V以上",
+                "電源",
+            )
         if reason in REASONS and reason != 6:
             if state in (4, 5):
                 add(15 if state == 5 else 31, *REASONS[reason], evidence=reason)
+            elif state == 0 and reason in (8, 9):
+                code, title, fix = REASONS[reason]
+                add(73, code, "前回 " + title, fix, evidence=reason)
             else:
-                notes.append("直近の中央理由 " + REASONS[reason][0])
+                notes.append("直近の中央理由 " + REASONS[reason][1])
         elif state == 5 and reason != 6:
             add(15, "FAULT", "中央FAULT", "詳細な停止理由を照合")
         if state == 4:
@@ -238,6 +253,7 @@ def diagnose(c, units, flight):
             )
         if (
             flight.get("drop_window")
+            or flight["odom_link_lost"]
             or c.get("odom_tx_drops") == 65535
             or (c.get("odom_link_age_ms") or 0) >= 1000
         ):
@@ -273,17 +289,35 @@ def diagnose(c, units, flight):
             continue
         s = unit["state"] or {}
         bits = s.get("unit_state", s.get("status_flags"))
+        history = state == 0
+        previous = []
         if unit.get("fault_code"):
             code = unit["fault_code"]
-            drive("FAULT", *DRIVE.get(code, (f"異常 {code}", "駆動診断を確認")), code)
+            label, fix = DRIVE.get(code, (f"異常 {code}", "駆動診断を確認"))
+            if history:
+                previous.append(f"{label}（{code}）")
+            else:
+                drive("FAULT", label, fix, code)
         elif s.get("error_flags"):
             drive("ERROR", "・".join(s["error_list"]) or "駆動異常", "駆動診断を確認", s["error_flags"])
+        if bits is not None and bits & 64:
+            if history:
+                previous.append("停止保持")
+            elif state == 5 and reason != 6:
+                notes.append(key + " 中央の遮断に伴う停止保持")
+            elif reason == 6:
+                drive("ESTOP", "停止保持", "非常停止系統と新しいPREPAREを確認", bits, 1)
+            elif powered:
+                drive("STOPPED", "停止保持", "中央の遮断理由とPREPAREを確認", bits)
+        if bits is not None and bits & 128:
+            if history:
+                previous.append("軌道欠落・制動")
+            else:
+                drive("MISSING", "軌道欠落・制動", "指令更新とCOMMITを確認", bits)
+        if previous:
+            notes.append(f"{key} 前回の停止理由 {'・'.join(previous)}。次の始動要求でPREPARE受理時に解除")
         if bits is None:
             continue
-        if bits & 64:
-            drive("ESTOP", "停止保持", "非常停止回路と新しいPREPAREを確認", bits, 1)
-        if bits & 128:
-            drive("MISSING", "軌道欠落・制動", "指令更新とCOMMITを確認", bits)
         if "unit_state" in s and bits & 36 != 36:
             drive("CAL_AMT", "AMT／校正未成立", "舵角と校正状態を確認", bits)
         if powered and bits & 24 != 24:
@@ -295,7 +329,15 @@ def diagnose(c, units, flight):
     if trial.get("first_stop") and trial["first_stop"].get("cause") not in (None, "cycle complete"):
         fault = trial["first_stop"]["cause"]
     probe = trial.get("polarity_phase")
-    if flight.get("ack_timeout") or fault == "POLARITY_ACK timeout":
+    if fault == "POLARITY_ACK timeout" and flight["ack_seen"]:
+        add(
+            11,
+            "PROBE_ACK_NOT_STILL",
+            "極性ACKは受信済み・静止条件との同時成立を確認できず",
+            "ACK到着時のREADYと各輪の絶対値3 rpm以下を確認",
+            "ホスト",
+        )
+    elif flight.get("ack_timeout") or fault == "POLARITY_ACK timeout":
         add(
             11, "PROBE_TIMEOUT", "極性ACKが400 ms超未観測", "SETと同じboot・epoch・maskのACKを確認", "ホスト"
         )
@@ -322,7 +364,7 @@ def diagnose(c, units, flight):
         issue = classify({"first_stop": first, "error": fault, "off": True})["primary"]
         cause = first.get("cause") or fault or "中止理由不明"
         add(
-            12,
+            19 if state == 5 and reason in REASONS else 12,
             "HOST_ABORT",
             "試験中止 " + str(cause),
             "停止時の記録と出力OFFを確認。自動再開なし",
@@ -364,17 +406,17 @@ def diagnose(c, units, flight):
         if u.get("guard_active") or u.get("guard"):
             add(33, "UPPER_GUARD", "Z-R干渉ガード", "可動域と干渉の解消を確認", "上半身")
         if u.get("homed") is False:
-            add(62, "NOT_HOMED", "上半身の原点未確立", "原点出しの段階と完了報告を確認", "上半身")
+            if state == 3:
+                notes.append("上半身の原点未確立")
+            else:
+                add(80, "NOT_HOMED", "上半身の原点未確立", "READYで原点出しの段階と完了報告を確認", "上半身")
         if limits:
             names = [n for i, n in enumerate(("Z上限", "R収納", "Z下限", "R伸展")) if limits & (1 << i)]
-            add(
-                64,
-                "UPPER_LIMIT",
-                "上半身 " + "・".join(names),
-                "該当方向と原点出し段階を照合",
-                "上半身",
-                limits,
-            )
+            label = "上半身 " + "・".join(names)
+            if state == 3:
+                notes.append(label)
+            else:
+                add(82, "UPPER_LIMIT", label, "該当方向と原点出し段階を照合", "上半身", limits)
 
     observed = pad["observed"]
     stale = observed and (not pad.get("connected") or not 0 <= pad["age_ms"] < INPUT_MS)
@@ -415,7 +457,10 @@ def diagnose(c, units, flight):
             add(36, "R1_NEUTRAL", "R1再保持後の中立未確認", "スティックの中立標本を確認", "操作")
         if state == 2 and not multi and pad.get("r1") is False and not pad.get("l1") and not probe:
             add(52, "R1_WAIT", "走行許可R1なし", "手動は中立でR1。自動往復は物理R1不要", "操作")
-    if state == 0 and phase not in ("aborted", "complete", "stopping", "arming"):
+    if state == 0 and flight["preparing"] and not reason:
+        stage = "OFF / PREPARING"
+        add(21, "PREPARING", "始動要求は受理済み・3局のREADY待ち", "始動期限は4秒。再押下不要", "駆動")
+    elif state == 0 and phase not in ("aborted", "complete", "stopping", "arming"):
         if (
             pad.get("event_age_ms") is not None
             and pad["event_age_ms"] < 2000
@@ -437,12 +482,17 @@ def diagnose(c, units, flight):
             )
     if pad.get("event_code") == "UNSAMPLED":
         notes.append("監視側の短押し記録。操作側が見逃したかはARMと照合")
+    if flight["physical_lost"]:
+        notes.append("物理入力の監視が停止。指令の標本で判定")
     if not observed or "pad_r1" not in pad:
         notes.append("物理入力未観測。標本間の短押しは判別不可")
     blocks.sort(key=lambda b: b["priority"])
-    first = (
-        blocks[0] if blocks else {"reason": "観測範囲に阻害理由なし", "resume": "運転許可は中央の状態を確認"}
-    )
+    if blocks:
+        first = blocks[0]
+    elif state == 2 and (not observed or pad.get("r1") is None):
+        first = {"reason": "操作入力／許可R1が未観測", "resume": "操作元と入力標本の記録を確認"}
+    else:
+        first = {"reason": "観測範囲に阻害理由なし", "resume": "運転許可は中央の状態を確認"}
     return {
         "request": request,
         "stage": stage,

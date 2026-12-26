@@ -2,12 +2,34 @@
 
 import threading
 import time
+from itertools import islice
 
 from tools.health_monitor.records import decode_topic
 
 
 def pad_sample(device, e):
     """Read separate evdev queue. This does not indicate what Teleop actually sampled."""
+    # EVIOCGKEY clears queued key events for this reader. Drain first, including
+    # taps split across reads. Bound both reads and events for noisy devices.
+    down = duration_ms = None
+    remaining = 512
+    try:
+        for _ in range(8):
+            before = remaining
+            for event in islice(device.read(), remaining):
+                remaining -= 1
+                if event.type == e.EV_SYN and event.code == e.SYN_DROPPED:
+                    down = None  # no pairing across a gap, resync via active_keys/absinfo
+                elif event.type == e.EV_KEY and event.code == e.BTN_START:
+                    if event.value == 1:
+                        down = event.timestamp()
+                    elif event.value == 0 and down is not None:
+                        duration_ms = round(1000 * (event.timestamp() - down), 2)
+                        down = None
+            if not remaining or before == remaining:
+                break
+    except BlockingIOError:
+        pass
     keys = set(device.active_keys())
     extra = keys - {e.BTN_START, e.BTN_EAST, e.BTN_TR, e.BTN_TL}
 
@@ -30,18 +52,8 @@ def pad_sample(device, e):
         "l1": e.BTN_TL in keys,
         "extra": sorted(extra) or hat,
     }
-    try:
-        down = None
-        for event in device.read():
-            if event.type == e.EV_SYN and event.code == e.SYN_DROPPED:
-                return {"connected": False}
-            if event.type == e.EV_KEY and event.code == e.BTN_START:
-                if event.value == 1:
-                    down = event.timestamp()
-                if event.value == 0 and down is not None:
-                    p.update(options_event=True, duration_ms=round(1000 * (event.timestamp() - down), 2))
-    except BlockingIOError:
-        pass
+    if duration_ms is not None:
+        p.update(options_event=True, duration_ms=duration_ms)
     return p
 
 
@@ -51,7 +63,10 @@ def observe_pad(store, stop):
     from tools.linux.v3_preflight import find_dualsense
 
     while not stop.is_set():
-        device = find_dualsense()
+        try:
+            device = find_dualsense()
+        except OSError:
+            device = None
         if device is None:
             stop.wait(1)
             continue
@@ -67,6 +82,34 @@ def observe_pad(store, stop):
                     store.flight.physical.observe({"connected": False}, store.now())
         finally:
             device.close()
+
+
+def ros_callback(store, stop, topic, kind):
+    """Reject a bad sample locally. Keep the executor and other subscriptions alive."""
+    last_warning = None
+
+    def on_message(payload, info):
+        nonlocal last_warning
+        try:
+            sample = decode_topic(topic, kind, "cdr", payload)
+            age = (time.time_ns() - info["source_timestamp"]) / 1e6
+            if "input" in sample:
+                sample["input"]["age_ms"] += age
+                sample["input"]["source_boot"] = bytes(info.get("publisher_gid") or []).hex()
+            elif not 0 <= age < 250:
+                return
+            with store.lock:
+                if not stop.is_set():
+                    store.flight.observe(sample, {}, store.now())
+        except Exception as exc:  # noqa: BLE001 - contain errors at the ROS callback boundary
+            now = time.monotonic()
+            if last_warning is None or now - last_warning >= 1:
+                last_warning = now
+                with store.lock:
+                    if not stop.is_set():
+                        store.record_event("warn", "OBSERVE", f"{topic} 標本を破棄 {str(exc)[:120]}")
+
+    return on_message
 
 
 def observe_ros(store, stop):
@@ -104,25 +147,14 @@ def observe_ros(store, stop):
     except ImportError:
         types["/perception/camera_detections"] = String
 
-    def callback(topic, kind):
-        def on_message(payload, info):
-            sample = decode_topic(topic, kind, "cdr", payload)
-            age = (time.time_ns() - info["source_timestamp"]) / 1e6
-            if "input" in sample:
-                sample["input"]["age_ms"] += age
-                sample["input"]["source_boot"] = bytes(info.get("publisher_gid", [])).hex()
-            elif not 0 <= age < 250:
-                return
-            with store.lock:
-                if not stop.is_set():
-                    store.flight.observe(sample, {}, store.now())
-
-        return on_message
-
     try:
         for topic, kind in types.items():
             node.create_subscription(
-                kind, topic, callback(topic, kind.__name__), qos_profile_sensor_data, raw=True
+                kind,
+                topic,
+                ros_callback(store, stop, topic, kind.__name__),
+                qos_profile_sensor_data,
+                raw=True,
             )
         while not stop.is_set():
             executor.spin_once(timeout_sec=0.05)

@@ -269,6 +269,7 @@
   #fieldStats strong {font-size:16px;color:var(--text)}
   @media(max-width:620px){#fieldBody {grid-template-columns:minmax(0,1fr);gap:8px}}
   [hidden] {display:none!important}
+  .sourceLost .grid > :not(#recorder), .sourceLost #operation, .sourceLost #alertStrip {display:none!important}
   #whyLine {display:flex;align-items:baseline;gap:7px 15px;flex-wrap:wrap;padding:10px 15px;background:#102332;
     border-left:4px solid #4adad0;font-size:14px;font-weight:600}
   #whyLine span {display:flex;align-items:baseline;gap:7px;overflow-wrap:anywhere}
@@ -853,7 +854,7 @@ function render(data) {
   $("upper").textContent = "Upper · " + upper.map(a => {
     if (!a.fresh) return `STALE ${a.age_ms ?? "--"} ms`;
     return Object.entries(a).filter(([key]) => !["stamp_ns","central_time_us","fresh"].includes(key))
-      .map(([key,value]) => key+" "+JSON.stringify(value)).join(" · ");
+      .map(([key,value]) => key+" "+(["theta_deg","theta_rad"].includes(key)&&value===0?"未計測":JSON.stringify(value))).join(" · ");
   }).join(" / ");
   setChip("chMotor", `MOTOR_EN: ${c.motor_en === 1 ? "ON" : c.motor_en === 0 ? "OFF" : "--"}`, c.motor_en === 1 ? "on" : "");
   setChip("chEstop", `E-STOP: ${c.estop_n === 0 ? "解除" : c.estop_n === 1 ? "作動" : "--"}`, c.estop_n === 1 ? "err" : c.estop_n === 0 ? "on" : "");
@@ -879,7 +880,7 @@ function render(data) {
     rows.push(`<tr>
       <td>ID ${uid}</td>
       <td>${fmt(u.state_hz, 0)}</td>
-      <td style="color:${u.state_gaps > 0 ? '#e3b341' : 'inherit'}">${u.state_gaps}</td>
+      <td style="color:${u.state_gaps > 0 ? '#e3b341' : 'inherit'}">${escapeText(u.state_gaps)}</td>
       <td>${h ? `${fmt(h.central_tec,0)} / ${fmt(h.central_rec,0)}` : '-- / --'}</td>
       <td>${h?.c620_tec != null ? `${h.c620_tec} / ${h.c620_rec}` : '-- / --'}</td>
       <td style="color:${h && (h.central_busoff || h.c620_busoff) ? '#ff7b72' : 'inherit'}">${h ? `${h.central_busoff} / ${h.c620_busoff}` : '--'}</td>
@@ -901,7 +902,8 @@ function render(data) {
         chips.push(`<span class="chip ${has ? 'on' : ''}">${s.replace('_OK','').replace('OUTPUT_','')}</span>`);
       }
       for (const e of (u.state.error_list || [])) {
-        chips.push(`<span class="chip err">${escapeText(e)}</span>`);
+        const style=u.fault_history?"chip":"chip err";
+        chips.push(`<span class="${style}">${u.fault_history?"履歴 ":""}${escapeText(e)}</span>`);
       }
     } else {
       chips.push(`<span class="chip">STATE未受信</span>`);

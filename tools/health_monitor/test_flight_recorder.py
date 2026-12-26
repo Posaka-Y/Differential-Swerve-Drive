@@ -12,7 +12,8 @@ import time
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace as NS
+from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -25,7 +26,7 @@ from telemetry import HealthStore
 
 from tools.bagpack.mcap_reader import MAGIC
 from tools.health_monitor.flight import arm_points, model, scan_points, wheel_step
-from tools.health_monitor.observers import pad_sample
+from tools.health_monitor.observers import observe_pad, pad_sample, ros_callback
 from tools.health_monitor.records import decode_topic, trial_sample
 from tools.link import dsd_link as link
 
@@ -114,6 +115,130 @@ class DiagnosisTests(unittest.TestCase):
         self.assertIn("U1_STALE", self.codes(row))
         self.assertNotIn("U1_FAULT", self.codes())
 
+    def test_stopped_latch_cannot_assert_central_estop(self):
+        for state, reason in ((0, 0), (5, 7), (3, 0)):
+            with self.subTest(state=state):
+                row = sample(state, op_reason=reason)
+                row["wheels"][0]["unit_state"] |= 64
+                codes = self.codes(row)
+                s = self.s.snapshot()
+                alerts = {a["code"] for a in s["alerts"]}
+                self.assertEqual(s["central"]["estop_n"], 0)
+                self.assertNotIn("ESTOP", alerts)
+                self.assertNotIn("非常停止", s["diagnosis"]["banner"])
+                self.assertEqual("U1_STOPPED" in alerts, state == 3)
+                self.assertEqual(codes[0], {0: "OPTIONS_WAIT", 5: "CONFIGURATION", 3: "U1_STOPPED"}[state])
+                if state != 3:
+                    self.assertIn("停止保持", " ".join(s["diagnosis"]["notes"]))
+        self.assertEqual(self.codes(sample(5, op_reason=6))[0], "ESTOP")
+        self.assertEqual(self.codes(sample(0, estop_n=1))[0], "ESTOP")
+
+    def test_off_previous_drive_error_and_missing_are_history(self):
+        row = sample()
+        row["wheels"][2].update(unit_state=36 | 128, fault_code=4)
+        self.assertEqual(self.codes(row), ["OPTIONS_WAIT", "MOTOR_OFF"])
+        s = self.s.snapshot()
+        self.assertTrue(s["units"][2]["fault_history"])
+        self.assertEqual(s["units"][2]["fault_code"], 4)
+        self.assertEqual(s["overall"], "HEALTHY")
+        note = " ".join(s["diagnosis"]["notes"])
+        for word in ("U3", "前回", "限界超過", "軌道欠落", "PREPARE"):
+            self.assertIn(word, note)
+        self.codes(sample(1))
+        self.assertFalse(self.s.snapshot()["units"][2]["fault_history"])
+
+    def test_central_fault_precedes_host_abort(self):
+        row = dict(sample(5, op_reason=5), trial={"phase": "aborted", "reason": "ground session lost"})
+        self.assertEqual(self.codes(row)[:2], ["SENSOR_LOST", "HOST_ABORT"])
+        row["central"].update(op_state=0, op_reason=0)
+        self.assertEqual(self.codes(row)[0], "HOST_ABORT")
+
+    def test_drive_and_central_recovery_advice(self):
+        for code, terms in (
+            (2, ("C620", "80 °C以上", "10000 rpm以上")),
+            (4, ("120°超", "1406 rpm超", "10000 rpm以上")),
+        ):
+            row = sample(3)
+            row["wheels"][1]["fault_code"] = code
+            self.assertEqual(self.codes(row)[0], "U2_FAULT")
+            fix = self.s.snapshot()["diagnosis"]["resume"]
+            for term in terms:
+                self.assertIn(term, fix)
+            if code == 4:
+                self.assertNotIn("温度", fix)
+        for reason, terms in ((6, ("USB fault_N", "時計")), (7, ("CAN3", "Bus-Off", "駆動指令", "版"))):
+            self.codes(sample(5, op_reason=reason))
+            for term in terms:
+                self.assertIn(term, self.s.snapshot()["diagnosis"]["resume"])
+
+    def test_low_voltage_dwell_and_hysteresis(self):
+        def low(t, v):
+            self.t = t
+            return self.codes(dict(sample(), power={"battery_v": 24.0, "aux_v": v}))
+
+        self.assertNotIn("BATTERY_CRITICAL", low(100.0, 21.0))
+        self.assertNotIn("BATTERY_CRITICAL", low(101.999, 21.0))
+        self.assertEqual(low(102.0, 21.0)[0], "BATTERY_CRITICAL")
+        self.assertEqual(low(103.0, 21.2)[0], "BATTERY_CRITICAL")
+        self.assertNotIn("BATTERY_CRITICAL", low(104.0, 21.3))
+        low(105.0, 20.0)
+        low(106.0, 21.01)
+        self.assertNotIn("BATTERY_CRITICAL", low(107.0, 20.0))
+        self.assertEqual(low(109.0, 20.0)[0], "BATTERY_CRITICAL")
+        self.assertNotIn("BATTERY_CRITICAL", self.codes(sample(0, boot_id=4)))
+
+    def test_power_uses_central_sample_time_and_invalid_reset(self):
+        def update(us, v, fresh=True):
+            return self.codes(dict(sample(), power={"battery_v": v, "central_time_us": us, "fresh": fresh}))
+
+        update(0, 21.0)
+        self.t += 3
+        self.assertNotIn("BATTERY_CRITICAL", update(0, 21.0))
+        self.assertIn("BATTERY_CRITICAL", update(2_000_000, 21.0))
+        self.assertIn("BATTERY_CRITICAL", update(2_100_000, 25.0, False))
+        self.assertNotIn("BATTERY_CRITICAL", update(2_200_000, None))
+
+    def test_odom_link_field_expiry_requires_same_boot_and_peer(self):
+        self.assertNotIn("ODOM_LINK", self.codes(sample()))
+        self.assertNotIn("ODOM_LINK", self.codes(sample(odom_link_age_ms=999)))
+        self.assertEqual(self.codes(sample())[0], "ODOM_LINK")
+        self.assertNotIn("ODOM_LINK", self.codes(sample(peer_mask=7)))
+        self.assertNotIn("ODOM_LINK", self.codes(sample(odom_link_age_ms=0)))
+        self.assertIn("ODOM_LINK", self.codes(sample(odom_link_age_ms=1000)))
+        self.assertNotIn("ODOM_LINK", self.codes(sample(boot_id=4)))
+
+    def test_preparing_survives_arm_window_until_start_or_timeout(self):
+        self.codes(sample())
+        self.codes(dict(sample(control_epoch=5), mode_req=1))
+        self.t += 3.999
+        codes = self.codes(sample(control_epoch=5))
+        self.assertEqual(codes[0], "PREPARING")
+        self.assertNotIn("OPTIONS_WAIT", codes)
+        self.assertIn("再押下不要", self.s.snapshot()["diagnosis"]["banner"])
+        self.t += 0.001
+        self.assertEqual(self.codes(sample(control_epoch=5, op_reason=8))[0], "START_TIMEOUT")
+        self.assertIn("前回", self.s.snapshot()["diagnosis"]["reason"])
+        self.assertNotIn("PREPARING", self.codes(sample(1, control_epoch=6)))
+        self.assertEqual(self.codes(sample(control_epoch=6, op_reason=9))[0], "STOP_TIMEOUT")
+        self.assertNotIn("PREPARING", self.codes(sample(boot_id=4, control_epoch=7)))
+
+    def test_upper_homing_and_switches_are_not_drive_gates(self):
+        upper = {"homed": False, "limit_flags": 5}
+        self.assertEqual(
+            self.codes(dict(sample(), upper=upper))[:3], ["OPTIONS_WAIT", "NOT_HOMED", "UPPER_LIMIT"]
+        )
+        self.assertEqual(self.codes(dict(sample(3), upper=upper)), [])
+        notes = " ".join(self.s.snapshot()["diagnosis"]["notes"])
+        self.assertIn("原点未確立", notes)
+        self.assertIn("Z上限", notes)
+        self.assertIn("Z下限", notes)
+
+    def test_ready_missing_input_is_unknown(self):
+        self.assertEqual(self.codes(sample(2)), [])
+        d = self.s.snapshot()["diagnosis"]
+        self.assertIn("許可R1が未観測", d["banner"])
+        self.assertNotIn("阻害理由なし", d["banner"])
+
     def test_odom_clock_and_history(self):
         row = sample(3, raw_age_ms=29, quality=5, odom_fault_cause=2, odom_tx_drops=106, odom_boot=9)
         row["odom"]["age_ms"] = 45  # host latency does not establish a 30 ms CAN failure
@@ -179,6 +304,24 @@ class DiagnosisTests(unittest.TestCase):
             self.assertIn("PROBE_TIMEOUT", self.codes(dict(row, polarity_ack=ack)))
         self.assertEqual(self.codes(dict(row, polarity_ack={"boot": 3, "epoch": 4, "mask": 2})), [])
 
+    def test_probe_ack_seen_even_if_host_times_out_and_stops(self):
+        self.codes(dict(sample(2), polarity_set=2))
+        self.t += 0.0014
+        self.codes(dict(sample(2), polarity_ack={"boot": 3, "epoch": 4, "mask": 2}))
+        self.t += 0.4
+        trial = {"phase": "aborted", "reason": "POLARITY_ACK timeout", "polarity_phase": "ABORT"}
+        codes = self.codes(dict(sample(2), trial=trial, mode_req=4))
+        self.assertEqual(codes[:2], ["PROBE_ACK_NOT_STILL", "HOST_ABORT"])
+        d = self.s.snapshot()["diagnosis"]
+        self.assertIn("3 rpm以下", d["resume"])
+        self.assertNotIn("未観測", d["reason"])
+        self.assertTrue(self.s.snapshot()["flight"]["ack_seen"])
+        self.codes(dict(sample(2), polarity_set=2, trial={}))
+        self.assertFalse(self.s.snapshot()["flight"]["ack_seen"])
+        self.codes(dict(sample(2), polarity_ack={"boot": 3, "epoch": 4, "mask": 2}))
+        self.codes(sample(2, control_epoch=5))
+        self.assertFalse(self.s.snapshot()["flight"]["ack_seen"])
+
     def test_edges_held_release_short_and_arm_are_distinct(self):
         p = {"connected": True, "neutral": True, "options": True, "pad_r1": False}
         row = dict(sample(), input=p)
@@ -235,10 +378,41 @@ class DiagnosisTests(unittest.TestCase):
         self.t += 0.16
         self.assertFalse(self.s.snapshot()["diagnosis"]["input"]["released"])
 
-    def test_evdev_press_and_release_between_polls(self):
-        from types import SimpleNamespace as NS
+    @unittest.skipUnless(shutil.which("node"), "Recorder UI test requires Node")
+    def test_ui_disconnect_theta_truncation_and_gap_escaping(self):
+        row = sample(5, op_reason=7, drive1_sequence_gaps="<em>unknown</em>")
+        row["upper"] = {"theta_rad": 0, "z_m": 0.1, "r_m": 0.2}
+        self.codes(row)
+        data = self.s.snapshot()
+        data["replay"] = {"id": "demo", "time_s": 1, "duration_s": 2, "truncated": True}
+        subprocess.run(
+            ["node", "test_recorder_ui.js"], cwd=HERE, input=json.dumps(data), text=True, check=True
+        )
 
-        e = NS(
+    def test_physical_monitor_loss_falls_back_to_command_only(self):
+        physical = self.s.flight.physical
+        physical.observe({"connected": True, "pad_r1": True, "neutral": True}, self.t)
+        row = dict(
+            sample(2), trial={"scenario": "multi"}, input={"connected": True, "r1": True, "neutral": True}
+        )
+        self.assertIn("R1_INHIBIT", self.codes(row))
+        self.t += 0.150
+        self.assertEqual(self.codes(row), [])
+        self.assertIn("物理入力の監視が停止", " ".join(self.s.snapshot()["diagnosis"]["notes"]))
+        physical.observe({"connected": False}, self.t)
+        self.assertEqual(self.codes(row), [])
+        self.assertTrue(self.s.snapshot()["flight"]["physical_lost"])
+        self.t += 0.15
+        self.assertIn("COMMAND_STALE", self.codes(sample(2)))
+        self.s.reset()
+        self.s.flight.physical.observe({"connected": False}, self.t)
+        self.assertIn("COMMAND_STALE", self.codes(sample(2)))
+
+
+class ObserverTests(unittest.TestCase):
+    def setUp(self):
+
+        self.e = NS(
             EV_KEY=1,
             EV_SYN=0,
             SYN_DROPPED=3,
@@ -253,20 +427,80 @@ class DiagnosisTests(unittest.TestCase):
             ABS_HAT0X=16,
             ABS_HAT0Y=17,
         )
-        events = [
-            NS(type=1, code=315, value=1, timestamp=lambda: 1.0),
-            NS(type=1, code=315, value=0, timestamp=lambda: 1.008),
-        ]
-        dev = NS(
-            active_keys=lambda: [311, 309], read=lambda: events, absinfo=lambda _: NS(min=-1, max=1, value=0)
-        )
-        p = pad_sample(dev, e)
+        self.press = NS(type=1, code=315, value=1, timestamp=lambda: 1.0)
+        self.release = NS(type=1, code=315, value=0, timestamp=lambda: 1.008)
+        self.queue = [[self.press], [self.release]]
+
+        def read():
+            if not self.queue:
+                raise BlockingIOError
+            return self.queue.pop(0)
+
+        def active_keys():
+            self.queue.clear()  # EVIOCGKEY flushes pending EV_KEY events on this reader
+            return [311, 309]
+
+        self.dev = NS(active_keys=active_keys, read=read, absinfo=lambda _: NS(min=-1, max=1, value=0))
+
+    def test_evdev_press_and_release_between_polls(self):
+        p = pad_sample(self.dev, self.e)
         self.assertEqual((p["pad_r1"], p["extra"], p["duration_ms"]), (True, [309], 8))
         self.assertTrue(p["options_event"])
         self.assertFalse(p["options"])
 
+    def test_dropped_events_resync_without_inventing_a_tap(self):
+        self.queue.insert(1, [NS(type=self.e.EV_SYN, code=self.e.SYN_DROPPED)])
+        p = pad_sample(self.dev, self.e)
+        self.assertTrue(p["connected"])
+        self.assertTrue(p["pad_r1"])
+        self.assertNotIn("options_event", p)
+
+    def test_evdev_reader_is_bounded_even_if_always_readable(self):
+        self.dev.read = Mock(return_value=[self.press, self.release])
+        self.assertTrue(pad_sample(self.dev, self.e)["options_event"])
+        self.assertLessEqual(self.dev.read.call_count, 8)
+
+        def flood():
+            yield from [self.press] * 512
+            self.fail("event budget exhausted")
+
+        self.dev.read = flood
+        self.assertTrue(pad_sample(self.dev, self.e)["connected"])
+
+    def test_device_discovery_retries_oserror(self):
+        self.dev.close = Mock()
+        stop = Mock()
+        stop.is_set.side_effect = [False, False, True]
+        stop.wait.side_effect = [False, True]
+        with (
+            patch.dict(sys.modules, {"evdev": NS(ecodes=self.e)}),
+            patch("tools.linux.v3_preflight.find_dualsense", side_effect=[OSError(), self.dev]) as find,
+        ):
+            observe_pad(HealthStore(), stop)
+        self.assertEqual(find.call_count, 2)
+        self.dev.close.assert_called_once()
+
+    def test_bad_ros_callback_does_not_disable_subscription(self):
+        store = HealthStore()
+        callback = ros_callback(store, threading.Event(), "/cmd/mode_req", "UInt8MultiArray")
+        callback(b"bad", {"source_timestamp": time.time_ns()})
+        self.assertEqual(store.snapshot()["events"][0]["category"], "OBSERVE")
+        callback(b"\0\1\0\0" + pack("IIIB", 0, 0, 1, 1), {"source_timestamp": time.time_ns()})
+        self.assertEqual(store.snapshot()["flight"]["request"], "ARM")
+
 
 class GeometryTests(unittest.TestCase):
+    def test_zero_theta_is_unmeasured_and_z_r_still_available(self):
+        store = HealthStore()
+        for theta in (0.0, -math.pi):
+            store.ingest_monitor_v1_snapshot(
+                dict(sample(2), upper={"z_m": 0.12, "r_m": 0.19, "theta_rad": theta})
+            )
+            s = store.snapshot()
+            self.assertEqual(s["flight"]["arm"]["theta_measured"], theta != 0)
+            self.assertEqual(s["central"]["upper"]["z_m"], 0.12)
+            self.assertEqual(s["central"]["upper"]["r_m"], 0.19)
+
     def test_config_and_joints(self):
         m = model()
         self.assertEqual(len(m["field"]["timber"]), 16)
@@ -571,6 +805,57 @@ class ReplayTests(unittest.TestCase):
         self.manager.current.thread.join(1)
         self.assertEqual(self.store.snapshot()["connection_state"], "error")
         self.manager.stop()
+
+    def test_mcap_recovers_before_partial_last_record_header_or_footer(self):
+        p = self.local / "power-cut.mcap"
+        bag(p)
+        complete = p.read_bytes()
+        self.assertFalse(Timeline(p).truncated)
+        # DataEnd header, DataEnd body and final magic respectively.
+        for lost in (47, 39, 1):
+            with self.subTest(lost=lost):
+                p.write_bytes(complete[:-lost])
+                t = Timeline(p)
+                self.assertTrue(t.truncated)
+                self.assertEqual(len(t.rows), 5)
+                t.seek(self.store, t.duration)
+                self.assertIn("operator timeout", self.store.snapshot()["diagnosis"]["banner"])
+        self.manager.start_log(p)
+        try:
+            for _ in range(100):
+                if self.manager.replay_control() is not None:
+                    break
+                time.sleep(0.01)
+            self.assertTrue(self.manager.replay_control()["truncated"])
+            self.assertTrue(self.store.snapshot()["replay"]["truncated"])
+        finally:
+            self.manager.stop()
+
+    def test_jsonl_rewind_restores_preparing_and_battery_state(self):
+        path = self.local / "prepare.jsonl"
+        samples = [
+            dict(sample(control_epoch=epoch), power={"battery_v": v}, t=t)
+            for t, epoch, v in [
+                (0, 1, 24.0),
+                (0.1, 2, 21.0),
+                (0.5, 2, 21.0),
+                (2.1, 2, 21.0),
+                (2.3, 2, 21.2),
+                (5, 2, 21.3),
+            ]
+        ]
+        path.write_text("".join(json.dumps(row) + "\n" for row in samples))
+        t = Timeline(path)
+        self.assertTrue(any(m["kind"] == "state" and "PREPARING" in m["label"] for m in t.markers))
+        self.assertFalse(any(m["kind"] == "anomaly" and "READY待ち" in m["label"] for m in t.markers))
+        for at, primary in [
+            (2.3, "BATTERY_CRITICAL"),
+            (0.5, "PREPARING"),
+            (5, "OPTIONS_WAIT"),
+            (0, "OPTIONS_WAIT"),
+        ]:
+            t.seek(self.store, at)
+            self.assertEqual(self.store.snapshot()["diagnosis"]["blockers"][0]["code"], primary)
 
 
 if __name__ == "__main__":
