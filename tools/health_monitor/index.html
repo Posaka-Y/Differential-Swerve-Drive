@@ -304,6 +304,7 @@
             <button id="closer" aria-label="拡大"><svg><use href="#plus"/></svg></button>
           </div>
           <button id="detailsButton" aria-haspopup="dialog">診断・入力履歴</button>
+          <button id="opponentButton" aria-haspopup="dialog">相手機の観察</button>
           <button id="settings" aria-haspopup="dialog">接続設定</button>
         </div>
       </details>
@@ -402,6 +403,10 @@
     </div>
   </footer>
 </div>
+<dialog id="opponentDialog" aria-label="相手機の観察">
+  <form method="dialog"><button>モニターに戻る</button></form>
+  <iframe id="opponentFrame" title="端末内の試合メモ"></iframe>
+</dialog>
 <dialog id="diagnosticDialog" aria-label="状態と診断">
   <form method="dialog">
     <div role="tablist" aria-label="詳細の切り替え">

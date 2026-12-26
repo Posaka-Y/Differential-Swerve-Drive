@@ -12,7 +12,7 @@ python3 mobile/serve.py --ip 10.42.0.1 --central-v3-api --http-port 8766
 
 ブラウザーでは `http://10.42.0.1:8766` を開きます。APK と CA は不要です。HTTP は平文で監視元の切替も可能です。不要なら `--http-port` を省略します。
 
-Pixel 5a の既存 v0.5.0 は、表示された `DSD-monitor-CA.crt` をアプリ内で読み込み、`https://10.42.0.1:8765` に接続します。従来の `GET /api/v1/state` を使うため再ビルド不要です。ROS 2 の合算電流はブラウザーで確認できます。
+Pixel 5a では、表示された `DSD-monitor-CA.crt` をアプリ内で読み込み、`https://10.42.0.1:8765` に接続します。監視には既存 v0.5.0 と同じ `GET /api/v1/state` を使います。相手の観察を1タップで入力するには [v0.6.0 の開発用APK](../output/mobile/dsd-monitor.apk) を使います。ROS 2 の合算電流はブラウザーで確認できます。
 
 `--central-v3-api [URL]` は既定で `http://127.0.0.1:8780` を参照し、USB を開きません。単体点検には `--central-v3 [DEVICE]`、オフライン確認には `--health-demo` を指定できます。[監視元と自動起動の詳細](../tools/health_monitor/README.md)
 
@@ -58,10 +58,24 @@ Androidが「インターネット接続なし」と表示しても機体Wi-Fi�
 - **バッテリー**　対象はロボットの主電源。Central V3 は J511 / J512 の有効な電圧の低い方を表示する。
 - **次のシーケンス**　候補選択は端末上の下書き。同梱の候補は操作を試すための例で、選んでもロボットは動かない。
 
-**相手機の観察（端末内の試合メモ）**　「相手機の観察」から進入・退出と第1〜第4トレンチ、または失敗と対象作業を選ぶ。「記録・訂正」で入力時刻を確認し、見間違いを取り消せる。Wi-Fi切断やアプリ再起動後にも同じ試合の記録が残る。試合を切り替えるときは「新しい試合」を押す。
+### 相手機の観察
+
+「相手機の観察」を開き、T1〜T4の行で **進入・搭載・接地・手離れ・退出中・退出・不明** を1タップする。1列につき最新の観察と入力時刻を表示する。見えなくなったときは「不明」を使う。「直前を取消」で戻し、「履歴・訂正」から個別の取消・復元ができる。
+
+「かごずれ」から列と方向を記録する。第1側と第4側はフィールドの列番号、手前は自陣側、奥は相手側。直ったら「定位置」を選ぶ。ずれや「作業失敗」を記録しても、各列の相手の状態は変わらない。
+
+端末内の試合メモはWi-Fi切断やアプリ再起動後にも残る。切替時だけ「新しい試合」を押し、確認する。従来の観察履歴を引き継ぐ。機体には送信せず、[ブラウザー版](../output/sim-review/match-20261226/opponent.html)とも同期しない。
 
 ## 開発
 
 Androidのソース・ビルドは `mobile/android/`、ログとUSBの変換は `mobile/bridge.py`、LAN用の証明書・配信起動は `mobile/serve.py`。初版のネットワークAPIは読取専用の `GET /api/v1/state`。地図と作業指示は[基本設計](../docs/software/MOBILE_ROBOT_APPLICATION_DESIGN.md)の後続段階。
 
 APKの再ビルドは `mobile/android/build.sh --setup`。Linux x86_64で必要なツールをユーザーキャッシュへ取得する。2回目からは `mobile/android/build.sh` で更新できる。mini PCの変換処理の回帰試験は `python3 -m unittest mobile.test_bridge`。
+
+観察記録の互換性と訂正のテストにはJDKを使う。
+
+~~~bash
+classes=$(mktemp -d)
+javac --release 8 -encoding UTF-8 -d "$classes" mobile/android/src/org/dsd/monitor/OpponentBoard.java mobile/android/test/org/dsd/monitor/OpponentBoardTest.java
+java -ea -cp "$classes" org.dsd.monitor.OpponentBoardTest
+~~~

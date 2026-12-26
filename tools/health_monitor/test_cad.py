@@ -170,6 +170,7 @@ class CadTests(unittest.TestCase):
                     self.assertEqual(err.exception.code, 304)
                     for route in (
                         "/static/swerve-trace.svg",
+                        "/opponent.html",
                         "/cad.mjs",
                         "/recorder.css",
                         "/static/three-loader.min.mjs",

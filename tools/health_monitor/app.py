@@ -42,6 +42,7 @@ from tools.health_monitor.flight import model
 
 INDEX_HTML = (HERE / "index.html").read_bytes()
 ASSETS = {
+    "/opponent.html": "text/html; charset=utf-8",
     "/flight.js": "text/javascript; charset=utf-8",
     "/traces.js": "text/javascript; charset=utf-8",
     "/recorder.css": "text/css; charset=utf-8",

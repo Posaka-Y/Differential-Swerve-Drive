@@ -12,6 +12,7 @@
 
 | 論点 | 決定 |
 |---|---|
+| 競技中の相手機の観察 | 2026-12-26 ユーザー指定。相手の動きは人がGUIから簡単に記録できるようにする。[観察画面](../output/sim-review/match-20261226/opponent.html)ではトレンチ別に接地・手離れ・退出中・退出を区別し、かごのずれと作業失敗を別記する。現版は端末内で完結し、手入力から進入許可や機体指令を生成しない。[使い方](software/MOBILE_ROBOT_APPLICATION_DESIGN.md#人が判断することと相手機の観察入力) |
 | SWERVE TRACE の外観と未計測箇所 | 2026-12-26。元の URDF の外観を関節別に軽量化して同梱し、WebGL 2 で表示する。Canvas の簡易表示を残す。上半身を収録していないログでのみ明示した参考姿勢を切替可能にする。過去ログの PARTIAL は参考位置として色分けし、ライブ・制御・運転許可の FULL 判定を維持する。[表示仕様](software/V3_FLIGHT_RECORDER_AND_BLOCKER_UI_2026-12-26.md) |
 | FAULT 解除後の Options 解放確認 | 2026-12-26。`OperationController` は `FAULT` 解除時に過去の中立解放キャッシュを引き継がず、`CLEAR_FAULT` 以降の新規中立解放を観測するまで `PREPARE` を受理しない（[運転・通信ライフサイクル](communication/OPERATION_AND_SIM_CONTRACT.md)準拠）。次期ビルドから適用し、配備済み R15 バイナリは build ID で固定維持。[検証報告](testing/V3_CHAOS_AND_REGRESSION_2026-12-26.md) |
 | V3 軌道追従の補正 | 2026-12-22。位置・方位の補正は中央200 Hzで行い、値は [control_gains.json](../config/control_gains.json) を実機・SIL・夜間既定の唯一の出所とする。初期値はV2実機実績の4.5/3.5、上限0.20 m/s・0.60 rad/s、D項0、低速の弱め幅0.05 m/s。機体定数ハッシュとは分け、実値は `CONTROL_DIAG` で記録する（不一致でも始動は止めない）。[経緯](../firmware/PROGRESS.md) |

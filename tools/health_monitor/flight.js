@@ -626,6 +626,12 @@ function mountRecorder($,post) {
     $(tab+"Tab").focus();
   }
   $("stageButton").onclick=$("detailsButton").onclick=()=>openDetails("diagnosis");
+  $("opponentButton").onclick=()=>{
+    $("displaySettings").open=false;
+    const frame=$("opponentFrame");
+    if(!frame.hasAttribute("src"))frame.src="/opponent.html";
+    $("opponentDialog").showModal();
+  };
   $("armLabel").onclick=()=>openDetails("telemetry");
   const menus=[$("displaySettings"),$("events")];
   document.addEventListener("pointerdown",e=>{
