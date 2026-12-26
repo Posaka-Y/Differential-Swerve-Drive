@@ -212,7 +212,7 @@ def build_default_jobs(run_root: Path = DEFAULT_RUN_ROOT) -> list[SimJob]:
                 "--output", out("day3/opening-red11-short"),
             ],
             timeout_s=5400,
-            output_path=out("day3/opening-red11-short/summary.json"),
+            output_path=out("day3/opening-red11-short"),
             env=ie,
         ),
         SimJob(
@@ -310,7 +310,7 @@ def build_default_jobs(run_root: Path = DEFAULT_RUN_ROOT) -> list[SimJob]:
             title="第3トレンチ木枠直線照合評価＋平行壁部分補正ゲインスイープ",
             cmd=[
                 "bash", "-lc",
-                f'"{ip}" tools/localization/eval_trench_lines.py > "{out("day5/trench-lines-eval.txt")}" '
+                f'"{ip}" -m tools.localization.eval_trench_lines > "{out("day5/trench-lines-eval.txt")}" '
                 f'&& "{ip}" -m simulation.isaac_sim.localization_corridor_trials --gain-sweep '
                 f'> "{out("day5/corridor-gain-sweep.txt")}"',
             ],
@@ -423,10 +423,10 @@ def build_default_jobs(run_root: Path = DEFAULT_RUN_ROOT) -> list[SimJob]:
             cmd=[
                 ip, "simulation/isaac_sim/opening_side_push.py",
                 "--seeds", "32",
-                "--output", out("night7/opening-side-push-32"),
+                "--output", out("night7/opening-side-push-32.csv"),
             ],
             timeout_s=18000,
-            output_path=out("night7/opening-side-push-32"),
+            output_path=out("night7/opening-side-push-32.csv"),
             env=ie,
         ),
 
@@ -436,10 +436,10 @@ def build_default_jobs(run_root: Path = DEFAULT_RUN_ROOT) -> list[SimJob]:
             day=8,
             slot="day",
             track="sub",
-            title="【サブ】球捕球ベンチ＋赤/青かご投入ベンチ＋曲線経路計算時間",
+            title="【サブ】球捕球ベンチ＋赤/青かご投入ベンチ",
             cmd=[
                 "bash", "-lc",
-                f'"{ip}" simulation/isaac_sim/ball_pickup_bench.py --competition --library "{UPPER_LIB}" '
+                f'"{ip}" simulation/isaac_sim/ball_pickup_bench.py --library "{UPPER_LIB}" '
                 f'> "{out("day8/ball-pickup-bench.txt")}" '
                 f'&& "{ip}" simulation/isaac_sim/camp_deposit_bench.py --library "{UPPER_LIB}" '
                 f'--team both --count 4 --output "{out("day8/camp-deposit-both")}"',
@@ -589,6 +589,13 @@ def select_next_job(
     now = now or datetime.now(TOKYO)
     records = state.get("jobs", {})
     window_slot = current_slot(now)
+    today_iso = now.astimezone(TOKYO).date().isoformat()
+    night_ran_today = any(
+        j.slot == "night"
+        and records.get(j.job_id, {}).get("started_at", "")[:10] == today_iso
+        and records.get(j.job_id, {}).get("status") in ("done", "failed", "timeout")
+        for j in jobs
+    )
 
     for job in jobs:
         if only_job_id and job.job_id != only_job_id:
@@ -602,6 +609,8 @@ def select_next_job(
             if window_slot == "buffer":
                 continue
             if job.slot != window_slot:
+                continue
+            if job.slot == "night" and night_ran_today:
                 continue
         if not dependencies_met(job, state):
             # If any dependency failed/timed out, mark skipped_dep later; otherwise wait.
@@ -631,6 +640,16 @@ def mark_blocked_jobs(jobs: list[SimJob], state: dict) -> bool:
 
 
 def ensure_native_libs() -> None:
+    main_output = Path.home() / "Desktop/Differential-Swerve-Drive/output"
+    full_28 = ROOT / "output/isaac-sim-2026-11-28-full"
+    if not full_28.exists() and (main_output / "isaac-sim-2026-11-28-full").exists():
+        full_28.parent.mkdir(parents=True, exist_ok=True)
+        full_28.symlink_to(main_output / "isaac-sim-2026-11-28-full")
+    catcher_usdc = ROOT / "output/isaac-sim-2026-11-29-lidar/catcher_mount.usdc"
+    src_catcher = main_output / "isaac-sim-2026-11-29-lidar/catcher_mount.usdc"
+    if not catcher_usdc.exists() and src_catcher.exists():
+        catcher_usdc.parent.mkdir(parents=True, exist_ok=True)
+        catcher_usdc.symlink_to(src_catcher)
     if CONTROL_LIB.exists() and F405_LIB.exists() and UPPER_LIB.exists() and HOMING_LIB.exists() and HOMING_TEST_BIN.exists():
         return
     subprocess.run(
@@ -751,12 +770,9 @@ def run_single_job(
     log_dir.mkdir(parents=True, exist_ok=True)
     log_path = log_dir / f"{job.job_id}.log"
 
-    # Ensure parent directories of declared output_path exist.
+    # Ensure parent directory of declared output_path exists without pre-creating target dir/file itself.
     out_p = Path(job.output_path)
-    if out_p.suffix:
-        out_p.parent.mkdir(parents=True, exist_ok=True)
-    else:
-        out_p.mkdir(parents=True, exist_ok=True)
+    out_p.parent.mkdir(parents=True, exist_ok=True)
 
     if dry_run:
         print(f"[DRY-RUN] {job.job_id} ({job.slot}/{job.track}): {' '.join(cmd)}")

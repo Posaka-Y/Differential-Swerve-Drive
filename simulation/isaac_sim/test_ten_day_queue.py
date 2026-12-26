@@ -45,6 +45,17 @@ class TenDayQueueTest(unittest.TestCase):
         self.assertEqual(state["jobs"]["d2"]["status"], "skipped_dep")
         self.assertIsNone(q.select_next_job(jobs, state, allowed_slot="any", ignore_window=False, now=day_now))
 
+    def test_at_most_one_night_job_per_calendar_date(self):
+        jobs = [
+            q.SimJob("n1", 1, "night", "main", "Night 1", ["true"], 60, "/tmp/n1"),
+            q.SimJob("n2", 2, "night", "main", "Night 2", ["true"], 60, "/tmp/n2"),
+        ]
+        night_now = datetime(2026, 12, 26, 2, 0, tzinfo=q.TOKYO)
+        state = {"jobs": {"n1": {"status": "failed", "started_at": "2026-12-26T00:01:00+09:00"}}}
+        self.assertIsNone(q.select_next_job(jobs, state, allowed_slot="any", ignore_window=False, now=night_now))
+        next_night = datetime(2026, 12, 27, 0, 5, tzinfo=q.TOKYO)
+        self.assertEqual(q.select_next_job(jobs, state, allowed_slot="any", ignore_window=False, now=next_night).job_id, "n2")
+
     def test_summary_generation(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td) / "run"
