@@ -2,6 +2,16 @@
 
 ロボットの正常性（CAN バス健全性・INA228 バッテリー電圧/電流・駆動 3 ユニットの電流/温度/エラー/鮮度・F405 ODOM/IMU）を **読み取り専用** でリアルタイム監視する軽量モニターです。アクチュエーター指令や電源 ON / Flash 書込みは一切送信しません。
 
+## V3 の停止理由と 3D 記録再生
+
+[フライトレコーダーの操作・判定根拠・対応形式](../../docs/software/V3_FLIGHT_RECORDER_AND_BLOCKER_UI_2026-12-26.md)。上端の1行と入力履歴で状態を確認できます。3D・タイムラインはオフラインで使えます。MCAP は単一ファイルを選び、JSONL は再生または追従を選びます。
+
+```sh
+python3 tools/health_monitor/app.py --headless --log "$BAG" --replay
+```
+
+標準 API にない入力・走査の追加観測は同じ mini PC の V3 API 監視時に `--observe-ros` と `--observe-pad` で有効にします。自動往復では `--input-profile multi` で物理 R1 が不要なことを開始前から表示できます。これらは表示専用です。
+
 ## Central V3 と ROS 2
 
 リポジトリ直下から起動します。IP は mini PC の機体 LAN アドレスに置き換えてください。

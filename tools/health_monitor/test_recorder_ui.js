@@ -1,0 +1,65 @@
+// DOM contract test run by test_flight_recorder.py. No browser, timers or network.
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+
+function element() {
+  const classes = new Set();
+  return {
+    style: {}, children: [], textContent: "", html: null,
+    classList: {
+      add: name => classes.add(name), remove: name => classes.delete(name),
+      contains: name => classes.has(name), toggle() {},
+    },
+    get innerHTML() {
+      return this.html ?? String(this.textContent).replaceAll("&","&amp;")
+        .replaceAll("<","&lt;").replaceAll(">","&gt;");
+    },
+    set innerHTML(v) { this.html = v; },
+    append(child) { this.children.push(child); },
+    replaceChildren(...children) { this.children = children; this.textContent = ""; this.html = null; },
+    getContext() { return {clearRect() {}, fillText() {}}; },
+    parentElement: {style:{}, firstElementChild:{}}, previousElementSibling:{},
+  };
+}
+
+const elements = new Map();
+const get = id => {
+  if (!elements.has(id)) elements.set(id,element());
+  return elements.get(id);
+};
+const document = {body:element(), getElementById:get, createElement:element};
+const context = vm.createContext({
+  document, performance, fetch:()=>new Promise(()=>{}),
+  AbortSignal:{timeout() {}}, ResizeObserver:class { observe() {} },
+  requestAnimationFrame() {}, setTimeout() {}, setInterval() {},
+  sample: JSON.parse(fs.readFileSync(0,"utf8")),
+});
+const html = fs.readFileSync("index.html","utf8");
+vm.runInContext(fs.readFileSync("flight.js","utf8"),context);
+vm.runInContext(html.split("<script>")[1].split("</script>")[0],context);
+vm.runInContext("render(sample)",context);
+
+assert.match(get("timeText").textContent,/末尾欠損/);
+assert.match(get("armText").textContent,/θ 未計測/);
+assert.match(get("upper").textContent,/theta_rad 未計測/);
+assert.equal(get("armText").style.color,"#92a7bc");
+assert.match(get("canTableBody").innerHTML,/&lt;em&gt;/);
+assert.doesNotMatch(get("canTableBody").innerHTML,/<em>/);
+assert.ok(get("blockers").children.length);
+assert.equal(get("whyStage").textContent,"FAULT");
+
+vm.runInContext("recorder.disconnect()",context);
+assert.equal(get("whyStage").textContent,"状態不明");
+assert.equal(get("whyRequest").textContent,"—");
+assert.equal(get("whyReason").textContent,"監視通信が途絶");
+assert.equal(get("blockers").children.length,0);
+assert.equal(get("badges").children.length,0);
+assert.equal(get("padText").textContent,"");
+assert.equal(get("op").textContent,"");
+assert.equal(get("scrub").hidden,true);
+assert.ok(document.body.classList.contains("sourceLost"));
+vm.runInContext("render(sample)",context);
+assert.equal(get("whyStage").textContent,"FAULT");
+assert.ok(!document.body.classList.contains("sourceLost"));

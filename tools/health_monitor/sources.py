@@ -1,24 +1,26 @@
 """Read-only Central V3 API and USB, V2 USB, JSONL replay and demo sources."""
 from __future__ import annotations
 
-from urllib.request import urlopen
-from http.client import HTTPException
 import errno
 import json
 import math
-from pathlib import Path
 import struct
 import threading
 import time
 import zlib
+from http.client import HTTPException
+from pathlib import Path
+from urllib.request import urlopen
 
 from telemetry import (
     DIAG_STRUCT,
-    HealthStore,
     STATE_STRUCT,
+    HealthStore,
 )
 
 from tools.constants.robot_constants import CONSTANTS_HASH
+from tools.health_monitor.observers import start_taps
+from tools.health_monitor.replay import ReplaySource
 from tools.link import dsd_link as link
 
 V3_RX = {link.HELLO,link.STATE_FAST,link.DRIVE_STATE,link.IMU_ODOM_RAW,link.UPPER_STATE,
@@ -34,7 +36,9 @@ def discover_serial_ports() -> list[dict]:
     """Find candidate Central V2 / Teensy USB CDC ports without touching unrelated devices."""
     found: list[dict] = []
     if Path("/dev/dsd-central").exists():
-        found.append(dict(path="/dev/dsd-central",name="dsd-central",priority=-2,kind="central_v3"))
+        found.append(
+            {"path": "/dev/dsd-central", "name": "dsd-central", "priority": -2, "kind": "central_v3"}
+        )
     by_id = Path("/dev/serial/by-id")
     if by_id.is_dir():
         for entry in sorted(by_id.iterdir()):
@@ -54,14 +58,15 @@ def discover_serial_ports() -> list[dict]:
 
 
 def discover_recent_logs(limit: int = 15) -> list[dict]:
-    """Locate recent .jsonl test logs under .local/ for quick replay or live tail."""
+    """Locate recent MCAP and JSONL test logs under .local/ for quick replay or live tail."""
     local_dir = REPO_ROOT / ".local"
     if not local_dir.is_dir():
         return []
     candidates: list[tuple[float, Path]] = []
-    for path in local_dir.rglob("*.jsonl"):
-        name = path.name.lower()
-        if "lidar" in name:
+    for path in local_dir.rglob("*"):
+        if path.suffix not in (".jsonl", ".mcap") or not path.resolve().is_relative_to(local_dir):
+            continue
+        if "lidar" in path.name.lower() and path.suffix == ".jsonl":
             continue
         try:
             st = path.stat()
@@ -461,60 +466,32 @@ class CentralV2UsbSource(BaseSource):
 
 
 class LogTailSource(BaseSource):
-    """Tail a live test .jsonl file or replay an existing recording."""
+    """Follow appended JSONL records without consuming an unfinished line."""
 
-    def __init__(self, store: HealthStore, path: str | Path, replay: bool = False, speed: float = 1.0):
+    def __init__(self, store, path):
         super().__init__(store)
         self.path = Path(path)
-        self.replay = replay
-        self.speed = max(0.1, speed)
 
-    def run(self) -> None:
+    def run(self):
         label = self.path.name
-        if not self.path.exists():
-            self.store.set_connection("log", "error", label, f"ファイルが見つかりません: {self.path}")
-            return
-        mode_str = f"再生 ({self.speed:.1f}x)" if self.replay else "ライブログ追従"
-        self.store.set_connection("log", "connected", label, mode_str)
-
         try:
-            with self.path.open("r", encoding="utf-8", errors="ignore") as f:
-                if not self.replay:
-                    # Read last ~64KB to populate current state immediately, then tail
-                    f.seek(0, 2)
-                    size = f.tell()
-                    f.seek(max(0, size - 65536))
-                    if size > 65536:
-                        f.readline()  # discard partial line
-                batch_count = 0
+            with self.path.open("rb") as stream:
+                self.store.set_connection("log", "connected", label, "ライブログ追従")
+                size = stream.seek(0, 2)
+                if size > 65536:
+                    stream.seek(size - 65536)
+                    stream.readline()
                 while not self.stop_event.is_set():
-                    offset=f.tell()
-                    line = f.readline()
-                    if not self.replay and line and not line.endswith("\n"):
-                        f.seek(offset)
-                        self.stop_event.wait(.05)
-                        continue
-                    if not line:
-                        if self.replay:
-                            self.store.record_event("info", "LOG", f"再生完了: {label} (先頭からループ)")
-                            self.stop_event.wait(1.0)
-                            f.seek(0)
-                            continue
+                    offset = stream.tell()
+                    line = stream.readline()
+                    if not line.endswith(b"\n"):
+                        stream.seek(offset)
                         self.stop_event.wait(0.05)
                         continue
-                    line = line.strip()
-                    if not line.startswith("{"):
-                        continue
                     try:
-                        obj = json.loads(line)
-                    except ValueError:
+                        self.store.ingest_jsonl_record(json.loads(line))
+                    except (ValueError, TypeError, KeyError, AttributeError):
                         continue
-                    self.store.ingest_jsonl_record(obj)
-                    if self.replay:
-                        batch_count += 1
-                        if batch_count >= 12:
-                            batch_count = 0
-                            self.stop_event.wait(0.02 / self.speed)
         except OSError as exc:
             self.store.set_connection("log", "error", label, str(exc))
 
@@ -650,6 +627,30 @@ class DemoSource(BaseSource):
                     "voltage_warning": "low" if fault else "normal",
                 }, now=now)
 
+            with self.store.lock:
+                f = self.store.flight
+                pose = [1.22 + 0.52 * math.sin(0.5 * t), 3.46 + 0.36 * math.sin(t), math.radians(yaw_deg)]
+                f.put("odom", {"pose": pose}, now)
+                f.put("map_pose", {"pose": pose}, now)
+                f.put("localization", {"mode": 2}, now)
+                f.put(
+                    "wheel_pose",
+                    {"pose": [pose[0] - 0.06, pose[1] + 0.05, pose[2] + 0.1], "derived": True},
+                    now,
+                )
+                f.put(
+                    "scan", {"points": [[0.94 + 0.02 * math.sin(i), i / 50] for i in range(-32, 33)]}, now
+                )
+                f.spin = [(a + math.pi * wheel_rpm / 30 * 0.05) % math.tau for a in f.spin]
+                f.request = "デモ"
+                self.store.v3["upper"] = {
+                    "z_m": 0.02 + 0.12 * math.sin(0.5 * t),
+                    "r_m": 0.1 + 0.13 * math.cos(0.7 * t),
+                    "theta_rad": -3.6 + 0.7 * math.sin(0.4 * t),
+                    "gripper_state": 1 + int(t / 3) % 2,
+                    "homed": True,
+                }
+                self.store.upstream.update(upper=True, upper_at=now)
             self.stop_event.wait(0.05)
 
     def _emit_demo_odom_pose(self, seq: int, cap_us: int, x_mm: float, y_mm: float,
@@ -678,7 +679,9 @@ class SourceManager:
         self.store = store
         self.lock = threading.RLock()
         self.api_url = API_URL
-        self.current: BaseSource | None = None
+        self.taps = []
+        self.input_profile = "auto"
+        self.current: BaseSource | ReplaySource | None = None
 
     def stop(self) -> None:
         with self.lock:
@@ -690,9 +693,13 @@ class SourceManager:
         with self.lock:
             self.stop()
             self.store.reset(mode, label)
+            if mode == "v3_api":
+                self.store.flight.profile = self.input_profile
             self.current = source
             if source:
                 source.start()
+                if mode == "v3_api" and self.taps:
+                    start_taps(self.store,source.stop_event,self.taps)
 
     def start_idle(self):
         self._switch("idle", "未接続", None)
@@ -707,7 +714,17 @@ class SourceManager:
         self._switch("usb", port or "Central V2", CentralV2UsbSource(self.store, port))
 
     def start_log(self, path, replay=False, speed=1.0):
-        self._switch("log", Path(path).name, LogTailSource(self.store, path, replay, speed))
+        source = (
+            ReplaySource(self.store, path, speed)
+            if replay or Path(path).suffix.lower() == ".mcap"
+            else LogTailSource(self.store, path)
+        )
+        self._switch("log", Path(path).name, source)
+
+    def replay_control(self, body=None):
+        with self.lock:
+            if isinstance(self.current, ReplaySource):
+                return self.current.control(body)
 
     def start_demo(self):
         self._switch("demo", "デモ波形", DemoSource(self.store))

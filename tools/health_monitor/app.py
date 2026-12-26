@@ -12,21 +12,29 @@ from __future__ import annotations
 
 import argparse
 import errno
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
-from pathlib import Path
 import ssl
 import sys
 import threading
-from urllib.request import Request, urlopen
 import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.request import Request, urlopen
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from sources import API_URL, REPO_ROOT, SourceManager, discover_recent_logs, discover_serial_ports  # noqa: E402
-from telemetry import HealthStore  # noqa: E402
+from sources import (
+    API_URL,
+    REPO_ROOT,
+    SourceManager,
+    discover_recent_logs,
+    discover_serial_ports,
+)
+from telemetry import HealthStore, finite
+
+from tools.health_monitor.flight import model
 
 INDEX_HTML = (HERE / "index.html").read_bytes()
 
@@ -61,8 +69,16 @@ def make_handler(store: HealthStore, manager: SourceManager):
                 self._send(200, b'{"ok":true}')
             elif self.path in ("/", "/index.html"):
                 self._send(200, INDEX_HTML, "text/html; charset=utf-8")
+            elif self.path == "/flight.js":
+                self._send(200, (HERE / "flight.js").read_bytes(), "text/javascript; charset=utf-8")
+            elif self.path == "/api/model":
+                self._send(200, json.dumps(model()).encode())
+            elif self.path == "/api/replay":
+                self._send(200, json.dumps(manager.replay_control(), ensure_ascii=False).encode())
             elif self.path == "/api/state":
-                payload = json.dumps(store.snapshot(), ensure_ascii=False).encode("utf-8")
+                payload = json.dumps(finite(store.snapshot()), ensure_ascii=False, allow_nan=False).encode(
+                    "utf-8"
+                )
                 self._send(200, payload)
             elif self.path in ("/api/v1/state", "/state"):
                 payload = json.dumps(store.mobile_v1_snapshot(), ensure_ascii=False, allow_nan=False).encode(
@@ -84,14 +100,25 @@ def make_handler(store: HealthStore, manager: SourceManager):
         def do_POST(self):
             if self.path == "/api/field/clear":
                 return self._field_proxy()
-            length = int(self.headers.get("Content-Length", "0") or "0")
-            raw = self.rfile.read(min(length, 16384)) if length > 0 else b"{}"
             try:
-                body = json.loads(raw.decode("utf-8") or "{}")
-            except ValueError:
+                length = int(self.headers.get("Content-Length", "0") or "0")
+                if not 0 <= length <= 16384:
+                    raise ValueError()
+                body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+                if not isinstance(body, dict):
+                    raise TypeError("expected a JSON object")
+            except (TypeError, ValueError):
                 self._send(400, b'{"error":"invalid json"}')
                 return
 
+            if self.path == "/api/replay":
+                try:
+                    data = manager.replay_control(body)
+                except (ValueError, OverflowError):
+                    return self._send(400, b'{"error":"invalid replay control"}')
+                if data is None:
+                    return self._send(409, b'{"error":"no indexed recording"}')
+                return self._send(200, json.dumps(data).encode())
             if self.path == "/api/source":
                 mode = body.get("mode")
                 port = body.get("port")
@@ -112,18 +139,23 @@ def make_handler(store: HealthStore, manager: SourceManager):
                     manager.start_usb(port=body.get("port"))
                 elif mode == "demo":
                     manager.start_demo()
-                elif mode == "log" and body.get("path"):
-                    path = Path(body["path"]).resolve()
+                elif mode == "log" and isinstance(body.get("path"), str):
+                    try:
+                        path = Path(body["path"]).resolve()
+                    except (OSError, RuntimeError, ValueError):
+                        return self._send(400, b'{"error":"invalid path"}')
+                    speed = body.get("speed", 1.0)
+                    replay = body.get("replay", path.suffix == ".mcap")
                     if not (
                         path.is_relative_to(REPO_ROOT / ".local")
-                        and path.suffix == ".jsonl"
+                        and (path.suffix == ".jsonl" or path.suffix == ".mcap" and replay is True)
+                        and type(speed) in (int, float)
+                        and 0.1 <= speed <= 8
                         and path.is_file()
                     ):
-                        self._send(400, b'{"error":"expected local JSONL log"}')
+                        self._send(400, b'{"error":"expected local JSONL or MCAP replay"}')
                         return
-                    manager.start_log(
-                        str(path), replay=bool(body.get("replay", False)), speed=float(body.get("speed", 1.0))
-                    )
+                    manager.start_log(str(path), replay=bool(replay), speed=speed)
                 else:
                     self._send(400, b'{"error":"unsupported source"}')
                     return
@@ -156,7 +188,7 @@ def launch_desktop_window(start_server, url: str, manager: SourceManager) -> boo
         gi.require_version("Gtk", "3.0")
         gi.require_version("WebKit2", "4.1")
         from gi.repository import Gio, Gtk, WebKit2
-    except Exception:
+    except Exception:  # noqa: BLE001 - broken optional GTK bindings must allow browser fallback
         return False
 
     app = Gtk.Application(
@@ -206,6 +238,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=8766, help="HTTP port (default 8766)")
     parser.add_argument("--http-port", type=int, default=0)
     parser.add_argument("--v3-api", nargs="?", const=API_URL)
+    parser.add_argument(
+        "--observe-ros", action="store_true", help="Subscribe to local ROS 2 evidence alongside V3 API"
+    )
+    parser.add_argument(
+        "--input-profile",
+        choices=("auto", "multi", "manual"),
+        default="auto",
+        help="V3 API display hint only, does not select a controller",
+    )
+    parser.add_argument(
+        "--observe-pad",
+        action="store_true",
+        help="Observe local DualSense without grabbing it alongside V3 API",
+    )
     parser.add_argument("--v3-usb", nargs="?", const="")
     parser.add_argument(
         "--usb",
@@ -215,7 +261,7 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Connect to Central V2 USB (auto-detect if omitted)",
     )
-    parser.add_argument("--log", help="Watch/replay a .jsonl test log")
+    parser.add_argument("--log", help="Watch/replay JSONL or replay an MCAP file")
     parser.add_argument("--replay", action="store_true", help="Replay --log from start")
     parser.add_argument("--demo", action="store_true", help="Start with synthetic demo waveform")
     parser.add_argument("--headless", action="store_true", help="Run HTTP server only (no window)")
@@ -232,7 +278,14 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--http-port requires TLS and a distinct valid port")
     store = HealthStore()
     manager = SourceManager(store)
+    manager.input_profile = args.input_profile
 
+    from tools.health_monitor.observers import observe_pad, observe_ros
+
+    if args.observe_pad:
+        manager.taps.append(observe_pad)
+    if args.observe_ros:
+        manager.taps.append(observe_ros)
     manager.api_url = args.v3_api or API_URL
     if args.v3_api is not None:
         manager.start_v3_api(manager.api_url)

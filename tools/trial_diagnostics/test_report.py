@@ -57,10 +57,10 @@ class Report(unittest.TestCase):
     )
     def test_mcap_decode(self):
         base = Path(os.environ["DSD_DIAGNOSTIC_LOGS"])
-        for suffix, motor, kind in [
-            ("073715-7a12a8ff", "M1", "isolated_rpm_spike"),
-            ("061605-c79d4f9d", "M2", "rotation_supported"),
-            ("065121-f8eeb033", None, None),
+        for suffix, motor, kind, prior_drops in [
+            ("073715-7a12a8ff", "M1", "isolated_rpm_spike", 2316216),
+            ("061605-c79d4f9d", "M2", "rotation_supported", 23156),
+            ("065121-f8eeb033", None, None, 962047),
         ]:
             src = base / ("cross-cycle-20261220-" + suffix)
             with self.subTest(suffix=suffix), tempfile.TemporaryDirectory() as tmp:
@@ -72,9 +72,19 @@ class Report(unittest.TestCase):
                     [sys.executable, "-m", "tools.fullrate.decode", str(trial)],
                     capture_output=True,
                     text=True,
-                    check=True,
+                    check=False,
                 )
-                self.assertEqual(json.loads(proc.stdout)["decoder_errors"], 0)
+                # Since b297bcf2 the decoder returns 1 for any nonzero TRACE_STATUS
+                # drop count, including these DEV9 boot histories. The report must
+                # still be produced and must not mask that exit status.
+                self.assertEqual(proc.returncode, 1, proc.stderr)
+                decoded = json.loads(proc.stdout)
+                self.assertEqual(decoded["decoder_errors"], 0)
+                for key in ("first_status", "last_status"):
+                    self.assertEqual(decoded[key][0][3], prior_drops)
+                self.assertEqual(decoded["alignment"]["errors"], 0)
+                self.assertEqual(decoded["alignment"]["missing"], 0)
+                self.assertEqual([u["continuous"] for u in decoded["units"]], [True]*3)
                 out = trial / "diagnostics"
                 report = json.loads((out / "report.json").read_text())
                 self.assertFalse(report["warnings"])

@@ -1,14 +1,20 @@
 """Unit and HTTP API tests for Robot Health Monitor."""
 from __future__ import annotations
 
-from http.server import ThreadingHTTPServer
 import json
-from pathlib import Path
+import os
+import socket
+import ssl
 import struct
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -16,30 +22,29 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from app import make_handler  # noqa: E402
-from autostart_serve import list_global_ipv4, wait_for_ip  # noqa: E402
-from sources import SourceManager, find_active_test_log, parse_central_v2_stream  # noqa: E402
-from telemetry import (  # noqa: E402
+from app import make_handler
+from autostart_serve import list_global_ipv4, wait_for_ip
+from sources import (
+    CONSTANTS_HASH,
+    CentralV3UsbSource,
+    MonitorApiSource,
+    SourceManager,
+    find_active_test_log,
+    link,
+    parse_central_v2_stream,
+)
+from telemetry import (
     DIAG_STRUCT,
-    HealthStore,
     INT16_MIN,
     INT32_MIN,
     STATE_STRUCT,
+    HealthStore,
     decode_drive_diag,
     decode_drive_health,
     decode_drive_state,
     decode_fdcan_psr,
 )
 
-
-from unittest.mock import patch, Mock
-import os
-import socket
-import ssl
-import subprocess
-import tempfile
-from http.server import BaseHTTPRequestHandler
-from sources import MonitorApiSource,CentralV3UsbSource,CONSTANTS_HASH,link
 from mobile import serve
 
 
@@ -252,42 +257,42 @@ class TestHealthStoreAndServer(unittest.TestCase):
 
 
 def sample(**diag):
-    fields = dict(
-        op_state="0",
-        op_reason="0",
-        motor_en="0",
-        build_id="42",
-        peer_mask="15",
-        drive1_tag="abcdef01",
-        led_fresh="1",
-        quality="5",
-        min_us="9999",
-        max_us="10001",
-    )
+    fields = {
+        "op_state": "0",
+        "op_reason": "0",
+        "motor_en": "0",
+        "build_id": "42",
+        "peer_mask": "15",
+        "drive1_tag": "abcdef01",
+        "led_fresh": "1",
+        "quality": "5",
+        "min_us": "9999",
+        "max_us": "10001",
+    }
     fields.update(diag)
-    return dict(
-        source="dsd_ros2",
-        version=1,
-        status="streaming",
-        central=dict(fresh=True, age_ms=7, boot_id=3, control_epoch=4),
-        diagnostics=dict(fresh=True, status=[dict(name="Central", values=fields)]),
-        wheels=[
-            dict(
-                fresh=True,
-                age_ms=8,
-                steer_rad=0.1,
-                wheel_rad_s=1,
-                motor_current_a=3,
-                unit_state=24,
-                fault_code=0,
-                can_tec=0,
-                can_rec=0,
-            )
+    return {
+        "source": "dsd_ros2",
+        "version": 1,
+        "status": "streaming",
+        "central": {"fresh": True, "age_ms": 7, "boot_id": 3, "control_epoch": 4},
+        "diagnostics": {"fresh": True, "status": [{"name": "Central", "values": fields}]},
+        "wheels": [
+            {
+                "fresh": True,
+                "age_ms": 8,
+                "steer_rad": 0.1,
+                "wheel_rad_s": 1,
+                "motor_current_a": 3,
+                "unit_state": 24,
+                "fault_code": 0,
+                "can_tec": 0,
+                "can_rec": 0,
+            }
             for _ in range(3)
         ],
-        power=dict(fresh=True, battery_v=25.2, battery_a=2, aux_v=22.6, aux_a=0.5),
-        odom=dict(fresh=True, x_m=1, y_m=2, yaw_rad=0.1, vx_mps=0.2, vy_mps=0.3, omega_rad_s=0.4),
-    )
+        "power": {"fresh": True, "battery_v": 25.2, "battery_a": 2, "aux_v": 22.6, "aux_a": 0.5},
+        "odom": {"fresh": True, "x_m": 1, "y_m": 2, "yaw_rad": 0.1, "vx_mps": 0.2, "vy_mps": 0.3, "omega_rad_s": 0.4},
+    }
 
 
 class TestV3(unittest.TestCase):
@@ -371,9 +376,18 @@ class TestV3(unittest.TestCase):
                 self.assertEqual(m["health"]["central"]["psr_state"], "BUS_OFF")
                 self.assertEqual(m["health"]["central"]["estop_n"], 1)
                 self.assertTrue(
-                    set(
-                        "CENTRAL_FAULT ESTOP DEGRADED U1_FAULT U2_BUSOFF U1_CAN_ERR PEER_MISSING CAN_DROP ODOM_DROP BATT_CRITICAL".split()
-                    )
+                    {
+                        "CENTRAL_FAULT",
+                        "ESTOP",
+                        "DEGRADED",
+                        "U1_FAULT",
+                        "U2_BUSOFF",
+                        "U1_CAN_ERR",
+                        "PEER_MISSING",
+                        "CAN_DROP",
+                        "ODOM_DROP",
+                        "BATT_CRITICAL",
+                    }
                     <= {a["code"] for a in m["health"]["alerts"]}
                 )
             finally:
@@ -395,7 +409,7 @@ class TestV3(unittest.TestCase):
         feed(link.DRIVE_STATE, 101, 10, 20, 30, 60, 120, 180, -250, 300, 400, 500, 600, 700, *([0] * 13))
         feed(link.POWER_DIAG, 102, 24, 21.6, 1, 2, 0, 0, *range(12))
         feed(link.PEER_DIAG, 103, 1, 2, 3, 4, 101, 102, 103, 104, 15)
-        from tools.constants.control_gains import GAINS_HASH, GAINS
+        from tools.constants.control_gains import GAINS, GAINS_HASH
         self.assertEqual(self.store.snapshot()["central"]["gains_status"], "unreported")
         feed(link.CONTROL_DIAG, 104, GAINS_HASH, *GAINS.values())
         self.assertEqual(self.store.snapshot()["central"]["gains_status"], "match")
@@ -427,7 +441,7 @@ class TestV3(unittest.TestCase):
             usb = Mock()
             reply = link.encode(link.HELLO, 1, link.LAYOUT[link.HELLO].pack(role, 42, digest, boot, 0))
 
-            def frames(n):
+            def frames(n, usb=usb, reader=reader, reply=reply):
                 if usb.read.call_count == 2:
                     reader.stop_event.set()
                     return b""
