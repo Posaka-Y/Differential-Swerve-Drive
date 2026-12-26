@@ -7,6 +7,25 @@
 #include <string_view>
 
 namespace {
+void check_breakaway() {
+    for (int sign : {-1,1}) {
+        sil::MotorPlant m;
+        m.steer_mode=sign*.01;
+        m.steer_load=-sign*100;
+        auto smooth=m;
+        smooth.advance(0,0,0);
+        assert(sign*smooth.steer_mode<0);  // legacy plant has no static threshold
+        m.steer_breakaway=650;
+        m.advance(0,0,0);
+        assert(m.steer_mode==0);
+        m.advance(1,0,0);
+        assert(m.steer_mode==0);
+        m.steer_load=-sign*651;
+        m.advance(2,0,0);
+        assert(sign*m.steer_mode<0);
+    }
+}
+
 struct Result {
     int first5=-1;
     bool held=false;
@@ -82,6 +101,7 @@ Result run(bool candidate, double offset, int load, int threshold, int rpm, doub
 
 int main(int argc,char **argv) {
     if (argc!=2 || std::string_view(argv[1])!="--compare") return 2;
+    check_breakaway();
     for (int speed : {15,30}) {
         int n=0, held[2]{}, turns[2]{}, added=0, worst_delay=-1000, lo=1000, hi=0;
         double peak_i[2]{}, peak_raw[2]{}, residual[2]{}, min_rpm=1000;

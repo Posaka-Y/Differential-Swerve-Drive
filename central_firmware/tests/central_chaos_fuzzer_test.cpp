@@ -24,8 +24,11 @@ unsigned seed, tick_count, total_ticks;
 struct Bus {
     Frame usb{};
     drive_v2_ready_t ready[3]{};
-    uint32_t applied = 0;
-    bool coil = false, estop_ok = true;
+    uint32_t issued = 0, applied = 0;
+    unsigned staged = 0;
+    int refuse = -1;
+    bool off = false;
+    bool coil = false, enabled_this_tick = false, estop_ok = true;
     unsigned diags = 0;
 } bus;
 
@@ -60,35 +63,63 @@ CentralIO io() {
             CHECK(n==sizeof q);
             std::memcpy(&q,p,n);
             q.flags=1;
-            bus.applied=0;
+            bus.issued=bus.applied=0;
+        } else if (id>V2_TRAJECTORY && id<=V2_TRAJECTORY+3) {
+            const int i=id-V2_TRAJECTORY-1;
+            drive_v2_trajectory_t t;
+            CHECK(n==sizeof t);
+            std::memcpy(&t,p,n);
+            if (!bus.staged) ++bus.issued;
+            CHECK(t.sequence==bus.issued && t.central_boot==42 &&
+                  t.epoch==bus.ready[i].session.epoch);
+            if (i==bus.refuse) return false;
+            bus.staged|=1u<<i;
         } else if (id==V2_COMMIT) {
             drive_v2_commit_t commit;
             CHECK(n==sizeof commit);
             std::memcpy(&commit,p,n);
-            CHECK(commit.sequence==bus.applied+1);
+            CHECK(bus.staged==7);
+            CHECK(commit.sequence==bus.issued && commit.sequence>bus.applied);
+            CHECK(commit.central_boot==42 && commit.epoch==bus.ready[0].session.epoch);
             bus.applied=commit.sequence;
         }
         return true;
     };
+    c.bus_off=[](){return bus.off;};
     c.estop_ok=[](){return bus.estop_ok;};
-    c.coil=[](bool enabled){bus.coil=enabled;};
+    c.coil=[](bool enabled){
+        bus.enabled_this_tick |= enabled;
+        bus.coil=enabled;
+    };
     c.drive_tag=7;
     c.odom_tag=9;
     return c;
 }
+
+enum class BadReady { None, Epoch, Request, NodeBoot, CentralBoot, Flags, Missing };
+enum class DriveFault {
+    None, Error, Stopped, Output, Calibration, Amt, Validity, CentralBoot, Tag,
+    MissingMotor, InvalidWheel, InvalidSteering, FutureCommit, FrozenCommit
+};
 
 struct Episode {
     std::mt19937 rng{seed};
     CentralApp app{42,io()};
     uint64_t now, last_odom=0, last[3]{}, epoch=0;
     uint32_t sequence=0, requests=0, serial=UINT32_MAX-12;
-    uint8_t odom_seq=251;
+    uint8_t odom_seq=251, odom_boot=6, odom_tag=9;
+    bool duplicate_wheels=false, mismatch_yaw=false;
+    BadReady bad_ready=BadReady::None;
+    DriveFault drive_fault=DriveFault::None;
+    uint32_t frozen=0;
+    float rpm=0, steer_dps=0;
     int victim=rng()%3;
     uint32_t boots[3]{1,2,3};
     uint16_t drops=106, errors=0;
     bool lost=false, stale=false, bad_epoch=false, no_odom=false, invalid=false, no_imu=false;
     bool moving=false, jitter=true;
     State state=State::Off;
+    ModuleTarget previous[3]{};
 
     Episode() {
         bus={};
@@ -111,7 +142,7 @@ struct Episode {
         app.can1_rx(now,id,wire,8);
     }
     void odom() {
-        const uint8_t ident[8]={9,0,0,0,3,UPD1_ODOM_CONFIG,0x47,0}, boot[8]={6};
+        const uint8_t ident[8]={odom_tag,0,0,0,3,UPD1_ODOM_CONFIG,0x47,0}, boot[8]={odom_boot};
         app.can1_rx(now,UPD1_ODOM_IDENT,ident,8);
         app.can1_rx(now,UPD1_ODOM_BOOT,boot,8);
         can1_payload_t p{};
@@ -121,23 +152,39 @@ struct Episode {
         const uint8_t flags=CAN1_BIAS_OK | (invalid ? 0 : CAN1_VALID) | (moving ? 0 : CAN1_STATIONARY);
         p={};
         can1(CAN1_ODOM_XY,p);
-        p.yaw={0,uint16_t(now/1000),++odom_seq,flags};
+        if (!duplicate_wheels) ++odom_seq;
+        p.yaw={0,uint16_t(now/1000),uint8_t(odom_seq+mismatch_yaw),flags};
         can1(CAN1_ODOM_YAW,p);
         p.imu={0,0,0,uint16_t(now/1000)};
         if (!no_imu) can1(CAN1_IMU_COMPACT,p);
         const int16_t v=moving ? 300 : 0;
         p.wheels={0,v,v,flags,odom_seq};
         can1(CAN1_ODOM_WHEELS,p);
-        last_odom=now;
+        if (!duplicate_wheels) last_odom=now;
+    }
+    void ready_reply(int i,drive_v2_ready_t r) {
+        if (!r.session.flags) return;
+        // Corrupt only the READY reply, leaving HELLO, STATE and the request intact.
+        if (i==victim) switch (bad_ready) {
+        case BadReady::Epoch:       --r.session.epoch; break;
+        case BadReady::Request:     --r.session.request; break;
+        case BadReady::NodeBoot:    ++r.session.node_boot; break;
+        case BadReady::CentralBoot: --r.session.central_boot; break;
+        case BadReady::Flags:       r.session.flags=0; break;
+        case BadReady::Missing:     return;
+        case BadReady::None:        break;
+        }
+        app.can3_rx(now,V2_READY+i+1,&r,sizeof r);
     }
     void drives() {
         ++serial;
         for (int i=0; i<3; ++i) {
             uint32_t h[8]={boots[i],0,7,3,DSD_ROBOT_CONSTANTS_HASH,uint32_t(i+1)|0x700,0,0};
+            if (i==victim && drive_fault==DriveFault::Tag) ++h[2];
             app.can3_rx(now,UPD1_DRIVE_HELLO+i+1,h,sizeof h);
             if (i==victim && lost) continue;
             const auto &r=bus.ready[i];
-            if (r.session.flags) app.can3_rx(now,V2_READY+i+1,&r,sizeof r);
+            ready_reply(i,r);
             drive_v2_state_t d{};
             d.node_boot=boots[i];
             d.epoch=r.session.epoch;
@@ -149,32 +196,59 @@ struct Episode {
             d.steer_mdeg=int32_t(installed[i].front_local_deg*1000);
             d.flags=V2_CAL|V2_AMT|V2_MOTORS|(bus.applied ? V2_OUTPUT : 0);
             d.validity=63;
+            d.wheel_rpm_milli=int32_t(rpm*1000);
+            d.steer_rate_mdeg_s=int32_t(steer_dps*1000);
+            if (i==victim) switch (drive_fault) {
+            case DriveFault::Error: d.errors=1; break;
+            case DriveFault::Stopped: d.flags|=V2_STOPPED; break;
+            case DriveFault::Output: d.flags&=~V2_OUTPUT; break;
+            case DriveFault::Calibration: d.flags&=~V2_CAL; break;
+            case DriveFault::Amt: d.flags&=~V2_AMT; break;
+            case DriveFault::Validity: d.validity=31; break;
+            case DriveFault::CentralBoot: --d.central_boot; break;
+            case DriveFault::MissingMotor: d.flags&=~V2_MOTORS; break;
+            case DriveFault::InvalidWheel: d.wheel_rpm_milli=INT32_MIN; break;
+            case DriveFault::InvalidSteering: d.steer_mdeg=INT32_MIN; break;
+            case DriveFault::FrozenCommit: d.applied_sequence=frozen; break;
+            case DriveFault::FutureCommit: d.applied_sequence+=3; break;
+            case DriveFault::None: case DriveFault::Tag: break;
+            }
             if (i==victim && stale) d.sequence-=100;
             else last[i]=now;
             app.can3_rx(now,V2_STATE+i+1,&d,sizeof d);
         }
     }
-    const RtOutput &tick(State expected, bool press=false) {
+    const RtOutput &tick(State expected, bool press=false, bool awaiting_ready=false) {
         drives();
         odom();
+        bus.enabled_this_tick=false;
+        bus.staged=0; // never borrow a staged frame from the preceding tick
         const auto &o=app.tick(now);
         const auto &op=o.op;
         if (op.state!=expected)
             std::fprintf(stderr,"state=%u expected=%u reason=%u\n",unsigned(op.state),unsigned(expected),unsigned(op.reason));
         CHECK(op.state==expected && op.start_accepted==press);
         if (press) ++epoch;
-        CHECK(op.epoch==epoch && op.prepare_requested==press);
+        CHECK(op.epoch==epoch && op.prepare_requested==(press || awaiting_ready));
         CHECK(bool(o.state.motor_en)==bus.coil && bus.coil==op.motor_power_enable);
         CHECK(bus.coil==(expected!=State::Off && expected!=State::Fault));
+        CHECK(!bus.enabled_this_tick || bus.coil); // a transient grant also counts
         CHECK(op.output_permitted==(bus.coil && expected!=State::Starting));
         if (bus.coil) {
-            CHECK(epoch && bus.estop_ok && now-last_odom<30000 && !(o.state.degraded_flags&ESTIMATOR_FATAL));
+            CHECK(epoch && bus.estop_ok && !bus.off && now-last_odom<30000 &&
+                  !(o.state.degraded_flags&ESTIMATOR_FATAL));
+            CHECK(bad_ready==BadReady::None && odom_tag==9);
+            CHECK(drive_fault==DriveFault::None || drive_fault==DriveFault::FrozenCommit);
             CHECK(op.input_fresh || expected==State::Stopping);
             for (int i=0; i<3; ++i) {
                 const auto &q=bus.ready[i].session;
                 CHECK(now-last[i]<30000 && q.node_boot==boots[i] && q.central_boot==42 && q.epoch==epoch);
                 CHECK(!bad_epoch);
             }
+        }
+        if (expected==State::Stopping) {
+            CHECK(!op.track_operator && op.hold_steer_and_decelerate);
+            CHECK(!o.state.applied_chunk_seq && !o.reference.chunk_seq);
         }
         CHECK(o.allocation.common_scale>=0 && o.allocation.common_scale<=1);
         for (float v : {o.state.x_m,o.state.y_m,o.state.yaw_rad,o.state.vx,o.state.vy,o.state.omega,
@@ -188,6 +262,12 @@ struct Episode {
             CHECK(std::abs(m.wheel_accel_rpm_per_s)<=20000 && m.motor_budget_used_rpm>=0 &&
                   m.motor_budget_used_rpm<=DSD_DRIVE_PLANNED_MOTOR_RPM+.01f);
             if (!op.output_permitted) CHECK(!m.wheel_rpm && !m.steer_rate_deg_per_s);
+            if (expected==State::Stopping) {
+                CHECK(!m.steer_rate_deg_per_s && m.steer_unwrapped_deg==previous[i].steer_unwrapped_deg);
+                CHECK(std::abs(m.wheel_rpm)<=std::abs(previous[i].wheel_rpm));
+                CHECK(m.wheel_rpm*previous[i].wheel_rpm>=0);
+            }
+            previous[i]=m;
         }
         state=expected;
         ++total_ticks;
@@ -219,6 +299,7 @@ struct Episode {
         mode(RUN_TELEOP);
         tick(State::Ready);
         moving=true;
+        rpm=20;
         const unsigned count=10+2*(rng()%11);
         for (unsigned k=0;k<count;++k) {
             auto axis=[&](){return (int(rng()%2001)-1000)*.001f;};
@@ -231,19 +312,55 @@ struct Episode {
         while (tick_count%2) tick(State::Running);
         tick(State::Running);
     }
+    void chunk(uint32_t seq,uint64_t start,uint32_t duration) {
+        TrajectoryChunk c{seq,epoch,start,1,{}};
+        c.segments[0]={duration,0,.4f,0,0,0,0,0,0,0,0,0};
+        send(TRAJECTORY_CHUNK,c,c.size());
+    }
+    void interrupt_stop(unsigned n) {
+        switch (n%3) {
+        case 0:
+            pad();                         // fresh release
+            chunk(100+n,now,50000);
+            mode(RUN_TRAJ);
+            break;
+        case 1:
+            pad(neutral|Options);          // and a new press, not just held
+            mode(ARM);
+            break;
+        case 2:
+            send(TELEOP_INPUT,TeleopInput{++sequence,0,Connected|R1,1,0,0});
+            mode(RUN_TELEOP);
+            break;
+        }
+    }
     void recover() {
         moving=lost=stale=bad_epoch=no_odom=no_imu=invalid=false;
         bus.estop_ok=true;
+        bus.off=duplicate_wheels=mismatch_yaw=false;
+        bus.refuse=-1;
+        drive_fault=DriveFault::None;
+        odom_tag=9;
+        rpm=steer_dps=0;
         if (state==State::Running) {
             mode(STOP);
             tick(State::Stopping);
         }
         if (state==State::Stopping) {
+            rpm=20;
+            moving=true;
+            for (unsigned i=0;i<24;++i) {
+                interrupt_stop(i);
+                tick(State::Stopping); // 120 ms with wheel motion cannot count as settled
+            }
+            moving=false;
+            rpm=0;
             for (int i=1;i<=20;++i) {
                 pad(neutral|Options);
                 mode(ARM);
                 tick(i<20 ? State::Stopping : State::Off);
             }
+            tick(State::Off); // no queued restart after 100 ms of fresh stillness
         }
         if (state==State::Fault) {
             for (int i=0;i<(drops>106 ? 205 : 14);++i) {
@@ -378,6 +495,185 @@ void episode(unsigned scenario) {
     }
     e.recover();
 }
+// With the other two nodes ready and all STATE identities valid, corrupt one
+// READY field at a time. The PREPARE must remain pending with power off.
+void handshake(BadReady fault) {
+    Episode e;
+    e.jitter=false;
+    e.pad();
+    e.tick(State::Off);
+    e.pad(neutral|Options);
+    e.mode(ARM);
+    e.tick(State::Off,true);
+    e.bad_ready=fault;
+    const bool timeout=fault==BadReady::Missing;
+    const unsigned limit=timeout ? 800 : 2+e.rng()%6;
+    for (unsigned i=1;i<limit;++i) {
+        e.pad();
+        e.tick(State::Off,false,true);
+    }
+    e.bad_ready=BadReady::None;
+    if (timeout) {
+        // Even a matching reply at the exact 4 s deadline is too late.
+        e.pad();
+        CHECK(e.tick(State::Off).op.reason==Reason::StartTimeout);
+        e.tick(State::Off);
+        e.start();
+        CHECK(e.epoch==2);
+    } else {
+        e.tick(State::Starting);
+        e.tick(State::Starting);
+        e.pad();
+        e.tick(State::Ready);
+    }
+}
+
+void bad_drive(DriveFault fault) {
+    Episode e;
+    e.run();
+    e.drive_fault=fault;
+    if (fault==DriveFault::FrozenCommit) {
+        e.frozen=bus.applied;
+        // Continue to send fresh STATE. The first unacknowledged COMMIT
+        // starts the lease, not the last received STATE.
+        for (int i=0;i<10;++i) e.tick(State::Running);
+        CHECK(bus.applied==e.frozen+10);
+    }
+    const auto reason=fault==DriveFault::FutureCommit ? Reason::Configuration : Reason::DriveLost;
+    CHECK(e.tick(State::Fault).op.reason==reason);
+    e.recover();
+}
+
+enum class LinkFault { Partial, BusOff, OdomRestart, OdomTag, Duplicate, MismatchedPair };
+
+void bad_link(LinkFault fault) {
+    Episode e;
+    e.run();
+    switch (fault) {
+    case LinkFault::Partial: {
+        const auto before=bus.applied;
+        bus.refuse=e.victim;
+        e.tick(State::Running);
+        CHECK(bus.staged==(1u<<e.victim)-1 && bus.applied==before);
+        bus.refuse=-1;
+        e.tick(State::Running);
+        CHECK(bus.applied==before+2); // a new complete set, no late partial COMMIT
+        e.tick(State::Running);
+        break;
+    }
+    case LinkFault::BusOff:
+        bus.off=true;
+        CHECK(e.tick(State::Fault).op.reason==Reason::Configuration);
+        break;
+    case LinkFault::OdomRestart:
+        ++e.odom_boot;
+        CHECK(e.tick(State::Fault).op.reason==Reason::Configuration);
+        break;
+    case LinkFault::OdomTag:
+        ++e.odom_tag;
+        CHECK(e.tick(State::Fault).op.reason==Reason::SensorLost);
+        break;
+    case LinkFault::Duplicate: case LinkFault::MismatchedPair: {
+        e.duplicate_wheels=fault==LinkFault::Duplicate;
+        e.mismatch_yaw=fault==LinkFault::MismatchedPair;
+        for (int i=1;i<6;++i) e.tick(State::Running);
+        const auto &out=e.tick(State::Fault);
+        CHECK(out.op.reason==Reason::SensorLost);
+        // Duplicate WHEELS time out. Three mismatches trip the fusion latch.
+        CHECK(bool(out.state.degraded_flags&ESTIMATOR_FATAL)==e.mismatch_yaw);
+        break;
+    }
+    }
+    e.recover();
+}
+
+enum class TrajectoryStop { Release, Stick, Exhaust, Queued };
+
+void trajectory_stop(TrajectoryStop how) {
+    Episode e;
+    e.start();
+    e.jitter=false;
+    e.rpm=20;
+    e.moving=true;
+    const uint64_t start=e.now;
+    e.chunk(1,start,how==TrajectoryStop::Queued ? 120000 : 50000);
+    if (how==TrajectoryStop::Queued) e.chunk(2,start+120000,150000);
+    e.mode(RUN_TRAJ);
+    CHECK(e.tick(State::Running).state.applied_chunk_seq==1);
+    switch (how) {
+    case TrajectoryStop::Release:
+        e.pad(Connected|Neutral);
+        break;
+    case TrajectoryStop::Stick:
+        e.send(TELEOP_INPUT,TeleopInput{++e.sequence,0,Connected|R1,.2f,0,0});
+        break;
+    case TrajectoryStop::Exhaust:
+        for (int i=1;i<10;++i) CHECK(e.tick(State::Running).state.applied_chunk_seq==1);
+        CHECK(e.now==start+50000);
+        break;
+    case TrajectoryStop::Queued:
+        e.mode(STOP);
+        break;
+    }
+    CHECK(e.tick(State::Stopping).op.reason==Reason::StopRequested);
+    if (how!=TrajectoryStop::Queued) {
+        e.recover();
+        return;
+    }
+    // Re-arm without a HELLO while the previous epoch's future chunk would
+    // still be active. Check both the empty queue and sequence reset.
+    e.moving=false;
+    e.rpm=0;
+    for (int i=1;i<=20;++i) e.tick(i==20 ? State::Off : State::Stopping);
+    e.start();
+    CHECK(e.now>=start+120000 && e.now<start+270000);
+    e.mode(RUN_TRAJ);
+    CHECK(!e.tick(State::Ready).state.applied_chunk_seq);
+    e.chunk(1,e.now,50000);
+    e.mode(RUN_TRAJ);
+    CHECK(e.tick(State::Running).state.applied_chunk_seq==1);
+}
+
+void stop_timing(bool timeout) {
+    Episode e;
+    const uint64_t wrap=(UINT64_C(1)<<32)*1000;
+    e.now=wrap-500000;
+    e.run();
+    e.mode(STOP);
+    CHECK(e.now<wrap);
+    CHECK(e.tick(State::Stopping).op.reason==Reason::StopRequested);
+    if (timeout) {
+        for (int i=1;i<200;++i) {
+            e.interrupt_stop(i);
+            if (i%13==0) e.mode(STOP);
+            e.tick(State::Stopping);
+        }
+        CHECK(e.now>=wrap);
+        CHECK(e.tick(State::Off).op.reason==Reason::StopTimeout);
+        e.tick(State::Off);
+        return;
+    }
+    e.rpm=0;
+    e.moving=false;
+    // Steering at the 6 deg/s boundary cannot establish standstill.
+    e.steer_dps=6;
+    for (int i=0;i<24;++i) {
+        e.pad();
+        e.tick(State::Stopping);
+    }
+    e.steer_dps=0;
+    // A 10 ms old sample breaks the 100 ms dwell without losing the 30 ms link.
+    for (int i=1;i<=18;++i) e.tick(State::Stopping);
+    e.lost=true;
+    e.tick(State::Stopping);
+    e.tick(State::Stopping);
+    e.lost=false;
+    for (int i=1;i<=20;++i) {
+        e.pad();
+        e.tick(i==20 ? State::Off : State::Stopping);
+    }
+}
+
 // A4 shadow comparison. Keep the relay's diagnostic and sample leases independent.
 // Only a single recovered loss with fresh evidence is a warning in this comparison.
 void drop_policy() {
@@ -445,44 +741,96 @@ void gyro_trial(unsigned gap_ms, bool motion) {
     CHECK(a.gyro.ready && !a.gyro.pose.faults && a.gyro.pose.x_mm==x);
 }
 
-void recovery_edge(bool strict, bool release_at_clear) {
-    OperationConfig cfg;
-    cfg.require_release_on_clear=strict;
-    OperationController controller(42,cfg);
-    CHECK(controller.bind_source(1,1));
+// With the default policy, a release received while Fault is latched cannot
+// be reused. A simultaneous new neutral input and CLEAR is still allowed.
+void release_during_fault(bool fresh_on_clear) {
+    OperationController c(42);
+    CHECK(c.bind_source(1,1));
     OperationInputs i;
-    i.options_start=false;
-    i.drives_ok=i.configuration_ok=i.odometry_ok=i.estop_ok=true;
+    i.configuration_ok=i.drives_ok=i.odometry_ok=true;
+    i.options_start=i.clear_fault=false;
     auto &p=i.input;
     p.source_boot=p.connection_token=p.sequence=1;
     p.connected=p.axes_neutral=true;
-    CHECK(controller.step(0,i).state==State::Off);
-    i.estop_ok=false;
-    CHECK(controller.step(5,i).state==State::Fault);
+    CHECK(c.step(0,i).state==State::Fault);
     i.estop_ok=true;
+    ++p.sequence;
+    p.options=i.arm_requested=true;
+    CHECK(c.step(5,i).state==State::Fault);
+    ++p.sequence;
+    p.options=i.arm_requested=false;
+    CHECK(c.step(10,i).state==State::Fault);
     i.clear_fault=true;
-    if (release_at_clear) ++p.sequence;
-    CHECK(controller.step(10,i).state==State::Off);
+    if (fresh_on_clear) ++p.sequence;
+    CHECK(c.step(15,i).state==State::Off);
     i.clear_fault=false;
     ++p.sequence;
     p.options=i.arm_requested=true;
-    const auto o=controller.step(15,i);
-    CHECK(o.start_accepted==(!strict || release_at_clear));
-    if (!o.start_accepted) {
-        ++p.sequence;
-        p.options=i.arm_requested=false;
-        CHECK(!controller.step(20,i).start_accepted);
-        ++p.sequence;
-        p.options=i.arm_requested=true;
-        CHECK(controller.step(25,i).start_accepted);
+    const auto o=c.step(20,i);
+    CHECK(o.start_accepted==fresh_on_clear && o.prepare_requested==fresh_on_clear);
+    CHECK(!o.motor_power_enable);
+}
+
+// A cached release from before or during Fault must not qualify a new ARM.
+// Exercise the normal V3 path including host decoding, fault clearance and coil.
+void recovery_edge(bool press_in_fault) {
+    Episode e;
+    e.jitter=false;
+    e.pad();
+    e.tick(State::Off);                  // relative t=0
+    bus.estop_ok=false;
+    if (press_in_fault) {
+        e.pad(neutral|Options);
+        e.mode(ARM);
     }
+    CHECK(e.tick(State::Fault).op.reason==Reason::Estop); // +5 ms
+    bus.estop_ok=true;
+    e.mode(CLEAR_FAULT);
+    e.tick(State::Off);                  // +10 ms, no fresh release
+    e.pad(neutral|Options);
+    e.mode(ARM);
+    e.tick(State::Off);                  // +15 ms
+    CHECK(!bus.coil && !e.epoch);
+    e.tick(State::Off);                  // no deferred PREPARE
+    e.start();                           // fresh neutral, then a new press
+    CHECK(bus.coil && e.epoch==1);
 }
 } // namespace
 
 int main() {
     drop_policy();
     for (unsigned ms : {8,9,10,11}) for (bool motion : {false,true}) gyro_trial(ms,motion);
-    for (bool strict : {false,true}) for (bool fresh : {false,true}) recovery_edge(strict,fresh);
+    for (bool fresh : {false,true}) release_during_fault(fresh);
+    for (bool pressed : {false,true}) recovery_edge(pressed);
     for (seed=0;seed<512;++seed) episode(seed%16);
-    std::printf("512 seeds, 16 scenarios, %u ticks checked\n",total_ticks);
+    for (int repeat=0;repeat<16;++repeat) {
+        for (auto fault : {BadReady::Epoch,BadReady::Request,BadReady::NodeBoot,
+                           BadReady::CentralBoot,BadReady::Flags,BadReady::Missing}) {
+            handshake(fault);
+            ++seed;
+        }
+        for (auto fault : {DriveFault::Error,DriveFault::Stopped,DriveFault::Output,
+                           DriveFault::Calibration,DriveFault::Amt,DriveFault::Validity,
+                           DriveFault::CentralBoot,DriveFault::Tag,DriveFault::MissingMotor,
+                           DriveFault::InvalidWheel,DriveFault::InvalidSteering,
+                           DriveFault::FutureCommit,DriveFault::FrozenCommit}) {
+            bad_drive(fault);
+            ++seed;
+        }
+        for (auto fault : {LinkFault::Partial,LinkFault::BusOff,LinkFault::OdomRestart,
+                           LinkFault::OdomTag,LinkFault::Duplicate,LinkFault::MismatchedPair}) {
+            bad_link(fault);
+            ++seed;
+        }
+        for (auto stop : {TrajectoryStop::Release,TrajectoryStop::Stick,
+                          TrajectoryStop::Exhaust,TrajectoryStop::Queued}) {
+            trajectory_stop(stop);
+            ++seed;
+        }
+        for (bool timeout : {false,true}) {
+            stop_timing(timeout);
+            ++seed;
+        }
+    }
+    std::printf("%u seeds, %u central ticks checked\n",seed,total_ticks);
 }

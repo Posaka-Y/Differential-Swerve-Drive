@@ -5,6 +5,7 @@ import argparse
 import ast
 import ctypes as ct
 import hashlib
+from importlib import import_module
 import itertools
 import json
 import os
@@ -14,6 +15,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
+LOCAL_LOGS = ROOT / ".local/firmware/tests"
 if __name__ == "__main__":
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(ROOT))
@@ -34,9 +36,14 @@ def command(*args, **kwargs):
                           env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONOPTIMIZE": "0"}, **kwargs)
 
 
-def build_and_test(build, jobs):
+def worktree_revision():
     revision = command("git", "rev-parse", "HEAD", text=True, stdout=subprocess.PIPE).stdout.strip()
-    print(f"[1/4] Clean host build and full CTest, worktree at {revision}", flush=True)
+    dirty = command("git", "status", "--porcelain", stdout=subprocess.PIPE).stdout
+    return revision + ("+dirty" if dirty else "")
+
+
+def build_and_test(build, jobs):
+    print(f"[1/4] Clean host build and full CTest, worktree at {worktree_revision()}", flush=True)
     command("cmake", "-S", "central_firmware", "-B", build, "-DDSD_BUILD_SIL=ON",
             "-DCMAKE_BUILD_TYPE=", f"-DPython3_EXECUTABLE={sys.executable}",
             stdout=subprocess.DEVNULL)
@@ -56,12 +63,33 @@ def build_and_test(build, jobs):
             "tools.constants.test_robot_constants", "tools.test_verify_v3_fortress")
 
 
-def history(build, logs):
+def archive_source(logs, fixtures_only):
+    """Resolve optional archive dependencies before spending time on the build."""
+    if fixtures_only:
+        return None, "--fixtures-only"
+    if logs is None and not any(LOCAL_LOGS.glob("2026-12-18_*")):
+        return None, "no local Dec 18 archive"
+    # imu_wheel_check uses NumPy and imports scipy.spatial via scan_map.
+    for module in ("numpy", "scipy.spatial"):
+        try:
+            import_module(module)
+        except ImportError as exc:
+            reason = f"{module} unavailable for local archive"
+            if logs is not None:
+                raise ValueError(
+                    f"--logs requires NumPy and SciPy, {reason} ({exc}). "
+                    "Try $HOME/isaacsim-env/bin/python tools/verify_v3_fortress.py --logs PATH"
+                ) from exc
+            return None, reason
+    return logs or LOCAL_LOGS, None
+
+
+def history(build, logs, skip_reason):
     print("[2/4] Dec 18 deterministic fixtures", flush=True)
     fortress.verify(build / "fusion_replay")
     if logs is None:
-        print("  External archive not selected. Real replay SKIP.")
-        return
+        print(f"  Real replay SKIP ({skip_reason})")
+        return f"real archive SKIPPED ({skip_reason})"
     print("  Dec 18 real archive", flush=True)
     fortress.verify(build / "fusion_replay", logs)
     bag = logs / fortress.R13
@@ -73,8 +101,9 @@ def history(build, logs):
                 and report["phase"] == "aborted" and report["verdict"] == "FAIL",
                 "R13 hold return misclassified")
         print("  R13 hold completed, return accuracy FAIL (expected)")
-    else:
-        print("  Optional R13 hold MCAP unavailable. SKIP.")
+        return "real Dec 18 archive EXECUTED, R13 hold EXECUTED"
+    print("  Optional R13 hold MCAP unavailable. SKIP.")
+    return "real Dec 18 archive EXECUTED, R13 hold SKIPPED"
 
 
 def options(bridge):
@@ -226,21 +255,18 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.j < 1:
         parser.error("jobs must be positive")
-    logs = args.logs
-    local = ROOT / ".local/firmware/tests"
-    if not args.fixtures_only and logs is None and any(local.glob("2026-12-18_*")):
-        logs = local
     try:
+        logs, skip_reason = archive_source(args.logs, args.fixtures_only)
         with TemporaryDirectory(prefix="dsd-fortress-") as tmp:
             build = Path(tmp)
             build_and_test(build, str(args.j))
-            history(build, logs)
+            coverage = history(build, logs, skip_reason)
             diag = options(build / "sil/sil_bridge_cli")
             parity(build, diag)
     except (OSError, ValueError, KeyError, ImportError, subprocess.SubprocessError) as error:
         print(f"V3 fortress FAIL: {error}", file=sys.stderr)
         return 1
-    print("V3 fortress PASS (host only, no ARM, hardware, ROS or GPU execution)")
+    print(f"V3 fortress PASS (host only, {coverage}, no ARM, hardware, ROS or GPU execution)")
     return 0
 
 

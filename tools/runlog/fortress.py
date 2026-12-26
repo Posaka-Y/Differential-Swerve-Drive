@@ -44,7 +44,10 @@ def catalog():
 
 
 def fixture(run):
-    """Generate independent 50 Hz stimuli, not expected flags or recorded output."""
+    """Pin offline behavior with 50 Hz stimuli timed to the known events.
+
+    Only replay of the real Dec 18 archive independently validates lead times.
+    """
     name, end = run["run"], run["elapsed_s"]
     # Differential speed step. At 0.8 m/s the second interval passes 25 mm,
     # and the next same-sign observation confirms it. J4 uses a frozen counter.

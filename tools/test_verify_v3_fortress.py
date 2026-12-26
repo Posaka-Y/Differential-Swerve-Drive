@@ -74,3 +74,47 @@ class FortressTest(unittest.TestCase):
     def test_explicit_empty_archive_is_not_a_skip(self):
         with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(ValueError, "h2r_t420"):
             fortress.verify(None, Path(tmp))
+
+    def test_explicit_archive_without_dependencies_fails_before_build(self):
+        for missing in ("numpy", "scipy.spatial"):
+            error = io.StringIO()
+
+            def load(module):
+                if module == missing:
+                    raise ModuleNotFoundError(name=module)
+
+            with (patch.object(gate, "import_module", side_effect=load),
+                  patch.object(gate, "build_and_test") as build,
+                  contextlib.redirect_stderr(error)):
+                self.assertEqual(gate.main(["--logs", "archive"]), 1)
+            build.assert_not_called()
+            self.assertIn(missing, error.getvalue())
+
+    def test_auto_archive_missing_numpy_still_runs_all_offline_stages(self):
+        output = io.StringIO()
+        with (tempfile.TemporaryDirectory() as tmp, patch.object(gate, "LOCAL_LOGS", Path(tmp)),
+              patch.object(gate, "import_module", side_effect=ModuleNotFoundError(name="numpy")),
+              patch.object(gate, "build_and_test") as build, patch.object(fortress, "verify") as replay,
+              patch.object(gate, "options") as options, patch.object(gate, "parity") as parity,
+              contextlib.redirect_stdout(output)):
+            (Path(tmp) / "2026-12-18_axis-spring2").mkdir()
+            self.assertEqual(gate.main([]), 0)
+        for stage in (build, replay, options, parity):
+            stage.assert_called_once()
+        self.assertEqual(len(replay.call_args.args), 1)
+        self.assertIn("SKIP (numpy unavailable for local archive)", output.getvalue())
+        self.assertIn("real archive SKIPPED", output.getvalue().splitlines()[-1])
+
+    def test_auto_archive_when_available_and_explicit_opt_out(self):
+        with (tempfile.TemporaryDirectory() as tmp, patch.object(gate, "LOCAL_LOGS", Path(tmp)),
+              patch.object(gate, "import_module") as load):
+            (Path(tmp) / "2026-12-18_fig8-spring2").mkdir()
+            self.assertIsNone(gate.archive_source(None, True)[0])
+            load.assert_not_called()
+            self.assertEqual(gate.archive_source(None, False), (Path(tmp), None))
+
+    def test_revision_labels_dirty_worktree(self):
+        for status, suffix in ((b"", ""), (b"?? file\n", "+dirty")):
+            results = [subprocess.CompletedProcess([], 0, value) for value in ("abc\n", status)]
+            with patch.object(gate, "command", side_effect=results):
+                self.assertEqual(gate.worktree_revision(), "abc" + suffix)

@@ -14,8 +14,6 @@ struct OperationConfig {
     uint32_t input_timeout_ms = DSD_SAFETY_LIMITS_TELEOP_TIMEOUT_MS;
     uint32_t startup_timeout_ms = 4000;
     uint32_t stopping_timeout_ms = 1000;
-    // Opt-in for V3 recovery trials. Do not reuse a release observed before Fault.
-    bool require_release_on_clear = false;
 };
 struct OperatorSample {
     uint64_t source_boot = 0, connection_token = 0, sequence = 0;
