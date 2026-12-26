@@ -1,0 +1,38 @@
+{
+  "job_id": "day9_central_sil_and_occlusion",
+  "day": 9,
+  "slot": "day",
+  "track": "main",
+  "title": "中央安全契約 SIL（host CTest）＋大会木枠オクルージョン調査",
+  "job_status": "failed",
+  "duration_s": 0.3,
+  "model": "gpt-6.2-astra",
+  "reviewed_at": "2026-12-25T22:21:03.141731+09:00",
+  "context_docs": [
+    "10_day_plan",
+    "architecture_decisions_recent",
+    "progress_recent",
+    "sim_review_index",
+    "operation_and_sim_contract"
+  ],
+  "review": {
+    "verdict": "blocked",
+    "summary": "Day 9は `firmware/tests/drive_can_test.c` のコンパイルで停止し、0.3秒で終了した。`-Werror` により、`receiver`・`wraps`・`tracker` の未使用変数と、`trajectory` が未初期化の `f` を返すという診断がエラーになった。中央コアの静的ライブラリはリンクできたが、host CTestの合否は得られていない。`timber-occlusion.json` も生成されておらず、中央安全契約と木枠の遮蔽はともに未評価である。",
+    "context_alignment": "中央安全契約は、入力途絶時の減速停止と駆動通信異常時の即時電源OFFを区別し、復旧後の自動再始動を禁止する設計仕様である。今回のビルド失敗は、この仕様に対する動作回帰を示さない。木枠調査は、赤側第3トレンチへLiDARを西向きにして後退進入し、正面・側方の木枠面で位置を推定する方針の前提確認に当たる。Day 5の名目進入計画が `ready` だったことは木枠が見える証拠ではなく、同日の木枠直線照合も起動時に止まっている。",
+    "risks_and_caveats": [
+      "`trajectory` では `f` を書き込む `drive_encode_trajectory(1,&v,&f)` が `assert` の内側にある。`NDEBUG` で式ごと除去された場合、未初期化と未使用の両診断を説明できるが、提示ログには実際のコンパイルフラグがなく、原因は未確定である。",
+      "`-Werror` の解除や `f` のゼロ初期化だけでは、エンコードや検査が実行されないままテストが成功扱いになるおそれがある。",
+      "木枠調査について確認できるのは成果物の欠落までで、ログ末尾だけでは未起動と調査自体の失敗を区別できない。"
+    ],
+    "next_experiments": [
+      "同じworktree・ビルド構成で `cmake --build <build-dir> --target drive_can_test --verbose` を実行する。表示されたコンパイル条件で9行目をプリプロセスし、`NDEBUG` の有無とエンコード呼出しが残るかを確認する。",
+      "エンコードなど状態を変える呼出しを `assert` の外へ出し、失敗ならテストを失敗終了させる。`receiver`・`wraps`・`tracker` を含め、元のビルド構成でも期待値の検査が実行されるようにする。`-Werror` を維持して全体を再ビルドし、`ctest --test-dir <build-dir> --output-on-failure` で対象テスト名・実行件数・合否を保存する。",
+      "キュー定義で木枠調査の起動条件を確認し、同じ入力で調査を単独再実行する。終了コードと今回生成した `timber-occlusion.json` を確認し、後退進入の各姿勢で正面・側方のどの木枠面が観測できるかをSILとは別に判定する。"
+    ],
+    "hardware_reopen_checklist": [
+      "動力を安全に隔離できる条件で、操作入力途絶時の減速後電源OFFと、駆動1輪の通信途絶・非常停止時の即時遮断を区別して確認する。電源OFF時刻と物理的な静止時刻は別々に記録し、復旧だけでは再始動しないことを確かめる。",
+      "実測したLiDAR取付姿勢と木枠配置を記録し、西向きLiDARで後退進入時の点群を採る。正面・側方の木枠面が見える区間をシムと照合してから、自己位置補正への採用を判断する。"
+    ],
+    "follow_up_hypothesis": "ホストテストのビルド設定が `assert` 内の呼出しと検査を除去したため、`f` への書込みと複数変数の参照が同時に消えた可能性がある。同じ設定のプリプロセス結果で呼出しが消えていれば支持され、残っていればこの説明を退けて初期化経路を調べる。ビルド復旧だけでは安全契約の成立も木枠の可視性も判定しない。"
+  }
+}
