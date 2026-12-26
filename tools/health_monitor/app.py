@@ -43,6 +43,7 @@ from tools.health_monitor.flight import model
 INDEX_HTML = (HERE / "index.html").read_bytes()
 ASSETS = {
     "/flight.js": "text/javascript; charset=utf-8",
+    "/traces.js": "text/javascript; charset=utf-8",
     "/recorder.css": "text/css; charset=utf-8",
     "/cad.mjs": "text/javascript; charset=utf-8",
     "/static/three-loader.min.mjs": "text/javascript; charset=utf-8",
@@ -128,8 +129,9 @@ def make_handler(store: HealthStore, manager: SourceManager):
                 self._send(200, INDEX_HTML, "text/html; charset=utf-8")
             elif self.path == "/api/model":
                 self._send(200, json.dumps(model()).encode())
-            elif self.path == "/api/replay":
-                self._send(200, json.dumps(manager.replay_control(), ensure_ascii=False).encode())
+            elif route == "/api/replay":
+                meta = manager.replay_control(include_trace=parse_qs(query).get("trace") == ["1"])
+                self._send(200, json.dumps(meta, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode())
             elif self.path == "/api/state":
                 payload = json.dumps(finite(store.snapshot()), ensure_ascii=False, allow_nan=False).encode(
                     "utf-8"

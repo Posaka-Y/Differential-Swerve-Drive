@@ -727,10 +727,10 @@ class SourceManager:
         )
         self._switch("log", Path(path).name, source)
 
-    def replay_control(self, body=None):
+    def replay_control(self, body=None, *, include_trace=False):
         with self.lock:
             if isinstance(self.current, ReplaySource):
-                return self.current.control(body)
+                return self.current.control(body, include_trace=include_trace)
 
     def start_demo(self):
         self._switch("demo", "デモ波形", DemoSource(self.store))

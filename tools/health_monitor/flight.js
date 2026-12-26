@@ -109,12 +109,19 @@ function mountRecorder($,post) {
     el=id==="follow" ? .305 : pi/2-.001;
     dist=wide?19:id==="above"?2.55:2.10;
     views.forEach(v=>pressed(v,v===id));
+    $("bearings").hidden=!wide;
+    $("miniMap").hidden=wide;
+    text("locationTitle",wide?"舵角":"位置");
+    const label=wide?"機体追従に戻る":"全景";
+    $("miniWide").title=label;
+    $("miniWide").setAttribute("aria-label",label);
     dirty=true;
   }
   setView("follow");
   for (const id of views) $(id).onclick=()=>setView(id);
   $("resetView").onclick=()=>setView(view);
-  $("miniWide").onclick=()=>{setView("wide");surface.scrollIntoView({block:"nearest"});};
+  $("miniWide").onclick=()=>{setView(wide?"follow":"wide");surface.scrollIntoView({block:"nearest"});};
+  new ResizeObserver(()=>{dirty=true;}).observe($("miniWide"));
   for (const id of ["ghost","cloud","trail","showReference"]) $(id).onchange=()=>{dirty=true;};
   const orbit=(x,y)=>{az+=x;el=clamp(el+y,.10,pi/2-.001);dirty=true;};
   const fingers=new Map();
@@ -193,7 +200,8 @@ function mountRecorder($,post) {
     }
     if(gpu.hidden)drawSimple(frame);
     drawGizmo(frame);
-    drawMap(frame);
+    if(wide)drawSteering(frame);
+    else drawMap(frame);
     const notes=[];
     if(!localized)notes.push(local?"地図未整合 · 仮原点":"姿勢未受信 · 参考配置");
     if(state.partial) {
@@ -203,12 +211,18 @@ function mountRecorder($,post) {
     if(upper?.theta_rad===0)notes.push("θ 未計測");
     text("cameraNote",notes.join(" ／ "));
     $("cameraNote").classList.toggle("partial",state.partial);
-    text("poseFrame",state.partial?"MAP · PARTIAL":localized?"MAP · FULL":local?state.odom?"ODOM":"F405":"未測位");
+    text("poseFrame",state.partial?"部分測位":localized?"全方向測位":local?state.odom?"ODOM":"F405":"未測位");
+    $("poseFrame").title=notes.join(" ／ ");
+    $("poseFrame").className=state.partial?"partial":localized?"full":"";
+    text("scanInfo","LiDAR　"+(!$("cloud").checked?"非表示":f.scan.fresh?state.scan.length+" 点":f.scan.age_ms==null?"未受信":"失効"));
+    text("armLabel",upper?(upper.theta_rad===0?"θ 未計測":"上半身の計測値"):
+      reference?"上半身は参考姿勢":timeline?.has_upper===false?"上半身は非表示":"上半身未取得");
     dot("poseDot",state.partial?"warn":localized?"ok":local?"warn":"");
     const displayed=localized?pose:local;
     text("posX",fmt(displayed?.[0],3));text("posY",fmt(displayed?.[1],3));
-    text("posYaw",fmt(displayed?.[2],3));
-    text("posDeg",displayed?"("+fmt(displayed[2]*180/pi,2)+"°)":"");
+    text("degrees",displayed?fmt(displayed[2]*180/pi,1):"—");
+    text("poseReport",displayed?
+      "X "+fmt(displayed[0],3)+" m　Y "+fmt(displayed[1],3)+" m　Yaw "+fmt(displayed[2],3)+" rad":"未測位");
   }
 
   function interpolate(frame,t) {
@@ -412,11 +426,50 @@ function mountRecorder($,post) {
     flush();
     if (!wide) mods.forEach((m,i)=>{
       const u=data.units[i];
-      const value=u.diag_fresh?(u.total_current_a??u.diag?.total_current_a):null;
+      const value=DriveTrace.current(u);
       label(pos(1.56*m.x,1.56*m.y,.072),"U"+(i+1)+" "+fmt(value)+"A"+(u.level==="fault"?" !":""),
         u.level==="fault"?red:u.state_fresh?teal:gray);
     });
     else label(pos(0,0,.42),frame.partial?"PARTIAL":localized?"MAP":odom?"ODOM":"未測位",frame.partial?amber:accent);
+  }
+
+  // Same map yaw and steer angles as the CAD, including any display interpolation.
+  // The white bar is an axis. It doesn't claim a travel direction from wheel RPM.
+  function drawSteering({pose,wheels,scale}) {
+    const cv=$("bearings"), mini=$("miniWide");
+    const n=Math.min(mini.clientWidth,mini.clientHeight);
+    if(!n)return;
+    const size=Math.round(n*scale);
+    if(cv.width!==size || cv.height!==size)cv.width=cv.height=size;
+    const c=cv.getContext("2d");
+    c.setTransform(scale,0,0,scale,size/2,size/2);
+    c.clearRect(-n/2,-n/2,n,n);
+    const pivots=model.modules.map(m=>{
+      const a=pose[2]+m.azimuth;
+      return [Math.cos(a)*n*.234,-Math.sin(a)*n*.234];
+    });
+    c.lineWidth=Math.max(1,n*.005);c.strokeStyle="#596166";c.beginPath();
+    for(const [x,y] of pivots)c.lineTo(x,y);
+    c.closePath();c.stroke();
+    c.save();c.rotate(-pose[2]);
+    c.fillStyle=teal;c.beginPath();c.moveTo(.071*n,0);c.lineTo(-.04*n,-.044*n);
+    c.lineTo(-.02*n,0);c.lineTo(-.04*n,.044*n);c.closePath();c.fill();c.restore();
+    c.font="500 "+clamp(n*.093,8.5,14)+"px monospace";
+    c.textAlign="center";c.textBaseline="middle";
+    pivots.forEach(([x,y],i)=>{
+      const valid=wheels[i].valid, active=(hoveredUnit??pinnedUnit)===i;
+      const ink=!valid?gray:data.units[i].level==="fault"?red:active?teal:"#e2e7e8";
+      c.fillStyle=ink;c.fillText("U"+(i+1),x*1.72,y*1.72);
+      c.save();c.translate(x,y);
+      c.beginPath();c.arc(0,0,n*.096,0,pi*2);c.fillStyle="#202527";c.fill();
+      c.strokeStyle=active?ink:"#657077";c.stroke();
+      if(valid){
+        c.rotate(-pose[2]-wheels[i].angle);
+        c.lineCap="round";c.lineWidth=n*.051;c.strokeStyle=ink;
+        c.beginPath();c.moveTo(-n*.059,0);c.lineTo(n*.059,0);c.stroke();
+      } else {c.fillStyle=gray;c.fillText("?",0,0);}
+      c.restore();
+    });
   }
 
   function drawMap({pose,localized,trail,scale,partial,partialTrail}) {
@@ -506,7 +559,7 @@ function mountRecorder($,post) {
       const [u,v,depth]=projection(turn([px,py,.10],pose));
       if(depth>.03 && u>0 && v>0 && u<w && v<h) {
         const color=unit.level==="fault"?red:unit.state_fresh?teal:gray;
-        const label="U"+unit.unit_id+"   "+fmt(unit.diag_fresh?unit.total_current_a:null,2)+" A";
+        const label="U"+unit.unit_id+"   "+fmt(DriveTrace.current(unit),2)+" A";
         const x=clamp(u+(u>w/2?60:-60),60,w-60),y=clamp(v-54,76,h-80);
         c.strokeStyle=c.fillStyle=color;
         c.lineWidth=1.7;
@@ -549,7 +602,7 @@ function mountRecorder($,post) {
       button.tabIndex=name===key?0:-1;
       $(key+"Panel").hidden=name!==key;
     }
-    $("inspector").scrollTop=0;
+    $("diagnosticDialog").scrollTop=0;
     dirty=true;
   }
   tabs.forEach((key,i)=>{
@@ -561,6 +614,33 @@ function mountRecorder($,post) {
       const name=tabs[(i+(e.key==="ArrowRight"?1:2))%3];
       selectTab(name);$(name+"Tab").focus();
     };
+  });
+
+  function openDetails(tab) {
+    $("displaySettings").open=false;
+    selectTab(tab);
+    $("diagnosticDialog").showModal();
+    $(tab+"Tab").focus();
+  }
+  $("stageButton").onclick=$("detailsButton").onclick=()=>openDetails("diagnosis");
+  $("armLabel").onclick=()=>openDetails("telemetry");
+  const menus=[$("displaySettings"),$("events")];
+  document.addEventListener("pointerdown",e=>{
+    for(const menu of menus)if(menu.open && !menu.contains(e.target))menu.open=false;
+  });
+  document.addEventListener("keydown",e=>{
+    if(e.key==="Escape") {
+      for(const menu of menus)if(menu.open){
+        menu.open=false;
+        menu.querySelector("summary").focus();
+      }
+    }
+    if(!timeline || document.querySelector("dialog[open]") ||
+        e.target.closest("button,input,select,summary,#viewport") || e.altKey || e.ctrlKey || e.metaKey)return;
+    if(e.code==="Space" && !e.repeat){e.preventDefault();toggle();}
+    if(e.key==="ArrowLeft"||e.key==="ArrowRight"){
+      e.preventDefault();seek(timeline.time_s+(e.key==="ArrowLeft"?-1:1)*(e.shiftKey?1:.1));
+    }
   });
 
   async function control(action,extra={}) {
@@ -577,6 +657,7 @@ function mountRecorder($,post) {
   $("nextState").onclick=()=>control("jump",{kind:"state"});
   $("markerList").onchange=e=>{
     if(e.target.value!=="")control("seek",{time_s:+e.target.value});
+    $("events").open=false;
     e.target.value="";
   };
   async function seek(time) {
@@ -591,8 +672,12 @@ function mountRecorder($,post) {
     } finally {seekBusy=false;}
   }
   $("seek").oninput=e=>{
+    if(!timeline)return;
     const time=+e.target.value;
-    showTime(time,timeline.duration_s);
+    // Move the playhead straight away. The clock stays attached to the
+    // current telemetry until the new snapshot has reached the browser.
+    trace.position(time,null);
+    $("seek").setAttribute("aria-valuetext",timecode(time));
     seek(time);
   };
   $("prevFrame").onclick=()=>seek(timeline.time_s-.1);
@@ -608,9 +693,11 @@ function mountRecorder($,post) {
     return pad(Math.floor(ms/60000))+":"+pad(Math.floor(ms/1000)%60)+
       (precise?"."+String(ms%1000).padStart(3,"0"):"");
   };
+  const trace=DriveTrace.mount($,timecode);
   function showTime(t,duration) {
-    text("timeText",timecode(t)+" / "+timecode(duration));
-    $("seek").style.setProperty("--played",100*t/(duration||1)+"%");
+    text("clock",timecode(t));
+    text("end",timecode(duration));
+    trace.position(t,data?.units);
     $("seek").setAttribute("aria-valuetext",timecode(t));
   }
   function ruler() {
@@ -628,9 +715,12 @@ function mountRecorder($,post) {
     for(let t=0;t<d-target*.75;t+=step)mark(t);
     mark(d);
   }
-  new ResizeObserver(ruler).observe($("ruler"));
+  new ResizeObserver(()=>{ruler();trace.paint();}).observe($("wave"));
   function clearMarkers() {
     loadedId=null;
+    trace.setData(null);
+    $("events").open=false;
+    $("events").classList.remove("hasAnomaly");
     $("markerList").replaceChildren();
     $("ticks").replaceChildren();
     $("ruler").replaceChildren();
@@ -660,8 +750,13 @@ function mountRecorder($,post) {
     clearMarkers();
     loadedId=r.id;
     ruler();
-    const meta=await (await fetch("/api/replay")).json();
+    const response=await fetch("/api/replay?trace=1",{signal:AbortSignal.timeout(12000)});
+    if(!response.ok)throw Error("Replay index");
+    const meta=await response.json();
     if(!meta || meta.id!==r.id || meta.id!==loadedId)return;
+    trace.setData(meta);
+    trace.position(timeline.time_s,data.units);
+    $("events").classList.toggle("hasAnomaly",meta.markers.some(m=>m.kind==="anomaly"));
     const list=$("markerList");
     list.add(new Option("遷移・異常 "+meta.markers.length+" 件",""));
     list.disabled=!meta.markers.length;
@@ -723,10 +818,15 @@ function mountRecorder($,post) {
     timeline=s.replay;
     if(changed || (cad && gpu.hidden && wantCad && !lost)) displayModel();
     header(s);
-    scrub(timeline).catch(()=>{loadedId=null;});
+    scrub(timeline).catch(()=>{if(loadedId===s.replay?.id)clearMarkers();});
     const d=s.diagnosis,f=s.flight,pad=d.input;
     for(const k of ["Request","Stage","Reason","Resume"])text("why"+k,d[k.toLowerCase()]);
     $("whyLine").className=d.blockers.length?(d.blockers[0].priority<=20?"alarm":"wait"):"";
+    $("whyLine").hidden=!!timeline && !d.blockers.length && s.overall!=="FAULT";
+    $("stageButton").className=s.overall==="FAULT"?"alarm":$("whyLine").className;
+    document.body.classList.toggle("isReplay",!!timeline);
+    for(const el of document.querySelectorAll("button[data-col]"))el.disabled=!timeline;
+    text("diagSummary",[d.request,d.stage,d.reason,d.resume].join("　／　"));
     text("blockCount","("+d.blockers.length+")");
     $("blockCount").classList.toggle("urgent",d.blockers[0]?.priority<=20);
     const list=$("blockers"),offset=list.scrollTop;
@@ -760,9 +860,10 @@ function mountRecorder($,post) {
       const row=unitRows[i]??=unitRow(i), st=u.state_fresh?u.state:null;
       row.marker.className="dot "+(u.state_fresh?u.level:"");
       row.fault.textContent=u.fault_name?(u.fault_history?" 履歴 ":" ")+u.fault_name:"";
+      row.fault.title=row.fault.textContent;
       row.steer.textContent=fmt(st?.steer_deg);
       row.rpm.textContent=fmt(st?.wheel_rpm,0);
-      row.current.textContent=fmt(u.diag_fresh?u.total_current_a:null,2);
+      row.current.textContent=fmt(DriveTrace.current(u),2);
     }
     const a=s.central.upper;
     const theta=f.arm?.theta_measured?fmt(a.theta_rad*180/pi)+"°":"未計測";
@@ -800,16 +901,23 @@ function mountRecorder($,post) {
     clearMarkers();
     displayModel();
     ctx.clearRect(0,0,canvas.width,canvas.height);
-    for(const id of ["gizmo","miniMap"]){
+    for(const id of ["gizmo","miniMap","bearings","traces"]){
       const cv=$(id);
       cv.getContext("2d").clearRect(0,0,cv.width,cv.height);
     }
     document.body.classList.add("sourceLost");
+    document.body.classList.remove("isReplay");
     $("scrub").hidden=true;
+    $("whyLine").hidden=false;
     $("whyLine").className="alarm";
+    $("stageButton").className="alarm";
+    if($("diagnosticDialog").open)$("diagnosticDialog").close();
     $("overallBadge").className="overall-badge overall-IDLE";
     text("overallBadge","通信途絶");
     text("feedLabel","通信途絶");dot("feedDot","fault");
+    $("fileType").hidden=true;
+    text("recordingName","ログを選択");
+    text("recordingDate","");
     text("btnPause","一時停止");
     text("whyRequest","—");
     text("whyStage","状態不明");
@@ -817,7 +925,8 @@ function mountRecorder($,post) {
     text("whyResume","最新データを確認");
     for(const id of ["blockCount","blockers","inspectionNotes","badges","padText","lastEdge","armText",
       "moduleReadings","cameraNote","op","reason","enable","peers","control","alertStrip","sourceError",
-      "readTheta","readZ","readR","readGrip","posX","posY","posYaw","posDeg","poseFrame","timeText"])
+      "readTheta","readZ","readR","readGrip","posX","posY","degrees","poseFrame","poseReport","diagSummary",
+      "armLabel","scanInfo","clock","end","timeWarning"])
       $(id).replaceChildren();
   }
   return {render,interval:()=>timeline?.playing?80:200,freeze:v=>{frozen=v;},replaying:()=>!!timeline,toggle,disconnect};

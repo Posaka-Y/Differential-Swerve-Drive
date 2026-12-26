@@ -168,6 +168,14 @@ CENTRAL_STALE_S = 2.0
 BATTERY_STALE_S = 3.0
 
 
+def drive_current(diag):
+    """Absolute current command sum, or unknown if a component is missing."""
+    if "total_current_a" in diag:
+        return diag["total_current_a"]
+    a, b = diag.get("m1_current_a"), diag.get("m2_current_a")
+    return abs(a) + abs(b) if a is not None and b is not None else None
+
+
 def decode_flags(mask: int, table: tuple[tuple[int, str], ...]) -> list[str]:
     return [name for bit, name in table if mask & (1 << bit)]
 
@@ -842,6 +850,30 @@ class HealthStore:
                 u["state_gaps"] = 0
             self._record_event_locked("info", "USER", "ピーク電流・欠落カウンタをリセット")
 
+    def _drive_freshness(self, uid, now):
+        u = self.units[uid]
+        valid = self.upstream.get(uid, True)
+        s_age = None if u["state_at"] is None else round((now - u["state_at"]) * 1000)
+        d_age = None if u["diag_at"] is None else round((now - u["diag_at"]) * 1000)
+        s_fresh = valid and s_age is not None and s_age < DRIVE_STALE_S * 1000
+        d_fresh = valid and d_age is not None and d_age < (250 if self.protocol == "v3" else 1000)
+        return s_age, s_fresh, d_age, d_fresh
+
+    def drive_trace_sample(self, now):
+        """Compact overview from the private indexing store. Same validity as the table."""
+        sample = [now]
+        for uid in (1, 2, 3):
+            unit = self.units[uid]
+            _, state_ok, _, diag_ok = self._drive_freshness(uid, now)
+            st = (unit["state"] or {}) if state_ok else {}
+            current = drive_current(unit["diag"] or {}) if diag_ok else None
+            values = (st.get("steer_deg"), st.get("wheel_rpm"), current)
+            sample.append([
+                round(x, 4) if type(x) in (int, float) and math.isfinite(x) else None
+                for x in values
+            ])
+        return sample
+
     def snapshot(self, *, indexing=False) -> dict:
         with self.lock:
             now = self.now()
@@ -936,10 +968,7 @@ class HealthStore:
             any_unit_seen = False
             for uid in (1, 2, 3):
                 u = self.units[uid]
-                s_age = None if u["state_at"] is None else round((now - u["state_at"]) * 1000)
-                s_fresh = self.upstream.get(uid,True) and s_age is not None and s_age < DRIVE_STALE_S * 1000
-                d_age = None if u["diag_at"] is None else round((now - u["diag_at"]) * 1000)
-                d_fresh = self.upstream.get(uid,True) and d_age is not None and d_age < (250 if live_v3 else 1000)
+                s_age, s_fresh, d_age, d_fresh = self._drive_freshness(uid, now)
                 if u["state_at"] is not None:
                     any_unit_seen = True
 
@@ -1301,16 +1330,10 @@ class HealthStore:
             uid = u["unit_id"]
             name = f"drive{uid}"
             st = u["state"] or {}
-            dg = u["diag"] or {}
             h = u["health"] or {}
             off = bool(bus & (1 << (uid - 1)))
             u.update(
-                total_current_a=dg.get(
-                    "total_current_a",
-                    abs(dg["m1_current_a"]) + abs(dg["m2_current_a"])
-                    if dg.get("m1_current_a") is not None and dg.get("m2_current_a") is not None
-                    else None,
-                ),
+                total_current_a=drive_current(u["diag"] or {}),
                 fault_code=st.get("fault_code", 0),
                 fault_name=st.get("fault_name"),
                 tag=peers[name],

@@ -13,6 +13,8 @@ from tools.bagpack.mcap_reader import MAGIC, raw
 from tools.health_monitor.records import TOPICS, decode_topic
 from tools.health_monitor.telemetry import HealthStore
 
+MAX_TRACE_SAMPLES = 8192
+
 
 def timestamp(row):
     for key, scale in (
@@ -100,6 +102,7 @@ class Timeline:
         self.path = Path(path)
         self.rows = []
         self.markers = []
+        self.drive_trace = []
         self.checkpoints = []
         self.estimated = 0
         self.has_upper = False
@@ -127,6 +130,9 @@ class Timeline:
         origin = self.rows[0][0]
         self.times = [(t - origin) / 1e9 for t, _ in self.rows]
         self.duration = self.times[-1]
+        # Retain the last observed state in each time bin, with the actual
+        # log timestamp. Long logs must not inflate every state response.
+        self.trace_step = max(0.02, self.duration / (MAX_TRACE_SAMPLES - 1))
         work = HealthStore()
         work.reset("log", self.path.name)
         work.started_at = work.playhead = 0.0
@@ -143,6 +149,8 @@ class Timeline:
                 self.checkpoints.append((t, i, saved_state(work)))
             work.playhead = t
             work.ingest_jsonl_record(row)
+            if i + 1 == len(self.times) or int(t / self.trace_step) != int(self.times[i + 1] / self.trace_step):
+                self.drive_trace.append(work.drive_trace_sample(t))
             if work.v3.get("upper"):
                 self.has_upper = True
             # Catch short transitions even between periodic snapshots.
@@ -334,12 +342,15 @@ class ReplaySource:
             "id": self.recording_id,
         }
 
-    def control(self, body):
+    def control(self, body, *, include_trace=False):
         with self.store.lock:
             if not self.timeline:
                 return None
             if body is None:
-                return dict(self.store.replay, markers=self.timeline.markers)
+                meta = dict(self.store.replay, markers=self.timeline.markers)
+                if include_trace:
+                    meta.update(drive_trace=self.timeline.drive_trace, trace_step_s=self.timeline.trace_step)
+                return meta
             if "id" in body and body["id"] != self.recording_id:
                 return None  # A delayed scrub from another recording must not move the new cursor.
             action = body.get("action")

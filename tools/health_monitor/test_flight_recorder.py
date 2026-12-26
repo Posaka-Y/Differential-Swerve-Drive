@@ -722,6 +722,7 @@ class ReplayTests(unittest.TestCase):
                 self.assertEqual(len(call("/api/model")["modules"]), 3)
                 self.assertIn(b"perspective", call("/"))
                 self.assertNotIn(b"https://", call("/flight.js"))
+                self.assertEqual(call("/traces.js"), (HERE / "traces.js").read_bytes())
                 self.assertEqual([x["path"] for x in call("/api/sources")["logs"]], [str(path)])
                 for route, body, code in [
                     ("/api/source", {"mode": "log", "path": str(self.local / "escape.jsonl")}, 400),
@@ -738,6 +739,12 @@ class ReplayTests(unittest.TestCase):
                         break
                     time.sleep(0.01)
                 self.assertGreater(len(call("/api/replay")["markers"]), 1)
+                meta = call("/api/replay?trace=1")
+                self.assertTrue(meta["drive_trace"])
+                self.assertEqual(meta["id"], call("/api/replay")["id"])
+                self.assertNotIn("drive_trace", call("/api/replay"))
+                self.assertNotIn("drive_trace", call("/api/state")["replay"])
+                self.assertNotIn("drive_trace", call("/api/replay", {"action": "pause"}))
                 with self.assertRaises(HTTPError) as stale:
                     call("/api/replay", {"action":"seek", "time_s":0, "id":"different-recording"})
                 self.assertEqual(stale.exception.code, 409)
@@ -766,6 +773,7 @@ class ReplayTests(unittest.TestCase):
                     self.assertEqual(e.exception.code, 400)
                 call("/api/source", {"mode": "idle"})
                 self.assertIsNone(call("/api/replay"))
+                self.assertIsNone(call("/api/replay?trace=1"))
                 self.assertIsNone(call("/api/state")["replay"])
             finally:
                 self.manager.stop()

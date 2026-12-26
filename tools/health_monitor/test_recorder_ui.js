@@ -33,7 +33,8 @@ const get = id => {
   if (!elements.has(id)) elements.set(id,element());
   return elements.get(id);
 };
-const document = {body:element(), getElementById:get, createElement:element};
+const document = {body:element(), getElementById:get, createElement:element,
+  querySelectorAll:()=>[], addEventListener() {}};
 const context = vm.createContext({
   document, performance, fetch:()=>new Promise(()=>{}),
   AbortSignal:{timeout() {}}, ResizeObserver:class { observe() {} },
@@ -41,13 +42,17 @@ const context = vm.createContext({
   sample: JSON.parse(fs.readFileSync(0,"utf8")),
 });
 const html = fs.readFileSync("index.html","utf8");
+vm.runInContext(fs.readFileSync("traces.js","utf8"),context);
 vm.runInContext(fs.readFileSync("flight.js","utf8"),context);
 vm.runInContext(html.split("<script>")[1].split("</script>")[0],context);
 vm.runInContext("render(sample)",context);
 
 assert.match(get("timeWarning").textContent,/末尾欠損/);
-assert.match(get("timeText").textContent,/00:01.000 \/ 00:02.000/);
-assert.equal(get("seek").style["--played"],"50%");
+assert.equal(get("clock").textContent,"00:01.000");
+assert.equal(get("end").textContent,"00:02.000");
+assert.equal(get("seek")["aria-valuetext"],"00:01.000");
+assert.equal(get("whyLine").hidden,false);
+assert.equal(get("stageButton").className,"alarm");
 assert.equal(get("readZ").textContent,"100.0 mm");
 assert.equal(get("readTheta").textContent,"未計測");
 assert.equal(get("moduleReadings").children.length,3);
@@ -69,6 +74,8 @@ assert.equal(get("padText").textContent,"");
 assert.equal(get("op").textContent,"");
 assert.equal(get("scrub").hidden,true);
 assert.equal(get("cadView").hidden,true);
+assert.equal(get("bearings").hidden,true);
+assert.equal(get("clock").textContent,"");
 assert.equal(get("readZ").textContent,"");
 assert.equal(get("posX").textContent,"");
 assert.ok(document.body.classList.contains("sourceLost"));

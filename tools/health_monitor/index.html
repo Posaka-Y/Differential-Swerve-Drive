@@ -254,13 +254,10 @@
 </head>
 <body>
 <svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-  <symbol id="cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></symbol>
+  <symbol id="eventsIcon" viewBox="0 0 24 24"><path d="M5 21V4m0 0c5-4 9 4 15 0v10c-6 4-10-4-15 0"/></symbol>
   <symbol id="folder" viewBox="0 0 24 24"><path d="M2 6a2 2 0 0 1 2-2h6l3 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/></symbol>
   <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 5h4m4 0h10M3 12h10m4 0h4M3 19h3m4 0h11"/><circle cx="9" cy="5" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="19" r="2"/></symbol>
   <symbol id="crosshair" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 1v4m11 7h-4M12 23v-4M1 12h4"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/></symbol>
-  <symbol id="frame" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
-  <symbol id="cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><path d="m10 2-.5 2.5-2 .9L5 4 2.8 7l1.7 2-.6 2L2 11.5v2.8l2.3.5.9 1.7L4 19l2.6 1.9 2-1.5 2 .6.5 2h3l.5-2.5 2-.9L19 20l2.2-3-1.7-2 .6-2 1.9-.5V9.7l-2.3-.5-.9-1.7L20 5l-2.6-1.9-2 1.5-2-.6-.5-2z"/></symbol>
-  <symbol id="arm" viewBox="0 0 24 24"><circle cx="6" cy="18" r="3"/><circle cx="13" cy="7" r="3"/><path d="M6 15l5-6m-2 8 5-7m2-4h4l2 3m-6-1 2 4 3 .5M2 22h10"/></symbol>
   <symbol id="plus" viewBox="0 0 24 24"><path d="M3 12h18M12 3v18"/></symbol>
   <symbol id="minus" viewBox="0 0 24 24"><path d="M3 12h18"/></symbol>
   <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
@@ -268,29 +265,55 @@
   <symbol id="playIcon" viewBox="0 0 24 24"><path d="M6 3v18l15-9z" fill="currentColor" stroke="none"/></symbol>
   <symbol id="pauseIcon" viewBox="0 0 24 24"><path d="M5 4h5v16H5zM14 4h5v16h-5z" fill="currentColor" stroke="none"/></symbol>
   <symbol id="skip" viewBox="0 0 24 24"><path d="M3 4v16l13-8zm14 0h3v16h-3z" fill="currentColor" stroke="none"/></symbol>
-  <symbol id="scanIcon" viewBox="0 0 24 24"><path d="M3 7h.1M8 4h.1M4 16h.1M12 12h.1M16 4h.1M10 20h.1M21 9h.1M19 18h.1" stroke-width="2.6"/></symbol>
-  <symbol id="routeIcon" viewBox="0 0 24 24"><path d="M1 17q8 3 11-5t11-5"/></symbol>
-  <symbol id="compareIcon" viewBox="0 0 24 24"><path d="M1 12h22" stroke-dasharray="4 4" stroke-width="2.3"/></symbol>
 </svg>
 <div id="workspace">
-  <header class="topbar">
-    <h1><img src="/static/swerve-trace.svg" width="42" height="38" alt=""><span>SWERVE <em>TRACE</em></span></h1>
-    <button id="chooseLog" aria-haspopup="dialog" title="ログを選択">
-      <svg><use href="#folder"/></svg><span id="recordingName">ログを選択</span><svg><use href="#down"/></svg>
-    </button>
-    <span id="recordingDate"></span>
-    <span id="fileType" hidden></span>
-    <span id="feed"><i class="dot" id="feedDot"></i><span id="feedLabel">接続待ち</span></span>
-    <button id="btnPause">一時停止</button>
-    <button id="settings" aria-label="接続設定" aria-haspopup="dialog"><svg><use href="#sliders"/></svg><span>接続設定</span></button>
+  <header>
+    <h1><img src="/static/swerve-trace.svg" width="36" height="32" alt="">SWERVE <em>TRACE</em></h1>
+    <div id="source">
+      <button id="chooseLog" aria-label="ログを選択" aria-haspopup="dialog" title="ログを選択">
+        <svg><use href="#folder"/></svg><span id="recordingName">ログを選択</span>
+        <span id="fileType" hidden></span>
+      </button>
+      <time id="recordingDate"></time>
+      <span id="feed"><i class="dot" id="feedDot"></i><span id="feedLabel">接続待ち</span></span>
+    </div>
+    <nav aria-label="カメラ">
+      <button id="follow" aria-pressed="true">機体追従</button>
+      <button id="above" aria-pressed="false">俯瞰</button>
+      <button id="wide" aria-pressed="false">全景</button>
+    </nav>
+    <div id="state">
+      <button id="stageButton" title="診断・入力履歴" aria-haspopup="dialog">
+        <span id="whyStage">接続待ち</span><svg><use href="#down"/></svg>
+      </button>
+      <button id="btnPause" hidden>一時停止</button>
+      <details id="displaySettings">
+        <summary aria-label="表示設定" title="表示"><svg><use href="#sliders"/></svg>表示</summary>
+        <div class="menu">
+          <div class="models">
+            <button id="cad" aria-pressed="false">CAD</button>
+            <button id="simple" aria-pressed="true">簡易</button>
+          </div>
+          <label><input type="checkbox" id="cloud" checked>LiDAR</label>
+          <label><input type="checkbox" id="trail" checked>軌跡</label>
+          <label><input type="checkbox" id="ghost">測定輪・F405 との比較</label>
+          <label id="referenceOption" hidden><input id="showReference" type="checkbox" checked>上半身の参考姿勢</label>
+          <div class="zoom">
+            <button id="farther" aria-label="縮小"><svg><use href="#minus"/></svg></button>
+            <button id="resetView" aria-label="視点を戻す"><svg><use href="#crosshair"/></svg></button>
+            <button id="closer" aria-label="拡大"><svg><use href="#plus"/></svg></button>
+          </div>
+          <button id="detailsButton" aria-haspopup="dialog">診断・入力履歴</button>
+          <button id="settings" aria-haspopup="dialog">接続設定</button>
+        </div>
+      </details>
+    </div>
   </header>
-  <section id="whyLine" aria-live="polite">
+  <section id="whyLine" aria-live="polite" hidden>
     <span><small>要求</small><b id="whyRequest">—</b></span>
-    <span><small>現在</small><b id="whyStage">接続待ち</b></span>
     <span><small>進めない理由</small><b id="whyReason">—</b></span>
     <span><small>再開条件</small><b id="whyResume">—</b></span>
   </section>
-  <div id="recError" role="status"></div>
   <div id="sourceError" role="status"></div>
   <div id="alertStrip" class="alert-strip empty"></div>
   <main id="recorder">
@@ -300,104 +323,120 @@
         <canvas id="perspective"></canvas>
         <canvas id="gizmo" aria-hidden="true"></canvas>
       </div>
-      <div class="viewTools">
-        <div class="segments" role="group" aria-label="視点">
-          <button id="follow" aria-pressed="true"><svg><use href="#crosshair"/></svg>機体追従</button>
-          <button id="above" aria-pressed="false"><svg><use href="#cube"/></svg>俯瞰</button>
-          <button id="wide" aria-pressed="false"><svg><use href="#frame"/></svg>全景</button>
-        </div>
-        <div class="segments" role="group" aria-label="機体モデル">
-          <button id="cad" aria-pressed="false">CAD</button>
-          <button id="simple" aria-pressed="true">簡易</button>
-        </div>
-      </div>
-      <div id="sceneNotes">
-        <span id="cadStatus" role="status"></span><span id="cameraNote"></span>
-        <label id="referenceOption" hidden><input id="showReference" type="checkbox" checked>上半身はCAD参考姿勢</label>
-      </div>
-      <div class="zoomTools">
-        <div class="segments">
-          <button id="closer" aria-label="拡大"><svg><use href="#plus"/></svg></button>
-          <button id="farther" aria-label="縮小"><svg><use href="#minus"/></svg></button>
-        </div>
-        <button id="resetView" aria-label="視点をリセット" title="視点をリセット"><svg><use href="#crosshair"/></svg></button>
-      </div>
-      <div class="layers">
-        <label><input type="checkbox" id="cloud" checked><svg><use href="#scanIcon"/></svg>LiDAR</label>
-        <label><input type="checkbox" id="trail" checked><svg><use href="#routeIcon"/></svg>軌跡</label>
-        <label><input type="checkbox" id="ghost"><svg><use href="#compareIcon"/></svg>比較</label>
-      </div>
+      <span id="cadStatus" role="status"></span>
+      <span id="recError" role="alert"></span>
     </section>
-
-    <aside id="inspector" aria-label="記録の詳細">
-      <nav role="tablist" aria-label="詳細の切り替え">
-        <button role="tab" id="telemetryTab" aria-selected="true" aria-controls="telemetryPanel">テレメトリ</button>
-        <button role="tab" id="diagnosisTab" aria-selected="false" aria-controls="diagnosisPanel" tabindex="-1">診断 <span id="blockCount"></span></button>
-        <button role="tab" id="inputTab" aria-selected="false" aria-controls="inputPanel" tabindex="-1">入力</button>
-      </nav>
-      <div id="telemetryPanel" role="tabpanel" aria-labelledby="telemetryTab">
-        <h3><svg><use href="#crosshair"/></svg>機体姿勢<span id="poseFrame"></span><i class="dot" id="poseDot"></i></h3>
-        <div class="poseReadout">
-          <dl>
-            <div><dt>X</dt><dd><b id="posX">—</b> m</dd></div>
-            <div><dt>Y</dt><dd><b id="posY">—</b> m</dd></div>
-            <div><dt>Yaw</dt><dd><b id="posYaw">—</b> rad<br><small id="posDeg"></small></dd></div>
-          </dl>
-          <button id="miniWide" title="全景に切り替え" aria-label="地図を全景で見る">
-            <canvas id="miniMap"></canvas><small id="fieldSize"></small>
-          </button>
-        </div>
-        <h3><svg><use href="#cog"/></svg>駆動ユニット<i class="dot" id="driveDot"></i></h3>
+    <aside id="inspector" aria-label="テレメトリ">
+      <section class="location">
+        <div class="line"><h2 id="locationTitle">位置</h2><span id="poseFrame"></span></div>
+        <button id="miniWide" aria-label="地図を全景で見る" title="全景">
+          <canvas id="miniMap"></canvas>
+          <canvas id="bearings" hidden aria-label="3輪の舵角と機体の向き"></canvas>
+        </button>
+        <dl>
+          <div><dt>X</dt><dd><b id="posX">—</b><small>m</small></dd></div>
+          <div><dt>Y</dt><dd><b id="posY">—</b><small>m</small></dd></div>
+          <div><dt>Yaw</dt><dd><b id="degrees">—</b><small>°</small></dd></div>
+        </dl>
+      </section>
+      <section class="drive">
         <table aria-label="駆動実測と電流指令合計">
-          <thead><tr><th>ID</th><th>舵角 [°]</th><th>輪速 [rpm]</th><th title="モーター電流指令の絶対値和">指令 [A]</th></tr></thead>
+          <thead>
+            <tr>
+              <th>駆動</th>
+              <th><button data-col="0" aria-pressed="false">舵角 <small>°</small></button></th>
+              <th><button data-col="1" aria-pressed="true">輪速 <small>rpm</small></button></th>
+              <th title="モーター電流指令の絶対値和"><button data-col="2" aria-pressed="false">電流指令 <small>A</small></button></th>
+            </tr>
+          </thead>
           <tbody id="moduleReadings"></tbody>
         </table>
-        <h3><svg><use href="#arm"/></svg>上半身<i class="dot" id="armDot"></i></h3>
-        <div id="upperReadings">
-          <div><small>旋回 θ</small><b id="readTheta">—</b></div>
-          <div><small>昇降 Z</small><b id="readZ">—</b></div>
-          <div><small>伸縮 R</small><b id="readR">—</b></div>
-          <div><small>グリッパー</small><b id="readGrip">—</b></div>
-        </div>
-        <p id="armText"></p>
-        <div id="badges"></div>
-      </div>
-      <div id="diagnosisPanel" role="tabpanel" aria-labelledby="diagnosisTab" hidden>
-        <h3>停止条件・待機理由</h3><ul id="blockers"></ul>
-        <p id="inspectionNotes"></p>
-        <p>電流は原則 M1 / M2 指令の絶対値和。歯車は減速比による参考表示。サスペンションの上下動は未計測。</p>
-      </div>
-      <div id="inputPanel" role="tabpanel" aria-labelledby="inputTab" hidden>
-        <h3>Options・入力履歴</h3>
-        <p id="padText"></p><p id="lastEdge"></p>
-      </div>
+      </section>
+      <section class="notes">
+        <span id="scanInfo"></span>
+        <button id="armLabel" aria-haspopup="dialog" title="上半身の計測値"></button>
+      </section>
     </aside>
-
-    <section id="scrub" aria-label="記録再生" hidden>
-      <div class="transport">
-        <button id="play" aria-label="再生"><svg><use href="#playIcon"/></svg></button>
-        <button id="prevFrame" aria-label="100ミリ秒戻る" title="100 ms 戻る"><svg class="back"><use href="#skip"/></svg></button>
-        <button id="nextFrame" aria-label="100ミリ秒進む" title="100 ms 進む"><svg><use href="#skip"/></svg></button>
-        <b id="timeText"></b>
-        <select id="speed" aria-label="再生速度">
-          <option value="0.1">0.1×</option><option value="0.25">0.25×</option><option value="0.5">0.5×</option>
-          <option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option>
-        </select>
-      </div>
-      <div class="jumps">
-        <button id="prevIncident"><svg class="back"><use href="#playIcon"/></svg>前の異常</button>
-        <button id="nextIncident">次の異常<svg><use href="#playIcon"/></svg></button>
-        <button id="nextState">次の遷移<svg><use href="#skip"/></svg></button>
-        <label><input type="checkbox" id="autoPause">異常で停止</label>
-      </div>
-      <div id="timeRail">
-        <input id="seek" type="range" min="0" max="1" step="any" aria-label="記録の再生位置">
-        <div id="ticks"></div><div id="ruler" aria-hidden="true"></div>
-      </div>
-      <div id="timelineMeta"><span id="timeWarning"></span><select id="markerList" aria-label="異常・状態遷移"></select></div>
-    </section>
   </main>
+  <footer id="scrub" aria-label="記録再生" hidden>
+    <span id="timeWarning" role="status"></span>
+    <div id="transport">
+      <div class="keys">
+        <button id="prevFrame" title="100 ms 戻る" aria-label="100ミリ秒戻る"><svg class="reverse"><use href="#skip"/></svg></button>
+        <button id="play" aria-label="再生"><svg><use href="#playIcon"/></svg></button>
+        <button id="nextFrame" title="100 ms 進む" aria-label="100ミリ秒進む"><svg><use href="#skip"/></svg></button>
+      </div>
+      <div class="readtime"><output id="clock"></output><span>/</span><span id="end"></span></div>
+      <details id="events">
+        <summary title="遷移・異常" aria-label="遷移・異常を選択"><svg><use href="#eventsIcon"/></svg><span>遷移・異常</span></summary>
+        <div class="menu">
+          <select id="markerList" aria-label="異常・状態遷移"></select>
+          <div class="jumps">
+            <button id="prevIncident">前の異常</button><button id="nextIncident">次の異常</button>
+            <button id="nextState">次の遷移</button>
+          </div>
+          <label><input type="checkbox" id="autoPause">異常で停止</label>
+        </div>
+      </details>
+      <div id="measure">
+        <select aria-label="波形の表示項目" id="channel">
+          <option value="0">舵角</option><option value="1" selected>輪速</option><option value="2">電流指令</option>
+        </select>
+        <span id="scale"></span>
+      </div>
+      <select id="speed" aria-label="再生速度">
+        <option value="0.1">0.1×</option><option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+        <option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option>
+      </select>
+    </div>
+    <div class="graph">
+      <div class="lanes" aria-hidden="true"><i>U1</i><i>U2</i><i>U3</i></div>
+      <div id="wave">
+        <canvas id="traces" aria-label="3輪の輪速の時系列"></canvas>
+        <div id="past"></div><div id="cursor"><i></i><i></i><i></i></div>
+        <input id="seek" type="range" min="0" max="1" step="any" aria-label="記録の再生位置">
+        <div id="ruler" aria-hidden="true"></div>
+        <div id="ticks"></div>
+        <div id="hoverTime" hidden></div>
+      </div>
+    </div>
+  </footer>
 </div>
+<dialog id="diagnosticDialog" aria-label="状態と診断">
+  <form method="dialog">
+    <div role="tablist" aria-label="詳細の切り替え">
+      <button type="button" role="tab" id="telemetryTab" aria-selected="true" aria-controls="telemetryPanel">計測</button>
+      <button type="button" role="tab" id="diagnosisTab" aria-selected="false" aria-controls="diagnosisPanel" tabindex="-1">診断 <span id="blockCount"></span></button>
+      <button type="button" role="tab" id="inputTab" aria-selected="false" aria-controls="inputPanel" tabindex="-1">入力</button>
+    </div>
+    <button aria-label="閉じる"><svg><use href="#close"/></svg></button>
+  </form>
+  <div id="telemetryPanel" role="tabpanel" aria-labelledby="telemetryTab">
+    <h3>機体姿勢 <i class="dot" id="poseDot"></i></h3>
+    <div id="poseReport"></div><div id="fieldSize"></div>
+    <p id="cameraNote"></p>
+    <h3>上半身 <i class="dot" id="armDot"></i></h3>
+    <div id="upperReadings">
+      <div><small>旋回 θ</small><b id="readTheta">—</b></div>
+      <div><small>昇降 Z</small><b id="readZ">—</b></div>
+      <div><small>伸縮 R</small><b id="readR">—</b></div>
+      <div><small>グリッパー</small><b id="readGrip">—</b></div>
+    </div>
+    <p id="armText"></p>
+    <h3>データの鮮度 <i class="dot" id="driveDot"></i></h3>
+    <div id="badges"></div>
+  </div>
+  <div id="diagnosisPanel" role="tabpanel" aria-labelledby="diagnosisTab" hidden>
+    <p id="diagSummary"></p>
+    <h3>停止条件・待機理由</h3><ul id="blockers"></ul>
+    <p id="inspectionNotes"></p>
+    <p>電流は原則 M1 / M2 指令の絶対値和。歯車は減速比による参考表示。サスペンションの上下動は未計測。</p>
+  </div>
+  <div id="inputPanel" role="tabpanel" aria-labelledby="inputTab" hidden>
+    <h3>Options・入力履歴</h3>
+    <p id="padText"></p><p id="lastEdge"></p>
+  </div>
+</dialog>
 <dialog id="logDialog" aria-labelledby="logTitle">
   <form method="dialog">
     <h2 id="logTitle"><svg><use href="#folder"/></svg>ログを選択</h2>
@@ -552,6 +591,7 @@
   </div>
 </div>
 
+<script src="/traces.js"></script>
 <script src="/flight.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -1061,7 +1101,10 @@ $("logQuery").oninput=()=>{
 };
 $("logSelect").onchange=selectLog;
 $("logSelect").ondblclick=()=>$("btnReplay").click();
-$("settings").onclick=()=>$("sourceDialog").showModal();
+$("settings").onclick=()=>{
+  $("displaySettings").open=false;
+  $("sourceDialog").showModal();
+};
 async function changeSource(body) {
   if(await postJson("/api/source",body)){
     if(paused)$("btnPause").click();
