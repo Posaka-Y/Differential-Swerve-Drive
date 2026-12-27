@@ -115,7 +115,9 @@ def measure(rgb, color, lens, axes, tip, *, tracked=False):
     return floor, raised == 1
 
 
-def camera_exposure(robot, rgb, color, stamp, history, joints, generation, *, bias=(0.0, 0.0), tracked=False):
+def camera_exposure(
+    robot, rgb, color, stamp, history, joints, generation, *, bias=(0.0, 0.0), tracked=False, seat_shift=0.0
+):
     """Project from bracketed odom and arm feedback on the same clock.
 
     joints contains (stamp, generation, [theta, z, r]) with continuous
@@ -138,7 +140,7 @@ def camera_exposure(robot, rgb, color, stamp, history, joints, generation, *, bi
                 return invalid
             lens, axes = lens_pose(robot, np.r_[base.x, base.y, base.yaw, q])
             local = robot.tip(q)
-            tip = np.r_[nozzle_in_odom(local[:2], base), BASE_Z + local[2]]
+            tip = np.r_[nozzle_in_odom(local[:2], base), BASE_Z + local[2] - seat_shift]
             lens[:2] += bias
             points, raised = measure(rgb, color, lens, axes, tip, tracked=tracked)
             return Exposure(stamp, generation, tuple(points), tip[:2], float(tip[2] - RADIUS_M), raised)

@@ -1,5 +1,7 @@
 # 転がるサプライを1個拾う
 
+開幕からの走行回収は [RUNNING.md](RUNNING.md) へ。ここでは車体を止めた比較試験を扱う。
+
 [判定と比較結果](../../../output/sim-review/rolling-20261227/README.md) · [2視点の再生](../../../output/sim-review/rolling-20261227/index.html) · [動画](../../../output/sim-review/rolling-20261227/pickup.mp4)
 
 車体静止、手先カメラの画角に自色球が入ったところから、100 mm 試験高さまで。単発要求ごとに `Pickup` を作るオフライン試験。実機や ROS 2 の指令経路は持たない。既存の [静止球回収](../ball_pickup.py) と [開幕の鉛直降下条件](../fast_four_ball.py) は変更しない。

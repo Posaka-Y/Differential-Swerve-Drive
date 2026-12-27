@@ -527,7 +527,7 @@ def plane_contact(stage):
 
 
 def simulate(library, line, events, output, supplies=None, *, blue=False, plane=False, after_opening=None,
-             camp_offset=None):
+             camp_offset=None, prepare_continuation=None):
     from drive import start_app
 
     app = start_app(cpu_threads=4)  # must precede any pxr import
@@ -580,6 +580,8 @@ def simulate(library, line, events, output, supplies=None, *, blue=False, plane=
             )
             op.Set(type(op.Get())(*map(float, xyz)))
         calm_contacts(stage, camp, names.values())
+        if prepare_continuation is not None:
+            prepare_continuation(stage)
         cache = UsdUtils.StageCache.Get()
         cache_id = cache.Insert(stage)
         engine = get_physx_simulation_interface()

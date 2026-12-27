@@ -59,6 +59,7 @@ class ServoArm(Arm):
     def __init__(self, *args, core, **kwargs):
         super().__init__(*args, **kwargs)
         self.slow = self.rmax == 0.035
+        self.seat_shift = 0.0
         r = J505 - self.q[2]
         self.z = stream(core, "z", self.q[1] - J503, r, self.slow)
         self.r = stream(core, "r", r, r, self.slow)
@@ -69,17 +70,21 @@ class ServoArm(Arm):
         return height / self.down + (0.45 if self.slow else 0.42)
 
     def advance(self, ref):
-        q = self.q.copy()
         omega, vr = self.rates(ref, gain=10.0)
         # Damp the transient as R catches up. Constant target velocity
         # must remain feedforward, not be damped toward zero.
         feed = self.rates(ref, gain=0.0)[1]
         vr = np.clip(vr + 1.25 * (feed - self.velocity[1]), -self.rmax, self.rmax)
+        return self.drive_axes(omega, vr, ref.gap)
+
+    def drive_axes(self, omega, vr, gap):
+        """One interval with the same Z/R dynamics for staging and tracking."""
+        q = self.q.copy()
         omega = self.velocity[0] + np.clip(omega - self.velocity[0], -8.0 * DT, 8.0 * DT)
         q[0] += (omega + self.velocity[0]) * DT / 2
         # Aim just above contact. The study's 0.5 mm band is not a measured
         # pickup window. No real current or velocity request is emitted.
-        goal = self.robot.z_floor + max(ref.gap, 0.00038 if self.slow else 0.00018)
+        goal = self.robot.z_floor + self.seat_shift + max(gap, 0.00038 if self.slow else 0.00018)
         vz = 17.0 * (goal - q[1]) - 0.60 * self.vz
         z, speed, *_ = self.z.send((DT, VELOCITY_MODE, vz * 1000.0, None))
         r, radial, *_ = self.r.send((DT, VELOCITY_MODE, -vr * 1000.0, None))

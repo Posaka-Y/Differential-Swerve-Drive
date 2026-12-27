@@ -1,0 +1,193 @@
+"""Run the recorded-speed four-ball opening and intercept on the same PhysX stage."""
+
+import argparse
+import json
+from functools import partial
+from pathlib import Path
+
+import numpy as np
+
+from simulation.match_strategy.physical import (
+    HERE,
+    PROFILES,
+    Shifted,
+    SlowerOpening,
+    fast,
+)
+
+from .arm import DT
+from .driveby import IDX, NAMES, TARGET, Options, display_name, run, world
+
+
+class Field:
+    def __init__(self, physics, robot, blue, drive):
+        self.physics, self.robot, self.blue = physics, robot, blue
+        self.drive = drive
+        self.offset = None
+        self.baskets = np.array(list(robot.field.camps.values()))
+
+    @property
+    def held(self):
+        return self.physics.held == TARGET
+
+    def state(self):
+        bodies = [self.physics.balls[n] for n in NAMES]
+        xyz = np.array([world(b.get_transforms()[0, :3], self.blue) for b in bodies], float)
+        velocity = np.array([b.get_velocities()[0, :3] for b in bodies], float)
+        if self.blue:
+            velocity[:, :2] *= -1
+        return xyz, velocity
+
+    def catch(self, tip, pose):
+        from tools.localization.core import rotate
+
+        xyz, _ = self.state()
+        if np.argmin(np.linalg.norm(xyz - tip, axis=1)) != IDX:
+            raise ValueError("another ball under the lip")
+        self.physics.catch(TARGET, world(tip, self.blue))
+        self.offset = rotate(xyz[IDX, :2] - tip[:2], -pose[2])
+
+    def advance(self, a, b, now, path, phase):
+        from camp_deposit_bench import yaw_matrix
+        from four_ball_physx import DT as physics_dt
+
+        count = round(DT / physics_dt)
+        for i in range(1, count + 1):
+            tip = None
+            q = a + (b - a) * (i / count)
+            if self.drive:
+                self.drive.step(now + (i - 1) * physics_dt, path, q[3:])
+                if phase in ("descend", "seat"):
+                    before = (
+                        self.drive.tip()[:2]
+                        - world(self.physics.balls[TARGET].get_transforms()[0, :3], self.blue)[:2]
+                    )
+            if self.held:
+                if self.drive:
+                    q = np.r_[self.drive.state()[0], self.drive.upper.position()[:3]]
+                tip = yaw_matrix(q[2]) @ (
+                    self.robot.tip(q[3:]) + [*self.offset, -self.drive.shift if self.drive else 0.0]
+                ) + [*q[:2], fast.BASE_Z]
+                tip = world(tip, self.blue)
+            self.physics.step(tip)
+            if self.drive and phase in ("descend", "seat"):
+                after = (
+                    self.drive.tip()[:2]
+                    - world(self.physics.balls[TARGET].get_transforms()[0, :3], self.blue)[:2]
+                )
+                self.drive.slip = max(self.drive.slip, float(np.linalg.norm(after - before) / physics_dt))
+
+
+def follow(physics, tensor, robot, last, opening, blue, *, dest, mode, options, drive=None):
+    from camera_four_ball import Eye
+    from upper_sysid import CServoCore
+
+    from .running_guard import Audit
+
+    plant = Field(physics, robot, blue, drive)
+    core = CServoCore(dest / "core")
+    eye = None
+    trace = {"camera": [], "frames": []}
+    try:
+        if drive:
+            drive.begin(tensor)
+        if mode == "rgb":
+            eye = Eye(dest / "eye", options.seed)
+        result = run(plant, robot, last, core, eye=eye, options=options, audit=Audit(robot), trace=trace)
+        t0 = opening[-1]["t_s"]
+        camp = physics.basket_pose()
+        stored = [display_name(n, blue) for n in fast.TARGETS if physics.inside(n, camp)]
+        # Same ID, actual push and rebound: require the original ball to
+        # travel away and then back on the floor before the interception.
+        name = display_name(TARGET, blue)
+        path = np.array([world(r["balls"][name], blue) for r in opening])
+        pushed = np.linalg.norm(path[:, :2] - path[0, :2], axis=1)
+        rebound = int(path[:, 1].argmin())
+        result.update(
+            handoff_s=t0,
+            camp_at_end=stored,
+            same_stage=True,
+            blue=blue,
+            push_start_s=next((r["t_s"] for r, d in zip(opening, pushed) if d > 0.005), None),
+            lowest_y_m=float(path[rebound, 1]),
+            rebound_s=opening[rebound]["t_s"],
+            opening_peak_rise_mm=float(1000 * (path[:, 2] - robot.radius).max()),
+            opening_displacement_m=float(pushed.max()),
+        )
+        result["pickup"] = result["success"]
+        result["success"] = bool(
+            (result["pickup"] or (mode == "direct" and result["bypassed"]))
+            and len(stored) == 4
+            and pushed.max() > 1.0
+            and path[rebound, 1] < 0.10
+            and path[-1, 1] > 1.0
+        )
+        trace["result"] = result
+        return result
+    finally:
+        if drive:
+            drive.close()
+        if eye is not None:
+            eye.close()
+        (dest / "intercept.json").write_text(json.dumps(trace, allow_nan=False) + "\n")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("work", type=Path)
+    ap.add_argument("mode", choices=["rgb", "position", "direct"])
+    ap.add_argument("--blue", action="store_true")
+    ap.add_argument("--plane", action="store_true")
+    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--wheels", action="store_true")
+    ap.add_argument("--box", action="store_true", help="retain the original filled bracket for comparison")
+    args = ap.parse_args()
+    work = args.work.resolve()
+    tag = "-".join((args.mode, "blue" if args.blue else "red", "plane" if args.plane else "native"))
+    dest = work / ("wheels-" + tag if args.wheels else tag)
+    if args.box:
+        if not args.wheels:
+            ap.error("--box requires --wheels")
+        dest = work / ("box-" + tag)
+    dest.mkdir(parents=True, exist_ok=True)
+    if args.mode == "rgb":
+        eye = dest / "eye"
+        eye.mkdir(exist_ok=True)
+        meshes = work / "eye/meshes"
+        if not (meshes / "opening.json").is_file():
+            ap.error("export the opening CAD into WORK/eye first")
+        if not (eye / "meshes").exists():
+            (eye / "meshes").symlink_to(meshes, target_is_directory=True)
+    trial = json.loads((HERE / "fixtures/trials.json").read_text())[0]["replay"]
+    line = fast.Timeline(trial["start"])
+    line.moves = trial["moves"]
+    balls = {k: v for k, v in trial["balls"].items() if k not in fast.PUSHED}
+    motion = SlowerOpening(Shifted(line, trial["errors"]), trial["events"], PROFILES["recorded"])
+    drive = None
+    if args.wheels:
+        from .chassis import Wheels
+
+        if not args.plane:
+            ap.error("--wheels needs --plane")
+        drive = Wheels(work, args.blue, motion.pose[-1], box=args.box)
+    fast.simulate(
+        work / "host/libupper_arm_path.so",
+        motion,
+        motion.events,
+        dest,
+        balls,
+        blue=args.blue,
+        plane=args.plane,
+        prepare_continuation=drive.mount if drive else None,
+        after_opening=partial(
+            follow,
+            dest=dest,
+            mode=args.mode,
+            options=Options(seed=args.seed, direct=args.mode == "direct"),
+            drive=drive,
+        ),
+    )
+
+
+if __name__ == "__main__":
+    main()

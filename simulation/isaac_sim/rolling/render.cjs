@@ -7,8 +7,12 @@ const [work, out, mode="film"] = process.argv.slice(2);
 if (!work || !out) throw Error("node render.cjs WORK OUT.mp4 | WORK DIRECTORY stills");
 const monitor = path.resolve(__dirname, "../../../tools/health_monitor");
 const strategy = path.resolve(__dirname, "../../match_strategy");
+const moving=fs.existsSync(path.join(work,"intercept.json"));
 const locations = {
   "pickup.mjs": path.join(__dirname, "pickup.mjs"),
+  "driveby.mjs": path.join(__dirname, "driveby.mjs"),
+  "intercept.json": path.join(work,"intercept.json"),
+  "opening.jsonl": path.join(work,"trace.jsonl"),
   "movie.mjs": path.join(strategy, "movie.mjs"),
   "course.json": path.join(strategy, "course.json"),
   "cad.mjs": path.join(monitor, "cad.mjs"),
@@ -36,10 +40,13 @@ async function main(){
       return route.fulfill({path:locations[name],contentType:name.endsWith(".mjs")?"text/javascript":"application/octet-stream"});
     });
     await page.goto("http://offline.invalid/");
-    await page.evaluate(async()=>{window.draw=await (await import("/pickup.mjs")).init()});
+    const duration=await page.evaluate(async src=>{
+      window.draw=await (await import(src)).init();
+      return window.draw.duration;
+    },moving?"/driveby.mjs":"/pickup.mjs");
     const frame = async (time,view)=>Buffer.from(await page.evaluate(async args=>await draw(...args),[time,view]),"base64");
     let exit;
-    if(mode==="film"){
+    if(mode==="film"||mode==="realtime"){
       encoder=spawn(process.env.FFMPEG||"ffmpeg",["-hide_banner","-loglevel","error","-n","-f","image2pipe",
         "-vcodec","mjpeg","-framerate",String(fps),"-i","-","-an","-vf","scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
         "-colorspace","bt709","-color_primaries","bt709","-color_trc","bt709","-c:v","libx264","-crf","19",
@@ -47,7 +54,28 @@ async function main(){
       exit=once(encoder,"exit");
       encoder.stdin.on("error",e=>console.error(e.message));
     } else fs.mkdirSync(out,{recursive:true});
-    for(const [index,name] of shots.entries()){
+    if(moving){
+      if(mode==="stills"){
+        for(const t of [.1,4.73,6,8,11,15,17.9,19.4,21.6,24.1,26.2,28.5,31.5,duration]){
+          fs.writeFileSync(path.join(out,"at-"+t+".jpg"),await frame(t,"film"));
+        }
+        fs.writeFileSync(path.join(out,"overview.jpg"),await frame(6.05,"realtime"));
+      } else if(mode==="strip"){
+        const times=await page.evaluate(()=>draw.times);
+        fs.writeFileSync(path.join(out,"times.json"),JSON.stringify(times));
+        for(const [i,t] of times.entries()){
+          fs.writeFileSync(path.join(out,i+".webp"),await frame(t,"inset"));
+        }
+      } else{
+        const seconds=mode==="realtime"?JSON.parse(fs.readFileSync(locations["intercept.json"])).result.end_s:duration;
+        for(let i=0;i<=Math.ceil(seconds*fps);i++){
+          const image=await frame(i/fps,mode);
+          if(encoder.exitCode!==null)throw Error("ffmpeg stopped");
+          if(!encoder.stdin.write(image))await once(encoder.stdin,"drain");
+        }
+      }
+      console.log("drive-by",duration);
+    } else for(const [index,name] of shots.entries()){
       const trace=JSON.parse(fs.readFileSync(path.join(work,name+".json"),"utf8"));
       const end=trace.samples.at(-1).t;
       await page.evaluate(payload=>{window.clip=payload},{...trace,index,name,total:shots.length});

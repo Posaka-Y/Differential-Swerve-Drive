@@ -195,6 +195,10 @@ class Pickup:
             self.reason = reason
             self._enter(now, "skip" if self.phase in ("acquire", "align") else "stop")
 
+    def accepts_base(self, now, arm):
+        """The stationary bench still requires a stopped chassis."""
+        return arm.stopped
+
     def tick(self, now, arm, frame, check_reach):
         """100 Hz. check_reach(xy, velocity, gap) must cover the descent and seat."""
         if self.finished:
@@ -207,7 +211,7 @@ class Pickup:
             self.start = now
             self._enter(now, "acquire")
         self.last_time = now
-        if not arm.permitted or not arm.stopped:
+        if not arm.permitted or not self.accepts_base(now, arm):
             return self.stop(now, "interlock")
         if arm.generation != self.generation or (frame and frame.generation != self.generation):
             return self.stop(now, "generation")
