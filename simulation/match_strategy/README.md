@@ -4,6 +4,26 @@
 
 実機へは接続しない。試合の意思決定はPython標準ライブラリで再現できる。経路の再生成と球・かごの接触試験には別途Isaac Simと上半身のホストライブラリを使う。以下はリポジトリのルートから実行する。
 
+## 早く出る案と4球先行を比べる
+
+[開幕比較と注意点](../../output/sim-review/competition-pace-20261227/README.md)。`opening_race` は既存の審判と対戦モデルで、初回だけ追加球を省く案と、最初の搭載権を使い切ってから残りを補給する案を比較する。元の作戦と走行シムの既定は変更しない。
+
+```bash
+W=$(mktemp -d -p tmp opening.XXXXXXXX)
+python3 -m simulation.match_strategy.opening_race "$W" --workers 6
+```
+
+全比較では [走行回収の記録](../isaac_sim/rolling/RUNNING.md) の赤青 `wheels-rgb-*-plane/trace.jsonl` と同じ作業先の `host/libupper_arm_path.so` を使う。下の `B` はその作業先に合わせる。1行目の処理には Isaac Sim 用の Python、NumPy、SciPy、OpenCV と FCL が必要。Kit や実機は起動しない。
+
+```bash
+B=tmp/run-pickup-20261227
+export OPENBLAS_NUM_THREADS=1
+"$HOME/isaacsim-env/bin/python" -m simulation.match_strategy.opening_limits "$B" "$W" --workers 6
+python3 -m simulation.match_strategy.opening_race "$W" --workers 6 --limits "$W/limits.json"
+```
+
+`opening_limits` は各球数での退避から入口までを CAD で確認し、開幕の Z 速度だけを仮に変えた場合の引継ぎ時計を求める。戻り球の軌跡を元の試合時計に沿って読み出し、低位置 LiDAR、位置観測、共通軸モデルで走行回収を再計算する。基準の観測 seed 42 で干渉を確認し、別途 7460000 から 128 組で左右両方の旋回案を比較する。後者には全フレームの CAD 検査を含めない。対戦側には開幕の時間だけを反映し、球の回収は対戦モデルの静止球を使う。各群の試合ログは作業先へ保存する。
+
 ## 対戦部分を再現する
 
 Python 3.10以降。出力先には新しいディレクトリを使う。CPUの並列数は `--workers` で調整できる。
