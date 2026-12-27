@@ -76,3 +76,20 @@ node "$D/rolling/render.cjs" "$W" "$W/paired-red.mp4" film
 ```
 
 動画は Playwright、Chromium、FFmpeg を使用する。必要なら `CHROMIUM_PATH` と `FFMPEG` を指定する。左右の時刻とカメラは共通で、関節・車輪の角度は記録から補間する。
+
+### 再現性と追加観測条件
+
+同じモデルを使い、赤側で腕単独を再実行、さらに観測の乱数だけを 20261227 に変えた基準・固定版を比較する。走行と上半身の同時動作は引き続きシム限定。
+
+```bash
+X="$W/repeat"
+mkdir -p "$X"
+ln -s ../host "$X/host"
+ln -s ../eye "$X/eye"
+"$PY" -m rolling.running_field "$X" rgb --wheels --plane --arm-policy "$W/seed31/selected.json"
+"$PY" -m rolling.running_field "$X" rgb --wheels --plane --seed 20261227
+"$PY" -m rolling.running_field "$X" rgb --wheels --plane --seed 20261227 --return-policy "$W/turn43/fixed.json"
+"$PY" -m rolling_rl.report "$W" "$B" --out "$W/review" --repeat
+```
+
+腕の seed 31 は同じ乱数と学習条件で `--jobs 8` に変えて再現性を検証できる。別の保存先を指定し、`selected.json` の一致と `history.jsonl` の所要時間以外の一致を確認する。

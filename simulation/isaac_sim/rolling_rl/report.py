@@ -100,7 +100,32 @@ def movie(work, reference):
     write(work / "paired.json", runs)
 
 
-def review(work, reference, out):
+def repeat_check(work, reference):
+    """Same-seed aborted arm trial and a new paired sensor seed on red."""
+    target = "wheels-rgb-red-plane"
+    repeat = work / "repeat"
+    original, frames = physical(stage_paths(work, reference, "red")["arm"])
+    replay, again = physical(repeat / ("arm-" + target))
+    before, base = physical(repeat / target)
+    after, fixed = physical(repeat / ("return-" + target))
+    if (
+        original["options"] != replay["options"]
+        or before["options"] != after["options"]
+        or original["options"]["seed"] == after["options"]["seed"]
+    ):
+        raise ValueError("expected matched observations and an independent additional seed")
+    return {
+        "arm": replay,
+        "same_samples": len(frames) == len(again)
+        and all(a["pose"] == b["pose"] and a["balls"] == b["balls"] for a, b in zip(frames, again)),
+        "frames": len(again),
+        "baseline": before,
+        "fixed": after,
+        "first_change_s": check_prefix(base, fixed, "fixed"),
+    }
+
+
+def review(work, reference, out, *, repeat=False):
     out.mkdir(parents=True, exist_ok=True)
     results = {
         "tests": read(work / "holdout/stats.json"),
@@ -109,13 +134,24 @@ def review(work, reference, out):
         "training": {},
     }
     view = {"hull": np.round(LOW, 5).tolist(), "teams": {}}
+    policies = {
+        "baseline": (None, None),
+        "return": (None, "departure.json"),
+        "fixed": (None, "fixed.json"),
+        "arm": ("selected.json", None),
+        "both": ("selected.json", "departure.json"),
+    }
     for team in ("red", "blue"):
         stats, plots = {}, {}
         for variant, path in stage_paths(work, reference, team).items():
             score, frames = physical(path)
+            if (score.get("arm_policy"), score.get("return_policy")) != policies[variant]:
+                raise ValueError(f"incorrect policy pairing for {path}")
             if variant == "baseline":
                 baseline = frames
             else:
+                if score["options"] != stats["baseline"]["options"]:
+                    raise ValueError(f"sensor settings do not match for {path}")
                 score["first_change_s"] = check_prefix(baseline, frames, variant)
             stats[variant] = score
             rows = []
@@ -142,6 +178,8 @@ def review(work, reference, out):
     for name in ("seed31", "seed47", "seed73", "turn43"):
         rows = [json.loads(line) for line in (work / name / "history.jsonl").read_text().splitlines()]
         results["training"][name] = rows
+    if repeat:
+        results["red_recheck"] = repeat_check(work, reference)
     write(out / "results.json", results)
     view["comparisons"] = {
         variant: {k: row[k] for k in ("base", "held", "gained", "lost", "n")}
@@ -157,8 +195,9 @@ if __name__ == "__main__":
     parser.add_argument("work", type=Path)
     parser.add_argument("reference", type=Path)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--repeat", action="store_true", help="include additional red physical rollouts")
     args = parser.parse_args()
     if args.out:
-        review(args.work, args.reference, args.out)
+        review(args.work, args.reference, args.out, repeat=args.repeat)
     else:
         movie(args.work, args.reference)
