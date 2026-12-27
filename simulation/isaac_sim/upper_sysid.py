@@ -1078,7 +1078,24 @@ def simulate_stage3_closed_loop(
     act: Dict[str, Any],
 ) -> Dict[str, np.ndarray]:
     """Stage 3: Run shared axis_servo.c closed-loop with Stage 2 actuator + Stage 1 plant at 1 ms."""
-    n = len(seg.t)
+    keys = ("pos_mm", "vel_mm_s", "cmd_out", "meas_effort_si", "v_ref_mm_s", "integral")
+    values = np.empty((len(keys), len(seg.t)), dtype=float)
+    plant_step = stage3_steps(core, seg, plant, act)
+    values[:, 0] = next(plant_step)
+    for i in range(len(seg.t) - 1):
+        elapsed = float(seg.t[i + 1]) - float(seg.t[i])
+        bus = float(seg.v_bus_v[i]) if seg.axis == "r" and act.get("model_type") != R_MODEL else None
+        values[:, i + 1] = plant_step.send((elapsed, int(seg.mode[i]), float(seg.target[i]), bus))
+    return dict(zip(keys, values))
+
+
+def stage3_steps(core: CServoCore, seg: TraceSegment, plant: Dict[str, float], act: Dict[str, Any]):
+    """One continuous Stage 3 simulation for recorded or online references.
+
+    Start at seg's first sample. Send (seconds, mode, target, bus voltage)
+    for each zero-order hold. The legacy electrical R model needs the bus
+    voltage. Controller, quantization, lag and integrators persist between calls.
+    """
     dt_sim = 0.001
     ctrl_period_ms = 4 if seg.axis == "z" else 1
     params = core.make(
@@ -1114,33 +1131,14 @@ def simulate_stage3_closed_loop(
     tau_s = act["tau_lag_s"] if command_equivalent else max(1e-4, act.get("tau_lag_s", 0.002))
     kd_scale = float(seg.params.get("kd_code", 262)) / 262.0
 
-    sim_pos = np.empty(n, dtype=float)
-    sim_vel = np.empty(n, dtype=float)
-    sim_cmd = np.empty(n, dtype=float)
-    sim_meas = np.empty(n, dtype=float)
-    sim_vref = np.empty(n, dtype=float)
-    sim_integ = np.empty(n, dtype=float)
-
-    sim_pos[0] = pos_init
-    sim_vel[0] = vel_init
-    sim_cmd[0] = float(state.cmd)
-    sim_meas[0] = eff_cur
-    sim_vref[0] = float(state.v_ref)
-    sim_integ[0] = float(state.integral)
-
     ms_tick = 0
-    for i in range(1, n):
-        t_start = float(seg.t[i - 1])
-        t_end = float(seg.t[i])
-        n_ms = max(1, int(round((t_end - t_start) / dt_sim)))
-        dt = (t_end - t_start) / n_ms if t_end > t_start else dt_sim
-
-        # Zero-order hold of host target / mode from sample i-1 (or sample i)
-        idx_h = i - 1
-        mode_i = int(seg.mode[idx_h])
-        tgt_i = float(seg.target[idx_h])
-        if seg.axis == "r" and not command_equivalent:
-            vbus_i = float(seg.v_bus_v[idx_h])
+    pos, vel = pos_init, vel_init
+    while True:
+        elapsed, mode_i, tgt_i, vbus_i = yield (
+            pos, vel, float(state.cmd), eff_cur, float(state.v_ref), float(state.integral)
+        )
+        n_ms = max(1, int(round(elapsed / dt_sim)))
+        dt = elapsed / n_ms if elapsed > 0 else dt_sim
 
         for _ in range(n_ms):
             pos_mm = q * 1000.0
@@ -1202,21 +1200,7 @@ def simulate_stage3_closed_loop(
             q, v = q_next, v_next
             ms_tick += 1
 
-        sim_pos[i] = q * 1000.0
-        sim_vel[i] = v * 1000.0
-        sim_cmd[i] = float(state.cmd)
-        sim_meas[i] = eff_cur
-        sim_vref[i] = float(state.v_ref)
-        sim_integ[i] = float(state.integral)
-
-    return {
-        "pos_mm": sim_pos,
-        "vel_mm_s": sim_vel,
-        "cmd_out": sim_cmd,
-        "meas_effort_si": sim_meas,
-        "v_ref_mm_s": sim_vref,
-        "integral": sim_integ,
-    }
+        pos, vel = q * 1000.0, v * 1000.0
 
 
 def evaluate_stage3(

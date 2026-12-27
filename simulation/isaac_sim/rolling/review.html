@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>転がる球の回収試験</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --ink:var(--foreground,CanvasText);
+  --base:var(--background,Canvas);
+  --soft:var(--muted-foreground,color-mix(in srgb,var(--ink) 75%,var(--base)));
+  --faint:color-mix(in srgb,var(--ink) 13%,var(--base));
+  --hit:var(--viz-series-1,var(--chart-1,light-dark(#087c73,#67e4c7)));
+  --u:var(--font-size-base,14px);
+}
+body{margin:0;color:var(--ink);font:400 var(--u) var(--font-sans,system-ui,sans-serif)}
+#rolling-pickup{max-width:760px;margin:auto;display:grid;gap:calc(.66 * var(--u));font-variant-numeric:tabular-nums}
+#rolling-pickup *{box-sizing:border-box;min-width:0}
+.row{display:flex;align-items:center;justify-content:space-between;gap:calc(.55 * var(--u));flex-wrap:wrap}
+select,button,input{font:inherit;color:inherit;accent-color:var(--hit)}
+button,select{min-height:36px;padding:5px 10px;border-radius:var(--radius,7px);border:1px solid var(--border,var(--faint));background:var(--card,var(--base))}
+button{background:var(--primary,var(--ink));color:var(--primary-foreground,var(--base));min-width:6em}
+strong{font-weight:500}
+.muted{color:color-mix(in srgb,var(--soft) 74%,var(--ink))}
+figure{margin:0}
+#scene{display:block;width:100%;aspect-ratio:5/2;border-radius:var(--radius,9px)}
+figcaption{display:grid;grid-template-columns:8fr 7fr;text-align:center;margin-top:5px}
+#playback{display:grid;grid-template-columns:6em minmax(65px,1fr) auto;align-items:center;gap:10px}
+#seek{width:100%;margin:0}
+#clock{font-family:var(--font-mono,monospace)}
+#measured{justify-content:flex-start;gap:1.1em}
+#stage{display:flex;align-items:center;gap:.55em}
+#stage:before{content:"";width:.55em;height:.55em;background:var(--success,var(--hit));border-radius:50%}
+#stage.halt:before{background:var(--warning,var(--ink));border-radius:0}
+hr{margin:4px 0;border:0;border-top:1px solid var(--border,var(--faint))}
+#scores{display:grid;grid-template-columns:repeat(7,1fr);gap:.35em;text-align:center}
+#scores svg{display:block;width:100%;max-width:74px;height:auto;margin:6px auto}
+#scores .hit{fill:var(--hit)}
+#scores .miss{fill:var(--faint)}
+#scores span{display:block}
+#axis{text-align:center}
+#conditions{text-wrap:balance}
+@media (pointer:coarse){button,select,input{min-height:44px}}
+@media (max-width:450px){#measured{gap:.65em}#playback{gap:7px}#scores{gap:3px}}
+</style>
+<main id="rolling-pickup">
+  <div class="row">
+    <select class="form-select" id="trial" aria-label="再生する試験">
+      <option value="outward">直進　40 mm/s</option>
+      <option value="straight">直進　30 mm/s</option>
+      <option value="fast">直進　50 mm/s</option>
+      <option value="diagonal">斜め　28 mm/s</option>
+      <option value="empty">吸着なし</option>
+      <option value="dropped">持ち上げ中に落下</option>
+    </select>
+    <strong id="stage" role="status" aria-live="polite"></strong>
+  </div>
+  <figure>
+    <img id="scene" width="540" alt="車体を止めた機体の側面と、同時刻の手先カメラの合成画像">
+    <figcaption class="muted"><span>機体 CAD</span><span>手先カメラ合成画像</span></figcaption>
+  </figure>
+  <div id="playback">
+    <button id="play" class="btn btn-primary" type="button">再生</button>
+    <input id="seek" class="form-range" type="range" min="0" step="1" value="0" aria-label="再生位置">
+    <span id="clock"></span>
+  </div>
+  <div id="measured" class="row muted">
+    <span>ずれ <strong id="error"></strong></span><span>球下面 <strong id="height"></strong></span><span>0.5 倍速</span>
+  </div>
+  <hr>
+  <div class="row">
+    <strong>直進での仮想保持数　各 100 回</strong>
+    <select class="form-select" id="profile" aria-label="比較するシミュレーション条件">
+      <option value="radial">初期 R 229 mm</option>
+      <option value="shorter_reach">初期 R 236 mm</option>
+      <option value="jitter">画像の揺れ 2 倍</option>
+      <option value="slow">軸上限 35 mm/s・観測 0.6 秒</option>
+      <option value="slow_short">軸上限 35 mm/s・観測 0.3 秒</option>
+    </select>
+  </div>
+  <div id="scores" role="img"></div>
+  <div id="axis" class="muted">球の初速（mm/s）</div>
+  <div class="muted" id="conditions">車体・θ 固定で位置誤差を加えた試算。吸着力は未検証。</div>
+</main>
+<script type="application/json" id="samples">__REPLAY_DATA__</script>
+<script>
+(()=>{
+  const root=document.getElementById("rolling-pickup");
+  const get=id=>root.querySelector("#"+id);
+  const {clips,counts}=JSON.parse(document.getElementById("samples").textContent);
+  const labels={acquire:"球を識別",align:"速度合わせ",descend:"追いながら降下",
+    seat:"吸着待ち",probe:"試し上げ",lift:"持ち上げ",carried:"保持を確認",
+    reach:"見送り・可動域外",empty:"中止・床に残留",dropped:"中止・脱落"};
+  const scene=get("scene"),slider=get("seek"),play=get("play"),list=get("trial"),profile=get("profile");
+  let request=0,clock=0,clip,shown=-1;
+  function show(time){
+    clock=Math.min(clip.end,Math.max(0,Math.round(time)));
+    const endIndex=clip.frames.length-1;
+    const index=clock>=(clip.end+(endIndex-1)*125)/2 ? endIndex : Math.round(clock/125);
+    if(index!==shown){
+      shown=index;
+      scene.src="data:image/webp;base64,"+clip.frames[index];
+    }
+    const step=clip.events.findLast(e=>e[0]<=clock)[1];
+    const label=labels[step];
+    if(get("stage").textContent!==label){
+      get("stage").textContent=label;
+      get("stage").classList.toggle("halt",["empty","dropped","reach"].includes(step));
+    }
+    const [err,h]=clip.positions[Math.min(clip.positions.length-1,Math.round(clock/10))];
+    get("error").textContent=err.toFixed(1)+" mm";
+    get("height").textContent=h.toFixed(1)+" mm";
+    slider.value=clock;
+    get("clock").textContent=(clock/1000).toFixed(2)+" / "+(clip.end/1000).toFixed(2)+" s";
+    slider.setAttribute("aria-valuetext",get("clock").textContent);
+  }
+  function stop(){
+    cancelAnimationFrame(request);request=0;
+    play.textContent="再生";
+  }
+  function select(time=0){
+    stop();shown=-1;clip=clips[list.value];slider.max=clip.end;show(time);
+  }
+  function save(){
+    window.openai?.setWidgetState?.({modelContent:{trial:list.value,profile:profile.value},
+      privateContent:{time:clock}})?.catch(()=>{});
+  }
+  play.onclick=()=>{
+    if(request){stop();save();return}
+    if(clock>=clip.end)show(0);
+    const base=performance.now(),offset=clock;
+    play.textContent="一時停止";
+    function tick(now){
+      show(offset+.5*(now-base));
+      if(clock>=clip.end){stop();save()}else request=requestAnimationFrame(tick);
+    }
+    request=requestAnimationFrame(tick);
+  };
+  slider.oninput=()=>{stop();show(Number(slider.value))};
+  slider.onchange=save;
+  list.onchange=()=>{select();save()};
+  function chart(){
+    const box=get("scores"), data=counts[profile.value], description=[];
+    box.replaceChildren();
+    for(const [speed,count] of Object.entries(data)){
+      const column=document.createElement("div");
+      const value=document.createElement("strong");
+      value.textContent=count;
+      const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+      svg.setAttribute("viewBox","0 0 100 100");
+      svg.setAttribute("aria-hidden","true");
+      for(let n=0;n<100;n++){
+        const dot=document.createElementNS(svg.namespaceURI,"circle");
+        dot.setAttribute("cx",5+n%10*10);dot.setAttribute("cy",95-Math.floor(n/10)*10);
+        dot.setAttribute("r",3.9);dot.setAttribute("class",n<count?"hit":"miss");svg.append(dot);
+      }
+      const axis=document.createElement("span");axis.textContent=speed;
+      column.append(value,svg,axis);box.append(column);
+      description.push(speed+" mm/s で "+count+" 回");
+    }
+    box.setAttribute("aria-label","各100回中の仮想保持数。"+description.join("、"));
+  }
+  profile.onchange=()=>{chart();save()};
+  function restore(state){
+    const choice=state?.modelContent;
+    list.value=Object.hasOwn(clips,choice?.trial)?choice.trial:"outward";
+    profile.value=Object.hasOwn(counts,choice?.profile)?choice.profile:"radial";
+    const t=state?.privateContent?.time;
+    select(Number.isFinite(t)?t:0);chart();
+  }
+  window.addEventListener("openai:set_globals",e=>{
+    if(e.detail?.globals?.widgetState)restore(e.detail.globals.widgetState);
+  });
+  restore(window.openai?.widgetState);
+})();
+</script>
+</html>

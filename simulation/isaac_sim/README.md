@@ -6,6 +6,10 @@
 
 [再現手順](../match_strategy/README.md)と[赤青の比較結果](../../output/sim-review/match-20261226/README.md)。`fast_four_ball.py` は並進・旋回と上半身を並行に計画し、`camera_four_ball.py run` は記録した補正を再生する。既定の赤・箱床に対して `--blue` はフィールドを180°回転した側、`--plane` は床面接触の対照。実機の制御器・書込み設定は変更しない。
 
+## 転がる球の追尾とピックアップ
+
+[再現手順](rolling/README.md)・[速度別の結果と2視点の再生](../../output/sim-review/rolling-20261227/README.md)。車体を止め、手先カメラの自色球を露光時刻の odom で追う。Z/R は 12/17 の実機同定と共通 C 制御を使用。吸着は仮想拘束で、保持判定には試し上げ後の画像を使う。実機には接続しない。
+
 ## ビルドとヘッドレス走行
 
 リポジトリのルートから実行する。中央側は2026-12-07から実機接地で使っているランナー `claude/pose-feedback` の `72640db`（中央RCブリッジの操舵480°/s）を使用する。旧版と比べる場合は `-DDSD_CONTROL_REVISION=<コミット>` を付けて別のビルド先に作る。[実機との操舵ステップ照合](../../output/sim-review/sim-steer-step-20261207.png)
