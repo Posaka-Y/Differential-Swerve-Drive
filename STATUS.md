@@ -2,10 +2,11 @@
 
 **試験・判定変更前に必読**　[試験を進めるための判断方針](docs/testing/TEST_POLICY.md)。
 
-更新 2026-12-26。作業の入口は [AGENTS.md](AGENTS.md)、詳しい資料は [文書索引](docs/PROJECT_DOCUMENT_INDEX.md)。
+更新 2026-12-27。作業の入口は [AGENTS.md](AGENTS.md)、詳しい資料は [文書索引](docs/PROJECT_DOCUMENT_INDEX.md)。
 
 | 分野 | 現状と次の作業 |
 |---|---|
+| 動球の追尾・回収 | 12/27、[車体静止の回収シム](output/sim-review/rolling-20261227/README.md)（`66b0dcb8`）。手先 RGB で追尾、降下、試し上げ、脱落判定。θ 固定・初期 R 229 mm の数値比較で初速 30 mm/s は 100/100、40 mm/s は 67/100 が仮想保持。軸上限を 35 mm/s に制限すると 20 mm/s で 89/100。実機の吸着力は未検証。次は接触高さでのカメラ位置・遅延と静止球の吸着許容域を測る。 |
 | 実機ログの3D再生 | 12/26、[SWERVE TRACE](tools/health_monitor/README.md) の共有再生も新版 UI に移行（`cb1edce8`）。3輪の舵角・輪速・電流指令の波形と、全景での舵角図に対応。実 MCAP 86 本で波形の時刻と読出値を確認。上半身が全編未収録の場合は参考姿勢。舵角の欠測は灰色表示。連打時のシークとマーカー位置を修正。次は実スマホ・mini PC と上半身を含む実記録で確認。[操作・検証](docs/software/V3_FLIGHT_RECORDER_AND_BLOCKER_UI_2026-12-26.md) |
 | V3 実機配備・フィールド自己位置 | 12/21 **中央R13 `a51f4fca`（boot 140）・駆動R5 `c4144fb8`・測位 `e081dc9c` で自動極性キャリブとUSD地図フィールド35 m自己位置推定を達成**。Options 1回で `mask=2` 自動判定→逆方向検証→検証済みキャッシュ保存→床上 `hold` 5往復を最後まで走行（駆動異常0/0/0）。最終帰着は16.7 mm・−2.28°で2°枠を外れ、試験状態は `aborted`。折返しでは横18〜32 mm・方位3.1〜4.2°ずれた。`kantou_haru_robocon_2027.usda` 由来 `/map`＋Hokuyo `/scan`＋R13手動RC（最大1.25 m/s、35.15 m）で駆動異常0・`LOST=0`・`MODE_FULL` 残差中央値 **17.2 mm**。モニターのフィールド地図・軌跡・現在座標表示も統合済み（`1347705a`）。**実機R13の位置・方位フィードバックはゲイン0**で、トレンチ往復の実機走行は `field`・`trial` とも保留。12/22、補正を有効にした[中央R14 `aa885dbf`](firmware/releases/central-v3-can-relay-20261222-r14/manifest.json)を候補化（**未書込み**、駆動・測位はR13と同じ）。値は [control_gains.json](config/control_gains.json) で実機・SIL・夜間共通。次はR14を書き込み、同じ `hold` 5往復をR13と比べる。[全体レビューと課題・着手順](docs/software/v3-review-20261222/index.html)。[記録](firmware/PROGRESS.md)・[台帳](firmware/releases/CURRENT.json) |
 | 駆動制御の再開点 | 12/20、作業版 `0f66795`。実機は駆動A `88922300` ×3、中央 `91fa9b2e`。最終記録は出力OFF、24 V物理隔離の再確認は未取得。C `bbd6fe80` は未配備、D/E/Fはホスト限定、D＋Cは未実装。[Dの反証](output/sim-review/stop-d-20261220/README.md)で新規再回転なし、再発進遅れの一貫した偏りなし。ID3は未解消。D以降のSILは打ち切り、**実機優先**。次は現行Aの[複数条件・1励磁往復](docs/testing/V3_MULTI_TRIAL.md)（R1保持なし、mini PC配備済み）。hold は3本とも未完走・出力OFF（3往復、発進前、1往復目で中止）。走行した2本の再回転12件中10件がID1の操舵側。[解析](output/sim-review/hold-trial-20261220/README.md)済み、mini PC停止。次はID1の操舵の重さ・ガタを無励磁で点検し、問題なければ停止中限定の舵角不感帯（摩擦補償・I増加も停止）を実装・隔離ビルド。その後 hold → repeat30 → speeds → 8の字。[経緯](PROGRESS.md#drive-handoff-20261220)。 |
