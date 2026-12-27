@@ -4,6 +4,7 @@
 
 | 資料 | 内容 |
 |---|---|
+| [52秒の内訳と初手の選び方](competition-pace-20261227/README.md)・[開幕比較](competition-pace-20261227/race.html) | 12/27、1〜4球先行の初設置と対戦成績。相手3群・各3,072試合、初回直行のCAD確認、開幕のZ速度を変えた場合の感度試験。 |
 | [走行回収の残差 PPO](ppo-pickup-20261227/README.md)・[同時再生](ppo-pickup-20261227/index.html)・[赤側の比較動画](ppo-pickup-20261227/paired-red.mp4) | 12/27、腕 3 モデル各 4,096 試行と回収後の車体経路 184,320 案。数値 1,024 条件と赤・青の平面床 3 輪駆動で比較。吸着は仮想拘束。 |
 | [開幕の戻り球を走行回収](run-pickup-20261227/README.md)・[等速](run-pickup-20261227/pass-red.mp4)・[赤](run-pickup-20261227/driveby-red.mp4)・[青](run-pickup-20261227/driveby-blue.mp4)・[軌跡再生](run-pickup-20261227/index.html) | 12/27、開幕4球後に低位置LiDARと手先RGBで再捕捉。平面床の3輪駆動で両色とも走行回収・仮想保持して進入。直行比較・元の干渉箱・観測誤差300試行を併記。 |
 | [転がる球の追尾と回収](rolling-20261227/README.md)・[2視点の再生](rolling-20261227/index.html)・[動画](rolling-20261227/pickup.mp4) | 12/27、車体静止、手先 RGB 30 fps、12/17 同定の Z/R。PhysX 転動と合成画像 13 条件、初速 0〜60 mm/s の数値比較 5,600 回。吸着は仮想拘束。 |

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>開幕の速さと180秒の対戦結果</title>
+<style>
+:root{color-scheme:light dark;--ink:var(--foreground,CanvasText);--paper:var(--background,Canvas);--soft:color-mix(in srgb,var(--ink) 72%,var(--paper));--line:color-mix(in srgb,var(--ink) 16%,transparent);--entry:var(--viz-series-1,var(--chart-1,light-dark(#1459ba,#84bbff)));--placed:var(--viz-series-2,var(--chart-2,light-dark(#107d68,#75d7b2)));--u:var(--font-size-base,14px)}
+body{margin:0;color:var(--ink);font:400 var(--u) var(--font-sans,system-ui,sans-serif)}
+#opening-race{margin:auto;max-width:780px;display:grid;gap:var(--u);font-variant-numeric:tabular-nums}
+#opening-race *{min-width:0;box-sizing:border-box}
+strong{font-weight:500}
+select{font:inherit;min-height:36px;color:inherit;background:var(--card,var(--paper));border:1px solid var(--line);border-radius:var(--radius,8px);padding:4px 9px}
+.row{display:flex;gap:8px 18px;align-items:center;flex-wrap:wrap}
+.spread{justify-content:space-between}
+.muted{color:var(--soft)}
+.key{display:inline-block;width:.72em;height:.72em;margin-right:.45em}
+.gate{border-radius:50%;background:var(--entry)}
+.placed{background:var(--placed);transform:rotate(45deg)}
+.ruler{position:relative;margin:0 1.2em .75em;height:1.4em;color:var(--soft)}
+.ruler span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.item+.item{padding-top:.6em;border-top:1px solid var(--line)}
+.line{position:relative;height:54px;margin:0 1.2em}
+.rail{position:absolute;height:2px;top:26px;left:0;right:0;background:var(--line)}
+.track{position:absolute;top:25px;height:4px;background:color-mix(in srgb,var(--placed) 45%,transparent)}
+.mark{display:grid;justify-items:center;position:absolute;top:0;transform:translateX(-50%);gap:5px}
+.mark i{width:10px;height:10px}
+.mark span{position:absolute;white-space:nowrap}
+.mark b{font-weight:500}
+.clock-gate{top:22px}.clock-gate span{bottom:14px}
+.clock-placed{top:22px}.clock-placed span{top:13px}
+.wins{font-weight:500}
+#legend{justify-content:center}
+#bottom{border-top:1px solid var(--line);padding-top:.7em;text-wrap:balance}
+@media(pointer:coarse){select{min-height:44px}}
+@media(max-width:430px){.row{gap:6px 12px}.item .row{gap:4px 9px}#legend{justify-content:flex-start}}
+</style>
+<main id="opening-race">
+  <div class="row spread">
+    <select id="focus" aria-label="比較する作戦">
+      <option value="race">何球で出るか</option>
+      <option value="four">4球を維持する案</option>
+    </select>
+    <select id="opponents" aria-label="相手の想定">
+      <option value="recorded">同じ速度条件の相手</option>
+      <option value="other">別の作戦の相手</option>
+      <option value="fast">高速想定の相手</option>
+    </select>
+  </div>
+  <div class="row spread"><strong>相手なしの試合時計</strong><span class="muted" id="total"></span></div>
+  <div id="legend" class="row">
+    <span><i class="gate key"></i>後端が入口を通過</span>
+    <span><i class="placed key"></i>かごで初の20点</span>
+  </div>
+  <section>
+    <div class="ruler" aria-hidden="true"><span style="left:0">0秒</span><span style="left:25%">20</span><span style="left:50%">40</span><span style="left:75%">60</span><span style="left:100%">80秒</span></div>
+    <div id="plot" aria-live="polite"></div>
+  </section>
+  <div class="muted" id="bottom"></div>
+</main>
+<script type="application/json" id="data">{"four": {"cross": 53.801671894045334, "score": 65.1392186187107, "opponents": {"recorded": {"n": 3072, "wins": 2101, "losses": 564, "judge": 407}, "other": {"n": 3072, "wins": 2317, "losses": 488, "judge": 267}, "fast": {"n": 3072, "wins": 2184, "losses": 662, "judge": 226}}}, "four_direct": {"cross": 47.20105153221376, "score": 58.538598256879126, "opponents": {"recorded": {"n": 3072, "wins": 2044, "losses": 644, "judge": 384}, "other": {"n": 3072, "wins": 2170, "losses": 595, "judge": 307}, "fast": {"n": 3072, "wins": 2095, "losses": 720, "judge": 257}}}, "bank1": {"cross": 37.281081353108256, "score": 48.61862807777362, "opponents": {"recorded": {"n": 3072, "wins": 1917, "losses": 708, "judge": 447}, "other": {"n": 3072, "wins": 2095, "losses": 621, "judge": 356}, "fast": {"n": 3072, "wins": 1728, "losses": 977, "judge": 367}}}, "bank1_direct": {"cross": 23.753006334254554, "score": 35.09055305891992, "opponents": {"recorded": {"n": 3072, "wins": 1944, "losses": 731, "judge": 397}, "other": {"n": 3072, "wins": 2150, "losses": 659, "judge": 263}, "fast": {"n": 3072, "wins": 1781, "losses": 968, "judge": 323}}}, "bank2": {"cross": 45.162369523269206, "score": 56.49991624793458, "opponents": {"recorded": {"n": 3072, "wins": 1438, "losses": 1107, "judge": 527}, "other": {"n": 3072, "wins": 1585, "losses": 1028, "judge": 459}, "fast": {"n": 3072, "wins": 1281, "losses": 1488, "judge": 303}}}, "bank2_direct": {"cross": 31.634294678948432, "score": 42.9718414036138, "opponents": {"recorded": {"n": 3072, "wins": 1740, "losses": 950, "judge": 382}, "other": {"n": 3072, "wins": 1870, "losses": 867, "judge": 335}, "fast": {"n": 3072, "wins": 1507, "losses": 1235, "judge": 330}}}, "bank3": {"cross": 53.036923602363295, "score": 64.37447032702866, "opponents": {"recorded": {"n": 3072, "wins": 1338, "losses": 1242, "judge": 492}, "other": {"n": 3072, "wins": 1588, "losses": 1038, "judge": 446}, "fast": {"n": 3072, "wins": 1358, "losses": 1494, "judge": 220}}}, "bank3_direct": {"cross": 39.52460723113902, "score": 50.86215395580439, "opponents": {"recorded": {"n": 3072, "wins": 1181, "losses": 1313, "judge": 578}, "other": {"n": 3072, "wins": 1278, "losses": 1332, "judge": 462}, "fast": {"n": 3072, "wins": 1296, "losses": 1409, "judge": 367}}}, "bank4": {"cross": 53.801671894045334, "score": 65.1392186187107, "opponents": {"recorded": {"n": 3072, "wins": 2039, "losses": 602, "judge": 431}, "other": {"n": 3072, "wins": 2282, "losses": 507, "judge": 283}, "fast": {"n": 3072, "wins": 2179, "losses": 661, "judge": 232}}}, "bank4_direct": {"cross": 47.20105153221376, "score": 58.538598256879126, "opponents": {"recorded": {"n": 3072, "wins": 2014, "losses": 682, "judge": 376}, "other": {"n": 3072, "wins": 2125, "losses": 644, "judge": 303}, "fast": {"n": 3072, "wins": 2098, "losses": 724, "judge": 250}}}, "long": {"cross": 60.828444500516675, "score": 72.16599122518203, "opponents": {"recorded": {"n": 3072, "wins": 2057, "losses": 580, "judge": 435}, "other": {"n": 3072, "wins": 2322, "losses": 480, "judge": 270}, "fast": {"n": 3072, "wins": 2178, "losses": 663, "judge": 231}}}, "opening_1.4": {"cross": 46.68013831327375, "score": 58.01768503793912, "opponents": {"recorded": {"n": 3072, "wins": 2077, "losses": 596, "judge": 399}, "other": {"n": 3072, "wins": 2248, "losses": 535, "judge": 289}, "fast": {"n": 3072, "wins": 2039, "losses": 813, "judge": 220}}}, "opening_1.6": {"cross": 44.498749455346434, "score": 55.8362961800118, "opponents": {"recorded": {"n": 3072, "wins": 2063, "losses": 611, "judge": 398}, "other": {"n": 3072, "wins": 2231, "losses": 560, "judge": 281}, "fast": {"n": 3072, "wins": 1976, "losses": 852, "judge": 244}}}, "opening_2.0": {"cross": 41.51745273172333, "score": 52.8549994563887, "opponents": {"recorded": {"n": 3072, "wins": 2055, "losses": 627, "judge": 390}, "other": {"n": 3072, "wins": 2226, "losses": 540, "judge": 306}, "fast": {"n": 3072, "wins": 1867, "losses": 937, "judge": 268}}}}</script>
+<script>
+(()=>{
+  const root=document.getElementById("opening-race");
+  const byId=id=>root.querySelector("#"+id);
+  const data=JSON.parse(document.getElementById("data").textContent);
+  const focus=byId("focus"), opponents=byId("opponents");
+  const race=[["bank1_direct","1球で直行"],["bank2_direct","2球で直行"],["bank3_direct","3球で直行"],["bank4_direct","4球で直行"]];
+  const four=[["four","4球＋別の球"],["four_direct","4球で直行"],["opening_1.4","4球＋別球・Z 1.4倍"],["opening_1.6","4球＋別球・Z 1.6倍"],["opening_2.0","4球＋別球・Z 2倍"]];
+  if(!data["opening_1.6"])four.length=2;
+  const fmt=n=>n.toLocaleString("ja-JP");
+  function make(name,cls,parent,text){
+    const element=document.createElement(name);element.className=cls;
+    if(text!==undefined)element.textContent=text;
+    parent.append(element);return element;
+  }
+  function draw(){
+    const chart=byId("plot");chart.replaceChildren();
+    const selected=focus.value==="race"?race:four;
+    for(const [key,name] of selected){
+      const d=data[key],v=d.opponents[opponents.value];
+      const item=make("div","item",chart), row=make("div","row spread",item);
+      make("strong","",row,name);
+      const result=make("div","row",row);
+      make("span","wins",result,fmt(v.wins)+"勝");
+      make("span","muted",result,fmt(v.losses)+"敗　判定 "+fmt(v.judge));
+      const line=make("div","line",item);
+      line.setAttribute("role","img");
+      line.setAttribute("aria-label",name+"、入口通過 "+d.cross.toFixed(2)+" 秒、初めのかご設置 "+d.score.toFixed(2)+" 秒");
+      make("div","rail",line);
+      const bar=make("div","track",line);
+      bar.style.left=d.cross*1.25+"%";bar.style.width=(d.score-d.cross)*1.25+"%";
+      for(const [kind,t] of [["gate",d.cross],["placed",d.score]]){
+        const mark=make("div","mark clock-"+kind,line);
+        mark.style.left=t*1.25+"%";
+        make("i",kind,mark);make("span","",mark,t.toFixed(1));
+      }
+      byId("total").textContent="対戦は各 "+fmt(v.n)+" 試合";
+    }
+    byId("bottom").textContent=focus.value==="race"?
+      "初回は追加球なし。搭載権を使い切ったら残りを補給。列は終盤の得点差を優先。":
+      "列は奪還を優先。別球は静止球。Z 倍率は開幕だけの仮定。";
+  }
+  function restore(state){
+    const s=state?.modelContent;
+    focus.value=s?.mode==="four"?"four":"race";
+    opponents.value=["recorded","other","fast"].includes(s?.opposition)?s.opposition:"recorded";
+    draw();
+  }
+  focus.onchange=opponents.onchange=()=>{
+    draw();
+    window.openai?.setWidgetState?.({modelContent:{mode:focus.value,opposition:opponents.value}})?.catch(()=>{});
+  };
+  window.addEventListener("openai:set_globals",e=>{if(e.detail?.globals?.widgetState)restore(e.detail.globals.widgetState)});
+  restore(window.openai?.widgetState);
+})();
+</script>
+</html>
