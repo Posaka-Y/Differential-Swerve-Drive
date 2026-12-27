@@ -5,7 +5,7 @@ scorer. Decisions get the resulting detections, odometry and joint feedback.
 
 import math
 from collections import deque
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
 import numpy as np
 from fast_four_ball import BASE_Z, blue_name, opposite
@@ -105,7 +105,19 @@ def photograph(arm, eye, blue, stamp, before, after, xyz, tracked, options, rng,
     return frame, path.name
 
 
-def run(plant, robot, start, core, *, eye=None, options=Options(), audit=None, trace=None):
+def run(
+    plant,
+    robot,
+    start,
+    core,
+    *,
+    eye=None,
+    options=Options(),
+    audit=None,
+    trace=None,
+    residual=None,
+    departure=None,
+):
     """One request. Termination is latched. The simulation ends at the first fault."""
     blue = plant.blue
     arm = MovingArm(robot, start, core)
@@ -139,6 +151,7 @@ def run(plant, robot, start, core, *, eye=None, options=Options(), audit=None, t
     previous_tip = arm.tip
     last_image = None
     direct = False
+    gate, end = GATE, END
     for i in range(round(END / DT) + 1):
         now = round(i * DT, 6)
         pose = arm.pose
@@ -201,6 +214,12 @@ def run(plant, robot, start, core, *, eye=None, options=Options(), audit=None, t
                 route = Route(
                     scan, cue, robot.reach0 + R_PICK, robot.side, spin=options.spin, bearing=options.bearing
                 )
+                if departure is not None:
+                    route, gate, metrics = departure(route)
+                    end = round(gate + (END - GATE), 6)
+                    if not EXIT < gate <= GATE or abs(round(end / DT) * DT - end) > 1e-7:
+                        raise ValueError("invalid simulated departure clock")
+                    score["departure"] = metrics
                 pickup = RunningPickup(cue.at(ACQUIRE), GENERATION, deadline=4.0)
                 phase = "approach"
             events.append((now, phase))
@@ -302,6 +321,14 @@ def run(plant, robot, start, core, *, eye=None, options=Options(), audit=None, t
                         score["raised_mm"] = float(1000 * (target[2] - robot.radius))
                 if pickup.reason:
                     score["reason"] = pickup.reason
+                # Optional offline experiment. Only XY velocity feedforward
+                # can change, after all the original authorization checks.
+                if residual is not None and ref is not None and phase in ("align", "descend"):
+                    dv = np.asarray(residual(now, fb, ref, pose[3], phase), dtype=float)
+                    if dv.shape != (2,) or not np.isfinite(dv).all() or np.linalg.norm(dv) > 0.020001:
+                        score["reason"] = "invalid_residual"
+                        break
+                    ref = replace(ref, velocity=ref.velocity + dv)
                 if phase in ("descend", "seat", "probe") and not plant.held:
                     peak_error = max(peak_error, error)
                     peak_relative = max(peak_relative, relative)
@@ -316,7 +343,7 @@ def run(plant, robot, start, core, *, eye=None, options=Options(), audit=None, t
                 ):
                     score["reason"] = "carry_lost"
                 ref = arm.carry(pickup.grip_local)
-                if now >= GATE and phase != "enter":
+                if now >= gate and phase != "enter":
                     phase = "enter"
                     events.append((now, phase))
         if trace is not None:
@@ -337,7 +364,7 @@ def run(plant, robot, start, core, *, eye=None, options=Options(), audit=None, t
                     else None,
                 }
             )
-        if score["reason"] or now >= (DIRECT_END if direct else END) - 1e-8:
+        if score["reason"] or now >= (DIRECT_END if direct else end) - 1e-8:
             break
         last = pose
         previous_tip = arm.tip

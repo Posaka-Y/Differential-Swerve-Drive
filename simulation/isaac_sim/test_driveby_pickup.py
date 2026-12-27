@@ -181,6 +181,46 @@ class PickupBench(unittest.TestCase):
         self.assertAlmostEqual(q["end_s"], END)
         self.assertAlmostEqual(q["end_pose"][0], 2.43)
 
+    def test_bounded_policy_does_not_change_stop_or_bypass(self):
+        from rolling_rl.departure import load_departure
+        from rolling_rl.policy import Policy, load
+
+        folder = HERE / "rolling_rl/policies"
+        weights = load(folder / "arm-31.json")
+        turn = load_departure(folder / "return.json")
+        for fault in ("no_lidar", "no_candidate", "generation", "stop", "occlusion", "empty", "ambiguous"):
+            self.field.reset()
+            q = run(
+                self.field,
+                self.robot,
+                START,
+                self.core,
+                residual=Policy(weights),
+                departure=turn,
+                options=Options(fault=fault),
+            )
+            self.assertFalse(q["success"], fault)
+            self.assertEqual(q["bypassed"], fault == "no_candidate")
+        for bad in ((np.nan, 0.0), (0.03, 0.0), (0.0,)):
+            self.field.reset()
+            q = run(self.field, self.robot, START, self.core, residual=lambda *_, bad=bad: bad)
+            self.assertEqual(q["reason"], "invalid_residual")
+            self.assertFalse(q["success"])
+
+    def test_departure_preserves_interception_and_reaches_same_goal(self):
+        from rolling_rl.departure import load_departure
+
+        original = self.trial()
+        for name in ("fixed", "return"):
+            self.field.reset()
+            turn = load_departure(HERE / f"rolling_rl/policies/{name}.json")
+            q = run(self.field, self.robot, START, self.core, departure=turn)
+            self.assertTrue(q["success"] and q["departure"]["accepted"], q)
+            self.assertLess(q["end_s"], original["end_s"])
+            self.assertEqual(q["contact_s"], original["contact_s"])
+            self.assertEqual(q["dwell_error_mm"], original["dwell_error_mm"])
+            np.testing.assert_allclose(q["end_pose"][:3], original["end_pose"][:3], atol=1e-10)
+
     def test_loss_stops_but_preplanned_bypass_is_possible(self):
         for fault in ("stop", "generation", "occlusion", "ambiguous", "empty", "no_lidar", "no_compensation"):
             with self.subTest(fault=fault):

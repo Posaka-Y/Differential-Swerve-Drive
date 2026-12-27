@@ -78,7 +78,21 @@ class Field:
                 self.drive.slip = max(self.drive.slip, float(np.linalg.norm(after - before) / physics_dt))
 
 
-def follow(physics, tensor, robot, last, opening, blue, *, dest, mode, options, drive=None):
+def follow(
+    physics,
+    tensor,
+    robot,
+    last,
+    opening,
+    blue,
+    *,
+    dest,
+    mode,
+    options,
+    drive=None,
+    arm_policy=None,
+    return_policy=None,
+):
     from camera_four_ball import Eye
     from upper_sysid import CServoCore
 
@@ -93,7 +107,32 @@ def follow(physics, tensor, robot, last, opening, blue, *, dest, mode, options, 
             drive.begin(tensor)
         if mode == "rgb":
             eye = Eye(dest / "eye", options.seed)
-        result = run(plant, robot, last, core, eye=eye, options=options, audit=Audit(robot), trace=trace)
+        residual = departure = None
+        if arm_policy:
+            from rolling_rl.policy import Policy, load
+
+            residual = Policy(load(arm_policy))
+        if return_policy:
+            from rolling_rl.departure import load_departure
+
+            departure = load_departure(return_policy)
+        result = run(
+            plant,
+            robot,
+            last,
+            core,
+            eye=eye,
+            options=options,
+            audit=Audit(robot),
+            trace=trace,
+            residual=residual,
+            departure=departure,
+        )
+        if residual is not None:
+            result["arm_policy"] = arm_policy.name
+            result["decisions"] = len(residual.samples)
+        if return_policy:
+            result["return_policy"] = return_policy.name
         t0 = opening[-1]["t_s"]
         camp = physics.basket_pose()
         stored = [display_name(n, blue) for n in fast.TARGETS if physics.inside(n, camp)]
@@ -140,6 +179,8 @@ def main():
     ap.add_argument("--plane", action="store_true")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--wheels", action="store_true")
+    ap.add_argument("--arm-policy", type=Path, help="offline XY feedforward correction")
+    ap.add_argument("--return-policy", type=Path, help="offline path from the arc to the trench")
     ap.add_argument("--box", action="store_true", help="retain the original filled bracket for comparison")
     args = ap.parse_args()
     work = args.work.resolve()
@@ -149,6 +190,11 @@ def main():
         if not args.wheels:
             ap.error("--box requires --wheels")
         dest = work / ("box-" + tag)
+    if args.arm_policy or args.return_policy:
+        if args.mode == "direct":
+            ap.error("policies require a pickup run")
+        prefix = "both" if args.arm_policy and args.return_policy else "arm" if args.arm_policy else "return"
+        dest = work / (prefix + "-" + dest.name)
     dest.mkdir(parents=True, exist_ok=True)
     if args.mode == "rgb":
         eye = dest / "eye"
@@ -185,6 +231,8 @@ def main():
             mode=args.mode,
             options=Options(seed=args.seed, direct=args.mode == "direct"),
             drive=drive,
+            arm_policy=args.arm_policy,
+            return_policy=args.return_policy,
         ),
     )
 

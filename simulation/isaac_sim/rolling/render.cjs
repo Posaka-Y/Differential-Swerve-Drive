@@ -7,10 +7,14 @@ const [work, out, mode="film"] = process.argv.slice(2);
 if (!work || !out) throw Error("node render.cjs WORK OUT.mp4 | WORK DIRECTORY stills");
 const monitor = path.resolve(__dirname, "../../../tools/health_monitor");
 const strategy = path.resolve(__dirname, "../../match_strategy");
-const moving=fs.existsSync(path.join(work,"intercept.json"));
+const comparison=fs.existsSync(path.join(work,"paired.json"));
+if(comparison && !["film","stills"].includes(mode))throw Error("paired replay requires film or stills");
+const moving=comparison||fs.existsSync(path.join(work,"intercept.json"));
 const locations = {
   "pickup.mjs": path.join(__dirname, "pickup.mjs"),
   "driveby.mjs": path.join(__dirname, "driveby.mjs"),
+  "paired.mjs": path.join(__dirname, "../rolling_rl/paired.mjs"),
+  "paired.json": path.join(work, "paired.json"),
   "intercept.json": path.join(work,"intercept.json"),
   "opening.jsonl": path.join(work,"trace.jsonl"),
   "movie.mjs": path.join(strategy, "movie.mjs"),
@@ -43,7 +47,7 @@ async function main(){
     const duration=await page.evaluate(async src=>{
       window.draw=await (await import(src)).init();
       return window.draw.duration;
-    },moving?"/driveby.mjs":"/pickup.mjs");
+    },comparison?"/paired.mjs":moving?"/driveby.mjs":"/pickup.mjs");
     const frame = async (time,view)=>Buffer.from(await page.evaluate(async args=>await draw(...args),[time,view]),"base64");
     let exit;
     if(mode==="film"||mode==="realtime"){
