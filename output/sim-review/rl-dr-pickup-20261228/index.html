@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DR-PPO vs ルールベース 走行回収対決 (2026-12-28)</title>
+<style>
+  :root { --bg:#0f1218; --card:#171c26; --fg:#e8edf5; --muted:#9aa6ba; --acc:#4ade80; --rule:#60a5fa; --warn:#f87171; --border:#273042; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); line-height:1.55; }
+  main { max-width:1180px; margin:0 auto; padding:24px; }
+  h1,h2,h3 { margin-top:0; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; margin:16px 0 24px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; }
+  .kpi { font-size:1.7rem; font-weight:700; margin:4px 0; }
+  .sub { color:var(--muted); font-size:0.9rem; }
+  table { width:100%; border-collapse:collapse; margin:12px 0 24px; font-size:0.92rem; }
+  th,td { border-bottom:1px solid var(--border); padding:8px 10px; text-align:right; }
+  th:first-child, td:first-child { text-align:left; }
+  th { color:var(--muted); font-weight:600; }
+  .tabs { display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap; }
+  button { background:#222a3a; color:var(--fg); border:1px solid var(--border); border-radius:8px; padding:8px 14px; cursor:pointer; font-size:0.9rem; }
+  button.active { background:#2c3a54; border-color:var(--acc); color:#fff; }
+  video { width:100%; border-radius:10px; border:1px solid var(--border); background:#000; }
+  .bar-wrap { display:flex; align-items:center; gap:8px; margin:6px 0; }
+  .bar-label { width:180px; font-size:0.88rem; color:var(--muted); }
+  .bar-track { flex:1; height:18px; background:#202736; border-radius:9px; overflow:hidden; }
+  .bar-fill { height:100%; border-radius:9px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ドメインランダム化 PPO vs ルールベース 走行回収対決</h1>
+  <p class="sub">開発288条件＋ドメインランダム化（実測LiDAR揺れ・合成AR(1)揺れ・転がり抵抗ばらつき・遅延・車体揺れ）で3シード学習し、未使用ホールドアウト288条件と3輪駆動＋合成RGB物理シムで公平に対決。</p>
+
+  <div class="grid" id="kpis"></div>
+
+  <div class="card">
+    <h2>未使用ホールドアウト 288 条件 対決結果</h2>
+    <div class="tabs">
+      <button class="active" onclick="showCond('recorded', this)">実測LiDAR揺れ (288件)</button>
+      <button onclick="showCond('normal', this)">通常観測 (288件)</button>
+    </div>
+    <div id="bars"></div>
+    <table id="holdout-table"></table>
+    <div id="paired-summary" class="sub"></div>
+  </div>
+
+  <div class="card" style="margin-top:20px;">
+    <h2>3輪駆動＋合成RGB 物理シム（Isaac Sim）ペア比較</h2>
+    <table id="physics-table"></table>
+    <div class="tabs" id="video-tabs"></div>
+    <video id="player" controls playsinline></video>
+    <p id="video-meta" class="sub"></p>
+  </div>
+</main>
+<script>
+const R = {"training": {"selected_seed": 101, "selected_dev_score": 129.25, "seeds": [{"seed": 101, "dev_score": 129.25, "policy": "simulation/isaac_sim/rolling_rl_dr/policies/seed101.json", "planner_dev_val": {"stage": "planner", "set": "dev_val", "update": 32, "n_each": 144, "normal_held": 66, "normal_moving": 20, "normal_safety_stops": 2, "recorded_held": 49, "recorded_moving": 4, "recorded_safety_stops": 18, "dev_score": 129.25, "elapsed_s": 487.73, "device": "cuda"}, "arm_dev_val": {"stage": "arm", "set": "dev_val", "update": 0, "held": 34, "mean_peak_error_mm": 1.241, "max_lift_drift_mm": 0.576, "arm_score": 33.255, "elapsed_s": 500.35, "device": "cuda"}}, {"seed": 202, "dev_score": 116.25, "policy": "simulation/isaac_sim/rolling_rl_dr/policies/seed202.json", "planner_dev_val": {"stage": "planner", "set": "dev_val", "update": 32, "n_each": 144, "normal_held": 60, "normal_moving": 14, "normal_safety_stops": 8, "recorded_held": 49, "recorded_moving": 3, "recorded_safety_stops": 19, "dev_score": 116.25, "elapsed_s": 464.69, "device": "cuda"}, "arm_dev_val": {"stage": "arm", "set": "dev_val", "update": 16, "held": 28, "mean_peak_error_mm": 1.293, "max_lift_drift_mm": 0.971, "arm_score": 27.224, "elapsed_s": 598.57, "device": "cuda"}}, {"seed": 303, "dev_score": 110.5, "policy": "simulation/isaac_sim/rolling_rl_dr/policies/seed303.json", "planner_dev_val": {"stage": "planner", "set": "dev_val", "update": 32, "n_each": 144, "normal_held": 55, "normal_moving": 9, "normal_safety_stops": 10, "recorded_held": 50, "recorded_moving": 3, "recorded_safety_stops": 16, "dev_score": 110.5, "elapsed_s": 459.28, "device": "cuda"}, "arm_dev_val": {"stage": "arm", "set": "dev_val", "update": 16, "held": 23, "mean_peak_error_mm": 1.096, "max_lift_drift_mm": 0.682, "arm_score": 22.343, "elapsed_s": 592.3, "device": "cuda"}}]}, "holdout": {"holdout_blocks": [281401, 281402, 281403, 281404, 281405, 281406], "selected_seed": 101, "selected_rl_key": "rl_seed101", "elapsed_s": 331.19, "conditions": {"normal": {"primary_rule_baseline": "rule_adaptive", "methods": {"rule_adaptive": {"count": 288, "held": 126, "moving": 45, "still": 81, "bypassed": 151, "safety_aborts": 11, "stops": {"arm_clearance": 1, "chassis_ball": 2, "blocked_bypass": 8}, "contact_error_mm_p50_p90_max": [0.3225, 0.6675, 2.6761], "peak_error_mm_p50_p90_max": [1.055, 1.5449, 2.7036], "peak_relative_mm_s_p50_p90_max": [6.6097, 8.4651, 11.2053], "peak_lift_drift_mm_p50_p90_max": [0.1845, 0.1974, 0.4566], "moving_contact_error_mm_p50_p90_max": [0.3161, 0.8583, 2.6761]}, "rule_combined": {"count": 288, "held": 122, "moving": 45, "still": 77, "bypassed": 155, "safety_aborts": 11, "stops": {"arm_clearance": 1, "chassis_ball": 2, "blocked_bypass": 8}, "contact_error_mm_p50_p90_max": [0.3185, 0.6123, 2.1376], "peak_error_mm_p50_p90_max": [1.1176, 1.6587, 2.3508], "peak_relative_mm_s_p50_p90_max": [6.8737, 8.5582, 11.8838], "peak_lift_drift_mm_p50_p90_max": [0.174, 0.1974, 0.2711], "moving_contact_error_mm_p50_p90_max": [0.3906, 0.7269, 2.1376]}, "rl_seed101": {"count": 288, "held": 120, "moving": 44, "still": 76, "bypassed": 156, "safety_aborts": 12, "stops": {"chassis_ball": 3, "blocked_bypass": 9}, "contact_error_mm_p50_p90_max": [0.3645, 0.6601, 1.5477], "peak_error_mm_p50_p90_max": [1.0686, 1.6874, 2.6365], "peak_relative_mm_s_p50_p90_max": [6.901, 8.6619, 11.8838], "peak_lift_drift_mm_p50_p90_max": [0.1786, 0.196, 0.5134], "moving_contact_error_mm_p50_p90_max": [0.4102, 0.7633, 1.5477]}, "rl_seed202": {"count": 288, "held": 105, "moving": 28, "still": 77, "bypassed": 158, "safety_aborts": 25, "stops": {"chassis_ball": 7, "no_colour": 1, "reach": 2, "arm_clearance": 7, "blocked_bypass": 8}, "contact_error_mm_p50_p90_max": [0.3107, 0.5894, 1.3799], "peak_error_mm_p50_p90_max": [1.1455, 1.6835, 2.9642], "peak_relative_mm_s_p50_p90_max": [7.1958, 9.3307, 11.8617], "peak_lift_drift_mm_p50_p90_max": [0.1782, 0.1994, 0.4009], "moving_contact_error_mm_p50_p90_max": [0.4311, 0.7172, 1.3799]}, "rl_seed303": {"count": 288, "held": 97, "moving": 19, "still": 78, "bypassed": 157, "safety_aborts": 34, "stops": {"chassis_ball": 14, "no_colour": 2, "arm_clearance": 6, "handoff_miss": 3, "blocked_bypass": 9}, "contact_error_mm_p50_p90_max": [0.3738, 0.6559, 0.8801], "peak_error_mm_p50_p90_max": [0.8171, 1.3163, 2.2954], "peak_relative_mm_s_p50_p90_max": [6.4257, 8.1912, 12.8194], "peak_lift_drift_mm_p50_p90_max": [0.1889, 0.1988, 0.3665], "moving_contact_error_mm_p50_p90_max": [0.3276, 0.6924, 0.8801]}}, "rl_multi_seed_stats": {"seeds": [101, 202, 303], "held_list": [120, 105, 97], "held_mean": 107.33, "held_std": 9.53, "moving_list": [44, 28, 19], "moving_mean": 30.33, "moving_std": 10.34}, "paired_vs_adaptive": {"baseline_key": "rule_adaptive", "rl_key": "rl_seed101", "won": 4, "lost": 10, "net": -6, "both_held": 116, "both_base_contact_med_mm": 0.32, "both_rl_contact_med_mm": 0.3619, "both_base_peak_med_mm": 1.0415, "both_rl_peak_med_mm": 1.0804, "won_from_reasons": {"bypass": 3, "arm_clearance": 1}, "lost_to_reasons": {"chassis_ball": 1, "bypass": 8, "blocked_bypass": 1}}, "paired_vs_combined": {"baseline_key": "rule_combined", "rl_key": "rl_seed101", "won": 2, "lost": 4, "net": -2, "both_held": 118, "both_base_contact_med_mm": 0.3153, "both_rl_contact_med_mm": 0.3639, "both_base_peak_med_mm": 1.1176, "both_rl_peak_med_mm": 1.0686, "won_from_reasons": {"arm_clearance": 1, "bypass": 1}, "lost_to_reasons": {"chassis_ball": 1, "bypass": 2, "blocked_bypass": 1}}, "paired_vs_primary": {"baseline_key": "rule_adaptive", "rl_key": "rl_seed101", "won": 4, "lost": 10, "net": -6, "both_held": 116, "both_base_contact_med_mm": 0.32, "both_rl_contact_med_mm": 0.3619, "both_base_peak_med_mm": 1.0415, "both_rl_peak_med_mm": 1.0804, "won_from_reasons": {"bypass": 3, "arm_clearance": 1}, "lost_to_reasons": {"chassis_ball": 1, "bypass": 8, "blocked_bypass": 1}}}, "recorded": {"primary_rule_baseline": "rule_combined", "methods": {"rule_adaptive": {"count": 288, "held": 43, "moving": 12, "still": 31, "bypassed": 139, "safety_aborts": 106, "stops": {"reach": 1, "arm_clearance": 20, "chassis_ball": 38, "no_colour": 11, "handoff_miss": 27, "timber": 1, "blocked_bypass": 8}, "contact_error_mm_p50_p90_max": [0.3058, 0.7611, 2.6469], "peak_error_mm_p50_p90_max": [1.1194, 2.0355, 2.7072], "peak_relative_mm_s_p50_p90_max": [7.1826, 9.6969, 14.8707], "peak_lift_drift_mm_p50_p90_max": [0.1947, 0.6176, 1.0727], "moving_contact_error_mm_p50_p90_max": [0.3708, 0.7952, 2.6469]}, "rule_combined": {"count": 288, "held": 97, "moving": 19, "still": 78, "bypassed": 153, "safety_aborts": 38, "stops": {"chassis_ball": 18, "arm_clearance": 4, "no_colour": 2, "handoff_miss": 5, "blocked_bypass": 9}, "contact_error_mm_p50_p90_max": [0.2842, 0.5293, 1.9541], "peak_error_mm_p50_p90_max": [1.1724, 1.5993, 2.1103], "peak_relative_mm_s_p50_p90_max": [7.0211, 9.4845, 12.1014], "peak_lift_drift_mm_p50_p90_max": [0.154, 0.1965, 0.9392], "moving_contact_error_mm_p50_p90_max": [0.3641, 0.601, 1.9541]}, "rl_seed101": {"count": 288, "held": 101, "moving": 22, "still": 79, "bypassed": 161, "safety_aborts": 26, "stops": {"chassis_ball": 10, "no_colour": 2, "arm_clearance": 2, "handoff_miss": 1, "timber": 1, "blocked_bypass": 10}, "contact_error_mm_p50_p90_max": [0.3092, 0.5432, 0.7519], "peak_error_mm_p50_p90_max": [1.1475, 1.8342, 2.6111], "peak_relative_mm_s_p50_p90_max": [6.818, 8.9593, 12.7504], "peak_lift_drift_mm_p50_p90_max": [0.1474, 0.1962, 0.5963], "moving_contact_error_mm_p50_p90_max": [0.3502, 0.6099, 0.7368]}, "rl_seed202": {"count": 288, "held": 104, "moving": 26, "still": 78, "bypassed": 156, "safety_aborts": 28, "stops": {"chassis_ball": 14, "no_colour": 2, "arm_clearance": 2, "timber": 1, "blocked_bypass": 9}, "contact_error_mm_p50_p90_max": [0.3216, 0.5234, 0.7399], "peak_error_mm_p50_p90_max": [1.1392, 1.5827, 2.3617], "peak_relative_mm_s_p50_p90_max": [6.7051, 9.2787, 12.9683], "peak_lift_drift_mm_p50_p90_max": [0.1652, 0.1953, 0.2055], "moving_contact_error_mm_p50_p90_max": [0.3927, 0.5748, 0.7399]}, "rl_seed303": {"count": 288, "held": 102, "moving": 23, "still": 79, "bypassed": 155, "safety_aborts": 31, "stops": {"arm_clearance": 1, "chassis_ball": 15, "no_colour": 3, "handoff_miss": 2, "timber": 1, "blocked_bypass": 9}, "contact_error_mm_p50_p90_max": [0.3196, 0.5864, 0.8585], "peak_error_mm_p50_p90_max": [0.9244, 1.5533, 2.3507], "peak_relative_mm_s_p50_p90_max": [6.4789, 9.9745, 13.1613], "peak_lift_drift_mm_p50_p90_max": [0.1685, 0.1961, 0.5102], "moving_contact_error_mm_p50_p90_max": [0.434, 0.7222, 0.8585]}}, "rl_multi_seed_stats": {"seeds": [101, 202, 303], "held_list": [101, 104, 102], "held_mean": 102.33, "held_std": 1.25, "moving_list": [22, 26, 23], "moving_mean": 23.67, "moving_std": 1.7}, "paired_vs_adaptive": {"baseline_key": "rule_adaptive", "rl_key": "rl_seed101", "won": 64, "lost": 6, "net": 58, "both_held": 37, "both_base_contact_med_mm": 0.3017, "both_rl_contact_med_mm": 0.2872, "both_base_peak_med_mm": 1.0228, "both_rl_peak_med_mm": 1.2939, "won_from_reasons": {"bypass": 5, "no_colour": 5, "handoff_miss": 17, "arm_clearance": 17, "chassis_ball": 19, "blocked_bypass": 1}, "lost_to_reasons": {"bypass": 5, "chassis_ball": 1}}, "paired_vs_combined": {"baseline_key": "rule_combined", "rl_key": "rl_seed101", "won": 14, "lost": 10, "net": 4, "both_held": 87, "both_base_contact_med_mm": 0.2842, "both_rl_contact_med_mm": 0.2896, "both_base_peak_med_mm": 1.1838, "both_rl_peak_med_mm": 1.1312, "won_from_reasons": {"bypass": 5, "arm_clearance": 3, "no_colour": 1, "chassis_ball": 3, "handoff_miss": 2}, "lost_to_reasons": {"bypass": 8, "chassis_ball": 1, "blocked_bypass": 1}}, "paired_vs_primary": {"baseline_key": "rule_combined", "rl_key": "rl_seed101", "won": 14, "lost": 10, "net": 4, "both_held": 87, "both_base_contact_med_mm": 0.2842, "both_rl_contact_med_mm": 0.2896, "both_base_peak_med_mm": 1.1838, "both_rl_peak_med_mm": 1.1312, "won_from_reasons": {"bypass": 5, "arm_clearance": 3, "no_colour": 1, "chassis_ball": 3, "handoff_miss": 2}, "lost_to_reasons": {"bypass": 8, "chassis_ball": 1, "blocked_bypass": 1}}}}}, "physics": [{"name": "red_diagonal_normal", "label": "斜め動球・通常観測 (Red02)", "blue": false, "rule": {"success": true, "target": "Red02", "reason": null, "final": "enter", "contact_error_mm": 0.251254602426115, "peak_error_mm": 1.515018214536727, "peak_relative_mm_s": 8.07345266313356, "peak_lift_drift_mm": 0.8192350713677622, "contact_ball_m_s": 0.04372863834299912, "contact_body_m_s": 0.1019799580763503, "grasp_travel_m": 0.382118708963297, "end_total_s": 56.332}, "rl": {"success": true, "target": "Red02", "reason": null, "final": "enter", "contact_error_mm": 0.23642645411259272, "peak_error_mm": 1.1203876042042447, "peak_relative_mm_s": 5.779004456299003, "peak_lift_drift_mm": 1.1186993491413557, "contact_ball_m_s": 0.03983836948562823, "contact_body_m_s": 0.10900580174389284, "grasp_travel_m": 0.501307527812209, "end_total_s": 56.452}}, {"name": "blue_diagonal_normal", "label": "斜め動球・通常観測 (Blue06)", "blue": true, "rule": {"success": true, "target": "Blue06", "reason": null, "final": "enter", "contact_error_mm": 0.17873588520665357, "peak_error_mm": 2.0565840492194405, "peak_relative_mm_s": 11.023691222739355, "peak_lift_drift_mm": 0.8203655403834279, "contact_ball_m_s": 0.040401168794178835, "contact_body_m_s": 0.1013067852380153, "grasp_travel_m": 0.3857773762828791, "end_total_s": 56.162}, "rl": {"success": true, "target": "Blue06", "reason": null, "final": "enter", "contact_error_mm": 0.1684966112186748, "peak_error_mm": 1.0887902184794256, "peak_relative_mm_s": 5.544351622696297, "peak_lift_drift_mm": 1.1880320012628205, "contact_ball_m_s": 0.03990037143022458, "contact_body_m_s": 0.10940350234081188, "grasp_travel_m": 0.4968838395382447, "end_total_s": 56.292}}, {"name": "red_diagonal_recorded", "label": "斜め動球＋実測LiDAR揺れ (Red02)", "blue": false, "rule": {"success": true, "target": "Red02", "reason": null, "final": "enter", "contact_error_mm": 0.2428091310646904, "peak_error_mm": 1.192591712523483, "peak_relative_mm_s": 7.6357854523791735, "peak_lift_drift_mm": 1.1070930050714505, "contact_ball_m_s": 0.03943385427757227, "contact_body_m_s": 0.10369070331622991, "grasp_travel_m": 0.40675716071863205, "end_total_s": 56.402}, "rl": {"success": false, "target": "Red02", "reason": "arm_clearance", "final": "stop", "contact_error_mm": null, "peak_error_mm": 0.0, "peak_relative_mm_s": 0.0, "peak_lift_drift_mm": 0.0, "contact_ball_m_s": null, "contact_body_m_s": null, "grasp_travel_m": null, "end_total_s": 47.722}}, {"name": "red_short_normal", "label": "手前停止球・通常観測 (Red03)", "blue": false, "rule": {"success": true, "target": "Red03", "reason": null, "final": "enter", "contact_error_mm": 0.19365988680871296, "peak_error_mm": 0.6694659305310562, "peak_relative_mm_s": 2.796493258367016, "peak_lift_drift_mm": 0.5192774942416658, "contact_ball_m_s": 7.22916735156167e-13, "contact_body_m_s": 0.12336268037292959, "grasp_travel_m": 0.45830430102462455, "end_total_s": 56.23}, "rl": {"success": true, "target": "Red03", "reason": null, "final": "enter", "contact_error_mm": 0.19365988680871296, "peak_error_mm": 0.6694659305310562, "peak_relative_mm_s": 2.796493258367016, "peak_lift_drift_mm": 0.5192774942416658, "contact_ball_m_s": 7.22916735156167e-13, "contact_body_m_s": 0.12336268037292959, "grasp_travel_m": 0.45830430102462455, "end_total_s": 56.23}}], "videos": [{"file": "paired_red_diagonal_normal.mp4", "frames": 470, "duration_s": 15.61, "bytes": 831436, "decode_verified": true, "title": "赤・斜め動球 (通常観測: 3輪RGB)"}, {"file": "paired_blue_diagonal_normal.mp4", "frames": 465, "duration_s": 15.45, "bytes": 834746, "decode_verified": true, "title": "青・斜め動球 (通常観測: 3輪RGB)"}, {"file": "paired_red_diagonal_recorded.mp4", "frames": 468, "duration_s": 15.56, "bytes": 638368, "decode_verified": true, "title": "赤・斜め動球＋実測LiDAR揺れ (3輪RGB)"}]};
+const V = [{"file": "paired_red_diagonal_normal.mp4", "frames": 470, "duration_s": 15.61, "bytes": 831436, "decode_verified": true, "title": "赤・斜め動球 (通常観測: 3輪RGB)"}, {"file": "paired_blue_diagonal_normal.mp4", "frames": 465, "duration_s": 15.45, "bytes": 834746, "decode_verified": true, "title": "青・斜め動球 (通常観測: 3輪RGB)"}, {"file": "paired_red_diagonal_recorded.mp4", "frames": 468, "duration_s": 15.56, "bytes": 638368, "decode_verified": true, "title": "赤・斜め動球＋実測LiDAR揺れ (3輪RGB)"}];
+const sel = R.holdout.selected_rl_key;
+
+function renderKPIs() {
+  const norm = R.holdout.conditions.normal;
+  const rec = R.holdout.conditions.recorded;
+  const items = [
+    ["通常ホールドアウト (288)", `${norm.methods[sel].held} vs ${norm.methods.rule_adaptive.held}`, `DR-PPO (動球 ${norm.methods[sel].moving}) vs ルール (動球 ${norm.methods.rule_adaptive.moving})`],
+    ["実測揺れホールドアウト (288)", `${rec.methods[sel].held} vs ${rec.methods.rule_combined.held}`, `DR-PPO (動球 ${rec.methods[sel].moving}) vs ルール併用 (動球 ${rec.methods.rule_combined.moving})`],
+    ["ペア勝敗 (実測揺れ)", `+${rec.paired_vs_combined.won} / -${rec.paired_vs_combined.lost}`, `純増 ${rec.paired_vs_combined.net >= 0 ? '+' : ''}${rec.paired_vs_combined.net} 件 (同一シード・同一揺れ)`],
+    ["3輪RGB物理シム", `${R.physics.filter(p => p.rl.success).length}/${R.physics.length} 合格`, `最大持ち上げずれ ${Math.max(...R.physics.map(p => p.rl.peak_lift_drift_mm || 0)).toFixed(2)} mm (< 5.0 mm)`]
+  ];
+  document.getElementById("kpis").innerHTML = items.map(([t,v,s]) =>
+    `<div class="card"><div class="sub">${t}</div><div class="kpi">${v}</div><div class="sub">${s}</div></div>`
+  ).join("");
+}
+
+function showCond(cond, btn) {
+  document.querySelectorAll(".tabs button").forEach(b => { if (b.parentElement === btn.parentElement) b.classList.remove("active"); });
+  btn.classList.add("active");
+  const c = R.holdout.conditions[cond];
+  const rows = [
+    ["ルール: 広域探索 (adaptive)", c.methods.rule_adaptive, "var(--rule)"],
+    ["ルール: 併用 (prior+early)", c.methods.rule_combined, "#818cf8"],
+    [`DR-PPO 最良 (${sel})`, c.methods[sel], "var(--acc)"],
+  ];
+  for (const k of Object.keys(c.methods)) {
+    if (k.startsWith("rl_") && k !== sel) rows.push([`DR-PPO (${k})`, c.methods[k], "#22c55e"]);
+  }
+  document.getElementById("bars").innerHTML = rows.map(([name, m, col]) => `
+    <div class="bar-wrap">
+      <div class="bar-label">${name}</div>
+      <div class="bar-track"><div class="bar-fill" style="width:${(m.held/288*100).toFixed(1)}%;background:${col}"></div></div>
+      <div style="width:110px;text-align:right;font-size:0.88rem">${m.held}/288 (動球 ${m.moving})</div>
+    </div>`).join("");
+  document.getElementById("holdout-table").innerHTML = `
+    <thead><tr><th>方式</th><th>保持進入</th><th>うち動球</th><th>停止球</th><th>直行</th><th>安全中止</th><th>着座ずれ中央値</th><th>最大ずれ中央値</th></tr></thead>
+    <tbody>${rows.map(([name, m]) => `<tr>
+      <td>${name}</td><td><b>${m.held}</b></td><td>${m.moving}</td><td>${m.still}</td>
+      <td>${m.bypassed}</td><td>${m.safety_aborts}</td>
+      <td>${m.contact_error_mm_p50_p90_max ? m.contact_error_mm_p50_p90_max[0].toFixed(2)+' mm' : '-'}</td>
+      <td>${m.peak_error_mm_p50_p90_max ? m.peak_error_mm_p50_p90_max[0].toFixed(2)+' mm' : '-'}</td>
+    </tr>`).join("")}</tbody>`;
+  const p = c.paired_vs_primary;
+  document.getElementById("paired-summary").textContent =
+    `ペア比較 (${sel} vs ${p.baseline_key}): 新規成功 +${p.won} 件 / 悪化 -${p.lost} 件 (純増 ${p.net >= 0 ? '+' : ''}${p.net} 件) | 3シード統計: 保持 ${c.rl_multi_seed_stats.held_mean} ± ${c.rl_multi_seed_stats.held_std}, 動球 ${c.rl_multi_seed_stats.moving_mean} ± ${c.rl_multi_seed_stats.moving_std}`;
+}
+
+function renderPhysics() {
+  document.getElementById("physics-table").innerHTML = `
+    <thead><tr><th>条件</th><th>色</th><th>ルール結果</th><th>ルール着座/持上ずれ</th><th>DR-PPO結果</th><th>DR-PPO着座/持上ずれ</th><th>DR-PPO球速</th></tr></thead>
+    <tbody>${R.physics.map(p => `<tr>
+      <td>${p.label}</td><td>${p.blue ? '青' : '赤'}</td>
+      <td>${p.rule.success ? '合格' : (p.rule.reason || p.rule.final)}</td>
+      <td>${p.rule.contact_error_mm != null ? p.rule.contact_error_mm.toFixed(2) : '-'} / ${(p.rule.peak_lift_drift_mm||0).toFixed(2)} mm</td>
+      <td><b>${p.rl.success ? '合格' : (p.rl.reason || p.rl.final)}</b></td>
+      <td>${p.rl.contact_error_mm != null ? p.rl.contact_error_mm.toFixed(2) : '-'} / ${(p.rl.peak_lift_drift_mm||0).toFixed(2)} mm</td>
+      <td>${p.rl.contact_ball_m_s != null ? (p.rl.contact_ball_m_s*1000).toFixed(1)+' mm/s' : '-'}</td>
+    </tr>`).join("")}</tbody>`;
+  const vt = document.getElementById("video-tabs");
+  vt.innerHTML = V.map((v, i) => `<button class="${i===0?'active':''}" onclick="selectVideo(${i}, this)">${v.title}</button>`).join("");
+  if (V.length) selectVideo(0, vt.children[0]);
+}
+
+function selectVideo(i, btn) {
+  document.querySelectorAll("#video-tabs button").forEach(b => b.classList.remove("active"));
+  if (btn) btn.classList.add("active");
+  const v = V[i];
+  const pl = document.getElementById("player");
+  pl.src = v.file;
+  document.getElementById("video-meta").textContent = `${v.file} — ${v.duration_s} 秒 (${v.frames} フレーム, ffmpeg全フレームデコード検証済み)`;
+}
+
+renderKPIs();
+showCond("recorded", document.querySelector(".tabs button"));
+renderPhysics();
+</script>
+</body>
+</html>
