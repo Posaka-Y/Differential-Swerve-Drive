@@ -57,18 +57,38 @@ def inputs(asset, library):
     return {str(path): digest(path) for path in sorted(paths)}
 
 
-def run_batch(directory, label, cases, config, timeout=240, *, managed_group=False):
+def _is_signal_crash(returncode):
+    return returncode < 0 or returncode >= 128
+
+
+def run_batch(directory, label, cases, config, timeout=240, *, managed_group=False, retries=2):
     plan = directory / f"{label}-plan.json"
     output = directory / f"{label}-sim.json"
+    log_path = directory / f"{label}.log"
     write_json(plan, cases)
-    with (directory / f"{label}.log").open("w") as log:
-        run_simulation([
-            sys.executable, "-u", str(HERE / "lab_batch.py"), "--visualizer", "none",
-            "--device", config["device"], "--usd", config["usd"], "--library", config["library"],
-            "--duration", str(config["duration_s"]), "--stop", str(config["stop_s"]),
-            "--cases", str(plan), "--output", str(output),
-        ] + (["--f405-library", config["f405_library"]] if "f405_library" in config else []),
-            stdout=log, stderr=subprocess.STDOUT, timeout=timeout, managed_group=managed_group)
+    command = [
+        sys.executable, "-u", str(HERE / "lab_batch.py"), "--visualizer", "none",
+        "--device", config["device"], "--usd", config["usd"], "--library", config["library"],
+        "--duration", str(config["duration_s"]), "--stop", str(config["stop_s"]),
+        "--cases", str(plan), "--output", str(output),
+    ] + (["--f405-library", config["f405_library"]] if "f405_library" in config else [])
+    deadline = time.monotonic() + timeout
+    for attempt in range(retries + 1):
+        remaining = max(1.0, deadline - time.monotonic())
+        try:
+            with log_path.open("w") as log:
+                run_simulation(
+                    command,
+                    stdout=log, stderr=subprocess.STDOUT, timeout=remaining, managed_group=managed_group,
+                )
+            break
+        except subprocess.CalledProcessError as error:
+            if attempt >= retries or not _is_signal_crash(error.returncode) or time.monotonic() + 5.0 >= deadline:
+                raise
+            # Preserve crashed startup log (e.g. transient Kit SIGSEGV 139) before retrying.
+            if log_path.exists():
+                log_path.replace(directory / f"{label}.attempt{attempt + 1}.log")
+            time.sleep(2.0)
     result = read_json(output)["cases"]
     if len(result) != len(cases):
         raise ValueError(f"{label}: expected {len(cases)} simulation results")

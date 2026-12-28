@@ -57,6 +57,7 @@ def common_isaac_env() -> dict[str, str]:
     return {
         "OMNI_KIT_ACCEPT_EULA": "YES",
         "ACCEPT_EULA": "Y",
+        "OMNI_KIT_DISABLE_TELEMETRY": "1",
         "OPENBLAS_NUM_THREADS": "1",
         "PYTHONUNBUFFERED": "1",
     }
@@ -354,11 +355,13 @@ def build_default_jobs(run_root: Path = DEFAULT_RUN_ROOT) -> list[SimJob]:
             cmd=[
                 "bash", "-lc",
                 f'"{lp}" simulation/isaac_sim/drive_envelope.py --visualizer none --device cpu '
+                f'--library "{CONTROL_LIB}" '
                 f'--steer-cap full --grid 7 --motor-budget 469 --delay-ms 3 '
                 f'--steer-load .12 --wheel-load .07 --ramp-seconds 1.8 --cruise-seconds .8 '
                 f'--gain-profile simulation/isaac_sim/steer_tune_envelope_2026-11-29.json '
                 f'--wheel-tuning .75 1.5 .10 8 --output "{out("day6/drive-envelope-469.json")}" '
                 f'&& "{lp}" simulation/isaac_sim/steer_tune.py --visualizer none --device cpu '
+                f'--library "{CONTROL_LIB}" '
                 f'--cases simulation/isaac_sim/steer_tune_delay_cases_2026-11-29.json '
                 f'--gain-profile simulation/isaac_sim/steer_tune_response_2026-11-29.json '
                 f'--output "{out("day6/steer-tune-delay.json")}"',
@@ -442,10 +445,10 @@ def build_default_jobs(run_root: Path = DEFAULT_RUN_ROOT) -> list[SimJob]:
                 f'"{ip}" simulation/isaac_sim/ball_pickup_bench.py --library "{UPPER_LIB}" '
                 f'> "{out("day8/ball-pickup-bench.txt")}" '
                 f'&& "{ip}" simulation/isaac_sim/camp_deposit_bench.py --library "{UPPER_LIB}" '
-                f'--team both --count 4 --output "{out("day8/camp-deposit-both")}"',
+                f'--team both --count 4 --output "{out("day8/camp-deposit-both.json")}"',
             ],
             timeout_s=5400,
-            output_path=out("day8/camp-deposit-both"),
+            output_path=out("day8/camp-deposit-both.json"),
             env=ie,
         ),
         SimJob(
@@ -501,6 +504,7 @@ def build_default_jobs(run_root: Path = DEFAULT_RUN_ROOT) -> list[SimJob]:
                 lp, "simulation/isaac_sim/lab_batch.py",
                 "--visualizer", "none",
                 "--device", "cuda:0",
+                "--library", str(CONTROL_LIB),
                 "--num-envs", "32",
                 "--randomize",
                 "--seed", "2027",

@@ -282,7 +282,7 @@ def main():
         parser.error(str(error))
     if not math.isfinite(args.settle_timeout_s) or args.settle_timeout_s <= 0.:
         parser.error("--settle-timeout-s must be positive and finite")
-    args.output.mkdir(parents=True)
+    args.output.mkdir(parents=True, exist_ok=True)
     report = dict(success=False, same_stage=True, push_step_ms=PUSH_DT*1000, replay_step_ms=DT*1000,
                   contact_offset_mm=2., motion="push proxy; then CAD-checked planned base and arm",
                   catcher="imposed ball center after capture; free dynamic ball after release",
