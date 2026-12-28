@@ -2,13 +2,13 @@
 
 **試験・判定変更前に必読**　[試験を進めるための判断方針](docs/testing/TEST_POLICY.md)。
 
-更新 2026-12-27。作業の入口は [AGENTS.md](AGENTS.md)、詳しい資料は [文書索引](docs/PROJECT_DOCUMENT_INDEX.md)。
+更新 2026-12-28。作業の入口は [AGENTS.md](AGENTS.md)、詳しい資料は [文書索引](docs/PROJECT_DOCUMENT_INDEX.md)。
 
 | 分野 | 現状と次の作業 |
 |---|---|
 | 開幕の競技力 | 12/27、[初手の比較](output/sim-review/competition-pace-20261227/README.md)。1球直行でかごの初設置は相手なし35.1秒だが、同速条件の対戦モデルで1,944勝、4球基準は2,101勝（各3,072試合）。開幕Z速度1.6倍を仮定した42.8秒は軌道試算。4球の基本を維持し、動作開始時の測位待ちを実測と照合する。 |
 | 走行回収の強化学習 | 12/27、[PPO 比較](output/sim-review/ppo-pickup-20261227/README.md)（`f04f7066`）。固定した経路補正で赤・青とも保持進入 52.064 秒、基準から 0.37・0.38 秒短縮。腕単独は数値 942 → 944/1,024 だが赤の物理シムで保持位置ずれ 5.041 mm により中止。次の比較候補は既存腕＋固定版。実機・シムの既定には未適用。 |
-| 動球の追尾・回収 | 12/27、[走行回収の動画と結果](output/sim-review/run-pickup-20261227/README.md)（`069a3426`）。平面床の3輪駆動シムで開幕4球収納後の Red03・Blue07 を走行中に回収し、仮想保持して進入。赤の直行比 +5.88 秒。箱床の青は開幕1球目で中止。実機の排他条件は維持。[静止車体の比較](output/sim-review/rolling-20261227/README.md)と併せ、実機では接触高さでのカメラ位置・遅延、静止球の吸着許容域、押し出しと反発の再現性を先に測る。 |
+| 動球の追尾・回収 | 12/28、[押し出し条件を変えた検証](output/sim-review/contact-20261228/README.md)・[6場面](output/sim-review/contact-20261228/index.html)（`941c78d8`）。低位置 LiDAR で複数候補を選び手元で自色と速度を確認。別の288条件の軌跡再生で通常126件、実測の揺れを重ねると43件、低速補正・早期撮影・旋回変更の併用で97件の保持進入。3輪＋合成RGBで赤青の動球と赤の停止球を走行回収。吸着は仮想拘束。次は押し出し後の実球軌跡、接触付近のカメラ時刻・座標、吸着許容域の実測。実機の排他条件は維持。 |
 | 実機ログの3D再生 | 12/26、[SWERVE TRACE](tools/health_monitor/README.md) の共有再生も新版 UI に移行（`cb1edce8`）。3輪の舵角・輪速・電流指令の波形と、全景での舵角図に対応。実 MCAP 86 本で波形の時刻と読出値を確認。上半身が全編未収録の場合は参考姿勢。舵角の欠測は灰色表示。連打時のシークとマーカー位置を修正。次は実スマホ・mini PC と上半身を含む実記録で確認。[操作・検証](docs/software/V3_FLIGHT_RECORDER_AND_BLOCKER_UI_2026-12-26.md) |
 | V3 実機配備・フィールド自己位置 | 12/21 **中央R13 `a51f4fca`（boot 140）・駆動R5 `c4144fb8`・測位 `e081dc9c` で自動極性キャリブとUSD地図フィールド35 m自己位置推定を達成**。Options 1回で `mask=2` 自動判定→逆方向検証→検証済みキャッシュ保存→床上 `hold` 5往復を最後まで走行（駆動異常0/0/0）。最終帰着は16.7 mm・−2.28°で2°枠を外れ、試験状態は `aborted`。折返しでは横18〜32 mm・方位3.1〜4.2°ずれた。`kantou_haru_robocon_2027.usda` 由来 `/map`＋Hokuyo `/scan`＋R13手動RC（最大1.25 m/s、35.15 m）で駆動異常0・`LOST=0`・`MODE_FULL` 残差中央値 **17.2 mm**。モニターのフィールド地図・軌跡・現在座標表示も統合済み（`1347705a`）。**実機R13の位置・方位フィードバックはゲイン0**で、トレンチ往復の実機走行は `field`・`trial` とも保留。12/22、補正を有効にした[中央R14 `aa885dbf`](firmware/releases/central-v3-can-relay-20261222-r14/manifest.json)を候補化（**未書込み**、駆動・測位はR13と同じ）。値は [control_gains.json](config/control_gains.json) で実機・SIL・夜間共通。次はR14を書き込み、同じ `hold` 5往復をR13と比べる。[全体レビューと課題・着手順](docs/software/v3-review-20261222/index.html)。[記録](firmware/PROGRESS.md)・[台帳](firmware/releases/CURRENT.json) |
 | 駆動制御の再開点 | 12/20、作業版 `0f66795`。実機は駆動A `88922300` ×3、中央 `91fa9b2e`。最終記録は出力OFF、24 V物理隔離の再確認は未取得。C `bbd6fe80` は未配備、D/E/Fはホスト限定、D＋Cは未実装。[Dの反証](output/sim-review/stop-d-20261220/README.md)で新規再回転なし、再発進遅れの一貫した偏りなし。ID3は未解消。D以降のSILは打ち切り、**実機優先**。次は現行Aの[複数条件・1励磁往復](docs/testing/V3_MULTI_TRIAL.md)（R1保持なし、mini PC配備済み）。hold は3本とも未完走・出力OFF（3往復、発進前、1往復目で中止）。走行した2本の再回転12件中10件がID1の操舵側。[解析](output/sim-review/hold-trial-20261220/README.md)済み、mini PC停止。次はID1の操舵の重さ・ガタを無励磁で点検し、問題なければ停止中限定の舵角不感帯（摩擦補償・I増加も停止）を実装・隔離ビルド。その後 hold → repeat30 → speeds → 8の字。[経緯](PROGRESS.md#drive-handoff-20261220)。 |

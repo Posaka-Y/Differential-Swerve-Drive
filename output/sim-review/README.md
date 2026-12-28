@@ -4,6 +4,7 @@
 
 | 資料 | 内容 |
 |---|---|
+| [散った球の走行回収](contact-20261228/README.md)・[6場面の比較](contact-20261228/index.html)・[実測揺れ付き動画](contact-20261228/reacquire.mp4)・[通常動画](contact-20261228/pickup.mp4) | 12/28、CAD 低部 48 部品の押し出し。LiDAR 複数球追跡、手元画像と3輪駆動。位置観測による比較288件＋未使用288件、静止球の前進・後退ログ2本による感度試験。平面床・仮想吸着。 |
 | [52秒の内訳と初手の選び方](competition-pace-20261227/README.md)・[開幕比較](competition-pace-20261227/race.html) | 12/27、1〜4球先行の初設置と対戦成績。相手3群・各3,072試合、初回直行のCAD確認、開幕のZ速度を変えた場合の感度試験。 |
 | [走行回収の残差 PPO](ppo-pickup-20261227/README.md)・[同時再生](ppo-pickup-20261227/index.html)・[赤側の比較動画](ppo-pickup-20261227/paired-red.mp4) | 12/27、腕 3 モデル各 4,096 試行と回収後の車体経路 184,320 案。数値 1,024 条件と赤・青の平面床 3 輪駆動で比較。吸着は仮想拘束。 |
 | [開幕の戻り球を走行回収](run-pickup-20261227/README.md)・[等速](run-pickup-20261227/pass-red.mp4)・[赤](run-pickup-20261227/driveby-red.mp4)・[青](run-pickup-20261227/driveby-blue.mp4)・[軌跡再生](run-pickup-20261227/index.html) | 12/27、開幕4球後に低位置LiDARと手先RGBで再捕捉。平面床の3輪駆動で両色とも走行回収・仮想保持して進入。直行比較・元の干渉箱・観測誤差300試行を併記。 |

@@ -246,7 +246,7 @@ button[aria-pressed=true]{background:color-mix(in srgb,var(--lidar) 13%,transpar
     }
     $("error-title").textContent="着座時の推定誤差の中央値　·　"+studyLabel+"の動球回収 "+m.n+" 件";
     $("errors").innerHTML=[["最初の予測",m.open_loop_mm],["再観測後",m.range_only_mm],["手元で補正",m.observed_mm]].map(([label,value])=>'<span>'+label+' <strong>'+fmt(value[0],2)+'</strong> <small>mm</small></span>').join('<span class="arr">→</span>');
-    $("limits").textContent=recorded?"静止球を見た実機の前後走行2本から、検出位置の揺れを共通に加えた感度試験。各設定で同じ時刻の観測を使用。":"同じ着座時刻で比較。広域探索は経路も変更。木枠補正は地図と自己位置が正確な条件で検証。";
+    $("limits").textContent=recorded?"静止球を見た実機の前後走行2本から、検出位置の揺れを共通に加えた感度試験。同じ接触条件では同じ揺れの区間を使用。":"同じ着座時刻で比較。広域探索は経路も変更。木枠補正は地図と自己位置が正確な条件で検証。";
   }
   scenes.forEach((s,i)=>$("scenario").add(new Option(s.title+"　"+Math.round(s.contact)+" mm/s",i)));
   $("scenario").onchange=()=>{current=Number($("scenario").value);redraw()};
