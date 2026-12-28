@@ -14,6 +14,16 @@
 
 ---
 
+## 2026-12-28　オフライン並列6タスク統合（トレンチかご3輪通し・部分観測EKF・舵角不感帯＋R14 SIL・C++経路高速化・初日一発同定・10日シム修正）
+
+- 基点 `85b553c4`、独立 worktree 6本をコンフリクト0で順次統合（`c90b6e72`〜`ad8c527c`）。実機操作・配備・既定設定変更なし。
+- **トレンチかご再計測・斜め把持・設置・脱出の3輪PhysX通し**（`ad8c527c`、[詳細](output/sim-review/trench-basket-20261228/README.md)・[動画](output/sim-review/trench-basket-20261228/trench_basket_displaced_3wheel.mp4)・[確認HTML](output/sim-review/trench-basket-20261228/review.html)）：Isaac Sim 500 Hz 3輪駆動で全16試行。成立期待条件 11/11 成功（100%）、異常条件（床球遮蔽・3走査目移動・角余裕不足・相手機阻害×2）5/5 安全中止（100%）、失敗0。LiDAR中心推定誤差中央値 1.545 mm、所要時間中央値 28.97 s。単体テスト 9/9 PASS。把持は仮想拘束。
+- **LiDAR部分観測EKF × 実機MCAP回帰ベンチ**（`8dd250df`、[詳細](output/sim-review/lidar-ekf-20261228/README.md)・[比較HTML](output/sim-review/lidar-ekf-20261228/index.html)）：実機32 m 4トレンチ閉路MCAP 4本で帰着XY最大 57.9 → 13.9〜29.4 mm・1歩跳び最大 96.5 → 40.0 mm、混在画素外れ値バースト時のRMS 74.3 → 11.1 mm。12/18横往復 `c1〜c3` 9.7〜28.2 → 4.5〜5.7 mm。平行壁のみ区間の未観測軸誤更新 `<1e-12`。単体テスト 34/34 PASS。
+- **停止中限定の舵角不感帯候補＋中央R14/R15仮想SIL**（`5d1d4bf1`、[詳細](output/sim-review/r14-deadband-sil-20261228/README.md)・[波形HTML](output/sim-review/r14-deadband-sil-20261228/waves.html)）：既定OFF・R5バイナリ `c4144fb8` 完全一致維持。216条件の再回転 172 → 4件（静止摩擦 ≥650 raw では 0/144）、再発進5 rpm到達 80 ms（遅延0）。R14+候補ONの5往復 `hold` 帰着 0.85 mm / 0.123°（静止窓再回転 18 → 2件）。5枚ARM Unicorn異常注入（自動再始動なし）・CTest 28/28・隔離ARMビルド（`09e7ab2e`, ヒープ0）全PASS。
+- **走行回収経路選択 C++17高速化＋1 ms非同期SIL**（`c90b6e72`、[詳細](output/sim-review/rolling-cpp-bench-20261228/README.md)・[比較HTML](output/sim-review/rolling-cpp-bench-20261228/comparison.html)）：288条件で Python 47.15 ms (Max 310.25 ms) → C++17 0.756 ms (Max 5.334 ms、約62倍高速化)。288/288完全一致（最大誤差 `3.03e-15`）。1 kHz別スレッド非同期実行で Tick処理最大 8.75 µs・1 ms超過 0回。
+- **実機再開初日の一発同定パイプライン**（`010dd564`、[詳細](output/sim-review/reopen-calib-20261228/README.md)・[比較HTML](output/sim-review/reopen-calib-20261228/comparison_report.html)）：転がり抵抗・捕球許容域・ジャイロ180°往復・カメラ-原点-吸着口を標準 `python3`（純Python MCAP対応）で自動同定→候補JSON出力。合成リハーサル全4ゲート・17真値復元チェック・単体テスト 8/8 PASS。
+- **10日間自律シム失敗5ジョブ修正**（`654639e5`、[詳細](output/sim-review/ten-day-fixes-20261228/README.md)）：`day3` (`exist_ok=True`)、`day6`/`night9` (`--library` 明示)、`day8` (`theta_deg=-110`＋出力パス修正)、`day9` (`CMakeLists.txt` 9テスト `-UNDEBUG` 追加)、`night2` (`OMNI_KIT_DISABLE_TELEMETRY=1`＋シグナルクラッシュ限定2回リトライ) を修正し、失敗5件＋依存スキップ2件を `reset` 済み。統合後の全CPU/単体テスト 96件 PASS。
+
 ## 2026-12-28　押し出し方が変わる球の走行回収
 
 - 基点 `70b5fa55`、実装 `941c78d8`。[再現手順](simulation/isaac_sim/rolling/CONTACTS.md)・[動画、条件別比較と未達](output/sim-review/contact-20261228/README.md)。元の探索帯に球が戻る前提を外すため、CAD 低部 48 部品の接触で球を動かし、低位置 LiDAR で複数の軌跡を測る。手元画像で自色・中心・相対速度を確認してから最終降下。固定探索帯と従来の停止時の処理も残した。

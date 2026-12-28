@@ -4,6 +4,12 @@
 
 | 資料 | 内容 |
 |---|---|
+| [トレンチかご再計測・斜め把持・設置の3輪通し](trench-basket-20261228/README.md)・[確認HTML](trench-basket-20261228/review.html)・[動画](trench-basket-20261228/trench_basket_displaced_3wheel.mp4) | 12/28、Isaac Sim 500 Hz 3輪PhysX。低位置LiDAR網目かご再計測→斜め把持→設置→脱出。全16試行で成立11/11成功・異常5/5安全中止・失敗0、中心誤差中央値1.545 mm。仮想把持。 |
+| [LiDAR部分観測EKF × 実機MCAP回帰](lidar-ekf-20261228/README.md)・[比較HTML](lidar-ekf-20261228/index.html) | 12/28、実機32 m 4トレンチ閉路MCAP 4本＋故障注入3条件＋12/18横往復＋合成5シナリオ。帰着XY最大57.9→13.9〜29.4 mm、外れ値RMS 74.3→11.1 mm、平行壁未観測軸誤更新 `<1e-12`。 |
+| [停止中舵角不感帯＋中央R14/R15仮想SIL](r14-deadband-sil-20261228/README.md)・[波形HTML](r14-deadband-sil-20261228/waves.html) | 12/28、隔離候補不感帯（既定OFF）で216条件の再回転172→4件（摩擦≥650は0/144）、R14 5往復帰着0.85 mm/0.123°、5枚ARM異常注入・CTest 28/28・ARMゼロヒープ全PASS。 |
+| [走行回収経路選択 C++17高速化・1 ms非同期SIL](rolling-cpp-bench-20261228/README.md)・[比較HTML](rolling-cpp-bench-20261228/comparison.html) | 12/28、288条件で Python 47.15 ms → C++17 0.756 ms（約62倍、最大5.334 ms、288/288一致）。1 kHz非同期SILで1 ms超過0回。 |
+| [実機再開初日の一発同定パイプライン](reopen-calib-20261228/README.md)・[比較HTML](reopen-calib-20261228/comparison_report.html) | 12/28、転がり抵抗・捕球許容域・ジャイロ180°往復・カメラ-原点-吸着口のワンコマンド同定CLI（標準Python・MCAP対応）。合成リハーサル全4ゲート・17真値復元PASS。 |
+| [10日間自律シム失敗5ジョブ原因特定・修正](ten-day-fixes-20261228/README.md) | 12/28、`day3`/`day6`/`day8`/`day9`/`night2`（＋`night9`予防）の根本修正とCPU検証記録。 |
 | [散った球の走行回収](contact-20261228/README.md)・[6場面の比較](contact-20261228/index.html)・[実測揺れ付き動画](contact-20261228/reacquire.mp4)・[通常動画](contact-20261228/pickup.mp4) | 12/28、CAD 低部 48 部品の押し出し。LiDAR 複数球追跡、手元画像と3輪駆動。位置観測による比較288件＋未使用288件、静止球の前進・後退ログ2本による感度試験。平面床・仮想吸着。 |
 | [52秒の内訳と初手の選び方](competition-pace-20261227/README.md)・[開幕比較](competition-pace-20261227/race.html) | 12/27、1〜4球先行の初設置と対戦成績。相手3群・各3,072試合、初回直行のCAD確認、開幕のZ速度を変えた場合の感度試験。 |
 | [走行回収の残差 PPO](ppo-pickup-20261227/README.md)・[同時再生](ppo-pickup-20261227/index.html)・[赤側の比較動画](ppo-pickup-20261227/paired-red.mp4) | 12/27、腕 3 モデル各 4,096 試行と回収後の車体経路 184,320 案。数値 1,024 条件と赤・青の平面床 3 輪駆動で比較。吸着は仮想拘束。 |
