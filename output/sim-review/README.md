@@ -4,6 +4,7 @@
 
 | 資料 | 内容 |
 |---|---|
+| [ドメインランダム化 走行回収 DR-PPO vs ルール対決](rl-dr-pickup-20261228/README.md)・[同時比較HTML](rl-dr-pickup-20261228/index.html)・[赤通常](rl-dr-pickup-20261228/paired_red_diagonal_normal.mp4)・[青通常](rl-dr-pickup-20261228/paired_blue_diagonal_normal.mp4)・[赤揺れ](rl-dr-pickup-20261228/paired_red_diagonal_recorded.mp4) | 12/28、開発288＋DRで3シードPPO学習し未使用288で対決。実測揺れ条件は全3シードがルール併用97件超（選定101件・平均102.33件・最大ずれ0.75 mm）、通常は120 vs 126件。3輪＋合成RGBの通常動球で最大ずれ−26/−47%（持上最大1.19 mm）。仮想吸着。 |
 | [トレンチかご再計測・斜め把持・設置の3輪通し](trench-basket-20261228/README.md)・[確認HTML](trench-basket-20261228/review.html)・[動画](trench-basket-20261228/trench_basket_displaced_3wheel.mp4) | 12/28、Isaac Sim 500 Hz 3輪PhysX。低位置LiDAR網目かご再計測→斜め把持→設置→脱出。全16試行で成立11/11成功・異常5/5安全中止・失敗0、中心誤差中央値1.545 mm。仮想把持。 |
 | [LiDAR部分観測EKF × 実機MCAP回帰](lidar-ekf-20261228/README.md)・[比較HTML](lidar-ekf-20261228/index.html) | 12/28、実機32 m 4トレンチ閉路MCAP 4本＋故障注入3条件＋12/18横往復＋合成5シナリオ。帰着XY最大57.9→13.9〜29.4 mm、外れ値RMS 74.3→11.1 mm、平行壁未観測軸誤更新 `<1e-12`。 |
 | [停止中舵角不感帯＋中央R14/R15仮想SIL](r14-deadband-sil-20261228/README.md)・[波形HTML](r14-deadband-sil-20261228/waves.html) | 12/28、隔離候補不感帯（既定OFF）で216条件の再回転172→4件（摩擦≥650は0/144）、R14 5往復帰着0.85 mm/0.123°、5枚ARM異常注入・CTest 28/28・ARMゼロヒープ全PASS。 |
