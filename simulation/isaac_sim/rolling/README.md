@@ -1,6 +1,6 @@
 # 転がるサプライを1個拾う
 
-開幕からの走行回収は [RUNNING.md](RUNNING.md) へ。ここでは車体を止めた比較試験を扱う。
+開幕からの走行回収は [複数球の LiDAR 探索と手元カメラへの引継ぎ](CONTACTS.md) と [固定探索帯の基準試験](RUNNING.md) へ。ここでは車体を止めた比較試験を扱う。
 
 [判定と比較結果](../../../output/sim-review/rolling-20261227/README.md) · [2視点の再生](../../../output/sim-review/rolling-20261227/index.html) · [動画](../../../output/sim-review/rolling-20261227/pickup.mp4)
 

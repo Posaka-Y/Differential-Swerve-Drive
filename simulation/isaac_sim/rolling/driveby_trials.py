@@ -37,13 +37,14 @@ class Passive:
 
     def reset(self):
         self.i = 0
+        self.target = IDX
         self.held = False
         self.xyz = self.data[0].copy()
         self.vel = (self.data[1] - self.xyz) / DT
 
     def catch(self, tip, pose):
         self.held = True
-        self.offset = rotate(self.xyz[IDX, :2] - tip[:2], -pose[2])
+        self.offset = rotate(self.xyz[self.target, :2] - tip[:2], -pose[2])
 
     def advance(self, a, b, now, path, phase):
         self.i += 1
@@ -53,8 +54,8 @@ class Passive:
         q = self.data[min(self.i, len(self.data) - 1)].copy()
         if self.held:
             p = self.robot.tip(b[3:])
-            q[IDX, :2] = rotate(p[:2] + self.offset, b[2]) + b[:2]
-            q[IDX, 2] = p[2] + BASE_Z
+            q[self.target, :2] = rotate(p[:2] + self.offset, b[2]) + b[:2]
+            q[self.target, 2] = p[2] + BASE_Z
         self.vel = (q - self.xyz) / DT
         self.xyz = q
 

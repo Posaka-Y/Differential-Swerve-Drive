@@ -7,28 +7,24 @@ from pathlib import Path
 
 import numpy as np
 
-from simulation.match_strategy.physical import (
-    HERE,
-    PROFILES,
-    Shifted,
-    SlowerOpening,
-    fast,
-)
+from simulation.match_strategy.physical import fast
 
 from .arm import DT
-from .driveby import IDX, NAMES, TARGET, Options, display_name, run, world
+from .contact import Impact, Push, configure, opening
+from .driveby import IDX, NAMES, Options, display_name, run, world
 
 
 class Field:
     def __init__(self, physics, robot, blue, drive):
         self.physics, self.robot, self.blue = physics, robot, blue
         self.drive = drive
+        self.target = IDX
         self.offset = None
         self.baskets = np.array(list(robot.field.camps.values()))
 
     @property
     def held(self):
-        return self.physics.held == TARGET
+        return self.physics.held == NAMES[self.target]
 
     def state(self):
         bodies = [self.physics.balls[n] for n in NAMES]
@@ -42,10 +38,10 @@ class Field:
         from tools.localization.core import rotate
 
         xyz, _ = self.state()
-        if np.argmin(np.linalg.norm(xyz - tip, axis=1)) != IDX:
+        if np.argmin(np.linalg.norm(xyz - tip, axis=1)) != self.target:
             raise ValueError("another ball under the lip")
-        self.physics.catch(TARGET, world(tip, self.blue))
-        self.offset = rotate(xyz[IDX, :2] - tip[:2], -pose[2])
+        self.physics.catch(NAMES[self.target], world(tip, self.blue))
+        self.offset = rotate(xyz[self.target, :2] - tip[:2], -pose[2])
 
     def advance(self, a, b, now, path, phase):
         from camp_deposit_bench import yaw_matrix
@@ -60,7 +56,7 @@ class Field:
                 if phase in ("descend", "seat"):
                     before = (
                         self.drive.tip()[:2]
-                        - world(self.physics.balls[TARGET].get_transforms()[0, :3], self.blue)[:2]
+                        - world(self.physics.balls[NAMES[self.target]].get_transforms()[0, :3], self.blue)[:2]
                     )
             if self.held:
                 if self.drive:
@@ -73,7 +69,7 @@ class Field:
             if self.drive and phase in ("descend", "seat"):
                 after = (
                     self.drive.tip()[:2]
-                    - world(self.physics.balls[TARGET].get_transforms()[0, :3], self.blue)[:2]
+                    - world(self.physics.balls[NAMES[self.target]].get_transforms()[0, :3], self.blue)[:2]
                 )
                 self.drive.slip = max(self.drive.slip, float(np.linalg.norm(after - before) / physics_dt))
 
@@ -92,6 +88,8 @@ def follow(
     drive=None,
     arm_policy=None,
     return_policy=None,
+    impact=None,
+    replay=None,
 ):
     from camera_four_ball import Eye
     from upper_sysid import CServoCore
@@ -104,7 +102,7 @@ def follow(
     trace = {"camera": [], "frames": []}
     try:
         if drive:
-            drive.begin(tensor)
+            drive.begin(tensor, wide=options.adaptive)
         if mode == "rgb":
             eye = Eye(dest / "eye", options.seed)
         residual = departure = None
@@ -127,6 +125,7 @@ def follow(
             trace=trace,
             residual=residual,
             departure=departure,
+            replay=replay,
         )
         if residual is not None:
             result["arm_policy"] = arm_policy.name
@@ -136,9 +135,9 @@ def follow(
         t0 = opening[-1]["t_s"]
         camp = physics.basket_pose()
         stored = [display_name(n, blue) for n in fast.TARGETS if physics.inside(n, camp)]
-        # Same ID, actual push and rebound: require the original ball to
-        # travel away and then back on the floor before the interception.
-        name = display_name(TARGET, blue)
+        # Only the referee can join an anonymous detection to its opening
+        # trace. The old lane benchmark still requires a wall rebound.
+        name = display_name(NAMES[plant.target], blue)
         path = np.array([world(r["balls"][name], blue) for r in opening])
         pushed = np.linalg.norm(path[:, :2] - path[0, :2], axis=1)
         rebound = int(path[:, 1].argmin())
@@ -154,12 +153,27 @@ def follow(
             opening_displacement_m=float(pushed.max()),
         )
         result["pickup"] = result["success"]
+        if result["target"] is None:
+            for key in (
+                "push_start_s",
+                "lowest_y_m",
+                "rebound_s",
+                "opening_peak_rise_mm",
+                "opening_displacement_m",
+                "final_ball_m",
+            ):
+                result.pop(key, None)
+        if impact:
+            from dataclasses import asdict
+
+            result["impact"] = asdict(impact)
+        moved = (
+            (pushed.max() > 0.25 and plant.target in (0, 1, 2))
+            if options.adaptive
+            else (pushed.max() > 1.0 and path[rebound, 1] < 0.10 and path[-1, 1] > 1.0)
+        )
         result["success"] = bool(
-            (result["pickup"] or (mode == "direct" and result["bypassed"]))
-            and len(stored) == 4
-            and pushed.max() > 1.0
-            and path[rebound, 1] < 0.10
-            and path[-1, 1] > 1.0
+            ((result["pickup"] and moved) or (mode == "direct" and result["bypassed"])) and len(stored) == 4
         )
         trace["result"] = result
         return result
@@ -179,11 +193,35 @@ def main():
     ap.add_argument("--plane", action="store_true")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--wheels", action="store_true")
+    ap.add_argument(
+        "--impact", type=Path, help="JSON contact parameters for the opening, e.g. from impact_sweep"
+    )
+    ap.add_argument("--adaptive", action="store_true", help="multi-ball search and range-to-RGB refinement")
+    ap.add_argument("--range-bias", type=float, default=0.0, help="relative simulated range error")
+    ap.add_argument(
+        "--wall-fit", action="store_true", help="estimate range scale from the mapped walls before searching"
+    )
     ap.add_argument("--arm-policy", type=Path, help="offline XY feedforward correction")
     ap.add_argument("--return-policy", type=Path, help="offline path from the arc to the trench")
     ap.add_argument("--box", action="store_true", help="retain the original filled bracket for comparison")
+    ap.add_argument(
+        "--plan-ahead-ms", type=int, default=0, help="fixed interval from last planning input to actuation"
+    )
+    ap.add_argument(
+        "--recorded-motion", type=Path, help="parent of obj_back06 and obj_fwd06 for a correlated-error trial"
+    )
+    ap.add_argument("--motion-prior", action="store_true", help="shrink noisy LiDAR velocities near rest")
+    ap.add_argument(
+        "--early-camera", action="store_true", help="start high camera observations 1.2 s before handoff"
+    )
     args = ap.parse_args()
+    if (args.early_camera or args.motion_prior) and not args.adaptive:
+        ap.error("--early-camera and --motion-prior need --adaptive")
     work = args.work.resolve()
+    if args.plan_ahead_ms and (not args.adaptive or args.plan_ahead_ms not in range(0, 701, 10)):
+        ap.error("advance planning needs --adaptive and a 10 ms multiple in [0,700]")
+    if not np.isfinite(args.range_bias) or args.range_bias <= -1:
+        ap.error("1 + range bias must be finite and positive")
     tag = "-".join((args.mode, "blue" if args.blue else "red", "plane" if args.plane else "native"))
     dest = work / ("wheels-" + tag if args.wheels else tag)
     if args.box:
@@ -191,10 +229,34 @@ def main():
             ap.error("--box requires --wheels")
         dest = work / ("box-" + tag)
     if args.arm_policy or args.return_policy:
+        if args.adaptive:
+            ap.error("the fixed-lane policies require the original observation clock")
         if args.mode == "direct":
             ap.error("policies require a pickup run")
         prefix = "both" if args.arm_policy and args.return_policy else "arm" if args.arm_policy else "return"
         dest = work / (prefix + "-" + dest.name)
+    if args.impact:
+        dest = dest.with_name(args.impact.stem + "-" + dest.name)
+    if args.adaptive:
+        dest = dest.with_name("adaptive-" + dest.name)
+    if args.range_bias:
+        dest = dest.with_name(f"bias{args.range_bias:+g}-" + dest.name)
+    if args.wall_fit:
+        dest = dest.with_name("walls-" + dest.name)
+    if args.plan_ahead_ms:
+        dest = dest.with_name(f"lead{args.plan_ahead_ms}-" + dest.name)
+    replay = None
+    if args.recorded_motion:
+        from .recorded import load, window
+
+        replay = window(load(args.recorded_motion), args.seed)
+        dest = dest.with_name("recorded-" + dest.name)
+    if args.motion_prior:
+        dest = dest.with_name("prior-" + dest.name)
+    if args.early_camera:
+        dest = dest.with_name("early-" + dest.name)
+    if args.adaptive and args.seed != 42:
+        dest = dest.with_name(f"seed{args.seed}-" + dest.name)
     dest.mkdir(parents=True, exist_ok=True)
     if args.mode == "rgb":
         eye = dest / "eye"
@@ -204,11 +266,7 @@ def main():
             ap.error("export the opening CAD into WORK/eye first")
         if not (eye / "meshes").exists():
             (eye / "meshes").symlink_to(meshes, target_is_directory=True)
-    trial = json.loads((HERE / "fixtures/trials.json").read_text())[0]["replay"]
-    line = fast.Timeline(trial["start"])
-    line.moves = trial["moves"]
-    balls = {k: v for k, v in trial["balls"].items() if k not in fast.PUSHED}
-    motion = SlowerOpening(Shifted(line, trial["errors"]), trial["events"], PROFILES["recorded"])
+    motion, balls = opening()
     drive = None
     if args.wheels:
         from .chassis import Wheels
@@ -216,6 +274,17 @@ def main():
         if not args.plane:
             ap.error("--wheels needs --plane")
         drive = Wheels(work, args.blue, motion.pose[-1], box=args.box)
+    impact = None
+    if args.impact:
+        impact = Impact(**json.loads(args.impact.read_text()))
+        motion = Push(motion, impact)
+
+    def prepare(stage):
+        if impact:
+            configure(stage, impact, args.blue)
+        if drive:
+            drive.mount(stage)
+
     fast.simulate(
         work / "host/libupper_arm_path.so",
         motion,
@@ -224,12 +293,23 @@ def main():
         balls,
         blue=args.blue,
         plane=args.plane,
-        prepare_continuation=drive.mount if drive else None,
+        prepare_continuation=prepare,
         after_opening=partial(
             follow,
             dest=dest,
             mode=args.mode,
-            options=Options(seed=args.seed, direct=args.mode == "direct"),
+            options=Options(
+                seed=args.seed,
+                direct=args.mode == "direct",
+                adaptive=args.adaptive,
+                range_bias=args.range_bias,
+                wall_fit=args.wall_fit,
+                plan_ahead_ms=args.plan_ahead_ms,
+                motion_prior=args.motion_prior,
+                early_camera=args.early_camera,
+            ),
+            impact=impact,
+            replay=replay,
             drive=drive,
             arm_policy=args.arm_policy,
             return_policy=args.return_policy,

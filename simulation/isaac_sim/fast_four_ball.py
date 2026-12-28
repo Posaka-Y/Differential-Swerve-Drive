@@ -594,13 +594,16 @@ def simulate(library, line, events, output, supplies=None, *, blue=False, plane=
             physics.balls = {k: physics.balls[v] for k, v in names.items()}
             car = tensor.create_rigid_body_view("/World/Pusher")
 
-            def pusher(x, y, z=0.0):
+            def pusher(x, y, z=0.0, turn=0.0):
+                # The box and the low-frame proxy both start in the original
+                # CAD +90 degree orientation. Apply only the change from it.
+                s, c = math.sin(turn / 2), math.cos(turn / 2)
                 if blue:
-                    return np.array([[7.0 - x, 6.924 - y, z, 0.0, 0.0, 1.0, 0.0]], dtype=np.float32)
-                return np.array([[x, y, z, 0.0, 0.0, 0.0, 1.0]], dtype=np.float32)
+                    return np.array([[7.0 - x, 6.924 - y, z, 0.0, 0.0, c, -s]], dtype=np.float32)
+                return np.array([[x, y, z, 0.0, 0.0, s, c]], dtype=np.float32)
 
-            def place(x, y):
-                target = pusher(x, y)
+            def place(x, y, turn=0.0):
+                target = pusher(x, y, turn=turn)
                 car.set_kinematic_targets(target, physics.indices)
 
             place(*line.start[:2])
@@ -624,7 +627,7 @@ def simulate(library, line, events, output, supplies=None, *, blue=False, plane=
                 if blue:
                     tip = np.array(opposite(tip))
                 if t <= push_end:
-                    place(*pose[:2])
+                    place(*pose[:2], pose[YAW]-line.start[YAW])
                 elif not parked:
                     # The CAD audit replaces the push proxy once the pushing is over.
                     up = pusher(pose[X], pose[Y], 5.0)

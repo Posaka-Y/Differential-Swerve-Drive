@@ -167,6 +167,8 @@ class Track:
 class Pickup:
     """A latched stop requires a new trial. No blind descent or automatic retry."""
 
+    allow_empty_before_lock = False
+
     def __init__(self, seed, generation, *, hover=0.075, deadline=4.0, span=OBSERVE_S):
         self.track = Track(seed, span)
         self.generation = generation
@@ -198,6 +200,10 @@ class Pickup:
     def accepts_base(self, now, arm):
         """The stationary bench still requires a stopped chassis."""
         return arm.stopped
+
+    def settled(self, arm, xy, velocity):
+        """Pre-descent settling test. The descent gate checks position separately."""
+        return np.linalg.norm(arm.velocity - velocity) <= SPEED
 
     def tick(self, now, arm, frame, check_reach):
         """100 Hz. check_reach(xy, velocity, gap) must cover the descent and seat."""
@@ -244,6 +250,10 @@ class Pickup:
             return self._lifting(now, arm, frame)
 
         if frame:
+            # A bounded, high-camera search can consume a fresh empty image
+            # while still uncommitted. Never coast through a lost target.
+            if self.allow_empty_before_lock and not self.track.points and not frame.points:
+                return None
             error = self.track.observe(frame)
             if error:
                 return self.stop(now, error)
@@ -269,13 +279,14 @@ class Pickup:
         matched = np.linalg.norm(arm.velocity - velocity) <= SPEED
         overrun = self.track.overrun(arm, now)
         if self.phase == "align":
-            if not matched:
+            if not self.settled(arm, xy, velocity):
                 self.matched_since = None
             elif self.matched_since is None:
                 self.matched_since = now
             if not (
                 gate.permit
                 and matched
+                and self.matched_since is not None
                 and not overrun
                 and self.centered_frames >= 3
                 and self.track.stamp - self.centered_since >= 0.10 - 1e-9

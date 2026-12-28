@@ -26,6 +26,8 @@ class Audit:
         self.samples = 0
         self.max_size = 0.0
         self.entry_depth = None
+        self.target = IDX
+        self.focus = ACQUIRE
         self.last = None
         self.active = np.array([i for i, n in enumerate(NAMES) if n not in TARGETS])
 
@@ -77,7 +79,7 @@ class Audit:
             m = frames[link]
             # Only the catcher may touch the selected sphere. It is never
             # exempt from the chassis, the opposite gripper or other links.
-            selected = fixed[fixed != IDX] if link == "r_link_3" and t >= ACQUIRE else fixed
+            selected = fixed[fixed != self.target] if link == "r_link_3" and t >= self.focus else fixed
             local = (points[selected] - m[:3, 3]) @ m[:3, :3]
             gap = separation(boxes, local, r.radius + arm_pad + delta[4] / 2 + shift)
             self.record("arm_ball", gap)
@@ -102,7 +104,8 @@ class Audit:
         if held:
             self.record(
                 "grip_ball",
-                np.linalg.norm(balls[fixed[fixed != IDX]] - balls[IDX], axis=1).min() - 2 * r.radius,
+                np.linalg.norm(balls[fixed[fixed != self.target]] - balls[self.target], axis=1).min()
+                - 2 * r.radius,
             )
             if self.minima["grip_ball"] < 0.005:
                 return "grip_ball"

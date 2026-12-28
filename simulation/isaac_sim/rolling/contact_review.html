@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SWERVE TRACE · LiDAR と手元カメラの走行回収</title>
+<style>
+:root {
+  color-scheme:light dark;
+  --fg:var(--foreground,light-dark(#14282e,#e6f2f3));
+  --sub:color-mix(in srgb,var(--fg) 72%,transparent);
+  --edge:var(--border,light-dark(#d0dede,#394849));
+  --panel:var(--card,light-dark(#f4f7f7,#182426));
+  --body-ink:var(--info,light-dark(#14718d,#72c6ed));
+  --orb:light-dark(#ca4526,#ffa88f);
+  --lidar:light-dark(#007564,#63e3bb);
+  --low:color-mix(in srgb,var(--lidar) 36%,var(--panel));
+  --cold:color-mix(in srgb,var(--fg) 7%,transparent);
+  --corner:var(--radius,12px);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{color:var(--fg);font:14px/1.45 var(--font-sans,system-ui,"Noto Sans CJK JP",sans-serif);font-variant-numeric:tabular-nums}
+main{max-width:860px;margin:auto;display:grid;gap:12px;min-width:0}
+h2,h3,p{margin:0}
+h2{font-size:17px;letter-spacing:.01em;line-height:1.4;font-weight:650}
+small,.fine{color:var(--sub);font-size:12px}
+h3{font-size:13px;font-weight:600}
+.flex{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.spread{justify-content:space-between}
+strong{font-weight:650}
+button,select{font:inherit;color:inherit;min-width:0;cursor:default}
+select{border:1px solid var(--edge);border-radius:8px;padding:6px 9px;background:var(--panel);max-width:100%}
+button{border:0;background:none;color:var(--sub);font-size:13px;font-weight:500;padding:7px 5px;min-height:34px;border-radius:6px}
+button:hover{background:var(--cold);color:var(--fg)}
+button[aria-pressed=true]{background:color-mix(in srgb,var(--lidar) 13%,transparent);color:var(--lidar);font-weight:650}
+.street{display:grid;grid-template-columns: .94fr 1.16fr;gap:16px;align-items:stretch;min-width:0}
+.street>*{min-width:0}
+.steps,.switches{display:grid;gap:3px;grid-template-columns:repeat(6,minmax(0,1fr));border-bottom:1px solid var(--edge);padding-bottom:7px}
+.switches{grid-template-columns:repeat(4,minmax(54px,1fr));border:0;padding:0;background:var(--cold);border-radius:7px}
+.left{display:flex;flex-direction:column;gap:5px}
+#pitch{height:278px;width:100%;display:block;overflow:visible}
+.caption{display:flex;gap:14px;justify-content:center;align-items:center;flex-wrap:wrap;font-size:12px}
+.caption span,.markers span{display:inline-flex;align-items:center;gap:5px}
+.swatch{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--body-ink)}
+.target{border-radius:50%;background:var(--orb)}
+.beam{border-radius:50%;background:transparent;border:2px solid var(--lidar)}
+.right{display:flex;flex-direction:column;gap:8px}
+#exposure,#arcs{width:100%;border-radius:var(--corner);overflow:hidden}
+#exposure{aspect-ratio:448/253}
+#photo{width:100%;object-fit:contain;vertical-align:middle;transform:scale(1.6);transform-origin:50% 0}
+#arcs{display:flex;flex-direction:column;gap:11px;justify-content:center;min-height:144px;aspect-ratio:448/253;padding:16px;background:var(--panel)}
+#arcs[hidden],[hidden]{display:none!important}
+.candidate{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;font-variant-numeric:tabular-nums}
+.candidate b{font-size:15px;color:var(--lidar)}
+.candidate small{white-space:nowrap}
+.tele{display:grid;grid-template-columns:1fr 1.12fr 1fr;gap:7px;margin-top:auto}
+.tele span{font-size:12px;color:var(--sub);display:block}
+.tele b{font-size:20px;font-weight:600}
+.tele small{padding-left:4px}
+.metric{display:grid;gap:7px}
+#matchtime{font:500 13px var(--font-mono,monospace)}
+.line{border-top:1px solid var(--edge);padding-top:12px}
+.fill{height:14px;background:var(--cold);display:flex;overflow:hidden;border-radius:3px}
+.shape{display:block;background:var(--lidar)}
+.fill i{height:100%}
+.slow{background:var(--low)}
+.bars{display:grid;grid-template-columns:7.8em minmax(0,1fr) max-content;gap:9px 12px;align-items:center;font-size:13px}
+.bars b{text-align:right;font-weight:550;white-space:nowrap}
+.markers{display:flex;flex-wrap:wrap;gap:5px 14px;color:var(--sub);font-size:12px}
+.hint{color:var(--lidar);font-weight:600}
+.errors{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 15px}
+.errors strong{font-size:16px}
+.errors .fine{align-self:center}
+.arr{color:var(--sub)}
+.evidence{display:grid;gap:8px}
+#details{font-size:12px;color:var(--sub);text-wrap:pretty}
+@media(max-width:590px){
+  .street{grid-template-columns:1fr;gap:12px}
+  #pitch{height:232px}
+  .steps button{font-size:12px;padding:6px 0}
+  .bars{grid-template-columns:7em minmax(0,1fr) max-content;gap:9px 6px;font-size:12px}
+  .tele b{font-size:18px}
+  .errors{gap:4px 8px}
+  .errors strong{font-size:15px}
+  h2{font-size:16px}
+}
+@media(pointer:coarse){button,select{min-height:44px}}
+</style>
+</head>
+<body>
+<main id="supply-intercept">
+  <div class="flex spread">
+    <div><h2>走行回収の6場面</h2><small>3輪駆動シム · 赤側 · 手元は合成RGB</small></div>
+    <select aria-label="押し出した球の動き" id="scenario"></select>
+  </div>
+  <div id="steps" class="steps" role="group" aria-label="観測と回収の段階"></div>
+  <div class="street">
+    <div class="left">
+      <svg id="pitch" role="img" aria-label="コート平面で見た車体と球、検出した候補と通過済みの軌跡"></svg>
+      <div class="caption">
+        <span><i class="swatch"></i>車体</span><span><i class="swatch target"></i>回収球の軌跡</span>
+        <span><i class="swatch beam"></i>LiDAR</span>
+      </div>
+    </div>
+    <section class="right" aria-label="各時刻の観測">
+      <div class="flex spread"><h3 id="scene"></h3><span id="matchtime"></span></div>
+      <div id="exposure"><img id="photo" alt="この時刻までに手元カメラから届いた合成RGB画像の吸着口付近"></div>
+      <div id="arcs" hidden></div>
+      <div class="fine" id="sensor"></div>
+      <div class="tele" id="tele"></div>
+    </section>
+  </div>
+  <div id="details" aria-live="polite"></div>
+  <section class="line evidence">
+    <div class="flex spread">
+      <div><h2>開幕4球を収納した後の比較</h2><small id="study"></small></div>
+      <div class="flex"><small>測距誤差</small><div id="bias" class="switches" role="group" aria-label="LiDARに加える誤差"></div></div>
+    </div>
+    <div class="markers">
+      <span>保持したまま進入</span>
+      <span><i class="swatch shape"></i>動球</span>
+      <span><i class="swatch slow"></i>ほぼ停止（5 mm/s 以下）</span>
+    </div>
+    <div class="bars" id="bars" aria-live="polite"></div>
+    <div class="fine" id="notes"></div>
+    <div class="fine" id="independent" hidden></div>
+  </section>
+  <section class="line metric">
+    <h3 id="error-title">着座時の推定位置誤差</h3>
+    <div class="errors" id="errors"></div>
+    <div class="fine" id="limits"></div>
+  </section>
+</main>
+<script id="records" type="application/json">__RECORDS__</script>
+<script>
+(()=>{
+  "use strict";
+  const $=id=>document.getElementById(id);
+  const {scenes,summary,hull,holdout={}}=JSON.parse($("records").textContent);
+  const stages=["選定","再観測","自色","着座","保持","進入"];
+  const descriptions=["LiDAR で候補を選定","接近中に位置を再確認","手元で自色を確認","球と速度を合わせて着座","試し上げから保持へ","トレンチ進入"];
+  const readings=[["−2%","negative","corrected_minus"],["0%","normal","checked"],["＋2%","positive","corrected_plus"]];
+  if(summary.combined)readings.push(["実測揺れ","recorded","combined"]);
+  let current=0,step=3,bias=summary.combined?3:1;
+  function options(host,labels,change){
+    labels.forEach((label,i)=>{
+      const button=document.createElement("button");
+      button.type="button";button.textContent=label;button.onclick=()=>change(i);host.append(button);
+    });
+  }
+  function choice(host,i){
+    [...host.children].forEach((b,j)=>b.setAttribute("aria-pressed",i===j?"true":"false"));
+  }
+  const fmt=(n,places=1)=>Number(n).toFixed(places);
+  function plot(){
+    const court=$("pitch"),s=scenes[current],r=s.steps[step],w=court.clientWidth,h=court.clientHeight;
+    if(!w||!h)return;
+    const k=Math.min((w-8)/3.14,(h-12)/3.76);
+    const x=v=>.5*(w-3.14*k)+v*k, y=v=>h-4-v*k;
+    const path=pts=>pts.map(([a,b])=>[x(a),y(b)].join(",")).join(" ");
+    const line=(pts,color,width,dash="")=>'<polyline points="'+path(pts)+'" fill="none" stroke="var(--'+color+')" stroke-width="'+width+'" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="'+dash+'"/>';
+    const circle=(p,rad,shade,border=shade,stroke=1)=>'<circle cx="'+x(p[0])+'" cy="'+y(p[1])+'" r="'+rad+'" fill="'+(shade==="none"?"none":"var(--"+shade+")")+'" stroke="var(--'+border+')" stroke-width="'+stroke+'"/>';
+    const label=(p,str,col="sub")=>'<text x="'+x(p[0])+'" y="'+y(p[1])+'" text-anchor="middle" font-size="11.5" fill="var(--'+col+')">'+str+'</text>';
+    let g='<path d="M'+x(0)+' '+y(3.72)+'V'+y(0)+'H'+x(1.962)+'V'+y(2)+'H'+x(3.14)+'V'+y(2.962)+'H'+x(1.962)+'V'+y(3.72)+'Z" fill="var(--cold)"/>';
+    for(let i=.5;i<2;i+=.5)g+=line([[i,0],[i,3.7]],"edge",.5);
+    for(let j=.5;j<=3.5;j+=.5)g+=line([[0,j],[1.962,j]],"edge",.5);
+    g+=line([[0,3.72],[0,0],[1.962,0],[1.962,2],[3.14,2]],"sub",1.6);
+    g+=line([[1.962,3.72],[1.962,2.962],[3.14,2.962]],"sub",1.6);
+    g+=line([[1.962,2],[1.962,2.962]],"sub",1.1,"4 4")+label([2.57,3.12],"第3トレンチ");
+    g+=line([[2.25,.16],[2.75,.16]],"sub",1.7)+label([2.5,.26],"0.5 m");
+    g+=circle([1.787,3.462],.141*k,"none","sub",1.6)+label([2.56,3.46],"カゴ内 4球");
+    const trail=(a,corner)=>[...a.filter(q=>q[0]<=r.s).map(q=>q.slice(1)),corner];
+    g+=line(trail(s.body,r.pose),"body-ink",1.9);
+    g+=line(s.release,"orb",1.4,"3 4");
+    g+=line(trail(s.ball,r.balls[s.index]),"orb",2.1);
+    const [cx,cy,yaw]=r.pose,co=Math.cos(yaw),si=Math.sin(yaw);
+    const body=([a,b])=>[cx+co*a-si*b,cy+si*a+co*b];
+    g+='<polygon points="'+path(hull.map(body))+'" fill="color-mix(in srgb,var(--body-ink) 30%,var(--panel))" stroke="var(--body-ink)" stroke-width="1.7"/>';
+    for(const a of [Math.PI/3,-Math.PI/3,Math.PI])g+=circle(body([.215*Math.cos(a),.215*Math.sin(a)]),3.1,"body-ink");
+    const origin=body([0,-.275]);
+    g+=line([[cx,cy],r.tip],"body-ink",3.4)+circle(r.tip,4.3,"panel","body-ink",1.9);
+    if(step<2){
+      for(const hits of r.lidar)for(const [,a,b] of hits)g+=circle([a,b],1.3,"lidar");
+      for(const track of s.candidates){
+        const p=track.track===s.track&&step===1&&s.fused?s.fused:track;
+        const pred=p.xy.map((v,i)=>v+p.velocity[i]*(r.s-p.stamp));
+        if(pred[0]<0||pred[0]>3.14||pred[1]<0||pred[1]>3.7)continue;
+        g+=line([origin,pred],"lidar",1.2,"3 4")+circle(pred,8,"none","lidar",1.7);
+        if(track.track===s.track)g+=circle(pred,11.3,"none","lidar",1.3);
+      }
+    }
+    r.balls.forEach((p,i)=>{
+      if(p[0]<=3.1&&p[1]<3.7)g+=circle(p,i===s.index?4.1:2.6,i===s.index?"orb":"sub");
+    });
+    court.setAttribute("viewBox","0 0 "+w+" "+h);
+    court.innerHTML=g;
+  }
+  function redraw(){
+    const s=scenes[current],r=s.steps[step],a=s.impact;
+    choice($("steps"),step);
+    $("scene").textContent=descriptions[step];
+    $("matchtime").textContent=fmt(r.s+s.handoff,2)+" s";
+    $("exposure").hidden=!r.image;$("arcs").hidden=!!r.image;
+    if(r.image){
+      $("photo").src=r.image;
+      $("sensor").textContent=step===3?"推定誤差　LiDAR "+fmt(s.rangeAtSeat)+" mm → 手元 "+fmt(s.error,2)+" mm":
+          "手元カメラ拡大　露光から "+Math.round(1000*(r.s-r.stamp))+" ms　·　"+s.target;
+    }else{
+      const candidates=s.candidates.map(q=>{
+        const chosen=q.track===s.track;
+        const p=chosen&&step===1&&s.fused?s.fused:q;
+        const xy=p.xy.map((x,i)=>x+p.velocity[i]*(r.s-p.stamp));
+        const text=chosen?"選択":"候補";
+        return '<div class="candidate"><b>'+text+'</b><small>('+fmt(xy[0],2)+', '+fmt(xy[1],2)+') m</small><strong>'+Math.round(Math.hypot(...p.velocity)*1000)+' mm/s</strong></div>';
+      });
+      $("arcs").innerHTML='<h3>球の推定位置と速度</h3>'+candidates.join("");
+      $("sensor").textContent=step===0?"色は未確認　·　軌跡と車体の離隔で選定":s.fused?"2回の観測を統合　·　色は未確認":"再観測の条件を満たさず、最初の予測を維持";
+    }
+    const metrics=[["車体速度",Math.round(r.speed),"mm/s"],[step<4?"球速":"保持球速",Math.round(r.ballSpeed),"mm/s"],
+      step<2?["候補数",s.candidates.length,"球"]:step<4?["水平ずれ",fmt(r.gap),"mm"]:["球の高さ",fmt(r.height),"mm"]];
+    $("tele").innerHTML=metrics.map(([label,v,u])=>'<div><span>'+label+'</span><b>'+v+'</b><small>'+u+'</small></div>').join("");
+    $("details").textContent="押し出し　横ずれ "+(a.dx_mm>=0?"+":"")+a.dx_mm+" mm　角度 "+(a.yaw_deg>=0?"+":"")+a.yaw_deg+"°　速度 "+Math.round(a.speed*100)+"%"+(s.bias?"　測距 ＋2%・木枠補正あり":"")+(s.recorded?"　実測の検出誤差を追加":"")+"　／　吸着は仮想拘束";
+    plot();
+  }
+  function chart(){
+    choice($("bias"),bias);
+    const [,raw,calibrated]=readings[bias];
+    const a=summary[raw],b=summary[calibrated],n=a.count;
+    $("study").textContent=n+"条件の軌跡再生 · 手元は位置観測モデル";
+    const recorded=raw==="recorded";
+    const values=recorded?[["広域探索",a.adaptive],["低速を補正",summary.prior.adaptive],["早期撮影と旋回",summary.vision.adaptive],["両方を使用",b.adaptive]]:
+      [["従来の探索帯",a.baseline],["広域探索",a.adaptive],["広域＋木枠補正",b.adaptive]];
+    $("bars").innerHTML=values.map(([name,p])=>'<span>'+name+'</span><div class="fill" role="img" aria-label="動球 '+p.moving+'、ほぼ停止 '+(p.held-p.moving)+'"><i class="shape" style="width:'+100*p.moving/n+'%"></i><i class="slow" style="width:'+100*(p.held-p.moving)/n+'%"></i></div><b>'+p.held+' <small>（動球'+p.moving+'）</small></b>').join("");
+    const v=b.adaptive,m=v.moving_cases;
+    const blocked=v.stops.blocked_bypass||0,other=n-v.bypassed-v.held-blocked;
+    const studyLabel=recorded?"両方を使用":"木枠補正あり";
+    $("notes").textContent=studyLabel+"　動球 "+v.moving+" 件、ほぼ停止 "+(v.held-v.moving)+" 件を回収。直行 "+v.bypassed+" 件、進路が塞がり見送り "+blocked+" 件。"+(other?"ほか未達 "+other+" 件。":"");
+    const independent=$("independent");
+    independent.hidden=!((recorded&&holdout.combined)||(bias===1&&holdout.normal));
+    if(!independent.hidden){
+      const p=recorded?holdout.combined:holdout.normal;
+      independent.textContent="調整に使わなかった別の "+p.count+" 条件　"+
+        (recorded?"広域探索 "+holdout.recorded.adaptive.held+" 件 → 両方を使用 ":"従来の探索帯 "+p.baseline.held+" 件 → 広域探索 ")+
+        p.adaptive.held+" 件（うち動球 "+p.adaptive.moving+" 件）";
+    }
+    $("error-title").textContent="着座時の推定誤差の中央値　·　"+studyLabel+"の動球回収 "+m.n+" 件";
+    $("errors").innerHTML=[["最初の予測",m.open_loop_mm],["再観測後",m.range_only_mm],["手元で補正",m.observed_mm]].map(([label,value])=>'<span>'+label+' <strong>'+fmt(value[0],2)+'</strong> <small>mm</small></span>').join('<span class="arr">→</span>');
+    $("limits").textContent=recorded?"静止球を見た実機の前後走行2本から、検出位置の揺れを共通に加えた感度試験。各設定で同じ時刻の観測を使用。":"同じ着座時刻で比較。広域探索は経路も変更。木枠補正は地図と自己位置が正確な条件で検証。";
+  }
+  scenes.forEach((s,i)=>$("scenario").add(new Option(s.title+"　"+Math.round(s.contact)+" mm/s",i)));
+  $("scenario").onchange=()=>{current=Number($("scenario").value);redraw()};
+  options($("steps"),stages,i=>{step=i;redraw()});
+  options($("bias"),readings.map(q=>q[0]),i=>{bias=i;chart()});
+  redraw();chart();
+  new ResizeObserver(plot).observe($("pitch"));
+})();
+</script>
+</body>
+</html>

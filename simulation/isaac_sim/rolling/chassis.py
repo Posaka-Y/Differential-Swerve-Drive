@@ -77,7 +77,7 @@ class Wheels:
         for tread in treads:
             UsdShade.MaterialBindingAPI.Apply(tread).Bind(surface, materialPurpose="physics")
 
-    def begin(self, tensor):
+    def begin(self, tensor, *, wide=False):
         from upper_motion import LINKS
 
         self.art = art = tensor.create_articulation_view(self.body)
@@ -89,7 +89,7 @@ class Wheels:
         self.yaw = self.start[2]
         # The opening ends with a one-second rest. Initialise the wheel
         # directions at the first tangent, no forward motion or acceleration.
-        v = scan_path(self.start)(0.010, 1)
+        v = scan_path(self.start, wide=wide)(0.010, 1)
         xy = rotate(v[:2], -self.yaw)
         pos = art.get_dof_positions().copy()
         for (steer, _), zero, sign, (x, y, _) in zip(plant.dofs, self.zeros, self.signs, self.geometry):

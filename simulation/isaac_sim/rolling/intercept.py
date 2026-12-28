@@ -55,6 +55,10 @@ class RunningPickup(Pickup):
         return ref
 
 
+class BlockedStep(ValueError):
+    """The next joint reference was rejected before advancing the plant."""
+
+
 class MovingArm(ServoArm):
     """Propagate the final camp pose continuously. No starting joint reset
     to the ball, no position or velocity of the real sphere in this class.
@@ -67,14 +71,17 @@ class MovingArm(ServoArm):
         self.initial_gap = self.z_target
         self.t = 0.0
         self.twist = np.zeros(3)
+        self.view_gap = 0.075
+        self.view_r = R_PICK + 0.008
+        self.exit = EXIT
 
     def stage(self, bypass=False):
         # Turn high over the chassis before moving down. A small outward
         # offset leaves the inner edge of the floor ball visible.
         u = min(1.0, self.t / 1.40)
         omega = (THETA - self.initial_theta) * 30 * u**2 * (1.0 - u) ** 2 / 1.40
-        vr = np.clip(10.0 * (R_PICK + 0.008 - self.q[2]) - 1.25 * self.velocity[1], -0.20, 0.20)
-        gap = self.initial_gap if self.t < 1.40 else self.initial_gap - 0.015 if bypass else 0.075
+        vr = np.clip(10.0 * (self.view_r - self.q[2]) - 1.25 * self.velocity[1], -0.20, 0.20)
+        gap = self.initial_gap if self.t < 1.40 else self.initial_gap - 0.015 if bypass else self.view_gap
         return self.drive_axes(omega, vr, gap)
 
     def move(self, ref, pose, twist, *, compensate=True, bypass=False):
@@ -88,7 +95,7 @@ class MovingArm(ServoArm):
             motion = point_velocity(self.tip[:2], self.dock, self.twist) if compensate else np.zeros(2)
             q, rates = self.advance(replace(ref, velocity=ref.velocity - motion))
         if not self.clear(self.q, q):
-            raise ValueError(f"arm/chassis at {self.t:.3f}, {q}")
+            raise BlockedStep(f"arm/chassis at {self.t:.3f}, {q}")
         self.q, self.velocity = q, rates
         self.dock, self.twist = pose, twist
         self.tip = self.fk(q)
@@ -103,7 +110,7 @@ class MovingArm(ServoArm):
             else self.descent_time(gap)
         )
         end = remaining + seat_left
-        if self.t + end > EXIT:
+        if self.t + end > self.exit:
             return "arc_end"
         previous = self.q
         last = 0.0

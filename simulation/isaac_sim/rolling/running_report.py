@@ -19,7 +19,7 @@ from scipy.interpolate import CubicSpline
 from simulation.match_strategy.geometry import LOW
 
 from .approach import ACQUIRE
-from .driveby import IDX, TARGET, world
+from .driveby import IDX, NAMES, TARGET, display_name, world
 from .sequence import CARRY, DWELL, POS, SPEED
 
 RUNS = (
@@ -58,7 +58,7 @@ def wheel_check(times, poses):
 def inspect(folder):
     summary = read(folder / "summary.json")
     if "continuation" not in summary:
-        if summary["success"] or "failure" not in summary:
+        if summary["success"] or ("failure" not in summary and not summary.get("audit", {}).get("failures")):
             raise ValueError(f"unfinished opening in {folder}")
         return summary
     data = read(folder / "intercept.json")
@@ -68,7 +68,10 @@ def inspect(folder):
     frames = data["frames"]
     times = np.array([f["t"] for f in frames])
     pose = np.array([f["pose"] for f in frames])
-    ball = np.array([f["balls"][IDX] for f in frames])
+    names = [display_name(s, r["blue"]) for s in NAMES]
+    adaptive = r["options"].get("adaptive", False)
+    idx = names.index(r["target"]) if r["target"] is not None else IDX
+    ball = np.array([f["balls"][idx] for f in frames])
     tip = np.array([f["tip"] for f in frames])
     held = np.array([f["held"] for f in frames], bool)
     start = r["handoff_s"]
@@ -83,7 +86,9 @@ def inspect(folder):
         and source["t_s"] == start
         and len(r["camp_at_end"]) == 4
         and np.allclose(pose[0], original, atol=1e-6, rtol=0.0)
-        and np.allclose(ball[0], world(source["balls"][r["target"]], r["blue"]), atol=1e-6, rtol=0.0)
+        and np.allclose(
+            frames[0]["balls"], [world(source["balls"][n], r["blue"]) for n in names], atol=1e-6, rtol=0.0
+        )
     ):
         raise ValueError("handoff discontinuity")
     errors = np.linalg.norm(tip[:, :2] - ball[:, :2], axis=1)
@@ -109,12 +114,23 @@ def inspect(folder):
     if "wheel_model" not in r:
         r["reference"] = wheel_check(times, pose)
     if r["success"] and not r.get("bypassed"):
-        if not (summary["success"] and r["target"] == ("Blue07" if r["blue"] else TARGET)):
+        if not summary["success"]:
+            raise ValueError("successful continuation on a failed opening")
+        if adaptive:
+            path = np.asarray([f["balls"][r["target"]] for f in opening])
+            if not (
+                idx < 3
+                and r["identity_valid"]
+                and np.linalg.norm(path[:, :2] - path[0, :2], axis=1).max() > 0.25
+            ):
+                raise ValueError("the selected ball did not move away from its starting mark")
+        elif r["target"] != ("Blue07" if r["blue"] else TARGET):
             raise ValueError("target mismatch")
-        if not (r["push_start_s"] < r["rebound_s"] < start and r["opening_displacement_m"] > 1.0):
+        elif not (r["push_start_s"] < r["rebound_s"] < start and r["opening_displacement_m"] > 1.0):
             raise ValueError("no push and rebound")
         speed = np.linalg.norm(np.array([f["velocity"] for f in frames])[:, :2], axis=1)
-        moving = (times >= ACQUIRE) & (times <= r["raised_s"])
+        focus = r["search"]["focus"] if adaptive else ACQUIRE
+        moving = (times >= focus) & (times <= r["raised_s"])
         dwell = np.array([f["phase"] == "seat" for f in frames])
         centred = np.array([f["phase"] in ("descend", "seat") for f in frames])
         sample = np.where(dwell)[0][0]
@@ -123,7 +139,8 @@ def inspect(folder):
             np.max(np.abs(np.diff(times) - 0.01)) < 1e-8
             and speed[moving].min() > 0.05
             and speed[sample] > 0.05
-            and np.linalg.norm(frames[sample]["velocity_ball"][:2]) > 0.005
+            and (np.linalg.norm(frames[sample]["velocity_ball"][:2]) > 0.005)
+            == (r["moving_ball"] if adaptive else True)
             and body_displacement > 0.30
             and dwell.sum() * 0.01 >= DWELL
             and errors[centred].max() <= POS

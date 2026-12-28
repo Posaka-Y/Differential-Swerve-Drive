@@ -41,22 +41,33 @@ class Cue:
     stamp: float
     frames: int
     rms: float
+    margin: float = 0.0
 
     def at(self, t):
         return self.xy + self.velocity * (t - self.stamp)
 
 
-def scan_path(start):
+def scan_path(start, *, wide=False):
     """Start at the last real opening sample. The LiDAR is on CAD -Y."""
+    if wide:
+        # Turn away from the camp without overrunning balls that barely
+        # left the original row. The detector rejects all ranges <350 mm.
+        return blend(
+            0.0,
+            SCAN_END,
+            [start[:3], ZERO, ZERO],
+            [[1.351, 2.917, 0.256], [-0.063, -0.035, -0.945], ZERO],
+            [-0.036, -0.023, -0.152],
+        )
     return BPoly.from_derivatives([0.0, SCAN_END], [[start[:3], ZERO, ZERO], [SCAN_POSE, SCAN_SPEED, ZERO]])
 
 
-def bypass():
+def bypass(scout=None):
     """Paired reference: same scan, same entry and final leg, no attempt."""
     gate_state = [STAGE, [0.12, 0.0, 0.0], ZERO]
-    entry = blend(
-        SCAN_END, DIRECT_GATE, [SCAN_POSE, SCAN_SPEED, ZERO], gate_state, [-0.07, -0.05, 0.40]
-    )
+    origin = [SCAN_POSE, SCAN_SPEED, ZERO] if scout is None else [scout(SCAN_END, i) for i in range(3)]
+    offset = [-0.07, -0.05, 0.40] if scout is None else [0.116, 0.138, -0.156]
+    entry = blend(SCAN_END, DIRECT_GATE, origin, gate_state, offset)
     trench = BPoly.from_derivatives(
         [DIRECT_GATE, DIRECT_END], [gate_state, [[2.43, STAGE[1], STAGE[2]], ZERO, ZERO]]
     )
@@ -105,7 +116,7 @@ def first_returns(path, stamp, xyz, velocity, baskets, rng, noise=0.002, loss=0.
     return depth, background
 
 
-def observe(path, stamp, depth, background):
+def observe(path, stamp, depth, background, *, wide=False, error=None):
     """Deskew using first-beam odometry, then fit the existing detector to anonymous ranges."""
     pose, twist = path(stamp), path(stamp, 1)
     heading = pose[2] + CAD_YAW
@@ -125,12 +136,14 @@ def observe(path, stamp, depth, background):
         if blob["kind"] != "ball":
             continue
         xy = pose[:2] + rotate([blob["cx"], blob["cy"]], heading)
+        if error is not None:
+            xy = xy + error
         # Broad return lane for the outermost of the three balls pushed south.
         # No access to a simulator ID, colour, exact launch or rebound point.
-        if 0.66 < xy[0] < 0.92 and 1.35 < xy[1] < 2.25:
+        if wide or (0.66 < xy[0] < 0.92 and 1.35 < xy[1] < 2.25):
             beam = np.argmin(abs(RAYS + blob["bearing"]))
             hits.append((stamp + beam * BEAM_DT, xy))
-    if len(hits) > 1:
+    if len(hits) > 1 and not wide:
         times, pts = map(np.asarray, zip(*hits))
         # Beam dropout can split one arc. Only merge a tight group
         # whose entire diameter is far smaller than two ball centres.
