@@ -54,7 +54,16 @@ typedef struct {
 #ifdef __cplusplus
 extern "C" {
 #endif
+typedef struct {
+    bool enabled;
+    float enter_deg;          /* enter stationary deadband below this |angle error| */
+    float exit_deg;           /* exit deadband above this |angle error| (hysteresis) */
+    uint16_t settle_ticks;    /* quiet ticks (<3 rpm) required before latching */
+    float steer_ff_width_rpm; /* smoothstep width for friction FF outside deadband */
+} drive_stationary_deadband_config_t;
+
 void drive_init(drive_app_t *, drive_io_t, uint8_t id, uint64_t boot);
+void drive_apply_stationary_deadband(drive_app_t *, const drive_stationary_deadband_config_t *);
 void drive_rx(drive_app_t *, uint32_t ms, uint16_t id, const void *, uint8_t len);
 void drive_tick(drive_app_t *, uint32_t ms, drive_sample_t sample);
 bool drive_update_idle(const drive_app_t *);

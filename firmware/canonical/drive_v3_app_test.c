@@ -351,6 +351,68 @@ static void test_speed_step(bool enabled)
     assert(rise && rise<2000 && peak<120 && held && held<2200);
 }
 
+static void test_stationary_deadband_config(void)
+{
+    /* 1. Disabled (12/20 Drive A baseline): never latches holding, steer P + FF + I grow. */
+    start();
+    const drive_stationary_deadband_config_t off = {.enabled = false};
+    drive_apply_stationary_deadband(&a, &off);
+    assert(a.controller.config.hold_settle_ticks == 0);
+    unit_controller_t *u = &a.controller;
+    unit_controller_reset(u);
+    u->profiled = 1;
+    unit_controller_set_target(u, 0, -60.0f);
+    /* 12/20 ID1 A7 arrival residual: -0.469 deg */
+    unit_measurement_t m = {.steer_deg = -60.469f};
+    for (int i = 0; i < 400; ++i) unit_controller_update(u, &m, 0.001f, &a.output);
+    assert(!u->holding);
+    assert(a.output.steer_mode_target_rpm > 0.5f);
+    assert(u->steer_mode_integral > 50.0f);
+    assert(a.output.steer_mode_current > 200.0f);
+
+    /* 2. Candidate ON (enter=0.50 deg, exit=0.75 deg, settle=180 ms):
+     *    latches on 0.469 deg residual, zeroes steer P & friction FF, stops I growth. */
+    start();
+    const drive_stationary_deadband_config_t on = {
+        .enabled = true,
+        .enter_deg = 0.50f,
+        .exit_deg = 0.75f,
+        .settle_ticks = 180,
+        .steer_ff_width_rpm = 0.25f,
+    };
+    drive_apply_stationary_deadband(&a, &on);
+    assert(a.controller.config.hold_enter_deg == 0.50f);
+    assert(a.controller.config.hold_exit_deg == 0.75f);
+    assert(a.controller.config.hold_settle_ticks == 180);
+    unit_controller_reset(u);
+    u->profiled = 1;
+    unit_controller_set_target(u, 0, -60.0f);
+    for (int i = 0; i < 180; ++i) unit_controller_update(u, &m, 0.001f, &a.output);
+    assert(u->holding);
+    const float i_at_latch = u->steer_mode_integral;
+    for (int i = 0; i < 300; ++i) {
+        unit_controller_update(u, &m, 0.001f, &a.output);
+        assert(u->holding);
+        assert(a.output.steer_mode_target_rpm == 0.0f);
+        /* Steer integral may not grow in magnitude; friction FF is off so current == I. */
+        assert(fabsf(u->steer_mode_integral) <= fabsf(i_at_latch) + 1e-4f);
+        assert(fabsf(a.output.steer_mode_current - u->steer_mode_integral) < 1e-3f);
+    }
+
+    /* 3. External kick > exit_deg immediately exits deadband and restores steer restoring torque. */
+    m.steer_deg = -60.80f;
+    unit_controller_update(u, &m, 0.001f, &a.output);
+    assert(!u->holding && a.output.steer_mode_target_rpm > 0.0f);
+
+    /* 4. Re-latch then verify immediate exit on low-speed wheel restart (0 ms delay). */
+    m.steer_deg = -60.20f;
+    for (int i = 0; i < 180; ++i) unit_controller_update(u, &m, 0.001f, &a.output);
+    assert(u->holding);
+    unit_controller_set_target(u, 5.0f, -60.0f);
+    unit_controller_update(u, &m, 0.001f, &a.output);
+    assert(!u->holding);
+}
+
 static void test_unpermitted_timeout(void)
 {
     drive_init(&a,(drive_io_t){NULL,send,current},1,2);
@@ -369,6 +431,7 @@ static void test_unpermitted_timeout(void)
 
 int main(void)
 {
+    test_stationary_deadband_config();
     test_unpermitted_timeout();
     test_speed_step(false);
     test_speed_step(true);

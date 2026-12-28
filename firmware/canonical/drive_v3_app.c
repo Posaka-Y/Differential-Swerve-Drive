@@ -29,6 +29,15 @@ void drive_init(drive_app_t *a, drive_io_t io, uint8_t id, uint64_t boot)
     cfg.hold_exit_deg = .70f;
     cfg.hold_settle_ticks = 180;
     cfg.steer_ff_width_rpm = .25f;
+#if defined(DSD_DRIVE_STATIONARY_DEADBAND_CANDIDATE) && DSD_DRIVE_STATIONARY_DEADBAND_CANDIDATE
+    /* Opt-in isolated candidate for 2026-12-20 ID1 hold re-rotation countermeasure:
+     * covers arrival steer residuals up to 0.50 deg (12/20 worst was 0.469 deg)
+     * while stopping angle-P, steer friction FF, and steer/drive I growth at rest. */
+    cfg.hold_enter_deg = .50f;
+    cfg.hold_exit_deg = .75f;
+    cfg.hold_settle_ticks = 180;
+    cfg.steer_ff_width_rpm = .25f;
+#endif
     cfg.velocity_observer_blend = .5f;
     cfg.dob_gain = .15f;
     cfg.dob_max_current = 600;
@@ -43,6 +52,32 @@ void drive_init(drive_app_t *a, drive_io_t io, uint8_t id, uint64_t boot)
     unit_controller_set_uniform_steer_brake_kp_schedule(&a->controller);
     for (unsigned i = 1; i < UNIT_STEER_GAIN_KNOT_COUNT; ++i)
         a->controller.steer_gain_knots[i].mode_kp *= 1.4f;
+}
+
+void drive_apply_stationary_deadband(drive_app_t *a,
+                                     const drive_stationary_deadband_config_t *cfg)
+{
+    if (!a || !cfg) return;
+    unit_controller_config_t *u = &a->controller.config;
+    if (!cfg->enabled) {
+        u->hold_settle_ticks = 0;
+        u->hold_enter_deg = 0.0f;
+        u->hold_exit_deg = 0.0f;
+        u->steer_ff_width_rpm = 0.0f;
+        a->controller.holding = 0;
+        a->controller.quiet_ticks = 0;
+        return;
+    }
+    const float enter = (isfinite(cfg->enter_deg) && cfg->enter_deg > 0.0f) ? cfg->enter_deg : 0.50f;
+    const float min_exit = enter + 0.15f;
+    const float exit = (isfinite(cfg->exit_deg) && cfg->exit_deg >= min_exit) ? cfg->exit_deg : min_exit;
+    u->hold_enter_deg = enter;
+    u->hold_exit_deg = exit;
+    u->hold_settle_ticks = cfg->settle_ticks ? cfg->settle_ticks : 180;
+    u->steer_ff_width_rpm = (isfinite(cfg->steer_ff_width_rpm) && cfg->steer_ff_width_rpm >= 0.0f)
+        ? cfg->steer_ff_width_rpm : 0.25f;
+    a->controller.holding = 0;
+    a->controller.quiet_ticks = 0;
 }
 
 static void inhibit(drive_app_t *a, uint32_t reason)

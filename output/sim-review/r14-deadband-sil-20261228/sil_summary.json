@@ -1,0 +1,22 @@
+{
+  "deadband_sweep": {
+    "worst_restart_delay_cand_vs_off_ms": 0,
+    "max_wheel_rms_diff_rpm": 0.0649546,
+    "max_steer_rms_diff_deg": 0.443751,
+    "modes": [
+      {"name": "off", "total": 216, "total_brk650": 144, "held": 0, "re_rotations": 172, "re_rotations_brk650": 108, "peak_rotor_rpm": 89.4878, "peak_steer_i": 450.515, "peak_steer_raw": 850.895, "max_residual_deg": 0.390471, "min_first5_ms": 80, "max_first5_ms": 80, "mean_first5_ms": 80, "mean_wheel_rms_rpm": 4.62851, "mean_steer_rms_deg": 0.141151, "kick_neg_residual_deg": 0.0127721, "kick_pos_residual_deg": 0.0225738},
+      {"name": "r5_default", "total": 216, "total_brk650": 144, "held": 108, "re_rotations": 108, "re_rotations_brk650": 72, "peak_rotor_rpm": 89.4878, "peak_steer_i": 383.628, "peak_steer_raw": 851.317, "max_residual_deg": 0.447621, "min_first5_ms": 80, "max_first5_ms": 80, "mean_first5_ms": 80, "mean_wheel_rms_rpm": 4.63169, "mean_steer_rms_deg": 0.182352, "kick_neg_residual_deg": 0.0348394, "kick_pos_residual_deg": 0.427225},
+      {"name": "candidate_on", "total": 216, "total_brk650": 144, "held": 216, "re_rotations": 4, "re_rotations_brk650": 0, "peak_rotor_rpm": 56.909, "peak_steer_i": 29.9701, "peak_steer_raw": 797.68, "max_residual_deg": 0.645866, "min_first5_ms": 80, "max_first5_ms": 80, "mean_first5_ms": 80, "mean_wheel_rms_rpm": 4.62797, "mean_steer_rms_deg": 0.303414, "kick_neg_residual_deg": 0.035846, "kick_pos_residual_deg": 0.426996}
+    ]
+  },
+  "hold_5rt": [
+    {"label": "r13_fb_off_r5", "max_turnaround_pos_mm": 39.9614, "max_turnaround_lat_mm": 39.3675, "max_turnaround_yaw_deg": 13.1131, "final_pos_mm": 37.195, "final_lat_mm": 36.8051, "final_yaw_deg": 14.4926, "rms_pos_mm": 23.2194, "rms_yaw_deg": 8.70442, "hold_rerotations": 0, "pass_2deg_frame": false},
+    {"label": "r14_r15_fb_on_r5", "max_turnaround_pos_mm": 0.769922, "max_turnaround_lat_mm": 0.370928, "max_turnaround_yaw_deg": 0.138745, "final_pos_mm": 1.09724, "final_lat_mm": 0.323309, "final_yaw_deg": 0.198767, "rms_pos_mm": 1.09087, "rms_yaw_deg": 0.167549, "hold_rerotations": 18, "pass_2deg_frame": true},
+    {"label": "r14_r15_fb_on_cand", "max_turnaround_pos_mm": 0.767027, "max_turnaround_lat_mm": 0.370928, "max_turnaround_yaw_deg": 0.133424, "final_pos_mm": 0.848995, "final_lat_mm": 0.351887, "final_yaw_deg": 0.122961, "rms_pos_mm": 1.02932, "rms_yaw_deg": 0.146582, "hold_rerotations": 2, "pass_2deg_frame": true}
+  ],
+  "fault_injection": [
+    {"name": "imu_dropout", "coil_off_ms": 10, "latched_fault": true, "no_auto_restart": true, "no_restart_on_hello": true},
+    {"name": "can_odom_drop", "coil_off_ms": 20, "latched_fault": true, "no_auto_restart": true, "no_restart_on_hello": true},
+    {"name": "estop", "coil_off_ms": 0, "latched_fault": true, "no_auto_restart": true, "no_restart_on_hello": true}
+  ]
+}
