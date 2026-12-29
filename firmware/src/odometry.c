@@ -1,7 +1,10 @@
 #include "odometry.h"
 #include <math.h>
+#include "../../central_firmware/include/generated/robot_constants.h"
 #define PI 3.14159265358979323846f
-static const float mm_count=58.0f*PI/8192.0f;
+static const float mm_count=(1000.f*DSD_ODOMETRY_WHEEL_DIAMETER_M)*PI/DSD_ODOMETRY_COUNTS_PER_REV;
+static const float lever_mm=1000.f*DSD_ODOMETRY_J4_X_M;
+static const float track_mm=1000.f*(DSD_ODOMETRY_J6_Y_M-DSD_ODOMETRY_J5_Y_M);
 static void add(float *sum,float *error,float increment){
     float y=increment-*error,t=*sum+y;*error=(t-*sum)-y;*sum=t;
 }
@@ -12,7 +15,7 @@ void odom_init(Odometry *s) {
 /* Integrate constant body twist with SE(2), including transverse wheel lever arm. */
 static void integrate_yaw(Odometry *s,float left,float right,float transverse,float dt,float a) {
     float dx=(left+right)*0.5f;
-    float dy=transverse-200.0f*a;
+    float dy=transverse-lever_mm*a;
     float sinc,cosc;
     if(fabsf(a)<0.001f){float a2=a*a;sinc=1-a2/6+a2*a2/120;cosc=a*(0.5f-a2/24+a2*a2/720);}
     else{sinc=sinf(a)/a;cosc=(1-cosf(a))/a;}
@@ -24,7 +27,7 @@ static void integrate_yaw(Odometry *s,float left,float right,float transverse,fl
     s->vx_mm_s=dx/dt;s->vy_mm_s=dy/dt;s->yaw_rate=a/dt;
 }
 static void integrate(Odometry *s,float left,float right,float transverse,float dt) {
-    integrate_yaw(s,left,right,transverse,dt,(right-left)/160.0f);
+    integrate_yaw(s,left,right,transverse,dt,(right-left)/track_mm);
 }
 static int step(Odometry *s,const int32_t d[3],uint32_t dt_us,int supplied,float angle) {
     if(s->faults)return 0;
@@ -37,8 +40,10 @@ static int step(Odometry *s,const int32_t d[3],uint32_t dt_us,int supplied,float
     for(unsigned i=0;i<3;++i)s->counts[i]+=d[i];
     /* J6 forward+, J5 forward-, J4 right turn+ => lateral left-. */
     if(supplied && !isfinite(angle)){s->faults|=ODOM_RANGE;return 0;}
-    float left=d[2]*mm_count,right=-d[1]*mm_count,transverse=-d[0]*mm_count;
-    integrate_yaw(s,left,right,transverse,dt_us*0.000001f,supplied?angle:(right-left)/160.0f);
+    float left=DSD_ODOMETRY_J6_COUNT_SIGN*d[2]*mm_count;
+    float right=DSD_ODOMETRY_J5_COUNT_SIGN*d[1]*mm_count;
+    float transverse=DSD_ODOMETRY_J4_COUNT_SIGN*d[0]*mm_count;
+    integrate_yaw(s,left,right,transverse,dt_us*0.000001f,supplied?angle:(right-left)/track_mm);
     if(!isfinite(s->x_mm)||!isfinite(s->y_mm)||!isfinite(s->yaw_rad)||
        fabsf(s->x_mm)>200000000 || fabsf(s->y_mm)>200000000 || fabsf(s->yaw_rad)>30000){s->faults|=ODOM_RANGE;return 0;}
     return 1;

@@ -82,6 +82,7 @@ def evidence(root, selected, *, store=None):
 def adoptable(store, directory):
     model = evidence(store / "motion-series", directory, store=store)
     if model is not None:
+        model["parameters"] = motion_model.physical_parameters(model)
         model["version"] = sha256(json.dumps(model, sort_keys=True).encode()).hexdigest()[:12]
     return model
 

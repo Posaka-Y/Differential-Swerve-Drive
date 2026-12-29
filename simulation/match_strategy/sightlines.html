@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第2トレンチの見通し | SWERVE TRACE</title>
+<style>
+body{margin:0}
+#sight{--me:var(--chart-3,#c25333);--them:var(--chart-1,#197dbb);--ink:var(--foreground,#233749);--quiet:var(--muted-foreground,#4c6171);--dim:var(--border,#ced6de);--beam:var(--chart-2,#248261);max-width:790px;margin:auto;font:14px/1.48 var(--font-sans,system-ui);color:var(--ink);font-variant-numeric:tabular-nums}
+#sight *{box-sizing:border-box}
+#sight .choices,#sight .line,#sight .key{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#sight .line{justify-content:space-between;margin:8px 0}
+#sight label,#sight .key,#sight .context{font-size:12px;color:var(--quiet)}
+#sight .key{gap:7px 15px;margin:10px 0 0}
+#sight .key span{display:inline-flex;align-items:center;gap:5px}
+#sight .key i{width:10px;height:10px;border-radius:2px;display:inline-block}
+#sight button{font:inherit;font-size:13px;min-height:36px;color:inherit;border:1px solid var(--dim);background:transparent;border-radius:var(--radius,7px);padding:6px 11px}
+#sight button[aria-pressed=true]{background:var(--secondary,#e2edf6);color:var(--secondary-foreground,#183c5a);font-weight:600;border-color:var(--quiet)}
+#sight svg,#sight input{width:100%;display:block}
+#sight #clock-control{margin:0;accent-color:var(--them);height:28px}
+#sight .status{display:flex;align-items:baseline;justify-content:space-between;gap:4px 10px;flex-wrap:wrap}
+#sight .status b{font-weight:600;font-size:17px}
+#sight .status small{font-size:13px}
+#sight .meter{display:flex;gap:1px;overflow:hidden;margin:5px 0 12px;height:8px;border-radius:2px}
+#sight .meter div{background:var(--dim)}
+#sight .meter .hit{background:var(--beam)}
+#sight .context{margin:8px 0 0}
+@media(max-width:520px){#sight .choices{gap:5px}#sight button{padding:6px 8px;font-size:12px}#sight .status b{font-size:15px}}
+@media(pointer:coarse){#sight button{min-height:44px}}
+</style>
+</head>
+<body>
+<main id="sight">
+  <div class="line"><b>第2トレンチの退出中</b><label for="clock-control">青の短縮案・等倍時刻 <output id="time"></output></label></div>
+  <div class="choices" role="group" aria-label="進入姿勢からの車体の回転角度">
+    <button type="button" data-angle="0">進入姿勢</button>
+    <button type="button" data-angle="90">90°</button>
+    <button type="button" data-angle="120">120°</button>
+    <button type="button" data-angle="135">斜め135°</button>
+    <button type="button" data-angle="180">正対180°</button>
+  </div>
+  <div class="key">
+    <span><i style="background:var(--me)"></i>自機</span>
+    <span><i style="background:var(--them)"></i>相手の足回り</span>
+    <span><i style="background:var(--beam)"></i>走査範囲</span>
+    <span><i style="background:var(--quiet)"></i>かごの影</span>
+  </div>
+  <svg viewBox="0 0 730 205" role="img" aria-label="入口での自機の向きと相手の足回りの見通し">
+    <defs>
+      <clipPath id="strip"><rect width="730" height="132" y="36.5"/></clipPath>
+      <pattern id="shade" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+        <rect width="3" height="7" fill="var(--quiet)" opacity=".26"/>
+      </pattern>
+    </defs>
+    <g id="field"></g>
+  </svg>
+  <div class="status" aria-live="polite"><b id="count"></b><small id="position"></small></div>
+  <input id="clock-control" type="range" min="0" step="1" value="100" aria-label="退出中の時刻">
+  <div id="strip-chart" class="meter" role="img"></div>
+  <div class="line"><span id="total"></span><span id="turn" class="context"></span></div>
+  <div class="context">床上39.8 mmの水平断面。同型機のCAD、前方180°、不透明な半径124.4 mmのかごを仮定。点線はかごの影や死角で見えない相手。走査線の本数は幾何計算。腕先や搭載の有無は判定できない。</div>
+</main>
+<script>
+(() => {
+  const data=/*DATA*/null;
+  const root=document.getElementById("sight");
+  const byId=id=>root.querySelector("#"+id);
+  const slider=byId("clock-control");
+  slider.max=data.rows.length-1;
+  const buttons=[...root.querySelectorAll("button")];
+  const X=x=>(x-.82)*137.2, Y=y=>102.5-137.2*(y-4.443), r=137.2*.1244;
+  const path=a=>a.map(p=>p.join(",")).join(" ");
+  const svg=(tag,attr)=>"<"+tag+" "+attr+"/>";
+  function robot(x,y,theta,fill,ghost){
+    const pts=data.slice_hull.map(([dx,dy])=>[X(x+dx*Math.cos(theta)-dy*Math.sin(theta)),Y(y+dx*Math.sin(theta)+dy*Math.cos(theta))]);
+    return svg("polygon",'points="'+path(pts)+'" stroke="'+fill+'" stroke-width="2.5" fill="'+fill+'" fill-opacity="'+(ghost ? .11 : .84)+'"'+(ghost?' stroke-dasharray="5 4"':''));
+  }
+  let angle=180;
+  function draw(){
+    const row=data.rows[+slider.value];
+    const [x,y,yaw]=row.pose, a=(angle-180)*Math.PI/180;
+    const lx=X(1.462+.275*Math.cos(a)),ly=Y(4.443+.275*Math.sin(a));
+    const bx=X(2.162),by=Y(4.443);
+    const beta=Math.atan2(by-ly,bx-lx), delta=Math.asin(r/Math.hypot(bx-lx,by-ly));
+    const ray=(v,l)=>[lx+l*Math.cos(v),ly+l*Math.sin(v)];
+    const tangent=Math.sqrt((bx-lx)**2+(by-ly)**2-r*r);
+    const count=row.rays[angle][1];
+    const aperture=Array.from({length:73},(_,i)=>ray(-a-Math.PI/2+i*Math.PI/72,800));
+    let drawing='<g clip-path="url(#strip)">';
+    drawing+=svg("polygon",'points="'+path([[lx,ly],...aperture])+'" fill="var(--beam)" opacity=".14"');
+    if(angle>=120){
+      const shadow=[ray(beta-delta,tangent),ray(beta-delta,800),ray(beta+delta,800),ray(beta+delta,tangent)];
+      drawing+=svg("polygon",'points="'+path(shadow)+'" fill="url(#shade)"');
+    }
+    drawing+=svg("line",'x1="'+lx+'" y1="'+ly+'" x2="'+ray(-a,angle===180?bx-lx-r:160)[0]+'" y2="'+ray(-a,angle===180?bx-lx-r:160)[1]+'" stroke="var(--beam)" stroke-width="2.6"');
+    drawing+='</g>';
+    for(const ywall of [32.5,168.5])drawing+=svg("rect",'x="'+X(1.962)+'" y="'+ywall+'" width="'+(137.2*3.076)+'" height="5" fill="var(--quiet)" opacity=".75"');
+    for(const v of [1.962,5.038])drawing+=svg("line",'x1="'+X(v)+'" y1="36" x2="'+X(v)+'" y2="169" stroke="var(--quiet)" stroke-width="1.7" stroke-dasharray="5 4"');
+    const font=root.clientWidth<500?24:15;
+    drawing+='<g font-size="'+font+'" fill="var(--quiet)" text-anchor="middle"><text x="'+X(1.962)+'" y="25">入口</text><text x="'+X(5.038)+'" y="25">出口</text><text x="'+bx+'" y="200">フロント</text></g>';
+    drawing+=robot(1.462,4.443,a+Math.PI/2,"var(--me)",false)+robot(x,y,yaw,"var(--them)",!count);
+    drawing+=svg("circle",'cx="'+lx+'" cy="'+ly+'" r="6" fill="var(--beam)" stroke="var(--foreground,#152c3b)" stroke-width="2"');
+    drawing+=svg("circle",'cx="'+bx+'" cy="'+by+'" r="'+r+'" fill="var(--background,#fff)" stroke="var(--quiet)" stroke-width="4"');
+    byId("field").innerHTML=drawing;
+    byId("time").textContent=row.time.toFixed(2)+" 秒";
+    byId("count").textContent="相手に届く走査線　"+count+" 本";
+    byId("position").textContent=row.inside_slice?"足回りの一部は列内":"足回りの断面は列外";
+  }
+  function choose(v){
+    angle=v;
+    buttons.forEach(b=>b.setAttribute("aria-pressed",String(+b.dataset.angle===v)));
+    const s=data.summary.find(x=>x.turn_deg===angle&&x.radius_m===.1244);
+    byId("total").textContent="見通せた姿勢　"+s.visible+" / "+data.samples;
+    byId("turn").textContent="向き変更の試算　片道 "+s.one_way_turn_s.toFixed(2)+" 秒";
+    const bar=byId("strip-chart");
+    bar.setAttribute("aria-label",byId("total").textContent);
+    let groups=[];
+    for(const row of data.rows){
+      const visible=row.rays[angle][1]>0;
+      if(!groups.length||groups.at(-1).visible!==visible)groups.push({visible,n:0});
+      groups.at(-1).n++;
+    }
+    bar.replaceChildren(...groups.map(g=>{const d=document.createElement("div");d.style.flex=g.n;d.className=g.visible?"hit":"";return d}));
+    draw();
+  }
+  buttons.forEach(b=>b.onclick=()=>choose(+b.dataset.angle));
+  slider.oninput=draw;
+  new ResizeObserver(draw).observe(root);
+  choose(angle);
+})();
+</script>
+</body>
+</html>

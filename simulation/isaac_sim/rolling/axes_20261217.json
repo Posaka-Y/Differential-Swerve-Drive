@@ -1,0 +1,92 @@
+{
+  "core_sha256_12": "40250597800f",
+  "z": {
+    "plant": {
+      "effective_mass_kg": 30.71017880320061,
+      "gravity_n": 19.383000167588907,
+      "coulomb_friction_n": 11.541086882238977,
+      "static_friction_n": 11.541086882324183,
+      "viscous_drag_n_s_m": 108.47761141324993,
+      "stiction_velocity_m_s": 0.005,
+      "extra_coulomb_n": 4.080452994850903,
+      "extra_up_n": 31.66178294516072,
+      "posture_coulomb_per_m": 12.781227802899364,
+      "basket_mass_kg": 0.6068330549632576
+    },
+    "actuator": {
+      "delay_s": 0.004,
+      "kd_low": 0.31569261150289074,
+      "kd_knee_rad_s": 2.3935648087925743,
+      "kd_high": 0.32257700496311575,
+      "tau_lag_s": 0.023606902953503442
+    },
+    "params": {
+      "dt_s": 0.004,
+      "out_max": 2200.0,
+      "slew_per_s": 12000.0,
+      "ff_const": 340.0,
+      "kp_pos": 4.0,
+      "kp_vel": 18.0,
+      "ki_vel": 60.0,
+      "vmax_mm_s": 350.0,
+      "accel_mm_s2": 1400.0,
+      "coulomb": 200.0,
+      "coulomb_band_mm_s": 0.0,
+      "ka": 0.0,
+      "coulomb_min_mm_s": 2.0,
+      "deadband_mm": 0.25,
+      "deadband_vel_mm_s": 5.0,
+      "deadband_decay": 0.98,
+      "limit_hold": 340.0,
+      "limit_clamp": 1,
+      "min_mm": -400.0,
+      "max_mm": 400.0,
+      "kd_code": 200
+    },
+    "stroke_mm": 359.25
+  },
+  "r": {
+    "plant": {
+      "effective_mass_kg": 9.895556157675886,
+      "coulomb_friction_n": 4.000249706485004,
+      "static_friction_n": 4.000249706485004,
+      "bias_n": -0.0693600039775423,
+      "viscous_drag_extend_n_s_m": 10.566068244656922,
+      "viscous_drag_retract_n_s_m": 5.619232483385892,
+      "viscous_drag_n_s_m": 8.092650364021408,
+      "travel_per_rpm_distance": 1.015999327337243,
+      "basket_mass_kg": 0.0,
+      "gravity_n": 0.0
+    },
+    "actuator": {
+      "model_type": "command_equivalent",
+      "tau_lag_s": 0.0036151298647576747
+    },
+    "model_type": "command_equivalent",
+    "params": {
+      "dt_s": 0.001,
+      "out_max": 3000.0,
+      "slew_per_s": 20000.0,
+      "ff_const": 0.0,
+      "kp_pos": 5.0,
+      "kp_vel": 10.0,
+      "ki_vel": 25.0,
+      "vmax_mm_s": 350.0,
+      "accel_mm_s2": 1500.0,
+      "coulomb": 380.0,
+      "coulomb_band_mm_s": 0.0,
+      "ka": 0.0,
+      "coulomb_min_mm_s": 2.0,
+      "deadband_mm": 0.25,
+      "deadband_vel_mm_s": 6.0,
+      "deadband_decay": 0.9500000000000001,
+      "limit_hold": 0.0,
+      "limit_clamp": 1,
+      "min_mm": -400.0,
+      "max_mm": 400.0,
+      "dir_sign": -1,
+      "kd_code": 0
+    },
+    "stroke_mm": 377.58
+  }
+}

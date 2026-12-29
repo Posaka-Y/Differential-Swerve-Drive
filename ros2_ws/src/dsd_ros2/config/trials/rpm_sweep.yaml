@@ -1,0 +1,4 @@
+scenario: rpm_sweep
+rpm: [15, 30, 45, 60]
+distance_m: 0.3
+dwell_s: 1.0

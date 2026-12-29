@@ -1,0 +1,18 @@
+﻿Manufacturer,Exact MPN,Quantity,Board refs,PCB footprint
+JST,B2B-XH-A,4,"central:J402,J403",Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical
+JST,B4B-XH-A,3,central:J401,Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical
+JST,B4B-XH-AM,5,"odom:J4,J5,J6",V2Parts:XH4_Probe_Clearance_V2
+JST,B8B-XH-AM,3,odom:J7,V2Parts:J7_Retained_V2
+JST,BM02B-GHS-TBT,6,"central:J201,J202,J203,J204",CentralParts:JST_GH_BM02B-GHS-TBT_1x02-1MP_P1.25mm_Vertical_MechanicalPads
+JST,BM03B-GHS-TBT,3,central:J311,CentralParts:JST_GH_BM03B-GHS-TBT_1x03-1MP_P1.25mm_Vertical_MechanicalPads
+JST,BM04B-GHS-TBT,3,central:J501,CentralParts:JST_GH_BM04B-GHS-TBT_1x04-1MP_P1.25mm_Vertical_MechanicalPads
+JST,BM07B-GHS-TBT,3,central:J506,CentralParts:JST_GH_BM07B-GHS-TBT_1x07-1MP_P1.25mm_Vertical_MechanicalPads
+Samtec,FTSH-105-01-L-DV-K-P,7,unit:J8 / odom:J3 / led:J501,LEDNode:FTSH10501LDVKP / SamacSys:FTSH10501LDVKP
+Harwin,M20-9990345,8,unit:J9 / odom:J9 / central:JP505 / led:J502,Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical
+Harwin,M7567-05,3,central:JP505（ヘッダ上ジャンパキャップ）,
+Sullins,PPPC241LFBN-RC,4,central:J210,CentralParts:Teensy41_Socket_2x24_Raised_Breakout
+JST,SM02B-GHS-TB,4,unit:J1 / odom:J1,Connector_JST:JST_GH_SM02B-GHS-TB_1x02-1MP_P1.25mm_Horizontal
+JST,SM03B-GHS-TB,0,"unit:J2,J3,J4,J5 / odom:J8 / central:J313,J315,J504,J505 / led:J301",CentralParts:JST_GH_SM03B-GHS-TB_1x03-1MP_P1.25mm_Horizontal_MechanicalPads / Connector_JST:JST_GH_SM03B-GHS-TB_1x03-1MP_P1.25mm_Horizontal / V2Parts:J8_Retained_V2 / LEDNode:JST_GH_SM03B-GHS-TB_1x03-1MP_P1.25mm_Horizontal_MechanicalPads
+JST,SM04B-GHS-TB,8,"central:J502,J503,J507,J508,J509,J510",CentralParts:JST_GH_SM04B-GHS-TB_1x04-1MP_P1.25mm_Horizontal_MechanicalPads
+JST,SM06B-GHS-TB,3,unit:J6,V2Parts:J6_Retained_V2
+AMASS,XT30PW-M,6,central:J101 / led:J101,Connector_AMASS:AMASS_XT30PW-M_1x02_P2.50mm_Horizontal / LEDNode:XT30PW_M_Horizontal

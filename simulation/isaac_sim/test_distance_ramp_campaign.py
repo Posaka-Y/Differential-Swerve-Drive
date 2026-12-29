@@ -71,7 +71,7 @@ class DistanceRampCampaignTest(unittest.TestCase):
                 campaign.monitor(directory, "progress", {"completed": 10})
                 campaign.monitor(directory, "plateau", {"completed": 20}, plateau=True)
             self.assertEqual([call.kwargs["model"] for call in review.call_args_list],
-                             ["gpt-6.2-sol", "gpt-6.2-astra"])
+                             ["gpt-6.2-sol", "gpt-6.3-astra"])
             self.assertEqual(json.loads((directory / "monitor-plateau.json").read_text())["codex"]["status"],
                              "inspect")
 

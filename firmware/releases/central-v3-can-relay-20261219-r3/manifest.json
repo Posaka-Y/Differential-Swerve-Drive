@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "release_id": "central-v3-can-relay-20261219-r3",
+  "role": "central",
+  "firmware_version": "3.0.0-ob.can.3",
+  "hardware_profile": "central-v2-stm32g474re",
+  "purpose": "commissioning",
+  "state": "deployed 2026-12-19; 100 Hz odometry peer pinned. Off, estimator fault 0x8000 latched at later inspection.",
+  "source_commit": "f5538e8dc12926ecd11e95b67a722edda3b6235d",
+  "created_utc": "2026-12-19T06:55:28.871767+00:00",
+  "build_recipe": "firmware/canonical/build_central_usb.sh <deps> --can-relay",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "constants_hash": "cc9ba9fa",
+  "build_id": "bf2d9d63b712cb1f04f0fb313cc59d585f8055a72d0658cb6414f6eeeecbc633",
+  "normalized_sha256": "e74330c99d0a82bd21793ca4b88222b24d12f6ef94894b4d1c250add1f0f094f",
+  "embedded_build_tag": "e74330c9",
+  "artifacts": {
+    "artifacts/central_v3_g474.bin": {
+      "sha256": "bf2d9d63b712cb1f04f0fb313cc59d585f8055a72d0658cb6414f6eeeecbc633",
+      "bytes": 40008
+    }
+  },
+  "validation": {
+    "hardware_write": true,
+    "motor_power": false,
+    "motion_test": false,
+    "boot": 10,
+    "flash": "USB DFU, same device and port, 512 KiB readback verified including retained boot journal and calibration pages",
+    "initial": "After odometry upgrade: mask 0x0f, degraded_flags=0, motor_en=0, RAW periods 8580..11040 us.",
+    "later": "OB inspection, no motion commands. Estimator fatal already set on first sample. No reset or fault clear.",
+    "rebuilt_identical": true,
+    "offline": "CTest and ARM emulation, config7 to config8 and back, all four peer identities confirmed",
+    "preflight": "exit 1 on later observation: central estimator fault 0x8000. No motor power or motion."
+  },
+  "replaces": "central-v3-can-relay-20261219-r2",
+  "deployed_utc": "2026-12-19T06:56:43.622252+00:00",
+  "expected_peer_tags": {
+    "drive": "3742ebea",
+    "odometry": "aae4461e"
+  }
+}

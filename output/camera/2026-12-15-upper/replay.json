@@ -1,0 +1,120 @@
+{
+  "scenes": [
+    "red_blue",
+    "side_rim_red",
+    "top_rim",
+    "bracket",
+    "held_red_rim"
+  ],
+  "passes": 15,
+  "normal": {
+    "reduced": false,
+    "mean_cpu_ms": 93.43161897333336,
+    "detections": [
+      [
+        [
+          {
+            "color": "red",
+            "image_up_mm": 15.34,
+            "image_left_mm": -49.13
+          },
+          {
+            "color": "blue",
+            "image_up_mm": 7.31,
+            "image_left_mm": 155.77
+          }
+        ],
+        null
+      ],
+      [
+        [
+          {
+            "color": "red",
+            "image_up_mm": 150.59,
+            "image_left_mm": -272.33
+          }
+        ],
+        {
+          "image_up_mm": 77.79,
+          "image_left_mm": -217.76,
+          "paired_arc_deg": 66
+        }
+      ],
+      [
+        [],
+        {
+          "image_up_mm": 205.35,
+          "image_left_mm": -46.73,
+          "paired_arc_deg": 67
+        }
+      ],
+      [
+        [],
+        null
+      ],
+      [
+        [],
+        {
+          "image_up_mm": 126.2,
+          "image_left_mm": -41.62,
+          "paired_arc_deg": 83
+        }
+      ]
+    ]
+  },
+  "reduced": {
+    "reduced": true,
+    "mean_cpu_ms": 23.04256457333343,
+    "detections": [
+      [
+        [
+          {
+            "color": "red",
+            "image_up_mm": 15.35,
+            "image_left_mm": -49.14
+          },
+          {
+            "color": "blue",
+            "image_up_mm": 7.31,
+            "image_left_mm": 155.77
+          }
+        ],
+        null
+      ],
+      [
+        [
+          {
+            "color": "red",
+            "image_up_mm": 150.64,
+            "image_left_mm": -272.34
+          }
+        ],
+        {
+          "image_up_mm": 76.97,
+          "image_left_mm": -218.16,
+          "paired_arc_deg": 66
+        }
+      ],
+      [
+        [],
+        {
+          "image_up_mm": 205.33,
+          "image_left_mm": -46.87,
+          "paired_arc_deg": 66
+        }
+      ],
+      [
+        [],
+        null
+      ],
+      [
+        [],
+        {
+          "image_up_mm": 130.19,
+          "image_left_mm": -41.33,
+          "paired_arc_deg": 90
+        }
+      ]
+    ]
+  }
+}

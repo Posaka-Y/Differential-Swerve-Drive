@@ -1,0 +1,4 @@
+config,max_turnaround_pos_mm,max_turnaround_lat_mm,max_turnaround_yaw_deg,final_pos_mm,final_lat_mm,final_yaw_deg,rms_pos_mm,rms_yaw_deg,hold_rerotations,pass_2deg_frame
+r13_fb_off_r5,39.9614,39.3675,13.1131,37.195,36.8051,14.4926,23.2194,8.70442,0,0
+r14_r15_fb_on_r5,0.769922,0.370928,0.138745,1.09724,0.323309,0.198767,1.09087,0.167549,18,1
+r14_r15_fb_on_cand,0.767027,0.370928,0.133424,0.848995,0.351887,0.122961,1.02932,0.146582,2,1

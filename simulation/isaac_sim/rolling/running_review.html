@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>走行中の回収　Red03</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --fg:var(--foreground,CanvasText);
+  --bg:var(--background,Canvas);
+  --soft:color-mix(in srgb,var(--fg) 74%,var(--bg));
+  --wall:color-mix(in srgb,var(--fg) 33%,var(--bg));
+  --paper:color-mix(in srgb,var(--fg) 6%,var(--bg));
+  --car:var(--chart-1,light-dark(#007c77,#5ce2cc));
+  --ball:var(--destructive,light-dark(#cb3834,#ff8378));
+  --u:var(--font-size-base,14px);
+}
+body{margin:0;color:var(--fg);font:400 var(--u) var(--font-sans,system-ui,sans-serif)}
+#moving-pickup{max-width:840px;margin:auto;display:grid;gap:calc(.75 * var(--u));font-variant-numeric:tabular-nums}
+#moving-pickup *{box-sizing:border-box;min-width:0}
+.row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.55em}
+#stage{display:flex;align-items:center;gap:.55em;font-weight:500}
+#stage:before{content:"";width:.65em;height:.65em;border-radius:50%;background:var(--car)}
+.views{display:grid;grid-template-columns:1.32fr 1fr;gap:.7em;align-items:center}
+#scene,#plan{display:block;width:100%;border-radius:var(--radius,8px)}
+#scene{aspect-ratio:428/264}
+#plan{background:var(--paper);aspect-ratio:3800/2350}
+#metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:.5em;text-align:center}
+#metrics span{color:var(--soft);display:block}
+#metrics strong{display:block;font-weight:500}
+#controls{display:grid;grid-template-columns:6em 1fr auto;gap:.8em;align-items:center}
+#seek{width:100%;margin:0;accent-color:var(--car)}
+#clock{font-family:var(--font-mono,monospace)}
+button,input{font:inherit}
+button{min-height:36px;padding:4px 10px;border-radius:var(--radius,7px);border:1px solid var(--border,var(--wall));background:var(--card,var(--bg));color:inherit}
+#play,button[aria-pressed=true]{background:var(--primary,var(--fg));color:var(--primary-foreground,var(--bg));border-color:transparent}
+#chapters{display:grid;grid-template-columns:repeat(5,1fr);gap:.45em}
+.note{color:var(--soft);text-wrap:balance}
+.legend{display:flex;align-items:center;gap:.4em}
+.key{display:inline-block;width:.8em;height:.8em;background:var(--car)}
+.key.ball{border-radius:50%;background:var(--ball)}
+#maplabel{color:var(--soft)}
+@media(max-width:520px){
+ .views{grid-template-columns:1fr}
+ #plan{max-height:180px}
+ #chapters{gap:.26em}
+ #chapters button{padding:4px 1px}
+ #controls{gap:.45em}
+ #metrics{gap:.2em}
+}
+@media(pointer:coarse){button,input{min-height:44px}}
+</style>
+<main id="moving-pickup">
+ <div class="row">
+  <div id="stage" role="status" aria-live="polite"></div>
+  <div class="legend"><i class="key"></i>車体 <i class="key ball"></i>Red03</div>
+ </div>
+ <div class="views">
+  <img id="scene" alt="開幕に押し出した赤球を回収する機体のCAD再生">
+  <svg id="plan" role="img" aria-label="車体と球の軌跡を真上から表示。車体は左へ回り込み、転がる球の横を走って右側の第3トレンチに進入する" viewBox="0 0 3800 2350">
+   <g transform="translate(0 3690) scale(1 -1)">
+    <path d="M38 1340V3690 M3800 1981H1981V1340 M1981 3690V2981H3800" fill="none" stroke="var(--wall)" stroke-width="38"/>
+    <path d="M1981 2000V2962 M2343 2000V2962" fill="none" stroke="var(--wall)" stroke-width="12"/>
+    <g stroke="var(--wall)" stroke-width="30" fill="none">
+      <circle cx="3500" cy="2481" r="145"/><circle cx="1787" cy="3462" r="145"/>
+    </g>
+    <polyline id="full" stroke="var(--wall)" stroke-width="15" fill="none"/>
+    <polyline id="driven" stroke="var(--car)" stroke-width="26" stroke-linejoin="round" fill="none"/>
+    <polyline id="rolled" stroke="var(--ball)" stroke-width="24" stroke-dasharray="36 18" fill="none"/>
+    <polygon id="body" fill="var(--car)" fill-opacity=".7"/>
+    <line id="link" stroke="var(--fg)" stroke-width="28"/>
+    <circle id="cup" r="78" fill="var(--bg)" stroke="var(--fg)" stroke-width="18"/>
+    <circle id="supply" r="45" fill="var(--ball)"/>
+   </g>
+  </svg>
+ </div>
+ <div id="metrics">
+  <div><span>車速</span><strong id="speed"></strong></div>
+  <div><span id="ballkey">球速</span><strong id="ballspeed"></strong></div>
+  <div><span>球下面の高さ</span><strong id="height"></strong></div>
+ </div>
+ <div id="controls">
+  <button id="play" class="btn btn-primary" type="button">再生</button>
+  <input id="seek" class="form-range" type="range" min="0" step="1" value="0" aria-label="試合開始からの秒数">
+  <span id="clock"></span>
+ </div>
+ <div id="chapters" role="group" aria-label="再生位置">
+  <button class="btn" data-key="scan">探索</button>
+  <button class="btn" data-key="acquire">追尾</button>
+  <button class="btn" data-key="seat">接触</button>
+  <button class="btn" data-key="carried">保持</button>
+  <button class="btn" data-key="enter">進入</button>
+ </div>
+ <div class="note">赤側・第3トレンチ　3輪駆動の物理シム。吸着は仮想拘束。</div>
+</main>
+<script type="application/json" id="series">__MOTION__</script>
+<script>
+(()=>{
+ const root=document.getElementById("moving-pickup"),get=id=>root.querySelector("#"+id);
+ const {pictures,points,hull,handoff,events}=JSON.parse(document.getElementById("series").textContent);
+ const assign=(el,values)=>Object.keys(values).forEach(key=>el.setAttribute(key,values[key]));
+ const labels={scan:"LiDAR で探索",approach:"回収カーブへ",acquire:"自色球を確認",align:"速度合わせ",
+  descend:"旋回しながら降下",seat:"吸着待ち",probe:"試し上げ",lift:"持ち上げ",carried:"保持を確認",enter:"トレンチ進入"};
+ const path=(k,i)=>points.slice(0,i+1).filter((_,j)=>j%3===0||j===i).map(p=>p[k]+","+p[k+1]).join(" ");
+ const seek=get("seek"),play=get("play"),body=get("body"),end=points.length-1;
+ const chapters=[...get("chapters").querySelectorAll("button")];
+ const at=key=>events.find(row=>row[1]===key)[0]/10;
+ let index=0,raf=0,image=-1;
+ assign(body,{points:hull.map(p=>p.map(x=>Math.round(1000*x)).join(",")).join(" ")});
+ assign(get("full"),{points:path(0,end)});
+ seek.max=end;
+ function show(i){
+   index=Math.max(0,Math.min(end,Math.round(i)));
+   const [x,y,a,bx,by,h,tx,ty,v,u]=points[index];
+   const now=index*10, match=(handoff+now/1000).toFixed(2)+" s";
+   const key=events.findLast(row=>row[0]<=now)[1];
+   if(get("stage").textContent!==labels[key])get("stage").textContent=labels[key];
+   const nearest=pictures.findIndex((p,j)=>j===pictures.length-1||(p[0]+pictures[j+1][0])*.5>=now);
+   if(image!==nearest){image=nearest;get("scene").src="data:image/webp;base64,"+pictures[image][1]}
+   assign(body,{transform:"translate("+x+" "+y+") rotate("+(a*.18/Math.PI)+")"});
+   assign(get("link"),{x1:x,y1:y,x2:tx,y2:ty});
+   assign(get("cup"),{cx:tx,cy:ty});assign(get("supply"),{cx:bx,cy:by});
+   assign(get("driven"),{points:path(0,index)});assign(get("rolled"),{points:path(3,index)});
+   get("clock").textContent=match;
+   get("speed").textContent=v+" mm/s";
+   get("ballkey").textContent=index>=at("probe")?"保持球の速度":"球速";
+   get("ballspeed").textContent=u+" mm/s";
+   get("height").textContent=Math.max(0,h)+" mm";
+   seek.value=index;
+   seek.setAttribute("aria-valuetext",match);
+   const active=chapters.findLast(b=>at(b.dataset.key)<=index);
+   chapters.forEach(b=>b.setAttribute("aria-pressed",String(b===active)));
+ }
+ function stop(){cancelAnimationFrame(raf);raf=0;play.textContent="再生"}
+ function save(){window.openai?.setWidgetState?.({privateContent:{index}})?.catch(()=>{})}
+ play.onclick=()=>{
+   if(raf){stop();save();return}
+   if(index>=end)show(0);
+   const start=performance.now(),from=index;
+   play.textContent="一時停止";
+   function tick(t){
+     show(from+(t-start)/10);
+     if(index>=end){stop();save()}else raf=requestAnimationFrame(tick);
+   }
+   raf=requestAnimationFrame(tick);
+ };
+ seek.oninput=()=>{stop();show(+seek.value)};
+ seek.onchange=save;
+ chapters.forEach(b=>b.onclick=()=>{stop();show(at(b.dataset.key));save()});
+ function restore(s){stop();show(Number.isFinite(s?.privateContent?.index)?s.privateContent.index:at("acquire"))}
+ window.addEventListener("openai:set_globals",e=>{
+    const s=e.detail?.globals?.widgetState;
+    if(s)restore(s);
+ });
+ restore(window.openai?.widgetState);
+})();
+</script>
+</html>

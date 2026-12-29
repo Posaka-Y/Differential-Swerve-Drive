@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>トレンチ提案の対戦比較</title>
+<style>
+ body{margin:0}
+ #tactic-results{--fg:var(--foreground,#183344);--weak:var(--muted-foreground,#485d6a);--edge:var(--border,#c4ced4);--win:var(--chart-2,#087d68);--loss:var(--chart-1,#285ba7);--judge:color-mix(in srgb,var(--fg) 26%,transparent);color:var(--fg);font:14px/1.45 var(--font-sans,system-ui);max-width:760px;margin:auto;font-variant-numeric:tabular-nums}
+ #tactic-results h2{margin:12px 0 5px;font-size:17px;font-weight:650}
+ #tactic-results .controls,#tactic-results .info{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+ #tactic-results .info{justify-content:space-between;color:var(--weak);font-size:13px;margin-bottom:12px}
+ #tactic-results button{background:transparent;color:inherit;font:inherit;padding:6px 12px;border:1px solid var(--edge);border-radius:var(--radius,6px)}
+ #tactic-results button[aria-pressed=true]{font-weight:650;color:var(--secondary-foreground,#183344);background:var(--secondary,#e7eff3);border-color:var(--weak)}
+ #tactic-results label{font-size:13px;display:flex;align-items:center;gap:4px}
+ #tactic-results input{width:16px;height:16px;accent-color:var(--win)}
+ #tactic-results .row{display:grid;grid-template-columns:1fr 60px 60px 60px;gap:0 5px;align-items:baseline;padding:6px 0}
+ #tactic-results .row>span{text-align:right}
+ #tactic-results .track{grid-column:1/-1;display:flex;gap:0;overflow:hidden;margin-top:5px;height:13px;border-radius:3px}
+ #tactic-results .row b{font-weight:500}
+ #tactic-results .row:first-of-type b{font-weight:650}
+ #tactic-results .row.legend{color:var(--weak);font-size:12px;padding-bottom:2px}
+ #tactic-results i{display:inline-block;width:9px;height:9px;margin-right:4px;border-radius:2px}
+ #tactic-results .win{background:var(--win)}#tactic-results .loss{background:var(--loss)}#tactic-results .judge{background:var(--judge)}
+ #tactic-results .note{font-size:12px;color:var(--weak);border-top:1px solid var(--edge);padding:8px 0;margin-top:8px}
+ @media(max-width:520px){
+  #tactic-results .row{grid-template-columns:1fr 43px 43px 43px;font-size:13px;gap:0 4px}
+  #tactic-results button{font-size:13px;padding:6px 9px}
+  #tactic-results .row b{font-size:13px}#tactic-results .row.legend{font-size:11px}
+ }
+ @media(pointer:coarse){#tactic-results button,#tactic-results label{min-height:44px}}
+</style>
+</head>
+<body>
+<section id="tactic-results">
+ <div class="controls" role="group" aria-label="比較する条件">
+  <button type="button" data-set="forecast">相手の狙い</button><button type="button" data-set="match">終盤の判断</button>
+  <label style="display:none"><input id="rescore" type="checkbox">上昇途中・異常停止は搭載前に戻して再採点</label>
+ </div>
+ <h2></h2>
+ <div class="info"><span>各2,304試合 ｜ 赤青同数</span><span>180秒の対戦シム</span></div>
+ <div class="row legend"><span style="text-align:left">作戦</span><span><i class="win"></i>勝ち</span><span><i class="loss"></i>負け</span><span><i class="judge"></i>判定</span></div>
+ <div id="bars" aria-live="polite"></div>
+ <div class="note"></div>
+</section>
+<script>
+(()=>{
+ const data={"match": {"advisor": [1214, 755, 335], "place_only": [1097, 921, 286], "lift80": [1176, 820, 308], "short": [954, 1027, 323], "fixed": [1038, 778, 488], "no_clock": [1227, 732, 345]}, "recheck": {"advisor": [1224, 758, 322], "place_only": [1114, 920, 270], "lift80": [1186, 822, 296], "short": [957, 1020, 327], "fixed": [1042, 774, 488], "no_clock": [1226, 749, 329]}, "forecast": {"advisor": [1204, 769, 331], "penalty/correct": [1201, 769, 334], "penalty/wrong": [1213, 768, 323], "exclude/correct": [1204, 766, 334], "exclude/wrong": [1173, 830, 301]}};
+ const root=document.getElementById("tactic-results"),box=root.querySelector("#bars");
+ const rescore=root.querySelector("#rescore");
+ const titles={forecast:"相手の狙いを予想したときの結果",match:"設置と持ち上げの所要時間を分けた効果"};
+ const labels={
+ forecast:{"advisor":"予想なし","penalty/correct":"順位を下げる・的中","exclude/correct":"候補から外す・的中","penalty/wrong":"順位を下げる・外れ","exclude/wrong":"候補から外す・外れ"},
+ match:{"advisor":"提案版","place_only":"設置できる列のみ","lift80":"余裕のある持上げのみ","short":"所要時間が短い順","fixed":"固定順","no_clock":"残り時間を考慮せず"}
+ };
+ let mode="forecast";
+ function draw(){
+   box.replaceChildren();
+   const key=mode==="match"&&rescore.checked?"recheck":mode;
+   root.querySelector("label").style.display=mode==="match"?"flex":"none";
+   root.querySelector("h2").textContent=titles[mode];
+   for(const b of root.querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.set===mode));
+   for(const [k,name] of Object.entries(labels[mode])){
+    const values=data[key][k],row=document.createElement("div");
+    row.className="row";const label=document.createElement("b");label.textContent=name;row.append(label);
+    const track=document.createElement("div");track.className="track";track.setAttribute("aria-hidden","true");
+    const total=values.reduce((a,b)=>a+b,0);
+    for(const [i,n] of values.entries()){
+      const t=document.createElement("span");t.textContent=n.toLocaleString("ja-JP");row.append(t);
+      const bar=document.createElement("div");bar.className=["win","loss","judge"][i];bar.style.width=(n/total*100)+"%";track.append(bar);
+    }
+    row.append(track);box.append(row);
+   }
+   root.querySelector(".note").textContent=mode==="forecast"?"相手が入口へ移動中の予想を、毎回当たる場合と毎回外す場合で比較。実際の入力精度は未測定。判定は得点等で勝敗が付かなかった試合。":
+     "現在の盤面を正確に把握できたと仮定。追加球なし、相手の退出を待つ条件。予想の比較とは別の試行で、実機の勝率は示さない。";
+ }
+ for(const b of root.querySelectorAll("button"))b.onclick=()=>{mode=b.dataset.set;draw()};
+ rescore.onchange=draw;draw();
+})();
+</script></body>
+</html>

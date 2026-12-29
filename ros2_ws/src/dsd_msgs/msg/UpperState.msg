@@ -1,0 +1,12 @@
+std_msgs/Header header
+uint64 central_time_us
+uint8 GRIP_UNKNOWN=0
+uint8 GRIP_CLOSED=1
+uint8 GRIP_OPEN=2
+float32 z_m
+float32 r_m
+float32 theta_rad
+uint8 limit_flags
+uint8 gripper_state
+bool homed
+bool guard_active

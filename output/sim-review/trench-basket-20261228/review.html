@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>トレンチ進入後〜かご再計測・斜め把持・設置・脱出 3輪物理シム検証 (2026-12-28)</title>
+<style>
+  :root { --bg:#0f1720; --card:#17222e; --border:#2b3a4a; --text:#edf3f8; --muted:#9fb0c0; --mint:#65e1ce; --amber:#ffca69; --red:#ff897b; --blue:#80baff; }
+  body { margin:0; padding:24px; background:var(--bg); color:var(--text); font-family:"Noto Sans CJK JP","Hiragino Sans",system-ui,sans-serif; line-height:1.5; }
+  h1,h2 { margin:0 0 12px; }
+  .wrap { max-width:1200px; margin:0 auto; display:flex; flex-direction:column; gap:18px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px; }
+  .kpi-label { color:var(--muted); font-size:13px; }
+  .kpi-val { font-size:28px; font-weight:700; color:var(--mint); margin-top:4px; }
+  .muted { color:var(--muted); font-size:13px; }
+  .controls { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+  button { background:#223244; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 12px; cursor:pointer; }
+  button.active { background:var(--mint); color:#0c171d; font-weight:700; border-color:var(--mint); }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th,td { padding:8px 6px; border-bottom:1px solid var(--border); text-align:right; }
+  th:first-child,td:first-child,th:nth-child(2),td:nth-child(2) { text-align:left; }
+  .badge { padding:2px 8px; border-radius:999px; font-weight:700; font-size:11px; display:inline-block; }
+  .ok { background:#1b4d3e; color:#7cf2c8; }
+  .abort { background:#4d3b1b; color:#ffd479; }
+  .fail { background:#542222; color:#ff9d94; }
+  svg { width:100%; height:220px; background:#111a24; border-radius:8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>トレンチ進入後〜ずれたかご再計測・斜め把持・設置・脱出（3輪PhysX通し検証）</h1>
+    <p class="muted">2026-12-28 | Isaac Sim PhysX 500 Hz + FirmwareControl + 低位置LiDAR網目混在モデル + 上半身Z/R/θ</p>
+  </div>
+
+  <div class="grid" id="kpis"></div>
+  
+        <section class="card">
+          <h2>代表成功ケース通し動画（LiDAR再計測 → 斜め把持 → 搬送・設置 → 脱出）</h2>
+          <video controls preload="metadata" style="width:100%;max-width:960px;border-radius:8px;background:#000;">
+            <source src="trench_basket_displaced_3wheel.mp4" type="video/mp4">
+          </video>
+          <p class="muted">3輪駆動PhysX（FirmwareControl + SwervePlant + RollerContact）＋低位置LiDAR（網目混在画素・+2%倍率偏り）＋上半身Z/R/θ＋動的3球。</p>
+        </section>
+        
+
+  <section class="card">
+    <h2>LiDAR推定誤差・斜め把持残差・サイクル時間（成功ケース）</h2>
+    <svg id="chart" viewBox="0 0 960 220"></svg>
+  </section>
+
+  <section class="card">
+    <h2>定量スイープ一覧</h2>
+    <div class="controls">
+      <button class="active" data-filter="all">すべて</button>
+      <button data-filter="success">成功のみ</button>
+      <button data-filter="safe_abort">安全中止のみ</button>
+      <button data-filter="failure">失敗のみ</button>
+    </div>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>ケース</th><th>説明</th><th>結果</th><th>ずれ (dx,dy,yaw)</th><th>球数</th>
+            <th>LiDAR誤差 mm</th><th>縁残差 mm</th><th>追従最大 mm</th><th>時間 s</th><th>中止/失敗理由</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+<script>
+const DATA = {"date": "2026-12-28", "total_trials": 16, "expected_success": 11, "expected_safe_abort": 5, "success_count": 11, "safe_abort_count": 5, "failure_count": 0, "matched_expectation_count": 16, "success_rate_on_feasible": 1.0, "guard_rate_on_unsafe": 1.0, "lidar_error_mm": {"median": 1.545, "p95": 2.458, "max": 2.473}, "grasp_radial_mm": {"median": 2.204, "max": 6.143}, "cycle_time_s": {"min": 27.58, "median": 28.97, "max": 29.27}, "three_wheel_tracking": {"max_peak_xy_err_mm": 42.17, "max_peak_yaw_err_deg": 5.59}, "video": {"path": "/home/posaka/.t3/worktrees/Differential-Swerve-Drive/t3-2c2cfa9d-3e223cf76662ca9a/output/sim-review/trench-basket-20261228/trench_basket_displaced_3wheel.mp4", "decoded_frames": 921, "width": 1280, "height": 720, "fps": 30.0, "duration_s": 30.7, "size_bytes": 775780, "decode_verified": true}, "trials": [{"name": "t1_nominal_empty", "description": "T1 中央配置・空かご（基準）", "lane": 1, "dx_mm": 0.0, "dy_mm": 0.0, "yaw_deg": 0.0, "cargo_count": 0, "occluder": false, "opponent": null, "basket_moving_mm": 0.0, "range_bias": 0.02, "expected_outcome": "success", "outcome": "success", "matched_expectation": true, "abort_reason": null, "failure_reason": null, "elapsed_sim_s": 27.586, "wall_s": 57.85, "lidar_accepted": true, "lidar_error_mm": 0.591, "lidar_estimated_xy": [2.1618, 6.4056], "true_basket_xy": [2.162, 6.405], "oblique_yaw_deg": 0.05, "grasp_radial_mm": 6.143, "grasp_tangent_deg": 0.406, "pregrasp_base_xy_err_mm": 6.518, "pregrasp_base_yaw_err_deg": 0.014, "peak_xy_err_mm": 40.93, "peak_yaw_err_deg": 5.59, "peak_tilt_deg": 2.61, "peak_current_raw": 4000.0, "min_wood_clearance_mm": 124.6, "min_trench_basket_gap_mm": 39.83, "final_head_margin_mm": 52.46, "cargo_contained": true, "exit_clearance_mm": 157.94, "phase_times": {"entry_settle": 0.0, "turn_to_scan": 0.35, "retreat_to_scan": 3.682, "lidar_scan": 4.916, "return_from_scan": 5.266, "turn_to_approach": 6.45, "oblique_approach": 9.782, "pregrasp_check": 10.574, "pregrasp": 10.874, "grip_close": 11.834, "lift": 13.354, "pivot_align": 14.104, "carry_to_head": 14.454, "lower_place": 19.684, "release_grip": 20.434, "stow_arm": 21.954, "exit_trench": 22.914}}, {"name": "t1_nominal_3balls", "description": "T1 中央配置・3球入り（基準）", "lane": 1, "dx_mm": 0.0, "dy_mm": 0.0, "yaw_deg": 12.0, "cargo_count": 3, "occluder": false, "opponent": null, "basket_moving_mm": 0.0, "range_bias": 0.02, "expected_outcome": "success", "outcome": "success", "matched_expectation": true, "abort_reason": null, "failure_reason": null, "elapsed_sim_s": 27.582, "wall_s": 63.09, "lidar_accepted": true, "lidar_error_mm": 1.545, "lidar_estimated_xy": [2.1606, 6.4043], "true_basket_xy": [2.162, 6.405], "oblique_yaw_deg": -0.06, "grasp_radial_mm": 1.194, "grasp_tangent_deg": 0.242, "pregrasp_base_xy_err_mm": 2.585, "pregrasp_base_yaw_err_deg": 0.007, "peak_xy_err_mm": 40.93, "peak_yaw_err_deg": 5.59, "peak_tilt_deg": 2.61, "peak_current_raw": 4000.0, "min_wood_clearance_mm": 124.6, "min_trench_basket_gap_mm": 38.37, "final_head_margin_mm": 49.26, "cargo_contained": true, "exit_clearance_mm": 157.9, "phase_times": {"entry_settle": 0.0, "turn_to_scan": 0.35, "retreat_to_scan": 3.682, "lidar_scan": 4.916, "return_from_scan": 5.266, "turn_to_approach": 6.45, "oblique_approach": 9.782, "pregrasp_check": 10.568, "pregrasp": 10.868, "grip_close": 11.828, "lift": 13.348, "pivot_align": 14.098, "carry_to_head": 14.448, "lower_place": 19.68, "release_grip": 20.43, "stow_arm": 21.95, "exit_trench": 22.91}}, {"name": "t1_offset_dy150_1ball", "description": "T1 横ずれ+150 mm・角度+15°・1球（偏り）", "lane": 1, "dx_mm": -20.0, "dy_mm": 150.0, "yaw_deg": 15.0, "cargo_count": 1, "occluder": false, "opponent": null, "basket_moving_mm": 0.0, "range_bias": 0.02, "expected_outcome": "success", "outcome": "success", "matched_expectation": true, "abort_reason": null, "failure_reason": null, "elapsed_sim_s": 28.638, "wall_s": 62.66, "lidar_accepted": true, "lidar_error_mm": 0.504, "lidar_estimated_xy": [2.1416, 6.5547], "true_basket_xy": [2.142, 6.555], "oblique_yaw_deg": 13.27, "grasp_radial_mm": 0.06, "grasp_tangent_deg": 0.158, "pregrasp_base_xy_err_mm": 0.558, "pregrasp_base_yaw_err_deg": 0.185, "peak_xy_err_mm": 40.93, "peak_yaw_err_deg": 5.59, "peak_tilt_deg": 2.61, "peak_current_raw": 4000.0, "min_wood_clearance_mm": 124.6, "min_trench_basket_gap_mm": 32.49, "final_head_margin_mm": 50.66, "cargo_contained": true, "exit_clearance_mm": 157.88, "phase_times": {"entry_settle": 0.0, "turn_to_scan": 0.35, "retreat_to_scan": 3.682, "lidar_scan": 4.916, "return_from_scan": 5.266, "turn_to_approach": 6.45, "oblique_approach": 9.782, "pregrasp_check": 10.732, "pregrasp": 11.032, "grip_close": 11.992, "lift": 13.512, "pivot_align": 14.262, "carry_to_head": 15.5, "lower_place": 20.736, "release_grip": 21.486, "stow_arm": 23.006, "exit_trench": 23.966}}, {"name": "t1_offset_dy_neg200_2balls", "description": "T1 横ずれ-200 mm・前後+25 mm・角度-20°・2球", "lane": 1, "dx_mm": 25.0, "dy_mm": -200.0, "yaw_deg": -20.0, "cargo_count": 2, "occluder": false, "opponent": null, "basket_moving_mm": 0.0, "range_bias": 0.02, "expected_outcome": "success", "outcome": "success", "matched_expectation": true, "abort_reason": null, "failure_reason": null, "elapsed_sim_s": 28.808, "wall_s": 65.16, "lidar_accepted": true, "lidar_error_mm": 2.473, "lidar_estimated_xy": [2.1846, 6.2056], "true_basket_xy": [2.187, 6.205], "oblique_yaw_deg": -17.82, "grasp_radial_mm": 2.938, "grasp_tangent_deg": 0.18, "pregrasp_base_xy_err_mm": 0.584, "pregrasp_base_yaw_err_deg": 0.126, "peak_xy_err_mm": 40.93, "peak_yaw_err_deg": 5.59, "peak_tilt_deg": 2.61, "peak_current_raw": 4000.0, "min_wood_clearance_mm": 122.13, "min_trench_basket_gap_mm": 37.15, "final_head_margin_mm": 47.34, "cargo_contained": true, "exit_clearance_mm": 157.92, "phase_times": {"entry_settle": 0.0, "turn_to_scan": 0.35, "retreat_to_scan": 3.682, "lidar_scan": 4.916, "return_from_scan": 5.266, "turn_to_approach": 6.45, "oblique_approach": 9.782, "pregrasp_check": 10.834, "pregrasp": 11.134, "grip_close": 12.094, "lift": 13.614, "pivot_align": 14.364, "carry_to_head": 15.76, "lower_place": 20.906, "release_grip": 21.656, "stow_arm": 23.176, "exit_trench": 24.136}}, {"name": "t1_offset_dy260_yaw35_3balls", "description": "T1 横ずれ+260 mm・前後-30 mm・角度+35°・3球（代表動画ケース）", "lane": 1, "dx_mm": -30.0, "dy_mm": 260.0, "yaw_deg": 35.0, "cargo_count": 3, "occluder": false, "opponent": null, "basket_moving_mm": 0.0, "range_bias": 0.02, "expected_outcome": "success", "outcome": "success", "matched_expectation": true, "abort_reason": null, "failure_reason": null, "elapsed_sim_s": 29.14, "wall_s": 66.83, "lidar_accepted": true, "lidar_error_mm": 0.686, "lidar_estimated_xy": [2.1319, 6.6657], "true_basket_xy": [2.132, 6.665], "oblique_yaw_deg": 23.56, "grasp_radial_mm": 0.028, "grasp_tangent_deg": 0.281, "pregrasp_base_xy_err_mm": 0.195, "pregrasp_base_yaw_err_deg": 0.063, "peak_xy_err_mm": 42.17, "peak_yaw_err_deg": 5.59, "peak_tilt_deg": 2.61, "peak_current_raw": 4000.0, "min_wood_clearance_mm": 124.6, "min_trench_basket_gap_mm": 22.47, "final_head_margin_mm": 51.5, "cargo_contained": true, "exit_clearance_mm": 157.89, "phase_times": {"entry_settle": 0.0, "turn_to_scan": 0.35, "retreat_to_scan": 3.682, "lidar_scan": 4.916, "return_from_scan": 5.266, "turn_to_approach": 6.45, "oblique_approach": 9.782, "pregrasp_check": 10.948, "pregrasp": 11.248, "grip_close": 12.208, "lift": 13.728, "pivot_align": 14.478, "carry_to_head": 16.044, "lower_place": 21.238, "release_grip": 21.988, "stow_arm": 23.508, "exit_trench": 24.468}}, {"name": "t1_offset_dy_neg280_3balls", "description": "T1 横ずれ-280 mm・前後+30 mm・角度-30°・3球", "lane": 1, "dx_mm": 30.0, "dy_mm": -280.0, "yaw_deg": -30.0, "cargo_count": 3, "occluder": false, "opponent": null, "basket_moving_mm": 0.0, "range_bias": 0.02, "expected_outcome": "success", "outcome": "success", "matched_expectation": true, "abort_reason": null, "failure_reason": null, "elapsed_sim_s": 29.118, "wall_s": 67.36, "lidar_accepted": true, "lidar_error_mm": 2.122, "lidar_estimated_xy": [2.1901, 6.1259], "true_basket_xy": [2.192, 6.125], "oblique_yaw_deg": -25.37, "grasp_radial_mm": 4.803, "grasp_tangent_deg": 0.576, "pregrasp_base_xy_err_mm": 3.079, "pregrasp_base_yaw_err_deg": 0.575, "peak_xy_err_mm": 40.93, "peak_yaw_err_deg": 5.59, "peak_tilt_deg": 2.61, "peak_current_raw": 4000.0, "min_wood_clearance_mm": 122.62, "min_trench_basket_gap_mm": 37.46, "final_head_margin_mm": 48.71, "cargo_contained": true, "exit_clearance_mm": 157.9, "phase_times": {"entry_settle": 0.0, "turn_to_scan": 0.35, "retreat_to_scan": 3.682, "lidar_scan": 4.916, "return_from_scan": 5.266, "turn_to_approach": 6.45, "oblique_approach": 9.782, "pregrasp_check": 10.98, "pregrasp": 11.28, "grip_close": 12.24, "lift": 13.76, "pivot_align": 14.51, "carry_to_head": 16.126, "lower_place": 21.216, "release_grip": 21.966, "stow_arm": 23.486, "exit_trench": 24.446}}, {"name": "t1_offset_dy300_2balls", "description": "T1 横ずれ+300 mm・前後0 mm・角度+25°・2球", "lane": 1, "dx_mm": 0.0, "dy_mm": 300.0, "yaw_deg": 25.0, "cargo_count": 2, "occluder": false, "opponent": null, "basket_moving_mm": 0.0, "range_bias": 0.02, "expected_outcome": "success", "outcome": "success", "matched_expectation": true, "abort_reason": null, "failure_reason": null, "elapsed_sim_s": 29.236, "wall_s": 65.73, "lidar_accepted": true, "lidar_error_mm": 0.138, "lidar_estimated_xy": [2.1621, 6.7049], "true_basket_xy": [2.162, 6.705], "oblique_yaw_deg": 27.38, "grasp_radial_mm": 1.618, "grasp_tangent_deg": 0.205, "pregrasp_base_xy_err_mm": 1.807, "pregrasp_base_yaw_err_deg": 0.41, "peak_xy_err_mm": 40.93, "peak_yaw_err_deg": 5.59, "peak_tilt_deg": 2.61, "peak_current_raw": 4000.0, "min_wood_clearance_mm": 124.6, "min_trench_basket_gap_mm": 33.39, "final_head_margin_mm": 46.4, "cargo_contained": true, "exit_clearance_mm": 163.07, "phase_times": {"entry_settle": 0.0, "turn_to_scan": 0.35, "retreat_to_scan": 3.682, "lidar_scan": 4.916, "return_from_scan": 5.266, "turn_to_approach": 6.45, "oblique_approach": 9.782, "pregrasp_check": 11.016, "pregrasp": 11.316, "grip_close": 12.276, "lift": 13.796, "pivot_align": 14.546, "carry_to_head": 16.216, "lower_place": 21.334, "release_grip": 22.084, "stow_arm": 23.604, "exit_trench": 24.564}}, {"name": "t1_offset_dy_neg300_1ball", "description": "T1 横ずれ-300 mm・前後-25 mm・角度-40°・1球", "lane": 1, "dx_mm": -25.0, "dy_mm": -300.0, "yaw_deg": -40.0, "cargo_count": 1, "occluder": false, "opponent": null, "basket_moving_mm": 0.0, "range_bias": 0.02, "expected_outcome": "success", "outcome": "success", "matched_expectation": true, "abort_reason": null, "failure_reason": null, "elapsed_sim_s": 29.272, "wall_s": 63.69, "lidar_accepted": true, "lidar_error_mm": 2.083, "lidar_estimated_xy": [2.1353, 6.1063], "true_basket_xy": [2.137, 6.105], "oblique_yaw_deg": -27.3, "grasp_radial_mm": 4.394, "grasp_tangent_deg": 0.344, "pregrasp_base_xy_err_mm": 2.668, "pregrasp_base_yaw_err_deg": 0.764, "peak_xy_err_mm": 40.93, "peak_yaw_err_deg": 5.59, "peak_tilt_deg": 2.61, "peak_current_raw": 4000.0, "min_wood_clearance_mm": 123.17, "min_trench_basket_gap_mm": 27.43, "final_head_margin_mm": 48.67, "cargo_contained": true, "exit_clearance_mm": 157.89, "phase_times": {"entry_settle": 0.0, "turn_to_scan": 0.35, "retreat_to_scan": 3.682, "lidar_scan": 4.916, "return_from_scan": 5.266, "turn_to_approach": 6.45, "oblique_approach": 9.782, "pregrasp_check": 11.014, "pregrasp": 11.314, "grip_close": 12.274, "lift": 13.794, "pivot_align": 14.544, "carry_to_head": 16.212, "lower_place": 21.37, "release_grip": 22.12, "stow_arm": 23.64, "exit_trench": 24.6}}, {"name": "t2_offset_dy220_2balls", "description": "T2 横ずれ+220 mm・前後-20 mm・角度+18°・2球", "lane": 2, "dx_mm": -20.0, "dy_mm": 220.0, "yaw_deg": 18.0, "cargo_count": 2, "occluder": false, "opponent": null, "basket_moving_mm": 0.0, "range_bias": 0.02, "expected_outcome": "success", "outcome": "success", "matched_expectation": true, "abort_reason": null, "failure_reason": null, "elapsed_sim_s": 28.966, "wall_s": 65.86, "lidar_accepted": true, "lidar_error_mm": 2.443, "lidar_estimated_xy": [2.1396, 4.6624], "true_basket_xy": [2.142, 4.663], "oblique_yaw_deg": 19.67, "grasp_radial_mm": 2.179, "grasp_tangent_deg": 0.061, "pregrasp_base_xy_err_mm": 0.27, "pregrasp_base_yaw_err_deg": 0.09, "peak_xy_err_mm": 41.02, "peak_yaw_err_deg": 5.52, "peak_tilt_deg": 2.61, "peak_current_raw": 4000.0, "min_wood_clearance_mm": 137.29, "min_trench_basket_gap_mm": 32.5, "final_head_margin_mm": 49.23, "cargo_contained": true, "exit_clearance_mm": 157.85, "phase_times": {"entry_settle": 0.0, "turn_to_scan": 0.35, "retreat_to_scan": 3.682, "lidar_scan": 4.916, "return_from_scan": 5.266, "turn_to_approach": 6.45, "oblique_approach": 9.782, "pregrasp_check": 10.872, "pregrasp": 11.172, "grip_close": 12.132, "lift": 13.652, "pivot_align": 14.402, "carry_to_head": 15.856, "lower_place": 21.064, "release_grip": 21.814, "stow_arm": 23.334, "exit_trench": 24.294}}, {"name": "t2_offset_dy_neg240_zero_bias", "description": "T2 横ずれ-240 mm・倍率誤差0%・3球", "lane": 2, "dx_mm": 15.0, "dy_mm": -240.0, "yaw_deg": -15.0, "cargo_count": 3, "occluder": false, "opponent": null, "basket_moving_mm": 0.0, "range_bias": 0.0, "expected_outcome": "success", "outcome": "success", "matched_expectation": true, "abort_reason": null, "failure_reason": null, "elapsed_sim_s": 28.994, "wall_s": 66.05, "lidar_accepted": true, "lidar_error_mm": 0.813, "lidar_estimated_xy": [2.1768, 4.2022], "true_basket_xy": [2.177, 4.203], "oblique_yaw_deg": -21.69, "grasp_radial_mm": 3.254, "grasp_tangent_deg": 0.833, "pregrasp_base_xy_err_mm": 3.603, "pregrasp_base_yaw_err_deg": 0.735, "peak_xy_err_mm": 40.45, "peak_yaw_err_deg": 5.52, "peak_tilt_deg": 2.61, "peak_current_raw": 4000.0, "min_wood_clearance_mm": 137.62, "min_trench_basket_gap_mm": 39.53, "final_head_margin_mm": 51.33, "cargo_contained": true, "exit_clearance_mm": 157.89, "phase_times": {"entry_settle": 0.0, "turn_to_scan": 0.35, "retreat_to_scan": 3.682, "lidar_scan": 4.916, "return_from_scan": 5.266, "turn_to_approach": 6.45, "oblique_approach": 9.782, "pregrasp_check": 10.912, "pregrasp": 11.212, "grip_close": 12.172, "lift": 13.692, "pivot_align": 14.442, "carry_to_head": 15.956, "lower_place": 21.092, "release_grip": 21.842, "stow_arm": 23.362, "exit_trench": 24.322}}, {"name": "t1_opponent_adjacent_lane", "description": "T1 横ずれ+180 mm・相手機は隣列T2側（非干渉）", "lane": 1, "dx_mm": -15.0, "dy_mm": 180.0, "yaw_deg": 10.0, "cargo_count": 2, "occluder": false, "opponent": "opponent_t2", "basket_moving_mm": 0.0, "range_bias": 0.02, "expected_outcome": "success", "outcome": "success", "matched_expectation": true, "abort_reason": null, "failure_reason": null, "elapsed_sim_s": 28.778, "wall_s": 63.02, "lidar_accepted": true, "lidar_error_mm": 1.601, "lidar_estimated_xy": [2.1457, 6.5841], "true_basket_xy": [2.147, 6.585], "oblique_yaw_deg": 15.95, "grasp_radial_mm": 2.204, "grasp_tangent_deg": 0.111, "pregrasp_base_xy_err_mm": 0.699, "pregrasp_base_yaw_err_deg": 0.204, "peak_xy_err_mm": 40.93, "peak_yaw_err_deg": 5.59, "peak_tilt_deg": 2.61, "peak_current_raw": 4000.0, "min_wood_clearance_mm": 124.6, "min_trench_basket_gap_mm": 37.48, "final_head_margin_mm": 49.27, "cargo_contained": true, "exit_clearance_mm": 157.9, "phase_times": {"entry_settle": 0.0, "turn_to_scan": 0.35, "retreat_to_scan": 3.682, "lidar_scan": 4.916, "return_from_scan": 5.266, "turn_to_approach": 6.45, "oblique_approach": 9.782, "pregrasp_check": 10.794, "pregrasp": 11.094, "grip_close": 12.054, "lift": 13.574, "pivot_align": 14.324, "carry_to_head": 15.658, "lower_place": 20.876, "release_grip": 21.626, "stow_arm": 23.146, "exit_trench": 24.106}}, {"name": "guard_occluder_floor_ball", "description": "安全中止: かご手前の床球によるLiDAR遮蔽（+180 mm）", "lane": 1, "dx_mm": -20.0, "dy_mm": 180.0, "yaw_deg": 20.0, "cargo_count": 3, "occluder": true, "opponent": null, "basket_moving_mm": 0.0, "range_bias": 0.02, "expected_outcome": "safe_abort", "outcome": "safe_abort", "matched_expectation": true, "abort_reason": "no_basket_fix", "failure_reason": null, "elapsed_sim_s": 9.754, "wall_s": 25.32, "lidar_accepted": false, "lidar_error_mm": null, "lidar_estimated_xy": null, "true_basket_xy": [2.142, 6.585], "oblique_yaw_deg": null, "grasp_radial_mm": null, "grasp_tangent_deg": null, "pregrasp_base_xy_err_mm": null, "pregrasp_base_yaw_err_deg": null, "peak_xy_err_mm": 40.93, "peak_yaw_err_deg": 5.59, "peak_tilt_deg": 2.61, "peak_current_raw": 4000.0, "min_wood_clearance_mm": 124.6, "min_trench_basket_gap_mm": null, "final_head_margin_mm": null, "cargo_contained": true, "exit_clearance_mm": 144.96, "phase_times": {"entry_settle": 0.0, "turn_to_scan": 0.35, "retreat_to_scan": 3.682, "lidar_scan": 4.916, "safe_abort_return": 5.266, "aborted": 6.472}}, {"name": "guard_moving_basket_stale_fix", "description": "安全中止: 3走査目にかごが20 mm移動（静止不一致検出）", "lane": 1, "dx_mm": 0.0, "dy_mm": 150.0, "yaw_deg": 0.0, "cargo_count": 1, "occluder": false, "opponent": null, "basket_moving_mm": 20.0, "range_bias": 0.02, "expected_outcome": "safe_abort", "outcome": "safe_abort", "matched_expectation": true, "abort_reason": "no_basket_fix", "failure_reason": null, "elapsed_sim_s": 9.754, "wall_s": 25.36, "lidar_accepted": false, "lidar_error_mm": null, "lidar_estimated_xy": null, "true_basket_xy": [2.162, 6.555], "oblique_yaw_deg": null, "grasp_radial_mm": null, "grasp_tangent_deg": null, "pregrasp_base_xy_err_mm": null, "pregrasp_base_yaw_err_deg": null, "peak_xy_err_mm": 40.93, "peak_yaw_err_deg": 5.59, "peak_tilt_deg": 2.61, "peak_current_raw": 4000.0, "min_wood_clearance_mm": 124.6, "min_trench_basket_gap_mm": null, "final_head_margin_mm": null, "cargo_contained": true, "exit_clearance_mm": 144.96, "phase_times": {"entry_settle": 0.0, "turn_to_scan": 0.35, "retreat_to_scan": 3.682, "lidar_scan": 4.916, "safe_abort_return": 5.266, "aborted": 6.472}}, {"name": "guard_margin_exceeded_corner", "description": "安全中止: 極端な角配置（手前45 mm・横+325 mm、余裕不足）", "lane": 1, "dx_mm": -45.0, "dy_mm": 325.0, "yaw_deg": 0.0, "cargo_count": 1, "occluder": false, "opponent": null, "basket_moving_mm": 0.0, "range_bias": 0.02, "expected_outcome": "safe_abort", "outcome": "safe_abort", "matched_expectation": true, "abort_reason": "margin_insufficient", "failure_reason": null, "elapsed_sim_s": 9.754, "wall_s": 24.79, "lidar_accepted": true, "lidar_error_mm": 1.32, "lidar_estimated_xy": [2.1179, 6.7309], "true_basket_xy": [2.117, 6.73], "oblique_yaw_deg": null, "grasp_radial_mm": null, "grasp_tangent_deg": null, "pregrasp_base_xy_err_mm": null, "pregrasp_base_yaw_err_deg": null, "peak_xy_err_mm": 40.93, "peak_yaw_err_deg": 5.59, "peak_tilt_deg": 2.61, "peak_current_raw": 4000.0, "min_wood_clearance_mm": 124.6, "min_trench_basket_gap_mm": null, "final_head_margin_mm": null, "cargo_contained": true, "exit_clearance_mm": 144.96, "phase_times": {"entry_settle": 0.0, "turn_to_scan": 0.35, "retreat_to_scan": 3.682, "lidar_scan": 4.916, "safe_abort_return": 5.266, "aborted": 6.472}}, {"name": "guard_opponent_blocking_corridor", "description": "安全中止: 相手機がトレンチ通路中央を阻害（X=3.20 m）", "lane": 1, "dx_mm": 0.0, "dy_mm": 120.0, "yaw_deg": 5.0, "cargo_count": 2, "occluder": false, "opponent": "opponent_blocking", "basket_moving_mm": 0.0, "range_bias": 0.02, "expected_outcome": "safe_abort", "outcome": "safe_abort", "matched_expectation": true, "abort_reason": "corridor_blocked_by_opponent", "failure_reason": null, "elapsed_sim_s": 9.754, "wall_s": 25.05, "lidar_accepted": false, "lidar_error_mm": 1.614, "lidar_estimated_xy": [2.1605, 6.5243], "true_basket_xy": [2.162, 6.525], "oblique_yaw_deg": null, "grasp_radial_mm": null, "grasp_tangent_deg": null, "pregrasp_base_xy_err_mm": null, "pregrasp_base_yaw_err_deg": null, "peak_xy_err_mm": 40.93, "peak_yaw_err_deg": 5.59, "peak_tilt_deg": 2.61, "peak_current_raw": 4000.0, "min_wood_clearance_mm": 124.6, "min_trench_basket_gap_mm": null, "final_head_margin_mm": null, "cargo_contained": true, "exit_clearance_mm": 144.96, "phase_times": {"entry_settle": 0.0, "turn_to_scan": 0.35, "retreat_to_scan": 3.682, "lidar_scan": 4.916, "safe_abort_return": 5.266, "aborted": 6.472}}, {"name": "guard_opponent_near_basket", "description": "安全中止: 相手機がかご直近の通路側を阻害（X=2.75 m, Y偏り）", "lane": 1, "dx_mm": -10.0, "dy_mm": -140.0, "yaw_deg": -10.0, "cargo_count": 1, "occluder": false, "opponent": "opponent_near", "basket_moving_mm": 0.0, "range_bias": 0.02, "expected_outcome": "safe_abort", "outcome": "safe_abort", "matched_expectation": true, "abort_reason": "no_basket_fix", "failure_reason": null, "elapsed_sim_s": 9.754, "wall_s": 24.68, "lidar_accepted": false, "lidar_error_mm": null, "lidar_estimated_xy": null, "true_basket_xy": [2.152, 6.265], "oblique_yaw_deg": null, "grasp_radial_mm": null, "grasp_tangent_deg": null, "pregrasp_base_xy_err_mm": null, "pregrasp_base_yaw_err_deg": null, "peak_xy_err_mm": 40.93, "peak_yaw_err_deg": 5.59, "peak_tilt_deg": 2.61, "peak_current_raw": 4000.0, "min_wood_clearance_mm": 124.6, "min_trench_basket_gap_mm": null, "final_head_margin_mm": null, "cargo_contained": true, "exit_clearance_mm": 144.96, "phase_times": {"entry_settle": 0.0, "turn_to_scan": 0.35, "retreat_to_scan": 3.682, "lidar_scan": 4.916, "safe_abort_return": 5.266, "aborted": 6.472}}]};
+const kpis = [
+  ["総試行数", DATA.total_trials + " 件"],
+  ["成功", DATA.success_count + " / " + DATA.expected_success],
+  ["安全中止（ガード）", DATA.safe_abort_count + " / " + DATA.expected_safe_abort],
+  ["失敗", DATA.failure_count + " 件"],
+  ["LiDAR誤差 中央/p95", (DATA.lidar_error_mm.median ?? "-") + " / " + (DATA.lidar_error_mm.p95 ?? "-") + " mm"],
+  ["サイクル時間 中央値", (DATA.cycle_time_s.median ?? "-") + " s"]
+];
+document.getElementById("kpis").innerHTML = kpis.map(([k,v]) =>
+  `<div class="card"><div class="kpi-label">${k}</div><div class="kpi-val">${v}</div></div>`
+).join("");
+
+function renderTable(filter) {
+  const rows = DATA.trials.filter(t => filter === "all" || t.outcome === filter);
+  document.getElementById("tbody").innerHTML = rows.map(t => {
+    const cls = t.outcome === "success" ? "ok" : (t.outcome === "safe_abort" ? "abort" : "fail");
+    const reason = t.abort_reason || t.failure_reason || "-";
+    return `<tr>
+      <td><code>${t.name}</code></td>
+      <td>${t.description}</td>
+      <td><span class="badge ${cls}">${t.outcome}</span></td>
+      <td>${t.dx_mm}, ${t.dy_mm} mm / ${t.yaw_deg}°</td>
+      <td>${t.cargo_count}</td>
+      <td>${t.lidar_error_mm ?? "-"}</td>
+      <td>${t.grasp_radial_mm ?? "-"}</td>
+      <td>${t.peak_xy_err_mm ?? "-"}</td>
+      <td>${t.elapsed_sim_s}</td>
+      <td style="text-align:left;color:var(--muted)">${reason}</td>
+    </tr>`;
+  }).join("");
+}
+document.querySelectorAll("button[data-filter]").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll("button[data-filter]").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    renderTable(btn.dataset.filter);
+  };
+});
+renderTable("all");
+
+// Simple bar chart of LiDAR error (cyan) & grasp radial residual (amber) for successful runs
+const succ = DATA.trials.filter(t => t.outcome === "success");
+const svg = document.getElementById("chart");
+if (succ.length) {
+  const padL = 50, padB = 45, padT = 20, w = 960 - padL - 20, h = 220 - padT - padB;
+  const maxVal = Math.max(12, ...succ.map(t => Math.max(t.lidar_error_mm || 0, t.grasp_radial_mm || 0)));
+  const step = w / succ.length;
+  let out = `<line x1="${padL}" y1="${padT+h}" x2="${padL+w}" y2="${padT+h}" stroke="#4b5c6e"/>`;
+  [0, 5, 10].forEach(v => {
+    const y = padT + h - (v / maxVal) * h;
+    out += `<line x1="${padL}" y1="${y}" x2="${padL+w}" y2="${y}" stroke="#263442" stroke-dasharray="3,3"/>`;
+    out += `<text x="${padL-6}" y="${y+4}" fill="#9fb0c0" font-size="11" text-anchor="end">${v}mm</text>`;
+  });
+  succ.forEach((t, i) => {
+    const x = padL + i * step + step * 0.15;
+    const bw = step * 0.30;
+    const h1 = ((t.lidar_error_mm || 0) / maxVal) * h;
+    const h2 = ((t.grasp_radial_mm || 0) / maxVal) * h;
+    out += `<rect x="${x}" y="${padT+h-h1}" width="${bw}" height="${h1}" fill="#65e1ce"><title>${t.name} LiDAR: ${t.lidar_error_mm} mm</title></rect>`;
+    out += `<rect x="${x+bw+2}" y="${padT+h-h2}" width="${bw}" height="${h2}" fill="#ffca69"><title>${t.name} Rim: ${t.grasp_radial_mm} mm</title></rect>`;
+    out += `<text x="${x+bw}" y="${padT+h+14}" fill="#9fb0c0" font-size="9" text-anchor="middle">${t.name.replace("t1_","").replace("t2_","T2_").slice(0,12)}</text>`;
+  });
+  out += `<text x="${padL+10}" y="15" fill="#65e1ce" font-size="11">■ LiDAR推定誤差 (mm)</text>`;
+  out += `<text x="${padL+160}" y="15" fill="#ffca69" font-size="11">■ 把持時 縁半径残差 (mm)</text>`;
+  svg.innerHTML = out;
+}
+</script>
+</body>
+</html>

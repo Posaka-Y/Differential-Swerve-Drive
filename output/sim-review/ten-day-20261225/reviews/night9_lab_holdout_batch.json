@@ -1,0 +1,37 @@
+{
+  "job_id": "night9_lab_holdout_batch",
+  "day": 9,
+  "slot": "night",
+  "track": "main",
+  "title": "最終ホールドアウト Isaac Lab ドメインランダム化一括採点（32環境・seed 2027）",
+  "job_status": "failed",
+  "duration_s": 0.1,
+  "model": "gpt-6.2-astra",
+  "reviewed_at": "2026-12-26T00:02:30.643146+09:00",
+  "context_docs": [
+    "10_day_plan",
+    "architecture_decisions_recent",
+    "progress_recent",
+    "night_sim_workflow",
+    "lab_distance_ramp_optuna"
+  ],
+  "review": {
+    "verdict": "blocked",
+    "summary": "Night 9の最終ホールドアウトは採点前に停止した。`lab_batch.py` 434行目の `args.usd.resolve(strict=True)` で、実行worktree内の `output/isaac-sim-2026-11-28-full` が見つからず、0.1秒で終了した。`lab-holdout-32.json` は生成されていない。32環境での性能は未評価であり、制御の回帰を示す結果ではない。",
+    "context_alignment": "32環境・seed 2027・摩擦係数0.25〜0.85・トルク倍率0.90〜1.10は、最終採点用に指定された条件であり、測定結果ではない。Night 5・6・8では `campaign.py`、今回は `lab_batch.py` が同じ既定USDのパス解決で停止している。まず両スクリプトに共通する資産参照を確認する。今回の結果によるシム検証も実機検証も成立していない。",
+    "risks_and_caveats": [
+      "ログから確認できるのは、キューのworktreeから既定パスを解決できなかったことまでである。資産本体の欠落、リンク切れ、参照先の指定違いは区別できない。",
+      "Day 1で接続した `output/isaac-sim-2026-11-29-lidar` は今回の既定パスと異なる。モデルの同一性を確認せずに代用すると、予定したホールドアウトとの比較条件が変わる。"
+    ],
+    "next_experiments": [
+      "キューと同じworktree・実行ユーザーで `lab_batch.py` の既定USDを特定し、親ディレクトリ、リンク先、USD本体を順に確認する。想定版の資産を照合したうえで、既定参照を復元するか、同じUSDの絶対パスを `--usd` で指定する。",
+      "修正後のパスが同じ実行環境で `resolve(strict=True)` を通り、読み取り可能であることを確認する。共通の起動前チェックを `lab_batch.py` と `campaign.py` のキュージョブに適用する。",
+      "USD参照以外は変更せず、元の32環境・seed 2027・ランダム化範囲・`cuda:0` で再実行する。正常終了と `lab-holdout-32.json` の生成を確認し、全32環境の結果と欠測の有無を照合してから採点する。"
+    ],
+    "hardware_reopen_checklist": [
+      "今回の未採点ジョブを根拠に実機設定を変更しない。再実行結果を現場へ渡す際は、USD・CAD・制御ライブラリの版を併記する。",
+      "実機の床・荷重・駆動版を記録し、対応する条件の走行ログで輪速・車体挙動をシムと照合する。候補の採否は人が確認する。"
+    ],
+    "follow_up_hypothesis": "先行Labジョブと今回の直接の停止要因は、制御条件ではなくworktreeからの既定USD参照不備である。想定版USDへの参照だけを直して434行目を通過すれば、今回の起動障害の切り分けを支持する。通過後のモデル読込み、32環境の完走、ホールドアウトの合否は別々に判定する。"
+  }
+}

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg width="95.10000000000001mm" height="60.10000000000001mm" viewBox="52.45 -130.05 95.10000000000001 60.10000000000001" style="background-color:white" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <g transform="translate(52.45 -69.95) scale(1 -1) translate(-52.45 130.05)">
+    <path d="M 52.5 -74.0 L 52.5 -74.0" fill="none" stroke="black" stroke-linecap="round" stroke-linejoin="round" stroke-width="0.1"/>
+    <path d="M 52.5 -74.0 A 4.0 4.0 0 0 0 56.5 -70.0" fill="none" stroke="black" stroke-width="0.1"/>
+    <path d="M 56.5 -70.0 L 143.5 -70.0" fill="none" stroke="black" stroke-linecap="round" stroke-linejoin="round" stroke-width="0.1"/>
+    <path d="M 143.5 -70.0 A 4.0 4.0 0 0 0 147.5 -74.0" fill="none" stroke="black" stroke-width="0.1"/>
+    <path d="M 147.5 -74.0 L 147.5 -126.0" fill="none" stroke="black" stroke-linecap="round" stroke-linejoin="round" stroke-width="0.1"/>
+    <path d="M 147.5 -126.0 A 4.0 4.0 0 0 0 143.5 -130.0" fill="none" stroke="black" stroke-width="0.1"/>
+    <path d="M 143.5 -130.0 L 56.5 -130.0" fill="none" stroke="black" stroke-linecap="round" stroke-linejoin="round" stroke-width="0.1"/>
+    <path d="M 56.5 -130.0 A 4.0 4.0 0 0 0 52.5 -126.0" fill="none" stroke="black" stroke-width="0.1"/>
+    <path d="M 52.5 -126.0 L 52.5 -74.0" fill="none" stroke="black" stroke-linecap="round" stroke-linejoin="round" stroke-width="0.1"/>
+  </g>
+</svg>

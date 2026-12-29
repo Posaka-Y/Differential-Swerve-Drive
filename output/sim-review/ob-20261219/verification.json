@@ -1,0 +1,574 @@
+{
+  "movies": [
+    {
+      "file": "swerve-ob.mp4",
+      "frames": 2652,
+      "seconds": 88.4,
+      "fps": 30,
+      "size": [
+        1920,
+        1080
+      ],
+      "format": "yuv420p(tv, bt709, progressive)",
+      "codec": "h264",
+      "sampled_frames": 54,
+      "max_mean_rgb_error": 2.872,
+      "longest_identical_following_frames": 0,
+      "sha256": "db3e5f65797a975ec60743f458c663531a5c4d46210784f3f56db11ed5952cd8"
+    },
+    {
+      "file": "swerve-30s.mp4",
+      "frames": 900,
+      "seconds": 30.0,
+      "fps": 30,
+      "size": [
+        1920,
+        1080
+      ],
+      "format": "yuv420p(tv, bt709, progressive)",
+      "codec": "h264",
+      "sampled_frames": 30,
+      "max_mean_rgb_error": 2.856,
+      "longest_identical_following_frames": 0,
+      "sha256": "d49550dc67e7117974a7264215e40643f5526af40bf3f78fc52a9ba0114aab62"
+    },
+    {
+      "file": "01-figure-eight.mp4",
+      "frames": 855,
+      "seconds": 28.5,
+      "fps": 30,
+      "size": [
+        1920,
+        1080
+      ],
+      "format": "yuv420p(tv, bt709, progressive)",
+      "codec": "h264",
+      "sampled_frames": 12,
+      "max_mean_rgb_error": 2.464,
+      "longest_identical_following_frames": 0,
+      "sha256": "f6311658e9494a02ec0ad0f6bcaede13820a417c64665567bc40a482aabcc017"
+    },
+    {
+      "file": "02-opening.mp4",
+      "frames": 1431,
+      "seconds": 47.7,
+      "fps": 30,
+      "size": [
+        1920,
+        1080
+      ],
+      "format": "yuv420p(tv, bt709, progressive)",
+      "codec": "h264",
+      "sampled_frames": 36,
+      "max_mean_rgb_error": 2.872,
+      "longest_identical_following_frames": 0,
+      "sha256": "2d9cf473490f5ee5508f09935a0444ebc68e85293b836039deefa1a44d64eae8"
+    },
+    {
+      "file": "03-parallel.mp4",
+      "frames": 258,
+      "seconds": 8.6,
+      "fps": 30,
+      "size": [
+        1920,
+        1080
+      ],
+      "format": "yuv420p(tv, bt709, progressive)",
+      "codec": "h264",
+      "sampled_frames": 3,
+      "max_mean_rgb_error": 2.536,
+      "longest_identical_following_frames": 0,
+      "sha256": "c7846ff3128072566cdb38e265c4ec3daf5b6a13593396c013e8a831811a56a5"
+    }
+  ],
+  "title_sha256": "2fa17f1b5813f99b2fa9da84c38c0d7134cc30efe86a5f72018a93d1411f48d3",
+  "drive": {
+    "contract": "8a81886e4bd5d1c044e9f323290cf5c87984d2ad6d5ab19e7af901cd8205d216",
+    "runs": [
+      {
+        "batch": "search-000",
+        "lane": 8,
+        "gyro_hz": 1000,
+        "trace_sha256": "7aa15e2b085e990457331da05253ff1567164fb1ee20d3ae3561245485ddc2c3",
+        "lane_input": {
+          "case": "aligned",
+          "params": {
+            "friction": 0.5,
+            "torque_scale": 1.1,
+            "wheel_armature": 0.00145,
+            "steer_armature": 0.0039,
+            "drag_nm": 0.025,
+            "lag_ms": 2,
+            "delay_ms": 14,
+            "roller_mu": 0.5750000000000001,
+            "lateral_mu": 0.035,
+            "bearing_nm": 0.0024000000000000002,
+            "spring_scale": 1.35,
+            "suspension_damping": 6.0,
+            "radius_m": 0.0336,
+            "toe1": 0.0,
+            "toe2": 0.0,
+            "toe3": 0.0
+          },
+          "mirrored": false,
+          "name": "cross20",
+          "setting": "repeat",
+          "tune": {
+            "kp_xy": 2.0,
+            "kp_yaw": 2.5,
+            "lead_time_s": 0.055,
+            "kv_accel_ff_s": 0.015,
+            "kd_end_s": 0.0
+          },
+          "arm": "current",
+          "fixed_upper_deg_mm": [
+            -180.0,
+            -156.0,
+            -65.0,
+            0.0
+          ]
+        },
+        "score": {
+          "case": "aligned",
+          "setting": "repeat",
+          "target_mps": 2.0,
+          "reason": "trajectory follower: position error 150.8 mm exceeded 150 mm",
+          "motion_s": 2.951,
+          "rest_fault": null,
+          "finished": false,
+          "settled": false,
+          "both_fast": false,
+          "returned": false,
+          "success": false,
+          "valid": true,
+          "peak_rpm": 593.5311279296875,
+          "command_rpm": 559.0889892578125,
+          "crossings": [
+            {
+              "f405_mps": null,
+              "f405_at_s": null,
+              "f405_lead_mm": null,
+              "f405_approach_mm": null,
+              "truth_mps": null,
+              "truth_at_s": null,
+              "truth_lead_mm": null,
+              "truth_approach_mm": null
+            },
+            {
+              "f405_mps": null,
+              "f405_at_s": null,
+              "f405_lead_mm": null,
+              "f405_approach_mm": null,
+              "truth_mps": null,
+              "truth_at_s": null,
+              "truth_lead_mm": null,
+              "truth_approach_mm": null
+            }
+          ],
+          "f405_peak_mm": 150.8,
+          "f405_normal_peak_mm": 37.864116673569164,
+          "truth_peak_mm": 173.04531506371774,
+          "truth_normal_peak_mm": 50.44684730085456,
+          "steer_hp_deg": 0.8379838332997932,
+          "yaw_peak_deg": 0.6548355145275155,
+          "phase_fraction": 0.3127329766617793
+        }
+      },
+      {
+        "batch": "search-001",
+        "lane": 8,
+        "gyro_hz": 1000,
+        "trace_sha256": "bcef8b047fb408ed9db0e832b5c6373cd76506fa7623b36a7b16a83ad8561987",
+        "lane_input": {
+          "case": "aligned",
+          "params": {
+            "friction": 0.5,
+            "torque_scale": 1.1,
+            "wheel_armature": 0.00145,
+            "steer_armature": 0.0039,
+            "drag_nm": 0.025,
+            "lag_ms": 2,
+            "delay_ms": 14,
+            "roller_mu": 0.5750000000000001,
+            "lateral_mu": 0.035,
+            "bearing_nm": 0.0024000000000000002,
+            "spring_scale": 1.35,
+            "suspension_damping": 6.0,
+            "radius_m": 0.0336,
+            "toe1": 0.0,
+            "toe2": 0.0,
+            "toe3": 0.0
+          },
+          "mirrored": false,
+          "name": "cross20",
+          "setting": "t6",
+          "tune": {
+            "kp_xy": 5.0,
+            "kp_yaw": 2.5,
+            "lead_time_s": 0.055,
+            "kv_accel_ff_s": 0.015,
+            "kd_end_s": 0.0
+          },
+          "arm": "current",
+          "fixed_upper_deg_mm": [
+            -180.0,
+            -156.0,
+            -65.0,
+            0.0
+          ]
+        },
+        "score": {
+          "case": "aligned",
+          "setting": "t6",
+          "target_mps": 2.0,
+          "reason": "settled",
+          "motion_s": 9.409,
+          "rest_fault": null,
+          "finished": true,
+          "settled": true,
+          "both_fast": true,
+          "returned": true,
+          "success": true,
+          "valid": true,
+          "peak_rpm": 638.5454711914062,
+          "command_rpm": 587.7570190429688,
+          "crossings": [
+            {
+              "f405_mps": 2.046287569050739,
+              "f405_at_s": 2.6399999999999997,
+              "f405_lead_mm": 94.5622813043728,
+              "f405_approach_mm": 88.99627824446026,
+              "truth_mps": 2.0597197699641034,
+              "truth_at_s": 2.6399999999999997,
+              "truth_lead_mm": 120.2229649536507,
+              "truth_approach_mm": 114.49288132591593
+            },
+            {
+              "f405_mps": 2.073445563096661,
+              "f405_at_s": 6.28,
+              "f405_lead_mm": 63.29497365023401,
+              "f405_approach_mm": 63.29497365023401,
+              "truth_mps": 2.087532801387427,
+              "truth_at_s": 6.28,
+              "truth_lead_mm": 57.09964448609836,
+              "truth_approach_mm": 57.09964448609836
+            }
+          ],
+          "f405_peak_mm": 95.00183021534916,
+          "f405_normal_peak_mm": 25.140037450414333,
+          "truth_peak_mm": 120.25166102352922,
+          "truth_normal_peak_mm": 32.7411176327303,
+          "steer_hp_deg": 0.5471154527604554,
+          "yaw_peak_deg": 0.9239887139056593,
+          "phase_fraction": 1.0,
+          "truth_end_mm": 8.827461698530014,
+          "truth_end_deg": -0.44273391615817315,
+          "f405_end_mm": 2.6377973145960723,
+          "rest_shift_mm": 6.291060736597775,
+          "rest_peak_rpm": 8.344497680664062,
+          "terminal_error_mm": 3.75,
+          "f405_slower_peak_mps": 2.046287569050739,
+          "f405_exit_mm": 94.5622813043728,
+          "truth_slower_peak_mps": 2.0597197699641034,
+          "truth_exit_mm": 120.2229649536507,
+          "truth_cross_rms_mm": 16.266747274398632
+        }
+      },
+      {
+        "batch": "search-001",
+        "lane": 1,
+        "gyro_hz": 1000,
+        "trace_sha256": "bcef8b047fb408ed9db0e832b5c6373cd76506fa7623b36a7b16a83ad8561987",
+        "lane_input": {
+          "case": "reference",
+          "params": {
+            "friction": 0.5,
+            "torque_scale": 1.1,
+            "wheel_armature": 0.00145,
+            "steer_armature": 0.0039,
+            "drag_nm": 0.025,
+            "lag_ms": 2,
+            "delay_ms": 14,
+            "roller_mu": 0.5750000000000001,
+            "lateral_mu": 0.035,
+            "bearing_nm": 0.0024000000000000002,
+            "spring_scale": 1.35,
+            "suspension_damping": 6.0,
+            "radius_m": 0.0336,
+            "toe1": 1.7000000000000002,
+            "toe2": 1.0,
+            "toe3": 3.7
+          },
+          "mirrored": false,
+          "name": "cross20",
+          "setting": "t6",
+          "tune": {
+            "kp_xy": 5.0,
+            "kp_yaw": 2.5,
+            "lead_time_s": 0.055,
+            "kv_accel_ff_s": 0.015,
+            "kd_end_s": 0.0
+          },
+          "arm": "current",
+          "fixed_upper_deg_mm": [
+            -180.0,
+            -156.0,
+            -65.0,
+            0.0
+          ]
+        },
+        "score": {
+          "case": "reference",
+          "setting": "t6",
+          "target_mps": 2.0,
+          "reason": "settled",
+          "motion_s": 9.531,
+          "rest_fault": null,
+          "finished": true,
+          "settled": true,
+          "both_fast": true,
+          "returned": false,
+          "success": false,
+          "valid": true,
+          "peak_rpm": 611.9808349609375,
+          "command_rpm": 594.8049926757812,
+          "crossings": [
+            {
+              "f405_mps": 2.0469045110456126,
+              "f405_at_s": 2.6500000000000004,
+              "f405_lead_mm": 105.92071471636541,
+              "f405_approach_mm": 91.99602721168988,
+              "truth_mps": 2.060353327557523,
+              "truth_at_s": 2.6500000000000004,
+              "truth_lead_mm": 138.22208919390147,
+              "truth_approach_mm": 115.91971636353333
+            },
+            {
+              "f405_mps": 2.078410069959112,
+              "f405_at_s": 6.46,
+              "f405_lead_mm": 82.13767795873369,
+              "f405_approach_mm": 75.85150906894077,
+              "truth_mps": 2.09208788660341,
+              "truth_at_s": 6.46,
+              "truth_lead_mm": 65.22608814344444,
+              "truth_approach_mm": 56.369077790250245
+            }
+          ],
+          "f405_peak_mm": 121.89264943095588,
+          "f405_normal_peak_mm": 63.48760585194999,
+          "truth_peak_mm": 146.2044898172334,
+          "truth_normal_peak_mm": 65.44680766405504,
+          "steer_hp_deg": 0.5746824997186161,
+          "yaw_peak_deg": 4.306119025394873,
+          "phase_fraction": 1.0,
+          "truth_end_mm": 34.80150390705256,
+          "truth_end_deg": -0.4175481956931911,
+          "f405_end_mm": 7.308818071275553,
+          "rest_shift_mm": 12.113505490167004,
+          "rest_peak_rpm": 9.492822647094727,
+          "terminal_error_mm": 4.52,
+          "f405_slower_peak_mps": 2.0469045110456126,
+          "f405_exit_mm": 105.92071471636541,
+          "truth_slower_peak_mps": 2.060353327557523,
+          "truth_exit_mm": 138.22208919390147,
+          "truth_cross_rms_mm": 28.86523282737062
+        }
+      }
+    ]
+  },
+  "parallel": {
+    "batch": "search-001",
+    "sha256": "bcef8b047fb408ed9db0e832b5c6373cd76506fa7623b36a7b16a83ad8561987",
+    "runs": 48,
+    "reached": 23,
+    "passed": 15
+  },
+  "opening": {
+    "trace_sha256": "5b1622aafdd67c2b9bfd6abb2ffd78ffca4a7158b74c07ba09b1b9319355d717",
+    "source_count": 5581,
+    "tip_max_m": 6.866350197783356e-16,
+    "held_max_m": 3.926463288927806e-05,
+    "stored": [
+      "Red04",
+      "Red09",
+      "Red10",
+      "Red11"
+    ],
+    "releases": [
+      {
+        "ball": "Red04",
+        "settled_s": 1.244,
+        "rim_clearance_mm": 5.389952584381019,
+        "center_in_basket_m": [
+          0.017678868342020773,
+          0.07955289755315066,
+          0.04449997943649282
+        ],
+        "t_s": 39.620000000000005
+      },
+      {
+        "ball": "Red09",
+        "settled_s": 1.3980000000000001,
+        "rim_clearance_mm": 5.350778021897207,
+        "center_in_basket_m": [
+          -0.036656767596344564,
+          0.07467336775148926,
+          0.0444999837442238
+        ],
+        "t_s": 61.438
+      },
+      {
+        "ball": "Red10",
+        "settled_s": 1.264,
+        "rim_clearance_mm": 5.389957365443343,
+        "center_in_basket_m": [
+          0.0597954850088152,
+          0.048983582401036396,
+          0.044499976818195106
+        ],
+        "t_s": 81.672
+      },
+      {
+        "ball": "Red11",
+        "settled_s": 1.104,
+        "rim_clearance_mm": 5.350726048801713,
+        "center_in_basket_m": [
+          -0.07138133932817099,
+          0.04281553257526136,
+          0.04450003394495736
+        ],
+        "t_s": 110.196
+      }
+    ],
+    "notes": "push proxy; then CAD-checked planned base and arm",
+    "duration_s": 111.596
+  },
+  "scene_validation": [
+    {
+      "shot": "cover",
+      "frames": 108,
+      "xyz_error_mm": 1.537799831918818e-06,
+      "held_frames": 0,
+      "cup_error_mm": 0
+    },
+    {
+      "shot": "module",
+      "frames": 120,
+      "xyz_error_mm": 6.369129546186878e-05,
+      "held_frames": 0,
+      "cup_error_mm": 0
+    },
+    {
+      "shot": "parallel",
+      "frames": 258,
+      "xyz_error_mm": 0.0010093083222720977,
+      "held_frames": 0,
+      "cup_error_mm": 0
+    },
+    {
+      "shot": "baseline",
+      "frames": 165,
+      "xyz_error_mm": 0.00011798305024894267,
+      "held_frames": 0,
+      "cup_error_mm": 0
+    },
+    {
+      "shot": "cross",
+      "frames": 375,
+      "xyz_error_mm": 0.0002105120881839663,
+      "held_frames": 0,
+      "cup_error_mm": 0
+    },
+    {
+      "shot": "offset",
+      "frames": 195,
+      "xyz_error_mm": 0.0001078174933934447,
+      "held_frames": 0,
+      "cup_error_mm": 0
+    },
+    {
+      "shot": "clear",
+      "frames": 135,
+      "xyz_error_mm": 0.0002388837865275353,
+      "held_frames": 0,
+      "cup_error_mm": 0
+    },
+    {
+      "shot": "approach",
+      "frames": 105,
+      "xyz_error_mm": 0.00022252400722067023,
+      "held_frames": 0,
+      "cup_error_mm": 0
+    },
+    {
+      "shot": "pickup",
+      "frames": 150,
+      "xyz_error_mm": 0.00022252400722067023,
+      "held_frames": 73,
+      "cup_error_mm": 0.03930005232646016
+    },
+    {
+      "shot": "lift",
+      "frames": 75,
+      "xyz_error_mm": 0.00022252400810884865,
+      "held_frames": 75,
+      "cup_error_mm": 0.04330534919869343
+    },
+    {
+      "shot": "drop",
+      "frames": 112,
+      "xyz_error_mm": 0.0002384185791015625,
+      "held_frames": 56,
+      "cup_error_mm": 0.03934576959995397
+    },
+    {
+      "shot": "second",
+      "frames": 138,
+      "xyz_error_mm": 0.00022252400722067023,
+      "held_frames": 72,
+      "cup_error_mm": 0.04296459375107824
+    },
+    {
+      "shot": "red09",
+      "frames": 69,
+      "xyz_error_mm": 0.00022252400722067023,
+      "held_frames": 20,
+      "cup_error_mm": 0.039348676630114245
+    },
+    {
+      "shot": "third",
+      "frames": 126,
+      "xyz_error_mm": 0.00022252400722067023,
+      "held_frames": 67,
+      "cup_error_mm": 0.04283492053207642
+    },
+    {
+      "shot": "red10",
+      "frames": 63,
+      "xyz_error_mm": 0.00022252400810884865,
+      "held_frames": 18,
+      "cup_error_mm": 0.039282355107838805
+    },
+    {
+      "shot": "around",
+      "frames": 240,
+      "xyz_error_mm": 0.0001907348643470641,
+      "held_frames": 116,
+      "cup_error_mm": 0.040229287228307556
+    },
+    {
+      "shot": "red11",
+      "frames": 100,
+      "xyz_error_mm": 0.00022252400722067023,
+      "held_frames": 63,
+      "cup_error_mm": 0.03934757143919523
+    },
+    {
+      "shot": "finale",
+      "frames": 118,
+      "xyz_error_mm": 0.00022252400722067023,
+      "held_frames": 0,
+      "cup_error_mm": 0
+    }
+  ]
+}

@@ -1,0 +1,290 @@
+{
+  "cross17-A.json": {
+    "plan_sha256": "c74156c22c91aaf5f8d1ce2a071e5b32716549c4dcb71fd471c53072432788bd",
+    "kp_xy": 2.0,
+    "checks": [
+      {
+        "passed": true,
+        "rejected_count": 0,
+        "steps": 915,
+        "duration_s": 8.94875714525722,
+        "total_length_m": 11.276175174537165,
+        "max_wheel_rpm": 499.501708984375,
+        "max_steer_rate_deg_s": 422.375,
+        "max_steer_accel_deg_s2": 2600.0,
+        "max_speed_mps": 1.7,
+        "max_omega_rad_s": 0.0,
+        "max_radius_m": 4.244203659312501,
+        "bbox": {
+          "min_x_m": -4.244203659312501,
+          "max_x_m": 0.0,
+          "min_y_m": -0.7941222072364873,
+          "max_y_m": 0.7941222072364869
+        },
+        "error": null,
+        "max_steer_jerk_deg_s3": 72000.0,
+        "dt_s": 0.01
+      },
+      {
+        "passed": true,
+        "rejected_count": 0,
+        "steps": 683,
+        "duration_s": 8.94875714525722,
+        "total_length_m": 11.276175174537165,
+        "max_wheel_rpm": 499.501708984375,
+        "max_steer_rate_deg_s": 420.4982604980469,
+        "max_steer_accel_deg_s2": 2600.0,
+        "max_speed_mps": 1.7,
+        "max_omega_rad_s": 0.0,
+        "max_radius_m": 4.244203659312501,
+        "bbox": {
+          "min_x_m": -4.244203659312501,
+          "max_x_m": 0.0,
+          "min_y_m": -0.7941222072364873,
+          "max_y_m": 0.7941222072364869
+        },
+        "error": null,
+        "max_steer_jerk_deg_s3": 72000.00904224536,
+        "dt_s": 0.0135
+      },
+      {
+        "passed": true,
+        "rejected_count": 0,
+        "steps": 468,
+        "duration_s": 8.94875714525722,
+        "total_length_m": 11.276175174537165,
+        "max_wheel_rpm": 499.501708984375,
+        "max_steer_rate_deg_s": 422.375,
+        "max_steer_accel_deg_s2": 2600.0,
+        "max_speed_mps": 1.7,
+        "max_omega_rad_s": 0.0,
+        "max_radius_m": 4.244203659312501,
+        "bbox": {
+          "min_x_m": -4.244203659312501,
+          "max_x_m": 0.0,
+          "min_y_m": -0.7941222072364873,
+          "max_y_m": 0.7941222072364869
+        },
+        "error": null,
+        "max_steer_jerk_deg_s3": 72000.0,
+        "dt_s": 0.02
+      }
+    ]
+  },
+  "cross17-B.json": {
+    "plan_sha256": "14c8cb025423d9bafdbc5a2db2bc27508b1b57fc5939ed8e479afd1eb72141a5",
+    "kp_xy": 3.0,
+    "checks": [
+      {
+        "passed": true,
+        "rejected_count": 0,
+        "steps": 915,
+        "duration_s": 8.94875714525722,
+        "total_length_m": 11.276175174537165,
+        "max_wheel_rpm": 499.501708984375,
+        "max_steer_rate_deg_s": 422.375,
+        "max_steer_accel_deg_s2": 2600.0,
+        "max_speed_mps": 1.7,
+        "max_omega_rad_s": 0.0,
+        "max_radius_m": 4.244203659312501,
+        "bbox": {
+          "min_x_m": -4.244203659312501,
+          "max_x_m": 0.0,
+          "min_y_m": -0.7941222072364873,
+          "max_y_m": 0.7941222072364869
+        },
+        "error": null,
+        "max_steer_jerk_deg_s3": 72000.0,
+        "dt_s": 0.01
+      },
+      {
+        "passed": true,
+        "rejected_count": 0,
+        "steps": 683,
+        "duration_s": 8.94875714525722,
+        "total_length_m": 11.276175174537165,
+        "max_wheel_rpm": 499.501708984375,
+        "max_steer_rate_deg_s": 420.4982604980469,
+        "max_steer_accel_deg_s2": 2600.0,
+        "max_speed_mps": 1.7,
+        "max_omega_rad_s": 0.0,
+        "max_radius_m": 4.244203659312501,
+        "bbox": {
+          "min_x_m": -4.244203659312501,
+          "max_x_m": 0.0,
+          "min_y_m": -0.7941222072364873,
+          "max_y_m": 0.7941222072364869
+        },
+        "error": null,
+        "max_steer_jerk_deg_s3": 72000.00904224536,
+        "dt_s": 0.0135
+      },
+      {
+        "passed": true,
+        "rejected_count": 0,
+        "steps": 468,
+        "duration_s": 8.94875714525722,
+        "total_length_m": 11.276175174537165,
+        "max_wheel_rpm": 499.501708984375,
+        "max_steer_rate_deg_s": 422.375,
+        "max_steer_accel_deg_s2": 2600.0,
+        "max_speed_mps": 1.7,
+        "max_omega_rad_s": 0.0,
+        "max_radius_m": 4.244203659312501,
+        "bbox": {
+          "min_x_m": -4.244203659312501,
+          "max_x_m": 0.0,
+          "min_y_m": -0.7941222072364873,
+          "max_y_m": 0.7941222072364869
+        },
+        "error": null,
+        "max_steer_jerk_deg_s3": 72000.0,
+        "dt_s": 0.02
+      }
+    ]
+  },
+  "cross20-A.json": {
+    "plan_sha256": "c4d125d4703002478c3b4e36468c1509db92adcc9fea263855f36c29d591770a",
+    "kp_xy": 2.0,
+    "checks": [
+      {
+        "passed": true,
+        "rejected_count": 0,
+        "steps": 899,
+        "duration_s": 8.787347012949779,
+        "total_length_m": 11.276175174537165,
+        "max_wheel_rpm": 587.6490478515625,
+        "max_steer_rate_deg_s": 422.375,
+        "max_steer_accel_deg_s2": 2600.0,
+        "max_speed_mps": 2.0,
+        "max_omega_rad_s": 0.0,
+        "max_radius_m": 4.244203659312501,
+        "bbox": {
+          "min_x_m": -4.244203659312501,
+          "max_x_m": 0.0,
+          "min_y_m": -0.7941222072364873,
+          "max_y_m": 0.7941222072364869
+        },
+        "error": null,
+        "max_steer_jerk_deg_s3": 72000.00076293945,
+        "dt_s": 0.01
+      },
+      {
+        "passed": true,
+        "rejected_count": 0,
+        "steps": 671,
+        "duration_s": 8.787347012949779,
+        "total_length_m": 11.276175174537165,
+        "max_wheel_rpm": 587.6490478515625,
+        "max_steer_rate_deg_s": 420.4982604980469,
+        "max_steer_accel_deg_s2": 2600.0,
+        "max_speed_mps": 2.0,
+        "max_omega_rad_s": 0.0,
+        "max_radius_m": 4.244203659312501,
+        "bbox": {
+          "min_x_m": -4.244203659312501,
+          "max_x_m": 0.0,
+          "min_y_m": -0.7941222072364873,
+          "max_y_m": 0.7941222072364869
+        },
+        "error": null,
+        "max_steer_jerk_deg_s3": 72000.00904224536,
+        "dt_s": 0.0135
+      },
+      {
+        "passed": true,
+        "rejected_count": 0,
+        "steps": 460,
+        "duration_s": 8.787347012949779,
+        "total_length_m": 11.276175174537165,
+        "max_wheel_rpm": 587.6490478515625,
+        "max_steer_rate_deg_s": 422.375,
+        "max_steer_accel_deg_s2": 2600.0,
+        "max_speed_mps": 2.0,
+        "max_omega_rad_s": 0.0,
+        "max_radius_m": 4.244203659312501,
+        "bbox": {
+          "min_x_m": -4.244203659312501,
+          "max_x_m": 0.0,
+          "min_y_m": -0.7941222072364873,
+          "max_y_m": 0.7941222072364869
+        },
+        "error": null,
+        "max_steer_jerk_deg_s3": 72000.0,
+        "dt_s": 0.02
+      }
+    ]
+  },
+  "cross20-B.json": {
+    "plan_sha256": "8891a9e4937c9782c8428fff2bdd5e43b0de1ec4c8d8f56d846a37d58d429e48",
+    "kp_xy": 3.0,
+    "checks": [
+      {
+        "passed": true,
+        "rejected_count": 0,
+        "steps": 899,
+        "duration_s": 8.787347012949779,
+        "total_length_m": 11.276175174537165,
+        "max_wheel_rpm": 587.6490478515625,
+        "max_steer_rate_deg_s": 422.375,
+        "max_steer_accel_deg_s2": 2600.0,
+        "max_speed_mps": 2.0,
+        "max_omega_rad_s": 0.0,
+        "max_radius_m": 4.244203659312501,
+        "bbox": {
+          "min_x_m": -4.244203659312501,
+          "max_x_m": 0.0,
+          "min_y_m": -0.7941222072364873,
+          "max_y_m": 0.7941222072364869
+        },
+        "error": null,
+        "max_steer_jerk_deg_s3": 72000.00076293945,
+        "dt_s": 0.01
+      },
+      {
+        "passed": true,
+        "rejected_count": 0,
+        "steps": 671,
+        "duration_s": 8.787347012949779,
+        "total_length_m": 11.276175174537165,
+        "max_wheel_rpm": 587.6490478515625,
+        "max_steer_rate_deg_s": 420.4982604980469,
+        "max_steer_accel_deg_s2": 2600.0,
+        "max_speed_mps": 2.0,
+        "max_omega_rad_s": 0.0,
+        "max_radius_m": 4.244203659312501,
+        "bbox": {
+          "min_x_m": -4.244203659312501,
+          "max_x_m": 0.0,
+          "min_y_m": -0.7941222072364873,
+          "max_y_m": 0.7941222072364869
+        },
+        "error": null,
+        "max_steer_jerk_deg_s3": 72000.00904224536,
+        "dt_s": 0.0135
+      },
+      {
+        "passed": true,
+        "rejected_count": 0,
+        "steps": 460,
+        "duration_s": 8.787347012949779,
+        "total_length_m": 11.276175174537165,
+        "max_wheel_rpm": 587.6490478515625,
+        "max_steer_rate_deg_s": 422.375,
+        "max_steer_accel_deg_s2": 2600.0,
+        "max_speed_mps": 2.0,
+        "max_omega_rad_s": 0.0,
+        "max_radius_m": 4.244203659312501,
+        "bbox": {
+          "min_x_m": -4.244203659312501,
+          "max_x_m": 0.0,
+          "min_y_m": -0.7941222072364873,
+          "max_y_m": 0.7941222072364869
+        },
+        "error": null,
+        "max_steer_jerk_deg_s3": 72000.0,
+        "dt_s": 0.02
+      }
+    ]
+  }
+}

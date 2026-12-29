@@ -10,6 +10,9 @@
 typedef enum {
     FDCAN_BUS_CENTRAL = 0,
     FDCAN_BUS_C620 = 1,
+    /* Central V2 logical CAN3 (J301) and CAN1 (J401). */
+    FDCAN_DRIVE_FD = 2,
+    FDCAN_SENSOR_CLASSIC = 3,
 } fdcan_bus_t;
 
 typedef enum {
@@ -30,6 +33,8 @@ typedef struct {
 } fdcan_frame_t;
 
 bool fdcan_init(fdcan_bus_t bus, fdcan_mode_t mode);
+/* UPD1 and drive-v2 control on a shared CAN-FD bus. */
+bool fdcan_filter_drive_v3(uint8_t unit_id);
 /* Output-disabled protocol monitor: accept own trajectory, COMMIT and ESTOP. */
 bool fdcan_filter_central_unit(uint8_t unit_id);
 
@@ -38,6 +43,19 @@ bool fdcan_send(fdcan_bus_t bus, const fdcan_frame_t *frame);
 
 /* Pops one frame from RX FIFO0. Returns false if empty. */
 bool fdcan_receive(fdcan_bus_t bus, fdcan_frame_t *frame);
+
+#ifdef DSD_CAN_RELAY
+/* One producer per bus (its IT0), single consumer (central loop). */
+typedef struct {
+    uint32_t arrival_us;
+    uint16_t id;
+    uint8_t dlc;
+    uint8_t data[64];
+} fdcan_rx_event_t;
+void fdcan_rx_start(void);
+bool fdcan_rx_pop(fdcan_bus_t bus,uint32_t now_us,fdcan_rx_event_t *event);
+uint32_t fdcan_rx_losses(fdcan_bus_t bus);
+#endif
 
 /* Raw PSR register for diagnostics (LEC[2:0], EP bit5, EW bit6, BO bit7). */
 uint32_t fdcan_protocol_status(fdcan_bus_t bus);

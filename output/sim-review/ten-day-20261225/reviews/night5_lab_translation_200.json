@@ -1,0 +1,37 @@
+{
+  "job_id": "night5_lab_translation_200",
+  "day": 5,
+  "slot": "night",
+  "track": "main",
+  "title": "Lab 並進8方向 Optuna 速度拡大（200 rpm・3 m）",
+  "job_status": "failed",
+  "duration_s": 0.1,
+  "model": "gpt-6.2-astra",
+  "reviewed_at": "2026-12-26T00:01:43.096313+09:00",
+  "context_docs": [
+    "10_day_plan",
+    "architecture_decisions_recent",
+    "progress_recent",
+    "night_sim_workflow",
+    "lab_distance_ramp_optuna"
+  ],
+  "review": {
+    "verdict": "blocked",
+    "summary": "Night 5の並進8方向試験は、`campaign.py` 243行目の `args.usd.resolve(strict=True)` で、worktree内の `output/isaac-sim-2026-11-28-full` が見つからず、0.1秒で停止した。出力ディレクトリは存在するが成果物はない。200 rpm・3 mの基準走行もOptuna探索も開始しておらず、速度を上げたときの直進性と操舵補正ゲインの効果は未評価である。",
+    "context_alignment": "Night 5は、Night 1の120 rpm・3 mと同じ8方向並進を200 rpmへ拡張する計画だった。Night 1の並進試験とNight 2のランプ試験も既定USDのパス解決で停止している。今回は同じ起動障害の再発であり、120 rpmと200 rpmの性能差や制御回帰を示す結果ではない。",
+    "risks_and_caveats": [
+      "例外はUSDのパス解決で発生しており、制御・F405ライブラリのロードやGPUでの走行が可能かは、このログでは確認できない。",
+      "進捗記録にある `output/isaac-sim-2026-11-29-lidar` は今回の既定参照先とは異なる。同等性を確認せずに代用すると、速度だけを変えた比較にならない。"
+    ],
+    "next_experiments": [
+      "同じworktreeで `campaign.py` の既定USD名を確認し、`output/isaac-sim-2026-11-28-full` の未配置とリンク切れを切り分ける。想定版を復元するか、同じ版のUSDを `--usd` で明示する。",
+      "夜間キュー投入前に、実行ユーザーでUSDと両共有ライブラリのパスを解決し、参照先と版を記録する。短い基準走行でステージとライブラリがロードされ、走行指標が保存されることを確かめる。",
+      "同じモデル・制御版で120 rpmと200 rpmを速度別の出力先に再実行する。各速度で補正OFFを先に測り、200 rpm・3 mは計画どおり8環境・24試行で探索する。候補と現行を別シードで比較し、方向別の横ずれRMS・ピークに加え、停止誤差とヨーの悪化も確認する。"
+    ],
+    "hardware_reopen_checklist": [
+      "今回は実機へ渡す候補がないため、現行設定を維持する。再試験で候補が得られても自動反映しない。",
+      "現場では床・荷重・制御版を記録し、現行設定の120 rpmから確認して200 rpmへ進む。3 mの各方向で床の目印などを独立した基準に使い、横ずれ・停止位置をF405推定およびシムと照合する。"
+    ],
+    "follow_up_hypothesis": "Night 1・2・5に共通する直接の停止要因は、速度や目的関数ではなく、キュー実行時のworktreeから既定USDを参照できないことである。制御条件を変えずに想定版USDへの参照だけを修復し、各ジョブで243行目のUSD解決を通過するか確認する。その後のロード失敗や走行性能は別に判定する。"
+  }
+}

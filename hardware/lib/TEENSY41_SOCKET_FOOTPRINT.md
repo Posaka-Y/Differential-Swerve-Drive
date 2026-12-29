@@ -1,3 +1,5 @@
+> 2026-10-21: Current central PCB uses the raised variant `CentralParts:Teensy41_Socket_2x24_Raised_Breakout`, with 3D assembly, 1.02mm drills and two socket-row courtyards. See [mechanical update](../../docs/electrical/CENTRAL_SPI_TEENSY_MECHANICS_2026-10-21.md). Full no-parts-under restriction below applies to the original variant, and is superseded for the current central board.
+
 # Teensy 4.1 socket footprint
 
 `DifferentialSwerve:Teensy41_Socket_2x24` places two 1x24 through-hole socket strips as one 48-pad footprint. It is a reusable library asset; it has not been placed on the central PCB.

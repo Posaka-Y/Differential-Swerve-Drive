@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "handoff_id": "ob-demo-20261219",
+  "recorded": "2026-12-18T15:12:48+00:00",
+  "scope": "Existing application images for offline comparison only. No new firmware release.",
+  "toolchain": {
+    "arm-none-eabi-gcc": "13.2.1",
+    "cmake": "3.28.3",
+    "ninja": "1.11.1"
+  },
+  "this_session": {
+    "demo_switch_implemented": false,
+    "hardware_connected": false,
+    "flash_performed": false,
+    "live_readback": false,
+    "motion_test": false
+  },
+  "roles": {
+    "drive": {
+      "reference": "reference/drive_rc_g474.bin",
+      "board": "drive-custom-g474re-dual-bank-can-maintenance-v1",
+      "version": "0.1.0-dev.16-can-maintenance.1",
+      "release_id": "drive-can-maintenance-dev16",
+      "recorded_id": "cbc11e52",
+      "build_id": "cbc11e52d0de8a1557ee8f5baba79323d5909b38ee8e2d55c40266ecd33a75de",
+      "image_bytes": 24132,
+      "sha256": "3904b53f724ccc0e077e57928bfb489a846c75f5f765c3b83c30f3f66df4a683",
+      "crc32": "4f52ac24",
+      "source_commit": "7a0542097a6c1a9df0c2d1ec5524920e9a891a4d",
+      "configuration": {
+        "DRIVE_CAN_MAINTENANCE": "ON",
+        "SIMSYNC_STEER_CANDIDATE": "ON",
+        "RC_DRIVE_COULOMB_FF": 450,
+        "RC_VARIANT_VERSION": "0.1.0-dev.16-can-maintenance.1",
+        "CMAKE_BUILD_TYPE": "Release"
+      },
+      "rebuild_matches_reference": true,
+      "units": [
+        1,
+        2,
+        3
+      ]
+    },
+    "central": {
+      "reference": "reference/central_v2_monitor.bin",
+      "board": "central-v2-g474re",
+      "version": null,
+      "release_id": "central-v2-update-display-20261213",
+      "recorded_id": "8506565f",
+      "build_id": "8506565f4ef74977145d35af113cd5d085d0ed8442d938767bbb0a406eed0dfb",
+      "image_bytes": 33276,
+      "sha256": "8506565f4ef74977145d35af113cd5d085d0ed8442d938767bbb0a406eed0dfb",
+      "crc32": "fc41d04b",
+      "source_commit": "c4996df0eac4e774c786962618ab4ab72ba59451",
+      "configuration": {
+        "overlay": "--indicator"
+      },
+      "rebuild_matches_reference": true,
+      "id_kind": "image SHA-256 prefix",
+      "recipe": "firmware/central_odom_relay/build.sh",
+      "base_commit": "d32fbddd0ac200bd5a70031e0191b45dbedbc27f"
+    },
+    "odometry": {
+      "reference": "reference/odom_can_f405.bin",
+      "board": "odom-f405rg-v2-sector4",
+      "version": "0.1.0-dev.14",
+      "release_id": "odom-can-dev14",
+      "recorded_id": "378cf82f",
+      "build_id": "378cf82fce5f73b01d88adb5b69ad5e79667790a7876bc1117e2228f76e9cf3c",
+      "image_bytes": 16536,
+      "sha256": "1c6d3cd81259c7b83c8fa3f160ff55f8fa6f52bfcd11c3a6f51af2cc6d92b6ff",
+      "crc32": "6176ec3e",
+      "source_commit": "10d99bcc448a1d57df6252cc6b3865533977785b",
+      "configuration": {
+        "ODOM_CAN_MAINTENANCE": "ON",
+        "CMAKE_BUILD_TYPE": "Release"
+      },
+      "rebuild_matches_reference": true,
+      "config_revision": 6
+    },
+    "upper": {
+      "reference": "reference/upper_rzs_drive_f405.bin",
+      "board": "upper-f405rg-r01-sector4",
+      "version": null,
+      "release_id": null,
+      "recorded_id": "6e8ee084",
+      "build_id": "6e8ee084f4da8ec49eef9dfa878c60335be709f45c812f9e1b979875b8b74d04",
+      "image_bytes": 16728,
+      "sha256": "a849204b62199ee5f611c99d7de1ede7e702d587ab71c4fbe9bfdb7c2717192f",
+      "crc32": "9af2ec22",
+      "source_commit": "4e2da68a482aa1d12747ea7480d8d31af7b705c3",
+      "configuration": {
+        "UPPER_CAN_MAINTENANCE": "ON",
+        "ODOM_CAN_MAINTENANCE": "ON"
+      },
+      "rebuild_matches_reference": true,
+      "source_delta": "source/upper-6e8ee084.patch",
+      "source_delta_sha256": "d1ccae05e37abc13881502975105827c216c97078e966dbc1123691af3ba72fa",
+      "source_state": "Recorded bench source relative to source_commit. Restore in a clean export with patch -p1 --fuzz=0.",
+      "check_upper_rzs_drive": "passed",
+      "field_evidence": "2026-12-17 tagged captures, 5 run manifests. Two sessions ended early (clearance, operator stop).",
+      "servo_us_in_basket_trial": {
+        "closed": 500,
+        "open": 1600
+      },
+      "servo_requires_runtime_mapping": true
+    }
+  }
+}

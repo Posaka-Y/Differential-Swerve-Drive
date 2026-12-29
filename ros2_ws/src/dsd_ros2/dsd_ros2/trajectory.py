@@ -1,0 +1,400 @@
+"""ROS-independent motion primitives shared by planner and trial scenarios."""
+import bisect
+import cmath
+import itertools
+import math
+from typing import NamedTuple
+
+from tools.constants.robot_constants import DRIVE, SAFETY_LIMITS
+from tools.link import dsd_link as link
+
+# Smooth cross20, same arc-length geometry and quintic speed law as benchmark.cpp.
+R = 0.8
+GAP = 4.25 - 2 * R
+ARC = R * (math.pi - math.acos(2 * R / GAP))
+LINE = math.sqrt(GAP**2 - 4 * R**2)
+HALF = 2 * ARC + LINE
+DURATION = {"figure8": HALF + 1.25, "straight": 4.0, "axis_cycle": 12.0, "return_home": 60.0}
+
+
+def ramp(t, duration):
+    u = min(1.0, max(0.0, t / duration))
+    return (
+        duration * u**4 * (2.5 - 3 * u + u * u) + max(0.0, t - duration),
+        u**3 * (10 - 15 * u + 6 * u * u),
+        30 * u * u * (1 - u) ** 2 / duration,
+    )
+
+
+def eight(s):
+    if s > HALF:
+        p, v = eight(2 * HALF - s)
+        return p.conjugate(), -v.conjugate()
+    normal = cmath.exp(1j * ARC / R)
+    line = -R + (R + 1j * (s - ARC)) * normal
+    near = s < ARC + LINE / 2
+    angle = s / R if near else (HALF - s) / R - math.pi
+    n = cmath.exp(1j * angle)
+    curve = R * n - R - (0 if near else GAP)
+    _, w, dw = ramp((s - ARC if near else ARC + LINE - s) + 0.2, 0.4)
+    sign = 1 if near else -1
+    return (
+        curve + w * (line - curve),
+        (1 - w) * sign * 1j * n + w * 1j * normal + sign * dw * (line - curve),
+    )
+
+
+def sample(route, t):
+    """Local position and velocity in metres and m/s, fixed yaw."""
+    t = max(0.0, min(t, DURATION[route]))
+    if route == "return_home":
+        # Without a localized plan the only valid relative reference is rest.
+        return 0j, 0j
+    if route in TRENCH_ROUTES:
+        r = _DEFAULT_TRENCH[route].sample(t)
+        return r.position, r.velocity
+    if route == "axis_cycle":
+        # right, left, back, front with a 0.5 s hold after each leg.
+        points = (0j, -1j, 0j, -0.8 + 0j, 0j)
+        i = min(3, int(t // 3))
+        _, w, dw = ramp(t - 3 * i, 2.5)
+        d = points[i + 1] - points[i]
+        return points[i] + w * d, dw * d
+    up, start, _ = ramp(t, 1.25)
+    down, end, _ = ramp(t - DURATION[route] + 1.25, 1.25)
+    s, v = 2 * (up - down), 2 * (start - end)
+    if route == "straight":
+        return complex(s), complex(v)
+    pos, tangent = eight(s)
+    return pos, tangent * v
+
+
+# DRIVE_RATIO is a speed multiplier (KINEMATICS_AND_RPM.md).
+WHEEL_LIMIT = math.tau * DRIVE["wheel_radius_m"] * DRIVE["drive_ratio"] * DRIVE["planned_motor_rpm"] / 60
+TIMEOUT_NS = SAFETY_LIMITS["teleop_timeout_ms"] * 10**6
+
+
+def angle_delta(angle):
+    return math.remainder(angle, math.tau)
+
+
+class Reference(NamedTuple):
+    position: complex
+    velocity: complex
+    acceleration: complex
+    jerk: complex
+    yaw: float
+    omega: float
+    alpha: float
+
+
+def finite(value):
+    if type(value) not in (float, int) or not math.isfinite(value):
+        raise ValueError("expected finite number")
+    return float(value)
+
+
+class WaypointTrajectory:
+    """Absolute poses, shortest yaw arc, zero velocity/acceleration/jerk at each stop."""
+
+    def __init__(self, waypoints, max_v_mps=2.0, max_omega_rad_s=2.0):
+        speed, spin = finite(max_v_mps), finite(max_omega_rad_s)
+        if min(speed, spin) <= 0:
+            raise ValueError("non-positive speed limit")
+        self.times = [0.0]
+        self.points = []
+        for x, y, yaw in waypoints:
+            p, yaw = complex(finite(x), finite(y)), finite(yaw)
+            if self.points:
+                prev, heading = self.points[-1]
+                distance, turn = abs(p - prev), angle_delta(yaw - heading)
+                yaw = heading + turn
+                if not distance and not turn:
+                    continue
+                # Peak of 140*u^3*(1-u)^3 is 35/16. Triangle inequality
+                # bounds |v + omega x r_i| for every module at every yaw.
+                travel = distance + DRIVE["module_radius_m"] * abs(turn)
+                duration = (35 / 16) * max(distance / speed, abs(turn) / spin, travel / WHEEL_LIMIT)
+                # Allow for extrapolating omega linearly across the 20 ms wire
+                # segment. Relative error <= 12*(0.020/T)^2 (peak jerk / 2).
+                self.times.append(finite(self.times[-1] + max(0.24, duration + 0.020)))
+            self.points.append((p, yaw))
+        if not self.points:
+            raise ValueError("empty trajectory")
+        self.duration = self.times[-1]
+
+    def sample(self, t):
+        if t <= 0 or t >= self.duration:
+            p, yaw = self.points[0 if t <= 0 else -1]
+            return Reference(p, 0j, 0j, 0j, yaw, 0.0, 0.0)
+        i = bisect.bisect_right(self.times, t) - 1
+        h = self.times[i + 1] - self.times[i]
+        u = (t - self.times[i]) / h
+        z = u * (1 - u)
+        s = u**4 * (35 + u * (-84 + u * (70 - 20 * u)))
+        v = 140 * z**3 / h
+        a = 420 * z**2 * (1 - 2 * u) / h**2
+        j = 840 * z * (1 - 5 * z) / h**3
+        p, yaw = self.points[i]
+        q, end = self.points[i + 1]
+        d, turn = q - p, end - yaw
+        return Reference(p + d * s, d * v, d * a, d * j, yaw + turn * s, turn * v, turn * a)
+
+
+class TrenchCycle:
+    """Fixed heading. Home-relative for trials, absolute map coordinates with map_start."""
+
+    safety_m = .060
+    safety_rad = math.radians(5)
+
+    def __init__(self, speed_m_s=0.5, team="blue", dwell_s=1.0, *, map_start=None):
+        if finite(speed_m_s) not in (0.5, 1.0, 1.5) or team not in ("blue", "red"):
+            raise ValueError("expected 0.5/1.0/1.5 m/s and blue/red")
+        if finite(dwell_s) <= 0:
+            raise ValueError("expected positive dwell")
+        self.home = complex(6.612 if team == "blue" else 0.388, 3.462)
+        self.lane = 6.00 if team == "blue" else 1.00
+        lane = self.lane
+        lower, upper = complex(lane, 2.481), complex(lane, 4.443)
+        start, self.heading = map_start if map_start is not None else (self.home, 0.)
+        points = [start]
+        if abs(start.real-lane) > 1e-9:
+            points.append(complex(lane, start.imag))
+        first_leg = len(points)-1
+        points.extend((lower, 3.5+2.481j, lower, upper, 3.5+4.443j, upper,
+                       complex(lane, self.home.imag), self.home))
+        origin = self.home if map_start is None else 0j
+        self.points = tuple(p-origin for p in points)
+        self.starts, self.travel = [], []
+        self.duration = 0.
+        for i, (a, b) in enumerate(zip(self.points, self.points[1:])):
+            self.starts.append(self.duration)
+            # Quintic smoothstep peaks at 15/8. Allow steering to reorient at corners.
+            h = max(1.8, 1.875 * abs(b-a) / speed_m_s)
+            self.travel.append(h)
+            self.duration += h + (dwell_s if i-first_leg in (1, 4, 7) else 0.4)
+
+    def reference(self, t):
+        i = max(0, bisect.bisect_right(self.starts, t) - 1)
+        dt, h = t - self.starts[i], self.travel[i]
+        a, b = self.points[i:i+2]
+        if dt <= 0 or dt >= h:
+            ref = Reference(a if dt <= 0 else b, 0j, 0j, 0j, self.heading, 0., 0.)
+        else:
+            _, s, v = ramp(dt, h)
+            u, d = dt/h, b-a
+            acc = 60*u*(1-u)*(1-2*u)/h**2
+            jerk = 60*(1-6*u*(1-u))/h**3
+            ref = Reference(a+d*s, d*v, d*acc, d*jerk, self.heading, 0., 0.)
+        return ref, i, None, dt >= h
+
+    def sample(self, t):
+        return self.reference(t)[0]
+
+
+class ReturnHome(TrenchCycle):
+    """Absolute map legs with a full stop before changing direction."""
+
+    def __init__(self, team, *, map_start):
+        start, self.heading = map_start
+        if team not in ("blue", "red"):
+            raise ValueError("invalid team")
+        if not (.30 <= start.real <= 6.70 and .40 <= start.imag <= 6.52):
+            raise ValueError("start pose outside field interior")
+        self.home = complex(6.612 if team == "blue" else .388, 3.462)
+        self.lane = lane = 6. if team == "blue" else 1.
+        points = [start]
+        y = start.imag
+        across = start.real < 5.50 if team == "blue" else start.real > 1.50
+        # Half a trench minus the provisional radius and tracking allowance.
+        lateral = .481 - .400 - self.safety_m
+        if across and min(abs(y-c) for c in (2.481, 4.443)) > lateral:
+            # From the opposite corridor a direct crossing can cut through
+            # timber. Align there first. Never change Y inside a trench.
+            opposite = 7.-lane
+            if (start.real > 1.50 if team == "blue" else start.real < 5.50):
+                raise ValueError("no clear trench exit")
+            if start.real != opposite:
+                points.append(complex(opposite, y))
+            y = min((2.481, 4.443), key=lambda c: abs(y-c))
+            points.append(complex(opposite, y))
+        if across or (abs(start.real-lane) > .02 and abs(y-self.home.imag) > .05):
+            points.append(complex(lane, y))
+        if abs(y-self.home.imag) > .02:
+            points.append(complex(lane, self.home.imag))
+        points.append(self.home)
+        self.points = tuple(points)
+        self.starts, self.travel = [], []
+        self.duration = 0.
+        for i, (a, b) in enumerate(itertools.pairwise(points)):
+            final = i == len(points)-2
+            # Quintic peak acceleration is 10/sqrt(3) * distance / h².
+            distance = abs(b-a)
+            speed = .20 if final or abs(a-self.home) <= .65 else .35
+            h = max(1.875*distance/speed, math.sqrt(12*distance))
+            self.starts.append(self.duration)
+            self.travel.append(h)
+            self.duration += h + (1. if final else .4)
+
+
+def _fillet_path(points):
+    """Sample straight lines and quartic Bézier turns with zero end curvature."""
+    yield points[0], 0.
+    for a, b, c in zip(points, points[1:], points[2:]):
+        incoming, outgoing = b-a, c-b
+        cut = min(.45, abs(incoming)/2, abs(outgoing)/2)
+        x, y = -incoming*cut/abs(incoming), outgoing*cut/abs(outgoing)
+        yield b+x, 0.
+        # Control points relative to b: x, .45x, 0, .45y, y.
+        for k in range(1, 81):
+            u = k/80
+            v = 1-u
+            p = b + x*v**3*(1+.8*u) + y*u**3*(1+.8*v)
+            d = -x*v*v*(2.2+3.2*u) + y*u*u*(2.2+3.2*v)
+            dd = x*v*(1.2+9.6*u) + y*u*(1.2+9.6*v)
+            yield p, abs((d.conjugate()*dd).imag)/abs(d)**3
+    yield points[-1], 0.
+
+
+class _SmoothLeg:
+    """Forward/backward squared-speed envelope, then a uniform cubic B-spline."""
+    step = .08
+    a_tan_max = 1.05
+    a_brake_max = .78
+    a_lat_max = .85
+    rate_max = math.radians(240)
+
+    def __init__(self, points, speed, entering, exiting):
+        path, limit = [], []
+        for p, curvature in _fillet_path(points):
+            # Subdivide long straights so acceleration and braking can meet.
+            if path:
+                a = path[-1]
+                n = math.ceil(abs(p-a)/.012)
+                for k in range(1, n):
+                    path.append(a+(p-a)*(k/n))
+                    limit.append(speed**2)
+            path.append(p)
+            limit.append(min(speed**2, self.a_lat_max/curvature, (self.rate_max/curvature)**2)
+                         if curvature else speed**2)
+        # Reserve tracking margin for map slew on both trench straights.
+        for i, p in enumerate(path):
+            if ((entering and p.imag == points[-1].imag)
+                    or (exiting and p.imag == points[0].imag)):
+                limit[i] = min(limit[i], .80**2)
+        ds = [abs(b-a) for a, b in itertools.pairwise(path)]
+        limit[0] = limit[-1] = 0.
+        for i, distance in enumerate(ds):
+            limit[i+1] = min(limit[i+1], limit[i]+2*self.a_tan_max*distance)
+        remaining = 0.
+        for i in reversed(range(len(ds))):
+            remaining += ds[i]
+            # Brake before the home turn. Leave room for spline smoothing
+            # ahead of the final 0.65 m, including the stop at the wall.
+            braking = self.a_brake_max
+            if not entering:
+                if remaining <= .70:
+                    limit[i] = min(limit[i], .20**2)
+                if remaining <= 1.4:
+                    braking = .499  # Allow for spline interpolation at the turn.
+            limit[i] = min(limit[i], limit[i+1]+2*braking*ds[i])
+        speeds = list(map(math.sqrt, limit))
+        times = [0.]
+        for i, distance in enumerate(ds):
+            times.append(times[-1]+2*distance/(speeds[i]+speeds[i+1]))
+
+        # Resample constant-acceleration intervals. Tripled end controls give
+        # exactly zero velocity and acceleration at each dwell.
+        self.controls = [path[0]]*3
+        count = math.ceil(times[-1]/self.step)
+        for k in range(1, count):
+            t = k*times[-1]/count
+            i = bisect.bisect_right(times, t)-1
+            dt = t-times[i]
+            u = dt/(times[i+1]-times[i])
+            s = dt*(speeds[i]+.5*u*(speeds[i+1]-speeds[i]))
+            self.controls.append(path[i]+(path[i+1]-path[i])*(s/ds[i]))
+        self.controls.extend([path[-1]]*3)
+        self.duration = (count+2)*self.step
+
+    def sample(self, t, yaw):
+        h = self.step
+        i = min(int(t/h), len(self.controls)-4)
+        u = t/h-i
+        a, b, c, d = self.controls[i:i+4]
+        v, w, z = b-a, c-b, d-c
+        acc, jerk = w-v, z-2*w+v
+        vel = (v+w)/2
+        p = b+acc/6+u*(vel+u*(acc/2+u*jerk/6))
+        return Reference(p, (vel+u*(acc+u*jerk/2))/h, (acc+u*jerk)/h**2,
+                         jerk/h**3, yaw, 0., 0.)
+
+
+class TrenchSmooth(TrenchCycle):
+    """Three continuous traversals with holds only at the trenches and home."""
+
+    def __init__(self, speed_m_s=.5, team="blue", dwell_s=1., *, map_start=None):
+        super().__init__(speed_m_s, team, dwell_s, map_start=map_start)
+        self.legs = []
+        self.starts, self.travel = [], []
+        self.duration = 0.
+        outbound = self.points[:-6]
+        # A very short lateral pullout would demand an arbitrarily tight turn.
+        if len(outbound) == 4 and abs(outbound[1]-outbound[0]) < .15:
+            outbound = (outbound[0], *outbound[2:])
+        for i, points in enumerate((outbound, self.points[-7:-3], self.points[-4:])):
+            leg = _SmoothLeg(points, speed_m_s, entering=i < 2, exiting=i > 0)
+            self.legs.append(leg)
+            self.starts.append(self.duration)
+            self.travel.append(leg.duration)
+            self.duration += leg.duration+dwell_s
+
+    def reference(self, t):
+        i = max(0, bisect.bisect_right(self.starts, t)-1)
+        dt = t-self.starts[i]
+        leg = self.legs[i]
+        if dt <= 0 or dt >= leg.duration:
+            p = leg.controls[0 if dt <= 0 else -1]
+            ref = Reference(p, 0j, 0j, 0j, self.heading, 0., 0.)
+        else:
+            ref = leg.sample(dt, self.heading)
+        return ref, i, None, dt >= leg.duration
+
+
+TRENCH_ROUTES = {"trench_cycle": TrenchCycle, "trench_smooth": TrenchSmooth}
+_DEFAULT_TRENCH = {name: cls() for name, cls in TRENCH_ROUTES.items()}
+DURATION.update({name: plan.duration for name, plan in _DEFAULT_TRENCH.items()})
+
+
+def chunk(route, seq, epoch, t0_us, start_us, origin=0j, yaw=0.0):
+    h = 0.020
+    axis = cmath.exp(1j * yaw)
+    t = (t0_us - start_us) * 1e-6
+    if not isinstance(route, str):
+        refs = [route.sample(t + i * h) for i in range(4)]
+        knots = [(r.position, r.velocity) for r in refs]
+        angles = [(yaw + r.yaw, r.omega, r.alpha) for r in refs]
+    else:
+        knots = [sample(route, t + i * h) for i in range(4)]
+        angles = [(yaw, 0.0, 0.0)] * 3
+    segments = []
+    for (p, v), (q, w) in itertools.pairwise(knots):
+        mean = (q - p) / h
+        a = axis * (6 * mean - 4 * v - 2 * w) / h
+        j = axis * 6 * (v + w - 2 * mean) / h**2
+        p, v = origin + axis * p, axis * v
+        segments.append(
+            (
+                20000,
+                p.real,
+                v.real,
+                a.real,
+                j.real,
+                p.imag,
+                v.imag,
+                a.imag,
+                j.imag,
+                *angles[len(segments)],
+            )
+        )
+    return link.trajectory_chunk(seq, epoch, t0_us, segments)

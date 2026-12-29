@@ -1,0 +1,13 @@
+{
+  "reported_date": "2026-10-23",
+  "supplier": "Mouser",
+  "status": "ユーザーより購入完了の報告あり",
+  "evidence": "会話でのユーザー申告。注文確認画面/注文明細は未照合",
+  "reviewed_order_types": 65,
+  "reviewed_order_units": 549,
+  "reviewed_cart_total_JPY": 20340,
+  "actual_paid_JPY": null,
+  "order_number": null,
+  "received": false,
+  "notes": "発注前確認済みカート額と実決済額を区別。購入を提案在庫や入荷済み在庫として計上しない。元のorder-data.jsonと見積証跡は保持。"
+}

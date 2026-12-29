@@ -1,4 +1,4 @@
-"""Provide the F405 estimator with simulated angle counts and 50 Hz gyro samples."""
+"""Feed wheel counts and causal gyro samples to the shared F405 estimator."""
 
 import ctypes
 import math
@@ -10,8 +10,16 @@ from odom_roller_contact import JOINTS
 COUNTS_PER_RAD = np.asarray([-1, -1, 1]) * (8192 / math.tau)
 
 
+def gyro_stride(hz):
+    """One tick is 1 ms. Preserve the legacy 20 ms sample-and-hold on old jobs."""
+    if type(hz) is not int or hz not in (50, 1000):
+        raise ValueError("gyro_hz must be 50 or 1000")
+    return 1000 // hz
+
+
 class TranslationOdometry:
-    def __init__(self, library, view, lanes, stack):
+    def __init__(self, library, view, lanes, stack, *, gyro_hz=50):
+        self.gyro_stride = gyro_stride(gyro_hz)
         self.lanes = lanes
         self.dofs = [view.shared_metatype.dof_names.index(name) for name in JOINTS]
         lib = ctypes.CDLL(str(library))
@@ -31,6 +39,10 @@ class TranslationOdometry:
             stack.callback(lib.dsd_f405_destroy, handle)
             self.handles.append(handle)
         self.pose_step = lib.dsd_trial_pose
+        self._speed = getattr(lib, "dsd_trial_speed_mps", None)
+        if self._speed is not None:
+            self._speed.argtypes = [ctypes.c_void_p]
+            self._speed.restype = ctypes.c_float
         self.delta = (ctypes.c_int32 * 3)()
         self.pose_buffer = (ctypes.c_float * 3)()
         self.pose = np.zeros((len(lanes), 3))
@@ -40,6 +52,11 @@ class TranslationOdometry:
         self.tick = 0
         self.previous = None
         self.yaw_rate = np.zeros(len(lanes))
+
+    def speeds_mps(self):
+        if self._speed is None:
+            raise RuntimeError("Rebuild dsd_sim_f405 for the grounded speed check")
+        return np.array([self._speed(handle) for handle in self.handles])
 
     def update(self, joints, yaw_rate):
         angles = joints[np.ix_(self.lanes, self.dofs)]
@@ -51,7 +68,7 @@ class TranslationOdometry:
         counts = np.rint(self.rotation * COUNTS_PER_RAD).astype(np.int64)
         deltas = counts - self.counts
         self.counts = counts
-        gyro_update = self.tick % 20 == 0
+        gyro_update = self.tick % self.gyro_stride == 0
         if gyro_update:
             self.yaw_rate = yaw_rate[self.lanes]
         for index, handle in enumerate(self.handles):

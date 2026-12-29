@@ -1,0 +1,8 @@
+{
+  "MPN_lines": 107,
+  "purchase_lines": 103,
+  "excluded_owned_MCU_Teensy_types": 4,
+  "order_CSV_matches_workbook": true,
+  "no_purchase_or_payment": true,
+  "no_live_stock_price_claims": true
+}

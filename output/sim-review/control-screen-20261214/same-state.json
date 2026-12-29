@@ -1,0 +1,46 @@
+{
+  "cross17": {
+    "A": {
+      "max_rpm_before_cap": 515.8721313476562,
+      "samples": 680,
+      "steer_rate_peak_dps": 421.8380432128906,
+      "hits_wheel_cap": 0,
+      "reconstruction_rms_mm_s": 3.4262292373951726
+    },
+    "B": {
+      "max_rpm_before_cap": 515.86181640625,
+      "samples": 680,
+      "steer_rate_peak_dps": 421.8380432128906,
+      "hits_wheel_cap": 0,
+      "exit_along_command_change_mm_s": [
+        -49.97393225627533,
+        -43.84686877157784,
+        -36.45647212391534
+      ],
+      "exit_samples": 16,
+      "yaw_cmd_change_max": 0.0
+    }
+  },
+  "cross20": {
+    "A": {
+      "max_rpm_before_cap": 595.5276489257812,
+      "samples": 668,
+      "steer_rate_peak_dps": 421.76263427734375,
+      "hits_wheel_cap": 0,
+      "reconstruction_rms_mm_s": 2.7245231028266184
+    },
+    "B": {
+      "max_rpm_before_cap": 595.5272827148438,
+      "samples": 668,
+      "steer_rate_peak_dps": 425.5859375,
+      "hits_wheel_cap": 0,
+      "exit_along_command_change_mm_s": [
+        -61.229325727542474,
+        -58.05561448974794,
+        -52.39630848354015
+      ],
+      "exit_samples": 16,
+      "yaw_cmd_change_max": 0.0
+    }
+  }
+}

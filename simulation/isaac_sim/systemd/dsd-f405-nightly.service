@@ -1,11 +1,11 @@
 [Unit]
-Description=Nightly paired F405 straight-line simulation
+Description=Nightly F405 steering optimization in Isaac Lab
 StartLimitIntervalSec=600
 StartLimitBurst=3
 
 [Service]
 EnvironmentFile=%h/.config/dsd-f405-nightly.conf
-ExecStart=/usr/bin/systemd-inhibit --what=idle:sleep --mode=block --who=DSD --why=Overnight-simulation ${ISAAC_PYTHON} ${CAMPAIGN_SCRIPT} --workers ${WORKERS} --cpu-threads ${KIT_THREADS}
+ExecStart=/usr/bin/systemd-inhibit --what=idle:sleep --mode=block --who=DSD --why=Overnight-simulation /usr/bin/python3 ${CAMPAIGN_SCRIPT} --backend lab
 Restart=on-failure
 RestartSec=15
 RuntimeMaxSec=6h2min

@@ -1,0 +1,96 @@
+#usda 1.0
+(
+    defaultPrim = "differential_swerve"
+    endTimeCode = 1000000
+    metersPerUnit = 1
+    startTimeCode = 0
+    timeCodesPerSecond = 24
+    upAxis = "Z"
+)
+
+over "differential_swerve" (
+    prepend references = @./differential_swerve/differential_swerve.usda@</differential_swerve>
+    variants = {
+        string Physics = "physx"
+    }
+)
+{
+    over "Geometry"
+    {
+        over "base_link"
+        {
+            over "steering_link_steering_link"
+            {
+                over "tn__1_wheel_link_"
+                {
+                    over "tn__1_wheel_link_collision_" (
+                        active = false
+                    )
+                    {
+                    }
+
+                    def Sphere "tread_collision" (
+                        prepend apiSchemas = ["PhysicsCollisionAPI"]
+                    )
+                    {
+                        float3[] extent = [(-0.034, -0.034, -0.034), (0.034, 0.034, 0.034)]
+                        uniform token purpose = "guide"
+                        double radius = 0.034
+                        token visibility = "invisible"
+                        double3 xformOp:translate = (0, 0, -0.027)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+                }
+            }
+
+            over "steering_link_steering_link_2"
+            {
+                over "tn__1_wheel_link_2_"
+                {
+                    over "tn__1_wheel_link_2_collision_" (
+                        active = false
+                    )
+                    {
+                    }
+
+                    def Sphere "tread_collision" (
+                        prepend apiSchemas = ["PhysicsCollisionAPI"]
+                    )
+                    {
+                        float3[] extent = [(-0.034, -0.034, -0.034), (0.034, 0.034, 0.034)]
+                        uniform token purpose = "guide"
+                        double radius = 0.034
+                        token visibility = "invisible"
+                        double3 xformOp:translate = (0, 0, -0.027)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+                }
+            }
+
+            over "steering_link_steering_link_3"
+            {
+                over "tn__1_wheel_link_3_"
+                {
+                    over "tn__1_wheel_link_3_collision_" (
+                        active = false
+                    )
+                    {
+                    }
+
+                    def Sphere "tread_collision" (
+                        prepend apiSchemas = ["PhysicsCollisionAPI"]
+                    )
+                    {
+                        float3[] extent = [(-0.034, -0.034, -0.034), (0.034, 0.034, 0.034)]
+                        uniform token purpose = "guide"
+                        double radius = 0.034
+                        token visibility = "invisible"
+                        double3 xformOp:translate = (0, 0, -0.027)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+                }
+            }
+        }
+    }
+}
+

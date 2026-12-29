@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "release_id": "drive-v3-can-20261221",
+  "role": "drive",
+  "firmware_version": "3.0.0-v3.20261221",
+  "hardware_profile": "drive-custom-g474re-dual-bank-can-maintenance-v1",
+  "purpose": "commissioning",
+  "state": "offline candidate only; NOT flashed",
+  "source_commit": "b759f0a13f1f00e86a4dc6f09349f75796a4da97",
+  "created_utc": "2026-12-21T06:50:41.232913+00:00",
+  "build_recipe": "firmware/canonical/build_all_arm.sh --can-apps",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "constants_hash": "cc9ba9fa",
+  "build_id": "ec29cbb6343a9634e52cef491c48995dfa06fb5727849e90c46de77467efc27e",
+  "normalized_sha256": "ec29cbb6343a9634e52cef491c48995dfa06fb5727849e90c46de77467efc27e",
+  "embedded_build_tag": "ec29cbb6",
+  "artifacts": {
+    "artifacts/drive_v3_can_g474.bin": {
+      "sha256": "3a9284d375114ef2c4f2bff80673523b527e5bc7a2bd31dd63a0943d53b65fc8",
+      "bytes": 17852
+    }
+  },
+  "validation": {
+    "hardware_write": false,
+    "motor_power": false,
+    "motion_test": false
+  },
+  "application_only": true,
+  "resident_loader_sha256": "0b08ab31b73927f07bb43960d77d7e9865684f228141cb296f2e71bc23af8543",
+  "application_base": "0x08040000"
+}

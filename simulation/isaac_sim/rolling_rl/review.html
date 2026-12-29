@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PPOと既存制御の走行回収比較</title>
+<style>
+:root{
+ color-scheme:light dark;
+ --ink:var(--foreground,CanvasText);
+ --base:var(--background,Canvas);
+ --soft:color-mix(in srgb,var(--ink) 68%,var(--base));
+ --hair:color-mix(in srgb,var(--ink) 15%,transparent);
+ --route:var(--viz-series-1,var(--chart-1,light-dark(#075eca,#69b9ff)));
+ --signal:var(--warning,light-dark(#965500,#ffcb71));
+ --u:var(--font-size-base,14px)
+}
+body{margin:0;font:400 var(--u) var(--font-sans,system-ui,sans-serif);color:var(--ink)}
+#turn-study{display:grid;max-width:760px;margin:auto;gap:calc(.74 * var(--u));font-variant-numeric:tabular-nums}
+#turn-study *{box-sizing:border-box;min-width:0}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:.65em}
+.far{justify-content:space-between}
+.muted{color:var(--soft)}
+strong{font-weight:500}
+select,button,input{font:inherit;color:inherit;accent-color:var(--route)}
+select,button{border:1px solid var(--border,var(--hair));border-radius:var(--radius,7px);background:var(--card,var(--base));min-height:36px;padding:4px 9px}
+button{background:var(--primary,var(--ink));color:var(--primary-foreground,var(--base))}
+#plot{width:100%;display:block;height:clamp(200px,44vw,326px)}
+#transport{display:grid;grid-template-columns:6em minmax(65px,1fr) auto;align-items:center;gap:9px}
+#time{font-family:var(--font-mono,monospace)}
+#scrub{margin:0;width:100%}
+#key{justify-content:space-between}
+.dash,.solid{display:inline-block;width:2.2em;vertical-align:middle;margin-right:.48em}
+.dash{border-top:2px dashed var(--soft)}
+.solid{border-top:3px solid var(--route)}
+#result{color:var(--ink);font-weight:500}
+#trial{display:flex;gap:1.4em;align-items:center;flex-wrap:wrap}
+#trial span{white-space:nowrap}
+#status{text-wrap:balance}
+#summary{display:grid;gap:.5em}
+hr{margin:0;border:0;border-top:1px solid var(--border,var(--hair))}
+#pairs{display:flex;gap:1px;align-items:center}
+#pairs div{height:12px}
+#pairs div:nth-child(1){background:var(--route)}
+#pairs div:nth-child(2){background:var(--hair)}
+#scores{gap:.3em 1.1em}
+@media(pointer:coarse){select,button,input{min-height:44px}}
+@media(max-width:500px){#trial{gap:4px 12px}#transport{gap:6px}#case{flex:1}}
+</style>
+<main id="turn-study">
+  <div class="row far">
+    <div class="row">
+      <select class="form-select" id="team" aria-label="陣営">
+        <option value="red">赤・第3</option><option value="blue">青・第2</option>
+      </select>
+      <select class="form-select" id="case" aria-label="比較する制御">
+        <option value="return">車体 PPO</option><option value="fixed">車体 PPO の固定版</option>
+        <option value="arm">腕 PPO</option><option value="both">車体 ＋ 腕 PPO</option>
+      </select>
+    </div>
+    <strong id="result" aria-live="polite"></strong>
+  </div>
+  <div class="row" id="key">
+    <span><i class="dash"></i>既存　<span id="before"></span></span>
+    <span><i class="solid"></i>選択中　<span id="after"></span></span>
+  </div>
+  <canvas id="plot" role="img" aria-label="同じ試合時刻での低部の車体外形、手先と球。点線が既存制御、実線が選択した試験。青も自陣から右向きに表示"></canvas>
+  <div id="transport">
+    <button class="btn btn-primary" id="play" type="button">再生</button>
+    <input id="scrub" class="form-range" type="range" min="450" max="1313" value="1202" step="1" aria-label="試合時刻">
+    <output id="time"></output>
+  </div>
+  <div id="trial" class="row"><strong id="phase" role="status"></strong><span id="status"></span></div>
+  <hr>
+  <section id="summary" aria-label="数値試験の内訳">
+    <div class="row far"><strong>仮想保持して進入</strong><span class="muted">赤側の数値試験・1,024 条件</span></div>
+    <div id="pairs" role="img"><div></div><div></div></div>
+    <div class="row" id="scores"><span id="compare"></span><span class="muted" id="changed"></span></div>
+  </section>
+</main>
+<script id="turn-data" type="application/json">__RUNS__</script>
+<script>
+(()=>{
+const root=document.getElementById("turn-study"),el=id=>root.querySelector("#"+id);
+const {teams,hull,comparisons}=JSON.parse(document.getElementById("turn-data").textContent);
+const canvas=el("plot"),c=canvas.getContext("2d"),team=el("team"),trial=el("case"),seek=el("scrub"),btn=el("play");
+const stages={acquire:"球を捕捉",align:"速度合わせ",descend:"追従して降下",seat:"吸着待ち",probe:"試し上げ",
+ lift:"持ち上げ",carried:"仮想保持",enter:"進入中",stop:"中止",skip:"見送り"};
+let current,base,tick=1202,last=1313,request=0;
+const keyColor=token=>{
+ const test=document.createElement("span");test.style.color="var("+token+")";
+ root.append(test);const value=getComputedStyle(test).color;test.remove();return value;
+};
+let palette;
+function redrawTheme(){
+ palette={ink:keyColor("--ink"),soft:keyColor("--soft"),grid:keyColor("--hair"),active:keyColor("--route"),warn:keyColor("--signal")};
+ if(current)draw();
+}
+const value=(record,n)=>record.rows[Math.max(0,Math.min(record.rows.length-1,n-450))];
+const stage=(record,n)=>record.events.findLast(e=>e[0]*100<=n+1e-7)[1];
+const inside=(record,n)=>record.crossing!=null && record.t0+n/100>=record.crossing-1e-7;
+function draw(){
+ const w=canvas.clientWidth,h=canvas.clientHeight,scale=devicePixelRatio||1;
+ if(w<=0||h<=0)return;
+ if(canvas.width!==Math.round(w*scale)||canvas.height!==Math.round(h*scale)){
+   canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
+ }
+ c.setTransform(scale,0,0,scale,0,0);c.clearRect(0,0,w,h);
+ const {ink,soft,grid,active,warn}=palette;
+ const zoom=Math.min((w-8)/2.95,(h-32)/1.62);
+ const project=(x,y)=>[w/2+(x-1.57)*zoom,h/2-(y-2.32)*zoom+5];
+ function line(points,color,width=1,dash=[],fill=null){
+   c.beginPath();points.forEach((p,i)=>i?c.lineTo(...project(...p)):c.moveTo(...project(...p)));
+   if(fill){c.fillStyle=fill;c.fill()}
+   c.strokeStyle=color;c.lineWidth=width;c.setLineDash(dash);c.stroke();c.setLineDash([]);
+ }
+ function label(s,x,y,color=ink,align="center"){
+   c.fillStyle=color;c.textAlign=align;c.font=getComputedStyle(root).font;
+   c.fillText(s,x,y);
+ }
+ function circle(p,r,color,solid){
+   c.beginPath();c.arc(...project(...p),r,0,2*Math.PI);c.strokeStyle=c.fillStyle=color;c.lineWidth=1.6;
+   if(solid)c.fill();else c.stroke();
+ }
+ for(let x=.25;x<3.03;x+=.25)line([[x,1.5],[x,3.11]],grid);
+ for(let y=1.5;y<3.12;y+=.25)line([[.14,y],[3.0,y]],grid);
+ for(const y of [2.,2.962])line([[1.962,y],[3.,y]],soft,Math.max(2,zoom*.024));
+ line([[1.962,1.94],[1.962,3.05]],warn,1.8);
+ label("入口",project(1.962,3.05)[0],16,ink);
+ const a=project(.2,1.57);
+ line([[.2,1.57],[.7,1.57]],soft,2);
+ label("0.5 m",a[0],a[1]+17,soft,"left");
+ function vehicle(record,chosen){
+   const pose=value(record,tick),[x,y,yaw,bx,by,,tx,ty]=pose;
+   const C=Math.cos(yaw),S=Math.sin(yaw);
+   const point=([u,v])=>[x+C*u-S*v,y+S*u+C*v];
+   const color=chosen?active:soft;
+   const points=hull.map(point);points.push(points[0]);
+   const trail=record.rows.slice(0,Math.max(1,tick-449)).filter((_,i)=>i%3===0);
+   c.globalAlpha=.6;line(trail,color,chosen?2:1.5,chosen?[]:[4,5]);c.globalAlpha=1;
+   if(chosen){
+     c.globalAlpha=.16;line(points,color,1,[],color);c.globalAlpha=1;
+     for(const ang of [-Math.PI/6,Math.PI/2,7*Math.PI/6]){
+       circle(point([.27*Math.cos(ang),.27*Math.sin(ang)]),Math.max(2,zoom*.026),color,false);
+     }
+   }
+   line(points,color,chosen?2:1.7,chosen?[]:[5,4]);
+   line([[x,y],[tx,ty]],color,chosen?2.8:1.5,chosen?[]:[5,4]);
+   circle([tx,ty],Math.max(5,zoom*.046),color,false);
+   circle([bx,by],Math.max(3,zoom*.0325),chosen?ink:soft,chosen);
+   if(!chosen) return;
+   line([point([-.04,.056]),point([0,-.052]),point([.04,.056])],color,2);
+   if(["stop","skip"].includes(stage(record,tick))){
+     line([[x-.16,y-.16],[x+.16,y+.16]],warn,3);line([[x-.16,y+.16],[x+.16,y-.16]],warn,3);
+   }
+ }
+ vehicle(base,false);vehicle(current,true);
+}
+function display(n){
+ tick=Math.max(450,Math.min(Math.round(n),last));seek.value=tick;
+ const clock=(current.t0+tick/100).toFixed(3)+" s";
+ el("time").textContent=clock;seek.setAttribute("aria-valuetext",clock);
+ const mode=stage(current,tick),finished=inside(current,tick);
+ const phase=finished?"後端が通過":stages[mode];
+ if(el("phase").textContent!==phase)el("phase").textContent=phase;
+ const p=value(current,tick);
+ el("status").textContent=mode==="stop"&&current.reason==="lift_alignment"?
+    "保持位置から "+p[9].toFixed(2)+" mm（上限 5 mm）":
+    "入口まで　既存 "+Math.max(0,Math.round(-value(base,tick)[8]))+" mm　選択中 "+Math.max(0,Math.round(-p[8]))+" mm";
+ draw();
+}
+function stop(){
+ cancelAnimationFrame(request);request=0;btn.textContent="再生";
+}
+function choose(at){
+ stop();
+ const rows=teams[team.value];base=rows.baseline;current=rows[trial.value];
+ last=current.reason?current.rows.length+449:base.rows.length+449;seek.max=last;
+ const time=r=>r.crossing==null?"中止":r.crossing.toFixed(3)+" 秒";
+ el("before").textContent=time(base);el("after").textContent=time(current);
+ const diff=base.crossing-current.crossing;
+ el("result").textContent=current.crossing==null?"保持中に中止":
+     (Math.abs(diff)<.005?"通過時刻は同じ":Math.abs(diff).toFixed(2)+(diff>0?" 秒短縮":" 秒増加"));
+ const r=comparisons[trial.value];
+ el("compare").textContent="既存 "+r.base+" 回 → "+r.held+" 回";
+ el("changed").textContent="失敗 → 成功 "+r.gained+" 回　成功 → 失敗 "+r.lost+" 回";
+ const bar=el("pairs");
+ bar.children[0].style.width=(r.held/r.n*100)+"%";bar.children[1].style.flex=1;
+ bar.setAttribute("aria-label",r.n+"回のうち"+r.held+"回が成功");
+ display(Number.isFinite(at)?at:current.reason?last:Math.round((base.crossing+current.crossing-2*current.t0)*50));
+}
+function save(){window.openai?.setWidgetState?.({modelContent:{team:team.value,trial:trial.value},privateContent:{tick}})?.catch(()=>{})}
+btn.onclick=()=>{
+ if(request){stop();save();return}
+ if(tick>=last||tick===startTick)display(450);
+ const offset=tick,origin=performance.now();btn.textContent="一時停止";
+ function loop(now){
+  display(offset+(now-origin)/10);
+  if(tick>=last){stop();save()}else request=requestAnimationFrame(loop);
+ }
+ request=requestAnimationFrame(loop);
+};
+let startTick;
+listening();
+function listening(){
+ team.onchange=trial.onchange=()=>{choose();startTick=tick;save()};
+ seek.oninput=()=>{stop();startTick=-1;display(Number(seek.value))};
+ seek.onchange=save;
+ function restore(state){
+  const q=state?.modelContent;
+  team.value=q?.team==="blue"?"blue":"red";
+  trial.value=["fixed","return","both","arm"].includes(q?.trial)?q.trial:"return";
+  choose(state?.privateContent?.tick);startTick=tick;
+ }
+ window.addEventListener("openai:set_globals",e=>{if(e.detail?.globals?.widgetState)restore(e.detail.globals.widgetState)});
+ redrawTheme();restore(window.openai?.widgetState);
+ new ResizeObserver(draw).observe(canvas);
+ matchMedia("(prefers-color-scheme: dark)").addEventListener("change",redrawTheme);
+}
+})();
+</script>
+</html>

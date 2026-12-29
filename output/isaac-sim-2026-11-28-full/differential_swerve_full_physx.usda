@@ -1,0 +1,19 @@
+#usda 1.0
+(
+    defaultPrim = "URDF"
+    endTimeCode = 1000000
+    metersPerUnit = 1
+    startTimeCode = 0
+    timeCodesPerSecond = 24
+    upAxis = "Z"
+)
+
+over "URDF" (
+    prepend references = @./URDF/URDF.usda@</URDF>
+    variants = {
+        string Physics = "physx"
+    }
+)
+{
+}
+

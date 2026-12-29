@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SWERVE TRACE | 180秒の作戦比較</title>
+<style>
+:root{color-scheme:dark;--bg:#0d141b;--frame:#151f29;--line:#31404f;--fg:#eff5f9;--sub:#b0c2d1;--mint:#59e4c5;--red:#ff7f77;--blue:#7db7ff;--warm:#f5c66a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 system-ui,"Noto Sans CJK JP",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1190px;margin:auto;padding:20px clamp(12px,2.3vw,30px) 34px}
+header,nav,.step,.ctrl,.flags,.intro,.chips{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding-bottom:12px;border-bottom:1px solid var(--line);justify-content:space-between}
+.brand{font:italic 900 20px "DejaVu Sans",sans-serif;letter-spacing:-.5px}
+em,header strong,.mint{color:var(--mint)}
+h1{font-size:clamp(20px,2.3vw,30px);line-height:1.3;letter-spacing:.02em;margin:0}
+h2{font-size:19px;margin:0 0 10px}
+.intro{margin:20px 0 16px;justify-content:space-between}
+.intro label{display:flex;align-items:center;gap:9px;min-width:0}
+button,select,input{font:inherit;color:inherit;accent-color:var(--mint);cursor:pointer}
+button,select{background:#1e2b38;border:1px solid #546676;border-radius:6px;min-height:40px;max-width:100%;padding:6px 13px}
+button:hover,select:hover{border-color:var(--mint)}
+button[aria-pressed=true],#play{color:#091b19;background:var(--mint);border-color:transparent;font-weight:700}
+nav{margin:0 0 14px}
+.muted,small,#subline{color:var(--sub)}
+small{font-size:13px}
+.panel{background:var(--frame);border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.board{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(300px,1fr)}
+.map{background:#0f1b24;padding:10px}
+canvas{display:block;width:100%;aspect-ratio:1/1}
+.side{padding:18px;border-left:1px solid var(--line);min-width:0}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.stats div{min-width:0}.stats span{display:block;font-weight:600}.stats b{font:700 32px "DejaVu Sans Mono",monospace}
+.stats p{font-size:13px;color:var(--sub);margin:4px 0 0}.stats strong{display:block;font-size:15px;min-height:48px;margin-top:6px}
+#red{color:var(--red)}#blue{color:var(--blue)}
+#now{font:600 29px "DejaVu Sans Mono",monospace;letter-spacing:-.04em}
+#remaining,#caseId{color:var(--sub);font-size:13px}
+.step{justify-content:space-between}
+#events{display:flex;flex-direction:column;gap:4px}
+#events button{text-align:left;display:flex;gap:10px;font-size:13px;align-items:center;justify-content:flex-start;padding:4px 8px;min-height:33px;background:#101a24;border-color:transparent}
+#events button:hover{border-color:var(--mint)}
+#events time{width:56px;font-family:monospace;flex:none}
+#events .last{border-left:3px solid var(--mint)}
+.side h2{margin:13px 0 8px;font-size:15px}
+.ctrl{grid-column:1/-1;border-top:1px solid var(--line);padding:12px 16px}
+#seek{flex:1;min-width:120px}
+#play{min-width:83px}
+#scenario{min-width:0;max-width:100%}
+#note{font-size:14px;margin:10px 0;color:var(--sub)}
+.jump{display:flex;gap:7px;flex-wrap:wrap}
+.jump button{font-size:12px;min-height:33px}
+#data{margin-top:25px}
+.mode{margin-top:8px;font-size:13px;color:var(--sub)}
+.chart{margin-top:14px;padding:16px}
+.bar{display:flex;height:14px;border-radius:3px;overflow:hidden;background:#263443}
+.title{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:4px;font-size:14px}
+.title b{font-family:monospace;white-space:nowrap;font-size:14px}
+.bar span:nth-child(1),.flags span:nth-child(1)::before{background:var(--mint)}
+.bar span:nth-child(2),.flags span:nth-child(2)::before{background:#8495a5}
+.bar span:nth-child(3),.flags span:nth-child(3)::before{background:#ee8e82}
+.flags{font-size:13px;color:var(--sub)}
+.flags span::before{display:inline-block;width:11px;height:11px;border-radius:3px;content:"";margin-right:6px}
+.comp{display:grid;grid-template-columns:1fr 1fr;gap:16px 30px;margin-top:14px}
+#compare .recommended{color:var(--mint)}
+#compare .recommended b{color:var(--mint)}
+footer{border-top:1px solid var(--line);margin-top:25px;padding-top:14px;display:flex;gap:14px 24px;flex-wrap:wrap}
+a{color:var(--mint)}
+p{margin:9px 0 0}
+@media(max-width:800px){
+ .board{grid-template-columns:1fr}.side{border-left:0;border-top:1px solid var(--line)}
+ .comp{grid-template-columns:1fr}body{font-size:14px}
+ .map{max-height:none;display:flex;justify-content:center}canvas{max-width:500px}
+ .side{padding:13px}#events button:not(:nth-last-child(-n+3)){display:none}
+ #events button{min-height:42px}
+ .stats strong{min-height:30px}
+ .stats{margin-top:9px;padding-bottom:10px}
+ .ctrl{padding:10px 12px;gap:6px;grid-row:2} .side{grid-row:3} .ctrl button,.ctrl select{padding:5px 9px;font-size:13px} #play{min-width:63px}#seek{flex-basis:100%;order:-1}
+ .intro label{width:100%;display:block}.intro select{width:100%;margin-top:5px}
+ nav{gap:6px}nav button{font-size:13px;padding:5px 9px}
+ header{gap:6px}#remaining{font-size:12px}
+ .jump{display:grid;grid-auto-flow:column;grid-template-rows:auto auto;grid-auto-columns:max-content;overflow-x:auto;padding:4px 0 10px;scroll-snap-type:x proximity}.jump button{min-height:40px;scroll-snap-align:start}
+}
+#events{min-height:222px}
+#swap{color:var(--mint);border-color:#3a8878}
+#swap[hidden]{display:none}
+#decision{margin-top:24px}
+.settings,.gateTime{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.settings{margin-bottom:15px}
+.settings select{font-size:14px}
+.gateTime output{font:600 23px "DejaVu Sans Mono",monospace;color:var(--mint)}
+#seconds{flex:1;min-width:110px}
+#chances{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:13px 0 9px}
+#chances div{min-width:0}
+#chances span{font-size:13px;color:var(--sub)}
+#chances strong{display:block;font-size:23px}
+#chances i{display:block;background:var(--mint);height:8px;border-radius:2px;margin-top:6px}
+#chances .track{width:100%;background:var(--line);border-radius:2px}
+#events{color:var(--sub);font-size:13px}
+#events button{color:var(--fg)}
+#seek{min-height:30px}
+#subline{margin-top:14px}
+#jumps:empty{display:none}
+#decision h2,#data h2{margin-bottom:13px}
+#caseId{min-height:22px}
+.videos{display:flex;flex-wrap:wrap;gap:4px 18px;margin:8px 0 15px;font-size:14px}
+.videos a{text-underline-offset:4px}
+:focus-visible{outline:3px solid var(--warm);outline-offset:3px}
+@media(max-width:800px){
+ #events{min-height:136px}.side{padding-bottom:8px}
+ #chances{gap:9px}#chances span{font-size:12px}
+ #chances strong{font-size:20px}.title{font-size:13px}.title b{font-size:13px}
+ .settings select{font-size:13px;min-height:40px;padding:5px 7px}
+ .settings{gap:6px}
+}
+@media(max-width:390px){
+ .chart{padding:12px}
+ #chances{grid-template-columns:1fr;gap:4px}
+ #chances .odds{display:grid;grid-template-columns:1fr auto;align-items:baseline}
+ #chances .track{grid-column:1/-1} #chances .track i{margin-top:0}
+ #chances strong{font-size:17px}
+}
+</style>
+</head>
+<body><main>
+<header><span class="brand">SWERVE <em>TRACE</em></span><a href="opponent.html" target="_blank" rel="noopener">相手機の観察</a><small>関東春ロボコン 2027　/　戦略シム　12.26</small></header>
+<div class="intro"><h1>180秒、どのフロントを狙うか</h1>
+<label>試合を選択<select id="scenario"></select></label></div>
+<p class="mode" style="margin-bottom:12px">相手の搭載・接地・退出はシム内部の正解を使用。実機の自動判定は未実装。<a href="sightlines.html">入口から何が見えるか</a></p>
+<div class="panel">
+<div class="board">
+<div class="map"><canvas id="field" aria-label="赤と青の機体、床球、4本のトレンチとフロントの位置"></canvas></div>
+<div class="side">
+<div class="step"><span id="now">00:00.0</span><span id="remaining"></span></div>
+<div id="caseId"></div>
+<div class="stats">
+<div id="red"><span>赤</span><b id="rScore">0</b> 点<strong id="rPhase"></strong><p id="rMeta"></p></div>
+<div id="blue"><span>青</span><b id="bScore">0</b> 点<strong id="bPhase"></strong><p id="bMeta"></p></div>
+</div>
+<h2>直近の動き <small>　選択して移動</small></h2>
+<div id="events"></div>
+</div>
+<div class="ctrl"><button id="play">再生</button><button id="home">先頭</button>
+<input id="seek" type="range" aria-label="経過秒" min="0" max="180" step="0.01" value="0">
+<select id="speed" aria-label="再生速度"><option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option><option value="4" selected>4×</option><option value="8">8×</option></select>
+<button id="end">終了時</button><button id="swap" hidden>同時刻で別案へ</button></div></div>
+</div>
+<p id="note"></p>
+<div id="jumps" class="jump"></div>
+<div class="videos"><a href="advisor.md">次の列の選び方</a><a href="advisor-results.html">提案の対戦結果</a></div>
+<div class="videos"><a href="offsets.html">かごずれを比較</a><a href="offsets.md">検証条件と限界</a><a href="offset-red.mp4">斜め把持の3D動画</a><a href="sensing.md">判定の限界と追試</a><a href="points-red.mp4">100点案の3D動画</a><a href="possession-short-red.mp4">4本を取り切る3D動画</a><a href="possession-red.mp4">短縮前の動画</a></div>
+<section id="decision">
+<h2>残り時間で何が間に合うか</h2>
+<div class="panel chart">
+<div class="settings">
+<select id="profile" aria-label="腕の速度"><option value="recorded">12/17のZ速度</option><option value="fast">高速条件</option><option value="cap35">V3の35 mm/s相当</option></select>
+<select id="target" aria-label="フロントの位置"><option value="1">自陣から奪還</option><option value="0">中央から搬送</option></select>
+</div>
+<div class="gateTime"><label for="seconds">残り</label><input id="seconds" type="range" min="0" max="54" value="16" step="1"><output id="duration" for="seconds"></output></div>
+<div id="chances" aria-live="polite"></div>
+<p id="hint" class="mode"></p>
+<p class="mode">自陣入口に到着済み。搭載権1回、自色球1球を保持し、相手の退出を確認してから計時。各1,000回の模擬試行で期限に間に合った割合。移動・相手待ち・最後の離脱は別途必要。</p>
+</div>
+</section>
+<section id="data"><h2>同じ外乱で作戦を比較</h2>
+<nav aria-label="比較の条件"><button id="encounter" aria-pressed="true">奪還の条件・12/17</button><button id="encounterFast" aria-pressed="false">奪還の条件・高速</button><button id="measured" aria-pressed="false">旧条件・12/17</button><button id="races" aria-pressed="false">相手が高速</button><button id="opponents" aria-pressed="false">相手別</button><button id="strategies" aria-pressed="false">旧条件・高速</button><button id="limits" aria-pressed="false">35 mm/s相当</button></nav>
+<div class="panel chart">
+<div class="flags"><span>勝ち</span><span>審判判定に残る同点</span><span>負け</span></div>
+<div id="compare" class="comp"></div>
+<p id="subline" class="mode"></p>
+</div>
+<p class="mode">2Dは作戦モデルの時刻と経路を使用。3D動画の物理計算とは刻みが異なる。得点はその時点で試合を終えた場合の値。等倍動画は別の単独試走で、球・かごは解放後のみ物理計算し、機体の追従と保持を仮定。実機の勝率・走行許可を示さない。</p>
+</section>
+<footer><a href="README.md">作戦と検証条件</a><a href="results.json">集計データ</a><a href="https://kantouharurobo.com/haru/rulebook/">公式ルール・Q&amp;A</a></footer>
+</main>
+<script>
+"use strict";
+const data=/*RECORDS*/;
+const $=id=>document.getElementById(id);
+const labels={confirm_head:"自陣側を再確認",wait_release:"把持解除・投入完了待ち",outside:"入口外で待機",let_exit:"相手の退出を待つ",push_north:"北へ押し分け",push_south:"南へ押し分け",fetch:"補給球へ接近",deposit:"キャンプへ投入",camp_settle:"収納確認",camp_stow:"腕を収納",supply_approach:"補給へ",pickup:"床球を回収",to_gate:"入口へ",presteer:"舵合わせ",enter:"進入",home_grasp:"奪還位置へ",rim_localize:"縁を再計測",observe_rim:"縁を確認",pregrasp:"把持準備",grip:"縁を把持",raise:"持ち上げ",transport:"フロント搬送",lower:"設置",release_grip:"把持を解除",stow:"腕を収納",dock:"投入位置へ",over_front:"吸着口を合わせる",front_settle:"収納確認",retract_front:"腕を退避",exit:"退出",clear_head:"ヘッド離脱",yield:"相手優先で退出",wait_lane:"空き待ち",wait_full:"測位の再取得",color_wait:"色の再確認",rescan:"再捕捉",repick:"再回収",reload_drive:"追加球を搬送",reload_place:"追加で収納",back_to_camp:"キャンプに戻る",resume_arm:"回収姿勢へ",open_grip:"再把持の準備",progress_check:"進路を再確認",delay:"時間調整",watch:"相手を観測",reserve:"終盤まで待機",recenter:"位置を修正"};
+const names={grounded:"接地",early_approach:"自陣ヘッドで奪還準備",early_lift:"相手の退出完了前に搭載",staging:"入口の外で待機",staging_timeout:"別の列に切替",long_route:"従来の回収位置に変更",banked:"キャンプ収納",caught:"回収成功",dropped:"球が落下",occluded:"遮蔽で未確認",recovered_ball:"再回収成功",skip_ball:"回収を見送り",deflected:"球の位置ずれ",camp_miss:"収納失敗",lift:"フロントを搭載",retake:"相手から奪還開始",placed:"設置・把持解除",filled:"球を収納",left_trench:"退出",forced_exit:"相手の搭載で退出優先",full_gap:"FULL途切れ",full_recovered:"FULL再取得",full_lost:"測位回復せず",stopped:"停止・再開なし",missed_rim:"把持失敗",stuck:"進路閉塞",reroute:"進路変更",outside_head:"完全進入せず",front_miss:"フロント収納失敗",clear_head:"全条件を確認",gate_busy:"相手が進入中",wood_bound:"木枠余裕なし",trench_limit:"設置位置を棄却",target:"目標選択",out_of_reach:"再捕捉範囲外",clearance_brake:"余裕を再確認",unknown_dock:"位置を再計画できず",near_wall:"木枠接近"};
+const rivals={"1_close_bare":"1球・近い順","2_swing_clock":"2球・奪還型","3_swing_bare":"3球・奪還優先","4_fixed_all":"4球・固定順","3_endgame_clock":"3球・終盤に切替","4_endgame_bare":"4球・設置優先","4_swing_opportunistic":"4球・近い球だけ","2_fixed_all":"2球・固定順",idle:"単独",four_fill:"4球・固定順",three_center:"3球・近い順",two_counter:"2球・奪還型",one_rush:"1球で速攻",fast_fill:"高速・毎回投入",fast_counter:"高速・奪還型",bank_more:"追加補給型",opportunist:"近い球だけ拾う型"};
+const patterns={selected:"選抜案・入口で先回り",original:"従来経路・先回りなし",endplants:"短縮経路・先回りなし",direct:"4本の順番を固定し毎回投入",fixed_order:"得点差を使わず列を固定",no_reload:"5球目以降の再補給なし",no_d:"フロントに球を入れない",always_d:"毎回投入を狙う",no_recovery:"再捕捉なし・測位待ち短縮",no_retake:"奪還しない"};
+const colors=["#ff8278","#7fb8ff"],teal="#60e6c6";
+let test,clock=0,running=false,then=0,lastRows="",mode="encounter",animation=0;
+const pick=$("scenario"),slider=$("seek"),cv=$("field"),ctx=cv.getContext("2d");
+data.cases.forEach((item,i)=>pick.add(new Option(item.row.label,String(i))));
+const format=t=>String(Math.floor(t/60)).padStart(2,"0")+":"+String(Math.floor(t%60)).padStart(2,"0")+"."+Math.floor(t*10)%10;
+const ballID=(s,n)=>n?(s?"B":"R")+String(!s?n:n<=4?n+4:n<=8?n-4:24-n).padStart(2,"0"):"";
+function current(items,t){let v=items[0];for(const x of items){if(x[0]>t)break;v=x}return v}
+function angleDelta(d){d%=360;return d>180?d-360:d< -180?d+360:d}
+function sample(a,t){
+ const u=Math.max(0,Math.min((Math.min(t,a[1])-a[0])/a[2],1));
+ let z=a[6][0];
+ for(const row of a[6]){
+   if(row[0]>=u&&row[0]>z[0]){
+     const k=(u-z[0])/(row[0]-z[0]);
+     return [z[1]+(row[1]-z[1])*k,z[2]+(row[2]-z[2])*k,z[3]+angleDelta(row[3]-z[3])*k];
+   }
+   z=row;
+ }
+ return z.slice(1);
+}
+function draw(){
+ const w=cv.clientWidth,ratio=Math.min(2,window.devicePixelRatio||1);
+ if(!w)return;
+ const size=Math.round(w*ratio);
+ if(cv.width!==size||cv.height!==size)cv.width=cv.height=size;
+ const scale=size/7.3;
+ ctx.setTransform(scale,0,0,-scale,.15*scale,7.112*scale);ctx.clearRect(-1,-1,9,9);
+ function rect(x,y,r,h,fill){ctx.fillStyle=fill;ctx.fillRect(x,y,r,h)}
+ function circle(x,y,r,fill){ctx.fillStyle=fill;ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fill()}
+ function label(x,y,value,col,px=13){
+   ctx.save();ctx.translate(x,y);ctx.scale(ratio/scale,-ratio/scale);ctx.font="600 "+px+"px system-ui,sans-serif";ctx.fillStyle=col;ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(value,0,0);ctx.restore();
+ }
+ rect(0,0,7,6.924,"#183630");
+ for(const [x,y,u,v]of data.walls)rect(x,y,u-x,v-y,"#d1ae7b");
+ for(let i=0;i<4;i++){
+   const y=data.lanes[i];
+   for(const [x,s] of [[1.962,0],[4.638,1]])rect(x,y-.481,.4,.962,colors[s]+"55");
+   rect(3.482,y-.481,.036,.962,"#658079");
+   label(3.5,y+.3,"T"+(i+1),"#b5ccca",w<410?11:14);
+ }
+ for(const [s,x] of [[0,.038],[1,6.262]])rect(x,3.112,.7,.7,colors[s]+"55");
+ const [stamp,score,teams,fronts]=current(test.states,clock);
+ const floors=[new Map(),new Map()];
+ for(const [t,s,n,pos]of test.floor){
+   if(t>clock)break;
+   if(pos)floors[s].set(n,pos);else floors[s].delete(n);
+ }
+ const positions=[],moves=[];
+ for(let s=0;s<2;s++){
+   const acts=test.actions[s],a=current(acts,clock),key=s?"b":"r";
+   const when=a && clock<=a[1]+.00001;
+   const pos=a?sample(a,clock):null;
+   positions.push(pos);moves.push(a);
+   if(pos){
+     ctx.beginPath();
+     for(let dt=Math.max(clock-12,0);dt<clock;dt+=.13)ctx.lineTo(...sample(current(acts,dt),dt).slice(0,2));
+     ctx.strokeStyle=colors[s]+"b0";ctx.lineWidth=.028;ctx.stroke();
+   }
+   const [bank,lifts,held]=teams[s];
+   const ball=held?"　"+ballID(s,held)+"保持":"";
+   $(key+"Score").textContent=score[s];
+   $(key+"Phase").textContent=when?((a[4]!=null?"T"+(a[4]+1)+"　":"")+(labels[a[3]]||a[3])):a?"動作終了":"相手なし";
+   $(key+"Meta").textContent="収納 "+bank+"　搭載可 "+(bank-lifts)+"回"+ball;
+   for(const [x,y] of floors[s].values())circle(x,y,.05,colors[s]);
+   const x=s?5.213:1.787;
+   circle(x,3.462,.164,"#e7f0ed");circle(x,3.462,.125,"#0d1e23");label(x,3.462,bank,colors[s],12);
+ }
+ for(let i=0;i<fronts.length;i++){
+   let [x,y,holder,contents]=fronts[i];
+   if(holder!=null){
+     const a=moves[holder];
+     if(a && ["transport","lower"].includes(a[3])){
+       x=positions[holder][0]+(holder?-.651777:.651777);y=positions[holder][1]+(holder ? .0015 : -.0015);
+     }
+   }
+   circle(x,y,.1475,holder!=null?teal:"#dce5eb");circle(x,y,.116,"#192c37");
+   contents.forEach((s,j)=>circle(x+.09*Math.cos(j*2.3),y+.09*Math.sin(j*2.3),.05,colors[s]));
+ }
+ for(const [s,pose] of positions.entries()){
+   if(!pose)continue;
+   ctx.save();ctx.translate(pose[0],pose[1]);ctx.rotate(pose[2]*Math.PI/180);
+   ctx.beginPath();for(const xy of data.shape)ctx.lineTo(...xy);ctx.closePath();
+   ctx.fillStyle=colors[s];ctx.fill();ctx.strokeStyle="#0b1923";ctx.lineWidth=.026;ctx.stroke();
+   ctx.beginPath();ctx.moveTo(0,-.28);ctx.lineTo(.105,.10);ctx.lineTo(-.105,.10);ctx.closePath();ctx.fillStyle="#0c1e26";ctx.fill();ctx.restore();
+ }
+ $("now").textContent=format(clock);
+ $("remaining").textContent="残り "+(180-clock).toFixed(1)+" 秒";
+ slider.value=clock;
+ const source=test.events.filter(e=>e[0]<=clock && names[e[2]]).slice(-6);
+ const id=source.map(e=>e[0]+e[2]+e[1]).join();
+ if(id!==lastRows){
+  lastRows=id;$("events").replaceChildren();
+  if(!source.length)$("events").textContent="進行中の動きは地図とスコア欄で確認";
+  for(const [time,s,kind,i,n]of source){
+    const button=document.createElement("button"),tm=document.createElement("time");
+    tm.textContent=time.toFixed(2);tm.style.color=colors[s];
+    button.append(tm,document.createTextNode((s?"青":"赤")+"　"+(i!=null?"T"+(i+1)+" ":"")+(n?ballID(s,n)+" ":"")+names[kind]));
+    button.onclick=()=>jump(time);
+    $("events").append(button);
+  }
+  $("events").lastElementChild?.classList.add("last");
+ }
+}
+function jump(t){cancelAnimationFrame(animation);running=false;$("play").textContent="再生";clock=Math.min(test.end,Math.max(0,t));draw()}
+function tick(now){
+ if(!running)return;
+ clock=Math.min(test.end,clock+(now-then)/1000*+$("speed").value);then=now;
+ draw();if(clock<test.end)animation=requestAnimationFrame(tick);else jump(test.end);
+}
+function choose(keep=null){
+ test=data.cases[+pick.value];lastRows="/";
+ slider.max=test.end;
+ $("swap").hidden=test.row.alternative==null;
+ $("swap").title=$("swap").hidden?"":data.cases[test.row.alternative].row.label;
+ const label=test.row.seed==null?"単独・無外乱":test.row.seed>=4300000?"12/17のZ速度":"高速条件";
+ $("caseId").textContent=(test.row.seed==null?label:label+"　/　比較側 "+(test.row.side?"青":"赤")+"　/　相手 "+rivals[test.row.opponent]+"　/　seed "+test.row.seed);
+ $("jumps").replaceChildren();
+ for(const [t,s,kind,i]of test.events){
+  const opposingEvent=["early_approach","early_lift"].includes(kind);
+  if(s!==test.row.side && !opposingEvent)continue;
+  if(!opposingEvent && !["staging","filled","placed","retake","full_lost","forced_exit","clear_head"].includes(kind))continue;
+  if(kind==="placed"&&test.row.result==="P")continue;
+  const el=document.createElement("button");
+  el.textContent=t.toFixed(1)+"秒　"+(s!==test.row.side?(s?"青 ":"赤 "):"")+(i!=null?"T"+(i+1)+" ":"")+names[kind];
+  el.onclick=()=>jump(t);$("jumps").append(el);
+ }
+ $("note").textContent=test.row.note;
+ jump(keep===null?test.row.at:keep);
+}
+$("play").onclick=()=>{
+ if(running){jump(clock);return}if(clock>=test.end)clock=0;
+ running=true;then=performance.now();$("play").textContent="停止";animation=requestAnimationFrame(tick);
+};
+slider.oninput=()=>jump(+slider.value);$("home").onclick=()=>jump(0);$("end").onclick=()=>jump(test.end);
+pick.onchange=()=>choose();
+$("swap").onclick=()=>{if(test.row.alternative!=null){pick.value=String(test.row.alternative);choose(clock)}};
+document.addEventListener("keydown",e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey||e.target.closest("input,select,button,a"))return;
+ if(e.key===" "){e.preventDefault();$("play").click()}
+ if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();jump(clock+(e.key==="ArrowRight"?1:-1)*(e.shiftKey?5:1))}
+});
+new ResizeObserver(()=>{if(test)draw()}).observe(cv);
+function compare(key){
+ mode=key;
+ for(const k of tabs)$(k).setAttribute("aria-pressed",String(k===mode));
+ const results=key==="strategies"?data.series.fast.paired:key==="races"?data.series.recorded.other:data.series.recorded.paired;
+ const isNew=key==="encounter"||key==="encounterFast";
+ const arms=data.encounter[key==="encounter"?"recorded":"fast"];
+ const triggers={exit_both:"完全退出待ち",rival_only:"相手だけ接地後",ground_both:"双方とも接地後",release_both:"双方とも把持解除後",withdraw_both:"双方とも退出開始後"};
+ const list=isNew?Object.entries(triggers).flatMap(([id,label])=>[[label+"・時間判断",arms[id].clock],[label+"・設置のみ",arms[id].bare]]):key==="limits"?Object.entries(data.cap).map(([k,v])=>[k[0]+"球先行・"+({clock:"残り時間で切替",all:"毎回投入",bare:"設置のみ"})[k.split("_")[1]],v.metrics]):
+ key==="opponents"?Object.entries(data.rivals).map(([k,m])=>[rivals[k],m]):
+ Object.entries(patterns).map(([id,title])=>[title,results[id]]);
+ $("compare").replaceChildren();
+ for(const [title,m] of list){
+   const el=document.createElement("div"),head=document.createElement("div"),b=document.createElement("b"),bar=document.createElement("div");
+   if(title.startsWith("選抜案")||title==="2球先行・残り時間で切替")el.className="recommended";
+   head.className="title";b.textContent=[m.wins,m.judge,m.losses].join(" / ");head.append(document.createTextNode(title),b);
+   bar.className="bar";for(const v of [m.wins,m.judge,m.losses]){
+    const part=document.createElement("span");part.style.width=v*100/m.n+"%";bar.append(part);
+   }
+   el.append(head,bar);$("compare").append(el);
+ }
+ const detail={measured:"12/17のZ実測から時間を伸ばした条件。両端の短縮回収と、入口の外で最大16秒待つ奪還案を選抜。",races:"自分は12/17のZ速度。相手は高速条件の8作戦に入れ替えた別試験。",strategies:"両者とも高速。選抜案は従来の回収経路と、入口の外で最大16秒待つ奪還を併用。",opponents:"12/17のZ速度で先回りを使った場合の対戦相手別の内訳。1種類あたり124〜126試合。",limits:"両者ともV3ソースのZ・R速度に制限。θが動くと仮定した感度比較。先回りは未使用。"};
+ const msg=isNew?"各1,000試合。自分の追加球を残り時間で決める場合と、入れない場合を同じ乱数で比較。接地後も相手の把持中や投入中は持ち上げず、退出するまで横搬送しない。相手の近接・接触は未評価。":"旧比較は双方とも完全退出を待つ設定。";
+ $("subline").textContent=isNew?msg:msg+detail[key]+(key==="opponents"?"":" 各1,000試合、赤青500ずつ。")+ " 相手の分布・外乱は仮定。";
+ if(key==="measured"||key==="strategies"){const m=data.self_play[key==="measured"?"recorded":"fast"]; $("subline").textContent+=` 同じ選抜案同士で別の1万試合を行うと、${m.wins.toLocaleString("ja-JP")}勝、${m.losses.toLocaleString("ja-JP")}敗、${m.judge.toLocaleString("ja-JP")}試合が審判判定。`}
+}
+const tabs=["encounter","encounterFast","measured","races","strategies","opponents","limits"];
+function chances(){
+ const sec=+$("seconds").value;
+ const ant=!!+$("target").value;
+ const drill=data.drills.find(d=>d.profile===$("profile").value&&d.retake===ant);
+ $("duration").textContent=sec+" 秒";
+ const stages=[["lift",ant?"相手の得点を外す":"持ち上げ"],["place","設置・解放"],["loaded","自色球も収納"]];
+ $("chances").replaceChildren();
+ const marks=[];
+ for(const [id,title] of stages){
+   const entry=drill[id],p=entry.by_seconds[sec]/entry.attempts*100;
+   const box=document.createElement("div"),label=document.createElement("span"),value=document.createElement("strong"),bar=document.createElement("div"),fill=document.createElement("i");
+   box.className="odds";label.textContent=title;value.textContent=p.toFixed(1)+"%";fill.style.width=p+"%";bar.className="track";
+   bar.append(fill);box.append(label,value,bar);$("chances").append(box);
+   marks.push(title+" "+entry.eight_in_ten_s.toFixed(1)+"秒");
+ }
+ $("hint").textContent="8割が完了するまで　"+marks.join("　/　");
+}
+$("seconds").oninput=chances;$("profile").onchange=chances;$("target").onchange=chances;
+for(const k of tabs)$(k).onclick=()=>compare(k);
+pick.value="16";choose();compare(mode);chances();
+</script>
+</body>
+</html>

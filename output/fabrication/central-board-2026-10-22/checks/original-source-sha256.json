@@ -1,0 +1,11 @@
+{
+  "CAN1-1.kicad_sch": "33602c55095bf060595ee70ae1cf88258e4950a98f681505333ef5caf5703223",
+  "CAN2-1.kicad_sch": "069b3912175de9852332b39ad269218fada11abd45f187cc36553ad97e145547",
+  "CAN3-1.kicad_sch": "2cb2db66e2971f15397c147c7714cc36a3e8f3c9451d7ab09152ade8aaad2f60",
+  "central-board.kicad_pcb": "281fd399fd20fb44b72ea2e23b389b00fc2857dfac84d0020431a10918fcca22",
+  "central-board.kicad_pro": "5cc5e0be41d739bd205b1b1287ea3fbca995c1d5efa1820010bb32eb601f3af7",
+  "central-board.kicad_sch": "bfd29a404a30594978e7b4d0f5eee2666a08d0453d8d98dc3f99a47f7c9228c8",
+  "io-1.kicad_sch": "c62789daab178e7ee7b6eb41f459a59953ad730d948103fa44b2f7cd5ca99feb",
+  "power_input.kicad_sch": "9ac272692224153b699d2c14f58cd08cb36fc39a9765e6c92bfa8feb5dcf74aa",
+  "safety-1.kicad_sch": "15de942e7d11f33c8d51a2cf22d78009df00e70beca1067335c1dae484f11d8e"
+}

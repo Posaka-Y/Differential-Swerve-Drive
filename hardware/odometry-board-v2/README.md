@@ -1,5 +1,11 @@
 # V2 作業用プロジェクト
 
+> **2026-10-21更新:** 発注前修正を回路図・PCBへ反映済み。ERC/DRC/未配線/回路図等価性はすべて0件。SWDはJ3。以前の「PCB未反映」「footprint未確定」記述は下の過去履歴。SWDケーブル・裏面部品高さ・手持ち部品の現物確認と製造データ再出力は残る。
+> 詳細: [修正・検証記録](../../docs/electrical/UNIT_ODOMETRY_V2_PREORDER_FIX_2026-10-21.md)。旧NOT_RELEASED ZIPは今回の変更を含まない。
+
+## 2026-09-23時点の履歴
+
+
 2026-09-23着手。**設計途中・製造禁止**。
 
 要件正本: [UNIT_ODOMETRY_V2_REQUIREMENTS.md](../../docs/electrical/UNIT_ODOMETRY_V2_REQUIREMENTS.md)

@@ -1,0 +1,10 @@
+{
+  "changed_files": [
+    "BOM-circuit.csv",
+    "led-can-node.kicad_pcb",
+    "led.kicad_sch",
+    "power.kicad_sch"
+  ],
+  "live_geometry_verified_by_export_audit": true,
+  "viewer_SMD_visibility_enabled": true
+}

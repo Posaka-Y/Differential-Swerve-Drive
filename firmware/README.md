@@ -48,4 +48,4 @@ POSIX 環境では `firmware/scripts/build.sh` と `flash.sh` を使えます。
 
 実機書き込みで詰まりやすい点、接続モード、エンコーダの配線・段階テスト、自作基板のSWD要件は [docs/BOARD_BRINGUP.md](docs/BOARD_BRINGUP.md) にまとめています。
 
-現在の完了項目、実機状態、次の作業は [PROGRESS.md](PROGRESS.md) を参照してください。
+実機状態と次の作業は [STATUS.md](STATUS.md)、個別の試験・書込みの経緯は [PROGRESS.md](PROGRESS.md) を参照してください。

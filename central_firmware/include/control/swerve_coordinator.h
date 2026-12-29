@@ -1,15 +1,16 @@
 #pragma once
 
 #include <stdint.h>
+#include "generated/robot_constants.h"
 
 namespace dsd {
 namespace central {
 
 enum { kDriveModuleCount = 3 };
 
-const float kProjectModuleRadiusM = 0.250f;
-const float kProjectUnit1PhaseDeg = 150.0f;
-const float kProjectWheelRadiusM = 0.0325f;
+const float kProjectModuleRadiusM = DSD_DRIVE_MODULE_RADIUS_M;
+const float kProjectUnit1PhaseDeg = DSD_DRIVE_UNIT1_PHASE_DEG;
+const float kProjectWheelRadiusM = DSD_DRIVE_WHEEL_RADIUS_M;
 
 struct Twist2d {
     float vx_mps;
@@ -43,6 +44,7 @@ struct CoordinatorConfig {
     float zero_speed_epsilon_mps;
     float flip_hysteresis_deg;
     float flip_max_wheel_rpm;
+    bool cosine_compensation = true;
 };
 
 struct ModuleTarget {
@@ -60,6 +62,8 @@ struct CoordinatorOutput {
     float common_scale;
     bool limiting_active;
 };
+
+constexpr float kMaxSteerDps = 540.f;
 
 struct CoordinatorState {
     float last_steer_unwrapped_deg[kDriveModuleCount];
@@ -87,7 +91,9 @@ bool configure_project_geometry(CoordinatorConfig *config,
 void reset_coordinator_state(CoordinatorState *state);
 
 /* Converts one body-twist time slice into three mutually consistent module
- * targets. Returns false for invalid/missing geometry and leaves output in a
+ * targets. With a positive interval, slew from the previous
+ * command (initially feedback). Zero requests instantaneous IK for offline analysis.
+ * Returns false for invalid/missing geometry and leaves output in a
  * safe all-zero state. The common planned-envelope scale is applied equally
  * to all three modules so the requested chassis direction is preserved. */
 bool coordinate_twist(const CoordinatorConfig &config,
@@ -95,7 +101,8 @@ bool coordinate_twist(const CoordinatorConfig &config,
                       const TwistDerivative2d &derivative,
                       const ModuleFeedback feedback[kDriveModuleCount],
                       CoordinatorState *state,
-                      CoordinatorOutput *output);
+                      CoordinatorOutput *output,
+                      float interval_s = 0.f);
 
 struct UnitSettlementState {
     bool fresh;

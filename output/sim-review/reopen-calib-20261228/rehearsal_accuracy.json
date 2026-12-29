@@ -1,0 +1,132 @@
+{
+  "all_recovery_pass": true,
+  "checks": {
+    "rolling": {
+      "rolling_decel_m_s2": {
+        "truth": 0.42,
+        "estimated": 0.41192452101899957,
+        "abs_error": 0.008075478981000417,
+        "tolerance": 0.03,
+        "pass": true
+      },
+      "rolling_mu": {
+        "truth": 0.04282808094507299,
+        "estimated": 0.042004611260624124,
+        "abs_error": 0.0008234696844488659,
+        "tolerance": 0.003,
+        "pass": true
+      },
+      "restitution": {
+        "truth": 0.08,
+        "estimated": 0.07650273224043716,
+        "abs_error": 0.0034972677595628415,
+        "tolerance": 0.02,
+        "pass": true
+      }
+    },
+    "suction": {
+      "center_bias_x_mm": {
+        "truth": 1.8,
+        "estimated": 0.5281012574355349,
+        "abs_error": 1.2718987425644652,
+        "tolerance": 1.5,
+        "pass": true
+      },
+      "center_bias_y_mm": {
+        "truth": -1.2,
+        "estimated": -1.7744780601958272,
+        "abs_error": 0.5744780601958273,
+        "tolerance": 1.5,
+        "pass": true
+      },
+      "anisotropy_ratio": {
+        "truth": 1.3181818181818181,
+        "estimated": 1.4441951620652833,
+        "abs_error": 0.1260133438834652,
+        "tolerance": 0.25,
+        "pass": true
+      },
+      "r_safe_90_mm": {
+        "truth": 7.868867293077864,
+        "estimated": 8.060305825702017,
+        "abs_error": 0.19143853262415256,
+        "tolerance": 2.0,
+        "pass": true
+      }
+    },
+    "gyro": {
+      "scale_factor": {
+        "truth": 1.0185,
+        "estimated": 1.0185221647137066,
+        "abs_error": 2.2164713706640526e-05,
+        "tolerance": 0.0025,
+        "pass": true
+      },
+      "bias_deg_s": {
+        "truth": -0.24064227395494575,
+        "estimated": -0.24711211195073327,
+        "abs_error": 0.006469837995787514,
+        "tolerance": 0.04,
+        "pass": true
+      },
+      "asymmetry_pct": {
+        "truth": 0.12,
+        "estimated": 0.08997032348156907,
+        "abs_error": 0.03002967651843093,
+        "tolerance": 0.25,
+        "pass": true
+      }
+    },
+    "hand_eye": {
+      "mount_offset_r_mm": {
+        "truth": 6.4,
+        "estimated": 6.3986059502249,
+        "abs_error": 0.001394049775099937,
+        "tolerance": 1.0,
+        "pass": true
+      },
+      "mount_offset_t_mm": {
+        "truth": -3.8,
+        "estimated": -3.904467254937781,
+        "abs_error": 0.1044672549377812,
+        "tolerance": 1.0,
+        "pass": true
+      },
+      "z_slope_r_mm_per_m": {
+        "truth": 12.5,
+        "estimated": 12.513775623074467,
+        "abs_error": 0.013775623074467447,
+        "tolerance": 2.5,
+        "pass": true
+      },
+      "z_slope_t_mm_per_m": {
+        "truth": -8.2,
+        "estimated": -8.274037298237198,
+        "abs_error": 0.07403729823719907,
+        "tolerance": 2.5,
+        "pass": true
+      },
+      "theta_zero_offset_deg": {
+        "truth": 1.35,
+        "estimated": 1.3442391644484522,
+        "abs_error": 0.005760835551547938,
+        "tolerance": 0.35,
+        "pass": true
+      },
+      "base_origin_x_mm": {
+        "truth": 2.7,
+        "estimated": 2.8308336625619646,
+        "abs_error": 0.13083366256196438,
+        "tolerance": 1.0,
+        "pass": true
+      },
+      "base_origin_y_mm": {
+        "truth": -1.9,
+        "estimated": -1.8022231755065925,
+        "abs_error": 0.09777682449340741,
+        "tolerance": 1.0,
+        "pass": true
+      }
+    }
+  }
+}

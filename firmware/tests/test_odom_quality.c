@@ -2,9 +2,31 @@
 #include <inttypes.h>
 #include <math.h>
 #include <stdio.h>
+#include <assert.h>
+
+static void check_window(unsigned period) {
+    OdomQuality q;
+    odom_quality_init(&q);
+    int64_t counts[3]={0};
+    for(unsigned i=1;i<=2000000U/period;i++){
+        float gyro=.09f+(i%2 ? .00001f : -.00001f);
+        odom_quality_step(&q,9000000ULL+i*period,0,counts,gyro,1,0);
+        if(i*period<2000000U)assert(!q.bias_valid);
+        if(i*period==2000000U-2*period)
+            assert(fabsf(q.bias_m2/q.stationary_samples-1e-10f)<1e-12f);
+    }
+    if(period==50000){
+        assert(!q.bias_valid);
+        for(unsigned i=41;i<=50;i++)odom_quality_step(&q,9000000ULL+i*period,0,counts,.09f,1,0);
+    }
+    assert(q.bias_valid && q.stationary_valid && fabsf(q.bias-.09f)<1e-6f);
+}
 
 /* Native replay of saved MCU records; not bit-exact live sample phase. */
 int main(int argc,char **argv) {
+    check_window(1000);
+    check_window(20000);
+    check_window(50000);
     uint32_t selftest=odom_quality_selftest();
     if(selftest){printf("{\"selftest\":%u}\n",selftest);return 1;}
     if(argc==1){puts("{\"selftest\":0}");return 0;}

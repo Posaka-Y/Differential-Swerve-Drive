@@ -12,6 +12,8 @@ import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from night_review_api import DIAGNOSTIC_MODEL
+
 TRIAL_SCRIPT = Path(__file__).with_name("straight_f405_drive_trials.py")
 METRICS = ("peak_yaw_deg", "peak_left_m", "peak_estimate_error_deg",
            "peak_start_wheel_spread_rpm", "peak_target_rpm", "peak_measured_rpm")
@@ -68,7 +70,7 @@ def responses_report(data):
         + json.dumps(data, ensure_ascii=False)
     )
     payload = {
-        "model": os.environ.get("DSD_MONITOR_MODEL") or "gpt-6.2-astra",
+        "model": os.environ.get("DSD_MONITOR_MODEL") or DIAGNOSTIC_MODEL,
         "instructions": "You summarize provided simulation telemetry. Use no tools. Write in Japanese.",
         "input": prompt, "store": False, "reasoning": {"effort": "low"},
     }

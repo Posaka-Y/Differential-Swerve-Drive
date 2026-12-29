@@ -1,0 +1,327 @@
+#usda 1.0
+(
+    customLayerData = {
+        string creator = "URDF USD Converter v0.3.2"
+    }
+    defaultPrim = "differential_swerve"
+    endTimeCode = 1000000
+    kilogramsPerUnit = 1
+    metersPerUnit = 1
+    startTimeCode = 0
+    upAxis = "Z"
+)
+
+over "differential_swerve" (
+    prepend apiSchemas = ["IsaacRobotAPI"]
+)
+{
+    prepend rel isaac:physics:robotJoints = [
+        </differential_swerve/Physics/steering_link_1>,
+        </differential_swerve/Physics/steering_link_2>,
+        </differential_swerve/Physics/steering_link_3>,
+        </differential_swerve/Physics/omniwheel_link_right>,
+        </differential_swerve/Physics/omniwheel_link_left>,
+        </differential_swerve/Physics/omniwheel_link_center>,
+        </differential_swerve/Physics/top_gear_link_1>,
+        </differential_swerve/Physics/top_gear_link_2>,
+        </differential_swerve/Physics/top_gear_link_3>,
+        </differential_swerve/Physics/bottom_gear_link_1>,
+        </differential_swerve/Physics/bottom_gear_link_2>,
+        </differential_swerve/Physics/bottom_gear_link_3>,
+        </differential_swerve/Physics/wheel_link_1>,
+        </differential_swerve/Physics/bevel_top_link_1>,
+        </differential_swerve/Physics/bevel_bottom_link_3>,
+        </differential_swerve/Physics/wheel_link_2>,
+        </differential_swerve/Physics/bevel_top_link_2>,
+        </differential_swerve/Physics/bevel_bottom_link_2>,
+        </differential_swerve/Physics/wheel_link_3>,
+        </differential_swerve/Physics/bevel_top_link_3>,
+        </differential_swerve/Physics/bevel_bottom_link_1>,
+    ]
+    prepend rel isaac:physics:robotLinks = [
+        </differential_swerve/Geometry/base_link>,
+        </differential_swerve/Geometry/base_link/steering_link_steering_link>,
+        </differential_swerve/Geometry/base_link/steering_link_steering_link/tn__1_wheel_link_>,
+        </differential_swerve/Geometry/base_link/steering_link_steering_link/main_bevel_1_link>,
+        </differential_swerve/Geometry/base_link/steering_link_steering_link/main_bevel_2_link_3>,
+        </differential_swerve/Geometry/base_link/steering_link_steering_link_2>,
+        </differential_swerve/Geometry/base_link/steering_link_steering_link_2/tn__1_wheel_link_2_>,
+        </differential_swerve/Geometry/base_link/steering_link_steering_link_2/main_bevel_1_link_2>,
+        </differential_swerve/Geometry/base_link/steering_link_steering_link_2/main_bevel_2_link_2>,
+        </differential_swerve/Geometry/base_link/steering_link_steering_link_3>,
+        </differential_swerve/Geometry/base_link/steering_link_steering_link_3/tn__1_wheel_link_3_>,
+        </differential_swerve/Geometry/base_link/steering_link_steering_link_3/main_bevel_1_link_3>,
+        </differential_swerve/Geometry/base_link/steering_link_steering_link_3/main_bevel_2_link>,
+        </differential_swerve/Geometry/base_link/omni_wheel_link_omni_wheel_link>,
+        </differential_swerve/Geometry/base_link/omni_wheel_link_omni_wheel_link_2>,
+        </differential_swerve/Geometry/base_link/omni_wheel_link_omni_wheel_link_3>,
+        </differential_swerve/Geometry/base_link/top_gear_link_1>,
+        </differential_swerve/Geometry/base_link/top_gear_link_1_2>,
+        </differential_swerve/Geometry/base_link/top_gear_link_1_3>,
+        </differential_swerve/Geometry/base_link/bottom_gear_link_7>,
+        </differential_swerve/Geometry/base_link/bottom_gear_link_7_2>,
+        </differential_swerve/Geometry/base_link/bottom_gear_link_7_3>,
+    ]
+    token isaac:robotType = "Holonomic"
+
+    over "Geometry"
+    {
+        over "base_link" (
+            prepend apiSchemas = ["IsaacLinkAPI"]
+        )
+        {
+            over "steering_link_steering_link" (
+                prepend apiSchemas = ["IsaacLinkAPI"]
+            )
+            {
+                over "tn__1_wheel_link_" (
+                    prepend apiSchemas = ["IsaacLinkAPI"]
+                )
+                {
+                }
+
+                over "main_bevel_1_link" (
+                    prepend apiSchemas = ["IsaacLinkAPI"]
+                )
+                {
+                }
+
+                over "main_bevel_2_link_3" (
+                    prepend apiSchemas = ["IsaacLinkAPI"]
+                )
+                {
+                }
+            }
+
+            over "steering_link_steering_link_2" (
+                prepend apiSchemas = ["IsaacLinkAPI"]
+            )
+            {
+                over "tn__1_wheel_link_2_" (
+                    prepend apiSchemas = ["IsaacLinkAPI"]
+                )
+                {
+                }
+
+                over "main_bevel_1_link_2" (
+                    prepend apiSchemas = ["IsaacLinkAPI"]
+                )
+                {
+                }
+
+                over "main_bevel_2_link_2" (
+                    prepend apiSchemas = ["IsaacLinkAPI"]
+                )
+                {
+                }
+            }
+
+            over "steering_link_steering_link_3" (
+                prepend apiSchemas = ["IsaacLinkAPI"]
+            )
+            {
+                over "tn__1_wheel_link_3_" (
+                    prepend apiSchemas = ["IsaacLinkAPI"]
+                )
+                {
+                }
+
+                over "main_bevel_1_link_3" (
+                    prepend apiSchemas = ["IsaacLinkAPI"]
+                )
+                {
+                }
+
+                over "main_bevel_2_link" (
+                    prepend apiSchemas = ["IsaacLinkAPI"]
+                )
+                {
+                }
+            }
+
+            over "omni_wheel_link_omni_wheel_link" (
+                prepend apiSchemas = ["IsaacLinkAPI"]
+            )
+            {
+            }
+
+            over "omni_wheel_link_omni_wheel_link_2" (
+                prepend apiSchemas = ["IsaacLinkAPI"]
+            )
+            {
+            }
+
+            over "omni_wheel_link_omni_wheel_link_3" (
+                prepend apiSchemas = ["IsaacLinkAPI"]
+            )
+            {
+            }
+
+            over "top_gear_link_1" (
+                prepend apiSchemas = ["IsaacLinkAPI"]
+            )
+            {
+            }
+
+            over "top_gear_link_1_2" (
+                prepend apiSchemas = ["IsaacLinkAPI"]
+            )
+            {
+            }
+
+            over "top_gear_link_1_3" (
+                prepend apiSchemas = ["IsaacLinkAPI"]
+            )
+            {
+            }
+
+            over "bottom_gear_link_7" (
+                prepend apiSchemas = ["IsaacLinkAPI"]
+            )
+            {
+            }
+
+            over "bottom_gear_link_7_2" (
+                prepend apiSchemas = ["IsaacLinkAPI"]
+            )
+            {
+            }
+
+            over "bottom_gear_link_7_3" (
+                prepend apiSchemas = ["IsaacLinkAPI"]
+            )
+            {
+            }
+        }
+    }
+
+    over "Physics"
+    {
+        over "steering_link_1" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "steering_link_2" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "steering_link_3" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "omniwheel_link_right" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "omniwheel_link_left" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "omniwheel_link_center" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "top_gear_link_1" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "top_gear_link_2" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "top_gear_link_3" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "bottom_gear_link_1" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "bottom_gear_link_2" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "bottom_gear_link_3" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "wheel_link_1" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "bevel_top_link_1" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "bevel_bottom_link_3" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "wheel_link_2" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "bevel_top_link_2" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "bevel_bottom_link_2" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "wheel_link_3" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "bevel_top_link_3" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "bevel_bottom_link_1" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+    }
+}
+

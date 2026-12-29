@@ -679,198 +679,6 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "DifferentialSwerve:JS102011SAQN"
-			(exclude_from_sim no)
-			(in_bom yes)
-			(on_board yes)
-			(in_pos_files yes)
-			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "SW"
-				(at 19.05 7.62 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(justify left top)
-				)
-			)
-			(property "Value" "JS102011SAQN"
-				(at 19.05 5.08 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(justify left top)
-				)
-			)
-			(property "Footprint" "DifferentialSwerve:JS102011SAQN"
-				(at 19.05 -94.92 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(justify left top)
-				)
-			)
-			(property "Datasheet" "https://www.littelfuse.com/assetdocs/littelfuse-ck-slide-js-series-datasheet?assetguid=aba42b08-0d2c-423b-813d-a2faa5a3bb14"
-				(at 19.05 -194.92 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(justify left top)
-				)
-			)
-			(property "Description" "Slide Switch SPDT Surface Mount, Right Angle 300mA (DC) 6V Gull Wing -40C ~ 85C"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Height" "3.5"
-				(at 19.05 -394.92 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(justify left top)
-				)
-			)
-			(property "Manufacturer_Name" "LITTELFUSE"
-				(at 19.05 -494.92 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(justify left top)
-				)
-			)
-			(property "Manufacturer_Part_Number" "JS102011SAQN"
-				(at 19.05 -594.92 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(justify left top)
-				)
-			)
-			(property "Mouser Part Number" "611-JS102011SAQN"
-				(at 19.05 -694.92 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(justify left top)
-				)
-			)
-			(property "Mouser Price/Stock" "https://www.mouser.co.uk/ProductDetail/CK/JS102011SAQN?qs=LgMIjt8LuD%252B69bNM9a%2FozQ%3D%3D"
-				(at 19.05 -794.92 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(justify left top)
-				)
-			)
-			(symbol "JS102011SAQN_1_1"
-				(rectangle
-					(start 5.08 2.54)
-					(end 17.78 -7.62)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type background)
-					)
-				)
-				(pin passive line
-					(at 0 0 0)
-					(length 5.08)
-					(name "N.C."
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "1"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 0 -2.54 0)
-					(length 5.08)
-					(name "COM"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "2"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 0 -5.08 0)
-					(length 5.08)
-					(name "N.O."
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "3"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-			)
-			(embedded_fonts no)
-		)
 		(symbol "DifferentialSwerve:TCAN1051VDRQ1"
 			(exclude_from_sim no)
 			(in_bom yes)
@@ -1269,6 +1077,17 @@
 			(embedded_fonts no)
 		)
 	)
+	(text "CENTRAL = PHYSICAL BUS END / FIXED 120R / ONE GH3 PORT"
+		(exclude_from_sim no)
+		(at 40.64 30.48 0)
+		(effects
+			(font
+				(size 1.5 1.5)
+			)
+			(justify left)
+		)
+		(uuid "c6aa6609-32d7-5550-8992-eda9cf67076b")
+	)
 	(junction
 		(at 166.37 80.01)
 		(diameter 0)
@@ -1288,32 +1107,16 @@
 		(uuid "4424b81d-281d-49b4-adc9-de9caa43f636")
 	)
 	(junction
-		(at 198.12 80.01)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "6aa7b73c-682b-4b0e-bd46-4a27af19289d")
-	)
-	(junction
 		(at 168.91 82.55)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "8193b32f-a0b7-4919-a1f8-51611a8fc4cf")
 	)
 	(junction
-		(at 195.58 82.55)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "c3e7a15d-959d-495e-9dbd-5200b8c9c3cf")
-	)
-	(junction
 		(at 81.28 82.55)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "f25fe2d0-4108-4554-9c83-1e0662328cf8")
-	)
-	(no_connect
-		(at 171.45 97.79)
-		(uuid "ec8123a2-c67c-44a4-9006-7257cac12d03")
 	)
 	(wire
 		(pts
@@ -1377,23 +1180,13 @@
 	)
 	(wire
 		(pts
-			(xy 166.37 80.01) (xy 198.12 80.01)
+			(xy 166.37 80.01) (xy 212.09 80.01)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
 		(uuid "31090b8f-53a6-4461-972f-03df476c1247")
-	)
-	(wire
-		(pts
-			(xy 195.58 82.55) (xy 195.58 101.6)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "44882d1d-9a13-4e03-a078-0efa58474b22")
 	)
 	(wire
 		(pts
@@ -1427,13 +1220,13 @@
 	)
 	(wire
 		(pts
-			(xy 195.58 101.6) (xy 213.36 101.6)
+			(xy 168.91 97.79) (xy 166.37 97.79)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "692a9f32-cea2-4bd5-b398-1c41685dd4a7")
+		(uuid "68fd8b56-a4db-40d4-9669-f182af955964")
 	)
 	(wire
 		(pts
@@ -1457,16 +1250,6 @@
 	)
 	(wire
 		(pts
-			(xy 195.58 82.55) (xy 212.09 82.55)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "906ff47e-15a5-43f3-8cff-bdefcd735c08")
-	)
-	(wire
-		(pts
 			(xy 115.57 80.01) (xy 140.97 80.01)
 		)
 		(stroke
@@ -1477,17 +1260,7 @@
 	)
 	(wire
 		(pts
-			(xy 198.12 99.06) (xy 198.12 80.01)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "aea5eb5f-4314-4178-bf88-0687bb7ae603")
-	)
-	(wire
-		(pts
-			(xy 168.91 82.55) (xy 195.58 82.55)
+			(xy 168.91 82.55) (xy 212.09 82.55)
 		)
 		(stroke
 			(width 0)
@@ -1514,26 +1287,6 @@
 			(type default)
 		)
 		(uuid "c38986be-34d5-4567-8cca-db32e3bd00c7")
-	)
-	(wire
-		(pts
-			(xy 213.36 99.06) (xy 198.12 99.06)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "d457f9fd-6247-49a7-87ac-7bee3102418b")
-	)
-	(wire
-		(pts
-			(xy 198.12 80.01) (xy 212.09 80.01)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "d87321ae-1a66-4075-b1da-6ac14183b5b4")
 	)
 	(wire
 		(pts
@@ -1598,190 +1351,6 @@
 			(justify right)
 		)
 		(uuid "d98e1bbd-df3c-417a-8fe3-0a5aca8b5e22")
-	)
-	(symbol
-		(lib_id "DifferentialSwerve:JS102011SAQN")
-		(at 171.45 97.79 270)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "0554a724-7682-41f5-ab35-c4a741a214d6")
-		(property "Reference" "SW313"
-			(at 179.324 108.204 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "JS102011SAQN"
-			(at 176.53 108.458 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "DifferentialSwerve:JS102011SAQN"
-			(at 271.78 -246.38 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 271.78 -246.38 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 171.45 97.79 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Placement note" "ON方向はPCB/シルクで要確認"
-			(at 271.78 -246.38 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "5b81bb21-92e4-47fe-93db-60e53179d7d6")
-		)
-		(pin "2"
-			(uuid "60d196b3-21d5-44cd-a3d7-b13233f64b49")
-		)
-		(pin "3"
-			(uuid "240a75bb-f003-4d0b-b87d-87f57603c18b")
-		)
-		(instances
-			(project "central-board"
-				(path "/cdb60579-f192-43a7-86d7-10cb974d2bc4/b68f6fc2-7a9a-4d9b-88be-0facb95f02ac"
-					(reference "SW313")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Connector_Generic:Conn_01x03")
-		(at 218.44 101.6 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "1d487472-8c65-4845-8e59-c0d42d993e47")
-		(property "Reference" "J316"
-			(at 218.44 90.79 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "SM03B-GHS-TB"
-			(at 218.44 94.79 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "Connector_JST:JST_GH_SM03B-GHS-TB_1x03-1MP_P1.25mm_Horizontal"
-			(at -55.88 43.18 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at -55.88 43.18 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 218.44 101.6 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Placement note" "1=COMM_A / 2=COMM_B / 3=GND; 2 ports/bus is provisional"
-			(at -55.88 43.18 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "3805b099-156b-466a-81b3-1ce701adac51")
-		)
-		(pin "2"
-			(uuid "8694e9a7-a993-406d-aa5f-350768e380df")
-		)
-		(pin "3"
-			(uuid "09f481c0-05df-4631-bcd0-c039d5533853")
-		)
-		(instances
-			(project "central-board"
-				(path "/cdb60579-f192-43a7-86d7-10cb974d2bc4/b68f6fc2-7a9a-4d9b-88be-0facb95f02ac"
-					(reference "J316")
-					(unit 1)
-				)
-			)
-		)
 	)
 	(symbol
 		(lib_id "power:GND")
@@ -1935,85 +1504,6 @@
 			(project "central-board"
 				(path "/cdb60579-f192-43a7-86d7-10cb974d2bc4/b68f6fc2-7a9a-4d9b-88be-0facb95f02ac"
 					(reference "#PWR045")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 213.36 104.14 270)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "4343d44e-d7af-442f-a08b-9987c7fa47e0")
-		(property "Reference" "#PWR049"
-			(at 207.01 104.14 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "GND_CTRL"
-			(at 209.2732 104.1399 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "Footprint" ""
-			(at 213.36 104.14 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 213.36 104.14 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 213.36 104.14 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "5a9efcc3-b59c-46b3-a192-97958697daa7")
-		)
-		(instances
-			(project "central-board"
-				(path "/cdb60579-f192-43a7-86d7-10cb974d2bc4/b68f6fc2-7a9a-4d9b-88be-0facb95f02ac"
-					(reference "#PWR049")
 					(unit 1)
 				)
 			)
@@ -2830,7 +2320,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Connector_JST:JST_GH_SM03B-GHS-TB_1x03-1MP_P1.25mm_Horizontal"
+		(property "Footprint" "CentralParts:JST_GH_SM03B-GHS-TB_1x03-1MP_P1.25mm_Horizontal_MechanicalPads"
 			(at 87.63 -16.51 0)
 			(hide yes)
 			(show_name no)

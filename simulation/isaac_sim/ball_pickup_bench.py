@@ -6,6 +6,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from perception.ak_camera import distort
 from ball_pickup import Frame, PickupStopped, pickup
 from camp_deposit_bench import CatcherPlanner, RADIUS, RobotBounds, Field, RIM, HEIGHT
 from plan_arm_tip import Planner
@@ -26,10 +27,10 @@ class Bench(CatcherPlanner):
     ball_radius = RADIUS
     search_z = .195
 
-    def __init__(self, library, distance, color, obstacles=(), scan_length=.50):
+    def __init__(self, library, distance, color, obstacles=(), scan_length=.50, theta_deg=-200):
         self.body = KeyboardArm(DEFAULT_URDF, DEFAULT_ASSET).body
         self.planner = Planner(library)
-        self.q = np.array([math.radians(-200), .0, .24, .0])
+        self.q = np.array([math.radians(theta_deg), .0, .24, .0])
         self.base_xy = np.zeros(2)
         self.base_z = .0338
         self.now = 0.
@@ -122,7 +123,7 @@ class Bench(CatcherPlanner):
             uv = (round((w-1)/2-f*x/z), round((h-1)/2+f*y/z))
             cv2.circle(image, uv, round(-f*RADIUS/z),
                        (230,0,0) if self.color == 'red' else (0,0,230), -1)
-        return Frame(image, self.now, link)
+        return Frame(distort(image), self.now, link)
 
     def translate(self, delta):
         if abs(self.q[1]-self.search_z) > .001:
@@ -226,8 +227,10 @@ def main():
         print(f'Blue08: {len(boxes)} field boxes, travel {io.travel:.3f} m, '
               f'centre error {1000*np.linalg.norm(point-io.ball):.2f} mm')
         return
+    # Use theta=-110 deg where floor-height pickup (r=0.29, z=-0.155) clears the
+    # lowered-LiDAR chassis keepouts in arm_model.inc without base reposition.
     for distance, color, expected_base in ((.48,'red',False), (.78,'blue',True)):
-        io = Bench(lib, distance, color)
+        io = Bench(lib, distance, color, theta_deg=-110)
         point = pickup(io, color)
         assert ('base approach' in io.events) == expected_base
         print(color, io.events, f'travel {io.travel:.3f} m, centre error {1000*np.linalg.norm(point-io.ball):.2f} mm')

@@ -1,0 +1,9 @@
+{
+  "kp_xy": 4.5,
+  "kp_yaw": 3.5,
+  "kd_xy": 0.0,
+  "kd_yaw": 0.0,
+  "max_corr_v_mps": 0.20,
+  "max_corr_omega_rad_s": 0.60,
+  "feedback_taper_mps": 0.05
+}

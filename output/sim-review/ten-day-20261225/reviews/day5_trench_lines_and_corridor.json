@@ -1,0 +1,35 @@
+{
+  "job_id": "day5_trench_lines_and_corridor",
+  "day": 5,
+  "slot": "day",
+  "track": "main",
+  "title": "第3トレンチ木枠直線照合評価＋平行壁部分補正ゲインスイープ",
+  "job_status": "failed",
+  "duration_s": 0.1,
+  "model": "gpt-6.2-astra",
+  "reviewed_at": "2026-12-25T22:19:32.408717+09:00",
+  "context_docs": [
+    "10_day_plan",
+    "architecture_decisions_recent",
+    "progress_recent",
+    "sim_review_index"
+  ],
+  "review": {
+    "verdict": "blocked",
+    "summary": "Day 5の木枠直線照合評価は、`eval_trench_lines.py` の直接起動により、8行目の相対インポート `from .core import ...` で親パッケージを解決できず、0.1秒で終了した。`trench-lines-eval.txt` に評価結果はなく、`&&` で接続された平行壁のゲインスイープも起動していない。両評価とも未実施であり、自己位置推定の性能回帰を示す結果ではない。",
+    "context_alignment": "赤側第3トレンチでは、LiDARを西（入口側、CAD方位270°）に向けて東へ後退し、正面の木枠面で前後位置、側面の木枠面で左右位置を推定する方針が決まっている。今回のメイン試験はその照合性能と平行壁での部分補正を評価するものだが、シムでの判定には至っていない。別ジョブ `day5_trench_entry_suite` の `ready` は名目姿勢からの経路生成結果であり、照合精度や実機性能の裏付けにはならない。",
+    "risks_and_caveats": [
+      "シェルの `>` はPythonの起動前に出力ファイルを作成または切り詰めるため、`trench-lines-eval.txt` の存在は評価完了の証拠にならない。",
+      "平行壁の試験は未起動であり、ゲイン間の優劣も、前後・左右のどちらに補正が有効かも今回のログからは判定できない。"
+    ],
+    "next_experiments": [
+      "ジョブの作業ディレクトリを対象worktreeのルートに固定し、キューの第1コマンドを `/home/posaka/isaacsim-env/bin/python -m tools.localization.eval_trench_lines` に変更して単独再実行する。8行目を通過することと、評価が最後まで完了して照合結果が出ることを分けて確認する。",
+      "同じルートで `/home/posaka/isaacsim-env/bin/python -m simulation.isaac_sim.localization_corridor_trials --gain-sweep` を独立に実行する。再試行専用の出力先を使い、両試験の終了コード・標準エラー・結果を個別に保存し、ゲインごとの評価行が揃ったか確認する。"
+    ],
+    "hardware_reopen_checklist": [
+      "現場の木枠配置とLiDARの取付方位を照合し、既知姿勢で正面・側面のどの木枠面が点群に現れるか確認する。",
+      "低速後退時の点群・オドメトリ・基準位置を記録し、同じ実測ログで補正なしとシム候補の前後・左右誤差を比較する。ゲインは自動反映せず、比較後に採否を判断する。"
+    ],
+    "follow_up_hypothesis": "今回の停止要因は照合処理ではなく起動形式にある。同じworktree・Python環境でモジュール起動に変え、8行目を通過すれば、このインポート失敗を切り分けられる。木枠照合の精度と平行壁の部分補正の効果は、その後に得られる各試験の結果で独立に判定する。"
+  }
+}

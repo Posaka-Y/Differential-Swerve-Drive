@@ -1,0 +1,83 @@
+{
+    "$schema": "https://schemas.kicad.org/drc.v1.json",
+    "coordinate_units": "mm",
+    "date": "2026-10-23T15:05:40",
+    "ignored_checks": [
+        {
+            "description": "Footprint has no courtyard defined",
+            "key": "missing_courtyard"
+        },
+        {
+            "description": "Track endpoint not centered on via",
+            "key": "track_not_centered_on_via"
+        },
+        {
+            "description": "Tuning profile track geometries",
+            "key": "tuning_profile_track_geometries"
+        },
+        {
+            "description": "Footprint doesn't match symbol's footprint filters",
+            "key": "footprint_filters_mismatch"
+        },
+        {
+            "description": "Footprint component type doesn't match footprint pads",
+            "key": "footprint_type_mismatch"
+        }
+    ],
+    "included_severities": [
+        "error",
+        "warning"
+    ],
+    "kicad_version": "10.0.6",
+    "schematic_parity": [],
+    "source": "central-board.kicad_pcb",
+    "unconnected_items": [],
+    "violations": [
+        {
+            "description": "クリアランス違反 ( クリアランス 0.2000 mm; 現状 0.1743 mm)",
+            "items": [
+                {
+                    "description": "配線 [/+3V3_TEENSY] ( In2.Cu 上、長さ: 7.8666 mm )",
+                    "pos": {
+                        "x": 125.6625,
+                        "y": 76.5625
+                    },
+                    "uuid": "20e65443-cff6-440b-9761-898868b85c5c"
+                },
+                {
+                    "description": "PTHパッド 1 [/REARM_SW_N] (SW211)",
+                    "pos": {
+                        "x": 120.5,
+                        "y": 73.5
+                    },
+                    "uuid": "8cb8a4d6-b2b6-4ffc-8158-b12b7d60779d"
+                }
+            ],
+            "severity": "error",
+            "type": "clearance"
+        },
+        {
+            "description": "クリアランス違反 ( クリアランス 0.2000 mm; 現状 0.1000 mm)",
+            "items": [
+                {
+                    "description": "ビア [GND_CTRL] (F.Cu - B.Cu 上)",
+                    "pos": {
+                        "x": 131.45,
+                        "y": 86.05
+                    },
+                    "uuid": "13deb3d2-4bbf-4758-a9aa-7cb62d1a1fde"
+                },
+                {
+                    "description": "配線 [/+3V3_TEENSY] ( In2.Cu 上、長さ: 12.8424 mm )",
+                    "pos": {
+                        "x": 130.8,
+                        "y": 97.335
+                    },
+                    "uuid": "a8fc8ef4-6360-4819-8291-b4378a4cab15"
+                }
+            ],
+            "severity": "error",
+            "type": "clearance"
+        }
+    ]
+}

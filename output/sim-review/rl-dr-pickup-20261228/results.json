@@ -1,0 +1,860 @@
+{
+  "training": {
+    "selected_seed": 101,
+    "selected_dev_score": 129.25,
+    "seeds": [
+      {
+        "seed": 101,
+        "dev_score": 129.25,
+        "policy": "simulation/isaac_sim/rolling_rl_dr/policies/seed101.json",
+        "planner_dev_val": {
+          "stage": "planner",
+          "set": "dev_val",
+          "update": 32,
+          "n_each": 144,
+          "normal_held": 66,
+          "normal_moving": 20,
+          "normal_safety_stops": 2,
+          "recorded_held": 49,
+          "recorded_moving": 4,
+          "recorded_safety_stops": 18,
+          "dev_score": 129.25,
+          "elapsed_s": 487.73,
+          "device": "cuda"
+        },
+        "arm_dev_val": {
+          "stage": "arm",
+          "set": "dev_val",
+          "update": 0,
+          "held": 34,
+          "mean_peak_error_mm": 1.241,
+          "max_lift_drift_mm": 0.576,
+          "arm_score": 33.255,
+          "elapsed_s": 500.35,
+          "device": "cuda"
+        }
+      },
+      {
+        "seed": 202,
+        "dev_score": 116.25,
+        "policy": "simulation/isaac_sim/rolling_rl_dr/policies/seed202.json",
+        "planner_dev_val": {
+          "stage": "planner",
+          "set": "dev_val",
+          "update": 32,
+          "n_each": 144,
+          "normal_held": 60,
+          "normal_moving": 14,
+          "normal_safety_stops": 8,
+          "recorded_held": 49,
+          "recorded_moving": 3,
+          "recorded_safety_stops": 19,
+          "dev_score": 116.25,
+          "elapsed_s": 464.69,
+          "device": "cuda"
+        },
+        "arm_dev_val": {
+          "stage": "arm",
+          "set": "dev_val",
+          "update": 16,
+          "held": 28,
+          "mean_peak_error_mm": 1.293,
+          "max_lift_drift_mm": 0.971,
+          "arm_score": 27.224,
+          "elapsed_s": 598.57,
+          "device": "cuda"
+        }
+      },
+      {
+        "seed": 303,
+        "dev_score": 110.5,
+        "policy": "simulation/isaac_sim/rolling_rl_dr/policies/seed303.json",
+        "planner_dev_val": {
+          "stage": "planner",
+          "set": "dev_val",
+          "update": 32,
+          "n_each": 144,
+          "normal_held": 55,
+          "normal_moving": 9,
+          "normal_safety_stops": 10,
+          "recorded_held": 50,
+          "recorded_moving": 3,
+          "recorded_safety_stops": 16,
+          "dev_score": 110.5,
+          "elapsed_s": 459.28,
+          "device": "cuda"
+        },
+        "arm_dev_val": {
+          "stage": "arm",
+          "set": "dev_val",
+          "update": 16,
+          "held": 23,
+          "mean_peak_error_mm": 1.096,
+          "max_lift_drift_mm": 0.682,
+          "arm_score": 22.343,
+          "elapsed_s": 592.3,
+          "device": "cuda"
+        }
+      }
+    ]
+  },
+  "holdout": {
+    "holdout_blocks": [
+      281401,
+      281402,
+      281403,
+      281404,
+      281405,
+      281406
+    ],
+    "selected_seed": 101,
+    "selected_rl_key": "rl_seed101",
+    "elapsed_s": 331.19,
+    "conditions": {
+      "normal": {
+        "primary_rule_baseline": "rule_adaptive",
+        "methods": {
+          "rule_adaptive": {
+            "count": 288,
+            "held": 126,
+            "moving": 45,
+            "still": 81,
+            "bypassed": 151,
+            "safety_aborts": 11,
+            "stops": {
+              "arm_clearance": 1,
+              "chassis_ball": 2,
+              "blocked_bypass": 8
+            },
+            "contact_error_mm_p50_p90_max": [
+              0.3225,
+              0.6675,
+              2.6761
+            ],
+            "peak_error_mm_p50_p90_max": [
+              1.055,
+              1.5449,
+              2.7036
+            ],
+            "peak_relative_mm_s_p50_p90_max": [
+              6.6097,
+              8.4651,
+              11.2053
+            ],
+            "peak_lift_drift_mm_p50_p90_max": [
+              0.1845,
+              0.1974,
+              0.4566
+            ],
+            "moving_contact_error_mm_p50_p90_max": [
+              0.3161,
+              0.8583,
+              2.6761
+            ]
+          },
+          "rule_combined": {
+            "count": 288,
+            "held": 122,
+            "moving": 45,
+            "still": 77,
+            "bypassed": 155,
+            "safety_aborts": 11,
+            "stops": {
+              "arm_clearance": 1,
+              "chassis_ball": 2,
+              "blocked_bypass": 8
+            },
+            "contact_error_mm_p50_p90_max": [
+              0.3185,
+              0.6123,
+              2.1376
+            ],
+            "peak_error_mm_p50_p90_max": [
+              1.1176,
+              1.6587,
+              2.3508
+            ],
+            "peak_relative_mm_s_p50_p90_max": [
+              6.8737,
+              8.5582,
+              11.8838
+            ],
+            "peak_lift_drift_mm_p50_p90_max": [
+              0.174,
+              0.1974,
+              0.2711
+            ],
+            "moving_contact_error_mm_p50_p90_max": [
+              0.3906,
+              0.7269,
+              2.1376
+            ]
+          },
+          "rl_seed101": {
+            "count": 288,
+            "held": 120,
+            "moving": 44,
+            "still": 76,
+            "bypassed": 156,
+            "safety_aborts": 12,
+            "stops": {
+              "chassis_ball": 3,
+              "blocked_bypass": 9
+            },
+            "contact_error_mm_p50_p90_max": [
+              0.3645,
+              0.6601,
+              1.5477
+            ],
+            "peak_error_mm_p50_p90_max": [
+              1.0686,
+              1.6874,
+              2.6365
+            ],
+            "peak_relative_mm_s_p50_p90_max": [
+              6.901,
+              8.6619,
+              11.8838
+            ],
+            "peak_lift_drift_mm_p50_p90_max": [
+              0.1786,
+              0.196,
+              0.5134
+            ],
+            "moving_contact_error_mm_p50_p90_max": [
+              0.4102,
+              0.7633,
+              1.5477
+            ]
+          },
+          "rl_seed202": {
+            "count": 288,
+            "held": 105,
+            "moving": 28,
+            "still": 77,
+            "bypassed": 158,
+            "safety_aborts": 25,
+            "stops": {
+              "chassis_ball": 7,
+              "no_colour": 1,
+              "reach": 2,
+              "arm_clearance": 7,
+              "blocked_bypass": 8
+            },
+            "contact_error_mm_p50_p90_max": [
+              0.3107,
+              0.5894,
+              1.3799
+            ],
+            "peak_error_mm_p50_p90_max": [
+              1.1455,
+              1.6835,
+              2.9642
+            ],
+            "peak_relative_mm_s_p50_p90_max": [
+              7.1958,
+              9.3307,
+              11.8617
+            ],
+            "peak_lift_drift_mm_p50_p90_max": [
+              0.1782,
+              0.1994,
+              0.4009
+            ],
+            "moving_contact_error_mm_p50_p90_max": [
+              0.4311,
+              0.7172,
+              1.3799
+            ]
+          },
+          "rl_seed303": {
+            "count": 288,
+            "held": 97,
+            "moving": 19,
+            "still": 78,
+            "bypassed": 157,
+            "safety_aborts": 34,
+            "stops": {
+              "chassis_ball": 14,
+              "no_colour": 2,
+              "arm_clearance": 6,
+              "handoff_miss": 3,
+              "blocked_bypass": 9
+            },
+            "contact_error_mm_p50_p90_max": [
+              0.3738,
+              0.6559,
+              0.8801
+            ],
+            "peak_error_mm_p50_p90_max": [
+              0.8171,
+              1.3163,
+              2.2954
+            ],
+            "peak_relative_mm_s_p50_p90_max": [
+              6.4257,
+              8.1912,
+              12.8194
+            ],
+            "peak_lift_drift_mm_p50_p90_max": [
+              0.1889,
+              0.1988,
+              0.3665
+            ],
+            "moving_contact_error_mm_p50_p90_max": [
+              0.3276,
+              0.6924,
+              0.8801
+            ]
+          }
+        },
+        "rl_multi_seed_stats": {
+          "seeds": [
+            101,
+            202,
+            303
+          ],
+          "held_list": [
+            120,
+            105,
+            97
+          ],
+          "held_mean": 107.33,
+          "held_std": 9.53,
+          "moving_list": [
+            44,
+            28,
+            19
+          ],
+          "moving_mean": 30.33,
+          "moving_std": 10.34
+        },
+        "paired_vs_adaptive": {
+          "baseline_key": "rule_adaptive",
+          "rl_key": "rl_seed101",
+          "won": 4,
+          "lost": 10,
+          "net": -6,
+          "both_held": 116,
+          "both_base_contact_med_mm": 0.32,
+          "both_rl_contact_med_mm": 0.3619,
+          "both_base_peak_med_mm": 1.0415,
+          "both_rl_peak_med_mm": 1.0804,
+          "won_from_reasons": {
+            "bypass": 3,
+            "arm_clearance": 1
+          },
+          "lost_to_reasons": {
+            "chassis_ball": 1,
+            "bypass": 8,
+            "blocked_bypass": 1
+          }
+        },
+        "paired_vs_combined": {
+          "baseline_key": "rule_combined",
+          "rl_key": "rl_seed101",
+          "won": 2,
+          "lost": 4,
+          "net": -2,
+          "both_held": 118,
+          "both_base_contact_med_mm": 0.3153,
+          "both_rl_contact_med_mm": 0.3639,
+          "both_base_peak_med_mm": 1.1176,
+          "both_rl_peak_med_mm": 1.0686,
+          "won_from_reasons": {
+            "arm_clearance": 1,
+            "bypass": 1
+          },
+          "lost_to_reasons": {
+            "chassis_ball": 1,
+            "bypass": 2,
+            "blocked_bypass": 1
+          }
+        },
+        "paired_vs_primary": {
+          "baseline_key": "rule_adaptive",
+          "rl_key": "rl_seed101",
+          "won": 4,
+          "lost": 10,
+          "net": -6,
+          "both_held": 116,
+          "both_base_contact_med_mm": 0.32,
+          "both_rl_contact_med_mm": 0.3619,
+          "both_base_peak_med_mm": 1.0415,
+          "both_rl_peak_med_mm": 1.0804,
+          "won_from_reasons": {
+            "bypass": 3,
+            "arm_clearance": 1
+          },
+          "lost_to_reasons": {
+            "chassis_ball": 1,
+            "bypass": 8,
+            "blocked_bypass": 1
+          }
+        }
+      },
+      "recorded": {
+        "primary_rule_baseline": "rule_combined",
+        "methods": {
+          "rule_adaptive": {
+            "count": 288,
+            "held": 43,
+            "moving": 12,
+            "still": 31,
+            "bypassed": 139,
+            "safety_aborts": 106,
+            "stops": {
+              "reach": 1,
+              "arm_clearance": 20,
+              "chassis_ball": 38,
+              "no_colour": 11,
+              "handoff_miss": 27,
+              "timber": 1,
+              "blocked_bypass": 8
+            },
+            "contact_error_mm_p50_p90_max": [
+              0.3058,
+              0.7611,
+              2.6469
+            ],
+            "peak_error_mm_p50_p90_max": [
+              1.1194,
+              2.0355,
+              2.7072
+            ],
+            "peak_relative_mm_s_p50_p90_max": [
+              7.1826,
+              9.6969,
+              14.8707
+            ],
+            "peak_lift_drift_mm_p50_p90_max": [
+              0.1947,
+              0.6176,
+              1.0727
+            ],
+            "moving_contact_error_mm_p50_p90_max": [
+              0.3708,
+              0.7952,
+              2.6469
+            ]
+          },
+          "rule_combined": {
+            "count": 288,
+            "held": 97,
+            "moving": 19,
+            "still": 78,
+            "bypassed": 153,
+            "safety_aborts": 38,
+            "stops": {
+              "chassis_ball": 18,
+              "arm_clearance": 4,
+              "no_colour": 2,
+              "handoff_miss": 5,
+              "blocked_bypass": 9
+            },
+            "contact_error_mm_p50_p90_max": [
+              0.2842,
+              0.5293,
+              1.9541
+            ],
+            "peak_error_mm_p50_p90_max": [
+              1.1724,
+              1.5993,
+              2.1103
+            ],
+            "peak_relative_mm_s_p50_p90_max": [
+              7.0211,
+              9.4845,
+              12.1014
+            ],
+            "peak_lift_drift_mm_p50_p90_max": [
+              0.154,
+              0.1965,
+              0.9392
+            ],
+            "moving_contact_error_mm_p50_p90_max": [
+              0.3641,
+              0.601,
+              1.9541
+            ]
+          },
+          "rl_seed101": {
+            "count": 288,
+            "held": 101,
+            "moving": 22,
+            "still": 79,
+            "bypassed": 161,
+            "safety_aborts": 26,
+            "stops": {
+              "chassis_ball": 10,
+              "no_colour": 2,
+              "arm_clearance": 2,
+              "handoff_miss": 1,
+              "timber": 1,
+              "blocked_bypass": 10
+            },
+            "contact_error_mm_p50_p90_max": [
+              0.3092,
+              0.5432,
+              0.7519
+            ],
+            "peak_error_mm_p50_p90_max": [
+              1.1475,
+              1.8342,
+              2.6111
+            ],
+            "peak_relative_mm_s_p50_p90_max": [
+              6.818,
+              8.9593,
+              12.7504
+            ],
+            "peak_lift_drift_mm_p50_p90_max": [
+              0.1474,
+              0.1962,
+              0.5963
+            ],
+            "moving_contact_error_mm_p50_p90_max": [
+              0.3502,
+              0.6099,
+              0.7368
+            ]
+          },
+          "rl_seed202": {
+            "count": 288,
+            "held": 104,
+            "moving": 26,
+            "still": 78,
+            "bypassed": 156,
+            "safety_aborts": 28,
+            "stops": {
+              "chassis_ball": 14,
+              "no_colour": 2,
+              "arm_clearance": 2,
+              "timber": 1,
+              "blocked_bypass": 9
+            },
+            "contact_error_mm_p50_p90_max": [
+              0.3216,
+              0.5234,
+              0.7399
+            ],
+            "peak_error_mm_p50_p90_max": [
+              1.1392,
+              1.5827,
+              2.3617
+            ],
+            "peak_relative_mm_s_p50_p90_max": [
+              6.7051,
+              9.2787,
+              12.9683
+            ],
+            "peak_lift_drift_mm_p50_p90_max": [
+              0.1652,
+              0.1953,
+              0.2055
+            ],
+            "moving_contact_error_mm_p50_p90_max": [
+              0.3927,
+              0.5748,
+              0.7399
+            ]
+          },
+          "rl_seed303": {
+            "count": 288,
+            "held": 102,
+            "moving": 23,
+            "still": 79,
+            "bypassed": 155,
+            "safety_aborts": 31,
+            "stops": {
+              "arm_clearance": 1,
+              "chassis_ball": 15,
+              "no_colour": 3,
+              "handoff_miss": 2,
+              "timber": 1,
+              "blocked_bypass": 9
+            },
+            "contact_error_mm_p50_p90_max": [
+              0.3196,
+              0.5864,
+              0.8585
+            ],
+            "peak_error_mm_p50_p90_max": [
+              0.9244,
+              1.5533,
+              2.3507
+            ],
+            "peak_relative_mm_s_p50_p90_max": [
+              6.4789,
+              9.9745,
+              13.1613
+            ],
+            "peak_lift_drift_mm_p50_p90_max": [
+              0.1685,
+              0.1961,
+              0.5102
+            ],
+            "moving_contact_error_mm_p50_p90_max": [
+              0.434,
+              0.7222,
+              0.8585
+            ]
+          }
+        },
+        "rl_multi_seed_stats": {
+          "seeds": [
+            101,
+            202,
+            303
+          ],
+          "held_list": [
+            101,
+            104,
+            102
+          ],
+          "held_mean": 102.33,
+          "held_std": 1.25,
+          "moving_list": [
+            22,
+            26,
+            23
+          ],
+          "moving_mean": 23.67,
+          "moving_std": 1.7
+        },
+        "paired_vs_adaptive": {
+          "baseline_key": "rule_adaptive",
+          "rl_key": "rl_seed101",
+          "won": 64,
+          "lost": 6,
+          "net": 58,
+          "both_held": 37,
+          "both_base_contact_med_mm": 0.3017,
+          "both_rl_contact_med_mm": 0.2872,
+          "both_base_peak_med_mm": 1.0228,
+          "both_rl_peak_med_mm": 1.2939,
+          "won_from_reasons": {
+            "bypass": 5,
+            "no_colour": 5,
+            "handoff_miss": 17,
+            "arm_clearance": 17,
+            "chassis_ball": 19,
+            "blocked_bypass": 1
+          },
+          "lost_to_reasons": {
+            "bypass": 5,
+            "chassis_ball": 1
+          }
+        },
+        "paired_vs_combined": {
+          "baseline_key": "rule_combined",
+          "rl_key": "rl_seed101",
+          "won": 14,
+          "lost": 10,
+          "net": 4,
+          "both_held": 87,
+          "both_base_contact_med_mm": 0.2842,
+          "both_rl_contact_med_mm": 0.2896,
+          "both_base_peak_med_mm": 1.1838,
+          "both_rl_peak_med_mm": 1.1312,
+          "won_from_reasons": {
+            "bypass": 5,
+            "arm_clearance": 3,
+            "no_colour": 1,
+            "chassis_ball": 3,
+            "handoff_miss": 2
+          },
+          "lost_to_reasons": {
+            "bypass": 8,
+            "chassis_ball": 1,
+            "blocked_bypass": 1
+          }
+        },
+        "paired_vs_primary": {
+          "baseline_key": "rule_combined",
+          "rl_key": "rl_seed101",
+          "won": 14,
+          "lost": 10,
+          "net": 4,
+          "both_held": 87,
+          "both_base_contact_med_mm": 0.2842,
+          "both_rl_contact_med_mm": 0.2896,
+          "both_base_peak_med_mm": 1.1838,
+          "both_rl_peak_med_mm": 1.1312,
+          "won_from_reasons": {
+            "bypass": 5,
+            "arm_clearance": 3,
+            "no_colour": 1,
+            "chassis_ball": 3,
+            "handoff_miss": 2
+          },
+          "lost_to_reasons": {
+            "bypass": 8,
+            "chassis_ball": 1,
+            "blocked_bypass": 1
+          }
+        }
+      }
+    }
+  },
+  "physics": [
+    {
+      "name": "red_diagonal_normal",
+      "label": "\u659c\u3081\u52d5\u7403\u30fb\u901a\u5e38\u89b3\u6e2c (Red02)",
+      "blue": false,
+      "rule": {
+        "success": true,
+        "target": "Red02",
+        "reason": null,
+        "final": "enter",
+        "contact_error_mm": 0.251254602426115,
+        "peak_error_mm": 1.515018214536727,
+        "peak_relative_mm_s": 8.07345266313356,
+        "peak_lift_drift_mm": 0.8192350713677622,
+        "contact_ball_m_s": 0.04372863834299912,
+        "contact_body_m_s": 0.1019799580763503,
+        "grasp_travel_m": 0.382118708963297,
+        "end_total_s": 56.332
+      },
+      "rl": {
+        "success": true,
+        "target": "Red02",
+        "reason": null,
+        "final": "enter",
+        "contact_error_mm": 0.23642645411259272,
+        "peak_error_mm": 1.1203876042042447,
+        "peak_relative_mm_s": 5.779004456299003,
+        "peak_lift_drift_mm": 1.1186993491413557,
+        "contact_ball_m_s": 0.03983836948562823,
+        "contact_body_m_s": 0.10900580174389284,
+        "grasp_travel_m": 0.501307527812209,
+        "end_total_s": 56.452
+      }
+    },
+    {
+      "name": "blue_diagonal_normal",
+      "label": "\u659c\u3081\u52d5\u7403\u30fb\u901a\u5e38\u89b3\u6e2c (Blue06)",
+      "blue": true,
+      "rule": {
+        "success": true,
+        "target": "Blue06",
+        "reason": null,
+        "final": "enter",
+        "contact_error_mm": 0.17873588520665357,
+        "peak_error_mm": 2.0565840492194405,
+        "peak_relative_mm_s": 11.023691222739355,
+        "peak_lift_drift_mm": 0.8203655403834279,
+        "contact_ball_m_s": 0.040401168794178835,
+        "contact_body_m_s": 0.1013067852380153,
+        "grasp_travel_m": 0.3857773762828791,
+        "end_total_s": 56.162
+      },
+      "rl": {
+        "success": true,
+        "target": "Blue06",
+        "reason": null,
+        "final": "enter",
+        "contact_error_mm": 0.1684966112186748,
+        "peak_error_mm": 1.0887902184794256,
+        "peak_relative_mm_s": 5.544351622696297,
+        "peak_lift_drift_mm": 1.1880320012628205,
+        "contact_ball_m_s": 0.03990037143022458,
+        "contact_body_m_s": 0.10940350234081188,
+        "grasp_travel_m": 0.4968838395382447,
+        "end_total_s": 56.292
+      }
+    },
+    {
+      "name": "red_diagonal_recorded",
+      "label": "\u659c\u3081\u52d5\u7403\uff0b\u5b9f\u6e2cLiDAR\u63fa\u308c (Red02)",
+      "blue": false,
+      "rule": {
+        "success": true,
+        "target": "Red02",
+        "reason": null,
+        "final": "enter",
+        "contact_error_mm": 0.2428091310646904,
+        "peak_error_mm": 1.192591712523483,
+        "peak_relative_mm_s": 7.6357854523791735,
+        "peak_lift_drift_mm": 1.1070930050714505,
+        "contact_ball_m_s": 0.03943385427757227,
+        "contact_body_m_s": 0.10369070331622991,
+        "grasp_travel_m": 0.40675716071863205,
+        "end_total_s": 56.402
+      },
+      "rl": {
+        "success": false,
+        "target": "Red02",
+        "reason": "arm_clearance",
+        "final": "stop",
+        "contact_error_mm": null,
+        "peak_error_mm": 0.0,
+        "peak_relative_mm_s": 0.0,
+        "peak_lift_drift_mm": 0.0,
+        "contact_ball_m_s": null,
+        "contact_body_m_s": null,
+        "grasp_travel_m": null,
+        "end_total_s": 47.722
+      }
+    },
+    {
+      "name": "red_short_normal",
+      "label": "\u624b\u524d\u505c\u6b62\u7403\u30fb\u901a\u5e38\u89b3\u6e2c (Red03)",
+      "blue": false,
+      "rule": {
+        "success": true,
+        "target": "Red03",
+        "reason": null,
+        "final": "enter",
+        "contact_error_mm": 0.19365988680871296,
+        "peak_error_mm": 0.6694659305310562,
+        "peak_relative_mm_s": 2.796493258367016,
+        "peak_lift_drift_mm": 0.5192774942416658,
+        "contact_ball_m_s": 7.22916735156167e-13,
+        "contact_body_m_s": 0.12336268037292959,
+        "grasp_travel_m": 0.45830430102462455,
+        "end_total_s": 56.23
+      },
+      "rl": {
+        "success": true,
+        "target": "Red03",
+        "reason": null,
+        "final": "enter",
+        "contact_error_mm": 0.19365988680871296,
+        "peak_error_mm": 0.6694659305310562,
+        "peak_relative_mm_s": 2.796493258367016,
+        "peak_lift_drift_mm": 0.5192774942416658,
+        "contact_ball_m_s": 7.22916735156167e-13,
+        "contact_body_m_s": 0.12336268037292959,
+        "grasp_travel_m": 0.45830430102462455,
+        "end_total_s": 56.23
+      }
+    }
+  ],
+  "videos": [
+    {
+      "file": "paired_red_diagonal_normal.mp4",
+      "frames": 470,
+      "duration_s": 15.61,
+      "bytes": 831436,
+      "decode_verified": true,
+      "title": "\u8d64\u30fb\u659c\u3081\u52d5\u7403 (\u901a\u5e38\u89b3\u6e2c: 3\u8f2aRGB)"
+    },
+    {
+      "file": "paired_blue_diagonal_normal.mp4",
+      "frames": 465,
+      "duration_s": 15.45,
+      "bytes": 834746,
+      "decode_verified": true,
+      "title": "\u9752\u30fb\u659c\u3081\u52d5\u7403 (\u901a\u5e38\u89b3\u6e2c: 3\u8f2aRGB)"
+    },
+    {
+      "file": "paired_red_diagonal_recorded.mp4",
+      "frames": 468,
+      "duration_s": 15.56,
+      "bytes": 638368,
+      "decode_verified": true,
+      "title": "\u8d64\u30fb\u659c\u3081\u52d5\u7403\uff0b\u5b9f\u6e2cLiDAR\u63fa\u308c (3\u8f2aRGB)"
+    }
+  ]
+}

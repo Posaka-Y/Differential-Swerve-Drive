@@ -1,0 +1,135 @@
+{
+  "runs": {
+    "01-stage": {
+      "recording_clock": {
+        "scans": 734,
+        "max_host_gap_ms": 29.748021000159497,
+        "non_increasing_device_stamps": 0,
+        "host_minus_device_elapsed_ms": 1.350732000086282
+      },
+      "pose_coverage": {
+        "xy_yaw": 159,
+        "y": 730,
+        "yaw": 734
+      },
+      "motion_seq_gaps": {
+        "0x304": 0,
+        "0x314": 0,
+        "0x344": 0
+      },
+      "f405_path_m": 3.4996592220133445
+    },
+    "02-lap1-left": {
+      "recording_clock": {
+        "scans": 1221,
+        "max_host_gap_ms": 49.12225599991871,
+        "non_increasing_device_stamps": 0,
+        "host_minus_device_elapsed_ms": 129.18939699982002
+      },
+      "pose_coverage": {
+        "xy_yaw": 30,
+        "y": 917,
+        "yaw": 1220
+      },
+      "motion_seq_gaps": {
+        "0x314": 0,
+        "0x344": 0,
+        "0x304": 0
+      },
+      "f405_path_m": 4.67205821430595
+    },
+    "03-lap1-right": {
+      "recording_clock": {
+        "scans": 1301,
+        "max_host_gap_ms": 84.047640000108,
+        "non_increasing_device_stamps": 0,
+        "host_minus_device_elapsed_ms": 597.6938190000656
+      },
+      "pose_coverage": {
+        "xy_yaw": 0,
+        "y": 958,
+        "yaw": 1301
+      },
+      "motion_seq_gaps": {
+        "0x314": 0,
+        "0x304": 0,
+        "0x344": 0
+      },
+      "f405_path_m": 5.07032579162364
+    },
+    "04-lap2-right": {
+      "recording_clock": {
+        "scans": 1259,
+        "max_host_gap_ms": 54.83684199998606,
+        "non_increasing_device_stamps": 0,
+        "host_minus_device_elapsed_ms": 2475.8494210000244
+      },
+      "pose_coverage": {
+        "xy_yaw": 11,
+        "y": 748,
+        "yaw": 1259
+      },
+      "motion_seq_gaps": {
+        "0x304": 0,
+        "0x314": 0,
+        "0x344": 0
+      },
+      "f405_path_m": 4.929562614236678
+    },
+    "05-lap2-left": {
+      "recording_clock": {
+        "scans": 1153,
+        "max_host_gap_ms": 53.331521000018256,
+        "non_increasing_device_stamps": 0,
+        "host_minus_device_elapsed_ms": 2508.28783000003
+      },
+      "pose_coverage": {
+        "xy_yaw": 0,
+        "y": 887,
+        "yaw": 1153
+      },
+      "motion_seq_gaps": {
+        "0x304": 0,
+        "0x314": 0,
+        "0x344": 0
+      },
+      "f405_path_m": 4.52465015944287
+    },
+    "06-home": {
+      "recording_clock": {
+        "scans": 729,
+        "max_host_gap_ms": 50.56582899987916,
+        "non_increasing_device_stamps": 0,
+        "host_minus_device_elapsed_ms": 0.7674049999841372
+      },
+      "pose_coverage": {
+        "xy_yaw": 165,
+        "y": 725,
+        "yaw": 729
+      },
+      "motion_seq_gaps": {
+        "0x304": 0,
+        "0x314": 0,
+        "0x344": 0
+      },
+      "f405_path_m": 3.4974435374734894
+    }
+  },
+  "return_to_A": {
+    "f405_mm_deg": [
+      -3.7800831828644177,
+      1.3420026567133179,
+      0.9540000000000068
+    ],
+    "direct_scan": {
+      "xy_mm": [
+        -0.23650400963482535,
+        17.142569047344594
+      ],
+      "yaw_rad": 0.008606245486033469,
+      "rms_mm": 2.585134900391421,
+      "loop_mm": 0.10907746412203966,
+      "loop_deg": 0.00029428627930824975
+    }
+  }
+}

@@ -526,7 +526,7 @@
       "netlist": "",
       "plot": "",
       "specctra_dsn": "",
-      "step": "",
+      "step": "../../../cad/current/ver5/central-board.step",
       "vrml": ""
     },
     "page_layout_descr_file": ""

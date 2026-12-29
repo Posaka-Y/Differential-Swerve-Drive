@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "hardware_profile": "drive-custom-g474re-dual-bank-can-maintenance-v1",
+  "role": "drive",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "build_recipe": "python3 tools/fullrate/build.py \"$ROAD_TREE\" \"$DEPS\"",
+  "constants_hash": "cc9ba9fa",
+  "purpose": "commissioning",
+  "source_base": "ede00537a1c23aee2ee69d5f004c76e5c595dc3e",
+  "source_overrides_sha256": {
+    "central_firmware/include/protocol/host_bin_v3.h": "ff22c0ae0b51c197eb38955bd81fa3fbb9d40898c32fbd2826c9938b4298c0e0",
+    "central_firmware/src/protocol/host_bin_v3.cpp": "8a2664522d555aa1896b1087549849f0a16ba3f0e8fa857a7766ab5fbb06e027",
+    "firmware/canonical/central_v3_app.cpp": "8162f09ff51e2643bc9a6d40b4afd108b49d5033bfeb3171de6add09a96e7861",
+    "firmware/canonical/central_v3_app.h": "074d9b07e15af68fb9d6f1631ff5bc45b30c83a53b09e55854bb4e964d6d5dca",
+    "firmware/canonical/central_v3_main.cpp": "8925db143ca9529fbec89dbebd34009e0a943b564ed81d44e95ea67f6e1de0c9",
+    "firmware/canonical/central_v3_usb.c": "337517de21ad2aa1e04f00bfbc5a591b21b67643e119a546190a18212f751e60",
+    "firmware/canonical/drive_v3_main.c": "16ec12258a763d57cb216e99f16ba25a728b0dfdb293b650f6b46ddd1642823e",
+    "firmware/canonical/odom_v3_app.c": "0da1e3760c16b4112dbecaf7e1c3864990f8b9142907d0e33c738ed49644a03c",
+    "firmware/canonical/odom_v3_app.h": "0591f21949b65d40a0b060b16840c3b2d8d88dd87398f6f379565a2e3c3933ee",
+    "firmware/canonical/odom_v3_main.c": "ce09e1c4d68654f936aab68570276cf18ed6f8f11d369e310cbc0925dc565521",
+    "firmware/src/platform/fdcan_fd_bench.c": "2baa29b1e14998e4e47af7c87c40fb61b358a69e8e4de1469c8a83333041cc53",
+    "firmware/include/platform/central_power.h": "53e89970f03c55b86f9b56a5cbc1c497c7a1d2b7e36e6c699dec5fd9e8a4a0fa",
+    "firmware/include/protocol/current_burst.h": "a45652485ce078fac4ca94e4f81aac23dd437adc891e82c0f177ce13e89f27e7",
+    "firmware/canonical/trace_ring.h": "a42025b7e8ad8c431c0d5d6b19b1a9e2ef951e418386f0cbd61c8bab12403c36",
+    "firmware/include/protocol/v3_trace.h": "f0aa0a12dd08334687c0bead86d6e1f8d73fc8bd4b06ab470be0e18ac295f7c8",
+    "firmware/include/platform/run128.h": "514bc5a7da75ee4056e65ebff090d2c575336437e863b1896f1846831c127b06",
+    "firmware/canonical/fullrate.h": "d367fad15282e35d72bf2019848089a46e5fd1920fe2b8308055b460baee1d4f",
+    "firmware/canonical/first.c": "4d47c1d4b0035564456bab8e6422a4330f02f1cf370fee56415a4aeb46cb1afb",
+    "firmware/canonical/build_all_arm.sh": "1a05408ee4deee93eff498f538159f617f1ec1908ef54bd8478dab5c07c27f5b"
+  },
+  "firmware_version": "3.0.0-dev.6-fullrate",
+  "release_id": "drive-v3-dev6-fullrate-20261220",
+  "build_id": "d7b726bdd91c27661dd841aa1632ee3f4e1c293b51e9b9876cfc855122305ac8",
+  "normalized_sha256": "d7b726bdd91c27661dd841aa1632ee3f4e1c293b51e9b9876cfc855122305ac8",
+  "embedded_build_tag": "d7b726bd",
+  "state": "installed, motion aborted at home rest; investigate ID2 before another run",
+  "artifacts": {
+    "artifacts/drive_v3_can_g474.bin": {
+      "bytes": 17192,
+      "sha256": "5e3049f8309eb4c2f3f7b59e304b37848643ba09bc6d4a03e4cadcf48c75cb1e"
+    }
+  },
+  "validation": {
+    "hardware_write": true,
+    "reidentified": true,
+    "previous_tag": "b6101a9e",
+    "application_crc32": "ecc3914e",
+    "motion_test": true,
+    "motion_result": "cross-cycle-20261220-061605-c79d4f9d aborted during home rest, output off; fullrate data continuous",
+    "crc_verified": true,
+    "units": [
+      {
+        "unit": 1,
+        "boot_before": 211,
+        "boot": 212,
+        "data_retries": 16
+      },
+      {
+        "unit": 2,
+        "boot_before": 115,
+        "boot": 116,
+        "data_retries": 31
+      },
+      {
+        "unit": 3,
+        "boot_before": 128,
+        "boot": 129,
+        "data_retries": 11
+      }
+    ]
+  }
+}

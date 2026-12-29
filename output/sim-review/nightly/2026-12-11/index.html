@@ -1,0 +1,15 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2026-12-11 夜間シム試験</title><style>
+body{max-width:860px;margin:3rem auto;padding:0 1rem;font:16px/1.65 system-ui;color:#182b35}
+h1{font-size:1.75rem}h2{font-size:1.15rem;margin-top:1.8rem}small,i{display:block}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.5em;border-bottom:1px solid #ccd7dc}
+td:nth-child(2){width:16%}i{height:7px;margin:3px 0}.base{background:#91a5b1}.candidate{background:#28648a}
+.better{color:#146648}.worse{color:#a53023}a{color:#125680}</style>
+<h1>2026-12-11 夜間シム試験</h1><p>夜間の曲線追従シムは3コース・各試行18走で、期限までに300試行・計5,400走を完了。</p>
+<p>探索合格なし</p>
+
+<h2>改善・悪化</h2><p>試行259は平均位置RMSが26.26→8.70 mmに改善。平均終点誤差は2.27→6.80 mm、最大輪速は280.2→317.0 rpmに悪化。</p>
+<table><tr><th>条件・指標</th><th>基準／候補</th><th>実測値</th><th>差</th></tr><tr><td>探索 120 rpm・前進・25→1°/m<small>平均ピーク横ずれ</small></td><td><i class="base" style="width:100.0%"></i><i class="candidate" style="width:84.5%"></i></td><td>33.01 → 27.90 mm</td><td class="better">-5.11 mm</td></tr><tr><td>探索 120 rpm・前進・0→50°/m<small>平均ピーク横ずれ</small></td><td><i class="base" style="width:69.4%"></i><i class="candidate" style="width:100.0%"></i></td><td>27.72 → 39.94 mm</td><td class="worse">+12.22 mm</td></tr><tr><td>探索 120 rpm・前進・25→2°/m<small>平均横ずれRMS</small></td><td><i class="base" style="width:100.0%"></i><i class="candidate" style="width:86.2%"></i></td><td>19.64 → 16.94 mm</td><td class="better">-2.71 mm</td></tr><tr><td>探索 120 rpm・前進・0→50°/m<small>平均横ずれRMS</small></td><td><i class="base" style="width:71.7%"></i><i class="candidate" style="width:100.0%"></i></td><td>17.02 → 23.74 mm</td><td class="worse">+6.72 mm</td></tr><tr><td>探索 120 rpm・前進・0→50°/m<small>平均停止誤差</small></td><td><i class="base" style="width:100.0%"></i><i class="candidate" style="width:75.0%"></i></td><td>57.91 → 43.45 mm</td><td class="better">-14.46 mm</td></tr><tr><td>探索 120 rpm・前進・25→4°/m<small>平均停止誤差</small></td><td><i class="base" style="width:90.8%"></i><i class="candidate" style="width:100.0%"></i></td><td>51.84 → 57.07 mm</td><td class="worse">+5.23 mm</td></tr><tr><td>探索 120 rpm・後退・25→32°/m<small>平均ピーク輪速</small></td><td><i class="base" style="width:100.0%"></i><i class="candidate" style="width:90.1%"></i></td><td>152.25 → 137.25 rpm</td><td class="better">-15.00 rpm</td></tr><tr><td>探索 120 rpm・後退・0→50°/m<small>平均ピーク輪速</small></td><td><i class="base" style="width:93.0%"></i><i class="candidate" style="width:100.0%"></i></td><td>143.87 → 154.64 rpm</td><td class="worse">+10.77 rpm</td></tr></table>
+<small>各指標で差の最小・最大を掲載。棒の長さは行内で比較。全条件は詳細記録へ。</small>
+<h2>後続タスク（残り時間枠の連続実行）</h2><ul><li><code>curve_tracking</code>: 状態 <code>deadline_reached</code>、完了 5400走（完了試行 300、最良XY RMS 8.7 mm）</li></ul><h2>次に試すこと</h2><p>現行を据え置き、未使用シードで試行259と現行を3コース同条件で比較。終点誤差とS字の最大輪速を重点確認する。</p>
+<p>試験状態 <code>completed</code>　Isaac Lab CUDA　<a href="evidence.md">AI向け詳細記録・元データ</a></p></html>

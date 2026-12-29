@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "calibration_id": "ov4689-z-sweep-2026-12-16",
+  "model": "Waveshare OV4689 4MP USB Camera (A)",
+  "frames": {
+    "parent_frame": "r_link_3",
+    "camera_frame": "camera_link",
+    "optical_frame": "camera_optical_frame"
+  },
+  "native_resolution": [2688, 1520],
+  "modes": {
+    "track": {"divisor": 2, "width": 1344, "height": 760, "fps": 30},
+    "calib": {"divisor": 1, "width": 2688, "height": 1520, "fps": 15}
+  },
+  "intrinsics_native": {
+    "fx": 1420.66,
+    "fy": 1420.66,
+    "cx": 1345.26,
+    "cy": 781.34,
+    "distortion_model": "plumb_bob",
+    "k1": -0.1079,
+    "k2": 0.074337,
+    "p1": 0.0,
+    "p2": 0.0,
+    "k3": 0.0,
+    "radius_norm_px": 1344.0
+  },
+  "extrinsics": {
+    "z_sweep_2026_12_16": {
+      "h0_m": 0.15851,
+      "h_top_m": 0.51801,
+      "z_max_m": 0.3595,
+      "tilt_rx_deg": -0.313,
+      "tilt_ry_deg": 0.851,
+      "reproj_rmse_px": 1.325
+    },
+    "mount_to_parent_cad": {
+      "xyz_m": [0.0345, 0.000001, -0.055],
+      "rotation_to_parent": [
+        [0.0, 0.0, -1.0],
+        [-1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0]
+      ],
+      "r_offset_verified": false
+    }
+  },
+  "timing": {
+    "exposure_delay_ms": 20.0,
+    "verified": false
+  },
+  "capture_defaults": {
+    "auto_exposure": false,
+    "exposure_us": 2000,
+    "auto_wb": false,
+    "wb_temp_k": 4500,
+    "jpeg_quality": 80
+  }
+}

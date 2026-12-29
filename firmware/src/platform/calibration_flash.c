@@ -132,7 +132,8 @@ bool calibration_flash_save_zero(uint16_t raw_position_counts)
     }
     flash_lock();
     refresh_status();
-    return ok && current_status.calibrated &&
+    return ok && current_status.calibrated && !current_status.crc_error &&
+           current_status.sequence == record.sequence &&
            current_status.zero_position_counts == raw_position_counts;
 }
 

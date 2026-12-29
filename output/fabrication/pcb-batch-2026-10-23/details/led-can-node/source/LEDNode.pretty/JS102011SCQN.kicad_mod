@@ -1,0 +1,208 @@
+(footprint "JS102011SCQN"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "C&K JS102011SCQN top-actuated SPDT; JS datasheet I-55, 22 Sep 2022")
+	(tags "slide switch SPDT vertical top actuator")
+	(property "Reference" "SW301"
+		(at 0 -5 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "ea26a13c-3bf7-4ba2-8327-c80d9b9e34c0")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "JS102011SCQN"
+		(at 0 5 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "732f2f97-8bb7-4c86-a190-eef78d9aa862")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "347390f7-ec32-44b7-b410-f2b205446d0e")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "1e2e2d24-1416-4b6f-95fa-e83e2275f649")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "MPN" "JS102011SCQN"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "0ee72bf1-1f38-4dc8-b263-6acd5fad4aca")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Manufacturer" "C&K"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "4dd998b4-5cbb-49b5-bec6-a943b397463f")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(sheetname "/CAN/")
+	(sheetfile "can.kicad_sch")
+	(attr smd)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -4.35 -1.85)
+		(end -4.35 1.85)
+		(stroke
+			(width 0.12)
+			(type default)
+		)
+		(layer "F.SilkS")
+		(uuid "3c69089b-6c07-4321-b6d6-c0cbb7e311be")
+	)
+	(fp_line
+		(start -4.35 -1.85)
+		(end -0.8 -1.85)
+		(stroke
+			(width 0.12)
+			(type default)
+		)
+		(layer "F.SilkS")
+		(uuid "c83b7894-c335-4eb8-b65f-92205a105973")
+	)
+	(fp_line
+		(start -1.7 1.85)
+		(end 1.7 1.85)
+		(stroke
+			(width 0.12)
+			(type default)
+		)
+		(layer "F.SilkS")
+		(uuid "ea9c271b-08d9-41a9-b10c-63b42cdd57d7")
+	)
+	(fp_line
+		(start 0.8 -1.85)
+		(end 4.35 -1.85)
+		(stroke
+			(width 0.12)
+			(type default)
+		)
+		(layer "F.SilkS")
+		(uuid "07039059-e551-4eb5-9058-9c0541f772f3")
+	)
+	(fp_line
+		(start 4.35 -1.85)
+		(end 4.35 1.85)
+		(stroke
+			(width 0.12)
+			(type default)
+		)
+		(layer "F.SilkS")
+		(uuid "2b595df4-bdef-420b-bd7a-168e82f393f1")
+	)
+	(fp_circle
+		(center -3.5 3)
+		(end -3.3 3)
+		(stroke
+			(width 0.12)
+			(type default)
+		)
+		(fill no)
+		(layer "F.SilkS")
+		(uuid "15475b62-da74-4997-be9f-f8dbdc8dc1da")
+	)
+	(fp_rect
+		(start -4.5 -4.25)
+		(end 4.5 4.25)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "35209cda-a17c-4264-86e1-75812b2118aa")
+	)
+	(fp_rect
+		(start -4.25 -1.75)
+		(end 4.25 1.75)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(fill no)
+		(layer "F.Fab")
+		(uuid "59c512a4-7087-4a40-ab8e-13481a1200f8")
+	)
+	(fp_rect
+		(start -2 -0.5)
+		(end -0.5 0.5)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(fill no)
+		(layer "F.Fab")
+		(uuid "f23169d4-8f1b-4590-b8f7-18efa89b487f")
+	)
+	(pad "1" smd rect
+		(at -2.5 2.75)
+		(size 1 2.5)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "f41ce717-c57f-4f41-957d-be258ef1d806")
+	)
+	(pad "2" smd rect
+		(at 0 -2.75)
+		(size 1 2.5)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "85ec2ee6-2d4d-4e7e-9d44-728956c5dd2c")
+	)
+	(pad "3" smd rect
+		(at 2.5 2.75)
+		(size 1 2.5)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "19f57511-9aa7-4a71-a16f-2e2406266059")
+	)
+	(embedded_fonts no)
+	(model "${KIPRJMOD}/LEDNode.3dshapes/JS102011SCQN_envelope.wrl"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	)
+)

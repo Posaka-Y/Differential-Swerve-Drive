@@ -1,0 +1,14 @@
+dsd_central_bridge:
+  ros__parameters:
+    transport: serial
+dsd_camera:
+  ros__parameters:
+    source: v4l2
+dsd_localization:
+  ros__parameters:
+    publish_tf: false
+dsd_mission:
+  ros__parameters:
+    route: collect
+    max_v_mps: 2.0
+    max_omega_rad_s: 2.0

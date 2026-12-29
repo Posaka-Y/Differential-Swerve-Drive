@@ -1,0 +1,9 @@
+{
+  "dx_mm": 32,
+  "yaw_deg": -2,
+  "speed": 1.0,
+  "damping": 0.05,
+  "restitution": 0.0,
+  "cad": true,
+  "side_mm_s": 0.0
+}

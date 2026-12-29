@@ -11,6 +11,7 @@ import tempfile
 
 from distance_session import _plan, validate_distance
 from ground_session import MM_PER_RPM_S, MODULE_RADIUS_M, SPIN_MODE_DWELL_S, build_ground_plan
+from motion_model import artifact_hashes, physical_parameters
 
 TRACE_PERIOD_S = 0.020
 # AutoStraight's neutral R1 sample interval.
@@ -207,7 +208,7 @@ def predict(condition, directory, *, variation=None, model=None):
     else:
         raise ValueError("事前予測の終了条件に時間または距離を指定してください")
 
-    friction = model.get("friction") if model is not None else None
+    friction = physical_parameters(model).get("friction", {}).get("center") if model is not None else None
     steer_offset_deg = model.get("steer_offset_deg") if model is not None else None
     if variation == "heading_less":
         plan["trials"][0]["hold"]["kp"] *= .75
@@ -222,9 +223,10 @@ def predict(condition, directory, *, variation=None, model=None):
     steer_offset_deg = _validate_steer_offset(steer_offset_deg)
     environment, missing = _physics_environment()
     inactive_model = None
-    if model and model.get("physics") and not missing:
-        for key, path in zip(("usd_sha256", "firmware_sha256"), environment[1:]):
-            expected = model["physics"].get(key)
+    if model and not missing:
+        hashes = artifact_hashes(model)
+        for key, path in zip(("usd", "library"), environment[1:]):
+            expected = hashes.get(key)
             if expected and sha256(path.read_bytes()).hexdigest() != expected:
                 inactive_model, model = model["version"], None
                 friction = friction if (variation or "").startswith("contact_") else None

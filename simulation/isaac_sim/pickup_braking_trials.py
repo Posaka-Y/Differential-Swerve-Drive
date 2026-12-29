@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from perception.ak_camera import distort
 from ball_pickup import Frame, floor_candidates, nearest_candidate, target_matches
 from drive import DEFAULT_LIBRARY, DEFAULT_URDF, LOWERED_LIDAR_ASSET, open_bench, start_app
 from keyboard_arm import KeyboardArm
@@ -75,7 +76,7 @@ def camera_frame(link, now):
         patch[sphere & ~wood] = (235,12,12)
         patch[sphere & wood] = (135,100,66)
         fractions.append(float(np.count_nonzero(sphere & wood)/max(1,sphere.sum())))
-    return Frame(rgb,now,link), fractions
+    return Frame(distort(rgb),now,link), fractions
 
 
 def base_transform(art):

@@ -1,0 +1,167 @@
+{
+  "central-board-B_Cu.gbl": {
+    "objects": 436,
+    "bounds_mm": [
+      [
+        53.050000000000004,
+        -125.89999999999999
+      ],
+      [
+        144.605,
+        -70.7
+      ]
+    ]
+  },
+  "central-board-B_Mask.gbs": {
+    "objects": 76,
+    "bounds_mm": [
+      [
+        54.9,
+        -127.6
+      ],
+      [
+        145.1,
+        -72.4
+      ]
+    ]
+  },
+  "central-board-B_Silkscreen.gbo": {
+    "objects": 1120,
+    "bounds_mm": [
+      [
+        80.85,
+        -110.60537099999999
+      ],
+      [
+        131.057142,
+        -76.832823
+      ]
+    ]
+  },
+  "central-board-Edge_Cuts.gm1": {
+    "objects": 9,
+    "bounds_mm": [
+      [
+        52.45,
+        -130.05
+      ],
+      [
+        147.55,
+        -69.95
+      ]
+    ]
+  },
+  "central-board-F_Cu.gtl": {
+    "objects": 1446,
+    "bounds_mm": [
+      [
+        53.0,
+        -129.5
+      ],
+      [
+        145.3,
+        -70.525
+      ]
+    ]
+  },
+  "central-board-F_Mask.gts": {
+    "objects": 474,
+    "bounds_mm": [
+      [
+        53.0,
+        -129.5
+      ],
+      [
+        145.3,
+        -70.525
+      ]
+    ]
+  },
+  "central-board-F_Paste.gtp": {
+    "objects": 384,
+    "bounds_mm": [
+      [
+        53.0,
+        -129.5
+      ],
+      [
+        145.3,
+        -70.525
+      ]
+    ]
+  },
+  "central-board-F_Silkscreen.gto": {
+    "objects": 2994,
+    "bounds_mm": [
+      [
+        53.033333000000006,
+        -129.42000000000002
+      ],
+      [
+        147.175,
+        -70.33
+      ]
+    ]
+  },
+  "central-board-In1_Cu.g1": {
+    "objects": 238,
+    "bounds_mm": [
+      [
+        53.0005,
+        -129.4995
+      ],
+      [
+        146.9995,
+        -70.5005
+      ]
+    ]
+  },
+  "central-board-In2_Cu.g2": {
+    "objects": 454,
+    "bounds_mm": [
+      [
+        53.0005,
+        -129.4995
+      ],
+      [
+        146.9995,
+        -70.5005
+      ]
+    ]
+  },
+  "central-board-NPTH.drl": {
+    "objects": 4,
+    "bounds_mm": [
+      [
+        54.9,
+        -127.6
+      ],
+      [
+        145.1,
+        -72.4
+      ]
+    ]
+  },
+  "central-board-PTH.drl": {
+    "objects": 237,
+    "bounds_mm": [
+      [
+        53.2,
+        -125.75
+      ],
+      [
+        144.405,
+        -70.85
+      ]
+    ]
+  },
+  "parser_warnings": [
+    "output\\fabrication\\central-board-2026-10-22\\drill\\central-board-NPTH.drl:12 \"G90\": G90 header statement found after end of header",
+    "output\\fabrication\\central-board-2026-10-22\\drill\\central-board-PTH.drl:24 \"G90\": G90 header statement found after end of header",
+    "C:\\Users\\posak\\AppData\\Local\\Temp\\tmp78x1oehh\\input\\central-board-NPTH.drl:12 \"G90\": G90 header statement found after end of header",
+    "C:\\Users\\posak\\AppData\\Local\\Temp\\tmp78x1oehh\\input\\central-board-PTH.drl:24 \"G90\": G90 header statement found after end of header",
+    "Aperture definition using macro RoundRect has more parameters than the macro uses.",
+    "Three-way intersection on outline layer at: (Arc(x1=52.5, y1=-74.0, x2=56.5, y2=-70.0, cx=56.5, cy=-74.0, clockwise=True, width=0.1, polarity_dark=True), 0); (Line(x1=52.5, y1=-74.0, x2=52.5, y2=-74.0, width=0.1, polarity_dark=True), 1); and (Line(x1=52.5, y1=-74.0, x2=52.5, y2=-74.0, width=0.1, polarity_dark=True), 0). Falling back to returning the convex hull of the outline layer.",
+    "Layer \"bottom paste\" not found. Found layers: top copper, top mask, top silk, top paste, bottom copper, bottom mask, bottom silk, inner_1 copper, inner_2 copper, mechanical outline"
+  ]
+}

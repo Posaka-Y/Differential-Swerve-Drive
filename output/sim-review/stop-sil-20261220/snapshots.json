@@ -1,0 +1,2342 @@
+[
+  {
+    "trial": "cross-cycle-20261220-061605-c79d4f9d",
+    "unit": 1,
+    "hold": 1,
+    "start_ms": 258542,
+    "ms": 259161,
+    "remaining_ms": 2576,
+    "target_deg": -60.0,
+    "steer_deg": -60.029296875,
+    "steer_age_ms": 11,
+    "steer_p": 2,
+    "steer_i": 9,
+    "drive_p": 0,
+    "drive_i": 164,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      376,
+      47
+    ],
+    "feedback": [
+      278,
+      79
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      4216,
+      3222
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-061605-c79d4f9d",
+    "unit": 1,
+    "hold": 2,
+    "start_ms": 270017,
+    "ms": 270641,
+    "remaining_ms": 2711,
+    "target_deg": -60.0,
+    "steer_deg": -59.853515625,
+    "steer_age_ms": 6,
+    "steer_p": -50,
+    "steer_i": -15,
+    "drive_p": 0,
+    "drive_i": -198,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -463,
+      -67
+    ],
+    "feedback": [
+      -443,
+      -94
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      2357,
+      5091
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-061605-c79d4f9d",
+    "unit": 2,
+    "hold": 1,
+    "start_ms": 252792,
+    "ms": 253407,
+    "remaining_ms": 2580,
+    "target_deg": 60.000003814697266,
+    "steer_deg": 59.94140625,
+    "steer_age_ms": 7,
+    "steer_p": 8,
+    "steer_i": 11,
+    "drive_p": 0,
+    "drive_i": -215,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      5,
+      434
+    ],
+    "feedback": [
+      65,
+      431
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      525,
+      687
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-061605-c79d4f9d",
+    "unit": 2,
+    "hold": 2,
+    "start_ms": 264257,
+    "ms": 264867,
+    "remaining_ms": 2725,
+    "target_deg": 60.000003814697266,
+    "steer_deg": 60.29296875,
+    "steer_age_ms": 7,
+    "steer_p": -201,
+    "steer_i": -16,
+    "drive_p": 0,
+    "drive_i": 215,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -202,
+      -631
+    ],
+    "feedback": [
+      -200,
+      -613
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      4110,
+      4094
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": 2467,
+    "peak_rpm": 15.54066985645933
+  },
+  {
+    "trial": "cross-cycle-20261220-061605-c79d4f9d",
+    "unit": 3,
+    "hold": 1,
+    "start_ms": 248206,
+    "ms": 248813,
+    "remaining_ms": 2588,
+    "target_deg": 0.0,
+    "steer_deg": -0.087890625,
+    "steer_age_ms": 18,
+    "steer_p": 18,
+    "steer_i": 4,
+    "drive_p": 0,
+    "drive_i": -209,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      12,
+      430
+    ],
+    "feedback": [
+      33,
+      409
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      2957,
+      3638
+    ],
+    "motor_age_ms": [
+      1,
+      0
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-061605-c79d4f9d",
+    "unit": 3,
+    "hold": 2,
+    "start_ms": 259681,
+    "ms": 260293,
+    "remaining_ms": 2728,
+    "target_deg": 0.0,
+    "steer_deg": -0.087890625,
+    "steer_age_ms": 13,
+    "steer_p": 18,
+    "steer_i": 32,
+    "drive_p": 0,
+    "drive_i": 208,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      458,
+      42
+    ],
+    "feedback": [
+      474,
+      32
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      4807,
+      3526
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-064212-ac0ee402",
+    "unit": 1,
+    "hold": 1,
+    "start_ms": 1834232,
+    "ms": 1834841,
+    "remaining_ms": 2741,
+    "target_deg": -60.0,
+    "steer_deg": -59.853515625,
+    "steer_age_ms": 6,
+    "steer_p": -50,
+    "steer_i": 55,
+    "drive_p": 0,
+    "drive_i": 278,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      84,
+      -472
+    ],
+    "feedback": [
+      114,
+      -433
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      4117,
+      2917
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-064212-ac0ee402",
+    "unit": 1,
+    "hold": 2,
+    "start_ms": 1855462,
+    "ms": 1856081,
+    "remaining_ms": 2891,
+    "target_deg": -60.0,
+    "steer_deg": -59.853515625,
+    "steer_age_ms": 1,
+    "steer_p": -50,
+    "steer_i": -48,
+    "drive_p": 0,
+    "drive_i": -432,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -730,
+      135
+    ],
+    "feedback": [
+      -693,
+      124
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      1774,
+      6641
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-064212-ac0ee402",
+    "unit": 2,
+    "hold": 1,
+    "start_ms": 1827338,
+    "ms": 1827947,
+    "remaining_ms": 2741,
+    "target_deg": 60.000003814697266,
+    "steer_deg": 59.94140625,
+    "steer_age_ms": 2,
+    "steer_p": 8,
+    "steer_i": 109,
+    "drive_p": 0,
+    "drive_i": -382,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -66,
+      699
+    ],
+    "feedback": [
+      -159,
+      625
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      1771,
+      4213
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-064212-ac0ee402",
+    "unit": 2,
+    "hold": 2,
+    "start_ms": 1848563,
+    "ms": 1849167,
+    "remaining_ms": 2901,
+    "target_deg": 60.000003814697266,
+    "steer_deg": 60.205078125,
+    "steer_age_ms": 12,
+    "steer_p": -98,
+    "steer_i": 13,
+    "drive_p": 0,
+    "drive_i": 391,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      106,
+      -676
+    ],
+    "feedback": [
+      177,
+      -683
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      4191,
+      5255
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-064212-ac0ee402",
+    "unit": 3,
+    "hold": 1,
+    "start_ms": 1823975,
+    "ms": 1824593,
+    "remaining_ms": 2732,
+    "target_deg": 0.0,
+    "steer_deg": 0.087890625,
+    "steer_age_ms": 13,
+    "steer_p": -18,
+    "steer_i": -6,
+    "drive_p": 0,
+    "drive_i": -307,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -531,
+      84
+    ],
+    "feedback": [
+      -444,
+      32
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      2353,
+      4781
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-064212-ac0ee402",
+    "unit": 3,
+    "hold": 2,
+    "start_ms": 1845210,
+    "ms": 1845813,
+    "remaining_ms": 2907,
+    "target_deg": 0.0,
+    "steer_deg": 0.0,
+    "steer_age_ms": 13,
+    "steer_p": 0,
+    "steer_i": 78,
+    "drive_p": 0,
+    "drive_i": 435,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      513,
+      -357
+    ],
+    "feedback": [
+      485,
+      -326
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      4808,
+      867
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-064521-739093d9",
+    "unit": 1,
+    "hold": 1,
+    "start_ms": 2015651,
+    "ms": 2016261,
+    "remaining_ms": 2490,
+    "target_deg": -60.0,
+    "steer_deg": -59.94140625,
+    "steer_age_ms": 6,
+    "steer_p": -8,
+    "steer_i": 27,
+    "drive_p": 0,
+    "drive_i": 451,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      270,
+      -632
+    ],
+    "feedback": [
+      345,
+      -668
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      5116,
+      581
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-064521-739093d9",
+    "unit": 1,
+    "hold": 2,
+    "start_ms": 2029006,
+    "ms": 2029621,
+    "remaining_ms": 2795,
+    "target_deg": -60.0,
+    "steer_deg": -59.853515625,
+    "steer_age_ms": 16,
+    "steer_p": -50,
+    "steer_i": -29,
+    "drive_p": 0,
+    "drive_i": -509,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -787,
+      231
+    ],
+    "feedback": [
+      -745,
+      321
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      2936,
+      4210
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-064521-739093d9",
+    "unit": 2,
+    "hold": 1,
+    "start_ms": 2008607,
+    "ms": 2009207,
+    "remaining_ms": 2495,
+    "target_deg": 60.000003814697266,
+    "steer_deg": 59.94140625,
+    "steer_age_ms": 17,
+    "steer_p": 8,
+    "steer_i": 51,
+    "drive_p": 0,
+    "drive_i": -392,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -134,
+      651
+    ],
+    "feedback": [
+      -158,
+      607
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      1179,
+      3634
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-064521-739093d9",
+    "unit": 2,
+    "hold": 2,
+    "start_ms": 2021952,
+    "ms": 2022567,
+    "remaining_ms": 2790,
+    "target_deg": 60.000003814697266,
+    "steer_deg": 60.1171875,
+    "steer_age_ms": 17,
+    "steer_p": -32,
+    "steer_i": -41,
+    "drive_p": 0,
+    "drive_i": 402,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      130,
+      -674
+    ],
+    "feedback": [
+      129,
+      -545
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      4196,
+      4088
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-064521-739093d9",
+    "unit": 3,
+    "hold": 1,
+    "start_ms": 2005395,
+    "ms": 2006013,
+    "remaining_ms": 2482,
+    "target_deg": 0.0,
+    "steer_deg": 0.087890625,
+    "steer_age_ms": 13,
+    "steer_p": -18,
+    "steer_i": -19,
+    "drive_p": 0,
+    "drive_i": -460,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -697,
+      223
+    ],
+    "feedback": [
+      -740,
+      219
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      2329,
+      5958
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-064521-739093d9",
+    "unit": 3,
+    "hold": 2,
+    "start_ms": 2018750,
+    "ms": 2019353,
+    "remaining_ms": 2807,
+    "target_deg": 0.0,
+    "steer_deg": 0.0,
+    "steer_age_ms": 3,
+    "steer_p": 0,
+    "steer_i": 44,
+    "drive_p": 0,
+    "drive_i": 412,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      456,
+      -367
+    ],
+    "feedback": [
+      501,
+      -418
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      3056,
+      4681
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-064806-ff484b26",
+    "unit": 1,
+    "hold": 1,
+    "start_ms": 2178803,
+    "ms": 2179421,
+    "remaining_ms": 2857,
+    "target_deg": -60.0,
+    "steer_deg": -59.94140625,
+    "steer_age_ms": 1,
+    "steer_p": -8,
+    "steer_i": 32,
+    "drive_p": 0,
+    "drive_i": 438,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      262,
+      -613
+    ],
+    "feedback": [
+      277,
+      -629
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      6273,
+      585
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-064806-ff484b26",
+    "unit": 1,
+    "hold": 2,
+    "start_ms": 2189753,
+    "ms": 2190361,
+    "remaining_ms": 2947,
+    "target_deg": -60.0,
+    "steer_deg": -59.853515625,
+    "steer_age_ms": 16,
+    "steer_p": -8,
+    "steer_i": -38,
+    "drive_p": 0,
+    "drive_i": -430,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -670,
+      189
+    ],
+    "feedback": [
+      -801,
+      114
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      2326,
+      5961
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-064806-ff484b26",
+    "unit": 2,
+    "hold": 1,
+    "start_ms": 2171635,
+    "ms": 2172247,
+    "remaining_ms": 2853,
+    "target_deg": 60.000003814697266,
+    "steer_deg": 59.94140625,
+    "steer_age_ms": 2,
+    "steer_p": 8,
+    "steer_i": 52,
+    "drive_p": 0,
+    "drive_i": -374,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -113,
+      634
+    ],
+    "feedback": [
+      -142,
+      623
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      7619,
+      4206
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-064806-ff484b26",
+    "unit": 2,
+    "hold": 2,
+    "start_ms": 2182575,
+    "ms": 2183187,
+    "remaining_ms": 2933,
+    "target_deg": 60.000003814697266,
+    "steer_deg": 59.94140625,
+    "steer_age_ms": 7,
+    "steer_p": 18,
+    "steer_i": 19,
+    "drive_p": -6,
+    "drive_i": 359,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      587,
+      -120
+    ],
+    "feedback": [
+      431,
+      -284
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      5095,
+      1803
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-064806-ff484b26",
+    "unit": 3,
+    "hold": 1,
+    "start_ms": 2168530,
+    "ms": 2169133,
+    "remaining_ms": 2867,
+    "target_deg": 0.0,
+    "steer_deg": 0.087890625,
+    "steer_age_ms": 8,
+    "steer_p": -18,
+    "steer_i": -23,
+    "drive_p": 0,
+    "drive_i": -452,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -692,
+      211
+    ],
+    "feedback": [
+      -669,
+      129
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      2924,
+      5691
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-064806-ff484b26",
+    "unit": 3,
+    "hold": 2,
+    "start_ms": 2179480,
+    "ms": 2180093,
+    "remaining_ms": 2937,
+    "target_deg": 0.0,
+    "steer_deg": 0.0,
+    "steer_age_ms": 8,
+    "steer_p": 0,
+    "steer_i": 50,
+    "drive_p": 0,
+    "drive_i": 436,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      486,
+      -386
+    ],
+    "feedback": [
+      549,
+      -344
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      5394,
+      2032
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-065121-f8eeb033",
+    "unit": 1,
+    "hold": 1,
+    "start_ms": 2380715,
+    "ms": 2381321,
+    "remaining_ms": 3649,
+    "target_deg": -60.0,
+    "steer_deg": -60.029296875,
+    "steer_age_ms": 16,
+    "steer_p": 2,
+    "steer_i": 35,
+    "drive_p": 0,
+    "drive_i": 391,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      625,
+      -157
+    ],
+    "feedback": [
+      634,
+      -178
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      5981,
+      7695
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-065121-f8eeb033",
+    "unit": 1,
+    "hold": 2,
+    "start_ms": 2391060,
+    "ms": 2391661,
+    "remaining_ms": 2794,
+    "target_deg": -60.0,
+    "steer_deg": -59.94140625,
+    "steer_age_ms": 11,
+    "steer_p": -8,
+    "steer_i": -28,
+    "drive_p": 0,
+    "drive_i": -376,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -611,
+      140
+    ],
+    "feedback": [
+      -670,
+      117
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      2331,
+      4791
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-065121-f8eeb033",
+    "unit": 2,
+    "hold": 1,
+    "start_ms": 2373390,
+    "ms": 2374007,
+    "remaining_ms": 3633,
+    "target_deg": 60.000003814697266,
+    "steer_deg": 60.029296875,
+    "steer_age_ms": 7,
+    "steer_p": -2,
+    "steer_i": 18,
+    "drive_p": 0,
+    "drive_i": -300,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -484,
+      115
+    ],
+    "feedback": [
+      -451,
+      201
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      7008,
+      7422
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-065121-f8eeb033",
+    "unit": 2,
+    "hold": 2,
+    "start_ms": 2383730,
+    "ms": 2384347,
+    "remaining_ms": 2773,
+    "target_deg": 60.000003814697266,
+    "steer_deg": 60.029296875,
+    "steer_age_ms": 12,
+    "steer_p": 3,
+    "steer_i": -1,
+    "drive_p": 4,
+    "drive_i": 394,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      201,
+      -596
+    ],
+    "feedback": [
+      226,
+      -603
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      3733,
+      4664
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-065121-f8eeb033",
+    "unit": 3,
+    "hold": 1,
+    "start_ms": 2370418,
+    "ms": 2371033,
+    "remaining_ms": 3640,
+    "target_deg": 0.0,
+    "steer_deg": 0.0,
+    "steer_age_ms": 18,
+    "steer_p": 1,
+    "steer_i": -44,
+    "drive_p": -1,
+    "drive_i": -339,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -384,
+      297
+    ],
+    "feedback": [
+      -301,
+      356
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      990,
+      6972
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": 574,
+    "peak_rpm": 3.980861244019139
+  },
+  {
+    "trial": "cross-cycle-20261220-065121-f8eeb033",
+    "unit": 3,
+    "hold": 2,
+    "start_ms": 2380768,
+    "ms": 2381373,
+    "remaining_ms": 2785,
+    "target_deg": 0.0,
+    "steer_deg": 0.0,
+    "steer_age_ms": 18,
+    "steer_p": 0,
+    "steer_i": 46,
+    "drive_p": 0,
+    "drive_i": 429,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      475,
+      -382
+    ],
+    "feedback": [
+      475,
+      -421
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      4803,
+      2342
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-065940-fc68eecf",
+    "unit": 1,
+    "hold": 1,
+    "start_ms": 2893887,
+    "ms": 2894521,
+    "remaining_ms": 2796,
+    "target_deg": -60.0,
+    "steer_deg": -60.1171875,
+    "steer_age_ms": 16,
+    "steer_p": 32,
+    "steer_i": 18,
+    "drive_p": 0,
+    "drive_i": 231,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      481,
+      19
+    ],
+    "feedback": [
+      527,
+      68
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      5387,
+      1861
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-065940-fc68eecf",
+    "unit": 1,
+    "hold": 2,
+    "start_ms": 2906017,
+    "ms": 2906621,
+    "remaining_ms": 2946,
+    "target_deg": -60.0,
+    "steer_deg": -59.765625,
+    "steer_age_ms": 6,
+    "steer_p": -128,
+    "steer_i": -42,
+    "drive_p": 0,
+    "drive_i": -332,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -702,
+      -39
+    ],
+    "feedback": [
+      -673,
+      -7
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      3496,
+      3605
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-065940-fc68eecf",
+    "unit": 2,
+    "hold": 1,
+    "start_ms": 2886182,
+    "ms": 2886787,
+    "remaining_ms": 2820,
+    "target_deg": 60.000003814697266,
+    "steer_deg": 60.029296875,
+    "steer_age_ms": 7,
+    "steer_p": -2,
+    "steer_i": 27,
+    "drive_p": 0,
+    "drive_i": -166,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -339,
+      -8
+    ],
+    "feedback": [
+      -117,
+      51
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      1163,
+      5340
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-065940-fc68eecf",
+    "unit": 2,
+    "hold": 2,
+    "start_ms": 2898302,
+    "ms": 2898907,
+    "remaining_ms": 2940,
+    "target_deg": 60.000003814697266,
+    "steer_deg": 60.029296875,
+    "steer_age_ms": 12,
+    "steer_p": 10,
+    "steer_i": -1,
+    "drive_p": -11,
+    "drive_i": 205,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      3,
+      -385
+    ],
+    "feedback": [
+      57,
+      -383
+    ],
+    "rpm": [
+      0,
+      -5
+    ],
+    "angle": [
+      4792,
+      4683
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-065940-fc68eecf",
+    "unit": 3,
+    "hold": 1,
+    "start_ms": 2883552,
+    "ms": 2884153,
+    "remaining_ms": 2824,
+    "target_deg": 0.0,
+    "steer_deg": 0.087890625,
+    "steer_age_ms": 3,
+    "steer_p": -16,
+    "steer_i": -1,
+    "drive_p": -2,
+    "drive_i": -236,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -455,
+      21
+    ],
+    "feedback": [
+      -447,
+      28
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      597,
+      5789
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-065940-fc68eecf",
+    "unit": 3,
+    "hold": 2,
+    "start_ms": 2895682,
+    "ms": 2896293,
+    "remaining_ms": 2939,
+    "target_deg": 0.0,
+    "steer_deg": 0.0,
+    "steer_age_ms": 18,
+    "steer_p": 0,
+    "steer_i": 27,
+    "drive_p": 0,
+    "drive_i": 224,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      251,
+      -197
+    ],
+    "feedback": [
+      276,
+      -255
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      3614,
+      3803
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-070136-00ac4c96",
+    "unit": 1,
+    "hold": 1,
+    "start_ms": 3002029,
+    "ms": 3002641,
+    "remaining_ms": 2858,
+    "target_deg": -60.0,
+    "steer_deg": -60.1171875,
+    "steer_age_ms": 6,
+    "steer_p": 32,
+    "steer_i": 25,
+    "drive_p": 0,
+    "drive_i": 167,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      423,
+      90
+    ],
+    "feedback": [
+      506,
+      3
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      4788,
+      2453
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-070136-00ac4c96",
+    "unit": 1,
+    "hold": 2,
+    "start_ms": 3014324,
+    "ms": 3014941,
+    "remaining_ms": 3008,
+    "target_deg": -60.0,
+    "steer_deg": -59.94140625,
+    "steer_age_ms": 1,
+    "steer_p": 3,
+    "steer_i": -3,
+    "drive_p": -6,
+    "drive_i": -282,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -485,
+      89
+    ],
+    "feedback": [
+      -412,
+      179
+    ],
+    "rpm": [
+      4,
+      -5
+    ],
+    "angle": [
+      1191,
+      4811
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-070136-00ac4c96",
+    "unit": 2,
+    "hold": 1,
+    "start_ms": 2994240,
+    "ms": 2994847,
+    "remaining_ms": 2858,
+    "target_deg": 60.000003814697266,
+    "steer_deg": 60.029296875,
+    "steer_age_ms": 2,
+    "steer_p": 7,
+    "steer_i": 22,
+    "drive_p": -9,
+    "drive_i": -177,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -356,
+      17
+    ],
+    "feedback": [
+      -333,
+      -88
+    ],
+    "rpm": [
+      0,
+      -3
+    ],
+    "angle": [
+      7509,
+      4171
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-070136-00ac4c96",
+    "unit": 2,
+    "hold": 2,
+    "start_ms": 3006525,
+    "ms": 3007127,
+    "remaining_ms": 3018,
+    "target_deg": 60.000003814697266,
+    "steer_deg": 60.029296875,
+    "steer_age_ms": 7,
+    "steer_p": -1,
+    "steer_i": 2,
+    "drive_p": -1,
+    "drive_i": 188,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -10,
+      -384
+    ],
+    "feedback": [
+      -62,
+      -419
+    ],
+    "rpm": [
+      0,
+      2
+    ],
+    "angle": [
+      3713,
+      3511
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-070136-00ac4c96",
+    "unit": 3,
+    "hold": 1,
+    "start_ms": 2991701,
+    "ms": 2992313,
+    "remaining_ms": 2858,
+    "target_deg": 0.0,
+    "steer_deg": 0.0,
+    "steer_age_ms": 8,
+    "steer_p": 0,
+    "steer_i": 1,
+    "drive_p": 0,
+    "drive_i": -249,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -248,
+      250
+    ],
+    "feedback": [
+      -220,
+      276
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      606,
+      5959
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-070136-00ac4c96",
+    "unit": 3,
+    "hold": 2,
+    "start_ms": 3003996,
+    "ms": 3004633,
+    "remaining_ms": 2988,
+    "target_deg": 0.0,
+    "steer_deg": 0.0,
+    "steer_age_ms": 18,
+    "steer_p": 0,
+    "steer_i": 31,
+    "drive_p": 0,
+    "drive_i": 273,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      303,
+      -242
+    ],
+    "feedback": [
+      332,
+      -247
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      3622,
+      3221
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-070302-dbd93447",
+    "unit": 1,
+    "hold": 1,
+    "start_ms": 3099708,
+    "ms": 3100321,
+    "remaining_ms": 2832,
+    "target_deg": -60.0,
+    "steer_deg": -59.94140625,
+    "steer_age_ms": 11,
+    "steer_p": -8,
+    "steer_i": 78,
+    "drive_p": 0,
+    "drive_i": 252,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      123,
+      -381
+    ],
+    "feedback": [
+      196,
+      -412
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      6546,
+      1163
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-070302-dbd93447",
+    "unit": 1,
+    "hold": 2,
+    "start_ms": 3120028,
+    "ms": 3120641,
+    "remaining_ms": 3032,
+    "target_deg": -60.0,
+    "steer_deg": -59.94140625,
+    "steer_age_ms": 1,
+    "steer_p": -13,
+    "steer_i": -38,
+    "drive_p": -7,
+    "drive_i": -238,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -495,
+      -6
+    ],
+    "feedback": [
+      -445,
+      13
+    ],
+    "rpm": [
+      2,
+      2
+    ],
+    "angle": [
+      2363,
+      5476
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-070302-dbd93447",
+    "unit": 2,
+    "hold": 1,
+    "start_ms": 3091833,
+    "ms": 3092447,
+    "remaining_ms": 2831,
+    "target_deg": 60.000003814697266,
+    "steer_deg": 60.029296875,
+    "steer_age_ms": 7,
+    "steer_p": 35,
+    "steer_i": 89,
+    "drive_p": -1,
+    "drive_i": -184,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      134,
+      503
+    ],
+    "feedback": [
+      -37,
+      569
+    ],
+    "rpm": [
+      -5,
+      -5
+    ],
+    "angle": [
+      7611,
+      4192
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-070302-dbd93447",
+    "unit": 2,
+    "hold": 2,
+    "start_ms": 3112133,
+    "ms": 3112747,
+    "remaining_ms": 3031,
+    "target_deg": 60.000003814697266,
+    "steer_deg": 59.94140625,
+    "steer_age_ms": 17,
+    "steer_p": -35,
+    "steer_i": 51,
+    "drive_p": -19,
+    "drive_i": 278,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      84,
+      -434
+    ],
+    "feedback": [
+      442,
+      -155
+    ],
+    "rpm": [
+      12,
+      0
+    ],
+    "angle": [
+      3654,
+      4114
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-070302-dbd93447",
+    "unit": 3,
+    "hold": 1,
+    "start_ms": 3089377,
+    "ms": 3089993,
+    "remaining_ms": 2829,
+    "target_deg": 0.0,
+    "steer_deg": 0.0,
+    "steer_age_ms": 13,
+    "steer_p": 0,
+    "steer_i": 14,
+    "drive_p": 0,
+    "drive_i": -297,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -283,
+      311
+    ],
+    "feedback": [
+      -305,
+      309
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      605,
+      5587
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-070302-dbd93447",
+    "unit": 3,
+    "hold": 2,
+    "start_ms": 3109687,
+    "ms": 3110293,
+    "remaining_ms": 3044,
+    "target_deg": 0.0,
+    "steer_deg": 0.0,
+    "steer_age_ms": 8,
+    "steer_p": 0,
+    "steer_i": 65,
+    "drive_p": 0,
+    "drive_i": 258,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      322,
+      -193
+    ],
+    "feedback": [
+      351,
+      -197
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      4214,
+      3223
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-075512-2f4c38d4",
+    "unit": 1,
+    "hold": 1,
+    "start_ms": 318538,
+    "ms": 319141,
+    "remaining_ms": 2847,
+    "target_deg": -60.0,
+    "steer_deg": -60.029296875,
+    "steer_age_ms": 1,
+    "steer_p": 2,
+    "steer_i": 17,
+    "drive_p": 0,
+    "drive_i": 230,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      449,
+      -12
+    ],
+    "feedback": [
+      457,
+      9
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      6555,
+      1770
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-075512-2f4c38d4",
+    "unit": 1,
+    "hold": 2,
+    "start_ms": 330708,
+    "ms": 331321,
+    "remaining_ms": 2672,
+    "target_deg": -60.0,
+    "steer_deg": -59.765625,
+    "steer_age_ms": 16,
+    "steer_p": -128,
+    "steer_i": -44,
+    "drive_p": 0,
+    "drive_i": -295,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -668,
+      -77
+    ],
+    "feedback": [
+      -622,
+      -113
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      4105,
+      4179
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-075512-2f4c38d4",
+    "unit": 1,
+    "hold": 3,
+    "start_ms": 342918,
+    "ms": 343521,
+    "remaining_ms": 2967,
+    "target_deg": -60.0,
+    "steer_deg": -60.029296875,
+    "steer_age_ms": 6,
+    "steer_p": -18,
+    "steer_i": 15,
+    "drive_p": -10,
+    "drive_i": 210,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      1,
+      -399
+    ],
+    "feedback": [
+      372,
+      -105
+    ],
+    "rpm": [
+      4,
+      0
+    ],
+    "angle": [
+      4797,
+      2937
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-075512-2f4c38d4",
+    "unit": 1,
+    "hold": 4,
+    "start_ms": 355348,
+    "ms": 355961,
+    "remaining_ms": 1492,
+    "target_deg": -60.0,
+    "steer_deg": -59.853515625,
+    "steer_age_ms": 1,
+    "steer_p": -50,
+    "steer_i": -14,
+    "drive_p": 0,
+    "drive_i": -203,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -467,
+      -60
+    ],
+    "feedback": [
+      -452,
+      -81
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      2262,
+      4759
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": 1378,
+    "peak_rpm": 6.583732057416268
+  },
+  {
+    "trial": "cross-cycle-20261220-075512-2f4c38d4",
+    "unit": 2,
+    "hold": 1,
+    "start_ms": 310117,
+    "ms": 310727,
+    "remaining_ms": 2835,
+    "target_deg": 60.000003814697266,
+    "steer_deg": 59.94140625,
+    "steer_age_ms": 12,
+    "steer_p": 8,
+    "steer_i": 34,
+    "drive_p": 0,
+    "drive_i": -146,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      95,
+      388
+    ],
+    "feedback": [
+      148,
+      396
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      84,
+      3620
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-075512-2f4c38d4",
+    "unit": 2,
+    "hold": 2,
+    "start_ms": 322277,
+    "ms": 322887,
+    "remaining_ms": 2675,
+    "target_deg": 60.000003814697266,
+    "steer_deg": 60.1171875,
+    "steer_age_ms": 12,
+    "steer_p": -32,
+    "steer_i": -26,
+    "drive_p": 0,
+    "drive_i": 254,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -4,
+      -512
+    ],
+    "feedback": [
+      18,
+      -527
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      3537,
+      5267
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-075512-2f4c38d4",
+    "unit": 2,
+    "hold": 3,
+    "start_ms": 334482,
+    "ms": 335087,
+    "remaining_ms": 2960,
+    "target_deg": 60.000003814697266,
+    "steer_deg": 59.94140625,
+    "steer_age_ms": 12,
+    "steer_p": 12,
+    "steer_i": 44,
+    "drive_p": -4,
+    "drive_i": -209,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      42,
+      468
+    ],
+    "feedback": [
+      -55,
+      458
+    ],
+    "rpm": [
+      0,
+      -3
+    ],
+    "angle": [
+      7041,
+      4790
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-075512-2f4c38d4",
+    "unit": 2,
+    "hold": 4,
+    "start_ms": 346902,
+    "ms": 347507,
+    "remaining_ms": 1500,
+    "target_deg": 60.000003814697266,
+    "steer_deg": 60.029296875,
+    "steer_age_ms": 12,
+    "steer_p": 3,
+    "steer_i": -15,
+    "drive_p": 5,
+    "drive_i": 248,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      42,
+      -465
+    ],
+    "feedback": [
+      111,
+      -379
+    ],
+    "rpm": [
+      -3,
+      0
+    ],
+    "angle": [
+      3725,
+      5276
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-075512-2f4c38d4",
+    "unit": 3,
+    "hold": 1,
+    "start_ms": 299163,
+    "ms": 299773,
+    "remaining_ms": 2840,
+    "target_deg": 0.0,
+    "steer_deg": 0.0,
+    "steer_age_ms": 8,
+    "steer_p": 0,
+    "steer_i": 4,
+    "drive_p": 0,
+    "drive_i": -254,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -250,
+      258
+    ],
+    "feedback": [
+      -257,
+      222
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      30,
+      5959
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-075512-2f4c38d4",
+    "unit": 3,
+    "hold": 2,
+    "start_ms": 311328,
+    "ms": 311933,
+    "remaining_ms": 2685,
+    "target_deg": 0.0,
+    "steer_deg": 0.0,
+    "steer_age_ms": 3,
+    "steer_p": 0,
+    "steer_i": 29,
+    "drive_p": 0,
+    "drive_i": 216,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      244,
+      -187
+    ],
+    "feedback": [
+      364,
+      -154
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      3035,
+      4021
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-075512-2f4c38d4",
+    "unit": 3,
+    "hold": 3,
+    "start_ms": 323543,
+    "ms": 324153,
+    "remaining_ms": 2955,
+    "target_deg": 0.0,
+    "steer_deg": 0.087890625,
+    "steer_age_ms": 18,
+    "steer_p": -17,
+    "steer_i": 1,
+    "drive_p": 1,
+    "drive_i": -199,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      -409,
+      -11
+    ],
+    "feedback": [
+      -331,
+      60
+    ],
+    "rpm": [
+      2,
+      0
+    ],
+    "angle": [
+      24,
+      6169
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  },
+  {
+    "trial": "cross-cycle-20261220-075512-2f4c38d4",
+    "unit": 3,
+    "hold": 4,
+    "start_ms": 335968,
+    "ms": 336573,
+    "remaining_ms": 1505,
+    "target_deg": 0.0,
+    "steer_deg": 0.0,
+    "steer_age_ms": 8,
+    "steer_p": 0,
+    "steer_i": 30,
+    "drive_p": 0,
+    "drive_i": 275,
+    "steer_accel_ff": 0,
+    "drive_accel_ff": 0,
+    "cmd": [
+      305,
+      -245
+    ],
+    "feedback": [
+      282,
+      -219
+    ],
+    "rpm": [
+      0,
+      0
+    ],
+    "angle": [
+      3622,
+      3519
+    ],
+    "motor_age_ms": [
+      1,
+      1
+    ],
+    "event_ms": null,
+    "peak_rpm": 0.0
+  }
+]

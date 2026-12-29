@@ -1,0 +1,18 @@
+[Unit]
+Description=10-day autonomous simulation queue runner (Main + Sub tracks)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/posaka/.t3/worktrees/Differential-Swerve-Drive/t3-b16cabec-f51c966beb6962af
+EnvironmentFile=-%h/.config/dsd-f405-review.env
+MemoryHigh=18G
+MemoryMax=24G
+OOMScoreAdjust=300
+ExecStart=/usr/bin/systemd-inhibit --what=idle:sleep --mode=block --who=DSD --why=Ten-day-autonomous-sim /usr/bin/python3 simulation/isaac_sim/ten_day_queue.py loop --poll-seconds 60
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target

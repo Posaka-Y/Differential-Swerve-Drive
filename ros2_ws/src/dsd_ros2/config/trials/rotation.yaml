@@ -1,0 +1,3 @@
+scenario: rotation
+angle_rad: 1.5707963268
+omega_rad_s: 0.4

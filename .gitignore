@@ -64,3 +64,13 @@ experiments/2026-11-19_swing/config/start-*.json
 experiments/2026-11-19_swing/config/*zero*.json
 experiments/2026-11-19_swing/published/can/
 output/firmware/
+
+# 10/28 full-model URDF package and its viewer caches: kept local, not published
+# (base_link.dae alone is 260 MB, over the GitHub limit). Sim uses exports/urdf/URDF_description.
+exports/urdf/differential_swerve_description/
+output/urdf-viewer-2026-10-21/
+output/urdf-viewer-2026-10-28/
+
+# 必要な時だけ手動で取得する参考資料（hardware/README.md）
+/hardware/reference/candleLightFD/
+/hardware/reference/ARK_CANNODE/

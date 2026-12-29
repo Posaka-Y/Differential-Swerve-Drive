@@ -1,0 +1,46 @@
+[
+  {
+    "board": "central",
+    "original_files_unchanged": true,
+    "refill_preserved_physical_design": true,
+    "previous_release_physical_design_match": true,
+    "drc": 2,
+    "unconnected": 0,
+    "parity": 0
+  },
+  {
+    "board": "drive-v2",
+    "ERC": 0,
+    "DRC": 0,
+    "DRC_types": [],
+    "unconnected": 0,
+    "parity": 0,
+    "numbered_pads_verified": 249,
+    "physical_pads_positions_tracks_outline_preserved": true,
+    "back_paste": false
+  },
+  {
+    "board": "odometry-v2",
+    "ERC": 0,
+    "DRC": 0,
+    "DRC_types": [],
+    "unconnected": 0,
+    "parity": 0,
+    "numbered_pads_verified": 279,
+    "physical_pads_positions_tracks_outline_preserved": true,
+    "back_paste": true
+  },
+  {
+    "board": "led-can-node",
+    "ERC": 0,
+    "DRC": 7,
+    "DRC_types": [
+      "text_height"
+    ],
+    "unconnected": 0,
+    "parity": 0,
+    "numbered_pads_verified": 177,
+    "physical_pads_positions_tracks_outline_preserved": true,
+    "back_paste": false
+  }
+]

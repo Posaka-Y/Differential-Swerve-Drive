@@ -1,0 +1,42 @@
+[
+  {
+    "speed_command_m_s": 0.05,
+    "compensation": false,
+    "peak_error_mm": 31.819543882997348,
+    "final_error_mm": 31.819543882997348,
+    "peak_relative_speed_m_s": 0.05550814989348473,
+    "within_5mm_last_100ms": false,
+    "theta_command_excursion_deg": 0.0,
+    "r_command_excursion_mm": 0.0
+  },
+  {
+    "speed_command_m_s": 0.05,
+    "compensation": true,
+    "peak_error_mm": 2.2409339227466365,
+    "final_error_mm": 0.48016090805973854,
+    "peak_relative_speed_m_s": 0.055585739814326136,
+    "within_5mm_last_100ms": true,
+    "theta_command_excursion_deg": 2.028161450012261,
+    "r_command_excursion_mm": 28.86496450814252
+  },
+  {
+    "speed_command_m_s": 0.4,
+    "compensation": false,
+    "peak_error_mm": 61.870432108441044,
+    "final_error_mm": 16.737612531719662,
+    "peak_relative_speed_m_s": 0.44194931111455277,
+    "within_5mm_last_100ms": false,
+    "theta_command_excursion_deg": 0.0,
+    "r_command_excursion_mm": 0.0
+  },
+  {
+    "speed_command_m_s": 0.4,
+    "compensation": true,
+    "peak_error_mm": 38.45679104896179,
+    "final_error_mm": 1.4387345355838095,
+    "peak_relative_speed_m_s": 0.4421972880136793,
+    "within_5mm_last_100ms": true,
+    "theta_command_excursion_deg": 5.0052267162929205,
+    "r_command_excursion_mm": 50.41218933013235
+  }
+]

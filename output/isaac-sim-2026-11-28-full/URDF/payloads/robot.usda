@@ -1,0 +1,432 @@
+#usda 1.0
+(
+    customLayerData = {
+        string creator = "URDF USD Converter v0.3.2"
+    }
+    defaultPrim = "URDF"
+    endTimeCode = 1000000
+    kilogramsPerUnit = 1
+    metersPerUnit = 1
+    startTimeCode = 0
+    upAxis = "Z"
+)
+
+over "URDF" (
+    prepend apiSchemas = ["IsaacRobotAPI"]
+)
+{
+    prepend rel isaac:physics:robotJoints = [
+        </URDF/Physics/_29>,
+        </URDF/Physics/steering_link_1>,
+        </URDF/Physics/steering_link_2>,
+        </URDF/Physics/steering_link_3>,
+        </URDF/Physics/top_gear_link_2>,
+        </URDF/Physics/top_gear_link_1>,
+        </URDF/Physics/top_gear_link_3>,
+        </URDF/Physics/bottom_gear_link_1>,
+        </URDF/Physics/bottom_gear_link_2>,
+        </URDF/Physics/bottom_gear_link_3>,
+        </URDF/Physics/oddom_slide_link_1>,
+        </URDF/Physics/oddom_slide_link_2>,
+        </URDF/Physics/oddom_slide_link_3>,
+        </URDF/Physics/link>,
+        </URDF/Physics/wheel_link_1>,
+        </URDF/Physics/bevel_top_link_1>,
+        </URDF/Physics/bevel_bottom_link_1>,
+        </URDF/Physics/wheel_link_2>,
+        </URDF/Physics/bevel_top_link_2>,
+        </URDF/Physics/bevel_bottom_link_2>,
+        </URDF/Physics/wheel_link_3>,
+        </URDF/Physics/bevel_top_link_3>,
+        </URDF/Physics/bevel_bottom_link_3>,
+        </URDF/Physics/oddom_wheel_limk_1>,
+        </URDF/Physics/oddom_wheel_link_2>,
+        </URDF/Physics/oddom_wheel_link_3>,
+        </URDF/Physics/z_link>,
+        </URDF/Physics/r_link>,
+        </URDF/Physics/gripper_link>,
+    ]
+    prepend rel isaac:physics:robotLinks = [
+        </URDF/Geometry/base_link>,
+        </URDF/Geometry/base_link/tn__139_>,
+        </URDF/Geometry/base_link/tn__139_/steering_link_steering_link>,
+        </URDF/Geometry/base_link/tn__139_/steering_link_steering_link/tn__1_wheel_link_>,
+        </URDF/Geometry/base_link/tn__139_/steering_link_steering_link/URDF_bevel_1_link>,
+        </URDF/Geometry/base_link/tn__139_/steering_link_steering_link/URDF_bevel_2_link_3>,
+        </URDF/Geometry/base_link/tn__139_/steering_link_steering_link_2>,
+        </URDF/Geometry/base_link/tn__139_/steering_link_steering_link_2/tn__1_wheel_link_2_>,
+        </URDF/Geometry/base_link/tn__139_/steering_link_steering_link_2/URDF_bevel_1_link_2>,
+        </URDF/Geometry/base_link/tn__139_/steering_link_steering_link_2/URDF_bevel_2_link_2>,
+        </URDF/Geometry/base_link/tn__139_/steering_link_steering_link_3>,
+        </URDF/Geometry/base_link/tn__139_/steering_link_steering_link_3/tn__1_wheel_link_3_>,
+        </URDF/Geometry/base_link/tn__139_/steering_link_steering_link_3/URDF_bevel_1_link_3>,
+        </URDF/Geometry/base_link/tn__139_/steering_link_steering_link_3/URDF_bevel_2_link>,
+        </URDF/Geometry/base_link/tn__139_/top_gear_link_1>,
+        </URDF/Geometry/base_link/tn__139_/top_gear_link_1_2>,
+        </URDF/Geometry/base_link/tn__139_/top_gear_link_1_3>,
+        </URDF/Geometry/base_link/tn__139_/bottom_gear_link_7>,
+        </URDF/Geometry/base_link/tn__139_/bottom_gear_link_7_2>,
+        </URDF/Geometry/base_link/tn__139_/bottom_gear_link_7_3>,
+        </URDF/Geometry/base_link/tn__139_/omni_suspension_link_2_3>,
+        </URDF/Geometry/base_link/tn__139_/omni_suspension_link_2_3/omni_wheel_link_omni_wheel_link>,
+        </URDF/Geometry/base_link/tn__139_/omni_suspension_link_2>,
+        </URDF/Geometry/base_link/tn__139_/omni_suspension_link_2/omni_wheel_link_omni_wheel_link_2>,
+        </URDF/Geometry/base_link/tn__139_/omni_suspension_link_2_2>,
+        </URDF/Geometry/base_link/tn__139_/omni_suspension_link_2_2/omni_wheel_link_omni_wheel_link_3>,
+        </URDF/Geometry/base_link/tn__139_/z_frame_3>,
+        </URDF/Geometry/base_link/tn__139_/z_frame_3/aluminium_plate_2_1>,
+        </URDF/Geometry/base_link/tn__139_/z_frame_3/aluminium_plate_2_1/r_link_3>,
+        </URDF/Geometry/base_link/tn__139_/z_frame_3/aluminium_plate_2_1/r_link_3/SXEBSZ13_95_assembly_LAYOUT_1>,
+    ]
+    token isaac:robotType = "Holonomic"
+
+    over "Geometry"
+    {
+        over "base_link" (
+            prepend apiSchemas = ["IsaacLinkAPI"]
+        )
+        {
+            over "tn__139_" (
+                prepend apiSchemas = ["IsaacLinkAPI"]
+            )
+            {
+                over "steering_link_steering_link" (
+                    prepend apiSchemas = ["IsaacLinkAPI"]
+                )
+                {
+                    over "tn__1_wheel_link_" (
+                        prepend apiSchemas = ["IsaacLinkAPI"]
+                    )
+                    {
+                    }
+
+                    over "URDF_bevel_1_link" (
+                        prepend apiSchemas = ["IsaacLinkAPI"]
+                    )
+                    {
+                    }
+
+                    over "URDF_bevel_2_link_3" (
+                        prepend apiSchemas = ["IsaacLinkAPI"]
+                    )
+                    {
+                    }
+                }
+
+                over "steering_link_steering_link_2" (
+                    prepend apiSchemas = ["IsaacLinkAPI"]
+                )
+                {
+                    over "tn__1_wheel_link_2_" (
+                        prepend apiSchemas = ["IsaacLinkAPI"]
+                    )
+                    {
+                    }
+
+                    over "URDF_bevel_1_link_2" (
+                        prepend apiSchemas = ["IsaacLinkAPI"]
+                    )
+                    {
+                    }
+
+                    over "URDF_bevel_2_link_2" (
+                        prepend apiSchemas = ["IsaacLinkAPI"]
+                    )
+                    {
+                    }
+                }
+
+                over "steering_link_steering_link_3" (
+                    prepend apiSchemas = ["IsaacLinkAPI"]
+                )
+                {
+                    over "tn__1_wheel_link_3_" (
+                        prepend apiSchemas = ["IsaacLinkAPI"]
+                    )
+                    {
+                    }
+
+                    over "URDF_bevel_1_link_3" (
+                        prepend apiSchemas = ["IsaacLinkAPI"]
+                    )
+                    {
+                    }
+
+                    over "URDF_bevel_2_link" (
+                        prepend apiSchemas = ["IsaacLinkAPI"]
+                    )
+                    {
+                    }
+                }
+
+                over "top_gear_link_1" (
+                    prepend apiSchemas = ["IsaacLinkAPI"]
+                )
+                {
+                }
+
+                over "top_gear_link_1_2" (
+                    prepend apiSchemas = ["IsaacLinkAPI"]
+                )
+                {
+                }
+
+                over "top_gear_link_1_3" (
+                    prepend apiSchemas = ["IsaacLinkAPI"]
+                )
+                {
+                }
+
+                over "bottom_gear_link_7" (
+                    prepend apiSchemas = ["IsaacLinkAPI"]
+                )
+                {
+                }
+
+                over "bottom_gear_link_7_2" (
+                    prepend apiSchemas = ["IsaacLinkAPI"]
+                )
+                {
+                }
+
+                over "bottom_gear_link_7_3" (
+                    prepend apiSchemas = ["IsaacLinkAPI"]
+                )
+                {
+                }
+
+                over "omni_suspension_link_2_3" (
+                    prepend apiSchemas = ["IsaacLinkAPI"]
+                )
+                {
+                    over "omni_wheel_link_omni_wheel_link" (
+                        prepend apiSchemas = ["IsaacLinkAPI"]
+                    )
+                    {
+                    }
+                }
+
+                over "omni_suspension_link_2" (
+                    prepend apiSchemas = ["IsaacLinkAPI"]
+                )
+                {
+                    over "omni_wheel_link_omni_wheel_link_2" (
+                        prepend apiSchemas = ["IsaacLinkAPI"]
+                    )
+                    {
+                    }
+                }
+
+                over "omni_suspension_link_2_2" (
+                    prepend apiSchemas = ["IsaacLinkAPI"]
+                )
+                {
+                    over "omni_wheel_link_omni_wheel_link_3" (
+                        prepend apiSchemas = ["IsaacLinkAPI"]
+                    )
+                    {
+                    }
+                }
+
+                over "z_frame_3" (
+                    prepend apiSchemas = ["IsaacLinkAPI"]
+                )
+                {
+                    over "aluminium_plate_2_1" (
+                        prepend apiSchemas = ["IsaacLinkAPI"]
+                    )
+                    {
+                        over "r_link_3" (
+                            prepend apiSchemas = ["IsaacLinkAPI"]
+                        )
+                        {
+                            over "SXEBSZ13_95_assembly_LAYOUT_1" (
+                                prepend apiSchemas = ["IsaacLinkAPI"]
+                            )
+                            {
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    over "Physics"
+    {
+        over "_29" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "steering_link_1" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "steering_link_2" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "steering_link_3" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "top_gear_link_2" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "top_gear_link_1" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "top_gear_link_3" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "bottom_gear_link_1" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "bottom_gear_link_2" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "bottom_gear_link_3" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "oddom_slide_link_1" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "oddom_slide_link_2" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "oddom_slide_link_3" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "link" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "wheel_link_1" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "bevel_top_link_1" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "bevel_bottom_link_1" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "wheel_link_2" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "bevel_top_link_2" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "bevel_bottom_link_2" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "wheel_link_3" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "bevel_top_link_3" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "bevel_bottom_link_3" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "oddom_wheel_limk_1" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "oddom_wheel_link_2" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "oddom_wheel_link_3" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "z_link" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "r_link" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "gripper_link" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+    }
+}
+

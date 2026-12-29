@@ -1,0 +1,20 @@
+(fp_lib_table
+(version 7)
+(lib
+(name "DifferentialSwerve")
+(type "KiCad")
+(uri "${KIPRJMOD}/support-libs/DifferentialSwerve.pretty")
+(options "")
+(descr "Differential Swerve custom footprints"))
+(lib
+(name "SamacSys")
+(type "KiCad")
+(uri "${KIPRJMOD}/V2Parts.pretty")
+(options "")
+(descr "Project-local distributed vendor parts; retained geometry"))
+(lib
+(name "V2Parts")
+(type "KiCad")
+(uri "${KIPRJMOD}/V2Parts.pretty")
+(options "")
+(descr "Retained PCB variants: same copper geometry, project-local graphics and mechanical pads")))

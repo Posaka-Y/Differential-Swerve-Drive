@@ -1,0 +1,27 @@
+{
+  "parsed_gerber_layers": [
+    ".g1",
+    ".g2",
+    ".gbl",
+    ".gbo",
+    ".gbs",
+    ".gm1",
+    ".gtl",
+    ".gto",
+    ".gtp",
+    ".gts"
+  ],
+  "drill_counts": {
+    "central-board-NPTH": 4,
+    "central-board-PTH": 237
+  },
+  "outline_stroke_bounds_mm": [
+    52.45,
+    -130.05,
+    147.55,
+    -69.95
+  ],
+  "bottom_qr_decoded": [
+    "https://github.com/Posaka-Y/Differential-Swerve-Drive"
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "schema_version": 2,
+  "map_mode": "free",
+  "mount": {
+    "id": "2026-12-04-level-inverted-cad-xy",
+    "translation_xy_m": [
+      0.275,
+      0.0
+    ],
+    "leveled_yaw_deg": 0,
+    "ranges_frame": "level_laser"
+  },
+  "mapping_run": "combined-SC135K-6U1XoD",
+  "mapping_runs": [
+    "combined-SC135K-6U1XoD",
+    "20261204-225257-grounded-l8Ns7W",
+    "20261204-230114-grounded-M57t47",
+    "20261204-230523-grounded-ibr0vq",
+    "20261204-230930-grounded-KRnRPg"
+  ],
+  "x_min_m": -0.00690446034539068,
+  "x_max_m": 4.008849452043663,
+  "y_min_m": -0.30183074930107806,
+  "y_max_m": 0.08818141388231894,
+  "num_keyframes": 237,
+  "refine_stats": {
+    "accepted": 166,
+    "fallback": 3,
+    "duplicate_skipped": 0
+  },
+  "max_range_m": 8.0,
+  "scan_duration_s": 0.01875,
+  "deskew": "reverse",
+  "time_offset_s": -0.0125,
+  "tile_radius_m": 1.75,
+  "tile_max_keyframes": 28,
+  "candidate_anchor_m_rad": [
+    0.061370914600078715,
+    -0.016333962656666232,
+    -0.033345714116579404
+  ],
+  "fusion": {
+    "reference_keyframes": 170,
+    "added_keyframes": 67,
+    "old_support_cells": 12399,
+    "shared_wall_cells": 3824,
+    "old_candidates": 536,
+    "aligned": 163,
+    "retained_unique": 0,
+    "duplicate_after_alignment": 52,
+    "weak_or_conflicting": 287,
+    "new_free_conflict": 34,
+    "abs_alignment_p95_mm": 11.176820182407559
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "original_files_unchanged": true,
+  "pcb_geometry_pads_copper_definitions_unchanged": true,
+  "zone_fill_recomputed_in_release_only": true,
+  "erc": 0,
+  "drc_known_accepted_clearances": 2,
+  "unconnected": 0,
+  "schematic_parity": 0,
+  "footprints": 148
+}

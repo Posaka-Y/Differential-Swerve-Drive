@@ -1,0 +1,1845 @@
+diff --git a/firmware/CMakeLists.txt b/firmware/CMakeLists.txt
+index 1757f781117967eb147c2df9db3f39c0fe18b9fa..68751df95f7860398a483d684e348d9830ca9b5f 100644
+--- a/firmware/CMakeLists.txt
++++ b/firmware/CMakeLists.txt
+@@ -901,9 +901,9 @@ endif()
+ 
+ # Unified supervised R + Z + Servo upper-body drive firmware (DM ID2 250Hz + C610 ID1 1kHz + J601 100Hz).
+ if(UPPER_CAN_MAINTENANCE)
+-    set(rzs_drive_sources src/upper_rzs_drive_main.c)
++    set(rzs_drive_sources src/upper_rzs_drive_main.c upper_body/axis_servo.c)
+     set(rzs_drive_input "upper-rzs_drive/1;z250+r1000+s100;${UPPER_HASH}")
+-    foreach(input ${rzs_drive_sources} upper_body/z_travel.h)
++    foreach(input ${rzs_drive_sources} upper_body/z_travel.h upper_body/axis_servo.h)
+         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${input}")
+         file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${input}" hash)
+         string(APPEND rzs_drive_input ";${hash}")
+@@ -954,5 +954,12 @@ if(UPPER_CAN_MAINTENANCE AND CMAKE_HOST_UNIX)
+             add_custom_command(TARGET check_upper_z_probe POST_BUILD
+                 COMMAND ${CMAKE_CURRENT_BINARY_DIR}/upper_z_probe_test ${scenario} VERBATIM)
+         endforeach()
++        add_custom_target(check_upper_rzs_drive
++            COMMAND ${Z_HOST_CC} -std=c11 -Wall -Wextra -Wpedantic -Werror -DRZS_HOST_TEST
++                -Iinclude -Iupper_body tests/upper_rzs_drive_test.c upper_body/axis_servo.c
++                -lm -o ${CMAKE_CURRENT_BINARY_DIR}/upper_rzs_drive_test
++            COMMAND ${CMAKE_CURRENT_BINARY_DIR}/upper_rzs_drive_test
++            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
++            VERBATIM)
+     endif()
+ endif()
+diff --git a/firmware/src/upper_rzs_drive_main.c b/firmware/src/upper_rzs_drive_main.c
+index e6a80f11a0381661a9dd19b8a9be1723adb2a381..283534684d471e7f1194ef7c75c422c88c5862fd 100644
+--- a/firmware/src/upper_rzs_drive_main.c
++++ b/firmware/src/upper_rzs_drive_main.c
+@@ -11,6 +11,7 @@
+  *   - CLOSE = 1600 us (99 deg)
+  *   - Slew  = 25 us / 10 ms (~0.44 s full throw)
+  */
++#include "axis_servo.h"
+ #include "platform/odom_update.h"
+ #include "platform/upper_f405.h"
+ #include "z_travel.h"
+@@ -19,6 +20,7 @@
+ #include <stdint.h>
+ #include <string.h>
+ 
++#ifndef RZS_HOST_TEST
+ __attribute__((used, section(".update_marker"))) const uint8_t marker[16] = UPDATE_MARKER;
+ 
+ #define REG(a)        (*(volatile uint32_t *)(a))
+@@ -27,6 +29,7 @@ __attribute__((used, section(".update_marker"))) const uint8_t marker[16] = UPDA
+ #define GPIOA(off)    REG(0x40020000U + (off))
+ #define GPIOC_IDR     REG(0x40020810U)
+ #define RCC(off)      REG(0x40023800U + (off))
++#endif
+ 
+ enum {
+     ST_IDLE = 0,
+@@ -54,9 +57,10 @@ enum {
+ };
+ 
+ enum {
+-    MODE_EFFORT = 1, /* Z: mNm, R: mA */
+-    MODE_VEL = 2,    /* 0.01 mm/s */
+-    MODE_POS = 3,    /* 0.01 mm */
++    MODE_EFFORT = 1,  /* Z: mNm, R: mA */
++    MODE_VEL = 2,     /* 0.01 mm/s */
++    MODE_POS = 3,     /* 0.01 mm */
++    MODE_PROFILE = 4, /* 0.01 mm with trapezoidal profile */
+ };
+ 
+ /* --- Z-axis constants & state --- */
+@@ -66,24 +70,32 @@ enum {
+     Z_HARD_MAX_SPEED_MRAD = 32500,
+     Z_TIMEOUT_REG = 9,
+     Z_TIMEOUT_TICKS = 500, /* 25 ms */
++    Z_PARAM_COUNT = 22,
+ };
+ 
+ typedef struct {
+-    int32_t mode;            /* 0 */
+-    int32_t max_torque_mnm;  /* 1 */
+-    int32_t max_speed_mrad;  /* 2 */
+-    int32_t max_vel_01mm_s;  /* 3 */
+-    int32_t ff_up_mnm;       /* 4: gravity compensation */
+-    int32_t kp_vel;          /* 5: mNm per (mm/s) */
+-    int32_t ki_vel;          /* 6: mNm per mm */
+-    int32_t kp_pos_01;       /* 7: 0.1 (mm/s)/mm */
+-    int32_t kd_code;         /* 8: 0..4095 */
+-    int32_t min_pos_01mm;    /* 9 */
+-    int32_t max_pos_01mm;    /* 10 */
+-    int32_t watchdog_ms;     /* 11 */
+-    int32_t limit_policy;    /* 12 */
+-    int32_t slew_mnm_s;      /* 13 */
+-    int32_t coulomb_mnm;     /* 14: Coulomb friction FF */
++    int32_t mode;                /* 0 */
++    int32_t max_torque_mnm;      /* 1 */
++    int32_t max_speed_mrad;      /* 2 */
++    int32_t max_vel_01mm_s;      /* 3 */
++    int32_t ff_up_mnm;           /* 4: gravity compensation */
++    int32_t kp_vel;              /* 5: mNm per (mm/s) */
++    int32_t ki_vel;              /* 6: mNm per mm */
++    int32_t kp_pos_01;           /* 7: 0.1 (mm/s)/mm */
++    int32_t kd_code;             /* 8: 0..4095 */
++    int32_t min_pos_01mm;        /* 9 */
++    int32_t max_pos_01mm;        /* 10 */
++    int32_t watchdog_ms;         /* 11 */
++    int32_t limit_policy;        /* 12 */
++    int32_t slew_mnm_s;          /* 13 */
++    int32_t coulomb_mnm;         /* 14: Coulomb friction FF */
++    int32_t accel_mm_s2;         /* 15: mode 4 profile acceleration */
++    int32_t coulomb_band_01mm_s; /* 16: 0.1 mm/s ramp band (0 = step) */
++    int32_t ka_001;              /* 17: 0.01 mNm/(mm/s^2) */
++    int32_t coulomb_min_01mm_s;  /* 18: 0.1 mm/s deadband below FF */
++    int32_t deadband_001mm;      /* 19: 0.01 mm */
++    int32_t deadband_vel_01mm_s; /* 20: 0.1 mm/s */
++    int32_t deadband_decay_001;  /* 21: 0.001 multiplier per tick */
+ } ZParams;
+ 
+ static ZParams zpar = {
+@@ -102,6 +114,13 @@ static ZParams zpar = {
+     .limit_policy = 1,
+     .slew_mnm_s = 12000,
+     .coulomb_mnm = 200,
++    .accel_mm_s2 = 1400,
++    .coulomb_band_01mm_s = 0,
++    .ka_001 = 0,
++    .coulomb_min_01mm_s = 20,
++    .deadband_001mm = 25,
++    .deadband_vel_01mm_s = 50,
++    .deadband_decay_001 = 980,
+ };
+ 
+ static struct {
+@@ -114,7 +133,8 @@ static struct {
+     uint8_t last_rx[8];
+     int32_t target_raw;
+     uint64_t last_fb_us;
+-    float vel_est_mm_s, vel_integral_mnm, cmd_torque_mnm;
++    float vel_est_mm_s;
++    axis_servo_state servo;
+     int16_t last_dm_vel_mrad, last_dm_trq_mnm;
+     unsigned fb_miss;
+     bool fb_seen_this_tick;
+@@ -126,28 +146,36 @@ enum {
+     R_HARD_MAX_CURRENT_MA = 6000,
+     R_HARD_MAX_ROTOR_RPM = 16000,
+     R_RX_STALE_US = 10000,
++    R_PARAM_COUNT = 23,
+ };
+ 
+ #define MM_PER_ROTOR_COUNT (0.00038352431f)
+ #define MM_S_PER_ROTOR_RPM (0.0523598776f)
+ 
+ typedef struct {
+-    int32_t mode;            /* 0 */
+-    int32_t max_current_ma;  /* 1 */
+-    int32_t max_rotor_rpm;   /* 2 */
+-    int32_t max_vel_01mm_s;  /* 3 */
+-    int32_t ff_ma;           /* 4 */
+-    int32_t kp_vel;          /* 5: 0.1 mA/(mm/s) */
+-    int32_t ki_vel;          /* 6: mA/mm */
+-    int32_t kp_pos_01;       /* 7: 0.1 (mm/s)/mm */
+-    int32_t min_pos_01mm;    /* 8 */
+-    int32_t max_pos_01mm;    /* 9 */
+-    int32_t watchdog_ms;     /* 10 */
+-    int32_t limit_policy;    /* 11 */
+-    int32_t slew_ma_s;       /* 12 */
+-    int32_t dir_sign;        /* 13 */
+-    int32_t limit_swap;      /* 14 */
+-    int32_t coulomb_ma;      /* 15: Coulomb friction FF */
++    int32_t mode;                /* 0 */
++    int32_t max_current_ma;      /* 1 */
++    int32_t max_rotor_rpm;       /* 2 */
++    int32_t max_vel_01mm_s;      /* 3 */
++    int32_t ff_ma;               /* 4 */
++    int32_t kp_vel;              /* 5: 0.1 mA/(mm/s) */
++    int32_t ki_vel;              /* 6: mA/mm */
++    int32_t kp_pos_01;           /* 7: 0.1 (mm/s)/mm */
++    int32_t min_pos_01mm;        /* 8 */
++    int32_t max_pos_01mm;        /* 9 */
++    int32_t watchdog_ms;         /* 10 */
++    int32_t limit_policy;        /* 11 */
++    int32_t slew_ma_s;           /* 12 */
++    int32_t dir_sign;            /* 13 */
++    int32_t limit_swap;          /* 14 */
++    int32_t coulomb_ma;          /* 15: Coulomb friction FF */
++    int32_t accel_mm_s2;         /* 16: mode 4 profile acceleration */
++    int32_t coulomb_band_01mm_s; /* 17: 0.1 mm/s ramp band (0 = step) */
++    int32_t ka_001;              /* 18: 0.01 mA/(mm/s^2) */
++    int32_t coulomb_min_01mm_s;  /* 19: 0.1 mm/s deadband below FF */
++    int32_t deadband_001mm;      /* 20: 0.01 mm */
++    int32_t deadband_vel_01mm_s; /* 21: 0.1 mm/s */
++    int32_t deadband_decay_001;  /* 22: 0.001 multiplier per tick */
+ } RParams;
+ 
+ static RParams rpar = {
+@@ -167,6 +195,13 @@ static RParams rpar = {
+     .dir_sign = -1,
+     .limit_swap = 0,
+     .coulomb_ma = 380,
++    .accel_mm_s2 = 1500,
++    .coulomb_band_01mm_s = 0,
++    .ka_001 = 0,
++    .coulomb_min_01mm_s = 20,
++    .deadband_001mm = 25,
++    .deadband_vel_01mm_s = 60,
++    .deadband_decay_001 = 950,
+ };
+ 
+ static struct {
+@@ -178,9 +213,135 @@ static struct {
+     int32_t rotor_counts;
+     int16_t last_rotor_rpm, last_cur_ma;
+     int32_t target_raw;
+-    float vel_integral_ma, cmd_current_ma;
++    axis_servo_state servo;
+ } rst;
+ 
++/* --- High-rate MCU trace capture (96 KiB RAM buffer) & non-blocking burst readout --- */
++enum {
++    TRACE_CAP = 4096,
++    TRACE_FLAG_SAT         = 1U << 2,
++    TRACE_FLAG_SLEW        = 1U << 3,
++    TRACE_FLAG_HOLD        = 1U << 4,
++    TRACE_FLAG_LIMIT_CLAMP = 1U << 5,
++    TRACE_FLAG_AXIS_R      = 1U << 14,
++    TRACE_FLAG_FB_FRESH    = 1U << 15,
++};
++
++typedef struct {
++    uint16_t dt_us;
++    uint16_t flags;
++    int32_t  pos_counts;
++    int16_t  target_val;
++    int16_t  v_ref_01;
++    int16_t  vel_01;
++    int16_t  aux_vel;
++    int16_t  cmd_out;
++    int16_t  meas_out;
++    int16_t  integral;
++    int16_t  ref_pos_002;
++} TraceSample;
++
++_Static_assert(sizeof(TraceSample) == 24, "TraceSample must be 24 bytes");
++
++static TraceSample trace_buf[TRACE_CAP];
++
++static struct {
++    bool recording;
++    bool ring;
++    bool overflow;
++    uint8_t axis;
++    uint8_t decim;
++    uint8_t segment_id;
++    uint8_t decim_cnt;
++    uint32_t head;
++    uint32_t count;
++    uint32_t start_tick;
++    uint64_t start_us;
++    uint64_t last_sample_us;
++} trc = { .decim = 1 };
++
++static struct {
++    bool active;
++    uint32_t nonce;
++    uint16_t chunk_idx;
++    uint16_t chunks_rem;
++    uint16_t total_chunks;
++    uint32_t pace_us;
++    uint64_t next_tx_us;
++} trc_tx = { .pace_us = 1500U };
++
++static int16_t clamp_i16(int32_t v)
++{
++    if (v > 32767) return 32767;
++    if (v < -32768) return -32768;
++    return (int16_t)v;
++}
++
++static uint16_t pack_trace_flags(uint32_t lim, const axis_servo_state *sv, int32_t mode,
++                                 uint8_t axis, bool fb_fresh)
++{
++    uint32_t f = lim & 3U;
++    if (sv->flags & AXIS_SERVO_FLAG_OUT_SAT) f |= TRACE_FLAG_SAT;
++    if (sv->flags & AXIS_SERVO_FLAG_SLEW_LIM) f |= TRACE_FLAG_SLEW;
++    if (sv->flags & AXIS_SERVO_FLAG_HOLD) f |= TRACE_FLAG_HOLD;
++    if (sv->flags & AXIS_SERVO_FLAG_LIMIT_CLAMP) f |= TRACE_FLAG_LIMIT_CLAMP;
++    f |= ((uint32_t)(mode - 1) & 3U) << 6;
++    f |= ((uint32_t)trc.segment_id & 0x3FU) << 8;
++    if (axis) f |= TRACE_FLAG_AXIS_R;
++    if (fb_fresh) f |= TRACE_FLAG_FB_FRESH;
++    return (uint16_t)f;
++}
++
++static int16_t pack_target_val(int32_t mode, int32_t target_raw)
++{
++    if (mode == MODE_EFFORT) return clamp_i16(target_raw);
++    if (mode == MODE_VEL) return clamp_i16((int32_t)lroundf((float)target_raw * 0.1f));
++    return clamp_i16((int32_t)lroundf((float)target_raw * 0.5f));
++}
++
++static void trace_push(uint64_t now, uint32_t completed_tick, const TraceSample *sample_in)
++{
++    uint8_t dc = trc.decim_cnt;
++    trc.decim_cnt = (uint8_t)(dc + 1U);
++    if (trc.decim_cnt >= trc.decim) trc.decim_cnt = 0U;
++    if (dc != 0U) return;
++
++    if (trc.count == TRACE_CAP && !trc.ring) {
++        trc.overflow = true;
++        trc.recording = false;
++        return;
++    }
++
++    TraceSample s = *sample_in;
++    if (trc.count == 0U && !trc.overflow) {
++        trc.start_us = now;
++        trc.start_tick = completed_tick;
++        s.dt_us = 0U;
++    } else {
++        uint64_t delta = now - trc.last_sample_us;
++        s.dt_us = delta > 65535ULL ? 65535U : (uint16_t)delta;
++    }
++    trc.last_sample_us = now;
++
++    trace_buf[trc.head] = s;
++    trc.head = (trc.head + 1U) % TRACE_CAP;
++    if (trc.count < TRACE_CAP) {
++        ++trc.count;
++    } else {
++        trc.overflow = true;
++    }
++}
++
++static uint8_t trace_read_byte(uint32_t byte_off)
++{
++    uint32_t sample_ord = byte_off / (uint32_t)sizeof(TraceSample);
++    uint32_t within = byte_off % (uint32_t)sizeof(TraceSample);
++    if (sample_ord >= trc.count) return 0U;
++    uint32_t start_idx = (trc.count == TRACE_CAP) ? trc.head : 0U;
++    uint32_t phys_idx = (start_idx + sample_ord) % TRACE_CAP;
++    return ((const uint8_t *)&trace_buf[phys_idx])[within];
++}
++
+ /* --- Servo (J601 / PA8 / TIM1_CH1) constants & state --- */
+ enum {
+     S_HARD_MIN_US = 500,
+@@ -336,9 +497,15 @@ static bool send_c610_ma(int16_t ma)
+     if (ma > R_HARD_MAX_CURRENT_MA) ma = R_HARD_MAX_CURRENT_MA;
+     if (ma < -R_HARD_MAX_CURRENT_MA) ma = -R_HARD_MAX_CURRENT_MA;
+     if (!(CAN2_REG(8) & (1U << 27))) { /* TME1 */
+-        CAN2_REG(8) = 1U << 15;        /* ABRQ1 */
+-        ++rst.tx_faults;
+-        return false;
++        uint64_t t0 = upper_time_us();
++        while (!(CAN2_REG(8) & (1U << 27)) && (upper_time_us() - t0) < 300ULL) {
++            upper_service();
++        }
++        if (!(CAN2_REG(8) & (1U << 27))) {
++            CAN2_REG(8) = 1U << 15;        /* ABRQ1 */
++            ++rst.tx_faults;
++            return false;
++        }
+     }
+     uint16_t u = (uint16_t)ma;
+     uint32_t lo = ((uint32_t)(u >> 8)) | ((uint32_t)(u & 0xFFU) << 8);
+@@ -369,8 +536,11 @@ static bool r_halt(void)
+         }
+         if (confirmed) break;
+     }
+-    rst.cmd_current_ma = 0.0f;
+-    rst.vel_integral_ma = 0.0f;
++    rst.servo.cmd = 0.0f;
++    rst.servo.integral = 0.0f;
++    rst.servo.ref_vel = 0.0f;
++    rst.servo.ref_acc = 0.0f;
++    rst.servo.v_ref = 0.0f;
+     return confirmed;
+ }
+ 
+@@ -379,7 +549,11 @@ static void r_stop(uint32_t new_state, uint32_t code)
+     bool need_halt = (rst.state == ST_ACTIVE || rst.state == ST_STOP_UNKNOWN);
+     rst.state = new_state;
+     rst.reason = code;
+-    if (need_halt && !r_halt()) rst.state = ST_STOP_UNKNOWN;
++    if (need_halt) {
++        trc.recording = false;
++        trc_tx.active = false;
++        if (!r_halt()) rst.state = ST_STOP_UNKNOWN;
++    }
+ }
+ 
+ static bool poll_c610_feedback(uint64_t now)
+@@ -395,7 +569,7 @@ static bool poll_c610_feedback(uint64_t now)
+         if (rst.enc_init) {
+             uint64_t gap_us = now - rst.last_rx_us;
+             int abs_rpm = rst.last_rotor_rpm < 0 ? -rst.last_rotor_rpm : rst.last_rotor_rpm;
+-            if (rst.state == ST_ACTIVE && abs_rpm > 3000 && gap_us > 4000ULL) {
++            if (rst.state == ST_ACTIVE && gap_us * (uint64_t)abs_rpm > 24000000ULL) {
+                 r_stop(ST_ABORTED, RSN_FEEDBACK);
+                 return true;
+             }
+@@ -415,6 +589,33 @@ static bool poll_c610_feedback(uint64_t now)
+     return false;
+ }
+ 
++static axis_servo_params r_build_servo_params(void)
++{
++    axis_servo_params p = {
++        .dt_s = R_LOOP_US * 1e-6f,
++        .out_max = (float)rpar.max_current_ma,
++        .slew_per_s = (float)rpar.slew_ma_s,
++        .ff_const = (float)rpar.ff_ma,
++        .kp_pos = rpar.kp_pos_01 * 0.1f,
++        .kp_vel = rpar.kp_vel * 0.1f,
++        .ki_vel = (float)rpar.ki_vel,
++        .vmax_mm_s = rpar.max_vel_01mm_s * 0.1f,
++        .accel_mm_s2 = (float)rpar.accel_mm_s2,
++        .coulomb = (float)rpar.coulomb_ma,
++        .coulomb_band_mm_s = rpar.coulomb_band_01mm_s * 0.1f,
++        .ka = rpar.ka_001 * 0.01f,
++        .coulomb_min_mm_s = rpar.coulomb_min_01mm_s * 0.1f,
++        .deadband_mm = rpar.deadband_001mm * 0.01f,
++        .deadband_vel_mm_s = rpar.deadband_vel_01mm_s * 0.1f,
++        .deadband_decay = rpar.deadband_decay_001 * 0.001f,
++        .limit_hold = 0.0f,
++        .limit_clamp = 1,
++        .min_mm = rpar.min_pos_01mm * 0.1f,
++        .max_mm = rpar.max_pos_01mm * 0.1f,
++    };
++    return p;
++}
++
+ static void r_control_step(uint64_t now)
+ {
+     uint32_t lim = r_limit_bits();
+@@ -432,76 +633,30 @@ static void r_control_step(uint64_t now)
+     float max_mm = rpar.max_pos_01mm * 0.1f;
+     if (pos_mm < min_mm - 3.0f || pos_mm > max_mm + 3.0f) { r_stop(ST_ABORTED, RSN_SOFT_LIMIT); return; }
+ 
+-    float dt = R_LOOP_US * 1e-6f;
+-    float desired_ma = 0.0f;
+-    float imax = (float)rpar.max_current_ma;
++    bool fb_fresh = (now - rst.last_rx_us) <= 2000ULL;
++    axis_servo_params p = r_build_servo_params();
++    float target = (rpar.mode == MODE_EFFORT) ? (float)rst.target_raw : ((float)rst.target_raw * 0.01f);
++    float cmd_ma = axis_servo_step(&p, &rst.servo, rpar.mode, target, pos_mm, vel_mm_s, lim);
+ 
+-    if (rpar.mode == MODE_EFFORT) {
+-        desired_ma = (float)rst.target_raw;
+-        if ((lim & 2U) && desired_ma > 0.0f) desired_ma = 0.0f;
+-        if ((lim & 1U) && desired_ma < 0.0f) desired_ma = 0.0f;
+-    } else {
+-        float v_ref = 0.0f;
+-        bool in_deadband = false;
+-        float vmax = rpar.max_vel_01mm_s * 0.1f;
+-        if (rpar.mode == MODE_VEL) {
+-            v_ref = rst.target_raw * 0.01f;
+-            if (v_ref > vmax) v_ref = vmax;
+-            if (v_ref < -vmax) v_ref = -vmax;
+-        } else {
+-            float ref = rst.target_raw * 0.01f;
+-            if (ref < min_mm) ref = min_mm;
+-            if (ref > max_mm) ref = max_mm;
+-            float err = ref - pos_mm;
+-            if (fabsf(err) < 0.25f && fabsf(vel_mm_s) < 6.0f) {
+-                v_ref = 0.0f;
+-                in_deadband = true;
+-            } else {
+-                v_ref = err * (rpar.kp_pos_01 * 0.1f);
+-                if (v_ref > vmax) v_ref = vmax;
+-                if (v_ref < -vmax) v_ref = -vmax;
+-            }
+-        }
+-        if ((lim & 2U) && v_ref > 0.0f) { v_ref = 0.0f; if (rst.vel_integral_ma > 0.0f) rst.vel_integral_ma = 0.0f; }
+-        if ((lim & 1U) && v_ref < 0.0f) { v_ref = 0.0f; if (rst.vel_integral_ma < 0.0f) rst.vel_integral_ma = 0.0f; }
+-
+-        if (in_deadband) {
+-            rst.vel_integral_ma *= 0.95f;
+-            desired_ma = (float)rpar.ff_ma + rst.vel_integral_ma;
+-        } else {
+-            float coulomb = 0.0f;
+-            if (v_ref > 2.0f) coulomb = (float)rpar.coulomb_ma;
+-            else if (v_ref < -2.0f) coulomb = -(float)rpar.coulomb_ma;
+-            float v_err = v_ref - vel_mm_s;
+-            float i_cand = rst.vel_integral_ma + (float)rpar.ki_vel * v_err * dt;
+-            float raw_out = (float)rpar.ff_ma + coulomb + i_cand + (rpar.kp_vel * 0.1f) * v_err;
+-            if (raw_out > imax) {
+-                if (v_err < 0.0f) rst.vel_integral_ma = i_cand;
+-                desired_ma = imax;
+-            } else if (raw_out < -imax) {
+-                if (v_err > 0.0f) rst.vel_integral_ma = i_cand;
+-                desired_ma = -imax;
+-            } else {
+-                rst.vel_integral_ma = i_cand;
+-                desired_ma = raw_out;
+-            }
+-        }
+-    }
+-
+-    if (desired_ma > imax) desired_ma = imax;
+-    if (desired_ma < -imax) desired_ma = -imax;
+-    float max_step = (float)rpar.slew_ma_s * dt;
+-    float dcur = desired_ma - rst.cmd_current_ma;
+-    if (dcur > max_step) dcur = max_step;
+-    if (dcur < -max_step) dcur = -max_step;
+-    rst.cmd_current_ma += dcur;
+-    /* Immediate final directional clamp on active limit switches. */
+-    if ((lim & 2U) && rst.cmd_current_ma > 0.0f) { rst.cmd_current_ma = 0.0f; rst.vel_integral_ma = 0.0f; }
+-    if ((lim & 1U) && rst.cmd_current_ma < 0.0f) { rst.cmd_current_ma = 0.0f; rst.vel_integral_ma = 0.0f; }
+-
+-    int32_t motor_ma = (int32_t)lroundf(rst.cmd_current_ma * (float)rpar.dir_sign);
++    int32_t motor_ma = (int32_t)lroundf(cmd_ma * (float)rpar.dir_sign);
+     if (!send_c610_ma((int16_t)motor_ma)) { r_stop(ST_ABORTED, RSN_CAN); return; }
+     ++rst.completed;
++
++    if (trc.recording && trc.axis == 1U) {
++        TraceSample ts;
++        ts.dt_us = 0U;
++        ts.flags = pack_trace_flags(lim, &rst.servo, rpar.mode, 1U, fb_fresh);
++        ts.pos_counts = rst.rotor_counts;
++        ts.target_val = pack_target_val(rpar.mode, rst.target_raw);
++        ts.v_ref_01 = clamp_i16((int32_t)lroundf(rst.servo.v_ref * 10.0f));
++        ts.vel_01 = clamp_i16((int32_t)lroundf(vel_mm_s * 10.0f));
++        ts.aux_vel = rst.last_rotor_rpm;
++        ts.cmd_out = clamp_i16((int32_t)lroundf(rst.servo.cmd));
++        ts.meas_out = rst.last_cur_ma;
++        ts.integral = clamp_i16((int32_t)lroundf(rst.servo.integral));
++        ts.ref_pos_002 = clamp_i16((int32_t)lroundf(rst.servo.ref_mm * 50.0f));
++        trace_push(now, rst.completed, &ts);
++    }
+ }
+ 
+ /* ==================== Z-AXIS (DM3519 ID 2, Mailbox 0) ==================== */
+@@ -599,6 +754,11 @@ static bool z_halt(void)
+         zst.disabled = 1;
+         return true;
+     }
++    zst.servo.cmd = 0.0f;
++    zst.servo.integral = 0.0f;
++    zst.servo.ref_vel = 0.0f;
++    zst.servo.ref_acc = 0.0f;
++    zst.servo.v_ref = 0.0f;
+     return false;
+ }
+ 
+@@ -608,6 +768,8 @@ static void z_stop(uint32_t new_state, uint32_t code)
+     zst.state = new_state;
+     zst.reason = code;
+     if (need_halt) {
++        trc.recording = false;
++        trc_tx.active = false;
+         if (!z_halt()) zst.state = ST_STOP_UNKNOWN;
+     }
+ }
+@@ -663,7 +825,7 @@ static bool poll_dm_feedback(void)
+         if (s->count == zst.last_slot_count) return false;
+         zst.last_slot_count = s->count;
+         const uint8_t *d = s->data;
+-        if ((d[0] & 15U) != 2 || (!d[1] && (d[2] == 0x33 || d[2] == 0x55))) return false;
++        if ((d[0] & 15U) != 2 || (d[0] == 2U && !d[1] && (d[2] == 0x33 || d[2] == 0x55))) return false;
+         memcpy(zst.last_rx, d, 8);
+         ++zst.replies;
+         zst.fb_seen_this_tick = true;
+@@ -700,6 +862,33 @@ static bool poll_dm_feedback(void)
+     return false;
+ }
+ 
++static axis_servo_params z_build_servo_params(void)
++{
++    axis_servo_params p = {
++        .dt_s = Z_LOOP_US * 1e-6f,
++        .out_max = (float)zpar.max_torque_mnm,
++        .slew_per_s = (float)zpar.slew_mnm_s,
++        .ff_const = (float)zpar.ff_up_mnm,
++        .kp_pos = zpar.kp_pos_01 * 0.1f,
++        .kp_vel = (float)zpar.kp_vel,
++        .ki_vel = (float)zpar.ki_vel,
++        .vmax_mm_s = zpar.max_vel_01mm_s * 0.1f,
++        .accel_mm_s2 = (float)zpar.accel_mm_s2,
++        .coulomb = (float)zpar.coulomb_mnm,
++        .coulomb_band_mm_s = zpar.coulomb_band_01mm_s * 0.1f,
++        .ka = zpar.ka_001 * 0.01f,
++        .coulomb_min_mm_s = zpar.coulomb_min_01mm_s * 0.1f,
++        .deadband_mm = zpar.deadband_001mm * 0.01f,
++        .deadband_vel_mm_s = zpar.deadband_vel_01mm_s * 0.1f,
++        .deadband_decay = zpar.deadband_decay_001 * 0.001f,
++        .limit_hold = (float)zpar.ff_up_mnm,
++        .limit_clamp = 1,
++        .min_mm = zpar.min_pos_01mm * 0.1f,
++        .max_mm = zpar.max_pos_01mm * 0.1f,
++    };
++    return p;
++}
++
+ static void z_control_step(uint64_t now)
+ {
+     uint32_t lim = z_limit_bits();
+@@ -707,7 +896,8 @@ static void z_control_step(uint64_t now)
+     if (zpar.limit_policy == 0 && lim != 0) { z_stop(ST_ABORTED, RSN_LIMIT); return; }
+     if (now >= zst.watchdog_until) { z_stop(ST_ABORTED, RSN_WATCHDOG); return; }
+ 
+-    if (zst.completed > 0 && !zst.fb_seen_this_tick) {
++    bool fb_fresh = zst.fb_seen_this_tick;
++    if (zst.completed > 0 && !fb_fresh) {
+         ++zst.fb_miss;
+         if (zst.fb_miss >= 3) { z_stop(ST_ABORTED, RSN_FEEDBACK); return; }
+     }
+@@ -718,101 +908,80 @@ static void z_control_step(uint64_t now)
+     float max_mm = zpar.max_pos_01mm * 0.1f;
+     if (height_mm < min_mm - 2.0f || height_mm > max_mm + 2.0f) { z_stop(ST_ABORTED, RSN_SOFT_LIMIT); return; }
+ 
+-    float dt = Z_LOOP_US * 1e-6f;
+-    float desired_mnm = 0.0f;
+-    float tmax = (float)zpar.max_torque_mnm;
+-
+-    if (zpar.mode == MODE_EFFORT) {
+-        desired_mnm = (float)zst.target_raw;
+-        if ((lim & 2U) && desired_mnm > 0.0f) desired_mnm = 0.0f;
+-        if ((lim & 1U) && desired_mnm < 0.0f) desired_mnm = 0.0f;
+-    } else {
+-        float v_ref = 0.0f;
+-        bool in_deadband = false;
+-        float vmax = zpar.max_vel_01mm_s * 0.1f;
+-        if (zpar.mode == MODE_VEL) {
+-            v_ref = zst.target_raw * 0.01f;
+-            if (v_ref > vmax) v_ref = vmax;
+-            if (v_ref < -vmax) v_ref = -vmax;
+-        } else {
+-            float z_ref = zst.target_raw * 0.01f;
+-            if (z_ref < min_mm) z_ref = min_mm;
+-            if (z_ref > max_mm) z_ref = max_mm;
+-            float err = z_ref - height_mm;
+-            if (fabsf(err) < 0.25f && fabsf(zst.vel_est_mm_s) < 5.0f) {
+-                v_ref = 0.0f;
+-                in_deadband = true;
+-            } else {
+-                v_ref = err * (zpar.kp_pos_01 * 0.1f);
+-                if (v_ref > vmax) v_ref = vmax;
+-                if (v_ref < -vmax) v_ref = -vmax;
+-            }
+-        }
+-        if ((lim & 2U) && v_ref > 0.0f) { v_ref = 0.0f; if (zst.vel_integral_mnm > 0.0f) zst.vel_integral_mnm = 0.0f; }
+-        if ((lim & 1U) && v_ref < 0.0f) { v_ref = 0.0f; if (zst.vel_integral_mnm < 0.0f) zst.vel_integral_mnm = 0.0f; }
++    axis_servo_params p = z_build_servo_params();
++    float target = (zpar.mode == MODE_EFFORT) ? (float)zst.target_raw : ((float)zst.target_raw * 0.01f);
++    float cmd_mnm = axis_servo_step(&p, &zst.servo, zpar.mode, target, height_mm, zst.vel_est_mm_s, lim);
+ 
+-        if (in_deadband) {
+-            zst.vel_integral_mnm *= 0.98f;
+-            desired_mnm = (float)zpar.ff_up_mnm + zst.vel_integral_mnm;
+-        } else {
+-            float coulomb = 0.0f;
+-            if (v_ref > 2.0f) coulomb = (float)zpar.coulomb_mnm;
+-            else if (v_ref < -2.0f) coulomb = -(float)zpar.coulomb_mnm;
+-            float v_err = v_ref - zst.vel_est_mm_s;
+-            float i_cand = zst.vel_integral_mnm + (float)zpar.ki_vel * v_err * dt;
+-            float raw_out = (float)zpar.ff_up_mnm + coulomb + i_cand + (float)zpar.kp_vel * v_err;
+-            if (raw_out > tmax) {
+-                if (v_err < 0.0f) zst.vel_integral_mnm = i_cand;
+-                desired_mnm = tmax;
+-            } else if (raw_out < -tmax) {
+-                if (v_err > 0.0f) zst.vel_integral_mnm = i_cand;
+-                desired_mnm = -tmax;
+-            } else {
+-                zst.vel_integral_mnm = i_cand;
+-                desired_mnm = raw_out;
+-            }
+-        }
+-    }
+-
+-    if (desired_mnm > tmax) desired_mnm = tmax;
+-    if (desired_mnm < -tmax) desired_mnm = -tmax;
+-    float max_step = (float)zpar.slew_mnm_s * dt;
+-    float dtrq = desired_mnm - zst.cmd_torque_mnm;
+-    if (dtrq > max_step) dtrq = max_step;
+-    if (dtrq < -max_step) dtrq = -max_step;
+-    zst.cmd_torque_mnm += dtrq;
+-    /* Immediate final directional clamp on active limit switches (preserve gravity hold at upper). */
+-    if ((lim & 2U) && zst.cmd_torque_mnm > (float)zpar.ff_up_mnm) {
+-        zst.cmd_torque_mnm = (float)zpar.ff_up_mnm;
+-        if (zst.vel_integral_mnm > 0.0f) zst.vel_integral_mnm = 0.0f;
+-    }
+-    if ((lim & 1U) && zst.cmd_torque_mnm < 0.0f) {
+-        zst.cmd_torque_mnm = 0.0f;
+-        if (zst.vel_integral_mnm < 0.0f) zst.vel_integral_mnm = 0.0f;
+-    }
+-
+-    int milli_nm = (int)lroundf(zst.cmd_torque_mnm);
++    int milli_nm = (int)lroundf(cmd_mnm);
+     if (milli_nm > Z_HARD_MAX_TORQUE_MNM) milli_nm = Z_HARD_MAX_TORQUE_MNM;
+     if (milli_nm < -Z_HARD_MAX_TORQUE_MNM) milli_nm = -Z_HARD_MAX_TORQUE_MNM;
+     unsigned kd = (unsigned)zpar.kd_code;
+-    if (kd > 4095U) kd = 4095U;
+-    uint16_t p = dm_pos(zst.last_rx);
++    uint16_t p_raw = dm_pos(zst.last_rx);
+     int num = (10000 - milli_nm) * 4095 + 10000;
+     unsigned code = (unsigned)(num / 20000);
+-    if (code > 4095U) code = 4095U;
+-    uint32_t lo = (p >> 8) | ((uint32_t)(p & 255U) << 8) | 0x00800000U;
++    uint32_t lo = (p_raw >> 8) | ((uint32_t)(p_raw & 255U) << 8) | 0x00800000U;
+     uint32_t hi = ((kd >> 4) << 8) | ((((kd & 15U) << 4) | (code >> 8)) << 16) | ((code & 255U) << 24);
+     if (!z_send_mb0(2, lo, hi)) { z_stop(ST_ABORTED, RSN_CAN); return; }
+     ++zst.completed;
++
++    if (trc.recording && trc.axis == 0U) {
++        TraceSample ts;
++        ts.dt_us = 0U;
++        ts.flags = pack_trace_flags(lim, &zst.servo, zpar.mode, 0U, fb_fresh);
++        ts.pos_counts = zst.travel.up_counts;
++        ts.target_val = pack_target_val(zpar.mode, zst.target_raw);
++        ts.v_ref_01 = clamp_i16((int32_t)lroundf(zst.servo.v_ref * 10.0f));
++        ts.vel_01 = clamp_i16((int32_t)lroundf(zst.vel_est_mm_s * 10.0f));
++        ts.aux_vel = zst.last_dm_vel_mrad;
++        ts.cmd_out = clamp_i16((int32_t)lroundf(zst.servo.cmd));
++        ts.meas_out = zst.last_dm_trq_mnm;
++        ts.integral = clamp_i16((int32_t)lroundf(zst.servo.integral));
++        ts.ref_pos_002 = clamp_i16((int32_t)lroundf(zst.servo.ref_mm * 50.0f));
++        trace_push(now, zst.completed, &ts);
++    }
++}
++
++/* ==================== PARAMETER SETTERS & GETTERS ==================== */
++static void z_bumpless_mode_switch(int32_t new_mode)
++{
++    float cur_mm = z_travel_mm(&zst.travel);
++    zst.servo.integral = 0.0f;
++    zst.servo.ref_mm = cur_mm;
++    zst.servo.ref_vel = 0.0f;
++    zst.servo.ref_acc = 0.0f;
++    zst.servo.v_ref = 0.0f;
++    if (new_mode == MODE_POS || new_mode == MODE_PROFILE) {
++        zst.target_raw = (int32_t)lroundf(cur_mm * 100.0f);
++    } else if (new_mode == MODE_VEL) {
++        zst.target_raw = 0;
++    } else {
++        zst.target_raw = zpar.ff_up_mnm;
++    }
++}
++
++static void r_bumpless_mode_switch(int32_t new_mode)
++{
++    float cur_mm = (float)rst.rotor_counts * MM_PER_ROTOR_COUNT;
++    rst.servo.integral = 0.0f;
++    rst.servo.ref_mm = cur_mm;
++    rst.servo.ref_vel = 0.0f;
++    rst.servo.ref_acc = 0.0f;
++    rst.servo.v_ref = 0.0f;
++    if (new_mode == MODE_POS || new_mode == MODE_PROFILE) {
++        rst.target_raw = (int32_t)lroundf(cur_mm * 100.0f);
++    } else if (new_mode == MODE_VEL) {
++        rst.target_raw = 0;
++    } else {
++        rst.target_raw = rpar.ff_ma;
++    }
+ }
+ 
+-/* ==================== PARAMETER SETTERS ==================== */
+ static bool set_z_param(uint32_t arg)
+ {
+     uint16_t id = (uint16_t)(arg >> 16);
+     int16_t val = (int16_t)(arg & 0xFFFFU);
+     switch (id) {
+-    case 0: if (val < 1 || val > 3) return false; zpar.mode = val; zst.vel_integral_mnm = 0; return true;
++    case 0: if (val < 1 || val > 4) return false; if (val != zpar.mode) { zpar.mode = val; z_bumpless_mode_switch(val); } return true;
+     case 1: if (val < 0 || val > Z_HARD_MAX_TORQUE_MNM) return false; zpar.max_torque_mnm = val; return true;
+     case 2: if (val < 100 || val > Z_HARD_MAX_SPEED_MRAD) return false; zpar.max_speed_mrad = val; return true;
+     case 3: if (val < 1 || val > 6000) return false; zpar.max_vel_01mm_s = val; return true;
+@@ -827,6 +996,42 @@ static bool set_z_param(uint32_t arg)
+     case 12: if (val < 0 || val > 1) return false; zpar.limit_policy = val; return true;
+     case 13: if (val < 100 || val > 30000) return false; zpar.slew_mnm_s = val; return true;
+     case 14: if (val < 0 || val > 1500) return false; zpar.coulomb_mnm = val; return true;
++    case 15: if (val < 1 || val > 5000) return false; zpar.accel_mm_s2 = val; return true;
++    case 16: if (val < 0 || val > 1000) return false; zpar.coulomb_band_01mm_s = val; return true;
++    case 17: if (val < 0 || val > 500) return false; zpar.ka_001 = val; return true;
++    case 18: if (val < 0 || val > 500) return false; zpar.coulomb_min_01mm_s = val; return true;
++    case 19: if (val < 0 || val > 500) return false; zpar.deadband_001mm = val; return true;
++    case 20: if (val < 0 || val > 500) return false; zpar.deadband_vel_01mm_s = val; return true;
++    case 21: if (val < 0 || val > 1000) return false; zpar.deadband_decay_001 = val; return true;
++    default: return false;
++    }
++}
++
++static bool get_z_param(uint32_t id, int32_t *out)
++{
++    switch (id) {
++    case 0: *out = zpar.mode; return true;
++    case 1: *out = zpar.max_torque_mnm; return true;
++    case 2: *out = zpar.max_speed_mrad; return true;
++    case 3: *out = zpar.max_vel_01mm_s; return true;
++    case 4: *out = zpar.ff_up_mnm; return true;
++    case 5: *out = zpar.kp_vel; return true;
++    case 6: *out = zpar.ki_vel; return true;
++    case 7: *out = zpar.kp_pos_01; return true;
++    case 8: *out = zpar.kd_code; return true;
++    case 9: *out = zpar.min_pos_01mm; return true;
++    case 10: *out = zpar.max_pos_01mm; return true;
++    case 11: *out = zpar.watchdog_ms; return true;
++    case 12: *out = zpar.limit_policy; return true;
++    case 13: *out = zpar.slew_mnm_s; return true;
++    case 14: *out = zpar.coulomb_mnm; return true;
++    case 15: *out = zpar.accel_mm_s2; return true;
++    case 16: *out = zpar.coulomb_band_01mm_s; return true;
++    case 17: *out = zpar.ka_001; return true;
++    case 18: *out = zpar.coulomb_min_01mm_s; return true;
++    case 19: *out = zpar.deadband_001mm; return true;
++    case 20: *out = zpar.deadband_vel_01mm_s; return true;
++    case 21: *out = zpar.deadband_decay_001; return true;
+     default: return false;
+     }
+ }
+@@ -836,7 +1041,7 @@ static bool set_r_param(uint32_t arg)
+     uint16_t id = (uint16_t)(arg >> 16);
+     int16_t val = (int16_t)(arg & 0xFFFFU);
+     switch (id) {
+-    case 0: if (val < 1 || val > 3) return false; rpar.mode = val; rst.vel_integral_ma = 0; return true;
++    case 0: if (val < 1 || val > 4) return false; if (val != rpar.mode) { rpar.mode = val; r_bumpless_mode_switch(val); } return true;
+     case 1: if (val < 0 || val > R_HARD_MAX_CURRENT_MA) return false; rpar.max_current_ma = val; return true;
+     case 2: if (val < 200 || val > R_HARD_MAX_ROTOR_RPM) return false; rpar.max_rotor_rpm = val; return true;
+     case 3: if (val < 1 || val > 6000) return false; rpar.max_vel_01mm_s = val; return true;
+@@ -852,6 +1057,43 @@ static bool set_r_param(uint32_t arg)
+     case 13: if (val != 1 && val != -1) return false; rpar.dir_sign = val; return true;
+     case 14: if (val != 0 && val != 1) return false; rpar.limit_swap = val; return true;
+     case 15: if (val < 0 || val > 2000) return false; rpar.coulomb_ma = val; return true;
++    case 16: if (val < 1 || val > 8000) return false; rpar.accel_mm_s2 = val; return true;
++    case 17: if (val < 0 || val > 1000) return false; rpar.coulomb_band_01mm_s = val; return true;
++    case 18: if (val < 0 || val > 500) return false; rpar.ka_001 = val; return true;
++    case 19: if (val < 0 || val > 500) return false; rpar.coulomb_min_01mm_s = val; return true;
++    case 20: if (val < 0 || val > 500) return false; rpar.deadband_001mm = val; return true;
++    case 21: if (val < 0 || val > 500) return false; rpar.deadband_vel_01mm_s = val; return true;
++    case 22: if (val < 0 || val > 1000) return false; rpar.deadband_decay_001 = val; return true;
++    default: return false;
++    }
++}
++
++static bool get_r_param(uint32_t id, int32_t *out)
++{
++    switch (id) {
++    case 0: *out = rpar.mode; return true;
++    case 1: *out = rpar.max_current_ma; return true;
++    case 2: *out = rpar.max_rotor_rpm; return true;
++    case 3: *out = rpar.max_vel_01mm_s; return true;
++    case 4: *out = rpar.ff_ma; return true;
++    case 5: *out = rpar.kp_vel; return true;
++    case 6: *out = rpar.ki_vel; return true;
++    case 7: *out = rpar.kp_pos_01; return true;
++    case 8: *out = rpar.min_pos_01mm; return true;
++    case 9: *out = rpar.max_pos_01mm; return true;
++    case 10: *out = rpar.watchdog_ms; return true;
++    case 11: *out = rpar.limit_policy; return true;
++    case 12: *out = rpar.slew_ma_s; return true;
++    case 13: *out = rpar.dir_sign; return true;
++    case 14: *out = rpar.limit_swap; return true;
++    case 15: *out = rpar.coulomb_ma; return true;
++    case 16: *out = rpar.accel_mm_s2; return true;
++    case 17: *out = rpar.coulomb_band_01mm_s; return true;
++    case 18: *out = rpar.ka_001; return true;
++    case 19: *out = rpar.coulomb_min_01mm_s; return true;
++    case 20: *out = rpar.deadband_001mm; return true;
++    case 21: *out = rpar.deadband_vel_01mm_s; return true;
++    case 22: *out = rpar.deadband_decay_001; return true;
+     default: return false;
+     }
+ }
+@@ -872,6 +1114,31 @@ static bool set_s_param(uint32_t arg)
+ }
+ 
+ /* ==================== MAIN SERVICE & COMMAND HANDLER ==================== */
++static void service_trc_tx(uint64_t now)
++{
++    if (!trc_tx.active || now < trc_tx.next_tx_us) return;
++    if (rst.state == ST_ACTIVE && rst.next_tick > now && (rst.next_tick - now) < 750ULL) return;
++    uint8_t buf[16];
++    uint32_t base = (uint32_t)trc_tx.chunk_idx * 16U;
++    for (uint32_t i = 0U; i < 16U; ++i) buf[i] = trace_read_byte(base + i);
++    uint32_t w[5];
++    w[0] = (uint32_t)trc_tx.chunk_idx | ((uint32_t)trc_tx.total_chunks << 16);
++    memcpy(&w[1], buf, 16);
++    uint8_t resp[35] = {0};
++    memcpy(resp, "UMN1", 4);
++    memcpy(resp + 4, &trc_tx.nonce, 4);
++    memcpy(resp + 8, "TRDB", 4);
++    memcpy(resp + 12, w, 20);
++    upper_reply(resp);
++    ++trc_tx.chunk_idx;
++    --trc_tx.chunks_rem;
++    if (trc_tx.chunks_rem == 0U) {
++        trc_tx.active = false;
++    } else {
++        trc_tx.next_tx_us = upper_time_us() + trc_tx.pace_us;
++    }
++}
++
+ static void service_all(void)
+ {
+     uint64_t now = upper_time_us();
+@@ -881,13 +1148,16 @@ static void service_all(void)
+     s_service(now);
+ 
+     if (rst.state == ST_ACTIVE && now >= rst.next_tick) {
+-        rst.next_tick = now + R_LOOP_US;
++        uint64_t next = rst.next_tick + R_LOOP_US;
++        rst.next_tick = (next < now + 500ULL) ? (now + R_LOOP_US) : next;
+         r_control_step(now);
+     }
+     if (zst.state == ST_ACTIVE && now >= zst.next_tick) {
+-        zst.next_tick = now + Z_LOOP_US;
++        uint64_t next = zst.next_tick + Z_LOOP_US;
++        zst.next_tick = (next < now + 1000ULL) ? (now + Z_LOOP_US) : next;
+         z_control_step(now);
+     }
++    service_trc_tx(upper_time_us());
+ }
+ 
+ static void reply_words(const uint8_t req[32], const uint32_t w[5])
+@@ -915,18 +1185,18 @@ static void handle_cmd(const uint8_t req[32])
+ 
+     if (valid && (!memcmp(req, "RZS0", 4) || !memcmp(req, "RZS1", 4))) {
+         /* Combined 1-packet control + telemetry for low-latency 3-axis manual/auto control.
+-         * arg low 16 bits  = Z target (signed int16, 0.1 mm/s in MODE_VEL, 0.1 mm in MODE_POS)
+-         * arg high 16 bits = R target (signed int16, 0.1 mm/s in MODE_VEL, 0.1 mm in MODE_POS)
++         * arg low 16 bits  = Z target (signed int16: 1 mNm in MODE_EFFORT, 0.1 mm/s in MODE_VEL, 0.1 mm in MODE_POS/PROFILE)
++         * arg high 16 bits = R target (signed int16: 1 mA in MODE_EFFORT, 0.1 mm/s in MODE_VEL, 0.1 mm in MODE_POS/PROFILE)
+          * op[3] == '0' -> Servo OPEN, '1' -> Servo CLOSE. */
+         uint64_t now_us = upper_time_us();
+         int16_t z_val = (int16_t)(arg & 0xFFFFU);
+         int16_t r_val = (int16_t)((arg >> 16) & 0xFFFFU);
+         if (zst.state == ST_ACTIVE) {
+-            zst.target_raw = (int32_t)z_val * 10; /* 0.1 -> 0.01 unit */
++            zst.target_raw = (zpar.mode == MODE_EFFORT) ? (int32_t)z_val : (int32_t)z_val * 10;
+             zst.watchdog_until = now_us + (uint64_t)zpar.watchdog_ms * 1000ULL;
+         }
+         if (rst.state == ST_ACTIVE) {
+-            rst.target_raw = (int32_t)r_val * 10; /* 0.1 -> 0.01 unit */
++            rst.target_raw = (rpar.mode == MODE_EFFORT) ? (int32_t)r_val : (int32_t)r_val * 10;
+             rst.watchdog_until = now_us + (uint64_t)rpar.watchdog_ms * 1000ULL;
+         }
+         if (sst.state == ST_ACTIVE) {
+@@ -950,6 +1220,8 @@ static void handle_cmd(const uint8_t req[32])
+     }
+ 
+     if (valid && !memcmp(req, "STOP", 4)) {
++        trc.recording = false;
++        trc_tx.active = false;
+         z_stop(ST_DONE, RSN_NONE);
+         r_stop(ST_DONE, RSN_NONE);
+         s_stop(ST_DONE);
+@@ -958,13 +1230,114 @@ static void handle_cmd(const uint8_t req[32])
+         return;
+     }
+ 
+-    if (!any_active() && update_boot_request(req, ODOM_UID)) {
++    if (!any_active() && !trc_tx.active && update_boot_request(req, ODOM_UID)) {
+         odom_reset();
+         return;
+     }
+ 
+     uint32_t w[5] = {0};
+ 
++    /* --- Trace commands --- */
++    if (valid && !memcmp(req, "TCTL", 4)) {
++        uint32_t action = arg & 3U;
++        uint8_t axis = (uint8_t)((arg >> 2) & 1U);
++        bool ring = ((arg >> 3) & 1U) != 0U;
++        uint8_t decim = (uint8_t)(((arg >> 4) & 0xFU) + 1U);
++        uint8_t seg_id = (uint8_t)((arg >> 8) & 0x3FU);
++        uint32_t pace_100us = (arg >> 16) & 0xFFU;
++        trc_tx.active = false;
++        if (pace_100us > 0U) {
++            uint32_t p = pace_100us * 100U;
++            if (p < 800U) p = 800U;
++            if (p > 10000U) p = 10000U;
++            trc_tx.pace_us = p;
++        }
++        if (action == 0U) {
++            trc.recording = false;
++        } else if (action == 1U) {
++            trc.recording = true;
++            trc.ring = ring;
++            trc.overflow = false;
++            trc.axis = axis;
++            trc.decim = decim;
++            trc.segment_id = seg_id;
++            trc.decim_cnt = 0U;
++            trc.head = 0U;
++            trc.count = 0U;
++            trc.start_tick = 0U;
++            trc.start_us = 0ULL;
++            trc.last_sample_us = 0ULL;
++        } else if (action == 2U) {
++            trc.recording = false;
++        } else {
++            if (!trc.recording) trc.last_sample_us = upper_time_us();
++            trc.segment_id = seg_id;
++            if (trc.count == 0U && !trc.overflow) {
++                trc.axis = axis;
++                trc.ring = ring;
++                trc.decim = decim;
++                trc.decim_cnt = 0U;
++            }
++            if (trc.axis == axis && trc.decim == decim && trc.ring == ring) {
++                trc.recording = true;
++            }
++        }
++        w[0] = (trc.recording ? 1U : 0U) | (trc.ring ? 2U : 0U) | (trc.overflow ? 4U : 0U) |
++               ((uint32_t)trc.axis << 4) | ((uint32_t)trc.decim << 8) | ((uint32_t)trc.segment_id << 16);
++        w[1] = trc.count;
++        w[2] = TRACE_CAP;
++        w[3] = trc.start_tick;
++        w[4] = (uint32_t)(trc.start_us / 1000ULL);
++        reply_words(req, w);
++        return;
++    }
++    if (valid && !memcmp(req, "TOBS", 4)) {
++        if (arg == 1U) {
++            w[0] = (uint32_t)trc.start_us;
++            w[1] = (uint32_t)(trc.start_us >> 32);
++            w[2] = zst.completed;
++            w[3] = rst.completed;
++            w[4] = upper.ms;
++        } else {
++            w[0] = (trc.recording ? 1U : 0U) | (trc.ring ? 2U : 0U) | (trc.overflow ? 4U : 0U) |
++                   ((uint32_t)trc.axis << 4) | ((uint32_t)trc.decim << 8) | ((uint32_t)trc.segment_id << 16);
++            w[1] = trc.count;
++            w[2] = trc.head;
++            w[3] = trc.start_tick;
++            w[4] = trc.count * (uint32_t)sizeof(TraceSample);
++        }
++        reply_words(req, w);
++        return;
++    }
++    if (valid && !memcmp(req, "TRDB", 4)) {
++        uint32_t start_chunk = arg & 0xFFFFU;
++        uint32_t req_chunks = (arg >> 16) & 0xFFU;
++        if (req_chunks == 0U) req_chunks = 1U;
++        if (req_chunks > 64U) req_chunks = 64U;
++        uint32_t total_bytes = trc.count * (uint32_t)sizeof(TraceSample);
++        uint32_t total_chunks = (total_bytes + 15U) / 16U;
++        if (trc.recording) {
++            w[0] = 0xFFFFFFFFU;
++            reply_words(req, w);
++            return;
++        }
++        if (total_chunks == 0U || start_chunk >= total_chunks) {
++            w[0] = 0xFFFFFFFEU;
++            w[1] = total_chunks;
++            w[2] = trc.count;
++            reply_words(req, w);
++            return;
++        }
++        trc_tx.active = true;
++        trc_tx.nonce = token;
++        trc_tx.chunk_idx = (uint16_t)start_chunk;
++        trc_tx.total_chunks = (uint16_t)total_chunks;
++        uint32_t avail = total_chunks - start_chunk;
++        trc_tx.chunks_rem = (uint16_t)(req_chunks < avail ? req_chunks : avail);
++        trc_tx.next_tx_us = upper_time_us();
++        return;
++    }
++
+     /* --- Z commands --- */
+     if (valid && !memcmp(req, "ZOFF", 4)) {
+         z_stop(ST_DONE, RSN_NONE);
+@@ -981,6 +1354,14 @@ static void handle_cmd(const uint8_t req[32])
+         reply_words(req, w);
+         return;
+     }
++    if (valid && !memcmp(req, "ZGET", 4)) {
++        int32_t val = 0;
++        bool ok = get_z_param(arg, &val);
++        w[0] = ok ? 1U : 0U; w[1] = arg; w[2] = (uint32_t)val;
++        w[3] = Z_PARAM_COUNT; w[4] = upper.tag;
++        reply_words(req, w);
++        return;
++    }
+     if (valid && !memcmp(req, "ZENA", 4) && zst.state != ST_ACTIVE) {
+         uint8_t d[8] = {0};
+         zst.reason = RSN_NONE;
+@@ -989,8 +1370,7 @@ static void handle_cmd(const uint8_t req[32])
+         zst.fb_seen_this_tick = false;
+         zst.last_fb_us = 0;
+         zst.vel_est_mm_s = 0.0f;
+-        zst.vel_integral_mnm = 0.0f;
+-        zst.cmd_torque_mnm = 0.0f;
++        axis_servo_reset(&zst.servo, 0.0f);
+         zst.target_raw = (int32_t)arg;
+         zst.disabled = 0;
+         if (rst.state == ST_ACTIVE) {
+@@ -1013,6 +1393,7 @@ static void handle_cmd(const uint8_t req[32])
+                 zst.state = z_halt() ? ST_ABORTED : ST_STOP_UNKNOWN;
+                 zst.reason = RSN_ENABLE;
+             } else {
++                axis_servo_reset(&zst.servo, z_travel_mm(&zst.travel));
+                 zst.session = token;
+                 uint64_t now = upper_time_us();
+                 zst.next_tick = now;
+@@ -1042,7 +1423,7 @@ static void handle_cmd(const uint8_t req[32])
+         w[0] = zst.state | (zst.reason << 8) | (z_limit_bits() << 16);
+         w[1] = (uint32_t)((int32_t)lroundf(z_travel_mm(&zst.travel) * 100.0f));
+         w[2] = (uint32_t)((int32_t)lroundf(zst.vel_est_mm_s * 10.0f));
+-        w[3] = (uint32_t)((uint16_t)zst.last_dm_trq_mnm) | ((uint32_t)((uint16_t)(int16_t)lroundf(zst.cmd_torque_mnm)) << 16);
++        w[3] = (uint32_t)((uint16_t)zst.last_dm_trq_mnm) | ((uint32_t)((uint16_t)(int16_t)lroundf(zst.servo.cmd)) << 16);
+         w[4] = zst.completed;
+         reply_words(req, w);
+         return;
+@@ -1064,13 +1445,20 @@ static void handle_cmd(const uint8_t req[32])
+         reply_words(req, w);
+         return;
+     }
++    if (valid && !memcmp(req, "RGET", 4)) {
++        int32_t val = 0;
++        bool ok = get_r_param(arg, &val);
++        w[0] = ok ? 1U : 0U; w[1] = arg; w[2] = (uint32_t)val;
++        w[3] = R_PARAM_COUNT; w[4] = upper.tag;
++        reply_words(req, w);
++        return;
++    }
+     if (valid && !memcmp(req, "RENA", 4) && rst.state != ST_ACTIVE) {
+         uint64_t now = upper_time_us();
+         poll_c610_feedback(now);
+         rst.reason = RSN_NONE;
+         rst.completed = 0;
+-        rst.vel_integral_ma = 0.0f;
+-        rst.cmd_current_ma = 0.0f;
++        axis_servo_reset(&rst.servo, 0.0f);
+         rst.target_raw = (int32_t)arg;
+         rst.rotor_counts = 0;
+         if (rpar.limit_policy == 0 && r_limit_bits() != 0) {
+@@ -1112,7 +1500,7 @@ static void handle_cmd(const uint8_t req[32])
+         w[0] = rst.state | (rst.reason << 8) | (r_limit_bits() << 16);
+         w[1] = (uint32_t)((int32_t)lroundf(pos_mm * 100.0f));
+         w[2] = (uint32_t)((int32_t)lroundf(vel_mm_s * 10.0f));
+-        w[3] = (uint32_t)((uint16_t)rst.last_cur_ma) | ((uint32_t)((uint16_t)(int16_t)lroundf(rst.cmd_current_ma)) << 16);
++        w[3] = (uint32_t)((uint16_t)rst.last_cur_ma) | ((uint32_t)((uint16_t)(int16_t)lroundf(rst.servo.cmd)) << 16);
+         w[4] = rst.completed;
+         reply_words(req, w);
+         return;
+diff --git a/firmware/tests/upper_rzs_drive_test.c b/firmware/tests/upper_rzs_drive_test.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..9a589d8df4cc8d95ca534562f51f273bab18f4f5
+--- /dev/null
++++ b/firmware/tests/upper_rzs_drive_test.c
+@@ -0,0 +1,437 @@
++/* Host-only unit & integration test for upper_rzs_drive_main.c + axis_servo.c. */
++#include <assert.h>
++#include <math.h>
++#include <stdbool.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include "platform/odom_update.h"
++#include "platform/upper_f405.h"
++
++#define RZS_HOST_TEST 1
++
++static uint32_t test_can2[0x200 / 4];
++static uint32_t test_tim1[0x80 / 4];
++static uint32_t test_gpioa[0x40 / 4];
++static uint32_t test_rcc[0x80 / 4];
++static uint32_t test_gpioc_idr;
++
++#define CAN2_REG(off) (test_can2[(off) >> 2])
++#define TIM1(off)     (test_tim1[(off) >> 2])
++#define GPIOA(off)    (test_gpioa[(off) >> 2])
++#define GPIOC_IDR     (test_gpioc_idr)
++#define RCC(off)      (test_rcc[(off) >> 2])
++
++static const uint8_t test_uid[12] = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xAA, 0xBB, 0xCC};
++#undef ODOM_UID
++#define ODOM_UID test_uid
++#undef UPDATE_MARKER
++#define UPDATE_MARKER {0}
++
++#define main rzs_embedded_main
++#include "../src/upper_rzs_drive_main.c"
++#undef main
++
++volatile upper_diag_t upper;
++upper_slot_t slots[UPPER_SLOTS];
++
++/* Fake plant + bus state */
++static uint64_t sim_us;
++static double z_mm_sim, z_vel_sim;
++static double r_mm_sim, r_vel_sim;
++static uint32_t dm_timeout_reg = 500U;
++static int16_t last_c610_cmd_ma;
++static bool dm_enabled;
++static uint64_t last_c610_rx_us;
++
++/* Capture outgoing UMN1 replies */
++enum { MAX_REPLIES = 1024 };
++static uint8_t reply_buf[MAX_REPLIES][35];
++static unsigned reply_count;
++
++void upper_hw_init(void) {}
++uint64_t upper_time_us(void) { return sim_us; }
++bool upper_receive(uint8_t packet[32]) { (void)packet; return false; }
++bool update_boot_request(const uint8_t packet[32], const uint8_t uid[12])
++{
++    (void)packet; (void)uid; return false;
++}
++_Noreturn void odom_reset(void) { abort(); }
++
++void upper_reply(uint8_t packet[35])
++{
++    assert(reply_count < MAX_REPLIES);
++    memcpy(reply_buf[reply_count], packet, 35);
++    ++reply_count;
++}
++
++static uint16_t sim_dm_raw_pos(void)
++{
++    double cnt = z_mm_sim * (1201154.0 / 358.75);
++    int32_t raw = ((int32_t)llround(-cnt)) & 0xFFFF;
++    return (uint16_t)raw;
++}
++
++static unsigned encode_dm_12bit(double val, double peak)
++{
++    double norm = (val / peak + 1.0) * 0.5 * 4095.0;
++    if (norm < 0.0) norm = 0.0;
++    if (norm > 4095.0) norm = 4095.0;
++    return (unsigned)llround(norm);
++}
++
++static void push_slot(uint32_t id, const uint8_t data[8])
++{
++    unsigned idx = 0U;
++    while (idx < upper.used && slots[idx].id != id) ++idx;
++    assert(idx < UPPER_SLOTS);
++    if (idx == upper.used) ++upper.used;
++    slots[idx].id = id;
++    slots[idx].dlc = 8U;
++    slots[idx].ms = upper.ms;
++    memcpy(slots[idx].data, data, 8);
++    ++slots[idx].count;
++}
++
++static void push_dm_state(double trq_up_nm)
++{
++    uint16_t p = sim_dm_raw_pos();
++    double dm_v = -z_vel_sim / 15.279; /* rad/s, DM sign is +down */
++    double dm_t = -trq_up_nm;          /* Nm, DM sign is +down */
++    unsigned v_code = encode_dm_12bit(dm_v, 200.0);
++    unsigned t_code = encode_dm_12bit(dm_t, 10.0);
++    uint8_t d[8] = {
++        (uint8_t)(dm_enabled ? 0x12 : 0x02),
++        (uint8_t)(p >> 8),
++        (uint8_t)(p & 0xFFU),
++        (uint8_t)(v_code >> 4),
++        (uint8_t)(((v_code & 0xFU) << 4) | ((t_code >> 8) & 0xFU)),
++        (uint8_t)(t_code & 0xFFU),
++        30,
++        30,
++    };
++    push_slot(0x12U, d);
++}
++
++static void push_c610_state(void)
++{
++    double counts_from_zero = r_mm_sim / (double)MM_PER_ROTOR_COUNT;
++    int32_t raw_ticks = ((int32_t)llround(counts_from_zero * (double)rpar.dir_sign)) & 0x1FFF;
++    int16_t rpm = (int16_t)llround((r_vel_sim / (double)MM_S_PER_ROTOR_RPM) * (double)rpar.dir_sign);
++    int16_t cur = last_c610_cmd_ma;
++    uint8_t d[8] = {
++        (uint8_t)((raw_ticks >> 8) & 0xFF),
++        (uint8_t)(raw_ticks & 0xFF),
++        (uint8_t)((rpm >> 8) & 0xFF),
++        (uint8_t)(rpm & 0xFF),
++        (uint8_t)((cur >> 8) & 0xFF),
++        (uint8_t)(cur & 0xFF),
++        28,
++        0,
++    };
++    push_slot(0x201U, d);
++}
++
++void upper_service(void)
++{
++    ++sim_us;
++    upper.ms = (uint32_t)(sim_us / 1000ULL);
++    /* STM32 CAN_TSR TME0/TME1 are read-only hardware status bits that stay 1 when mailboxes are idle */
++    test_can2[8 >> 2] |= (1U << 26) | (1U << 27);
++    /* Handle CAN2 MB0 (Z / DM3519) */
++    if (test_can2[0x180 >> 2] & 1U) {
++        uint32_t id = test_can2[0x180 >> 2] >> 21;
++        uint32_t lo = test_can2[0x188 >> 2];
++        uint32_t hi = test_can2[0x18c >> 2];
++        test_can2[0x180 >> 2] &= ~1U;
++        test_can2[8 >> 2] |= (1U | 2U | (1U << 26));
++        if (id == 0x7FFU && (lo & 0xFFFFU) == 0x0002U) {
++            uint8_t cmd = (uint8_t)((lo >> 16) & 0xFFU);
++            uint8_t reg = (uint8_t)((lo >> 24) & 0xFFU);
++            uint32_t val = 0U;
++            if (cmd == 0x33U) {
++                if (reg == 7U) val = 18U;
++                else if (reg == 8U) val = 2U;
++                else if (reg == 9U) val = dm_timeout_reg;
++                else if (reg == 10U) val = 1U;
++                else if (reg == 21U) { float f = 12.5f; memcpy(&val, &f, 4); }
++                else if (reg == 22U) { float f = 200.0f; memcpy(&val, &f, 4); }
++                else if (reg == 23U) { float f = 10.0f; memcpy(&val, &f, 4); }
++            } else if (cmd == 0x55U && reg == 9U) {
++                dm_timeout_reg = hi;
++                val = hi;
++            }
++            uint8_t d[8] = {2U, 0U, cmd, reg, 0, 0, 0, 0};
++            memcpy(d + 4, &val, 4);
++            push_slot(0x12U, d);
++        } else if (id == 2U) {
++            if (lo == 0xFFFFFFFFU && hi == 0xFDFFFFFFU) {
++                dm_enabled = false;
++                push_dm_state(0.0);
++            } else if (lo == 0xFFFFFFFFU && hi == 0xFCFFFFFFU) {
++                dm_enabled = true;
++                push_dm_state(0.0);
++            } else {
++                unsigned code = (((hi >> 16) & 0x0FU) << 8) | ((hi >> 24) & 0xFFU);
++                double trq_up_nm = 10.0 - ((double)code / 4095.0) * 20.0;
++                push_dm_state(trq_up_nm);
++            }
++        }
++    }
++    /* Handle CAN2 MB1 (R / C610) */
++    if (test_can2[0x190 >> 2] & 1U) {
++        uint32_t lo = test_can2[0x198 >> 2];
++        test_can2[0x190 >> 2] &= ~1U;
++        test_can2[8 >> 2] |= (1U << 8) | (1U << 9) | (1U << 27);
++        uint16_t u = (uint16_t)(((lo & 0xFFU) << 8) | ((lo >> 8) & 0xFFU));
++        last_c610_cmd_ma = (int16_t)u;
++    }
++    /* Periodically feed C610 telemetry every 1 ms */
++    if (sim_us >= last_c610_rx_us + 1000ULL) {
++        last_c610_rx_us = sim_us;
++        push_c610_state();
++    }
++}
++
++static void step_plant_and_mcu(uint64_t duration_us)
++{
++    uint64_t target_us = sim_us + duration_us;
++    while (sim_us < target_us) {
++        sim_us += 250ULL;
++        if (zst.state == ST_ACTIVE) {
++            double f_net_z = (zst.servo.cmd * 0.001) * 0.9 / 0.015279 - 19.5 - 98.0 * (z_vel_sim * 0.001);
++            z_vel_sim += (f_net_z / 22.0) * 1000.0 * 0.00025;
++            z_mm_sim += z_vel_sim * 0.00025;
++        }
++        if (rst.state == ST_ACTIVE) {
++            double cur_eff_ma = (double)(last_c610_cmd_ma * rpar.dir_sign);
++            double f_net_r = (cur_eff_ma * 0.001 * 0.18 * 0.9 / 0.018) - 3.0 * (r_vel_sim * 0.001);
++            r_vel_sim += (f_net_r / 6.5) * 1000.0 * 0.00025;
++            r_mm_sim += r_vel_sim * 0.00025;
++        }
++        service_all();
++    }
++}
++
++static uint32_t send_req(const char op[4], uint32_t token, uint32_t arg, uint32_t w_out[5])
++{
++    uint8_t req[32] = {0};
++    memcpy(req, op, 4);
++    memcpy(req + 4, &token, 4);
++    memcpy(req + 8, &arg, 4);
++    memcpy(req + 12, test_uid, 12);
++    memcpy(req + 24, "RZ01", 4);
++    memcpy(req + 28, "UPD1", 4);
++    unsigned before = reply_count;
++    handle_cmd(req);
++    if (reply_count > before && w_out) {
++        memcpy(w_out, reply_buf[before] + 12, 20);
++    }
++    return reply_count - before;
++}
++
++static void reset_test_env(void)
++{
++    memset(&test_can2, 0, sizeof(test_can2));
++    memset(&test_tim1, 0, sizeof(test_tim1));
++    memset(&test_gpioa, 0, sizeof(test_gpioa));
++    memset(&test_rcc, 0, sizeof(test_rcc));
++    test_gpioc_idr = 0U;
++    test_rcc[8 >> 2] = 8U; /* SYSCLK PLL */
++    test_can2[8 >> 2] = (1U << 26) | (1U << 27); /* TME0 | TME1 */
++
++    memset((void *)&upper, 0, sizeof(upper));
++    upper.tag = 0xCAFEBABEU;
++    memset(slots, 0, sizeof(slots));
++    sim_us = 10000ULL;
++    last_c610_rx_us = 0ULL;
++    z_mm_sim = 100.0;
++    z_vel_sim = 0.0;
++    r_mm_sim = 50.0;
++    r_vel_sim = 0.0;
++    dm_timeout_reg = 500U;
++    last_c610_cmd_ma = 0;
++    dm_enabled = false;
++    reply_count = 0U;
++
++    memset(&zst, 0, sizeof(zst));
++    memset(&rst, 0, sizeof(rst));
++    memset(&trc, 0, sizeof(trc));
++    trc.decim = 1U;
++    memset(&trc_tx, 0, sizeof(trc_tx));
++    trc_tx.pace_us = 1500U;
++    zpar.mode = MODE_VEL;
++    zpar.coulomb_band_01mm_s = 0;
++    zpar.ka_001 = 0;
++    rpar.mode = MODE_VEL;
++    rpar.coulomb_band_01mm_s = 0;
++    rpar.ka_001 = 0;
++    upper_service();
++}
++
++static uint32_t tctl_arg(uint32_t action, uint32_t axis, uint32_t ring, uint32_t decim, uint32_t seg_id, uint32_t pace_100us)
++{
++    return (action & 3U) | ((axis & 1U) << 2) | ((ring & 1U) << 3) |
++           (((decim - 1U) & 0xFU) << 4) | ((seg_id & 0x3FU) << 8) | ((pace_100us & 0xFFU) << 16);
++}
++
++int main(void)
++{
++    uint32_t w[5];
++
++    /* 1. Parameter setter/getter round-trip */
++    reset_test_env();
++    assert(send_req("ZPAR", 1U, (15U << 16) | 1800U, w) == 1U && w[0] == 1U);
++    assert(send_req("ZPAR", 2U, (17U << 16) | 35U, w) == 1U && w[0] == 1U);
++    assert(send_req("ZGET", 3U, 15U, w) == 1U && w[0] == 1U && w[2] == 1800U && w[3] == Z_PARAM_COUNT && w[4] == 0xCAFEBABEU);
++    assert(send_req("ZGET", 4U, 17U, w) == 1U && w[0] == 1U && w[2] == 35U);
++    assert(send_req("ZGET", 5U, 99U, w) == 1U && w[0] == 0U);
++    assert(send_req("RPAR", 6U, (16U << 16) | 2200U, w) == 1U && w[0] == 1U);
++    assert(send_req("RGET", 7U, 16U, w) == 1U && w[0] == 1U && w[2] == 2200U && w[3] == R_PARAM_COUNT);
++    assert(send_req("RGET", 8U, 99U, w) == 1U && w[0] == 0U);
++
++    /* 2. Safe enable order: ZENA rejected if R is already active */
++    assert(send_req("RENA", 10U, 0U, w) == 1U && w[0] == ST_ACTIVE);
++    assert(send_req("ZENA", 11U, 0U, w) == 1U && w[0] == ST_ABORTED && w[1] == RSN_ENABLE);
++    assert(send_req("STOP", 12U, 0U, w) == 1U);
++
++    /* 3. Mode 4 profile + trace capture + burst TRDB readout + bumpless mode switch */
++    reset_test_env();
++    assert(send_req("ZPAR", 20U, (0U << 16) | MODE_PROFILE, w) == 1U && w[0] == 1U);
++    assert(send_req("ZPAR", 21U, (15U << 16) | 1200U, w) == 1U && w[0] == 1U);
++    assert(send_req("ZPAR", 22U, (17U << 16) | 37U, w) == 1U && w[0] == 1U);
++    assert(send_req("ZPAR", 23U, (11U << 16) | 2000U, w) == 1U && w[0] == 1U);
++    assert(send_req("ZENA", 24U, 0U, w) == 1U && w[0] == ST_ACTIVE);
++    assert(send_req("TCTL", 25U, tctl_arg(1U, 0U, 0U, 1U, 5U, 15U), w) == 1U && (w[0] & 1U) == 1U);
++    assert(send_req("ZCMD", 24U, 8000U, w) == 1U); /* +80.00 mm target */
++    step_plant_and_mcu(800000ULL);
++    assert(z_mm_sim > 140.0 && z_mm_sim < 190.0); /* moved upward smoothly from 100 mm */
++
++    /* Update segment_id seamlessly via TCTL action=3 and test bumpless mode switch VEL -> PROFILE */
++    assert(send_req("ZPAR", 26U, (0U << 16) | MODE_VEL, w) == 1U && w[0] == 1U);
++    assert(zst.target_raw == 0);
++    assert(send_req("ZCMD", 24U, 10000U, w) == 1U); /* +100 mm/s */
++    assert(send_req("TCTL", 27U, tctl_arg(3U, 0U, 0U, 1U, 6U, 0U), w) == 1U);
++    step_plant_and_mcu(300000ULL);
++    double z_before_switch = z_travel_mm(&zst.travel);
++    assert(send_req("ZPAR", 28U, (0U << 16) | MODE_PROFILE, w) == 1U && w[0] == 1U);
++    assert(fabs((double)zst.target_raw * 0.01 - z_before_switch) < 0.05); /* zero target jump */
++    assert(fabs((double)zst.servo.ref_mm - z_before_switch) < 0.05);
++    /* Writing the SAME mode must NOT reset state or target */
++    zst.servo.integral = 123.0f;
++    int32_t saved_tgt = zst.target_raw;
++    assert(send_req("ZPAR", 280U, (0U << 16) | MODE_PROFILE, w) == 1U && w[0] == 1U);
++    assert(zst.target_raw == saved_tgt && zst.servo.integral == 123.0f);
++
++    /* Freeze trace and inspect TOBS + download via TRDB */
++    assert(send_req("TCTL", 29U, tctl_arg(0U, 0U, 0U, 1U, 0U, 0U), w) == 1U && (w[0] & 1U) == 0U);
++    uint32_t expected_samples = w[1];
++    assert(expected_samples >= 270U); /* 1.1s at 250 Hz */
++    assert(send_req("TOBS", 30U, 0U, w) == 1U && w[1] == expected_samples && w[4] == expected_samples * 24U);
++    uint32_t total_bytes = w[4];
++    uint32_t total_chunks = (total_bytes + 15U) / 16U;
++
++    /* Refused while recording */
++    assert(send_req("TCTL", 31U, tctl_arg(3U, 0U, 0U, 1U, 6U, 0U), w) == 1U);
++    assert(send_req("TRDB", 32U, 0U | (4U << 16), w) == 1U && w[0] == 0xFFFFFFFFU);
++    assert(send_req("TCTL", 33U, tctl_arg(0U, 0U, 0U, 1U, 0U, 0U), w) == 1U);
++
++    uint8_t *dl = (uint8_t *)calloc(total_chunks * 16U, 1U);
++    assert(dl != NULL);
++    for (uint32_t c = 0U; c < total_chunks; c += 32U) {
++        uint32_t nreq = (total_chunks - c < 32U) ? (total_chunks - c) : 32U;
++        unsigned before = reply_count;
++        assert(send_req("TRDB", 100U + c, c | (nreq << 16), NULL) == 0U);
++        step_plant_and_mcu(nreq * 2000ULL + 5000ULL);
++        assert(reply_count - before == nreq);
++        for (uint32_t k = 0U; k < nreq; ++k) {
++            uint32_t rw[5];
++            assert(memcmp(reply_buf[before + k] + 8, "TRDB", 4) == 0);
++            memcpy(rw, reply_buf[before + k] + 12, 20);
++            assert((rw[0] & 0xFFFFU) == c + k);
++            assert((rw[0] >> 16) == total_chunks);
++            memcpy(dl + (c + k) * 16U, &rw[1], 16U);
++        }
++    }
++    const TraceSample *s0 = (const TraceSample *)dl;
++    const TraceSample *slast = (const TraceSample *)(dl + (expected_samples - 1U) * sizeof(TraceSample));
++    assert(s0->dt_us == 0U);
++    assert(((s0->flags >> 8) & 0x3FU) == 5U);
++    assert(((slast->flags >> 8) & 0x3FU) == 6U);
++    assert(slast->pos_counts > 100000);
++    free(dl);
++
++    /* 4. RZS0 effort scaling fix + concurrent R 1 kHz control during TRDB burst (no missed ticks) */
++    assert(send_req("STOP", 40U, 0U, w) == 1U);
++    z_vel_sim = 0.0;
++    r_vel_sim = 0.0;
++    assert(send_req("ZPAR", 41U, (0U << 16) | MODE_EFFORT, w) == 1U && w[0] == 1U);
++    assert(send_req("RPAR", 42U, (0U << 16) | MODE_EFFORT, w) == 1U && w[0] == 1U);
++    assert(send_req("ZENA", 43U, 0U, w) == 1U && w[0] == ST_ACTIVE);
++    assert(send_req("RENA", 44U, 0U, w) == 1U && w[0] == ST_ACTIVE);
++    uint32_t z_eff = (uint32_t)(uint16_t)(int16_t)450;
++    uint32_t r_eff = (uint32_t)(uint16_t)(int16_t)-620;
++    assert(send_req("RZS0", 45U, z_eff | (r_eff << 16), w) == 1U);
++    assert(zst.target_raw == 450);
++    assert(rst.target_raw == -620);
++    assert(send_req("STOP", 46U, 0U, w) == 1U);
++
++    /* R 1 kHz run while TRDB burst downloads prior Z trace concurrently */
++    r_vel_sim = 0.0;
++    assert(send_req("RPAR", 47U, (0U << 16) | MODE_VEL, w) == 1U && w[0] == 1U);
++    assert(send_req("RPAR", 48U, (10U << 16) | 2000U, w) == 1U && w[0] == 1U);
++    assert(send_req("RENA", 49U, 0U, w) == 1U && w[0] == ST_ACTIVE);
++    assert(send_req("RCMD", 49U, 5000U, w) == 1U);
++    rst.servo.integral = 45.0f;
++    assert(send_req("RPAR", 490U, (0U << 16) | MODE_VEL, w) == 1U);
++    assert(rst.target_raw == 5000 && rst.servo.integral == 45.0f);
++    uint32_t r_before = rst.completed;
++    unsigned rep_before = reply_count;
++    assert(send_req("TRDB", 50U, 0U | (16U << 16), NULL) == 0U);
++    step_plant_and_mcu(50000ULL); /* 50 ms -> 50 R ticks */
++    assert(reply_count - rep_before == 16U);
++    assert(rst.completed - r_before >= 50U); /* Fixed-phase 1 kHz scheduler: zero missed ticks */
++
++    /* 5. Ring wrap chronological readout + post-abort trace preservation */
++    assert(send_req("STOP", 51U, 0U, w) == 1U);
++    r_vel_sim = 0.0;
++    push_c610_state();
++    assert(send_req("RENA", 52U, 0U, w) == 1U && w[0] == ST_ACTIVE);
++    assert(send_req("TCTL", 53U, tctl_arg(1U, 1U, 1U, 1U, 9U, 8U), w) == 1U);
++    /* Write 4200 R ticks (> 4096 ring cap) via step loop with watchdog kept alive */
++    for (int i = 0; i < 10; ++i) {
++        assert(send_req("RCMD", 52U, 2000U, w) == 1U);
++        step_plant_and_mcu(420000ULL);
++    }
++    /* Now stop supplying RCMD watchdog -> triggers RSN_WATCHDOG abort after 2 s? Wait watchdog is 2 s; shrink to 600 ms */
++    assert(send_req("RPAR", 54U, (10U << 16) | 200U, w) == 1U);
++    assert(send_req("RCMD", 52U, 2000U, w) == 1U);
++    step_plant_and_mcu(300000ULL);
++    assert(rst.state == ST_ABORTED && rst.reason == RSN_WATCHDOG);
++    assert(!trc.recording);
++    assert(send_req("TOBS", 55U, 0U, w) == 1U);
++    assert((w[0] & 4U) != 0U); /* overflow / wrapped bit set */
++    assert(w[1] == TRACE_CAP);
++    /* Verify oldest sample in chronological readout is head-aligned and strictly older than newest */
++    uint32_t rw0[5], rw_last[5];
++    assert(send_req("TRDB", 56U, 0U | (1U << 16), NULL) == 0U);
++    step_plant_and_mcu(5000ULL);
++    memcpy(rw0, reply_buf[reply_count - 1U] + 12, 20);
++    TraceSample first_s;
++    memcpy(&first_s, &rw0[1], 16);
++    uint32_t last_byte = (TRACE_CAP - 1U) * 24U;
++    uint32_t last_chunk = last_byte / 16U;
++    uint32_t in_chunk = last_byte % 16U;
++    assert(in_chunk + 8U <= 16U);
++    assert(send_req("TRDB", 57U, last_chunk | (1U << 16), NULL) == 0U);
++    step_plant_and_mcu(10000ULL);
++    memcpy(rw_last, reply_buf[reply_count - 1U] + 12, 20);
++    int32_t last_pos;
++    memcpy(&last_pos, ((uint8_t *)&rw_last[1]) + in_chunk + 4U, 4);
++    assert(first_s.pos_counts < last_pos);
++
++    puts("upper_rzs_drive_test: ok");
++    return 0;
++}
+diff --git a/firmware/upper_body/axis_servo.c b/firmware/upper_body/axis_servo.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..c020a8dbb0a8de22d9f4dd28625b18445985b181
+--- /dev/null
++++ b/firmware/upper_body/axis_servo.c
+@@ -0,0 +1,168 @@
++#include "axis_servo.h"
++
++#include <math.h>
++
++static float clampf(float x, float lo, float hi)
++{
++    return x < lo ? lo : (x > hi ? hi : x);
++}
++
++void axis_servo_reset(axis_servo_state *s, float pos_mm)
++{
++    s->integral = 0.0f;
++    s->cmd = 0.0f;
++    s->ref_mm = pos_mm;
++    s->ref_vel = 0.0f;
++    s->ref_acc = 0.0f;
++    s->v_ref = 0.0f;
++    s->flags = 0U;
++}
++
++/* Trapezoidal reference toward goal: accelerate at a, cruise at vmax, brake to stop at goal. */
++static void profile_step(const axis_servo_params *p, axis_servo_state *s, float goal)
++{
++    float dt = p->dt_s, a = p->accel_mm_s2;
++    float dist = goal - s->ref_mm;
++    float brake = sqrtf(2.0f * a * fabsf(dist));
++    float want = clampf(dist >= 0.0f ? brake : -brake, -p->vmax_mm_s, p->vmax_mm_s);
++    float dv = a * dt;
++    float prev = s->ref_vel;
++    s->ref_vel = clampf(want, s->ref_vel - dv, s->ref_vel + dv);
++    s->ref_acc = (s->ref_vel - prev) / dt;
++    float next = s->ref_mm + s->ref_vel * dt;
++    /* Snap when the step would cross the goal or the residual is below one accel step. */
++    if ((goal - next) * dist <= 0.0f || (fabsf(dist) < 0.5f * dv * dt && fabsf(s->ref_vel) <= dv)) {
++        s->ref_mm = goal;
++        s->ref_vel = 0.0f;
++        s->ref_acc = 0.0f;
++    } else {
++        s->ref_mm = next;
++    }
++}
++
++float axis_servo_step(const axis_servo_params *p, axis_servo_state *s, int32_t mode,
++                      float target, float pos_mm, float vel_mm_s, uint32_t limit_bits)
++{
++    float dt = p->dt_s, omax = p->out_max;
++    float desired;
++    s->flags = 0U;
++
++    if (mode == AXIS_SERVO_EFFORT) {
++        s->ref_mm = pos_mm;
++        s->ref_vel = 0.0f;
++        s->ref_acc = 0.0f;
++        s->v_ref = 0.0f;
++        desired = target;
++        if ((limit_bits & 2U) && desired > 0.0f) {
++            desired = 0.0f;
++            s->flags |= AXIS_SERVO_FLAG_LIMIT_CLAMP;
++            if (p->limit_clamp && s->integral > 0.0f) s->integral = 0.0f;
++        }
++        if ((limit_bits & 1U) && desired < 0.0f) {
++            desired = 0.0f;
++            s->flags |= AXIS_SERVO_FLAG_LIMIT_CLAMP;
++            if (p->limit_clamp && s->integral < 0.0f) s->integral = 0.0f;
++        }
++        if (desired > omax) {
++            desired = omax;
++            s->flags |= AXIS_SERVO_FLAG_OUT_SAT;
++        } else if (desired < -omax) {
++            desired = -omax;
++            s->flags |= AXIS_SERVO_FLAG_OUT_SAT;
++        }
++    } else {
++        float v_ref, afff = 0.0f;
++        int hold = 0;
++        if (mode == AXIS_SERVO_VEL) {
++            s->ref_mm = pos_mm;
++            s->ref_vel = 0.0f;
++            s->ref_acc = 0.0f;
++            v_ref = clampf(target, -p->vmax_mm_s, p->vmax_mm_s);
++        } else {
++            float goal = clampf(target, p->min_mm, p->max_mm);
++            float vff = 0.0f, ref = goal;
++            if (mode == AXIS_SERVO_PROFILE && p->accel_mm_s2 > 0.0f) {
++                profile_step(p, s, goal);
++                vff = s->ref_vel;
++                ref = s->ref_mm;
++                afff = p->ka * s->ref_acc;
++            } else {
++                s->ref_mm = pos_mm;
++                s->ref_vel = 0.0f;
++                s->ref_acc = 0.0f;
++            }
++            float err = ref - pos_mm;
++            if (vff == 0.0f && fabsf(err) < p->deadband_mm && fabsf(vel_mm_s) < p->deadband_vel_mm_s) {
++                hold = 1;
++                v_ref = 0.0f;
++                s->flags |= AXIS_SERVO_FLAG_HOLD;
++            } else {
++                v_ref = clampf(vff + err * p->kp_pos, -p->vmax_mm_s, p->vmax_mm_s);
++            }
++        }
++        if ((limit_bits & 2U) && v_ref > 0.0f) {
++            v_ref = 0.0f;
++            s->flags |= AXIS_SERVO_FLAG_LIMIT_CLAMP;
++            if (p->limit_clamp && s->integral > 0.0f) s->integral = 0.0f;
++        }
++        if ((limit_bits & 1U) && v_ref < 0.0f) {
++            v_ref = 0.0f;
++            s->flags |= AXIS_SERVO_FLAG_LIMIT_CLAMP;
++            if (p->limit_clamp && s->integral < 0.0f) s->integral = 0.0f;
++        }
++        s->v_ref = v_ref;
++
++        float ff = p->ff_const + afff;
++        float speed = fabsf(v_ref) - p->coulomb_min_mm_s;
++        if (p->coulomb > 0.0f && speed > 0.0f) {
++            float level = p->coulomb_band_mm_s > 0.0f ? clampf(speed / p->coulomb_band_mm_s, 0.0f, 1.0f) : 1.0f;
++            ff += v_ref > 0.0f ? p->coulomb * level : -p->coulomb * level;
++        }
++
++        float v_err = v_ref - vel_mm_s;
++        float i_cand = s->integral + p->ki_vel * v_err * dt;
++        float raw = ff + i_cand + p->kp_vel * v_err;
++        if (hold) {
++            s->integral *= p->deadband_decay;
++            desired = p->ff_const + s->integral;
++            if (desired > omax) {
++                desired = omax;
++                s->flags |= AXIS_SERVO_FLAG_OUT_SAT;
++            } else if (desired < -omax) {
++                desired = -omax;
++                s->flags |= AXIS_SERVO_FLAG_OUT_SAT;
++            }
++        } else if (raw > omax) {
++            if (v_err < 0.0f) s->integral = i_cand;
++            desired = omax;
++            s->flags |= AXIS_SERVO_FLAG_OUT_SAT;
++        } else if (raw < -omax) {
++            if (v_err > 0.0f) s->integral = i_cand;
++            desired = -omax;
++            s->flags |= AXIS_SERVO_FLAG_OUT_SAT;
++        } else {
++            s->integral = i_cand;
++            desired = raw;
++        }
++    }
++
++    float step = p->slew_per_s * dt;
++    float prev_cmd = s->cmd;
++    s->cmd = clampf(desired, prev_cmd - step, prev_cmd + step);
++    if (fabsf(desired - prev_cmd) > step) {
++        s->flags |= AXIS_SERVO_FLAG_SLEW_LIM;
++    }
++    if (p->limit_clamp) {
++        if ((limit_bits & 2U) && s->cmd > p->limit_hold) {
++            s->cmd = p->limit_hold;
++            s->flags |= AXIS_SERVO_FLAG_LIMIT_CLAMP;
++            if (s->integral > 0.0f) s->integral = 0.0f;
++        }
++        if ((limit_bits & 1U) && s->cmd < 0.0f) {
++            s->cmd = 0.0f;
++            s->flags |= AXIS_SERVO_FLAG_LIMIT_CLAMP;
++            if (s->integral < 0.0f) s->integral = 0.0f;
++        }
++    }
++    return s->cmd;
++}
+diff --git a/firmware/upper_body/axis_servo.h b/firmware/upper_body/axis_servo.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..6ea762023e8788461f7cde349352dbde0bdb89ae
+--- /dev/null
++++ b/firmware/upper_body/axis_servo.h
+@@ -0,0 +1,85 @@
++/* Shared single-axis servo core for the upper-body Z (DM3519, mNm) and R (C610, mA) drives.
++ *
++ * The same source is compiled into the F405 drives and into the Isaac Sim bench
++ * (simulation/isaac_sim/upper_servo_night.py) so a gain found in simulation is the
++ * gain that runs on the MCU.
++ *
++ * Modes 1 (effort), 2 (velocity), 3 (position, P on the error), and 4 (trapezoidal profile).
++ * Modes 2 and 3 reproduce the 2026-12-16 drives upper_z_drive_f405 d7b26c80 /
++ * upper_r_drive_f405 1b92d742 when coulomb == 0, deadband_mm == 0 and limit_clamp == 0,
++ * and the deployed unified upper_rzs_drive_f405 5c09dce8 with its deadband, step Coulomb
++ * (coulomb_min_mm_s = 2, band ~0) and limit clamp.
++ * Mode 4 adds an MCU-side trapezoidal profile with velocity and acceleration feed-forward.
++ * Any closed-loop mode adds a Coulomb-friction compensation term that follows the sign of
++ * the velocity reference when coulomb > 0.
++ *
++ * Units: positions mm, velocities mm/s, outputs in the drive's native unit
++ * (Z: mNm upward positive, R: mA extend positive). Limit bits: 1 = min end, 2 = max end.
++ * Status: integrated into upper_rzs_drive_f405 and Isaac Sim bench (host-verified).
++ */
++#ifndef UPPER_AXIS_SERVO_H
++#define UPPER_AXIS_SERVO_H
++
++#include <stdint.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++enum {
++    AXIS_SERVO_EFFORT = 1,
++    AXIS_SERVO_VEL = 2,
++    AXIS_SERVO_POS = 3,
++    AXIS_SERVO_PROFILE = 4,
++};
++
++enum {
++    AXIS_SERVO_FLAG_OUT_SAT     = 1U << 0,
++    AXIS_SERVO_FLAG_SLEW_LIM    = 1U << 1,
++    AXIS_SERVO_FLAG_HOLD        = 1U << 2,
++    AXIS_SERVO_FLAG_LIMIT_CLAMP = 1U << 3,
++};
++
++typedef struct {
++    float dt_s;
++    float out_max;        /* |output| limit */
++    float slew_per_s;     /* output slew limit */
++    float ff_const;       /* constant feed-forward (Z gravity), output units */
++    float kp_pos;         /* (mm/s)/mm */
++    float kp_vel;         /* output per (mm/s) */
++    float ki_vel;         /* output per mm */
++    float vmax_mm_s;
++    float accel_mm_s2;    /* profile acceleration, mode 4 only */
++    float coulomb;        /* friction compensation, output units */
++    float coulomb_band_mm_s; /* velocity reference at which compensation is full */
++    float ka;             /* output per (mm/s^2) of profile acceleration, mode 4 only */
++    float coulomb_min_mm_s;  /* no compensation while |v_ref| <= this */
++    float deadband_mm;    /* position modes: hold when |err| < deadband_mm and |vel| < deadband_vel */
++    float deadband_vel_mm_s;
++    float deadband_decay; /* integral multiplier per period while holding */
++    float limit_hold;     /* limit_clamp: output ceiling at the max end (Z gravity hold), floor 0 at min */
++    int32_t limit_clamp;  /* 1: clamp the final output and reset the integral at an active end */
++    float min_mm, max_mm; /* soft range; targets are clamped to it */
++} axis_servo_params;
++
++typedef struct {
++    float integral;
++    float cmd;
++    float ref_mm;
++    float ref_vel;
++    float ref_acc;
++    float v_ref;          /* last velocity reference, for logging */
++    uint32_t flags;       /* AXIS_SERVO_FLAG_* status bits from last step */
++} axis_servo_state;
++
++void axis_servo_reset(axis_servo_state *s, float pos_mm);
++
++/* One control period. Returns the slew-limited command in output units. */
++float axis_servo_step(const axis_servo_params *p, axis_servo_state *s, int32_t mode,
++                      float target, float pos_mm, float vel_mm_s, uint32_t limit_bits);
++
++#ifdef __cplusplus
++}
++#endif
++
++#endif

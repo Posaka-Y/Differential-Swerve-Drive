@@ -1,0 +1,5 @@
+scenario: roundtrip
+rpm: 30
+distance_m: 0.3
+repeats: 1
+dwell_s: 1.0

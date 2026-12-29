@@ -1,0 +1,843 @@
+{
+  "started_at": "2026-12-14T00:00:00.318296+09:00",
+  "finished_at": "2026-12-14T05:58:50.271807+09:00",
+  "status": "completed",
+  "completed_runs": 5394,
+  "completed_trials": 735,
+  "decision": "diagnose_only",
+  "gate": {
+    "passed": false,
+    "issues": [
+      "replay/fig1: end_mm, start_deg, end_deg, f405_end_mm, yaw_peak_deg",
+      "replay/fig2: end_mm, start_deg, end_deg, f405_end_mm, yaw_peak_deg",
+      "replay/fig3: end_mm, start_deg, end_deg, f405_end_mm, yaw_peak_deg",
+      "replay/cross17: end_mm, start_deg, end_deg, first_steer_deg, first_count_mm, wall_y_rms_mm, f405_end_mm, yaw_peak_deg",
+      "replay/cross20: end_mm, start_deg, end_deg, first_steer_deg, first_count_mm, wall_y_rms_mm, f405_end_mm, yaw_peak_deg",
+      "feedback/fig1: start_deg, end_deg, yaw_peak_deg, terminal",
+      "feedback/fig2: end_mm, start_deg, yaw_peak_deg",
+      "feedback/fig3: end_mm, start_deg, yaw_peak_deg",
+      "feedback/cross17: start_mm, end_mm, start_deg, first_steer_deg, first_count_mm, wall_y_rms_mm, yaw_peak_deg",
+      "feedback/cross20: short/incomplete",
+      "s600: F405 endpoint"
+    ]
+  },
+  "studies": {
+    "drive": {
+      "trials": 235,
+      "best": {
+        "number": 233,
+        "params": {
+          "friction": 0.5,
+          "torque_scale": 1.1,
+          "wheel_armature": 0.00145,
+          "steer_armature": 0.0039,
+          "drag_nm": 0.025,
+          "lag_ms": 2,
+          "delay_ms": 14,
+          "roller_mu": 0.45,
+          "lateral_mu": 0.0,
+          "bearing_nm": 0.0,
+          "spring_scale": 1.0,
+          "suspension_damping": 5.0,
+          "radius_m": 0.0336,
+          "toe1": 1.7000000000000002,
+          "toe2": 1.0,
+          "toe3": 3.7
+        },
+        "loss": 0.7893884634937427,
+        "metrics": {
+          "complete": 6,
+          "total": 6,
+          "steer_rms_deg": 0.3905395932570196,
+          "speed_rms_rpm": 6.608410742961768,
+          "yaw_rms_deg": 1.2777429377282241,
+          "encoder_rms_mm": [
+            15.182855715192018,
+            39.50641906563164,
+            33.9858677519535
+          ],
+          "drive_loss": 0.6871690284754848,
+          "odom_loss": 2.8594561286397466
+        },
+        "batch": "drive-0046"
+      },
+      "last_anchor": {
+        "complete": 6,
+        "total": 6,
+        "steer_rms_deg": 0.8068534434919769,
+        "speed_rms_rpm": 8.195430845858244,
+        "yaw_rms_deg": 7.145104183244102,
+        "encoder_rms_mm": [
+          16.953733147872246,
+          76.54201098762358,
+          54.82577592077492
+        ],
+        "drive_loss": 1.0315992760112436,
+        "odom_loss": 8.663077937794363
+      },
+      "plateau_batches": 7,
+      "retest": {
+        "anchor": 1.5970404292324683,
+        "candidate": 0.7851332999782523,
+        "minimum_gain": 0.015970404292324682,
+        "changed": true
+      },
+      "selected": {
+        "params": {
+          "friction": 0.5,
+          "torque_scale": 1.1,
+          "wheel_armature": 0.00145,
+          "steer_armature": 0.0039,
+          "drag_nm": 0.025,
+          "lag_ms": 2,
+          "delay_ms": 14,
+          "roller_mu": 0.45,
+          "lateral_mu": 0.0,
+          "bearing_nm": 0.0,
+          "spring_scale": 1.0,
+          "suspension_damping": 5.0,
+          "radius_m": 0.0336,
+          "toe1": 1.7000000000000002,
+          "toe2": 1.0,
+          "toe3": 3.7
+        },
+        "batch": "drive-repeat",
+        "number": 3,
+        "loss": 0.7851332999782523,
+        "metrics": {
+          "complete": 6,
+          "total": 6,
+          "steer_rms_deg": 0.3892639641049533,
+          "speed_rms_rpm": 6.57353061775783,
+          "yaw_rms_deg": 1.2676397454032748,
+          "encoder_rms_mm": [
+            15.21296192466575,
+            38.46065198865474,
+            32.89980164661006
+          ],
+          "drive_loss": 0.6837221203459903,
+          "odom_loss": 2.7891573197005117
+        }
+      }
+    },
+    "encoder": {
+      "trials": 240,
+      "best": {
+        "number": 116,
+        "params": {
+          "friction": 0.5,
+          "torque_scale": 1.1,
+          "wheel_armature": 0.00145,
+          "steer_armature": 0.0039,
+          "drag_nm": 0.025,
+          "lag_ms": 2,
+          "delay_ms": 14,
+          "roller_mu": 0.5750000000000001,
+          "lateral_mu": 0.035,
+          "bearing_nm": 0.0024000000000000002,
+          "spring_scale": 1.35,
+          "suspension_damping": 6.0,
+          "radius_m": 0.0336,
+          "toe1": 1.7000000000000002,
+          "toe2": 1.0,
+          "toe3": 3.7
+        },
+        "loss": 2.998922802444169,
+        "metrics": {
+          "complete": 6,
+          "total": 6,
+          "steer_rms_deg": 0.3902789030727987,
+          "speed_rms_rpm": 6.4531122632321125,
+          "yaw_rms_deg": 1.2587272132178036,
+          "encoder_rms_mm": [
+            16.996041152574904,
+            31.95839864069362,
+            25.96075095255711
+          ],
+          "drive_loss": 0.6754436484589409,
+          "odom_loss": 2.5696926072115014
+        },
+        "batch": "encoder-0023"
+      },
+      "last_anchor": {
+        "complete": 6,
+        "total": 6,
+        "steer_rms_deg": 0.3894763121059209,
+        "speed_rms_rpm": 6.627138029042769,
+        "yaw_rms_deg": 1.246446340428515,
+        "encoder_rms_mm": [
+          15.366050729731489,
+          39.437308685247,
+          33.83025041325107
+        ],
+        "drive_loss": 0.6876344520784203,
+        "odom_loss": 2.84308880219945
+      },
+      "plateau_batches": 45,
+      "retest": {
+        "anchor": 3.326533118652676,
+        "candidate": 3.0517712499387533,
+        "minimum_gain": 0.06172984016571004,
+        "changed": true
+      },
+      "selected": {
+        "params": {
+          "friction": 0.5,
+          "torque_scale": 1.1,
+          "wheel_armature": 0.00145,
+          "steer_armature": 0.0039,
+          "drag_nm": 0.025,
+          "lag_ms": 2,
+          "delay_ms": 14,
+          "roller_mu": 0.5750000000000001,
+          "lateral_mu": 0.035,
+          "bearing_nm": 0.0024000000000000002,
+          "spring_scale": 1.35,
+          "suspension_damping": 6.0,
+          "radius_m": 0.0336,
+          "toe1": 1.7000000000000002,
+          "toe2": 1.0,
+          "toe3": 3.7
+        },
+        "batch": "encoder-repeat",
+        "number": 1,
+        "loss": 3.0517712499387533,
+        "metrics": {
+          "complete": 6,
+          "total": 6,
+          "steer_rms_deg": 0.3894287032777986,
+          "speed_rms_rpm": 6.486986780948435,
+          "yaw_rms_deg": 1.3105786568639892,
+          "encoder_rms_mm": [
+            17.26639913646957,
+            32.87248093773552,
+            26.769291324442538
+          ],
+          "drive_loss": 0.6781506967931767,
+          "odom_loss": 2.6198835245340404
+        }
+      }
+    },
+    "residual": {
+      "trials": 260,
+      "best": {
+        "number": 255,
+        "params": {
+          "friction": 0.45,
+          "torque_scale": 1.05,
+          "wheel_armature": 0.00055,
+          "steer_armature": 0.0038000000000000004,
+          "drag_nm": 0.025,
+          "lag_ms": 2,
+          "delay_ms": 12,
+          "roller_mu": 0.6,
+          "lateral_mu": 0.04,
+          "bearing_nm": 0.0006000000000000001,
+          "spring_scale": 1.3,
+          "suspension_damping": 5.5,
+          "radius_m": 0.033100000000000004,
+          "toe1": 1.3000000000000003,
+          "toe2": -0.2999999999999998,
+          "toe3": 3.2
+        },
+        "loss": 1.9681643184151918,
+        "metrics": {
+          "complete": 6,
+          "total": 6,
+          "steer_rms_deg": 0.40486878923702246,
+          "speed_rms_rpm": 6.684086205736165,
+          "yaw_rms_deg": 1.3631040495934756,
+          "encoder_rms_mm": [
+            5.25977971095602,
+            14.250556910672229,
+            9.868925872644025
+          ],
+          "drive_loss": 0.7158348107330289,
+          "odom_loss": 1.7261721863257187
+        },
+        "batch": "residual-0051"
+      },
+      "last_anchor": {
+        "complete": 6,
+        "total": 6,
+        "steer_rms_deg": 0.38978142147375183,
+        "speed_rms_rpm": 6.503775380683122,
+        "yaw_rms_deg": 1.300948053882921,
+        "encoder_rms_mm": [
+          17.24909670349008,
+          33.39104671036429,
+          26.791054150767764
+        ],
+        "drive_loss": 0.6815935127098317,
+        "odom_loss": 2.6289826049100364
+      },
+      "plateau_batches": 0
+    }
+  },
+  "validation": {
+    "checks": [
+      {
+        "trial": "04-front",
+        "valid": true,
+        "full": true,
+        "terminal": null,
+        "misses": null,
+        "start": [
+          173.51100839915276,
+          5.246390484385413,
+          -0.34185416517244427
+        ],
+        "end": [
+          775.2297406611744,
+          18.12751065182544,
+          -0.2969608648134994
+        ],
+        "field_end": null,
+        "errors": null,
+        "f405_peak_mps": null,
+        "estimated_end_mm": 32.84619160943571,
+        "estimated_end_deg": 0.6291865031457462,
+        "lateral_sensitivity_mm": null
+      },
+      {
+        "trial": "s600",
+        "valid": true,
+        "full": true,
+        "terminal": null,
+        "misses": null,
+        "start": [
+          -519.6626573209054,
+          -15.001010008393921,
+          1.2860421911549074
+        ],
+        "end": [
+          -3916.3865712384254,
+          -75.02499229575102,
+          1.7850592036269348
+        ],
+        "field_end": null,
+        "errors": null,
+        "f405_peak_mps": null,
+        "estimated_end_mm": 102.98564637280552,
+        "estimated_end_deg": 0.9911343739811684,
+        "lateral_sensitivity_mm": null
+      }
+    ],
+    "replay": [
+      {
+        "trial": "fig1",
+        "valid": true,
+        "full": true,
+        "terminal": null,
+        "misses": [
+          "end_mm",
+          "start_deg",
+          "end_deg",
+          "f405_end_mm",
+          "yaw_peak_deg"
+        ],
+        "start": [
+          -51.65064724559321,
+          248.1312232760064,
+          -0.6556085474107588
+        ],
+        "end": [
+          -767.7931251188024,
+          -753.8338434327411,
+          -42.304497690369544
+        ],
+        "field_end": [
+          -11.678770868143713,
+          -44.40611598467271,
+          -0.19743390260395435
+        ],
+        "errors": {
+          "start_mm": 7.018726053954571,
+          "end_mm": 1036.8204363225204,
+          "start_deg": 2.19832684898887,
+          "end_deg": 42.10706378776558,
+          "first_count_mm": 21.838394659771144,
+          "first_wheel_rpm": 13.36304193319528,
+          "first_steer_deg": 1.1974873794855403,
+          "f405_end_mm": 1077.793404560729,
+          "time_s": 0.0,
+          "yaw_peak_deg": 42.2999463793131,
+          "wall_y_rms_mm": 29.539416434020957
+        },
+        "f405_peak_mps": null,
+        "estimated_end_mm": null,
+        "estimated_end_deg": null,
+        "lateral_sensitivity_mm": [
+          29.42090807273418,
+          29.539416434020957,
+          29.65727542263473
+        ]
+      },
+      {
+        "trial": "fig2",
+        "valid": true,
+        "full": true,
+        "terminal": null,
+        "misses": [
+          "end_mm",
+          "start_deg",
+          "end_deg",
+          "f405_end_mm",
+          "yaw_peak_deg"
+        ],
+        "start": [
+          -50.80758346621546,
+          246.29882314010806,
+          -0.7600342196953178
+        ],
+        "end": [
+          -749.9315665587918,
+          -626.97036780959,
+          -38.8935242608627
+        ],
+        "field_end": [
+          -15.273874680200295,
+          -50.98423274716223,
+          -0.1235119672851571
+        ],
+        "errors": {
+          "start_mm": 9.571098167070561,
+          "end_mm": 933.5319769673307,
+          "start_deg": 2.250014473829424,
+          "end_deg": 38.77001229357754,
+          "first_count_mm": 22.520111486316257,
+          "first_wheel_rpm": 11.019961155223752,
+          "first_steer_deg": 2.3638696595581683,
+          "f405_end_mm": 993.768168388404,
+          "time_s": 0.0,
+          "yaw_peak_deg": 38.905267372254286,
+          "wall_y_rms_mm": 28.45289407815366
+        },
+        "f405_peak_mps": null,
+        "estimated_end_mm": null,
+        "estimated_end_deg": null,
+        "lateral_sensitivity_mm": [
+          28.286463681447344,
+          28.45289407815366,
+          28.61941913666213
+        ]
+      },
+      {
+        "trial": "fig3",
+        "valid": true,
+        "full": true,
+        "terminal": null,
+        "misses": [
+          "end_mm",
+          "start_deg",
+          "end_deg",
+          "f405_end_mm",
+          "yaw_peak_deg"
+        ],
+        "start": [
+          -54.30020680223622,
+          251.25662160400026,
+          -0.8164880629885558
+        ],
+        "end": [
+          -715.5102253519077,
+          -697.4619032215535,
+          -37.76210123279809
+        ],
+        "field_end": [
+          -9.891907791590858,
+          -24.90820284875082,
+          -0.0009201246470566504
+        ],
+        "errors": {
+          "start_mm": 12.806662943668014,
+          "end_mm": 974.7952041130495,
+          "start_deg": 2.483379052446196,
+          "end_deg": 37.76118110815102,
+          "first_count_mm": 16.18317522738312,
+          "first_wheel_rpm": 11.740926040210647,
+          "first_steer_deg": 1.1996171754868483,
+          "f405_end_mm": 1012.5022188937079,
+          "time_s": 0.0,
+          "yaw_peak_deg": 37.788129449431295,
+          "wall_y_rms_mm": 21.724349121597527
+        },
+        "f405_peak_mps": null,
+        "estimated_end_mm": null,
+        "estimated_end_deg": null,
+        "lateral_sensitivity_mm": [
+          21.543492800631682,
+          21.724349121597527,
+          21.90441791523808
+        ]
+      },
+      {
+        "trial": "cross17",
+        "valid": true,
+        "full": true,
+        "terminal": null,
+        "misses": [
+          "end_mm",
+          "start_deg",
+          "end_deg",
+          "first_count_mm",
+          "first_steer_deg",
+          "f405_end_mm",
+          "yaw_peak_deg",
+          "wall_y_rms_mm"
+        ],
+        "start": [
+          -161.538345681896,
+          446.69773368030764,
+          -1.4130307939694888
+        ],
+        "end": [
+          -1149.6078516966168,
+          -1614.4423125647231,
+          -55.722492109650226
+        ],
+        "field_end": [
+          33.44853191702918,
+          -117.03757765623642,
+          -0.03717017128798683
+        ],
+        "errors": {
+          "start_mm": 34.24929121461098,
+          "end_mm": 1908.3614298490088,
+          "start_deg": 4.758022547705053,
+          "end_deg": 55.685321938362236,
+          "first_count_mm": 33.93997071786717,
+          "first_wheel_rpm": 16.3975767992206,
+          "first_steer_deg": 4.293912344610109,
+          "f405_end_mm": 1980.5519565849788,
+          "time_s": 0.0,
+          "yaw_peak_deg": 55.96163845220744,
+          "speed_mps": 0.06387460889559482,
+          "wall_y_rms_mm": 60.80071807282862
+        },
+        "f405_peak_mps": [
+          1.7685550297387926,
+          1.8016367326389
+        ],
+        "estimated_end_mm": null,
+        "estimated_end_deg": null,
+        "lateral_sensitivity_mm": [
+          60.68889249451407,
+          60.80071807282862,
+          60.91380435810501
+        ]
+      },
+      {
+        "trial": "cross20",
+        "valid": true,
+        "full": true,
+        "terminal": null,
+        "misses": [
+          "end_mm",
+          "start_deg",
+          "end_deg",
+          "first_count_mm",
+          "first_steer_deg",
+          "f405_end_mm",
+          "yaw_peak_deg",
+          "wall_y_rms_mm"
+        ],
+        "start": [
+          -152.65738203439201,
+          442.25249037522707,
+          -2.0516327897454203
+        ],
+        "end": [
+          -1134.4732678295559,
+          -1553.8399348322855,
+          -55.36631116641052
+        ],
+        "field_end": [
+          30.846746366483185,
+          -126.58281829561574,
+          -0.6067356972759578
+        ],
+        "errors": {
+          "start_mm": 25.910825194078562,
+          "end_mm": 1842.561698340228,
+          "start_deg": 5.635593159011876,
+          "end_deg": 54.75957546913456,
+          "first_count_mm": 34.488378687522285,
+          "first_wheel_rpm": 17.536611193564653,
+          "first_steer_deg": 5.484204575705683,
+          "f405_end_mm": 1956.7990339986068,
+          "time_s": 0.0,
+          "yaw_peak_deg": 55.66036095608817,
+          "speed_mps": 0.0771347811640446,
+          "wall_y_rms_mm": 73.40574494729542
+        },
+        "f405_peak_mps": [
+          2.0703631778680576,
+          2.1137886012339444
+        ],
+        "estimated_end_mm": null,
+        "estimated_end_deg": null,
+        "lateral_sensitivity_mm": [
+          73.195178058793,
+          73.40574494729542,
+          73.61644626421075
+        ]
+      }
+    ],
+    "feedback": [
+      {
+        "trial": "fig1",
+        "valid": true,
+        "full": true,
+        "terminal": "timeout",
+        "misses": [
+          "start_deg",
+          "end_deg",
+          "yaw_peak_deg",
+          "terminal"
+        ],
+        "start": [
+          -57.949255161162455,
+          260.3005817701145,
+          0.07921917945017226
+        ],
+        "end": [
+          -1.6105784755183716,
+          -19.08417600679149,
+          -1.2425948525936508
+        ],
+        "field_end": [
+          -11.678770868143713,
+          -44.40611598467271,
+          -0.19743390260395435
+        ],
+        "errors": {
+          "start_mm": 20.656509020045497,
+          "end_mm": 27.250121876761174,
+          "start_deg": 1.4634991221279279,
+          "end_deg": 1.0451609499897074,
+          "first_count_mm": 9.493435033073787,
+          "first_wheel_rpm": 14.417040920750457,
+          "first_steer_deg": 1.7415603677082074,
+          "f405_end_mm": 2.4010218896644884,
+          "time_s": 0.32043651500034365,
+          "yaw_peak_deg": 10.058966562494106,
+          "wall_y_rms_mm": 36.38221386968915
+        },
+        "f405_peak_mps": null,
+        "estimated_end_mm": null,
+        "estimated_end_deg": null,
+        "lateral_sensitivity_mm": [
+          36.34919112164243,
+          36.38221386968915,
+          36.415646298032414
+        ]
+      },
+      {
+        "trial": "fig2",
+        "valid": true,
+        "full": true,
+        "terminal": "timeout",
+        "misses": [
+          "end_mm",
+          "start_deg",
+          "yaw_peak_deg"
+        ],
+        "start": [
+          -57.82004700726496,
+          260.63069905148825,
+          0.1071966374794382
+        ],
+        "end": [
+          13.059258622720556,
+          10.633776220164464,
+          -0.9091412610191216
+        ],
+        "field_end": [
+          -15.273874680200295,
+          -50.98423274716223,
+          -0.1235119672851571
+        ],
+        "errors": {
+          "start_mm": 25.14179087720289,
+          "end_mm": 67.81994892255992,
+          "start_deg": 1.3827836166546774,
+          "end_deg": 0.7856292937339617,
+          "first_count_mm": 12.655289686514344,
+          "first_wheel_rpm": 12.631183009936757,
+          "first_steer_deg": 2.723544028877877,
+          "f405_end_mm": 6.72731232387318,
+          "time_s": 0.08176157599972811,
+          "yaw_peak_deg": 8.63869170367289,
+          "wall_y_rms_mm": 37.56686253089957
+        },
+        "f405_peak_mps": null,
+        "estimated_end_mm": null,
+        "estimated_end_deg": null,
+        "lateral_sensitivity_mm": [
+          37.49900066368621,
+          37.56686253089957,
+          37.636975795392935
+        ]
+      },
+      {
+        "trial": "fig3",
+        "valid": true,
+        "full": true,
+        "terminal": "timeout",
+        "misses": [
+          "end_mm",
+          "start_deg",
+          "yaw_peak_deg"
+        ],
+        "start": [
+          -58.791511914567025,
+          260.93954568953893,
+          0.23133461815563203
+        ],
+        "end": [
+          1.8073886820594764,
+          14.905196786059893,
+          -0.18752026651358294
+        ],
+        "field_end": [
+          -9.891907791590858,
+          -24.90820284875082,
+          -0.0009201246470566504
+        ],
+        "errors": {
+          "start_mm": 22.893926656631763,
+          "end_mm": 41.49675081810035,
+          "start_deg": 1.4355563713020274,
+          "end_deg": 0.18660014186653484,
+          "first_count_mm": 13.637434057227287,
+          "first_wheel_rpm": 12.109167461746202,
+          "first_steer_deg": 1.4972279562479627,
+          "f405_end_mm": 2.4758740772019476,
+          "time_s": 0.18511055600055215,
+          "yaw_peak_deg": 9.909447807143636,
+          "wall_y_rms_mm": 29.631525548850746
+        },
+        "f405_peak_mps": null,
+        "estimated_end_mm": null,
+        "estimated_end_deg": null,
+        "lateral_sensitivity_mm": [
+          29.506936066286418,
+          29.631525548850746,
+          29.756152690927987
+        ]
+      },
+      {
+        "trial": "cross17",
+        "valid": true,
+        "full": true,
+        "terminal": "timeout",
+        "misses": [
+          "start_mm",
+          "end_mm",
+          "start_deg",
+          "first_count_mm",
+          "first_steer_deg",
+          "yaw_peak_deg",
+          "wall_y_rms_mm"
+        ],
+        "start": [
+          -176.37967279506424,
+          459.65899530573364,
+          0.7524929975202359
+        ],
+        "end": [
+          12.56810195887342,
+          32.3211238706607,
+          0.34075491890955756
+        ],
+        "field_end": [
+          33.44853191702918,
+          -117.03757765623642,
+          -0.03717017128798683
+        ],
+        "errors": {
+          "start_mm": 53.93773366529366,
+          "end_mm": 150.81118684314563,
+          "start_deg": 2.5924987562153206,
+          "end_deg": 0.37792509019755016,
+          "first_count_mm": 37.165165324396725,
+          "first_wheel_rpm": 17.97331431381349,
+          "first_steer_deg": 5.723022363288526,
+          "f405_end_mm": 5.556715062797491,
+          "time_s": 0.1498775549998328,
+          "yaw_peak_deg": 8.689036762928396,
+          "speed_mps": 0.03483714697507745,
+          "wall_y_rms_mm": 88.70411722947881
+        },
+        "f405_peak_mps": [
+          1.7287702952808401,
+          1.7725992707183826
+        ],
+        "estimated_end_mm": null,
+        "estimated_end_deg": null,
+        "lateral_sensitivity_mm": [
+          88.56325057552294,
+          88.70411722947881,
+          88.84725009681699
+        ]
+      },
+      {
+        "trial": "cross20",
+        "valid": false,
+        "full": false,
+        "terminal": "trajectory follower: position error 152.2 mm exceeded 150 mm",
+        "misses": null,
+        "start": null,
+        "end": null,
+        "field_end": null,
+        "errors": null,
+        "f405_peak_mps": null,
+        "estimated_end_mm": null,
+        "estimated_end_deg": null,
+        "lateral_sensitivity_mm": null
+      }
+    ]
+  },
+  "review_model": "gpt-6.2-sol",
+  "diagnostic_model": "gpt-6.3-astra",
+  "frozen_model_sha256": "2c722e900e8c66ea90f48f20bf07d4061ac3e0be7c12b2fef8e0996d206e8acd",
+  "contract": "829f5b0acea1824ace84e02960c2dc84dea015bfe768cca4c7e02f7be1e23221",
+  "replay_inputs": {
+    "firmware": "cbc11e52",
+    "step_ms": 1,
+    "sha256": {
+      "drive.so": "82f5ba21fecc909a87e62d96aa05e47ef326cdfc3486071bcde01ccbe9af8586",
+      "f405.so": "e745e107e3acb6c7cea2d92a1750fe0224f1e2d6406467a568633581b0cec912",
+      "standard.so": "f2e6b02988c6b3d2d28a21e96dc8eeb7387657c6be94788a16ff72bac735611e",
+      "substep.so": "c31c62dd23e17a61c5d857fcc9a1248fab653ba4904e8834b336006b5aec62a9"
+    }
+  },
+  "cross20_detail": {
+    "source": "closed loop, not recorded wheel commands",
+    "stop_s": 3.19,
+    "phase_s": 3.18359095,
+    "reference_mm": [
+      -2988.032,
+      -649.234
+    ],
+    "simulation_mm": [
+      -3110.334,
+      -749.924
+    ],
+    "f405_mm": [
+      -3066.901,
+      -779.366
+    ],
+    "f405_minus_reference_along_left_mm": [
+      136.096,
+      68.063
+    ],
+    "sim_minus_reference_along_left_mm": [
+      157.151,
+      20.002
+    ],
+    "f405_speed_peak_100ms_mps": 2.0369,
+    "peak_s": 2.63
+  }
+}

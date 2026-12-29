@@ -1,0 +1,12 @@
+[Unit]
+Description=Nightly upper-body Z/R servo search on the identified PhysX bench
+# CPU PhysX with 4 Kit threads; runs beside the 0-6 h drive study without taking its GPU lanes.
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Desktop/Differential-Swerve-Drive
+Environment=OMNI_KIT_ACCEPT_EULA=YES
+Nice=10
+ExecStart=/usr/bin/bash -c 'exec /usr/bin/systemd-inhibit --what=idle:sleep --mode=block --who=DSD --why=Upper-servo-night %h/isaacsim-env/bin/python simulation/isaac_sim/upper_servo_night.py --minutes 330 --output tmp/upper-servo-$(TZ=Asia/Tokyo date +%%Y%%m%%d)-night'
+RuntimeMaxSec=5h45min
+TimeoutStopSec=20

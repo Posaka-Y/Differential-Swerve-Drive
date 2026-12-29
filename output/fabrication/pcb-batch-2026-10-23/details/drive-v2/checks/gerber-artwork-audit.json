@@ -1,0 +1,25 @@
+{
+  "parsed_gerber_layers": [
+    ".g1",
+    ".g2",
+    ".gbl",
+    ".gbo",
+    ".gbs",
+    ".gm1",
+    ".gtl",
+    ".gto",
+    ".gtp",
+    ".gts"
+  ],
+  "drill_counts": {
+    "unit-board-NPTH": 6,
+    "unit-board-PTH": 119
+  },
+  "outline_stroke_bounds_mm": [
+    54.975,
+    -100.025,
+    100.025,
+    -54.975
+  ],
+  "bottom_qr_decoded": []
+}

@@ -1,0 +1,54 @@
+{
+  "20 rpm": [
+    {
+      "station": 1,
+      "travel_s": 14.649565078001615,
+      "core_median_mps": 0.077,
+      "speed_ripple_rms_mps": 0.008652813423921121
+    },
+    {
+      "station": 2,
+      "travel_s": 15.072798006000085,
+      "core_median_mps": 0.077,
+      "speed_ripple_rms_mps": 0.008968466876464281
+    },
+    {
+      "station": 3,
+      "travel_s": 16.461450411999976,
+      "core_median_mps": 0.06989277502002622,
+      "speed_ripple_rms_mps": 0.009079646957179029
+    },
+    {
+      "station": 4,
+      "travel_s": 16.03666165699906,
+      "core_median_mps": 0.07083784299369936,
+      "speed_ripple_rms_mps": 0.008912368050964913
+    }
+  ],
+  "25 rpm": [
+    {
+      "station": 1,
+      "travel_s": 12.207225170001038,
+      "core_median_mps": 0.089,
+      "speed_ripple_rms_mps": 0.008402262481034577
+    },
+    {
+      "station": 2,
+      "travel_s": 13.434445700000651,
+      "core_median_mps": 0.089,
+      "speed_ripple_rms_mps": 0.009287866317538218
+    },
+    {
+      "station": 3,
+      "travel_s": 14.253990306999185,
+      "core_median_mps": 0.089,
+      "speed_ripple_rms_mps": 0.008837694041007583
+    },
+    {
+      "station": 4,
+      "travel_s": 14.362445981998462,
+      "core_median_mps": 0.089,
+      "speed_ripple_rms_mps": 0.008842081274859623
+    }
+  ]
+}

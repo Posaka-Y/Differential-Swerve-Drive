@@ -1,0 +1,109 @@
+{
+  "schema": "outer-timber-rectangle-v1",
+  "frame": "rectangle_center_X_toward_front_Y_left_yaw_ccw",
+  "dimensions_m": [
+    6.979,
+    3.504
+  ],
+  "segments": [
+    {
+      "id": "front",
+      "start": [
+        3.4895,
+        -1.752
+      ],
+      "end": [
+        3.4895,
+        1.752
+      ],
+      "normal": [
+        -1.0,
+        0.0
+      ],
+      "axis": "front"
+    },
+    {
+      "id": "back",
+      "start": [
+        -3.4895,
+        1.752
+      ],
+      "end": [
+        -3.4895,
+        -1.752
+      ],
+      "normal": [
+        1.0,
+        0.0
+      ],
+      "axis": "front"
+    },
+    {
+      "id": "left",
+      "start": [
+        3.4895,
+        1.752
+      ],
+      "end": [
+        -3.4895,
+        1.752
+      ],
+      "normal": [
+        0.0,
+        -1.0
+      ],
+      "axis": "side"
+    },
+    {
+      "id": "right",
+      "start": [
+        -3.4895,
+        -1.752
+      ],
+      "end": [
+        3.4895,
+        -1.752
+      ],
+      "normal": [
+        0.0,
+        1.0
+      ],
+      "axis": "side"
+    }
+  ],
+  "laser_xy_m": [
+    0.275,
+    0.0
+  ],
+  "A_xy_m_yaw_rad": [
+    2.317210922841867,
+    0.1629426657351295,
+    -0.017166336335462593
+  ],
+  "use": "offline_reference_only",
+  "surveyed": false,
+  "fit_separation_error": {
+    "X": {
+      "scans": 171,
+      "median_mm": 0.14222367966443272,
+      "median_abs_mm": 10.010302460750076,
+      "p95_abs_mm": 37.96612532799459,
+      "by_run": {
+        "01-stage": 0,
+        "02-lap1-left": 79,
+        "03-lap1-right": 92
+      }
+    },
+    "Y": {
+      "scans": 3154,
+      "median_mm": -0.23365677065778634,
+      "median_abs_mm": 4.849449110277071,
+      "p95_abs_mm": 10.834308803854007,
+      "by_run": {
+        "01-stage": 904,
+        "02-lap1-left": 1099,
+        "03-lap1-right": 1151
+      }
+    }
+  }
+}

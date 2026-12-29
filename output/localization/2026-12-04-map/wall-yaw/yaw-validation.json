@@ -1,0 +1,9 @@
+{
+  "right_wall_yaw_observations": 346,
+  "west_wall_independent_yaw_observations": 49,
+  "west_wall_yaw_p90_minus_p10_before_deg": 2.0208084602312515,
+  "west_wall_yaw_p90_minus_p10_after_deg": 2.2311312468102518,
+  "final_yaw_correction_deg": 2.9732477724840436,
+  "start_plus_minus_15_deg_median_returns_0p35_to_6m": 46.0,
+  "start_plus_minus_15_deg_median_returns_6_to_8m": 74.0
+}

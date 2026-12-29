@@ -1,0 +1,9 @@
+{
+  "can.kicad_sch": "a3ecc6c16a7dca9ac16afbb580bb221e822d994207604e16ff3f71b3e5aafab1",
+  "led-can-node.kicad_pcb": "c996fd1a8d9f770e4f8dfb945834c63810633414e8090547023f2773ff738844",
+  "led-can-node.kicad_pro": "87ae342d2ceca822a8f41b52e61e0a2699b22636fd9466db1bd4ffb2051b25f1",
+  "led-can-node.kicad_sch": "d03a93acaefd57ecab563676468391808c82eabe96a0313d6f7cd1891d730dd1",
+  "led.kicad_sch": "12e14c2c7fa6c2d2114267038ed46708c1a6ce64138bdc61bc5b9157f2aeafeb",
+  "mcu.kicad_sch": "7408af22356467914be5646226c0d9d22584510311b837b051912479602786b1",
+  "power.kicad_sch": "c66a1882c9ab342e61d1ccd2e73a9867542f7239198a0ac9f854c111bf934ac0"
+}

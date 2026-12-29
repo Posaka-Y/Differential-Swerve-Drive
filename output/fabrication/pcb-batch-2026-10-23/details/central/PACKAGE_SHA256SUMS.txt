@@ -1,0 +1,2 @@
+3137809d75501af8ac7d128755d6a2f7c2f59ff2ed2a89f2bd33b81fc1f0ed48  central-board-gerber-drill.zip
+2ed8caca682bf7e2ae0d0a952b69d0de02aa3c4cb7471fcecd55f727ad31aef6  central-board-release.zip

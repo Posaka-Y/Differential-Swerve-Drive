@@ -1,0 +1,15 @@
+std_msgs/Header header
+uint64 central_time_us
+uint64 central_boot_id
+uint64 control_epoch
+uint8 OP_IDLE=0
+uint8 OP_ARMING=1
+uint8 OP_ARMED=2
+uint8 OP_RUNNING=3
+uint8 OP_STOPPING=4
+uint8 OP_FAULT=5
+uint8 op_state
+uint8 fault_reason
+bool motor_enabled
+uint16 degraded_flags
+uint32 applied_chunk_seq

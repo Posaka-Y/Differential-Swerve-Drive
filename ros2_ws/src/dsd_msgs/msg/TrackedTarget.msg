@@ -1,0 +1,10 @@
+uint32 track_id
+uint8 kind
+uint8 color
+uint8 source_mask
+geometry_msgs/Point position
+geometry_msgs/Vector3 velocity
+float32[4] xy_covariance
+float32 confidence
+builtin_interfaces/Time last_seen
+bool stationary

@@ -73,7 +73,8 @@ Teensy 4.1 (中央制御・協調制御・安全I/O)
 
 | 目的 | 文書 |
 |---|---|
-| プロジェクト全体の現在地・次の作業 | [`PROGRESS.md`](PROGRESS.md) |
+| プロジェクト全体の現在地・次の作業 | [`STATUS.md`](STATUS.md) |
+| 日付・試験別の作業履歴 | [プロジェクト](PROGRESS.md)・[ファーム](firmware/PROGRESS.md) |
 | 設計上の確定事項（正本） | [`docs/ARCHITECTURE_DECISIONS.md`](docs/ARCHITECTURE_DECISIONS.md) |
 | 文書全体の案内 | [`docs/PROJECT_DOCUMENT_INDEX.md`](docs/PROJECT_DOCUMENT_INDEX.md) |
 | ソフトウェア設計の入口 | [`docs/software/README.md`](docs/software/README.md) |

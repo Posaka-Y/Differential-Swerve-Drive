@@ -1,0 +1,5 @@
+{
+  "frame": "base_link",
+  "jig_zero": "radial",
+  "clock_by_can_id": [10, 2, 6]
+}

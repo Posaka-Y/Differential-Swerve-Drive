@@ -1,0 +1,13 @@
+{
+  "board_counts": {
+    "unit": 1,
+    "odom": 1,
+    "central": 1,
+    "led": 3
+  },
+  "parts": 91,
+  "can_required": 9,
+  "can_purchase": 10,
+  "price_status": "数量変更のため再照会必要",
+  "all_purchase_quantities_verified": true
+}

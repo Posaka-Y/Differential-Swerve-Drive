@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "release_id": "odom-v3-can-100hz-20261219-r3",
+  "role": "odometry",
+  "firmware_version": "3.0.0-ob.can.4",
+  "hardware_profile": "odom-f405rg-v2-sector4",
+  "purpose": "commissioning",
+  "state": "deployed config8 r3, boot 132. Cumulative TX drops 106, unchanged across central restart. No rotation.",
+  "source_commit": "5dbfd84979d34aa785992fe0e18f2197b18b4d5d",
+  "created_utc": "2026-12-19T07:58:51.623312+00:00",
+  "build_recipe": "firmware/canonical/build_all_arm.sh --can-apps",
+  "toolchain": "arm-none-eabi-gcc 13.2.1",
+  "constants_hash": "cc9ba9fa",
+  "build_id": "2106c41afb7a9aa305ca929b55485606fd99455d2cb361a5e20ce1a557159894",
+  "normalized_sha256": "2106c41afb7a9aa305ca929b55485606fd99455d2cb361a5e20ce1a557159894",
+  "embedded_build_tag": "2106c41a",
+  "artifacts": {
+    "artifacts/odom_v3_can_f405.bin": {
+      "sha256": "a296b69fd494c20521a61578b1cb5387a0a47f85b7dcefaf3de244ebe102cc1e",
+      "bytes": 15072
+    }
+  },
+  "validation": {
+    "hardware_write": true,
+    "motor_power": false,
+    "motion_test": false,
+    "rebuilt_identical": true,
+    "offline": "Host CTest, ARM emulation, CAN integration, config8 r2 to r3 and back. Reproducible application images.",
+    "boot_before": 131,
+    "boot_after": 132,
+    "hw_identity_verified": true,
+    "crc32": "f18adc71",
+    "application_hello": true,
+    "full_flash_verified": false,
+    "retries": {
+      "DATA": 123
+    },
+    "quality": 13,
+    "ob_check": {
+      "host_commit": "1a6e03b",
+      "duration_s": 180,
+      "exit": 0,
+      "pass": 17,
+      "fail": 0,
+      "skip": [
+        "CAN1 load",
+        "CAN drops",
+        "IMU valid"
+      ],
+      "central_boot": 13,
+      "odom_boot": 132,
+      "motor_en": 0,
+      "control_epoch": 0,
+      "central_samples": 1786,
+      "degraded_flags": 0,
+      "imu_odom_raw_observed_period_us": [
+        8298,
+        11688
+      ],
+      "j301_idle_polls": 4502,
+      "j301_max_ms": 9.385,
+      "j301_reordered": 0,
+      "odom_tx_alst": 0,
+      "odom_tx_errors": 0,
+      "odom_tx_retries": 0,
+      "odom_tx_drops": 0,
+      "can1_rx_loss_events": 0
+    },
+    "rotation_preflight": {
+      "host_commit": "c08f475",
+      "central_boot_before": 15,
+      "central_boot_after": 16,
+      "odom_boot": 132,
+      "control_epoch": 0,
+      "motor_en": 0,
+      "motion_test": false,
+      "monitor_preflight_exit": 1,
+      "ob_check_exit": 1,
+      "fail": "ODOM link",
+      "prior_fault": {
+        "at_us": 1530478556,
+        "gap_us": 32403,
+        "yaw_age_us": 24412,
+        "imu_age_us": 33408,
+        "cause": 4,
+        "yaw_seq": 89,
+        "wheel_seq": 88,
+        "yaw_flags": 5,
+        "quality": 0
+      },
+      "arbitration_lost": 111,
+      "odom_tx_errors": 0,
+      "odom_tx_retries": 5,
+      "odom_tx_drops_before": 106,
+      "odom_tx_drops_after": 106,
+      "can1_rx_loss_events": 0
+    }
+  },
+  "config_version": 8,
+  "wheels_hz": 100,
+  "application_only": true,
+  "resident_loader_sha256": "209d835ed21190f8a0a52337da5264b3a155a10955dbb4203a5b359738619546",
+  "application_base": "0x08010000",
+  "replaces": "odom-v3-can-100hz-20261219-r2",
+  "deployed_utc": "2026-12-19T08:03:27.369478+00:00"
+}

@@ -1,0 +1,20 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第3トレンチ｜フロント設置後の投入と測位</title>
+<style>
+body{font:14px/1.6 var(--font-sans,sans-serif);color:var(--foreground,inherit);margin:0;max-width:760px;margin-inline:auto}h2{font-size:17px;margin:12px 0 5px}p{margin:5px 0}small,footer{font-size:12px;color:var(--muted-foreground,inherit)}.row{display:grid;grid-template-columns:7em 1fr 3em;gap:2px 8px;align-items:center;margin:10px 0;font-size:13px;font-variant-numeric:tabular-nums}.row b{grid-row:span 2;font-weight:500}.row span{text-align:right}i{height:10px;background:var(--secondary,#8882);display:block}i:before{display:block;content:"";width:var(--w);height:100%;background:var(--c)}.short{--c:var(--chart-1,#1978be)}.long{--c:var(--chart-2,#009c83)}em{display:inline-block;width:10px;height:10px;background:var(--c);margin-right:5px}footer{border-top:1px solid var(--border,#8885);padding-block:8px}details{margin:8px 0}summary{cursor:pointer}
+</style>
+<small>赤側・第3トレンチ　2026年12月12日　静止シミュレーション</small>
+<h2>球が3個転がっているとき、前後と左右を同時に補正できた回数</h2>
+<p>各256回のうち、木枠の直線照合で補正後の位置誤差が20 mm以内、方位誤差が1°以内になった回数。間引きなし。</p>
+<small>照合に使う距離の上限　<em class="short"></em>4.0 m　<em class="long"></em>4.5 m</small>
+<div id="plot"></div>
+<script>
+for(const [label,a,b] of [['設置直後',254,254],['直進のみ',207,253],['北へ60 mm寄せ',214,254],['10°旋回',161,256],['90°旋回',0,193]]){
+document.querySelector('#plot').insertAdjacentHTML('beforeend','<div class="row"><b>'+label+'</b>'+[a,b].map((v,i)=>'<i class="'+(i?'long':'short')+'" style="--w:'+v/256*100+'%"></i><span>'+v+'</span>').join('')+'</div>')}
+</script>
+<p>既存の最大300点への間引きを通すと、全条件で前後・左右の同時補正は0回。側壁だけでも左右と方位の補正には使える。</p>
+<h2>車体を回さない投入候補</h2>
+<p>かご中心から西540 mm、北60 mmに車体中心を置く。設置直後から東へ約112 mm、北へ約59 mm移動し、球中心をかご中心の西55 mmで解放する。腕の収納から退出までCAD包絡検査を通過。球底と縁の高さ差は約5.4 mm。</p>
+<details><summary>条件と限界</summary>
+<p>床上39.8 mm、車体中心から西向きに275 mmの取付位置を車体とともに回転。視野180°、0.25°刻み、測距雑音σ8 mm。開幕後の球配置から収納済み4球と保持球を除き、トレンチ内のX 2.05〜3.45 m、Y 2.05〜2.912 mに追加で3球を一様乱数配置。初期推定誤差はX、Y各±50 mm、方位±2°の一様分布。各条件で同一乱数列。正解ラベルを使わず既存の木枠直線照合を1走査に適用。補正量を全量適用して採点。</p>
+<p>設置時の車体中心はX 4.186 m、Y 2.483 m。投入候補はX 4.298 m、Y 2.481 m（北寄せのみ2.541 m）。かごは半径121 mmの不透過断面。車体の支柱、床の傾き、他機、走行歪み、実機のたわみ・かごの動きは未評価。</p></details>
+<footer>静止時に既知の概略位置から補正する試験。実走中の測位精度や投入成功率は未確認。</footer></html>

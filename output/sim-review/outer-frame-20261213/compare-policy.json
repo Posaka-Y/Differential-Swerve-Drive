@@ -1,0 +1,14 @@
+{
+ "schema": "outer-eight-diagnostic-1",
+ "evaluation": "diagnostic replay with recorded input only, never substitute for closed-loop reproduction",
+ "time_origin": "first COMMIT at/after trajectory start",
+ "relative_frame": "each start pose, +X forward, +Y left",
+ "points_s": [1.0, "terminal rest 0.65-2.55, after drive stop"],
+ "reference": "field min..max, widen both sides by max temporal sensitivity and static uncertainty, require all three valid runs",
+ "map_static_pad_mm": [16.316,10.842], "map_static_pad_basis": "second map lap opposing-wall p95 absolute span residual (proxy, not absolute accuracy)",
+ "yaw_pad": "max static scan absolute deviation from median at p95 across starts and finishes",
+ "lidar_host_offsets_ms": [-25,0,25],
+ "moving_sensitivity": "max absolute deviation vs nominal using recorded scans shifted by +/-25 ms for position and yaw, applied at 1s only",
+ "drive_counts_sensitivity": "distance to bracketing records at 1 second, no extrapolation",
+ "decision": "separate profile completion, settled, and closure. Timeout or >30 mm or >2 deg closure fails validation. Unknown independent axes are not scored. Candidate comparison blocked until successful independent current runs and model."
+}

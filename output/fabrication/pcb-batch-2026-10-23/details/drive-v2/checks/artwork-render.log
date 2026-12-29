@@ -1,0 +1,29 @@
+C:\Users\posak\AppData\Local\Temp\central-gerber-deps\gerbonara\excellon.py:573: SyntaxWarning: C:\Users\posak\Desktop\Differential-Swerve-Drive\output\fabrication\pcb-batch-2026-10-23\details\drive-v2\drill\unit-board-NPTH.drl:14 "G90": G90 header statement found after end of header
+  warnings.warn(f'{self.filename}:{self.lineno} "{self.line}": {msg}', SyntaxWarning)
+C:\Users\posak\AppData\Local\Temp\central-gerber-deps\gerbonara\excellon.py:573: SyntaxWarning: C:\Users\posak\Desktop\Differential-Swerve-Drive\output\fabrication\pcb-batch-2026-10-23\details\drive-v2\drill\unit-board-PTH.drl:14 "G90": G90 header statement found after end of header
+  warnings.warn(f'{self.filename}:{self.lineno} "{self.line}": {msg}', SyntaxWarning)
+{
+  "parsed_gerber_layers": [
+    ".g1",
+    ".g2",
+    ".gbl",
+    ".gbo",
+    ".gbs",
+    ".gm1",
+    ".gtl",
+    ".gto",
+    ".gtp",
+    ".gts"
+  ],
+  "drill_counts": {
+    "unit-board-NPTH": 6,
+    "unit-board-PTH": 119
+  },
+  "outline_stroke_bounds_mm": [
+    54.975,
+    -100.025,
+    100.025,
+    -54.975
+  ],
+  "bottom_qr_decoded": []
+}

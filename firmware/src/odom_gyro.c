@@ -1,10 +1,18 @@
 #include "odom_gyro.h"
 #include <math.h>
-#define MAX_AGE_US 50000U
-void odom_gyro_init(OdomGyro *s){*s=(OdomGyro){0};}
+/* Legacy replay accepts ages up to 50 ms inclusive. */
+void odom_gyro_init(OdomGyro *s){*s=(OdomGyro){.stale_us=50001U};}
+void odom_gyro_reset_gap(OdomGyro *s){
+    if(s->pose.faults!=ODOM_GYRO_GAP)return;
+    s->pose.faults=0;
+    s->pose.vx_mm_s=s->pose.vy_mm_s=s->pose.yaw_rate=0;
+    s->ready=0;
+    s->integrated_us=s->last_gyro_us=0;
+    s->rate=s->pending_angle=0;
+}
 static int advance(OdomGyro *s,uint64_t now){
     if(s->pose.faults)return 0;
-    if(now<s->integrated_us || now-s->last_gyro_us>MAX_AGE_US){s->pose.faults|=ODOM_GYRO_GAP;return 0;}
+    if(now<s->integrated_us || now-s->last_gyro_us>=s->stale_us){s->pose.faults|=ODOM_GYRO_GAP;return 0;}
     s->pending_angle+=s->rate*((now-s->integrated_us)*0.000001f);
     s->integrated_us=now;return 1;
 }

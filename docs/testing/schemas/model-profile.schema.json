@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SimSync Accepted Physical Model",
+  "type": "object",
+  "required": ["version", "accepted"],
+  "properties": {
+    "version": {"type": "string", "pattern": "^[a-f0-9]{12}$"},
+    "accepted": {"type": "string", "format": "date-time"},
+    "fw_ver": {"type": ["string", "null"]},
+    "scope": {"type": "object"},
+    "verified": {"type": "array", "items": {"type": "string"}},
+    "artifact_sha256": {
+      "type": "object",
+      "required": ["usd", "library"],
+      "properties": {
+        "usd": {"$ref": "#/$defs/sha256"},
+        "library": {"$ref": "#/$defs/sha256"},
+        "f405_library": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "physics": {
+      "type": "object",
+      "required": ["usd_sha256", "firmware_sha256"],
+      "properties": {
+        "usd_sha256": {"$ref": "#/$defs/sha256"},
+        "firmware_sha256": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "parameters": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["distribution", "center", "half_width", "unit"],
+        "properties": {
+          "distribution": {"const": "uniform"},
+          "center": {"type": "number"},
+          "half_width": {"type": "number", "minimum": 0},
+          "unit": {"type": "string", "minLength": 1}
+        }
+      }
+    }
+  },
+  "anyOf": [{"required": ["artifact_sha256"]}, {"required": ["physics"]}],
+  "$defs": {"sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}
+}

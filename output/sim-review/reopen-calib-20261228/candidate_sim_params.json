@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "generated_at_utc": "2026-12-28T11:03:21.477769+00:00",
+  "auto_apply": false,
+  "notice": "CANDIDATE ONLY — review validation_summary.json and comparison_report.html before updating config/*.json.",
+  "all_gates_pass": true,
+  "candidate_sim_params": {
+    "ball_rolling": {
+      "rolling_decel_m_s2": 0.41192,
+      "rolling_mu": 0.042,
+      "angular_damping_equiv_1_s": 0.4878,
+      "restitution": 0.0765,
+      "initial_speed_median_m_s": 0.8444,
+      "stop_distance_median_m": 0.8519,
+      "lateral_drift_std_mm": 9.17
+    },
+    "suction_envelope": {
+      "model_type": "anisotropic_quadratic_logistic",
+      "center_bias_mm": [
+        0.528,
+        -1.774
+      ],
+      "semi_axes_50_mm": [
+        15.355,
+        10.632
+      ],
+      "semi_axes_90_mm": [
+        11.641,
+        8.06
+      ],
+      "angle_deg": 21.83,
+      "anisotropy_ratio": 1.444,
+      "r_safe_90_mm": 8.06,
+      "r_safe_95_mm": 6.973,
+      "dz_safe_90_mm": 5.124
+    },
+    "odometry_gyro_z": {
+      "scale_factor": 1.018522,
+      "bias_rad_s": -0.004313,
+      "bias_deg_s": -0.24711,
+      "ccw_scale": 1.018976,
+      "cw_scale": 1.01806,
+      "asymmetry_pct": 0.09
+    },
+    "camera_hand_eye": {
+      "mount_offset_r_mm": 6.399,
+      "mount_offset_t_mm": -3.904,
+      "z_slope_r_mm_per_m": 12.514,
+      "z_slope_t_mm_per_m": -8.274,
+      "tilt_ry_delta_deg": 0.7169,
+      "tilt_rx_delta_deg": -0.4741,
+      "theta_zero_offset_deg": 1.3442,
+      "base_origin_offset_mm": [
+        2.831,
+        -1.802
+      ]
+    }
+  }
+}

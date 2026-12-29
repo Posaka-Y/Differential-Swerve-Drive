@@ -841,3 +841,12 @@ async function poll() {
 }
 syncFields();
 poll();
+
+{
+  const loopReturn = new URLSearchParams(location.search).get("return");
+  const link = document.querySelector("#loop-return");
+  if (link && loopReturn && /^\/loop\/\?task=[a-z_0-9]+&tab=(?:real|field)$/.test(loopReturn)) {
+    link.href = loopReturn;
+    link.hidden = false;
+  }
+}

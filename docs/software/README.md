@@ -1,5 +1,7 @@
 # ソフトウェア設計ガイド
 
+ブランチ作成・並列作業・統合・push は[Git運用ルール](GIT_WORKFLOW.md)に従う。
+
 端末を移して開発を続ける場合は[mini PC引継ぎ](MINIPC_FIRMWARE_HANDOFF.md)。検証済みHEX/BINは`firmware/releases/CURRENT.json`、個体Flash/生ログはGit外に保持する。
 
 Teensyの最初のUSB/CAN統合は[出力禁止モニター](../communication/TEENSY_USB_MONITOR_V1.md)。実機benchは駆動CAN3・ODOM CAN2、モーター電源LOW固定。USB入力診断と本番の走行許可を区別する。
@@ -53,7 +55,7 @@ Sim-to-Realでは同じ制御core・通信codec・状態機械を使い、時計
 
 - 本ガイドとリンク先の正本: 公開時にも読める仕様・手順。
 - [アーキテクチャ決定事項](../ARCHITECTURE_DECISIONS.md): 決定理由と変更履歴。
-- [プロジェクト進捗](../../PROGRESS.md): 作業状況・次の作業。公開用概要とは別。
+- [プロジェクトの現在地](../../STATUS.md) / [作業履歴](../../PROGRESS.md): 現在地と次の作業から、日付別の根拠へたどる。
 - 検討票: 決定前の論点。正本と矛盾する場合は正本を優先。
 
 スマホでの監視・作業指示と受入試験は[スマホ運用の機能要件書](MOBILE_ROBOT_OPERATIONS_REQUIREMENTS.md)を参照してください。
