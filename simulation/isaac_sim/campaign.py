@@ -364,9 +364,13 @@ def run_night(args):
     }
     ramps = args.objective != "command-scale"
     translation = args.objective == "translation"
+    s_curve_max = float(getattr(args, "s_curve_max", 0.0))
     baseline_rates = dict.fromkeys(("accel_rpm_s", "brake_rpm_s"), RAMP_RATE_RPM_S)
     if ramps:
         config.update(objective=args.objective, cruise_rpm=args.cruise_rpm, distance_m=args.distance_m)
+        if not translation and s_curve_max > 0.0:
+            config["s_curve_max"] = s_curve_max
+            baseline_rates["s_curve_s"] = 0.0
     if translation:
         f405_library = args.f405_library.resolve(strict=True)
         config["f405_library"] = str(f405_library)
@@ -392,11 +396,18 @@ def run_night(args):
                 if gain != args.baseline_lateral_gain:
                     study.enqueue_trial({"lateral_gain_deg_per_m": gain})
         else:
-            for name in baseline_rates:
+            for name in ("accel_rpm_s", "brake_rpm_s"):
                 for rate in RAMP_RATES:
                     study.enqueue_trial({**baseline_rates, name: rate})
             for accel, brake in RAMP_INITIAL_PAIRS:
-                study.enqueue_trial({"accel_rpm_s": accel, "brake_rpm_s": brake})
+                study.enqueue_trial({**baseline_rates, "accel_rpm_s": accel, "brake_rpm_s": brake})
+            if s_curve_max > 0.0:
+                for accel, brake, s_curve in (
+                    (RAMP_RATE_RPM_S, RAMP_RATE_RPM_S, min(0.25, s_curve_max)),
+                    (90.0, 70.0, min(0.25, s_curve_max)),
+                    (95.0, 72.0, min(0.35, s_curve_max)),
+                ):
+                    study.enqueue_trial({"accel_rpm_s": accel, "brake_rpm_s": brake, "s_curve_s": s_curve})
     training = randomized(config, args.seed)
     baseline_lanes = None
     if ramps:
@@ -425,8 +436,13 @@ def run_night(args):
         study.sampler = optuna.samplers.TPESampler(**sampler_kwargs)
         trials = [study.ask() for _ in range(count)]
         if ramps:
-            bounds = (0.0, TRANSLATION_GAIN_LIMIT) if translation else RAMP_RATES
-            rates = {key: trials[0].suggest_float(key, *bounds) for key in baseline_rates}
+            rates = {}
+            for key in baseline_rates:
+                if key == "s_curve_s":
+                    bounds = (0.0, s_curve_max)
+                else:
+                    bounds = (0.0, TRANSLATION_GAIN_LIMIT) if translation else RAMP_RATES
+                rates[key] = trials[0].suggest_float(key, *bounds)
             cases = ramp_cases(config, args.seed, rates)
         else:
             scales = [trial.suggest_float("command_scale", *COMMAND_SCALE_RANGE) for trial in trials]
@@ -647,6 +663,8 @@ def main():
     search.add_argument("--calibration", type=Path)
     search.add_argument("--f405-library", type=Path, default=DEFAULT_F405_LIBRARY)
     search.add_argument("--baseline-lateral-gain", type=float, default=0.0)
+    search.add_argument("--s-curve-max", type=float, default=0.0,
+                        help="max S-curve jerk transition time [s] for distance-ramp search (0 disables)")
     search.add_argument("--monitor-every", type=int, default=10, help="completed trials between Codex checks (0 disables)")
     search.add_argument("--monitor-minutes", type=float, default=10, help="minutes between Codex checks (0 disables)")
     search.add_argument("--plateau-window", type=int, default=20)
@@ -678,6 +696,7 @@ def main():
                 or not all(math.isfinite(v) and v >= 0.05 for v in (args.duration, args.stop))
                 or min(args.trials, args.batch_size, args.plateau_window) < 1
                 or args.envs < 6 or args.seed < 0 or args.monitor_every < 0
+                or not math.isfinite(args.s_curve_max) or not (0.0 <= args.s_curve_max <= 1.0)
                 or not math.isfinite(args.monitor_minutes) or args.monitor_minutes < 0):
             parser.error("invalid search budget, episode length, seed, or monitoring interval")
         night(args)

@@ -21,6 +21,60 @@ class DistanceRampCampaignTest(unittest.TestCase):
         self.assertEqual(distance_rpm(120, 0.5, 100, accel_rpm_s=50), 25)
         self.assertLess(distance_rpm(120, 10, 0.02, brake_rpm_s=50), distance_rpm(120, 10, 0.02))
 
+    def test_s_curve_profile_is_backward_compatible_smooth_and_monotone(self):
+        # s_curve_s=0.0 matches legacy linear ramp exactly.
+        for t in (0.0, 0.1, 0.5, 1.5, 5.0):
+            for rem in (0.0, 0.02, 0.2, 3.0):
+                self.assertEqual(distance_rpm(120, t, rem), distance_rpm(120, t, rem, s_curve_s=0.0))
+        # S-curve softens initial launch (lower rpm at t=0.1s) and reaches cruise smoothly.
+        self.assertLess(distance_rpm(120, 0.1, 3.0, accel_rpm_s=90, s_curve_s=0.3),
+                        distance_rpm(120, 0.1, 3.0, accel_rpm_s=90, s_curve_s=0.0))
+        launch_vals = [distance_rpm(120, i * 0.05, 10.0, accel_rpm_s=90, s_curve_s=0.3) for i in range(60)]
+        self.assertTrue(all(a <= b + 1e-12 for a, b in zip(launch_vals, launch_vals[1:])))
+        self.assertEqual(launch_vals[-1], 120.0)
+        # S-curve braking is continuous and monotone in remaining distance, landing on APPROACH_RPM at d=0.
+        brake_vals = [distance_rpm(120, 10.0, d / 1000.0, brake_rpm_s=70, s_curve_s=0.3) for d in range(0, 500, 5)]
+        self.assertAlmostEqual(brake_vals[0], 10.0, places=9)
+        self.assertTrue(all(a <= b + 1e-12 for a, b in zip(brake_vals, brake_vals[1:])))
+        self.assertLess(distance_rpm(120, 10.0, 0.02, brake_rpm_s=70, s_curve_s=0.3),
+                        distance_rpm(120, 10.0, 0.02, brake_rpm_s=70, s_curve_s=0.0))
+
+    def test_s_curve_campaign_search_selects_feasible_s_curve_candidate(self):
+        optuna.logging.set_verbosity(optuna.logging.WARNING)
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+
+            def simulate(folder, label, cases, config, timeout=240):
+                plan = folder / "test-plan.json"
+                plan.write_text(json.dumps(cases))
+                cases = load_cases(plan)
+                s_curve = cases[0].get("s_curve_s", 0.0)
+                accel = cases[0]["accel_rpm_s"]
+                # High accel without S-curve violates lateral; with S-curve >= 0.2 it becomes feasible and improves score.
+                lat = 0.010 if (accel > 85 and s_curve < 0.15) else 0.002
+                score = 9.5 if (accel >= 88 and s_curve >= 0.2) else 10.5
+                return [
+                    dict(case, score=score, failed=False, stop_time_s=9.0, stop_error_m=0.003,
+                         peak_lateral_m=lat, peak_yaw_deg=0.2, peak_wheel_rpm=124.0, wheel_rpm_p99=122.0)
+                    for case in cases
+                ]
+
+            args = SimpleNamespace(
+                directory=directory, calibration=None, usd=directory, library=directory,
+                device="cuda:0", duration=12, stop=1, seed=12, envs=6, batch_size=2,
+                objective="distance-ramp", cruise_rpm=120, distance_m=3, hours=0.05,
+                trials=10, s_curve_max=0.5, plateau_window=20, plateau_delta=0.003,
+                monitor_every=0, monitor_minutes=0, wait_for_gpu=None,
+            )
+            with patch.object(campaign, "inputs", return_value={}), patch.object(
+                campaign, "run_batch", side_effect=simulate
+            ):
+                campaign.night(args)
+            packet = json.loads((directory / "day-tests.json").read_text())
+            self.assertTrue(packet["simulation_holdout"]["improved"])
+            self.assertEqual(packet["baseline"]["s_curve_s"], 0.0)
+            self.assertGreaterEqual(packet["candidate"]["s_curve_s"], 0.2)
+
     def test_persistent_search_and_paired_holdout(self):
         optuna.logging.set_verbosity(optuna.logging.WARNING)
         with tempfile.TemporaryDirectory() as temp:

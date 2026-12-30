@@ -339,7 +339,8 @@ def run(args):
                 else:
                     target[i, :2] = body_forward[i] * signed_direction[i] * METRES_PER_DEMAND_RPM_SECOND * distance_rpm(
                         case["cruise_rpm"], elapsed_s, remaining,
-                        accel_rpm_s=case["accel_rpm_s"], brake_rpm_s=case["brake_rpm_s"])
+                        accel_rpm_s=case["accel_rpm_s"], brake_rpm_s=case["brake_rpm_s"],
+                        s_curve_s=case.get("s_curve_s", 0.0))
             if odometry is not None:
                 lateral_estimate = np.sum(odometry.pose[:, :2] * odom_left, axis=1) / 1000.0
                 for j, i in enumerate(translation):
@@ -516,9 +517,11 @@ def load_cases(path):
         if "distance_m" in case:
             rpm, distance, accel, brake = (case[key] for key in
                 ("cruise_rpm", "distance_m", "accel_rpm_s", "brake_rpm_s"))
-            if (axis != "forward" or not all(map(math.isfinite, (rpm, distance, accel, brake)))
+            s_curve = case.get("s_curve_s", 0.0)
+            if (axis != "forward" or not all(map(math.isfinite, (rpm, distance, accel, brake, s_curve)))
                     or not 100 <= rpm <= 200 or not 0.5 <= distance <= 3.0
                     or not all(RAMP_RATES[0] <= rate <= RAMP_RATES[1] for rate in (accel, brake))
+                    or not 0.0 <= s_curve <= 1.0
                     or scale != 1.0 or not math.isclose(abs(setpoint), rpm * METRES_PER_DEMAND_RPM_SECOND)):
                 raise ValueError(f"case {index} has an invalid distance ramp")
             limit = 200 * METRES_PER_DEMAND_RPM_SECOND
