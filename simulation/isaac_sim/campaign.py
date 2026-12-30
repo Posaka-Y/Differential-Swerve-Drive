@@ -31,6 +31,8 @@ from straight_speed_ramp import RAMP_RATE_RPM_S
 HERE = Path(__file__).resolve().parent
 METRICS = ("tracking_rms", "stop_rms", "post_release_distance_m")
 TRANSLATION_ANGLES = (0, 90, 180, -90, 45, 135, -135, -45)
+TRANSLATION_INITIAL_GAINS = (5.0, 10.0, 15.0, 25.0, 50.0, 100.0)
+INFEASIBLE_PENALTY = 1e3
 MONITOR_SCHEMA = {
     "type": "object",
     "properties": {"status": {"type": "string", "enum": ["continue", "inspect", "plateau", "control_change"]},
@@ -131,17 +133,89 @@ def ramp_cases(config, seed, params):
             for index, case in enumerate(cases)]
 
 
-def ramp_packet(config, trial, baseline, candidate, baseline_params=None):
-    # Require all lanes to settle, and bound the worst paired regression
-    # before proposing a faster ramp for real-world validation.
+def ramp_tolerances(objective):
     metrics = {
         "stop_time_s": 0.05, "stop_error_m": 0.005, "peak_lateral_m": 0.005,
         "peak_yaw_deg": 0.5, "peak_wheel_rpm": 3.0,
     }
-    translation = config.get("objective") == "translation"
-    if translation:
+    if objective == "translation":
         metrics["cross_track_rms_m"] = 0.003
         metrics["estimate_peak_error_m"] = 0.005
+    return metrics
+
+
+def _compact_lane(case, keys):
+    return {"failed": bool(case.get("failed", False)), **{key: case[key] for key in keys if key in case}}
+
+
+def paired_constraints(baseline, candidate, objective):
+    tolerances = ramp_tolerances(objective)
+    failures = float(sum(bool(case.get("failed", False)) for case in candidate))
+    baseline_failed = any(bool(case.get("failed", False)) for case in baseline)
+    values = [failures]
+    if failures > 0.0 or baseline_failed or len(baseline) != len(candidate):
+        values.extend(INFEASIBLE_PENALTY for _ in tolerances)
+        return values
+    pairs = list(zip(baseline, candidate))
+    for key, tolerance in tolerances.items():
+        deltas = []
+        valid = True
+        for before, after in pairs:
+            bval = before.get(key)
+            aval = after.get(key)
+            if (not isinstance(bval, (int, float)) or not isinstance(aval, (int, float))
+                    or not math.isfinite(bval) or not math.isfinite(aval)):
+                valid = False
+                break
+            deltas.append(float(aval) - float(bval))
+        values.append((max(deltas) - tolerance) if valid and deltas else INFEASIBLE_PENALTY)
+    return values
+
+
+def trial_constraints(trial):
+    constraints = trial.user_attrs.get("constraints")
+    if constraints is None:
+        return ()
+    return tuple(float(value) for value in constraints)
+
+
+def is_feasible_trial(trial):
+    constraints = trial.user_attrs.get("constraints")
+    if constraints is None:
+        return True
+    return all(float(value) <= 0.0 for value in constraints)
+
+
+def _normalized_violation(trial, objective):
+    constraints = trial.user_attrs.get("constraints")
+    if not constraints:
+        return 0.0
+    scales = (1.0, *ramp_tolerances(objective).values())
+    total = 0.0
+    for value, scale in zip(constraints, scales):
+        excess = max(0.0, float(value))
+        if excess > 0.0:
+            total += excess / scale
+    return total
+
+
+def select_best_trial(completed, *, ramps=False, objective="distance-ramp"):
+    if not completed:
+        raise ValueError("No completed trials available")
+    if not ramps:
+        return min(completed, key=lambda t: (t.value, t.number))
+    feasible = [trial for trial in completed if is_feasible_trial(trial)]
+    if feasible:
+        return min(feasible, key=lambda t: (t.value, t.number))
+    return min(completed, key=lambda t: (_normalized_violation(t, objective), t.value, t.number))
+
+
+def ramp_packet(config, trial, baseline, candidate, baseline_params=None):
+    # Require all lanes to settle, and bound the worst paired regression
+    # before proposing a faster ramp for real-world validation.
+    objective = config.get("objective", "distance-ramp")
+    metrics = ramp_tolerances(objective)
+    translation = objective == "translation"
     summary = {"baseline": aggregate(baseline), "candidate": aggregate(candidate)}
     complete = not (summary["baseline"]["failures"] or summary["candidate"]["failures"])
     pairs = list(zip(baseline, candidate))
@@ -296,7 +370,7 @@ def run_night(args):
     if ramps and not study.trials:
         study.enqueue_trial(baseline_rates)
         if translation:
-            for gain in (25.0, 50.0, 100.0):
+            for gain in TRANSLATION_INITIAL_GAINS:
                 if gain != args.baseline_lateral_gain:
                     study.enqueue_trial({"lateral_gain_deg_per_m": gain})
         else:
@@ -304,6 +378,15 @@ def run_night(args):
                 for rate in RAMP_RATES:
                     study.enqueue_trial({**baseline_rates, name: rate})
     training = randomized(config, args.seed)
+    baseline_lanes = None
+    if ramps:
+        for prior in study.get_trials(states=(optuna.trial.TrialState.COMPLETE,)):
+            if prior.number == 0 and "baseline_lanes" in prior.user_attrs:
+                baseline_lanes = prior.user_attrs["baseline_lanes"]
+                break
+        if baseline_lanes is None and (directory / "trial-00000-sim.json").exists():
+            tolerances = ramp_tolerances(args.objective)
+            baseline_lanes = [_compact_lane(c, tolerances) for c in read_json(directory / "trial-00000-sim.json")["cases"]]
     deadline = time.monotonic() + args.hours * 3600
     reviewed_count = len(study.get_trials(states=(optuna.trial.TrialState.COMPLETE,)))
     review_time = time.monotonic()
@@ -316,7 +399,10 @@ def run_night(args):
         if count <= 0:
             break
         # Seed each wave from its persisted trial history, including interrupted trials.
-        study.sampler = optuna.samplers.TPESampler(seed=(args.seed + len(study.trials)) % (2**32))
+        sampler_kwargs = {"seed": (args.seed + len(study.trials)) % (2**32)}
+        if ramps:
+            sampler_kwargs["constraints_func"] = trial_constraints
+        study.sampler = optuna.samplers.TPESampler(**sampler_kwargs)
         trials = [study.ask() for _ in range(count)]
         if ramps:
             bounds = (0.0, TRANSLATION_GAIN_LIMIT) if translation else RAMP_RATES
@@ -341,20 +427,49 @@ def run_night(args):
             continue
         errors = 0
         for index, trial in enumerate(trials):
-            result = aggregate(results[index * args.envs:(index + 1) * args.envs])
+            lane_results = results[index * args.envs:(index + 1) * args.envs]
+            result = aggregate(lane_results)
             trial.set_user_attr("metrics", result)
+            if ramps:
+                tolerances = ramp_tolerances(args.objective)
+                compact = [_compact_lane(c, tolerances) for c in lane_results]
+                if baseline_lanes is None and (trial.number == 0 or trial.params == baseline_rates):
+                    baseline_lanes = compact
+                    trial.set_user_attr("baseline_lanes", baseline_lanes)
+                if baseline_lanes is not None:
+                    constraints = paired_constraints(baseline_lanes, compact, args.objective)
+                    trial.set_user_attr("constraints", constraints)
+                    trial.set_user_attr("feasible", all(value <= 0.0 for value in constraints))
             study.tell(trial, result["score"])
         completed = study.get_trials(states=(optuna.trial.TrialState.COMPLETE,))
+        best_selected = select_best_trial(completed, ramps=ramps, objective=args.objective)
         tail = completed[-args.plateau_window:]
         older = completed[:-args.plateau_window]
-        plateau = bool(older and min(t.value for t in older) - study.best_value < args.plateau_delta)
+        if ramps:
+            older_feasible = [t for t in older if is_feasible_trial(t)]
+            plateau = bool(older_feasible and is_feasible_trial(best_selected)
+                           and min(t.value for t in older_feasible) - best_selected.value < args.plateau_delta)
+        else:
+            plateau = bool(older and min(t.value for t in older) - study.best_value < args.plateau_delta)
         status = {
             "phase": "search", "objective": args.objective, "last_wave": label,
             "completed": len(completed), "budget_trials": args.trials, "lanes": args.envs,
-            "best_score": study.best_value,
-            "best_params": study.best_params, "plateau_suspected": plateau,
-            "recent_trials": [{"trial": t.number, **t.params, **t.user_attrs["metrics"]} for t in tail[-12:]],
+            "best_score": best_selected.value,
+            "best_params": best_selected.params,
+            "best_trial": best_selected.number,
+            "plateau_suspected": plateau,
+            "recent_trials": [
+                {
+                    "trial": t.number, **t.params, **t.user_attrs["metrics"],
+                    **({"feasible": is_feasible_trial(t), "constraints": t.user_attrs.get("constraints")}
+                       if ramps else {}),
+                }
+                for t in tail[-12:]
+            ],
         }
+        if ramps:
+            status["feasible_trials"] = sum(1 for t in completed if is_feasible_trial(t))
+            status["best_feasible"] = is_feasible_trial(best_selected)
         write_json(directory / "status.json", status)
         now = time.monotonic()
         trial_due = args.monitor_every > 0 and len(completed) - reviewed_count >= args.monitor_every
@@ -369,7 +484,7 @@ def run_night(args):
     completed = study.get_trials(states=(optuna.trial.TrialState.COMPLETE,))
     if not completed:
         raise RuntimeError("No successful search wave. Check the campaign status and simulator logs")
-    trial = study.best_trial
+    trial = select_best_trial(completed, ramps=ramps, objective=args.objective)
     if ramps:
         baseline = run_batch(directory, "holdout-baseline",
                              ramp_cases(config, args.seed + 1, baseline_rates), config)

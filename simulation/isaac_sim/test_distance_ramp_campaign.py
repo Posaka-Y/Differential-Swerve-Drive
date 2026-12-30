@@ -110,6 +110,133 @@ class DistanceRampCampaignTest(unittest.TestCase):
         candidate = dict(baseline, score=4, peak_wheel_rpm=130)
         self.assertEqual(campaign.ramp_packet(config, trial, [baseline], [candidate])["test_cases"], [])
 
+    def test_constrained_search_prefers_feasible_over_lower_score_infeasible(self):
+        optuna.logging.set_verbosity(optuna.logging.WARNING)
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            seen_constraints_funcs = []
+            real_tpe = optuna.samplers.TPESampler
+
+            def spy_tpe(*args, **kwargs):
+                if "seed" in kwargs:
+                    seen_constraints_funcs.append(kwargs.get("constraints_func"))
+                return real_tpe(*args, **kwargs)
+
+            def simulate(folder, label, cases, config, timeout=240):
+                gain = cases[0]["lateral_gain_deg_per_m"]
+                # gain=25 has the lowest score (1.0) but violates peak_wheel_rpm (+9.0 > 3.0) and stop_time_s (+0.5 > 0.05).
+                # gain=10 is feasible and improves score (2.0 < 3.0 baseline).
+                if abs(gain - 25.0) < 1e-6:
+                    return [
+                        dict(case, score=1.0, failed=False, stop_time_s=9.5, stop_error_m=0.015,
+                             peak_lateral_m=0.01, peak_yaw_deg=0.2, peak_wheel_rpm=129.0,
+                             cross_track_rms_m=0.005, estimate_peak_error_m=0.005)
+                        for case in cases
+                    ]
+                if abs(gain - 10.0) < 1e-6:
+                    return [
+                        dict(case, score=2.0, failed=False, stop_time_s=9.02, stop_error_m=0.004,
+                             peak_lateral_m=0.009, peak_yaw_deg=0.1, peak_wheel_rpm=121.0,
+                             cross_track_rms_m=0.004, estimate_peak_error_m=0.004)
+                        for case in cases
+                    ]
+                if abs(gain) < 1e-6:
+                    return [
+                        dict(case, score=3.0, failed=False, stop_time_s=9.0, stop_error_m=0.005,
+                             peak_lateral_m=0.01, peak_yaw_deg=0.2, peak_wheel_rpm=120.0,
+                             cross_track_rms_m=0.008, estimate_peak_error_m=0.005)
+                        for case in cases
+                    ]
+                return [
+                    dict(case, score=2.5, failed=False, stop_time_s=9.3, stop_error_m=0.012,
+                         peak_lateral_m=0.02, peak_yaw_deg=0.8, peak_wheel_rpm=126.0,
+                         cross_track_rms_m=0.007, estimate_peak_error_m=0.012)
+                    for case in cases
+                ]
+
+            args = SimpleNamespace(
+                directory=directory, calibration=None, usd=directory, library=directory, f405_library=directory,
+                device="cuda:0", duration=14, stop=1, seed=7, envs=8, batch_size=2,
+                objective="translation", cruise_rpm=120, distance_m=3, hours=0.05,
+                trials=9, baseline_lateral_gain=0.0, plateau_window=20, plateau_delta=0.003,
+                monitor_every=0, monitor_minutes=0, wait_for_gpu=None,
+            )
+            with patch.object(campaign, "inputs", return_value={}), patch.object(
+                campaign, "digest", return_value="deadbeef"
+            ), patch.object(
+                campaign, "run_batch", side_effect=simulate
+            ), patch.object(
+                optuna.samplers, "TPESampler", side_effect=spy_tpe
+            ):
+                campaign.night(args)
+
+            # All waves in translation mode must pass constraints_func to TPESampler.
+            self.assertTrue(seen_constraints_funcs)
+            self.assertTrue(all(fn is campaign.trial_constraints for fn in seen_constraints_funcs))
+
+            study = optuna.load_study(study_name="night", storage=f"sqlite:///{directory / 'study.sqlite3'}")
+            enqueued_gains = [t.params["lateral_gain_deg_per_m"] for t in study.trials[:7]]
+            self.assertEqual(enqueued_gains, [0.0, 5.0, 10.0, 15.0, 25.0, 50.0, 100.0])
+
+            # Trial for gain=25 has lower score than gain=10, but must be marked infeasible.
+            t_infeasible = next(t for t in study.trials if abs(t.params["lateral_gain_deg_per_m"] - 25.0) < 1e-6)
+            t_feasible = next(t for t in study.trials if abs(t.params["lateral_gain_deg_per_m"] - 10.0) < 1e-6)
+            self.assertLess(t_infeasible.value, t_feasible.value)
+            self.assertFalse(campaign.is_feasible_trial(t_infeasible))
+            self.assertTrue(campaign.is_feasible_trial(t_feasible))
+            self.assertGreater(campaign.trial_constraints(t_infeasible)[1], 0.0)  # stop_time_s violation
+            self.assertTrue(all(c <= 0.0 for c in campaign.trial_constraints(t_feasible)))
+
+            # Selected candidate for holdout must be the feasible trial (gain=10), not gain=25.
+            packet = json.loads((directory / "day-tests.json").read_text())
+            self.assertEqual(packet["candidate"], {"lateral_gain_deg_per_m": 10.0})
+            self.assertTrue(packet["simulation_holdout"]["improved"])
+
+    def test_select_best_trial_fallback_to_least_violation_when_none_feasible(self):
+        # All infeasible: trial 1 has lowest score (0.5) but huge violation; trial 2 has smallest violation.
+        t1 = SimpleNamespace(number=1, value=0.5, user_attrs={"constraints": [0.0, 0.5, 0.0, 0.0, 0.0, 9.0]})
+        t2 = SimpleNamespace(number=2, value=2.0, user_attrs={"constraints": [0.0, 0.01, 0.0, 0.0, 0.0, 0.0]})
+        t3 = SimpleNamespace(number=3, value=1.0, user_attrs={"constraints": [1.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0]})
+        selected = campaign.select_best_trial([t1, t2, t3], ramps=True, objective="distance-ramp")
+        self.assertEqual(selected.number, 2)
+
+    def test_command_scale_mode_remains_unconstrained(self):
+        optuna.logging.set_verbosity(optuna.logging.WARNING)
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            seen_constraints_funcs = []
+            real_tpe = optuna.samplers.TPESampler
+
+            def spy_tpe(*args, **kwargs):
+                if "seed" in kwargs:
+                    seen_constraints_funcs.append(kwargs.get("constraints_func"))
+                return real_tpe(*args, **kwargs)
+
+            def simulate(folder, label, cases, config, timeout=240):
+                return [
+                    dict(case, score=abs(case["command_scale"] - 1.05) + 1.0, failed=False)
+                    for case in cases
+                ]
+
+            args = SimpleNamespace(
+                directory=directory, calibration=None, usd=directory, library=directory,
+                device="cpu", duration=1.2, stop=0.5, seed=3, envs=6, batch_size=2,
+                objective="command-scale", cruise_rpm=120, distance_m=3, hours=0.05,
+                trials=4, plateau_window=20, plateau_delta=0.003,
+                monitor_every=0, monitor_minutes=0, wait_for_gpu=None,
+            )
+            with patch.object(campaign, "inputs", return_value={}), patch.object(
+                campaign, "run_batch", side_effect=simulate
+            ), patch.object(
+                optuna.samplers, "TPESampler", side_effect=spy_tpe
+            ):
+                campaign.night(args)
+
+            self.assertTrue(seen_constraints_funcs)
+            self.assertTrue(all(fn is None for fn in seen_constraints_funcs))
+            packet = json.loads((directory / "day-tests.json").read_text())
+            self.assertIn("command_scale", packet)
+
 
 if __name__ == "__main__":
     unittest.main()
