@@ -200,6 +200,26 @@ class DistanceRampCampaignTest(unittest.TestCase):
         selected = campaign.select_best_trial([t1, t2, t3], ramps=True, objective="distance-ramp")
         self.assertEqual(selected.number, 2)
 
+    def test_wheel_rpm_p99_ignores_1ms_contact_spike_but_rejects_sustained_overspeed(self):
+        trial = SimpleNamespace(number=1, params={"accel_rpm_s": 90, "brake_rpm_s": 80})
+        config = {"campaign_id": "test", "cruise_rpm": 120, "distance_m": 3}
+        baseline = dict(score=5, failed=False, stop_time_s=5, stop_error_m=0,
+                        peak_lateral_m=0, peak_yaw_deg=0, peak_wheel_rpm=145.0, wheel_rpm_p99=130.0)
+        # 1 ms contact spike jumps +55 rpm, while p99 stays within +3.0 rpm -> feasible.
+        spike_only = dict(baseline, score=4, peak_wheel_rpm=200.0, wheel_rpm_p99=131.0)
+        self.assertTrue(all(c <= 0.0 for c in campaign.paired_constraints([baseline], [spike_only], "distance-ramp")))
+        self.assertTrue(campaign.ramp_packet(config, trial, [baseline], [spike_only])["simulation_holdout"]["improved"])
+        # Sustained overspeed exceeds p99 tolerance (+5.0 > +3.0 rpm) -> infeasible.
+        sustained = dict(baseline, score=4, peak_wheel_rpm=145.0, wheel_rpm_p99=135.0)
+        self.assertGreater(campaign.paired_constraints([baseline], [sustained], "distance-ramp")[5], 0.0)
+        self.assertFalse(campaign.ramp_packet(config, trial, [baseline], [sustained])["simulation_holdout"]["improved"])
+
+        # Exact 0.05 s step difference with IEEE-754 rounding (~7e-16) must stay feasible.
+        exact_step = dict(baseline, score=4, stop_time_s=9.45 + 0.05 + 7.1e-16)
+        base_step = dict(baseline, stop_time_s=9.45)
+        self.assertTrue(all(c <= 0.0 for c in campaign.paired_constraints([base_step], [exact_step], "distance-ramp")))
+        self.assertTrue(campaign.ramp_packet(config, trial, [base_step], [exact_step])["simulation_holdout"]["improved"])
+
     def test_command_scale_mode_remains_unconstrained(self):
         optuna.logging.set_verbosity(optuna.logging.WARNING)
         with tempfile.TemporaryDirectory() as temp:

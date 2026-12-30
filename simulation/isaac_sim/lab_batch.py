@@ -223,11 +223,18 @@ def run(args):
     peak_yaw = np.zeros(count)
     peak_lateral = np.zeros(count)
     peak_wheel = np.zeros(count)
+    peak_wheel_time = np.zeros(count)
+    peak_wheel_50ms = np.zeros(count)
+    wheel_window_sum = np.zeros(count)
+    wheel_window_count = 0
+    wheel_samples = []
+    recording_ramp = False
+    ramp_start_tick = 0
     arrival = np.full(count, np.nan)
     stop_time = np.full(count, np.nan)
 
     def step(target, control):
-        nonlocal tick, continuous_yaw
+        nonlocal tick, continuous_yaw, wheel_window_count
         if tick % 5 == 0:
             x, y, z, w = view.get_root_transforms().cpu().numpy()[:, 3:].astype(float).T
             wrapped = np.rad2deg(np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)))
@@ -242,8 +249,14 @@ def run(args):
         feedback[:, :, 0] = zeros + signs * np.rad2deg(pos[:, steer])
         feedback[:, :, 1] = signs * vel[:, steer] * RPM_PER_RAD_S
         feedback[:, :, 2] = vel[:, wheel] * RPM_PER_RAD_S
-        if ramp_indices:
-            np.maximum(peak_wheel, np.max(np.abs(feedback[:, :, 2]), axis=1), out=peak_wheel)
+        if ramp_indices and recording_ramp:
+            wheel_abs = np.max(np.abs(feedback[:, :, 2]), axis=1)
+            improved_peak = wheel_abs > peak_wheel
+            peak_wheel[improved_peak] = wheel_abs[improved_peak]
+            peak_wheel_time[improved_peak] = (tick - ramp_start_tick) * DT
+            np.add(wheel_window_sum, wheel_abs, out=wheel_window_sum)
+            wheel_window_count += 1
+            wheel_samples.append(wheel_abs.copy())
         raw = control.currents(target, feedback, heading).astype(np.int32)
         failed[:] |= control.valid == 0
         np.maximum(peak, np.max(np.abs(raw), axis=(1, 2)), out=peak)
@@ -299,6 +312,13 @@ def run(args):
         world_left = np.column_stack((-world_forward[:, 1], world_forward[:, 0]))
         forward_m = np.zeros(count)
         peak_wheel.fill(0)
+        peak_wheel_time.fill(0)
+        peak_wheel_50ms.fill(0)
+        wheel_window_sum.fill(0)
+        wheel_window_count = 0
+        wheel_samples.clear()
+        recording_ramp = True
+        ramp_start_tick = tick
         milliseconds = round(ACTION_SECONDS / DT)
         active_steps = round(args.duration / ACTION_SECONDS)
         stop_steps = round(args.stop / ACTION_SECONDS)
@@ -336,8 +356,12 @@ def run(args):
                     target[i, :2] = speed_m_s * signed_direction[i] * np.array([math.cos(angle), math.sin(angle)])
                     if speed_m_s > 0:
                         peak_correction[i] = max(peak_correction[i], abs(offset))
+            wheel_window_sum.fill(0)
+            wheel_window_count = 0
             for _ in range(milliseconds):
                 step(target, control)
+            if ramp_indices and wheel_window_count > 0:
+                np.maximum(peak_wheel_50ms, wheel_window_sum / wheel_window_count, out=peak_wheel_50ms)
             measured, after_stop = observe()
             if interval < active_steps:
                 tracking += np.sum(((measured - command) / norm) ** 2, axis=1)
@@ -376,6 +400,8 @@ def run(args):
             "post_release_distance_m": None if failed[i] else float(np.linalg.norm(after_stop[i, :2] - before_stop[i, :2])),
             "peak_current_raw": int(peak[i]),
         }
+    wheel_p99 = (np.percentile(np.asarray(wheel_samples), 99, axis=0)
+                 if ramp_indices and wheel_samples else np.zeros(count))
     for i in ramp_indices:
         case = cases[i]
         stop_error = abs(ramp_distance[i] - forward_m[i])
@@ -389,6 +415,9 @@ def run(args):
             peak_lateral_m=None if ramp_failed else float(peak_lateral[i]),
             peak_yaw_deg=None if ramp_failed else float(peak_yaw[i]),
             peak_wheel_rpm=None if ramp_failed else float(peak_wheel[i]),
+            peak_wheel_rpm_50ms=None if ramp_failed else float(peak_wheel_50ms[i]),
+            wheel_rpm_p99=None if ramp_failed else float(wheel_p99[i]),
+            peak_wheel_rpm_time_s=None if ramp_failed else float(peak_wheel_time[i]),
         )
     for i in translation:
         case = cases[i]

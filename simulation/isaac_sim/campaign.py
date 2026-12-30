@@ -32,7 +32,9 @@ HERE = Path(__file__).resolve().parent
 METRICS = ("tracking_rms", "stop_rms", "post_release_distance_m")
 TRANSLATION_ANGLES = (0, 90, 180, -90, 45, 135, -135, -45)
 TRANSLATION_INITIAL_GAINS = (5.0, 10.0, 15.0, 25.0, 50.0, 100.0)
+RAMP_INITIAL_PAIRS = ((90.0, 70.0), (85.0, 72.0))
 INFEASIBLE_PENALTY = 1e3
+CONSTRAINT_EPS = 1e-9
 MONITOR_SCHEMA = {
     "type": "object",
     "properties": {"status": {"type": "string", "enum": ["continue", "inspect", "plateau", "control_change"]},
@@ -136,7 +138,7 @@ def ramp_cases(config, seed, params):
 def ramp_tolerances(objective):
     metrics = {
         "stop_time_s": 0.05, "stop_error_m": 0.005, "peak_lateral_m": 0.005,
-        "peak_yaw_deg": 0.5, "peak_wheel_rpm": 3.0,
+        "peak_yaw_deg": 0.5, "wheel_rpm_p99": 3.0,
     }
     if objective == "translation":
         metrics["cross_track_rms_m"] = 0.003
@@ -144,8 +146,20 @@ def ramp_tolerances(objective):
     return metrics
 
 
+def _metric_value(case, key):
+    value = case.get(key)
+    if value is None and key == "wheel_rpm_p99":
+        value = case.get("peak_wheel_rpm")
+    return value
+
+
 def _compact_lane(case, keys):
-    return {"failed": bool(case.get("failed", False)), **{key: case[key] for key in keys if key in case}}
+    out = {"failed": bool(case.get("failed", False))}
+    for key in keys:
+        value = _metric_value(case, key)
+        if value is not None:
+            out[key] = value
+    return out
 
 
 def paired_constraints(baseline, candidate, objective):
@@ -161,14 +175,18 @@ def paired_constraints(baseline, candidate, objective):
         deltas = []
         valid = True
         for before, after in pairs:
-            bval = before.get(key)
-            aval = after.get(key)
+            bval = _metric_value(before, key)
+            aval = _metric_value(after, key)
             if (not isinstance(bval, (int, float)) or not isinstance(aval, (int, float))
                     or not math.isfinite(bval) or not math.isfinite(aval)):
                 valid = False
                 break
             deltas.append(float(aval) - float(bval))
-        values.append((max(deltas) - tolerance) if valid and deltas else INFEASIBLE_PENALTY)
+        if valid and deltas:
+            excess = max(deltas) - tolerance
+            values.append(0.0 if 0.0 < excess <= CONSTRAINT_EPS else excess)
+        else:
+            values.append(INFEASIBLE_PENALTY)
     return values
 
 
@@ -183,7 +201,7 @@ def is_feasible_trial(trial):
     constraints = trial.user_attrs.get("constraints")
     if constraints is None:
         return True
-    return all(float(value) <= 0.0 for value in constraints)
+    return all(float(value) <= CONSTRAINT_EPS for value in constraints)
 
 
 def _normalized_violation(trial, objective):
@@ -219,19 +237,19 @@ def ramp_packet(config, trial, baseline, candidate, baseline_params=None):
     summary = {"baseline": aggregate(baseline), "candidate": aggregate(candidate)}
     complete = not (summary["baseline"]["failures"] or summary["candidate"]["failures"])
     pairs = list(zip(baseline, candidate))
-    worst_delta = {key: max(after[key] - before[key] for before, after in pairs)
+    worst_delta = {key: max(_metric_value(after, key) - _metric_value(before, key) for before, after in pairs)
                    for key in metrics} if complete else {}
     worst_conditions = {}
     if complete:
         for key in metrics:
-            before, after = max(pairs, key=lambda pair: pair[1][key] - pair[0][key])
+            before, after = max(pairs, key=lambda pair: _metric_value(pair[1], key) - _metric_value(pair[0], key))
             worst_conditions[key] = {
                 **{field: before[field] for field in ("travel_angle_deg", "setpoint", "friction", "torque_scale")
                    if field in before},
-                "baseline": before[key], "candidate": after[key],
+                "baseline": _metric_value(before, key), "candidate": _metric_value(after, key),
             }
     eligible = (complete and summary["candidate"]["score"] < summary["baseline"]["score"]
-                and all(worst_delta[key] <= tolerance for key, tolerance in metrics.items()))
+                and all(worst_delta[key] <= tolerance + CONSTRAINT_EPS for key, tolerance in metrics.items()))
     angles = TRANSLATION_ANGLES if translation else (0, 180)
     tests = [{"travel_angle_deg": angle, "profile": profile}
              for angle in angles for profile in ("baseline", "candidate")] if eligible else []
@@ -377,6 +395,8 @@ def run_night(args):
             for name in baseline_rates:
                 for rate in RAMP_RATES:
                     study.enqueue_trial({**baseline_rates, name: rate})
+            for accel, brake in RAMP_INITIAL_PAIRS:
+                study.enqueue_trial({"accel_rpm_s": accel, "brake_rpm_s": brake})
     training = randomized(config, args.seed)
     baseline_lanes = None
     if ramps:
