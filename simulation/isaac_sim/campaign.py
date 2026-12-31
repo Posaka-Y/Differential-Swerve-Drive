@@ -403,9 +403,10 @@ def run_night(args):
                 study.enqueue_trial({**baseline_rates, "accel_rpm_s": accel, "brake_rpm_s": brake})
             if s_curve_max > 0.0:
                 for accel, brake, s_curve in (
-                    (RAMP_RATE_RPM_S, RAMP_RATE_RPM_S, min(0.25, s_curve_max)),
-                    (90.0, 70.0, min(0.25, s_curve_max)),
-                    (95.0, 72.0, min(0.35, s_curve_max)),
+                    (95.0, 82.0, min(0.08, s_curve_max)),
+                    (100.0, 80.0, min(0.12, s_curve_max)),
+                    (95.0, 76.0, min(0.15, s_curve_max)),
+                    (90.0, 75.0, min(0.20, s_curve_max)),
                 ):
                     study.enqueue_trial({"accel_rpm_s": accel, "brake_rpm_s": brake, "s_curve_s": s_curve})
     training = randomized(config, args.seed)

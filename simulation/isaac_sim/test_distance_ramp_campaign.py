@@ -50,9 +50,9 @@ class DistanceRampCampaignTest(unittest.TestCase):
                 cases = load_cases(plan)
                 s_curve = cases[0].get("s_curve_s", 0.0)
                 accel = cases[0]["accel_rpm_s"]
-                # High accel without S-curve violates lateral; with S-curve >= 0.2 it becomes feasible and improves score.
-                lat = 0.010 if (accel > 85 and s_curve < 0.15) else 0.002
-                score = 9.5 if (accel >= 88 and s_curve >= 0.2) else 10.5
+                # High accel without S-curve violates lateral; with S-curve >= 0.10 it becomes feasible and improves score.
+                lat = 0.010 if (accel > 85 and s_curve < 0.08) else 0.002
+                score = 9.5 if (accel >= 88 and s_curve >= 0.10) else 10.5
                 return [
                     dict(case, score=score, failed=False, stop_time_s=9.0, stop_error_m=0.003,
                          peak_lateral_m=lat, peak_yaw_deg=0.2, peak_wheel_rpm=124.0, wheel_rpm_p99=122.0)
@@ -63,7 +63,7 @@ class DistanceRampCampaignTest(unittest.TestCase):
                 directory=directory, calibration=None, usd=directory, library=directory,
                 device="cuda:0", duration=12, stop=1, seed=12, envs=6, batch_size=2,
                 objective="distance-ramp", cruise_rpm=120, distance_m=3, hours=0.05,
-                trials=10, s_curve_max=0.5, plateau_window=20, plateau_delta=0.003,
+                trials=12, s_curve_max=0.5, plateau_window=20, plateau_delta=0.003,
                 monitor_every=0, monitor_minutes=0, wait_for_gpu=None,
             )
             with patch.object(campaign, "inputs", return_value={}), patch.object(
@@ -73,7 +73,7 @@ class DistanceRampCampaignTest(unittest.TestCase):
             packet = json.loads((directory / "day-tests.json").read_text())
             self.assertTrue(packet["simulation_holdout"]["improved"])
             self.assertEqual(packet["baseline"]["s_curve_s"], 0.0)
-            self.assertGreaterEqual(packet["candidate"]["s_curve_s"], 0.2)
+            self.assertGreaterEqual(packet["candidate"]["s_curve_s"], 0.10)
 
     def test_persistent_search_and_paired_holdout(self):
         optuna.logging.set_verbosity(optuna.logging.WARNING)

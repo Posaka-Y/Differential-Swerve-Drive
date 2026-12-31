@@ -261,6 +261,7 @@ def build_default_jobs(run_root: Path = DEFAULT_RUN_ROOT) -> list[SimJob]:
                 "bash", "-lc",
                 f'"{ip}" simulation/isaac_sim/opening_four_ball_video.py '
                 f'"{out("day3/opening-red11-short/trace.jsonl")}" "{out("day4/opening-red11-short.mp4")}" '
+                f'&& "{ip}" simulation/isaac_sim/trench_turn_trial.py plan "{out("day4/trench-turn")}" '
                 f'&& "{ip}" simulation/isaac_sim/trench_turn_trial.py run "{out("day4/trench-turn")}"',
             ],
             timeout_s=5400,
